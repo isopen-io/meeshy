@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Le sommeil déduit (#18740, TEL-04) : android-only tant que les clés sleep.* ne sont pas au catalogue iOS. -->
+<resources>
+    <string name="sleep_since_asleep">Dort depuis %1$s</string>
+    <string name="sleep_since_awake">Réveillé·e depuis %1$s</string>
+    <string name="sleep_a11y">%1$s : %2$s</string>
+    <string name="sleep_pill_woke">%1$s : réveil à %2$s</string>
+    <string name="sleep_pill_woke_someone">Un Proche : réveil à %1$s</string>
+    <string name="sleep_share_person">Partager mon sommeil avec %1$s</string>
+    <string name="sleep_share_person_scope">Endormi·e ou réveillé·e, et depuis quand.</string>
+    <string name="sleep_share_person_needs_consent">Activez d\'abord Partager mon sommeil dans votre profil.</string>
+    <string name="sleep_consent_title">Partager mon sommeil</string>
+    <string name="sleep_consent_what">Endormi·e ou réveillé·e, et depuis quand, déduit de la charge de nuit.</string>
+    <string name="sleep_consent_who">Aux seuls Proches et Sangs à qui vous l\'ouvrez, un par un.</string>
+    <string name="sleep_consent_withdraw">Coupez ici : le partage s\'arrête aussitôt.</string>
+    <string name="sleep_consent_minor">Indisponible avant 15 ans.</string>
+    <string name="sleep_consent_stale">Le texte a changé. Relisez-le, puis activez.</string>
+    <string name="sleep_consent_failed">Enregistrement impossible. Réessayez.</string>
+    <string name="sleep_correct_asleep">Je dors</string>
+    <string name="sleep_correct_awake">Je suis réveillé·e</string>
+    <string name="sleep_correct_failed">Envoi impossible. Réessayez.</string>
+</resources>

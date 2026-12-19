@@ -17,30 +17,23 @@
  *
  * @jest-environment node
  */
-import Fastify, { type FastifyInstance } from 'fastify';
+import Fastify, { type FastifyInstance, type FastifyPluginAsync } from 'fastify';
 import { describe, it, expect, beforeEach, afterEach } from '@jest/globals';
 import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import { meStickersRoutes } from '../routes/me/stickers';
+import { stickersRoutes } from '../routes/stickers';
+import { memoryStickerDb } from '../services/stickers/__tests__/stickerLibraryMemoryDb';
 
 const ALICE = '65f0c0ffee0000000000a11c';
 const STICKER = '65f0c0ffee00000000000001';
+const PUBLIC_ID = '0123456789abcdef0123456789abcdef';
 
 type Emission = { readonly room: string; readonly event: string; readonly payload: unknown };
 
-const buildApp = async () => {
+const buildApp = async (routes: FastifyPluginAsync = meStickersRoutes, prefix = '/me') => {
   const emissions: Emission[] = [];
-  const rows = [{ id: STICKER, userId: ALICE, filePath: `stickers/${ALICE}/file-1.png` }];
-
-  const prisma = {
-    userSticker: {
-      findFirst: async ({ where }: { where: Record<string, unknown> }) =>
-        rows.find((row) => Object.entries(where).every(([key, value]) => (row as Record<string, unknown>)[key] === value)) ?? null,
-      delete: async ({ where }: { where: { id: string } }) => {
-        const index = rows.findIndex((row) => row.id === where.id);
-        return rows.splice(index, 1)[0];
-      },
-    },
-  };
+  const { prisma, rows } = memoryStickerDb();
+  rows.push({ id: STICKER, userId: ALICE, publicId: PUBLIC_ID, filePath: `stickers/${ALICE}/file-1.png` });
 
   const app = Fastify({ logger: false });
   app.decorate('prisma', prisma as never);
@@ -58,7 +51,7 @@ const buildApp = async () => {
   }) as never);
 
   // Aucun `options.library` : c'est la construction PAR DÉFAUT qu'on garde.
-  await app.register(meStickersRoutes, { prefix: '/me' });
+  await app.register(routes, { prefix });
   await app.ready();
   return { app, emissions, rows };
 };
@@ -100,5 +93,35 @@ describe('DELETE /me/stickers/:stickerId — la route câble la diffusion', () =
 
     expect(response.statusCode).toBe(404);
     expect(built.emissions).toEqual([]);
+  });
+});
+
+/**
+ * La route par RÉFÉRENCE (#23143) construit sa propre bibliothèque par défaut : le même câblage se garde
+ * sur elle, sans quoi un retrait par identifiant opaque laisserait les autres appareils sur une grille
+ * périmée.
+ */
+describe('DELETE /stickers/:id — la route par référence câble la diffusion', () => {
+  let app: FastifyInstance | null = null;
+
+  afterEach(async () => {
+    await app?.close();
+  });
+
+  it('pose `sticker:library-updated` sur la room personnelle du compte', async () => {
+    const built = await buildApp(stickersRoutes, '/stickers');
+    app = built.app;
+
+    const response = await built.app.inject({ method: 'DELETE', url: `/stickers/${PUBLIC_ID}` });
+
+    expect(response.statusCode).toBe(200);
+    expect(built.rows).toEqual([]);
+    expect(built.emissions).toEqual([
+      {
+        room: ROOMS.user(ALICE),
+        event: SERVER_EVENTS.STICKER_LIBRARY_UPDATED,
+        payload: expect.objectContaining({ userId: ALICE, change: 'removed', stickerId: STICKER }),
+      },
+    ]);
   });
 });

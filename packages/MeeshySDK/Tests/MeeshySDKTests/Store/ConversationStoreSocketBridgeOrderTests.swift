@@ -44,7 +44,9 @@ final class ConversationStoreSocketBridgeOrderTests: XCTestCase {
                 categoryStore: UserCategoryStore(service: MockCategoryWriter()),
                 currentUserId: { "me" },
                 fetchConversation: fetchConversation,
-                isConversationOpen: isConversationOpen
+                isConversationOpen: isConversationOpen,
+                fetchChangedPreferences: { _ in [] },
+                watermarkStore: .inMemory()
             )
             bridge.activate(
                 conversationUpdated: conversationUpdated.eraseToAnyPublisher(),

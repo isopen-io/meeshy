@@ -23,14 +23,16 @@ struct ConversationListView: View {
     var selectedConversationId: String? = nil
 
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
     // Theme stays a direct read (a theme flip should repaint the whole list
     // anyway, and it's infrequent). internal for cross-file extension access.
     var theme: ThemeManager { ThemeManager.shared }
     // Lock + block ARE observed: they drive the swipe-action icons (Unlock /
     // Unblock toggles built by `leadingSwipeActions` / `trailingSwipeActions`)
     // which the row's Equatable gate compares. A direct read would freeze a
-    // stale action behind the gate after a lock/unlock or block/unblock (Opus
-    // review finding 2026-06-10) — they aren't in `renderFingerprint`. Both
+    // stale action behind the gate after a lock/unlock or block/unblock — they aren't in `renderFingerprint`. Both
     // change only on explicit user action (rare), and the gate keeps unaffected
     // rows static, so observing them is free on the hot scroll path.
     private var lockManager: ConversationLockManager { ConversationLockManager.shared }
@@ -38,7 +40,7 @@ struct ConversationListView: View {
     // observer l'objet entier re-déclencherait ce body à CHAQUE mutation de
     // `presenceMap` (un event `user:status` par contact), pas seulement
     // quand une pastille visible change réellement.
-    private var presenceManager: PresenceManager { PresenceManager.shared }
+    var presenceManager: PresenceManager { PresenceManager.shared }
     /// Signal ciblé et débouncé (`PresenceRefreshSignal`, PresenceManager.swift)
     /// — SEUL élément observé pour la présence. Sa valeur n'est jamais lue :
     /// le simple fait qu'elle change re-diffe la liste, et le gate
@@ -46,7 +48,7 @@ struct ConversationListView: View {
     /// décide seul si CETTE row doit se reconstruire. Avant ce signal,
     /// personne n'observait `PresenceManager` : les pastilles ne se
     /// rafraîchissaient que par coïncidence, au gré d'un autre re-render
-    /// (audit 2026-07-20, "pastilles jamais rafraîchies sur user:status").
+    /// ("pastilles jamais rafraîchies sur user:status").
     @ObservedObject private var presencePulse: PresenceRefreshSignal
     @EnvironmentObject var storyViewModel: StoryViewModel
     @EnvironmentObject var statusViewModel: StatusViewModel
@@ -55,7 +57,7 @@ struct ConversationListView: View {
 
     // Status
     @State private var showStatusComposer = false
-    /// Accès rapides (queue de liste / état vide, 2026-08-21) : les feuilles
+    /// Accès rapides (queue de liste / état vide): les feuilles
     /// de création EXISTANTES, réutilisées telles quelles.
     @State private var showCreateAffiliate = false
     @State private var showCreateTrackingLink = false
@@ -65,7 +67,7 @@ struct ConversationListView: View {
     @State var showSearchOverlay: Bool = false
     @State private var expandedSections: Set<String> = ConversationListSectionMemory.shared.initial
     @State private var listColumnSize: CGSize = .zero
-    @State private var keyboardCursor: String?
+    @State var keyboardCursor: String?
     /// Pendant le glisser d'une conversation : les catégories dépliées AVANT, rendues au dépôt ou à l'annulation.
     @State private var sectionsBeforeDrag: Set<String>?
     /// Le glisser en cours : son jeton et la catégorie d'où il part. Posé dès le soulèvement — qui précède aussi
@@ -99,10 +101,10 @@ struct ConversationListView: View {
     // et sera lu par la focus card (I-071). L'élection elle-même n'existe nulle
     // part dans ce fichier : la liste monte un hôte, c'est tout.
     @State private var focusCandidateRegistry = LentilleFocusCandidateRegistry()
-    @State private var focusElection = LentilleFocusElection()
-    /// Activité de la SCÈNE (2026-08-21) : perspective et carte de focus
+    @State var focusElection = LentilleFocusElection()
+    /// Activité de la SCÈNE: perspective et carte de focus
     /// pendant le défilement seulement, à plat `restDelay` après la pose.
-    @State private var sceneActivity = LentilleSceneActivity()
+    @State var sceneActivity = LentilleSceneActivity()
 
     // MARK: - Pilule de section (LWS-6, drapeau Lentille)
     //
@@ -164,11 +166,12 @@ struct ConversationListView: View {
     /// pour l'annuler si une nouvelle ouverture survient avant la fin du zoom-out,
     /// sinon la purge en vol effacerait le menu qui vient de se rouvrir.
     @State var contextMenuDismissSettle = Debouncer()
-    /// Scale de la carte d'aperçu de l'overlay (1.0 = dépliée, 0 = repliée via
-    /// le drag vers le haut sur la carte — `previewCollapseGesture`, +Overlays).
-    /// Muté uniquement quand l'overlay est ouvert ; les lignes ne le reçoivent
-    /// plus (gate Equatable intact pendant le geste).
-    @State var previewScale: CGFloat = 1.0
+    /// Progression du morphisme de la carte d'aperçu depuis la ligne pressée
+    /// (#18722) : 0 = le cadre de la rangée, 1 = la carte posée. LA valeur
+    /// animée qui pilote cadre, rayon, faces et seuil du menu
+    /// (`ConversationPreviewMorph`). Mutée uniquement quand l'overlay est
+    /// ouvert ; les lignes ne la reçoivent pas (gate Equatable intact).
+    @State var previewMorphProgress: CGFloat = 1
     /// Offset de la carte d'aperçu pendant le drag vers le bas — suit le doigt
     /// 1:1 et pilote le morph drag-n-drop (`dragMorphProgress`, +Overlays).
     /// > 110 pt au lâcher = fermeture du menu.
@@ -177,17 +180,9 @@ struct ConversationListView: View {
     /// le doigt latéralement une fois le mode drag engagé).
     @State var dragOffsetX: CGFloat = 0
     /// Frame GLOBALE de la ligne pressée au déclenchement du long-press —
-    /// point de départ de l'émergence de l'aperçu. nil = inconnu (rotor
-    /// accessibilité) → fallback zoom centré 0.7 → 1.0.
+    /// cadre d'où la carte d'aperçu naît (`ConversationPreviewMorph`). nil =
+    /// inconnu (rotor accessibilité) → la carte apparaît en fondu à sa place.
     @State var contextMenuSourceFrame: CGRect? = nil
-    /// Frame de REPOS de la carte d'aperçu (mesurée hors transformation,
-    /// overlay invisible) — sert à calculer le placement initial de
-    /// l'émergence depuis la ligne. Voir `runContextMenuEmergence` (+Overlays).
-    @State var previewRestFrame: CGRect = .zero
-    /// Offset y d'émergence : la carte part de la position de la ligne
-    /// (placement invisible) puis rejoint sa position finale — départ lent,
-    /// accélération, léger rebond (timingCurve overshoot).
-    @State var previewEmergeOffset: CGFloat = 0
 
     /// Renommage : conversation cible + texte en cours d'édition (action
     /// « Renommer » du menu contextuel, groupes/communautés uniquement).
@@ -196,7 +191,7 @@ struct ConversationListView: View {
     @State var renameText: String = ""
 
     // Drag & Drop : le `.onDrag` natif est RÉACTIVÉ sur le chemin iOS 26
-    // (2026-07-11) — il coexiste avec le `.contextMenu` système ; c'était le
+    // il coexiste avec le `.contextMenu` système; c'était le
     // long-press CUSTOM du fallback qu'il cassait (135af8f2), il reste donc
     // absent de la branche < iOS 26 (qui garde le morph chip de l'overlay).
     // L'id voyage dans le NSItemProvider : `draggingConversation` n'est plus
@@ -209,7 +204,7 @@ struct ConversationListView: View {
     /// chaque closure de son `body` copie. Le seul usage est une comparaison
     /// d'id (`isDragging`) ; le plumbing documenté est conservé intact, à seize
     /// octets au lieu de neuf cent quatre-vingt-douze.
-    @State private var draggingConversationId: String? = nil
+    @State var draggingConversationId: String? = nil
     /// Section surlignée comme cible de drop. Alimenté par le morph drag de
     /// l'overlay (chip sous le doigt — voir `previewCollapseGesture`,
     /// +Overlays) en plus du `SectionDropDelegate` historique. Pas `private` :
@@ -223,6 +218,8 @@ struct ConversationListView: View {
     /// RESTE une chip qui suit librement le doigt (y compris vers le haut,
     /// pour viser un header au-dessus) jusqu'au relâchement — drop ou dismiss.
     @State var chipModeLatched = false
+    /// Le point GLOBAL où le doigt a saisi la carte : la ligne s'y resserre (#18724).
+    @State var chipGrabPoint: CGPoint? = nil
     /// Auto-scroll de bord pendant le drag de la chip (Phase 3) : stationner
     /// près du haut/bas du viewport fait défiler la liste pour atteindre les
     /// headers de section hors écran. Armé au verrouillage de la chip
@@ -273,9 +270,9 @@ struct ConversationListView: View {
         // `conversationViewModel.conversations` (the raw, unfiltered,
         // ungrouped account-wide list) used to silently starve auto-load for
         // any filtered/sectioned view whose visible rows don't line up with
-        // the full-account top-20 by recency (fix 2026-07-21).
+        // the full-account top-20 by recency.
         let orderedConversationIds = conversationViewModel.groupedConversations.flatMap { $0.conversations.map(\.id) }
-        // Contexte de PASSE (audit fluidité 2026-08-21, H4/H18) : les langues du
+        // Contexte de PASSE (H4/H18): les langues du
         // lecteur (une copie de tableau par rang auparavant) et l'ensemble des
         // ids éligibles à l'auto-chargement (un `firstIndex` O(n) par rang ⇒
         // O(n²) par passe auparavant) sont résolus UNE fois ici.
@@ -390,112 +387,10 @@ struct ConversationListView: View {
         visibleSectionId = sectionId
     }
 
-    private func conversationRow(for conversation: Conversation, rowWidth: CGFloat, passContext: ConversationRowPassContext) -> some View {
-        let community = ConversationRowItem.community(of: conversation, lookup: userCommunityLookup, all: userCommunities)
-
-        var row = ConversationRowItem(
-            conversation: conversation,
-            community: community,
-            rowWidth: rowWidth,
-            isDragging: draggingConversationId == conversation.id,
-            presenceState: presenceManager.presenceState(for: conversation.participantUserId ?? ""),
-            isPeerHere: peerIsHere(in: conversation),
-            isDark: theme.mode.isDark,
-            storyRingState: storyRingState(for: conversation),
-            moodStatus: conversationMoodStatus(for: conversation),
-            typingUsername: conversationViewModel.typingUsernames[conversation.id],
-            isSelected: selectedConversationId == conversation.id,
-            draftSummary: conversationViewModel.draftSummaries[conversation.id],
-            // B1 (Prisme Linguistique) — resolved once at row creation
-            // time. Re-evaluates when AuthManager publishes a new currentUser
-            // because the parent body re-runs on @Published changes.
-            preferredContentLanguages: passContext.preferredContentLanguages,
-            previewFingerprint: conversationViewModel.previewLoader.fingerprint(for: conversation.id),
-            previewLoader: conversationViewModel.previewLoader,
-            leadingActions: swipeActions.leadingSwipeActions(for: conversation),
-            trailingActions: swipeActions.trailingSwipeActions(for: conversation),
-            onViewStory: { handleStoryView(conversation) },
-            onViewProfile: { handleProfileView(conversation) },
-            onViewConversationInfo: { presentInfo(of: conversation) },
-            onMoodBadgeTap: { anchor in handleMoodBadgeTap(conversation, at: anchor) },
-            onCreateShareLink: canCreateShareLink(for: conversation) ? {
-                sheetTargets.inviteSheet = conversation
-            } : nil,
-            onTap: { openConversation(conversation) },
-            onLoadPreview: { await conversationViewModel.loadPreviewMessages(for: conversation.id, intent: $0) },
-            enableAutoPreviewLoad: passContext.autoPreviewIds.contains(conversation.id),
-            onLongPress: { sourceFrame in
-                Task { await conversationViewModel.loadPreviewMessages(for: conversation.id, refresh: true) }
-                // Montage au REPOS invisible (scale 1, offset 0, opacité 0) :
-                // le GeometryReader de l'overlay mesure la frame de repos de
-                // la carte, puis `runContextMenuEmergence` place la carte sur
-                // la ligne pressée (toujours invisible) et anime l'émergence.
-                // Annule une purge de fermeture encore en vol, sinon elle
-                // effacerait ce menu fraîchement ouvert (~0.26 s plus tard).
-                contextMenuDismissSettle.cancel()
-                let wasMounted = sheetTargets.contextMenu != nil
-                contextMenuAppeared = false
-                contextMenuSourceFrame = sourceFrame.height > 0 ? sourceFrame : nil
-                previewScale = 1.0
-                previewEmergeOffset = 0
-                dragOffsetY = 0
-                dragOffsetX = 0
-                chipModeLatched = false
-                sheetTargets.contextMenu = conversation
-                if wasMounted {
-                    // Réouverture rapide : l'overlay est encore monté, donc
-                    // `.onAppear` ne re-fire pas — sans relance ici le menu
-                    // resterait invisible (contextMenuAppeared bloqué à false).
-                    runContextMenuEmergence()
-                }
-            },
-            // iOS 26+ : items du menu contextuel NATIF (Liquid Glass),
-            // résolus UNE fois ici (valeur stable boxée — voir le doc de
-            // `nativeContextMenu` dans ConversationRowItem : le builder
-            // re-exécuté à chaque body pass crashait au lancement).
-            nativeContextMenu: { nativeContextMenuView(for: conversation) },
-            // Magasins PAR RÉFÉRENCE (jamais `focusElection.electedId` lu
-            // ici : la garde `FocusCardElectionTests
-            // .test_electedState_neverLivesInTheListBody` l'interdit, et
-            // c'est ce qui empêche la liste entière de se ré-évaluer à chaque
-            // élection).
-            focusElection: focusElection,
-            sceneActivity: sceneActivity,
-            magnification: LentilleMagnification(
-                isAnonymous: ConversationListReaderAnonymity.isAnonymous(currentUser: AuthManager.shared.currentUser),
-                categories: conversationViewModel.userCategories,
-                activeTagFilter: conversationViewModel.activeTagFilter,
-                onMoveToSection: { sectionId in
-                    HapticFeedback.light()
-                    conversationViewModel.moveToSection(conversationId: conversation.id, sectionId: sectionId)
-                },
-                onFilterByTag: { tag in
-                    HapticFeedback.light()
-                    conversationViewModel.activeTagFilter = tag
-                },
-                onRemoveTag: { tag in
-                    HapticFeedback.light()
-                    // Même mutation que la feuille d'infos (optimiste + rollback).
-                    ConversationOptionsViewModel(conversation: conversation).removeTag(tag.name)
-                },
-                onShowParticipants: {
-                    HapticFeedback.light()
-                    presentInfo(of: conversation)
-                }
-            )
-        )
-        row.onDragBegan = { token in beginConversationDrag(conversation.id, token: token) }
-        row.deviceText = conversationViewModel.endToEndTexts.text(for: conversation.id)
-        return row
-        .equatable()
-        .meeshyPointerInteractive(shape: .roundedRect(cornerRadius: MeeshyRadius.lg))
-        .overlay { KeyboardCursorRing(isActive: keyboardCursor == conversation.id, accentColor: conversation.accentColor) }
-    }
-
     func openConversation(_ conversation: Conversation, searching: Bool = false) {
         let route = ConversationOpenRoute.resolve(conversation.id, searching: searching)
         if route.armsSearchNow { router.armSearch() }
-        guard route.presentsLockSheet else { return onSelect(conversation) }
+        guard route.presentsLockSheet else { ConversationOpenTrace.shared.noteTap(conversationId: conversation.id); return onSelect(conversation) }
         sheetTargets.searchAfterUnlock = route.searchesAfterUnlock; sheetTargets.infoAfterUnlock = false
         lockSheetMode = .openConversation
         sheetTargets.lockSheet = conversation
@@ -506,48 +401,14 @@ struct ConversationListView: View {
             .first { $0.id == id }.map { openConversation($0) }
     }
 
-    private var swipeActions: ConversationSwipeActions {
-        ConversationSwipeActions(
-            viewModel: conversationViewModel,
-            lockManager: lockManager,
-            currentUser: AuthManager.shared.currentUser,
-            onLockRequest: { conversation, mode in
-                lockSheetMode = mode
-                sheetTargets.lockSheet = conversation
-            },
-            onMasterPinMissing: { showNoMasterPinAlert = true },
-            onHide: { conversation in sheetTargets.deleteTarget = conversation },
-            onObsolete: { conversation in sheetTargets.obsoleteTarget = conversation }
-        )
-    }
-
-    private func triggerLoadMoreIfNeeded(conversation: Conversation) {
-        let all = conversationViewModel.conversations
-        // Always-on infinite scroll: trigger `loadMore` as soon as the
-        // user scrolls within 5 rows of the loaded tail. The 1000-
-        // conversation gate that lived here assumed `fullSync()`
-        // always succeeded for accounts below the cap, so `loadMore`
-        // was reserved for power users. In practice, partial sync
-        // failures stranded users at 50/88+ with no way to scroll
-        // beyond the loaded chunk. `loadMore()` itself short-circuits
-        // when `hasMore == false`, so calling it on every onAppear
-        // past the threshold is safe.
-        guard let idx = all.firstIndex(where: { $0.id == conversation.id }) else { return }
-        let threshold = max(0, all.count - 5)
-        if idx >= threshold {
-            Task { await conversationViewModel.loadMore() }
-        }
-    }
-
     private func toggleSection(_ sectionId: String) {
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
             if expandedSections.contains(sectionId) {
                 expandedSections.remove(sectionId)
             } else {
                 expandedSections.insert(sectionId)
             }
         }
-        HapticFeedback.light()
         let isUserCategory = conversationViewModel.userCategories.contains(where: { $0.id == sectionId })
         if isUserCategory {
             conversationViewModel.persistCategoryExpansion(id: sectionId, isExpanded: expandedSections.contains(sectionId))
@@ -570,11 +431,11 @@ struct ConversationListView: View {
             )).background { DeviceTranslationEngineHost(engine: conversationViewModel.endToEndTexts.translations.engine) }
     }
 
-    /// `AnyView` à la DÉCLARATION (2026-08-19). Chaîne `body → mainContent →
+    /// `AnyView` à la DÉCLARATION. Chaîne `body → mainContent →
     /// mainContentZStack` : 56 niveaux d'imbrication de type concret, résolus
     /// en UNE fois par le décodeur de métadonnées RÉCURSIF du runtime Swift au
-    /// 1er rendu — ~17 Ko de pile par niveau. Un `.ips` device du 2026-08-17
-    /// (`Meeshy-2026-08-17-161136`) meurt dans cette chaîne. Éraser CHAQUE
+    /// 1er rendu — ~17 Ko de pile par niveau. Un `.ips` device
+    /// meurt dans cette chaîne. Éraser CHAQUE
     /// maillon borne chaque matérialisation à sa propre couche.
     /// Voir `ConversationViewBodyTypeDepthTests`.
     private var mainContent: AnyView {
@@ -583,14 +444,13 @@ struct ConversationListView: View {
             .adaptiveOnChange(of: isScrollingDown) { wasHidden, isHidden in
                 if !wasHidden && isHidden { isSearching = false } // la bande suit le focus (#10841)
             }
-            .onAppear {
-                withAnimation(.easeOut(duration: 0.25)) { isScrollingDown = false }
-            }
+            .onAppear { revealSearchBar() }
             .task {
                 async let conversations: Void = ConversationListVMOwner.loadAtLaunch(conversationViewModel)
-                async let communities: Void = loadUserCommunities()
+                async let communities: Void = MyCommunities.shared.load()
                 _ = await (conversations, communities)
             }
+            .onReceive(MyCommunities.shared.$communities) { applyCommunities($0) }
             .adaptiveOnChange(of: scenePhase) { _, newPhase in
                 if newPhase == .active {
                     conversationViewModel.handleForegroundReturn()
@@ -603,19 +463,10 @@ struct ConversationListView: View {
                 for cat in categories where cat.isExpanded { expandedSections.insert(cat.id) }
             }
             .adaptiveOnChange(of: expandedSections) { _, sections in ConversationListSectionMemory.shared.remember(sections) }
-            .adaptiveOnChange(of: conversationViewModel.groupedConversations.isEmpty) { _, isEmpty in
-                if isEmpty && isScrollingDown {
-                    withAnimation(.easeOut(duration: 0.25)) { isScrollingDown = false }
-                }
-            }
-            .adaptiveOnChange(of: conversationViewModel.selectedFilters) { _, _ in
-                withAnimation(.easeOut(duration: 0.25)) { isScrollingDown = false }
-            }
-            .adaptiveOnChange(of: feedIsVisible) { wasVisible, isVisible in
-                if wasVisible && !isVisible {
-                    withAnimation(.easeOut(duration: 0.25)) { isScrollingDown = false }
-                }
-            }
+            .adaptiveOnChange(of: conversationViewModel.groupedConversations.isEmpty) { _, isEmpty in if isEmpty { revealSearchBar() } }
+            .adaptiveOnChange(of: conversationViewModel.selectedFilters) { _, _ in revealSearchBar() }
+            .adaptiveOnChange(of: feedIsVisible) { wasVisible, isVisible in if wasVisible && !isVisible { revealSearchBar() } }
+            .modifier(BlurredUnderLongPressPeek(presence: .shared))
             .overlay { conversationContextMenuOverlay }
             .modifier(ConversationListModalPresentations(
                 sheetTargets: $sheetTargets,
@@ -675,7 +526,7 @@ struct ConversationListView: View {
                     async let convRefresh: Void = conversationViewModel.pullToRefresh()
                     async let storyRefresh: Void = storyViewModel.loadStories(forceNetwork: true)
                     async let statusRefresh: Void = statusViewModel.refresh()
-                    async let communitiesRefresh: Void = loadUserCommunities()
+                    async let communitiesRefresh: Void = MyCommunities.shared.refresh()
                     _ = await (convRefresh, storyRefresh, statusRefresh, communitiesRefresh)
                 },
                 coordinateSpaceName: "scroll",
@@ -720,7 +571,8 @@ struct ConversationListView: View {
                         ConversationListEmptyState(
                             branch: emptyBranch,
                             onNewConversation: onNewConversation,
-                            onRetry: { Task { await conversationViewModel.forceRefresh() } }
+                            onRetry: { Task { await conversationViewModel.forceRefresh() } },
+                            onSearchEverywhere: showSearchOverlay ? nil : { showGlobalSearch = true }
                         )
                     } else {
                         sectionsContent
@@ -750,7 +602,7 @@ struct ConversationListView: View {
                         ConversationPaginationFooter()
                     }
 
-                    // Queue de liste (2026-08-21) : les accès rapides, hauts
+                    // Queue de liste: les accès rapides, hauts
                     // d'une DEMI-région visible — de quoi amener la dernière
                     // conversation jusqu'à la bande de focus au centre de
                     // l'écran (sans cette queue, la magnificence ne touchait
@@ -764,11 +616,8 @@ struct ConversationListView: View {
                         showCreateTrackingLink: $showCreateTrackingLink
                     )
                     .adaptiveOnChange(of: draggingConversationId) { oldValue, newValue in
-                        if oldValue != nil && newValue == nil {
-                            withAnimation(.spring(response: 0.2, dampingFraction: 0.8)) {
-                                dropTargetSection = nil
-                            }
-                        }
+                        guard oldValue != nil && newValue == nil else { return }
+                        meeshyWithMotion(.rise, reduceMotion: reduceMotion) { dropTargetSection = nil }
                     }
                 }
                 .padding(.top, MeeshySpacing.sm)
@@ -795,13 +644,12 @@ struct ConversationListView: View {
             // Hide on scroll down
             .offset(y: isScrollingDown ? 150 : 0)
             .opacity(isScrollingDown ? 0 : 1)
-            .animation(.easeOut(duration: 0.25), value: isScrollingDown)
-            .animation(.easeOut(duration: 0.25), value: showSearchOverlay)
+            .animation(MeeshyMotion.animation(.rise, reduce: reduceMotion), value: [isScrollingDown, showSearchOverlay])
         }
         // Layer 3: Collapsible header overlay — pinned to top, respects safe area.
-        // La trail compacte prend la PLACE DU TITRE dans la barre et se révèle à
-        // mesure que la grande trail passe sous le header : une fois scrollé, on
-        // ne lit plus « Meeshy Chats » mais la trail (directive user 2026-08-13).
+        // Le titre « Chats » et ses boutons restent toujours en place (#24573).
+        // La bande compacte se révèle dans sa rangée, SOUS la barre, à mesure
+        // que le grand rail passe sous le header : c'est le rail qui se réduit.
         .overlay(alignment: .top) {
             ConversationListHeaderOverlay(
                 scrollRelay: scrollOffsetRelay,
@@ -814,7 +662,7 @@ struct ConversationListView: View {
                 // Paramétré par l'offset (fourni par le header, seul abonné
                 // au relay) — capturer le @State CGFloat d'antan depuis cette
                 // closure liait le body entier de la liste au tick de scroll.
-                titleAccessory: { offset in
+                pinnedBand: { offset in
                     AnyView(
                         PinnedStoryTrailBand(
                             viewModel: storyViewModel,
@@ -843,27 +691,9 @@ struct ConversationListView: View {
                     sheetTargets.inviteSheet = conversation
                 }
             )
+            .modifier(ListChromeZoomDestination(.plus))
         }
         )
-    }
-
-    // MARK: - Handle Story View
-    private func handleStoryView(_ conversation: Conversation) {
-        // Lookup par userId uniquement — l'ancien fallback par display name
-        // (`$0.username == conversation.name`) ouvrait la story d'un homonyme
-        // ou cassait dès que l'utilisateur renommait son profil.
-        guard conversation.type == .direct,
-              let userId = conversation.participantUserId,
-              storyViewModel.hasStories(forUserId: userId) else { return }
-        onStoryViewRequest?(userId, false)
-    }
-
-    // MARK: - Handle Mood Badge Tap (opens status bubble)
-    private func handleMoodBadgeTap(_ conversation: Conversation, at anchor: CGPoint) {
-        guard conversation.type == .direct,
-              let userId = conversation.participantUserId,
-              let status = statusViewModel.statusForUser(userId: userId) else { return }
-        StatusBubbleController.shared.show(entry: status, anchor: anchor)
     }
 
     // MARK: - Handle Drop
@@ -876,7 +706,7 @@ struct ConversationListView: View {
     /// section.
     /// Le glisser d'une conversation commence : toutes les catégories se replient — la cible se vise d'un coup
     /// d'œil —, et celle d'origine se marque.
-    private func beginConversationDrag(_ conversationId: String, token: UUID) {
+    func beginConversationDrag(_ conversationId: String, token: UUID) {
         DispatchQueue.main.async {
             pendingDrag = PendingConversationDrag(
                 token: token,
@@ -891,9 +721,7 @@ struct ConversationListView: View {
         guard let pendingDrag, sectionsBeforeDrag == nil else { return }
         sectionsBeforeDrag = expandedSections
         dragOriginSectionId = pendingDrag.originSectionId
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
-            expandedSections = []
-        }
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) { expandedSections = [] }
     }
 
     /// Dépôt ou annulation : les catégories dépliées avant le glisser le redeviennent, plus celles qu'on aurait
@@ -907,7 +735,7 @@ struct ConversationListView: View {
             return
         }
         sectionsBeforeDrag = nil
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
             var restored = before.union(expandedSections)
             if let target, !target.isEmpty { restored.insert(target) }
             expandedSections = restored
@@ -919,24 +747,20 @@ struct ConversationListView: View {
     private func handleDrop(to sectionId: String, providers: [NSItemProvider]) -> Bool {
         defer { endConversationDrag(expanding: sectionId) }
         guard ConversationSectionDropHandler.resolve(providers, onto: sectionId, viewModel: conversationViewModel) else { return false }
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-            dropTargetSection = nil
-        }
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) { dropTargetSection = nil }
         return true
     }
 
-    // MARK: - Load Communities
-    private func loadUserCommunities() async {
-        await ConversationListCommunitiesLoader.load(apply: applyCommunities)
+    /// La barre de recherche revient (#11036) : au montage, liste vidée, filtre changé, fil quitté.
+    private func revealSearchBar() {
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) { isScrollingDown = false }
     }
 
-    /// Maps API payloads to the domain `MeeshyCommunity` type and updates
-    /// both the array and the id-keyed lookup the rows consume. Pulled out
-    /// so the cache-first switch in `loadUserCommunities` stays readable
-    /// and the same transform is reused across the fresh / stale / network
-    /// branches.
-    private func applyCommunities(_ apiCommunities: [APICommunity]) {
-        let mapped = apiCommunities.map { $0.toCommunity() }
+    // MARK: - Communities
+
+    /// La bande suit « mes communautés » (`MyCommunities`, #18935) : un geste
+    /// sur une fiche — rejoindre, quitter, créer — s'y voit au retour.
+    private func applyCommunities(_ mapped: [MeeshyCommunity]) {
         userCommunities = mapped
         userCommunityLookup = Dictionary(mapped.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     }

@@ -101,6 +101,7 @@ final class MockOfflineQueue: OfflineQueueing, @unchecked Sendable {
         /// teste pas ce qu'il reçoit.
         let allowSoundExtraction: Bool?
         let commentsDisabled: Bool?
+        let communityId: String?
     }
 
     var enqueuePostMediaCalls: [EnqueuePostMediaCall] = []
@@ -127,7 +128,8 @@ final class MockOfflineQueue: OfflineQueueing, @unchecked Sendable {
         mediaAlts: [String?]?,
         mediaObjectIds: [String?]?,
         allowSoundExtraction: Bool?,
-        commentsDisabled: Bool?
+        commentsDisabled: Bool?,
+        communityId: String?
     ) async throws -> OfflineQueue.EnqueueMediaResult {
         enqueuePostMediaCalls.append(EnqueuePostMediaCall(
             sourceMediaURLs: sourceMediaURLs,
@@ -147,7 +149,8 @@ final class MockOfflineQueue: OfflineQueueing, @unchecked Sendable {
             mediaAlts: mediaAlts,
             mediaObjectIds: mediaObjectIds,
             allowSoundExtraction: allowSoundExtraction,
-            commentsDisabled: commentsDisabled
+            commentsDisabled: commentsDisabled,
+            communityId: communityId
         ))
         if let enqueuePostMediaError { throw enqueuePostMediaError }
         return OfflineQueue.EnqueueMediaResult(
@@ -195,18 +198,6 @@ final class MockOfflineQueue: OfflineQueueing, @unchecked Sendable {
     }
 }
 
-// MARK: - MockProfileCache
-
-final class MockProfileCacheWriter: ProfileCacheWriting, @unchecked Sendable {
-    var saveProfileResult: Result<Void, Error> = .success(())
-    var saveProfileCalls: [(user: MeeshyUser, userId: String)] = []
-
-    func saveProfile(_ user: MeeshyUser, for userId: String) async throws {
-        saveProfileCalls.append((user, userId))
-        try saveProfileResult.get()
-    }
-}
-
 // MARK: - MockFeedbackToast
 
 @MainActor
@@ -224,15 +215,4 @@ final class MockFeedbackToast: FeedbackToastSurfacing {
         errorMessages.append(message)
         errorTapActions.append(tapAction)
     }
-}
-
-// MARK: - MockHaptic
-
-@MainActor
-final class MockHaptic: HapticSurfacing {
-    var successCount = 0
-    var errorCount = 0
-
-    func success() { successCount += 1 }
-    func error()   { errorCount += 1 }
 }

@@ -71,6 +71,8 @@ final class ProfileBringViewModel: ObservableObject {
         case .quota:
             availability = current.counted(perDay: current.perDay, remainingToday: 0)
             notice = ProfileBringWording.quota(name: name)
+        case .cancelled:
+            break
         case .offline:
             notice = String(localized: "bring.offline", defaultValue: "Le Bring a besoin du réseau", bundle: .main)
         case .failed:
@@ -89,7 +91,15 @@ final class ProfileBringViewModel: ObservableObject {
 /// Les phrases du Bring, une clé par sens (sept langues dans `Localizable.xcstrings`).
 enum ProfileBringWording {
     static var explain: String {
-        String(localized: "bring.explain", defaultValue: "Pour une urgence extrême : son téléphone sonne, même en silencieux.", bundle: .main)
+        String(localized: "bring.explain", defaultValue: "Pour une urgence extrême : son téléphone sonne, même verrouillé.", bundle: .main)
+    }
+
+    /// Le détail secondaire (#18088) : la phrase d'orientation reste au repos, le cas du mode silencieux passe derrière un (i).
+    static var explainNote: MeeshyInfoNote {
+        MeeshyInfoNote(
+            question: String(localized: "bring.silent.question", defaultValue: "Et si son iPhone est en silencieux ?", bundle: .main),
+            text: String(localized: "bring.silent.note", defaultValue: "Selon ses réglages, un iPhone en silencieux peut n’afficher qu’une alerte prioritaire.", bundle: .main)
+        )
     }
 
     static var action: String { String(localized: "bring.action", defaultValue: "Bring", bundle: .main) }
@@ -99,6 +109,30 @@ enum ProfileBringWording {
             return String(localized: "bring.unlimited", defaultValue: "Sans limite aujourd’hui", bundle: .main)
         }
         return String(format: String(localized: "bring.remaining", defaultValue: "Restants aujourd’hui : %lld", bundle: .main), left)
+    }
+
+    /// « 2 / 3 aujourd'hui » sous l'action Bring (planche `Autre-Actions`) : ce qui reste sur le quota du jour. `nil`
+    /// sans quota servi — la ligne dit alors « Sans limite aujourd'hui » ou ce qui reste.
+    static func counter(_ availability: BringAvailability) -> String? {
+        guard let left = availability.remainingToday, let perDay = availability.perDay, perDay > 0 else { return nil }
+        return String(format: String(localized: "bring.counter", defaultValue: "%1$lld / %2$lld aujourd’hui", bundle: .main),
+                      min(max(left, 0), perDay), perDay)
+    }
+
+    /// Le compte complet, tel que VoiceOver le dit depuis que l'écran ne l'écrit plus (#24076) : « 2 / 3
+    /// aujourd'hui », sinon ce qui reste ou « Sans limite aujourd'hui ».
+    static func spokenCount(_ availability: BringAvailability) -> String {
+        counter(availability) ?? remaining(availability)
+    }
+
+    /// Ce que l'action dit après son nom : épuisée, pourquoi ; au dernier, rien de plus (sa pastille dit le compte) ;
+    /// sinon le compte, que rien d'autre ne dit.
+    static func hint(_ availability: BringAvailability, remaining: BringRemainingBadge, name: String) -> String? {
+        switch remaining {
+        case .exhausted: return quota(name: name)
+        case .last: return nil
+        case .silent: return spokenCount(availability)
+        }
     }
 
     static func quota(name: String) -> String {
@@ -120,4 +154,16 @@ enum ProfileBringWording {
     }
 
     static var confirmSend: String { String(localized: "bring.confirm.send", defaultValue: "Faire sonner", bundle: .main) }
+}
+
+/// Les phrases de l'alarme système d'un Bring (#17442) — celles que montre l'écran verrouillé.
+enum BringAlarmWording {
+    static func title(name: String?) -> String {
+        guard let name, !name.isEmpty else {
+            return String(localized: "bring.alarm.titleHidden", defaultValue: "Quelqu’un te fait sonner", bundle: .main)
+        }
+        return String(format: String(localized: "bring.alarm.title", defaultValue: "%@ te fait sonner", bundle: .main), name)
+    }
+
+    static var stop: String { String(localized: "bring.alarm.stop", defaultValue: "Arrêter", bundle: .main) }
 }

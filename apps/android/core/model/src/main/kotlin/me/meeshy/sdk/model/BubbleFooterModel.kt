@@ -55,6 +55,8 @@ data class BubbleFooterModel(
     val showsTranslate: Boolean = false,
     val edit: BubbleEditMark? = null,
     val sendStartedAtMillis: Long? = null,
+    /** #21177 — le contenu vient d'ailleurs (collé, importé, transféré) : l'icône « ⇲ » se pose avant l'heure. */
+    val isExternal: Boolean = false,
 ) {
     val isFailed: Boolean get() = delivery == DeliveryGlyphState.Failed
 
@@ -89,6 +91,7 @@ data class BubbleFooterModel(
             sendStartedAtMillis: Long? = null,
             retryBandShown: Boolean = false,
             edit: BubbleEditMark? = null,
+            isExternal: Boolean = false,
         ): BubbleFooterModel = BubbleFooterModel(
             style = style,
             timestamp = timestamp,
@@ -98,6 +101,7 @@ data class BubbleFooterModel(
             showsTranslate = showsTranslate,
             edit = edit,
             sendStartedAtMillis = if (isMe && deliveryStatus == DeliveryGlyphState.Sending) sendStartedAtMillis else null,
+            isExternal = isExternal,
         )
     }
 }

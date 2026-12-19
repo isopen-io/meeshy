@@ -10,8 +10,9 @@ import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interfac
 import { forgetEmailLinkSecret } from '@/lib/links/email-link-secret';
 import { useEmailLinkSearch } from '@/lib/links/email-link-search';
 import { useOnline } from '@/lib/net/online';
+import { success, warning } from '@/lib/view/haptics';
 
-import { ActionButton, ActionLink, LinkAlert, LinkPage, LinkText, REACH_FAILURE_BODY } from './link-page-parts';
+import { ActionButton, ActionLink, LinkAlert, LinkPage, LinkText, REACH_FAILURE_LINE } from './link-page-parts';
 
 /**
  * **`/auth/revoke-sessions` — « CE N'ÉTAIT PAS MOI »** (#10859). L'alerte de
@@ -67,9 +68,11 @@ export function RevokeSessionsPage({
     const result = await deps.revoke(token);
     if (result.ok) {
       forgetEmailLinkSecret();
+      success();
       setState({ phase: 'done' });
       return;
     }
+    warning();
     const failure = revokeFailureOf(result);
     if (failure === 'invalid') forgetEmailLinkSecret();
     setState(failure === 'invalid' ? { phase: 'invalid' } : { phase: 'ready', failure });
@@ -115,12 +118,12 @@ export function RevokeSessionsPage({
       body={
         <>
           <LinkText>{translateRevokeSessions(language, 'revokeSessions.body')}</LinkText>
-          {online ? null : <LinkAlert>{translate(language, 'linkPage.offline.body')}</LinkAlert>}
-          {failure === null ? null : <LinkAlert>{translate(language, REACH_FAILURE_BODY[failure])}</LinkAlert>}
+          {online ? null : <LinkAlert>{translate(language, 'linkPage.offline.title')}</LinkAlert>}
+          {failure === null || (failure === 'offline' && !online) ? null : <LinkAlert>{translate(language, REACH_FAILURE_LINE[failure])}</LinkAlert>}
         </>
       }
     >
-      <ActionButton tone="danger" disabled={working || !online} onClick={() => void revoke()}>
+      <ActionButton tone="danger" disabled={working || !online} busy={working} onClick={() => void revoke()}>
         {translateRevokeSessions(language, working ? 'revokeSessions.working' : 'revokeSessions.action')}
       </ActionButton>
       <ActionLink to="list" tone="secondary">

@@ -21,7 +21,18 @@ struct ConversationMessageActions {
     let requestDelete: (String) -> Void
     let beginEdit: (Message) -> Void
     let export: (Message, Bool) -> Void
+    /// « Composer » (#23013) : la carte Imager tirée au hasard, caméra armée.
     let compose: (Message) -> Void
+    /// « Post it » : l'ancien Composer, le studio semé avec le message.
+    let postIt: (Message) -> Void
+
+    func create(_ creation: MessageCreation, _ message: Message) {
+        switch creation {
+        case .compose: compose(message)
+        case .imagine: export(message, false)
+        case .postIt: postIt(message)
+        }
+    }
 }
 
 struct ConversationMessageSheets: ViewModifier {
@@ -52,10 +63,9 @@ struct ConversationMessageSheets: ViewModifier {
                     translatedAudios: UnencryptedMessageGate.translatedAudios(of: msg, in: viewModel),
                     editRevisions: viewModel.editRevisions(for: msg.id),
                     onReply: { actions.reply(msg) },
-                    // #4021 — transférer ARME la sélection multiple au lieu
-                    // d'ouvrir directement le picker pour ce seul message :
-                    // l'utilisateur peut revenir cocher d'autres messages, ou
-                    // transférer juste celui-ci via le bouton de la barre de
+                    // #4021 — transférer ARME la sélection multiple au lieu d'ouvrir directement
+                    // le picker pour ce seul message : l'utilisateur peut revenir cocher d'autres
+                    // messages, ou transférer juste celui-ci via le bouton de la barre de
                     // sélection (qui, lui, ouvre réellement le picker).
                     onForward: { actions.beginSelection(msg.id) },
                     onThread: {
@@ -64,20 +74,14 @@ struct ConversationMessageSheets: ViewModifier {
                     },
                     onSaveMedia: { if MessageExitTransport.save(msg, through: mediaSaveCoordinator) { HapticFeedback.light() } },
                     onDeleteMedia: { actions.deleteMedia(msg) },
-                    onPin: { Task { await viewModel.togglePin(messageId: msg.id) }; HapticFeedback.medium() },
+                    onPin: { Task { await viewModel.togglePin(messageId: msg.id) } },
                     onToggleStar: {
                         _ = viewModel.toggleStar(messageId: msg.id, conversationName: conversation?.name, conversationAccentColor: accentColor)
                     },
-                    onToggleStickerFavorite: {
-                        MessageStickerFavorite.toggle(for: msg.sticker)
-                        HapticFeedback.light()
-                    },
+                    onToggleStickerFavorite: { if MessageStickerFavorite.toggle(of: msg) { HapticFeedback.light() } },
                     onDeleteMessage: { actions.requestDelete(msg.id) },
                     onEdit: { actions.beginEdit(msg) },
-                    onCopy: {
-                        guard MessageExitTransport.copyDisplayed(msg, in: viewModel) else { return }
-                        HapticFeedback.success()
-                    },
+                    onCopy: { MessageExitTransport.copyFromMenu(msg, in: viewModel) { HapticFeedback.success() } },
                     onShare: { if MessageExitTransport.mayShare(msg) { overlayState.shareMessage = msg } }, onImagine: { actions.export(msg, false) },
                     onReact: { emoji in viewModel.toggleReaction(messageId: msg.id, emoji: emoji) },
                     onSelectTranslation: { translation in
@@ -129,19 +133,7 @@ struct ConversationMessageSheets: ViewModifier {
                 }
             }
             .sheet(item: $overlayState.fullReactionPickerMessage) { msg in
-                // Picker CATÉGORISÉ (Reactions/Visages/Gestes/Cœurs/Animaux/Objets),
-                // titre « Reactions », SANS Close ni recherche, chrome Liquid Glass —
-                // le « + » de la barre de réactions ouvre ce picker, pas le clavier
-                // emoji standard.
-                CategorizedEmojiPickerSheet(
-                    style: isDark ? .dark : .light,
-                    onReact: { emoji in
-                        viewModel.toggleReaction(messageId: msg.id, emoji: emoji)
-                        overlayState.fullReactionPickerMessage = nil
-                    }
-                )
-                .presentationDetents([.medium, .large])
-                .presentationDragIndicator(.visible)
+                fullReactionPicker(for: msg)
             }
             .sheet(item: $overlayState.shareMessage) { msg in
                 ShareSheet(activityItems: [UnencryptedMessageGate.preferredTranslation(of: msg, in: viewModel)?.translatedContent ?? msg.content])
@@ -154,5 +146,30 @@ struct ConversationMessageSheets: ViewModifier {
                         .environmentObject(statusViewModel)
                 }
             }
+            .modifier(ConversationPollResultsHost(viewModel: viewModel, accentColor: accentColor, isDark: isDark))
+    }
+
+    /// Le picker CATÉGORISÉ du « + » de la barre de réactions, et non le
+    /// clavier emoji standard. Il se quitte par son ✕ ou par le glissement.
+    private func fullReactionPicker(for msg: Message) -> some View {
+        CategorizedEmojiPickerSheet(
+            style: isDark ? .dark : .light,
+            onReact: { emoji in
+                viewModel.toggleReaction(messageId: msg.id, emoji: emoji)
+                overlayState.fullReactionPickerMessage = nil
+            }
+        )
+        .overlay(alignment: .topTrailing) {
+            MeeshyGlassButton(
+                systemImage: "xmark",
+                label: String(localized: "common.close", defaultValue: "Fermer", bundle: .main),
+                size: .s36
+            ) {
+                overlayState.fullReactionPickerMessage = nil
+            }
+            .padding(MeeshySpacing.md)
+        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
     }
 }

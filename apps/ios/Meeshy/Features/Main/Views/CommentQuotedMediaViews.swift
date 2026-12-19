@@ -38,7 +38,7 @@ struct CommentQuotedMediaBanner: View {
 
             Text(citation.legende)
                 .font(.caption)
-                .foregroundColor(theme.textMuted)
+                .foregroundStyle(theme.textMuted)
                 .lineLimit(1)
 
             Spacer(minLength: 0)
@@ -92,7 +92,7 @@ struct CommentQuotationChip: View {
                         .foregroundColor(theme.textMuted)
                     Text(citation.legende)
                         .font(.caption.weight(.medium))
-                        .foregroundColor(theme.textPrimary)
+                        .foregroundStyle(theme.textPrimary)
                         .lineLimit(1)
                 }
 
@@ -102,16 +102,17 @@ struct CommentQuotationChip: View {
                 // désigné depuis une AUTRE surface, et sans ce bouton la seule
                 // sortie serait de fermer le fil.
                 Button {
-                    HapticFeedback.light()
                     withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) {
                         store.clear(for: postId)
                     }
                 } label: {
                     Image(systemName: "xmark")
                         .font(.caption2.weight(.bold))
-                        .foregroundColor(theme.textMuted)
+                        .foregroundStyle(theme.textMuted)
                         .frame(width: 22, height: 22)
                         .background(Circle().fill(theme.textMuted.opacity(MeeshyOpacity.light)))
+                        .meeshyTapTarget()
+                        .padding(-MeeshyTapTarget.inset(forVisualSide: 22))
                 }
                 .accessibilityLabel(Text(String(localized: "comment.quote.remove",
                                                 defaultValue: "Retirer la citation",
@@ -156,11 +157,11 @@ private struct CommentQuotedMediaThumbnail: View {
                         // taille figée y déborderait du carré au premier cran
                         // de Dynamic Type, et une taille relative ferait
                         // l'inverse — grossir sans que le carré suive.
-                        Image(systemName: citation.kind.symbolName)
+                        Image(meeshySymbol: citation.kind.symbolName)
                             .resizable()
                             .scaledToFit()
                             .frame(width: side * 0.42, height: side * 0.42)
-                            .foregroundColor(Color(hex: accentColor))
+                            .foregroundStyle(Color(hex: accentColor))
                     )
             }
         }

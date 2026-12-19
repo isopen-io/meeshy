@@ -538,6 +538,9 @@ describe('DELETE /api/messages/:messageId/delete-for-me', () => {
       headers: AUTH,
     });
     expect(res.statusCode).toBe(404);
+    // Audit #19352 (A6) — le 404 le DIT : sans code, la file Android le lit
+    // comme celui d'un mandataire et rejoue le masquage cinq fois.
+    expect(res.json()).toMatchObject({ success: false, code: 'MESSAGE_NOT_FOUND' });
     await appNoMsg.close();
   });
 

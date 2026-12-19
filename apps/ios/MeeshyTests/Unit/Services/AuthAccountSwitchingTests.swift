@@ -19,9 +19,14 @@ final class AuthAccountSwitchingTests: XCTestCase {
     private var originalAuthService: AuthServiceProviding!
     private var stub: AccountSwitchStubAuthService!
     private var originalKeychain: (any KeychainStoring)!
+    private var originalOrigin: String!
+    private var originalCustomHost: String!
 
     override func setUp() async throws {
         try await super.setUp()
+        originalOrigin = MeeshyConfig.shared.persistedServerOrigin
+        originalCustomHost = MeeshyConfig.shared.customHost
+        MeeshyConfig.shared.applyServerOrigin(Self.production)
         originalAuthService = AuthManager.shared.authService
         stub = AccountSwitchStubAuthService()
         AuthManager.shared.authService = stub
@@ -38,6 +43,8 @@ final class AuthAccountSwitchingTests: XCTestCase {
         AuthManager.shared.savedAccounts.forEach { AuthManager.shared.removeSavedAccount(userId: $0.id) }
         AuthManager.shared.authService = originalAuthService
         AuthManager.shared.keychain = originalKeychain
+        MeeshyConfig.shared.applyServerOrigin(originalOrigin)
+        MeeshyConfig.shared.customHost = originalCustomHost
         try await super.tearDown()
     }
 
@@ -123,6 +130,79 @@ final class AuthAccountSwitchingTests: XCTestCase {
         let bobAgain = await auth.switchAccount(to: Self.bob.id)
         XCTAssertFalse(bobAgain, "revenir à un compte non gardé exige le mot de passe")
         XCTAssertEqual(auth.currentUser?.id, Self.alice.id, "un refus laisse le compte actuel en place")
+    }
+
+    // MARK: - Production et staging mêlés (#21244)
+
+    private static let production = MeeshyConfig.ServerEnvironment.production.origin
+    private static let staging = MeeshyConfig.ServerEnvironment.staging.origin
+    private static let carol = MeeshyUser(id: "acct-carol", username: "carol", email: "carol@test.io", displayName: "Carol")
+
+    private func signIn(_ user: MeeshyUser, token: String, on origin: String) async {
+        MeeshyConfig.shared.applyServerOrigin(origin)
+        await signIn(user, token: token)
+    }
+
+    func test_switchAccount_productionToStagingToProduction_appliesEachAccountsEnvironment_withoutPassword() async {
+        await signIn(Self.alice, token: "tA", on: Self.production)
+        await auth.suspendActiveSession()
+        await signIn(Self.bob, token: "tB", on: Self.staging)
+        await auth.suspendActiveSession()
+        await signIn(Self.carol, token: "tC", on: Self.production)
+        let loginsBefore = stub.loginCallCount
+
+        let toStaging = await auth.switchAccount(to: Self.bob.id)
+
+        XCTAssertTrue(toStaging)
+        XCTAssertEqual(MeeshyConfig.shared.serverOrigin, Self.staging, "le jeton de Bob part vers le staging, qui l'a émis")
+        XCTAssertEqual(MeeshyConfig.shared.persistedServerOrigin, Self.staging)
+        XCTAssertEqual(auth.authToken, "tB")
+
+        let backToProduction = await auth.switchAccount(to: Self.alice.id)
+
+        XCTAssertTrue(backToProduction)
+        XCTAssertEqual(MeeshyConfig.shared.serverOrigin, Self.production)
+        XCTAssertEqual(auth.authToken, "tA")
+        XCTAssertEqual(auth.currentUser?.id, Self.alice.id)
+        XCTAssertEqual(stub.loginCallCount, loginsBefore, "aucune bascule, d'un environnement à l'autre, ne redemande le mot de passe")
+        XCTAssertEqual(auth.savedAccounts.first { $0.id == Self.bob.id }?.serverOrigin, Self.staging)
+        XCTAssertEqual(auth.savedAccounts.first { $0.id == Self.alice.id }?.serverOrigin, Self.production)
+    }
+
+    // MARK: - Sept sessions gardées en production (#21244)
+
+    private func users(_ prefix: String, _ count: Int) -> [MeeshyUser] {
+        (0..<count).map { MeeshyUser(id: "acct-\(prefix)\($0)", username: "\(prefix)\($0)", email: "\(prefix)\($0)@test.io", displayName: nil) }
+    }
+
+    private func signInSuccessively(_ users: [MeeshyUser], on origin: String) async {
+        for user in users {
+            await signIn(user, token: "t-\(user.id)", on: origin)
+            await auth.suspendActiveSession()
+        }
+    }
+
+    func test_login_eighthProductionSession_closesTheLeastRecentlyUsed_andKeepsItListed() async {
+        let accounts = users("p", 8)
+
+        await signInSuccessively(accounts, on: Self.production)
+
+        XCTAssertFalse(auth.hasPreservedSession(for: accounts[0].id), "la session la moins récemment utilisée se ferme")
+        XCTAssertTrue(accounts.dropFirst().allSatisfy { auth.hasPreservedSession(for: $0.id) }, "les sept autres restent gardées")
+        XCTAssertEqual(auth.savedAccounts.count, 8, "le compte reste enregistré : sa reprise demandera le mot de passe")
+        let back = await auth.switchAccount(to: accounts[0].id)
+        XCTAssertFalse(back)
+    }
+
+    func test_login_stagingSessions_areNotCountedInTheProductionLimit() async {
+        let production = users("p", 7)
+        let staging = users("s", 3)
+
+        await signInSuccessively(production, on: Self.production)
+        await signInSuccessively(staging, on: Self.staging)
+
+        XCTAssertTrue((production + staging).allSatisfy { auth.hasPreservedSession(for: $0.id) },
+                      "dix sessions gardées, dont sept en production : aucune ne se ferme")
     }
 
     // MARK: - Déconnexion

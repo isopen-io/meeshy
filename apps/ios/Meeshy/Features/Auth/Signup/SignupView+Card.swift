@@ -2,50 +2,55 @@ import SwiftUI
 import MeeshySDK
 import MeeshyUI
 
-// MARK: - Phases 3 et 4 — la carte d'identité, en verre liquide (#8288)
+// MARK: - L'identité dépliée, et la carte du code (#8288, #23998)
 //
-// Elle paraît quand l'adresse est cohérente et porte, dans l'ordre : le nom
-// affiché et le @pseudo pré-dérivés et modifiables, les refus qui la visent
-// (pseudo pris, « Est-ce vous ? »), le mot de passe facultatif, et « Valider
-// mon compte maintenant » — qui crée le compte et fait paraître le code DANS
-// la carte (`EmailCodeEntry`, la saisie de l'écran du code, jamais une
-// seconde). Le code juste, ou le lien ouvert ailleurs, lance le feu
-// d'artifice de l'arrivée (`ArrivalFireworksCanvas`).
+// Au repos, l'identité n'est qu'une puce (`SignupView.identityChip`). Touchée —
+// ou visée par un refus —, elle déplie ICI le nom affiché et le @pseudo
+// pré-dérivés et modifiables, puis le mot de passe facultatif. Aucune phrase
+// ne les accompagne : seuls les refus se posent sous les champs.
+//
+// La carte en verre ne sert plus que le compte SANS session (l'adresse
+// revendiquée, #8214) : son code à 6 chiffres (`EmailCodeEntry`, la saisie de
+// l'écran du code, jamais une seconde), puis le feu d'artifice du compte
+// validé (`ArrivalFireworksCanvas`).
 
 extension SignupView {
 
+    /// La surface de verre partagée par l'éditeur d'identité et la carte du
+    /// compte : un seul site, les deux blocs ne peuvent pas diverger.
+    var accountSurface: SignupAccountSurface {
+        SignupAccountSurface(border: theme.inputBorder.opacity(MeeshyOpacity.medium))
+    }
+
+    /// Nom affiché, pseudo et mot de passe facultatif — dépliés par la puce.
+    var identityEditor: some View {
+        VStack(alignment: .leading, spacing: MeeshySpacing.lg) {
+            derivedIdentityBlock
+            passwordField
+        }
+        .modifier(accountSurface)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("auth.signup.identity.editor")
+    }
+
+    /// La carte du compte créé SANS session : son code, puis sa validation.
     var identityCard: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.lg) {
             Text(String(localized: "auth.signup.card.title", defaultValue: "Votre compte", bundle: .main))
                 .font(MeeshyFont.relative(MeeshyFont.headlineSize, weight: .bold, design: .rounded))
-                .foregroundColor(theme.textPrimary)
+                .foregroundStyle(theme.textPrimary)
                 .accessibilityAddTraits(.isHeader)
 
             switch viewModel.card {
             case .editing:
-                derivedIdentityBlock
-                if viewModel.showsEmailTakenActions {
-                    emailTakenActions
-                }
-                if isPasswordRevealed {
-                    passwordField
-                        .transition(.opacity.combined(with: .move(edge: .top)))
-                }
-                validateNowButton
+                EmptyView()
             case .awaitingCode(let step):
                 codeStep(step)
             case .verified:
                 verifiedStep
             }
         }
-        .padding(MeeshySpacing.lg)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .adaptiveLiquidGlass(in: Self.cardShape)
-        .overlay(
-            Self.cardShape
-                .stroke(theme.inputBorder.opacity(MeeshyOpacity.medium), lineWidth: 1)
-                .allowsHitTesting(false)
-        )
+        .modifier(accountSurface)
         .overlay {
             if isCelebrating {
                 ArrivalFireworksCanvas(startDate: celebrationStart)
@@ -105,12 +110,11 @@ extension SignupView {
                 HStack(spacing: MeeshySpacing.xs) {
                     ForEach(viewModel.usernameSuggestions, id: \.self) { candidat in
                         Button {
-                            HapticFeedback.light()
                             viewModel.form.username = candidat
                         } label: {
                             Text("@\(candidat)")
                                 .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .semibold))
-                                .foregroundColor(MeeshyColors.indigo500)
+                                .foregroundStyle(MeeshyColors.indigo500)
                                 .padding(.horizontal, MeeshySpacing.md)
                                 .frame(minHeight: MeeshyControlSize.tapTarget)
                                 .background(inputSurface(isFocused: false))
@@ -134,13 +138,13 @@ extension SignupView {
         VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
             Text(label)
                 .font(MeeshyFont.relative(MeeshyFont.captionSize, weight: .medium))
-                .foregroundColor(theme.textMuted)
+                .foregroundStyle(theme.textMuted)
                 .accessibilityHidden(true)
             HStack(spacing: MeeshySpacing.xs) {
                 if let prefix {
                     Text(prefix)
                         .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .regular))
-                        .foregroundColor(theme.textMuted)
+                        .foregroundStyle(theme.textMuted)
                         .accessibilityHidden(true)
                 }
                 TextField(placeholder.isEmpty ? label : placeholder, text: text)
@@ -148,7 +152,7 @@ extension SignupView {
                     .textInputAutocapitalization(prefix == nil ? .words : .never)
                     .autocorrectionDisabled()
                     .focused($focusedField, equals: field)
-                    .foregroundColor(theme.textPrimary)
+                    .foregroundStyle(theme.textPrimary)
                     .accessibilityLabel(label)
             }
             .padding(.horizontal, MeeshySpacing.lg)
@@ -162,7 +166,7 @@ extension SignupView {
     // MARK: Refus — l'adresse déjà utilisée (#8216)
 
     /// L'ADRESSE EST DÉJÀ UTILISÉE — ce qu'on peut faire, en UN geste (#8216),
-    /// désormais DANS la carte (#8288). Quand la passerelle sert le détenteur
+    /// sous l'adresse, au-dessus des puces (#23998). Quand la passerelle sert le détenteur
     /// MASQUÉ (#8214), la carte demande d'abord « Est-ce vous ? ». Miroir web :
     /// `EmailTakenActions` (`apps/web/src/components/email-taken-actions.tsx`).
     @ViewBuilder
@@ -183,7 +187,7 @@ extension SignupView {
             if let error = viewModel.signInLinkError {
                 Text(error)
                     .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .medium))
-                    .foregroundColor(MeeshyColors.error)
+                    .foregroundStyle(MeeshyColors.error)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -193,7 +197,7 @@ extension SignupView {
         VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
             Text(String(localized: "auth.signup.email.isItYou", defaultValue: "Est-ce vous ?", bundle: .main))
                 .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .semibold))
-                .foregroundColor(theme.textPrimary)
+                .foregroundStyle(theme.textPrimary)
                 .accessibilityAddTraits(.isHeader)
 
             HStack(spacing: MeeshySpacing.md) {
@@ -207,10 +211,10 @@ extension SignupView {
                 VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
                     Text(verbatim: owner.maskedDisplayName)
                         .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .semibold))
-                        .foregroundColor(theme.textPrimary)
+                        .foregroundStyle(theme.textPrimary)
                     Text(verbatim: "@\(owner.maskedUsername)")
                         .font(MeeshyFont.relative(MeeshyFont.footnoteSize))
-                        .foregroundColor(theme.textSecondary)
+                        .foregroundStyle(theme.textSecondary)
                 }
                 .lineLimit(1)
             }
@@ -219,12 +223,11 @@ extension SignupView {
             recoveryActions(sendLabel: String(localized: "auth.signup.email.itsMe", defaultValue: "C’est moi — récupérer mon compte", bundle: .main))
 
             Button {
-                HapticFeedback.light()
                 Task { await viewModel.claimEmail() }
             } label: {
                 Text(String(localized: "auth.signup.email.notMe", defaultValue: "Ce n’est pas moi", bundle: .main))
                     .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .semibold))
-                    .foregroundColor(theme.textPrimary)
+                    .foregroundStyle(theme.textPrimary)
                     .frame(minHeight: MeeshyControlSize.tapTarget)
             }
             .disabled(viewModel.isSubmitting)
@@ -233,7 +236,7 @@ extension SignupView {
 
             Text(Self.claimNote)
                 .font(MeeshyFont.relative(MeeshyFont.footnoteSize))
-                .foregroundColor(theme.textSecondary)
+                .foregroundStyle(theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(MeeshySpacing.md)
@@ -246,7 +249,6 @@ extension SignupView {
 
     private func sendSignInLinkButton(_ label: String) -> some View {
         Button {
-            HapticFeedback.light()
             Task { await viewModel.requestSignInLink() }
         } label: {
             HStack(spacing: MeeshySpacing.xs) {
@@ -269,126 +271,44 @@ extension SignupView {
 
     private var forgotPasswordButton: some View {
         Button {
-            HapticFeedback.light()
             isShowingForgotPassword = true
         } label: {
             Text(String(localized: "auth.signup.email.forgotPassword", defaultValue: "Mot de passe oublié ?", bundle: .main))
                 .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .medium))
-                .foregroundColor(theme.textSecondary)
+                .foregroundStyle(theme.textSecondary)
                 .frame(minHeight: MeeshyControlSize.tapTarget)
         }
     }
 
     // MARK: Mot de passe
     //
-    // UNE saisie, FACULTATIVE depuis #6424 sans le dire (#6582 web, #7897) : le
-    // bouton actif sans lui le prouve. Il paraît quand l'identité est DÉFINIE,
-    // et sa conséquence se déplie sous « Pourquoi mettre un mot de passe
-    // maintenant ? » (directive porteur 2026-09-25).
-
-    var passwordWhyDetail: String {
-        String(
-            localized: "auth.signup.password.why.detail",
-            defaultValue: "Vous pouvez activer votre mot de passe dès maintenant si vous le souhaitez. Sans mot de passe, vous vous connecterez toujours à partir d’un e-mail reçu dans votre boîte.",
-            bundle: .main
-        )
-    }
+    // UNE saisie, FACULTATIVE depuis #6424 : le bouton actif sans lui le prouve.
+    // Rien ne se lit sous lui au repos (#23998) — ce que son absence implique
+    // est dit dans les conditions d'utilisation, et la connexion l'applique
+    // (`LoginDoor` : sans mot de passe, l'adresse reçoit un code).
 
     var passwordField: some View {
-        VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
-            fieldBlock(
-                field: .password,
-                label: String(localized: "auth.signup.password.label", defaultValue: "Mot de passe", bundle: .main),
-                labelsContent: false
-            ) {
-                MeeshyPasswordField(
-                    String(localized: "auth.signup.password.placeholder", defaultValue: "6 caractères minimum", bundle: .main),
-                    text: $viewModel.form.password,
-                    role: .new,
-                    focus: $focusedField,
-                    equals: .password,
-                    accessibilityLabel: String(localized: "auth.signup.password.label", defaultValue: "Mot de passe", bundle: .main),
-                    eyeColor: theme.textMuted
-                )
-                .submitLabel(.go)
-                .onSubmit { attemptPrimary() }
-                .foregroundColor(theme.textPrimary)
-            }
-
-            Button {
-                HapticFeedback.light()
-                withAnimation(.spring(response: 0.32, dampingFraction: 0.8)) {
-                    isPasswordWhyExpanded.toggle()
-                }
-            } label: {
-                HStack(spacing: MeeshySpacing.xs) {
-                    Text(String(
-                        localized: "auth.signup.password.why",
-                        defaultValue: "Pourquoi mettre un mot de passe maintenant ?",
-                        bundle: .main
-                    ))
-                    Image(systemName: "chevron.down")
-                        .rotationEffect(.degrees(isPasswordWhyExpanded ? 180 : 0))
-                        .accessibilityHidden(true)
-                }
-                .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .semibold))
-                .foregroundColor(MeeshyColors.indigo500)
-                .frame(minHeight: MeeshyControlSize.tapTarget)
-            }
-            .buttonStyle(.plain)
-            .accessibilityHint(passwordWhyDetail)
-
-            if isPasswordWhyExpanded {
-                Text(passwordWhyDetail)
-                .font(MeeshyFont.relative(MeeshyFont.footnoteSize))
-                .foregroundColor(theme.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-                .transition(.opacity.combined(with: .move(edge: .top)))
-            }
-        }
-    }
-
-    // MARK: Phase 4 — valider maintenant, le code, le compte validé
-
-    /// « Valider mon compte maintenant » — crée le compte en TENANT sa session,
-    /// et fait paraître le code dans la carte.
-    private var validateNowButton: some View {
-        Button {
-            focusedField = nil
-            Task {
-                if await viewModel.validateNow() {
-                    HapticFeedback.light()
-                } else {
-                    HapticFeedback.error()
-                }
-            }
-        } label: {
-            ZStack {
-                if viewModel.isValidating {
-                    ProgressView().tint(MeeshyColors.indigo500)
-                } else {
-                    Text(String(localized: "auth.signup.card.validateNow", defaultValue: "Valider mon compte maintenant", bundle: .main))
-                        .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .semibold))
-                        .foregroundColor(theme.textPrimary)
-                        .multilineTextAlignment(.center)
-                }
-            }
-            .frame(maxWidth: .infinity, minHeight: 48)
-            .background(
-                RoundedRectangle(cornerRadius: MeeshyRadius.md)
-                    .fill(MeeshyColors.indigo500.opacity(MeeshyOpacity.light))
-                    .overlay(RoundedRectangle(cornerRadius: MeeshyRadius.md).stroke(MeeshyColors.indigo500.opacity(MeeshyOpacity.strong), lineWidth: 1))
+        fieldBlock(
+            field: .password,
+            label: String(localized: "auth.signup.password.label", defaultValue: "Mot de passe", bundle: .main),
+            labelsContent: false
+        ) {
+            MeeshyPasswordField(
+                String(localized: "auth.signup.password.placeholder", defaultValue: "6 caractères minimum", bundle: .main),
+                text: $viewModel.form.password,
+                role: .new,
+                focus: $focusedField,
+                equals: .password,
+                accessibilityLabel: String(localized: "auth.signup.password.label", defaultValue: "Mot de passe", bundle: .main),
+                eyeColor: theme.textMuted
             )
+            .submitLabel(.go)
+            .onSubmit { attemptPrimary() }
+            .foregroundColor(theme.textPrimary)
         }
-        .buttonStyle(.plain)
-        .disabled(!viewModel.form.canSubmit || viewModel.isValidating || viewModel.isSubmitting)
-        .opacity(viewModel.form.canSubmit ? 1 : 0.6)
-        .accessibilityLabel(String(localized: "auth.signup.card.validateNow", defaultValue: "Valider mon compte maintenant", bundle: .main))
-        .accessibilityValue(viewModel.isValidating
-                            ? String(localized: "auth.signup.submit.inProgress", defaultValue: "Création en cours", bundle: .main)
-                            : "")
-        .accessibilityIdentifier("auth.signup.card.validateNow")
     }
+
+    // MARK: Le code du compte sans session, puis le compte validé
 
     @ViewBuilder
     private func codeStep(_ step: SignupCodeStep) -> some View {
@@ -426,14 +346,30 @@ extension SignupView {
 
             Text(String(localized: "auth.signup.card.verified", defaultValue: "Compte validé !", bundle: .main))
                 .font(MeeshyFont.relative(MeeshyFont.titleSize, weight: .bold, design: .rounded))
-                .foregroundColor(theme.textPrimary)
-            Text(String(localized: "auth.signup.card.verified.lead", defaultValue: "Tout est prêt : vos proches vous lisent dans votre langue.", bundle: .main))
+                .foregroundStyle(theme.textPrimary)
+            Text(String(localized: "auth.signup.card.verified.lead", defaultValue: "Vos proches vous lisent dans leur langue.", bundle: .main))
                 .font(MeeshyFont.relative(MeeshyFont.footnoteSize))
-                .foregroundColor(theme.textSecondary)
+                .foregroundStyle(theme.textSecondary)
                 .multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("auth.signup.card.verified")
+    }
+}
+
+struct SignupAccountSurface: ViewModifier {
+    let border: Color
+
+    func body(content: Content) -> some View {
+        content
+            .padding(MeeshySpacing.lg)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .adaptiveLiquidGlass(in: SignupView.cardShape)
+            .overlay(
+                SignupView.cardShape
+                    .stroke(border, lineWidth: 1)
+                    .allowsHitTesting(false)
+            )
     }
 }

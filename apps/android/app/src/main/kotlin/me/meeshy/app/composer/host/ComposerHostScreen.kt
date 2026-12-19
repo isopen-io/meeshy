@@ -67,6 +67,7 @@ fun ComposerHostScreen(
                 raisePostText = keyboardOwed,
                 onPostTextRaised = viewModel::onKeyboardRaised,
                 opening = viewModel.opening,
+                communityId = viewModel.door.communityId,
             )
         } else {
             MoodComposerContent(

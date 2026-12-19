@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+
 import { describe, expect, test } from 'bun:test';
 
 import { loadInterfaceCatalog, translate } from '@/lib/i18n-catalog';
@@ -7,10 +9,14 @@ import {
   ADMIN_DESTINATION,
   CONVERSATIONS_DESTINATION,
   FEED_DESTINATION,
+  GAME_DESTINATION,
   MENU_LADDER,
   PROFILE_DESTINATION,
   allFloatingDestinations,
   feedDiscDestination,
+  FLOATING_RUNG_EXIT_MS,
+  FLOATING_RUNG_STAGGER_MS,
+  floatingLadderExitMs,
   menuLadderFor,
 } from './floating-menu';
 import { showsFloatingMenus } from './floating-gate';
@@ -35,13 +41,24 @@ describe('les six barreaux de l’échelle', () => {
    */
   test('sont exactement ceux d’iOS, dans l’ordre d’iOS', () => {
     expect(MENU_LADDER.map((e) => e.key)).toEqual([
+      'game',
       'links',
       'notifications',
       'calls',
-      'discover',
       'communities',
       'settings',
     ]);
+  });
+
+  /**
+   * « DÉCOUVRIR » A QUITTÉ L'ÉCHELLE (#21315) : la vue Amis s'ouvre depuis la
+   * porte « Amis » des en-têtes, qui porte aussi sa pastille. L'adresse
+   * `/discover` reste servie, avec ses disques.
+   */
+  test('n’incluent plus « Découvrir », dont l’adresse garde ses disques', () => {
+    expect(allFloatingDestinations().map((e) => e.key)).not.toContain('discover');
+    expect(MENU_LADDER.some((e) => e.badge !== undefined && e.badge !== 'unreadNotifications')).toBe(false);
+    expect(showsFloatingMenus('discover')).toBe(true);
   });
 
   /**
@@ -165,6 +182,7 @@ describe('aucune destination flottante ne ment', () => {
    */
   test('les dix destinations sont comptées', () => {
     expect(allFloatingDestinations()).toHaveLength(10);
+    expect(allFloatingDestinations()).toContain(GAME_DESTINATION);
     expect(allFloatingDestinations()).toContain(FEED_DESTINATION);
     expect(allFloatingDestinations()).toContain(CONVERSATIONS_DESTINATION);
     expect(allFloatingDestinations()).toContain(PROFILE_DESTINATION);
@@ -205,5 +223,92 @@ describe('chaque destination se dit', () => {
   test('porte une teinte qui n’appartient qu’à elle', () => {
     const teintes = MENU_LADDER.map((e) => e.tint);
     expect(new Set(teintes).size).toBe(teintes.length);
+  });
+});
+
+describe('le barreau du jeu (#17769)', () => {
+  /**
+   * Le jeu s'ouvre en deux touchers depuis tout écran racine : en tête de
+   * l'échelle, au plus près du bouton, sous le mot et le trophée qu'il porte
+   * déjà dans les Réglages et le Profil (« même mot, même icône »).
+   */
+  test('ouvre la Progression, en tête, avec le trophée', () => {
+    expect(MENU_LADDER[0]).toBe(GAME_DESTINATION);
+    expect(GAME_DESTINATION.route).toBe('progression');
+    expect(GAME_DESTINATION.glyph).toEqual({ set: 'socle', name: 'trophy' });
+  });
+
+  /**
+   * « Jeu masqué » retire le barreau — jamais monté puis caché, sinon le lien
+   * resterait dans le parcours de tabulation.
+   */
+  test('quitte l’échelle quand le jeu est masqué', () => {
+    const keys = menuLadderFor({ canAccessAdmin: false, gameHidden: true }).map((e) => e.key);
+    expect(keys).not.toContain('game');
+    expect(keys).toEqual(MENU_LADDER.filter((e) => e !== GAME_DESTINATION).map((e) => e.key));
+    expect(menuLadderFor({ canAccessAdmin: false }).map((e) => e.key)[0]).toBe('game');
+  });
+});
+
+/**
+ * LA SORTIE DE L'ÉCHELLE (#18460) — `menuAnimation` d'iOS joue l'aller ET le
+ * retour. La sortie rejoue l'entrée à l'envers, cascade inversée : l'échelle
+ * reste montée le temps du dernier barreau, retard compris.
+ */
+describe('floatingLadderExitMs', () => {
+  test('un barreau : la durée d’une sortie', () => {
+    expect(floatingLadderExitMs(1)).toBe(FLOATING_RUNG_EXIT_MS);
+  });
+
+  test('chaque barreau de plus ajoute un pas de cascade', () => {
+    expect(floatingLadderExitMs(MENU_LADDER.length)).toBe(FLOATING_RUNG_EXIT_MS + (MENU_LADDER.length - 1) * FLOATING_RUNG_STAGGER_MS);
+  });
+
+  test('la sortie dure le fondu court du kit, la cascade garde le pas d’iOS', () => {
+    expect({ exit: FLOATING_RUNG_EXIT_MS, stagger: FLOATING_RUNG_STAGGER_MS }).toEqual({ exit: 160, stagger: 40 });
+  });
+
+  test('aucun barreau : rien à attendre', () => {
+    expect(floatingLadderExitMs(0)).toBe(0);
+  });
+});
+
+/**
+ * **LA SORTIE JOUE VRAIMENT** (#18460, revue). CSS ne relance pas une animation
+ * dont le NOM ne change pas : passer `floating-rung-in` en `reverse` une fois
+ * l'entrée finie met l'animation dans sa phase « après », et la tenue `forwards`
+ * d'un sens inversé est sa PREMIÈRE image. Mesuré dans Chromium : l'opacité tombe
+ * à 0 dans l'image même, aucune cascade ne se voit, et l'échelle reste montée,
+ * invisible, le temps de `floatingLadderExitMs`. La sortie nomme donc ses propres
+ * images, identiques à celles de l'entrée, pour que le sens inverse en soit
+ * l'exact miroir.
+ */
+describe('l’échelle s’ouvre en rebond et se ferme sans rebond, comme iOS (#21704)', () => {
+  const css = readFileSync(new URL('../../styles/floating-menus.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, ' ');
+  const regle = (selecteur: string): string => css.match(new RegExp(`${selecteur.replace(/[.[\]'=]/g, '\\$&')}\\s*\\{([^}]*)\\}`))?.[1] ?? '';
+  const images = (nom: string): string => css.match(new RegExp(`@keyframes\\s+${nom}\\s*\\{([\\s\\S]*?\\})\\s*\\}`))?.[1]?.replace(/\s+/g, ' ').trim() ?? '';
+
+  test('aucune courbe écrite à la main : les barreaux prennent les jetons du kit', () => {
+    expect(css).not.toContain('cubic-bezier');
+    expect(regle('.floating-rung')).toContain('floating-rung-in var(--motion-morph-duration) var(--motion-morph)');
+  });
+
+  test('la sortie a ses propres images, jouées dans le sens, sur le fondu court', () => {
+    const sortie = regle('.floating-rung[data-leaving]');
+    expect(sortie).toContain('floating-rung-out var(--motion-reduced-duration) var(--motion-reduced)');
+    expect(sortie).not.toContain('reverse');
+    expect(images('floating-rung-out')).toMatch(/^from \{ opacity: 1;.*to \{ opacity: 0;/u);
+  });
+
+  test('le disque s’enfonce par le kit et son anneau vient des jetons', () => {
+    expect(regle('.floating-disc')).not.toContain('transition');
+    expect(css).not.toMatch(/\.floating-disc:active/u);
+    expect(regle('.floating-disc')).not.toMatch(/#000|#fff/u);
+  });
+
+  test('ouvrir le menu fait rebondir son disque, sauf sous mouvement réduit', () => {
+    expect(regle(".floating-disc[aria-expanded='true']")).toContain('var(--motion-morph-duration) var(--motion-morph)');
+    const reduit = css.slice(css.lastIndexOf('prefers-reduced-motion: reduce'));
+    expect(reduit).toMatch(/\.floating-disc\[aria-expanded='true'\]\s*\{\s*animation: none/u);
   });
 });

@@ -120,6 +120,7 @@ async function buildApp(): Promise<FastifyInstance> {
     communityMember: {
       findFirst: jest.fn().mockResolvedValue(null),
       findMany: jest.fn().mockResolvedValue([mockMember]),
+      groupBy: jest.fn().mockResolvedValue([]),
       create: jest.fn().mockResolvedValue(mockMember),
       update: jest.fn().mockResolvedValue(mockMember),
       delete: jest.fn().mockResolvedValue(mockMember),
@@ -215,6 +216,10 @@ describe('GET /communities/mine', () => {
   afterAll(async () => { await app.close(); });
 
   it('returns 200 with user communities', async () => {
+    // L'`include: { community }` de la route garantit la communauté sur chaque adhésion (#20063 la lit).
+    (app as any).prisma.communityMember.findMany.mockResolvedValueOnce([
+      { ...mockMember, community: { id: COMM_ID, name: 'Club', identifier: 'mshy_club', avatar: null, isPrivate: false } },
+    ]);
     const res = await app.inject({ method: 'GET', url: '/communities/mine' });
     expect(res.statusCode).toBe(200);
     expect(res.json().success).toBe(true);
@@ -235,7 +240,7 @@ describe('GET /communities/:id', () => {
     (app as any).prisma.community.findFirst.mockResolvedValue(mockCommunityWithAdminMember);
   });
 
-  it('returns 403 when private community and user not a member', async () => {
+  it('returns 404 when private community and user not a member', async () => {
     (app as any).prisma.community.findFirst
       .mockResolvedValueOnce({
         ...mockCommunityWithAdminMember,
@@ -245,7 +250,7 @@ describe('GET /communities/:id', () => {
       })
       .mockResolvedValueOnce(null);
     const res = await app.inject({ method: 'GET', url: '/communities/' + COMM_ID });
-    expect(res.statusCode).toBe(403);
+    expect(res.statusCode).toBe(404);
   });
 
   it('returns 200 for public community', async () => {
@@ -307,7 +312,7 @@ describe('GET /communities/:id/members', () => {
     expect(res.statusCode).toBe(404);
   });
 
-  it('returns 403 when user is not a member of private community', async () => {
+  it('returns 404 when user is not a member of private community', async () => {
     (app as any).prisma.community.findFirst.mockResolvedValueOnce({
       ...mockCommunityWithAdminMember,
       isPrivate: true,
@@ -315,7 +320,7 @@ describe('GET /communities/:id/members', () => {
       members: [],
     });
     const res = await app.inject({ method: 'GET', url: '/communities/' + COMM_ID + '/members' });
-    expect(res.statusCode).toBe(403);
+    expect(res.statusCode).toBe(404);
   });
 
   it('returns 200 with members list', async () => {

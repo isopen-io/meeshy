@@ -59,9 +59,10 @@ extension MessagePersistenceActor {
     /// Lit `reactionsJson`, applique `change` (`nil` ⇒ rien à écrire), réécrit
     /// la ligne et publie le rafraîchissement de SA conversation. Une ligne
     /// encore absente (le message est dans le flux d'écriture) garde le
-    /// changement, rejoué à son arrivée (`replayPendingRowEvents`).
+    /// changement, rejoué à son arrivée (`replayPendingRowEvents`). `announced` : la passerelle
+    /// l'annonce en clair, et rien n'en atteint une ligne scellée (`ServedSignalAdmission`, #24408).
     func mutateReactions(
-        localId: String,
+        localId: String, announced: Bool = false,
         change: @escaping @Sendable ([MeeshyReaction]) -> [MeeshyReaction]?
     ) throws {
         var rowIsMissing = false
@@ -72,6 +73,7 @@ extension MessagePersistenceActor {
                 rowIsMissing = true
                 return nil
             }
+            guard try !announced || ServedSignalRows.admits(record, remembered: conversationSeals, in: db) else { return nil }
             // `reactionsJson == nil` (aucune réaction) est le cas nominal et ne
             // doit PAS être journalisé : on ne décode que s'il y a des octets.
             let reactions: [MeeshyReaction] = record.reactionsJson.flatMap {
@@ -86,10 +88,7 @@ extension MessagePersistenceActor {
             try record.update(db)
             return record.conversationId
         }
-        if rowIsMissing {
-            rememberPendingRowEvent(localId) { $0.reactions.append(change) }
-            return
-        }
+        if rowIsMissing { return rememberPendingRowEvent(localId) { $0.keep(change, announced: announced) } }
         if let convId = affectedConversationId {
             postMessageStoreRefresh(conversationIds: [convId])
         }

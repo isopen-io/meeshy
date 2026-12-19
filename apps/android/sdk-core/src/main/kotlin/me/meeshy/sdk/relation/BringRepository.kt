@@ -18,8 +18,13 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import me.meeshy.sdk.model.relation.BringAvailability
 import me.meeshy.sdk.model.relation.BringBlockBody
+import me.meeshy.sdk.model.relation.ListeningCategoryShareBody
+import me.meeshy.sdk.model.relation.NewsNotifyBody
 import me.meeshy.sdk.model.relation.RelationReceptionSetting
+import me.meeshy.sdk.model.relation.RelationShareGrant
+import me.meeshy.sdk.model.relation.RelationSubscription
 import me.meeshy.sdk.model.relation.TalkieBlockBody
+import me.meeshy.sdk.model.relation.TogetherBlockBody
 import me.meeshy.sdk.model.relation.BringSent
 import me.meeshy.sdk.model.relation.BringStoppedEvent
 import me.meeshy.sdk.model.relation.RelationPersonSettings
@@ -46,13 +51,20 @@ sealed interface BringSendOutcome {
     /** Pas de réseau. */
     data object Offline : BringSendOutcome
 
+    /** 404 `BRING_CANCELLED` (#23953) — un arrêt a devancé la sonnerie : l'expéditeur vient d'annuler, rien à dire. */
+    data object Cancelled : BringSendOutcome
+
     /** Tout le reste (503, panne, réponse illisible) : réessayer. */
     data object Failed : BringSendOutcome
 
     companion object {
+        /** Le code servi quand un arrêt devance la sonnerie (`BRING_ERROR_CODES.CANCELLED`). */
+        const val CANCELLED_CODE: String = "BRING_CANCELLED"
+
         fun of(error: ApiError): BringSendOutcome = when {
             error.httpStatus == 403 -> Gone
             error.httpStatus == 429 -> Quota
+            error.code == CANCELLED_CODE -> Cancelled
             error.code == "NETWORK" -> Offline
             else -> Failed
         }
@@ -84,6 +96,18 @@ interface BringGateway {
      * réglages servis après l'écriture, ou `null` sur un refus : l'appelant rend l'état d'avant.
      */
     suspend fun setReceptionBlocked(userId: String, setting: RelationReceptionSetting, blocked: Boolean): RelationPersonSettings?
+
+    /**
+     * Accorde (ou retire) un partage de MON activité à cette personne (#16836). Rend les réglages servis après l'écriture,
+     * ou `null` sur un refus : l'appelant rend l'état d'avant.
+     */
+    suspend fun setShareGranted(userId: String, grant: RelationShareGrant, granted: Boolean): RelationPersonSettings?
+
+    /**
+     * M'abonne (ou me désabonne) à ce que publie cette personne (#23464). Rend les réglages servis après l'écriture, ou
+     * `null` sur un refus : l'appelant rend l'état d'avant.
+     */
+    suspend fun setSubscribed(userId: String, subscription: RelationSubscription, subscribed: Boolean): RelationPersonSettings?
 }
 
 @Singleton
@@ -138,6 +162,32 @@ class BringRepository internal constructor(
             when (setting) {
                 RelationReceptionSetting.BRING -> relations.setBringBlocked(userId, BringBlockBody(blocked))
                 RelationReceptionSetting.TALKIE -> relations.setTalkieBlocked(userId, TalkieBlockBody(blocked))
+                RelationReceptionSetting.TOGETHER -> relations.setTogetherBlocked(userId, TogetherBlockBody(blocked))
+            }
+        } as? NetworkResult.Success
+        )?.data
+
+    override suspend fun setShareGranted(
+        userId: String,
+        grant: RelationShareGrant,
+        granted: Boolean,
+    ): RelationPersonSettings? = (
+        apiCall {
+            when (grant) {
+                RelationShareGrant.LISTENING_CATEGORY ->
+                    relations.setListeningCategoryShared(userId, ListeningCategoryShareBody(granted))
+            }
+        } as? NetworkResult.Success
+        )?.data
+
+    override suspend fun setSubscribed(
+        userId: String,
+        subscription: RelationSubscription,
+        subscribed: Boolean,
+    ): RelationPersonSettings? = (
+        apiCall {
+            when (subscription) {
+                RelationSubscription.NEWS -> relations.setNewsNotify(userId, NewsNotifyBody(subscribed))
             }
         } as? NetworkResult.Success
         )?.data

@@ -27,6 +27,7 @@ const deMediaViewer = {
   'media.audio.languages': 'In einer anderen Sprache anhören',
   'media.audio.transcribe': 'Transkribieren',
   'media.audio.transcribing': 'Wird transkribiert …',
+  'media.audio.retranscribe': 'Neu transkribieren',
   'media.audio.transcribe_failed': 'Transkription nicht möglich',
   'media.audio.translate': 'Übersetzen',
   'media.audio.translate_to': 'Auf {language} übersetzen',

@@ -24,6 +24,11 @@ import {
   typeText,
   unmountAll,
 } from '@/test-support/story-studio-bench';
+import { isolateInterfaceLanguage } from '@/test-support/interface-language-isolation';
+import { isolateSessionStore } from '@/test-support/session-isolation';
+
+isolateInterfaceLanguage();
+isolateSessionStore();
 
 /**
  * `StoryComposeScreen` (#6900) — le critère de fin (Publier inerte sans
@@ -405,7 +410,8 @@ describe('StoryComposeScreen — les états refus, hors-ligne et échec de mont�
 
 describe('StoryComposeScreen — le COMPOSER UNIQUE : `[Publier … | ▾]` (#7497)', () => {
   const kindToggle = (host: ParentNode) => host.querySelector<HTMLButtonElement>('[data-publish-kind-toggle]');
-  const kindChoice = (kind: PublicationKind) => document.querySelector<HTMLButtonElement>(`[data-publish-kind-choice="${kind}"]`);
+  /* Les choix du menu OUVERT : celui qui SORT (`data-leaving`, le temps du fondu — #18327) n'en offre plus. */
+  const kindChoice = (kind: PublicationKind) => document.querySelector<HTMLButtonElement>(`[data-publish-kind-menu]:not([data-leaving]) [data-publish-kind-choice="${kind}"]`);
 
   test('sans toucher au chevron, la story part comme indiqué — `type: STORY`, et la capsule le NOMME', async () => {
     const bench = harness({});
@@ -465,7 +471,8 @@ describe('StoryComposeScreen — l’audience se choisit, voyage et se retient (
   const choice = (visibility: string) => document.querySelector<HTMLButtonElement>(`[data-audience-choice="${visibility}"]`);
   const dialogOpen = () => document.querySelector('dialog[open]');
   const kindToggle = (host: ParentNode) => host.querySelector<HTMLButtonElement>('[data-publish-kind-toggle]');
-  const kindChoice = (kind: PublicationKind) => document.querySelector<HTMLButtonElement>(`[data-publish-kind-choice="${kind}"]`);
+  /* Les choix du menu OUVERT : celui qui SORT (`data-leaving`, le temps du fondu — #18327) n'en offre plus. */
+  const kindChoice = (kind: PublicationKind) => document.querySelector<HTMLButtonElement>(`[data-publish-kind-menu]:not([data-leaving]) [data-publish-kind-choice="${kind}"]`);
   /** La feuille se charge À LA DEMANDE (`lazy`, comme `LanguageSheet`) : son
    * premier rendu attend le module, le témoin attend la feuille OUVERTE. */
   async function openSheet(host: ParentNode): Promise<void> {
@@ -777,6 +784,35 @@ describe('StoryComposeScreen — ouvert par l’accueil post-inscription (#7729)
     expect(`${window.location.pathname}${window.location.search}`).toBe('/onboarding?story=post-1');
     expect(storyReturn.take('post-1')).toBe(true);
     dispose();
+    goTo(before);
+  });
+});
+
+describe('StoryComposeScreen — la publication REMPLACE le studio dans l’historique (#21764)', () => {
+  test('publier une story arrive sur /stories sans empiler : le chevron de /stories ne rouvre pas le studio purgé', async () => {
+    const happyDom: unknown = Reflect.get(window, 'happyDOM');
+    const setUrl: unknown = typeof happyDom === 'object' && happyDom !== null ? Reflect.get(happyDom, 'setURL') : undefined;
+    const before = window.location.href;
+    const goTo = (url: string) => {
+      if (typeof setUrl === 'function') Reflect.apply(setUrl, happyDom, [url]);
+    };
+    goTo('http://localhost/stories/new');
+    const pushes: string[] = [];
+    const push = window.history.pushState.bind(window.history);
+    window.history.pushState = (data: unknown, unused: string, url?: string | URL | null) => {
+      if (url !== undefined && url !== null) pushes.push(String(url));
+      push(data, unused, url);
+    };
+    const drafts = createStudioDraftStore(null);
+    drafts.set(VIEWER_ID, onePageSnapshot({ texts: [{ id: 't1', text: 'Bonjour' }] }));
+    const el = mount(harness({ drafts }).deps);
+    await flush(() => publishButton(el)?.disabled === false);
+    act(() => publishButton(el)!.click());
+    await flush(() => window.location.pathname === '/stories');
+
+    expect(window.location.pathname).toBe('/stories');
+    expect(pushes).toEqual([]);
+    window.history.pushState = push;
     goTo(before);
   });
 });

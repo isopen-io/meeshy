@@ -18,7 +18,6 @@ extension FeedPostCard {
     var commentsPreview: some View {
         Button {
             showCommentsSheet = true
-            HapticFeedback.light()
         } label: {
             VStack(alignment: .leading, spacing: 0) {
                 // Divider
@@ -64,7 +63,7 @@ extension FeedPostCard {
 
                         Image(systemName: "chevron.forward")
                             .font(.caption.weight(.semibold))
-                            .foregroundColor(theme.textMuted)
+                            .foregroundStyle(theme.textMuted)
                             .accessibilityHidden(true)
                     }
                     .padding(.top, MeeshySpacing.xs)
@@ -117,7 +116,7 @@ extension FeedPostCard {
                             .foregroundColor(theme.accentText(comment.authorColor))
 
                         if let origLang = comment.originalLanguage, comment.translatedContent != nil {
-                            MetaSeparator().font(.caption2).foregroundColor(theme.textMuted)
+                            MetaSeparator().font(.caption2).foregroundStyle(theme.textMuted)
 
                             let userLangs = ReaderPrism.resolve(for: AuthManager.shared.currentUser)
                             let targetLang = comment.servedLanguage(preferredLanguages: userLangs)?.lowercased() ?? userLangs.first?.lowercased() ?? "fr"
@@ -135,7 +134,7 @@ extension FeedPostCard {
                                     .font(.caption2)
                                 Image(systemName: "translate")
                                     .font(.caption2.weight(.medium))
-                                    .foregroundColor(MeeshyColors.indigo400)
+                                    .foregroundStyle(MeeshyColors.indigo400)
                             }
                             .accessibilityElement(children: .ignore)
                             .accessibilityLabel(
@@ -153,7 +152,7 @@ extension FeedPostCard {
                         if !comment.displayContent.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                             Text(comment.displayContent)
                                 .font(.footnote)
-                                .foregroundColor(theme.textPrimary)
+                                .foregroundStyle(theme.textPrimary)
                                 .lineLimit(2)
                         }
 
@@ -161,7 +160,7 @@ extension FeedPostCard {
                         // du feed avec les MÊMES building blocks que la sheet. L'audio est
                         // ainsi lisible/arrêtable directement (le player porte son propre
                         // bouton, qui capte le tap sans ouvrir la sheet).
-                        if let media = comment.media.first {
+                        CommentStickerSlot(comment: comment, side: CommentStickerArtwork.previewSide, firstMediaOnly: true) { media in
                             CommentMediaView(
                                 media: media,
                                 accentColor: accentColor,
@@ -194,11 +193,11 @@ extension FeedPostCard {
                         HStack(spacing: MeeshySpacing.xs) {
                             Image(systemName: "heart.fill")
                                 .font(.caption)
-                                .foregroundColor(MeeshyColors.error)
+                                .foregroundStyle(MeeshyColors.error)
                                 .accessibilityHidden(true)
                             Text("\(comment.likes)")
                                 .font(.caption.weight(.medium))
-                                .foregroundColor(theme.textMuted)
+                                .foregroundStyle(theme.textMuted)
                         }
 
                         // Replies
@@ -210,16 +209,16 @@ extension FeedPostCard {
                                     .accessibilityHidden(true)
                                 Text(PostStatAccessibility.repliesLabel(comment.replies))
                                     .font(.caption.weight(.medium))
-                                    .foregroundColor(theme.textMuted)
+                                    .foregroundStyle(theme.textMuted)
                             }
                         }
 
                         Spacer()
 
-                        // Timestamp
                         Text(RelativeTimeFormatter.shortString(for: comment.timestamp))
                             .font(.caption2)
-                            .foregroundColor(theme.textMuted)
+                            .foregroundStyle(theme.textMuted)
+                            .accessibilityLabel(RelativeTimeFormatter.fullString(for: comment.timestamp))
                     }
                     .padding(.top, MeeshySpacing.xxs)
                 }

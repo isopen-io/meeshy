@@ -11,6 +11,7 @@ import {
   type ThreadSearchHit,
   type ThreadSearchPhase,
 } from './thread-search';
+import { setThreadSearchOpen } from './thread-search-open';
 
 export type ThreadSearch = {
   readonly open: boolean;
@@ -80,6 +81,12 @@ export function useThreadSearch(params: {
   const [attempt, setAttempt] = useState(0);
   const [loadingMore, setLoadingMore] = useState(false);
   const moreController = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    setThreadSearchOpen(conversationId, true);
+    return () => setThreadSearchOpen(conversationId, false);
+  }, [conversationId, open]);
 
   const search = useMemo<Search>(
     () =>

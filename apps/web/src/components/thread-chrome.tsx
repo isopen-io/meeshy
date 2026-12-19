@@ -1,5 +1,16 @@
-import { Glyph } from './glyph';
+import '@/styles/thread-notice.css';
+
+import { Avatar } from './avatar';
+import { Glyph, GlyphSvg, type GlyphShape } from './glyph';
+import { GLYPHS } from './glyphs';
+import { COMPOSER_GLYPHS } from './glyphs-composer';
+import { MeeshyGlass } from './kit/meeshy-glass-tone';
 import { TypingDots } from './typing-dots';
+import { attachmentSrc } from '@/lib/api/media-url';
+import type { TypingEntry } from '@/lib/api/typing-store';
+import { initialsOf } from '@/lib/view/conversation';
+import { interfaceTypingFormatter, typingAnnouncement } from '@/lib/view/typing-roster';
+import type { UnreadAttachmentKind, UnreadAttachmentPreview } from '@/lib/view/unread-below';
 import type { ListPaginationState } from '@/lib/lens/pagination';
 import type { ThreadLoadSignal } from '@/lib/view/thread-load-signal';
 import { lastMessageLine, scrollToBottomLabel, unreadHeadline } from '@/lib/view/thread-chrome';
@@ -21,7 +32,7 @@ import { currentInterfaceLanguage } from '@/lib/interface-language';
  * navigation, jamais un texte décoratif à masquer du lecteur d'écran.
  */
 export function DayPill({ label, headerExpanded }: { readonly label: string | null; readonly headerExpanded: boolean }) {
-  if (label === null || headerExpanded) return null;
+  if (label === null) return null;
   return (
     /* `pointer-events-none` sur le CONTENEUR, pas seulement sur la capsule —
        miroir `.allowsHitTesting(false)` posé sur TOUT l'overlay
@@ -30,10 +41,12 @@ export function DayPill({ label, headerExpanded }: { readonly label: string | nu
        `elementFromPoint` sur toute la largeur et volait le tap de la bulle qui
        passe dessous — un contrôle rendu inerte par un voisin invisible, le
        défaut que `check-reading-mode.mjs` §6 nomme déjà. */
-    <div className="thread-day-pill pointer-events-none absolute inset-x-0 z-10 flex justify-center">
+    <div
+      className="thread-day-pill pointer-events-none absolute inset-x-0 z-10 flex justify-center"
+      {...(headerExpanded ? { 'data-hidden': '', 'aria-hidden': true } : {})}
+    >
       <span
-        role="heading"
-        aria-level={2}
+        {...(headerExpanded ? {} : { role: 'heading', 'aria-level': 2 })}
         className="glass glass-card rounded-chip px-3 py-1.5 text-time font-semibold"
         style={{
           color: 'var(--color-day-ink)',
@@ -67,47 +80,45 @@ export function ScrollToBottomButton({
   previewText,
   onClick,
   loading = null,
+  attachment = null,
+  typists = NO_TYPISTS,
+  typistAvatarOf,
 }: {
   readonly visible: boolean;
   readonly unreadCount: number;
-  /** Nom de l'expéditeur du dernier non-lu — GROUPE seulement (#3921), `null`/`undefined` en DM. */
   readonly senderName?: string | null;
   readonly previewText?: string | null;
   readonly onClick: () => void;
   readonly loading?: { readonly kind: ThreadLoadSignal; readonly text: string } | null;
+  readonly attachment?: UnreadAttachmentPreview | null;
+  readonly typists?: readonly TypingEntry[];
+  readonly typistAvatarOf?: ((userId: string) => string | undefined) | undefined;
 }) {
   if (!visible && loading === null) return null;
-  const label = loading?.text ?? scrollToBottomLabel(unreadCount);
-  const preview = lastMessageLine({ senderName, text: previewText });
+  const language = currentInterfaceLanguage();
+  const typing = typists.length > 0;
+  const typingLabel = typing ? typingAnnouncement(typists.map((typist) => typist.displayName), interfaceTypingFormatter(language)) : '';
+  const scrollLabel = scrollToBottomLabel(unreadCount);
+  const label = loading?.text ?? (typing ? `${typingLabel}, ${scrollLabel}` : scrollLabel);
+  const piece = unreadCount > 0 ? attachment : null;
+  const preview = unreadCount > 0 ? (lastMessageLine({ senderName, text: previewText }) ?? (piece === null ? null : translate(language, MEDIA_LABEL[piece.kind]))) : null;
   const showHeadline = unreadHeadline(unreadCount);
-  const rich = unreadCount > 0 && preview !== null;
+  const rich = typing || preview !== null;
   const inert = loading?.kind === 'seeking';
 
   return (
-    <button
+    <MeeshyGlass
+      as="button"
       type="button"
+      tone="theme"
+      tint="accent"
+      interactive
       onClick={inert ? undefined : onClick}
       aria-label={label}
       {...(loading === null ? {} : { 'aria-busy': true, 'data-thread-loading': loading.kind })}
       {...(inert ? { 'aria-disabled': true } : {})}
-      /* `bottom` VARIABLE, jamais `bottom-2` (#6213) — le défileur couvrant
-         désormais l'écran entier, ce bouton est un frère du composeur et non
-         plus un enfant d'une enveloppe qui s'arrêtait au-dessus de lui : posé
-         à 8 px du bord physique, il se retrouvait DERRIÈRE la barre de
-         composition. `--thread-scroll-button-bottom` l'ancre au bord bas
-         MESURÉ, miroir `.padding(.bottom, composerScrollButtonAnchor +
-         MeeshySpacing.sm)` (`ConversationView.swift:1957`). */
-      className="thread-scroll-to-bottom glass glass-accent absolute end-4 z-20 grid min-h-11 min-w-11 place-items-center rounded-chip"
-      style={{
-        bottom: 'var(--thread-scroll-button-bottom)',
-        /* L'ENCRE LISIBLE, jamais `#fff` en dur — miroir de l'INTENTION de
-           `ConversationScrollControlsView.swift:150-152` (« noir ou blanc selon
-           la luminance de l'accent »), servie par `--accent-ink`
-           (`lib/accent.ts::inkOnAccent`, posée par `withAccent` sur l'hôte).
-           Le blanc en dur valait 1,98:1 en schéma clair sur le premier accent
-           du jeu — mesuré en revue de #5774. */
-        color: 'var(--accent-ink, var(--color-ios-on-brand))',
-      }}
+      className="thread-scroll-to-bottom absolute end-4 z-20 grid min-h-11 min-w-11 place-items-center rounded-chip"
+      style={{ bottom: 'var(--thread-scroll-button-bottom)', color: 'var(--accent-ink, var(--color-ios-on-brand))' }}
     >
       {loading !== null ? (
         <span className="flex max-w-[180px] items-center gap-2 px-3 py-1.5" aria-hidden>
@@ -116,18 +127,90 @@ export function ScrollToBottomButton({
           <TypingDots color="currentColor" />
         </span>
       ) : rich ? (
-        <span className="flex max-w-52 flex-col items-start gap-0.5 px-3 py-1.5 text-start" aria-hidden>
-          {showHeadline ? (
-            <span className="text-mini font-semibold">
-              {translate(currentInterfaceLanguage(), 'thread.unread-separator.other', { count: String(unreadCount) })}
-            </span>
-          ) : null}
-          <span className="truncate text-mini">{preview}</span>
+        <span className="flex max-w-[260px] items-center gap-2 px-3 py-1.5 text-start" aria-hidden>
+          {piece === null ? null : <UnreadAttachmentColumn piece={piece} />}
+          <span className="flex min-w-0 flex-col items-start gap-0.5">
+            {typing ? <TypistFaces typists={typists} avatarOf={typistAvatarOf} /> : null}
+            {showHeadline ? (
+              <span className="text-mini font-semibold">{translate(language, 'thread.unread-separator.other', { count: String(unreadCount) })}</span>
+            ) : null}
+            {preview === null ? null : <span className="max-w-full truncate text-mini">{preview}</span>}
+          </span>
+          <span data-scroll-caret="" className="grid shrink-0 place-items-center">
+            <Glyph name="caretDown" size={14} />
+          </span>
         </span>
       ) : (
-        <Glyph name="caretDown" size={16} />
+        <span className="grid place-items-center" aria-hidden>
+          <span data-scroll-caret="" className="grid place-items-center">
+            <Glyph name="caretDown" size={16} />
+          </span>
+        </span>
       )}
-    </button>
+    </MeeshyGlass>
+  );
+}
+
+const NO_TYPISTS: readonly TypingEntry[] = [];
+const MAX_TYPIST_FACES = 3;
+const TYPIST_FACE = 22;
+const ATTACHMENT_TILE = 36;
+
+const MEDIA_LABEL: Readonly<Record<UnreadAttachmentKind, 'starred.messages.media.image' | 'starred.messages.media.video' | 'starred.messages.media.audio' | 'starred.messages.media.file'>> = {
+  image: 'starred.messages.media.image',
+  video: 'starred.messages.media.video',
+  audio: 'starred.messages.media.audio',
+  file: 'starred.messages.media.file',
+};
+
+const MEDIA_GLYPH: Readonly<Record<UnreadAttachmentKind, GlyphShape>> = {
+  image: GLYPHS.image,
+  video: COMPOSER_GLYPHS.videoCamera,
+  audio: GLYPHS.microphone,
+  file: GLYPHS.file,
+};
+
+function UnreadAttachmentColumn({ piece }: { readonly piece: UnreadAttachmentPreview }) {
+  if (piece.kind !== 'audio' && piece.thumbnailUrl !== null) {
+    return (
+      <img
+        src={attachmentSrc(piece.thumbnailUrl)}
+        alt=""
+        loading="lazy"
+        decoding="async"
+        className="shrink-0 rounded-md object-cover"
+        style={{ width: ATTACHMENT_TILE, height: ATTACHMENT_TILE }}
+      />
+    );
+  }
+  return (
+    <span
+      data-unread-attachment-glyph=""
+      className="grid shrink-0 place-items-center rounded-md"
+      style={{ width: ATTACHMENT_TILE, height: ATTACHMENT_TILE, backgroundColor: 'color-mix(in srgb, currentColor 18%, transparent)' }}
+    >
+      <GlyphSvg glyph={MEDIA_GLYPH[piece.kind]} size={16} />
+    </span>
+  );
+}
+
+function TypistFaces({ typists, avatarOf }: { readonly typists: readonly TypingEntry[]; readonly avatarOf: ((userId: string) => string | undefined) | undefined }) {
+  return (
+    <span data-scroll-typists="" className="flex items-center gap-1.5">
+      <span className="flex items-center">
+        {typists.slice(0, MAX_TYPIST_FACES).map((typist, index) => {
+          const photo = avatarOf?.(typist.userId) || undefined;
+          return (
+            <span key={typist.userId} data-scroll-typist="" className="rounded-full" style={{ marginInlineStart: index === 0 ? 0 : -TYPIST_FACE / 2, boxShadow: '0 0 0 1.5px var(--accent)' }}>
+              <Avatar initials={initialsOf(typist.displayName)} color="var(--accent)" size={TYPIST_FACE} {...(photo === undefined ? {} : { src: photo })} />
+            </span>
+          );
+        })}
+      </span>
+      <span data-scroll-typing-dots="">
+        <TypingDots color="currentColor" />
+      </span>
+    </span>
   );
 }
 
@@ -164,28 +247,36 @@ export function OlderLoadIndicator({
         /* `role="status"` avec un TEXTE visuellement masqué : une région
            live annonce son CONTENU qui change, jamais son nom calculé
            (revue-correction #6195, motif `LensPaginationFooter`). */
-        <span
+        <MeeshyGlass
+          as="span"
+          tone="theme"
+          density="dense"
+          tint="card"
           role="status"
-          className="glass-prominent glass-card rounded-chip inline-flex items-center px-3 py-1.5"
+          className="thread-older-pill rounded-chip inline-flex items-center px-3 py-1.5"
           style={{ color: 'var(--color-ios-ink-2)', border: '0.5px solid var(--color-edge)' }}
         >
           <TypingDots color="currentColor" />
           <span className="sr-only">{translate(currentInterfaceLanguage(), 'thread.older.loading')}</span>
-        </span>
+        </MeeshyGlass>
       ) : (
         /* UN REFUS OFFRE SON REJEU — un échec silencieux laisserait le haut
            du fil muet et l'historique inatteignable sans que rien ne le dise
            (loi 4 : un contrôle existe s'il a un effet). Cible de 44 px,
            comme le « Réessayer » de la Lentille. */
-        <button
+        <MeeshyGlass
+          as="button"
           type="button"
+          interactive
+          tone="theme"
+          tint="card"
           onClick={onRetry}
-          className="glass-prominent glass-card rounded-chip inline-flex items-center gap-2 px-3 text-mini font-semibold"
+          className="thread-older-pill rounded-chip inline-flex items-center gap-2 px-3 text-mini font-semibold"
           style={{ color: 'var(--color-ios-ink)', border: '0.5px solid var(--color-edge)', minHeight: 44 }}
         >
           {translate(currentInterfaceLanguage(), 'thread.older.failed')} <span aria-hidden>·</span>{' '}
           {translate(currentInterfaceLanguage(), 'common.retry')}
-        </button>
+        </MeeshyGlass>
       )}
     </div>
   );
@@ -205,23 +296,21 @@ export function OlderLoadIndicator({
  * chaque annonce, et le fil sautait sous les yeux du lecteur pour dire
  * « Message copié ».
  */
-export function NoticePill({ text }: { readonly text: string }) {
+export function NoticePill({ text, bottom = 'var(--thread-notice-bottom)' }: { readonly text: string; readonly bottom?: string }) {
   if (text === '') return null;
   return (
-    <div
-      className="pointer-events-none absolute inset-x-0 z-20 flex justify-center px-4"
-      style={{ bottom: 'var(--thread-notice-bottom)' }}
-      aria-hidden
-    >
-      <span
-        className="glass-prominent glass-card rounded-chip px-3 py-1.5 text-mini font-semibold"
-        style={{
-          color: 'var(--color-ios-ink)',
-          border: '0.5px solid var(--color-edge)',
-        }}
+    <div className="pointer-events-none absolute inset-x-0 z-20 flex justify-center px-4" style={{ bottom }} aria-hidden>
+      <MeeshyGlass
+        key={text}
+        as="span"
+        tone="theme"
+        density="dense"
+        tint="card"
+        className="thread-notice-pill rounded-chip px-3 py-1.5 text-mini font-semibold"
+        style={{ color: 'var(--color-ios-ink)', border: '0.5px solid var(--color-edge)' }}
       >
         {text}
-      </span>
+      </MeeshyGlass>
     </div>
   );
 }

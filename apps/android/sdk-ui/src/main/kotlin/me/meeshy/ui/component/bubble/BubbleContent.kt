@@ -1,5 +1,6 @@
 package me.meeshy.ui.component.bubble
 
+import me.meeshy.sdk.model.EndToEndSeal
 import androidx.compose.runtime.Immutable
 import me.meeshy.sdk.model.ForwardAttribution
 import me.meeshy.sdk.model.JoinNoticePresentation
@@ -85,6 +86,8 @@ public data class BubbleContent(
     val replyToDeleted: Boolean = false,
     val replyToMediaKind: ReplyMediaKind = ReplyMediaKind.None,
     val replyToThumbnailUrl: String? = null,
+    /** Le contenu Meeshy que porte le message cité : la citation le montre en carte (`BubbleQuotedReply.contentLink`). */
+    val replyToContentLink: me.meeshy.sdk.model.deeplink.ContentLinkTarget? = null,
     val storyReply: BubbleStoryReply? = null,
     val isPending: Boolean = false,
     val clientMessageId: String? = null,
@@ -102,11 +105,17 @@ public data class BubbleContent(
      * meaningful when [isForwarded] is true.
      */
     val forwardAttribution: ForwardAttribution = ForwardAttribution.Anonymous,
+    /** #21177 — le texte ou une pièce vient d'ailleurs (collé, importé, transféré) ; jamais sans origine connue. */
+    val isExternalOrigin: Boolean = false,
     val isStarred: Boolean = false,
     /** Le DERNIER message reçu du fil : lui seul porte le smiley d'ajout de réaction (iOS). */
     val isLastReceivedMessage: Boolean = false,
     val isFirstInGroup: Boolean = true,
     val isLastInGroup: Boolean = true,
+    /** La rangée plate qui porte l'en-tête d'identité de sa suite : la première NON supprimée (#24664). */
+    val headsGroupIdentity: Boolean = isFirstInGroup,
+    /** La rangée plate qui porte les drapeaux de sa suite : la dernière TRADUISIBLE (#24663). */
+    val bearsGroupFlags: Boolean = isLastInGroup,
     val blurReveal: BubbleBlurRevealSpec? = null,
     /**
      * The visual-treatment effects (glow / pulse / rainbow / one-shot appearance) this
@@ -133,6 +142,8 @@ public data class BubbleContent(
      * `ApiMessage.isSystemMessage` (`messageSource == "system"`).
      */
     val isSystem: Boolean = false,
+    /** Le message est un sondage (`messageType == "poll"`, #21277) : [text] porte sa question, la carte se pose dessous. */
+    val isPoll: Boolean = false,
     /**
      * Pour un avis d'arrivée (`metadata.kind == "member-joined"`) : la présentation décidée par
      * [JoinNoticePresentation] (nom, @handle, badge « sans compte », règles du lien). Null pour
@@ -167,9 +178,13 @@ public data class BubbleContent(
     val exitOffer: MessageExitOffer = MessageExitOffer.Unrestricted,
     /**
      * End-to-end encrypted, and this device cannot open it (#13110): the bubble says
-     * where it reads — never the gateway's `[Encrypted]` literal, never a piece.
+     * why — never the gateway's `[Encrypted]` literal, never a piece.
      */
     val isEndToEndSealed: Boolean = false,
+    /** Why a sealed bubble is sealed on THIS device (#18983): pending, unreadable, update required, or another device of mine. */
+    val endToEndSeal: EndToEndSeal = EndToEndSeal.PENDING,
+    /** The send failed because the account already has its maximum of encrypted devices (#18976): the bubble says where to remove one. */
+    val isEndToEndDeviceLimit: Boolean = false,
     /**
      * End-to-end encrypted and opened on THIS device (#14591): its text shows, read from the device's vault, but it never
      * leaves as clear — no forward, as on iOS (the server has no plaintext of it).
@@ -209,8 +224,17 @@ public data class BubbleContent(
     val isViewOnceSealed: Boolean = false,
     /** Le résumé d'un appel (message système d'appel), décodé de `metadata` ; nul pour tout autre message. */
     val callSummary: CallSummaryMetadata? = null,
+    val followedCallId: String? = null,
+    /**
+     * #17441 — ce que dit la citation de cet avis (appel, arrivée, arrivées regroupées, départ annoncé), dans la langue
+     * du lecteur et de son point de vue ([me.meeshy.sdk.model.QuotedNoticeText]) ; nul pour tout autre message.
+     * Le bandeau du composeur le préfère à [text], repli français d'un avis d'appel.
+     */
+    val quotedNoticeText: String? = null,
     /** L'appel a été lancé par CE lecteur (initiateur = utilisateur courant) : la notice dit sortant. */
     val callIsOutgoing: Boolean = false,
+    /** A1.2 — les autres noms de l'appel et ma présence, résolus pour CE lecteur ; nul quand rien n'est servi. */
+    val callParticipants: me.meeshy.sdk.model.reading.focal.FocalCallParticipants.Roster? = null,
     /** Le consentement vocal manque : un audio du message propose de l'activer (avis discret sous le lecteur). */
     val voiceConsentMissing: Boolean = false,
     /** Une édition part au serveur : le pied montre des flèches qui tournent à la place du crayon. */
@@ -229,6 +253,9 @@ public data class BubbleContent(
 
 /** Ce message système d'arrivée porte l'invite « dis-lui salut » (#16338) : arrivées groupées, ou un compte arrivé seul. */
 public val BubbleContent.greetsArrivals: Boolean get() = isArrivalsNotice || joinNotice?.greetHandle != null
+
+/** Le message peut porter des drapeaux de langue : traduit, et jamais voilé (sa langue d'origine fuirait). */
+public val BubbleContent.offersLanguageFlags: Boolean get() = blurReveal == null && languageStrip.size > 1
 
 /**
  * Conceal spec for a blurred / view-once ("tap to reveal") message — port of the

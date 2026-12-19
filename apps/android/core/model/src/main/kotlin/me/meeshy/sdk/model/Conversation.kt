@@ -219,6 +219,22 @@ data class ApiParticipant(
     /** Le décor équipé du participant (#10713, ne sert que son contour ici) ; absent d'une vieille passerelle ou ligne Room. */
     @Serializable(with = TolerantServedProfileDecorSerializer::class)
     val profileDecor: ServedProfileDecor? = null,
+    /**
+     * Le compte du participant tel que `GET /conversations` le sert (#23242) : son identité et la version de celle-ci. Un
+     * client `identity-ref` le reçoit réduit à `{ id, identityVersion }` ([identityRef]) et le complète depuis son cache de
+     * personnes ([hydrated]) avant toute écriture en cache.
+     */
+    val user: ApiParticipantAccount? = null,
+)
+
+/** L'identité du compte d'un participant servi ; la présence qui l'accompagne sur le fil n'est pas gardée. */
+@Serializable
+data class ApiParticipantAccount(
+    val id: String? = null,
+    val username: String? = null,
+    val displayName: String? = null,
+    val avatar: String? = null,
+    val identityVersion: String? = null,
 )
 
 /**
@@ -325,11 +341,12 @@ data class ApiConversationPreferences(
      * ([applyRemote]) — the port of iOS `ConversationUserState.version` and of
      * web's `UserConversationPreferences.version`.
      *
-     * `GET /conversations` does NOT serve it (`conversationUserPreferencesSelect`,
-     * `services/gateway/src/routes/conversations/core.ts`), so a row hydrated from
-     * REST lands here at the `0` default — the same baseline the two other clients
-     * use for an absent snapshot, and the reason the gateway starts its first
-     * upsert at version 1 rather than the schema default 0.
+     * `GET /conversations` serves it on `userPreferences[0]` since #18925
+     * (`conversationUserPreferencesSelect`, `services/gateway/src/routes/conversations/core-selects.ts`),
+     * with `mentionsOnly`, `orderInCategory` and `clearHistoryBefore`. A gateway that
+     * does not serve it yet leaves a row hydrated from REST at the `0` default — the
+     * same baseline the two other clients use for an absent snapshot, and the reason
+     * the gateway starts its first upsert at version 1 rather than the schema default 0.
      */
     val version: Int = 0,
     /** Masque les messages antérieurs à cet instant (effacement d'historique) ; `null` = rien de masqué. */
@@ -348,6 +365,11 @@ data class CreateConversationRequest(
      * de l'écran de création (profil, partage, transfert, réponse à une story).
      */
     val encryptionMode: String? = null,
+    /**
+     * `true` : le tête-à-tête que le serveur LIT (clair, `server` ou `hybrid`), retrouvé ou créé à côté d'un chiffré de bout
+     * en bout (#12966, #20076). `null` : le champ part absent, la passerelle rouvre le chiffré d'abord.
+     */
+    val plaintext: Boolean? = null,
 )
 
 /**

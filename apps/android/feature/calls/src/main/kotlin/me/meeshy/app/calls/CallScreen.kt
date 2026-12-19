@@ -32,10 +32,11 @@ import me.meeshy.ui.theme.MeeshyTheme
 import me.meeshy.sdk.model.call.CallPreflightDecision
 import me.meeshy.sdk.model.call.CallChromeElement
 import me.meeshy.sdk.model.call.CallChromeInteraction
-import me.meeshy.sdk.model.call.CallChromeVisibility
 import me.meeshy.sdk.model.call.CallScreenMode
 import me.meeshy.sdk.model.call.CallScreenPanel
-import me.meeshy.sdk.model.call.CallStatusLabelLaw
+import me.meeshy.sdk.model.call.CaptionsMode
+import me.meeshy.sdk.model.call.CallVerticalEdge
+import me.meeshy.sdk.model.call.CallVoicemailOfferLaw
 import me.meeshy.sdk.model.call.IncomingCallAnswer
 import me.meeshy.sdk.model.call.group.GroupCallStageFocus
 import me.meeshy.ui.theme.hexColor
@@ -56,8 +57,12 @@ fun CallScreen(
     config: CallConfig,
     onClose: () -> Unit,
     onMinimize: () -> Unit = {},
+    /** #17329 — le bouton Conversation de l'en-tête OUVRE la conversation (il ne réduit pas l'appel). */
+    onOpenConversation: () -> Unit = onMinimize,
     /** Bouton « Répondre » de la notification : décrocher dès l'arrivée (gated permissions). */
     autoAnswer: Boolean = false,
+    /** #21180 — « Laisser un message » : la conversation de l'appel s'ouvre sur le dictaphone. */
+    onLeaveVoicemail: (conversationId: String) -> Unit = {},
     viewModel: CallViewModel = hiltViewModel(),
 ) {
     // L'écran voit un état à chrono GELÉ : un tic de 1 Hz ne le recompose pas. Le temps vivant
@@ -79,6 +84,8 @@ fun CallScreen(
     val pipViewModel: CallPictureInPictureViewModel = hiltViewModel()
     val autoAnswerGate: IncomingAutoAnswerViewModel = hiltViewModel()
     val inPip by pipViewModel.inPip.collectAsStateWithLifecycle()
+    val headerConversationId = config.conversationId.ifBlank { viewModel.activeConfig.conversationId }
+    val headerNames by rememberCallHeaderNames(headerConversationId)
     DisposableEffect(pipViewModel) {
         pipViewModel.callScreenShown(true)
         onDispose { pipViewModel.callScreenShown(false) }
@@ -109,9 +116,13 @@ fun CallScreen(
     // manual close button on the ended view remains for an immediate back-out.
     // A RETRYABLE failure keeps the screen up: the user must have time to tap
     // « Réessayer » (parity web retry-on-failure) — auto-dismiss would yank it.
-    LaunchedEffect(state.isEnded, state.canRetry) {
-        if (state.isEnded && !state.canRetry) {
-            delay(CallStatusLabelLaw.ENDED_AUTO_DISMISS_MILLIS)
+    val endedOffer = rememberCallVoicemailOffer(state, viewModel, config)
+    val voicemailOffer = rememberShownVoicemailOffer(endedOffer)
+    val voicemailRelay: CallVoicemailViewModel = hiltViewModel()
+    LaunchedEffect(state.isEnded, state.canRetry, endedOffer) {
+        val settle = if (state.isEnded) CallVoicemailOfferLaw.endedPanelMillis(state.endReason, endedOffer) else null
+        if (settle != null) {
+            delay(settle)
             viewModel.dismiss()
             onClose()
         }
@@ -121,9 +132,11 @@ fun CallScreen(
     permissionGate.flow?.let { PermissionFlowHost(it, accent = accent) }
     val extensions = viewModel.extensions
     val chrome = remember { CallChromeController() }
-    val chromeVisibility = rememberCallChromeVisibility(chrome, state)
     val remoteVideo by viewModel.remoteVideoTracks.collectAsStateWithLifecycle(initialValue = null)
     val groupShown = groupStageShown(state, groupMesh)
+    // G1.13 : en groupe, la scène est vidéo dès qu'UNE caméra est allumée, la mienne ou celle d'un autre.
+    val groupVideo = if (groupShown) CallGroupVideoStage.of(groupMesh, isPrimaryVideoActive = remoteVideo != null && !state.isPeerCameraOff) else null
+    val chromeVisibility = rememberCallChromeVisibility(chrome, state, groupVideo)
     val reduceMotion = rememberCallReduceMotion()
     val peer by viewModel.peerVisual.collectAsStateWithLifecycle()
     val preview by viewModel.previewUi.collectAsStateWithLifecycle()
@@ -151,9 +164,13 @@ fun CallScreen(
         activeMode = chromeState.layer.activeMode,
         chrome = chromeVisibility,
         onChromeRevive = { chrome.onInteraction(CallChromeInteraction.Revive) },
+        inPip = inPip,
+        isGroupStage = groupShown,
     )
     BackHandler(enabled = chromeState.layer.activeMode != null) { chrome.exitMode() }
     LaunchedEffect(captionsViewModel, chrome) { captionsViewModel.journalRequests.collect { chrome.open(CallScreenPanel.Journal) } }
+    val captionsOff = state.captions.mode == CaptionsMode.Off
+    LaunchedEffect(captionsOff) { if (captionsOff) chrome.closeJournal() }
 
     val duo = rememberCallDuoStage(
         state = state,
@@ -167,11 +184,33 @@ fun CallScreen(
     var groupFocus by remember { mutableStateOf<GroupCallStageFocus>(GroupCallStageFocus.Grid) }
     // Loi 3 : sur un écran partagé reçu (contenu clair), le verre de l'en-tête, de la pilule et des rails s'assombrit.
     val glassTone = callGlassTone(groupShown, state.isPeerScreenSharing, duo, chromeState.layer.activeMode, groupFocus)
+    // R1.5 : ma vignette descend sous la pile entière des bandeaux (partage, enregistrement, capture), à leur hauteur mesurée.
+    val bannerHeights = remember { CallTopBannerHeights() }
+    // L1.8 · L2.8 : ma vignette longe la pile des bannières et cède son coin aux rails, en paysage.
+    val selfTileNeighbours = remember { CallSelfTileNeighbours() }
+    // E3 · E4 (#18227) : « En attente » et « Vidéo réduite » sont des maillons de la pile ; ma vignette et la grille leur cèdent la place.
+    val servicePills = overlayContext.servicePills()
+    val selfTileClearance = rememberSelfTileBannerClearance(
+        bannerHeights, state.isPeerScreenCapturing && !inPip, servicePills, reduceMotion,
+    )
+    // P11.1 : sur la grille, l'en-tête flotte et la scène part de la zone sûre ; à la une, elle reste sous lui.
+    val groupGridClearance = rememberGroupGridBannerClearance(
+        bannerHeights, state.isPeerScreenSharing, state.isPeerScreenCapturing && !inPip, chromeState.isStageFullScreen,
+        servicePills, reduceMotion, isGroupGrid = groupFocus == GroupCallStageFocus.Grid,
+    )
 
     // L'écran d'appel est blanc sur un fond sombre ÉPINGLÉ, en thème clair comme en thème sombre :
     // on épingle aussi le thème pour que les jetons de texte et de surface des enfants restent clairs.
     MeeshyTheme(darkTheme = true) {
-        CompositionLocalProvider(LocalCallLiveSeconds provides liveSeconds, LocalCallGlassTone provides glassTone) {
+        CompositionLocalProvider(
+            LocalCallLiveSeconds provides liveSeconds,
+            LocalCallGlassTone provides glassTone,
+            LocalCallGlassToneProgress provides rememberCallGlassToneProgress(glassTone, reduceMotion),
+            LocalCallSelfTileBannerClearance provides selfTileClearance,
+            LocalCallTopBannerHeights provides bannerHeights,
+            LocalCallSelfTileNeighbours provides selfTileNeighbours,
+            LocalCallGroupGridClearance provides groupGridClearance,
+        ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -184,19 +223,12 @@ fun CallScreen(
             CallBackdrop(imageUrl = backdropUrl)
 
             val touchExploration = rememberCallTouchExploration()
-            val videoScene = callIsVideoStage(state)
-            val sceneTap = remember(chrome, videoScene, touchExploration) {
-                if (CallChromeVisibility.mayToggleByTap(videoScene, touchExploration)) {
-                    { chrome.onSceneTap(videoScene, touchExploration) }
-                } else {
-                    null
-                }
-            }
+            val sceneTap = rememberCallSceneTap(chrome, state, groupVideo, touchExploration)
             val selfCamera = remember(viewModel) {
-                CallSelfCameraActions(viewModel.cameraZoom, onFlip = viewModel::flipCamera, onToggleCamera = viewModel::toggleCamera)
+                CallSelfCameraActions(viewModel.cameraZoom)
             }
             val pill = rememberCallPillActions(state, viewModel, chrome)
-            val selfEffects = remember(pill) { CallSelfEffects(CallPillModel.selfEffects(pill.available, pill.items), pill.onAction) }
+            val peerSpeech = rememberCallPeerSpeechSource(viewModel, config.peerId.ifBlank { viewModel.activeConfig.peerId }, groupMesh)
             if (duo.shown) {
                 CallDuoVideoStage(
                     state = state,
@@ -209,14 +241,19 @@ fun CallScreen(
                     reduceMotion = reduceMotion,
                     layout = duo.layout,
                     onSwap = duo.onSwap,
+                    onRevive = { chrome.onInteraction(CallChromeInteraction.Revive) },
                     onSceneTap = sceneTap,
                     selfCamera = selfCamera,
-                    selfEffects = selfEffects,
                     controlsVisible = chromeVisibility.isVisible(CallChromeElement.Controls) && !inPip,
                     framed = duo.framed,
                     selfUserId = viewModel.selfUserId,
                     peerUserId = config.peerId.ifBlank { viewModel.activeConfig.peerId },
+                    peerSpeech = peerSpeech,
                 )
+            } else if ((groupShown || !duo.videoStage) && chromeState.layer.activeMode == null) {
+                // #17945 : le fond (derrière l'avatar d'un duo audio, autour de la grille d'un groupe, caméras allumées ou non)
+                // prend le toucher qui range l'en-tête, la pilule et le journal — et, rangés, les rend (iOS `stageRevealTarget`).
+                sceneTap?.let { CallSceneBackgroundTapTarget(onTap = it) }
             }
 
             // L'aperçu avant décroché : la vidéo de l'appelant derrière la sonnerie, jusqu'au vrai lien.
@@ -239,11 +276,12 @@ fun CallScreen(
                     videoStage = duo.videoStage,
                     peer = peer,
                     pill = pill,
-                    cameraPlacement = duo.layout.controlsPlacement,
                     modifier = content,
                     inPip = inPip,
+                    groupVideo = groupVideo,
+                    peerSpeech = peerSpeech,
                     groupStage = if (groupShown) {
-                        { stageModifier ->
+                        { stageModifier, isCompactHeight ->
                             CallGroupStage(
                                 state = state,
                                 mesh = groupMesh,
@@ -251,11 +289,15 @@ fun CallScreen(
                                 primaryTrack = remoteVideo,
                                 eglContext = viewModel.eglBaseContext,
                                 isChromeVisible = chromeVisibility.isVisible(CallChromeElement.Controls),
+                                isCapsuleVisible = chromeVisibility.isVisible(CallChromeElement.FeaturedCapsule),
+                                onChromeRevive = { chrome.onInteraction(CallChromeInteraction.Revive) },
                                 isFullScreen = chromeState.isStageFullScreen,
                                 onFullScreenChange = chrome::setStageFullScreen,
                                 onStageTap = sceneTap,
                                 modifier = stageModifier,
                                 onFocusChange = { groupFocus = it },
+                                isCompactHeight = isCompactHeight,
+                                selfCameraZoom = selfCamera.zoom,
                             )
                         }
                     } else {
@@ -279,6 +321,7 @@ fun CallScreen(
                     },
                     preview = preview,
                     onTogglePreviewSound = viewModel::togglePreviewSound,
+                    preAnswer = rememberIncomingPreAnswerHost(viewModel, state.isVideoCall),
                     // « Sans vidéo » (P17) : seul le micro est demandé, et ma caméra ne s'ouvre jamais.
                     onAcceptWithoutVideo = {
                         permissionGate.answerIncoming(isVideo = false) { answer -> answerWithoutVideo(viewModel, answer) }
@@ -306,6 +349,14 @@ fun CallScreen(
                     onRetry = viewModel::retry,
                     onClose = close,
                     modifier = content,
+                    voicemailOffer = voicemailOffer,
+                    onLeaveVoicemail = {
+                        voicemailOffer?.let { offer ->
+                            voicemailRelay.leave(offer)
+                            viewModel.dismiss()
+                            onLeaveVoicemail(offer.conversationId)
+                        }
+                    },
                 )
                 else -> CallConnectingScreen(
                     state = state,
@@ -316,12 +367,6 @@ fun CallScreen(
                 )
             }
 
-            if (state.showsConnectedLayout && !inPip) {
-                CallVideoNoticePill(
-                    notice = state.videoNotice,
-                    modifier = Modifier.align(Alignment.TopCenter).systemBarsPadding().padding(top = MeeshySpacing.xxl * 2),
-                )
-            }
             CallOverlaySlotHost(
                 extensions.overlays, CallOverlaySlot.Center, overlayContext,
                 Modifier.align(Alignment.Center),
@@ -329,10 +374,6 @@ fun CallScreen(
             CallOverlaySlotHost(
                 extensions.overlays, CallOverlaySlot.Panel, overlayContext,
                 Modifier.align(Alignment.BottomCenter).systemBarsPadding(),
-            )
-            CallOverlaySlotHost(
-                extensions.overlays, CallOverlaySlot.TopBanner, overlayContext,
-                Modifier.align(Alignment.TopCenter).systemBarsPadding(),
             )
 
             state.waitingBanner?.let { banner ->
@@ -344,8 +385,8 @@ fun CallScreen(
                 )
             }
 
-            // En-tête (miroir de iOS `topChrome`) : Réduire · Conversation à gauche, puce durée · signal à
-            // droite en vidéo établie. Il s'efface avec la pilule d'un toucher sur la scène.
+            // En-tête (miroir de iOS `topChrome`) : Réduire · Image dans l'image · Conversation à gauche, capsule à
+            // droite (nom · durée en vidéo, réseau dégradé seul en audio). Il s'efface avec la pilule d'un toucher sur la scène.
             var qualityDetailOpen by remember { mutableStateOf(false) }
             if (qualityDetailOpen) CallQualitySheet(onDismiss = { qualityDetailOpen = false })
             if (CallPillPresenter.isMinimizable(state.status)) {
@@ -353,15 +394,24 @@ fun CallScreen(
                     isVisible = chromeVisibility.isVisible(CallChromeElement.Header) && !inPip,
                     onRevive = { chrome.onInteraction(CallChromeInteraction.Revive) },
                     modifier = Modifier.align(Alignment.TopStart).systemBarsPadding().padding(horizontal = MeeshySpacing.lg),
+                    stowsToward = CallVerticalEdge.Top,
+                    edgeMargin = MeeshySpacing.xl,
                 ) {
                     CallHeaderBar(
                         state = state,
-                        conversationId = config.conversationId.ifBlank { viewModel.activeConfig.conversationId },
+                        conversationId = headerConversationId,
                         showsMinimize = true,
                         onMinimize = onMinimize,
                         modifier = Modifier.padding(top = MeeshySpacing.xs),
                         isVideoStage = duo.videoStage,
                         onOpenQualityDetail = { qualityDetailOpen = true },
+                        isGroupStage = groupShown,
+                        names = headerNames,
+                        participantCount = groupMesh.roster.participantCount,
+                        canEnterPictureInPicture = pipViewModel.offers(state),
+                        isPictureInPictureActive = inPip,
+                        onEnterPictureInPicture = pipViewModel::enter,
+                        onOpenConversation = onOpenConversation,
                     )
                 }
             }
@@ -370,20 +420,24 @@ fun CallScreen(
 
             // Le mode « Capturer l'appel » : la scène qui se photographie (deux tapes) ou se filme (appui
             // long), sous le choix du cadre en direct ; le chrome de l'appel s'efface.
-            if (chromeState.layer.activeMode == CallScreenMode.Montage) {
-                CallMontageMode(
-                    state = state,
-                    localTrack = viewModel.localVideoTrack,
-                    remoteTrack = remoteVideo,
-                    eglContext = viewModel.eglBaseContext,
-                    reduceMotion = reduceMotion,
-                    onClose = chrome::exitMode,
-                    pickerModifier = Modifier.align(Alignment.BottomCenter).systemBarsPadding(),
-                )
-            }
+            CallMontageMode(
+                visible = chromeState.layer.activeMode == CallScreenMode.Montage,
+                state = state,
+                localTrack = viewModel.localVideoTrack,
+                remoteTrack = remoteVideo,
+                eglContext = viewModel.eglBaseContext,
+                reduceMotion = reduceMotion,
+                onClose = chrome::exitMode,
+                onOpenEffects = { chrome.enter(CallScreenMode.Effects) },
+            )
 
-            // Le mode « Effets de ma caméra » : mon image en plein écran, telle qu'elle part, sous le choix d'un effet.
-            if (chromeState.layer.activeMode == CallScreenMode.Effects) {
+            // Le mode « Effets de ma caméra » : mon image en plein écran, telle qu'elle part, sous le choix d'un effet. Sa couche
+            // fond à l'entrée et à la sortie, sans monter du bas (P8.14, loi 17, #17819 ; iOS `.transition(.opacity)`).
+            CallModeLayer(
+                visible = chromeState.layer.activeMode == CallScreenMode.Effects,
+                mode = CallScreenMode.Effects,
+                reduceMotion = reduceMotion,
+            ) { _ ->
                 CallEffectsMode(
                     state = state,
                     localTrack = viewModel.localVideoTrack,
@@ -391,8 +445,16 @@ fun CallScreen(
                     eglContext = viewModel.eglBaseContext,
                     reduceMotion = reduceMotion,
                     onClose = chrome::exitMode,
+                    onOpenFrames = { chrome.enter(CallScreenMode.Montage) },
+                    peerUserId = config.peerId.ifBlank { viewModel.activeConfig.peerId },
+                    peerAvatarUrl = avatarUrl,
+                    active = chromeState.layer.activeMode == CallScreenMode.Effects,
                 )
             }
+
+            // La pile des bandeaux du haut (partage, enregistrement, capture, cadre) se compose APRÈS les modes Effets et Montage, comme
+            // iOS : la carte d'accord ne se perd pas sous une scène noire (R2.5).
+            CallTopBannerStackHost(extensions.overlays, overlayContext, Modifier.align(Alignment.TopCenter))
 
             // « Ajouter à l'appel » : une feuille, comme iOS ; la fermer rend le menu de la pilule.
             if (chromeState.layer.openPanel == CallScreenPanel.People) {
@@ -402,11 +464,6 @@ fun CallScreen(
                     mesh = groupMesh,
                     onDismiss = chrome::backToMenu,
                 )
-            }
-
-            // Le journal de la transcription : une feuille, comme iOS ; la fermer rend le menu de la pilule.
-            if (chromeState.layer.openPanel == CallScreenPanel.Journal) {
-                CallCaptionsJournalSheet(onDismiss = chrome::backToMenu, viewModel = captionsViewModel, captures = state.liveCaptures, peerName = state.peerName)
             }
 
             CallToastHost(
@@ -419,12 +476,12 @@ fun CallScreen(
 }
 
 /** Ce que « Sans vidéo » devient une fois le micro tranché (refusé ⇒ raccrocher) : ma caméra ne s'ouvre jamais. */
-private fun answerWithoutVideo(viewModel: CallViewModel, answer: IncomingCallAnswer) {
+internal fun answerWithoutVideo(viewModel: CallViewModel, answer: IncomingCallAnswer) {
     if (answer == IncomingCallAnswer.HangUp) viewModel.decline() else viewModel.acceptWithoutVideo()
 }
 
 /** Ce que « Accepter » devient une fois les permissions tranchées (micro refusé ⇒ raccrocher, caméra refusée ⇒ audio). */
-private fun answerIncoming(viewModel: CallViewModel, answer: IncomingCallAnswer) {
+internal fun answerIncoming(viewModel: CallViewModel, answer: IncomingCallAnswer) {
     when (answer) {
         IncomingCallAnswer.HangUp -> viewModel.decline()
         IncomingCallAnswer.Answer -> viewModel.accept()

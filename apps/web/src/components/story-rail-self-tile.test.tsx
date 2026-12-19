@@ -7,7 +7,7 @@ import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import type { StoryRailSelfEntry } from '@/lib/view/story-rail-self';
 import type { StoryTrayGroup } from '@/lib/view/story-tray';
-import { MIN_TOUCH_TARGET, RAIL_TILE_GRANDE } from './rail-tile';
+import { MIN_TOUCH_TARGET, RAIL_TILE_GRANDE, railMoodBadge } from './rail-tile';
 import { StoryRail } from './story-rail';
 import { MOOD_BADGE_PLACEHOLDER, selfBadgeDiameter } from './story-rail-self-tile';
 
@@ -17,13 +17,12 @@ import { MOOD_BADGE_PLACEHOLDER, selfBadgeDiameter } from './story-rail-self-til
  * droite pour créer un mood ou afficher le smiley animé du mood en cours comme
  * sous iOS ».
  *
- * Référence de géographie : `LentilleRailSelfEntryView`
- * (`apps/ios/.../Lens/Chrome/StoriesVivantsRail.swift`) —
- * `ZStack(alignment: .bottomTrailing)` pour l'humeur,
- * `.overlay(alignment: .topLeading)` pour le (+), deux `Button(.plain)`
- * DISTINCTS. Son commentaire tranche l'ambiguïté que ces témoins gardent :
- * « le badge bas-droit reste le MOOD (💭 / emoji), jamais un second plus
- * ambigu ».
+ * Référence de géographie : `MyStoryButton`
+ * (`apps/ios/Meeshy/Features/Stories/Views/StoryTrayView.swift`) —
+ * `.overlay(alignment: .bottomTrailing)` pour l'humeur,
+ * `.overlay(alignment: .topLeading)` pour le (+), deux boutons
+ * DISTINCTS de l'avatar. Ces témoins gardent l'ambiguïté tranchée : le
+ * badge bas-droit reste le MOOD (💭 / emoji), jamais un second plus.
  */
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 
@@ -111,8 +110,8 @@ describe('la cellule « soi » porte DEUX pastilles, et deux seulement', () => {
 
   /**
    * LA RÈGLE DU RAIL EST INCHANGÉE : rien à montrer ⇒ rien. Mais « rien »
-   * veut dire NI moi NI personne — miroir
-   * `LentilleRailPolicy.shouldRender(selfEntry:entries:)`. Sans ce témoin, un
+   * veut dire NI moi NI personne — iOS monte `MyStoryButton` en tête de
+   * `StoryTrayView` quels que soient les autres auteurs. Sans ce témoin, un
    * lecteur qui n'a pas d'amis publiant n'aurait AUCUNE porte.
    */
   test('un rail SANS aucun autre auteur existe quand même, pour mes deux portes', () => {
@@ -288,6 +287,22 @@ describe('deux pastilles sur un avatar — le piège d\'accessibilité', () => {
   });
 
   /**
+   * LE (+) PREND LE GLYPHE DE LA LOI, comme sa jumelle (#22621) : la moitié du disque était une cote propre à ce
+   * fichier, inscrite en exemption de la garde — 15 px ici pour 19 sur Android et 18 sur iOS, trois tailles pour un
+   * même signe. Une seule lecture, donc une seule taille sur les trois clients.
+   */
+  test('le glyphe du (+) est celui que la loi donne à la pastille d’humeur de la tuile', () => {
+    const el = mount({ variant: 'grande', groups: [], self: self() });
+    const attendu = String(railMoodBadge(RAIL_TILE_GRANDE).glyph);
+    const plus = el.querySelector('[data-self-create-disc] svg');
+    expect(plus).not.toBeNull();
+    expect(plus?.getAttribute('width')).toBe(attendu);
+    expect(plus?.getAttribute('height')).toBe(attendu);
+    const humeur = el.querySelector('[data-self-mood-disc]') as HTMLElement | null;
+    expect(humeur?.style.fontSize).toBe(`${attendu}px`);
+  });
+
+  /**
    * LA PASTILLE D'HUMEUR N'EST PAS DANS LE LIEN DE LA STORY — imbriquer un
    * bouton dans un `<a>` produit un arbre d'accessibilité invalide, et le tap
    * sur la pastille ouvrirait AUSSI la story. C'est la raison pour laquelle
@@ -401,5 +416,14 @@ describe('ma pastille sans photo porte MES initiales (#12571)', () => {
   test('sans nom connu : « ? », jamais les lettres du libellé', () => {
     const el = mount({ variant: 'grande', groups: [], self: self() });
     expect(el.querySelector('li[data-story-self] [data-avatar-initials]')?.textContent).toBe('?');
+  });
+});
+
+describe('la cellule « soi » répond à l’appui', () => {
+  test('chacun de ses liens s’enfonce', () => {
+    const el = mount({ variant: 'grande', groups: [], self: self() });
+    const links = [...(el.querySelector('li[data-story-self]')?.querySelectorAll('a') ?? [])];
+    expect(links.length).toBeGreaterThan(0);
+    for (const link of links) expect(link.className.split(' ')).toContain('btn-press');
   });
 });

@@ -23,6 +23,8 @@ final class CallSignalingRouter: CallSignalingRouterProviding {
     private weak var call: CallManager?
     private let socket: MessageSocketManager
     private var cancellables = Set<AnyCancellable>()
+    /// #24130 — mes bascules et celles d'un groupe, au journal de l'appel.
+    private let mediaJournal = CallMediaJournalObserver()
 
     var subscriptionCount: Int { cancellables.count }
 
@@ -46,6 +48,7 @@ final class CallSignalingRouter: CallSignalingRouterProviding {
         observeForcedLeave(socket)
         observeIceServerRefresh(socket)
         observeRemoteQuality(socket)
+        mediaJournal.start(observing: call, roster: GroupCallMeshCoordinator.shared.$roster.eraseToAnyPublisher())
     }
 
     private func observeSignalingConnection(_ socket: MessageSocketManager) {
@@ -96,11 +99,10 @@ final class CallSignalingRouter: CallSignalingRouterProviding {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] event in
                 guard let call = self?.call, call.currentCallId == event.callId else { return }
-                // Réception liée au panneau : panneau caché ⇒ désabonné du
-                // canal (le segment est ignoré, pas accumulé en silence). Le
-                // journal déjà reçu reste dans le service et se réaffiche à
-                // la réouverture — seule resetForCallEnd le purge.
-                guard call.transcriptionService.isShowingOverlay else { return }
+                // Le journal garde tout l'appel, sous-titres allumés ou non
+                // (#17342) : la phrase relayée s'y range quel que soit l'état du
+                // panneau, et y reste jusqu'à resetForCallEnd. La porte de
+                // confidentialité (#13720) est celle de la CAPTURE.
                 let segment = CallTranscriptionSegmentFactory.makeTranscriptionSegment(from: event)
                 call.transcriptionService.receiveTranslatedSegment(segment)
             }
@@ -360,6 +362,7 @@ final class CallSignalingRouter: CallSignalingRouterProviding {
             .sink { [weak self] event in
                 guard let call = self?.call else { return }
                 guard event.callId == call.currentCallId, !call.isGroupMeshMediaToggle(event) else { return }
+                Self.journalPeerToggle(event, in: call)
                 switch event.mediaType {
                 case "video", "screen":
                     let videoEnabled = event.mediaType == "screen"
@@ -410,6 +413,22 @@ final class CallSignalingRouter: CallSignalingRouterProviding {
             .store(in: &cancellables)
     }
 
+    /// #24130 — la bascule du pair d'un appel à deux entre au journal, comparée
+    /// à l'état que l'écran tenait AVANT elle (lu ici, avant de l'appliquer).
+    private static func journalPeerToggle(_ event: CallMediaToggleData, in call: CallManager) {
+        guard let media = CallToggledMedia(rawValue: event.mediaType) else { return }
+        let userId = event.userId ?? call.remoteUserId ?? event.participantId ?? ""
+        let previous = CallMediaJournalRules.duoPrevious(
+            media,
+            remoteMedia: call.remoteMedia,
+            remoteCameraEnabled: call.screenShare.remoteCameraEnabled,
+            isRemoteSharing: call.screenShare.isRemoteSharing
+        )
+        let name = CallCaptureNames.displayName(for: userId, roster: GroupCallMeshCoordinator.shared.roster, fallback: call.remoteUsername)
+        guard let signal = CallMediaToggleSignal.remote(event, userId: userId, displayName: name, previous: previous, at: Date()) else { return }
+        call.transcriptionService.captureJournal.record(signal)
+    }
+
     /// #16665 — le début et la fin de l'enregistrement consenti de l'appel
     /// entrent au journal, chez tous (loi 13).
     private func observeCallRecordingJournal(_ socket: MessageSocketManager) {
@@ -458,7 +477,6 @@ final class CallSignalingRouter: CallSignalingRouterProviding {
                 // relance, les allocations gardent des identifiants qui expirent.
                 switch TurnCredentialRefreshPolicy.iceAction(after: call.callState) {
                 case .inert: return
-                case .rearmReconnect: call.reconnector.scheduleICERestart(attempt: call.reconnectAttempt, backoffSeconds: 0)
                 case .restartIce: self?.restartIceOnLiveCall(for: call)
                 }
             }

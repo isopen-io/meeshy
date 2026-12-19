@@ -10,6 +10,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import com.google.common.truth.Truth.assertThat
+import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyTheme
 import org.junit.Rule
 import org.junit.Test
@@ -30,7 +31,7 @@ class BubbleImageGridFitTest {
     private fun render(containerDp: Int) {
         compose.setContent {
             MeeshyTheme(darkTheme = false) {
-                Box(Modifier.width(containerDp.dp)) { BubbleImageGrid(images = images, onImageClick = null) }
+                Box(Modifier.width(containerDp.dp)) { BubbleImageGrid(images = images, onImageClick = null, accent = MeeshyPalette.Indigo500) }
             }
         }
         compose.waitForIdle()

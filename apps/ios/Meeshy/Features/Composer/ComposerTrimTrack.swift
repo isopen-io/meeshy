@@ -244,7 +244,6 @@ struct ComposerTrimTrack: View {
         .frame(width: piste.width, height: Self.height, alignment: .leading)
         .contentShape(Rectangle())
         .gesture(SpatialTapGesture(count: 1, coordinateSpace: .local).onEnded { toucher in
-            HapticFeedback.light()
             session.seekPlayhead(to: ComposerTrimRule.time(atX: toucher.location.x, width: piste.width,
                                                            duration: duration))
         })
@@ -345,7 +344,6 @@ struct ComposerTrimTrack: View {
                 .gesture(playheadGesture(piste))
                 .simultaneousGesture(SpatialTapGesture(count: 1, coordinateSpace: .local).onEnded { toucher in
                     guard piste.pointsPerSecond > 0 else { return }
-                    HapticFeedback.light()
                     session.seekPlayhead(to: currentPlayhead
                         + TimeInterval((toucher.location.x - cible / 2) / piste.pointsPerSecond))
                 })

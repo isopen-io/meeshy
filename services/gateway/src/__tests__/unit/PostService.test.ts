@@ -17,6 +17,14 @@ import { PostType, PostVisibility } from '@meeshy/shared/prisma/client';
 import { createMockPrisma, makePost, createMockPostReactionService } from './post-service-mocks';
 import { STORY_VIEW_RESET } from '../../services/posts/postCounters';
 
+// #13422 — ces bouchons ne modélisent pas l'existence des PostMedia : la garde
+// des médias disparus a ses propres témoins (unpublishableMedia.test.ts,
+// PostService.vanishedMedia.test.ts) et passe ici les ids tels quels.
+jest.mock('../../services/posts/unpublishableMedia', () => ({
+  ...(jest.requireActual('../../services/posts/unpublishableMedia') as object),
+  requirePublishableMedia: async (_prisma: unknown, ids: unknown) => ids,
+}));
+
 // PostAudioService uses a singleton that requires initialization — mock it entirely
 // so PostService tests don't depend on ZMQ / SocialEventsHandler setup.
 jest.mock('../../services/posts/PostAudioService', () => ({
@@ -155,8 +163,15 @@ describe('PostService', () => {
       expect(prisma.postMedia.findFirst).toHaveBeenCalledWith(
         expect.objectContaining({
           where: { id: { in: ['media-audio', 'media-img'] }, postId: 'post-1', mimeType: { startsWith: 'audio/' } },
-          select: { id: true, fileUrl: true },
+          select: { id: true, fileUrl: true, duration: true },
         }),
+      );
+
+      // #24125 — la transcription de l'appareil ACCOMPAGNE le pipeline : il
+      // saute Whisper et produit quand même les pistes traduites.
+      const { PostAudioService } = jest.requireMock('../../services/posts/PostAudioService') as { PostAudioService: { shared: { processPostAudio: jest.Mock } } };
+      expect(PostAudioService.shared.processPostAudio).toHaveBeenCalledWith(
+        expect.objectContaining({ postId: 'post-1', postMediaId: 'media-audio', fileUrl: '/uploads/audio.m4a', mobileTranscription }),
       );
 
       // ...et la graphie du MAGASIN — `durationMs`, `startMs`/`endMs` en

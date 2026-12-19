@@ -110,6 +110,11 @@ async function conversationParticipantsForMention(
         displayName: p.user.displayName ?? p.user.username,
       }));
   } catch {
+    // Une lecture en échec rend la liste VIDE, et c'est SANS CONSÉQUENCE ici —
+    // mais uniquement grâce à la garde `participants.length === 0` de
+    // `resolveMentionedUserIds`, qui s'arrête AVANT le parseur. Voir la raison
+    // écrite là-bas (#23587) : elle est la seule chose qui sépare ce chemin de
+    // la méprise que le même vide produit sur le chemin des messages.
     return [];
   }
 }
@@ -121,6 +126,14 @@ async function resolveMentionedUserIds(deps: AgentResponseBridgeDeps, response: 
   }
   if (!response.content?.includes('@')) return undefined;
   const participants = await conversationParticipantsForMention(deps.prisma, response.conversationId);
+  // CETTE GARDE N'EST PAS UNE OPTIMISATION (#23587) : elle est ce qui empêche
+  // la MÉPRISE. Sans participants, le parseur passe en mode agnostique et rend
+  // des handles bruts — `@Alice Dupont` devient `alice`, donc le membre dont le
+  // username EST `alice`, un AUTRE que celui que l'agent nommait. Le même vide
+  // couvre « conversation sans membre inscrit » et « lecture en échec », et
+  // aucun des deux ne permet de distinguer un handle du premier mot d'un nom
+  // d'affichage. Ne pas la retirer pour « faire marcher les @handle » : c'est
+  // exactement l'échange que le chemin des messages a perdu.
   if (participants.length === 0) return undefined;
   const usernames = deps.mentionService.extractMentionsWithParticipants(response.content, participants);
   if (usernames.length === 0) return undefined;
@@ -192,7 +205,47 @@ export async function handleAgentResponse(deps: AgentResponseBridgeDeps, respons
       metadata: { source: 'api' },
     };
 
-    const result = await deps.messagingService.handleMessage(messageRequest, senderParticipant.id);
+    // #19956 — depuis que l'échec de liaison d'une pièce fait ÉCHOUER l'envoi,
+    // la loi suppose un appelant qui REJOUE. Des trois producteurs
+    // d'`attachmentIds`, celui-ci est le seul à ne pas en avoir : ni outbox,
+    // ni `clientMessageId`, ni file. Sans ce repli, une illustration qui ne se
+    // lie pas ne coûtait que l'illustration ; elle coûterait désormais la
+    // RÉPONSE ENTIÈRE de l'agent, texte compris, et personne ne la
+    // redemanderait. On rejoue donc une fois SANS l'illustration : l'agent
+    // parle, dégradé, plutôt que de se taire.
+    //
+    // #22270 — la CITATION est le second champ que l'agent peut se tromper à
+    // produire, et il l'a fait : mesuré en production le 2026-12-06, un
+    // `replyToId` égal à un NOM (« anike yasmine ») faisait lever le
+    // connecteur Mongo, et la réponse entière était perdue. La forme est
+    // désormais refusée proprement en amont (`admitAttachmentReply`), ce qui
+    // change l'exception en refus motivé et ne change rien au fait que
+    // l'agent SE TAISAIT. Même décision, donc, et UN seul mécanisme : valider
+    // la forme ici ne couvrirait que l'identifiant malformé, pendant qu'une
+    // citation supprimée, portée par une autre conversation ou interdite
+    // (avis de capture) perdrait encore la réponse. Le rejeu couvre les
+    // quatre.
+    //
+    // L'ordre est celui du moins coûteux d'abord — perdre l'image avant de
+    // perdre le fil de la conversation — et les pertes se CUMULENT : un rejeu
+    // qui échoue encore n'a pas prouvé que ce qu'il venait de retirer était
+    // innocent. Aucun seau de débit n'est en jeu (le pont appelle le service,
+    // pas le handler socket), et un envoi refusé n'écrit rien : le coût d'un
+    // rejeu est en lectures, borné à deux par réponse.
+    const degradations: ReadonlyArray<{ readonly perdu: string; readonly sans: (request: AgentMessageRequest) => AgentMessageRequest }> = [
+      ...(attachmentIds ? [{ perdu: 'illustration', sans: ({ attachmentIds: _dropped, ...rest }: AgentMessageRequest) => rest }] : []),
+      ...(messageRequest.replyToId ? [{ perdu: 'citation', sans: ({ replyToId: _dropped, ...rest }: AgentMessageRequest) => rest }] : []),
+    ];
+
+    let request = messageRequest;
+    let result = await deps.messagingService.handleMessage(request, senderParticipant.id);
+    for (const { perdu, sans } of degradations) {
+      // Sans texte, la dégradation ne laisserait RIEN à dire : mieux vaut se taire.
+      if ((result.success && result.data) || !response.content) break;
+      logger.warn(`[Agent] envoi refusé — rejeu sans ${perdu}, conv=${response.conversationId}`, { reason: result.error });
+      request = sans(request);
+      result = await deps.messagingService.handleMessage(request, senderParticipant.id);
+    }
     if (!result.success || !result.data) {
       logger.error(`[Agent] handleMessage failed — conv=${response.conversationId}`, result.error);
       return;

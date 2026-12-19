@@ -10,9 +10,6 @@
 
 import { describe, it, expect, beforeEach, jest } from '@jest/globals';
 
-jest.mock('@meeshy/shared/types/video-call', () => ({
-  CALL_ERROR_CODES: { CALL_NOT_FOUND: 'CALL_NOT_FOUND', NOT_A_PARTICIPANT: 'NOT_A_PARTICIPANT' }
-}));
 
 jest.mock('../../../utils/logger', () => ({
   logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() }
@@ -26,7 +23,12 @@ import { CallService } from '../../../services/CallService';
 import { Prisma } from '@meeshy/shared/prisma/client';
 import { findFirstHonouringWhere } from '../../helpers/find-first-honouring-where';
 
-type MockFn = jest.Mock<any>;
+type MockFn = jest.Mock<(args?: unknown) => Promise<unknown>>;
+/** Ce que le résumé remet à `message.create` / `message.update`, et la mise à jour des statistiques. */
+type Written = {
+  readonly where?: unknown;
+  readonly data: Readonly<Record<string, unknown>> & { readonly metadata: Readonly<Record<string, unknown>> };
+};
 
 const createMockPrisma = () => ({
   // `updateMany` resolves by default so persistCallStats' `.updateMany(...).catch(...)`
@@ -38,6 +40,8 @@ const createMockPrisma = () => ({
     updateMany: (jest.fn() as MockFn).mockResolvedValue({ count: 1 })
   },
   participant: { findFirst: jest.fn() as MockFn },
+  // #18242 — un appel décroché relit ses participants ; une panne de lecture remonte.
+  callParticipant: { findMany: (jest.fn() as MockFn).mockResolvedValue([]) },
   message: {
     create: jest.fn() as MockFn,
     // Upsert lookup — defaults to "no existing message" (create branch).
@@ -105,7 +109,7 @@ describe('CallService.createCallSummaryMessage', () => {
 
     expect(result).toEqual({ kind: 'created', message: { id: 'm1', conversationId: CONVERSATION_ID } });
     expect(prisma.message.create).toHaveBeenCalledTimes(1);
-    const arg = prisma.message.create.mock.calls[0][0] as any;
+    const arg = prisma.message.create.mock.calls[0][0] as Written;
     expect(arg.data).toMatchObject({
       conversationId: CONVERSATION_ID,
       senderId: INITIATOR_PARTICIPANT_ID,
@@ -126,7 +130,7 @@ describe('CallService.createCallSummaryMessage', () => {
 
     await sut.createCallSummaryMessage(CALL_ID);
 
-    const arg = prisma.message.create.mock.calls[0][0] as any;
+    const arg = prisma.message.create.mock.calls[0][0] as Written;
     expect(arg.data.metadata).toEqual({
       kind: 'call',
       callId: CALL_ID,
@@ -140,6 +144,28 @@ describe('CallService.createCallSummaryMessage', () => {
     });
   });
 
+  it('surfaces more than 2 GB from the exact totals, not the saturated int32 fields (#20152)', async () => {
+    const { sut, prisma } = makeSUT();
+    prisma.callSession.findUnique.mockResolvedValue(
+      makeSession({
+        metadata: { type: 'video' },
+        bytesSent: 2_147_483_647,
+        bytesReceived: 1_000_000_000,
+        bytesSentTotal: 3_000_000_000,
+        bytesReceivedTotal: 1_000_000_000
+      })
+    );
+    seedInitiatorParticipant(prisma);
+    prisma.message.create.mockResolvedValue({ id: 'm1', conversationId: CONVERSATION_ID });
+
+    await sut.createCallSummaryMessage(CALL_ID);
+
+    const read = prisma.callSession.findUnique.mock.calls[0][0] as { select: Record<string, unknown> };
+    expect(read.select).toMatchObject({ bytesSentTotal: true, bytesReceivedTotal: true });
+    const arg = prisma.message.create.mock.calls[0][0] as Written;
+    expect(arg.data.metadata).toMatchObject({ bytesTotal: 4_000_000_000, bytesEstimated: false });
+  });
+
   it('labels a completed video call from metadata.type', async () => {
     const { sut, prisma } = makeSUT();
     prisma.callSession.findUnique.mockResolvedValue(makeSession({ metadata: { type: 'video' }, duration: 65 }));
@@ -148,7 +174,7 @@ describe('CallService.createCallSummaryMessage', () => {
 
     await sut.createCallSummaryMessage(CALL_ID);
 
-    expect((prisma.message.create.mock.calls[0][0] as any).data.content).toBe('Appel vidéo · 01:05');
+    expect((prisma.message.create.mock.calls[0][0] as Written).data.content).toBe('Appel vidéo · 01:05');
   });
 
   it('labels a rejected call "Appel refusé"', async () => {
@@ -161,7 +187,7 @@ describe('CallService.createCallSummaryMessage', () => {
 
     await sut.createCallSummaryMessage(CALL_ID);
 
-    expect((prisma.message.create.mock.calls[0][0] as any).data.content).toBe('Appel refusé');
+    expect((prisma.message.create.mock.calls[0][0] as Written).data.content).toBe('Appel refusé');
   });
 
   it('returns null and creates nothing for a non-terminal call', async () => {
@@ -240,7 +266,7 @@ describe('CallService.createCallSummaryMessage', () => {
 
     await sut.createCallSummaryMessage(CALL_ID);
 
-    const arg = prisma.message.create.mock.calls[0][0] as any;
+    const arg = prisma.message.create.mock.calls[0][0] as Written;
     expect(arg.data.senderId).toBe(INITIATOR_PARTICIPANT_ID);
     expect(arg.data.senderId).not.toBe(OTHER_PARTY_PARTICIPANT_ID);
   });
@@ -260,7 +286,7 @@ describe('CallService.createCallSummaryMessage', () => {
 
     await sut.createCallSummaryMessage(CALL_ID);
 
-    const { data } = prisma.message.create.mock.calls[0][0] as any;
+    const { data } = prisma.message.create.mock.calls[0][0] as Written;
     expect(Object.prototype.hasOwnProperty.call(data, 'deletedAt')).toBe(true);
     expect(data.deletedAt).toBeNull();
   });
@@ -294,7 +320,7 @@ describe('CallService.createCallSummaryMessage — upsert du message vivant', ()
 
     expect(result).toEqual({ kind: 'updated', message: { id: 'm-live', conversationId: CONVERSATION_ID } });
     expect(prisma.message.create).not.toHaveBeenCalled();
-    const arg = prisma.message.update.mock.calls[0][0] as any;
+    const arg = prisma.message.update.mock.calls[0][0] as Written;
     expect(arg.where).toEqual({ id: 'm-live' });
     expect(arg.data.content).toBe('Appel audio · 04:32');
     expect(arg.data.metadata).toMatchObject({ kind: 'call', outcome: 'completed', callId: CALL_ID });
@@ -347,7 +373,7 @@ describe('CallService.createCallSummaryMessage — upsert du message vivant', ()
     const result = await sut.createCallSummaryMessage(CALL_ID);
 
     expect(result).toEqual({ kind: 'updated', message: { id: 'm-live', conversationId: CONVERSATION_ID } });
-    expect((prisma.message.update.mock.calls[0][0] as any).data.content).toBe('Appel audio · 04:32');
+    expect((prisma.message.update.mock.calls[0][0] as Written).data.content).toBe('Appel audio · 04:32');
   });
 
   it('P2002 au create puis re-lookup terminal → null (l\'autre terminal a gagné)', async () => {
@@ -384,7 +410,7 @@ describe('CallService.createCallSummaryMessage — upsert du message vivant', ()
     const result = await sut.createCallSummaryMessage(CALL_ID);
 
     expect(result).toEqual({ kind: 'updated', message: { id: 'm-live', conversationId: CONVERSATION_ID } });
-    const arg = prisma.message.update.mock.calls[0][0] as any;
+    const arg = prisma.message.update.mock.calls[0][0] as Written;
     expect(arg.data.content).toBe('Appel vidéo interrompu');
     expect(arg.data.metadata).toMatchObject({ kind: 'call', outcome: 'failed' });
   });
@@ -429,7 +455,7 @@ describe('CallService.createCallSummaryMessage — upsert du message vivant', ()
 
     await sut.createCallSummaryMessage(CALL_ID);
 
-    const arg = prisma.message.create.mock.calls[0][0] as any;
+    const arg = prisma.message.create.mock.calls[0][0] as Written;
     expect(arg.data.metadata).toMatchObject({ kind: 'call', outcome: 'missed', endedByInitiator: true });
   });
 
@@ -447,7 +473,7 @@ describe('CallService.createCallSummaryMessage — upsert du message vivant', ()
 
     await sut.createCallSummaryMessage(CALL_ID);
 
-    const arg = prisma.message.create.mock.calls[0][0] as any;
+    const arg = prisma.message.create.mock.calls[0][0] as Written;
     expect(arg.data.metadata.outcome).toBe('missed');
     expect('endedByInitiator' in arg.data.metadata).toBe(false);
   });
@@ -466,7 +492,7 @@ describe('CallService.createCallSummaryMessage — upsert du message vivant', ()
 
     await sut.createCallSummaryMessage(CALL_ID);
 
-    const arg = prisma.message.create.mock.calls[0][0] as any;
+    const arg = prisma.message.create.mock.calls[0][0] as Written;
     expect('endedByInitiator' in arg.data.metadata).toBe(false);
   });
 });
@@ -475,7 +501,11 @@ describe('CallService.persistCallStats', () => {
   beforeEach(() => jest.clearAllMocks());
 
   const lastUpdateData = (prisma: ReturnType<typeof createMockPrisma>) =>
-    (prisma.callSession.updateMany.mock.calls[0]?.[0] as any)?.data;
+    (prisma.callSession.updateMany.mock.calls[0]?.[0] as Written | undefined)?.data;
+  const updateDataWith = (prisma: ReturnType<typeof createMockPrisma>, key: string) =>
+    prisma.callSession.updateMany.mock.calls
+      .map(([args]) => (args as Written).data)
+      .find((data) => key in data);
 
   it('stores the (sent, received) pair as a coherent unit, not per-field max', async () => {
     const { sut, prisma } = makeSUT();
@@ -483,11 +513,13 @@ describe('CallService.persistCallStats', () => {
 
     await sut.persistCallStats(CALL_ID, { bytesSent: 500_000, bytesReceived: 1_500_000, level: 'good' });
 
-    expect(lastUpdateData(prisma)).toEqual({
+    expect(updateDataWith(prisma, 'bytesSentTotal')).toEqual({
+      bytesSentTotal: 500_000,
+      bytesReceivedTotal: 1_500_000,
       bytesSent: 500_000,
-      bytesReceived: 1_500_000,
-      networkQuality: 'good'
+      bytesReceived: 1_500_000
     });
+    expect(updateDataWith(prisma, 'networkQuality')).toEqual({ networkQuality: 'good' });
   });
 
   it('keeps the pair with the larger TOTAL (avoids cross-participant over-count)', async () => {
@@ -519,13 +551,14 @@ describe('CallService.persistCallStats', () => {
     expect(lastUpdateData(prisma)).toEqual({ networkQuality: 'poor' });
   });
 
-  it('is a no-op when the call no longer exists', async () => {
+  it('writes no bytes when the call no longer exists; only the quality writes, scoped by id (#20152, #20709)', async () => {
     const { sut, prisma } = makeSUT();
     prisma.callSession.findUnique.mockResolvedValue(null);
 
     await sut.persistCallStats(CALL_ID, { bytesSent: 1, bytesReceived: 1, level: 'good' });
 
-    expect(prisma.callSession.updateMany).not.toHaveBeenCalled();
+    const writes = prisma.callSession.updateMany.mock.calls.map(([args]: [{ where: { id: string }; data: Record<string, unknown> }]) => args);
+    expect(writes.every((w: { where: { id: string }; data: Record<string, unknown> }) => w.where.id === CALL_ID && Object.keys(w.data).join() === 'networkQuality')).toBe(true);
   });
 
   it('ignores an unknown quality tier', async () => {
@@ -544,8 +577,16 @@ describe('CallService.persistCallStats', () => {
     await sut.persistCallStats(CALL_ID, { bytesSent: 900, bytesReceived: 900 });
 
     expect(prisma.callSession.updateMany).toHaveBeenCalledWith({
-      where: { id: CALL_ID, bytesSent: 100, bytesReceived: 200 },
-      data: { bytesSent: 900, bytesReceived: 900 }
+      where: {
+        id: CALL_ID,
+        AND: [
+          { OR: [{ bytesSent: 100 }] },
+          { OR: [{ bytesReceived: 200 }] },
+          { OR: [{ bytesSentTotal: null }, { bytesSentTotal: { isSet: false } }] },
+          { OR: [{ bytesReceivedTotal: null }, { bytesReceivedTotal: { isSet: false } }] }
+        ]
+      },
+      data: { bytesSentTotal: 900, bytesReceivedTotal: 900, bytesSent: 900, bytesReceived: 900 }
     });
   });
 
@@ -554,7 +595,7 @@ describe('CallService.persistCallStats', () => {
     prisma.callSession.findUnique.mockResolvedValue({ bytesSent: 0, bytesReceived: 0 });
     prisma.callSession.updateMany.mockResolvedValue({ count: 0 });
 
-    await expect(sut.persistCallStats(CALL_ID, { bytesSent: 500, bytesReceived: 600 })).resolves.toBeUndefined();
+    await expect(sut.persistCallStats(CALL_ID, { bytesSent: 500, bytesReceived: 600 })).resolves.toBe(false);
   });
 
 });

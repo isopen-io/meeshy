@@ -11,10 +11,10 @@ const source = { id: 'a1', fileName: 'p.jpg', originalName: 'p.jpg', mimeType: '
 
 describe('copiedAttachmentFields — la lens du média', () => {
   it('la copie garde la lens de sa source', () => {
-    expect(copiedAttachmentFields({ ...source, lensSlug: 'aurore' }).lensSlug).toBe('aurore');
+    expect(copiedAttachmentFields({ ...source, lensSlug: 'aurore' }, 'broadcast').lensSlug).toBe('aurore');
   });
 
   it('une source sans lens n’en fabrique pas', () => {
-    expect(copiedAttachmentFields(source).lensSlug).toBeUndefined();
+    expect(copiedAttachmentFields(source, 'broadcast').lensSlug).toBeUndefined();
   });
 });

@@ -37,17 +37,15 @@ extension StoryCardView {
 
     /// **Ce que la carte dit du composeur à la liste des commentaires**
     /// (#9893) : son état (absent, replié, déplié, soulevé), sa hauteur
-    /// mesurée et ce qui le soulève. Le panneau d'émojis soulève la plaque
-    /// comme le clavier ; il ne compte pas dans la hauteur de la plaque.
+    /// mesurée et ce qui le soulève.
     func commentsZoneReading(geometry: GeometryProxy) -> StoryCommentsZone.ComposerReading { // internal for cross-file extension access
-        let panel = shownEmojiPanelHeight(geometry)
         let lift = composerLift(geometry: geometry)
         return StoryCommentsZone.ComposerReading(
             state: StoryCommentsZone.state(hasComposer: !isOwnStory || replyingToStoryComment != nil,
                                            isShown: chromeVisible,
                                            presentation: composerFoldPresentation,
                                            keyboardHeight: lift),
-            composerHeight: composerBlockHeight.map { max($0 - panel, 0) },
+            composerHeight: composerBlockHeight,
             keyboardHeight: lift,
             windowHeight: geometry.size.height,
             topReserved: topInset + 100)
@@ -56,13 +54,7 @@ extension StoryCardView {
     /// **Ce qui soulève réellement la plaque** (#10544) — la valeur que la
     /// scène, la liste des commentaires et la plaque suivent ensemble.
     func composerLift(geometry: GeometryProxy) -> CGFloat { // internal for cross-file extension access
-        StoryKeyboardLift.lift(keyboardHeight: keyboard.isVisible ? keyboard.height : 0,
-                               emojiPanelHeight: shownEmojiPanelHeight(geometry),
-                               restingPadding: composerBottomPadding(geometry))
-    }
-
-    private func shownEmojiPanelHeight(_ geometry: GeometryProxy) -> CGFloat {
-        showTextEmojiPicker && composerFoldPresentation != .folded ? emojiPanelHeight(geometry) : 0
+        StoryKeyboardLift.lift(keyboardHeight: keyboard.isVisible ? keyboard.height : 0)
     }
 
     /// **Le sol de la pastille de synchronisation dans le lecteur** (#10840) :
@@ -79,19 +71,13 @@ extension StoryCardView {
             keyboardHeight: keyboard.isVisible ? keyboard.height : 0)
     }
 
-    /// Le panneau d'émojis prend la place du clavier, à sa dernière hauteur.
-    private func emojiPanelHeight(_ geometry: GeometryProxy) -> CGFloat {
-        max(keyboard.lastKnownHeight - geometry.safeAreaInsets.bottom, 260)
-    }
-
     @ViewBuilder
     func composerLayer(geometry: GeometryProxy) -> some View { // internal for cross-file extension access
         VStack(spacing: 0) {
             Spacer()
 
             // **Toujours visible** quand l'utilisateur n'est pas l'auteur
-            // de la story (un seul composer pour la story-reply ET la
-            // comment-reply — spec user 2026-05-28). Quand l'overlay
+            // de la story. Quand l'overlay
             // commentaires est ouvert et qu'on tape « Répondre » sur un
             // commentaire, la reply banner apparaît au-dessus de CETTE
             // rangée de saisie via le binding `replyingToStoryComment`.
@@ -102,7 +88,7 @@ extension StoryCardView {
             // dès que `replyingToStoryComment` est posé (tap « Répondre »
             // dans l'overlay), avec la reply banner, puis se referme à
             // l'envoi (`sendComment` remet le binding à nil) ou à la
-            // fermeture de la banner (spec user 2026-06-25).
+            // fermeture de la banner.
             if !isOwnStory || replyingToStoryComment != nil {
                 composerBlock(geometry: geometry).replacedWhenCommentsClosed(currentStory?.commentsClosed == true, tone: .overMedia)
                     .modifier(StoryComposerBlockMeasure())
@@ -114,15 +100,14 @@ extension StoryCardView {
         // hauteur intrinsèque (~150pt = composer + emoji panel). Le canvas
         // ZStack parent utilisant `alignment: .center`, une VStack courte se
         // faisait CENTRER verticalement dans le canvas 874pt → composer
-        // apparaissait à y≈360pt au lieu de y≈760pt en bas (bug user
-        // 2026-05-28 « le composeur est rogné au lieu d'être bien aligné »).
+        // apparaissait à y≈360pt au lieu de y≈760pt en bas.
         //
         // **CRITIQUE (largeur)** : `maxWidth: geometry.size.width` (et NON
         // `.infinity`) borne la proposition de largeur du bloc au viewport réel.
         // Le canvas UIViewRepresentable gonfle la largeur intrinsèque du ZStack
         // parent au-delà de l'écran (~480pt vs 402pt sur iPhone 16 Pro) ; avec
         // `.infinity` le composer remplissait ces ~480pt et son bouton d'envoi
-        // sortait à droite de l'écran (bug user 2026-06-03). Borné au viewport,
+        // sortait à droite de l'écran. Borné au viewport,
         // le bloc se cadre sur l'écran réel et reste centré — même principe que
         // le pin `.frame(width: geometry.size.width)` du header et du sidebar.
         .frame(maxWidth: geometry.size.width, maxHeight: .infinity, alignment: .bottom)
@@ -131,7 +116,6 @@ extension StoryCardView {
         // MÊME que la liste des commentaires — une courbe propre à chacun les
         // désynchronisait (#9893).
         .padding(.bottom, composerBottomPadding(geometry))
-        .animation(.spring(response: 0.3, dampingFraction: 0.8), value: showTextEmojiPicker)
         // Glissement vers le BAS à la disparition + fondu. L'offset 240pt
         // couvre l'ensemble composer + picker emoji + safe area inférieure
         // pour les iPhones les plus grands ; le composant étant ancré
@@ -178,7 +162,7 @@ extension StoryCardView {
         VStack(spacing: 0) {
             if isFolded {
                 composerUnfoldButton
-                    .transition(.scale(scale: 0.6).combined(with: .opacity))
+                    .meeshyPopTransition(scale: 0.6)
             }
 
             StoryComposerBarView(
@@ -188,7 +172,6 @@ extension StoryCardView {
                 commentEffects: $commentEffects,
                 commentBlurEnabled: $commentBlurEnabled,
                 isComposerEngaged: $isComposerEngaged,
-                showTextEmojiPicker: $showTextEmojiPicker,
                 hasComposerContent: $hasComposerContent,
                 emojiToInject: $emojiToInject,
                 composerFocusTrigger: $composerFocusTrigger,
@@ -211,18 +194,6 @@ extension StoryCardView {
                 .opacity(isFolded ? 0 : 1)
                 .allowsHitTesting(!isFolded)
                 .accessibilityHidden(isFolded)
-
-            // Inline emoji keyboard panel (replaces system keyboard)
-            if showTextEmojiPicker && !isFolded {
-                EmojiKeyboardPanel(
-                    style: .dark,
-                    onSelect: { emoji in
-                        emojiToInject = emoji
-                    }
-                )
-                .frame(height: emojiPanelHeight(geometry))
-                .transition(.move(edge: .bottom).combined(with: .opacity))
-            }
         }
         .animation(.spring(response: 0.32, dampingFraction: 0.82), value: isFolded)
         .animation(.spring(response: 0.3, dampingFraction: 0.8), value: isComposerEngaged)
@@ -263,7 +234,6 @@ extension StoryCardView {
 
     private func applyComposerTap(_ tap: StoryComposerFold.Tap) {
         if tap.resignsKeyboard { dismissComposer() }
-        HapticFeedback.light()
         withAnimation(.spring(response: 0.32, dampingFraction: 0.82)) {
             isComposerFolded = tap.userFolded
         }

@@ -47,18 +47,14 @@ extension PostDetailView {
                 // d'état vide n'a pas de cadre fixe, donc rien ne justifie
                 // qu'elle ignore Dynamic Type.
                 .font(MeeshyFont.relative(40))
-                .foregroundColor(theme.textMuted)
+                .foregroundStyle(theme.textMuted)
                 .accessibilityHidden(true)
             Text(cause.title)
                 .font(MeeshyFont.relative(MeeshyFont.headlineSize, weight: .semibold))
-                .foregroundColor(theme.textPrimary)
+                .foregroundStyle(theme.textPrimary)
                 .multilineTextAlignment(.center)
-            Text(cause.message)
-                .font(MeeshyFont.relative(MeeshyFont.labelSize))
-                .foregroundColor(theme.textSecondary)
-                .multilineTextAlignment(.center)
+            ContentFetchFailureMessage(message: cause.message, tint: theme.textSecondary)
             Button {
-                HapticFeedback.light()
                 Task { await viewModel.loadPost(postId) }
             } label: {
                 Text(String(localized: "feed.post.detail.loadFailed.retry",
@@ -67,7 +63,6 @@ extension PostDetailView {
             }
             .buttonStyle(.borderedProminent)
             Button {
-                HapticFeedback.light()
                 router.closePostDetail()
             } label: {
                 Text(String(localized: "feed.post.detail.unavailable.back",

@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import { createAccountSwitcher, createAccountVault } from '@/lib/api/accounts';
 import { createSessionStore, type SessionStorage, type SessionUser } from '@/lib/api/session';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
+import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
 import { AccountSwitcherSheet, SwitchAccountButton } from '@/routes/settings-accounts';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
@@ -148,5 +149,23 @@ describe('la feuille « Changer de compte »', () => {
 
     expect(device.outcomes).toEqual(['sign-in:']);
     expect(device.vault.hasPreservedSession('b2')).toBe(true);
+  });
+
+  test('choisir un compte ou en ajouter un répond au toucher', () => {
+    const cues: HapticCue[] = [];
+    installHapticsDriver({ cue: (name) => (cues.push(name), true), pattern: () => true });
+    try {
+      const el = mount(makeDevice());
+      act(() => {
+        el.querySelector<HTMLButtonElement>('[data-device-account="carol"]')?.click();
+      });
+      expect(cues).toEqual(['light']);
+      act(() => {
+        el.querySelector<HTMLButtonElement>('[data-accounts-add]')?.click();
+      });
+      expect(cues).toEqual(['light', 'light']);
+    } finally {
+      installHapticsDriver(null);
+    }
   });
 });

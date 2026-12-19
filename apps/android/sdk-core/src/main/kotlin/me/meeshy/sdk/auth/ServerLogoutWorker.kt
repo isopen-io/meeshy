@@ -20,6 +20,8 @@ import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import me.meeshy.core.datastore.SecretVault
 import me.meeshy.sdk.model.auth.ServerLogoutPolicy
+import me.meeshy.sdk.model.auth.SessionOriginGuard
+import me.meeshy.sdk.net.MeeshyConfig
 import me.meeshy.sdk.model.auth.ServerLogoutPolicy.WorkStep
 import me.meeshy.sdk.model.security.SecureStore
 import java.util.UUID
@@ -32,10 +34,14 @@ import javax.inject.Inject
  * disparu (processus tué, travail annulé) est reprise au démarrage par [WorkManagerServerLogoutScheduler.resumeOrphans].
  */
 class PendingServerLogoutTokens @Inject constructor(@SecretVault private val vault: SecureStore) {
-    fun put(id: String, jwt: String?, sessionToken: String?) {
+    fun put(id: String, jwt: String?, sessionToken: String?, origin: String? = null) {
         jwt?.let { vault.put(key(id, JWT), it) }
         sessionToken?.let { vault.put(key(id, SESSION), it) }
+        origin?.let { vault.put(key(id, ORIGIN), it) }
     }
+
+    /** #21245 — le serveur qui a émis ces jetons ; absent pour une fermeture enregistrée avant. */
+    fun origin(id: String): String? = vault.get(key(id, ORIGIN))
 
     fun jwt(id: String): String? = vault.get(key(id, JWT))
 
@@ -51,6 +57,7 @@ class PendingServerLogoutTokens @Inject constructor(@SecretVault private val vau
     fun remove(id: String) {
         vault.remove(key(id, JWT))
         vault.remove(key(id, SESSION))
+        vault.remove(key(id, ORIGIN))
     }
 
     private fun key(id: String, part: String) = "$PREFIX$id$PART_SEPARATOR$part"
@@ -62,6 +69,7 @@ class PendingServerLogoutTokens @Inject constructor(@SecretVault private val vau
         const val PART_SEPARATOR = '_'
         const val JWT = "jwt"
         const val SESSION = "session_token"
+        const val ORIGIN = "origin"
     }
 }
 
@@ -72,10 +80,14 @@ class ServerLogoutWorker @AssistedInject constructor(
     @Assisted params: WorkerParameters,
     private val serverLogout: ServerLogout,
     private val pending: PendingServerLogoutTokens,
+    private val config: MeeshyConfig = MeeshyConfig(),
 ) : CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
         val id = inputData.getString(KEY_ID) ?: return Result.success()
+        // #21245 — une fermeture faite face à un autre serveur attend d'y revenir : son jeton n'en part jamais ailleurs.
+        // L'entrée reste au coffre, et la reprise au démarrage la relance quand ce serveur sera de nouveau le bon.
+        if (!SessionOriginGuard.mayReach(pending.origin(id), config.serverOrigin)) return Result.success()
         val jwt = pending.jwt(id)
         val sessionToken = pending.sessionToken(id)
         if (jwt == null && sessionToken == null) return Result.success()
@@ -114,10 +126,11 @@ class ServerLogoutWorker @AssistedInject constructor(
 class WorkManagerServerLogoutScheduler @Inject constructor(
     private val workManager: WorkManager,
     private val pending: PendingServerLogoutTokens,
+    private val config: MeeshyConfig = MeeshyConfig(),
 ) : ServerLogoutScheduler {
     override fun schedule(jwt: String?, sessionToken: String?) {
         val id = UUID.randomUUID().toString()
-        pending.put(id, jwt, sessionToken)
+        pending.put(id, jwt, sessionToken, origin = config.serverOrigin)
         enqueue(id)
     }
 

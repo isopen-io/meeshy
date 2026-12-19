@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="links_face_address_new_title">Nuovo indirizzo</string>
+    <string name="links_face_address_edit_title">Modifica indirizzo</string>
+    <string name="links_face_address_field_title">Titolo</string>
+    <string name="links_face_address_field_title_placeholder">La mia musica</string>
+    <string name="links_face_address_field_url">Indirizzo</string>
+    <string name="links_face_address_field_url_placeholder">il-tuo-sito.it</string>
+    <string name="links_face_address_url_invalid">Un indirizzo web pubblico, http o https</string>
+    <string name="links_face_address_title_invalid">Da 1 a 24 caratteri, senza markup</string>
+    <string name="links_face_address_glyph">Icona</string>
+    <string name="links_face_address_circle">Chi lo vede</string>
+    <string name="links_face_address_shown">Mostra sul mio profilo</string>
+    <string name="links_face_address_save">Salva</string>
+    <string name="links_face_address_add">Aggiungi un indirizzo</string>
+    <string name="links_face_address_manage">Modifica i miei indirizzi</string>
+    <string name="links_face_address_done">Fatto</string>
+    <string name="links_face_address_empty">Aggiungi il tuo sito, la tua musica, le tue foto</string>
+    <string name="links_face_address_pending">invio…</string>
+    <string name="links_face_address_hide_a11y">Nascondi %1$s sul mio profilo</string>
+    <string name="links_face_address_show_a11y">Mostra %1$s sul mio profilo</string>
+    <string name="links_face_address_edit_a11y">Modifica %1$s</string>
+    <string name="links_face_address_delete_a11y">Elimina %1$s</string>
+    <string name="links_face_address_delete">Elimina</string>
+    <string name="links_face_address_delete_confirm">Rimuovere «%1$s» dal tuo profilo?</string>
+    <string name="links_face_address_move_up">Sposta su</string>
+    <string name="links_face_address_move_down">Sposta giù</string>
+    <string name="links_face_address_move_to_start">In cima</string>
+    <string name="links_face_address_move_to_end">In fondo</string>
+    <string name="links_face_address_moved">%1$s, posizione %2$d di %3$d</string>
+    <string name="links_face_address_error_invalid">Questo indirizzo o questo titolo non è valido.</string>
+    <string name="links_face_address_error_still_sending">Questo indirizzo è ancora in invio. Riprova tra un momento.</string>
+    <string name="links_face_address_error_limit">Puoi avere al massimo 12 indirizzi.</string>
+    <string name="links_face_address_error_rejected">Non ha funzionato. I tuoi indirizzi sono tornati come prima.</string>
+    <string name="links_face_glyph_site">Sito</string>
+    <string name="links_face_glyph_music">Musica</string>
+    <string name="links_face_glyph_photos">Foto</string>
+    <string name="links_face_glyph_videos">Video</string>
+    <string name="links_face_glyph_shop">Negozio</string>
+    <string name="links_face_glyph_contact">Contatto</string>
+    <string name="links_face_glyph_agenda">Agenda</string>
+    <string name="links_face_glyph_favorite">Preferito</string>
+</resources>

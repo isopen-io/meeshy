@@ -96,7 +96,10 @@ import {
   resolveAutoTranslateEnabled,
 } from '../../utils/auto-translate-preference';
 import { sendSuccess, sendUnauthorized, sendNotFound } from '../../utils/response.js';
+import { deriveOwnVoiceFields, OWN_VOICE_COLUMNS, OWN_VOICE_KEYS } from './own-voice';
 import { formatUserResponse, type UserResponseData } from '../auth/types';
+export { deriveOwnVoiceFields, type OwnVoiceFields } from './own-voice';
+import { OWN_CITY_COLUMNS, OWN_CITY_KEYS, ownCity, ownCityJsonSchemaProperties } from './own-city';
 import { parseFieldList, parseTokenList, restrictFields } from '../../utils/sparse-fieldset';
 import type { UnifiedAuthContext, UnifiedAuthRequest } from '../../middleware/auth';
 
@@ -349,28 +352,58 @@ async function withAutoTranslatePreference(
 }
 
 /**
- * `profileDecor` (#10632) — le contour d'avatar et la bannière de design
- * ÉQUIPÉS, additif. Comme `autoTranslateEnabled`, le cache d'auth ne porte pas
- * ces deux colonnes : elles sont relues ICI, et seulement quand la clé est
- * SERVIE (`?fields=` ne la nomme pas ⇒ aucune requête). Une panne de cette
- * lecture ne casse jamais « qui suis-je » : le décor se sert alors vide.
+ * `profileDecor` (#10632) et la ville déclarée (#19389) — des colonnes de la
+ * ligne `User` que le cache d'auth ne porte pas. Elles sont relues ICI, en UNE
+ * lecture, et seulement pour les clés SERVIES (`?fields=` qui ne les nomme pas
+ * ⇒ aucune requête). Une panne de cette lecture ne casse jamais « qui suis-je » :
+ * le décor se sert alors vide, et la ville ne se sert pas (une clé absente ne
+ * dit pas « effacée »).
  */
-async function withProfileDecor(
+async function withOwnProfileColumns(
   request: FastifyRequest,
   authContext: UnifiedAuthContext,
   fields: readonly string[] | undefined,
   served: Record<string, unknown>
 ): Promise<Record<string, unknown>> {
   if (authContext.type !== 'user' || !authContext.userId) return served;
-  if (fields !== undefined && fields.length > 0 && !fields.includes('profileDecor')) return served;
+  const wanted = fields !== undefined && fields.length > 0 ? fields : null;
+  const decorWanted = wanted === null || wanted.includes('profileDecor');
+  const cityWanted = wanted === null || OWN_CITY_KEYS.some((key) => wanted.includes(key));
+  if (!decorWanted && !cityWanted) return served;
   try {
     const row = await request.server.prisma.user.findUnique({
       where: { id: authContext.userId },
-      select: PROFILE_DECOR_COLUMNS,
+      select: { ...(decorWanted ? PROFILE_DECOR_COLUMNS : {}), ...(cityWanted ? OWN_CITY_COLUMNS : {}) },
     });
-    return { ...served, profileDecor: servedProfileDecor(startupPackIndex(), row) };
+    const city = cityWanted && row ? ownCity(row) : undefined;
+    return {
+      ...served,
+      ...(decorWanted ? { profileDecor: servedProfileDecor(startupPackIndex(), row) } : {}),
+      ...(city === undefined ? {} : wanted === null ? city : pickFields(city, wanted)),
+    };
   } catch {
-    return { ...served, profileDecor: EMPTY_PROFILE_DECOR };
+    return decorWanted ? { ...served, profileDecor: EMPTY_PROFILE_DECOR } : served;
+  }
+}
+
+async function withOwnVoiceSample(
+  request: FastifyRequest,
+  authContext: UnifiedAuthContext,
+  fields: readonly string[] | undefined,
+  served: Record<string, unknown>
+): Promise<Record<string, unknown>> {
+  if (authContext.type !== 'user' || !authContext.userId) return served;
+  const wanted = fields !== undefined && fields.length > 0 ? fields : null;
+  if (wanted !== null && !OWN_VOICE_KEYS.some((key) => wanted.includes(key))) return served;
+  try {
+    const row = await request.server.prisma.userVoiceModel.findUnique({
+      where: { userId: authContext.userId },
+      select: OWN_VOICE_COLUMNS,
+    });
+    const voice = deriveOwnVoiceFields(row);
+    return { ...served, ...(wanted === null ? voice : pickFields(voice, wanted)) };
+  } catch {
+    return served;
   }
 }
 
@@ -399,11 +432,16 @@ export async function handleGetMe(request: FastifyRequest, reply: FastifyReply):
     return;
   }
 
-  const filtered = await withProfileDecor(
+  const filtered = await withOwnVoiceSample(
     request,
     authContext,
     fields,
-    await withAutoTranslatePreference(request, authContext, pickFields(base, fields))
+    await withOwnProfileColumns(
+      request,
+      authContext,
+      fields,
+      await withAutoTranslatePreference(request, authContext, pickFields(base, fields))
+    )
   );
 
   if (!expand.includes('security')) {
@@ -491,10 +529,23 @@ const meUserSchema = {
   description: 'Le compte tel que rendu par la seule route de lecture de soi (#4178).',
   properties: {
     ...userSchema.properties,
+    ...ownCityJsonSchemaProperties,
     profileDecor: {
       ...servedProfileDecorJsonSchema,
       nullable: true,
       description: 'Equipped avatar ring, design banner and banner frame (#10632, #10932), additive.',
+    },
+    voicePublic: {
+      type: 'boolean',
+      description: 'The holder\'s own voice sample is public (#19374). Served to the holder only; other doors keep deriveVoiceFields.',
+    },
+    voiceSampleUrl: {
+      type: 'string',
+      description: 'The holder\'s own voice sample, public OR private (#19374), absolute. Absent when no sample exists.',
+    },
+    voiceSampleDurationMs: {
+      type: 'number',
+      description: 'Duration of the holder\'s own voice sample in milliseconds (#19374).',
     },
     security: {
       type: 'object',

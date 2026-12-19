@@ -30,10 +30,12 @@ import type {
   ConversationLastReaction,
   LastMessageAttachmentSummary,
   LastMessageCallSummary,
+  LastMessageSharedContentSummary,
   PreviewProtection,
 } from '../types/conversation-preview.js';
 import type { LastMessagePreviewAttachment } from '../types/socketio-events/conversation.js';
 import type { AttachmentProtectionFlags } from './attachment-protection.js';
+import { contentLinkTarget, type ContentKind } from './content-link.js';
 import { resolvePrismTranslation } from './conversation-helpers.js';
 import { formatClock } from './duration-format.js';
 import { ephemeralDeadline } from './ephemeral-deadline.js';
@@ -53,6 +55,8 @@ export type PreviewIcon =
   | 'call-audio'
   | 'call-video'
   | 'voice'
+  | 'talkie'
+  | 'voicemail'
   | 'audio'
   | 'video'
   | 'photo'
@@ -156,6 +160,11 @@ export type ConversationPreviewAttachment = Partial<
    * la phrase tapée, dessinée dans l'image (décision porteur 2026-09-23).
    */
   readonly alt?: string | null;
+  /**
+   * #21184 — la nature DÉCLARÉE d'un audio (`voice | file | talkie | voicemail`).
+   * Absente ou inconnue : la devinette par le nom de fichier d'avant.
+   */
+  readonly audioKind?: string | null;
 };
 
 /**
@@ -203,6 +212,8 @@ export type ConversationPreviewMessage = {
   readonly location?: { readonly name?: string | null; readonly address?: string | null } | null;
   readonly attachment?: ConversationPreviewAttachment | null;
   readonly attachmentSummary?: LastMessageAttachmentSummary | null;
+  /** Les contenus que désignent les liens du message, résolus par la passerelle (#21959) ; absent, le composeur lit les adresses directes du texte. */
+  readonly sharedContentSummary?: LastMessageSharedContentSummary | null;
 };
 
 export type ConversationPreviewInput = {
@@ -272,16 +283,19 @@ export function composeConversationPreview(input: ConversationPreviewInput): Con
   return messageLine(lastMessage, input, str);
 }
 
+/**
+ * #24305, #24312 — logo d'appel + ce qu'il est (« En appel vidéo ») ; au-delà de
+ * deux participants, le compteur s'ajoute : « En appel vidéo 3 👥 ». Aucune
+ * durée : le bandeau d'appel la porte. La pastille « Joindre » / « Dedans » dit le reste.
+ */
 function activeCallLine(call: ConversationActiveCall, str: Str): ConversationPreview {
   const count = Math.max(0, Math.floor(call.participantCount));
+  const named = str(call.kind === 'video' ? 'call.live.video' : 'call.live.audio');
   return preview({
     kind: 'active-call',
     tone: 'success',
     icon: call.kind === 'video' ? 'call-video' : 'call-audio',
-    segments: [
-      label(str('call.active')),
-      ...(count > 0 ? [label(str(count === 1 ? 'call.participants.one' : 'call.participants.other', { count }))] : []),
-    ],
+    segments: [label(count > 2 ? `${named} ${count} 👥` : named)],
     action: 'join',
   });
 }
@@ -478,10 +492,12 @@ function servedText(message: ConversationPreviewMessage, input: ConversationPrev
     : { kind: 'text', text: message.content.trim(), language: null };
 }
 
-type AttachmentKind = 'voice' | 'audio' | 'video' | 'photo' | 'file';
+type AttachmentKind = 'voice' | 'talkie' | 'voicemail' | 'audio' | 'video' | 'photo' | 'file';
 
 const MANY_KEY: Readonly<Record<AttachmentKind, ConversationPreviewStringKey>> = {
   voice: 'attachment.voice.many',
+  talkie: 'attachment.talkie.many',
+  voicemail: 'attachment.voicemail.many',
   audio: 'attachment.audio.many',
   video: 'attachment.video.many',
   photo: 'attachment.photo.many',
@@ -490,11 +506,20 @@ const MANY_KEY: Readonly<Record<AttachmentKind, ConversationPreviewStringKey>> =
 
 const ONE_KEY: Readonly<Record<AttachmentKind, ConversationPreviewStringKey>> = {
   voice: 'attachment.voice',
+  talkie: 'attachment.talkie',
+  voicemail: 'attachment.voicemail',
   audio: 'attachment.audio',
   video: 'attachment.video',
   photo: 'attachment.photo',
   file: 'attachment.file',
 };
+
+const DECLARED_AUDIO_KIND: ReadonlyMap<string, AttachmentKind> = new Map([
+  ['voice', 'voice'],
+  ['file', 'audio'],
+  ['talkie', 'talkie'],
+  ['voicemail', 'voicemail'],
+]);
 
 const VOICE_NAME = /^(voice|vocal|audio|recording|record|enregistrement)[-_ .]/i;
 
@@ -504,6 +529,8 @@ function attachmentKindOf(attachment: ConversationPreviewAttachment | null, mess
   if (family === 'image') return 'photo';
   if (family === 'video') return 'video';
   if (family === 'audio') {
+    const declared = attachment?.audioKind ? DECLARED_AUDIO_KIND.get(attachment.audioKind) : undefined;
+    if (declared) return declared;
     const name = attachment?.originalName ?? '';
     return hasText(name) && !VOICE_NAME.test(name) ? 'audio' : 'voice';
   }
@@ -538,6 +565,8 @@ function bodyOf(message: ConversationPreviewMessage, input: ConversationPreviewI
     return { icon: 'sticker', segments, sealed: segments };
   }
   if (count === 0) {
+    const shared = sharedContentBody(message, text, str);
+    if (shared) return shared;
     const segments = text ? [text] : [];
     return { icon: null, segments, sealed: segments };
   }
@@ -574,6 +603,103 @@ function bodyOf(message: ConversationPreviewMessage, input: ConversationPreviewI
   return { icon: kind, segments: [named ? label(name) : nature, ...details], sealed };
 }
 
+type SharedKind = ContentKind;
+
+const SHARED_KINDS: readonly SharedKind[] = ['POST', 'REEL', 'STORY', 'STATUS'];
+
+const SHARED_ONE_KEY: Readonly<Record<SharedKind, ConversationPreviewStringKey>> = {
+  POST: 'shared.post',
+  REEL: 'shared.reel',
+  STORY: 'shared.story',
+  STATUS: 'shared.mood',
+};
+
+const SHARED_MANY_KEY: Readonly<Record<SharedKind, ConversationPreviewStringKey>> = {
+  POST: 'shared.post.many',
+  REEL: 'shared.reel.many',
+  STORY: 'shared.story.many',
+  STATUS: 'shared.mood.many',
+};
+
+const TEXT_LINK = /https:\/\/[^\s<>"']+/g;
+const LINK_TAIL = /[.,;:!?)\]]+$/;
+const SHARE_PHRASE_MARK = '🔗';
+
+type ContentLink = {
+  /** L'adresse telle qu'elle est écrite, ponctuation qui la suit comprise. */
+  readonly written: string;
+  /** `null` : un lien suivi ou une forme ancienne, dont le type ne se lit pas dans l'adresse. */
+  readonly type: SharedKind | null;
+  /** Le lien est porté par une phrase de partage (« 🔗 Réel de Rui : … ») : c'est un contenu, même sans type lu. */
+  readonly phrased: boolean;
+};
+
+/** Les liens de CONTENU d'un texte (adresse directe ou lien suivi), ligne par ligne. */
+function contentLinksOf(text: string): readonly ContentLink[] {
+  return text.split('\n').flatMap((line) => {
+    const phrased = line.trim().startsWith(SHARE_PHRASE_MARK);
+    return (line.match(TEXT_LINK) ?? []).flatMap((written) => {
+      const target = contentLinkTarget(written.replace(LINK_TAIL, ''));
+      if (target === null) return [];
+      return [{ written, type: target.kind === 'content' ? target.type : null, phrased }];
+    });
+  });
+}
+
+/**
+ * Le compte servi par la passerelle ; sinon celui que le texte permet : les
+ * adresses directes TYPÉES, plus les liens d'une phrase de partage dont le type
+ * ne se lit pas (ils comptent, sans type).
+ */
+function sharedSummaryOf(message: ConversationPreviewMessage, links: readonly ContentLink[]): LastMessageSharedContentSummary | null {
+  const served = message.sharedContentSummary ?? null;
+  if (served && served.count > 0) return served;
+  const counted = links.filter((link) => link.type !== null || link.phrased);
+  if (counted.length === 0) return null;
+  const kinds = Object.fromEntries(
+    SHARED_KINDS.map((kind) => [kind, counted.filter((link) => link.type === kind).length] as const).filter(([, n]) => n > 0),
+  );
+  return { count: counted.length, kinds };
+}
+
+/**
+ * La légende d'un partage : le texte sans ses liens de contenu ni la phrase de
+ * partage (« 🔗 Réel de Rui : … »), que le libellé remplace.
+ */
+function sharedCaption(text: string, links: readonly { readonly written: string }[]): string {
+  const stripped = links.reduce((rest, link) => rest.split(link.written).join(''), text);
+  return stripped
+    .split('\n')
+    .map((line) => line.split(' ').filter((word) => word !== '').join(' '))
+    .filter((line) => line !== '' && !line.startsWith(SHARE_PHRASE_MARK))
+    .join(' ');
+}
+
+/**
+ * Un réel, une story, une publication ou une humeur partagé se dit par son nom
+ * et son nombre, jamais par son adresse (#21958) : « Réel », « 3 réels »,
+ * « 3 contenus partagés » quand les types sont mêlés, « Contenu partagé » quand
+ * le type ne se lit pas (un lien suivi que la passerelle n'a pas encore résolu).
+ */
+function sharedContentBody(message: ConversationPreviewMessage, text: PreviewSegment | null, str: Str): Body | null {
+  const written = text?.text ?? '';
+  const links = contentLinksOf(written);
+  const summary = sharedSummaryOf(message, links);
+  if (summary === null) return null;
+  const kinds = SHARED_KINDS.filter((kind) => (summary.kinds[kind] ?? 0) > 0);
+  const [only] = kinds;
+  const kind = kinds.length === 1 && only && summary.kinds[only] === summary.count ? only : null;
+  const one = summary.count === 1;
+  const head = kind
+    ? label(one ? str(SHARED_ONE_KEY[kind]) : str(SHARED_MANY_KEY[kind], { count: summary.count }))
+    : label(one ? str('shared.one') : str('shared.mixed.many', { count: summary.count }));
+  const caption = sharedCaption(written, links);
+  const segments: readonly PreviewSegment[] = text && caption !== ''
+    ? [head, { kind: 'text', text: caption, language: text.kind === 'text' ? text.language : null }]
+    : [head];
+  return { icon: 'forward', segments, sealed: segments };
+}
+
 /**
  * Une carte de visite se dit par son CONTACT, jamais par son fichier (#8122,
  * #8148) : « Contact partagé · Zoé » — ni UUID, ni extension, ni poids. Une
@@ -589,7 +715,7 @@ function contactCardBody(attachment: ConversationPreviewAttachment, text: Previe
 
 function detailsOf(kind: AttachmentKind, attachment: ConversationPreviewAttachment | null, language: string, str: Str): readonly PreviewSegment[] {
   if (!attachment) return [];
-  const timed = kind === 'voice' || kind === 'audio' || kind === 'video';
+  const timed = kind === 'voice' || kind === 'talkie' || kind === 'voicemail' || kind === 'audio' || kind === 'video';
   const sized = kind === 'photo' || kind === 'video';
   const duration = timed && positive(attachment.duration) ? [label(formatClock(Math.round(attachment.duration / 1000)))] : [];
   const dimensions = sized && positive(attachment.width) && positive(attachment.height)
@@ -722,6 +848,8 @@ export const PREVIEW_ICON_GLYPH: Readonly<Record<PreviewIcon, string>> = {
   'call-audio': '📞',
   'call-video': '📹',
   voice: '🎤',
+  talkie: '📻',
+  voicemail: '☎',
   audio: '🎵',
   video: '🎬',
   photo: '📷',

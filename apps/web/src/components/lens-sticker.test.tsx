@@ -5,6 +5,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 
 import lentilleTokens from '@meeshy/shared/design/lentille-tokens.json';
 
+import { PINNED_BAND_INSET } from '@/lib/lens/pinned-rail';
+
 import { LensSection, LensSticker } from './lens-sticker';
 
 describe('le sticker de section', () => {
@@ -30,12 +32,18 @@ describe('le sticker de section', () => {
     expect(html).toContain(`padding:${sticker.padding.vertical}px ${sticker.padding.horizontal}px`);
   });
 
+  /* LE COLLANT SUIT LE CHROME (#24573) — la bande du rail compact se révèle
+     sous l'en-tête, par-dessus le haut du scrollport : un sticker collé à
+     `top: 0` passerait dessous. Son repère est la variable que l'écran pose
+     depuis la loi (`PINNED_BAND_INSET`), jamais un 48 recopié ni un `top-0`
+     figé ; sans écran pour la poser, son repli le laisse au bord. */
   const allIds = ['pinned', 'lentille.live', 'lentille.today', 'lentille.yesterday', 'lentille.thisWeek', 'lentille.older'] as const;
   for (const id of allIds) {
-    test(`l'en-tête ${id} est COLLANT plein largeur, pas les rangées`, () => {
+    test(`l'en-tête ${id} est COLLANT plein largeur, sous la bande du rail quand elle est révélée`, () => {
       const html = renderToStaticMarkup(<LensSticker id={id} />);
       expect(html).toContain('sticky');
-      expect(html).toContain('top-0');
+      expect(html).not.toContain('top-0');
+      expect(html).toContain(`top:${PINNED_BAND_INSET}`);
     });
   }
 });
@@ -226,7 +234,10 @@ describe('la feuille du dépliage (#10103)', () => {
     expect(keyframes).toContain('opacity');
     expect(keyframes).toContain('transform');
     expect(keyframes).not.toMatch(/height|margin|padding|top:/);
-    const duration = Number(/animation:\s*lens-section-unfold\s+(\d+)ms/.exec(css)?.[1]);
+    const motion = readFileSync(new URL('../styles/kit-motion.css', import.meta.url), 'utf8');
+    const token = /animation:\s*lens-section-unfold\s+var\((--motion-[a-z-]+-duration)\)\s+var\(--motion-[a-z]+\)/.exec(css)?.[1] ?? '';
+    const duration = Number(new RegExp(`${token}:\\s*(\\d+)ms`).exec(motion)?.[1]);
+    expect(token).not.toBe('');
     expect(duration).toBeGreaterThan(0);
     expect(duration).toBeLessThanOrEqual(200);
   });

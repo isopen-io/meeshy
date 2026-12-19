@@ -8,9 +8,10 @@ import type { HttpTransport } from '@/lib/api/http';
 import { appQueryClient } from '@/lib/api/query-client';
 import { RELATION_LINKS_QUERY_KEY, type RelationLink } from '@/lib/api/relations';
 import type { WatchRealtime } from '@/lib/api/watch-realtime';
+import { PHONE_REACHABILITY_STATES_QUERY_KEY } from '@/lib/phone-reachability/phone-reachability-live';
 import { loadCirclesCatalog } from '@/lib/i18n-circles-catalog';
 import type { SocketClient } from '@/lib/net/socket';
-import type { TalkieCaptureFactory } from '@/lib/talkie/talkie-sender';
+import type { TalkieCaptureFactory, TalkieVoiceCopy } from '@/lib/talkie/talkie-sender';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
@@ -52,12 +53,40 @@ const link = (effectiveLevel: RelationLink['effectiveLevel']): RelationLink => (
   eligibleFor: null,
 });
 
-const view = (props: { readonly supported?: boolean; readonly phase?: 'idle' | 'starting' | 'talking'; readonly waking?: boolean } = {}) =>
+const view = (
+  props: { readonly supported?: boolean; readonly phase?: 'idle' | 'starting' | 'talking' | 'recording-copy'; readonly waking?: boolean; readonly voiceMessage?: boolean } = {},
+) =>
   renderToStaticMarkup(
-    <ProfileTalkieRowView language="fr" name="Ada" supported={props.supported ?? true} phase={props.phase ?? 'idle'} waking={props.waking ?? false} onPress={noop} onRelease={noop} />,
+    <ProfileTalkieRowView
+      language="fr"
+      name="Ada"
+      supported={props.supported ?? true}
+      phase={props.phase ?? 'idle'}
+      waking={props.waking ?? false}
+      voiceMessage={props.voiceMessage ?? false}
+      onPress={noop}
+      onRelease={noop}
+    />,
   );
 
 describe('ProfileTalkieRowView', () => {
+  test('le bloc n’a ni fond ni enveloppe : au repos, aucun spectre (#24075)', () => {
+    const html = view();
+    const row = /<div data-talkie-row=""[^>]*>/.exec(html)?.[0] ?? '';
+    expect(row).not.toContain('background');
+    expect(row).not.toContain('px-3.5');
+    expect(html).not.toContain('data-talkie-field');
+  });
+
+  test('tant que je parle, le spectre de ma voix occupe tout le bloc, né du bouton, muet au lecteur d’écran', () => {
+    (['starting', 'talking', 'recording-copy'] as const).forEach((phase) => {
+      const html = view({ phase });
+      expect(html).toContain('data-talkie-field=""');
+      expect(html).toMatch(/<span aria-hidden="true" data-talkie-field="" class="talkie-field"[^>]*--talkie-field-origin:50% 100%/);
+      expect(html).toContain('<canvas class="talkie-field__canvas"');
+    });
+  });
+
   test('au repos : « Maintenir pour parler », nommé pour le lecteur d’écran avec le geste clavier', () => {
     const html = view();
     expect(html).toContain('Maintenir pour parler');
@@ -87,6 +116,21 @@ describe('ProfileTalkieRowView', () => {
     expect(html).not.toContain('extrême urgence');
   });
 
+  test('téléphone injoignable (#20241) : « Laisser un message vocal », nommé pour le lecteur d’écran', () => {
+    const html = view({ voiceMessage: true });
+    expect(html).toContain('Laisser un message vocal');
+    expect(html).toContain('aria-label="Laisser un message vocal à Ada"');
+    expect(html).toContain('Le téléphone de Ada est injoignable');
+    expect(html).not.toContain('Maintenir pour parler');
+    expect(html).not.toContain('sans décrocher');
+  });
+
+  test('téléphone injoignable, pendant l’enregistrement : « Enregistrement du message vocal… »', () => {
+    const html = view({ voiceMessage: true, phase: 'recording-copy' });
+    expect(html).toContain('Enregistrement du message vocal…');
+    expect(html).not.toContain('Le talkie ne passe pas');
+  });
+
   test('navigateur sans AAC : AUCUN bouton, le message vocal est proposé', () => {
     const html = view({ supported: false });
     expect(html).not.toContain('data-talkie-send');
@@ -111,7 +155,11 @@ function harness(ack: unknown) {
     },
   };
   const watch: WatchRealtime = (watcher) => watcher(socket);
-  const capture: TalkieCaptureFactory = async () => ({ stop: async () => undefined });
+  const capture: TalkieCaptureFactory = async ({ onFrame }) => {
+    onFrame(new Uint8Array([0xff, 0xf1, 7]), 21);
+    return { stop: async () => undefined };
+  };
+  const copies: TalkieVoiceCopy[] = [];
   const transport = (async () => ({ ok: true, data: null })) as unknown as HttpTransport;
   transport.request = (async () => ({ ok: true, data: appQueryClient.getQueryData(RELATION_LINKS_QUERY_KEY) ?? [] })) as HttpTransport['request'];
   const notices: string[] = [];
@@ -128,9 +176,13 @@ function harness(ack: unknown) {
       watch={watch}
       capture={capture}
       supported={async () => true}
+      copier={async (copy) => {
+        copies.push(copy);
+        return true;
+      }}
     />
   );
-  return { row, emitted, notices, tones };
+  return { row, emitted, notices, tones, copies };
 }
 
 const settle = async () => {
@@ -143,6 +195,15 @@ const press = async (node: HTMLElement) => {
   const button = node.querySelector<HTMLButtonElement>('[data-talkie-send]');
   await act(async () => {
     button?.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+  });
+  await settle();
+  await settle();
+};
+
+const release = async (node: HTMLElement) => {
+  const button = node.querySelector<HTMLButtonElement>('[data-talkie-send]');
+  await act(async () => {
+    button?.dispatchEvent(new KeyboardEvent('keyup', { key: ' ', bubbles: true }));
   });
   await settle();
   await settle();
@@ -178,12 +239,17 @@ describe('ProfileTalkieRow', () => {
     expect(notices).toEqual([]);
   });
 
-  test('un blocage se dit comme un repli : une INFORMATION neutre, jamais une erreur', async () => {
+  test('un blocage se dit comme un repli : la voix s’enregistre, part en message vocal, et l’issue est une INFORMATION', async () => {
     appQueryClient.setQueryData(RELATION_LINKS_QUERY_KEY, [link('CLOSE')]);
-    const { row, notices, tones } = harness({ success: false, error: 'x', code: 'TALKIE_BLOCKED' });
+    const { row, notices, tones, copies } = harness({ success: false, error: 'x', code: 'TALKIE_BLOCKED' });
     const node = await mount(row);
     await settle();
     await press(node);
+    expect(node.textContent).toContain('Le talkie ne passe pas : votre voix part en message vocal');
+    expect(notices).toEqual([]);
+    await release(node);
+    expect(copies).toHaveLength(1);
+    expect(copies[0]?.toUserId).toBe(PROCHE);
     expect(notices).toEqual(['L’utilisateur n’est pas disponible pour un accès d’urgence. Un message sera créé et envoyé dans votre conversation la plus récente avec lui.']);
     expect(tones).toEqual([false]);
     expect(node.querySelector('[data-talkie-send]')).not.toBeNull();
@@ -202,5 +268,56 @@ describe('ProfileTalkieRow', () => {
     expect(node.querySelector('[data-talkie-info-text]')?.textContent).toBe(
       'Disponible pour vos très proches. À utiliser en cas d’extrême urgence : votre voix sort chez eux même si Meeshy est en arrière-plan.',
     );
+  });
+
+  test('le (i) entre en fondu et, refermé, reste le temps de sa sortie, inerte (#18320)', async () => {
+    appQueryClient.setQueryData(RELATION_LINKS_QUERY_KEY, [link('CLOSE')]);
+    const { row } = harness({ success: true, data: { talkieId: 'a'.repeat(24), maxDurationMs: 30_000, maxChunkBytes: 16_384 } });
+    const node = await mount(row);
+    await settle();
+    const info = node.querySelector<HTMLButtonElement>('[data-talkie-info]');
+    await act(async () => {
+      info?.click();
+    });
+    const text = () => node.querySelector('[data-talkie-info-text]');
+    expect(text()?.hasAttribute('data-layer-motion')).toBe(true);
+    expect(text()?.hasAttribute('data-leaving')).toBe(false);
+    await act(async () => {
+      info?.click();
+    });
+    expect(info?.getAttribute('aria-expanded')).toBe('false');
+    expect(text()?.hasAttribute('data-leaving')).toBe(true);
+    expect(text()?.hasAttribute('inert')).toBe(true);
+  });
+
+  test('téléphone injoignable depuis cinq minutes (#20241) : le même geste laisse un message vocal dans le direct, sans talkie', async () => {
+    appQueryClient.setQueryData(RELATION_LINKS_QUERY_KEY, [link('CLOSE')]);
+    appQueryClient.setQueryData(PHONE_REACHABILITY_STATES_QUERY_KEY, {
+      [PROCHE]: { userId: PROCHE, unreachableSince: new Date(Date.now() - 10 * 60_000).toISOString(), cause: 'network', receivedAt: Date.now() },
+    });
+    const { row, emitted, notices, tones, copies } = harness({ success: true, data: { talkieId: 'a'.repeat(24), maxDurationMs: 30_000, maxChunkBytes: 16_384 } });
+    const node = await mount(row);
+    await settle();
+    const button = node.querySelector<HTMLButtonElement>('[data-talkie-send]');
+    expect(button?.getAttribute('aria-label')).toBe('Laisser un message vocal à Ada');
+    await press(node);
+    expect(emitted).toEqual([]);
+    expect(node.textContent).toContain('Enregistrement du message vocal…');
+    await release(node);
+    expect(copies).toHaveLength(1);
+    expect(copies[0]).toMatchObject({ toUserId: PROCHE, conversationId: null, directOnly: true });
+    expect(notices).toEqual(['Parti en message vocal']);
+    expect(tones).toEqual([false]);
+  });
+
+  test('un silence de moins de cinq minutes ne change rien : maintenir pour parler', async () => {
+    appQueryClient.setQueryData(RELATION_LINKS_QUERY_KEY, [link('CLOSE')]);
+    appQueryClient.setQueryData(PHONE_REACHABILITY_STATES_QUERY_KEY, {
+      [PROCHE]: { userId: PROCHE, unreachableSince: new Date(Date.now() - 60_000).toISOString(), cause: 'network', receivedAt: Date.now() },
+    });
+    const { row } = harness({ success: true });
+    const node = await mount(row);
+    await settle();
+    expect(node.querySelector('[data-talkie-send]')?.getAttribute('aria-label')).toContain('Maintenir pour parler à Ada');
   });
 });

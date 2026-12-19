@@ -3,7 +3,11 @@ import { useQuery } from '@tanstack/react-query';
 import { memo, useState } from 'react';
 import { useStore } from 'zustand/react';
 
+import { BringBadge } from '@/components/bring-badge';
 import { ConfirmDialog } from '@/components/confirm-dialog';
+import { SETTINGS_GLYPHS } from '@/components/glyphs-settings';
+import { MeeshyProgressRing } from '@/components/kit/meeshy-progress-ring';
+import { InfoHintButton, InfoHintText, useInfoHint, type InfoHint } from '@/components/info-hint';
 import { unwrap } from '@/lib/api/client';
 import { apiDeps } from '@/lib/api/deps';
 import type { PersonSummary } from '@/lib/api/friend-requests';
@@ -19,17 +23,20 @@ import {
   type BringDeps,
 } from '@/lib/bring/bring-api';
 import { bringStore, type BringStoreApi } from '@/lib/bring/bring-live';
+import { bringSpokenCount } from '@/lib/bring/bring-remaining-badge';
 import { translate } from '@/lib/i18n-catalog';
 import { translateCircles } from '@/lib/i18n-circles-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { useCirclesCatalog } from '@/lib/use-circles-catalog';
+import { layerMotion, useLayerPresence } from '@/lib/view/layer-presence';
 
 import { FOCUS, INK, INK_2 } from './user-profile-style';
 
 /**
  * **LE BRING SUR LA FICHE D'UNE PERSONNE** (#13936, sous-lot `proche-bring@web`,
- * spec cercles § 5 « Bring ») — « Bring » expliqué (« pour une urgence extrême,
- * il sonne même en silencieux »), compteur « Restants aujourd'hui », absent si
+ * spec cercles § 5 « Bring ») — « Bring » expliqué (« pour une urgence extrême »,
+ * et ce qui l'en empêche chez le destinataire — #17442), une pastille « 1 » quand il n'en reste qu'un (#24076, le compte
+ * complet reste dit), absent si
  * le serveur ne l'ouvre pas.
  *
  * - **Le serveur décide de tout** : niveau (dès Ami), quota du jour du
@@ -63,19 +70,28 @@ export const ProfileBringRowView = memo(function ProfileBringRowView({
   readonly onBring: () => void;
   readonly onCancel: () => void;
 }) {
+  const exceptions = useInfoHint();
+  const ringingLayer = useLayerPresence(ringing ? true : null);
   if (availability === null || !availability.available) return null;
+  const exceptionsHint: InfoHint = {
+    label: translateCircles(language, 'bring.exceptions.question'),
+    text: translateCircles(language, 'bring.exceptions'),
+    glyph: SETTINGS_GLYPHS.info,
+  };
   const exhausted = availability.remainingToday === 0;
-  const counter =
-    availability.remainingToday === null
-      ? translateCircles(language, 'bring.unlimited')
-      : translateCircles(language, 'bring.remaining', { count: String(availability.remainingToday) });
+  const counter = bringSpokenCount(language, availability);
+  const action = translateCircles(language, 'bring.action');
   return (
     <div data-bring-row="" className="grid gap-2 rounded-card px-3.5 py-3" style={{ backgroundColor: `color-mix(in srgb, ${DANGER} 8%, transparent)` }}>
-      <p className="text-caption" style={{ color: INK_2 }}>
-        {translateCircles(language, 'bring.explain')}
-      </p>
-      {ringing ? (
-        <div className="flex items-center gap-3">
+      <div className="flex items-center gap-1">
+        <p className="min-w-0 flex-1 text-caption" style={{ color: INK_2 }}>
+          {translateCircles(language, 'bring.explain')}
+        </p>
+        <InfoHintButton hint={exceptionsHint} state={exceptions} />
+      </div>
+      <InfoHintText hint={exceptionsHint} state={exceptions} />
+      {ringingLayer.value !== null ? (
+        <div data-bring-ringing="" className="flex items-center gap-3" {...layerMotion(ringingLayer.leaving)}>
           <span role="status" className="min-w-0 flex-1 text-body font-semibold" style={{ color: INK }}>
             <span aria-hidden="true">🔔 </span>
             {translateCircles(language, 'bring.ringing', { name })}
@@ -84,7 +100,7 @@ export const ProfileBringRowView = memo(function ProfileBringRowView({
             type="button"
             data-bring-cancel=""
             onClick={onCancel}
-            className={`grid shrink-0 place-items-center rounded-chip px-3 text-caption font-semibold ${FOCUS}`}
+            className={`btn-press grid shrink-0 place-items-center rounded-chip px-3 text-caption font-semibold ${FOCUS}`}
             style={{ minHeight: 44, color: DANGER, border: `1.5px solid color-mix(in srgb, ${DANGER} 45%, transparent)`, outlineColor: DANGER }}
           >
             {translateCircles(language, 'bring.cancel')}
@@ -95,22 +111,27 @@ export const ProfileBringRowView = memo(function ProfileBringRowView({
           {translateCircles(language, 'bring.quota', { name })}
         </p>
       ) : (
-        <div className="flex items-center gap-3">
-          <span data-bring-remaining="" className="min-w-0 flex-1 text-caption" style={{ color: INK_2 }}>
-            {counter}
-          </span>
+        <div className="flex items-center justify-end gap-3">
           <button
             type="button"
             data-bring-send=""
             disabled={busy}
             aria-busy={busy}
+            aria-label={counter === null ? action : `${action}, ${counter}`}
             onClick={onBring}
-            className={`grid shrink-0 place-items-center rounded-chip px-4 text-body font-bold ${FOCUS}`}
+            className={`btn-press grid shrink-0 place-items-center rounded-chip px-4 text-body font-bold ${FOCUS}`}
             style={{ minHeight: 44, color: 'var(--color-on-state)', backgroundColor: DANGER, outlineColor: DANGER, opacity: busy ? 0.6 : 1 }}
           >
-            <span>
-              <span aria-hidden="true">🔔 </span>
-              {translateCircles(language, 'bring.action')}
+            <span className="flex items-center gap-1.5">
+              {busy ? (
+                <MeeshyProgressRing progress={null} label={null} diameter={16} tint={{ solid: 'currentColor' }} />
+              ) : (
+                <span aria-hidden="true" data-bring-room="" className="bring-badge-host">
+                  🔔
+                  <BringBadge language={language} availability={availability} surface="on-danger" />
+                </span>
+              )}
+              {action}
             </span>
           </button>
         </div>
@@ -125,6 +146,100 @@ export function bringAvailabilityQueryOptions(deps: BringDeps, userId: string) {
     staleTime: BRING_AVAILABILITY_STALE_TIME,
     queryFn: async ({ signal }: { readonly signal?: AbortSignal }) => unwrap(await loadBringAvailability(deps, userId, signal)),
   };
+}
+
+/**
+ * LE BRING VERS UNE PERSONNE, partagé par la fiche et l'en-tête d'un direct
+ * (#17442) : la disponibilité servie, la confirmation, l'envoi et son issue,
+ * l'annulation tant que ça sonne. Aucune règle n'est recalculée ici.
+ */
+export function usePersonBring({
+  language,
+  personId,
+  name,
+  offered,
+  onNotice,
+  store,
+  deps,
+}: {
+  readonly language: InterfaceLanguage;
+  readonly personId: string;
+  readonly name: string;
+  readonly offered: boolean;
+  readonly onNotice: (message: string) => void;
+  readonly store: BringStoreApi;
+  readonly deps: BringDeps;
+}) {
+  const availability = useQuery({ ...bringAvailabilityQueryOptions(deps, personId), enabled: offered }, appQueryClient);
+  const outgoing = useStore(store, (state) => state.outgoing[personId] ?? null);
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const key = bringAvailabilityQueryKey(personId);
+  const patch = (next: Partial<BringAvailabilityView>): void => {
+    appQueryClient.setQueryData<BringAvailabilityView>(key, (current) => (current === undefined ? current : { ...current, ...next }));
+  };
+
+  const send = async (): Promise<void> => {
+    setConfirming(false);
+    setBusy(true);
+    const outcome = bringSendOutcomeOf(await sendBring(deps, personId));
+    setBusy(false);
+    if (outcome.kind === 'sent') {
+      store.getState().sent(outcome.sent);
+      patch({ perDay: outcome.sent.perDay, remainingToday: outcome.sent.remainingToday });
+      return;
+    }
+    if (outcome.kind === 'gone') return patch({ available: false, remainingToday: 0 });
+    if (outcome.kind === 'cancelled') return;
+    if (outcome.kind === 'quota') {
+      patch({ remainingToday: 0 });
+      return onNotice(translateCircles(language, 'bring.quota', { name }));
+    }
+    onNotice(translateCircles(language, outcome.kind === 'offline' ? 'bring.offline' : 'bring.failed'));
+  };
+
+  const cancel = (): void => {
+    if (outgoing === null) return;
+    store.getState().stop(outgoing.bringId);
+    void stopBring(deps, outgoing.bringId);
+  };
+
+  return {
+    availability: availability.data ?? null,
+    ringing: outgoing !== null,
+    busy,
+    confirming,
+    ask: () => setConfirming(true),
+    dismiss: () => setConfirming(false),
+    send,
+    cancel,
+  };
+}
+
+/** La confirmation du Bring, la MÊME depuis la fiche et depuis l'en-tête d'un direct. */
+export function BringSendConfirm({
+  language,
+  name,
+  onConfirm,
+  onCancel,
+}: {
+  readonly language: InterfaceLanguage;
+  readonly name: string;
+  readonly onConfirm: () => void;
+  readonly onCancel: () => void;
+}) {
+  return (
+    <ConfirmDialog
+      name="bring-send"
+      title={translateCircles(language, 'bring.confirm.title', { name })}
+      body={translateCircles(language, 'bring.confirm.body', { name })}
+      cancelLabel={translate(language, 'common.cancel')}
+      confirmLabel={translateCircles(language, 'bring.confirm.send')}
+      tone="destructive"
+      onConfirm={onConfirm}
+      onCancel={onCancel}
+    />
+  );
 }
 
 /**
@@ -150,39 +265,8 @@ export function ProfileBringRow({
   const ready = useCirclesCatalog(language);
   const gate = useQuery({ ...relationRaiseGateQueryOptions(deps, person.id), enabled: !friend }, appQueryClient);
   const offered = friend || relationLevelIfAtLeast(gate.data?.accessLevel, 'FRIEND') !== null;
-  const availability = useQuery({ ...bringAvailabilityQueryOptions(deps, person.id), enabled: offered }, appQueryClient);
-  const outgoing = useStore(store, (state) => state.outgoing[person.id] ?? null);
-  const [confirming, setConfirming] = useState(false);
-  const [busy, setBusy] = useState(false);
   const name = person.displayName ?? person.username;
-  const key = bringAvailabilityQueryKey(person.id);
-  const patch = (next: Partial<BringAvailabilityView>): void => {
-    appQueryClient.setQueryData<BringAvailabilityView>(key, (current) => (current === undefined ? current : { ...current, ...next }));
-  };
-
-  const send = async (): Promise<void> => {
-    setConfirming(false);
-    setBusy(true);
-    const outcome = bringSendOutcomeOf(await sendBring(deps, person.id));
-    setBusy(false);
-    if (outcome.kind === 'sent') {
-      store.getState().sent(outcome.sent);
-      patch({ perDay: outcome.sent.perDay, remainingToday: outcome.sent.remainingToday });
-      return;
-    }
-    if (outcome.kind === 'gone') return patch({ available: false, remainingToday: 0 });
-    if (outcome.kind === 'quota') {
-      patch({ remainingToday: 0 });
-      return onNotice(translateCircles(language, 'bring.quota', { name }));
-    }
-    onNotice(translateCircles(language, outcome.kind === 'offline' ? 'bring.offline' : 'bring.failed'));
-  };
-
-  const cancel = (): void => {
-    if (outgoing === null) return;
-    store.getState().stop(outgoing.bringId);
-    void stopBring(deps, outgoing.bringId);
-  };
+  const bring = usePersonBring({ language, personId: person.id, name, offered, onNotice, store, deps });
 
   if (!ready) return null;
   return (
@@ -190,24 +274,13 @@ export function ProfileBringRow({
       <ProfileBringRowView
         language={language}
         name={name}
-        availability={availability.data ?? null}
-        ringing={outgoing !== null}
-        busy={busy}
-        onBring={() => setConfirming(true)}
-        onCancel={cancel}
+        availability={bring.availability}
+        ringing={bring.ringing}
+        busy={bring.busy}
+        onBring={bring.ask}
+        onCancel={bring.cancel}
       />
-      {confirming ? (
-        <ConfirmDialog
-          name="bring-send"
-          title={translateCircles(language, 'bring.confirm.title', { name })}
-          body={translateCircles(language, 'bring.confirm.body', { name })}
-          cancelLabel={translate(language, 'common.cancel')}
-          confirmLabel={translateCircles(language, 'bring.confirm.send')}
-          tone="destructive"
-          onConfirm={() => void send()}
-          onCancel={() => setConfirming(false)}
-        />
-      ) : null}
+      {bring.confirming ? <BringSendConfirm language={language} name={name} onConfirm={() => void bring.send()} onCancel={bring.dismiss} /> : null}
     </>
   );
 }

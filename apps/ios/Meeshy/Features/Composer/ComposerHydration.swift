@@ -227,9 +227,15 @@ struct ComposerDocumentOpening {
     /// aussi (`editingInitialVisibility`, liste comprise). La mémoire est donc lue
     /// seulement quand aucune hydratation n'impose d'audience, et l'audience
     /// passe toujours par le validateur commun (`selectable`, dans `seed`).
+    ///
+    /// **Une porte de communauté impose `COMMUNITY`** (#21455) quand aucune
+    /// hydratation ne dit autre chose : la mémoire du format ne l'élargit pas,
+    /// et l'auteur reste libre de changer d'audience au socle.
     static func of(hydration: ComposerHydration?, format: ComposerFormat, doorVisibility: String,
+                   inCommunity: Bool = false,
                    defaults: UserDefaults = .standard) -> ComposerDocumentOpening {
         let imposee = hydration?.initialVisibility
+            ?? (inCommunity ? PostVisibility.community.rawValue : nil)
         let graine = hydration?.publicationSeed
         let liste = graine?.visibilityUserIds ?? hydration?.initialVisibilityUserIds ?? []
         return ComposerDocumentOpening(

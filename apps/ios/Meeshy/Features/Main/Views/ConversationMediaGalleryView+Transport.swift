@@ -91,14 +91,13 @@ extension ConversationMediaGalleryView {
             VideoTransportControls(
                 manager: videoManager,
                 accentColor: accentColor,
-                controls: [.mute, .speed, .pip],
+                controls: GalleryPlaybackControls.rail,
                 placement: .rail
             )
         }
     }
 
     /// **Le play/pause reste au centre du média, et devient plus transparent**
-    /// (directive porteur 2026-09-12).
     ///
     /// Il ne descend pas avec la progression, et la raison mérite d'être dite :
     /// la progression RAPPORTE (où en est-on), le play/pause COMMANDE. Une

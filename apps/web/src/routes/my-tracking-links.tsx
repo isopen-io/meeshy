@@ -4,6 +4,7 @@ import { useStore } from 'zustand/react';
 
 import { LensPaginationFooter } from '@/components/lens-pagination-footer';
 import { PullIndicator } from '@/components/pull-indicator';
+import { LiveAnnouncement } from '@/components/live-announcement';
 import { apiDeps } from '@/lib/api/deps';
 import { TRACKING_LINKS_PAGE_SIZE, trackingDisplayNameOf, trackingLinksQueryOptions, trackingLinksSummaryQueryOptions, trackingLinkUrl, type MyTrackingLink } from '@/lib/api/my-tracking-links';
 import { appQueryClient } from '@/lib/api/query-client';
@@ -17,8 +18,8 @@ import { useOnline } from '@/lib/net/online';
 import { PULL_THRESHOLD, pullTransform } from '@/lib/view/pull-to-refresh';
 import { useLoadMoreSentinel } from '@/lib/view/use-load-more-sentinel';
 import { usePullToRefresh } from '@/lib/view/use-pull-to-refresh';
-import { CopyRowAction, FAMILY_ROW_HEIGHT, FamilyDisc, FamilyEmpty, FamilyRow, FamilySection, FamilySkeleton, FamilyStats, TRACKING_TINT, SEPARATOR } from '@/routes/link-families-parts';
-import { LinksAnnouncement, LinksGlyph, LinksHeader, LinksLoadError, LinksOfflineNotice, statusLabel } from '@/routes/links-parts';
+import { CopyRowAction, FAMILY_ROW_HEIGHT, FamilyDisc, FamilyEmpty, FamilyRow, FamilySkeleton, FamilyStats, TRACKING_TINT, SEPARATOR } from '@/routes/link-families-parts';
+import { LinksGlyph, LinksHeader, LinksLoadError, LinkCreated, LinksOfflineNotice, linkCreatedLabel, statusLabel } from '@/routes/links-parts';
 
 /**
  * **SES LIENS DE SUIVI** (#6408) — miroir `TrackingLinksView.swift` : en-tête
@@ -40,10 +41,15 @@ export function TrackingLinkRow({ language, link, copied, onCopy }: { readonly l
   const uniques = translateLinkFamilies(language, link.uniqueClicks === 1 ? 'linkFamilies.tracking.uniques.one' : 'linkFamilies.tracking.uniques.other', {
     count: new Intl.NumberFormat(language).format(link.uniqueClicks),
   });
+  const created = linkCreatedLabel(language, link.createdAt);
+  const lastClick =
+    link.lastClickedAt === null
+      ? null
+      : translateLinkFamilies(language, 'linkFamilies.tracking.lastClick', { date: new Intl.DateTimeFormat(language, { dateStyle: 'medium' }).format(new Date(link.lastClickedAt)) });
   const label = new Intl.ListFormat(language, {
     type: 'unit',
     style: 'short',
-  }).format([name, statusLabel(language, link.isActive), clicks, uniques]);
+  }).format([name, statusLabel(language, link.isActive), clicks, uniques, created, ...(lastClick === null ? [] : [lastClick])]);
   return (
     <FamilyRow
       rowId={link.token}
@@ -64,8 +70,18 @@ export function TrackingLinkRow({ language, link, copied, onCopy }: { readonly l
           </span>
           {SEPARATOR}
           <span className="whitespace-nowrap">{uniques}</span>
+          <LinkCreated language={language} createdAt={link.createdAt} />
         </>
       }
+      {...(lastClick === null
+        ? {}
+        : {
+            extra: (
+              <span data-tracking-last-click className="text-caption" style={{ color: 'var(--color-ios-ink-2)' }}>
+                {lastClick}
+              </span>
+            ),
+          })}
       actions={<CopyRowAction language={language} label={translateLinkFamilies(language, 'linkFamilies.tracking.copy')} tint={TRACKING_TINT} copied={copied} onCopy={onCopy} />}
     />
   );
@@ -102,7 +118,7 @@ export default function MyTrackingLinksScreen() {
   const totals = summary.data ?? null;
   const body =
     links === null ? (
-      <li>{list.isError ? <LinksLoadError language={language} onRetry={() => void list.refetch()} /> : <FamilySkeleton label={translate(language, 'links.share.loading')} />}</li>
+      <li>{list.isError ? <LinksLoadError language={language} retrying={list.isFetching} onRetry={() => void list.refetch()} /> : <FamilySkeleton label={translate(language, 'links.share.loading')} />}</li>
     ) : links.length === 0 ? (
       <li>
         <FamilyEmpty
@@ -184,14 +200,12 @@ export default function MyTrackingLinksScreen() {
               ]}
             />
           )}
-          <FamilySection id="tracking-links-title" title={translate(language, 'root.menu.links')}>
-            <ul data-tracking-links className="grid gap-2">
-              {body}
-            </ul>
-          </FamilySection>
+          <ul data-tracking-links aria-label={translate(language, 'root.menu.links')} className="grid gap-2">
+            {body}
+          </ul>
         </div>
       </div>
-      <LinksAnnouncement text={sharing.announcer.text} />
+      <LiveAnnouncement text={sharing.announcer.text} tone={sharing.announcer.tone} marker="links" />
     </main>
   );
 }

@@ -113,15 +113,16 @@ extension ConversationSyncEngine {
     /// row survived on disk and the next cold start resurrected a conversation
     /// the server no longer knows — inopenable, and only killed by a manual
     /// pull-to-refresh. Its message cache goes with it, mirroring the removal
-    /// path of `deltaSyncCore`.
+    /// path of `deltaSyncCore` — sauf celui d'une conversation chiffrée de bout
+    /// en bout : l'annonce n'est signée par personne (#24493,
+    /// `AnnouncedConversationRemoval`).
     /* partagé entre les fichiers du moteur (#4172) */ func handleConversationDeleted(_ event: ConversationDeletedSocketEvent) async {
         let list = await cache.conversations.load(for: "list").snapshot() ?? []
         guard list.contains(where: { $0.id == event.conversationId }) else { return }
         await cache.conversations.update(for: "list") { conversations in
             conversations.filter { $0.id != event.conversationId }
         }
-        await cache.messages.invalidate(for: event.conversationId)
-        await cache.invalidateConversationMedia(conversationId: event.conversationId)
+        await cache.forgetAnnouncedRemoval(of: event.conversationId, listed: list)
         _conversationsDidChange.send()
         await recomputeTotalUnread()
     }
@@ -161,6 +162,7 @@ extension ConversationSyncEngine {
             viewOnceCount: event.viewOnceCount
         ))
         if let opened = Self.viewOnceOpenedMutation(for: event, readerId: await currentUserId()) {
+            await forgetOpenedViewOnce(conversationId: event.conversationId, messageId: event.messageId)
             await realtimeMessagePersistor?(opened)
         }
         _messagesDidChange.send(event.conversationId)
@@ -181,15 +183,13 @@ extension ConversationSyncEngine {
         _messagesDidChange.send(event.conversationId)
     }
 
-    /// Patches the enriched attachment fields (Whisper transcription, NLLB+TTS audio
-    /// translations) into the cached `MeeshyMessage` for conversations that are not
-    /// currently open. The open-conversation path is handled by `ConversationSocketHandler`
-    /// which also updates the GRDB store and in-memory ViewModel dictionaries; this
-    /// handler ensures the `CacheCoordinator` message cache stays consistent for every
-    /// conversation, preventing stale previews after the user closes and reopens a chat.
+    /// Pose la transcription (Whisper) et les pistes traduites (NLLB + TTS) d'une pièce dans le `MeeshyMessage` du
+    /// cache de fil, conversation ouverte ou fermée, puis dans la base canonique : rouverte, elle s'affiche enrichie.
+    /// Un message dont le contenu ne se garde plus en clair (`MessageEnrichmentLaw`) n'en reçoit rien.
     /* partagé entre les fichiers du moteur (#4172) */ func handleAttachmentUpdated(_ event: AttachmentUpdatedEvent) async {
         await cache.messages.upsertPatch(for: event.conversationId, itemId: event.messageId) { msg in
-            guard let idx = msg.attachments.firstIndex(where: { $0.id == event.attachment.id }) else { return }
+            guard MessageEnrichmentLaw.keepsEnrichments(of: msg),
+                  let idx = msg.attachments.firstIndex(where: { $0.id == event.attachment.id }) else { return }
             let api = event.attachment
             if let t = api.transcription {
                 msg.attachments[idx].transcription = MeeshyMessageAttachment.EmbeddedTranscription(
@@ -235,7 +235,15 @@ extension ConversationSyncEngine {
                 }
             }
         }
+        await realtimeMessagePersistor?(.attachmentEnriched(AttachmentEnrichment(event)))
         _messagesDidChange.send(event.conversationId)
+    }
+
+    /// `message:translation` (#18934) : la carte du cache, et la base du compte
+    /// comme la conversation ouverte — passé les 24 h du cache, rien d'autre.
+    /* partagé entre les fichiers du moteur (#4172) */ func handleTranslationReceived(_ event: TranslationEvent) async {
+        await cache.cacheTranslation(event)
+        await realtimeMessagePersistor?(.translationsReceived(event.translations))
     }
 
     /// `[langue: contenu]` du message reçu pour le Prisme de la ligne de liste — voir `PreviewTranslationCard`.
@@ -281,11 +289,9 @@ extension ConversationSyncEngine {
             var updated = conversations
             if let idx = updated.firstIndex(where: { $0.id == conversationId }) {
                 updated[idx].userState.unreadCount = 0
-                // Frontière de lecture locale — lue par `reconcileUnread` pour
-                // qu'un instantané serveur en retard sur l'accusé de lecture
-                // (outbox encore pleine, hors-ligne, 429) ne rallume pas la
-                // pastille.
+                // Frontière locale (+ instant serveur, #19424) : un instantané en retard sur l'accusé ne rallume pas la pastille.
                 updated[idx].userState.lastReadAt = Date()
+                updated[idx].userState.readThroughServerAt = updated[idx].lastMessageAt
             }
             return updated
         }
@@ -329,7 +335,7 @@ extension ConversationSyncEngine {
         await cache.conversations.update(for: "list") { conversations in
             var updated = conversations
             if let idx = updated.firstIndex(where: { $0.id == conversationId }) {
-                updated[idx].userState.lastReadAt = nil
+                (updated[idx].userState.lastReadAt, updated[idx].userState.readThroughServerAt) = (nil, nil)
                 if updated[idx].userState.unreadCount == 0 {
                     // Le serveur reste autoritatif sur le compte exact ; on pose
                     // localement ≥ 1 pour que la pastille apparaisse tout de suite.
@@ -406,13 +412,13 @@ extension ConversationSyncEngine {
 
         if openConversationIds.contains(incoming.id) {
             result.userState.unreadCount = 0
-            return result
+            return result.keepingServerInstantRead(local: local)
         }
 
         if let frontier = result.userState.lastReadAt, frontier >= incoming.lastMessageAt {
             result.userState.unreadCount = 0
         }
-        return result
+        return result.keepingServerInstantRead(local: local)
     }
 
     /// Variante par lot — applique la règle ci-dessus à chaque ligne entrante en

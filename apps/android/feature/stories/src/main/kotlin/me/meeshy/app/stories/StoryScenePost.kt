@@ -17,6 +17,7 @@ import me.meeshy.sdk.model.composer.ScenePostDocument
 import me.meeshy.sdk.net.api.CreatePostRequest
 import me.meeshy.sdk.post.PostComposerDraftStore
 import me.meeshy.sdk.publication.PublicationOutbox
+import me.meeshy.sdk.model.composer.CommunityPublication
 
 /**
  * Le post et le réel composés sur la scène (#13863 R3) : UNE publication, par le chemin du fil
@@ -43,6 +44,7 @@ internal object ScenePostRequest {
             mentions = mentions.ifEmpty { null },
             mediaCaption = MediaDescriptionLaw.wire(draft.mediaCaption, mediaIds),
             repostOfId = draft.repostOfId,
+            communityId = CommunityPublication.destination(state.communityId, state.format.postType),
         )
     }
 
@@ -98,9 +100,17 @@ internal fun StoryComposerUiState.postScenesWithBackdrops(): List<StorySlide> {
     return slides.map { slide -> StoryPublishBackground.designated(slide, this) }
 }
 
-/** Une scène vierge, dans le format que l'hôte compose : abandonner ou publier ne change pas de format. */
-internal fun StoryComposerUiState.blankKeepingFormat(): StoryComposerUiState =
-    StoryComposerUiState(format = format, checkedFormats = checkedFormats, postLayout = postLayout)
+/**
+ * Une scène vierge, dans le format que l'hôte compose : abandonner ou publier ne change pas de format. Posée dans une
+ * communauté (#21456), elle y reste, sur son audience d'ouverture.
+ */
+internal fun StoryComposerUiState.blankKeepingFormat(): StoryComposerUiState = StoryComposerUiState(
+    format = format,
+    checkedFormats = checkedFormats,
+    postLayout = postLayout,
+    communityId = communityId,
+    draft = if (communityId == null) StoryComposerDraft() else StoryComposerDraft().withVisibility(StoryVisibility.COMMUNITY),
+)
 
 /** Les médias de la scène, téléversés ou encore en attente (sous leur `cmid`), dans l'ordre des diapos. */
 internal fun StoryComposerUiState.sceneMedia(): List<UploadedMedia> {

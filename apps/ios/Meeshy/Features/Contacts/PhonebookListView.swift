@@ -8,10 +8,17 @@ import MeeshyUI
 /// Chaque ligne porte l'action qui a du sens pour ce contact : « Lui écrire »
 /// quand il a un compte Meeshy (le rapprochement s'est fait par numéro, email
 /// ou pseudo vCard), « Inviter » sinon.
+///
+/// Vue Amis v2 (#22468) : « Synchroniser le répertoire » est un bouton de verre
+/// de l'en-tête de la feuille (E1), plus une ligne de la liste. Hors recherche,
+/// « Sur Meeshy » puis « À inviter » se rangent par lettre, sous un index
+/// alphabétique quand la liste est assez longue pour défiler (E2).
 struct PhonebookListView: View {
     @ObservedObject var viewModel: PhonebookViewModel
     var isActive: Bool = true
     var onScrollOffsetChange: (CGFloat) -> Void = { _ in }
+    /// Appelé juste avant d'ouvrir une conversation : un hôte présenté en feuille s'y referme (#21317).
+    var onOpenConversation: () -> Void = {}
 
     @Environment(\.colorScheme) private var colorScheme
     private var theme: ThemeManager { ThemeManager.shared }
@@ -25,6 +32,9 @@ struct PhonebookListView: View {
             header
             content
         }
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) { syncButton }
+        }
         .task { await viewModel.load() }
         .adaptiveOnChange(of: viewModel.searchQuery) { _, _ in
             Task { await viewModel.searchQueryChanged() }
@@ -37,23 +47,15 @@ struct PhonebookListView: View {
         .phonePromptBeforeContactSearch(isPresented: $isOfferingPhone, onContinue: synchronize)
     }
 
-    // MARK: - Header (sync + filters)
+    // MARK: - Header (search + filters)
 
     private var header: some View {
-        VStack(spacing: MeeshySpacing.smPlus - MeeshyTapTarget.inset(forVisualSide: 38)) {
-            HStack(spacing: MeeshySpacing.smPlus - MeeshyTapTarget.inset(forVisualSide: 38)) {
-                ContactsSearchField(
-                    placeholder: String(localized: "contacts.phonebook.search-placeholder", defaultValue: "Rechercher dans le répertoire", bundle: .main),
-                    query: $viewModel.searchQuery
-                )
-                syncButton
-            }
-            .padding(EdgeInsets(
-                top: 0,
-                leading: MeeshySpacing.lg,
-                bottom: 0,
-                trailing: MeeshySpacing.lg - MeeshyTapTarget.inset(forVisualSide: 38)
-            ))
+        VStack(spacing: MeeshySpacing.smPlus) {
+            ContactsSearchField(
+                placeholder: String(localized: "contacts.phonebook.search-placeholder", defaultValue: "Rechercher dans le répertoire", bundle: .main),
+                query: $viewModel.searchQuery
+            )
+            .padding(.horizontal, MeeshySpacing.lg)
 
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: MeeshySpacing.sm) {
@@ -64,34 +66,26 @@ struct PhonebookListView: View {
                 .padding(.horizontal, MeeshySpacing.lg)
             }
         }
-        .padding(EdgeInsets(
-            top: MeeshySpacing.sm - MeeshyTapTarget.inset(forVisualSide: 38),
-            leading: 0,
-            bottom: MeeshySpacing.sm,
-            trailing: 0
-        ))
+        .padding(.vertical, MeeshySpacing.sm)
     }
 
-    /// Synchronisation explicite : relit le carnet de l'appareil et le renvoie.
+    /// Synchronisation explicite : relit le carnet de l'appareil et le renvoie. Un bouton de verre de 40 de l'en-tête
+    /// de la feuille (E1), comme ses voisins de la vue Amis ; sa cible tactile déborde le disque.
     private var syncButton: some View {
-        Button {
-            offerPhoneThenSearch()
-        } label: {
-            Group {
-                if viewModel.isSyncing {
-                    ProgressView().progressViewStyle(.circular).tint(.white)
-                } else {
-                    Image(systemName: "arrow.triangle.2.circlepath")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundColor(.white)
-                }
+        MeeshyGlassButton(
+            label: String(localized: "contacts.phonebook.sync-a11y", defaultValue: "Synchroniser le répertoire", bundle: .main),
+            size: .s40,
+            glyphTint: MeeshyColors.indigo500,
+            action: { offerPhoneThenSearch() }
+        ) {
+            if viewModel.isSyncing {
+                ProgressView().progressViewStyle(.circular)
+            } else {
+                MeeshyGlassButtonSymbol("arrow.triangle.2.circlepath")
             }
-            .frame(width: 38, height: 38)
-            .background(Circle().fill(MeeshyColors.indigo500))
-            .meeshyTapTarget()
         }
         .disabled(viewModel.isSyncing)
-        .accessibilityLabel(String(localized: "contacts.phonebook.sync-a11y", defaultValue: "Synchroniser le répertoire", bundle: .main))
+        .accessibilityIdentifier("contacts.phonebook.sync")
     }
 
     private func filterChip(_ filter: DirectoryFilter) -> some View {
@@ -123,24 +117,27 @@ struct PhonebookListView: View {
         } else if viewModel.visibleContacts.isEmpty && !viewModel.showsPlatformResults {
             emptyState
         } else {
+            list(letters: viewModel.letters)
+        }
+    }
+
+    /// La liste : hors recherche, rangée par lettre (E2), avec l'index à droite quand elle est assez longue pour
+    /// défiler ; pendant une recherche, les réponses dans l'ordre servi, puis le relais de la plateforme.
+    private func list(letters: PhonebookLetters?) -> some View {
+        let indexed = letters.map { AlphabetIndex.showsRail(entries: $0.count, isSearching: viewModel.isSearching) } ?? false
+        return ScrollViewReader { proxy in
             ScrollView(.vertical, showsIndicators: false) {
                 ContactsScrollSentinel()
                 LazyVStack(spacing: 0) {
-                    ForEach(viewModel.visibleContacts) { contact in
-                        LivePresence { DirectoryPersonRow(
-                            name: contact.resolvedName,
-                            subtitle: contact.subtitle,
-                            avatarURL: contact.matchedUser?.avatar,
-                            presence: contact.matchedUser.map { PresenceManager.shared.resolvedState(userId: $0.id, isOnline: $0.isOnline, lastActiveAt: $0.lastActiveAt) },
-                            ring: contact.matchedUser?.avatarRing,
-                            action: contact.isOnMeeshy ? .write : .invite,
-                            accessibilityDetail: contact.isOnMeeshy
-                                ? String(localized: "contacts.phonebook.on-meeshy", defaultValue: "sur Meeshy", bundle: .main)
-                                : String(localized: "contacts.phonebook.not-on-meeshy", defaultValue: "pas encore sur Meeshy", bundle: .main),
-                            isDark: colorScheme == .dark,
-                            onAction: { contact.isOnMeeshy ? open(contact) : invite(contact) }
-                        )
-                        .equatable() }
+                    if let letters {
+                        letterSection(letters.onMeeshy, title: letters.hasBoth ? sectionTitle(onMeeshy: true) : nil,
+                                      scope: PhonebookLetters.onMeeshyScope)
+                        letterSection(letters.toInvite, title: letters.hasBoth ? sectionTitle(onMeeshy: false) : nil,
+                                      scope: PhonebookLetters.toInviteScope)
+                    } else {
+                        ForEach(viewModel.visibleContacts) { contact in
+                            row(contact)
+                        }
                     }
 
                     if viewModel.showsPlatformResults {
@@ -148,10 +145,65 @@ struct PhonebookListView: View {
                     }
                 }
                 .padding(.top, MeeshySpacing.xs)
+                .padding(.trailing, indexed ? AlphabetIndexRail.listInset : 0)
             }
             .reportsContactsScroll(active: isActive, onChange: onScrollOffsetChange)
             .refreshable { await viewModel.load(forceNetwork: true) }
+            .overlay(alignment: .trailing) {
+                if indexed, let letters {
+                    AlphabetIndexRail(filled: letters.filled, identifier: "contacts.phonebook.index") { letter in
+                        guard let anchor = letters.anchor(for: letter) else { return }
+                        proxy.scrollTo(anchor, anchor: .top)
+                    }
+                }
+            }
         }
+    }
+
+    /// Un groupe du carnet sous ses en-têtes de lettre ; son titre de section quand les deux groupes sont là. Chaque
+    /// lettre porte l'ancre où l'index mène.
+    @ViewBuilder
+    private func letterSection(_ groups: [AlphabetGroup<DirectoryContact>], title: String?, scope: String) -> some View {
+        if !groups.isEmpty {
+            if let title {
+                MeeshySectionHeader(title: title, count: groups.reduce(0) { $0 + $1.items.count })
+                    .padding(.horizontal, MeeshySpacing.xl)
+                    .padding(.top, MeeshySpacing.md)
+            }
+            ForEach(AlphabetIndex.anchored(groups, in: scope)) { anchored in
+                VStack(alignment: .leading, spacing: 0) {
+                    AlphabetLetterHeader(letter: anchored.group.letter).equatable()
+                    ForEach(anchored.group.items) { contact in
+                        row(contact)
+                    }
+                }
+                .id(anchored.id)
+            }
+        }
+    }
+
+    private func sectionTitle(onMeeshy: Bool) -> String {
+        onMeeshy
+            ? String(localized: "contacts.phonebook.filter.meeshy", defaultValue: "Sur Meeshy", bundle: .main)
+            : String(localized: "contacts.phonebook.filter.invitable", defaultValue: "À inviter", bundle: .main)
+    }
+
+    /// La ligne d'un contact : « Lui écrire » pour un compte Meeshy, « Inviter » par SMS sinon.
+    private func row(_ contact: DirectoryContact) -> some View {
+        LivePresence { DirectoryPersonRow(
+            name: contact.resolvedName,
+            subtitle: contact.subtitle,
+            avatarURL: contact.matchedUser?.avatar,
+            presence: contact.matchedUser.map { PresenceManager.shared.resolvedState(userId: $0.id, isOnline: $0.isOnline, lastActiveAt: $0.lastActiveAt) },
+            ring: contact.matchedUser?.avatarRing,
+            action: contact.isOnMeeshy ? .write : .invite,
+            accessibilityDetail: contact.isOnMeeshy
+                ? String(localized: "contacts.phonebook.on-meeshy", defaultValue: "sur Meeshy", bundle: .main)
+                : String(localized: "contacts.phonebook.not-on-meeshy", defaultValue: "pas encore sur Meeshy", bundle: .main),
+            isDark: colorScheme == .dark,
+            onAction: { contact.isOnMeeshy ? open(contact) : invite(contact) }
+        )
+        .equatable() }
     }
 
     /// Relais de recherche : le répertoire n'a rien, on montre ce que la
@@ -163,7 +215,7 @@ struct PhonebookListView: View {
             HStack(spacing: MeeshySpacing.xsPlus) {
                 Text(String(localized: "contacts.phonebook.platform-results", defaultValue: "Sur Meeshy, hors de ton répertoire", bundle: .main))
                     .font(.caption.weight(.semibold))
-                    .foregroundColor(theme.textMuted)
+                    .foregroundStyle(theme.textMuted)
 
                 if viewModel.isSearchingPlatform {
                     ProgressView().progressViewStyle(.circular).scaleEffect(0.6)
@@ -175,7 +227,7 @@ struct PhonebookListView: View {
             if viewModel.platformResults.isEmpty && !viewModel.isSearchingPlatform {
                 Text(String(localized: "contacts.phonebook.platform-none", defaultValue: "Aucun utilisateur ne correspond", bundle: .main))
                     .font(.subheadline)
-                    .foregroundColor(theme.textMuted)
+                    .foregroundStyle(theme.textMuted)
                     .padding(.horizontal, MeeshySpacing.xl)
                     .padding(.vertical, MeeshySpacing.sm)
             } else {
@@ -202,9 +254,10 @@ struct PhonebookListView: View {
             title: viewModel.isEmpty
                 ? String(localized: "contacts.phonebook.empty", defaultValue: "Répertoire vide", bundle: .main)
                 : String(localized: "contacts.phonebook.no-results", defaultValue: "Aucun résultat", bundle: .main),
-            subtitle: viewModel.isEmpty
-                ? String(localized: "contacts.phonebook.empty-hint", defaultValue: "Synchronise ton carnet d'adresses pour retrouver tes contacts sur Meeshy", bundle: .main)
-                : ""
+            actionLabel: viewModel.isEmpty
+                ? String(localized: "contacts.phonebook.empty.action", defaultValue: "Synchroniser", bundle: .main)
+                : nil,
+            onAction: viewModel.isEmpty ? { offerPhoneThenSearch() } : nil
         )
     }
 
@@ -228,6 +281,7 @@ struct PhonebookListView: View {
         Task {
             guard let conversation = await viewModel.startConversation(with: contact) else { return }
             HapticFeedback.success()
+            onOpenConversation()
             router.navigateToConversation(conversation)
         }
     }
@@ -236,27 +290,18 @@ struct PhonebookListView: View {
         Task {
             guard let conversation = await viewModel.startConversation(withUserId: user.id) else { return }
             HapticFeedback.success()
+            onOpenConversation()
             router.navigateToConversation(conversation)
         }
     }
 
     private func invite(_ contact: DirectoryContact) {
-        guard MFMessageComposeViewController.canSendText() else {
-            FeedbackToastManager.shared.showError(
-                String(localized: "contacts.phonebook.sms-unavailable", defaultValue: "Cet appareil ne peut pas envoyer de SMS", bundle: .main)
-            )
-            return
+        // Les gardes (SMS, numéro) sont celles de « Mes amis » ; le texte porte le lien de parrainage.
+        guard let draft = PhonebookInvitation.prepare(for: contact) else { return }
+        Task {
+            let message = await viewModel.invitationMessage(for: contact)
+            invitationTarget = PhonebookInvitation(phoneNumber: draft.phoneNumber, message: message)
         }
-        guard let phoneNumber = contact.invitablePhoneNumber else {
-            FeedbackToastManager.shared.showError(
-                String(localized: "contacts.phonebook.invite-no-number", defaultValue: "Ce contact n'a pas de numéro", bundle: .main)
-            )
-            return
-        }
-        invitationTarget = PhonebookInvitation(
-            phoneNumber: phoneNumber,
-            message: viewModel.invitationMessage(for: contact)
-        )
     }
 }
 
@@ -266,4 +311,25 @@ struct PhonebookInvitation: Identifiable {
     let phoneNumber: String
     let message: String
     var id: String { phoneNumber }
+
+    /// L'invitation par SMS d'un contact hors Meeshy. `nil`, et un message le dit, quand l'appareil
+    /// n'envoie pas de SMS ou que le contact n'a pas de numéro. Partagée par le carnet et « Mes amis ».
+    static func prepare(for contact: DirectoryContact) -> PhonebookInvitation? {
+        guard MFMessageComposeViewController.canSendText() else {
+            FeedbackToastManager.shared.showError(
+                String(localized: "contacts.phonebook.sms-unavailable", defaultValue: "Cet appareil ne peut pas envoyer de SMS", bundle: .main)
+            )
+            return nil
+        }
+        guard let phoneNumber = contact.invitablePhoneNumber else {
+            FeedbackToastManager.shared.showError(
+                String(localized: "contacts.phonebook.invite-no-number", defaultValue: "Ce contact n'a pas de numéro", bundle: .main)
+            )
+            return nil
+        }
+        return PhonebookInvitation(
+            phoneNumber: phoneNumber,
+            message: PhonebookViewModel.invitationMessage(name: contact.resolvedName)
+        )
+    }
 }

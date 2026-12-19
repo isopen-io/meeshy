@@ -9,6 +9,10 @@ import MeeshyUI
 // flou), et l'accent. Chaque choix s'applique au toucher ; un refus du serveur
 // le rétablit (`ConversationAppearanceViewModel`). Cibles ≥ 44 pt, nom localisé
 // et état « sélectionné » portés à VoiceOver.
+//
+// #24154 — un APERÇU VIVANT, épinglé en tête, peint le fond choisi avec le voile
+// et le flou du curseur pendant le glisser, et l'AFFICHAGE du fil (Bulles,
+// Script, Focal…) se règle ici, en première section : il a quitté l'en-tête.
 
 struct ConversationAppearanceSheet: View {
     /// L'accent CALCULÉ de la conversation (« Automatique »), jamais l'accent personnel déjà choisi.
@@ -16,6 +20,13 @@ struct ConversationAppearanceSheet: View {
 
     @StateObject private var viewModel: ConversationAppearanceViewModel
     @StateObject private var media: ConversationMediaHubViewModel
+    /// Le mode d'affichage du fil, par le même contrôleur et le même magasin que le fil ouvert.
+    @StateObject private var readingMode: ReadingModeController
+    private let readingModeCapabilities: ReadingModeOrchestrator.ReadingModeCapabilities
+    /// La Signature de CETTE conversation, pour que l'aperçu la peigne telle que le fil la peint.
+    private let signatureConfig: (Bool) -> ConversationBackgroundConfig
+    /// Le type de la conversation : sans choix, l'aperçu peint son fond signature (#24350), comme le fil.
+    private let conversationType: Conversation.ConversationType
     @State private var veilDraft: Double = 0.3
     @State private var blurDraft: Double = 0
     @State private var draggingSlider = false
@@ -35,10 +46,32 @@ struct ConversationAppearanceSheet: View {
     private var theme: ThemeManager { ThemeManager.shared }
     private let columns = [GridItem(.adaptive(minimum: 72), spacing: MeeshySpacing.md)]
 
-    init(conversationId: String, initial: ConversationAppearance?, accentColor: String) {
+    init(conversation: Conversation, accentColor: String) {
         self.accentColor = accentColor
-        _viewModel = StateObject(wrappedValue: ConversationAppearanceViewModel(conversationId: conversationId, initial: initial))
+        let conversationId = conversation.id
+        _viewModel = StateObject(wrappedValue: ConversationAppearanceViewModel(conversationId: conversationId, initial: conversation.userState.appearance))
         _media = StateObject(wrappedValue: ConversationMediaHubViewModel(conversationId: conversationId))
+        let identity = ConversationViewerIdentityResolver.resolve(authManager: AuthManager.shared, anonymousSession: nil)
+        let capabilities = LentilleReadingModeContext.threadCapabilities(for: conversation, identity: identity)
+        readingModeCapabilities = capabilities
+        _readingMode = StateObject(wrappedValue: ReadingModeController(
+            conversationId: conversationId,
+            scope: identity.scope,
+            unreadCount: conversation.userState.unreadCount,
+            capabilities: capabilities,
+            isFlagEnabled: MeeshyFeatureFlags.isReadingModesEnabled
+        ))
+        let palette = conversation.colorPalette
+        conversationType = conversation.type
+        signatureConfig = { isDark in
+            ConversationBackgroundConfig(
+                conversationType: conversation.type,
+                memberCount: conversation.memberCount,
+                accentHex: palette.primary,
+                secondaryHex: palette.secondary,
+                isDarkMode: isDark
+            )
+        }
     }
 
     private var appearance: ConversationAppearance { viewModel.appearance }
@@ -48,21 +81,14 @@ struct ConversationAppearanceSheet: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: MeeshySpacing.xl) {
-                    modelsSection
-                    solidSection
-                    photoSection
-                    accentSection
-                    shopLink
-                    resetButton
-                    if let message = viewModel.errorMessage {
-                        Text(message)
-                            .font(MeeshyFont.relative(MeeshyFont.subheadSize))
-                            .foregroundColor(MeeshyColors.error)
-                    }
+            VStack(spacing: 0) {
+                livePreview
+                    .padding(.horizontal, MeeshySpacing.xl)
+                    .padding(.vertical, MeeshySpacing.md)
+                Divider().opacity(MeeshyOpacity.medium)
+                ScrollView {
+                    sheetSections
                 }
-                .padding(MeeshySpacing.xl)
             }
             .navigationTitle(String(localized: "conversation.appearance.sheet.title", defaultValue: "Fond et accent", bundle: .main))
             .navigationBarTitleDisplayMode(.inline)
@@ -76,7 +102,7 @@ struct ConversationAppearanceSheet: View {
         .task { await loadInstalledWallpapers() }
         // « Plus dans la boutique » installe puis revient : le sélecteur relit les packs installés.
         .sheet(isPresented: $showsShop, onDismiss: { Task { await loadInstalledWallpapers() } }) {
-            PacksSettingsView(initialDomain: .wallpaper)
+            PacksSettingsView(initialDomain: .wallpaper, leadsToMinting: false)
         }
         .onReceive(NotificationCenter.default.publisher(for: ConversationAppearanceChange.notification).receive(on: DispatchQueue.main)) { note in
             if let remote = ConversationAppearanceChange.appearance(in: note, for: viewModel.conversationId) { viewModel.adopt(remote) }
@@ -84,6 +110,65 @@ struct ConversationAppearanceSheet: View {
         .onAppear { syncDrafts() }
         // Un refus (retour arrière) ou l'écho d'un autre appareil remet aussi les curseurs à leur place.
         .adaptiveOnChange(of: viewModel.appearance) { _, _ in syncDrafts() }
+    }
+
+    private var sheetSections: some View {
+        VStack(alignment: .leading, spacing: MeeshySpacing.xl) {
+            displaySection
+            modelsSection
+            solidSection
+            photoSection
+            accentSection
+            shopLink
+            resetButton
+            if let message = viewModel.errorMessage {
+                Text(message)
+                    .font(MeeshyFont.relative(MeeshyFont.subheadSize))
+                    .foregroundStyle(MeeshyColors.error)
+            }
+        }
+        .padding(MeeshySpacing.xl)
+    }
+
+    // MARK: Aperçu vivant (#24154)
+
+    /// Le fond choisi, le voile et le flou des CURSEURS (pas la valeur enregistrée au lâcher), dans le mode d'affichage courant.
+    private var livePreview: some View {
+        ConversationAppearancePreview(
+            background: ConversationAppearancePreviewBackground.resolve(
+                ConversationBackgroundResolution.resolve(appearance, conversationType: conversationType, isDark: isDark),
+                veilDraft: veilDraft,
+                blurDraft: blurDraft
+            ),
+            photo: previewPhoto,
+            signature: signatureConfig(isDark),
+            accentColor: effectiveAccent,
+            readingMode: readingMode.mode,
+            isDark: isDark
+        )
+    }
+
+    /// La photo choisie : parmi celles de la galerie lue, sinon celle que cet appareil a retenue au choix.
+    private var previewPhoto: ConversationBackgroundPhoto? {
+        guard case .photo(let attachmentId, _, _) = appearance.background else { return nil }
+        if let attachment = photoCandidates.first(where: { $0.id == attachmentId }) {
+            return ConversationBackgroundPhoto(thumbnailUrl: attachment.thumbnailUrl, fullUrl: attachment.fileUrl, thumbHash: attachment.thumbHash)
+        }
+        return ConversationBackgroundPhotoMemory().photo(for: attachmentId)
+    }
+
+    // MARK: Affichage du fil (#24154)
+
+    @ViewBuilder private var displaySection: some View {
+        if ConversationReadingModeOffer.isOffered(readingModeCapabilities) {
+            section(String(localized: "conversation.appearance.section.display", defaultValue: "Affichage des messages", bundle: .main)) {
+                ConversationReadingModeSection(
+                    controller: readingMode,
+                    capabilities: readingModeCapabilities,
+                    accentColor: effectiveAccent
+                )
+            }
+        }
     }
 
     private func loadInstalledWallpapers() async {
@@ -221,7 +306,7 @@ struct ConversationAppearanceSheet: View {
     private func photoStateText(_ text: String) -> some View {
         Text(text)
             .font(MeeshyFont.relative(MeeshyFont.subheadSize))
-            .foregroundColor(theme.textMuted)
+            .foregroundStyle(theme.textMuted)
     }
 
     private func isSelectedPhoto(_ id: String) -> Bool {
@@ -266,7 +351,7 @@ struct ConversationAppearanceSheet: View {
                 ) {
                     ZStack {
                         Circle().fill(Color(hex: accentColor))
-                        Image(systemName: "wand.and.stars").foregroundColor(.white).accessibilityHidden(true)
+                        Image(systemName: "wand.and.stars").foregroundStyle(Color.white).accessibilityHidden(true)
                     }
                 } action: { viewModel.setAccent(nil) }
 
@@ -285,7 +370,6 @@ struct ConversationAppearanceSheet: View {
     /// « Plus dans la boutique » : la vitrine unique, filtrée sur les fonds (#10632).
     private var shopLink: some View {
         Button {
-            HapticFeedback.light()
             showsShop = true
         } label: {
             Label(String(localized: "conversation.appearance.shop", defaultValue: "Plus dans la boutique", bundle: .main),
@@ -313,7 +397,7 @@ struct ConversationAppearanceSheet: View {
         VStack(alignment: .leading, spacing: MeeshySpacing.md) {
             Text(title)
                 .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .bold, design: .rounded))
-                .foregroundColor(theme.textSecondary)
+                .foregroundStyle(theme.textSecondary)
                 .accessibilityAddTraits(.isHeader)
             content()
         }
@@ -331,7 +415,7 @@ struct ConversationAppearanceSheet: View {
                 .overlay(alignment: .bottomTrailing) {
                     if selected {
                         Image(systemName: "checkmark.circle.fill")
-                            .foregroundColor(Color(hex: effectiveAccent))
+                            .foregroundStyle(Color(hex: effectiveAccent))
                             .background(Circle().fill(.white))
                             .padding(MeeshySpacing.xs)
                             .accessibilityHidden(true)

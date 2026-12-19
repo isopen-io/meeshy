@@ -44,10 +44,12 @@ public struct TagInputField: View {
 
     public var body: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
-            if !selectedTags.isEmpty { chips }
+            if !selectedTags.isEmpty { chips.transition(.opacity) }
             inputField
-            if focused { suggestionPanel }
+            if focused { suggestionPanel.transition(.opacity) }
         }
+        .meeshyAnimation(MeeshyAnimation.springFast, value: focused)
+        .meeshyAnimation(MeeshyAnimation.springFast, value: selectedTags)
     }
 
     private var chips: some View {
@@ -89,12 +91,14 @@ public struct TagInputField: View {
                 Button {
                     editing = ""
                 } label: {
-                    Image(systemName: "xmark.circle.fill").foregroundColor(.secondary)
+                    Image(systemName: "xmark.circle.fill").foregroundStyle(Color.secondary)
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel(String(localized: "common.clear_input", defaultValue: "Effacer la saisie", bundle: .module))
+                .transition(.opacity)
             }
         }
+        .meeshyAnimation(MeeshyAnimation.springFast, value: editing.isEmpty)
         .padding(MeeshySpacing.md)
         .background(
             RoundedRectangle(cornerRadius: MeeshyRadius.sm)
@@ -113,10 +117,10 @@ public struct TagInputField: View {
                     addTag(tag)
                 } label: {
                     HStack {
-                        Image(systemName: "tag.fill").font(MeeshyFont.relative(MeeshyIconSize.xxs)).foregroundColor(.secondary)
+                        Image(systemName: "tag.fill").font(MeeshyFont.relative(MeeshyIconSize.xxs)).foregroundStyle(Color.secondary)
                         Text(tag).font(MeeshyFont.relative(MeeshyFont.labelSize, weight: .medium))
                         Spacer()
-                        Image(systemName: "arrow.turn.down.left").font(MeeshyFont.relative(MeeshyIconSize.xxs)).foregroundColor(.secondary)
+                        Image(systemName: "arrow.turn.down.left").font(MeeshyFont.relative(MeeshyIconSize.xxs)).foregroundStyle(Color.secondary)
                     }
                     .padding(.horizontal, MeeshySpacing.md).padding(.vertical, MeeshySpacing.sm)
                 }

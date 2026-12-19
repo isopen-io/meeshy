@@ -1,5 +1,7 @@
 package me.meeshy.app.chat
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -39,7 +41,12 @@ import me.meeshy.feature.chat.R
 import me.meeshy.sdk.model.LanguageData
 import me.meeshy.sdk.model.translation.AudioTranslationRequestState
 import me.meeshy.sdk.model.settings.SettingsInvite
+import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.component.audio.AudioConsentNotice
+import me.meeshy.ui.motion.meeshyContentTransform
+import me.meeshy.ui.motion.meeshyPopIn
+import me.meeshy.ui.motion.meeshyPopOut
+import me.meeshy.ui.motion.pressable
 import me.meeshy.ui.settings.rememberSettingsInvite
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.icons.MeeshyIcons
@@ -130,6 +137,7 @@ private fun AudioTranslationRowView(row: AudioTranslationRow, accentColor: Color
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
+                .pressable()
                 .clip(RoundedCornerShape(MeeshyRadius.sm))
                 .background(if (row.state is AudioTranslationRequestState.Ready) accentColor.copy(alpha = 0.10f) else Color.Transparent)
                 .clickable(enabled = tappable) {
@@ -156,29 +164,38 @@ private fun AudioTranslationRowView(row: AudioTranslationRow, accentColor: Color
 
 @Composable
 private fun RowTrailing(state: AudioTranslationRequestState, accent: Color) {
-    when (state) {
-        is AudioTranslationRequestState.InFlight ->
-            CircularProgressIndicator(color = accent, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
-        AudioTranslationRequestState.Ready ->
-            Icon(MeeshyIcons.Check, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
-        AudioTranslationRequestState.Failed ->
-            Icon(
-                MeeshyIcons.Refresh,
-                contentDescription = stringResource(R.string.chat_explorer_retranslate),
-                tint = accent.copy(alpha = 0.8f),
-                modifier = Modifier.size(18.dp),
-            )
-        AudioTranslationRequestState.Idle, is AudioTranslationRequestState.ConsentRequired ->
-            Text(
-                text = stringResource(R.string.chat_explorer_translate),
-                style = MaterialTheme.typography.labelMedium,
-                color = accent,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(MeeshyRadius.sm))
-                    .background(accent.copy(alpha = 0.12f))
-                    .padding(horizontal = MeeshySpacing.sm, vertical = MeeshySpacing.xs),
-            )
-        AudioTranslationRequestState.Refused -> Unit
+    val reduce = LocalReduceMotion.current
+    AnimatedContent(
+        targetState = state,
+        contentKey = { it::class },
+        transitionSpec = { meeshyContentTransform(reduce, meeshyPopIn(reduce) togetherWith meeshyPopOut(reduce)) },
+        contentAlignment = Alignment.CenterEnd,
+        label = "audioTranslationRowTrailing",
+    ) { shown ->
+        when (shown) {
+            is AudioTranslationRequestState.InFlight ->
+                CircularProgressIndicator(color = accent, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+            AudioTranslationRequestState.Ready ->
+                Icon(MeeshyIcons.Check, contentDescription = null, tint = accent, modifier = Modifier.size(18.dp))
+            AudioTranslationRequestState.Failed ->
+                Icon(
+                    MeeshyIcons.Refresh,
+                    contentDescription = stringResource(R.string.chat_explorer_retranslate),
+                    tint = accent.copy(alpha = 0.8f),
+                    modifier = Modifier.size(18.dp),
+                )
+            AudioTranslationRequestState.Idle, is AudioTranslationRequestState.ConsentRequired ->
+                Text(
+                    text = stringResource(R.string.chat_explorer_translate),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = accent,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(MeeshyRadius.sm))
+                        .background(accent.copy(alpha = 0.12f))
+                        .padding(horizontal = MeeshySpacing.sm, vertical = MeeshySpacing.xs),
+                )
+            AudioTranslationRequestState.Refused -> Unit
+        }
     }
 }
 

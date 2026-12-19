@@ -31,6 +31,7 @@ import {
 } from '../../validation/socket-event-schemas.js';
 import { enhancedLogger } from '../../utils/logger-enhanced.js';
 import { SocketRateLimiter } from '../../utils/socket-rate-limiter.js';
+import { spendReactionBudget } from '../utils/reaction-budget.js';
 import { resolveInteractionTarget, resolveConsumptionTarget } from '../../services/posts/postVisibility.js';
 import { DailyGestureLimitReached } from '../../services/engagement/DailyGestureGate.js';
 import { dailyGestureAck } from '../../utils/daily-gesture-refusal.js';
@@ -48,6 +49,32 @@ const POST_REACTION_RATE_LIMIT = {
   maxRequests: 30,
   windowMs: 60_000,
   keyPrefix: 'socket:post:reaction',
+} as const;
+
+/**
+ * #22036 — L'ALLOCATION DE REJEU : combien de fois par minute un geste qui ne
+ * change RIEN dans la base peut être rendu gratuit. Même rôle et même
+ * dimensionnement que `REACTION_ADD_REPLAY` (3 × l'enveloppe du seau qu'elle
+ * dispense) ; détail de l'arbitrage dans `socketio/utils/reaction-budget.ts`.
+ *
+ * UN SEUL seau, parce que le budget qu'elle dispense en est un seul : ici
+ * l'ajout et le retrait partagent `POST_REACTION_RATE_LIMIT`.
+ */
+const POST_REACTION_REPLAY_ALLOWANCE = {
+  maxRequests: 90,
+  windowMs: 60_000,
+  keyPrefix: 'socket:post:reaction-replay',
+} as const;
+
+/**
+ * Suivre un post (rejoindre, quitter, resynchroniser) a son propre seau : un
+ * défilement émet trois de ces gestes par post visible, une reconnexion un par
+ * salle suivie. Partagé avec les réactions, il refusait le like suivant (#18100).
+ */
+const POST_ROOM_RATE_LIMIT = {
+  maxRequests: 600,
+  windowMs: 60_000,
+  keyPrefix: 'socket:post:room',
 } as const;
 
 const reactionRateLimiter = new SocketRateLimiter();
@@ -110,7 +137,8 @@ export class PostReactionHandler {
     // d'émission ci-dessous : la garde d'un `MeeshySocket` ne vaut que jusqu'au
     // premier paramètre non typé (leçon du cycle 100, `SocialEventsHandler`).
     // `createUpdateEvent` rend déjà exactement cette forme.
-    updateEvent: PostReactionUpdateEventData
+    updateEvent: PostReactionUpdateEventData,
+    separated: readonly string[] | null,
   ): Promise<void> {
     if (emoji === HEART_EMOJI) {
       const post = await this.prisma.post.findUnique({
@@ -126,15 +154,25 @@ export class PostReactionHandler {
           reactionSummary: (post.reactionSummary as Record<string, number>) ?? {},
         };
         if (action === 'add') {
-          await this.socialEvents.broadcastPostLiked(payload, post.authorId, post.visibility, post.visibilityUserIds ?? []);
+          await this.socialEvents.broadcastPostLiked(payload, post.authorId, post.visibility, post.visibilityUserIds ?? [], separated);
         } else {
-          await this.socialEvents.broadcastPostUnliked(payload, post.authorId, post.visibility, post.visibilityUserIds ?? []);
+          await this.socialEvents.broadcastPostUnliked(payload, post.authorId, post.visibility, post.visibilityUserIds ?? [], separated);
         }
         return;
       }
     }
     const event = action === 'add' ? SERVER_EVENTS.POST_REACTION_ADDED : SERVER_EVENTS.POST_REACTION_REMOVED;
-    emitServerEvent(this.io.to(ROOMS.post(postId)), event, updateEvent);
+    /* La SEPTIÈME famille de #20338, et la seule hors de `SocialEventsHandler`.
+       `separated` est résolu par l'APPELANT, AVANT sa mutation — parce que ce
+       chemin le PEUT (aucun roster à nommer), pas pour acheter un ordre. La
+       charge porte un agrégat ABSOLU et aucun curseur `_seq` : lire avant
+       RESSERRE la fenêtre de réordonnancement sans la fermer, aucun ordre de
+       livraison n'est promis, et ce qui garantit est la convergence — le total
+       absolu BORNE l'erreur à « périmée », la relecture autoritaire la CORRIGE
+       (décision du 2026-11-27, #20414). `null` ⇒ on n'annonce rien. */
+    if (separated === null) return;
+    const target = this.io.to(ROOMS.post(postId));
+    emitServerEvent(separated.length > 0 ? target.except([...separated]) : target, event, updateEvent);
   }
 
   /**
@@ -177,7 +215,16 @@ export class PostReactionHandler {
         return;
       }
 
-      const rateLimitAllowed = await reactionRateLimiter.checkLimit(userId, POST_REACTION_RATE_LIMIT);
+      // #22036 — le seau se dépense ici et se REND dans la branche idempotente
+      // ci-dessous (rien n'a changé dans la base), borné par l'allocation de
+      // rejeu. Un geste REFUSÉ, lui, ne rend rien.
+      const budget = await spendReactionBudget({
+        limiter: reactionRateLimiter,
+        actorKey: userId,
+        budget: POST_REACTION_RATE_LIMIT,
+        replayAllowance: POST_REACTION_REPLAY_ALLOWANCE,
+      });
+      const rateLimitAllowed = budget.allowed;
       if (!rateLimitAllowed) {
         this.logger.warn('[PostReactionHandler] post:reaction-add rate limit exceeded', { userId, postId: validated.postId });
         if (callback) callback({ success: false, error: 'Rate limit exceeded' });
@@ -205,6 +252,17 @@ export class PostReactionHandler {
 
       // #9584 — venue d'une republication simple, la réaction la crédite
       // AUSSI, pour de vrai : la résolution ci-dessus l'a traversée et la rend.
+      /* AVANT la mutation (#20338) : `target.authorId` est en main depuis
+         `resolveInteractionTarget`, donc rien n'oblige à lire après — et résolue
+         après, cette lecture ÉLARGIRAIT d'un `await` une fenêtre de
+         réordonnancement qu'aucun des deux arrangements ne ferme. Ce n'est donc
+         pas une garantie d'ordre : l'ordre de résolution de deux écritures
+         concurrentes n'est pas l'ordre des commits, et l'adaptateur Redis
+         n'ordonne rien entre deux instances. La charge étant un agrégat ABSOLU,
+         ce qui rattrape l'écart est une relecture autoritaire (#20414) :
+         {@link ../../../decisions/2026-11-27-les-activites-a-compteur-absolu-ne-promettent-aucun-ordre-de-livraison-20414.md}
+         {@link ../../../decisions/2026-11-28-l-ordre-de-deux-activites-de-commentaire-est-au-mieux-la-convergence-est-sa-garantie-20414.md} */
+      const separated = await this.socialEvents.activitySeparation(userId, target.authorId);
       const reaction = await this.postReactionService.addReaction({
         postId: targetPostId,
         userId,
@@ -248,6 +306,12 @@ export class PostReactionHandler {
         // every feed/post-room socket and re-notifies the author for a reaction
         // that never changed state. Mirrors ReactionHandler.handleReactionAdd's
         // `unchanged` guard and this handler's own already-absent guard on remove.
+        // #22036 — et le jeton se rend : rien n'a été écrit. L'agrégation
+        // au-dessus, elle, a bien eu lieu — elle compose le `data` de l'accusé,
+        // qu'un accusé nu fait rejeter au décodeur iOS — donc ce que le rendu
+        // dispense n'est pas une lecture gâchée, c'est une lecture que le
+        // client REÇOIT. Borné par l'allocation de rejeu.
+        await budget.rendre();
         return;
       }
 
@@ -255,7 +319,7 @@ export class PostReactionHandler {
       // (`PostService.likePost`). Il ne lève jamais.
       await creditEngagedReaderView(this.prisma, { postId: targetPostId, userId });
 
-      this.broadcastReactionChange(targetPostId, validated.emoji, 'add', userId, updateEvent)
+      this.broadcastReactionChange(targetPostId, validated.emoji, 'add', userId, updateEvent, separated)
         .catch(err => this.logger.error('post reaction:add broadcast failed', err, { postId: targetPostId }));
       // Le `.catch` est OBLIGATOIRE, exactement comme sur le broadcast juste
       // au-dessus et sur le jumeau `CommentReactionHandler`. Le lot est détaché :
@@ -324,7 +388,16 @@ export class PostReactionHandler {
         return;
       }
 
-      const rateLimitAllowed = await reactionRateLimiter.checkLimit(userId, POST_REACTION_RATE_LIMIT);
+      // #22036 — le seau se dépense ici et se REND dans la branche idempotente
+      // ci-dessous (rien n'a changé dans la base), borné par l'allocation de
+      // rejeu. Un geste REFUSÉ, lui, ne rend rien.
+      const budget = await spendReactionBudget({
+        limiter: reactionRateLimiter,
+        actorKey: userId,
+        budget: POST_REACTION_RATE_LIMIT,
+        replayAllowance: POST_REACTION_REPLAY_ALLOWANCE,
+      });
+      const rateLimitAllowed = budget.allowed;
       if (!rateLimitAllowed) {
         this.logger.warn('[PostReactionHandler] post:reaction-remove rate limit exceeded', { userId, postId: validated.postId });
         if (callback) callback({ success: false, error: 'Rate limit exceeded' });
@@ -344,6 +417,11 @@ export class PostReactionHandler {
       }
       const targetPostId = target.id;
 
+      /* AVANT la mutation (#20338), même raison que la pose : charge ABSOLUE,
+         fenêtre resserrée, aucun ordre promis (décision du 2026-11-27, #20414). Et c'est le
+         chemin où la moitié « auteur » de la loi compte le plus : retirer sa
+         réaction reste permis après un blocage. */
+      const separated = await this.socialEvents.activitySeparation(userId, target.authorId);
       const removed = await this.postReactionService.removeReaction({
         postId: targetPostId,
         userId,
@@ -365,6 +443,10 @@ export class PostReactionHandler {
         // que déclenche exactement le double-tap qu'un accusé idempotent existe
         // pour absorber. Les deux autres familles portaient la même, recopiée du
         // même endroit ; c'est la porte typée (`AckOf<…>`) qui les a nommées.
+        //
+        // #22036 — et le jeton se rend : rien n'a été retiré, donc rien n'a été
+        // écrit. Borné par l'allocation de rejeu.
+        await budget.rendre();
         if (callback) callback({ success: true });
         return;
       }
@@ -384,7 +466,7 @@ export class PostReactionHandler {
       };
       if (callback) callback(successResponse);
 
-      this.broadcastReactionChange(targetPostId, validated.emoji, 'remove', userId, updateEvent)
+      this.broadcastReactionChange(targetPostId, validated.emoji, 'remove', userId, updateEvent, separated)
         .catch(err => this.logger.error('post reaction:remove broadcast failed', err, { postId: targetPostId }));
 
       // Le symétrique du `createPostLikeNotification` du chemin d'ajout : la
@@ -441,7 +523,7 @@ export class PostReactionHandler {
       const userResult = getConnectedUser(userIdOrToken, this.connectedUsers);
       const userId = userResult?.realUserId || userIdOrToken;
 
-      const syncAllowed = await reactionRateLimiter.checkLimit(userId, POST_REACTION_RATE_LIMIT);
+      const syncAllowed = await reactionRateLimiter.checkLimit(userId, POST_ROOM_RATE_LIMIT);
       if (!syncAllowed) {
         if (callback) callback({ success: false, error: 'Rate limit exceeded' });
         return;
@@ -512,7 +594,7 @@ export class PostReactionHandler {
       const userResult = getConnectedUser(userIdOrToken, this.connectedUsers);
       const userId = userResult?.realUserId || userIdOrToken;
 
-      const joinAllowed = await reactionRateLimiter.checkLimit(userId, POST_REACTION_RATE_LIMIT);
+      const joinAllowed = await reactionRateLimiter.checkLimit(userId, POST_ROOM_RATE_LIMIT);
       if (!joinAllowed) {
         if (callback) callback({ success: false, error: 'Rate limit exceeded' });
         return;
@@ -540,7 +622,14 @@ export class PostReactionHandler {
       // #9584 — une republication simple a désormais SON fil : ses
       // `comment:*` partent vers SA room, ses réactions vers celle de
       // l'original. Le lecteur rejoint les deux.
-      await Promise.all(postRoomsOf(target).map((room) => socket.join(room)));
+      const rooms = postRoomsOf(target);
+      await Promise.all(rooms.map((room) => socket.join(room)));
+      // #7416 — rejugé APRÈS l'entrée : un accès fermé entre le premier verdict et
+      // le `join` a manqué le scan d'éviction, qui ne voyait pas encore ce socket.
+      if (!(await resolveConsumptionTarget(this.prisma, validated.postId, userId))) {
+        await Promise.all(rooms.map((room) => socket.leave(room)));
+        return callback?.({ success: false, error: 'Post not found' });
+      }
       callback?.({ success: true });
     } catch (error: unknown) {
       this.logger.error('Failed to join post room', error, { postId: (data as { postId?: string }).postId });
@@ -575,7 +664,7 @@ export class PostReactionHandler {
         return;
       }
 
-      const leaveAllowed = await reactionRateLimiter.checkLimit(userIdOrToken, POST_REACTION_RATE_LIMIT);
+      const leaveAllowed = await reactionRateLimiter.checkLimit(userIdOrToken, POST_ROOM_RATE_LIMIT);
       if (!leaveAllowed) {
         if (callback) callback({ success: false, error: 'Rate limit exceeded' });
         return;

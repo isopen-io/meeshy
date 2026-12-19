@@ -33,10 +33,17 @@ nonisolated enum ConversationListEndToEndTexts {
             conversationId: writtenFor,
             author: senderUserId == viewerId ? .reader : .peer(userId: senderUserId),
             composedAt: Date(timeIntervalSince1970: TimeInterval(content.sentAt) / 1000),
-            text: content.text ?? "",
-            language: content.language
+            text: content.sticker == nil ? content.text ?? "" : stickerPreview(content.text ?? ""),
+            language: content.sticker == nil ? content.language : nil
         )
         return candidate.reading(conversation)
+    }
+
+    /// Un sticker scellé s'annonce « Sticker », puis son texte de repli (#23431) : l'`alt` et les textes des
+    /// zones, le glyphe ou le titre — jamais une adresse d'actif. Le libellé n'est pas traduit sur l'appareil.
+    static func stickerPreview(_ fallback: String) -> String {
+        let label = String(localized: "attachment.sticker", defaultValue: "Sticker", bundle: .main)
+        return fallback.isEmpty ? label : label + " " + fallback
     }
 
     /// Les clairs déjà tenus qui sont encore à leur place.

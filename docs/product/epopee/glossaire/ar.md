@@ -83,7 +83,7 @@ Le ton : on tutoie, on écrit pour un enfant de 13 ans, une idée par phrase. La
 - **Les vingt états** : **شرارة** (clé `etincelle`), وميض، **صفاء** (clé `lumiere`)، بريق، شعاع، فجر، مذنّب، نجمة، كوكبة، مجرّة، puis سديم، نجم نابض، كوازار، مستعر أعظم، ماغنيتار، عنقود، عنقود فائق، الكون، اللانهاية، التفرد.
 - **L'épreuve** (الاختبار) : tous les dix niveaux, de 10 à 100, les aïeux demandent une épreuve. Tant qu'elle n'est pas réussie (« ما لم تجتزه »), la lumière attend.
 - **Le rang ouvre la lumière** : « ورتبتك تفتح نورك فوق المستوى 499 ».
-- **A** : « المستوى 34 »، « 3٬200 حتى المستوى 35 ».
+- **A** : « المستوى 34 »، « 3٬200 حتى المستوى 35 ». Lus à voix haute, le bandeau et l'anneau disent « نورك في المستوى 34 » (#19892).
 - **B** : « نورك يسطع في المستوى 34: 3٬200 حتى المستوى 35. »
 - **Bannis** : « لا يزال أمامك N قبل المستوى X » → « N حتى المستوى X » ; « مرحلة » → « اختبار » / « حالة » ; « الرقم القياسي للمستوى » → « ذروة نورك ».
 
@@ -106,7 +106,7 @@ Le ton : on tutoie, on écrit pour un enfant de 13 ans, une idée par phrase. La
 
 ### L'Héritage — الإرث (`game.treasury.*`, `game.meesh.*`, `game.mint.*`)
 
-- **Ce que c'est** : les pièces gardées pour la lignée (لسلالتك). **Frapper (سكّ) une Meesh façonne (يصوغ) une part de ta lumière dans une pièce numérotée** : ta lumière, donc ton niveau, baisse d'autant (« بقدره ») ; ce qui a été reçu reste reçu (« ما تلقّيته يبقى لك »).
+- **Ce que c'est** : les pièces gardées pour la lignée (لسلالتك). **Frapper (سكّ) une Meesh façonne (يصوغ) une part de ta lumière dans une pièce numérotée**, gardée pour toujours (« محفوظة إلى الأبد ») ; ton niveau suit la lumière qui te reste (« مستواك يتبع النور الباقي لك »), et **aucun texte ne présente cette baisse comme une perte** (#17394) ; ce qui a été reçu reste reçu (« ما تلقّيته يبقى لك »).
 - **La fiche des Meeshes** s'appelle « الإرث ». Le carnet des règles garde « Meesh » pour la pièce (`game.rules.concept.meesh.name`).
 - **Les contenants** (أوعية, inchangés) : كيس (1)، جراب (10)، صندوق صغير (50)، صندوق (100)، كنز (500)، احتياطي (1 000).
 - **Les éditions** : فضّية ; ذهبية (chaque centième) ; منشورية (chaque millième).

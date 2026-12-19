@@ -15,7 +15,7 @@ nonisolated public enum AudioPlayerChrome: String, Sendable, Equatable, CaseIter
     /// « … » tronquée — rien d'autre.
     case flatMinimal
     /// Bande nue ENRICHIE : + vitesse, pourcentage d'avancement,
-    /// glyphes/drapeaux de traduction, re-transcrire, transcription entière.
+    /// glyphes/drapeaux de traduction, transcription entière.
     case flatFocused
 }
 
@@ -25,7 +25,6 @@ nonisolated public struct AudioPlayerChromePlan: Equatable, Sendable {
     public let showsCardBackground: Bool
     public let showsRightChips: Bool
     public let showsLanguageStrip: Bool
-    public let showsRetranscribe: Bool
     public let showsTranscribeCTA: Bool
     public let rendersFlatTranscription: Bool
     /// `nil` = transcription entière (tenue élue et carte).
@@ -44,6 +43,59 @@ nonisolated public struct AudioPlayerChromePlan: Equatable, Sendable {
     /// `lineLimit` : le karaoké surligne des segments, borner la hauteur du
     /// bloc laisserait le surlignage courir hors champ.
     public let transcriptionWordLimit: Int?
+    /// #21889 — la note ne dit que son AVANCEMENT : le décompte du temps
+    /// restant, le pourcentage sous l'anneau et la durée totale. Ni
+    /// transcription, ni Transcrire, ni vitesse, ni langues. Le SDK ne sait
+    /// pas QUELLE note le demande (le talkie) : l'app le décide et passe
+    /// `progressOnly` au lecteur (SDK Purity).
+    public let showsOnlyProgress: Bool
+    /// Le fond et le bord de la carte (`playerBackground`). Distinct de
+    /// `showsCardBackground`, qui garde la MISE EN PAGE de la carte (ses
+    /// marges) : dans une bulle, le cadre de la bulle suffit (#21889), mais
+    /// le contenu garde ses marges. L'app décide via `framed`.
+    public let drawsFrame: Bool
+
+    /// Le bloc de transcription (texte, attente ou « Transcrire ») est rendu.
+    public var rendersTranscription: Bool { !showsOnlyProgress }
+
+    /// La puce de vitesse : la tenue la montre, ou la nature de l'audio
+    /// l'impose (fichier audio, #21179) — jamais dans une note d'avancement.
+    public func showsSpeedChip(forcesSpeed: Bool) -> Bool {
+        !showsOnlyProgress && (showsRightChips || forcesSpeed)
+    }
+
+    /// La même tenue réduite à l'avancement : son fond est gardé, tout le
+    /// reste se retire.
+    public func progressOnly() -> AudioPlayerChromePlan {
+        AudioPlayerChromePlan(
+            showsCardBackground: showsCardBackground,
+            showsRightChips: false,
+            showsLanguageStrip: false,
+            showsTranscribeCTA: false,
+            rendersFlatTranscription: rendersFlatTranscription,
+            flatTranscriptionLineLimit: flatTranscriptionLineLimit,
+            flatTranscriptionFollowsPlayback: flatTranscriptionFollowsPlayback,
+            transcriptionWordLimit: transcriptionWordLimit,
+            showsOnlyProgress: true,
+            drawsFrame: drawsFrame
+        )
+    }
+
+    /// La même tenue sans cadre à elle : ni fond, ni bord ; ses marges restent.
+    public func unframed() -> AudioPlayerChromePlan {
+        AudioPlayerChromePlan(
+            showsCardBackground: showsCardBackground,
+            showsRightChips: showsRightChips,
+            showsLanguageStrip: showsLanguageStrip,
+            showsTranscribeCTA: showsTranscribeCTA,
+            rendersFlatTranscription: rendersFlatTranscription,
+            flatTranscriptionLineLimit: flatTranscriptionLineLimit,
+            flatTranscriptionFollowsPlayback: flatTranscriptionFollowsPlayback,
+            transcriptionWordLimit: transcriptionWordLimit,
+            showsOnlyProgress: showsOnlyProgress,
+            drawsFrame: false
+        )
+    }
 
     /// La trentaine de mots — coupe de la RANGÉE PLATE seule.
     ///
@@ -59,22 +111,24 @@ nonisolated public struct AudioPlayerChromePlan: Equatable, Sendable {
         showsCardBackground: Bool,
         showsRightChips: Bool,
         showsLanguageStrip: Bool,
-        showsRetranscribe: Bool,
         showsTranscribeCTA: Bool,
         rendersFlatTranscription: Bool,
         flatTranscriptionLineLimit: Int?,
         flatTranscriptionFollowsPlayback: Bool = false,
-        transcriptionWordLimit: Int? = nil
+        transcriptionWordLimit: Int? = nil,
+        showsOnlyProgress: Bool = false,
+        drawsFrame: Bool? = nil
     ) {
         self.showsCardBackground = showsCardBackground
         self.showsRightChips = showsRightChips
         self.showsLanguageStrip = showsLanguageStrip
-        self.showsRetranscribe = showsRetranscribe
         self.showsTranscribeCTA = showsTranscribeCTA
         self.rendersFlatTranscription = rendersFlatTranscription
         self.flatTranscriptionLineLimit = flatTranscriptionLineLimit
         self.flatTranscriptionFollowsPlayback = flatTranscriptionFollowsPlayback
         self.transcriptionWordLimit = transcriptionWordLimit
+        self.showsOnlyProgress = showsOnlyProgress
+        self.drawsFrame = drawsFrame ?? showsCardBackground
     }
 
     public static func plan(for chrome: AudioPlayerChrome) -> AudioPlayerChromePlan {
@@ -84,7 +138,6 @@ nonisolated public struct AudioPlayerChromePlan: Equatable, Sendable {
                 showsCardBackground: true,
                 showsRightChips: true,
                 showsLanguageStrip: true,
-                showsRetranscribe: true,
                 showsTranscribeCTA: true,
                 rendersFlatTranscription: false,
                 flatTranscriptionLineLimit: nil
@@ -94,7 +147,6 @@ nonisolated public struct AudioPlayerChromePlan: Equatable, Sendable {
                 showsCardBackground: false,
                 showsRightChips: false,
                 showsLanguageStrip: false,
-                showsRetranscribe: false,
                 showsTranscribeCTA: false,
                 rendersFlatTranscription: true,
                 flatTranscriptionLineLimit: 2
@@ -104,7 +156,6 @@ nonisolated public struct AudioPlayerChromePlan: Equatable, Sendable {
                 showsCardBackground: false,
                 showsRightChips: true,
                 showsLanguageStrip: true,
-                showsRetranscribe: true,
                 showsTranscribeCTA: true,
                 rendersFlatTranscription: true,
                 flatTranscriptionLineLimit: nil,

@@ -3328,6 +3328,49 @@ final class ConversationListViewModelTests: XCTestCase {
                        "Two persists separated by > debounce window must each save")
     }
 
+    // MARK: - #18933 — l'instantané ne retire que ce que la liste a retiré
+
+    /// Une conversation née pendant l'absence, réhydratée par le moteur PENDANT
+    /// l'anti-rebond, n'est plus effacée du cache par l'instantané planifié
+    /// avant elle : le ViewModel retire, le moteur ajoute.
+    func test_schedulePersist_aRowTheEngineAddsDuringTheDebounce_staysInTheCache() async throws {
+        let store = await CacheCoordinator.shared.conversations
+        await store.invalidate(for: "list")
+        let shown = makeConversation(id: "conv-18933-shown")
+        try await store.save([shown], for: "list")
+        let (sut, _, _, _, _, _, _) = makeSUT()
+        sut.setConversations([shown])
+        sut.persistCallCount = 0
+
+        sut.schedulePersist(debounce: 0.05)
+        try await store.save([shown, makeConversation(id: "conv-18933-born")], for: "list")
+        await waitUntil { sut.persistCallCount == 1 }
+
+        let cached = await store.loadIgnoringExpiry(for: "list")?.items.map(\.id) ?? []
+        await store.invalidate(for: "list")
+        XCTAssertEqual(Set(cached), ["conv-18933-shown", "conv-18933-born"],
+                       "la ligne écrite par le moteur pendant l'attente reste dans le cache")
+    }
+
+    func test_schedulePersist_aRowTheListRemoved_leavesTheCache() async throws {
+        let store = await CacheCoordinator.shared.conversations
+        await store.invalidate(for: "list")
+        let kept = makeConversation(id: "conv-18933-kept")
+        let left = makeConversation(id: "conv-18933-left")
+        try await store.save([kept, left], for: "list")
+        let (sut, _, _, _, _, _, _) = makeSUT()
+        sut.setConversations([kept, left])
+        sut.persistCallCount = 0
+
+        let index = try XCTUnwrap(sut.conversations.firstIndex { $0.id == left.id })
+        sut.dropConversationLeftByMe(at: index)
+        await waitUntil { sut.persistCallCount == 1 }
+
+        let cached = await store.loadIgnoringExpiry(for: "list")?.items.map(\.id) ?? []
+        await store.invalidate(for: "list")
+        XCTAssertEqual(cached, ["conv-18933-kept"], "une ligne que la liste retire quitte aussi le cache")
+    }
+
     // MARK: - loadMore: cursor-based pagination
 
     func test_loadMore_initialFetch_setsCursorAndStateFromResponse() async {
@@ -3495,6 +3538,22 @@ final class ConversationListViewModelTests: XCTestCase {
         await sut.loadMore()
         XCTAssertEqual(conversationService.lastListPageCursor, nil,
                        "After pullToRefresh the cursor must reset so the next loadMore starts from the top")
+    }
+
+    func test_pullToRefresh_whenTheViewCancelsItsTask_goesToTheEndOfTheSync() async {
+        // #23313 : `.refreshable` annule sa tâche quand la liste se redessine ; le /sync complet doit aller au bout.
+        await CacheCoordinator.shared.conversations.invalidateAll()
+        let syncEngine = MockConversationSyncEngine()
+        syncEngine.fullSyncFailsWhenCancelled = true
+        let (sut, _, _, _, _, _, _) = makeSUT(syncEngine: syncEngine)
+
+        let pull = Task { await sut.pullToRefresh() }
+        pull.cancel()
+        await pull.value
+
+        XCTAssertEqual(syncEngine.fullSyncCallCount, 1)
+        XCTAssertFalse(syncEngine.fullSyncSawCancellation, "le /sync ne doit pas hériter de l'annulation de la vue")
+        XCTAssertFalse(sut.loadFailed, "un tirer-pour-rafraîchir annulé par la vue n'est pas un échec")
     }
 
     func test_pullToRefresh_preservesMediaCaches() async {
@@ -4451,12 +4510,9 @@ final class RelativeTimeFormatterShortTests: XCTestCase {
         RelativeTimeFormatter.shortString(for: now.addingTimeInterval(TimeInterval(-secondsAgo)), now: now)
     }
 
-    func test_label_underThirtySeconds_containsNoDigits() {
-        XCTAssertNil(label(secondsAgo: 0).rangeOfCharacter(from: .decimalDigits))
-        XCTAssertNil(label(secondsAgo: 29).rangeOfCharacter(from: .decimalDigits))
-    }
-
-    func test_label_seconds_betweenThirtyAndSixty() {
+    func test_label_seconds_fromOneToFiftyNine() {
+        XCTAssertTrue(label(secondsAgo: 0).hasPrefix("1"))
+        XCTAssertTrue(label(secondsAgo: 29).contains("29"))
         XCTAssertTrue(label(secondsAgo: 45).contains("45"))
     }
 
@@ -4478,16 +4534,18 @@ final class RelativeTimeFormatterShortTests: XCTestCase {
         XCTAssertTrue(label(secondsAgo: 604_799).contains("6"))
     }
 
-    func test_label_weeks_flooredFromSeconds() {
-        // The ladder caps weeks at the 30-day boundary (`RelativeTime.classify`:
-        // `days < 30 → weeks`, then months), so the week bucket spans 1–4 weeks.
-        // 7 days → 1 week ; 26 days → floors to 3 weeks (26/7). Beyond 29 days the
-        // label rolls into months and is covered by the months test below.
-        XCTAssertTrue(label(secondsAgo: 604_800).contains("1"))
-        XCTAssertTrue(label(secondsAgo: 86_400 * 26).contains("3"))
+    func test_label_weeks_runUntilThreeMonths() {
+        XCTAssertTrue(label(secondsAgo: 604_800).hasPrefix("1"))
+        XCTAssertTrue(label(secondsAgo: 86_400 * 26).hasPrefix("3"))
+        XCTAssertTrue(label(secondsAgo: 86_400 * 89).hasPrefix("12"))
     }
 
-    func test_label_futureDate_treatedAsNow() {
-        XCTAssertNil(label(secondsAgo: -30).rangeOfCharacter(from: .decimalDigits))
+    func test_label_monthsThenYears_keepANumber() {
+        XCTAssertTrue(label(secondsAgo: 86_400 * 364).hasPrefix("11"))
+        XCTAssertTrue(label(secondsAgo: 86_400 * 800).hasPrefix("2"))
+    }
+
+    func test_label_futureDate_readsOneSecond() {
+        XCTAssertTrue(label(secondsAgo: -30).hasPrefix("1"))
     }
 }

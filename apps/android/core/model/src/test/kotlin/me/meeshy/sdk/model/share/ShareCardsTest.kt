@@ -14,16 +14,18 @@ class ShareCardsTest {
     }
 
     @Test
-    fun `a post and a reel leave as the post link, the single address law of the feed`() {
-        assertThat(ShareCards.post("p1", "Mon post").messageText).isEqualTo("https://meeshy.me/feeds/post/p1")
-        assertThat(ShareCards.reel("r1", "Mon réel").url).isEqualTo("https://meeshy.me/feeds/post/r1")
+    fun `a post and a reel each leave at the canonical address of their kind`() {
+        assertThat(ShareCards.post("p1", "Mon post").messageText).isEqualTo("https://meeshy.me/post/p1")
+        assertThat(ShareCards.post("p1", "Mon post").url).isEqualTo("https://meeshy.me/post/p1")
+        assertThat(ShareCards.reel("r1", "Mon réel").url).isEqualTo("https://meeshy.me/reel/r1")
+        assertThat(ShareCards.reel("r1", "Mon réel").messageText).isEqualTo("https://meeshy.me/reel/r1")
         assertThat(ShareCards.reel("r1", "Mon réel").kind).isEqualTo(ShareCardKind.REEL)
     }
 
     @Test
     fun `a post leaves as its sentence like a story, and its tracked link replaces the address inside it`() {
-        val card = ShareCards.post("p1", "Mon post", messageText = "🔗 Publication de Léa : https://meeshy.me/feeds/post/p1")
-        assertThat(card.messageText).isEqualTo("🔗 Publication de Léa : https://meeshy.me/feeds/post/p1")
+        val card = ShareCards.post("p1", "Mon post", messageText = "🔗 Publication de Léa : https://meeshy.me/post/p1")
+        assertThat(card.messageText).isEqualTo("🔗 Publication de Léa : https://meeshy.me/post/p1")
         assertThat(TrackedShareCard.withLink(card, "https://meeshy.me/l/abc").messageText).isEqualTo("🔗 Publication de Léa : https://meeshy.me/l/abc")
     }
 
@@ -38,5 +40,16 @@ class ShareCardsTest {
         val built = ShareOutgoingBuilder.build(ShareSubject.Card(card), emptySet(), caption = "à suivre", chosenDurationSeconds = null)
         assertThat((built as ShareOutgoingResult.Ready).messages.map { it.content })
             .containsExactly("à suivre\nProfil de Léa : https://meeshy.me/u/lea")
+    }
+
+    @Test
+    fun `the card of a content in a conversation leaves for the send sheet with its genre, address and sentence`() {
+        val reel = ShareCards.content(me.meeshy.sdk.model.PostType.REEL, "r1", "Matin", authorId = "u1", url = "https://meeshy.me/reel/r1", messageText = "🔗 Réel de Léa : https://meeshy.me/reel/r1")
+        assertThat(reel.kind).isEqualTo(ShareCardKind.REEL)
+        assertThat(reel.url).isEqualTo("https://meeshy.me/reel/r1")
+        assertThat(reel.messageText).isEqualTo("🔗 Réel de Léa : https://meeshy.me/reel/r1")
+        assertThat(ShareCards.content(me.meeshy.sdk.model.PostType.STORY, "s1", "", null, "https://meeshy.me/story/s1", "x").kind).isEqualTo(ShareCardKind.STORY)
+        assertThat(ShareCards.content(me.meeshy.sdk.model.PostType.STATUS, "m1", "", null, "https://meeshy.me/mood/m1", "x").kind).isEqualTo(ShareCardKind.POST)
+        assertThat(ShareCards.content(me.meeshy.sdk.model.PostType.POST, "p1", "", null, "https://meeshy.me/post/p1", "x").kind).isEqualTo(ShareCardKind.POST)
     }
 }

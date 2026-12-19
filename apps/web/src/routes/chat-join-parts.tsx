@@ -1,4 +1,8 @@
-import { useState } from 'react';
+import { MeeshySkeleton } from '@/components/kit/meeshy-skeleton';
+import { ENTITY_BANNER_LAW } from '@meeshy/shared/utils/entity-banner';
+import { entityBannerBox } from '@/lib/view/entity-banner';
+import '@/styles/link-page-motion.css';
+import { useId, useState } from 'react';
 import { colorForName } from '@meeshy/shared/utils/conversation-colors';
 
 import { Avatar } from '@/components/avatar';
@@ -52,7 +56,7 @@ export const INVITE_CARD_STYLE = {
  * claire, celle que mesurent les gates (`contrast.mjs` ne lit que la couleur). */
 export const INVITE_ACTION_BACKGROUND = 'linear-gradient(135deg, var(--ios-indigo-600), color-mix(in srgb, var(--ios-purple-600) 75%, var(--color-media-backdrop)))';
 export const INVITE_ACTION_FLOOR = 'var(--ios-indigo-600)';
-export const INVITE_OUTLINE_BUTTON = `flex items-center justify-center gap-2 rounded-field px-4 text-body font-bold focus-visible:outline-2 focus-visible:outline-offset-2 ${SECTION_BRAND_INK}`;
+export const INVITE_OUTLINE_BUTTON = `btn-press flex items-center justify-center gap-2 rounded-field px-4 text-body font-bold focus-visible:outline-2 focus-visible:outline-offset-2 ${SECTION_BRAND_INK}`;
 export const INVITE_OUTLINE_STYLE = {
   minHeight: 46,
   backgroundColor: 'var(--color-ios-card)',
@@ -179,14 +183,18 @@ export function InviterBlock({ language, invitation }: { readonly language: Inte
 /** Le logo du groupe — son image, sinon ses initiales sur le dégradé de la marque. */
 /** Le logo du groupe — son image tant qu'elle se CHARGE ; absente, vide ou en
  * échec, les initiales sur le dégradé de la marque (jamais un carré vide). */
+/** Le logo mord sur la bannière de ce que la loi dit d'un avatar : la moitié de son empreinte, à ses deux tailles. */
+const LOGO_BITE = `calc(var(--invite-logo) * -${ENTITY_BANNER_LAW.avatar.bite})`;
+
 function GroupLogo({ language, title, avatar }: { readonly language: InterfaceLanguage; readonly title: string; readonly avatar: string | null }) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const shown = avatar !== null && avatar !== failedSrc ? avatar : null;
   return (
     <span
       data-invite-logo
-      className="relative -mt-[34px] grid size-[76px] shrink-0 place-items-center overflow-hidden rounded-field-ios md:-mt-10 md:size-[88px] md:rounded-sheet"
+      className="relative grid size-[var(--invite-logo)] shrink-0 place-items-center overflow-hidden rounded-field-ios [--invite-logo:76px] md:rounded-sheet md:[--invite-logo:88px]"
       style={{
+        marginTop: LOGO_BITE,
         border: '4px solid var(--color-ios-card)',
         background: 'linear-gradient(135deg, var(--ios-indigo-800), var(--ios-indigo-500))',
         boxShadow: '0 8px 20px color-mix(in srgb, var(--ios-indigo-900) 25%, transparent)',
@@ -236,7 +244,7 @@ export function GroupCard({
       className="overflow-hidden rounded-[28px]"
       style={{ backgroundColor: 'var(--color-ios-card)', boxShadow: '0 18px 40px color-mix(in srgb, var(--ios-indigo-600) 16%, transparent)' }}
     >
-      <div data-invite-banner={group.banner === null ? 'gradient' : 'image'} className="relative h-[132px] md:h-[150px]" style={{ background: BANNER_GRADIENT }}>
+      <div data-invite-banner={group.banner === null ? 'gradient' : 'image'} className="relative" style={{ ...entityBannerBox('card'), background: BANNER_GRADIENT }}>
         {group.banner === null ? null : <img src={attachmentSrc(group.banner)} alt="" className="absolute inset-0 size-full object-cover" />}
       </div>
       {/* Le logo MORD sur la bannière ; le nom, lui, commence SOUS elle — un nom
@@ -260,76 +268,134 @@ export function GroupCard({
             {group.description}
           </p>
         )}
-        <div className="grid gap-2.5 md:flex md:items-center">
-          <p
-            data-invite-url
-            className={`flex min-w-0 items-center gap-2.5 rounded-field px-3.5 md:flex-1 ${SECTION_BRAND_INK}`}
-            style={{ minHeight: 48, backgroundColor: 'color-mix(in srgb, var(--ios-indigo-500) 12%, var(--color-ios-card))' }}
-          >
-            <span aria-hidden="true" className="shrink-0">
-              <Glyph name="linkSimple" size={18} />
-            </span>
-            <span className="sr-only">{translateInvite(language, 'invite.link.label')}</span>
-            <span dir="ltr" className="min-w-0 truncate font-mono text-body" style={{ color: INK }}>
-              {displayUrlOf(url)}
-            </span>
-          </p>
-          <div className="grid grid-cols-2 gap-2.5 md:flex">
-            <button type="button" data-invite-copy onClick={onCopy} className={INVITE_OUTLINE_BUTTON} style={INVITE_OUTLINE_STYLE}>
-              <span aria-hidden="true">{copied ? <Glyph name="check" size={17} /> : <GlyphSvg glyph={LINKS_GLYPHS.copy} size={17} />}</span>
-              {translateInvite(language, copied ? 'invite.link.copied' : 'invite.link.copy')}
-            </button>
-            <button type="button" data-invite-reshare onClick={onReshare} className={INVITE_OUTLINE_BUTTON} style={INVITE_OUTLINE_STYLE}>
-              <span aria-hidden="true">
-                <GlyphSvg glyph={LINKS_GLYPHS.export} size={17} />
-              </span>
-              {translateInvite(language, 'invite.link.reshare')}
-            </button>
-          </div>
-        </div>
+        <LinkRow language={language} url={url} copied={copied} onCopy={onCopy} onReshare={onReshare} />
       </div>
     </section>
   );
 }
 
-function FigureTile({ figure, value, label }: { readonly figure: string; readonly value: string; readonly label: string }) {
+/**
+ * LE LIEN ET SES DEUX GESTES, RANGÉS DERRIÈRE « PLUS » (épure #18361, règle 6) : l'invité vient d'ouvrir ce lien, il ne
+ * lui sert pas à l'arrivée — mais il reste atteignable (Copier, Repartager), d'un toucher.
+ */
+function LinkRow({
+  language,
+  url,
+  copied,
+  onCopy,
+  onReshare,
+}: {
+  readonly language: InterfaceLanguage;
+  readonly url: string;
+  readonly copied: boolean;
+  readonly onCopy: () => void;
+  readonly onReshare: () => void;
+}) {
+  const [opened, setOpened] = useState(false);
+  const rowId = useId();
   return (
-    <li data-invite-figure={figure} className="grid gap-0.5 rounded-hero p-4 md:p-5" style={INVITE_CARD_STYLE}>
-      <strong className="text-screen font-extrabold tracking-tight" style={{ color: INK }}>
-        {value}
-      </strong>
-      <span className="text-body font-semibold" style={{ color: INK_2 }}>
-        {label}
-      </span>
-    </li>
+    <div className="grid gap-2.5">
+      <button
+        type="button"
+        data-invite-more
+        aria-expanded={opened}
+        aria-controls={rowId}
+        onClick={() => setOpened((v) => !v)}
+        className={`${INVITE_OUTLINE_BUTTON} btn-press justify-self-start`}
+        style={{ ...INVITE_OUTLINE_STYLE, minHeight: 44 }}
+      >
+        <MoreLabel language={language} context={translateInvite(language, 'invite.link.label')} />
+      </button>
+      {opened ? (
+        <div id={rowId} className="grid gap-2.5 md:flex md:items-center">
+            <p
+              data-invite-url
+              className={`flex min-w-0 items-center gap-2.5 rounded-field px-3.5 md:flex-1 ${SECTION_BRAND_INK}`}
+              style={{ minHeight: 48, backgroundColor: 'color-mix(in srgb, var(--ios-indigo-500) 12%, var(--color-ios-card))' }}
+            >
+              <span aria-hidden="true" className="shrink-0">
+                <Glyph name="linkSimple" size={18} />
+              </span>
+              <span className="sr-only">{translateInvite(language, 'invite.link.label')}</span>
+              <span dir="ltr" className="min-w-0 truncate font-mono text-body" style={{ color: INK }}>
+                {displayUrlOf(url)}
+              </span>
+            </p>
+            <div className="grid grid-cols-2 gap-2.5 md:flex">
+              <button type="button" data-invite-copy onClick={onCopy} className={INVITE_OUTLINE_BUTTON} style={INVITE_OUTLINE_STYLE}>
+                <span aria-hidden="true">{copied ? <Glyph name="check" size={17} /> : <GlyphSvg glyph={LINKS_GLYPHS.copy} size={17} />}</span>
+                {translateInvite(language, copied ? 'invite.link.copied' : 'invite.link.copy')}
+              </button>
+              <button type="button" data-invite-reshare onClick={onReshare} className={INVITE_OUTLINE_BUTTON} style={INVITE_OUTLINE_STYLE}>
+                <span aria-hidden="true">
+                  <GlyphSvg glyph={LINKS_GLYPHS.export} size={17} />
+                </span>
+                {translateInvite(language, 'invite.link.reshare')}
+              </button>
+            </div>
+          </div>
+      ) : null}
+    </div>
   );
 }
 
-/** c. Les chiffres sans identité — personnes, langues parlées, et leur barre. */
+/**
+ * « Plus » VU, et ce qu'il ouvre ENTENDU : la page en porte deux, que le lecteur d'écran doit distinguer sans
+ * contredire le libellé visible (le nom commence par « Plus », WCAG 2.5.3).
+ */
+function MoreLabel({ language, context }: { readonly language: InterfaceLanguage; readonly context: string }) {
+  return (
+    <>
+      <span>{translateInvite(language, 'invite.more')}</span>
+      <span className="sr-only"> — {context}</span>
+    </>
+  );
+}
+
+/**
+ * c. Les chiffres sans identité — UNE ligne (« 248 personnes · 6 langues parlées »), et la ventilation par langue
+ * derrière « Plus » (épure #18361, règles 5 et 6) : la barre n'est pas à l'arrivée, elle reste atteignable.
+ */
 export function InvitationFigures({ language, invitation }: { readonly language: InterfaceLanguage; readonly invitation: LinkInvitation }) {
+  const [opened, setOpened] = useState(false);
+  const sharesId = useId();
   const { people, languages } = invitation.stats;
   if (people === null && languages.length === 0) return null;
   const format = new Intl.NumberFormat(language);
   const shares = languageSharesOf(languages);
+  const line = [
+    people === null ? null : `${format.format(people)} ${translateInvite(language, plural(people, 'invite.stats.people.one', 'invite.stats.people.other'))}`,
+    languages.length === 0 ? null : `${format.format(languages.length)} ${translateInvite(language, plural(languages.length, 'invite.stats.languages.one', 'invite.stats.languages.other'))}`,
+  ]
+    .filter((part): part is string => part !== null)
+    .join(' · ');
   return (
     <section aria-label={translateInvite(language, 'invite.stats.spoken')} data-invite-figures className="grid gap-2.5">
-      <ul className="grid grid-cols-2 gap-2.5">
-        {people === null ? null : (
-          <FigureTile figure="people" value={format.format(people)} label={translateInvite(language, plural(people, 'invite.stats.people.one', 'invite.stats.people.other'))} />
+      <div className="flex items-center justify-between gap-2">
+        <p data-invite-figures-line className="text-body font-semibold" style={{ color: INK_2 }}>
+          {line}
+        </p>
+        {shares.length === 0 ? null : (
+          <button
+            type="button"
+            data-invite-figures-more
+            aria-expanded={opened}
+            aria-controls={sharesId}
+            onClick={() => setOpened((v) => !v)}
+            className="btn-press min-h-11 shrink-0 rounded-chip px-3 text-title font-semibold"
+            style={{ color: 'var(--color-ios-brand)' }}
+          >
+            <span className="inline-flex items-center gap-1">
+              <MoreLabel language={language} context={translateInvite(language, 'invite.stats.spoken')} />
+              <span aria-hidden="true" data-invite-figures-chevron className="link-chevron inline-grid">
+                <Glyph name="caretDown" size={14} />
+              </span>
+            </span>
+          </button>
         )}
-        {languages.length === 0 ? null : (
-          <FigureTile
-            figure="languages"
-            value={format.format(languages.length)}
-            label={translateInvite(language, plural(languages.length, 'invite.stats.languages.one', 'invite.stats.languages.other'))}
-          />
-        )}
-      </ul>
+      </div>
       {shares.length === 0 ? null : (
-        <div className="grid gap-3 rounded-hero p-4 md:p-5" style={INVITE_CARD_STYLE}>
-          <h2 className={`${SECTION_TITLE} ${SECTION_BRAND_INK}`}>
-            {translateInvite(language, 'invite.stats.spoken')}
-          </h2>
+        <div id={sharesId} hidden={!opened} data-open={opened ? '' : undefined} className="link-reveal grid gap-3 rounded-hero p-4 md:p-5" style={INVITE_CARD_STYLE}>
           <LanguageShareBar language={language} shares={shares} compose={(name, percent) => translateInvite(language, 'invite.stats.share', { language: name, percent })} />
         </div>
       )}
@@ -425,8 +491,8 @@ export function RightsCard({ language, invitation, now }: { readonly language: I
 export function InvitationPending({ language }: { readonly language: InterfaceLanguage }) {
   return (
     <div aria-busy="true" data-invite-pending className="grid w-full gap-4">
-      <span aria-hidden="true" className="block h-16 rounded-hero" style={{ backgroundColor: 'var(--color-ios-card)' }} />
-      <span aria-hidden="true" className="block h-72 rounded-[28px]" style={{ backgroundColor: 'var(--color-ios-card)' }} />
+      <MeeshySkeleton shape={{ kind: 'ticket', height: 64, cut: 0 }} />
+      <MeeshySkeleton shape={{ kind: 'ticket', height: 288, cut: 0 }} />
       <p className="text-center text-body" style={{ color: INK_2 }}>
         {translateInvite(language, 'invite.loading')}
       </p>

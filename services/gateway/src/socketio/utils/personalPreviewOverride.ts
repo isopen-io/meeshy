@@ -7,6 +7,7 @@ import {
 } from '../../services/personalHistoryFilter';
 import { applyHistoryFloor } from '../../services/historyFloor';
 import { withoutCaptureNotices } from '../../services/messaging/captureNoticeVisibility';
+import { scanMessageMasking } from '../../services/personalMessageMasking';
 
 /**
  * L'aperçu de ligne de liste POUSSÉ, rendu au masquage personnel de chaque
@@ -115,29 +116,31 @@ export async function resolvePersonalPreviewOverrides<M>(
     reader.historyFloor != null && latest.createdAt < reader.historyFloor;
   const ids = [...new Set(readers.map((reader) => reader.userId).filter(isString))];
 
-  try {
-    const [deletions, cutoffs] = ids.length === 0
-      ? [[], []]
-      : await Promise.all([
-          prisma.userMessageDeletion.findMany({
-            where: { messageId: latest.id, userId: { in: ids } },
-            select: { userId: true },
-          }),
-          prisma.userConversationPreferences.findMany({
-            // `applyPersonalHistoryHiding` rend visible un message écrit À
-            // l'instant du seuil (`createdAt: { gte: cutoff }`), donc masqué ⟺
-            // `createdAt < clearHistoryBefore` ⟺ `clearHistoryBefore > createdAt`.
-            // La borne est stricte des deux côtés : la même, énoncée à l'envers.
-            where: {
-              conversationId,
-              userId: { in: ids },
-              clearHistoryBefore: { gt: latest.createdAt },
-            },
-            select: { userId: true },
-          }),
-        ]);
+  // #20986 — la SONDE est partagée (`services/personalMessageMasking.ts`).
+  //
+  // Elle vivait ici, en ligne, et l'extrait d'une réaction — même ligne de
+  // liste, même room personnelle, même paire de tables — n'appliquait aucune de
+  // ces deux lois. Une loi écrite en ligne chez un consommateur n'est pas une
+  // loi du dépôt : c'est une loi de ce consommateur.
+  //
+  // L'arbitrage d'une lecture tombée ne change PAS ici, et c'est la raison pour
+  // laquelle la sonde rend un verdict au lieu de décider : ce site dégrade en
+  // OUVERT (carte vide ⇒ aperçu global pour tout le monde, l'état d'avant ce
+  // module), quand l'extrait d'une réaction dégrade en FERMÉ. Faire disparaître
+  // la ligne de liste de toute une conversation parce qu'une table de
+  // préférences est illisible serait un dégât bien plus grand que l'aperçu
+  // qu'on rate ; se taire sur « Alice a réagi ❤️ » ne coûte presque rien.
+  const scan = await scanMessageMasking(prisma, { conversationId, message: latest, userIds: ids });
+  if (!scan.complete) {
+    logger.warn('[personalPreviewOverride] hiding probe failed, pushing the global preview', {
+      conversationId,
+      error: scan.cause instanceof Error ? scan.cause.message : String(scan.cause),
+    });
+    return new Map();
+  }
 
-    const hidingUsers = new Set([...deletions, ...cutoffs].map((row) => row.userId));
+  try {
+    const hidingUsers = scan.hiddenFor;
     const affected = readers.filter(
       (reader) => belowFloor(reader) || (reader.userId !== null && hidingUsers.has(reader.userId)),
     );

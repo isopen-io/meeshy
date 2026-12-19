@@ -40,24 +40,22 @@ extension CallManager {
         }
 
         guard reportToCallKit else {
-            HapticFeedback.light()
             return
         }
 
-        // CALL-FIX 2026-06-06 (macOS) — `CXSetMutedCallAction` fails on iOS-app-on-Mac
+        // CALL-FIX (macOS) — `CXSetMutedCallAction` fails on iOS-app-on-Mac
         // (CallKit requesttransaction error 4) and the rollback below then UNDOES the
         // mute → the mute button never sticks. On Mac the WebRTC track toggle above IS
         // the mute (no CallKit system UI), so short-circuit before the transaction.
         guard let uuid = activeCallUUID, callUsesCallKit else {
             // No CallKit (Mac / foreground in-app call) — the WebRTC track toggle
             // above IS the mute; skip CXSetMutedCallAction (it fails + rolls back).
-            HapticFeedback.light()
             return
         }
         let muteAction = CXSetMutedCallAction(call: uuid, muted: isMuted)
         callController.request(CXTransaction(action: muteAction)) { error in
             if let error {
-                // CALL-FIX 2026-06-06 — do NOT roll back the WebRTC mute when CallKit
+                // CALL-FIX — do NOT roll back the WebRTC mute when CallKit
                 // refuses the transaction (CXSetMutedCallAction error 4). The WebRTC
                 // track toggle above IS the real mute; the old rollback UN-muted the
                 // user against their intent ("impossible de mute — ça fall back").
@@ -66,8 +64,6 @@ extension CallManager {
                 Logger.calls.error("CallKit mute transaction failed (keeping WebRTC mute): \(error.localizedDescription)")
             }
         }
-
-        HapticFeedback.light()
     }
 
     func toggleSpeaker() {
@@ -75,7 +71,6 @@ extension CallManager {
         // under Bluetooth). #8735 — the route applies OFF the main thread.
         let previousSpeaker = isSpeaker
         isSpeaker.toggle()
-        HapticFeedback.light()
         let intended = isSpeaker
         audio.applySpeakerRouteOffMain { [weak self] applied in
             guard let self, !applied, self.isSpeaker == intended else { return }

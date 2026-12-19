@@ -41,6 +41,18 @@ interface TokenStore {
      * (#14079). The active account is never overwritten this way.
      */
     fun keepDormant(userId: String, tokens: AccountTokens) = Unit
+
+    /**
+     * #21245 — quitte le compte actif SANS effacer ses jetons : sa session s'endort et se reprendra sans mot de passe
+     * ([activate]). Un magasin sans coffre par compte n'endort rien : il efface, comme [clear].
+     */
+    fun detach() = clear()
+
+    /** Rend [userId] actif sur la session qu'il garde ; `false` (et rien ne change) quand il n'en garde aucune. */
+    fun activate(userId: String): Boolean = false
+
+    /** Ferme la session endormie de [userId] (sept sessions gardées au plus) ; le compte actif n'est jamais touché. */
+    fun forgetDormant(userId: String) = Unit
 }
 
 /** Volatile token store — for tests and previews. */
@@ -65,6 +77,29 @@ class InMemoryTokenStore(
     override fun keepDormant(userId: String, tokens: AccountTokens) {
         if (userId == this.userId || tokens.isEmpty) return
         dormant = dormant + (userId to tokens)
+    }
+
+    override fun detach() {
+        val leaving = userId
+        val tokens = AccountTokens(jwt, sessionToken)
+        if (leaving != null && !tokens.isEmpty) dormant = dormant + (leaving to tokens)
+        jwt = null
+        sessionToken = null
+        userId = null
+    }
+
+    override fun activate(userId: String): Boolean {
+        val tokens = dormant[userId] ?: return false
+        if (this.userId != null) detach()
+        dormant = dormant - userId
+        this.userId = userId
+        jwt = tokens.jwt
+        sessionToken = tokens.sessionToken
+        return true
+    }
+
+    override fun forgetDormant(userId: String) {
+        if (userId != this.userId) dormant = dormant - userId
     }
 
     override fun clear() {

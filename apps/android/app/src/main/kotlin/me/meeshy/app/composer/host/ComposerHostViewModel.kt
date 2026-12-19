@@ -43,6 +43,7 @@ class ComposerHostViewModel @Inject constructor(
         id = saved.get<String>(ComposerHostRoute.ID_ARG),
         sub = saved.get<String>(ComposerHostRoute.SUB_ARG),
         seed = saved.get<String>(ComposerHostRoute.SEED_ARG),
+        community = saved.get<String>(ComposerHostRoute.COMMUNITY_ARG),
     )
 
     private val _state = MutableStateFlow(ComposerHostState.open(ComposerIntent(door.origin, opening = door.origin.sceneOpening)))

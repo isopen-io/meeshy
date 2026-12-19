@@ -14,6 +14,7 @@ import logging
 import tempfile
 import uuid
 import os
+import re
 from pathlib import Path
 from typing import Dict, Any, Optional, List
 from dataclasses import dataclass, asdict
@@ -31,6 +32,40 @@ MIN_PROFILE_AUDIO_DURATION_MS = 10000
 
 # Minimum similarity threshold for profile updates
 UPDATE_SIMILARITY_THRESHOLD = 0.80
+
+ACCEPTED_AUDIO_FORMATS = frozenset({
+    'wav', 'wave', 'x-wav',
+    'mp3', 'mpeg', 'mpga',
+    'ogg', 'oga', 'opus',
+    'webm', 'weba',
+    'm4a', 'x-m4a', 'mp4', 'aac',
+    'flac', 'caf', '3gp', '3gpp', 'amr',
+})
+
+UNSUPPORTED_AUDIO_FORMAT_ERROR = 'Unsupported audio format'
+
+INVALID_USER_ID_ERROR = 'Invalid user_id'
+
+INVALID_BASE64_AUDIO_ERROR = 'Invalid base64 audio data'
+
+VOICE_PROFILE_ANALYZE_FAILED = 'Voice profile analysis failed'
+
+VOICE_PROFILE_VERIFY_FAILED = 'Voice profile verification failed'
+
+FINGERPRINT_COMPARE_FAILED = 'Fingerprint comparison failed'
+
+OBJECT_ID_PATTERN = re.compile(r'[0-9a-fA-F]{24}')
+
+
+def is_object_id(user_id: Any) -> bool:
+    return isinstance(user_id, str) and OBJECT_ID_PATTERN.fullmatch(user_id) is not None
+
+
+def normalized_audio_extension(audio_format: Any) -> Optional[str]:
+    if not isinstance(audio_format, str):
+        return None
+    extension = audio_format.lower()
+    return extension if extension in ACCEPTED_AUDIO_FORMATS else None
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -145,6 +180,15 @@ class VoiceProfileHandler:
             'ar': "مرحبا، هذه معاينة لصوتي المستنسخ."
         }
 
+    def _temp_audio_path(self, prefix: str, audio_format: Any) -> Optional[Path]:
+        extension = normalized_audio_extension(audio_format)
+        if extension is None:
+            return None
+        candidate = self.temp_dir / f"{prefix}{uuid.uuid4().hex}.{extension}"
+        if candidate.resolve().parent != self.temp_dir.resolve():
+            return None
+        return candidate
+
     def is_voice_profile_request(self, message_type: str) -> bool:
         """Check if message type is a voice profile request"""
         return message_type in [
@@ -222,6 +266,13 @@ class VoiceProfileHandler:
                 error='user_id is required'
             ).to_dict()
 
+        if not is_object_id(user_id):
+            return VoiceProfileAnalysisResult(
+                success=False,
+                user_id='',
+                error=INVALID_USER_ID_ERROR
+            ).to_dict()
+
         if not self.voice_clone_service:
             return VoiceProfileAnalysisResult(
                 success=False,
@@ -241,19 +292,25 @@ class VoiceProfileHandler:
                     error='audio_data is required'
                 ).to_dict()
 
+            temp_file = self._temp_audio_path('profile_', audio_format)
+            if temp_file is None:
+                return VoiceProfileAnalysisResult(
+                    success=False,
+                    user_id=user_id,
+                    error=UNSUPPORTED_AUDIO_FORMAT_ERROR
+                ).to_dict()
+
             # Decode base64 audio
             import base64
             try:
                 audio_bytes = base64.b64decode(audio_data)
-            except Exception as e:
+            except Exception:
                 return VoiceProfileAnalysisResult(
                     success=False,
                     user_id=user_id,
-                    error=f'Invalid base64 audio data: {e}'
+                    error=INVALID_BASE64_AUDIO_ERROR
                 ).to_dict()
 
-            # Save to temp file
-            temp_file = self.temp_dir / f"{user_id}_{uuid.uuid4().hex}.{audio_format}"
             with open(temp_file, 'wb') as f:
                 f.write(audio_bytes)
 
@@ -350,7 +407,7 @@ class VoiceProfileHandler:
                                 processing_time_ms=transcription_result.processing_time_ms
                             ).to_dict()
                     except Exception as e:
-                        logger.warning(f"Failed to transcribe audio for profile: {e}")
+                        logger.warning(f"Failed to transcribe audio for profile: {type(e).__name__}")
                         # Don't fail the whole operation if transcription fails
 
                 # ═══════════════════════════════════════════════════════════════
@@ -382,7 +439,7 @@ class VoiceProfileHandler:
                             logger.info(f"[VOICE_PROFILE] ✅ Generated {len(voice_previews)} voice previews")
 
                     except Exception as e:
-                        logger.error(f"[VOICE_PROFILE] Failed to generate voice previews: {e}")
+                        logger.error(f"[VOICE_PROFILE] Failed to generate voice previews: {type(e).__name__}")
                         # Don't fail the whole operation if preview generation fails
 
                 return VoiceProfileAnalysisResult(
@@ -408,13 +465,11 @@ class VoiceProfileHandler:
                     temp_file.unlink()
 
         except Exception as e:
-            logger.error(f"Error analyzing voice profile: {e}")
-            import traceback
-            logger.error(traceback.format_exc())
+            logger.error(f"Error analyzing voice profile: {type(e).__name__}")
             return VoiceProfileAnalysisResult(
                 success=False,
                 user_id=user_id,
-                error=str(e)
+                error=VOICE_PROFILE_ANALYZE_FAILED
             ).to_dict()
 
     async def handle_verify(self, request_data: Dict[str, Any]) -> Dict[str, Any]:
@@ -450,6 +505,13 @@ class VoiceProfileHandler:
                 error='user_id is required'
             ).to_dict()
 
+        if not is_object_id(user_id):
+            return VoiceProfileVerifyResult(
+                success=False,
+                user_id='',
+                error=INVALID_USER_ID_ERROR
+            ).to_dict()
+
         existing_fingerprint = request_data.get('existing_fingerprint')
         if not existing_fingerprint:
             return VoiceProfileVerifyResult(
@@ -470,10 +532,17 @@ class VoiceProfileHandler:
                     error='audio_data is required'
                 ).to_dict()
 
+            temp_file = self._temp_audio_path('verify_', audio_format)
+            if temp_file is None:
+                return VoiceProfileVerifyResult(
+                    success=False,
+                    user_id=user_id,
+                    error=UNSUPPORTED_AUDIO_FORMAT_ERROR
+                ).to_dict()
+
             import base64
             audio_bytes = base64.b64decode(audio_data)
 
-            temp_file = self.temp_dir / f"verify_{user_id}_{uuid.uuid4().hex}.{audio_format}"
             with open(temp_file, 'wb') as f:
                 f.write(audio_bytes)
 
@@ -493,11 +562,11 @@ class VoiceProfileHandler:
                     temp_file.unlink()
 
         except Exception as e:
-            logger.error(f"Error verifying voice profile: {e}")
+            logger.error(f"Error verifying voice profile: {type(e).__name__}")
             return VoiceProfileVerifyResult(
                 success=False,
                 user_id=user_id,
-                error=str(e)
+                error=VOICE_PROFILE_VERIFY_FAILED
             ).to_dict()
 
     async def handle_compare(self, request_data: Dict[str, Any]) -> Dict[str, Any]:
@@ -548,10 +617,10 @@ class VoiceProfileHandler:
             }
 
         except Exception as e:
-            logger.error(f"Error comparing fingerprints: {e}")
+            logger.error(f"Error comparing fingerprints: {type(e).__name__}")
             return {
                 'success': False,
-                'error': str(e)
+                'error': FINGERPRINT_COMPARE_FAILED
             }
 
     async def _generate_voice_previews(
@@ -607,7 +676,7 @@ class VoiceProfileHandler:
                             )
                             preview_text = translation_result.get('translated_text', self.default_preview_texts.get(target_lang, ''))
                         except Exception as e:
-                            logger.warning(f"[VOICE_PREVIEW] Translation failed for {target_lang}: {e}")
+                            logger.warning(f"[VOICE_PREVIEW] Translation failed for {target_lang}: {type(e).__name__}")
                             preview_text = self.default_preview_texts.get(target_lang, self.default_preview_texts['en'])
                     else:
                         # Use default preview text
@@ -687,7 +756,7 @@ class VoiceProfileHandler:
                     logger.info(f"[VOICE_PREVIEW] ✅ Generated preview for {target_lang}")
 
             except Exception as e:
-                logger.error(f"[VOICE_PREVIEW] Error generating preview for {target_lang}: {e}")
+                logger.error(f"[VOICE_PREVIEW] Error generating preview for {target_lang}: {type(e).__name__}")
                 continue
 
         logger.info(f"[VOICE_PREVIEW] Generated {len(previews)}/{len(target_languages)} previews successfully")
@@ -732,7 +801,7 @@ class VoiceProfileHandler:
             }
 
         except Exception as e:
-            logger.error(f"Error verifying fingerprint: {e}")
+            logger.error(f"Error verifying fingerprint: {type(e).__name__}")
             return {'is_match': False, 'similarity': 0.0}
 
 

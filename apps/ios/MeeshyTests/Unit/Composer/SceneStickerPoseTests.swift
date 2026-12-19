@@ -84,7 +84,7 @@ final class SceneStickerPoseTests: XCTestCase {
     func test_anInstant_posesItsImageWithTheTypedText() throws {
         let vm = StoryComposerViewModel()
         let instant = try XCTUnwrap(MeeInstantCatalog.all.first)
-        let id = try XCTUnwrap(SceneStickerPose.pose(.instant(instant, slots: [.message: "Coucou"]), on: vm))
+        let id = try XCTUnwrap(SceneStickerPose.pose(.instant(instant, slots: [.message: "Coucou"], live: nil), on: vm))
         XCTAssertNotNil(vm.loadedImages[id])
         XCTAssertEqual(stickers(vm).first { $0.id == id }?.provider, SceneStickerPose.meeProvider)
     }
@@ -150,7 +150,7 @@ final class SceneStickerPoseTests: XCTestCase {
         let code = try appSource("Meeshy/Features/Composer/SceneStickerPose.swift")
         XCTAssertTrue(code.contains("isAnimated:item.isAnimated,mimeType:item.mimeType"),
                       "le chargement doit porter le genre et le type du fichier du pack")
-        let envoi = try appSource("Meeshy/Features/Main/Views/ConversationView+StickerSheet.swift")
+        let envoi = try appSource("Meeshy/Features/Main/Views/ConversationView+Sticker.swift")
         XCTAssertTrue(envoi.contains("original:loaded.outgoingFile"),
                       "l'envoi d'un sticker de pack doit joindre le fichier d'origine quand il anime")
     }

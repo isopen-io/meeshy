@@ -19,6 +19,7 @@ import me.meeshy.sdk.model.location.GeocodedAddress
 import me.meeshy.sdk.model.location.LocationSearchResult
 import me.meeshy.sdk.model.location.PlaceAddress
 import me.meeshy.sdk.model.composer.NearbyAddress
+import me.meeshy.sdk.model.relation.UnifiedMapGeocodedAddress
 import javax.inject.Inject
 import kotlin.coroutines.resume
 
@@ -30,6 +31,9 @@ interface PlaceGeocoder {
 
     /** Les adresses que l'appareil connaît autour de [point], la plus proche d'abord (#13846) ; aucune par défaut. */
     suspend fun around(point: GeoPoint, limit: Int): List<NearbyAddress> = emptyList()
+
+    /** Ce que le géocodeur sait de [point], grain par grain, pour le titre de lieu de la carte (#24074) ; rien par défaut. */
+    suspend fun place(point: GeoPoint): UnifiedMapGeocodedAddress? = null
 }
 
 /**
@@ -56,6 +60,22 @@ class AndroidPlaceGeocoder @Inject constructor(
             if (!address.hasLatitude() || !address.hasLongitude()) return@mapNotNull null
             NearbyAddress(GeoPoint(address.latitude, address.longitude), address.toParts())
         }
+
+    override suspend fun place(point: GeoPoint): UnifiedMapGeocodedAddress? = fromLocation(point, 1).firstOrNull()?.let { address ->
+        UnifiedMapGeocodedAddress(
+            countryName = address.countryName,
+            countryCode = address.countryCode,
+            adminArea = address.adminArea,
+            subAdminArea = address.subAdminArea,
+            locality = address.locality,
+            subLocality = address.subLocality,
+            featureName = address.featureName,
+            thoroughfare = address.thoroughfare,
+            subThoroughfare = address.subThoroughfare,
+            premises = address.premises,
+            postalCode = address.postalCode,
+        )
+    }
 
     private fun geocoder(): Geocoder? = if (Geocoder.isPresent()) Geocoder(context) else null
 

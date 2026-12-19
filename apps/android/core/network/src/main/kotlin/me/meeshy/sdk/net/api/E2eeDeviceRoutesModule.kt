@@ -13,4 +13,7 @@ internal object E2eeDeviceRoutesModule {
 
     @Provides
     fun providesE2eeDeviceApi(api: MeeshyApi): E2eeDeviceApi = api.service(E2eeDeviceApi::class.java)
+
+    @Provides
+    fun providesE2eeDeviceVerificationApi(api: MeeshyApi): E2eeDeviceVerificationApi = api.service(E2eeDeviceVerificationApi::class.java)
 }

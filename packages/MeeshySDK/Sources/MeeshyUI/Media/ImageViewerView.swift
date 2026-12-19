@@ -24,7 +24,7 @@ public struct ImageViewerView: View {
     // Leaf view rendered per-bubble — do not @ObservedObject the ThemeManager
     // singleton (every published change would re-render every image bubble
     // in the scroll list). Dark/light comes reactively from the environment
-    // instead (cf. ChatBubble.swift precedent).
+    // instead (Zero Unnecessary Re-render).
     @Environment(\.colorScheme) private var colorScheme
     /// Le portillon de sortie posé par l'hôte (#9573), reposé sur ce que cette vue présente.
     @Environment(\.contentExitGate) private var exitGate
@@ -101,7 +101,6 @@ public struct ImageViewerView: View {
     private func openFullscreen() {
         guard !context.isEditable else { return }
         showFullscreen = true
-        HapticFeedback.light()
     }
 
     // MARK: - Image Content
@@ -137,12 +136,13 @@ public struct ImageViewerView: View {
             VStack {
                 HStack {
                     Spacer()
-                    Button { onDelete(); HapticFeedback.light() } label: {
+                    Button { onDelete() } label: {
                         Image(systemName: "xmark.circle.fill")
                             .font(.system(size: MeeshyIconSize.lg))
-                            .foregroundColor(MeeshyColors.error)
+                            .foregroundStyle(MeeshyColors.error)
                             .background(Circle().fill(.ultraThinMaterial).frame(width: 14, height: 14))
                     }
+                    .accessibilityLabel(String(localized: "common.delete", bundle: .module))
                     .padding(MeeshySpacing.xsPlus)
                 }
                 Spacer()
@@ -153,14 +153,14 @@ public struct ImageViewerView: View {
             VStack {
                 Spacer()
                 HStack {
-                    Button { onEdit(); HapticFeedback.light() } label: {
+                    Button { onEdit() } label: {
                         HStack(spacing: MeeshySpacing.xxs) {
                             Image(systemName: "pencil")
-                                .font(.system(size: MeeshyIconSize.xxs, weight: .bold))
+                                .meeshyScaledFont(MeeshyIconSize.xxs, weight: .bold)
                             Text(String(localized: "media.image.edit", defaultValue: "\u{00C9}diter", bundle: .module))
-                                .font(.system(size: MeeshyFont.captionSize, weight: .semibold))
+                                .meeshyScaledFont(MeeshyFont.captionSize, weight: .semibold)
                         }
-                        .foregroundColor(.white)
+                        .foregroundStyle(.white)
                         .padding(.horizontal, MeeshySpacing.sm)
                         .padding(.vertical, MeeshySpacing.xs)
                         .background(Capsule().fill(MeeshyColors.mediaScrim))
@@ -177,8 +177,8 @@ public struct ImageViewerView: View {
                 HStack {
                     Spacer()
                     Text(attachment.fileSizeFormatted)
-                        .font(.system(size: MeeshyFont.microSize, weight: .semibold))
-                        .foregroundColor(.white)
+                        .meeshyScaledFont(MeeshyFont.microSize, weight: .semibold)
+                        .foregroundStyle(.white)
                         .padding(.horizontal, MeeshySpacing.xs)
                         .padding(.vertical, MeeshySpacing.xxs)
                         .background(Capsule().fill(MeeshyColors.mediaScrim))
@@ -246,7 +246,7 @@ public struct ImageFullscreen: View {
     public var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
-                .onTapGesture { toggleControls() }
+                .meeshyTapAction(label: String(localized: "media.controls.toggle.a11y", bundle: .module)) { toggleControls() }
 
             if let url = imageUrl {
                 // autoLoad: true — l'ouverture en plein écran est une intention
@@ -289,13 +289,13 @@ public struct ImageFullscreen: View {
                             }
                         }
                 )
-                .onTapGesture(count: 2) {
+                .meeshyNamedTapAction(String(localized: "media.image.zoom.toggle.a11y", bundle: .module), count: 2) {
                     withAnimation(.spring()) {
                         scale = scale > 1 ? 1 : 2.5
                         offset = .zero
                     }
                 }
-                .onTapGesture { toggleControls() }
+                .meeshyNamedTapAction(String(localized: "media.controls.toggle.a11y", bundle: .module)) { toggleControls() }
             }
 
             if showControls {
@@ -387,7 +387,6 @@ public struct ImageFullscreen: View {
     private func saveToPhotos() {
         guard exitGate.mayLeave(), let url = imageUrl else { return }
         saveState = .saving
-        HapticFeedback.light()
         Task {
             let outcome = await saveAsReceived(url)
             let saved = outcome.isInAlbum

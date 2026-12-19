@@ -42,6 +42,7 @@ class CallCaptionsControllerTest {
     private val session = mockk<SessionRepository> {
         every { currentUser } returns MutableStateFlow<MeeshyUser?>(MeeshyUser(id = "me", username = "me", systemLanguage = "fr"))
     }
+    private var elapsedNow = 42_000L
     private val info = CallSessionInfo(callId = "call-1", config = CallConfig.EMPTY.copy(peerId = "peer", peerName = "Ada", conversationId = "conv-1"))
 
     private fun runController(endToEnd: Boolean? = false, block: suspend TestScope.(CallCaptionsController) -> Unit) =
@@ -66,6 +67,7 @@ class CallCaptionsControllerTest {
             notice = CallCaptionsRefusalNotice { refusals += it },
             clock = { 5_000L },
             scope = CoroutineScope(UnconfinedTestDispatcher(testScheduler)),
+            elapsed = { elapsedNow },
         )
         block(controller)
         controller.onCleared()
@@ -109,13 +111,69 @@ class CallCaptionsControllerTest {
     }
 
     @Test
-    fun `nothing is gathered while my captions are off, nor from another call`() = runController { controller ->
+    fun `a peer's line is stamped with the local reception of its FINAL on the monotonic clock, never the speaker's (#20298)`() = runController { controller ->
+        controller.connected()
+
+        dataChannel.tryEmit(DataChannelCodec.encodeTranscriptEntry(CallTranscriptEntry("w1", "call-1", "peer", "", "How are", "en", 900, isFinal = false)))
+        elapsedNow = 47_000L
+        relayed.tryEmit(relay())
+
+        val line = controller.state.value.journal.segments.single()
+        assertThat(line.receivedAtElapsedMs).isEqualTo(47_000L)
+        assertThat(line.capturedAtMs).isEqualTo(900)
+    }
+
+    @Test
+    fun `the journal keeps what was transcribed while my captions were off, never another call's words (#17342)`() = runController { controller ->
         controller.connected()
         relayed.tryEmit(relay())
         controller.advance()
         relayed.tryEmit(relay(callId = "call-2", id = "w2"))
 
+        assertThat(controller.state.value.journal.segments).hasSize(1)
+    }
+
+    @Test
+    fun `the journal survives a reconnection and the captions closed again, and dies with the call (#17342)`() = runController { controller ->
+        controller.connected()
+        controller.advance()
+        relayed.tryEmit(relay())
+
+        controller.onTransition(CallState.Connected, CallState.Reconnecting(1), info)
+        controller.onTransition(CallState.Reconnecting(1), CallState.Connected, info)
+        controller.advance()
+        controller.advance()
+
+        assertThat(controller.state.value.isPanelOpen).isFalse()
+        assertThat(controller.state.value.journal.segments).hasSize(1)
+
+        controller.onTransition(CallState.Connected, CallState.Ended(CallEndReason.Local), info)
         assertThat(controller.state.value.journal.isEmpty).isTrue()
+    }
+
+    @Test
+    fun `the call clock starts when the media first flows and a reconnection does not restart it (#17342)`() = runController { controller ->
+        assertThat(controller.state.value.callStartedAtMs).isNull()
+
+        controller.connected()
+        controller.onTransition(CallState.Connected, CallState.Reconnecting(1), info)
+        controller.onTransition(CallState.Reconnecting(1), CallState.Connected, info)
+
+        assertThat(controller.state.value.callStartedAtMs).isEqualTo(5_000L)
+
+        controller.onTransition(CallState.Connected, CallState.Ended(CallEndReason.Local), info)
+        assertThat(controller.state.value.callStartedAtMs).isNull()
+    }
+
+    @Test
+    fun `a peer's words arrive in the journal on both transports while my captions have never been opened (#17342)`() = runController { controller ->
+        controller.connected()
+
+        dataChannel.tryEmit(DataChannelCodec.encodeTranscriptEntry(CallTranscriptEntry("w1", "call-1", "peer", "", "How are", "en", 900, isFinal = false)))
+        relayed.tryEmit(relay())
+
+        assertThat(controller.state.value.isPanelOpen).isFalse()
+        assertThat(controller.state.value.journal.segments.single().translatedText).isEqualTo("Comment vas-tu ?")
     }
 
     @Test
@@ -199,8 +257,6 @@ class CallCaptionsControllerTest {
         assertThat(on.hintRes).isEqualTo(R.string.call_captions_state_translated)
         assertThat(invited.hintRes).isEqualTo(R.string.call_captions_peer_active)
         assertThat(sealed.hintRes).isEqualTo(R.string.call_captions_end_to_end)
-        assertThat(CallCaptionsPresenter.journal(CallCaptionsChip(gate = CallCaptionsGate.EndToEnd))).isNull()
-        assertThat(CallCaptionsPresenter.journal(CallCaptionsChip(gate = CallCaptionsGate.Open))).isNotNull()
     }
 
     @Test

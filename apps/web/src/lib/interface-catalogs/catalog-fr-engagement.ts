@@ -17,6 +17,18 @@ const frEngagement = {
   'engagement.pill.join': '{streak}, {points}',
   'engagement.post.points.one': 'Ce post a fait jaillir {count} étincelle pour toi',
   'engagement.post.points.other': 'Ce post a fait jaillir {count} étincelles pour toi',
+  'engagement.card.streak.one': 'jour de suite ici',
+  'engagement.card.streak.other': 'jours de suite ici',
+  'engagement.card.today': 'Aujourd’hui',
+  'engagement.card.total': 'Ici depuis le début',
+  'engagement.card.open': 'Voir le jeu',
+  'engagement.card.hide': 'Masquer la flamme',
+  'engagement.card.title': 'Dans cette conversation',
+  'engagement.act.easy': 'Acte I',
+  'engagement.act.medium': 'Acte II',
+  'engagement.act.hard': 'Acte III',
+  'engagement.act.gold': 'Acte d’or',
+  'engagement.act.advance': '{act} · {progress} sur {target}',
 } as const;
 
 export default frEngagement;

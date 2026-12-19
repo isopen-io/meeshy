@@ -72,6 +72,8 @@ jest.mock('../../../services/MessageReadStatusService', () => ({
     getMessageReadStatus: mockGetMessageReadStatus,
     getConversationReadStatuses: mockGetConversationReadStatuses,
     getUnreadCount: mockGetUnreadCount,
+    // #20825 — le raccourci « aucun non-lu ⇒ ne rien figer » lit la MESURE.
+    measureUnreadCount: async (...a: any[]) => ({ count: await mockGetUnreadCount(...a), complete: true }),
     markMessagesAsRead: mockMarkMessagesAsRead,
     markMessagesAsReceived: mockMarkMessagesAsReceived,
     filterReadReceiptVisible: jest.fn().mockResolvedValue([]),

@@ -39,23 +39,20 @@ extension ConversationView {
         overlayState.selectedMessageIds = []
     }
 
-    /// Bascule UN message, plafonné à `selectionCap` (« maximum 100 messages », 2026-08-27) :
+    /// Bascule UN message, plafonné à `selectionCap` (« maximum 100 messages »):
     /// un 101ᵉ est un NO-OP signalé (haptique d'erreur + toast), jamais un dépassement silencieux.
     func toggleMessageSelection(_ messageId: String) {
         if overlayState.selectedMessageIds.contains(messageId) {
             overlayState.selectedMessageIds.remove(messageId)
-            HapticFeedback.light()
             return
         }
         guard overlayState.selectedMessageIds.count < ConversationOverlayState.selectionCap else {
-            HapticFeedback.error()
             FeedbackToastManager.shared.showError(
                 String(localized: "conversation.selection.capReached", defaultValue: "Maximum 100 messages", bundle: .main)
             )
             return
         }
         overlayState.selectedMessageIds.insert(messageId)
-        HapticFeedback.light()
     }
 
     /// La sélection dans l'ORDRE du fil, jamais l'ordre de tap : un transfert groupé garde l'ordre de lecture.

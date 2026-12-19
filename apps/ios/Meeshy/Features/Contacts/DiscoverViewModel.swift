@@ -2,60 +2,58 @@ import SwiftUI
 import MeeshySDK
 import MeeshyUI
 
+/// La recherche de personnes de la vue Amis et l'invitation par e-mail (#21317).
+///
+/// La recherche part à DEUX caractères au moins : la passerelle refuse une requête vide, et la liste
+/// à requête vide d'autrefois est remplacée par les suggestions du jour (`FriendSuggestionsViewModel`).
 @MainActor
 final class DiscoverViewModel: ObservableObject {
+    nonisolated static let minimumQueryLength = 2
+
     @Published var searchResults: [UserSearchResult] = []
     @Published var searchQuery: String = ""
     @Published var loadState: LoadState = .idle
     @Published var emailText: String = ""
-    @Published var phoneText: String = ""
-    @Published var isSendingInvite = false
-    @Published var contactMatches: [ContactMatch] = []
-    @Published var isImportingContacts = false
-    private(set) var hasImportedContacts = false
+    /// La personne a quitté le champ (ou validé au clavier) : la ligne d'aide peut parler.
+    @Published var hasLeftEmailField = false
+    @Published private(set) var isSendingInvite = false
+    /// Le dernier refus de la passerelle, effacé au prochain envoi.
+    @Published private(set) var lastInvitationRefusal: EmailInvitationRefusal?
 
-    /// Backwards-compatibility shim — earlier consumers read `isSearching`
-    /// directly. Derived from `loadState` so existing call sites keep
-    /// working without churn.
     var isSearching: Bool { loadState == .loading }
+
+    /// Ce qui est tapé, sans ses blancs.
+    var trimmedQuery: String { searchQuery.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    /// Vrai quand la saisie est une recherche : les sections de la vue Amis lui cèdent la place.
+    var isQueryActive: Bool { trimmedQuery.count >= Self.minimumQueryLength }
+
+    /// L'adresse du compte, posée par la carte qui l'affiche : on ne s'invite pas soi-même.
+    var accountEmail: String?
 
     private let friendService: FriendServiceProviding
     private let userService: UserServiceProviding
-    private let contactSync: ContactSyncProviding
-    private let directoryService: ContactDirectoryServiceProviding
-
-    private var suggestionsRevalidationTask: Task<Void, Never>?
-    private let suggestionsKey = "discover:suggestions"
 
     init(
         friendService: FriendServiceProviding = FriendService.shared,
         userService: UserServiceProviding = UserService.shared,
-        contactSync: ContactSyncProviding = ContactSyncService.shared,
-        directoryService: ContactDirectoryServiceProviding = ContactDirectoryService.shared
+        accountEmail: String? = nil
     ) {
         self.friendService = friendService
         self.userService = userService
-        self.contactSync = contactSync
-        self.directoryService = directoryService
+        self.accountEmail = accountEmail
     }
 
-    nonisolated deinit {
-        suggestionsRevalidationTask?.cancel()
-    }
+    nonisolated deinit {}
 
     // MARK: - Search
 
-    /// Network-backed search for the current `searchQuery`. Results are NOT
-    /// cached because the query space is unbounded; only the empty-query
-    /// suggestions list (`loadSuggestions`) goes through the cache-first
-    /// pipeline.
+    /// Recherche réseau pour la saisie courante. Sous deux caractères, rien ne part et les résultats se vident.
     func performSearch() async {
-        // Une recherche tapée prend la main : toute revalidation de
-        // suggestions encore en vol écraserait ses résultats en atterrissant.
-        suggestionsRevalidationTask?.cancel()
-        let query = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard query.count >= 2 else {
+        let query = trimmedQuery
+        guard query.count >= Self.minimumQueryLength else {
             searchResults = []
+            loadState = .idle
             return
         }
         loadState = .loading
@@ -76,99 +74,189 @@ final class DiscoverViewModel: ObservableObject {
     /// résultats, et une requête en vol remplissait un champ déjà vidé. Seule
     /// la réponse à ce qui est ENCORE tapé s'affiche.
     private func isCurrentQuery(_ query: String) -> Bool {
-        searchQuery.trimmingCharacters(in: .whitespacesAndNewlines) == query
-    }
-
-    /// Cache-first load of the empty-query suggestion list. Hydrates
-    /// `searchResults` from cache immediately when the user lands on the
-    /// Discover tab without typing, and silently revalidates against the
-    /// network in the background.
-    func loadSuggestions(forceNetwork: Bool = false) async {
-        let userService = self.userService
-        let store = await CacheCoordinator.shared.userSearch
-        let loader = CacheFirstLoader(store: store, key: suggestionsKey)
-        suggestionsRevalidationTask?.cancel()
-        let fetch: @Sendable () async throws -> [UserSearchResult] = {
-            // Empty query returns the gateway's "discover" suggestions
-            // (recent active, mutual friends, etc.).
-            try await userService.searchUsers(query: "", limit: 20, offset: 0)
-        }
-        let setLoadState: @MainActor @Sendable (LoadState) -> Void = { [weak self] state in
-            self?.loadState = state
-        }
-        // Suggestions et résultats de recherche partagent `searchResults` :
-        // si l'utilisateur a tapé une requête pendant que la revalidation
-        // était en vol, ses résultats ne doivent pas être écrasés par la
-        // liste de suggestions à requête vide.
-        let apply: @MainActor @Sendable ([UserSearchResult]) -> Void = { [weak self] users in
-            guard let self, self.searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-            self.searchResults = users
-        }
-        if forceNetwork {
-            await loader.refresh(fetch: fetch, setLoadState: setLoadState, apply: apply)
-            return
-        }
-        suggestionsRevalidationTask = await loader.load(fetch: fetch, setLoadState: setLoadState, apply: apply)
+        trimmedQuery == query
     }
 
     // MARK: - Email Invitation
 
+    var emailVerdict: EmailInvitationAddressRule.Verdict {
+        EmailInvitationAddressRule.verdict(for: emailText, ownEmail: accountEmail)
+    }
+
+    var canSendInvitation: Bool { emailVerdict == .valid && !isSendingInvite }
+
+    /// La ligne sous le champ : rien à la première lettre, l'aide après un @ ou en quittant le champ.
+    var emailHint: String? {
+        guard EmailInvitationAddressRule.showsHint(for: emailVerdict, text: emailText, hasLeftField: hasLeftEmailField) else { return nil }
+        return EmailInvitationAddressRule.hintText(for: emailVerdict)
+    }
+
+    /// Pourquoi « Envoyer » est grisé, pour VoiceOver. `nil` quand il est actif.
+    var sendUnavailableReason: String? {
+        if isSendingInvite {
+            return String(localized: "contacts.discover.invite.unavailable.sending", defaultValue: "Envoi en cours", bundle: .main)
+        }
+        return EmailInvitationAddressRule.unavailableReason(for: emailVerdict)
+    }
+
     func sendEmailInvitation() async {
-        let email = emailText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !email.isEmpty else { return }
+        guard !isSendingInvite, emailVerdict == .valid else { return }
+        let email = EmailInvitationAddressRule.normalized(emailText)
         isSendingInvite = true
+        lastInvitationRefusal = nil
         do {
             try await friendService.sendEmailInvitation(email: email)
             FeedbackToastManager.shared.showSuccess(String(localized: "contacts.discover.invite.sent", defaultValue: "Invitation envoyée à \(email)", bundle: .main))
             emailText = ""
+            hasLeftEmailField = false
             HapticFeedback.success()
         } catch {
-            FeedbackToastManager.shared.showError(String(localized: "contacts.discover.invite.error", defaultValue: "Impossible d'envoyer l'invitation", bundle: .main))
-            HapticFeedback.error()
+            let refusal = EmailInvitationRefusal.classify(error)
+            lastInvitationRefusal = refusal
+            FeedbackToastManager.shared.showError(refusal.message())
         }
         isSendingInvite = false
     }
+}
 
-    // MARK: - Contact Import (carnet d'adresses → suggestions)
+// MARK: - Avant l'envoi
 
-    /// Demande l'accès aux contacts (hors main thread, géré par le service),
-    /// SYNCHRONISE le carnet dans le répertoire persisté, puis affiche ceux qui
-    /// ont déjà un compte Meeshy.
-    ///
-    /// Une seule lecture du carnet, un seul appel : la synchronisation fait le
-    /// rapprochement ET la conservation. Le carnet part ensuite en autant de
-    /// LOTS réseau que sa taille l'exige (`ContactSyncService`), ce qui ne
-    /// change rien ici — `.replace` reste le vœu « miroir de l'appareil », que
-    /// le dernier lot réalise par sa purge. Les correspondances affichées sont
-    /// relues du répertoire — l'utilisateur les retrouve ensuite dans l'onglet
-    /// Répertoire, sans avoir à re-scanner son appareil.
-    func importContacts() async {
-        guard !isImportingContacts else { return }
-        isImportingContacts = true
-        defer { isImportingContacts = false }
-        do {
-            _ = try await contactSync.syncDirectory(mode: .replace)
-            // Toutes les pages (plus de plafond à 200 — 2026-08-21).
-            let directory = try await directoryService.listAll(filter: .meeshy, query: nil)
-            contactMatches = directory.compactMap(\.asContactMatch)
-            hasImportedContacts = true
-            if contactMatches.isEmpty {
-                FeedbackToastManager.shared.show(String(localized: "contacts.discover.import.none", defaultValue: "Aucun de tes contacts n'est encore sur Meeshy — invite-les !", bundle: .main), type: .success)
-            } else {
-                HapticFeedback.success()
-            }
-        } catch let error as ContactSyncError {
-            HapticFeedback.error()
-            FeedbackToastManager.shared.showError(error.localizedDescription)
-        } catch {
-            HapticFeedback.error()
-            FeedbackToastManager.shared.showError(String(localized: "contacts.discover.import.failed", defaultValue: "Impossible d'importer les contacts", bundle: .main))
+/// Ce que l'adresse saisie permet, avant tout envoi. Le format est celui du parrainage
+/// (`ReferralInviteRule`) : une partie locale, un @, un domaine à point, aucun blanc.
+nonisolated enum EmailInvitationAddressRule {
+    enum Verdict: Equatable, Sendable {
+        case empty
+        case incomplete
+        case ownAddress
+        case valid
+    }
+
+    static func normalized(_ text: String) -> String {
+        text.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    static func verdict(for text: String, ownEmail: String?) -> Verdict {
+        let address = normalized(text)
+        guard !address.isEmpty else { return .empty }
+        guard ReferralInviteRule.isPlausibleEmail(address) else { return .incomplete }
+        guard let own = ownEmail.map(normalized), !own.isEmpty,
+              own.caseInsensitiveCompare(address) == .orderedSame else { return .valid }
+        return .ownAddress
+    }
+
+    /// Une adresse incomplète ne se reproche qu'une fois le @ tapé ou le champ quitté.
+    static func showsHint(for verdict: Verdict, text: String, hasLeftField: Bool) -> Bool {
+        switch verdict {
+        case .empty, .valid: return false
+        case .ownAddress: return true
+        case .incomplete: return hasLeftField || text.contains("@")
         }
     }
 
-    // MARK: - SMS Message
+    static func hintText(for verdict: Verdict, bundle: Bundle = .main) -> String? {
+        switch verdict {
+        case .empty, .valid: return nil
+        case .incomplete: return incomplete(bundle)
+        case .ownAddress: return ownAddress(bundle)
+        }
+    }
 
-    var smsMessage: String {
-        "Rejoins-moi sur Meeshy ! Telecharge l'app : https://meeshy.me/download"
+    static func unavailableReason(for verdict: Verdict, bundle: Bundle = .main) -> String? {
+        switch verdict {
+        case .valid: return nil
+        case .empty:
+            return String(localized: "contacts.discover.invite.unavailable.empty", defaultValue: "Saisis une adresse e-mail.", bundle: bundle)
+        case .incomplete: return incomplete(bundle)
+        case .ownAddress: return ownAddress(bundle)
+        }
+    }
+
+    private static func incomplete(_ bundle: Bundle) -> String {
+        String(localized: "contacts.discover.invite.error.incomplete", defaultValue: "Adresse incomplète", bundle: bundle)
+    }
+
+    private static func ownAddress(_ bundle: Bundle) -> String {
+        String(localized: "contacts.discover.invite.error.own-address", defaultValue: "C'est ton adresse.", bundle: bundle)
+    }
+}
+
+// MARK: - Après un refus
+
+/// Ce qu'un refus de `POST /invitations/email` DIT à l'écran.
+///
+/// La passerelle pose un `code` machine à côté de sa phrase française. L'écran lit le CODE
+/// (`StoryPublishRetryPolicy.rejectionCode`, comme `EmailProofRefusal`) et rend la phrase du
+/// catalogue. Le statut ne sert qu'au 429 et au 503, dont le corps ne garde pas le code.
+///
+/// `EMAIL_NOT_VERIFIED` passe d'abord par la porte globale (`EmailVerificationGate`) : elle
+/// ouvre la validation puis rejoue l'envoi. Ce cas ne parle que si la personne la ferme.
+nonisolated enum EmailInvitationRefusal: Equatable, Sendable {
+    case invalidAddress
+    case alreadyOnMeeshy
+    case optedOut
+    case tooManyInvitations
+    case emailServiceUnavailable
+    case emailNotVerified
+    case offline
+    case unexpected
+
+    static let validationErrorCode = "VALIDATION_ERROR"
+    static let userAlreadyExistsCode = "USER_ALREADY_EXISTS"
+    static let optedOutCode = "INVITATION_OPTED_OUT"
+    static let rateLimitCode = "RATE_LIMIT_EXCEEDED"
+    static let emailServiceUnavailableCodes: Set<String> = ["EMAIL_SERVICE_UNAVAILABLE", "EMAIL_UNAVAILABLE"]
+
+    static func classify(_ error: Error) -> EmailInvitationRefusal {
+        if error is URLError { return .offline }
+        switch MeeshyError.from(error) {
+        case .network:
+            return .offline
+        case .rejected(let rejection):
+            return classify(code: rejection.code, statusCode: rejection.statusCode)
+        case .forbidden:
+            return classify(code: StoryPublishRetryPolicy.rejectionCode(error), statusCode: 403)
+        case .server(let statusCode, _):
+            return classify(code: nil, statusCode: statusCode)
+        case .auth, .message, .media, .unknown:
+            return .unexpected
+        }
+    }
+
+    static func classify(code: String?, statusCode: Int) -> EmailInvitationRefusal {
+        switch code {
+        case validationErrorCode: return .invalidAddress
+        case userAlreadyExistsCode: return .alreadyOnMeeshy
+        case optedOutCode: return .optedOut
+        case rateLimitCode: return .tooManyInvitations
+        case EmailVerificationGate.refusalCode: return .emailNotVerified
+        case let code? where emailServiceUnavailableCodes.contains(code): return .emailServiceUnavailable
+        default: break
+        }
+        switch statusCode {
+        case 429: return .tooManyInvitations
+        case 503: return .emailServiceUnavailable
+        default: return .unexpected
+        }
+    }
+
+    func message(bundle: Bundle = .main) -> String {
+        switch self {
+        case .invalidAddress:
+            return String(localized: "contacts.discover.invite.error.invalid-address", defaultValue: "Cette adresse e-mail n'est pas valide.", bundle: bundle)
+        case .alreadyOnMeeshy:
+            return String(localized: "contacts.discover.invite.error.already-on-meeshy", defaultValue: "Cette personne est déjà sur Meeshy. Cherche-la dans Amis pour l'ajouter.", bundle: bundle)
+        case .optedOut:
+            return String(localized: "contacts.discover.invite.error.opted-out", defaultValue: "Cette adresse ne souhaite plus recevoir d'invitations.", bundle: bundle)
+        case .tooManyInvitations:
+            return String(localized: "contacts.discover.invite.error.too-many", defaultValue: "Trop d'invitations envoyées. Réessaie dans une heure.", bundle: bundle)
+        case .emailServiceUnavailable:
+            return String(localized: "contacts.discover.invite.error.email-unavailable", defaultValue: "L'envoi d'e-mails est indisponible pour le moment. Réessaie plus tard.", bundle: bundle)
+        case .emailNotVerified:
+            return String(localized: "contacts.discover.invite.error.email-not-verified", defaultValue: "Confirme ton adresse e-mail pour inviter quelqu'un.", bundle: bundle)
+        case .offline:
+            return String(localized: "contacts.discover.invite.error.offline", defaultValue: "Pas de connexion. Réessaie une fois en ligne.", bundle: bundle)
+        case .unexpected:
+            return String(localized: "contacts.discover.invite.error", defaultValue: "Impossible d'envoyer l'invitation", bundle: bundle)
+        }
     }
 }

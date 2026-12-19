@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:contacts": {
+      "resDir": "feature/contacts/src/main/res",
+      "entries": [
+        { "catalog": "app", "iosKey": "bookmarks.filter.all", "androidName": "contacts_rail_all", "status": "adopted" },
+        { "catalog": "app", "iosKey": "contacts.tab.calls", "androidName": "contacts_tab_calls", "status": "adopted" },
+        { "catalog": "app", "iosKey": "contacts.tab.keypad", "androidName": "contacts_tab_keypad", "status": "adopted" },
+        { "catalog": "app", "iosKey": "unifiedMap.zone.tab.friends", "androidName": "contacts_my_friends_title", "status": "adopted" },
+        { "catalog": "app", "iosKey": "profile.section.circles", "androidName": "contacts_my_circles_title", "status": "adopted" },
+        { "catalog": "app", "iosKey": "friends.toolbar.blocked", "androidName": "contacts_blocked_title", "status": "adopted" },
+        { "catalog": "app", "iosKey": "friends.toolbar.more", "androidName": "contacts_more_options", "status": "adopted" },
+        { "androidName": "contacts_rail_label", "status": "android-only" },
+        { "androidName": "contacts_rail_chip_count", "status": "android-only" },
+        { "androidName": "contacts_rail_chip_a11y", "status": "android-only" },
+        { "androidName": "contacts_network_phonebook", "status": "android-only" }
+      ]
+    }
+  }
+}

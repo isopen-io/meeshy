@@ -1,6 +1,7 @@
 import { photoTrackOf } from '@meeshy/shared/utils/game/photo-catch-up';
 
 import type { PhotoEnv as DevelopEnv } from '@/lib/media/photo-develop';
+import { isStorageQuotaError } from '@/lib/storage-quota';
 
 import type { PhotoEmblem, PhotoMoment } from './moments';
 
@@ -176,11 +177,6 @@ export const notebookSizeLabel = (bytes: number, language: string): string => {
   );
 };
 
-const QUOTA_ERRORS: readonly string[] = ['QuotaExceededError', 'NS_ERROR_DOM_QUOTA_REACHED'];
-
-const isQuotaError = (error: unknown): boolean =>
-  typeof error === 'object' && error !== null && 'name' in error && typeof error.name === 'string' && QUOTA_ERRORS.includes(error.name);
-
 export function createNotebook(params: {
   readonly backend: NotebookBackend | null;
   readonly now: () => Date;
@@ -245,7 +241,7 @@ export function createNotebook(params: {
         });
         return 'kept';
       } catch (error) {
-        return isQuotaError(error) ? 'no-space' : 'unavailable';
+        return isStorageQuotaError(error) ? 'no-space' : 'unavailable';
       }
     },
 
@@ -354,28 +350,6 @@ export function accountBackend(params: { readonly reader: () => string | null; r
     if (opened.get(userId) === pending) opened.delete(userId);
     if (!retry) throw new Error('Carnet indisponible');
     return ready(false);
-  };
-  return {
-    put: async (entry) => (await ready()).put(entry),
-    get: async (id) => (await ready()).get(id),
-    all: async () => (await ready()).all(),
-    remove: async (id) => (await ready()).remove(id),
-  };
-}
-
-/**
- * Un carnet dont la base ne s'ouvre qu'AU PREMIER GESTE : l'écran Progression
- * ne paie pas l'ouverture d'IndexedDB tant que personne ne photographie ni ne
- * consulte. Une base qui ne s'ouvre pas fait lever chaque appel, ce que le
- * carnet absorbe (« non gardé », « carnet vide »).
- */
-export function lazyBackend(open: () => Promise<NotebookBackend | null>): NotebookBackend {
-  let opened: Promise<NotebookBackend | null> | null = null;
-  const ready = async (): Promise<NotebookBackend> => {
-    opened ??= open();
-    const backend = await opened;
-    if (backend === null) throw new Error('Carnet indisponible');
-    return backend;
   };
   return {
     put: async (entry) => (await ready()).put(entry),

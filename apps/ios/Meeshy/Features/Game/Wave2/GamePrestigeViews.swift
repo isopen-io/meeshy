@@ -16,7 +16,7 @@ import MeeshyUI
 struct GamePrestigePage: View {
     var body: some View {
         GamePageShell(title: GameText.prestigeTitle, identifier: "game.prestige.page") {
-            GameWave2Host { model, game in
+            GameWave2Host(rules: GameNavigationMap.rulesEntry(of: GamePage.prestige)) { model, game in
                 GamePrestigeScreen(model: model, game: game)
             }
         }
@@ -57,19 +57,19 @@ struct GamePrestigeScreen: View {
             .gameElement(GameElementDetails.prestigeStar(min(prestige.stars + 1, prestige.max), in: prestige))
             Text(GameText.prestigeStars(stars: GameCopy.formatCount(prestige.stars), max: GameCopy.formatCount(prestige.max)))
                 .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .semibold))
-                .foregroundColor(theme.textPrimary)
+                .foregroundStyle(theme.textPrimary)
                 .frame(maxWidth: .infinity)
             if let passed {
                 Text(GameText.prestigeDone(number: GameCopy.formatCount(passed)))
                     .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .bold))
-                    .foregroundColor(MeeshyColors.success)
+                    .foregroundStyle(MeeshyColors.success)
                     .frame(maxWidth: .infinity)
                     .accessibilityAddTraits(.updatesFrequently)
             }
             if prestige.stars >= prestige.max {
                 GameNote(text: GameText.prestigeMax)
             } else if !prestige.canPrestige && passed == nil {
-                GameNote(text: GameText.prestigeLocked(level: GameCopy.formatCount(game.level.shown.level)))
+                GameNote(text: GameText.prestigeLocked)
                 GameFactChipRow(
                     concept: .prestige,
                     items: GameSpendRows.requirement(GameSpend.requirement(current: game.level.shown.level, required: GameLevels.prestigeLevel)),
@@ -132,7 +132,7 @@ struct GamePrestigeScreen: View {
             if !mirrored { figure(film, mirrored: false) }
             Text(text)
                 .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: mirrored ? .regular : .bold))
-                .foregroundColor(theme.textPrimary)
+                .foregroundStyle(theme.textPrimary)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)
             if mirrored { figure(film, mirrored: true) }
@@ -152,7 +152,7 @@ struct GamePrestigeScreen: View {
         VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
             Text(GameText.prestigeConfirmTitle(number: GameCopy.formatCount(next)))
                 .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .bold))
-                .foregroundColor(theme.textPrimary)
+                .foregroundStyle(theme.textPrimary)
                 .accessibilityAddTraits(.isHeader)
             GameFactChipRow(concept: .prestige, items: Self.passValues(game: game), identifier: "game.prestige.values")
             ForEach(GameText.prestigeConfirmationLines, id: \.self) { line in

@@ -1,4 +1,3 @@
-import { PARTICIPATION_VIVANTE } from '../routes/conversations/utils/access-control';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import type { QueuedMessagePayload } from '@meeshy/shared/types/delivery-queue';
 import {
@@ -8,6 +7,7 @@ import {
 import { normalizeLanguageForDedup } from '@meeshy/shared/utils/language-normalize';
 import { isValidObjectId } from '@meeshy/shared/utils/object-id';
 import { enhancedLogger } from '../utils/logger-enhanced.js';
+import { scanLiveParticipants, type LiveParticipantScan } from './conversationAudienceRooms';
 import type { QueuedEventVariant } from './queuedEventContract';
 import { isServerAtRestMode } from '../services/messaging/serverAtRest';
 import { carriesMessageText } from './queuedEventContract';
@@ -31,8 +31,43 @@ const logger = enhancedLogger.child({ module: 'offlineParticipantQueue' });
  */
 export type ReachabilityView = {
   has(key: string): boolean;
-  get(key: string): { readonly unreachableConversations?: ReadonlySet<string>; readonly allConversationRoomsUnreachable?: boolean } | undefined;
+  get(key: string): {
+    readonly unreachableConversations?: ReadonlySet<string>;
+    readonly allConversationRoomsUnreachable?: boolean;
+    readonly leftConversations?: ReadonlySet<string>;
+  } | undefined;
 };
+
+/**
+ * #23892 — l'ADRESSE que l'émission vivante de cet événement a employée.
+ *
+ * C'est le paramètre que `reachableHere` attendait depuis l'origine. Son
+ * arithmétique répond « ce compte a-t-il une socket ? » là où son nom promet
+ * « l'émission l'a-t-elle atteint ? », et les deux ne coïncident que pour la
+ * seconde valeur ci-dessous.
+ *
+ * | valeur | ce que l'émetteur déclare | qui est joignable |
+ * |---|---|---|
+ * | `conversation-room` | `io.to(ROOMS.conversation(id))` et rien de plus | les sockets RESTÉES dans ce salon |
+ * | `participant-rooms` | la room du fil PLUS `ROOMS.user(...)` de chaque participant vivant | tout compte connecté |
+ *
+ * **Le DÉFAUT est `conversation-room`, et c'est le cœur de la décision.** Une
+ * déclaration omise doit tomber du côté qui ENFILE : sur-enfiler coûte un
+ * doublon que les trois clients absorbent (le web fusionne par id, iOS garde un
+ * jeu de vus calé sur le TTL de la file, Android fait un upsert par clé
+ * primaire — la règle est écrite dans `__tests__/offlineParticipantQueue.test.ts`
+ * depuis #16687), là où sous-enfiler perd le message sans recours. C'est aussi
+ * ce qui rend l'énumération des sites déclarants INOFFENSIVE quand elle vieillit :
+ * une famille neuve qui oublie de déclarer paie des entrées inutiles, elle ne
+ * perd rien.
+ *
+ * Une famille qui déclare `participant-rooms` et dont la lecture d'audience
+ * TOMBE replie son adresse sur le salon du fil seul
+ * (`conversationAudienceRooms` avec `targets: []`) : la déclaration devient
+ * alors optimiste, et c'est une fenêtre connue, bornée à un accroc de base
+ * journalisé — pas un régime.
+ */
+export type LiveAudienceAddress = 'conversation-room' | 'participant-rooms';
 
 export interface OfflineParticipantQueueDeps {
   deliveryQueue: {
@@ -155,13 +190,36 @@ export type OfflineParticipantQueueParams = QueuedEventVariant & {
    *
    * Reçoit la clé de file (le `User.id`, ou le `Participant.id` d'un anonyme) ;
    * rend le payload à déposer pour LUI. Absent, tout le monde reçoit `payload`.
+   *
+   * **Le SECOND paramètre est l'id de la ligne `Participant`** (#18619), et il
+   * n'est pas redondant avec le premier : la clé de file est `userId ?? id`,
+   * donc pour un INSCRIT elle ne dit pas quelle ligne `Participant` signe. Or
+   * c'est par cette ligne que les adresses d'une pièce liée au lecteur se
+   * signent (`ReaderSignedPlan.signFor`). Les deux cohabitent parce qu'elles
+   * répondent à deux questions : « à qui j'écris » et « au nom de quelle
+   * participation ».
+   *
+   * Ajouté en SECONDE position pour que les appelants d'avant — qui ne
+   * masquaient que par clé — continuent de compiler et de se comporter à
+   * l'identique.
    */
-  resolvePayloadForReader?: (queueKey: string) => Record<string, unknown>;
+  resolvePayloadForReader?: (queueKey: string, participantId: string) => Record<string, unknown>;
   /**
    * Les clés de file qui ne reçoivent RIEN — un lecteur dont le plancher
    * d'historique est postérieur au message (`translationReaders`, #9709).
    */
   excludedQueueKeys?: ReadonlySet<string>;
+  /**
+   * #23892 — l'adresse de l'émission vivante de CET événement. Voir
+   * {@link LiveAudienceAddress} : absente, elle vaut `conversation-room`, la
+   * valeur qui ARME.
+   *
+   * Elle se dérive, au site d'appel, de l'expression MÊME qui a composé
+   * l'adresse — jamais d'un commentaire ni d'une habitude de famille. C'est la
+   * seule forme qui ne puisse pas diverger : une adresse qui change sans que la
+   * déclaration suive serait précisément le défaut que ce champ ferme.
+   */
+  liveAudience?: LiveAudienceAddress;
 }
 
 /**
@@ -312,6 +370,33 @@ async function messageStillHasTextToKeep(
   }
 }
 
+/**
+ * Les deux projections de la MÊME question, nommées parce qu'elles sont la
+ * SEULE chose qui distingue les deux lectures de cette unité : le `where`, la
+ * borne, la sonde et le verdict de complétude vivent dans
+ * `scanLiveParticipants` (#20020).
+ *
+ * La restriction par langue exige les préférences du lecteur, que la projection
+ * nominale ne porte pas — et qu'aucun appelant restreint ne fournit via
+ * `params.participants`. Le chemin chaud (`broadcastNewMessage`, jamais
+ * restreint) garde donc sa liste pré-chargée et sa projection à deux colonnes.
+ */
+const QUEUE_ROOM_TARGET_SELECT = { id: true, userId: true } as const;
+
+const PRISM_QUEUE_SELECT = {
+  id: true,
+  userId: true,
+  language: true,
+  user: {
+    select: {
+      systemLanguage: true,
+      regionalLanguage: true,
+      customDestinationLanguage: true,
+      deviceLocale: true,
+    },
+  },
+} as const;
+
 export async function enqueueForOfflineParticipants(
   deps: OfflineParticipantQueueDeps,
   params: OfflineParticipantQueueParams
@@ -335,6 +420,8 @@ export async function enqueueForOfflineParticipants(
   const restrictToLanguage = params.restrictToReadersOfLanguage
     ? normalizeLanguageForDedup(params.restrictToReadersOfLanguage)
     : null;
+  // #23892 — le défaut est la valeur qui ARME (voir `LiveAudienceAddress`).
+  const liveAudience = params.liveAudience ?? 'conversation-room';
   // La garde d'ADMISSION, UNE fois pour tout l'éventail : la vivacité est une
   // propriété du MESSAGE, pas du destinataire, donc la demander par participant
   // serait N lectures pour un seul verdict.
@@ -357,34 +444,62 @@ export async function enqueueForOfflineParticipants(
   const livenessProbe = messageStillHasTextToKeep(prisma, messageId, eventType);
 
   try {
-    // La restriction par langue exige les préférences du lecteur, que la
-    // projection nominale ne porte pas — et qu'aucun appelant restreint ne
-    // fournit via `params.participants`. On requête donc nous-mêmes dans ce cas,
-    // en élargissant le `select` pour ce seul chemin : le chemin chaud
-    // (`broadcastNewMessage`, jamais restreint) garde sa liste pré-chargée et
-    // sa projection à deux colonnes.
-    const participants: OfflineQueueParticipant[] = restrictToLanguage
-      ? await prisma.participant.findMany({
-          where: { conversationId, ...PARTICIPATION_VIVANTE },
-          select: {
-            id: true,
-            userId: true,
-            language: true,
-            user: {
-              select: {
-                systemLanguage: true,
-                regionalLanguage: true,
-                customDestinationLanguage: true,
-                deviceLocale: true,
-              },
-            },
-          },
-        })
-      : params.participants ??
-        (await prisma.participant.findMany({
-          where: { conversationId, ...PARTICIPATION_VIVANTE },
-          select: { id: true, userId: true },
-        }));
+    // #20020 — les deux lectures passent par le site UNIQUE de la borne. Elles
+    // n'avaient AUCUN plafond, et c'est ce qui rendait sans objet l'argument de
+    // coût du plafond de l'audience : le même appel relisait les mêmes lignes
+    // juste à côté, sans borne, pour la même mutation.
+    //
+    // La troncature n'a PAS ici le prix qu'elle a pour une diffusion. Celle-ci
+    // replie sur la room de conversation ; la file, dont la garantie est
+    // DURABLE, perd des entrées que RIEN ne rejouera — d'où le `scanLabel`,
+    // qui met ce prix dans le journal plutôt que dans un commentaire. Au-delà
+    // de 50 000 participants vivants, la réparation n'est pas de relever le
+    // plafond mais de paginer cette lecture sous un index qui serve son tri
+    // (ce qu'aucun index de `Participant` ne fait aujourd'hui : l'audit de
+    // #20007 l'a mesuré).
+    // `restrictToLanguage !== null`, et plus la véracité : la boucle d'enfilage
+    // emploie déjà ce prédicat-là pour la MÊME question, et deux prédicats pour
+    // une question sont une divergence qui attend son cas. Ils coïncident
+    // aujourd'hui — `normalizeLanguageForDedup` ne rend jamais la chaîne vide,
+    // et une entrée vide est écartée en amont par le ternaire qui pose `null` —
+    // donc l'alignement ne change aucun comportement ; il retire la possibilité
+    // qu'un jour il en change un.
+    const scan: LiveParticipantScan<OfflineQueueParticipant> | null =
+      restrictToLanguage !== null
+        ? await scanLiveParticipants<OfflineQueueParticipant>(
+            prisma,
+            conversationId,
+            PRISM_QUEUE_SELECT,
+            { scanLabel: `offline-queue:${eventType}:prism` },
+          )
+        : params.participants
+          ? null
+          : await scanLiveParticipants<OfflineQueueParticipant>(
+              prisma,
+              conversationId,
+              QUEUE_ROOM_TARGET_SELECT,
+              { scanLabel: `offline-queue:${eventType}` },
+            );
+
+    // Une lecture qui n'a RIEN prouvé et RIEN rendu n'est pas « aucun
+    // participant » : c'est une panne, et la file ne décide pas sur une panne
+    // (cycle 116). Même sortie qu'avant ce lot — le `catch` de fin de méthode
+    // portait ce cas, la requête nue LEVANT. `scanLiveParticipants` ne lève
+    // pas, donc le refus est désormais ÉCRIT ici, et il dit laquelle des deux
+    // phrases il refuse.
+    if (scan !== null && !scan.complete && scan.rows.length === 0) {
+      logger.warn('Failed to fetch participants for offline enqueue', { conversationId, eventType });
+      return;
+    }
+
+    // Une lecture TRONQUÉE enfile ce qu'elle a nommé : les 50 000 premiers
+    // valent mieux que personne, et `scanLiveParticipants` a déjà journalisé ce
+    // que la queue des suivants a coûté. C'est le seul chemin du dépôt où une
+    // troncature d'audience coûte une garantie DURABLE, et il le dit.
+    const participants: OfflineQueueParticipant[] = scan
+      ? (scan.rows as OfflineQueueParticipant[])
+      : (params.participants as OfflineQueueParticipant[]);
+
     // Le verdict est consommé ICI, après que la liste soit là : les deux attentes
     // se recouvrent, donc la profondeur d'attente est celle d'AVANT ce lot.
     if (!(await livenessProbe)) return;
@@ -414,10 +529,44 @@ export async function enqueueForOfflineParticipants(
       // appelable pour une clé absente, et le court-circuit est ce qui le
       // garantit — hisser le `get` au-dessus du `has` a cassé le scellement au
       // repos de toute la file le temps d'une révision.
+      // Gelé depuis #23913 par un témoin qui le NOMME —
+      // `__tests__/offline-queue-reachability-probe-order-23913.test.ts`, une
+      // vue dont `get` JETTE pour toute clé que `has` refuse. Avant ce témoin,
+      // l'ordre n'était exercé que par le `Set` d'un double voisin, donc par
+      // accident : l'aligner sur la production (ce que #23911 fait, à raison)
+      // désarmait la seule chose qui voyait l'inversion.
+      // #23892 — un départ DÉLIBÉRÉ du salon du fil (`conversation:leave`, que
+      // les deux clients mobiles émettent à la fermeture du dernier écran de la
+      // conversation) sort la socket de la room sans poser le moindre marqueur :
+      // les deux écrivains d'`unreachableConversations` sont des ÉCHECS de
+      // jonction. Le pair était donc hors de la room pour l'émission ET tenu
+      // pour joignable ici — les deux canaux le manquaient, et rien n'étant
+      // écrit, rien ne se rejouait.
+      //
+      // Le fait du départ n'est interrogé QUE si l'émetteur déclare n'avoir
+      // adressé que le salon du fil. Une famille qui adresse les rooms
+      // personnelles atteint ce pair en direct, et lui enfiler une entrée
+      // coûterait un doublon PAR ÉVÉNEMENT et PAR pair ayant fermé son fil —
+      // c'est-à-dire presque tout le monde presque tout le temps, puisqu'un
+      // client n'a qu'un fil ouvert à la fois.
+      //
+      // Les deux faits restent SÉPARÉS : un échec de jonction ne dit rien de la
+      // room personnelle non plus, mais sa valeur peut signer une socket qui
+      // n'a rejoint AUCUNE room, et le régime d'avant ce lot — injoignable quelle
+      // que soit l'adresse déclarée — reste le repli juste pour lui.
+      //
+      // #23913 — le `get` est FACTORISÉ (un seul appel, comme #23892 le
+      // voulait) sans être HISSÉ : le ternaire le place derrière l'admission,
+      // là où le court-circuit `&&` le plaçait. Les deux propriétés sont
+      // compatibles ; c'est leur confusion qui a cassé le contrat deux fois.
+      // Le `?? {}` n'efface rien — les trois champs de la vue sont optionnels,
+      // donc une entrée admise mais vide répond déjà « joignable ».
+      const reach = connectedUsers.has(queueKey) ? connectedUsers.get(queueKey) ?? {} : null;
       const reachableHere =
-        connectedUsers.has(queueKey) &&
-        connectedUsers.get(queueKey)?.allConversationRoomsUnreachable !== true &&
-        !connectedUsers.get(queueKey)?.unreachableConversations?.has(conversationId);
+        reach !== null &&
+        reach.allConversationRoomsUnreachable !== true &&
+        !reach.unreachableConversations?.has(conversationId) &&
+        (liveAudience === 'participant-rooms' || !reach.leftConversations?.has(conversationId));
       if (isActor || reachableHere || params.excludedQueueKeys?.has(queueKey)) continue;
       if (restrictToLanguage !== null) {
         // Échec OUVERT sur prisme vide : un participant dont aucune langue n'est
@@ -426,7 +575,19 @@ export async function enqueueForOfflineParticipants(
         const readable = readableLanguagesFor(p);
         if (readable.length > 0 && !readable.includes(restrictToLanguage)) continue;
       }
-      const body = resolvePayloadForReader ? resolvePayloadForReader(queueKey) : payload;
+      // #19979 — la résolution est gardée PAR ENTRÉE : une signature qui lève
+      // pour un lecteur ne prive pas les suivants de la leur, et le journal
+      // nomme ce qui est tombé au lieu du « Failed to fetch participants » du
+      // `catch` extérieur. Ce lecteur-là ne reçoit RIEN plutôt qu'une charge
+      // générique, qui serait l'adresse nue que la résolution devait signer ;
+      // il la retrouve en relisant le fil.
+      let body: Record<string, unknown>;
+      try {
+        body = resolvePayloadForReader ? resolvePayloadForReader(queueKey, p.id) : payload;
+      } catch (err) {
+        logger.warn('Failed to resolve offline payload for reader', { userId: queueKey, conversationId, eventType, error: err });
+        continue;
+      }
       const entry: QueuedMessagePayload = {
         messageId,
         conversationId,

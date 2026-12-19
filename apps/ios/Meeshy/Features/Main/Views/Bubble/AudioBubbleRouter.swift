@@ -56,7 +56,6 @@ struct AudioBubbleRouter: View {
     let autoRevealTranscription: Bool
     let onFullscreen: (() -> Void)?
     let onRequestTranscription: (() -> Void)?
-    let onRetranscribe: (() -> Void)?
     let onPlayingChange: ((Bool) -> Void)?
     let externalLanguage: Binding<String?>?
     let availability: AudioAvailability
@@ -78,14 +77,24 @@ struct AudioBubbleRouter: View {
     /// `AudioPlayerView` tant que le serveur n'a pas répondu, pour que
     /// l'arrivée de la transcription ne fasse plus sauter la hauteur de la
     /// bulle. Calculée UNE FOIS ici, à la construction du router (jamais
-    /// dans `body` — Zero Unnecessary Re-render, aucune lecture de `Date()`
-    /// répétée), à partir de ce que le router a déjà : la date de la pièce
-    /// jointe et la présence d'une transcription. `let`, pas `@State` : elle
-    /// se recalcule naturellement à chaque reconstruction du router (le
-    /// parent redessine régulièrement pour d'autres raisons), ce qui la
-    /// fait expirer d'elle-même passé `AudioTranscriptionPending.nominalTimeout`
-    /// sans qu'aucun minuteur ne tourne pour elle.
-    let reserveTranscriptionHeight: Bool
+    /// dans `body`), depuis la date SERVIE de la pièce jointe (#21938 : datée
+    /// de « maintenant », toute pièce gardait un squelette sans fin) et la
+    /// présence d'une transcription. Ce qu'il reste de la fenêtre arme un
+    /// minuteur qui retire le squelette à son terme : AU PLUS 90 s.
+    let reserveTranscriptionRemaining: TimeInterval?
+    var reserveTranscriptionHeight: Bool { reserveTranscriptionRemaining != nil }
+    @State private var reservationExpired = false
+
+    /// #21889 — un talkie ne dit que son avancement (décompte, pourcentage,
+    /// durée totale) et anime son onde sur le son joué. La décision « c'est un
+    /// talkie, donc cette tenue » vit ici, côté app (SDK Purity) ; le SDK
+    /// n'offre que les tenues.
+    let progressOnly: Bool
+    let animatesWaveWithLevel: Bool
+
+    /// #21889 — le lecteur n'a pas de cadre à lui : dans une bulle, le cadre de
+    /// la bulle suffit ; en script et en focal, aucun cadre.
+    static let framed = false
 
     private let coordinator: ConversationAudioCoordinator
     /// Pre-computed publisher kept as a stored property so SwiftUI's diff of
@@ -106,7 +115,6 @@ struct AudioBubbleRouter: View {
         autoRevealTranscription: Bool = true,
         onFullscreen: (() -> Void)? = nil,
         onRequestTranscription: (() -> Void)? = nil,
-        onRetranscribe: (() -> Void)? = nil,
         onPlayingChange: ((Bool) -> Void)? = nil,
         externalLanguage: Binding<String?>? = nil,
         availability: AudioAvailability = .ready,
@@ -126,7 +134,6 @@ struct AudioBubbleRouter: View {
         self.autoRevealTranscription = autoRevealTranscription
         self.onFullscreen = onFullscreen
         self.onRequestTranscription = onRequestTranscription
-        self.onRetranscribe = onRetranscribe
         self.onPlayingChange = onPlayingChange
         self.externalLanguage = externalLanguage
         self.availability = availability
@@ -138,12 +145,15 @@ struct AudioBubbleRouter: View {
         // ACTIVE (le tap "Transcrire" local, `isTranscribing`) reste portée par
         // `AudioPlayerView` lui-même, qui l'additionne à ce booléen : le router
         // n'a que le signal PASSIF, et la règle pure n'en connaît pas d'autre.
-        self.reserveTranscriptionHeight = AudioTranscriptionPending.shouldReserveHeight(
+        self.reserveTranscriptionRemaining = AudioTranscriptionPending.remainingReservation(
             hasTranscription: transcription != nil,
             receivedAt: attachment.createdAt,
             now: Date(),
             isLocalDraft: attachment.fileUrl.hasPrefix("file://")
         )
+        let isTalkie = attachment.audioKind == .talkie
+        self.progressOnly = isTalkie
+        self.animatesWaveWithLevel = isTalkie
         let coord = coordinatorForTesting ?? .shared
         self.coordinator = coord
         // `removeDuplicates` is the keystone: it strips every tick that
@@ -175,11 +185,12 @@ struct AudioBubbleRouter: View {
             transcription: transcription,
             translatedAudios: translatedAudios,
             initialTranscriptionLanguage: initialTranscriptionLanguage,
-            reserveTranscriptionHeight: reserveTranscriptionHeight,
+            reserveTranscriptionHeight: reserveTranscriptionHeight && !reservationExpired,
+            progressOnly: progressOnly,
+            animatesWaveWithLevel: animatesWaveWithLevel,
             autoRevealTranscription: autoRevealTranscription,
             onFullscreen: onFullscreen,
             onRequestTranscription: onRequestTranscription,
-            onRetranscribe: onRetranscribe,
             onPlayingChange: onPlayingChange,
             externalLanguage: externalLanguage,
             availability: availability,
@@ -193,6 +204,13 @@ struct AudioBubbleRouter: View {
             isActive = newIsActive
             externalEngine = newIsActive ? coordinator.engineForBubble : nil
         }
+        .task(id: attachmentId) { await expireReservation() }
+    }
+
+    private func expireReservation() async {
+        guard let remaining = reserveTranscriptionRemaining else { return }
+        do { try await Task.sleep(for: .seconds(remaining)) } catch { return }
+        reservationExpired = true
     }
 }
 
@@ -214,10 +232,11 @@ private struct AudioBubbleContent: View {
     let translatedAudios: [MessageTranslatedAudio]
     let initialTranscriptionLanguage: String?
     let reserveTranscriptionHeight: Bool
+    let progressOnly: Bool
+    let animatesWaveWithLevel: Bool
     let autoRevealTranscription: Bool
     let onFullscreen: (() -> Void)?
     let onRequestTranscription: (() -> Void)?
-    let onRetranscribe: (() -> Void)?
     let onPlayingChange: ((Bool) -> Void)?
     let externalLanguage: Binding<String?>?
     let availability: AudioAvailability
@@ -229,99 +248,47 @@ private struct AudioBubbleContent: View {
 
     var body: some View {
         // AudioPlayerView's init takes two @ViewBuilder closures with
-        // `EmptyView` defaults (`topContent`, `bottomContent`). We can't pass
-        // `nil` — we must select the right overload variant by branching on
-        // which AnyView slots are non-nil. This mirrors the existing pattern
-        // in `AudioMediaView.audioPlayer` (3 variants for reply present /
-        // footer present / nothing).
+        // `EmptyView` defaults (`topContent`, `bottomContent`), and drops a
+        // slot only when it IS `EmptyView`: an absent slot must reach it as
+        // `EmptyView`, never as an `AnyView` wrapping one.
         if let top = topContent, let bottom = bottomContent {
-            AudioPlayerView(
-                attachment: attachment,
-                context: .messageBubble,
-                chrome: chrome,
-                accentColor: accentColorHex,
-                transcription: transcription,
-                translatedAudios: translatedAudios,
-                initialTranscriptionLanguage: initialTranscriptionLanguage,
-                reserveTranscriptionHeight: reserveTranscriptionHeight,
-                autoRevealTranscription: autoRevealTranscription,
-                onFullscreen: onFullscreen,
-                onRequestTranscription: onRequestTranscription,
-                onRetranscribe: onRetranscribe,
-                onPlayingChange: onPlayingChange,
-                externalLanguage: externalLanguage,
-                availability: availability,
-                onDownload: onDownload,
-                externalPlayer: externalPlayer,
-                onPlayRequest: onPlayRequest,
-                topContent: { top },
-                bottomContent: { bottom }
-            )
+            player(top: { top }, bottom: { bottom })
         } else if let bottom = bottomContent {
-            AudioPlayerView(
-                attachment: attachment,
-                context: .messageBubble,
-                chrome: chrome,
-                accentColor: accentColorHex,
-                transcription: transcription,
-                translatedAudios: translatedAudios,
-                initialTranscriptionLanguage: initialTranscriptionLanguage,
-                reserveTranscriptionHeight: reserveTranscriptionHeight,
-                autoRevealTranscription: autoRevealTranscription,
-                onFullscreen: onFullscreen,
-                onRequestTranscription: onRequestTranscription,
-                onRetranscribe: onRetranscribe,
-                onPlayingChange: onPlayingChange,
-                externalLanguage: externalLanguage,
-                availability: availability,
-                onDownload: onDownload,
-                externalPlayer: externalPlayer,
-                onPlayRequest: onPlayRequest,
-                bottomContent: { bottom }
-            )
+            player(top: { EmptyView() }, bottom: { bottom })
         } else if let top = topContent {
-            AudioPlayerView(
-                attachment: attachment,
-                context: .messageBubble,
-                chrome: chrome,
-                accentColor: accentColorHex,
-                transcription: transcription,
-                translatedAudios: translatedAudios,
-                initialTranscriptionLanguage: initialTranscriptionLanguage,
-                reserveTranscriptionHeight: reserveTranscriptionHeight,
-                autoRevealTranscription: autoRevealTranscription,
-                onFullscreen: onFullscreen,
-                onRequestTranscription: onRequestTranscription,
-                onRetranscribe: onRetranscribe,
-                onPlayingChange: onPlayingChange,
-                externalLanguage: externalLanguage,
-                availability: availability,
-                onDownload: onDownload,
-                externalPlayer: externalPlayer,
-                onPlayRequest: onPlayRequest,
-                topContent: { top }
-            )
+            player(top: { top }, bottom: { EmptyView() })
         } else {
-            AudioPlayerView(
-                attachment: attachment,
-                context: .messageBubble,
-                chrome: chrome,
-                accentColor: accentColorHex,
-                transcription: transcription,
-                translatedAudios: translatedAudios,
-                initialTranscriptionLanguage: initialTranscriptionLanguage,
-                reserveTranscriptionHeight: reserveTranscriptionHeight,
-                autoRevealTranscription: autoRevealTranscription,
-                onFullscreen: onFullscreen,
-                onRequestTranscription: onRequestTranscription,
-                onRetranscribe: onRetranscribe,
-                onPlayingChange: onPlayingChange,
-                externalLanguage: externalLanguage,
-                availability: availability,
-                onDownload: onDownload,
-                externalPlayer: externalPlayer,
-                onPlayRequest: onPlayRequest
-            )
+            player(top: { EmptyView() }, bottom: { EmptyView() })
         }
+    }
+
+    private func player<Top: View, Bottom: View>(
+        @ViewBuilder top: () -> Top,
+        @ViewBuilder bottom: () -> Bottom
+    ) -> AudioPlayerView {
+        AudioPlayerView(
+            attachment: attachment,
+            context: .messageBubble,
+            chrome: chrome,
+            progressOnly: progressOnly,
+            framed: AudioBubbleRouter.framed,
+            animatesWaveWithLevel: animatesWaveWithLevel,
+            accentColor: accentColorHex,
+            transcription: transcription,
+            translatedAudios: translatedAudios,
+            initialTranscriptionLanguage: initialTranscriptionLanguage,
+            reserveTranscriptionHeight: reserveTranscriptionHeight,
+            autoRevealTranscription: autoRevealTranscription,
+            onFullscreen: onFullscreen,
+            onRequestTranscription: onRequestTranscription,
+            onPlayingChange: onPlayingChange,
+            externalLanguage: externalLanguage,
+            availability: availability,
+            onDownload: onDownload,
+            externalPlayer: externalPlayer,
+            onPlayRequest: onPlayRequest,
+            topContent: top,
+            bottomContent: bottom
+        )
     }
 }

@@ -78,7 +78,7 @@ jest.mock('../../../services/MentionService', () => ({
 jest.mock('../../../services/MessageReadStatusService', () => ({
   MessageReadStatusService: jest.fn().mockImplementation(() => ({
     markMessagesAsRead: mockMarkMessagesAsRead,
-    getUnreadCount: mockGetUnreadCount
+    measureUnreadCount: mockGetUnreadCount
   }))
 }));
 
@@ -161,7 +161,7 @@ describe('MessagingService — la réponse diffuse l’arriéré marqué lu (G-8
           } as any,
           readStatusService: {
             getLatestMessageSummary: jest.fn(),
-            getUnreadCount: jest.fn().mockResolvedValue(0),
+            measureUnreadCount: jest.fn().mockResolvedValue({ count: 0, complete: true }),
             getConversationReadStatuses: jest.fn().mockResolvedValue(
               new Map(BACKLOG.map((id) => [id, { totalMembers: 1, receivedCount: 1, readCount: 1, readByAllAt: null }]))
             ),

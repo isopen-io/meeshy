@@ -17,6 +17,14 @@ final class CallIncomingRing: CallIncomingRingProviding {
 
     private weak var call: CallManager?
     private var voipFreshnessTask: Task<Void, Never>?
+    /// #19650 — l'invitant de l'offre reçue : `remoteUsername` porte la phrase
+    /// de sonnerie (« X vous invite… »), la tuile du pair garde son NOM.
+    private var invitedPrincipal: (callId: String, name: String)?
+
+    func principalPeerName(for callId: String?) -> String? {
+        guard let invitedPrincipal, invitedPrincipal.callId == callId else { return nil }
+        return invitedPrincipal.name
+    }
 
     func attach(to call: CallManager) {
         self.call = call
@@ -68,7 +76,7 @@ final class CallIncomingRing: CallIncomingRingProviding {
             guard let error else { return }
             Logger.calls.error("CallKit VoIP report failed: \(error.localizedDescription)")
             Task { @MainActor [weak call] in
-                // Audit 2026-07-10 — route through failCall so this teardown
+                // route through failCall so this teardown
                 // also reports `.failed` to CallKit (via reportCall). Calling
                 // endCallInternal directly left a partially-registered system
                 // Recents entry never explicitly ended, unlike every other
@@ -87,7 +95,7 @@ final class CallIncomingRing: CallIncomingRingProviding {
         // The VoIP push payload carries the per-user ICE servers (TURN credentials)
         // so RTCPeerConnection is built with TURN BEFORE the offer is set.
         Logger.calls.info("[CALL_SETUP] incoming 1/4 webRTC.configure begin (isVideo=\(isVideo))")
-        // Audit fix (calling-stack audit 2026-08-15): abort on a genuine
+        // Audit fix: abort on a genuine
         // peer-connection creation failure instead of silently proceeding.
         guard call.webRTCService.configure(isVideo: isVideo, iceServers: iceServers) else {
             Logger.calls.error("[CALL_SETUP] incoming (VoIP) webRTC.configure failed — aborting")
@@ -167,12 +175,13 @@ final class CallIncomingRing: CallIncomingRingProviding {
             Logger.calls.warning("[VOIP_FRESHNESS] no auth token — cannot verify, assuming fresh")
             return
         }
-        let urlString = "\(MeeshyConfig.shared.apiBaseURL)/calls/\(callId)"
-        guard let url = URL(string: urlString) else { return }
-
-        var request = URLRequest(url: url, timeoutInterval: QualityThresholds.voipFreshnessTimeoutSeconds)
-        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        guard let request = VoIPFreshnessRequest.make(
+            callId: callId,
+            token: token,
+            baseURL: MeeshyConfig.shared.apiBaseURL,
+            clientHeaders: await ClientInfoProvider.shared.buildHeaders(),
+            timeout: QualityThresholds.voipFreshnessTimeoutSeconds
+        ) else { return }
 
         do {
             let (data, response) = try await APIClient.shared.urlSession.data(for: request)
@@ -366,6 +375,7 @@ final class CallIncomingRing: CallIncomingRingProviding {
             iceServers: dynamicIceServers,
             conversationId: event.conversationId
         )
+        invitedPrincipal = event.invitedBy == nil ? nil : (callId: event.callId, name: event.principalDisplayName)
     }
 
     /// Le TAP sur l'alerte d'appel entrant (push sans VoIP : région Chine,
@@ -416,14 +426,14 @@ final class CallIncomingRing: CallIncomingRingProviding {
             return
         }
 
-        call.analytics.callInitiatedDate = Date()
+        call.analytics.callInitiatedUptime = call.liveClock.monotonicNow
         enterIncomingRinging(callId: callId, callerUserId: fromUserId, callerName: fromUsername, conversationId: conversationId, isVideo: isVideo)
 
         let uuid = UUID()
         call.activeCallUUID = uuid
         let update = CXCallUpdate.incoming(callerUserId: fromUserId, callerName: fromUsername, isVideo: isVideo)
 
-        // CALL-FIX 2026-06-06 (macOS) — CallKit's `reportNewIncomingCall` FAILS on
+        // CALL-FIX (macOS) — CallKit's `reportNewIncomingCall` FAILS on
         // iOS-app-on-Mac (no system call UI → CXErrorCodeIncomingCallError 3), which
         // previously killed every Mac incoming call (`endCallInternal(.failed)`).
         // On Mac we skip CallKit entirely and keep `callState=.ringing(incoming)` so
@@ -451,7 +461,7 @@ final class CallIncomingRing: CallIncomingRingProviding {
             call.callProvider.reportNewIncomingCall(with: uuid, update: update) { [weak call] error in
                 if let error {
                     Logger.calls.error("CallKit report incoming failed: \(error.localizedDescription)")
-                    // Audit 2026-07-10 — failCall (not endCallInternal directly)
+                    // failCall (not endCallInternal directly)
                     // also reports `.failed` back to CallKit, matching every
                     // other failure path in this file (see failCall's doc
                     // comment) instead of leaving Recents with a stranded entry.
@@ -461,7 +471,7 @@ final class CallIncomingRing: CallIncomingRingProviding {
         }
 
         // Auto-join call room + configure WebRTC so SDP offer can be received while ringing
-        // Audit fix (calling-stack audit 2026-08-15): abort on a genuine
+        // Audit fix: abort on a genuine
         // peer-connection creation failure instead of silently proceeding.
         guard call.webRTCService.configure(isVideo: isVideo, iceServers: iceServers) else {
             Logger.calls.error("[CALL_SETUP] incoming (notification) webRTC.configure failed — aborting")
@@ -483,8 +493,11 @@ final class CallIncomingRing: CallIncomingRingProviding {
         call.isVideoEnabled = isVideo
         call.isMuted = false
         call.isSpeaker = isVideo
-        // Force displayMode = .fullScreen (cf. startCall pour le rationale).
-        call.displayMode = .fullScreen
+        // #23183 — au premier plan, la grande bannière ; sinon le plein écran (cf. startCall
+        // pour le rationale), que CallKit fait retrouver au retour dans l'app.
+        call.displayMode = CallInAppBannerRule.incomingRingingMode(
+            appIsActive: UIApplication.shared.applicationState == .active
+        )
         call.callState = .ringing(isOutgoing: false)
         call.ringTimeouts.startIncomingRingTimeout()
     }
@@ -500,7 +513,7 @@ final class CallIncomingRing: CallIncomingRingProviding {
         if source == .voipPush { Logger.calls.info("[CALL_SETUP] incoming 2/4 configureAudioSession begin") }
         call.audio.configureAudioSession()
         call.reliabilityMonitor.startReliabilityMonitor()
-        // Audit fix (calling-stack audit 2026-08-24) — arm the background
+        // Audit fix — arm the background
         // observer HERE, at ring time, not only from transitionToConnected().
         // promoteRingingCallToCallKitIfNeeded() is only ever invoked by the
         // observer startBackgroundMonitoring() registers; gating that
@@ -522,7 +535,7 @@ final class CallIncomingRing: CallIncomingRingProviding {
         // waiting for our camera/mic warmup. Media init runs in parallel; the
         // answer creation paths (answerCall*, handleSignalOffer .connecting)
         // await `localMediaTask` before invoking createAnswer.
-        // [Fix 2026-07-02] via joinCallRoomReliably: on a VoIP cold start the
+        // [] via joinCallRoomReliably: on a VoIP cold start the
         // socket has never connected — a bare emit vanishes (prod-observed).
         call.joinCallRoomReliably(callId: callId)
         switch source {
@@ -582,7 +595,7 @@ final class CallIncomingRing: CallIncomingRingProviding {
         Logger.calls.info("Superseded waiting call ended: \(superseded.callId) (replaced by \(newCallId))")
     }
 
-    /// Audit 2026-07-02 (bug 3) — the caller of the WAITING call hung up (or it
+    /// (bug 3) — the caller of the WAITING call hung up (or it
     /// was answered/force-ended elsewhere) before the user acted on the banner.
     /// Every terminal socket listener guards on `currentCallId` (the ACTIVE
     /// call) and early-returns for the waiting call's id — without this check
@@ -650,6 +663,7 @@ protocol CallIncomingRingProviding: AnyObject {
     func endRingingAnsweredElsewhere(callId: String)
     func cancelFreshnessCheck()
     func handleCallOffer(_ event: CallOfferData)
+    func principalPeerName(for callId: String?) -> String?
     func handleIncomingCallAlertTap(callId: String, fromUserId: String, fromUsername: String, isVideo: Bool, iceServers: [IceServer]?, conversationId: String?)
     func handleIncomingCallNotification(callId: String, fromUserId: String, fromUsername: String, isVideo: Bool, iceServers: [IceServer]?, conversationId: String?)
     func rejectPendingCall()

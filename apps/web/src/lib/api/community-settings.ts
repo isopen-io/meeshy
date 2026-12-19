@@ -3,6 +3,7 @@ import * as communitiesEndpoints from '@meeshy/shared/api/endpoints/communities'
 import { isProfileImageReference } from '@meeshy/shared/utils/profile-image-reference';
 
 import { uploadProfileImage, type ProfileImageUploadDeps, type ProfileImageUploadOutcome } from '@/lib/profile/image-upload';
+import { communityAdditionRefusalOf, type CommunityAdditionRefusal } from '@/lib/communities/addition-refusal';
 
 import {
   COMMUNITIES_QUERY_PREFIX,
@@ -14,6 +15,7 @@ import {
 } from './communities';
 import type { CommunityActionDeps } from './community-actions';
 import type { ApiResult } from './http';
+import { boundToIdentity } from './identity-bound';
 
 /**
  * **RÉGLER SA COMMUNAUTÉ** (#6377) — miroir `CommunitySettingsViewModel.save`
@@ -27,6 +29,11 @@ import type { ApiResult } from './http';
  * id ou par identifiant) et dans chaque liste ; une réponse qui refuse rend
  * EXACTEMENT ce qui était en cache. La réponse du `PUT` ne sert pas
  * `currentUserRole` : le rôle déjà lu reste celui du cache.
+ *
+ * **Une communauté disparue en cours d'édition** (404 : désactivée par
+ * l'administration, supprimée ailleurs) quitte chaque liste et chaque détail,
+ * comme une suppression : l'écran dessine le refus au lieu d'un formulaire
+ * qui échouerait encore (#16787).
  *
  * **Supprimer** retire la communauté de chaque liste et de chaque détail ; un
  * 404 est l'état visé (déjà supprimée ailleurs), un refus la rend à sa place.
@@ -66,7 +73,8 @@ export type SettingsChanges =
 
 export type UpdateSettingsOutcome =
   | { readonly status: 'saved' | 'unchanged' | 'refused' | 'gone' | 'offline' | 'error' }
-  | { readonly status: 'invalid'; readonly field: CommunitySettingsField };
+  | { readonly status: 'invalid'; readonly field: CommunitySettingsField }
+  | CommunityAdditionRefusal;
 
 export type DeleteCommunityOutcome = { readonly status: 'deleted' | 'refused' | 'offline' | 'error' };
 
@@ -95,6 +103,19 @@ export function settingsChangesOf(community: CommunitySummary, draft: CommunityS
     ...(draft.banner === null || draft.banner === community.banner ? {} : { banner: draft.banner }),
   };
   return { ok: true, body: Object.keys(body).length === 0 ? null : body };
+}
+
+/**
+ * Passer une communauté de publique à privée se CONFIRME (#16787) : la
+ * passerelle y fait entrer les occupants admissibles de ses conversations et
+ * en fait SORTIR les anciens membres et les comptes qui ne peuvent pas entrer
+ * (`communitySalonAdoption.ts`, #16723) — des sorties qui ne se défont pas.
+ * Rouvrir une communauté, ou tout autre changement, part sans détour ; un
+ * brouillon invalide ne partira pas, il n'a rien à confirmer.
+ */
+export function privacyConfirmationNeeded(community: CommunitySummary, draft: CommunitySettingsDraft): boolean {
+  const changes = settingsChangesOf(community, draft);
+  return changes.ok && changes.body?.isPrivate === true;
 }
 
 export async function updateCommunity(deps: CommunitiesDeps, communityId: string, body: CommunitySettingsBody): Promise<ApiResult<CommunitySummary | null>> {
@@ -202,7 +223,7 @@ const served = (community: CommunitySummary) => (cached: CommunitySummary): Comm
   banner: community.banner,
 });
 
-const refusalOf = (status: number): UpdateSettingsOutcome => ({ status: status === 403 ? 'refused' : status === 404 ? 'gone' : 'error' });
+const refusalOf = (status: number): UpdateSettingsOutcome => ({ status: status === 403 ? 'refused' : 'error' });
 
 export async function performUpdateCommunitySettings({
   community,
@@ -223,9 +244,14 @@ export async function performUpdateCommunitySettings({
   patchEverywhere(queryClient, community.id, applyBody(changes.body));
 
   const result = await updateCommunity(deps, community.id, changes.body);
+  if (!result.ok && result.status === 404) {
+    removeEverywhere(queryClient, community.id);
+    queryClient.removeQueries({ queryKey: communityConversationsQueryKey(community.id) });
+    return { status: 'gone' };
+  }
   if (!result.ok) {
     restore(queryClient, snapshot);
-    return refusalOf(result.status);
+    return communityAdditionRefusalOf(result) ?? refusalOf(result.status);
   }
   if (result.data !== null) patchEverywhere(queryClient, community.id, served(result.data));
   if (changes.body.isPrivate !== undefined) void queryClient.invalidateQueries({ queryKey: communityConversationsQueryKey(community.id) });
@@ -270,7 +296,9 @@ export async function performCommunityImageUpload({
   readonly signal?: AbortSignal;
   readonly deps: ProfileImageUploadDeps;
 }): Promise<ProfileImageUploadOutcome> {
-  const outcome = await uploadProfileImage({ kind, file, deps, ...(signal === undefined ? {} : { signal }) });
+  const bound = { ...deps, transport: boundToIdentity(deps.transport) };
+  const outcome = await uploadProfileImage({ kind, file, deps: bound, ...(signal === undefined ? {} : { signal }) });
+  if (outcome.status === 'uploaded' && !bound.transport.held()) return { status: 'cancelled' };
   if (outcome.status !== 'uploaded' || deps.source === 'fixtures' || isProfileImageReference(outcome.url)) return outcome;
   return { status: 'refused', error: 'Adresse d’image refusée' };
 }

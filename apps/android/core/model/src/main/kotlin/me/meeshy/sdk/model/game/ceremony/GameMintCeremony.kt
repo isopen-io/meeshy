@@ -75,6 +75,12 @@ public object GameMintCeremony {
     /** Au plus autant de particules à l'écran en même temps (tissage et poussières). */
     public const val PARTICLE_BUDGET: Int = 4500
 
+    /**
+     * Le temps de lire la gloire et le pas vers le rang suivant, fondus compris : la gloire monte quand la pièce
+     * arrive dans l'Héritage et reste ce temps-là ; sous « réduire les animations », elle paraît avec la pièce.
+     */
+    public const val GLORY_READ_MS: Int = 2400
+
     /** Le code d'une frappe que le réseau n'a pas portée. */
     public const val NETWORK_REFUSAL_CODE: String = "NETWORK"
 
@@ -99,7 +105,7 @@ public object GameMintCeremony {
     private const val REFUSAL_EARLIEST_MS = 1500
     private const val REWIND_MAX_MS = 1200
     private const val REDUCED_FADE_MS = 260
-    private const val REDUCED_HOLD_MS = 2600
+    private const val REDUCED_HOLD_MS = REDUCED_FADE_MS + GLORY_READ_MS
 
     private val STRIKE_OFFSETS = mapOf(
         MeeshEdition.Silver to listOf(0),
@@ -191,7 +197,7 @@ public object GameMintCeremony {
         val reveal = MintCeremonySpan(last + 250, last + if (grand) 1500 else 1050)
         val pause = if (grand) 1200 else 650
         val flight = MintCeremonySpan(reveal.toMs + pause, reveal.toMs + pause + 650)
-        val glory = MintCeremonySpan(flight.toMs - 200, flight.toMs + 650)
+        val glory = MintCeremonySpan(flight.toMs - 200, flight.toMs - 200 + GLORY_READ_MS)
         return MintCeremonyPlan(
             edition = edition,
             mode = MintCeremonyMode.Normal,
@@ -267,6 +273,7 @@ public object GameMintCeremony {
             MintCeremonyPhase.Open to MintCeremonySpan(0, REDUCED_FADE_MS),
             MintCeremonyPhase.Reveal to reveal,
             MintCeremonyPhase.Celebrate to MintCeremonySpan(reveal.toMs, endMs),
+            MintCeremonyPhase.Glory to MintCeremonySpan(reveal.fromMs, endMs),
         )
         return MintCeremonyPlan(
             edition = edition,

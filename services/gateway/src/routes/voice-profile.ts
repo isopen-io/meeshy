@@ -16,6 +16,7 @@ import { ZMQSingleton } from '../services/ZmqSingleton';
 import { errorResponseSchema } from '@meeshy/shared/types/api-schemas';
 import { enhancedLogger } from '../utils/logger-enhanced.js';
 import { sendSuccess, sendError, sendUnauthorized, sendBadRequest } from '../utils/response';
+import { announceProfileChanged } from '../services/notifications/profile-changed';
 
 const logger = enhancedLogger.child({ module: 'VoiceProfileRoutes' });
 
@@ -111,6 +112,10 @@ export async function voiceProfileRoutes(fastify: FastifyInstance) {
           description: 'Authentication required',
           ...errorResponseSchema
         },
+        403: {
+          description: 'Voice cloning refused: under 18 or no birth date (#17309)',
+          ...errorResponseSchema
+        },
         500: {
           description: 'Internal server error',
           ...errorResponseSchema
@@ -127,7 +132,8 @@ export async function voiceProfileRoutes(fastify: FastifyInstance) {
     const result = await voiceProfileService.updateConsent(auth.registeredUser.id, consent);
 
     if (!result.success) {
-      return sendError(reply, 400, result.error as string, { code: (result as any).errorCode });
+      const statusCode = result.errorCode === 'VOICE_CLONING_AGE_REQUIRED' ? 403 : 400;
+      return sendError(reply, statusCode, result.error as string, { code: result.errorCode });
     }
 
     return sendSuccess(reply, (result as any).data);
@@ -488,6 +494,8 @@ export async function voiceProfileRoutes(fastify: FastifyInstance) {
       return sendError(reply, statusCode, result.error, { code: result.errorCode });
     }
 
+    void announceProfileChanged(fastify, { userId: auth.registeredUser.id })
+      .catch((error: unknown) => logger.warn('profile-changed announce failed', { error }));
     return sendSuccess(reply, result.data, { statusCode: 201 });
   });
 
@@ -598,6 +606,9 @@ export async function voiceProfileRoutes(fastify: FastifyInstance) {
                          result.errorCode === 'PROFILE_MISMATCH' ? 403 : 400;
       return sendError(reply, statusCode, result.error, { code: result.errorCode });
     }
+
+    void announceProfileChanged(fastify, { userId: auth.registeredUser.id })
+      .catch((error: unknown) => logger.warn('profile-changed announce failed', { error }));
 
     return sendSuccess(reply, result.data);
   });
@@ -823,6 +834,9 @@ export async function voiceProfileRoutes(fastify: FastifyInstance) {
     if (!result.success) {
       return sendError(reply, 400, result.error as string, { code: (result as any).errorCode });
     }
+
+    void announceProfileChanged(fastify, { userId: auth.registeredUser.id })
+      .catch((error: unknown) => logger.warn('profile-changed announce failed', { error }));
 
     return sendSuccess(reply, (result as any).data);
   });

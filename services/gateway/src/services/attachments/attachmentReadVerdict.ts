@@ -29,7 +29,8 @@ import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { sendForbidden, sendNotFound } from '../../utils/response.js';
 import { CARRIER_LIFECYCLE_SELECT, carrierMessageStillServesBytes } from './carrierMessageLifecycle';
 import { READER_LIFECYCLE_MESSAGE_SELECT, readerStillReadsBytes } from './readerAttachmentLifecycle';
-import { ADMITTED_FILE_READER_WHERE, withoutExpiredShareLinks } from './fileReaderAdmission';
+import { ADMITTED_FILE_READER_WHERE, withoutDeadShareLinks } from './fileReaderAdmission';
+import { HISTORY_FLOOR_PARTICIPANT_SELECT, loadHistoryFloor } from '../historyFloor';
 
 export type AttachmentReadVerdict = 'allow' | 'forbidden' | 'gone';
 
@@ -92,9 +93,34 @@ export async function resolveSignedReaderVerdict(
 }
 
 /**
- * Le cœur commun : appartenance ACTIVE à la conversation du message, puis vie
- * du porteur, puis échéance de CE lecteur. L'appartenance d'abord, pour la
- * raison écrite en tête de fichier.
+ * La même loi pour un MESSAGE désigné directement, sans pièce jointe : un sticker de bibliothèque cité par
+ * un message (#23143) se lit sous la règle des pièces jointes — appartenance admise, plancher d'historique,
+ * vie du porteur, échéance de CE lecteur. `reader` dit la colonne : un compte par `userId`, un invité de lien
+ * par sa participation.
+ */
+export async function resolveMessageReadVerdict(
+  prisma: Pick<PrismaClient, 'message' | 'participant' | 'messageStatusEntry' | 'conversationShareLink'>,
+  input: {
+    readonly messageId: string;
+    readonly reader: { readonly userId: string } | { readonly participantId: string };
+    readonly now: Date;
+  }
+): Promise<AttachmentReadVerdict> {
+  const reader = input.reader;
+  return memberReadVerdict(prisma, {
+    messageId: input.messageId,
+    participantWhere: (conversationId) =>
+      'participantId' in reader ? { id: reader.participantId, conversationId } : { userId: reader.userId, conversationId },
+    now: input.now,
+  });
+}
+
+/**
+ * Le cœur commun : appartenance ACTIVE à la conversation du message, puis
+ * plancher d'historique de CE lecteur (#18470), puis vie du porteur, puis
+ * échéance de CE lecteur. L'appartenance d'abord, pour la raison écrite en tête
+ * de fichier ; un message d'avant le plancher n'existe pas pour ce lecteur, donc
+ * `gone`, comme le 404 que la liste et le détail lui rendent.
  */
 async function memberReadVerdict(
   prisma: Pick<PrismaClient, 'message' | 'participant' | 'messageStatusEntry' | 'conversationShareLink'>,
@@ -118,10 +144,20 @@ async function memberReadVerdict(
   // d'entrée non échu.
   const found = await prisma.participant.findFirst({
     where: { ...input.participantWhere(message.conversationId), ...ADMITTED_FILE_READER_WHERE },
-    select: { id: true, shareLinkId: true },
+    // #20896 — `userId` est ce qui dit à la porte À QUI elle parle : la loi du
+    // lien ne retire pas la même population selon la mort du lien. Sans cette
+    // colonne, un lecteur sans compte passait pour un inscrit et gardait
+    // l'accès aux octets après la fermeture de son lien. `joinedAt` et
+    // `anonymousSession.shareLinkId` viennent déjà de
+    // `HISTORY_FLOOR_PARTICIPANT_SELECT` : la loi est donc PRÉCISE ici — datée,
+    // et avec le repli du lien d'entrée.
+    select: { id: true, userId: true, ...HISTORY_FLOOR_PARTICIPANT_SELECT },
   });
-  const [participant] = found ? await withoutExpiredShareLinks(prisma, [found], input.now) : [];
+  const [participant] = found ? await withoutDeadShareLinks(prisma, [found], input.now) : [];
   if (!participant) return 'forbidden';
+
+  const floor = await loadHistoryFloor(prisma, participant);
+  if (floor && message.createdAt < floor) return 'gone';
 
   // Le dernier maillon de la chaîne de destruction des cycles 92 à 94 : les
   // octets suivent la vie du message porteur. Cf. `carrierMessageLifecycle`.

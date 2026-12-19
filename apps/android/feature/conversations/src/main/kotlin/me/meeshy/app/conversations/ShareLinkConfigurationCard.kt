@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
@@ -14,7 +13,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -33,6 +31,10 @@ import me.meeshy.sdk.model.ShareLinkDateFormat
 import me.meeshy.sdk.model.ShareLinkEditDraft
 import me.meeshy.sdk.model.isoToEpochMillisOrNull
 import me.meeshy.ui.component.chrome.MeeshyCard
+import me.meeshy.ui.component.kit.MeeshyButton
+import me.meeshy.ui.component.kit.MeeshyButtonKind
+import me.meeshy.ui.component.kit.MeeshyButtonSize
+import me.meeshy.ui.component.kit.MeeshyButtonWidth
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
@@ -53,22 +55,25 @@ internal fun ShareLinkConfigurationCard(link: MyShareLink, onEdit: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ShareLinkSectionTitle(stringResource(R.string.shareLink_detail_configuration))
-                TextButton(onClick = onEdit, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text(
-                        stringResource(R.string.shareLink_detail_edit),
-                        fontWeight = FontWeight.Bold,
-                        color = MeeshyPalette.Indigo400,
-                    )
-                }
+                MeeshyButton(
+                    title = stringResource(R.string.shareLink_detail_edit),
+                    onClick = onEdit,
+                    kind = MeeshyButtonKind.Tinted,
+                    tint = MeeshyPalette.Indigo400,
+                    size = MeeshyButtonSize.S36,
+                    width = MeeshyButtonWidth.Fit,
+                )
             }
 
-            Subtitle(stringResource(R.string.shareLink_detail_guestRights))
+            Subtitle(stringResource(R.string.share_link_section_permissions))
+            ShareLinkSectionHint(stringResource(R.string.share_link_section_permissions_subtitle))
             RightRow(stringResource(R.string.share_link_permission_messages), settings.allowMessages)
             RightRow(stringResource(R.string.shareLink_detail_historyRight), settings.allowHistory)
             RightRow(stringResource(R.string.share_link_permission_images), settings.allowImages)
             RightRow(stringResource(R.string.share_link_permission_files), settings.allowFiles)
 
-            Subtitle(stringResource(R.string.shareLink_detail_entryConditions))
+            Subtitle(stringResource(R.string.share_link_section_access))
+            ShareLinkSectionHint(stringResource(R.string.share_link_section_access_subtitle))
             ValueRow(
                 stringResource(R.string.shareLink_detail_meeshyAccount),
                 stringResource(
@@ -118,6 +123,16 @@ internal fun ShareLinkSectionTitle(text: String) {
         style = MaterialTheme.typography.labelMedium,
         fontWeight = FontWeight.ExtraBold,
         color = MeeshyPalette.Indigo400,
+    )
+}
+
+/** La phrase qui dit À QUI s'applique un bloc du lien, sous son titre court (règle 7 de l'épure). */
+@Composable
+internal fun ShareLinkSectionHint(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodySmall,
+        color = MeeshyTheme.tokens.textSecondary,
     )
 }
 

@@ -109,10 +109,45 @@ nonisolated struct BubbleContent: Equatable {
         /// direct), précalculée une fois par le builder. Non-nil → la bulle
         /// rend la carte de conversation (#8099) au lieu de l'aperçu OpenGraph.
         var conversationCardTarget: ConversationCardTarget? = nil
+        /// Pseudo de la fiche désignée par `firstLinkURL` (`meeshy.me/@pseudo`, `/u/pseudo`), précalculé une fois par
+        /// le builder (`PersonLink.handle`). Non-nil → la bulle rend la carte de profil du lecteur (#19519) au lieu de
+        /// l'aperçu OpenGraph.
+        var profileCardHandle: String? = nil
         /// L'auteur n'a pas de compte (#10286) : aucune adresse n'est un lien
         /// — ni aperçu, ni carte, ni lecteur, ni lien suivi —, le texte se
         /// rend tel qu'il a été écrit.
         var linksAreInert: Bool = false
+        /// Le facteur de taille choisi à l'envoi (#23152, `MessageTextScale`), relatif à la taille du lecteur.
+        var fontScale: Double = 1
+        /// Le premier lien de CONTENU Meeshy du texte (#19332) — un post, un
+        /// réel, une story ou une humeur —, précalculé une fois par le builder,
+        /// seulement quand ni une vidéo ni une conversation ne le précèdent.
+        /// Non-nil → la bulle rend la carte vivante du contenu.
+        var contentLink: ContentLinkMatch? = nil
+        /// La langue que le lecteur a CHOISIE sur ce message par ses drapeaux
+        /// (#21305, retour sur la build 1994) : la carte de contenu sert sa
+        /// description dans cette langue si elle l'a. `nil` ⇒ le Prisme du
+        /// lecteur décide, et toujours `nil` sans carte.
+        var contentLinkLanguage: String? = nil
+
+        /// Le texte AFFICHÉ (#21306) : la carte de contenu remplace son lien,
+        /// et la phrase « 🔗 Réel de X : » qui l'annonçait part avec lui. `raw`
+        /// reste le contenu du message, jamais réécrit.
+        var displayRaw: String { displayed(raw) }
+
+        /// Le même texte, dont la carte suit la langue choisie sur le message.
+        func choosingCardLanguage(_ language: String?) -> Text {
+            var chosen = self
+            chosen.contentLinkLanguage = contentLink == nil ? nil : language?.lowercased()
+            return chosen
+        }
+
+        /// Une autre version du même message (la traduction du panneau) perd
+        /// le même lien.
+        func displayed(_ text: String) -> String {
+            guard let url = contentLink?.url else { return text }
+            return ContentLinkDisplayText.hiding(url, in: text)
+        }
     }
 
     struct Translation: Equatable {
@@ -216,6 +251,8 @@ nonisolated struct BubbleContent: Equatable {
         let summary: CallSummaryMetadata
         /// Current user initiated this call (emitted) vs received it.
         let isOutgoing: Bool
+        /// Le lecteur, qui se retire de la ligne des participants pour s'y dire « vous ».
+        let viewerId: String
         /// Gateway-localized label ("Appel vidéo · 04:32", "Appel audio manqué"),
         /// used as the human title base + VoiceOver fallback.
         let fallbackText: String
@@ -306,6 +343,35 @@ nonisolated struct BubbleContent: Equatable {
         /// Le sticker de « Mes stickers » d'où vient l'image (#10630) : la fiche et
         /// le menu le lisent ici, dans les quatre modes de lecture.
         var libraryStickerId: String? = nil
+
+        /// **Deux moitiés réunies** (#22858) : `templateId` est alors le sticker
+        /// ENTIER de la combinaison, et `picture` reste l'image de la moitié que
+        /// CE message a envoyée, qui ne sert plus qu'à l'attente du film.
+        struct Fusion: Equatable {
+            let halfATemplateId: String
+            let halfBTemplateId: String
+            /// La moitié de ce message est celle du rôle `a`.
+            let ownHalfIsA: Bool
+            /// Les deux auteurs dans l'ordre des rôles, « Léa + Vous ». `nil`
+            /// tant qu'un des deux noms manque.
+            let signature: String?
+            /// L'image du sticker ENTIER, quand la fusion est celle d'un pack
+            /// de créateur (#22862) : sa table la sert avec la combinaison.
+            /// `nil` pour une fusion du catalogue, qui n'a que son film.
+            var whole: Picture? = nil
+        }
+
+        /// `nil` pour tout sticker qui n'est pas une fusion.
+        var fusion: Fusion? = nil
+
+        /// **L'ADRESSE du sticker** (#23147) : un message qui la porte se dessine par `StickerRefView`, avant tout
+        /// autre chemin. `nil` pour un message hérité, qui garde son chemin d'hier. Pour une fusion d'items de
+        /// pack, le sticker ENTIER de la version que cite le message qui complète.
+        var ref: StickerReference? = nil
+        /// La descente STRICTE du lecteur (`ReaderPrism.resolve(for:)`), qui élit la variante d'un item de pack.
+        var readerPrism: [String] = []
+        /// L'expéditeur : un Instant parti en direct suit son partage de position (#23813, #23815).
+        var senderId: String? = nil
     }
 
     let messageId: String
@@ -347,10 +413,12 @@ nonisolated struct BubbleContent: Equatable {
         }
     }
 
-    /// Un envoi en cours se voit au repos sur cette rangée plate (#16130) : la puce n'a
-    /// aucun contenu qui dise que le message existe encore. Les autres rangées attendent
-    /// #16542.
-    var pinsPendingDelivery: Bool { isMe && viewOnceChipState != nil }
+    /// Un envoi en cours se voit au repos sur la rangée plate, pour TOUT message de
+    /// l'expéditeur (#16542, #18420) : l'horloge ou l'anneau de téléversement n'attend
+    /// pas un défilement. La vue unique l'exigeait la première (#16130) : sa puce n'a
+    /// aucun contenu qui dise que le message existe encore. Les coches d'un message
+    /// parti restent au geste (`FocalMetaRow.showsDeliveryAtRest`).
+    var pinsPendingDelivery: Bool { isMe }
 
     /// Le chrome à peindre au-dessus du message : celui d'une vue unique
     /// scellée ne répète pas la vue unique, que sa puce dit déjà (#7619).
@@ -413,6 +481,7 @@ nonisolated struct BubbleContent: Equatable {
     /// `var … = false` et non `let` : l'init memberwise sert encore les témoins
     /// qui ne la nomment pas.
     var editedByModerator: Bool = false
+    var isExternal: Bool = false
     let isEditSaving: Bool
     let hasEditHistory: Bool
     let reactions: [MeeshyReactionSummary]
@@ -438,6 +507,8 @@ nonisolated struct BubbleContent: Equatable {
     /// « dis-lui salut » (#16338) — l'invite qu'un avis d'arrivée offre à ce lecteur, lue
     /// par TOUS les modes de lecture (Bulles, Focal, Script) ; `nil` sinon.
     var arrivalsInvite: String? = nil
+    /// Le sondage d'un message `poll` (#12640) : la carte se pose sous la question.
+    var poll: PollReference? = nil
 
     /// #13622 — ce que la conversation porteuse permet aux cartes de visite de
     /// faire du réseau ; `.unknown` (défaut) ne résout rien.
@@ -534,6 +605,7 @@ nonisolated struct BubbleContent: Equatable {
             && lhs.forwardAttribution == rhs.forwardAttribution
             && lhs.editedAt == rhs.editedAt
             && lhs.editedByModerator == rhs.editedByModerator
+            && lhs.isExternal == rhs.isExternal
             && lhs.isEditSaving == rhs.isEditSaving
             && lhs.hasEditHistory == rhs.hasEditHistory
             && lhs.reactions.map(\.emoji) == rhs.reactions.map(\.emoji)
@@ -546,6 +618,7 @@ nonisolated struct BubbleContent: Equatable {
             && lhs.joinNotice == rhs.joinNotice
             && lhs.sticker == rhs.sticker
             && lhs.arrivalsInvite == rhs.arrivalsInvite
+            && lhs.poll == rhs.poll
             && lhs.contactCardScope == rhs.contactCardScope
     }
 }

@@ -107,6 +107,7 @@ function synthesisAttachmentOf(summary: NotificationAttachmentSummary): Synthesi
     originalName: summary.originalName,
     pageCount: summary.pageCount,
     lineCount: summary.lineCount,
+    audioKind: summary.audioKind,
   };
 }
 

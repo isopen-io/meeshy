@@ -80,7 +80,7 @@ struct ContentRemovalReasonSheet: View {
                 VStack(alignment: .leading, spacing: MeeshySpacing.md) {
                     Text(gesture.reasonLabel)
                         .font(.callout.weight(.semibold))
-                        .foregroundColor(MeeshyColors.textPrimary(isDark: isDark))
+                        .foregroundStyle(MeeshyColors.textPrimary(isDark: isDark))
                         .accessibilityAddTraits(.isHeader)
                     reasonField
                     footer
@@ -116,11 +116,11 @@ struct ContentRemovalReasonSheet: View {
         HStack(alignment: .firstTextBaseline, spacing: MeeshySpacing.sm) {
             Label(String(localized: "moderation.removal.author_notified", defaultValue: "L'auteur sera prévenu du motif.", bundle: .main), systemImage: "bell")
                 .font(.footnote)
-                .foregroundColor(MeeshyColors.textSecondary(isDark: isDark))
+                .foregroundStyle(MeeshyColors.textSecondary(isDark: isDark))
             Spacer(minLength: MeeshySpacing.sm)
             Text("\(reason.trimmingCharacters(in: .whitespacesAndNewlines).count)/\(maxLength)")
                 .font(.caption.monospacedDigit())
-                .foregroundColor(isOverLimit ? MeeshyColors.error : MeeshyColors.textMuted(isDark: isDark))
+                .foregroundStyle(isOverLimit ? MeeshyColors.error : MeeshyColors.textMuted(isDark: isDark))
                 .accessibilityHidden(true)
         }
     }
@@ -133,7 +133,6 @@ struct ContentRemovalReasonSheet: View {
         ToolbarItem(placement: .confirmationAction) {
             Button(role: .destructive) {
                 guard let normalized else { return }
-                HapticFeedback.medium()
                 onConfirm(normalized)
                 onClose()
             } label: {
@@ -161,7 +160,6 @@ struct PublicationDestructiveMenuItems: View {
             Divider()
             Button(role: .destructive) {
                 onDelete(postId)
-                HapticFeedback.medium()
             } label: {
                 if PendingPublicationMarker.isPending(postId: postId) {
                     Label(UnsentPublicationsCopy.cancelSend, systemImage: "xmark.circle")
@@ -173,14 +171,12 @@ struct PublicationDestructiveMenuItems: View {
         if let onRemove {
             Divider()
             Button {
-                HapticFeedback.medium()
                 onRemove.makePrivate(postId)
             } label: {
                 Label(ContentModerationGesture.makePrivate.actionLabel, systemImage: ContentModerationGesture.privateSymbol)
             }
             .accessibilityIdentifier("moderation.private.action")
             Button(role: .destructive) {
-                HapticFeedback.medium()
                 onRemove.remove(postId)
             } label: {
                 Label(ContentModerationGesture.remove.actionLabel, systemImage: ContentRemovalKind.symbol)

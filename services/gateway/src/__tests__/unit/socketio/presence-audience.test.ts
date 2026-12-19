@@ -132,7 +132,12 @@ describe('presenceStatusEmissions — l\'équipe (#16623)', () => {
     });
   });
 
-  it.each(['USER', 'AUDIT', 'ANALYST', null, undefined])('la transition d\'un sujet %s ne part chez aucun modérateur', (subjectRole) => {
+  it.each(['ANALYST', 'AUDIT'])('la transition d\'un sujet %s part chez ses collègues', (subjectRole) => {
+    const rooms = presenceStatusEmissions({ ...base, subjectRole }).flatMap((e) => e.rooms);
+    expect(rooms).toContain(ROOMS.user('u_mod'));
+  });
+
+  it.each(['USER', 'AGENT', null, undefined])('la transition d\'un sujet %s ne part chez aucun modérateur', (subjectRole) => {
     const rooms = presenceStatusEmissions({ ...base, subjectRole }).flatMap((e) => e.rooms);
     expect(rooms).not.toContain(ROOMS.user('u_mod'));
   });
@@ -235,17 +240,51 @@ describe('presenceStatusEmissions', () => {
   });
 });
 
-describe('TEAM_COLLEAGUES_WHERE — les modérateurs destinataires de `user:status` (#16623)', () => {
-  it('ne retient que les modérateurs actifs, ni supprimés ni désactivés', () => {
+describe('TEAM_COLLEAGUES_WHERE — les collègues de l\'équipe destinataires de `user:status` (#16623)', () => {
+  /**
+   * La forme que la PRODUCTION crée : ni `deletedAt` ni `deactivatedAt`.
+   *
+   * Aucun des deux chemins de création de compte n'écrit ces colonnes
+   * (`registration.service.ts`, `user-management.service.ts`), donc l'absence est
+   * l'état de tout compte jamais désactivé ni supprimé — la population entière.
+   * Les écrire `null` à la main dans une fixture est plus explicite, plus lisible,
+   * et ne peut pas tomber : c'est l'état MINORITAIRE, celui qu'un chemin a remis
+   * à zéro (#19799, même défaut de fixture qu'au cycle 180).
+   */
+  const compte = (id: string, role: string, reste: MongoDocument = {}): MongoDocument =>
+    ({ id, role, isActive: true, ...reste });
+
+  const retenus = (comptes: readonly MongoDocument[]): string[] =>
+    comptes
+      .filter((c) => matchesMongoWhere(c, TEAM_COLLEAGUES_WHERE as unknown as MongoDocument))
+      .map((c) => c.id as string);
+
+  it('retient ANALYST, AUDIT et MODERATOR actifs, jamais un utilisateur ordinaire ni un administrateur (déjà servi)', () => {
+    expect(retenus([
+      compte('analyst', 'ANALYST'),
+      compte('audit', 'AUDIT'),
+      compte('moderator', 'MODERATOR'),
+      compte('user', 'USER'),
+      compte('agent', 'AGENT'),
+      compte('bigboss', 'BIGBOSS'),
+    ])).toEqual(['analyst', 'audit', 'moderator']);
+  });
+
+  it.each([
+    ['les deux colonnes ABSENTES — la forme nominale de production', {}],
+    ['les deux colonnes à `null` explicite — l\'état qu\'un chemin a remis à zéro', { deletedAt: null, deactivatedAt: null }],
+  ])('retient un collègue dont « pas encore » s\'écrit avec %s', (_forme, pasEncore) => {
+    expect(retenus([compte('actif', 'MODERATOR', pasEncore)])).toEqual(['actif']);
+  });
+
+  it('ne retient ni un compte inactif, ni un supprimé, ni un désactivé', () => {
     const passe = new Date('2026-10-01T00:00:00Z');
-    const comptes = [
-      { id: 'actif', role: 'MODERATOR', isActive: true, deletedAt: null, deactivatedAt: null },
-      { id: 'inactif', role: 'MODERATOR', isActive: false, deletedAt: null, deactivatedAt: null },
-      { id: 'supprime', role: 'MODERATOR', isActive: true, deletedAt: passe, deactivatedAt: null },
-      { id: 'desactive', role: 'MODERATOR', isActive: true, deletedAt: null, deactivatedAt: passe },
-      { id: 'admin', role: 'ADMIN', isActive: true, deletedAt: null, deactivatedAt: null },
-    ];
-    const retenus = comptes.filter((c) => matchesMongoWhere(c as unknown as MongoDocument, TEAM_COLLEAGUES_WHERE as unknown as MongoDocument));
-    expect(retenus.map((c) => c.id)).toEqual(['actif']);
+    expect(retenus([
+      compte('actif', 'MODERATOR'),
+      compte('inactif', 'MODERATOR', { isActive: false }),
+      compte('supprime', 'MODERATOR', { deletedAt: passe }),
+      compte('desactive', 'MODERATOR', { deactivatedAt: passe }),
+      compte('admin', 'ADMIN'),
+    ])).toEqual(['actif']);
   });
 });

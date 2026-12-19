@@ -1,5 +1,7 @@
 import { GlyphSvg } from './glyph';
 import { FEED_GLYPHS } from './glyphs-feed';
+import { MeeshyGlassButton } from './kit/meeshy-glass-button';
+import { RollingCount } from './toggle-pop';
 
 /**
  * `FeedCarouselChrome` — LE CHROME D'UN CARROUSEL DE FIL (#6898, § 5.4) :
@@ -49,7 +51,7 @@ export function FeedCarouselChrome({
         className="pointer-events-none absolute top-2.5 end-2.5 rounded-full px-2.5 py-1.25 font-mono text-[12px] font-bold text-on-media"
         style={{ backgroundColor: 'var(--color-scrim)' }}
       >
-        {page + 1} / {count}
+        <RollingCount value={page + 1} /> / {count}
       </span>
       {page > 0 ? <CarouselArrow direction="backward" label={labels.previous} onPress={onPrevious} /> : null}
       {page < count - 1 ? <CarouselArrow direction="forward" label={labels.next} onPress={onNext} /> : null}
@@ -57,27 +59,25 @@ export function FeedCarouselChrome({
   );
 }
 
-/** Une flèche : cible 44 transparente, cercle de 34 peint dedans — la cible
- * tactile ne grossit jamais le disque (`fleche`, `PostSceneMosaic.swift`). */
 function CarouselArrow({ direction, label, onPress }: { readonly direction: 'backward' | 'forward'; readonly label: string; readonly onPress: () => void }) {
   return (
-    <button
-      type="button"
-      aria-label={label}
-      data-feed-carousel-arrow={direction}
-      onClick={onPress}
-      className={`absolute inset-y-0 my-auto grid size-11 place-items-center rounded-full focus-visible:outline-2 focus-visible:-outline-offset-2 ${direction === 'backward' ? 'start-2.5' : 'end-2.5'}`}
-      style={{ outlineColor: 'var(--color-on-media)' }}
-    >
-      <span className="grid size-[34px] place-items-center rounded-full" style={{ backgroundColor: 'var(--color-scrim)' }}>
-        <GlyphSvg
-          glyph={FEED_GLYPHS.caretRight}
-          size={14}
-          className={direction === 'backward' ? '-scale-x-100 rtl:scale-x-100' : 'rtl:-scale-x-100'}
-          style={{ color: 'var(--color-on-media)' }}
-        />
-      </span>
-    </button>
+    <span className={`absolute inset-y-0 my-auto grid h-11 place-items-center ${direction === 'backward' ? 'start-2.5' : 'end-2.5'}`}>
+      <MeeshyGlassButton
+        label={label}
+        onPress={onPress}
+        tone="deep"
+        size={36}
+        data={{ 'data-feed-carousel-arrow': direction }}
+        glyph={
+          <GlyphSvg
+            glyph={FEED_GLYPHS.caretRight}
+            size={14}
+            className={direction === 'backward' ? '-scale-x-100 rtl:scale-x-100' : 'rtl:-scale-x-100'}
+            style={{ color: 'var(--color-on-media)' }}
+          />
+        }
+      />
+    </span>
   );
 }
 

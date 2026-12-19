@@ -84,17 +84,20 @@ describe('seulement ce qui existe', () => {
     });
   }
 
-  test('l’ordre est fixe : anneau, jauge, puis le milieu — Flamme, Meeshes, mission, ligue — et le rang au bout (#11125)', () => {
+  test('l’ordre est fixe : le rang en tête, puis l’anneau, la jauge et le milieu — Flamme, Meeshes, mission, ligue (#19705, #17394)', () => {
     const html = markup(modelOf(gameBlockWithExtrasFixture({ balance: 12, streak: 23 })));
-    const order = ['ring', 'gauge', 'flame', 'meeshes', 'missions', 'league', 'rank'].map((piece) => html.indexOf(`data-player-banner-${piece}=`));
+    const order = ['rank', 'ring', 'gauge', 'flame', 'meeshes', 'missions', 'league'].map((piece) => html.indexOf(`data-player-banner-${piece}=`));
     expect(order.every((position) => position >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
   });
 
-  test('la jauge dit les points et ce qu’il manque ; au sommet, plus rien ne manque', () => {
-    const model = newcomer();
-    expect(markup(model)).toContain('data-player-banner-missing=');
-    expect(markup({ ...model, level: model.level === null ? null : { ...model.level, nextLevel: null, pointsToNext: null, progress: 1 } })).not.toContain('data-player-banner-missing=');
+  test('la jauge garde la valeur et la barre, sans légende tronquée ; le nom accessible dit les étincelles et le niveau visé', () => {
+    const host = document.createElement('div');
+    host.innerHTML = markup(newcomer());
+    const gauge = host.querySelector('[data-player-banner-gauge]');
+    expect(gauge?.textContent?.replace(/[\s\u00a0\u202f]/g, ' ')).toBe('✦ 1 000');
+    expect(host.querySelector('[data-player-banner-missing]')).toBeNull();
+    expect(host.querySelector('a[data-player-banner-link="points"]')?.getAttribute('aria-label')?.replace(/[\s\u00a0\u202f]/g, ' ')).toBe('Étincelles : 1 000, 14 % vers le 4');
   });
 });
 
@@ -180,18 +183,18 @@ describe('accessible', () => {
     }
   });
 
-  test('une cible d’au moins 44 px (bandeau 48 : anneau, jauge, rang) ; les pièces du milieu font 24, sur deux lignes', async () => {
+  test('une cible d’au moins 44 px (bandeau 48 : anneau, jauge, rang) ; les pièces du milieu font 24, sur deux lignes — le contenant de l’Héritage entre le Rêve et la ligue (#17437)', async () => {
     expect(markup(newcomer())).toMatch(/data-player-banner=""[^>]*min-height:(4[4-9]|[5-9]\d)px/);
     const host = await mount(<PlayerBanner model={modelOf(gameBlockWithExtrasFixture({ balance: 12, streak: 23 }))} motion={motion().value} />);
     const direct = Array.from(host.querySelectorAll('[data-player-banner] > a[data-player-banner-link]'));
-    expect(direct.map((link) => (link as HTMLElement).dataset.playerBannerLink)).toEqual(['level', 'points', 'glory']);
+    expect(direct.map((link) => (link as HTMLElement).dataset.playerBannerLink)).toEqual(['glory', 'level', 'points']);
     for (const link of direct) expect(link.getAttribute('style') ?? '').toMatch(/min-height:\s*(4[4-9]|[5-9]\d)px/);
     const rows = Array.from(host.querySelectorAll('[data-player-banner-middle] > [data-player-banner-row]')).map((row) =>
       Array.from(row.querySelectorAll('a[data-player-banner-link]')).map((link) => (link as HTMLElement).dataset.playerBannerLink),
     );
     expect(rows).toEqual([
       ['flame', 'meesh'],
-      ['missions', 'league'],
+      ['missions', 'meesh', 'league'],
     ]);
     for (const link of Array.from(host.querySelectorAll('[data-player-banner-middle] a[data-player-banner-link]'))) expect(link.getAttribute('style') ?? '').toMatch(/min-height:\s*24px/);
   });
@@ -233,8 +236,22 @@ describe('le toucher : chaque pièce ouvre SA fiche (porteur 2026-10-16)', () =>
     expect(host.querySelector('a[data-player-banner-link="season"]')?.getAttribute('aria-label')).toBe('Voyage : 25 pas');
   });
 
+  test('le contenant de l\'Héritage : sous la Flamme, à droite du Rêve, il ouvre la fiche Meesh (#17437)', async () => {
+    const model: PlayerBannerModel = { ...newcomer(), flame: { form: 'braise', days: 3 }, missions: { done: 1, total: 3 }, treasury: 'coffre', league: { league: 'jade', place: 4 } };
+    const host = await mount(<PlayerBanner model={model} />);
+    const bottom = host.querySelector('[data-player-banner-row="bottom"]');
+    const order = [...(bottom?.querySelectorAll('[data-player-banner-link]') ?? [])].map((link) => link.getAttribute('data-player-banner-link'));
+    expect(order).toEqual(['missions', 'meesh', 'league']);
+    const piece = bottom?.querySelector('[data-player-banner-treasury="coffre"]');
+    expect(piece?.querySelector('[data-treasury-emblem="coffre"]')).not.toBeNull();
+    const link = piece?.closest('a');
+    expect(link?.getAttribute('href')).toBe('/me/progression/concept/meesh');
+    expect(link?.getAttribute('aria-label')).toBe('Héritage : Coffre');
+  });
+
   test('une pièce absente n\'a pas de lien', async () => {
-    const host = await mount(<PlayerBanner model={newcomer()} />);
+    // Aucun acte servi (serveur antérieur à #17370) : le premier Rêve, lui, a sa pièce.
+    const host = await mount(<PlayerBanner model={modelOf(gameBlockFixture({ ...NEWCOMER, missions: [] }))} />);
     for (const concept of ['meesh', 'glory', 'league', 'flame', 'showcase', 'missions', 'season']) expect(hrefOf(host, concept)).toBeNull();
   });
 
@@ -380,6 +397,12 @@ describe('aux très grandes tailles de texte', () => {
     expect(ordered(host)).toEqual(['level', 'points']);
   });
 
+  test('le rang reste la première pièce de la rangée en grand texte (#19705)', async () => {
+    const host = await mount(<PlayerBanner model={modelOf(gameBlockWithExtrasFixture({ balance: 12, streak: 23, glory: 620 }))} motion={motion({ largeText: true }).value} />);
+    const links = Array.from(host.querySelectorAll('[data-player-banner] > a[data-player-banner-link]')).map((link) => (link as HTMLElement).dataset.playerBannerLink);
+    expect(links[0]).toBe('glory');
+  });
+
   test('au texte ordinaire : la jauge reste à côté de l’anneau', async () => {
     const host = await mount(<PlayerBanner model={newcomer()} motion={motion().value} />);
     expect(host.querySelector('[data-player-banner]')?.hasAttribute('data-large-text')).toBe(false);
@@ -394,25 +417,14 @@ describe('aux très grandes tailles de texte', () => {
 describe('le rang, sa jauge de Gloire et ce qui manque', () => {
   const rankBlock = (host: ParentNode): HTMLElement | null => host.querySelector<HTMLElement>('a[data-player-banner-link="glory"] [data-player-banner-rank-gauge]');
 
-  test('le nom du rang, la jauge de la division et la forme courte « 1 200 vers Conteur II »', async () => {
+  test('le nom du rang et la jauge de la division, sans légende tronquée « 1 200 jusqu’à Conteur II » (le nom accessible la dit)', async () => {
     const host = await mount(<PlayerBanner model={{ ...newcomer(), rank: conteur() }} motion={motion().value} />);
     const block = rankBlock(host);
     expect(block?.querySelector('[data-player-banner-rank-name]')?.textContent).toBe('Conteur III');
     expect(block?.querySelector<HTMLElement>('[data-player-banner-rank-fill]')?.style.transform).toBe('scaleX(0.400)');
-    expect(block?.querySelector('[data-player-banner-rank-missing]')?.textContent?.replace(/[\s\u202f]/g, ' ')).toBe('1 200 jusqu’à Conteur II');
+    expect(block?.querySelector('[data-player-banner-rank-missing]')).toBeNull();
+    expect(block?.textContent).not.toContain('jusqu’à');
     expect(block?.querySelector('[data-player-banner-rank-total]')).toBeNull();
-  });
-
-  test('un manque de 10 000 et plus se dit en chiffre compact', async () => {
-    const host = await mount(<PlayerBanner model={{ ...newcomer(), rank: conteur({ gloryMissing: 12_345, next: { rank: 'passeur', division: 2 } }) }} motion={motion().value} />);
-    expect(rankBlock(host)?.querySelector('[data-player-banner-rank-missing]')?.textContent?.replace(/[\s\u202f]/g, ' ')).toBe('12,3 k jusqu’à Passeur II');
-  });
-
-  test('la jauge du niveau dit la forme courte : « 8 700 vers le 62 », compacte dès 10 000', async () => {
-    const at = (pointsToNext: number): PlayerBannerModel => ({ ...newcomer(), level: { level: 61, progress: 0.5, prestige: 0, nextLevel: 62, pointsToNext, opener: null } });
-    const short = (host: ParentNode): string => host.querySelector('[data-player-banner-missing]')?.textContent?.replace(/[\s\u202f]/g, ' ') ?? '';
-    expect(short(await mount(<PlayerBanner model={at(8700)} motion={motion().value} />))).toBe('8 700 jusqu’au 62');
-    expect(short(await mount(<PlayerBanner model={at(12_345)} motion={motion().value} />))).toBe('12,3 k jusqu’au 62');
   });
 
   test('le lien du rang est nommé de son nom, de sa Gloire et de ce qui manque — la forme complète', async () => {
@@ -440,5 +452,56 @@ describe('le rang, sa jauge de Gloire et ce qui manque', () => {
     expect(large.querySelector('a[data-player-banner-link="showcase"]')).not.toBeNull();
     expect(large.querySelector('a[data-player-banner-link="season"]')).not.toBeNull();
     expect(large.querySelector('[data-player-banner]')?.getAttribute('aria-label')).toBe(playerBannerLabel(model, 'fr', 'large'));
+  });
+});
+
+describe('le Rêve en trois points, l’Offrande prête s’ouvre d’un toucher (#18199)', () => {
+  const dream = (done: number): PlayerBannerModel => ({ ...newcomer(), missions: { done, total: 3 } });
+  const ready = (): PlayerBannerModel => ({ ...dream(3), attention: { chestReady: true, flameAtRisk: false } });
+  const actsOf = (host: ParentNode): readonly (string | undefined)[] =>
+    Array.from(host.querySelectorAll('[data-player-banner-act]')).map((dot) => (dot as HTMLElement).dataset.playerBannerAct);
+
+  test('un point par acte du jour, plein pour chaque acte réalisé, et plus de « 1/3 » écrit', async () => {
+    const host = await mount(<PlayerBanner model={dream(1)} />);
+    expect(actsOf(host)).toEqual(['done', 'todo', 'todo']);
+    expect(host.querySelector('[data-player-banner-missions]')?.textContent).not.toContain('/');
+    expect(host.querySelector('a[data-player-banner-link="missions"]')?.getAttribute('aria-label')).toBe('Rêve : 1 sur 3');
+  });
+
+  test('sans Offrande prête : aucune pièce Offrande', async () => {
+    const host = await mount(<PlayerBanner model={dream(3)} offering={{ open: () => undefined, reward: null }} />);
+    expect(host.querySelector('[data-player-banner-offering]')).toBeNull();
+  });
+
+  test('l’Offrande prête paraît à côté du Rêve : un bouton nommé, à la hauteur des pièces du milieu (24 px)', async () => {
+    const host = await mount(<PlayerBanner model={ready()} offering={{ open: () => undefined, reward: null }} />);
+    const button = host.querySelector('[data-player-banner-row="bottom"] button[data-player-banner-offering="ready"]');
+    expect(button).not.toBeNull();
+    expect(button?.getAttribute('aria-label')).toBe('Offrande prête : l’ouvrir');
+    expect(button?.getAttribute('style') ?? '').toMatch(/min-height:\s*24px/);
+    const order = Array.from(host.querySelectorAll('[data-player-banner-row="bottom"] > *')).map((piece) => piece.getAttribute('data-player-banner-link') ?? piece.getAttribute('data-player-banner-offering'));
+    expect(order.slice(0, 2)).toEqual(['missions', 'ready']);
+  });
+
+  test('la toucher l’ouvre sur place, sans quitter l’écran', async () => {
+    const opened: number[] = [];
+    const before = window.location.pathname;
+    const host = await mount(<PlayerBanner model={ready()} offering={{ open: () => void opened.push(1), reward: null }} />);
+    await click(host.querySelector('button[data-player-banner-offering="ready"]'));
+    expect(opened).toEqual([1]);
+    expect(window.location.pathname).toBe(before);
+  });
+
+  test('sans hôte qui l’ouvre (un aperçu), la pièce ne paraît pas', async () => {
+    const host = await mount(<PlayerBanner model={ready()} />);
+    expect(host.querySelector('[data-player-banner-offering]')).toBeNull();
+  });
+
+  test('le gain s’annonce à la place de la pièce, lu par le lecteur d’écran', async () => {
+    const host = await mount(<PlayerBanner model={dream(3)} offering={{ open: () => undefined, reward: 40 }} />);
+    const reward = host.querySelector('[data-player-banner-offering="opened"]');
+    expect(reward?.getAttribute('role')).toBe('status');
+    expect(reward?.textContent).toContain('+40');
+    expect(reward?.getAttribute('aria-label')).toBe('Offrande ouverte :\u00a0+40 étincelles');
   });
 });

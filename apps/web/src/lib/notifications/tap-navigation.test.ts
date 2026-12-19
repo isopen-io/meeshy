@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { listenNotificationTaps, NOTIFICATION_CLICKED_MESSAGE, notificationTapUrl } from './tap-navigation';
+import { listenNotificationTaps, NOTIFICATION_CLICKED_MESSAGE, notificationTapRecipient, notificationTapUrl } from './tap-navigation';
 
 /**
  * LE TAP D'UNE BANNIÈRE A UN EFFET, MÊME QUAND L'APPLICATION EST DÉJÀ OUVERTE
@@ -82,5 +82,42 @@ describe('listenNotificationTaps — le tap aboutit', () => {
 
   test('sans `navigator.serviceWorker`, il n’y a rien à écouter', () => {
     expect(() => listenNotificationTaps({ container: undefined, navigate: () => undefined })).not.toThrow();
+  });
+});
+
+describe('listenNotificationTaps — le tap d’un push qui nomme son destinataire (#21304)', () => {
+  const ecouter = () => {
+    const trace: Trace = { allees: [] };
+    const destinations: { readonly recipient: string; readonly url: string }[] = [];
+    const { env, envoyer } = environnement(trace);
+    listenNotificationTaps({ ...env, openForRecipient: (recipient, url) => void destinations.push({ recipient, url }) });
+    return { trace, destinations, envoyer };
+  };
+
+  test('le destinataire voyage jusqu’à la décision de compte, avec l’adresse', () => {
+    const { trace, destinations, envoyer } = ecouter();
+    envoyer({ type: NOTIFICATION_CLICKED_MESSAGE, url: '/c/abc', data: { conversationId: 'abc', recipientUserId: 'b2' } });
+    expect(destinations).toEqual([{ recipient: 'b2', url: '/c/abc' }]);
+    expect(trace.allees).toEqual([]);
+  });
+
+  test('sans destinataire (passerelle antérieure), l’adresse s’ouvre comme avant', () => {
+    const { trace, destinations, envoyer } = ecouter();
+    envoyer({ type: NOTIFICATION_CLICKED_MESSAGE, url: '/c/abc', data: { conversationId: 'abc' } });
+    expect(destinations).toEqual([]);
+    expect(trace.allees).toEqual(['/c/abc']);
+  });
+
+  test('un destinataire qui n’est pas une chaîne ne nomme personne', () => {
+    for (const recipientUserId of [42, '', null, { id: 'b2' }]) {
+      expect(notificationTapRecipient({ type: NOTIFICATION_CLICKED_MESSAGE, url: '/c/abc', data: { recipientUserId } })).toBeNull();
+    }
+  });
+
+  test('une adresse hors de l’application ne va nulle part, même avec un destinataire', () => {
+    const { trace, destinations, envoyer } = ecouter();
+    envoyer({ type: NOTIFICATION_CLICKED_MESSAGE, url: 'https://exemple.test/', data: { recipientUserId: 'b2' } });
+    expect(destinations).toEqual([]);
+    expect(trace.allees).toEqual([]);
   });
 });

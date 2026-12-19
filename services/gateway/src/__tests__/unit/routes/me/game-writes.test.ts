@@ -12,6 +12,8 @@ import Fastify, { FastifyInstance, FastifyRequest } from 'fastify';
 import {
   chestClaimResponseSchema,
   flameFreezeResponseSchema,
+  flamePauseResponseSchema,
+  flameGoalResponseSchema,
   flameRelightResponseSchema,
   guideSeenResponseSchema,
   missionRerollResponseSchema,
@@ -20,6 +22,7 @@ import {
 } from '@meeshy/shared/types/game';
 import { fakeGameDb, seedUser, USER, OTHER, type FakeGameDb } from '../../../../services/game/__tests__/fakeGameDb';
 import { meGameRoutes } from '../../../../routes/me/game';
+import { neutralDaysIn, restedDay } from '@meeshy/shared/utils/neutral-days';
 
 jest.mock('../../../../utils/logger', () => ({ logError: jest.fn() }));
 jest.mock('../../../../utils/logger-enhanced', () => ({
@@ -129,11 +132,18 @@ describe('POST /me/game/flame/freezes', () => {
   });
 });
 
+const utcDayKeyAgo = (days: number): string => new Date(Date.now() - days * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
+const gestureSeenDaysAgo = (days: number): string => {
+  const seen = utcDayKeyAgo(days);
+  const candidates = Array.from({ length: 30 }, (_, back) => utcDayKeyAgo(days + back));
+  return candidates.find((day) => restedDay({ day, through: utcDayKeyAgo(0), ranges: neutralDaysIn('UTC') }) === seen) ?? seen;
+};
+
 describe('POST /me/game/flame/relight', () => {
   it('rallume une Flamme éteinte depuis moins de 48 h', async () => {
     const db = fakeGameDb();
-    const gap = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000);
-    seedUser(db, { currentStreakDays: 9, longestStreakDays: 9, lastStreakDate: new Date(Date.UTC(gap.getUTCFullYear(), gap.getUTCMonth(), gap.getUTCDate())) });
+    seedUser(db, { currentStreakDays: 9, longestStreakDays: 9, lastStreakDate: new Date(`${gestureSeenDaysAgo(3)}T00:00:00Z`) });
     grant(db, 4);
     const app = await buildApp(db);
 
@@ -156,6 +166,93 @@ describe('POST /me/game/flame/relight', () => {
 
     expect(res.statusCode).toBe(409);
     expect(res.json()).toMatchObject({ code: 'RELIGHT_NOT_ALLOWED', reason: 'not-extinguished' });
+    await app.close();
+  });
+});
+
+describe('POST /me/game/flame/pause (#17372, #20507)', () => {
+  const lit = (db: FakeGameDb, fields: Record<string, unknown> = {}) =>
+    seedUser(db, { currentStreakDays: 9, longestStreakDays: 9, lastStreakDate: new Date(`${todayKey()}T00:00:00Z`), timezone: 'UTC', ...fields });
+  const tomorrowKey = () => new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+
+  it('annonce une veille à partir de demain : 200, la forme du contrat, écrite sur le compte', async () => {
+    const db = fakeGameDb();
+    lit(db);
+    const app = await buildApp(db);
+
+    const res = await post(app, GAME_ROUTES.flamePause, { requestId: 'veille-route-01', days: 1 });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data).toEqual({ status: 'paused', pause: { from: tomorrowKey(), until: tomorrowKey() } });
+    expect(flamePauseResponseSchema.safeParse(res.json().data).success).toBe(true);
+    expect(db.user.rows[0]).toMatchObject({ flamePauseFrom: tomorrowKey(), flamePauseUntil: tomorrowKey() });
+    await app.close();
+  });
+
+  it('409 FLAME_PAUSE_NOT_ALLOWED avec le motif quand une veille est déjà posée', async () => {
+    const db = fakeGameDb();
+    lit(db, { flamePauseFrom: tomorrowKey(), flamePauseUntil: tomorrowKey() });
+    const app = await buildApp(db);
+
+    const res = await post(app, GAME_ROUTES.flamePause, { requestId: 'veille-route-02', days: 3 });
+
+    expect(res.statusCode).toBe(409);
+    expect(res.json()).toMatchObject({ code: 'FLAME_PAUSE_NOT_ALLOWED', reason: 'already-paused' });
+    await app.close();
+  });
+
+  it('400 hors de un à sept jours, sans rien écrire', async () => {
+    const db = fakeGameDb();
+    lit(db);
+    const app = await buildApp(db);
+
+    const responses = await Promise.all([0, 8, 2.5].map((days) => post(app, GAME_ROUTES.flamePause, { requestId: 'veille-route-03', days })));
+
+    expect(responses.map((res) => res.statusCode)).toEqual([400, 400, 400]);
+    expect(db.user.rows[0]).not.toHaveProperty('flamePauseFrom');
+    await app.close();
+  });
+});
+
+describe('POST /me/game/flame/goal (#20520, #17379)', () => {
+  const firstDay = (db: FakeGameDb, fields: Record<string, unknown> = {}) =>
+    seedUser(db, { currentStreakDays: 1, longestStreakDays: 1, lastStreakDate: new Date(`${todayKey()}T00:00:00Z`), timezone: 'UTC', ...fields });
+
+  it('choisit l’objectif au premier jour : 200, la forme du contrat, écrit sur le compte', async () => {
+    const db = fakeGameDb();
+    firstDay(db);
+    const app = await buildApp(db);
+
+    const res = await post(app, GAME_ROUTES.flameGoal, { requestId: 'objectif-route-01', target: 7 });
+
+    expect(res.statusCode).toBe(200);
+    expect(res.json().data).toEqual({ status: 'chosen', goal: { offer: [], current: { target: 7, remaining: 6, reached: false, next: null } } });
+    expect(flameGoalResponseSchema.safeParse(res.json().data).success).toBe(true);
+    expect(db.user.rows[0]).toMatchObject({ flameGoalTarget: 7, flameGoalChosenAtStreak: 1 });
+    await app.close();
+  });
+
+  it('409 FLAME_GOAL_NOT_ALLOWED avec le motif passé le premier jour', async () => {
+    const db = fakeGameDb();
+    firstDay(db, { currentStreakDays: 4, longestStreakDays: 4 });
+    const app = await buildApp(db);
+
+    const res = await post(app, GAME_ROUTES.flameGoal, { requestId: 'objectif-route-02', target: 14 });
+
+    expect(res.statusCode).toBe(409);
+    expect(res.json()).toMatchObject({ code: 'FLAME_GOAL_NOT_ALLOWED', reason: 'not-offered' });
+    await app.close();
+  });
+
+  it('400 hors de l’échelle, sans rien écrire', async () => {
+    const db = fakeGameDb();
+    firstDay(db);
+    const app = await buildApp(db);
+
+    const responses = await Promise.all([0, 8, 7.5].map((target) => post(app, GAME_ROUTES.flameGoal, { requestId: 'objectif-route-03', target })));
+
+    expect(responses.map((res) => res.statusCode)).toEqual([400, 400, 400]);
+    expect(db.user.rows[0]).not.toHaveProperty('flameGoalTarget');
     await app.close();
   });
 });

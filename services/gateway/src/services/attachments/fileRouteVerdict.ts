@@ -31,7 +31,9 @@
  * média de post, son, sticker, export filigrané — et garde son régime
  * d'avant : ce module ne décide que pour ce qui lui appartient. Exception :
  * une clé à la FORME d'une piste traduite appartient à ce module même sans
- * ligne, et se refuse (#9588).
+ * ligne, et se refuse (#9588). De même, une clé sous `translated/post/` qui
+ * n'a pas la forme à jeton d'une piste de post (#19841, l'ancienne forme
+ * devinable comprise) se refuse comme un fichier absent.
  *
  * ─── PLUSIEURS LIGNES, UN FICHIER ───────────────────────────────────────────
  *
@@ -51,6 +53,7 @@ import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { CARRIER_LIFECYCLE_SELECT, carrierMessageStillServesBytes } from './carrierMessageLifecycle';
 import { attachmentIsReaderBound } from './signedAttachmentUrls';
 import { prefixRange } from '../../utils/prefix-range';
+import { isRefusedPostTrackKey } from './postTranslatedTrack';
 
 /**
  * `readerBound` (#9600) : TOUS les porteurs vivants de ce fichier sont des
@@ -69,6 +72,8 @@ export type FileRouteVerdict =
 export type FileRouteVerdictPrisma = {
   readonly messageAttachment: Pick<PrismaClient['messageAttachment'], 'findMany' | 'findUnique'>;
   readonly message: Pick<PrismaClient['message'], 'findMany'>;
+  /** La bibliothèque de stickers : une clé `stickers/` se juge sur SA ligne (#23143). Absente ⇒ clé refusée. */
+  readonly userSticker?: Pick<PrismaClient['userSticker'], 'findFirst'>;
 };
 
 /** Un média ordinaire : l'URL change à chaque envoi, le cache long est sûr. */
@@ -123,11 +128,39 @@ const CARRIER_SELECT = {
   ephemeralDuration: true,
 } as const;
 
+/**
+ * L'image d'aperçu qu'une passerelle compose (#21169) ne se sert que par
+ * `GET /posts/:postId/og.png`, qui relit la loi de lecture anonyme à chaque
+ * requête : par chemin, une publication devenue privée, supprimée ou expirée
+ * resterait lisible à quiconque a gardé l'adresse.
+ */
+const COMPOSED_PREVIEW_PREFIX = 'og-images/';
+const isComposedPreviewKey = (storageKey: string): boolean =>
+  storageKey.replace(/^\/+/, '').startsWith(COMPOSED_PREVIEW_PREFIX);
+
+/**
+ * Le fichier d'un sticker de BIBLIOTHÈQUE (#23143) n'est pas une pièce jointe : par chemin, il n'avait aucune
+ * ligne à juger et passait servi tel quel — y compris retiré par la modération. Sa ligne le juge désormais :
+ * un sticker masqué, ou dont la ligne a disparu (purge), ne se sert plus par son adresse nue. La lecture par
+ * un tiers passe par `GET /stickers/:id` et son adresse signée ; l'adresse nue reste, pour le propriétaire et
+ * l'export, jusqu'à son retrait à usage nul.
+ */
+const LIBRARY_STICKER_KEY = /^stickers\/[0-9a-f]{24}\//;
+
+async function libraryStickerStillServed(storageKey: string, prisma: FileRouteVerdictPrisma): Promise<boolean> {
+  if (!prisma.userSticker) return false;
+  const row = await prisma.userSticker.findFirst({ where: { filePath: storageKey }, select: { moderationHiddenAt: true } });
+  return row !== null && (row.moderationHiddenAt === null || row.moderationHiddenAt === undefined);
+}
+
 export async function resolveFileRouteVerdict(
   storageKey: string,
   prisma: FileRouteVerdictPrisma,
   now: Date
 ): Promise<FileRouteVerdict> {
+  if (isRefusedPostTrackKey(storageKey) || isComposedPreviewKey(storageKey)) return { kind: 'gone' };
+  const key = storageKey.replace(/^\/+/, '');
+  if (LIBRARY_STICKER_KEY.test(key)) return (await libraryStickerStillServed(key, prisma)) ? { kind: 'not-an-attachment' } : { kind: 'gone' };
   const owners = await ownerRowsOf(storageKey, prisma);
   if (owners.length > 0) return verdictFor(owners, prisma, now);
   return TRANSLATED_TRACK.test(storageKey) ? { kind: 'gone' } : { kind: 'not-an-attachment' };

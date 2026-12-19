@@ -2,11 +2,13 @@ package me.meeshy.sdk.net
 
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.json.JsonPrimitive
 import me.meeshy.sdk.model.ApiResponse
 import me.meeshy.sdk.model.ApiResponseMeta
 import me.meeshy.sdk.model.DeletionAcknowledgement
 import me.meeshy.sdk.model.Pagination
 import me.meeshy.sdk.model.feedback.DailyGestureLimit
+import me.meeshy.sdk.model.e2ee.EndToEndParticipantWithoutDevice
 import me.meeshy.sdk.model.net.MaskedEmailOwner
 import me.meeshy.sdk.model.net.NewcomerSlowMode
 import okhttp3.ResponseBody
@@ -47,6 +49,9 @@ private fun ApiResponse<*>.toApiError(
         resetAtEpochMillis = DailyGestureLimit.parseInstant(resetAt),
         retryAfterSeconds = retryAfterSecondsOf(httpStatus, refusalCode, retryAfterHeader),
         requiredConsents = requiredConsents,
+        withoutDeviceUserIds = EndToEndParticipantWithoutDevice.userIdsFrom(withoutDeviceUserIds),
+        reason = (reason as? JsonPrimitive)?.takeIf { it.isString }?.content?.takeIf { it.isNotBlank() },
+        servedMessage = message,
     )
 }
 

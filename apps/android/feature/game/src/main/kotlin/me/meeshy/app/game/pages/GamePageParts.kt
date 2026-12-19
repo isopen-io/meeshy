@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -22,22 +23,30 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import me.meeshy.feature.game.R
 import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.component.MeeshyInfoNote
+import me.meeshy.ui.component.MeeshyInfoNoted
 import me.meeshy.ui.component.MeeshySkeletonBox
 import me.meeshy.ui.component.game.GameBounceButton
 import me.meeshy.ui.theme.MeeshyPalette
@@ -51,9 +60,11 @@ internal fun GameCard(
     modifier: Modifier = Modifier,
     title: String? = null,
     tint: Color? = null,
+    info: MeeshyInfoNote? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val tokens = MeeshyTheme.tokens
+    var openInfo by rememberSaveable { mutableStateOf<String?>(null) }
     Column(
         modifier
             .fillMaxWidth()
@@ -64,13 +75,15 @@ internal fun GameCard(
         verticalArrangement = Arrangement.spacedBy(MeeshySpacing.md),
     ) {
         if (title != null) {
-            Text(
-                title.uppercase(),
-                Modifier.semantics { heading() },
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = tokens.textMuted,
-            )
+            MeeshyInfoNoted(note = info, openNoteId = openInfo, onOpenNoteIdChange = { openInfo = it }, tint = tokens.textMuted) {
+                Text(
+                    title.uppercase(),
+                    Modifier.semantics { heading() },
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = tokens.textMuted,
+                )
+            }
         }
         content()
     }
@@ -256,6 +269,24 @@ internal fun GameSettingsDoor(onOpen: () -> Unit, modifier: Modifier = Modifier)
 }
 
 /**
+ * LA PORTE VERS LE CARNET DES RÈGLES (#18422, #22070, iOS `GameRulesDoor`) — la même ligne partout où le Jeu renvoie à
+ * son explication : la première page, la fiche d'un concept et chaque page dédiée. Une vue montre l'instant ; son
+ * explication se lit dans le carnet, ouvert à la place que la vue désigne. Même mot, même pictogramme, 44 dp.
+ */
+@Composable
+internal fun GameRulesDoor(onOpen: () -> Unit, modifier: Modifier = Modifier) {
+    GameDoorRow(
+        icon = me.meeshy.ui.icons.MeeshyIcons.Info,
+        title = stringResource(R.string.game_door_rules),
+        onOpen = onOpen,
+        modifier = modifier.testTag(GAME_RULES_DOOR_TAG),
+    )
+}
+
+/** La porte du carnet, pour les témoins : un seul composant, donc une seule étiquette. */
+internal const val GAME_RULES_DOOR_TAG = "game.door.rules"
+
+/**
  * Une PORTE du bas de la première page (iOS `ProgressionConceptRow` sans sous-titre) : un pictogramme, un titre, un
  * chevron, 44 dp au moins, et le rebond du jeu. Carnet, « Comment ça marche » et Réglages ont la même forme.
  */
@@ -265,32 +296,55 @@ internal fun GameDoorRow(
     title: String,
     onOpen: () -> Unit,
     modifier: Modifier = Modifier,
+    badge: String? = null,
 ) {
     GameBounceButton(onClick = onOpen, modifier = modifier.fillMaxWidth()) {
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(MeeshyRadius.md))
-                .background(MeeshyTheme.tokens.backgroundSecondary)
-                .padding(horizontal = MeeshySpacing.lg, vertical = MeeshySpacing.sm)
-                .heightIn(min = 44.dp),
-            horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.md),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            androidx.compose.material3.Icon(icon, contentDescription = null, tint = MeeshyPalette.Indigo500, modifier = Modifier.size(22.dp))
-            Text(
-                title,
-                Modifier.weight(1f),
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = MeeshyTheme.tokens.textPrimary,
-            )
-            androidx.compose.material3.Icon(
-                me.meeshy.ui.icons.MeeshyIcons.ChevronForward,
-                contentDescription = null,
-                tint = MeeshyPalette.Indigo500,
-                modifier = Modifier.size(20.dp),
-            )
+        Box {
+            GameDoorRowContent(icon, title, badge)
+            if (badge != null) {
+                Box(
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(MeeshySpacing.sm)
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(MeeshyPalette.Indigo500)
+                        .testTag(GAME_DOOR_BADGE_TAG),
+                )
+            }
         }
+    }
+}
+
+/** La pastille d'une porte (iOS `ProgressionConceptRow.badge`) : le point, caché au lecteur d'écran qui lit l'état de la ligne. */
+internal const val GAME_DOOR_BADGE_TAG = "game.door.badge"
+
+@Composable
+private fun GameDoorRowContent(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, badge: String?) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(MeeshyRadius.md))
+            .background(MeeshyTheme.tokens.backgroundSecondary)
+            .padding(horizontal = MeeshySpacing.lg, vertical = MeeshySpacing.sm)
+            .heightIn(min = 44.dp)
+            .semantics { badge?.let { stateDescription = it } },
+        horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.md),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        androidx.compose.material3.Icon(icon, contentDescription = null, tint = MeeshyPalette.Indigo500, modifier = Modifier.size(22.dp))
+        Text(
+            title,
+            Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = MeeshyTheme.tokens.textPrimary,
+        )
+        androidx.compose.material3.Icon(
+            me.meeshy.ui.icons.MeeshyIcons.ChevronForward,
+            contentDescription = null,
+            tint = MeeshyPalette.Indigo500,
+            modifier = Modifier.size(20.dp),
+        )
     }
 }

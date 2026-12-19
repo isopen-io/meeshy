@@ -8,9 +8,11 @@ import {
   UpdateStatusDTO,
   ResetPasswordDTO
 } from '@meeshy/shared/types';
+import { withdrawRitualSharesOfUser } from '../relations/ritualShareWithdrawal';
 import { hashPassword } from '../../utils/password-hash';
 import { normalizeEmail } from '../../utils/normalize';
 import { AdminIdentifierTakenError, rethrowIdentifierTaken } from './admin-identifier-taken';
+import { assertEmailDomainAllowed } from '../auth/email-domain-guard';
 import { logger, logWarn } from '../../utils/logger';
 import { recipientLanguage } from '../../utils/recipient-language';
 import { searchTokensFor } from '../../utils/search-tokens';
@@ -21,6 +23,9 @@ import {
 } from '../conversations/ensureGlobalConversationMembership';
 import { revokePasswordResetTokensForEmailChange } from '../../utils/password-reset-revocation';
 import { cutTogetherWhere } from '../together/togetherDeps';
+import type { AccountExitFinish } from '../relations/accountExitLive';
+import { sharedFormerEmitters, type FormerEmitters } from '../battery/batteryAccess';
+import { bioWrittenFields } from '../profile/bioTranslation';
 
 type UserSortKey = NonNullable<UserFilters['sortBy']>;
 
@@ -88,6 +93,24 @@ export type UserManagementServiceDeps = {
    * caches (5 min).
    */
   readonly forgetTeamCircles?: (userId: string) => Promise<void>;
+  /**
+   * Éteint les partages accordés hors rituel entre collègues de l'équipe quand le compte
+   * cesse d'en être (#16814) : rôle retiré, compte désactivé ou supprimé. `formerEmitters` : la lecture des
+   * émetteurs possibles que la sortie du compte a déjà faite (#20973), pour ne pas la refaire.
+   */
+  readonly revokeTeamShares?: (userId: string, options?: { readonly formerEmitters?: FormerEmitters }) => Promise<void>;
+  /**
+   * Éteint le partage de position d'un compte désactivé ou supprimé et prévient ceux qui le
+   * voyaient (#16987) : sans lui, l'état scellé court jusqu'à son terme et les lecteurs
+   * gardent un point qui ne bougera plus.
+   */
+  readonly endSharedLocation?: (userId: string) => Promise<void>;
+  /**
+   * Capture, AVANT l'écriture qui rend le compte inutilisable, qui voit son écoute ; la fonction
+   * rendue l'efface chez eux APRÈS, avec sa batterie (#20805). Sans elle, l'audience recalculée
+   * après l'écriture est vide et l'écoute reste affichée jusqu'à son expiration.
+   */
+  readonly prepareAccountExit?: (userId: string) => Promise<AccountExitFinish>;
 };
 
 /**
@@ -241,6 +264,7 @@ export class UserManagementService {
     // porte publique, sans que rien ne le signale. Le facteur vit désormais dans
     // `utils/password-hash`, et il n'y a plus de site où le retaper.
     const email = normalizeEmail(data.email);
+    assertEmailDomainAllowed(email);
     await this.assertEmailAvailable(email);
     await this.assertUsernameAvailable(data.username);
 
@@ -310,6 +334,7 @@ export class UserManagementService {
 
     const email = data.email === undefined ? undefined : normalizeEmail(data.email);
     const emailChanges = email !== undefined && await this.emailDiffersFromCurrent(userId, email);
+    if (email !== undefined && emailChanges) assertEmailDomainAllowed(email);
     const phoneChanges = data.phoneNumber !== undefined && await this.phoneDiffersFromCurrent(userId, data.phoneNumber);
     if (email !== undefined) await this.assertEmailAvailable(email, userId);
     if (data.username !== undefined) await this.assertUsernameAvailable(data.username, userId);
@@ -324,6 +349,8 @@ export class UserManagementService {
         ...data,
         ...(email !== undefined ? { email } : {}),
         ...(searchTokens ? { searchTokens } : {}),
+        // #19395 : une bio réécrite par l'administration porte SA langue, jamais celle de l'ancienne.
+        ...(data.bio !== undefined ? bioWrittenFields(data.bio ?? '') : {}),
         // Une coordonnée CHANGÉE par l'administration n'a pas été prouvée :
         // elle perd son état vérifié (spec 2026-10-04 § 7). Resoumettre la
         // même valeur ne touche à rien.
@@ -453,6 +480,7 @@ export class UserManagementService {
     });
 
     await this.forgetTeamCirclesBestEffort(userId);
+    await this.revokeTeamSharesBestEffort(userId);
 
     return user as unknown as FullUser;
   }
@@ -464,6 +492,11 @@ export class UserManagementService {
     userId: string,
     data: UpdateStatusDTO
   ): Promise<FullUser> {
+    if (data.isActive) await this.withdrawLeftoverRitualSharesBeforeReturn(userId);
+    const finishExit = data.isActive ? null : await this.prepareAccountExitBestEffort(userId);
+    // #20973 — une seule énumération des émetteurs possibles pour la sortie ET l'extinction qui la suit ; elle ne
+    // se lit qu'au premier appel, donc après l'écriture.
+    const formerEmitters = sharedFormerEmitters(this.prisma, userId);
     const user = await this.prisma.user.update({
       where: { id: userId },
       data: {
@@ -473,11 +506,40 @@ export class UserManagementService {
       },
     });
 
-    if (!data.isActive) await this.revokeSessionsBestEffort(userId, 'deactivation');
-    if (!data.isActive) await cutTogetherWhere({ userId });
+    if (!data.isActive) {
+      await this.revokeSessionsBestEffort(userId, 'deactivation');
+      await this.withdrawRitualSharesBestEffort(userId, 'deactivation');
+      await cutTogetherWhere({ userId });
+      await this.endSharedLocationBestEffort(userId);
+      await finishExit?.({ forget: false, formerEmitters });
+    }
     await this.forgetTeamCirclesBestEffort(userId);
+    if (!data.isActive) await this.revokeTeamSharesBestEffort(userId, formerEmitters);
 
     return user as unknown as FullUser;
+  }
+
+  /** Best-effort, AVANT l'écriture : une capture qui échoue ne retient pas la désactivation (rien ne sera annoncé). */
+  private async prepareAccountExitBestEffort(userId: string): Promise<AccountExitFinish | null> {
+    const prepare = this.deps.prepareAccountExit;
+    if (!prepare) return null;
+    try {
+      return await prepare(userId);
+    } catch (error) {
+      logWarn(logger, `[UserManagement] Listening and battery audience was not captured before the departure of user ${userId}`, error);
+      return null;
+    }
+  }
+
+  /** Best-effort, après l'écriture : un partage qui ne s'éteint pas ne défait pas la désactivation. */
+  private async endSharedLocationBestEffort(userId: string): Promise<void> {
+    const end = this.deps.endSharedLocation;
+    if (!end) return;
+    try {
+      await end(userId);
+    } catch (error) {
+      logWarn(logger, `[UserManagement] Shared location was not ended after the departure of user ${userId}`, error);
+    }
   }
 
   /** Best-effort, après l'écriture : un cache qui ne s'oublie pas ne rend pas l'opération. */
@@ -488,6 +550,17 @@ export class UserManagementService {
       await forget(userId);
     } catch (error) {
       logWarn(logger, `[UserManagement] Team circles were not forgotten after a change of user ${userId}`, error);
+    }
+  }
+
+  /** Best-effort, après l'écriture : la loi refuse déjà un compte sorti de l'équipe ; l'extinction empêche qu'un lien futur rallume l'accord. */
+  private async revokeTeamSharesBestEffort(userId: string, formerEmitters?: FormerEmitters): Promise<void> {
+    const revoke = this.deps.revokeTeamShares;
+    if (!revoke) return;
+    try {
+      await revoke(userId, formerEmitters ? { formerEmitters } : undefined);
+    } catch (error) {
+      logWarn(logger, `[UserManagement] Team shares were not revoked after a change of user ${userId}`, error);
     }
   }
 
@@ -510,6 +583,30 @@ export class UserManagementService {
     } catch (error) {
       logWarn(logger, `[UserManagement] Session revocation failed after ${reason} of user ${userId}`, error);
     }
+  }
+
+  /** #14924 — un compte parti ne garde aucun partage du rituel ; un retrait qui échoue ne défait pas le geste. */
+  private async withdrawRitualSharesBestEffort(userId: string, reason: string): Promise<void> {
+    try {
+      await withdrawRitualSharesOfUser(this.prisma, { userId });
+    } catch (error) {
+      logWarn(logger, `[UserManagement] Ritual shares not withdrawn after ${reason} of user ${userId}`, error);
+    }
+  }
+
+  /**
+   * #14924 — le retrait au départ est best-effort : un compte qui REVIENT (réactivation,
+   * restauration) le rejoue d'abord, et une panne refuse le retour plutôt que de rendre
+   * un compte aux partages encore allumés. Un compte déjà actif n'est pas touché.
+   */
+  private async withdrawLeftoverRitualSharesBeforeReturn(userId: string): Promise<void> {
+    const current = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { isActive: true, deactivatedAt: true, deletedAt: true },
+    });
+    const away = current?.isActive === false || Boolean(current?.deactivatedAt) || Boolean(current?.deletedAt);
+    if (!away) return;
+    await withdrawRitualSharesOfUser(this.prisma, { userId });
   }
 
   /**
@@ -583,6 +680,8 @@ export class UserManagementService {
    */
   async deleteUser(userId: string, deletedBy: string): Promise<FullUser> {
     const now = new Date();
+    const finishExit = await this.prepareAccountExitBestEffort(userId);
+    const formerEmitters = sharedFormerEmitters(this.prisma, userId);
     const user = await this.prisma.user.update({
       where: { id: userId },
       data: {
@@ -595,8 +694,12 @@ export class UserManagementService {
     });
 
     await this.revokeSessionsBestEffort(userId, 'deletion');
+    await this.withdrawRitualSharesBestEffort(userId, 'deletion');
     await cutTogetherWhere({ userId });
+    await this.endSharedLocationBestEffort(userId);
+    await finishExit?.({ forget: false, formerEmitters });
     await this.forgetTeamCirclesBestEffort(userId);
+    await this.revokeTeamSharesBestEffort(userId, formerEmitters);
 
     return user as unknown as FullUser;
   }
@@ -606,6 +709,7 @@ export class UserManagementService {
    * trois champs qu'elle pose sont effacés, pas seulement `isActive`.
    */
   async restoreUser(userId: string): Promise<FullUser> {
+    await this.withdrawLeftoverRitualSharesBeforeReturn(userId);
     const user = await this.prisma.user.update({
       where: { id: userId },
       data: {

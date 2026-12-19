@@ -20,6 +20,8 @@ import { ConversationLinkCards } from './conversation-link-cards';
 import { Glyph } from './glyph';
 import { MediaUnavailable } from './media-unavailable';
 import { LocationCard } from './message-body-blocks';
+import { impact } from '@/lib/view/haptics';
+import { formatMediaTime } from '@/lib/view/seek-track';
 
 /**
  * LES ÉLÉMENTS DE L'ÉCRAN « MÉDIAS, LIENS ET DOCUMENTS » (#8103).
@@ -103,8 +105,11 @@ export function MediaTile({
         type="button"
         aria-label={label}
         data-media-hub-tile={item.key}
-        onClick={() => onOpen(item.key)}
-        className="relative block size-full overflow-hidden"
+        onClick={() => {
+          impact('light');
+          onOpen(item.key);
+        }}
+        className="btn-press relative block size-full overflow-hidden"
         style={{
           backgroundColor: 'var(--color-ios-card)',
           ...(placeholder === undefined ? {} : { backgroundImage: `url("${placeholder}")`, backgroundSize: 'cover' }),
@@ -132,8 +137,13 @@ export function MediaTile({
           />
         )}
         {isVideo ? (
-          <span className="absolute bottom-1 left-1 grid place-items-center rounded-full text-on-media" style={{ width: 22, height: 22, backgroundColor: 'var(--color-scrim)' }}>
+          <span
+            data-media-hub-video-badge=""
+            className="absolute bottom-1 start-1 flex items-center gap-1 rounded-full px-1.5 text-mini font-semibold tabular-nums text-on-media"
+            style={{ minWidth: 22, height: 22, backgroundColor: 'var(--color-scrim)' }}
+          >
             <Glyph name="fillPlay" size={12} />
+            {typeof attachment.duration === 'number' && attachment.duration > 0 ? formatMediaTime(attachment.duration / 1000) : null}
           </span>
         ) : null}
       </button>

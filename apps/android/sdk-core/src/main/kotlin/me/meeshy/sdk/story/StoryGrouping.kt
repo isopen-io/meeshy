@@ -118,6 +118,8 @@ public fun ApiPost.toStoryItem(): StoryItem {
         anonymousViewCount = anonymousViewCount,
         repostCount = repostCount,
         currentUserReactions = currentUserReactions,
+        isBookmarkedByMe = isBookmarkedByMe,
+        bookmarkCount = bookmarkCount,
         referenceAccess = referenceAccess,
         mentions = mentions,
         trackingLinks = servedTrackingLinks,

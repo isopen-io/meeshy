@@ -9,7 +9,7 @@ public actor DiskCacheStore: ReadableCacheStore {
 
     public let policy: CachePolicy
 
-    nonisolated(unsafe) let memoryCache: NSCache<NSString, CacheBox>
+    let memoryCache: LockedCache<NSString, CacheBox>
     let baseDirectory: URL
     let fileManager = FileManager.default
     let logger = MeeshyLog.logger(.diskCache, subsystem: .legacySDK)
@@ -101,7 +101,7 @@ public actor DiskCacheStore: ReadableCacheStore {
         let cache = NSCache<NSString, CacheBox>()
         cache.countLimit = 100
         cache.totalCostLimit = memoryBudgetBytes
-        self.memoryCache = cache
+        self.memoryCache = LockedCache(cache)
         FileManager.default.createDirectoryLogging(at: self.baseDirectory, context: "disk cache root", logger: logger)
 
         NotificationCenter.default.addObserver(
@@ -599,8 +599,9 @@ public actor DiskCacheStore: ReadableCacheStore {
     /// du palier, pas celui d'un écran.
     nonisolated public func warmedImage(for urlString: String, maxPixelSize: CGFloat) -> UIImage? {
         let bucket = DecodedBitmapStore.bucket(for: maxPixelSize)
-        let cacheKey = DecodedBitmapStore.cacheKey(fileKey: Self.fileKey(for: urlString), bucket: bucket)
-        if let cached = DecodedBitmapStore.image(forKey: cacheKey) { return cached }
+        let fileKey = Self.fileKey(for: urlString)
+        if let cached = DecodedBitmapStore.image(fileKey: fileKey, atLeast: bucket) { return cached }
+        let cacheKey = DecodedBitmapStore.cacheKey(fileKey: fileKey, bucket: bucket)
         guard let fileURL = cachedFileURL(for: urlString),
               let image = DecodedBitmapStore.downsampledImage(fileURL: fileURL,
                                                                maxPixelSize: Self.warmedDecodeSize(for: maxPixelSize),
@@ -640,7 +641,7 @@ public actor DiskCacheStore: ReadableCacheStore {
     public static let fullFormatPixelCap: CGFloat = 1200
 
     nonisolated public static func cachedImage(for urlString: String, maxPixelSize: CGFloat) -> UIImage? {
-        DecodedBitmapStore.image(forKey: DecodedBitmapStore.cacheKey(fileKey: fileKey(for: urlString), bucket: DecodedBitmapStore.bucket(for: maxPixelSize)))
+        DecodedBitmapStore.image(fileKey: fileKey(for: urlString), atLeast: DecodedBitmapStore.bucket(for: maxPixelSize))
     }
 
     nonisolated public static func hasAnyCachedImageVariant(for urlString: String) -> Bool {
@@ -656,7 +657,7 @@ public actor DiskCacheStore: ReadableCacheStore {
         // cap 1200 la rendrait visiblement plus douce qu'avant ce changement.
         let decodePixelSize = bucket ?? maxPixelSize
 
-        if let cached = DecodedBitmapStore.image(forKey: cacheKey) {
+        if let cached = DecodedBitmapStore.image(fileKey: fileKey, atLeast: bucket) {
             return cached
         }
 
@@ -728,11 +729,11 @@ public actor DiskCacheStore: ReadableCacheStore {
     /// notable main-thread cost). The map turns the repeat hashes into a lookup.
     /// `NSCache` is internally thread-safe, so the `nonisolated(unsafe)` static
     /// is sound from the `nonisolated` callers.
-    nonisolated(unsafe) private static let fileKeyCache: NSCache<NSString, NSString> = {
+    private static let fileKeyCache: LockedCache<NSString, NSString> = LockedCache({
         let cache = NSCache<NSString, NSString>()
         cache.countLimit = 4000
         return cache
-    }()
+    }())
 
     nonisolated static func fileKey(for urlString: String) -> String {
         let cacheKey = urlString as NSString

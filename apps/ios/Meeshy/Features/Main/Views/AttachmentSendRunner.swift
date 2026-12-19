@@ -136,6 +136,7 @@ final class AttachmentSendRunner: AttachmentSendRunning {
         outbox: any AttachmentGroupQueueing
     ) async -> Bool {
         if !network.isOnline {
+            guard !send.carriesKernelPiece else { return await refuseKernelPieceOffline(send) }
             return await outbox.enqueueOffline(send, mediaFiles: batch.mediaFiles)
         }
         do {
@@ -150,7 +151,8 @@ final class AttachmentSendRunner: AttachmentSendRunning {
                 ),
                 protection: batch.protection,
                 originalLanguage: batch.language,
-                reusedClientMessageId: MessageID(send.tempId)
+                reusedClientMessageId: MessageID(send.tempId),
+                origin: batch.textOrigin
             )).isAccepted
         } catch {
             return await handleGroupFailure(error, send: send, in: batch, outbox: outbox)
@@ -204,6 +206,7 @@ final class AttachmentSendRunner: AttachmentSendRunning {
             )
             return false
         }
+        if send.carriesKernelPiece { return await refuseKernelPieceOffline(send) }
         if await outbox.requeueAfterOnlineFailure(send, mediaFiles: batch.mediaFiles) {
             Logger.messages.info("Group upload failed online — requeued to durable outbox \(send.tempId)")
             return true
@@ -212,6 +215,13 @@ final class AttachmentSendRunner: AttachmentSendRunning {
             tempId: send.tempId,
             reason: OutgoingAttachmentRules.uploadFailureReason(error: error, attachmentCount: send.group.attachments.count)
         )
+        return false
+    }
+
+    /// Une pièce du Kernel ne s'écrit jamais dans l'outbox durable (#22449) : sans réseau,
+    /// sa bulle échoue en le disant, et rien n'attend sur le disque.
+    private func refuseKernelPieceOffline(_ send: OutgoingMediaGroup) async -> Bool {
+        await host.markOptimisticMediaFailed(tempId: send.tempId, reason: KernelPieceCopy.onlineOnly)
         return false
     }
 
@@ -227,7 +237,8 @@ final class AttachmentSendRunner: AttachmentSendRunning {
             protection: batch.protection,
             originalLanguage: batch.language,
             reusedClientMessageId: batch.textTempId.map { MessageID($0) },
-            location: batch.place
+            location: batch.place,
+            origin: batch.textOrigin
         )).isAccepted
         callbacks.restorePlace(batch.place, ok)
         return ok

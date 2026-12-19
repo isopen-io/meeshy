@@ -167,7 +167,7 @@ describe('le « … » d’un commentaire', () => {
     await act(async () => {
       window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     });
-    expect(document.querySelector('[data-comment-menu]')).toBeNull();
+    expect(document.querySelector('[data-comment-menu]:not([data-leaving])')).toBeNull();
     expect(document.activeElement?.getAttribute('data-comment-gesture')).toBe('more');
   });
 

@@ -13,7 +13,15 @@ import {
   type CommunityDraft,
   type CommunityPage,
   type CommunitySummary,
+  type JoinDoor,
+  type CommunityConversation,
+  type CommunityConversationPage,
+  decodeCommunityConversation,
 } from './communities';
+import * as communitiesEndpoints from '@meeshy/shared/api/endpoints/communities';
+import { patchConversation } from './conversations';
+import type { Conversation } from './types';
+import { communityAdditionRefusalOf, type CommunityAdditionRefusal } from '@/lib/communities/addition-refusal';
 
 /**
  * **CRÉER UNE COMMUNAUTÉ** (#6364) — miroir `CommunityCreateViewModel.createCommunity`.
@@ -73,8 +81,10 @@ export async function performCreateCommunity({
 
 /**
  * **REJOINDRE ET QUITTER** (#6378) — miroir `CommunityDetailViewModel.joinCommunity`
- * / `leaveCommunity`, mais OPTIMISTE, comme le veut le web : le détail bascule
- * au geste (rôle et compteur), quitter retire la carte de CHAQUE liste en cache
+ * / `leaveCommunity`, mais OPTIMISTE, comme le veut le web : rejoindre bascule
+ * le détail au geste (rôle et compteur) ; quitter garde au détail la bande
+ * « Quitter » occupée jusqu'à la réponse (jamais un « Rejoindre » pendant le
+ * départ) et ne le patche qu'au succès, mais retire la carte de CHAQUE liste en cache
  * (la complète et chaque recherche), rejoindre la met en tête de « mes
  * communautés ». Une réponse qui refuse rend EXACTEMENT ce qui était en cache.
  *
@@ -87,7 +97,7 @@ export async function performCreateCommunity({
  * double geste sur deux onglets ne doit pas rendre une erreur qui ment.
  */
 
-export type JoinCommunityOutcome = { readonly status: 'joined' | 'refused' | 'offline' | 'error' };
+export type JoinCommunityOutcome = { readonly status: 'joined' | 'requested' | 'refused' | 'cooldown' | 'linkPaused' | 'offline' | 'error' };
 export type LeaveCommunityOutcome = { readonly status: 'left' | 'offline' | 'error' };
 
 type CacheEntry = readonly [readonly unknown[], unknown];
@@ -123,28 +133,62 @@ const removeFromLists = (queryClient: QueryClient, communityId: string) =>
     if (data !== undefined) queryClient.setQueryData(key, withoutCommunity(data, communityId));
   });
 
+/**
+ * **DEMANDER À ENTRER** (#19868) — une communauté qui valide chaque entrée
+ * (`requiresJoinApproval`) reçoit une DEMANDE : au geste, le détail passe à
+ * « Demande envoyée » sans compter personne de plus ni donner de rôle, et la
+ * carte n'entre PAS dans « mes communautés ». La RÉPONSE fait foi sur le
+ * cache : un 202 `pending` sur une communauté crue à entrée directe (cache
+ * périmé) défait l'entrée optimiste et pose la demande ; un 403
+ * `COMMUNITY_JOIN_COOLDOWN` (refus de moins de sept jours) rend le cache
+ * d'avant et se dit.
+ */
+const COOLDOWN = 'COMMUNITY_JOIN_COOLDOWN';
+/** Arrivé par le lien qu'un intendant a mis en pause (#19661, #20330) : refusé avant toute adhésion ou demande. */
+const LINK_PAUSED = 'COMMUNITY_LINK_PAUSED';
+
+const forbiddenOutcomeOf = (code: string | undefined): JoinCommunityOutcome => ({
+  status: code === COOLDOWN ? 'cooldown' : code === LINK_PAUSED ? 'linkPaused' : 'refused',
+});
+
+const settleRequested = (queryClient: QueryClient, snapshot: readonly CacheEntry[], communityId: string): JoinCommunityOutcome => {
+  restore(queryClient, snapshot);
+  patchDetail(queryClient, communityId, (cached) => ({ ...cached, viewerRole: null, requiresJoinApproval: true, viewerJoinRequest: 'pending' }));
+  return { status: 'requested' };
+};
+
 export async function performJoinCommunity({
   community,
   deps,
+  via,
 }: {
   readonly community: CommunitySummary;
   readonly deps: CommunityActionDeps;
+  readonly via?: JoinDoor;
 }): Promise<JoinCommunityOutcome> {
   if (!deps.isOnline()) return { status: 'offline' };
   const { queryClient } = deps;
   const snapshot = snapshotOf(queryClient);
-  const joined: CommunitySummary = { ...community, viewerRole: 'member', memberCount: community.memberCount + 1 };
-  patchDetail(queryClient, community.id, (cached) => ({ ...cached, viewerRole: 'member', memberCount: cached.memberCount + 1 }));
+  const validating = community.requiresJoinApproval === true;
+  if (validating) {
+    patchDetail(queryClient, community.id, (cached) => ({ ...cached, viewerJoinRequest: 'pending' }));
+  } else {
+    patchDetail(queryClient, community.id, (cached) => ({ ...cached, viewerRole: 'member', memberCount: cached.memberCount + 1 }));
+  }
 
-  const result = await changeMembership(deps, community.id, 'join');
+  const result = await changeMembership(deps, community.id, 'join', via);
+  if (result.ok && result.data === 'pending') return settleRequested(queryClient, snapshot, community.id);
   if (!result.ok && result.status !== 409) {
     restore(queryClient, snapshot);
-    return { status: result.status === 403 ? 'refused' : 'error' };
+    if (result.status !== 403) return { status: 'error' };
+    return forbiddenOutcomeOf(result.code);
   }
-  if (!result.ok) {
+  if (!result.ok || validating) {
     restore(queryClient, snapshot);
-    patchDetail(queryClient, community.id, (cached) => ({ ...cached, viewerRole: 'member' }));
+    patchDetail(queryClient, community.id, (cached) => ({ ...cached, viewerRole: 'member', viewerJoinRequest: null }));
+    void queryClient.invalidateQueries({ queryKey: [...DETAIL_PREFIX] });
   }
+  const joined: CommunitySummary = { ...community, viewerRole: 'member', viewerJoinRequest: null, memberCount: community.memberCount + 1 };
   const list = queryClient.getQueryData<InfiniteData<CommunityPage, number>>(communitiesQueryKey(''));
   if (list !== undefined) queryClient.setQueryData(communitiesQueryKey(''), prepend(list, joined));
   void queryClient.invalidateQueries({ queryKey: [...LIST_PREFIX], refetchType: 'none' });
@@ -163,7 +207,6 @@ export async function performLeaveCommunity({
   if (!deps.isOnline()) return { status: 'offline' };
   const { queryClient } = deps;
   const snapshot = snapshotOf(queryClient);
-  patchDetail(queryClient, community.id, (cached) => ({ ...cached, viewerRole: null, memberCount: Math.max(0, cached.memberCount - 1) }));
   removeFromLists(queryClient, community.id);
 
   const result = await changeMembership(deps, community.id, 'leave');
@@ -171,8 +214,77 @@ export async function performLeaveCommunity({
     restore(queryClient, snapshot);
     return { status: 'error' };
   }
+  patchDetail(queryClient, community.id, (cached) => ({ ...cached, viewerRole: null, memberCount: Math.max(0, cached.memberCount - 1) }));
   queryClient.removeQueries({ queryKey: communityConversationsQueryKey(community.id) });
   queryClient.removeQueries({ queryKey: communityPostsQueryKey(community.id) });
   void queryClient.invalidateQueries({ queryKey: [...LIST_PREFIX], refetchType: 'none' });
   return { status: 'left' };
+}
+
+/**
+ * **AJOUTER UNE CONVERSATION À LA COMMUNAUTÉ** (#21932) — miroir
+ * `CommunityAddChannelViewModel.addConversation`, OPTIMISTE : la ligne entre
+ * en tête des conversations de la communauté et `conversationCount` monte au
+ * geste ; la réponse de la passerelle remplace la ligne provisoire, un refus
+ * (403, 404, 409) ou une panne rend exactement le cache d'avant. Hors ligne,
+ * rien ne part.
+ */
+export type AddConversationOutcome = { readonly status: 'added' | 'refused' | 'offline' | 'error' } | CommunityAdditionRefusal;
+
+const REFUSALS: ReadonlySet<number> = new Set([403, 404, 409]);
+
+type ConversationsData = InfiniteData<CommunityConversationPage, number>;
+
+const provisionalRowOf = (conversation: Conversation): CommunityConversation => ({
+  id: conversation.id,
+  identifier: conversation.identifier ?? null,
+  title: conversation.title ?? null,
+  type: conversation.type,
+  avatar: conversation.avatar ?? null,
+  description: null,
+  memberCount: conversation.memberCount,
+  lastMessageAt: null,
+});
+
+const withRow = (data: ConversationsData, row: CommunityConversation): ConversationsData => ({
+  ...data,
+  pages: data.pages.map((page, index) =>
+    index === 0 ? { ...page, conversations: [row, ...page.conversations.filter((known) => known.id !== row.id)] } : { ...page, conversations: page.conversations.filter((known) => known.id !== row.id) },
+  ),
+});
+
+async function addConversationToCommunity(deps: CommunityActionDeps, communityId: string, conversationId: string) {
+  if (__FIXTURES__ && deps.source === 'fixtures') return { ok: true as const, data: null };
+  return deps.transport.request<unknown>({ method: 'POST', path: communitiesEndpoints.byIdConversationsByConversationId(communityId, conversationId) });
+}
+
+export async function performAddConversationToCommunity({
+  community,
+  conversation,
+  deps,
+}: {
+  readonly community: CommunitySummary;
+  readonly conversation: Conversation;
+  readonly deps: CommunityActionDeps;
+}): Promise<AddConversationOutcome> {
+  if (!deps.isOnline()) return { status: 'offline' };
+  const { queryClient } = deps;
+  const key = communityConversationsQueryKey(community.id);
+  const snapshot: readonly CacheEntry[] = [...snapshotOf(queryClient), [key, queryClient.getQueryData(key)]];
+  void queryClient.cancelQueries({ queryKey: key });
+  const listed = queryClient.getQueryData<ConversationsData>(key);
+  if (listed !== undefined) queryClient.setQueryData(key, withRow(listed, provisionalRowOf(conversation)));
+  patchDetail(queryClient, community.id, (cached) => ({ ...cached, conversationCount: cached.conversationCount + 1 }));
+
+  const result = await addConversationToCommunity(deps, community.id, conversation.id);
+  if (!result.ok) {
+    restore(queryClient, snapshot);
+    return communityAdditionRefusalOf(result) ?? { status: REFUSALS.has(result.status) ? 'refused' : 'error' };
+  }
+  const served = result.data === null ? null : decodeCommunityConversation(result.data);
+  const now = queryClient.getQueryData<ConversationsData>(key);
+  if (served !== null && now !== undefined) queryClient.setQueryData(key, withRow(now, served));
+  patchConversation(queryClient, conversation.id, (known) => ({ ...known, communityId: community.id }));
+  void queryClient.invalidateQueries({ queryKey: [...LIST_PREFIX], refetchType: 'none' });
+  return { status: 'added' };
 }

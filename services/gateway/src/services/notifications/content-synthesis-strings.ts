@@ -6,7 +6,7 @@
 import type { NotificationLanguage } from '@meeshy/shared/utils/notification-strings';
 
 export const SYNTHESIS_KINDS = [
-  'image', 'gif', 'video', 'audio', 'voice', 'pdf', 'document', 'spreadsheet',
+  'image', 'gif', 'video', 'audio', 'voice', 'voicemail', 'pdf', 'document', 'spreadsheet',
   'presentation', 'text', 'archive', 'contact', 'file',
 ] as const;
 export type SynthesisKind = typeof SYNTHESIS_KINDS[number];
@@ -36,7 +36,7 @@ export const SYNTHESIS_STRINGS: Readonly<Record<NotificationLanguage, SynthesisS
     text: ['Petit mot reçu', 'Petit message texte', 'Message texte', 'Long message texte', 'Petit essai texte', 'Essai texte', 'Long essai texte'],
     single: {
       image: 'Image haute définition', gif: 'Image animée', video: 'Vidéo haute définition',
-      audio: 'Audio haute définition', voice: 'Vocal haute définition',
+      audio: 'Audio haute définition', voice: 'Vocal haute définition', voicemail: 'Message après un appel manqué',
       pdf: counted('PDF de {n} pages', 'PDF d’une page', 'Document PDF'),
       document: counted('Document de {n} pages', 'Document d’une page', 'Document'),
       spreadsheet: 'Tableur',
@@ -46,7 +46,7 @@ export const SYNTHESIS_STRINGS: Readonly<Record<NotificationLanguage, SynthesisS
     },
     noun: {
       image: ['image', 'images'], gif: ['image animée', 'images animées'], video: ['vidéo', 'vidéos'],
-      audio: ['audio', 'audios'], voice: ['vocal', 'vocaux'], pdf: ['PDF', 'PDF'],
+      audio: ['audio', 'audios'], voice: ['vocal', 'vocaux'], voicemail: ['message après un appel manqué', 'messages après un appel manqué'], pdf: ['PDF', 'PDF'],
       document: ['document', 'documents'], spreadsheet: ['tableur', 'tableurs'],
       presentation: ['présentation', 'présentations'], text: ['fichier texte', 'fichiers texte'],
       archive: ['archive', 'archives'], contact: ['carte de visite', 'cartes de visite'], file: ['fichier', 'fichiers'],
@@ -58,7 +58,7 @@ export const SYNTHESIS_STRINGS: Readonly<Record<NotificationLanguage, SynthesisS
     text: ['One-word message', 'Short text message', 'Text message', 'Long text message', 'Short text essay', 'Text essay', 'Long text essay'],
     single: {
       image: 'High-definition image', gif: 'Animated image', video: 'High-definition video',
-      audio: 'High-definition audio', voice: 'High-definition voice message',
+      audio: 'High-definition audio', voice: 'High-definition voice message', voicemail: 'Message after a missed call',
       pdf: counted('{n}-page PDF', '1-page PDF', 'PDF document'),
       document: counted('{n}-page document', '1-page document', 'Document'),
       spreadsheet: 'Spreadsheet',
@@ -68,7 +68,7 @@ export const SYNTHESIS_STRINGS: Readonly<Record<NotificationLanguage, SynthesisS
     },
     noun: {
       image: ['image', 'images'], gif: ['animated image', 'animated images'], video: ['video', 'videos'],
-      audio: ['audio file', 'audio files'], voice: ['voice message', 'voice messages'], pdf: ['PDF', 'PDFs'],
+      audio: ['audio file', 'audio files'], voice: ['voice message', 'voice messages'], voicemail: ['message after a missed call', 'messages after a missed call'], pdf: ['PDF', 'PDFs'],
       document: ['document', 'documents'], spreadsheet: ['spreadsheet', 'spreadsheets'],
       presentation: ['presentation', 'presentations'], text: ['text file', 'text files'],
       archive: ['archive', 'archives'], contact: ['contact card', 'contact cards'], file: ['file', 'files'],
@@ -80,7 +80,7 @@ export const SYNTHESIS_STRINGS: Readonly<Record<NotificationLanguage, SynthesisS
     text: ['Una palabra', 'Mensaje de texto corto', 'Mensaje de texto', 'Mensaje de texto largo', 'Ensayo de texto corto', 'Ensayo de texto', 'Ensayo de texto largo'],
     single: {
       image: 'Imagen en alta definición', gif: 'Imagen animada', video: 'Vídeo en alta definición',
-      audio: 'Audio en alta definición', voice: 'Mensaje de voz en alta definición',
+      audio: 'Audio en alta definición', voice: 'Mensaje de voz en alta definición', voicemail: 'Mensaje tras una llamada perdida',
       pdf: counted('PDF de {n} páginas', 'PDF de una página', 'Documento PDF'),
       document: counted('Documento de {n} páginas', 'Documento de una página', 'Documento'),
       spreadsheet: 'Hoja de cálculo',
@@ -90,7 +90,7 @@ export const SYNTHESIS_STRINGS: Readonly<Record<NotificationLanguage, SynthesisS
     },
     noun: {
       image: ['imagen', 'imágenes'], gif: ['imagen animada', 'imágenes animadas'], video: ['vídeo', 'vídeos'],
-      audio: ['audio', 'audios'], voice: ['mensaje de voz', 'mensajes de voz'], pdf: ['PDF', 'PDF'],
+      audio: ['audio', 'audios'], voice: ['mensaje de voz', 'mensajes de voz'], voicemail: ['mensaje tras una llamada perdida', 'mensajes tras una llamada perdida'], pdf: ['PDF', 'PDF'],
       document: ['documento', 'documentos'], spreadsheet: ['hoja de cálculo', 'hojas de cálculo'],
       presentation: ['presentación', 'presentaciones'], text: ['archivo de texto', 'archivos de texto'],
       archive: ['archivo comprimido', 'archivos comprimidos'], contact: ['tarjeta de contacto', 'tarjetas de contacto'], file: ['archivo', 'archivos'],
@@ -102,7 +102,7 @@ export const SYNTHESIS_STRINGS: Readonly<Record<NotificationLanguage, SynthesisS
     text: ['Uma palavra', 'Mensagem de texto curta', 'Mensagem de texto', 'Mensagem de texto longa', 'Ensaio de texto curto', 'Ensaio de texto', 'Ensaio de texto longo'],
     single: {
       image: 'Imagem em alta definição', gif: 'Imagem animada', video: 'Vídeo em alta definição',
-      audio: 'Áudio em alta definição', voice: 'Mensagem de voz em alta definição',
+      audio: 'Áudio em alta definição', voice: 'Mensagem de voz em alta definição', voicemail: 'Mensagem após uma chamada perdida',
       pdf: counted('PDF de {n} páginas', 'PDF de uma página', 'Documento PDF'),
       document: counted('Documento de {n} páginas', 'Documento de uma página', 'Documento'),
       spreadsheet: 'Planilha',
@@ -112,7 +112,7 @@ export const SYNTHESIS_STRINGS: Readonly<Record<NotificationLanguage, SynthesisS
     },
     noun: {
       image: ['imagem', 'imagens'], gif: ['imagem animada', 'imagens animadas'], video: ['vídeo', 'vídeos'],
-      audio: ['áudio', 'áudios'], voice: ['mensagem de voz', 'mensagens de voz'], pdf: ['PDF', 'PDFs'],
+      audio: ['áudio', 'áudios'], voice: ['mensagem de voz', 'mensagens de voz'], voicemail: ['mensagem após uma chamada perdida', 'mensagens após uma chamada perdida'], pdf: ['PDF', 'PDFs'],
       document: ['documento', 'documentos'], spreadsheet: ['planilha', 'planilhas'],
       presentation: ['apresentação', 'apresentações'], text: ['arquivo de texto', 'arquivos de texto'],
       archive: ['arquivo compactado', 'arquivos compactados'], contact: ['cartão de contato', 'cartões de contato'], file: ['arquivo', 'arquivos'],
@@ -124,7 +124,7 @@ export const SYNTHESIS_STRINGS: Readonly<Record<NotificationLanguage, SynthesisS
     text: ['Ein Wort', 'Kurze Textnachricht', 'Textnachricht', 'Lange Textnachricht', 'Kurzer Textessay', 'Textessay', 'Langer Textessay'],
     single: {
       image: 'Bild in hoher Auflösung', gif: 'Animiertes Bild', video: 'Video in hoher Auflösung',
-      audio: 'Audio in hoher Auflösung', voice: 'Sprachnachricht in hoher Auflösung',
+      audio: 'Audio in hoher Auflösung', voice: 'Sprachnachricht in hoher Auflösung', voicemail: 'Nachricht nach verpasstem Anruf',
       pdf: counted('PDF mit {n} Seiten', 'PDF mit einer Seite', 'PDF-Dokument'),
       document: counted('Dokument mit {n} Seiten', 'Dokument mit einer Seite', 'Dokument'),
       spreadsheet: 'Tabelle',
@@ -134,7 +134,7 @@ export const SYNTHESIS_STRINGS: Readonly<Record<NotificationLanguage, SynthesisS
     },
     noun: {
       image: ['Bild', 'Bilder'], gif: ['animiertes Bild', 'animierte Bilder'], video: ['Video', 'Videos'],
-      audio: ['Audio', 'Audios'], voice: ['Sprachnachricht', 'Sprachnachrichten'], pdf: ['PDF', 'PDFs'],
+      audio: ['Audio', 'Audios'], voice: ['Sprachnachricht', 'Sprachnachrichten'], voicemail: ['Nachricht nach verpasstem Anruf', 'Nachrichten nach verpasstem Anruf'], pdf: ['PDF', 'PDFs'],
       document: ['Dokument', 'Dokumente'], spreadsheet: ['Tabelle', 'Tabellen'],
       presentation: ['Präsentation', 'Präsentationen'], text: ['Textdatei', 'Textdateien'],
       archive: ['Archiv', 'Archive'], contact: ['Kontaktkarte', 'Kontaktkarten'], file: ['Datei', 'Dateien'],
@@ -146,7 +146,7 @@ export const SYNTHESIS_STRINGS: Readonly<Record<NotificationLanguage, SynthesisS
     text: ['Una parola', 'Breve messaggio di testo', 'Messaggio di testo', 'Lungo messaggio di testo', 'Breve saggio di testo', 'Saggio di testo', 'Lungo saggio di testo'],
     single: {
       image: 'Immagine ad alta definizione', gif: 'Immagine animata', video: 'Video ad alta definizione',
-      audio: 'Audio ad alta definizione', voice: 'Messaggio vocale ad alta definizione',
+      audio: 'Audio ad alta definizione', voice: 'Messaggio vocale ad alta definizione', voicemail: 'Messaggio dopo una chiamata persa',
       pdf: counted('PDF di {n} pagine', 'PDF di una pagina', 'Documento PDF'),
       document: counted('Documento di {n} pagine', 'Documento di una pagina', 'Documento'),
       spreadsheet: 'Foglio di calcolo',
@@ -156,7 +156,7 @@ export const SYNTHESIS_STRINGS: Readonly<Record<NotificationLanguage, SynthesisS
     },
     noun: {
       image: ['immagine', 'immagini'], gif: ['immagine animata', 'immagini animate'], video: ['video', 'video'],
-      audio: ['audio', 'audio'], voice: ['messaggio vocale', 'messaggi vocali'], pdf: ['PDF', 'PDF'],
+      audio: ['audio', 'audio'], voice: ['messaggio vocale', 'messaggi vocali'], voicemail: ['messaggio dopo una chiamata persa', 'messaggi dopo una chiamata persa'], pdf: ['PDF', 'PDF'],
       document: ['documento', 'documenti'], spreadsheet: ['foglio di calcolo', 'fogli di calcolo'],
       presentation: ['presentazione', 'presentazioni'], text: ['file di testo', 'file di testo'],
       archive: ['archivio', 'archivi'], contact: ['biglietto da visita', 'biglietti da visita'], file: ['file', 'file'],
@@ -168,7 +168,7 @@ export const SYNTHESIS_STRINGS: Readonly<Record<NotificationLanguage, SynthesisS
     text: ['كلمة واحدة', 'رسالة نصية قصيرة', 'رسالة نصية', 'رسالة نصية طويلة', 'مقال نصي قصير', 'مقال نصي', 'مقال نصي طويل'],
     single: {
       image: 'صورة عالية الدقة', gif: 'صورة متحركة', video: 'فيديو عالي الدقة',
-      audio: 'ملف صوتي عالي الدقة', voice: 'رسالة صوتية عالية الدقة',
+      audio: 'ملف صوتي عالي الدقة', voice: 'رسالة صوتية عالية الدقة', voicemail: 'رسالة بعد مكالمة فائتة',
       pdf: counted('ملف PDF من {n} صفحات', 'ملف PDF من صفحة واحدة', 'مستند PDF'),
       document: counted('مستند من {n} صفحات', 'مستند من صفحة واحدة', 'مستند'),
       spreadsheet: 'جدول بيانات',
@@ -178,7 +178,7 @@ export const SYNTHESIS_STRINGS: Readonly<Record<NotificationLanguage, SynthesisS
     },
     noun: {
       image: ['صورة', 'صور'], gif: ['صورة متحركة', 'صور متحركة'], video: ['فيديو', 'فيديوهات'],
-      audio: ['ملف صوتي', 'ملفات صوتية'], voice: ['رسالة صوتية', 'رسائل صوتية'], pdf: ['PDF', 'PDF'],
+      audio: ['ملف صوتي', 'ملفات صوتية'], voice: ['رسالة صوتية', 'رسائل صوتية'], voicemail: ['رسالة بعد مكالمة فائتة', 'رسائل بعد مكالمة فائتة'], pdf: ['PDF', 'PDF'],
       document: ['مستند', 'مستندات'], spreadsheet: ['جدول بيانات', 'جداول بيانات'],
       presentation: ['عرض تقديمي', 'عروض تقديمية'], text: ['ملف نصي', 'ملفات نصية'],
       archive: ['أرشيف', 'أرشيفات'], contact: ['بطاقة اتصال', 'بطاقات اتصال'], file: ['ملف', 'ملفات'],
@@ -189,7 +189,7 @@ export const SYNTHESIS_STRINGS: Readonly<Record<NotificationLanguage, SynthesisS
   'zh-Hans': {
     text: ['一个词', '简短文字消息', '文字消息', '长文字消息', '短篇文字', '文字文章', '长篇文字'],
     single: {
-      image: '高清图片', gif: '动图', video: '高清视频', audio: '高清音频', voice: '高清语音',
+      image: '高清图片', gif: '动图', video: '高清视频', audio: '高清音频', voice: '高清语音', voicemail: '未接来电后的留言',
       pdf: counted('{n} 页 PDF', '1 页 PDF', 'PDF 文档'),
       document: counted('{n} 页文档', '1 页文档', '文档'),
       spreadsheet: '电子表格',
@@ -199,7 +199,7 @@ export const SYNTHESIS_STRINGS: Readonly<Record<NotificationLanguage, SynthesisS
     },
     noun: {
       image: ['图片', '图片'], gif: ['动图', '动图'], video: ['视频', '视频'], audio: ['音频', '音频'],
-      voice: ['语音', '语音'], pdf: ['PDF', 'PDF'], document: ['文档', '文档'], spreadsheet: ['电子表格', '电子表格'],
+      voice: ['语音', '语音'], voicemail: ['未接来电留言', '未接来电留言'], pdf: ['PDF', 'PDF'], document: ['文档', '文档'], spreadsheet: ['电子表格', '电子表格'],
       presentation: ['演示文稿', '演示文稿'], text: ['文本文件', '文本文件'], archive: ['压缩包', '压缩包'],
       contact: ['名片', '名片'], file: ['文件', '文件'],
     },

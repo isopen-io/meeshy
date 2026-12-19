@@ -1,0 +1,254 @@
+import XCTest
+import MeeshySDK
+@testable import Meeshy
+
+/// Ma face Actions (#19469, planche `Moi-Actions`) : « Montrer » rejoue Mon QR, Scanner et Sans contact ; « Ma
+/// position » dit son état ; le fantôme global s'applique aussitôt et se défait sur un refus ; « Mes contenus » montre
+/// ses nombres dès qu'ils sont servis.
+@MainActor
+final class ProfileActionsFaceTests: XCTestCase {
+
+    final class FakeGhostService: LocationGhostProviding, @unchecked Sendable {
+        var answer: Result<LocationGhostState, Error> = .success(LocationGhostState(ghost: true))
+        var asked: [Bool] = []
+
+        func setGhost(_ ghost: Bool) async throws -> LocationGhostState {
+            asked.append(ghost)
+            return try answer.get()
+        }
+    }
+
+    final class GhostMemory: BloodGhostStoring {
+        var isGhost = false
+        nonisolated deinit {}
+    }
+
+    private func served(_ key: String) -> String { Bundle.main.localizedString(forKey: key, value: nil, table: nil) }
+
+    private func code(_ path: String) throws -> String {
+        AppSourceGuard.stripComments(try AppSourceGuard.unit(path))
+    }
+
+    // MARK: - Ma position
+
+    func test_positionStatus_notShared_showsNobody_saysNobodySeesMe_andOffersToShare() {
+        let status = ProfileActionsCopy.positionStatus(recipients: 0, isGhost: false)
+        XCTAssertEqual(status.systemImage, "eye.slash")
+        XCTAssertEqual(status.text, served("profile.actions.position.off"))
+        XCTAssertEqual(status.spoken, served("locationMap.nearby.nobody"), "la phrase reste à VoiceOver")
+        XCTAssertTrue(ProfileActionsCopy.positionOffersShare(recipients: 0, isGhost: false))
+    }
+
+    func test_positionStatus_shared_showsTheCountAlone_saysHowManySeeMe_andLeadsToTheMapWithoutShare() {
+        let status = ProfileActionsCopy.positionStatus(recipients: 3, isGhost: false, locale: Locale(identifier: "fr_FR"))
+        XCTAssertEqual(status.systemImage, "eye")
+        XCTAssertEqual(status.text, "3", "l'œil dit « visible par », le chiffre dit combien")
+        XCTAssertEqual(status.spoken, String(format: served("locationMap.nearby.seenBy"), 3))
+        XCTAssertFalse(ProfileActionsCopy.positionOffersShare(recipients: 3, isGhost: false))
+    }
+
+    func test_positionStatus_underTheGhost_isPaused_evenWhenShared_andNeverOffersToShare() {
+        let paused = served("profile.actions.position.ghost")
+        let alone = ProfileActionsCopy.positionStatus(recipients: 0, isGhost: true)
+        XCTAssertEqual(alone.systemImage, "theatermasks")
+        XCTAssertEqual(alone.text, paused)
+        XCTAssertTrue(alone.spoken.contains(served("bloodLocation.ghost")), "VoiceOver dit pourquoi : le mode fantôme")
+        XCTAssertEqual(ProfileActionsCopy.positionStatus(recipients: 2, isGhost: true), alone)
+        XCTAssertFalse(ProfileActionsCopy.positionOffersShare(recipients: 0, isGhost: true))
+    }
+
+    /// #24049 — l'état de ma position est une icône et un mot derrière le titre, plus une phrase en sous-titre.
+    func test_positionRow_showsItsStatusAsAGlyphAndAWord_andSpeaksTheSentence() throws {
+        let face = try code("Meeshy/Features/Profile/Faces/ProfileActionsFace.swift")
+        XCTAssertTrue(face.contains("ProfilePositionStatusTag(status: status)"))
+        XCTAssertTrue(face.contains("titleAccessoryLabel: status.spoken"))
+        XCTAssertFalse(face.contains("positionSubtitle"))
+    }
+
+    // MARK: - Le fantôme global
+
+    func test_ghost_startsFromTheRememberedValue() {
+        let memory = GhostMemory()
+        memory.isGhost = true
+
+        let model = LocationGhostModel(service: FakeGhostService(), store: memory)
+
+        XCTAssertTrue(model.isGhost)
+    }
+
+    func test_ghost_appliesAtOnce_thenRemembersWhatTheServerSet() async {
+        let service = FakeGhostService()
+        let memory = GhostMemory()
+        let model = LocationGhostModel(service: service, store: memory)
+
+        let accepted = await model.toggle()
+
+        XCTAssertTrue(accepted)
+        XCTAssertEqual(service.asked, [true])
+        XCTAssertTrue(model.isGhost)
+        XCTAssertTrue(memory.isGhost, "la mémoire que l'enregistreur Sang lit dit le même fantôme")
+        XCTAssertFalse(model.isBusy)
+    }
+
+    func test_ghost_aRefusalUndoesTheGesture_andLeavesTheMemoryUntouched() async {
+        let service = FakeGhostService()
+        service.answer = .failure(URLError(.notConnectedToInternet))
+        let memory = GhostMemory()
+        let model = LocationGhostModel(service: service, store: memory)
+
+        let accepted = await model.toggle()
+
+        XCTAssertFalse(accepted)
+        XCTAssertFalse(model.isGhost)
+        XCTAssertFalse(memory.isGhost)
+    }
+
+    func test_ghost_leaving_putsFalse_andForgetsTheGhost() async {
+        let service = FakeGhostService()
+        service.answer = .success(LocationGhostState(ghost: false))
+        let memory = GhostMemory()
+        memory.isGhost = true
+        let model = LocationGhostModel(service: service, store: memory)
+
+        let accepted = await model.toggle()
+
+        XCTAssertTrue(accepted)
+        XCTAssertEqual(service.asked, [false])
+        XCTAssertFalse(model.isGhost)
+        XCTAssertFalse(memory.isGhost)
+    }
+
+    // MARK: - Mes contenus
+
+    func test_savedContentCounts_areTheServedOnes_eachOnItsDoor() {
+        let stats = UserStats(starredMessagesCount: 48, bookmarksCount: 112, packsCount: 6)
+        XCTAssertEqual(ProfileSavedContentRows.count(of: .starredMessages, in: stats), 48)
+        XCTAssertEqual(ProfileSavedContentRows.count(of: .bookmarks, in: stats), 112)
+        XCTAssertEqual(ProfileSavedContentRows.count(of: .myPacks, in: stats), 6)
+        XCTAssertNil(ProfileSavedContentRows.count(of: .circles, in: stats))
+    }
+
+    func test_savedContentCounts_notServed_areAbsent_neverAnInventedZero() {
+        XCTAssertNil(ProfileSavedContentRows.count(of: .starredMessages, in: UserStats()))
+        XCTAssertNil(ProfileSavedContentRows.count(of: .bookmarks, in: nil))
+    }
+
+    func test_savedContentCount_isWrittenByTheLocale() {
+        XCTAssertEqual(ProfileSavedContentRows.formatted(12_480, locale: Locale(identifier: "en_US")), "12,480")
+    }
+
+    // MARK: - Fait du kit, rejoué par les présentations des liens
+
+    /// #20177 — Mon QR et Sans contact ne vivent plus qu'au billet de mon lien, posé en tête de la même face.
+    func test_showSection_keepsTheScanner_byTheLinksPresentations_andNoSecondMap() throws {
+        let face = try code("Meeshy/Features/Profile/Faces/ProfileActionsFace.swift")
+        XCTAssertTrue(face.contains("presented = .scanner"), "Scanner ouvre le lecteur des liens")
+        XCTAssertFalse(face.contains("presented = .card(.qr)"), "Mon QR est au billet de mon lien")
+        XCTAssertFalse(face.contains("presented = .card(.contactless)"), "Sans contact est au billet de mon lien")
+        XCTAssertTrue(face.contains("ProfileLinksPresentations("), "les mêmes présentations, jamais redessinées")
+        // 2026-12-04 — « Ma carte » doublait « Ma position » (même carte de mes proches) : une seule entrée reste.
+        XCTAssertFalse(face.contains("ProfileActionsCopy.myMap"), "la carte de mes proches s'ouvre par « Ma position »")
+        XCTAssertEqual(face.components(separatedBy: "mapOpening = .sharing").count - 1, 1,
+                       "une seule entrée vers la carte de mes proches sur la face Actions")
+        XCTAssertFalse(face.contains("mapOpening = .people"),
+                       "« Ma position » ouvre la feuille de partage avec la carte, jamais la carte seule (#21559)")
+        let ticket = try code("Meeshy/Features/Profile/Faces/ProfileLinksFace.swift")
+        XCTAssertTrue(ticket.contains("presented = .card(.qr)"))
+        XCTAssertTrue(ticket.contains("presented = .card(.contactless)"))
+    }
+
+    func test_sharingSection_hasMyPosition_andTheGlobalGhost_asRowsOfTheKit() throws {
+        let face = try code("Meeshy/Features/Profile/Faces/ProfileActionsFace.swift")
+        XCTAssertTrue(face.contains("ProfileActionsCopy.positionTitle"))
+        XCTAssertTrue(face.contains("accessory: .toggle(isOn: ghost.isGhost)"))
+        XCTAssertTrue(face.contains("ProfileActionsCopy.ghostSubtitle"))
+        XCTAssertFalse(face.contains("LocationMapCopy.nearbyOpen"), "la rangée sans état a laissé la place à « Ma position »")
+    }
+
+    func test_sharingSection_ghostLivesUnderMyPosition_inTheSameCard() throws {
+        let face = try code("Meeshy/Features/Profile/Faces/ProfileActionsFace.swift")
+        let position = try XCTUnwrap(face.range(of: "            positionRow\n"), "#20028 : « Ma position » ouvre sa carte")
+        let ghost = try XCTUnwrap(face.range(of: "ProfileNoveltyReader(feature: .ghostMode"))
+        let battery = try XCTUnwrap(face.range(of: "BatterySharingSettingsSection("))
+        XCTAssertLessThan(position.lowerBound, ghost.lowerBound)
+        XCTAssertLessThan(ghost.lowerBound, battery.lowerBound,
+                          "#20028 : le fantôme masque ma position — il se range sous elle, pas après l'appel")
+    }
+
+    func test_savedContent_isMadeOfTheKit_neverTheOldChrome() throws {
+        let rows = try code("Meeshy/Features/Profile/Views/ProfileSavedContentRows.swift")
+        XCTAssertTrue(rows.contains("MeeshySectionHeader(title: Self.title)"), "l'en-tête K44")
+        XCTAssertTrue(rows.contains("MeeshyToggleRow("), "une rangée K06 par contenu")
+        XCTAssertFalse(rows.contains("ProfileSectionHeader("))
+        XCTAssertFalse(rows.contains("ProfileNavigationRow("))
+    }
+
+    // MARK: - « Liens créés » : un aperçu sur ma fiche, la liste entière sur « Mes liens » (#21396)
+
+    private func links(_ prefix: String, _ count: Int, active: Bool) -> [LinksFaceTicket] {
+        (0..<count).map {
+            LinksFaceTicket(id: "\(prefix)\($0)", family: .share, title: "T", code: "c", copyValue: "c",
+                            figure: .clicks($0), isActive: active)
+        }
+    }
+
+    func test_preview_onMyProfile_showsTheFirstThree_servingFirst_andCountsTheRest() {
+        let preview = ProfileCreatedLinksPreview.cut(serving: links("s", 120, active: true),
+                                                     stopped: links("p", 30, active: false),
+                                                     limit: ProfileCreatedLinksPreview.profileLimit)
+        XCTAssertEqual(preview.serving.map(\.id), ["s0", "s1", "s2"], "des centaines de liens ne repoussent plus les réglages")
+        XCTAssertTrue(preview.stopped.isEmpty, "ceux qui servent passent d'abord")
+        XCTAssertEqual(preview.total, 150)
+        XCTAssertEqual(preview.hiddenCount, 147, "« Voir tous mes liens » dit combien attendent sur la page dédiée")
+        XCTAssertEqual(preview.stoppedTotal, 30)
+    }
+
+    func test_preview_withFewServingLinks_fillsTheRoomWithStoppedOnes() {
+        let preview = ProfileCreatedLinksPreview.cut(serving: links("s", 1, active: true),
+                                                     stopped: links("p", 5, active: false), limit: 3)
+        XCTAssertEqual(preview.serving.map(\.id), ["s0"])
+        XCTAssertEqual(preview.stopped.map(\.id), ["p0", "p1"])
+        XCTAssertEqual(preview.hiddenCount, 3)
+    }
+
+    func test_preview_withinTheLimit_hidesNothing_soNoDoorToTheDedicatedPage() {
+        let preview = ProfileCreatedLinksPreview.cut(serving: links("s", 2, active: true),
+                                                     stopped: links("p", 1, active: false), limit: 3)
+        XCTAssertEqual(preview.serving.count + preview.stopped.count, 3)
+        XCTAssertEqual(preview.hiddenCount, 0)
+    }
+
+    func test_preview_withoutLimit_onTheDedicatedPage_showsEveryLink() {
+        let preview = ProfileCreatedLinksPreview.cut(serving: links("s", 200, active: true),
+                                                     stopped: links("p", 40, active: false), limit: nil)
+        XCTAssertEqual(preview.serving.count, 200)
+        XCTAssertEqual(preview.stopped.count, 40)
+        XCTAssertEqual(preview.hiddenCount, 0)
+    }
+
+    func test_myProfile_capsTheCreatedLinks_andTheirDoorLeadsToMyLinks() throws {
+        let profile = try code("Meeshy/Features/Profile/Views/ProfileView.swift")
+        XCTAssertTrue(profile.contains("createdLinksLimit: ProfileCreatedLinksPreview.profileLimit"),
+                      "sur ma fiche, « Liens créés » n'est qu'un aperçu")
+        let hub = try code("Meeshy/Features/Links/Views/LinksHubView.swift")
+        XCTAssertFalse(hub.contains("createdLinksLimit"), "la page « Mes liens » montre tout")
+        let sections = try code("Meeshy/Features/Profile/Faces/ProfileLinksFaceSections.swift")
+        XCTAssertTrue(sections.contains("onOpen(.links)"), "« Voir tous mes liens » pousse la page dédiée")
+        XCTAssertTrue(sections.contains("LazyVStack("), "la liste entière ne construit que ce qui se voit")
+    }
+
+    /// #21396 — « Montrer » passe avant « Liens créés » : le billet de mon lien, puis Montrer, puis mes liens créés.
+    func test_showSection_comesBeforeTheCreatedLinks() throws {
+        let profile = try code("Meeshy/Features/Profile/Views/ProfileView.swift")
+        XCTAssertTrue(profile.contains("interlude: {"), "Montrer se glisse entre le billet et mes liens créés")
+        XCTAssertTrue(profile.contains("ProfileShowSection("))
+        let face = try code("Meeshy/Features/Profile/Faces/ProfileLinksFace.swift")
+        let ticket = try XCTUnwrap(face.range(of: "profileTicket(profileLink"))
+        let interlude = try XCTUnwrap(face.range(of: "interlude\n"))
+        let created = try XCTUnwrap(face.range(of: "ProfileCreatedLinks("))
+        XCTAssertLessThan(ticket.lowerBound, interlude.lowerBound)
+        XCTAssertLessThan(interlude.lowerBound, created.lowerBound)
+        let actions = try code("Meeshy/Features/Profile/Faces/ProfileActionsFace.swift")
+        XCTAssertFalse(actions.contains("showSection.meeshyCascade"), "Montrer n'est plus en tête de la face Actions")
+    }
+}

@@ -22,7 +22,7 @@ final class ComposerCaptureEditTests: XCTestCase {
         XCTAssertTrue(session.isRenderingLook, "le rendu court : « Terminé » attend, et le dit")
         await ComposerCaptureTakesTests.waitUntil { remis != nil }
         guard case .photo(let image, let octets) = remis else { return XCTFail("une photo") }
-        let natif = ComposerLookPainter.canvas(for: CGSize(width: 300, height: 400))
+        let natif = ComposerLookPainter.canvas(for: CGSize(width: 300, height: 400), aspect: 0.75)
         XCTAssertEqual(image.size.width * image.scale, natif.width, "la définition de la source, jamais réduite")
         XCTAssertEqual(image.size.height * image.scale, natif.height)
         let lu = try XCTUnwrap(octets.flatMap { CGImageSourceCreateWithData($0 as CFData, nil) }
@@ -159,9 +159,10 @@ final class ComposerCaptureEditTests: XCTestCase {
         let edition = try ComposerCaptureTakesTests.code("Meeshy/Features/Composer/ComposerCaptureSession+Edit.swift")
         XCTAssertTrue(edition.contains("ComposerLookVideoExporter.export(url, look: regard, framing: cadrage"),
                       "la vidéo de la scène part avec son look et son cadrage")
-        XCTAssertTrue(edition.contains("ComposerLookPainter.renderPhoto(photo, look: regard, framing: cadrage"),
-                      "la photo aussi, par le peintre unique")
-        XCTAssertTrue(edition.contains("ComposerPhotoEncoding.encode(rendu, like: prise)"),
+        XCTAssertTrue(edition.contains("ComposerPhotoRender.painted(photo, take: prise, look: regard, framing: cadrage"),
+                      "la photo aussi, par le peintre unique, HDR compris (OPUS-17)")
+        let rendu = try ComposerCaptureTakesTests.code("Meeshy/Features/Composer/ComposerPhotoHDR.swift")
+        XCTAssertTrue(rendu.contains("ComposerPhotoEncoding.encode(rendu.image, like: data)"),
                       "encodée avec les métadonnées de la prise")
     }
 
@@ -229,7 +230,7 @@ final class ComposerCaptureEditTests: XCTestCase {
     func test_theTopRow_whileEditing_hidesFlashFlipAndExposure_andTheCrossCancels() throws {
         let barre = try ComposerCaptureTakesTests.code("Meeshy/Features/Composer/ComposerSceneCameraBar.swift")
         XCTAssertTrue(barre.contains("var editing = false"))
-        XCTAssertTrue(barre.contains("capsuleItems.contains(.flash) && ComposerFlashIntensity.showsSlider(flash: flashMode)"),
+        XCTAssertTrue(barre.contains("capsuleItems.contains(.flash) && ComposerFlashIntensity.showsSlider(flash: flashMode, position: cameraPosition)"),
                       "le curseur du flash ne règle que l'objectif qui vise")
         XCTAssertFalse(barre.contains("editing: false"), "l'édition n'est plus niée en dur")
         let retouche = ComposerCaptureTopRow.trailing(ComposerCaptureTopRow.Input(stage: .armed, editing: true))
@@ -247,12 +248,13 @@ final class ComposerCaptureEditTests: XCTestCase {
     }
 
     func test_editScreen_paintsTheEditedSource_reframesWithTheFingers_andOffersDone() throws {
-        let apercu = try ComposerCaptureTakesTests.code("Meeshy/Features/Composer/ComposerCaptureViews.swift")
+        let apercu = try ComposerCaptureTakesTests.code("Meeshy/Features/Composer/ComposerCapturePreview.swift")
         XCTAssertTrue(apercu.contains("session.editSource"), "en édition, le peintre lit la photo figée ou la boucle")
         XCTAssertTrue(apercu.contains("framing: session.framing"), "l'aperçu montre le cadrage réglé")
         XCTAssertTrue(apercu.contains("ComposerCaptureSurfaceRule.editFPS(session.thermalBudget)"))
-        XCTAssertTrue(apercu.contains("session.reframe(from:"), "un doigt déplace le média")
-        XCTAssertTrue(apercu.contains("session.rezoom(from:"), "deux doigts le zooment")
+        let chrome = try ComposerCaptureTakesTests.code("Meeshy/Features/Composer/ComposerCaptureViews.swift")
+        XCTAssertTrue(chrome.contains("session.reframe(from:"), "un doigt déplace le média")
+        XCTAssertTrue(chrome.contains("session.rezoom(from:"), "deux doigts le zooment")
         let bas = try ComposerCaptureTakesTests.code("Meeshy/Features/Composer/ComposerCaptureBottomRow.swift")
         XCTAssertTrue(bas.contains("session.editSource ?? session.camera.liveFeed"),
                       "les miniatures se peignent sur le média retouché")
@@ -301,9 +303,10 @@ final class ComposerCaptureEditTests: XCTestCase {
     }
 
     func test_editPanels_stackTheirHeights_andTheBandFoldsThem() {
-        XCTAssertEqual(ComposerEditScene.bottomReserve([]), ComposerEditScene.toolsRow + ComposerEditScene.gap * 2)
+        XCTAssertEqual(ComposerEditScene.bottomReserve([]), ComposerEditScene.gap * 2,
+                       "la colonne des outils se pose sur la prise : elle ne retient rien (#18638)")
         let montes: [ComposerEditPanel] = [.sound, .trim]
-        let attendu = ComposerEditScene.toolsRow + ComposerEditScene.gap * 2
+        let attendu = ComposerEditScene.gap * 2
             + montes.map { ComposerEditScene.panelHeight($0) + ComposerEditScene.gap }.reduce(0, +)
         XCTAssertEqual(ComposerEditScene.bottomReserve(montes), attendu, "chaque panneau montré prend sa place")
         XCTAssertEqual(ComposerEditScene.bottomReserve([.presets] + montes), attendu,
@@ -355,12 +358,13 @@ final class ComposerCaptureEditTests: XCTestCase {
         XCTAssertFalse(ComposerCropPreset.allCases.contains { $0.label.isEmpty })
     }
 
-    func test_editing_opensOnTheProportionsOfTheViewfinder_andCropsFreelyOrByPreset() {
+    func test_editing_opensOnTheTakesOwnFormat_andCropsFreelyOrByPreset() {
         let session = ComposerCaptureSession(stage: .armed, gallery: MockComposerGallery())
         XCTAssertNil(session.editAspect)
         session.canvasAspect = 0.46
         session.beginEditing(photo: UIImage(cgImage: ComposerCapturePhaseTests.photo(width: 300, height: 400)))
-        XCTAssertEqual(try XCTUnwrap(session.editAspect), 0.46, accuracy: 0.0001, "on retouche ce qu'on a cadré")
+        XCTAssertEqual(try XCTUnwrap(session.editAspect), 0.75, accuracy: 0.0001,
+                       "la photo s'ouvre à son format : l'écran ne la rogne plus (OPUS-12)")
         session.setEditAspect(0.01)
         XCTAssertEqual(try XCTUnwrap(session.editAspect), ComposerEditScene.aspectRange.lowerBound, accuracy: 0.0001)
         ComposerCropFlow.apply(.original, to: session)
@@ -420,7 +424,7 @@ final class ComposerCaptureEditTests: XCTestCase {
         XCTAssertTrue(chrome.contains("ComposerCropPresetBar("), "les proportions par presets, sur la scène (#10930)")
         let bas = try ComposerCaptureTakesTests.code("Meeshy/Features/Composer/ComposerCaptureBottomRow.swift")
         XCTAssertTrue(bas.contains("onTool: { session.toggleEditTool($0) }"))
-        let apercu = try ComposerCaptureTakesTests.code("Meeshy/Features/Composer/ComposerCaptureViews.swift")
+        let apercu = try ComposerCaptureTakesTests.code("Meeshy/Features/Composer/ComposerCapturePreview.swift")
         XCTAssertTrue(apercu.contains("ComposerCapturePlacement.radius(for: size, editing: session.phase.isEditing,\n                                                           framed: session.editFramesScene)"),
                       "la scène recadrée a des coins arrondis")
         XCTAssertEqual(ComposerCapturePlacement.radius(for: .fullScreen, editing: true, framed: true),

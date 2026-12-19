@@ -24,6 +24,13 @@ class NavigationRequestsTest {
     }
 
     @Test
+    fun `le post sur lequel le fil s ouvre est servi une fois (#21338)`() {
+        val r = requests().apply { requestFeedFocus("p1") }
+        assertThat(r.consumeFeedFocus()).isEqualTo("p1")
+        assertThat(r.consumeFeedFocus()).isNull()
+    }
+
+    @Test
     fun `le contexte de reponse est versionne et reserve a sa conversation`() {
         val r = requests()
         r.requestReply(ReplyContextRequest("c1", "s1", "story"))

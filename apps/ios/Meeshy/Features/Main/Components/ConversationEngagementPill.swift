@@ -10,7 +10,7 @@ import MeeshyUI
 ///   total des points depuis toujours, abrégé (« 1,2 k », `CompactCountLabel`),
 ///   en chiffres rouges cerclés de blanc (`HeaderFlameCount`) ;
 /// - aucune série : le cumul SEUL, sans flamme, à l'encre tertiaire — le rouge
-///   reste la couleur de la série (directive porteur 2026-10-07) ;
+/// reste la couleur de la série;
 /// - cumul nul : rien.
 /// Les points du jour vivent sous l'avatar replié (`HeaderFlameDecoration`),
 /// qui ne paraît que si une série court. Feuille PURE : primitives seulement,
@@ -49,7 +49,7 @@ struct ConversationEngagementPill: View, Equatable {
             } else {
                 Text(verbatim: totalText)
                     .font(MeeshyFont.relative(MeeshyFont.microSize, weight: .semibold, design: .rounded).monospacedDigit())
-                    .foregroundColor(MeeshyColors.textMuted(isDark: colorScheme == .dark))
+                    .foregroundStyle(MeeshyColors.textMuted(isDark: colorScheme == .dark))
                     .lineLimit(1)
             }
         }
@@ -98,36 +98,87 @@ struct ConversationEngagementPill: View, Equatable {
 /// `ConversationEngagementStore`, qui ne publie qu'au gré des gestes crédités
 /// du lecteur. `seed` est l'instantané que la conversation affichée porte déjà
 /// (liste, détail, cache) ; le plus récent des deux gagne.
+///
+/// Le toucher fait ce que fait la flamme repliée (#17987,
+/// `ConversationEngagementPillTap`) : la série ouvre la même carte
+/// (`HeaderFlameCard`), le cumul seul mène à « Ma Légende ».
 struct ConversationEngagementBadge: View {
     let conversationId: String
     let seed: ConversationEngagementSnapshot?
     let accentColor: String
+    let onOpenGame: () -> Void
+    let onHideFlame: () -> Void
     @ObservedObject var store: ConversationEngagementStore
+    @State private var isCardOpen = false
 
     init(conversationId: String, seed: ConversationEngagementSnapshot?, accentColor: String,
+         onOpenGame: @escaping () -> Void, onHideFlame: @escaping () -> Void,
          store: ConversationEngagementStore = .shared) {
         self.conversationId = conversationId
         self.seed = seed
         self.accentColor = accentColor
+        self.onOpenGame = onOpenGame
+        self.onHideFlame = onHideFlame
         self.store = store
     }
 
     var body: some View {
         Group {
             if let shown = store.displayed(for: conversationId, seed: seed, at: Date()),
-               let pill = ConversationEngagementPill(snapshot: shown, accentColor: accentColor) {
-                pill.equatable()
+               let pill = ConversationEngagementPill(snapshot: shown, accentColor: accentColor),
+               let tap = ConversationEngagementPillTap.of(shown) {
+                button(pill, tap: tap)
             }
         }
         .task(id: seed) { store.seed(seed) }
+    }
+
+    private func button(_ pill: ConversationEngagementPill, tap: ConversationEngagementPillTap) -> some View {
+        Button {
+            switch tap {
+            case .flameCard: isCardOpen.toggle()
+            case .legend: onOpenGame()
+            }
+        } label: {
+            pill.equatable()
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint(hint(tap))
+        .accessibilityIdentifier("conversation.header.engagement")
+        .anchoredBubble(isPresented: $isCardOpen, compactHeight: 240) {
+            if case .flameCard(let model) = tap {
+                HeaderFlameCard(
+                    model: model,
+                    onOpenGame: {
+                        isCardOpen = false
+                        onOpenGame()
+                    },
+                    onHide: {
+                        isCardOpen = false
+                        onHideFlame()
+                    }
+                )
+            }
+        }
+    }
+
+    private func hint(_ tap: ConversationEngagementPillTap) -> String {
+        switch tap {
+        case .flameCard:
+            return String(localized: "conversation.header.flame.card.hint",
+                          defaultValue: "Ouvre la série de la conversation", bundle: .main)
+        case .legend:
+            return String(localized: "conversation.header.flame.card.open",
+                          defaultValue: "Voir le jeu", bundle: .main)
+        }
     }
 }
 
 // MARK: - La marque dans la liste « 🔥4 · 120 » / « 120 » (#9025, #9044, #9571)
 
 /// À côté de l'heure de la rangée : tant qu'une série court, la série en jours
-/// et le total des points, en ROUGE, sans capsule (directive porteur
-/// 2026-10-01) ; sans série, le cumul SEUL, sans flamme, à l'encre tertiaire de
+/// et le total des points, en ROUGE, sans capsule; sans série, le cumul SEUL, sans flamme, à l'encre tertiaire de
 /// l'heure ; cumul nul : rien (`ConversationPointsForm`). Feuille PURE,
 /// portillon `Equatable`.
 struct ConversationStreakMark: View, Equatable {

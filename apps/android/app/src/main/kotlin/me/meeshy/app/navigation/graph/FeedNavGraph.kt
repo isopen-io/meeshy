@@ -2,7 +2,11 @@ package me.meeshy.app.navigation.graph
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
@@ -30,12 +34,17 @@ import me.meeshy.app.navigation.Routes
 import me.meeshy.app.navigation.LegacyStoryComposerRedirect
 import me.meeshy.app.navigation.storyDoor
 import me.meeshy.app.navigation.navigateKeepingSheet
+import me.meeshy.app.navigation.navigateSingleTop
+import me.meeshy.app.navigation.popFrom
+import me.meeshy.app.navigation.pushFrom
 import me.meeshy.app.navigation.setFeedAside
 import me.meeshy.app.navigation.sheetComposable
 import me.meeshy.app.reels.ReelsScreen
 import me.meeshy.app.stories.MyStoriesScreen
 import me.meeshy.app.stories.StoriesViewModel
 import me.meeshy.app.composer.host.ComposerHostRoute
+import me.meeshy.app.contacts.circles.LocationMapDialog
+import me.meeshy.sdk.model.relation.UnifiedMapEntry
 import me.meeshy.app.composer.host.ComposerHostScreen
 import me.meeshy.app.stories.StoryComposerScreen
 import me.meeshy.app.stories.StoryComposerSeedAudience
@@ -50,73 +59,85 @@ internal fun NavGraphBuilder.feedNavGraph(
         enterTransition = { FeedOverlayTransition.enter(this) },
         exitTransition = { FeedOverlayTransition.exit(this) },
         popExitTransition = { FeedOverlayTransition.popExit(this) },
-    ) {
+    ) { entry ->
         // Le retour système quitte le Flux comme le bouton Flux : mis de côté avec son état, il revient à la même
         // place au prochain toucher (#16676). Inscrit avant l'écran : ses propres retours (feuilles, visionneuse) passent d'abord.
         BackHandler(enabled = remember { navController.previousBackStackEntry != null }) { navController.setFeedAside() }
         val arrival: FeedArrivalViewModel = hiltViewModel()
+        // La carte d'un post touchée dans une conversation ouvre ce fil positionné sur lui (#21338) ; le retour système
+        // le met de côté et ramène à la conversation, à sa position (#21339).
+        val focusPostId = remember(entry.id) { arrival.consumeFeedFocus() }
         LaunchedEffect(arrival) {
-            if (arrival.consumeComposerRequest()) Routes.composer(ComposerOrigin.FeedComposer)?.let(navController::navigate)
+            if (arrival.consumeComposerRequest()) Routes.composer(ComposerOrigin.FeedComposer)?.let { navController.navigateSingleTop(it) }
         }
         // Une instance pour le rail et le geste « tirer » : tirer le fil recharge aussi les stories (iOS `FeedView`).
         val storiesViewModel: StoriesViewModel = hiltViewModel()
+        val friendsAttention = friendsAttentionBadge()
+        // Le bouton carte du Flux ouvre la carte unifiée côté publications (#22645), par-dessus le fil, comme iOS.
+        var feedMapOpen by rememberSaveable { mutableStateOf(false) }
+        if (feedMapOpen) {
+            LocationMapDialog(focusUserId = null, displayName = null, onClose = { feedMapOpen = false }, entry = UnifiedMapEntry.Feed)
+        }
         FeedScreen(
-            onPostClick = { postId -> navController.navigate(Routes.reels(seed = postId)) },
-            onOpenPost = { postId -> navController.navigate(Routes.postDetail(postId)) },
-            onOpenReels = { navController.navigate(Routes.reels()) },
-            onOpenNearby = { navController.navigate(Routes.NEARBY_DISCOVERY) },
-            onOpenProfile = { userId -> navController.navigate(Routes.profile(userId)) },
-            onOpenHashtag = { tag -> navController.navigate(Routes.hashtag(tag)) },
-            onResumeStoryDraft = { navController.navigate(storyDoor) },
-            onOpenComposer = { origin -> Routes.composer(origin)?.let(navController::navigate) },
+            friendsAttention = friendsAttention,
+            onOpenFriends = { navController.pushFrom(entry, FRIENDS_VIEW_ROUTE) },
+            onPostClick = { postId -> navController.pushFrom(entry, Routes.reels(seed = postId)) },
+            onOpenPost = { postId -> navController.pushFrom(entry, Routes.postDetail(postId)) },
+            onOpenReels = { navController.pushFrom(entry, Routes.reels()) },
+            onOpenNearby = { feedMapOpen = true },
+            onOpenProfile = { userId -> navController.pushFrom(entry, Routes.profile(userId)) },
+            onOpenHashtag = { tag -> navController.pushFrom(entry, Routes.hashtag(tag)) },
+            onResumeStoryDraft = { navController.pushFrom(entry, storyDoor) },
+            onOpenComposer = { origin -> Routes.composer(origin)?.let { navController.pushFrom(entry, it) } },
             onRefreshRail = storiesViewModel::refresh,
             storyRail = { MeeshyStoryRail(navController = navController, storiesViewModel = storiesViewModel) },
             pinnedBand = { reveal -> MeeshyPinnedStoryBand(navController, storiesViewModel, reveal) },
+            focusPostId = focusPostId,
         )
     }
     composable(
         route = Routes.HASHTAG_RESULTS,
         arguments = listOf(navArgument(HashtagResultsViewModel.TAG_ARG) { type = NavType.StringType }),
-    ) {
+    ) { entry ->
         HashtagResultsScreen(
-            onBack = { navController.popBackStack() },
-            onPostClick = { postId -> navController.navigate(Routes.reels(seed = postId)) },
-            onOpenPost = { postId -> navController.navigate(Routes.postDetail(postId)) },
-            onOpenProfile = { userId -> navController.navigate(Routes.profile(userId)) },
-            onOpenHashtag = { tag -> navController.navigate(Routes.hashtag(tag)) },
+            onBack = { navController.popFrom(entry) },
+            onPostClick = { postId -> navController.pushFrom(entry, Routes.reels(seed = postId)) },
+            onOpenPost = { postId -> navController.pushFrom(entry, Routes.postDetail(postId)) },
+            onOpenProfile = { userId -> navController.pushFrom(entry, Routes.profile(userId)) },
+            onOpenHashtag = { tag -> navController.pushFrom(entry, Routes.hashtag(tag)) },
         )
     }
     composable(
         route = Routes.MOOD_SPOTLIGHT,
         arguments = listOf(navArgument(MoodSpotlightViewModel.STATUS_ID_ARG) { type = NavType.StringType }),
-    ) {
-        MoodSpotlightScreen(onClose = { navController.popBackStack() })
+    ) { entry ->
+        MoodSpotlightScreen(onClose = { navController.popFrom(entry) })
     }
-    sheetComposable(Routes.MY_STORIES, navController) { _, dismiss ->
+    sheetComposable(Routes.MY_STORIES, navController) { entry, dismiss ->
         MyStoriesScreen(
             onBack = dismiss,
-            onCreateStory = { navController.navigateKeepingSheet(storyDoor) },
-            onOpenStory = { userId -> navController.navigateKeepingSheet(Routes.story(userId)) },
-            onEditStory = { storyId -> navController.navigateKeepingSheet(Routes.storyComposerEdit(storyId)) },
-            onResumeDraft = { navController.navigateKeepingSheet(storyDoor) },
+            onCreateStory = { navController.navigateKeepingSheet(entry, storyDoor) },
+            onOpenStory = { userId -> navController.navigateKeepingSheet(entry, Routes.story(userId)) },
+            onEditStory = { storyId -> navController.navigateKeepingSheet(entry, Routes.storyComposerEdit(storyId)) },
+            onResumeDraft = { navController.navigateKeepingSheet(entry, storyDoor) },
         )
     }
-    composable(Routes.SAVED_POSTS) {
+    composable(Routes.SAVED_POSTS) { entry ->
         BookmarksScreen(
-            onBack = { navController.popBackStack() },
-            onPostClick = { postId -> navController.navigate(Routes.reels(seed = postId)) },
-            onOpenPost = { postId -> navController.navigate(Routes.postDetail(postId)) },
-            onOpenProfile = { userId -> navController.navigate(Routes.profile(userId)) },
-            onOpenHashtag = { tag -> navController.navigate(Routes.hashtag(tag)) },
+            onBack = { navController.popFrom(entry) },
+            onPostClick = { postId -> navController.pushFrom(entry, Routes.reels(seed = postId)) },
+            onOpenPost = { postId -> navController.pushFrom(entry, Routes.postDetail(postId)) },
+            onOpenProfile = { userId -> navController.pushFrom(entry, Routes.profile(userId)) },
+            onOpenHashtag = { tag -> navController.pushFrom(entry, Routes.hashtag(tag)) },
         )
     }
-    composable(Routes.NEARBY_DISCOVERY) {
+    composable(Routes.NEARBY_DISCOVERY) { entry ->
         NearbyScreen(
-            onBack = { navController.popBackStack() },
-            onPostClick = { postId -> navController.navigate(Routes.reels(seed = postId)) },
-            onOpenPost = { postId -> navController.navigate(Routes.postDetail(postId)) },
-            onOpenProfile = { userId -> navController.navigate(Routes.profile(userId)) },
-            onOpenHashtag = { tag -> navController.navigate(Routes.hashtag(tag)) },
+            onBack = { navController.popFrom(entry) },
+            onPostClick = { postId -> navController.pushFrom(entry, Routes.reels(seed = postId)) },
+            onOpenPost = { postId -> navController.pushFrom(entry, Routes.postDetail(postId)) },
+            onOpenProfile = { userId -> navController.pushFrom(entry, Routes.profile(userId)) },
+            onOpenHashtag = { tag -> navController.pushFrom(entry, Routes.hashtag(tag)) },
         )
     }
     // #16676 — le détail d'un post est une FEUILLE, comme sur iOS : le fil, le réel ou le profil restent dessous,
@@ -130,7 +151,7 @@ internal fun NavGraphBuilder.feedNavGraph(
             navArgument(PostDetailViewModel.COMMENT_ID_ARG) { type = NavType.StringType; nullable = true; defaultValue = null },
             navArgument(PostDetailViewModel.PARENT_COMMENT_ID_ARG) { type = NavType.StringType; nullable = true; defaultValue = null },
         ),
-        deepLinks = (Routes.POST_SHARE_DEEP_LINKS + Routes.STORY_SHARE_DEEP_LINKS.filter { "/story/" !in it }).map { pattern -> navDeepLink { uriPattern = pattern } },
+        deepLinks = Routes.POST_SHARE_DEEP_LINKS.map { pattern -> navDeepLink { uriPattern = pattern } },
     ) { entry, dismiss ->
         val postId = entry.arguments?.getString(PostDetailViewModel.POST_ID_ARG)
         if (postId != null && OutboxIds.isCmid(postId)) {
@@ -139,10 +160,10 @@ internal fun NavGraphBuilder.feedNavGraph(
         }
         PostDetailScreen(
             onBack = dismiss,
-            onOpenPost = { postId -> navController.navigate(Routes.postDetail(postId)) },
-            onOpenReel = { postId -> navController.navigate(Routes.reels(seed = postId)) },
-            onOpenProfile = { userId -> navController.navigate(Routes.profile(userId)) },
-            onOpenHashtag = { tag -> navController.navigate(Routes.hashtag(tag)) },
+            onOpenPost = { postId -> navController.pushFrom(entry, Routes.postDetail(postId)) },
+            onOpenReel = { postId -> navController.pushFrom(entry, Routes.reels(seed = postId)) },
+            onOpenProfile = { userId -> navController.pushFrom(entry, Routes.profile(userId)) },
+            onOpenHashtag = { tag -> navController.pushFrom(entry, Routes.hashtag(tag)) },
             viewersSheet = { postId, onDismiss ->
                 StoryViewersSheet(storyId = postId, accentHex = "6366F1", onDismiss = onDismiss)
             },
@@ -157,10 +178,10 @@ internal fun NavGraphBuilder.feedNavGraph(
     ) { entry ->
         ReelsScreen(
             seed = entry.arguments?.getString("seed"),
-            onClose = { navController.popBackStack() },
-            onOpenPost = { postId -> navController.navigate(Routes.postDetail(postId)) },
-            onOpenProfile = { userId -> navController.navigate(Routes.profile(userId)) },
-            onOpenStory = { userId -> navController.navigate(Routes.story(userId)) },
+            onClose = { navController.popFrom(entry) },
+            onOpenPost = { postId -> navController.pushFrom(entry, Routes.postDetail(postId)) },
+            onOpenProfile = { userId -> navController.pushFrom(entry, Routes.profile(userId)) },
+            onOpenStory = { userId -> navController.pushFrom(entry, Routes.story(userId)) },
         )
     }
     composable(
@@ -186,11 +207,16 @@ internal fun NavGraphBuilder.feedNavGraph(
                 nullable = true
                 defaultValue = null
             },
+            navArgument(ComposerHostRoute.COMMUNITY_ARG) {
+                type = NavType.StringType
+                nullable = true
+                defaultValue = null
+            },
         ),
     ) { entry ->
         // The feed's entry, when it is under the host: its ViewModels are SHARED, never re-created.
         val feedOwner = remember(entry) { runCatching { navController.getBackStackEntry(Routes.FEED) }.getOrNull() }
-        ComposerHostScreen(onClose = { navController.popBackStack() }, feedOwner = feedOwner)
+        ComposerHostScreen(onClose = { navController.popFrom(entry) }, feedOwner = feedOwner)
     }
     composable(
         route = Routes.STORY_COMPOSER_ROUTE,
@@ -223,10 +249,10 @@ internal fun NavGraphBuilder.feedNavGraph(
         val recomposeStoryId = entry.arguments?.getString(Routes.STORY_COMPOSER_RECOMPOSE_ARG)
         val host = remember(entry) { LegacyStoryComposerRedirect.target(repostOfId, audienceArg, editStoryId, recomposeStoryId) }
         if (host != null) {
-            LaunchedEffect(host) { navController.navigate(host) { popUpTo(Routes.STORY_COMPOSER_ROUTE) { inclusive = true } } }
+            LaunchedEffect(host) { navController.navigateSingleTop(host) { popUpTo(Routes.STORY_COMPOSER_ROUTE) { inclusive = true } } }
         } else {
             StoryComposerScreen(
-                onClose = { navController.popBackStack() },
+                onClose = { navController.popFrom(entry) },
                 repostOfId = repostOfId,
                 initialVisibility = StoryComposerSeedAudience.fromRouteArg(audienceArg),
                 editStoryId = editStoryId,

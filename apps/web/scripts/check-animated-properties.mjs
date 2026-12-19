@@ -27,19 +27,16 @@ import { fileURLToPath } from 'node:url';
 const SRC = join(dirname(fileURLToPath(import.meta.url)), '..', 'src');
 
 const GEOMETRY =
-  /^(?:(?:min-|max-)?(?:width|height)|top|right|bottom|left|inset(?:-(?:block|inline))?(?:-(?:start|end))?|(?:margin|padding)(?:-(?:top|right|bottom|left|block|inline))?(?:-(?:start|end))?|(?:row-|column-)?gap|grid-template(?:-rows|-columns)?|flex-basis|font-size|line-height|border(?:-[a-z]+)?-width|(?:min-|max-)?(?:block|inline)-size)$/;
+  /^(?:(?:min-|max-)?(?:width|height)|top|right|bottom|left|inset(?:-(?:block|inline))?(?:-(?:start|end))?|(?:margin|padding)(?:-(?:top|right|bottom|left|block|inline))?(?:-(?:start|end))?|(?:row-|column-)?gap|grid-template(?:-rows|-columns)?|flex(?:-(?:grow|shrink|basis))?|font-size|line-height|border(?:-[a-z]+)?-width|(?:min-|max-)?(?:block|inline)-size)$/;
 
 /**
  * Les sites tolérés, par fichier (relatif à `src/`), une entrée par occurrence.
  * Hors lot #11314, tous suivis par #11413. Ne fait que décroître.
  */
 export const KNOWN_GEOMETRY_ANIMATIONS = {
-  'components/call-effects-companions.tsx': ['left'],
   'components/feed-carousel-chrome.tsx': ['width'],
-  'components/ios-switch.tsx': ['inset-inline-start'],
   'routes/admin-shell.tsx': ['width'],
   'routes/story-compose-camera-flash.tsx': ['margin', 'width'],
-  'styles/scene-scrub.css': ['bottom', 'height', 'margin-top'],
   'styles/thread-protection.css': ['grid-template-rows', 'grid-template-rows', 'grid-template-rows'],
 };
 

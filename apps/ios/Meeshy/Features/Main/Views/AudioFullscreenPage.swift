@@ -65,8 +65,12 @@ struct AudioFullscreenPage: View, Equatable {
 
     @StateObject var saveCoordinator = MediaSaveCoordinator()
     @Environment(\.contentExitGate) var exitGate
+    @Environment(\.kernelKeep) var kernelKeep
     @Environment(\.isCaptureShielded) private var isCaptureShielded // #9574 : un son protégé ne part pas sur AirPlay
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
 
     init(item: AudioFullscreenSource,
          contactColor: String,
@@ -223,7 +227,7 @@ struct AudioFullscreenPage: View, Equatable {
         // continuer (mini-player + carte système) — le moteur est
         // coordinator-owned, plus cette page (ni stop, ni unregister ici).
         .sheet(isPresented: $showTranslationSheet) { translationSheet }
-        .sheet(item: $selectedProfileUser) { user in profileSheet(user) }
+        .profileCover(item: $selectedProfileUser) { user in profileSheet(user) }
         // Transcription serveur (long-press) : le résultat revient par socket.
         .onReceive(
             MessageSocketManager.shared.transcriptionReady
@@ -243,6 +247,16 @@ struct AudioFullscreenPage: View, Equatable {
         ) { event in appendTranslatedAudio(from: event) }
     }
 
+    private func profileSheet(_ user: ProfileSheetUser) -> some View {
+        UserProfileSheet(
+            user: user,
+            moodEmoji: moodEmojiProvider?(user.userId ?? ""),
+            onMoodTap: moodTapProvider.flatMap { $0(user.userId ?? "") },
+            presenceProvider: { knownPresence(of: $0) },
+            postsContent: ProfilePostsOpener.postsContent { selectedProfileUser = nil }, dependencies: .live
+        )
+    }
+
     // MARK: - Dispositions
 
     /// **Les paroles défilent SOUS le reste, en flou, jusqu'à sortir de l'écran**
@@ -258,7 +272,7 @@ struct AudioFullscreenPage: View, Equatable {
                             insets: EdgeInsets(top: headerHeight, leading: 0, bottom: footerHeight, trailing: 0),
                             anchor: UnitPoint(x: 0.5, y: anchor))
                 // Les paroles s'arrêtent au bord du rail : aucun mot ne passe dessous.
-                .padding(.trailing, offer.isEmpty ? 0 : FullscreenChromeMetrics.tapTarget)
+                .padding(.trailing, showsActionRail ? FullscreenChromeMetrics.tapTarget : 0)
                 .padding(.horizontal, MeeshySpacing.lg)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             VStack(spacing: 0) {
@@ -282,7 +296,7 @@ struct AudioFullscreenPage: View, Equatable {
                     .padding(.bottom, bottomInset)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { footerHeight = $0 }
             }
-            if !offer.isEmpty {
+            if showsActionRail {
                 actionRail
                     .padding(.trailing, MeeshySpacing.lg)
                     .padding(.bottom, footerHeight)
@@ -334,9 +348,9 @@ struct AudioFullscreenPage: View, Equatable {
                     .foregroundStyle(MeeshyColors.textSecondary(isDark: isDark))
                     .padding(.horizontal, MeeshySpacing.md)
                     .padding(.vertical, MeeshySpacing.xsPlus)
-                    .adaptiveGlass(in: Capsule())
+                    .meeshyGlass(in: Capsule(), tone: .theme, density: .dense)
                     .contentTransition(.numericText())
-                    .animation(.spring(response: 0.3), value: pageIndex)
+                    .meeshyMotion(.morph, value: pageIndex)
             }
         } trailing: {
             ContentExitGated(contentId: attachment.id) { downloadButton }
@@ -354,17 +368,17 @@ struct AudioFullscreenPage: View, Equatable {
         return ZStack {
             Button {
                 selectedProfileUser = item.author
-                HapticFeedback.light()
             } label: {
-                MeeshyAvatar(
+                MeeshyKnownIdentity(item.authorUserId) { ring in MeeshyAvatar(
                     name: item.authorName,
                     context: .custom(diameter),
                     accentColor: authorColor,
                     avatarURL: item.authorAvatarURL,
                     moodEmoji: item.authorUserId.isEmpty ? nil : moodEmojiProvider?(item.authorUserId),
+                    ring: ring,
                     isDark: isDark,
                     onMoodTap: item.authorUserId.isEmpty ? nil : moodTapProvider.flatMap { $0(item.authorUserId) }
-                )
+                ) }
             }
             .buttonStyle(.plain)
             .accessibilityLabel(item.authorName)
@@ -376,15 +390,15 @@ struct AudioFullscreenPage: View, Equatable {
             }
             playback { snapshot, _ in
                 // Là où part le curseur : la durée totale à gauche de midi, le
-                // temps écoulé à droite (directive porteur du 2026-10-13).
+                // temps écoulé à droite.
                 let total = metadataDuration > 0 ? metadataDuration : snapshot.duration
                 HStack {
-                    Text(MediaFormat.duration(total))
+                    AudioOutlinedText(text: MediaFormat.duration(total), size: MeeshyFont.smallSize, weight: .semibold, isDark: isDark)
+                        .equatable()
                     Spacer(minLength: MeeshySpacing.xxl)
-                    Text(MediaFormat.duration(snapshot.progress * total))
+                    AudioOutlinedText(text: MediaFormat.duration(snapshot.progress * total), size: MeeshyFont.smallSize, weight: .semibold, isDark: isDark)
+                        .equatable()
                 }
-                .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold, design: .monospaced))
-                .foregroundStyle(MeeshyColors.textSecondary(isDark: isDark))
                 .frame(width: diameter + AudioFullscreenDialRule.band * 2,
                        height: diameter + AudioFullscreenDialRule.band * 2, alignment: .top)
                 .accessibilityElement(children: .combine)
@@ -413,7 +427,6 @@ struct AudioFullscreenPage: View, Equatable {
         VStack(spacing: MeeshySpacing.xxs) {
             Button {
                 selectedProfileUser = item.author
-                HapticFeedback.light()
             } label: {
                 VStack(spacing: MeeshySpacing.xxs) {
                     Text(item.authorName)
@@ -460,11 +473,11 @@ struct AudioFullscreenPage: View, Equatable {
             } else {
                 playThroughCoordinator(urlString: currentAudioUrl)
             }
-            HapticFeedback.light()
         } label: {
             ZStack {
                 if playback.isLoading {
-                    ProgressView().tint(MeeshyColors.textPrimary(isDark: isDark))
+                    MeeshyProgressRing(progress: nil, label: nil, diameter: MeeshyControlSize.compact,
+                                       tint: .solid(MeeshyColors.textPrimary(isDark: isDark)), showsPercent: false, tone: .theme)
                 } else {
                     Image(systemName: playback.isPlaying ? "pause.fill" : "play.fill")
                         .resizable()
@@ -475,7 +488,7 @@ struct AudioFullscreenPage: View, Equatable {
                 }
             }
             .frame(width: 56, height: 56)
-            .adaptiveGlass(in: Circle(), tint: accent.opacity(0.45), interactive: true)
+            .meeshyGlass(in: Circle(), tone: .theme, tint: accent.opacity(0.45), isInteractive: true)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(playback.isPlaying
@@ -487,10 +500,9 @@ struct AudioFullscreenPage: View, Equatable {
         Button {
             onChromeInteraction()
             action()
-            HapticFeedback.light()
         } label: {
             // Le disque de verre du chrome, celui de la croix et du
-            // téléchargement (directive porteur du 2026-10-13).
+            // téléchargement.
             FullscreenChromeDisc(systemImage: systemImage, tone: .adaptive)
         }
         .buttonStyle(.plain)
@@ -503,14 +515,13 @@ struct AudioFullscreenPage: View, Equatable {
         Button {
             onChromeInteraction()
             player.setSpeed(AudioFullscreenSpeed.next(after: player.speed))
-            HapticFeedback.light()
         } label: {
             Text(speed.label)
                 .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .bold, design: .monospaced))
                 .foregroundStyle(MeeshyColors.textPrimary(isDark: isDark))
                 .padding(.horizontal, MeeshySpacing.sm)
                 .frame(minWidth: FullscreenChromeMetrics.discDiameter, minHeight: FullscreenChromeMetrics.discDiameter)
-                .adaptiveGlass(in: Capsule(), tint: speed == .x1_0 ? nil : accent.opacity(0.6), interactive: true)
+                .meeshyGlass(in: Capsule(), tone: .theme, tint: speed == .x1_0 ? nil : accent.opacity(0.6), isInteractive: true)
                 .frame(minWidth: FullscreenChromeMetrics.tapTarget, minHeight: FullscreenChromeMetrics.tapTarget)
                 .contentShape(Rectangle())
         }
@@ -531,7 +542,7 @@ struct AudioFullscreenPage: View, Equatable {
             AirPlayRoutePicker(tintColor: UIColor(MeeshyColors.textPrimary(isDark: isDark)),
                                prioritizesVideoDevices: false)
                 .frame(width: FullscreenChromeMetrics.discDiameter, height: FullscreenChromeMetrics.discDiameter)
-                .adaptiveGlass(in: Circle(), interactive: true)
+                .meeshyGlass(in: Circle(), tone: .theme, isInteractive: true)
                 .frame(width: FullscreenChromeMetrics.tapTarget, height: FullscreenChromeMetrics.tapTarget)
                 .accessibilityLabel(String(localized: "audio.fullscreen.airplay",
                     defaultValue: "Diffuser sur un appareil", bundle: .main))
@@ -549,11 +560,11 @@ struct AudioFullscreenPage: View, Equatable {
         HStack(alignment: .bottom, spacing: MeeshySpacing.md) {
             captionAndLanguages
                 .frame(maxWidth: .infinity, alignment: .leading)
-            if !offer.isEmpty { actionRail }
+            if showsActionRail { actionRail }
         }
     }
 
-    /// **Le rail et les langues restent à l'écran** (porteur, 2026-10-13) :
+    /// **Le rail et les langues restent à l'écran** (porteur):
     /// seuls la barre du haut et le transport s'effacent pendant l'écoute. Les
     /// boutons sont NUS — leurs disques de verre, sans plaque derrière.
     private var actionRail: some View {
@@ -587,6 +598,15 @@ struct AudioFullscreenPage: View, Equatable {
         }
     }
 
+    /// G3 (#22799) : la rangée porte « Kernel » derrière la porte de sortie de
+    /// la page, même quand Réagir et Répondre n'y sont pas.
+    var offersKernelKeep: Bool {
+        exitGate.mayLeave(attachment.id)
+            && AudioFullscreenKernelKeep.offers(attachment, context: kernelKeep, kernelAvailable: KernelEntryAvailability.isAvailable())
+    }
+
+    private var showsActionRail: Bool { !offer.isEmpty || offersKernelKeep }
+
     @ViewBuilder
     private var actionButtons: some View {
         if offer.react {
@@ -597,7 +617,6 @@ struct AudioFullscreenPage: View, Equatable {
                 style: .disc(.adaptive),
                 isOpen: isReactionOpen
             ) {
-                HapticFeedback.light()
                 onReact()
             }
         }
@@ -609,7 +628,6 @@ struct AudioFullscreenPage: View, Equatable {
                 style: .disc(.adaptive),
                 isOpen: isReplyOpen
             ) {
-                HapticFeedback.light()
                 onReply()
             }
         }
@@ -621,8 +639,19 @@ struct AudioFullscreenPage: View, Equatable {
                              defaultValue: "Ouvre le composer avec ce média posé.", bundle: .main),
                 style: .disc(.adaptive)
             ) {
-                HapticFeedback.light()
                 onCompose()
+            }
+        }
+        if offersKernelKeep {
+            FullscreenActionButton(
+                systemImage: MessageActionVerb.keepInKernel.symbol,
+                label: MessageActionVerb.keepInKernel.label,
+                hint: String(localized: "kernel.keep.audio.hint",
+                             defaultValue: "Garde une copie chiffrée de ce son dans ton Kernel. La transcription n'est pas gardée.", bundle: .main),
+                style: .disc(.adaptive)
+            ) {
+                saveCoordinator.exitGate = exitGate
+                Task { await saveCoordinator.keepInKernel(AudioFullscreenKernelKeep.request(for: attachment), source: kernelKeep.source) }
             }
         }
     }

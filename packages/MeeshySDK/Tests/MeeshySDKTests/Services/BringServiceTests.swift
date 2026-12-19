@@ -55,6 +55,29 @@ final class BringServiceTests: XCTestCase {
         XCTAssertEqual(outcome, .gone)
     }
 
+    func test_send_asksForTheServedRefusalCode() async {
+        let (service, api) = makeSUT()
+        api.stub("/bring/u1", result: APIResponse<BringSent>(success: true, data: sent(0), error: nil))
+
+        _ = await service.send(userId: "u1")
+
+        XCTAssertEqual(api.lastRequest?.rejectionPolicy, .structured)
+    }
+
+    func test_send_cancelledBeforeRinging_saysNothingFailed() async {
+        let (service, api) = makeSUT()
+        api.stubError("/bring/u1", error: MeeshyError.rejected(APIRejection(statusCode: 404, code: "BRING_CANCELLED", message: "x")))
+
+        let outcome = await service.send(userId: "u1")
+
+        XCTAssertEqual(outcome, .cancelled)
+    }
+
+    func test_sendOutcome_anyOtherRefusalStaysAFailure() {
+        XCTAssertEqual(BringSendOutcome.from(MeeshyError.rejected(APIRejection(statusCode: 404, code: "BRING_NOT_FOUND", message: "x"))), .failed)
+        XCTAssertEqual(BringSendOutcome.from(MeeshyError.server(statusCode: 404, message: "x")), .failed)
+    }
+
     func test_sendOutcome_readsQuotaOfflineAndFailure() {
         XCTAssertEqual(BringSendOutcome.from(MeeshyError.server(statusCode: 429, message: "Trop de requetes")), .quota)
         XCTAssertEqual(BringSendOutcome.from(MeeshyError.network(.noConnection)), .offline)
@@ -100,6 +123,20 @@ final class BringServiceTests: XCTestCase {
         XCTAssertFalse(served.isBlocked(.bring))
     }
 
+    func test_setTogetherBlocked_putsOnlyThatField() async throws {
+        let (service, api) = makeSUT()
+        api.stub("/relations/u1/settings", result: APIResponse<RelationPersonSettings>(
+            success: true, data: RelationPersonSettings(userId: "u1", bringBlocked: false, togetherBlocked: true), error: nil))
+
+        let served = try await service.setReceptionBlocked(.together, userId: "u1", blocked: true)
+
+        XCTAssertEqual(api.lastRequest?.method, "PUT")
+        XCTAssertEqual(api.lastRequest?.bodyJSON?.keys.sorted(), ["togetherBlocked"])
+        XCTAssertEqual(api.lastRequest?.bodyJSON?["togetherBlocked"] as? Bool, true)
+        XCTAssertTrue(served.isBlocked(.together))
+        XCTAssertFalse(served.isBlocked(.talkie))
+    }
+
     func test_grantListeningCategory_putsOnlyThatField() async throws {
         let (service, api) = makeSUT()
         api.stub("/relations/u1/settings", result: APIResponse<RelationPersonSettings>(
@@ -130,10 +167,82 @@ final class BringServiceTests: XCTestCase {
         XCTAssertTrue(decoded.talkieBlocked)
     }
 
+    func test_personSettings_readsTogetherBlocked_andAnOldServerLeavesItOpen() throws {
+        let served = try JSONDecoder().decode(
+            RelationPersonSettings.self, from: Data(#"{"userId":"u1","bringBlocked":false,"togetherBlocked":true}"#.utf8))
+        XCTAssertTrue(served.togetherBlocked)
+        XCTAssertTrue(served.isServed(.together))
+
+        let old = try JSONDecoder().decode(RelationPersonSettings.self, from: Data(#"{"userId":"u1","bringBlocked":false}"#.utf8))
+        XCTAssertFalse(old.isBlocked(.together))
+    }
+
     func test_personSettings_aMissingFieldIsTheDefault() throws {
         let decoded = try JSONDecoder().decode(RelationPersonSettings.self, from: Data(#"{"userId":"u1"}"#.utf8))
         XCTAssertFalse(decoded.bringBlocked)
         XCTAssertFalse(decoded.talkieBlocked)
+    }
+
+    // MARK: - Les nouveautés d'une personne (#19433, serveur #19434)
+
+    func test_personSettings_newsNotifyAbsent_isNotServed() throws {
+        let old = try JSONDecoder().decode(RelationPersonSettings.self, from: Data(#"{"userId":"u1","bringBlocked":false}"#.utf8))
+        XCTAssertNil(old.newsNotify)
+        XCTAssertNil(old.isSubscribed(.news))
+    }
+
+    func test_personSettings_newsNotifyServed_isRead() throws {
+        let served = try JSONDecoder().decode(
+            RelationPersonSettings.self, from: Data(#"{"userId":"u1","bringBlocked":false,"newsNotify":true}"#.utf8))
+        XCTAssertEqual(served.newsNotify, true)
+        XCTAssertEqual(served.isSubscribed(.news), true)
+    }
+
+    func test_setNewsNotify_putsOnlyThatField() async throws {
+        let (service, api) = makeSUT()
+        api.stub("/relations/u1/settings", result: APIResponse<RelationPersonSettings>(
+            success: true, data: RelationPersonSettings(userId: "u1", bringBlocked: false, newsNotify: false), error: nil))
+
+        let served = try await service.setSubscribed(.news, userId: "u1", subscribed: false)
+
+        XCTAssertEqual(api.lastRequest?.method, "PUT")
+        XCTAssertEqual(api.lastRequest?.bodyJSON?.keys.sorted(), ["newsNotify"])
+        XCTAssertEqual(api.lastRequest?.bodyJSON?["newsNotify"] as? Bool, false)
+        XCTAssertEqual(served.newsNotify, false)
+    }
+
+    // MARK: - La position continue d'un Sang (#19479, serveur #19454)
+
+    func test_personSettings_bloodLocationMutedAbsent_isNotServed() throws {
+        let old = try JSONDecoder().decode(RelationPersonSettings.self, from: Data(#"{"userId":"u1","bringBlocked":false}"#.utf8))
+        XCTAssertNil(old.bloodLocationMuted)
+        XCTAssertFalse(old.isServed(.bloodLocation))
+        XCTAssertFalse(old.isBlocked(.bloodLocation))
+        XCTAssertTrue(old.isServed(.bring))
+        XCTAssertTrue(old.isServed(.talkie))
+    }
+
+    func test_personSettings_bloodLocationMutedServed_isRead() throws {
+        let open = try JSONDecoder().decode(
+            RelationPersonSettings.self, from: Data(#"{"userId":"u1","bringBlocked":false,"bloodLocationMuted":false}"#.utf8))
+        let muted = try JSONDecoder().decode(
+            RelationPersonSettings.self, from: Data(#"{"userId":"u1","bringBlocked":false,"bloodLocationMuted":true}"#.utf8))
+        XCTAssertTrue(open.isServed(.bloodLocation))
+        XCTAssertFalse(open.isBlocked(.bloodLocation))
+        XCTAssertTrue(muted.isBlocked(.bloodLocation))
+    }
+
+    func test_muteBloodLocation_putsOnlyThatField() async throws {
+        let (service, api) = makeSUT()
+        api.stub("/relations/u1/settings", result: APIResponse<RelationPersonSettings>(
+            success: true, data: RelationPersonSettings(userId: "u1", bringBlocked: false, bloodLocationMuted: true), error: nil))
+
+        let served = try await service.setReceptionBlocked(.bloodLocation, userId: "u1", blocked: true)
+
+        XCTAssertEqual(api.lastRequest?.method, "PUT")
+        XCTAssertEqual(api.lastRequest?.bodyJSON?.keys.sorted(), ["bloodLocationMuted"])
+        XCTAssertEqual(api.lastRequest?.bodyJSON?["bloodLocationMuted"] as? Bool, true)
+        XCTAssertTrue(served.isBlocked(.bloodLocation))
     }
 
     // MARK: - Pushes

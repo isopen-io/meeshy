@@ -55,17 +55,17 @@ describe('les célébrations', () => {
     expect(calls).toEqual([false]);
   });
 
-  test('le texte dit que le réglage vaut pour cet appareil seulement', () => {
-    expect(text(renderToStaticMarkup(<GameSettings {...props()} />))).toContain('cet appareil seulement');
+  test('le texte dit où les cartes s’affichent', () => {
+    expect(text(renderToStaticMarkup(<GameSettings {...props()} />))).toContain('Les cartes de Mee et Meo s’affichent sur Progression');
   });
 });
 
 describe('« Jeu masqué »', () => {
   test('le texte dit tout ce que le geste fait : appareil, visibilités, ligue — et ce qui est gardé', () => {
     const t = text(renderToStaticMarkup(<GameSettings {...props()} />));
-    expect(t).toContain('Masque le jeu partout sur cet appareil');
+    expect(t).toContain('Masque le jeu sur cet appareil');
     expect(t).toContain('te retire de la joute publique');
-    expect(t).toContain('Tes étincelles et tes trophées sont gardés');
+    expect(t).toContain('Étincelles et trophées gardés');
   });
 
   test('l’interrupteur envoie son nouvel état ; masqué, il rappelle que réafficher ne rouvre rien', async () => {
@@ -87,7 +87,7 @@ describe('« Jeu masqué »', () => {
 
 /**
  * LES NOTIFICATIONS DU JEU (#9490) — un interrupteur « Jeu » dans les réglages du jeu, branché sur la
- * préférence du COMPTE (`notification.gameEnabled`, défaut reçu). Au plus une notification du jeu par jour :
+ * préférence du COMPTE (`notification.gameEnabled`, défaut reçu). Au plus deux notifications du jeu par jour (#17368) :
  * l'écran le dit.
  */
 describe('les notifications du jeu', () => {
@@ -100,10 +100,11 @@ describe('les notifications du jeu', () => {
     expect(calls).toEqual([false]);
   });
 
-  test('le texte dit « au plus une par jour »', () => {
+  test('le texte dit « au plus deux par jour », hauts faits et Alliance en plus (#17368)', () => {
     const html = renderToStaticMarkup(<GameSettings {...props({ gameNotifications: true, onGameNotifications: () => undefined })} />);
-    expect(text(html)).toContain('Notifications du jeu');
-    expect(text(html)).toContain('au plus une notification du jeu par jour');
+    expect(text(html)).not.toContain('Notifications du jeu');
+    expect(text(html)).toContain('Au plus deux par jour');
+    expect(text(html)).toContain('hors hauts faits et Alliance');
   });
 
   test('réglage du compte éteint : l’interrupteur est décoché', () => {
@@ -188,6 +189,12 @@ describe('« Moments à immortaliser »', () => {
 });
 
 describe('qui voit quoi', () => {
+  test('une phrase d’orientation, sans redire les quatre rangées', () => {
+    const page = text(renderToStaticMarkup(<GameSettings {...props()} />));
+    expect(page).toContain('Pour chaque élément du jeu, choisis qui peut le voir.');
+    expect(page).not.toContain('Choisis qui voit ton rang');
+  });
+
   test('quatre sélecteurs : rang et niveau, trésor et Flamme, vitrine, Atlas', () => {
     const html = renderToStaticMarkup(<GameSettings {...props()} />);
     expect((html.match(/data-game-visibility/g) ?? []).length).toBe(4);

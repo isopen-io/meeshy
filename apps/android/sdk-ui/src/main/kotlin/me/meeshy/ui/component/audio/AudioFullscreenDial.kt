@@ -1,15 +1,11 @@
 package me.meeshy.ui.component.audio
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -34,7 +30,6 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -44,18 +39,21 @@ import me.meeshy.sdk.model.fullscreen.AudioFullscreenHeroGeometry
 import me.meeshy.ui.R
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
+import me.meeshy.ui.theme.MeeshyTheme
+import me.meeshy.ui.theme.boundedScale
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
 private const val FRAME_INTERVAL_NANOS = 33_000_000L
 private const val TAU = 2 * PI
+private const val COUNTER_FONT_SP = 13
 
 /**
  * Le spectre du vocal en anneau autour du portrait, et son curseur circulaire (miroir de
  * `AudioFullscreenDial`). Seul l'anneau (bande de 40 dp) capte le doigt ; le portrait dessous
  * garde son toucher. [onSeek] reçoit une fraction 0..1 qui ne saute jamais par-dessus midi.
- * La durée totale s'affiche à gauche de midi, le temps écoulé à droite.
+ * Le compteur « écoulé / total » se dessine en texte à contour à 6 h, sur la bande des barres.
  */
 @Composable
 public fun AudioFullscreenDial(
@@ -178,28 +176,15 @@ public fun AudioFullscreenDial(
             drawCircle(accent, radius + AudioDialGeometry.CURSOR_HALO.dp.toPx(), cursor)
             drawCircle(cursorColor, radius, cursor)
         }
+        val (counterX, counterY) = remember(geometry) { AudioDialGeometry.counterOffset(geometry.cursorOrbit) }
         androidx.compose.runtime.CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 2.dp),
-                horizontalArrangement = Arrangement.Center,
-            ) {
-                Text(
-                    text = totalLabel,
-                    color = trackColor,
-                    fontSize = 11.sp,
-                    textAlign = TextAlign.End,
-                    modifier = Modifier.weight(1f).padding(end = 6.dp),
-                )
-                Text(
-                    text = elapsedLabel,
-                    color = accent,
-                    fontSize = 11.sp,
-                    textAlign = TextAlign.Start,
-                    modifier = Modifier.weight(1f).padding(start = 6.dp),
-                )
-            }
+            AudioOutlinedText(
+                text = AudioDialGeometry.counterText(elapsedLabel, totalLabel),
+                ink = MeeshyTheme.tokens.textPrimary,
+                outline = MeeshyTheme.tokens.backgroundPrimary,
+                fontSize = COUNTER_FONT_SP.sp.boundedScale(),
+                modifier = Modifier.align(Alignment.Center).offset(x = counterX.dp, y = counterY.dp),
+            )
         }
     }
 }

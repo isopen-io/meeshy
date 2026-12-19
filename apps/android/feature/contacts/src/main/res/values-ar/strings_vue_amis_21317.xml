@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="contacts_tab_friends">الأصدقاء</string>
+    <string name="contacts_friends_section_to_answer">بانتظار ردّك</string>
+    <string name="contacts_friends_invite_a11y">دعوة جهات الاتصال</string>
+    <string name="contacts_friends_dismiss_a11y">تجاهل %1$s</string>
+    <string name="contacts_friends_empty">لا أحد لعرضه حاليًا</string>
+</resources>

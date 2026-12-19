@@ -175,6 +175,8 @@ final class GameSourceGuardTests: XCTestCase {
         "game.concept.fact.zone",
         // Les paliers ouverts au-delà de 100 (#9688) : des noms d'astronomie que l'anglais écrit comme le français.
         "game.tier.pulsar", "game.tier.quasar", "game.tier.supernova", "game.tier.cosmos",
+        // L'entrée du sommaire du carnet (#18424) : le web l'écrit « Concepts » en anglais comme en français (#18423).
+        "game.rules.toc.concepts",
     ]
 
     private func gameCatalogEntries() throws -> [String: [String: String]] {

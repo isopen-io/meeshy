@@ -6,7 +6,8 @@ import { loadGlobalSearchCatalog } from '@/lib/i18n-global-search-catalog';
 import type { MessageSearchRowModel } from '@/lib/view/message-search-row';
 
 import { PersonSearchRow, PostSearchRow } from './global-search-results';
-import { MessageSearchSection } from './list-message-search';
+import { MessageSearchSection, messageSearchShows } from './list-message-search';
+import { messagesSectionShows } from './list-search-mounts';
 
 /**
  * #14619 / #14620 — CE QUE LA RECHERCHE PEINT. La section « Messages » de la
@@ -35,7 +36,7 @@ const row: MessageSearchRowModel = {
 
 const section = (over: Partial<Parameters<typeof MessageSearchSection>[0]> = {}) =>
   renderToStaticMarkup(
-    <MessageSearchSection language="fr" query="plage" state="ready" rows={[row]} hasMore={false} busy={false} onMore={() => {}} onRetry={() => {}} {...over} />,
+    <MessageSearchSection language="fr" state="ready" rows={[row]} hasMore={false} busy={false} onMore={() => {}} onRetry={() => {}} {...over} />,
   );
 
 describe('la section « Messages » de la recherche de la liste', () => {
@@ -49,15 +50,44 @@ describe('la section « Messages » de la recherche de la liste', () => {
     expect(html).toContain('href="/c/c1?message=m1"');
     expect(html).toContain('on se voit à la plage');
     expect(html).toContain('Traduit');
-    expect(html).toContain('href="/chats?search=plage"');
   });
 
-  test('vide, en échec, hors ligne et avec une suite : chaque état est dit', () => {
-    expect(section({ rows: [] })).toContain('Aucun message ne correspond');
+  test('elle ne double pas « Recherche globale », que la barre de recherche porte en permanence (#21704)', () => {
+    const html = section();
+    expect(html).not.toContain('href="/chats?search=plage"');
+    expect(html).not.toContain('Rechercher partout');
+  });
+
+  test('vide terminé, elle ne se monte pas : le vide de la liste répond seul (#21704)', () => {
+    expect(section({ rows: [] })).toBe('');
+    expect(messageSearchShows({ state: 'ready', hitCount: 0 })).toBe(false);
+    expect(messageSearchShows({ state: 'idle', hitCount: 0 })).toBe(false);
+    expect(messageSearchShows({ state: 'ready', hitCount: 2 })).toBe(true);
+    expect(messageSearchShows({ state: 'loading', hitCount: 0 })).toBe(true);
+    expect(messageSearchShows({ state: 'error', hitCount: 0 })).toBe(false);
+  });
+
+  test('en échec, hors ligne, en cours et avec une suite : chaque état est dit', () => {
     expect(section({ rows: [], state: 'error' })).toContain('Réessayer');
     expect(section({ rows: [], state: 'offline' })).toContain('Hors ligne');
     expect(section({ rows: [], state: 'loading' })).toContain('Recherche en cours');
     expect(section({ hasMore: true })).toContain('Afficher plus');
+  });
+});
+
+describe('le vide de la liste ne contredit pas la section « Messages » (#21704)', () => {
+  test('sous deux caractères, aucune section : le vide de la liste parle', () => {
+    expect(messagesSectionShows('p', null)).toBe(false);
+  });
+
+  test('tant que la section n’a rien dit pour la requête courante, elle est réputée en cours', () => {
+    expect(messagesSectionShows('plage', null)).toBe(true);
+    expect(messagesSectionShows('plage', { query: 'pla', shows: false })).toBe(true);
+  });
+
+  test('la section a répondu pour la requête courante : son verdict fait foi', () => {
+    expect(messagesSectionShows('plage', { query: 'plage', shows: true })).toBe(true);
+    expect(messagesSectionShows('plage', { query: 'plage', shows: false })).toBe(false);
   });
 });
 

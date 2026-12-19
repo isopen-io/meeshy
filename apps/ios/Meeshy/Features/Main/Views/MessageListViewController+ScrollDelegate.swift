@@ -8,12 +8,22 @@ import os
 
 extension MessageListViewController: UICollectionViewDelegate {
 
+    /// Les rangées visibles plus ANCIENNES que celle qui entre : celles que son
+    /// arrivée pousse (#24827). Le fil étant le plus récent d'abord, ce sont les
+    /// index plus grands.
+    func arrivalEscort(above indexPath: IndexPath, in collectionView: UICollectionView) -> [UICollectionViewCell] {
+        collectionView.indexPathsForVisibleItems
+            .filter { $0.section == indexPath.section && $0.item > indexPath.item }
+            .compactMap { collectionView.cellForItem(at: $0) }
+    }
+
     func collectionView(
         _ collectionView: UICollectionView,
         willDisplay cell: UICollectionViewCell,
         forItemAt indexPath: IndexPath
     ) {
-        arrivalMotion.play(on: cell, item: dataSource.itemIdentifier(for: indexPath))
+        arrivalMotion.play(on: cell, item: dataSource.itemIdentifier(for: indexPath),
+                           escorting: arrivalEscort(above: indexPath, in: collectionView))
         applyFocalPerspectiveOnCellDisplay()
         guard rendersThread, let serverId = serverMessageId(at: indexPath) else { return }
         let now = Self.nowMs()
@@ -36,10 +46,9 @@ extension MessageListViewController: UICollectionViewDelegate {
 
     func scrollViewDidScroll(_ scrollView: UIScrollView) {
         let offset = scrollView.contentOffset.y
-
         setScrollingActive(scrollView.isDragging || scrollView.isDecelerating)
         keyboardFirst.noteScroll(offsetY: offset, isTracking: scrollView.isTracking)
-        // Chrome caché tant que le doigt est posé, puis tant que la décélération est LOIN de son offset d'arrivée (`FocalChromeReturn`, directive 2026-08-21).
+        // Chrome caché tant que le doigt est posé, puis tant que la décélération est LOIN de son offset d'arrivée (`FocalChromeReturn`).
         setChromeHiddenForScroll(FocalChromeReturn.isHidden(
             isTracking: scrollView.isTracking,
             isDecelerating: scrollView.isDecelerating,
@@ -61,6 +70,7 @@ extension MessageListViewController: UICollectionViewDelegate {
         noteScrollTimePillActivity()
         updateStickyDayLabel(visibleIndexPaths: visibleIndexPaths)
         noteNearBottomTransition(distanceFromVisualBottom: MessageListOffsetCompensationLaw.distanceFromVisualBottom(contentOffsetY: offset, bottomInset: scrollView.contentInset.top))
+        conversationViewModel?.stateStore.backdropDrift.move(to: ThreadBackdropDepth.travel(contentOffsetY: offset, bottomInset: scrollView.contentInset.top))
         loadOlderIfNeeded(scrollView)
     }
 
@@ -80,7 +90,7 @@ extension MessageListViewController: UICollectionViewDelegate {
         }
     }
 
-    /// ROULEAU (2026-08-18) : 4 hauteurs d'ÉCRAN d'avance — on ne frappe jamais le bord chargé, sinon rebond élastique puis insertion.
+    /// ROULEAU: 4 hauteurs d'ÉCRAN d'avance — on ne frappe jamais le bord chargé, sinon rebond élastique puis insertion.
     func loadOlderIfNeeded(_ scrollView: UIScrollView) {
         let contentHeight = scrollView.contentSize.height
         let frameHeight = scrollView.frame.height
@@ -111,7 +121,7 @@ extension MessageListViewController: UICollectionViewDelegate {
     func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
         // Sans momentum : repos immédiat, le chrome revient. Avec momentum :
         // c'est l'approche de l'offset d'arrivée qui le fait revenir
-        // (directive user 2026-08-21), plus la levée du doigt. Le flush des
+        // plus la levée du doigt. Le flush des
         // reconfigures, lui, attend toujours le vrai arrêt.
         if !decelerate {
             decelerationTargetOffsetY = nil
@@ -194,14 +204,14 @@ extension MessageListViewController: UICollectionViewDelegate {
     func settleAtRest() {
         // Le rattrapage d'invalidation noté pendant le mouvement se joue ICI,
         // à la pose — plus jamais par re-proposition à chaque tour de boucle
-        // (Time Profiler 2026-08-21, voir `MessageListLayout`).
+        // (voir `MessageListLayout`).
         (collectionView.collectionViewLayout as? MessageListLayout)?.flushPendingRecoveryInvalidation()
         // Le fil vient de montrer ce qu'il mesure vraiment (#4041) : c'est le
         // seul moment où l'on a le droit de changer l'estimation servie.
         adoptRowHeightEstimateIfWorthwhile()
         syncFocalFocusDetails()
         scheduleFocalFlatten()
-        // Filet de la revue adversariale 2026-08-18 : une animation
+        // Filet de la: une animation
         // programmatique interrompue AU DOIGT ne livre jamais
         // `scrollViewDidEndScrollingAnimation` — le geste qui l'a tuée se
         // termine ICI. Sans cette retombée, le drapeau fuyait à true et le

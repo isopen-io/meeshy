@@ -21,9 +21,6 @@ jest.mock('../../../services/TrackingLinkService', () =>
 );
 jest.mock('../../../middleware/auth', () => require('./links-messages.harness').authModule());
 jest.mock('@meeshy/shared/types/api-schemas', () => require('./links-messages.harness').apiSchemasModule());
-jest.mock('@meeshy/shared/types/socketio-events', () =>
-  require('./links-messages.harness').socketioEventsModule()
-);
 jest.mock('../../../services/ConversationStatsService', () =>
   require('./links-messages.harness').conversationStatsModule()
 );
@@ -56,6 +53,7 @@ import { RedisDeliveryQueue } from '../../../services/RedisDeliveryQueue';
 import { deliveryQueueSealer } from '../../../services/deliveryQueueSealing';
 import type { CacheStore } from '../../../services/CacheStore';
 import { enqueueForOfflineParticipants, type OfflineParticipantQueueParams } from '../../../socketio/offlineParticipantQueue';
+import { leakedPlaintextWindows } from '../../support/noPlaintextWindow';
 
 const SECRET = 'Rendez-vous porte B, code 4471';
 const savedKey = process.env.ENCRYPTION_MASTER_KEY;
@@ -115,7 +113,7 @@ describe.each(['server', 'hybrid'])('POST /links/:id/messages — conversation %
     expect(res.statusCode).toBe(201);
     const data = (built.prisma.message.create as jest.Mock<any>).mock.calls[0][0].data;
     expect(data).toMatchObject({ content: '', isEncrypted: true, encryptionMode: mode });
-    expect(JSON.stringify(data)).not.toContain('4471');
+    expect(leakedPlaintextWindows(JSON.stringify(data), SECRET)).toEqual([]);
     const reader = new EncryptionService(built.prisma as unknown as PrismaClient);
     const reread = await revealAtRest({ id: 'm', conversationId: data.conversationId, ...data }, reader);
     expect(reread.content).toBe(SECRET);
@@ -221,9 +219,13 @@ describe.each(['server', 'hybrid'])('#12822 (H2) — la file hors ligne d’un m
 
     await settled(() => redis.stored() !== '');
     expect(redis.stored()).not.toBe('');
-    expect(redis.stored()).not.toContain('4471');
+    expect(leakedPlaintextWindows(redis.stored(), SECRET)).toEqual([]);
     const [replayed] = await queue.drain('u-off');
-    expect(JSON.stringify(replayed?.payload)).toContain('4471');
+    // #21058 — la sonde POSITIVE souffre du MÊME défaut en polarité inverse :
+    // quatre caractères trouvés dans du hasard la rendraient verte alors que le
+    // rejeu n'a rien déchiffré. On affirme donc le clair ENTIER, la seule chose
+    // qu'un rejeu correct rend.
+    expect(JSON.stringify(replayed?.payload)).toContain(SECRET);
   });
 });
 

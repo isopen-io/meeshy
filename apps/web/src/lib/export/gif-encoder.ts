@@ -9,7 +9,13 @@
  * court, déterministe, et une carte d'export — des dégradés et un visuel — y
  * perd moins que ce qu'une palette adaptative coûterait en temps sur un
  * téléphone. Chargé à la demande, avec l'export animé.
+ *
+ * L'encodage rend la main au fil dès qu'il a tenu 50 ms (#21151) : 480 px ×
+ * dix images par seconde × la durée ne figent plus l'interface en une seule
+ * longue tâche. Les octets produits ne changent pas.
  */
+
+import { yieldToMain } from '@/lib/view/yield-to-main';
 
 const LEVELS_R = 6;
 const LEVELS_G = 7;
@@ -39,12 +45,28 @@ const level = (value: number, levels: number, threshold: number): number => {
   return Math.min(levels - 1, Math.max(0, Math.floor(scaled)));
 };
 
+/**
+ * L'INDEX TRANSPARENT (#22983) — une des quatre entrées libres après le cube.
+ * Un sticker garde son détourage : un pixel plus transparent que la moitié
+ * y tombe, et l'image se peint sur le fond de la conversation.
+ */
+export const GIF_TRANSPARENT_INDEX = 255;
+
+export type QuantizeOptions = {
+  /** Vrai : un pixel d'alpha inférieur à 128 prend `GIF_TRANSPARENT_INDEX`. */
+  readonly transparent?: boolean;
+};
+
 /** Les pixels RVBA d'une image, ramenés aux indices de la palette, tramés. */
-export function quantize(rgba: Uint8ClampedArray | Uint8Array, width: number, height: number): Uint8Array {
+export function quantize(rgba: Uint8ClampedArray | Uint8Array, width: number, height: number, { transparent = false }: QuantizeOptions = {}): Uint8Array {
   const indices = new Uint8Array(width * height);
   for (let y = 0; y < height; y += 1) {
     for (let x = 0; x < width; x += 1) {
       const p = y * width + x;
+      if (transparent && (rgba[p * 4 + 3] ?? 0) < 128) {
+        indices[p] = GIF_TRANSPARENT_INDEX;
+        continue;
+      }
       const threshold = ((BAYER[(y % 4) * 4 + (x % 4)] ?? 0) + 0.5) / 16;
       const r = level(rgba[p * 4] ?? 0, LEVELS_R, threshold);
       const g = level(rgba[p * 4 + 1] ?? 0, LEVELS_G, threshold);
@@ -126,8 +148,29 @@ export function lzwEncode(indices: ArrayLike<number>, minCodeSize = 8): Uint8Arr
 
 export type GifFrame = { readonly indices: Uint8Array; readonly delayMs: number };
 
+export type GifEncodeScheduling = {
+  /** Rend la main au fil entre deux images. */
+  readonly pause?: () => Promise<void>;
+  /** L'horloge qui mesure le budget, en millisecondes. */
+  readonly now?: () => number;
+  /**
+   * Vrai : `GIF_TRANSPARENT_INDEX` est transparent, et chaque image efface la
+   * précédente (disposition 2) — sans quoi les images d'un sticker détouré
+   * s'empileraient.
+   */
+  readonly transparent?: boolean;
+};
+
+const LONG_TASK_BUDGET_MS = 50;
+
 /** Un GIF89a animé, en boucle, de frames déjà ramenées à `GIF_PALETTE`. */
-export function encodeGif(width: number, height: number, frames: readonly GifFrame[]): Uint8Array<ArrayBuffer> {
+export async function encodeGif(
+  width: number,
+  height: number,
+  frames: readonly GifFrame[],
+  { pause = yieldToMain, now = () => performance.now(), transparent = false }: GifEncodeScheduling = {},
+): Promise<Uint8Array<ArrayBuffer>> {
+  let deadline = now() + LONG_TASK_BUDGET_MS;
   const sink = new ByteSink();
   sink.bytes([0x47, 0x49, 0x46, 0x38, 0x39, 0x61]);
   sink.word(width);
@@ -138,9 +181,9 @@ export function encodeGif(width: number, height: number, frames: readonly GifFra
   sink.bytes(Array.from('NETSCAPE2.0', (c) => c.charCodeAt(0)));
   sink.push(0x03, 0x01, 0x00, 0x00, 0x00);
   for (const frame of frames) {
-    sink.push(0x21, 0xf9, 0x04, 0x00);
+    sink.push(0x21, 0xf9, 0x04, transparent ? 0x09 : 0x00);
     sink.word(Math.max(2, Math.round(frame.delayMs / 10)));
-    sink.push(0x00, 0x00);
+    sink.push(transparent ? GIF_TRANSPARENT_INDEX : 0x00, 0x00);
     sink.push(0x2c);
     sink.word(0);
     sink.word(0);
@@ -154,6 +197,10 @@ export function encodeGif(width: number, height: number, frames: readonly GifFra
       sink.bytes(block);
     }
     sink.push(0x00);
+    if (now() >= deadline) {
+      await pause();
+      deadline = now() + LONG_TASK_BUDGET_MS;
+    }
   }
   sink.push(0x3b);
   return sink.toUint8Array();

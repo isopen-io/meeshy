@@ -22,6 +22,9 @@ import { GameMintPreview } from './game-mint-preview';
 import { GameMissions } from './game-missions';
 import { GamePhotoOffer } from './game-photo-offer';
 import { rankMoment } from '@/lib/game-photo/moments';
+import { isolateInterfaceLanguage } from '@/test-support/interface-language-isolation';
+
+isolateInterfaceLanguage();
 
 /**
  * LE JEU, DANS LES SEPT LANGUES (#9379) — chaque surface du jeu se rend dans
@@ -83,7 +86,7 @@ function surfaces(): Surfaces {
     ),
     flame: text(
       renderToStaticMarkup(
-        <GameFlamePanel flame={{ ...outFlame, status: 'out', canRelight: true }} held={1} online={false} buyingFreeze={false} relighting={false} onBuyFreeze={() => undefined} onRelight={() => undefined} />,
+        <GameFlamePanel flame={{ ...outFlame, status: 'out', canRelight: true }} held={1} online={false} buyingFreeze={false} relighting={false} pausing={false} today="2026-10-05" onBuyFreeze={() => undefined} onRelight={() => undefined} onPause={() => undefined} choosingGoal={false} goalSignSeen={false} onChooseGoal={() => undefined} onCloseGoalSign={() => undefined} />,
       ),
     ),
     mint: text(
@@ -140,7 +143,8 @@ describe('chaque surface du jeu se rend dans la langue de l’interface', () => 
     const rendered = surfaces();
     /* Le niveau a quitté les jauges pour le héros pleine largeur (#5841) : c'est là qu'un anglophone le lit. */
     expect(rendered.hero).toContain('Level');
-    expect(rendered.banner).toMatch(/^Level \d+, /);
+    /* Le rang ouvre le bandeau (#19705), le niveau suit. */
+    expect(rendered.banner).toMatch(/^\p{L}+ [IV]+, glory [\d,]+, .*Your light at level \d+, /u);
     expect(rendered.missions).toContain('Tonight’s dream');
     expect(rendered.missions).toContain('The Offering');
     expect(rendered.offer).toContain('Shall we capture it?');

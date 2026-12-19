@@ -181,7 +181,7 @@ extension NotificationActionHandler {
         }
         guard let senderId = payload.senderId else { return nil }
         let pending = try await friendService.friendRequests(
-            direction: .received, status: "pending", q: nil, cursor: nil, limit: 50
+            direction: .received, status: "pending", q: nil, peerId: senderId, cursor: nil, limit: 50
         )
         return pending.data.first(where: { $0.senderId == senderId })?.id
     }

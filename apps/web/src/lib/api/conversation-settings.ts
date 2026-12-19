@@ -1,9 +1,12 @@
 import * as conversationsEndpoints from '@meeshy/shared/api/endpoints/conversations';
 import type { ConversationWriteRole } from '@meeshy/shared/types/conversation';
 
+import type { ProfileImageUploadDeps } from '@/lib/profile/image-upload';
+
 import { managementFailureOf, type MemberActionDeps, type MemberActionOutcome } from './conversation-member-actions';
-import { conversationQueryKey, patchConversation, patchConversationDetail } from './conversations';
+import { conversationQueryKey, findCachedConversation, patchConversation, patchConversationDetail } from './conversations';
 import type { ApiResult } from './http';
+import { boundToIdentity } from './identity-bound';
 import type { Conversation } from './types';
 
 /**
@@ -62,11 +65,10 @@ export async function updateConversationSettings(params: {
 }): Promise<MemberActionOutcome> {
   const { deps, conversationId, patch } = params;
   const fields = fieldsOf(patch);
-  let listBefore: Fields = {};
-  patchConversation(deps.queryClient, conversationId, (c) => {
-    listBefore = Object.fromEntries(fields.map((field) => [field, (c as unknown as Record<string, unknown>)[field]]));
-    return c;
-  });
+  /* Une LECTURE pure : un point d'écriture appelé pour lire serait journalisé,
+     puis rejoué sur la réponse d'une relecture en vol (#18914). */
+  const listed = findCachedConversation(deps.queryClient, conversationId) as unknown as Record<string, unknown> | undefined;
+  const listBefore: Fields = listed === undefined ? {} : Object.fromEntries(fields.map((field) => [field, listed[field]]));
   const detail = deps.queryClient.getQueryData<Conversation>(conversationQueryKey(conversationId)) as unknown as Record<string, unknown> | undefined;
   const detailBefore: Fields = Object.fromEntries(fields.map((field) => [field, detail?.[field]]));
 
@@ -88,4 +90,35 @@ export async function updateConversationSettings(params: {
   const served = pick(servedOf(result), fields);
   apply(deps, conversationId, { list: served, detail: served });
   return { ok: true };
+}
+
+export type GroupPhotoOutcome =
+  | { readonly status: 'cancelled' }
+  | { readonly status: 'upload-failed' }
+  | { readonly status: 'applied'; readonly outcome: MemberActionOutcome };
+
+/**
+ * **CHANGER LA PHOTO DU GROUPE** — recompresser et téléverser par le chemin du
+ * profil (`uploadProfileImage`), puis poser l'URL servie (`PATCH`). Les deux
+ * requêtes appartiennent au compte qui a choisi l'image (#19492) : si l'appareil
+ * change de compte en chemin, rien de plus ne part et l'écran se tait.
+ */
+export async function performGroupPhotoUpdate(params: {
+  readonly deps: MemberActionDeps;
+  readonly conversationId: string;
+  readonly file: Blob;
+  readonly isOnline: () => boolean;
+  readonly recompress?: ProfileImageUploadDeps['recompress'];
+}): Promise<GroupPhotoOutcome> {
+  const transport = boundToIdentity(params.deps.transport);
+  const deps = { ...params.deps, transport };
+  const { uploadProfileImage } = await import('@/lib/profile/image-upload');
+  const upload = await uploadProfileImage({
+    kind: 'avatar',
+    file: params.file,
+    deps: { source: deps.source, transport, isOnline: params.isOnline, ...(params.recompress === undefined ? {} : { recompress: params.recompress }) },
+  });
+  if (upload.status === 'cancelled' || !transport.held()) return { status: 'cancelled' };
+  if (upload.status !== 'uploaded') return { status: 'upload-failed' };
+  return { status: 'applied', outcome: await updateConversationSettings({ deps, conversationId: params.conversationId, patch: { avatar: upload.url } }) };
 }

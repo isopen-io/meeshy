@@ -1,11 +1,15 @@
 package me.meeshy.app.chat.piece
 
 import androidx.compose.runtime.Immutable
+import me.meeshy.app.chat.kernelKeepRequest
+import me.meeshy.core.kernel.keep.KernelKeepRequest
 import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.MessageExitOffer
+import me.meeshy.sdk.model.MimeTypeResolver
 import me.meeshy.sdk.model.ObjectIdGuard
 import me.meeshy.sdk.model.exitOffer
 import me.meeshy.sdk.model.piece.MessagePieceTarget
+import me.meeshy.sdk.model.piece.PieceClearAddress
 import me.meeshy.sdk.model.piece.PieceDeletion
 
 /** Une page de l'aperçu d'une pièce : une tuile du message, à son ratio. [url] est nulle pour une pièce protégée (aucun pixel chargé). */
@@ -19,6 +23,14 @@ internal data class PiecePage(
     val alt: String?,
     /** Les emojis que CE lecteur a déjà posés sur la pièce — la bande de réactions les marque. */
     val ownReactions: Set<String> = emptySet(),
+    /** Le nom d'origine et le type déclaré de la pièce : « Ajouter au Kernel » les scelle avec elle (#24445). */
+    val name: String? = null,
+    val mimeType: String? = null,
+    /**
+     * [url] est celle du FICHIER, pas de sa vignette : seule une telle page se garde au Kernel — une vignette rangée sous
+     * le nom et le type du média entier serait un faux succès. Faux par défaut, échec fermé.
+     */
+    val showsOriginal: Boolean = false,
 )
 
 /**
@@ -68,8 +80,14 @@ internal data class PieceOverlayModel(
     private val canReply: Boolean,
     private val exits: MessageExitOffer = MessageExitOffer.Unrestricted,
     private val capabilities: PieceCapabilities = PieceCapabilities(),
+    /** [PieceClearAddress] du message : la même réponse que son menu. Faux par défaut — échec fermé. */
+    private val servesInClear: Boolean = false,
 ) {
-    private fun menuFor(index: Int) = MessagePieceTarget.MenuContext(
+    /** « Ajouter au Kernel » de la page [attachmentId] : son adresse en clair, ou `null` — alors le verbe n'existe pas. */
+    fun kernelKeepRequest(attachmentId: String): KernelKeepRequest? =
+        pages.firstOrNull { it.attachmentId == attachmentId }?.takeIf { servesInClear }?.kernelKeepRequest
+
+    private fun menuFor(index: Int, kernelOffered: Boolean = false) = MessagePieceTarget.MenuContext(
         isProtected = pages.getOrNull(index)?.isProtected ?: true,
         exits = exits,
         canDelete = capabilities.canDelete,
@@ -77,9 +95,12 @@ internal data class PieceOverlayModel(
         canReply = canReply,
         canReact = capabilities.canReact,
         canCopy = capabilities.canCopy,
+        offersKernel = kernelOffered && pages.getOrNull(index)?.let { kernelKeepRequest(it.attachmentId) } != null,
     )
 
-    fun actionsFor(index: Int): List<MessagePieceTarget.Action> = MessagePieceTarget.actions(menuFor(index))
+    /** [kernelOffered] : le Kernel est là pour garder (#24445) ; la page doit encore avoir une adresse en clair. */
+    fun actionsFor(index: Int, kernelOffered: Boolean = false): List<MessagePieceTarget.Action> =
+        MessagePieceTarget.actions(menuFor(index, kernelOffered))
 
     /** La bande de réactions de la pièce AFFICHÉE : même verdict que celle du message, jamais sur une pièce protégée. */
     fun offersReaction(index: Int): Boolean = MessagePieceTarget.offersReaction(menuFor(index))
@@ -99,7 +120,8 @@ internal data class PieceOverlayModel(
             val pieces = MessagePieceTarget.pieces(message)
             val pages = pieces.map { piece ->
                 val protected = MessagePieceTarget.isProtected(piece, message)
-                val source = piece.fileUrl?.takeIf { it.isNotBlank() } ?: piece.thumbnailUrl
+                val original = piece.fileUrl?.takeIf { it.isNotBlank() }
+                val source = original ?: piece.thumbnailUrl
                 PiecePage(
                     attachmentId = piece.id,
                     url = if (protected) null else source?.let(resolveUrl),
@@ -108,13 +130,43 @@ internal data class PieceOverlayModel(
                     isProtected = protected,
                     alt = piece.alt?.takeIf { it.isNotBlank() },
                     ownReactions = piece.currentUserReactions.orEmpty().toSet(),
+                    name = piece.originalName?.takeIf { it.isNotBlank() },
+                    mimeType = piece.mimeType?.takeIf { it.isNotBlank() },
+                    showsOriginal = original != null,
                 )
             }
             val start = pages.indexOfFirst { it.attachmentId == attachmentId }.coerceAtLeast(0)
-            return PieceOverlayModel(message.id, pages, start, canReply, message.exitOffer(conversationIsEncrypted = conversationIsEndToEnd), capabilities)
+            return PieceOverlayModel(
+                messageId = message.id,
+                pages = pages,
+                startIndex = start,
+                canReply = canReply,
+                exits = message.exitOffer(conversationIsEncrypted = conversationIsEndToEnd),
+                capabilities = capabilities,
+                servesInClear = PieceClearAddress.isReadable(message, conversationIsEndToEnd),
+            )
         }
 
         private fun ratioOf(width: Int?, height: Int?): Float =
             if (width != null && height != null && width > 0 && height > 0) width.toFloat() / height else 1f
+    }
+}
+
+/**
+ * Où « Enregistrer » range une pièce (iOS : une photo ou une vidéo part dans Photos). Une pièce chargée va dans la
+ * galerie ; une pièce protégée ou sans adresse garde le téléchargement du fichier.
+ */
+internal sealed interface PieceSaveRoute {
+    data class Gallery(val url: String, val isVideo: Boolean) : PieceSaveRoute {
+        /** Le type sous lequel la galerie range une vidéo ; `null` pour une photo, qu'elle reconnaît d'elle-même. */
+        val mimeHint: String? get() = if (isVideo) MimeTypeResolver.resolve(null, url) else null
+    }
+    data object Download : PieceSaveRoute
+
+    companion object {
+        fun of(page: PiecePage): PieceSaveRoute {
+            val url = page.url ?: return Download
+            return if (page.isProtected) Download else Gallery(url, page.isVideo)
+        }
     }
 }

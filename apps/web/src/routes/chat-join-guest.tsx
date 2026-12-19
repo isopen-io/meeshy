@@ -3,6 +3,7 @@ import { getLanguageInfo } from '@meeshy/shared/utils/languages';
 import { Field } from '@/components/field';
 import type { GuestDraft, GuestField, GuestTerms } from '@/lib/api/link-join';
 import { translateInvite } from '@/lib/i18n-invite-catalog';
+import { PendingLabel } from '@/routes/link-page-parts';
 import { SUPPORTED_INTERFACE_LANGUAGES } from '@/lib/inline-interface-language-bootstrap.js';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { ANONYMOUS_MODE } from '@/lib/links/invitation-view';
@@ -283,16 +284,16 @@ export function GuestSubmit({
         data-guest-submit
         disabled={disabled}
         aria-busy={busy}
-        className="grid w-full place-items-center rounded-bubble text-body font-extrabold text-ios-on-brand transition-opacity focus-visible:outline-2 focus-visible:outline-offset-2"
+        className="btn-press grid w-full place-items-center rounded-bubble text-body font-extrabold text-ios-on-brand focus-visible:outline-2 focus-visible:outline-offset-2"
         style={{
           minHeight: 54,
           backgroundColor: 'var(--ios-indigo-600)',
           backgroundImage: 'linear-gradient(135deg, var(--ios-indigo-600), color-mix(in srgb, var(--ios-purple-600) 75%, var(--color-media-backdrop)))',
           outlineColor: 'var(--color-ios-brand)',
-          opacity: disabled ? 0.6 : 1,
+          opacity: disabled && !busy ? 0.6 : 1,
         }}
       >
-        {translateInvite(language, busy ? 'invite.join.joining' : 'invite.guest.continue')}
+        <PendingLabel pending={busy}>{translateInvite(language, busy ? 'invite.join.joining' : 'invite.guest.continue')}</PendingLabel>
       </button>
       {online ? null : (
         <p className="text-center text-caption" style={{ color: 'var(--color-ios-ink-2)' }}>

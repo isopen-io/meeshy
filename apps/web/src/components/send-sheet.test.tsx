@@ -10,6 +10,7 @@ import type { SendPayload } from '@/lib/send/send-sheet-plan';
 import type { SendSheetPorts } from '@/lib/send/send-sheet-run';
 import type { SendSheetRequest } from '@/lib/send/send-sheet-store';
 import { takeStudioSeed } from '@/lib/stories/studio-seed';
+import { LAYER_MOTION_MS } from '@/lib/view/layer-presence';
 import { href } from '@/routes/route-table';
 import { buttonNamed, createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
@@ -271,6 +272,15 @@ describe('SendSheet — choisir à qui', () => {
     expect(community?.getAttribute('aria-expanded')).toBe('false');
     await mounter.click(community);
     expect(host.querySelector('[data-send-community="k1"] [data-send-target="conversation:k-general"]')).not.toBe(null);
+  });
+
+  test('ses canaux entrent en fondu, et le chevron tourne au fondu de K13 (#18327)', async () => {
+    const channel = { ...group('k-general', '#général'), communityId: 'k1' };
+    const host = await mount({ directory: directoryOf({ conversations: [channel], friends: [], communities: { k1: { name: 'Lyon Polyglotte' } } }) });
+    const community = host.querySelector<HTMLElement>('[data-send-community="k1"] button');
+    expect(community?.querySelector<HTMLElement>('svg')?.style.transition).toContain(`${LAYER_MOTION_MS}ms`);
+    await mounter.click(community);
+    expect(host.querySelector('[data-send-community="k1"] ul')?.hasAttribute('data-layer-motion')).toBe(true);
   });
 });
 
@@ -534,6 +544,40 @@ describe('SendSheet — copier, partager', () => {
     const host = await mount({ platform: { share: async (data) => void shared.push(data), copy: async () => {} } });
     await mounter.click(buttonNamed(host, 'Partager'));
     expect(shared).toEqual([{ url: 'https://meeshy.me/p/1' }]);
+  });
+
+  test('« Partager » (hors Meeshy) vient en tête de ce qu’on peut en faire, en bouton plein, et porte ce mot exact (#21307)', async () => {
+    const host = await mount({ platform: { share: async () => {}, copy: async () => {} } });
+    const actions = [...host.querySelectorAll<HTMLElement>('[data-send-action]')];
+    expect(actions[0]?.getAttribute('data-send-action')).toBe('share-out');
+    expect(actions[0]?.textContent).toBe('Partager');
+    expect(actions[0]?.className).toContain('btn-primary');
+  });
+
+  test('« Enregistrer » enregistre le média que l’entrée sait enregistrer, et le dit (#21307)', async () => {
+    let saved = 0;
+    const request: SendSheetRequest = {
+      payload: { kind: 'publication', postId: 'p-1', postType: 'REEL', url: 'https://meeshy.me/reel/p-1', preview: { kind: 'publication' } },
+      intent: 'share',
+      save: async () => {
+        saved += 1;
+        return 'media.viewer.saved';
+      },
+    };
+    const host = await mount({ request, platform: { share: async () => {}, copy: async () => {} } });
+    await mounter.click(buttonNamed(host, 'Enregistrer'));
+    await mounter.settle();
+    expect(saved).toBe(1);
+    expect(host.querySelector('[role="status"]')?.textContent).toBe('Enregistré');
+  });
+
+  test('sans média à enregistrer, ou quand la loi retient l’enregistrement, aucun « Enregistrer »', async () => {
+    const without = await mount({ platform: { share: async () => {}, copy: async () => {} } });
+    expect(buttonNamed(without, 'Enregistrer')).toBe(null);
+    const flame = await mount({
+      request: { payload: imageAttachment({ exit: { id: 'm-src', effectFlags: 1, ephemeralDuration: 30, pieces: [{ id: 'a-src', mimeType: 'image/jpeg' }] } }), intent: 'forward', save: async () => 'media.viewer.saved' },
+    });
+    expect(buttonNamed(flame, 'Enregistrer')).toBe(null);
   });
 
   test('« Copier le lien » copie et le dit', async () => {

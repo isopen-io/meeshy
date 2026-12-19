@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="community_add_channel_empty_hint">Erstellen Sie zuerst eine Unterhaltung, um sie hier hinzuzufügen.</string>
+</resources>

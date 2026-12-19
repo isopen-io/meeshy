@@ -39,6 +39,14 @@ struct EndToEndSendSealer {
     /// sert désormais sans bout en bout une conversation vue chiffrée.
     var onRegimeStale: @MainActor () async -> Bool = { false }
     var toast: any FeedbackToastSurfacing = FeedbackToastManager.shared
+    /// Un pair sans appareil chiffré : le texte part dans le tête-à-tête
+    /// lisible de la paire, jamais en clair ici (#20074). `nil` hors direct.
+    var readableRedirect: EndToEndReadableRedirect?
+    /// Ce que l'app sait des pairs sans appareil chiffré : le refus le confirme.
+    var peerDeviceReach: EndToEndPeerDeviceReach?
+    /// La ligne de liste annonçait déjà l'envoi (« Vous : … ») : elle revient au
+    /// dernier message réel quand la bulle part ailleurs (#20074).
+    var withdrawListPreview: @MainActor (_ localId: String) async -> Void = { _ in }
 
     var requiresSeal: Bool {
         EndToEndSendGate.requiresSeal(conversationEncryptionModes: encryptionModes)
@@ -68,6 +76,9 @@ struct EndToEndSendSealer {
     func sealRefusal(for outgoing: OutgoingMessage) -> EndToEndSendRefusal? {
         if servedWithoutEndToEnd { return .servedWithoutEndToEnd }
         if let refusal = EndToEndSendGate.refusal(for: outgoing, isDirect: isDirect, peerUserId: peerUserId) { return refusal }
+        if let ref = outgoing.sticker?.ref, !E2EEContent.isSealable(ref, revision: outgoing.stickerRevision) {
+            return .contentUnsealable
+        }
         return senderUserId.isEmpty ? .recipientUnsealable : nil
     }
 
@@ -83,10 +94,13 @@ struct EndToEndSendSealer {
 
     /// Ce que libsignal chiffre : le texte, sa langue, le message cité, et la
     /// conversation et l'identifiant client qui lient le chiffré à sa place.
+    /// Un sticker scellé (#23431) y met sa référence et, pour un pack,
+    /// l'empreinte du manifeste cité ; le texte est alors son repli.
     func content(of outgoing: OutgoingMessage, context: SendAttemptContext) -> E2EEContent {
         E2EEContent(
             text: outgoing.text, language: context.language, replyTo: outgoing.relation.replyToId,
-            conversationId: conversationId, clientMessageId: context.clientMessageId.rawValue, sentAt: context.startedAt
+            conversationId: conversationId, clientMessageId: context.clientMessageId.rawValue, sentAt: context.startedAt,
+            sticker: outgoing.sticker?.ref, stickerRevision: outgoing.stickerRevision
         )
     }
 
@@ -117,6 +131,16 @@ struct EndToEndSendSealer {
         return true
     }
 
+    /// Ce que « Réessayer » renvoie : dans une conversation chiffrée, le clair du
+    /// COFFRE rangé sous l'identifiant client (texte, sticker scellé et empreinte
+    /// de son manifeste, #23431) ; sinon, ou sans clair rangé, la ligne.
+    func replay(of failed: Message) async -> OutgoingMessage {
+        guard requiresSeal,
+              case .readable(let sealed, _)? = await endToEnd.plaintexts(for: [failed.id], as: senderUserId)[failed.id]
+        else { return FailedMessageReplay.outgoing(of: failed, conversationId: conversationId) }
+        return FailedMessageReplay.outgoing(of: failed, conversationId: conversationId, sealed: sealed)
+    }
+
     /// Scelle pour chaque appareil, remet par `emit`, et range le clair de MON
     /// message sur cet appareil — sous son identifiant client d'abord (l'écho
     /// du serveur peut précéder la réponse), sous son identifiant serveur ensuite.
@@ -139,10 +163,36 @@ struct EndToEndSendSealer {
             await hooks.acknowledged(receipt)
             return .success(receipt)
         case .refused(let refusal):
+            if let receipt = await redirected(refusal, outgoing, context: context, wireEffectFlags: wireEffectFlags, coordinator: coordinator) {
+                return .success(receipt)
+            }
             return .failure(await refuse(refusal, localId: localId, coordinator: coordinator))
         case .transportFailed(let error):
             return await hooks.recover(error)
         }
+    }
+
+    /// #20074 — un pair sans appareil chiffré : le texte part dans le
+    /// tête-à-tête lisible, qui s'ouvre ; la bulle et son clair quittent le
+    /// fil chiffré. `nil` : tout autre refus, ou une redirection qui échoue,
+    /// et l'appelant garde la bulle en échec.
+    func redirected(
+        _ refusal: EndToEndSendRefusal,
+        _ outgoing: OutgoingMessage,
+        context: SendAttemptContext,
+        wireEffectFlags: UInt32?,
+        coordinator: any ConversationSendCoordinatorProviding
+    ) async -> SentMessageReceipt? {
+        guard refusal == .recipientWithoutEncryptedDevice else { return nil }
+        if let peerUserId { peerDeviceReach?.confirmWithoutDevice(peerUserId) }
+        guard let readableRedirect,
+              let receipt = await readableRedirect.deliver(outgoing, context: context, wireEffectFlags: wireEffectFlags)
+        else { return nil }
+        let localId = context.clientMessageId.rawValue
+        await coordinator.withdraw(localId: localId)
+        await withdrawListPreview(localId)
+        _ = await endToEnd.erase([localId], as: senderUserId)
+        return receipt
     }
 
     func deliver(
@@ -185,6 +235,7 @@ struct EndToEndSendSealer {
     static func classify(_ error: any Error) -> EndToEndDelivery {
         switch error {
         case E2EESealError.recipientHasNoDevice: return .refused(.recipientWithoutEncryptedDevice)
+        case E2EESealError.peerIsSelf: return .refused(.recipientUnsealable)
         case E2EEEnrollmentError.deviceLimitReached: return .refused(.deviceLimitReached)
         case is URLError: return .transportFailed(error)
         case let meeshy as MeeshyError:
@@ -202,9 +253,12 @@ struct EndToEndSendSealer {
     }
 
     /// Ce que la reprise reçoit d'un envoi chiffré : il n'a ni repli socket ni file.
-    static let sealedPlaceholderPayload = SealedOutgoingPayload(
-        request: SendMessageRequest(content: nil, isEncrypted: true, encryptionMode: E2EEWire.mode), content: nil, isEncrypted: true
-    )
+    static func sealedPlaceholderPayload(clientMessageId: MessageID) -> SealedOutgoingPayload {
+        SealedOutgoingPayload(
+            request: SendMessageRequest(content: nil, isEncrypted: true, encryptionMode: E2EEWire.mode, clientMessageId: clientMessageId.rawValue),
+            content: nil, isEncrypted: true
+        )
+    }
 
     /// La bulle reste au fil, en échec et renvoyable ; l'interface dit pourquoi.
     func refuse(
@@ -267,7 +321,7 @@ extension EndToEndSendSealer {
             for: viewModel.conversationId,
             opening: viewModel.encryptionModeAtOpening,
             cached: viewModel.currentConversation?.encryptionMode,
-            trail: viewModel.messages,
+            trail: viewModel.derived.endToEndTrailSummary(of: viewModel.messages),
             isDirect: viewModel.isDirect
         )
         self.init(
@@ -284,7 +338,26 @@ extension EndToEndSendSealer {
                 refresher.refresh(conversationId: id)
                 await refresher.settle()
                 return ledger.servedInClear(id)
+            },
+            readableRedirect: Self.readableRedirect(for: viewModel, ledger: ledger),
+            peerDeviceReach: .shared,
+            withdrawListPreview: { [conversationId = viewModel.conversationId] localId in
+                await ConversationSyncEngine.shared.withdrawLocalMessage(conversationId: conversationId, messageId: localId)
             }
+        )
+    }
+
+    /// Le tête-à-tête lisible d'un direct dont le pair est connu (#20074).
+    static func readableRedirect(for viewModel: ConversationViewModel, ledger: EndToEndRegimeLedger) -> EndToEndReadableRedirect? {
+        guard viewModel.isDirect, let peerUserId = viewModel.participantUserId, !peerUserId.isEmpty else { return nil }
+        return EndToEndReadableRedirect(
+            fromConversationId: viewModel.conversationId,
+            peerUserId: peerUserId,
+            peerName: viewModel.currentConversation?.name ?? "",
+            encryption: viewModel.collaborators.encryptionService,
+            messages: viewModel.messageService,
+            ledger: ledger,
+            isOnline: { [monitor = viewModel.networkMonitor] in monitor.isOnline }
         )
     }
 }
@@ -303,54 +376,89 @@ enum EncryptionSwitchNoticeTrail {
     /// La première trace du bout en bout dans le fil : un avis d'activation ou
     /// un message chiffré de bout en bout.
     static func endToEndShownAt(in messages: [Message]) -> Date? {
-        [activationShownAt(in: messages), endToEndMessageShownAt(in: messages)].compactMap { $0 }.min()
+        EndToEndTrailSummary(trail: messages).endToEndShownAt
     }
 
+    static func ambiguousEncryptedMessageShown(in messages: [Message]) -> Bool {
+        EndToEndTrailSummary(trail: messages).ambiguousEncryptedMessageShown
+    }
+
+    static func endToEndMessageShownAt(in messages: [Message]) -> Date? {
+        EndToEndTrailSummary(trail: messages).endToEndMessageShownAt
+    }
+
+    static func acknowledgedEndToEndMessageShownAt(in messages: [Message]) -> Date? {
+        EndToEndTrailSummary(trail: messages).acknowledgedEndToEndMessageShownAt
+    }
+
+    static func activationShownAt(in messages: [Message]) -> Date? {
+        EndToEndTrailSummary(trail: messages).activationShownAt
+    }
+}
+
+/// Ce que le FIL affiche du bout en bout, lu en UNE passe (#22105). Le
+/// composeur relit le refus de pièce une quinzaine de fois par rendu : quatre
+/// parcours du fil par lecture gelaient la frappe sur un long fil. Le résumé
+/// ne dépend que des messages ; `ConversationDerivedCache` le garde jusqu'à
+/// la révision suivante de `messages`, et la mémoire du compte se relit à
+/// chaque lecture (fail-closed, #12949).
+struct EndToEndTrailSummary: Equatable {
+    /// Le premier avis d'activation du bout en bout affiché.
+    var activationShownAt: Date?
     /// Le premier message chiffré DE BOUT EN BOUT affiché : déchiffré sur cet
     /// appareil, ou annoncé `e2ee`. Ni un message chiffré au repos par le
     /// serveur (`server`, `hybrid`), ni un message chiffré sans mode : la
     /// mémoire ne recule pas, et une trace ambiguë verrouillerait la
-    /// conversation pour toujours (audit #12985, B2 ; mesuré en staging et
-    /// en production : aucune occurrence).
+    /// conversation pour toujours (audit #12985, B2).
+    var endToEndMessageShownAt: Date?
+    /// Le même, parmi ceux que le SERVEUR a servis ou acquittés. Ma ligne
+    /// scellée en cours ou en échec porte le régime que cet envoi a choisi,
+    /// pas une preuve : elle scelle, elle ne s'apprend pas (#12999).
+    var acknowledgedEndToEndMessageShownAt: Date?
     /// Un message chiffré dont le mode ne PROUVE rien — chiffré sans mode, ou
     /// d'un mode inconnu — est affiché. Fail-closed : il scelle l'envoi en
-    /// cours, sans jamais s'écrire dans la mémoire du compte (revue de
-    /// sécurité #12985) : une vieille ligne ne scelle pas la conversation à
-    /// vie. Seuls `server` et `hybrid`, lisibles par le serveur, en sortent.
-    static func ambiguousEncryptedMessageShown(in messages: [Message]) -> Bool {
-        messages.contains { message in
-            message.messageSource != .system
-                && !message.isContentDecryptedOnDevice
-                && !EndToEndWireMode.isEndToEnd(message.encryptionMode)
-                && !DeviceTranslationEligibility.serverReadsMessage(
+    /// cours sans s'écrire dans la mémoire du compte (revue #12985). Seuls
+    /// `server` et `hybrid`, lisibles par le serveur, en sortent.
+    var ambiguousEncryptedMessageShown: Bool
+
+    static let empty = EndToEndTrailSummary(
+        activationShownAt: nil, endToEndMessageShownAt: nil,
+        acknowledgedEndToEndMessageShownAt: nil, ambiguousEncryptedMessageShown: false
+    )
+
+    var endToEndShownAt: Date? {
+        [activationShownAt, endToEndMessageShownAt].compactMap { $0 }.min()
+    }
+}
+
+extension EndToEndTrailSummary {
+    init(trail: [Message]) {
+        self = trail.reduce(into: .empty) { $0.note($1) }
+    }
+
+    private mutating func note(_ message: Message) {
+        guard message.messageSource != .system else {
+            if message.encryptionSwitchNotice?.enablesEndToEnd == true {
+                activationShownAt = Self.earliest(activationShownAt, message.createdAt)
+            }
+            return
+        }
+        let decrypted = message.isContentDecryptedOnDevice
+        let announcedEndToEnd = EndToEndWireMode.isEndToEnd(message.encryptionMode)
+        guard decrypted || announcedEndToEnd else {
+            ambiguousEncryptedMessageShown = ambiguousEncryptedMessageShown
+                || !DeviceTranslationEligibility.serverReadsMessage(
                     conversationEncryptionMode: nil, isEncrypted: message.isEncrypted, encryptionMode: message.encryptionMode
                 )
+            return
         }
+        endToEndMessageShownAt = Self.earliest(endToEndMessageShownAt, message.createdAt)
+        guard message.deliveryStatus.isAcknowledgedByServer else { return }
+        acknowledgedEndToEndMessageShownAt = Self.earliest(acknowledgedEndToEndMessageShownAt, message.createdAt)
     }
 
-    static func endToEndMessageShownAt(in messages: [Message]) -> Date? {
-        messages
-            .filter { $0.messageSource != .system && ($0.isContentDecryptedOnDevice || EndToEndWireMode.isEndToEnd($0.encryptionMode)) }
-            .map(\.createdAt)
-            .min()
-    }
-
-    /// Le premier message chiffré de bout en bout affiché que le SERVEUR a
-    /// servi ou acquitté. Ma ligne scellée en cours ou en échec porte le
-    /// régime que cet envoi a choisi, pas une preuve : elle scelle, elle ne
-    /// s'apprend pas — sans quoi une trace qui ne s'apprend jamais (chiffré
-    /// sans mode) s'apprendrait par la ligne qu'elle a fait sceller (#12999).
-    /// Le filtre lit l'état d'envoi, pas l'auteur : seule une ligne optimiste
-    /// n'est pas acquittée, et l'auteur dépend d'un compte qui peut manquer.
-    static func acknowledgedEndToEndMessageShownAt(in messages: [Message]) -> Date? {
-        endToEndMessageShownAt(in: messages.filter(\.deliveryStatus.isAcknowledgedByServer))
-    }
-
-    static func activationShownAt(in messages: [Message]) -> Date? {
-        messages
-            .filter { $0.messageSource == .system && $0.encryptionSwitchNotice?.enablesEndToEnd == true }
-            .map(\.createdAt)
-            .min()
+    private static func earliest(_ known: Date?, _ candidate: Date) -> Date {
+        known.map { min($0, candidate) } ?? candidate
     }
 }
 
@@ -379,12 +487,15 @@ extension EndToEndRegimeLedger {
     /// dans la mémoire, qui ne recule jamais (audit #12985, B2) : un groupe
     /// ne se verrouille pas pour toujours sur une trace.
     func seals(for conversationId: String, opening: String?, cached: String?, trail: [Message], isDirect: Bool) -> Bool {
-        let activation = EncryptionSwitchNoticeTrail.activationShownAt(in: trail)
-        let sealedMessage = EncryptionSwitchNoticeTrail.endToEndMessageShownAt(in: trail)
-        let provenMessage = EncryptionSwitchNoticeTrail.acknowledgedEndToEndMessageShownAt(in: trail)
-        let learned = isDirect ? [activation, provenMessage].compactMap { $0 }.min() : activation
+        seals(for: conversationId, opening: opening, cached: cached, trail: EndToEndTrailSummary(trail: trail), isDirect: isDirect)
+    }
+
+    func seals(for conversationId: String, opening: String?, cached: String?, trail: EndToEndTrailSummary, isDirect: Bool) -> Bool {
+        let learned = isDirect
+            ? [trail.activationShownAt, trail.acknowledgedEndToEndMessageShownAt].compactMap { $0 }.min()
+            : trail.activationShownAt
         let seals = self.seals(for: conversationId, opening: opening, cached: cached, activationShownAt: learned)
-        return seals || sealedMessage != nil || EncryptionSwitchNoticeTrail.ambiguousEncryptedMessageShown(in: trail)
+        return seals || trail.endToEndMessageShownAt != nil || trail.ambiguousEncryptedMessageShown
     }
 }
 
@@ -418,7 +529,7 @@ nonisolated extension EndToEndSendRefusal {
                    defaultValue: "Cette conversation chiffrée n’accepte pas encore d’envoi depuis cet appareil.", bundle: .main)
         case .contentUnsealable:
             String(localized: "conversation.send.e2ee.contentUnsealable",
-                   defaultValue: "Conversation chiffrée : pièces jointes, lieux et stickers ne peuvent pas encore être envoyés.", bundle: .main)
+                   defaultValue: "Chiffrée : pas encore de pièces jointes, lieux ni stickers.", bundle: .main)
         case .outboxUnsealable:
             String(localized: "conversation.send.e2ee.outboxUnsealable",
                    defaultValue: "Message chiffré non envoyé : réessayez une fois connecté.", bundle: .main)
@@ -436,22 +547,22 @@ nonisolated extension EndToEndSendRefusal {
                    defaultValue: "L’envoi chiffré n’est pas encore pris en charge : le message n’est pas parti.", bundle: .main)
         case .recipientWithoutEncryptedDevice:
             String(localized: "conversation.send.e2ee.recipientWithoutEncryptedDevice",
-                   defaultValue: "Votre correspondant doit mettre à jour Meeshy pour recevoir des messages chiffrés : le message n’est pas parti.", bundle: .main)
+                   defaultValue: "Votre correspondant doit mettre Meeshy à jour : message non parti.", bundle: .main)
         case .regimeChanged:
             String(localized: "conversation.send.e2ee.regimeChanged",
-                   defaultValue: "Le chiffrement de cette conversation vient de changer : le message n’est pas parti. Touchez pour le renvoyer selon le nouveau réglage.", bundle: .main)
+                   defaultValue: "Le chiffrement a changé : message non parti. Touchez pour le renvoyer.", bundle: .main)
         case .deviceLimitReached:
             String(localized: "conversation.send.e2ee.deviceLimitReached",
-                   defaultValue: "Votre compte a atteint le nombre maximal d’appareils chiffrés : retirez-en un pour écrire depuis celui-ci.", bundle: .main)
+                   defaultValue: "Trop d’appareils chiffrés : retirez-en un pour écrire d’ici.", bundle: .main)
         case .servedWithoutEndToEnd:
             String(localized: "conversation.send.e2ee.servedWithoutEndToEnd",
-                   defaultValue: "Cette conversation est chiffrée de bout en bout, mais le serveur la présente sans chiffrement : le message n’est pas parti. Voir la fiche Chiffrement.", bundle: .main)
+                   defaultValue: "Le serveur la dit sans bout en bout : message non parti. Voir Chiffrement.", bundle: .main)
         case .sealedOnlyInConversation:
             String(localized: "conversation.send.e2ee.sealedOnlyInConversation",
-                   defaultValue: "Conversation chiffrée : le message n’est pas parti. Ouvrez la conversation et touchez-le pour l’envoyer chiffré.", bundle: .main)
+                   defaultValue: "Message chiffré non parti : ouvrez la conversation et touchez-le pour l’envoyer.", bundle: .main)
         case .unkeptOutsideConversation:
             String(localized: "conversation.send.e2ee.unkeptOutsideConversation",
-                   defaultValue: "Conversation chiffrée : le message n’est pas parti et n’a pas pu être gardé sur cet appareil. Ouvrez la conversation pour l’écrire à nouveau.", bundle: .main)
+                   defaultValue: "Message chiffré non gardé : ouvrez la conversation pour le réécrire.", bundle: .main)
         }
     }
 }

@@ -11,14 +11,78 @@ import os
 /// pas dans la réponse : c'est celle que le client a demandée, calée sur l'un
 /// des trois paliers de `NearbyDensityCellSize`.
 public struct NearbyDensityCell: Decodable, Sendable, Equatable, Hashable {
+    private static let log = MeeshyLog.logger(.nearbyDecode, subsystem: .sdk)
+
     public let cellLat: Double
     public let cellLng: Double
     public let count: Int
+    /// Le compte par type, servi seulement au seuil d'effectif (#21321). `nil` : cellule masquée (`count` vaut alors
+    /// le compte de masque, jamais un vrai compte) ou passerelle qui ne sert pas encore le type.
+    public let byType: NearbyDensityByType?
 
-    public init(cellLat: Double, cellLng: Double, count: Int) {
+    public init(cellLat: Double, cellLng: Double, count: Int, byType: NearbyDensityByType? = nil) {
         self.cellLat = cellLat
         self.cellLng = cellLng
         self.count = count
+        self.byType = byType
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case cellLat, cellLng, count, byType
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        cellLat = try container.decode(Double.self, forKey: .cellLat)
+        cellLng = try container.decode(Double.self, forKey: .cellLng)
+        count = try container.decode(Int.self, forKey: .count)
+        // Toléré illisible, comme `geoPoint` plus bas : un `byType` d'une forme inattendue masque SA cellule, il ne
+        // fait pas échouer le tableau entier, donc ne vide pas la carte.
+        byType = Self.typesIfReadable(in: container)
+    }
+
+    private static func typesIfReadable(in container: KeyedDecodingContainer<CodingKeys>) -> NearbyDensityByType? {
+        do {
+            return try container.decodeIfPresent(NearbyDensityByType.self, forKey: .byType)
+        } catch {
+            log.error("nearby density: byType illisible — \(error.localizedDescription, privacy: .public)")
+            return nil
+        }
+    }
+
+    /// La cellule telle que la carte unifiée la peint : sans `byType`, ni type ni compte par type.
+    public var unified: UnifiedMapDensityCell {
+        UnifiedMapDensityCell(latitude: cellLat, longitude: cellLng, counts: byType?.counts, total: count)
+    }
+}
+
+/// Le compte d'une cellule par type de publication (`byType` de `GET /posts/nearby/density`). Un type absent vaut 0.
+public struct NearbyDensityByType: Decodable, Sendable, Equatable, Hashable {
+    public let post: Int
+    public let reel: Int
+    public let story: Int
+
+    public init(post: Int = 0, reel: Int = 0, story: Int = 0) {
+        self.post = post
+        self.reel = reel
+        self.story = story
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case post = "POST"
+        case reel = "REEL"
+        case story = "STORY"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        post = try container.decodeIfPresent(Int.self, forKey: .post) ?? 0
+        reel = try container.decodeIfPresent(Int.self, forKey: .reel) ?? 0
+        story = try container.decodeIfPresent(Int.self, forKey: .story) ?? 0
+    }
+
+    public var counts: [PublicationKind: Int] {
+        [.post: post, .reel: reel, .story: story]
     }
 }
 
@@ -115,12 +179,23 @@ public struct NearbyPost: Decodable, Sendable, Identifiable {
     /// quantifié à 1° dessiné sans son cercle se lit comme une adresse.
     public let geoPrecision: DiscoverabilityPrecision?
 
+    /// D'où vient `geoPoint` (spec « ville des publications » § 1) : le LIEU donné par l'auteur (une épingle), ou la VILLE
+    /// d'origine (une zone, jamais une épingle). Absent ou inconnu vaut `place`, ce que tout serveur d'avant servait.
+    public let geoSource: PostGeoSource
+    /// Le nom de la ville d'origine, quand l'appareil de l'auteur l'a géocodée ; sert de libellé à la zone.
+    public let originCity: String?
+    /// Le pays de la ville d'origine (ISO à deux lettres).
+    public let originCountryCode: String?
+
     public var id: String { post.id }
 
     private enum CodingKeys: String, CodingKey {
         case distanceMeters
         case geoPoint
         case geoPrecision
+        case geoSource
+        case originCity
+        case originCountryCode
     }
 
     public init(from decoder: Decoder) throws {
@@ -135,6 +210,11 @@ public struct NearbyPost: Decodable, Sendable, Identifiable {
         geoPoint = Self.decodeTolerantly(NearbyGeoPoint.self, from: container, forKey: .geoPoint)
         geoPrecision = Self.decodeTolerantly(
             DiscoverabilityPrecision.self, from: container, forKey: .geoPrecision
+        )
+        geoSource = PostGeoSource(served: Self.decodeTolerantly(String.self, from: container, forKey: .geoSource))
+        originCity = PostOriginPosition.boundedCity(Self.decodeTolerantly(String.self, from: container, forKey: .originCity))
+        originCountryCode = PostOriginPosition.normalizedCountry(
+            Self.decodeTolerantly(String.self, from: container, forKey: .originCountryCode)
         )
     }
 
@@ -157,12 +237,18 @@ public struct NearbyPost: Decodable, Sendable, Identifiable {
         post: APIPost,
         distanceMeters: Double?,
         geoPoint: NearbyGeoPoint? = nil,
-        geoPrecision: DiscoverabilityPrecision? = nil
+        geoPrecision: DiscoverabilityPrecision? = nil,
+        geoSource: PostGeoSource = .place,
+        originCity: String? = nil,
+        originCountryCode: String? = nil
     ) {
         self.post = post
         self.distanceMeters = distanceMeters
         self.geoPoint = geoPoint
         self.geoPrecision = geoPrecision
+        self.geoSource = geoSource
+        self.originCity = PostOriginPosition.boundedCity(originCity)
+        self.originCountryCode = PostOriginPosition.normalizedCountry(originCountryCode)
     }
 }
 

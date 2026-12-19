@@ -28,9 +28,6 @@ nonisolated final class ComposerFaceEffects: @unchecked Sendable {
     /// La largeur de la sonde où le visage se cherche.
     static let probeWidth: CGFloat = 360
 
-    /// La force du lissage : celle de l'appel par défaut.
-    static var intensity: Float { VideoFilterConfig().skinSmoothingIntensity }
-
     private let renderer: CallFaceEffectsRenderer
     private let detector = VisionFaceLandmarkDetector()
     private let lock = NSLock()
@@ -47,20 +44,55 @@ nonisolated final class ComposerFaceEffects: @unchecked Sendable {
     }
 
     /// `image` reçoit l'effet ; `source`, de même géométrie, dit où est le visage.
-    /// Sans effet, rien n'est calculé.
-    func apply(_ effect: CallFaceEffect, to image: CIImage, probing source: CIImage, still: Bool) -> CIImage {
-        guard effect != .none, !image.extent.isInfinite, image.extent.width > 0, image.extent.height > 0 else {
+    /// Sans effet ni Teint naturel, rien n'est calculé. `rotation` : le quart
+    /// de tour (degrés horaires) qui redresse le visage d'une trame suivie —
+    /// l'aperçu d'un appareil couché (OPUS-14) ; une photo est déjà debout.
+    ///
+    /// OPUS-15 — Lissage de peau et Teint naturel suivent le réglage de peau
+    /// partagé avec l'appel, par la même retouche (`CallSkinRetoucher`) ; un
+    /// effet stylisé garde son rendu.
+    func apply(_ effect: CallFaceEffect, to image: CIImage, probing source: CIImage, still: Bool,
+               rotation: Int = 0,
+               setting: SkinRetouchSetting = SkinRetouchSettingStore.load(),
+               isConstrained: Bool = CallVideoDegradation.isDeviceConstrained()) -> CIImage {
+        let plan = effect.isStylized ? nil : SkinRetouchRule.plan(effect: effect, setting: setting, isConstrained: isConstrained)
+        guard effect.isStylized || plan != nil,
+              !image.extent.isInfinite, image.extent.width > 0, image.extent.height > 0 else {
             return image
         }
         let origine = image.extent.origin
         let debout = image.transformed(by: CGAffineTransform(translationX: -origine.x, y: -origine.y))
         guard let sonde = probe(for: source) else { return image }
-        let rendu = still
+        let remise = CGAffineTransform(translationX: origine.x, y: origine.y)
+        guard let plan else {
+            return stylize(effect, debout, probe: sonde, source: source, still: still, rotation: rotation,
+                           intensity: setting.smoothingIntensity).transformed(by: remise)
+        }
+        // Sans visage connu, l'image repart telle quelle, comme en appel.
+        return retouch(debout, plan: plan, probe: sonde, source: source, still: still,
+                       rotation: rotation)?.transformed(by: remise) ?? image
+    }
+
+    /// La retouche de peau de l'appel, sur une image debout d'origine zéro ;
+    /// `nil` quand aucun visage n'est connu.
+    private func retouch(_ debout: CIImage, plan: CallSkinRetouchPlan, probe sonde: CVPixelBuffer,
+                         source: CIImage, still: Bool, rotation: Int) -> CIImage? {
+        guard still else {
+            return renderer.retouch(debout, pixelBuffer: sonde, rotation: rotation, plan: plan,
+                                    isDegraded: !plan.usesFinePass)
+        }
+        let toile = CGRect(origin: .zero, size: debout.extent.size)
+        guard let visage = face(of: source, in: sonde, canvas: toile.size) else { return nil }
+        return CallSkinRetoucher.apply(plan, to: debout, face: visage, canvas: toile).cropped(to: toile)
+    }
+
+    private func stylize(_ effect: CallFaceEffect, _ debout: CIImage, probe sonde: CVPixelBuffer,
+                         source: CIImage, still: Bool, rotation: Int, intensity: Float) -> CIImage {
+        still
             ? renderer.render(effect, upright: debout, face: face(of: source, in: sonde, canvas: debout.extent.size),
-                              intensity: Self.intensity)
-            : renderer.render(effect, on: debout, pixelBuffer: sonde, rotation: 0, intensity: Self.intensity,
+                              intensity: intensity)
+            : renderer.render(effect, on: debout, pixelBuffer: sonde, rotation: rotation, intensity: intensity,
                               isDegraded: false)
-        return rendu.transformed(by: CGAffineTransform(translationX: origine.x, y: origine.y))
     }
 
     /// Le visage de la photo, cherché sur sa sonde UNE fois par image : la

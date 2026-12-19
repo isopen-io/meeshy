@@ -26,8 +26,18 @@ class StoryGestureDecisionsTest {
     }
 
     @Test fun `un appui tenu confirme garde la pause et ne navigue pas`() {
-        assertThat(up(ctx(hold = true), 100f, 400)).isEqualTo(StoryGestureAction.ConfirmLongPressPause)
-        assertThat(up(ctx(), 100f, 250)).isEqualTo(StoryGestureAction.None)
+        assertThat(up(ctx(hold = true), 100f, 600)).isEqualTo(StoryGestureAction.ConfirmLongPressPause)
+        assertThat(up(ctx(), 100f, 450)).isEqualTo(StoryGestureAction.None)
+    }
+
+    @Test fun `l'appui long demande 450 ms et tolere 24 dp`() {
+        assertThat(STORY_HOLD_MILLIS).isEqualTo(450L)
+        assertThat(StoryGestureDecisions.SLOP_DP).isEqualTo(24f)
+    }
+
+    @Test fun `un toucher de bord relache avant 450 ms navigue encore`() {
+        assertThat(up(ctx(), 100f, 250)).isEqualTo(StoryGestureAction.NavigatePrevious)
+        assertThat(up(ctx(), 900f, 449)).isEqualTo(StoryGestureAction.NavigateNext)
     }
 
     @Test fun `le toucher de reprise est consomme`() {

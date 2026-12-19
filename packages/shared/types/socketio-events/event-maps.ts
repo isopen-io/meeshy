@@ -11,9 +11,18 @@
 
 import type { E2EEServedEnvelope } from '../e2ee-directory.js';
 import type { E2EESignalAck, E2EESignalSocketPayload } from '../e2ee-signals.js';
+import type {
+  DeviceVerificationSend,
+  DeviceVerificationSendAck,
+  E2EEOwnDeviceEnrolledEventData,
+  E2EEOwnDeviceRetiredEventData,
+  ServedDeviceVerification,
+} from '../e2ee-device-trust.js';
 import type { AdminMetricsSubscribeAck, HostMetricsSample } from '../admin-ops.js';
 import type { ConversationEngagementSnapshot, PostEngagementSnapshot } from '../engagement-scale.js';
 import type { GameMissionsUpdatedEventData, GameUpdatedEventData } from '../game-sync.js';
+import type { GroupChallengeProgressedEventData } from '../game-group-challenge.js';
+import type { ProfileUpdatedEventData } from '../own-profile-sync.js';
 import type { ContentCaptureAck, ContentCaptureReportInput } from '../content-capture.js';
 // Import pour les événements sociaux (posts, stories, statuts, commentaires)
 import type {
@@ -56,6 +65,7 @@ import type {
 // La ligne de réaction persistée — ce que l'accusé de `reaction:add` porte.
 import type { ReactionData } from '../reaction.js';
 import type { PackInstallationUpdatedEventData, ProfileDecorUpdatedEventData } from './pack.js';
+import type { KernelStateEventData } from './kernel.js';
 import type { StickerLibraryUpdatedEventData } from './sticker.js';
 
 // Import pour les événements d'appels vidéo
@@ -82,6 +92,8 @@ import type {
   CallQualityAlertEvent,
   CallQualityFeedbackEvent,
   CallQualityReportEvent,
+  CallPeerReconnectedEvent,
+  CallPeerReconnectingEvent,
   CallReconnectedEvent,
   CallReconnectingEvent,
   CallRequestIceServersEvent,
@@ -98,6 +110,7 @@ import type {
   CallTranslationRequestEvent,
   CallTranslationRequestedEvent,
   CallTranslationResponseEvent,
+  CallSignalAck,
 } from '../video-call.js';
 import type {
   CallRecordingAck,
@@ -115,6 +128,7 @@ import type {
   CallMutedByModeratorEvent,
   CallParticipantInvitedEvent,
   CallInviteSettledEvent,
+  CallConversationChangedEvent,
   CallReactionEvent,
   CallReactionReceivedEvent,
 } from '../call-controls.js';
@@ -166,13 +180,23 @@ import type {
   FriendRequestCancelledEventData,
   FriendRequestNewEventData,
   FriendRequestRejectedEventData,
+  FriendRequestUpdatedEventData,
 } from './friend-request.js';
 import type { LinkMessageNewEventData } from './link.js';
 import type {
+  AffiliateReferralJoinedEventData,
+  CommunityLinkEntryEventData,
+  ShareLinkArrivalEventData,
+  TrackingLinkClickedEventData,
+} from './link-activity.js';
+import type {
+  RelationLevelLoweredEventData,
+  RelationSettingsChangedEventData,
   RelationLevelRaisedEventData,
   RelationRitualCompletedEventData,
   RelationRitualProgressEventData,
   RelationRitualStartedEventData,
+  UserBlockedByMeEventData,
 } from './relation.js';
 import type { BringRingEventData, BringStoppedEventData } from '../bring.js';
 import type {
@@ -193,13 +217,53 @@ import type {
   NowPlayingUpdatePayload,
 } from '../now-playing.js';
 import type {
+  BatteryAskAck,
+  BatteryAskAnswerAck,
+  BatteryAskAnswerPayload,
+  BatteryAskAnsweredEventData,
+  BatteryAskedEventData,
+  BatteryAskPayload,
+  BatteryChangedEventData,
+  BatteryClearedEventData,
+  BatteryPullAck,
+  BatteryPullPayload,
+  BatteryPullRequestedEventData,
+  BatteryReport,
+  BatteryReportAck,
+} from '../battery.js';
+import type { PhoneReachabilityChangedEventData, PhoneReachabilityClearedEventData } from '../phone-reachability.js';
+import type { InactivityAlertEventData, InactivityClearedEventData } from '../inactivity-check.js';
+import type { PhoneCallEndedEventData, PhoneCallStartedEventData } from '../phone-call.js';
+import type { LocalTimeClearedEventData, LocalTimeUpdatedEventData } from '../local-time.js';
+import type { SleepClearedEventData, SleepUpdatedEventData } from '../sleep.js';
+import type { UnwellClearedEventData, UnwellDeclaredEventData } from '../unwell.js';
+import type { CallAvailabilityClearedEventData, CallAvailabilityUpdatedEventData } from '../call-availability.js';
+import type { ActivityClearedEventData, ActivityUpdatedEventData } from '../activity.js';
+import type { MotionClearedEventData, MotionUpdatedEventData } from '../motion.js';
+import type { BloodDistanceClearedEventData, BloodDistanceUpdatedEventData } from '../blood-distance.js';
+import type { FallClearedEventData, FallDetectedEventData } from '../fall-detection.js';
+import type { SosAckReceivedEventData, SosEmergencyNumberDueEventData, SosEndedEventData, SosStartedEventData, SosUpdatedEventData } from '../sos.js';
+import type { PollClosedEventData, PollVotedEventData } from '../poll.js';
+import type { BloodMovedEventData, BloodProximityEventData } from '../blood-location.js';
+import type { ContactExchangeReceivedEventData } from '../contact-exchange.js';
+import type {
   SharedLocationAck,
   SharedLocationChangedEventData,
   SharedLocationEndedEventData,
+  SharedLocationOwnChangedEventData,
+  SharedLocationRequestedEventData,
   SharedLocationStartPayload,
   SharedLocationStopAck,
   SharedLocationUpdatePayload,
 } from '../shared-location.js';
+import type {
+  LocationAskAck,
+  LocationAskAnswerAck,
+  LocationAskAnswerPayload,
+  LocationAskAnsweredEventData,
+  LocationAskedEventData,
+  LocationAskPayload,
+} from '../location-ask.js';
 import type {
   TogetherEndedEventData,
   TogetherInviteAck,
@@ -259,6 +323,15 @@ import type {
   ParticipantRoleUpdatedEventData,
 } from './participant.js';
 import type {
+  CommunityDeletedEventData,
+  CommunityJoinRequestedEventData,
+  CommunityJoinRequestDecidedEventData,
+  CommunityMemberJoinedEventData,
+  CommunityMemberLeftEventData,
+  CommunityMemberRoleUpdatedEventData,
+  CommunityUpdatedEventData,
+} from './community.js';
+import type {
   UserPreferencesCommunityReorderedEventData,
   UserPreferencesReorderedEventData,
   UserPreferencesUpdatedEventData,
@@ -292,7 +365,7 @@ import type {
   MessageTranslationSharedEventData,
   TranslationEvent,
 } from './translation.js';
-import type { UserUpdatedEventData } from './user.js';
+import type { UserIdentityUpdatedEventData, UserProfileChangedEventData, UserUpdatedEventData } from './user.js';
 
 // Événements du serveur vers le client
 export interface ServerToClientEvents {
@@ -320,6 +393,7 @@ export interface ServerToClientEvents {
   [SERVER_EVENTS.ENGAGEMENT_POST_UPDATED]: (data: PostEngagementSnapshot) => void;
   [SERVER_EVENTS.GAME_UPDATED]: (data: GameUpdatedEventData) => void;
   [SERVER_EVENTS.GAME_MISSIONS_UPDATED]: (data: GameMissionsUpdatedEventData) => void;
+  [SERVER_EVENTS.GROUP_CHALLENGE_PROGRESSED]: (data: GroupChallengeProgressedEventData) => void;
   [SERVER_EVENTS.USER_STATUS]: (data: UserStatusEvent) => void;
   [SERVER_EVENTS.PRESENCE_SNAPSHOT]: (data: PresenceSnapshotEventData) => void;
   [SERVER_EVENTS.CONVERSATION_JOINED]: (data: ConversationParticipationEventData) => void;
@@ -330,6 +404,12 @@ export interface ServerToClientEvents {
   [SERVER_EVENTS.AUTH_SESSION_REVOKED]: (data: AuthSessionRevokedEventData) => void;
   /** L'enveloppe libsignal de CET appareil (#3706), vers `ROOMS.device`. */
   [SERVER_EVENTS.E2EE_ENVELOPE]: (data: E2EEServedEnvelope) => void;
+  /** Un message de comparaison pour CETTE génération (#19156), vers `ROOMS.device`. */
+  [SERVER_EVENTS.E2EE_VERIFICATION]: (data: ServedDeviceVerification) => void;
+  /** Un appareil a rejoint mon compte (ou y revient), vers mes autres appareils capables (#19156). */
+  [SERVER_EVENTS.E2EE_OWN_DEVICE_ENROLLED]: (data: E2EEOwnDeviceEnrolledEventData) => void;
+  /** Une génération de mon compte a été retirée, vers mes autres appareils capables (#19156). */
+  [SERVER_EVENTS.E2EE_OWN_DEVICE_RETIRED]: (data: E2EEOwnDeviceRetiredEventData) => void;
   [SERVER_EVENTS.ERROR]: (data: ErrorEventData) => void;
   [SERVER_EVENTS.CONVERSATION_STATS]: (data: ConversationStatsEventData) => void;
   [SERVER_EVENTS.CONVERSATION_UNREAD_UPDATED]: (data: ConversationUnreadUpdatedEventData) => void;
@@ -359,10 +439,13 @@ export interface ServerToClientEvents {
   [SERVER_EVENTS.CALL_RECORDING_STARTED]: (data: CallRecordingStartedEvent) => void;
   [SERVER_EVENTS.CALL_RECORDING_STOPPED]: (data: CallRecordingStoppedEvent) => void;
   [SERVER_EVENTS.CALL_PARTICIPANT_INVITED]: (data: CallParticipantInvitedEvent) => void;
+  [SERVER_EVENTS.CALL_CONVERSATION_CHANGED]: (data: CallConversationChangedEvent) => void;
   [SERVER_EVENTS.CALL_INVITE_DECLINED]: (data: CallInviteSettledEvent) => void;
   [SERVER_EVENTS.CALL_INVITE_EXPIRED]: (data: CallInviteSettledEvent) => void;
   [SERVER_EVENTS.CALL_MUTED_BY_MODERATOR]: (data: CallMutedByModeratorEvent) => void;
   [SERVER_EVENTS.CALL_REACTION_RECEIVED]: (data: CallReactionReceivedEvent) => void;
+  [SERVER_EVENTS.CALL_PEER_RECONNECTING]: (data: CallPeerReconnectingEvent) => void;
+  [SERVER_EVENTS.CALL_PEER_RECONNECTED]: (data: CallPeerReconnectedEvent) => void;
   [SERVER_EVENTS.CALL_FRAME_SELECTED]: (data: CallLiveFrameSelectedEvent) => void;
   [SERVER_EVENTS.CALL_PREVIEW_REQUESTED]: (data: CallPreviewRequestedEvent) => void;
   [SERVER_EVENTS.CALL_PREVIEW_SIGNAL]: (data: CallSignalEvent) => void;
@@ -371,7 +454,12 @@ export interface ServerToClientEvents {
   [SERVER_EVENTS.FRIEND_REQUEST_NEW]: (data: FriendRequestNewEventData) => void;
   [SERVER_EVENTS.FRIEND_REQUEST_ACCEPTED]: (data: FriendRequestAcceptedEventData) => void;
   [SERVER_EVENTS.FRIEND_REQUEST_REJECTED]: (data: FriendRequestRejectedEventData) => void;
+  [SERVER_EVENTS.FRIEND_REQUEST_UPDATED]: (data: FriendRequestUpdatedEventData) => void;
   [SERVER_EVENTS.RELATION_LEVEL_RAISED]: (data: RelationLevelRaisedEventData) => void;
+  [SERVER_EVENTS.RELATION_LEVEL_LOWERED]: (data: RelationLevelLoweredEventData) => void;
+  [SERVER_EVENTS.RELATION_SETTINGS_CHANGED]: (data: RelationSettingsChangedEventData) => void;
+  [SERVER_EVENTS.USER_BLOCKED_BY_ME]: (data: UserBlockedByMeEventData) => void;
+  [SERVER_EVENTS.USER_UNBLOCKED_BY_ME]: (data: UserBlockedByMeEventData) => void;
   [SERVER_EVENTS.RELATION_RITUAL_STARTED]: (data: RelationRitualStartedEventData) => void;
   [SERVER_EVENTS.RELATION_RITUAL_PROGRESS]: (data: RelationRitualProgressEventData) => void;
   [SERVER_EVENTS.RELATION_RITUAL_COMPLETED]: (data: RelationRitualCompletedEventData) => void;
@@ -382,8 +470,53 @@ export interface ServerToClientEvents {
   [SERVER_EVENTS.TALKIE_ENDED]: (data: TalkieEndedEventData) => void;
   [SERVER_EVENTS.NOW_PLAYING_CHANGED]: (data: NowPlayingChangedEventData) => void;
   [SERVER_EVENTS.NOW_PLAYING_CLEARED]: (data: NowPlayingClearedEventData) => void;
+  [SERVER_EVENTS.BATTERY_CHANGED]: (data: BatteryChangedEventData) => void;
+  [SERVER_EVENTS.BATTERY_CLEARED]: (data: BatteryClearedEventData) => void;
+  [SERVER_EVENTS.BATTERY_PULL_REQUESTED]: (data: BatteryPullRequestedEventData) => void;
+  [SERVER_EVENTS.BATTERY_ASKED]: (data: BatteryAskedEventData) => void;
+  [SERVER_EVENTS.BATTERY_ASK_ANSWERED]: (data: BatteryAskAnsweredEventData) => void;
+  [SERVER_EVENTS.TRACKING_LINK_CLICKED]: (data: TrackingLinkClickedEventData) => void;
+  [SERVER_EVENTS.SHARE_LINK_ARRIVAL]: (data: ShareLinkArrivalEventData) => void;
+  [SERVER_EVENTS.COMMUNITY_LINK_ENTRY]: (data: CommunityLinkEntryEventData) => void;
+  [SERVER_EVENTS.AFFILIATE_REFERRAL_JOINED]: (data: AffiliateReferralJoinedEventData) => void;
+  [SERVER_EVENTS.PHONE_UNREACHABLE]: (data: PhoneReachabilityChangedEventData) => void;
+  [SERVER_EVENTS.PHONE_REACHABLE]: (data: PhoneReachabilityClearedEventData) => void;
+  [SERVER_EVENTS.INACTIVITY_ALERT]: (data: InactivityAlertEventData) => void;
+  [SERVER_EVENTS.INACTIVITY_CLEARED]: (data: InactivityClearedEventData) => void;
+  [SERVER_EVENTS.PHONE_CALL_STARTED]: (data: PhoneCallStartedEventData) => void;
+  [SERVER_EVENTS.PHONE_CALL_ENDED]: (data: PhoneCallEndedEventData) => void;
+  [SERVER_EVENTS.LOCAL_TIME_UPDATED]: (data: LocalTimeUpdatedEventData) => void;
+  [SERVER_EVENTS.LOCAL_TIME_CLEARED]: (data: LocalTimeClearedEventData) => void;
+  [SERVER_EVENTS.SLEEP_UPDATED]: (data: SleepUpdatedEventData) => void;
+  [SERVER_EVENTS.SLEEP_CLEARED]: (data: SleepClearedEventData) => void;
+  [SERVER_EVENTS.UNWELL_DECLARED]: (data: UnwellDeclaredEventData) => void;
+  [SERVER_EVENTS.UNWELL_CLEARED]: (data: UnwellClearedEventData) => void;
+  [SERVER_EVENTS.CALL_AVAILABILITY_UPDATED]: (data: CallAvailabilityUpdatedEventData) => void;
+  [SERVER_EVENTS.CALL_AVAILABILITY_CLEARED]: (data: CallAvailabilityClearedEventData) => void;
+  [SERVER_EVENTS.ACTIVITY_UPDATED]: (data: ActivityUpdatedEventData) => void;
+  [SERVER_EVENTS.ACTIVITY_CLEARED]: (data: ActivityClearedEventData) => void;
+  [SERVER_EVENTS.MOTION_UPDATED]: (data: MotionUpdatedEventData) => void;
+  [SERVER_EVENTS.MOTION_CLEARED]: (data: MotionClearedEventData) => void;
+  [SERVER_EVENTS.BLOOD_DISTANCE_UPDATED]: (data: BloodDistanceUpdatedEventData) => void;
+  [SERVER_EVENTS.BLOOD_DISTANCE_CLEARED]: (data: BloodDistanceClearedEventData) => void;
+  [SERVER_EVENTS.FALL_DETECTED]: (data: FallDetectedEventData) => void;
+  [SERVER_EVENTS.FALL_CLEARED]: (data: FallClearedEventData) => void;
+  [SERVER_EVENTS.SOS_STARTED]: (data: SosStartedEventData) => void;
+  [SERVER_EVENTS.SOS_UPDATED]: (data: SosUpdatedEventData) => void;
+  [SERVER_EVENTS.SOS_ENDED]: (data: SosEndedEventData) => void;
+  [SERVER_EVENTS.SOS_ACK_RECEIVED]: (data: SosAckReceivedEventData) => void;
+  [SERVER_EVENTS.SOS_EMERGENCY_NUMBER_DUE]: (data: SosEmergencyNumberDueEventData) => void;
+  [SERVER_EVENTS.POLL_VOTED]: (data: PollVotedEventData) => void;
+  [SERVER_EVENTS.POLL_CLOSED]: (data: PollClosedEventData) => void;
   [SERVER_EVENTS.SHARED_LOCATION_CHANGED]: (data: SharedLocationChangedEventData) => void;
   [SERVER_EVENTS.SHARED_LOCATION_ENDED]: (data: SharedLocationEndedEventData) => void;
+  [SERVER_EVENTS.SHARED_LOCATION_OWN_CHANGED]: (data: SharedLocationOwnChangedEventData) => void;
+  [SERVER_EVENTS.SHARED_LOCATION_REQUESTED]: (data: SharedLocationRequestedEventData) => void;
+  [SERVER_EVENTS.LOCATION_ASKED]: (data: LocationAskedEventData) => void;
+  [SERVER_EVENTS.LOCATION_ASK_ANSWERED]: (data: LocationAskAnsweredEventData) => void;
+  [SERVER_EVENTS.CONTACT_EXCHANGE_RECEIVED]: (data: ContactExchangeReceivedEventData) => void;
+  [SERVER_EVENTS.BLOOD_PROXIMITY]: (data: BloodProximityEventData) => void;
+  [SERVER_EVENTS.BLOOD_MOVED]: (data: BloodMovedEventData) => void;
   [SERVER_EVENTS.TOGETHER_INVITED]: (data: TogetherInvitedEventData) => void;
   [SERVER_EVENTS.TOGETHER_STARTED]: (data: TogetherStartedEventData) => void;
   [SERVER_EVENTS.TOGETHER_SYNCED]: (data: TogetherSyncedEventData) => void;
@@ -468,15 +601,30 @@ export interface ServerToClientEvents {
     data: UserPreferencesCommunityReorderedEventData
   ) => void;
 
+  // Communautés (#16857)
+  [SERVER_EVENTS.COMMUNITY_UPDATED]: (data: CommunityUpdatedEventData) => void;
+  [SERVER_EVENTS.COMMUNITY_MEMBER_JOINED]: (data: CommunityMemberJoinedEventData) => void;
+  [SERVER_EVENTS.COMMUNITY_MEMBER_LEFT]: (data: CommunityMemberLeftEventData) => void;
+  [SERVER_EVENTS.COMMUNITY_MEMBER_ROLE_UPDATED]: (data: CommunityMemberRoleUpdatedEventData) => void;
+  [SERVER_EVENTS.COMMUNITY_DELETED]: (data: CommunityDeletedEventData) => void;
+  [SERVER_EVENTS.COMMUNITY_JOIN_REQUESTED]: (data: CommunityJoinRequestedEventData) => void;
+  [SERVER_EVENTS.COMMUNITY_JOIN_REQUEST_DECIDED]: (data: CommunityJoinRequestDecidedEventData) => void;
+
   // Packs
   [SERVER_EVENTS.PACK_INSTALLATION_UPDATED]: (data: PackInstallationUpdatedEventData) => void;
   [SERVER_EVENTS.PROFILE_DECOR_UPDATED]: (data: ProfileDecorUpdatedEventData) => void;
+  [SERVER_EVENTS.KERNEL_STATE]: (data: KernelStateEventData) => void;
+
+  // Mon profil (#18924) — sur `user:<moi>` seulement
+  [SERVER_EVENTS.PROFILE_UPDATED]: (data: ProfileUpdatedEventData) => void;
 
   // Mes stickers (#16515)
   [SERVER_EVENTS.STICKER_LIBRARY_UPDATED]: (data: StickerLibraryUpdatedEventData) => void;
 
   // User Profile
   [SERVER_EVENTS.USER_UPDATED]: (data: UserUpdatedEventData) => void;
+  [SERVER_EVENTS.USER_PROFILE_CHANGED]: (data: UserProfileChangedEventData) => void;
+  [SERVER_EVENTS.USER_IDENTITY_UPDATED]: (data: UserIdentityUpdatedEventData) => void;
 
   // Conversation Categories
   [SERVER_EVENTS.CATEGORY_CREATED]: (data: CategoryCreatedEventData) => void;
@@ -551,15 +699,22 @@ export interface ClientToServerEvents {
   [CLIENT_EVENTS.MESSAGE_DELETE]: (data: MessageDeleteData, callback?: (response: SocketIOResponse) => void) => void;
   [CLIENT_EVENTS.MESSAGE_CAPTURE_DETECTED]: (data: ContentCaptureReportInput, callback?: (response: ContentCaptureAck) => void) => void;
   [CLIENT_EVENTS.E2EE_SEND_SIGNAL]: (data: E2EESignalSocketPayload, callback?: (response: E2EESignalAck) => void) => void;
+  [CLIENT_EVENTS.E2EE_SEND_VERIFICATION]: (data: DeviceVerificationSend, callback?: (response: DeviceVerificationSendAck) => void) => void;
   [CLIENT_EVENTS.TALKIE_START]: (data: TalkieStartPayload, callback?: (response: TalkieStartAck) => void) => void;
   [CLIENT_EVENTS.TALKIE_SEND_CHUNK]: (data: TalkieChunkPayload) => void;
   [CLIENT_EVENTS.TALKIE_END]: (data: TalkieEndPayload) => void;
   [CLIENT_EVENTS.TALKIE_JOIN]: (data: TalkieJoinPayload) => void;
   [CLIENT_EVENTS.NOW_PLAYING_UPDATE]: (data: NowPlayingUpdatePayload, callback?: (response: NowPlayingAck) => void) => void;
   [CLIENT_EVENTS.NOW_PLAYING_CLEAR]: (data: Record<string, never>, callback?: (response: NowPlayingClearAck) => void) => void;
+  [CLIENT_EVENTS.BATTERY_REPORT]: (data: BatteryReport, callback?: (response: BatteryReportAck) => void) => void;
+  [CLIENT_EVENTS.BATTERY_PULL]: (data: BatteryPullPayload, callback?: (response: BatteryPullAck) => void) => void;
+  [CLIENT_EVENTS.BATTERY_ASK]: (data: BatteryAskPayload, callback?: (response: BatteryAskAck) => void) => void;
+  [CLIENT_EVENTS.BATTERY_ASK_ANSWER]: (data: BatteryAskAnswerPayload, callback?: (response: BatteryAskAnswerAck) => void) => void;
   [CLIENT_EVENTS.SHARED_LOCATION_START]: (data: SharedLocationStartPayload, callback?: (response: SharedLocationAck) => void) => void;
   [CLIENT_EVENTS.SHARED_LOCATION_UPDATE]: (data: SharedLocationUpdatePayload, callback?: (response: SharedLocationAck) => void) => void;
   [CLIENT_EVENTS.SHARED_LOCATION_STOP]: (data: Record<string, never>, callback?: (response: SharedLocationStopAck) => void) => void;
+  [CLIENT_EVENTS.LOCATION_ASK]: (data: LocationAskPayload, callback?: (response: LocationAskAck) => void) => void;
+  [CLIENT_EVENTS.LOCATION_ASK_ANSWER]: (data: LocationAskAnswerPayload, callback?: (response: LocationAskAnswerAck) => void) => void;
   [CLIENT_EVENTS.TOGETHER_INVITE]: (data: TogetherInvitePayload, callback?: (response: TogetherInviteAck) => void) => void;
   [CLIENT_EVENTS.TOGETHER_JOIN]: (data: TogetherSessionPayload, callback?: (response: TogetherJoinAck) => void) => void;
   [CLIENT_EVENTS.TOGETHER_SYNC]: (data: TogetherSyncPayload, callback?: (response: TogetherSyncAck) => void) => void;
@@ -654,7 +809,7 @@ export interface ClientToServerEvents {
   [CLIENT_EVENTS.CALL_INITIATE]: (data: CallInitiateEvent, ack?: (response: CallInitiateAck) => void) => void;
   [CLIENT_EVENTS.CALL_JOIN]: (data: CallJoinEvent, ack?: (response: CallJoinAck) => void) => void;
   [CLIENT_EVENTS.CALL_LEAVE]: (data: { callId: string }) => void;
-  [CLIENT_EVENTS.CALL_SIGNAL]: (data: CallSignalEvent, ack?: (response: { success: boolean }) => void) => void;
+  [CLIENT_EVENTS.CALL_SIGNAL]: (data: CallSignalEvent, ack?: (response: CallSignalAck) => void) => void;
   [CLIENT_EVENTS.CALL_TOGGLE_AUDIO]: (data: CallMediaToggleClientEvent) => void;
   [CLIENT_EVENTS.CALL_TOGGLE_VIDEO]: (data: CallMediaToggleClientEvent) => void;
   [CLIENT_EVENTS.CALL_TOGGLE_SCREEN]: (data: CallMediaToggleClientEvent) => void;

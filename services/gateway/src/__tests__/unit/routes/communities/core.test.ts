@@ -21,6 +21,7 @@ jest.mock('../../../../utils/logger-enhanced', () => ({
 jest.mock('../../../../utils/sanitize', () => ({
   SecuritySanitizer: {
     sanitizeText: jest.fn((text: string) => text),
+    sanitizePlainText: jest.fn((text: string) => text),
   },
 }));
 
@@ -53,6 +54,9 @@ const mockCommunity = {
 
 function makePrisma(overrides: Record<string, any> = {}) {
   return {
+    messageAttachment: {
+      findFirst: jest.fn<any>().mockResolvedValue(null),
+    },
     community: {
       findUnique: jest.fn<any>().mockResolvedValue(null),
       findFirst: jest.fn<any>().mockResolvedValue(null),
@@ -228,7 +232,7 @@ describe('GET /communities/:id — not found', () => {
 });
 
 describe('GET /communities/:id — private community, no access', () => {
-  it('returns 403 when user is not a member of private community', async () => {
+  it('returns 404 when user is not a member of private community', async () => {
     const prisma = makePrisma();
     prisma.community.findFirst = jest.fn<any>().mockResolvedValue({
       ...mockCommunity,
@@ -238,7 +242,7 @@ describe('GET /communities/:id — private community, no access', () => {
     });
     const { app } = await buildApp({ prisma });
     const res = await app.inject({ method: 'GET', url: `/communities/${COMMUNITY_ID}` });
-    expect(res.statusCode).toBe(403);
+    expect(res.statusCode).toBe(404);
     await app.close();
   });
 });
@@ -323,14 +327,14 @@ describe('GET /communities/:id/conversations — community not found', () => {
 });
 
 describe('GET /communities/:id/conversations — no access to private community', () => {
-  it('returns 403 when user is not a member', async () => {
+  it('returns 404 when user is not a member', async () => {
     const prisma = makePrisma();
     prisma.community.findFirst = jest.fn<any>().mockResolvedValue({
       id: COMMUNITY_ID, createdBy: 'other-user', isPrivate: true, members: [],
     });
     const { app } = await buildApp({ prisma });
     const res = await app.inject({ method: 'GET', url: `/communities/${COMMUNITY_ID}/conversations` });
-    expect(res.statusCode).toBe(403);
+    expect(res.statusCode).toBe(404);
     await app.close();
   });
 });
@@ -433,12 +437,46 @@ describe('POST /communities — avatar (#16788)', () => {
     const prisma = makePrisma();
     prisma.community.findUnique = jest.fn<any>().mockResolvedValue(null);
     prisma.community.create = jest.fn<any>().mockResolvedValue(mockCommunity);
+    prisma.messageAttachment.findFirst = jest.fn<any>().mockResolvedValue({ id: 'att-own' });
     const { app } = await buildApp({ prisma });
     const res = await app.inject({
       method: 'POST', url: '/communities',
       payload: { name: 'My Community', isPrivate: false, avatar: '2026/11/65f0c0ffee/community_avatar.webp' },
     });
     expect(res.statusCode).toBe(201);
+    expect(prisma.messageAttachment.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({ where: expect.objectContaining({ uploadedBy: USER_ID }) }),
+    );
+    await app.close();
+  });
+
+  it("refuse le fichier d'un autre en 400 IDENTITY_IMAGE_NOT_OWNED sans rien créer (#16811)", async () => {
+    const prisma = makePrisma();
+    prisma.community.findUnique = jest.fn<any>().mockResolvedValue(null);
+    prisma.community.create = jest.fn<any>().mockResolvedValue(mockCommunity);
+    const { app } = await buildApp({ prisma });
+    const res = await app.inject({
+      method: 'POST', url: '/communities',
+      payload: { name: 'My Community', isPrivate: false, avatar: '2026/11/usr-autre/photo_privee.jpg' },
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().code).toBe('IDENTITY_IMAGE_NOT_OWNED');
+    expect(prisma.community.create).not.toHaveBeenCalled();
+    await app.close();
+  });
+
+  it("refuse un avatar servi par un hôte tiers en 400 IDENTITY_IMAGE_NOT_OWNED sans rien créer (#16809)", async () => {
+    const prisma = makePrisma();
+    prisma.community.findUnique = jest.fn<any>().mockResolvedValue(null);
+    prisma.community.create = jest.fn<any>().mockResolvedValue(mockCommunity);
+    const { app } = await buildApp({ prisma });
+    const res = await app.inject({
+      method: 'POST', url: '/communities',
+      payload: { name: 'My Community', isPrivate: false, avatar: 'https://tracker.example/pixel.png' },
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().code).toBe('IDENTITY_IMAGE_NOT_OWNED');
+    expect(prisma.community.create).not.toHaveBeenCalled();
     await app.close();
   });
 

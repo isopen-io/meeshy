@@ -15,7 +15,10 @@ import type { SessionLoginMethod } from '@meeshy/shared/utils/client-session';
 import { RequestContext } from './GeoIPService';
 import { adoptionDeadlineOf, openingExpiry } from './auth/session-adoption';
 import { retireDevicesAfterSessionEnd, type SessionEndScope } from './e2ee/device-retirement';
-import { retirePushToTalkTokensAfterSessionEnd } from './talkie/pushToTalkTokens';
+import { retirePushTokensAfterSessionEnd } from './pushTokenSessions';
+import { planSessionLimit, type ConnectedSessions } from './auth/session-eviction';
+import { SessionLimitReachedError } from '../errors/custom-errors';
+import { disconnectSession, type DisconnectSessionIO } from '../socketio/disconnectSession';
 import { enhancedLogger } from '../utils/logger-enhanced.js';
 
 const logger = enhancedLogger.child({ module: 'SessionService' });
@@ -28,6 +31,16 @@ const MAX_SESSIONS_PER_USER = parseInt(process.env.MAX_SESSIONS_PER_USER || '10'
 
 // Module-level prisma reference (initialized via initSessionService)
 let prisma: PrismaClient;
+
+type SessionConnectionsReader = (userId: string) => Promise<ConnectedSessions>;
+
+let readSessionConnections: SessionConnectionsReader | null = null;
+let evictedSessionsIO: DisconnectSessionIO | null = null;
+
+export function setSessionConnectionsReader(reader: SessionConnectionsReader | null, io: DisconnectSessionIO | null = null): void {
+  readSessionConnections = reader;
+  evictedSessionsIO = io;
+}
 
 /**
  * MongoDB filter for active sessions (invalidatedAt is null or field doesn't exist)
@@ -43,13 +56,14 @@ const ACTIVE_SESSION_FILTER = {
 };
 
 /**
- * #12543 — l'appareil chiffré qu'une session avait enrôlé ne lui survit pas ; #17142 — son jeton
- * PushToTalk non plus (il réveillerait l'appareil pour un compte qui n'y est plus connecté).
+ * #12543 — l'appareil chiffré qu'une session avait enrôlé ne lui survit pas ; #17142 / #9616 — ses jetons
+ * push (apns, fcm, voip, PushToTalk) non plus : ils réveilleraient l'appareil, aperçus compris, pour un
+ * compte qui n'y est plus connecté.
  */
 async function retireEncryptedDevices(db: PrismaClient, scope: SessionEndScope): Promise<void> {
   await Promise.all([
     retireDevicesAfterSessionEnd(db, scope, (error) => logger.warn('e2ee devices not retired at session end; the sweep will', { error })),
-    retirePushToTalkTokensAfterSessionEnd(db, scope, (error) => logger.warn('PushToTalk tokens not retired at session end; the wake gate will', { error })),
+    retirePushTokensAfterSessionEnd(db, scope, (error) => logger.warn('push tokens not retired at session end; the send gate will', { error })),
   ]);
 }
 
@@ -137,7 +151,9 @@ export function generateSessionToken(): string {
  * - Android App: "Meeshy-Android/1.0.0" (future)
  * - Web App: Standard browser User-Agent (Safari, Chrome, etc.)
  */
-function getSessionExpiryDays(deviceInfo: RequestContext['deviceInfo']): number {
+function getSessionExpiryDays(
+  deviceInfo: { readonly rawUserAgent?: string | null; readonly type?: string | null } | null | undefined
+): number {
   const userAgent = deviceInfo?.rawUserAgent || '';
 
   // Check if it's a native mobile app (iOS/Android)
@@ -155,6 +171,23 @@ function getSessionExpiryDays(deviceInfo: RequestContext['deviceInfo']): number 
   // Default for desktop/browser
   logger.debug('Desktop/browser session', { expiryDays: SESSION_EXPIRY_DESKTOP_DAYS });
   return SESSION_EXPIRY_DESKTOP_DAYS;
+}
+
+/**
+ * #23996 — la durée de la CLASSE d'une session déjà ouverte, lue sur sa ligne :
+ * confiance, sinon la loi de naissance (`getSessionExpiryDays`) rejouée sur le
+ * `userAgent` et le `deviceType` que la ligne a gardés. Jamais sur la requête
+ * en cours : la classe est celle de l'ouverture.
+ */
+export type SessionClassRow = {
+  readonly isTrusted?: boolean | null;
+  readonly userAgent?: string | null;
+  readonly deviceType?: string | null;
+};
+
+export function sessionLifetimeDays(session: SessionClassRow): number {
+  if (session.isTrusted === true) return SESSION_EXPIRY_TRUSTED_DAYS;
+  return getSessionExpiryDays({ rawUserAgent: session.userAgent, type: session.deviceType });
 }
 
 /**
@@ -219,7 +252,7 @@ export async function createSession(input: CreateSessionInput): Promise<SessionD
   });
 
   // Enforce session limit - remove oldest sessions if over limit
-  await enforceSessionLimit(userId);
+  await enforceSessionLimit(userId, session.id);
 
   return { ...mapSessionToData(session, true), ...adoptionDeadlineOf(session) };
 }
@@ -335,7 +368,8 @@ export async function invalidateSession(
     });
     if (count > 0) await retireEncryptedDevices(db, { sessionId });
     return count > 0;
-  } catch {
+  } catch (error: unknown) {
+    logger.error('session not invalidated', { sessionId, reason, error });
     return false;
   }
 }
@@ -643,26 +677,39 @@ export async function extendSessionExpiry(token: string, days?: number): Promise
 // JWT à sa session par le claim `sid` (`services/auth/session-jwt.ts`,
 // #4213/#4264) plutôt que par un `refreshToken` séparé.
 
-/**
- * Enforce maximum sessions per user
- */
-async function enforceSessionLimit(userId: string): Promise<void> {
+async function enforceSessionLimit(userId: string, newcomerId: string): Promise<void> {
   const db = getPrisma();
   const sessions = await db.userSession.findMany({
     where: {
       userId,
       isValid: true,
+      expiresAt: { gt: new Date() },
       ...ACTIVE_SESSION_FILTER,
     },
     orderBy: { lastActivityAt: 'asc' },
   });
+  if (sessions.length <= MAX_SESSIONS_PER_USER) return;
 
-  if (sessions.length > MAX_SESSIONS_PER_USER) {
-    const sessionsToRemove = sessions.slice(0, sessions.length - MAX_SESSIONS_PER_USER);
-
-    for (const session of sessionsToRemove) {
-      await invalidateSession(session.id, 'session_limit_exceeded');
-    }
+  const connected: ConnectedSessions = readSessionConnections ? await readSessionConnections(userId) : { kind: 'unknown' };
+  const plan = planSessionLimit({ sessions, newcomerId, connected, max: MAX_SESSIONS_PER_USER });
+  if (plan.kind === 'refuse') {
+    await db.userSession.deleteMany({ where: { id: newcomerId } });
+    logger.warn('session refused: every session of the account is connected or unknown', { userId, sessions: sessions.length });
+    throw new SessionLimitReachedError(MAX_SESSIONS_PER_USER);
+  }
+  if (plan.kind === 'evict') {
+    await Promise.all(
+      plan.sessions.map(async (session) => {
+        await invalidateSession(session.id, 'session_limit_exceeded');
+        void disconnectSession({
+          io: evictedSessionsIO,
+          userId,
+          sessionId: session.id,
+          reason: 'user_revoke',
+          onError: (error) => logger.warn('evicted session socket not cut; its next reconnection will be refused', { error }),
+        }).catch((error) => logger.warn('disconnectSession rejected unexpectedly for an evicted session', { error }));
+      }),
+    );
   }
 }
 

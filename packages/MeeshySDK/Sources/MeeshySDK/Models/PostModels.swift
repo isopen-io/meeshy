@@ -4,9 +4,9 @@ import Foundation
 
 public struct APIAuthor: Codable, Sendable, ProfileDecorWearer {
     public let id: String
-    public let username: String?
-    public let displayName: String?
-    public let avatar: String?
+    public internal(set) var username: String?
+    public internal(set) var displayName: String?
+    public internal(set) var avatar: String?
 
     /// Présence auteur — servie UNIQUEMENT par le chemin stories du gateway
     /// (`storyAuthorSelect` : feed complet + projection tray) pour que
@@ -17,7 +17,10 @@ public struct APIAuthor: Codable, Sendable, ProfileDecorWearer {
     public let lastActiveAt: Date?
     /// Le contour d'avatar équipé (#10945), servi avec la personne. Additif et tolérant : absent
     /// (ancien serveur, aucun contour) ⇒ `nil` ; illisible ⇒ aucun contour (`avatarRing == nil`).
-    public let profileDecor: ServedProfileDecor?
+    public internal(set) var profileDecor: ServedProfileDecor?
+    /// La version de l'identité du compte (#23242). Le fil et les commentaires servis à un client qui annonce leur
+    /// capacité retirent le reste d'une personne connue (#23294) : `SurfaceIdentityHydrator` le complète.
+    public var identityVersion: String? = nil
 
     public var name: String { displayName ?? username ?? "Anonymous" }
 
@@ -108,7 +111,7 @@ public struct APIRepostOf: Codable, Sendable {
     public let audioUrl: String?
     public let moodEmoji: String?
     public let originalRepostOfId: String?
-    public let author: APIAuthor
+    public internal(set) var author: APIAuthor
     public let media: [APIPostMedia]?
     public let createdAt: Date
     public let likeCount: Int?
@@ -136,6 +139,9 @@ public struct APIRepostOf: Codable, Sendable {
     /// republication d'un contenu fermé l'est aussi (`APIPost.commentsClosed`).
     /// `nil` d'un serveur antérieur : ouvert.
     public var commentsDisabled: Bool? = nil
+    /// La publication SOURCE est elle-même la copie d'une source éphémère
+    /// (`APIPost.copiesEphemeralSource`). `nil` d'un serveur antérieur : non.
+    public var copiesEphemeralSource: Bool? = nil
 }
 
 public struct APIPostComment: Decodable, Sendable {
@@ -148,8 +154,10 @@ public struct APIPostComment: Decodable, Sendable {
     public let replyCount: Int?
     public let effectFlags: Int?
     public let createdAt: Date
-    public let author: APIAuthor
+    public internal(set) var author: APIAuthor
     public let currentUserReactions: [String]?
+    /// Le compte de réactions par emoji (#24713). `nil` d'un serveur antérieur.
+    public var reactionSummary: [String: Int]? = nil
     /// Média unique attaché au commentaire (image/vidéo/audio). Réutilise le modèle
     /// `APIPostMedia` (mêmes champs Prisme : transcription/translations). Un commentaire
     /// ne porte qu'un seul média ; le tableau reste pour parité avec les posts.
@@ -172,6 +180,16 @@ public struct APIPostComment: Decodable, Sendable {
     /// lues, la hissée d'abord.
     public var trackingLinks: [TrackedLink]? = nil
     var metadata: TrackingLinksMetadata? = nil
+    /// Le sticker servi (#23325), lu sans jamais faire tomber le commentaire.
+    var sticker: CommentStickerField? = nil
+
+    /// **Le sticker du commentaire** (#23513) — la forme d'un sticker de
+    /// message. `nil` sans sticker, et pour un sticker illisible ou qui n'a
+    /// rien à dessiner (règle de `MessageSticker.ifWireWorthy`).
+    public var postedSticker: MessageSticker? { sticker?.value }
+
+    /// L'ADRESSE du sticker du commentaire (#23147), quand il en porte une.
+    public var stickerReference: StickerReference? { postedSticker?.ref }
 
     /// `[rawURL: token]`, la forme que lit `MessageTextRenderer`.
     public var trackedLinkMap: [String: String] {
@@ -194,6 +212,17 @@ public struct APIPostComment: Decodable, Sendable {
             kind: CommentQuotedMedia.Kind(rawValue: ancre.kind) ?? .file,
             media: quotedMedia?.toFeedMedia()
         )
+    }
+}
+
+/// Le champ `sticker` d'un commentaire, décodé sans lever : un sticker publié
+/// par une version plus récente, ou mal formé, vaut absent — le commentaire
+/// reste.
+struct CommentStickerField: Decodable, Sendable {
+    let value: MessageSticker?
+
+    init(from decoder: Decoder) throws {
+        value = (try? MessageSticker(from: decoder))?.ifWireWorthy
     }
 }
 
@@ -244,6 +273,12 @@ public struct APIPost: Sendable {
     /// lit toujours la clé via `decodeIfPresent` (le défaut ne sert qu'à
     /// l'init memberwise, pas au décodage).
     public var visibilityUserIds: [String]? = nil
+    /// La communauté où la publication est posée (`Post.communityId`), `nil`
+    /// hors communauté ou sur un payload antérieur au champ. Lu par l'onglet
+    /// Publications d'une communauté pour y admettre une arrivée en direct
+    /// (#20683). Même patron que `visibilityUserIds` : défaut memberwise,
+    /// décodage `decodeIfPresent`.
+    public var communityId: String? = nil
     public let content: String?
     public let originalLanguage: String?
     public let createdAt: Date
@@ -260,7 +295,7 @@ public struct APIPost: Sendable {
     /// `trackingLinks` plus bas, pour rester source-compatible avec le
     /// memberwise init déjà utilisé par les tests existants.
     public var location: SharedPlace? = nil
-    public let author: APIAuthor
+    public internal(set) var author: APIAuthor
     public let likeCount: Int?
     public let commentCount: Int?
     public let repostCount: Int?
@@ -287,14 +322,19 @@ public struct APIPost: Sendable {
     public let isPinned: Bool?
     public let isEdited: Bool?
     public let media: [APIPostMedia]?
-    public let comments: [APIPostComment]?
-    public let repostOf: APIRepostOf?
+    public internal(set) var comments: [APIPostComment]?
+    public internal(set) var repostOf: APIRepostOf?
     public let originalRepostOfId: String?
     public let isQuote: Bool?
     public let moodEmoji: String?
     public let audioUrl: String?
     public let audioDuration: Int?
+    /// La source IMMÉDIATE d'une republication. Servie même quand `repostOf`
+    /// vaut `null` (original privé, hors ligne ou supprimé — #10325).
+    public var repostOfId: String? = nil
     public let storyEffects: StoryEffects?
+    /// Une scène servie que ce client n'a pas su lire (`FeedPost.storyEffectsUndecodable`).
+    public var storyEffectsUndecodable: Bool = false
     public let translations: [String: APIPostTranslationEntry]?
     public let isLikedByMe: Bool?
     public let isBookmarkedByMe: Bool?
@@ -329,6 +369,11 @@ public struct APIPost: Sendable {
     /// L'auteur (ou la modération) a fermé les commentaires (#16541). `nil`
     /// d'un serveur antérieur : ouvert. Lu par `commentsClosed`, jamais seul.
     public var commentsDisabled: Bool? = nil
+    /// Ce post est la COPIE d'une source éphémère — ses médias et sa scène
+    /// viennent d'un autre auteur, même quand `repostOfId` a été effacé par le
+    /// balayage des stories expirées. La passerelle ne le sert que vrai, sans
+    /// nommer l'auteur d'origine : absent vaut faux.
+    public var copiesEphemeralSource: Bool = false
 
     /// `[rawURL: token]` lookup derived from `trackingLinks`. Empty when none.
     public var trackedLinkMap: [String: String] { (trackingLinks ?? []).trackedLinkMap }
@@ -336,17 +381,18 @@ public struct APIPost: Sendable {
 
 extension APIPost: Decodable {
     private enum CodingKeys: String, CodingKey {
-        case id, type, visibility, visibilityUserIds, content, originalLanguage, createdAt, updatedAt, contentEditedAt, expiresAt, location
+        case id, type, visibility, visibilityUserIds, communityId, content, originalLanguage, createdAt, updatedAt, contentEditedAt, expiresAt, location
         case author, likeCount, commentCount, repostCount, viewCount
         case postOpenCount, qualifiedViewCount, playCount, impressionCount
         case anonymousViewCount, anonymousImpressionCount
         case uniqueViewCount, anonymousUniqueViewCount
         case bookmarkCount, shareCount, reactionSummary, isPinned, isEdited
-        case media, comments, repostOf, originalRepostOfId, isQuote, moodEmoji
+        case media, comments, repostOf, repostOfId, originalRepostOfId, isQuote, moodEmoji
         case audioUrl, audioDuration, storyEffects, translations
         case isLikedByMe, isBookmarkedByMe, isRepostedByMe, isViewedByMe
         case currentUserReactions, mentions, referenceAccess, viaUsername
         case trackingLinks, metadata, viewerPoints, rankingSource, commentsDisabled
+        case copiesEphemeralSource
     }
 
     /// Minimal `metadata` envelope to recover `trackingLinks` on REST/feed
@@ -361,6 +407,7 @@ extension APIPost: Decodable {
         type = try c.decodeIfPresent(String.self, forKey: .type)
         visibility = try c.decodeIfPresent(String.self, forKey: .visibility)
         visibilityUserIds = try c.decodeIfPresent([String].self, forKey: .visibilityUserIds)
+        communityId = try? c.decodeIfPresent(String.self, forKey: .communityId)
         content = try c.decodeIfPresent(String.self, forKey: .content)
         originalLanguage = try c.decodeIfPresent(String.self, forKey: .originalLanguage)
         createdAt = try c.decode(Date.self, forKey: .createdAt)
@@ -390,6 +437,7 @@ extension APIPost: Decodable {
         comments = try c.decodeIfPresent([APIPostComment].self, forKey: .comments)
         repostOf = try c.decodeIfPresent(APIRepostOf.self, forKey: .repostOf)
         originalRepostOfId = try c.decodeIfPresent(String.self, forKey: .originalRepostOfId)
+        repostOfId = try c.decodeIfPresent(String.self, forKey: .repostOfId)
         isQuote = try c.decodeIfPresent(Bool.self, forKey: .isQuote)
         moodEmoji = try c.decodeIfPresent(String.self, forKey: .moodEmoji)
         audioUrl = try c.decodeIfPresent(String.self, forKey: .audioUrl)
@@ -404,6 +452,7 @@ extension APIPost: Decodable {
             storyEffects = try c.decodeIfPresent(StoryEffects.self, forKey: .storyEffects)
         } catch {
             storyEffects = nil
+            storyEffectsUndecodable = true
         }
         translations = try c.decodeIfPresent([String: APIPostTranslationEntry].self, forKey: .translations)
         isLikedByMe = try c.decodeIfPresent(Bool.self, forKey: .isLikedByMe)
@@ -427,13 +476,17 @@ extension APIPost: Decodable {
         viewerPoints = (try? c.decodeIfPresent(Int.self, forKey: .viewerPoints)).flatMap { $0 >= 0 ? $0 : nil }
         rankingSource = (try? c.decodeIfPresent(String.self, forKey: .rankingSource)) ?? nil
         commentsDisabled = (try? c.decodeIfPresent(Bool.self, forKey: .commentsDisabled)) ?? nil
-        // Outbound-link tracking: prefer hoisted top-level `trackingLinks`
-        // (socket), else recover from the REST `metadata` envelope. Tolerant.
+        copiesEphemeralSource = (try? c.decodeIfPresent(Bool.self, forKey: .copiesEphemeralSource)) ?? false
+        trackingLinks = Self.decodeTrackingLinks(c)
+    }
+
+    /// Outbound-link tracking: prefer hoisted top-level `trackingLinks`
+    /// (socket), else recover from the REST `metadata` envelope. Tolerant.
+    private static func decodeTrackingLinks(_ c: KeyedDecodingContainer<CodingKeys>) -> [TrackedLink]? {
         if let topLevel = try? c.decodeIfPresent([TrackedLink].self, forKey: .trackingLinks), !topLevel.isEmpty {
-            trackingLinks = topLevel
-        } else {
-            trackingLinks = (try? c.decodeIfPresent(PostMetadataEnvelope.self, forKey: .metadata))??.trackingLinks
+            return topLevel
         }
+        return (try? c.decodeIfPresent(PostMetadataEnvelope.self, forKey: .metadata))??.trackingLinks
     }
 }
 
@@ -537,7 +590,8 @@ extension APIPostMedia {
             captionTranslations: flatCaptionTranslations,
             transcription: transcription,
             translatedAudios: translatedAudios,
-            imageVariants: imageVariants
+            imageVariants: imageVariants,
+            mimeType: mimeType
         )
     }
 }
@@ -555,7 +609,7 @@ extension APIPost {
     /// endroits, jusqu'au rafraichissement qui le retirait du fil.
     ///
     /// La source de ces reposts types STORY est tarie cote serveur (un repost
-    /// nait POST depuis le 2026-08-19, `PostService.repostPost`), mais une
+    /// nait POST, `PostService.repostPost`), mais une
     /// surface n'a pas a faire confiance au type de ce qu'on lui pousse.
     ///
     /// Formule par EXCLUSION, et non par liste blanche : `type` est un
@@ -600,6 +654,7 @@ extension APIPost {
         feedPost.isLiked = isLikedByMe ?? false
         feedPost.isBookmarkedByMe = isBookmarkedByMe ?? false
         feedPost.isRepostedByMe = isRepostedByMe ?? false
+        feedPost.isRepostSourceUnavailable = repostOf == nil && !(repostOfId ?? "").isEmpty
         // Map the three remaining server-issued counters. The init signature
         // doesn't expose them (kept stable for legacy callers), so we set
         // them post-construction. Missing fields default to 0 — which is
@@ -618,6 +673,7 @@ extension APIPost {
         // Story canvas + legacy audio (top-level story posts). The init keeps a
         // stable signature, so we set these post-construction like the counters.
         feedPost.storyEffects = storyEffects
+        feedPost.storyEffectsUndecodable = storyEffectsUndecodable
         feedPost.audioUrl = audioUrl
         // Lieu partagé — décodé sur APIPost depuis toujours, mais jeté ici
         // jusqu'au 2026-07-30 : aucun post du feed ne portait sa position.
@@ -632,6 +688,7 @@ extension APIPost {
         feedPost.viewerPoints = viewerPoints
         feedPost.authorRing = author.avatarRing
         feedPost.commentsDisabled = commentsDisabled ?? false
+        feedPost.copiesEphemeralSource = copiesEphemeralSource
         return feedPost
     }
 
@@ -659,8 +716,10 @@ extension APIPost {
                         media: (c.media ?? []).map { $0.toFeedMedia() },
                         location: c.location,
                         quotedMedia: c.quotedCitation,
-                        trackedLinkMap: c.trackedLinkMap)
+                        trackedLinkMap: c.trackedLinkMap,
+                        sticker: c.postedSticker)
             comment.authorRing = c.author.avatarRing
+            comment.reactionSummary = c.reactionSummary
             return comment
         }
     }
@@ -704,7 +763,8 @@ extension APIRepostOf {
                 width: m.width, height: m.height,
                 duration: m.duration.map { $0 / 1000 },
                 fileName: m.originalName ?? m.fileName,
-                fileSize: m.fileSize.map { MediaFormat.bytes(Int64($0)) }
+                fileSize: m.fileSize.map { MediaFormat.bytes(Int64($0)) },
+                mimeType: m.mimeType
             )
         }
         let repostTranslations: [String: PostTranslation]? = translations?.mapValues { entry in
@@ -730,6 +790,7 @@ extension APIRepostOf {
                              mentions: mentions)
         repost.authorRing = author.avatarRing
         repost.commentsDisabled = commentsDisabled ?? false
+        repost.copiesEphemeralSource = copiesEphemeralSource ?? false
         return repost.resolved(preferredLanguages: preferredLanguages)
     }
 }

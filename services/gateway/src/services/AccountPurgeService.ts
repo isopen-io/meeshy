@@ -5,6 +5,7 @@ import { enhancedLogger } from '../utils/logger-enhanced';
 import { hashPassword } from '../utils/password-hash';
 import { clearPendingTwoFactor } from './auth/pending-two-factor';
 import { eraseAddressBookOf } from './ContactDirectoryService';
+import { eraseAccountScopedRowsOf } from './accountScopedErasure';
 import { purgeGameData, type GamePurgeSummary } from './game/GamePurge';
 import { eraseSharedTranslationsOfAccount } from './messaging/sharedTranslationErasure';
 import { purgePackData, type PackFileStore, type PackPurgeSummary } from './packs/PackPrivacy';
@@ -15,12 +16,20 @@ import {
 import { deleteShareLinksRevokingGuests } from '../socketio/deleteShareLinksRevokingGuests';
 import { eraseCallTelemetryOf } from './calls/callTelemetryPrivacy';
 import { eraseE2EEDataOfUser } from './e2ee/device-retirement';
+import { eraseExternalPeerHandlesOpenedBy } from './external-conversation/erase-external-peers';
+import { eraseProfileAddressesOf } from './profile-addresses/address-links';
+import { eraseProfileLinkVisitsOf } from './profile-link-visits/profileLinkVisits';
+import { eraseSentInvitationsOf } from './referrals/emailInvitations';
 import type { ShareLinkRevocationLive } from './cleanupExpiredData';
+import { bloodProximityRetractorOf } from './bloodLocation/bloodProximityRetraction';
+import { eraseKernelOf, type KernelBlobRemover } from './kernel/eraseKernelOf';
 
 const logger = enhancedLogger.child({ module: 'AccountPurgeService' });
 
 export type AccountPurgeSummary = {
   readonly sessionsDeleted: number;
+  /** Ses jetons push (#18910) : sans eux, l'appareil resté installé recevrait encore les bannières des groupes dont il reste membre. */
+  readonly pushTokensDeleted: number;
   readonly voiceProfileDeleted: number;
   readonly shareLinksDeleted: number;
   readonly notificationsDeleted: number;
@@ -42,6 +51,9 @@ export type AccountPurgeSummary = {
    * une demande en attente restait dans la boîte de l'autre, son message compris.
    */
   readonly friendRequestsDeleted: number;
+  /** Le journal des suggestions d'amis (#21314), comme lecteur et comme personne proposée. */
+  readonly friendSuggestionsDeleted: number;
+  readonly contactAliasesDeleted: number;
   readonly contactJoinNoticesDeleted: number;
   readonly arrivalAnnouncementsDeleted: number;
   /** Les traductions PARTAGÉES (#9899) que les participants du compte avaient scellées pour les autres. */
@@ -54,6 +66,19 @@ export type AccountPurgeSummary = {
   readonly callTelemetryErased: number;
   /** Ses appareils chiffrés, leurs pré-clés publiques et les enveloppes qui lui restaient adressées (#12543). */
   readonly e2eeErased: { readonly devices: number; readonly preKeys: number; readonly envelopes: number };
+  /** Le numéro des amis d'un réseau tiers qu'il avait ouverts (#17117) : gardé pour lui seul, il ne sert plus personne. */
+  readonly externalPeerHandlesDeleted: number;
+  readonly profileAddressesDeleted: number;
+  readonly storyHighlightsDeleted: number;
+  /** L'agrégat des visites de son lien de profil, par jour (#19206). */
+  readonly profileLinkVisitDaysDeleted: number;
+  /** Ses invitations par e-mail (#19207) : chacune porte l'adresse d'un tiers. */
+  readonly emailInvitationsDeleted: number;
+  /** Ses demandes d'entrée en communauté (#19429) : chacune porte son pays d'arrivée. */
+  readonly communityJoinRequestsDeleted: number;
+  /** Ses préférences, statistiques, jetons d'authentification, marques personnelles, rôles d'agent et paliers (#4225). */
+  readonly accountScopedRowsDeleted: number;
+  readonly kernelVaultsErased: number;
 };
 
 export type AccountPurgeOptions = {
@@ -65,6 +90,14 @@ export type AccountPurgeOptions = {
    * en base et dans les caches (#10492).
    */
   readonly shareLinkLive?: ShareLinkRevocationLive;
+  /**
+   * Éteint son partage de position et efface ses clés sans durée de vie (#16987) : le
+   * point que ses amis voyaient ne court pas jusqu'à son terme dans un compte effacé.
+   * Best-effort chez l'appelant (`endSharedLocationAfter`) ; absent, rien n'est fait.
+   */
+  readonly endSharedLocation?: (userId: string) => Promise<void>;
+  /** Le stockage des parts chiffrées du coffre My Kernel ; celui du processus par défaut. */
+  readonly kernelBlobs?: KernelBlobRemover;
 };
 
 /**
@@ -76,7 +109,9 @@ export type AccountPurgeOptions = {
  * faites à d'autres à son sujet : elles désignent un compte qui n'existe plus),
  * et les traductions PARTAGÉES (#9899) que ses participants avaient scellées
  * pour les autres membres (`eraseSharedTranslationsOfAccount`, par
- * `sharedById` — le `Participant.id`, jamais le `User.id`).
+ * `sharedById` — le `Participant.id`, jamais le `User.id`), et les adresses
+ * publiées sur sa fiche (#18863, `eraseProfileAddressesOf`, qui ferme leurs
+ * liens de suivi : la ligne `User` survit, la cascade de Prisma ne joue donc pas).
  * Certaines de ces lignes sont PARTAGÉES avec un tiers, et c'est assumé : un
  * lien de cercle (`UserRelation`, #13927), l'agrégat des échanges de la paire
  * (`PairInteractionDay`), un consentement de cercle dont le tiers est
@@ -126,14 +161,17 @@ export async function purgeAccountIsolatedData(
   options: AccountPurgeOptions = {},
 ): Promise<AccountPurgeSummary> {
   if (!isValidObjectId(userId)) throw new Error('INVALID_USER_ID');
-  const [sessions, voiceProfile, relations, pairInteractionDays, relationConsents, friendRequests, shareLinks, notifications, addressBook, sharedTranslations, game, packs, readingTelemetry, callTelemetry, e2ee] =
+  const [sessions, pushTokens, voiceProfile, relations, pairInteractionDays, relationConsents, friendRequests, friendSuggestions, contactAliases, shareLinks, notifications, addressBook, sharedTranslations, game, packs, readingTelemetry, callTelemetry, e2ee, externalPeerHandles, profileAddresses, storyHighlights, profileLinkVisitDays, emailInvitations, communityJoinRequests, accountScopedRows, kernelVaults] =
     await Promise.all([
       prisma.userSession.deleteMany({ where: { userId } }),
+      prisma.pushToken.deleteMany({ where: { userId } }),
       prisma.userVoiceModel.deleteMany({ where: { userId } }),
       prisma.userRelation.deleteMany({ where: { OR: [{ userLowId: userId }, { userHighId: userId }] } }),
       prisma.pairInteractionDay.deleteMany({ where: { OR: [{ userLowId: userId }, { userHighId: userId }] } }),
       prisma.relationFeatureSetting.deleteMany({ where: { OR: [{ ownerId: userId }, { otherId: userId }] } }),
       prisma.friendRequest.deleteMany({ where: { OR: [{ senderId: userId }, { receiverId: userId }] } }),
+      prisma.friendSuggestion.deleteMany({ where: { OR: [{ userId }, { suggestedUserId: userId }] } }),
+      prisma.contactAlias.deleteMany({ where: { OR: [{ ownerId: userId }, { targetUserId: userId }] } }),
       // #10492 — les invités de ses liens sont révoqués AVANT la suppression :
       // la ligne emportait la marque d'une révocation différée, et ses invités
       // restaient actifs. Un lien dont la révocation échoue reste, fermé et
@@ -158,15 +196,39 @@ export async function purgeAccountIsolatedData(
       eraseReadingTelemetryOf(prisma, userId),
       eraseCallTelemetryOf(prisma, userId),
       eraseE2EEDataOfUser(prisma, userId),
+      eraseExternalPeerHandlesOpenedBy(prisma, userId),
+      // #18863 : ses adresses de fiche partent, et leurs liens de suivi se ferment.
+      eraseProfileAddressesOf(prisma, userId),
+      // #19394 : ses albums « à la une » partent ; les stories qu'ils rangeaient suivent leur propre sort.
+      prisma.storyHighlight.deleteMany({ where: { ownerId: userId } }),
+      // #19206 : l'agrégat des visites de son lien de profil.
+      eraseProfileLinkVisitsOf(prisma, userId),
+      // #19207 : ses invitations par e-mail, adresses de tiers comprises.
+      eraseSentInvitationsOf(prisma, userId),
+      // #19429 : ses demandes d'entrée en communauté — son pays d'arrivée, et une demande qu'on accepterait après lui.
+      prisma.communityJoinRequest.deleteMany({ where: { userId } }),
+      // #4225 : ce que seul ce compte lit, que la pierre tombale empêchait la cascade d'emporter.
+      eraseAccountScopedRowsOf(prisma, userId),
+      // Audit de #21482 : son coffre My Kernel, ses clés enveloppées et ses parts chiffrées.
+      eraseKernelOf(prisma, userId, options.kernelBlobs),
+      // #13937 : l'historique de position du Sang et le journal de ses consultations partent avec le compte.
+      prisma.bloodLocationPoint.deleteMany({ where: { ownerId: userId } }),
+      prisma.bloodLocationConsultation.deleteMany({ where: { OR: [{ observedId: userId }, { observerId: userId }] } }),
+      options.endSharedLocation?.(userId),
+      // #20688 : les alertes « un Sang s'approche » qui le nomment, chez chacun de ses Sangs.
+      bloodProximityRetractorOf(prisma)({ kind: 'everywhere', ownerId: userId }),
     ]);
 
   const summary: AccountPurgeSummary = {
     sessionsDeleted: sessions.count,
+    pushTokensDeleted: pushTokens.count,
     voiceProfileDeleted: voiceProfile.count,
     relationsDeleted: relations.count,
     pairInteractionDaysDeleted: pairInteractionDays.count,
     relationConsentsDeleted: relationConsents.count,
     friendRequestsDeleted: friendRequests.count,
+    friendSuggestionsDeleted: friendSuggestions.count,
+    contactAliasesDeleted: contactAliases.count,
     shareLinksDeleted: shareLinks.count,
     notificationsDeleted: notifications.count,
     addressBookContactsDeleted: addressBook.contactsDeleted,
@@ -178,18 +240,26 @@ export async function purgeAccountIsolatedData(
     readingTelemetry,
     callTelemetryErased: callTelemetry,
     e2eeErased: e2ee,
+    externalPeerHandlesDeleted: externalPeerHandles,
+    profileAddressesDeleted: profileAddresses,
+    storyHighlightsDeleted: storyHighlights.count,
+    profileLinkVisitDaysDeleted: profileLinkVisitDays,
+    emailInvitationsDeleted: emailInvitations,
+    communityJoinRequestsDeleted: communityJoinRequests.count,
+    accountScopedRowsDeleted: accountScopedRows,
+    kernelVaultsErased: kernelVaults,
   };
 
   logger.info(
-    `[AccountPurge] user=${userId} sessions=${summary.sessionsDeleted} voiceProfile=${summary.voiceProfileDeleted} ` +
-      `relations=${summary.relationsDeleted} pairInteractionDays=${summary.pairInteractionDaysDeleted} relationConsents=${summary.relationConsentsDeleted} friendRequests=${summary.friendRequestsDeleted} shareLinks=${summary.shareLinksDeleted} notifications=${summary.notificationsDeleted} ` +
+    `[AccountPurge] user=${userId} sessions=${summary.sessionsDeleted} pushTokens=${summary.pushTokensDeleted} voiceProfile=${summary.voiceProfileDeleted} ` +
+      `relations=${summary.relationsDeleted} pairInteractionDays=${summary.pairInteractionDaysDeleted} relationConsents=${summary.relationConsentsDeleted} friendRequests=${summary.friendRequestsDeleted} friendSuggestions=${summary.friendSuggestionsDeleted} contactAliases=${summary.contactAliasesDeleted} shareLinks=${summary.shareLinksDeleted} notifications=${summary.notificationsDeleted} ` +
       `addressBook=${summary.addressBookContactsDeleted} joinNotices=${summary.contactJoinNoticesDeleted} ` +
       `arrivalAnnouncements=${summary.arrivalAnnouncementsDeleted} sharedTranslations=${summary.sharedTranslationsDeleted} ` +
       `gameDuos=${summary.game.duosDeleted} ` +
       `packChoices=${packs.choicesDeleted} stickers=${packs.libraryDeleted} packSubmissions=${packs.submissionsDeleted} ` +
       `packsAnonymized=${packs.publishedAnonymized} packFiles=${packs.filesDeleted} packOwnerships=${packs.ownershipsDeleted} partnerProfiles=${packs.partnerProfilesDeleted} ` +
       `impressions=${readingTelemetry.impressions} engagements=${readingTelemetry.engagements} ` +
-      `views=${readingTelemetry.views} contentEvents=${readingTelemetry.contentEvents} callTelemetry=${callTelemetry}`
+      `views=${readingTelemetry.views} contentEvents=${readingTelemetry.contentEvents} callTelemetry=${callTelemetry} externalPeerHandles=${externalPeerHandles} profileAddresses=${profileAddresses} storyHighlights=${storyHighlights.count} profileLinkVisitDays=${profileLinkVisitDays} emailInvitations=${emailInvitations} communityJoinRequests=${communityJoinRequests.count} accountScopedRows=${accountScopedRows} kernelVaults=${kernelVaults}`
   );
 
   return summary;
@@ -272,9 +342,35 @@ export async function anonymizeUserIdentity(
       equippedBanner: null,
       equippedBannerFrame: null,
       bio: '',
+      // #19395 — la langue de la bio et ses traductions SONT la bio : elles partent avec elle.
+      bioLanguage: null,
+      bioTranslations: null,
       birthDate: null,
+      // #18862 — la ville DÉCLARÉE est une donnée personnelle : elle part avec le compte, et son réglage aussi.
+      city: null,
+      cityCircle: null,
+      // #18739 — le fuseau de l'appareil dit où vit la personne : il part avec le compte, et sa coupure aussi.
+      deviceTimeZone: null,
+      localTimeSharingDisabledAt: null,
+      // #18740 — l'accord au partage du sommeil part avec le compte : plus rien ne se range ensuite.
+      sleepSharingConsentedAt: null,
+      sleepSharingConsentVersion: null,
+      // #18749 — l'accord « je ne me sens pas bien » part avec le compte : plus rien ne se déclare ensuite.
+      unwellAlertConsentedAt: null,
+      unwellAlertConsentVersion: null,
+      // #18750 — l'accord au partage des pas du jour part avec le compte : plus rien ne se rapporte ensuite.
+      activitySharingConsentedAt: null,
+      activitySharingConsentVersion: null,
+      // #18742 — la coupure du partage du mode de déplacement est un réglage du compte : elle part avec lui.
+      motionSharingDisabledAt: null,
+      // #19201 — la couleur d'accent de la vitrine se voit des autres : elle part avec le compte.
+      profileAccentColor: null,
+      // #19203 — le fantôme global de position est un réglage du compte : il part avec lui.
+      locationGhostAt: null,
       searchTokens: [],
       blockedUserIds: [],
+      // #20620 — les jours d'activité des trente premiers jours sont une donnée d'usage du compte : ils partent avec lui.
+      signupActiveDays: [],
       referralCode: null,
       // Défense en profondeur — le compte est déjà `isActive: false`, donc
       // injoignable par login ; un hash INERTE (jamais une chaîne non-bcrypt,

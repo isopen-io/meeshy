@@ -24,7 +24,7 @@ final class PushDeliveryReceipt {
      * sans etre une remise ; ils restent dehors.
      */
     static final List<String> TYPES = Arrays.asList(
-        "new_message", "message_reply", "reply", "message_forwarded", "user_mentioned",
+        "new_message", "voicemail", "message_reply", "reply", "message_forwarded", "user_mentioned",
         "new_conversation", "new_conversation_direct", "new_conversation_group",
         "added_to_conversation"
     );

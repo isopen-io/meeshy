@@ -29,6 +29,11 @@ nonisolated struct VoicePlaybackSnapshot: Codable, Hashable, Sendable {
     var trackLanguage: String?
     var isTranslatedTrack: Bool
     var upNextCount: Int
+    /// La clé de la photo de l'expéditeur dans le conteneur App Group
+    /// (`LiveActivityAvatarStore`, étagère `.voicePlayback`), `nil` pour un
+    /// message protégé ou un expéditeur sans photo : la vue peint alors les
+    /// initiales (#9816). Optionnelle, un état sans elle se décode toujours.
+    var avatarKey: String?
 
     var fraction: Double {
         guard duration > 0 else { return 0 }

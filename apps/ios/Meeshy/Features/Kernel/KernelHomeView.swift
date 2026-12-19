@@ -1,0 +1,176 @@
+import MeeshySDK
+import MeeshyUI
+import SwiftUI
+
+/// K2 / N7 — le Kernel ouvert (#22450, refait par #23820) : des puces qui
+/// FILTRENT un seul contenu — Récents (toutes les photos et vidéos), puis un
+/// type —, « Réglages » épinglée, et « Sortir ». Tout ce que le code ouvre se
+/// déchiffre d'un coup (#23824) : passer d'une puce à l'autre ne relit rien.
+/// Un appui long ouvre la sélection multiple (#23821) ; choisir envoie sans
+/// confirmation (#23822). UNE visionneuse pour tout l'accueil.
+struct KernelHomeView: View {
+    @ObservedObject var model: KernelVaultModel
+    var mode: KernelRootView.Mode = .browse
+    let onExit: () -> Void
+    @State private var shown: KernelHomeChip = .home
+    @State private var settings = false
+    @State private var viewing: KernelEntry?
+    @State private var selection = KernelSelection()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var deliver: (@MainActor (KernelPickEvent) -> Void)? {
+        if case .pick(let deliver) = mode { return deliver }
+        return nil
+    }
+
+    var body: some View {
+        VStack(spacing: MeeshySpacing.sm) {
+            KernelHomeChipsBar(selected: shown, onShow: show, onSettings: { settings = true })
+                .padding(.top, MeeshySpacing.sm)
+            content.frame(maxHeight: .infinity)
+            bottomBar
+        }
+        .frame(maxHeight: .infinity)
+        .sheet(isPresented: $settings) { NavigationStack { KernelSettingsView(model: model) } }
+        .sheet(item: $viewing) { entry in
+            KernelViewerView(model: model, entry: entry, onSend: sendFromViewer(entry))
+        }
+        .task(id: decodeKey) { await model.decodeEverything() }
+    }
+
+    /// Ce qui demande de relire : un compte servi, un dossier qui devient lisible ou change de code.
+    private var decodeKey: String {
+        KernelCategory.allCases
+            .map { "\(model.servedCount(of: $0) ?? -1).\(model.isReadable($0)).\(model.mode(of: $0))" }
+            .joined(separator: "|")
+    }
+
+    @ViewBuilder private var content: some View {
+        if let folder = shown.folder {
+            KernelCategoryView(model: model, category: folder, selection: selection,
+                               onTouch: touch, onHold: hold, onBack: { show(.home) })
+                .id(folder)
+        } else {
+            KernelRecentsFeed(model: model, selection: selection, onTouch: touch, onHold: hold)
+        }
+    }
+
+    @ViewBuilder private var bottomBar: some View {
+        if selection.isActive {
+            KernelSelectionBar(count: selection.ids.count, sends: deliver != nil,
+                               onCancel: { selection.end() }, onSend: sendSelection, onDelete: deleteSelection)
+        } else {
+            MeeshyButton(KernelHomeCopy.exit, kind: .text, action: onExit)
+                .dynamicTypeSize(...DynamicTypeSize.accessibility3)
+                .padding(.bottom, MeeshySpacing.sm)
+        }
+    }
+
+    private func show(_ chip: KernelHomeChip) {
+        guard chip.filters else { return }
+        meeshyWithMotion(.morph, reduceMotion: reduceMotion) { shown = chip }
+    }
+
+    private func touch(_ entry: KernelEntry) {
+        switch KernelEntryTouch.resolve(picking: deliver != nil, selecting: selection.isActive) {
+        case .toggle: selection.toggle(entry.id)
+        case .view, .previewToSend: viewing = entry
+        }
+    }
+
+    private func hold(_ entry: KernelEntry) {
+        HapticFeedback.medium()
+        selection.begin(with: entry.id)
+    }
+
+    /// Tout ce qui est listé, toutes puces confondues : une coche survit au changement de filtre.
+    private var listed: [KernelEntry] {
+        KernelCategory.allCases.flatMap { model.entries[$0] ?? [] }
+    }
+
+    /// L'aperçu a déjà déchiffré le contenu : l'envoi ne le relit pas.
+    private func sendFromViewer(_ entry: KernelEntry) -> ((Data?) -> Void)? {
+        guard let deliver else { return nil }
+        return { data in
+            viewing = nil
+            model.send([entry], decoded: data.map { [entry.id: $0] } ?? [:], deliver: deliver)
+        }
+    }
+
+    private func sendSelection() {
+        guard let deliver else { return }
+        let picked = selection.picked(from: listed, id: \.id)
+        selection.end()
+        model.send(picked, deliver: deliver)
+    }
+
+    private func deleteSelection() {
+        let picked = selection.picked(from: listed, id: \.id)
+        selection.end()
+        Task { for entry in picked { await model.delete(entry) } }
+    }
+}
+
+/// Récents (#23820) : toutes les photos et vidéos des dossiers qui héritent du code du Kernel, du plus récent au
+/// plus ancien, servies par pages quand la dernière tuile paraît. Le contenu est déjà déchiffré : rien n'attend.
+struct KernelRecentsFeed: View {
+    @ObservedObject var model: KernelVaultModel
+    let selection: KernelSelection
+    let onTouch: (KernelEntry) -> Void
+    let onHold: (KernelEntry) -> Void
+    @State private var window = KernelFeed.pageSize
+
+    private var folders: [KernelCategory] {
+        KernelFeed.recentFolders(readable: model.isReadable, mode: model.mode(of:))
+    }
+
+    var body: some View {
+        let entries = KernelFeed.merged(folders.map { model.entries[$0] ?? [] }) { $0.row.createdAt }
+        let waiting = folders.contains { model.entries[$0] == nil || model.listing.contains($0) }
+        if entries.isEmpty && waiting {
+            KernelTilePlaceholders()
+        } else if entries.isEmpty {
+            KernelEmptyFolder()
+        } else {
+            ScrollView {
+                KernelEntryGrid(entries: Array(entries.prefix(window)), selection: selection,
+                                onTouch: onTouch, onHold: onHold,
+                                onReachEnd: { window = KernelFeed.extended(window, total: entries.count) })
+            }
+        }
+    }
+}
+
+/// N8 / N9 — un type : grille (images, vidéos) ou liste (documents, musique). Un dossier à code propre demande
+/// son code en place ; il reste ouvert une minute après qu'on en est sorti (K3).
+struct KernelCategoryView: View {
+    @ObservedObject var model: KernelVaultModel
+    let category: KernelCategory
+    let selection: KernelSelection
+    let onTouch: (KernelEntry) -> Void
+    let onHold: (KernelEntry) -> Void
+    /// « Annuler » du code d'un dossier : retour aux Récents, jamais la fermeture de l'hôte.
+    let onBack: () -> Void
+
+    var body: some View {
+        Group {
+            if !model.isReadable(category) {
+                KernelUnlockView(model: model, info: model.lockInfo, category: category, onCancel: onBack)
+            } else if let entries = model.entries[category], !entries.isEmpty {
+                if category == .image || category == .video {
+                    ScrollView {
+                        KernelEntryGrid(entries: entries, selection: selection, onTouch: onTouch, onHold: onHold)
+                    }
+                } else {
+                    KernelEntryList(model: model, entries: entries, selection: selection, onTouch: onTouch, onHold: onHold)
+                }
+            } else if model.entries[category] == nil || model.listing.contains(category) {
+                KernelTilePlaceholders()
+            } else {
+                KernelEmptyFolder()
+            }
+        }
+        .onAppear { model.categoryEntered(category) }
+        .onDisappear { model.categoryLeft(category) }
+    }
+}

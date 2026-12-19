@@ -6,6 +6,7 @@ jest.mock('../../../middleware/rate-limit', () => ({ ROUTE_RATE_LIMITS: { initia
 jest.mock('../../../utils/logger', () => ({ logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() } }));
 
 import { registerCallsRecordingRoutes } from '../../../routes/calls-recording';
+import { matchesNegation } from '../../helpers/mongo-where';
 
 type Row = Record<string, unknown>;
 type Where = Record<string, unknown>;
@@ -14,7 +15,7 @@ const matches = (row: Row, where: Where): boolean =>
   Object.entries(where).every(([key, condition]) => {
     if (key === 'AND') return (condition as Where[]).every((w) => matches(row, w));
     if (key === 'OR') return (condition as Where[]).some((w) => matches(row, w));
-    if (key === 'NOT') return !matches(row, condition as Where);
+    if (key === 'NOT') return matchesNegation(row, condition, matches);
     const value = row[key];
     if (condition === null) return value === null;
     if (typeof condition === 'object' && condition !== null && 'isSet' in condition) return (value !== undefined) === (condition as { isSet: boolean }).isSet;

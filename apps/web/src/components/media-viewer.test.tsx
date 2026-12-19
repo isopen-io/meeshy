@@ -2,6 +2,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
+import { viewerLeaves } from '@/test-support/viewer-leave';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { scriptedGateway } from '@/test-support/scripted-transport';
 import { messagesOf } from '@/lib/api/fixtures';
@@ -270,7 +271,7 @@ describe('MediaViewer — ouverture au bon index, la pellicule le marque (critè
 });
 
 describe('MediaViewer — fermeture (critère « Escape/retour ferme »)', () => {
-  test('Escape ⇒ onClose()', () => {
+  test('Escape ⇒ onClose(), une fois le fondu de sortie joué', async () => {
     let closed = 0;
     const items = attachmentsOf(MEDIA_GRID_QUAD_WITNESS_ID);
     const body = mount({ items, startIndex: 0, onClose: () => (closed += 1) });
@@ -279,6 +280,7 @@ describe('MediaViewer — fermeture (critère « Escape/retour ferme »)', () =>
     act(() => {
       dialog.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Escape' }));
     });
+    await viewerLeaves();
     expect(closed).toBe(1);
   });
 
@@ -586,7 +588,9 @@ describe('MediaViewer — la barre de lecture d’une vidéo (#6359)', () => {
 
     // Un toucher sur la scène le ramène — sans mettre en pause.
     await act(async () => {
-      currentPage(body).querySelector('video')!.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 1, pointerType: 'touch', isPrimary: true }));
+      const video = currentPage(body).querySelector('video')!;
+      video.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerId: 1, pointerType: 'touch', isPrimary: true }));
+      video.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerId: 1, pointerType: 'touch', isPrimary: true }));
     });
     expect(centerToggle(body).getAttribute('data-effaced')).toBe('false');
     expect(centerToggle(body).getAttribute('aria-label')).toBe('Pause');
@@ -909,6 +913,7 @@ describe('MediaViewer — la nature « scène » (#6902)', () => {
     act(() => {
       dialog.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Escape' }));
     });
+    await viewerLeaves();
     expect(closed).toBe(1);
   });
 });

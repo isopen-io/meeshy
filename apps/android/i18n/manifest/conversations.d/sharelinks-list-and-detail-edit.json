@@ -36,12 +36,6 @@
         },
         {
           "catalog": "app",
-          "iosKey": "conversationCard.expired",
-          "androidName": "conversationCard_expired",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
           "iosKey": "participantProfile.linkExpires",
           "androidName": "participantProfile_linkExpires",
           "status": "adopted"
@@ -65,34 +59,24 @@
           "status": "adopted"
         },
         {
-          "catalog": "app",
-          "iosKey": "shareLink.detail.askedOnArrival",
           "androidName": "shareLink_detail_askedOnArrival",
-          "status": "adopted"
+          "status": "android-only"
         },
         {
-          "catalog": "app",
-          "iosKey": "shareLink.detail.concurrent",
           "androidName": "shareLink_detail_concurrent",
-          "status": "adopted"
+          "status": "android-only"
         },
         {
-          "catalog": "app",
-          "iosKey": "shareLink.detail.concurrentMax",
           "androidName": "shareLink_detail_concurrentMax",
-          "status": "adopted"
+          "status": "android-only"
         },
         {
-          "catalog": "app",
-          "iosKey": "shareLink.detail.configuration",
           "androidName": "shareLink_detail_configuration",
-          "status": "adopted"
+          "status": "android-only"
         },
         {
-          "catalog": "app",
-          "iosKey": "shareLink.detail.createdOn",
           "androidName": "shareLink_detail_createdOn",
-          "status": "adopted"
+          "status": "android-only"
         },
         {
           "catalog": "app",
@@ -104,12 +88,6 @@
           "catalog": "app",
           "iosKey": "shareLink.detail.editTitle",
           "androidName": "shareLink_detail_editTitle",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
-          "iosKey": "shareLink.detail.entryConditions",
-          "androidName": "shareLink_detail_entryConditions",
           "status": "adopted"
         },
         {
@@ -156,18 +134,6 @@
         },
         {
           "catalog": "app",
-          "iosKey": "shareLink.detail.guestRights",
-          "androidName": "shareLink_detail_guestRights",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
-          "iosKey": "shareLink.detail.historyRight",
-          "androidName": "shareLink_detail_historyRight",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
           "iosKey": "shareLink.detail.invalidLimits",
           "androidName": "shareLink_detail_invalidLimits",
           "status": "adopted"
@@ -197,58 +163,16 @@
           "status": "adopted"
         },
         {
-          "catalog": "app",
-          "iosKey": "shareLink.detail.messageField",
-          "androidName": "shareLink_detail_messageField",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
-          "iosKey": "shareLink.detail.nameField",
-          "androidName": "shareLink_detail_nameField",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
-          "iosKey": "shareLink.detail.never",
           "androidName": "shareLink_detail_never",
-          "status": "adopted"
+          "status": "android-only"
         },
         {
-          "catalog": "app",
-          "iosKey": "shareLink.detail.optional",
           "androidName": "shareLink_detail_optional",
-          "status": "adopted"
+          "status": "android-only"
         },
         {
-          "catalog": "app",
-          "iosKey": "shareLink.detail.requireAccount",
-          "androidName": "shareLink_detail_requireAccount",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
-          "iosKey": "shareLink.detail.requireBirthday",
-          "androidName": "shareLink_detail_requireBirthday",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
-          "iosKey": "shareLink.detail.requireEmail",
-          "androidName": "shareLink_detail_requireEmail",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
-          "iosKey": "shareLink.detail.requireNickname",
-          "androidName": "shareLink_detail_requireNickname",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
-          "iosKey": "shareLink.detail.required",
           "androidName": "shareLink_detail_required",
-          "status": "adopted"
+          "status": "android-only"
         },
         {
           "catalog": "app",
@@ -275,22 +199,16 @@
           "status": "adopted"
         },
         {
-          "catalog": "app",
-          "iosKey": "shareLink.detail.uses",
           "androidName": "shareLink_detail_uses",
-          "status": "adopted"
+          "status": "android-only"
         },
         {
-          "catalog": "app",
-          "iosKey": "shareLink.detail.usesUnlimited",
           "androidName": "shareLink_detail_usesUnlimited",
-          "status": "adopted"
+          "status": "android-only"
         },
         {
-          "catalog": "app",
-          "iosKey": "share.links.copy.a11y",
           "androidName": "share_links_copy_a11y",
-          "status": "adopted"
+          "status": "android-only"
         },
         {
           "catalog": "app",

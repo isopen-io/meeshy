@@ -1,11 +1,11 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { act } from 'react';
 
-import { ADMIN_PERMISSIONS_QUERY_KEY } from '@/lib/api/admin';
 import { appQueryClient } from '@/lib/api/query-client';
 import { Router, navigate } from '@/routes/route-table';
 
 import type { AdminIdentityFixture } from './admin-assertions';
+import { serveAdminMatrix, stopServingAdminMatrix } from './admin-matrix';
 import type { createActMounter } from './act-mount';
 
 /**
@@ -29,7 +29,7 @@ const tick = () =>
   });
 
 export async function mountAdminAt(mounter: Mounter, url: string, identity: AdminIdentityFixture, ready: string): Promise<HTMLDivElement> {
-  appQueryClient.setQueryData(ADMIN_PERMISSIONS_QUERY_KEY, identity);
+  serveAdminMatrix(identity);
   navigate(url, true);
   const host = await mounter.mount(
     <Router wrap={(children) => <QueryClientProvider client={appQueryClient}>{children}</QueryClientProvider>} skeleton={<div data-route-pending />} />,
@@ -51,5 +51,6 @@ export async function mountAdminAt(mounter: Mounter, url: string, identity: Admi
 export function resetAdminRouter(mounter: Mounter): void {
   mounter.unmountAll();
   appQueryClient.clear();
+  stopServingAdminMatrix();
   navigate('/', true);
 }

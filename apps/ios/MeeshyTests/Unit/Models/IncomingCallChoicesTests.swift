@@ -90,14 +90,6 @@ final class IncomingCallChoicesTests: XCTestCase {
         XCTAssertEqual(IncomingPreAnswer().togglingMicrophone().togglingMicrophone(), IncomingPreAnswer())
     }
 
-    func test_selfColorKey_withMyId_isMyId() {
-        XCTAssertEqual(IncomingCallChoices.selfColorKey(userId: "65f0c0ffee0000000000abcd"), "65f0c0ffee0000000000abcd")
-    }
-
-    func test_selfColorKey_withoutAnId_isNil() {
-        XCTAssertNil(IncomingCallChoices.selfColorKey(userId: nil))
-        XCTAssertNil(IncomingCallChoices.selfColorKey(userId: ""))
-    }
 
     func test_selfPreview_cameraTurnedOff_isHidden() {
         XCTAssertFalse(IncomingCallChoices.showsSelfPreview(isVideoCall: true, hasLocalVideoTrack: true, cameraChosen: false))
@@ -159,5 +151,21 @@ final class IncomingCallChoicesTests: XCTestCase {
         let choice = IncomingPreAnswer()
         XCTAssertFalse(choice.cameraFilms(isVideoCall: true, hasLocalVideoTrack: false))
         XCTAssertEqual(choice.exposure(isVideoCall: true, hasLocalVideoTrack: false), .heardOnly)
+    }
+
+    // MARK: - #17732 P17.5 — ma vignette se fond aussi sous « Réduire les animations »
+
+    func test_selfPreviewFade_isQuarterSecond_andShorterUnderReduceMotion() {
+        XCTAssertEqual(IncomingCallChoices.selfPreviewFadeDuration(reduceMotion: false), 0.25)
+        XCTAssertEqual(IncomingCallChoices.selfPreviewFadeDuration(reduceMotion: true), CallChromeStow.reducedFadeDuration)
+        XCTAssertGreaterThan(IncomingCallChoices.selfPreviewFadeDuration(reduceMotion: true), 0, "jamais de coupure nette")
+    }
+
+    func test_selfPreview_fadesInBothModes_neverCutsWithANilAnimation() throws {
+        let view = AppSourceGuard.stripComments(
+            try AppSourceGuard.unit("Meeshy/Features/Call/Views/IncomingCallView.swift")
+        )
+        XCTAssertTrue(view.contains("IncomingCallChoices.selfPreviewFadeDuration(reduceMotion: reduceMotion)"))
+        XCTAssertFalse(view.contains(".animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: shows)"))
     }
 }

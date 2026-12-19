@@ -23,6 +23,7 @@ class CallQualityControllerTest {
         override val callState = state
         override val elapsedSeconds = 0L
         override fun dispatch(event: CallEvent) = Unit
+        override fun endOnWire(reason: String?) = Unit
         override fun endMedia() = Unit
         override fun restartMediaIce() = Unit
         override fun publish() = Unit

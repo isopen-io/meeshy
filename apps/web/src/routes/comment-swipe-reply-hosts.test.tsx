@@ -168,4 +168,27 @@ describe('glisser un commentaire vers la droite ouvre le composeur pour y répon
     },
     TEST_TIMEOUT_MS,
   );
+
+  test(
+    'les réponses entrent en fondu glissé et sortent de même, inertes pendant leur sortie',
+    async () => {
+      const container = await mountAt('/post/post-text-rank2');
+      await settleUntil(() => container.querySelector('[data-comment-replies="cm-r2-3"] [data-comment-replies-toggle]') !== null);
+      const toggle = container.querySelector<HTMLButtonElement>('[data-comment-replies="cm-r2-3"] [data-comment-replies-toggle]');
+      await act(async () => toggle?.click());
+      await settleUntil(() => container.querySelector('[data-comment-row="cm-r2-3-b"]') !== null);
+      const list = container.querySelector<HTMLElement>(`[id="${toggle?.getAttribute('aria-controls') ?? ''}"]`);
+      expect(list?.hasAttribute('data-layer-motion')).toBe(true);
+      expect(list?.hasAttribute('data-leaving')).toBe(false);
+
+      await act(async () => toggle?.click());
+      expect(toggle?.getAttribute('aria-expanded')).toBe('false');
+      const leaving = container.querySelector<HTMLElement>('[data-comment-replies="cm-r2-3"] [data-layer-motion]');
+      expect(leaving?.hasAttribute('data-leaving')).toBe(true);
+      expect(leaving?.hasAttribute('inert')).toBe(true);
+      await settleUntil(() => container.querySelector('[data-comment-replies="cm-r2-3"] [data-layer-motion]') === null);
+      expect(container.querySelector('[data-comment-row="cm-r2-3-b"]')).toBeNull();
+    },
+    TEST_TIMEOUT_MS,
+  );
 });

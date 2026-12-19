@@ -245,4 +245,28 @@ class BubbleRenderKindTest {
         assertThat(BubbleRenderKind.Kind.ViewOnceSealed.isViewOnceSealed).isTrue()
         assertThat(BubbleRenderKind.Kind.Standard.isViewOnceSealed).isFalse()
     }
+
+    // MARK: - Surface (what the bubble's cross-fade keys on)
+
+    @Test
+    fun surface_ofEachDrawnKind_isItself() {
+        listOf(BubbleRenderKind.Kind.System, BubbleRenderKind.Kind.Standard, BubbleRenderKind.Kind.Deleted, BubbleRenderKind.Kind.Burned)
+            .forEach { assertThat(it.surface).isEqualTo(it) }
+    }
+
+    @Test
+    fun surface_ofExpiredEphemeral_staysStandard_soTheBurnAloneOwnsTheExit() {
+        assertThat(BubbleRenderKind.Kind.EphemeralExpired.surface).isEqualTo(BubbleRenderKind.Kind.Standard)
+    }
+
+    @Test
+    fun surface_ofSealedViewOnce_isStandard_becauseTheStandardLayoutDrawsTheChip() {
+        assertThat(BubbleRenderKind.Kind.ViewOnceSealed.surface).isEqualTo(BubbleRenderKind.Kind.Standard)
+    }
+
+    @Test
+    fun surface_changesWhenAMessageIsDeletedOrBurned() {
+        assertThat(BubbleRenderKind.Kind.Standard.surface).isNotEqualTo(BubbleRenderKind.Kind.Deleted.surface)
+        assertThat(BubbleRenderKind.Kind.ViewOnceSealed.surface).isNotEqualTo(BubbleRenderKind.Kind.Burned.surface)
+    }
 }

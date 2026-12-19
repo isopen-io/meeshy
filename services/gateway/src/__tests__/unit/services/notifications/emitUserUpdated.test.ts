@@ -9,6 +9,7 @@ import { NotificationService } from '../../../../services/notifications/Notifica
 import { SERVER_EVENTS, ROOMS } from '@meeshy/shared/types/socketio-events';
 
 jest.mock('../../../../utils/logger-enhanced', () => ({
+  ...(jest.requireActual('../../../../utils/logger-enhanced') as object),
   notificationLogger: { info: jest.fn(), debug: jest.fn(), warn: jest.fn(), error: jest.fn() },
   securityLogger: { logViolation: jest.fn() },
 }));
@@ -95,6 +96,16 @@ describe('NotificationService.emitUserUpdated', () => {
       userId: 'user-A',
       changes: { displayName: 'Ada', firstName: 'Ada', lastName: null, username: 'ada', avatar: 'a.webp', banner: 'b.webp' },
     });
+  });
+
+  it('porte la couleur d’accent de la vitrine, `null` compris (retour à l’automatique) (#19201)', async () => {
+    const mockPrisma = makePrismaMock([{ userId: 'partner-B' }]);
+    const service = new NotificationService(mockPrisma);
+    service.setSocketIO(mockIO);
+
+    await service.emitUserUpdated({ userId: 'user-A', changes: { profileAccentColor: null } });
+
+    expect(mockIO.emit).toHaveBeenCalledWith(SERVER_EVENTS.USER_UPDATED, { userId: 'user-A', changes: { profileAccentColor: null } });
   });
 
   it('un champ ABSENT reste absent : le delta ne fabrique aucun effacement (#8889)', async () => {

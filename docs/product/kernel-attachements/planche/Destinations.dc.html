@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>Destinations</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.ph{width:390px;height:844px;box-sizing:border-box;border-radius:44px;background:#0E0E1A;border:1px solid #2A2A40;padding:20px 16px;display:flex;flex-direction:column;gap:12px;overflow:hidden;position:relative}
+.seg{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:#1A1A2E;border-radius:12px;padding:3px;gap:2px}
+.seg span{font-size:12px;font-weight:600;text-align:center;padding:8px 0;border-radius:9px;color:#B4B4C8}
+.seg span.on{background:#4F46E5;color:#fff}
+.chip{font-size:12px;padding:6px 10px;border-radius:999px;background:#1A1A2E;color:#C8C8DA}
+.chip.on{background:#E0E7FF;color:#1E1B4B;font-weight:600}
+.tile{border-radius:10px;position:relative;background:#2A2A44}
+.badge{position:absolute;left:6px;bottom:6px;font-size:10px;font-weight:600;padding:3px 6px;border-radius:6px;background:rgba(0,0,0,.62);color:#fff}
+.sel{position:absolute;right:6px;top:6px;width:22px;height:22px;border-radius:11px;background:#4F46E5;color:#fff;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;border:2px solid #fff;box-sizing:border-box}
+.lbl{font-size:13px;color:#A1A1B5}
+.btn{border:0;border-radius:14px;padding:14px;font:600 15px Inter,sans-serif;background:#4F46E5;color:#fff;cursor:pointer}
+.ghost{background:#1A1A2E;color:#E5E5F0}
+</style>
+</helmet>
+<div style="width:1760px;height:1040px;box-sizing:border-box;padding:40px;background:#F3F3F6;font-family:Inter,sans-serif;color:#1C1C28;display:flex;flex-direction:column;gap:24px">
+<div style="display:flex;align-items:baseline;gap:16px;flex-wrap:wrap">
+<h1 style="margin:0;font-size:32px;font-weight:700">D · Où part ce qu'on a choisi</h1>
+<p style="margin:0;font-size:15px;color:#55566E">Sobre et coloré : tout est neutre, sauf les quatre destinations</p>
+<div style="display:flex;gap:8px;margin-left:auto">
+<span style="font-size:13px;font-weight:600;color:#fff;background:#4F46E5;padding:6px 12px;border-radius:999px">Envoyer</span>
+<span style="font-size:13px;font-weight:600;color:#fff;background:#C2410C;padding:6px 12px;border-radius:999px">Publier</span>
+<span style="font-size:13px;font-weight:600;color:#fff;background:#7E22CE;padding:6px 12px;border-radius:999px">Garder</span>
+<span style="font-size:13px;font-weight:600;color:#fff;background:#0F766E;padding:6px 12px;border-radius:999px">Enregistrer</span>
+</div>
+</div>
+<div style="display:flex;gap:40px">
+
+<div style="display:flex;flex-direction:column;gap:10px">
+<div style="font-size:13px;color:#55566E"><b style="color:#1C1C28">D1</b> · Barre des destinations (fin de S2)</div>
+<div class="ph" style="background:#FFFFFF;border-color:#DADAE4;color:#1C1C28">
+<div style="display:flex;justify-content:space-between;align-items:center"><span style="font-size:15px;color:#55566E">Annuler</span><b style="font-size:17px">3 choisis</b><span style="width:52px"></span></div>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px">
+<div class="tile" style="aspect-ratio:3/4;background:#D9D6F3"><span class="badge">Story</span><span class="sel">1</span></div>
+<div class="tile" style="aspect-ratio:3/4;background:#F1D9C9"><span class="badge">Pellicule</span><span class="sel">2</span></div>
+<div class="tile" style="aspect-ratio:3/4;background:#CFE6E2"><span class="badge">Awa</span><span class="sel">3</span></div>
+<div class="tile" style="aspect-ratio:3/4;background:#E6E6EE"></div>
+<div class="tile" style="aspect-ratio:3/4;background:#E6E6EE"></div>
+<div class="tile" style="aspect-ratio:3/4;background:#E6E6EE"></div>
+</div>
+<div style="flex:1"></div>
+<div style="background:#F3F3F6;border-radius:22px;padding:14px;display:flex;flex-direction:column;gap:12px">
+<div style="font-size:12px;color:#55566E;text-align:center">Que veux-tu en faire ?</div>
+<div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px">
+<button style="border:0;background:transparent;display:flex;flex-direction:column;align-items:center;gap:6px;font:600 12px Inter,sans-serif;color:#1C1C28;cursor:pointer"><span style="width:54px;height:54px;border-radius:27px;background:#4F46E5;display:flex;align-items:center;justify-content:center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" aria-hidden="true"><path d="M4 12l16-8-6 16-3-7z"/></svg></span>Envoyer</button>
+<button style="border:0;background:transparent;display:flex;flex-direction:column;align-items:center;gap:6px;font:600 12px Inter,sans-serif;color:#1C1C28;cursor:pointer"><span style="width:54px;height:54px;border-radius:27px;background:#C2410C;display:flex;align-items:center;justify-content:center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span>Publier</button>
+<button style="border:0;background:transparent;display:flex;flex-direction:column;align-items:center;gap:6px;font:600 12px Inter,sans-serif;color:#1C1C28;cursor:pointer"><span style="width:54px;height:54px;border-radius:27px;background:#7E22CE;display:flex;align-items:center;justify-content:center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></span>Garder</button>
+<button style="border:0;background:transparent;display:flex;flex-direction:column;align-items:center;gap:6px;font:600 12px Inter,sans-serif;color:#1C1C28;cursor:pointer"><span style="width:54px;height:54px;border-radius:27px;background:#0F766E;display:flex;align-items:center;justify-content:center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg></span>Enregistrer</button>
+</div>
+</div>
+</div>
+</div>
+
+<div style="display:flex;flex-direction:column;gap:10px">
+<div style="font-size:13px;color:#55566E"><b style="color:#1C1C28">D2</b> · Publier : la sélection devient la graine du composer</div>
+<div class="ph" style="background:#FFFFFF;border-color:#DADAE4;color:#1C1C28">
+<div style="display:flex;justify-content:space-between;align-items:center"><span style="font-size:15px;color:#55566E">Retour</span><b style="font-size:17px">Publier</b><span style="width:52px"></span></div>
+<div style="display:flex;gap:8px">
+<div style="flex:1;border:2px solid #C2410C;border-radius:14px;padding:10px;display:flex;flex-direction:column;gap:2px"><b style="font-size:14px;color:#9A3412">Publication</b><span style="font-size:11px;color:#55566E">Carrousel de 3</span></div>
+<div style="flex:1;border:1px solid #DADAE4;border-radius:14px;padding:10px;display:flex;flex-direction:column;gap:2px"><b style="font-size:14px">Story</b><span style="font-size:11px;color:#55566E">3 pages, 20 h</span></div>
+<div style="flex:1;border:1px solid #DADAE4;border-radius:14px;padding:10px;display:flex;flex-direction:column;gap:2px;background:#F3F3F6"><b style="font-size:14px;color:#55566E">Réel</b><span style="font-size:11px;color:#55566E">≥ 2 images : possible</span></div>
+</div>
+<div style="display:flex;gap:6px">
+<div class="tile" style="flex:1;aspect-ratio:4/5;background:#D9D6F3"><span class="badge">Extrait de story</span></div>
+<div class="tile" style="flex:1;aspect-ratio:4/5;background:#F1D9C9"></div>
+<div class="tile" style="flex:1;aspect-ratio:4/5;background:#CFE6E2"><span class="badge">Reçu d'Awa</span></div>
+</div>
+<div style="background:#FFF4EC;border-radius:12px;padding:10px 12px;font-size:12px;color:#7C2D12;line-height:1.45">La photo reçue d'Awa sera publiée sous ton nom. Pense à lui demander.</div>
+<div style="border:1px solid #DADAE4;border-radius:12px;padding:12px;font-size:14px;color:#55566E">Ajoute une légende…</div>
+<div style="display:flex;justify-content:space-between;font-size:14px;padding:4px 2px"><span>Audience</span><b>Amis ›</b></div>
+<div style="flex:1"></div>
+<button class="btn" style="background:#C2410C">Ouvrir dans le composer</button>
+</div>
+</div>
+
+<div style="display:flex;flex-direction:column;gap:10px">
+<div style="font-size:13px;color:#55566E"><b style="color:#1C1C28">D3</b> · Envoyer à plusieurs</div>
+<div class="ph" style="background:#FFFFFF;border-color:#DADAE4;color:#1C1C28">
+<div style="display:flex;justify-content:space-between;align-items:center"><span style="font-size:15px;color:#55566E">Retour</span><b style="font-size:17px">Envoyer</b><span style="width:52px"></span></div>
+<input aria-label="Rechercher une personne" placeholder="Rechercher une personne ou un groupe" style="background:#F3F3F6;border:0;border-radius:12px;padding:11px 12px;font:14px Inter,sans-serif;color:#1C1C28">
+<div style="display:flex;flex-direction:column">
+<div style="display:flex;gap:10px;align-items:center;padding:9px 2px"><div style="width:40px;height:40px;border-radius:20px;background:#B9B3EE"></div><div style="flex:1"><b style="font-size:14px">Awa</b><div style="font-size:12px;color:#55566E">Chiffrée de bout en bout</div></div><span style="width:24px;height:24px;border-radius:12px;background:#4F46E5;color:#fff;font-size:13px;display:flex;align-items:center;justify-content:center">✓</span></div>
+<div style="display:flex;gap:10px;align-items:center;padding:9px 2px;border-top:1px solid #EEEEF3"><div style="width:40px;height:40px;border-radius:20px;background:#A7D3CC"></div><div style="flex:1"><b style="font-size:14px">Famille</b><div style="font-size:12px;color:#55566E">Groupe · 8 personnes</div></div><span style="width:24px;height:24px;border-radius:12px;background:#4F46E5;color:#fff;font-size:13px;display:flex;align-items:center;justify-content:center">✓</span></div>
+<div style="display:flex;gap:10px;align-items:center;padding:9px 2px;border-top:1px solid #EEEEF3"><div style="width:40px;height:40px;border-radius:20px;background:#EFC9B0"></div><div style="flex:1"><b style="font-size:14px">Karim</b><div style="font-size:12px;color:#55566E">Vu hier</div></div><span style="width:24px;height:24px;border-radius:12px;border:2px solid #C9C9D6;box-sizing:border-box"></span></div>
+</div>
+<div style="flex:1"></div>
+<div style="border:1px solid #DADAE4;border-radius:12px;padding:12px;font-size:14px;color:#55566E">Ajoute un message…</div>
+<div style="display:flex;align-items:center;gap:10px">
+<span style="flex:1;font-size:12px;color:#55566E">3 médias · 1 story envoyée en carte</span>
+<button class="btn" style="background:#4F46E5">Envoyer à 2</button>
+</div>
+</div>
+</div>
+
+<div style="display:flex;flex-direction:column;gap:10px">
+<div style="font-size:13px;color:#55566E"><b style="color:#1C1C28">D4</b> · Enregistrer en local, en lot</div>
+<div class="ph" style="background:#FFFFFF;border-color:#DADAE4;color:#1C1C28;justify-content:flex-end">
+<div style="position:absolute;top:24px;left:16px;right:16px;background:#ECFDF5;border:1px solid #A7F3D0;border-radius:14px;padding:12px 14px;font-size:13px;color:#065F46;font-weight:600" role="status">12 éléments enregistrés dans Photos</div>
+<div style="background:#F3F3F6;border-radius:24px;padding:18px;display:flex;flex-direction:column;gap:10px">
+<b style="font-size:17px">Enregistrer 12 éléments</b>
+<span style="font-size:12px;color:#55566E">9 photos, 2 vidéos, 1 PDF</span>
+<div style="background:#fff;border-radius:14px;display:flex;flex-direction:column">
+<div style="padding:13px 14px;display:flex;gap:12px;align-items:center;border-left:4px solid #0F766E;border-radius:14px 14px 0 0"><b style="font-size:14px;flex:1">Photos</b><span style="font-size:12px;color:#55566E">11 éléments</span></div>
+<div style="padding:13px 14px;display:flex;gap:12px;align-items:center;border-top:1px solid #EEEEF3"><b style="font-size:14px;flex:1">Fichiers</b><span style="font-size:12px;color:#55566E">choisir le dossier</span></div>
+<div style="padding:13px 14px;display:flex;gap:12px;align-items:center;border-top:1px solid #EEEEF3"><b style="font-size:14px;flex:1;color:#6B21A8">Mon Kernel</b><span style="font-size:12px;color:#55566E">code demandé</span></div>
+<div style="padding:13px 14px;display:flex;gap:12px;align-items:center;border-top:1px solid #EEEEF3"><b style="font-size:14px;flex:1">Partager…</b><span style="font-size:12px;color:#55566E">autres apps</span></div>
+</div>
+<span style="font-size:11px;color:#55566E;line-height:1.4">Le PDF ne va pas dans Photos : il part dans Fichiers. Une pièce en vue unique n'est jamais proposée.</span>
+<button class="btn" style="background:#FFFFFF;color:#1C1C28;border:1px solid #DADAE4">Annuler</button>
+</div>
+</div>
+</div>
+
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1760,"height":1040}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

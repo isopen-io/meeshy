@@ -139,8 +139,10 @@ enum ConversationPreviewRenderer {
     /// Un simple appui long ne fait sortir aucun lien d'un message chiffré :
     /// ni aperçu OpenGraph vers un site tiers, ni carte de conversation
     /// interrogée au serveur (#11232, F3). Le clair déchiffré reste sur l'appareil.
+    /// La loi est celle de la bulle (`BubbleContent.LinkExposure`, #12768) ;
+    /// l'environnement ne fait que la doubler.
     static func mountsLinkEmbed(for message: Message) -> Bool {
-        !message.isEncrypted && !message.isContentDecryptedOnDevice
+        !BubbleContent.LinkExposure.isReadOnlyOnDevice(message)
     }
 
     /// Les messages arrivés EN CLAIR dans une conversation chiffrée
@@ -191,26 +193,30 @@ enum ConversationPreviewRenderer {
         BubbleSkin.resolve(Self.appearance(for: conversation), isDark: isDark)
     }
 
-    /// Le fond que le fil peint sous ses bulles, et l'accent de son motif.
+    /// Le fond que le fil peint sous ses bulles, l'accent de son motif, et
+    /// s'il se peint PAR-DESSUS la carte.
     struct Backdrop: Equatable {
         let resolution: ConversationBackgroundResolution
         let accentHex: String
+        /// Décidé par le fond CHOISI, jamais par la résolution (#24350, comme
+        /// la carte d'aperçu du web) : sans choix lisible, le fil peint le fond
+        /// signature de son type, et la carte garde son propre fond (dégradé
+        /// et halos à l'accent).
+        let paintsOverTheCard: Bool
 
-        /// Signature : la carte garde son propre fond (dégradé et halos à
-        /// l'accent), la version réduite du fond animé du fil.
-        static let card = Backdrop(resolution: .signature, accentHex: MeeshyColors.brandPrimaryHex)
-
-        var paintsOverTheCard: Bool { resolution != .signature }
+        static let card = Backdrop(resolution: .signature, accentHex: MeeshyColors.brandPrimaryHex, paintsOverTheCard: false)
     }
 
     /// Le fond RÉSOLU de la conversation (#11231) — couleur, motif ou photo —,
     /// par la même résolution que le fil (`ConversationBackgroundResolution`) :
-    /// un choix illisible retombe sur la carte, jamais sur un vide.
+    /// sans choix, ou pour un choix illisible, la carte garde le sien.
     static func backdrop(for conversation: Conversation, computedAccentHex: String, isDark: Bool) -> Backdrop {
         let chosen = Self.appearance(for: conversation)
+        let painted = ConversationBackgroundResolution.chosen(chosen, isDark: isDark)
         return Backdrop(
-            resolution: ConversationBackgroundResolution.resolve(chosen, isDark: isDark),
-            accentHex: ConversationBackgroundResolution.effectiveAccentHex(chosen, computedHex: computedAccentHex, isDark: isDark)
+            resolution: painted ?? ConversationBackgroundResolution.typeSignature(conversation.type),
+            accentHex: ConversationBackgroundResolution.effectiveAccentHex(chosen, computedHex: computedAccentHex, isDark: isDark),
+            paintsOverTheCard: painted != nil
         )
     }
 
@@ -460,6 +466,7 @@ struct ConversationRecentMessagesPreview: View {
         )
         return FocalRow(input: input, actions: FocalRowActions())
             .environmentObject(timestampReveal)
+            .environment(\.stickerSheetOpens, false)
             .fixedSize(horizontal: false, vertical: true)
             .allowsHitTesting(false)
     }
@@ -479,6 +486,7 @@ struct ConversationRecentMessagesPreview: View {
         .equatable()
         .environment(\.bubbleSkin, skin)
         .environment(\.bubbleContainerWidth, ConversationPreviewRenderer.bubbleEnvironmentWidth(cardWidth: cardWidth))
+        .environment(\.stickerSheetOpens, false)
         .allowsHitTesting(false)
     }
 
@@ -646,5 +654,90 @@ final class ConversationPreviewPhotoFallbacks {
 
     func remember(_ attachmentId: String) {
         attachmentIds = Array((attachmentIds.filter { $0 != attachmentId } + [attachmentId]).suffix(capacity))
+    }
+}
+
+// MARK: - Les messages en cache peints dans l'enveloppe de la bannière (#18721)
+
+/// Les derniers messages en cache d'une conversation, peints dans l'enveloppe
+/// du tiroir de bannière le temps que la feuille réelle peigne les siens, dans
+/// la face que la feuille ouvrira (`ConversationOpeningFace`, #18855) : le
+/// Résumé si elle s'ouvre en Résumé, sinon les messages posés au bas comme le
+/// fil. Une conversation verrouillée n'y montre rien.
+struct NotificationEnvelopeMessages: View {
+    let conversation: Conversation?
+    let loader: ConversationListPreviewLoader?
+    let width: CGFloat
+
+    var body: some View {
+        if let conversation, let loader, !ConversationLockManager.shared.isLocked(conversation.id) {
+            ConversationPreviewStateReader(loader: loader, conversationId: conversation.id) { state in
+                NotificationEnvelopeMessageList(conversation: conversation, state: state, width: width)
+            }
+        }
+    }
+}
+
+private struct NotificationEnvelopeMessageList: View {
+    let conversation: Conversation
+    let state: ConversationListPreviewLoader.PreviewState
+    let width: CGFloat
+
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        switch LentilleReadingModeContext.listEnvelopeFace(for: conversation) {
+        case .summary:
+            summary(of: conversation, state: state)
+        case .messages(let mode):
+            messages(of: conversation, state: state, mode: mode)
+        }
+    }
+
+    /// #18855 — la conversation s'ouvre en Résumé : l'enveloppe peint le
+    /// Résumé des messages en cache, la face que la feuille montrera. Pas
+    /// d'enrichissement réseau (la feuille le fait) ; la fenêtre en cache ne
+    /// prétend pas couvrir tous les non-lus, comme celle que la feuille ouvre.
+    private func summary(of conversation: Conversation, state: ConversationListPreviewLoader.PreviewState) -> some View {
+        LivingSummaryHost(
+            messages: state.messages,
+            viewerId: AuthManager.shared.currentUser?.id ?? "",
+            viewerUsername: AuthManager.shared.currentUser?.username,
+            windowCoversUnread: false,
+            analysisProvider: nil,
+            conversationId: conversation.id,
+            isDark: colorScheme == .dark,
+            protections: LivingSummaryProtections.entries(messages: state.messages),
+            onReplyToPerson: { _ in },
+            onOpenEpisode: { _ in },
+            onResumeThread: {}
+        )
+        .id(state.messages.last?.id)
+        .frame(width: width, alignment: .top)
+        .frame(maxHeight: .infinity, alignment: .top)
+    }
+
+    private func messages(
+        of conversation: Conversation, state: ConversationListPreviewLoader.PreviewState, mode: ConversationReadingMode
+    ) -> some View {
+        let isDark = colorScheme == .dark
+        let accent = conversation.displayPalette(isDark: isDark).primary
+        return ConversationRecentMessagesPreview(
+            messages: state.messages,
+            translations: state.snapshot?.translations ?? [:],
+            served: state.snapshot?.served ?? [:],
+            phase: state.phase,
+            readingMode: mode,
+            accentColor: accent,
+            skin: ConversationPreviewRenderer.skin(for: conversation, isDark: isDark),
+            isDirect: conversation.type == .direct,
+            isDark: isDark,
+            currentUserId: AuthManager.shared.currentUser?.id ?? "",
+            cardWidth: width,
+            backdrop: ConversationPreviewRenderer.backdrop(for: conversation, computedAccentHex: accent, isDark: isDark),
+            unencrypted: state.snapshot?.unencrypted ?? []
+        )
+        .frame(maxHeight: .infinity, alignment: .bottom)
+        .padding(.bottom, MeeshyControlSize.tapTarget + MeeshySpacing.lg)
     }
 }

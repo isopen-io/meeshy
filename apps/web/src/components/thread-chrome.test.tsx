@@ -2,6 +2,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { readFileSync } from 'node:fs';
 
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
@@ -17,9 +18,16 @@ describe('DayPill (#5774, travail 3/3, T9)', () => {
     expect(html).toContain('pointer-events-none');
   });
 
-  test('en-tete DEPLIE -> rien ne se monte, quel que soit le libelle', () => {
+  test('en-tete DEPLIE -> la pilule reste montee mais s’efface en fondu, cachee au lecteur d’ecran', () => {
     const html = renderToStaticMarkup(<DayPill label="Hier" headerExpanded />);
-    expect(html).toBe('');
+    expect(html).toContain('data-hidden');
+    expect(html).toContain('aria-hidden="true"');
+    expect(html).not.toContain('role="heading"');
+  });
+
+  test('la pilule cachee tombe a l’opacite nulle en 180 ms, meme revelee par le defilement', () => {
+    const css = readFileSync(new URL('../styles/thread-scene.css', import.meta.url), 'utf8');
+    expect(css).toMatch(/\[data-day-pill='revealed'\] \.thread-day-pill\[data-hidden\][^{]*\{\s*opacity: 0;/);
   });
 
   test('aucun libelle -> rien ne se monte', () => {
@@ -142,5 +150,56 @@ describe('NoticePill (revue #5814, défaut majeur 10 ; extrait de routes/thread.
     expect(html).toContain('pointer-events-none');
     expect(html).toContain('>Message copié<');
     expect(html).toContain('bottom:var(--thread-notice-bottom)');
+  });
+});
+
+describe('NoticePill — verre du kit et entrée discrète', () => {
+  test('la capsule est le verre dense du kit, teinte carte', () => {
+    const html = renderToStaticMarkup(<NoticePill text="Message copié" />);
+    expect(html).toContain('data-glass-tone="theme"');
+    expect(html).toContain('data-glass-density="dense"');
+    expect(html).toContain('thread-notice-pill');
+  });
+
+  test('un hôte hors du fil la pose à son propre bord bas', () => {
+    const html = renderToStaticMarkup(<NoticePill text="Retiré" bottom="calc(env(safe-area-inset-bottom) + 16px)" />);
+    expect(html).toContain('bottom:calc(env(safe-area-inset-bottom) + 16px)');
+  });
+
+  test('elle entre en montant, en fondu seul sous mouvement réduit', () => {
+    const css = readFileSync(new URL('../styles/thread-notice.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    expect(css).toMatch(/\.thread-notice-pill[^{]*\{[^}]*animation:\s*thread-notice-in var\(--motion-rise-duration\) var\(--motion-rise\)/);
+    expect(css).toMatch(/@keyframes thread-notice-in\s*\{[^}]*translateY\(6px\)/);
+    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)\s*\{[^@]*\.thread-notice-pill[^}]*animation-name:\s*thread-notice-fade/);
+  });
+
+  test('le module de la pilule charge lui-même sa feuille animée, pour tout hôte qui la monte', () => {
+    const source = readFileSync(new URL('./thread-chrome.tsx', import.meta.url), 'utf8');
+    expect(source).toContain("import '@/styles/thread-notice.css';");
+    const scene = readFileSync(new URL('../styles/thread-scene.css', import.meta.url), 'utf8');
+    expect(scene).not.toContain('thread-notice-in');
+  });
+});
+
+describe('OlderLoadIndicator — verre du kit qui entre en montant', () => {
+  test('le statut de chargement est le verre dense du kit, animé à son entrée', () => {
+    const html = renderToStaticMarkup(<OlderLoadIndicator state="loading-more" onRetry={() => {}} />);
+    expect(html).toContain('data-glass-tone="theme"');
+    expect(html).toContain('data-glass-density="dense"');
+    expect(html).toContain('thread-older-pill');
+    expect(html).toContain('glass-tone');
+  });
+
+  test('le rejeu est un verre interactif du kit, animé à son entrée', () => {
+    const html = renderToStaticMarkup(<OlderLoadIndicator state="error" onRetry={() => {}} />);
+    expect(html).toMatch(/<button[^>]*data-glass-tone="theme"/);
+    expect(html).toContain('thread-older-pill');
+    expect(html).toContain('glass-tone');
+  });
+
+  test('la pilule d’historique entre comme l’avis, en fondu seul sous mouvement réduit', () => {
+    const css = readFileSync(new URL('../styles/thread-notice.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    expect(css).toMatch(/\.thread-older-pill[^{]*\{[^}]*animation:\s*thread-notice-in/);
+    expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\)\s*\{[^@]*\.thread-older-pill/);
   });
 });

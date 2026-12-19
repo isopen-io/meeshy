@@ -10,7 +10,7 @@ import MeeshyUI
 /// « "Toi" en indigo » (critère §7) : `isMe` ⇒ nom = clé `focal.row.you`,
 /// tint `MeeshyColors.indigo500`.
 ///
-/// **Directive 2026-08-23 — cet en-tête ne date plus rien.** L'heure, les
+/// ** — cet en-tête ne date plus rien.** L'heure, les
 /// coches et le libellé « modifié » vivaient ICI pour les têtes de groupe et
 /// dans `FocalMetaRow` pour les rangées de suite : la même information
 /// changeait de bord selon la place du message dans son groupe, et se
@@ -46,6 +46,9 @@ struct FocalIdentityHeader: View, Equatable {
     /// Le contour d'avatar équipé de l'auteur (#10713) : la RÉFÉRENCE servie, que l'avatar
     /// résout et pose dans son empreinte (#10946).
     var senderRing: ServedProfileDecorItem? = nil
+    /// La personne dont la pastille de cercle se peint sur l'avatar (#24679),
+    /// résolue par `Focal/Core/` (`FocalRowInput.senderCircleUserId`) ; `nil` : aucune.
+    var circleUserId: String? = nil
     /// L'auteur, déjà résolu par `Focal/Core/`. La rangée le transmet au
     /// présentateur sans jamais le composer — voir la garde §5.1.
     var profileUser: ProfileSheetUser
@@ -56,8 +59,11 @@ struct FocalIdentityHeader: View, Equatable {
     /// bulle d'humeur à l'ancre remise. Sans lui, la pastille est un dessin
     /// et le toucher revient à l'avatar.
     var onMoodTap: ((CGPoint) -> Void)? = nil
+    /// Ouvre les stories de l'auteur. Remis seulement quand il en a : toucher son
+    /// avatar ouvre alors sa story non vue, et son appui long l'offre (#24679).
+    var onViewStory: (() -> Void)? = nil
 
-    // MARK: - Gabarit (directive 2026-08-24 — le focus réemploie cet en-tête)
+    // MARK: - Gabarit
 
     /// Diamètre de la pastille. Défaut : la cote de rangée. La bulle
     /// magnifiée passe la sienne, plus grande.
@@ -75,6 +81,12 @@ struct FocalIdentityHeader: View, Equatable {
     /// jamais une page de profil — laquelle n'offre, depuis une conversation,
     /// aucune action. Sans `onTap`, le comportement historique tient.
     var onTap: (() -> Void)? = nil
+    /// La baguette en face de l'auteur (#24725) : les entrées que le menu du
+    /// message offre, déjà filtrées (`FocalAuthorWand.entries`). Vide, aucune
+    /// baguette — la chip du message magnifié n'en passe pas.
+    var wandActions: [MessageEditMenuAction] = []
+    /// L'accent de la conversation, qui teinte la baguette.
+    var wandAccentColor: String = ""
 
     static func == (lhs: FocalIdentityHeader, rhs: FocalIdentityHeader) -> Bool {
         lhs.isMe == rhs.isMe
@@ -89,11 +101,15 @@ struct FocalIdentityHeader: View, Equatable {
             && lhs.senderMoodEmoji == rhs.senderMoodEmoji
             && lhs.senderIsAnonymous == rhs.senderIsAnonymous
             && lhs.senderRing == rhs.senderRing
+            && lhs.circleUserId == rhs.circleUserId
+            && (lhs.onViewStory == nil) == (rhs.onViewStory == nil)
             && lhs.isDark == rhs.isDark
             && lhs.agentStyle == rhs.agentStyle
             && lhs.avatarDiameter == rhs.avatarDiameter
             && lhs.nameSize == rhs.nameSize
             && lhs.fillsWidth == rhs.fillsWidth
+            && lhs.wandActions.map(\.id) == rhs.wandActions.map(\.id)
+            && lhs.wandAccentColor == rhs.wandAccentColor
     }
 
     /// Nom affiché — clé `focal.row.you` pour « Toi » (contrat §7),
@@ -108,7 +124,30 @@ struct FocalIdentityHeader: View, Equatable {
         isMe ? MeeshyColors.indigo500 : (isDark ? .white.opacity(0.92) : .black.opacity(0.88))
     }
 
+    /// La baguette vit HORS du bouton de profil : un menu dans le libellé d'un
+    /// bouton n'ouvrirait jamais, le bouton avalant le toucher. Le profil
+    /// s'ouvre donc sur l'avatar et le nom, plus sur le blanc qui les suit.
+    /// Elle ne paraît qu'au défilement (`FocalAuthorWandMenu`).
     var body: some View {
+        HStack(spacing: MeeshySpacing.xsPlus) {
+            authorAvatar
+            profileButton
+            if !wandActions.isEmpty {
+                FocalAuthorWandMenu(actions: wandActions, accentColor: wandAccentColor.isEmpty ? senderColorHex : wandAccentColor,
+                                    isDark: isDark, nameSize: nameSize)
+            }
+            if fillsWidth {
+                Spacer(minLength: 0)
+            }
+        }
+        // Hauteur FIXE au gabarit `Focus.avatarSize` (34) : la hauteur de
+        // rangée ne dépend d'aucun état, la liste ne se réorganise jamais —
+        // même invariant que le retrait constant `Focus.textIndent` (34 + 7)
+        // de `FocalRow`, qui réserve la même largeur de pastille.
+        .frame(minHeight: fillsWidth ? FocalMetrics.Focus.avatarSize : nil)
+    }
+
+    private var profileButton: some View {
         Button {
             // L'auteur arrive DÉJÀ résolu depuis `Focal/Core/` : cette rangée
             // ne compose pas d'identité, elle la transmet. `Row/` n'a pas le
@@ -116,63 +155,96 @@ struct FocalIdentityHeader: View, Equatable {
             // `FocalNoBubbleSourceGuardTests`), et le présentateur a besoin du
             // `participantId` pour ouvrir la fiche d'un visiteur sans compte
             // plutôt qu'une page de profil vide.
-            if let onTap { onTap() } else { onOpenProfile?(profileUser) }
+            openIdentity()
         } label: {
-            HStack(spacing: MeeshySpacing.xsPlus) {
-                MeeshyAvatar(
-                    name: senderDisplayName,
-                    context: .custom(avatarSize),
-                    accentColor: senderColorHex,
-                    avatarURL: senderAvatarURL,
-                    thumbHash: senderThumbHash,
-                    storyState: senderStoryRing,
-                    moodEmoji: senderMoodEmoji,
-                    presenceState: senderPresence,
-                    isHere: senderIsHere,
-                    ring: senderRing,
-                    enablePulse: false,
-                    isDark: isDark,
-                    onMoodTap: onMoodTap
-                )
-                .agentAuthoredAvatarRing(agentStyle, diameter: avatarSize)
-
-                // Le fantôme précède le nom : il qualifie l'identité, il ne la
-                // décore pas. Sans lui, un visiteur entré par lien public est
-                // indiscernable d'un membre inscrit — la distinction la plus
-                // utile dans une conversation ouverte à tout venant.
-                if senderIsAnonymous {
-                    Image(systemName: "theatermasks.fill")
-                        .font(MeeshyFont.relative(nameSize * 0.8, weight: .semibold))
-                        .foregroundStyle(Color.purple)
-                        .accessibilityLabel(String(
-                            localized: "focal.row.anonymousSender",
-                            defaultValue: "Sans compte",
-                            bundle: .main
-                        ))
-                        .accessibilityIdentifier("focal-identity-anonymous-glyph")
-                }
-
-                Text(displayName)
-                    .font(MeeshyFont.relative(nameSize, weight: FocalMetrics.Name.weight))
-                    .foregroundColor(nameColor)
-                    .lineLimit(1)
-
-                if agentStyle.showsSpark {
-                    AgentSparkGlyph()
-                }
-
-                if fillsWidth {
-                    Spacer(minLength: 0)
-                }
-            }
+            identityLabel
         }
         .buttonStyle(.plain)
         .contentShape(Rectangle())
-        // Hauteur FIXE au gabarit `Focus.avatarSize` (34) : la hauteur de
-        // rangée ne dépend d'aucun état, la liste ne se réorganise jamais —
-        // même invariant que le retrait constant `Focus.textIndent` (34 + 7)
-        // de `FocalRow`, qui réserve la même largeur de pastille.
-        .frame(minHeight: fillsWidth ? FocalMetrics.Focus.avatarSize : nil)
+    }
+
+    private func openIdentity() {
+        if let onTap { onTap() } else { onOpenProfile?(profileUser) }
+    }
+
+    private var identityTap: (() -> Void)? {
+        guard onTap != nil || onOpenProfile != nil else { return nil }
+        return { openIdentity() }
+    }
+
+    private var storyAction: (() -> Void)? { senderStoryRing == .none ? nil : onViewStory }
+
+    private var profileAction: (() -> Void)? {
+        guard let onOpenProfile else { return nil }
+        let user = profileUser
+        return { onOpenProfile(user) }
+    }
+
+    /// Ce que l'appui long sur l'avatar offre (#24679) : la photo, la story, le profil.
+    /// La story, quand l'auteur en a, est l'entrée que l'avatar pose lui-même.
+    private var personMenu: [AvatarContextMenuItem] {
+        PersonAvatarMenu.items(
+            viewPhoto: PersonAvatarMenu.photoOpener(url: senderAvatarURL, name: senderDisplayName, accentHex: senderColorHex),
+            viewStory: storyAction,
+            viewProfile: profileAction
+        )
+    }
+
+    /// L'avatar vit HORS du bouton de profil : son appui long ouvre le menu de la
+    /// personne et RÉCLAME la pression, que le menu du message ne prend donc pas.
+    /// Le toucher garde sa destination — la story non vue d'abord, sinon l'identité.
+    private var authorAvatar: some View {
+        let avatarMenu = personMenu
+        return MeeshyAvatar(
+            name: senderDisplayName,
+            context: .custom(avatarSize),
+            accentColor: senderColorHex,
+            avatarURL: senderAvatarURL,
+            thumbHash: senderThumbHash,
+            storyState: senderStoryRing,
+            moodEmoji: senderMoodEmoji,
+            presenceState: senderPresence,
+            isHere: senderIsHere,
+            ring: senderRing,
+            circleUserId: circleUserId,
+            enablePulse: false,
+            isDark: isDark,
+            onTap: identityTap,
+            onViewStory: storyAction,
+            onMoodTap: onMoodTap,
+            contextMenuItems: avatarMenu
+        )
+        .agentAuthoredAvatarRing(agentStyle, diameter: avatarSize)
+        .modifier(MessageAvatarPressClaim(hasMenu: !avatarMenu.isEmpty))
+    }
+
+    private var identityLabel: some View {
+        HStack(spacing: MeeshySpacing.xsPlus) {
+            // Le fantôme précède le nom : il qualifie l'identité, il ne la
+            // décore pas. Sans lui, un visiteur entré par lien public est
+            // indiscernable d'un membre inscrit — la distinction la plus
+            // utile dans une conversation ouverte à tout venant.
+            if senderIsAnonymous {
+                Image(systemName: "theatermasks.fill")
+                    .font(MeeshyFont.relative(nameSize * 0.8, weight: .semibold))
+                    .foregroundStyle(Color.purple)
+                    .accessibilityLabel(String(
+                        localized: "focal.row.anonymousSender",
+                        defaultValue: "Sans compte",
+                        bundle: .main
+                    ))
+                    .accessibilityIdentifier("focal-identity-anonymous-glyph")
+            }
+
+            Text(displayName)
+                .font(MeeshyFont.relative(nameSize, weight: FocalMetrics.Name.weight))
+                .foregroundStyle(nameColor)
+                .lineLimit(1)
+
+            if agentStyle.showsSpark {
+                AgentSparkGlyph()
+            }
+        }
     }
 
     private var avatarSize: CGFloat { avatarDiameter }

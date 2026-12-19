@@ -5,44 +5,18 @@ import MeeshySDK
 import MeeshyUI
 import os
 
-/// Une coordonnée transportable par une `Route`.
-///
-/// `CLLocationCoordinate2D` n'est ni `Hashable` ni `Equatable` : glissée telle
-/// quelle dans une case d'énumération, elle ferait perdre à `Route` sa
-/// conformance et TOUTE la pile de navigation cesserait de compiler. Ce
-/// porteur existe pour ça, et pour rien d'autre — il ne transforme aucune
-/// valeur.
-///
-/// Aucun arrondi ici non plus : un point touché sur un post doit rouvrir la
-/// carte EXACTEMENT là où l'utilisateur a tapé.
-struct RouteCoordinate: Hashable {
-    let latitude: Double
-    let longitude: Double
-
-    init(latitude: Double, longitude: Double) {
-        self.latitude = latitude
-        self.longitude = longitude
-    }
-
-    init(_ coordinate: CLLocationCoordinate2D) {
-        self.init(latitude: coordinate.latitude, longitude: coordinate.longitude)
-    }
-
-    var coordinate: CLLocationCoordinate2D {
-        CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
-    }
-}
-
 enum Route: Hashable {
     case conversation(Conversation)
     case settings
     case profile
     /// People hub. The associated value picks the tab it opens on — the
     /// floating menu ladder lands on `.calls` (call journal), deep links and
-    /// the iPad panel keep the directory default.
-    case contacts(PeopleTab = PeopleTab.contacts)
+    /// the iPad panel keep the directory default. `circle` : le niveau sur lequel
+    /// « Mes cercles » s'ouvre quand une pastille de ma fiche y mène (#18685) ;
+    /// `nil` = l'écran s'ouvre en haut, comme avant.
+    case contacts(PeopleTab = PeopleTab.contacts, circle: RelationLevel? = nil)
     case peopleDiscovery(DiscoveryTab = .discover)
-    /// Découverte de publications par PROXIMITÉ (spec du 2026-08-02 §4) —
+    /// Découverte de publications par PROXIMITÉ —
     /// carte de densité, carte à pins, liste.
     ///
     /// `initialCoordinate` est le point de départ quand l'écran est ouvert
@@ -56,7 +30,8 @@ enum Route: Hashable {
     /// refusée.
     case nearbyDiscovery(initialCoordinate: RouteCoordinate? = nil)
     case communityList
-    case communityDetail(String)
+    /// `viaLink` : ouverte depuis l'adresse partagée de la communauté (#20332).
+    case communityDetail(String, viaLink: Bool = false)
     case communityCreate
     case communitySettings(Community)
     case communityMembers(String)
@@ -68,8 +43,7 @@ enum Route: Hashable {
     /// réengagement (`badge_earned`, `streak_milestone`, `level_up`,
     /// `achievement_unlocked`).
     case progression
-    /// UNE section du hub — Badges, Défis ou Succès (directive porteur
-    /// 2026-09-09). Elle était présentée en `.sheet` : une feuille INTERROMPT,
+    /// UNE section du hub — Badges, Défis ou Succès. Elle était présentée en `.sheet`: une feuille INTERROMPT,
     /// se ferme vers le bas, n'entre pas dans l'historique, et le glissement
     /// depuis le bord gauche n'y fait rien. Poussée dans la pile, elle reçoit
     /// les trois gratuitement — c'est le modèle que servent déjà l'Android et
@@ -78,8 +52,9 @@ enum Route: Hashable {
     /// « Comment ça marche » (#9379) — les huit règles du jeu et les sept cartes
     /// de l'intégration, la page que Mee et Meo rouvrent. `rule` : la règle (1 à 8) à
     /// laquelle la page s'ouvre — « Comment gagner » du héro (#5841) mène à la première. `section` : la section du
-    /// carnet où la page s'ouvre — « Comprendre les badges » (#9640) mène à celle des badges.
-    case progressionRules(rule: Int? = nil, section: GameRulesSection? = nil)
+    /// carnet où la page s'ouvre — « Comprendre les badges » (#9640) mène à celle des badges. `concept` : l'entrée du
+    /// glossaire où la page s'ouvre — « Comment ça marche » de la fiche d'un concept (#18424) mène à la sienne.
+    case progressionRules(rule: Int? = nil, section: GameRulesSection? = nil, concept: GameRulesGlossaryKey? = nil)
     /// Le carnet de progression (#9382) — les photos des grands moments, sur
     /// l'appareil.
     case progressionNotebook
@@ -93,14 +68,13 @@ enum Route: Hashable {
     /// au-dessus de la première page. `section` : la section où une entrée extérieure (notification, bandeau du
     /// joueur) pose le regard ; `nil` : la fiche s'ouvre en haut.
     case progressionConcept(ProgressionConcept, section: ProgressionConceptSection? = nil)
-    /// L'ANCIEN tableau de bord de Progression, retiré (#9564, amendement n° 4). La route reste une version pour les
-    /// liens déjà posés et ouvre la première page de Progression ; elle se retire à zéro usage mesuré.
-    case progressionDashboard
     case links
     case affiliate
     case trackingLinks
     case shareLinks
     case communityLinks
+    /// « Mes adresses » (#18871) : poussé depuis la face Liens de ma fiche.
+    case myAddresses
     case dataExport
     case postDetail(String, FeedPost? = nil, showComments: Bool = false, commentId: String? = nil, parentCommentId: String? = nil)
     case hashtagResults(tag: String)
@@ -144,10 +118,10 @@ extension Route {
             return String(localized: "route.title.settings", defaultValue: "Paramètres", bundle: .main)
         case .profile:
             return String(localized: "route.title.profile", defaultValue: "Profil", bundle: .main)
-        case .contacts(let tab):
+        case .contacts(let tab, _):
             return tab.title
         case .peopleDiscovery:
-            return String(localized: "route.title.discover", defaultValue: "Découvrir", bundle: .main)
+            return String(localized: "friends.title", defaultValue: "Amis", bundle: .main)
         case .nearbyDiscovery:
             return String(localized: "route.title.nearby", defaultValue: "À proximité", bundle: .main)
         case .communityList:
@@ -167,7 +141,7 @@ extension Route {
         case .userStats:
             return String(localized: "route.title.stats", defaultValue: "Statistiques", bundle: .main)
         case .progression:
-            return String(localized: "route.title.progression", defaultValue: "Progression", bundle: .main)
+            return String(localized: "route.title.progression", defaultValue: "Ma Légende", bundle: .main)
         case .progressionSection(let section):
             // Le titre de la PAGE, pas celui du hub : c'est lui que la barre
             // de navigation d'iPad affiche et que VoiceOver annonce à
@@ -186,18 +160,18 @@ extension Route {
             return page.title
         case .progressionConcept(let concept, _):
             return ConceptText.name(concept)
-        case .progressionDashboard:
-            return String(localized: "route.title.progression", defaultValue: "Progression", bundle: .main)
         case .links:
             return String(localized: "route.title.links", defaultValue: "Liens", bundle: .main)
         case .affiliate:
-            return String(localized: "route.title.affiliate", defaultValue: "Affiliation", bundle: .main)
+            return String(localized: "route.title.affiliate", defaultValue: "Parrainage", bundle: .main)
         case .trackingLinks:
             return String(localized: "route.title.tracking_links", defaultValue: "Liens de suivi", bundle: .main)
         case .shareLinks:
             return String(localized: "route.title.share_links", defaultValue: "Liens de partage", bundle: .main)
         case .communityLinks:
             return String(localized: "route.title.community_links", defaultValue: "Liens de communauté", bundle: .main)
+        case .myAddresses:
+            return ProfileLinksCopy.addressesTitle
         case .dataExport:
             return String(localized: "route.title.data_export", defaultValue: "Export de données", bundle: .main)
         case .postDetail(_, let post, _, _, _):
@@ -216,50 +190,6 @@ extension Route {
             return String(localized: "route.title.mood", defaultValue: "Humeur", bundle: .main)
         }
     }
-}
-
-/// Le détail d'un post, présenté en FEUILLE (#16676).
-///
-/// Directive porteur : « la vue détail doit s'afficher en feuille et non
-/// plus ouvrir une vue à part ». `.postDetail` reste la route
-/// que TOUS les appelants poussent — fil, recherche, notification, lien
-/// profond, repost, réel, profil — et c'est le routeur qui la transforme en
-/// feuille : aucune porte n'a à le savoir, aucune ne peut l'oublier.
-struct PostDetailSheetTarget: Identifiable, Equatable {
-    let postId: String
-    let initialPost: FeedPost?
-    let showComments: Bool
-    let commentId: String?
-    let parentCommentId: String?
-
-    /// Un autre commentaire visé, c'est une autre feuille : l'identité porte
-    /// la cible entière, pour que la feuille se rouvre sur elle.
-    var id: String {
-        [postId, commentId ?? "", parentCommentId ?? "", showComments ? "comments" : ""].joined(separator: "|")
-    }
-
-    init?(_ route: Route) {
-        guard case .postDetail(let postId, let initialPost, let showComments, let commentId, let parentCommentId) = route else {
-            return nil
-        }
-        self.postId = postId
-        self.initialPost = initialPost
-        self.showComments = showComments
-        self.commentId = commentId
-        self.parentCommentId = parentCommentId
-    }
-}
-
-/// Une ouverture de conversation que le verrou PIN retient (#11386).
-///
-/// Elle garde l'ouverture ENTIÈRE — cible du saut, transition, colonne iPad —
-/// pour la rejouer telle quelle quand le PIN est donné, et rien n'en est armé
-/// avant : un surlignage posé avant le PIN survivrait à un PIN abandonné.
-struct LockedConversationOpening: Identifiable {
-    let conversation: Conversation
-    let open: @MainActor () -> Void
-
-    var id: String { conversation.id }
 }
 
 @MainActor
@@ -324,6 +254,13 @@ final class Router: ObservableObject {
         didSet { if refusesProfiles, participantProfileTarget != nil { participantProfileTarget = nil } }
     }
 
+    /// La carte d'une personne présentée en plein écran (#20540). `nil` : aucune. Seul `presentPersonMap` la pose.
+    @Published var presentedPersonMap: PersonMapTarget?
+
+    /// La carte unifiée présentée en plein écran (#21326) : le bouton carte de Chats. `nil` : aucune. Seul
+    /// `presentUnifiedMap` la pose ; elle et la carte d'une personne ne se superposent jamais.
+    @Published var presentedUnifiedMap: UnifiedMapOpening?
+
     /// Le post dont le détail est présenté en feuille (#16676). `nil` : aucun.
     /// Seul `push(.postDetail)` le pose ; la racine iPhone le présente.
     @Published var presentedPost: PostDetailSheetTarget? {
@@ -333,15 +270,16 @@ final class Router: ObservableObject {
         }
     }
 
-    /// Le post qui attend qu'une surface ait fini de partir pour monter : une
-    /// feuille ne se présente pas pendant qu'une autre se referme.
-    private var postAwaitingPresentation: PostDetailSheetTarget?
+    /// La présentation qui attend qu'une surface ait fini de partir : une
+    /// feuille, une story ou une page ne se pose pas pendant qu'une autre se
+    /// referme (#16676, #18443). Une seule attend : la dernière demande gagne.
+    private var presentationAwaitingSurfaces: (@MainActor () -> Void)?
 
     /// Les surfaces encore en train de partir (`noteSurfacesLeaving`).
     private var leavingSurfaces = 0
 
-    /// Le temps qu'une surface met à se refermer avant que la feuille du post
-    /// monte à sa place.
+    /// Le temps qu'une surface met à se refermer avant que la présentation en
+    /// attente monte à sa place.
     private let surfaceHandoff: Duration
 
     /// Ce que le lien profond de partage remet à l'écran de partage unique (#10947).
@@ -369,7 +307,7 @@ final class Router: ObservableObject {
     /// iPad two-column mode: called when pop/popToRoot is requested.
     var onPopRequested: (() -> Void)?
 
-    private static let logger = MeeshyLog.logger(.router)
+    static let logger = MeeshyLog.logger(.router)
 
     var currentRoute: Route? { path.last }
 
@@ -454,10 +392,53 @@ final class Router: ObservableObject {
     /// elle monte une fois leur départ fini — jamais deux présentations qui se
     /// croisent, ce qui ferait tomber la seconde en silence.
     private func presentPost(_ post: PostDetailSheetTarget) {
-        clearPresentedSurfaces { [weak self] _ in
-            self?.postAwaitingPresentation = post
-            self?.presentPostAwaitingPresentation()
+        guard replacesPostInPlace else {
+            present(afterPresentedSurfacesLeave: { [weak self] in self?.presentedPost = post })
+            return
         }
+        presentationAwaitingSurfaces = nil
+        surfaces.clearForConversation(in: surfaceScope) { [weak self] _ in self?.presentedPost = post }
+    }
+
+    /// Un post ouvert depuis la feuille d'un post en REMPLACE le contenu sur place (#24213) : une seule
+    /// feuille, donc rien ne se croise, sans attendre son départ. Toute autre feuille racine passe d'abord.
+    private var replacesPostInPlace: Bool {
+        presentedPost != nil && deepLinkProfileUser == nil && participantProfileTarget == nil
+            && presentedPersonMap == nil && presentedUnifiedMap == nil && leavingSurfaces == 0
+    }
+
+    // MARK: - Présenter une fois la surface partie (#18443)
+
+    /// Referme story, réel, fiche ou feuille en cours, puis présente `present`
+    /// une fois leur départ fini — sur-le-champ quand rien n'est présenté. Le
+    /// profil d'un auteur touché dans un réel, la page d'une notification ou
+    /// le post d'un lien ne tombent plus en silence sous la surface qui part.
+    /// Une demande suivante, ou toute route posée entre-temps, la remplace.
+    func present(afterPresentedSurfacesLeave present: @escaping @MainActor () -> Void) {
+        clearPresentedSurfaces { [weak self] _ in
+            self?.presentationAwaitingSurfaces = present
+            self?.runPresentationAwaitingSurfaces()
+        }
+    }
+
+    /// La fiche d'un profil demandée par-dessus une surface — l'auteur d'un
+    /// réel, l'expéditeur d'une notification : elle monte une fois la surface
+    /// partie, jamais dessous.
+    func presentProfileSheet(_ user: ProfileSheetUser) {
+        ContentOpenTrace.shared.noteLink(.profile)
+        present(afterPresentedSurfacesLeave: { [weak self] in self?.deepLinkProfileUser = user })
+    }
+
+    /// La carte d'une personne demandée par une notification — « Lina est tout près » (#20540) : elle monte une fois
+    /// la surface partie, jamais dessous.
+    func presentPersonMap(_ target: PersonMapTarget) {
+        present(afterPresentedSurfacesLeave: { [weak self] in self?.presentedPersonMap = target })
+    }
+
+    /// La carte unifiée demandée par-dessus une surface (#21326) : elle monte une fois la surface partie.
+    func presentUnifiedMap(_ opening: UnifiedMapOpening) {
+        ContentOpenTrace.shared.noteLink(.map)
+        present(afterPresentedSurfacesLeave: { [weak self] in self?.presentedUnifiedMap = opening })
     }
 
     /// Le compte des départs en cours : chaque `clearPresentedSurfaces` qui a
@@ -471,23 +452,25 @@ final class Router: ObservableObject {
         Task { @MainActor [weak self] in
             _ = await cancellableSleep(for: delay)
             self?.leavingSurfaces -= 1
-            self?.presentPostAwaitingPresentation()
+            self?.runPresentationAwaitingSurfaces()
         }
     }
 
-    private func presentPostAwaitingPresentation() {
-        guard leavingSurfaces == 0, let post = postAwaitingPresentation else { return }
-        postAwaitingPresentation = nil
-        presentedPost = post
+    /// Remise à nil AVANT l'exécution : une présentation qui pose elle-même une
+    /// route ne s'annule pas par son propre `place`.
+    private func runPresentationAwaitingSurfaces() {
+        guard leavingSurfaces == 0, let present = presentationAwaitingSurfaces else { return }
+        presentationAwaitingSurfaces = nil
+        present()
     }
 
     /// Le détail d'un post s'ouvre en feuille partout, sauf dans les deux
     /// colonnes de l'iPad où il occupe le panneau de droite.
     var presentsPostDetailAsSheet: Bool { onRouteRequested == nil }
 
-    /// Referme la feuille du post, et oublie celui qui attendait de monter.
+    /// Referme la feuille du post, et oublie la présentation qui attendait de monter.
     func closePresentedPost() {
-        postAwaitingPresentation = nil
+        presentationAwaitingSurfaces = nil
         if presentedPost != nil { presentedPost = nil }
     }
 
@@ -529,6 +512,24 @@ final class Router: ObservableObject {
     /// vue recherche (bouton Recherche de l'aperçu long-press). Consommé + remis
     /// à false par `ConversationView` à l'ouverture.
     @Published var pendingOpenSearch: Bool = false
+
+    /// « Envoyer un fichier » depuis la fiche d'un autre (#21910) : la directe avec CETTE personne, une fois montée,
+    /// présente son sélecteur de fichiers. Scopée par interlocuteur — une autre conversation ne la consomme pas —,
+    /// et consommée une seule fois (`ProfileFilePickerIntent`).
+    @Published var pendingFilePicker: ProfileFilePickerRequest?
+
+    /// La porte du composeur que la prochaine conversation ouverte doit ouvrir (caméra, pièces jointes),
+    /// demandée depuis une ligne d'ami. Ramassée UNE fois, par la conversation qu'elle vise
+    /// (`consumePendingComposerDoor(for:)`).
+    @Published var pendingComposerDoor: ConversationComposerDoorRequest?
+
+    /// Ramasse la porte demandée pour CETTE conversation, une fois. Une demande pour une autre
+    /// conversation reste en place.
+    func consumePendingComposerDoor(for conversationId: String) -> ConversationComposerDoor? {
+        guard let request = pendingComposerDoor, request.conversationId == conversationId else { return nil }
+        pendingComposerDoor = nil
+        return request.door
+    }
 
     /// Demande d'ouverture du COMPOSEUR de post du flux depuis ailleurs (accès
     /// rapides de la liste de conversations, tableau de bord — 2026-08-21).
@@ -589,9 +590,20 @@ final class Router: ObservableObject {
         return true
     }
 
+    /// Le post sur lequel le Feed doit s'ouvrir (#21306) : la carte d'un post
+    /// touchée dans une conversation ouvre le fil POSITIONNÉ, jamais le détail.
+    /// Même patron que `pendingOpenFeedComposer` : levé ici, ramassé UNE fois
+    /// par le fil de la racine (`ThemedFeedOverlay` sur iPhone, `FeedView` sur iPad).
+    @Published var pendingFeedFocusPostId: String?
+
+    func consumePendingFeedFocus() -> String? {
+        guard let postId = pendingFeedFocusPostId else { return nil }
+        pendingFeedFocusPostId = nil
+        return postId
+    }
+
     /// I-075 — override ÉPHÉMÈRE, JAMAIS persistant, posé jadis par l'item
-    /// « Focal (bêta) » du menu d'appui long de la liste (retiré avec Focal iOS
-    /// le 2026-08-18 ; ex-drapeau caché `focalDevPreview`).
+    /// « Focal (bêta) » du menu d'appui long de la liste (ex-drapeau caché `focalDevPreview`).
     /// Consommé + remis à `nil` par le site d'appel de
     /// `ConversationView(forcedReadingMode:)` à l'ouverture — MÊME patron que
     /// `pendingReplyContext`/`pendingOpenSearch` ci-dessus : une propriété
@@ -634,7 +646,10 @@ final class Router: ObservableObject {
             if participantProfileTarget != nil { participantProfileTarget = nil }
             let closesPost = presentedPost != nil
             closePresentedPost()
-            let closes = closedSurfaces || closesProfile || closesPost
+            let closesMap = presentedPersonMap != nil || presentedUnifiedMap != nil
+            if presentedPersonMap != nil { presentedPersonMap = nil }
+            if presentedUnifiedMap != nil { presentedUnifiedMap = nil }
+            let closes = closedSurfaces || closesProfile || closesPost || closesMap
             if closes { noteSurfacesLeaving() }
             open(closes)
         }
@@ -688,6 +703,8 @@ final class Router: ObservableObject {
         guard let opening = pendingLockedOpening else { return }
         pendingLockedOpening = nil
         pendingReplyContext = nil
+        pendingFilePicker = nil
+        _ = consumePendingComposerDoor(for: opening.conversation.id)
         guard landsOnMessage(in: opening.conversation.id) else { return }
         pendingHighlightMessageId = nil
         pendingHighlightConversationId = nil
@@ -759,6 +776,7 @@ final class Router: ObservableObject {
     /// `User.id` ; un visiteur entré par lien n'en a aucun, et son identité
     /// vit dans la conversation, demandée par `(conversationId, participantId)`.
     func openProfile(_ user: ProfileSheetUser, inConversation conversationId: String?) {
+        ContentOpenTrace.shared.noteLink(.profile)
         if user.isAnonymous, let participantId = user.participantId, let conversationId {
             participantProfileTarget = ParticipantProfileTarget(
                 conversationId: conversationId,
@@ -767,162 +785,6 @@ final class Router: ObservableObject {
             return
         }
         deepLinkProfileUser = user
-    }
-
-    // MARK: - Deep Link Handling
-
-    func handleDeepLink(_ url: URL) {
-        DeepLinkParser.open(url) { [weak self] destination in
-            guard let self else { return }
-            switch destination {
-            case .ownProfile:
-                replaceStack(with: .profile)
-
-            case .userProfile(let username):
-                deepLinkProfileUser = ProfileSheetUser(username: username)
-
-            case .trackedLink(let token):
-                // `/l/<token>` resolved async by targetType (records the click).
-                DeepLinkRouter.shared.resolveTrackedLink(token)
-
-            case .joinLink(let identifier):
-                // In-app taps of an invitation share link. Funnel them through
-                // the shared `DeepLinkRouter` pending pipeline so they land on
-                // the exact same authenticated join flow as cold-launch
-                // Universal Links (RootView/iPadRootView `handleDeepLink` →
-                // `joinViaShareLink`). This keeps the join resolution + error
-                // handling in a single place rather than duplicating the
-                // `ShareLinkService.joinAuthenticated` call here.
-                DeepLinkRouter.shared.pendingDeepLink = .joinLink(identifier: identifier)
-
-            case .chatLink(let identifier):
-                DeepLinkRouter.shared.pendingDeepLink = .chatLink(identifier: identifier)
-
-            case .conversation(let id, let draftText):
-                Task { [weak self] in
-                    await self?.handleConversationDeepLink(id, draftText: draftText)
-                }
-
-            case .magicLink, .emailVerificationLink, .passwordResetLink:
-                // Voie IN-APP (#10874) : un lien d'e-mail touché dans un contenu
-                // n'ouvre ni session ni écran de réinitialisation — il part au
-                // navigateur intégré. `InAppLinks` l'y envoie déjà ; ce cas en
-                // est le second verrou, pour tout appelant qui l'oublierait.
-                Self.logger.info("In-app email link sent to the browser")
-                EmailLinkBrowser.present(url)
-
-            case .share(let text, let urlString):
-                Self.logger.info("Deep link share received")
-                handleShareDeepLink(text: text, urlString: urlString)
-
-            case .userLinks:
-                replaceStack(with: .links)
-
-            case .post(let postId), .postDetail(let postId):
-                // `.post` is the legacy short-form (e.g. `meeshy://post/<id>`
-                // / `meeshy://p/<id>`) and `.postDetail` is the canonical
-                // long-form added with the /feeds/post/:postId rollout —
-                // both land on the same PostDetailView surface, so route
-                // them through a single arm.
-                push(.postDetail(postId))
-
-            case .storyDetail(let postId):
-                // Un lien tapé dans l'app prend la voie du lancement système :
-                // la racine ouvre le lecteur sur CETTE story par `StoryDoor`,
-                // comme le même lien reçu de l'extérieur (#7808).
-                DeepLinkRouter.shared.pendingDeepLink = .storyDetail(postId: postId)
-
-            case .reel(let postId):
-                // Même voie que le lancement système : la racine ouvre le
-                // réel par `ReelDoor`, dans le lecteur de réels (#7805).
-                DeepLinkRouter.shared.pendingDeepLink = .reel(postId: postId)
-
-            case .community(let id):
-                push(.communityDetail(id))
-
-            case .recentConversation:
-                DeepLinkRouter.shared.pendingDeepLink = .recentConversation
-
-            case .unreadConversations:
-                DeepLinkRouter.shared.pendingDeepLink = .unreadConversations
-
-            case .hashtag(let tag):
-                push(.hashtagResults(tag: tag))
-
-            case .game(let link):
-                openGame(at: GameNavigationMap.entry(for: link))
-
-            case .packShop(let domain, let pack):
-                openPackShop(domain: domain, pack: pack)
-
-            case .referral, .call, .external:
-                break
-            }
-        }
-    }
-
-    // MARK: - Vitrine des packs (#10632)
-
-    /// Ouvre Réglages puis la vitrine unique, filtrée sur `domain` : le lanceur
-    /// porte la demande jusqu'à `SettingsView`, qui présente `PacksSettingsView`.
-    func openPackShop(domain: PackDomain?, pack: String? = nil) {
-        PackShopLauncher.shared.request(domain: domain, pack: pack)
-        replaceStack(with: .settings)
-    }
-
-    /// Ouvre Réglages puis « Mes packs » (#16433).
-    func openMyPacks() {
-        PackShopLauncher.shared.request(domain: nil, page: .mine)
-        replaceStack(with: .settings)
-    }
-
-    // MARK: - Conversation Deep Link
-
-    /// Ouvre une conversation via deep link et dépose un brouillon si fourni.
-    ///
-    /// Voie IN-APP : appelée par le handler `openURL` (RootView/iPadRootView)
-    /// quand un tap `Link` résout en `.conversation(id, draftText)` via
-    /// `DeepLinkParser.parse`. La voie système (cold launch / widget tap) passe
-    /// par `DeepLinkRouter.handle` qui dépose le même brouillon de son côté.
-    ///
-    /// Les surfaces widget / App Shortcut qui pré-remplissent le composer
-    /// portent leur texte en query param (`quickreply?text=…`, `send?message=…`) ;
-    /// il est déposé dans `DraftStore` AVANT la navigation pour que
-    /// `ConversationView` le trouve à l'ouverture. Le dépôt précède aussi le
-    /// fetch réseau : si celui-ci échoue, le texte dicté n'est pas perdu — il
-    /// attend dans le brouillon la prochaine ouverture manuelle.
-    ///
-    /// - Parameter conversationId: ID de conversation (MongoDB ObjectId)
-    /// - Parameter draftText: Texte optionnel à déposer en brouillon (jamais envoyé)
-    private func handleConversationDeepLink(_ conversationId: String, draftText: String? = nil) async {
-        if let draftText, !draftText.isEmpty {
-            DraftStore.shared.stageShortcutDraft(draftText, for: conversationId)
-            Self.logger.info("Deep link staged draft text for conversation \(conversationId)")
-        }
-        do {
-            let currentUserId = AuthManager.shared.currentUser?.id ?? ""
-            let apiConversation = try await ConversationService.shared.getById(conversationId)
-            let conversation = apiConversation.toConversation(currentUserId: currentUserId)
-            navigateToConversation(conversation)
-            Self.logger.info("Deep link navigated to conversation \(conversationId)")
-        } catch {
-            Self.logger.error("Failed to load conversation for deep link: \(error.localizedDescription)")
-            FeedbackToastManager.shared.showError(String(localized: "deeplink.conversation.error", defaultValue: "Impossible d'ouvrir la conversation", bundle: .main))
-        }
-    }
-
-    // MARK: - Share Deep Link
-
-    private func handleShareDeepLink(text: String?, urlString: String?) {
-        popToRoot()
-
-        if let urlString, let url = URL(string: urlString) {
-            pendingShareContent = .link(url)
-        } else if let text, !text.isEmpty {
-            pendingShareContent = .text(text)
-        } else {
-            Self.logger.error("Share deep link received with no content")
-        }
     }
 }
 

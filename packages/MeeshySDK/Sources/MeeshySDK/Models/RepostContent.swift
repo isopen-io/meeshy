@@ -23,6 +23,11 @@ public struct RepostContent: Identifiable, Sendable {
     /// feed quote-block render the mood instead of an empty body.
     public let moodEmoji: String?
     public let storyEffects: StoryEffects?
+    /// Une scène était servie, mais ce client n'a pas su la lire (schéma plus
+    /// récent, champ malformé) : `storyEffects` vaut alors `nil` sans que la
+    /// publication soit simple. Ce qui exige une preuve de simplicité (le
+    /// Kernel d'un spectateur) lit ce drapeau, jamais la seule absence.
+    public var storyEffectsUndecodable: Bool = false
     public let media: [FeedMedia]
     public let translations: [String: PostTranslation]?
     /// Le texte que le Prisme du lecteur sert pour la publication citée —
@@ -44,6 +49,9 @@ public struct RepostContent: Identifiable, Sendable {
     /// Les commentaires de la publication citée sont fermés (#16541) : la
     /// republication l'est aussi (`FeedPost.commentsClosed`).
     public var commentsDisabled: Bool = false
+    /// La publication citée est la COPIE d'une source éphémère : ses fichiers
+    /// ne sont pas l'œuvre de son auteur apparent (`FeedPost.copiesEphemeralSource`).
+    public var copiesEphemeralSource: Bool = false
 
     /// Les pseudos que le texte cité a le droit de rendre cliquables — miroir
     /// exact de `FeedPost.validMentionUsernames`, même règle, même casse.
@@ -90,9 +98,9 @@ public struct RepostContent: Identifiable, Sendable {
 extension RepostContent: Codable {
     enum CodingKeys: String, CodingKey {
         case id, author, authorId, authorUsername, authorAvatarURL, content, timestamp, likes, isQuote
-        case type, originalLanguage, audioUrl, moodEmoji, storyEffects, media, translations
+        case type, originalLanguage, audioUrl, moodEmoji, storyEffects, storyEffectsUndecodable, media, translations
         case originalRepostOfId, visibility, expiresAt, location, mentions, authorRing
-        case translatedContent, commentsDisabled
+        case translatedContent, commentsDisabled, copiesEphemeralSource
     }
 
     public init(from decoder: Decoder) throws {
@@ -116,8 +124,10 @@ extension RepostContent: Codable {
         // this entry to no effects (miroir de PostModels.swift:290-293).
         do {
             storyEffects = try c.decodeIfPresent(StoryEffects.self, forKey: .storyEffects)
+            storyEffectsUndecodable = (try? c.decodeIfPresent(Bool.self, forKey: .storyEffectsUndecodable)) ?? false
         } catch {
             storyEffects = nil
+            storyEffectsUndecodable = true
         }
         media = try c.decodeIfPresent([FeedMedia].self, forKey: .media) ?? []
         translations = try c.decodeIfPresent([String: PostTranslation].self, forKey: .translations)
@@ -129,6 +139,7 @@ extension RepostContent: Codable {
         authorRing = try? c.decodeIfPresent(ServedProfileDecorItem.self, forKey: .authorRing)
         translatedContent = try c.decodeIfPresent(String.self, forKey: .translatedContent)
         commentsDisabled = (try? c.decodeIfPresent(Bool.self, forKey: .commentsDisabled)) ?? false
+        copiesEphemeralSource = (try? c.decodeIfPresent(Bool.self, forKey: .copiesEphemeralSource)) ?? false
         authorColor = DynamicColorGenerator.colorForName(authorId.isEmpty ? author : authorId)
     }
 
@@ -148,6 +159,7 @@ extension RepostContent: Codable {
         try c.encodeIfPresent(audioUrl, forKey: .audioUrl)
         try c.encodeIfPresent(moodEmoji, forKey: .moodEmoji)
         try c.encodeIfPresent(storyEffects, forKey: .storyEffects)
+        if storyEffectsUndecodable { try c.encode(true, forKey: .storyEffectsUndecodable) }
         if !media.isEmpty { try c.encode(media, forKey: .media) }
         try c.encodeIfPresent(translations, forKey: .translations)
         try c.encodeIfPresent(originalRepostOfId, forKey: .originalRepostOfId)
@@ -158,6 +170,7 @@ extension RepostContent: Codable {
         try c.encodeIfPresent(authorRing, forKey: .authorRing)
         try c.encodeIfPresent(translatedContent, forKey: .translatedContent)
         if commentsDisabled { try c.encode(commentsDisabled, forKey: .commentsDisabled) }
+        if copiesEphemeralSource { try c.encode(true, forKey: .copiesEphemeralSource) }
     }
 }
 

@@ -115,7 +115,6 @@ struct GameHeroView: View {
 
     private func corner(_ line: String) -> some View {
         Button {
-            HapticFeedback.light()
             onOpenGuide()
         } label: {
             HStack(alignment: .center, spacing: MeeshySpacing.sm) {
@@ -133,7 +132,7 @@ struct GameHeroView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(line)
-        .accessibilityHint(String(localized: "game.guide.more", defaultValue: "Voir l’explication complète", bundle: .main))
+        .accessibilityHint(String(localized: "game.hero.guide.opens", defaultValue: "Voir l’explication complète", bundle: .main))
         .accessibilityIdentifier("game.hero.guide")
     }
 

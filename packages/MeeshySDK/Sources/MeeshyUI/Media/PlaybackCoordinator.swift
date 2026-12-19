@@ -88,6 +88,10 @@ public final class PlaybackCoordinator {
             weak.player?.stop()
         }
 
+        // Les médias que l'hôte a mis en pause pour ce vocal reprennent à sa
+        // fin : les détruire relançait la vidéo d'une carte, qui coupait le
+        // vocal avant son premier mot (#24148).
+        guard !player.playsOverHeldMedia else { return }
         stopAllExternal(except: nil)
         SharedAVPlayerManager.shared.stopForHandoff()
     }

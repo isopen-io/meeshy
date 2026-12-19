@@ -17,12 +17,19 @@ import { AttachmentService } from '../services/attachments/AttachmentService';
 import { GameLeagueJob } from './game-league';
 import { GameNightlyJob } from './game-nightly';
 import { GameMissionWindowJob } from './game-mission-window';
+import { GameFlameEveningJob } from './game-flame-evening';
 import { GamePhotoMomentsJob } from './game-photo-moments';
 import { BackupStatusCheckJob } from './backup-status-check';
 import { MediaMirrorFollowJob, processMediaMirrorFollowJob } from './media-mirror-follow';
 import { RelationWeeklyJob } from './relation-weekly';
+import type { RelationIo } from '../socketio/relationEvents';
 import { createE2EEEnvelopeRelay } from '../services/e2ee/E2EEEnvelopeRelay';
 import { sweepDevicesOfEndedSessions } from '../services/e2ee/device-retirement';
+import { deviceTrustRuntime } from '../services/e2ee/device-trust-runtime';
+import { purgeExpiredExternalPeers } from '../services/external-conversation/peer-retention';
+import { externalConversationsEnabled } from '../services/external-conversation/external-conversation-flag';
+import { bloodLocationSwitchedOn } from '../services/bloodLocation/bloodLocationFlag';
+import { purgeExpiredBloodProximityNotices } from '../services/bloodLocation/bloodProximityRetraction';
 import { EmailService } from '../services/EmailService';
 import { RedisDeliveryQueue } from '../services/RedisDeliveryQueue';
 import { MagicLinkService } from '../services/MagicLinkService';
@@ -46,6 +53,7 @@ export class BackgroundJobsManager {
   private gameLeagueJob: GameLeagueJob;
   private gameNightlyJob: GameNightlyJob;
   private gameMissionWindowJob: GameMissionWindowJob;
+  private gameFlameEveningJob: GameFlameEveningJob;
   /** Les étapes franchies app fermée (#10175) : éteint tant que GAME_PHOTO_PUSH ne vaut pas « on ». */
   private gamePhotoMomentsJob: GamePhotoMomentsJob;
   /** Le contrôle de la sauvegarde nocturne, chaque jour à 5 h heure de Paris (#9668). */
@@ -72,11 +80,21 @@ export class BackgroundJobsManager {
   private obsoletePurgeInterval: NodeJS.Timeout | null = null;
   /** Les enveloppes E2EE jamais accusées s'effacent à 30 jours (#3706) : une requête, sans état. */
   private envelopeSweepInterval: NodeJS.Timeout | null = null;
+  /** Les messages de comparaison (#19156) vivent dix minutes : une requête toutes les dix minutes, sans état. */
+  private verificationSweepInterval: NodeJS.Timeout | null = null;
+  /** #17120 — le filet de l'index TTL : les numéros d'amis WhatsApp échus s'effacent, une requête toutes les heures. */
+  private externalPeerSweepInterval: NodeJS.Timeout | null = null;
+  private bloodProximitySweepInterval: NodeJS.Timeout | null = null;
   private isRunning: boolean = false;
 
   private prismaClient: PrismaClient;
 
-  constructor(prisma: PrismaClient, emailService: EmailService, deliveryQueue?: RedisDeliveryQueue) {
+  constructor(
+    prisma: PrismaClient,
+    emailService: EmailService,
+    deliveryQueue?: RedisDeliveryQueue,
+    options: { readonly resolveIO?: () => RelationIo | undefined } = {},
+  ) {
     this.prismaClient = prisma;
     this.cleanupTokensJob = new CleanupExpiredTokens(prisma);
     this.unlockAccountsJob = new UnlockAccountsJob(prisma);
@@ -84,7 +102,7 @@ export class BackgroundJobsManager {
     // (single source of truth — no duplicate token model/service).
     const magicLinkService = new MagicLinkService(prisma, getCacheStore(), emailService, new GeoIPService());
     this.notificationDigestJob = new NotificationDigestJob(prisma, emailService, magicLinkService);
-    this.deliveryQueueCleanupJob = new DeliveryQueueCleanupJob(deliveryQueue ?? new RedisDeliveryQueue({ getNativeClient: () => null } as any));
+    this.deliveryQueueCleanupJob = new DeliveryQueueCleanupJob(deliveryQueue);
     this.mutationLogCleanupJob = new MutationLogCleanupJob(prisma);
     // Le balayage ne réactive jamais que via `updateStatus` — aucun besoin de
     // `revokeSessions` (seule la désactivation en dépend, cf. `userAdminRoutes`).
@@ -95,10 +113,11 @@ export class BackgroundJobsManager {
     this.gameLeagueJob = new GameLeagueJob(prisma);
     this.gameNightlyJob = new GameNightlyJob(prisma);
     this.gameMissionWindowJob = new GameMissionWindowJob(prisma);
+    this.gameFlameEveningJob = new GameFlameEveningJob(prisma);
     this.gamePhotoMomentsJob = new GamePhotoMomentsJob(prisma);
     this.backupStatusCheckJob = new BackupStatusCheckJob({ prisma, emailService });
     this.mediaMirrorFollowJob = processMediaMirrorFollowJob(prisma, logger);
-    this.relationWeeklyJob = new RelationWeeklyJob(prisma);
+    this.relationWeeklyJob = new RelationWeeklyJob(prisma, { resolveIO: options.resolveIO });
   }
 
   /**
@@ -121,6 +140,7 @@ export class BackgroundJobsManager {
     this.gameLeagueJob.start();
     this.gameNightlyJob.start();
     this.gameMissionWindowJob.start();
+    this.gameFlameEveningJob.start();
     this.gamePhotoMomentsJob.start();
     this.backupStatusCheckJob.start();
     this.mediaMirrorFollowJob.start();
@@ -150,6 +170,45 @@ export class BackgroundJobsManager {
     };
     this.envelopeSweepInterval = guardedInterval({ name: 'e2ee-envelope-sweep', everyMs: 6 * 60 * 60 * 1000, logger, run: balayerLesEnveloppes });
     this.envelopeSweepInterval.unref();
+
+    // #19156 — un message de comparaison vit dix minutes : il disparaît au plus tard dix minutes après son échéance.
+    const balayerLesComparaisons = () => {
+      deviceTrustRuntime(this.prismaClient).relay.sweep()
+        .then((n) => { if (n > 0) logger.info(`${n} expired e2ee device verification message(s) swept`); })
+        .catch((err) => logger.error('E2EE device verification sweep failed', err));
+    };
+    this.verificationSweepInterval = guardedInterval({ name: 'e2ee-verification-sweep', everyMs: 10 * 60 * 1000, logger, run: balayerLesComparaisons });
+    this.verificationSweepInterval.unref();
+
+    const balayerLesNumerosEchus = () => {
+      purgeExpiredExternalPeers(this.prismaClient, new Date())
+        .then((n) => { if (n > 0) logger.info(`${n} expired external peer address(es) erased`); })
+        .catch((err) => logger.error('External peer retention sweep failed', err instanceof Error ? err.name : 'unknown'));
+    };
+    /* Armée là seulement où une conversation externe peut exister (drapeau
+       `EXTERNAL_CONVERSATIONS`, jamais en production avant la signature) :
+       aucune purge ne tourne en production sans décision (#9223). L'index
+       TTL reste le premier mécanisme partout. */
+    if (externalConversationsEnabled(process.env)) {
+      balayerLesNumerosEchus();
+      this.externalPeerSweepInterval = guardedInterval({ name: 'external-peer-retention-sweep', everyMs: 60 * 60 * 1000, logger, run: balayerLesNumerosEchus });
+      this.externalPeerSweepInterval.unref();
+    }
+
+    /* #20542 — une alerte « un Sang s'approche » échue (2 h) part de la base :
+       `expiresAt` ne faisait que la masquer. Armée là seulement où la position du
+       Sang est allumée (`BLOOD_LOCATION_ENABLED`, éteint en production) : aucune
+       purge ne tourne en production sans décision (#9223). */
+    const balayerLesAlertesDeSangEchues = () => {
+      purgeExpiredBloodProximityNotices(this.prismaClient, new Date())
+        .then((n) => { if (n > 0) logger.info(`${n} expired blood proximity notification(s) erased`); })
+        .catch((err) => logger.error('Blood proximity notification sweep failed', err instanceof Error ? err.name : 'unknown'));
+    };
+    if (bloodLocationSwitchedOn(process.env)) {
+      balayerLesAlertesDeSangEchues();
+      this.bloodProximitySweepInterval = guardedInterval({ name: 'blood-proximity-notice-sweep', everyMs: 60 * 60 * 1000, logger, run: balayerLesAlertesDeSangEchues });
+      this.bloodProximitySweepInterval.unref();
+    }
 
     /* LE CACHE GEOIP SE LIBÈRE (#9239). Ses entrées expirées n'étaient
        qu'IGNORÉES à la lecture : la table, indexée par l'IP du client,
@@ -245,6 +304,7 @@ export class BackgroundJobsManager {
     this.gameLeagueJob.stop();
     this.gameNightlyJob.stop();
     this.gameMissionWindowJob.stop();
+    this.gameFlameEveningJob.stop();
     this.gamePhotoMomentsJob.stop();
     this.backupStatusCheckJob.stop();
     this.mediaMirrorFollowJob.stop();
@@ -255,9 +315,21 @@ export class BackgroundJobsManager {
       this.sessionSweepInterval = null;
     }
 
+    if (this.bloodProximitySweepInterval) {
+      clearInterval(this.bloodProximitySweepInterval);
+      this.bloodProximitySweepInterval = null;
+    }
+    if (this.externalPeerSweepInterval) {
+      clearInterval(this.externalPeerSweepInterval);
+      this.externalPeerSweepInterval = null;
+    }
     if (this.envelopeSweepInterval) {
       clearInterval(this.envelopeSweepInterval);
       this.envelopeSweepInterval = null;
+    }
+    if (this.verificationSweepInterval) {
+      clearInterval(this.verificationSweepInterval);
+      this.verificationSweepInterval = null;
     }
 
     if (this.geoCacheInterval) {

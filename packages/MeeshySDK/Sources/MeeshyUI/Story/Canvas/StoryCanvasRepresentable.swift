@@ -5,11 +5,11 @@ import MeeshySDK
 /// Pont entre les bitmaps édités/foreground du composer (`viewModel.loadedImages`
 /// keyés par `media.id`) et l'`ImageCacheReader` consommé par `StoryMediaLayer`.
 ///
-/// Le composer mute `loadedImages[id] = edited` dans son `MeeshyImageEditorView`
-/// onAccept. Sans ce pont, le `StoryCanvasUIView` ne voyait que `media.mediaURL`
+/// Le composer mute `loadedImages[id] = edited` quand une image est
+/// retouchée. Sans ce pont, le `StoryCanvasUIView` ne voyait que `media.mediaURL`
 /// (URL inchangée → `ImageLoader` cache servait l'ancien bitmap) et le canvas
-/// principal restait stale après édition. Le mini canvas marchait déjà car
-/// `SlideMiniPreview` lit `loadedImages` direct.
+/// principal restait stale après édition. Les vignettes marchaient déjà car
+/// elles lisent `loadedImages` direct.
 ///
 /// `version` est un cookie monotone que le composer bump à chaque mutation
 /// utile pour permettre au `Coordinator` de SwiftUI de déclencher un rebuild
@@ -26,6 +26,11 @@ struct ComposerImageCacheReader: ImageCacheReader {
     /// absence n'est pas un échec, c'est le cas nominal d'une image fixe.
     var animations: [String: Data] = [:]
     let version: UInt64
+    /// **Ce lecteur sert-il un rendu EN UN COUP ?** (#23146) Vrai pour l'export, la couverture du brouillon et
+    /// l'instantané : ils peignent ce qui est déjà là et ne lancent aucune lecture. Faux pour le canevas VIVANT
+    /// du composer (`makeComposerContext`) : un sticker posé par sa référence s'y lit et s'y anime. Le type du
+    /// lecteur ne suffit pas à le dire — les deux usages partagent ce lecteur.
+    var rendersOnce = true
 
     func cachedImage(for key: String) async -> UIImage? {
         images[key]
@@ -35,8 +40,8 @@ struct ComposerImageCacheReader: ImageCacheReader {
 /// SwiftUI wrapper around `StoryCanvasUIView` for embedded composer use.
 ///
 /// Wraps the bare `StoryCanvasUIView` so the SwiftUI composer can supply its
-/// own top bar, bottom toolbars, and viewport scaling. Replaces the legacy
-/// `StoryCanvasView` SwiftUI canvas in `StoryComposerView`.
+/// own top bar, bottom toolbars, and viewport scaling. Mounted through
+/// `EmbeddedSceneCanvas`.
 public struct StoryComposerCanvasView: UIViewRepresentable {
     @Binding public var slide: StorySlide
     public var onItemTapped: ((String, StoryCanvasUIView.CanvasItemKind) -> Void)?
@@ -79,9 +84,10 @@ public struct StoryComposerCanvasView: UIViewRepresentable {
     /// (cf. `StoryCanvasUIView.inlineEditCeilingGlobalY`).
     public var inlineEditCeilingGlobalY: CGFloat = .greatestFiniteMagnitude
     /// Notifié quand la couche manipulable change (`.canvas` / `.background` /
-    /// `.foreground`). Le composer abonne ce callback à un `@State` qui pilote
-    /// le `CanvasLayerIndicator` (chip row).
+    /// `.foreground`), pour un hôte qui veut dire quelle couche il manipule.
     public var onManipulationLayerChanged: ((CanvasManipulationLayer) -> Void)?
+    /// Le glisser d'un objet de premier plan, pour les cibles de l'hôte (#18712).
+    public var onItemDragged: ((StoryCanvasItemDrag) -> Void)?
     /// Le canvas passe en veille, ou en sort (#3915) — la couche SwiftUI
     /// posée par-dessus doit suspendre ses propres animations, que la mise
     /// en veille d'`editDisplayLink` n'atteint pas.
@@ -112,7 +118,7 @@ public struct StoryComposerCanvasView: UIViewRepresentable {
     public var onViewportZoomResetRequested: (() -> Void)?
     /// Miroir de `viewModel.isDrawingActive` du composer. Quand `true`, le
     /// canvas supprime son drawingLayer persisté pour éviter le double rendu
-    /// avec le PKCanvasView SwiftUI overlay (bug "écrit en double", 2026-05-27).
+    /// avec le PKCanvasView SwiftUI overlay.
     public var isDrawingOverlayActive: Bool = false
     /// Side-cache des bitmaps édités/foreground du composer keyé par `media.id`.
     /// Wired vers `StoryCanvasUIView.readerContext.imageCache` via le pont
@@ -120,7 +126,7 @@ public struct StoryComposerCanvasView: UIViewRepresentable {
     /// éditions image (bug 2026-05-27 : main canvas stale après image edit).
     public var loadedImages: [String: UIImage] = [:]
     /// Cookie monotone à bumper côté composer à chaque mutation utile de
-    /// `loadedImages` (typiquement l'`onAccept` du `MeeshyImageEditorView`).
+    /// `loadedImages` (typiquement une image retouchée).
     /// Le `Coordinator` compare la valeur reçue à `lastVersionSeen` pour
     /// décider si un rebuild canvas est nécessaire (les dicts UIImage ne sont
     /// pas Equatable).
@@ -135,7 +141,7 @@ public struct StoryComposerCanvasView: UIViewRepresentable {
     /// URLs locales (file://) des clips audio importés, keyées par `audio.id`
     /// (miroir de `viewModel.loadedAudioURLs`). Wiré vers
     /// `readerContext.localAudioURLResolver` pour que le mixer joue le son en
-    /// preview d'édition (directive user 2026-07-14). `postMediaId` étant vide
+    /// preview d'édition. `postMediaId` étant vide
     /// pour un clip non publié, le resolver par `postMediaId` échouait.
     public var loadedAudioURLs: [String: URL] = [:]
     /// Les médias adoptés rendus à leur fichier (`StoryReaderContext.localMediaAliases`).
@@ -158,6 +164,8 @@ public struct StoryComposerCanvasView: UIViewRepresentable {
     /// qu'il peint lui-même (la retouche de la caméra, pour son texte) le demande ; le défaut
     /// garde le canvas du composer tel qu'il était.
     public var paintsSceneBackground: Bool = true
+    /// Le canvas posé sur le viseur ne garde que les touchers qui tombent sur un objet (#17432).
+    public var passesThroughEmptyTouches: Bool = false
     /// La barre collée au clavier et le panneau d'options de l'hôte (#13839, L4).
     public var inlineEditInputLink: StoryInlineEditInputLink?
 
@@ -197,8 +205,11 @@ public struct StoryComposerCanvasView: UIViewRepresentable {
                 localMediaAliases: [String: URL] = [:],
                 inlineEditYieldsToManipulation: Bool = false,
                 paintsSceneBackground: Bool = true,
-                inlineEditInputLink: StoryInlineEditInputLink? = nil) {
+                passesThroughEmptyTouches: Bool = false,
+                inlineEditInputLink: StoryInlineEditInputLink? = nil, onItemDragged: ((StoryCanvasItemDrag) -> Void)? = nil) {
         self.inlineEditInputLink = inlineEditInputLink
+        self.onItemDragged = onItemDragged
+        self.passesThroughEmptyTouches = passesThroughEmptyTouches
         self.paintsSceneBackground = paintsSceneBackground
         self.localMediaAliases = localMediaAliases
         self.inlineEditYieldsToManipulation = inlineEditYieldsToManipulation
@@ -258,7 +269,8 @@ public struct StoryComposerCanvasView: UIViewRepresentable {
         let audioResolver: @Sendable (String) -> URL? = { audioURLs[$0] }
         let reader = ComposerImageCacheReader(images: loadedImages,
                                               animations: loadedStickerAnimations,
-                                              version: loadedImagesVersion)
+                                              version: loadedImagesVersion,
+                                              rendersOnce: false)
         // Un média POSÉ adopté se résout par son `postMediaId` vers son fichier
         // local (`StoryMediaLayer.resolvedMediaURL`) ; sans alias, aucun
         // résolveur, comme avant — la garde d'existence des `file://` reste
@@ -295,6 +307,7 @@ public struct StoryComposerCanvasView: UIViewRepresentable {
         // jamais ce drapeau et reste silencieux.
         view.playsVideoInEditMode = true
         Self.applyBackgroundPolicy(to: view, paintsSceneBackground: paintsSceneBackground)
+        view.passesThroughEmptyTouches = passesThroughEmptyTouches
         // Troisième famille vivante sur le canvas d'édition (#4999) : une
         // décoration qui déclare un mouvement le JOUE pendant qu'on compose,
         // comme la vidéo et le son juste au-dessus et juste en dessous.
@@ -320,6 +333,7 @@ public struct StoryComposerCanvasView: UIViewRepresentable {
         view.onItemTrimRequested = onItemTrimRequested
         view.onItemMenuRequested = onItemMenuRequested
         view.onItemDuplicated = onItemDuplicated
+        view.onItemDragged = onItemDragged
         view.onInlineTextChanged = onInlineTextChanged
         view.onInlineTextEditEnded = onInlineTextEditEnded
         view.inlineEditFloorGlobalY = inlineEditFloorGlobalY
@@ -367,15 +381,14 @@ public struct StoryComposerCanvasView: UIViewRepresentable {
         uiView.onItemDoubleTapped = onItemDoubleTapped
         uiView.onItemTrimRequested = onItemTrimRequested
         uiView.onItemMenuRequested = onItemMenuRequested
-        // **Remis à jour à CHAQUE passe**, comme `onItemDoubleTapped` juste
-        // au-dessus : une closure posée au seul `makeUIView` capture l'état de
-        // la première composition. L'hôte qui présente le menu de fond lit le
-        // modèle courant — figée, elle agirait sur une slide périmée.
+        // **Remis à jour à CHAQUE passe** : une closure posée au seul `makeUIView` capture l'état
+        // de la première composition — figée, elle agirait sur une slide périmée.
         uiView.onBackgroundMediaLongPressed = onBackgroundMediaLongPressed
         uiView.onBackgroundLongPressChanged = onBackgroundLongPressChanged
         uiView.onBackgroundLongPressEnded = onBackgroundLongPressEnded
         uiView.editableKinds = editableKinds
         uiView.onItemDuplicated = onItemDuplicated
+        uiView.onItemDragged = onItemDragged
         uiView.onManipulationLayerChanged = onManipulationLayerChanged
         uiView.onEditClockThrottleChanged = onEditClockThrottleChanged
         uiView.onCanvasZoomScaleChanged = onCanvasZoomScaleChanged
@@ -397,7 +410,7 @@ public struct StoryComposerCanvasView: UIViewRepresentable {
         // reader UNIQUEMENT quand `loadedImagesVersion` change pour éviter
         // un rebuild par body eval (updateUIView est appelé fréquemment).
         // Le bump de version est piloté par le composer (cf.
-        // `MeeshyImageEditorView` onAccept → `viewModel.loadedImagesVersion &+= 1`).
+        // une retouche → `viewModel.loadedImagesVersion &+= 1`).
         //
         // `invalidateImageCache()` bump la révision pour forcer le re-stamp
         // des layers du `StoryRendererCache` — cet appel EST réservé au
@@ -454,6 +467,9 @@ public struct StoryComposerCanvasView: UIViewRepresentable {
         uiView.inlineEditYieldsToManipulation = inlineEditYieldsToManipulation
         // Posé AVANT `beginInlineTextEdit` : la barre monte avec le clavier.
         uiView.inlineEditInputLink = inlineEditInputLink
+        if editingTextId == nil, uiView.pendingInlineEditTextId != nil {
+            uiView.endInlineTextEdit()
+        }
         if uiView.inlineEditingTextId != editingTextId {
             if let id = editingTextId {
                 // Une saisie SUSPENDUE par le doigt ne se rouvre pas d'elle-même :

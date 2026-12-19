@@ -113,7 +113,7 @@ export default function ShareLinkArrivalsScreen() {
           ) : screen === 'refused' ? (
             <ShareLinkRefused language={language} />
           ) : screen === 'error' ? (
-            <LinksLoadError language={language} onRetry={() => void refetch()} />
+            <LinksLoadError language={language} retrying={arrivalsQuery.isFetching} onRetry={() => void refetch()} />
           ) : (
             <ArrivalsSkeleton language={language} />
           )}

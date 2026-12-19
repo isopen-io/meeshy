@@ -26,14 +26,22 @@
  */
 
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import { isBlockedWithAny } from '../../utils/blocking';
 
-export type ReferenceAccessPrisma = Pick<PrismaClient, 'postMention'>;
+export type ReferenceAccessPrisma = Pick<PrismaClient, 'postMention' | 'user'>;
 
 /** Ce qu'une décision d'accès a besoin de savoir du post. */
 export type ReferenceAccessPost = {
   readonly id: string;
   readonly type: string;
   readonly expiresAt: Date | null;
+  /**
+   * REQUIS depuis #20720, et requis exprès : le verdict lit le blocage autour de
+   * l'auteur, et un champ optionnel aurait laissé un appelant l'omettre en
+   * silence — un `select` qui l'oublie ne compile plus. C'est le compilateur qui
+   * tient la liste des sites, pas un commentaire.
+   */
+  readonly authorId: string;
 };
 
 /**
@@ -81,6 +89,25 @@ export function verdictFor(
   return now.getTime() - expiredViewAt.getTime() < REFERENCE_VIEW_WINDOW_MS ? 'granted' : 'consumed';
 }
 
+/**
+ * **UNE RÉFÉRENCE N'OUVRE PAS LE CONTENU D'UN AUTEUR DONT UN BLOCAGE SÉPARE LE
+ * LECTEUR** (#20720, décision explicite du point 3 de l'issue).
+ *
+ * Être nommé est un acte de l'auteur ; le blocage est un acte POSTÉRIEUR du même
+ * auteur, qui révoque le premier. C'est la doctrine que #20205 et #20216
+ * appliquent déjà au commentaire — « la liste le tait, un identifiant gardé
+ * d'avant le blocage ne rouvre pas une action dessus » — et une référence gardée
+ * d'avant le blocage est le même objet. Dans l'autre sens aussi : le lecteur qui
+ * a bloqué l'auteur ne veut pas de son contenu.
+ *
+ * Elle se pose ICI parce que c'est le SITE UNIQUE du verdict de référence, que
+ * les trois accès à voie de secours traversent (`PostService.getPostById`,
+ * `recordView`, `readableEngagementTarget`). Écrite chez eux, elle divergerait.
+ *
+ * Elle se pose AVANT la lecture de la référence : il n'y a rien à apprendre d'un
+ * droit qu'un blocage vient d'éteindre. Le lecteur n'est jamais séparé de
+ * lui-même, et ce cas ne coûte aucune requête (`isBlockedWithAny`).
+ */
 export async function resolveReferenceAccess(params: {
   prisma: ReferenceAccessPrisma;
   post: ReferenceAccessPost;
@@ -89,6 +116,7 @@ export async function resolveReferenceAccess(params: {
 }): Promise<ReferenceAccessVerdict> {
   const { prisma, post, viewerId, now } = params;
   if (!viewerId) return 'none';
+  if (await isBlockedWithAny(prisma, viewerId, [post.authorId])) return 'none';
 
   try {
     const reference = await prisma.postMention.findUnique({

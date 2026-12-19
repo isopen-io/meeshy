@@ -56,7 +56,7 @@ enum StoryGestureAction: Equatable {
 /// rester IMMÉDIATE. Un double tap actif sur tout l'écran forcerait le tap
 /// simple à attendre l'échec du double tap (~250 ms) et rendrait la navigation
 /// molle. On réserve donc une bande centrale au double tap, et les bords
-/// naviguent sans délai (décision utilisateur 2026-07-25).
+/// naviguent sans délai.
 ///
 /// Le long-press reste un raccourci de pause disponible sur toute la surface.
 enum StoryTapZone: Equatable {
@@ -93,7 +93,6 @@ enum StoryGestureDecisions {
     /// Dans la **bande centrale**, on ne reprend PAS — cette bande appartient au
     /// double tap, dont le premier relâchement relancerait sinon la story avant
     /// que le second n'arrive, rendant impossible le « double tap relance »
-    /// (spec 2026-07-25).
     static func decideTouchDown(context: StoryGestureContext,
                                 touchStartX: CGFloat,
                                 width: CGFloat) -> StoryGestureAction {
@@ -155,5 +154,26 @@ enum StoryGestureDecisions {
         if context.isComposerEngaged { return .dismissComposer }
         guard StoryTapZone.zone(forX: touchStartX, width: width) == .center else { return .none }
         return .togglePause
+    }
+}
+
+/// **Le chrome du lecteur de stories — LA loi, et son seul site** (#21966,
+/// `docs/product/meeshy-reader-modele.md` § « Les deux gestes du lecteur de
+/// stories »).
+///
+/// Chrome visible ⇔ ni session plein écran, ni pause d'appui long.
+///
+/// - **Aucun geste ne révèle le chrome en plein écran.** L'appui long y
+///   rendait le chrome (une bascule inversée) : il n'y fait plus que figer.
+/// - **Seule la pause d'APPUI LONG compte.** Le double tap et les pauses
+///   système (appel, interruption) posent la même pause de lecture sans
+///   toucher au chrome : c'est `isHoldPaused` qui les distingue, pas la pause.
+///
+/// Le lecteur n'écrit `chromeVisible` qu'à partir de cette fonction
+/// (`StoryPauseAndChromeEffects`) : un site qui poserait la visibilité à la
+/// main referait la bascule que cette loi remplace.
+nonisolated enum StoryReaderChromeLaw {
+    static func isVisible(isFullscreenSession: Bool, isHoldPaused: Bool) -> Bool {
+        !isFullscreenSession && !isHoldPaused
     }
 }

@@ -21,6 +21,7 @@ import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.ApiMessageAttachment
 import me.meeshy.sdk.model.ApiTextTranslation
 import me.meeshy.sdk.model.MeeshyUser
+import me.meeshy.sdk.model.TranslationEntry
 import me.meeshy.sdk.model.TranslationEvent
 import me.meeshy.sdk.model.playback.AudioLanguageStripLaw
 import me.meeshy.sdk.session.SessionRepository
@@ -129,6 +130,42 @@ class ChatTranslationControllerTest {
 
         assertThat(r.overrides).isEmpty()
         coVerify(exactly = 0) { r.repo.requestTranslation(any(), any()) }
+    }
+
+    // --- #24663 group flags: one choice for the whole group ------------------------------------
+
+    private fun sticker(id: String) = LocalMessage(
+        ApiMessage(id = id, conversationId = "c1", senderId = "other", content = "", originalLanguage = "en"),
+    )
+
+    @Test
+    fun `#24663 a flag tapped on the group's bearer switches every member of the group`() = runTest {
+        val r = rig(loaded = listOf(hello(), sticker("s1")))
+
+        r.controller.onGroupFlagTap("m1", listOf("m1", "s1"), "es")
+
+        assertThat(r.overrides).containsExactly("m1", "es", "s1", "es")
+    }
+
+    @Test
+    fun `#24663 tapping the group's active flag again reverts the whole group`() = runTest {
+        val r = rig(loaded = listOf(hello(), sticker("s1")))
+
+        r.controller.onGroupFlagTap("m1", listOf("m1", "s1"), "es")
+        r.controller.onGroupFlagTap("m1", listOf("m1", "s1"), "es")
+
+        assertThat(r.overrides).isEmpty()
+    }
+
+    @Test
+    fun `#24663 a group flag for a missing language translates the bearer only`() = runTest {
+        val r = rig(loaded = listOf(hello(), sticker("s1")))
+
+        r.controller.onGroupFlagTap("m1", listOf("m1", "s1"), "de")
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { r.repo.requestTranslation("m1", "de") }
+        assertThat(r.overrides).containsExactly("m1", "de")
     }
 
     // --- audio flags: the SAME channel as the text flags -------------------------------------
@@ -348,27 +385,31 @@ class ChatTranslationControllerTest {
     // --- live translation frames -------------------------------------------------------------------
 
     @Test
-    fun `a translation frame of this conversation is merged into the cache`() = runTest {
+    fun `a translation frame is merged into the cache`() = runTest {
         val r = rig()
         r.controller.start()
         advanceUntilIdle()
 
         r.translationReceived.emit(
-            TranslationEvent(messageId = "m1", conversationId = "c1", targetLanguage = "it", translatedContent = "Ciao"),
+            TranslationEvent("m1", listOf(TranslationEntry(targetLanguage = "it", translatedContent = "Ciao"))),
         )
         advanceUntilIdle()
 
         coVerify(exactly = 1) { r.repo.applyTranslation("m1", "it", "Ciao") }
     }
 
+    /**
+     * Une entrée sans langue ou sans texte ne fusionne RIEN : la lecture du miroir est indulgente
+     * (une trame malformée est écartée par la fusion no-op) et c'est ici que l'indulgence se prouve.
+     */
     @Test
-    fun `a translation frame of another conversation is ignored`() = runTest {
+    fun `a blank translation entry merges nothing`() = runTest {
         val r = rig()
         r.controller.start()
         advanceUntilIdle()
 
         r.translationReceived.emit(
-            TranslationEvent(messageId = "m1", conversationId = "elsewhere", targetLanguage = "it", translatedContent = "Ciao"),
+            TranslationEvent("m1", listOf(TranslationEntry(targetLanguage = "it", translatedContent = "  "))),
         )
         advanceUntilIdle()
 

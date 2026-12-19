@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="contacts_rename_action">Renomear</string>
+    <string name="contacts_rename_title">Renomear contato</string>
+    <string name="contacts_rename_field">Nome</string>
+    <string name="contacts_rename_save">Salvar</string>
+    <string name="contacts_rename_cancel">Cancelar</string>
+    <string name="contacts_rename_failed">Não foi possível salvar o nome.</string>
+</resources>

@@ -64,6 +64,8 @@ const EMAILED_LINKS = [
   '/account/deletion?token=abc123&action=confirm',
   /* services/gateway/src/routes/users/contact-change(s).ts */
   '/settings/verify-email-change?token=abc123',
+  /* services/gateway/src/services/kernel/kernel-effects.ts — alertes My Kernel */
+  '/kernel/destroy?via=email&token=',
   /* un client de messagerie peut réordonner ou préfixer la requête */
   '/auth/verify-email?email=hello%40sylorion.com&token=9f3c0a',
 ] as const;
@@ -106,7 +108,7 @@ describe('EMAIL_TOKEN_NAVIGATIONS — les liens à jeton partent au réseau', ()
   });
 
   test('aucune autre route de l’application n’est laissée au réseau par ce motif', () => {
-    const tokenRoutes = new Set(['/auth/verify-email', '/auth/magic-link', '/auth/magic-link/validate', '/reset-password', '/account/deletion', '/settings/verify-email-change', '/auth/revoke-sessions']);
+    const tokenRoutes = new Set(['/auth/verify-email', '/auth/magic-link', '/auth/magic-link/validate', '/reset-password', '/account/deletion', '/settings/verify-email-change', '/auth/revoke-sessions', '/kernel/destroy']);
     for (const { pattern } of Object.values(ROUTES)) {
       if (tokenRoutes.has(pattern)) continue;
       for (const query of ['token=abc', 'via=email']) {

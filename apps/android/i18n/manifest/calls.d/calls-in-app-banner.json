@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:calls": {
+      "resDir": "feature/calls/src/main/res",
+      "entries": [
+        { "catalog": "app", "iosKey": "call.banner.stow", "androidName": "call_banner_stow", "status": "adopted" },
+        { "catalog": "app", "iosKey": "call.banner.handle.hint", "androidName": "call_banner_stow_hint", "status": "adopted" },
+        { "catalog": "app", "iosKey": "call.incoming.decline.label", "androidName": "call_banner_decline_label", "status": "adopted" },
+        { "catalog": "app", "iosKey": "call.incoming.answer.label", "androidName": "call_banner_answer_label", "status": "adopted" }
+      ]
+    }
+  }
+}

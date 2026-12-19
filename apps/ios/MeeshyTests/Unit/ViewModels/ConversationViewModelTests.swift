@@ -504,6 +504,48 @@ final class ConversationViewModelTests: XCTestCase {
         XCTAssertEqual(mockMessageService.listAfterCallCount, 0)
     }
 
+    /// #18929 — le rattrapage repart de la fin du fil détenu SANS TROU, jamais
+    /// d'un message entré seul. Une première ouverture tient le fil jusqu'à T1 ;
+    /// la NSE dépose ensuite le message poussé de T9 ; des messages non poussés
+    /// (conversation muette, push perdu) séparent les deux, et le refresh n'en
+    /// ramène que les trente plus récents. Repartir de T9 — le plus récent
+    /// message détenu — laissait les plus anciens hors du fil, sans signal.
+    func test_loadMessages_unMessagePousseDeposeSeul_neDeplacePasLeDepartDuRattrapage() async throws {
+        let persistence = MessagePersistenceActor(dbWriter: try makeInMemoryPool())
+        let t1 = Date(timeIntervalSince1970: 1_748_736_000)
+        let held = ["2025-05-31T23:59:57.000Z", "2025-05-31T23:59:58.000Z", "2025-05-31T23:59:59.000Z", "2025-06-01T00:00:00.000Z"]
+        let pushed = (id: "pushed-t9", at: "2025-06-01T02:00:00.000Z")
+        mockMessageService.listResult = .success(makeServedPage(held.enumerated().map { (id: "held-\($0.offset)", at: $0.element) }))
+        let first = makeSUT(dependencies: ConversationDependencies(persistence: persistence))
+        await first.loadMessages()
+
+        try await persistence.upsertFromAPIMessages(makeServedPage([pushed]).data)
+        let unpushed = (0..<29).map { (id: "gap-\($0)", at: "2025-06-01T01:00:00.000Z") }
+        mockMessageService.listResult = .success(makeServedPage(unpushed + [pushed]))
+        mockMessageService.listAfterResult = .success(makeMessagesResponse())
+        let reopened = makeSUT(dependencies: ConversationDependencies(persistence: persistence))
+        await reopened.loadMessages()
+        let rattrape = await MessageStoreObservationHelper.awaitCondition(timeout: 2.0) {
+            self.mockMessageService.listAfterCallCount >= 1
+        }
+
+        XCTAssertTrue(rattrape, "un refresh qui ne rejoint pas la fin du fil détenu laisse un trou à combler")
+        let after = try XCTUnwrap(mockMessageService.lastListAfterAfter)
+        XCTAssertLessThanOrEqual(after, t1)
+        XCTAssertGreaterThan(
+            after, t1.addingTimeInterval(-0.01),
+            "le rattrapage repart de T1, la fin du fil détenu, jamais du message de T9 déposé seul"
+        )
+    }
+
+    /// Une page servie par la passerelle : un message reçu par (identifiant, instant ISO).
+    private func makeServedPage(_ entries: [(id: String, at: String)]) -> MessagesAPIResponse {
+        let items = entries.map { entry in
+            #"{"id":"\#(entry.id)","conversationId":"\#(testConversationId)","senderId":"000000000000000000000042","content":"m","createdAt":"\#(entry.at)"}"#
+        }
+        return JSONStub.decode(#"{"success":true,"data":[\#(items.joined(separator: ","))],"pagination":null,"cursorPagination":null,"hasNewer":null}"#)
+    }
+
     func test_openingGapCursor_withNothingHeld_returnsNil() {
         XCTAssertNil(ConversationViewModel.openingGapCursor(heldUpTo: nil, refreshReachedBackTo: Date()))
     }
@@ -2820,12 +2862,13 @@ final class ConversationViewModelTests: XCTestCase {
         XCTAssertEqual(matching.first?.content, "hello")
     }
 
-    // MARK: - hydratePersistedTranslations (grdb-07)
+    // MARK: - Traductions persistées à l'ouverture (grdb-07)
 
     /// Un message "own" vit en GRDB sous localId=cid mais ses traductions sont
     /// persistées sous l'id SERVEUR : filtrer les TranslationRecord sur le seul
     /// localId ne matchait rien — la traduction disparaissait au cold start.
-    func test_hydratePersistedTranslations_ownMessageKeyedByCid_populatesDictUnderServerId() async throws {
+    /// L'ouverture (`loadMessages`, #24171) est le seul chemin qui les relit.
+    func test_loadMessages_ownMessageKeyedByCid_hydratesTranslationUnderServerId() async throws {
         let pool = try makeInMemoryPool()
         let persistence = MessagePersistenceActor(dbWriter: pool)
 
@@ -2873,7 +2916,8 @@ final class ConversationViewModelTests: XCTestCase {
         mockAuthManager.simulateLoggedIn(user: MeeshyUser(
             id: testUserId, username: "testuser", systemLanguage: "fr"
         ))
-        await viewModel.hydratePersistedTranslations()
+        await viewModel.loadMessages()
+        await awaitOpeningRevalidation(of: viewModel)
 
         XCTAssertNotNil(viewModel.messageTranslations["srv1"],
                         "la traduction persistée sous l'id serveur doit être réhydratée pour un message own keyé par cid")
@@ -2881,7 +2925,7 @@ final class ConversationViewModelTests: XCTestCase {
     }
 
     /// Non-régression : un message reçu (localId == serverId) reste hydraté.
-    func test_hydratePersistedTranslations_receivedMessage_stillHydrated() async throws {
+    func test_loadMessages_receivedMessage_hydratesTranslation() async throws {
         let pool = try makeInMemoryPool()
         let persistence = MessagePersistenceActor(dbWriter: pool)
 
@@ -2929,9 +2973,21 @@ final class ConversationViewModelTests: XCTestCase {
         mockAuthManager.simulateLoggedIn(user: MeeshyUser(
             id: testUserId, username: "testuser", systemLanguage: "fr"
         ))
-        await viewModel.hydratePersistedTranslations()
+        await viewModel.loadMessages()
+        await awaitOpeningRevalidation(of: viewModel)
 
         XCTAssertEqual(viewModel.messageTranslations["srv2"]?.first?.translatedContent, "Salut")
+    }
+
+    /// Une fenêtre GRDB déjà peinte revalide en TÂCHE DE FOND, qui écrit dans le cache PARTAGÉ
+    /// (`CacheCoordinator.shared.messages`) sous `testConversationId`. Non attendue, elle survit au
+    /// test et repeuple ce cache APRÈS le `setUp` du suivant : celui-ci le lit « frais », saute le
+    /// réseau et ouvre une fenêtre vide.
+    private func awaitOpeningRevalidation(of viewModel: ConversationViewModel) async {
+        let settled = await MessageStoreObservationHelper.awaitCondition(timeout: 2.0) {
+            !viewModel.isRevalidating
+        }
+        XCTAssertTrue(settled, "la revalidation de fond de l'ouverture doit se terminer avant la fin du test")
     }
 
     // MARK: - withSendTimeout (S1 — send-clock latency cap)
@@ -3020,6 +3076,8 @@ final class ConversationViewModelTests: XCTestCase {
             onCalled?()
             return try result.get()
         }
+
+        func callSession(callId: String) async throws -> ActiveCallSession? { nil }
     }
 
     private func makeAnonymousSession(conversationId: String) -> AnonymousSessionContext {

@@ -81,7 +81,12 @@ function monde(options: {
 }) {
   const emissions: Emission[] = [];
   const chain = (rooms: string[], excepts: string[]): any => ({
-    to: (room: string) => chain([...rooms, room], excepts),
+    // `to()` accepte une CHAÎNE ou un TABLEAU, et depuis #20824 la branche de
+    // room en reçoit un tableau (room de conversation + rooms personnelles).
+    // On aplatit, comme `except` le fait déjà juste en dessous : sans cela le
+    // tableau entrait comme UN élément et `flatMap(e => e.rooms)` rendait
+    // `[[…]]`, donc toute assertion `toContain(ROOMS.…)` échouait sur la FORME.
+    to: (room: string | string[]) => chain([...rooms, ...(Array.isArray(room) ? room : [room])], excepts),
     ...(options.sansExcept
       ? {}
       : {
@@ -90,7 +95,9 @@ function monde(options: {
         }),
     emit: (event: string, payload: unknown) => { emissions.push({ rooms, excepts, event, payload }); },
   });
-  const io = { to: (room: string) => chain([room], []) };
+  // Même aplatissement à l'ENTRÉE qu'au chaînage : c'est ce `to` que la
+  // branche de room appelle en PREMIER, et c'est lui qui recevait le tableau.
+  const io = { to: (room: string | string[]) => chain(Array.isArray(room) ? [...room] : [room], []) };
 
   const enfile: any[] = [];
   const prisma = {

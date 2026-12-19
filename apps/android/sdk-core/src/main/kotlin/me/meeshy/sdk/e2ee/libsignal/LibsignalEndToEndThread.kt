@@ -4,6 +4,7 @@ import androidx.room.withTransaction
 import java.time.Instant
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -24,6 +25,7 @@ import me.meeshy.sdk.e2ee.PlaintextErasureLedger
 import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.ApiMessageSender
 import me.meeshy.sdk.model.MeeshyUser
+import me.meeshy.sdk.model.MessageEffects
 import me.meeshy.sdk.net.MeeshyApi
 import me.meeshy.sdk.outbox.OutboxIds
 import me.meeshy.sdk.outbox.OutboxKind
@@ -50,6 +52,7 @@ internal class LibsignalEndToEndThread @Inject constructor(
     private val outboxRepository: OutboxRepository,
     private val clock: CacheClock,
     private val erasures: PlaintextErasureLedger,
+    private val gestures: EndToEndGestures,
 ) : EndToEndThreadAccess {
 
     override suspend fun sendText(
@@ -59,6 +62,7 @@ internal class LibsignalEndToEndThread @Inject constructor(
         language: String?,
         sender: MeeshyUser,
         replyToId: String?,
+        effects: MessageEffects,
     ): String {
         val cid = OutboxIds.cid()
         val now = clock.nowMillis()
@@ -85,12 +89,17 @@ internal class LibsignalEndToEndThread @Inject constructor(
                 kind = OutboxKind.SEND_E2EE_MESSAGE,
                 lane = OutboxLanes.forMessage(conversationId),
                 targetId = conversationId,
-                payload = MeeshyApi.json.encodeToString(EndToEndSendPayload(conversationId, peerUserId, cid)),
+                payload = MeeshyApi.json.encodeToString(
+                    EndToEndSendPayload(conversationId, peerUserId, cid, effects.takeIf { it != MessageEffects() }),
+                ),
                 cmid = cid,
             ),
         )
         return cid
     }
+
+    override fun perform(conversationId: String, peerUserId: String, gesture: EndToEndGesture): Deferred<Boolean> =
+        gestures.perform(conversationId, peerUserId, gesture)
 
     override suspend fun forgetHiddenForMe(messageIds: Collection<String>) = erasures.recordNamed(messageIds)
 
@@ -110,19 +119,16 @@ internal class LibsignalEndToEndThread @Inject constructor(
     }
 
     /**
-     * Le clair de chaque message à sa place ; et le clair d'un message parti (échu, vue unique ouverte) quitte le coffre
-     * au passage — une ligne relue le dit même quand l'événement temps réel a manqué. Une pierre tombale n'efface rien ici
-     * (#14656) : la suppression CONFIRMÉE passe par la file durable ([PlaintextErasureLedger]).
+     * Le clair de chaque message à sa place, ou la raison pour laquelle il n'est pas là (#18983). La projection LIT le
+     * coffre et n'en retire rien (#24341) : l'échéance et le `consumedByMe` d'une ligne viennent de la passerelle, qui
+     * ferait sinon effacer un clair en les déclarant. Un clair ne part que par la file durable ([PlaintextErasureLedger]),
+     * sur un geste de cet appareil ou un signal authentifié.
      */
     private suspend fun projected(userId: String, conversationId: String, messages: List<LocalMessage>): List<LocalMessage> {
-        val now = clock.nowMillis()
-        val gone = messages.flatMap { EndToEndPlaintextOverlay.erasableKeys(it.message, userId, now) }.toSet()
         val candidates = messages.filter { EndToEndPlaintextOverlay.isCandidate(it.message) }
-        val keys = (candidates.flatMap { EndToEndPlaintextOverlay.keysOf(it.message, userId) } + gone).distinct()
+        val keys = candidates.flatMap { EndToEndPlaintextOverlay.keysOf(it.message, userId) }.distinct()
         if (keys.isEmpty()) return messages
         val entries = runtime.plaintexts(userId, keys)
-        if (entries.isEmpty()) return messages
-        entries.keys.filter { it in gone }.takeIf { it.isNotEmpty() }?.let { runtime.erase(userId, it) }
         return messages.map { local -> local.copy(message = EndToEndPlaintextOverlay.apply(local.message, entries, conversationId, userId)) }
     }
 }

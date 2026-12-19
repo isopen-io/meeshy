@@ -188,14 +188,18 @@ struct PostSceneCard: View {
             if isActive, SceneMotion.isAudible(document) {
                 Image(systemName: BackgroundSoundBadge.muteIconName(isMuted: true))
                     .font(MeeshyFont.relative(11, weight: .bold))
-                    .foregroundColor(.white)
+                    .foregroundStyle(Color.white)
                     .frame(width: UIFontMetrics.default.scaledValue(for: 26), height: UIFontMetrics.default.scaledValue(for: 26))
                     .background(Circle().fill(.black.opacity(0.45)))
                     .padding(MeeshySpacing.smPlus)
                     .allowsHitTesting(false)
                     .accessibilityLabel(Text(String(
                         localized: "feed.scene.sound.muted",
-                        defaultValue: "Son coupé — ouvrir en plein écran pour l'entendre",
+                        defaultValue: "Son coupé",
+                        bundle: .main)))
+                    .accessibilityHint(Text(String(
+                        localized: "feed.scene.sound.muted.hint",
+                        defaultValue: "Ouvrir en plein écran pour l'entendre",
                         bundle: .main)))
             }
         }
@@ -211,6 +215,7 @@ struct PostSceneCard: View {
         // qui mène quelque part. Un tap sans effet serait pire que le mauvais
         // effet — c'est la loi 4.
         .onTapGesture { (onTapScene ?? { onTapPost?(post) })() }
+        .accessibilityAction(named: Text(String(localized: "a11y.post.media.open.hint", bundle: .main))) { (onTapScene ?? { onTapPost?(post) })() }
     }
 }
 
@@ -445,8 +450,19 @@ struct StoryRepostSurface: View {
     let coordinator: ReelFeedAutoplayCoordinator?
     let post: FeedPost
     let preferredContentLanguages: [String]?
+    /// Le toucher ouvre la story repartagée dans son lecteur (#22630) : la
+    /// surface s'annonçait bouton à VoiceOver sans rien faire.
+    var onTap: (() -> Void)? = nil
 
     var body: some View {
+        surface
+            .contentShape(Rectangle())
+            .onTapGesture { onTap?() }
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { onTap?() }
+    }
+
+    @ViewBuilder private var surface: some View {
         if let coordinator {
             StoryRepostEmbedContainer(
                 coordinator: coordinator,

@@ -5,6 +5,8 @@ import { Suspense, lazy, useState } from 'react';
 import { stickerPackText } from '@meeshy/shared/types/sticker-pack';
 import type { StickerPackDetail, StickerPackSummary } from '@meeshy/shared/types/sticker-pack';
 
+import { SETTINGS_GLYPHS } from './glyphs-settings';
+import type { InfoHint } from './info-hint';
 import type { PackShopAdapter } from './pack-shop';
 import type { ConversationsDeps } from '@/lib/api/conversations';
 import { apiDeps } from '@/lib/api/deps';
@@ -13,8 +15,10 @@ import {
   PACKS_STALE_TIME,
   PACK_CATALOGUE_QUERY_KEY,
   PACK_SUBMISSIONS_QUERY_KEY,
+  PACK_SUBMISSION_RULES_QUERY_KEY,
   builtinPackDetail,
   loadMySubmissions,
+  loadSubmissionRules,
   loadPack,
   loadPackCatalogue,
   setPackInstalled,
@@ -79,6 +83,13 @@ const writeInstalled = (queryClient: QueryClient, slug: string, entry: StickerPa
   });
 
 /** L'adaptateur des stickers pour la boutique générique — adresses `/sticker-packs`, clés de cache historiques. */
+/** Ce que la phrase de la boutique ne dit pas au repos : le sort des stickers déjà envoyés (épure #17584). */
+export const stickerShopHintNote = (language: InterfaceLanguage): InfoHint => ({
+  label: translateStickerPacks(language, 'stickerPacks.shop.hint.question'),
+  text: translateStickerPacks(language, 'stickerPacks.shop.hint.more'),
+  glyph: SETTINGS_GLYPHS.info,
+});
+
 export const stickerShopAdapter = (language: InterfaceLanguage, deps: ConversationsDeps = apiDeps): PackShopAdapter<StickerPackSummary> => ({
   domain: 'sticker',
   catalogueKey: PACK_CATALOGUE_QUERY_KEY,
@@ -109,6 +120,7 @@ export const stickerShopAdapter = (language: InterfaceLanguage, deps: Conversati
   },
   title: (pack) => stickerPackText(pack, language).name,
   description: (pack) => stickerPackText(pack, language).description,
+  rowMeta: (pack) => [translateStickerPacks(language, 'stickerPacks.count', { count: String(countOf(pack)) })],
   meta: (pack) => [
     translateStickerPacks(language, 'stickerPacks.by', { author: pack.author }),
     translateStickerPacks(language, 'stickerPacks.count', { count: String(countOf(pack)) }),
@@ -131,11 +143,18 @@ export function StickerShop({ language, focusSlug }: { readonly language: Interf
     staleTime: PACKS_STALE_TIME,
   });
 
+  const rules = useQuery({
+    queryKey: PACK_SUBMISSION_RULES_QUERY_KEY,
+    queryFn: ({ signal }) => loadSubmissionRules({ ...apiDeps, signal }),
+    staleTime: PACKS_STALE_TIME,
+  });
+
   if (submitting) {
     return (
       <Suspense fallback={FALLBACK}>
         <PackSubmitEditor
           language={language}
+          {...(rules.data === undefined ? {} : { rules: rules.data })}
           onClose={() => setSubmitting(false)}
           onSubmitted={(pack) => {
             queryClient.setQueryData<readonly StickerPackDetail[]>(PACK_SUBMISSIONS_QUERY_KEY, (list) => [
@@ -159,6 +178,7 @@ export function StickerShop({ language, focusSlug }: { readonly language: Interf
           language={language}
           focusSlug={focusSlug}
           hint={translateStickerPacks(language, 'stickerPacks.shop.hint')}
+          hintNote={stickerShopHintNote(language)}
           footer={<SubmissionsFooter language={language} mine={mine} onSubmit={() => setSubmitting(true)} />}
         />
       </Suspense>

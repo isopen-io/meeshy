@@ -142,7 +142,7 @@ struct EndToEndSignalCommands {
     static var offlineRefusal: ConversationCommandFailure {
         ConversationCommandFailure(userMessage: String(
             localized: "e2ee.signal.offline",
-            defaultValue: "Connectez-vous : dans une conversation chiffrée, ce geste part chiffré et n'attend pas hors ligne.",
+            defaultValue: "Hors ligne : ce geste n'attend pas dans une conversation chiffrée.",
             bundle: .main
         ))
     }
@@ -255,11 +255,11 @@ final class EndToEndConversationCommands: ConversationCommandProviding {
     }
     func editMessage(
         messageId: String, serverId: String, content: String, originalContent: String?,
-        beforeOptimisticWrite: () -> Void
+        originalLanguage: String?, beforeOptimisticWrite: () -> Void
     ) async -> ConversationCommandFailure? {
         await base.editMessage(
             messageId: messageId, serverId: serverId, content: content, originalContent: originalContent,
-            beforeOptimisticWrite: beforeOptimisticWrite
+            originalLanguage: originalLanguage, beforeOptimisticWrite: beforeOptimisticWrite
         )
     }
     func compensate(_ payload: OfflineRetryExhausted, currentUserId: String, serverId: (String) -> String) async {

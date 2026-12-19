@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="device_pairing_explanation">Solo los dispositivos aprobados leen tus mensajes cifrados. Lee su código aquí.</string>
+    <string name="device_pairing_scan">Leer el código de un dispositivo</string>
+    <string name="device_pairing_status_approved">Aprobado</string>
+    <string name="device_pairing_status_pending">Pendiente de aprobación</string>
+    <string name="device_pairing_step_a11y">Paso %1$d: %2$s</string>
+    <string name="device_pairing_read_title">Aprobar «%1$s» en este dispositivo</string>
+    <string name="device_pairing_read_text">En «%1$s», abre Mis dispositivos cifrados › Mostrar mi código y léelo.</string>
+    <string name="device_pairing_read_done">Hecho: este dispositivo le escribe y lo lee.</string>
+    <string name="device_pairing_read_action">Leer su código</string>
+    <string name="device_pairing_show_title">Hacerme aprobar por «%1$s»</string>
+    <string name="device_pairing_show_text">En «%1$s», toca «Leer su código» y lee el código de abajo.</string>
+    <string name="device_pairing_show_action">Mostrar mi código</string>
+    <string name="device_pairing_code_qr_a11y">Código de vinculación de este dispositivo, para leer con tu otro dispositivo</string>
+    <string name="device_pairing_code_digits_a11y">Dígitos del código: %1$s</string>
+    <string name="device_pairing_code_digits_note">A título informativo: solo leer el código aprueba un dispositivo.</string>
+    <string name="device_pairing_revoke">Dejar de aprobar</string>
+    <string name="device_pairing_revoke_confirm">¿Dejar de aprobar «%1$s»?</string>
+    <string name="device_pairing_revoke_message">Este dispositivo ya no le enviará tus mensajes cifrados ni leerá los suyos.</string>
+    <string name="device_pairing_approve">Aprobar</string>
+    <string name="device_pairing_approve_title">¿Aprobar «%1$s» (n.º %2$d)?</string>
+    <string name="device_pairing_approve_enrolled">Registrado el %1$s.</string>
+    <string name="device_pairing_approve_message">Aprueba solo un dispositivo tuyo y delante de ti, nunca un código recibido.</string>
+    <string name="device_pairing_numbered">Dispositivo n.º %1$d</string>
+    <string name="device_pairing_scanner_instruction">Apunta al código que muestra tu otro dispositivo.</string>
+    <string name="device_pairing_scanner_camera_a11y">Cámara, esperando un código</string>
+    <string name="device_pairing_scanner_denied">Meeshy no tiene acceso a la cámara. Autorízala en Ajustes para leer el código.</string>
+    <string name="device_pairing_scanner_no_camera">Sin cámara: lee el código de este dispositivo desde el otro.</string>
+    <string name="device_pairing_scanner_emulator">Código (simulador)</string>
+    <string name="device_pairing_scanner_emulator_submit">Leer</string>
+    <string name="device_pairing_no_match_title">Código no reconocido</string>
+    <string name="device_pairing_no_match_message">Este código no es de ninguno de tus dispositivos. No se aprobó nada.</string>
+    <string name="device_pairing_other_device_title">No es este dispositivo</string>
+    <string name="device_pairing_other_device_message">Es el código de otro de tus dispositivos. No se aprobó nada.</string>
+    <string name="device_pairing_approved_title">«%1$s» está aprobado</string>
+    <string name="device_pairing_approved_message">Lee también el código de este dispositivo desde el otro, para leer en ambos.</string>
+    <string name="device_pairing_failed_title">Acción imposible</string>
+    <string name="device_pairing_failed_message">No ha cambiado nada. Comprueba tu conexión e inténtalo de nuevo.</string>
+</resources>

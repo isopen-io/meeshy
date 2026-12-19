@@ -1792,11 +1792,12 @@ describe('MessagingService', () => {
       mockPrisma.messageAttachment.findMany = jest.fn().mockImplementation((args: any) => {
         const where = args?.where ?? {};
         if (where.messageId === testMessageId) {
-          return Promise.resolve(mockLinkedAttachments);
+          return Promise.resolve(where.audioKind === undefined ? mockLinkedAttachments : []);
         }
-        if (where.id?.in) {
-          // processAudioAttachments path — return only the audio row,
-          // matched by id, with the select-shape fields it needs.
+        if (where.id?.in && where.audioKind !== 'voicemail') {
+          // processAudioAttachments path — return only the audio row, matched
+          // par id. La requête des CANDIDATES d'une messagerie (#21241) porte
+          // `audioKind: 'voicemail'` : aucune pièce d'ici n'en déclare une.
           return Promise.resolve(
             mockLinkedAttachments
               .filter((att) => where.id.in.includes(att.id))

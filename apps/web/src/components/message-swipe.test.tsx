@@ -7,6 +7,9 @@ import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { MessageSwipe, type MessageSwipeActions } from './message-swipe';
+import { isolateInterfaceLanguage } from '@/test-support/interface-language-isolation';
+
+isolateInterfaceLanguage();
 
 /**
  * **GLISSER UN MESSAGE POUR Y RÉPONDRE OU LE TRANSFÉRER** (#7559) et
@@ -221,5 +224,21 @@ describe('l’icône « Répondre » du pointeur fin (#8899)', () => {
     } finally {
       document.documentElement.lang = 'fr';
     }
+  });
+});
+
+describe('MessageSwipe — le mouvement Meeshy du glissé', () => {
+  test('au franchissement du seuil, le glyphe armé entre (marque d’armement), pas avant', async () => {
+    const host = await monte({ actions: actionsOf([]) });
+    await glisser(texte(host), [[100, 100], [130, 100], [160, 100]], { release: false });
+    expect(host.querySelector('[data-message-swipe-armed]')).toBeNull();
+    await act(async () => texte(host).dispatchEvent(pointer('pointermove', 175, 100)));
+    expect(host.querySelector('[data-message-swipe-armed]')).not.toBeNull();
+  });
+
+  test('le retour de la rangée suit le ressort des jetons Meeshy', async () => {
+    const host = await monte({ actions: actionsOf([]) });
+    await glisser(texte(host), [[100, 100], [130, 100], [150, 100]]);
+    expect(contenu(host).style.transition).toContain('var(--motion-morph)');
   });
 });

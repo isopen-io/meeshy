@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- L'heure locale d'un Ami (#18739, TEL-03) : android-only tant que les clés localTime.* ne sont pas au catalogue iOS. -->
+<resources>
+    <string name="local_time_headline">São %1$s para %2$s</string>
+    <string name="local_time_line_title">Hora local</string>
+    <string name="local_time_line_value">%1$s (%2$s)</string>
+    <string name="local_time_pill_changed">%1$s agora está no horário de %2$s</string>
+    <string name="local_time_pill_changed_someone">Um Amigo agora está no horário de %1$s</string>
+    <string name="local_time_share_global_title">Compartilhar minha hora local com meus Amigos</string>
+    <string name="local_time_share_global_scope">Que horas são para mim, nunca onde estou.</string>
+</resources>

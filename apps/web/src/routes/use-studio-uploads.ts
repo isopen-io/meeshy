@@ -7,6 +7,7 @@ import { sendWithFormatFallback } from '@/lib/media/refused-format-fallback';
 import { withPage, type StudioDraft } from '@/lib/stories/studio';
 import { pageWithSoundUpload, pageWithVisualUpload, type StudioDoor, type StudioPage, type StudioUploadState } from '@/lib/stories/studio-page';
 import { uploadStateOf, type PendingUpload } from '@/lib/stories/studio-publish';
+import { studioSweep } from '@/lib/stories/studio-swept-media';
 
 /** Les montées EN VOL sont adressées par PAGE — un fichier posé sur la page 2
  * ne se confond pas avec celui de la page 1 quand l'auteur bascule pendant le
@@ -112,6 +113,19 @@ export function useStudioUploads({
     startUpload(page.id, door, asset.file, asset.previewUrl);
   };
 
+  /** **LES MÉDIAS BALAYÉS PAR LA PASSERELLE** (#13422) — ceux dont l'appareil
+   * garde le fichier remontent, les autres sont « à reposer » (`studioSweep`).
+   * `latest` est réécrit sur place : la publication qui repart le lit avant le
+   * rendu. `true` ⇒ tout remonte, la publication peut repartir. */
+  const resendSwept = (latest: { current: StudioDraft }, mediaIds: readonly string[]): boolean => {
+    const sweep = studioSweep(latest.current, mediaIds);
+    if (sweep.draft === latest.current) return false;
+    latest.current = sweep.draft;
+    setDraft((current) => studioSweep(current, mediaIds).draft);
+    sweep.resend.forEach((slot) => startUpload(slot.pageId, slot.door, slot.file, slot.previewUrl));
+    return sweep.repose === 0;
+  };
+
   /** LA REPRISE DES MONTÉES — un média rendu par Annuler (une page ou un fond
    * retirés, dont la montée avait été abandonnée) remonte seul : sans cela,
    * Publier attendrait un transfert qui ne reviendra jamais. */
@@ -128,5 +142,5 @@ export function useStudioUploads({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pages]);
 
-  return { pendingRef, startUpload, forgetUpload, retry };
+  return { pendingRef, startUpload, forgetUpload, retry, resendSwept };
 }

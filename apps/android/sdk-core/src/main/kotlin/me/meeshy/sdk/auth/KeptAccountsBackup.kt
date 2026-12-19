@@ -67,6 +67,7 @@ class KeptAccountsBackup @Inject constructor(
                     avatarUrl = account.avatarUrl,
                     lastActiveAtMillis = 0L,
                     keepsSession = true,
+                    serverOrigin = account.serverOrigin,
                 ),
             )
         }
@@ -82,6 +83,7 @@ class KeptAccountsBackup @Inject constructor(
             username = account.username,
             displayName = account.displayName,
             avatarUrl = account.avatarUrl,
+            serverOrigin = account.serverOrigin,
         )
     }
 }

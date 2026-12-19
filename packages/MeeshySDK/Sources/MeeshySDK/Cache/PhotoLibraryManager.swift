@@ -313,6 +313,8 @@ struct PhotosAssetCreator: PhotoLibraryAssetCreating {
         options.originalFilename = request.originalFileName
         if let typeIdentifier = request.typeIdentifier { options.uniformTypeIdentifier = typeIdentifier }
         let creation = PHAssetCreationRequest.forAsset()
+        // OPUS-13 : la position que la prise porte devient celle de l'asset, précise.
+        if let location = request.embeddedLocation { creation.location = location }
         let type: PHAssetResourceType = request.kind == .video ? .video : .photo
         switch request.source {
         case .data(let data):

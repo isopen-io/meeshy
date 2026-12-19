@@ -12,13 +12,14 @@ const esCallsErase = {
   'calls.clearAll.cancel': 'Cancelar',
   'calls.erase.failed': 'No se pudo borrar. Inténtalo de nuevo.',
   'calls.search': 'Buscar un nombre',
+  'calls.search.placeholder': 'Buscar',
   'calls.search.clear': 'Borrar la búsqueda',
   'calls.search.empty': 'Ninguna llamada coincide con «{query}»',
   'calls.participants.more': '{names} +{count}',
   'calls.participants.a11y': 'con {names}',
   'callJoin.detail.participants': 'Participantes',
   'callJoin.detail.reactions': 'Reacciones',
-  'calls.filter.videoOnly': 'Solo videollamadas',
+  'calls.filter.video': 'Vídeo',
 } as const;
 
 export default esCallsErase;

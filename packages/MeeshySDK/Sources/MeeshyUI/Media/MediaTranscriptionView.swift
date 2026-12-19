@@ -130,12 +130,11 @@ public struct MediaTranscriptionView: View {
 
         return Button {
             onSeek?(segment.startTime)
-            HapticFeedback.light()
         } label: {
             Text(segment.text + " ")
                 .font(.system(size: fontSize, weight: isActive ? .bold : .regular))
                 .minimumScaleFactor(0.5)
-                .foregroundColor(segmentColor(isActive: isActive, isPast: isPast))
+                .foregroundStyle(segmentColor(isActive: isActive, isPast: isPast))
                 .padding(.horizontal, isActive ? 3 : 0)
                 .padding(.vertical, isActive ? 1 : 0)
                 .background(

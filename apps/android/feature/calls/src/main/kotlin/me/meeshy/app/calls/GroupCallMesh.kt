@@ -14,6 +14,7 @@ import me.meeshy.sdk.model.call.CallVideoBudget
 import me.meeshy.sdk.model.call.GroupMeshVideoBudget
 import me.meeshy.sdk.model.call.SocketIceServer
 import me.meeshy.sdk.model.call.group.ActiveSpeakerDetector
+import me.meeshy.sdk.model.call.group.CallAudioLevels
 import me.meeshy.sdk.model.call.group.GroupCallArrival
 import me.meeshy.sdk.model.call.group.GroupCallDirectory
 import me.meeshy.sdk.model.call.group.GroupCallEvidence
@@ -24,6 +25,7 @@ import me.meeshy.sdk.model.call.group.GroupCallTitle
 import me.meeshy.sdk.model.call.group.GroupSignalDestination
 import me.meeshy.sdk.model.call.group.GroupSignalRouting
 import me.meeshy.sdk.model.call.group.named
+import me.meeshy.sdk.model.call.group.withMediaFrom
 import org.webrtc.VideoTrack
 
 /** Ce que la scène lit du maillage : le registre, et la vidéo reçue de chaque membre du maillage. */
@@ -59,8 +61,10 @@ internal class GroupCallMesh(
     private val sender: GroupMeshSignalSender,
     /** Les noms des membres et le titre du groupe, lus une fois par appel de groupe (#13754). */
     private val names: GroupCallNameSource = GroupCallNameSource.NONE,
-    /** Le niveau sonore reçu du pair principal, que la connexion de l'appel tient — iOS `primaryAudioLevel`. */
-    private val primaryAudioLevel: suspend () -> Double? = { null },
+    /** Les niveaux sonores de la liaison principale (le reçu du principal et le mien), UN relevé — iOS `primaryAudioLevels`. */
+    private val primaryAudioLevels: suspend () -> CallAudioLevels? = { null },
+    /** Micro coupé : ma vignette n'est jamais nommée parlante (P11.5). */
+    private val isLocalMicMuted: () -> Boolean = { false },
     private val samplingIntervalMillis: Long = ActiveSpeakerDetector.SAMPLING_INTERVAL_MILLIS,
     /** La part du débit montant posée au pair principal tant que le maillage a des liens (#13752) ; `null` la retire. */
     private val primaryVideoCeiling: (CallVideoBudget?) -> Unit = {},
@@ -82,12 +86,16 @@ internal class GroupCallMesh(
 
     private var primaryUserId: String? = null
     private var isGroupCall: Boolean = false
+    private var inGroupConversation: Boolean = false
     private var primaryVacated: Boolean = false
     private var roster = GroupCallRoster(localUserId = "")
     private val links = LinkedHashMap<String, GroupPeerLink>()
     private val knownArrivals = HashMap<String, GroupCallArrival>()
     private val servedMemberIds = HashSet<String>()
     private val departedMemberIds = HashSet<String>()
+
+    /** Les membres dont un événement a dit la caméra ou le micro : plus récent que toute lecture de la session. */
+    private val mediaAsserted = HashSet<String>()
     private var directory = GroupCallDirectory.EMPTY
     private var namesJob: Job? = null
     private var groupProbeJob: Job? = null
@@ -98,6 +106,14 @@ internal class GroupCallMesh(
     private var survivalFrozen = false
 
     val isGroup: Boolean get() = isGroupCall
+
+    /**
+     * L'appel est de groupe dès son départ quand sa conversation l'est (#23611, iOS `isGroupMeshCall =
+     * groupMesh?.isGroupConversation(conversationId)`), ou dès qu'un tiers l'a prouvé. Ne gouverne ni le routage ni
+     * les chiens de garde, qui attendent la preuve ([isGroup]) ; vrai dès la liaison quand la sonnerie l'a dit
+     * (#23632) ou dès que la passerelle l'a rattaché au groupe des présents (#23633), sinon une fois la sonde répondue.
+     */
+    val isKnownGroupConversation: Boolean get() = isGroupCall || inGroupConversation
 
     /** L'appel ouvre sa connexion : le maillage se lie à lui (et oublie le précédent). */
     fun bind(
@@ -110,6 +126,7 @@ internal class GroupCallMesh(
         sendsAudio: Boolean,
         sendsVideo: Boolean,
         conversationId: String = "",
+        isGroupConversation: Boolean = false,
     ) {
         teardown()
         this.scope = scope
@@ -123,7 +140,18 @@ internal class GroupCallMesh(
         this.sendsVideo = sendsVideo
         roster = GroupCallRoster(localUserId = selfId)
         publish()
+        if (isGroupConversation) declareGroupConversation()
         readNamesOfKnownGroup()
+    }
+
+    /**
+     * La sonnerie (ou le fil d'où l'on appelle) dit la conversation de groupe (#23632, iOS `markGroupConversation`) :
+     * l'appel le sait dès sa liaison, et ses noms se lisent sans attendre la sonde. La sonde court quand même ; sa
+     * réponse négative ne dédit jamais ce que la passerelle a dit.
+     */
+    private fun declareGroupConversation() {
+        inGroupConversation = true
+        readNames()
     }
 
     /**
@@ -135,9 +163,29 @@ internal class GroupCallMesh(
         val scope = scope ?: return
         val boundCall = callId
         val conversation = conversationId.takeIf { it.isNotBlank() } ?: return
+        groupProbeJob?.cancel()
         groupProbeJob = scope.launch {
-            if (names.isGroupConversation(conversation) && boundCall == callId) readNames()
+            val isGroupConversation = names.isGroupConversation(conversation)
+            if (!isGroupConversation || boundCall != callId || conversation != conversationId) return@launch
+            inGroupConversation = true
+            readNames()
         }
+    }
+
+    /**
+     * L'appel est rattaché au groupe des présents (`call:conversation-changed`, #19650) : ses noms et son titre se
+     * relisent là, une fois et dès le mouvement ; la preuve qui suit ne les relit pas. La conversation où il arrive
+     * est sondée à son tour (#23611). Le mouvement déclare le groupe (#23633, #23728, iOS `adoptCallConversation` →
+     * `markGroupConversation`) : l'appel ne cesse jamais d'être de groupe, et la sonde ne le dédit pas. Un autre appel
+     * ne déplace rien.
+     */
+    fun moveToConversation(callId: String, conversationId: String) {
+        if (scope == null || callId != this.callId || conversationId.isBlank() || conversationId == this.conversationId) return
+        this.conversationId = conversationId
+        namesJob?.cancel()
+        namesJob = null
+        declareGroupConversation()
+        readNamesOfKnownGroup()
     }
 
     /**
@@ -185,7 +233,7 @@ internal class GroupCallMesh(
         servedMemberIds += userId
         departedMemberIds -= userId
         if (userId !in roster && roster.isFull) return true
-        admit(knownArrivals[userId] ?: GroupCallArrival(userId, isVideoEnabled = sendsVideo))
+        admit(knownArrivals[userId] ?: discovered(userId))
         publish()
         if (GroupSignalRouting.shouldOfferToArrival(userId, selfId, primaryUserId, isInCall = true, primaryVacated)) offer(userId)
         return true
@@ -195,6 +243,7 @@ internal class GroupCallMesh(
     fun onArrivalDetails(callId: String, arrival: GroupCallArrival) {
         if (callId != this.callId || arrival.userId == selfId) return
         knownArrivals[arrival.userId] = arrival
+        if (arrival.isAudioEnabled != null || arrival.isVideoEnabled != null) mediaAsserted += arrival.userId
         if (arrival.userId !in roster) return
         roster = roster.admitting(arrival, isPrimary = arrival.userId == primaryUserId && !primaryVacated)
         publish()
@@ -242,6 +291,7 @@ internal class GroupCallMesh(
     fun onMediaToggled(callId: String, userId: String?, mediaType: String, enabled: Boolean): Boolean {
         if (callId != this.callId || !isGroupCall || userId.isNullOrBlank()) return false
         val kind = GroupCallMediaKind.fromWire(mediaType) ?: return false
+        if (userId in roster) mediaAsserted += userId
         roster = roster.applying(kind, enabled, userId)
         publish()
         return primaryVacated || userId != primaryUserId
@@ -290,6 +340,7 @@ internal class GroupCallMesh(
         groupProbeJob = null
         directory = GroupCallDirectory.EMPTY
         departedMemberIds.clear()
+        mediaAsserted.clear()
         conversationId = ""
         detector = ActiveSpeakerDetector()
         speakingUserIds = emptySet()
@@ -304,6 +355,7 @@ internal class GroupCallMesh(
         callId = ""
         primaryUserId = null
         isGroupCall = false
+        inGroupConversation = false
         primaryVacated = false
         roster = GroupCallRoster(localUserId = selfId)
         publish()
@@ -318,6 +370,12 @@ internal class GroupCallMesh(
         roster = roster.updatingLink(GroupCallLinkState.Connected, primary)
         publish()
     }
+
+    /**
+     * Un membre que rien n'a annoncé : ce que la session servie dit de lui (nom, caméra, micro), sinon rien — jamais
+     * ma caméra à moi (#19650, iOS `receive` qui recopiait `isLocalVideoEnabled`). `call:media-toggled` complète.
+     */
+    private fun discovered(userId: String): GroupCallArrival = directory.names[userId] ?: GroupCallArrival(userId)
 
     /** Admet un membre, nommé par l'annuaire là où son arrivée ne l'a pas fait. */
     private fun admit(arrival: GroupCallArrival, isPrimary: Boolean = false) {
@@ -338,7 +396,7 @@ internal class GroupCallMesh(
                 if (boundCall != callId) return@collect
                 directory = read
                 servedMemberIds += read.presentIds.filter { it != selfId && it !in departedMemberIds }
-                roster = roster.named(read)
+                roster = roster.named(read).withMediaFrom(read, mediaAsserted)
                 publish()
             }
         }
@@ -363,7 +421,7 @@ internal class GroupCallMesh(
         if (existing == null && signal.kind != GroupMeshSignalKind.Offer) return
         if (existing == null) {
             if (userId !in roster && roster.isFull) return
-            admit(knownArrivals[userId] ?: GroupCallArrival(userId, isVideoEnabled = sendsVideo))
+            admit(knownArrivals[userId] ?: discovered(userId))
             publish()
         }
         (existing ?: makeLink(userId))?.receive(signal)
@@ -403,6 +461,7 @@ internal class GroupCallMesh(
     }
 
     private fun dropMember(userId: String) {
+        mediaAsserted -= userId
         links.remove(userId)?.close()
         rebudgetVideo()
         roster = roster.removing(userId)
@@ -434,11 +493,15 @@ internal class GroupCallMesh(
         val levels = HashMap<String, Double>(current.size + 1)
         current.forEach { (userId, link) -> link.audioLevel()?.let { levels[userId] = it } }
         val primary = primaryUserId?.takeIf { !primaryVacated }
-        if (primary != null) primaryAudioLevel()?.let { levels[primary] = it }
+        val primaryLevels = primaryAudioLevels()
+        if (primary != null) primaryLevels?.inbound?.let { levels[primary] = it }
         if (boundCall != callId) return
         val present = primaryUserId?.takeIf { !primaryVacated }
-        levels.keys.retainAll { it in links || it == present }
+        val me = selfId.takeIf { it.isNotBlank() && !isLocalMicMuted() }
+        if (me != null) primaryLevels?.outbound?.let { levels[me] = it }
+        levels.keys.retainAll { it in links || it == present || it == me }
         detector = detector.recording(levels, clock())
+        if (me == null && selfId.isNotBlank()) detector = detector.forgetting(selfId)
         val speakers = detector.speakers
         if (speakers != speakingUserIds) {
             speakingUserIds = speakers

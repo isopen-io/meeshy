@@ -189,7 +189,7 @@ export async function recordView(
     if (!target) return false;
 
     const now = new Date();
-    const referencePost = { id: target.id, type: target.type, expiresAt: target.expiresAt };
+    const referencePost = { id: target.id, authorId: target.authorId, type: target.type, expiresAt: target.expiresAt };
     const access = await resolveReferenceAccess({
       prisma: deps.prisma,
       post: referencePost,

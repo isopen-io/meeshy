@@ -7,6 +7,7 @@ import { createMediaCoordinator, type MediaCoordinator } from '@/lib/view/media-
 import { useMediaPlayback } from '@/lib/view/use-media-playback';
 
 import { MediaTransport, VideoRailControls } from './media-transport';
+import { viewerVideoMenu } from './viewer-video-menu';
 
 /**
  * LA BARRE DE LECTURE DE LA VISIONNEUSE (#6359, #9577) — la barre ne porte
@@ -51,7 +52,7 @@ function Harness({ onParentKey, coordinator }: { readonly onParentKey: () => voi
         <MediaTransport playback={playback} language="fr" />
       </div>
       <div data-rail="">
-        <VideoRailControls playback={playback} language="fr" />
+        <VideoRailControls playback={playback} language="fr" menu={viewerVideoMenu(playback, 'fr')} />
       </div>
     </div>
   );
@@ -154,6 +155,70 @@ describe('MediaTransport — le curseur de lecture', () => {
     expect(video.currentTime).toBe(45);
   });
 
+  test('en pause, le doigt qui parcourt lit sa position dans une bulle de verre ; le relâcher la vide (#21530)', async () => {
+    const { body, video } = mount();
+    await loadMetadata(video, 60);
+    const track = trackAt(body, 100, 100);
+    const bubble = (): HTMLElement => body.querySelector<HTMLElement>('[data-media-transport-scrub]')!;
+    expect(bubble().getAttribute('data-shown')).toBe('false');
+    expect(bubble().getAttribute('aria-hidden')).toBe('true');
+
+    await act(async () => {
+      track.dispatchEvent(pointer('pointerdown', 150));
+    });
+    expect(bubble().getAttribute('data-shown')).toBe('true');
+    expect(bubble().textContent).toBe('0:30');
+    expect(bubble().className).toContain('glass');
+
+    await act(async () => {
+      track.dispatchEvent(pointer('pointermove', 175));
+    });
+    expect(bubble().textContent).toBe('0:45');
+
+    await act(async () => {
+      track.dispatchEvent(pointer('pointerup', 175));
+    });
+    expect(bubble().getAttribute('data-shown')).toBe('false');
+    expect(bubble().textContent).toBe('');
+  });
+
+  test('la pastille avance sous la seconde, écrite à même la piste sans rendu : à 0,5 s elle a quitté 0 (#21530)', async () => {
+    const { body, video } = mount();
+    await loadMetadata(video, 60);
+    const track = slider(body)!;
+    const fine = (): number => Number(track.style.getPropertyValue('--media-transport-progress'));
+    expect(fine()).toBe(0);
+    await act(async () => {
+      video.currentTime = 0.5;
+      video.dispatchEvent(new Event('timeupdate'));
+    });
+    expect(fine()).toBeCloseTo(0.5 / 60, 5);
+    expect(track.getAttribute('aria-valuenow')).toBe('0');
+    await act(async () => {
+      video.currentTime = 0.7;
+      video.dispatchEvent(new Event('timeupdate'));
+    });
+    expect(fine()).toBeCloseTo(0.7 / 60, 5);
+    expect(body.querySelector<HTMLElement>('.media-transport-fill')!.style.transform).toBe('');
+    expect(body.querySelector<HTMLElement>('.media-transport-thumb')!.style.left).toBe('');
+  });
+
+  test('pendant la prise, la piste suit le doigt, pas la lecture', async () => {
+    const { body, video } = mount();
+    await loadMetadata(video, 60);
+    const track = trackAt(body, 100, 100);
+    const fine = (): number => Number(track.style.getPropertyValue('--media-transport-progress'));
+    await act(async () => {
+      track.dispatchEvent(pointer('pointerdown', 150));
+    });
+    expect(fine()).toBe(0.5);
+    await act(async () => {
+      video.dispatchEvent(new Event('timeupdate'));
+      track.dispatchEvent(pointer('pointermove', 175));
+    });
+    expect(fine()).toBe(0.75);
+  });
+
   test('un survol sans doigt posé ne déplace rien', async () => {
     const { body, video } = mount();
     await loadMetadata(video, 60);
@@ -227,7 +292,8 @@ describe('VideoRailControls — le menu vitesse et image dans l’image (#9577)'
     });
 
     expect(video.playbackRate).toBe(1.5);
-    expect(body.querySelector('[role="menu"]')).toBeNull();
+    expect(button(body, "Plus d'options")!.getAttribute('aria-expanded')).toBe('false');
+    expect(button(body, "Plus d'options")!.querySelector('[data-viewer-badge]')!.textContent).toBe('1,5×');
   });
 
   test('un navigateur qui offre l’image dans l’image la propose, et la demande au navigateur', async () => {
@@ -267,7 +333,7 @@ describe('VideoRailControls — le menu vitesse et image dans l’image (#9577)'
       firstItem.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     });
 
-    expect(body.querySelector('[role="menu"]')).toBeNull();
+    expect(button(body, "Plus d'options")!.getAttribute('aria-expanded')).toBe('false');
     expect(parentKeys).toBe(0);
     expect(document.activeElement).toBe(button(body, "Plus d'options"));
   });

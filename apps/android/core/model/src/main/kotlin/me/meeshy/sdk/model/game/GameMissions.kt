@@ -137,9 +137,21 @@ public object GameMissionLaws {
     public fun availableFor(template: MissionTemplate, profile: MissionProfile?): Boolean =
         profile == null || template.requires.all { it in profile.capabilities }
 
-    public fun drawnMissionOf(template: MissionTemplate, difficulty: MissionDifficulty, level: Int, flameDays: Int, profile: MissionProfile? = null): DrawnMission {
+    /**
+     * Une mission tirée sur ce gabarit. [targetCap] (la mission personnelle, #21268) : l'objectif ne le dépasse pas,
+     * jamais sous le plancher du gabarit ; absent, le calibrage des missions du jour.
+     */
+    public fun drawnMissionOf(
+        template: MissionTemplate,
+        difficulty: MissionDifficulty,
+        level: Int,
+        flameDays: Int,
+        profile: MissionProfile? = null,
+        targetCap: Int? = null,
+    ): DrawnMission {
         val clamped = clampLevel(level)
-        val target = target(template, difficulty, clamped, profile)
+        val calibrated = target(template, difficulty, clamped, profile)
+        val target = if (targetCap == null) calibrated else max(template.minTarget, min(calibrated, targetCap))
         return DrawnMission(
             difficulty = difficulty,
             templateKey = template.key,

@@ -20,7 +20,7 @@ import { listeningStore, type ListeningEntry, type ListeningStoreApi } from './l
 export type ListeningBand = {
   /** Le glyphe de la catégorie, décoratif. */
   readonly glyph: string;
-  /** Ce qui défile. */
+  /** Ce qui tourne autour de l'avatar (#22495). */
   readonly text: string;
   /** Ce que le lecteur d'écran entend avec le nom de la personne. */
   readonly spoken: string;

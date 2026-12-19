@@ -31,10 +31,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import me.meeshy.sdk.model.media.CaptureLimitLaw
 import me.meeshy.sdk.model.waveform.VoiceRecordingSession
 import me.meeshy.ui.R
 import me.meeshy.ui.theme.MeeshySpacing
@@ -62,9 +66,12 @@ public fun VoiceRecordingPill(
     onStop: () -> Unit,
     onSend: () -> Unit,
     modifier: Modifier = Modifier,
+    limitSeconds: Double? = null,
 ) {
     val tokens = MeeshyTheme.tokens
     val canSend = session.canSend
+    val remaining = limitSeconds?.let { CaptureLimitLaw.remainingSeconds(session.elapsedSeconds, it) }
+    val clockTint = if (remaining != null) tokens.warning else tokens.textPrimary
     val reduceMotion = LocalReduceMotion.current
 
     Surface(
@@ -96,7 +103,7 @@ public fun VoiceRecordingPill(
 
             RecordingWaveform(
                 levels = session.levels,
-                accentColor = accentColor,
+                accentColor = if (remaining != null) tokens.warning else accentColor,
                 reduceMotion = reduceMotion,
                 modifier = Modifier
                     .weight(1f)
@@ -111,15 +118,25 @@ public fun VoiceRecordingPill(
                     modifier = Modifier
                         .size(6.dp)
                         .clip(CircleShape)
-                        .background(tokens.error.copy(alpha = session.recordingDotOpacity(reduceMotion = reduceMotion))),
+                        .background((if (remaining != null) tokens.warning else tokens.error).copy(alpha = session.recordingDotOpacity(reduceMotion = reduceMotion))),
                 )
                 Text(
                     text = session.formattedElapsed,
-                    color = tokens.textPrimary,
+                    color = clockTint,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 13.sp,
                 )
+                if (remaining != null) {
+                    Text(
+                        text = stringResource(R.string.capture_limit_remaining, remaining),
+                        color = tokens.warning,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                }
             }
 
             IconButton(onClick = onStop, enabled = canSend) {

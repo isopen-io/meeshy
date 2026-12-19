@@ -1,4 +1,5 @@
-import { useState, type FormEvent } from 'react';
+import { Glyph } from '@/components/glyph';
+import { useState, type CSSProperties, type FormEvent } from 'react';
 
 import type { AppearanceDesign } from '@meeshy/shared/types/appearance-design';
 import type { AvatarRingDesign } from '@meeshy/shared/types/avatar-ring-design';
@@ -9,6 +10,7 @@ import type { InterfaceLanguage } from '@/lib/interface-language';
 import type { MoodPageView } from '@/lib/mood/page-view';
 import type { MoodReplyOutcome } from '@/lib/mood/reply';
 import type { RainScheduler } from '@/lib/mood/rain-dom';
+import { layerMotion } from '@/lib/view/layer-presence';
 import { initialsOf } from '@/lib/view/conversation';
 import { href } from '@/routes/route-table';
 
@@ -17,6 +19,7 @@ import { AvatarRing } from './avatar-ring';
 import { GlyphSvg } from './glyph';
 import { DISCOVER_GLYPHS } from './glyphs-discover';
 import { MoodRain } from './mood-rain';
+import { PopOn } from './toggle-pop';
 import { bannerPaint, ProfileBannerDesign, useScheme } from './profile-banner-design';
 
 /**
@@ -50,22 +53,25 @@ function Backdrop({ banner, accent }: { readonly banner: MoodPageBanner; readonl
       <img src={attachmentSrc(paint.image)} alt="" className="block size-full object-cover" />
     ) : (
       <span
+        data-mood-backdrop-fill
         className="block size-full"
-        style={{ background: `linear-gradient(160deg, color-mix(in srgb, ${accent} 70%, black), color-mix(in srgb, ${accent} 25%, black))` }}
+        style={{ background: `linear-gradient(160deg, color-mix(in srgb, ${accent} 70%, var(--color-media-backdrop)), color-mix(in srgb, ${accent} 25%, var(--color-media-backdrop)))` }}
       />
     );
   return (
     <div data-mood-backdrop aria-hidden="true" className="absolute inset-0">
       {painted}
-      <span className="absolute inset-0" style={{ background: 'linear-gradient(180deg, rgb(0 0 0 / 0.35), rgb(0 0 0 / 0.15) 40%, rgb(0 0 0 / 0.55))' }} />
+      <span className="absolute inset-0" style={{ background: 'linear-gradient(180deg, var(--color-scrim-soft), color-mix(in srgb, var(--color-media-backdrop) 15%, transparent) 40%, var(--color-scrim))' }} />
     </div>
   );
 }
 
+const REPLY_LINE_MOTION = { '--layer-shift': '0 4px', '--layer-scale': '1' } as CSSProperties;
+
 function ReplyStatus({ state, language }: { readonly state: MoodReplyState; readonly language: InterfaceLanguage }) {
   if (state.status === 'sent') {
     return (
-      <p data-mood-reply-status="sent" className="text-center text-caption text-white">
+      <p data-mood-reply-status="sent" className="text-center text-caption text-on-media" {...layerMotion(false, REPLY_LINE_MOTION)}>
         {moodComposeText(language, 'mood.page.reply.sent')} ·{' '}
         <a href={href('thread', { conversation: state.conversationId })} className="font-semibold underline">
           {moodComposeText(language, 'mood.page.reply.open')}
@@ -75,7 +81,12 @@ function ReplyStatus({ state, language }: { readonly state: MoodReplyState; read
   }
   if (state.status === 'failed' || state.status === 'offline') {
     return (
-      <p data-mood-reply-status={state.status} className="text-center text-caption text-white">
+      <p
+        data-mood-reply-status={state.status}
+        {...(state.status === 'failed' ? { role: 'alert' } : {})}
+        className="text-center text-caption text-on-media"
+        {...layerMotion(false, REPLY_LINE_MOTION)}
+      >
         {moodComposeText(language, state.status === 'failed' ? 'mood.page.reply.failed' : 'mood.page.reply.offline')}
       </p>
     );
@@ -94,6 +105,7 @@ function ReplyField({
 }) {
   const [text, setText] = useState('');
   const [state, setState] = useState<MoodReplyState>({ status: 'idle' });
+  const [sentCount, setSentCount] = useState(0);
   const placeholder = moodComposeText(language, 'mood.page.reply.placeholder');
 
   const submit = (event: FormEvent) => {
@@ -101,6 +113,7 @@ function ReplyField({
     if (text.trim() === '' || state.status === 'sending') return;
     const sent = text;
     setState({ status: 'sending' });
+    setSentCount((count) => count + 1);
     setText('');
     void onSend(sent).then((outcome) => {
       setState(outcome);
@@ -108,9 +121,13 @@ function ReplyField({
     });
   };
 
+  const resting = text.trim() === '' && state.status !== 'sending';
+
   return (
     <div className="grid gap-2">
-      <ReplyStatus state={state} language={language} />
+      <div data-mood-reply-live role="status" aria-live="polite">
+        <ReplyStatus key={state.status} state={state} language={language} />
+      </div>
       <form data-mood-reply onSubmit={submit} className="glass flex items-center gap-2 rounded-full p-1.5 ps-4">
         <input
           data-mood-reply-input
@@ -130,12 +147,21 @@ function ReplyField({
         <button
           type="submit"
           data-mood-reply-send
-          disabled={text.trim() === '' || state.status === 'sending'}
+          disabled={resting}
+          aria-busy={state.status === 'sending' ? true : undefined}
           aria-label={moodComposeText(language, 'mood.page.reply.send')}
-          className="grid size-11 shrink-0 place-items-center rounded-full text-white transition-opacity disabled:opacity-40"
-          style={{ backgroundColor: 'var(--color-ios-brand)' }}
+          className="relative grid size-11 shrink-0 place-items-center rounded-full"
+          style={{ backgroundColor: 'var(--color-ios-card)', color: resting ? 'var(--color-ios-ink-3)' : 'var(--color-ios-on-brand)' }}
         >
-          <GlyphSvg glyph={DISCOVER_GLYPHS.paperPlaneTilt} size={20} />
+          <span
+            data-send-brand=""
+            aria-hidden="true"
+            className="absolute inset-0 rounded-full"
+            style={{ backgroundColor: 'var(--color-ios-brand)', opacity: resting ? 0 : 1, transition: 'opacity var(--motion-reduced-duration) var(--motion-reduced)' }}
+          />
+          <PopOn value={sentCount} className="relative grid place-items-center">
+            <GlyphSvg glyph={DISCOVER_GLYPHS.paperPlaneTilt} size={20} />
+          </PopOn>
         </button>
       </form>
     </div>
@@ -167,7 +193,7 @@ export function MoodPageBody({
     <main
       data-mood-page={view.postId}
       aria-label={`${moodComposeText(language, 'mood.page.label')} — ${view.authorName}`}
-      className="h-app fixed inset-x-0 top-0 isolate flex flex-col overflow-hidden text-white"
+      className="h-app fixed inset-x-0 top-0 isolate flex flex-col overflow-hidden text-on-media"
     >
       <Backdrop banner={banner} accent={accent} />
       <MoodRain emoji={view.emoji} {...(rainScheduler === undefined ? {} : { scheduler: rainScheduler })} />
@@ -178,20 +204,20 @@ export function MoodPageBody({
           data-mood-close
           onClick={onClose}
           aria-label={moodComposeText(language, 'mood.page.close')}
-          className="glass mt-3 grid size-11 place-items-center rounded-full text-xl leading-none focus-visible:outline-2 focus-visible:outline-offset-2"
-          style={{ color: 'var(--color-ios-ink)', outlineColor: 'white' }}
+          className="glass mt-3 grid size-11 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2"
+          style={{ color: 'var(--color-ios-ink)', outlineColor: 'var(--color-on-media)' }}
         >
-          <span aria-hidden="true">✕</span>
+          <Glyph name="x" size={16} />
         </button>
       </header>
 
       <section className="relative grid flex-1 content-center justify-items-center gap-5 px-6 text-center">
-        <span className="block rounded-full p-1" style={{ background: 'rgb(255 255 255 / 0.85)', boxShadow: '0 12px 40px rgb(0 0 0 / 0.35)' }}>
+        <span className="block rounded-full p-1" style={{ background: 'var(--color-on-media-2)', boxShadow: '0 12px 40px var(--color-scrim-soft)' }}>
           <AvatarRing ring={banner.ring} size={AVATAR_SIZE}>
             <PeerAvatar presenceKey={mine ? undefined : view.authorId} initials={initialsOf(view.authorName)} color={accent} size={AVATAR_SIZE} name={view.authorName} {...(view.avatar === null ? {} : { src: view.avatar })} />
           </AvatarRing>
         </span>
-        <p className="text-thread font-semibold" style={{ textShadow: '0 1px 8px rgb(0 0 0 / 0.45)' }}>
+        <p className="text-thread font-semibold" style={{ textShadow: '0 1px 8px var(--color-scrim)' }}>
           {view.authorName}
         </p>
         <figure data-mood-card className="glass grid max-w-md justify-items-center gap-2 rounded-hero px-6 py-5" style={{ color: 'var(--color-ios-ink)' }}>

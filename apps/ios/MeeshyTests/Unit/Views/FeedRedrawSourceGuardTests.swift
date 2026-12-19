@@ -22,14 +22,19 @@ final class FeedRedrawSourceGuardTests: XCTestCase {
         }
     }
 
+    private func unitSource(_ relativePath: String) throws -> String {
+        let url = MyStoriesSourceCorpus.appRoot().appendingPathComponent(relativePath)
+        return MyStoriesSourceCorpus.strippingComments(try AppSourceGuard.text(at: url))
+    }
+
     func test_trays_refreshCoversThroughTheirOwnSignal() throws {
-        let tray = try source("Meeshy/Features/Stories/Views/StoryTrayView.swift")
+        let tray = try unitSource("Meeshy/Features/Stories/Views/StoryTrayView.swift")
 
         XCTAssertGreaterThanOrEqual(tray.components(separatedBy: "StoryCoverRefresh(signal: viewModel.coverRenders)").count - 1, 2)
     }
 
     func test_trays_doNotFilterStoryGroupsInBody() throws {
-        let tray = try source("Meeshy/Features/Stories/Views/StoryTrayView.swift")
+        let tray = try unitSource("Meeshy/Features/Stories/Views/StoryTrayView.swift")
 
         XCTAssertFalse(tray.contains("storyGroups.filter"))
         XCTAssertFalse(tray.contains("storyGroups.first"))

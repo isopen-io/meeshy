@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
 import type { MessageCardInput } from './message-card-layout';
-import { recordCardGif, recordCardVideo } from './message-card-motion';
+import { recordCardGif, recordCardVideo, recordLivingCard } from './message-card-motion';
 
 const input: MessageCardInput = {
   quoted: null,
@@ -37,6 +37,18 @@ describe('l’export animé — ce qui manque rend null, jamais une exception', 
     expect(blob).toBeNull();
   });
 
+  test('sans enregistreur, ni défilement ni fond vidéo ne se filment (#18671)', async () => {
+    const blob = await recordLivingCard({
+      input,
+      sources: [null],
+      plan: { travel: 540, scrollDuration: 10, duration: 13.5 },
+      durationMs: 13_500,
+      backdropVideoUrl: null,
+      env: { doc: unusedDocument, requestFrame: () => undefined, MediaRecorder: undefined, AudioContext: undefined },
+    });
+    expect(blob).toBeNull();
+  });
+
   test('un GIF ne se fait jamais d’un audio', async () => {
     const blob = await recordCardGif({ input, sources: [null], track: { url: 'blob:a', kind: 'audio', index: null }, durationMs: 1000, env: { doc: unusedDocument } });
     expect(blob).toBeNull();
@@ -58,7 +70,9 @@ class FakeVideo extends EventTarget {
   load(): void {
     queueMicrotask(() => this.dispatchEvent(new Event('loadeddata')));
   }
-  set currentTime(_: number) {
+  seeks: number[] = [];
+  set currentTime(seconds: number) {
+    this.seeks.push(seconds);
     queueMicrotask(() => this.dispatchEvent(new Event('seeked')));
   }
 }
@@ -97,5 +111,38 @@ describe('l’export animé pose un sticker comme l’image fixe', () => {
     const drawn = calls.indexOf('draw:sticker');
     expect(drawn).toBeGreaterThan(-1);
     expect(calls[drawn - 1]).not.toBe('clip');
+  });
+});
+
+describe('le GIF d’une vidéo part de la fenêtre choisie (#22984)', () => {
+  const seeksOf = async (startMs: number | undefined) => {
+    const videos: FakeVideo[] = [];
+    const doc = recordingDocument([]);
+    const create = doc.createElement.bind(doc);
+    const watching = {
+      createElement: (tag: string) => {
+        const element = create(tag);
+        if (element instanceof FakeVideo) videos.push(element);
+        return element;
+      },
+    } as unknown as Document;
+    await recordCardGif({
+      input,
+      sources: [null],
+      track: { url: 'blob:v', kind: 'video', index: 0 },
+      durationMs: 300,
+      ...(startMs === undefined ? {} : { startMs }),
+      env: { doc: watching },
+      yieldFrame: () => Promise.resolve(),
+    });
+    return videos[0]?.seeks ?? [];
+  };
+
+  test('sans départ, les images se lisent depuis le début', async () => {
+    expect(await seeksOf(undefined)).toEqual([0, 0, 0.1, 0.2]);
+  });
+
+  test('avec un départ, les trois images se lisent à partir de lui', async () => {
+    expect(await seeksOf(4200)).toEqual([4.2, 4.2, 4.3, 4.4]);
   });
 });

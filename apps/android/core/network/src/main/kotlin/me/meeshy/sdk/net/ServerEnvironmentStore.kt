@@ -37,6 +37,16 @@ interface ServerEnvironmentStore {
     fun applyCustomHost(host: String)
 }
 
+/**
+ * Applique l'environnement qui sert [origin] (#21245, iOS `applyServerOrigin`) : celui d'un compte qu'on reprend, AVANT
+ * que son jeton ne soit installé. Un serveur personnalisé garde son origine entière comme hôte.
+ */
+fun ServerEnvironmentStore.applyServerOrigin(origin: String) {
+    val resolved = me.meeshy.sdk.model.auth.ServerEnvironment.resolving(origin)
+    val host = resolved.customHost
+    if (host != null) applyCustomHost(host) else select(resolved.environment)
+}
+
 /** Volatile [ServerEnvironmentStore] — for tests and previews. */
 class InMemoryServerEnvironmentStore(
     initialEnvironment: ServerEnvironment = ServerEnvironment.PRODUCTION,

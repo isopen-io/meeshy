@@ -67,7 +67,7 @@ final class MessageAuthorRingTests: XCTestCase {
         .deletingLastPathComponent().deletingLastPathComponent()
 
     private func source(_ path: String) throws -> String {
-        AppSourceGuard.stripComments(try String(contentsOf: Self.appRoot.appendingPathComponent(path), encoding: .utf8))
+        AppSourceGuard.stripComments(try AppSourceGuard.text(at: Self.appRoot.appendingPathComponent(path)))
     }
 
     /// #10946 — l'avatar résout lui-même la RÉFÉRENCE servie (`ring:`) : le pied de la bulle
@@ -75,7 +75,7 @@ final class MessageAuthorRingTests: XCTestCase {
     func test_guard_bubbleFooterPassesTheServedRingToTheAvatar() throws {
         let footer = try source("Meeshy/Features/Main/Views/Bubble/BubbleFooter.swift")
         XCTAssertTrue(footer.contains("ring: sender.ring,"))
-        XCTAssertFalse(footer.contains(".avatarRingWithin("))
+        XCTAssertFalse(footer.contains(".avatarRing("))
         let layout = try source("Meeshy/Features/Main/Views/Bubble/BubbleStandardLayout+Footer.swift")
         XCTAssertTrue(layout.contains("ring: message.senderRing"))
     }
@@ -83,7 +83,7 @@ final class MessageAuthorRingTests: XCTestCase {
     func test_guard_focalAndScriptHeaderPassTheServedRingToTheAvatar() throws {
         let header = try source("Meeshy/Features/Focal/Row/FocalIdentityHeader.swift")
         XCTAssertTrue(header.contains("ring: senderRing,"))
-        XCTAssertFalse(header.contains(".avatarRingWithin("))
+        XCTAssertFalse(header.contains(".avatarRing("))
         let row = try source("Meeshy/Features/Focal/Row/FocalRow.swift")
             + "\n" + source("Meeshy/Features/Focal/Row/FocalFocusChrome.swift")
         XCTAssertEqual(row.components(separatedBy: "senderRing: input.senderRing").count - 1, 2, "les deux en-têtes de la rangée plate")
@@ -117,35 +117,24 @@ final class MessageAuthorRingTests: XCTestCase {
     /// `kind: .entity`, qui ne porte aucun contour) est COMPTÉ par fichier, et le compte ne
     /// dépasse jamais celui nommé ici avec sa raison — un registre EXACT : il ne fait que descendre, et une entrée qui ne compte plus rien rougit.
     private static let avatarsWithoutRing: [String: (count: Int, reason: String)] = [
-        "Bring/BringRingView.swift": (1, "Bring qui sonne — `bring:ring` et le push ne portent que l'identifiant, ni nom ni contour (#10957)"),
         "Contacts/BlockedTab.swift": (1, "bloqué — ni contour ni présence ne se montrent"),
+        "MeeshyUI/Conversation/ConversationBannedMembersSection.swift": (1, "banni — la liste servie ne porte pas le contour, par contrat (#23697)"),
+        "MeeshyUI/Conversation/ConversationScrollControlsView.swift": (1, "la pastille « qui écrit » — l'avatar reste nu, les points disent déjà que la personne est là (#24679)"),
+        "Main/Components/ComposerContactsPage.swift": (1, "contact du carnet de l'appareil — pas un compte Meeshy, aucun contour servi"),
+        "Main/Components/ComposerRecentsPage.swift": (1, "contact du carnet de l'appareil — pas un compte Meeshy, aucun contour servi"),
         "Settings/Views/BlockedUsersView.swift": (1, "bloqué — ni contour ni présence ne se montrent"),
-        "Contacts/CallDetailSheet.swift": (2, "journal d'appel — la charge de l'appel ne sert pas le contour (#10957)"),
-        "Contacts/CallLinkConfirmation.swift": (1, "lien d'appel — la cible résolue ne sert pas le contour (#10957)"),
-        "Contacts/CallsTab.swift": (1, "journal d'appel — la charge de l'appel ne sert pas le contour (#10957)"),
-        "Call/Views/CallControlsViews.swift": (1, "appel — l'invitation qui sonne ne porte pas le contour (#10957)"),
-        "Main/Components/ContactCard/ContactCardDetailSheet.swift": (1, "carte de contact — le compte public servi ne porte pas le contour (#10957)"),
-        "Main/Components/ContactCardView.swift": (1, "carte de contact — le compte public servi ne porte pas le contour (#10957)"),
         "Main/Components/ConversationCard/ConversationLinkCardBody.swift": (1, "carte de lien — l'invitant servi ne porte pas le contour (#10957)"),
-        "Main/Components/MessageDetail/MessageReactionsDetailView.swift": (1, "réactions — la liste des réacteurs ne porte pas le contour (#10957)"),
-        "Main/Views/AudioFullscreenPage.swift": (1, "plein écran audio — l'auteur transmis (`ProfileSheetUser`) ne porte pas le contour (#10957)"),
         "Links/Views/ShareLinkArrivalsSection.swift": (1, "arrivées par lien — l'entrée servie ne porte pas le contour (#10957)"),
         "Main/Views/VisitorContentView.swift": (1, "visiteur — le partageur du lien servi ne porte pas le contour (#10957)"),
         "MeeshyUI/JoinFlow/InviteLanding/InviteInviterHeader.swift": (1, "invitation — le créateur du lien servi ne porte pas le contour (#10957)"),
-        "MeeshyUI/Notifications/NotificationRowView.swift": (1, "notification — l'acteur est un instantané écrit sans contour (#10957)"),
-        "MeeshyUI/Notifications/NotificationToastView.swift": (1, "notification — l'acteur est un instantané écrit sans contour (#10957)"),
         "Auth/Views/LoginView.swift": (1, "comptes enregistrés sur l'appareil — l'instantané local ne garde pas le contour"),
         "Auth/Views/AccountSwitcherSheet.swift": (1, "comptes enregistrés sur l'appareil — l'instantané local ne garde pas le contour"),
-        "Profile/Views/ProfileOwnAvatar.swift": (1, "profil — le contour se pose AUTOUR de l'avatar (`.avatarRing`), comme sur la fiche de profil"),
         "Profile/Views/ProfileDecorSheet.swift": (1, "sélecteur de contour — chaque tuile pose SON contour autour de l'avatar (`.avatarRing`)"),
-        "MeeshyUI/Profile/UserProfileSheet+Header.swift": (2, "profil — le contour se pose AUTOUR de l'avatar (`.avatarRing`)"),
-        "Share/ShareRecipientRow.swift": (2, "écran de partage unique en cours (#10947/#10948) — son contour est l'affaire de son lot"),
-        "Main/Views/PublicationViewersSheet.swift": (1, "vues d'une publication — la liste servie ne porte pas le contour (#10957)"),
-        "Main/Views/ViewerEngagementDetailScreen.swift": (1, "détail d'une personne de la liste des vues — `StoryViewerItem` servi ne porte pas le contour (#10957)"),
         "Stories/Notifications/StoryExpiredContent.swift": (1, "notification de story expirée — l'acteur est un instantané sans contour (#10957)"),
         "MeeshyUI/Profile/UserProfileSheet+ConversationsTab.swift": (1, "entité — les conversations d'un profil"),
         "Auth/LinkSignInConfirmationSheet.swift": (1, "soi, avant toute session — aucun profil servi"),
         "Auth/Signup/SignupView+Card.swift": (1, "soi, compte en création — aucun contour équipé"),
+        "Onboarding/OnboardingProfileCard.swift": (1, "soi, compte en création — l'aperçu « Montre-toi » précède tout contour équipé"),
         "Game/Photo/GameAuthorPlateView.swift": (1, "décor, illustration ou son — aucune personne"),
         "Main/Views/WidgetPreviewView.swift": (1, "décor, illustration ou son — aucune personne"),
         "Onboarding/OnboardingCards.swift": (1, "décor, illustration ou son — aucune personne"),
@@ -154,7 +143,8 @@ final class MessageAuthorRingTests: XCTestCase {
         "MeeshyUI/Story/Controls/SoundDetailView.swift": (1, "décor, illustration ou son — aucune personne"),
         "MeeshyUI/Story/Controls/SoundLibraryPicker.swift": (1, "décor, illustration ou son — aucune personne"),
         "MeeshyUI/Packs/PackElementStage.swift": (2, "soi, essai d'un décor — le contour essayé se pose AUTOUR de l'avatar (`.avatarRing`), la bannière essayée n'en montre aucun"),
-        "MeeshyUI/Packs/PublisherPageView.swift": (1, "page d'un éditeur — `PackPublisherOwner` servi ne porte pas le contour (#10957)"),
+        "Profile/Views/ProfileEditImageControls.swift": (1, "soi, édition du profil — le contour se pose AUTOUR de l'avatar (`.avatarRing`), comme sur la fiche de profil"),
+        "MeeshyUI/JoinFlow/JoinFlowScreen.swift": (1, "lien expiré — le créateur servi (`JoinFlowGoneLink.Creator`) ne porte pas le contour (#10957)"),
     ]
 
     func test_everyPersonAvatar_passesTheServedRing_orIsCountedWithItsReason() throws {

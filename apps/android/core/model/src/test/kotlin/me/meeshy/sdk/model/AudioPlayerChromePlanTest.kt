@@ -22,7 +22,6 @@ class AudioPlayerChromePlanTest {
         assertThat(plan.showsCardBackground).isTrue()
         assertThat(plan.showsRightChips).isTrue()
         assertThat(plan.showsLanguageStrip).isTrue()
-        assertThat(plan.showsRetranscribe).isTrue()
         assertThat(plan.showsTranscribeCta).isTrue()
     }
 
@@ -43,7 +42,6 @@ class AudioPlayerChromePlanTest {
         assertThat(plan.showsCardBackground).isFalse()
         assertThat(plan.showsRightChips).isFalse()
         assertThat(plan.showsLanguageStrip).isFalse()
-        assertThat(plan.showsRetranscribe).isFalse()
         assertThat(plan.showsTranscribeCta).isFalse()
     }
 
@@ -66,7 +64,6 @@ class AudioPlayerChromePlanTest {
         assertThat(plan.showsCardBackground).isFalse()
         assertThat(plan.showsRightChips).isTrue()
         assertThat(plan.showsLanguageStrip).isTrue()
-        assertThat(plan.showsRetranscribe).isTrue()
         assertThat(plan.showsTranscribeCta).isTrue()
     }
 

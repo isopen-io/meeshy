@@ -15,19 +15,6 @@ import type { PrismaClient } from '@meeshy/shared/prisma/client';
 
 // ─── Mocks ───────────────────────────────────────────────────────────────────
 
-jest.mock('@meeshy/shared/types/socketio-events', () => ({
-  SERVER_EVENTS: {
-    POST_REACTION_ADDED: 'post:reaction-added',
-    POST_REACTION_REMOVED: 'post:reaction-removed',
-    POST_LIKED: 'post:liked',
-    POST_UNLIKED: 'post:unliked',
-  },
-  ROOMS: {
-    post: (id: string) => `post:${id}`,
-    feed: (id: string) => `feed:${id}`,
-  },
-}));
-
 jest.mock('../../../utils/logger-enhanced', () => ({
   enhancedLogger: {
     child: () => ({
@@ -47,9 +34,16 @@ jest.mock('../../../middleware/validation', () => ({
 // The factory assigns the shared object so that the module-level singleton created
 // inside PostReactionHandler.ts gets the same reference we can mutate in tests.
 var rateLimiterMockObj: { checkLimit: jest.MockedFunction<() => Promise<boolean>> };
+// #22036 — double de module ENTIER : vraie table des budgets + port complet,
+// dérivé du `checkLimit` que cette suite pilote (son objet reste mutable).
 jest.mock('../../../utils/socket-rate-limiter', () => {
+  const { limiterModuleDouble } = require('../../../__tests__/helpers/socket-rate-limiter-double');
   rateLimiterMockObj = { checkLimit: jest.fn<() => Promise<boolean>>().mockResolvedValue(true) };
-  return { SocketRateLimiter: jest.fn(() => rateLimiterMockObj) };
+  return limiterModuleDouble({
+    actual: jest.requireActual('../../../utils/socket-rate-limiter'),
+    probes: { allowed: (...a: unknown[]) => rateLimiterMockObj.checkLimit(...(a as [])) },
+    instance: { checkLimit: rateLimiterMockObj.checkLimit },
+  });
 });
 
 jest.mock('../../../services/posts/postVisibility', () => ({
@@ -159,7 +153,7 @@ function makePostReactionService(overrides: Record<string, any> = {}) {
 function makeSocialEvents() {
   return {
     broadcastPostLiked: jest.fn<any>().mockResolvedValue(undefined),
-    broadcastPostUnliked: jest.fn<any>().mockResolvedValue(undefined),
+    broadcastPostUnliked: jest.fn<any>().mockResolvedValue(undefined), activitySeparation: jest.fn<any>().mockResolvedValue([]),
   };
 }
 
@@ -829,6 +823,51 @@ describe('PostReactionHandler', () => {
       const socket = makeSocket();
 
       await expect(handler.handleLeavePost(socket, { postId: POST_ID })).resolves.toBeUndefined();
+    });
+  });
+
+  describe('quotas des salles et des réactions (#18100)', () => {
+    const meterEachBucket = () => {
+      const counts = new Map<string, number>();
+      rateLimiterMockObj.checkLimit.mockImplementation((...args: unknown[]) => {
+        const [userId, config] = args as [string, { maxRequests: number; keyPrefix?: string }];
+        const key = `${config.keyPrefix}:${userId}`;
+        const count = (counts.get(key) ?? 0) + 1;
+        counts.set(key, count);
+        return Promise.resolve(count <= config.maxRequests);
+      });
+    };
+
+    it('parcourir quarante posts ne refuse pas le like suivant', async () => {
+      meterEachBucket();
+      const { handler, postReactionService } = buildHandler();
+      const socket = makeSocket();
+      for (const index of Array.from({ length: 40 }, (_, i) => i)) {
+        const postId = `post-${index}`;
+        await handler.handleJoinPost(socket, { postId });
+        await handler.handleRequestSync(socket, { postId });
+        await handler.handleLeavePost(socket, { postId });
+      }
+      const callback = jest.fn<any>();
+
+      await handler.handleAddReaction(socket, { postId: POST_ID, emoji: '❤️' }, callback);
+
+      expect(callback).not.toHaveBeenCalledWith(expect.objectContaining({ error: 'Rate limit exceeded' }));
+      expect(postReactionService.addReaction).toHaveBeenCalledTimes(1);
+    });
+
+    it('la trente et unième réaction de la minute reste refusée', async () => {
+      meterEachBucket();
+      const { handler } = buildHandler();
+      const socket = makeSocket();
+      for (const _ of Array.from({ length: 30 })) {
+        await handler.handleAddReaction(socket, { postId: POST_ID, emoji: '❤️' });
+      }
+      const callback = jest.fn<any>();
+
+      await handler.handleAddReaction(socket, { postId: POST_ID, emoji: '❤️' }, callback);
+
+      expect(callback).toHaveBeenCalledWith(expect.objectContaining({ success: false, error: 'Rate limit exceeded' }));
     });
   });
 });

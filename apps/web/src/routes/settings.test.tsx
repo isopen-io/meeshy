@@ -6,23 +6,27 @@ import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-su
 
 import type { AppPreferences } from '@/lib/api/app-preferences';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
+import { loadCircleNotifyCatalog } from '@/lib/i18n-circle-notify-catalog';
 import { loadDeviceTranslationCatalog } from '@/lib/i18n-device-translation-catalog';
+import { SUPPORTED_INTERFACE_LANGUAGES } from '@/lib/inline-interface-language-bootstrap.js';
 
 import {
   AboutSection,
   AccountSection,
   AppearanceSection,
   DataSection,
+  DeleteAccountButton,
+  InterfaceFeaturesSection,
   LogoutButton,
   NotificationsSection,
-  PacksSection,
   PrivacySection,
   ProfileCard,
   SettingsContent,
   SettingsHeaderBar,
-  ToolsSection,
   type PreferencesView,
+  MediaSection,
 } from './settings-sections';
+import { MediaDownloadSection } from './settings-media-download';
 
 /**
  * LES RÉGLAGES DESSINÉS (#5563) — miroir `SettingsView.swift`, section pour
@@ -35,7 +39,7 @@ import {
 
 beforeAll(async () => {
   ensureHappyDomRegistered();
-  await loadDeviceTranslationCatalog('fr');
+  await Promise.all([loadDeviceTranslationCatalog('fr'), ...SUPPORTED_INTERFACE_LANGUAGES.map((language) => loadCircleNotifyCatalog(language))]);
 });
 
 afterAll(async () => {
@@ -55,9 +59,34 @@ const preferencesOf = (overrides: Partial<AppPreferences> = {}): AppPreferences 
   hideProfileFromSearch: false,
   acceptCallsFromNonContacts: true,
   notifyContactsOnReturn: true,
+  attachCityToPublications: true,
   contactActivityEnabled: true,
+  bringEnabled: true,
+  bloodProximityEnabled: true,
+  voicemailEnabled: true,
+  togetherEnabled: true,
+  talkieEnabled: true,
   gameEnabled: true,
   gamePhotoEnabled: true,
+  newMessageEnabled: true,
+  missedCallEnabled: true,
+  conversationEnabled: true,
+  replyEnabled: true,
+  mentionEnabled: true,
+  reactionEnabled: true,
+  contactRequestEnabled: true,
+  groupInviteEnabled: true,
+  memberJoinedEnabled: true,
+  memberLeftEnabled: true,
+  deviceBatteryEnabled: true,
+  deviceUnreachableEnabled: true,
+  postLikeEnabled: true,
+  postCommentEnabled: true,
+  postRepostEnabled: true,
+  storyReactionEnabled: true,
+  commentReplyEnabled: true,
+  commentLikeEnabled: true,
+  friendContentEnabled: true,
   saveMediaToGallery: false,
   ...overrides,
 });
@@ -117,19 +146,25 @@ describe('la carte de profil', () => {
   });
 });
 
-describe('le compte — seule la suppression reste offerte', () => {
+describe('le compte, et la suppression du compte en pied (#18593)', () => {
   /* #6715 : la page de suppression est portée dans la v2, à l'adresse que les
      e-mails visent. La rangée y mène dans le MÊME onglet, sans légende « version
      classique » — et, son adresse étant relative, chaque environnement ouvre SA
      page : un testeur de staging n'atterrit plus sur la production (#6354). */
   test('la suppression du compte ouvre sa page de la v2, dans le même onglet', () => {
-    const host = dom(<AccountSection language="fr" />);
+    const host = dom(<DeleteAccountButton language="fr" />);
     const link = linkTo(host, '/account/deletion');
     expect(link).not.toBeNull();
     expect(link?.hasAttribute('target')).toBe(false);
     expect(link?.textContent).toContain('Supprimer le compte');
     expect(host.textContent).not.toContain('Version classique');
     expect(host.textContent).not.toContain('Indisponible sur cet environnement');
+  });
+
+  test('la suppression se distingue d’une rangée : un trait rouge, sans fond de carte (iso iOS)', () => {
+    const link = dom(<DeleteAccountButton language="fr" />).querySelector<HTMLElement>('[data-settings-account-deletion]');
+    expect(link?.style.backgroundColor).toBe('transparent');
+    expect(link?.getAttribute('style') ?? '').toMatch(/border:\s*1px solid color-mix\(in srgb, var\(--color-danger\)/);
   });
 
   /* Le legacy est décommissionné (#6702) : la sécurité a été MASQUÉE jusqu'à
@@ -139,7 +174,19 @@ describe('le compte — seule la suppression reste offerte', () => {
     const row = host.querySelector<HTMLAnchorElement>('[data-settings-security]');
     expect(row?.textContent).toContain('Sécurité');
     expect(row?.getAttribute('href')).toBe('/settings?volet=securite');
-    expect(host.querySelectorAll('a')).toHaveLength(2);
+  });
+
+  test('les utilisateurs bloqués se retrouvent depuis « Compte », juste après la Sécurité, comme sur iOS', () => {
+    const host = dom(<AccountSection language="fr" />);
+    const rows = [...host.querySelectorAll('a')];
+    const blocked = host.querySelector<HTMLAnchorElement>('[data-settings-blocked]');
+    expect(blocked?.textContent).toContain('Bloqués');
+    expect(blocked?.getAttribute('href')).toBe('/discover?onglet=blocked');
+    expect(rows.indexOf(blocked as HTMLAnchorElement)).toBe(rows.indexOf(host.querySelector('[data-settings-security]') as HTMLAnchorElement) + 1);
+  });
+
+  test('« Compte » ne voisine plus la suppression : elle vit seule, en dernier', () => {
+    expect(linkTo(dom(<AccountSection language="fr" />), '/account/deletion')).toBeNull();
   });
 });
 
@@ -175,7 +222,7 @@ describe('la confidentialité — les bascules que la passerelle obéit', () => 
   /* #8105 — la passerelle applique `hideProfileFromSearch` à toutes les
      recherches par identifiant et à l'annonce « X a rejoint Meeshy » (#8104,
      #8112) : la bascule a un effet, elle se montre. */
-  const DISCRETION = 'Ne pas me proposer à ceux qui ont mon numéro ou mon e-mail';
+  const DISCRETION = 'Masquer mon numéro et mon e-mail';
 
   test('la discrétion de la recherche par identifiant se bascule, et écrit SA clé', () => {
     const edits: Array<readonly [string, boolean]> = [];
@@ -225,7 +272,7 @@ describe('la confidentialité — les bascules que la passerelle obéit', () => 
 
   /* #8285 — la passerelle ne prévient les contacts du retour de X que si ce
      réglage est ouvert (défaut : ouvert), et jamais si sa présence est masquée. */
-  const RETURN = 'Prévenir mes contacts quand je reviens sur Meeshy';
+  const RETURN = 'Annoncer mon retour';
 
   test('« prévenir mes contacts quand je reviens » se bascule, écrit SA clé et dit ce qu’elle montre', () => {
     const host = dom(
@@ -234,8 +281,9 @@ describe('la confidentialité — les bascules que la passerelle obéit', () => 
     const toggle = switchNamed(host, RETURN);
     expect(toggle?.getAttribute('aria-checked')).toBe('false');
     expect(toggle?.getAttribute('data-setting')).toBe('notifyContactsOnReturn');
-    expect(host.textContent).toContain('au plus une fois toutes les 3 heures');
-    expect(host.textContent).toContain('Jamais si votre statut en ligne est masqué.');
+    expect(host.textContent).toContain('au plus toutes les 3 heures');
+    const condition = [...host.querySelectorAll('button')].find((button) => button.getAttribute('aria-label') === 'Et si mon statut en ligne est masqué ?');
+    expect(host.querySelector(`[id="${condition?.getAttribute('aria-controls') ?? 'absent'}"]`)?.textContent).toBe('Votre retour n’est jamais annoncé.');
   });
 
   test('« prévenir mes contacts » se dit dans chaque langue du catalogue, jamais par sa clé', async () => {
@@ -251,27 +299,31 @@ describe('la confidentialité — les bascules que la passerelle obéit', () => 
     }
   });
 
-  /* #14641 — « Sauvegarder média », au même endroit et sous le même nom
-     qu'iOS (`PrivacySettingsView.mediaSection`), synchronisé par
-     `/me/preferences` : il gouverne l'enregistrement des médias reçus. */
-  const SAVE_MEDIA = 'Sauvegarder média';
+  const SAVE_MEDIA = 'Enregistrer dans la galerie';
+  const gallery = (checked: boolean) => ({ checked, disabled: false, onToggle: noop });
 
-  test('« Sauvegarder média » annonce son état et porte SA clé, synchronisée', () => {
-    const host = dom(<PrivacySection language="fr" view={ready({ saveMediaToGallery: false })} disabled={false} onToggle={noop} onRetry={noop} />);
+  test('« Enregistrer dans la galerie » annonce son état et porte SA clé, synchronisée', () => {
+    const host = dom(<MediaDownloadSection language="fr" gallery={gallery(false)} />);
     const toggle = switchNamed(host, SAVE_MEDIA);
     expect(toggle?.getAttribute('aria-checked')).toBe('false');
     expect(toggle?.getAttribute('data-setting')).toBe('saveMediaToGallery');
-    const on = dom(<PrivacySection language="fr" view={ready({ saveMediaToGallery: true })} disabled={false} onToggle={noop} onRetry={noop} />);
+    const on = dom(<MediaDownloadSection language="fr" gallery={gallery(true)} />);
     expect(switchNamed(on, SAVE_MEDIA)?.getAttribute('aria-checked')).toBe('true');
   });
 
-  test('« Sauvegarder média » se dit dans chaque langue du catalogue, avec le libellé d’iOS', async () => {
-    const IOS = { en: 'Save media', es: 'Guardar multimedia', de: 'Medien sichern', it: 'Salva contenuto', pt: 'Salvar mídia', ar: 'حفظ الوسائط' } as const;
+  test('« Enregistrer dans la galerie » se dit dans chaque langue du catalogue', async () => {
+    const SAID = { en: 'Save to gallery', es: 'Guardar en la galería', de: 'In der Galerie sichern', it: 'Salva nella galleria', pt: 'Salvar na galeria', ar: 'الحفظ في المعرض' } as const;
     for (const language of ['en', 'es', 'de', 'it', 'pt', 'ar'] as const) {
       await loadInterfaceCatalog(language);
-      const host = dom(<PrivacySection language={language} view={ready()} disabled={false} onToggle={noop} onRetry={noop} />);
-      expect(host.querySelector('[data-setting="saveMediaToGallery"]')?.getAttribute('aria-label')).toBe(IOS[language]);
+      const host = dom(<MediaDownloadSection language={language} gallery={gallery(false)} />);
+      expect(host.querySelector('[data-setting="saveMediaToGallery"]')?.getAttribute('aria-label')).toBe(SAID[language]);
     }
+  });
+
+  test('« Joindre ma ville à mes publications » : activée par défaut, et dit que seule la ville part', () => {
+    const host = dom(<PrivacySection language="fr" view={ready()} disabled={false} onToggle={noop} onRetry={noop} />);
+    expect(switchNamed(host, 'Joindre ma ville à mes publications')?.getAttribute('aria-checked')).toBe('true');
+    expect(host.textContent).toContain('Seule la ville part avec vos publications, jamais votre position précise.');
   });
 
   test('hors ligne, aucune bascule n’est actionnable', () => {
@@ -281,13 +333,14 @@ describe('la confidentialité — les bascules que la passerelle obéit', () => 
 
   test('sans cache : un squelette nommé, jamais une bascule inventée', () => {
     const host = dom(<PrivacySection language="fr" view={{ kind: 'loading' }} disabled={false} onToggle={noop} onRetry={noop} />);
-    expect(host.querySelectorAll('[role="switch"]')).toHaveLength(0);
+    expect(host.querySelectorAll('[role="switch"]:not([data-setting="hideIPAddress"])')).toHaveLength(0);
+    expect(host.querySelectorAll('#settings-privacy ~ * [data-settings-loading] [data-kit-skeleton]')).toHaveLength(7);
     expect(host.querySelector('[aria-busy="true"]')?.textContent).toContain('Chargement des réglages');
   });
 
   test('en échec : une reprise, jamais une bascule inventée', () => {
     const host = dom(<PrivacySection language="fr" view={{ kind: 'error' }} disabled={false} onToggle={noop} onRetry={noop} />);
-    expect(host.querySelectorAll('[role="switch"]')).toHaveLength(0);
+    expect(host.querySelectorAll('[role="switch"]:not([data-setting="hideIPAddress"])')).toHaveLength(0);
     expect([...host.querySelectorAll('button')].map((button) => button.textContent)).toContain('Réessayer');
   });
 
@@ -296,12 +349,12 @@ describe('la confidentialité — les bascules que la passerelle obéit', () => 
      rangée inerte (loi 4). */
   test('les options fines, non portées, ne sont pas offertes', () => {
     const host = dom(<PrivacySection language="fr" view={ready()} disabled={false} onToggle={noop} onRetry={noop} />);
-    expect(host.querySelectorAll('a')).toHaveLength(0);
+    expect([...host.querySelectorAll('a')].map((link) => link.getAttribute('href'))).toEqual(['/settings?volet=appareils-chiffres']);
     expect(host.textContent).not.toContain("Plus d'options");
   });
 });
 
-describe('les données — seul l’export reste offert', () => {
+describe('« Données et stockage » — seul l’export reste offert', () => {
   /* #6725 : l'export de données est porté dans la v2, à l'adresse dédiée
      `/settings/data-export`. La rangée y mène dans le MÊME onglet. */
   test('exporter mes données ouvre sa page de la v2, dans le même onglet', () => {
@@ -315,23 +368,26 @@ describe('les données — seul l’export reste offert', () => {
   /* Le legacy est décommissionné (#6702) : médias et messages, que la v2 ne
      porte pas encore, n'ont plus aucune adresse où mener. MASQUÉS — ni lien,
      ni rangée inerte (loi 4). #6723, #6724. */
-  test('médias et messages, non portés, ne sont pas offerts', () => {
+  test('le titre est celui d’iOS, et ni médias ni messages n’y sont', () => {
     const host = dom(<DataSection language="fr" />);
+    expect(host.querySelector('h2')?.textContent).toBe('DONNÉES ET STOCKAGE');
     expect(host.textContent).not.toContain('Médias');
     expect(host.textContent).not.toContain('Messages');
     expect(host.querySelectorAll('a')).toHaveLength(1);
   });
 });
 
-describe('les packs et téléchargements (#10149)', () => {
-  /* Demande porteur 2026-10-11 : la Boutique des stickers ET celle des cadres
-     du jeu. Un volet des réglages, sans route neuve (première peinture). */
-  test('la rangée ouvre le volet des packs des réglages', () => {
-    const host = dom(<PacksSection language="fr" />);
+describe('la boutique (#10149) vit dans « Apparence » (#18593)', () => {
+  /* Un pack DÉCORE : la rangée a quitté « Packs et téléchargements » pour
+     « Apparence », comme sur iOS. Elle ouvre toujours le volet des packs. */
+  test('la rangée ouvre le volet des packs des réglages, sur la Boutique comme iOS', () => {
+    const host = dom(
+      <AppearanceSection language="fr" theme="system" onTheme={noop} interfaceChoice={null} onInterfaceLanguage={noop} primaryLanguage="fr" />,
+    );
     const row = host.querySelector<HTMLAnchorElement>('[data-settings-packs]');
-    expect(row?.getAttribute('href')).toBe('/settings?volet=packs');
-    expect(row?.textContent).toContain('Boutique des stickers et des cadres');
-    expect(host.textContent).toContain('PACKS ET TÉLÉCHARGEMENTS');
+    expect(row?.getAttribute('href')).toBe('/settings?volet=packs&type=boutique');
+    expect(row?.textContent).toBe('Boutique');
+    expect(host.querySelector('h2')?.textContent).toBe('APPARENCE');
   });
 });
 
@@ -344,10 +400,10 @@ describe('la galerie (#8308, #14641)', () => {
 });
 
 describe('le téléchargement automatique des médias (#6333)', () => {
-  test('la section Données porte une politique par type, images puis vidéos, aux défauts d’iOS', () => {
-    const host = dom(<DataSection language="fr" />);
+  test('le volet « Médias » porte une politique par type, images puis vidéos, aux défauts d’iOS', () => {
+    const host = dom(<MediaDownloadSection language="fr" />);
     const row = host.querySelector('[data-settings-media-download]');
-    expect(row?.textContent).toContain('Téléchargement automatique des médias');
+    expect(row?.textContent).toContain('Téléchargement auto');
     expect(row?.textContent).toContain('Sous 100 Ko');
     const images = host.querySelector<HTMLSelectElement>('[data-media-download="image"]');
     const videos = host.querySelector<HTMLSelectElement>('[data-media-download="video"]');
@@ -359,11 +415,11 @@ describe('le téléchargement automatique des médias (#6333)', () => {
 
 describe('la traduction sur l’appareil (#9898)', () => {
   test('sans réglage fourni, aucune bascule n’est offerte', () => {
-    expect(dom(<DataSection language="fr" />).querySelector('[data-setting="deviceTranslation"]')).toBeNull();
+    expect(dom(<InterfaceFeaturesSection language="fr" />).querySelector('[data-setting="deviceTranslation"]')).toBeNull();
   });
 
   test('la bascule s’annonce avec son état ; la légende nomme les sept langues, la taille d’une paire et ce que le serveur garde', () => {
-    const on = dom(<DataSection language="fr" deviceTranslation={{ ready: true, enabled: true, onToggle: noop }} />);
+    const on = dom(<InterfaceFeaturesSection language="fr" deviceTranslation={{ ready: true, enabled: true, onToggle: noop }} />);
     const toggle = switchNamed(on, 'Traduire sur cet appareil');
     expect(toggle?.getAttribute('aria-checked')).toBe('true');
     expect(toggle?.getAttribute('data-setting')).toBe('deviceTranslation');
@@ -374,27 +430,30 @@ describe('la traduction sur l’appareil (#9898)', () => {
     expect(on.textContent).toContain('par le serveur');
     expect(on.textContent).toContain('non chiffrées de bout en bout');
 
-    const off = dom(<DataSection language="fr" deviceTranslation={{ ready: true, enabled: false, onToggle: noop }} />);
+    const off = dom(<InterfaceFeaturesSection language="fr" deviceTranslation={{ ready: true, enabled: false, onToggle: noop }} />);
     expect(switchNamed(off, 'Traduire sur cet appareil')?.getAttribute('aria-checked')).toBe('false');
   });
 
   test('tant que l’accord n’est pas lu sur l’appareil, la bascule existe mais n’est pas actionnable', () => {
-    const host = dom(<DataSection language="fr" deviceTranslation={{ ready: false, enabled: false, onToggle: noop }} />);
+    const host = dom(<InterfaceFeaturesSection language="fr" deviceTranslation={{ ready: false, enabled: false, onToggle: noop }} />);
     expect(switchNamed(host, 'Traduire sur cet appareil')?.hasAttribute('disabled')).toBe(true);
   });
 
   test('la rangée est légendée : la légende est lue avec la bascule', () => {
-    const host = dom(<DataSection language="fr" deviceTranslation={{ ready: true, enabled: false, onToggle: noop }} />);
+    const host = dom(<InterfaceFeaturesSection language="fr" deviceTranslation={{ ready: true, enabled: false, onToggle: noop }} />);
     const toggle = switchNamed(host, 'Traduire sur cet appareil');
-    const captionId = toggle?.getAttribute('aria-describedby') ?? '';
-    expect(captionId).not.toBe('');
-    expect(host.querySelector(`[id="${captionId}"]`)?.textContent).toContain('110 Mo');
+    const described = (toggle?.getAttribute('aria-describedby') ?? '')
+      .split(' ')
+      .map((id) => host.querySelector(`[id="${id}"]`)?.textContent ?? '')
+      .join(' ');
+    expect(described).toContain('Les messages sont traduits ici');
+    expect(described).toContain('110 Mo');
   });
 
   test('chaque langue d’interface la dit, depuis son catalogue chargé à la demande', async () => {
     for (const language of ['en', 'es', 'pt', 'de', 'it', 'ar'] as const) {
       await Promise.all([loadInterfaceCatalog(language), loadDeviceTranslationCatalog(language)]);
-      const host = dom(<DataSection language={language} deviceTranslation={{ ready: true, enabled: true, onToggle: noop }} />);
+      const host = dom(<InterfaceFeaturesSection language={language} deviceTranslation={{ ready: true, enabled: true, onToggle: noop }} />);
       const toggle = host.querySelector('[data-setting="deviceTranslation"]');
       expect(toggle?.getAttribute('aria-label') ?? '').not.toBe('');
       expect(host.textContent).toContain('110');
@@ -416,19 +475,23 @@ describe('l’apparence', () => {
       />,
     );
 
-  test('le thème : trois choix, un seul pressé', () => {
+  test('le thème : une seule rangée, son libellé puis trois choix, un seul coché', () => {
     const host = appearance({ theme: 'dark' });
-    const pressed = [...host.querySelectorAll('button[aria-pressed]')].map((button) => [button.textContent, button.getAttribute('aria-pressed')]);
-    expect(pressed).toEqual([
-      ['Auto', 'false'],
-      ['Clair', 'false'],
-      ['Sombre', 'true'],
+    const row = host.querySelector('[data-settings-theme-row]');
+    expect(row?.querySelector('[role="radiogroup"]')?.getAttribute('aria-label')).toBe('Thème');
+    expect(row?.querySelector('[role="radiogroup"]')?.getAttribute('data-tone')).toBe('theme');
+    const checked = [...(row?.querySelectorAll('[role="radio"]') ?? [])].map((radio) => [radio.textContent, radio.getAttribute('aria-checked'), radio.getAttribute('data-theme-choice')]);
+    expect(checked).toEqual([
+      ['Auto', 'false', 'system'],
+      ['Clair', 'false', 'light'],
+      ['Sombre', 'true', 'dark'],
     ]);
+    expect(host.querySelector('button[aria-pressed]')).toBeNull();
   });
 
-  test('« Auto » est pressé quand l’appareil suit le système', () => {
+  test('« Auto » est coché quand l’appareil suit le système', () => {
     const host = appearance({ theme: 'system' });
-    expect(host.querySelector('button[aria-pressed="true"]')?.textContent).toBe('Auto');
+    expect(host.querySelector('[role="radio"][aria-checked="true"]')?.textContent).toBe('Auto');
   });
 
   test('la langue de l’interface : « Automatique » puis les sept langues, chacune dans SA langue', () => {
@@ -456,7 +519,7 @@ describe('l’apparence', () => {
   });
 
   test('les langues de traduction vivent dans le profil — une seule source, un seul écran', () => {
-    const link = linkTo(appearance({ primaryLanguage: 'es' }), '/me');
+    const link = linkTo(appearance({ primaryLanguage: 'es' }), '/me?tab=details&section=langues');
     expect(link?.textContent).toContain('Langues de traduction');
     expect(link?.textContent).toContain('Español');
   });
@@ -465,13 +528,13 @@ describe('l’apparence', () => {
 describe('les notifications', () => {
   test('les notifications poussées et leur son, dans leur état réel', () => {
     const host = dom(<NotificationsSection language="fr" view={ready({ soundEnabled: false })} disabled={false} onToggle={noop} onRetry={noop} />);
-    expect(switchNamed(host, 'Notifications')?.getAttribute('aria-checked')).toBe('true');
+    expect(switchNamed(host, 'Notifications push')?.getAttribute('aria-checked')).toBe('true');
     expect(switchNamed(host, 'Sons')?.getAttribute('aria-checked')).toBe('false');
   });
 
   /* #8285 — la passerelle ne pousse « X était sur Meeshy récemment » qu'à
      qui garde cette préférence ouverte (défaut : ouverte). */
-  const CONTACT_BACK = 'Quand un contact revient sur Meeshy';
+  const CONTACT_BACK = 'Retour d’un contact';
 
   test('« quand un contact revient » se bascule et écrit SA clé', () => {
     const host = dom(
@@ -493,9 +556,138 @@ describe('les notifications', () => {
     }
   });
 
+  /* #16588 — l'interrupteur GLOBAL du Bring : coupé, personne ne peut plus
+     faire sonner ce compte (« Bring indisponible » chez l'émetteur). */
+  const BRING = 'Recevoir des Bring';
+
+  test('« Recevoir des Bring » se bascule, écrit SA clé et dit ce qu’il coupe', () => {
+    const host = dom(<NotificationsSection language="fr" view={ready({ bringEnabled: false })} disabled={false} onToggle={noop} onRetry={noop} />);
+    const toggle = switchNamed(host, BRING);
+    expect(toggle?.getAttribute('aria-checked')).toBe('false');
+    expect(toggle?.getAttribute('data-setting')).toBe('bringEnabled');
+    expect(host.textContent).toContain('même en silencieux');
+  });
+
+  test('« Recevoir des Bring » est activé par défaut', () => {
+    const host = dom(<NotificationsSection language="fr" view={ready()} disabled={false} onToggle={noop} onRetry={noop} />);
+    expect(switchNamed(host, BRING)?.getAttribute('aria-checked')).toBe('true');
+  });
+
+  test('« Recevoir des Bring » se dit dans chaque langue du catalogue, jamais par sa clé', async () => {
+    for (const language of ['en', 'es', 'de', 'it', 'pt', 'ar'] as const) {
+      await loadInterfaceCatalog(language);
+      const host = dom(<NotificationsSection language={language} view={ready()} disabled={false} onToggle={noop} onRetry={noop} />);
+      const label = host.querySelector('[data-setting="bringEnabled"]')?.getAttribute('aria-label') ?? '';
+      expect(label).not.toContain('settings.');
+      expect(label).not.toBe(BRING);
+      expect(label).not.toBe('');
+    }
+  });
+
+  /* #17990 — l'interrupteur GLOBAL des invitations « ensemble » (#17023) :
+     coupé, aucune invitation « regarder ensemble » ne part vers ce compte. */
+  const TOGETHER = 'Recevoir les invitations « ensemble »';
+
+  test('« Recevoir les invitations « ensemble » » se bascule, écrit SA clé, dit ce qu’il coupe et suit le Bring', () => {
+    const host = dom(<NotificationsSection language="fr" view={ready({ togetherEnabled: false })} disabled={false} onToggle={noop} onRetry={noop} />);
+    const toggle = switchNamed(host, TOGETHER);
+    expect(toggle?.getAttribute('aria-checked')).toBe('false');
+    expect(toggle?.getAttribute('data-setting')).toBe('togetherEnabled');
+    expect(host.textContent).toContain('regarder ou écouter ensemble');
+    const order = [...host.querySelectorAll('[data-setting]')].map((node) => node.getAttribute('data-setting'));
+    expect(order.indexOf('togetherEnabled')).toBe(order.indexOf('voicemailEnabled') + 1);
+  });
+
+  test('« Recevoir les invitations « ensemble » » est activé par défaut', () => {
+    const host = dom(<NotificationsSection language="fr" view={ready()} disabled={false} onToggle={noop} onRetry={noop} />);
+    expect(switchNamed(host, TOGETHER)?.getAttribute('aria-checked')).toBe('true');
+  });
+
+  test('« Recevoir les invitations « ensemble » » se dit dans chaque langue du catalogue, jamais par sa clé', async () => {
+    for (const language of ['en', 'es', 'de', 'it', 'pt', 'ar'] as const) {
+      await loadInterfaceCatalog(language);
+      const host = dom(<NotificationsSection language={language} view={ready()} disabled={false} onToggle={noop} onRetry={noop} />);
+      const label = host.querySelector('[data-setting="togetherEnabled"]')?.getAttribute('aria-label') ?? '';
+      expect(label).not.toContain('settings.');
+      expect(label).not.toBe(TOGETHER);
+      expect(label).not.toBe('');
+    }
+  });
+
+  /* #20700 — l'interrupteur GLOBAL du talkie (#14407) : coupé, la passerelle rend
+     « talkie coupé » à chaque Proche qui veut parler à ce compte. */
+  const TALKIE = 'Recevoir le talkie';
+
+  test('« Recevoir le talkie » se bascule, écrit SA clé, dit ce qu’il coupe et suit les invitations « ensemble »', () => {
+    const host = dom(<NotificationsSection language="fr" view={ready({ talkieEnabled: false })} disabled={false} onToggle={noop} onRetry={noop} />);
+    const toggle = switchNamed(host, TALKIE);
+    expect(toggle?.getAttribute('aria-checked')).toBe('false');
+    expect(toggle?.getAttribute('data-setting')).toBe('talkieEnabled');
+    expect(host.textContent).toContain('vos Proches ne peuvent plus vous parler');
+    const order = [...host.querySelectorAll('[data-setting]')].map((node) => node.getAttribute('data-setting'));
+    expect(order.indexOf('talkieEnabled')).toBe(order.indexOf('togetherEnabled') + 1);
+  });
+
+  test('« Recevoir le talkie » est activé par défaut', () => {
+    const host = dom(<NotificationsSection language="fr" view={ready()} disabled={false} onToggle={noop} onRetry={noop} />);
+    expect(switchNamed(host, TALKIE)?.getAttribute('aria-checked')).toBe('true');
+  });
+
+  test('« Recevoir le talkie » se dit dans chaque langue du catalogue, jamais par sa clé', async () => {
+    for (const language of ['en', 'es', 'de', 'it', 'pt', 'ar'] as const) {
+      await loadInterfaceCatalog(language);
+      const host = dom(<NotificationsSection language={language} view={ready()} disabled={false} onToggle={noop} onRetry={noop} />);
+      const label = host.querySelector('[data-setting="talkieEnabled"]')?.getAttribute('aria-label') ?? '';
+      expect(label).not.toContain('settings.');
+      expect(label).not.toBe(TALKIE);
+      expect(label).not.toBe('');
+    }
+  });
+
+  /* #20540 — la porte du push « un Sang s'approche », juste après le retour d'un contact (défaut : reçue). */
+  const BLOOD_NEAR = 'Un de mes Sangs tout près';
+
+  test('« Un de mes Sangs tout près » se bascule, écrit SA clé et suit le retour d’un contact', () => {
+    const host = dom(<NotificationsSection language="fr" view={ready({ bloodProximityEnabled: false })} disabled={false} onToggle={noop} onRetry={noop} />);
+    const toggle = switchNamed(host, BLOOD_NEAR);
+    expect(toggle?.getAttribute('aria-checked')).toBe('false');
+    expect(toggle?.getAttribute('data-setting')).toBe('bloodProximityEnabled');
+    const order = [...host.querySelectorAll('[data-setting]')].map((node) => node.getAttribute('data-setting'));
+    expect(order.indexOf('bloodProximityEnabled')).toBe(order.indexOf('contactActivityEnabled') + 1);
+  });
+
+  test('« Un de mes Sangs tout près » se dit dans chaque langue du catalogue, jamais par sa clé', async () => {
+    for (const language of ['en', 'es', 'de', 'it', 'pt', 'ar'] as const) {
+      await loadInterfaceCatalog(language);
+      const host = dom(<NotificationsSection language={language} view={ready()} disabled={false} onToggle={noop} onRetry={noop} />);
+      const label = host.querySelector('[data-setting="bloodProximityEnabled"]')?.getAttribute('aria-label') ?? '';
+      expect(label).not.toContain('settings.');
+      expect(label).not.toBe(BLOOD_NEAR);
+      expect(label).not.toBe('');
+    }
+  });
+
+  /* #21180 — la porte de la notification d'un message laissé après un appel manqué (défaut : reçue). */
+  const VOICEMAIL = 'Messagerie';
+
+  test('« Messagerie » se bascule et écrit SA clé, dans chaque langue du catalogue', async () => {
+    const host = dom(<NotificationsSection language="fr" view={ready({ voicemailEnabled: false })} disabled={false} onToggle={noop} onRetry={noop} />);
+    const toggle = switchNamed(host, VOICEMAIL);
+    expect(toggle?.getAttribute('aria-checked')).toBe('false');
+    expect(toggle?.getAttribute('data-setting')).toBe('voicemailEnabled');
+    for (const language of ['en', 'es', 'de', 'it', 'pt', 'ar'] as const) {
+      await loadInterfaceCatalog(language);
+      const other = dom(<NotificationsSection language={language} view={ready()} disabled={false} onToggle={noop} onRetry={noop} />);
+      const label = other.querySelector('[data-setting="voicemailEnabled"]')?.getAttribute('aria-label') ?? '';
+      expect(label).not.toContain('settings.');
+      expect(label).not.toBe(VOICEMAIL);
+      expect(label).not.toBe('');
+    }
+  });
+
   /* Le legacy est décommissionné (#6702) : les options fines de notification
      n'ont plus d'adresse où mener. MASQUÉES — ni lien, ni rangée inerte. */
-  test('les options fines, non portées, ne sont pas offertes', () => {
+  test('les options fines, non portées, ne sont pas offertes : aucun lien, l’e-mail est une bascule (#21807)', () => {
     const host = dom(<NotificationsSection language="fr" view={ready()} disabled={false} onToggle={noop} onRetry={noop} />);
     expect(host.querySelectorAll('a')).toHaveLength(0);
     expect(host.textContent).not.toContain("Plus d'options");
@@ -518,9 +710,11 @@ describe('les réglages ne mènent plus au legacy', () => {
         <PrivacySection language="fr" view={ready()} disabled={false} onToggle={noop} onRetry={noop} />
         <AppearanceSection language="fr" theme="system" onTheme={noop} interfaceChoice={null} onInterfaceLanguage={noop} primaryLanguage="fr" />
         <NotificationsSection language="fr" view={ready()} disabled={false} onToggle={noop} onRetry={noop} />
+        <MediaSection language="fr" />
+        <InterfaceFeaturesSection language="fr" showAdmin />
         <DataSection language="fr" />
-        <ToolsSection language="fr" showAdmin />
         <AboutSection language="fr" version="2.0.2" />
+        <DeleteAccountButton language="fr" />
       </>,
     );
 
@@ -547,64 +741,41 @@ describe('les réglages ne mènent plus au legacy', () => {
       expect({ label, present: rowLabels.includes(label) }).toEqual({ label, present: false });
     }
     expect(rowLabels).toContain('Exporter mes données');
-    expect(rowLabels).toContain('Messages favoris');
   });
 });
 
-describe('les outils', () => {
-  test('la progression mène à son écran', () => {
-    expect(linkTo(dom(<ToolsSection language="fr" />), '/me/progression')?.textContent).toContain('Progression');
+describe('plus aucune rangée qui renseigne (#18593)', () => {
+  /* Les Réglages règlent ; le Profil renseigne. Favoris, publications
+     enregistrées, mes sons et Ma Légende ont quitté la section « Outils »
+     pour la fiche (« Mes contenus », « Mon activité »). */
+  const everyRow = () =>
+    dom(
+      <>
+        <AccountSection language="fr" />
+        <AppearanceSection language="fr" theme="system" onTheme={noop} interfaceChoice={null} onInterfaceLanguage={noop} primaryLanguage="fr" />
+        <MediaSection language="fr" />
+        <InterfaceFeaturesSection language="fr" showAdmin />
+        <DataSection language="fr" />
+        <AboutSection language="fr" version="2.0.2" />
+      </>,
+    );
+
+  test('ni favoris, ni publications enregistrées, ni mes sons, ni Ma Légende', () => {
+    const host = everyRow();
+    for (const href of ['/me/starred-messages', '/me/bookmarks', '/me/sounds', '/me/progression']) {
+      expect({ href, present: linkTo(host, href) !== null }).toEqual({ href, present: false });
+    }
   });
 
-  test('les réglages du jeu (#9481) ont leur rangée, juste sous Progression', () => {
-    const rows = [...dom(<ToolsSection language="fr" />).querySelectorAll('a[href]')].map((a) => a.getAttribute('href'));
-    expect(linkTo(dom(<ToolsSection language="fr" />), '/me/progression/reglages')?.textContent).toContain('Jeu');
-    expect(rows.indexOf('/me/progression/reglages')).toBe(rows.indexOf('/me/progression') + 1);
+  test('les réglages du jeu (#9481) restent : un réglage, rangé dans « Fonctions de l’interface »', () => {
+    const host = dom(<InterfaceFeaturesSection language="fr" />);
+    expect(linkTo(host, '/me/progression/reglages')?.textContent).toContain('Jeu');
+    expect(host.querySelector('h2')?.textContent).toBe("FONCTIONS DE L'INTERFACE");
   });
 
-  /**
-   * **LA PORTE DES PUBLICATIONS ENREGISTRÉES** (#7286) — iOS la pose dans
-   * « Outils » (`SettingsView.swift`, `meeshyToolsSection`, `bookmark.fill`),
-   * juste après les messages favoris et avant les statistiques. Le web n'en
-   * avait AUCUNE : on enregistrait, et l'effet du geste restait invisible
-   * pour toujours à celui qui le faisait.
-   *
-   * Ce témoin ne mesure pas le libellé seul — il mesure que la rangée MÈNE
-   * quelque part. Une rangée sans adresse serait le contrôle qui ment (loi 4),
-   * exactement le défaut que l'issue nomme un cran plus bas.
-   */
-  test('les publications enregistrées ont leur rangée, et elle MÈNE à l’écran', () => {
-    const rangee = linkTo(dom(<ToolsSection language="fr" />), '/me/bookmarks');
-    expect(rangee?.textContent).toContain('Publications enregistrées');
-  });
-
-  test('elle arrive AVANT la progression — l’ordre d’iOS, pas l’ordre d’arrivée', () => {
-    const html = renderToStaticMarkup(<ToolsSection language="fr" />);
-    expect(html.indexOf('/me/bookmarks')).toBeGreaterThan(-1);
-    expect(html.indexOf('/me/bookmarks')).toBeLessThan(html.indexOf('/me/progression'));
-  });
-
-  /**
-   * **LA PORTE DES MESSAGES FAVORIS** (#7286) — la PREMIÈRE rangée « Outils »
-   * d'iOS (`SettingsView.swift`, `meeshyToolsSection` : `star.fill`, teinte
-   * `warning`, `settings.tools.starred`), avant les publications enregistrées.
-   * Elle MÈNE à l'écran : une rangée sans adresse serait le contrôle qui ment.
-   */
-  test('les messages favoris ont leur rangée, et elle MÈNE à l’écran', () => {
-    const rangee = linkTo(dom(<ToolsSection language="fr" />), '/me/starred-messages');
-    expect(rangee?.textContent).toContain('Messages favoris');
-    expect(rangee?.hasAttribute('data-settings-starred-messages')).toBe(true);
-  });
-
-  test('elle est la PREMIÈRE rangée des outils, avant les publications enregistrées — l’ordre d’iOS', () => {
-    const rows = [...dom(<ToolsSection language="fr" showAdmin />).querySelectorAll('a[href]')].map((a) => a.getAttribute('href'));
-    expect(rows[0]).toBe('/me/starred-messages');
-    expect(rows.indexOf('/me/starred-messages')).toBeLessThan(rows.indexOf('/me/bookmarks'));
-  });
-
-  test('son étoile porte la teinte `warning`, comme sur iOS', () => {
-    const icone = linkTo(dom(<ToolsSection language="fr" />), '/me/starred-messages')?.querySelector('svg')?.parentElement;
-    expect(icone?.getAttribute('style') ?? '').toContain('var(--color-warning)');
+  test('l’administration ne s’offre qu’à qui y a droit', () => {
+    expect(dom(<InterfaceFeaturesSection language="fr" />).querySelector('[data-settings-admin]')).toBeNull();
+    expect(dom(<InterfaceFeaturesSection language="fr" showAdmin />).querySelector('[data-settings-admin]')).not.toBeNull();
   });
 });
 

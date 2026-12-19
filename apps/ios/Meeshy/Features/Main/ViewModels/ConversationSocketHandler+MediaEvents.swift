@@ -108,8 +108,15 @@ extension ConversationSocketHandler {
     /// BUG2 A' — réactions par-image : le delta porte le reactionSummary
     /// autoritaire ; on remplace les comptes in-memory (currentUserReactions
     /// reste géré optimiste côté VM, comme message-level).
+    ///
+    /// Annoncée en clair par la passerelle, elle n'atteint ni la pièce d'un
+    /// message chiffré de bout en bout ni aucun message d'une conversation
+    /// apprise chiffrée (`ServedSignalAdmission`, #24408).
     private func applyAttachmentReaction(_ event: AttachmentReactionUpdateEvent) {
         guard let delegate, let summary = event.reactionSummary else { return }
+        let conversationSealed = persistence?.conversationSeals?(conversationId) == true
+        let carrier = delegate.messages.first { message in message.attachments.contains { $0.id == event.attachmentId } }
+        guard ServedSignalAdmission.applies(conversationSealed: conversationSealed, to: carrier) else { return }
         delegate.applyAttachmentReactionDelta(attachmentId: event.attachmentId, reactionSummary: summary)
     }
 
@@ -248,25 +255,13 @@ extension ConversationSocketHandler {
         delegate.messageTranslations = next
     }
 
+    /// Le site que partage la conversation fermée (#18934), et sa loi (`MessageEnrichmentLaw`).
     private func persistTranslations(_ events: [TranslationEvent], in persistence: MessagePersistenceActor) async {
         for event in events {
-            for t in event.translations {
-                let record = TranslationRecord(
-                    id: t.id,
-                    messageLocalId: t.messageId,
-                    messageServerId: t.messageId,
-                    targetLanguage: t.targetLanguage,
-                    translatedContent: t.translatedContent,
-                    translationModel: t.translationModel,
-                    confidenceScore: t.confidenceScore,
-                    sourceLanguage: t.sourceLanguage,
-                    receivedAt: Date()
-                )
-                do {
-                    try await persistence.saveTranslation(record)
-                } catch {
-                    Logger.messages.error("Persistence saveTranslation failed: \(error, privacy: .public) messageId=\(t.messageId, privacy: .public) lang=\(t.targetLanguage, privacy: .public)")
-                }
+            do {
+                try await MessageEnrichmentWriter.save(event.translations, into: persistence)
+            } catch {
+                Logger.messages.error("Persistence saveTranslation failed: \(error, privacy: .public) messageId=\(event.messageId, privacy: .public)")
             }
         }
     }

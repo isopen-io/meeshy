@@ -131,6 +131,7 @@ export interface NotificationPreferencesDefaults {
   // Per-type preferences
   newMessageEnabled: boolean;
   missedCallEnabled: boolean;
+  voicemailEnabled: boolean;
   systemEnabled: boolean;
   conversationEnabled: boolean;
   replyEnabled: boolean;
@@ -154,6 +155,7 @@ export const NOTIFICATION_PREFERENCES_DEFAULTS: NotificationPreferencesDefaults 
   // Per-type preferences - all enabled by default
   newMessageEnabled: true,
   missedCallEnabled: true,
+  voicemailEnabled: true,
   systemEnabled: true,
   conversationEnabled: true,
   replyEnabled: true,
@@ -221,6 +223,10 @@ export interface PrivacyPreferencesDefaults {
   // `services/notifications/contact-recently-active.ts`. Postérieure à janvier
   // 2026 : aucune ligne kebab-case héritée.
   notifyContactsOnReturn: boolean;
+
+  // « Joindre ma ville à mes publications » — lue par
+  // `services/location/postOriginPosition.ts` via `PostService.createPost`.
+  attachCityToPublications: boolean;
 }
 
 export const PRIVACY_PREFERENCES_DEFAULTS: PrivacyPreferencesDefaults = {
@@ -253,6 +259,9 @@ export const PRIVACY_PREFERENCES_DEFAULTS: PrivacyPreferencesDefaults = {
   // Le défaut DÉCLARÉ par le schéma partagé : OPT-OUT, activé tant que
   // l'utilisateur ne l'a pas coupé — un document sans la clé vaut « activé ».
   notifyContactsOnReturn: PRIVACY_PREFERENCE_DEFAULTS.notifyContactsOnReturn,
+
+  // OPT-OUT, annoncé par les CGU : un document sans la clé vaut « activé ».
+  attachCityToPublications: PRIVACY_PREFERENCE_DEFAULTS.attachCityToPublications,
 };
 
 /**

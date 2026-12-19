@@ -168,4 +168,49 @@ describe('le fil envoie un commentaire-sticker (#9318)', () => {
     expect(montés).toEqual(['image/png']);
     expect(servis().find((c) => c.id.startsWith('cm-fx-'))?.sticker).toEqual({ stickerId: 'st-1' });
   });
+
+  test('#23514 — un sticker choisi avec un texte part en UN commentaire : le sticker et le texte, peints ensemble', async () => {
+    appQueryClient.setQueryData(STICKERS_QUERY_KEY, [
+      {
+        id: 'st-1',
+        name: null,
+        origin: 'paste',
+        mimeType: 'image/png',
+        fileUrl: 'stickers/u1/st-1.png',
+        width: 512,
+        height: 512,
+        sizeBytes: 4,
+        animated: false,
+        createdAt: '2026-09-25T10:00:00.000Z',
+        lastUsedAt: '2026-09-25T10:00:00.000Z',
+      },
+    ]);
+    globalThis.fetch = (async () => new Response(new Uint8Array([1, 2, 3, 4]), { status: 200 })) as unknown as typeof fetch;
+    const upload: CommentMediaUpload = async (): Promise<ApiResult<PostMediaUploadResult>> => ({
+      ok: true,
+      status: 201,
+      data: { postMediaId: 'fx-pm-sticker', fileUrl: 'https://cdn.example/st-1.png', mimeType: 'image/png' },
+    });
+    const host = await mountThread(upload);
+    const field = host.querySelector<HTMLTextAreaElement>('[data-comment-field]');
+    await act(async () => {
+      if (field === null) return;
+      field.value = 'Trop bien';
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-comment-sticker-open]')?.click());
+    for (let tour = 0; tour < 30 && document.querySelector('[data-sticker-tab="mine"]') === null; tour += 1) await settle();
+    await act(async () => document.querySelector<HTMLButtonElement>('[data-sticker-tab="mine"]')?.click());
+    for (let tour = 0; tour < 30 && document.querySelector('[data-sticker="st-1"]') === null; tour += 1) await settle();
+    await act(async () => document.querySelector<HTMLButtonElement>('[data-sticker="st-1"]')?.click());
+    const servis = () => flattenCommentPages(appQueryClient.getQueryData<CommentInfiniteData>(commentsQueryKey('post-text-rank2')));
+    for (let tour = 0; tour < 30 && !servis().some((c) => c.id.startsWith('cm-fx-')); tour += 1) await settle();
+    const sent = servis().filter((c) => c.id.startsWith('cm-fx-'));
+    expect(sent).toHaveLength(1);
+    expect(sent[0]?.content).toBe('Trop bien');
+    expect(sent[0]?.sticker).toEqual({ stickerId: 'st-1' });
+    expect(field?.value).toBe('');
+    const row = host.querySelector('[data-comment-sticker]')?.closest('li');
+    expect(row?.textContent ?? '').toContain('Trop bien');
+  });
 });

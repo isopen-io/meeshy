@@ -50,6 +50,20 @@ export const LIST_FILTERS: readonly ListFilter[] = ['all', 'unread', 'personal',
 
 export const NEUTRAL_SELECTION: ListSelection = ['all'];
 
+export const FILTER_HUES: Readonly<Record<ListFilter, string>> = {
+  all: '#4ECDC4', // harmony-exempt: palette des filtres miroir de MeeshyConversationFilter.color (SDK)
+  unread: '#FF6B6B', // harmony-exempt: palette des filtres miroir de MeeshyConversationFilter.color (SDK)
+  personal: '#3498DB', // harmony-exempt: palette des filtres miroir de MeeshyConversationFilter.color (SDK)
+  private: '#F8B500', // harmony-exempt: palette des filtres miroir de MeeshyConversationFilter.color (SDK)
+  open: '#2ECC71', // harmony-exempt: palette des filtres miroir de MeeshyConversationFilter.color (SDK)
+  global: '#E74C3C', // harmony-exempt: palette des filtres miroir de MeeshyConversationFilter.color (SDK)
+  channels: '#1ABC9C', // harmony-exempt: palette des filtres miroir de MeeshyConversationFilter.color (SDK)
+  favorites: '#F59E0B', // harmony-exempt: palette des filtres miroir de MeeshyConversationFilter.color (SDK)
+  pinned: '#F59E0B', // harmony-exempt: palette des filtres miroir de MeeshyConversationFilter.color (SDK)
+  archived: '#9B59B6', // harmony-exempt: palette des filtres miroir de MeeshyConversationFilter.color (SDK)
+};
+
+
 type TypeFilter = 'personal' | 'private' | 'open' | 'global' | 'channels';
 type StateFilter = 'unread' | 'favorites' | 'pinned';
 

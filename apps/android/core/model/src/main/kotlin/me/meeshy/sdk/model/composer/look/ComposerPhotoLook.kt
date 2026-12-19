@@ -15,9 +15,10 @@ public enum class CallFaceEffect(public val raw: String) {
     TOAD("toad"),
     ANGEL("angel"),
     DEMON("demon"),
-    VOLCANO("volcano");
+    VOLCANO("volcano"),
+    BABY("baby");
 
-    public val isStylized: Boolean get() = this == TOAD || this == ANGEL || this == DEMON || this == VOLCANO
+    public val isStylized: Boolean get() = this == TOAD || this == ANGEL || this == DEMON || this == VOLCANO || this == BABY
 
     public val needsFace: Boolean get() = this != NONE && this != VOLCANO
 }
@@ -54,7 +55,7 @@ public object ComposerPhotoLookRule {
     public const val CATALOG_PEOPLE: Int = 2
 
     /** Les filtres de l'appel, dans son ordre ; [VideoFilterPreset.Natural] en tête rend l'original. */
-    public val filters: List<VideoFilterPreset> = VideoFilterPreset.entries
+    public val filters: List<VideoFilterPreset> = VideoFilterPreset.fiveTints
 
     public fun chips(among: List<CallFrameDesign> = CallFrameCatalogue.all): List<CallMontageMoodChip> =
         CallMontageFrameRule.chips(CATALOG_PEOPLE, among)

@@ -49,7 +49,6 @@ struct CallsTab: View {
             titleVisibility: .visible
         ) {
             Button(String(localized: "calls.clearAll.confirm.action", defaultValue: "Effacer", bundle: .main), role: .destructive) {
-                HapticFeedback.medium()
                 Task { await viewModel.clearAll() }
             }
             Button(String(localized: "common.cancel", defaultValue: "Annuler", bundle: .main), role: .cancel) {}
@@ -78,7 +77,6 @@ struct CallsTab: View {
         let isSelected = viewModel.filter == filter
         return ContactsFilterChip(title: label, isSelected: isSelected, hitTarget: true) {
             viewModel.setFilter(filter)
-            HapticFeedback.light()
         }
         .accessibilityLabel(label)
         .accessibilityAddTraits(isSelected ? [.isSelected] : [])
@@ -89,7 +87,6 @@ struct CallsTab: View {
         let label = String(localized: "calls.filter.video", defaultValue: "Vidéo", bundle: .main)
         return ContactsFilterChip(title: label, isSelected: isSelected, hitTarget: true) {
             viewModel.setType(isSelected ? .all : .video)
-            HapticFeedback.light()
         }
         .accessibilityLabel(label)
         .accessibilityAddTraits(isSelected ? [.isSelected] : [])
@@ -101,7 +98,7 @@ struct CallsTab: View {
         } label: {
             Text(String(localized: "calls.clearAll", defaultValue: "Tout effacer", bundle: .main))
                 .font(.subheadline.weight(.semibold))
-                .foregroundColor(MeeshyColors.error)
+                .foregroundStyle(MeeshyColors.error)
                 .padding(.horizontal, MeeshySpacing.sm)
                 .frame(minWidth: MeeshyControlSize.tapTarget, minHeight: MeeshyControlSize.tapTarget)
                 .contentShape(Rectangle())
@@ -113,18 +110,18 @@ struct CallsTab: View {
     private var eraseFailedBanner: some View {
         HStack(spacing: MeeshySpacing.smPlus) {
             Image(systemName: "exclamationmark.triangle.fill")
-                .foregroundColor(MeeshyColors.error)
+                .foregroundStyle(MeeshyColors.error)
                 .accessibilityHidden(true)
             Text(String(localized: "calls.erase.failed", defaultValue: "L'effacement a échoué. Réessayez.", bundle: .main))
                 .font(.footnote.weight(.medium))
-                .foregroundColor(theme.textPrimary)
+                .foregroundStyle(theme.textPrimary)
             Spacer()
             Button {
                 viewModel.dismissEraseFailure()
             } label: {
                 Image(systemName: "xmark")
                     .font(.footnote.weight(.semibold))
-                    .foregroundColor(theme.textMuted)
+                    .foregroundStyle(theme.textMuted)
                     .frame(width: MeeshyControlSize.tapTarget, height: MeeshyControlSize.tapTarget)
                     .contentShape(Rectangle())
             }
@@ -148,14 +145,12 @@ struct CallsTab: View {
         } else if viewModel.isSearching && viewModel.visibleCalls.isEmpty && viewModel.loadState != .loading {
             EmptyStateView(
                 icon: "magnifyingglass",
-                title: String(format: String(localized: "calls.search.empty", defaultValue: "Aucun appel ne correspond à « %@ »", bundle: .main), viewModel.searchQuery),
-                subtitle: String(localized: "calls.search.empty.hint", defaultValue: "Le journal couvre les trois derniers mois.", bundle: .main)
+                title: String(format: String(localized: "calls.search.empty", defaultValue: "Aucun appel sur les trois derniers mois pour « %@ »", bundle: .main), viewModel.searchQuery)
             )
         } else if viewModel.calls.isEmpty {
             EmptyStateView(
                 icon: "phone.arrow.up.right",
-                title: String(localized: "calls.empty.title", defaultValue: "Aucun appel récent", bundle: .main),
-                subtitle: String(localized: "calls.empty.subtitle", defaultValue: "Vos appels reçus, manqués, annulés et émis apparaîtront ici.", bundle: .main)
+                title: String(localized: "calls.empty.title", defaultValue: "Aucun appel récent", bundle: .main)
             )
         } else {
             list
@@ -172,7 +167,6 @@ struct CallsTab: View {
                     .journalListRow()
                     .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                         Button(role: .destructive) {
-                            HapticFeedback.medium()
                             Task { await viewModel.hide(callId: record.callId) }
                         } label: {
                             Label(String(localized: "calls.hide", defaultValue: "Effacer", bundle: .main), systemImage: "trash")
@@ -231,6 +225,17 @@ private struct CallJournalRow: View, Equatable {
         lhs.record == rhs.record
     }
 
+    private func avatar(name: String, color: String) -> some View {
+        MeeshyKnownIdentity(record.peer?.userId) { ring in LivePresence { MeeshyAvatar(
+            name: name,
+            context: .userListItem,
+            accentColor: color,
+            avatarURL: record.avatarURL,
+            presenceState: record.peer.flatMap { PresenceManager.shared.knownPresenceState(for: $0.userId) },
+            ring: ring
+        ) } }
+    }
+
     var body: some View {
         let name = record.displayName(fallback: String(localized: "call.unknown", defaultValue: "Inconnu", bundle: .main))
         let color = DynamicColorGenerator.colorForName(name)
@@ -239,43 +244,37 @@ private struct CallJournalRow: View, Equatable {
             HStack(spacing: MeeshySpacing.mdPlus) {
                 Button(action: onTap) {
                     HStack(spacing: MeeshySpacing.mdPlus) {
-                        LivePresence { MeeshyAvatar(
-                            name: name,
-                            context: .userListItem,
-                            accentColor: color,
-                            avatarURL: record.avatarURL,
-                            presenceState: record.peer.flatMap { PresenceManager.shared.knownPresenceState(for: $0.userId) }
-                        ) }
+                        avatar(name: name, color: color)
 
                         VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
                             Text(name)
                                 .font(.subheadline.weight(.semibold))
-                                .foregroundColor(record.isMissed ? MeeshyColors.error : theme.textPrimary)
+                                .foregroundStyle(record.isMissed ? MeeshyColors.error : theme.textPrimary)
                                 .lineLimit(1)
 
                             if let participants = participantsLine {
                                 Text(participants)
                                     .font(.caption)
-                                    .foregroundColor(theme.textMuted)
+                                    .foregroundStyle(theme.textMuted)
                                     .lineLimit(1)
                             }
 
                             HStack(spacing: MeeshySpacing.xs) {
                                 Image(systemName: directionIcon)
                                     .font(.caption2.weight(.bold))
-                                    .foregroundColor(record.isMissed ? MeeshyColors.error : theme.textMuted)
+                                    .foregroundStyle(record.isMissed ? MeeshyColors.error : theme.textMuted)
                                 if record.isVideo {
                                     Image(systemName: "video.fill")
                                         .font(.caption2)
-                                        .foregroundColor(theme.textMuted)
+                                        .foregroundStyle(theme.textMuted)
                                 }
                                 Text(record.startedAt.relativeTimeString)
                                     .font(.caption.weight(.medium))
-                                    .foregroundColor(theme.textMuted)
+                                    .foregroundStyle(theme.textMuted)
                                 if !record.durationLabel.isEmpty {
                                     Text("· \(record.durationLabel)")
                                         .font(.caption.weight(.medium))
-                                        .foregroundColor(theme.textMuted)
+                                        .foregroundStyle(theme.textMuted)
                                 }
                             }
                         }
@@ -366,7 +365,6 @@ struct CallRowDialButton: View {
         } else {
             CallStarter.start(userId: userId, displayName: displayName, isVideo: isVideo, conversationId: conversationId)
         }
-        HapticFeedback.medium()
     }
 
     var body: some View {
@@ -384,7 +382,7 @@ struct CallRowDialButton: View {
         } label: {
             Image(systemName: defaultIsVideo ? "video.fill" : "phone.fill")
                 .font(.subheadline.weight(.semibold))
-                .foregroundColor(MeeshyColors.indigo500)
+                .foregroundStyle(MeeshyColors.indigo500)
                 // 44x44 — Apple HIG minimum tap target (was 40x40).
                 .frame(width: MeeshyControlSize.tapTarget, height: MeeshyControlSize.tapTarget)
                 .background(Circle().fill(MeeshyColors.indigo500.opacity(MeeshyOpacity.light)))

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="composer_add_panel_label">أنواع المرفقات</string>
+    <string name="composer_drawer_tab_gallery">المعرض</string>
+    <string name="composer_drawer_tab_meeshy">Meeshy</string>
+    <string name="composer_drawer_tab_stickers">ملصقات</string>
+    <string name="composer_drawer_tab_kernel">My Kernel</string>
+    <string name="composer_drawer_door_library">فتح مكتبة الصور</string>
+    <string name="composer_drawer_door_files">تصفّح الملفات</string>
+    <string name="composer_drawer_door_poll">استطلاع جديد</string>
+    <string name="composer_drawer_door_location">اختيار مكان</string>
+    <string name="composer_drawer_door_contact">اختيار جهة اتصال</string>
+    <string name="composer_drawer_door_sticker">اختيار ملصق</string>
+    <string name="composer_recent_filter_label">عوامل تصفية الوسائط</string>
+</resources>

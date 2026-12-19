@@ -78,6 +78,7 @@ enum ComposerWarmCapture {
         let pret = keeper.lease()
         let session = ComposerCaptureSession(stage: stage, mode: mode, camera: pret.camera)
         session.cameraLease = pret
+        ComposerPendingTakeWatch.attach(to: session)
         return session
     }
 }

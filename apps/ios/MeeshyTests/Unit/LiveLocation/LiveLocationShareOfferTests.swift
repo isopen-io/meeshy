@@ -1,0 +1,171 @@
+import XCTest
+@testable import Meeshy
+
+/// #23886 — l'entrée « Partager ma position en direct » : où elle est offerte, ce qu'elle démarre, et ce que l'auteur
+/// apprend ensuite.
+@MainActor
+final class LiveLocationShareOfferTests: XCTestCase {
+
+    private static let objectId = "64b7f0c2a1d3e4f5a6b7c8d9"
+
+    private final class RecordingSharer: ConversationLiveLocationSharing {
+        var shares: [String: ConversationLiveLocationShare] = [:]
+        var outcome: ConversationLiveLocationStartOutcome
+        private(set) var starts: [(conversationId: String, durationMinutes: Int, isEndToEnd: Bool)] = []
+
+        init(outcome: ConversationLiveLocationStartOutcome) { self.outcome = outcome }
+
+        func start(conversationId: String, durationMinutes: Int, isEndToEnd: Bool) async
+            -> ConversationLiveLocationStartOutcome {
+            starts.append((conversationId, durationMinutes, isEndToEnd))
+            return outcome
+        }
+
+        func stop(conversationId: String) {}
+        func abandon() {}
+    }
+
+    private func run(_ outcome: ConversationLiveLocationStartOutcome, isEndToEnd: Bool = false)
+        async -> (sharer: RecordingSharer, toasts: MockFeedbackToast, settingsOpened: () -> Int) {
+        let sharer = RecordingSharer(outcome: outcome)
+        let toasts = MockFeedbackToast()
+        var opened = 0
+        await LiveLocationShareStart.run(conversationId: Self.objectId, durationMinutes: 60, isEndToEnd: isEndToEnd,
+                                         sharer: sharer, toasts: toasts, openSettings: { opened += 1 })
+        return (sharer, toasts, { opened })
+    }
+
+    // MARK: Où elle est offerte
+
+    func test_isOffered_inAPlainConversationNamedByItsObjectId_offersIt() {
+        XCTAssertTrue(LiveLocationShareOffer.isOffered(conversationId: Self.objectId, isEndToEnd: false))
+    }
+
+    func test_isOffered_inAnEndToEndConversation_hidesIt() {
+        XCTAssertFalse(LiveLocationShareOffer.isOffered(conversationId: Self.objectId, isEndToEnd: true))
+    }
+
+    /// #23882 : la passerelle range le partage sous l'ObjectId normalisé ; sous un autre nom, son arrêt ne le
+    /// retrouverait pas.
+    func test_isOffered_underAnIdentifierThatIsNotAnObjectId_hidesIt() {
+        for id in ["meeshy", "", String(Self.objectId.dropLast()), "64b7f0c2a1d3e4f5a6b7c8dz", Self.objectId + "0"] {
+            XCTAssertFalse(LiveLocationShareOffer.isOffered(conversationId: id, isEndToEnd: false), id)
+        }
+    }
+
+    func test_inConversation_forAGuest_offersNothing() {
+        XCTAssertNil(LiveLocationShareOffer.inConversation(Self.objectId, isGuest: true, isEndToEnd: { false }))
+    }
+
+    func test_inConversation_inAnEndToEndConversation_offersNothing() {
+        XCTAssertNil(LiveLocationShareOffer.inConversation(Self.objectId, isGuest: false, isEndToEnd: { true }))
+    }
+
+    /// Le chiffrement se relit au TOUCHER : une conversation passée en chiffré entre l'affichage et le choix part
+    /// marquée chiffrée, et l'émetteur la refuse sans rien relever.
+    func test_inConversation_aChosenDuration_startsTheShare_withTheEncryptionReadAtTheTouch() async {
+        let sharer = RecordingSharer(outcome: .started)
+        let toasts = MockFeedbackToast()
+        var encrypted = false
+        let offer = LiveLocationShareOffer.inConversation(Self.objectId, isGuest: false, isEndToEnd: { encrypted },
+                                                          sharer: { sharer }, toasts: { toasts })
+        encrypted = true
+        offer?.start(15)
+        for _ in 0..<10_000 where sharer.starts.isEmpty || toasts.successMessages.isEmpty { await Task.yield() }
+        XCTAssertEqual(sharer.starts.count, 1)
+        XCTAssertEqual(sharer.starts.first?.conversationId, Self.objectId)
+        XCTAssertEqual(sharer.starts.first?.durationMinutes, 15)
+        XCTAssertEqual(sharer.starts.first?.isEndToEnd, true)
+        XCTAssertEqual(toasts.successMessages.count, 1)
+    }
+
+    func test_durations_areAscending_andWithinWhatTheGatewayAccepts() {
+        let durations = LiveLocationShareOffer.durations
+        XCTAssertEqual(durations, durations.sorted())
+        XCTAssertEqual(Set(durations).count, durations.count)
+        XCTAssertTrue(durations.allSatisfy { (1...480).contains($0) }, "\(durations)")
+    }
+
+    // MARK: Ce qu'elle démarre
+
+    func test_run_startsTheShareOfThisConversation_forTheChosenDuration() async {
+        let (sharer, _, _) = await run(.started, isEndToEnd: false)
+        XCTAssertEqual(sharer.starts.count, 1)
+        XCTAssertEqual(sharer.starts.first?.conversationId, Self.objectId)
+        XCTAssertEqual(sharer.starts.first?.durationMinutes, 60)
+        XCTAssertEqual(sharer.starts.first?.isEndToEnd, false)
+    }
+
+    /// Le chiffrement relu au toucher part avec la demande : l'émetteur refuse alors sans rien relever.
+    func test_run_passesTheEncryptionReadAtTheTouch() async {
+        let (sharer, toasts, _) = await run(.endToEndEncrypted, isEndToEnd: true)
+        XCTAssertEqual(sharer.starts.first?.isEndToEnd, true)
+        XCTAssertEqual(toasts.errorMessages, [LiveLocationShareCopy.endToEndEncrypted])
+    }
+
+    // MARK: Ce que l'auteur apprend
+
+    func test_run_whenStarted_saysSoWithTheDuration() async {
+        let (_, toasts, _) = await run(.started)
+        XCTAssertEqual(toasts.successMessages, [LiveLocationShareCopy.started(durationMinutes: 60)])
+        XCTAssertTrue(toasts.errorMessages.isEmpty)
+    }
+
+    func test_run_whenLocationIsDenied_leadsToTheSettings() async {
+        let (_, toasts, settingsOpened) = await run(.locationDenied)
+        XCTAssertEqual(toasts.errorMessages, [LiveLocationShareCopy.locationDenied])
+        XCTAssertEqual(toasts.errorTapActions.count, 1)
+        toasts.errorTapActions.first?()
+        XCTAssertEqual(settingsOpened(), 1)
+    }
+
+    func test_run_whenWithdrawn_saysNothing() async {
+        let (_, toasts, _) = await run(.cancelled)
+        XCTAssertTrue(toasts.successMessages.isEmpty)
+        XCTAssertTrue(toasts.errorMessages.isEmpty)
+    }
+
+    func test_feedback_eachFailure_saysWhyInItsOwnWords() {
+        let failures: [ConversationLiveLocationStartOutcome] = [
+            .locationUnavailable, .endToEndEncrypted, .refused(code: nil), .offline, .unconfirmed,
+        ]
+        let messages = failures.compactMap { outcome -> String? in
+            guard case .failed(let message) = LiveLocationShareFeedback.of(outcome, durationMinutes: 15) else {
+                XCTFail("\(outcome) devrait être un échec")
+                return nil
+            }
+            return message
+        }
+        XCTAssertEqual(messages.count, failures.count)
+        XCTAssertEqual(Set(messages).count, failures.count, "\(messages)")
+        XCTAssertTrue(messages.allSatisfy { !$0.isEmpty })
+    }
+
+    func test_feedback_aCodedRefusal_isAFailure() {
+        XCTAssertEqual(LiveLocationShareFeedback.of(.refused(code: "GLOBAL_ADULTS_ONLY"), durationMinutes: 15),
+                       .failed(LiveLocationShareCopy.refused))
+    }
+
+    // MARK: Les durées et le temps restant
+
+    func test_duration_namesEachChoiceDifferently() {
+        let english = Locale(identifier: "en_US")
+        let labels = LiveLocationShareOffer.durations.map { LiveLocationShareCopy.duration(minutes: $0, locale: english) }
+        XCTAssertEqual(Set(labels).count, labels.count, "\(labels)")
+        XCTAssertTrue(labels[0].contains("15"), labels[0])
+        XCTAssertTrue(labels[2].contains("8"), labels[2])
+    }
+
+    func test_remainingMinutes_roundsUp_soTheLastMinuteStillReadsOne() {
+        let now = Date(timeIntervalSince1970: 1_797_238_800)
+        XCTAssertEqual(LiveLocationShareCopy.remainingMinutes(until: now.addingTimeInterval(3_570), now: now), 60)
+        XCTAssertEqual(LiveLocationShareCopy.remainingMinutes(until: now.addingTimeInterval(120), now: now), 2)
+        XCTAssertEqual(LiveLocationShareCopy.remainingMinutes(until: now.addingTimeInterval(10), now: now), 1)
+        XCTAssertEqual(LiveLocationShareCopy.remainingMinutes(until: now.addingTimeInterval(-30), now: now), 1)
+    }
+
+    func test_banner_carriesTheRemainingTime() {
+        let english = Locale(identifier: "en_US")
+        XCTAssertTrue(LiveLocationShareCopy.banner(remainingMinutes: 42, locale: english).contains("42"))
+    }
+}

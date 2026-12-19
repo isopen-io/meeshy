@@ -32,6 +32,7 @@ export * from './presence-visibility.js';
 export * from './call-permission.js';
 export * from './message-content-kind.js';
 export * from './message-action-policy.js';
+export * from './quotable-notice.js';
 export * from './conversation-action-policy.js';
 export * from './forward-source-visibility.js';
 export * from './participant-helpers.js';
@@ -47,6 +48,7 @@ export * from './conversation-notice.js';
 export * from './conversation-join-error.js';
 export * from './last-message-protection.js';
 export * from './ephemeral-countdown.js';
+export * from './ephemeral-burn.js';
 export { getSenderUserId, isAnonymousSender } from './sender-identity.js';
 export {
   type AttachmentMessageType,

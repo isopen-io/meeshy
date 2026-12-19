@@ -18,11 +18,12 @@ import MeeshyUI
 // File split:
 //   iPadRootView.swift              — struct, properties, body, columns, background
 //   RootLayers/iPadRootViewLayers.swift — couches nominales (feuilles, covers, chrome) (#5837)
-//   iPadRootView+Panels.swift       — iPadPanelDestination, iPadLeftColumnHeader, iPadDivider
+//   iPadRootView+Panels.swift       — iPadPanelDestination, iPadDivider
 //   iPadRootView+Overlays.swift     — offline banner, toasts, notification toasts
 //   iPadRootView+Navigation.swift   — all navigation & notification handlers
 
 struct iPadRootView: View {
+    @State var delayed = DelayedActions()
     @ObservedObject var storyViewModel: StoryViewModel
     @ObservedObject var statusViewModel: StatusViewModel
     // Possédé sans être observé (cf. ConversationListVMOwner, RootView.swift) :
@@ -72,6 +73,9 @@ struct iPadRootView: View {
     /// imposait ici (cf. watchdog 0x8BADF00D juste au-dessus).
     @ObservedObject var reelsPresenter: ReelsPresenter
     @EnvironmentObject var deepLinkRouter: DeepLinkRouter
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
 
     @State var activeConversation: Conversation?
     @State var rightPanelRoute: Route?
@@ -155,7 +159,7 @@ struct iPadRootView: View {
         //
         // Hôte UNIQUE de la bulle de mood pour toute la fenêtre iPad : couvre
         // les DEUX colonnes dans un seul repère. Les colonnes sont des vues
-        // SŒURS — un hôte par colonne rendait DEUX bulles (bug 2026-07-30). La
+        // SŒURS — un hôte par colonne rendait DEUX bulles. La
         // bulle se ferme dès que le panneau droit navigue.
         .modifier(RootStatusBubbleLayer(
             navigationToken: AnyHashable(rightPanelRoute),
@@ -209,7 +213,7 @@ struct iPadRootView: View {
         // détail se referme, comme l'iPhone revient à la liste — jamais un fil mort où l'on écrit encore.
         .onReceive(conversationViewModel.conversationLeavesDetail) { removedId in
             guard iPadSelectionRule.closesDetail(activeConversationId: activeConversation?.id, removedId: removedId) else { return }
-            withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { activeConversation = nil }
+            meeshyWithMotion(iPadPanelMotion.token, reduceMotion: reduceMotion) { activeConversation = nil }
         }
         // `initial: true` covers the cold-launch race where a Universal Link
         // sets `pendingDeepLink` from AppDelegate.continue:userActivity: BEFORE
@@ -225,7 +229,7 @@ struct iPadRootView: View {
             conversationViewModel: conversationViewModel,
             storyViewerCoordinator: storyViewerCoordinator,
             showSharePicker: $showSharePicker,
-            showNewConversation: $showNewConversation,
+            showNewConversation: $showNewConversation, storyZoomNamespace: storyZoomNamespace,
             notificationPreviewConversation: $sheetTargets.notificationPreview,
             onOpenFullConversation: openConversation
         ))
@@ -276,7 +280,7 @@ struct iPadRootView: View {
                 gameTrail.trail.push(route, over: root)
                 return true
             }
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
+            meeshyWithMotion(iPadPanelMotion.token, reduceMotion: reduceMotion) {
                 gameTrail.trail = GamePanelTrail()
                 rightPanelRoute = route
             }
@@ -288,9 +292,9 @@ struct iPadRootView: View {
                 gameTrail.trail.pop()
                 return
             }
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
-                if rightPanelRoute != nil {
-                    rightPanelRoute = nil
+            meeshyWithMotion(iPadPanelMotion.token, reduceMotion: reduceMotion) {
+                if let route = rightPanelRoute {
+                    rightPanelRoute = iPadPanelBack.route(poppedFrom: route)
                 } else if activeConversation != nil {
                     activeConversation = nil
                 }
@@ -362,6 +366,7 @@ struct iPadRootView: View {
         StatusBubbleController.shared.onRepublish = { entry in
             republishStatusEntry = entry
         }
+        StatusBubbleController.shared.reactionHandler = statusViewModel.reactionHandler
 
         // Exécuteur de la file de publication des stories. `setExecutor`
         // enregistre AUSSI le `publishHandler` de la file, dans le même
@@ -420,8 +425,8 @@ struct iPadRootView: View {
             .id(conversation.id)
             .navigationBarHidden(true)
             .onAppear {
-                router.pendingReplyContext = nil
-                router.pendingForcedReadingMode = nil
+                if router.pendingReplyContext != nil { router.pendingReplyContext = nil } // #24171 : une écriture à vide réévalue toute la racine
+                if router.pendingForcedReadingMode != nil { router.pendingForcedReadingMode = nil }
             }
         case .panel(let route):
             // Vue NOMINALE (#5837) : `NavigationStack` + toolbar + destination
@@ -436,7 +441,8 @@ struct iPadRootView: View {
                 ),
                 notificationManager: notifications.manager,
                 onOpenConversation: openConversation,
-                onNotificationTap: handleNotificationTap
+                onNotificationTap: handleNotificationTap,
+                onPop: { router.pop() }
             )
         case .conversationList:
             iPadConversationList(showFeedButton: false)
@@ -462,8 +468,8 @@ struct iPadRootView: View {
             },
             onNewConversation: { showNewConversation = true },
             iPadNotificationCount: notifications.unreadCount,
-            onNotificationsTap: { rightPanelRoute = .notifications },
-            onSettingsTap: { rightPanelRoute = .settings },
+            onNotificationsTap: { router.push(.notifications) },
+            onSettingsTap: { router.push(.settings) },
             iPadFeedAction: feedAction,
             selectedConversationId: activeConversation?.id
         )
@@ -472,3 +478,13 @@ struct iPadRootView: View {
 
 }
 
+/// Le ressort UNIQUE de la colonne droite de l'iPad (#18443) : une route du panneau, une conversation posée,
+/// un retour ou une fermeture avancent au même rythme.
+/// Jeton `travel` de MeeshyMotion, et sa variante réduite sous « Réduire les animations » (#21692).
+enum iPadPanelMotion {
+    static let token: MeeshyMotionToken = .travel
+
+    static func animation(reduce: Bool) -> Animation? {
+        MeeshyMotion.animation(token, reduce: reduce)
+    }
+}

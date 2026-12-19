@@ -37,7 +37,7 @@ const makeReactionRow = (commentId: string, emoji: string) => ({ commentId, emoj
 
 let mockPostCommentFindMany: jest.Mock;
 let mockCommentReactionFindMany: jest.Mock;
-let mockPrisma: Pick<PrismaClient, 'postComment' | 'commentReaction' | 'post'>;
+let mockPrisma: Pick<PrismaClient, 'postComment' | 'commentReaction' | 'post' | 'user'>;
 
 beforeEach(() => {
   mockPostCommentFindMany = jest.fn();
@@ -103,6 +103,12 @@ beforeEach(() => {
       updateManyAndReturn: jest.fn(),
       fields: {} as any,
     } as unknown as PrismaClient['post'],
+    // Les listes de commentaires lisent les blocages du lecteur (#20205) :
+    // personne n'a bloqué personne dans ce harnais.
+    user: {
+      findMany: jest.fn().mockResolvedValue([]),
+      findUnique: jest.fn().mockResolvedValue({ blockedUserIds: [] }),
+    } as unknown as PrismaClient['user'],
   } as unknown as PrismaClient;
 });
 
@@ -157,6 +163,41 @@ describe('PostCommentService — isLikedByMe sur un commentaire', () => {
     const result = await service.getReplies('68d0000000000000000000c1', undefined, 20, 'user-1');
 
     expect((result.items[0] as any).isLikedByMe).toBe(true);
+  });
+});
+
+describe('PostCommentService — le détail des réactions d un commentaire (#24713)', () => {
+  // `likeCount` est le TOTAL de toutes les réactions : un client qui affiche
+  // quatre emojis doit pouvoir dire combien chacun en a reçu. La colonne
+  // `reactionSummary` (emoji → compte) est déjà tenue à l'écriture ; ce témoin
+  // assert sur la REQUÊTE (projection) ET sur la valeur servie.
+
+  it('demande et sert reactionSummary sur les commentaires', async () => {
+    mockPostCommentFindMany.mockResolvedValue([
+      { ...makeComment('68d0000000000000000000d1'), reactionSummary: { '❤️': 2, '👍': 1 } },
+    ]);
+    mockCommentReactionFindMany.mockResolvedValue([]);
+
+    const service = new PostCommentService(mockPrisma);
+    const result = await service.getComments('post-1', undefined, 20, 'user-1');
+
+    const args = mockPostCommentFindMany.mock.calls[0][0] as { select: Record<string, unknown> };
+    expect(args.select.reactionSummary).toBe(true);
+    expect(result.items[0]).toHaveProperty('reactionSummary', { '❤️': 2, '👍': 1 });
+  });
+
+  it('demande et sert reactionSummary sur les RÉPONSES', async () => {
+    mockPostCommentFindMany.mockResolvedValue([
+      { ...makeComment('68d0000000000000000000d2'), reactionSummary: { '🤣': 3 } },
+    ]);
+    mockCommentReactionFindMany.mockResolvedValue([]);
+
+    const service = new PostCommentService(mockPrisma);
+    const result = await service.getReplies('68d0000000000000000000c1', undefined, 20, 'user-1');
+
+    const args = mockPostCommentFindMany.mock.calls[0][0] as { select: Record<string, unknown> };
+    expect(args.select.reactionSummary).toBe(true);
+    expect(result.items[0]).toHaveProperty('reactionSummary', { '🤣': 3 });
   });
 });
 

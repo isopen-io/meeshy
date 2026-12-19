@@ -16,6 +16,7 @@ struct PhonePromptSheet: View {
     @StateObject private var flow = PhoneChangeFlowModel()
     @Environment(\.dismiss) private var dismiss
     @FocusState private var focusedField: Field?
+    @State private var openNoteID: String?
     private var theme: ThemeManager { ThemeManager.shared }
 
     private enum Field: Hashable {
@@ -35,7 +36,7 @@ struct PhonePromptSheet: View {
                 if let error = flow.error {
                     Text(error)
                         .font(.footnote.weight(.medium))
-                        .foregroundColor(MeeshyColors.error)
+                        .foregroundStyle(MeeshyColors.error)
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -54,6 +55,20 @@ struct PhonePromptSheet: View {
 
     // MARK: - En-tête : ce que le numéro ouvre
 
+    /// Le bénéfice nominal, dit au repos : les proches retrouvent le compte grâce au numéro.
+    static var benefit: String {
+        String(localized: "contacts.phonePrompt.benefit", defaultValue: "Tes proches te retrouvent grâce à ton numéro.", bundle: .main)
+    }
+
+    /// Le second usage du numéro, derrière un (i) : la passerelle accepte le numéro comme identifiant de connexion
+    /// (`AuthService.authenticate`), et aucun autre écran de l'app ne le dit (revue #18088).
+    static var signInNote: MeeshyInfoNote {
+        MeeshyInfoNote(
+            question: String(localized: "contacts.phonePrompt.signIn.question", defaultValue: "À quoi d'autre sert mon numéro ?", bundle: .main),
+            text: String(localized: "contacts.phonePrompt.signIn.note", defaultValue: "Tu peux aussi t'en servir pour te connecter, avec ton mot de passe.", bundle: .main)
+        )
+    }
+
     private var header: some View {
         VStack(spacing: MeeshySpacing.sm) {
             Image(systemName: "person.crop.circle.badge.plus")
@@ -63,15 +78,17 @@ struct PhonePromptSheet: View {
 
             Text(String(localized: "contacts.phonePrompt.title", defaultValue: "Ajoute ton numéro", bundle: .main))
                 .font(.title3.weight(.bold))
-                .foregroundColor(theme.textPrimary)
+                .foregroundStyle(theme.textPrimary)
                 .multilineTextAlignment(.center)
                 .accessibilityAddTraits(.isHeader)
 
-            Text(String(localized: "contacts.phonePrompt.benefit", defaultValue: "Tes proches te retrouvent sur Meeshy grâce à ton numéro. Tu pourras aussi t’en servir pour te connecter.", bundle: .main))
-                .font(.subheadline)
-                .foregroundColor(theme.textSecondary)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
+            MeeshyInfoNoted(note: Self.signInNote, openNoteID: $openNoteID, tint: theme.textSecondary) {
+                Text(Self.benefit)
+                    .font(.subheadline)
+                    .foregroundStyle(theme.textSecondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .frame(maxWidth: .infinity)
     }
@@ -82,7 +99,7 @@ struct PhonePromptSheet: View {
         VStack(spacing: MeeshySpacing.md) {
             TextField("+33 6 12 34 56 78", text: $flow.newPhone)
                 .font(.body.weight(.medium))
-                .foregroundColor(theme.textPrimary)
+                .foregroundStyle(theme.textPrimary)
                 .textContentType(.telephoneNumber)
                 .keyboardType(.phonePad)
                 .focused($focusedField, equals: .phone)
@@ -110,11 +127,11 @@ struct PhonePromptSheet: View {
         VStack(spacing: MeeshySpacing.md) {
             Label(String(localized: "settings.security.phone.code_sent", defaultValue: "Code envoyé par SMS", bundle: .main), systemImage: "ellipsis.message.fill")
                 .font(.footnote.weight(.medium))
-                .foregroundColor(MeeshyColors.success)
+                .foregroundStyle(MeeshyColors.success)
 
             TextField(String(localized: "settings.security.phone.code_placeholder", defaultValue: "Code à 6 chiffres", bundle: .main), text: $flow.code)
                 .font(.system(.title3, design: .monospaced).weight(.semibold))
-                .foregroundColor(theme.textPrimary)
+                .foregroundStyle(theme.textPrimary)
                 .multilineTextAlignment(.center)
                 .keyboardType(.numberPad)
                 .textContentType(.oneTimeCode)
@@ -135,13 +152,12 @@ struct PhonePromptSheet: View {
             }
 
             Button {
-                HapticFeedback.light()
                 flow.beginEditing()
                 focusedField = .phone
             } label: {
                 Text(String(localized: "common.edit", defaultValue: "Modifier", bundle: .main))
                     .font(.footnote.weight(.semibold))
-                    .foregroundColor(MeeshyColors.indigo500)
+                    .foregroundStyle(MeeshyColors.indigo500)
                     .frame(minWidth: MeeshyControlSize.tapTarget, minHeight: MeeshyControlSize.tapTarget)
                     .contentShape(Rectangle())
             }
@@ -153,12 +169,11 @@ struct PhonePromptSheet: View {
 
     private var laterButton: some View {
         Button {
-            HapticFeedback.light()
             dismiss()
         } label: {
             Text(String(localized: "contacts.phonePrompt.later", defaultValue: "Plus tard", bundle: .main))
                 .font(.subheadline.weight(.semibold))
-                .foregroundColor(theme.textSecondary)
+                .foregroundStyle(theme.textSecondary)
                 .frame(maxWidth: .infinity, minHeight: 44)
                 .contentShape(Rectangle())
         }
@@ -176,7 +191,6 @@ struct PhonePromptSheet: View {
 
     private func primaryButton(title: String, isBusy: Bool, isEnabled: Bool, action: @escaping () -> Void) -> some View {
         Button {
-            HapticFeedback.medium()
             action()
         } label: {
             HStack(spacing: MeeshySpacing.sm) {

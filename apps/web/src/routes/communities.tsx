@@ -1,8 +1,9 @@
 import { useInfiniteQuery, type InfiniteData } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useStore } from 'zustand/react';
 
 import { Field } from '@/components/field';
+import { PullIndicator } from '@/components/pull-indicator';
 import { communitiesQueryKey, communitiesQueryOptions, searchTermOf, type CommunityPage } from '@/lib/api/communities';
 import { apiDeps } from '@/lib/api/deps';
 import { appQueryClient } from '@/lib/api/query-client';
@@ -11,7 +12,9 @@ import { cachedSearchPlaceholder } from '@/lib/communities/view';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { useOnline } from '@/lib/net/online';
+import { PULL_THRESHOLD, pullTransform } from '@/lib/view/pull-to-refresh';
 import { useLoadMoreSentinel } from '@/lib/view/use-load-more-sentinel';
+import { usePullToRefresh } from '@/lib/view/use-pull-to-refresh';
 import { useSettled } from '@/lib/view/use-settled';
 import {
   COMMUNITIES_SEARCH_HEIGHT,
@@ -25,6 +28,8 @@ import {
   CommunityGridSkeleton,
   ScreenGlyph,
 } from '@/routes/communities-parts';
+import { PRESS_FEEDBACK } from '@/lib/view/press-feedback';
+import '@/styles/community-grid.css';
 
 /**
  * **SES COMMUNAUTÉS** (#6364) — cinquième barreau de l'échelle, miroir
@@ -49,6 +54,9 @@ const SEARCH_DEBOUNCE_MS = 350;
 const EMPTY_SEARCH = '';
 
 
+const enteringProps = (rank: number | undefined) =>
+  rank === undefined ? {} : { 'data-community-card-enter': '', style: { '--community-card-rank': String(rank) } as CSSProperties };
+
 export default function CommunitiesScreen() {
   const language = currentInterfaceLanguage();
   const online = useOnline();
@@ -70,7 +78,19 @@ export default function CommunitiesScreen() {
   );
 
   const scroller = useRef<HTMLElement | null>(null);
+  const { refetch } = list;
+  const onRefresh = useCallback(() => refetch().then(() => undefined), [refetch]);
+  const pull = usePullToRefresh({ root: scroller, onRefresh, threshold: PULL_THRESHOLD });
   const communities = list.data?.pages.flatMap((page) => page.communities) ?? null;
+  const signature = communities?.map((community) => community.id).join('\n') ?? '';
+  const painted = useRef<ReadonlySet<string>>(new Set(communities?.map((community) => community.id) ?? []));
+  const entering = useMemo(
+    () => new Map(signature.split('\n').filter((id) => id !== '' && !painted.current.has(id)).map((id, rank) => [id, rank] as const)),
+    [signature],
+  );
+  useEffect(() => {
+    painted.current = new Set([...painted.current, ...signature.split('\n').filter((id) => id !== '')]);
+  }, [signature]);
   const sentinel = useLoadMoreSentinel({
     root: scroller,
     rootMargin: '0px 0px 360px 0px',
@@ -95,7 +115,7 @@ export default function CommunitiesScreen() {
       <>
         <ul data-community-grid className="grid grid-cols-2 gap-3.5">
           {communities.map((community) => (
-            <li key={community.id}>
+            <li key={community.id} {...enteringProps(entering.get(community.id))}>
               <CommunityCard language={language} community={community} />
             </li>
           ))}
@@ -139,7 +159,7 @@ export default function CommunitiesScreen() {
                   data-community-search-clear
                   aria-label={translate(language, 'community.list.search.clear')}
                   onClick={() => setTyped(EMPTY_SEARCH)}
-                  className="-me-3 grid size-11 shrink-0 place-items-center rounded-chip focus-visible:outline-2"
+                  className={`${PRESS_FEEDBACK} -me-3 grid size-11 shrink-0 place-items-center rounded-chip focus-visible:outline-2`}
                   style={{ color: 'var(--color-ios-ink-2)', outlineColor: 'var(--color-ios-brand)' }}
                 >
                   <ScreenGlyph name="xCircle" size={18} />
@@ -149,7 +169,8 @@ export default function CommunitiesScreen() {
           )}
         </Field>
       </div>
-      <main id="contenu" ref={scroller} className="flex-1 overflow-y-auto px-4 pb-safe">
+      <PullIndicator phase={pull.phase} offsetPx={pull.offsetPx} reducedMotion={pull.reducedMotion} />
+      <main id="contenu" ref={scroller} className="flex-1 overflow-y-auto overscroll-contain px-4 pb-safe" style={pullTransform(pull.phase, pull.offsetPx)}>
         <div className="mx-auto grid max-w-xl gap-4 pb-24" style={{ paddingTop: COMMUNITIES_TOP_RESERVE }}>
           {online ? null : <CommunitiesOfflineNotice language={language} />}
           {body}

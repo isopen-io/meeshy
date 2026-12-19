@@ -24,8 +24,7 @@ nonisolated enum NearbyDistanceLabel {
 
 // MARK: - « Voir près d'ici »
 
-/// Action contextuelle sur un badge de position DÉJÀ affiché (spec du
-/// 2026-08-02 §4 — points d'entrée).
+/// Action contextuelle sur un badge de position DÉJÀ affiché.
 ///
 /// Elle est INDÉPENDANTE de l'opt-in de découvrabilité : le lieu est déjà
 /// public sur la publication, ouvrir la carte autour de lui n'expose rien de
@@ -62,7 +61,7 @@ struct SeeNearbyContextMenu: ViewModifier {
 
 // MARK: - Écran
 
-/// **Découverte de publications par proximité** (spec du 2026-08-02 §4).
+/// **Découverte de publications par proximité**.
 ///
 /// Trois lectures d'un même rayon — densité, pins, liste — et surtout : un
 /// écran vide qui DIT pourquoi il est vide.
@@ -87,7 +86,15 @@ struct NearbyDiscoveryView: View {
 
     private var theme: ThemeManager { ThemeManager.shared }
 
-    init(initialCoordinate: CLLocationCoordinate2D? = nil) {
+    /// La carte unifiée qui l'ouvre en outil staff (#24112) y revient par la flèche, et quitte son plein écran avant
+    /// d'ouvrir une publication. Sans eux, la route se dépile et la publication se pousse.
+    private let onBack: (() -> Void)?
+    private let onOpenPost: ((FeedPost) -> Void)?
+
+    init(initialCoordinate: CLLocationCoordinate2D? = nil, onBack: (() -> Void)? = nil,
+         onOpenPost: ((FeedPost) -> Void)? = nil) {
+        self.onBack = onBack
+        self.onOpenPost = onOpenPost
         _viewModel = StateObject(
             wrappedValue: NearbyDiscoveryViewModel(initialCoordinate: initialCoordinate)
         )
@@ -154,7 +161,7 @@ struct NearbyDiscoveryView: View {
 
     @ViewBuilder
     private var surface: some View {
-        // La SECTION décide d'abord (directive 2026-08-27). Discover montre la
+        // La SECTION décide d'abord. Discover montre la
         // plateforme (posts du fil sur la carte) ; son sous-mode Populaire
         // chauffe les points par la popularité (vues + impressions).
         if viewModel.section == .discover {
@@ -185,7 +192,6 @@ struct NearbyDiscoveryView: View {
                 radiusKm: viewModel.radiusKm,
                 onSelectPost: { selectedPostId = $0 },
                 onSelectCell: { cell in
-                    HapticFeedback.light()
                     Task { await viewModel.focus(on: cell) }
                 },
                 onRecenter: { coordinate in
@@ -208,8 +214,7 @@ struct NearbyDiscoveryView: View {
                             post: post,
                             distanceMeters: viewModel.distanceMeters(for: post.id)
                         ) {
-                            HapticFeedback.light()
-                            router.openPostDetail(post, from: .nearby)
+                            open(post)
                         }
                         .countsListedImpression(of: post.id, isVideo: post.isReel, in: impressions) {
                             viewModel.posts.firstIndex { $0.id == post.id }
@@ -235,13 +240,15 @@ struct NearbyDiscoveryView: View {
     private var headerBar: some View {
         HStack(spacing: MeeshySpacing.sm) {
             Button {
-                router.pop()
+                if let onBack { onBack() } else { router.pop() }
             } label: {
                 Image(systemName: "chevron.backward")
                     .font(MeeshyFont.relative(15, weight: .bold))
-                    .foregroundColor(theme.textPrimary)
+                    .foregroundStyle(theme.textPrimary)
                     .frame(width: 36, height: 36)
                     .background(Circle().fill(theme.backgroundSecondary.opacity(0.9)))
+                    .meeshyTapTarget()
+                    .padding(-MeeshyTapTarget.inset(forVisualSide: 36))
             }
             .accessibilityLabel(String(localized: "common.back", defaultValue: "Retour", bundle: .main))
 
@@ -256,14 +263,15 @@ struct NearbyDiscoveryView: View {
             // échec de rafraîchissement ne pouvait se lever qu'en quittant
             // l'écran.
             Button {
-                HapticFeedback.light()
                 Task { await viewModel.refresh() }
             } label: {
                 Image(systemName: "arrow.clockwise")
                     .font(MeeshyFont.relative(MeeshyIconSize.sm, weight: .bold))
-                    .foregroundColor(theme.textPrimary)
+                    .foregroundStyle(theme.textPrimary)
                     .frame(width: 36, height: 36)
                     .background(Circle().fill(theme.backgroundSecondary.opacity(0.9)))
+                    .meeshyTapTarget()
+                    .padding(-MeeshyTapTarget.inset(forVisualSide: 36))
             }
             .buttonStyle(.plain)
             .accessibilityLabel(
@@ -274,7 +282,7 @@ struct NearbyDiscoveryView: View {
         .padding(.horizontal, MeeshySpacing.lg)
     }
 
-    /// **Le switch de SECTION (directive 2026-08-27)** — Nearby ⟷ Discover, en
+    /// **Le switch de SECTION** — Nearby ⟷ Discover, en
     /// haut. Discover n'existe que pour le staff (`availableSections`) ; sans
     /// lui, la place tient le titre « À proximité » comme avant.
     @ViewBuilder
@@ -291,7 +299,7 @@ struct NearbyDiscoveryView: View {
         } else {
             Text(Self.sectionLabel(.nearby))
                 .font(MeeshyFont.relative(MeeshyFont.labelSize, weight: .semibold))
-                .foregroundColor(theme.textPrimary)
+                .foregroundStyle(theme.textPrimary)
                 .padding(.horizontal, MeeshySpacing.md)
                 .padding(.vertical, MeeshySpacing.sm)
                 .background(Capsule().fill(theme.backgroundSecondary.opacity(0.9)))
@@ -401,12 +409,11 @@ struct NearbyDiscoveryView: View {
     private func radiusChip(_ km: Double) -> some View {
         let isSelected = viewModel.radiusKm == km
         return Button {
-            HapticFeedback.light()
             Task { await viewModel.setRadius(kilometers: km) }
         } label: {
             Text(String(format: "%.0f km", km))
                 .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: isSelected ? .semibold : .regular))
-                .foregroundColor(isSelected ? .white : theme.textSecondary)
+                .foregroundStyle(isSelected ? Color.white : theme.textSecondary)
                 .padding(.horizontal, MeeshySpacing.md)
                 .padding(.vertical, MeeshySpacing.xs)
                 .background(
@@ -417,12 +424,15 @@ struct NearbyDiscoveryView: View {
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
     }
 
+    private func open(_ post: FeedPost) {
+        if let onOpenPost { onOpenPost(post) } else { router.openPostDetail(post, from: .nearby) }
+    }
+
     // MARK: - Carte du post sélectionné
 
     private func selectedPostCard(_ post: FeedPost) -> some View {
         Button {
-            HapticFeedback.light()
-            router.openPostDetail(post, from: .nearby)
+            open(post)
         } label: {
             HStack(spacing: MeeshySpacing.md) {
                 MeeshyAvatar(
@@ -437,12 +447,12 @@ struct NearbyDiscoveryView: View {
                 VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
                     Text(post.author)
                         .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .semibold))
-                        .foregroundColor(theme.textPrimary)
+                        .foregroundStyle(theme.textPrimary)
                         .lineLimit(1)
                     if !post.displayContent.isEmpty {
                         Text(post.displayContent)
                             .font(MeeshyFont.relative(MeeshyFont.smallSize))
-                            .foregroundColor(theme.textSecondary)
+                            .foregroundStyle(theme.textSecondary)
                             .lineLimit(2)
                             .multilineTextAlignment(.leading)
                     }
@@ -453,12 +463,12 @@ struct NearbyDiscoveryView: View {
                 if let meters = viewModel.distanceMeters(for: post.id) {
                     Text(NearbyDistanceLabel.short(meters: meters))
                         .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .semibold))
-                        .foregroundColor(MeeshyColors.indigo500)
+                        .foregroundStyle(MeeshyColors.indigo500)
                 }
 
                 Image(systemName: "chevron.forward")
                     .font(MeeshyFont.relative(11, weight: .semibold))
-                    .foregroundColor(theme.textMuted)
+                    .foregroundStyle(theme.textMuted)
                     .accessibilityHidden(true)
             }
             .padding(MeeshySpacing.md)
@@ -511,6 +521,8 @@ struct NearbyEmptyStateCard: View {
 
     private var theme: ThemeManager { ThemeManager.shared }
 
+    @State private var openNoteID: String?
+
     private var secondaryTitle: String? {
         guard reason == .locationDenied else { return nil }
         return String(localized: "feed.nearby.empty.retry", defaultValue: "Réessayer", bundle: .main)
@@ -520,32 +532,36 @@ struct NearbyEmptyStateCard: View {
         VStack(spacing: MeeshySpacing.md) {
             Image(systemName: icon)
                 .font(MeeshyFont.relative(30, weight: .medium))
-                .foregroundColor(MeeshyColors.indigo400)
+                .foregroundStyle(MeeshyColors.indigo400)
                 .accessibilityHidden(true)
 
             Text(title)
                 .font(MeeshyFont.relative(MeeshyFont.calloutSize, weight: .semibold))
-                .foregroundColor(theme.textPrimary)
+                .foregroundStyle(theme.textPrimary)
                 .multilineTextAlignment(.center)
 
-            Text(detail)
-                .font(MeeshyFont.relative(MeeshyFont.subheadSize))
-                .foregroundColor(theme.textSecondary)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
+            if let detail = Self.detail(for: reason, radiusKm: radiusKm) {
+                Text(detail)
+                    .font(MeeshyFont.relative(MeeshyFont.subheadSize))
+                    .foregroundStyle(theme.textSecondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
 
             if reason == .noneInRadius {
-                Text(
-                    String(
-                        localized: "feed.nearby.empty.none.why",
-                        defaultValue: "Seules les publications dont l'auteur a activé « trouvable à proximité » apparaissent ici. Les publications antérieures à cette option n'y figurent pas.",
-                        bundle: .main
+                MeeshyInfoNoted(note: Self.whyNote, openNoteID: $openNoteID, tint: theme.textMuted) {
+                    Text(
+                        String(
+                            localized: "feed.nearby.empty.none.why",
+                            defaultValue: "Seules les publications « trouvables à proximité » apparaissent ici.",
+                            bundle: .main
+                        )
                     )
-                )
-                .font(MeeshyFont.relative(MeeshyFont.footnoteSize))
-                .foregroundColor(theme.textMuted)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
+                    .font(MeeshyFont.relative(MeeshyFont.footnoteSize))
+                    .foregroundColor(theme.textMuted)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                }
             }
 
             Button {
@@ -553,7 +569,7 @@ struct NearbyEmptyStateCard: View {
             } label: {
                 Text(actionTitle)
                     .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .semibold))
-                    .foregroundColor(.white)
+                    .foregroundStyle(Color.white)
                     .padding(.horizontal, MeeshySpacing.xl)
                     .padding(.vertical, MeeshySpacing.sm)
                     .background(Capsule().fill(MeeshyColors.indigo500))
@@ -567,7 +583,7 @@ struct NearbyEmptyStateCard: View {
                 } label: {
                     Text(secondaryTitle)
                         .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .semibold))
-                        .foregroundColor(MeeshyColors.indigo500)
+                        .foregroundStyle(MeeshyColors.indigo500)
                         .padding(.horizontal, MeeshySpacing.xl)
                         .padding(.vertical, MeeshySpacing.xs)
                 }
@@ -591,7 +607,7 @@ struct NearbyEmptyStateCard: View {
         case .offline:         return "wifi.slash"
         case .signInRequired:  return "person.crop.circle.badge.questionmark"
         case .serviceUnavailable: return "exclamationmark.icloud"
-        case .noneInRadius:    return "mappin.slash"
+        case .noneInRadius:    return "location.slash"
         case .nothingOnTheMap: return "map"
         }
     }
@@ -615,26 +631,22 @@ struct NearbyEmptyStateCard: View {
         }
     }
 
-    private var detail: String {
+    /// Pourquoi une publication manque-t-elle ? Le cas limite (l'auteur n'a pas activé l'option, les
+    /// publications antérieures n'y figurent pas) derrière un (i) ; la phrase qui oriente reste au repos.
+    static var whyNote: MeeshyInfoNote {
+        MeeshyInfoNote(
+            question: String(localized: "feed.nearby.empty.none.why.question", defaultValue: "Pourquoi une publication manque-t-elle ?", bundle: .main),
+            text: String(localized: "feed.nearby.empty.none.why.note", defaultValue: "L'auteur doit avoir activé « trouvable à proximité ». Les publications antérieures à cette option n'y figurent pas.", bundle: .main)
+        )
+    }
+
+    /// Une phrase, ou rien : l'état vide de la carte tient dans son titre.
+    static func detail(for reason: NearbyEmptyReason, radiusKm: Double) -> String? {
         switch reason {
-        case .locationDenied:
-            return String(localized: "feed.nearby.empty.denied.detail", defaultValue: "Meeshy n'a pas accès à votre position. Autorisez-la dans les Réglages, ou déplacez la carte à la main.", bundle: .main)
-        case .awaitingLocation:
-            return String(localized: "feed.nearby.empty.awaiting.detail", defaultValue: "Aucun relevé pour l'instant. Réessayez, ou déplacez la carte pour choisir un point de départ.", bundle: .main)
-        case .offline:
-            return String(localized: "feed.nearby.empty.offline.detail", defaultValue: "Reconnectez-vous pour explorer autour de vous.", bundle: .main)
-        case .signInRequired:
-            return String(localized: "feed.nearby.empty.signin.detail", defaultValue: "La recherche à proximité demande un compte Meeshy.", bundle: .main)
-        case .serviceUnavailable:
-            return String(localized: "feed.nearby.empty.unavailable.detail", defaultValue: "Le serveur n'a pas pu répondre. Ce n'est pas votre rayon de recherche — réessayez dans un instant.", bundle: .main)
-        case .noneInRadius:
-            return String(
-                localized: "feed.nearby.empty.none.detail",
-                defaultValue: "Aucune publication à découvrir dans un rayon de \(Int(radiusKm)) km.",
-                bundle: .main
-            )
-        case .nothingOnTheMap:
-            return String(localized: "feed.map.empty.detail", defaultValue: "Les posts partagés avec une position apparaîtront ici", bundle: .main)
+        case .awaitingLocation, .locationDenied:
+            return String(localized: "feed.nearby.empty.awaiting.detail", defaultValue: "Déplacez la carte pour choisir un point de départ.", bundle: .main)
+        case .offline, .signInRequired, .serviceUnavailable, .noneInRadius, .nothingOnTheMap:
+            return nil
         }
     }
 
@@ -675,25 +687,25 @@ struct NearbyPostRow: View {
                     HStack(spacing: MeeshySpacing.xs) {
                         Text(post.author)
                             .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .semibold))
-                            .foregroundColor(theme.textPrimary)
+                            .foregroundStyle(theme.textPrimary)
                             .lineLimit(1)
                         Spacer(minLength: 0)
                         if let distanceMeters {
                             Text(NearbyDistanceLabel.short(meters: distanceMeters))
                                 .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .semibold))
-                                .foregroundColor(MeeshyColors.indigo500)
+                                .foregroundStyle(MeeshyColors.indigo500)
                         }
                     }
                     if !post.displayContent.isEmpty {
                         Text(post.displayContent)
                             .font(MeeshyFont.relative(MeeshyFont.smallSize))
-                            .foregroundColor(theme.textSecondary)
+                            .foregroundStyle(theme.textSecondary)
                             .lineLimit(3)
                             .multilineTextAlignment(.leading)
                     }
                     if let label = post.location.flatMap({ $0.name ?? $0.address }), !label.isEmpty {
                         HStack(spacing: MeeshySpacing.xs) {
-                            Image(systemName: "mappin.circle.fill")
+                            Image(meeshySymbol: MeeshySymbol.pin)
                                 .font(MeeshyFont.relative(MeeshyIconSize.xxs, weight: .semibold))
                                 .accessibilityHidden(true)
                             Text(label).lineLimit(1)

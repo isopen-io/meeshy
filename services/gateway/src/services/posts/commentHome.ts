@@ -36,7 +36,7 @@ export type CommentHome = { readonly id: string; readonly authorId: string; read
 
 export type CommentHomeAdmission =
   | { readonly home: CommentHome; readonly refusal?: undefined }
-  | { readonly refusal: 'COMMENTS_DISABLED' | 'NOT_FOUND'; readonly home?: undefined };
+  | { readonly refusal: 'COMMENTS_DISABLED' | 'NOT_FOUND' | 'PARENT_NOT_FOUND'; readonly home?: undefined };
 
 /** LA règle : sous la republication traversée, sauf une réponse dont le parent vit sur l'original. */
 export function commentHomeOf(target: PostRedirectRecord, parentPostId?: string | null): CommentHome {
@@ -48,12 +48,30 @@ export function commentHomeOf(target: PostRedirectRecord, parentPostId?: string 
 /** Le fil qu'un lecteur ouvre depuis ce post : celui de la republication simple traversée, sinon le sien. */
 export const commentThreadOf = (target: PostRedirectRecord): string => target.redirectedFrom?.id ?? target.id;
 
-async function postOfComment(prisma: PrismaClient, commentId: string): Promise<string | null> {
-  const parent = await prisma.postComment.findFirst({
-    where: { id: commentId, deletedAt: NOT_DELETED },
-    select: { postId: true },
-  });
-  return parent?.postId ?? null;
+type ParentComment = { readonly postId: string; readonly authorId: string };
+
+/**
+ * Le commentaire PARENT d'une réponse — son post (qui décide où la réponse se
+ * range) et son AUTEUR (qui décide si la réponse est admise, #21497).
+ *
+ * Les deux colonnes viennent de la MÊME lecture : la garde est donc gratuite
+ * sur un chemin qui lisait déjà cette ligne (§ « avant de conclure qu'une garde
+ * coûterait une requête, regarder ce que le site lit déjà »).
+ *
+ * `null` dit « cette ligne ne répond pas » — absente, supprimée, ou lecture qui
+ * a levé. Les trois se servent comme un parent ABSENT : sur un chemin d'AJOUT,
+ * c'est l'arbitrage fail-CLOSED, une écriture refusée se rejouant.
+ */
+async function parentOf(prisma: PrismaClient, commentId: string): Promise<ParentComment | null> {
+  try {
+    const parent = await prisma.postComment.findFirst({
+      where: { id: commentId, deletedAt: NOT_DELETED },
+      select: { postId: true, authorId: true },
+    });
+    return parent ?? null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -68,9 +86,23 @@ export async function admitCommentHome(
   const through = target.redirectedFrom;
   if (await isBlockedWithAny(prisma, request.commenterId, [target.authorId, through?.authorId])) return { refusal: 'NOT_FOUND' };
   if (target.commentsDisabled || through?.commentsDisabled) return { refusal: 'COMMENTS_DISABLED' };
-  if (!through) return { home: commentHomeOf(target) };
-  const parentPostId = request.parentId ? await postOfComment(prisma, request.parentId) : null;
-  return { home: commentHomeOf(target, parentPostId) };
+  if (!request.parentId) return { home: commentHomeOf(target) };
+
+  /**
+   * RÉPONDRE EST UN AJOUT **SUR UN COMMENTAIRE** (#21497) — donc l'auteur du
+   * PARENT entre dans la porte, dans les deux sens du blocage. Sans cette
+   * lecture, la liste taisait le commentaire d'un auteur séparé (#20205) et la
+   * réponse s'y attachait quand même : ligne écrite, `replyCount` incrémenté,
+   * réponse affichée sous un commentaire que son auteur ne peut pas voir.
+   *
+   * Le refus prend la forme d'un parent ABSENT, indiscernable d'un `parentId`
+   * inexistant : échanger une fuite de contenu contre un oracle d'existence
+   * (#21496) ne serait pas une réparation.
+   */
+  const parent = await parentOf(prisma, request.parentId);
+  if (!parent) return { refusal: 'PARENT_NOT_FOUND' };
+  if (await isBlockedWithAny(prisma, request.commenterId, [parent.authorId])) return { refusal: 'PARENT_NOT_FOUND' };
+  return { home: commentHomeOf(target, through ? parent.postId : undefined) };
 }
 
 /** Un destinataire d'un commentaire peut-il lire son fil ? `null` : le verdict du post rangé suffit. */

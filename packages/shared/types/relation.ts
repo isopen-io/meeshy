@@ -13,6 +13,7 @@
  * Source de vérité TS ; les miroirs Swift (`MeeshySDK/.../Relations`) et Kotlin
  * (`core/model/.../relation`) arrivent avec la loi d'accès.
  */
+import type { ServedProfileDecorItem } from './profile-decor.js';
 
 export const RELATION_LEVELS = ['PUBLIC', 'COMMUNITY', 'ACQUAINTANCE', 'FRIEND', 'CLOSE', 'BLOOD'] as const;
 
@@ -29,7 +30,7 @@ const RANK: Readonly<Record<RelationLevel, number>> = {
   BLOOD: 5,
 };
 
-const isRelationLevel = (value: unknown): value is RelationLevel =>
+export const isRelationLevel = (value: unknown): value is RelationLevel =>
   typeof value === 'string' && Object.prototype.hasOwnProperty.call(RANK, value);
 
 export const parseRelationLevel = (value: unknown): RelationLevel => (isRelationLevel(value) ? value : 'PUBLIC');
@@ -91,6 +92,9 @@ export const relationLevelBelow = (level: RelationRequestLevel): RelationLevel =
 /** `candidate` retient-il un lien que `removed` fondait ? Vrai quand il vise le même cran ou un cran au-dessus. */
 export const requestLevelSustains = (candidate: RelationRequestLevel, removed: RelationRequestLevel): boolean =>
   RANK[candidate] >= RANK[removed];
+
+/** Cet accord atteint-il ce cran ? (la fiche par cercle dit lequel des deux côtés manque pour monter, #18861) */
+export const grantReaches = (granted: RelationLevel, rung: RelationRequestLevel): boolean => RANK[granted] >= RANK[rung];
 
 export type RelationPairKey = { readonly userLowId: string; readonly userHighId: string };
 
@@ -170,6 +174,32 @@ export const relationEntryDate = (transitions: ReadonlyArray<RelationTransition>
   return dates.length === 0 ? null : new Date(Math.max(...dates));
 };
 
+export type RelationPairLevelEntry = { readonly level: RelationRequestLevel; readonly at: Date };
+
+/**
+ * L'entrée d'une paire à chaque niveau de son cercle COMMUN (« Notre histoire »,
+ * #19378) — lue dans les seules MONTÉES visibles, comme `relationEntryDate`.
+ *
+ * Plus strict que `relationEntryDate` sur deux points, parce que la frise se
+ * montre à l'AUTRE : un niveau au-dessus du cercle commun n'est jamais servi
+ * (un accord unilatéral reste muet), et un niveau que seul l'un des deux a daté
+ * non plus (sa date serait celle d'un geste de l'un seul). Les passages d'un
+ * tiers ne comptent pas.
+ */
+export const relationPairLevelEntries = (params: {
+  readonly transitions: ReadonlyArray<RelationTransition>;
+  readonly effectiveLevel: RelationLevel;
+  readonly actorIds: readonly [string, string];
+}): RelationPairLevelEntry[] => {
+  const visible = visibleRelationTransitions(params.transitions);
+  const firstReach = (actorId: string, level: RelationLevel): number | null =>
+    visible.find((t) => t.actorId === actorId && RANK[t.to] >= RANK[level])?.at.getTime() ?? null;
+  return RELATION_REQUEST_LEVELS.filter((level) => RANK[level] <= RANK[params.effectiveLevel]).flatMap((level) => {
+    const dates = params.actorIds.map((actorId) => firstReach(actorId, level));
+    return dates.every((date): date is number => date !== null) ? [{ level, at: new Date(Math.max(...dates)) }] : [];
+  });
+};
+
 /**
  * Un lien tel que `GET /relations`, `GET /relations/:userId` et
  * `POST /relations/:userId/level` le servent (#13933). `userId` est l'AUTRE personne ;
@@ -187,3 +217,18 @@ export type RelationLinkView = {
   };
   readonly eligibleFor: 'CLOSE' | 'BLOOD' | null;
 };
+
+/**
+ * L'identité PUBLIQUE d'une personne de mes cercles (#19401), servie par `GET /relations?expand=identity` :
+ * la forme publique d'un résumé de personne — jamais la présence, le pays, le fuseau ni un champ voisin.
+ * `avatarRing` est le contour ÉQUIPÉ résolu au registre (`null` : aucun), comme `profileDecor.avatarRing`.
+ */
+export type RelationLinkIdentity = {
+  readonly username: string;
+  readonly displayName: string | null;
+  readonly avatar: string | null;
+  readonly avatarRing: ServedProfileDecorItem | null;
+};
+
+/** Un lien de `GET /relations?expand=identity` : le lien d'avant, plus `identity` (additif, jamais sans `expand`). */
+export type RelationLinkWithIdentity = RelationLinkView & { readonly identity?: RelationLinkIdentity };

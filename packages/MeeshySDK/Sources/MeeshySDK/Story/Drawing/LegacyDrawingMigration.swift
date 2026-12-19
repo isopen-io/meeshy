@@ -8,7 +8,7 @@ import UIKit
 /// Conversion best-effort des dessins legacy (`StoryEffects.drawingData` = `PKDrawing.dataRepresentation()`)
 /// vers le nouveau format `[StoryDrawingStroke]`. Appelée à la lecture (`init(from:)` de `StoryEffects`)
 /// pour que les stories déjà publiées continuent d'apparaître dans le composer après la refonte
-/// dessin (2026-05-30).
+/// dessin.
 ///
 /// **Limitations** (acceptables — annotation "best-effort") :
 /// - `PKEraserTool` strokes ne sont pas conservés (pas modélisés en `StoryDrawingStroke`).
@@ -67,7 +67,7 @@ extension StoryDrawingStroke {
         var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
         if color.getRed(&r, green: &g, blue: &b, alpha: &a) {
             // Troncature (`Int(x * 255)`) pour rester cohérent avec la convention du
-            // codebase (`ColorGeneration.swift`, `StoryComposerView.swift`).
+            // codebase (`ColorGeneration.swift`).
             return String(format: "%02X%02X%02X",
                           Int(max(0, min(1, r)) * 255),
                           Int(max(0, min(1, g)) * 255),

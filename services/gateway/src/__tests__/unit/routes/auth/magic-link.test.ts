@@ -12,13 +12,19 @@ import Fastify, { FastifyInstance, FastifyRequest } from 'fastify';
 
 // ─── Mocks ────────────────────────────────────────────────────────────────────
 
+const journal: unknown[][] = [];
+const record = (...args: unknown[]): void => {
+  journal.push(args);
+};
+const childLogger = { info: record, debug: record, warn: record, error: record };
+
 jest.mock('../../../../utils/logger-enhanced', () => ({
-  enhancedLogger: {
-    child: jest.fn(() => ({
-      info: jest.fn(), debug: jest.fn(), warn: jest.fn(), error: jest.fn(),
-    })),
-  },
+  enhancedLogger: { child: jest.fn(() => childLogger) },
 }));
+
+function journalText(): string {
+  return journal.map((args) => args.map((a) => (typeof a === 'string' ? a : JSON.stringify(a))).join(' ')).join('\n');
+}
 
 // Depuis #4264 un JWT porte `sid` — l'identifiant de la ligne `UserSession`
 // qui l'a émis. Le double sert donc par défaut un jeton NOMMÉ : c'est la forme
@@ -179,7 +185,10 @@ function makeFindFirst(sessionsValides: Set<string>) {
       const idValide = sessionsValides.has(where.id);
       const bonProprietaire = where.userId === undefined || where.userId === USER_ID;
       const exigeValide = where.isValid !== true || idValide;
-      return idValide && bonProprietaire && exigeValide ? { id: where.id } : null;
+      // #21181 — la session qui appelle est ouverte depuis 400 h : ses délais sont passés.
+      return idValide && bonProprietaire && exigeValide
+        ? { id: where.id, createdAt: new Date(Date.now() - 400 * 60 * 60 * 1000) }
+        : null;
     }
     return null;
   });
@@ -247,6 +256,8 @@ async function buildApp(opts: {
   app.decorate('authenticate', async (req: FastifyRequest) => {
     if (authenticated) {
       (req as any).user = { userId: USER_ID };
+      // #21181 — la session qui appelle, vérifiée par le middleware en production.
+      (req as any).authContext = { ...(req as any).authContext, sessionId: SID_COURANTE };
     }
   });
 
@@ -551,9 +562,17 @@ describe('POST /refresh — with trusted session', () => {
   /// window des sessions trusted n'a JAMAIS fonctionné : elles expirent à
   /// leur TTL initial malgré l'activité de l'utilisateur.
   it('slides the session using the SCHEMA field lastActivityAt (not User.lastActiveAt)', async () => {
+    // #23996 — le glissement porte sur la session NOMMÉE par le jeton, par une
+    // écriture conditionnelle (`updateMany`) : le témoin suit la méthode que
+    // la route appelle, sur une ligne dont l'échéance a de quoi gagner.
     mockFindTrustedSession.mockResolvedValueOnce({ id: 'sess-1' });
     const prisma = makePrisma();
-    const update = prisma.userSession.update as jest.Mock<any>;
+    prisma.userSession.findFirst = jest.fn<any>().mockResolvedValue({
+      id: SID_COURANTE, adoptedExpiresAt: null, isTrusted: true, userAgent: null, deviceType: 'desktop',
+      expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+    });
+    const update = jest.fn<any>().mockResolvedValue({ count: 1 });
+    (prisma.userSession as Record<string, unknown>).updateMany = update;
     const app = await buildApp({ prisma });
     await app.inject({
       method: 'POST',
@@ -561,8 +580,11 @@ describe('POST /refresh — with trusted session', () => {
       payload: { token: 'valid-jwt-token', sessionToken: 'my-session-token' },
     });
 
-    expect(update).toHaveBeenCalledTimes(1);
-    const arg = update.mock.calls[0][0] as { data: Record<string, unknown> };
+    const slides = update.mock.calls
+      .map(([args]) => args as { data: Record<string, unknown> })
+      .filter((args) => args.data.tokenGeneration === undefined);
+    expect(slides).toHaveLength(1);
+    const [arg] = slides;
     expect(arg.data.expiresAt).toBeInstanceOf(Date);
     expect(arg.data.lastActivityAt).toBeInstanceOf(Date);
     expect(arg.data.lastActiveAt).toBeUndefined();
@@ -703,7 +725,7 @@ describe('POST /refresh — deux sessions, une révoquée (#4264, critère 5)', 
 
     await app.inject({ method: 'POST', url: '/refresh', payload: { token: 'jwt' } });
 
-    expect(authService.generateToken).toHaveBeenCalledWith(expect.anything(), SID_COURANTE);
+    expect(authService.generateToken).toHaveBeenCalledWith(expect.anything(), SID_COURANTE, expect.any(Number));
     await app.close();
   });
 });
@@ -739,7 +761,9 @@ describe('POST /refresh — renouveler adopte une session prouvée par un lien (
 
     await app.inject({ method: 'POST', url: '/refresh', payload: { token: 'jwt' } });
 
-    expect(updateMany).not.toHaveBeenCalled();
+    expect(
+      updateMany.mock.calls.filter(([args]) => (args as { data: Record<string, unknown> }).data.tokenGeneration === undefined)
+    ).toEqual([]);
     await app.close();
   });
 });
@@ -781,6 +805,34 @@ describe('POST /resend-verification — already verified', () => {
       payload: { email: 'alice@test.com' },
     });
     expect(res.statusCode).toBe(400);
+    await app.close();
+  });
+});
+
+describe('POST /resend-verification — journal sans adresse en clair (#16049)', () => {
+  it('ne journalise pas l’adresse demandée', async () => {
+    journal.length = 0;
+    const app = await buildApp();
+    await app.inject({
+      method: 'POST',
+      url: '/resend-verification',
+      payload: { email: 'alice.martin@exemple.com' },
+    });
+    expect(journal.length).toBeGreaterThan(0);
+    expect(journalText()).not.toContain('alice.martin');
+    expect(journalText()).not.toContain('exemple.com');
+    await app.close();
+  });
+});
+
+describe('POST /send-phone-code et /verify-phone — journal sans numéro en clair (#16049)', () => {
+  it('ne journalise pas le numéro', async () => {
+    journal.length = 0;
+    const app = await buildApp();
+    await app.inject({ method: 'POST', url: '/send-phone-code', payload: { phoneNumber: '+33612345678' } });
+    await app.inject({ method: 'POST', url: '/verify-phone', payload: { phoneNumber: '+33612345678', code: '123456' } });
+    expect(journal.length).toBeGreaterThan(0);
+    expect(journalText()).not.toContain('612345');
     await app.close();
   });
 });

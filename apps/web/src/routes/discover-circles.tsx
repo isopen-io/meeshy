@@ -4,26 +4,36 @@ import { RELATION_SERVER_EVENTS } from '@meeshy/shared/types/socketio-events/rel
 import { useEffect, useMemo, useState } from 'react';
 
 import { apiDeps } from '@/lib/api/deps';
+import { cleanContactName } from '@/lib/api/contact-name';
+import type { FriendActionOutcome } from '@/lib/api/friend-actions';
 import type { FriendRequestRecord, PersonSummary } from '@/lib/api/friend-requests';
 import { FRIENDS_QUERY_PREFIX } from '@/lib/api/friends-keys';
 import { publicProfileQueryOptions, type PublicProfileView } from '@/lib/api/public-profile';
 import { appQueryClient } from '@/lib/api/query-client';
 import { relationLinksQueryOptions, type RelationLink } from '@/lib/api/relations';
+import { profileNameOf, shownNameOf } from '@/lib/discover/view';
 import { translateCircles } from '@/lib/i18n-circles-catalog';
 import { useCirclesCatalog } from '@/lib/use-circles-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { circleSections, listedLinks, pendingRaiseOf, raiseRequests } from '@/lib/relations/circles';
 import { coldStateOf } from '@/lib/view/cold-state';
-import { Glyph } from '@/components/glyph';
+import { ExitPresence } from '@/lib/view/exit-presence';
+import { ContactRenameDialog } from '@/components/contact-rename-dialog';
+import { Glyph, GlyphSvg } from '@/components/glyph';
+import { SETTINGS_GLYPHS } from '@/components/glyphs-settings';
+import { InfoAlone } from '@/components/info-hint';
+import { FEED_GLYPHS } from '@/components/glyphs-feed';
 import {
   CircleLinkRow,
   CircleLinkSheet,
-  CircleRequestRow,
+  CircleRequestsSection,
   CircleSectionHeader,
   CirclesErrorBanner,
-  type CircleRequestHandlers,
 } from '@/routes/discover-circles-parts';
 import { DiscoverEmpty, DiscoverError, DiscoverOfflineNotice, DiscoverSkeleton } from '@/routes/discover-parts';
+import { raiseCaption } from '@/routes/discover-raise-caption';
+import { FriendRequestRow, type RequestRowHandlers } from '@/routes/friend-request-row';
+import { Link } from '@/routes/route-table';
 
 /**
  * **« MES CERCLES »** (#13938) — l'onglet « Cercles » de Découvrir, miroir de
@@ -35,7 +45,7 @@ import { DiscoverEmpty, DiscoverError, DiscoverOfflineNotice, DiscoverSkeleton }
  *   peint au premier rendu ; le squelette n'existe que sur cache vide. Un échec
  *   ou un hors-ligne sur cache non vide se dit au-dessus, la liste reste.
  * - **Une source par fait** : les demandes de montée sont une PROJECTION des
- *   paniers que l'onglet « Demandes » lit déjà ; le cran en attente se lit dans
+ *   paniers que la section « À répondre » lit déjà ; le cran en attente se lit dans
  *   le panier des envoyées, où le geste optimiste l'écrit au tap
  *   (`performSendRequest`).
  * - **Les noms** : `GET /relations` n'en sert aucun (RG-07). Le panier des
@@ -102,27 +112,43 @@ export type CirclesPanelProps = {
   readonly received: readonly FriendRequestRecord[];
   readonly sent: readonly FriendRequestRecord[];
   readonly accepted: readonly FriendRequestRecord[];
-  readonly requestHandlers: CircleRequestHandlers;
+  readonly requestHandlers: RequestRowHandlers;
   readonly onRaise: (person: PersonSummary, target: RelationRequestLevel) => void;
   readonly onFindContacts: () => void;
+  /** Le nom que je donne à quelqu'un (#21417) : un texte le change, `null` le vide. */
+  readonly onRename: (userId: string, name: string | null) => Promise<FriendActionOutcome>;
 };
 
 export function CirclesPanel(props: CirclesPanelProps) {
-  const { language, enabled, online, now, received, sent, accepted, requestHandlers, onRaise, onFindContacts } = props;
+  const { language, enabled, online, now, received, sent, accepted, requestHandlers, onRaise, onFindContacts, onRename } = props;
   const catalogReady = useCirclesCatalog(language);
   const query = useQuery({ ...relationLinksQueryOptions(apiDeps), enabled }, appQueryClient);
   useLevelRaisedLive(enabled);
   const links = useMemo(() => listedLinks(query.data ?? []), [query.data]);
   const rows = useMemo(() => [...accepted, ...received, ...sent], [accepted, received, sent]);
   const people = useCirclePeople({ ids: useMemo(() => links.map((link) => link.userId), [links]), rows, enabled });
-  const nameOf = (userId: string): string | null => {
-    const person = people.get(userId);
-    return person === undefined ? null : (person.displayName ?? person.username);
-  };
+  const nameOf = (userId: string): string | null => shownNameOf(people.get(userId) ?? null);
   const sections = circleSections(links, nameOf);
   const raises = raiseRequests({ links, received, sent });
   const [opened, setOpened] = useState<RelationLink | null>(null);
+  const [renaming, setRenaming] = useState(false);
+  const [renameNotice, setRenameNotice] = useState<string | null>(null);
   const personOf = (userId: string): PersonSummary | null => people.get(userId) ?? null;
+  const openedPerson = opened === null ? null : personOf(opened.userId);
+  const renamable = openedPerson !== null && openedPerson.contactName !== undefined;
+  const closeSheet = (): void => {
+    setOpened(null);
+    setRenaming(false);
+    setRenameNotice(null);
+  };
+  const saveName = (userId: string, name: string | null): void => {
+    setRenaming(false);
+    setRenameNotice(null);
+    if (name === cleanContactName(shownNameOf(openedPerson))) return;
+    void onRename(userId, name).then((outcome) => {
+      if (outcome !== 'done') setRenameNotice(translateCircles(language, outcome === 'offline' ? 'circles.rename.offline' : 'circles.rename.failed'));
+    });
+  };
   const raise = (link: RelationLink, target: RelationRequestLevel): void =>
     onRaise(personOf(link.userId) ?? { id: link.userId, username: '', displayName: null, avatar: null }, target);
 
@@ -140,14 +166,20 @@ export function CirclesPanel(props: CirclesPanelProps) {
           data="circles"
           glyph={<Glyph name="users" size={44} />}
           title={translateCircles(language, 'circles.empty.title')}
-          subtitle={translateCircles(language, 'circles.empty.subtitle')}
-        />
+        >
+          <p data-circles-empty-intro className="text-caption" style={{ color: 'var(--color-ios-ink-2)' }}>
+            {translateCircles(language, 'circles.intro')}
+          </p>
+          <InfoAlone
+            hint={{ label: translateCircles(language, 'circles.empty.question'), text: translateCircles(language, 'circles.empty.subtitle'), glyph: SETTINGS_GLYPHS.info }}
+          />
+        </DiscoverEmpty>
         <div className="flex justify-center pb-10">
           <button
             type="button"
             data-circles-find
             onClick={onFindContacts}
-            className="grid place-items-center rounded-chip px-5 text-body font-semibold text-ios-on-brand focus-visible:outline-2 focus-visible:outline-offset-2"
+            className="btn-press grid place-items-center rounded-chip px-5 text-body font-semibold text-ios-on-brand focus-visible:outline-2 focus-visible:outline-offset-2"
             style={{ minHeight: 44, backgroundColor: 'var(--ios-indigo-600)', outlineColor: 'var(--color-ios-brand)' }}
           >
             {translateCircles(language, 'circles.empty.action')}
@@ -161,21 +193,37 @@ export function CirclesPanel(props: CirclesPanelProps) {
   return (
     <section data-circles className="flex flex-col pb-8">
       {query.isError ? <CirclesErrorBanner language={language} onRetry={() => void query.refetch()} /> : online ? null : <DiscoverOfflineNotice language={language} cold={false} />}
-      {hasRaises ? (
-        <>
-          <h2 className="px-5 pt-4 pb-1.5 text-body font-bold" style={{ color: 'var(--color-ios-ink)' }}>
-            {translateCircles(language, 'circles.section.requests')}
-          </h2>
-          <ul data-circle-requests className="flex flex-col">
-            {raises.incoming.map((request) => (
-              <CircleRequestRow key={request.id} language={language} request={request} direction="incoming" person={request.sender ?? personOf(request.senderId)} handlers={requestHandlers} />
-            ))}
-            {raises.outgoing.map((request) => (
-              <CircleRequestRow key={request.id} language={language} request={request} direction="outgoing" person={request.receiver ?? personOf(request.receiverId)} handlers={requestHandlers} />
-            ))}
-          </ul>
-        </>
-      ) : null}
+      <p data-circles-intro className="px-5 pt-3 text-caption" style={{ color: 'var(--color-ios-ink-2)' }}>
+        {translateCircles(language, 'circles.intro')}
+      </p>
+      <Link
+        to="sharedLocations"
+        data-circles-positions
+        className="btn-press mx-5 mt-3 flex min-h-[44px] items-center gap-3 rounded-card px-4 text-body font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
+        style={{ backgroundColor: 'var(--color-panel)', color: 'var(--color-ios-ink)', border: '1px solid var(--color-border)', outlineColor: 'var(--color-ios-brand)' }}
+      >
+        <span aria-hidden="true" style={{ color: 'var(--color-ios-brand)' }}>
+          <GlyphSvg glyph={FEED_GLYPHS.mapPin} size={18} />
+        </span>
+        <span className="min-w-0 flex-1 truncate">{translateCircles(language, 'positions.title')}</span>
+        <GlyphSvg glyph={FEED_GLYPHS.caretRight} size={14} className="rtl:-scale-x-100" />
+      </Link>
+      <ExitPresence scope="circle-requests">
+        {hasRaises ? (
+          <CircleRequestsSection key="requests" title={translateCircles(language, 'circles.section.requests')}>
+            <ExitPresence scope="circle-requests">
+              {[
+                ...raises.incoming.map((request) => (
+                  <FriendRequestRow key={request.id} language={language} request={request} person={request.sender ?? personOf(request.senderId)} bucket="received" now={now} caption={raiseCaption(language, request, 'incoming')} handlers={requestHandlers} />
+                )),
+                ...raises.outgoing.map((request) => (
+                  <FriendRequestRow key={request.id} language={language} request={request} person={request.receiver ?? personOf(request.receiverId)} bucket="sent" now={now} caption={raiseCaption(language, request, 'outgoing')} handlers={requestHandlers} />
+                )),
+              ]}
+            </ExitPresence>
+          </CircleRequestsSection>
+        ) : null}
+      </ExitPresence>
       {sections.map((section) => (
         <div key={section.level}>
           <CircleSectionHeader language={language} level={section.level} count={section.links.length} />
@@ -195,7 +243,26 @@ export function CirclesPanel(props: CirclesPanelProps) {
           </ul>
         </div>
       ))}
-      {opened === null ? null : <CircleLinkSheet language={language} link={opened} person={personOf(opened.userId)} now={now} onClose={() => setOpened(null)} />}
+      {opened === null ? null : (
+        <CircleLinkSheet
+          language={language}
+          link={opened}
+          person={openedPerson}
+          now={now}
+          onClose={closeSheet}
+          onRename={renamable ? () => setRenaming(true) : null}
+          renameNotice={renameNotice}
+        />
+      )}
+      {opened === null || !renaming ? null : (
+        <ContactRenameDialog
+          language={language}
+          shownName={shownNameOf(openedPerson) ?? ''}
+          profileName={profileNameOf(openedPerson)}
+          onSave={(name) => saveName(opened.userId, name)}
+          onCancel={() => setRenaming(false)}
+        />
+      )}
     </section>
   );
 }

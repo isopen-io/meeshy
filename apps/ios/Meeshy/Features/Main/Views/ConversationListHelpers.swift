@@ -17,17 +17,21 @@ struct SectionHeaderView: View {
     let onToggle: () -> Void
 
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
     @State private var isTapped = false
+    @State private var delayed = DelayedActions()
 
     private var isDark: Bool { colorScheme == .dark }
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
 
     var body: some View {
         Button(action: {
-            withAnimation(.spring(response: 0.25, dampingFraction: 0.6)) {
+            meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                 isTapped = true
             }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-                withAnimation(.spring(response: 0.25, dampingFraction: 0.6)) {
+            delayed.run(after: .milliseconds(150)) {
+                meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                     isTapped = false
                 }
             }
@@ -41,7 +45,7 @@ struct SectionHeaderView: View {
                         .fill(Color(hex: section.color).opacity(isExpanded ? 0.15 : 0))
                         .frame(width: MeeshyControlSize.large, height: MeeshyControlSize.large)
                         .blur(radius: 4)
-                        .animation(.easeInOut(duration: 0.4), value: isExpanded)
+                        .meeshyMotion(.morph, value: isExpanded)
 
                     Circle()
                         .fill(Color(hex: section.color).opacity(isDropTarget ? 0.5 : (isDark ? 0.25 : 0.18)))
@@ -50,7 +54,7 @@ struct SectionHeaderView: View {
 
                     Image(systemName: section.icon)
                         .font(.subheadline.weight(.semibold))
-                        .foregroundColor(Color(hex: section.color))
+                        .foregroundStyle(Color(hex: section.color))
                         .scaleEffect(isTapped ? 1.15 : 1.0)
                 }
 
@@ -62,7 +66,7 @@ struct SectionHeaderView: View {
                 // Count badge
                 Text("\(count)")
                     .font(.caption.weight(.bold))
-                    .foregroundColor(Color(hex: section.color))
+                    .foregroundStyle(Color(hex: section.color))
                     .padding(.horizontal, MeeshySpacing.sm)
                     .padding(.vertical, MeeshySpacing.xxs)
                     .background(
@@ -77,8 +81,8 @@ struct SectionHeaderView: View {
                 if isDropTarget {
                     Image(systemName: "plus.circle.fill")
                         .font(.title3.weight(.semibold))
-                        .foregroundColor(Color(hex: section.color))
-                        .transition(.scale.combined(with: .opacity))
+                        .foregroundStyle(Color(hex: section.color))
+                        .meeshyPopTransition()
                 }
 
                 // #8694 — repliée, la pastille de non-lus à côté du chevron.
@@ -91,10 +95,10 @@ struct SectionHeaderView: View {
                 // Expand/collapse chevron with rotation animation
                 Image(systemName: "chevron.forward")
                     .font(.footnote.weight(.semibold))
-                    .foregroundColor(Color(hex: section.color))
+                    .foregroundStyle(Color(hex: section.color))
                     .opacity(isDropTarget ? 0.5 : 1)
                     .rotationEffect(.degrees(isExpanded ? 90 : 0))
-                    .animation(.easeOut(duration: 0.2), value: isExpanded)
+                    .meeshyMotion(.rise, value: isExpanded)
             }
             .padding(.vertical, MeeshySpacing.smPlus)
             .padding(.horizontal, MeeshySpacing.md)
@@ -107,12 +111,12 @@ struct SectionHeaderView: View {
                                 isDropTarget ? Color(hex: section.color).opacity(MeeshyOpacity.strong) : Color.clear,
                                 lineWidth: 2
                             )
-                            .animation(.easeInOut(duration: 0.3), value: isDropTarget)
+                            .meeshyMotion(.rise, value: isDropTarget)
                     )
             )
             .contentShape(Rectangle())
-            .animation(.easeOut(duration: 0.2), value: isDropTarget)
-            .animation(.easeOut(duration: 0.2), value: isExpanded)
+            .meeshyMotion(.rise, value: isDropTarget)
+            .meeshyMotion(.rise, value: isExpanded)
         }
         .buttonStyle(PlainButtonStyle())
         .accessibilityValue(SectionFoldedUnread.accessibilityValue(isExpanded: isExpanded, foldedUnread: foldedUnread))
@@ -145,6 +149,13 @@ struct ConversationPreviewView: View {
     var onSearch: (() -> Void)? = nil
     var onInfo: (() -> Void)? = nil
     var onProfileInfo: (() -> Void)? = nil
+    /// L'aperçu d'appui long (#17242) : la carte ne montre que ses messages,
+    /// SANS en-tête (directive porteur, #17242). Ils se mettent en page sur
+    /// la hauteur de REPOS de la carte, et la hauteur courante ne fait que les
+    /// découper par le haut — les plus récents restent visibles, rien ne se
+    /// remet en page pendant le geste. `nil` ⇒ la carte bornée du menu natif,
+    /// en-tête compris.
+    var peekHeights: ConversationPeekCardHeights? = nil
 
     @Environment(\.colorScheme) private var colorScheme
     /// La largeur que la carte occupe vraiment : les bulles s'y mesurent.
@@ -167,13 +178,16 @@ struct ConversationPreviewView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            header
-                .padding(MeeshySpacing.mdPlus)
-                .background(headerBackground)
+            // L'aperçu d'appui long ne montre que le CONTENU (directive porteur,
+            // #17242) : on sait déjà quelle conversation on presse.
+            if peekHeights == nil {
+                header
+                    .padding(MeeshySpacing.mdPlus)
+                    .background(headerBackground)
+            }
 
-            recentMessagesSection
-            .frame(minHeight: 120, maxHeight: 300)
-            .background(previewBackground)
+            sizedRecentMessages
+                .background(previewBackground)
         }
         // Largeur pilotée par le call site (overlay) — source de vérité unique.
         // La carte remplit la largeur proposée ; le conteneur la fixe à 340.
@@ -182,19 +196,29 @@ struct ConversationPreviewView: View {
             guard width > 0 else { return }
             cardWidth = width
         }
-        .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.xl))
-        .overlay(
-            RoundedRectangle(cornerRadius: MeeshyRadius.xl)
-                .stroke(
-                    LinearGradient(
-                        colors: [Color(hex: accentColor).opacity(MeeshyOpacity.strong), Color(hex: secondaryColor).opacity(MeeshyOpacity.medium)],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    ),
-                    lineWidth: 1
-                )
-        )
-        .shadow(color: Color(hex: accentColor).opacity(MeeshyOpacity.medium), radius: 20, y: 10)
+        // Dans l'aperçu d'appui long, la carte qui naît de la rangée porte
+        // seule le contour, l'ombre et la découpe (`ConversationPreviewMorphFrame`) :
+        // les dessiner aussi ici ferait une carte dans la carte, de largeurs
+        // différentes pendant toute la naissance.
+        .modifier(ConversationPreviewCardChrome(isEnabled: peekHeights == nil,
+                                                accent: Color(hex: accentColor), secondary: Color(hex: secondaryColor)))
+    }
+
+    @ViewBuilder
+    private var sizedRecentMessages: some View {
+        if let peekHeights {
+            recentMessagesSection
+                .frame(height: max(0, peekHeights.rest))
+                .frame(height: max(0, peekHeights.current), alignment: .bottom)
+                .clipped()
+                // Rien de visible ne nomme la conversation : VoiceOver, lui, la nomme.
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel(Text(conversation.displayName))
+                .accessibilityIdentifier("conversation.peek.card")
+        } else {
+            recentMessagesSection
+                .frame(minHeight: 120, maxHeight: 300)
+        }
     }
 
     // MARK: - Header (avatar, titre, indicateurs, actions)
@@ -458,7 +482,7 @@ struct ConversationPreviewView: View {
         Button(action: action) {
             headerGlassButtonLabel(icon: icon, targetSize: targetSize)
         }
-        .buttonStyle(PlainButtonStyle())
+        .buttonStyle(MeeshyGlassPressStyle())
         .accessibilityLabel(Text(label))
     }
 
@@ -468,9 +492,9 @@ struct ConversationPreviewView: View {
     private func headerGlassButtonLabel(icon: String, targetSize: CGFloat) -> some View {
         Image(systemName: icon)
             .font(.footnote.weight(.semibold))
-            .foregroundColor(.white)
+            .foregroundStyle(Color.white)
             .frame(width: MeeshyControlSize.compact, height: MeeshyControlSize.compact)
-            .adaptiveGlass(in: Circle(), tint: Color(hex: accentColor).opacity(MeeshyOpacity.medium))
+            .meeshyGlass(in: Circle(), tint: Color(hex: accentColor).opacity(MeeshyOpacity.medium), isInteractive: true)
             .frame(width: targetSize, height: ConversationPreviewRenderer.headerTargetSize)
             .contentShape(Rectangle())
     }
@@ -504,7 +528,6 @@ struct ConversationPreviewView: View {
 struct ThemedCommunityCard: View, Equatable {
     let community: Community
     var action: (() -> Void)? = nil
-    @State private var isPressed = false
     @State private var displayColor: String
 
     init(community: Community, action: (() -> Void)? = nil) {
@@ -519,7 +542,25 @@ struct ThemedCommunityCard: View, Equatable {
         lhs.community == rhs.community
     }
 
+    /// Un vrai bouton (#21692) : l'appui répond par le style du kit, et l'action
+    /// part au toucher, sans les 150 ms d'attente d'avant.
     var body: some View {
+        Button {
+            action?()
+        } label: {
+            card
+        }
+        .buttonStyle(PressableButtonStyle())
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(
+            "\(community.name), "
+            + MembersCountLabel.text(community.memberCount) + ", "
+            + "\(community.conversationCount) " + String(localized: "tab.conversations", defaultValue: "Conversations")
+        )
+        .accessibilityAction { action?() }
+    }
+
+    private var card: some View {
         ZStack(alignment: .bottomLeading) {
             // Banner image — full-bleed. Falls back to the community's
             // derived accent colour gradient when no banner is set.
@@ -541,34 +582,14 @@ struct ThemedCommunityCard: View, Equatable {
             // libellé d'accessibilité.
             Text(community.name)
                 .font(MeeshyFont.relative(CommunityCardMetrics.nameSize, weight: .bold))
-                .foregroundColor(.white)
+                .foregroundStyle(Color.white)
                 .lineLimit(2)
                 .minimumScaleFactor(0.85)
                 .padding(CommunityCardMetrics.padding)
         }
         .frame(width: CommunityCardMetrics.width, height: CommunityCardMetrics.height)
         .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.sm))
-        .scaleEffect(isPressed ? 0.95 : 1)
         .contentShape(Rectangle())
-        .onTapGesture {
-            withAnimation(.spring(response: 0.2, dampingFraction: 0.6)) {
-                isPressed = true
-            }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-                withAnimation(.spring(response: 0.2, dampingFraction: 0.6)) {
-                    isPressed = false
-                }
-                action?()
-            }
-            HapticFeedback.light()
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(
-            "\(community.name), "
-            + MembersCountLabel.text(community.memberCount) + ", "
-            + "\(community.conversationCount) " + String(localized: "tab.conversations", defaultValue: "Conversations")
-        )
-        .accessibilityAddTraits(.isButton)
     }
 }
 
@@ -604,14 +625,17 @@ struct ThemedFilterChip: View {
 
     var body: some View {
         Button(action: {
-            HapticFeedback.light()
             action()
         }) {
             Text(title)
                 .font(font)
-                .foregroundColor(isSelected ? .white : Color(hex: color))
+                .foregroundStyle(isSelected ? Color.white : Color(hex: color))
                 .padding(.horizontal, horizontalPadding)
                 .padding(.vertical, verticalPadding)
+                // Puce compacte (~22 pt) : sa zone de toucher s'étend dans le retrait de la rangée et la moitié de
+                // l'écart aux voisines, jamais sur le rail de stories ni sur la première rangée (#21692).
+                .meeshyTouchMargin(horizontal: isCompact ? MeeshyFilterChipTouch.horizontal : 0,
+                                   vertical: isCompact ? MeeshyFilterChipTouch.vertical : 0)
                 .background(
                     Capsule()
                         .fill(
@@ -631,10 +655,17 @@ struct ThemedFilterChip: View {
         // Plus d'agrandissement : la composition peut poser plusieurs chips à
         // la fois, et autant de voisines gonflées feraient sauter la rangée.
         // Le mat et l'épaisseur portent seuls l'état.
-        .animation(.easeOut(duration: 0.2), value: isSelected)
+        .meeshyMotion(.rise, value: isSelected)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .accessibilityHint(ConversationFilterComposition.accessibilityHint(isSelected: isSelected))
     }
+}
+
+/// La marge de toucher de la puce compacte : bornée par le retrait vertical de la rangée (`xsPlus`) et la moitié de
+/// son espacement (`sm`).
+nonisolated enum MeeshyFilterChipTouch {
+    static let vertical = MeeshyTapTarget.margin(forVisualSide: 22, room: MeeshySpacing.xsPlus)
+    static let horizontal = MeeshyTapTarget.margin(forVisualSide: 22, room: MeeshySpacing.sm / 2)
 }
 
 // MARK: - Tag Chip Component
@@ -645,7 +676,7 @@ struct TagChip: View {
     var body: some View {
         Text(tag.name)
             .font(.caption2.weight(.semibold))
-            .foregroundColor(Color(hex: tag.color))
+            .foregroundStyle(Color(hex: tag.color))
             .padding(.horizontal, MeeshySpacing.sm)
             .padding(.vertical, MeeshySpacing.xxs)
             .background(
@@ -659,3 +690,43 @@ struct TagChip: View {
     }
 }
 
+
+/// Le décor de la carte d'aperçu : découpe, contour en dégradé de l'accent et
+/// ombre portée. L'aperçu d'appui long le laisse au cadre qui le porte.
+struct ConversationPreviewCardChrome: ViewModifier {
+    let isEnabled: Bool
+    let accent: Color
+    let secondary: Color
+
+    func body(content: Content) -> some View {
+        if isEnabled {
+            content
+                .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.xl))
+                .overlay(ConversationPreviewMorphEdge(cornerRadius: MeeshyRadius.xl, accent: accent, secondary: secondary))
+                .shadow(color: accent.opacity(MeeshyOpacity.medium), radius: 20, y: 10)
+        } else {
+            content
+        }
+    }
+}
+
+/// Le contour de la carte d'aperçu, le même pour la carte posée et pour celle
+/// qui naît de la rangée.
+struct ConversationPreviewMorphEdge: View {
+    let cornerRadius: CGFloat
+    let accent: Color
+    let secondary: Color
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: cornerRadius)
+            .stroke(
+                LinearGradient(
+                    colors: [accent.opacity(MeeshyOpacity.strong), secondary.opacity(MeeshyOpacity.medium)],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                ),
+                lineWidth: 1
+            )
+            .allowsHitTesting(false)
+    }
+}

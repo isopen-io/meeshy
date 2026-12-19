@@ -24,7 +24,7 @@ struct MessageReactionsDetailView: View {
 
     var body: some View {
         VStack(spacing: MeeshySpacing.md) {
-            // Ajouter une réaction (req 2026-07-24 : « Réactions » = voir + ajouter).
+            // Ajouter une réaction.
             // Bande rapide partagée (mêmes emojis que la pastille de l'appui long).
             if let onReact {
                 EmojiReactionPicker(
@@ -34,7 +34,6 @@ struct MessageReactionsDetailView: View {
                     onReact: { emoji in
                         EmojiUsageTracker.recordUsage(emoji: emoji)
                         onReact(emoji)
-                        HapticFeedback.light()
                     },
                     onExpandFullPicker: { showFullEmojiPicker = true }
                 )
@@ -119,14 +118,13 @@ struct MessageReactionsDetailView: View {
     private func reactionFilterCapsule(label: String, count: Int, isSelected: Bool, action: @escaping () -> Void) -> some View {
         Button {
             withAnimation(.easeInOut(duration: 0.2)) { action() }
-            HapticFeedback.light()
         } label: {
             HStack(spacing: MeeshySpacing.xs) {
                 Text(label)
                     .font(.subheadline.weight(.medium))
                 Text("\(count)")
                     .font(.caption.weight(.semibold))
-                    .foregroundColor(isSelected ? Color(hex: contactColor) : theme.textMuted)
+                    .foregroundStyle(isSelected ? Color(hex: contactColor) : theme.textMuted)
             }
             .padding(.horizontal, MeeshySpacing.md)
             .padding(.vertical, MeeshySpacing.xsPlus)
@@ -153,13 +151,14 @@ struct MessageReactionsDetailView: View {
 
     private func reactionUserRow(_ item: ReactionUserItem) -> some View {
         HStack(spacing: MeeshySpacing.smPlus) {
-            LivePresence { MeeshyAvatar(
+            MeeshyKnownIdentity(item.userId) { ring in LivePresence { MeeshyAvatar(
                 name: item.username,
                 context: .userListItem,
                 accentColor: contactColor,
                 avatarURL: item.avatar,
-                presenceState: PresenceManager.shared.presenceState(for: item.userId)
-            ) }
+                presenceState: PresenceManager.shared.presenceState(for: item.userId),
+                ring: ring
+            ) } }
             // Avatar duplicates the username text below — hide it so the
             // combined row reads once (name, emoji, when) instead of twice.
             .accessibilityHidden(true)
@@ -189,7 +188,7 @@ struct MessageReactionsDetailView: View {
     private var emptyReactionsView: some View {
         VStack(spacing: MeeshySpacing.sm) {
             Image(systemName: "face.smiling")
-                .font(.system(size: MeeshyIconSize.xxxl, weight: .light)) // decorative empty-state glyph (parity with MessageViewsDetailView)
+                .meeshyScaledFont(MeeshyIconSize.xxxl, weight: .light)
                 .foregroundStyle(theme.textMuted.opacity(0.4))
                 .accessibilityHidden(true)
             Text(String(localized: "message-detail.reactions.empty", defaultValue: "Aucune réaction", bundle: .main))

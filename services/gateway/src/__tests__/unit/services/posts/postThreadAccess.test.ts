@@ -24,6 +24,8 @@ import {
   canUserInteractWithPost,
 } from '../../../../services/posts/postVisibility';
 import { doUsersShareDirectConversation } from '../../../../services/posts/directContactVisibility';
+import { noBlockUserDelegate } from '../../../helpers/separation-double';
+import { usableAccountsFindMany } from '../../../helpers/usable-accounts';
 
 const AUTHOR = 'u-author';
 const VIEWER = 'u-viewer';
@@ -55,6 +57,13 @@ function makePrisma(opts: {
       findFirst: jest.fn<any>().mockResolvedValue(opts.comment ?? null),
     },
     userRelation: { findUnique: jest.fn<any>().mockResolvedValue(null), findMany: jest.fn<any>().mockResolvedValue([]) },
+    /* Les DEUX lectures sous UNE clé : écrites en deux clés `user`, la seconde
+       écrase la première en silence (#20679 perdrait sa réponse). La séparation
+       par blocage (#20717) est la SEULE lecture de la garde qui soit FERMÉE sur
+       l'échec — son délégué manquant ne lève pas, il rend « accès refusé », soit
+       exactement le verdict que ce double voulait rendre visible. Ce monde-ci ne
+       porte aucun blocage. */
+    user: { ...noBlockUserDelegate(), findMany: usableAccountsFindMany() },
     friendRequest: {
       findFirst: jest.fn<any>().mockResolvedValue(opts.friends ? { id: 'fr-1' } : null),
     },

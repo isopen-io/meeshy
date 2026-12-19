@@ -3,7 +3,8 @@ import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { useStore } from 'zustand/react';
 
 import { ListHeader } from '@/components/list-header';
-import { GlobalSearchOverlay, ListMessageSearchMount } from '@/components/list-search-mounts';
+import { GlobalSearchOverlay, ListMessageSearchMount, messagesSectionShows, type MessageSearchReport } from '@/components/list-search-mounts';
+import { ListSearchBar } from '@/components/list-search-bar';
 import { SearchCommunitiesBand } from '@/components/search-communities-band';
 import { StoryRail } from '@/components/story-rail';
 import { Glyph } from '@/components/glyph';
@@ -18,10 +19,13 @@ import { useSpeaksAsGuest } from '@/lib/view/guest-focus';
 import { LensPaginationFooter } from '@/components/lens-pagination-footer';
 import { carriedRowCount, LensVirtualSections } from '@/components/lens-virtual-sections';
 import { LensSkeletonRows } from '@/components/lens-skeleton';
+import { ListError, ListFilterEmpty } from '@/components/list-states';
+import { listBodyState } from '@/lib/view/list-body-state';
 import { PullIndicator } from '@/components/pull-indicator';
 import { useListReorderFlip, useScene } from '@/lib/lens/scene';
 import { useListDepartures } from '@/lib/view/list-departures';
-import { PINNED_RAIL_RELEASE_RATIO, PINNED_RAIL_REVEAL_RATIO } from '@/lib/lens/pinned-rail';
+import { PINNED_BAND_INSET } from '@/lib/lens/pinned-rail';
+import { usePinnedRail } from '@/lib/view/use-pinned-rail';
 import { loadMoreRootMargin, paginationStateOf, showsAllLoadedHint } from '@/lib/lens/pagination';
 import { publicWebOrigin } from '@/lib/links/public-origin';
 import { apiDeps } from '@/lib/api/deps';
@@ -43,18 +47,17 @@ import { blockTargetOf } from '@/lib/api/conversation-block-target';
 import { appQueryClient } from '@/lib/api/query-client';
 import { rowBlockAction, rowPreferenceAction } from '@/lib/api/row-intents';
 import type { RowDetailsFocus, RowIntent } from '@/lib/view/row-actions';
-import { applyFilter, emptinessOf, filterLabel, LIST_FILTERS, NEUTRAL_SELECTION, orderConversations, selectionLabel, toggleFilter, type ListSelection } from '@/lib/lens/filters';
-import { memoriserLienParLecteur, partagerInvitationParrainee, retourInvitationParrainee } from '@/lib/view/invitation';
+import { applyFilter, emptinessOf, NEUTRAL_SELECTION, orderConversations, selectionLabel, toggleFilter, type ListSelection } from '@/lib/lens/filters';
 import { authorStoryRing } from '@/lib/view/author-story-ring';
 import { useStoryRailProps } from '@/lib/view/use-story-rail';
-import { QuickActions, type QuickAction } from '@/components/quick-actions';
+import { ListFilterChips } from '@/components/list-filter-chips';
+import { QuickActions } from '@/components/quick-actions';
+import { actionsDeDemarrage } from '@/routes/conversations-start-actions';
 import { resolveLensSections } from '@/lib/lens/sections';
 import { useSectionFolds } from '@/lib/view/use-section-folds';
 import { pinWorldWide } from '@/lib/lens/world-pin';
 import { useOnline } from '@/lib/net/online';
-import { navigate } from '@/lib/router';
 import { useLoadMoreSentinel } from '@/lib/view/use-load-more-sentinel';
-import { useOutOfView } from '@/lib/view/use-out-of-view';
 import { useScrollportMemory } from '@/lib/view/use-scrollport-memory';
 import { searchBarHidden, searchCommunitiesShown, useSearchBarScrolledAway } from '@/lib/view/search-bar-reveal';
 import { usePrefersReducedMotion } from '@/lib/lottie/use-reduced-motion';
@@ -66,7 +69,7 @@ import { useReaderLanguages } from '@/lib/view/use-reader';
 import { useMinute } from '@/lib/view/use-minute';
 import { rowMenuText } from '@/lib/i18n-row-menu-catalog';
 import { translate } from '@/lib/i18n-catalog';
-import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
+import { currentInterfaceLanguage } from '@/lib/interface-language';
 
 /**
  * L'ECRAN DE LISTE.
@@ -126,139 +129,24 @@ import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interfac
 /** Référence STABLE — un `[]` littéral par rendu changerait l'identité de
  * `conversations` à chaque image et défairait les mémos qui en dépendent. */
 const EMPTY_CONVERSATIONS: readonly Conversation[] = [];
+/** Tirer la liste rappelle aussi le bandeau du joueur (#17366), chargé à la demande : la coquille n'en porte rien. */
+const recallTheBanner = (): void => void import('@/lib/view/player-banner-recall').then((m) => m.recallPlayerBanner());
+const pullTheList = (): Promise<void> => {
+  recallTheBanner();
+  return refreshListAction();
+};
 
 /* Renommer et confirmer un blocage (#10593) : chargés au geste. */
 const ConversationRowDialogs = lazy(() => import('@/components/conversation-row-dialogs'));
 
-/**
- * `content-center` ET NON `place-items-center` SEUL (#5650, revue-correction)
- * — `grid flex-1 place-items-center` centre chaque enfant DANS SA RANGÉE, et
- * les rangées implicites se répartissent sur toute la hauteur : à l'écran,
- * l'icône était collée en haut, le titre au tiers, le bouton en bas — quatre
- * éléments éparpillés au lieu d'un bloc. `align-content: center` TASSE les
- * rangées au centre ; `gap-3` redevient l'espacement réel entre elles.
- */
-function ListError({ online, onRetry }: { readonly online: boolean; readonly onRetry: () => void }) {
-  const language = currentInterfaceLanguage();
-  return (
-    <li role="alert" className="grid flex-1 content-center justify-items-center gap-3 px-6 text-center">
-      <span style={{ color: 'var(--color-error)' }}>
-        <Glyph name="warningCircle" size={28} />
-      </span>
-      <p className="text-body font-semibold" style={{ color: 'var(--color-ios-ink)' }}>
-        {translate(language, online ? 'list.error.title' : 'common.offline')}
-      </p>
-      <p className="text-caption" style={{ color: 'var(--color-ios-ink-2)' }}>
-        {/*
-          UNE PHRASE DE PRODUIT, JAMAIS LE MESSAGE DU SERVEUR
-          (revue-correction #5650) — cette ligne rendait `error.message`,
-          c'est-à-dire la CHAÎNE PLATE que la passerelle sert
-          (`sendError`) : « Internal server error », « Unauthorized access
-          to this conversation »… de l'ANGLAIS technique sur le premier
-          écran d'un lecteur francophone, et une fuite d'interne quand la
-          chaîne nomme une contrainte ou une table. iOS ne fait pas
-          autrement : `conversations.error.title` + un sous-titre FIXE
-          (`ConversationListView.swift:1761-1793`), jamais l'erreur brute.
-        */}
-        {translate(language, online ? 'list.error.body' : 'list.error.body.offline')}
-      </p>
-      <button
-        type="button"
-        onClick={onRetry}
-        className="grid place-items-center rounded-chip px-5 text-body font-semibold text-ios-on-brand"
-        style={{ backgroundColor: 'var(--color-ios-brand)', minHeight: 44 }}
-      >
-        {translate(language, 'common.retry')}
-      </button>
-    </li>
-  );
-}
-
-/**
- * **LE LIEN DE PARRAINAGE DU LECTEUR** (#6707) — « Inviter des amis » partage
- * son code, jamais le site nu. Le port est chargé AU GESTE (`import()`) : il
- * décode par `zod`, que cet écran n'atteint par aucun import statique. La
- * mémoire est tenue au niveau du MODULE pour survivre au démontage de l'écran
- * (`Screen key={routeKey}`) : revenir sur la liste ne rouvre pas l'attente.
- */
-const lienDeParrainage = memoriserLienParLecteur(async () => {
-  const { loadShareableReferralLink } = await import('@/lib/api/referral-link');
-  const result = await loadShareableReferralLink({ origin: publicWebOrigin(window.location.origin), now: new Date(), deps: apiDeps });
-  return result.ok ? result.data : null;
-});
-
-/** Lu AU GESTE, jamais capturé au montage : un changement de compte dans
- * l'onglet doit changer le lien partagé. */
-function lecteurCourant(): string | null {
-  const session = sessionStore.getState().session;
-  return session.status === 'authenticated' ? session.user.id : null;
-}
-
-/**
- * **Les portes RÉELLES du démarrage — et elles seules.**
- *
- * iOS en peint NEUF (`ConversationListQuickActions`) : chercher des membres,
- * voir ses contacts, ses affiliations, écrire, story, mood, post, inviter,
- * lien raccourci. Quand cette constante s'est écrite, la v3.1 n'avait de route
- * pour AUCUNE d'entre elles — les porter toutes aurait peint huit contrôles qui
- * mentent, exactement ce que la revue #5559 a dû DÉFAIRE sur l'en-tête de cet
- * écran. Restait celle qui n'a besoin d'aucune route pour AGIR : inviter.
- *
- * **TROIS portes, depuis #6150 — et c'est la règle de sortie que ce
- * doc-comment s'était donnée qui s'applique** : « elles arriveront avec leurs
- * écrans et s'ajouteront ICI — une ligne par porte, impossible à ajouter sans
- * son effet puisque `run` n'est pas optionnel ». `storyCompose` (#6080) et
- * `statusCompose` (#6150) existent ; les DEUX portes que l'état vide promettait
- * sans les montrer (« un message, une story, un mood, un post ») sont donc
- * tenues, et leur `run` NAVIGUE vers une adresse réelle.
- *
- * Les six portes manquantes restent un chantier de parité, pas un oubli. Ni
- * story ni humeur ne prend le rang de HÉROS : iOS les range en tuiles, et le
- * seul héros de la v2 tient un rang TEMPORAIRE faute des trois vrais (voir
- * `inviter`) — le remplir avec un mauvais candidat rendrait cet écart
- * impossible à solder.
- */
-const actionsDeDemarrage = (language: InterfaceLanguage): readonly QuickAction[] => [
-  {
-    key: 'inviter',
-    label: translate(language, 'list.quick.invite'),
-    hint: translate(language, 'list.quick.invite.hint'),
-    glyph: 'linkSimple',
-    // HÉROS, alors qu'iOS range `invite` en TUILE. L'écart est assumé et
-    // TEMPORAIRE : les trois héros d'iOS — chercher des membres, ses contacts,
-    // ses affiliations — n'ont aucune porte sur la v3.1 (#5765). Laisser le
-    // rang vacant montrerait une seule petite tuile à qui démarre, là où la
-    // directive demande un gros bouton. Le jour où les trois héros arrivent,
-    // celui-ci reprend son rang de tuile.
-    hero: true,
-    run: async () =>
-      retourInvitationParrainee(await partagerInvitationParrainee({ chargerLien: () => lienDeParrainage(lecteurCourant()) })),
-  },
-  {
-    key: 'story',
-    label: translate(language, 'list.quick.story'),
-    hint: translate(language, 'list.quick.story.hint'),
-    glyph: 'image',
-    run: () => {
-      navigate('/stories/new');
-      return null;
-    },
-  },
-  {
-    key: 'humeur',
-    label: translate(language, 'list.quick.mood'),
-    hint: translate(language, 'list.quick.mood.hint'),
-    glyph: 'smiley',
-    run: () => {
-      navigate('/status/new');
-      return null;
-    },
-  },
-];
+/* Les suggestions d'amis (#21316) : hors du chunk de la liste, peintes dès que leur module est là. */
+const FriendSuggestionsBand = lazy(() => import('@/components/friend-suggestions-band'));
 
 export default function ConversationsScreen() {
   const [selection, setSelection] = useState<ListSelection>(NEUTRAL_SELECTION);
   const [search, setSearch] = useState('');
+  const [messagesReport, setMessagesReport] = useState<MessageSearchReport | null>(null);
+  const messagesShown = messagesSectionShows(search, messagesReport);
   const [searchFocused, setSearchFocused] = useState(false);
   const interfaceLanguage = currentInterfaceLanguage();
   const rowNotice = useRowActionNotice();
@@ -281,9 +169,8 @@ export default function ConversationsScreen() {
    * conversation » — VOLÉ par cette même barre (`elementFromPoint`), sans
    * qu'aucun défilement ne puisse jamais l'en sortir : la frontière de
    * défilement ÉTAIT la barre elle-même. `#contenu` réserve donc sa hauteur en
-   * `padding-block-end`, exactement la doctrine du rail de stories pour ses
-   * boutons flottants (`story-rail.tsx`, `RAIL_ACTIONS_WIDTH`) : le contenu ne
-   * s'arrête jamais SOUS un flotteur, il lui laisse sa place.
+   * `padding-block-end` : le contenu ne s'arrête jamais SOUS un flotteur, il lui
+   * laisse sa place.
    */
   const [searchBarHeight, setSearchBarHeight] = useState(0);
   const observedSearchBar = useRef<ResizeObserver | null>(null);
@@ -300,40 +187,6 @@ export default function ConversationsScreen() {
     setSearchBarHeight(node.offsetHeight);
   }, []);
 
-  /**
-   * **LA BANDE ÉPINGLÉE PREND LA PLACE DU TITRE QUAND LE GRAND RAIL EST
-   * SORTI DU SCROLLPORT** (#6103, décision #6070) — voir `ListHeader` et
-   * `StoryRail` pour la géographie complète, et `pinned-rail.ts` pour les deux
-   * seuils. `useOutOfView` délègue la mesure à un `IntersectionObserver` :
-   * aucun `scrollTop` lu à la main ici, contrairement à `useScene` juste en
-   * dessous, qui a besoin d'une valeur CONTINUE (la perspective) là où cette
-   * bascule n'est qu'un booléen.
-   *
-   * `observeGrandRail` est une réf de RAPPEL, jamais un `RefObject` : le grand
-   * rail QUITTE le DOM sur le chemin d'échec (cache vide + erreur) et y
-   * REVIENT à la reprise — voir le doc-comment de `useOutOfView` pour les deux
-   * défauts que le `RefObject` laissait passer.
-   *
-   * **LA COMPACTION SUR PLACE EST RETIRÉE, ET LES DEUX LOTS L'AVAIENT CONCLU**
-   * (fusion #6080 ↔ #6103, 2026-09-12). Le rail passait de 72 à 30 px en
-   * défilant, ce qui poussait les neuf cases du dessous : le gate de la
-   * Lentille relève `offsetTop` à cinq paliers et exige qu'aucune ne bouge — il
-   * était rouge sur `dev` depuis #5946, donc sur TOUTE PR du dépôt, y compris
-   * purement iOS. #6080 avait mesuré ce rouge et nommé la bonne cause : « là-bas
-   * ce ne sont pas les mêmes tuiles qui rétrécissent — `StoryTrayView` (88 pt)
-   * vit DANS la zone défilante et sort du champ ; `PinnedStoryTrailBand` (36 pt)
-   * est une AUTRE vue, montée dans l'en-tête replié ». Il en avait tiré une
-   * issue compagnon pour la bande ; #6103 l'a livrée. Les deux branches
-   * disaient la même chose, l'une en la constatant, l'autre en la construisant.
-   *
-   * Le doc-comment iOS de cette bande nomme même la forme abandonnée : « it used
-   * to render as a second row BELOW a title that stayed on screen for nothing ».
-   */
-  const { pinned, observe: observeGrandRail } = useOutOfView({
-    root: frame,
-    revealRatio: PINNED_RAIL_REVEAL_RATIO,
-    releaseRatio: PINNED_RAIL_RELEASE_RATIO,
-  });
   const { focus, level } = useScene(frame);
   const online = useOnline();
   /**
@@ -361,7 +214,8 @@ export default function ConversationsScreen() {
    * cache vide est un ÉCHEC, pas un chargement — annoncer « Chargement des
    * conversations » au-dessus d'un `role="alert"` masquerait l'alerte pour
    * un lecteur d'écran, qui n'annonce pas le contenu d'une région occupée. */
-  const loading = list.data === undefined && !list.isError;
+  const bodyState = listBodyState(list);
+  const loading = bodyState === 'loading';
   /**
    * L'HEURE ET LES POINTS DES RANGÉES NE PARAISSENT QU'AU DÉFILEMENT (#9570) —
    * la loi de la pilule de jour du fil, projetée sur `data-row-meta` de CE
@@ -379,9 +233,9 @@ export default function ConversationsScreen() {
   /**
    * TIRER-POUR-RAFRAÎCHIR (#6195) — le MÊME scrollport que la sentinelle et
    * `useScene` : `refreshListAction` (conversations page 1 + stories/humeurs
-   * en parallèle, `lib/api/query.ts`).
+   * en parallèle, `lib/api/query.ts`) ; le geste rappelle aussi le bandeau du joueur (#17366).
    */
-  const pull = usePullToRefresh({ root: frame, onRefresh: refreshListAction, threshold: PULL_THRESHOLD });
+  const pull = usePullToRefresh({ root: frame, onRefresh: pullTheList, threshold: PULL_THRESHOLD });
   const session = useStore(sessionStore, (s) => s.session);
   const viewer = useMemo(() => resolveViewer({ source: apiDeps.source, session }), [session]);
   const { languages: readerLanguages } = useReaderLanguages();
@@ -466,7 +320,7 @@ export default function ConversationsScreen() {
    * LE CORPUS DU RAIL — une seule prop, partagée par les DEUX géographies
    * (grande et épinglée) pour qu'elles ne puissent PAS diverger.
    *
-   * Ce n'est pas une commodité : `ListHeader` rend le focus à la tuile JUMELLE
+   * Ce n'est pas une commodité : `PinnedRailBand` rend le focus à la tuile JUMELLE
    * du grand plateau quand la bande se retire, et deux abonnements indépendants
    * pourraient, à l'instant de la bascule, ne pas porter les mêmes auteurs — la
    * jumelle n'existerait pas et le focus resterait sur `<body>`. Un seul calcul,
@@ -478,6 +332,46 @@ export default function ConversationsScreen() {
    * de six entrées vit dans le rail, avec sa porte « tout voir ».
    */
   const railProps = useStoryRailProps(viewer.id ?? undefined, viewer.avatar, viewer.displayName);
+
+  /**
+   * **LA BANDE ÉPINGLÉE SE RÉVÈLE SOUS LA RANGÉE D'EN-TÊTE QUAND LE GRAND RAIL
+   * EST SORTI DU SCROLLPORT** (#6103, géographie retournée par #24573 : elle
+   * prenait la place du titre, elle a désormais sa rangée) — voir
+   * `PinnedRailBand` et `StoryRail` pour la géographie complète, et
+   * `pinned-rail.ts` pour les deux seuils et la hauteur. `usePinnedRail` tient
+   * ensemble l'observation (`useOutOfView`, un `IntersectionObserver` : aucun
+   * `scrollTop` lu à la main, contrairement à `useScene`, qui a besoin d'une
+   * valeur CONTINUE là où cette bascule n'est qu'un booléen), la loi « une
+   * bande sans anneau ne se révèle pas » et la publication du retrait du
+   * chrome collant. La bande ne porte pas ma cellule (#6150) : son compte
+   * d'anneaux est celui des groupes du rail.
+   *
+   * `observeGrandRail` est une réf de RAPPEL, jamais un `RefObject` : le grand
+   * rail QUITTE le DOM sur le chemin d'échec (cache vide + erreur) et y
+   * REVIENT à la reprise — voir le doc-comment de `useOutOfView` pour les deux
+   * défauts que le `RefObject` laissait passer.
+   *
+   * **LA COMPACTION SUR PLACE EST RETIRÉE, ET LES DEUX LOTS L'AVAIENT CONCLU**
+   * (fusion #6080 ↔ #6103, 2026-09-12). Le rail passait de 72 à 30 px en
+   * défilant, ce qui poussait les neuf cases du dessous : le gate de la
+   * Lentille relève `offsetTop` à cinq paliers et exige qu'aucune ne bouge — il
+   * était rouge sur `dev` depuis #5946, donc sur TOUTE PR du dépôt, y compris
+   * purement iOS. #6080 avait mesuré ce rouge et nommé la bonne cause : « là-bas
+   * ce ne sont pas les mêmes tuiles qui rétrécissent — `StoryTrayView` (88 pt)
+   * vit DANS la zone défilante et sort du champ ; `PinnedStoryTrailBand` (36 pt)
+   * est une AUTRE vue, montée dans l'en-tête replié ». Il en avait tiré une
+   * issue compagnon pour la bande ; #6103 l'a livrée. Les deux branches
+   * disaient la même chose, l'une en la constatant, l'autre en la construisant.
+   *
+   * **ET LA RANGÉE SOUS LE TITRE EST REVENUE, PAR DIRECTIVE** (porteur,
+   * 2026-12-18, #24573) : « la barre header où on lit Chats et Feeds avec les
+   * boutons à droite doit toujours rester visible. C'est la barre des stories
+   * qui doit se réduire. » La bande est une seconde rangée SOUS un titre qui
+   * reste, sur iOS comme ici. Ce que #6103 avait retiré ne revient pas pour
+   * autant : la bande ne réserve aucune hauteur dans le flux (elle se pose
+   * par-dessus le haut du scrollport), donc aucune rangée ne bouge.
+   */
+  const { pinned, observe: observeGrandRail } = usePinnedRail({ root: frame, ringCount: railProps.groups.length });
 
   /**
    * LES SECTIONS (#5694, écart 6) — `resolveLensSections` re-partitionne le
@@ -624,7 +518,12 @@ export default function ConversationsScreen() {
   return (
     /* `pt-safe` : l'encoche HAUTE est portee par le CADRE de l'ecran, dans ses
        100dvh (box-sizing: border-box) — jamais par `<body>`, qui l'AJOUTAIT
-       et poussait la barre de recherche hors du cadre (#5604, app.css). */
+       et poussait la barre de recherche hors du cadre (#5604, app.css).
+
+       La hauteur que la bande du rail ajoute au chrome collant est publiée
+       par `usePinnedRail` (#24573), à la racine du document : les
+       en-têtes de section collants, le scrollport et la couche des disques
+       flottants la lisent, jamais un 48 recopié. */
     <div className="relative flex h-app flex-col overflow-hidden pt-safe">
       <ListHeader pinned={pinned} railProps={railProps} conversations={conversations} viewerId={viewer.id ?? ''} />
       <PullIndicator phase={pull.phase} offsetPx={pull.offsetPx} reducedMotion={pull.reducedMotion} />
@@ -668,8 +567,13 @@ export default function ConversationsScreen() {
            INVARIANT pendant le tirer (l'invariant que `check-lens.mjs` § 9
            mesure) et `useScene`/`useOutOfView` ne voient aucun changement de
            géométrie. La loi porte les DEUX régimes — doigt posé sans
-           transition, retour animé — voir son doc-comment. */
-        style={{ paddingBottom: searchBarHeight, ...pullTransform(pull.phase, pull.offsetPx) }}
+           transition, retour animé — voir son doc-comment.
+
+           `scrollPaddingTop` (#24573) : une rangée que le focus ou une ancre
+           ramènent en vue se pose SOUS la bande révélée, jamais derrière elle
+           (WCAG 2.4.11). Ce n'est PAS le `padding-top` proscrit plus haut : il
+           ne déplace ni le contenu ni le repère de `position: sticky`. */
+        style={{ paddingBottom: searchBarHeight, scrollPaddingTop: PINNED_BAND_INSET, ...pullTransform(pull.phase, pull.offsetPx) }}
         {...(loading ? { 'aria-busy': true, 'aria-label': translate(interfaceLanguage, 'list.loading') } : {})}
         /* LE TOTAL QUE LA LISTE PORTE (#11228) — virtualisée, elle n'en monte qu'une fenêtre : les gardes lisent ce compte, jamais des nœuds `[data-row]`. */
         data-row-count={shownRows}
@@ -684,15 +588,15 @@ export default function ConversationsScreen() {
           `StoryRail`/le `<nav>` posent leur propre `px-4`.
 
           Le rail GRANDE ne compacte plus JAMAIS lui-même : seule la bande
-          `pinned` de `ListHeader`, ailleurs dans le DOM, prend cette forme.
+          `pinned` de `PinnedRailBand`, sous l'en-tête, prend cette forme.
           `check-lens.mjs` mesure les deux faces : la bande compacte bien
           quand le grand rail sort du champ, et pourtant AUCUNE rangée de la
           Lentille ne bouge.
 
           `inert={pinned}` (#6103, revue-correction) — LE MÊME booléen qui
-          fait apparaître la bande dans `ListHeader` retire le grand rail de
+          fait apparaître la bande sous l'en-tête retire le grand rail de
           l'ordre de tabulation et de l'arbre d'accessibilité pendant qu'elle
-          le remplace : sans lui, ses neuf liens restaient DOUBLÉS avec ceux
+          le relaie : sans lui, ses neuf liens restaient DOUBLÉS avec ceux
           de la bande (même corpus, même `aria-label`), et un `Tab` depuis la
           dernière tuile de la bande y retombait — forçant le navigateur à
           faire défiler ce rail hors champ DANS la vue, ce qui ramenait la
@@ -708,37 +612,9 @@ export default function ConversationsScreen() {
         </li>
         <li className="-mx-2 shrink-0">
           <nav data-list-filters aria-label={rowMenuText(interfaceLanguage, 'listFilter.nav')} className="scrollbar-none overflow-x-auto">
-            <ul className="flex gap-2 px-4 py-1.5">
-              {/* LES PUCES SE COMPOSENT (#10598) — un appui pose, un second
-                  retire, « Tous » efface le reste : `toggleFilter`, la loi
-                  d'iOS (`ConversationFilterComposition`). `data-list-filter`
-                  est le crochet des gates : le nom suit la langue. */}
-              {LIST_FILTERS.map((f) => {
-                const active = selection.includes(f);
-                return (
-                  <li key={f}>
-                    <button
-                      type="button"
-                      data-list-filter={f}
-                      onClick={() => setSelection((current) => toggleFilter(f, current))}
-                      aria-pressed={active}
-                      className="rounded-chip px-3 py-1.5 text-title font-medium whitespace-nowrap transition-colors"
-                      style={
-                        active
-                          ? { backgroundColor: 'var(--color-ios-brand)', color: 'var(--color-ios-on-brand)' }
-                          : {
-                              backgroundColor: 'var(--color-ios-card)',
-                              color: 'var(--color-ios-ink-2)',
-                              border: '0.5px solid var(--color-edge)',
-                            }
-                      }
-                    >
-                      {filterLabel(f, interfaceLanguage)}
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
+            {/* LES PUCES SE COMPOSENT (#10598) — un appui pose, un second retire, « Tous » efface le reste :
+                `toggleFilter`, la loi d'iOS. Quatre au repos, le rare derrière « Plus » (#18361). */}
+            <ListFilterChips selection={selection} language={interfaceLanguage} onToggle={(f) => setSelection((current) => toggleFilter(f, current))} />
           </nav>
         </li>
         {/*
@@ -752,7 +628,7 @@ export default function ConversationsScreen() {
           `.offline` garde le snapshot) : c'est la branche `list.data`
           présent qui l'assure, quel que soit `list.isError`.
         */}
-        {list.data === undefined && list.isError ? (
+        {bodyState === 'error' ? (
           <ListError online={online} onRetry={() => void list.refetch()} />
         ) : loading ? (
           <LensSkeletonRows />
@@ -798,7 +674,7 @@ export default function ConversationsScreen() {
           du double « Réessayer » qu'iOS documente explicitement éviter.
         */}
         {/* LES MESSAGES QUI CONTIENNENT LA RECHERCHE (#14619) — sous les conversations qu'elle filtre par leur nom. */}
-        <ListMessageSearchMount language={interfaceLanguage} query={search} />
+        <ListMessageSearchMount language={interfaceLanguage} query={search} onReport={setMessagesReport} />
         {visible.length > 0 ? (
           <LensPaginationFooter
             state={paginationState}
@@ -837,36 +713,27 @@ export default function ConversationsScreen() {
               était pire — il DÉCRIVAIT l'issue sans la donner.
             */}
             <QuickActions
-              title={translate(interfaceLanguage, 'list.quick.start')}
-              subtitle={translate(interfaceLanguage, 'list.quick.subtitle')}
+              moreLabel={translate(interfaceLanguage, 'action.more')}
               actions={actionsDeDemarrage(interfaceLanguage)}
               conversationCount={0}
             />
           </li>
         ) : null}
-        {emptiness === 'empty-filter' ? (
-          /* Status vide : jamais un spinner, jamais une phrase seule — un
-             contour pointille de CONTROLE, un glyphe, une phrase, une sortie. */
-          <li
-            className="mx-2 mt-8 grid place-items-center gap-3 rounded-hero p-6 text-center"
-            style={{ border: '2px dashed color-mix(in srgb, var(--color-ios-brand) 40%, transparent)' }}
-          >
-            <Glyph name="magnifyingGlass" size={40} style={{ color: 'var(--color-ios-ink-3)' }} />
-            <p className="text-body" style={{ color: 'var(--color-ios-ink)' }}>
-              {translate(interfaceLanguage, 'list.empty.filter', { query: search || selectionLabel(selection, interfaceLanguage) })}
-            </p>
-            <button
-              type="button"
-              onClick={() => {
-                setSearch('');
-                setSelection(NEUTRAL_SELECTION);
-              }}
-              className="rounded-chip px-5 text-body font-semibold text-ios-on-brand"
-              style={{ backgroundColor: 'var(--color-ios-brand)', minHeight: 44 }}
-            >
-              {translate(interfaceLanguage, 'list.showAll')}
-            </button>
+        {emptiness === 'empty-corpus' ? (
+          <li className="shrink-0">
+            <Suspense fallback={null}>
+              <FriendSuggestionsBand language={interfaceLanguage} announce={rowNotice.announce} />
+            </Suspense>
           </li>
+        ) : null}
+        {emptiness === 'empty-filter' && !messagesShown ? (
+          <ListFilterEmpty
+            message={translate(interfaceLanguage, 'list.empty.filter', { query: search || selectionLabel(selection, interfaceLanguage) })}
+            onShowAll={() => {
+              setSearch('');
+              setSelection(NEUTRAL_SELECTION);
+            }}
+          />
         ) : null}
         {/*
           LA QUEUE DE LISTE — une demi-hauteur de fenêtre de vide sous la
@@ -923,11 +790,15 @@ export default function ConversationsScreen() {
         {conversations.length > 0 ? (
           <li style={{ minHeight: visible.length > 0 ? '50dvh' : 0, flexShrink: 0 }}>
             <QuickActions
-              title={translate(interfaceLanguage, 'list.quick.next')}
-              subtitle={translate(interfaceLanguage, 'list.quick.subtitle')}
+              moreLabel={translate(interfaceLanguage, 'action.more')}
               actions={actionsDeDemarrage(interfaceLanguage)}
               conversationCount={conversations.length}
             />
+            {/* LES SUGGESTIONS D'AMIS (#21316) — sous les actions de démarrage,
+                qui gardent leur seuil ; absentes tant qu'il n'y en a aucune. */}
+            <Suspense fallback={null}>
+              <FriendSuggestionsBand language={interfaceLanguage} announce={rowNotice.announce} />
+            </Suspense>
           </li>
         ) : null}
           </>
@@ -962,48 +833,21 @@ export default function ConversationsScreen() {
         flottaison, qui en dépend, ne change pas.
       */}
       <div data-search-bar-layer className="pointer-events-none absolute inset-0 z-10 overflow-clip">
-      <div
-        ref={searchBarRef}
-        data-search-bar
-        data-search-bar-away={searchBarAway ? 'true' : 'false'}
-        inert={searchBarAway}
-        className="pointer-events-auto absolute inset-x-0 bottom-0 px-4 pt-2 pb-safe"
-        style={{
-          transform: searchBarAway ? 'translateY(calc(100% + 16px))' : 'translateY(0)',
-          opacity: searchBarAway ? 0 : 1,
-          transition: searchMotionReduced ? 'none' : 'transform 250ms ease-out, opacity 250ms ease-out',
-        }}
-      >
-        {/* #10924 — SES communautés au focus, ou rien ; posées AU-DESSUS de la
-          barre, hors de sa hauteur mesurée. #11036 — repliées dès le premier
-          caractère, pour laisser voir les résultats. `pointerdown` retenu : le focus
-          reste au champ jusqu'au clic d'une carte. */}
-        {searchCommunitiesShown({ focused: searchFocused, query: search }) ? <SearchCommunitiesBand language={interfaceLanguage} className="glass-prominent glass-card absolute inset-x-4 bottom-full mb-2" /> : null}
-        <div
-          className="glass-prominent glass-card flex items-center gap-3 px-4 py-3"
-          style={{
-            borderRadius: 22,
-            border: '1px solid var(--color-edge)',
-          }}
-        >
-          <Glyph name="magnifyingGlass" size={16} style={{ color: 'var(--color-ios-ink-2)' }} />
-          <input
-            type="search"
-            value={search}
-            onChange={(e) => setSearch(e.currentTarget.value)}
-            onFocus={() => setSearchFocused(true)}
-            onBlur={() => setSearchFocused(false)}
-            placeholder={translate(interfaceLanguage, 'list.search.placeholder')}
-            aria-label={translate(interfaceLanguage, 'list.search.label')}
-            className="w-0 min-w-0 flex-1 bg-transparent text-input outline-none placeholder:text-ios-ink-3"
-          />
-          {search ? (
-            <button type="button" onClick={() => setSearch('')} className="grid size-6 place-items-center">
-              <Glyph name="x" size={14} title={translate(interfaceLanguage, 'list.search.clear')} style={{ color: 'var(--color-error)' }} />
-            </button>
-          ) : null}
-        </div>
-      </div>
+      <ListSearchBar
+        language={interfaceLanguage}
+        query={search}
+        onQuery={setSearch}
+        focused={searchFocused}
+        onFocusChange={setSearchFocused}
+        away={searchBarAway}
+        reduced={searchMotionReduced}
+        barRef={searchBarRef}
+        communities={
+          searchCommunitiesShown({ focused: searchFocused, query: search })
+            ? (glassClass: string) => <SearchCommunitiesBand language={interfaceLanguage} className={glassClass} />
+            : null
+        }
+      />
       </div>
       {renameConversation === undefined && blockConversation === undefined ? null : (
         <Suspense fallback={null}>

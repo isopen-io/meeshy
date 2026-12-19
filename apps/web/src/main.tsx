@@ -7,8 +7,10 @@ import { useStore } from 'zustand/react';
 import './styles/app.css';
 import './styles/sealed-exit.css';
 
+import { MeeshyAvatarMorphScope } from '@/components/kit/meeshy-avatar-morph-scope';
 import { ScreenWait } from '@/components/screen-wait';
 import Shell from '@/components/shell';
+import { sessionRenewal } from '@/lib/api/client';
 import { apiDeps } from '@/lib/api/deps';
 import { appQueryClient } from '@/lib/api/query-client';
 import { sessionStore } from '@/lib/api/session';
@@ -47,6 +49,9 @@ if (__SHELL__) redirectBelowWebViewFloor({ userAgent: navigator.userAgent, repla
  * n'importe jamais `http.ts`), mesuré avec le reste du socle.
  */
 sessionStore.getState().restoreSession();
+/* UN JETON ÉCHU SE RENOUVELLE AVANT LA PREMIÈRE REQUÊTE (#23996, D-250) — sans
+   rien retenir : hors ligne, la session reste et l'écran lit son cache. */
+void sessionRenewal.ensureFresh();
 
 /**
  * LE HARNAIS DE RECETTE — DEV UNIQUEMENT. `import.meta.env.DEV` est un
@@ -164,7 +169,9 @@ createRoot(root).render(
   <StrictMode>
     <QueryClientProvider client={appQueryClient}>
       <InterfaceLanguageRoot>
-        <Router wrap={(screen) => <Shell><SessionGate>{screen}</SessionGate></Shell>} skeleton={<ScreenWait />} />
+        <MeeshyAvatarMorphScope>
+          <Router wrap={(screen) => <Shell><SessionGate>{screen}</SessionGate></Shell>} skeleton={<ScreenWait />} />
+        </MeeshyAvatarMorphScope>
       </InterfaceLanguageRoot>
     </QueryClientProvider>
   </StrictMode>,
@@ -244,6 +251,13 @@ void import('@/lib/api/realtime');
  * première peinture : rien ici ne la retarde.
  */
 setTimeout(() => void import('@/lib/api/account-deleted-retire').then(({ tidyDeviceAfterBoot }) => tidyDeviceAfterBoot()).catch(() => undefined), 4_000);
+
+/**
+ * LES SESSIONS GARDÉES (#21245, #21280) — les fermetures dues à la passerelle
+ * se rejouent (démarrage, retour du réseau), et toute session qui s'ouvre
+ * entre sous la limite de sept. Après la première peinture, comme le reste.
+ */
+setTimeout(() => void import('@/lib/api/kept-sessions-boot').then(({ startKeptSessions }) => startKeptSessions()).catch(() => undefined), 4_000);
 
 
 /**

@@ -1,11 +1,13 @@
 package me.meeshy.app.chat.river
 
-import me.meeshy.sdk.model.ForwardAttribution
+import me.meeshy.ui.theme.MeeshyMotion
+import me.meeshy.ui.motion.meeshyPopOut
+import me.meeshy.ui.motion.meeshyPopIn
+import me.meeshy.ui.accessibility.LocalReduceMotion
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.shrinkVertically
+import me.meeshy.ui.component.bubble.ExternalOriginMark
+import me.meeshy.sdk.model.ForwardAttribution
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -25,6 +27,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import me.meeshy.ui.component.bubble.EphemeralBurnVisibility
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.produceState
@@ -66,6 +69,7 @@ import me.meeshy.app.chat.rememberBubbleVoicePlayback
 import me.meeshy.ui.component.MeeshyAvatar
 import me.meeshy.ui.component.bubble.BubbleCallbacks
 import me.meeshy.ui.component.bubble.BubbleContent
+import me.meeshy.ui.component.bubble.BubbleEndToEndSeal
 import me.meeshy.ui.component.river.RiverAttachmentBlock
 import me.meeshy.ui.component.river.RiverEmojiText
 import me.meeshy.ui.component.river.RiverQuotedMediaFace
@@ -119,10 +123,10 @@ internal fun RiverBubble(
     modifier: Modifier = Modifier,
 ) {
     val expired by rememberRiverExpiry(content)
-    AnimatedVisibility(
+    EphemeralBurnVisibility(
         visible = !expired,
-        enter = EnterTransition.None,
-        exit = fadeOut() + scaleOut(targetScale = 0.8f) + shrinkVertically(),
+        isOutgoing = content.bubble.isViewer,
+        seedKey = content.bubble.messageId,
     ) {
         RiverBubbleBody(content, contentWidth, actions, modifier)
     }
@@ -220,13 +224,14 @@ private fun StickerBox(sticker: BubbleStickerSpec, content: RiverBubbleContent, 
 @Composable
 private fun spokenLabel(content: RiverBubbleContent): String {
     val body = when {
-        content.protection == RiverProtection.END_TO_END_SEALED -> stringResource(UiR.string.bubble_message_end_to_end)
+        content.protection == RiverProtection.END_TO_END_SEALED -> stringResource(BubbleEndToEndSeal.label(content.endToEndSeal))
         content.protection == RiverProtection.BURNED -> stringResource(UiR.string.bubble_burned_a11y)
         content.blurReveal != null -> ""
         else -> content.text
     }
     val reply = content.replyPreview?.let { stringResource(R.string.riviere_bubble_reply_to, it.authorDisplayName) }
-    return listOfNotNull(content.senderDisplayName, body.ifBlank { null }, content.timeString.ifBlank { null }, reply)
+    val external = if (content.isExternalOrigin) stringResource(UiR.string.bubble_origin_external) else null
+    return listOfNotNull(content.senderDisplayName, body.ifBlank { null }, external, content.timeString.ifBlank { null }, reply)
         .joinToString(", ")
 }
 
@@ -256,13 +261,14 @@ private fun MessageBox(content: RiverBubbleContent, contentWidth: Dp, laneColor:
         BubbleBody(content, laneColor)
         content.attachments?.let { source -> RiverAttachments(source, content, laneColor, actions) }
         if (content.timeString.isNotEmpty()) {
-            Text(
-                text = content.timeString,
-                color = metaTint(),
-                fontSize = FocalMetrics.Time.SIZE.toFloat().sp,
-                textAlign = TextAlign.End,
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xs, Alignment.End),
+                verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth(),
-            )
+            ) {
+                if (content.isExternalOrigin) ExternalOriginMark(metaTint())
+                Text(text = content.timeString, color = metaTint(), fontSize = FocalMetrics.Time.SIZE.toFloat().sp)
+            }
         }
     }
 }
@@ -362,7 +368,7 @@ private fun RiverAttachments(source: BubbleContent, content: RiverBubbleContent,
 @Composable
 private fun BubbleBody(content: RiverBubbleContent, laneColor: Color) {
     when (content.protection) {
-        RiverProtection.END_TO_END_SEALED -> MutedLine(stringResource(UiR.string.bubble_message_end_to_end))
+        RiverProtection.END_TO_END_SEALED -> MutedLine(stringResource(BubbleEndToEndSeal.label(content.endToEndSeal)))
         RiverProtection.BURNED -> MutedLine(stringResource(UiR.string.bubble_burned))
         RiverProtection.NONE -> {
             if (content.text.isBlank()) return
@@ -393,24 +399,32 @@ private fun MutedLine(text: String) {
 private fun RiverText(content: RiverBubbleContent, laneColor: Color) {
     val excerpt = remember(content.text) { LongMessageExcerpt.of(content.text) }
     var expanded by rememberSaveable(content.bubble.messageId) { mutableStateOf(false) }
-    RichMessageText(
-        text = if (excerpt.truncated && !expanded) excerpt.excerpt + "…" else content.text,
-        color = MeeshyTheme.tokens.textPrimary,
-        style = BubbleTextStyle,
-        linkColor = laneColor,
-    )
-    if (excerpt.truncated && !expanded) {
-        Text(
-            text = stringResource(UiR.string.message_long_read_more),
-            fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = laneColor,
-            modifier = Modifier
-                .minimumInteractiveComponentSize()
-                .clip(RoundedCornerShape(MeeshyRadius.sm))
-                .clickable(role = Role.Button) { expanded = true }
-                .padding(vertical = MeeshySpacing.xxs),
+    val reduce = LocalReduceMotion.current
+    Column(if (reduce) Modifier else Modifier.animateContentSize(MeeshyMotion.springDefault())) {
+        RichMessageText(
+            text = if (excerpt.truncated && !expanded) excerpt.excerpt + "…" else content.text,
+            color = MeeshyTheme.tokens.textPrimary,
+            style = BubbleTextStyle,
+            linkColor = laneColor,
         )
+        AnimatedVisibility(
+            visible = excerpt.truncated && !expanded,
+            enter = meeshyPopIn(reduce),
+            exit = meeshyPopOut(reduce),
+            label = "river-read-more",
+        ) {
+            Text(
+                text = stringResource(UiR.string.message_long_read_more),
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = laneColor,
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .clip(RoundedCornerShape(MeeshyRadius.sm))
+                    .clickable(role = Role.Button) { expanded = true }
+                    .padding(vertical = MeeshySpacing.xxs),
+            )
+        }
     }
 }
 

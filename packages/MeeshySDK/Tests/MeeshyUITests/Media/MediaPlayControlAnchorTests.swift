@@ -40,10 +40,19 @@ final class MediaPlayControlAnchorTests: XCTestCase {
     func test_audioPlayer_anchorsItsPlayButton_only() throws {
         let source = try sdkSource("Sources/MeeshyUI/Media/AudioPlayerView.swift")
         let button = try body(of: "private var playButton: some View {", in: source)
+        let control = try sdkSource("Sources/MeeshyUI/Media/AudioPlayerPlayControl.swift")
+        let controlBody = try body(of: "var body: some View {", in: control)
 
-        XCTAssertTrue(button.contains(".mediaPlayControlAnchor(attachmentId: attachment.id)"))
-        XCTAssertEqual(occurrences(of: ".mediaPlayControlAnchor(", in: source), 1,
+        XCTAssertTrue(button.contains("anchorAttachmentId: attachment.id"))
+        XCTAssertEqual(occurrences(of: ".mediaPlayControlAnchor(", in: source), 0,
                        "Une seule ancre : le bouton, jamais `mainPlayer` ni ses emplacements.")
+        XCTAssertTrue(controlBody.contains("disc\n            .mediaPlayControlAnchor(attachmentId: anchorAttachmentId)"),
+                      "L'ancre est le DISQUE : le pourcentage et la taille posés dessous (#21749) n'entrent pas dans le trou du masque.")
+        XCTAssertLessThan(
+            try XCTUnwrap(controlBody.range(of: ".mediaPlayControlAnchor(")).lowerBound,
+            try XCTUnwrap(controlBody.range(of: ".overlay(alignment: .top) { underRing }")).lowerBound,
+            "L'ancre se pose sur le disque AVANT le texte posé dessous (#21889) : il reste hors du trou.")
+        XCTAssertEqual(occurrences(of: ".mediaPlayControlAnchor(", in: control), 1)
     }
 
     func test_inlineVideo_anchorsItsPlayButton_only() throws {

@@ -198,7 +198,7 @@ export function createProvenSessionGestures({
   readonly transport: ProvenTransport;
   /** Range le compte ouvert sans l'oublier (`accountSwitcher.suspend`). */
   readonly suspend: () => void;
-  /** Le compte ouvert entre dans la liste de l'appareil (`accountVault.noteActive`). */
+  /** Le compte ouvert entre dans la liste de l'appareil, sous la limite des sessions gardées (`accountSwitcher.admit`, #21245). */
   readonly noteActive: (user: SessionUser) => void;
   readonly now?: () => number;
 }): ProvenSessionGestures {

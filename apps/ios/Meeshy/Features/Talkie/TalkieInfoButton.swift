@@ -2,8 +2,8 @@ import SwiftUI
 import MeeshySDK
 import MeeshyUI
 
-/// Le (i) à côté de chaque bouton talkie (#17141, demande du porteur) : il dit à qui le talkie est
-/// destiné et quand s'en servir — il réveille l'autre même quand Meeshy est en arrière-plan.
+/// Le (i) de la carte talkie (#17141, #19732) : la carte ne dit que le geste ; le (i) dit à quoi sert le talkie —
+/// l'urgence, entre proches — et que la voix sort aussitôt, même Meeshy fermé. Rien de la carte n'y est redit.
 struct TalkieInfoButton: View {
     var tint: Color = MeeshyColors.brandPrimary
     @State private var showing = false
@@ -22,7 +22,11 @@ struct TalkieInfoButton: View {
         .accessibilityLabel(TalkieInfoWording.a11y)
         .accessibilityHint(TalkieInfoWording.text)
         .accessibilityIdentifier("talkie.info")
-        .popover(isPresented: $showing) {
+        .anchoredPicker(
+            isPresented: $showing,
+            compactDetents: [.fraction(0.3), .medium],
+            popoverSize: CGSize(width: 320, height: 180)
+        ) {
             TalkieInfoBubble()
         }
     }
@@ -32,10 +36,6 @@ private struct TalkieInfoBubble: View {
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
-        bubble.modifier(TalkieInfoCompactPopover())
-    }
-
-    private var bubble: some View {
         HStack(alignment: .top, spacing: MeeshySpacing.sm) {
             Image(systemName: "exclamationmark.triangle.fill")
                 .foregroundStyle(MeeshyColors.brandPrimary)
@@ -51,27 +51,16 @@ private struct TalkieInfoBubble: View {
     }
 }
 
-/// Sur iPhone, la bulle reste une bulle (iOS 16.4+) ; avant, le système la présente en feuille.
-private struct TalkieInfoCompactPopover: ViewModifier {
-    func body(content: Content) -> some View {
-        if #available(iOS 16.4, *) {
-            content.presentationCompactAdaptation(.popover)
-        } else {
-            content.presentationDetents([.medium])
-        }
-    }
-}
-
 enum TalkieInfoWording {
     static var text: String {
         String(
             localized: "talkie.info.text",
-            defaultValue: "Disponible pour vos très proches. À utiliser en cas d’extrême urgence : votre voix sort chez eux même si Meeshy est en arrière-plan.",
+            defaultValue: "Pour l’urgence, entre proches : ta voix sort aussitôt, même Meeshy fermé.",
             bundle: .main
         )
     }
 
     static var a11y: String {
-        String(localized: "talkie.info.a11y", defaultValue: "À propos du talkie d’urgence", bundle: .main)
+        String(localized: "talkie.info.a11y", defaultValue: "À quoi sert le talkie ?", bundle: .main)
     }
 }

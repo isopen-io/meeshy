@@ -47,6 +47,7 @@ import { join } from 'node:path';
 
 import { launchChromium } from './lib/browser.mjs';
 import { startDistServer } from './lib/gate-server.mjs';
+import { auRepos } from './lib/reach-at-rest.mjs';
 
 const DIST = new URL('../dist/', import.meta.url).pathname;
 /* Le serveur vit dans `lib/` depuis #6988 : celui qui était écrit ici
@@ -76,13 +77,15 @@ const SEEDED_SESSION = JSON.stringify({
   expiresAt: Date.now() + 3_600_000,
 });
 
-const boxOf = (page, selector) =>
-  page.evaluate((sel) => {
+const boxOf = async (page, selector) => {
+  await auRepos(page);
+  return page.evaluate((sel) => {
     const el = document.querySelector(sel);
     if (el === null) return null;
     const r = el.getBoundingClientRect();
     return { x: r.x, y: r.y, width: r.width, height: r.height, cx: r.x + r.width / 2, cy: r.y + r.height / 2 };
   }, selector);
+};
 
 const overlap = (a, b) => {
   const w = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
@@ -248,7 +251,12 @@ async function runScheme({ colorScheme, locale, dir }) {
   /* ── 6. LA CHAÎNE COMPLÈTE — choisir, publier, revoir l'emoji ─────────── */
   await page.waitForSelector('[data-mood-grid]', { timeout: 8000 });
   await page.click('[data-mood-choice="\u{1F389}"]');
-  const publishable = await page.evaluate(() => document.querySelector('[data-mood-publish]')?.disabled ?? null);
+  /* Publier est le bouton du KIT (#21765) : il reste focalisable et dit son inertie par `aria-disabled`, jamais par
+     l'attribut `disabled` — c'est donc `aria-disabled` que ce gate lit. */
+  const publishable = await page.evaluate(() => {
+    const button = document.querySelector('[data-mood-publish]');
+    return button === null ? null : button.getAttribute('aria-disabled') === 'true';
+  });
   check(publishable === false, `${tag} : Publier doit s'activer une fois l'humeur choisie — ${publishable}`);
 
   /* ── 6 bis. HORS LIGNE, PUBLIER EST INERTE (loi 4) ────────────────────
@@ -256,13 +264,16 @@ async function runScheme({ colorScheme, locale, dir }) {
      clic sans effet visible. On coupe le réseau, on vérifie que le bouton
      s'éteint et que l'état hors ligne est DESSINÉ, puis on rebranche. */
   await context.setOffline(true);
-  await page.waitForFunction(() => document.querySelector('[data-mood-publish]')?.disabled === true, { timeout: 8000 });
+  await page.waitForFunction(() => document.querySelector('[data-mood-publish]')?.getAttribute('aria-disabled') === 'true', { timeout: 8000 });
   check(
     await page.evaluate(() => document.querySelector('[data-mood-offline]') !== null),
     `${tag} : hors ligne, l'état doit être DESSINÉ, pas seulement subi`,
   );
   await context.setOffline(false);
-  await page.waitForFunction(() => document.querySelector('[data-mood-publish]')?.disabled === false, { timeout: 8000 });
+  await page.waitForFunction(() => {
+    const button = document.querySelector('[data-mood-publish]');
+    return button !== null && button.getAttribute('aria-disabled') !== 'true';
+  }, { timeout: 8000 });
   check(true, `${tag} : le réseau revenu, Publier se rallume`);
 
   await page.click('[data-mood-publish]');
@@ -305,7 +316,8 @@ async function runScheme({ colorScheme, locale, dir }) {
   /* « Supprimer » retire la rangée — même le premier tap ouvre la
      confirmation (miroir `MyStoriesDeleteConfirmation.swift`), le second la
      retire réellement (registre optimiste, `story-caches.ts`). */
-  await page.click('[data-my-story-delete]');
+  await page.click('[data-my-story-menu] [data-viewer-menu-button]');
+  await page.click('[data-my-story-menu] [data-viewer-menu-item="delete"]');
   await page.waitForSelector('[data-confirm-dialog="my-story-delete"]', { timeout: 8000 });
   await page.click('[data-confirm-dialog="my-story-delete"] [data-confirm="confirm"]');
   /* LA MODALE SE RETIRE AU GESTE, pas à la réponse (revue-correction #6149) :

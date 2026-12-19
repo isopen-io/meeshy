@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:contacts": {
+      "resDir": "feature/contacts/src/main/res",
+      "entries": [
+        {
+          "androidName": "contacts_list_seen_days",
+          "status": "android-only"
+        },
+        {
+          "androidName": "contacts_list_seen_hours",
+          "status": "android-only"
+        },
+        {
+          "androidName": "contacts_list_seen_minutes",
+          "status": "android-only"
+        }
+      ]
+    }
+  }
+}

@@ -4,6 +4,8 @@ import { CLIENT_EVENTS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-even
 import { DIRECT, flush, harness, ME, PEER, stream, track, type FakeLink, type FakeTrack } from '@/test-support/call-engine-harness';
 
 import type { CameraEffectsPort } from './camera-effects';
+import { lazyCallReports } from './call-analytics-lazy';
+import { analyticsPayload, qualityReport } from './call-analytics-report';
 import { callLayout } from './call-view';
 import { resetCallTransportForTests } from './call-transport';
 import type { QualityTick } from './call-quality-loop';
@@ -37,6 +39,8 @@ describe('appel sortant', () => {
     h.engine.handle(SERVER_EVENTS.CALL_PARTICIPANT_JOINED, { callId: 'call-1', participant: { id: 'p-2', userId: PEER, username: 'amina', displayName: 'Amina', isAudioEnabled: true, isVideoEnabled: false } });
     expect(h.links).toHaveLength(1);
     expect(h.links[0]?.offers).toBe(1);
+    expect(h.call()?.phase.kind).toBe('outgoing');
+    h.engine.handle(SERVER_EVENTS.CALL_SIGNAL, { callId: 'call-1', signal: { type: 'answer', from: PEER, to: ME, sdp: 'v=0', negotiationId: 1 } });
     expect(h.call()?.phase.kind).toBe('connecting');
     h.linkState(h.links[0] as FakeLink, 'connected');
     expect(h.call()?.phase.kind).toBe('connected');
@@ -48,9 +52,26 @@ describe('appel sortant', () => {
     const h = harness();
     await h.engine.start(DIRECT);
     h.engine.handle(SERVER_EVENTS.CALL_PARTICIPANT_JOINED, { callId: 'call-1', participant: { id: 'p-2', userId: PEER, username: 'amina' } });
-    h.links[0]?.deps.send({ type: 'offer', sdp: 'v=0', negotiationId: 1 });
-    const signal = h.emitted.find(([event]) => event === CLIENT_EVENTS.CALL_SIGNAL);
+    const delivery = await h.links[0]?.deps.send({ type: 'offer', sdp: 'v=0', negotiationId: 1 });
+    const signal = h.requested.find(([event]) => event === CLIENT_EVENTS.CALL_SIGNAL);
     expect(signal?.[1]).toEqual({ callId: 'call-1', signal: { type: 'offer', sdp: 'v=0', negotiationId: 1, from: ME, to: PEER } });
+    expect(delivery).toBe('acked');
+    expect(h.emitted.some(([event]) => event === CLIENT_EVENTS.CALL_SIGNAL)).toBe(false);
+  });
+
+  test('une offre refusée net par la passerelle (pair sans socket) est rendue perdue : le lien la renverra', async () => {
+    const h = harness({ acks: { [CLIENT_EVENTS.CALL_SIGNAL]: { success: false, error: { code: 'TARGET_NOT_FOUND' } } } });
+    await h.engine.start(DIRECT);
+    h.engine.handle(SERVER_EVENTS.CALL_PARTICIPANT_JOINED, { callId: 'call-1', participant: { id: 'p-2', userId: PEER, username: 'amina' } });
+    expect(await h.links[0]?.deps.send({ type: 'offer', sdp: 'v=0', negotiationId: 1 })).toBe('lost');
+  });
+
+  test('un candidat part par emit sans accusé', async () => {
+    const h = harness();
+    await h.engine.start(DIRECT);
+    h.engine.handle(SERVER_EVENTS.CALL_PARTICIPANT_JOINED, { callId: 'call-1', participant: { id: 'p-2', userId: PEER, username: 'amina' } });
+    expect(h.links[0]?.deps.send({ type: 'ice-candidate', candidate: 'c', negotiationId: 1 })).toBeUndefined();
+    expect(h.emitted.filter(([event]) => event === CLIENT_EVENTS.CALL_SIGNAL)).toHaveLength(1);
   });
 
   test('sans réponse en 45 s, l’appel se termine « sans réponse » et le serveur l’apprend', async () => {
@@ -199,6 +220,17 @@ describe('en appel', () => {
     expect(h.links[0]?.received).toEqual(['answer']);
   });
 
+  test('une offre ou un candidat hors gabarit est écarté sans toucher au lien : l’appel tient (#24470)', async () => {
+    const h = await connected();
+    h.engine.handle(SERVER_EVENTS.CALL_SIGNAL, { callId: 'call-1', signal: { type: 'offer', from: PEER, to: ME, sdp: 'm=audio 9', negotiationId: 7 } });
+    h.engine.handle(SERVER_EVENTS.CALL_SIGNAL, { callId: 'call-1', signal: { type: 'ice-candidate', from: PEER, to: ME, candidate: 'c'.repeat(10_001), negotiationId: 7 } });
+    await flush();
+    expect(h.links).toHaveLength(1);
+    expect(h.links[0]?.closed).toBe(false);
+    expect(h.links[0]?.received).toEqual([]);
+    expect(h.call()?.phase.kind).toBe('connected');
+  });
+
   test('un signal adressé à quelqu’un d’autre est écarté', async () => {
     const h = await connected();
     h.engine.handle(SERVER_EVENTS.CALL_SIGNAL, { callId: 'call-1', signal: { type: 'answer', from: PEER, to: 'u-other', sdp: 'v=0' } });
@@ -220,6 +252,25 @@ describe('en appel', () => {
     expect(h.call()?.cameraOn).toBe(true);
     expect(h.call()?.media).toBe('video');
     expect(h.emitted.at(-1)).toEqual([CLIENT_EVENTS.CALL_TOGGLE_VIDEO, { callId: 'call-1', enabled: true }]);
+  });
+
+  test('#24130 — mon micro, ma caméra et ceux du pair entrent au journal vivant ; le partage redit ne note rien', async () => {
+    const h = await connected();
+    h.engine.toggleMic();
+    await h.engine.toggleCamera();
+    h.engine.handle(SERVER_EVENTS.CALL_MEDIA_TOGGLED, { callId: 'call-1', participantId: 'p-2', mediaType: 'audio', enabled: false });
+    h.engine.handle(SERVER_EVENTS.CALL_MEDIA_TOGGLED, { callId: 'call-1', participantId: 'p-2', mediaType: 'screen', enabled: true });
+    h.engine.handle(SERVER_EVENTS.CALL_MEDIA_TOGGLED, { callId: 'call-1', participantId: 'p-2', mediaType: 'screen', enabled: true });
+    h.engine.handle(SERVER_EVENTS.CALL_SCREEN_CAPTURE_ALERT, { callId: 'call-1', userId: PEER, isCapturing: true, kind: 'recording' });
+    h.engine.handle(SERVER_EVENTS.CALL_SCREEN_CAPTURE_ALERT, { callId: 'call-1', userId: PEER, isCapturing: false, kind: 'recording' });
+    expect(h.call()?.journalNotes?.map((note) => [note.kind, note.userId, note.mine === true])).toEqual([
+      ['audio-off', ME, true],
+      ['video-on', ME, true],
+      ['audio-off', PEER, false],
+      ['screen-share-started', PEER, false],
+      ['recording', PEER, false],
+      ['recording-stopped', PEER, false],
+    ]);
   });
 
   test('le micro coupé du pair se lit sur son membre', async () => {
@@ -298,6 +349,17 @@ describe('en appel', () => {
     h.linkState(h.links[0] as FakeLink, 'connected');
     expect(h.call()?.phase.kind).toBe('connected');
     expect(h.names(h.emitted)).toContain(CLIENT_EVENTS.CALL_RECONNECTED);
+  });
+
+  test('une coupure de 30 s ne remet pas la durée à zéro : l’appel garde son heure de connexion et reprend sans geste (#24232)', async () => {
+    const h = await connected();
+    const since = h.call()?.connectedAt;
+    h.linkState(h.links[0] as FakeLink, 'reconnecting');
+    h.advance(30_000);
+    expect(h.call()?.phase.kind).toBe('reconnecting');
+    h.linkState(h.links[0] as FakeLink, 'connected');
+    expect(h.call()?.phase.kind).toBe('connected');
+    expect(h.call()?.connectedAt).toBe(since ?? -1);
   });
 
   test('la reconnexion du socket re-rejoint l’appel en cours', async () => {
@@ -438,6 +500,14 @@ describe('partage d’écran (#8063)', () => {
     return h;
   };
 
+  test('la boucle de qualité sait que j’envoie mon écran, pour en garder la résolution (#19777)', async () => {
+    const h = await connected();
+    h.advance(2_000);
+    expect(h.qualityDeps()?.sharingScreen?.()).toBe(false);
+    await h.engine.toggleScreen();
+    expect(h.qualityDeps()?.sharingScreen?.()).toBe(true);
+  });
+
   test('dans un appel vocal, partager envoie l’écran sur chaque lien et l’annonce', async () => {
     const h = await connected();
     await h.engine.toggleScreen();
@@ -464,18 +534,51 @@ describe('partage d’écran (#8063)', () => {
     expect(h.emitted.at(-1)).toEqual([CLIENT_EVENTS.CALL_TOGGLE_SCREEN, { callId: 'call-1', enabled: false }]);
   });
 
-  test('la caméra qui tournait avant le partage revient à son arrêt', async () => {
+  test('la caméra qui tournait avant le partage reste en aperçu local, sans être émise, puis revient à l’arrêt (S2.8)', async () => {
+    const h = await connected({ ...DIRECT, media: 'video' });
+    const before = h.call()?.localStream?.getVideoTracks()[0] as unknown as FakeTrack;
+    const camerasBefore = h.cameras.length;
+    await h.engine.toggleScreen();
+    const display = h.displays[0];
+    expect(before.readyState).toBe('live');
+    expect(h.call()?.cameraOn).toBe(false);
+    expect(h.links[0]?.sent.at(-1)).toBe(display);
+    expect(h.call()?.localStream?.getVideoTracks()).toEqual([display] as unknown as MediaStreamTrack[]);
+    expect(h.call()?.cameraPreview?.getVideoTracks()).toEqual([before] as unknown as MediaStreamTrack[]);
+    await h.engine.toggleScreen();
+    expect(h.cameras).toHaveLength(camerasBefore);
+    expect(before.readyState).toBe('live');
+    expect(h.links[0]?.sent.at(-1)).toBe(before);
+    expect(h.call()?.cameraOn).toBe(true);
+    expect(h.call()?.cameraPreview ?? null).toBeNull();
+    expect(h.call()?.screenSharing).toBe(false);
+  });
+
+  test('sans caméra avant le partage, aucun aperçu n’est gardé', async () => {
+    const h = await connected();
+    await h.engine.toggleScreen();
+    expect(h.call()?.cameraPreview ?? null).toBeNull();
+  });
+
+  test('raccrocher pendant le partage arrête l’aperçu de la caméra : aucune piste orpheline', async () => {
     const h = await connected({ ...DIRECT, media: 'video' });
     const before = h.call()?.localStream?.getVideoTracks()[0] as unknown as FakeTrack;
     await h.engine.toggleScreen();
+    h.engine.hangup();
     expect(before.readyState).toBe('ended');
-    expect(h.call()?.cameraOn).toBe(false);
+    expect(h.call()?.cameraPreview ?? null).toBeNull();
+  });
+
+  test('une caméra morte pendant le partage est rouverte à l’arrêt, l’aperçu mort est relâché', async () => {
+    const h = await connected({ ...DIRECT, media: 'video' });
+    const before = h.call()?.localStream?.getVideoTracks()[0] as unknown as FakeTrack;
+    await h.engine.toggleScreen();
+    before.readyState = 'ended';
     await h.engine.toggleScreen();
     const camera = h.cameras.at(-1);
-    expect(camera).toBeDefined();
+    expect(camera).not.toBe(before);
     expect(h.links[0]?.sent.at(-1)).toBe(camera);
     expect(h.call()?.cameraOn).toBe(true);
-    expect(h.call()?.screenSharing).toBe(false);
   });
 
   test('« Arrêter le partage » du navigateur (fin de la piste) arrête le partage comme le bouton', async () => {
@@ -565,13 +668,15 @@ describe('partage d’écran (#8063)', () => {
 });
 
 describe('la qualité d’un appel se mesure, s’adapte et se voit (#8047)', () => {
-  const total = (overrides: Partial<QualityTick['total']> = {}): QualityTick['total'] => ({ level: 'good', packetLoss: 1, rtt: 120, jitter: 8, audioKbps: 32, videoKbps: 480, bytesSent: 10_000, bytesReceived: 20_000, ...overrides });
+  const total = (overrides: Partial<QualityTick['total']> = {}): QualityTick['total'] => ({ level: 'good', ladder: 'good', packetLoss: 1, rtt: 120, jitter: 8, audioKbps: 32, videoKbps: 480, bytesSent: 10_000, bytesReceived: 20_000, ...overrides });
   const connected = async (ticks: ReadonlyArray<QualityTick | null> = []) => {
     let index = 0;
     const h = harness({ quality: () => ticks[Math.min(index++, ticks.length - 1)] ?? null });
     await h.engine.start(DIRECT);
     h.advance(3_000);
     h.engine.handle(SERVER_EVENTS.CALL_PARTICIPANT_JOINED, { callId: 'call-1', participant: { id: 'p-2', userId: PEER, username: 'amina', displayName: 'Amina' } });
+    h.engine.handle(SERVER_EVENTS.CALL_SIGNAL, { callId: 'call-1', signal: { type: 'answer', from: PEER, to: ME, sdp: 'v=0', negotiationId: 1 } });
+    await flush();
     h.advance(1_500);
     h.linkState(h.links[0] as FakeLink, 'connected');
     return h;
@@ -580,7 +685,7 @@ describe('la qualité d’un appel se mesure, s’adapte et se voit (#8047)', ()
   test('chaque relevé publie le niveau, le détail et le stade de survie ; le rapport part vers la passerelle, au plus toutes les 5 s', async () => {
     const h = await connected([{ total: total({ level: 'poor', packetLoss: 9, rtt: 480 }), stage: 'frozen', codec: 'VP8', profile: 'wifi', audioBitrate: 32_000, path: 'direct' }]);
     await h.sampleQuality();
-    expect(h.call()?.quality).toEqual({ level: 'poor', packetLoss: 9, rtt: 480, jitter: 8, audioKbps: 32, videoKbps: 480, survival: 'frozen' });
+    expect(h.call()?.quality).toEqual({ level: 'poor', packetLoss: 9, rtt: 480, jitter: 8, audioKbps: 32, videoKbps: 480, survival: 'frozen', profile: 'wifi', audioBitrate: 32_000 });
     const reports = () => h.emitted.filter(([event]) => event === CLIENT_EVENTS.CALL_QUALITY_REPORT);
     expect(reports()[0]?.[1]).toMatchObject({ callId: 'call-1', stats: { level: 'poor', packetLoss: 9, rtt: 480, bitrate: { audio: 32, video: 480 }, bytesSent: 10_000 } });
     expect(typeof (reports()[0]?.[1] as { stats: { timestamp: unknown } }).stats.timestamp).toBe('string');
@@ -590,6 +695,18 @@ describe('la qualité d’un appel se mesure, s’adapte et se voit (#8047)', ()
     h.advance(3_000);
     await h.sampleQuality();
     expect(reports()).toHaveLength(2);
+  });
+
+  test('un module de rapports qui ne charge pas n’ôte rien au relevé : la qualité se voit, l’appel reste connecté, aucun rapport ne part (#19894)', async () => {
+    const h = harness({ reports: lazyCallReports(() => Promise.reject(new Error('chunk introuvable'))), quality: () => ({ total: total({ level: 'poor', packetLoss: 9, rtt: 480 }), stage: 'frozen', codec: 'VP8', profile: 'wifi', audioBitrate: 32_000, path: 'direct' }) });
+    await h.engine.start(DIRECT);
+    h.engine.handle(SERVER_EVENTS.CALL_PARTICIPANT_JOINED, { callId: 'call-1', participant: { id: 'p-2', userId: PEER, username: 'amina', displayName: 'Amina' } });
+    h.linkState(h.links[0] as FakeLink, 'connected');
+    await h.sampleQuality();
+    await flush();
+    expect(h.call()?.quality).toEqual({ level: 'poor', packetLoss: 9, rtt: 480, jitter: 8, audioKbps: 32, videoKbps: 480, survival: 'frozen', profile: 'wifi', audioBitrate: 32_000 });
+    expect(h.call()?.phase.kind).toBe('connected');
+    expect(h.names(h.emitted)).not.toContain(CLIENT_EVENTS.CALL_QUALITY_REPORT);
   });
 
   test('un relevé mauvais, même hors fenêtre de rapport, fait demander la note d’après-appel (#8072)', async () => {
@@ -705,6 +822,14 @@ describe('la qualité d’un appel se mesure, s’adapte et se voit (#8047)', ()
       isVideo: false,
       endReason: 'local',
     });
+  });
+
+  test('au raccroché, la qualité médiatique part du DERNIER relevé, sans relire `getStats` sur des liens fermés (#19876)', async () => {
+    const peer = { freezeCount: 2, totalFreezesDuration: 0.9, jitterBufferDelay: 4.8, jitterBufferEmittedCount: 96, concealedSamples: 480, nackCount: 12, pliCount: 3, qualityLimitationReason: 'bandwidth', candidateType: 'relay', relayProtocol: 'udp' };
+    const h = await connected([{ total: total({ rtt: 200, packetLoss: 2, jitter: 20 }), stage: 'sending', codec: 'VP8', profile: 'wifi', audioBitrate: 32_000, path: 'relay', media: { [PEER]: peer } }]);
+    await h.sampleQuality();
+    h.engine.hangup();
+    expect(h.emitted.find(([event]) => event === CLIENT_EVENTS.CALL_ANALYTICS)?.[1]).toMatchObject({ freezeCount: 2, totalFreezesDuration: 0.9, jitterBufferDelay: 50, concealedSamples: 480, nackCount: 12, pliCount: 3, qualityLimitationReason: 'bandwidth', mos: 3.76, candidateType: 'relay', relayProtocol: 'udp' });
   });
 
   test('des sous-titres AFFICHÉS comptent dans le rapport ; reçus mais masqués, non', async () => {
@@ -911,6 +1036,25 @@ describe('les effets de ma vidéo partent sur la piste ENVOYÉE (#8442)', () => 
     await h.engine.refreshEffects();
     h.engine.hangup();
     expect(h.emitted.find(([event]) => event === CLIENT_EVENTS.CALL_ANALYTICS)?.[1]).toMatchObject({ effectsUsed: ['filter:warm', 'background-blur'], filtersUsed: true });
+  });
+
+  test('un rapport de fin dont le module ne charge pas ne retient pas le raccroché : l’appel se termine, sans `call:analytics` (#19894)', async () => {
+    const h = harness({ reports: lazyCallReports(() => Promise.reject(new Error('chunk introuvable'))) });
+    await h.engine.start(DIRECT);
+    h.engine.hangup();
+    await flush();
+    expect(h.call()?.phase).toEqual({ kind: 'ended', reason: 'local', detail: null });
+    expect(h.names(h.requested)).toContain(CLIENT_EVENTS.CALL_END);
+    expect(h.names(h.emitted)).not.toContain(CLIENT_EVENTS.CALL_ANALYTICS);
+  });
+
+  test('un rapport de fin dont le module arrive après le raccroché part à son arrivée (#19894)', async () => {
+    const h = harness({ reports: lazyCallReports(() => new Promise((resolve) => setTimeout(() => resolve({ analyticsPayload: (telemetry, context) => analyticsPayload(telemetry, { ...context, deviceModel: 'Chrome · Linux' }), qualityReport }), 0))) });
+    await h.engine.start(DIRECT);
+    h.engine.hangup();
+    expect(h.names(h.emitted)).not.toContain(CLIENT_EVENTS.CALL_ANALYTICS);
+    await new Promise((resolve) => setTimeout(resolve, 1));
+    expect(h.emitted.find(([event]) => event === CLIENT_EVENTS.CALL_ANALYTICS)?.[1]).toMatchObject({ callId: 'call-1', endReason: 'local' });
   });
 
   test('sans effet, l’analytique le dit', async () => {

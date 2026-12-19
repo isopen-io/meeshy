@@ -3,51 +3,106 @@ import MeeshySDK
 import MeeshyUI
 
 extension BubbleContent {
-    /// Le texte d'un message et ce que son PREMIER lien porte (aperçu, façade
-    /// vidéo, carte de conversation) — résolus une seule fois. Partagé par la
+    /// Le texte d'un message et ce que ses liens portent (aperçu, façade vidéo,
+    /// carte de conversation, carte de contenu) — résolus une seule fois. Partagé par la
     /// bulle et la Rivière (#8139) : deux résolutions de la carte finiraient
     /// par diverger au premier format de lien ajouté.
     ///
-    /// `authorIsAnonymous` (#10286) — un invité sans compte n'émet AUCUN lien :
-    /// ni aperçu, ni carte de conversation, ni lecteur intégré, ni lien suivi ;
-    /// son adresse se lit telle qu'écrite.
+    /// Ce que les liens du texte ont le droit de faire SORTIR de l'appareil se
+    /// lit sur le MESSAGE (`LinkExposure.of`), jamais sur un réglage que l'hôte
+    /// poserait : un hôte qui l'oublierait laisserait fuir (#12768).
     static func text(
         raw: String,
-        trackedLinks: [String: String],
+        of message: Message,
         isEmojiOnly: Bool = false,
-        emojiFontSize: CGFloat? = nil,
-        authorIsAnonymous: Bool = false
+        emojiFontSize: CGFloat? = nil
     ) -> Text {
-        if authorIsAnonymous {
+        var text = exposedText(raw: raw, of: message, isEmojiOnly: isEmojiOnly, emojiFontSize: emojiFontSize)
+        text.fontScale = MessageTextScale.factor(message.effects.flags.textScaleStep)
+        return text
+    }
+
+    private static func exposedText(raw: String, of message: Message, isEmojiOnly: Bool, emojiFontSize: CGFloat?) -> Text {
+        switch LinkExposure.of(message) {
+        case .inert:
             return Text(
-                raw: raw,
-                isEmojiOnly: isEmojiOnly,
-                emojiFontSize: emojiFontSize,
-                firstLinkURL: nil,
-                embeddedVideo: nil,
-                trackedLinks: [:],
-                embedTrackedURL: nil,
-                conversationCardTarget: nil,
-                linksAreInert: true
+                raw: raw, isEmojiOnly: isEmojiOnly, emojiFontSize: emojiFontSize,
+                firstLinkURL: nil, embeddedVideo: nil, trackedLinks: [:], embedTrackedURL: nil,
+                conversationCardTarget: nil, linksAreInert: true
             )
+        case .sealed:
+            return Text(
+                raw: raw, isEmojiOnly: isEmojiOnly, emojiFontSize: emojiFontSize,
+                firstLinkURL: nil, embeddedVideo: nil, trackedLinks: [:], embedTrackedURL: nil,
+                conversationCardTarget: nil
+            )
+        case .open:
+            return linked(raw: raw, trackedLinks: message.trackedLinkMap, isEmojiOnly: isEmojiOnly, emojiFontSize: emojiFontSize)
         }
-        // Précalcul unique du lien (NSDataDetector) — réutilisé par
+    }
+
+    /// Ce que les liens d'un message ont le droit de faire sortir de l'appareil.
+    enum LinkExposure: Equatable {
+        /// Aperçu OpenGraph, carte de conversation, façade vidéo, lien suivi.
+        case open
+        /// Le texte n'est lu que par cet appareil (#12768, IOS-05) : ses
+        /// adresses restent touchables — ouvrir est un geste explicite —, mais
+        /// rien ne part les chercher, ni chez le site tiers (page, image de
+        /// l'aperçu, vignette vidéo), ni chez le serveur (carte de
+        /// conversation, redirection suivie `/l/<token>`).
+        case sealed
+        /// L'auteur n'a pas de compte (#10286) : aucune adresse n'est un lien
+        /// — ni aperçu, ni carte, ni lecteur, ni lien suivi, ni toucher.
+        case inert
+
+        static func of(_ message: Message) -> LinkExposure {
+            if message.senderIsAnonymous || !message.senderHasAccount { return .inert }
+            return isReadOnlyOnDevice(message) ? .sealed : .open
+        }
+
+        /// Le texte de ce message n'est lu que par l'appareil : servi chiffré
+        /// (un message chiffré au repos par le serveur est servi en clair,
+        /// `isEncrypted` faux), déchiffré ICI (la provenance prime sur les
+        /// étiquettes servies), ou annoncé de bout en bout.
+        static func isReadOnlyOnDevice(_ message: Message) -> Bool {
+            message.isEncrypted
+                || message.isContentDecryptedOnDevice
+                || EndToEndWireMode.isEndToEnd(message.encryptionMode)
+        }
+    }
+
+    private static func linked(
+        raw: String,
+        trackedLinks: [String: String],
+        isEmojiOnly: Bool,
+        emojiFontSize: CGFloat?
+    ) -> Text {
+        // Précalcul unique des liens (NSDataDetector) — réutilisé par
         // `hasBubbleBodyContent` et le rendu du link preview sans re-scan.
-        let firstLinkURL = LinkPreviewFetcher.firstURL(in: raw)
+        let links = LinkPreviewFetcher.urls(in: raw)
+        let firstLinkURL = links.first
         // Outbound-link tracking: resolve the embed façade destination ONCE here
         // (firstLinkURL → token → /l/<token>) so the leaf views stay primitive.
         let embedTrackedURL: URL? = firstLinkURL
             .flatMap { trackedLinks[$0] }
             .flatMap { TrackedLink.redirectURL(token: $0) }
+        let embeddedVideo = firstLinkURL.flatMap { EmbeddableVideoResolver.resolve(urlString: $0) }
+        let conversationCardTarget = firstLinkURL.flatMap { ConversationLinkTarget.target(for: $0) }
+        // #19332 — précédence : vidéo > conversation > CONTENU > aperçu
+        // générique ; la carte va au premier lien de contenu, pas forcément
+        // au premier lien.
+        let precedesContent = embeddedVideo != nil || conversationCardTarget != nil
         return Text(
             raw: raw,
             isEmojiOnly: isEmojiOnly,
             emojiFontSize: emojiFontSize,
             firstLinkURL: firstLinkURL,
-            embeddedVideo: firstLinkURL.flatMap { EmbeddableVideoResolver.resolve(urlString: $0) },
+            embeddedVideo: embeddedVideo,
             trackedLinks: trackedLinks,
             embedTrackedURL: embedTrackedURL,
-            conversationCardTarget: firstLinkURL.flatMap { ConversationLinkTarget.target(for: $0) }
+            conversationCardTarget: conversationCardTarget,
+            profileCardHandle: firstLinkURL.flatMap { PersonLink.handle(from: $0) },
+            contentLink: precedesContent ? nil : ContentLinkMatch.first(among: links)
         )
     }
 
@@ -69,14 +124,14 @@ extension BubbleContent {
         // `preferredLangCode` quand le message n'a AUCUNE traduction texte :
         // sans lui, le drapeau-toggle d'un vocal traduit restait inerte
         // (`preferredLangCode` nil ⇒ tap sans effet) et affichait la
-        // mauvaise face (user 2026-08-18 : le drapeau doit switcher l'audio).
+        // mauvaise face.
         preferredAudioLangCode: String? = nil,
         currentUserId: String,
         timeString: String? = nil,
         isEditSaving: Bool = false,
         hasEditHistory: Bool = false,
         recipientCount: Int = 1,
-        // 4th axis of the Prisme étendu (2026-05-26) — device locale, gated
+        // 4th axis of the Prisme étendu — device locale, gated
         // identically to `regional`/`custom` in `buildAvailableFlags` (only
         // surfaced when a translation actually exists for it). Default `nil`
         // keeps every existing call site (none of which pass this yet)
@@ -129,23 +184,7 @@ extension BubbleContent {
             ?? message.cachedTimeString
             ?? MessageRecord.computeTimeString(for: message.createdAt)
 
-        // --- Call notice (rich call-summary system message) ---
-        // When a system message carries structured call metadata, resolve the
-        // per-viewer direction now (outgoing iff the current user initiated) so
-        // the leaf view stays primitive. Absent metadata (legacy summaries) →
-        // nil, and the `.system` path falls back to the plain centered notice.
-        if message.messageSource == .system, let summary = message.callSummary {
-            self.callNotice = CallNotice(
-                summary: summary,
-                isOutgoing: summary.isOutgoing(currentUserId: currentUserId),
-                fallbackText: message.content,
-                timeString: resolvedTimeString,
-                timestamp: message.createdAt,
-                recording: CallRecording.from(message.attachments)
-            )
-        } else {
-            self.callNotice = nil
-        }
+        self.callNotice = Self.resolveCallNotice(message: message, currentUserId: currentUserId, timeString: resolvedTimeString)
 
         // --- Avis d'arrivée ---
         // Une arrivée n'est PAS une prise de parole : sans branche dédiée elle
@@ -198,11 +237,10 @@ extension BubbleContent {
         let isEmojiOnly = emojiResult != .notEmojiOnly
         self.text = effective.isEmpty ? nil : Self.text(
             raw: effective,
-            trackedLinks: message.trackedLinkMap,
+            of: message,
             isEmojiOnly: isEmojiOnly,
-            emojiFontSize: emojiResult.fontSize,
-            authorIsAnonymous: message.senderIsAnonymous || !message.senderHasAccount
-        )
+            emojiFontSize: emojiResult.fontSize
+        ).choosingCardLanguage(activeDisplayLangCode)
         self.arrivalsInvite = ArrivalGreeting.invite(for: message, noticeText: effective)
         // --- Translation panel ---
         let hasAny = !translations.isEmpty || !translatedAudios.isEmpty
@@ -250,7 +288,7 @@ extension BubbleContent {
         // de pièce jointe `.location`. Celles-ci ne subsistent que dans
         // d'anciennes lignes du cache local — la branche par pièce jointe
         // reste donc en place pour elles (filtre `nonMedia` ci-dessous).
-        self.location = message.location
+        (self.location, self.poll) = (message.location, PollReference(message: message))
 
         // --- Sticker (#4823) ---
         // Un message-sticker arrive avec `content == ""`, UNE pièce jointe
@@ -260,7 +298,7 @@ extension BubbleContent {
         // rendrait le sticker natif ET, dessous, son propre repli en photo.
         // Un sticker sans rien à peindre vaut absent et laisse la
         // pièce jointe à la grille — mieux vaut la photo qu'un vide.
-        let sticker = Self.resolveSticker(message.sticker, attachments: message.attachments)
+        let sticker = Self.resolveSticker(of: message)
         self.sticker = sticker
         let stickerPictureId = sticker?.picture?.attachmentId
 
@@ -320,7 +358,7 @@ extension BubbleContent {
         self.isPinned = message.pinnedAt != nil
         self.forwardAttribution = Self.resolvedForwardAttribution(of: message)
         self.editedAt = message.isEdited ? message.updatedAt : nil
-        self.editedByModerator = message.editedByModerator
+        (self.editedByModerator, self.isExternal) = (message.editedByModerator, ContentOrigin.marksExternal(message: message.origin, attachments: message.attachments.map(\.origin)))
         self.isEditSaving = isEditSaving
         self.hasEditHistory = hasEditHistory
 
@@ -371,9 +409,24 @@ extension BubbleContent {
     /// qu'une, et un lecteur qui en verrait deux n'aurait aucun moyen de dire
     /// laquelle est le repli. La projection en `Picture` est faite ICI, une
     /// fois, pour que la feuille ne relise jamais `MeeshyMessageAttachment`.
+    ///
+    /// Une moitié réunie à sa complémentaire (`fusion`, #22858) se dessine
+    /// comme le sticker ENTIER de la combinaison : ni emplacements, ni
+    /// mouvement de décoration, ni sticker de bibliothèque. Le film porte tout.
+    ///
+    /// L'emoji se lit par `MessageSticker.displayedEmoji` (#23147) : la RÉFÉRENCE
+    /// d'abord (son glyphe quand elle est un emoji), le descripteur hérité sinon.
+    ///
+    /// Un sticker qui porte une RÉFÉRENCE se dessine par elle (#23147), même sans
+    /// image jointe ni descripteur hérité : `ref` et le prisme du lecteur passent
+    /// à la feuille. Une fusion d'items de pack porte le sticker ENTIER par sa
+    /// référence (`StickerFusion.fusionRef`).
     static func resolveSticker(
         _ sticker: MessageSticker?,
-        attachments: [MeeshyMessageAttachment]
+        attachments: [MeeshyMessageAttachment],
+        fusion: StickerFusion? = nil,
+        senderId: String? = nil,
+        readerPrism: [String] = []
     ) -> Sticker? {
         guard let sticker = sticker?.ifWireWorthy else { return nil }
         let picture = attachments.first(where: { $0.type == .image }).map {
@@ -386,16 +439,89 @@ extension BubbleContent {
             )
         }
         // #10655 — un sticker de bibliothèque envoyé du web ne porte que son `stickerId` :
-        // il se dessine par son image jointe. Sans image, ni gabarit ni emoji : rien à peindre.
-        guard sticker.isRenderable || picture != nil else { return nil }
+        // il se dessine par son image jointe. Sans image, ni gabarit ni emoji ni référence : rien à peindre.
+        guard sticker.isRenderable || picture != nil || sticker.ref != nil else { return nil }
+        guard let fusion else {
+            return Sticker(
+                templateId: sticker.templateId,
+                slots: sticker.slots,
+                animation: sticker.animation,
+                emoji: sticker.displayedEmoji,
+                picture: picture,
+                libraryStickerId: sticker.stickerId,
+                ref: sticker.ref,
+                readerPrism: readerPrism,
+                senderId: senderId
+            )
+        }
+        if let whole = fusion.fusionRef {
+            return Sticker(
+                templateId: nil,
+                slots: [:],
+                animation: nil,
+                emoji: whole.alt,
+                picture: nil,
+                fusion: Sticker.Fusion(
+                    halfATemplateId: fusion.combination.a,
+                    halfBTemplateId: fusion.combination.b,
+                    ownHalfIsA: fusion.authorAId == senderId,
+                    signature: fusionSignature(fusion)
+                ),
+                ref: .pack(whole),
+                readerPrism: readerPrism
+            )
+        }
         return Sticker(
-            templateId: sticker.templateId,
-            slots: sticker.slots,
-            animation: sticker.animation,
-            emoji: sticker.emoji,
+            templateId: fusion.templateId,
+            slots: [:],
+            animation: nil,
+            emoji: sticker.displayedEmoji,
             picture: picture,
-            libraryStickerId: sticker.stickerId
+            fusion: Sticker.Fusion(
+                halfATemplateId: fusion.combination.a,
+                halfBTemplateId: fusion.combination.b,
+                ownHalfIsA: fusion.authorAId == senderId,
+                signature: fusionSignature(fusion),
+                whole: fusionWhole(fusion.combination.fusionItem)
+            )
         )
+    }
+
+    /// L'image du sticker entier d'une fusion de créateur (#22862), telle que
+    /// la table des combinaisons la sert. Elle n'est la pièce jointe d'aucun
+    /// message : elle ne porte ni identifiant ni vignette.
+    static func fusionWhole(_ item: StickerPackItem?) -> Sticker.Picture? {
+        guard let item, !item.fileUrl.isEmpty else { return nil }
+        return Sticker.Picture(
+            attachmentId: "",
+            fileUrl: MeeshyConfig.resolveMediaURL(item.fileUrl)?.absoluteString ?? item.fileUrl,
+            thumbnailUrl: nil,
+            thumbHash: nil,
+            thumbnailColor: MeeshyMessageAttachment.image().thumbnailColor
+        )
+    }
+
+    /// Le sticker d'un message tel que la liste le lui a posé : sa moitié, ou la
+    /// fusion qui l'a réunie à sa complémentaire.
+    static func resolveSticker(
+        of message: MeeshyMessage,
+        readerPrism: [String] = ReaderPrism.resolve(for: AuthManager.shared.currentUser)
+    ) -> Sticker? {
+        resolveSticker(
+            message.sticker,
+            attachments: message.attachments,
+            fusion: message.stickerFusion,
+            senderId: message.senderId,
+            readerPrism: readerPrism
+        )
+    }
+
+    /// Les deux auteurs d'une fusion, dans l'ordre des rôles. Sans les deux
+    /// noms, pas de signature : un nom seul dirait que le sticker est à lui.
+    static func fusionSignature(_ fusion: StickerFusion) -> String? {
+        guard let first = fusion.authorAName, !first.isEmpty,
+              let second = fusion.authorBName, !second.isEmpty else { return nil }
+        return "\(first) + \(second)"
     }
 
     /// **La phrase d'un avis de capture** (#9617) pour CE lecteur : langue
@@ -422,10 +548,23 @@ extension BubbleContent {
     }
 
     /// La phrase d'un avis système composée CHEZ LE LECTEUR depuis sa
-    /// métadonnée — capture, arrivées, bascule du chiffrement —, ou `nil` pour
-    /// retomber sur le `content`. Partagée par les quatre modes.
+    /// métadonnée — capture, arrivées, bascule du chiffrement, action d'un
+    /// appel —, ou `nil` pour retomber sur le `content`. Partagée par les quatre modes.
     static func systemNoticeText(for message: Message) -> String? {
         captureNoticeText(for: message) ?? arrivalsNoticeText(for: message) ?? encryptionSwitchNoticeText(for: message)
+            ?? callActionNoticeText(for: message)
+    }
+
+    /// **L'avis d'une action faite pendant un appel** (#24124) — « Karim a fait
+    /// une capture d'écran de l'appel » — dans la langue d'interface du
+    /// lecteur. `nil` pour tout autre message, et pour un avis dont la
+    /// métadonnée ne se lit pas (action inconnue), qui retombe sur son `content`.
+    static func callActionNoticeText(
+        for message: Message,
+        language: String? = Bundle.main.preferredLocalizations.first
+    ) -> String? {
+        guard message.messageSource == .system, let notice = message.callActionNotice else { return nil }
+        return CallActionNoticeText.compose(notice, language: language)
     }
 
     /// **L'avis d'une bascule du chiffrement** (#12846, #12840) dans la langue
@@ -511,7 +650,7 @@ extension BubbleContent {
         preferredLang: String?,
         regional: String?,
         custom: String?,
-        // 4th axis of the Prisme étendu (2026-05-26) — gated identically to
+        // 4th axis of the Prisme étendu — gated identically to
         // `regional`/`custom`: only surfaced when a translation (text or
         // audio) actually exists for it. Never supplants the first 3 axes.
         deviceLocale: String? = nil,
@@ -603,9 +742,26 @@ extension BubbleContent {
     static func emojiOnlyResult(of message: MeeshyMessage) -> EmojiDetector.EmojiOnlyResult {
         guard !message.content.isEmpty,
               message.attachments.isEmpty,
-              message.location == nil else {
+              message.location == nil, message.messageType != .poll else {
             return .notEmojiOnly
         }
         return EmojiDetector.analyze(message.content)
+    }
+
+    /// Call notice (rich call-summary system message). When a system message carries structured call
+    /// metadata, resolve the per-viewer direction now (outgoing iff the current user initiated) so the leaf
+    /// view stays primitive. Absent metadata (legacy summaries) → nil, and the `.system` path falls back to
+    /// the plain centered notice.
+    static func resolveCallNotice(message: MeeshyMessage, currentUserId: String, timeString: String) -> CallNotice? {
+        guard message.messageSource == .system, let summary = message.callSummary else { return nil }
+        return CallNotice(
+            summary: summary,
+            isOutgoing: summary.isOutgoing(currentUserId: currentUserId),
+            viewerId: currentUserId,
+            fallbackText: message.content,
+            timeString: timeString,
+            timestamp: message.createdAt,
+            recording: CallRecording.from(message.attachments)
+        )
     }
 }

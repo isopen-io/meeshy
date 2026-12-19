@@ -13,6 +13,7 @@ import type { UserPresenceStatus } from '@/lib/api/types';
 import type { Delivery } from '@/lib/view/message';
 import type { AuthorStoryRing } from '@/lib/view/author-story-ring';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
+import { useFreshReactions } from '@/lib/view/fresh-reactions';
 import { translate } from '@/lib/i18n-catalog';
 
 /**
@@ -146,6 +147,7 @@ export function FocusIdentity({
 }
 
 export function FocusStrip({
+  messageId,
   servedLanguage,
   originalLanguage,
   footerLanguages,
@@ -157,6 +159,7 @@ export function FocusStrip({
   onToggleReaction,
   reactorsFor,
 }: {
+  readonly messageId: string;
   readonly servedLanguage: string;
   readonly originalLanguage: string;
   readonly footerLanguages: readonly string[];
@@ -190,6 +193,7 @@ export function FocusStrip({
      effet, mesurée sur la capture `thread-focal-scene.dark.png` (correction
      de revue #5648). La capsule est le CADRE d'un contrôle, jamais une
      décoration autonome. */
+  const fresh = useFreshReactions(messageId, reactions.map(([glyph]) => glyph));
   const showsPastille = servedLanguage !== originalLanguage;
   if (!showsPastille && footerLanguages.length === 0 && reactions.length === 0) return null;
   return (
@@ -217,6 +221,7 @@ export function FocusStrip({
             glyph={glyph}
             count={count}
             mine={myReactions?.includes(glyph) ?? false}
+            fresh={fresh.has(glyph)}
             {...(onToggleReaction === undefined ? {} : { onToggle: () => onToggleReaction(glyph), ...(reactorsFor === undefined ? {} : { reactorsFor }) })}
           />
         </span>

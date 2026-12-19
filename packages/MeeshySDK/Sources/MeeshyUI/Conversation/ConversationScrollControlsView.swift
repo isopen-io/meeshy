@@ -132,7 +132,9 @@ public struct ConversationScrollControlsView: View {
     /// `isLoadingNewer` retardé de `loadingNewerSignalDelay` : une page servie
     /// vite ne fait rien clignoter ; servie, le signal s'éteint sur-le-champ.
     @State private var showsLoadingNewer: Bool = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
     /// Phase d'animation des points "typing" (0 -> 1 -> 2), possedee par la vue.
     /// L'indicateur n'a de sens qu'ici : son timer 0.5s vit dans la feuille qui
     /// l'affiche, au lieu de remonter dans ConversationView (qui re-evaluait
@@ -140,7 +142,6 @@ public struct ConversationScrollControlsView: View {
     /// d'animation dans la sous-vue" ; le garde sur hasTypingIndicator evite tout
     /// tick utile quand personne ne tape.
     @State private var typingDotPhase: Int = 0
-    @Environment(\.meeshyPresenceResolver) private var presenceResolver
     // `@State` (not `let`) — a plain stored `let` re-evaluates its initializer
     // every time ConversationView reconstructs this leaf view (any unrelated
     // body re-evaluation — the very churn this view was pulled out to avoid,
@@ -217,6 +218,9 @@ public struct ConversationScrollControlsView: View {
             }
         }
         .accessibilityValue(showsLoadingNewer ? Self.loadingNewerLabel : "")
+        .modifier(UnreadAudioPlayAccessibility(
+            isOffered: hasUnreadContent && unreadAttachmentIsAudio, isPlaying: isAudioPlaying, onPlayAudio: onPlayAudio
+        ))
         .task(id: isLoadingNewer) {
             guard isLoadingNewer else {
                 showsLoadingNewer = false
@@ -227,7 +231,7 @@ public struct ConversationScrollControlsView: View {
         }
     }
 
-    /// `Circle()` et `Capsule()` sont deux `Shape` distincts : `adaptiveGlass(in:)`
+    /// `Circle()` et `Capsule()` sont deux `Shape` distincts : `meeshyGlass(in:)`
     /// est générique sur `S: Shape`, donc `isCompact ? Circle() : Capsule()` ne
     /// compile pas (branches de types incompatibles). Le branchement vit donc
     /// au niveau de `body` (deux appels concrets à cette même fonction
@@ -252,33 +256,35 @@ public struct ConversationScrollControlsView: View {
                 case .offline:
                     HStack(spacing: MeeshySpacing.sm) {
                         Image(systemName: "wifi.slash")
-                            .font(.system(size: MeeshyIconSize.xs, weight: .bold))
+                            .meeshyScaledFont(MeeshyIconSize.xs, weight: .bold)
                         Text(String(localized: "conversation.offline", defaultValue: "Hors ligne", bundle: .module))
-                            .font(.system(size: MeeshyFont.subheadSize, weight: .semibold))
+                            .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .semibold))
                     }
-                    .foregroundColor(contentColor)
+                    .foregroundStyle(contentColor)
                     .padding(.horizontal, MeeshySpacing.lg)
                     .padding(.vertical, MeeshySpacing.smPlus)
                 case .rest:
                     // Chevron-only pill au repos : frame CARRÉE explicite avant
-                    // .adaptiveGlass(in: Circle()) — sans elle le disque peint
+                    // .meeshyGlass(in: Circle()) — sans elle le disque peint
                     // (inscrit dans les bounds ~37×32 laissées par padding(12))
                     // est plus étroit que le glyphe et déborde horizontalement.
                     // 44×44 atteint au passage la cible tactile HIG.
                     Image(systemName: "chevron.down")
                         .font(.system(size: MeeshyIconSize.xs, weight: .bold))
-                        .foregroundColor(contentColor)
+                        .foregroundStyle(contentColor)
                         .frame(width: MeeshyControlSize.tapTarget, height: MeeshyControlSize.tapTarget)
                 }
             }
-            // Liquid Glass iOS 26 (fallback material teinté < 26). Teinte accent
+            // Verre du kit (Liquid Glass iOS 26, repli dessiné avant). Teinte accent
             // FORTE pour préserver le contraste du contenu blanc (badge non-lus,
             // aperçu pièce jointe) — toutes les infos restent visibles.
-            .adaptiveGlass(
+            .meeshyGlass(
                 in: shape,
-                tint: isOffline ? MeeshyColors.neutral500.opacity(0.9) : Color(hex: accentColor).opacity(0.85)
+                tint: isOffline ? MeeshyColors.neutral500.opacity(0.9) : Color(hex: accentColor).opacity(0.85),
+                isInteractive: true
             )
         }
+        .buttonStyle(MeeshyGlassPressStyle())
         .allowsHitTesting(Self.acceptsTaps(isSearchingQuotedMessage: isSearchingQuotedMessage))
     }
 
@@ -287,37 +293,24 @@ public struct ConversationScrollControlsView: View {
     private var loadingNewerContent: some View {
         HStack(spacing: MeeshySpacing.sm) {
             Text(Self.loadingNewerLabel)
-                .font(.system(size: MeeshyFont.smallSize, weight: .semibold))
+                .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold))
                 .lineLimit(1)
             pulsingDots
         }
-        .foregroundColor(contentColor)
+        .foregroundStyle(contentColor)
         .padding(.horizontal, MeeshySpacing.mdPlus)
         .padding(.vertical, MeeshySpacing.smPlus)
         .frame(maxWidth: 180)
-        .onAppear { searchPulse = !reduceMotion }
-        .onDisappear { searchPulse = false }
     }
 
     // MARK: - Quoted Message Search Indicator
 
     /// Trois points pulsés — partagés par la recherche de citation et le
-    /// chargement de la page plus récente.
+    /// chargement de la page plus récente. Ce sont ceux du kit
+    /// (`MeeshyTypingDots`, une seule implémentation), qui lisent les deux
+    /// interrupteurs de mouvement réduit.
     private var pulsingDots: some View {
-        HStack(spacing: MeeshySpacing.xxs) {
-            ForEach(0..<3, id: \.self) { i in
-                Circle()
-                    .fill(contentColor.opacity(searchPulse ? 1.0 : 0.4))
-                    .frame(width: 4, height: 4)
-                    .scaleEffect(searchPulse ? 1.2 : 0.7)
-                    .animation(
-                        .easeInOut(duration: 0.6)
-                            .repeatForever(autoreverses: true)
-                            .delay(Double(i) * 0.15),
-                        value: searchPulse
-                    )
-            }
-        }
+        MeeshyTypingDots(color: contentColor)
     }
 
     private var quotedMessageSearchContent: some View {
@@ -328,23 +321,20 @@ public struct ConversationScrollControlsView: View {
                 .opacity(searchPulse ? 1.0 : 0.6)
 
             Text(String(localized: "conversation.searching", defaultValue: "Recherche…", bundle: .module))
-                .font(.system(size: MeeshyFont.smallSize, weight: .semibold))
+                .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold))
                 .lineLimit(1)
 
             Spacer(minLength: 0)
 
             pulsingDots
         }
-        .foregroundColor(contentColor)
+        .foregroundStyle(contentColor)
         .padding(.horizontal, MeeshySpacing.mdPlus)
         .padding(.vertical, MeeshySpacing.smPlus)
         .frame(maxWidth: 180)
-        .onAppear { searchPulse = true }
-        .onDisappear { searchPulse = false }
-        .animation(
-            .easeInOut(duration: 0.8).repeatForever(autoreverses: true),
-            value: searchPulse
-        )
+        .onAppear { searchPulse = !reduceMotion }
+        .onDisappear { withTransaction(Transaction(animation: nil)) { searchPulse = false } }
+        .animation(MeeshyMotion.loopAnimation(.pulse, isRunning: searchPulse, reduce: reduceMotion), value: searchPulse)
     }
     
     /// Whether the last unread message carries a renderable attachment preview
@@ -391,7 +381,7 @@ public struct ConversationScrollControlsView: View {
     /// Jusqu'à 5 messages accumulés pendant que le lecteur est remonté dans
     /// l'historique, la pastille se contente de l'aperçu (nom + dernier
     /// message) — le format condensé « N nouveaux messages » n'apparaît
-    /// qu'au-delà (#3921, directive porteur 2026-08-26).
+    /// qu'au-delà (#3921).
     nonisolated static func shouldShowCountHeadline(unreadCount: Int) -> Bool {
         unreadCount > 5
     }
@@ -429,8 +419,8 @@ public struct ConversationScrollControlsView: View {
                     // toute la durée d'une frappe, alors que les deux
                     // informations sont vraies en même temps.
                     //
-                    // **Les visages et les points, PAS le nom** (directive
-                    // porteur 2026-09-10). Le nom y était redondant à deux
+                    // **Les visages et les points, PAS le nom**.
+                    // Le nom y était redondant à deux
                     // titres : la pile porte déjà la photo — ou les initiales —
                     // de celui qui écrit, et le libellé d'accessibilité du
                     // bouton entier annonce déjà « <nom>, Défiler vers le bas ».
@@ -459,7 +449,7 @@ public struct ConversationScrollControlsView: View {
                 // Count headline — only past the 5-message threshold (#3921).
                 if Self.shouldShowCountHeadline(unreadCount: unreadCount) {
                     Text(String(localized: "conversation.unread_messages", defaultValue: "\(unreadCount) messages", bundle: .module))
-                        .font(.system(size: MeeshyFont.subheadSize, weight: .heavy))
+                        .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .heavy))
                         .lineLimit(1)
                 }
 
@@ -488,7 +478,7 @@ public struct ConversationScrollControlsView: View {
                     .font(.system(size: MeeshyIconSize.xxs, weight: .bold))
             }
         }
-        .foregroundColor(contentColor)
+        .foregroundStyle(contentColor)
         .padding(.horizontal, MeeshySpacing.md)
         .padding(.vertical, MeeshySpacing.sm)
         // **Une BORNE, pas une largeur** (#5963). `maxWidth` s'ÉTEND à ce que
@@ -507,17 +497,17 @@ public struct ConversationScrollControlsView: View {
     private var lastMessageLine: some View {
         if let text = Self.lastMessageLineText(senderName: lastUnreadMessageSenderName, content: lastUnreadMessageContent) {
             Text(text)
-                .font(.system(size: MeeshyFont.smallSize, weight: .regular))
+                .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .regular))
                 .lineLimit(1)
                 .opacity(0.95)
         } else if let label = unreadAttachmentTypeLabel {
             HStack(spacing: MeeshySpacing.xs) {
                 if let symbol = unreadAttachmentSymbol {
-                    Image(systemName: symbol)
-                        .font(.system(size: MeeshyIconSize.xxs, weight: .semibold))
+                    Image(meeshySymbol: symbol)
+                        .meeshyScaledFont(MeeshyIconSize.xxs, weight: .semibold)
                 }
                 Text(label)
-                    .font(.system(size: MeeshyFont.smallSize, weight: .regular))
+                    .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .regular))
                     .lineLimit(1)
                     .opacity(0.95)
             }
@@ -536,7 +526,7 @@ public struct ConversationScrollControlsView: View {
             unreadAttachmentPreview
             if let detail = unreadAttachmentDetail, !detail.isEmpty {
                 Text(detail)
-                    .font(.system(size: MeeshyFont.microSize, weight: .regular))
+                    .meeshyScaledFont(MeeshyFont.microSize, weight: .regular)
                     .lineLimit(1)
                     .opacity(0.85)
             }
@@ -618,7 +608,8 @@ public struct ConversationScrollControlsView: View {
         return Self.typingFaceSize + extra
     }
 
-    /// Un visage de la pile. Extrait de `typingAvatarStack` : inline, la chaîne
+    /// Un visage de la pile : l'avatar nu, ni présence ni contour équipé — les points disent déjà que la
+    /// personne est là (#24679). Extrait de `typingAvatarStack` : inline, la chaîne
     /// ZStack → ForEach → overlay → frame → overlay dépassait le budget de
     /// type-check de Swift (« unable to type-check this expression in
     /// reasonable time »).
@@ -628,9 +619,7 @@ public struct ConversationScrollControlsView: View {
             name: face.displayName,
             context: .custom(Self.typingFaceSize),
             accentColor: accentColor,
-            avatarURL: face.avatarURL,
-            presenceState: presenceResolver?(face.id),
-            ring: face.ring
+            avatarURL: face.avatarURL
         )
         .overlay(Circle().strokeBorder(Color(hex: accentColor), lineWidth: MeeshyBorder.emphasis))
         .offset(x: offsetX)
@@ -658,12 +647,8 @@ public struct ConversationScrollControlsView: View {
                 Circle()
                     .fill(contentColor)
                     .frame(width: 5, height: 5)
-                    .offset(y: typingDotPhase == i ? -3 : 0)
-                    .animation(
-                        .spring(response: 0.3, dampingFraction: 0.5)
-                            .delay(Double(i) * 0.1),
-                        value: typingDotPhase
-                    )
+                    .offset(y: !reduceMotion && typingDotPhase == i ? -3 : 0)
+                    .animation(MeeshyMotion.animation(.morph, reduce: reduceMotion), value: typingDotPhase)
             }
         }
         // L'abonnement vit sur la VUE DES POINTS, pas sur le bouton entier :
@@ -679,6 +664,27 @@ public struct ConversationScrollControlsView: View {
         }
         .onAppear {
             typingDotTimer = Timer.publish(every: 0.5, on: .main, in: .common).autoconnect()
+        }
+    }
+}
+
+/// Le disque lecture / pause d'un vocal non lu vit DANS le bouton de la
+/// pastille : son toucher est un geste prioritaire, que le lecteur d'écran, le
+/// clavier et le Contrôle de sélection ne voient pas. La pastille l'offre donc
+/// en action nommée (#21526).
+private struct UnreadAudioPlayAccessibility: ViewModifier {
+    let isOffered: Bool
+    let isPlaying: Bool
+    let onPlayAudio: () -> Void
+
+    func body(content: Content) -> some View {
+        if isOffered {
+            content.accessibilityAction(named: Text(isPlaying
+                ? String(localized: "media.audio.pause", defaultValue: "Mettre l'audio en pause", bundle: .module)
+                : String(localized: "media.audio.play", defaultValue: "Lire l'audio", bundle: .module)
+            )) { onPlayAudio() }
+        } else {
+            content
         }
     }
 }

@@ -497,7 +497,7 @@ describe('listenerLease — une seule passerelle prévient (audit S9, point 7)',
 
 describe('copiedAttachmentFields — une copie faite pendant le rendu reste `pending` (défaut 4)', () => {
   it('reprend `processingState`', () => {
-    const fields = copiedAttachmentFields({ id: ID(1), fileName: 'f', originalName: 'f', mimeType: 'image/jpeg', fileSize: 1, filePath: 'p.jpg', fileUrl: 'p.jpg', processingState: 'pending' });
+    const fields = copiedAttachmentFields({ id: ID(1), fileName: 'f', originalName: 'f', mimeType: 'image/jpeg', fileSize: 1, filePath: 'p.jpg', fileUrl: 'p.jpg', processingState: 'pending' }, 'broadcast');
     expect(fields.processingState).toBe('pending');
   });
 });

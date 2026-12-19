@@ -26,14 +26,14 @@ final class StickerSectionHeaderAccessibilityTests: XCTestCase {
     func test_sectionHeader_emojiIcon_isHiddenFromVoiceOver() throws {
         let header = try sectionHeaderSource()
         let emoji = try XCTUnwrap(header.range(of: "Text(icone)"))
-        let symbol = try XCTUnwrap(header.range(of: "Image(systemName: symbole)"))
+        let symbol = try XCTUnwrap(header.range(of: "Image(meeshySymbol: symbole)"))
         XCTAssertTrue(header[emoji.upperBound..<symbol.lowerBound].contains(".accessibilityHidden(true)"),
                       "L'emoji d'en-tête est décoratif : VoiceOver ne doit lire que le titre.")
     }
 
     func test_sectionHeader_symbolIcon_isHiddenFromVoiceOver() throws {
         let header = try sectionHeaderSource()
-        let symbol = try XCTUnwrap(header.range(of: "Image(systemName: symbole)"))
+        let symbol = try XCTUnwrap(header.range(of: "Image(meeshySymbol: symbole)"))
         let title = try XCTUnwrap(header.range(of: "Text(titre.uppercased())"))
         XCTAssertTrue(header[symbol.upperBound..<title.lowerBound].contains(".accessibilityHidden(true)"),
                       "Le symbole d'en-tête est décoratif : sans masquage, VoiceOver lit « Hdr ».")

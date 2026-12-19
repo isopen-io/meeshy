@@ -6,6 +6,9 @@ import me.meeshy.sdk.model.relation.RelationLevel
 import me.meeshy.sdk.model.relation.RelationRitualBody
 import me.meeshy.sdk.model.relation.RelationRitualConsents
 import me.meeshy.sdk.model.relation.RelationRitualPhase
+import me.meeshy.sdk.model.relation.LocationAskBody
+import me.meeshy.sdk.model.relation.SharedLocationRequestBody
+import me.meeshy.sdk.model.relation.SharedLocationRequestKind
 import org.junit.Test
 
 /** L'appel du niveau de lien, tel qu'il part — requête capturée derrière le vrai Retrofit. */
@@ -147,5 +150,30 @@ class RelationsApiRoutesTest {
         assertThat(http.only.path).isEqualTo("/api/v1/relations/now-playing")
         assertThat(served.items.map { Triple(it.category, it.title, it.source) })
             .containsExactly(Triple("music", null, null), Triple("video", "Un film", "Meeshy")).inOrder()
+    }
+
+    @Test
+    fun `redemander une position poste relations userId location request avec kind reask (#22646)`() = runTest {
+        val http = RecordingHttp(responseBody = """{"success":true,"data":{"requestedAt":"2026-12-07T10:00:00.000Z"}}""")
+
+        val served = http.serve(RelationsApi::class.java)
+            .requestLocation("64b7f0c2a1b2c3d4e5f60718", SharedLocationRequestBody(SharedLocationRequestKind.REASK.wire))
+
+        assertThat(http.only.method).isEqualTo("POST")
+        assertThat(http.only.path).isEqualTo("/api/v1/relations/64b7f0c2a1b2c3d4e5f60718/location/request")
+        assertThat(http.only.body).isEqualTo("""{"kind":"reask"}""")
+        assertThat(served.data?.requestedAt).isEqualTo("2026-12-07T10:00:00.000Z")
+    }
+
+    @Test
+    fun `Tu es ou poste relations userId location ask, sans position jointe tant qu'Android n'en joint pas (#23317)`() = runTest {
+        val http = RecordingHttp(responseBody = """{"success":true,"data":{"askId":"0123456789abcdef0123456789abcdef","askedAt":"2026-12-11T10:00:00.000Z"}}""")
+
+        val served = http.serve(RelationsApi::class.java).askLocation("64b7f0c2a1b2c3d4e5f60718", LocationAskBody())
+
+        assertThat(http.only.method).isEqualTo("POST")
+        assertThat(http.only.path).isEqualTo("/api/v1/relations/64b7f0c2a1b2c3d4e5f60718/location/ask")
+        assertThat(http.only.body).isEqualTo("{}")
+        assertThat(served.data?.askId).isEqualTo("0123456789abcdef0123456789abcdef")
     }
 }

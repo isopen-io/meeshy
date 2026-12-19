@@ -1,0 +1,205 @@
+/* LA PILULE DE VERRE DU BAS (K10) — UN bloc de verre qui porte une rangée de
+   boutons, grandit vers le haut quand on lui confie un dessus, et se range par
+   son bord. Le VERRE n'est pas ici : il vient de K01 (`glass-kit.css`, posé par
+   `MeeshyGlass` sur la peau `.kit-pill__skin`) ; ici, seules la géométrie, le
+   retrait et le défilement de bord. Chaque valeur chiffrée vient de
+   `meeshy-glass-pill-recipe.ts` (`meeshy-glass-pill.test.tsx` les compare, en
+   rem, aux vecteurs de parité `docs/product/kit/K10-MeeshyGlassPill.vectors.json`).
+   Seules la transformation et l'opacité s'animent. */
+@layer components {
+  .kit-pill-host {
+    display: flex;
+    justify-content: center;
+    inline-size: 100%;
+    pointer-events: none;
+  }
+
+  .kit-pill {
+    --kit-pill-radius: 2rem;
+    --kit-pill-gap: 0.375rem;
+    --kit-pill-inset: 0.5rem;
+    --kit-pill-spread-inset: 0.625rem;
+    --kit-pill-spread: 27.5rem;
+    --kit-pill-expanded: 35rem;
+    --kit-pill-overflow: 0.5rem;
+    --kit-pill-edge-fade: 0.5rem;
+    --kit-pill-divider-inset: 1rem;
+    --kit-pill-divider-height: 0.5px;
+    --kit-pill-divider-opacity: 14%;
+    --kit-pill-stow-ms: 250ms;
+    --kit-pill-ease: cubic-bezier(0.2, 0.9, 0.3, 1);
+    position: relative;
+    isolation: isolate;
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    inline-size: fit-content;
+    max-inline-size: 100%;
+    border-radius: var(--kit-pill-radius);
+    pointer-events: auto;
+    touch-action: manipulation;
+    transition:
+      transform var(--kit-pill-stow-ms) ease-in-out,
+      opacity var(--kit-pill-stow-ms) ease-in-out,
+      visibility 0s linear;
+  }
+
+  .kit-pill::before {
+    content: '';
+    position: absolute;
+    inset: calc(-1 * var(--kit-pill-overflow));
+    z-index: -2;
+  }
+
+  .kit-pill[data-layout='spread'] {
+    inline-size: min(100%, var(--kit-pill-spread));
+  }
+
+  .kit-pill[data-above] {
+    inline-size: min(100%, var(--kit-pill-expanded));
+  }
+
+  .kit-pill[data-empty] {
+    display: none;
+  }
+
+  .kit-pill__skin {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    transform-origin: 50% 100%;
+    pointer-events: none;
+  }
+
+  .kit-pill__skin > * {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+    border-radius: inherit;
+  }
+
+  .kit-pill__content {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    min-inline-size: 0;
+    border-radius: inherit;
+  }
+
+  .kit-pill__above {
+    min-inline-size: 0;
+  }
+
+  .kit-pill__divider {
+    flex: none;
+    block-size: var(--kit-pill-divider-height);
+    margin-inline: var(--kit-pill-divider-inset);
+    background-color: color-mix(in srgb, var(--ios-on-media) var(--kit-pill-divider-opacity), transparent);
+  }
+
+  .kit-pill__row {
+    display: flex;
+    align-items: center;
+    gap: var(--kit-pill-gap);
+    min-inline-size: 0;
+    padding: var(--kit-pill-inset);
+  }
+
+  .kit-pill[data-layout='spread'] .kit-pill__row {
+    padding-block: var(--kit-pill-spread-inset);
+  }
+
+  .kit-pill__buttons {
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: var(--kit-pill-gap);
+    min-inline-size: 0;
+  }
+
+  .kit-pill[data-layout='spread'] .kit-pill__buttons {
+    display: grid;
+    flex: 1 1 auto;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(max-content, 1fr);
+    justify-items: center;
+    gap: 0;
+  }
+
+  .kit-pill__buttons[data-scrolls] {
+    flex: 1 1 0;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    -webkit-mask-image: linear-gradient(to right, transparent, var(--color-on-media) var(--kit-pill-edge-fade), var(--color-on-media) calc(100% - var(--kit-pill-edge-fade)), transparent);
+    mask-image: linear-gradient(to right, transparent, var(--color-on-media) var(--kit-pill-edge-fade), var(--color-on-media) calc(100% - var(--kit-pill-edge-fade)), transparent);
+  }
+
+  .kit-pill__buttons[data-scrolls]::-webkit-scrollbar {
+    display: none;
+  }
+
+  .kit-pill__primary {
+    display: flex;
+    flex: none;
+    align-items: center;
+  }
+
+  .kit-pill-dock {
+    --kit-pill-side: 0.75rem;
+    --kit-pill-bottom-gap: 0.75rem;
+    --kit-pill-min-bottom: 1.75rem;
+    --kit-pill-stow-margin: max(calc(env(safe-area-inset-bottom, 0px) + var(--kit-pill-bottom-gap)), var(--kit-pill-min-bottom));
+    position: fixed;
+    inset-inline: var(--kit-pill-side);
+    bottom: var(--kit-pill-stow-margin);
+    z-index: 30;
+    display: flex;
+    justify-content: center;
+    pointer-events: none;
+  }
+}
+
+.kit-pill[data-presence='stowed'] {
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(calc(var(--kit-pill-extent, 0px) + var(--kit-pill-stow-margin, 0px)));
+  transition:
+    transform var(--kit-pill-stow-ms) ease-in-out,
+    opacity var(--kit-pill-stow-ms) ease-in-out,
+    visibility 0s linear var(--kit-pill-stow-ms);
+}
+
+.kit-pill__row[hidden] {
+  display: none;
+}
+
+@keyframes kit-pill-fade-out {
+  to {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+
+@keyframes kit-pill-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kit-pill {
+    --reduced-fade: 150ms;
+  }
+
+  .kit-pill[data-presence='stowed'] {
+    transform: none;
+    animation: kit-pill-fade-out 1s linear both;
+  }
+
+  .kit-pill[data-presence='shown'][data-stowed-before],
+  .kit-pill[data-presence='withoutRow'][data-stowed-before] {
+    animation: kit-pill-fade-in 1s linear backwards;
+  }
+}

@@ -44,8 +44,23 @@ data class ApiResponse<T>(
     val retryAfter: Double? = null,
     /** Les consentements à donner d'un 403 de pièce jointe (`/attachments/:id/translate`). */
     val requiredConsents: List<String>? = null,
+    /**
+     * Les membres sans appareil chiffré d'un 409 `E2EE_PARTICIPANT_WITHOUT_DEVICE` (bascule, #20073), à la racine, lus en
+     * tolérance par `EndToEndParticipantWithoutDevice.userIdsFrom` (#20182).
+     */
+    val withoutDeviceUserIds: JsonElement? = null,
+    /**
+     * La raison machine d'un refus, à la racine (`FLAME_PAUSE_NOT_ALLOWED` → `quarterly-limit`, #20511). Lue en
+     * tolérance : une valeur qui n'est pas une chaîne n'emporte pas le refus.
+     */
+    val reason: JsonElement? = null,
     /** La pagination par curseur des routes qui ne passent pas par `sendSuccess` (`messages/search`), à la racine. */
     val cursorPagination: CursorPagination? = null,
+    /**
+     * Le compte des notifications non lues que `GET /notifications` calcule DANS LA MÊME RÉPONSE que sa page, à la racine
+     * (#19048) : le seul compte qui ne s'ordonne pas autrement que la page par rapport à une arrivée en direct.
+     */
+    val unreadCount: Int? = null,
 )
 
 /**

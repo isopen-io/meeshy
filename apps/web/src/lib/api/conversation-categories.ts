@@ -110,12 +110,15 @@ const NO_CATEGORIES: readonly ConversationCategory[] = [];
  * Soixante secondes de fraîcheur — une catégorie change par un geste de
  * l'utilisateur, que la socket (`category:*`) annonce à ses autres appareils.
  */
-export function useConversationCategories(deps: ConversationsDeps, enabled: boolean): readonly ConversationCategory[] {
-  const query = useQuery({
-    queryKey: CONVERSATION_CATEGORIES_QUERY_KEY,
-    queryFn: ({ signal }) => loadConversationCategories({ ...deps, signal }).then(unwrap),
-    staleTime: 60_000,
-    enabled,
-  });
+export function useConversationCategories(deps: ConversationsDeps, enabled: boolean, client?: QueryClient): readonly ConversationCategory[] {
+  const query = useQuery(
+    {
+      queryKey: CONVERSATION_CATEGORIES_QUERY_KEY,
+      queryFn: ({ signal }) => loadConversationCategories({ ...deps, signal }).then(unwrap),
+      staleTime: 60_000,
+      enabled,
+    },
+    client,
+  );
   return enabled ? (query.data ?? NO_CATEGORIES) : NO_CATEGORIES;
 }

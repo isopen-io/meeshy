@@ -20,6 +20,9 @@ struct ThreadView: View {
     @State private var isLoading = false
     @State private var isSending = false
     @State private var sendError: String?
+    /// La composition de la réponse : après un échec qui rend le texte au
+    /// composeur, le nouvel appui renvoie le MÊME message, sous la même clé (#6915).
+    @State private var replyComposition = ComposedMessageSubmitter()
 
     private var accentColor: String {
         parentMessage.senderColor ?? MeeshyColors.brandPrimaryHex
@@ -43,28 +46,26 @@ struct ThreadView: View {
 
     private var header: some View {
         HStack {
-            Button {
-                HapticFeedback.light()
+            MeeshyGlassButton(
+                systemImage: "xmark",
+                label: String(localized: "common.close", defaultValue: "Fermer", bundle: .main),
+                size: .s36
+            ) {
                 dismiss()
-            } label: {
-                Image(systemName: "chevron.backward")
-                    .font(.callout.weight(.semibold))
-                    .foregroundColor(Color(hex: accentColor))
             }
-            .accessibilityLabel(String(localized: "a11y.back", bundle: .main))
 
             Spacer()
 
             Text(String(localized: "thread.title", defaultValue: "Discussion", bundle: .main))
                 .font(.body.weight(.bold))
-                .foregroundColor(theme.textPrimary)
+                .foregroundStyle(theme.textPrimary)
                 .accessibilityAddTraits(.isHeader)
 
             Spacer()
 
             Text(String(localized: "thread.repliesCount", defaultValue: "\(replies.count) réponses", bundle: .main))
                 .font(.caption.weight(.medium))
-                .foregroundColor(theme.textMuted)
+                .foregroundStyle(theme.textMuted)
         }
         .padding(.horizontal, MeeshySpacing.lg)
         .padding(.vertical, MeeshySpacing.md)
@@ -101,11 +102,11 @@ struct ThreadView: View {
                 VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
                     Text(parentMessage.senderName ?? String(localized: "common.unknown", defaultValue: "Inconnu", bundle: .main))
                         .font(.subheadline.weight(.semibold))
-                        .foregroundColor(theme.textPrimary)
+                        .foregroundStyle(theme.textPrimary)
 
                     Text(parentMessage.createdAt, style: .relative)
                         .font(.caption2)
-                        .foregroundColor(theme.textMuted)
+                        .foregroundStyle(theme.textMuted)
                 }
                 .accessibilityElement(children: .combine)
 
@@ -114,7 +115,7 @@ struct ThreadView: View {
 
             Text(parentMessage.content)
                 .font(.subheadline)
-                .foregroundColor(theme.textPrimary)
+                .foregroundStyle(theme.textPrimary)
                 .captureShield(parentMessage.exitOffer.capture.shieldsCapture()) // #9574
         }
         .padding(MeeshySpacing.mdPlus)
@@ -136,7 +137,7 @@ struct ThreadView: View {
 
             Text(String(localized: "thread.repliesCount", defaultValue: "\(replies.count) réponses", bundle: .main))
                 .font(.caption2.weight(.bold))
-                .foregroundColor(Color(hex: accentColor))
+                .foregroundStyle(Color(hex: accentColor))
                 .padding(.horizontal, MeeshySpacing.sm)
 
             Rectangle()
@@ -176,12 +177,12 @@ struct ThreadView: View {
 
                     Text(message.createdAt, style: .relative)
                         .font(.caption2)
-                        .foregroundColor(theme.textMuted)
+                        .foregroundStyle(theme.textMuted)
                 }
 
                 Text(message.content)
                     .font(.subheadline)
-                    .foregroundColor(theme.textPrimary)
+                    .foregroundStyle(theme.textPrimary)
                     .captureShield(message.exitOffer.capture.shieldsCapture()) // #9574
             }
             .accessibilityElement(children: .combine)
@@ -242,9 +243,6 @@ struct ThreadView: View {
                 .accessibilityLabel(isSending
                     ? String(localized: "bubble.delivery.sending", defaultValue: "Envoi en cours", bundle: .main)
                     : String(localized: "composer.send.label", defaultValue: "Envoyer le message", bundle: .main))
-                .accessibilityHint(isSending
-                    ? Text("")
-                    : Text(String(localized: "composer.send.hint", defaultValue: "Envoie le texte saisi", bundle: .main)))
             }
             .padding(.horizontal, MeeshySpacing.lg)
         }
@@ -317,31 +315,36 @@ struct ThreadView: View {
     /// fil principal, et le fil de réponses dit pourquoi rien n'est parti.
     private func sendReply() {
         let text = replyText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return }
+        guard !isSending, !text.isEmpty else { return }
 
         let savedText = replyText
         replyText = ""
         isSending = true
         sendError = nil
 
-        let clientMessageId = ClientMessageId.generate()
         let sealed = replyDispatcher.requiresSeal()
-        if !sealed { replies.append(optimisticReply(text: text, clientMessageId: clientMessageId)) }
 
         Task {
+            var posed: String?
             do {
-                switch try await replyDispatcher.dispatch(text: text, clientMessageId: clientMessageId) {
-                case .sent:
+                let outcome = try await replyDispatcher.submit(text, composition: replyComposition) { clientMessageId in
+                    posed = clientMessageId
+                    if !sealed { replies.append(optimisticReply(text: text, clientMessageId: clientMessageId)) }
+                }
+                switch outcome {
+                case .sent?:
                     isSending = false
                     await loadReplies()
-                case .queued:
+                case .queued?:
                     isSending = false
-                case .refused(let reason):
+                case .refused(let reason)?:
                     sendError = reason
                     isSending = false
+                case nil:
+                    break
                 }
             } catch {
-                replies.removeAll { $0.id == clientMessageId }
+                replies.removeAll { $0.id == posed }
                 replyText = savedText
                 sendError = error.localizedDescription
                 isSending = false

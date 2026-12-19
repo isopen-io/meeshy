@@ -46,12 +46,11 @@ extension StoryViewerView {
             // `observeAudioSessionEvents` (interruption began/ended). Pas
             // besoin de basculer la UI mute pour ça.
         }
+        StoryNavigationTrace.shared?.beginSession()
         installPrefetchPipelineIfNeeded()
         startTimer()
         prefetchCurrentGroup()
-        // PAS d'interlude à l'ouverture du viewer (directive user
-        // 2026-08-20 : « l'interlude s'affiche UNIQUEMENT lorsqu'on lit
-        // les groupes à la suite, non à la première ouverture ») — la
+        // PAS d'interlude à l'ouverture du viewer (non à la première ouverture ») — la
         // story demandée s'affiche immédiatement, l'interstitiel ne vit
         // que dans `adaptiveOnChange(of: currentGroupIndex)`. Sans
         // interlude, `markCurrentViewed` marque tout de suite (sa garde
@@ -77,6 +76,7 @@ extension StoryViewerView {
         // Coupe le CADisplayLink 60 Hz, libère les callbacks qui capturent
         // l'état du viewer, annule les préchargements et rend les canvases ;
         // le pipeline se ré-installe au prochain onAppear.
+        StoryNavigationTrace.shared?.endSession()
         playback.tearDown()
         // Purge l'état gestuel transient : quitté en plein drag, le lecteur
         // ne reçoit jamais `onEnded`, et la réouverture démarrait avec un axe

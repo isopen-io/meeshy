@@ -10,6 +10,7 @@
 import '@/styles/thread-scene.css';
 import '@/styles/thread-protection.css';
 import '@/styles/thread-menu.css';
+import '@/styles/thread-composer.css';
 import '@/styles/thread-system.css';
 import '@/styles/thread-column.css';
 import '@/styles/thread-desktop.css';

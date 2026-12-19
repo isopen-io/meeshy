@@ -24,6 +24,7 @@ import me.meeshy.sdk.media.ImageCompressor
 import me.meeshy.sdk.media.MediaRepository
 import me.meeshy.sdk.media.MediaUploadItem
 import me.meeshy.sdk.model.ApiCommunity
+import me.meeshy.sdk.model.CommunityAdditionBudget
 import me.meeshy.sdk.model.ImageUploadTarget
 import me.meeshy.sdk.model.UploadedMedia
 import me.meeshy.sdk.net.ApiError
@@ -110,6 +111,39 @@ class CommunitySettingsViewModelTest {
         assertThat(vm.state.value.errorMessage).isEqualTo("Nom pris")
         assertThat(vm.state.value.isSaving).isFalse()
         coVerify(exactly = 0) { appearance.setColor(any(), any()) }
+    }
+
+    @Test
+    fun `a private switch above the ceiling says the served ceiling instead of the server sentence`() = runTest {
+        coEvery { repository.update(any(), any(), any(), any(), any(), any(), any()) } returns NetworkResult.Failure(
+            ApiError("Trop d'entrants", code = "COMMUNITY_ADDITION_TOO_MANY_ENTRANTS", httpStatus = 409, limit = 30),
+        )
+        val vm = viewModel()
+        vm.onName("X")
+
+        vm.save()
+
+        assertThat(vm.state.value.additionRefusal).isEqualTo(CommunityAdditionBudget.Refusal.TooMany(limit = 30))
+        assertThat(vm.state.value.errorMessage).isNull()
+        assertThat(vm.state.value.isSaving).isFalse()
+
+        vm.dismissError()
+
+        assertThat(vm.state.value.additionRefusal).isNull()
+    }
+
+    @Test
+    fun `a save refused by the hourly budget says to try again later`() = runTest {
+        coEvery { repository.update(any(), any(), any(), any(), any(), any(), any()) } returns NetworkResult.Failure(
+            ApiError("Too many", code = "COMMUNITY_ADDITION_BUDGET_EXCEEDED", httpStatus = 429),
+        )
+        val vm = viewModel()
+        vm.onName("X")
+
+        vm.save()
+
+        assertThat(vm.state.value.additionRefusal).isEqualTo(CommunityAdditionBudget.Refusal.Throttled)
+        assertThat(vm.state.value.errorMessage).isNull()
     }
 
     @Test

@@ -180,6 +180,7 @@ export const UpdateNotificationPreferencesSchema = z.object({
   mentionEnabled: z.boolean().optional(),
   reactionEnabled: z.boolean().optional(),
   missedCallEnabled: z.boolean().optional(),
+  voicemailEnabled: z.boolean().optional(),
   systemEnabled: z.boolean().optional(),
   conversationEnabled: z.boolean().optional(),
   contactRequestEnabled: z.boolean().optional(),

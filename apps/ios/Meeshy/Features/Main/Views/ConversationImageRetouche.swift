@@ -41,12 +41,13 @@ enum ConversationImageRetouche {
     /// Écrit l'image retouchée et VÉRIFIE l'écriture (fichier présent, taille
     /// non nulle). `nil` ⇒ rien n'a changé : l'appelant garde l'ancien fichier.
     static func writeEdited(_ image: UIImage,
-                            directory: URL = FileManager.default.temporaryDirectory) async -> Written? {
+                            directory: URL = FileManager.default.temporaryDirectory,
+                            options: Data.WritingOptions = .atomic) async -> Written? {
         let compressed = await MediaCompressor.shared.compressImage(image)
         let fileName = "edited_\(UUID().uuidString).\(compressed.fileExtension)"
         let url = directory.appendingPathComponent(fileName)
         do {
-            try compressed.data.write(to: url, options: .atomic)
+            try compressed.data.write(to: url, options: options)
         } catch {
             MeeshyLog.logger(.media)
                 .error("retouche: écriture ratée — l'image d'origine est gardée (\(error.localizedDescription, privacy: .public))")

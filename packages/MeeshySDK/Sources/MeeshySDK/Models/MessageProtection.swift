@@ -3,14 +3,14 @@ import Foundation
 /// Le vocabulaire VISUEL des protections de message — **un pictogramme par
 /// sens, et c'est celui du COMPOSEUR** (#7452).
 ///
-/// L'utilisateur choisit la protection dans `EffectsPickerView` et dans la
+/// L'utilisateur choisit la protection dans le menu de la baguette (`ComposerWandMenu`) de la
 /// barre du composeur ; c'est là qu'il apprend le mot et l'image. Les faire
 /// diverger à la lecture oblige à réapprendre à chaque écran — dimension 6,
 /// « même mot, même icône ».
 ///
 /// Ce que ce type remplace, mesuré sur `dev` 3ff99d3aa3 : `flame` désignait la
 /// VUE UNIQUE dans la liste de conversations (`LentilleConversationRow`,
-/// `ThemedConversationRow`) et l'ÉPHÉMÈRE dans la bulle (`BubbleEphemeralBadge`)
+/// `ThemedConversationRow`) et l'ÉPHÉMÈRE dans l'ancien badge de la bulle
 /// — le même pictogramme pour deux sens opposés, et aucun des deux n'était
 /// celui du choix (`hourglass`, `1.circle`).
 public enum MessageProtectionSymbols {

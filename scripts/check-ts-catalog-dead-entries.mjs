@@ -70,14 +70,14 @@ const KNOWN_LIVE_VIA_NON_STANDARD_REFERENCE = new Set([
   // `GET /api/v1/l/:token` — atteinte par NAVIGATION DIRECTE du navigateur
   // (lien partagé), jamais par un appel `fetch` typé. Chemin `/l/${token}`
   // écrit à la main dans plusieurs sites de composition de lien partageable :
-  // `apps/web/lib/utils/link-parser.ts:116-117`,
-  // `apps/web/components/chat/message-with-links.tsx`.
+  // `legacy-web-final:apps/web/lib/utils/link-parser.ts:116-117`,
+  // `legacy-web-final:apps/web/components/chat/message-with-links.tsx`.
   'l.byToken',
   // `GET /api/v1/u/:username` — navigation directe via des liens `<Link
   // href={\`/u/${username}\`}>` écrits à la main dans des dizaines de sites
   // (profils, mentions), jamais via `API_ENDPOINTS.u.byUsername`. Exemples :
-  // `apps/web/components/common/bubble-message/MessageNameDate.tsx`,
-  // `apps/web/components/v2/MessageBubble.tsx`.
+  // `legacy-web-final:apps/web/components/common/bubble-message/MessageNameDate.tsx`,
+  // `legacy-web-final:apps/web/components/v2/MessageBubble.tsx`.
   'u.byUsername',
   // `PATCH`/`DELETE /api/v1/guest-sessions/me` — appelée en production par le
   // SDK iOS (`ShareLinkService` → `GuestSessionsEndpoint.me`), hors du périmètre
@@ -85,6 +85,36 @@ const KNOWN_LIVE_VIA_NON_STANDARD_REFERENCE = new Set([
   // construisait le chemin à la main dans l'ancienne refonte v3, retirée du dépôt
   // depuis (#5994) : la route reste appelée, l'exception reste juste.
   'guestSessions.me',
+  // `POST`/`DELETE /api/v1/users/me/push-to-talk-token` — le jeton PushToTalk
+  // n'existe que sur iOS (`PTChannelManager`) : appelé par
+  // `apps/ios/Meeshy/Features/Talkie/TalkiePushToTalkChannel.swift` (chemin
+  // écrit à la main), hors `SEARCH_ROOTS`. Aucun client web n'en aura (#17142).
+  'users.mePushToTalkToken',
+  // `GET /api/v1/talkie/:talkieId/audio` — atteinte par l'URL SIGNÉE que le push
+  // de suivi porte (`attachmentUrl` / `audioUrl`, #17165), téléchargée telle
+  // quelle par la NSE iOS et le lecteur ; jamais composée depuis le catalogue.
+  'talkie.byTalkieIdAudio',
+  // `POST /api/v1/me/device/battery` — le relevé de batterie ne part que d'un TÉLÉPHONE (#14147) : le SDK iOS
+  // (`MeEndpoint.deviceBattery`) et Android l'envoient ; le web REÇOIT et n'émet aucun relevé (un navigateur n'a pas
+  // de batterie fiable, le serveur ne suit que le téléphone).
+  'me.deviceBattery',
+  // `GET /api/v1/relations/:userId/battery` — l'état d'UN Proche, lu par la fiche iOS (`RelationsEndpoint.byUserIdBattery`,
+  // #14147) ; le web tient l'état de tous par l'instantané (`relations.battery`) et la socket, sans relecture unitaire.
+  'relations.byUserIdBattery',
+  // `POST /api/v1/relations/:userId/battery/pull` — l'ancien relevé silencieux, remplacé dans les trois clients par
+  // « Tu as la charge ? » (#19566). La route reste SERVIE pour les applications déjà installées (production
+  // rétrocompatible, #9223) et se retire à zéro usage mesuré ; plus aucun client à jour ne l'appelle.
+  'relations.byUserIdBatteryPull',
+  // `POST /api/v1/me/device/motion` — le mode de déplacement ne part que d'un TÉLÉPHONE (#18742) : le SDK iOS
+  // (`MeEndpoint.deviceMotion`, CoreMotion) et Android le lisent ; le web REÇOIT et n'émet aucun relevé (aucune API
+  // de navigateur ne lit l'activité de façon fiable).
+  'me.deviceMotion',
+  // `POST /api/v1/me/device/activity` — les pas du jour ne partent que d'un TÉLÉPHONE (#18750) : iOS (`CMPedometer`) et
+  // Android (`TYPE_STEP_COUNTER`) les lisent ; le web REÇOIT et règle l'accord, il ne compte aucun pas.
+  'me.deviceActivity',
+  // `GET /api/v1/stickers/file/:token` : URL SIGNÉE, courte, rendue par `GET /stickers/:id` pour CE
+  // lecteur (#23143) et suivie telle quelle — le jeton porte une MAC, aucun client ne le compose.
+  'stickers.fileByToken',
 ]);
 
 import { readFileSync, readdirSync, statSync, realpathSync } from 'node:fs';
@@ -518,6 +548,63 @@ export const callersIn = (contents, nsNames) => {
 // `applyKnownLiveExceptions` la fait rougir (PÉRIMÉE) le jour où son appelant
 // arrive — la déclaration doit alors partir dans le même commit.
 const PENDING_CLIENT_ENTRIES = {
+  // La bibliothèque de stickers d'un compte (#23143) : la passerelle résout une source, la téléverse une fois et la
+  // retire par son identifiant opaque avant que le web ne colle, dépose ou construise un sticker (#23219).
+  'stickers.resolve': { issue: 23219, reason: 'POST /stickers/resolve — une source déjà rangée rend son identifiant opaque, sans un octet téléversé' },
+  'stickers.root': { issue: 23219, reason: 'POST /stickers — le téléversement unique d\'une source, converti en WebP, idempotent sur sa clé' },
+  // La migration unique des favoris et des récents du web vers les références (#23142, GL) : la feuille du web la
+  // jouera en se nourrissant des packs installés (#23221).
+  'stickers.legacyIdentities': { issue: 23221, reason: 'POST /stickers/legacy-identities — les favoris et les récents hérités traduits en références, une fois' },
+  // Les versions immuables des packs de stickers (#23143, #23144) : la passerelle sert le manifeste d'une version et
+  // les versions des packs installés avant que le web ne quitte son catalogue embarqué pour les lire (#23145).
+  'stickerPacks.installedRevisions': { issue: 23145, reason: 'GET /sticker-packs/installed/revisions — les versions des packs installés, revalidées par leur ETag' },
+  // La table des combinaisons des packs de stickers publiés (#22861) : la passerelle la sert d'abord ; le fil du web
+  // la lira à côté de `combinations.json` pour afficher la fusion d'un pack de créateur.
+  'stickerCombinations.root': { issue: 22861, reason: 'table des combinaisons des packs publiés, servie avant sa lecture par le fil du web' },
+  // La clé KLIPY de la plateforme (#22989) : l'onglet GIF du web la lira pour chercher chez KLIPY (#22997).
+  'integrations.root': { issue: 22997, reason: 'GET /integrations — la clé KLIPY avec laquelle l\'onglet GIF cherche chez KLIPY' },
+  // My Kernel et la source « Scènes » (#21482) : iOS est le premier client ; le web et Android suivent (#21489).
+  'me.kernel': { issue: 21489, reason: 'route du coffre My Kernel, appelée par iOS seulement' },
+  'me.kernelAttempts': { issue: 21489, reason: 'route du coffre My Kernel, appelée par iOS seulement' },
+  'me.kernelCodeFinish': { issue: 21489, reason: 'route du coffre My Kernel, appelée par iOS seulement' },
+  'me.kernelCodeStart': { issue: 21489, reason: 'route du coffre My Kernel, appelée par iOS seulement' },
+  'me.kernelDestroy': { issue: 21489, reason: 'route du coffre My Kernel, appelée par iOS seulement' },
+  'me.kernelItems': { issue: 21489, reason: 'route du coffre My Kernel, appelée par iOS seulement' },
+  'me.kernelItemsById': { issue: 21489, reason: 'route du coffre My Kernel, appelée par iOS seulement' },
+  'me.kernelItemsByIdCommit': { issue: 21489, reason: 'route du coffre My Kernel, appelée par iOS seulement' },
+  'me.kernelItemsByIdPartsByN': { issue: 21489, reason: 'route du coffre My Kernel, appelée par iOS seulement' },
+  'me.kernelLock': { issue: 21489, reason: 'route du coffre My Kernel, appelée par iOS seulement' },
+  'me.kernelSetupFinish': { issue: 21489, reason: 'route du coffre My Kernel, appelée par iOS seulement' },
+  'me.kernelSetupStart': { issue: 21489, reason: 'route du coffre My Kernel, appelée par iOS seulement' },
+  'me.kernelUnlockAbort': { issue: 21489, reason: 'route du coffre My Kernel, appelée par iOS seulement' },
+  'me.kernelUnlockFinish': { issue: 21489, reason: 'route du coffre My Kernel, appelée par iOS seulement' },
+  'me.kernelUnlockStart': { issue: 21489, reason: 'route du coffre My Kernel, appelée par iOS seulement' },
+  'me.mediaLibrary': { issue: 21489, reason: 'GET /me/media-library — la source « Scènes » de la feuille Sources' },
+  // Le jeton d'Activité en direct d'un partage de position (#19463, chantier #18857) : l'iPhone qui affiche
+  // « Léo partage sa position » le confie à la passerelle, qui clôt l'Activité si le partage finit avant son terme.
+  'me.liveActivityTokens': { issue: 19463, reason: 'POST /me/live-activity-tokens — l\'Activité en direct close par la passerelle à la fin du partage' },
+  // Les entrées d'un lien de communauté (#19429, besoin #19290, chantier #18857) : iOS les lira d'abord
+  // (fiche `Lien-Communaute`) ; le web et Android avec leur fiche de lien.
+  'communities.byIdEntriesStats': { issue: 19429, reason: 'GET /communities/:id/entries/stats — « N entrées par ce lien », « N cette semaine », la série sur 30 jours' },
+  // Stories « à la une » servies par la passerelle (#19394, chantier #18857) : les clients liront le rail
+  // « À la une » de la Vitrine (K20) et l'auteur composera ses albums.
+  'users.byIdHighlights': { issue: 19394, reason: 'GET /users/:id/highlights — le rail « À la une » de la fiche, chaque story sous sa propre audience' },
+  'users.meHighlights': { issue: 19394, reason: 'GET · POST /users/me/highlights — mes albums à la une (lecture, création)' },
+  'users.meHighlightsById': { issue: 19394, reason: 'PATCH · DELETE /users/me/highlights/:id — modifier ou supprimer un album à la une' },
+  'users.meHighlightsOrder': { issue: 19394, reason: 'PUT /users/me/highlights/order — réordonner mes albums à la une' },
+  // « Mes cercles » compté par la passerelle, Communauté comprise (#19375, chantier #18857) : iOS le lira
+  // d'abord (rangée « Mes cercles » de la fiche) ; le web et Android le liront avec leur profil.
+  'relations.byUserIdBloodBundle': { issue: 20408, reason: 'PUT /relations/:userId/blood-bundle — l\'accord au palier d\'un Sang déjà scellé (carte B, #20362), que les clients appelleront' },
+  'relations.locationAsksByAskIdAnswer': { issue: 23176, reason: 'POST /relations/location/asks/:askId/answer — la réponse Oui/Non, appelant web avec #23176' },
+  'relations.byUserIdLocationKnown': { issue: 23176, reason: 'DELETE /relations/:userId/location/known — retirer sa dernière position connue, appelant web avec #23176' },
+  'relations.summary': { issue: 19375, reason: 'GET /relations/summary — le compte de chaque cercle et des demandes en attente, rangée « Mes cercles »' },
+  // Le profil de la planche (#18857, PR serveur #19316) : le serveur sert avant le tour client web.
+  'contactExchange.byTokenAccept': { issue: 19205, reason: 'POST /contact-exchange/:token/accept — accepter un partage sans contact (web)' },
+  'me.contactExchange': { issue: 19205, reason: 'POST /me/contact-exchange — émettre le jeton du partage sans contact (web)' },
+  'me.locationGhost': { issue: 19203, reason: 'PUT /me/location/ghost — le fantôme global de position (web)' },
+  'users.meProfileLinkStats': { issue: 19206, reason: 'GET /users/me/profile-link/stats — les visites de mon lien (web)' },
+  'invitations.emailByIdResend': { issue: 19207, reason: 'POST /invitations/email/:id/resend — relancer une invitation (web)' },
+  'invitations.emailOptOut': { issue: 19321, reason: 'POST /invitations/email/opt-out — la page web de désinscription' },
   // La boîte de demandes (#14107, PR #14449) : le serveur sert « Accepter » avant le tour client, qui le portera.
   'conversations.byIdMessageRequestAccept': { issue: 14107, reason: 'POST /conversations/:id/message-request/accept — le bouton « Accepter » de la boîte de demandes (web)' },
   // #11327 (S26) — `/api/v1/lens` : le crédit « Lens par X », le logo du filigrane et le ping d'usage, que la
@@ -525,8 +612,7 @@ const PENDING_CLIENT_ENTRIES = {
   'lens.credits': { issue: 14095, reason: 'GET /lens/credits — le crédit des médias reçus, lu par la bulle web' },
   'lens.partnersByPartnerIdLogo': { issue: 14095, reason: 'GET /lens/partners/:partnerId/logo — le logo du double filigrane' },
   'lens.usageBySlug': { issue: 14095, reason: 'POST /lens/usage/:slug — le ping d’usage de la caméra web (le GET suit #14097)' },
-  // … et le profil partenaire, la file de vérification et ses deux gestes, que la console web portera (#14097).
-  'lens.partnersMe': { issue: 14097, reason: 'GET|PUT /lens/partners/me — le profil du partenaire, écrit depuis le web' },
+  // … et la file de vérification et ses deux gestes, que la console web portera (#14097) ; le profil du partenaire a son appelant web depuis #16440.
   'lens.partnersPending': { issue: 14097, reason: 'GET /lens/partners/pending — la file de vérification de la console' },
   'lens.partnersByUserIdVerify': { issue: 14097, reason: 'POST /lens/partners/:userId/verify — vérifier l’état vu' },
   'lens.partnersByUserIdRevoke': { issue: 14097, reason: 'POST /lens/partners/:userId/revoke — retirer une vérification' },
@@ -537,13 +623,77 @@ const PENDING_CLIENT_ENTRIES = {
   'publishers.admin': { issue: 16274, reason: 'GET|POST /publishers/admin — la liste et la liaison des éditeurs, console web' },
   // La page éditeur (#16433) : iOS la lit d'abord ; la boutique web la lira avec sa page éditeur.
   'publishers.bySlugPage': { issue: 16433, reason: 'GET /publishers/:slug/page — l’identité de l’éditeur et le profil qui l’édite, page éditeur web' },
-  // Le partage temporaire de position par personne (#16980) : le serveur sert le rattrapage par emprise avant la carte web.
-  'relations.locations': { issue: 16984, reason: 'GET /relations/locations?bbox= — les positions qu’on me partage, lues par la carte web' },
+  // Le réveil par push d'un talkie vers un Proche hors ligne (#17142, chapeau #17141) : la
+  // passerelle sert déjà le tampon et le jeton ; aucun client (web, iOS, Android) n'appelle encore
+  // ces deux routes REST — le relais se fait pour l'instant par socket (`talkie:join`).
+  'talkie.byTalkieIdAudio': { issue: 17142, reason: 'GET /talkie/:talkieId/audio — l’audio tamponné d’un talkie de réveil, que le web et Android liront (#17142)' },
+  'users.mePushToTalkToken': { issue: 17142, reason: 'POST|DELETE /users/me/push-to-talk-token — le jeton PushToTalk, lié à la session côté iOS' },
+  // La conversation externe (#17117, chantier #17007) : la passerelle ouvre une conversation chiffrée de bout en
+  // bout avec un ami WhatsApp, derrière un drapeau éteint en production ; le lot clients (#17118) l'appellera.
+  'conversations.external': { issue: 17118, reason: 'POST /conversations/external — ouvrir une conversation avec un ami WhatsApp, depuis le web, iOS et Android' },
+  // La position du Sang (#13937, derrière un drapeau éteint) : la passerelle sert l'historique scellé, le fantôme, le
+  // journal et la proximité avant les clients (web, iOS, Android) qui les appelleront.
+  'me.locationBlood': { issue: 13937, reason: 'POST /me/location/blood — ranger un point au réveil sur changement significatif' },
+  'me.locationHistory': { issue: 13937, reason: 'DELETE /me/location/history — effacer son historique' },
+  'me.locationConsultations': { issue: 13937, reason: 'GET /me/location/consultations — qui a consulté ma position' },
+  'me.locationBloodSettings': { issue: 13937, reason: 'PUT /me/location/blood-settings — fantôme et rayon de proximité' },
+  'relations.byUserIdLocationHistory': { issue: 13937, reason: 'GET /relations/:userId/location/history — l’historique d’un Sang' },
+  // Le téléphone injoignable (#18737) : le signe de vie ne vient que d'un TÉLÉPHONE (iOS, Android répondent à la
+  // sonde silencieuse — le web n'en est pas un), et le web lit l'état d'une personne par le rattrapage et le direct.
+  'me.deviceAlive': { issue: 18737, reason: 'POST /me/device/alive — la réponse du téléphone à la sonde silencieuse, appelée par iOS et Android seulement' },
+  'me.deviceCall': { issue: 18753, reason: 'POST /me/device/call — le rapport « en appel » du téléphone suivi, appelé par iOS et Android seulement ; un navigateur ne voit pas les appels' },
+  // La chute détectée (#18748) : la passerelle sert le socle avant les lots clients ; le rapport ne vient que d'un iPhone
+  // (HealthKit) : « Je vais bien » et l’accord ne vivent que dans l’app iPhone ; le web lit le rattrapage et le réglage par personne.
+  'me.healthFall': { issue: 18748, reason: 'POST /me/health/fall — le rapport de chute de l’iPhone (HealthKit), appelé par iOS seulement' },
+  'me.healthFallOk': { issue: 18748, reason: 'POST /me/health/fall/ok — « Je vais bien », appelé par iOS seulement (le web ne rapporte aucune chute)' },
+  'me.healthFallSettings': { issue: 18748, reason: 'GET · PUT /me/health/fall/settings — l’accord explicite, recueilli par iOS seulement' },
+  'relations.byUserIdPhoneReachability': { issue: 18737, reason: 'GET /relations/:userId/phone-reachability — l’état d’une personne, lu par iOS et Android ; le web suit le rattrapage et `phone:*`' },
+  // Le relais de la confirmation d'un appareil par code (#19156, spec 2026-11-17 § 5.2) : la passerelle le sert avant
+  // les lots clients de la spécification (§ 10 : web lot 6, iOS lots 3-4, Android lot 5), portés par #18906.
+  'e2Ee.devicesSelfVerifications': { issue: 18906, reason: 'POST|GET /e2ee/devices/self/verifications — déposer et relire les messages de comparaison, appelés par le lot web de la confirmation par code' },
+  'e2Ee.devicesSelfVerificationsAck': { issue: 18906, reason: 'POST /e2ee/devices/self/verifications/ack — accuser les messages de comparaison lus, même lot web' },
+  // « Mes adresses » (serveur-mes-adresses, chantier #18857) : la passerelle sert la lecture, l'écriture et l'ordre des
+  // adresses personnelles avant la face Liens web (#18880), qui les appellera.
+  'users.meAddressesById': { issue: 18880, reason: 'PATCH|DELETE /users/me/addresses/:id — modifier et retirer une adresse, face Liens web' },
+  'users.meAddressesOrder': { issue: 18880, reason: 'PUT /users/me/addresses/order — réordonner mes adresses, face Liens web' },
+  // Le lien d'entrée d'une communauté se met en pause (#19661, routine Communautés) : la passerelle sert la bascule
+  // avant la rangée « Actif » de la fiche du lien et le message de l'arrivant (#20255).
+  // Fermer une SÉLECTION de sessions (#21181, chapeau #21178) : la passerelle sert les deux routes, et le refus
+  // d'ancienneté, avant le lot web qui portera les cases à cocher, côté membre et côté console (#21183).
+  'auth.sessionsRevoke': { issue: 21183, reason: 'POST /auth/sessions/revoke — fermer les sessions cochées de son compte (web)' },
+  'admin.usersByUserIdSessionsRevoke': { issue: 21183, reason: 'POST /admin/users/:userId/sessions/revoke — « Fermer la sélection » sur les sessions d’un membre (console web)' },
+  'me.sosEnd': { issue: 14148, reason: 'POST /me/sos/end — terminer son SOS, avec son code d’annulation (lot client iOS puis Android et web)' },
+  'me.sosPosition': { issue: 14148, reason: 'POST /me/sos/position — la position en direct pendant le SOS (lot client iOS puis Android et web)' },
+  'me.sosSettings': { issue: 21115, reason: 'GET · PUT /me/sos/settings — Proches désignés pour l’escalade et code d’annulation (lot client iOS puis Android et web)' },
+  // « Mes contenus » (#22588, Refs #19398/#19470) : la passerelle sert les trois comptes (étoilés,
+  // enregistrés, packs) ; le web (apps/web/lib/api/profile.ts) et Android n'affichent pas encore ce total.
+  'users.meContentsSummary': { issue: 19398, reason: 'GET /users/me/contents/summary — comptes étoilés/enregistrés/packs, lot client web puis Android' },
+  // Vue Amis v3 (#22743) : la passerelle sert la relance d'une demande d'ami avant le geste « Relancer » du web (#22742).
+  'directory.friendRequestsByIdRemind': { issue: 22742, reason: 'POST /directory/friend-requests/:id/remind — relancer une demande d’ami envoyée (vue Amis v3, lot client web)' },
+  // Socle des trois boutiques d'un créateur (#24020, 2026-12-15) : la passerelle sert les packs par genre
+  // (stickers, décorations, achievements) avec leurs exemples ; iOS, Android et le web ne l'appellent pas
+  // encore — #24020 reste ouverte pour leur lot.
+  'publishers.bySlugShops': { issue: 24020, reason: 'GET /publishers/:slug/shops — vitrine d’un créateur par genre, lot client iOS/Android/web' },
+  // Vérification du numéro par WhatsApp reçu (#24088, 2026-12-15) : la passerelle seule, les lots
+  // client web/iOS/Android (#24090/#24091/#24092) l'appelleront en remplacement du SMS payant.
+  'auth.phoneWhatsappChallenge': { issue: 24088, reason: 'POST /auth/phone/whatsapp-challenge — ouvre le défi, lot client web/iOS/Android' },
+  'auth.phoneWhatsappChallengeByChallengeId': { issue: 24088, reason: 'GET /auth/phone/whatsapp-challenge/:challengeId — l’état du défi, lot client web/iOS/Android' },
+  // Le webhook lui-même n'a jamais d'appelant Meeshy : Meta seul le POSTe (preuve de détention du numéro).
+  'webhooks.whatsapp': { issue: 24088, reason: 'GET+POST /webhooks/whatsapp — vérification Meta et remise du message, appelé par Meta seul' },
 };
 
 // 274 -> 271 (#6375, 2026-11-07) : `communities.byIdMembers`, `.byIdMembersByMemberId` et
 // `.byIdMembersByMemberIdRole` ont leur appelant web (l'écran Membres d'une communauté).
-const BASELINE_DEAD_ENTRIES = 269;
+// 269 -> 268 (2026-12-05) : une entrée a gagné son appelant hors test, mesuré par la CI de dev
+// (run 47461163410, tête 57e85e2b46) — et, en parallèle, par la CI de ce lot (run 47455865650,
+// job « Gardes du dépôt », « AMÉLIORATION NON ENREGISTRÉE ») plus un relevé local. Les deux
+// mesures se confirment. ATTRIBUTION, relevée en rejouant `deadEntries` sur un worktree de
+// `cc3e02d08` — la tête qui a posé 269 : `posts.nearbyDensity` et `users.byIdInCommon` ont gagné
+// leur appelant web (la carte appelle la densité des publications proches et les relations en
+// commun). Les SEIZE entrées `me.kernel*` du même intervalle, plus `me.deviceActivity`,
+// `me.deviceMotion` et `me.mediaLibrary`, n'entrent pas dans ce compte : toutes couvertes par
+// `PENDING_CLIENT_ENTRIES` ou `KNOWN_LIVE_VIA_NON_STANDARD_REFERENCE` — vérifié entrée par entrée.
+const BASELINE_DEAD_ENTRIES = 265;
 
 export const readWorld = (root) => {
   const groupFiles = readdirSync(join(root, GROUPS_DIR)).filter((name) => name.endsWith('.ts')).sort();

@@ -129,7 +129,7 @@ public struct StoryExpiredContent: View {
             // and localised title already convey the trigger, so hide it from
             // VoiceOver. Hero glyph ≥40pt → kept fixed, same rationale as above.
             Image(systemName: "bubble.left.fill")
-                .font(.system(size: 56))
+                .font(MeeshyFont.fixedGlyph(56))
                 .foregroundStyle(Self.foregroundOnBackground(background).opacity(MeeshyOpacity.intense))
                 .accessibilityHidden(true)
         }
@@ -156,10 +156,6 @@ public struct StoryExpiredContent: View {
                 .font(.title2.bold())
                 .foregroundStyle(foreground)
                 .multilineTextAlignment(.center)
-            Text("notifications.story.expired.subtitle")
-                .font(.body)
-                .foregroundStyle(foreground.opacity(MeeshyOpacity.intense))
-                .multilineTextAlignment(.center)
         }
         // Read title + subtitle as one statement rather than two separate swipes.
         .accessibilityElement(children: .combine)
@@ -169,7 +165,6 @@ public struct StoryExpiredContent: View {
     private var createCTA: some View {
         let foreground = Self.foregroundOnBackground(background)
         Button {
-            HapticFeedback.medium()
             // Dismiss first so the composer presents from RootView with a
             // clean navigation stack — `.fullScreenCover` over `.fullScreenCover`
             // animates poorly on iOS 16/17.

@@ -8,6 +8,7 @@ import {
   errorResponseSchema
 } from '@meeshy/shared/types/api-schemas';
 import { viewerFromRequest } from '../users/presence-gate';
+import { conversationActiveMemberCountSelect } from '../conversations/utils/active-member-count';
 import { gateConversationParticipantsPresence } from './member-presence';
 import {
   CreateCommunitySchema,
@@ -18,14 +19,24 @@ import { validatePagination } from '../../utils/pagination';
 import { UnifiedAuthRequest } from '../../middleware/auth';
 import { enhancedLogger } from '../../utils/logger-enhanced.js';
 import { sendSuccess, sendBadRequest, sendInternalError, sendNotFound, sendUnauthorized, sendForbidden, sendConflict, sendPaginatedSuccess } from '../../utils/response';
-import { refuserCommeIntrouvable } from '../conversations/utils/access-control';
+import { PARTICIPATION_VIVANTE, participationEstVivante, refuserCommeIntrouvable } from '../conversations/utils/access-control';
 import { SecuritySanitizer } from '../../utils/sanitize.js';
-import { activeMembershipOf, COMMUNITY_ACTIVE_COUNTS, communityConversationSchema, communityDetailInclude, communityForViewer, flattenCommunityCounts } from './serialization';
+import { identityImageIsCallers, IDENTITY_IMAGE_NOT_OWNED } from '../../services/attachments/identityImageOwnership';
+import { countOnlineMembers } from '../../services/community-online-count';
+import { PrivacyPreferencesService } from '../../services/PrivacyPreferencesService';
+import { viewerJoinRequestState, viewerJoinRetryAt } from './join-request-state';
+import { scheduleCommunityJoinRequestedFrom } from '../../services/community-join-request-broadcast';
+import { activeMembershipOf, COMMUNITY_ACTIVE_COUNTS, communityConversationSchema, communityDetailInclude, communityForViewer, COMMUNITY_NOT_FOUND, flattenCommunityCounts, hiddenFromViewer } from './serialization';
 import { hasMinimumMemberRole, MemberRole } from '@meeshy/shared/types/role-types';
 import { CerclesAchievements } from '../../services/achievements/CerclesAchievements';
 import { EngagementService } from '../../services/engagement/EngagementService';
 import type { CommunityEngagementOptions } from './types';
 import { applyCommunityAdmission, planCommunityAdmission } from '../../services/conversations/communityMembershipSync';
+import { communityMemberAnnouncerFrom } from '../../services/community-member-broadcast';
+import { newMemberRefusal } from '../../services/conversations/newMemberAdmission';
+import { spendCommunitySalonAdmission } from '../../services/conversations/communitySalonAdmissionBudget';
+import { communityAdditionTooManySchema, refuseCommunityAddition } from '../../utils/community-addition-budget';
+import { COMMUNITY_CREATION_RATE, COMMUNITY_IDENTIFIER_PROBE_RATE, communityIdentifierRateLimit } from './identifier-rate-limit';
 
 const logger = enhancedLogger.child({ module: 'CommunitiesCoreRoutes' });
 
@@ -43,6 +54,7 @@ export async function registerCoreRoutes(
   // Route pour verifier la disponibilite d'un identifiant de communaute
   fastify.get('/communities/check-identifier/:identifier', {
     onRequest: [fastify.authenticate],
+    config: { rateLimit: communityIdentifierRateLimit('identifier-probe', COMMUNITY_IDENTIFIER_PROBE_RATE, 'ferme') },
     schema: {
       description: 'Check if a community identifier is available for use. Returns whether the identifier is already taken by another community.',
       tags: ['communities'],
@@ -75,6 +87,10 @@ export async function registerCoreRoutes(
         },
         401: {
           description: 'User not authenticated',
+          ...errorResponseSchema
+        },
+        429: {
+          description: 'Too many identifier checks for this account (RATE_LIMIT_EXCEEDED) — #23541',
           ...errorResponseSchema
         },
         500: {
@@ -225,7 +241,7 @@ export async function registerCoreRoutes(
   fastify.get('/communities/:id', {
     onRequest: [fastify.authenticate],
     schema: {
-      description: 'Retrieve a specific community by its unique ID or human-readable identifier. Access is restricted to community members for private communities. Public communities can be viewed by any authenticated user.',
+      description: 'Retrieve a specific community by its unique ID or human-readable identifier. Access is restricted to community members for private communities: a stranger gets the same 404 as an unknown id (#21978). Public communities can be viewed by any authenticated user.',
       tags: ['communities'],
       summary: 'Get a community by ID or identifier',
       params: {
@@ -289,11 +305,34 @@ export async function registerCoreRoutes(
 
       const served = communityForViewer(community, userId);
 
+      // #21978 — une communauté privée n'existe pas pour un étranger : même réponse qu'un identifiant inventé.
       if (served.currentUserRole === null && community.isPrivate) {
-        return sendForbidden(reply, 'Access denied to this community');
+        return sendNotFound(reply, COMMUNITY_NOT_FOUND);
       }
 
-      sendSuccess(reply, served);
+      const onlineMemberCount = await countOnlineMembers({
+        prisma: fastify.prisma,
+        privacy: new PrivacyPreferencesService(fastify.prisma),
+        communityId: community.id,
+        viewerId: userId,
+      }).catch((error: unknown) => {
+        logger.warn('Online member count unavailable', { communityId: community.id, error: String(error) });
+        return null;
+      });
+
+      const joinRequestInput = {
+        communityId: community.id,
+        viewerId: userId,
+        requiresJoinApproval: community.requiresJoinApproval === true,
+        isMember: served.currentUserRole !== null,
+      };
+      const currentUserJoinRequest = await viewerJoinRequestState(fastify.prisma, {
+        ...joinRequestInput,
+        onReopened: (reopened) => scheduleCommunityJoinRequestedFrom(fastify, reopened),
+      });
+      const currentUserJoinRetryAt = currentUserJoinRequest === null ? await viewerJoinRetryAt(fastify.prisma, joinRequestInput) : null;
+
+      sendSuccess(reply, { ...served, onlineMemberCount, currentUserJoinRequest, currentUserJoinRetryAt });
     } catch (error) {
       logger.error('Error fetching community', error as Error);
       sendInternalError(reply, 'Failed to fetch community');
@@ -303,6 +342,7 @@ export async function registerCoreRoutes(
   // Route pour creer une nouvelle communaute
   fastify.post('/communities', {
     onRequest: [fastify.authenticate],
+    config: { rateLimit: communityIdentifierRateLimit('create', COMMUNITY_CREATION_RATE, 'ouvert') },
     schema: {
       description: 'Create a new community. The authenticated user becomes the creator and is automatically added as an admin member. The identifier is auto-generated from the name with a "mshy_" prefix unless a custom identifier is provided.',
       tags: ['communities'],
@@ -329,6 +369,10 @@ export async function registerCoreRoutes(
           description: 'Community identifier already exists',
           ...errorResponseSchema
         },
+        429: {
+          description: 'Too many community creations for this account (RATE_LIMIT_EXCEEDED) — #23541',
+          ...errorResponseSchema
+        },
         500: {
           description: 'Internal server error',
           ...errorResponseSchema
@@ -351,6 +395,10 @@ export async function registerCoreRoutes(
 
       const userId = authContext.userId;
 
+      if (validatedData.avatar !== undefined && !(await identityImageIsCallers(fastify.prisma, { userId, reference: validatedData.avatar }))) {
+        return sendBadRequest(reply, 'Invalid community', { code: IDENTITY_IMAGE_NOT_OWNED });
+      }
+
       // Generer l'identifier
       const identifier = generateIdentifier(validatedData.name, validatedData.identifier);
 
@@ -366,9 +414,9 @@ export async function registerCoreRoutes(
       // Creer la communaute ET automatiquement ajouter le createur comme membre ADMIN
       const community = await fastify.prisma.community.create({
         data: {
-          name: SecuritySanitizer.sanitizeText(validatedData.name),
+          name: SecuritySanitizer.sanitizePlainText(validatedData.name),
           identifier: identifier,
-          description: validatedData.description !== undefined ? SecuritySanitizer.sanitizeText(validatedData.description) : undefined,
+          description: validatedData.description !== undefined ? SecuritySanitizer.sanitizePlainText(validatedData.description) : undefined,
           avatar: validatedData.avatar,
           isPrivate: validatedData.isPrivate ?? true,
           createdBy: userId,
@@ -528,10 +576,9 @@ const community = await fastify.prisma.community.findFirst({
         return sendNotFound(reply, 'Community not found');
       }
 
-      const hasAccess = community.createdBy === userId || community.members.length > 0;
-
-      if (!hasAccess && community.isPrivate) {
-        return sendForbidden(reply, 'Access denied to this community');
+      // #21978 — une communauté privée n'existe pas pour un étranger : même réponse qu'un identifiant inventé.
+      if (hiddenFromViewer(community, userId)) {
+        return sendNotFound(reply, COMMUNITY_NOT_FOUND);
       }
 
       // BORNÉ (#4165). Ni pagination ni `take` : TOUTES les conversations de
@@ -547,10 +594,23 @@ const community = await fastify.prisma.community.findFirst({
       //   `where`/`include` ; au-delà du plafond, un client qui a besoin de
       //   la liste exhaustive des membres d'UNE conversation appelle déjà
       //   `GET /conversations/:id/participants` (paginée séparément).
+      // #19541 — ce que le membre peut OUVRIR, au même filtre que
+      // `GET /conversations` (`core-list.ts`) : une participation VIVANTE (ni
+      // partie, ni BANNIE) dans une conversation ACTIVE (ni fermée, ni rendue
+      // obsolète — les deux écritures posent `isActive: false`). Le total
+      // paginé lit le même `where`.
+      //
+      // #20209 — ce commentaire AFFIRMAIT « ni bannie » au-dessus d'une clause
+      // qui ne portait que `isActive: true`, et invoquait comme preuve une
+      // jumelle qui ne la portait pas davantage. **Un commentaire qui invoque
+      // une jumelle comme preuve de conformité est une affirmation DOUBLE** —
+      // la règle, et le fait que l'autre site l'applique — et les deux moitiés
+      // étaient fausses. Les deux clauses épellent la loi depuis ce lot.
       const whereClause = {
         communityId: id,
+        isActive: true,
         participants: {
-          some: { userId: userId }
+          some: { userId: userId, ...PARTICIPATION_VIVANTE }
         }
       };
 
@@ -559,6 +619,7 @@ const community = await fastify.prisma.community.findFirst({
           where: whereClause,
           include: {
             participants: {
+              where: { isActive: true },
               take: COMMUNITY_CONVERSATION_PARTICIPANTS_DISPLAY_CAP,
               orderBy: { joinedAt: 'asc' },
               include: {
@@ -576,7 +637,7 @@ const community = await fastify.prisma.community.findFirst({
             _count: {
               select: {
                 messages: true,
-                participants: true
+                ...conversationActiveMemberCountSelect
               }
             }
           },
@@ -602,7 +663,11 @@ const community = await fastify.prisma.community.findFirst({
       // de sortir. Déclarer sans gater aurait publié la fuite.
       const gated = await gateConversationParticipantsPresence(fastify.prisma, viewerFromRequest(request), conversations);
 
-      return sendPaginatedSuccess(reply, gated, {
+      // `memberCount` est l'effectif ACTIF compté à la lecture, jamais la
+      // colonne `Conversation.memberCount`, que rien n'écrit (#19541).
+      const served = gated.map(conversation => ({ ...conversation, memberCount: conversation._count.participants }));
+
+      return sendPaginatedSuccess(reply, served, {
         total: totalCount,
         limit: limitNum,
         offset: offsetNum,
@@ -647,6 +712,8 @@ const community = await fastify.prisma.community.findFirst({
         401: { description: 'User not authenticated', ...errorResponseSchema },
         403: { description: 'Insufficient permissions', ...errorResponseSchema },
         404: { description: 'Community or conversation not found', ...errorResponseSchema },
+        409: { description: 'More people than one gesture may add (COMMUNITY_ADDITION_TOO_MANY_ENTRANTS, #20704)', ...communityAdditionTooManySchema },
+        429: { description: 'Too many people added to communities without their consent', ...errorResponseSchema },
         500: { description: 'Internal server error', ...errorResponseSchema }
       }
     }
@@ -677,6 +744,11 @@ const community = await fastify.prisma.community.findFirst({
         return sendNotFound(reply, 'Community not found');
       }
 
+      // #21978 — une communauté privée n'existe pas pour un étranger : même réponse qu'un identifiant inventé.
+      if (hiddenFromViewer(community, userId)) {
+        return sendNotFound(reply, COMMUNITY_NOT_FOUND);
+      }
+
       const isCreator = community.createdBy === userId;
       const isAdmin = community.members[0]?.role === CommunityRole.ADMIN;
 
@@ -689,8 +761,21 @@ const community = await fastify.prisma.community.findFirst({
         where: { id: conversationId },
         select: {
           id: true,
+          type: true,
+          encryptionMode: true,
           communityId: true,
-          participants: { select: { userId: true, role: true, isActive: true } }
+          participants: {
+            // `bannedAt` EST la moitié de la loi, et la projection est le
+            // seul endroit où elle peut entrer (#20136) : `participationEstVivante`
+            // lit `row.bannedAt == null`, et un champ NON PROJETÉ vaut
+            // `undefined`, dont `undefined == null` est VRAI. Juger la loi sans
+            // charger la colonne est donc un no-op MUET — la garde a l'air
+            // posée, elle rend `true` pour un banni, et aucun témoin de garde
+            // ne peut le voir. « Un `where` n'est pas une projection », et un
+            // prédicat jugé APRÈS lecture ne vaut que ce que la lecture a
+            // demandé.
+            select: { userId: true, role: true, isActive: true, bannedAt: true },
+          }
         }
       });
 
@@ -706,8 +791,15 @@ const community = await fastify.prisma.community.findFirst({
       // rattacher à la sienne n'importe quelle conversation du système dont il
       // connaissait l'identifiant, et en recevoir la liste des participants
       // dans la réponse (#4191).
+      // #20136 — la PARTICIPATION VIVANTE, et deux écarts corrigés d'un coup.
+      // `p.isActive !== false` admettait une ligne dont `isActive` est ABSENT ou
+      // nul — « non faux » n'est pas « vrai » — et ne disait RIEN de `bannedAt` :
+      // un administrateur de conversation BANNI rattachait « sa » conversation à
+      // une communauté. Le second écart est le plus discret des deux, et c'est
+      // celui qu'un correctif pressé laisse derrière lui.
       const participantAppelant = conversation.participants.find(
-        (p: { userId: string | null; isActive?: boolean }) => p.userId === userId && p.isActive !== false
+        (p: { userId: string | null; isActive?: boolean; bannedAt?: Date | null }) =>
+          p.userId === userId && participationEstVivante(p)
       );
       const administreLaConversation = Boolean(
         participantAppelant &&
@@ -719,6 +811,14 @@ const community = await fastify.prisma.community.findFirst({
         // de « elle n'existe pas » ferait de cette route un oracle d'existence
         // sur tout identifiant de conversation.
         return refuserCommeIntrouvable(reply);
+      }
+
+      // #17117 — une conversation externe n'a qu'un membre Meeshy, et #16188 —
+      // un tête-à-tête chiffré de bout en bout reste à deux : un salon donnerait
+      // des droits sur elle aux administrateurs de la communauté.
+      const closedToNewMembers = newMemberRefusal(conversation);
+      if (closedToNewMembers) {
+        return sendConflict(reply, closedToNewMembers.message, { code: closedToNewMembers.code });
       }
 
       // Administrer la conversation ne donne pas le droit de la SOUSTRAIRE à
@@ -756,22 +856,38 @@ const community = await fastify.prisma.community.findFirst({
             createdBy: community.createdBy,
             isPrivate: true,
             actorRole: community.members[0]?.role ?? null,
+            // #20136 — LA MÊME LOI, et c'est ici qu'elle pèse le plus lourd :
+            // cette liste n'affiche rien, elle ÉCRIT. `applyCommunityAdmission`
+            // crée une ligne `CommunityMember` pour chacun, donc un participant
+            // banni de la conversation devenait MEMBRE de la communauté privée
+            // à laquelle on la rattache — une appartenance qu'aucune autre porte
+            // ne lui aurait donnée, obtenue par un geste qui parle d'autre chose.
+            //
+            // La porte vingt lignes plus haut et cette liste lisent le MÊME
+            // relevé sous le MÊME prédicat : les deux écarts avaient une seule
+            // cause, ils ont une seule correction.
             participantIds: conversation.participants
-              .filter((p: { userId: string | null; isActive?: boolean }) => p.isActive !== false)
+              .filter((p: { userId: string | null; isActive?: boolean; bannedAt?: Date | null }) =>
+                participationEstVivante(p)
+              )
               .flatMap((p: { userId: string | null }) => (p.userId ? [p.userId] : [])),
             admitActor: false,
           })
         : null;
+      if (admission?.kind === 'refused' && admission.reason === 'invite-forbidden') {
+        return sendForbidden(reply, 'Only admins and moderators can add people to a private community', { code: 'COMMUNITY_INVITE_FORBIDDEN' });
+      }
+      // #20694 — faire entrer les participants, c'est inviter : le budget de #19812 se paie avant toute écriture.
+      const budget = admission ? await spendCommunitySalonAdmission(fastify, userId, admission) : null;
+      if (budget && !budget.allowed) return refuseCommunityAddition(reply, budget);
       if (admission?.kind === 'refused') {
-        return admission.reason === 'invite-forbidden'
-          ? sendForbidden(reply, 'Only admins and moderators can add people to a private community', { code: 'COMMUNITY_INVITE_FORBIDDEN' })
-          : sendForbidden(reply, 'Some participants cannot join this private community', { code: 'COMMUNITY_PARTICIPANT_NOT_ADDABLE' });
+        return sendForbidden(reply, 'Some participants cannot join this private community', { code: 'COMMUNITY_PARTICIPANT_NOT_ADDABLE' });
       }
 
       // L'admission s'écrit AVANT le rattachement : si elle échoue, rien n'est
       // rattaché (au pire des membres en plus, jamais un salon ouvert).
       if (admission?.kind === 'admitted') {
-        await applyCommunityAdmission(fastify.prisma, id, admission);
+        await applyCommunityAdmission(fastify.prisma, id, admission, communityMemberAnnouncerFrom(fastify));
       }
 
       // Update conversation to belong to this community (allows moving between communities)
@@ -780,6 +896,7 @@ const community = await fastify.prisma.community.findFirst({
         data: { communityId: id },
         include: {
           participants: {
+            where: { isActive: true },
             include: {
               user: {
                 select: {
@@ -793,7 +910,7 @@ const community = await fastify.prisma.community.findFirst({
             }
           },
           _count: {
-            select: { messages: true, participants: true }
+            select: { messages: true, ...conversationActiveMemberCountSelect }
           }
         }
       });
@@ -804,7 +921,7 @@ const community = await fastify.prisma.community.findFirst({
       // `user` ET celle de la ligne `Participant` ; le schéma retient le reste
       // de la ligne que l'`include` rend (jeton de session, session anonyme).
       const [gated] = await gateConversationParticipantsPresence(fastify.prisma, viewerFromRequest(request), [updated]);
-      return sendSuccess(reply, gated);
+      return sendSuccess(reply, { ...gated, memberCount: gated._count.participants });
     } catch (error) {
       logger.error('Error adding conversation to community', error as Error);
       return sendInternalError(reply, 'Failed to add conversation to community');

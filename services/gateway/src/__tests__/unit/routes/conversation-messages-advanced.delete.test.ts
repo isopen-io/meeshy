@@ -11,7 +11,6 @@ import { describe, it, expect, jest, beforeEach } from '@jest/globals';
 const mockResolveConversationId = jest.fn<any>();
 const mockCanAccessConversation = jest.fn<any>();
 const mockTransformTranslationsToArray = jest.fn<any>().mockReturnValue([]);
-const mockMessageValidationHook = jest.fn<any>();
 
 const mockSendSuccess = jest.fn<any>((reply: any, data: any) => {
   reply._body = { success: true, data };
@@ -89,7 +88,6 @@ jest.mock('../../../utils/translation-transformer', () => ({
 }));
 
 jest.mock('../../../middleware/rate-limiter', () => ({
-  messageValidationHook: (...args: any[]) => mockMessageValidationHook(...args),
 }));
 
 jest.mock('../../../routes/conversations/utils/access-control', () => (jest.requireActual('../../helpers/acces-conversation-double') as any)
@@ -134,20 +132,6 @@ jest.mock('@meeshy/shared/utils/errors', () => ({
 jest.mock('@meeshy/shared/types/api-schemas', () =>
   jest.requireActual('@meeshy/shared/types/api-schemas')
 );
-
-jest.mock('@meeshy/shared/types/socketio-events', () => ({
-  SERVER_EVENTS: {
-    MESSAGE_EDITED: 'message:edited',
-    MESSAGE_DELETED: 'message:deleted',
-    REACTION_ADDED: 'reaction:added',
-    REACTION_REMOVED: 'reaction:removed',
-    MENTION_CREATED: 'mention:created',
-  },
-  ROOMS: {
-    conversation: (id: string) => `conversation:${id}`,
-    user: (id: string) => `user:${id}`,
-  },
-}));
 
 jest.mock('@meeshy/shared/utils/validation', () => {
   const { z } = require('zod');
@@ -281,7 +265,7 @@ describe('registerMessagesAdvancedRoutes', () => {
 
       // Le perdant de la course apprend ce que le rejeu séquentiel apprend
       // déjà : le message n'est plus là. Et il n'applique AUCUN effet.
-      expect(mockSendNotFound).toHaveBeenCalledWith(reply, 'Message not found');
+      expect(mockSendNotFound).toHaveBeenCalledWith(reply, 'Message not found', { code: 'MESSAGE_NOT_FOUND' });
       expect(mockOnMessageDeleted).not.toHaveBeenCalled();
       expect(mockSendInternalError).not.toHaveBeenCalled();
     });
@@ -303,7 +287,8 @@ describe('registerMessagesAdvancedRoutes', () => {
 
       await getDeleteMsgHandler(fastify)(req, reply);
 
-      expect(mockSendNotFound).toHaveBeenCalledWith(reply, 'Message not found');
+      // Audit #19352 (A6) : le 404 DIT que le message est parti — un client ne le lit jamais comme celui d'un mandataire.
+      expect(mockSendNotFound).toHaveBeenCalledWith(reply, 'Message not found', { code: 'MESSAGE_NOT_FOUND' });
     });
 
     it('returns 403 when non-author has no elevated role', async () => {
@@ -676,7 +661,15 @@ describe('registerMessagesAdvancedRoutes', () => {
           actorUserId: USER_ID,
           eventType: 'deleted',
           messageId: MSG_ID,
-          payload: { messageId: MSG_ID, conversationId: CONV_ID },
+          // #18159 — l'heure du retrait est celle du SERVEUR, et c'est la
+          // MÊME que la colonne écrite. Un destinataire absent rejoue des
+          // heures plus tard : sans elle, sa pierre tombale est datée de sa
+          // RECONNEXION par l'horloge de son appareil.
+          payload: {
+            messageId: MSG_ID,
+            conversationId: CONV_ID,
+            deletedAt: (prisma.message.update.mock.calls[0][0].data.deletedAt as Date).toISOString(),
+          },
         })
       );
     });

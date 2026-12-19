@@ -25,6 +25,20 @@ import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
 
 /**
+ * L'avis qui REMPLACE la ligne quand le composeur est fermé, dans l'ordre de préséance : la fermeture de la conversation
+ * (#15269), puis l'E2EE que l'appareil ne sait pas encore écrire (#13110), puis la lecture seule.
+ */
+@Composable
+internal fun ComposerClosedNotice(closure: ComposerClosure?, isEndToEnd: Boolean, accentColor: androidx.compose.ui.graphics.Color) {
+    val modifier = Modifier.padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.md)
+    when {
+        closure != null -> ComposerClosureNotice(closure = closure, accentColor = accentColor, modifier = modifier)
+        isEndToEnd -> ComposerEndToEndNotice(modifier = modifier)
+        else -> ComposerReadOnlyNotice(modifier = modifier)
+    }
+}
+
+/**
  * Read-only composer state for a participant whose permissions deny sending text
  * (a share-link guest with `canSendMessages = false`). The thin, coverage-exempt
  * Compose glue over [ComposerAffordances.isReadOnly] — a muted lock row that

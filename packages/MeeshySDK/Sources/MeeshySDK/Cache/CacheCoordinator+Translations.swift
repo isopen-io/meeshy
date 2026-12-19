@@ -25,11 +25,11 @@ extension CacheCoordinator {
     /// décrivent alors un texte qui n'existe plus. Sans la ligne disque, la
     /// purge en mémoire serait cosmétique — `loadTranslationCaches()` la
     /// réinjecterait au prochain démarrage. Jumelle par MESSAGE de
-    /// `invalidateTranslationCaches()`, qui vide les trois caches de
-    /// traduction/transcription en entier ; `clearTranslationCacheDB()` en est
-    /// le pendant disque global. Les caches de transcription et d'audio
-    /// traduit ne sont PAS touchés : éditer le texte d'un message ne périme
-    /// pas la piste enregistrée.
+    /// `invalidateTranslationCaches()`, qui vide ce cache en entier ;
+    /// `clearTranslationCacheDB()` en est le pendant disque global. Ce cache ne
+    /// tient que les traductions du TEXTE : transcriptions et pistes traduites
+    /// vivent dans la pièce de la ligne canonique (`MessageEnrichmentWriter`),
+    /// et éditer le texte ne les périme pas.
     public func invalidateTranslations(for messageId: String) {
         translationCache.removeValue(forKey: messageId)
         translationTimestamps.removeValue(forKey: messageId)
@@ -61,14 +61,6 @@ extension CacheCoordinator {
         return result
     }
 
-    public func cachedTranscription(for messageId: String) -> TranscriptionReadyEvent? {
-        transcriptionCache[messageId]
-    }
-
-    public func cachedAudioTranslations(for messageId: String) -> [AudioTranslationEvent]? {
-        audioTranslationCache[messageId]
-    }
-
     // MARK: - Public Cache Methods (called by ConversationSyncEngine)
 
     public func cacheTranslation(_ event: TranslationEvent) {
@@ -92,21 +84,6 @@ extension CacheCoordinator {
         }
         // Persist this specific translation immediately (incremental, not full rewrite)
         persistTranslationIncremental(messageId: msgId, translations: existing, cachedAt: translationTimestamps[msgId] ?? Date())
-    }
-
-    public func cacheTranscription(_ event: TranscriptionReadyEvent) {
-        transcriptionCache[event.messageId] = event
-    }
-
-    public func cacheAudioTranslation(_ event: AudioTranslationEvent) {
-        let msgId = event.messageId
-        var existing = audioTranslationCache[msgId] ?? []
-        if let idx = existing.firstIndex(where: { $0.translatedAudio.targetLanguage == event.translatedAudio.targetLanguage }) {
-            existing[idx] = event
-        } else {
-            existing.append(event)
-        }
-        audioTranslationCache[msgId] = existing
     }
 
     private func evictTranslationCacheIfNeeded() {
@@ -182,7 +159,7 @@ extension CacheCoordinator {
         } catch {
             logger.error("Failed to load translation cache from GRDB: \(error)")
         }
-        logger.info("Loaded translation caches: \(self.translationCache.count) translations, \(self.transcriptionCache.count) transcriptions, \(self.audioTranslationCache.count) audio translations")
+        logger.info("Loaded translation caches: \(self.translationCache.count) translations")
 
         // One-time cleanup: remove legacy UserDefaults keys
         UserDefaults.standard.removeObject(forKey: "meeshy_cache_translations")
@@ -198,8 +175,8 @@ extension CacheCoordinator {
         }
     }
 
-    /// Purge ciblée des 3 caches in-memory de traduction/transcription +
-    /// la table GRDB `TranslationCacheRecord`. Exposé publiquement pour
+    /// Purge du cache des traductions du texte — la mémoire et la table GRDB
+    /// `TranslationCacheRecord`. Exposé publiquement pour
     /// que le pull-to-refresh (ou tout autre flow voulant re-traduire)
     /// puisse forcer un re-fetch des traductions sans toucher aux
     /// stores principaux (conversations, messages, etc.).
@@ -211,8 +188,6 @@ extension CacheCoordinator {
         translationCache.removeAll()
         translationInsertionOrder.removeAll()
         translationTimestamps.removeAll()
-        transcriptionCache.removeAll()
-        audioTranslationCache.removeAll()
         clearTranslationCacheDB()
     }
 }

@@ -1,0 +1,82 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":sdk-ui": {
+      "resDir": "sdk-ui/src/main/res",
+      "entries": [
+        {
+          "androidName": "sleep_a11y",
+          "status": "android-only"
+        },
+        {
+          "androidName": "sleep_consent_failed",
+          "status": "android-only"
+        },
+        {
+          "androidName": "sleep_consent_minor",
+          "status": "android-only"
+        },
+        {
+          "androidName": "sleep_consent_stale",
+          "status": "android-only"
+        },
+        {
+          "androidName": "sleep_consent_title",
+          "status": "android-only"
+        },
+        {
+          "androidName": "sleep_consent_what",
+          "status": "android-only"
+        },
+        {
+          "androidName": "sleep_consent_who",
+          "status": "android-only"
+        },
+        {
+          "androidName": "sleep_consent_withdraw",
+          "status": "android-only"
+        },
+        {
+          "androidName": "sleep_correct_asleep",
+          "status": "android-only"
+        },
+        {
+          "androidName": "sleep_correct_awake",
+          "status": "android-only"
+        },
+        {
+          "androidName": "sleep_correct_failed",
+          "status": "android-only"
+        },
+        {
+          "androidName": "sleep_pill_woke",
+          "status": "android-only"
+        },
+        {
+          "androidName": "sleep_pill_woke_someone",
+          "status": "android-only"
+        },
+        {
+          "androidName": "sleep_share_person",
+          "status": "android-only"
+        },
+        {
+          "androidName": "sleep_share_person_needs_consent",
+          "status": "android-only"
+        },
+        {
+          "androidName": "sleep_share_person_scope",
+          "status": "android-only"
+        },
+        {
+          "androidName": "sleep_since_asleep",
+          "status": "android-only"
+        },
+        {
+          "androidName": "sleep_since_awake",
+          "status": "android-only"
+        }
+      ]
+    }
+  }
+}

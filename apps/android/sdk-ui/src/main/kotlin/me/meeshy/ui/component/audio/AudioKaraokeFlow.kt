@@ -1,7 +1,6 @@
 package me.meeshy.ui.component.audio
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -29,6 +28,7 @@ import me.meeshy.sdk.model.MessageTranscriptionSegment
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.theme.MeeshyMotion
+import me.meeshy.ui.theme.MeeshyMotionToken
 import me.meeshy.ui.theme.MeeshyRadius
 
 /** Où en est un segment par rapport à celui qui est dit : allumé, déjà dit, ou à venir (tout est « à venir » à l'arrêt). */
@@ -118,12 +118,12 @@ private fun KaraokeSegment(
     val wave = active && !reduceMotion
     val scale by animateFloatAsState(
         targetValue = if (wave) ACTIVE_SCALE else 1f,
-        animationSpec = if (reduceMotion) tween<Float>(REDUCED_MILLIS) else MeeshyMotion.springFast<Float>(),
+        animationSpec = if (reduceMotion) MeeshyMotion.spec<Float>(MeeshyMotionToken.Rise, reduce = true) else MeeshyMotion.springFast<Float>(),
         label = "karaokeSegmentScale",
     )
     val background by animateFloatAsState(
         targetValue = if (active) ACTIVE_BACKGROUND_ALPHA else 0f,
-        animationSpec = tween<Float>(REDUCED_MILLIS),
+        animationSpec = MeeshyMotion.spec<Float>(MeeshyMotionToken.Rise, reduce = reduceMotion),
         label = "karaokeSegmentBackground",
     )
     Text(
@@ -139,7 +139,7 @@ private fun KaraokeSegment(
                 transformOrigin = TransformOrigin(0.5f, 1f)
             }
             .clip(RoundedCornerShape(MeeshyRadius.xxs))
-            .background(accent.copy(alpha = background))
+            .background(accent.copy(alpha = background.coerceIn(0f, 1f)))
             .clickable(role = Role.Button, onClick = onClick)
             .then(if (onPlaced != null) Modifier.onGloballyPositioned { onPlaced(it.positionInParent().y, it.size.height.toFloat()) } else Modifier)
             .padding(horizontal = if (active) 3.dp else 0.dp, vertical = if (active) 1.dp else 0.dp),
@@ -149,4 +149,3 @@ private fun KaraokeSegment(
 private const val ACTIVE_SCALE = 1.08f
 private const val ACTIVE_BACKGROUND_ALPHA = 0.16f
 private const val LIFT_PX = 3f
-private const val REDUCED_MILLIS = 150

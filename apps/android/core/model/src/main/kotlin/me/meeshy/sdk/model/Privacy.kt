@@ -6,7 +6,7 @@ package me.meeshy.sdk.model
  * here is a stateless building block with opaque parameters: the durable store lives in `:sdk-core`
  * and the settings orchestration is in `:feature:settings`.
  *
- * Only the thirteen booleans a user can actually change are catalogued. The iOS encryption leg
+ * Only the fourteen booleans a user can actually change are catalogued. The iOS encryption leg
  * (`encryptionPreference` / `autoEncryptNewConversations` / …) is deliberately excluded: on iOS
  * that section is rendered greyed-out and non-interactive with a "coming soon / disabled" status
  * (product decision 2026-06-14), so the Android screen renders the same coming-soon section as pure
@@ -24,6 +24,8 @@ public enum class PrivacyToggle {
     SHOW_READ_RECEIPTS,
     SHOW_TYPING_INDICATOR,
     HIDE_PROFILE_FROM_SEARCH,
+    /** « Joindre ma ville à mes publications » — opt-OUT, la ville d'origine (grille ~10 km) de chaque publication. */
+    ATTACH_CITY_TO_PUBLICATIONS,
     ALLOW_CONTACT_REQUESTS,
     ALLOW_GROUP_INVITES,
     ALLOW_CALLS_FROM_NON_CONTACTS,
@@ -37,7 +39,6 @@ public enum class PrivacyToggle {
 public enum class PrivacyInfoTopic {
     ONLINE_STATUS,
     NOTIFY_CONTACTS_ON_RETURN,
-    READ_RECEIPTS,
     HIDE_FROM_CONTACT_SEARCH,
     CALLS_NON_CONTACTS,
     ANALYTICS,
@@ -97,6 +98,10 @@ public object PrivacyCatalog {
             { it.hideProfileFromSearch }, { p, e -> p.copy(hideProfileFromSearch = e) },
         ),
         PrivacyToggleDescriptor(
+            PrivacyToggle.ATTACH_CITY_TO_PUBLICATIONS, PrivacyCategory.VISIBILITY,
+            { it.attachCityToPublications }, { p, e -> p.copy(attachCityToPublications = e) },
+        ),
+        PrivacyToggleDescriptor(
             PrivacyToggle.ALLOW_CONTACT_REQUESTS, PrivacyCategory.CONTACTS_GROUPS,
             { it.allowContactRequests }, { p, e -> p.copy(allowContactRequests = e) },
         ),
@@ -128,7 +133,7 @@ public object PrivacyCatalog {
 
     /**
      * Toggles with no effect yet, neither client-side nor gateway-side (iOS
-     * `comingSoonPrivacyKeyPaths`). They are rendered greyed-out and inert, and [set] stays pure:
+     * `comingSoonPrivacyKeyPaths`). They are not drawn ([visibleToggles]), and [set] stays pure:
      * the refusal to write lives in [isWritable] so the persisted value is never touched.
      */
     public val comingSoon: Set<PrivacyToggle> = setOf(
@@ -144,11 +149,14 @@ public object PrivacyCatalog {
     /** Whether a user write on [toggle] is accepted — false for every coming-soon toggle. */
     public fun isWritable(toggle: PrivacyToggle): Boolean = toggle !in comingSoon
 
+    /** The toggles of [category] that are drawn: a row that writes nothing ([comingSoon]) is not shown. */
+    public fun visibleToggles(category: PrivacyCategory): List<PrivacyToggle> =
+        descriptors.filter { it.category == category && it.toggle !in comingSoon }.map { it.toggle }
+
     /** The "(i)" explanation attached to [toggle], or null when the row has none. */
     public fun infoTopic(toggle: PrivacyToggle): PrivacyInfoTopic? = when (toggle) {
         PrivacyToggle.SHOW_ONLINE_STATUS -> PrivacyInfoTopic.ONLINE_STATUS
         PrivacyToggle.NOTIFY_CONTACTS_ON_RETURN -> PrivacyInfoTopic.NOTIFY_CONTACTS_ON_RETURN
-        PrivacyToggle.SHOW_READ_RECEIPTS -> PrivacyInfoTopic.READ_RECEIPTS
         PrivacyToggle.HIDE_PROFILE_FROM_SEARCH -> PrivacyInfoTopic.HIDE_FROM_CONTACT_SEARCH
         PrivacyToggle.ALLOW_CALLS_FROM_NON_CONTACTS -> PrivacyInfoTopic.CALLS_NON_CONTACTS
         PrivacyToggle.ALLOW_ANALYTICS -> PrivacyInfoTopic.ANALYTICS

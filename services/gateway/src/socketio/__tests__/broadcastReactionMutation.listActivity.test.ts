@@ -40,6 +40,12 @@ const makePrisma = () => ({
   callSession: { findUnique: jest.fn(async () => null) },
   participant: { findMany: jest.fn(async () => [{ id: 'p-bob', userId: 'u-bob', user: { systemLanguage: 'fr', role: 'USER' } }]) },
   conversationShareLink: { findMany: jest.fn(async () => []) },
+  // #20986 — les deux tables du masquage PERSONNEL du message réagi. Vides :
+  // aucun lecteur n'a retiré ce message de sa vue, donc l'extrait leur est
+  // servi. Un double qui ne les modélise pas rend `unknown`, et l'extrait se
+  // TAIT (fail-closed) — c'est la garde qui parle, pas une régression.
+  userMessageDeletion: { findMany: jest.fn(async () => [] as Array<{ userId: string }>) },
+  userConversationPreferences: { findMany: jest.fn(async () => [] as Array<{ userId: string }>) },
 });
 
 describe('broadcastReactionMutation — troisième audience : la liste (#7545)', () => {

@@ -75,7 +75,7 @@ extension ConversationSyncEngine {
             let recues = (collection?.added ?? []) + (collection?.modified ?? [])
             let supprimees = collection?.deleted ?? []
 
-            let existing = await cache.conversations.load(for: "list").snapshot() ?? []
+            let existing = await cache.conversations.loadIgnoringExpiry(for: "list")?.items ?? []
             let parId = Dictionary(existing.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
 
             let userId = await currentUserId()
@@ -94,8 +94,7 @@ extension ConversationSyncEngine {
             )
             let removedSet = Set(removedIds)
             for removedId in removedIds {
-                await cache.messages.invalidate(for: removedId)
-                await cache.invalidateConversationMedia(conversationId: removedId)
+                await cache.forgetAnnouncedRemoval(of: removedId, listed: existing)
                 await SearchIndex.shared.removeConversation(id: removedId)
             }
             guard await saveSorted(merged, to: "list", baseline: existing) else {

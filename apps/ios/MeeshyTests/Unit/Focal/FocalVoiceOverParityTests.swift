@@ -278,7 +278,7 @@ final class FocalVoiceOverParityTests: XCTestCase {
                 // Troisième forme : l'icône est le contenu d'un contrôle qui
                 // se nomme lui-même. Le libellé explicite REMPLACE celui que
                 // SwiftUI dériverait du symbole (cf. `20c7b738`, doc ci-dessus).
-                let isNamedByItsControl = window.contains(".accessibilityLabel(")
+                let isNamedByItsControl = window.contains(".accessibilityLabel(") || window.contains(".accessibilityLabel = ")
                 if !isHidden && !isAbsorbed && !isNamedByItsControl {
                     let lineNo = code.distance(from: code.startIndex, to: iconRange.lowerBound)
                     offenders.append("\(url.lastPathComponent)@offset\(lineNo)")

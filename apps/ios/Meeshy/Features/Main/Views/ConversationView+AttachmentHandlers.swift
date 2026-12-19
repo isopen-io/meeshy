@@ -33,11 +33,11 @@ extension ConversationView {
 
     // MARK: - Recording Functions
     func startRecording() {
-        audioRecorder.startRecording()
-        HapticFeedback.medium()
-        // #9784 — la prise se suit dans l'îlot quand on quitte l'app, et s'y
-        // arrête par les MÊMES gestes que le composeur.
         let recorder = audioRecorder
+        recorder.configure(settings: .voiceMessage, onMaxDurationReached: { _ = stopRecordingToAttachment() })
+        recorder.startRecording()
+        HapticFeedback.medium()
+        // #9784 — la prise se suit dans l'îlot quand on quitte l'app, et s'y arrête par les MÊMES gestes que le composeur.
         VoiceRecordingLiveActivityCoordinator.shared.track(
             recorder: recorder,
             conversationId: viewModel.conversationId,
@@ -59,7 +59,8 @@ extension ConversationView {
         }
         let durationMs = Int(audioRecorder.duration * 1000)
         let url = audioRecorder.stopRecording()
-        let audioAttachment = MessageAttachment.audio(durationMs: durationMs, color: accentColor)
+        let audioAttachment = MessageAttachment.audio(durationMs: durationMs, color: accentColor, origin: .captured,
+                                                      audioKind: .voice)
         composerState.pendingMediaFiles[audioAttachment.id] = url
         composerState.pendingAttachments.append(audioAttachment)
         // Transcription SUR L'APPAREIL dès l'arrêt (#4948, D-AUDIO-01) : elle
@@ -82,17 +83,29 @@ extension ConversationView {
 
     func sendMessageWithAttachments() {
         let text = composerText.text.trimmingCharacters(in: .whitespacesAndNewlines)
-        Logger.messages.info("SendTap composer tap convId=\(viewModel.conversationId, privacy: .public) isUploading=\(composerState.isUploading, privacy: .public) textLen=\(text.count, privacy: .public) pendingAttachments=\(composerState.pendingAttachments.count, privacy: .public) vmInFlightSends=\(viewModel.sendActivity.inFlight, privacy: .public)")
+        Logger.messages.info("SendTap composer tap convId=\(viewModel.conversationId, privacy: .public) isUploading=\(composerState.isUploading, privacy: .public) textLen=\(text.count, privacy: .private) pendingAttachments=\(composerState.pendingAttachments.count, privacy: .public) vmInFlightSends=\(viewModel.sendActivity.inFlight, privacy: .public)")
         let place = composerState.pendingPlace
-        guard SendEligibility.canSend(text: text, attachmentIds: composerState.pendingAttachments.map(\.id), location: place) else {
+        let carriesMessage = SendEligibility.canSend(text: text, attachmentIds: composerState.pendingAttachments.map(\.id), location: place)
+        guard carriesMessage || !composerState.pendingStickers.isEmpty else {
             Logger.messages.error("SendTap BLOCKED guard=emptyContent convId=\(viewModel.conversationId, privacy: .public)")
             return
         }
+        if carriesMessage {
+            guard dispatchComposedMessage(text: text, place: place) else { return }
+        }
+        // Les stickers de la zone partent APRÈS le message : chacun reste un
+        // message-sticker, et la réponse en cours suit le texte qu'elle cite.
+        composerState.takePendingStickers().forEach(sendPendingSticker)
+    }
 
+    /// Le texte, les pièces et le lieu de la zone. `false` quand le
+    /// consentement vocal interrompt l'envoi : rien n'a bougé.
+    private func dispatchComposedMessage(text: String, place: SharedPlace?) -> Bool {
         let route = outgoingReplyRoute
         let attachments = composerState.pendingAttachments
         let plan = MultiAttachmentSendPlanner.plan(attachments: attachments, text: text, hasReply: route.hasReply)
-        guard !promptsVoiceConsent(for: plan) else { return }
+        guard !promptsVoiceConsent(for: plan) else { return false }
+        guard !KernelPieceCopy.refusesOffline(composerState) else { return false }
 
         let intent = AttachmentSendIntent(
             plan: plan,
@@ -101,13 +114,14 @@ extension ConversationView {
             protection: viewModel.captureArmedProtection(replyingTo: route.replyToId),
             language: composerState.selectedLanguage,
             place: place,
-            mediaFiles: composerState.pendingMediaFiles
+            mediaFiles: composerState.pendingMediaFiles, textOrigin: composerText.origin
         )
-        guard !attachments.isEmpty else {
+        if attachments.isEmpty {
             dispatchTextOnly(text: text, intent: intent)
-            return
+        } else {
+            launchAttachmentSend(stageAttachmentBubbles(intent))
         }
-        launchAttachmentSend(stageAttachmentBubbles(intent))
+        return true
     }
 
     /// Un envoi contenant de l'audio sans consentement vocal validé propose UNE fois par
@@ -130,10 +144,10 @@ extension ConversationView {
         composerState.pendingThumbnails.removeAll()
         purgeDraftAttachmentMedia()
         clearComposerForSend()
-        Logger.messages.info("SendTap text-only dispatch convId=\(viewModel.conversationId, privacy: .public) textLen=\(text.count, privacy: .public) — field cleared, launching sendMessage Task")
+        Logger.messages.info("SendTap text-only dispatch convId=\(viewModel.conversationId, privacy: .public) textLen=\(text.count, privacy: .private) — field cleared, launching sendMessage Task")
         let outgoing = OutgoingMessage(
             conversationId: ConversationID(viewModel.conversationId), content: text, relation: intent.relation,
-            attachments: .none, protection: intent.protection, originalLanguage: intent.language, location: intent.place
+            attachments: .none, protection: intent.protection, originalLanguage: intent.language, location: intent.place, origin: intent.textOrigin
         )
         Task {
             let ok = await viewModel.send(outgoing).isAccepted
@@ -143,11 +157,12 @@ extension ConversationView {
 
     private func clearComposerForSend() {
         composerText.text = ""
+        // Un vocal qui part ne continue pas de jouer depuis le plateau (#7171).
+        pendingAudioPlayer.stop()
         withAnimation { composerState.pendingPlace = nil }
         ReplyContextCleaner(conversationId: viewModel.conversationId)
             .clear(pendingReplyReference: &composerState.pendingReplyReference)
         viewModel.stopTypingEmission()
-        HapticFeedback.light()
     }
 
     /// Chaque bulle est posée dans le MÊME tour MainActor que sa transcription locale, sans
@@ -160,7 +175,8 @@ extension ConversationView {
         let mediaGroupSends = OutgoingMediaGroup.sendable(
             plan: intent.plan, mediaFiles: intent.mediaFiles, thumbnails: thumbnails,
             currentUserId: currentUser?.id ?? "",
-            senderColor: DynamicColorGenerator.colorForName(currentUser?.displayName ?? "?")
+            senderColor: DynamicColorGenerator.colorForName(currentUser?.displayName ?? "?"),
+            kernelPieceIds: composerState.kernelPieceIds
         )
         viewModel.collaborators.uploadProgress.begin(mediaGroupSends.map(\.tempId))
         insertOptimisticMediaBubbles(mediaGroupSends, intent: intent)
@@ -174,7 +190,7 @@ extension ConversationView {
             thumbnails: thumbnails, textGroup: textGroup, textTempId: textTempId, place: intent.place,
             relation: intent.relation, replyToId: intent.route.replyToId, protection: intent.protection,
             language: intent.language, currentUserId: currentUser?.id ?? "",
-            guestAllowedKinds: anonymousSession?.allowedAttachmentKinds
+            guestAllowedKinds: anonymousSession?.allowedAttachmentKinds, textOrigin: intent.textOrigin
         )
     }
 
@@ -272,7 +288,6 @@ extension ConversationView {
             excluding: Set(composerState.attachedLibraryAssetIds)
         )
         guard !fresh.isEmpty else { return }
-        HapticFeedback.light()
         for item in fresh.map({ items[$0] }) {
             let prep = AttachmentPreparationService.shared.preparePhotosPickerItem(
                 item,
@@ -287,17 +302,9 @@ extension ConversationView {
     func handleFileImport(_ result: Result<[URL], Error>) {
         switch result {
         case .success(let urls):
-            let importedAny = ComposerFileImporter.importFiles(urls) { copy in
-                appendPendingFileAttachment(
-                    tempURL: copy.tempURL,
-                    fileName: copy.fileName,
-                    mimeType: copy.mimeType,
-                    fileSize: copy.fileSize
-                )
-            }
-            if importedAny { HapticFeedback.light() }
+            composerState.pendingFileImports.append(FileImportRequest(urls: urls))
         case .failure:
-            composerState.actionAlert = "Erreur lors de l'import"
+            composerState.fileImportIssue = .unreadable(fileName: nil)
         }
     }
 
@@ -312,19 +319,14 @@ extension ConversationView {
     /// documents (`handleFileImport`) et l'ingestion par dépôt / collage
     /// (`handleComposerIngest`) : une seule voie vers `pendingAttachments` /
     /// `pendingMediaFiles`, pas de variante qui divergerait.
-    func appendPendingFileAttachment(tempURL: URL, fileName: String, mimeType: String, fileSize: Int) {
-        let attachmentId = UUID().uuidString
-        let attachment = MessageAttachment(
-            id: attachmentId,
-            fileName: fileName,
-            originalName: fileName,
-            mimeType: mimeType,
-            fileSize: fileSize,
-            fileUrl: tempURL.absoluteString,
-            thumbnailColor: MeeshyColors.infoHex
-        )
-        composerState.pendingMediaFiles[attachmentId] = tempURL
-        composerState.pendingAttachments.append(attachment)
+    /// Le rapport d'un import terminé, remis par `ConversationFileImportPipeline`.
+    func admitFileImportReport(_ report: FileImportReport) {
+        report.copies.forEach { composerState.appendFilePiece($0) }
+        if let issue = report.issues.first { composerState.fileImportIssue = issue }
+    }
+
+    func appendPendingFileAttachment(tempURL: URL, fileName: String, mimeType: String, fileSize: Int, origin: ContentOrigin = .imported) {
+        composerState.appendFilePiece(ImportedFileCopy(tempURL: tempURL, fileName: fileName, mimeType: mimeType, fileSize: fileSize), origin: origin)
     }
 
     /// Contenu déposé ou collé dans la bande du composer (rappel `onIngest`
@@ -336,7 +338,7 @@ extension ConversationView {
     /// nouvelle voie d'ingestion contournerait l'amorçage du cache de
     /// vignettes, la bulle optimiste et le magasin de brouillons durable —
     /// trois choses qui ne se voient pas casser.
-    func handleComposerIngest(_ items: [ComposerIngest]) {
+    func handleComposerIngest(_ items: [ComposerIngest], origin: ContentOrigin = .imported) {
         var textParts: [String] = []
         var ingestedAny = false
 
@@ -348,7 +350,7 @@ extension ConversationView {
                 ingestedAny = true
                 switch ComposerIngestRouter.route(mime: mime) {
                 case .image:
-                    ingestImageFile(at: url, name: name)
+                    ingestImageFile(at: url, name: name, origin: origin)
                 case .video:
                     let prep = AttachmentPreparationService.shared.prepareVideo(
                         sourceURL: url,
@@ -356,13 +358,13 @@ extension ConversationView {
                         context: .message,
                         accentColor: accentColor
                     )
-                    trackPreparation(prep)
+                    trackPreparation(prep, origin: origin)
                 case .audio, .file:
                     appendPendingFileAttachment(
                         tempURL: url,
                         fileName: name,
                         mimeType: mime,
-                        fileSize: getFileSize(url)
+                        fileSize: getFileSize(url), origin: origin
                     )
                 }
             }
@@ -373,6 +375,7 @@ extension ConversationView {
         // successives, qui feraient N fois le tour de l'analyseur de langue
         // et de la détection de collage.
         if !textParts.isEmpty {
+            composerText.notePaste()
             insertComposerText(textParts.joined(separator: "\n"))
             ingestedAny = true
         }
@@ -383,7 +386,7 @@ extension ConversationView {
     /// Image déposée / collée : octets lus hors du main, puis remise au
     /// pipeline de préparation standard (tuile éditable + compression +
     /// suivi), exactement comme une capture caméra.
-    private func ingestImageFile(at url: URL, name: String) {
+    private func ingestImageFile(at url: URL, name: String, origin: ContentOrigin) {
         Task { @MainActor in
             let data = await OutgoingAttachmentRules.readAttachmentFileBytes(url)
             // Le fichier nous appartient ; une fois les octets en mémoire
@@ -400,7 +403,7 @@ extension ConversationView {
                 context: .message,
                 accentColor: accentColor
             )
-            trackPreparation(prep)
+            trackPreparation(prep, origin: origin)
         }
     }
 
@@ -410,11 +413,8 @@ extension ConversationView {
     /// sélection, et la synchro de binding de la barre répercute la valeur),
     /// sinon à la fin du texte courant.
     private func insertComposerText(_ snippet: String) {
-        if isTyping, let field = KeyInputResponderLocator.current() {
-            field.insertText(snippet)
-            return
-        }
-        composerText.text += snippet
+        guard isTyping, let field = KeyInputResponderLocator.current() else { composerText.text += snippet; return }
+        field.insertText(snippet)
     }
 
     // `addCurrentLocation()` a vécu ici sans site d'appel : elle ne faisait que
@@ -423,14 +423,19 @@ extension ConversationView {
 
     /// Le picker émet désormais un `SharedPlace` complet (nom + adresse +
     /// catégorie) — `MessageAttachment.location` ne portait ni l'un ni
-    /// l'autre et n'est plus le véhicule (Task 11/12, 2026-07-29). Le lieu
+    /// l'autre et n'est plus le véhicule (Task 11/12). Le lieu
     /// reste en attente jusqu'au prochain envoi : `sendMessageWithAttachments`
-    /// le capture et le passe aux trois transports (lot 2, spec 2026-07-30).
+    /// le capture et le passe aux trois transports (lot 2).
     func handleLocationSelection(_ place: SharedPlace) {
         withAnimation {
             composerState.pendingPlace = place
         }
-        HapticFeedback.light()
+    }
+
+    /// L'onglet Position du panneau EN LIGNE : la position part aussitôt (retour porteur 27), avec ce que la zone porte.
+    func sendLocationNow(_ place: SharedPlace) {
+        composerState.pendingPlace = place
+        sendMessageWithAttachments()
     }
 
     @discardableResult
@@ -441,14 +446,14 @@ extension ConversationView {
             context: .message,
             accentColor: MeeshyColors.errorHex
         )
-        trackPreparation(prep, capturedInApp: capturedInApp)
+        trackPreparation(prep, origin: capturedInApp ? .captured : .imported)
         return prep
     }
 
     /// Les OCTETS de la prise, quand l'objectif les a rendus, partent sans seconde génération d'encodage (#9885).
     func handleCameraCapture(_ image: UIImage, data: Data? = nil, capturedInApp: Bool = false) {
         let prep = AttachmentPreparationService.shared.prepareCapture(image, data: data, context: .message, accentColor: accentColor)
-        trackPreparation(prep, capturedInApp: capturedInApp)
+        trackPreparation(prep, origin: capturedInApp ? .captured : .imported)
     }
 
     /// Wire a `PreparingAttachment` into the composer:
@@ -456,21 +461,20 @@ extension ConversationView {
     /// 2. Observe the handle and, when it reaches `.ready`, promote the
     ///    result into the legacy pending dicts the send pipeline already
     ///    knows how to consume. `.failed` simply drops the tile + toasts.
-    func trackPreparation(_ prep: PreparingAttachment, capturedInApp: Bool = false) {
+    func trackPreparation(_ prep: PreparingAttachment, origin: ContentOrigin = .imported) {
         PreparationTracking.track(prep, preparing: $composerState.preparingAttachments, attachments: $composerState.pendingAttachments,
                                   mediaFiles: $composerState.pendingMediaFiles, thumbnails: $composerState.pendingThumbnails,
-                                  capturedInApp: capturedInApp)
+                                  capturedInApp: origin == .captured, origin: origin)
     }
 
     func sendMessage() {
         guard !composerText.text.trimmingCharacters(in: .whitespaces).isEmpty else { return }
-        let text = composerText.text
-        let lang = composerState.selectedLanguage
+        let (text, lang, origin) = (composerText.text, composerState.selectedLanguage, composerText.origin)
         composerText.text = ""
         viewModel.stopTypingEmission()
         HapticFeedback.light()
         Task {
-            _ = await viewModel.send(OutgoingMessage(conversationId: ConversationID(viewModel.conversationId), content: text, relation: .none, attachments: .none, originalLanguage: lang))
+            _ = await viewModel.send(OutgoingMessage(conversationId: ConversationID(viewModel.conversationId), content: text, relation: .none, attachments: .none, originalLanguage: lang, origin: origin))
         }
     }
 

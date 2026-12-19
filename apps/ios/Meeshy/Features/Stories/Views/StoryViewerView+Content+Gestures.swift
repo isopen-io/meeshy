@@ -16,7 +16,9 @@ extension StoryViewerView {
     var unifiedDragGesture: some Gesture {
         DragGesture(minimumDistance: 15, coordinateSpace: .global)
             .onChanged { value in
-                guard !isDismissing && !isTransitioning && !isComposerEngaged else { return }
+                guard !isDismissing && !isComposerEngaged else { return }
+                // Un glissé pendant une transition la conclut (#18509).
+                transitionLatch.concludeWithoutAnimation()
                 // Yields to the reaction strip (#6083) and the composer (#8431),
                 // then to a rail scrub (#7878): neither cube nor dismiss.
                 guard !drag.isClaimedElsewhere, !isScrubbingRail else { return }
@@ -54,7 +56,8 @@ extension StoryViewerView {
             }
             .onEnded { value in
                 let ended = drag.finish()
-                guard !isDismissing && !isTransitioning && !isComposerEngaged else {
+                transitionLatch.concludeWithoutAnimation()
+                guard !isDismissing && !isComposerEngaged else {
                     snapBackAll()
                     return
                 }
@@ -84,6 +87,7 @@ extension StoryViewerView {
         ) {
         case .next:
             HapticFeedback.light()
+            reportStoryNavigation(StoryNavigationTelemetry.swipeNextAuthor(position: storyTelemetryPosition))
             groupTransition(forward: true) { landOnNextGroup() }
         case .previous:
             HapticFeedback.light()
@@ -122,14 +126,16 @@ extension StoryViewerView {
         }
     }
 
-    /// Bascule la session plein écran et synchronise l'état au repos du chrome.
-    /// Même mécanique que l'entrée par le menu « … » (`StoryViewerView+Sidebar`)
-    /// — un seul comportement, deux points d'entrée.
+    /// Bascule la session plein écran. Comme l'entrée du menu « … », elle
+    /// n'écrit que la session : le chrome en est DÉRIVÉ (`StoryReaderChromeLaw`).
     func setFullscreenSession(_ enabled: Bool) {
         isFullscreenStorySession = enabled
-        withAnimation(.spring(response: 0.32, dampingFraction: 0.78)) {
-            chromeVisible = !enabled
-        }
+    }
+
+    /// L'appui long vient de figer : la seule pause qui masque le chrome.
+    func noteLongPressFreeze() {
+        isHoldPaused = true
+        reportStoryNavigation(StoryNavigationTelemetry.holdPause(position: storyTelemetryPosition))
     }
 
     /// Ramène la carte à sa position de repos après un geste vertical non

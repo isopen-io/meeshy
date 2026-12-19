@@ -62,6 +62,28 @@ final class RouterCommandsTests: XCTestCase {
         XCTAssertEqual(router.pendingHighlightConversationId, conversation.id)
     }
 
+    func test_navigateToConversation_opening_armsTheDoorForThatConversationOnly() {
+        let router = makeRouter()
+        let conversation = makeConversation()
+
+        router.commands.navigateToConversation(conversation, opening: .camera)
+
+        XCTAssertEqual(router.path, [.conversation(conversation)])
+        XCTAssertNil(router.commands.consumePendingComposerDoor(for: "000000000000000000000002"), "une autre conversation ne la ramasse pas")
+        XCTAssertEqual(router.commands.consumePendingComposerDoor(for: conversation.id), .camera)
+        XCTAssertNil(router.commands.consumePendingComposerDoor(for: conversation.id), "ramassée une seule fois")
+    }
+
+    func test_navigateToConversation_withoutDoor_forgetsAnEarlierDoor() {
+        let router = makeRouter()
+        let conversation = makeConversation()
+        router.pendingComposerDoor = ConversationComposerDoorRequest(conversationId: conversation.id, door: .attachments)
+
+        router.commands.navigateToConversation(conversation, opening: nil)
+
+        XCTAssertNil(router.pendingComposerDoor)
+    }
+
     func test_openGame_relaysToRouter() {
         let router = makeRouter()
         let expected = makeRouter()
@@ -207,5 +229,67 @@ final class RouterCommandsTests: XCTestCase {
         inert.armSearch()
         inert.requestHighlight(messageId: "m-1", inConversation: "c-1")
         inert.openPackShop(domain: nil)
+    }
+
+    func test_relayingMeeshyRouter_underInjection_handsTheInjectedRouter() throws {
+        let router = makeRouter()
+        let ecran = RenderedScreen(
+            Color.clear.frame(width: 40, height: 40).modifier(RelayProbe()).modifier(MeeshyRouterInjection(router: router))
+        )
+        defer { ecran.dismount() }
+
+        let relais = try XCTUnwrap(ecran.node("relay.on"))
+
+        XCTAssertEqual(relais.label, String(describing: ObjectIdentifier(router)))
+    }
+
+    func test_relayingMeeshyRouter_withoutInjection_rendersTheContentUntouched() {
+        let ecran = RenderedScreen(Color.clear.frame(width: 40, height: 40).modifier(RelayProbe()))
+        defer { ecran.dismount() }
+
+        XCTAssertNil(ecran.node("relay.on"))
+        XCTAssertNotNil(ecran.node("relay.base"))
+    }
+
+    func test_meeshyRouter_crossesAFullScreenCover() {
+        let router = makeRouter()
+        let ecran = RenderedScreen(
+            Color.clear
+                .fullScreenCover(isPresented: .constant(true)) {
+                    Color.clear.frame(width: 40, height: 40).modifier(RelayProbe())
+                }
+                .modifier(MeeshyRouterInjection(router: router))
+        )
+        defer { ecran.dismount() }
+
+        XCTAssertNotNil(ecran.frame(of: "relay.on", borne: 30))
+    }
+}
+
+private struct RelayProbe: ViewModifier {
+    @Environment(\.meeshyRouter) private var meeshyRouter
+
+    func body(content: Content) -> some View {
+        content
+            .accessibilityElement(children: .ignore)
+            .modifier(BaseIdentifier(isBase: meeshyRouter == nil))
+            .relayingMeeshyRouter(meeshyRouter) { view, router in
+                view
+                    .accessibilityIdentifier("relay.on")
+                    .accessibilityLabel(String(describing: ObjectIdentifier(router)))
+            }
+    }
+}
+
+private struct BaseIdentifier: ViewModifier {
+    let isBase: Bool
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if isBase {
+            content.accessibilityIdentifier("relay.base")
+        } else {
+            content
+        }
     }
 }

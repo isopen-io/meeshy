@@ -1,16 +1,21 @@
 import { objectMediaSrc, type SceneCarrier } from '@/lib/canvas/carrier';
 import type { CanvasObject } from '@/lib/canvas/document';
-import { STICKER_MIN_PX, stickerGlyph, stickerWidthFraction } from '@/lib/canvas/sticker';
+import { STICKER_MIN_PX, stickerWidthFraction } from '@/lib/canvas/sticker';
+import { stickerRenditions } from '@/lib/canvas/sticker-rendition';
 import { cqw } from '@/lib/canvas/units';
 
 import type { SceneClockHandle } from './scene-clock';
 import { SceneObjectFrame } from './scene-object-frame';
+import { SceneStickerArt } from './scene-sticker-art';
 
 /**
- * Un STICKER — `emoji` en priorité, sinon un repli générique (`stickerGlyph`,
- * jamais rejeté). Le MOUVEMENT (`payload.animation`) n'est PAS rendu —
+ * Un STICKER — son GABARIT redessiné (un `cat.<id>` par le SVG du catalogue,
+ * un `mee.<id>` par le moteur Mee, #22969), sinon l'image jointe, l'emoji, et
+ * le repli générique (`stickerRenditions`, jamais rejeté tant qu'une source
+ * est désignée). Le MOUVEMENT posé (`payload.animation`) n'est PAS rendu —
  * décoration FIXE, décision « propriété, pas kind »
- * (`meeshy-composer-modele.md:82-124`, #4911, § 9 Q9).
+ * (`meeshy-composer-modele.md:82-124`, #4911, § 9 Q9) ; l'animation PROPRE au
+ * dessin, elle, joue.
  */
 export function SceneObjectSticker({
   object,
@@ -22,27 +27,17 @@ export function SceneObjectSticker({
   readonly clock: SceneClockHandle | null;
 }) {
   const { payload } = object;
-  const glyph = stickerGlyph(payload);
-  if (glyph === null) return null;
+  const renditions = stickerRenditions(payload, objectMediaSrc(object, carrier));
+  if (renditions.length === 0) return null;
   const baseSize = typeof payload.baseSize === 'number' ? payload.baseSize : undefined;
-  const scale = object.transform.scale;
   // `max(8px, Ncqw)` — le plancher de `CanvasGeometry.stickerFontSize`, posé
   // ICI parce qu'il est en PIXELS : `stickerWidthFraction` ne connaît que
   // l'espace design (revue-correction #6901, T-D10c).
-  const fontSize = `max(${STICKER_MIN_PX}px, ${cqw(stickerWidthFraction(baseSize, scale))})`;
-  const emoji = typeof payload.emoji === 'string' && payload.emoji !== '' ? payload.emoji : undefined;
-  const imageSrc = emoji === undefined ? objectMediaSrc(object, carrier) : undefined;
+  const size = `max(${STICKER_MIN_PX}px, ${cqw(stickerWidthFraction(baseSize, object.transform.scale))})`;
 
   return (
     <SceneObjectFrame object={object} kind="sticker" clock={clock}>
-      {imageSrc !== undefined ? (
-        // eslint-disable-next-line jsx-a11y/alt-text
-        <img src={imageSrc} alt="" aria-hidden="true" style={{ width: '1em', height: '1em', fontSize }} />
-      ) : (
-        <span role="img" aria-label={glyph} style={{ fontSize, lineHeight: 1 }}>
-          {glyph}
-        </span>
-      )}
+      <SceneStickerArt renditions={renditions} size={size} uid={`scene-${object.id}`} />
     </SceneObjectFrame>
   );
 }

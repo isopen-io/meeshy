@@ -16,15 +16,18 @@ import { translateMembership } from '@/lib/i18n-community-membership-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { useOnline } from '@/lib/net/online';
 import { initialsOf } from '@/lib/view/conversation';
+import { PRESS_FEEDBACK } from '@/lib/view/press-feedback';
+import { ChosenPeopleChips } from '@/routes/community-new-members';
 
 /**
  * **INVITER DANS UNE COMMUNAUTÉ** (#6376) — miroir `CommunityInviteScreen`
  * (`packages/MeeshySDK/Sources/MeeshyUI/Community/`), dans la forme de la
  * feuille « Ajouter des membres » du web (`AddMembersSheet`) : les AMIS
  * d'abord, servis par le cache persisté avant toute frappe, puis la recherche
- * de personnes dès deux lettres. On choisit plusieurs personnes ; chacune
- * paraît aussitôt dans les membres (`performInviteMembers`), et celle que la
- * passerelle refuse en repart.
+ * de personnes dès deux lettres. On choisit plusieurs personnes ; la feuille
+ * se ferme au geste, chacune paraît aussitôt dans les membres
+ * (`performInviteMembers`), celle que la passerelle refuse en repart, et le
+ * bilan se dit chez l'hôte (`onDone`) quand la passerelle a répondu.
  *
  * Une personne déjà membre — connue du cache de la liste des membres — est
  * dite « Déjà membre » et ne se choisit pas. La présence est celle du magasin
@@ -52,7 +55,6 @@ export default function CommunityInviteSheet({
   const online = useOnline();
   const [query, setQuery] = useState('');
   const [chosen, setChosen] = useState<ReadonlyMap<string, PersonSummary>>(new Map());
-  const [busy, setBusy] = useState(false);
   const view = usePeopleCandidates({ deps, query });
   const members = deps.queryClient.getQueryData<MembersData>(communityMembersQueryKey(community.id));
   const memberIds = useMemo(() => new Set(members?.pages.flatMap((page) => page.members.map((member) => member.userId)) ?? []), [members]);
@@ -65,13 +67,10 @@ export default function CommunityInviteSheet({
       return next;
     });
 
-  const submit = async () => {
-    if (chosen.size === 0 || busy) return;
-    setBusy(true);
-    const outcome = await performInviteMembers({ community, people: [...chosen.values()], deps });
-    setBusy(false);
+  const submit = () => {
+    if (chosen.size === 0 || !online) return;
     onClose();
-    onDone(inviteStatusOf(language, outcome));
+    void performInviteMembers({ community, people: [...chosen.values()], deps }).then((outcome) => onDone(inviteStatusOf(language, outcome)));
   };
 
   const submitLabel =
@@ -94,8 +93,8 @@ export default function CommunityInviteSheet({
           disabled={already}
           onClick={() => toggle(person)}
           data-community-invite-candidate={person.id}
-          className="flex w-full items-center gap-3 px-4 py-2 text-start focus-visible:outline-2 focus-visible:-outline-offset-2 disabled:opacity-60"
-          style={{ minHeight: ROW_MIN_HEIGHT, outlineColor: 'var(--accent)' }}
+          className={`${PRESS_FEEDBACK} flex w-full items-center gap-3 px-4 py-2 text-start focus-visible:outline-2 focus-visible:-outline-offset-2 disabled:opacity-60`}
+          style={{ minHeight: ROW_MIN_HEIGHT, outlineColor: 'var(--color-ios-brand)' }}
         >
           <PeerAvatar presenceKey={person.id} ringRef={person.ring ?? null} initials={initialsOf(name)} color={communityAccent(name)} size={40} {...(person.avatar === null ? {} : { src: person.avatar })} />
           <span className="flex min-w-0 flex-1 flex-col">
@@ -144,11 +143,10 @@ export default function CommunityInviteSheet({
       accessory={
         <button
           type="button"
-          disabled={chosen.size === 0 || busy || !online}
-          aria-busy={busy}
-          onClick={() => void submit()}
+          disabled={chosen.size === 0 || !online}
+          onClick={submit}
           data-community-invite-submit
-          className="rounded-chip px-3 text-body font-bold disabled:opacity-50"
+          className={`${PRESS_FEEDBACK} rounded-chip px-3 text-body font-bold disabled:opacity-50`}
           style={{ minHeight: 44, color: 'var(--color-ios-on-brand)', backgroundColor: 'var(--color-ios-brand)' }}
         >
           {submitLabel}
@@ -160,6 +158,11 @@ export default function CommunityInviteSheet({
           {t(language, 'community.invite.offline')}
         </li>
       )}
+      {chosen.size > 0 ? (
+        <li className="px-4 pt-3" data-community-invite-chosen>
+          <ChosenPeopleChips language={language} chosen={chosen} onToggle={toggle} />
+        </li>
+      ) : null}
       {view.friends.length > 0 ? heading(t(language, 'community.invite.friends')) : null}
       {view.friends.map(row)}
       {view.others.length > 0 ? heading(t(language, 'community.invite.others')) : null}

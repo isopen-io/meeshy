@@ -61,20 +61,14 @@ jest.mock('../../../utils/callEndedFanout', () => ({
   resolveCallEndedRooms: jest.fn<any>().mockResolvedValue(['call:room']),
 }));
 
-jest.mock('../../../utils/socket-rate-limiter', () => ({
-  SocketRateLimiter: jest.fn().mockImplementation(() => ({
-    checkLimit: jest.fn<any>().mockResolvedValue(true),
-    destroy: jest.fn(),
-  })),
-  getSocketRateLimiter: jest.fn().mockReturnValue({
-    checkLimit: jest.fn<any>().mockResolvedValue(true),
-    destroy: jest.fn(),
-  }),
-  checkSocketRateLimit: jest.fn().mockResolvedValue(true),
-  SOCKET_RATE_LIMITS: {
-    CALL_LEAVE: { maxRequests: 20, windowMs: 60000, keyPrefix: 'socket:call:leave' },
-  },
-}));
+jest.mock('../../../utils/socket-rate-limiter', () => {
+  const { limiterModuleDouble } = require('../../helpers/socket-rate-limiter-double');
+  return limiterModuleDouble({
+    actual: jest.requireActual('../../../utils/socket-rate-limiter'),
+    probes: { allowed: jest.fn<any>().mockResolvedValue(true) },
+    module: { checkSocketRateLimit: jest.fn().mockResolvedValue(true) },
+  });
+});
 
 jest.mock('../../../utils/logger', () => ({
   logger: {

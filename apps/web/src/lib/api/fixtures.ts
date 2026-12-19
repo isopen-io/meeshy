@@ -27,6 +27,7 @@ import { LIVE_CONVERSATION, LIVE_CONVERSATION_ID, LIVE_MESSAGES } from './fixtur
 import { UNREAD_CONVERSATION, UNREAD_CONVERSATION_ID, UNREAD_MESSAGES } from './fixtures-unread';
 import { LONG_MESSAGE_CONVERSATION, LONG_MESSAGE_CONVERSATION_ID, LONG_MESSAGE_MESSAGES } from './fixtures-long-message';
 import { ARCHIVE_CONVERSATION, ARCHIVE_CONVERSATION_ID, ARCHIVE_MESSAGES } from './fixtures-archive';
+import { CONTENT_CARD_CONVERSATION, CONTENT_CARD_CONVERSATION_ID, CONTENT_CARD_MESSAGES } from './fixtures-content-card';
 import { PAGINATION_CONVERSATIONS } from './fixtures-pagination';
 import { FIXTURE_TRAVAIL_CATEGORY_ID } from './fixtures-categories';
 import { MEDIA_CONVERSATION, MEDIA_CONVERSATION_ID, MEDIA_MESSAGES } from './fixtures-media';
@@ -650,7 +651,7 @@ export const CONVERSATIONS: readonly Conversation[] = [
     lastMessageAt: protectionLastMessage.createdAt,
     /**
      * L'APERÇU DE LISTE A UN SUJET FLOUTÉ (§5.9, #5676) : ni traduction ni
-     * carte à descendre — `previewKindOf` doit s'arrêter à `isBlurred` AVANT
+     * carte à descendre — `composeConversationPreview` doit s'arrêter à `isBlurred` AVANT
      * de lire `lastMessageTranslations`.
      */
     lastMessageTranslations: {},
@@ -795,6 +796,7 @@ const OFF_LIST_CONVERSATIONS: readonly Conversation[] = [
   RENDER_MATRIX_CONVERSATION,
   LONG_MESSAGE_CONVERSATION,
   ARCHIVE_CONVERSATION,
+  CONTENT_CARD_CONVERSATION,
 ];
 
 /**
@@ -1008,6 +1010,7 @@ export const messagesOf = (conversationId: string): readonly Message[] => {
   if (conversationId === LONG_MESSAGE_CONVERSATION_ID)
     return withSent(conversationId, withConsumption(LONG_MESSAGE_MESSAGES));
   if (conversationId === ARCHIVE_CONVERSATION_ID) return withSent(conversationId, withConsumption(ARCHIVE_MESSAGES));
+  if (conversationId === CONTENT_CARD_CONVERSATION_ID) return withSent(conversationId, withConsumption(CONTENT_CARD_MESSAGES));
   const last = CONVERSATIONS.find((c) => c.id === conversationId)?.lastMessage;
   return withSent(conversationId, last === undefined ? [] : withConsumption([last]));
 };

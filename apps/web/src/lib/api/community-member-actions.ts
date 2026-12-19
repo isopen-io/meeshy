@@ -23,6 +23,12 @@ import {
  * désactivée » : la liste et la fiche sont donc relues, et la vérité servie
  * remplace la supposition. Hors ligne, rien
  * ne part : le web n'a pas de file d'écriture (#6325).
+ *
+ * Un 404 au changement de rôle n'est jamais « réessayez » (#23542) : la ligne
+ * visée est partie, la communauté a été désactivée, ou le lecteur en a été
+ * retiré et une communauté privée ne lui répond plus qu'en 404 (#21978).
+ * Aucun de ces gestes ne passera : il se dit comme un refus, et la liste et
+ * la fiche sont relues pour que l'écran rejoigne la vérité servie.
  */
 
 export type MemberGestureOutcome = { readonly status: 'changed' | 'removed' | 'refused' | 'offline' | 'error' };
@@ -59,7 +65,12 @@ export const shiftDetailCount = (queryClient: QueryClient, communityId: string, 
     }
   });
 
-const failureOf = (status: number): MemberGestureOutcome => ({ status: status === 403 ? 'refused' : 'error' });
+const failureOf = (status: number): MemberGestureOutcome => ({ status: status === 403 || status === 404 ? 'refused' : 'error' });
+
+const rereadTruth = (queryClient: QueryClient, communityId: string) => {
+  void queryClient.invalidateQueries({ queryKey: communityMembersQueryKey(communityId) });
+  void queryClient.invalidateQueries({ queryKey: DETAIL_PREFIX });
+};
 
 export async function performChangeMemberRole({
   community,
@@ -80,6 +91,7 @@ export async function performChangeMemberRole({
   const result = await changeCommunityMemberRole(deps, { communityId: community.id, member, role });
   if (result.ok) return { status: 'changed' };
   restore(queryClient, snapshot);
+  if (result.status === 404) rereadTruth(queryClient, community.id);
   return failureOf(result.status);
 }
 
@@ -101,8 +113,7 @@ export async function performRemoveMember({
   const result = await removeCommunityMember(deps, { communityId: community.id, member });
   if (result.ok) return { status: 'removed' };
   if (result.status === 404) {
-    void queryClient.invalidateQueries({ queryKey: communityMembersQueryKey(community.id) });
-    void queryClient.invalidateQueries({ queryKey: DETAIL_PREFIX });
+    rereadTruth(queryClient, community.id);
     return { status: 'removed' };
   }
   restore(queryClient, snapshot);

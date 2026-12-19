@@ -63,4 +63,6 @@ data class SendMessageRequest(
     /** Conversation chiffrée de bout en bout : `true` seulement, jamais `false` (absent = clair). */
     val isEncrypted: Boolean? = null,
     val encryptionMode: String? = null,
+    /** Comment le texte est né (#21177) : `captured`, `typed`, `pasted` ou `imported`, jamais `forwarded` ; absent = inconnu. */
+    val origin: String? = null,
 )

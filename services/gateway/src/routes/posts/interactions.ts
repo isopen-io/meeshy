@@ -18,6 +18,8 @@ import {
   hardenedRateLimitConfig,
 } from './socialRateLimit';
 import { resolveInteractionTarget } from '../../services/posts/postVisibility';
+import { idlePostRemovalSeparated } from '../../services/posts/idlePostRemovalGate';
+import { registerPinRoutes } from './interactions-pin';
 import { mayRepostSource } from '../../services/posts/moderationHold';
 import { DailyGestureLimitReached } from '../../services/engagement/DailyGestureGate';
 import { refuseDailyGesture } from '../../utils/daily-gesture-refusal';
@@ -119,6 +121,10 @@ export function registerInteractionRoutes(
         return sendNotFound(reply, 'Post not found', { code: 'POST_NOT_FOUND' });
       }
       const targetPostId = target.id;
+      /* AVANT la mutation (#20338, patron de #20236) : charge ABSOLUE, donc un réordonnancement fige un compteur faux que iOS persiste. Lire avant RESSERRE cette fenêtre sans la fermer — aucun ordre de livraison n'est promis, et ce qui rattrape l'écart est la relecture autoritative du détail (décision du 2026-11-27, #20414). */
+      const activiteSeparee = fastify.socialEvents
+        ? await fastify.socialEvents.activitySeparation(authContext.registeredUser.id, target.authorId)
+        : null;
 
       // Idempotent via clientMutationId. `likePost` is naturally
       // idempotent at the storage layer (the reaction set keeps a
@@ -157,6 +163,7 @@ export function registerInteractionRoutes(
         op: async () => {
           // #9584 — venu d'une republication simple, le like la crédite AUSSI,
           // pour de vrai : la résolution ci-dessus l'a traversée et la rend.
+
           const res = await postService.likePost(targetPostId, authContext.registeredUser.id, emoji, { through: target.redirectedFrom });
           if (!res) throw new Error('POST_NOT_FOUND');
           // Les deux branches rendent la MÊME forme de post : `likePost` porte
@@ -208,14 +215,14 @@ export function registerInteractionRoutes(
             userId: authContext.registeredUser.id,
             emoji,
             ...counters,
-          }, post.authorId);
+          }, post.authorId, activiteSeparee);
         } else if (post.type === 'STATUS') {
           socialEvents.broadcastStatusReacted({
             statusId: targetPostId,
             userId: authContext.registeredUser.id,
             emoji,
             ...counters,
-          }, post.authorId);
+          }, post.authorId, activiteSeparee);
         } else {
           // L'audience du broadcast vient de `target`, la tranche ACL de la
           // CIBLE réelle déjà chargée plus haut par `resolveInteractionTarget`
@@ -226,7 +233,7 @@ export function registerInteractionRoutes(
             userId: authContext.registeredUser.id,
             emoji,
             ...counters,
-          }, post.authorId, target.visibility, target.visibilityUserIds,
+          }, post.authorId, target.visibility, target.visibilityUserIds, activiteSeparee,
           ).catch((err) => enhancedLogger.warn('[POST /posts/:postId/like]: broadcast post liked failed', { err }));
         }
       }
@@ -310,6 +317,10 @@ export function registerInteractionRoutes(
         return sendNotFound(reply, 'Post not found', { code: 'POST_NOT_FOUND' });
       }
       const targetPostId = target.id;
+      /* AVANT la mutation, même raison que la pose (#20338) : charge absolue, fenêtre resserrée, aucun ordre promis (décision du 2026-11-27, #20414). */
+      const activiteSeparee = fastify.socialEvents
+        ? await fastify.socialEvents.activitySeparation(authContext.registeredUser.id, target.authorId)
+        : null;
 
       // Idempotent via clientMutationId. Unlike is also naturally
       // idempotent — re-running over an already-unliked post is a
@@ -347,6 +358,13 @@ export function registerInteractionRoutes(
       }
       const { post, removedEmoji } = outcome;
 
+      // L'exemption du retrait n'est pas une exemption d'oracle (#21501) :
+      // `services/posts/idlePostRemovalGate.ts`, qui dit pourquoi cette règle ne
+      // vit pas dans le gate unifié des commentaires de `dev` (#21636).
+      if (await idlePostRemovalSeparated(prisma, authContext.registeredUser.id, targetPostId, removedEmoji)) {
+        return sendNotFound(reply, 'Post not found', { code: 'POST_NOT_FOUND' });
+      }
+
       // Broadcast unlike via Socket.IO — porte l'id de la CIBLE réelle, comme
       // le like. Mirror the like broadcast routing per post type.
       //
@@ -366,14 +384,14 @@ export function registerInteractionRoutes(
             userId: authContext.registeredUser.id,
             emoji: removedEmoji,
             ...counters,
-          }, post.authorId);
+          }, post.authorId, activiteSeparee);
         } else if (post.type === 'STATUS') {
           socialEvents.broadcastStatusUnreacted({
             statusId: targetPostId,
             userId: authContext.registeredUser.id,
             emoji: removedEmoji,
             ...counters,
-          }, post.authorId);
+          }, post.authorId, activiteSeparee);
         } else {
           // Même source que le jumeau `POST` : la tranche ACL de la CIBLE
           // réelle chargée pour la garde, jamais un défaut reconstruit au
@@ -383,7 +401,7 @@ export function registerInteractionRoutes(
             userId: authContext.registeredUser.id,
             emoji: removedEmoji,
             ...counters,
-          }, post.authorId, target.visibility, target.visibilityUserIds,
+          }, post.authorId, target.visibility, target.visibilityUserIds, activiteSeparee,
           ).catch((err) => enhancedLogger.warn('[DELETE /posts/:postId/like]: broadcast post unliked failed', { err }));
         }
       }
@@ -414,7 +432,7 @@ export function registerInteractionRoutes(
   const acteurInscrit = (request: FastifyRequest): SocialEventsActor | null => {
     const registeredUser = (request as UnifiedAuthRequest).authContext?.registeredUser;
     return registeredUser
-      ? { kind: 'user', userId: registeredUser.id, username: registeredUser.username ?? '' }
+      ? { kind: 'user', userId: registeredUser.id }
       : null;
   };
 
@@ -583,59 +601,11 @@ export function registerInteractionRoutes(
   });
 
 
-  // POST /posts/:postId/pin — Pin a post (author only)
-  fastify.post('/posts/:postId/pin', {
-    schema: { params: postIdParamsSchema },
-    preValidation: [requiredAuth],
-  }, async (request: FastifyRequest<{ Params: PostParams }>, reply: FastifyReply) => {
-    try {
-      const authContext = (request as UnifiedAuthRequest).authContext;
-      if (!authContext?.registeredUser) {
-        return sendUnauthorized(reply, 'Authentication required', { code: 'UNAUTHORIZED' });
-      }
-
-      const { postId } = request.params;
-      const post = await postService.pinPost(postId, authContext.registeredUser.id);
-      if (!post) {
-        return sendNotFound(reply, 'Post not found', { code: 'POST_NOT_FOUND' });
-      }
-
-      return sendSuccess(reply, { pinned: true });
-    } catch (error) {
-      if (error instanceof Error && error.message === 'FORBIDDEN') {
-        return sendForbidden(reply, 'Only the author can pin this post', { code: 'FORBIDDEN' });
-      }
-      enhancedLogger.error('[POST /posts/:postId/pin]', error);
-      return sendInternalError(reply, 'Internal server error', { code: 'INTERNAL_ERROR' });
-    }
-  });
-
-  // DELETE /posts/:postId/pin — Unpin a post (author only)
-  fastify.delete('/posts/:postId/pin', {
-    schema: { params: postIdParamsSchema },
-    preValidation: [requiredAuth],
-  }, async (request: FastifyRequest<{ Params: PostParams }>, reply: FastifyReply) => {
-    try {
-      const authContext = (request as UnifiedAuthRequest).authContext;
-      if (!authContext?.registeredUser) {
-        return sendUnauthorized(reply, 'Authentication required', { code: 'UNAUTHORIZED' });
-      }
-
-      const { postId } = request.params;
-      const post = await postService.unpinPost(postId, authContext.registeredUser.id);
-      if (!post) {
-        return sendNotFound(reply, 'Post not found', { code: 'POST_NOT_FOUND' });
-      }
-
-      return sendSuccess(reply, { pinned: false });
-    } catch (error) {
-      if (error instanceof Error && error.message === 'FORBIDDEN') {
-        return sendForbidden(reply, 'Only the author can unpin this post', { code: 'FORBIDDEN' });
-      }
-      enhancedLogger.error('[DELETE /posts/:postId/pin]', error);
-      return sendInternalError(reply, 'Internal server error', { code: 'INTERNAL_ERROR' });
-    }
-  });
+  // L'ÉPINGLAGE vit dans `interactions-pin.ts` — extrait le 2026-12-04 parce que ce
+  // fichier était à 999 lignes, une sous le plafond du cliquet #4426, et que la
+  // règle du dépôt est d'EXTRAIRE avant d'ajouter. Épingler est une surface, pas
+  // une tranche : deux routes, un seul service, aucune dépendance au reste.
+  registerPinRoutes(fastify, postService, requiredAuth);
 
   // GET /posts/:postId/views — l'ancienne liste « Vu par », sous la porte de la liste enrichie
   // (`viewerListAccess` : auteur d'une story ; ADMIN/BIGBOSS pour tout contenu, lecture tracée)
@@ -934,10 +904,11 @@ export function registerInteractionRoutes(
       // aplatissement des mentions (la clé exposée est `mentions`, même vide)
       // ET même hoist du lieu, que ce chemin ne posait pas — un repost servait
       // `metadata.location` sans `location`, ni `repostOf.location`.
-      const payload = servePublishedPost({
+      const payload = await servePublishedPost({
         post: repost as unknown as Record<string, unknown>,
         references: undefined,
         request,
+        prisma,
       });
       const broadcastPayload = withMentions(hoistLocation(repost as unknown as Record<string, unknown>), WIRE_BROADCAST);
 

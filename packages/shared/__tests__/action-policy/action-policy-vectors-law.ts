@@ -17,6 +17,7 @@ import {
   type ActionConversation,
   type ActionViewer,
   type MessageActionInput,
+  type DeviceTranslationCapability,
   type MessageActions,
   type MessageActionSubject,
 } from '../../utils/message-action-policy.js';
@@ -66,7 +67,7 @@ const vocal = { content: '', messageType: 'audio', attachments: [{ mimeType: 'au
 
 const photoOf = (overrides: Partial<MessageActionSubject> = {}): Partial<MessageActionSubject> => ({ content: '', messageType: 'image', attachments: [{ mimeType: 'image/jpeg' }], ...overrides });
 
-type MessageCase = readonly [string, Partial<MessageActionSubject>, Partial<ActionConversation>, Partial<ActionViewer>];
+type MessageCase = readonly [string, Partial<MessageActionSubject>, Partial<ActionConversation>, Partial<ActionViewer>, DeviceTranslationCapability?];
 
 const MESSAGE_CASES: readonly MessageCase[] = [
   ['groupe-membre-texte-d-autrui', {}, {}, {}],
@@ -125,7 +126,11 @@ const MESSAGE_CASES: readonly MessageCase[] = [
   ['e2ee-vocal-d-autrui', vocal, { encryptionMode: 'e2ee' }, {}],
   ['vocal-transcriptible', vocal, {}, {}],
   ['vocal-en-conversation-serveur-transcriptible', vocal, { encryptionMode: 'server' }, {}],
-  ['e2ee-texte-d-autrui-se-traduit-sur-l-appareil', {}, { encryptionMode: 'e2ee' }, {}],
+  ['e2ee-texte-d-autrui-sans-capacite-declaree-ne-se-traduit-pas', {}, { encryptionMode: 'e2ee' }, {}],
+  ['e2ee-texte-d-autrui-appareil-capable-se-traduit-sur-l-appareil', {}, { encryptionMode: 'e2ee' }, {}, 'available'],
+  ['e2ee-texte-d-autrui-appareil-incapable-ne-se-traduit-pas', {}, { encryptionMode: 'e2ee' }, {}, 'unavailable'],
+  ['serveur-texte-d-autrui-appareil-incapable-se-traduit-par-bascule', {}, { encryptionMode: 'server' }, {}, 'unavailable'],
+  ['hybride-texte-d-autrui-appareil-incapable-se-traduit-par-bascule', {}, { encryptionMode: 'hybrid' }, {}, 'unavailable'],
   // #11375 — le modérateur de plateforme modifie le message d'autrui à visage découvert, jamais en bout en bout.
   ['e2ee-moderator-plateforme-ne-modifie-pas-autrui', {}, { encryptionMode: 'e2ee' }, { platformRole: 'MODERATOR' }],
   ['serveur-moderator-plateforme-modifie-autrui', {}, { encryptionMode: 'server' }, { platformRole: 'MODERATOR' }],
@@ -167,6 +172,14 @@ const MESSAGE_CASES: readonly MessageCase[] = [
   ['resume-d-appel', { messageType: 'system', content: 'Appel manqué', metadata: { kind: 'call', callId: 'c1' } }, {}, {}],
   ['resume-d-appel-ni-retire-par-un-moderateur', { messageType: 'system', content: 'Appel manqué', metadata: { kind: 'call', callId: 'c1' } }, {}, { conversationRole: 'moderator' }],
   ['avis-systeme', { messageType: 'system', content: 'Zoé a rejoint' }, {}, {}],
+  ['appel-en-cours-se-cite', { messageType: 'system', content: 'Appel en cours', metadata: { kind: 'call-live', callId: 'c1' } }, {}, {}],
+  ['appel-manque-ne-se-cite-pas-dans-un-canal-d-annonces', { messageType: 'system', content: 'Appel manqué', metadata: { kind: 'call', callId: 'c1' } }, { type: 'broadcast', isAnnouncementChannel: true }, {}],
+  ['appel-manque-ne-se-cite-pas-par-un-invite-muet', { messageType: 'system', content: 'Appel manqué', metadata: { kind: 'call', callId: 'c1' } }, {}, { ...guest, canSendMessages: false }],
+  ['arrivee-se-cite', { messageType: 'system', content: 'Zoé a rejoint la conversation', metadata: { kind: 'member-joined', participantId: 'part-zoe', displayName: 'Zoé' } }, {}, {}],
+  ['arrivees-regroupees-se-citent', { messageType: 'system', content: 'Zoé et Tom viennent d’arriver', metadata: { kind: 'members-arrived', count: 2 } }, { type: 'global' }, {}],
+  ['depart-annonce-se-cite', { messageType: 'system', content: 'Zoé a quitté la conversation', metadata: { kind: 'member-left', actor: { participantId: 'part-zoe', displayName: 'Zoé' } } }, {}, {}],
+  ['depart-annonce-ne-se-cite-pas-dans-une-conversation-close', { messageType: 'system', content: 'Zoé a quitté la conversation', metadata: { kind: 'member-left', actor: { participantId: 'part-zoe', displayName: 'Zoé' } } }, { closedAt: '2026-10-19T00:00:00.000Z' }, {}],
+  ['retrait-par-un-tiers-ne-se-cite-pas', { messageType: 'system', content: 'Demo a retiré Zoé', metadata: { kind: 'member-removed' } }, {}, {}],
   ['avis-systeme-par-son-auteur-ne-s-efface-pas-pour-tous', { ...mine, messageType: 'system', content: 'Zoé a rejoint' }, {}, {}],
   ['avis-de-capture-par-son-auteur', capture(mine), {}, {}],
   ['avis-de-capture-retire-par-l-auteur-du-capture', capture({ capturedMessageIsMine: true }), {}, {}],
@@ -216,8 +229,11 @@ function stricterOf(input: MessageActionInput): readonly StricterVerdict[] {
 }
 
 export function buildMessageActionVectors(): readonly MessageActionVector[] {
-  return MESSAGE_CASES.map(([label, subject, room, reader]) => {
-    const input: MessageActionInput = { message: message(subject), conversation: conversation(room), viewer: viewer(reader), now: NOW };
+  return MESSAGE_CASES.map(([label, subject, room, reader, deviceTranslation]) => {
+    const input: MessageActionInput = {
+      message: message(subject), conversation: conversation(room), viewer: viewer(reader), now: NOW,
+      ...(deviceTranslation ? { deviceTranslation } : {}),
+    };
     const clientStricter = stricterOf(input);
     return { _label: label, input, expected: messageActionsFor(input), ...(clientStricter.length > 0 ? { clientStricter } : {}) };
   });

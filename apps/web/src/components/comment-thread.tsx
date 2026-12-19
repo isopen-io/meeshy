@@ -1,15 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useStore } from 'zustand/react';
 
-import { CommentComposer, type CommentComposerResult, type CommentUploadReport } from '@/components/comment-composer';
+import { CommentComposer, type CommentComposerResult, type CommentSendScale, type CommentUploadReport } from '@/components/comment-composer';
 import { CommentImagePortal } from '@/components/comment-image-sheet-lazy';
 import { CommentList } from '@/components/comment-list';
+import { LiveAnnouncement } from '@/components/live-announcement';
+import { useLiveAnnouncer } from '@/lib/view/use-live-announcer';
 import { CommentReplies } from '@/components/comment-replies';
 import type { CommentGestureHandlers } from '@/components/comment-row';
 import { findCardPost } from '@/lib/api/card-caches';
 import type { CommentGestureFailure, CommentGestureRequest } from '@/lib/api/comment-gestures';
 import type { FeedPost } from '@/lib/api/feed-pages';
-import { commentAction, commentGestureAction, loadCommentRepliesAction, replayCommentsAction, reportCommentAction, useComments } from '@/lib/api/query';
+import { commentAction, commentGestureAction, loadCommentRepliesAction, replayCommentsAction, reportCommentAction, transcribeCommentVoiceAction, useComments } from '@/lib/api/query';
 import type { PickedSticker } from '@/components/composer-sticker-sheet';
 import type { PostMediaUploadResult } from '@/lib/api/post-media-upload';
 import { flattenCommentPages, type CommentInfiniteData, type CommentStickerSend, type PostComment } from '@/lib/api/publication-comments';
@@ -34,6 +37,7 @@ import { moderatesPlatformContent } from '@/lib/view/content-removal';
 import { useMentionSource } from '@/lib/view/mention-source';
 import { useMinute } from '@/lib/view/use-minute';
 import { useServedGlobalRole } from '@/lib/view/use-admin-access';
+import { commentScaleFlagsOf } from '@/lib/view/comment-text-scale';
 import { useCommentsClosed } from '@/lib/view/use-comments-closed';
 import { useReaderLanguages } from '@/lib/view/use-reader';
 import { useViewer } from '@/lib/view/use-viewer';
@@ -84,6 +88,9 @@ export type CommentThreadProps = {
    * de son visuel.
    */
   readonly story?: StoryPlaybackStory;
+  /** L'emplacement épinglé de la saisie, hors du défilement de l'hôte ; `null` tant qu'il n'est pas monté. Absent ⇒ sous la liste. */
+  readonly composerSlot?: HTMLElement | null;
+  readonly noticeSlot?: HTMLElement | null;
 };
 
 export function CommentThread({
@@ -96,6 +103,8 @@ export function CommentThread({
   onComposerChange,
   uploadMedia: injectedUpload,
   story,
+  composerSlot,
+  noticeSlot,
 }: CommentThreadProps) {
   const language = currentInterfaceLanguage();
   const online = useOnline();
@@ -248,9 +257,9 @@ export function CommentThread({
    * envoyé »… s'ANNONCENT : la rangée n'a pas de région vivante, et un geste
    * sans effet visible ne se tait pas.
    */
-  const [notice, setNotice] = useState('');
+  const notice = useLiveAnnouncer();
   const say = (key: 'feed.post.copied' | 'feed.post.copy_failed' | 'report.done' | 'report.throttled' | 'report.failed') =>
-    setNotice(translate(currentInterfaceLanguage(), key));
+    notice.announce(translate(currentInterfaceLanguage(), key), key === 'feed.post.copied' || key === 'report.done' ? 'neutral' : 'error');
   /** LES RACINES DÉPLIÉES — une réponse qu'on vient de poser déplie la sienne, pour qu'elle se VOIE. */
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
   const toggleReplies = useCallback((rootId: string) => {
@@ -265,7 +274,13 @@ export function CommentThread({
    * stickers, donc la même cible de réponse et le même dépliage.
    */
   const deliver = useCallback(
-    async (outgoing: { readonly content: string; readonly media: readonly PostMediaUploadResult[]; readonly sticker?: CommentStickerSend; readonly pieces?: readonly PendingAttachment[] }): Promise<CommentComposerResult> => {
+    async (outgoing: {
+      readonly content: string;
+      readonly media: readonly PostMediaUploadResult[];
+      readonly sticker?: CommentStickerSend;
+      readonly pieces?: readonly PendingAttachment[];
+      readonly effectFlags?: number;
+    }): Promise<CommentComposerResult> => {
       const target = replyTarget;
       const sending = commentAction({
         postId,
@@ -273,6 +288,7 @@ export function CommentThread({
         media: outgoing.media,
         ...(outgoing.sticker === undefined ? {} : { sticker: outgoing.sticker }),
         ...(outgoing.pieces === undefined ? {} : { pieces: outgoing.pieces }),
+        ...(outgoing.effectFlags === undefined ? {} : { effectFlags: outgoing.effectFlags }),
         ...(target === null ? {} : { parentId: target.rootId }),
         author: {
           id: viewer.id ?? '',
@@ -297,13 +313,13 @@ export function CommentThread({
       if (!result.ok && result.message === 'comments.closed') setRefusedFor(postId);
       return result.ok
         ? { ok: true, ...(result.notice === undefined ? {} : { message: result.notice }) }
-        : { ok: false, message: result.message };
+        : { ok: false, message: result.message, ...(result.dailyLimit === undefined ? {} : { dailyLimit: result.dailyLimit }) };
     },
     [postId, viewer.id, viewer.displayName, viewer.handle, viewer.avatar, language, replyTarget],
   );
 
   const onSend = useCallback(
-    async (content: string, pending: readonly PendingAttachment[], report: CommentUploadReport): Promise<CommentComposerResult> => {
+    async (content: string, pending: readonly PendingAttachment[], report: CommentUploadReport, sent?: CommentSendScale): Promise<CommentComposerResult> => {
       /* LES PIÈCES MONTENT D'ABORD (#9167, miroir `CommentMediaUploader`) :
          `attachmentIds` ne porte que des `PostMedia` déjà téléversés. Une
          seule refusée et rien ne part — le composeur rend texte et pièces. */
@@ -312,7 +328,7 @@ export function CommentThread({
          échec le REND, texte et pièces, que le composeur soit encore là ou non. */
       keepDraft({ text: '', pending: [] });
       const uploaded = pending.length === 0 ? { ok: true as const, media: [] } : await uploadCommentMedia(pending, uploadMedia, { report, ...(scope === null ? {} : { owner: scope }) });
-      const result: CommentComposerResult = uploaded.ok ? await deliver({ content, media: uploaded.media, pieces: pending }) : { ok: false, message: 'comments.media.upload_failed' };
+      const result: CommentComposerResult = uploaded.ok ? await deliver({ content, media: uploaded.media, pieces: pending, ...commentScaleFlagsOf(sent) }) : { ok: false, message: 'comments.media.upload_failed' };
       /* Montées puis REFUSÉES pour de bon : ces pièces ne sont plus tenues pour « déjà sur le serveur ». */
       if (!result.ok && uploaded.ok) forgetUploadedCommentMedia(pending);
       if (!result.ok) keepDraft({ text: content, pending });
@@ -322,15 +338,16 @@ export function CommentThread({
   );
 
   /**
-   * LE STICKER, UN COMMENTAIRE À LUI SEUL (#9318, la forme de #9080) — son
-   * image monte en `PostMedia` (contexte `comment`), puis le descripteur et
-   * l'image partent ensemble ; `commentStickerOf` relira l'image au premier rang.
+   * LE STICKER, SEUL OU AVEC SON TEXTE (#9318, la forme de #9080 ; #23514) —
+   * son image monte en `PostMedia` (contexte `comment`), puis le descripteur,
+   * l'image et le texte du champ partent ensemble ; `commentStickerOf` relira
+   * l'image au premier rang.
    */
   const onSendSticker = useCallback(
-    async ({ file, sticker }: PickedSticker): Promise<CommentComposerResult> => {
+    async ({ file, sticker }: PickedSticker, content: string): Promise<CommentComposerResult> => {
       const picture = await uploadMedia(file);
       if (!picture.ok) return { ok: false, message: 'comments.media.upload_failed' };
-      return deliver({ content: '', media: [], sticker: { sticker, picture: picture.data } });
+      return deliver({ content, media: [], sticker: { sticker, picture: picture.data } });
     },
     [uploadMedia, deliver],
   );
@@ -406,8 +423,15 @@ export function CommentThread({
       canWrite
         ? {
             viewerId,
-            onLike: (commentId, on, parentId) =>
-              void runGesture({ kind: 'like', postId, commentId, on, ...(parentId === undefined ? {} : { parentId }) }),
+            onLike: (commentId, on, parentId, emoji) =>
+              void runGesture({
+                kind: 'like',
+                postId,
+                commentId,
+                on,
+                ...(emoji === undefined ? {} : { emoji }),
+                ...(parentId === undefined ? {} : { parentId }),
+              }),
             onDelete: (commentId, parentId) =>
               void runGesture({ kind: 'delete', postId, commentId, ...(parentId === undefined ? {} : { parentId }) }),
             ...(moderates
@@ -435,6 +459,7 @@ export function CommentThread({
               else setImaging(imageRequestOf(comment, servedText, showsOriginal));
             },
             postImageableOf,
+            onTranscribeVoice: (commentId) => transcribeCommentVoiceAction(postId, commentId),
             onCopy: (text) => void copyPlainText(text).then((outcome) => say(outcome === 'copied' ? 'feed.post.copied' : 'feed.post.copy_failed')),
             onReport: (commentId, reason) =>
               void reportCommentAction(commentId, reason).then((outcome) => {
@@ -482,6 +507,28 @@ export function CommentThread({
     [postId],
   );
 
+  const writing = closed ? (
+    <p data-comment-composer="closed" role="note" className="text-caption px-3 py-3 text-center" style={{ color: 'var(--color-ios-ink-2)' }}>
+      {translate(language, 'comments.closed')}
+    </p>
+  ) : (
+    <CommentComposer
+      key={`${scope ?? ''}:${postId}`}
+      {...(draft === undefined ? {} : { draft })}
+      onDraftChange={keepDraft}
+      language={language}
+      onSend={onSend}
+      onSendSticker={onSendSticker}
+      canWrite={canWrite}
+      mentionSource={mentionSource}
+      replyTo={replyTarget}
+      onCancelReply={() => setReplyTarget(null)}
+      {...(onWritingChange === undefined ? {} : { onWritingChange })}
+      onFoldChange={setComposerFolded}
+      foldOnSend={foldOnSend}
+    />
+  );
+
   return (
     <section
       data-comment-thread={postId}
@@ -493,7 +540,7 @@ export function CommentThread({
          accessible annonce « Commentaires » plutôt qu'un retour muet au haut
          du document. */
       tabIndex={-1}
-      className="flex min-h-0 flex-1 flex-col outline-none"
+      className="relative flex min-h-0 flex-1 flex-col outline-none"
       style={tone === 'onDark' ? { colorScheme: 'dark' } : undefined}
     >
       <div className="min-h-0 flex-1 overflow-y-auto px-3" hidden={listHidden} data-comment-thread-list="">
@@ -519,30 +566,12 @@ export function CommentThread({
       {/* UN VISITEUR ANONYME NE COMMENTE PAS — la passerelle exige un
           `registeredUser` (`comments.ts:184-186`). Offrir le champ puis
           refuser en 401 serait un contrôle qui ment (loi 4). */}
-      {closed ? (
-        <p data-comment-composer="closed" role="note" className="text-caption px-3 py-3 text-center" style={{ color: 'var(--color-ios-ink-2)' }}>
-          {translate(language, 'comments.closed')}
-        </p>
-      ) : (
-        <CommentComposer
-          key={`${scope ?? ''}:${postId}`}
-          {...(draft === undefined ? {} : { draft })}
-          onDraftChange={keepDraft}
-          language={language}
-          onSend={onSend}
-          onSendSticker={onSendSticker}
-          canWrite={canWrite}
-          mentionSource={mentionSource}
-          replyTo={replyTarget}
-          onCancelReply={() => setReplyTarget(null)}
-          {...(onWritingChange === undefined ? {} : { onWritingChange })}
-          onFoldChange={setComposerFolded}
-          foldOnSend={foldOnSend}
-        />
+      {composerSlot === undefined ? writing : composerSlot === null ? null : createPortal(writing, composerSlot)}
+      {noticeSlot === undefined ? (
+        <LiveAnnouncement text={notice.text} tone={notice.tone} marker="comments" />
+      ) : noticeSlot === null ? null : (
+        createPortal(<LiveAnnouncement text={notice.text} tone={notice.tone} marker="comments" {...(composerSlot instanceof HTMLElement ? { bottomOffset: '12px' } : {})} />, noticeSlot)
       )}
-      <p role="status" aria-live="polite" className="sr-only" data-comment-thread-notice="">
-        {notice}
-      </p>
       <CommentImagePortal request={imaging} handle={viewer.handle} onClose={() => setImaging(null)} />
     </section>
   );

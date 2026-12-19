@@ -4,7 +4,7 @@ import androidx.compose.runtime.Immutable
 
 /** The kind of media a quoted-reply target carries, for previewing a media-only reply. */
 @Immutable
-public enum class ReplyMediaKind { None, Image, File }
+public enum class ReplyMediaKind { None, Image, Video, File }
 
 /**
  * Frozen preview of the post/story a message replies to — port of the

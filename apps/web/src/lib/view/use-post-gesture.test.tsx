@@ -89,8 +89,8 @@ describe('usePostGesture — « Partager » ouvre la feuille d’envoi (#8884)',
     });
     const request = sendSheetStore.getState().request;
     expect(request?.intent).toBe('share');
-    expect(request?.payload).toMatchObject({ kind: 'publication', postId: 'p9', url: 'https://meeshy.me/feeds/post/p9' });
-    expect(request?.moreOptions).toEqual({ url: 'https://meeshy.me/feeds/post/p9' });
+    expect(request?.payload).toMatchObject({ kind: 'publication', postId: 'p9', url: 'https://meeshy.me/post/p9' });
+    expect(request?.moreOptions).toEqual({ url: 'https://meeshy.me/post/p9' });
   });
 
   test('rien n’est annoncé ni copié à l’ouverture : la feuille parle pour elle-même', async () => {
@@ -223,6 +223,27 @@ describe('usePostGesture — modifier le texte annonce dans la langue d’interf
     const texte = liveOf(el);
     expect(texte).not.toBe('feed.post.edit_failed');
     expect(texte).toBe(translate('fr', 'feed.post.edit_failed'));
+  });
+
+  test('un échec s’annonce à l’encre d’erreur, pour qui voit l’écran', async () => {
+    let tone: string | undefined;
+    function ToneHarness() {
+      const gesture = usePostGesture();
+      tone = gesture.tone;
+      return <button type="button" data-edit onClick={() => void gesture.menu.onEdit('introuvable', 'Texte')} />;
+    }
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    act(() => {
+      root.render(<ToneHarness />);
+    });
+    expect(tone).toBe('neutral');
+    act(() => {
+      container.querySelector<HTMLButtonElement>('[data-edit]')!.click();
+    });
+    await laisserPasser();
+    expect(tone).toBe('error');
   });
 
   test('la promesse rendue porte l’issue', async () => {

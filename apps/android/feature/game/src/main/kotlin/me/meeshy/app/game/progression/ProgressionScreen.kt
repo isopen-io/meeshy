@@ -22,6 +22,7 @@ import me.meeshy.app.game.photo.GamePhotoCoordinator
 import me.meeshy.app.game.photo.GamePhotoFlowDialog
 import me.meeshy.sdk.model.game.photo.GamePhotoMoment
 import me.meeshy.sdk.model.game.photo.GamePhotoMoments
+import me.meeshy.sdk.model.game.photo.PhotoReferralFlame
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyRadius
 import me.meeshy.ui.theme.MeeshyTheme
@@ -40,6 +41,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.meeshy.app.game.pages.GameDoorRow
 import me.meeshy.app.game.pages.GameHiddenCard
+import me.meeshy.app.game.pages.GameRulesDoor
 import me.meeshy.app.game.pages.GameSettingsDoor
 import me.meeshy.app.game.pages.rememberGameHidden
 import me.meeshy.feature.game.R
@@ -80,6 +82,7 @@ fun ProgressionScreen(
     val guide by guideViewModel.state.collectAsStateWithLifecycle()
     val offers by photos.offers.collectAsStateWithLifecycle()
     val taking by photos.active.collectAsStateWithLifecycle()
+    val chronicleNotice by photos.chronicleNotice.collectAsStateWithLifecycle()
     LaunchedEffect(snapshot?.game) {
         snapshot?.game?.let {
             guideViewModel.observe(it)
@@ -142,11 +145,19 @@ fun ProgressionScreen(
                     onOpenNotebook = onOpenNotebook,
                     onOpenRules = onOpenRules,
                     onOpenSettings = onOpenSettings,
+                    chronicleNotice = chronicleNotice,
                 )
             }
         }
     }
-    taking?.let { moment -> GamePhotoFlowDialog(moment, photos.notebook, onClose = photos::close) }
+    taking?.let { moment ->
+        GamePhotoFlowDialog(
+            moment,
+            photos.notebook,
+            flame = snapshot?.game?.flame?.let(PhotoReferralFlame::of),
+            onClose = photos::close,
+        )
+    }
 }
 
 /** Une proposition de photo (iOS `ProgressionConceptRow` « Immortaliser ce moment ») : le moment en sous-titre. */
@@ -233,11 +244,17 @@ internal fun ProgressionDoors(
     onOpenNotebook: () -> Unit,
     onOpenRules: () -> Unit,
     onOpenSettings: () -> Unit,
+    chronicleNotice: Boolean = false,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(MeeshySpacing.md)) {
         if (hasGame) {
-            GameDoorRow(icon = MeeshyIcons.Dictionary, title = stringResource(R.string.game_door_notebook), onOpen = onOpenNotebook)
-            GameDoorRow(icon = MeeshyIcons.Info, title = stringResource(R.string.game_door_rules), onOpen = onOpenRules)
+            GameDoorRow(
+                icon = MeeshyIcons.Dictionary,
+                title = stringResource(R.string.game_door_notebook),
+                onOpen = onOpenNotebook,
+                badge = if (chronicleNotice) stringResource(R.string.game_photo_alert_badge_a11y) else null,
+            )
+            GameRulesDoor(onOpen = onOpenRules)
         }
         GameSettingsDoor(onOpenSettings)
     }

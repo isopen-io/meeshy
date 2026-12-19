@@ -55,9 +55,19 @@ public struct APICommunityMember: Codable, Identifiable, Sendable {
     public let role: String
     public let joinedAt: Date?
     public let user: APICommunityUser?
+    /// `pending` : une demande d'entrée qui attend qu'un admin ou un modérateur la valide (#19290). `nil` : serveur
+    /// qui ne le sert pas, et la rangée se lit comme une entrée faite.
+    public var status: String? = nil
 
     public var communityRole: MemberRole {
         MemberRole(rawValue: role) ?? .member
+    }
+
+    /// La même ligne sous un autre rôle : l'état optimiste d'un changement de rôle (#23565).
+    public func with(role newRole: MemberRole) -> APICommunityMember {
+        var copy = APICommunityMember(id: id, communityId: communityId, userId: userId, role: newRole.rawValue, joinedAt: joinedAt, user: user)
+        copy.status = status
+        return copy
     }
 }
 
@@ -107,6 +117,35 @@ public struct APICommunity: Codable, Identifiable, Sendable, CacheIdentifiable {
     /// n'est pas membre — servi par `GET /communities/:id` (#6378). `members`
     /// n'est jamais servi : c'est ce champ qui dit « Rejoindre » ou « Quitter ».
     public var currentUserRole: String? = nil
+    /// Les AUTRES membres en ligne, en agrégat anonyme — servi par
+    /// `GET /communities/:id` (#18014). `nil` : communauté trop petite pour
+    /// qu'un compte reste anonyme, ou serveur qui ne le sert pas.
+    public var onlineMemberCount: Int? = nil
+    /// Les entrées faites PAR LE LIEN de la communauté, distinctes des ajouts directs et des invitations — servi par
+    /// `GET /communities/:id` (#19290). `nil` : serveur qui ne le sert pas, et la fiche du lien s'en passe.
+    public var linkEntryCount: Int? = nil
+    /// Le lien d'entrée est en pause (#19661) — servi à tout lecteur par `GET /communities/:id` ; l'instant ne part
+    /// qu'aux intendants. `nil` : serveur qui ne le sert pas.
+    public var joinLinkPaused: Bool? = nil
+    /// Chaque entrée attend qu'un administrateur ou un modérateur l'accepte (#19429) ;
+    /// `nil` : serveur qui ne le sert pas, ou ancienne communauté à entrée directe.
+    public var requiresJoinApproval: Bool? = nil
+    /// La demande d'entrée du LECTEUR : `"pending"` quand elle attend une réponse,
+    /// `nil` sinon — servi par `GET /communities/:id` (#19868).
+    public var currentUserJoinRequest: String? = nil
+    /// La date (ISO) à partir de laquelle le LECTEUR pourra redemander, après un
+    /// refus de moins de sept jours — servi par `GET /communities/:id` (#19879),
+    /// lu par iOS depuis #19948. `nil` : aucun refus récent, ou ancien serveur.
+    public var currentUserJoinRetryAt: String? = nil
+
+    /// « Demande refusée » tient jusqu'à cette date : seulement une date LISIBLE
+    /// et À VENIR, jamais pour un membre ni pour une demande qui attend encore.
+    public func joinDeclinedUntil(now: Date) -> Date? {
+        guard currentUserRole == nil, currentUserJoinRequest != "pending",
+              let retryAt = currentUserJoinRetryAt.flatMap(WireDate.date(from:)),
+              retryAt > now else { return nil }
+        return retryAt
+    }
 }
 
 extension APICommunity {
@@ -124,7 +163,8 @@ extension APICommunity {
             updatedAt: updatedAt ?? createdAt,
             memberCount: memberCount ?? _count?.members ?? members?.count ?? 0,
             conversationCount: conversationCount ?? _count?.conversations ?? 0,
-            color: DynamicColorGenerator.colorForName(name)
+            color: DynamicColorGenerator.colorForName(name),
+            onlineMemberCount: onlineMemberCount.flatMap { $0 >= 0 ? $0 : nil }
         )
     }
 }
@@ -205,6 +245,24 @@ public struct InviteMemberRequest: Encodable {
 
     public init(userId: String) {
         self.userId = userId
+    }
+}
+
+// MARK: - Join Community Request
+
+/// Corps de `POST /communities/:id/join` (#19429) : `acceptsPending` dit au
+/// serveur que ce client sait lire une demande en attente (202).
+public struct JoinCommunityRequest: Encodable {
+    public let acceptsPending: Bool
+    /// `"link"` quand le lecteur arrive par l'adresse partagée de la communauté
+    /// (#20332) : l'entrée est comptée comme venue du lien, et refusée (403
+    /// `COMMUNITY_LINK_PAUSED`) quand un intendant l'a mis en pause. Absent
+    /// sinon — la passerelle lit alors une entrée directe.
+    public let via: String?
+
+    public init(acceptsPending: Bool, viaLink: Bool = false) {
+        self.acceptsPending = acceptsPending
+        self.via = viaLink ? "link" : nil
     }
 }
 

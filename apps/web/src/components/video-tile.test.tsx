@@ -26,14 +26,14 @@ afterAll(async () => {
   await releaseHappyDomIfRegistered();
 });
 
-let container: HTMLDivElement;
-let root: Root;
+let container: HTMLDivElement | undefined;
+let root: Root | undefined;
 
 afterEach(() => {
-  act(() => {
-    root.unmount();
-  });
-  container.remove();
+  if (root !== undefined) act(() => root?.unmount());
+  container?.remove();
+  root = undefined;
+  container = undefined;
 });
 
 function stubVideo(el: HTMLVideoElement): { playCalls: number; pauseCalls: number; loadCalls: number } {
@@ -69,12 +69,15 @@ const video: Attachment = {
   createdAt: new Date().toISOString(),
 };
 
+/** UN SECOND APPEL DÉMONTE LE PREMIER (#22147) — voir `use-media-playback.test.tsx`. */
 function mount(attachment: Attachment, solo: boolean, onExpand: () => void): HTMLDivElement {
+  if (root !== undefined) act(() => root?.unmount());
+  container?.remove();
   container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
   act(() => {
-    root.render(<VideoTile attachment={attachment} solo={solo} onExpand={onExpand} />);
+    root?.render(<VideoTile attachment={attachment} solo={solo} onExpand={onExpand} />);
   });
   return container;
 }
@@ -109,8 +112,6 @@ describe('VideoTile — une vidéo de moins de 100 Ko arrive avec la bulle (#146
     setOnline(true);
     mediaDownloadStore().setPolicy('video', 'always');
     expect(mount({ ...video, fileSize: 4_000_000 }, true, () => {}).querySelector('video')?.getAttribute('preload')).toBe('auto');
-    act(() => root.unmount());
-    container.remove();
     mediaDownloadStore().setPolicy('video', 'never');
     expect(mount({ ...video, fileSize: 4_000_000 }, true, () => {}).querySelector('video')?.getAttribute('preload')).toBe('none');
     mediaDownloadStore().setPolicy('video', 'wifiOnly');
@@ -226,12 +227,37 @@ describe('VideoFallback (D-42, déménagé #6221)', () => {
     const withoutUrl: Attachment = { ...video, fileUrl: '' };
     container = document.createElement('div');
     document.body.appendChild(container);
-    root = createRoot(container);
+    const r = createRoot(container);
+    root = r;
     act(() => {
-      root.render(<VideoFallback attachment={withoutUrl} />);
+      r.render(<VideoFallback attachment={withoutUrl} />);
     });
     expect(container.querySelector('[data-video-fallback]')).not.toBeNull();
     expect(container.textContent).toContain('0:07');
+  });
+
+  /**
+   * LA TAILLE DU REPLI ÉCHELONNE COMME LE SOCLE (#20935, 99w). Sans `duration`,
+   * le repli montre la taille du fichier. Elle arrondissait INLINE en Ko-seulement
+   * (`Math.round(fileSize / 1024)` + clé `media.size.kb`) — une vidéo de 5 Mo
+   * affichait « 4883 Ko » — alors que le formateur canonique `formatPreviewFileSize`
+   * (consommé par `media-download-ask` pour la MÊME pièce) échelonne B/Ko/Mo/Go.
+   * Axe discriminant : 5_000_000 o → « 4,8 Mo » (socle) vs « 4883 Ko » (inline).
+   */
+  test('sans durée, la taille échelonne en Mo comme le formateur canonique (pas de Ko-seulement)', () => {
+    const { duration: _omitDuration, ...noDuration } = video;
+    const bigNoDuration: Attachment = { ...noDuration, fileUrl: '', fileSize: 5_000_000 };
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    const r = createRoot(container);
+    root = r;
+    act(() => {
+      r.render(<VideoFallback attachment={bigNoDuration} />);
+    });
+    const text = container.textContent ?? '';
+    expect(text).toContain('4,8 Mo');
+    expect(text).not.toContain('4883');
+    expect(text).not.toContain('Ko');
   });
 });
 

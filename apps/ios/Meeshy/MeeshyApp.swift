@@ -49,9 +49,16 @@ struct MeeshyApp: App {
         // Le SDK ne lit pas le catalogue de l'app ; il reçoit ce mot une fois,
         // et ses chemins (pont socket, moteur de synchro) le relaient.
         ConversationListAuthor.configureReaderLabel(ConversationListViewModel.youAuthorLabel)
+        // La citation d'un avis (appel, arrivée, départ — #17441) se dit dans la
+        // langue de l'app : le SDK reçoit nos libellés, il n'en porte aucun.
+        QuotedNotice.lend(strings: { ConversationPreviewCatalog.strings() })
 
         // Sortie de bêta : la clé de la préférence « Activer les bêta » est effacée de l'appareil.
         LentilleFeatureFlag.removeRetiredBetaPreference()
+        // L'ancien cache des aperçus de liens restait dans Documents/, donc dans la sauvegarde,
+        // tant qu'aucune carte n'était montée : il part dès le lancement (R-6, #12768). Une
+        // seule vérification d'existence quand il n'y est plus.
+        LinkPreviewStore.removeLegacyBackedUpCache(inDocuments: URL.documentsDirectory)
 
         // Publier, inviter par e-mail ou créer un lien sans adresse
         // prouvée ouvre la validation, puis la requête repart (`APIClient`).
@@ -84,16 +91,25 @@ struct MeeshyApp: App {
         MessageSocketManager.shared.isCallActiveGuard = { CallManager.isCallActiveFlag }
         SocialSocketManager.shared.isCallActiveGuard = { CallManager.isCallActiveFlag }
 
-        // Surface a one-shot toast when the offline outbox reaches 80% of its
-        // 500-item capacity. removeDuplicates() in nearCapacityPublisher ensures
-        // the toast fires exactly once per true→false→true crossing, not on
-        // every new enqueue while near capacity.
-        //
-        // Le saut sur le main PRÉCÈDE le filter : `OfflineQueue` est un actor
-        // et émet depuis son exécuteur. Une fermeture écrite ici est isolée au
-        // MainActor ; reçue hors du main, elle trappe
-        // (`_dispatch_assert_queue_fail`) — même forme que le plantage
-        // TestFlight 1915/1916. Garde : OffMainCombineHopSourceGuardTests.
+        Self.installOfflineQueueNearCapacityToast()
+
+        // Arrière-plan, retour et ouverture/fermeture de session : une fois par
+        // transition de l'APPLICATION, même quand l'iPad a fermé la fenêtre
+        // principale (`AppLifecycleHooks`).
+        Self.installApplicationLifecycleHooks()
+    }
+
+    // Surface a one-shot toast when the offline outbox reaches 80% of its
+    // 500-item capacity. removeDuplicates() in nearCapacityPublisher ensures
+    // the toast fires exactly once per true→false→true crossing, not on
+    // every new enqueue while near capacity.
+    //
+    // Le saut sur le main PRÉCÈDE le filter : `OfflineQueue` est un actor
+    // et émet depuis son exécuteur. Une fermeture écrite ici est isolée au
+    // MainActor ; reçue hors du main, elle trappe
+    // (`_dispatch_assert_queue_fail`) — même forme que le plantage
+    // TestFlight 1915/1916. Garde : OffMainCombineHopSourceGuardTests.
+    private static func installOfflineQueueNearCapacityToast() {
         Self.nearCapacityCancellable = OfflineQueue.shared.nearCapacityPublisher
             .receive(on: DispatchQueue.main)
             .filter { $0 }
@@ -106,20 +122,18 @@ struct MeeshyApp: App {
                     )
                 }
             }
-
-        // Arrière-plan, retour et ouverture/fermeture de session : une fois par
-        // transition de l'APPLICATION, même quand l'iPad a fermé la fenêtre
-        // principale (`AppLifecycleHooks`).
-        Self.installApplicationLifecycleHooks()
     }
 
     /// L'aperçu DEBUG de l'onboarding REMPLACE l'écran de connexion au lieu de
     /// s'y superposer : un frère de `ZStack` est proposé la taille du plus
     /// grand, et `LoginView` en arabe sur iPhone SE en annonce 666 pour 647 —
     /// le calque débordait alors de 19 pt, coupant son bouton au bord.
-    private static var onboardingPreviewReplacesLogin: Bool {
+    /// Le catalogue du kit le remplace aussi, et aucun des deux n'est recouvert
+    /// par l'accueil plein écran : sans compte, il recouvrait le catalogue une
+    /// demi-seconde après son apparition (#17397).
+    private static var debugPreviewReplacesLogin: Bool {
         #if DEBUG
-        OnboardingPreviewLaunch.isActive
+        OnboardingPreviewLaunch.isActive || KitCatalogLaunch.isActive || ComposerBarPreviewLaunch.isActive
         #else
         false
         #endif
@@ -172,7 +186,8 @@ struct MeeshyApp: App {
                             isAuthenticated: session.isAuthenticated,
                             splashPhase: inputs.splashPhase,
                             hasGuestSession: inputs.activeGuestSession != nil,
-                            hasVisitorRequest: inputs.hasVisitorRequest
+                            hasVisitorRequest: inputs.hasVisitorRequest,
+                            previewReplacesLogin: Self.debugPreviewReplacesLogin
                         )
                     },
                     set: { _ in }
@@ -182,6 +197,8 @@ struct MeeshyApp: App {
                 .modifier(OverlayHost(crashReports: inputs.crashReports, isCrashSheetPresented: $showCrashSheet))
                 .environmentObject(AuthManager.shared)
                 .environmentObject(deepLinkRouter)
+                .meeshyMotionRoot()
+                .meeshyHardwareKeyboardHost()
                 .environment(\.meeshyForceReduceMotion, a11yPrefs.reduceMotion)
                 .meeshyThemeRoot(theme)
                 .modifier(ExternalEntryHandlers(dispatcher: LiveExternalEntryDispatcher(router: deepLinkRouter)))
@@ -233,7 +250,7 @@ struct MeeshyApp: App {
             hasCompletedOnboarding: hasCompletedOnboarding,
             hasVisitorRequest: visitorPresenter.request != nil,
             crashReports: crashReportsToShow,
-            previewReplacesLogin: Self.onboardingPreviewReplacesLogin
+            previewReplacesLogin: Self.debugPreviewReplacesLogin
         )
     }
 
@@ -336,9 +353,10 @@ struct MeeshyApp: App {
 
     /// Drains the queue of crash/hang reports captured since the last
     /// foreground and shows a single toast describing the most recent one.
-    /// Each report is also logged via `Logger.crash` so the full call stack
-    /// is grep-able in Console.app under subsystem `me.meeshy.app` /
-    /// category `crash`.
+    /// Each report is also logged via `Logger.crash` (subsystem `me.meeshy.app`
+    /// / category `crash`) as its summary and size only: the raw MetricKit
+    /// JSON weighs up to 10 MB and is shared in full from `CrashReportSheet`
+    /// (#22106).
     func surfacePendingCrashReports() {
         guard !hasSurfacedCrashReports else { return }
         hasSurfacedCrashReports = true
@@ -351,8 +369,8 @@ struct MeeshyApp: App {
             Logger.crash.error("""
                 [\(report.kind.rawValue, privacy: .public)] \
                 \(when, privacy: .public) — \
-                \(report.summary, privacy: .public)
-                \(report.details, privacy: .public)
+                \(report.summary, privacy: .public) \
+                (\(report.details.utf8.count, privacy: .public) octets)
                 """)
         }
 
@@ -472,6 +490,7 @@ struct DetachedWindowDecoration: ViewModifier {
             .environment(\.mentionContactsProvider, MentionContactsAudienceBridge())
             .feedbackToastOverlay()
             .ageGateOverlay()
+            .meeshyMotionRoot()
             .environment(\.meeshyForceReduceMotion, reduceMotion)
             .environmentObject(AuthManager.shared)
             .environmentObject(deepLinkRouter)
@@ -504,30 +523,78 @@ struct SystemThemeDetector<Content: View>: View {
 // MARK: - Profile sheet environment
 
 struct ProfileSheetEnvironment: ViewModifier {
-    /// Le niveau et le rang d'un membre, sur la BANNIÈRE de sa fiche : ce que SA visibilité autorise,
-    /// rien sinon. Le chargeur de profil (cache, conversations partagées) est posé au même endroit : une seule
+    /// « Sa Légende » dans la Vitrine d'un membre — et nulle part ailleurs, ni sur sa bannière (#19773) : ce que SA
+    /// visibilité autorise, rien sinon. « En direct » dès Proche (#19416). Le chargeur de profil (cache, conversations partagées) est posé au même endroit : une seule
     /// injection, toutes les feuilles de profil la reçoivent.
+    /// La connectivité que la fiche lit pour « Parler » hors ligne (#18857) : le moniteur réseau de l'app, pas le
+    /// dernier chargement de la fiche.
+    @ObservedObject private var network = NetworkMonitor.shared
+
     func body(content: Content) -> some View {
         content
-            .environment(\.profileGameSection, ProfileGameSection { userId, displayName in
-                ProfileSlot.view(.banner, userId: userId, displayName: displayName)
+            .environment(\.profileNetworkIsOffline, network.isOffline)
+            .environment(\.profileGameSection, ProfileGameSection(
+                card: { userId, tint in ProfileSlot.view(.gameCard, userId: userId, displayName: "", tint: tint) }
+            ))
+            .environment(\.profileLiveSection, ProfileLiveSection { request in
+                ProfileSlot.view(.live, userId: request.userId, displayName: request.displayName, liveRequest: request)
             })
-            .environment(\.profileRelationSection, ProfileRelationSection { userId, displayName, linked in
-                ProfileSlot.view(.relation, userId: userId, displayName: displayName, linked: linked)
+            .environment(\.profileRelationSection, ProfileRelationSection { userId, displayName, standing, tint in
+                ProfileSlot.view(.relation, userId: userId, displayName: displayName, standing: standing, tint: tint)
             })
+            .environment(\.profileRelationPill, ProfileRelationPill { userId, displayName, standing in
+                ProfileSlot.view(.pill, userId: userId, displayName: displayName, standing: standing)
+            })
+            // La voix du talkie autour du grand avatar de la fiche, son compteur dessous quand c'est moi qui parle (#20531).
+            .environment(\.profileHeroVoice, TalkieProfileHeroVoice.shared)
+            .environment(\.profileActionsParts, ProfileActionsParts { part, request in
+                ProfileSlot.view(.actions, userId: request.userId, displayName: request.displayName,
+                                 liveRequest: request, actionsPart: part)
+            })
+            .environment(\.profileLocationMap, ProfileLocationMap(
+                isOffered: { userId in ProfileWhereCard.isShown(for: userId) },
+                offeredChanges: { userId in ProfileWhereCard.offeredChanges(for: userId) },
+                destination: { request in
+                    ProfileSlot.view(.locationMap, userId: request.userId, displayName: request.displayName,
+                                     mapRequest: request)
+                },
+                preview: { request, openMap in
+                    ProfileSlot.view(.whereTheyAre, userId: request.userId, displayName: request.displayName,
+                                     openMap: openMap)
+                }
+            ))
+            .environment(\.profileUnavailableExits, ProfileUnavailableExits(
+                scanner: { onOpened in ProfileSlot.view(.scanner, userId: "", displayName: "", onOpened: onOpened) }
+            ))
+            .environment(\.profileSendSheet, ProfileSendHost.sheet)
+            .environment(\.profileCommunityDoor, ProfileCommunityDoor(
+                open: { id in DeepLinkRouter.shared.pendingDeepLink = .community(id: id) },
+                join: { id in (try? await CommunityService.shared.join(communityId: id))?.isJoined == true }
+            ))
             .environment(\.profileLoading, LiveProfileLoading())
             .environment(\.avatarListeningSource, ListeningCenter.shared.source)
+            // La batterie de la personne, en icône à côté du grand avatar de sa fiche (#20178) : rien hors épisode.
+            .environment(\.profileHeroBattery, ProfileHeroBattery(states: BatteryLiveState.stream(of:),
+                                                                  describe: BatteryLiveState.signal(for:)))
     }
 }
 
 /// Les emplacements opaques de la fiche de profil, effacés en UN seul point : le jeu sur la bannière et le cercle à la
-/// place de « Connectés » (#13940). Le cercle se reconstruit à chaque membre (`.id`) : la fiche garde ses vues d'un
+/// place de « Connectés » (#13940), la pilule du cercle commun sous le nom (#18870), la voix du talkie autour de
+/// l'avatar et son compteur (#20531). Le cercle se reconstruit à chaque membre (`.id`) : la fiche garde ses vues d'un
 /// membre à l'autre, et le niveau du précédent ne doit jamais se peindre sous le nom du suivant.
 enum ProfileSlot {
-    case banner, relation
+    case relation, pill, locationMap, whereTheyAre, scanner, gameCard, live, actions, send, voiceBubble, voiceClock
 
-    static func view(_ slot: ProfileSlot, userId: String, displayName: String, linked: Binding<Bool> = .constant(false)) -> AnyView {
-        AnyView(ProfileSlotContent(slot: slot, userId: userId, displayName: displayName, linked: linked))
+    static func view(_ slot: ProfileSlot, userId: String, displayName: String,
+                     standing: Binding<ProfileRelationStanding> = .constant(.unresolved),
+                     mapRequest: ProfileLocationMapRequest? = nil, openMap: (() -> Void)? = nil,
+                     onOpened: (() -> Void)? = nil, tint: Color? = nil,
+                     liveRequest: ProfileLiveRequest? = nil, actionsPart: ProfileActionsPart? = nil,
+                     send: ProfileSendHost? = nil, voice: TalkieBubbleGeometry? = nil) -> AnyView {
+        AnyView(ProfileSlotContent(slot: slot, userId: userId, displayName: displayName, standing: standing,
+                                   mapRequest: mapRequest, openMap: openMap, onOpened: onOpened, tint: tint,
+                                   liveRequest: liveRequest, actionsPart: actionsPart, send: send, voice: voice))
     }
 }
 
@@ -535,15 +602,51 @@ private struct ProfileSlotContent: View {
     let slot: ProfileSlot
     let userId: String
     let displayName: String
-    @Binding var linked: Bool
+    @Binding var standing: ProfileRelationStanding
+    let mapRequest: ProfileLocationMapRequest?
+    let openMap: (() -> Void)?
+    let onOpened: (() -> Void)?
+    /// L'accent remis par la fiche ; `nil` quand elle n'en remet aucun (le cercle reprend alors sa propre couleur).
+    let tint: Color?
+    let liveRequest: ProfileLiveRequest?
+    let actionsPart: ProfileActionsPart?
+    let send: ProfileSendHost?
+    let voice: TalkieBubbleGeometry?
 
     var body: some View {
         switch slot {
-        case .banner:
-            GameBannerBadge(userId: userId)
         case .relation:
-            ProfileCircleSection(userId: userId, displayName: displayName, linked: $linked)
+            ProfileCircleSection(userId: userId, displayName: displayName, standing: $standing, tint: tint)
                 .id(userId)
+        case .pill:
+            ProfileRelationPillView(userId: userId, displayName: displayName, standing: $standing)
+                .id(userId)
+        case .locationMap:
+            UnifiedMapPersonDoor(userId: userId, displayName: displayName,
+                                 onWrite: mapRequest?.onWrite, onCall: mapRequest?.onCall,
+                                 profile: mapRequest?.profile)
+        case .whereTheyAre:
+            ProfileWhereCard(userId: userId, displayName: displayName, openMap: openMap ?? {})
+        case .scanner:
+            ProfileQRScannerSheet(onOpened: onOpened ?? {})
+        case .gameCard:
+            GameProfileBoardSource(userId: userId, tint: tint ?? .clear)
+                .id(userId)
+        case .live:
+            if let liveRequest {
+                ProfileLiveSource(request: liveRequest)
+                    .id(userId)
+            }
+        case .actions:
+            if let liveRequest, let actionsPart {
+                ProfileActionsPartContent(part: actionsPart, request: liveRequest)
+            }
+        case .send:
+            if let send { send }
+        case .voiceBubble:
+            if let voice { TalkieVoiceBubble(userId: userId, geometry: voice) }
+        case .voiceClock:
+            TalkieVoiceClock(userId: userId)
         }
     }
 }

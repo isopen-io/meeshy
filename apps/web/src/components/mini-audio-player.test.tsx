@@ -124,6 +124,16 @@ describe('MiniAudioPlayer (#9256)', () => {
     expect(container.querySelector('[data-mini-audio-toggle]')?.getAttribute('aria-label')).toBe('Lire l’audio');
   });
 
+  test('une piste qui ne se lit pas : le bouton le dit et propose de réessayer (#21529)', async () => {
+    mount(<MiniAudioPlayer carried={carried()} onClose={() => {}} coordinator={createMediaCoordinator()} />);
+    await act(async () => {});
+    await act(async () => {
+      audio()?.dispatchEvent(new Event('error'));
+    });
+    expect(container.querySelector('[data-kit-play-ring]')?.getAttribute('data-phase')).toBe('failed');
+    expect(container.querySelector('[data-mini-audio-toggle]')?.getAttribute('aria-label')).toBe('Lecture impossible — Réessayer');
+  });
+
   test('fermer le lecteur arrête la lecture', async () => {
     let closed = 0;
     mount(
@@ -187,5 +197,61 @@ describe('MiniAudioPlayerHost (#9256)', () => {
     act(() => container.querySelector<HTMLButtonElement>('[data-mini-audio-close]')?.click());
     expect(audioCarryStore.getState().carried).toBeNull();
     expect(bar()).toBeNull();
+  });
+});
+
+describe('MiniAudioPlayer — la forme suit le type de son (#21693)', () => {
+  const fileAudio = { ...voice, audioKind: 'file', originalName: 'concert-salle-pleyel.mp3' } as Attachment;
+
+  test('un vocal garde son temps qui monte, sans spectre', async () => {
+    mount(<MiniAudioPlayer carried={carried()} onClose={() => {}} coordinator={createMediaCoordinator()} />);
+    await act(async () => {});
+    expect(container.querySelector('[data-mini-audio-time]')?.textContent).toMatch(/^\d+:\d\d$/);
+    expect(container.querySelector('[data-mini-audio-spectrum]')).toBeNull();
+  });
+
+  test('un son envoyé dit son temps restant, qui diminue, et se titre par son nom même quand l’expéditeur est connu', async () => {
+    mount(<MiniAudioPlayer carried={carried({ attachment: fileAudio, trackUrl: fileAudio.fileUrl })} onClose={() => {}} coordinator={createMediaCoordinator()} />);
+    await act(async () => {});
+    expect(container.querySelector('[data-mini-audio-time]')?.textContent).toBe('−0:05');
+    expect(container.querySelector('[data-mini-audio-title]')?.textContent).toBe('concert-salle-pleyel.mp3');
+  });
+
+  test('un vocal se titre par son expéditeur', async () => {
+    mount(<MiniAudioPlayer carried={carried()} onClose={() => {}} coordinator={createMediaCoordinator()} />);
+    await act(async () => {});
+    expect(container.querySelector('[data-mini-audio-title]')?.textContent).toBe('Kwame Mensah');
+  });
+
+  test('un talkie montre un petit spectre à côté du temps', async () => {
+    const talkie = { ...voice, audioKind: 'talkie' } as Attachment;
+    mount(<MiniAudioPlayer carried={carried({ attachment: talkie })} onClose={() => {}} coordinator={createMediaCoordinator()} />);
+    await act(async () => {});
+    const spectrum = container.querySelector('canvas[data-mini-audio-spectrum]');
+    expect(spectrum).not.toBeNull();
+    expect(spectrum?.getAttribute('aria-hidden')).toBe('true');
+  });
+
+  test('la barre qui part garde la forme : le temps restant d’un son envoyé', async () => {
+    mount(<MiniAudioPlayerHost />);
+    act(() => carryAudio(carried({ attachment: fileAudio, trackUrl: fileAudio.fileUrl, conversationId: null })));
+    await act(async () => {});
+    act(() => container.querySelector<HTMLButtonElement>('[data-mini-audio-close]')?.click());
+    await act(async () => {});
+    const leaving = container.querySelector('[data-mini-audio-leaving] [data-mini-audio-time]');
+    expect(leaving?.textContent?.startsWith('\u2212')).toBe(true);
+    expect(container.querySelector('[data-mini-audio-leaving] [data-mini-audio-title]')?.textContent).toBe('concert-salle-pleyel.mp3');
+  });
+
+  test('la barre qui part garde la case du spectre d’un talkie, vide : la ligne ne se recompose pas', async () => {
+    const talkie = { ...voice, audioKind: 'talkie' } as Attachment;
+    mount(<MiniAudioPlayerHost />);
+    act(() => carryAudio(carried({ attachment: talkie, conversationId: null })));
+    await act(async () => {});
+    act(() => container.querySelector<HTMLButtonElement>('[data-mini-audio-close]')?.click());
+    await act(async () => {});
+    const slot = container.querySelector('[data-mini-audio-leaving] [data-mini-audio-spectrum-slot]');
+    expect(slot?.className).toContain('h-4 w-12');
+    expect(slot?.querySelector('canvas')).toBeNull();
   });
 });

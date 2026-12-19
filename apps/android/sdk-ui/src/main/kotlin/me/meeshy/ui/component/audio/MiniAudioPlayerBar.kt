@@ -1,30 +1,30 @@
 package me.meeshy.ui.component.audio
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -36,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -45,6 +46,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -54,14 +56,23 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import java.text.NumberFormat
+import me.meeshy.sdk.model.waveform.AudioRingPercentPlacement
+import me.meeshy.sdk.model.waveform.AudioRingHost
 import me.meeshy.sdk.model.chrome.TopChromeBarMotion
 import me.meeshy.sdk.model.chrome.TopChromeTint
 import me.meeshy.sdk.model.playback.MiniPlayerVisibility
+import me.meeshy.sdk.model.waveform.AudioProgressRing
 import me.meeshy.ui.R
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.component.MeeshyAvatar
 import me.meeshy.ui.component.chrome.topChromeBarSpring
 import me.meeshy.ui.icons.MeeshyIcons
+import me.meeshy.ui.motion.meeshyContentTransform
+import me.meeshy.ui.motion.meeshyPopIn
+import me.meeshy.ui.motion.meeshyPopOut
+import me.meeshy.ui.motion.meeshyReducedFadeIn
+import me.meeshy.ui.motion.meeshyReducedFadeOut
+import me.meeshy.ui.motion.pressable
 import me.meeshy.ui.theme.MeeshyFontSize
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshySpacing
@@ -80,21 +91,21 @@ public data class MiniAudioPlayerBarModel(
 
 private val BarTouchTarget: Dp = 48.dp
 private val AvatarSize: Dp = 36.dp
+private val SecondaryTargetWidth: Dp = 36.dp
+private val SecondaryGlyph: Dp = 18.dp
 private const val AVATAR_RIM_ALPHA = 0.22f
 private const val SECONDARY_ALPHA = 0.72f
-private const val TRACK_ALPHA = 0.24f
-private const val REDUCED_MOTION_FADE_MS = 150
 
 /**
  * **Le mini-lecteur** (iOS `MiniAudioPlayerBar`) : un aplat indigo bord a bord, angles droits, qui POUSSE la
  * destination au lieu de la recouvrir (comme la pastille d'appel). Il garde le vocal a portee quand on quitte
- * sa conversation : visage de l'expediteur, conversation, progression, lecture/pause, suivant, fermer.
+ * sa conversation : visage de l'expediteur, conversation, lecture/pause cercle de sa progression, suivant, fermer.
  *
  * - [model] `null` ⇒ la barre n'est pas la : elle sort sous le ressort partage des barres du haut
  *   ([topChromeBarSpring]), par le haut de l'ecran quand elle est la [isLastBar].
  * - [progress] est une LAMBDA lue dans la couche de dessin : la barre ne se recompose pas a chaque tic du moteur.
- * - Le corps (visage, textes, trait) est UN seul bouton pour TalkBack ; lecture/pause, suivant et fermer ont
- *   chacun leur cible de 48 dp.
+ * - Le corps (visage, textes) est UN seul bouton pour TalkBack ; lecture/pause garde sa cible de 48 dp, cerclée de
+ *   l'avancement ; suivant et fermer, secondaires, ont une cible de 36 dp de large sur 48 de haut, adjacentes.
  */
 @Composable
 public fun MiniAudioPlayerBar(
@@ -121,12 +132,12 @@ public fun MiniAudioPlayerBar(
         visible = model != null,
         modifier = modifier.zIndex(TopChromeBarMotion.layer(isLastBar = isLastBar, isCall = false)),
         enter = if (clearancePx == null) {
-            fadeIn(tween(REDUCED_MOTION_FADE_MS))
+            meeshyReducedFadeIn()
         } else {
             slideInVertically(topChromeBarSpring()) { -it } + expandVertically(topChromeBarSpring<IntSize>())
         },
         exit = if (clearancePx == null) {
-            fadeOut(tween(REDUCED_MOTION_FADE_MS))
+            meeshyReducedFadeOut()
         } else {
             slideOutVertically(topChromeBarSpring()) { -(it + clearancePx) } + shrinkVertically(topChromeBarSpring<IntSize>())
         },
@@ -178,29 +189,91 @@ private fun MiniAudioPlayerBarContent(
             onOpen = onOpen,
             modifier = Modifier.weight(1f),
         )
-        val mirror = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1f else 1f
-        IconButton(onClick = onTogglePlay, modifier = Modifier.size(BarTouchTarget)) {
-            Icon(
-                imageVector = if (isPlaying) MeeshyIcons.Pause else MeeshyIcons.Play,
-                contentDescription = stringResource(if (isPlaying) R.string.mini_player_pause else R.string.mini_player_play),
-                tint = primary,
-            )
-        }
-        IconButton(onClick = onNext, modifier = Modifier.size(BarTouchTarget)) {
-            Icon(
-                imageVector = MeeshyIcons.FastForward,
-                contentDescription = stringResource(R.string.mini_player_next),
+        MiniPlayToggle(isPlaying = isPlaying, progress = progress, ink = primary, onTogglePlay = onTogglePlay, onOpen = onOpen)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            val mirror = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1f else 1f
+            MiniSecondaryButton(
+                icon = MeeshyIcons.FastForward,
+                label = stringResource(R.string.mini_player_next),
                 tint = secondary,
-                modifier = Modifier.graphicsLayer { scaleX = mirror },
+                onClick = onNext,
+                iconModifier = Modifier.graphicsLayer { scaleX = mirror },
             )
-        }
-        IconButton(onClick = onClose, modifier = Modifier.size(BarTouchTarget)) {
-            Icon(
-                imageVector = MeeshyIcons.Close,
-                contentDescription = stringResource(R.string.mini_player_close),
+            MiniSecondaryButton(
+                icon = MeeshyIcons.Close,
+                label = stringResource(R.string.mini_player_close),
                 tint = secondary,
+                onClick = onClose,
             )
         }
+    }
+}
+
+/**
+ * Lecture/pause, cerclé de l'avancement ([AudioProgressRing]) : l'arc est lu au dessin, le pourcentage se lit à midi et
+ * son toucher ouvre la suite, comme le corps de la barre (qui porte déjà ce geste et cette valeur pour TalkBack).
+ */
+@Composable
+private fun MiniPlayToggle(
+    isPlaying: Boolean,
+    progress: () -> Float,
+    ink: Color,
+    onTogglePlay: () -> Unit,
+    onOpen: () -> Unit,
+) {
+    val reduceMotion = LocalReduceMotion.current
+    val label = stringResource(if (isPlaying) R.string.mini_player_pause else R.string.mini_player_play)
+    AudioProgressRingFrame(
+        fraction = { progress().toDouble() },
+        discDiameter = BarTouchTarget - (AudioProgressRing.OUTSET_DP * 2).dp,
+        accent = ink,
+        ink = ink,
+        isLive = true,
+        onFullscreen = onOpen,
+        labelInk = Color(TopChromeTint.AUDIO_ARGB),
+        isLabelAnnounced = false,
+        percentPlacement = AudioRingPercentPlacement.of(AudioRingHost.MINI_PLAYER),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(BarTouchTarget)
+                .pressable()
+                .clip(CircleShape)
+                .clickable(role = Role.Button, onClick = onTogglePlay)
+                .semantics { contentDescription = label },
+            contentAlignment = Alignment.Center,
+        ) {
+            AnimatedContent(
+                targetState = isPlaying,
+                transitionSpec = { meeshyContentTransform(reduceMotion, meeshyPopIn(reduceMotion) togetherWith meeshyPopOut(reduceMotion)) },
+                contentAlignment = Alignment.Center,
+                label = "miniPlayerPlayPause",
+            ) { playing ->
+                Icon(imageVector = if (playing) MeeshyIcons.Pause else MeeshyIcons.Play, contentDescription = null, tint = ink)
+            }
+        }
+    }
+}
+
+/** « Suivant », « fermer » : secondaires, donc un glyphe plus petit sur une cible étroite (36 dp) qui garde 48 dp de haut. */
+@Composable
+private fun MiniSecondaryButton(
+    icon: ImageVector,
+    label: String,
+    tint: Color,
+    onClick: () -> Unit,
+    iconModifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = Modifier
+            .width(SecondaryTargetWidth)
+            .heightIn(min = BarTouchTarget)
+            .pressable()
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(imageVector = icon, contentDescription = null, tint = tint, modifier = iconModifier.size(SecondaryGlyph))
     }
 }
 
@@ -255,12 +328,6 @@ private fun MiniAudioPlayerBarBody(
                 fontSize = MeeshyFontSize.caption,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-            )
-            LinearProgressIndicator(
-                progress = { progress().coerceIn(0f, 1f) },
-                modifier = Modifier.fillMaxWidth().height(2.dp).clip(CircleShape),
-                color = primary,
-                trackColor = primary.copy(alpha = TRACK_ALPHA),
             )
         }
     }

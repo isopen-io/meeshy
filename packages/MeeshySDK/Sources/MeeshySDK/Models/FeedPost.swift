@@ -84,6 +84,16 @@ public struct FeedPost: Identifiable, Sendable {
     public var playCount: Int = 0
     public var repost: RepostContent? = nil
     public var repostAuthor: String? = nil
+    /// Republication dont l'original n'est plus servi (#10325) : privé, tenu
+    /// hors ligne par la modération ou supprimé — la passerelle garde
+    /// `repostOfId` et sert `repostOf: null`. La carte le dit au lieu de passer
+    /// pour un post vide de son reposteur.
+    public var isRepostSourceUnavailable: Bool = false
+    /// La COPIE d'une source éphémère (`APIPost.copiesEphemeralSource`) : ses
+    /// médias et sa scène sont l'œuvre d'un autre, même quand `repost` vaut
+    /// `nil` parce que la passerelle a détaché la source. Ce qui ouvre des
+    /// fichiers bruts au seul auteur de l'œuvre (le Kernel) le lit.
+    public var copiesEphemeralSource: Bool = false
     public var isQuote: Bool = false
     public var media: [FeedMedia] = []
     public var originalLanguage: String?
@@ -117,6 +127,11 @@ public struct FeedPost: Identifiable, Sendable {
     /// domain model (not just the API model) so the post-detail story canvas
     /// survives the `CacheCoordinator.feed` round-trip.
     public var storyEffects: StoryEffects? = nil
+    /// Une scène était servie, mais ce client n'a pas su la lire (schéma plus
+    /// récent, champ malformé) : `storyEffects` vaut alors `nil` sans que la
+    /// publication soit simple. Ce qui exige une preuve de simplicité (le
+    /// Kernel d'un spectateur) lit ce drapeau, jamais la seule absence.
+    public var storyEffectsUndecodable: Bool = false
     /// Legacy voice-note audio URL for story/status posts. `nil` for normal posts.
     public var audioUrl: String? = nil
     /// Lieu attaché au post (picker → `SharedPlace`, persisté gateway-side en
@@ -159,8 +174,8 @@ public struct FeedPost: Identifiable, Sendable {
     /// at the first rank that is served — either because the original is
     /// already written in that language, or because a translation exists for
     /// it. The original language competes for ITS rank in the chain; it is
-    /// never a short-circuit tested ahead of the loop (Prisme rule 3,
-    /// 2026-08-10) — with `preferredLanguages == ["en", "fr"]`, original
+    /// never a short-circuit tested ahead of the loop
+    /// — with `preferredLanguages == ["en", "fr"]`, original
     /// `fr`, and an `en` translation available, the `en` translation wins
     /// because it occupies rank 1. Never fall back to an arbitrary
     /// translation if no preferred language matches.
@@ -245,11 +260,11 @@ extension FeedPost: Codable {
         case viewCount, postOpenCount, impressionCount, qualifiedViewCount, playCount
         case anonymousViewCount
         case uniqueViewCount, anonymousUniqueViewCount
-        case repost, repostAuthor, isQuote, media
+        case repost, repostAuthor, isRepostSourceUnavailable, isQuote, media
         case originalLanguage, translations, translatedContent
-        case storyEffects, audioUrl, location, mentions
+        case storyEffects, storyEffectsUndecodable, audioUrl, location, mentions
         case visibility, visibilityUserIds, trackedLinkMap, viewerPoints, authorRing
-        case commentsDisabled
+        case commentsDisabled, copiesEphemeralSource
     }
 
     public init(from decoder: Decoder) throws {
@@ -286,6 +301,7 @@ extension FeedPost: Codable {
         playCount = try c.decodeIfPresent(Int.self, forKey: .playCount) ?? 0
         repost = try c.decodeIfPresent(RepostContent.self, forKey: .repost)
         repostAuthor = try c.decodeIfPresent(String.self, forKey: .repostAuthor)
+        isRepostSourceUnavailable = try c.decodeIfPresent(Bool.self, forKey: .isRepostSourceUnavailable) ?? false
         isQuote = try c.decode(Bool.self, forKey: .isQuote)
         media = try c.decode([FeedMedia].self, forKey: .media)
         originalLanguage = try c.decodeIfPresent(String.self, forKey: .originalLanguage)
@@ -299,8 +315,10 @@ extension FeedPost: Codable {
         // this entry to no effects (miroir de PostModels.swift:290-293).
         do {
             storyEffects = try c.decodeIfPresent(StoryEffects.self, forKey: .storyEffects)
+            storyEffectsUndecodable = (try? c.decodeIfPresent(Bool.self, forKey: .storyEffectsUndecodable)) ?? false
         } catch {
             storyEffects = nil
+            storyEffectsUndecodable = true
         }
         audioUrl = try c.decodeIfPresent(String.self, forKey: .audioUrl)
         location = try c.decodeIfPresent(SharedPlace.self, forKey: .location)
@@ -309,6 +327,7 @@ extension FeedPost: Codable {
         viewerPoints = try? c.decodeIfPresent(Int.self, forKey: .viewerPoints)
         authorRing = try? c.decodeIfPresent(ServedProfileDecorItem.self, forKey: .authorRing)
         commentsDisabled = (try? c.decodeIfPresent(Bool.self, forKey: .commentsDisabled)) ?? false
+        copiesEphemeralSource = (try? c.decodeIfPresent(Bool.self, forKey: .copiesEphemeralSource)) ?? false
         let stableId = authorId.isEmpty ? author : authorId
         authorColor = DynamicColorGenerator.colorForPost(authorId: stableId, type: type, originalLanguage: originalLanguage)
     }
@@ -342,6 +361,7 @@ extension FeedPost: Codable {
         try c.encode(playCount, forKey: .playCount)
         try c.encodeIfPresent(repost, forKey: .repost)
         try c.encodeIfPresent(repostAuthor, forKey: .repostAuthor)
+        try c.encode(isRepostSourceUnavailable, forKey: .isRepostSourceUnavailable)
         try c.encode(isQuote, forKey: .isQuote)
         try c.encode(media, forKey: .media)
         try c.encodeIfPresent(originalLanguage, forKey: .originalLanguage)
@@ -350,6 +370,7 @@ extension FeedPost: Codable {
         try c.encodeIfPresent(visibility, forKey: .visibility)
         try c.encodeIfPresent(visibilityUserIds, forKey: .visibilityUserIds)
         try c.encodeIfPresent(storyEffects, forKey: .storyEffects)
+        if storyEffectsUndecodable { try c.encode(true, forKey: .storyEffectsUndecodable) }
         try c.encodeIfPresent(audioUrl, forKey: .audioUrl)
         try c.encodeIfPresent(location, forKey: .location)
         try c.encodeIfPresent(mentions, forKey: .mentions)
@@ -357,6 +378,7 @@ extension FeedPost: Codable {
         try c.encodeIfPresent(viewerPoints, forKey: .viewerPoints)
         try c.encodeIfPresent(authorRing, forKey: .authorRing)
         if commentsDisabled { try c.encode(commentsDisabled, forKey: .commentsDisabled) }
+        if copiesEphemeralSource { try c.encode(true, forKey: .copiesEphemeralSource) }
     }
 }
 
@@ -385,7 +407,7 @@ public extension FeedPost {
     /// Mirrors `isReel`; used by `PostDetailView` to render the inline canvas.
     var isStory: Bool { (type ?? "").uppercased() == "STORY" }
 
-    /// **Comment ce post affiche ses médias (directive 2026-08-27).** Dérivé du
+    /// **Comment ce post affiche ses médias.** Dérivé du
     /// TYPE via `PostMediaPresentation.default(for:)` — carousel pour un POST,
     /// diapositives horizontales pour un RÉEL. Le poste DÉFINIT ainsi son
     /// affichage ; aucun autre choix ni interface pour l'instant, un futur champ

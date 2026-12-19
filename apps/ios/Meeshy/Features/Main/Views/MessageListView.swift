@@ -138,9 +138,8 @@ struct MessageListView: UIViewControllerRepresentable {
     /// « Sélectionner » du menu Meeshy. Distinct de `onToggleSelection`,
     /// qui BASCULE une coche dans un mode déjà actif : le menu doit armer.
     var onSelectMessage: ((String) -> Void)?
-    var onComposeFromMessage: ((String) -> Void)?
-    /// « Imager » au double tap — remplace « Composer » en tête de barre.
-    var onImagineFromMessage: ((String) -> Void)?
+    /// Composer, Imager et Post it au double tap (#23013) — Imager en tête de barre.
+    var onCreateFromMessage: ((MessageCreation, String) -> Void)?
     /// « Plus… » ouvre le **GRAND** menu (`MessageMoreSheet`), pas l'overlay
     /// d'appui long — directive porteur : « le plus doit ouvrir le grand menu
     /// et non le menu longpress ». Les deux sont distincts : l'appui long
@@ -183,7 +182,12 @@ struct MessageListView: UIViewControllerRepresentable {
     /// Request an on-demand translation of a specific message into a target
     /// language (issues a socket `translation:request`).
     var onRequestTranslation: ((String, String) -> Void)?
-    @EnvironmentObject private var router: Router
+    @Environment(\.meeshyRouter) private var meeshyRouter
+
+    private var requiredRouter: Router {
+        guard let meeshyRouter else { preconditionFailure("MessageListView monté hors de MeeshyRouterInjection") }
+        return meeshyRouter
+    }
     @EnvironmentObject private var storyViewModel: StoryViewModel
     @EnvironmentObject private var statusViewModel: StatusViewModel
     /// SANS abonnement : le fil ne LIT le modèle de liste que pour le
@@ -215,7 +219,13 @@ struct MessageListView: UIViewControllerRepresentable {
                                shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool { true }
     }
 
-    func makeCoordinator() -> Coordinator { Coordinator() }
+    /// Une conversation s'ouvre : la table des stickers à deux se relit si sa copie a vieilli (#22858), et la clé
+    /// KLIPY est lue une fois par lancement, pour que la puce GIF du panneau soit là à son ouverture (#22998).
+    func makeCoordinator() -> Coordinator {
+        StickerCombinationCenter.shared.revalidate()
+        Task { await KlipyAvailability.shared.refresh() }
+        return Coordinator()
+    }
 
     /// Le défilement du doigt relaie au parent ET au rapporteur de présence :
     /// défiler, c'est regarder.
@@ -234,7 +244,7 @@ struct MessageListView: UIViewControllerRepresentable {
             accentColor: accentColor,
             isDirect: isDirect,
             isDark: colorScheme == .dark,
-            router: router,
+            router: requiredRouter,
             storyViewModel: storyViewModel,
             statusViewModel: statusViewModel,
             conversationListViewModel: conversationListViewModel
@@ -275,8 +285,7 @@ struct MessageListView: UIViewControllerRepresentable {
         vc.onToggleSelection = onToggleSelection
         vc.onEditMessage = onEditMessage
         vc.onSelectMessage = onSelectMessage
-        vc.onComposeFromMessage = onComposeFromMessage
-        vc.onImagineFromMessage = onImagineFromMessage
+        vc.onCreateFromMessage = onCreateFromMessage
         vc.onOpenMoreSheet = onOpenMoreSheet
         vc.rowOffer = rowOffer
         vc.onAddReaction = onAddReaction
@@ -394,8 +403,7 @@ struct MessageListView: UIViewControllerRepresentable {
         vc.onToggleSelection = onToggleSelection
         vc.onEditMessage = onEditMessage
         vc.onSelectMessage = onSelectMessage
-        vc.onComposeFromMessage = onComposeFromMessage
-        vc.onImagineFromMessage = onImagineFromMessage
+        vc.onCreateFromMessage = onCreateFromMessage
         vc.onOpenMoreSheet = onOpenMoreSheet
         vc.rowOffer = rowOffer
         vc.onAddReaction = onAddReaction

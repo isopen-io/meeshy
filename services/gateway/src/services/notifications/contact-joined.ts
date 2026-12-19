@@ -40,6 +40,7 @@ import { loadPrivacyPreferencesCached } from '../preferences/privacy-cache.js';
 import type { NotificationService } from './NotificationService.js';
 import { getSharedNotificationService } from './notification-service-registry.js';
 import { amisAcceptesParmi } from '../friendship.js';
+import { seedAliasesAtReconciliation } from '../friendship/contactAlias';
 
 const logger = enhancedLogger.child({ module: 'ContactJoined' });
 
@@ -249,6 +250,9 @@ export async function announceContactJoined(
   if (rows.length === 0) return NOTHING;
 
   await matchAddressBooks(prisma, joiner, rows, now);
+  // #21416 — le rapprochement pose le nom que chaque carnet donne à l'arrivant.
+  await seedAliasesAtReconciliation(prisma, rows.map((row) => ({ ownerId: row.ownerId, targetUserId: joiner.id, name: row.displayName })))
+    .catch((error: unknown) => logger.warn('contact aliases not seeded for a joiner', { joinerId: joiner.id, error: String(error) }));
 
   const reachable = owners.filter((id) => !blocked.has(id));
   const [friends, alreadyTold, recipientRows] = await Promise.all([

@@ -30,27 +30,28 @@ enum CallRecordingCopy {
         String(localized: "call.recording.waiting", defaultValue: "En attente de l’accord de tous…", bundle: .main)
     }
 
+    static var someone: String {
+        String(localized: "call.recording.someone", defaultValue: "Un participant", bundle: .main)
+    }
+
     static func ask(name: String, kind: CallRecordingKind = .audio) -> String {
-        let who = name.isEmpty
-            ? String(localized: "call.recording.someone", defaultValue: "Un participant", bundle: .main)
-            : name
+        let who = name.isEmpty ? someone : name
         let format = kind == .video
             ? String(localized: "call.recording.ask.video", defaultValue: "%@ veut enregistrer l’appel en vidéo", bundle: .main)
             : String(localized: "call.recording.ask", defaultValue: "%@ veut enregistrer l’appel", bundle: .main)
         return String(format: format, who)
     }
 
-    static func askDetail(kind: CallRecordingKind = .audio) -> String {
-        kind == .video
-            ? String(localized: "call.recording.askDetail.video", defaultValue: "L’écran de l’appel et tout son son ne sont enregistrés que si tout le monde accepte, puis ils sont ajoutés à la conversation.", bundle: .main)
-            : String(localized: "call.recording.askDetail", defaultValue: "L’enregistrement ne commence que si tout le monde accepte, puis il est ajouté à la conversation.", bundle: .main)
-    }
-
     /// #8437 — les deux choix du bouton Enregistrer.
     static func kindLabel(_ kind: CallRecordingKind) -> String {
         kind == .video
-            ? String(localized: "call.recording.kind.video", defaultValue: "Audio et vidéo", bundle: .main)
-            : String(localized: "call.recording.kind.audio", defaultValue: "Audio seulement", bundle: .main)
+            ? String(localized: "call.recording.kind.video", defaultValue: "Vidéo", bundle: .main)
+            : String(localized: "call.recording.kind.audio", defaultValue: "Audio", bundle: .main)
+    }
+
+    /// G3.2 — ce que l'option dit avant les deux choix.
+    static var consent: String {
+        String(localized: "call.recording.consent", defaultValue: "Tout le monde doit accepter. L’enregistrement s’arrête si quelqu’un rejoint.", bundle: .main)
     }
 
     static var kindHint: String {
@@ -63,6 +64,11 @@ enum CallRecordingCopy {
 
     static var refuse: String {
         String(localized: "call.recording.refuse", defaultValue: "Refuser", bundle: .main)
+    }
+
+    /// R3.3 — le mot du bouton blanc de la capsule (le libellé accessible garde la phrase entière).
+    static var stopWord: String {
+        String(localized: "call.recording.stop.word", defaultValue: "Arrêter", bundle: .main)
     }
 
     static var cancel: String {
@@ -100,124 +106,228 @@ enum CallRecordingCopy {
     }
 }
 
-/// La couche d'enregistrement de l'écran d'appel. Paramètres primitifs : elle
-/// ne se réévalue que si l'un d'eux change.
-struct CallRecordingOverlay: View, Equatable {
-    let phase: CallRecordingPhase
-    let notice: CallRecordingNotice?
-    let kind: CallRecordingKind
-    let requesterName: String
-    let onAnswer: (Bool) -> Void
-    let onStop: () -> Void
-    let onDismiss: () -> Void
-    var showsStatus = true
+/// G3.2 · #24255 — un choix de l'option Enregistrer : une puce de verre à la taille du bouton Journal, qui lance aussitôt la demande.
+struct CallRecordingChoiceChip: View {
+    let title: String
+    let hint: String
+    let action: () -> Void
 
-    static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.phase == rhs.phase && lhs.notice == rhs.notice && lhs.kind == rhs.kind && lhs.requesterName == rhs.requesterName
-            && lhs.showsStatus == rhs.showsStatus
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(Color.white)
+                .lineLimit(1)
+                .padding(.horizontal, MeeshySpacing.md)
+                .frame(height: CallJournalButtonMetrics.visualHeight)
+                .callChipGlass(isActive: false, tint: .white)
+                .padding(.vertical, CallJournalButtonMetrics.touchOutset)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(CallPressButtonStyle(glassPressesItself: true))
+        .accessibilityLabel(title)
+        .accessibilityHint(hint)
+    }
+}
+
+/// G3.2 — l'option Enregistrer, DANS la pilule : le titre centré, la phrase d'accord,
+/// puis deux puces larges Audio | Vidéo qui lancent aussitôt la demande.
+struct CallRecordingPanel: View {
+    let onBack: () -> Void
+    let onClose: () -> Void
+    let onChoose: (CallRecordingKind) -> Void
+
+    private var kindChips: [AsyncRenderRow<CallRecordingKind, CallRecordingChoiceChip>] {
+        [CallRecordingKind.audio, .video].map { kind in
+            AsyncRenderRow(id: kind, content: CallRecordingChoiceChip(title: CallRecordingCopy.kindLabel(kind), hint: CallRecordingCopy.kindHint) {
+                onChoose(kind)
+            })
+        }
     }
 
     var body: some View {
-        switch phase {
-        case .pending(_, _, _, _, true):
-            consentCard
-        case .asking, .pending:
-            statusPill(text: CallRecordingCopy.waiting, stopLabel: CallRecordingCopy.cancel)
-                .callChromeVisibility(showsStatus)
-        case .recording:
-            statusPill(text: CallRecordingCopy.active, stopLabel: CallRecordingCopy.label(isActive: true))
-                .callChromeVisibility(showsStatus)
-        case .idle:
-            if let notice {
-                noticePill(notice)
-                    .callChromeVisibility(showsStatus)
-            }
-        }
-    }
-
-    private var consentCard: some View {
-        VStack(alignment: .leading, spacing: MeeshySpacing.md) {
-            HStack(spacing: MeeshySpacing.sm) {
-                recordingDot
-                Text(CallRecordingCopy.ask(name: requesterName, kind: kind))
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Color.white)
-            }
-            Text(CallRecordingCopy.askDetail(kind: kind))
+        VStack(spacing: MeeshySpacing.sm) {
+            CallPanelHeader(title: CallRecordingCopy.label(isActive: false), onBack: onBack, onClose: onClose)
+            Text(CallRecordingCopy.consent)
                 .font(.footnote)
                 .foregroundStyle(MeeshyColors.mediaChromeSecondary)
                 .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: MeeshySpacing.smPlus) {
-                answerButton(CallRecordingCopy.refuse, accepted: false, tint: .white.opacity(MeeshyOpacity.light))
-                answerButton(CallRecordingCopy.accept, accepted: true, tint: MeeshyColors.indigo500)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, MeeshySpacing.lg)
+            AdaptiveGlassContainer(spacing: CallControlGlassMetrics.containerSpacing) {
+                HStack(spacing: MeeshySpacing.sm) {
+                    ForEach(kindChips, content: asyncRenderRowContent)
+                }
             }
+            .padding(.horizontal, MeeshySpacing.lg)
+            .padding(.bottom, MeeshySpacing.sm)
         }
-        .padding(MeeshySpacing.lg)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: MeeshyRadius.xl, style: .continuous))
-        .padding(.horizontal, MeeshySpacing.lg)
-        .accessibilityElement(children: .contain)
-        .accessibilityAddTraits(.isModal)
+    }
+}
+
+/// #17790 — ce que le bandeau d'enregistrement montre en haut : la capsule durable (attente ou
+/// enregistrement en cours), ou rien. #24194 — la question d'accord et les avis de fin vivent dans
+/// LA PLAQUE de la barre du bas (`CallRecordingPlaques`).
+enum CallRecordingBannerStage: Equatable, Sendable {
+    case none
+    case status
+
+    static func of(phase: CallRecordingPhase) -> CallRecordingBannerStage {
+        phase.showsTopCapsule ? .status : .none
+    }
+}
+
+extension CallRecordingPhase {
+    /// #24194 · #24255 — la capsule du haut ne dit que l'enregistrement en cours : la question et l'attente vivent
+    /// dans la plaque.
+    var showsTopCapsule: Bool {
+        if case .recording = self { return true }
+        return false
+    }
+}
+
+/// #24194 — la demande d'enregistrement et ses suites, dans LA PLAQUE de la barre du bas.
+enum CallRecordingPlaques {
+    static let consentId = "recording.consent"
+    static let noticeId = "recording.notice"
+    static let waitingId = "recording.waiting"
+
+    /// #24255 — l'attente de l'accord de tous, chez qui n'a plus à répondre : une plaque qu'on ne peut qu'annuler.
+    static func waiting(phase: CallRecordingPhase) -> CallPlaque? {
+        switch phase {
+        case .asking, .pending(_, _, _, _, false):
+            return CallPlaque(id: waitingId, text: CallRecordingCopy.waiting, symbol: "record.circle", kind: .waiting(cancel: CallRecordingCopy.cancel))
+        case .idle, .pending, .recording:
+            return nil
+        }
     }
 
-    private func answerButton(_ title: String, accepted: Bool, tint: Color) -> some View {
-        Button {
-            HapticFeedback.light()
-            onAnswer(accepted)
-        } label: {
-            Text(title)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(Color.white)
-                .frame(maxWidth: .infinity, minHeight: 44)
-                .background(tint, in: Capsule())
-        }
-        .buttonStyle(.plain)
+    static func consent(phase: CallRecordingPhase, kind: CallRecordingKind, requesterName: String) -> CallPlaque? {
+        guard case .pending(_, _, _, _, true) = phase else { return nil }
+        return CallPlaque(
+            id: consentId,
+            text: CallRecordingCopy.ask(name: requesterName, kind: kind),
+            symbol: "record.circle",
+            kind: .request(accept: CallRecordingCopy.accept, decline: CallRecordingCopy.refuse)
+        )
     }
 
-    private func statusPill(text: String, stopLabel: String) -> some View {
+    static func notice(_ notice: CallRecordingNotice) -> CallPlaque {
+        CallPlaque(id: noticeId, text: CallRecordingCopy.notice(notice), symbol: "record.circle", kind: .announcement)
+    }
+}
+
+/// #24194 — pose la question d'accord dans la plaque tant qu'elle se pose, l'en retire quand elle ne se pose
+/// plus (réponse, arrêt, fin d'appel : sans réponse rien ne s'enregistre), et y fait passer chaque avis une
+/// fois avant que le contrôleur ne l'oublie.
+struct CallRecordingPlaqueBridge: ViewModifier {
+    let consent: CallPlaque?
+    let waiting: CallPlaque?
+    let notice: CallRecordingNotice?
+    let controls: CallControlsController
+    let onAnswer: (Bool) -> Void
+    let onNoticeShown: () -> Void
+    let onCancel: () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .adaptiveOnChange(of: waiting, initial: true) { _, plaque in
+                guard let plaque else { return controls.dismissPlaque(id: CallRecordingPlaques.waitingId) }
+                controls.post(plaque) { _ in onCancel() }
+            }
+            .adaptiveOnChange(of: consent, initial: true) { _, plaque in
+                guard let plaque else { return controls.dismissPlaque(id: CallRecordingPlaques.consentId) }
+                controls.post(plaque, onAnswer: onAnswer)
+            }
+            .adaptiveOnChange(of: notice, initial: true) { _, notice in
+                guard let notice else { return }
+                controls.post(CallRecordingPlaques.notice(notice))
+                onNoticeShown()
+            }
+    }
+}
+
+/// La capsule d'enregistrement de l'écran d'appel. Paramètres primitifs : elle
+/// ne se réévalue que si l'un d'eux change.
+struct CallRecordingOverlay: View, Equatable {
+    let phase: CallRecordingPhase
+    let onStop: () -> Void
+    var showsStatus = true
+    var topInset: CGFloat = 0
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.phase == rhs.phase && lhs.showsStatus == rhs.showsStatus && lhs.topInset == rhs.topInset
+    }
+
+    private var stage: CallRecordingBannerStage { .of(phase: phase) }
+
+    private var presence: AnyTransition {
+        reduceMotion ? .opacity : .move(edge: .top).combined(with: .opacity)
+    }
+
+    /// #17791 (R3.10) — la couche rend sa hauteur réelle : ma vignette descend sous elle, jamais à côté.
+    var body: some View {
+        content
+            .animation(CallChromeStow.animation(reduceMotion: reduceMotion), value: stage)
+            .modifier(CallTopBannerHeightReporter(banner: .recording))
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        switch phase {
+        case .idle, .asking, .pending:
+            EmptyView()
+        case .recording:
+            stowable(statusPill(isRecording: phase.isRecording))
+                .animation(CallChromeStow.animation(reduceMotion: reduceMotion), value: phase.isRecording)
+                .transition(presence)
+        }
+    }
+
+    /// R3.6 — la capsule monte avec l'en-tête et revient avec lui, comme le bandeau de partage.
+    private func stowable<V: View>(_ capsule: V) -> some View {
+        capsule
+            .modifier(CallEdgeStow(edge: .top, margin: topInset, isVisible: showsStatus, reduceMotion: reduceMotion))
+            .callChromeVisibility(showsStatus)
+    }
+
+    /// L'attente puis l'enregistrement : la même capsule, dont seuls les mots changent.
+    private func statusPill(isRecording: Bool) -> some View {
         HStack(spacing: MeeshySpacing.smPlus) {
             recordingDot
-            Text(text)
+            Text(isRecording ? CallRecordingCopy.active : CallRecordingCopy.waiting)
                 .font(.footnote.weight(.medium))
                 .foregroundStyle(Color.white)
                 .lineLimit(1)
                 .minimumScaleFactor(0.8)
-            Button(action: onStop) {
-                Image(systemName: "stop.fill")
-                    .font(.footnote.weight(.bold))
-                    .foregroundStyle(Color.white)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(stopLabel)
+            stopButton(
+                word: isRecording ? CallRecordingCopy.stopWord : CallRecordingCopy.cancel,
+                label: isRecording ? CallRecordingCopy.label(isActive: true) : CallRecordingCopy.cancel
+            )
         }
         .padding(.leading, MeeshySpacing.mdPlus)
-        .background(.ultraThinMaterial, in: Capsule())
+        .padding(.trailing, MeeshySpacing.xs)
+        .modifier(CallBannerGlass(shape: Capsule()))
         .accessibilityElement(children: .contain)
     }
 
-    private func noticePill(_ notice: CallRecordingNotice) -> some View {
-        HStack(spacing: MeeshySpacing.xsPlus) {
-            Text(CallRecordingCopy.notice(notice))
-                .font(.footnote.weight(.medium))
-                .foregroundStyle(Color.white)
-                .lineLimit(2)
-            Button(action: onDismiss) {
-                Image(systemName: "xmark")
-                    .font(.caption.weight(.bold))
-                    .foregroundStyle(MeeshyColors.mediaChromeSecondary)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(CallRecordingCopy.close)
+    /// R3.3 — « Arrêter » : un bouton qui dit le mot, blanc plein, texte rouge ; 44 pt de cible.
+    private func stopButton(word: String, label: String) -> some View {
+        Button(action: onStop) {
+            Text(word)
+                .font(.footnote.weight(.bold))
+                .foregroundStyle(MeeshyColors.error)
+                .lineLimit(1)
+                .padding(.horizontal, MeeshySpacing.mdPlus)
+                .frame(minHeight: 32)
+                .background(Color.white, in: Capsule())
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
         }
-        .padding(.leading, MeeshySpacing.mdPlus)
-        .background(.ultraThinMaterial, in: Capsule())
-        .task(id: notice) {
-            guard await cancellableSleep(for: .seconds(4)), !Task.isCancelled else { return }
-            onDismiss()
-        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
     }
 
     private var recordingDot: some View {

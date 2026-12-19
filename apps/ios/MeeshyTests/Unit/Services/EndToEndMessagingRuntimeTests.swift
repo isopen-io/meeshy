@@ -247,6 +247,59 @@ final class EndToEndMessagingRuntimeTests: XCTestCase {
     }
 }
 
+/// #24344 — un signal que l'acteur du runtime ouvre HORS du fil principal arrive
+/// au pont sur le fil principal, une fois par rafale, sans le tuer.
+final class EndToEndSessionBridgeSignalArrivalTests: XCTestCase {
+    private func typing() -> E2EEReceivedSignal {
+        E2EEReceivedSignal(
+            signalId: "s1", conversationId: "c1", senderUserId: "peer", senderDeviceId: 1,
+            signal: E2EESignal(conversationId: "c1", sentAt: Date(), action: .typing(active: true)).authored(by: "peer", deviceId: 1)
+        )
+    }
+
+    func test_signalArrivals_signalOpenedOffTheMainThread_arrivesOnTheMainThreadOnce() {
+        let outcomes = PassthroughSubject<E2EEOpenOutcome, Never>()
+        let arrived = expectation(description: "signal livré")
+        var deliveredOnMain: [Bool] = []
+        let subscription = EndToEndSessionBridge.signalArrivals(outcomes.eraseToAnyPublisher()).sink {
+            deliveredOnMain.append(Thread.isMainThread)
+            arrived.fulfill()
+        }
+        let signal = typing()
+
+        DispatchQueue.global().async {
+            outcomes.send(.undecryptable(messageId: "m1", conversationId: "c1"))
+            outcomes.send(.signal(signal))
+            outcomes.send(.signal(signal))
+        }
+
+        wait(for: [arrived], timeout: 2)
+        XCTAssertEqual(deliveredOnMain, [true])
+        subscription.cancel()
+    }
+
+    /// « Compris » sur l'alerte d'un contact rejuge la boîte des signaux : sa
+    /// suppression retenue vide alors le coffre (#13196).
+    func test_signalDrainTriggers_securityChangeRead_triggersADrainOnTheMainThread() {
+        let outcomes = PassthroughSubject<E2EEOpenOutcome, Never>()
+        let acknowledgements = PassthroughSubject<Void, Never>()
+        let triggered = expectation(description: "boîte rejugée")
+        var deliveredOnMain: [Bool] = []
+        let subscription = EndToEndSessionBridge
+            .signalDrainTriggers(arrivals: outcomes.eraseToAnyPublisher(), acknowledgements: acknowledgements.eraseToAnyPublisher())
+            .sink {
+                deliveredOnMain.append(Thread.isMainThread)
+                triggered.fulfill()
+            }
+
+        DispatchQueue.global().async { acknowledgements.send(()) }
+
+        wait(for: [triggered], timeout: 2)
+        XCTAssertEqual(deliveredOnMain, [true])
+        subscription.cancel()
+    }
+}
+
 /// L'écran de retrait d'un appareil quand le compte est plein.
 @MainActor
 final class EndToEndDeviceLimitViewModelTests: XCTestCase {

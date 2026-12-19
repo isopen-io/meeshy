@@ -33,7 +33,7 @@ jest.mock('@meeshy/shared/utils/attachment-validators', () => ({
   parseAttachmentTranscription: jest.fn(() => ({ ok: true })),
 }));
 
-process.env.UPLOADS_DIR = '/opt/uploads';
+process.env.UPLOAD_PATH = '/opt/uploads';
 
 // ─── Imports (after mocks) ────────────────────────────────────────────────────
 
@@ -54,14 +54,34 @@ type AudioProcessPayload = {
   modelType: string;
   postId?: string;
   postMediaId?: string;
+  mobileTranscription?: { text: string; language: string; confidence: number; source: string; segments?: Array<{ text: string; startMs: number; endMs: number }> };
 };
 
 const makeMockZmqClient = () => ({
   sendAudioProcessRequest: jest.fn().mockResolvedValue('task-id'),
 });
 
-const makeMockPrisma = (postResult: object | null = { id: 'post-1', authorId: 'author-1' }) => ({
+const CONSENTED = new Date('2026-01-01T00:00:00.000Z');
+const ADULT_BIRTH_DATE = new Date('1990-06-15T00:00:00.000Z');
+const MINOR_BIRTH_DATE = new Date(Date.UTC(new Date().getUTCFullYear() - 12, 0, 1));
+
+const makeMockPrisma = (
+  postResult: object | null = { id: 'post-1', authorId: 'author-1' },
+  authorBirthDate: Date | null = null,
+) => ({
+  user: {
+    findUnique: jest.fn().mockResolvedValue({
+      dataProcessingConsentAt: CONSENTED,
+      analyticsConsentAt: null,
+      voiceDataConsentAt: CONSENTED,
+      voiceProfileConsentAt: CONSENTED,
+      voiceCloningEnabledAt: CONSENTED,
+      birthDate: authorBirthDate,
+    }),
+  },
+  userPreferences: { findUnique: jest.fn().mockResolvedValue(null) },
   postMedia: {
+    findUnique: jest.fn().mockResolvedValue({ translations: null }),
     update: jest.fn().mockResolvedValue({}),
   },
   post: {
@@ -172,6 +192,54 @@ describe('PostAudioService — comprehensive', () => {
     });
   });
 
+  describe('processPostAudio — clé relative de TUS (#24125)', () => {
+    it('joint la clé relative au volume des dépôts', async () => {
+      const zmq = makeMockZmqClient();
+      const { service } = makeService(zmq);
+
+      await service.processPostAudio({ postId: 'post-1', postMediaId: 'media-1', fileUrl: '2026/12/u1/x_abc.m4a', authorId: 'user-1' });
+
+      const payload = (zmq.sendAudioProcessRequest as jest.Mock).mock.calls[0] as [AudioProcessPayload];
+      expect(payload[0].audioPath).toBe('/opt/uploads/2026/12/u1/x_abc.m4a');
+    });
+
+    it('transmet la durée du média au traducteur', async () => {
+      const zmq = makeMockZmqClient();
+      const { service } = makeService(zmq);
+
+      await service.processPostAudio({ postId: 'post-1', postMediaId: 'media-1', fileUrl: '2026/12/u1/x.m4a', authorId: 'user-1', durationMs: 12_400 });
+
+      const payload = (zmq.sendAudioProcessRequest as jest.Mock).mock.calls[0] as [AudioProcessPayload];
+      expect(payload[0].audioDurationMs).toBe(12_400);
+    });
+
+    it("transmet la transcription de l'appareil, segments en millisecondes, pour traduire sans retranscrire", async () => {
+      const zmq = makeMockZmqClient();
+      const { service } = makeService(zmq);
+
+      await service.processPostAudio({
+        postId: 'post-1',
+        postMediaId: 'media-1',
+        fileUrl: '2026/12/u1/x.m4a',
+        authorId: 'user-1',
+        mobileTranscription: { text: 'Bonjour à tous', language: 'fr', confidence: 0.9, segments: [{ text: 'Bonjour', start: 0, end: 0.6 }, { text: 'à tous', start: 0.6, end: 1.2 }] },
+      });
+
+      const payload = (zmq.sendAudioProcessRequest as jest.Mock).mock.calls[0] as [AudioProcessPayload];
+      expect(payload[0].mobileTranscription).toEqual({
+        text: 'Bonjour à tous',
+        language: 'fr',
+        confidence: 0.9,
+        source: 'mobile',
+        segments: [
+          { text: 'Bonjour', startMs: 0, endMs: 600 },
+          { text: 'à tous', startMs: 600, endMs: 1200 },
+        ],
+      });
+      expect(payload[0].targetLanguages.length).toBeGreaterThan(0);
+    });
+  });
+
   describe('processPostAudio — translation flag', () => {
     it('sends no target languages when translateToAllLanguages is false', async () => {
       const zmq = makeMockZmqClient();
@@ -192,7 +260,7 @@ describe('PostAudioService — comprehensive', () => {
 
     it('sends platform languages when translateToAllLanguages is true (default)', async () => {
       const zmq = makeMockZmqClient();
-      const { service } = makeService(zmq);
+      const { service } = makeService(zmq, makeMockPrisma(undefined, ADULT_BIRTH_DATE));
 
       await service.processPostAudio({
         postId: 'post-1',
@@ -204,6 +272,31 @@ describe('PostAudioService — comprehensive', () => {
       const payload = (zmq.sendAudioProcessRequest as jest.Mock).mock.calls[0] as [AudioProcessPayload];
       expect(payload[0].targetLanguages.length).toBeGreaterThan(0);
       expect(payload[0].generateVoiceClone).toBe(true);
+    });
+  });
+
+  describe('processPostAudio — clonage vocal à 18 ans révolus (#17309)', () => {
+    const cloneFor = async (birthDate: Date | null) => {
+      const zmq = makeMockZmqClient();
+      const { service } = makeService(zmq, makeMockPrisma(undefined, birthDate));
+      await service.processPostAudio({
+        postId: 'post-1',
+        postMediaId: 'media-1',
+        fileUrl: '/uploads/audio/a.m4a',
+        authorId: 'user-1',
+      });
+      const payload = (zmq.sendAudioProcessRequest as jest.Mock).mock.calls[0] as [AudioProcessPayload];
+      return payload[0];
+    };
+
+    it('traduit la voix d’un auteur mineur sans jamais la cloner', async () => {
+      const payload = await cloneFor(MINOR_BIRTH_DATE);
+      expect(payload.targetLanguages.length).toBeGreaterThan(0);
+      expect(payload.generateVoiceClone).toBe(false);
+    });
+
+    it('ne clone pas la voix d’un auteur sans date de naissance (fail-closed)', async () => {
+      expect((await cloneFor(null)).generateVoiceClone).toBe(false);
     });
   });
 

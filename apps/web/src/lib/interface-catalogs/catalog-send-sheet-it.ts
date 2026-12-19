@@ -2,7 +2,7 @@ import type { SendSheetCatalog } from '@/lib/i18n-send-sheet-catalog';
 
 const it = {
   'sendSheet.title.forward': 'Inoltra',
-  'sendSheet.title.share': 'Condividi',
+  'sendSheet.title.share': 'Invia',
   'sendSheet.title.sendTo': 'Invia a…',
   'sendSheet.cancel': 'Annulla',
   'sendSheet.caption.label': 'Messaggio',
@@ -92,6 +92,7 @@ const it = {
   'sendSheet.toast.sentMany': 'Inviato a {count} destinatari',
   'sendSheet.toast.open': 'Apri',
   'sendSheet.toast.failed': 'Invio non riuscito',
+  'sendSheet.action.save': 'Salva',
   'sendSheet.action.copyText': 'Copia il testo',
   'sendSheet.textCopied': 'Testo copiato',
   'sendSheet.piece.remove': 'Rimuovi {name}',

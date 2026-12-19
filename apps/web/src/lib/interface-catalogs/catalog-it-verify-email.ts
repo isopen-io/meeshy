@@ -14,6 +14,7 @@ const itVerifyEmail = {
   'verifyEmail.error.invalid': 'Codice non valido o scaduto',
   'verifyEmail.error.offline': 'Nessuna connessione. Controlla la rete e riprova.',
   'verifyEmail.error.rateLimited': 'Troppi tentativi — riprova tra qualche minuto.',
+  'verifyEmail.error.generic': 'Verifica non riuscita: riprova tra un momento. ({code})',
   'verifyEmail.link.checking': 'Controllo del link…',
   'verifyEmail.proven': 'Indirizzo confermato ✓ — inserisci il codice ricevuto per accedere qui.',
   'emailSent.codeOrLink': 'Inserisci il codice a 6 cifre ricevuto su {email} oppure apri il link della stessa e-mail.',

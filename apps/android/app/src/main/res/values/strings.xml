@@ -5,14 +5,11 @@
     <!-- Navigation tabs -->
 
     <!-- Login screen -->
-    <string name="login_welcome_back">Welcome back</string>
 
     <!-- Chat screen -->
     <string name="chat_no_messages">No messages yet</string>
 
     <!-- Conversation list screen -->
-    <string name="conversations_title">Meeshy Chats</string>
-    <string name="conversations_empty">No conversations yet</string>
     <string name="conversations_no_messages">No messages yet</string>
 
     <!-- Notifications screen -->
@@ -22,7 +19,7 @@
 
     <!-- Profile screen -->
     <string name="bring_channel_name">Bring</string>
-    <string name="bring_channel_description">Rings your phone when a close one triggers a Bring, even on silent</string>
+    <string name="bring_channel_description">Rings when a close one triggers a Bring, even on silent</string>
     <string name="call_channel_description">Incoming voice and video calls</string>
     <string name="a11y_floating_menu">Navigation menu</string>
 

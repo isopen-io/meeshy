@@ -1,8 +1,11 @@
 package me.meeshy.app.chat
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,6 +20,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,7 +39,12 @@ import me.meeshy.sdk.model.call.ActiveCallSession
 import me.meeshy.sdk.model.call.CallHeaderPresentation
 import me.meeshy.sdk.model.call.CallHeaderSnapshot
 import me.meeshy.sdk.model.call.HeaderCallEntry
+import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.icons.MeeshyIcons
+import me.meeshy.ui.motion.meeshyContentTransform
+import me.meeshy.ui.motion.meeshyPopIn
+import me.meeshy.ui.motion.meeshyPopOut
+import me.meeshy.ui.motion.pressable
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
 
@@ -61,14 +70,24 @@ internal fun ChatHeaderCallSlot(
     if (entry == null) return
     val snapshot = localCall.snapshot.takeIf { it.isActive }
         ?: CallHeaderSnapshot(isActive = hasLocalLiveCall, conversationId = null)
-    when (val presentation = CallHeaderPresentation.resolve(snapshot, serverActiveCall, entry.canStart, conversationId)) {
-        CallHeaderPresentation.None -> Unit
-        CallHeaderPresentation.Start -> ChatHeaderCallButton(isGroup = isGroup, accentColor = accentColor, onCall = onStartCall)
-        CallHeaderPresentation.ReturnToCall -> ReturnToCallPill(localCall)
-        is CallHeaderPresentation.Rejoin -> RejoinCallPill(
-            isVideo = presentation.call.isVideo,
-            onClick = { onRejoinCall(presentation.call) },
-        )
+    val presentation = CallHeaderPresentation.resolve(snapshot, serverActiveCall, entry.canStart, conversationId)
+    val reduce = LocalReduceMotion.current
+    AnimatedContent(
+        targetState = presentation,
+        contentKey = { it::class },
+        transitionSpec = { meeshyContentTransform(reduce, meeshyPopIn(reduce) togetherWith meeshyPopOut(reduce)) },
+        contentAlignment = Alignment.CenterEnd,
+        label = "headerCallSlot",
+    ) { shown ->
+        when (shown) {
+            CallHeaderPresentation.None -> Unit
+            CallHeaderPresentation.Start -> ChatHeaderCallButton(isGroup = isGroup, accentColor = accentColor, onCall = onStartCall)
+            CallHeaderPresentation.ReturnToCall -> ReturnToCallPill(localCall)
+            is CallHeaderPresentation.Rejoin -> RejoinCallPill(
+                isVideo = shown.call.isVideo,
+                onClick = { onRejoinCall(shown.call) },
+            )
+        }
     }
 }
 
@@ -84,10 +103,11 @@ internal fun ReturnToCallPill(localCall: ChatLocalCall) {
         modifier = Modifier
             .padding(end = MeeshySpacing.sm)
             .defaultMinSize(minHeight = 48.dp)
+            .pressable()
             .clip(shape)
             .background(success.copy(alpha = 0.15f), shape)
             .border(1.dp, success.copy(alpha = 0.3f), shape)
-            .clickable(role = Role.Button) {
+            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, role = Role.Button) {
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 localCall.onReturn()
             }

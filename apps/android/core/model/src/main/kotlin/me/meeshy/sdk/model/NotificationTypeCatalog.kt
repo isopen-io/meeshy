@@ -18,6 +18,9 @@ public enum class NotificationType {
     REACTION,
     CONVERSATION,
     INCOMING_CALL,
+    BRING,
+    TALKIE,
+    TOGETHER,
     MISSED_CALL,
     VOICEMAIL,
     POST_LIKE,
@@ -30,6 +33,9 @@ public enum class NotificationType {
     GAME,
     CONTACT_REQUEST,
     CONTACT_ACTIVITY,
+    DEVICE_BATTERY,
+    DEVICE_UNREACHABLE,
+    BLOOD_PROXIMITY,
     GROUP_INVITE,
     MEMBER_JOINED,
     MEMBER_LEFT,
@@ -93,6 +99,18 @@ public object NotificationTypeCatalog {
             { it.callsEnabled }, { p, e -> p.copy(callsEnabled = e) },
         ),
         NotificationTypeDescriptor(
+            NotificationType.BRING, NotificationCategory.CALLS,
+            { it.bringEnabled }, { p, e -> p.copy(bringEnabled = e) },
+        ),
+        NotificationTypeDescriptor(
+            NotificationType.TALKIE, NotificationCategory.CALLS,
+            { it.talkieEnabled }, { p, e -> p.copy(talkieEnabled = e) },
+        ),
+        NotificationTypeDescriptor(
+            NotificationType.TOGETHER, NotificationCategory.CALLS,
+            { it.togetherEnabled }, { p, e -> p.copy(togetherEnabled = e) },
+        ),
+        NotificationTypeDescriptor(
             NotificationType.MISSED_CALL, NotificationCategory.CALLS,
             { it.missedCallEnabled }, { p, e -> p.copy(missedCallEnabled = e) },
         ),
@@ -141,6 +159,18 @@ public object NotificationTypeCatalog {
             { it.contactActivityEnabled }, { p, e -> p.copy(contactActivityEnabled = e) },
         ),
         NotificationTypeDescriptor(
+            NotificationType.DEVICE_BATTERY, NotificationCategory.GROUPS,
+            { it.deviceBatteryEnabled }, { p, e -> p.copy(deviceBatteryEnabled = e) },
+        ),
+        NotificationTypeDescriptor(
+            NotificationType.DEVICE_UNREACHABLE, NotificationCategory.GROUPS,
+            { it.deviceUnreachableEnabled }, { p, e -> p.copy(deviceUnreachableEnabled = e) },
+        ),
+        NotificationTypeDescriptor(
+            NotificationType.BLOOD_PROXIMITY, NotificationCategory.GROUPS,
+            { it.bloodProximityEnabled }, { p, e -> p.copy(bloodProximityEnabled = e) },
+        ),
+        NotificationTypeDescriptor(
             NotificationType.GROUP_INVITE, NotificationCategory.GROUPS,
             { it.groupInviteEnabled }, { p, e -> p.copy(groupInviteEnabled = e) },
         ),
@@ -159,10 +189,20 @@ public object NotificationTypeCatalog {
     )
 
     /**
-     * Les types dont la ligne n'est pas montrée : iOS a retiré « Messages vocaux » (préférence
-     * orpheline, aucun type de notification ne la gouverne). Le champ reste au modèle.
+     * Les types dont la ligne n'est pas montrée. « Messagerie » s'est réveillée avec la messagerie d'appel manqué
+     * (#21180) : `voicemailEnabled` gouverne la notification `voicemail`, sa ligne suit « Appels manqués ».
      */
-    public val hiddenTypes: Set<NotificationType> = setOf(NotificationType.VOICEMAIL)
+    public val hiddenTypes: Set<NotificationType> = emptySet()
+
+    /**
+     * Les types de la passerelle qu'AUCUNE ligne ne règle : les signaux de sécurité de la vérification d'inactivité
+     * (#18738, « Tout va bien ? » et l'alerte aux Sangs) et l'alerte de sécurité de la chute détectée (#18748, et sa
+     * levée), et le signal neutre de « je ne me sens pas bien » (#18749, et sa levée). Ils passent toujours
+     * ([NotificationTypeToggle]).
+     */
+    public val untoggleableWireTypes: Set<String> =
+        me.meeshy.sdk.model.inactivity.InactivityContract.NOTIFICATION_TYPES + me.meeshy.sdk.model.fall.FallContract.PUSH_TYPES +
+            me.meeshy.sdk.model.unwell.UnwellContract.PUSH_TYPES
 
     private val byType: Map<NotificationType, NotificationTypeDescriptor> =
         descriptors.associateBy { it.type }

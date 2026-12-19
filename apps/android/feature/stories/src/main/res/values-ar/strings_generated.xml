@@ -3,6 +3,7 @@
     <string name="audience_picker_except_title">الجميع باستثناء</string>
     <string name="audience_picker_only_title">هؤلاء الأشخاص فقط</string>
     <string name="audience_picker_search">بحث…</string>
+    <string name="composer_add_panel_scene_title">إضافة إلى المشهد</string>
     <string name="composer_audience_apply">تطبيق</string>
     <string name="composer_audience_hashtag_remove">إزالة هذا الوسم</string>
     <string name="composer_audience_hashtags">الوسوم</string>
@@ -126,6 +127,7 @@
     <string name="composer_publish_as_storyPostAndReel">نشر القصة والمنشور والريل</string>
     <string name="composer_publish_format_unsupported">لا يمكن نشر هذا التنسيق من هنا بعد</string>
     <string name="composer_rail_background">اختر خلفية</string>
+    <string name="composer_rail_camera">الكاميرا</string>
     <string name="composer_rail_hashtag">إضافة وسم</string>
     <string name="composer_rail_media">إضافة وسائط</string>
     <string name="composer_rail_mention">الإشارة إلى شخص</string>
@@ -166,6 +168,7 @@
     <string name="composer_socle_audience">الجمهور</string>
     <string name="composer_socle_blocked_audience">اختر شخصًا واحدًا على الأقل للنشر</string>
     <string name="composer_socle_publish">نشر</string>
+    <string name="composer_socle_publish_in_progress">جارٍ النشر</string>
     <string name="composer_sound_background_a11y">صوت الخلفية</string>
     <string name="composer_text_frame_cloud">سحابة</string>
     <string name="composer_text_frame_diamond">معيّن</string>
@@ -174,7 +177,6 @@
     <string name="composer_text_frame_rounded">مستدير</string>
     <string name="composer_text_frame_speech">فقاعة حوار</string>
     <string name="feed_post_publish_error">خطأ أثناء النشر</string>
-    <string name="my_stories_archive_empty_subtitle">ستنضم قصصك المنتهية الصلاحية إلى هذا الأرشيف.</string>
     <string name="my_stories_archive_empty_title">لا يوجد أرشيف</string>
     <string name="my_stories_back">رجوع</string>
     <string name="my_stories_cancel">إلغاء</string>
@@ -192,13 +194,11 @@
     <string name="my_stories_delete_title">حذف القصة؟</string>
     <string name="my_stories_drafts_delete_message">هذا الإجراء نهائي. ستُحذف المسودة ووسائطها.</string>
     <string name="my_stories_drafts_delete_title">هل تريد حذف المسودة؟</string>
-    <string name="my_stories_drafts_empty_subtitle">أي قصة أُغلقت دون نشر ستنتظرك هنا.</string>
     <string name="my_stories_drafts_empty_title">لا توجد مسودات</string>
     <string name="my_stories_edit">تعديل</string>
-    <string name="my_stories_empty_subtitle">ستظهر قصصك المنشورة هنا ما دامت نشطة.</string>
     <string name="my_stories_empty_title">لم تُرسَل أي قصة</string>
     <string name="my_stories_failed_a11y">لم يتم نشر القصة، قبل %1$s. %2$s</string>
-    <string name="my_stories_failed_delete_message">لم تُنشر هذه القصة قط: هذه نسختها الأخيرة وستضيع نهائيًا. «استئناف» يحوّلها إلى مسودة بدلًا من ذلك.</string>
+    <string name="my_stories_failed_delete_message">لم تُنشر هذه القصة قط: ستضيع نسختها الأخيرة نهائيًا.</string>
     <string name="my_stories_failed_delete_title">هل تريد حذف هذه القصة غير المنشورة؟</string>
     <string name="my_stories_failed_header">إخفاقات النشر</string>
     <string name="my_stories_failed_resume">استئناف</string>
@@ -210,9 +210,7 @@
     <string name="my_stories_more">خيارات إضافية</string>
     <string name="my_stories_ok">حسنًا</string>
     <string name="my_stories_open">فتح</string>
-    <string name="my_stories_queue_empty_subtitle">ستظهر منشوراتك قيد التقدم أو الفاشلة هنا.</string>
-    <string name="my_stories_queue_empty_title">لا يوجد شيء في قائمة الانتظار</string>
-    <string name="my_stories_repost">إعادة النشر</string>
+    <string name="my_stories_repost">إعادة نشر</string>
     <string name="my_stories_repost_error">فشلت إعادة النشر</string>
     <string name="my_stories_repost_success">تمت إعادة نشر القصة</string>
     <string name="my_stories_retry">إعادة المحاولة</string>
@@ -225,8 +223,9 @@
     <string name="my_stories_title">قصصي</string>
     <string name="my_stories_upload_failed_title">فشل النشر</string>
     <string name="my_stories_upload_title">جارٍ النشر…</string>
-    <string name="my_stories_viewers">قائمة المشاهدات</string>
+    <string name="my_stories_viewers">المشاهدات</string>
     <string name="share_story_text">🔗 قصة %1$s: %2$s</string>
+    <string name="stories_action_bookmark">إضافة إلى المفضلة</string>
     <string name="stories_action_delete">حذف</string>
     <string name="stories_action_mute">كتم</string>
     <string name="stories_action_react">تفاعل</string>
@@ -238,6 +237,7 @@
     <string name="stories_action_share">مشاركة</string>
     <string name="stories_action_sound">الصوت</string>
     <string name="stories_action_translations">الترجمات</string>
+    <string name="stories_action_unbookmark">إزالة من المفضلة</string>
     <string name="stories_action_views">المشاهدات</string>
     <string name="stories_add">إضافة</string>
     <string name="stories_audience_picker_cancel">إلغاء</string>
@@ -254,8 +254,6 @@
         <item quantity="many">%1$d تعليقات</item>
         <item quantity="other">%1$d تعليقات</item>
     </plurals>
-    <string name="stories_comments_empty_subtitle">كن أول من يعلّق!</string>
-    <string name="stories_comments_empty_title">لا توجد تعليقات بعد</string>
     <string name="stories_comments_open">التعليقات</string>
     <string name="stories_comments_send">إرسال</string>
     <string name="stories_comments_title">التعليقات</string>
@@ -272,7 +270,6 @@
     <string name="stories_composer_filter_fade">تلاشٍ</string>
     <string name="stories_composer_filter_vivid">زاهٍ</string>
     <string name="stories_composer_filter_warm">دافئ</string>
-    <string name="stories_composer_media_pending">غير متصل</string>
     <string name="stories_composer_outline">حدّ النص</string>
     <string name="stories_composer_remove_media">احذف</string>
     <string name="stories_composer_size">حجم النص</string>
@@ -303,7 +300,7 @@
     <string name="stories_reply_sent">تم إرسال الرد</string>
     <string name="stories_reply_to">رد على %1$s</string>
     <string name="stories_report_reason_harassment">تحرّش</string>
-    <string name="stories_report_reason_hate_speech">خطاب كراهية</string>
+    <string name="stories_report_reason_hate_speech">كراهية</string>
     <string name="stories_report_reason_impersonation">انتحال الهوية</string>
     <string name="stories_report_reason_inappropriate">محتوى غير لائق</string>
     <string name="stories_report_reason_other">أخرى</string>
@@ -350,9 +347,9 @@
     <string name="stories_viewer_close">إغلاق</string>
     <string name="stories_viewer_fullscreen_enter">ملء الشاشة</string>
     <string name="stories_viewer_fullscreen_exit">الخروج من ملء الشاشة</string>
+    <string name="stories_viewer_loading">جارٍ التحميل…</string>
     <string name="stories_viewer_mute">كتم صوت الخلفية</string>
     <string name="stories_viewer_next">القصة التالية</string>
-    <string name="stories_viewer_not_found_description">تعذّر تحميل هذه القصة. أعِد المحاولة أو أغلِق.</string>
     <string name="stories_viewer_not_found_title">القصة غير موجودة</string>
     <string name="stories_viewer_previous">القصة السابقة</string>
     <string name="stories_viewer_profile_of">الملف الشخصي لـ %1$s</string>
@@ -366,8 +363,6 @@
         <item quantity="many">%1$d مشاهدات</item>
         <item quantity="other">%1$d مشاهدات</item>
     </plurals>
-    <string name="stories_viewers_empty_subtitle">سيظهر هنا الأشخاص الذين يشاهدون قصتك.</string>
-    <string name="stories_viewers_empty_title">لا توجد مشاهدات بعد</string>
     <string name="stories_viewers_title">المشاهدات</string>
     <string name="stories_visibility_community">مجتمع</string>
     <string name="stories_visibility_except">باستثناء…</string>
@@ -459,14 +454,12 @@
     <string name="story_media_video">فيديو</string>
     <string name="story_notification_expired_back">العودة إلى الإشعارات</string>
     <string name="story_notification_expired_cta_create">إنشاء قصة</string>
-    <string name="story_notification_expired_subtitle">لم تعد هذه القصة متاحة.</string>
     <string name="story_notification_expired_title">قصة منتهية</string>
     <string name="story_reader_buffering">جارٍ تحميل القصة</string>
     <string name="story_reader_loading">جارٍ تحميل القصة…</string>
     <string name="story_repost_error_forbidden">لا يمكن إعادة مشاركة هذه القصة</string>
     <string name="story_repost_error_generic">فشلت إعادة النشر</string>
     <string name="story_repost_error_unavailable">لم تعد هذه القصة متاحة</string>
-    <string name="story_repost_reprojected">أُعيد وضع %1$d عنصر ليناسب التنسيق الجديد</string>
     <string name="story_repost_success">تمت إعادة النشر في خلاصتك</string>
     <string name="story_repost_success_reel">تمت إعادة النشر في الريلز الخاصة بك</string>
     <string name="story_send_caption_hint">أضف رسالة…</string>
@@ -481,7 +474,6 @@
     </plurals>
     <string name="story_send_search_hint">ابحث عن محادثة...</string>
     <string name="story_send_sent">أُرسل</string>
-    <string name="story_sentinel_body">لا يمكن لإصدار التطبيق لديك عرضها بعد. لم تُفقد: ستظهر تمامًا كما أنشأها صاحبها بعد التحديث.</string>
     <string name="story_sentinel_skip">الانتقال إلى التالية</string>
     <string name="story_sentinel_title">تستخدم هذه القصة تنسيقًا أحدث</string>
     <string name="story_sentinel_update">تحديث</string>
@@ -532,6 +524,7 @@
     <string name="story_sound_library_trending">الرائجة</string>
     <string name="story_sound_library_untitled">صوت أصلي</string>
     <string name="story_sound_library_use">استخدام</string>
+    <string name="story_sound_sheet_browse">تصفّح…</string>
     <string name="story_sticker_make">إنشاء ملصق</string>
     <string name="story_timeline_transport_zoomReset">إعادة ضبط التكبير</string>
     <string name="story_tool_audio">صوت</string>

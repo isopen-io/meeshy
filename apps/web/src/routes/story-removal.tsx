@@ -1,6 +1,7 @@
 import { useCallback, useState, type ReactNode } from 'react';
 
-import { ContentRemovalSheet } from '@/components/content-removal-sheet';
+import { ContentRemovalSheet, type ContentModerationGesture } from '@/components/content-removal-sheet';
+import { apiDeps } from '@/lib/api/deps';
 import type { PostActionOutcome } from '@/lib/api/publication-actions';
 import { deletePostAction } from '@/lib/api/query';
 import { translate } from '@/lib/i18n-catalog';
@@ -12,41 +13,78 @@ import { useServedGlobalRole } from '@/lib/view/use-admin-access';
  * **« RETIRER » UNE STORY D'UN AUTRE** (#11150) — l'entrée du menu « … » du
  * lecteur, offerte à la modération de plateforme (MODERATOR/ADMIN/BIGBOSS)
  * sur la story d'un autre. Elle ouvre la feuille du motif ; la confirmation
- * referme le lecteur (la story a quitté chaque caisse, `deletePost`) et
- * l'issue s'annonce — un refus de la passerelle la fait revenir au corpus.
+ * attend la passerelle, la feuille occupée : l'issue s'annonce, et seul un
+ * retrait fait referme le lecteur — un refus le laisse sur la story.
  *
  * Le rôle et le geste sont injectables pour les témoins.
  */
+export type MakeStoryPrivate = (params: { readonly authorId: string; readonly postId: string; readonly reason: string }) => Promise<boolean>;
+
+const makeStoryPrivate: MakeStoryPrivate = ({ authorId, postId, reason }) =>
+  import('@/lib/api/admin-user-publications')
+    .then(({ moderateAdminUserPublications }) =>
+      moderateAdminUserPublications({ ...apiDeps, userId: authorId, gesture: 'make-private', postIds: [postId], reason }),
+    )
+    .then((result) => result.ok && result.data.updated + result.data.unchanged > 0)
+    .catch(() => false);
+
+type Target = { readonly postId: string; readonly gesture: ContentModerationGesture };
+
 export function useStoryRemoval(params: {
   readonly storyId: string | undefined;
+  readonly authorId?: string | undefined;
   readonly isMine: boolean;
   readonly announce: (message: string) => void;
   readonly onRemoved: () => void;
   readonly platformRole?: string | null;
   readonly remove?: (postId: string, reason: string) => Promise<PostActionOutcome>;
-}): { readonly onRemove: (() => void) | undefined; readonly open: boolean; readonly sheet: ReactNode } {
-  const { storyId, isMine, announce, onRemoved } = params;
+  readonly makePrivate?: MakeStoryPrivate;
+}): {
+  readonly onRemove: (() => void) | undefined;
+  readonly onMakePrivate: (() => void) | undefined;
+  readonly open: boolean;
+  readonly sheet: ReactNode;
+} {
+  const { storyId, authorId, isMine, announce, onRemoved } = params;
   const servedRole = useServedGlobalRole();
   const role = params.platformRole === undefined ? servedRole : params.platformRole;
   const remove = params.remove ?? deletePostAction;
-  const [target, setTarget] = useState<string | null>(null);
+  const makePrivate = params.makePrivate ?? makeStoryPrivate;
+  const [target, setTarget] = useState<Target | null>(null);
+  const [busy, setBusy] = useState(false);
 
   const confirm = useCallback(
     (reason: string) => {
-      if (target === null) return;
-      setTarget(null);
-      onRemoved();
-      void remove(target, reason).then((outcome) =>
-        announce(translate(currentInterfaceLanguage(), outcome === 'done' ? 'moderation.remove.done' : 'moderation.remove.failed')),
-      );
+      if (target === null || busy) return;
+      setBusy(true);
+      const language = currentInterfaceLanguage();
+      if (target.gesture === 'make-private') {
+        void makePrivate({ authorId: authorId ?? '', postId: target.postId, reason }).then((done) => {
+          setBusy(false);
+          setTarget(null);
+          announce(translate(language, done ? 'moderation.makePrivate.done' : 'moderation.makePrivate.failed'));
+        });
+        return;
+      }
+      void remove(target.postId, reason).then((outcome) => {
+        setBusy(false);
+        setTarget(null);
+        const done = outcome === 'done';
+        announce(translate(language, done ? 'moderation.remove.done' : 'moderation.remove.failed'));
+        if (done) onRemoved();
+      });
     },
-    [target, remove, onRemoved, announce],
+    [target, busy, remove, makePrivate, authorId, onRemoved, announce],
   );
 
   const offered = storyId !== undefined && !isMine && moderatesPlatformContent(role);
   return {
-    onRemove: offered ? () => setTarget(storyId) : undefined,
+    onRemove: offered ? () => setTarget({ postId: storyId, gesture: 'remove' }) : undefined,
+    onMakePrivate: offered && authorId !== undefined ? () => setTarget({ postId: storyId, gesture: 'make-private' }) : undefined,
     open: target !== null,
-    sheet: target === null ? null : <ContentRemovalSheet onConfirm={confirm} onCancel={() => setTarget(null)} />,
+    sheet:
+      target === null ? null : (
+        <ContentRemovalSheet gesture={target.gesture} busy={busy} onConfirm={confirm} onCancel={() => (busy ? undefined : setTarget(null))} />
+      ),
   };
 }

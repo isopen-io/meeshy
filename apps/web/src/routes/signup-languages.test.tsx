@@ -14,7 +14,7 @@ import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-su
 /**
  * L'INSCRIPTION SE LIT DANS LES SEPT LANGUES (#8348) — les libellés hérités
  * de l'écran (titre, téléphone, adresse, identité, mot de passe, parrainage,
- * pastille de langue, mentions légales, « Déjà un compte ? ») passent par le
+ * pastille de langue, mentions légales, « J’ai déjà un compte ») passent par le
  * catalogue, comme ceux qu'#8288 avait ajoutés. Témoin : l'écran ENTIER,
  * déplié jusqu'au parrainage, ne rend aucun libellé français — ni dans son
  * texte, ni dans un `placeholder`, un `aria-label` ou un `title`.
@@ -39,13 +39,14 @@ const FRENCH = [
   'parrainage',
   'Le code reçu',
   'Vous pouvez laisser',
-  'Vous lirez Meeshy',
-  'Changer',
+  'modifier mon profil',
+  'changer ma langue',
   'En continuant',
   'Conditions d’utilisation',
   'Politique de confidentialité',
-  'Déjà un compte',
-  'Se connecter',
+  'déjà un compte',
+  'Créer mon compte',
+  'Rester connecté',
 ] as const;
 
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
@@ -93,6 +94,9 @@ function unfolded(language: InterfaceLanguage): HTMLElement {
   });
   type(container, '#signup-phone', '0612345678');
   type(container, '#signup-email', 'ada.lovelace@meeshy.example');
+  act(() => {
+    (container.querySelector('[data-signup-chip="identity"]') as HTMLElement).click();
+  });
   type(container, '#signup-username', 'a');
   act(() => {
     (container.querySelector('[data-signup-referral-toggle]') as HTMLElement).click();
@@ -124,13 +128,13 @@ describe('l’inscription dépliée ne rend aucun libellé français hors du fra
     expect(el.querySelector('label[for="signup-phone"]')?.textContent).toBe('Telefon');
     expect(el.querySelector('label[for="signup-username"]')?.textContent).toBe('Benutzername');
     expect(el.querySelector('#signup-username-error')?.textContent).toBe(`Mindestens ${usernameMinLength} Zeichen.`);
-    expect(el.textContent).toContain('Schon ein Konto?');
+    expect(el.textContent).toContain('Ich habe schon ein Konto');
   });
 
   test('en français, l’écran garde ses mots', () => {
     const el = unfolded('fr');
     expect(el.querySelector('h1')?.textContent).toBe('Créer votre compte');
     expect(el.querySelector('#signup-phone')?.getAttribute('placeholder')).toBe('Numéro de téléphone');
-    expect(el.textContent).toContain('Vous lirez Meeshy en');
+    expect(el.querySelector('[data-signup-chip="identity"]')?.getAttribute('aria-label')).toBe('@a — modifier mon profil');
   });
 });

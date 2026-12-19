@@ -157,6 +157,18 @@ class RelationAccessCasesTest {
     }
 
     @Test
+    fun `the emitter consent default is the one of the TypeScript table`() {
+        val table = blockAfter("export const RELATION_LEVEL_DEFAULT_ON", "};", levelsSource)
+        val declared = Regex("(?:'([\\w.]+)'|(\\w+)):\\s*'([A-Z]+)'").findAll(table)
+            .associate { row -> (row.groupValues[1].ifEmpty { row.groupValues[2] }) to row.groupValues[3] }
+        val mirrored = RelationFeature.entries
+            .mapNotNull { feature -> feature.emitterConsentDefaultLevel?.let { feature.wire to it.wire } }
+            .toMap()
+        assertThat(declared).isNotEmpty()
+        assertThat(mirrored).isEqualTo(declared)
+    }
+
+    @Test
     fun `the minor shield is the one of the TypeScript table`() {
         val table = blockAfter("export const RELATION_MINOR_TARGET_MIN_LEVEL", "};", levelsSource)
         val declared = Regex("(?:'([\\w.]+)'|(\\w+)):\\s*'([A-Z]+)'").findAll(table)
@@ -193,9 +205,9 @@ class RelationAccessCasesTest {
     }
 
     @Test
-    fun `the team is moderator, admin and bigboss, never audit nor analyst`() {
+    fun `the team is analyst and above, never user nor agent`() {
         assertThat(PlatformRole.entries.filter { it.isTeam })
-            .containsExactly(PlatformRole.BIGBOSS, PlatformRole.ADMIN, PlatformRole.MODERATOR)
+            .containsExactly(PlatformRole.BIGBOSS, PlatformRole.ADMIN, PlatformRole.MODERATOR, PlatformRole.AUDIT, PlatformRole.ANALYST)
     }
 
     @Test

@@ -20,6 +20,7 @@ public enum PostsEndpoint: MeeshyEndpoint, Sendable {
     case byPostIdCommentsByCommentId(postId: String, commentId: String)
     case byPostIdCommentsByCommentIdLike(postId: String, commentId: String)
     case byPostIdCommentsByCommentIdReplies(postId: String, commentId: String)
+    case byPostIdCommentsByCommentIdTranscribe(postId: String, commentId: String)
     case byPostIdCommentsByCommentIdTranslate(postId: String, commentId: String)
     case byPostIdCommentSettings(postId: String)
     case byPostIdDownloads(postId: String)
@@ -64,6 +65,7 @@ public enum PostsEndpoint: MeeshyEndpoint, Sendable {
         case .byPostIdCommentsByCommentId(let postId, let commentId): return "/api/v1/posts/\(postId)/comments/\(commentId)"
         case .byPostIdCommentsByCommentIdLike(let postId, let commentId): return "/api/v1/posts/\(postId)/comments/\(commentId)/like"
         case .byPostIdCommentsByCommentIdReplies(let postId, let commentId): return "/api/v1/posts/\(postId)/comments/\(commentId)/replies"
+        case .byPostIdCommentsByCommentIdTranscribe(let postId, let commentId): return "/api/v1/posts/\(postId)/comments/\(commentId)/transcribe"
         case .byPostIdCommentsByCommentIdTranslate(let postId, let commentId): return "/api/v1/posts/\(postId)/comments/\(commentId)/translate"
         case .byPostIdCommentSettings(let postId): return "/api/v1/posts/\(postId)/comment-settings"
         case .byPostIdDownloads(let postId): return "/api/v1/posts/\(postId)/downloads"

@@ -35,7 +35,6 @@ export type AccountCacheShelf = {
   /** Reprend le cache d'un compte qui redevient actif, et l'en retire. */
   take(userId: string): string | null;
   forget(userId: string): void;
-  forgetAll(): void;
   /** Du plus récemment quitté au plus ancien. */
   list(): readonly string[];
 };
@@ -112,10 +111,6 @@ export function createAccountCacheShelf(storage: SafeStorage): AccountCacheShelf
       return raw;
     },
     forget: drop,
-    forgetAll: () => {
-      readIndex(storage).forEach((id) => remove(storage, shelfKeyOf(id)));
-      writeIndex(storage, []);
-    },
     list: () => readIndex(storage),
   };
 }
@@ -133,13 +128,22 @@ export type IndexedDbEraser = { readonly deleteDatabase: (name: string) => unkno
  */
 const TUS_CHECKPOINT_DB = 'meeshy-tus';
 
-function forgetTusCheckpoints(factory: IndexedDbEraser | null): void {
+/**
+ * LE CACHE DE PERSONNES (#23240) — la base de `people/known-people-records.ts`,
+ * nom recopié pour la même raison que celle des envois ; un témoin lie les deux.
+ * Elle part avec le compte : rien de ce qu'il a vu ne survit à sa déconnexion.
+ */
+const KNOWN_PEOPLE_DB = 'meeshy-people';
+
+function forgetDeviceDatabases(factory: IndexedDbEraser | null): void {
   if (factory === null) return;
-  try {
-    factory.deleteDatabase(TUS_CHECKPOINT_DB);
-  } catch {
-    /* rien à effacer */
-  }
+  [TUS_CHECKPOINT_DB, KNOWN_PEOPLE_DB].forEach((name) => {
+    try {
+      factory.deleteDatabase(name);
+    } catch {
+      /* rien à effacer */
+    }
+  });
 }
 
 export type CacheStorageLike = {
@@ -205,7 +209,7 @@ export function forgetAccountCaches({
   createAccountCacheShelf(local).forget(userId);
   forgetCallJournal(local, userId);
   purgeReaderCaches(cacheStorage);
-  forgetTusCheckpoints(indexedDb);
+  forgetDeviceDatabases(indexedDb);
   try {
     void publications.clear(userId).catch(() => undefined);
   } catch {

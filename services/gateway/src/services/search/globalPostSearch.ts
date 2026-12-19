@@ -2,15 +2,15 @@ import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import type { GlobalSearchPagination, GlobalSearchPostType } from '@meeshy/shared/types/global-search';
 
 import type { CacheStore } from '../CacheStore';
-import { getCommunityCoMemberIds } from '../posts/communityVisibility';
-import { loadFeedDirectContactIds } from '../posts/feedContacts';
-import { loadFeedFriendIds } from '../posts/feedFriends';
-import { buildFeedVisibilityFilter } from '../posts/feedVisibility';
+import { viewerPostAudience } from '../posts/feedVisibility';
+import { readerSeparatedFrom } from '../posts/separatedReader';
 import { NOT_DELETED, postInclude } from '../posts/postIncludes';
 import { withMentions, type WireReader } from '../posts/postReferences';
 import { withViewerPostState } from '../posts/viewerPostState';
 import { hoistLocationDeep } from '../location/sharedPlace';
 import { decodeCursor, encodeCursor, keysetBeforeClause, type CursorData } from '../../utils/keyset-cursor';
+
+export { viewerPostAudience };
 
 /**
  * #14620 — LA RECHERCHE GÉNÉRALE DES POSTS, RÉELS ET STORIES.
@@ -45,15 +45,6 @@ export type GlobalPostSearchPage = {
 const TRANSLATION_SCAN_SIZE = 200;
 
 type PostRow = { readonly id: string; readonly createdAt: Date; readonly translations?: unknown };
-
-export async function viewerPostAudience(prisma: PrismaClient, viewerId: string, cache?: CacheStore) {
-  const [friendIds, directContactIds, communityCoMemberIds] = await Promise.all([
-    loadFeedFriendIds({ prisma, cache, userId: viewerId }),
-    loadFeedDirectContactIds({ prisma, cache, userId: viewerId }),
-    getCommunityCoMemberIds(prisma, viewerId, cache),
-  ]);
-  return buildFeedVisibilityFilter(prisma, viewerId, [...new Set([...friendIds, ...directContactIds])], communityCoMemberIds, cache);
-}
 
 const notExpired = (now: Date) => ({
   OR: [{ expiresAt: { isSet: false } }, { expiresAt: { equals: null } }, { expiresAt: { gt: now } }],
@@ -93,7 +84,8 @@ export async function searchPostsForViewer(prisma: PrismaClient, params: GlobalP
   const { viewerId, query, types, limit, reader, cache } = params;
   const needle = query.trim().toLowerCase();
   const cursor = params.cursor ? decodeCursor(params.cursor) : null;
-  const audience = await viewerPostAudience(prisma, viewerId, cache);
+  const served = await readerSeparatedFrom(prisma, viewerId, reader);
+  const audience = await viewerPostAudience(prisma, viewerId, cache, served.separatedUserIds);
   const base = {
     deletedAt: NOT_DELETED,
     type: { in: [...types] },
@@ -120,7 +112,7 @@ export async function searchPostsForViewer(prisma: PrismaClient, params: GlobalP
 
   const withState = await withViewerPostState(prisma, viewerId, page as never[]);
   return {
-    data: withState.map((post) => withMentions(hoistLocationDeep(post), reader)),
+    data: withState.map((post) => withMentions(hoistLocationDeep(post), served)),
     pagination: { limit, hasMore: nextCursor !== null, nextCursor },
   };
 }

@@ -34,6 +34,18 @@ android {
     }
 }
 
+val profilePhotosMode: String = providers.gradleProperty("meeshy.profile.photos").getOrElse("off")
+require(profilePhotosMode in setOf("off", "record")) { "meeshy.profile.photos : « off » ou « record », pas « $profilePhotosMode »" }
+
+tasks.withType<Test>().configureEach {
+    systemProperty("meeshy.profile.photos", profilePhotosMode)
+    systemProperty("meeshy.profile.photosDir", layout.buildDirectory.dir("outputs/profile-photos").get().asFile.absolutePath)
+    if (profilePhotosMode == "record") {
+        systemProperty("roborazzi.test.record", "true")
+        outputs.upToDateWhen { false }
+    }
+}
+
 dependencies {
     implementation(project(":sdk-core"))
     implementation(project(":sdk-ui"))
@@ -61,6 +73,8 @@ dependencies {
     testImplementation(libs.turbine)
     testImplementation(libs.truth)
     testImplementation(libs.mockk)
+    testImplementation(libs.roborazzi)
+    testImplementation(libs.roborazzi.compose)
     testImplementation(platform(libs.compose.bom))
     testImplementation(libs.compose.ui.test.junit4)
 }

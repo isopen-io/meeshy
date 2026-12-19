@@ -15,6 +15,11 @@ final class CallOutgoingDial: CallOutgoingDialProviding {
     nonisolated deinit {}
 
     private weak var call: CallManager?
+    private let drivingWarning: CallDrivingWarningProviding
+
+    init(drivingWarning: CallDrivingWarningProviding = CallDrivingWarning.shared) {
+        self.drivingWarning = drivingWarning
+    }
 
     func attach(to call: CallManager) {
         self.call = call
@@ -30,6 +35,9 @@ final class CallOutgoingDial: CallOutgoingDialProviding {
     ///
     /// La caméra n'est jamais bloquante : un refus fait simplement composer en
     /// audio (la dégradation aval de `performLocalMediaStart` reste le filet).
+    ///
+    /// « Peut-être au volant » (#18754) passe AVANT le micro : un appel auquel
+    /// on renonce ne demande rien au système.
     @discardableResult
     func requestPermissionsThenStartCall(
         conversationId: String,
@@ -37,6 +45,10 @@ final class CallOutgoingDial: CallOutgoingDialProviding {
         displayName: String,
         isVideo: Bool
     ) async -> Bool {
+        guard await drivingWarning.mayCall(userId: userId, displayName: displayName) else {
+            Logger.calls.info("[CALL] outgoing call withdrawn after the at-the-wheel warning")
+            return false
+        }
         guard await MediaPermissionCoordinator.ensureMicrophone() else {
             Logger.calls.warning("[CALL] outgoing call aborted: microphone permission refused")
             return false
@@ -101,7 +113,7 @@ final class CallOutgoingDial: CallOutgoingDialProviding {
             return false
         }
 
-        call.analytics.callInitiatedDate = Date()
+        call.analytics.callInitiatedUptime = call.liveClock.monotonicNow
 
         // Optimistic local state — `currentCallId` is reassigned to the real
         // gateway-issued ObjectId once the ACK lands.
@@ -162,7 +174,6 @@ final class CallOutgoingDial: CallOutgoingDialProviding {
             )
         }
 
-        HapticFeedback.medium()
         return true
     }
 
@@ -272,7 +283,7 @@ final class CallOutgoingDial: CallOutgoingDialProviding {
             }
             call.currentCallId = ack.callId
             Logger.calls.info("[CALL_SETUP] outgoing 1/4 webRTC.configure begin (isVideo=\(isVideo))")
-            // Audit fix (calling-stack audit 2026-08-15): abort setup on
+            // Audit fix: abort setup on
             // a genuine peer-connection creation failure instead of
             // silently proceeding — see WebRTCService.configure's doc.
             guard call.webRTCService.configure(isVideo: isVideo, iceServers: dynamicServers) else {
@@ -353,7 +364,7 @@ final class CallOutgoingDial: CallOutgoingDialProviding {
             return false
         }
 
-        call.analytics.callInitiatedDate = Date()
+        call.analytics.callInitiatedUptime = call.liveClock.monotonicNow
         call.currentCallId = callId
         CallResumeLedger.shared.begin(callId)
         call.remoteUserId = remoteUserId
@@ -364,7 +375,7 @@ final class CallOutgoingDial: CallOutgoingDialProviding {
         call.isSpeaker = isVideo
         call.displayMode = .fullScreen
         call.callState = .connecting
-        // Audio-recovery fix (2026-08-14): this method's own doc comment says
+        // Audio-recovery fix: this method's own doc comment says
         // it "NEVER touches CallKit" — but it never reset the flag that says
         // otherwise. `callUsesCallKit` defaults to `true` and is left over
         // from whatever the last call was (or never touched at all on a
@@ -381,7 +392,7 @@ final class CallOutgoingDial: CallOutgoingDialProviding {
         // and fetches real TURN credentials over the socket on its own
         // (requestFreshTurnCredentials → emitRequestIceServers), same as every
         // other path that lacks a payload-embedded ICE server list.
-        // Audit fix (calling-stack audit 2026-08-15): abort on a genuine
+        // Audit fix: abort on a genuine
         // peer-connection creation failure instead of silently proceeding.
         guard call.webRTCService.configure(isVideo: isVideo, iceServers: nil) else {
             Logger.calls.error("[CALL_SETUP] rejoin webRTC.configure failed — aborting")
@@ -403,7 +414,6 @@ final class CallOutgoingDial: CallOutgoingDialProviding {
             Logger.calls.info("Rejoin — local media ready: \(callId)")
         }
 
-        HapticFeedback.medium()
         return true
     }
 }

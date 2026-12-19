@@ -1,9 +1,12 @@
 package me.meeshy.sdk.e2ee.libsignal
 
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.flow.Flow
 import me.meeshy.sdk.cache.CacheResult
 import me.meeshy.sdk.conversation.LocalMessage
 import me.meeshy.sdk.model.MeeshyUser
+import me.meeshy.sdk.model.MessageEffects
 
 /**
  * Ce que le fil d'une conversation chiffrée de bout en bout demande à l'E2EE (#14591) : envoyer un TEXTE scellé pour
@@ -12,7 +15,10 @@ import me.meeshy.sdk.model.MeeshyUser
  */
 public interface EndToEndThreadAccess {
 
-    /** Le texte part chiffré ; la bulle optimiste ne porte dans Room que le littéral `[Encrypted]`. Rend son `cid_`. */
+    /**
+     * Le texte part chiffré ; la bulle optimiste ne porte dans Room que le littéral `[Encrypted]`. Rend son `cid_`. [effects]
+     * voyage sur la ligne d'outbox, pour qu'une redirection vers le tête-à-tête lisible garde l'effet du geste (#20182).
+     */
     public suspend fun sendText(
         conversationId: String,
         peerUserId: String,
@@ -20,6 +26,7 @@ public interface EndToEndThreadAccess {
         language: String?,
         sender: MeeshyUser,
         replyToId: String?,
+        effects: MessageEffects = MessageEffects(),
     ): String
 
     /**
@@ -34,6 +41,12 @@ public interface EndToEndThreadAccess {
      */
     public suspend fun forgetHiddenForMe(messageIds: Collection<String>) {}
 
+    /**
+     * Un geste du fil (#14618) : réagir, épingler, supprimer pour tous, écrire. Il part en signal chiffré, après son effet
+     * local, et se termine même si l'écran se ferme ; `false` ⇒ il n'a pas eu lieu et rien n'en reste à l'écran.
+     */
+    public fun perform(conversationId: String, peerUserId: String, gesture: EndToEndGesture): Deferred<Boolean> = CompletableDeferred(false)
+
     public companion object {
         /** Aucun E2EE : rien ne part, rien ne se projette (témoins, et tout hôte qui ne l'a pas). */
         public val None: EndToEndThreadAccess = object : EndToEndThreadAccess {
@@ -44,6 +57,7 @@ public interface EndToEndThreadAccess {
                 language: String?,
                 sender: MeeshyUser,
                 replyToId: String?,
+                effects: MessageEffects,
             ): String = throw IllegalStateException("end-to-end encryption unavailable")
 
             override fun overlay(

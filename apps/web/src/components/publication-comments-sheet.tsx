@@ -3,11 +3,13 @@ import { useEffect, useRef, useState } from 'react';
 import { CommentThread } from '@/components/comment-thread';
 import { Glyph } from '@/components/glyph';
 import { translate } from '@/lib/i18n-catalog';
-import { currentInterfaceLanguage } from '@/lib/interface-language';
+import { translateFeedCardCount } from '@/lib/i18n-feed-card';
+import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
 import type { StoryPlaybackStory } from '@/lib/stories/playback';
 import { useFlip } from '@/lib/use-flip';
 import { COMMENTS_ZONE_MOTION, commentsZoneOf, commentsZoneStageOf, type CommentsComposerPresence, type CommentsZone, type CommentsZoneStage } from '@/lib/view/comments-zone';
 import { useBackDismiss } from '@/lib/view/use-back-dismiss';
+import { READING_COLUMN_STYLE } from '@/lib/view/reading-column';
 import { CLAIMS_GESTURE_ATTRIBUTE } from '@/lib/view/shortcut-scope';
 import type { WritingBar } from '@/lib/view/use-comments-sheet-host';
 import { usePublicationRoom } from '@/lib/view/use-publication-room';
@@ -74,6 +76,8 @@ export type PublicationCommentsSheetProps = {
   readonly risesWithComposer?: boolean;
   /** La story que le lecteur joue (#13922) — « Imager » compose la carte de ses commentaires autour d'elle. */
   readonly story?: StoryPlaybackStory;
+  readonly commentCount?: number;
+  readonly presentation?: 'list' | 'stage';
 };
 
 /** LE CLAVIER ET LE COMPOSEUR FONT LA ZONE (#9894) — `null` hors lecteur de stories. */
@@ -85,7 +89,13 @@ function useRisingZone(rises: boolean): { readonly stage: CommentsZoneStage; rea
   return { stage, zone: commentsZoneOf({ stage, keyboardInset: keyboard.inset }), onComposerChange: setComposer };
 }
 
-export function PublicationCommentsSheet({ postId, onClose, onWritingBar, risesWithComposer = false, story }: PublicationCommentsSheetProps) {
+function commentsSheetTitle(language: InterfaceLanguage, count: number | undefined): string {
+  if (count === undefined || !Number.isFinite(count) || count <= 0) return translate(language, 'comments.title');
+  return translateFeedCardCount(language, 'feed.post.comments.count', count);
+}
+
+export function PublicationCommentsSheet({ postId, onClose, onWritingBar, risesWithComposer = false, story, commentCount, presentation = 'stage' }: PublicationCommentsSheetProps) {
+  const detached = presentation === 'list';
   const language = currentInterfaceLanguage();
   const panneau = useRef<HTMLDivElement | null>(null);
   /* ÉCRIRE (#8643, jumelle de #8642) — lecteur des Réels : la liste se
@@ -137,7 +147,7 @@ export function PublicationCommentsSheet({ postId, onClose, onWritingBar, risesW
    * (`routes/story.tsx`, `returnFocusRef`).
    */
   useEffect(() => {
-    panneau.current?.focus();
+    panneau.current?.focus({ preventScroll: true });
   }, []);
 
   return (
@@ -181,8 +191,9 @@ export function PublicationCommentsSheet({ postId, onClose, onWritingBar, risesW
       {...{ [CLAIMS_GESTURE_ATTRIBUTE]: '' }}
       onPointerDown={(e) => e.stopPropagation()}
       onPointerUp={(e) => e.stopPropagation()}
-      className="absolute inset-x-0 bottom-0 flex flex-col overflow-hidden"
+      className={`pointer-events-auto absolute inset-x-0 bottom-0 flex flex-col overflow-hidden${detached ? ' shadow-cast' : ''}`}
       style={{
+        ...(detached ? READING_COLUMN_STYLE : {}),
         ...(rising === null ? { maxHeight: '68%' } : { height: rising.zone.height, translate: rising.zone.translate }),
         /* `--color-ios-surface`, et JAMAIS `--color-ios-bg` : ce second nom
            n'existe dans AUCUNE feuille (mesuré — `src/styles/ios.css` déclare
@@ -209,10 +220,15 @@ export function PublicationCommentsSheet({ postId, onClose, onWritingBar, risesW
         zIndex: 3,
       }}
     >
-      <div className="flex shrink-0 items-center justify-between px-3 pt-2 pb-1">
-        <h2 className="text-body font-semibold" style={{ color: 'var(--color-ios-ink)' }}>
-          {translate(language, 'comments.title')}
-        </h2>
+      {detached ? (
+        <span
+          data-comments-sheet-handle=""
+          aria-hidden="true"
+          className="mx-auto mt-1.5 block shrink-0 rounded-full"
+          style={{ width: 36, height: 5, backgroundColor: 'var(--color-ios-ink-3)' }}
+        />
+      ) : null}
+      <div className="grid shrink-0 grid-cols-[44px_1fr_44px] items-center px-3 pt-2 pb-1">
         <button
           type="button"
           data-story-comments-close
@@ -223,6 +239,10 @@ export function PublicationCommentsSheet({ postId, onClose, onWritingBar, risesW
         >
           <Glyph name="x" size={16} />
         </button>
+        <h2 className="truncate text-center text-body font-semibold" style={{ color: 'var(--color-ios-ink)' }}>
+          {commentsSheetTitle(language, commentCount)}
+        </h2>
+        <span aria-hidden="true" className="size-11"></span>
       </div>
       <CommentThread
         postId={postId}

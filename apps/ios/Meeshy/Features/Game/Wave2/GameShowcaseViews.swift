@@ -11,7 +11,7 @@ import MeeshyUI
 struct GameShowcasePage: View {
     var body: some View {
         GamePageShell(title: GameText.showcaseTitle, identifier: "game.showcase.page") {
-            GameWave2Host { model, game in
+            GameWave2Host(rules: GameNavigationMap.rulesEntry(of: GamePage.showcase)) { model, game in
                 GameShowcaseScreen(model: model, game: game)
             }
         }
@@ -50,7 +50,7 @@ struct GameShowcaseScreen: View {
             }
             .accessibilityIdentifier("game.showcase")
 
-            GameCard(title: GameText.showcaseVisibility) {
+            GameCard(title: GameText.showcaseVisibility, note: GameText.showcaseVisibilityNote) {
                 GameVisibilityPickerView(
                     legend: GameText.visibilityFieldShowcase,
                     value: game.visibility?.showcase ?? GameTrophies.defaultVisibility,
@@ -58,7 +58,6 @@ struct GameShowcaseScreen: View {
                 ) { level in
                     Task { await model.setVisibility(showcase: level) }
                 }
-                GameNote(text: GameText.showcaseVisibilityHint)
                 GameErrorLine(message: model.errors.visibility, identifier: "game.showcase.visibility.error")
                 if model.pending.visibility { GameNote(text: GameText.visibilitySaving) }
             }
@@ -75,12 +74,12 @@ struct GameShowcaseScreen: View {
                 .gameElement(GameElementDetails.trophy(GameTrophyItem(key: order[index], awardedAt: awardedAt ?? "")))
             Text(view.title)
                 .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold))
-                .foregroundColor(theme.textPrimary)
+                .foregroundStyle(theme.textPrimary)
                 .multilineTextAlignment(.center)
             if let awardedAt {
                 Text(GameText.showcaseAwarded(date: GameWave2Format.awardedDate(awardedAt)))
                     .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .medium))
-                    .foregroundColor(theme.textMuted)
+                    .foregroundStyle(theme.textMuted)
                     .multilineTextAlignment(.center)
             }
             HStack(spacing: MeeshySpacing.xs) {
@@ -101,12 +100,11 @@ struct GameShowcaseScreen: View {
     private func moveButton(symbol: String, label: String, disabled: Bool, action: @escaping () -> Void) -> some View {
         Button {
             guard !model.pending.order else { return }
-            HapticFeedback.light()
             action()
         } label: {
             Image(systemName: symbol)
                 .font(MeeshyFont.relative(MeeshyIconSize.md, weight: .bold))
-                .foregroundColor(theme.textPrimary)
+                .foregroundStyle(theme.textPrimary)
                 .frame(width: MeeshyControlSize.tapTarget, height: MeeshyControlSize.tapTarget)
                 .background(RoundedRectangle(cornerRadius: MeeshyRadius.sm, style: .continuous).fill(theme.textMuted.opacity(MeeshyOpacity.subtle)))
         }
@@ -146,7 +144,7 @@ struct GameConstellationCard: View {
     private var theme: ThemeManager { ThemeManager.shared }
 
     var body: some View {
-        GameCard(title: GameText.constellationTitle + " · " + GameText.constellationStars(constellation.stars)) {
+        GameCard(title: GameText.constellationTitle + " · " + GameText.constellationStars(constellation.stars), note: GameText.constellationVisibilityNote) {
             GameConstellationSky(stars: constellation.stars, inStar: constellation.inStar)
                 .frame(height: 64)
                 .accessibilityHidden(true)
@@ -155,7 +153,7 @@ struct GameConstellationCard: View {
             if !constellation.cosmetics.isEmpty {
                 Text(GameText.constellationCosmetics)
                     .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .semibold))
-                    .foregroundColor(theme.textMuted)
+                    .foregroundStyle(theme.textMuted)
                 ForEach(constellation.cosmetics, id: \.cosmeticKey) { cosmetic in
                     HStack(spacing: MeeshySpacing.sm) {
                         GameConstellationSwatch(kind: cosmetic.kind)
@@ -168,7 +166,6 @@ struct GameConstellationCard: View {
                     .accessibilityIdentifier("game.constellation.cosmetic")
                 }
             }
-            GameNote(text: GameText.constellationVisibility)
         }
         .accessibilityIdentifier("game.constellation")
     }
@@ -230,7 +227,7 @@ private struct GameConstellationSwatch: View {
             switch kind {
             case .halo: Circle().stroke(brand.opacity(0.4), lineWidth: 3).shadow(color: brand, radius: 4)
             case .frame: Circle().stroke(brand, lineWidth: 2)
-            case .sparkle: Image(systemName: "sparkle").imageScale(.small).foregroundColor(brand)
+            case .sparkle: Image(systemName: "sparkle").imageScale(.small).foregroundStyle(brand)
             }
         }
         .frame(width: 28, height: 28)

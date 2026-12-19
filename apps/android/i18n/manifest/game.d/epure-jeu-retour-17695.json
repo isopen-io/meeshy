@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:game": {
+      "resDir": "feature/game/src/main/res",
+      "entries": [
+        {
+          "catalog": "app",
+          "iosKey": "game2.atlas.empty",
+          "androidName": "game2_atlas_empty",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "game2.settings.celebrations.switch",
+          "androidName": "game2_settings_celebrations_switch",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "game2.showcase.visibility_hint",
+          "androidName": "game2_showcase_visibility_hint",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "game.concept.level.what",
+          "androidName": "game_concept_level_what",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "game.sparks.cumul.record",
+          "androidName": "game_sparks_cumul_record",
+          "status": "adopted"
+        }
+      ]
+    }
+  }
+}

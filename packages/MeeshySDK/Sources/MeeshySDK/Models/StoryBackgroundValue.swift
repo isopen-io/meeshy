@@ -2,7 +2,7 @@ import Foundation
 
 /// Valeur sérialisée du fond coloré d'un slide (`StoryEffects.background`).
 ///
-/// Deux formes (C11, 2026-07-04) :
+/// Deux formes :
 /// - `"RRGGBB"` — couleur unie (forme historique, hex sans `#`) ;
 /// - `"gradient:RRGGBB:RRGGBB"` — dégradé linéaire 2 couleurs
 ///   (top-leading → bottom-trailing, convention brandGradient).
@@ -12,7 +12,8 @@ import Foundation
 /// retombe sur son gradient par défaut — `safeBackgroundImageUrl` W7).
 /// Source de vérité UNIQUE du parsing — consommée par le canvas CALayer
 /// (`StoryRenderer.renderBackground`), le composite (`StorySlideRenderer`),
-/// les miniatures (`SlideMiniPreview`) et le letterbox du composer.
+/// les miniatures (`SceneThumbnailRenderer`, via le composite) et le letterbox
+/// du composer.
 public enum StoryBackgroundValue: Equatable, Sendable {
     case hex(String)
     case gradient(String, String)

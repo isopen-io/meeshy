@@ -87,10 +87,11 @@ final class StoryVideoUploadFileTests: XCTestCase {
             .deletingLastPathComponent()
             .deletingLastPathComponent()
             .deletingLastPathComponent()
-        return try String(
-            contentsOf: racine.appendingPathComponent(
-                "Meeshy/Features/Stories/ViewModels/StoryViewModel+PublicationUpload.swift"),
-            encoding: .utf8)
+        return try ["StoryViewModel+PublicationUpload.swift", "StoryViewModel+PublicationUpdate.swift"]
+            .map { try String(
+                contentsOf: racine.appendingPathComponent("Meeshy/Features/Stories/ViewModels/\($0)"),
+                encoding: .utf8) }
+            .joined(separator: "\n")
     }
 
     func test_publicationUpload_neCodePlusLeTypeVideoEnDur() throws {

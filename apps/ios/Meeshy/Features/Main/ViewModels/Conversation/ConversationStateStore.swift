@@ -22,6 +22,10 @@ final class ConversationStateStore: ObservableObject {
     /// on an active conversation. A plain stored property serves the readers
     /// without that churn.
     var messages: [Message] = []
+    /// La course du fond sous le fil (#24363) : la liste l'écrit à chaque défilement, la couche du
+    /// motif la suit. Pas `@Published`, pour la même raison que `messages` : aucune vue ne s'en sert
+    /// comme dépendance, et la publier réveillerait `typingObserver` à chaque image du défilement.
+    let backdropDrift = AppearanceTileDriftSource()
     @Published var hasOlderMessages = true
     @Published var hasNewerMessages = false
     @Published var isSending = false

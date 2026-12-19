@@ -18,6 +18,11 @@ struct RootRouteDestination: View {
     let onNotificationTap: (APINotification) -> Void
 
     var body: some View {
+        routeContent.restoresEdgeSwipe(for: route)
+    }
+
+    @ViewBuilder
+    private var routeContent: some View {
         switch route {
         case .conversation(let conv):
             ConversationView(
@@ -42,8 +47,8 @@ struct RootRouteDestination: View {
             .id(conv.id)
             .navigationBarHidden(true)
             .onAppear {
-                router.pendingReplyContext = nil
-                router.pendingForcedReadingMode = nil
+                if router.pendingReplyContext != nil { router.pendingReplyContext = nil } // #24171 : une écriture à vide réévalue toute la racine
+                if router.pendingForcedReadingMode != nil { router.pendingForcedReadingMode = nil }
             }
         case .settings:
             SettingsView()
@@ -51,14 +56,14 @@ struct RootRouteDestination: View {
         case .profile:
             ProfileView()
                 .navigationBarHidden(true)
-        case .contacts(let initialTab):
-            ContactsHubView(initialTab: initialTab)
+        case .contacts(let initialTab, let circle):
+            PeopleRouteDestination(tab: initialTab, circle: circle)
                 .navigationBarHidden(true)
         case .peopleDiscovery(let initialTab):
             PeopleDiscoveryView(initialTab: initialTab)
                 .navigationBarHidden(true)
         case .nearbyDiscovery(let initialCoordinate):
-            NearbyDiscoveryView(initialCoordinate: initialCoordinate?.coordinate)
+            UnifiedMapFeedDoor(initialCoordinate: initialCoordinate)
                 .navigationBarHidden(true)
         case .communityList:
             CommunityListView(
@@ -71,9 +76,9 @@ struct RootRouteDestination: View {
                 onDismiss: { router.pop() }
             )
             .navigationBarHidden(true)
-        case .communityDetail(let communityId):
+        case .communityDetail(let communityId, let viaLink):
             CommunityDetailView(
-                communityId: communityId,
+                communityId: communityId, arrivesThroughLink: viaLink,
                 onSelectConversation: { apiConversation in
                     let currentUserId = AuthManager.shared.currentUser?.id ?? ""
                     let conv = apiConversation.toConversation(currentUserId: currentUserId)
@@ -115,8 +120,8 @@ struct RootRouteDestination: View {
                 }
             )
         case .communityInvite(let communityId):
-            // Poussée dans la pile : `dismiss()` interne à son propre
-            // NavigationStack est inerte, « Done » ne fermait rien.
+            // Poussée dans la pile : l'hôte ferme (« Terminé » rend la page
+            // d'avant), et l'écran emprunte la barre de cette pile (#18290 N5).
             CommunityInviteView(communityId: communityId, onDone: { router.pop() })
         case .notifications:
             NotificationListView(
@@ -136,19 +141,17 @@ struct RootRouteDestination: View {
         case .userStats:
             UserStatsView()
                 .navigationBarHidden(true)
-        // L'ancien tableau de bord (#9564, amendement n° 4) ouvre la première page, une version durant.
-        case .progression, .progressionDashboard:
+        case .progression:
             ProgressionView()
                 .navigationBarHidden(true)
         case .progressionSection(let section):
             // `navigationBarHidden(true)` comme ses voisines : la page porte son
             // propre chrome (le `<` de verre et le compte). Le glissement depuis
-            // le bord reste servi — c'est `NavigationStack` qui le donne, et il
-            // survit à une barre masquée ; c'était la FEUILLE qui l'empêchait.
+            // le bord est rendu par `restoresEdgeSwipe(for:)`, posé sur `body`.
             ProgressionSectionPage(section: section)
                 .navigationBarHidden(true)
-        case .progressionRules(let rule, let section):
-            GameRulesPage(focusedRule: rule, focusedSection: section)
+        case .progressionRules(let rule, let section, let concept):
+            GameRulesPage(focusedRule: rule, focusedSection: section, focusedConcept: concept)
                 .navigationBarHidden(true)
         case .progressionNotebook:
             GameNotebookPage()
@@ -159,31 +162,19 @@ struct RootRouteDestination: View {
         case .progressionConcept(let concept, let section):
             ProgressionConceptPage(concept: concept, section: section)
                 .navigationBarHidden(true)
-        case .links:
-            LinksHubView()
-        case .affiliate:
-            AffiliateView()
-                .navigationBarHidden(true)
-        case .trackingLinks:
-            TrackingLinksView()
-                .navigationBarHidden(true)
-        case .shareLinks:
-            ShareLinksView()
-                .navigationBarHidden(true)
-        case .communityLinks:
-            CommunityLinksView()
-                .navigationBarHidden(true)
+        case .links, .affiliate, .trackingLinks, .shareLinks, .communityLinks, .myAddresses:
+            LinksRouteDestination(route: route)
         case .dataExport:
             DataExportView()
                 .navigationBarHidden(true)
         case .postDetail(let postId, let initialPost, let showComments, let commentId, let parentCommentId):
-            PostDetailView(postId: postId, initialPost: initialPost, showComments: showComments, targetCommentId: commentId, targetParentCommentId: parentCommentId)
+            PostDetailView(postId: postId, initialPost: initialPost, showComments: showComments, targetCommentId: commentId, targetParentCommentId: parentCommentId).id(PostDetailSheetTarget(route)?.id)
         case .hashtagResults(let tag):
             HashtagResultsView(tag: tag)
         case .bookmarks:
             // Barre masquée comme ses voisines : l'écran porte désormais
             // l'en-tête partagé, son titre ET son retour en verre (#6481).
-            // Le glissement depuis le bord survit à la barre masquée.
+            // Le glissement depuis le bord vient de `restoresEdgeSwipe(for:)`.
             BookmarksView()
                 .navigationBarHidden(true)
         case .starredMessages:

@@ -13,9 +13,11 @@ final class ComposerCaptureRecetteTests: XCTestCase {
         let debut = try XCTUnwrap(bande.range(of: "private var shutter: some View {"))
         let fin = try XCTUnwrap(bande.range(of: "private var chosenAlone", range: debut.upperBound..<bande.endIndex))
         let declencheur = String(bande[debut.upperBound..<fin.lowerBound])
-        XCTAssertTrue(declencheur.contains("ComposerShutterRing(recording: recording"), "le déclencheur à anneau blanc")
-        XCTAssertTrue(declencheur.contains("ComposerCaptureRecordingBudget.fraction("),
+        XCTAssertTrue(declencheur.contains("ComposerShutterRing(recording: captureProgress.capturing"),
+                      "le déclencheur à anneau blanc, rouge dès la tenue (#17268)")
+        XCTAssertTrue(declencheur.contains("progress: captureProgress.fraction"),
                       "l'anneau rouge dit la part du maximum déjà filmée")
+        XCTAssertTrue(bande.contains("ComposerCaptureProgressDisplay.ringProgress("))
         XCTAssertFalse(declencheur.contains("circle.slash"), "plus de case « Aucun » à la place du déclencheur")
         XCTAssertTrue(declencheur.contains(".gesture(triggerGestures(zone: .shutter))"), "il garde les gestes de la prise")
     }
@@ -32,7 +34,7 @@ final class ComposerCaptureRecetteTests: XCTestCase {
     }
 
     func test_switchVeil_coversTheSceneAndEveryLiveThumbnail() throws {
-        let apercu = try Self.code("Meeshy/Features/Composer/ComposerCaptureViews.swift")
+        let apercu = try Self.code("Meeshy/Features/Composer/ComposerCapturePreview.swift")
         XCTAssertTrue(apercu.contains("ComposerCameraSwitchVeilStyle(switching: editedSource == nil"))
         let bande = try Self.code("Meeshy/Features/Composer/ComposerLookStrip.swift")
         XCTAssertEqual(bande.components(separatedBy: ".modifier(ComposerCameraSwitchVeilStyle(switching: switchingCamera))")
@@ -51,15 +53,16 @@ final class ComposerCaptureRecetteTests: XCTestCase {
 
     // MARK: - #10339 — la colonne a la hauteur exacte des cases
 
-    func test_railColumn_matchesTheCellsHeight_andSpacing() {
-        let familles = CGFloat(ComposerLookFamily.allCases.count)
-        let colonne = familles * ComposerLookStripRule.railEntryHeight + (familles - 1) * ComposerLookStripRule.spacing
-        XCTAssertEqual(colonne, ComposerLookStripRule.cellSize.height, accuracy: 0.001)
+    func test_railEntry_isA44ptTarget() {
+        XCTAssertEqual(ComposerLookStripRule.railEntryHeight, MeeshyControlSize.tapTarget, "une cible pleine, #18639")
     }
 
     func test_railIsAlignedWithTheCells_inCaptureAndInRetouch() throws {
         let bas = try Self.code("Meeshy/Features/Composer/ComposerCaptureBottomRow.swift")
-        XCTAssertEqual(bas.components(separatedBy: "alignedWithCells: true").count - 1, 2)
+        XCTAssertEqual(bas.components(separatedBy: "ComposerLookRail(open: session.openFamily").count - 1, 3,
+                       "capture, famille ouverte et outils de retouche montent la même colonne (#18638)")
+        let rail = try Self.code("Meeshy/Features/Composer/ComposerLookStrip.swift")
+        XCTAssertTrue(rail.contains(".frame(height: ComposerLookStripRule.railEntryHeight)"), "chaque entrée a sa hauteur")
         XCTAssertTrue(bas.contains(".padding(.top, ComposerTriggerOutline.outset)"), "en retouche, haut sur haut")
     }
 

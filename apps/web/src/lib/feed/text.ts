@@ -26,6 +26,15 @@ export function wordCountOf(text: string): number {
 
 export const FEED_TEXT_TRUNCATION_LIMIT = 20;
 
+const CAPTION_COLLAPSE_THRESHOLD = 30;
+const CAPTION_COLLAPSED_HEAD = 15;
+
+export function collapseCaption(text: string): { readonly head: string; readonly collapsed: boolean } {
+  const words = text.trim().split(/\s+/).filter(Boolean);
+  if (words.length <= CAPTION_COLLAPSE_THRESHOLD) return { head: text, collapsed: false };
+  return { head: `${words.slice(0, CAPTION_COLLAPSED_HEAD).join(' ')}…`, collapsed: true };
+}
+
 /**
  * `resolveFeedText` — LE SITE UNIQUE qui compose la descente du Prisme
  * (`served()`, `lib/api/prism.ts` — JAMAIS réécrite ici, D-14) avec le

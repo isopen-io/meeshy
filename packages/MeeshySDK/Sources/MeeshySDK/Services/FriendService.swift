@@ -43,6 +43,18 @@ public protocol FriendServiceProviding: Sendable {
         limit: Int
     ) async throws -> PaginatedAPIResponse<[FriendRequest]>
 
+    /// La même lecture, bornée aux demandes entre le lecteur et UNE personne (`peerId`, #19450) : la fiche d'une
+    /// personne n'a plus à parcourir la première page de toutes les demandes pour y chercher la sienne. Une personne
+    /// en relation de blocage rend une page vide.
+    func friendRequests(
+        direction: FriendRequestDirection,
+        status: String?,
+        q: String?,
+        peerId: String?,
+        cursor: String?,
+        limit: Int
+    ) async throws -> PaginatedAPIResponse<[FriendRequest]>
+
     func receivedRequests(offset: Int, limit: Int) async throws -> OffsetPaginatedAPIResponse<[FriendRequest]>
     func sentRequests(offset: Int, limit: Int) async throws -> OffsetPaginatedAPIResponse<[FriendRequest]>
     /// Les DEUX sens et tous les statuts (ou un seul via `status`).
@@ -52,6 +64,10 @@ public protocol FriendServiceProviding: Sendable {
     func respond(requestId: String, accepted: Bool) async throws -> FriendRequest
     func deleteRequest(requestId: String) async throws
     func sendEmailInvitation(email: String) async throws
+
+    /// Pose (`name`) ou vide (`nil`) le nom personnel que le lecteur donne à une personne (#21418).
+    /// Rend le nom que le serveur a retenu, `nil` s'il est vidé.
+    func setContactName(userId: String, name: String?) async throws -> String?
 }
 
 public extension FriendServiceProviding {
@@ -64,6 +80,32 @@ public extension FriendServiceProviding {
             throw MeeshyError.server(statusCode: 501, message: "Ce service ne porte pas la demande d'un cran")
         }
         return try await sendFriendRequest(receiverId: receiverId, message: message)
+    }
+
+    /// PONT des doubles, et d'eux seuls : un conformant qui ne sait pas renommer REFUSE plutôt
+    /// que de faire croire à un nom enregistré. `FriendService` le remplace.
+    func setContactName(userId: String, name: String?) async throws -> String? {
+        throw MeeshyError.server(statusCode: 501, message: "Ce service ne porte pas le nom personnel d'un contact")
+    }
+
+    /// PONT des doubles, et d'eux seuls : un conformant qui ne sait pas filtrer par personne lit la page et la
+    /// borne LOCALEMENT, sans jamais rendre la demande d'un tiers. `FriendService` le remplace par le filtre servi.
+    func friendRequests(
+        direction: FriendRequestDirection,
+        status: String?,
+        q: String?,
+        peerId: String?,
+        cursor: String?,
+        limit: Int
+    ) async throws -> PaginatedAPIResponse<[FriendRequest]> {
+        let page = try await friendRequests(direction: direction, status: status, q: q, cursor: cursor, limit: limit)
+        guard let peerId else { return page }
+        return PaginatedAPIResponse(
+            success: page.success,
+            data: page.data.filter { $0.senderId == peerId || $0.receiverId == peerId },
+            pagination: page.pagination,
+            error: page.error
+        )
     }
 
     /// PONT pour les conformants qui ne savent lire que par décalage — les
@@ -195,6 +237,48 @@ public final class FriendService: FriendServiceProviding, Sendable {
         )
     }
 
+    /// `GET /directory/friend-requests?peerId=` — les demandes entre le lecteur et UNE personne (#19450). Le filtre
+    /// est servi par la passerelle ; un serveur qui ne le connaît pas encore l'ignore, d'où la borne locale qui suit,
+    /// sans laquelle un ancien serveur ferait passer la demande d'un tiers pour celle de cette personne.
+    public func friendRequests(
+        direction: FriendRequestDirection,
+        status: String?,
+        q: String?,
+        peerId: String?,
+        cursor: String?,
+        limit: Int
+    ) async throws -> PaginatedAPIResponse<[FriendRequest]> {
+        guard let peerId, !peerId.isEmpty else {
+            return try await friendRequests(direction: direction, status: status, q: q, cursor: cursor, limit: limit)
+        }
+        var items = [
+            URLQueryItem(name: "direction", value: direction.rawValue),
+            URLQueryItem(name: "limit", value: "\(limit)"),
+            URLQueryItem(name: "peerId", value: peerId)
+        ]
+        if let status, !status.isEmpty {
+            items.append(URLQueryItem(name: "status", value: status))
+        }
+        if let q, !q.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            items.append(URLQueryItem(name: "q", value: q))
+        }
+        if let cursor, !cursor.isEmpty {
+            items.append(URLQueryItem(name: "cursor", value: cursor))
+        }
+        let page: PaginatedAPIResponse<[FriendRequest]> = try await api.request(
+            DirectoryEndpoint.friendRequests,
+            method: "GET",
+            body: nil,
+            queryItems: items
+        )
+        return PaginatedAPIResponse(
+            success: page.success,
+            data: page.data.filter { $0.senderId == peerId || $0.receiverId == peerId },
+            pagination: page.pagination,
+            error: page.error
+        )
+    }
+
     // MARK: - Received Friend Requests
 
     public func receivedRequests(offset: Int = 0, limit: Int = 20) async throws -> OffsetPaginatedAPIResponse<[FriendRequest]> {
@@ -284,11 +368,45 @@ public final class FriendService: FriendServiceProviding, Sendable {
 
     // MARK: - Email Invitation
 
+    /// L'envoi lit le CODE du refus (`USER_ALREADY_EXISTS`, `INVITATION_OPTED_OUT`…) :
+    /// l'écran dit pourquoi l'invitation ne part pas. Voir `EmailInvitationSend`.
     public func sendEmailInvitation(email: String) async throws {
         let body = EmailInvitationRequest(email: email)
         let _: APIResponse<EmailInvitationResponse> = try await api.post(
-            InvitationsEndpoint.email,
+            EmailInvitationSend(),
             body: body
         )
     }
+
+    // MARK: - Nom personnel d'un contact
+
+    /// `PUT /directory/people/{userId}/contact-name` — le corps porte toujours `name`,
+    /// `null` pour vider (#21418).
+    public func setContactName(userId: String, name: String?) async throws -> String? {
+        let response: APIResponse<ContactNameResult> = try await api.put(
+            DirectoryEndpoint.peopleByUserIdContactName(userId: userId),
+            body: ContactNameUpdate(name: name)
+        )
+        return response.data.contactName
+    }
+}
+
+// MARK: - L'envoi d'une invitation par e-mail
+
+/// `POST /invitations/email`, tel que l'écran d'invitation l'appelle.
+///
+/// Ses refus gardent leur code machine (`.structured`) : 400 `VALIDATION_ERROR`,
+/// 409 `USER_ALREADY_EXISTS` ou `INVITATION_OPTED_OUT`. Le 403 `EMAIL_NOT_VERIFIED`
+/// garde son corps comme sur toute route.
+///
+/// Rien ne se rejoue (`.never`). Le 429 tient une heure : le rejouer faisait
+/// attendre jusqu'à une minute avant de dire non. Le 503 d'un service d'e-mail
+/// absent ne revient pas en quatre secondes, et l'envoi n'est pas idempotent.
+///
+/// La liste des invitations envoyées (`GET` sur la même adresse) garde ses
+/// réessais : seul cet envoi passe par ici.
+struct EmailInvitationSend: MeeshyEndpoint {
+    var path: String { InvitationsEndpoint.email.path }
+    var retryPolicy: MeeshyEndpointRetryPolicy { .never }
+    var rejectionPolicy: MeeshyEndpointRejectionPolicy { .structured }
 }

@@ -13,7 +13,6 @@ import {
   pageMediaCount,
   pageWithAddedText,
   pageWithBackgroundFrame,
-  pageWithMediaDuration,
   pageWithSelected,
   pageWithSound,
   pageWithSoundPlane,
@@ -21,7 +20,6 @@ import {
   pageWithText,
   pageWithTextLayer,
   pageWithVisual,
-  pageWithVisualAspectRatio,
   pageWithVisualCaption,
   pageWithVisualFilter,
   pageWithVisualPose,
@@ -323,14 +321,6 @@ export function withVisualUpload(draft: StudioDraft, door: 'visual' | 'overlay',
   return withCurrentPageChange(draft, (page) => pageWithVisualUpload(page, door, upload));
 }
 
-export function withVisualAspectRatio(draft: StudioDraft, door: 'visual' | 'overlay', previewUrl: string, aspectRatio: number): StudioDraft {
-  return withCurrentPageChange(draft, (page) => pageWithVisualAspectRatio(page, door, previewUrl, aspectRatio));
-}
-
-export function withMediaDuration(draft: StudioDraft, door: StudioDoor, previewUrl: string, durationMs: number): StudioDraft {
-  return withCurrentPageChange(draft, (page) => pageWithMediaDuration(page, door, previewUrl, durationMs));
-}
-
 /** LE CADRE du fond de la page COURANTE (#8414) — sans fond, le brouillon
  * reste le MÊME objet (aucun rendu, aucune écriture). */
 export function withBackgroundFrame(draft: StudioDraft, frame: StoryFrame): StudioDraft {
@@ -377,7 +367,7 @@ export function withVisualCaption(draft: StudioDraft, door: 'visual' | 'overlay'
   return withCurrentPageChange(draft, (page) => pageWithVisualCaption(page, door, caption));
 }
 
-export function withVisualPose(draft: StudioDraft, door: 'visual' | 'overlay', pose: StudioPose): StudioDraft {
+export function withVisualPose(draft: StudioDraft, door: 'overlay', pose: StudioPose): StudioDraft {
   return withCurrentPageChange(draft, (page) => pageWithVisualPose(page, door, pose));
 }
 

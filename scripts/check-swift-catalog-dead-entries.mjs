@@ -102,6 +102,15 @@ const KNOWN_LIVE_VIA_OPAQUE_SERVER_URL = new Set([
   // `StaticEndpoint.byFilename`. Appelants réels (parmi d'autres) :
   // `StoryAudioSourceResolver.swift`, `StoryCanvasUIView+Audio.swift`.
   'StaticEndpoint.byFilename',
+  // `GET /api/v1/talkie/:talkieId/audio` : URL SIGNÉE rendue par le serveur
+  // dans le push de suivi (`attachmentUrl` / `audioUrl`, #17165), téléchargée
+  // telle quelle par la NSE (`NotificationService` → `NSEAdtsRemux`) — jamais
+  // reconstruite via `TalkieEndpoint.byTalkieIdAudio`.
+  'TalkieEndpoint.byTalkieIdAudio',
+  // `GET /api/v1/stickers/file/:token` : URL SIGNÉE, courte, rendue par
+  // `GET /stickers/:id` pour CE lecteur (#23143), suivie telle quelle — jamais
+  // reconstruite via `StickersEndpoint.fileByToken` (le jeton porte une MAC).
+  'StickersEndpoint.fileByToken',
 ]);
 
 import { readFileSync, readdirSync, statSync, realpathSync } from 'node:fs';
@@ -564,6 +573,24 @@ const EXCLUDED_DIR_NAMES = new Set(['Tests', 'MeeshyTests', 'MeeshyUIDeviceTests
 // `applyKnownLiveExceptions` la fait rougir (PÉRIMÉE) le jour où son appelant
 // arrive — la déclaration doit alors partir dans le même commit.
 const PENDING_CLIENT_ENTRIES = {
+  // La recherche de GIF (#22996) : la passerelle relaie KLIPY avant l'onglet GIF d'iOS (#22998).
+  'GifsEndpoint.search': { issue: 22998, reason: 'GET /gifs/search — la recherche de l\'onglet GIF du panneau d\'ajout' },
+  'GifsEndpoint.trending': { issue: 22998, reason: 'GET /gifs/trending — les tendances du panneau d\'ajout' },
+  // Ce que le dépôt d'un pack admet (#22860) : l'éditeur de pack du web le lit ; celui d'iOS (#9211) le lira avant
+  // d'offrir de joindre un film ou de déclarer une combinaison.
+  'StickerPacksEndpoint.submissionsRules': { issue: 9211, reason: 'GET /sticker-packs/submissions/rules — films et combinaisons ouverts ou fermés au dépôt, lus par l\'éditeur de pack iOS quand il existera' },
+  // Les entrées d'un lien de communauté (#19429, besoin #19290) : la fiche iOS `Lien-Communaute` les lira.
+  'CommunitiesEndpoint.byIdEntriesStats': { issue: 19429, reason: 'GET /communities/:id/entries/stats — « N entrées par ce lien », « N cette semaine », la série sur 30 jours' },
+  // Routes déjà servies par cette branche (#19375, #19394, chantier #18857), dont l'énumération Swift n'avait pas été régénérée.
+  'RelationsEndpoint.byUserIdBloodBundle': { issue: 20408, reason: 'PUT /relations/:userId/blood-bundle — l\'accord au palier d\'un Sang déjà scellé (carte B, #20362), que l\'écran du Sang iOS appellera' },
+  'RelationsEndpoint.summary': { issue: 19375, reason: 'GET /relations/summary — la rangée « Mes cercles » (iOS)' },
+  'UsersEndpoint.byIdHighlights': { issue: 19394, reason: 'GET /users/:id/highlights — le rail « À la une » de la fiche (iOS)' },
+  'UsersEndpoint.meHighlights': { issue: 19394, reason: 'GET · POST /users/me/highlights — mes albums à la une (iOS)' },
+  'UsersEndpoint.meHighlightsById': { issue: 19394, reason: 'PATCH · DELETE /users/me/highlights/:id (iOS)' },
+  'UsersEndpoint.meHighlightsOrder': { issue: 19394, reason: 'PUT /users/me/highlights/order (iOS)' },
+  // Le profil de la planche (#18857, PR serveur #19316) : le serveur sert avant le tour client iOS.
+  'MeEndpoint.liveActivityTokens': { issue: 19463, reason: 'POST /me/live-activity-tokens — l\'Activité en direct iOS close par la passerelle à la fin du partage' },
+  'InvitationsEndpoint.emailOptOut': { issue: 19321, reason: 'POST /invitations/email/opt-out — la page web de désinscription, pas un écran iOS (#19321)' },
   // La boîte de demandes (#14107, PR #14449) : le serveur sert « Accepter » avant le tour client, qui le portera.
   'ConversationsEndpoint.byIdMessageRequestAccept': { issue: 14107, reason: 'POST /conversations/:id/message-request/accept — le bouton « Accepter » de la boîte de demandes (iOS)' },
   // #11327 (S26) — `/api/v1/lens` : le crédit « Lens par X », le logo du filigrane et le ping d'usage, que la
@@ -583,10 +610,54 @@ const PENDING_CLIENT_ENTRIES = {
   'PublishersEndpoint.me': { issue: 16274, reason: 'GET|PUT /publishers/me — l’espace de l’éditeur connecté' },
   'PublishersEndpoint.admin': { issue: 16274, reason: 'GET|POST /publishers/admin — la liste et la liaison des éditeurs, console web seulement' },
   // Le partage temporaire de position par personne (#16980) : le serveur sert le rattrapage par emprise avant la carte iOS.
-  'RelationsEndpoint.locations': { issue: 16983, reason: 'GET /relations/locations?bbox= — les positions qu’on me partage, lues par la carte iOS' },
+  // La conversation externe (#17117, chantier #17007) : la passerelle ouvre une conversation chiffrée de bout en
+  // bout avec un ami WhatsApp, derrière un drapeau éteint en production ; le lot clients (#17118) l'appellera.
+  'ConversationsEndpoint.external': { issue: 17118, reason: 'POST /conversations/external — ouvrir une conversation avec un ami WhatsApp depuis iOS' },
+  // Le relais de la confirmation d'un appareil par code (#19156, spec 2026-11-17 § 5.2) : la passerelle le sert avant
+  // le SDK et l'app iOS (§ 10, lots 3 et 4), portés par #18906.
+  'E2EeEndpoint.devicesSelfVerifications': { issue: 18906, reason: 'POST|GET /e2ee/devices/self/verifications — déposer et relire les messages de comparaison, appelés par le SDK iOS de la confirmation par code' },
+  'E2EeEndpoint.devicesSelfVerificationsAck': { issue: 18906, reason: 'POST /e2ee/devices/self/verifications/ack — accuser les messages de comparaison lus, même lot iOS' },
+  // Fermer une SÉLECTION de sessions (#21181, chapeau #21178) : la passerelle sert les deux routes avant le lot iOS
+  // (#21185) ; la sélection d'un membre côté équipe vit d'abord à la console web (#21183).
+  'AuthEndpoint.sessionsRevoke': { issue: 21185, reason: 'POST /auth/sessions/revoke — fermer les sessions cochées de son compte (iOS)' },
+  'AdminEndpoint.usersByUserIdSessionsRevoke': { issue: 21183, reason: 'POST /admin/users/:userId/sessions/revoke — « Fermer la sélection » sur les sessions d’un membre (console web d’abord)' },
+  // Le SOS (#14148, SEC-01) et son escalade (#21115, VIE-02) : la passerelle et le web les servent (#21724),
+  // iOS et Android suivent dans leurs propres lots — miroir Swift de `check-ts-catalog-dead-entries.mjs`,
+  // dont seuls sosEnd/sosPosition/sosSettings sont en attente côté TS (le web appelle déjà le déclenchement
+  // et la lecture/accusé des SOS reçus, qu'iOS n'appelle pas encore).
+  'MeEndpoint.sos': { issue: 14148, reason: 'POST /me/sos — déclencher le SOS, avec position et batterie (lot client iOS)' },
+  'MeEndpoint.sosEnd': { issue: 14148, reason: 'POST /me/sos/end — terminer son SOS, avec son code d’annulation (lot client iOS)' },
+  'MeEndpoint.sosPosition': { issue: 14148, reason: 'POST /me/sos/position — la position en direct pendant le SOS (lot client iOS)' },
+  'MeEndpoint.sosSettings': { issue: 21115, reason: 'GET · PUT /me/sos/settings — Proches désignés pour l’escalade et code d’annulation (lot client iOS)' },
+  'RelationsEndpoint.sos': { issue: 14148, reason: 'GET /relations/sos — lire les SOS en cours reçus de ses Sangs (lot client iOS)' },
+  'RelationsEndpoint.byUserIdSosAck': { issue: 14148, reason: 'POST /relations/:userId/sos/ack — accuser un SOS reçu, « Je l’ai vu » ou « J’arrive » (lot client iOS)' },
+  // « Mes contenus » (#19398, passerelle `34ae83d847`, adresses régénérées `9cd01090e5`) : la passerelle sert les
+  // trois comptes avant que les tuiles iOS de la face Actions (#18590, posées sans chiffre) ne les lisent.
+  'UsersEndpoint.meContentsSummary': { issue: 19398, reason: 'GET /users/me/contents/summary — les comptes des tuiles « Mes contenus » de la face Actions (iOS)' },
+  // Vue Amis v3 (#22743) : la passerelle sert la relance d'une demande d'ami avant le geste « Relancer » d'iOS (#22740).
+  'DirectoryEndpoint.friendRequestsByIdRemind': { issue: 22740, reason: 'POST /directory/friend-requests/:id/remind — relancer une demande d’ami envoyée (vue Amis v3, lot client iOS)' },
+  // La norme créateur.pack.sticker (#23999, #24025) : la table d'alias (ancien id de pack -> nouveau) est servie
+  // publiquement (`a58897324`, régénération du miroir Swift après #24026) ; l'étagère iOS la lira au même lot que
+  // les nouveaux packs (milestones 336 et 340, § critère de fin de #23999).
+  'StickerPacksEndpoint.aliases': { issue: 23999, reason: 'GET /sticker-packs/aliases — résout un ancien id de pack vers le nouveau, lu par l’étagère iOS' },
+  // Vérification du numéro par WhatsApp (#24088, lot passerelle seul, miroir Swift de PENDING_CLIENT_ENTRIES de
+  // check-ts-catalog-dead-entries.mjs) : les lots client web/iOS/Android (#24090/#24091/#24092) l'appelleront en
+  // remplacement du SMS payant. Le webhook lui-même n'a jamais d'appelant Meeshy : Meta seul le POSTe.
+  'AuthEndpoint.phoneWhatsappChallenge': { issue: 24088, reason: 'POST /auth/phone/whatsapp-challenge — ouvre le défi, lot client iOS' },
+  'AuthEndpoint.phoneWhatsappChallengeByChallengeId': { issue: 24088, reason: 'GET /auth/phone/whatsapp-challenge/:challengeId — l’état du défi, lot client iOS' },
+  'WebhooksEndpoint.whatsapp': { issue: 24088, reason: 'GET+POST /webhooks/whatsapp — vérification Meta et remise du message, appelé par Meta seul' },
+  // La remise à zéro des limites de débit par l'administration (#24173, `2a19025b46`) : la console web l'appelle
+  // (`apps/web/src/lib/api/admin-rate-limits.ts`), aucun écran iOS ne l'expose — même régime que les entrées
+  // `AdminEndpoint` de la référence et que `AdminEndpoint.usersByUserIdSessionsRevoke` ci-dessus.
+  'AdminEndpoint.rateLimitsReset': { issue: 24173, reason: 'POST /admin/rate-limits/reset — remettre à zéro les limites de toute l’application, console web seulement' },
+  'AdminEndpoint.rateLimitsUsersByUserIdReset': { issue: 24173, reason: 'POST /admin/rate-limits/users/:userId/reset — remettre à zéro les limites d’un compte, console web seulement' },
 };
 
-const BASELINE_DEAD_ENTRIES = 328;
+// 326 -> 325 (#20649) : `MeEndpoint.gamePhotoMomentsPresented` gagne son appelant iOS (l'accusé d'une invitation
+// présentée, `GameService.acknowledgePhotoMomentsPresented`).
+// 324 -> 323 (#22878) : `AttachmentsEndpoint.signedByTokenByWildcard` gagne son appelant iOS
+// (`ComposerFileAddress.signedURLMarker` le dérive, au lieu de dupliquer la route en littéral à la main).
+const BASELINE_DEAD_ENTRIES = 323;
 
 const CATALOG_ENUM_RE = /public enum ([A-Za-z0-9_]+)\s*:\s*MeeshyEndpoint\b/;
 // Une déclaration de cas n'a jamais de point après `case` ; une branche de

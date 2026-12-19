@@ -13,6 +13,18 @@ const esEngagement = {
   'engagement.pill.join': '{streak}, {points}',
   'engagement.post.points.one': 'Esta publicación hizo brotar {count} chispa para ti',
   'engagement.post.points.other': 'Esta publicación hizo brotar {count} chispas para ti',
+  'engagement.card.streak.one': 'día seguido aquí',
+  'engagement.card.streak.other': 'días seguidos aquí',
+  'engagement.card.today': 'Hoy',
+  'engagement.card.total': 'Aquí desde el principio',
+  'engagement.card.open': 'Ver el juego',
+  'engagement.card.hide': 'Ocultar la llama',
+  'engagement.card.title': 'En esta conversación',
+  'engagement.act.easy': 'Acto I',
+  'engagement.act.medium': 'Acto II',
+  'engagement.act.hard': 'Acto III',
+  'engagement.act.gold': 'Acto de oro',
+  'engagement.act.advance': '{act} · {progress} de {target}',
 } as const;
 
 export default esEngagement;

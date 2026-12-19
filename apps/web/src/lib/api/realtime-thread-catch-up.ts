@@ -9,16 +9,17 @@ import type { MessagesInfiniteData } from './messages-pages';
  * 2026-10-04 : « on a parfois la notification, mais pas le message dans le
  * fil ».
  *
- * DEUX TROUS, deux fonctions.
+ * DEUX TROUS, deux remèdes.
  *
- * 1. **La requête en vol écrase le temps réel** (`keepLiveMessageOverFetch`).
- *    `upsertThreadMessage` pose le message dans le cache du fil ; mais si une
- *    requête du fil est en vol à cet instant (ouverture, retour de focus,
- *    reconnexion, page plus ancienne), TanStack remplace le cache par SA
- *    réponse — partie AVANT le message (`infiniteQueryBehavior` capture
- *    `oldPages` au départ). Le message disparaissait jusqu'à la relecture
- *    suivante. Invalider ANNULE la requête en vol (`cancelRefetch`) et en
- *    relance une, qui le contient.
+ * 1. **La requête en vol écrase le temps réel.** `upsertThreadMessage` pose
+ *    le message dans le cache du fil ; mais si une requête du fil est en vol
+ *    à cet instant (ouverture, retour de focus, reconnexion, page plus
+ *    ancienne), TanStack remplace le cache par SA réponse — partie AVANT le
+ *    message (`infiniteQueryBehavior` capture `oldPages` au départ). Le
+ *    message disparaissait jusqu'à la relecture suivante. On relançait la
+ *    requête ; c'est désormais le journal des écritures vives
+ *    (`live-cache-journal.ts`, #18914) qui rejoue l'écriture sur la réponse,
+ *    sans relance ni requête de plus.
  *
  * 2. **`message:new` ne parvient pas** (`catchUpThreadMessage`). Il ne voyage
  *    que dans la room de la conversation ; `conversation:updated` et
@@ -32,7 +33,7 @@ import type { MessagesInfiniteData } from './messages-pages';
  * 3. **La LISTE avait le même trou** (#9637, retour porteur 2026-10-07 : « les
  *    derniers messages reçus disparaissent », web et coque Android). Une
  *    relecture de la liste partie avant le message remettait l'aperçu
- *    précédent sur la ligne (`keepLiveListOverFetch`) ; même remède.
+ *    précédent sur la ligne ; même remède, le journal.
  *
  * 4. **La conversation HORS PAGE** (#10573, `createUnknownRowCatchUp`).
  *    `patchConversation` ne patche qu'une ligne que la liste en cache porte :
@@ -44,9 +45,6 @@ import type { MessagesInfiniteData } from './messages-pages';
  *    Le socket se branche après la première peinture : ce qui est parti entre
  *    la lecture REST et l'entrée dans les rooms ne parvient jamais.
  */
-
-const isFetching = (queryClient: QueryClient, queryKey: readonly unknown[]): boolean =>
-  queryClient.getQueryState(queryKey)?.fetchStatus === 'fetching';
 
 /** Invalider ANNULE la requête en vol (`cancelRefetch`) et en relance une, qui
  * contient ce que le temps réel vient de poser. */
@@ -60,14 +58,6 @@ const relaunchThread = (queryClient: QueryClient, conversationId: string): void 
 /** La LISTE seule (`exact`) : `['conversations']` préfixe aussi la case et la
  * page de chaque fil, qu'une relecture de liste n'a pas à relancer. */
 export const relaunchConversationList = (queryClient: QueryClient): void => relaunch(queryClient, CONVERSATIONS_QUERY_KEY);
-
-export function keepLiveMessageOverFetch(queryClient: QueryClient, conversationId: string): void {
-  if (isFetching(queryClient, messagesQueryKey(conversationId))) relaunchThread(queryClient, conversationId);
-}
-
-export function keepLiveListOverFetch(queryClient: QueryClient): void {
-  if (isFetching(queryClient, CONVERSATIONS_QUERY_KEY)) relaunchConversationList(queryClient);
-}
 
 /** La fenêtre d'une rafale : une salve de `message:new` d'un groupe hors page
  * ne coûte qu'UNE relecture, partie après elle. */
@@ -109,24 +99,117 @@ export function createUnknownRowCatchUp(params: {
   };
 }
 
+/**
+ * LES TROIS FORMES QUE LA FENÊTRE DE PREMIÈRE CONNEXION PEUT AVOIR VIDÉES
+ * (#20421) — la LISTE (long. 1), la FICHE (long. 2) et le fil VIVANT
+ * (long. 3 + `'messages'`).
+ *
+ * **La fiche en était exclue, sur une raison vraie qui répondait à côté** :
+ * « `message:new` ne la nourrit pas ». C'est exact, et ce n'est pas la
+ * question — **huit** écrivains temps réel du cache de détail vivent dans ce
+ * répertoire, tous branchés sur la MÊME connexion dont la première
+ * authentification déclenche ce rattrapage : le RÉGIME de chiffrement
+ * (`realtime-encryption-regime`, `realtime-encryption-changed`, qui invalident
+ * cette clé exacte), les DROITS d'envoi servis (`realtime-participant-rights`,
+ * #20277), le RANG du lecteur (`realtime-viewer-role`), le nom et les réglages
+ * (`realtime-conversation-updated`), `isMember` (`realtime-membership`), le
+ * nombre de membres (`realtime-member-count`) et la disparition de la fiche
+ * entière (`realtime-conversation-gone`).
+ *
+ * Ce que la fenêtre coûtait, au plus cher : une conversation passée en
+ * chiffrement de bout en bout pendant l'intervalle laissait le client sur le
+ * régime CLAIR — la fiche non relue, tenue fraîche par son `staleTime` de 30 s
+ * — et le composeur envoyait en clair dans une conversation chiffrée, ce que la
+ * passerelle REFUSE (fail-closed, #9224).
+ *
+ * **Une FENÊTRE ANCRÉE reste dehors (long. 5), et sa raison n'a pas bougé** :
+ * elle porte le PASSÉ (#7420), que l'intervalle ne peut pas avoir modifié.
+ *
+ * **La longueur 2 affirme qu'aucune AUTRE famille ne vit à cette forme sous
+ * cette racine** — c'est la seconde affirmation d'une énumération, celle que
+ * personne ne relit (leçon 261). Mesurée vraie au jour du lot : les sœurs de la
+ * racine sont `['conversations', id, 'media' | 'members']` (long. 3) et
+ * `['conversations', 'search', q]` (long. 3), et les catégories vivent sur une
+ * racine à elles (`CONVERSATION_CATEGORIES_QUERY_KEY = ['conversation-categories']`).
+ * Un cliquet de source la tient (`socket-missed-catch-up.test.ts`).
+ */
 const isListOrLiveThread = (queryKey: QueryKey): boolean =>
-  queryKey[0] === CONVERSATIONS_QUERY_KEY[0] && (queryKey.length === 1 || (queryKey.length === 3 && queryKey[2] === 'messages'));
+  queryKey[0] === CONVERSATIONS_QUERY_KEY[0]
+  && (queryKey.length === 1 || queryKey.length === 2 || (queryKey.length === 3 && queryKey[2] === 'messages'));
 
 /**
- * Seules les requêtes DÉJÀ SERVIES et au repos sont relues : une requête
- * jamais servie est celle du démarrage à froid, encore en vol, et une relecture
- * en vol (cache restauré) part après la sienne — la relancer doublerait la
- * requête que l'écran vient d'émettre. Ni la case d'une conversation, ni une
- * fenêtre ancrée (#7420, du passé) : `message:new` ne les nourrit pas. Seules
- * les requêtes OBSERVÉES repartent (`refetchType: 'active'` par défaut) ; un
- * fil fermé est seulement marqué périmé.
+ * DÉJÀ SERVIE ET AU REPOS — le seul état où une relecture rattrape quelque
+ * chose, et le seul où elle ne double rien.
+ *
+ * Une requête jamais servie est celle du démarrage à froid : elle partira
+ * APRÈS l'entrée dans les rooms et couvrira donc la fenêtre entière. Une
+ * requête en vol (cache restauré, relecture déjà lancée) la couvre de même,
+ * puisque sa réponse est postérieure à son départ. Dans les deux cas la
+ * relancer coûterait une requête de plus sur le chemin de la première
+ * peinture, sans rien apprendre.
  */
-export function catchUpFirstAuthentication(queryClient: QueryClient): void {
+const servedAndAtRest = (query: { readonly state: { readonly dataUpdatedAt: number; readonly fetchStatus: string } }): boolean =>
+  query.state.dataUpdatedAt > 0 && query.state.fetchStatus !== 'fetching';
+
+/**
+ * LE RATTRAPAGE DE LA PREMIÈRE CONNEXION (#10573, #18573) — le socket se
+ * branche après la première peinture, et ce qui est parti entre la lecture REST
+ * et l'entrée dans les rooms n'a atteint aucun gestionnaire.
+ *
+ * Deux portées, parce que les familles ne se ressemblent pas :
+ *
+ * - les CONVERSATIONS, dont la liste, la FICHE et le fil VIVANT sont relus —
+ *   une fenêtre ancrée reste dehors (#7420 : elle porte le passé). La fiche a
+ *   été exclue jusqu'à #20421 sur une raison vraie qui répondait à côté ;
+ *   le discriminant et les huit familles qui la nourrissent sont écrits à
+ *   `isListOrLiveThread` ;
+ * - les familles que l'appelant NOMME (`CATCH_UP_FAMILIES`, `socket.ts`) : la
+ *   cloche, les demandes d'amitié, les messages favoris, le profil du lecteur,
+ *   le fil social, le rail des stories, les humeurs et les catégories. Ce sont
+ *   les MÊMES que la branche de reconnexion, et c'est le point du lot — la
+ *   fenêtre est la même, donc la liste aussi. Seul le PRÉDICAT les sépare.
+ *
+ * **CETTE PHRASE A ÉTÉ FAUSSE DEUX LOTS DURANT** (#20336, cycle 217). Elle
+ * affirmait déjà « ce sont les MÊMES », et #18641 puis #18914 ont ajouté quatre
+ * familles à la seule branche de reconnexion sans qu'elle cesse d'être écrite
+ * ici. **Une affirmation d'identité entre deux branches ne se maintient pas
+ * toute seule** : ce qui la tient est que l'appelant n'ait qu'UNE liste à
+ * passer aux deux, et que la portée (`exact`) voyage AVEC la clé plutôt que
+ * d'être retapée au site. Chaque famille porte donc sa portée, et aucune
+ * branche ne la décide.
+ *
+ * Dans les deux cas, seules les requêtes DÉJÀ SERVIES et au repos repartent
+ * (`servedAndAtRest`), et seules les requêtes OBSERVÉES sont re-jouées
+ * (`refetchType: 'active'` par défaut) ; une famille dont aucun écran n'est
+ * ouvert est seulement marquée périmée.
+ *
+ * **CE QUE L'ÉLARGISSEMENT COÛTE, exactement** : une famille jamais servie ou
+ * encore en vol ne coûte RIEN. Mais le cache de requêtes est PERSISTÉ
+ * (`dehydrate`/`hydrate`, `query-client.ts` — seules les clés souveraines,
+ * `admin` et hors-disque en sortent), donc au démarrage à froid une famille
+ * RESTAURÉE est servie et au repos : elle repart, si un écran l'observe. C'est
+ * le prix de la justesse, et c'est le MÊME que les cinq familles personnelles
+ * paient déjà — pas une gratuité. Dire « gratuit » serait faux là où ce lot
+ * agit le plus : sur un cache restauré, qui est précisément le cas où la
+ * fenêtre a emporté quelque chose.
+ */
+export type CatchUpFamilyScope = {
+  readonly queryKey: readonly unknown[];
+  /** REQUIS : la portée voyage avec la clé, jamais avec la branche (`socket.ts`). */
+  readonly exact: boolean;
+};
+
+export function catchUpFirstAuthentication(
+  queryClient: QueryClient,
+  families: readonly CatchUpFamilyScope[],
+): void {
   void queryClient.invalidateQueries({
     queryKey: CONVERSATIONS_QUERY_KEY,
-    predicate: (query) =>
-      query.state.dataUpdatedAt > 0 && query.state.fetchStatus !== 'fetching' && isListOrLiveThread(query.queryKey),
+    predicate: (query) => servedAndAtRest(query) && isListOrLiveThread(query.queryKey),
   });
+  for (const { queryKey, exact } of families) {
+    void queryClient.invalidateQueries({ queryKey, exact, predicate: servedAndAtRest });
+  }
 }
 
 export function catchUpThreadMessage(

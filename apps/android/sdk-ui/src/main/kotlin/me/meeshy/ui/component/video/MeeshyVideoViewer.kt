@@ -1,78 +1,95 @@
 package me.meeshy.ui.component.video
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalDensity
-import kotlinx.coroutines.launch
-import me.meeshy.sdk.model.fullscreen.FullscreenVideoGestures
-import me.meeshy.sdk.model.fullscreen.SwipeDownOutcome
-import me.meeshy.ui.component.viewer.ImageViewerMoreMenu
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.window.SecureFlagPolicy
-import kotlinx.coroutines.delay
+import me.meeshy.sdk.model.fullscreen.AudioFullscreenOffer
+import me.meeshy.sdk.model.fullscreen.FullscreenChromeState
+import me.meeshy.sdk.model.fullscreen.FullscreenOverlay
+import me.meeshy.sdk.model.fullscreen.MediaGalleryAction
+import me.meeshy.sdk.model.fullscreen.MediaGalleryActions
+import me.meeshy.sdk.model.fullscreen.FullscreenVideoGestures
+import me.meeshy.sdk.model.fullscreen.VideoStageLaw
 import me.meeshy.sdk.model.playback.PipAspect
 import me.meeshy.sdk.model.playback.VideoPresentation
 import me.meeshy.ui.R
+import me.meeshy.ui.component.chrome.FullscreenTopBar
+import me.meeshy.ui.component.fullscreen.FullscreenChromeButton
+import me.meeshy.ui.component.fullscreen.FullscreenChromeDimens
+import me.meeshy.ui.component.fullscreen.FullscreenChromeVisibility
+import me.meeshy.ui.component.fullscreen.FullscreenScrims
+import me.meeshy.ui.component.kernel.LocalKernelKeep
+import me.meeshy.ui.component.kernel.kernelKeepOffered
+import me.meeshy.ui.component.viewer.ImageViewerActionRail
+import me.meeshy.ui.component.viewer.ImageViewerActions
 import me.meeshy.ui.component.viewer.ImageViewerExit
+import me.meeshy.ui.component.viewer.ImageViewerReactionStrip
+import me.meeshy.ui.component.viewer.ImageViewerMenuHost
+import me.meeshy.ui.component.viewer.ImageViewerMoreButton
+import me.meeshy.ui.component.viewer.ViewerWindowCoversBars
+import me.meeshy.ui.component.viewer.asExit
+import me.meeshy.ui.component.viewer.asMenuAction
+import me.meeshy.ui.component.viewer.rememberImageViewerMenu
+import me.meeshy.ui.component.viewer.ViewerDialog
+import me.meeshy.ui.component.viewer.ViewerExitNotice
+import me.meeshy.ui.component.viewer.ViewerExitNoticeCapsule
 import me.meeshy.ui.component.viewer.viewerDialogProperties
-import androidx.compose.ui.platform.testTag
+import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.icons.MeeshyIcons
+import me.meeshy.ui.motion.meeshyReducedFadeIn
+import me.meeshy.ui.motion.meeshyReducedFadeOut
+import me.meeshy.ui.theme.MeeshyMediaChromeColors
 import me.meeshy.ui.theme.MeeshySpacing
 
 /**
  * Le lecteur vidéo plein écran de Meeshy : une vidéo se regarde ICI, pas dans l'application système. Il joue
- * [mediaUrl] (par le cache disque de [ReelVideoSurface]), son audible, en entier dans l'écran. Un toucher met en
- * pause / reprend ; la barre de progression et la croix s'effacent après quelques secondes de lecture. Avec [secure], la fenêtre est exclue des captures (FLAG_SECURE) et le média ne passe pas par le cache disque. Un autre son
- * (vocal, appel) qui prend le focus met la lecture en pause, comme partout ailleurs.
+ * [mediaUrl] (par le cache disque de [ReelVideoSurface]), son audible, en entier dans l'écran. Avec [secure], la fenêtre
+ * est exclue des captures (FLAG_SECURE) et le média ne passe pas par le cache disque. Un autre son (vocal, appel) qui
+ * prend le focus met la lecture en pause, comme partout ailleurs.
+ *
+ * Le bouton lecture/pause est au centre, cerclé de l'avancement, le pourcentage à midi ; il s'efface une seconde après
+ * le début de la lecture. Un toucher sur l'image montre ou cache les commandes, deux touchers sur un bord sautent de dix
+ * secondes ([MediaStageSeek]). La piste du bas se glisse au doigt ([VideoScrubTrack]) ; les commandes s'effacent après
+ * trois secondes de lecture ([VideoStageChromeAutoHide]) — jamais pendant un glissement, tant que la vidéo charge, ni sous
+ * un lecteur d'écran.
  *
  * Un glissement vers le bas au-delà du seuil de [FullscreenVideoGestures] ferme la vidéo, comme la visionneuse d'images ;
  * en deçà, elle revient en ressort. Le menu ⋯ porte les [exits] que l'hôte lui confie (Enregistrer, Partager —
  * #13915) et lui rend celle qu'on touche ; sans sortie, pas de menu.
  *
+ * Le bouton du son, en haut, coupe et rend le son de la vidéo ; coupé, il s'annonce « sélectionné ». Au bout, la vidéo
+ * s'arrête au début, en pause, commandes montrées : elle ne reboucle pas. [isBusy] : une sortie est en cours, le menu ⋯
+ * le montre ; son résultat ([notice]) se dit dans une capsule sous ce menu, chrome effacé ou non.
+ *
  * Le Picture-in-Picture (iOS `MeeshyVideoPlayer` plein écran, #13814) : quitter l'application pendant la lecture, ou
  * toucher le bouton PiP, fait continuer la vidéo seule dans la fenêtre flottante, sans contrôles ; fermer la fenêtre la
  * met en pause. Une vidéo [secure] (protégée) n'a ni bouton ni fenêtre.
+ *
+ * [actions] (#22125, iOS : la page vidéo de `ConversationMediaGalleryView`) : la colonne de la photo — Réagir, Répondre,
+ * Enregistrer, Transférer, Imager ([MediaGalleryActions.rail]) — posée au-dessus de la piste ; Répondre et Imager
+ * referment la vidéo pour laisser voir la conversation, Réagir ouvre la rangée d'émojis sur place. `null` : aucune colonne.
+ * Le menu ⋯ y ajoute « Ajouter au Kernel » (#24445) quand l'hôte a l'adresse en clair de la vidéo, qu'elle n'est pas
+ * protégée et que le Kernel est là ; le toucher remet la garde à l'application et referme la vidéo.
  */
 @Composable
 public fun MeeshyVideoViewer(
@@ -81,166 +98,168 @@ public fun MeeshyVideoViewer(
     secure: Boolean = false,
     exits: List<ImageViewerExit> = emptyList(),
     onExit: (ImageViewerExit) -> Unit = {},
+    isBusy: Boolean = false,
+    notice: ViewerExitNotice? = null,
+    actions: ImageViewerActions? = null,
 ) {
-    Dialog(
+    ViewerDialog(
         onDismissRequest = onDismiss,
         properties = viewerDialogProperties(secure),
     ) {
-        var handle by remember { mutableStateOf<ReelPlayerHandle?>(null) }
-        var paused by remember { mutableStateOf(false) }
-        var controlsShown by remember { mutableStateOf(true) }
-        var progress by remember { mutableFloatStateOf(0f) }
-        val toggleTouch = remember { MutableInteractionSource() }
+        ViewerWindowCoversBars()
+        val stage = rememberVideoStageState()
+        val menu = rememberImageViewerMenu()
+        var chrome by remember { mutableStateOf(FullscreenChromeState.Initial) }
         val pip = rememberVideoPictureInPicture(
             presentation = VideoPresentation.FULLSCREEN,
             isProtected = secure,
-            player = handle,
+            player = stage.handle,
             fallback = PipAspect.LANDSCAPE,
             onWindowClosed = {
-                paused = true
-                controlsShown = true
+                stage.paused = true
+                chrome = chrome.revealing()
             },
         )
-        val chromeShown = controlsShown && !pip.inPip
+        val dragging by remember(stage) { derivedStateOf { VideoStageLaw.isDragging(stage.dragY.value) } }
+        val chromeShown = VideoStageLaw.chromeShown(chrome.showsChrome, pip.inPip, dragging)
         val density = LocalDensity.current
-        val scope = rememberCoroutineScope()
-        val dragY = remember { Animatable(0f) }
-        val latestDismiss by rememberUpdatedState(onDismiss)
+        val leave: () -> Unit = this::dismiss
         val dismissDistancePx = with(density) { FullscreenVideoGestures.DISMISS_DISTANCE.dp.toPx() }
+        val haptics = rememberMeeshyHaptics()
+        val offer = actions?.offer(VIDEO_PAGE) ?: AudioFullscreenOffer.None
+        val canSave = ImageViewerExit.Save in exits
+        val kernelKeep = LocalKernelKeep.current
+        val kernelOffered = kernelKeepOffered()
+        val keepRequest = actions?.takeIf { kernelOffered && !secure }?.kernelKeepRequest(VIDEO_PAGE)
+        val railActions = if (actions == null) emptyList() else MediaGalleryActions.rail(offer, canSave = canSave)
+        val menuEntries = if (actions == null) {
+            exits.map { it.asMenuAction() }
+        } else {
+            MediaGalleryActions.menu(offer, canSave = canSave, canShare = ImageViewerExit.Share in exits, canKeep = keepRequest != null)
+        }
+        val reactionsOpen = chrome.isOpen(FullscreenOverlay.Reactions) && offer.react
+        fun runAction(action: MediaGalleryAction) {
+            when (action) {
+                MediaGalleryAction.REACT -> {
+                    haptics.light()
+                    chrome = chrome.toggling(FullscreenOverlay.Reactions)
+                }
+                MediaGalleryAction.REPLY -> actions?.let { host ->
+                    haptics.light()
+                    host.reply(VIDEO_PAGE)
+                    leave()
+                }
+                MediaGalleryAction.FORWARD -> actions?.forward(VIDEO_PAGE)
+                MediaGalleryAction.IMAGER -> actions?.let { host ->
+                    host.imager(VIDEO_PAGE)
+                    leave()
+                }
+                MediaGalleryAction.SAVE, MediaGalleryAction.SHARE -> action.asExit()?.let(onExit)
+                // #24445 — la feuille du Kernel se présente sous la vidéo : celle-ci se referme pour la laisser voir.
+                MediaGalleryAction.KEEP_IN_KERNEL -> keepRequest?.let { request ->
+                    kernelKeep.keep(listOf(request))
+                    leave()
+                }
+            }
+        }
 
-        LaunchedEffect(handle) {
-            val live = handle ?: return@LaunchedEffect
-            while (true) {
-                val duration = live.durationMs()
-                progress = if (duration > 0) (live.positionMs().toFloat() / duration).coerceIn(0f, 1f) else 0f
-                delay(PROGRESS_TICK_MILLIS)
-            }
-        }
-        LaunchedEffect(controlsShown, paused) {
-            if (controlsShown && !paused) {
-                delay(CONTROLS_HIDE_MILLIS)
-                controlsShown = false
-            }
-        }
-        DisposableEffect(Unit) { onDispose { handle = null } }
+        VideoStageChromeAutoHide(state = stage, chrome = chrome, onAutoHide = { chrome = chrome.autoHiding() }, isActive = !pip.inPip)
 
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .drawBehind { drawRect(Color.Black.copy(alpha = 1f - STAGE_FADE_ON_DRAG * (dragY.value / dismissDistancePx).coerceIn(0f, 1f))) }
-                .testTag(VIDEO_VIEWER_STAGE_TAG)
-                .pointerInput(Unit) {
-                    var travel = 0f
-                    detectVerticalDragGestures(
-                        onDragStart = { travel = 0f },
-                        onVerticalDrag = { change, dy ->
-                            travel = FullscreenVideoGestures.dragOffset(travel + dy)
-                            val follow = travel
-                            scope.launch { dragY.snapTo(follow) }
-                            change.consume()
-                        },
-                        onDragEnd = {
-                            val travelDp = with(density) { travel.toDp().value }
-                            when (FullscreenVideoGestures.swipeDownEnded(travelDp, isPlaying = false, pipActive = false)) {
-                                is SwipeDownOutcome.Dismiss -> latestDismiss()
-                                SwipeDownOutcome.SnapBack -> scope.launch { dragY.animateTo(0f, spring()) }
-                            }
-                        },
-                        onDragCancel = { scope.launch { dragY.animateTo(0f, spring()) } },
-                    )
-                }
-                .clickable(interactionSource = toggleTouch, indication = null, role = Role.Button) {
-                    paused = !paused
-                    controlsShown = true
+                .drawBehind {
+                    val fade = STAGE_FADE_ON_DRAG * VideoStageLaw.dragFraction(stage.dragY.value, dismissDistancePx)
+                    drawRect(MeeshyMediaChromeColors.MediaBackdrop.copy(alpha = 1f - fade))
                 },
             contentAlignment = Alignment.Center,
         ) {
-            ReelVideoSurface(
+            VideoViewerStage(
+                state = stage,
                 mediaUrl = mediaUrl,
-                isActive = true,
-                rewindWhenInactive = false,
-                modifier = Modifier.fillMaxSize().graphicsLayer { translationY = dragY.value },
-                muted = false,
-                paused = paused,
-                fit = true,
-                onPlayer = { handle = it },
-                onAudioFocusLost = { paused = true; controlsShown = true },
-                cached = !secure,
+                onTapMedia = { chrome = chrome.tappingMedia() },
+                onControlsWanted = { chrome = chrome.revealing() },
+                onDismiss = leave,
+                secure = secure,
+                showsCenter = !pip.inPip,
             )
-            AnimatedVisibility(visible = paused && !pip.inPip, enter = fadeIn(), exit = fadeOut()) {
-                Icon(
-                    MeeshyIcons.PlayCircleFilled,
-                    contentDescription = stringResource(R.string.fullscreen_play),
-                    tint = Color.White,
-                    modifier = Modifier.size(72.dp),
-                )
-            }
-            AnimatedVisibility(
+            FullscreenScrims(
+                topInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding(),
+                chromeVisible = chromeShown,
+            )
+            FullscreenChromeVisibility(
                 visible = chromeShown,
-                modifier = Modifier.align(Alignment.TopStart),
-                enter = fadeIn(),
-                exit = fadeOut(),
+                onReveal = { chrome = chrome.revealing() },
+                modifier = Modifier.fillMaxSize(),
             ) {
-                IconButton(
-                    onClick = onDismiss,
-                    modifier = Modifier
-                        .statusBarsPadding()
-                        .padding(MeeshySpacing.sm)
-                        .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.4f)),
-                ) {
-                    Icon(MeeshyIcons.Close, contentDescription = stringResource(R.string.fullscreen_close), tint = Color.White)
-                }
-            }
-            AnimatedVisibility(
-                visible = chromeShown && (pip.offersButton || exits.isNotEmpty()),
-                modifier = Modifier.align(Alignment.TopEnd),
-                enter = fadeIn(),
-                exit = fadeOut(),
-            ) {
-                Row(
-                    modifier = Modifier.statusBarsPadding().padding(MeeshySpacing.sm),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.sm),
-                ) {
-                    if (pip.offersButton) {
-                        IconButton(
-                            onClick = pip.enter,
-                            modifier = Modifier.clip(CircleShape).background(Color.Black.copy(alpha = 0.4f)),
-                        ) {
-                            Icon(
-                                MeeshyIcons.PictureInPicture,
-                                contentDescription = stringResource(R.string.media_video_pip_enter),
-                                tint = Color.White,
+                FullscreenTopBar(
+                    onClose = leave,
+                    modifier = Modifier.align(Alignment.TopCenter),
+                    trailing = {
+                        VideoStageSoundButton(stage)
+                        if (pip.offersButton) {
+                            FullscreenChromeButton(
+                                icon = MeeshyIcons.PictureInPicture,
+                                label = stringResource(R.string.media_video_pip_enter),
+                                onClick = pip.enter,
                             )
                         }
+                        if (menuEntries.isNotEmpty()) ImageViewerMoreButton(menu = menu, isBusy = isBusy)
+                    },
+                )
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .navigationBarsPadding(),
+                    horizontalAlignment = Alignment.End,
+                ) {
+                    AnimatedVisibility(visible = !reactionsOpen, enter = meeshyReducedFadeIn(), exit = meeshyReducedFadeOut()) {
+                        ImageViewerActionRail(
+                            actions = railActions,
+                            reactionsOpen = reactionsOpen,
+                            isBusy = isBusy,
+                            onAction = ::runAction,
+                            modifier = Modifier.padding(end = FullscreenChromeDimens.edgeInset),
+                        )
                     }
-                    if (exits.isNotEmpty()) ImageViewerMoreMenu(exits = exits, isBusy = false, onExit = onExit)
-                }
-            }
-            AnimatedVisibility(
-                visible = chromeShown,
-                modifier = Modifier.align(Alignment.BottomCenter),
-                enter = fadeIn(),
-                exit = fadeOut(),
-            ) {
-                Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(MeeshySpacing.lg)) {
-                    LinearProgressIndicator(
-                        progress = { progress },
-                        color = Color.White,
-                        trackColor = Color.White.copy(alpha = 0.3f),
-                        modifier = Modifier.fillMaxWidth().padding(vertical = MeeshySpacing.sm),
+                    VideoStageTrack(
+                        state = stage,
+                        modifier = Modifier.padding(horizontal = MeeshySpacing.lg, vertical = MeeshySpacing.md),
                     )
                 }
             }
+            if (actions != null && !pip.inPip) {
+                ImageViewerReactionStrip(
+                    visible = reactionsOpen && !dragging,
+                    quickEmojis = actions.quickReactions(),
+                    ownReactions = actions.ownReactions(VIDEO_PAGE),
+                    onReact = { emoji ->
+                        actions.react(VIDEO_PAGE, emoji)
+                        haptics.success()
+                        chrome = chrome.closingOverlay()
+                    },
+                )
+            }
+            if (!pip.inPip) {
+                ViewerExitNoticeCapsule(
+                    notice = notice,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .statusBarsPadding()
+                        .padding(
+                            top = FullscreenChromeDimens.topInset + FullscreenChromeDimens.tapTarget + MeeshySpacing.sm,
+                            end = FullscreenChromeDimens.edgeInset,
+                        ),
+                )
+            }
+            ImageViewerMenuHost(menu = menu, entries = menuEntries, onSelect = ::runAction)
         }
     }
 }
 
-/** La scène de la vidéo plein écran, où se lisent le toucher et le glissement vers le bas. */
-public const val VIDEO_VIEWER_STAGE_TAG: String = "meeshy.video.viewer.stage"
+/** La vidéo plein écran est une page seule : ses actions visent la page 0 de son hôte. */
+private const val VIDEO_PAGE = 0
 
 /** How much of the black stage fades while a swipe down follows the finger (as the image viewer). */
 private const val STAGE_FADE_ON_DRAG = 0.6f
-private const val PROGRESS_TICK_MILLIS = 250L
-private const val CONTROLS_HIDE_MILLIS = 3_000L

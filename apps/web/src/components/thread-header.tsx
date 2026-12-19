@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react';
+import { lazy, Suspense, useEffect, useState, useSyncExternalStore } from 'react';
 import { useStore } from 'zustand/react';
 
 import type { ConversationReadingMode } from '@meeshy/shared/types/reading-modes';
@@ -9,21 +9,33 @@ import { AvatarMenuTrigger } from './avatar-menu';
 import { PersonName } from './person-name';
 import { ChromeActionDisc, CHROME_ACTION_HIT_CLASS } from './chrome-action';
 import { Glyph } from './glyph';
-import { ReadingModeChip } from './reading-mode-chip';
 import { ThreadCallButton } from './thread-call-button';
+import { ThreadFallLine } from './thread-fall-line';
+import { ThreadInactivityLine } from './thread-inactivity-line';
+import { ThreadLocalTimeLine } from './thread-local-time-line';
+import { ThreadPhoneCallLine } from './thread-phone-call-line';
 import { ThreadShareButton } from './thread-share-button';
+import { ThreadSleepLine } from './thread-sleep-line';
+import { ThreadMotionLine } from './thread-motion-line';
+import { ThreadDistanceLine } from './thread-distance-line';
+import { ThreadUnwellLine } from './thread-unwell-line';
+import { ThreadCallAvailabilityLine } from './thread-call-availability-line';
+import { ThreadStepsLine } from './thread-steps-line';
 import { UnreadBadge } from './unread-badge';
 import { useListeningBand } from '@/lib/now-playing/listening-band';
+import { useBatteryBadge } from '@/lib/battery/use-battery';
+import { usePhoneUnreachableBadge } from '@/lib/phone-reachability/use-phone-reachability';
 import type { ListConversation } from '@/lib/api/list-preview';
 import type { Conversation } from '@/lib/api/types';
 import type { MenuRow } from '@/lib/reading-mode/catalog';
-import { apiConfig } from '@/lib/api/config';
+import { callStore, liveCallIn } from '@/lib/calls/call-store';
 import { sessionStore } from '@/lib/api/session';
 import { callsAvailable } from '@/lib/calls/calls-availability';
 import { avatarOf, initialsOf, peerOf, presenceKeyOf } from '@/lib/view/conversation';
 import { usePresencesOf } from '@/lib/view/use-presence';
 import { servedRingOf, useRingDesign } from '@/lib/profile-decor/author-ring';
 import { avatarMenuEntries } from '@/lib/view/avatar-menu';
+import { useLayerPresence } from '@/lib/view/dialog-exit';
 import type { ActiveMember } from '@/lib/view/top-active-members';
 import type { StoryRingOf } from '@/lib/view/use-author-story-rings';
 import { Link } from '@/routes/route-table';
@@ -39,15 +51,26 @@ import { useServedGlobalRole } from '@/lib/view/use-admin-access';
 import { translateNotificationRow } from '@/lib/i18n-notification-row-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { EngagementPill } from './engagement-pill';
+import { ThreadHeaderTags } from './thread-header-tags';
 import { GlyphSvg } from './glyph';
 import { MEDIA_GLYPHS } from './glyphs-media';
 import { HeaderFlame } from './header-flame';
 import { ThreadSearchPanel } from './thread-search-panel';
 import { apiDeps } from '@/lib/api/deps';
+import { reactionOf } from '@/lib/api/preferences';
 import { useThreadSearch } from '@/lib/view/use-thread-search';
 import { searchLandingMode } from '@/lib/view/thread-search';
 import { useThreadSearchDoor } from '@/lib/view/thread-search-door';
 import { useOptionalRoute } from '@/lib/router';
+import { accentPaletteOf } from '@/lib/accent';
+import { headerTalkieChrome, talkieLevelMeters, threadHeaderTalkiePeer, type TalkieHeaderDelivery, type TalkieHeaderVoice } from '@/lib/talkie/talkie-header-law';
+
+const ThreadHeaderTalkie = lazy(() => import('./thread-header-talkie').then((m) => ({ default: m.ThreadHeaderTalkie })));
+const ThreadHeaderBring = lazy(() => import('./thread-header-bring').then((m) => ({ default: m.ThreadHeaderBring })));
+const TalkieHeaderBand = lazy(() => import('./thread-header-talkie').then((m) => ({ default: m.TalkieHeaderBand })));
+
+type HeaderTalkieLive = { readonly voice: TalkieHeaderVoice; readonly delivery: TalkieHeaderDelivery };
+const TALKIE_AT_REST: HeaderTalkieLive = { voice: 'none', delivery: 'live' };
 
 /**
  * L'EN-TÊTE DU FIL — extrait de `routes/thread.tsx` (revue #5814, défaut
@@ -72,17 +95,16 @@ export function ThreadHeader({
   expanded,
   onToggleExpanded,
   onOpenDetails,
-  currentRowTitle,
-  isAuto,
   readingMenuRows,
   onSelectReadingMode,
-  onResetReadingModeToAuto,
   preview = false,
   flameDismissed = false,
   onDismissFlame,
   flameReplay = 0,
   onJumpToMessage,
+  composing = false,
 }: {
+  readonly composing?: boolean;
   /**
    * LE SAUT AU MESSAGE TROUVÉ PAR LA RECHERCHE — `jump.requestJump` du fil
    * (`useThreadJump`), le même que celui des détails : le message est amené au
@@ -136,11 +158,10 @@ export function ThreadHeader({
    * dans les deux cas — le menu d'avatar (#7828). Absent, rien ne les promet.
    */
   readonly onOpenDetails?: (() => void) | undefined;
-  readonly currentRowTitle: string;
-  readonly isAuto: boolean;
+  /** Les modes du fil : la recherche y lit le mode courant pour savoir où atterrir. Le CHOIX du mode, lui, n'est plus
+   * dans l'en-tête : il se règle avec le fond, dans « Fond et couleur » (#24154). */
   readonly readingMenuRows: readonly MenuRow[];
   readonly onSelectReadingMode: (mode: ConversationReadingMode) => void;
-  readonly onResetReadingModeToAuto: () => void;
 }) {
   /* DÉRIVÉ ICI, comme la présence du pair plus bas (#6975) : cette
      coquille ne porte aucune RÈGLE, mais elle descend déjà les deux lois de
@@ -168,6 +189,8 @@ export function ThreadHeader({
   const peerMoodPostId = useAuthorMoodPostId(peerKey);
   /* … et ce qu'il écoute ou regarde, au détail que son cercle ouvre (#16729). */
   const peerListening = useListeningBand(group ? undefined : peerKey, currentInterfaceLanguage());
+  const peerBattery = useBatteryBadge(group ? undefined : peerKey, currentInterfaceLanguage());
+  const peerUnreachable = usePhoneUnreachableBadge(group ? undefined : peerKey, currentInterfaceLanguage());
   /* « N (M) 🔥 » (#8906) — ce que cette conversation a rapporté au lecteur ;
      dans la grappe d'actions repliée, sous le titre déplié. */
   const engagement = useConversationEngagement(conversation);
@@ -226,6 +249,15 @@ export function ThreadHeader({
      flamme du jour, les plus actifs), sans plus rien retirer. */
   const wide = useSyncExternalStore(subscribeWide, isWide, () => false);
   const besideIdentity = preview || wide || focus;
+  const reaction = reactionOf(conversation);
+  const [reopened, setReopened] = useState(false);
+  const [leftCompact, setLeftCompact] = useState(false);
+  const compact = composing && !preview && !reopened;
+  useEffect(() => {
+    if (compact) setLeftCompact(true);
+    if (!composing) setReopened(false);
+  }, [compact, composing]);
+  const returning = !compact && leftCompact;
   /* L'AVATAR OUVRE LA FICHE (#10300) : le profil du pair en direct, les
      détails partout ailleurs ; un visiteur sans compte garde la bascule. Quand
      l'avatar ouvre quelque chose, la bascule de l'en-tête passe à sa BANDE —
@@ -239,7 +271,7 @@ export function ThreadHeader({
   const bandToggles = avatarDoor.kind !== 'toggle' && !preview;
   const peerSignals = group
     ? {}
-    : { presence: peerPresence, here: peerHere, hereActive: peerActive, hereFocused: peerFocused, ...(peerContour === null ? {} : { ring: peerContour }), ...(peerMood === undefined ? {} : { mood: peerMood, ...(peerMoodPostId === undefined ? {} : { moodPostId: peerMoodPostId }) }), ...(peerListening === undefined ? {} : { listening: peerListening }) };
+    : { presence: peerPresence, here: peerHere, hereActive: peerActive, hereFocused: peerFocused, ...(peerContour === null ? {} : { ring: peerContour }), ...(peerMood === undefined ? {} : { mood: peerMood, ...(peerMoodPostId === undefined ? {} : { moodPostId: peerMoodPostId }) }), ...(peerListening === undefined ? {} : { listening: peerListening }), ...(peerBattery === undefined ? {} : { battery: peerBattery }), ...(peerUnreachable === undefined ? {} : { unreachable: peerUnreachable }) };
   const interfaceLanguage = currentInterfaceLanguage();
   const toggleLabel = translate(interfaceLanguage, expanded ? 'thread.header.collapse' : 'thread.header.expand');
   /* LA RECHERCHE DANS LA CONVERSATION — la loupe était un bouton SANS
@@ -248,8 +280,21 @@ export function ThreadHeader({
      vit ICI parce que la loupe et le panneau sont tous deux dans cette bande ;
      le fil n'en reçoit que le saut final. */
   const search = useThreadSearch({ conversationId: conversation.id, deps: apiDeps });
+  const searchLayer = useLayerPresence(search.open && !preview ? true : null);
   const route = useOptionalRoute();
   useThreadSearchDoor({ search: route?.search, openSearch: search.openSearch });
+  /* LE TALKIE D'UN DIRECT (#17338, iOS #17337) — à gauche de l'appel, dès
+     Proche, jamais chiffré ni en aperçu. Une voix qui part ou arrive prend
+     toute la barre : le reste s'efface sans libérer sa place, et le pointeur
+     qui tient le bouton reste dessous. */
+  /* PENDANT UN APPEL ICI (#24155), l'en-tête ne garde que retour, recherche et avatar : ni appel, ni Bring, ni
+     talkie. La pastille flottante de l'appel reste le chemin de retour ; un appel tenu AILLEURS ne retire rien. */
+  const callHere = useStore(callStore, (state) => liveCallIn(state, conversation.id) !== null);
+  const talkiePeer = callHere ? null : threadHeaderTalkiePeer({ group, preview, guest: sessionIsGuest, encryptionMode: conversation.encryptionMode, peerId: peerKey });
+  const [talkieLive, setTalkieLive] = useState<HeaderTalkieLive>(TALKIE_AT_REST);
+  const bringPeer = group || preview || sessionIsGuest || callHere ? null : (peerKey ?? null);
+  const talkieSpans = talkiePeer !== null && headerTalkieChrome(talkieLive.voice).talkieSpansBar;
+  const talkieSecondary = accentPaletteOf(conversation).secondary;
   const pickSearchHit = (messageId: string) => {
     search.close();
     const landing = searchLandingMode(readingMenuRows.find((row) => row.isCurrent)?.mode);
@@ -275,7 +320,18 @@ export function ThreadHeader({
     <header
       className="thread-header glass absolute inset-x-0 top-0 z-30 pt-safe"
     >
-      <div className="thread-column flex items-center gap-2 px-4 py-2">
+      <div className="thread-column relative flex items-center gap-2 px-4 py-2" {...(talkieSpans ? { 'data-talkie-spans': '' } : {})}>
+        {talkieSpans ? (
+          <Suspense fallback={null}>
+            <TalkieHeaderBand
+              language={interfaceLanguage}
+              live={talkieLive}
+              accent={accent}
+              secondary={talkieSecondary}
+              meter={talkieLive.voice === 'incoming' ? talkieLevelMeters.incoming : talkieLevelMeters.outgoing}
+            />
+          </Suspense>
+        ) : null}
         {/*
           LE RETOUR ET SON COMPTE — SUR LA MÊME LIGNE (#6080, retour porteur).
 
@@ -330,8 +386,13 @@ export function ThreadHeader({
           </Link>
         )}
 
-        {besideIdentity || expanded ? (
-          <div className="relative flex min-w-0 flex-1 flex-col gap-0.5">
+        {compact ? <span className="flex-1" aria-hidden="true" /> : null}
+        {(besideIdentity || expanded) && !compact ? (
+          <div
+            className="relative flex min-w-0 flex-1 flex-col gap-0.5"
+            {...(returning ? { 'data-thread-header-returning': '' } : {})}
+            {...(expanded && !preview ? { 'data-thread-expanded': '' } : {})}
+          >
             {bandToggles ? (
               <button
                 type="button"
@@ -369,6 +430,11 @@ export function ThreadHeader({
                   </AvatarMenuTrigger>
                 </span>
               )}
+              {expanded && !preview && reaction !== undefined ? (
+                <span aria-hidden="true" data-thread-reaction="" className="ms-1">
+                  {reaction}
+                </span>
+              ) : null}
             </h1>
             {/* `--color-ios-ink` et non `-ink-2` (#6308) : l'encre secondaire, semi-
                 transparente (`color-mix(in srgb, #4338ca 80%, transparent)` en clair),
@@ -384,10 +450,31 @@ export function ThreadHeader({
                 {subtitleText}
               </p>
             ) : null}
+            {/* LA CHUTE DÉTECTÉE D'UN SANG (#18748) : « Chute détectée à 16:42 », tant qu'elle est servie et non expirée. */}
+            {group ? null : <ThreadFallLine userId={peerKey} language={currentInterfaceLanguage()} />}
+            {/* « JE NE ME SENS PAS BIEN » D'UN SANG (#18749) : « Ne se sent pas bien depuis 13:10 », tant que le serveur le sert. */}
+            {group ? null : <ThreadUnwellLine userId={peerKey} language={currentInterfaceLanguage()} />}
+            {/* L'ALERTE D'INACTIVITÉ D'UN SANG (#18738) : « Aucune activité depuis 08:00 », tant qu'elle est servie. */}
+            {group ? null : <ThreadInactivityLine userId={peerKey} language={currentInterfaceLanguage()} />}
+            {/* « DISPO POUR UN APPEL » D'UN AMI (#18743) : « Dispo pour un appel jusqu'à 18:30 », tant que sa fin n'est pas passée. */}
+            {group ? null : <ThreadCallAvailabilityLine userId={peerKey} language={currentInterfaceLanguage()} />}
+            {/* « EN APPEL » D'UN SANG (#18753) : « En appel depuis 12 min », jamais avec qui. */}
+            {group ? null : <ThreadPhoneCallLine userId={peerKey} language={currentInterfaceLanguage()} />}
+            {/* L'HEURE LOCALE D'UN AMI (#18739) : « Il est 3:10 chez Awa », seulement quand son heure diffère de la mienne. */}
+            {group ? null : <ThreadLocalTimeLine userId={peerKey} name={title} language={currentInterfaceLanguage()} />}
+            {/* LE SOMMEIL D'UN PROCHE (#18740) : « Dort depuis 23:40 », tant que le serveur le sert. */}
+            {group ? null : <ThreadSleepLine userId={peerKey} language={currentInterfaceLanguage()} />}
+            {/* LE MODE DE DÉPLACEMENT D'UN SANG (#18742) : « En voiture depuis 12 min », tant que le serveur le sert. */}
+            {group ? null : <ThreadMotionLine userId={peerKey} language={currentInterfaceLanguage()} />}
+            {/* LES PAS DU JOUR D'UN SANG (#18750) : « 6 400 pas · 4,2 km aujourd'hui », tant que c'est encore son jour. */}
+            {group ? null : <ThreadStepsLine userId={peerKey} name={title} language={currentInterfaceLanguage()} />}
+            {/* LA DISTANCE D'UN SANG (#18752) : « à 3,2 km », tant que le serveur la sert. */}
+            {group ? null : <ThreadDistanceLine userId={peerKey} name={title} language={currentInterfaceLanguage()} />}
+            {expanded && !preview ? <ThreadHeaderTags conversation={conversation} enabled={!sessionIsGuest} /> : null}
           </div>
         ) : null}
-        {expanded && !preview ? <EngagementPill snapshot={engagement} opensProgression /> : null}
-        {besideIdentity || !expanded ? (
+        {expanded && !preview && !compact ? <EngagementPill snapshot={engagement} interactive {...(onDismissFlame === undefined ? {} : { onHideFlame: onDismissFlame })} /> : null}
+        {(besideIdentity || !expanded) && !compact ? (
           /* GRAPPE D'ACTIONS (#5774, travail 3/3) — c'est ELLE seule qui
              s'efface en mode Bulles pendant le geste
              (`[data-chrome-header="actions"] .thread-header-actions`,
@@ -395,7 +482,7 @@ export function ThreadHeader({
              qui part (`> header`), cette classe n'y ajoute rien de plus.
              En APERÇU (#8821), elle suit l'identité au lieu de la remplacer :
              c'est le titre qui prend la place, pas un espaceur. */
-          <div className={`thread-header-actions flex ${besideIdentity ? 'shrink-0' : 'flex-1'} items-center gap-2`}>
+          <div className={`thread-header-actions flex ${besideIdentity ? 'shrink-0' : 'flex-1'} items-center gap-2`} {...(returning ? { 'data-thread-header-returning': '' } : {})}>
             {besideIdentity ? null : bandToggles ? (
               <button
                 type="button"
@@ -408,24 +495,6 @@ export function ThreadHeader({
             ) : (
               <span className="flex-1" />
             )}
-            {/* LE CHIP DE MODE — SOUS DRAPEAU UNIQUEMENT (D-20, miroir
-                `ConversationView.swift:2391-2430`) : `apiConfig.readingModesEnabled`
-                est un paramètre de CONSTRUCTION, figé au déploiement — quand il
-                est faux, `readingDecision.mode` vaut toujours `bubbles`
-                (`resolveThreadMode`), donc ce chip n'aurait jamais rien d'autre
-                à proposer que le mode déjà affiché. Clic ouvre le menu
-                (§1.7 : écart assumé vs iOS, voir `reading-mode-chip.tsx`).
-                Dans la grappe d'action, comme prescrit par la spécification
-                #5566. */}
-            {apiConfig.readingModesEnabled ? (
-              <ReadingModeChip
-                label={currentRowTitle}
-                isAuto={isAuto}
-                rows={readingMenuRows}
-                onSelect={onSelectReadingMode}
-                onAuto={onResetReadingModeToAuto}
-              />
-            ) : null}
             {/* `shrink-0` (porté par `CHROME_ACTION_HIT_CLASS`) : ces deux
                 cibles ne cèdent JAMAIS. Sur un écran étroit, c'est le chip qui
                 tronque (voir `reading-mode-chip`). Le disque de 28 vient du
@@ -435,7 +504,19 @@ export function ThreadHeader({
 {/* L'APPEL (#6382) — vocal ou vidéo, offert par `threadCallOffer`
                 (#10207) : « start » lance, « join-only » ne garde que les portes
                 d'un appel déjà en cours, « none » ne montre rien. */}
-            {callOffer === 'none' || !callsAvailable() ? null : (
+            {/* LE BRING (#17442) — à gauche du talkie, dans tout direct dont la
+                passerelle l'ouvre (dès Ami) ; jamais en aperçu. */}
+            {bringPeer === null ? null : (
+              <Suspense fallback={null}>
+                <ThreadHeaderBring key={bringPeer} language={interfaceLanguage} peerId={bringPeer} peerName={title} />
+              </Suspense>
+            )}
+            {talkiePeer === null ? null : (
+              <Suspense fallback={null}>
+                <ThreadHeaderTalkie key={talkiePeer} language={interfaceLanguage} peerId={talkiePeer} peerName={title} secondary={talkieSecondary} onLive={setTalkieLive} />
+              </Suspense>
+            )}
+            {callHere || callOffer === 'none' || !callsAvailable() ? null : (
               <ThreadCallButton conversationId={conversation.id} title={title} avatar={photo ?? null} group={group} peerKey={group ? null : (peerKey ?? null)} liveCallHint={(conversation as ListConversation).activeCall ?? null} mayStart={callOffer === 'start'} />
             )}
             {/* EN APERÇU, « AGRANDIR » PREND LA PLACE DE LA LOUPE (#9031) :
@@ -474,7 +555,7 @@ export function ThreadHeader({
         {/* EN APERÇU AUSSI (#9031, demande porteur 2026-10-01) : la pile des
             plus actifs, chacun avec son point, puis l'avatar du groupe. Le
             titre tronque ; son nom entier reste dans les détails. */}
-        {(expanded || preview) && group && !sessionIsGuest && activeMembers !== undefined ? (
+        {(expanded || preview) && !compact && group && !sessionIsGuest && activeMembers !== undefined ? (
           <ActiveMembersStack
             members={activeMembers}
             accent={accent}
@@ -486,8 +567,20 @@ export function ThreadHeader({
 
         {/* PARTAGER LA CONVERSATION, À CÔTÉ DE L'AVATAR (#10206) — l'aperçu
             garde « Agrandir » comme seule action de sortie. */}
-        {preview ? null : <ThreadShareButton conversation={conversation} title={title} />}
+        {preview || compact ? null : <ThreadShareButton conversation={conversation} title={title} />}
         <div className="relative shrink-0">
+        {compact ? (
+          <button
+            type="button"
+            onClick={() => setReopened(true)}
+            aria-expanded={false}
+            aria-label={translate(interfaceLanguage, 'thread.header.expand')}
+            data-thread-header-compact-avatar=""
+            className="flex shrink-0"
+          >
+            <Avatar initials={initialsOf(title)} color={accent} size={44} {...(photo === undefined ? {} : { src: photo })} {...peerSignals} />
+          </button>
+        ) : (
         <AvatarMenuTrigger entries={identityMenu} name={title} onOpenDetails={details}>
           {/* L'AVATAR OUVRE LA FICHE (#10300) — le profil du pair d'un direct
               (le lien de profil de l'avatar, `Avatar.profileUsername`), les
@@ -536,12 +629,13 @@ export function ThreadHeader({
             </button>
           )}
         </AvatarMenuTrigger>
+        )}
         {showsFlame && onDismissFlame !== undefined ? (
           <HeaderFlame snapshot={engagement} replay={flameReplay} onDismiss={onDismissFlame} />
         ) : null}
         </div>
       </div>
-      {search.open && !preview ? <ThreadSearchPanel search={search} onPick={pickSearchHit} /> : null}
+      {searchLayer.value === null ? null : <ThreadSearchPanel search={search} onPick={pickSearchHit} leaving={searchLayer.leaving} />}
       {/*
         LE BANDEAU DE COUPURE A QUITTÉ CET EN-TÊTE (#6080) — remplacé par la
         PASTILLE de synchronisation, montée une fois pour toute l'application

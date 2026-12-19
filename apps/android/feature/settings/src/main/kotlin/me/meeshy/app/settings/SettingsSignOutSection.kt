@@ -76,3 +76,32 @@ internal fun SettingsLogoutConfirmation(onConfirm: () -> Unit, onDismiss: () -> 
         },
     )
 }
+
+/**
+ * « Supprimer le compte », seul et en dernier (iOS `SettingsDeleteAccountButton`, #18589) : un geste qu'on fait une
+ * fois ne voisine pas avec les réglages de tous les jours. L'écran qu'il ouvre demande encore la confirmation.
+ */
+@Composable
+internal fun SettingsDeleteAccountButton(enabled: Boolean, onClick: () -> Unit) {
+    val error = MeeshyPalette.Error
+    val shape = RoundedCornerShape(MeeshyRadius.lg)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .border(1.dp, error.copy(alpha = 0.25f), shape)
+            .padding(vertical = MeeshySpacing.md),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(MeeshyIcons.PersonRemove, contentDescription = null, tint = error)
+        Spacer(Modifier.width(MeeshySpacing.sm))
+        Text(
+            text = stringResource(R.string.settings_delete_account),
+            style = MaterialTheme.typography.bodyLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = error,
+        )
+    }
+}

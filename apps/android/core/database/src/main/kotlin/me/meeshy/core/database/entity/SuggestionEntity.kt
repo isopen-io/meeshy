@@ -4,19 +4,13 @@ import androidx.room.Entity
 import androidx.room.PrimaryKey
 
 /**
- * Cached "discover people" suggestion row for cold-start paint (ARCHITECTURE.md
- * §4; ADR-004 — Room is the SoT). The empty-query discover list (recent-active /
- * mutual friends the gateway returns for `users/search?q=`) is rendered from
- * these rows before any network call so a returning user sees the Discover tab's
- * suggestions instantly, cold or offline — the Android analogue of the iOS
- * `CacheCoordinator.userSearch` empty-query cache, and the last in-memory-only
- * cache to go durable (mirroring `FriendEntity` / `CallHistoryEntity`).
+ * Une suggestion d'ami du jour en cache, pour peindre à froid (ARCHITECTURE.md §4 ; ADR-004 — Room
+ * est la source). La sélection de `GET /directory/suggestions` (#21314) se rend depuis ces lignes
+ * avant tout appel réseau.
  *
- * Each suggestion is stored as a serialized
- * [me.meeshy.sdk.net.api.UserSearchResult] payload plus a [sortIndex] that
- * preserves the *exact* order the gateway returned (the ranking SSOT stays
- * server-side — never re-derived in SQL); the DAO orders by it. [cachedAt] ages
- * the cache.
+ * Chaque ligne porte la charge sérialisée d'un [me.meeshy.sdk.model.friend.FriendSuggestion] et un
+ * [sortIndex] qui garde l'ordre EXACT servi par la passerelle (le classement reste côté serveur,
+ * jamais recalculé en SQL) ; le DAO trie dessus. [cachedAt] date le cache.
  */
 @Entity(tableName = "discover_suggestions")
 public data class SuggestionEntity(

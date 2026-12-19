@@ -1,15 +1,20 @@
 import type { MeeshySocket as Socket } from '../typed-socket';
 import { joinE2EEDeviceRoom } from '../../services/e2ee/device-room';
 import { joinUserConversations, joinConversationRoomsWithRetry } from './join-user-conversations';
+import { admitPersonalRooms } from './join-personal-rooms';
+// #20826 — une socket porte UNE identité : loi, arbitrage et ordre d'appel dans le module.
+import { admitSocketIdentity } from './socket-identity-binding';
 import { PrismaClient, CallEndReason } from '@meeshy/shared/prisma/client';
 import { StatusService } from '../../services/StatusService';
 import { MaintenanceService } from '../../services/MaintenanceService';
 import { CallService, CallAlreadyEndedError } from '../../services/CallService';
 import type { DisconnectParticipation } from '../CallEventsHandler';
 import { hashSessionToken } from '../../utils/session-token';
-import { SOCKET_SESSION_ID } from '../disconnectSession';
 import { extractJWTToken, extractSessionToken, type SocketUser } from '../utils/socket-helpers';
-import { SERVER_EVENTS, ROOMS } from '@meeshy/shared/types/socketio-events';
+import { scrubHandshakeCredentials } from '../utils/handshake-credentials';
+import { attachSocketSessionId } from './attachSocketSessionId';
+import { recordSocketReachability, liveSocketsOf, withCombinedReachability } from '../socketReachability';
+import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import jwt from 'jsonwebtoken';
 import { validateSocketEvent } from '../../middleware/validation.js';
 import { SocketAuthenticateSchema } from '../../validation/socket-event-schemas.js';
@@ -35,6 +40,9 @@ import { AUTH_ERROR_CODES } from '../../utils/auth-error-codes';
 import { LIVE_CALL_PARTICIPATION } from '../../services/calls/liveCallParticipations';
 import { PresenceForeground } from '../presence-foreground';
 import { refuseSocketBelowAppVersionFloor } from '../../middleware/app-version-floor';
+import { noteBatteryAlive, sessionIdOfSocket } from './BatteryHandler';
+import { notePhoneSignOfLife } from './PhoneReachabilityHandler';
+import { noteInactivitySignOfActivity } from './InactivityHandler';
 
 const logger = enhancedLogger.child({ module: 'AuthHandler' });
 
@@ -198,6 +206,11 @@ export class AuthHandler {
       logger.error('erreur authentification automatique', { error });
       socket.emit(SERVER_EVENTS.ERROR, { message: 'Authentication failed' });
       socket.disconnect(true);
+    } finally {
+      // #23701 — porte UNIQUE : `_setupSocketEvents` l'appelle à chaque
+      // `connection`, donc ce `finally` couvre 100 % des sockets et les trois
+      // sorties. Raison et liste blanche : `utils/handshake-credentials.ts`.
+      scrubHandshakeCredentials(socket);
     }
   }
 
@@ -263,6 +276,8 @@ export class AuthHandler {
 
     const decoded = jwt.verify(token, jwtSecret) as Pick<SessionBoundTokenPayload, 'userId' | 'exp' | 'sid'>;
     const userId = decoded.userId;
+
+    if (!admitSocketIdentity(socket, this.socketToUser, userId)) return;
 
     if (refuseSocketBelowAppVersionFloor(socket)) return;
 
@@ -386,16 +401,19 @@ export class AuthHandler {
     // arrive in the gap between registration and these awaited room joins
     // completing, be skipped from the offline queue (recipient looks
     // online), and never reach the room broadcast either — permanently lost.
-    try {
-      if (user.id && typeof user.id === 'string') {
-        await Promise.allSettled([
-          socket.join(ROOMS.user(user.id)),
-          socket.join(ROOMS.feed(user.id)),
-        ]);
-      }
-    } catch (error) {
-      logger.error('failed to join personal rooms (JWT auth)', { userId: user.id, error });
-    }
+    //
+    // #20817 — ces deux rooms étaient jointes sous un `try/catch` autour de
+    // `Promise.allSettled`, qui **ne rejette jamais** : l'issue d'un `join`
+    // refusé était jetée, le `catch` ne pouvait pas se déclencher, son
+    // `logger.error` ne sortait jamais, et la socket était inscrite sans sa
+    // room d'exclusion.
+    //
+    // Le verdict se LIT désormais room par room, les deux rooms ont des sorts
+    // OPPOSÉS, et la doctrine entière vit chez `admitPersonalRooms`
+    // (`join-personal-rooms.ts`) — le module qui décide est celui qui refuse.
+    // Les deux portes de ce fichier posaient la même question ; elles ne
+    // portent plus la réponse en double.
+    if (!(await admitPersonalRooms(socket, { personalRoomKey: user.id, withFeedRoom: true }))) return;
 
     // La cartographie SESSION → SOCKET (#4213).
     //
@@ -408,10 +426,11 @@ export class AuthHandler {
     //
     // On range l'IDENTIFIANT, jamais le jeton : le clair n'a aucune raison de
     // survivre à cette ligne.
-    await this._attachSessionId(socket, user.id, decoded.sid);
+    await attachSocketSessionId({ prisma: this.prisma, socket, userId: user.id, verifiedSid: decoded.sid });
     // #3706 — la room de l'appareil E2EE lié à CETTE session : ses seules enveloppes y arrivent.
     await joinE2EEDeviceRoom(socket, this.prisma, { userId: user.id, sessionId: decoded.sid });
 
+    // #16796 — room d'identité acquise : `admitPersonalRooms` (#20817) a refusé et fermé la socket plus haut sinon.
     const failedRooms = await joinUserConversations(this.prisma, socket, user.id, false);
     // `undefined` ⇒ la lecture est tombée : aucune room rejointe, et aucune
     // liste à nommer. Un ensemble ne peut pas dire « toutes, dont j'ignore la
@@ -462,6 +481,12 @@ export class AuthHandler {
       // jamais en ligne — la tâche porte son verrou de 3 h et ses erreurs.
       scheduleContactRecentlyActiveAnnouncement(this.prisma, user.id);
     }
+    // #14147 — le téléphone suivi présumé éteint qui revient est « rallumé », premier socket ou non.
+    noteBatteryAlive({ userId: user.id, sessionId: sessionIdOfSocket(socket) });
+    // #18737 — et la socket du téléphone suivi est son signe de vie : il n'est pas injoignable.
+    notePhoneSignOfLife({ userId: user.id, sessionId: sessionIdOfSocket(socket) });
+    // #18738 — et l'app ouverte sur le téléphone suivi est une activité : « Tout va bien ? » attend.
+    noteInactivitySignOfActivity({ userId: user.id, sessionId: sessionIdOfSocket(socket) });
 
     socket.emit(SERVER_EVENTS.AUTHENTICATED, {
       success: true,
@@ -481,51 +506,6 @@ export class AuthHandler {
     this.emitViewingSnapshots?.(socket).catch(error => {
       logger.error('failed to emit viewing snapshots (JWT auth)', { userId: user.id, error });
     });
-  }
-
-  /**
-   * Range `UserSession.id` sur le socket — d'abord le `sid` du JWT, VÉRIFIÉ
-   * plus haut (session nommée, valide, non expirée, de cet utilisateur) ; à
-   * défaut, la session du jeton transmis au handshake (audit #9608, P3 : seul
-   * le jeton était lu, et un client qui ne l'envoie pas gardait son socket
-   * ouvert après la révocation de sa session — `disconnectSession` filtre sur
-   * cette étiquette).
-   *
-   * Best-effort et SILENCIEUX en cas d'absence : un client sans `sid` ni jeton
-   * garde un socket sans identifiant. C'est le repli assumé de
-   * `disconnectSession` — la révocation en base, elle, est déjà effective.
-   *
-   * La lecture est bornée à l'utilisateur AUTHENTIFIÉ : un jeton de session
-   * appartenant à quelqu'un d'autre ne peut pas étiqueter ce socket, faute de
-   * quoi une personne pourrait faire couper le socket d'une autre en présentant
-   * un jeton qu'elle aurait intercepté.
-   */
-  private async _attachSessionId(socket: Socket, userId: string, verifiedSid?: string): Promise<void> {
-    try {
-      if (verifiedSid) {
-        (socket.data as Record<string, unknown>)[SOCKET_SESSION_ID] = verifiedSid;
-        return;
-      }
-
-      const sessionToken = extractSessionToken(socket);
-      if (!sessionToken) return;
-
-      const session = await this.prisma.userSession.findFirst({
-        // `isValid` seul ne suffit pas : 140 sessions EXPIRÉES le portaient en
-        // production (#5712). Étiqueter un socket avec une session morte ferait
-        // croire à une traçabilité qui n'existe plus.
-        where: liveSessionFilter(userId, hashSessionToken(sessionToken)),
-        select: { id: true },
-      });
-
-      if (session) {
-        (socket.data as Record<string, unknown>)[SOCKET_SESSION_ID] = session.id;
-      }
-    } catch (error) {
-      // Une session non résolue ne doit jamais empêcher une connexion : le
-      // temps réel n'est pas conditionné à la traçabilité de l'appareil.
-      logger.warn('failed to attach sessionId to socket', { userId, error });
-    }
   }
 
   private async _authenticateAnonymousUser(
@@ -560,11 +540,14 @@ export class AuthHandler {
       return;
     }
 
+    if (!admitSocketIdentity(socket, this.socketToUser, participant.id)) return;
+
     // #10437 — la garde commune du lien échu, AVANT toute room : c'est cette
     // porte (et non `_joinUserConversations`) qui joint la room d'un invité, à
     // la connexion comme à chaque reconnexion. Un lien illisible lève, et
     // `handleTokenAuthentication` coupe le socket SANS code (fail-closed).
     // #10470 — et la révocation DIFFÉRÉE d'un gros lien fermé.
+
     const linkGate = await loadGuestShareLinkGate(this.prisma, participant);
     const linkExpiresAt = linkGate.expiresAt;
     const end = guestAccessEnd({
@@ -606,13 +589,15 @@ export class AuthHandler {
     // any other personal broadcast that falls back to `participant.id`) never
     // reached anonymous participants — their unread badge stayed stale until a
     // manual REST refetch.
-    try {
-      if (socketUser.id && typeof socketUser.id === 'string') {
-        await socket.join(ROOMS.user(socketUser.id));
-      }
-    } catch (error) {
-      logger.error('failed to join personal room for anonymous user', { anonymousId: socketUser.id, error });
-    }
+    //
+    // #20817 — le `try/catch` d'ici attrapait bien le rejet d'un `join` SIMPLE
+    // (`allSettled` n'y est pas), et inscrivait la socket quand même : la
+    // trace sortait, la fuite d'`except` restait. L'admission se décide donc
+    // pareil aux deux portes — la room `user:` est la clé d'exclusion d'un
+    // invité comme d'un inscrit. Pas de room de fil : un invité de lien ne lit
+    // aucun fil social, et le verdict le DIT (`'not-requested'`) plutôt que de
+    // le faire passer pour joint.
+    if (!(await admitPersonalRooms(socket, { personalRoomKey: socketUser.id, withFeedRoom: false }))) return;
 
     // Même réessai borné que la porte inscrite (`_joinUserConversations`), et
     // pour la même raison — mais l'enjeu est ici plus grand, pas plus petit.
@@ -682,7 +667,16 @@ export class AuthHandler {
     const isFirstSocket = (existingSockets?.size ?? 0) === 0;
     const wasPresent = this.foreground.isPresent(user.id);
 
-    this.connectedUsers.set(key, user);
+    // #16726 — la joignabilité est un fait de SOCKET : on la RANGE sur la
+    // socket, et l'entrée du compte en est DÉRIVÉE. Sans cela, ce `set`
+    // écrasait les marqueurs d'un appareil malade dès qu'un second appareil
+    // s'authentifiait, et l'écrasement ne se voyait qu'au départ du sain.
+    recordSocketReachability(socket, {
+      unreachableConversations: user.unreachableConversations,
+      allConversationRoomsUnreachable: user.allConversationRoomsUnreachable,
+    });
+    const liveSockets = liveSocketsOf(socket, existingSockets);
+    this.connectedUsers.set(key, liveSockets ? withCombinedReachability(user, [socket, ...liveSockets]) : user);
     this.socketToUser.set(socket.id, key);
 
     const userSocketsSet = existingSockets ?? new Set<string>();
@@ -720,7 +714,15 @@ export class AuthHandler {
       const nextSocketId = remainingSockets.values().next().value;
       const currentUser = this.connectedUsers.get(userIdOrToken);
       if (currentUser && nextSocketId) {
-        this.connectedUsers.set(userIdOrToken, { ...currentUser, socketId: nextSocketId });
+        // #16726 — l'entrée ne se RECOPIE pas : elle se RECALCULE sur les
+        // sockets qui restent. La recopie faisait hériter au survivant les
+        // marqueurs de celui qui part — dans un sens elle enfilait pour un
+        // compte joignable (doublon), dans l'autre elle laissait une socket
+        // ABSENTE de la room passer pour joignable : ni diffusion, ni file,
+        // ni rien à rejouer.
+        const base: SocketUser = { ...currentUser, socketId: nextSocketId };
+        const liveSockets = liveSocketsOf(socket, remainingSockets);
+        this.connectedUsers.set(userIdOrToken, liveSockets ? withCombinedReachability(base, liveSockets) : base);
       }
       return;
     }
@@ -905,17 +907,25 @@ export class AuthHandler {
 
   // Engine-level pong (Socket.IO ping/pong, every ~25s on EVERY client
   // platform — `pingInterval: 25000`). C'est le SEUL chemin de rafraichissement
-  // de presence sur lequel on puisse compter pour tous les clients : Android
-  // n'a jamais emis de heartbeat applicatif, et sans ce chemin un
-  // connecte-passif tomberait au-dela de la garde anti-stale de 5 min de la
-  // regle de presence 1/3/5 — affiche hors ligne alors que sa socket est vivante.
+  // de presence sur lequel on puisse compter pour TOUS les clients, le WEB
+  // compris : sans lui, un connecte-passif tomberait au-dela de la garde
+  // anti-stale de 5 min de la regle de presence 1/3/5 — affiche hors ligne
+  // alors que sa socket est vivante.
   // Throttled 60s inside StatusService: at most one DB write + broadcast/min.
   //
-  // `CLIENT_EVENTS.HEARTBEAT` ci-dessus ne subsiste que pour iOS (30s, AVEC
-  // `clientTime`), qui s'en sert pour le RTT rendu dans `heartbeat:ack`. Le web
-  // en emettait un a 90s, NU : aucun `latencyHintMs` calculable, aucun ecouteur
-  // pour l'ack, et un `noteHeartbeat` que ce pong-ci avait deja appele 3,6x plus
-  // souvent. Il a ete retire (cycle 78) ; la presence web ne tient plus qu'ici.
+  // `CLIENT_EVENTS.HEARTBEAT` ci-dessus a DEUX emetteurs, pas un (#20791) :
+  // `MessageSocketManager.swift` (`safeEmit("heartbeat", ["clientTime": …])`,
+  // 30s) et `SocketManager.kt` (`socket.emit(EVENT_HEARTBEAT, …)`, avec son
+  // ecoute de `heartbeat:ack`). Les deux passent `clientTime`, donc les deux
+  // obtiennent le RTT rendu dans l'ack. Ce commentaire affirmait le contraire
+  // — « Android n'a jamais emis de heartbeat applicatif » et « ne subsiste que
+  // pour iOS » — et c'etait MESURE FAUX : un balayage du contrat montant l'a
+  // releve en inventoriant `heartbeat` comme un canal sans emetteur, ce qu'il
+  // n'est pas. Le web, lui, en emettait un a 90s, NU : aucun `latencyHintMs`
+  // calculable, aucun ecouteur pour l'ack, et un `noteHeartbeat` que ce pong-ci
+  // avait deja appele 3,6x plus souvent. Il a ete retire (cycle 78) ; la
+  // presence web ne tient plus qu'ici — ce qui reste vrai, et c'est la seule
+  // moitie de la phrase d'origine qui l'etait.
   handleEnginePong(socket: Socket): void {
     const userIdOrToken = this.socketToUser.get(socket.id);
     if (!userIdOrToken) return;
@@ -930,21 +940,4 @@ export class AuthHandler {
       logger.debug('engine pong presence refresh failed (best-effort)', { userId: userIdOrToken, error });
     }
   }
-
-  /**
-   * Joins the socket to each conversation room, retrying only the rooms whose
-   * join rejected (transient adapter hiccup). Returns the conversation ids that
-   * remained un-joined after all retries were exhausted.
-   *
-   * A failed-and-un-retried join is silent message loss: the delivery gate
-   * (`connectedUsers.has(userId)`) treats the recipient as online and skips the
-   * offline queue, yet the missed room means the live `message:new` never
-   * arrives either. Retrying closes the common transient case.
-   *
-   * Sert les DEUX portes d'authentification — l'inscrite sur toutes ses
-   * conversations, l'invitée de lien partagé sur son unique room. La porte
-   * invitée a longtemps appelé un `socket.join` nu : la garde de parité de
-   * `AuthHandler.test.ts` compare désormais le nombre de tentatives des deux
-   * portes, pour qu'un réessai ajouté d'un seul côté ne puisse plus tenir.
-   */
 }

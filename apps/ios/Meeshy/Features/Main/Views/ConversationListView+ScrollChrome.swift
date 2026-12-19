@@ -19,25 +19,28 @@ struct ConversationListScrollChrome: ViewModifier {
     let sceneActivity: LentilleSceneActivity
 
     /// Hauteur retirée à la région visible du défilement pour que les stickers
-    /// épinglés se posent SOUS la barre de header au lieu de disparaître
-    /// derrière elle. Vaut la hauteur de la barre REPLIÉE : c'est l'état de la
-    /// barre quand on défile, donc la seule cote qui garantit un sticker
-    /// entièrement visible pendant tout le défilement. Les deux valeurs
-    /// viennent de `CollapsibleHeaderMetrics` (64 déployée / 44 repliée), la
-    /// métrique que le header lui-même consomme — jamais un nombre recopié ici.
-    /// `0` sous drapeau OFF : ni inset, ni décalage.
-    /// `accessoryCollapsedHeight` (60) et non `collapsedHeight` (44) : ce
-    /// header porte un `titleAccessory` (la trail compacte de stories), et
-    /// replié il mesure 60 pt — la bande de stickers épinglée à 44 passait
-    /// SOUS la trail (chevauchement « P[avatar]ANCIEN », 2026-08-21).
+    /// épinglés se posent SOUS le chrome de tête au lieu de disparaître
+    /// derrière lui. Vaut la hauteur du chrome ÉPINGLÉ une fois défilé : la
+    /// barre repliée (44) et, sous elle, la bande compacte de stories (48) —
+    /// `pinnedChromeHeight`, la métrique que le header et la bande consomment
+    /// eux-mêmes, jamais un nombre recopié ici. À la seule hauteur de la barre,
+    /// le sticker épinglé passait SOUS la bande (chevauchement
+    /// « P[avatar]ANCIEN »). `0` sous drapeau OFF : ni inset, ni décalage.
     private static var stickyHeaderInset: CGFloat {
-        LentilleFeatureFlag.isLentilleListEnabled ? CollapsibleHeaderMetrics.accessoryCollapsedHeight : 0
+        LentilleFeatureFlag.isLentilleListEnabled ? CollapsibleHeaderMetrics.pinnedChromeHeight : 0
     }
 
     /// Padding de contenu RESTANT, pour que la position de repos de la liste ne
     /// bouge pas d'un point : ce que l'inset prend à la région visible, ce
     /// padding cesse de le prendre au contenu. Somme constante =
     /// `expandedHeight`, drapeau ON comme OFF.
+    ///
+    /// Sous drapeau ON il est NÉGATIF (64 − 92), et c'est voulu (#24573) : le
+    /// titre et ses actions ne cèdent plus leur rangée à la bande, donc le
+    /// chrome épinglé dépasse l'en-tête au repos. Le contenu remonte de la
+    /// différence pour reposer au ras de l'en-tête déployé ;
+    /// `MeeshyRefreshableScroll` rapporte ce repos à 0
+    /// (`MeeshyScrollRestGeometry`).
     static var contentTopPadding: CGFloat {
         CollapsibleHeaderMetrics.expandedHeight - stickyHeaderInset
     }
@@ -50,13 +53,12 @@ struct ConversationListScrollChrome: ViewModifier {
             // inset, le sticker épinglé se rangeait DERRIÈRE la barre — la
             // restructuration I-062 était juste et son effet invisible.
             // `safeAreaInset` réduit la région visible du ScrollView interne :
-            // la ligne d'épinglage descend sous la barre repliée, sans toucher
-            // à `MeeshyRefreshableScroll` (SDK, gelé S1).
+            // la ligne d'épinglage descend sous la barre repliée ET sa bande.
             // Drapeau OFF : R-a — le modificateur lui-même n'est PAS monté
             // (`LentilleStickyHeaderInsetModifier.isEnabled == false` ⇒
-            // `content` renvoyé tel quel), zéro modificateur ajouté, bit à
-            // bit identique à aujourd'hui. `topPadding` (`scrollContentTopPadding`)
-            // reste `expandedHeight` dans les deux cas.
+            // `content` renvoyé tel quel), zéro modificateur ajouté. La somme
+            // inset + `contentTopPadding` reste `expandedHeight` dans les deux
+            // cas.
             .modifier(LentilleStickyHeaderInsetModifier(
                 isEnabled: LentilleFeatureFlag.isLentilleListEnabled,
                 height: Self.stickyHeaderInset
@@ -65,8 +67,7 @@ struct ConversationListScrollChrome: ViewModifier {
             // haut de la région visible du défilement (safe area comprise)
             // plus l'inset collant. Mesurée sur le CONTENEUR — qui ne bouge
             // pas au défilement, donc zéro écriture par tick — et lue par la
-            // pilule pour nommer la section réellement épinglée (2026-08-21 :
-            // « le sticker le plus haut » désignait une section déjà passée).
+            // pilule pour nommer la section réellement épinglée.
             .onGeometryChange(for: CGFloat.self) { proxy in
                 proxy.frame(in: .global).minY + proxy.safeAreaInsets.top
             } action: { visibleTop in

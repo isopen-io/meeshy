@@ -24,7 +24,6 @@ final class StoryCommentSession: ObservableObject {
     /// `commentCount`). It is the one channel by which `StoryActionSidebarView`
     /// tells « the entry payload was stale » from « someone just commented
     /// while I read », and reopens its frozen rail for the comments button
-    /// (directive 2026-07-10: no button pops up during playback).
     @Published private(set) var reconciledCountPulse = 0
     /// The comment the main composer answers (« Répondre » on a row).
     @Published var replyTarget: FeedComment?
@@ -46,7 +45,7 @@ final class StoryCommentSession: ObservableObject {
     private var viewing: @MainActor () -> String? = { nil }
     private let postService: PostServiceProviding
     private let cachedComments: @MainActor (String) async -> CacheResult<[FeedComment]>
-    private let deliverHeart: @MainActor (Bool, String, String) async -> Bool
+    private let deliverHeart: @MainActor (Bool, String, String, String) async -> Bool
     private let staleZeroDwell: Duration
     private var threadChanges: AnyCancellable?
     private var realtime: Set<AnyCancellable> = []
@@ -58,8 +57,8 @@ final class StoryCommentSession: ObservableObject {
         preferredLanguages: @escaping @MainActor () -> [String] = {
             ReaderPrism.resolve(for: AuthManager.shared.currentUser)
         },
-        deliverHeart: @escaping @MainActor (Bool, String, String) async -> Bool = {
-            await CommentHeartTransport.deliver(wasLiked: $0, commentId: $1, postId: $2)
+        deliverHeart: @escaping @MainActor (Bool, String, String, String) async -> Bool = {
+            await CommentHeartTransport.deliver(wasLiked: $0, commentId: $1, postId: $2, emoji: $3)
         },
         staleZeroDwell: Duration = .milliseconds(400)
     ) {
@@ -207,6 +206,15 @@ final class StoryCommentSession: ObservableObject {
         thread.thread = thread.thread.replacing(FeedComment(api: data.comment, preferredLanguages: languages))
     }
 
+    /// `comment:media-updated`: the audio pipeline finished (transcription,
+    /// translated tracks) — the row takes the enriched comment, so a voice note
+    /// opened in a story gets its transcript and its language flags without a
+    /// reopen (#24125). Same in-place replacement as an edit.
+    func applyMediaUpdated(_ data: SocketCommentMediaUpdatedData, languages: [String]) {
+        guard data.postId == viewing() else { return }
+        thread.thread = thread.thread.replacing(FeedComment(api: data.comment, preferredLanguages: languages))
+    }
+
     /// A translation joins its comment and the text re-resolves through the Prism.
     func applyTranslationUpdated(_ data: SocketCommentTranslationUpdatedData, languages: [String]) {
         guard data.postId == viewing() else { return }
@@ -218,30 +226,31 @@ final class StoryCommentSession: ObservableObject {
     /// A heart event's absolute aggregate is authoritative, overlay open or
     /// not: the row takes its count and the ledger its heart.
     func applyReaction(_ event: SocketCommentReactionUpdateEvent) {
-        guard event.postId == viewing(), event.emoji == StoryViewerView.heartEmoji else { return }
+        guard event.postId == viewing() else { return }
         let commentId = event.commentId
         let resolved = hearts.reconcile(
-            commentId: commentId, count: event.aggregation.count,
-            reactorUserIds: event.aggregation.userIds, actorUserId: event.userId,
+            commentId: commentId, emoji: event.emoji, count: event.aggregation.count,
+            change: CommentHeartLedger.HeartChange(wireAction: event.action),
+            actorUserId: event.userId,
             myUserId: AuthManager.shared.currentUser?.id)
         if let index = thread.roots.firstIndex(where: { $0.id == commentId }) {
-            thread.roots[index].likes = resolved
+            thread.roots[index].setReactionCount(resolved, of: event.emoji)
         } else if let parentId = thread.roots.first(where: { thread.replies[$0.id]?.contains { $0.id == commentId } == true })?.id,
                   var replies = thread.replies[parentId],
                   let replyIndex = replies.firstIndex(where: { $0.id == commentId }) {
-            replies[replyIndex].likes = resolved
+            replies[replyIndex].setReactionCount(resolved, of: event.emoji)
             thread.replies[parentId] = replies
         }
     }
 
     /// Optimistic heart; rolled back only when neither socket nor REST delivered.
-    func toggleLike(_ comment: FeedComment) async {
+    func toggleLike(_ comment: FeedComment, emoji: String = StoryViewerView.heartEmoji) async {
         let id = comment.id
         var wasLiked: Bool?
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) { wasLiked = hearts.begin(id) }
+        withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) { wasLiked = hearts.begin(id, emoji: emoji) }
         guard let wasLiked else { return }
-        let delivered = await deliverHeart(wasLiked, id, viewing() ?? "")
-        withAnimation { hearts.settle(id, wasLiked: wasLiked, delivered: delivered) }
+        let delivered = await deliverHeart(wasLiked, id, viewing() ?? "", emoji)
+        withAnimation { hearts.settle(id, emoji: emoji, wasLiked: wasLiked, delivered: delivered) }
     }
 
     // MARK: - Sending
@@ -278,13 +287,15 @@ final class StoryCommentSession: ObservableObject {
             id: cmid, by: author, content: draft.text, parentId: draft.parentId,
             effectFlags: draft.effectFlags, originalLanguage: language, media: draft.media.map(\.optimistic),
             location: draft.location,
-            fallbackName: String(localized: "story.tray.me", defaultValue: "Moi", bundle: .main)))
+            fallbackName: String(localized: "story.tray.me", defaultValue: "Moi", bundle: .main),
+            sticker: draft.sticker))
         return CreateCommentPayload(
             clientMutationId: cmid, postId: draft.storyId,
             parentCommentId: draft.parentId, content: draft.text,
             originalLanguage: language, authorId: author?.id ?? "",
             location: draft.location, effectFlags: draft.effectFlags,
-            mobileTranscription: draft.media.first?.mobileTranscription
+            mobileTranscription: draft.media.first?.mobileTranscription,
+            sticker: draft.sticker
         )
     }
 
@@ -361,6 +372,9 @@ final class StoryCommentSession: ObservableObject {
         socket.commentTranslationUpdated.receive(on: DispatchQueue.main)
             .sink { [weak self] in self?.applyTranslationUpdated($0, languages: languages()) }
             .store(in: &realtime)
+        socket.commentMediaUpdated.receive(on: DispatchQueue.main)
+            .sink { [weak self] in self?.applyMediaUpdated($0, languages: languages()) }
+            .store(in: &realtime)
     }
 
     /// The reader left: its socket subscriptions and its `viewing` probe go.
@@ -397,4 +411,6 @@ struct StoryCommentDraft {
     let media: [PendingCommentMedia]
     let location: SharedPlace?
     let language: String
+    /// Le sticker du commentaire (#23513), décidé par `CommentStickerWire`.
+    var sticker: MessageSticker? = nil
 }

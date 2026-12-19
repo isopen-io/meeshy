@@ -1,6 +1,7 @@
 package me.meeshy.app.chat
 
 import me.meeshy.sdk.conversation.LocalMessage
+import me.meeshy.sdk.e2ee.libsignal.EndToEndDeviceLimit
 import me.meeshy.sdk.conversation.LocalSendState
 import me.meeshy.sdk.media.MediaLocationRefusal
 import me.meeshy.sdk.model.send.AttachmentRightRefusal
@@ -52,6 +53,7 @@ internal class BubbleMemoCache {
     var buildInvocations: Int = 0
         private set
 
+    @Synchronized
     fun build(
         local: LocalMessage,
         currentUser: MeeshyUser?,
@@ -104,6 +106,7 @@ internal class BubbleMemoCache {
             isLocationRefused = isFailed && MediaLocationRefusal.isReason(local.lastError),
             isMediaLost = isFailed && MediaLoss.isReason(local.lastError),
             isAttachmentRightRefused = isFailed && AttachmentRightRefusal.isReason(local.lastError),
+            isEndToEndDeviceLimit = isFailed && EndToEndDeviceLimit.isReason(local.lastError),
         )
         entries = entries + (messageId to (signature to built))
         return built
@@ -114,6 +117,7 @@ internal class BubbleMemoCache {
      * paged out) — keeps the cache bounded to what [ChatViewModel] currently
      * renders rather than growing for the life of the screen.
      */
+    @Synchronized
     fun retain(liveMessageIds: Set<String>) {
         entries = entries.filterKeys { it in liveMessageIds }
     }

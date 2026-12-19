@@ -30,6 +30,7 @@ jest.mock('../../utils/sanitize', () => ({
 }));
 
 jest.mock('../../utils/logger-enhanced', () => ({
+  ...jest.requireActual<Record<string, unknown>>('../../utils/logger-enhanced'),
   notificationLogger: {
     info: jest.fn(),
     debug: jest.fn(),
@@ -45,6 +46,8 @@ jest.mock('../../utils/logger-enhanced', () => ({
 
 import { NotificationService } from '../../services/notifications/NotificationService';
 import { aliveAndUnblocked } from '../helpers/linked-to-everyone';
+
+
 
 /** Le post que le bâtisseur RELIT pour servir son extrait (#8731) — vivant, sans traduction. */
 const liveExcerptSource = (content: string) => ({

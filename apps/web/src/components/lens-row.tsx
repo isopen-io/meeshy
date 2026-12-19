@@ -19,7 +19,6 @@ import { useColorScheme } from '@/lib/use-color-scheme';
 import { MUTED_OPACITY } from '@/lib/lens/law';
 import { conversationRowSwipeSides } from '@/lib/view/conversation-row-swipe';
 import {
-  isRowCallAction,
   isRowFlagAction,
   rowConversationActions,
   type RowActionId,
@@ -30,8 +29,7 @@ import {
   type RowSubmenuChoice,
 } from '@/lib/view/row-actions';
 import { useRowRoving } from '@/lib/view/row-roving';
-import { memberCountLabel, rowDateLabel } from '@/lib/view/row-extra';
-import { THREAD_SEARCH_PARAM } from '@/lib/view/thread-search-door';
+import { memberCountLabel, rowTimestampLabel } from '@/lib/view/row-extra';
 import { readingModeScopeOf } from '@/lib/reading-mode/scope';
 import { readingModeStore } from '@/lib/reading-mode/store';
 import { useLongPress } from '@/lib/view/long-press';
@@ -44,6 +42,9 @@ import { currentInterfaceLanguage, interfaceLanguageOf } from '@/lib/interface-l
 import { avatarOf, initialsOf, isGroup, peerOf, presenceKeyOf, titleOf } from '@/lib/view/conversation';
 import { servedRingOf, useRingDesign } from '@/lib/profile-decor/author-ring';
 import { usePresence } from '@/lib/view/use-presence';
+import { useListeningBand } from '@/lib/now-playing/listening-band';
+import { useBatteryBadge } from '@/lib/battery/use-battery';
+import { usePhoneUnreachableBadge } from '@/lib/phone-reachability/use-phone-reachability';
 import { useConversationPreview } from '@/lib/view/use-conversation-preview';
 import { navigate, useIsCurrentPath } from '@/lib/router';
 import { Link, href } from '@/routes/route-table';
@@ -51,6 +52,7 @@ import { Link, href } from '@/routes/route-table';
 import { Avatar } from './avatar';
 import { Glyph } from './glyph';
 import { LensJoinCallButton, LensPreviewLine } from './lens-preview-line';
+import { LensCategoryPill } from './lens-category-pill';
 import { LensTime } from './lens-time';
 import { UnreadBadge } from './unread-badge';
 import { ConversationStreakMark } from './conversation-streak-mark';
@@ -213,6 +215,9 @@ export type LensRowProps = {
 };
 
 /** Le rôle de plateforme que la passerelle a servi, lu sans s'abonner : `null` tant qu'il ne l'a pas été. */
+/** Le compte du pair, clé de l'écoute servie (`now-playing:changed.userId`), comme l'en-tête du fil. */
+const listeningKeyOf = (peer: ReturnType<typeof peerOf>): string | undefined => peer?.userId ?? peer?.user?.id ?? undefined;
+
 const servedPlatformRole = (): string | null => appQueryClient.getQueryData<AdminIdentity>(ADMIN_PERMISSIONS_QUERY_KEY)?.role ?? null;
 
 type RowPointerHandler = (event: ReactPointerEvent<HTMLLIElement>) => void;
@@ -378,7 +383,6 @@ function LensRowImpl({
     onRowIntent?.(conversation.id, choice);
   };
   const onAction = (id: RowActionId) => {
-    if (id === 'search') return navigate(href('thread', { conversation: conversation.id }, { [THREAD_SEARCH_PARAM]: '1' }));
     if (id === 'delete' || id === 'leave' || id === 'obsolete') return requestDeparture({ conversationId: conversation.id, kind: id, returnToList: false });
     if (id === 'invite' || id === 'manageMembers') return openDetailsOn(id === 'invite' ? 'invite' : 'members');
     if (id === 'details') return onOpenDetails?.(conversation.id);
@@ -386,8 +390,6 @@ function LensRowImpl({
     if (id === 'rename') return onRowIntent?.(conversation.id, { kind: 'rename' });
     if (id === 'block') return onRowIntent?.(conversation.id, { kind: 'block', intent: peerBlocked === true ? 'unblock' : 'block' });
     if (isRowFlagAction(id)) return onRowAction(conversation.id, id);
-    if (!isRowCallAction(id)) return undefined;
-    callActions.start({ conversationId: conversation.id, media: id === 'callVideo' ? 'video' : 'audio', title, avatar: photo ?? null, isGroup: group, peerKey: callPeerKey });
   };
 
   /* LE BALAYAGE DE LA LIGNE (#10580) — les actions du menu, rangées par bord.
@@ -405,6 +407,8 @@ function LensRowImpl({
      sont posés ici ; le clic droit et la touche menu sont écoutés par
      `RowActions`, qui ouvre la même grappe. */
   const peekOpener = useRef<(() => boolean) | null>(null);
+  const categoryOpener = useRef<(() => void) | null>(null);
+  const categoryName = categories?.find((category) => category.id === categoryIdOf(conversation))?.name;
   const press = useLongPress({ onOpen: () => peekOpener.current?.() ?? false });
   const rowGestures = useRowGestures(swipe.rowProps, press);
   /* LE PARCOURS AU CLAVIER (#11227) — un arrêt de tabulation par rangée, son
@@ -432,6 +436,11 @@ function LensRowImpl({
   /* LA PRÉSENCE VIVANTE DU PAIR (#10571) : la rangée mémoïsée se repeint seule
      quand SA pastille change — un `user:status`, ou un seuil 1/3/5 franchi. */
   const peerPresence = usePresence(group ? undefined : peerOf(conversation, viewerId), now === undefined ? undefined : { now });
+  /* CE QU'ÉCOUTE LE PAIR, au détail que son cercle ouvre (#16733) — iso
+     `ConversationRowAvatar` : l'orbite de l'en-tête, sur la rangée. */
+  const peerListening = useListeningBand(group ? undefined : listeningKeyOf(peerOf(conversation, viewerId)), labelLanguage);
+  const peerBattery = useBatteryBadge(group ? undefined : listeningKeyOf(peerOf(conversation, viewerId)), labelLanguage);
+  const peerUnreachable = usePhoneUnreachableBadge(group ? undefined : listeningKeyOf(peerOf(conversation, viewerId)), labelLanguage);
   const peerSignals = group
     ? {}
     : {
@@ -445,6 +454,9 @@ function LensRowImpl({
         ...(peerMood === undefined
           ? {}
           : { mood: peerMood, moodStill: true, ...(peerMoodPostId === undefined ? {} : { moodPostId: peerMoodPostId }) }),
+        ...(peerListening === undefined ? {} : { listening: peerListening }),
+        ...(peerBattery === undefined ? {} : { battery: peerBattery }),
+        ...(peerUnreachable === undefined ? {} : { unreachable: peerUnreachable }),
       };
   /* … ET ELLE SE TOUCHE, sur l'avatar qui porte déjà le profil du pair : la
      cible est le frère de ce lien-là (`Avatar.moodAuthorId`). */
@@ -605,14 +617,7 @@ function LensRowImpl({
           />
         )}
 
-        <Link
-          to="thread"
-          params={{ conversation: conversation.id }}
-          className="flex min-w-0 flex-1 flex-col justify-center"
-          data-row-primary=""
-          tabIndex={roving.tabIndex}
-          {...(active ? { 'aria-current': 'page' as const } : {})}
-        >
+        <div className="flex min-w-0 flex-1 flex-col justify-center">
           {/*
             LE SUPPLÉMENT, premier volet : la catégorie et les étiquettes. Il est
             RENDU en permanence et masqué par l'opacité — le monter et le
@@ -622,7 +627,7 @@ function LensRowImpl({
             invisible ne doit être ni lu ni cliquable.
           */}
           <span
-            className="lens-extra flex items-center gap-1.5 overflow-hidden"
+            className="lens-extra flex items-center gap-1.5"
             aria-hidden={!status.magnified}
             style={{
               height: status.magnified ? 16 : 0,
@@ -630,16 +635,25 @@ function LensRowImpl({
               pointerEvents: status.magnified ? undefined : 'none',
             }}
           >
-            <span
-              className="rounded-chip px-1.5 text-check font-semibold whitespace-nowrap"
-              style={{ backgroundColor: 'color-mix(in srgb, var(--accent) 18%, transparent)', color: 'var(--accent)' }}
-            >
-              {translate(currentInterfaceLanguage(), group ? 'list.row.group' : 'list.row.direct')}
-            </span>
+            {status.magnified && menuMore?.organize === true ? (
+              <LensCategoryPill
+                name={categoryName ?? translate(currentInterfaceLanguage(), 'list.row.category.none')}
+                {...(categoryName === undefined ? {} : { action: rowMenuText(currentInterfaceLanguage(), 'rowMenu.moveTo') })}
+                onOpen={() => categoryOpener.current?.()}
+              />
+            ) : null}
             {flags.isArchived ? (
               <Glyph name="archive" size={12} title={translate(currentInterfaceLanguage(), 'list.row.archived')} style={{ color: 'var(--color-ios-ink-3)' }} />
             ) : null}
           </span>
+        <Link
+          to="thread"
+          params={{ conversation: conversation.id }}
+          className="relative flex min-w-0 flex-col"
+          data-row-primary=""
+          tabIndex={roving.tabIndex}
+          {...(active ? { 'aria-current': 'page' as const } : {})}
+        >
 
           {/* `items-center`, PLUS `items-baseline` (#6080) : la ligne porte
               maintenant une capsule de 24 px de haut à côté d'un texte de 15 —
@@ -661,15 +675,9 @@ function LensRowImpl({
               `check-list-actions.mjs`), jamais une classe de taille appelée
               à changer (leçon 548).
             */}
-            <span
-              data-name
-              className="min-w-0 flex-1 truncate text-bubble font-extrabold"
-              style={{ color: 'var(--color-ios-ink)' }}
-            >
-              {title}
-            </span>
             {/*
-              L'ÉPINGLE SE VOIT SUR LA RANGÉE, toujours — pas seulement dans le
+              L'ÉPINGLE SE VOIT SUR LA RANGÉE, AVANT LE NOM comme iOS
+              (`LentilleConversationRow.swift:264-296`, L07, #21704), toujours — pas seulement dans le
               supplément magnifié. iOS n'a pas besoin de ce glyphe : il range
               les épinglées dans une SECTION nommée « Épingles », qui porte
               l'information à elle seule (`ConversationListView.handleDrop`).
@@ -685,6 +693,33 @@ function LensRowImpl({
               (`ThemedConversationRow.swift:296-300`, qui annonce épinglage ET
               sourdine).
             */}
+            {flags.isPinned ? (
+              <Glyph name="pushPin" size={12} title={translate(currentInterfaceLanguage(), 'list.row.pinned')} style={{ color: 'var(--color-ios-ink-3)', opacity: chromeFade }} />
+            ) : null}
+            <span
+              data-name
+              className="min-w-0 flex-1 truncate text-bubble font-extrabold"
+              style={{ color: 'var(--color-ios-ink)' }}
+            >
+              {title}
+            </span>
+            {/* L'ÉCOUTE DU PAIR SE DIT DANS LA LIGNE (#16733) — l'orbite de
+                l'avatar est décorative ; c'est ce lien, arrêt de tabulation de
+                la rangée, qui la porte au lecteur d'écran. */}
+            {peerListening === undefined ? null : (
+              <span data-listening-spoken="" className="sr-only">
+                {peerListening.spoken}
+              </span>
+            )}
+            {/* LA SOURDINE SE VOIT (#10598) — la cloche barrée après le nom,
+                miroir du 🔕 d'iOS (`LentilleConversationRow.swift:262`) : le
+                fondu du chrome seul ne se lisait pas. Le glyphe porte le mot,
+                pour le lecteur d'écran. */}
+            {flags.isMuted ? (
+              <span data-muted className="flex shrink-0" style={{ opacity: chromeFade }}>
+                <Glyph name="bellSlash" size={12} title={rowMenuText(currentInterfaceLanguage(), 'listRow.muted')} style={{ color: 'var(--color-ios-ink-3)' }} />
+              </span>
+            ) : null}
             {/* LE FAVORI (#10593) — l'emoji posé par le lecteur, à côté du nom,
                 comme le filtre « Favoris » le retient ; le lecteur d'écran
                 l'entend nommé. */}
@@ -699,18 +734,6 @@ function LensRowImpl({
                 {favorite}
               </span>
             )}
-            {flags.isPinned ? (
-              <Glyph name="pushPin" size={12} title={translate(currentInterfaceLanguage(), 'list.row.pinned')} style={{ color: 'var(--color-ios-ink-3)', opacity: chromeFade }} />
-            ) : null}
-            {/* LA SOURDINE SE VOIT (#10598) — la cloche barrée après le nom,
-                miroir du 🔕 d'iOS (`LentilleConversationRow.swift:262`) : le
-                fondu du chrome seul ne se lisait pas. Le glyphe porte le mot,
-                pour le lecteur d'écran. */}
-            {flags.isMuted ? (
-              <span data-muted className="flex shrink-0" style={{ opacity: chromeFade }}>
-                <Glyph name="bellSlash" size={12} title={rowMenuText(currentInterfaceLanguage(), 'listRow.muted')} style={{ color: 'var(--color-ios-ink-3)' }} />
-              </span>
-            ) : null}
             {/* LE CADENAS DU BOUT EN BOUT (#12966) — deux tête-à-tête avec la
                 même personne, le chiffré et celui que le serveur lit, se
                 distinguent ici, quel que soit leur dernier message. */}
@@ -809,8 +832,7 @@ function LensRowImpl({
                 color: 'var(--color-ios-ink-3)',
               }}
             >
-              <span>{rowDateLabel(at, labelLanguage)}</span>
-              {group ? <span>· {memberCountLabel(conversation.memberCount, labelLanguage)}</span> : null}
+              {group ? <span>{memberCountLabel(conversation.memberCount, labelLanguage)}</span> : null}
             </span>
             {/*
               L'HEURE (#5694, écarts 1 et 8) — `LentilleMetrics.Time.size` = 12
@@ -829,16 +851,23 @@ function LensRowImpl({
               Opacité seule : la place reste réservée, le lecteur d'écran lit
               toujours les deux.
             */}
-            <span className="lens-row-meta inline-flex shrink-0 items-center gap-2">
+            <span className="lens-row-meta inline-flex shrink-0 items-center gap-2" {...(status.magnified ? { 'data-meta-always': '' } : {})}>
               {status.magnified ? null : <ConversationStreakMark snapshot={engagement} now={now} />}
               {at === undefined ? null : (
                 <span style={{ opacity: chromeFade }}>
-                  <LensTime at={at} />
+                  {status.magnified ? (
+                    <time data-time data-time-full dateTime={new Date(at).toISOString()} className="shrink-0 tabular-nums font-bold text-time" style={{ color: 'var(--color-ios-ink-3)' }}>
+                      {rowTimestampLabel(at, labelLanguage)}
+                    </time>
+                  ) : (
+                    <LensTime at={at} />
+                  )}
                 </span>
               )}
             </span>
           </span>
         </Link>
+        </div>
         {/* « REJOINDRE » (H4) — frère du lien, jamais dedans : voir `LensJoinCallButton`. */}
         {liveCall === null || !callsAvailable() ? null : (
           <LensJoinCallButton
@@ -870,12 +899,12 @@ function LensRowImpl({
         unread={unread}
         magnified={status.magnified}
         language={currentInterfaceLanguage()}
-        canCall={callsAvailable()}
         canDelete={account}
         actionsOf={actionsOf}
         peek={{ conversation, viewerId, languages, isAnonymous: guest }}
         peekOpener={peekOpener}
-        doors={{ search: true, readingMode: apiConfig.readingModesEnabled }}
+        categoryOpener={categoryOpener}
+        doors={{ readingMode: apiConfig.readingModesEnabled }}
         readingModeOf={readingModeOf}
         tabStop={false}
         {...(menuMore === undefined ? {} : { more: menuMore })}

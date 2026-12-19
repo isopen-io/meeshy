@@ -226,6 +226,13 @@ public struct AvatarRingCatalog: Sendable {
 
     public static let shared: AvatarRingCatalog = (try? decode(Data(AppearanceCatalogData.json.utf8))) ?? .empty
 
+    /// Décode le catalogue hors du fil principal, avant que la première ligne de la liste ne lise un contour (#24180).
+    /// Mesuré sur iPhone 18 Pro Max en Release : son décodage tombait sinon dans l'image gelée qui pose la liste.
+    /// L'initialisation d'un `static let` est atomique : un lecteur qui arrive pendant le décodage l'attend.
+    public static func prewarm() {
+        DispatchQueue.global(qos: .userInitiated).async { _ = AvatarRingCatalog.shared }
+    }
+
     static func decode(_ data: Data) throws -> AvatarRingCatalog {
         struct Raw: Decodable {
             struct Text: Decodable {

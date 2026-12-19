@@ -32,8 +32,8 @@ describe('userProfileTabs — l’ordre et la présence des onglets d’autrui (
 });
 
 describe('MY_PROFILE_TABS — son propre profil', () => {
-  test('Détails, Publications, Activité', () => {
-    expect(MY_PROFILE_TABS).toEqual(['details', 'posts', 'activity']);
+  test('Détails, Publications — « Activité » fondue dans la fiche (#18593)', () => {
+    expect(MY_PROFILE_TABS).toEqual(['details', 'posts']);
   });
 });
 

@@ -127,7 +127,55 @@ export type MessageFailureAck = {
 } & Partial<E2EEDevicesMismatch>;
 
 /** Les refus TEMPORAIRES — ceux dont l'expéditeur doit être prévenu hors de l'ACK aussi. */
-const TEMPORARY_REFUSAL_CODES: ReadonlySet<string> = new Set(['NEWCOMER_SLOW_MODE']);
+/**
+ * LE REFUS DE DÉBIT D'UN ENVOI, COMPOSÉ ICI ET NULLE PART AILLEURS (#21944).
+ *
+ * Les quatre sorties de débit du chemin d'envoi (`MessageHandler`, deux par
+ * transport) construisaient `{ success: false, error: 'Rate limit exceeded' }`
+ * EN LIGNE : pas de `code`, pas de décompte, et un événement `error` réduit à
+ * son `{ message }`. Le serveur connaissait pourtant `info.resetIn`, qu'il
+ * dépensait dans une phrase anglaise. Un client ne pouvait donc pas distinguer
+ * « pas encore » de « jamais » — ce que ce module existe pour empêcher — et
+ * iOS, qui écrase tout refus en `nil`, se déportait sur REST, où aucun plafond
+ * par compte n'existe.
+ *
+ * L'UNITÉ EST LE PIÈGE. `retryAfter` est en SECONDES (son autre producteur est
+ * `retryAfterSeconds`) ; `resetIn` est en MILLISECONDES. Le nom du champ
+ * d'arrivée ne dit pas son unité, donc recopier la source rendait un décompte
+ * 1000× trop grand. La conversion vit ici, une fois — et jamais 0 : un refus
+ * qui promet « réessaie dans 0 s » invite au rejeu immédiat qui l'a causé.
+ */
+const MESSAGE_RATE_LIMITED = 'MESSAGE_RATE_LIMITED';
+
+/** Lequel des deux budgets d'envoi a refusé — ils ne disent pas la même phrase. */
+export type MessageRateLimitScope = 'account' | 'conversation';
+
+const RATE_LIMIT_SENTENCE: Readonly<Record<MessageRateLimitScope, (seconds: number) => string>> = {
+  account: (seconds) => `Rate limit exceeded. Please wait ${seconds} seconds.`,
+  conversation: (seconds) => `Too many messages in this conversation. Please wait ${seconds} seconds.`,
+};
+
+/**
+ * L'ACK et l'événement d'un envoi refusé par un budget de débit. Les deux
+ * phrases sont celles d'avant, mot pour mot — un client qui lit `error` ne
+ * change pas de comportement (#9223) ; ce qui est NEUF est le couple
+ * `code` / `retryAfter`, que les deux projections portent désormais.
+ */
+export function messageRateLimitRefusal(input: {
+  readonly scope: MessageRateLimitScope;
+  readonly resetInMs: number;
+}): {
+  readonly ack: MessageFailureAck;
+  readonly event: { readonly message: string; readonly code: string; readonly retryAfter: number };
+} {
+  const retryAfter = Math.max(1, Math.ceil(input.resetInMs / 1000));
+  return {
+    ack: buildMessageFailureAck({ error: 'Rate limit exceeded', code: MESSAGE_RATE_LIMITED, retryAfter }),
+    event: { message: RATE_LIMIT_SENTENCE[input.scope](retryAfter), code: MESSAGE_RATE_LIMITED, retryAfter },
+  };
+}
+
+const TEMPORARY_REFUSAL_CODES: ReadonlySet<string> = new Set(['NEWCOMER_SLOW_MODE', MESSAGE_RATE_LIMITED]);
 
 /**
  * L'ACK d'un envoi refusé. Il gardait le seul `error` : le `code` et le

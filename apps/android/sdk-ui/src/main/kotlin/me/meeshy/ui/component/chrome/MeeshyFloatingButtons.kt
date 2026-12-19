@@ -2,13 +2,13 @@ package me.meeshy.ui.component.chrome
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,6 +18,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -26,12 +28,16 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
@@ -46,8 +52,16 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import me.meeshy.sdk.model.chrome.FloatingButtonGeometry
 import me.meeshy.sdk.model.chrome.FloatingButtonsLayout
+import me.meeshy.sdk.model.chrome.FloatingRestingFloor
 import me.meeshy.sdk.model.layout.PointDp
+import me.meeshy.sdk.model.accessibility.MotionSpecs
+import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.component.kit.MeeshyGlassDensity
+import me.meeshy.ui.component.kit.MeeshyGlassMaterial
+import me.meeshy.ui.component.kit.MeeshyGlassRecipe
+import me.meeshy.ui.component.kit.MeeshyGlassTone
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
+import me.meeshy.ui.motion.meeshySpec
 import me.meeshy.ui.layout.currentMeeshyWindowInfo
 import me.meeshy.ui.component.swipe.LocalSwipeRowCoordinator
 import me.meeshy.ui.theme.MeeshyMotion
@@ -90,6 +104,10 @@ public data class FloatingButtonSemantics(
  *
  * Un calque PUR, comme iOS (#13671) : le contenu dessous ne cede rien, et seule la surface des
  * disques prend le doigt — un geste pose a cote atteint la liste.
+ *
+ * [restingHeadBottom] (dp, repere de la FENETRE ; `NaN` = aucune) est le bas de la tete au repos de l'ecran : un
+ * disque qui tomberait dessus se pose juste sous elle ([FloatingRestingFloor], #21994). Il n'est lu qu'au placement
+ * des disques et dans l'echelle : la tete qui defile ne recompose pas le calque.
  */
 @Composable
 public fun MeeshyFloatingButtons(
@@ -108,11 +126,14 @@ public fun MeeshyFloatingButtons(
     aboveButtons: @Composable (geometry: FloatingButtonGeometry, layout: FloatingButtonsLayout) -> Unit = { _, _ -> },
     leftContent: @Composable () -> Unit,
     rightContent: @Composable () -> Unit,
+    restingHeadBottom: () -> Float = { Float.NaN },
 ) {
     val safeInsets = currentMeeshyWindowInfo().safeInsets
     val swipeCoordinator = LocalSwipeRowCoordinator.current
     val scrolling = LocalScrollMotionActive.current || swipeCoordinator.isRowOpen
-    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+    var windowTop by remember { mutableFloatStateOf(0f) }
+    val density = LocalDensity.current.density
+    BoxWithConstraints(modifier = modifier.fillMaxSize().onGloballyPositioned { windowTop = it.positionInWindow().y / density }) {
         val geometry = remember(maxWidth, maxHeight, safeInsets) {
             FloatingButtonGeometry(screenWidth = maxWidth.value, screenHeight = maxHeight.value, safeInsets = safeInsets)
         }
@@ -125,6 +146,7 @@ public fun MeeshyFloatingButtons(
 
         if (geometry.isMeasured) {
             val layout = geometry.layout(leftPending ?: leftStorage, rightPending ?: rightStorage)
+            val rested: () -> FloatingButtonsLayout = { FloatingRestingFloor.apply(geometry, layout, restingHeadBottom() - windowTop) }
             behindButtons()
             FloatingDisc(
                 center = layout.feed,
@@ -138,6 +160,7 @@ public fun MeeshyFloatingButtons(
                         geometry.layout(written, rightPending ?: rightStorage).feed
                     }
                 },
+                restShift = { rested().feed.y - layout.feed.y },
                 onTap = onLeftTap,
                 onLongPress = onLeftLongPress,
                 a11y = leftSemantics,
@@ -157,6 +180,7 @@ public fun MeeshyFloatingButtons(
                         geometry.layout(leftPending ?: leftStorage, written).menu
                     }
                 },
+                restShift = { rested().menu.y - layout.menu.y },
                 onTap = onRightTap,
                 onLongPress = onRightLongPress,
                 a11y = rightSemantics,
@@ -164,7 +188,7 @@ public fun MeeshyFloatingButtons(
                 testTag = FLOATING_BUTTON_RIGHT_TAG,
                 content = rightContent,
             )
-            aboveButtons(geometry, layout)
+            RestedAbove(geometry, rested, aboveButtons)
         }
     }
 }
@@ -172,13 +196,27 @@ public fun MeeshyFloatingButtons(
 /**
  * Un disque pose en [center] (dp, repere de l'ecran). Il suit le doigt image par image ; a la
  * levee, [onDragEnded] recoit le depart et la course et rend le centre ou se poser — le meme
- * si rien n'est ecrit (un toucher), le nouveau sinon — rejoint sur un ressort 0,4 / 0,75.
+ * si rien n'est ecrit (un toucher), le nouveau sinon — rejoint sur le ressort par defaut d'iOS.
+ * L'appui repond comme un verre du kit (K02) : l'echelle de [MeeshyGlassRecipe] en ressort rapide et un
+ * voile ; sous « Reduire les animations », le voile seul, et aucun ressort.
  */
+/** L'echelle, ancree sur les disques GARES : son propre scope, seul recompose quand la tete bouge sous eux. */
+@Composable
+private fun RestedAbove(
+    geometry: FloatingButtonGeometry,
+    rested: () -> FloatingButtonsLayout,
+    content: @Composable (geometry: FloatingButtonGeometry, layout: FloatingButtonsLayout) -> Unit,
+) {
+    val layout by remember(geometry, rested) { derivedStateOf(rested) }
+    content(geometry, layout)
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun FloatingDisc(
     center: PointDp,
     onDragEnded: (start: PointDp, dx: Float, dy: Float) -> PointDp,
+    restShift: () -> Float,
     onTap: () -> Unit,
     onLongPress: () -> Unit,
     a11y: FloatingButtonSemantics,
@@ -195,15 +233,30 @@ private fun FloatingDisc(
     var dragStart by remember { mutableStateOf(center) }
     val currentOnDragEnded by rememberUpdatedState(onDragEnded)
 
-    // Un centre qui change hors glisser (rotation, zone sure, repoussement) : ressort 0,35 / 0,8.
+    val reduceMotion = LocalReduceMotion.current
+    val settle = meeshySpec(reduceMotion, MeeshyMotion.springDefault<Float>())
+    val quick = meeshySpec(reduceMotion, MeeshyMotion.springFast<Float>())
+    // Un centre qui change hors glisser (rotation, zone sure, repoussement) : le ressort par defaut d'iOS.
     LaunchedEffect(center) {
-        launch { x.animateTo(center.x, spring(dampingRatio = 0.8f, stiffness = MeeshyMotion.stiffnessForResponse(0.35f))) }
-        launch { y.animateTo(center.y, spring(dampingRatio = 0.8f, stiffness = MeeshyMotion.stiffnessForResponse(0.35f))) }
+        launch { x.animateTo(center.x, settle) }
+        launch { y.animateTo(center.y, settle) }
     }
-    val scale by animateFloatAsState(
-        targetValue = if (dragging) DRAG_SCALE else 1f,
-        animationSpec = spring(dampingRatio = 0.7f, stiffness = MeeshyMotion.stiffnessForResponse(0.3f)),
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val dragScale by animateFloatAsState(
+        targetValue = MotionSpecs.pressScale(dragging, DRAG_SCALE, reduceMotion),
+        animationSpec = quick,
         label = "floating-disc-drag-scale",
+    )
+    val pressScale by animateFloatAsState(
+        targetValue = MotionSpecs.pressScale(pressed && !dragging, GLASS_PRESS_SCALE, reduceMotion),
+        animationSpec = quick,
+        label = "floating-disc-press-scale",
+    )
+    val veil by animateFloatAsState(
+        targetValue = if (pressed && !dragging) PRESS_VEIL_ALPHA else 0f,
+        animationSpec = tween(MeeshyGlassRecipe.TONE_FADE_MILLIS),
+        label = "floating-disc-press-veil",
     )
     val alpha by animateFloatAsState(
         targetValue = ScrollMotionVisibility.opacity(hidden),
@@ -211,7 +264,6 @@ private fun FloatingDisc(
         label = "floating-disc-scroll-fade",
     )
     val half = FloatingButtonGeometry.BUTTON_SIZE / 2f
-    val interactionSource = remember { MutableInteractionSource() }
     // Efface en plein glisser (la liste repart) : le geste est detache, le disque revient.
     LaunchedEffect(hidden) {
         if (hidden) {
@@ -242,21 +294,21 @@ private fun FloatingDisc(
             .pointerInput(Unit) {
                 detectDragGestures(
                     onDragStart = {
-                        dragStart = PointDp(x.value, y.value)
+                        dragStart = PointDp(x.value, y.value + restShift())
                         dragging = true
                     },
                     onDragEnd = {
                         val travelled = drag
+                        val start = dragStart
                         scope.launch {
-                            x.snapTo(x.value + travelled.x)
-                            y.snapTo(y.value + travelled.y)
+                            x.snapTo(start.x + travelled.x)
+                            y.snapTo(start.y + travelled.y)
                             drag = Offset.Zero
                             dragging = false
                             val target = currentOnDragEnded(dragStart, travelled.x, travelled.y)
                             haptics.light()
-                            val release = spring<Float>(dampingRatio = 0.75f, stiffness = MeeshyMotion.stiffnessForResponse(0.4f))
-                            launch { x.animateTo(target.x, release) }
-                            launch { y.animateTo(target.y, release) }
+                            launch { x.animateTo(target.x, settle) }
+                            launch { y.animateTo(target.y, settle) }
                         }
                     },
                     onDragCancel = {
@@ -273,18 +325,23 @@ private fun FloatingDisc(
     Box(
         modifier = Modifier
             .offset {
+                val shownY = if (dragging) dragStart.y + drag.y else y.value + restShift()
                 IntOffset(
                     x = (x.value + drag.x - half).dp.roundToPx(),
-                    y = (y.value + drag.y - half).dp.roundToPx(),
+                    y = (shownY - half).dp.roundToPx(),
                 )
             }
             .size(FloatingButtonSize)
             .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
+                scaleX = dragScale * pressScale
+                scaleY = dragScale * pressScale
                 this.alpha = alpha
             }
             .shadow(elevation = 10.dp, shape = CircleShape, clip = false)
+            .drawWithContent {
+                drawContent()
+                if (veil > 0f) drawCircle(PRESS_VEIL.copy(alpha = veil))
+            }
             .border(1.5.dp, DISC_RIM, CircleShape)
             .testTag(testTag)
             .semantics {
@@ -304,6 +361,19 @@ private fun FloatingDisc(
 }
 
 private const val DRAG_SCALE = 1.15f
+private const val PRESS_VEIL_ALPHA = 0.18f
+private val PRESS_VEIL = Color.White
+
+/** L'echelle d'un verre presse du kit (K02), lue dans sa recette : le disque ne la redeclare pas. */
+private val GLASS_PRESS_SCALE: Float = MeeshyGlassRecipe.resolve(
+    tone = MeeshyGlassTone.Theme,
+    density = MeeshyGlassDensity.Regular,
+    isTinted = false,
+    isInteractive = true,
+    isPressed = true,
+    material = MeeshyGlassMaterial.Drawn,
+    reduceMotion = false,
+).scale
 
 /** Le liseré du disque : blanc dégradé du haut-gauche au bas-droite (`MeeshyOpacity.medium` -> `subtle`). */
 private val DISC_RIM = Brush.linearGradient(listOf(Color.White.copy(alpha = 0.3f), Color.White.copy(alpha = 0.1f)))

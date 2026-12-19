@@ -87,7 +87,8 @@ name: iOS
 # Trois portées, dans cet ordre de priorité :
 #   1. `workflow_dispatch`        → suite complète (un lancement manuel est déjà explicite)
 #   2. poussée sur `main`         → suite complète, SANS opt-in
-#   3. tout le reste (PR, `dev`)  → compilation, sauf mot-clé au sujet du commit
+#   3. poussée sur `dev`          → suite complète, SANS opt-in (2026-11-10)
+#   4. tout le reste (PR)         → compilation, sauf mot-clé au sujet du commit
 #
 # La règle 2 tient à ce que `main` n'est pas une branche de travail : c'est ce
 # qui part en production, et rien n'y est jamais « sur demande ». Le reste du
@@ -139,6 +140,11 @@ on:
       - 'scripts/check-law-literals.sh'
       - 'scripts/check-swift-viewbuilder.sh'
       - 'scripts/check-ios-spm-resolve-retry.mjs'
+      - 'scripts/check-verbosity-native.mjs'
+      - 'scripts/verbosity-native-budgets.json'
+      - 'scripts/build-ios-sticker-prefill.mjs'
+      - 'packages/shared/design/sticker-packs/**'
+      - 'services/gateway/assets/packs/**'
   pull_request:
     branches:
       - main
@@ -157,6 +163,11 @@ on:
       - 'scripts/check-law-literals.sh'
       - 'scripts/check-swift-viewbuilder.sh'
       - 'scripts/check-ios-spm-resolve-retry.mjs'
+      - 'scripts/check-verbosity-native.mjs'
+      - 'scripts/verbosity-native-budgets.json'
+      - 'scripts/build-ios-sticker-prefill.mjs'
+      - 'packages/shared/design/sticker-packs/**'
+      - 'services/gateway/assets/packs/**'
   workflow_dispatch:
     # Suites ciblées (noms de classes MeeshyTests séparés par des virgules) :
     # la suite complète dépasse la limite du job, et un lot doit pouvoir
@@ -227,7 +238,7 @@ jobs:
   # l'engage pas pour lire une ligne de log git.
   scope:
     name: Portée du run
-    if: ${{ (github.event_name != 'pull_request' || vars.PR_CI_GEL != 'true') && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
+    if: ${{ ((github.event_name != 'pull_request' || vars.PR_CI_GEL != 'true') && (vars.CI_DEV_SEUL != 'true' || github.ref_name == 'dev' || github.ref_name == 'main' || startsWith(github.ref_name, 'ci/promotion-'))) && (github.event_name != 'pull_request' || github.event.pull_request.draft == false) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -265,6 +276,14 @@ jobs:
           if [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/main" ]; then
             echo "run_tests=true" >> "$GITHUB_OUTPUT"
             echo "::notice title=Portée::Suite complète — poussée sur main, aucun opt-in requis."
+            exit 0
+          fi
+
+          # `dev` est le staging, et ce qui y entre part vers main : la suite
+          # complète y tourne à chaque poussée (directive porteur 2026-11-10).
+          if [ "${{ github.event_name }}" = "push" ] && [ "${{ github.ref }}" = "refs/heads/dev" ]; then
+            echo "run_tests=true" >> "$GITHUB_OUTPUT"
+            echo "::notice title=Portée::Suite complète — poussée sur dev, aucun opt-in requis."
             exit 0
           fi
 
@@ -319,7 +338,7 @@ jobs:
   # garde neuve fait donc rougir le jour où elle est écrite.
   gardes-outillage:
     name: Gardes iOS (texte, ubuntu)
-    if: github.event_name != 'pull_request' || vars.PR_CI_GEL != 'true'
+    if: (github.event_name != 'pull_request' || vars.PR_CI_GEL != 'true') && (vars.CI_DEV_SEUL != 'true' || github.ref_name == 'dev' || github.ref_name == 'main' || startsWith(github.ref_name, 'ci/promotion-'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -339,6 +358,12 @@ jobs:
       # Le script remplace `andp` par un double — il juge sans réseau.
       - name: Numéro de build local — la dernière livraison, sans réécrire le dépôt
         run: bash apps/ios/scripts/check_build_number_resolution.sh
+
+      # Un client OPAQUE construit sur le poste (scripts/kernel-local.sh on) n'a
+      # ni somme de contrôle ni build reproductible : archive, distribute,
+      # release-check et release --andp le refusent avant Xcode (#22695).
+      - name: Client OPAQUE local — refusé à toute archive
+        run: bash apps/ios/scripts/check_kernel_local_refusal.sh
 
       # Un `.swift` de test présent sur disque mais absent du `pbxproj` COMMITTÉ
       # n'entre dans aucune compilation : son rouge n'a jamais lieu, et l'issue
@@ -373,6 +398,15 @@ jobs:
       - name: Règles maison — cliquets sur la référence
         run: bash apps/ios/scripts/check_house_rules.sh --self-test && bash apps/ios/scripts/check_house_rules.sh
 
+      # Les recettes sur iPhone réel (#21767) ne tournent que sur le Mac du
+      # porteur. Leur analyseur est du Python pur : il juge ici, sur des
+      # journaux fictifs, et la chaîne entière se rejoue en simulation.
+      - name: Recettes iPhone — analyseur et chaîne simulée
+        run: |
+          python3 -m unittest discover -s apps/ios/scripts/recette-iphone -p 'test_*.py'
+          bash -n apps/ios/scripts/recette-iphone/recette.sh
+          RECETTE_SORTIE="$RUNNER_TEMP/recette" bash apps/ios/scripts/recette-iphone/recette.sh bascule --simuler >/dev/null
+
       # Les cinq gardes ci-dessous lisent du SWIFT (et le script de résolution
       # SPM) et rien d'autre : elles jugent donc ICI, là où vivent leurs entrées,
       # et non dans `quality` de ci.yml, où un cliquet Swift rouge sautait toute
@@ -406,6 +440,21 @@ jobs:
       # `Theme/`) de grossir en silence.
       - name: Accent color hardcoding ratchet
         run: node scripts/check-accent-color-hardcoding.mjs --self-test && node scripts/check-accent-color-hardcoding.mjs
+
+      # #23147 — le cache pré-rempli des stickers que MeeshyUI embarque (Mee, Meo, Mee & Meo) est GÉNÉRÉ depuis
+      # le registre des packs et le magasin de la passerelle, chaque fichier vérifié à son empreinte. Un pack
+      # republié sans régénérer le cache laisserait l'application servir hors ligne une version que le registre
+      # ne sert plus : le cache se compare au registre, octet pour octet.
+      - name: Cache pré-rempli des stickers conforme au registre
+        run: node scripts/build-ios-sticker-prefill.mjs --check
+
+      # #17587 (épure #17584) — le texte que les écrans iOS ont à dire, famille
+      # par famille (valeur fr des deux catalogues) : libellés, mots, libellés
+      # de plus de 80 caractères, libellés d'explication. Un budget ne monte
+      # jamais par rapport à `origin/dev` ; seul le VOLUME d'une famille listée
+      # dans `growth` avec son issue peut grandir avec une feature.
+      - name: Cliquet du texte natif (épure)
+        run: node --test scripts/__tests__/check-verbosity-native.test.mjs && node scripts/check-verbosity-native.mjs
 
       - name: Law literals guard
         run: bash scripts/check-law-literals.sh --self-test && bash scripts/check-law-literals.sh
@@ -895,7 +944,15 @@ jobs:
     if: needs.scope.outputs.run_tests == 'true'
     name: Tests unitaires — tranche ${{ matrix.shard }}
     runs-on: macos-15
-    timeout-minutes: 30
+    # 40 et non plus 30 (#24199) : le plafond couvre la mise en place
+    # (~7 min, dont le démarrage du simulateur), les tests ET les étapes de
+    # résumé. Le 2026-12-17, la tranche 2 a FINI ses tests en 22 min 25 s
+    # (run 50178014326) et le job a été coupé pendant son résumé : une tranche
+    # verte comptée annulée. L'équilibre se rétablit en recopiant les durées
+    # mesurées (« Durées par classe » ci-dessous) dans
+    # scripts/ci/test-timings/ios.json ; le plafond ne sert qu'à ne pas tuer
+    # une tranche saine.
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
@@ -1029,6 +1086,12 @@ jobs:
           # nombre de tests (le verdict publie leur union en artefact).
           xcrun xcresulttool get test-results tests --path "$BUNDLE" > /tmp/xcresult-tests.json 2>/dev/null || echo '{}' > /tmp/xcresult-tests.json
           node scripts/ci/ios-test-shards.mjs --suite ios --timings /tmp/xcresult-tests.json > "shard-summary/timings-${SHARD}.json" || echo '{}' > "shard-summary/timings-${SHARD}.json"
+          # Les mêmes durées dans le JOURNAL : une session dont le réseau refuse
+          # le stockage des artefacts les relit par l'API des journaux.
+          echo "::group::Durées par classe (tranche ${SHARD})"
+          cat "shard-summary/timings-${SHARD}.json"
+          echo
+          echo "::endgroup::"
           gzip -c /tmp/xcresult-tests.json > "shard-summary/xcresult-tests-${SHARD}.json.gz" || true
           echo "::group::Test failure summary"
           head -c 60000 /tmp/xcresult-summary.json
@@ -1065,6 +1128,56 @@ jobs:
             echo "::error title=XCTest échec (suite)::${line}"
           done
 
+      # Les captures jointes par AuthScreensPhotoTests (`XCTAttachment`) sortent du `.xcresult` vers
+      # `shard-summary/photos` et partent avec l'artefact de la tranche — seulement quand l'entrée `only_testing`
+      # nomme cette suite : une passe normale ne grossit ni ses artefacts ni son journal. Jamais bloquant.
+      - name: Exporter les captures jointes aux témoins
+        if: ${{ always() && contains(inputs.only_testing, 'PhotoTests') }}
+        run: |
+          [ -d TestResults.xcresult ] || exit 0
+          mkdir -p shard-summary/photos
+          xcrun xcresulttool export attachments --path TestResults.xcresult --output-path shard-summary/photos || true
+          ls -l shard-summary/photos || true
+
+      # Un conteneur de session ne peut pas télécharger un artefact : il ne lit que le JOURNAL du job. Chaque
+      # capture y est imprimée en base64 (lignes de 1 000 caractères) entre `PHOTO-BEGIN <fichier>` et
+      # `PHOTO-END <fichier>`, réduite en JPEG par `sips`, brute sinon. Le nom vient de `manifest.json`.
+      - name: Imprimer les captures dans le journal
+        if: ${{ always() && contains(inputs.only_testing, 'PhotoTests') }}
+        run: |
+          dir=shard-summary/photos
+          [ -d "$dir" ] || exit 0
+          list="$RUNNER_TEMP/photos.tsv"
+          jq -r '.[] | .attachments[]? | [.exportedFileName, (.suggestedHumanReadableName // .exportedFileName)] | @tsv' \
+            "$dir/manifest.json" > "$list" 2> /dev/null || true
+          if [ ! -s "$list" ]; then
+            for f in "$dir"/*.png "$dir"/*.jpg "$dir"/*.jpeg "$dir"/*.heic; do
+              [ -f "$f" ] && printf '%s\t%s\n' "$(basename "$f")" "$(basename "$f")"
+            done > "$list" || true
+          fi
+          index=0
+          while IFS="$(printf '\t')" read -r file label; do
+            src="$dir/$file"
+            [ -f "$src" ] || continue
+            case "$file" in *.png|*.jpg|*.jpeg|*.heic) ;; *) continue ;; esac
+            index=$((index + 1))
+            stem="$(printf '%s' "$label" | sed -E 's/\.[A-Za-z]+$//; s/_[0-9]+_[0-9A-Fa-f-]{36}$//; s/[^A-Za-z0-9._-]/-/g')"
+            [ -n "$stem" ] || stem="photo-$index"
+            out="$RUNNER_TEMP/$stem.jpg"
+            if sips -Z 1300 -s format jpeg -s formatOptions 80 "$src" --out "$out" > /dev/null 2>&1 && [ -s "$out" ]; then
+              name="$stem.jpg"
+            else
+              out="$src"
+              name="$stem.${file##*.}"
+            fi
+            echo "::group::photo $name ($(wc -c < "$out" | tr -d ' ') octets)"
+            echo "PHOTO-BEGIN $name"
+            base64 -b 1000 -i "$out"
+            echo "PHOTO-END $name"
+            echo "::endgroup::"
+          done < "$list"
+          [ "$index" -gt 0 ] || echo "::warning::aucune capture exportée dans $dir"
+
       - name: Publish shard summary
         if: always()
         uses: actions/upload-artifact@v7
@@ -1082,7 +1195,7 @@ jobs:
   # répartition, pas un succès.
   ios-tests:
     needs: [scope, ios-build, ios-test-shard]
-    if: ${{ always() && (github.event_name != 'pull_request' || vars.PR_CI_GEL != 'true') && (needs.scope.outputs.run_tests == 'true') }}
+    if: ${{ always() && ((github.event_name != 'pull_request' || vars.PR_CI_GEL != 'true') && (vars.CI_DEV_SEUL != 'true' || github.ref_name == 'dev' || github.ref_name == 'main' || startsWith(github.ref_name, 'ci/promotion-'))) && (needs.scope.outputs.run_tests == 'true') }}
     # Nom STATIQUE : un job sauté (compilation seule) n'évalue pas son nom, et
     # l'expression brute s'affichait telle quelle dans la liste des checks
     # (run 37830972768). Sauté (compilation seule), « Verdict iOS (tests) » dit juste.

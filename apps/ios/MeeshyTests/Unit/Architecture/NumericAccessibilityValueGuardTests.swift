@@ -113,12 +113,11 @@ final class NumericAccessibilityValueGuardTests: XCTestCase {
             // `FeedCommentsSheet.swift` pour leur propre fichier, puis (#13133) pour
             // le « j'aime » partagé du post et de la story : la liste SUIT l'hôte.
             "Features/Main/Views/CommentRowParts.swift",
-            "Features/Main/Views/PostDetailView.swift",
+            "Features/Main/Views/PostDetailView+Actions.swift",
             // #7625 — la barre de lecture d'un réel (sa valeur en pourcentage)
             // a quitté `ReelsPlayerView.swift` pour `ReelPageChrome.swift`.
             "Features/Main/Views/ReelPageChrome.swift",
             "Features/Main/Components/ConversationDashboardView.swift",
-            "Features/Main/Components/MessageOverlayPreviewAudioPlayer.swift",
         ]
         for host in hosts {
             let url = appRoot.appendingPathComponent(host)
@@ -238,11 +237,6 @@ final class NumericAccessibilityValueGuardTests: XCTestCase {
             // vue a quitté le dépôt, le viseur du composeur la porte.
             "Features/Composer/ComposerSceneCameraBar.swift",
             "Features/Main/Components/MediaKindLabel.swift",
-            // #7005 — la minuterie de l'aperçu d'appui long a DÉMÉNAGÉ, elle
-            // n'a pas disparu : `OverlayAudioPlayer` a quitté
-            // `MessageOverlayMenu.swift` (hôte hors budget) pour son propre
-            // fichier. La liste SUIT l'hôte, comme au 248i.
-            "Features/Main/Components/OverlayAudioPlayer.swift",
             // La durée de la vidéo récente a suivi la cellule hors de `RecentMediaStrip`.
             "Features/Main/Components/RecentMediaCell.swift",
             "Features/Main/Components/UniversalComposerBar+Recording.swift",
@@ -278,7 +272,8 @@ final class NumericAccessibilityValueGuardTests: XCTestCase {
         let hosts = [
             // #8276 — la minuterie de l'écran d'appel a suivi le découpage.
             "Features/Call/Views/CallView+Connected.swift",
-            "Features/Call/Views/CallView+Header.swift",
+            // #17341 — la capsule de l'en-tête a sa vue : la liste suit l'hôte.
+            "Features/Call/Views/CallView+Header+Capsule.swift",
             "Features/Call/Views/FloatingCallPillView.swift",
             "Features/Auth/Views/MagicLinkView.swift",
             "Features/Main/Views/AudioPostComposerView.swift",

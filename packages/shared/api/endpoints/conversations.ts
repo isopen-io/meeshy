@@ -63,6 +63,9 @@ export const byIdDeleteForMe = (id: string): string => `/api/v1/conversations/${
 /** GET /api/v1/conversations/:id/engagement */
 export const byIdEngagement = (id: string): string => `/api/v1/conversations/${encodeURIComponent(id)}/engagement`;
 
+/** POST /api/v1/conversations/:id/external/report */
+export const byIdExternalReport = (id: string): string => `/api/v1/conversations/${encodeURIComponent(id)}/external/report`;
+
 /** POST /api/v1/conversations/:id/invite */
 export const byIdInvite = (id: string): string => `/api/v1/conversations/${encodeURIComponent(id)}/invite`;
 
@@ -93,6 +96,15 @@ export const byIdMessagesByMessageIdConsume = (id: string, messageId: string): s
 /** PUT · DELETE /api/v1/conversations/:id/messages/:messageId/pin */
 export const byIdMessagesByMessageIdPin = (id: string, messageId: string): string => `/api/v1/conversations/${encodeURIComponent(id)}/messages/${encodeURIComponent(messageId)}/pin`;
 
+/** GET /api/v1/conversations/:id/messages/:messageId/poll */
+export const byIdMessagesByMessageIdPoll = (id: string, messageId: string): string => `/api/v1/conversations/${encodeURIComponent(id)}/messages/${encodeURIComponent(messageId)}/poll`;
+
+/** POST /api/v1/conversations/:id/messages/:messageId/poll/close */
+export const byIdMessagesByMessageIdPollClose = (id: string, messageId: string): string => `/api/v1/conversations/${encodeURIComponent(id)}/messages/${encodeURIComponent(messageId)}/poll/close`;
+
+/** PUT · DELETE /api/v1/conversations/:id/messages/:messageId/poll/vote */
+export const byIdMessagesByMessageIdPollVote = (id: string, messageId: string): string => `/api/v1/conversations/${encodeURIComponent(id)}/messages/${encodeURIComponent(messageId)}/poll/vote`;
+
 /** POST /api/v1/conversations/:id/messages/capture */
 export const byIdMessagesCapture = (id: string): string => `/api/v1/conversations/${encodeURIComponent(id)}/messages/capture`;
 
@@ -107,6 +119,9 @@ export const byIdObsolete = (id: string): string => `/api/v1/conversations/${enc
 
 /** GET · POST /api/v1/conversations/:id/participants */
 export const byIdParticipants = (id: string): string => `/api/v1/conversations/${encodeURIComponent(id)}/participants`;
+
+/** GET /api/v1/conversations/:id/participants/banned */
+export const byIdParticipantsBanned = (id: string): string => `/api/v1/conversations/${encodeURIComponent(id)}/participants/banned`;
 
 /** GET /api/v1/conversations/:id/participants/:participantId/profile */
 export const byIdParticipantsByParticipantIdProfile = (id: string, participantId: string): string => `/api/v1/conversations/${encodeURIComponent(id)}/participants/${encodeURIComponent(participantId)}/profile`;
@@ -132,6 +147,9 @@ export const byIdParticipantsByUserIdUnban = (id: string, userId: string): strin
 /** GET /api/v1/conversations/:id/pinned-messages */
 export const byIdPinnedMessages = (id: string): string => `/api/v1/conversations/${encodeURIComponent(id)}/pinned-messages`;
 
+/** POST /api/v1/conversations/:id/polls */
+export const byIdPolls = (id: string): string => `/api/v1/conversations/${encodeURIComponent(id)}/polls`;
+
 /** GET /api/v1/conversations/:id/reactions */
 export const byIdReactions = (id: string): string => `/api/v1/conversations/${encodeURIComponent(id)}/reactions`;
 
@@ -149,6 +167,12 @@ export const byIdThreadsByMessageId = (id: string, messageId: string): string =>
 
 /** GET /api/v1/conversations/check-identifier/:identifier */
 export const checkIdentifierByIdentifier = (identifier: string): string => `/api/v1/conversations/check-identifier/${encodeURIComponent(identifier)}`;
+
+/** POST /api/v1/conversations/external */
+export const external = '/api/v1/conversations/external';
+
+/** GET · PUT /api/v1/conversations/external/consent */
+export const externalConsent = '/api/v1/conversations/external/consent';
 
 /** POST /api/v1/conversations/join/:linkId */
 export const joinByLinkId = (linkId: string): string => `/api/v1/conversations/join/${encodeURIComponent(linkId)}`;

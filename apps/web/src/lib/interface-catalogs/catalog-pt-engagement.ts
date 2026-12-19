@@ -13,6 +13,18 @@ const ptEngagement = {
   'engagement.pill.join': '{streak}, {points}',
   'engagement.post.points.one': 'Esta publicação fez saltar {count} faísca para você',
   'engagement.post.points.other': 'Esta publicação fez saltar {count} faíscas para você',
+  'engagement.card.streak.one': 'dia seguido aqui',
+  'engagement.card.streak.other': 'dias seguidos aqui',
+  'engagement.card.today': 'Hoje',
+  'engagement.card.total': 'Aqui desde o início',
+  'engagement.card.open': 'Ver o jogo',
+  'engagement.card.hide': 'Ocultar a chama',
+  'engagement.card.title': 'Nesta conversa',
+  'engagement.act.easy': 'Ato I',
+  'engagement.act.medium': 'Ato II',
+  'engagement.act.hard': 'Ato III',
+  'engagement.act.gold': 'Ato de ouro',
+  'engagement.act.advance': '{act} · {progress} de {target}',
 } as const;
 
 export default ptEngagement;

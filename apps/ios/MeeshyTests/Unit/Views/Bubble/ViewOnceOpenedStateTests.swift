@@ -167,7 +167,20 @@ final class ViewOnceOpenedStateTests: XCTestCase {
         XCTAssertEqual(sut.viewOnceConsumableOnExit(["mine", "vu1"]), ["vu1"])
     }
 
-    private func makeSUT() throws -> ConversationViewModel {
+    /// #19305 — ouverte ici, la vue unique quitte aussi le cache de fil et le
+    /// cache de traductions de 24 h, pas seulement la base.
+    func test_markViewOnceOpenedLocally_makesTheCachesForgetItsContent() async throws {
+        let engine = MockConversationSyncEngine()
+        let sut = try makeSUT(syncEngine: engine)
+        sut.messages = [viewOnceText(isRevealed: true)]
+
+        await sut.markViewOnceOpenedLocally(messageId: "vu1")
+
+        XCTAssertEqual(engine.forgetOpenedViewOnceCalls.map(\.conversationId), ["c1"])
+        XCTAssertEqual(engine.forgetOpenedViewOnceCalls.map(\.messageId), ["vu1"])
+    }
+
+    private func makeSUT(syncEngine: ConversationSyncEngineProviding = ConversationSyncEngine.shared) throws -> ConversationViewModel {
         let authManager = MockAuthManager()
         authManager.simulateLoggedIn(user: MeeshyUser(id: "me", username: "me", displayName: "Me"))
         let pool = try DatabaseQueue()
@@ -183,6 +196,7 @@ final class ViewOnceOpenedStateTests: XCTestCase {
             conversationService: MockConversationService(),
             reactionService: MockReactionService(),
             reportService: MockReportService(),
+            syncEngine: syncEngine,
             messageSocket: MockMessageSocket(),
             dependencies: ConversationDependencies(
                 persistence: MessagePersistenceActor(dbWriter: pool)

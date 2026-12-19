@@ -105,7 +105,7 @@ struct ComposerSceneContextMenu: View {
                     onSelect(entree)
                 } label: {
                     HStack(spacing: MeeshySpacing.md) {
-                        Image(systemName: ComposerSceneMenuPaint.symbol(entree))
+                        Image(meeshySymbol: ComposerSceneMenuPaint.symbol(entree))
                             .font(.body.weight(.semibold))
                             .frame(width: 24)
                         Text(ComposerSceneMenuPaint.label(entree))

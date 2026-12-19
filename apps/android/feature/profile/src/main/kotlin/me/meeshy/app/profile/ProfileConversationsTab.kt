@@ -69,6 +69,7 @@ internal fun ProfileConversationsTab(
     when (view) {
         is ProfileConversationsView.Empty -> ProfileConversationsEmpty(
             interactionsDisabled = view.interactionsDisabled,
+            isNothingInCommon = view.isNothingInCommon,
             showsMessagePill = view.showsMessagePill,
             isOpeningConversation = isOpeningConversation,
             onSendMessage = onSendMessage,
@@ -149,6 +150,7 @@ private fun SharedConversationRowItem(row: SharedConversationRow, index: Int, en
 @Composable
 private fun ProfileConversationsEmpty(
     interactionsDisabled: Boolean,
+    isNothingInCommon: Boolean,
     showsMessagePill: Boolean,
     isOpeningConversation: Boolean,
     onSendMessage: () -> Unit,
@@ -167,7 +169,11 @@ private fun ProfileConversationsEmpty(
         if (showsMessagePill) SendMessagePill(isOpening = isOpeningConversation, onClick = onSendMessage)
         Text(
             text = stringResource(
-                if (interactionsDisabled) R.string.profile_conversations_interactionsDisabled else R.string.profile_conversations_noShared,
+                when {
+                    interactionsDisabled -> R.string.profile_conversations_interactionsDisabled
+                    isNothingInCommon -> R.string.profile_incommon_empty
+                    else -> R.string.profile_conversations_noShared
+                },
             ),
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.Medium,

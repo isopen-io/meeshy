@@ -15,12 +15,17 @@ import type { ApiResult, HttpRequest, HttpTransport } from '@/lib/api/http';
 import type { MessagesPage } from '@/lib/api/messages-pages';
 import type { Message } from '@/lib/api/types';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
+import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
 import type { MediaHubKind } from '@/lib/view/media-hub';
+import { ThreadMediaContext, type ThreadMediaContextValue } from '@/lib/view/thread-media-context';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { ConversationMediaHub, SEARCH_DEBOUNCE_MS } from './conversation-media-hub';
 import { ConversationMediaSection } from './conversation-media-section';
+import { isolateSessionStore } from '@/test-support/session-isolation';
+
+isolateSessionStore();
 
 /**
  * **L'ÉCRAN « MÉDIAS, LIENS ET DOCUMENTS » (#8103)** — ce que l'utilisateur
@@ -119,6 +124,7 @@ const mountHub = (options: {
   readonly client?: QueryClient;
   readonly onJump?: (messageId: string) => void;
   readonly canJumpTo?: (messageId: string) => boolean;
+  readonly imagerOf?: ThreadMediaContextValue['imagerOf'];
 }) => {
   const { deps, calls } = transportOf(options.replies);
   const client = options.client ?? new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -128,15 +134,17 @@ const mountHub = (options: {
   act(() => {
     root.render(
       <QueryClientProvider client={client}>
-        <ConversationMediaHub
-          conversationId="c1"
-          viewerId="u-moi"
-          accent="#6366f1"
-          deps={deps}
-          onClose={() => {}}
-          {...(options.onJump === undefined ? {} : { onJumpToMessage: options.onJump })}
-          {...(options.canJumpTo === undefined ? {} : { canJumpTo: options.canJumpTo })}
-        />
+        <ThreadMediaContext.Provider value={options.imagerOf === undefined ? null : { viewerId: 'u-moi', onReplyToMedia: () => {}, imagerOf: options.imagerOf }}>
+          <ConversationMediaHub
+            conversationId="c1"
+            viewerId="u-moi"
+            accent="#6366f1"
+            deps={deps}
+            onClose={() => {}}
+            {...(options.onJump === undefined ? {} : { onJumpToMessage: options.onJump })}
+            {...(options.canJumpTo === undefined ? {} : { canJumpTo: options.canJumpTo })}
+          />
+        </ThreadMediaContext.Provider>
       </QueryClientProvider>,
     );
   });
@@ -173,6 +181,26 @@ describe('les segments', () => {
     await until(() => calls().some((call) => call.path.includes('kinds=audio')));
     expect($('[data-media-hub-segment="audio"]')?.getAttribute('aria-selected')).toBe('true');
     expect(calls().map((call) => call.path)).toContain(mediaHubPath({ conversationId: 'c1', kind: 'audio', term: null, before: undefined }));
+  });
+});
+
+describe('le retour d’un segment', () => {
+  test('toucher un autre segment joue l’haptique légère, retoucher le segment choisi ne joue rien', () => {
+    const cues: HapticCue[] = [];
+    installHapticsDriver({ cue: (name) => (cues.push(name), true), pattern: () => true });
+    mountHub({ replies: { [pathOf('visual')]: 'pending', [pathOf('audio')]: 'pending' } });
+    click($('[data-media-hub-segment="visual"]'));
+    expect(cues).toEqual([]);
+    click($('[data-media-hub-segment="audio"]'));
+    installHapticsDriver(null);
+    expect(cues).toEqual(['light']);
+  });
+
+  test('le segment choisi écrit avec l’encre de l’accent et s’enfonce à l’appui', () => {
+    mountHub({ replies: { [pathOf('visual')]: 'pending' } });
+    const chosen = $('[data-media-hub-segment="visual"]');
+    expect(chosen?.getAttribute('style') ?? '').toContain('var(--accent-ink');
+    expect(chosen?.className).toContain('active:scale-[0.97]');
   });
 });
 
@@ -250,6 +278,51 @@ describe('la grille et la visionneuse conversation-entière (#6303)', () => {
   });
 });
 
+describe('la grille dit la durée d’une vidéo et répond au doigt, comme iOS', () => {
+  const videoMessage = (id: string, duration?: number) =>
+    wireMessage(id, {
+      attachments: [
+        {
+          id: `a-${id}`,
+          messageId: id,
+          fileName: `${id}.mp4`,
+          originalName: `${id}.mp4`,
+          mimeType: 'video/mp4',
+          fileSize: 4096,
+          fileUrl: `/uploads/${id}.mp4`,
+          thumbnailUrl: `/uploads/${id}-thumb.jpg`,
+          ...(duration === undefined ? {} : { duration }),
+          isViewOnce: false,
+          isBlurred: false,
+          createdAt: '2026-09-20T10:00:00.000Z',
+        },
+      ],
+    });
+
+  test('la capsule ▶ porte la durée en chiffres tabulaires, ancrée au bord de début (RTL compris) ; sans durée, ▶ seul', async () => {
+    mountHub({ replies: { [pathOf('visual')]: page([videoMessage('m2', 72_000), videoMessage('m1')]) } });
+    await until(() => $$('[data-media-hub-tile]').length === 2);
+    const badges = $$('[data-media-hub-video-badge]');
+    expect(badges).toHaveLength(2);
+    expect(badges[0]?.className).toContain('start-1');
+    expect(badges[0]?.className).not.toContain('left-1');
+    expect(badges[0]?.textContent).toBe('1:12');
+    expect(badges[0]?.className).toContain('tabular-nums');
+    expect(badges[1]?.textContent).toBe('');
+  });
+
+  test('toucher une tuile vibre léger, et la tuile s’enfonce à l’appui', async () => {
+    const cues: HapticCue[] = [];
+    installHapticsDriver({ cue: (name) => (cues.push(name), true), pattern: () => true });
+    mountHub({ replies: { [pathOf('visual')]: page([photoMessage('m1')]) } });
+    await until(() => $$('[data-media-hub-tile]').length === 1);
+    expect($('[data-media-hub-tile]')?.classList.contains('btn-press')).toBe(true);
+    click($('[data-media-hub-tile]'));
+    installHapticsDriver(null);
+    expect(cues).toContain('light');
+  });
+});
+
 /**
  * #8180 — OUVERTE DEPUIS L'ÉCRAN DES MÉDIAS, la visionneuse offre ce qu'elle
  * sait FAIRE sans le fil : Enregistrer, Réagir, Créer avec ce média. Pas
@@ -293,9 +366,9 @@ describe('les actions de la visionneuse ouverte depuis l’écran (#8180)', () =
 
   test('Enregistrer, Réagir et Créer avec ce média sont offerts ; Répondre ne l’est pas', async () => {
     await openFirst([photoMessage('m2'), photoMessage('m1')]);
-    await until(() => $('[data-viewer-action="compose"]') !== null && $('[data-viewer-menu-button]') !== null);
-    click($('[data-viewer-menu-button]'));
-    expect($('[data-viewer-menu-item="save"]')).not.toBeNull();
+    await until(() => $('[data-viewer-action="compose"]') !== null);
+    expect($('[data-viewer-top-bar] [data-viewer-menu-button]')).toBeNull();
+    expect($('[data-viewer-action="save"]')).not.toBeNull();
     expect($('[data-viewer-action="react"]')).not.toBeNull();
     expect($('[data-viewer-action="compose"]')).not.toBeNull();
     expect($('[data-viewer-action="reply"]')).toBeNull();
@@ -363,6 +436,51 @@ describe('les actions de la visionneuse ouverte depuis l’écran (#8180)', () =
   });
 });
 
+/**
+ * #16333 — LA BAGUETTE DU RAIL IMAGE LE MESSAGE REGARDÉ, depuis l'écran des
+ * médias comme depuis le fil : l'hôte prête `imagerOf` (le fil, par
+ * `ThreadMediaContext`). Sans fil, ou pour une pièce protégée, pas de baguette.
+ */
+describe('la baguette Imager de la visionneuse ouverte depuis l’écran (#16333)', () => {
+  const openFirst = async (messages: readonly unknown[], imagerOf?: ThreadMediaContextValue['imagerOf']) => {
+    mountHub({ replies: { [pathOf('visual')]: page(messages) }, ...(imagerOf === undefined ? {} : { imagerOf }) });
+    await until(() => $$('[data-media-hub-tile]').length === messages.length);
+    click($$('[data-media-hub-tile]')[0] ?? null);
+    await until(() => $('[data-media-viewer]') !== null);
+  };
+  afterEach(() => appQueryClient.clear());
+
+  test('la baguette image le message porteur et referme la visionneuse', async () => {
+    const imaged: string[] = [];
+    await openFirst([photoMessage('m2'), photoMessage('m1')], (message) => () => imaged.push(message.id));
+    await until(() => $('[data-viewer-action="imager"]') !== null);
+    click($('[data-viewer-action="imager"]'));
+    expect(imaged).toEqual(['m2']);
+    await until(() => $('[data-media-viewer]') === null);
+    expect($('[data-media-viewer]')).toBeNull();
+  });
+
+  test('hors du fil, aucune baguette', async () => {
+    await openFirst([photoMessage('m2'), photoMessage('m1')]);
+    await until(() => $('[data-viewer-action="compose"]') !== null);
+    expect($('[data-viewer-action="imager"]')).toBeNull();
+  });
+
+  test('un message que le fil ne sait pas imager n’a pas de baguette', async () => {
+    await openFirst([photoMessage('m2'), photoMessage('m1')], () => null);
+    await until(() => $('[data-viewer-action="compose"]') !== null);
+    expect($('[data-viewer-action="imager"]')).toBeNull();
+  });
+
+  test('une pièce floutée n’a pas de baguette, même si le fil saurait imager son message', async () => {
+    const [piece] = photoMessage('m1').attachments as readonly Record<string, unknown>[];
+    await openFirst([wireMessage('m1', { attachments: [{ ...piece, isBlurred: true }] })], () => () => {});
+    await settle(60);
+    expect($('[data-viewer-action="imager"]')).toBeNull();
+    expect($('[data-viewer-menu-item="imager"]')).toBeNull();
+  });
+});
+
 describe('la recherche', () => {
   test('la requête part une fois la frappe posée, avec le terme ; un seul caractère ne cherche rien', async () => {
     const { calls } = mountHub({ replies: { [pathOf('visual')]: page([]), [pathOf('visual', 'plage')]: page([]) } });
@@ -423,7 +541,13 @@ describe('ConversationMediaSection — l’aperçu de la feuille de détails (#7
     await until(() => $$('[data-conversation-details-media-strip] [data-media-hub-tile]').length === 4);
     expect($$('[data-conversation-details-media-strip] [data-media-hub-tile]')).toHaveLength(4);
     expect(client.getQueryData(mediaHubQueryKey('c1', 'visual', null))).toBeDefined();
-    expect($('[data-conversation-details-media-open]')?.textContent).toContain('Médias, liens et documents');
+    const open = $('[data-conversation-details-media-open]');
+    expect(open?.textContent).toBe('Tout voir');
+    const name = (open?.getAttribute('aria-labelledby') ?? '')
+      .split(' ')
+      .map((id) => document.getElementById(id)?.textContent ?? '')
+      .join(' ');
+    expect(name).toBe('Tout voir MÉDIAS, LIENS ET DOCUMENTS');
   });
 });
 

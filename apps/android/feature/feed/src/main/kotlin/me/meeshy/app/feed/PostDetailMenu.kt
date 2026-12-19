@@ -1,5 +1,8 @@
 package me.meeshy.app.feed
 
+import me.meeshy.sdk.model.share.ShareSubject
+import me.meeshy.ui.share.LocalShareLauncher
+import me.meeshy.ui.share.open
 import android.content.Context
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
@@ -66,7 +69,7 @@ internal fun PostDetailMenu(post: FeedPostPresentation, actions: PostDetailMenuA
     }
 }
 
-/** Les actions du menu cablees sur le presse-papier, la feuille de partage du systeme et le ViewModel. */
+/** Les actions du menu cablees sur le presse-papier, la vue d'envoi Meeshy et le ViewModel. */
 @Composable
 internal fun rememberPostDetailMenuActions(
     post: FeedPostPresentation,
@@ -76,10 +79,15 @@ internal fun rememberPostDetailMenuActions(
     val context: Context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val shareOut = rememberContentShareOut()
+    val shareLauncher = LocalShareLauncher.current
     val copyPostLink = rememberPostLinkCopy()
-    return remember(post.id, post.content, post.isBookmarked, viewModel, context) {
+    return remember(post.id, post.content, post.isBookmarked, viewModel, context, shareLauncher) {
         PostDetailMenuActions(
-            onShare = { shareOut(post.shareCard(context)) },
+            // « Envoyer » (#21338) : la vue d'envoi Meeshy, d'où l'on partage aussi hors de Meeshy.
+            onShare = {
+                val card = post.shareCard(context)
+                shareLauncher?.open(ShareSubject.Card(card)) ?: shareOut(card)
+            },
             onCopyLink = {
                 copyPostLink(post.id) { url ->
                     clipboard.setText(AnnotatedString(url))

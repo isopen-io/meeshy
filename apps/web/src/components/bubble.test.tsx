@@ -1164,3 +1164,13 @@ describe('un état est dit UNE fois (#7599)', () => {
     expect(html).not.toContain('rotate(45deg)');
   });
 });
+
+describe('la capsule d’un son envoyé reste lisible sur la bulle qui la porte (#21693)', () => {
+  test('ma bulle teinte la capsule de son encre, celle de l’onde', () => {
+    expect(renderMine({})).toContain('--audio-capsule-tint:currentColor');
+  });
+
+  test('la bulle reçue la laisse à l’accent de la conversation', () => {
+    expect(render(BASE_MESSAGE)).not.toContain('--audio-capsule-tint');
+  });
+});

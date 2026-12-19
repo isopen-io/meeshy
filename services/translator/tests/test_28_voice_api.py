@@ -32,7 +32,7 @@ import struct
 import base64
 import shutil
 from pathlib import Path
-from datetime import datetime
+from datetime import datetime, timezone
 from unittest.mock import MagicMock, AsyncMock, patch, PropertyMock
 from typing import Dict, Any
 
@@ -40,6 +40,7 @@ import numpy as np
 
 # Add src directory to path
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))
+from service_token import service_client  # noqa: E402
 
 # Configure logging
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
@@ -168,6 +169,10 @@ def mock_translation_service():
     return service
 
 
+JOB_OWNER_ID = "user_AAAAAAAA"
+JOB_OWNER_HEADERS = {"Authorization": "Bearer owner-token-AAAAAAAA"}
+
+
 @pytest.fixture
 def mock_translation_pipeline():
     """Create mock translation pipeline service"""
@@ -196,6 +201,7 @@ def mock_translation_pipeline():
     # Mock job
     mock_job = MagicMock()
     mock_job.id = "job_123456"
+    mock_job.user_id = JOB_OWNER_ID
     mock_job.status = MagicMock(value="pending")
     mock_job.progress = 0
     mock_job.current_step = "queued"
@@ -385,8 +391,7 @@ def test_app(voice_api_router):
 @pytest.fixture
 def test_client(test_app):
     """Create test client for the FastAPI app"""
-    from fastapi.testclient import TestClient
-    return TestClient(test_app)
+    return service_client(test_app)
 
 
 # ============================================================================
@@ -785,12 +790,11 @@ class TestVoiceTranslationEndpoints:
         }):
             from fastapi import FastAPI
             from api.voice_api import create_voice_api_router
-            from fastapi.testclient import TestClient
 
             router = create_voice_api_router(translation_pipeline=None)
             app = FastAPI()
             app.include_router(router)
-            client = TestClient(app)
+            client = service_client(app)
 
             files = {"audio": ("test.wav", io.BytesIO(audio_bytes), "audio/wav")}
             data = {"target_languages": "fr"}
@@ -933,9 +937,10 @@ class TestVoiceTranslationEndpoints:
             response = test_client.post("/api/v1/voice/translate/async", files=files, data=data)
 
             assert response.status_code == 500
-            # Error message should contain Queue full or import error
             error_detail = response.json().get("detail", "")
-            assert "Queue full" in error_detail or "import" in error_detail.lower() or "JobPriority" in error_detail
+            assert "Queue full" not in error_detail
+            from api.voice_api import VOICE_JOB_SUBMIT_FAILED_DETAIL
+            assert error_detail == VOICE_JOB_SUBMIT_FAILED_DETAIL
 
         logger.info("Traduction async erreur OK")
 
@@ -951,7 +956,7 @@ class TestJobManagementEndpoints:
         """Test recuperation status job reussi"""
         logger.info("Test 28.26: Get job status success")
 
-        response = test_client.get("/api/v1/voice/job/job_123456")
+        response = test_client.get("/api/v1/voice/job/job_123456", headers=JOB_OWNER_HEADERS)
 
         assert response.status_code == 200
         result = response.json()
@@ -982,12 +987,11 @@ class TestJobManagementEndpoints:
         }):
             from fastapi import FastAPI
             from api.voice_api import create_voice_api_router
-            from fastapi.testclient import TestClient
 
             router = create_voice_api_router(translation_pipeline=None)
             app = FastAPI()
             app.include_router(router)
-            client = TestClient(app)
+            client = service_client(app)
 
             response = client.get("/api/v1/voice/job/job_123")
 
@@ -999,7 +1003,7 @@ class TestJobManagementEndpoints:
         """Test annulation job reussie"""
         logger.info("Test 28.29: Cancel job success")
 
-        response = test_client.delete("/api/v1/voice/job/job_123456")
+        response = test_client.delete("/api/v1/voice/job/job_123456", headers=JOB_OWNER_HEADERS)
 
         assert response.status_code == 200
         result = response.json()
@@ -1013,7 +1017,7 @@ class TestJobManagementEndpoints:
 
         mock_translation_pipeline.cancel_job = AsyncMock(return_value=False)
 
-        response = test_client.delete("/api/v1/voice/job/job_123456")
+        response = test_client.delete("/api/v1/voice/job/job_123456", headers=JOB_OWNER_HEADERS)
 
         assert response.status_code == 400
         assert "cannot be cancelled" in response.json()["detail"]
@@ -1063,12 +1067,11 @@ class TestVoiceProfileEndpoints:
         }):
             from fastapi import FastAPI
             from api.voice_api import create_voice_api_router
-            from fastapi.testclient import TestClient
 
             router = create_voice_api_router(voice_clone_service=None)
             app = FastAPI()
             app.include_router(router)
-            client = TestClient(app)
+            client = service_client(app)
 
             response = client.get("/api/v1/voice/profile")
 
@@ -1166,12 +1169,11 @@ class TestVoiceAnalysisEndpoints:
         }):
             from fastapi import FastAPI
             from api.voice_api import create_voice_api_router
-            from fastapi.testclient import TestClient
 
             router = create_voice_api_router(voice_analyzer=None)
             app = FastAPI()
             app.include_router(router)
-            client = TestClient(app)
+            client = service_client(app)
 
             files = {"audio": ("test.wav", io.BytesIO(audio_bytes), "audio/wav")}
             response = client.post("/api/v1/voice/analyze", files=files)
@@ -1297,12 +1299,11 @@ class TestFeedbackAnalyticsEndpoints:
         }):
             from fastapi import FastAPI
             from api.voice_api import create_voice_api_router
-            from fastapi.testclient import TestClient
 
             router = create_voice_api_router(analytics_service=None)
             app = FastAPI()
             app.include_router(router)
-            client = TestClient(app)
+            client = service_client(app)
 
             data = {"translation_id": "t1", "rating": 5}
             response = client.post("/api/v1/voice/feedback", json=data)
@@ -1383,13 +1384,12 @@ class TestAdminEndpoints:
         }):
             from fastapi import FastAPI
             from api.voice_api import create_voice_api_router
-            from fastapi.testclient import TestClient
 
             # Only some services
             router = create_voice_api_router()
             app = FastAPI()
             app.include_router(router)
-            client = TestClient(app)
+            client = service_client(app)
 
             response = client.get("/api/v1/admin/metrics")
 
@@ -1422,12 +1422,11 @@ class TestAdminEndpoints:
         }):
             from fastapi import FastAPI
             from api.voice_api import create_voice_api_router
-            from fastapi.testclient import TestClient
 
             router = create_voice_api_router(translation_pipeline=None)
             app = FastAPI()
             app.include_router(router)
-            client = TestClient(app)
+            client = service_client(app)
 
             response = client.get("/api/v1/admin/queue")
 
@@ -1533,12 +1532,11 @@ class TestHealthCheck:
         }):
             from fastapi import FastAPI
             from api.voice_api import create_voice_api_router
-            from fastapi.testclient import TestClient
 
             router = create_voice_api_router()
             app = FastAPI()
             app.include_router(router)
-            client = TestClient(app)
+            client = service_client(app)
 
             response = client.get("/api/v1/health")
 
@@ -1701,7 +1699,7 @@ class TestErrorHandling:
         mock_job.started_at = datetime.now()
         mock_job.completed_at = datetime.now()
 
-        response = test_client.get("/api/v1/voice/job/job_123")
+        response = test_client.get("/api/v1/voice/job/job_123", headers=JOB_OWNER_HEADERS)
 
         assert response.status_code == 200
         result = response.json()
@@ -1709,6 +1707,20 @@ class TestErrorHandling:
         assert result["progress"] == 100
         assert result["result"] is not None
         logger.info("Job complete avec resultat OK")
+
+    def test_job_times_are_served_in_utc_with_z(self, test_client, mock_translation_pipeline):
+        """#19596 — la route HTTP sert les horodatages du job en ISO 8601 UTC, suffixe Z"""
+        moment = datetime(2026, 11, 18, 10, 0, 0, 123456, tzinfo=timezone.utc)
+        mock_job = mock_translation_pipeline.get_job.return_value
+        mock_job.created_at = moment
+        mock_job.started_at = moment
+        mock_job.completed_at = moment
+
+        result = test_client.get("/api/v1/voice/job/job_123", headers=JOB_OWNER_HEADERS).json()
+
+        assert result["created_at"] == "2026-11-18T10:00:00.123Z"
+        assert result["started_at"] == "2026-11-18T10:00:00.123Z"
+        assert result["completed_at"] == "2026-11-18T10:00:00.123Z"
 
     def test_job_failed_with_error(self, test_client, mock_translation_pipeline):
         """Test job echoue avec erreur"""
@@ -1721,7 +1733,7 @@ class TestErrorHandling:
         mock_job.started_at = datetime.now()
         mock_job.completed_at = datetime.now()
 
-        response = test_client.get("/api/v1/voice/job/job_123")
+        response = test_client.get("/api/v1/voice/job/job_123", headers=JOB_OWNER_HEADERS)
 
         assert response.status_code == 200
         result = response.json()

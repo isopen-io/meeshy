@@ -203,7 +203,12 @@ private fun DirectionList(
                 .filter { it >= list.rows.lastIndex }
                 .collect { onLoadMore(direction) }
         }
-        LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             items(list.rows, key = { "${direction.name}-${it.id}" }, contentType = { direction }) { request ->
                 if (direction == RequestsDirection.Received) {
                     ReceivedRequestRow(
@@ -247,15 +252,15 @@ private fun RequestsEmpty(direction: RequestsDirection, error: String?) {
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(top = 12.dp),
         )
-        Text(
-            text = error ?: stringResource(
-                if (received) R.string.contacts_requests_empty_received_subtitle else R.string.contacts_requests_empty_sent_subtitle,
-            ),
-            style = MaterialTheme.typography.bodyMedium,
-            color = if (error != null) MeeshyPalette.Error else MeeshyTheme.tokens.textSecondary,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(top = 4.dp),
-        )
+        error?.let {
+            Text(
+                text = it,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MeeshyPalette.Error,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
     }
 }
 

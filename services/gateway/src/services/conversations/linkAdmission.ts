@@ -91,6 +91,7 @@ import {
   type ConversationEntryReader,
 } from './conversationEntryAdmission';
 import { isIpInRange } from '../../utils/ip-range';
+import { newMemberRefusal, type NewMemberRefusalCode } from './newMemberAdmission';
 
 /** D'où vient qui entre — jamais du CHEMIN appelé, toujours de la créance. */
 export type LinkAdmissionIdentity =
@@ -139,11 +140,23 @@ export type LinkAdmissionRefusalCode =
    * ou modérateur de la communauté. Posé par `performLinkJoin`, après la loi
    * du lien — la communauté n'est pas une propriété du lien.
    */
-  | 'COMMUNITY_MEMBERS_ONLY';
+  | 'COMMUNITY_MEMBERS_ONLY'
+  /**
+   * #20930 — la relecture de l'appartenance, après l'écriture de la ligne, a
+   * levé : la ligne s'est refermée (fail-closed), et la personne réessaie —
+   * ce n'est pas un refus.
+   */
+  | 'COMMUNITY_MEMBERSHIP_UNVERIFIABLE'
+  /**
+   * #17117 — une conversation externe n'a qu'un membre Meeshy, et #16188 — un
+   * tête-à-tête chiffré de bout en bout reste à deux : un lien qui y mènerait
+   * (écrit avant la garde de création) n'y fait entrer personne.
+   */
+  | NewMemberRefusalCode;
 
 export interface LinkAdmissionRefusal {
   readonly granted: false;
-  readonly status: 410 | 409 | 403;
+  readonly status: 410 | 409 | 403 | 503;
   readonly code: LinkAdmissionRefusalCode;
   readonly message: string;
 }
@@ -162,7 +175,7 @@ export type LinkAdmissionVerdict = LinkAdmissionRefusal | LinkAdmissionGrant;
 export interface AdmitLinkEntryParams {
   readonly prisma: ConversationEntryReader;
   readonly link: LinkAdmissionShareLink;
-  readonly conversation: ConversationTerminalStateRow | null;
+  readonly conversation: (ConversationTerminalStateRow & { readonly type?: string | null; readonly encryptionMode: string | null }) | null;
   readonly identity: LinkAdmissionIdentity;
   readonly request: LinkAdmissionRequestInfo;
 }
@@ -212,6 +225,11 @@ export async function admitLinkEntry(
   // § « L'ÉTAT DU CONTENEUR »).
   if (isConversationClosed(conversation)) {
     return refuse(410, 'CONVERSATION_CLOSED', 'Cette conversation est terminée');
+  }
+
+  const closedToNewMembers = conversation ? newMemberRefusal({ type: conversation.type, encryptionMode: conversation.encryptionMode }) : null;
+  if (closedToNewMembers) {
+    return refuse(409, closedToNewMembers.code, closedToNewMembers.message);
   }
 
   if (link.maxUses !== null && link.currentUses >= link.maxUses) {

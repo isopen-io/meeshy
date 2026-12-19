@@ -50,7 +50,7 @@ jest.mock('../../../../services/CacheStore', () => ({
 
 jest.mock('../../../../utils/withMutationLog', () => ({
   ...(jest.requireActual('../../../../utils/withMutationLog') as object),
-  withMutationLog: jest.fn<any>().mockImplementation(({ op }: any) => op()),
+  withMutationVerdict: jest.fn<any>().mockImplementation(async ({ op }: any) => ({ result: await op(), replayed: false })),
 }));
 
 jest.mock('../../../../utils/sanitize.js', () => ({
@@ -71,7 +71,7 @@ jest.mock('../../../../utils/socket-broadcast', () => ({
 // ─── Imports après les doubles ──────────────────────────────────────────────
 
 import { updateUserProfile } from '../../../../routes/users/profile-updates';
-import { withMutationLog } from '../../../../utils/withMutationLog';
+import { withMutationVerdict } from '../../../../utils/withMutationLog';
 import { handleGetMe, meRouteSharedOptions } from '../../../../routes/me/get-me';
 import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 
@@ -133,11 +133,22 @@ function makePrisma(magasin: Magasin) {
       magasin.document === ABSENT ? null : { application: magasin.document }
     ),
     upsert: jest.fn<any>(async (args: any) => {
-      magasin.document =
-        magasin.document === ABSENT ? args.create.application : args.update.application;
-      return { application: magasin.document };
+      if (magasin.document === ABSENT) magasin.document = args.create.application ?? null;
+      else if (args.update.application !== undefined) magasin.document = args.update.application;
+      return { id: 'pref-1', application: magasin.document };
     }),
   };
+
+  // #18910 — la clé se pose DANS la base (pipeline `$mergeObjects` sur la valeur vivante) : le double applique le
+  // pipeline comme Mongo, une colonne qui n'est pas un objet valant `{}`.
+  const $runCommandRaw = jest.fn<any>(async (command: any) => {
+    if (magasin.document === ABSENT) return { n: 0 };
+    const [defaults, , submitted] = command.updates[0].u[0].$set.application.$mergeObjects;
+    const vivant = typeof magasin.document === 'object' && magasin.document !== null && !Array.isArray(magasin.document)
+      ? magasin.document : {};
+    magasin.document = { ...defaults.$literal, ...vivant, ...submitted.$literal };
+    return { n: 1, nModified: 1 };
+  });
 
   // Le vrai client HONORE `include` : sans cela le double rendrait la ligne
   // `User` nue quelle que soit la requête, et un site qui aurait cessé de
@@ -159,6 +170,7 @@ function makePrisma(magasin: Magasin) {
     },
     userVoiceModel: { updateMany: jest.fn<any>(async () => ({ count: 0 })) },
     userPreferences,
+    $runCommandRaw,
   };
 }
 
@@ -205,7 +217,7 @@ const lireMoi = (query = '') => app.inject({ method: 'GET', url: `/me${query}` }
 
 beforeEach(() => {
   broadcastToUser.mockClear();
-  (withMutationLog as unknown as jest.Mock).mockClear();
+  (withMutationVerdict as unknown as jest.Mock).mockClear();
 });
 
 afterEach(async () => {
@@ -294,7 +306,7 @@ describe('PATCH /users/me — la préférence est ÉCRITE', () => {
     await demarrer({ autoTranslateEnabled: false });
     await patcher({ displayName: 'Ada' });
 
-    const appels = (withMutationLog as unknown as jest.Mock).mock.calls;
+    const appels = (withMutationVerdict as unknown as jest.Mock).mock.calls;
     const args = appels[appels.length - 1][0] as {
       onDuplicate: (id: string) => Promise<unknown>;
     };

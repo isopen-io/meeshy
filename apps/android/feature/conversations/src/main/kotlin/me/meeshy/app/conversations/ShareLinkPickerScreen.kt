@@ -1,5 +1,6 @@
 package me.meeshy.app.conversations
 
+import androidx.compose.animation.AnimatedVisibility
 import me.meeshy.sdk.model.displayedAvatar
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -33,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -41,6 +43,9 @@ import androidx.compose.ui.unit.dp
 import me.meeshy.feature.conversations.R
 import me.meeshy.sdk.model.ApiConversation
 import me.meeshy.sdk.model.ShareLinkPickerSection
+import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.motion.meeshyPopIn
+import me.meeshy.ui.motion.meeshyPopOut
 import me.meeshy.sdk.theme.accentColorPalette
 import me.meeshy.sdk.theme.displayTitle
 import me.meeshy.ui.component.MeeshyAvatar
@@ -98,8 +103,8 @@ internal fun ShareLinkConversationPickerSheet(
 
                     state.errorMessage != null && state.eligibleConversations.isEmpty() ->
                         PickerMessage(
-                            title = stringResource(R.string.conversations_error_title),
-                            body = stringResource(R.string.conversations_error_subtitle),
+                            title = stringResource(R.string.conversations_error_subtitle),
+                            body = null,
                             cta = stringResource(R.string.conversations_retry),
                             ctaIcon = null,
                             onCta = onRetry,
@@ -107,7 +112,7 @@ internal fun ShareLinkConversationPickerSheet(
 
                     state.sections.isEmpty() -> PickerMessage(
                         title = stringResource(R.string.share_link_picker_empty_title),
-                        body = stringResource(R.string.share_link_picker_empty_body),
+                        body = null,
                         cta = stringResource(R.string.share_link_picker_empty_cta),
                         ctaIcon = Icons.Filled.Add,
                         onCta = onNewConversation,
@@ -170,7 +175,7 @@ private fun PickerRow(
             .fillMaxWidth()
             .heightIn(min = 56.dp)
             .semantics(mergeDescendants = true) { this.selected = selected }
-            .clickable(onClick = onClick)
+            .clickable(role = Role.RadioButton, onClick = onClick)
             .padding(horizontal = MeeshySpacing.lg, vertical = MeeshySpacing.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -188,13 +193,16 @@ private fun PickerRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(
-                text = stringResource(conversationTypeLabelRes(conversation.type)),
-                style = MaterialTheme.typography.labelSmall,
-                color = MeeshyTheme.tokens.textSecondary,
-            )
+            if (ShareLinkPickerSection.typeAddsToSection(conversation.type)) {
+                Text(
+                    text = stringResource(conversationTypeLabelRes(conversation.type)),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MeeshyTheme.tokens.textSecondary,
+                )
+            }
         }
-        if (selected) {
+        val reduce = LocalReduceMotion.current
+        AnimatedVisibility(visible = selected, enter = meeshyPopIn(reduce), exit = meeshyPopOut(reduce)) {
             Icon(
                 Icons.Filled.CheckCircle,
                 contentDescription = null,
@@ -208,7 +216,7 @@ private fun PickerRow(
 @Composable
 private fun PickerMessage(
     title: String,
-    body: String,
+    body: String?,
     cta: String,
     ctaIcon: androidx.compose.ui.graphics.vector.ImageVector?,
     onCta: () -> Unit,
@@ -231,13 +239,15 @@ private fun PickerMessage(
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(top = MeeshySpacing.md),
         )
-        Text(
-            text = body,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MeeshyTheme.tokens.textSecondary,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(top = MeeshySpacing.sm),
-        )
+        if (body != null) {
+            Text(
+                text = body,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MeeshyTheme.tokens.textSecondary,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = MeeshySpacing.sm),
+            )
+        }
         Button(onClick = onCta, modifier = Modifier.padding(top = MeeshySpacing.lg)) {
             ctaIcon?.let { Icon(it, contentDescription = null, modifier = Modifier.size(18.dp)) }
             Text(text = cta, modifier = Modifier.padding(start = if (ctaIcon != null) MeeshySpacing.xs else 0.dp))

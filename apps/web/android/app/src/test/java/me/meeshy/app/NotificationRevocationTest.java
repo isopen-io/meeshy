@@ -36,6 +36,12 @@ public class NotificationRevocationTest {
     }
 
     @Test
+    public void aRevokedVoicemailLooksAtTheBannerOfItsConversationLikeAMessage() {
+        Map<String, String> data = revocation("n1", "c1", "voicemail");
+        assertEquals(Arrays.asList("c1"), NotificationRevocation.conversationTags(data));
+    }
+
+    @Test
     public void theBannerOfANewerMessageOfTheConversationStaysLikeOnTheWeb() {
         assertFalse(NotificationRevocation.closesConversationBanner("n9"));
         assertTrue(NotificationRevocation.closesConversationBanner(null));

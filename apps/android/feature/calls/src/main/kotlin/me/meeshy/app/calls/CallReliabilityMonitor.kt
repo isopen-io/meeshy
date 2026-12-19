@@ -75,7 +75,6 @@ internal class CallReconnectionTrigger(private val signals: CallSignalManager) {
  */
 internal class CallReliabilityMonitor(
     private val clock: CallClock,
-    private val signals: CallSignalManager,
     private val trigger: CallReconnectionTrigger,
     private val intervalMs: Long = (CallQualityThresholds.RTP_GATE_POLL_INTERVAL_SECONDS * MS_PER_SECOND).toLong(),
 ) {
@@ -117,14 +116,14 @@ internal class CallReliabilityMonitor(
             watchdog = watchdog.connectingCaughtUp()
             return true
         }
-        val tick = watchdog.connecting(nowMs = clock.nowMs(), awaitingRemoteOffer = media.awaitingRemoteOffer)
+        val tick = watchdog.connecting(nowMs = clock.elapsedMs(), awaitingRemoteOffer = media.awaitingRemoteOffer)
         watchdog = tick.watchdog
         when (tick.step) {
             ConnectingStep.Waiting -> Unit
             is ConnectingStep.RestartIce -> media.restartIceNow()
             is ConnectingStep.Fail -> {
                 host.dispatch(CallEvent.ConnectionFailed(CONNECT_TIMED_OUT))
-                if (host.callId.isNotBlank()) signals.emitEnd(host.callId)
+                host.endOnWire()
                 host.endMedia()
                 return false
             }
@@ -136,7 +135,7 @@ internal class CallReliabilityMonitor(
         val epoch = connectionEpoch
         if (!watchdog.halfOpen.needsEvaluation(epoch)) return
         val counts = media.packetCounts() ?: return
-        val step = watchdog.halfOpen.evaluate(epoch, counts.inbound, counts.outbound, clock.nowMs())
+        val step = watchdog.halfOpen.evaluate(epoch, counts.inbound, counts.outbound, clock.elapsedMs())
         watchdog = watchdog.withHalfOpen(step.state)
         if (step.outcome == HalfOpenOutcome.HealHalfOpen) trigger.request(host, media)
     }

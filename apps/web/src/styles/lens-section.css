@@ -8,9 +8,11 @@
  * sans remettre la liste en page, d'où les 60 images par seconde ; la hauteur
  * de la section ne s'anime pas. Le repli est immédiat : des rangées qui
  * s'effacent en glissant retarderaient ce que l'on a demandé de ranger.
+ * Courbe et durée viennent des jetons du kit (`kit-motion.css`, #21704) : la
+ * glissée amortie `rise`, sur la durée courte des 160 ms.
  */
 [data-section-unfolding] {
-  animation: lens-section-unfold 160ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  animation: lens-section-unfold var(--motion-reduced-duration) var(--motion-rise) backwards;
 }
 
 @keyframes lens-section-unfold {
@@ -44,7 +46,7 @@ li[data-row][data-row-swipe] {
  * seule, le `transform` du `<li>` appartenant au glissement de la liste.
  */
 .lens-row-entering {
-  animation: lens-row-enter 240ms ease-out backwards;
+  animation: lens-row-enter var(--motion-rise-duration) var(--motion-rise) backwards;
 }
 
 @keyframes lens-row-enter {

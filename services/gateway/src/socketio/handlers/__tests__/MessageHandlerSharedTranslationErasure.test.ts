@@ -61,25 +61,20 @@ jest.mock('../../../middleware/validation', () => ({
 }));
 
 const mockValidateMessageLength = jest.fn() as jest.Mock<any>;
-jest.mock('../../../config/message-limits', () => ({
+jest.mock('../../../config/message-limits', () => ({ ...(jest.requireActual('../../../config/message-limits') as object),
   validateMessageLength: (...a: any[]) => mockValidateMessageLength(...a),
   MESSAGE_LIMITS: { MAX_MESSAGE_LENGTH: 5000 },
 }));
 
 const mockCheckLimit = jest.fn() as jest.Mock<any>;
 const mockGetRateLimitInfo = jest.fn() as jest.Mock<any>;
-jest.mock('../../../utils/socket-rate-limiter', () => ({
-  getSocketRateLimiter: () => ({
-    checkLimit: (...a: any[]) => mockCheckLimit(...a),
-    getRateLimitInfo: (...a: any[]) => mockGetRateLimitInfo(...a),
-  }),
-  SOCKET_RATE_LIMITS: {
-    MESSAGE_SEND: { maxRequests: 20, windowMs: 60000, keyPrefix: 'socket:message:send' },
-    MESSAGE_SEND_PER_CONVERSATION: { maxRequests: 10, windowMs: 10000, keyPrefix: 'socket:message:send-conv' },
-    MESSAGE_EDIT: { maxRequests: 20, windowMs: 60000, keyPrefix: 'socket:message:edit' },
-    MESSAGE_DELETE: { maxRequests: 20, windowMs: 60000, keyPrefix: 'socket:message:delete' },
-  },
-}));
+jest.mock('../../../utils/socket-rate-limiter', () => {
+  const { limiterModuleDouble } = require('../../../__tests__/helpers/socket-rate-limiter-double');
+  return limiterModuleDouble({
+    actual: jest.requireActual('../../../utils/socket-rate-limiter'),
+    probes: { allowed: (...a: any[]) => mockCheckLimit(...a), resetIn: (...a: any[]) => mockGetRateLimitInfo(...a) },
+  });
+});
 
 const mockIsBlockedBetween = jest.fn() as jest.Mock<any>;
 jest.mock('../../../utils/blocking', () => ({
@@ -242,7 +237,11 @@ function makeAttachmentService() {
 
 function makeReadStatusService() {
   return {
-    getUnreadCountsForParticipants: jest.fn() as jest.Mock<any>,
+    // #20825 — la mesure, verdict compris. Un `jest.fn()` NU rendrait
+    // `undefined`, que le fan-out lit comme une mesure absente : il LÈVE, son
+    // `catch` englobant absorbe, et le témoin cesse en silence de traverser
+    // l'éventail qu'il prétend exercer.
+    measureUnreadCountsForParticipants: jest.fn(async () => ({ counts: new Map(), complete: true })) as jest.Mock<any>,
     markMessagesAsReceived: jest.fn() as jest.Mock<any>,
     getLatestMessageSummary: jest.fn() as jest.Mock<any>,
   };

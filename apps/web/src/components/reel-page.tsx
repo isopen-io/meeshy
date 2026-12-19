@@ -14,6 +14,7 @@ import { GLYPH_SIZE } from './ui-chrome';
 import { usePublicationParticipation } from '@/lib/view/publication-participation';
 
 import { VIEWER_GLASS, ViewerActionRail, ViewerBottomBar, ViewerIdentity, type ViewerAction } from './viewer-chrome';
+import { ReelCaption } from './reel-caption';
 import { carrierMediaIdentity } from '@/lib/canvas/carrier';
 import { watchMediaStall } from '@/lib/media/media-stall';
 import { sceneWaitingImage } from '@/lib/canvas/scene-placeholder';
@@ -402,13 +403,13 @@ function reelActions({
       count: model.stats.repostCount,
       ink: reposted ? 'var(--color-ok)' : undefined,
       contour: ringed(reposted),
-      onPress: onRepost === undefined ? undefined : () => onRepost(model.id),
+      onPress: onRepost === undefined || model.repostClosed === true ? undefined : () => onRepost(model.id),
       probe: { 'data-reel-gesture': 'repost' },
     },
     {
       action: 'share',
       label: translate(language, 'reels.action.share'),
-      glyph: railGlyph('shareNetwork'),
+      glyph: railGlyph('paperPlaneTilt'),
       count: model.stats.shareCount,
       onPress: () => onShare(model.id),
       probe: { 'data-reel-gesture': 'share' },
@@ -563,14 +564,15 @@ export const ReelPage = memo(function ReelPage(props: ReelPageProps) {
                 />
               </div>
               {model.text !== undefined ? (
-                <p
-                  data-reel-caption
-                  {...(model.text.language !== '' ? { lang: model.text.language } : {})}
-                  className="text-body"
-                  style={{ color: 'var(--color-on-media)', display: '-webkit-box', WebkitLineClamp: 4, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}
-                >
-                  {model.text.full}
-                </p>
+                <ReelCaption
+                  text={model.text}
+                  mentions={model.validatedMentions}
+                  language={language}
+                  expandable
+                  className="text-body whitespace-pre-wrap"
+                  ink="var(--color-on-media)"
+                  contentCard={{ excludePostId: model.id }}
+                />
               ) : null}
             </>
           }
@@ -594,10 +596,6 @@ export const ReelPage = memo(function ReelPage(props: ReelPageProps) {
               })}
             />
           }
-          reply={{
-            label: translate(language, 'comments.placeholder'),
-            onReply: props.onComment === undefined ? undefined : () => props.onComment?.(model.id),
-          }}
         />
       </div>
     </article>

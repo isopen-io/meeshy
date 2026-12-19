@@ -123,7 +123,6 @@ public struct SceneSoundChipLayer: View {
                         slideDuration: slideDuration,
                         onTap: {
                             guard isInteractive else { return }
-                            HapticFeedback.light()
                             StoryReaderAudioMuteRegistry.shared.toggle(audio.id)
                         }
                     )

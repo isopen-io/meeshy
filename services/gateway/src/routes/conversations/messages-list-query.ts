@@ -27,7 +27,8 @@ import { sharedPlaceFromMetadata, hoistLocationOnto } from '../../services/locat
 import { stickerFromMetadata, hoistStickerOnto } from '../../services/stickers/messageSticker';
 import { resolveForwardSourceGateForReader } from '../../services/preferences/forward-source-visibility.js';
 import { redactForwardedAttachmentUrlsIn } from '../../services/preferences/forwarded-attachment-urls.js';
-import { servedDescription } from '../../services/attachments/mediaSideContent';
+import { servedSideContent, type SideContentRow } from '../../services/attachments/mediaSideContent';
+import { servedAttachmentTranslations } from '../../services/attachments/servedAttachmentTranslations';
 import { FORWARD_PIECE_PROTECTION_SELECT, FORWARD_SOURCE_PROTECTION_SELECT, forwardPreviewOf, signReaderAttachmentsIn } from '../../services/attachments/signedAttachmentUrls';
 import type { ReaderFileUrlSigner } from '../../services/attachments/readerFileSignature';
 import { loadPersonalHistoryHidingByConversation, NO_PERSONAL_HIDING } from '../../services/personalHistoryFilter';
@@ -42,14 +43,16 @@ import {
 import { applyPresenceVisibilityAsOffline, type PresenceVisibility, type PresenceMissingEntryPolicy } from '@meeshy/shared/utils/presence-visibility';
 import { transformTranslationsToArray } from '../../utils/translation-transformer';
 import { normalizeLanguageForDedup, makeLanguageFilter } from '@meeshy/shared/utils/language-normalize';
-import { servedQuotedMessage } from '../../services/messaging/servedQuotedMessage';
+import { quotesCaptureNotice, servedQuotedMessage } from '../../services/messaging/servedQuotedMessage';
 import { attachmentReplyToFromMetadata } from '../../services/messaging/attachmentReplySnapshot';
 import { messageSenderUserSelect } from './utils/message-sender-select';
 import { logger } from './messages-shared';
 import { discoverConversationIdsByMessageIds, withOrphanedSenderRepair } from '../../services/messaging/withOrphanedSenderRepair';
 import { servedLinkMetadata } from '../../services/messaging/linkTrackingAuthor';
 import { servedEditAttribution, type EditAttributionReader } from '@meeshy/shared/utils/message-edit-attribution';
-import { authorProfileDecor } from '../../services/appearance/authorProfileDecor';
+import { servedClientMessageId } from '../../services/messaging/clientMessageIdOwnership';
+import { accountIdentityVersion, authorProfileDecor } from '../../services/appearance/authorProfileDecor';
+import { quotedRowOf, signedQuotedReply } from '../../socketio/readerSignedDelivery';
 import type {
   AttachmentAudioTranslationEntry,
   CurrentUserConsumption,
@@ -75,7 +78,7 @@ export type { CurrentUserConsumption } from './messages-list-query-types';
  * Nettoie les attachments pour l'API en transformant les valeurs invalides
  * Fixe spécifiquement voiceSimilarityScore: false -> null pour compatibilité schéma
  */
-function cleanAttachmentsForApi(
+export function cleanAttachmentsForApi(
   attachments: readonly RawMessageAttachment[] | null | undefined,
   languageFilter?: readonly string[],
   currentParticipantId?: string,
@@ -99,7 +102,10 @@ function cleanAttachmentsForApi(
     // #12333 — la description sous la loi de `servedDescription` ; la ligne
     // du message porteur (chargée pour cette seule loi) ne sort jamais.
     const { message: _carrier, ...row } = att as RawMessageAttachment & { message?: unknown };
-    const cleaned: CleanedAttachment = { ...row, ...servedDescription(att as Parameters<typeof servedDescription>[0]) };
+    // #19978 — `servedSideContent` et non `servedDescription` : le spread de
+    // `row` répandait `transcription` et les mots des pistes traduites juste à
+    // côté de la description qu'on gardait.
+    const cleaned: CleanedAttachment = { ...row, ...servedSideContent(att as RawMessageAttachment & SideContentRow) };
 
     // BUG2 A' — agréger les réactions par-image en reactionSummary + currentUserReactions
     // (miroir des réactions message-level) et retirer les rows brutes.
@@ -170,7 +176,7 @@ function cleanAttachmentsForApi(
           }))
         };
       }
-      cleaned.translations = cleanedTranslations;
+      cleaned.translations = servedAttachmentTranslations(cleanedTranslations);
     } else {
       logger.debug(`🧹 [CLEAN] Attachment ${attIndex} - AUCUNE traduction trouvée`);
     }
@@ -257,6 +263,7 @@ export function buildMessageListSelect(options: {
         senderId: true,
         messageType: true,
         messageSource: true,
+        origin: true,
         // Structured per-type payload (call-summary facts for system messages)
         metadata: true,
 
@@ -506,7 +513,20 @@ export function mapMessageRowForList(message: RawMessageRow, ctx: MessageRowMapp
           id: message.id,
           // Idempotency key — lets clients reconcile an optimistic send with
           // its server record by `clientMessageId` on a cold list load.
-          clientMessageId: message.clientMessageId ?? null,
+          //
+          // #19960 — SERVIE À SON AUTEUR SEULEMENT, comme le chemin socket la
+          // retire des pairs (`stripClientMessageId`, #16689 : « a non-sender
+          // participant never learns the sender's optimistic-id space »). La
+          // réconciliation dont parle la phrase ci-dessus ne vaut QUE pour ses
+          // propres bulles ; un pair n'a rien à en faire, et la clé est celle
+          // que les trois dédoublonnages apparient. Comparaison sur le
+          // `Participant.id` BRUT, la seule identité que les deux côtés
+          // portent — un invité de lien n'a pas de `User.id`.
+          clientMessageId: servedClientMessageId({
+            clientMessageId: message.clientMessageId,
+            senderParticipantId: message.senderId,
+            readerParticipantId: currentParticipantId,
+          }),
           conversationId: message.conversationId,
           // CORRECTION senderId: en DB, senderId = Participant.id (FK).
           // Les clients (iOS/Web) comparent senderId avec leur userId (User.id).
@@ -521,6 +541,8 @@ export function mapMessageRowForList(message: RawMessageRow, ctx: MessageRowMapp
           originalLanguage: message.originalLanguage || 'fr',
           messageType: message.messageType,
           messageSource: message.messageSource,
+          // #21294 — l'origine du texte, chargée par `messageSelect` ; `null` si inconnue.
+          origin: message.origin ?? null,
           // Structured per-type payload (call-summary facts for system messages) ;
           // la carte de liens suivis d'un invité anonyme n'en sort pas (#10286).
           metadata: servedLinkMetadata(message.metadata, message.sender) ?? undefined,
@@ -614,6 +636,7 @@ export function mapMessageRowForList(message: RawMessageRow, ctx: MessageRowMapp
                 isOnline: sender.user?.isOnline ?? sender.isOnline ?? null,
                 lastActiveAt: sender.user?.lastActiveAt ?? sender.lastActiveAt ?? null,
                 ...authorProfileDecor(sender.user),
+                ...accountIdentityVersion(sender.user),
               },
               sender.userId ? senderPresenceVis.get(sender.userId) : undefined,
               { onMissingEntry: listMissingEntry },
@@ -643,7 +666,9 @@ export function mapMessageRowForList(message: RawMessageRow, ctx: MessageRowMapp
           // Lot 2 : hoistLocationOnto hisse metadata.location du message CITÉ
           // — sans lui, une citation d'un message géolocalisé n'affiche
           // jamais sa position, même si la liste principale la restitue.
-          mappedMessage.replyTo = hoistStickerOnto(hoistLocationOnto({
+          // #18470 — les pièces de la citation sous les adresses de CE lecteur :
+          // un fichier scellé au repos n'a pas d'adresse nue lisible.
+          mappedMessage.replyTo = signedQuotedReply(hoistStickerOnto(hoistLocationOnto({
             ...message.replyTo,
             originalLanguage: message.replyTo.originalLanguage || 'fr',
             // #4945 — même projection JSON → tableau que la racine, même filtre
@@ -663,13 +688,13 @@ export function mapMessageRowForList(message: RawMessageRow, ctx: MessageRowMapp
               // #8562 — l'échéance du LECTEUR sur le message cité.
               ephemeralReader: { resolution: ephemeralDeadlines?.get(message.replyTo.id), now: new Date() },
             }),
-            sender: replySender ? {
+            sender: replySender && !quotesCaptureNotice(message.replyTo) ? {
               ...replySender,
               username: replySender.user?.username ?? replySender.username ?? null,
               displayName: resolveParticipantDisplayName(replySender),
               avatar: resolveParticipantAvatar(replySender),
             } : null,
-          }));
+          })), { quoted: quotedRowOf(message), participantId: currentParticipantId, signer: ctx.readerFileUrlSigner });
         }
 
         return mappedMessage;

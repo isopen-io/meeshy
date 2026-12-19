@@ -12,6 +12,7 @@ import {
   type CubeFace,
   type CubeSide,
 } from '@/lib/stories/group-cube';
+import { impact } from '@/lib/view/haptics';
 import { prefersReducedMotion } from '@/lib/view/reduced-motion';
 
 /**
@@ -47,6 +48,8 @@ export type StoryGroupCube<T extends StoryCubeNeighbourTarget> = {
   /** Les voisines, par côté d'écran. */
   readonly sides: { readonly left: T | null; readonly right: T | null };
   readonly sideRef: (side: CubeSide) => (element: HTMLElement | null) => void;
+  /** Tourne vers l'auteur voisin sans doigt (tap de bord) ; `false` ⇒ l'hôte garde son saut direct. */
+  readonly commit: (direction: 'next' | 'previous') => boolean;
 };
 
 type Phase = 'idle' | 'dragging' | 'animating';
@@ -171,6 +174,25 @@ export function useStoryGroupCube<T extends StoryCubeNeighbourTarget>(params: {
     });
   }, [animateTo, reset, releaseHold]);
 
+  const turn = useCallback(
+    (target: T, direction: 'next' | 'previous') => {
+      impact('light');
+      const towardsLeft = (direction === 'next') !== latest.current.rtl;
+      animateTo(towardsLeft ? -size.current.width : size.current.width, CUBE_COMMIT_DURATION_MS, () => {
+        awaitingSwap.current = true;
+        latest.current.onLand(target.storyId, direction);
+        releaseHold();
+        /* Filet : une bascule qui n'a rien changé (même story) ne laisse pas la scène tournée. */
+        requestAnimationFrame(() => {
+          if (!awaitingSwap.current) return;
+          awaitingSwap.current = false;
+          reset();
+        });
+      });
+    },
+    [animateTo, releaseHold, reset],
+  );
+
   const begin = useCallback(() => {
     const current = face.current;
     size.current = { width: Math.max(current?.clientWidth ?? 1, 1), height: Math.max(current?.clientHeight ?? 1, 1) };
@@ -220,18 +242,7 @@ export function useStoryGroupCube<T extends StoryCubeNeighbourTarget>(params: {
           settle();
           return;
         }
-        const towardsLeft = (outcome === 'next') !== rtl;
-        animateTo(towardsLeft ? -size.current.width : size.current.width, CUBE_COMMIT_DURATION_MS, () => {
-          awaitingSwap.current = true;
-          latest.current.onLand(target.storyId, outcome);
-          releaseHold();
-          /* Filet : une bascule qui n'a rien changé (même story) ne laisse pas la scène tournée. */
-          requestAnimationFrame(() => {
-            if (!awaitingSwap.current) return;
-            awaitingSwap.current = false;
-            reset();
-          });
-        });
+        turn(target, outcome);
       },
       onCancel: () => {
         if (ignoring.current) {
@@ -241,7 +252,18 @@ export function useStoryGroupCube<T extends StoryCubeNeighbourTarget>(params: {
         if (phase.current === 'dragging') settle();
       },
     }),
-    [animateTo, begin, paint, releaseHold, reset, settle, stopFrames],
+    [begin, paint, settle, stopFrames, turn],
+  );
+
+  const commit = useCallback(
+    (direction: 'next' | 'previous'): boolean => {
+      const target = latest.current.neighbours[direction];
+      if (target === null || phase.current !== 'idle' || prefersReducedMotion()) return false;
+      begin();
+      turn(target, direction);
+      return true;
+    },
+    [begin, turn],
   );
 
   /* LE CONTENU A BASCULÉ : les faces reviennent à l'identité dans le MÊME
@@ -271,5 +293,5 @@ export function useStoryGroupCube<T extends StoryCubeNeighbourTarget>(params: {
   );
   const sideRef = useCallback((side: CubeSide) => sideRefs[side], [sideRefs]);
 
-  return { horizontal, faceRef, sides, sideRef };
+  return { horizontal, faceRef, sides, sideRef, commit };
 }

@@ -26,8 +26,13 @@ public struct PackShopSnapshotStore: PackShopSnapshotStoring, @unchecked Sendabl
     private let defaults: UserDefaults
     private let now: @Sendable () -> Date
     private let policy: CachePolicy
+    /// Une vitrine RESTREINTE (les boutiques d'un créateur, #24017) a son propre instantané ; il
+    /// partage le préfixe de clé, donc il part avec la session comme les autres (`clearAll`).
+    private let scope: String?
 
-    public init(defaults: UserDefaults = .standard, policy: CachePolicy = PackShopSnapshotStore.policy, now: @escaping @Sendable () -> Date = { Date() }) {
+    public init(defaults: UserDefaults = .standard, policy: CachePolicy = PackShopSnapshotStore.policy,
+                now: @escaping @Sendable () -> Date = { Date() }, scope: String? = nil) {
+        self.scope = scope
         self.defaults = defaults
         self.policy = policy
         self.now = now
@@ -35,13 +40,13 @@ public struct PackShopSnapshotStore: PackShopSnapshotStoring, @unchecked Sendabl
 
     private static let keyPrefix = "meeshy.pack-shop-snapshot.v1."
 
-    private static func key(_ domains: [PackDomain]?) -> String {
+    private func key(_ domains: [PackDomain]?) -> String {
         let names = (domains ?? PackDomain.allCases).filter { $0 != .unknown }.map(\.rawValue).sorted()
-        return keyPrefix + names.joined(separator: ",")
+        return Self.keyPrefix + (scope.map { $0 + "|" } ?? "") + names.joined(separator: ",")
     }
 
     public func read(domains: [PackDomain]?) -> CacheResult<PackShopResponse> {
-        guard let data = defaults.data(forKey: Self.key(domains)),
+        guard let data = defaults.data(forKey: key(domains)),
               let snapshot = try? JSONDecoder().decode(Snapshot.self, from: data) else { return .empty }
         let response = PackShopResponse(sections: snapshot.sections, balance: snapshot.balance)
         let age = max(0, now().timeIntervalSince(snapshot.savedAt))
@@ -56,7 +61,7 @@ public struct PackShopSnapshotStore: PackShopSnapshotStoring, @unchecked Sendabl
         guard let sections = state.sections else { return }
         let snapshot = Snapshot(sections: sections, balance: state.balance, savedAt: now())
         guard let data = try? JSONEncoder().encode(snapshot) else { return }
-        defaults.set(data, forKey: Self.key(domains))
+        defaults.set(data, forKey: key(domains))
     }
 
     /// L'instantané porte le solde et les packs POSSÉDÉS du compte qui l'a lu : il part avec sa

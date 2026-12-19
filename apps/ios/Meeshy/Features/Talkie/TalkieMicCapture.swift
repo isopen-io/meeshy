@@ -11,7 +11,14 @@ private extension Logger {
 /// part en trame ADTS autonome (`TalkieAdts`) — l'encodage que lisent les trois récepteurs.
 ///
 /// La session audio se prend par `MeeshyRecordingSession`, le chemin des vocaux : le son Meeshy qui joue baisse sans
-/// s'arrêter, et pendant un appel rien ne se reconfigure (le micro ne s'ouvre pas).
+/// s'arrêter, et pendant un appel rien ne se reconfigure (le micro ne s'ouvre pas). Une voix de talkie reçue qui sonne
+/// se traite selon la sortie pendant qu'on parle, et retrouve sa propre session quand le micro s'arrête (#20579,
+/// `TalkieMicSessionLaw`).
+///
+/// Chaque tampon du micro passe d'abord par le gain qui normalise la voix au réglage d'ENVOI (−22 / −7 dBFS : 6 dB
+/// de marge pour les anciens récepteurs, `TalkieVoiceLeveler.Tuning`), puis part à l'encodeur, puis à l'analyseur
+/// qui pousse ses bandes au registre des voix sous le destinataire, datées à l'heure de la capture (#20531,
+/// `TalkieVoiceProcessor`).
 ///
 /// Chaque ouverture écrit au journal ce que coûtent la permission, la session et le moteur, puis la taille du premier
 /// tampon livré par le micro (#17094) : c'est elle qui dit à quel pas les trames arrivent.
@@ -23,14 +30,21 @@ final class TalkieMicCapture: TalkieCapturing {
     private var holdsSession = false
     private var frameRelay: AsyncStream<[TalkieAacFrame]>.Continuation?
     private var frameDelivery: Task<Void, Never>?
+    private let stage: any TalkieVoiceStageProviding
+
+    init(stage: any TalkieVoiceStageProviding = TalkieVoiceStage.shared) {
+        self.stage = stage
+    }
 
     nonisolated deinit {}
 
-    func start(onFrame: @escaping @MainActor @Sendable (Data, TimeInterval) -> Void) async -> Bool {
+    func start(toUserId: String, onFrame: @escaping @MainActor @Sendable (Data, TimeInterval) -> Void) async -> Bool {
         let startedAt = Date()
         guard engine == nil, await DevicePermissions.requestMicrophone().isUsable else { return false }
         let permittedAt = Date()
-        guard await MeeshyRecordingSession.shared.begin(.voiceMessage) else { return false }
+        let outputs = AVAudioSession.sharedInstance().currentRoute.outputs.map(\.portType)
+        let alongside = TalkieMicSessionLaw.alongsidePlayback(outputs: outputs)
+        guard await MeeshyRecordingSession.shared.begin(.voiceMessage, alongsidePlayback: alongside) else { return false }
         let sessionAt = Date()
         holdsSession = true
         let engine = AVAudioEngine()
@@ -49,11 +63,14 @@ final class TalkieMicCapture: TalkieCapturing {
         }
         let firstBuffer = OSAllocatedUnfairLock(initialState: true)
         let rate = Int(format.sampleRate)
-        let tapBlock: @Sendable (AVAudioPCMBuffer, AVAudioTime) -> Void = { buffer, _ in
+        let voice = TalkieVoiceProcessor(userId: toUserId, direction: .outgoing, sampleRate: format.sampleRate, stage: stage)
+        let tapBlock: @Sendable (AVAudioPCMBuffer, AVAudioTime) -> Void = { buffer, when in
             if firstBuffer.withLock({ first in defer { first = false }; return first }) {
                 Logger.talkieMic.info("talkie · micro · premier tampon \(buffer.frameLength) trames à \(rate) Hz")
             }
+            voice.level(buffer)
             encoder.encode(buffer)
+            voice.publish(buffer, at: TalkieVoiceStage.seconds(of: when))
         }
         input.installTap(onBus: 0, bufferSize: 1024, format: format, block: tapBlock)
         engine.prepare()
@@ -93,10 +110,15 @@ final class TalkieMicCapture: TalkieCapturing {
         Int((to.timeIntervalSince(from) * 1000).rounded())
     }
 
+    /// Une voix reçue qui sonne encore retrouve SA session, qui garde le bouton silencieux : c'est elle qui la rendra à
+    /// sa fin (#20579).
     private func releaseSession() {
         guard holdsSession else { return }
         holdsSession = false
-        MeeshyRecordingSession.shared.finish(handingBackSession: true)
+        MeeshyRecordingSession.shared.finish(
+            handingBackSession: true,
+            alongsideInterruptingVoice: TalkieMicSessionLaw.alongsideIncoming(stage.cast().voices)
+        )
     }
 }
 

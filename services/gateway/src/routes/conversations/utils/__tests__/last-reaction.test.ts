@@ -27,7 +27,9 @@ const makeRow = (message: Record<string, unknown> = {}) => ({
   },
 });
 
-const reader = { viewerLanguages: ['es', 'en'], historyFloor: null };
+// #20986 — le verdict de masquage personnel est REQUIS : un lecteur qui n'a
+// rien masqué est `visible`, et c'est la seule valeur qui sert l'extrait.
+const reader = { viewerLanguages: ['es', 'en'], historyFloor: null, personalMask: 'visible' as const };
 
 describe('resolveConversationLastReaction (#7545)', () => {
   it('dit qui a réagi, avec quoi, à quel message et de qui', () => {

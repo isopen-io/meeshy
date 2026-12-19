@@ -24,6 +24,8 @@ export const BRAND = 'var(--color-ios-brand)';
  * un bouton de CONTOUR garde l'encre de marque.
  */
 export const BRAND_FILL = 'var(--ios-indigo-600)';
+/** La teinte douce d'une carte de la face Actions : la marque à 8 %, sous laquelle l'encre secondaire et un contour de marque restent lisibles (#21806). */
+export const BRAND_SOFT = `color-mix(in srgb, ${BRAND} 8%, transparent)`;
 export const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2';
 /** MÊME encre de marque que « Découvrir » et les titres de section : elle
  * bascule avec le schéma, et c'est elle qui tient AA dans les deux. Elle est

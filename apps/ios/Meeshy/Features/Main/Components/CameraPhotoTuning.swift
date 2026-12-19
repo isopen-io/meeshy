@@ -1,6 +1,5 @@
 import AVFoundation
 import CoreMedia
-import MeeshySDK
 
 /// Une définition en pixels — `CMVideoDimensions` n'est pas `Equatable`.
 nonisolated struct CameraPhotoDimensions: Equatable, Sendable {
@@ -17,7 +16,6 @@ nonisolated struct CameraPhotoDimensions: Equatable, Sendable {
     }
 
     var video: CMVideoDimensions { CMVideoDimensions(width: width, height: height) }
-    var longestSide: CGFloat { CGFloat(max(width, height)) }
     var area: Int64 { Int64(width) * Int64(height) }
 }
 
@@ -51,17 +49,20 @@ nonisolated struct CameraPhotoTuningPlan: Equatable, Sendable {
 /// chacun seulement si l'objectif le sert ; une qualité ÉQUILIBRÉE, jamais
 /// `.quality`, dont la fusion multi-images retient l'image des centaines de ms.
 ///
-/// La définition : la plus petite que le format sert aux MÊMES proportions que
-/// son aperçu, et qui couvre ce que le traitement unique garde
-/// (`PhotoCaptureSettings.capture`) — jamais une photo 4:3 sous un aperçu 16:9,
-/// ni douze mégapixels qu'on réduira aussitôt.
+/// La définition : la NATIVE (OPUS-1, OPUS-12) — la plus grande que le format sert
+/// aux MÊMES proportions que son aperçu, sous `nativeCeiling`. L'original qui
+/// rejoint Photos la garde ; seule la copie d'envoi est bornée
+/// (`PhotoCaptureSettings.capture`). Jamais une photo 4:3 sous un aperçu 16:9.
 nonisolated enum CameraPhotoTuning {
 
     static let qualityPrioritization: AVCapturePhotoOutput.QualityPrioritization = .balanced
 
-    static func plan(for capabilities: CameraPhotoCapabilities,
-                     coveringLongestSide target: CGFloat = PhotoCaptureSettings.capture.maxPixelDimension)
-        -> CameraPhotoTuningPlan {
+    /// 12 Mpx, la définition par défaut de l'app Appareil photo : les 24 et 48 Mpx
+    /// des grands capteurs retiennent la prise et la mémoire bien au-delà du budget
+    /// toucher → photo suivante.
+    static let nativeCeiling = CameraPhotoDimensions(width: 4032, height: 3024)
+
+    static func plan(for capabilities: CameraPhotoCapabilities) -> CameraPhotoTuningPlan {
         let zsl = capabilities.supportsZeroShutterLag
         let responsive = zsl && capabilities.supportsResponsiveCapture
         return CameraPhotoTuningPlan(
@@ -69,19 +70,22 @@ nonisolated enum CameraPhotoTuning {
             responsiveCapture: responsive,
             fastCapturePrioritization: responsive && capabilities.supportsFastCapturePrioritization,
             qualityPrioritization: qualityPrioritization,
-            maxPhotoDimensions: dimensions(capabilities, coveringLongestSide: target))
+            maxPhotoDimensions: dimensions(capabilities))
     }
 
     /// Les réglages d'UNE prise : le flash seulement s'il est servi, la qualité
     /// équilibrée et la définition que la sortie ET le format actif admettent.
     /// `capturePhoto` lève une exception Objective-C sur tout autre couple, et la
     /// sortie ne suit pas un format changé hors de la session (un appel sur le même
-    /// objectif) : elle garde sa valeur, qui n'est plus servie.
+    /// objectif) : elle garde sa valeur, qui n'est plus servie. `metadata` s'écrit
+    /// dans le fichier de la prise : le GPS qu'`AVCapturePhotoOutput` n'écrit jamais (OPUS-13).
     static func settings(flash: AVCaptureDevice.FlashMode,
                          supportedFlashModes: [AVCaptureDevice.FlashMode],
                          outputMaxPhotoDimensions: CameraPhotoDimensions,
-                         formatMaxPhotoDimensions: [CameraPhotoDimensions]) -> AVCapturePhotoSettings {
+                         formatMaxPhotoDimensions: [CameraPhotoDimensions],
+                         metadata: [String: Any] = [:]) -> AVCapturePhotoSettings {
         let reglages = AVCapturePhotoSettings()
+        reglages.metadata.merge(metadata) { _, posee in posee }
         reglages.flashMode = supportedFlashModes.contains(flash) ? flash : .off
         reglages.photoQualityPrioritization = qualityPrioritization
         if let definition = requestable(output: outputMaxPhotoDimensions, format: formatMaxPhotoDimensions) {
@@ -124,16 +128,15 @@ nonisolated enum CameraPhotoTuning {
         adopt()
     }
 
-    private static func dimensions(_ capabilities: CameraPhotoCapabilities,
-                                   coveringLongestSide target: CGFloat) -> CameraPhotoDimensions? {
+    private static func dimensions(_ capabilities: CameraPhotoCapabilities) -> CameraPhotoDimensions? {
         let format = capabilities.formatDimensions
         let memes = capabilities.supportedMaxPhotoDimensions.filter { sameAspect($0, format) }
         let candidats = (memes.isEmpty ? capabilities.supportedMaxPhotoDimensions : memes)
             .sorted { $0.area < $1.area }
-        return candidats.first { $0.longestSide >= target } ?? candidats.last
+        return candidats.last { $0.area <= nativeCeiling.area } ?? candidats.first
     }
 
-    private static func sameAspect(_ a: CameraPhotoDimensions, _ b: CameraPhotoDimensions) -> Bool {
+    static func sameAspect(_ a: CameraPhotoDimensions, _ b: CameraPhotoDimensions) -> Bool {
         guard a.height > 0, b.height > 0 else { return false }
         return abs(Double(a.width) / Double(a.height) - Double(b.width) / Double(b.height)) < 0.02
     }

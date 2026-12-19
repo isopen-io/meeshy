@@ -98,11 +98,12 @@ object NotificationRevocationParser {
  *
  * Source des valeurs : `NotificationTypeEnum` (`packages/shared/types/notification.ts`),
  * produites par `createMessageNotification` (`new_message`) et
- * `createReplyNotification` (`message_reply`). Une MENTION n'en est pas : sa
+ * `createReplyNotification` (`message_reply`), et la messagerie d'appel manqué
+ * (`voicemail`, #21239) qu'une 3.1.1 reçoit sous son propre type. Une MENTION n'en est pas : sa
  * bannière nomme la mention, pas le fil, et le serveur la révoque à part.
  */
 object ConversationIndexedNotifications {
-    private val TYPES = setOf("new_message", "message_reply")
+    private val TYPES = setOf("new_message", "message_reply", "voicemail")
 
     fun replacesBannerOfItsConversation(type: String?): Boolean = type != null && type in TYPES
 }
@@ -117,10 +118,14 @@ object ConversationIndexedNotifications {
  * commentaire ou une mention s'écraseraient mutuellement avec le message
  * courant. Un `notificationId` absent (charge d'un gateway antérieur) retombe
  * sur `0`, comme avant.
+ *
+ * Un message ÉPHÉMÈRE ([of] avec `ephemeral`) a sa propre bannière : son délai (`setTimeoutAfter`) retire la bannière
+ * ENTIÈRE, et sous l'index de la conversation elle emportait avec elle les messages ordinaires non lus qu'elle
+ * regroupait. La révocation serveur l'atteint toujours, car elle annule aussi par `notificationId`.
  */
 object MessageNotificationId {
-    fun of(type: String?, conversationId: String?, notificationId: String?): Int =
-        forConversation(type, conversationId) ?: forNotification(notificationId)
+    fun of(type: String?, conversationId: String?, notificationId: String?, ephemeral: Boolean = false): Int =
+        if (ephemeral) forNotification(notificationId) else forConversation(type, conversationId) ?: forNotification(notificationId)
 
     /** `null` quand ce type n'indexe PAS sa bannière par conversation. */
     fun forConversation(type: String?, conversationId: String?): Int? = conversationId
@@ -129,4 +134,19 @@ object MessageNotificationId {
 
     fun forNotification(notificationId: String?): Int =
         notificationId?.takeIf { it.isNotBlank() }?.hashCode() ?: 0
+
+    /** L'index d'une bannière posée pour un AUTRE compte enregistré (#21303) : jamais celui du compte actif. */
+    fun forAccount(index: Int, accountId: String): Int = 31 * index + accountId.hashCode()
+}
+
+/**
+ * La conversation d'une bannière de MESSAGE, posée dans ses extras quel que soit son index : un éphémère a le sien
+ * ([MessageNotificationId.of]), et « conversation ouverte ou lue ailleurs » doit l'atteindre aussi — sans quoi sa
+ * bannière restait jusqu'à son délai, jusqu'à 24 h, sur un message déjà lu.
+ */
+object ConversationBannerExtra {
+    const val KEY = "meeshy.conversationId"
+
+    fun of(type: String?, conversationId: String?): String? = conversationId
+        ?.takeIf { it.isNotBlank() && ConversationIndexedNotifications.replacesBannerOfItsConversation(type) }
 }

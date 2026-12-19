@@ -510,6 +510,8 @@ export function getAlertTypeLabel(alertType: string, language: string): { label:
       generic_notification: { label: 'Nouvelle notification', description: 'Vous avez une nouvelle notification.', icon: '🔔', isInfo: true },
       sessions_closed_by_team: { label: 'Vos sessions ont été fermées par l’équipe Meeshy', description: 'Toutes vos sessions Meeshy ont été fermées par l’équipe Meeshy. Reconnectez-vous pour continuer ; si vous ne comprenez pas pourquoi, écrivez à security@meeshy.me.', icon: '🔒', isInfo: false },
       session_closed_by_team: { label: 'Une de vos sessions a été fermée par l’équipe Meeshy', description: 'L’équipe Meeshy a fermé une de vos sessions Meeshy. Vos autres appareils restent connectés ; si vous ne comprenez pas pourquoi, écrivez à security@meeshy.me.', icon: '🔒', isInfo: false },
+      session_closed_token_replay: { label: 'Une de vos sessions a été fermée par sécurité', description: 'Un ancien jeton de connexion de cette session a été réutilisé, ce qui peut indiquer qu’il a été copié. La session a été fermée : reconnectez-vous sur l’appareil concerné. Si vous n’êtes pas à l’origine de cette activité, changez votre mot de passe et vérifiez vos sessions ouvertes.', icon: '🔒', isInfo: false },
+      session_token_reuse_suspected: { label: 'Activité inhabituelle sur une de vos sessions', description: 'Un ancien jeton de connexion d’une de vos sessions a été présenté plusieurs fois depuis un appareil qui semble être le vôtre. La session reste ouverte. Si vous n’êtes pas à l’origine de cette activité, fermez cette session depuis vos sessions ouvertes et changez votre mot de passe.', icon: '🚨', isInfo: false },
     },
     en: {
       login_new_device: { label: 'New login detected', description: 'A login was made from a new device or browser.', icon: '🔐', isInfo: true },
@@ -522,6 +524,8 @@ export function getAlertTypeLabel(alertType: string, language: string): { label:
       generic_notification: { label: 'New notification', description: 'You have a new notification.', icon: '🔔', isInfo: true },
       sessions_closed_by_team: { label: 'Your sessions were closed by the Meeshy team', description: 'All your Meeshy sessions were closed by the Meeshy team. Sign in again to continue; if you do not understand why, write to security@meeshy.me.', icon: '🔒', isInfo: false },
       session_closed_by_team: { label: 'One of your sessions was closed by the Meeshy team', description: 'The Meeshy team closed one of your Meeshy sessions. Your other devices stay signed in; if you do not understand why, write to security@meeshy.me.', icon: '🔒', isInfo: false },
+      session_closed_token_replay: { label: 'One of your sessions was closed for security', description: 'An old sign-in token of this session was used again, which may mean it was copied. The session was closed: sign in again on that device. If this was not you, change your password and review your open sessions.', icon: '🔒', isInfo: false },
+      session_token_reuse_suspected: { label: 'Unusual activity on one of your sessions', description: 'An old sign-in token of one of your sessions was presented several times from a device that appears to be yours. The session remains open. If this was not you, close that session from your open sessions and change your password.', icon: '🚨', isInfo: false },
     },
     es: {
       login_new_device: { label: 'Nuevo inicio de sesión detectado', description: 'Se ha iniciado sesión desde un nuevo dispositivo o navegador.', icon: '🔐', isInfo: true },
@@ -534,6 +538,8 @@ export function getAlertTypeLabel(alertType: string, language: string): { label:
       generic_notification: { label: 'Nueva notificación', description: 'Tienes una nueva notificación.', icon: '🔔', isInfo: true },
       sessions_closed_by_team: { label: 'El equipo de Meeshy ha cerrado tus sesiones', description: 'El equipo de Meeshy ha cerrado todas tus sesiones. Vuelve a iniciar sesión para continuar; si no entiendes por qué, escribe a security@meeshy.me.', icon: '🔒', isInfo: false },
       session_closed_by_team: { label: 'El equipo de Meeshy ha cerrado una de tus sesiones', description: 'El equipo de Meeshy ha cerrado una de tus sesiones. Tus otros dispositivos siguen conectados; si no entiendes por qué, escribe a security@meeshy.me.', icon: '🔒', isInfo: false },
+      session_closed_token_replay: { label: 'Una de tus sesiones se ha cerrado por seguridad', description: 'Se ha reutilizado un token de inicio de sesión antiguo de esta sesión, lo que puede indicar que fue copiado. La sesión se ha cerrado: vuelve a iniciar sesión en ese dispositivo. Si no has sido tú, cambia tu contraseña y revisa tus sesiones abiertas.', icon: '🔒', isInfo: false },
+      session_token_reuse_suspected: { label: 'Actividad inusual en una de tus sesiones', description: 'Se ha presentado varias veces un token de inicio de sesión antiguo de una de tus sesiones desde un dispositivo que parece ser el tuyo. La sesión sigue abierta. Si no has sido tú, cierra esa sesión desde tus sesiones abiertas y cambia tu contraseña.', icon: '🚨', isInfo: false },
     },
     pt: {
       login_new_device: { label: 'Novo início de sessão detetado', description: 'Foi efetuado um início de sessão a partir de um novo dispositivo ou navegador.', icon: '🔐', isInfo: true },
@@ -546,6 +552,8 @@ export function getAlertTypeLabel(alertType: string, language: string): { label:
       generic_notification: { label: 'Nova notificação', description: 'Tem uma nova notificação.', icon: '🔔', isInfo: true },
       sessions_closed_by_team: { label: 'A equipa Meeshy terminou as suas sessões', description: 'A equipa Meeshy terminou todas as suas sessões. Inicie sessão novamente para continuar; se não perceber porquê, escreva para security@meeshy.me.', icon: '🔒', isInfo: false },
       session_closed_by_team: { label: 'A equipa Meeshy terminou uma das suas sessões', description: 'A equipa Meeshy terminou uma das suas sessões. Os seus outros dispositivos continuam ligados; se não perceber porquê, escreva para security@meeshy.me.', icon: '🔒', isInfo: false },
+      session_closed_token_replay: { label: 'Uma das suas sessões foi terminada por segurança', description: 'Um token de início de sessão antigo desta sessão foi reutilizado, o que pode indicar que foi copiado. A sessão foi terminada: inicie sessão novamente nesse dispositivo. Se não foi você, altere a sua palavra-passe e reveja as suas sessões abertas.', icon: '🔒', isInfo: false },
+      session_token_reuse_suspected: { label: 'Atividade invulgar numa das suas sessões', description: 'Um token de início de sessão antigo de uma das suas sessões foi apresentado várias vezes a partir de um dispositivo que parece ser o seu. A sessão continua aberta. Se não foi você, termine essa sessão nas suas sessões abertas e altere a sua palavra-passe.', icon: '🚨', isInfo: false },
     },
     it: {
       login_new_device: { label: 'Nuovo accesso rilevato', description: 'È stato effettuato un accesso da un nuovo dispositivo o browser.', icon: '🔐', isInfo: true },
@@ -558,6 +566,8 @@ export function getAlertTypeLabel(alertType: string, language: string): { label:
       generic_notification: { label: 'Nuova notifica', description: 'Hai una nuova notifica.', icon: '🔔', isInfo: true },
       sessions_closed_by_team: { label: 'Il team Meeshy ha chiuso le tue sessioni', description: 'Il team Meeshy ha chiuso tutte le tue sessioni. Accedi di nuovo per continuare; se non capisci perché, scrivi a security@meeshy.me.', icon: '🔒', isInfo: false },
       session_closed_by_team: { label: 'Il team Meeshy ha chiuso una delle tue sessioni', description: 'Il team Meeshy ha chiuso una delle tue sessioni. Gli altri tuoi dispositivi restano connessi; se non capisci perché, scrivi a security@meeshy.me.', icon: '🔒', isInfo: false },
+      session_closed_token_replay: { label: 'Una delle tue sessioni è stata chiusa per sicurezza', description: 'Un vecchio token di accesso di questa sessione è stato riutilizzato, il che può indicare che è stato copiato. La sessione è stata chiusa: accedi di nuovo su quel dispositivo. Se non sei stato tu, cambia la password e controlla le sessioni aperte.', icon: '🔒', isInfo: false },
+      session_token_reuse_suspected: { label: 'Attività insolita su una delle tue sessioni', description: 'Un vecchio token di accesso di una delle tue sessioni è stato presentato più volte da un dispositivo che sembra essere il tuo. La sessione resta aperta. Se non sei stato tu, chiudi quella sessione dalle sessioni aperte e cambia la password.', icon: '🚨', isInfo: false },
     },
     de: {
       login_new_device: { label: 'Neue Anmeldung erkannt', description: 'Es wurde eine Anmeldung von einem neuen Gerät oder Browser vorgenommen.', icon: '🔐', isInfo: true },
@@ -570,6 +580,8 @@ export function getAlertTypeLabel(alertType: string, language: string): { label:
       generic_notification: { label: 'Neue Benachrichtigung', description: 'Du hast eine neue Benachrichtigung.', icon: '🔔', isInfo: true },
       sessions_closed_by_team: { label: 'Das Meeshy-Team hat deine Sitzungen beendet', description: 'Das Meeshy-Team hat alle deine Sitzungen beendet. Melde dich erneut an, um fortzufahren; wenn du nicht verstehst, warum, schreibe an security@meeshy.me.', icon: '🔒', isInfo: false },
       session_closed_by_team: { label: 'Das Meeshy-Team hat eine deiner Sitzungen beendet', description: 'Das Meeshy-Team hat eine deiner Sitzungen beendet. Deine anderen Geräte bleiben angemeldet; wenn du nicht verstehst, warum, schreibe an security@meeshy.me.', icon: '🔒', isInfo: false },
+      session_closed_token_replay: { label: 'Eine deiner Sitzungen wurde aus Sicherheitsgründen beendet', description: 'Ein altes Anmelde-Token dieser Sitzung wurde erneut verwendet, was darauf hindeuten kann, dass es kopiert wurde. Die Sitzung wurde beendet: Melde dich auf diesem Gerät erneut an. Wenn du das nicht warst, ändere dein Passwort und prüfe deine offenen Sitzungen.', icon: '🔒', isInfo: false },
+      session_token_reuse_suspected: { label: 'Ungewöhnliche Aktivität in einer deiner Sitzungen', description: 'Ein altes Anmelde-Token einer deiner Sitzungen wurde mehrfach von einem Gerät vorgelegt, das deines zu sein scheint. Die Sitzung bleibt geöffnet. Wenn du das nicht warst, beende diese Sitzung in deinen offenen Sitzungen und ändere dein Passwort.', icon: '🚨', isInfo: false },
     },
   };
   const lang = labels[language] ? language : 'fr';

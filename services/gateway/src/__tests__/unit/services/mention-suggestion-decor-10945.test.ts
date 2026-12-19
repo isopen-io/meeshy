@@ -44,6 +44,15 @@ describe('#10945 — suggestions de mention : le contour de la personne', () => 
     expect(byId.get('ana')?.profileDecor).toEqual({ avatarRing: RING });
     expect(byId.get('bob')).not.toHaveProperty('profileDecor');
     expect(JSON.stringify(suggestions)).not.toContain('equippedAvatarRing');
-    expect(db.participant.findMany.mock.calls[0][0].include.user.select).toMatchObject({ equippedAvatarRing: true });
+    // **La lecture se choisit par sa FORME, jamais par son RANG.** Ce témoin
+    // visait `calls[0]`, et #21037 a inséré une lecture d'ADMISSION en amont :
+    // `calls[0]` est devenue une lecture qui porte un `select` et aucun
+    // `include`, donc le témoin a cessé de mesurer le trombinoscope et a
+    // explosé sur `undefined`. Un index d'appel est une affirmation sur l'ORDRE
+    // des lectures d'un service — la chose qu'un lot d'en face change le plus
+    // volontiers.
+    const rosterRead = db.participant.findMany.mock.calls.find((c: any) => c[0]?.include?.user?.select);
+    expect(rosterRead).toBeDefined();
+    expect(rosterRead![0].include.user.select).toMatchObject({ equippedAvatarRing: true });
   });
 });

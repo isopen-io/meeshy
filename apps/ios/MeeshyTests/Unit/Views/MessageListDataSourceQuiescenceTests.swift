@@ -153,15 +153,21 @@ final class MessageListDataSourceQuiescenceTests: XCTestCase {
         // Ancre sur la SIGNATURE, jamais sur sa PORTÉE (#7222 : `applySnapshot`
         // est passée `internal` — voir `ConversationSelectionGuardTests`).
         // e29680f424 (#11129) : la prépa est une étape nommée et mémoïsée,
-        // `snapshotPrep()` — c'est elle qui paye `reversed` ; la garde doit
-        // précéder son APPEL.
+        // `snapshotPrep()` — c'est elle qui paye `reversed`, par le
+        // constructeur de `MessageListSnapshotPrep` depuis que la fenêtre
+        // affichée y range un vocal sous le résumé de son appel ; la garde
+        // doit précéder son APPEL.
         let unit = try Self.stripped("Meeshy/Features/Main/Views/MessageListViewController.swift")
         let body = try Self.body(of: "func applySnapshot(", in: unit)
         let garde = try XCTUnwrap(body.range(of: "guard rendersThread else { return }"))
         let prepa = try XCTUnwrap(body.range(of: "snapshotPrep()"))
         let etape = try Self.body(of: "func snapshotPrep(", in: unit)
-        XCTAssertNotNil(etape.range(of: "store.messages.reversed()"),
+        XCTAssertNotNil(etape.range(of: "MessageListSnapshotPrep(records: store.messages"),
                         "L'étape nommée porte la construction O(n) que la garde épargne.")
+        let construction = try Self.body(of: Self.prepSignature, in: Self.stripped(
+            "Meeshy/Features/Main/Views/MessageListSnapshotPrep.swift"))
+        XCTAssertNotNil(construction.range(of: ".reversed()"),
+                        "La préparation renverse la fenêtre : c'est elle, le coût O(n).")
 
         XCTAssertTrue(garde.lowerBound < prepa.lowerBound,
                       "La garde précède la construction, sinon on paye la prépa pour rien.")
@@ -188,6 +194,12 @@ final class MessageListDataSourceQuiescenceTests: XCTestCase {
     }
 
     // MARK: - Harnais
+
+    /// La signature du constructeur qui reçoit la fenêtre du STORE, telle qu'elle est écrite depuis que la
+    /// préparation réunit les stickers à deux (#22858) : la table des combinaisons et les ouvertures du lecteur
+    /// l'ont allongée, le renversement y est resté.
+    private static let prepSignature = "    init(\n        records: [MessageRecord],\n        calendar: Calendar,\n"
+        + "        combinations: StickerCombinationTable = .empty,\n"
 
     private static func stripped(_ relative: String) throws -> String {
         AppSourceGuard.stripComments(try AppSourceGuard.unit(relative))

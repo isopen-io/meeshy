@@ -337,6 +337,8 @@ actor VitrineJeuServeur: EngagementProgressProviding, GameServiceProviding {
     func rerollMission(missionId: String, requestId: String) async throws -> MissionRerollResponse { throw VitrineJeuRefus.horsScene }
     func buyFlameFreeze(requestId: String) async throws -> FlameFreezeResponse { throw VitrineJeuRefus.horsScene }
     func relightFlame(requestId: String) async throws -> FlameRelightResponse { throw VitrineJeuRefus.horsScene }
+    func pauseFlame(days: Int, requestId: String) async throws -> FlamePauseResponse { throw VitrineJeuRefus.horsScene }
+    func chooseFlameGoal(target: Int, requestId: String) async throws -> FlameGoalResponse { throw VitrineJeuRefus.horsScene }
 }
 
 /// Le déroulé d'une scène du jeu : la fiche s'ouvre sur l'état d'avant, attend le clap du tournage (`VitrineTournage`),
@@ -393,7 +395,7 @@ enum VitrineJeu {
         await jouer(enCours.celebration, sur: fiche, serveur: enCours.serveur)
         // La chorégraphie part quand l'état servi arrive à la fiche — la lecture ou la réponse du geste —, pas au signal.
         VitrineTournage.etape("servi")
-        try? await Task.sleep(until: .now + .seconds(enCours.celebration.duree) + finDeChoregraphie, clock: .continuous)
+        guard await cancellableSleep(for: .seconds(enCours.celebration.duree) + finDeChoregraphie) else { return }
     }
 }
 #endif

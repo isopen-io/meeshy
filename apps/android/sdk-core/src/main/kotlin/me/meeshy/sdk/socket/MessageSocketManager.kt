@@ -15,20 +15,21 @@ import me.meeshy.sdk.model.ReactionUpdateEvent
 import me.meeshy.sdk.model.game.GameUpdatedEvent
 import me.meeshy.sdk.model.packs.PackInstallationUpdatedEvent
 import me.meeshy.sdk.model.profile.ProfileDecorUpdatedEvent
+import me.meeshy.sdk.model.kernel.KernelStateSocketEvent
+import me.meeshy.sdk.model.profile.ProfileUpdatedEvent
 import me.meeshy.sdk.model.ReadStatusUpdatedEvent
-import me.meeshy.sdk.model.MessageTranslationSharedEvent
 import me.meeshy.sdk.model.TranslationEvent
 import me.meeshy.sdk.model.TranscriptionReadyEvent
 import me.meeshy.sdk.model.TypingEvent
 import me.meeshy.sdk.model.UnreadUpdateEvent
 import me.meeshy.sdk.model.UserStatusEvent
 import me.meeshy.sdk.model.UserUpdatedEvent
+import me.meeshy.sdk.model.identity.UserIdentityUpdatedEvent
 import me.meeshy.sdk.model.MessageDeletedEvent
 import me.meeshy.sdk.model.MessageExpiredEvent
 import me.meeshy.sdk.model.MessagePinnedEvent
 import me.meeshy.sdk.model.MessageUnpinnedEvent
 import me.meeshy.sdk.model.AudioTranslationEvent
-import me.meeshy.sdk.model.AttachmentUpdatedEvent
 import me.meeshy.sdk.model.ConversationEncryptionChangedSocketEvent
 import me.meeshy.sdk.model.ConversationUpdatedSocketEvent
 import me.meeshy.sdk.model.PresenceSnapshotEvent
@@ -85,10 +86,8 @@ class MessageSocketManager @Inject constructor(
     private val _reactionRemoved = SocketInboundRoute.subject<ReactionUpdateEvent>()
     private val _unreadUpdated = SocketInboundRoute.subject<UnreadUpdateEvent>()
     private val _translationReceived = SocketInboundRoute.subject<TranslationEvent>()
-    private val _translationShared = SocketInboundRoute.subject<MessageTranslationSharedEvent>()
     private val _transcriptionReady = SocketInboundRoute.subject<TranscriptionReadyEvent>()
     private val _audioTranslationReady = SocketInboundRoute.subject<AudioTranslationEvent>()
-    private val _attachmentUpdated = SocketInboundRoute.subject<AttachmentUpdatedEvent>()
     private val _conversationUpdated = SocketInboundRoute.subject<ConversationUpdatedSocketEvent>()
     private val _encryptionChanged = SocketInboundRoute.subject<ConversationEncryptionChangedSocketEvent>()
     private val _conversationDeleted = SocketInboundRoute.subject<ConversationDeletedSocketEvent>()
@@ -97,6 +96,7 @@ class MessageSocketManager @Inject constructor(
     private val _conversationObsoleted = SocketInboundRoute.subject<ConversationObsoletedSocketEvent>()
     private val _userStatus = SocketInboundRoute.subject<UserStatusEvent>()
     private val _userUpdated = SocketInboundRoute.subject<UserUpdatedEvent>()
+    private val _userIdentityUpdated = SocketInboundRoute.subject<UserIdentityUpdatedEvent>()
     private val _presenceSnapshot = SocketInboundRoute.subject<PresenceSnapshotEvent>()
     private val _participantLeft = SocketInboundRoute.subject<ParticipantLeftEvent>()
     private val _participantBanned = SocketInboundRoute.subject<ParticipantBannedEvent>()
@@ -114,6 +114,8 @@ class MessageSocketManager @Inject constructor(
     private val _notificationDeletedBulk = SocketInboundRoute.subject<NotificationDeletedBulkSocketEvent>()
     private val _notificationCounts = SocketInboundRoute.subject<NotificationCountsSocketEvent>()
     private val _profileDecorUpdated = SocketInboundRoute.subject<ProfileDecorUpdatedEvent>()
+    private val _profileUpdated = SocketInboundRoute.subject<ProfileUpdatedEvent>()
+    private val _kernelState = SocketInboundRoute.subject<KernelStateSocketEvent>()
     private val _packInstallationUpdated = SocketInboundRoute.subject<PackInstallationUpdatedEvent>()
     private val _gameUpdated = SocketInboundRoute.subject<GameUpdatedEvent>()
 
@@ -143,11 +145,8 @@ class MessageSocketManager @Inject constructor(
      * contrat le déclarait, personne ne le produisait (cycle 77).
      */
     val translationReceived: SharedFlow<TranslationEvent> = _translationReceived.exposed()
-    /** `message:translation-shared` : la traduction (enveloppe scellée) qu'un autre membre vient de partager. */
-    val translationShared: SharedFlow<MessageTranslationSharedEvent> = _translationShared.exposed()
     val transcriptionReady: SharedFlow<TranscriptionReadyEvent> = _transcriptionReady.exposed()
     val audioTranslationReady: SharedFlow<AudioTranslationEvent> = _audioTranslationReady.exposed()
-    val attachmentUpdated: SharedFlow<AttachmentUpdatedEvent> = _attachmentUpdated.exposed()
     val conversationUpdated: SharedFlow<ConversationUpdatedSocketEvent> = _conversationUpdated.exposed()
     /** `conversation:encryption-changed` (#12956) — `EndToEndRegimeBinding` en retient l'activation e2ee. */
     val encryptionChanged: SharedFlow<ConversationEncryptionChangedSocketEvent> = _encryptionChanged.exposed()
@@ -162,6 +161,12 @@ class MessageSocketManager @Inject constructor(
      * `UserUpdatedEvent.repainted(...)` (loi unique, miroir de `UserProfileRepaint`). Sans replay, comme `user:status`.
      */
     val userUpdated: SharedFlow<UserUpdatedEvent> = _userUpdated.exposed()
+    /**
+     * `user:identity-updated` (#23310) — l'identité d'un contact (pseudo, nom, avatar, CONTOUR) a changé, et la charge
+     * n'en porte que la nouvelle VERSION. Le contour n'arrive par aucun autre canal : `user:updated` ne porte que nom et
+     * photo. `InterlocutorIdentityBinding` relit l'identité par lot et repeint les lignes en cache. Sans replay.
+     */
+    val userIdentityUpdated: SharedFlow<UserIdentityUpdatedEvent> = _userIdentityUpdated.exposed()
     val presenceSnapshot: SharedFlow<PresenceSnapshotEvent> = _presenceSnapshot.exposed()
     val participantLeft: SharedFlow<ParticipantLeftEvent> = _participantLeft.exposed()
     val participantBanned: SharedFlow<ParticipantBannedEvent> = _participantBanned.exposed()
@@ -190,9 +195,8 @@ class MessageSocketManager @Inject constructor(
      * lifecycle emits besides its arrival, all plain-emitted by the gateway (no `_seq`,
      * `NotificationService.ts`'s `announceReadBulk`/`announceDeletedBulk`/`emitCountsUpdate`
      * doc-comments: estampiller ferait avancer un curseur sans lecteur). Mirrors iOS
-     * `MessageSocketManager` / web `notification-socketio.singleton.ts`'s
-     * `onNotificationRead`/`onNotificationReadBulk`/`onNotificationDeleted`/
-     * `onNotificationDeletedBulk`/`onCounts`.
+     * `MessageSocketRoutes+Notifications.swift` — the web mirror this paragraph used to
+     * name (`notification-socketio.singleton.ts`) left the repository at #7668.
      */
     val notificationRead: SharedFlow<NotificationReadSocketEvent> = _notificationRead.exposed()
     val notificationReadBulk: SharedFlow<NotificationReadBulkSocketEvent> = _notificationReadBulk.exposed()
@@ -202,6 +206,12 @@ class MessageSocketManager @Inject constructor(
 
     /** `profile:decor-updated` : le décor d'un compte a changé ; le filtrage par compte est celui du consommateur. */
     val profileDecorUpdated: SharedFlow<ProfileDecorUpdatedEvent> = _profileDecorUpdated.exposed()
+
+    /** #18924 — `profile:updated` : MON profil, changé sur un autre de mes appareils (`user:<moi>` seulement). */
+    val profileUpdated: SharedFlow<ProfileUpdatedEvent> = _profileUpdated.exposed()
+
+    /** #23850 — `kernel:state` : mon coffre My Kernel a changé d'état (`user:<moi>` seulement, aucun secret). */
+    val kernelState: SharedFlow<KernelStateSocketEvent> = _kernelState.exposed()
 
     /** `pack:installation-updated` : un pack s'installe ou se retire sur mon compte (ici ou sur un autre appareil). */
     val packInstallationUpdated: SharedFlow<PackInstallationUpdatedEvent> = _packInstallationUpdated.exposed()
@@ -231,10 +241,8 @@ class MessageSocketManager @Inject constructor(
         route(SocketEventNames.REACTION_REMOVED, _reactionRemoved)
         route(SocketEventNames.CONVERSATION_UNREAD_UPDATED, _unreadUpdated)
         route(SocketEventNames.MESSAGE_TRANSLATION, _translationReceived)
-        route(SocketEventNames.MESSAGE_TRANSLATION_SHARED, _translationShared)
         route(SocketEventNames.AUDIO_TRANSCRIPTION_READY, _transcriptionReady)
         route(SocketEventNames.AUDIO_TRANSLATION_READY, _audioTranslationReady)
-        route(SocketEventNames.MESSAGE_ATTACHMENT_UPDATED, _attachmentUpdated)
         route(SocketEventNames.CONVERSATION_UPDATED, _conversationUpdated)
         route(SocketEventNames.CONVERSATION_ENCRYPTION_CHANGED, _encryptionChanged)
         route(SocketEventNames.CONVERSATION_DELETED, _conversationDeleted)
@@ -243,6 +251,7 @@ class MessageSocketManager @Inject constructor(
         route(SocketEventNames.CONVERSATION_OBSOLETED, _conversationObsoleted)
         route(SocketEventNames.USER_STATUS, _userStatus)
         route(SocketEventNames.USER_UPDATED, _userUpdated)
+        route(SocketEventNames.USER_IDENTITY_UPDATED, _userIdentityUpdated)
         route(SocketEventNames.PRESENCE_SNAPSHOT, _presenceSnapshot)
         route(SocketEventNames.CONVERSATION_PARTICIPANT_LEFT, _participantLeft)
         route(SocketEventNames.CONVERSATION_PARTICIPANT_BANNED, _participantBanned)
@@ -253,11 +262,18 @@ class MessageSocketManager @Inject constructor(
         route(SocketEventNames.LOCATION_LIVE_STARTED, _liveLocationStarted)
         route(SocketEventNames.LOCATION_LIVE_UPDATED, _liveLocationUpdated)
         route(SocketEventNames.LOCATION_LIVE_STOPPED, _liveLocationStopped)
-        // SyncEngine — observer le `_seq` AVANT de livrer l'event, comme le web
-        // (`notification-socketio.singleton.ts`) : un trou prouve que des
-        // notifications ont été manquées. Le curseur suit le flux SERVEUR, donc il
-        // avance même si le décodage échoue ensuite (un décodage raté est notre
-        // bug, pas un trou d'émission) et même si aucun écran n'écoute.
+        // SyncEngine — observer le `_seq` AVANT de livrer l'event : un trou prouve
+        // que des notifications ont été manquées. Le curseur suit le flux SERVEUR,
+        // donc il avance même si le décodage échoue ensuite (un décodage raté est
+        // notre bug, pas un trou d'émission) et même si aucun écran n'écoute.
+        //
+        // Les miroirs sont iOS (`MessageSocketRoutes+Notifications.swift`) et, DEPUIS
+        // #18601, le web (`apps/web/src/lib/api/sync-seq.ts`). Cette ligne a dit
+        // « comme le web (`notification-socketio.singleton.ts`) » jusqu'au 2026-11-14,
+        // en nommant un fichier du web LEGACY sorti du dépôt au #7668, puis « le web
+        // n'observe aucun curseur » jusqu'au 2026-11-22 — deux états vrais à leur
+        // date. Ce qui estampille et ce qui observe se lisent au cliquet
+        // `socket-seq-lockstep-gate` (#18602), jamais ici.
         route(SocketEventNames.NOTIFICATION_NEW, _notificationReceived) { raw ->
             syncSeqTracker.observe((raw.opt(SEQ_KEY) as? Number)?.toLong())
         }
@@ -269,6 +285,8 @@ class MessageSocketManager @Inject constructor(
         route(SocketEventNames.NOTIFICATION_DELETED_BULK, _notificationDeletedBulk)
         route(SocketEventNames.NOTIFICATION_COUNTS, _notificationCounts)
         route(SocketEventNames.PROFILE_DECOR_UPDATED, _profileDecorUpdated)
+        route(SocketEventNames.PROFILE_UPDATED, _profileUpdated)
+        route(SocketEventNames.KERNEL_STATE, _kernelState)
         route(SocketEventNames.PACK_INSTALLATION_UPDATED, _packInstallationUpdated)
         route(SocketEventNames.GAME_UPDATED, _gameUpdated)
     }
@@ -276,6 +294,14 @@ class MessageSocketManager @Inject constructor(
     private val activitySignals = ActivitySignalsSocket(socketManager)
 
     /** Fire-and-forget, et gardé par l'état connecté : un signal de frappe hors connexion ne part pas. */
+    /**
+     * Une frappe chiffrée reçue (#14618) passe par les MÊMES sujets que `typing:start` et `typing:stop` : le fil, la liste et
+     * la présence l'affichent sans savoir d'où elle vient.
+     */
+    internal fun deliverEndToEndTyping(event: TypingEvent, active: Boolean) {
+        (if (active) _typingStarted else _typingStopped).emitArrived(event)
+    }
+
     fun emitTypingStart(conversationId: String) = activitySignals.emitTypingStart(conversationId)
 
     fun emitTypingStop(conversationId: String) = activitySignals.emitTypingStop(conversationId)

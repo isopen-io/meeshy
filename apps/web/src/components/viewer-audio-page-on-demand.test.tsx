@@ -11,6 +11,7 @@ import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { audioCarryStore, dropCarriedAudio } from '@/lib/view/audio-carry';
 import type { MediaCarrier } from '@/lib/view/media';
 import { NO_MEDIA_OFFERS } from '@/lib/view/viewer-page-offers';
+import { viewerLeaves } from '@/test-support/viewer-leave';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import MediaViewer from './media-viewer';
@@ -195,6 +196,9 @@ describe('Traduire depuis le lecteur (#9256)', () => {
     expect(offered[0]).toBe('en');
     expect(offered).not.toContain('fr');
     expect(offer('en')?.getAttribute('aria-label')).toBe('Traduire en anglais');
+    expect(translateButton()?.className).toContain('glass-touch');
+    expect(offer('en')?.className).toContain('glass-touch');
+    expect(offer('en')?.closest('[data-viewer-audio-offers]')?.className).toContain('viewer-audio-offers');
   });
 
   test('demander une langue part à la passerelle, dit « en cours », puis la version arrivée se joue', async () => {
@@ -326,6 +330,7 @@ describe('Fermer pendant la lecture confie le vocal au mini-lecteur (#9256)', ()
     act(() => {
       dialog()?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     });
+    await viewerLeaves();
     await settle();
 
     expect(dialog()).toBeNull();
@@ -345,6 +350,7 @@ describe('Fermer pendant la lecture confie le vocal au mini-lecteur (#9256)', ()
     act(() => {
       document.body.querySelector('[data-media-viewer]')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     });
+    await viewerLeaves();
     await settle();
 
     expect(page()).toBeNull();

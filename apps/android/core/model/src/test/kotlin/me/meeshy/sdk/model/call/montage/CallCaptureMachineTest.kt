@@ -91,4 +91,22 @@ class CallCaptureMachineTest {
         assertThat(CallCaptureStatus.NoVideo.isError).isTrue()
         assertThat(CallCaptureStatus.Failed.isError).isTrue()
     }
+    @Test
+    fun `le chrono du film se lit depuis l'ancre, sur la meme horloge`() {
+        val recording = CallCaptureMachine.recordingStarted(idle(), nowMillis = 50_000)!!
+
+        assertThat(CallCaptureMachine.recordingElapsedMillis(recording, nowMillis = 53_400)).isEqualTo(3_400L)
+    }
+
+    @Test
+    fun `le chrono du film n'est jamais negatif`() {
+        val recording = CallCaptureMachine.recordingStarted(idle(), nowMillis = 50_000)!!
+
+        assertThat(CallCaptureMachine.recordingElapsedMillis(recording, nowMillis = 49_000)).isEqualTo(0L)
+    }
+
+    @Test
+    fun `hors film, il n'y a pas de chrono`() {
+        assertThat(CallCaptureMachine.recordingElapsedMillis(idle(), nowMillis = 1_000)).isNull()
+    }
 }

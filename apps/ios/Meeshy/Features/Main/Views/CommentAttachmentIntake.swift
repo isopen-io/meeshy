@@ -102,6 +102,10 @@ enum CommentAttachmentIntake {
         }
     }
 
+    /// Ce que la porte Fichier d'un commentaire propose : ce qu'il PORTE, rien
+    /// d'autre. Un PDF choisi puis refusé par la zone était un geste sans effet.
+    static let pickableContentTypes: [UTType] = [.image, .movie, .audio]
+
     static func mediaType(of url: URL) -> ComposerAttachmentType? {
         guard let type = UTType(filenameExtension: url.pathExtension) else { return nil }
         if type.conforms(to: .image) { return .image }
@@ -186,6 +190,36 @@ enum CommentAttachmentIntake {
         }
     }
 
+    /// Le résultat de la scène (« Éditer » sur un média récent), ou un média de la Galerie
+    /// d'un hôte non lié (la réponse à une story, #23056), rejoint la zone : une pièce neuve, sans asset.
+    @discardableResult
+    static func ingest(_ pick: RecentMediaPick, into staged: inout [ComposerAttachment],
+                       limit: Int = MAX_POST_MEDIA) -> [ComposerAttachment] {
+        switch pick {
+        case .image(let image):
+            guard let data = image.jpegData(compressionQuality: 0.9) else { return [] }
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent("comment_\(UUID().uuidString).jpg")
+            guard (try? data.write(to: url)) != nil else { return [] }
+            return admit([ComposerAttachment.image(url: url)], into: &staged, limit: limit)
+        case .video(let url):
+            var piece = placeholder(isVideo: true)
+            piece.url = url
+            return admit([piece], into: &staged, limit: limit)
+        }
+    }
+
+    /// Un média de la grille entre dans la zone LIÉ à son asset : sa tuile se
+    /// marque, et ne se reprend pas tant que la pièce y reste.
+    static func stageLinked(_ asset: RecentMediaAsset, into attachments: Binding<[ComposerAttachment]>,
+                            library: inout CommentLibraryLink) {
+        guard !library.attachedAssetIds(liveAttachmentIds: attachments.wrappedValue.map(\.id)).contains(asset.assetId) else {
+            if case .video(let url) = asset.payload { try? FileManager.default.removeItem(at: url) }
+            return
+        }
+        guard let piece = stage(asset, into: attachments) else { return }
+        library.link(asset.assetId, to: piece.id, liveAttachmentIds: attachments.wrappedValue.map(\.id))
+    }
+
     /// Un média de la grille entre dans la zone avec son identifiant (#9697).
     /// Rend la pièce posée, ou `nil` quand la zone l'a refusée.
     @discardableResult
@@ -208,21 +242,25 @@ enum CommentAttachmentIntake {
     }
 
     /// La prise du viseur rejoint la zone (#9736) : une vidéo par son fichier,
-    /// une photo dès la prise, son fichier écrit ensuite.
+    /// une photo dès la prise, son fichier écrit ensuite. La photo part avec
+    /// les OCTETS de la prise (OPUS-18, `CommentCapturePhoto`), jamais une
+    /// `UIImage` ré-encodée qui perdait date, appareil, HDR et HEIC.
     static func stage(capture: CameraResult, into attachments: Binding<[ComposerAttachment]>,
                       limit: Int = MAX_POST_MEDIA) {
-        switch ComposerReturnedMedia(capture: capture) {
+        switch capture {
         case .video(let url):
             var piece = placeholder(isVideo: true)
             piece.url = url
             admit([piece], into: &attachments.wrappedValue, limit: limit)
-        case .image(let image):
-            guard let data = image.jpegData(compressionQuality: 0.9),
+        case .photo(let image, let data):
+            guard let take = CommentCapturePhoto.takeBytes(image: image, data: data),
                   let piece = admit([placeholder(isVideo: false)], into: &attachments.wrappedValue, limit: limit).first else {
                 return
             }
+            let policy = CommentCapturePhoto.sendingPolicy()
             Task { @MainActor in
-                fill(piece.id, with: await writeImage(data), in: attachments)
+                fill(piece.id, with: await writeImage(await CommentCapturePhoto.outgoing(take, policy: policy)),
+                     in: attachments)
             }
         }
     }
@@ -231,9 +269,16 @@ enum CommentAttachmentIntake {
     /// commentaire (#14335) : la pièce paraît au toucher, son fichier (le PNG
     /// du sticker, ou le fichier d'un pack) s'écrit ensuite.
     @discardableResult
+    ///
+    /// L'image SAIT ce qu'elle représente (#23513) : son descripteur part avec
+    /// elle, et `CommentStickerWire` décide à l'envoi si l'image voyage. Un
+    /// commentaire porte UN sticker : le nouveau remplace celui de la zone.
     static func stage(sticker choice: StickerSheetChoice, into attachments: Binding<[ComposerAttachment]>,
                       limit: Int = MAX_POST_MEDIA) -> ComposerAttachment? {
-        guard let piece = admit([placeholder(isVideo: false)], into: &attachments.wrappedValue, limit: limit).first else {
+        remove(ids: attachments.wrappedValue.filter { $0.sticker != nil }.map(\.id), from: &attachments.wrappedValue)
+        var staged = placeholder(isVideo: false)
+        staged.sticker = CommentStickerPiece.descriptor(for: choice)
+        guard let piece = admit([staged], into: &attachments.wrappedValue, limit: limit).first else {
             return nil
         }
         Task { @MainActor in
@@ -294,6 +339,46 @@ enum CommentAttachmentIntake {
         for url in pieces.compactMap(\.url) {
             try? FileManager.default.removeItem(at: url)
         }
+    }
+}
+
+// ============================================================================
+// MARK: - CommentCapturePhoto
+// ============================================================================
+
+/// **La photo du viseur, telle qu'un commentaire l'écrit** (OPUS-18, #4080).
+///
+/// Le message et le composeur gardent les octets de la prise
+/// (`ComposerCapturePayload`) ; le commentaire les jetait pour ré-encoder
+/// l'`UIImage` en JPEG 0,9 : date, appareil, HDR et HEIC perdus, une
+/// compression de plus. Désormais : les octets de la prise, un JPEG redressé
+/// seulement quand la source n'en rend pas.
+///
+/// Ce qui part suit la loi d'envoi unique (`OutgoingImagePreparer`, comme une
+/// photo de la photothèque dans le message) : le lieu de la prise est retiré
+/// ou arrondi selon le réglage (décision OPUS-13), un HEIC devient le JPEG de
+/// compatibilité d'un commentaire en gardant ses métadonnées, et un JPEG coûte
+/// au plus une génération d'encodage.
+nonisolated enum CommentCapturePhoto {
+
+    /// Les octets que la prise a rendus, tels quels ; le repli JPEG redressé
+    /// n'existe que pour une source sans octets. `nil` si même le repli échoue.
+    static func takeBytes(image: UIImage, data: Data?) -> Data? {
+        ComposerCapturePayload.bytes(original: data, fallback: image).0
+    }
+
+    /// La politique d'envoi d'une photo de commentaire : celle des
+    /// publications, lieu compris (`LocationSharingPreferences`, OPUS-13).
+    @MainActor
+    static func sendingPolicy() -> OutgoingImagePolicy {
+        MediaContext.feedPost.storedOutgoingImagePolicy()
+    }
+
+    /// Les octets qui partent. `nil` : la photo ne peut pas partir sans un lieu
+    /// que l'utilisateur n'a pas choisi de partager — la pièce quitte la zone.
+    static func outgoing(_ take: Data, policy: OutgoingImagePolicy,
+                         compressor: MediaCompressor = .shared) async -> Data? {
+        await compressor.compressImageData(take, policy: policy)?.data
     }
 }
 
@@ -360,7 +445,18 @@ enum CommentStickerPiece {
         if case .packItem(_, let item) = choice {
             return await StickerPackItemImages.load(item)?.data
         }
+        if case .reference(let pick) = choice {
+            return await referenceImage(pick.reference)?.pngData()
+        }
         return still(choice)?.pngData()
+    }
+
+    /// L'image fixe d'une référence posée dans la zone (#23744), lue comme la scène la lit ; à défaut, son glyphe.
+    private static func referenceImage(_ reference: StickerReference) async -> UIImage? {
+        let prism = ReaderPrism.resolve(for: AuthManager.shared.currentUser)
+        if let still = await StickerRefStill.image(for: reference, prism: prism) { return UIImage(cgImage: still) }
+        let glyph = StorySticker.fallbackEmoji(for: reference)
+        return ConversationStickerRendering.emojiImage(glyph.isEmpty ? StorySticker.imageFallbackEmoji : glyph)
     }
 
     private static func still(_ choice: StickerSheetChoice) -> UIImage? {
@@ -378,10 +474,14 @@ enum CommentStickerPiece {
                 ?? ConversationStickerRendering.emojiImage(gabarit.fallbackEmoji)
         case .mee(let mee):
             return MeeStickerCatalog.stillImage(mee) ?? ConversationStickerRendering.emojiImage(mee.emoji)
-        case .instant(let instant, let slots):
+        case .instant(let instant, let slots, _):
             return instant.stillImage(slots: slots) ?? ConversationStickerRendering.emojiImage(instant.emoji)
-        case .packItem:
+        case .vivant(let vivant, let slots):
+            return vivant.stillImage(slots: slots) ?? ConversationStickerRendering.emojiImage(vivant.emoji)
+        case .packItem, .reference:
             return nil
+        case .catalogue(let pick):
+            return pick.image
         }
     }
 }

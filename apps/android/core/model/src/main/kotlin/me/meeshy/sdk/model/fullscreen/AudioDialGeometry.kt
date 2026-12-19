@@ -103,6 +103,22 @@ public object AudioDialGeometry {
     public fun adjusted(progress: Double, increment: Boolean): Double =
         if (increment) min(1.0, progress + ADJUST_STEP) else max(0.0, progress - ADJUST_STEP)
 
+    /** Où se pose le compteur « écoulé / total » : à 6 h, loin du pourcentage que l'anneau du bouton lecture porte à midi. */
+    public const val COUNTER_TURN: Double = 0.5
+
+    /** Le décalage (x, y) du centre du compteur depuis le centre du cadran, sur l'orbite du curseur. */
+    public fun counterOffset(cursorOrbit: Float): Pair<Float, Float> {
+        val angle = COUNTER_TURN * 2 * PI
+        return (sin(angle) * cursorOrbit).toFloat() to (-cos(angle) * cursorOrbit).toFloat()
+    }
+
+    /** Le compteur : le temps écoulé, puis la durée totale, une seule fois dans la vue. */
+    public fun counterText(elapsed: String, total: String): String = when {
+        total.isEmpty() -> elapsed
+        elapsed.isEmpty() -> total
+        else -> "$elapsed / $total"
+    }
+
     /** Valeur vocalisée : « 42 % ». */
     public fun percent(progress: Double): Int = (progress.coerceIn(0.0, 1.0) * 100).let { Math.round(it).toInt() }
 }

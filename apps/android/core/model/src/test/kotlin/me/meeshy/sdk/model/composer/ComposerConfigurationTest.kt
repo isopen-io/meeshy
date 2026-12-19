@@ -3,6 +3,7 @@ package me.meeshy.sdk.model.composer
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.sdk.model.ComposerMode
 import me.meeshy.sdk.model.MessageEffectSection
+import me.meeshy.sdk.model.net.MessageLimits
 import org.junit.Test
 
 class ComposerConfigurationTest {
@@ -83,10 +84,25 @@ class ComposerConfigurationTest {
         assertThat(ComposerConfiguration.COMMENT.without(ComposerCapability.FOLD).offersFold(folded = false, isComposing = false)).isFalse()
     }
 
-    @Test fun `le commentaire borne le texte au budget d'iOS`() {
+    @Test fun `le commentaire a la limite d'iOS et depasser ne tronque rien`() {
         assertThat(ComposerConfiguration.COMMENT.maxLength).isEqualTo(ComposerMode.COMMENT.maxLength)
-        assertThat(ComposerConfiguration.COMMENT.bounded("a".repeat(2_500))).hasLength(2_000)
-        assertThat(ComposerConfiguration.CONVERSATION.bounded("a".repeat(2_500))).hasLength(2_500)
+        assertThat(ComposerConfiguration.COMMENT.exceeds("a".repeat(2_000))).isFalse()
+        assertThat(ComposerConfiguration.COMMENT.exceeds("a".repeat(2_001))).isTrue()
+    }
+
+    @Test fun `la conversation compte contre la limite d'un message, comme iOS pasteLimit`() {
+        val c = ComposerConfiguration.CONVERSATION
+        assertThat(c.effectiveMaxLength).isEqualTo(MessageLimits.MAX_MESSAGE_LENGTH)
+        assertThat(c.exceeds("a".repeat(2_000))).isFalse()
+        assertThat(c.exceeds("a".repeat(2_012))).isTrue()
+        assertThat(c.counter("a".repeat(1_953))).isEqualTo(ComposerCounterState.Visible(remaining = 47))
+        assertThat(c.counter("a".repeat(2_012))).isEqualTo(ComposerCounterState.Visible(remaining = -12))
+    }
+
+    @Test fun `la limite se mesure en unites UTF-16, comme content length du serveur`() {
+        val emoji = "\uD83D\uDE00"
+        assertThat(ComposerConfiguration.COMMENT.exceeds(emoji.repeat(1_000))).isFalse()
+        assertThat(ComposerConfiguration.COMMENT.exceeds(emoji.repeat(1_000) + "a")).isTrue()
     }
 
     @Test fun `un hôte qui ne sait pas joindre ferme les portes de pièces, garde le texte et l'emoji`() {

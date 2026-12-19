@@ -269,6 +269,12 @@
    "reason": "Icons.Filled.NotificationsOff; variante .fill rendue en Filled"
   },
   {
+   "symbol": "bicycle",
+   "status": "mapped",
+   "role": "Cycling",
+   "reason": "Icons.AutoMirrored.Filled.DirectionsBike"
+  },
+  {
    "symbol": "bold",
    "status": "mapped",
    "role": "Bold",
@@ -342,6 +348,12 @@
    "status": "mapped",
    "role": "Subtitles",
    "reason": "Icons.Filled.Subtitles (outil Transcrire de l'éditeur audio, #13462)"
+  },
+  {
+   "symbol": "car.fill",
+   "status": "mapped",
+   "role": "CarFilled",
+   "reason": "Icons.Filled.DirectionsCar"
   },
   {
    "symbol": "cart",
@@ -723,7 +735,22 @@
    "symbol": "face.smiling.fill",
    "status": "mapped",
    "role": "EmojiFilled",
-   "reason": "Icons.Filled.EmojiEmotions; variante .fill rendue en Filled"
+   "reason": "Icons.Filled.EmojiEmotions; variante .fill rendue en Filled; LaughFilled = Icons.Filled.SentimentVerySatisfied, le visage qui rit d'une réaction de commentaire (#24746)",
+   "aliases": [
+    "LaughFilled"
+   ]
+  },
+  {
+   "symbol": "figure.run",
+   "status": "mapped",
+   "role": "Running",
+   "reason": "Icons.AutoMirrored.Filled.DirectionsRun"
+  },
+  {
+   "symbol": "figure.walk",
+   "status": "mapped",
+   "role": "Walking",
+   "reason": "Icons.AutoMirrored.Filled.DirectionsWalk"
   },
   {
    "symbol": "film",
@@ -850,6 +877,18 @@
    "status": "mapped",
    "role": "Touch",
    "reason": "Icons.Filled.TouchApp"
+  },
+  {
+   "symbol": "hand.thumbsdown.fill",
+   "status": "mapped",
+   "role": "ThumbDownFilled",
+   "reason": "Icons.Filled.ThumbDown ; réaction 👎 d'un commentaire dessinée en glyphe (#24746)"
+  },
+  {
+   "symbol": "hand.thumbsup.fill",
+   "status": "mapped",
+   "role": "ThumbUpFilled",
+   "reason": "Icons.Filled.ThumbUp ; réaction 👍 d'un commentaire dessinée en glyphe (#24746)"
   },
   {
    "symbol": "heart",
@@ -1364,7 +1403,10 @@
    "symbol": "phone.down.fill",
    "status": "mapped",
    "role": "CallEnd",
-   "reason": "Icons.Filled.CallEnd; variante .fill rendue en Filled"
+   "reason": "Icons.Filled.CallEnd; variante .fill rendue en Filled; alias Voicemail : le symbole recordingtape d'iOS (en-tête « Message après un appel manqué », AudioKindPresentation), choisi dynamiquement donc absent des candidats extraits",
+   "aliases": [
+    "Voicemail"
+   ]
   },
   {
    "symbol": "phone.fill",
@@ -1538,7 +1580,10 @@
    "symbol": "record.circle",
    "status": "mapped",
    "role": "Record",
-   "reason": "Icons.Filled.FiberManualRecord ; passé par un paramètre symbol: (CallView+Recording), que l'extracteur de littéraux ne voit pas"
+   "reason": "Icons.Filled.FiberManualRecord ; passé par un paramètre symbol: (CallView+Recording), que l'extracteur de littéraux ne voit pas ; alias RecordRing = Icons.Outlined.RadioButtonChecked, l'anneau à point du journal d'appel, distinct du point plein de l'enregistrement consenti (#24130)",
+   "aliases": [
+    "RecordRing"
+   ]
   },
   {
    "symbol": "rectangle.2.swap",
@@ -1562,7 +1607,11 @@
    "symbol": "rectangle.on.rectangle",
    "status": "mapped",
    "role": "FlipToFront",
-   "reason": "Icons.Filled.FlipToFront"
+   "reason": "Icons.Filled.FlipToFront ; alias Sticker = Icons.Filled.Style, les cartes inclinées de rectangle.portrait.on.rectangle.portrait.angled (porte Sticker du composeur, non littéral côté iOS) ; alias StopScreenShare = Icons.Filled.CancelPresentation, l'écran barré du journal d'appel : l'arrêt d'un partage d'écran (#24130)",
+   "aliases": [
+    "Sticker",
+    "StopScreenShare"
+   ]
   },
   {
    "symbol": "rectangle.portrait.and.arrow.forward",
@@ -1832,7 +1881,10 @@
    "symbol": "stop.circle.fill",
    "status": "mapped",
    "role": "StopCircle",
-   "reason": "Icons.Filled.StopCircle ; passé par un paramètre symbol: (CallView+Recording), que l'extracteur de littéraux ne voit pas"
+   "reason": "Icons.Filled.StopCircle ; passé par un paramètre symbol: (CallView+Recording), que l'extracteur de littéraux ne voit pas ; alias StopCircleOutlined = Icons.Outlined.StopCircle, stop.circle du journal d'appel : l'arrêt d'un enregistrement d'écran (#24130)",
+   "aliases": [
+    "StopCircleOutlined"
+   ]
   },
   {
    "symbol": "stop.fill",
@@ -1948,6 +2000,12 @@
    "status": "mapped",
    "role": "Timer",
    "reason": "Icons.Filled.Timer"
+  },
+  {
+   "symbol": "tram.fill",
+   "status": "mapped",
+   "role": "TransitFilled",
+   "reason": "Icons.Filled.DirectionsTransit (mode « en transport » du déplacement d'un Sang, #18742)"
   },
   {
    "symbol": "translate",
@@ -2421,6 +2479,10 @@
    "origin": "material",
    "directional": false
   },
+  "Sticker": {
+   "origin": "material",
+   "directional": false
+  },
   "Error": {
    "origin": "material",
    "directional": false
@@ -2574,6 +2636,18 @@
    "directional": false
   },
   "HeartFilled": {
+   "origin": "material",
+   "directional": false
+  },
+  "LaughFilled": {
+   "origin": "material",
+   "directional": false
+  },
+  "ThumbDownFilled": {
+   "origin": "material",
+   "directional": false
+  },
+  "ThumbUpFilled": {
    "origin": "material",
    "directional": false
   },
@@ -3125,6 +3199,10 @@
    "origin": "material",
    "directional": true
   },
+  "Voicemail": {
+   "origin": "material",
+   "directional": false
+  },
   "Wallpaper": {
    "origin": "material",
    "directional": false
@@ -3366,6 +3444,38 @@
    "directional": false
   },
   "School": {
+   "origin": "material",
+   "directional": false
+  },
+  "Walking": {
+   "origin": "material",
+   "directional": true
+  },
+  "Running": {
+   "origin": "material",
+   "directional": true
+  },
+  "Cycling": {
+   "origin": "material",
+   "directional": true
+  },
+  "CarFilled": {
+   "origin": "material",
+   "directional": false
+  },
+  "TransitFilled": {
+   "origin": "material",
+   "directional": false
+  },
+  "RecordRing": {
+   "origin": "material",
+   "directional": false
+  },
+  "StopCircleOutlined": {
+   "origin": "material",
+   "directional": false
+  },
+  "StopScreenShare": {
    "origin": "material",
    "directional": false
   }

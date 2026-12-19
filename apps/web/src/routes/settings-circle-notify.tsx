@@ -29,7 +29,13 @@ import {
   type CircleNotifyCatalogKey,
 } from '@/lib/i18n-circle-notify-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
+import { INFORM_FADE, SettingsRowsSkeleton } from '@/routes/settings-row-parts';
 import { relationLevelLabel } from '@/lib/relations/level-labels';
+import { layerMotion, useLayerPresence } from '@/lib/view/dialog-exit';
+import { impact } from '@/lib/view/haptics';
+
+import '@/styles/kit-motion.css';
+import '@/styles/settings-caret.css';
 
 /**
  * **« QUI EST PRÉVENU »** (#14063) — Réglages › Notifications. Trois
@@ -114,6 +120,7 @@ function ActionRow({
   const selectId = useId();
   const explainId = useId();
   const explanation = explanationKey(value);
+  const presented = useLayerPresence(explanation);
   return (
     <div className="grid gap-1 px-3.5 py-2" style={{ minHeight: 52 }}>
       <div className="flex items-center gap-3">
@@ -140,9 +147,9 @@ function ActionRow({
           ))}
         </select>
       </div>
-      {explanation === null ? null : (
-        <p id={explainId} className="text-caption" style={{ color: SECTION_INK_2 }}>
-          {t(language, explanation)}
+      {presented.value === null ? null : (
+        <p id={explainId} className="text-caption" {...layerMotion(presented.leaving, { ...INFORM_FADE, color: SECTION_INK_2 })}>
+          {t(language, presented.value)}
         </p>
       )}
     </div>
@@ -163,6 +170,7 @@ function FamilyRow({
   readonly onChoose: (key: CircleNotifyKey, value: RelationAudienceChoice) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const panel = useLayerPresence(open ? true : null);
   const panelId = useId();
   return (
     <div>
@@ -171,8 +179,11 @@ function FamilyRow({
         data-circle-family={family}
         aria-expanded={open}
         aria-controls={panelId}
-        onClick={() => setOpen((current) => !current)}
-        className="flex w-full items-center gap-3 px-3.5 py-2.5 text-start focus-visible:outline-2"
+        onClick={() => {
+          impact('light');
+          setOpen((current) => !current);
+        }}
+        className="btn-press flex w-full items-center gap-3 px-3.5 py-2.5 text-start focus-visible:outline-2"
         style={{ minHeight: 52, outlineColor: 'var(--color-ios-brand)' }}
       >
         <span className="min-w-0 flex-1 break-words text-body font-medium" style={{ color: SECTION_INK }}>
@@ -181,13 +192,14 @@ function FamilyRow({
         <span className="shrink-0 text-caption" style={{ color: SECTION_INK_2 }}>
           {familySummary(language, family, preferences)}
         </span>
-        <span aria-hidden="true" className="shrink-0" style={{ color: SECTION_INK_2 }}>
-          <GlyphSvg glyph={SETTINGS_GLYPHS.caretRight} size={12} className={open ? 'rotate-90' : 'rtl:-scale-x-100'} />
+        <span aria-hidden="true" className={`settings-caret shrink-0 ${open ? '' : 'rtl:-scale-x-100'}`} {...(open ? { 'data-open': '' } : {})} style={{ color: SECTION_INK_2 }}>
+          <GlyphSvg glyph={SETTINGS_GLYPHS.caretRight} size={12} />
         </span>
       </button>
-      <div id={panelId} hidden={!open}>
-        {open
-          ? familyKeys(family).map(([action, key]) => (
+      <div id={panelId} hidden={panel.value === null}>
+        {panel.value !== null ? (
+          <div {...layerMotion(panel.leaving)}>
+            {familyKeys(family).map(([action, key]) => (
               <ActionRow
                 key={key}
                 language={language}
@@ -197,8 +209,9 @@ function FamilyRow({
                 disabled={disabled}
                 onChoose={onChoose}
               />
-            ))
-          : null}
+            ))}
+          </div>
+        ) : null}
       </div>
     </div>
   );
@@ -220,13 +233,11 @@ export function CircleNotifySectionView({
   if (!useCircleNotifyCatalog(language)) return null;
   return (
     <GroupedSection id="settings-circle-notify" title={t(language, 'circleNotify.title').toLocaleUpperCase(language)} icon={<Glyph name="users" size={12} />}>
-      <p className="px-3.5 pt-2.5 text-caption" style={{ color: SECTION_INK_2 }}>
+      <p data-circle-notify-intro className="px-3.5 pt-2.5 text-caption" style={{ color: SECTION_INK_2 }}>
         {t(language, 'circleNotify.intro')}
       </p>
       {view.kind === 'loading' ? (
-        <p aria-busy="true" className="px-3.5 py-2.5 text-caption" style={{ color: SECTION_INK_2 }}>
-          {t(language, 'circleNotify.loading')}
-        </p>
+        <SettingsRowsSkeleton count={FAMILIES.length} label={t(language, 'circleNotify.loading')} />
       ) : view.kind === 'error' ? (
         <div className="flex items-center gap-3 px-3.5 py-2.5" style={{ minHeight: 52 }}>
           <span className="min-w-0 flex-1 text-body" style={{ color: SECTION_INK }}>
@@ -235,8 +246,11 @@ export function CircleNotifySectionView({
           <button
             type="button"
             data-circle-retry
-            onClick={onRetry}
-            className={`grid shrink-0 place-items-center rounded-chip px-3 text-caption font-semibold focus-visible:outline-2 ${SECTION_BRAND_INK}`}
+            onClick={() => {
+              impact('light');
+              onRetry();
+            }}
+            className={`btn-press grid shrink-0 place-items-center rounded-chip px-3 text-caption font-semibold focus-visible:outline-2 ${SECTION_BRAND_INK}`}
             style={{ minHeight: 44, outlineColor: 'var(--color-ios-brand)' }}
           >
             {t(language, 'circleNotify.retry')}

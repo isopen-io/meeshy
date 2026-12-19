@@ -57,7 +57,7 @@ function service(m: Monde) {
       findMany: jest.fn(async ({ where, select }: { where?: MongoDocument; select?: Record<string, boolean> }) =>
         m.users
           .filter((row) => matchesMongoWhere(row as unknown as MongoDocument, where))
-          .map((row) => (select?.deactivatedAt ? { id: row.id, deactivatedAt: row.deactivatedAt } : { id: row.id }))),
+          .map((row) => (select?.deactivatedAt ? { id: row.id, isActive: true, deletedAt: null, deactivatedAt: row.deactivatedAt } : { id: row.id }))),
       findUnique: jest.fn(async ({ where }: { where: { id: string } }) => m.users.find((row) => row.id === where.id) ?? null),
       findFirst: jest.fn(async ({ where }: { where?: MongoDocument }) =>
         m.users.find((row) => matchesMongoWhere(row as unknown as MongoDocument, where)) ?? null),

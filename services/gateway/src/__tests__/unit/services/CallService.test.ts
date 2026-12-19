@@ -23,38 +23,6 @@ jest.mock('@meeshy/shared/utils/call-summary', () => ({
 }));
 
 // Mock @meeshy/shared/types/video-call before importing CallService
-jest.mock('@meeshy/shared/types/video-call', () => ({
-  CALL_ERROR_CODES: {
-    NOT_AUTHENTICATED: 'NOT_AUTHENTICATED',
-    CONNECTION_FAILED: 'CONNECTION_FAILED',
-    PEER_CONNECTION_FAILED: 'PEER_CONNECTION_FAILED',
-    ICE_CONNECTION_FAILED: 'ICE_CONNECTION_FAILED',
-    SIGNAL_FAILED: 'SIGNAL_FAILED',
-    MEDIA_PERMISSION_DENIED: 'MEDIA_PERMISSION_DENIED',
-    CONVERSATION_NOT_FOUND: 'CONVERSATION_NOT_FOUND',
-    CONVERSATION_CLOSED: 'CONVERSATION_CLOSED',
-    NOT_A_PARTICIPANT: 'NOT_A_PARTICIPANT',
-    CALL_NOT_FOUND: 'CALL_NOT_FOUND',
-    CALL_ALREADY_ACTIVE: 'CALL_ALREADY_ACTIVE',
-    CALL_ENDED: 'CALL_ENDED',
-    MAX_PARTICIPANTS_REACHED: 'MAX_PARTICIPANTS_REACHED',
-    FORCE_LEAVE_ERROR: 'FORCE_LEAVE_ERROR',
-    INVALID_CALL_MODE: 'INVALID_CALL_MODE',
-    UNSUPPORTED_CALL_TYPE: 'UNSUPPORTED_CALL_TYPE',
-    ALREADY_IN_CALL: 'ALREADY_IN_CALL',
-    NOT_IN_CALL: 'NOT_IN_CALL',
-    CALL_STATE_CONFLICT: 'CALL_STATE_CONFLICT',
-    MEDIA_TOGGLE_FAILED: 'MEDIA_TOGGLE_FAILED',
-    VIDEO_CALLS_NOT_SUPPORTED: 'VIDEO_CALLS_NOT_SUPPORTED',
-    BROWSER_NOT_SUPPORTED: 'BROWSER_NOT_SUPPORTED',
-    RATE_LIMIT_EXCEEDED: 'RATE_LIMIT_EXCEEDED',
-    VALIDATION_ERROR: 'VALIDATION_ERROR',
-    INVALID_SIGNAL: 'INVALID_SIGNAL',
-    SIGNAL_SENDER_MISMATCH: 'SIGNAL_SENDER_MISMATCH',
-    TARGET_NOT_FOUND: 'TARGET_NOT_FOUND',
-    PERMISSION_DENIED: 'PERMISSION_DENIED',
-  }
-}));
 
 import { CallService, CallAlreadyEndedError } from '../../../services/CallService';
 import { CALL_MAX_PARTICIPANTS as MAX_CALL_PARTICIPANTS } from '@meeshy/shared/types/call-rules';
@@ -327,7 +295,7 @@ describe('CallService', () => {
 
       await callService.initiateCall(validInitiateData);
 
-      expect(capturedData).toHaveProperty('leftAt', null);
+      expect(capturedData).toMatchObject({ leftAt: null, answeredAt: null });
     });
 
     it('audit C5: phantom cleanup scans initiator participations matching leftAt null OR unset', async () => {
@@ -3018,6 +2986,29 @@ describe('CallService - updateCallStatus', () => {
     );
   });
 
+  it('#24185 — the first answer tells the conversation list, whose live-call count now includes the callee', async () => {
+    const ringingCall = createMockCallSession({
+      status: CallStatus.ringing,
+      answeredAt: null,
+      participants: [createMockParticipant({ user: createMockUser() })],
+      initiator: createMockUser(),
+      conversation: createMockConversation()
+    });
+    mockPrisma.callSession.findUnique
+      .mockResolvedValueOnce(ringingCall)
+      .mockResolvedValueOnce({ ...ringingCall, status: CallStatus.active, answeredAt: new Date() })
+      .mockResolvedValueOnce({ ...ringingCall, status: CallStatus.active, answeredAt: new Date() })
+      .mockResolvedValueOnce({ ...ringingCall, status: CallStatus.active, answeredAt: new Date() });
+    mockPrisma.callSession.updateMany.mockResolvedValue({ count: 1 });
+    const changed: Array<[string, string]> = [];
+    callService.setActiveCallChangedListener((conversationId, callId) => changed.push([conversationId, callId]));
+
+    await callService.updateCallStatus('call-123', CallStatus.active);
+    await callService.updateCallStatus('call-123', CallStatus.active);
+
+    expect(changed).toEqual([[ringingCall.conversationId, 'call-123']]);
+  });
+
   it('sets endedAt and duration when transitioning to terminal status', async () => {
     const startedAt = new Date(Date.now() - 30_000);
     const activeCall = createMockCallSession({
@@ -4940,7 +4931,7 @@ describe('CallService - persistCallStats', () => {
 
     expect(mockPrisma.callSession.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: expect.objectContaining({ id: 'call-123', bytesSent: 100, bytesReceived: 200 }),
+        where: expect.objectContaining({ id: 'call-123', AND: expect.arrayContaining([{ OR: [{ bytesSent: 100 }] }]) }),
         data: expect.objectContaining({ bytesSent: 500, bytesReceived: 600 })
       })
     );
@@ -4994,7 +4985,7 @@ describe('CallService - persistCallStats', () => {
     // Should NOT throw — the .catch swallows the error
     await expect(
       callService.persistCallStats('call-123', { bytesSent: 500, bytesReceived: 600 })
-    ).resolves.toBeUndefined();
+    ).resolves.toBe(false);
   });
 
   it('catches and logs when update fails with non-Error — String(error) branch', async () => {
@@ -5007,7 +4998,7 @@ describe('CallService - persistCallStats', () => {
 
     await expect(
       callService.persistCallStats('call-123', { bytesSent: 500, bytesReceived: 600 })
-    ).resolves.toBeUndefined();
+    ).resolves.toBe(false);
   });
 
   it('returns early with no-op when data object is empty (no valid stats)', async () => {
@@ -5139,11 +5130,11 @@ describe('CallService - persistCallStats', () => {
 
     await expect(
       callService.persistCallStats('call-123', { bytesSent: 500, bytesReceived: 600 })
-    ).resolves.toBeUndefined();
+    ).resolves.toBe(false);
 
     expect(mockPrisma.callSession.updateMany).toHaveBeenCalledWith({
-      where: { id: 'call-123', bytesSent: 0, bytesReceived: 0 },
-      data: { bytesSent: 500, bytesReceived: 600 }
+      where: expect.objectContaining({ id: 'call-123', AND: expect.arrayContaining([{ OR: [{ bytesSent: 0 }] }]) }),
+      data: { bytesSentTotal: 500, bytesReceivedTotal: 600, bytesSent: 500, bytesReceived: 600 }
     });
     // A 0-count match must not throw or retry — best-effort telemetry.
   });
@@ -5417,7 +5408,7 @@ describe('CallService - joinCall settings branches', () => {
       participantId: 'participant-456'
     });
 
-    expect(capturedData).toHaveProperty('leftAt', null);
+    expect(capturedData).toMatchObject({ leftAt: null, answeredAt: null });
   });
 
   it('item F: joining an initiated call transitions to RINGING without answeredAt (the real answer stamps both)', async () => {
@@ -6054,7 +6045,9 @@ describe('CallService - createCallSummaryMessage', () => {
     // `answeredAt`. A ringing call force-ended by the disconnect-cleanup or
     // call:end-failure paths must resolve to `missed` so the callee gets a
     // missed-call notification, exactly like its siblings.
-    it('force-ends a never-answered (ringing) session: status=missed, preserves an explicit non-default endReason', async () => {
+    // #23570 — la paire ne se scinde plus. Motif, direction et converse :
+    // `CallService.terminalPairInvariant-23570.test.ts`.
+    it('force-ends a never-answered (ringing) session: status=missed, and the pair is not split', async () => {
       mockPrisma.callSession.findUnique.mockResolvedValue({
         startedAt: new Date(Date.now() - 8_000),
         conversationId: 'conv-123',
@@ -6070,7 +6063,7 @@ describe('CallService - createCallSummaryMessage', () => {
       const result = await callService.forceEndOrphanedCallSession('call-123', CallEndReason.connectionLost);
 
       expect(result?.status).toBe(CallStatus.missed);
-      expect(result?.endReason).toBe(CallEndReason.connectionLost);
+      expect(result?.endReason).toBe(CallEndReason.missed);
       // Audit Vague 27 — a never-answered call must report duration=0
       // (mirrors endCall()'s `call.answeredAt ? … : 0`), not ring time.
       expect(result?.duration).toBe(0);
@@ -6078,7 +6071,7 @@ describe('CallService - createCallSummaryMessage', () => {
         where: { id: 'call-123', status: { in: expect.any(Array) } },
         data: expect.objectContaining({
           status: CallStatus.missed,
-          endReason: CallEndReason.connectionLost
+          endReason: CallEndReason.missed
         })
       });
     });

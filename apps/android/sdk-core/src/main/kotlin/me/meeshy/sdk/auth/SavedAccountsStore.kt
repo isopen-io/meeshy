@@ -9,6 +9,7 @@ import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import me.meeshy.sdk.model.auth.SavedAccount
 import me.meeshy.sdk.model.auth.SavedAccounts
+import me.meeshy.sdk.model.auth.ServerEnvironment
 
 /**
  * Persistent, observable store of remembered accounts — the Android building block
@@ -55,12 +56,13 @@ class InMemorySavedAccountsStore(
 class SharedPrefsSavedAccountsStore(
     context: Context,
     private val json: Json,
+    fallbackOrigin: () -> String = { ServerEnvironment.PRODUCTION.origin },
 ) : SavedAccountsStore {
 
     private val prefs: SharedPreferences =
         context.applicationContext.getSharedPreferences(FILE_NAME, Context.MODE_PRIVATE)
 
-    private val _accounts = MutableStateFlow(SavedAccounts.sorted(decode(prefs.getString(KEY_ITEMS, null))))
+    private val _accounts = MutableStateFlow(load(fallbackOrigin))
     override val accounts: StateFlow<List<SavedAccount>> = _accounts.asStateFlow()
 
     override fun upsert(account: SavedAccount) = mutate { SavedAccounts.upsert(it, account) }
@@ -73,12 +75,30 @@ class SharedPrefsSavedAccountsStore(
         _accounts.value = next
     }
 
+    /**
+     * #21245 — un compte enregistré avant que les comptes ne retiennent leur environnement reçoit celui de l'appareil,
+     * et la liste est réécrite une fois : un changement d'environnement plus tard ne le déplacera pas.
+     */
+    private fun load(fallbackOrigin: () -> String): List<SavedAccount> {
+        val decoded = decode(prefs.getString(KEY_ITEMS, null))
+        if (prefs.getBoolean(KEY_ORIGINS_MIGRATED, false)) return SavedAccounts.sorted(decoded)
+        // Une fois pour toutes : un compte resté d'origine inconnue (repli hors première partie) ne reçoit pas plus
+        // tard l'environnement du moment, qui ne serait pas davantage le sien.
+        val migrated = SavedAccounts.sorted(SavedAccounts.adoptOrigins(decoded, fallbackOrigin()).accounts)
+        prefs.edit()
+            .putString(KEY_ITEMS, json.encodeToString(SERIALIZER, migrated))
+            .putBoolean(KEY_ORIGINS_MIGRATED, true)
+            .apply()
+        return migrated
+    }
+
     private fun decode(raw: String?): List<SavedAccount> =
         raw?.let { runCatching { json.decodeFromString(SERIALIZER, it) }.getOrNull() } ?: emptyList()
 
     private companion object {
         private const val FILE_NAME = "meeshy_saved_accounts"
         private const val KEY_ITEMS = "items"
+        private const val KEY_ORIGINS_MIGRATED = "origins_migrated"
         private val SERIALIZER = ListSerializer(SavedAccount.serializer())
     }
 }

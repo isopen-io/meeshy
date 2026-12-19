@@ -1,19 +1,29 @@
 import { useId, useState } from 'react';
 import { useStore } from 'zustand/react';
+import { hasGameAttention, type GameAttention } from '@meeshy/shared/utils/game/attention';
 
 import '@/styles/floating-menus.css';
 
 import { Avatar } from './avatar';
+import { MenuActsRing } from './menu-acts-ring';
 import { MenuGlyph } from './menu-glyph';
-import { UnreadCornerBadge, UnreadRungBadge, unreadBadgeText } from './unread-badge';
+import { RungSignalDot, UnreadCornerBadge, UnreadRungBadge } from './unread-badge';
 import { sessionStore } from '@/lib/api/session';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
 import { useNotificationCounts } from '@/lib/view/use-notification-counts';
-import { usePendingFriendRequestCount } from '@/lib/view/use-pending-friend-requests';
 import { initialsOf, participantAvatarOf } from '@/lib/view/conversation';
 import { callsAvailable } from '@/lib/calls/calls-availability';
-import { PROFILE_DESTINATION, feedDiscDestination, menuLadderFor, type FloatingDestination } from '@/lib/view/floating-menu';
+import {
+  FLOATING_RUNG_STAGGER_MS,
+  PROFILE_DESTINATION,
+  feedDiscDestination,
+  floatingLadderExitMs,
+  gameRungLabelKey,
+  menuLadderFor,
+  type FloatingDestination,
+} from '@/lib/view/floating-menu';
+import { PINNED_BAND_INSET } from '@/lib/lens/pinned-rail';
 import { isContextMenuKey } from '@/lib/view/long-press';
 import { belowScreenTop } from '@/lib/view/safe-area';
 import {
@@ -26,9 +36,8 @@ import {
   floatingLeft,
   floatingTop,
   ladderExpandsDown,
-  ladderPitch,
   ladderRooms,
-  ladderRungOffset,
+  ladderRungPlaces,
   type LadderRooms,
 } from '@/lib/view/floating-pose';
 import { useAdminAccess } from '@/lib/view/use-admin-access';
@@ -36,6 +45,8 @@ import { useFloatingDrag } from '@/lib/view/use-floating-drag';
 import { useMyRing } from '@/lib/profile-decor/my-ring';
 import { useRovingMenu } from '@/lib/view/roving-menu';
 import { useBackDismiss } from '@/lib/view/use-back-dismiss';
+import { useGamePrefs } from '@/lib/game/preferences';
+import { useActsRing, useGameAttention } from '@/lib/view/use-acts-ring';
 import { Link, href, navigate } from '@/routes/route-table';
 
 /**
@@ -97,8 +108,7 @@ function rungCount(destination: FloatingDestination, counts: RungCounts): number
 
 /**
  * Le nom qui dit un compte, par compteur. Les notifications disent le nombre
- * SERVI par la passerelle ; les demandes reçues sont comptées sur une page de
- * cent, donc « 99+ » au-delà, comme la pastille (#6321).
+ * SERVI par la passerelle.
  */
 const RUNG_LABELS = {
   unreadNotifications: {
@@ -106,15 +116,17 @@ const RUNG_LABELS = {
     other: 'a11y.floating.rung.notifications.unread.other',
     text: (count: number) => String(count),
   },
-  pendingFriendRequests: {
-    one: 'a11y.floating.rung.discover.requests.one',
-    other: 'a11y.floating.rung.discover.requests.other',
-    text: unreadBadgeText,
-  },
 } as const;
 
-/** Le nom d'un barreau — il dit son compte quand il en porte un, une fois. */
-function rungLabel(language: InterfaceLanguage, destination: FloatingDestination, counts: RungCounts): string {
+/** Le point d'un barreau qui SIGNALE sans compter — seul « Ma Légende », sur l'Offrande prête ou la Flamme en danger (#18165). */
+function rungSignaled(destination: FloatingDestination, attention: GameAttention): boolean {
+  return destination.signal === 'gameAttention' && hasGameAttention(attention);
+}
+
+/** Le nom d'un barreau — il dit son compte quand il en porte un, une fois ; et ce que le jeu signale. */
+function rungLabel(language: InterfaceLanguage, destination: FloatingDestination, counts: RungCounts, attention: GameAttention): string {
+  const signalKey = destination.signal === 'gameAttention' ? gameRungLabelKey(attention) : null;
+  if (signalKey !== null) return translate(language, signalKey);
   const count = rungCount(destination, counts);
   if (count <= 0 || destination.badge === undefined) return translate(language, destination.labelKey);
   const labels = RUNG_LABELS[destination.badge];
@@ -160,8 +172,7 @@ const ouvrirReels = () => navigate(href('reels'));
 export function FloatingMenus({ routeKey, contained = false }: { readonly routeKey: string; readonly contained?: boolean }) {
   const session = useStore(sessionStore, (s) => s.session);
   const unread = useNotificationCounts().data?.unread ?? 0;
-  const pendingFriendRequests = usePendingFriendRequestCount();
-  const counts: RungCounts = { unreadNotifications: unread, pendingFriendRequests };
+  const counts: RungCounts = { unreadNotifications: unread };
   /* LA BASCULE (#6456) : où le tap mène, lu sur la route que la coquille sert. */
   const disque = feedDiscDestination(routeKey);
   const indiceDisque = useId();
@@ -171,16 +182,24 @@ export function FloatingMenus({ routeKey, contained = false }: { readonly routeK
 
   /* L'ÉCHELLE DE CE LECTEUR (#6458) : le barreau d'administration n'existe que
      sur une matrice SERVIE portant le droit — jamais monté puis masqué. */
-  const ladder = menuLadderFor({ canAccessAdmin: useAdminAccess(), calls: callsAvailable() });
+  const gameHidden = useGamePrefs().hidden;
+  const ladder = menuLadderFor({ canAccessAdmin: useAdminAccess(), calls: callsAvailable(), gameHidden });
   const [rooms, setRooms] = useState<LadderRooms | null>(null);
 
   const roving = useRovingMenu({
     itemCount: ladder.length,
+    layer: false,
+    exitMs: floatingLadderExitMs(ladder.length),
     /* Une rotation échelle ouverte change la place : le pas se remesure. */
     onResize: () => setRooms(measureLadderRooms(roving.buttonRef.current)),
   });
   const { open, setOpen, closeAndFocusButton, activeIndex, buttonRef, menuRef, itemRefs, onMenuKeyDown } = roving;
-  const pitch = ladderPitch({ count: ladder.length, room: rooms === null ? null : expandsDown ? rooms.down : rooms.up });
+  const places = ladderRungPlaces({
+    count: ladder.length,
+    room: rooms === null ? null : expandsDown ? rooms.down : rooms.up,
+    expandsDown,
+    inward: menu.position.x >= 0.5 ? -1 : 1,
+  });
 
   /* La langue d'INTERFACE, lue au rendu : son catalogue est chargé avec le
      chunk de ce composant (`shell.tsx`, #6206). */
@@ -201,6 +220,12 @@ export function FloatingMenus({ routeKey, contained = false }: { readonly routeK
   const maPhoto = session.status === 'authenticated' ? participantAvatarOf(session.user) : undefined;
   /* MON CONTOUR SUR LE DISQUE (#10946) — le même que sur mon profil. */
   const monContour = useMyRing();
+  /* L'ANNEAU DES ACTES DU JOUR (#17768) — lu dans le cache du jeu, décrit par le bouton menu fermé. */
+  const actes = useActsRing();
+  /* LE POINT DE « MA LÉGENDE » (#18165) — l'Offrande prête ou la Flamme en danger, lues dans la même entrée du cache. */
+  const attention = useGameAttention();
+  const actesId = useId();
+  const decritActes = actes !== null && !open;
 
   /**
    * **Le second tap ouvre le profil** — la règle d'iOS
@@ -231,11 +256,16 @@ export function FloatingMenus({ routeKey, contained = false }: { readonly routeK
          que le chrome du Flux lit aussi — la feuille ne garde que le couloir
          bas, qu'aucun écran ne partage. Le couloir haut part de `--safe-top`, pas
          de `env()` : quand le bandeau du haut réserve sa place (#9536), l'en-tête
-         descend, et des disques restés à l'encoche recouvraient ses contrôles. */
+         descend, et des disques restés à l'encoche recouvraient ses contrôles.
+
+         Il descend aussi de la bande épinglée (#24573) : révélée, elle repousse
+         de sa hauteur l'en-tête de section collant, et un couloir resté à 126
+         posait un disque sur son libellé et son chevron. La hauteur est celle
+         que l'écran publie (`usePinnedBandInset`), zéro sans bande. */
       style={
         {
           '--float-side': `${FLOATING_SIDE}px`,
-          '--float-top': belowScreenTop(FLOATING_TOP),
+          '--float-top': `calc(${belowScreenTop(FLOATING_TOP)} + ${PINNED_BAND_INSET})`,
         } as React.CSSProperties
       }
     >
@@ -305,7 +335,7 @@ export function FloatingMenus({ routeKey, contained = false }: { readonly routeK
         onClick={(event) => {
           if (flux.consumeClick()) event.preventDefault();
         }}
-        className="floating-disc glass-prominent glass-card pointer-events-auto absolute grid touch-none place-items-center rounded-full text-ios-on-brand focus-visible:outline-2 focus-visible:outline-offset-2"
+        className="floating-disc btn-press glass-prominent glass-card pointer-events-auto absolute grid touch-none place-items-center rounded-full text-ios-on-brand focus-visible:outline-2 focus-visible:outline-offset-2"
         style={{
           left: floatingLeft(flux.position),
           top: floatingTop(flux.position),
@@ -338,13 +368,22 @@ export function FloatingMenus({ routeKey, contained = false }: { readonly routeK
             : { transform: `translate(${menu.offset.x}px, ${menu.offset.y}px) scale(1.15)` }),
         }}
       >
-        {open ? (
+        {roving.mounted ? (
           <div
             ref={menuRef}
             role="menu"
             aria-label={translate(langue, 'a11y.floating.menu.ladder')}
             onKeyDown={onMenuKeyDown}
+            /* EN SORTIE, L'ÉCHELLE EST PEINTE MAIS NE RÉPOND PLUS (#18460) : ni
+               toucher, ni tabulation, ni lecteur d'écran. */
+            inert={roving.leaving}
             className="pointer-events-none absolute inset-0"
+            style={
+              {
+                '--floating-rung-stagger': `${FLOATING_RUNG_STAGGER_MS}ms`,
+                '--rung-count': ladder.length,
+              } as React.CSSProperties
+            }
           >
             {ladder.map((destination, index) => (
               <Link
@@ -356,13 +395,14 @@ export function FloatingMenus({ routeKey, contained = false }: { readonly routeK
                   itemRefs.current[index] = el;
                 }}
                 onClick={() => setOpen(false)}
-                aria-label={rungLabel(langue, destination, counts)}
-                className="floating-rung pointer-events-auto absolute grid place-items-center rounded-full text-ios-on-brand focus-visible:outline-2 focus-visible:outline-offset-2"
+                data-leaving={roving.leaving ? '' : undefined}
+                aria-label={rungLabel(langue, destination, counts, attention)}
+                className="btn-press floating-rung pointer-events-auto absolute grid place-items-center rounded-full text-ios-on-brand focus-visible:outline-2 focus-visible:outline-offset-2"
                 style={
                   {
                     '--rung': index,
-                    left: '50%',
-                    top: `calc(50% + ${ladderRungOffset(index, expandsDown, pitch)}px)`,
+                    left: `calc(50% + ${places[index]?.dx ?? 0}px)`,
+                    top: `calc(50% + ${places[index]?.dy ?? 0}px)`,
                     width: LADDER_RUNG,
                     height: LADDER_RUNG,
                     backgroundImage: `linear-gradient(135deg, ${destination.tint}, color-mix(in srgb, ${destination.tint} 70%, var(--color-media-backdrop)))`,
@@ -373,11 +413,18 @@ export function FloatingMenus({ routeKey, contained = false }: { readonly routeK
               >
                 <MenuGlyph glyph={destination.glyph} size={18} />
                 <UnreadRungBadge count={rungCount(destination, counts)} tint={destination.tint} size={LADDER_RUNG} />
+                {rungSignaled(destination, attention) ? <RungSignalDot size={LADDER_RUNG} /> : null}
               </Link>
             ))}
           </div>
         ) : null}
 
+        {actes === null ? null : <MenuActsRing ring={actes} size={FLOATING_BUTTON} />}
+        {decritActes ? (
+          <span id={actesId} className="sr-only">
+            {translate(langue, 'a11y.floating.menu.acts', { done: String(actes.done), total: String(actes.total) })}
+          </span>
+        ) : null}
         <button
           ref={buttonRef}
           /* La PRISE des gates et des recettes. Sans elle, `aria-haspopup` ne
@@ -392,8 +439,9 @@ export function FloatingMenus({ routeKey, contained = false }: { readonly routeK
           onClick={onMenuButton}
           aria-haspopup="menu"
           aria-expanded={open}
+          aria-describedby={decritActes ? actesId : undefined}
           aria-label={open ? translate(langue, PROFILE_DESTINATION.labelKey) : closedMenuLabel(langue, unread)}
-          className="floating-disc glass-prominent glass-card pointer-events-auto absolute inset-0 grid touch-none place-items-center rounded-full text-ios-on-brand focus-visible:outline-2 focus-visible:outline-offset-2"
+          className="floating-disc btn-press glass-prominent glass-card pointer-events-auto absolute inset-0 grid touch-none place-items-center rounded-full text-ios-on-brand focus-visible:outline-2 focus-visible:outline-offset-2"
           style={{
             backgroundImage: open ? MENU_GRADIENT_OPEN : MENU_GRADIENT,
             outlineColor: 'var(--color-ios-brand)',

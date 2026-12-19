@@ -58,12 +58,7 @@ struct ConversationDraftCoordinator {
     func persistAttachmentsForBackground(text: String, composerState: ConversationComposerState) {
         guard keepsDraftsOnDisk else { return DraftStore.shared.remove(for: viewModel.conversationId) }
         guard let userId = AuthManager.shared.currentUser?.id else { return }
-        let refs = MessageDraftMediaStore.persist(
-            attachments: composerState.pendingAttachments, files: composerState.pendingMediaFiles,
-            assetLinks: composerState.libraryAssetLinks,
-            userId: userId,
-            conversationId: viewModel.conversationId
-        )
+        let refs = MessageDraftMediaStore.persist(draftOf: composerState, userId: userId, conversationId: viewModel.conversationId)
         persist(text: text, attachmentRefs: refs, composerState: composerState)
     }
 
@@ -78,7 +73,7 @@ struct ConversationDraftCoordinator {
         }
         guard composerText.text.isEmpty, let draft = DraftStore.shared.load(for: viewModel.conversationId) else { return nil }
         var composerState = current
-        composerText.text = draft.text
+        composerText.restore(draft.text)
         // La citation du brouillon revient telle qu'on l'a laissée —
         // sans écraser une réponse à une story qui vient d'ouvrir la
         // conversation, et jamais une story hors du DM de son auteur (#7883).

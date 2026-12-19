@@ -28,15 +28,11 @@ struct ReelOpenFailureView: View {
                     .font(MeeshyFont.relative(MeeshyFont.headlineSize, weight: .semibold))
                     .foregroundStyle(MeeshyColors.mediaChromeForeground)
                     .multilineTextAlignment(.center)
-                Text(failure.message)
-                    .font(MeeshyFont.relative(MeeshyFont.labelSize))
-                    .foregroundStyle(MeeshyColors.mediaChromeTertiary)
-                    .multilineTextAlignment(.center)
+                ContentFetchFailureMessage(message: failure.message, tint: MeeshyColors.mediaChromeTertiary)
                 if failure.offersRetry {
                     retryButton
                 }
                 Button {
-                    HapticFeedback.light()
                     onClose()
                 } label: {
                     Text(String(localized: "feed.post.detail.unavailable.back", defaultValue: "Retour", bundle: .main))
@@ -54,7 +50,6 @@ struct ReelOpenFailureView: View {
 
     private var retryButton: some View {
         Button {
-            HapticFeedback.light()
             Task {
                 isRetrying = true
                 await onRetry()

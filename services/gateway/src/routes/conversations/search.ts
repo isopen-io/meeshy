@@ -29,6 +29,8 @@ import {
 import { isPreviewWithheld, resolvePreviewProtection } from './utils/last-message-nature';
 import { servedListPreviewAttachment } from './utils/list-last-message-body';
 import { withoutCaptureNotices } from '../../services/messaging/captureNoticeVisibility';
+import { externalVisibilityClauses } from './utils/list-viewer-scope';
+import { announcesCapability, appendVary, CLIENT_CAPABILITIES, CLIENT_CAPABILITIES_HEADER } from '../../utils/client-capabilities';
 
 const logger = enhancedLogger.child({ module: 'ConversationSearchRoutes' });
 
@@ -103,6 +105,9 @@ export function registerSearchRoutes(
       const authRequest = request as UnifiedAuthRequest;
       const userId = authRequest.authContext.userId;
 
+      const servesExternal = announcesCapability(request.headers, CLIENT_CAPABILITIES.externalConversations);
+      appendVary(reply, CLIENT_CAPABILITIES_HEADER);
+
       if (!q || q.trim().length === 0) {
         return sendSuccess(reply, []);
       }
@@ -140,9 +145,14 @@ export function registerSearchRoutes(
               OR: [
                 { type: 'public' },
                 { type: 'global' },
-                { participants: { some: { userId, isActive: true } } },
+                // #20209 — la PARTICIPATION VIVANTE : sans elle, un membre
+                // EXCLU retrouvait par la recherche la conversation dont il
+                // est banni, et son contenu indexé avec.
+                { participants: { some: { userId, ...PARTICIPATION_VIVANTE } } },
               ],
             },
+            // #17117 — un ancien client ne trouve pas de conversation externe (`utils/list-viewer-scope.ts`).
+            ...externalVisibilityClauses(servesExternal),
           ],
         },
         include: {
@@ -181,6 +191,12 @@ export function registerSearchRoutes(
             include: conversationSearchPreviewInclude,
           },
         },
+        // #19835 — cette surface RESTE sur `lastMessageAt`, et c'est une décision :
+        // on cherche un MESSAGE, pas une activité. Trier les résultats d'une
+        // recherche de texte sur le rang (max(`lastMessageAt`, `lastActivityAt`),
+        // #9026) remonterait une conversation où l'on vient de réagir au-dessus de
+        // celle où le mot cherché a été écrit le plus récemment. La question ne se
+        // repose pas sans une décision produit qui dise l'inverse.
         orderBy: { lastMessageAt: 'desc' },
         take: 50,
       });

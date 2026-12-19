@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Le sommeil déduit (#18740, TEL-04) : android-only tant que les clés sleep.* ne sont pas au catalogue iOS. -->
+<resources>
+    <string name="sleep_since_asleep">Dorme desde %1$s</string>
+    <string name="sleep_since_awake">Acordado/a desde %1$s</string>
+    <string name="sleep_a11y">%1$s: %2$s</string>
+    <string name="sleep_pill_woke">%1$s: acordou às %2$s</string>
+    <string name="sleep_pill_woke_someone">Um Próximo: acordou às %1$s</string>
+    <string name="sleep_share_person">Partilhar o meu sono com %1$s</string>
+    <string name="sleep_share_person_scope">A dormir ou acordado, e desde quando.</string>
+    <string name="sleep_share_person_needs_consent">Ative primeiro Partilhar o meu sono no seu perfil.</string>
+    <string name="sleep_consent_title">Partilhar o meu sono</string>
+    <string name="sleep_consent_what">A dormir ou acordado, e desde quando, deduzido do carregamento noturno.</string>
+    <string name="sleep_consent_who">Só aos Próximos e Sangue a quem o abro, um a um.</string>
+    <string name="sleep_consent_withdraw">Desative aqui: para de imediato.</string>
+    <string name="sleep_consent_minor">Indisponível antes dos 15 anos.</string>
+    <string name="sleep_consent_stale">O texto mudou. Releia-o e ative.</string>
+    <string name="sleep_consent_failed">Não foi possível guardar. Tente de novo.</string>
+    <string name="sleep_correct_asleep">Estou a dormir</string>
+    <string name="sleep_correct_awake">Estou acordado/a</string>
+    <string name="sleep_correct_failed">Não foi possível enviar. Tente de novo.</string>
+</resources>

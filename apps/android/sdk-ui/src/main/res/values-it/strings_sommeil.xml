@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Le sommeil déduit (#18740, TEL-04) : android-only tant que les clés sleep.* ne sont pas au catalogue iOS. -->
+<resources>
+    <string name="sleep_since_asleep">Dorme dalle %1$s</string>
+    <string name="sleep_since_awake">Sveglio/a dalle %1$s</string>
+    <string name="sleep_a11y">%1$s: %2$s</string>
+    <string name="sleep_pill_woke">%1$s: risveglio alle %2$s</string>
+    <string name="sleep_pill_woke_someone">Qualcuno di Stretto: risveglio alle %1$s</string>
+    <string name="sleep_share_person">Condividi il mio sonno con %1$s</string>
+    <string name="sleep_share_person_scope">Addormentato o sveglio, e da quando.</string>
+    <string name="sleep_share_person_needs_consent">Attiva prima Condividi il mio sonno nel tuo profilo.</string>
+    <string name="sleep_consent_title">Condividi il mio sonno</string>
+    <string name="sleep_consent_what">Addormentato o sveglio, e da quando, dedotto dalla ricarica notturna.</string>
+    <string name="sleep_consent_who">Solo agli Stretti e al Sangue a cui lo apro, uno per uno.</string>
+    <string name="sleep_consent_withdraw">Disattiva qui: si ferma subito.</string>
+    <string name="sleep_consent_minor">Non disponibile sotto i 15 anni.</string>
+    <string name="sleep_consent_stale">Il testo è cambiato. Rileggilo e attiva.</string>
+    <string name="sleep_consent_failed">Impossibile salvare. Riprova.</string>
+    <string name="sleep_correct_asleep">Sto dormendo</string>
+    <string name="sleep_correct_awake">Sono sveglio/a</string>
+    <string name="sleep_correct_failed">Impossibile inviare. Riprova.</string>
+</resources>

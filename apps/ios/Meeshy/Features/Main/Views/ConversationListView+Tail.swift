@@ -2,7 +2,7 @@ import SwiftUI
 import MeeshySDK
 import MeeshyUI
 
-// MARK: - Accès rapides (queue de liste / état vide, 2026-08-21)
+// MARK: - Accès rapides (queue de liste / état vide)
 
 /// La queue de la liste : les accès rapides, ou l'espace neutre quand le
 /// drapeau Lentille est éteint ou que la liste n'est pas encore connue. Elle
@@ -19,6 +19,8 @@ struct ConversationListTail: View {
     @EnvironmentObject private var storyViewModel: StoryViewModel
     @EnvironmentObject private var conversationViewModel: ConversationListViewModel
     @Environment(\.routerCommands) private var router
+    /// Les suggestions d'amis du jour (#21315), peintes sous les actions de démarrage.
+    @StateObject private var friendSuggestions = FriendSuggestionsViewModel()
 
     private var theme: ThemeManager { ThemeManager.shared }
 
@@ -45,9 +47,28 @@ struct ConversationListTail: View {
                 case .invite: showCreateAffiliate = true
                 case .shortcutLink: showCreateTrackingLink = true
                 }
-            }
+            },
+            belowHeroes: friendSuggestionStrip
         )
         .equatable()
+    }
+
+    /// La bande des suggestions : toucher une carte ouvre le profil, « Voir tout » la vue Amis.
+    private var friendSuggestionStrip: FriendSuggestionStrip {
+        FriendSuggestionStrip(
+            viewModel: friendSuggestions,
+            isDark: theme.mode.isDark,
+            hostInset: ConversationListQuickActions.horizontalInset,
+            onOpenProfile: { suggestion in
+                router.openProfileSheet(ProfileSheetUser(
+                    userId: suggestion.id,
+                    username: suggestion.username,
+                    displayName: suggestion.displayName,
+                    avatarURL: suggestion.avatarUrl
+                ))
+            },
+            onSeeAll: { router.push(.peopleDiscovery()) }
+        )
     }
 
     /// Hauteur de queue : une DEMI-région visible, pour que la dernière
@@ -73,7 +94,7 @@ struct ConversationListTail: View {
         // Sous un squelette, la queue attend la liste (#8759) : posée sous
         // lui, elle était repoussée par les rangées réelles.
         if LentilleFeatureFlag.isLentilleListEnabled, ConversationListView.showsQuickActionsTail(emptyBranch: emptyBranch) {
-            // UNIQUE montage des accès rapides (2026-09-09). `listTail` vit
+            // UNIQUE montage des accès rapides. `listTail` vit
             // HORS du `if groupedConversations.isEmpty` : il se rend dans
             // toutes les branches. Le titre suit donc le VIDE plutôt que le
             // site d'appel — « Aucune conversation » à qui démarre, « Et

@@ -8,16 +8,7 @@ extension MessageRecord {
     /// Fields that carry rich relational data in the API path (sender details, forward context)
     /// are populated from the denormalised columns stored on the record.
     public func toMessage(currentUserId: String) -> MeeshyMessage {
-        let msgType: MeeshyMessage.MessageType = {
-            switch messageType.lowercased() {
-            case "image": return .image
-            case "file": return .file
-            case "audio": return .audio
-            case "video": return .video
-            case "location": return .location
-            default: return .text
-            }
-        }()
+        let msgType = MeeshyMessage.MessageType.served(messageType)
 
         let msgSource: MeeshyMessage.MessageSource = {
             switch messageSource.lowercased() {
@@ -169,13 +160,13 @@ extension MessageRecord {
             callSummary: uiCallSummary,
             joinNotice: systemNotice.join,
             captureNotice: systemNotice.capture,
-            arrivalsNotice: systemNotice.arrivals, encryptionSwitchNotice: systemNotice.encryptionSwitch,
+            arrivalsNotice: systemNotice.arrivals, encryptionSwitchNotice: systemNotice.encryptionSwitch, callActionNotice: systemNotice.callAction,
             location: uiLocation,
             sticker: uiSticker
         )
         // #7579 — l'état « déjà ouvert » d'une vue unique vit dans la colonne ;
         // le fil, qui ne lit que GRDB, le reçoit d'ici.
-        (message.viewOnceOpenedAt, message.servedClientMessageId) = (viewOnceOpenedAt, servedClientMessageId)
+        (message.viewOnceOpenedAt, message.servedClientMessageId, message.origin) = (viewOnceOpenedAt, servedClientMessageId, ContentOrigin(wire: origin))
         message.senderRing = Self.decodeJSONText(ServedProfileDecorItem.self, senderRingJson, field: "senderRingJson", id: localId)
         message.trackedLinkMap = Self.decodeJSONText([TrackedLink].self, trackedLinksJson,
                                                      field: "trackedLinksJson", id: localId)?.trackedLinkMap ?? [:]

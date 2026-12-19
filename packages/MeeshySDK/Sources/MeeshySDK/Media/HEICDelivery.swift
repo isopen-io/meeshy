@@ -61,7 +61,8 @@ extension OutgoingImagePolicy {
         guard !compresses, quality < HEICDeliveryLaw.compatibilityQuality else { return self }
         return OutgoingImagePolicy(maxPixelDimension: maxPixelDimension, compresses: compresses,
                                    quality: HEICDeliveryLaw.compatibilityQuality, keepsLocation: keepsLocation,
-                                   hdPixelCeiling: hdPixelCeiling, byteCeiling: byteCeiling, heicDelivery: heicDelivery)
+                                   hdPixelCeiling: hdPixelCeiling, byteCeiling: byteCeiling, heicDelivery: heicDelivery,
+                                   locationDecimalPlaces: locationDecimalPlaces)
     }
 }
 

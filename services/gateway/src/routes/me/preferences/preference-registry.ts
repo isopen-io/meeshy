@@ -56,6 +56,7 @@ import {
   resolveStoredPrivacyPreferences,
   retireLegacyPrivacyRows,
 } from '../../../services/preferences/privacy-storage';
+import { stopBringsAfterReceptionWrite } from '../../bring';
 import { invalidatePrivacyPreferences } from '../../../services/preferences/privacy-cache';
 import { revisitAutoAcquaintancesOnPrivacyWrite } from '../../../services/relations/autoAcquaintance';
 import {
@@ -164,7 +165,7 @@ export const PREFERENCE_REGISTRY: Readonly<Record<PreferenceCategory, Preference
   notification: {
     schema: NotificationPreferenceSchema,
     defaults: NOTIFICATION_PREFERENCE_DEFAULTS,
-    keptWhenUnnamed: ['bringEnabled', 'talkieEnabled'],
+    keptWhenUnnamed: ['bringEnabled', 'talkieEnabled', 'togetherEnabled'],
   },
   video: { schema: VideoPreferenceSchema, defaults: VIDEO_PREFERENCE_DEFAULTS },
   document: { schema: DocumentPreferenceSchema, defaults: DOCUMENT_PREFERENCE_DEFAULTS },
@@ -386,6 +387,8 @@ export async function applyCategoryWriteEffects(
   }
 
   if (categories.includes('privacy')) invalidatePrivacyPreferences(userId);
+  // #14474 — « Recevoir des Bring » coupé arrête aussi ce qui sonne déjà.
+  if (categories.includes('notification')) stopBringsAfterReceptionWrite(fastify, userId);
 
   for (const category of categories) {
     emitPreferenceCategoryUpdated(fastify, userId, category);

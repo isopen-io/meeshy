@@ -130,7 +130,8 @@ object SdkModule {
     fun providesSavedAccountsStore(
         @ApplicationContext context: Context,
         json: Json,
-    ): SavedAccountsStore = SharedPrefsSavedAccountsStore(context, json)
+        config: me.meeshy.sdk.net.MeeshyConfig,
+    ): SavedAccountsStore = SharedPrefsSavedAccountsStore(context, json) { config.serverOrigin }
 
     @Provides
     @Singleton

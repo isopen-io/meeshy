@@ -4,10 +4,8 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.widget.Toast
 import androidx.annotation.PluralsRes
-import androidx.compose.animation.core.animateIntAsState
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -55,6 +53,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import me.meeshy.feature.conversations.R
+import me.meeshy.ui.theme.MeeshyMotionToken
+import me.meeshy.ui.theme.MeeshyMotion
+import me.meeshy.sdk.model.chrome.RollingCount
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.LaunchedEffect
 import me.meeshy.sdk.model.chrome.CollapsibleHeaderMetrics
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.component.chrome.CollapsibleHeader
@@ -131,19 +135,21 @@ internal fun LinksPage(
     }
 }
 
-/** Un entier qui s'écoule vers sa valeur (compteur animé) ; sans animation si le mouvement est réduit. */
+/**
+ * Un entier qui roule vers sa valeur sur le ressort `rise` (fondu court sous « réduire les animations ») ; le nombre
+ * affiché reste dans l'intervalle parcouru ([RollingCount]) : le dépassement du ressort ne montre jamais un faux compte.
+ */
 @Composable
 internal fun animatedCount(target: Int): Int {
     val reduce = LocalReduceMotion.current
-    val shown by animateIntAsState(
-        targetValue = target,
-        animationSpec = if (reduce) tween(0) else tween(COUNTER_MILLIS),
-        label = "linkCounter",
-    )
-    return shown
+    val rolling = remember { Animatable(target.toFloat()) }
+    var from by remember { mutableIntStateOf(target) }
+    LaunchedEffect(target, reduce) {
+        from = RollingCount.shown(rolling.value, from, target)
+        rolling.animateTo(target.toFloat(), MeeshyMotion.spec(MeeshyMotionToken.Rise, reduce))
+    }
+    return RollingCount.shown(rolling.value, from, target)
 }
-
-private const val COUNTER_MILLIS = 600
 
 /** Pastille ronde d'une icône, teintée à 15 % comme iOS. */
 @Composable
@@ -202,7 +208,7 @@ internal fun LinkStatTile(icon: ImageVector, value: Int, @PluralsRes label: Int,
 
 /** État vide d'une liste de liens : icône, titre, sous-titre. */
 @Composable
-internal fun LinkEmptyState(icon: ImageVector, title: String, subtitle: String, accent: Color) {
+internal fun LinkEmptyState(icon: ImageVector, title: String, subtitle: String? = null, accent: Color) {
     Column(
         modifier = Modifier.fillMaxWidth().padding(vertical = MeeshySpacing.xxxl),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -210,7 +216,7 @@ internal fun LinkEmptyState(icon: ImageVector, title: String, subtitle: String, 
     ) {
         Icon(icon, contentDescription = null, tint = accent.copy(alpha = 0.45f), modifier = Modifier.size(40.dp))
         Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MeeshyTheme.tokens.textPrimary)
-        Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MeeshyTheme.tokens.textMuted)
+        subtitle?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MeeshyTheme.tokens.textMuted) }
     }
 }
 
@@ -243,7 +249,6 @@ internal class LinkActions(private val context: Context, private val haptics: Me
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
         clipboard?.setPrimaryClip(ClipData.newPlainText(CLIP_LABEL, text))
         haptics.success()
-        Toast.makeText(context, R.string.my_share_links_copied, Toast.LENGTH_SHORT).show()
     }
 
     fun share(text: String) {

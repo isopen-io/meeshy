@@ -1,3 +1,5 @@
+import { useEffect, useRef, useState } from 'react';
+
 import { PeerAvatar } from '@/components/peer-avatar';
 import { Field } from '@/components/field';
 import { Glyph } from '@/components/glyph';
@@ -7,10 +9,12 @@ import { colorForName } from '@meeshy/shared/utils/conversation-colors';
 import { initialsOf, participantAvatarOf } from '@/lib/view/conversation';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
+import { impact } from '@/lib/view/haptics';
 
 /**
- * **LE COMPOSEUR D'UN GROUPE** (#6706) — le nom, qui en est, et le geste qui
- * le crée. Aucune description à la création (#14646, comme iOS) : elle se
+ * **LE COMPOSEUR D'UN GROUPE** (#6706) — le nom et qui en est. Le geste qui
+ * le crée vit en fin de barre (`GroupCreateButton`, #21704, `NewConversationView.swift:128-178`) et soumet ce
+ * formulaire par son `id`, la touche Entrée aussi. Aucune description à la création (#14646, comme iOS) : elle se
  * règle ensuite dans la fiche du groupe.
  *
  * Extrait de `conversation-new.tsx` pour la raison habituelle (budget de
@@ -31,10 +35,10 @@ const FIELD_TINT = 'var(--color-ios-brand)';
 const INPUT_CLASS = 'min-w-0 flex-1 bg-transparent text-body outline-none';
 
 export type GroupComposerProps = {
+  readonly formId: string;
   readonly draft: GroupDraft;
   /** Les personnes choisies, RÉSOLUES — l'écran les tient, ce composant les montre. */
   readonly chosen: readonly PersonSummary[];
-  readonly busy: boolean;
   readonly online: boolean;
   readonly refusedField: GroupField | null;
   readonly refusalMessage: string | null;
@@ -46,9 +50,9 @@ export type GroupComposerProps = {
 };
 
 export function GroupComposer({
+  formId,
   draft,
   chosen,
-  busy,
   online,
   refusedField,
   refusalMessage,
@@ -61,17 +65,16 @@ export function GroupComposer({
   const errorFor = (field: GroupField): string | undefined =>
     refusedField === field && refusalMessage !== null ? refusalMessage : undefined;
 
-  const disabled = busy || !online;
-
   return (
     <form
+      id={formId}
       noValidate
       data-group-composer
       onSubmit={(event) => {
         event.preventDefault();
         onSubmit();
       }}
-      className="grid gap-3 px-4 pt-3"
+      className="new-group-composer grid gap-3 px-4 pt-3"
     >
       <Field
         id="group-title"
@@ -104,27 +107,50 @@ export function GroupComposer({
 
       <ChosenPeople chosen={chosen} error={errorFor('participants')} onRemove={onRemove} />
 
-      <button
-        type="submit"
-        data-group-submit
-        disabled={disabled}
-        aria-busy={busy}
-        className="grid w-full place-items-center rounded-[14px] font-bold text-ios-on-brand transition-opacity"
-        style={{
-          minHeight: 52,
-          backgroundColor: 'var(--color-ios-brand)',
-          opacity: disabled ? 0.6 : 1,
-        }}
-      >
-        {translate(currentInterfaceLanguage(), busy ? 'newConversation.group.creating' : 'newConversation.group.create')}
-      </button>
-
       {online ? null : (
         <p className="text-center text-caption" style={{ color: 'var(--color-ios-ink-2)' }}>
           {translate(currentInterfaceLanguage(), 'newConversation.group.offline')}
         </p>
       )}
     </form>
+  );
+}
+
+/**
+ * « CRÉER », EN FIN DE BARRE (#21704) — le bouton de `NewConversationView` en mode groupe : désactivé tant qu'on ne
+ * peut pas créer, il garde « Créer » pendant l'envoi, l'attente posée par-dessus à largeur stable. Il soumet le composeur par son `id`.
+ */
+export function GroupCreateButton({
+  formId,
+  busy,
+  online,
+  ready,
+}: {
+  readonly formId: string;
+  readonly busy: boolean;
+  readonly online: boolean;
+  readonly ready: boolean;
+}) {
+  const disabled = busy || !online || !ready;
+  return (
+    <button
+      type="submit"
+      form={formId}
+      data-group-submit
+      disabled={disabled}
+      aria-busy={busy}
+      className="btn-press grid min-h-11 min-w-11 shrink-0 place-items-center rounded-chip px-2 text-body font-bold disabled:opacity-50"
+      style={{ color: 'var(--color-ios-brand)' }}
+    >
+      <span className="[grid-area:1/1]" style={{ opacity: busy ? 0 : 1 }}>
+        {translate(currentInterfaceLanguage(), 'common.create')}
+      </span>
+      {busy ? (
+        <span data-group-submit-pending aria-hidden="true" className="grid place-items-center [grid-area:1/1]">
+          <span className="new-person-spinner" />
+        </span>
+      ) : null}
+    </button>
   );
 }
 
@@ -142,24 +168,45 @@ function ChosenPeople({
   readonly error: string | undefined;
   readonly onRemove: (participantId: string) => void;
 }) {
-  if (chosen.length === 0) return error === undefined ? null : <RefusalNote error={error} />;
+  const [leaving, setLeaving] = useState<LeavingPeople>(() => new Map());
+  const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  useEffect(() => {
+    const pending = timers.current;
+    return () => {
+      pending.forEach((timer) => clearTimeout(timer));
+      pending.clear();
+    };
+  }, []);
+  const shown = withLeaving(chosen, leaving);
+  const remove = (person: PersonSummary) => {
+    if (leaving.has(person.id)) return;
+    impact('light');
+    const at = chosen.findIndex((candidate) => candidate.id === person.id);
+    setLeaving((current) => new Map([...current, [person.id, { person, at }]]));
+    onRemove(person.id);
+    timers.current.set(
+      person.id,
+      setTimeout(() => {
+        timers.current.delete(person.id);
+        setLeaving((current) => new Map([...current].filter(([id]) => id !== person.id)));
+      }, CHIP_EXIT_MS),
+    );
+  };
+  if (shown.length === 0) return error === undefined ? null : <RefusalNote error={error} />;
   return (
     <div className="grid gap-1.5">
-      <span className="text-caption font-medium" style={{ color: 'var(--color-ios-ink-3)' }}>
-        {translate(currentInterfaceLanguage(), chosen.length > 1 ? 'newConversation.group.chosen.other' : 'newConversation.group.chosen.one', { count: String(chosen.length) })}
-      </span>
-      <ul data-group-chosen className="flex flex-wrap gap-2">
-          {chosen.map((person) => {
+      <ul data-group-chosen className="flex gap-2 overflow-x-auto scrollbar-none">
+          {shown.map(({ person, isLeaving }) => {
             const name = person.displayName ?? person.username;
             /* LA PHOTO (#6975) — même donnée, même loi que la liste d'où
                cette chip vient d'être choisie. */
             const photo = participantAvatarOf(person);
             return (
-              <li key={person.id}>
+              <li key={person.id} className="new-chosen-chip shrink-0" {...(isLeaving ? { 'data-leaving': '' } : {})}>
                 <button
                   type="button"
                   data-group-remove={person.id}
-                  onClick={() => onRemove(person.id)}
+                  onClick={() => remove(person)}
                   aria-label={translate(currentInterfaceLanguage(), 'newConversation.group.remove', { name })}
                   className="flex items-center gap-2 rounded-chip py-1 ps-1 pe-2.5"
                   style={{ minHeight: 44, backgroundColor: 'var(--color-ios-card)', color: 'var(--color-ios-ink)' }}
@@ -185,6 +232,20 @@ function ChosenPeople({
     </div>
   );
 }
+
+type LeavingPeople = ReadonlyMap<string, { readonly person: PersonSummary; readonly at: number }>;
+
+function withLeaving(chosen: readonly PersonSummary[], leaving: LeavingPeople): readonly { readonly person: PersonSummary; readonly isLeaving: boolean }[] {
+  const chosenIds = new Set(chosen.map((person) => person.id));
+  const departing = [...leaving.values()].filter(({ person }) => !chosenIds.has(person.id)).sort((a, b) => a.at - b.at);
+  return departing.reduce<readonly { readonly person: PersonSummary; readonly isLeaving: boolean }[]>(
+    (list, { person, at }) => [...list.slice(0, at), { person, isLeaving: true }, ...list.slice(at)],
+    chosen.map((person) => ({ person, isLeaving: false })),
+  );
+}
+
+/** La sortie d'une pastille : le fondu court du kit (`--motion-reduced-duration`), la pastille reste là jusqu'au bout. */
+const CHIP_EXIT_MS = 160;
 
 function RefusalNote({ error }: { readonly error: string }) {
   return (

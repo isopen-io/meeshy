@@ -2,145 +2,6 @@ import SwiftUI
 import MeeshySDK
 import MeeshyUI
 
-/// Result of an edit: the body plus the two structural fields the gateway lets
-/// an author change. `language`/`type` are non-nil ONLY when actually changed,
-/// so an unchanged edit never triggers a re-translation or a type switch.
-struct EditPostDraft {
-    let content: String
-    /// Non-nil only when the source language changed → re-runs the Prisme
-    /// translation pipeline server-side.
-    let language: String?
-    /// Non-nil only when the author switched between "POST" and "REEL".
-    let type: String?
-    /// Ids of attached media the author chose to remove. Empty when none.
-    let removeMediaIds: [String]
-    /// Non-nil UNIQUEMENT quand l'auteur a touché à la position : `.set` la
-    /// remplace, `.remove` la retire. `nil` = inchangée (clé absente du PATCH).
-    var location: PostLocationUpdate? = nil
-    /// Non-nil UNIQUEMENT quand l'auteur a changé d'audience. Recopier la
-    /// visibilité courante à chaque édition écraserait un resserrement fait
-    /// entre-temps depuis une autre surface (le menu du lecteur, le web).
-    var visibility: String? = nil
-    /// Accompagne `visibility` quand celle-ci exige une liste nommée
-    /// (EXCEPT/ONLY) ; vide dès que l'auteur quitte ces deux modes.
-    var visibilityUserIds: [String]? = nil
-    /// **Ce que la feuille a su RENDRE** — la déclaration qui gouverne le
-    /// corps du PUT (`PostEditPayload.build`). Un champ absent d'ici est OMIS,
-    /// et le serveur préserve alors ce qu'il tient : c'est la seule lecture
-    /// juste pour une surface qui n'a jamais peint ce champ.
-    ///
-    /// Elle voyage AVEC le brouillon plutôt que d'être devinée en aval : un
-    /// `nil` reçu par un ViewModel ne dit pas si le champ est INCHANGÉ ou
-    /// JAMAIS AFFICHÉ, et seule la feuille connaît la différence.
-    var known: Set<PostEditField> = EditPostDraft.documentFields
-    /// Non-nil UNIQUEMENT quand l'auteur a changé l'AGENCEMENT d'un post à
-    /// plusieurs scènes (#9178) : le canvas d'origine, seul `layout` réécrit.
-    var storyEffects: StoryEffects? = nil
-    /// Ce que la SCÈNE du compositeur ajoute à une modification (#15630) — les
-    /// médias neufs rattachés, leurs textes, les références déclarées. Vide
-    /// pour l'éditeur historique, qui ne les rend pas.
-    var additions = PostEditAdditions()
-
-    /// La projection de la modification sur le contrat du PUT — celle que
-    /// chaque ViewModel construit, et que `PostEditPayload.build` filtre par
-    /// `known`.
-    var payload: PostEditDraft {
-        additions.completing(PostEditDraft(content: content, visibility: visibility, visibilityUserIds: visibilityUserIds,
-                                           originalLanguage: language, type: type, removeMediaIds: removeMediaIds,
-                                           storyEffects: storyEffects, location: location))
-    }
-
-    /// Le plus large que cette feuille puisse déclarer. `save()` la RESSERRE
-    /// selon ce qui a réellement été peint : le sélecteur de type n'existe pas
-    /// sur un repost, la bande de médias n'existe pas sans média.
-    ///
-    /// Six champs du corps n'y figurent JAMAIS — `moodEmoji`, `storyEffects`,
-    /// `mediaIds`, `mentions`, `allowSoundExtraction`, `mediaAlt` — parce que
-    /// cette feuille ne les a jamais rendus. `storyEffects` n'y entre qu'au
-    /// `save()`, et seulement quand l'agencement a changé (#9178). Les déclarer les rendrait
-    /// écrasables par une surface qui ne les a jamais montrés à l'auteur.
-    static let documentFields: Set<PostEditField> = [
-        .content, .visibility, .visibilityUserIds, .originalLanguage,
-        .type, .removeMediaIds, .location
-    ]
-}
-
-/// Règles PURES de l'audience en édition — extraites de la vue pour être
-/// jugées directement (`FeedViewModelTests`), et partagées mot pour mot avec
-/// la loi du composer : `PostVisibility.requiresUserSelection`.
-enum EditPostAudienceRule {
-    /// La visibilité à envoyer. Deux garde-fous se croisent ici :
-    ///
-    /// - `touched == false` ⇒ toujours `nil`. Ouvrir puis fermer la sheet ne
-    ///   doit RIEN dire sur l'audience, sinon un post dont la visibilité n'a
-    ///   pas pu être hydratée (cache antérieur au champ) repartirait
-    ///   silencieusement en « Public ».
-    /// - une fois le sélecteur posé, un original INCONNU ne peut plus servir
-    ///   de comparaison : le choix explicite fait foi, sinon choisir « Privé »
-    ///   sur ce même post ne partirait jamais.
-    static func draftVisibility(selected: PostVisibility, original: String?, touched: Bool) -> String? {
-        guard touched else { return nil }
-        guard let original, let originalMode = PostVisibility(rawValue: original.uppercased()) else {
-            return selected.rawValue
-        }
-        return selected == originalMode ? nil : selected.rawValue
-    }
-
-    /// La liste nommée n'a de sens que sous EXCEPT/ONLY : quitter ces modes la
-    /// vide explicitement plutôt que de laisser traîner des destinataires que
-    /// plus rien ne gouverne.
-    static func draftAudience(selected: PostVisibility, ids: [String]) -> [String] {
-        selected.requiresUserSelection ? ids : []
-    }
-
-    /// EXCEPT sans exclus = privé fantôme ; ONLY sans inclus = invisible pour
-    /// tous. Dans les deux cas l'enregistrement doit rester bloqué.
-    static func isComplete(visibility: PostVisibility, audienceCount: Int) -> Bool {
-        !visibility.requiresUserSelection || audienceCount > 0
-    }
-}
-
-/// Lightweight, presentation-only view of an attached media item for the edit
-/// sheet — maps from the SDK `FeedMedia` to just what the thumbnail strip needs.
-struct EditablePostMedia: Identifiable, Equatable {
-    enum Kind { case image, video, audio, document }
-    let id: String
-    let kind: Kind
-    let previewURL: URL?
-    /// Durée serveur-autoritaire, convertie en MILLISECONDES, quand connue — alimente le plancher de
-    /// 3s de `ReelComposition` pour les vidéos/audios. `nil` pour les images
-    /// et documents (jamais soumis à cette condition).
-    let durationMs: Int?
-
-    /// Pont vers le moteur de classification SDK (`ReelComposition`), pour que
-    /// la sheet évalue la règle produit (video >=3s || audio >=3s || >= 2
-    /// images) sur la même échelle de types que les composers.
-    var feedMediaType: FeedMediaType {
-        switch kind {
-        case .image: return .image
-        case .video: return .video
-        case .audio: return .audio
-        case .document: return .document
-        }
-    }
-
-    init(_ media: FeedMedia) {
-        self.id = media.id
-        switch media.type {
-        case .image: self.kind = .image
-        case .video: self.kind = .video
-        case .audio: self.kind = .audio
-        case .document: self.kind = .document
-        }
-        let raw = media.thumbnailUrl ?? media.url
-        self.previewURL = raw.flatMap { MeeshyConfig.resolveMediaURL($0) }
-        // `FeedMedia.duration` est en SECONDES (`APIPost` divise par 1 000) :
-        // la lire en millisecondes pesait une vidéo de 30 s « 30 ms », sous le
-        // plancher de 3 s — et rouvrir un réel le rebasculait en POST (#9178).
-        self.durationMs = media.duration.map { $0 * 1000 }
-    }
-}
-
 /// **Le TYPE d'une publication éditée** (#9178, directive porteur 2026-10-02 :
 /// « il faut toujours permettre de choisir le type de post ; un réel devient un
 /// post, ce n'est pas bon »).
@@ -332,7 +193,7 @@ struct EditPostSheet: View {
                     TextEditor(text: $draftContent)
                         .focused($isFocused)
                         .font(MeeshyFont.relative(MeeshyFont.headlineSize))
-                        .foregroundColor(theme.textPrimary)
+                        .foregroundStyle(theme.textPrimary)
                         .accessibilityLabel(String(localized: "feed.post.edit.body.a11y", defaultValue: "Contenu de la publication", bundle: .main))
                         .scrollContentBackground(.hidden)
                         .padding(MeeshySpacing.md)
@@ -452,18 +313,18 @@ struct EditPostSheet: View {
             } label: {
                 HStack(spacing: MeeshySpacing.smPlus) {
                     Image(systemName: selectedVisibility.icon)
-                        .foregroundColor(theme.textSecondary)
+                        .foregroundStyle(theme.textSecondary)
                         .accessibilityHidden(true)
                     Text(String(localized: "feed.post.edit.audience", defaultValue: "Audience", bundle: .main))
                         .font(MeeshyFont.relative(MeeshyFont.bodySize))
-                        .foregroundColor(theme.textPrimary)
+                        .foregroundStyle(theme.textPrimary)
                     Spacer()
                     Text(selectedVisibility.label)
                         .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .medium))
-                        .foregroundColor(theme.textSecondary)
+                        .foregroundStyle(theme.textSecondary)
                     Image(systemName: "chevron.up.chevron.down")
                         .font(MeeshyFont.relative(MeeshyIconSize.xs, weight: .semibold))
-                        .foregroundColor(theme.textMuted)
+                        .foregroundStyle(theme.textMuted)
                         .accessibilityHidden(true)
                 }
                 .padding(.vertical, MeeshySpacing.smPlus)
@@ -471,6 +332,12 @@ struct EditPostSheet: View {
                 .background(RoundedRectangle(cornerRadius: MeeshyRadius.smPlus).fill(theme.inputBackground))
             }
             .disabled(isSaving)
+
+            Text(selectedVisibility.who)
+                .font(MeeshyFont.relative(MeeshyFont.footnoteSize))
+                .foregroundStyle(theme.textMuted)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, MeeshySpacing.mdPlus)
 
             if selectedVisibility.requiresUserSelection {
                 Button {
@@ -511,24 +378,24 @@ struct EditPostSheet: View {
             } label: {
                 HStack(spacing: MeeshySpacing.smPlus) {
                     Image(systemName: "globe")
-                        .foregroundColor(theme.textSecondary)
+                        .foregroundStyle(theme.textSecondary)
                         .accessibilityHidden(true)
                     Text(String(localized: "feed.post.edit.language", defaultValue: "Langue du contenu", bundle: .main))
                         .font(MeeshyFont.relative(MeeshyFont.bodySize))
-                        .foregroundColor(theme.textPrimary)
+                        .foregroundStyle(theme.textPrimary)
                     Spacer()
                     if let info = selectedLanguageInfo {
                         Text("\(info.flag) \(info.name)")
                             .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .medium))
-                            .foregroundColor(theme.textSecondary)
+                            .foregroundStyle(theme.textSecondary)
                     } else {
                         Text(String(localized: "feed.post.edit.language.auto", defaultValue: "Auto", bundle: .main))
                             .font(MeeshyFont.relative(MeeshyFont.bodySize))
-                            .foregroundColor(theme.textMuted)
+                            .foregroundStyle(theme.textMuted)
                     }
                     Image(systemName: "chevron.forward")
                         .font(MeeshyFont.relative(MeeshyIconSize.xs, weight: .semibold))
-                        .foregroundColor(theme.textMuted)
+                        .foregroundStyle(theme.textMuted)
                         .accessibilityHidden(true)
                 }
                 .padding(.vertical, MeeshySpacing.smPlus)
@@ -557,12 +424,11 @@ struct EditPostSheet: View {
                     let type = verdict.format == .reel ? "REEL" : "POST"
                     let choisi = selectedType == type
                     Button {
-                        HapticFeedback.light()
                         selectedType = type
                     } label: {
                         Text(ComposerFormatCopy.label(verdict.format))
                             .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: choisi ? .semibold : .regular))
-                            .foregroundColor(choisi ? .white : theme.textPrimary)
+                            .foregroundStyle(choisi ? Color.white : theme.textPrimary)
                             .frame(maxWidth: .infinity, minHeight: 44)
                             .background(
                                 RoundedRectangle(cornerRadius: MeeshyRadius.smPlus)
@@ -579,7 +445,7 @@ struct EditPostSheet: View {
             if let refus = verdicts.first(where: { !$0.isChoosable })?.reason {
                 Text(refus)
                     .font(MeeshyFont.relative(MeeshyFont.smallSize))
-                    .foregroundColor(theme.textMuted)
+                    .foregroundStyle(theme.textMuted)
             }
         }
     }
@@ -597,18 +463,18 @@ struct EditPostSheet: View {
         } label: {
             HStack(spacing: MeeshySpacing.smPlus) {
                 Image(systemName: ComposerMosaicChoice.symbol(selectedLayout))
-                    .foregroundColor(theme.textSecondary)
+                    .foregroundStyle(theme.textSecondary)
                     .accessibilityHidden(true)
                 Text(ComposerMosaicChoice.sectionTitle)
                     .font(MeeshyFont.relative(MeeshyFont.bodySize))
-                    .foregroundColor(theme.textPrimary)
+                    .foregroundStyle(theme.textPrimary)
                 Spacer()
                 Text(ComposerMosaicChoice.label(selectedLayout))
                     .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .medium))
-                    .foregroundColor(theme.textSecondary)
+                    .foregroundStyle(theme.textSecondary)
                 Image(systemName: "chevron.up.chevron.down")
                     .font(MeeshyFont.relative(MeeshyIconSize.xs, weight: .semibold))
-                    .foregroundColor(theme.textMuted)
+                    .foregroundStyle(theme.textMuted)
                     .accessibilityHidden(true)
             }
             .padding(.vertical, MeeshySpacing.smPlus)
@@ -631,24 +497,22 @@ struct EditPostSheet: View {
                     showEditLocationPicker = true
                 }
                 Button {
-                    HapticFeedback.light()
                     // Retirer une position ajoutée pendant CETTE édition =
                     // simple retour à l'état d'origine (clé absente du PATCH).
                     locationEdit = originalLocation == nil ? nil : .remove
                 } label: {
                     Image(systemName: "xmark.circle.fill")
                         .font(.body)
-                        .foregroundColor(theme.textMuted)
+                        .foregroundStyle(theme.textMuted)
                 }
                 .disabled(isSaving)
                 .accessibilityLabel(String(localized: "feed.post.edit.location.remove", defaultValue: "Retirer la position", bundle: .main))
             } else {
                 Button {
-                    HapticFeedback.light()
                     showEditLocationPicker = true
                 } label: {
                     HStack(spacing: MeeshySpacing.xsPlus) {
-                        Image(systemName: "mappin.and.ellipse")
+                        Image(meeshySymbol: MeeshySymbol.pin)
                             .font(.footnote.weight(.semibold))
                         Text(String(localized: "feed.post.edit.location.add", defaultValue: "Ajouter une position", bundle: .main))
                             .font(.footnote.weight(.semibold))
@@ -726,7 +590,7 @@ struct EditPostSheet: View {
                 // (auparavant absent) pour l'action retirer / restaurer.
                 Image(systemName: removed ? "arrow.uturn.backward.circle.fill" : "xmark.circle.fill")
                     .font(.system(size: MeeshyIconSize.lg))
-                    .foregroundColor(removed ? MeeshyColors.indigo300 : .white)
+                    .foregroundStyle(removed ? MeeshyColors.indigo300 : Color.white)
                     .shadow(radius: 1)
             }
             .buttonStyle(.plain)
@@ -744,7 +608,7 @@ struct EditPostSheet: View {
             theme.inputBackground
             Image(systemName: mediaSymbol(kind))
                 .font(.system(size: MeeshyIconSize.xxl))
-                .foregroundColor(theme.textMuted)
+                .foregroundStyle(theme.textMuted)
                 .accessibilityHidden(true)
         }
     }

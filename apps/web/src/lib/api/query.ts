@@ -14,14 +14,15 @@ import { ApiError, currentOwnerCredential } from './client';
 import { performCommentGesture, type CommentGestureRequest, type CommentGestureResult } from './comment-gestures';
 import { setCommentsDisabled, type CommentSettingOutcome } from './comment-settings';
 import { repliesInfiniteOptions } from './comment-replies';
+import { appRowGestures } from './app-row-gestures';
 import { performRowAction } from './conversation-actions';
 import { conversationQuery, conversationsQuery, refreshConversations } from './conversations';
 import type { PendingAttachment } from '@/lib/send/attachments';
 
 import { apiDeps } from './deps';
+import { requestCommentVoiceTranscription } from './comment-voice-transcription';
 import { sendTransfer } from '@/lib/send/send-transfer-instance';
 import { feedQuery, refreshFeed } from './feed';
-import { forwardMessages, type ForwardResult, type ForwardSource } from './forward';
 import { performPostGesture, type PostGestureResult } from './feed-gestures';
 import type { FeedAuthor } from './feed-pages';
 import { recordPostShare } from './feed-share';
@@ -48,7 +49,8 @@ import {
   storyPostQueryOptions,
   storyTrayQueryOptions,
 } from './stories';
-import { performStoryReaction, viewerReactedToStory, type StoryReactionResult } from './story-reactions';
+import { storyFromCard } from './story-card-sync';
+import { performStoryReaction, type StoryReactionResult } from './story-reactions';
 import { storyViewedStore } from './story-viewed-store';
 
 /**
@@ -137,7 +139,22 @@ export function useStoryFeed(options: { readonly enabled?: boolean } = {}) {
  * panne réseau à réessayer.
  */
 export function useStoryPost(postId: string, options: { readonly enabled: boolean }) {
-  return useQuery({ ...storyPostQueryOptions({ ...apiDeps, postId }), enabled: options.enabled, retry: false, staleTime: 0 });
+  const queryClient = useQueryClient();
+  const card = cachedCardSeed(queryClient, postId);
+  return useQuery({
+    ...storyPostQueryOptions({ ...apiDeps, postId }),
+    /* LA CARTE DÉJÀ EN MAIN (#22630) — une story reçue en conversation, citée
+       ou vue au fil est dans une caisse de cartes : le lecteur s'y ouvre tout
+       de suite, j'aime compris (`storyFromCard`), puis la marche se relit. */
+    initialData: () => {
+      const seed = card.initialData();
+      return seed === undefined ? undefined : storyFromCard(seed);
+    },
+    initialDataUpdatedAt: card.initialDataUpdatedAt,
+    enabled: options.enabled,
+    retry: false,
+    staleTime: 0,
+  });
 }
 
 /**
@@ -242,6 +259,11 @@ export function reportPostAction(postId: string, reason: ReportReason): Promise<
 /** Le « Signaler » du menu « … » d'un commentaire (#8734). */
 export function reportCommentAction(commentId: string, reason: ReportReason): Promise<ReportOutcome> {
   return reportComment({ commentId, reason, deps: apiDeps });
+}
+
+/** `transcribeCommentVoiceAction` (#24200) — vrai quand la passerelle a accepté de transcrire le vocal du commentaire. */
+export function transcribeCommentVoiceAction(postId: string, commentId: string): Promise<boolean> {
+  return requestCommentVoiceTranscription({ ...apiDeps, postId, commentId }).then((result) => result.ok);
 }
 
 /** `recordShareAction` (#6278) — RÉFÉRENCE DE MODULE STABLE : compter un
@@ -446,7 +468,7 @@ export function rowAction(conversationId: string, action: RowFlagActionId): void
   void performRowAction({
     conversationId,
     action,
-    deps: { ...apiDeps, store: conversationStore, queryClient: appQueryClient, notify: announceRowEvent },
+    deps: { ...apiDeps, store: conversationStore, queryClient: appQueryClient, notify: announceRowEvent, gestures: appRowGestures() },
   });
 }
 
@@ -500,21 +522,6 @@ export function discardSendAction(params: { readonly conversationId: string; rea
  */
 export function reactAction(conversationId: string, messageId: string, emoji: string): Promise<PerformReactionResult> {
   return performReaction({ conversationId, messageId, emoji, deps: { ...apiDeps, queryClient: appQueryClient } });
-}
-
-/**
- * `forwardAction` (#5866) — RÉFÉRENCE DE MODULE STABLE, motif `reactAction`.
- * Le SITE UNIQUE par lequel la barre de sélection atteint le transport ; la
- * règle (« quoi peut partir ») vit dans `view/forward.ts`, la forme du corps
- * (« jamais d'`attachmentIds` ») dans `api/forward.ts`. Ce relais n'en porte
- * aucune — il ne fait que brancher `apiDeps`.
- */
-export function forwardAction(params: {
-  readonly messages: readonly ForwardSource[];
-  readonly sourceConversationId: string;
-  readonly targetConversationId: string;
-}): Promise<ForwardResult> {
-  return forwardMessages({ ...apiDeps, ...params });
 }
 
 /**
@@ -578,6 +585,8 @@ export function commentAction(params: {
   readonly sticker?: CommentStickerSend | undefined;
   /** Les pièces d'origine des médias (#9743) — rendues au brouillon sur un refus au rejeu. */
   readonly pieces?: readonly PendingAttachment[] | undefined;
+  /** Le palier de taille du glissé sur Envoyer (#23153). */
+  readonly effectFlags?: number | undefined;
 }): Promise<CommentResult> {
   return performComment({
     postId: params.postId,
@@ -588,6 +597,7 @@ export function commentAction(params: {
     ...(params.media === undefined || params.media.length === 0 ? {} : { media: params.media }),
     ...(params.sticker === undefined ? {} : { sticker: params.sticker }),
     ...(params.pieces === undefined ? {} : { pieces: params.pieces }),
+    ...(params.effectFlags === undefined ? {} : { effectFlags: params.effectFlags }),
     /* L'auteur doit ÊTRE le lecteur connecté au moment où la requête part (#9743). */
     deps: { ...apiDeps, queryClient: appQueryClient, owner: currentOwnerCredential },
   }).then((result) => {
@@ -632,7 +642,11 @@ export function storyReactionAction(storyId: string, emoji?: string): Promise<St
   });
 }
 
-/** Ai-je réagi à cette story ? Lu du MÊME cache que le geste bascule. */
-export function viewerReactedToStoryNow(storyId: string, emoji?: string): boolean {
-  return viewerReactedToStory(appQueryClient, storyId, emoji);
+/**
+ * `storyBookmarkAction` (#22636) — le marque-page du lecteur de stories, MÊME
+ * geste que `postGestureAction` sur l'instance PARTAGÉE : `current` est l'état
+ * que le lecteur peint, lu seulement si aucune caisse de cartes ne tient la story.
+ */
+export function storyBookmarkAction(storyId: string, current: boolean): Promise<PostGestureResult> {
+  return performPostGesture({ postId: storyId, kind: 'bookmark', current, deps: { ...apiDeps, queryClient: appQueryClient } });
 }

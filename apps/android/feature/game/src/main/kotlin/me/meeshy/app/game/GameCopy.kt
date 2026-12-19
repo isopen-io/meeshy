@@ -16,6 +16,7 @@ import java.time.format.FormatStyle
 import java.util.Locale
 import me.meeshy.sdk.model.game.GameAgreement
 import me.meeshy.sdk.model.game.GameNumberFormat
+import me.meeshy.sdk.model.game.GameOrdinal
 import me.meeshy.sdk.model.game.GameText
 import me.meeshy.sdk.model.game.GameTextArg
 import me.meeshy.sdk.model.game.GameTextForm
@@ -39,10 +40,22 @@ object GameCopy {
         text: GameText,
         locale: Locale = resources.configuration.locales[0],
     ): String = when (text.key.form) {
-        GameTextForm.Join -> text.args.joinToString(SEPARATOR) { argument(resources, it, locale) }
+        GameTextForm.Join -> text.args.joinToString(separator(resources, text.key.androidName, locale)) { argument(resources, it, locale) }
         GameTextForm.Plain -> plain(resources, text.key.androidName, text.args, locale)
         GameTextForm.Agreement -> agreed(resources, text, locale)
         GameTextForm.Plural -> plural(resources, text, locale)
+        GameTextForm.Ordinal -> ordinal(resources, text, locale)
+    }
+
+    /** Une clé `Join` sans nom se joint par une espace ; avec un nom, par la ressource qu'il désigne (« , », « ، »). */
+    private fun separator(resources: Resources, name: String, locale: Locale): String =
+        if (name.isEmpty()) SEPARATOR else plain(resources, name, emptyList(), locale)
+
+    /** « 1st », « 2nd », « 1re » : la ressource se choisit par la catégorie ordinale de la langue ([GameOrdinal]). */
+    private fun ordinal(resources: Resources, text: GameText, locale: Locale): String {
+        val count = text.args.filterIsInstance<GameTextArg.Count>().firstOrNull()?.value ?: 0
+        val form = GameOrdinal.category(count, locale.language).suffix
+        return plain(resources, "${text.key.androidName}_$form", text.args, locale)
     }
 
     private fun plain(resources: Resources, name: String, args: List<GameTextArg>, locale: Locale): String {

@@ -157,6 +157,8 @@ describe('MessagingService.handleMessage — envoi libsignal par appareil (#3706
       trackingLink: { updateMany: jest.fn() },
       messageAttachment: { findMany: jest.fn().mockResolvedValue([]) },
       user: { findUnique: jest.fn(), findMany: jest.fn().mockResolvedValue([]) },
+      // GW-05 (#18906) — la ligne et ses enveloppes s'écrivent dans UNE transaction.
+      $transaction: jest.fn(async (run: (tx: unknown) => Promise<unknown>) => run(mockPrisma)),
     };
 
     service = new MessagingService(
@@ -250,6 +252,34 @@ describe('MessagingService.handleMessage — envoi libsignal par appareil (#3706
     expect(response.e2eeMismatch).toEqual({ missing: [], extra: [], stale: [{ userId: bobUserId, deviceId: 1 }] });
     expect(mockPrisma.message.create).not.toHaveBeenCalled();
     expect(store.collections.MessageEnvelope.rows).toHaveLength(0);
+  });
+
+  describe('le sticker scellé (#23431) : la passerelle ne voit ni le type ni le texte', () => {
+    it('un envoi libsignal reste de type « text » : le sticker voyage dans le chiffré, jamais dans le type extérieur', async () => {
+      conversationIn(E2EE);
+
+      const response = await service.handleMessage(relaySend(), senderParticipantId);
+
+      expect(response.success).toBe(true);
+      const written = mockPrisma.message.create.mock.calls[0][0].data;
+      expect(written.messageType ?? 'text').toBe('text');
+      expect(written.content).toBe('[Encrypted]');
+      expect(JSON.stringify(written)).not.toMatch(/sticker/i);
+    });
+
+    it.each([
+      ['un type « sticker » déclaré', { messageType: 'sticker' }, 'STICKER_TYPE_WITHOUT_REFERENCE'],
+      ['une référence en clair à côté des enveloppes', { sticker: { ref: { kind: 'emoji', key: '1f600' } } }, 'E2EE_PLAINTEXT_REFUSED'],
+    ])('refuse %s, sans rien écrire', async (_label, extra, code) => {
+      conversationIn(E2EE);
+
+      const response = await service.handleMessage({ ...relaySend(), ...extra } as unknown as MessageRequest, senderParticipantId);
+
+      expect(response.success).toBe(false);
+      expect(response.code).toBe(code);
+      expect(mockPrisma.message.create).not.toHaveBeenCalled();
+      expect(store.collections.MessageEnvelope.rows).toEqual([]);
+    });
   });
 
   it('refuse un texte en clair glissé à côté des enveloppes', async () => {
@@ -361,7 +391,10 @@ describe('MessagingService.handleMessage — envoi libsignal par appareil (#3706
     });
   });
 
-  it('défait le message si ses enveloppes ne peuvent pas être rangées', async () => {
+  // GW-05 (#18906) — la ligne s'écrit DANS la transaction de ses enveloppes :
+  // leur échec rejette la transaction (MongoDB l'abandonne, la ligne avec), et
+  // aucune suppression de rattrapage, qui pouvait échouer à son tour, n'existe plus.
+  it('défait le message si ses enveloppes ne peuvent pas être rangées : la transaction qui l’écrit est rejetée', async () => {
     conversationIn(E2EE);
     mockPrisma.messageEnvelope = { ...store.prisma.messageEnvelope, createMany: jest.fn().mockRejectedValue(new Error('panne')) };
     service = new MessagingService(mockPrisma as unknown as PrismaClient, { handleNewMessage: mockHandleNewMessage } as any, {} as any);
@@ -369,6 +402,9 @@ describe('MessagingService.handleMessage — envoi libsignal par appareil (#3706
     const response = await service.handleMessage(relaySend(), senderParticipantId);
 
     expect(response.success).toBe(false);
-    expect(mockPrisma.message.delete).toHaveBeenCalledWith({ where: { id: messageId } });
+    expect(mockPrisma.$transaction).toHaveBeenCalledTimes(1);
+    await expect(mockPrisma.$transaction.mock.results[0].value).rejects.toThrow('panne');
+    expect(mockPrisma.message.create).toHaveBeenCalledTimes(1);
+    expect(mockPrisma.message.delete).not.toHaveBeenCalled();
   });
 });

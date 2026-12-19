@@ -68,6 +68,8 @@ final class ScriptedStoryExporter: StoryVideoExportServiceProviding {
     /// qui laisse tomber un paramètre laisse passer l'appelant qui cesse de le
     /// poser, et une scène ressortirait marquée sans qu'aucun témoin ne tombe.
     private(set) var lastAppendsBrandOutro: Bool?
+    /// L'identité REÇUE pour la carte de fin (#22721) — `nil` = carte logo seule.
+    private(set) var lastOutro: StoryExportIntroContent?
     /// **La SLIDE réellement bakée** (#7052) — le seul champ qui dise QUELLE
     /// scène est partie. Sans lui, `save(scene:)` pouvait baker la scène 0 d'un
     /// post à plusieurs scènes quelle que soit la page ouverte sans qu'aucune
@@ -80,6 +82,7 @@ final class ScriptedStoryExporter: StoryVideoExportServiceProviding {
         languages: [String],
         watermark: StoryExportWatermark?,
         intro: StoryExportIntroContent?,
+        outro: StoryExportIntroContent?,
         inputs: StoryExportInputs,
         appendsBrandOutro: Bool,
         onProgress: ((Double) -> Void)?,
@@ -87,6 +90,7 @@ final class ScriptedStoryExporter: StoryVideoExportServiceProviding {
     ) async -> URL? {
         prepareCallCount += 1
         lastAppendsBrandOutro = appendsBrandOutro
+        lastOutro = outro
         lastSlide = slide
         lastLanguages = languages
         lastIntro = intro
@@ -162,6 +166,8 @@ final class ManualStoryExporter: StoryVideoExportServiceProviding {
     /// qui laisse tomber un paramètre laisse passer l'appelant qui cesse de le
     /// poser, et une scène ressortirait marquée sans qu'aucun témoin ne tombe.
     private(set) var lastAppendsBrandOutro: Bool?
+    /// L'identité REÇUE pour la carte de fin (#22721) — `nil` = carte logo seule.
+    private(set) var lastOutro: StoryExportIntroContent?
 
     var pendingCount: Int { pendingCalls.count }
 
@@ -170,6 +176,7 @@ final class ManualStoryExporter: StoryVideoExportServiceProviding {
         languages: [String],
         watermark: StoryExportWatermark?,
         intro: StoryExportIntroContent?,
+        outro: StoryExportIntroContent?,
         inputs: StoryExportInputs,
         appendsBrandOutro: Bool,
         onProgress: ((Double) -> Void)?,
@@ -178,6 +185,7 @@ final class ManualStoryExporter: StoryVideoExportServiceProviding {
         lastStickerImageSources = inputs.stickerImageSources
         lastInputs = inputs
         lastAppendsBrandOutro = appendsBrandOutro
+        lastOutro = outro
         return await withCheckedContinuation { continuation in
             pendingCalls.append(PendingCall(onProgress: onProgress, continuation: continuation))
         }
@@ -967,9 +975,10 @@ final class StoryPhotoSaveServiceTests: XCTestCase {
         )
     }
 
-    /// **L'ŒUVRE SEULE, sans carte de fin** (#7052, directive porteur #7043).
-    /// Une scène de post n'est pas une story : elle sort nue de l'outro.
-    func test_saveScene_bakesWithoutTheBrandOutro() async {
+    /// **La carte de fin est due sur une scène de post aussi** (décision porteur
+    /// du 2026-12-07, #22721, qui remplace l'œuvre seule de #7052). Sans auteur
+    /// connu, elle ne peint que le logo.
+    func test_saveScene_bakesWithTheBrandOutro() async {
         let (sut, exporter, photos, toasts) = makeSUT()
         let scene = makeScene(makeDocument(texts: ["une scène"]))
 
@@ -977,17 +986,15 @@ final class StoryPhotoSaveServiceTests: XCTestCase {
         await waitUntilIdle(sut, storyId: scene.id)
 
         XCTAssertEqual(exporter.prepareCallCount, 1)
-        XCTAssertEqual(exporter.lastAppendsBrandOutro, false,
-                       "une scène de post sort sans carte de fin — l'œuvre seule")
+        XCTAssertEqual(exporter.lastAppendsBrandOutro, true,
+                       "une scène de post finit sur sa carte de fin (#22721)")
+        XCTAssertNil(exporter.lastIntro, "sans prélude")
         XCTAssertEqual(photos.savedVideoURLs.count, 1, "le reste du chemin est celui d'une story")
         XCTAssertEqual(toasts.successMessages.count, 1)
         XCTAssertEqual(exporter.cleanupCallCount, 1, "le MP4 temporaire est nettoyé, comme pour une story")
     }
 
-    /// **Le rang qui fait parler le précédent.** Sur une STORY, le même
-    /// paramètre vaut `true` : sans ce contre-témoin, un `appendsBrandOutro`
-    /// câblé en dur à `false` par les DEUX entrées rendrait le test ci-dessus
-    /// vert tout en supprimant la carte de fin des stories.
+    /// Une STORY garde la sienne, prélude compris.
     func test_saveStory_stillAppendsTheBrandOutro() async {
         let (sut, exporter, _, _) = makeSUT()
         let story = makeStory()
@@ -996,11 +1003,12 @@ final class StoryPhotoSaveServiceTests: XCTestCase {
         await waitUntilIdle(sut, storyId: story.id)
 
         XCTAssertEqual(exporter.lastAppendsBrandOutro, true,
-                       "une story garde sa carte de fin — seule la scène la perd")
+                       "une story garde sa carte de fin")
     }
 
-    /// **Aucun prélude, donc rien à résoudre — et surtout pas les 4 s de
-    /// `BoundedAsyncResolution` avant un bake qu'on sait déjà sans interlude.**
+    /// **Une scène sans auteur connu n'a rien à résoudre — et surtout pas les
+    /// 4 s de `BoundedAsyncResolution` avant un bake sans prélude** : sa carte de
+    /// fin ne peint que le logo (#22721).
     ///
     /// La résolution d'identité de ce SUT ne revient JAMAIS (le test ne
     /// `release()` pas). Sur le chemin d'une story, `test_save_…_thenReleased_…`
@@ -1118,5 +1126,71 @@ final class StoryPhotoSaveServiceTests: XCTestCase {
 
         XCTAssertEqual(exporter.lastLanguages, ["fr", "en"],
                        "la chaîne du lecteur passe entière — elle n'est pas réduite à son rang 1")
+    }
+
+    // MARK: - « Enregistrer » du menu de la story : rendu, puis feuille du système (#22722)
+
+    /// Le menu « … » rend la story HABILLÉE — prélude et générique de fin — sous
+    /// l'anneau du rail, puis remet le fichier à la feuille du système : rien
+    /// n'est écrit dans Photos par Meeshy, c'est l'activité choisie qui l'emporte.
+    func test_renderForSharing_publishesTheDressedFile_withoutTouchingPhotos() async throws {
+        let (sut, exporter, photos, toasts) = makeSUT()
+        let story = makeStory()
+
+        sut.renderForSharing(story: story, author: nil)
+        XCTAssertNotNil(sut.progress(for: story.id), "l'anneau du rail s'allume aussitôt")
+        await waitUntilIdle(sut, storyId: story.id)
+
+        let shared = try XCTUnwrap(sut.renderedShare, "le fichier est remis à la feuille du système")
+        XCTAssertEqual(shared.storyId, story.id)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: shared.url.path))
+        XCTAssertEqual(exporter.lastAppendsBrandOutro, true, "le générique de fin est dû")
+        XCTAssertTrue(photos.savedVideoURLs.isEmpty, "Meeshy n'écrit rien dans Photos lui-même")
+        XCTAssertTrue(toasts.successMessages.isEmpty)
+        XCTAssertEqual(exporter.cleanupCallCount, 0, "le fichier vit tant que la feuille le tient")
+    }
+
+    func test_finishSharing_deletesTheTemporaryFile() async throws {
+        let (sut, exporter, _, _) = makeSUT()
+        let story = makeStory()
+        sut.renderForSharing(story: story, author: nil)
+        await waitUntilIdle(sut, storyId: story.id)
+        let url = try XCTUnwrap(sut.renderedShare?.url)
+
+        sut.finishSharing()
+
+        XCTAssertNil(sut.renderedShare)
+        XCTAssertEqual(exporter.lastCleanupURL, url)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+    }
+
+    /// Annulé à l'anneau pendant le rendu : aucune feuille, et le fichier tardif
+    /// est jeté.
+    func test_renderForSharing_cancelledAtTheRing_neverOpensTheSheet() async {
+        let exporter = ManualStoryExporter()
+        let sut = StoryPhotoSaveService(exporter: exporter, photoSaver: StubPhotoSaver(), toasts: MockFeedbackToast(),
+                                        preferredLanguages: { [] }, intro: { nil })
+        let story = makeStory()
+
+        sut.renderForSharing(story: story, author: nil)
+        await waitUntil { exporter.pendingCount == 1 }
+        sut.cancel(storyId: story.id)
+        exporter.resolve(attempt: 0)
+        await waitUntil { exporter.cleanupCallCount > 0 }
+
+        XCTAssertNil(sut.renderedShare, "une demande annulée n'ouvre aucune feuille")
+        XCTAssertEqual(exporter.lastCleanupURL, exporter.lastBakedURL)
+    }
+
+    func test_renderForSharing_failed_saysSo_andOpensNothing() async {
+        let (sut, exporter, _, toasts) = makeSUT()
+        exporter.outcome = .failure
+        let story = makeStory()
+
+        sut.renderForSharing(story: story, author: nil)
+        await waitUntilIdle(sut, storyId: story.id)
+
+        XCTAssertNil(sut.renderedShare)
+        XCTAssertEqual(toasts.errorMessages.count, 1)
     }
 }

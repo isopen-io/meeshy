@@ -1,4 +1,5 @@
 import SwiftUI
+import Combine
 import MeeshySDK
 import MeeshyUI
 
@@ -40,6 +41,9 @@ struct CallPresentationLayer: ViewModifier {
         miniPlayerCoordinator: ConversationAudioCoordinator? = nil,
         playerBannerHosted: Bool = false,
         onPlayerBannerTap: @escaping (GamePlayerBanner.Piece) -> Void = { _ in },
+        storyViewerOpen: Bool = false,
+        storyComposerOpening: AnyPublisher<Bool, Never> = Just(false).eraseToAnyPublisher(),
+        onPhotoInvitationSettings: @escaping () -> Void = {},
         calls: CallManagerHost = .shared,
         incomingCallGate: IncomingCallWakeGate = .shared
     ) {
@@ -48,15 +52,16 @@ struct CallPresentationLayer: ViewModifier {
         self.miniPlayerCoordinator = miniPlayerCoordinator
         self.playerBannerHosted = playerBannerHosted
         self.onPlayerBannerTap = onPlayerBannerTap
+        self.storyViewerOpen = storyViewerOpen
+        self.storyComposerOpening = storyComposerOpening
+        self.onPhotoInvitationSettings = onPhotoInvitationSettings
         self._calls = ObservedObject(wrappedValue: calls)
         self.incomingCallGate = incomingCallGate
     }
 
     private let incomingCallGate: IncomingCallWakeGate
 
-    // Mini-lecteur audio hoisté ICI (même point de montage que la bannière
-    // d'appel — demande produit 2026-08-13 : « le mini lecteur doit être
-    // intégré au même endroit que le composant de call »). Injecté en
+    // Mini-lecteur audio hoisté ICI. Injecté en
     // closures, pas en défaut `= { nil }`/`.shared`, car `CallPresentationLayer`
     // n'a lui-même aucun accès au `router` (iPhone) / `activeConversation`
     // (iPad) — seuls `RootView`/`iPadRootView`, qui possèdent ces états, le
@@ -72,6 +77,12 @@ struct CallPresentationLayer: ViewModifier {
     let playerBannerHosted: Bool
     /// Un toucher sur la bannière ouvre Progression.
     let onPlayerBannerTap: (GamePlayerBanner.Piece) -> Void
+    /// Une story ou le composer couvre l'écran : l'invitation à immortaliser attend (#20818). La racine, qui seule
+    /// tient ces présentations, les remet : une primitive pour la story, la valeur publiée pour le composer.
+    let storyViewerOpen: Bool
+    let storyComposerOpening: AnyPublisher<Bool, Never>
+    /// « Ne plus me proposer » ouvre les réglages du jeu.
+    let onPhotoInvitationSettings: () -> Void
 
     /// L'aplat de la bannière À L'ÉCRAN, remonté par son emplacement : la bande de la barre d'état le reprend.
     @State private var bannerSurface: Color?
@@ -105,6 +116,29 @@ struct CallPresentationLayer: ViewModifier {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    /// #18457 — l'écran visible est la conversation de l'appel : sa puce
+    /// d'en-tête suffit, le bandeau se tait et la bande avec lui.
+    private func isInCallConversation(of callManager: CallManager?) -> Bool {
+        callManager.map {
+            CallReducedPresence.isInCallConversation(
+                visibleConversationId: miniPlayerCurrentConversationId(),
+                callConversationId: $0.conversationId
+            )
+        } ?? false
+    }
+
+    private func pillShowing(of callManager: CallManager?, isInCallConversation: Bool) -> Bool {
+        callManager.map {
+            FloatingCallPillView.isShowingPill(
+                displayMode: $0.displayMode,
+                callState: $0.callState,
+                isSystemPiPActive: $0.isSystemPiPActive,
+                isInCallConversation: isInCallConversation,
+                isVideo: $0.isVideoEnabled || $0.isRemoteVideoEnabled
+            )
+        } ?? false
+    }
+
     func body(content: Content) -> some View {
         // Compression de frame, PAS augmentation de safe area : la bannière
         // d'appel est le premier élément d'un VStack au-dessus du contenu,
@@ -130,13 +164,8 @@ struct CallPresentationLayer: ViewModifier {
         // pendant le PiP système, et une bande sans sa barre serait un ruban
         // indigo posé sur rien.
         let callManager = calls.manager
-        let pillShowing = callManager.map {
-            FloatingCallPillView.isShowingPill(
-                displayMode: $0.displayMode,
-                callState: $0.callState,
-                isSystemPiPActive: $0.isSystemPiPActive
-            )
-        } ?? false
+        let isInCallConversation = isInCallConversation(of: callManager)
+        let pillShowing = pillShowing(of: callManager, isInCallConversation: isInCallConversation)
         VStack(spacing: 0) {
             // La BANDE DU HAUT (#6579) — le site UNIQUE qui peint la zone
             // status-bar au-dessus de la barre active. Montée ICI parce que ce
@@ -154,7 +183,8 @@ struct CallPresentationLayer: ViewModifier {
                 .modifier(TopChromeBand(callIsActive: pillShowing, audio: audioBarContext, banner: bannerSurface))
                 .zIndex(TopChromeBarMotion.bandLayer)
             if let callManager {
-                FloatingCallPillView(callManager: callManager, isLastBar: audioBarContext == nil, topInset: topInset)
+                FloatingCallPillView(callManager: callManager, isLastBar: audioBarContext == nil, topInset: topInset,
+                                     isInCallConversation: isInCallConversation)
             }
             MiniAudioPlayerBar(
                 coordinatorForTesting: miniPlayerCoordinator,
@@ -164,17 +194,8 @@ struct CallPresentationLayer: ViewModifier {
                 isLastBar: !pillShowing,
                 topInset: topInset
             )
-            // La BANNIÈRE DU JOUEUR (#9494, conception XIII.1) : le bandeau du haut, quand ni l'appel ni l'audio ne
-            // l'occupent. L'appel prime, puis l'audio ; elle s'efface quand l'un arrive et revient, à la même place,
-            // quand ils partent.
-            PlayerBannerSlot(
-                isHosted: playerBannerHosted,
-                isFree: !pillShowing && audioBarContext == nil,
-                topInset: topInset,
-                onSelect: onPlayerBannerTap,
-                onSurfaceChange: { bannerSurface = $0 }
-            )
-            content
+            gameBands(pillShowing: pillShowing, callLive: callManager.map { $0.callState != .idle } ?? false)
+            content.environment(\.activeCallIdentity, ActiveCallIdentity(of: callManager))
         }
             // L'encart haut, MESURÉ : le haut de la pile en coordonnées de la
             // fenêtre. Le lire sur la fenêtre pendant le rendu (`DeviceLayout`)
@@ -202,6 +223,9 @@ struct CallPresentationLayer: ViewModifier {
                 // passe-plat au-dessus de toute présentation : un viewer de
                 // story ou une visionneuse ne la recouvre plus.
                 CallReturnPointPresenter.shared.bind()
+                // #18457 — la bulle sait quelle conversation l'écran montre : la
+                // racine, seule à connaître son routeur, le lui remet.
+                CallReturnPointPresenter.shared.visibleConversationProvider = miniPlayerCurrentConversationId
                 CallPlaybackInterruptionBinding.shared.bind()
                 #if DEBUG
                 CallDebugIncomingTrigger.arm()
@@ -235,28 +259,52 @@ struct CallPresentationLayer: ViewModifier {
                         .allowsHitTesting(false)
                 }
             }
-            // §7.6 — call-waiting : un 2e appel entrant pendant un appel actif.
-            // Reject termine le nouvel appel ; "end & answer" raccroche l'appel
-            // courant et accepte le nouveau. L'`.id(pending.callId)` force un
-            // remount (fresh onAppear/timer 15 s) à chaque supersession — sinon
-            // un 3e appelant réutilise l'identité du 2e et se fait auto-rejeter
-            // 5-10 s trop tôt (Audit Vague 27).
+            .background { CallRecordingConsentAwayHost.mounted(for: callManager) }
+            // §7.6 — call-waiting : Reject termine le 2e appel ; "end & answer" raccroche le courant et accepte le nouveau.
+            // `.id(pending.callId)` remonte la vue (timer 15 s neuf) à chaque supersession (Audit Vague 27).
             .overlay(alignment: .top) {
-                if let callManager, callManager.showCallWaitingBanner {
-                    CallWaitingBannerView(
-                        callerName: callManager.pendingIncomingCall?.fromUsername
-                            ?? String(localized: "call.unknown", defaultValue: "Inconnu", bundle: .main),
-                        isVisible: Binding(
-                            get: { callManager.showCallWaitingBanner },
-                            set: { callManager.showCallWaitingBanner = $0 }
-                        ),
-                        onReject: { callManager.incomingRing.rejectPendingCall() },
-                        onEndAndAnswer: { callManager.incomingRing.endCurrentAndAnswerPending() }
-                    )
-                    .id(callManager.pendingIncomingCall?.callId)
-                    .padding(.top, MeeshySpacing.sm)
-                }
+                ZStack { callWaitingBanner(callManager) }
+                    .meeshyAnimation(MeeshyAnimation.springDefault, reduced: MeeshyMotion.reducedFade, value: callManager?.showCallWaitingBanner == true)
             }
             .modifier(CallFeedbackLayer(callManager: callManager))
+    }
+
+    /// La BANNIÈRE DU JOUEUR (#9494, conception XIII.1) : le bandeau du haut, quand ni l'appel ni l'audio ne
+    /// l'occupent. L'appel prime, puis l'audio ; elle s'efface quand l'un arrive et revient, à la même place, quand
+    /// ils partent. Sous elle, l'INVITATION À IMMORTALISER (#20818), sur les mêmes écrans principaux, jamais en appel.
+    @ViewBuilder
+    private func gameBands(pillShowing: Bool, callLive: Bool) -> some View {
+        PlayerBannerSlot(
+            isHosted: playerBannerHosted,
+            isFree: !pillShowing && audioBarContext == nil,
+            topInset: topInset,
+            onSelect: onPlayerBannerTap,
+            onSurfaceChange: { bannerSurface = $0 }
+        )
+        GamePhotoInvitationSlot(
+            hosted: playerBannerHosted,
+            callLive: callLive,
+            storyOpen: storyViewerOpen,
+            composerOpening: storyComposerOpening,
+            onOpenSettings: onPhotoInvitationSettings
+        )
+    }
+
+    @ViewBuilder
+    private func callWaitingBanner(_ callManager: CallManager?) -> some View {
+        if let callManager, callManager.showCallWaitingBanner {
+            CallWaitingBannerView(
+                callerName: callManager.pendingIncomingCall?.fromUsername
+                    ?? String(localized: "call.unknown", defaultValue: "Inconnu", bundle: .main),
+                isVisible: Binding(
+                    get: { callManager.showCallWaitingBanner },
+                    set: { callManager.showCallWaitingBanner = $0 }
+                ),
+                onReject: { callManager.incomingRing.rejectPendingCall() },
+                onEndAndAnswer: { callManager.incomingRing.endCurrentAndAnswerPending() }
+            )
+            .id(callManager.pendingIncomingCall?.callId)
+            .padding(.top, MeeshySpacing.sm)
+        }
     }
 }

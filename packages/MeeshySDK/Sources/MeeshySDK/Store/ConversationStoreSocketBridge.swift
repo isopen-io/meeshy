@@ -93,6 +93,14 @@ public final class ConversationStoreSocketBridge {
     /// Multi-fenêtre : TOUTE conversation qu'une scène affiche, pas seulement la dernière ouverte.
     private let isConversationOpen: @Sendable (String) -> Bool
 
+    /// La relecture des préférences par conversation CHANGÉES depuis un
+    /// filigrane serveur (#18916) — `GET /user-preferences/conversations`.
+    /// Injectée pour que le pont se teste sans réseau.
+    private let fetchChangedPreferences: @Sendable @concurrent (_ changedSince: Date?) async throws -> [APIConversationPreferences]
+
+    /// Le filigrane du rattrapage, persisté par compte (#19307).
+    private let watermarkStore: ConversationPreferencesWatermarkStore
+
     public init(
         store: ConversationStore = .shared,
         categoryStore: UserCategoryStore = .shared,
@@ -101,13 +109,19 @@ public final class ConversationStoreSocketBridge {
             guard let api = try? await ConversationService.shared.getById(conversationId) else { return nil }
             return api.toConversation(currentUserId: me)
         },
-        isConversationOpen: @escaping @Sendable (String) -> Bool = { ConversationSyncEngine.shared.isConversationOpen($0) }
+        isConversationOpen: @escaping @Sendable (String) -> Bool = { ConversationSyncEngine.shared.isConversationOpen($0) },
+        fetchChangedPreferences: @escaping @Sendable (_ changedSince: Date?) async throws -> [APIConversationPreferences] = { changedSince in
+            try await PreferenceService.shared.conversationPreferences(changedSince: changedSince)
+        },
+        watermarkStore: ConversationPreferencesWatermarkStore = .standard
     ) {
+        self.watermarkStore = watermarkStore
         self.store = store
         self.categoryStore = categoryStore
         self.currentUserId = currentUserId
         self.fetchConversation = fetchConversation
         self.isConversationOpen = isConversationOpen
+        self.fetchChangedPreferences = fetchChangedPreferences
     }
 
     /// Wire the shared socket manager's broadcasts to the stores.
@@ -142,6 +156,16 @@ public final class ConversationStoreSocketBridge {
             categoryDeleted: socket.categoryDeleted.eraseToAnyPublisher(),
             categoriesReordered: socket.categoriesReordered.eraseToAnyPublisher(),
             didReconnect: socket.didReconnect.eraseToAnyPublisher(),
+            // Le front MONTANT de `isConnected`, sans `dropFirst()`, et c'est
+            // délibéré : le pont s'active APRÈS le plan d'ouverture de session,
+            // donc le socket peut déjà être connecté à l'abonnement. Laisser
+            // tomber la valeur courante rejouerait exactement le défaut qu'on
+            // corrige — plus aucun rattrapage avant le premier accroc réseau.
+            didConnect: socket.$isConnected
+                .removeDuplicates()
+                .filter { $0 }
+                .map { _ in () }
+                .eraseToAnyPublisher(),
             onReadingModePreferenceChanged: onReadingModePreferenceChanged
         )
     }
@@ -165,6 +189,7 @@ public final class ConversationStoreSocketBridge {
         categoryDeleted: AnyPublisher<CategoryDeletedSocketEvent, Never>,
         categoriesReordered: AnyPublisher<CategoriesReorderedSocketEvent, Never>,
         didReconnect: AnyPublisher<Void, Never> = Empty().eraseToAnyPublisher(),
+        didConnect: AnyPublisher<Void, Never> = Empty().eraseToAnyPublisher(),
         onReadingModePreferenceChanged: (@Sendable (_ conversationId: String, _ readingMode: String) -> Void)? = nil
     ) {
         cancellables.removeAll()
@@ -190,7 +215,8 @@ public final class ConversationStoreSocketBridge {
             categoryUpdated: categoryUpdated,
             categoryDeleted: categoryDeleted,
             categoriesReordered: categoriesReordered,
-            didReconnect: didReconnect
+            didReconnect: didReconnect,
+            didConnect: didConnect
         )
         wireConversationEvents(feeds, on: events)
         wireMembershipEvents(feeds, on: events)
@@ -379,21 +405,132 @@ public final class ConversationStoreSocketBridge {
 
     // Les rattrapages réseau ont leur file : un `flushOutbox` ou une
     // hydratation lents ne retiennent aucun événement.
+    //
+    // **Une seule fenêtre, une seule liste** (#20341). Ce que ces gestes
+    // rattrapent est « le socket n'écoutait pas » ; le déclencheur est donc
+    // TOUTE connexion, la PREMIÈRE comprise, et non `didReconnect` seul, qui
+    // n'en est qu'un sous-ensemble strict. La liste des gestes est
+    // déclarée UNE fois (`ConversationWindowCatchUp`) et itérée par les deux
+    // branches : il n'y a plus de place où un geste puisse manquer à l'une.
+    //
+    // Les deux branches ne diffèrent que par leur DÉCLENCHEUR, et la seconde
+    // n'existe que pour le geste qui exige un store peuplé — sa raison est
+    // écrite sur `requiresHydratedStore`, et elle n'est pas de confort : jouer
+    // ce geste trop tôt PERD ses lignes au lieu de les retarder.
+    //
+    // Le filigrane vit le temps d'une activation — un autre compte repart de
+    // zéro.
     private func wireCatchUp(_ feeds: ConversationStoreSocketFeeds, on lane: OrderedEventLane) {
         let store = self.store
         let categoryStore = self.categoryStore
+        let fetchChanged = self.fetchChangedPreferences
+        let watermark = Locked<Date?>(nil)
+        let owner = self.currentUserId
+        let persisted = self.watermarkStore
+        // L'ordre des deux événements n'est contrôlé par personne : au
+        // démarrage à froid la liste vient du cache DISQUE, donc l'hydratation
+        // précède souvent la connexion. Ces deux témoins rendent la couverture
+        // exacte dans les DEUX ordres, chaque geste partant une seule fois.
+        let storeHydrated = Locked<Bool>(false)
+        let socketConnected = Locked<Bool>(false)
 
-        feeds.didReconnect
+        // **Les DEUX sources, fusionnées, et ce n'est pas une ceinture de
+        // sécurité gratuite.** `handleTransportConnected` émet `didReconnect`
+        // et pose `isConnected = true` dans DEUX `Task { @MainActor }`
+        // distincts : un `.connect` re-émis sans `.disconnect` préalable laisse
+        // `isConnected` déjà vrai, donc `removeDuplicates()` mange le front
+        // montant alors que `didReconnect` part. S'en remettre au seul front
+        // perdrait ce cas — c'est-à-dire REGRESSERAIT par rapport à
+        // aujourd'hui. La fusion ne peut, elle, que rattraper plus.
+        //
+        // Le prix est un doublon sur une reconnexion nominale, où les deux
+        // sources parlent. Le `debounce` le coalesce — même motif et même
+        // raison que `OutboxRetryScheduler.startObservingMutationEnqueued`
+        // (« une rafale ne déclenche qu'un seul flush groupé ») : sans lui, une
+        // reconnexion coûterait deux `flushOutbox(force:)` et deux lectures de
+        // catégories.
+        Publishers.Merge(feeds.didConnect, feeds.didReconnect)
+            .debounce(for: .milliseconds(250), scheduler: DispatchQueue.main)
             .relay(through: lane) { _ in
+                socketConnected.mutate { $0 = true }
+                await Self.performCatchUp(
+                    ConversationWindowCatchUp.onConnect(storeHydrated: storeHydrated.read { $0 }),
+                    into: store, categoryStore: categoryStore, fetchingWith: fetchChanged,
+                    watermark: watermark, owner: owner, persistedIn: persisted)
+            }
+            .store(in: &cancellables)
+
+        store.listPublisher()
+            .first { @Sendable conversations in !conversations.isEmpty }
+            .map { @Sendable _ in () }
+            .relay(through: lane) { _ in
+                storeHydrated.mutate { $0 = true }
+                await Self.performCatchUp(
+                    ConversationWindowCatchUp.onFirstHydration(socketConnected: socketConnected.read { $0 }),
+                    into: store, categoryStore: categoryStore, fetchingWith: fetchChanged,
+                    watermark: watermark, owner: owner, persistedIn: persisted)
+            }
+            .store(in: &cancellables)
+    }
+
+    /// Joue les gestes de rattrapage que la branche lui remet, dans l'ordre de
+    /// la liste. **Site UNIQUE** : c'est ce qui rend impossible qu'une branche
+    /// porte un geste que l'autre ignore.
+    nonisolated static func performCatchUp(
+        _ gestures: [ConversationWindowCatchUp],
+        into store: ConversationStore,
+        categoryStore: UserCategoryStore,
+        fetchingWith fetchChanged: @Sendable @concurrent (_ changedSince: Date?) async throws -> [APIConversationPreferences],
+        watermark: Locked<Date?>,
+        owner: @Sendable @concurrent () async -> String?,
+        persistedIn persisted: ConversationPreferencesWatermarkStore
+    ) async {
+        for gesture in gestures {
+            switch gesture {
+            case .outbox:
                 await store.flushOutbox()
+            case .categories:
                 do {
                     try await categoryStore.hydrate()
                 } catch {
                     // Les catégories restent celles du dernier chargement.
                     Logger.socket.error("Category store hydration failed after socket event: \(error.localizedDescription, privacy: .public)")
                 }
+            case .servedPreferences:
+                await catchUpServedPreferences(
+                    into: store, fetchingWith: fetchChanged, watermark: watermark, owner: owner, persistedIn: persisted)
             }
-            .store(in: &cancellables)
+        }
+    }
+
+    nonisolated static func catchUpServedPreferences(
+        into store: ConversationStore,
+        fetchingWith fetchChanged: @Sendable @concurrent (_ changedSince: Date?) async throws -> [APIConversationPreferences],
+        watermark: Locked<Date?>,
+        owner: @Sendable @concurrent () async -> String?,
+        persistedIn persisted: ConversationPreferencesWatermarkStore
+    ) async {
+        let userId = await owner()
+        if let userId, let saved = persisted.load(userId) {
+            watermark.mutate { held in held = [held, saved].compactMap { $0 }.max() }
+        }
+        do {
+            let served = try await fetchChanged(watermark.read { $0 })
+            await store.applyServedPreferences(served)
+            let next = watermark.mutate { current -> Date? in
+                current = ConversationStoreSocketBridge.servedWatermark(after: current, rows: served)
+                return current
+            }
+            if let userId, let next { persisted.save(userId, next) }
+        } catch {
+            // Le filigrane ne bouge pas : la prochaine relecture reprend la fenêtre.
+            Logger.socket.error("Served conversation preferences not caught up: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    /// Le plus récent `updatedAt` SERVI — jamais l'horloge de l'appareil.
+    nonisolated static func servedWatermark(after current: Date?, rows: [APIConversationPreferences]) -> Date? {
+        ([current] + rows.map(\.updatedAt)).compactMap { $0 }.max()
     }
 
     /// Drop all subscriptions (e.g. on logout).

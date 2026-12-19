@@ -31,6 +31,89 @@ final class CallChromeInteractionTests: XCTestCase {
         XCTAssertFalse(CallChromeVisibility.acceptsTouches(isVisible: false, hiddenFor: .infinity))
     }
 
+    func test_acceptsTouches_negativeInterval_refusesInsteadOfProlongingTheGrace() {
+        XCTAssertFalse(CallChromeVisibility.acceptsTouches(isVisible: false, hiddenFor: -1))
+        XCTAssertFalse(CallChromeVisibility.acceptsTouches(isVisible: false, hiddenFor: -.infinity))
+        XCTAssertFalse(CallChromeVisibility.acceptsTouches(isVisible: false, hiddenFor: .nan))
+        XCTAssertFalse(CallChromeVisibility.acceptsTouches(isVisible: false, hiddenFor: -0.05))
+    }
+
+    func test_acceptsTouches_visible_ignoresAnUnreliableInterval() {
+        XCTAssertTrue(CallChromeVisibility.acceptsTouches(isVisible: true, hiddenFor: -0.05))
+        XCTAssertTrue(CallChromeVisibility.acceptsTouches(isVisible: true, hiddenFor: .nan))
+    }
+
+    /// #20726 — la grâce du retrait n'a qu'une source, la loi du kit : le chrome d'appel
+    /// n'y ajoute aucun garde.
+    func test_acceptsTouches_delegatesToTheKitLawWithoutItsOwnGuard() throws {
+        let source = try String(contentsOf: Self.chromeInteractionURL, encoding: .utf8)
+        let start = try XCTUnwrap(source.range(of: "static func acceptsTouches(isVisible: Bool, hiddenFor: TimeInterval) -> Bool {"))
+        let end = try XCTUnwrap(source.range(of: "\n    }", range: start.upperBound..<source.endIndex))
+        let body = source[start.upperBound..<end.lowerBound]
+        XCTAssertFalse(body.contains("hiddenFor >= 0"))
+        XCTAssertFalse(body.contains("guard"))
+        XCTAssertTrue(body.contains("MeeshyGlassPillPresenceRule.acceptsTouches("))
+    }
+
+    private static let chromeInteractionURL = URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent()
+        .deletingLastPathComponent()
+        .deletingLastPathComponent()
+        .deletingLastPathComponent()
+        .appendingPathComponent("Meeshy/Features/Call/Models/CallChromeInteraction.swift")
+
+    // MARK: - #20300 la grâce du fondu se mesure sur une horloge monotone
+
+    func test_fadeGraceAcceptsTouches_visible_returnsTrue() {
+        XCTAssertTrue(CallChromeFadeGrace.shown.acceptsTouches(isVisible: true, now: 42))
+        XCTAssertTrue(CallChromeFadeGrace.hidden(at: 42).acceptsTouches(isVisible: true, now: 1_000))
+    }
+
+    func test_fadeGraceAcceptsTouches_hiddenNow_acceptsDuringTheFade() {
+        let grace = CallChromeFadeGrace.hidden(at: 100)
+        XCTAssertTrue(grace.acceptsTouches(isVisible: false, now: 100))
+        XCTAssertTrue(grace.acceptsTouches(isVisible: false, now: 100 + CallChromeVisibility.fadeDuration / 2))
+    }
+
+    func test_fadeGraceAcceptsTouches_afterTheFade_returnsFalse() {
+        let grace = CallChromeFadeGrace.hidden(at: 100)
+        XCTAssertFalse(grace.acceptsTouches(isVisible: false, now: 100 + CallChromeVisibility.fadeDuration + 0.001))
+    }
+
+    func test_fadeGraceAcceptsTouches_neverHidden_returnsFalseWhenNotVisible() {
+        XCTAssertFalse(CallChromeFadeGrace.shown.acceptsTouches(isVisible: false, now: 0))
+    }
+
+    func test_fadeGraceAcceptsTouches_clockGoesBackwards_neverProlongsTheGrace() {
+        let grace = CallChromeFadeGrace.hidden(at: 100)
+        let rewound = stride(from: 99.999, through: 0, by: -7.5).map { grace.acceptsTouches(isVisible: false, now: $0) }
+        XCTAssertFalse(rewound.contains(true))
+    }
+
+    func test_fadeGraceShown_forgetsTheHiddenInstant() {
+        XCTAssertNil(CallChromeFadeGrace.shown.hiddenAt)
+        XCTAssertEqual(CallChromeFadeGrace.hidden(at: 7).hiddenAt, 7)
+    }
+
+    func test_chromeVisibilityModifier_neverReadsTheWallClock() throws {
+        let source = try String(contentsOf: Self.callControlGlassURL, encoding: .utf8)
+        let start = try XCTUnwrap(source.range(of: "private struct CallChromeVisibilityModifier"))
+        let end = try XCTUnwrap(source.range(of: "struct CallButtonGlassModifier", range: start.upperBound..<source.endIndex))
+        let modifier = source[start.lowerBound..<end.lowerBound]
+        XCTAssertFalse(modifier.contains("Date()"))
+        XCTAssertFalse(modifier.contains("Date?"))
+        XCTAssertFalse(modifier.contains("Date.now"))
+        XCTAssertFalse(modifier.contains("timeIntervalSince"))
+        XCTAssertTrue(modifier.contains("CallMonotonicClock.seconds()"))
+    }
+
+    private static let callControlGlassURL = URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent()
+        .deletingLastPathComponent()
+        .deletingLastPathComponent()
+        .deletingLastPathComponent()
+        .appendingPathComponent("Meeshy/Features/Call/Views/CallControlGlass.swift")
+
     func test_fadeDuration_isAQuarterSecond() {
         XCTAssertEqual(CallChromeVisibility.fadeDuration, 0.25, accuracy: 0.0001)
         XCTAssertEqual(CallChromeVisibility.fadeDurationNanoseconds, 250_000_000)
@@ -59,6 +142,37 @@ final class CallChromeInteractionTests: XCTestCase {
 
     func test_tileTap_chromeVisible_spotlights() {
         XCTAssertEqual(GroupStageTapRule.outcome(isChromeVisible: true), .spotlight)
+    }
+
+    // MARK: - G1.11 · G2.8 — le rangement est un mouvement, pas un fondu sur place
+
+    func test_stow_leavesByItsEdge_onlyWhenHiddenAndMotionIsAllowed() {
+        XCTAssertTrue(CallChromeStow.leavesByItsEdge(isVisible: false, reduceMotion: false))
+        XCTAssertFalse(CallChromeStow.leavesByItsEdge(isVisible: true, reduceMotion: false))
+        XCTAssertFalse(CallChromeStow.leavesByItsEdge(isVisible: false, reduceMotion: true), "Réduire les animations : un fondu, rien ne se déplace")
+    }
+
+    func test_stow_animation_reducedMotionIsAShortFade() {
+        XCTAssertEqual(CallChromeStow.animation(reduceMotion: false), .easeInOut(duration: CallChromeVisibility.fadeDuration))
+        XCTAssertEqual(CallChromeStow.animation(reduceMotion: true), .easeInOut(duration: CallChromeStow.reducedFadeDuration))
+        XCTAssertLessThan(CallChromeStow.reducedFadeDuration, CallChromeVisibility.fadeDuration)
+    }
+
+    /// La sortie est MESURÉE : l'élément part de toute sa hauteur plus sa marge au bord, si bien
+    /// qu'une pilule dépliée (rangées, journal) quitte l'écran aussi entièrement que la pilule nue.
+    func test_stow_headerLeavesUpwards_byItsMeasuredHeightAndTopMargin() {
+        XCTAssertEqual(CallChromeStow.travel(toward: .top, extent: 44, margin: 59), -103)
+    }
+
+    func test_stow_pillLeavesDownwards_byItsMeasuredHeightAndBottomMargin() {
+        XCTAssertEqual(CallChromeStow.travel(toward: .bottom, extent: 68, margin: 46), 114)
+        XCTAssertEqual(CallChromeStow.travel(toward: .bottom, extent: 440, margin: 46), 486, "Le journal ouvert sort lui aussi tout entier")
+    }
+
+    func test_stow_unmeasuredExtent_stillLeavesPastTheMargin() {
+        XCTAssertEqual(CallChromeStow.travel(toward: .bottom, extent: 0, margin: 46), 46)
+        XCTAssertEqual(CallChromeStow.travel(toward: .bottom, extent: -5, margin: 46), 46)
+        XCTAssertEqual(CallChromeStow.travel(toward: .bottom, extent: .nan, margin: 46), 46)
     }
 
     // MARK: - Enfoncement

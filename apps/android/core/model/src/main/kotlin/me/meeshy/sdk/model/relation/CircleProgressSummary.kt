@@ -1,6 +1,7 @@
 package me.meeshy.sdk.model.relation
 
 import me.meeshy.sdk.model.FriendRequest
+import me.meeshy.sdk.model.ServedProfileDecorItem
 
 /**
  * Ce que la ligne d'un lien DIT de sa progression — miroir de `CircleProgressSummary` (`CirclesPresentation.swift`, #13938).
@@ -53,12 +54,16 @@ public sealed interface CircleProgressSummary {
     }
 }
 
-/** La personne d'un lien. `GET /relations` ne sert jamais un nom (RG-07) : l'écran la nomme par ses propres caches. */
+/**
+ * La personne d'un lien. `GET /relations` ne sert jamais un nom (RG-07) : l'écran la nomme par ses propres caches,
+ * qui portent aussi le contour d'avatar qu'elle a équipé ([ring], `null` sans contour) — iso `row.person?.ring` (iOS).
+ */
 public data class CirclePerson(
     val id: String,
     val name: String,
     val username: String? = null,
     val avatarUrl: String? = null,
+    val ring: ServedProfileDecorItem? = null,
 )
 
 /** Une section de « Mes cercles » : un niveau et ses lignes, triées par nom. */
@@ -107,6 +112,7 @@ public object CirclesLayout {
 public enum class CirclePersonSetting(public val opensAt: RelationLevel) {
     BLOCK_BRING(RelationLevel.FRIEND),
     TALKIE(RelationLevel.CLOSE),
+    TOGETHER(RelationLevel.CLOSE),
     LISTENING(RelationLevel.CLOSE),
     LIVE_LOCATION(RelationLevel.BLOOD),
     ;
@@ -116,13 +122,25 @@ public enum class CirclePersonSetting(public val opensAt: RelationLevel) {
         get() = when (this) {
             BLOCK_BRING -> RelationReceptionSetting.BRING
             TALKIE -> RelationReceptionSetting.TALKIE
+            TOGETHER -> RelationReceptionSetting.TOGETHER
             LISTENING, LIVE_LOCATION -> null
+        }
+
+    /**
+     * L'interrupteur que ce réglage pose, quand son lot est livré (iso `CirclePersonSetting.personSwitch`, iOS) ; `null`
+     * ⇒ montré désactivé derrière son drapeau.
+     */
+    public val personSwitch: RelationPersonSwitch?
+        get() = when (this) {
+            LISTENING -> RelationPersonSwitch.Share(RelationShareGrant.LISTENING_CATEGORY)
+            LIVE_LOCATION -> null
+            BLOCK_BRING, TALKIE, TOGETHER -> reception?.let { RelationPersonSwitch.Reception(it) }
         }
 
     public companion object {
         public fun offered(level: RelationLevel): List<CirclePersonSetting> = entries.filter { level >= it.opensAt }
 
-        /** Les blocages de réception ouverts à ce niveau d'outils (#16643) : le Bring dès Ami, le talkie dès Proche. */
+        /** Les blocages de réception ouverts à ce niveau d'outils (#16643) : le Bring dès Ami, le talkie et « ensemble » dès Proche. */
         public fun receptionAt(level: RelationLevel): List<RelationReceptionSetting> = offered(level).mapNotNull { it.reception }
     }
 }

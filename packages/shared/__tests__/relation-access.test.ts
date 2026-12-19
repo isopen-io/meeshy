@@ -123,6 +123,20 @@ describe('resolveRelationAccess — la matrice niveau -> feature', () => {
     ['location.temporary', 'FRIEND'],
     ['location.history', 'BLOOD'],
     ['location.proximity', 'BLOOD'],
+    ['device.battery', 'CLOSE'],
+    ['device.battery.pull', 'BLOOD'],
+    ['device.unreachable', 'CLOSE'],
+    ['safety.inactivity', 'BLOOD'],
+    ['device.call', 'BLOOD'],
+    ['device.localTime', 'FRIEND'],
+    ['health.fall', 'BLOOD'],
+    ['device.sleep', 'CLOSE'],
+    ['device.motion', 'BLOOD'],
+    ['health.unwell', 'BLOOD'],
+    ['health.activity', 'BLOOD'],
+    ['presence.callAvailability', 'FRIEND'],
+    ['safety.sos', 'BLOOD'],
+    ['safety.sos.escalation', 'CLOSE'],
   ];
 
   it.each(EXPECTED_MINIMUM)('%s s\'ouvre exactement à partir de %s (consentement donné)', (feature, minimum) => {

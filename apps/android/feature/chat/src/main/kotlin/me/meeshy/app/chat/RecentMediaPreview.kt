@@ -3,7 +3,7 @@ package me.meeshy.app.chat
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,34 +13,38 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AddCircle
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import coil.compose.AsyncImage
 import me.meeshy.feature.chat.R
+import me.meeshy.ui.component.fullscreen.FullscreenPlayPauseButton
+import me.meeshy.ui.component.kit.MeeshyGlass
+import me.meeshy.ui.component.kit.MeeshyLabeledAction
+import me.meeshy.ui.component.kit.MeeshyLabeledActionSize
 import me.meeshy.ui.component.video.ReelVideoSurface
+import me.meeshy.ui.theme.MeeshyMediaChromeColors
 import me.meeshy.ui.theme.MeeshyRadius
 import me.meeshy.ui.theme.MeeshySpacing
-import me.meeshy.ui.theme.MeeshyTheme
 
 private val PREVIEW_MAX_HEIGHT = 360.dp
 
@@ -48,7 +52,9 @@ private val PREVIEW_MAX_HEIGHT = 360.dp
  * Long-press quick look of a recent-media cell, with its three actions — port of iOS
  * `RecentMediaPreview` + the cell's context menu (Ajouter / Sélectionner / Éditer).
  * A photo renders full quality; a video shows its poster then plays looping WITH
- * sound. Éditer only appears when the host wired an editor flow ([canEdit]).
+ * sound, whole in its frame like its poster; a tap pauses it and the centre button resumes it.
+ * The actions sit on one glass surface of the kit; Éditer only appears when the host wired an
+ * editor flow ([canEdit]).
  */
 @Composable
 internal fun RecentMediaPreviewDialog(
@@ -64,6 +70,8 @@ internal fun RecentMediaPreviewDialog(
     onDismiss: () -> Unit,
 ) {
     val ratio = if (item.width > 0 && item.height > 0) item.width.toFloat() / item.height else 1f
+    var paused by remember(item.uri) { mutableStateOf(false) }
+    val togglePause = Modifier.pointerInput(item.uri) { detectTapGestures { paused = !paused } }
     Dialog(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -75,7 +83,8 @@ internal fun RecentMediaPreviewDialog(
                     .heightIn(max = PREVIEW_MAX_HEIGHT)
                     .aspectRatio(ratio.coerceIn(0.4f, 2.5f))
                     .clip(RoundedCornerShape(MeeshyRadius.md))
-                    .background(Color.Black.copy(alpha = 0.05f)),
+                    .background(MeeshyMediaChromeColors.MediaBackdrop.copy(alpha = 0.05f))
+                    .then(if (item.isVideo) togglePause else Modifier),
             ) {
                 if (item.isVideo) {
                     PreviewPoster(poster)
@@ -84,6 +93,15 @@ internal fun RecentMediaPreviewDialog(
                         isActive = true,
                         modifier = Modifier.fillMaxSize(),
                         muted = false,
+                        paused = paused,
+                        fit = true,
+                        onAudioFocusLost = { paused = true },
+                    )
+                    FullscreenPlayPauseButton(
+                        isPlaying = !paused,
+                        visible = paused,
+                        onToggle = { paused = !paused },
+                        modifier = Modifier.align(Alignment.Center),
                     )
                 } else {
                     AsyncImage(
@@ -94,23 +112,38 @@ internal fun RecentMediaPreviewDialog(
                     )
                 }
             }
-            Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(MeeshyRadius.pill))
-                    .background(MeeshyTheme.tokens.backgroundPrimary)
-                    .padding(horizontal = MeeshySpacing.sm, vertical = MeeshySpacing.xs),
-                horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xs),
-            ) {
-                PreviewAction(Icons.Filled.AddCircle, stringResource(R.string.composer_recent_add), accentColor, !isAttached, onAdd)
-                PreviewAction(
-                    Icons.Filled.CheckCircle,
-                    stringResource(R.string.composer_recent_select),
-                    if (isSelected) accentColor else MeeshyTheme.tokens.textSecondary,
-                    !isAttached,
-                    onToggleSelect,
-                )
-                if (canEdit) {
-                    PreviewAction(Icons.Filled.Edit, stringResource(R.string.composer_recent_edit), accentColor, true, onEdit)
+            MeeshyGlass {
+                Row(
+                    modifier = Modifier.padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.sm),
+                    horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.md),
+                ) {
+                    MeeshyLabeledAction(
+                        title = stringResource(R.string.composer_recent_add),
+                        icon = Icons.Filled.AddCircle,
+                        onClick = onAdd,
+                        size = MeeshyLabeledActionSize.S56,
+                        enabled = !isAttached,
+                        tint = accentColor,
+                    )
+                    MeeshyLabeledAction(
+                        title = stringResource(R.string.composer_recent_select),
+                        icon = Icons.Filled.CheckCircle,
+                        onClick = onToggleSelect,
+                        modifier = Modifier.semantics { selected = isSelected },
+                        size = MeeshyLabeledActionSize.S56,
+                        isFeatured = isSelected,
+                        enabled = !isAttached,
+                        tint = accentColor,
+                    )
+                    if (canEdit) {
+                        MeeshyLabeledAction(
+                            title = stringResource(R.string.composer_recent_edit),
+                            icon = Icons.Filled.Edit,
+                            onClick = onEdit,
+                            size = MeeshyLabeledActionSize.S56,
+                            tint = accentColor,
+                        )
+                    }
                 }
             }
         }
@@ -126,25 +159,4 @@ private fun PreviewPoster(poster: Bitmap?) {
         contentScale = ContentScale.Fit,
         modifier = Modifier.fillMaxSize(),
     )
-}
-
-@Composable
-private fun PreviewAction(icon: ImageVector, label: String, tint: Color, enabled: Boolean, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .clip(RoundedCornerShape(MeeshyRadius.pill))
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .heightIn(min = 48.dp)
-            .padding(horizontal = MeeshySpacing.md),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xs),
-    ) {
-        Icon(icon, contentDescription = null, tint = if (enabled) tint else tint.copy(alpha = 0.4f), modifier = Modifier.size(20.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold,
-            color = if (enabled) MeeshyTheme.tokens.textPrimary else MeeshyTheme.tokens.textSecondary,
-        )
-    }
 }

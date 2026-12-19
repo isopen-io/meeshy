@@ -2,8 +2,10 @@ import { parseConversationNotice, type ConversationNotice } from '@meeshy/shared
 import { conversationPreviewString } from '@meeshy/shared/utils/conversation-preview-strings';
 import { parseJoinNotice } from '@meeshy/shared/utils/join-notice';
 import { arrivalsNoticeText, parseArrivalsNotice, type ArrivalsNoticeMetadata } from '@meeshy/shared/utils/arrivals-notice';
+import { callActionNoticeText, parseCallActionNotice, type CallActionNoticeMetadata } from '@meeshy/shared/utils/call-action-notice';
 import { captureNoticeText, parseCaptureNotice, type CaptureNoticeMetadata } from '@meeshy/shared/utils/capture-notice';
 import { editedByThirdParty } from '@meeshy/shared/utils/message-edit-attribution';
+import { quotableNoticeKind } from '@meeshy/shared/utils/quotable-notice';
 
 import type { Message } from '@/lib/api/types';
 import { translate } from '@/lib/i18n-catalog';
@@ -54,6 +56,16 @@ export function isSystemMessage(message: Pick<Message, 'messageType' | 'messageS
 }
 
 /**
+ * LA SURFACE DE GESTES DU MESSAGE (#17441) — appui long, menu et glissé. Une
+ * prise de parole la prend ; une rangée système n'y entre que si elle est un
+ * avis CITABLE (appel, arrivée, départ annoncé, `quotableNoticeKind`) : le
+ * menu ne lui offre alors que « Répondre », la loi décidant du reste.
+ */
+export function takesMessageGestures(message: Pick<Message, 'messageType' | 'messageSource'> & Partial<Pick<Message, 'metadata'>>): boolean {
+  return !isSystemMessage(message) || quotableNoticeKind(message) !== null;
+}
+
+/**
  * Ce qu'une rangée système RENDRAIT — sans dire COMMENT (chaque peau dessine
  * sa propre géographie, `SystemNotice`). `deleted`/`burned` restent au
  * domicile de `protectionOf` (D-23) : cette loi ne les redit pas.
@@ -75,6 +87,8 @@ export type SystemRow =
   | { readonly kind: 'arrivals'; readonly notice: ArrivalsNoticeMetadata }
   /** La capture d'un contenu qui disparaît (#9617) — l'heure d'ENVOI se dit dans le fuseau du lecteur. */
   | { readonly kind: 'capture'; readonly notice: CaptureNoticeMetadata }
+  /** Ce qui s'est fait pendant un appel (#24124) — capture, enregistrement, partage d'écran. */
+  | { readonly kind: 'callAction'; readonly notice: CallActionNoticeMetadata }
   | { readonly kind: 'notice'; readonly text: string };
 
 /**
@@ -129,6 +143,9 @@ export function systemRowOf(message: Pick<Message, 'messageType' | 'messageSourc
   const capture = parseCaptureNotice(metadata);
   if (capture !== null) return { kind: 'capture', notice: capture };
 
+  const callAction = parseCallActionNotice(metadata);
+  if (callAction !== null) return { kind: 'callAction', notice: callAction };
+
   if (message.content !== '') return { kind: 'notice', text: message.content };
   return null;
 }
@@ -152,6 +169,8 @@ export function systemRowText(row: SystemRow, language: string = currentInterfac
       return arrivalsNoticeText(row.notice, language);
     case 'capture':
       return captureNoticeText(row.notice, { language, timeZone });
+    case 'callAction':
+      return callActionNoticeText(row.notice, language);
   }
 }
 

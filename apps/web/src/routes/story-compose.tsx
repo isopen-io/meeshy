@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { CAPTURED_VIDEO_MAX_MS } from '@meeshy/shared/types/capture-limits';
 import { STORY_LIMITS, storyTextLength } from '@meeshy/shared/utils/story-limits';
 import { playPattern } from '@/lib/view/haptics';
 import { useStore } from 'zustand';
@@ -21,6 +22,7 @@ import { useOnline } from '@/lib/net/online';
 import { storyReturn } from '@/lib/onboarding/story-return';
 import { audienceLabelKey, defaultAudienceOf, seededAudience, servedAudience, shownAudience, type ChoosableAudience } from '@/lib/stories/publication-audience';
 import { studioPublishRefusal, type PublicationKind, type StudioOrigin } from '@/lib/stories/publication-kind';
+import { communityPostsQueryKey } from '@/lib/api/communities';
 import { layoutIsServed, type PublishChoice } from '@/lib/stories/publication-layout';
 import { composeStoryCanvas } from '@/lib/stories/story-document';
 import { isStudioPageEmpty, type StudioDoor } from '@/lib/stories/studio-page';
@@ -42,6 +44,7 @@ import {
   withSelected,
   withSoundPlane,
   withAnimated,
+  withBackgroundFrame,
   withStatic,
   withAudience,
   withCommentsDisabled,
@@ -67,7 +70,7 @@ import { studioDraftStore, type StudioDraftStore } from '@/lib/stories/studio-dr
 import { studioOutbox, type StudioOutbox } from '@/lib/stories/studio-outbox';
 import { settlePages, studioPublishPlan } from '@/lib/stories/studio-publish';
 import { publishStudioPlan } from '@/lib/stories/studio-publish-flow';
-import { armedPublishChoice, companionReelOffered, publishChoiceTitleKey, publishedKinds, toggledPublishChoice } from '@/lib/stories/publish-also-as-reel';
+import { armedPublishChoice, companionReelOffered, publishedKinds, toggledPublishChoice } from '@/lib/stories/publish-also-as-reel';
 import { useStudioReelOffer } from '@/routes/story-compose-reel-offer';
 import type { StudioCompositeDeps } from '@/lib/stories/studio-composite-plan';
 import type { FilterThumbnailRenderer } from '@/lib/stories/studio-filter-thumbnails';
@@ -86,7 +89,8 @@ import { PublishSplitButton } from '@/components/publish-split-button';
 import { href, navigate } from '@/routes/route-table';
 import { StudioShell } from '@/routes/story-compose-shell';
 import { AudienceChip } from '@/routes/story-compose-audience';
-import { publicationRefusalText, studioAssetsShown, StudioFooterMessage, studioFooterSpeaks, StudioPageAssets, type StudioPlaceRefusalNotice, type StudioPublishFailureNotice } from '@/routes/story-compose-footer';
+import { publicationRefusalText, studioAssetsShown, StudioFooterMessage, studioFooterSpeaks, StudioPageAssets, studioPublishLabel, StudioRetouchDoneRow, type StudioPlaceRefusalNotice, type StudioPublishFailureNotice } from '@/routes/story-compose-footer';
+import { StudioAddPanel } from '@/routes/story-compose-add';
 import { FrameMark, StudioAnimatedToggle, StudioMoreMenu, StudioPostTextButton, StudioTile, type StudioMenuItem } from '@/routes/story-compose-chrome';
 import { StudioRefusal } from '@/routes/story-compose-parts';
 import { StudioLeadingRail } from '@/routes/story-compose-rail';
@@ -100,6 +104,7 @@ import { useStudioBackgroundSound } from '@/routes/use-studio-background-sound';
 import { useStudioCompositeHash } from '@/routes/use-studio-composite-hash';
 import { useStudioTextBox } from '@/routes/use-studio-text-box';
 import { RETOUCH_DRAFTS, useStudioRetouchFinish, type StudioRetouch } from '@/routes/use-studio-retouch';
+import { useEntityImagePlacement } from '@/routes/use-entity-image-placement';
 import { EDIT_DRAFTS, studioEditSaver, type StudioEdit } from '@/routes/use-studio-edit';
 import type { StudioSeededPiece } from '@/lib/stories/studio-retouch-finish';
 import { useStudioObjects } from '@/routes/use-studio-objects';
@@ -226,6 +231,7 @@ export default function StoryComposeScreen({
   initialKind = 'STORY',
   requestedAudience = null,
   origin = null,
+  communityId = null,
   retouch,
   edit,
 }: {
@@ -233,6 +239,8 @@ export default function StoryComposeScreen({
   readonly initialKind?: PublicationKind;
   readonly requestedAudience?: ChoosableAudience | null;
   readonly origin?: StudioOrigin | null;
+  /** PUBLIER DANS UNE COMMUNAUTÉ (#21454) — `?community=<id>`, voir `communityPublicationFields`. */
+  readonly communityId?: string | null;
   /** LA RETOUCHE d'une image du fil (#8416) — voir `StudioRetouch`. */
   readonly retouch?: StudioRetouch;
   /** MODIFIER UNE PUBLICATION (#9317) — voir `StudioEdit`. */
@@ -260,6 +268,7 @@ export default function StoryComposeScreen({
       initialKind={initialKind}
       requestedAudience={requestedAudience}
       origin={origin}
+      communityId={communityId}
     />
   );
 }
@@ -270,6 +279,7 @@ function StoryStudio({
   initialKind,
   requestedAudience,
   origin,
+  communityId = null,
   retouch,
   edit: reopened,
 }: {
@@ -278,6 +288,7 @@ function StoryStudio({
   readonly initialKind: PublicationKind;
   readonly requestedAudience: ChoosableAudience | null;
   readonly origin: StudioOrigin | null;
+  readonly communityId?: string | null;
   readonly retouch?: StudioRetouch;
   readonly edit?: StudioEdit;
 }) {
@@ -294,6 +305,8 @@ function StoryStudio({
     // `publication-audience.ts` § `seededAudience`) — relue UNE FOIS, à
     // l'ouverture, jamais à une bascule de format (`ComposerMoodSurface.swift:662-703`).
     const memoryVisibility = viewerId === null ? null : deps.drafts.lastAudience(viewerId);
+    // Ouvert DANS une communauté (#21454), le studio part sur son audience : ni le brouillon ni la mémoire ne l'élargissent en silence.
+    if (communityId !== null) return { ...seeded, visibility: 'COMMUNITY' };
     return { ...seeded, visibility: seededAudience({ draftVisibility: seeded.visibility, requestedVisibility: requestedAudience, memoryVisibility }) };
   });
   /** LA FEUILLE D'AUDIENCE (#7683) — fermée par défaut, comme les
@@ -328,6 +341,9 @@ function StoryStudio({
   const [backgroundEdit, setBackgroundEdit] = useState<StudioBackgroundEdit | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [postTextOpen, setPostTextOpen] = useState(false);
+  /** Le panneau de la porte « Ajouter » (#23033), et la caméra qu'il ouvre : sa prise se POSE au lieu de remplacer le fond. */
+  const [addOpen, setAddOpen] = useState(false);
+  const cameraAdds = useRef(false);
   /** La prise de la caméra de la barre (#9123) — rendue telle quelle si l'auteur n'y touche pas. */
   const takenRef = useRef<File | null>(null);
   /** Les pièces du message posées en scènes (#9126) — et la page de chacune. */
@@ -357,7 +373,7 @@ function StoryStudio({
   const purgedRef = useRef(false);
   const latestDraft = useRef(draft);
   latestDraft.current = draft;
-  const { pendingRef, startUpload, forgetUpload, retry } = useStudioUploads({ pages: draft.pages, page, upload: deps.upload, setDraft, paused: retouching });
+  const { pendingRef, startUpload, forgetUpload, retry, resendSwept } = useStudioUploads({ pages: draft.pages, page, upload: deps.upload, setDraft, paused: retouching });
   /** L'HISTORIQUE (#8413, `studio-history.ts`) — une ref : chaque geste
    * l'écrit dans l'updater qui change le brouillon, et le rendu que ce
    * changement provoque le relit (tuiles Annuler / Rétablir). */
@@ -385,6 +401,7 @@ function StoryStudio({
   }, []);
   /** La page COURANTE, écrite par une plaque à la demande (#8518). */
   const editPage = useCallback<StudioPageEdit>((change, key) => edit((current) => withPage(current, current.currentPage, change), key), [edit]);
+  const placement = useEntityImagePlacement({ format: retouch?.format, page, editPage });
 
   useEffect(() => {
     if (viewerId !== null && !purgedRef.current) deps.drafts.set(viewerId, studioSnapshotOf(draft, language, kind));
@@ -398,7 +415,7 @@ function StoryStudio({
     [],
   );
 
-  const { place, importMedia } = studioPlacer({
+  const { place, importMedia, add } = studioPlacer({
     latest: latestDraft,
     edit,
     setDraft,
@@ -427,6 +444,8 @@ function StoryStudio({
     }
     if (retouch !== undefined) {
       if (retouch.file !== null) place('visual', retouch.file);
+      // Une image d'identité REMPLIT son cadre (#17256) : un visage, pas des bandes.
+      if (retouch.format !== undefined) setDraft((current) => withBackgroundFrame(current, { ...DEFAULT_FRAME, fitMode: 'fill' }));
       return;
     }
     // Une modification (#9317) ne consomme pas la pièce déposée pour une création.
@@ -559,7 +578,7 @@ function StoryStudio({
    * entier (format et disposition) : un échec ou une intention armée hors
    * ligne repart avec les deux.
    */
-  async function publish(chosen: PublishChoice = choice, promoted: boolean = reelOffer.promoted) {
+  async function publish(chosen: PublishChoice = choice, promoted: boolean = reelOffer.promoted, resent = false): Promise<void> {
     if (!canPublishStudioDraft(draft) || publishing) return;
     if (studioPublishRefusal(draft, chosen.kind) !== null) return;
     setChoice(chosen);
@@ -574,7 +593,7 @@ function StoryStudio({
     // Une CRÉATION se retire jusqu'à son issue, montées comprises (#10316).
     const cancelSignal = reopened === undefined ? pending.begin() : null;
 
-    const settledByPage = await settlePages(draft.pages, (pageId, door) => pendingRef.current[uploadKey(pageId, door)] ?? null);
+    const settledByPage = await settlePages(latestDraft.current.pages, (pageId, door) => pendingRef.current[uploadKey(pageId, door)] ?? null);
     if (reopened !== undefined) {
       const save = studioEditSaver({ edit: reopened, api: deps.api, language, latest: latestDraft, sendRef, setPublishing, setPublishFailure, setPublishProgress, dropPublished: (ids) => dropPublishedPages(ids, reopened.origin.kind) });
       return save(settledByPage);
@@ -602,6 +621,7 @@ function StoryStudio({
       promotedFromPost: promoted || reelAuto.autoArmed,
       alsoAsReel: armedPublishChoice(chosen, companionReelOffered({ draft: current, editing: false })).alsoAsReel === true,
       commentsDisabled: current.commentsDisabled === true,
+      communityId,
       signal: send.signal,
       requestSignal: cancelSignal,
       keyring: pending.keyring,
@@ -613,6 +633,8 @@ function StoryStudio({
 
     pending.settle(cancelSignal);
     if (cancelSignal.aborted) return;
+    // Un média balayé par la passerelle (#13422) remonte depuis l'appareil, et la publication repart UNE fois.
+    if (outcome.kind === 'failed' && !resent && resendSwept(latestDraft, outcome.sweptMediaIds ?? [])) return publish(chosen, promoted, true);
     if (outcome.kind !== 'published') {
       setPublishProgress(null);
       setPublishing(false);
@@ -644,12 +666,18 @@ function StoryStudio({
         navigate(href('onboarding', undefined, { story: firstPostId }), true);
         return;
       }
-      navigate(href('stories'), false);
+      navigate(href('stories'), true);
       return;
     }
     // Le rafraîchissement du fil ne retient pas la navigation, et son
     // annulation (le cache vidé en route) n'est pas un échec de publication.
     void refreshFeedAction().catch(() => undefined);
+    if (communityId !== null) {
+      // Publiée DANS la communauté (#21454) : l'auteur la retrouve dans son onglet Publications.
+      void appQueryClient.invalidateQueries({ queryKey: communityPostsQueryKey(communityId) }).catch(() => undefined);
+      if (!send.signal.aborted) navigate(href('community', { community: communityId }), true);
+      return;
+    }
     if (!send.signal.aborted) navigate(href('feed'), true);
   }
 
@@ -667,6 +695,7 @@ function StoryStudio({
   }, [online, pending.awaitingNetwork]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** LE DOCUMENT D'APERÇU (`studio-preview.ts`) — ce qui partira, adressé en local. */
+  const writtenText = useMemo(() => page.texts.map((layer) => layer.text).join('\n'), [page.texts]);
   const previewDocument = useMemo(() => studioPreviewDocument(page), [page.texts, page.background, page.overlay, page.sound, page.duration]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** La saisie se DESSINE par le résolveur du player (`resolveSceneText`) :
@@ -701,16 +730,7 @@ function StoryStudio({
    * s'applique aux trois formats identiquement ; sans choix, chacun a son
    * propre défaut serveur. */
   const audienceOf = (candidate: PublicationKind) => draft.visibility ?? defaultAudienceOf(candidate);
-  const publishLabel = publishing
-    ? publishProgress !== null && publishProgress.total > 1
-      ? translate(lang, 'story.studio.publishing.progress', {
-          current: String(Math.min(publishProgress.published + 1, publishProgress.total)),
-          total: String(publishProgress.total),
-        })
-      : translate(lang, reopened !== undefined ? 'story.studio.edit.saving' : 'story.studio.publishing')
-    : pending.awaitingNetwork
-      ? translate(lang, 'story.studio.publish.waiting')
-      : translate(lang, reopened !== undefined ? 'story.studio.edit.save' : publishChoiceTitleKey(armed));
+  const publishLabel = studioPublishLabel({ lang, publishing, progress: publishProgress, awaitingNetwork: pending.awaitingNetwork, editing: reopened !== undefined, armed });
 
   const objectName = (id: string): string =>
     id === 'overlay'
@@ -783,6 +803,7 @@ function StoryStudio({
     kind,
     frame,
     retouching,
+    formatLocked: retouch?.format !== undefined,
     timelineOpen,
     locked: publishing,
     edit,
@@ -796,12 +817,15 @@ function StoryStudio({
     kind,
     scene: { pageBlank: isStudioPageEmpty(page), toolOpen: tool !== null, timelineOpen, retouching: retouching && retouch.file !== null, locked: publishing },
     armsOnOpen: retouch !== undefined && retouch.file === null,
+    ...(retouching ? { maxFilmMs: CAPTURED_VIDEO_MAX_MS } : {}),
     onTake: (file) => {
       takenRef.current = file;
-      place('visual', file);
+      if (cameraAdds.current) (setAddOpen(false), add([file]));
+      else place('visual', file);
     },
     ...(cameraEngine !== undefined ? { engine: cameraEngine } : {}),
   });
+  const cameraToAdd = () => ((cameraAdds.current = true), quick.retake());
   const animatedToggle = <StudioAnimatedToggle lang={lang} active={animated} onToggle={toggleAnimated} disabled={publishing} />;
   /** La tuile Cadre : les outils du fond, le Cadre déjà déplié (#8849). */
   const openFrame = () => {
@@ -833,7 +857,7 @@ function StoryStudio({
         setEditingId(null);
         backgroundTools.enter(null);
       },
-      onRetake: quick.retake,
+      onRetake: () => ((cameraAdds.current = false), quick.retake()),
       onForward: () => {
         forgetUpload(page.id, 'visual');
         edit(withBackgroundForward);
@@ -914,7 +938,7 @@ function StoryStudio({
             {animatedToggle}
           </div>
         ) : (
-          <StudioLeadingRail lang={lang} locked={publishing} onPlace={place} onAddText={addTextAndWrite} sound={!retouching} hidden={!chrome.leadingRail} {...(retouching ? {} : { onImport: importMedia, onCamera: quick.retake })}>
+          <StudioLeadingRail lang={lang} locked={publishing} onPlace={place} onAddText={addTextAndWrite} sound={!retouching} hidden={!chrome.leadingRail} {...(retouching ? {} : { add: { open: addOpen && !publishing, onToggle: () => setAddOpen((open) => !open), onCamera: cameraToAdd } })}>
             {/* L'ÉCLAIR puis le CADRE, après les portes (#8713). */}
             {retouching ? null : animatedToggle}
             {page.background !== null ? (
@@ -931,7 +955,10 @@ function StoryStudio({
           lang={lang}
           stageRef={stageRef}
           capture={quick.capture}
+          {...(retouch?.format !== undefined ? { format: retouch.format } : {})}
+          placement={placement}
           pageId={page.id}
+          writtenText={writtenText}
           locked={publishing}
           preview={{ document: previewDocument, carrier: PREVIEW_CARRIER, preferredLanguages: reader.languages, onContentReady: remeasureText, onClock: setClock }}
           sound={{ src: soundSrc, muted: soundMuted, audioRef: soundAudioRef, onToggle: () => setSoundMuted((current) => !current) }}
@@ -1054,22 +1081,10 @@ function StoryStudio({
           </div>
         ) : null}
         {retouching ? (
-          <div data-story-socle-row className={`flex items-center justify-end gap-2.5 pb-3 ${chrome.socleRow ? '' : 'hidden'}`}>
-            {retouchFailed ? (
-              <p role="alert" className="flex-1 text-caption" style={{ color: 'var(--color-error)' }}>
-                {translate(lang, 'story.studio.retouch.failed')}
-              </p>
-            ) : null}
-            <button
-              type="button"
-              data-story-retouch-done
-              disabled={finishing}
-              onClick={() => void finishRetouch()}
-              className="h-12 rounded-full px-6 text-body font-bold focus-visible:outline-2 focus-visible:outline-offset-2"
-              style={{ backgroundColor: 'var(--color-ios-brand)', color: '#fff', outlineColor: 'var(--color-ios-brand)', opacity: finishing ? 0.6 : 1 }}
-            >
-              {translate(lang, finishing ? 'story.studio.retouch.exporting' : 'story.studio.retouch.done')}
-            </button>
+          <StudioRetouchDoneRow lang={lang} shown={chrome.socleRow} failed={retouchFailed} finishing={finishing} onDone={() => void finishRetouch()} />
+        ) : addOpen && !publishing ? (
+          <div className="pb-3">
+            <StudioAddPanel lang={lang} onAdd={add} onCamera={cameraToAdd} onClose={() => setAddOpen(false)} />
           </div>
         ) : postTextOpen && kind === 'POST' ? (
           <div className="pb-3">

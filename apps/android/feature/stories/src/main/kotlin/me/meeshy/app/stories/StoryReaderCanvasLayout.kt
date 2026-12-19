@@ -39,9 +39,11 @@ internal data class StoryReaderCardState(
 
 /**
  * La carte 9:16 du lecteur : coins arrondis (22) et ombre (rayon 20, décalage 8, 0,4) au repos, recadrage animé vers le
- * plein bord quand le chrome s'efface, flou de lecture sous les commentaires. La scène (et ses textes, dont la taille
- * dérive de la LARGEUR de la carte) est posée DANS la carte ; le sol et le fond restent autour. Le ressort de la carte
- * est celui du cadrage ; sous « Réduire les animations » elle se pose sans mouvement.
+ * cadre AJUSTÉ au viewport quand le chrome s'efface (appui long comme plein écran : la scène tient entière, jamais
+ * couverte, #21966), flou de lecture sous les commentaires. Le solveur travaille en pixels : il reçoit la densité.
+ * La scène (et ses textes, dont la taille dérive de la LARGEUR de la carte) est posée DANS la carte ; le sol et le fond
+ * restent autour. Le ressort de la carte est celui du cadrage ; sous « Réduire les animations » elle se pose sans
+ * mouvement.
  */
 @Composable
 internal fun StoryReaderSceneCard(
@@ -62,6 +64,7 @@ internal fun StoryReaderSceneCard(
             viewportWidth = viewportW,
             viewportHeight = viewportH,
             topInset = statusBarTopPx,
+            density = density.density,
             isFullscreenSession = state.isFullscreenSession,
             chromeVisible = state.chromeVisible,
             composerReserve = reserve,

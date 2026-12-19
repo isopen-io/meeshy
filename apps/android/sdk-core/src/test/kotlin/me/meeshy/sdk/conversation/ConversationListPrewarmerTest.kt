@@ -27,6 +27,21 @@ class ConversationListPrewarmerTest {
     }
 
     @Test
+    fun `le cache de la liste est lu en memoire avant la synchro, pour la premiere image de la liste (#22174)`() = runTest {
+        val accounts = MutableStateFlow<String?>("alice")
+        val order = mutableListOf<String>()
+        val job = ConversationListPrewarmer(
+            sync = { order += "sync"; true },
+            scope = this,
+            warm = { order += "warm" },
+        ).start(accounts)
+        runCurrent()
+
+        assertThat(order).containsExactly("warm", "sync").inOrder()
+        job.cancel()
+    }
+
+    @Test
     fun `un changement de compte annule le prechauffage en cours`() = runTest {
         val accounts = MutableStateFlow<String?>("alice")
         val gate = CompletableDeferred<Unit>()

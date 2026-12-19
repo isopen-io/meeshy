@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="friend_suggestion_reason_close_circle_chain">Close to your close circle</string>
+    <string name="friend_suggestion_languages_a11y">Languages: %1$s</string>
+    <string name="friend_suggestion_country_a11y">Country: %1$s</string>
+</resources>

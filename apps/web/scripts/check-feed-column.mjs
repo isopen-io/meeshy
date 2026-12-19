@@ -44,6 +44,8 @@ import { join } from 'node:path';
 
 import { launchChromium } from './lib/browser.mjs';
 import { startDistServer } from './lib/gate-server.mjs';
+import { auRepos } from './lib/reach-at-rest.mjs';
+import { topBandSettled } from './lib/screen-top.mjs';
 import { writeOnStage } from './lib/stage-typing.mjs';
 
 /** Les deux cotes de `src/lib/view/reading-column.ts`, relues ici comme
@@ -82,8 +84,9 @@ const capture = async (page, name) => {
 
 /** La boîte d'un élément, plus « son centre est-il ATTEIGNABLE » — un contrôle
  * couvert par une couche est un contrôle absent. */
-const boxOf = (page, selector) =>
-  page.evaluate((sel) => {
+const boxOf = async (page, selector) => {
+  await auRepos(page);
+  return page.evaluate((sel) => {
     const el = document.querySelector(sel);
     if (el === null) return null;
     const r = el.getBoundingClientRect();
@@ -97,37 +100,9 @@ const boxOf = (page, selector) =>
       atteint: hit !== null && (hit === el || el.contains(hit)),
     };
   }, selector);
+};
 
 const near = (a, b, tolerance = 1.5) => Math.abs(a - b) <= tolerance;
-
-/**
- * LE BANDEAU DU HAUT EST ASSIS (#9536) — la bannière du joueur entre dans le
- * bandeau fixe APRÈS le premier rendu du fil (chunk paresseux, progression du
- * jeu), et la coquille ne réserve sa hauteur (`--top-band`) qu'au rappel du
- * `ResizeObserver` qui suit. Entre les deux, une mesure synchrone
- * (`elementFromPoint` force la mise en page) voit la bannière posée SUR
- * l'en-tête : la porte de création « inatteignable » à un tirage sur quelques
- * runs, selon l'instant où le témoin tombe. On mesure donc une fois le bandeau
- * ASSIS : la place de la bannière, si elle est ouverte, peinte (sinon elle
- * peut encore surgir entre l'attente et la mesure), et la réserve égale au
- * bandeau. Une bannière jamais peinte ferme sa visite en 30 s
- * (`PLAYER_BANNER_HOLD_MS`) et rend sa place : l'attente est bornée.
- */
-const topBandSettled = (page) =>
-  page.waitForFunction(
-    () => {
-      const band = document.querySelector('[data-top-bars]');
-      if (band === null) return true;
-      const height = Math.ceil(band.getBoundingClientRect().height);
-      const awaitsPlayer = (band.getAttribute('data-top-band') ?? '').split(' ').includes('player') && height === 0;
-      if (awaitsPlayer) return false;
-      const host = document.querySelector('[data-top-band-host]');
-      const reserved = host === null ? 0 : Number.parseFloat(getComputedStyle(host).getPropertyValue('--top-band')) || 0;
-      return height === 0 ? reserved === 0 : reserved >= height;
-    },
-    undefined,
-    { timeout: 45_000 },
-  );
 
 const browser = await launchChromium();
 
@@ -239,6 +214,7 @@ for (const scheme of ['light', 'dark']) {
     // -------------------------------------------- 5. deux lignes, deux adresses
     await page.click('[data-feed-create]');
     await page.waitForSelector('[data-feed-create-choice="reel"]');
+    await auRepos(page);
     const choix = await page.evaluate(() =>
       [...document.querySelectorAll('[data-feed-create-choice]')].map((el) => ({
         id: el.getAttribute('data-feed-create-choice'),
@@ -284,6 +260,7 @@ for (const scheme of ['light', 'dark']) {
     // ------ 8. le chevron offre les trois formats, le réel grisé AVEC sa raison
     await page.click('[data-publish-kind-toggle]');
     await page.waitForSelector('[data-publish-kind-menu]');
+    await auRepos(page);
     const formats = await page.evaluate(() =>
       [...document.querySelectorAll('[data-publish-kind-choice]')].map((el) => ({
         id: el.getAttribute('data-publish-kind-choice'),

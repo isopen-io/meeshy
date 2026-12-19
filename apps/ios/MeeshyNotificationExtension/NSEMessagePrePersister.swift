@@ -12,8 +12,8 @@ enum NSEMessagePrePersister {
     /// This is a best-effort, fire-and-forget operation. Any failure is silently
     /// swallowed; the main app will fetch the message from the REST API on resume.
     ///
-    /// #8656 — la base visée est celle du compte DESTINATAIRE (le compte actif
-    /// publié dans l'App Group, dans son environnement), jamais une base
+    /// #8656 — la base visée est celle du compte DESTINATAIRE (#21308 : le compte
+    /// que le push vise, dans son environnement), jamais une base
     /// commune : l'extension survit d'un push à l'autre, et un changement de
     /// compte entre deux pushes doit la faire écrire ailleurs. Personne de
     /// connecté ⇒ aucune base, aucune écriture.
@@ -21,8 +21,9 @@ enum NSEMessagePrePersister {
 
     /// Same file and same message migrations as the app (`MessageStoreDatabase`, whose tests prove either
     /// process may open it first); a failure means no pre-persist, never a crash.
-    private static func recipientStore() -> MessageStoreDatabase? {
-        guard let path = recipientDatabasePath() else { return nil }
+    private static func recipientStore(addressedBy userInfo: [AnyHashable: Any]) -> MessageStoreDatabase? {
+        guard let owner = NSEDataSync.pushOwner(for: userInfo),
+              let path = recipientDatabasePath(for: owner) else { return nil }
         return stores.mutateUnchecked { stores in
             if let store = stores[path] { return store }
             guard let store = try? MessageStoreDatabase.openForNotificationExtension(path: path) else { return nil }
@@ -74,7 +75,7 @@ enum NSEMessagePrePersister {
         // désormais dans `prePersistedMessagePlan` — pur, donc gardé par des
         // témoins.
         // #7168 — LE FILTRE DE TYPE D'ABORD. Une clause de `guard` s'évalue
-        // dans l'ordre, et `Self.recipientStore()` est paresseuse
+        // dans l'ordre, et `Self.recipientStore(addressedBy:)` est paresseuse
         // qui ouvre `DatabasePool` PUIS rejoue toutes les migrations, avec un
         // `busyMode` qui bloque jusqu'à cinq secondes sur collision avec l'app
         // principale. L'évaluer en premier faisait payer cette ouverture à
@@ -91,7 +92,7 @@ enum NSEMessagePrePersister {
                   userInfo: userInfo,
                   now: Date()
               ),
-              let store = recipientStore()
+              let store = recipientStore(addressedBy: userInfo)
         else { return }
 
         do {
@@ -169,13 +170,13 @@ enum NSEMessagePrePersister {
     ///
     /// #8656 — le fichier est celui du compte destinataire (utilisateur +
     /// environnement, `MessageStoreAccountKey`), la même clé que l'app ouvre.
-    private static func recipientDatabasePath() -> String? {
+    /// #21308 — le destinataire est le compte que le push VISE : un compte gardé
+    /// reçoit la bulle dans SA base (`SavedAccount.cacheKey`), jamais dans celle
+    /// du compte actif.
+    private static func recipientDatabasePath(for owner: NSEPushAddressee.Owner) -> String? {
         guard let container = FileManager.default.containerURL(
             forSecurityApplicationGroupIdentifier: "group.me.meeshy.apps"
-        ), let key = MessageStoreAccountKey.activeAccount(
-            appGroupDefaults: UserDefaults(suiteName: "group.me.meeshy.apps"),
-            serverOrigin: NSEDataSync.trustedApiBaseURL
-        ) else { return nil }
+        ), let key = MessageStoreAccountKey(userId: owner.userId, serverOrigin: owner.serverOrigin) else { return nil }
         let dbDir = container.appendingPathComponent("Database")
         nseCreateDirectory(dbDir, context: "NSE database directory")
         return dbDir.appendingPathComponent(key.databaseFileName).path

@@ -63,17 +63,17 @@ const between = (html: string, start: string, end: string): string => {
   return from < 0 || to < 0 ? '' : html.slice(from, to);
 };
 
-describe('les badges sont en face du titre, juste au-dessus de l’aperçu World (#16407)', () => {
-  test('dans chaque langue, les badges ouvrent la colonne de l’aperçu, avant le bloc World, hors de la colonne du titre', () => {
+describe('les badges sont sous la promesse, juste au-dessus de l’aperçu World (#16407, #21170 planche § 4)', () => {
+  test('dans chaque langue, le héros se lit promesse → boutiques → aperçu → QR, hors de la colonne du titre', () => {
     for (const language of LANDING_LANGUAGES) {
       const html = renderToStaticMarkup(<LandingPage language={language} copy={LANDING_COPY[language]} />);
-      const titleColumn = between(html, '<div class="ld-hero-copy">', '<div class="ld-hero-side">');
-      const side = between(html, '<div class="ld-hero-side">', '</section>');
+      const hero = between(html, '<section class="ld-wrap ld-hero">', '</section>');
+      const titleColumn = between(hero, '<div class="ld-hero-copy">', '<div class="ld-stores"');
       expect(titleColumn).toContain('<h1>');
       expect(titleColumn).not.toContain('data-store=');
-      expect(side.indexOf('<div class="ld-stores"')).toBe('<div class="ld-hero-side">'.length);
-      expect(side.indexOf('data-store="app-store"')).toBeLessThan(side.indexOf('<aside class="ld-preview"'));
-      expect(side.indexOf('data-store="google-play"')).toBeLessThan(side.indexOf('<aside class="ld-preview"'));
+      const order = ['<h1>', 'data-store="app-store"', 'data-store="google-play"', '<aside class="ld-preview"', 'data-world-qr'].map((needle) => hero.indexOf(needle));
+      expect(order.every((at) => at >= 0)).toBe(true);
+      expect([...order].sort((x, y) => x - y)).toEqual(order);
     }
   });
 

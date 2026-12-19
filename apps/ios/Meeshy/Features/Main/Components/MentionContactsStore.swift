@@ -3,7 +3,7 @@ import MeeshySDK
 import MeeshyUI
 
 /// **Les contacts de la liste `@`, servis depuis le cache et réchauffés à la
-/// frappe** (#7847, directive porteur 2026-09-24).
+/// frappe** (#7847).
 ///
 /// > « `@` seul ⇒ la liste s'affiche IMMÉDIATEMENT depuis le CACHE, sans
 /// > réseau : les contacts de l'utilisateur d'abord […]. Le cache des contacts
@@ -104,6 +104,10 @@ final class MentionContactsStore: MentionContactsProviding {
         guard !recentlyFailed, !(currentUserId() ?? "").isEmpty else { return snapshot }
         return await fetchAndStore()
     }
+
+    /// `true` ⇔ la liste servie a été confirmée (cache frais ou réponse du serveur) : une liste vide
+    /// non confirmée vient d'un échec et ne se dit jamais « aucun ami ».
+    var isConfirmed: Bool { isFreshInMemory }
 
     private var isFreshInMemory: Bool {
         guard let freshAt else { return false }

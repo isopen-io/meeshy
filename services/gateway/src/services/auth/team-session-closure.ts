@@ -28,10 +28,11 @@ import { RECIPIENT_LANG_SELECT, recipientLanguage } from '../../utils/recipient-
 
 const logger = enhancedLogger.child({ module: 'TeamSessionClosure' });
 
-export type TeamClosureScope = 'one' | 'all';
+export type TeamClosureScope = 'one' | 'some' | 'all';
 
 const CLOSURE_EVENT = {
   one: { eventType: 'SESSION_CLOSED_BY_TEAM', description: 'Session fermée par l’équipe Meeshy' },
+  some: { eventType: 'SELECTED_SESSIONS_CLOSED_BY_TEAM', description: 'Des sessions ont été fermées par l’équipe Meeshy' },
   all: { eventType: 'SESSIONS_CLOSED_BY_TEAM', description: 'Toutes les sessions ont été fermées par l’équipe Meeshy' },
 } as const;
 

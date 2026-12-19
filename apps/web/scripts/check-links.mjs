@@ -70,6 +70,7 @@ const check = (ok, what) => {
 
 const TAP_FLOOR = 44;
 const WCAG_AA = 4.5;
+const WCAG_NON_TEXT = 3;
 const PUBLIC_ORIGIN = 'https://meeshy.me';
 const DEPLOIEMENT = 'mshy_equipe-deploiement_7f3a';
 const ANNONCES = 'mshy_annonces_2b91';
@@ -136,6 +137,13 @@ const assertInks = async (label, screen, page, selectors) => {
   check(weak.length === 0, `${label} : ${screen}, chaque texte tient AA — ${JSON.stringify(inks)}`);
 };
 
+const assertGlyphs = async (label, screen, page, marker) => {
+  const names = await page.$$eval(`[${marker}]`, (els, attribute) => els.map((el) => el.getAttribute(attribute)), marker);
+  const ratios = Object.fromEntries(await Promise.all(names.map(async (name) => [name, await contrastOf(page, `[${marker}="${name}"] .kit-btn__glyph`)])));
+  const weak = Object.entries(ratios).filter(([, ratio]) => ratio === null || ratio < WCAG_NON_TEXT);
+  check(names.length > 0 && weak.length === 0, `${label} : ${screen}, chaque glyphe d'action tient 3:1 (WCAG 1.4.11) — ${JSON.stringify(ratios)}`);
+};
+
 /** Chaque ligne, amenée au milieu de l'écran : son lien ET son « copier » s'atteignent. */
 const reachRows = async (page) => {
   const out = [];
@@ -174,8 +182,8 @@ try {
          servie sur une IP partage l'adresse de la page (le bon défaut sur
          site) : l'invariant « l'origine PUBLIQUE, jamais celle de la page »
          se prouve donc avec l'origine déclarée. */
-      await context.route('**/config.js', (route) =>
-        route.fulfill({ contentType: 'application/javascript', body: `window.__MEESHY_RUNTIME__ = { webUrl: ${JSON.stringify(PUBLIC_ORIGIN)} };` }),
+      await context.route('**/config.json', (route) =>
+        route.fulfill({ contentType: 'application/json', body: JSON.stringify({ webUrl: PUBLIC_ORIGIN }) }),
       );
       const page = await context.newPage();
       page.setDefaultTimeout(10_000);
@@ -193,17 +201,16 @@ try {
       check((await page.$$('[data-links-family]')).length === 4, `${label} : le hub montre les quatre familles d'iOS`);
       check((await page.getAttribute('[data-links-family-create]', 'href')) === '/links/share/new', `${label} : « + » mène à la création`);
       await capture(page, `hub-${slug}`);
-      assertReach(label, 'le hub', await reachAtRest(page, { controls: 'header a, [data-links-family] a', texts: 'header h1, [data-links-banner] .text-body, [data-links-banner] .text-caption, [data-links-family-title]' }), {
+      assertReach(label, 'le hub', await reachAtRest(page, { controls: 'header a, [data-links-family] a', texts: 'header h1, [data-links-family-title]' }), {
         controls: 3,
-        texts: 4,
+        texts: 2,
       });
       await assertInks(label, 'le hub', page, {
         titre: 'header h1',
-        banniere: '[data-links-banner] .text-body',
-        'banniere, sous-titre': '[data-links-banner] .text-caption',
         famille: '[data-links-family-title]',
-        'famille, description': '[data-links-family] .text-caption',
+        'famille, description': '[data-links-family-description]',
       });
+      check((await page.$$('[data-links-family-description]')).length === 4, `${label} : chaque famille dit, sous son nom, à quoi elle sert (#17641)`);
 
       // ------------------------------------------------ 2. la liste
       await page.click('[data-links-family-open]');
@@ -214,10 +221,11 @@ try {
       check(JSON.stringify(await textsOf(page, '[data-share-links-stat] strong')) === JSON.stringify(['5', '2', '175']), `${label} : les agrégats de la passerelle — liens, actifs, rejoints`);
       const inactive = await page.$$eval('[data-share-link]', (els) => els.filter((el) => el.querySelector('[data-share-link-status]') !== null).map((el) => el.getAttribute('data-share-link')));
       check(JSON.stringify(inactive) === JSON.stringify(INACTIVE), `${label} : « Inactif » s'écrit sur les trois liens inactifs, et seulement eux (${JSON.stringify(inactive)})`);
+      check((await page.$$('[data-share-link] [data-link-created]')).length === 5, `${label} : chaque rangée porte sa date de création (#17641)`);
       check((await textOf(page, `[data-share-link="${ANNONCES}"] [data-share-link-name]`)) === 'annonces-produit', `${label} : un lien sans nom se nomme par son identifiant`);
       check(
-        (await page.getAttribute(`[data-share-link="${DEPLOIEMENT}"] a`, 'aria-label')) === 'Invitation de l’équipe, Actif, 12 rejoints et Équipe déploiement',
-        `${label} : une ligne annonce nom, état, rejoints et conversation`,
+        (await page.getAttribute(`[data-share-link="${DEPLOIEMENT}"] a`, 'aria-label')) === 'Invitation de l’équipe, Actif, 12 rejoints, Équipe déploiement et Créé le 10 sept. 2026',
+        `${label} : une ligne annonce nom, état, rejoints, conversation et date de création`,
       );
       await capture(page, `liste-${slug}`);
       assertReach(label, 'la liste', await reachAtRest(page, { controls: 'header a, [data-share-link] a, [data-share-link-copy]', texts: 'header h1, [data-share-links-stat] strong, [data-share-link-name], [data-share-link-joined]' }), {
@@ -234,6 +242,7 @@ try {
         rejoints: `[data-share-link="${DEPLOIEMENT}"] [data-share-link-joined]`,
         conversation: `[data-share-link="${DEPLOIEMENT}"] [data-share-link-conversation]`,
         inactif: '[data-share-link-status]',
+        creation: `[data-share-link="${DEPLOIEMENT}"] [data-link-created]`,
       });
 
       // ------------------------------------------------ 3. copier, avec l'origine publique
@@ -246,6 +255,9 @@ try {
         `${label} : l'annonce se VOIT, pas seulement au lecteur d'écran`,
       );
       check(((await page.getAttribute(`[data-share-link="${DEPLOIEMENT}"] [data-share-link-copy]`, 'style')) ?? '').includes('--color-success'), `${label} : « copier » devient une coche`);
+      await page
+        .waitForFunction(() => document.querySelector('[data-links-announcement]')?.getAnimations().every((animation) => animation.playState !== 'running') ?? true, undefined, { timeout: 3000 })
+        .catch(() => undefined);
       await assertInks(label, "l'annonce", page, { annonce: '[data-links-announcement]' });
       await capture(page, `liste-copie-${slug}`);
 
@@ -253,37 +265,42 @@ try {
       await page.click(`[data-share-link="${DEPLOIEMENT}"] a`);
       await page.waitForURL(`**/links/share/${DEPLOIEMENT}`);
       await page.waitForSelector('[data-share-link-hero]');
-      check((await textOf(page, 'header h1')) === 'Invitation de l’équipe', `${label} : le détail porte le nom du lien`);
+      check((await textOf(page, 'header h1')) === 'Lien de partage', `${label} : le détail se titre par sa famille, comme iOS`);
+      check((await textOf(page, '[data-link-breadcrumb] [aria-current]')) === 'Invitation de l’équipe', `${label} : la miette nomme le lien`);
       check(
-        JSON.stringify(await actionsOf(page)) === JSON.stringify(['share', 'copy', 'disable', 'delete']),
-        `${label} : Partager et Copier le lien sur la carte, Désactiver et Supprimer sous l'édition (#7797) — ${JSON.stringify(await actionsOf(page))}`,
+        JSON.stringify(await actionsOf(page)) === JSON.stringify(['copy', 'qr', 'share', 'edit']),
+        `${label} : au repos, Copier · QR · Partager · Modifier sous la carte ; Désactiver et Supprimer restent derrière « Modifier » — ${JSON.stringify(await actionsOf(page))}`,
       );
+      check((await page.getAttribute('[data-links-active-toggle]', 'aria-checked')) === 'true', `${label} : « Actif » est un interrupteur sous la carte`);
+
       check((await textOf(page, '[data-share-link-url]')) === 'meeshy.me/chat/equipe-deploiement', `${label} : l'adresse du lien se lit, sans protocole`);
-      check(await servedText(page, '[data-share-link-stat="arrivals"] strong', '412'), `${label} : les arrivées servies se lisent (${await textOf(page, '[data-share-link-stat="arrivals"] strong')})`);
-      check((await textOf(page, '[data-share-link-config="uses"] dd')) === '12 / 50', `${label} : utilisations et maximum dans la configuration`);
-      check((await textOf(page, '[data-share-link-config="expires"] dd')) === 'Jamais', `${label} : aucune expiration inventée`);
+      check(await servedText(page, '[data-share-link-stat="arrivals"] [data-kit-figure-value]', '412'), `${label} : les arrivées servies se lisent (${await textOf(page, '[data-share-link-stat="arrivals"] [data-kit-figure-value]')})`);
+      check((await textOf(page, '[data-share-link-entries] [data-kit-meter-end-caption]')) === 'Places restantes : 38' && (await page.$('[data-share-link-config="uses"]')) === null, `${label} : un lien plafonné montre sa jauge d'entrées, et la configuration ne la redit pas`);
+      check((await page.$('[data-share-link-expiry]')) === null && (await page.$('[data-share-link-config="expires"]')) === null, `${label} : aucune expiration inventée, et la configuration ne redit pas l'échéance`);
       check(await servedCount(page, '[data-share-link-arrival]', 3), `${label} : les trois derniers arrivés (${(await page.$$('[data-share-link-arrival]')).length})`);
       await capture(page, `detail-${slug}`);
       assertReach(
         label,
         'le détail',
         await reachAtRest(page, {
-          controls: 'header a, [data-share-link-hero] [data-share-link-action]',
-          texts: 'header h1, [data-share-link-conversation], [data-share-link-status], [data-share-link-url]',
+          controls: 'header a, header [data-links-more], [data-share-link-actions] [data-kit-action-hit]',
+          texts: 'header h1, [data-share-link-conversation], [data-share-link-url]',
         }),
-        { controls: 3, texts: 4 },
+        { controls: 6, texts: 3 },
       );
       await assertInks(label, 'le détail', page, {
         conversation: '[data-share-link-hero] [data-share-link-conversation]',
-        etat: '[data-share-link-status]',
         adresse: '[data-share-link-url]',
-        partager: '[data-share-link-action="share"]',
-        copier: '[data-share-link-action="copy"]',
-        tuile: '[data-share-link-stat="visits"] strong',
-        'tuile sans compte': '[data-share-link-stat="anonymous"] span',
-        'configuration, libellé': '[data-share-link-config="uses"] dt',
-        'configuration, valeur': '[data-share-link-config="uses"] dd',
+        partager: '[data-share-link-action="share"] [data-kit-action-title]',
+        copier: '[data-share-link-action="copy"] [data-kit-action-title]',
+        actif: '[data-links-active-toggle] .kit-row__title',
+        tuile: '[data-share-link-stat="visits"] [data-kit-figure-value]',
+        'tuile sans compte': '[data-share-link-stat="anonymous"] .kit-figure__unit',
+        'configuration, libellé': '[data-share-link-config="concurrent"] dt',
+        'configuration, valeur': '[data-share-link-config="concurrent"] dd',
+        'entrées, légende': '[data-share-link-entries] [data-kit-meter-end-caption]',
       });
+      await assertGlyphs(label, 'le détail', page, 'data-share-link-action');
 
       /* TOUTES LES ARRIVÉES (#7813) : « Voir les 412 arrivées » mène à la liste
          complète ; la première page (30) remplace les trois récentes peintes
@@ -312,6 +329,13 @@ try {
       /* ENREGISTRER EST OPTIMISTE (#7797) : le nom change dans la configuration
          AU GESTE, puis l'enregistrement s'annonce. Le nom est remis ensuite pour
          que la suite du parcours relise le lien d'origine. */
+      check((await page.$('[data-link-edit-form]')) === null, `${label} : au repos, le formulaire qui redit la configuration n'est pas monté`);
+      await page.click('[data-share-link-action="edit"] button');
+      await page.waitForSelector('[data-link-edit-form]');
+      check(
+        JSON.stringify(await actionsOf(page)) === JSON.stringify(['copy', 'qr', 'share', 'edit', 'disable', 'delete']),
+        `${label} : « Modifier » rend Désactiver et Supprimer (#7797) — ${JSON.stringify(await actionsOf(page))}`,
+      );
       await page.fill('#link-edit-message', 'Message du gate');
       await page.click('[data-share-link-save]');
       const savedAtOnce = await page
@@ -319,6 +343,9 @@ try {
         .then(() => true, () => false);
       check(savedAtOnce, `${label} : « Enregistrer » change la carte AU GESTE`);
       check(await announced(page, 'Modifications enregistrées.'), `${label} : l'enregistrement s'annonce`);
+      check(await page.waitForSelector('[data-link-edit-form]', { state: 'detached', timeout: 2000 }).then(() => true, () => false), `${label} : enregistrer referme la fiche`);
+      await page.click('[data-share-link-action="edit"] button');
+      await page.waitForSelector('[data-share-link-action="disable"]');
 
       /* UN DOUBLE TAP (#6417) : « Désactiver » devient « Activer » au premier
          tap, À LA MÊME PLACE ; le second tap, 120 ms plus tard, ne doit pas le
@@ -332,18 +359,25 @@ try {
       await page.waitForTimeout(120);
       await page.mouse.click(disable.x, disable.y);
       const optimistic = await page
-        .waitForFunction(() => document.querySelector('[data-share-link-status]')?.textContent === 'Inactif' && document.querySelector('[data-share-link-action="activate"]') !== null, null, {
+        .waitForFunction(() => document.querySelector('[data-links-active-toggle]')?.getAttribute('aria-checked') === 'false' && document.querySelector('[data-share-link-action="activate"]') !== null, null, {
           timeout: 500,
         })
         .then(() => true, () => false);
       check(optimistic, `${label} : désactiver se lit AU GESTE — « Inactif » et « Activer » en moins de 500 ms`);
-      await page.waitForTimeout(400);
+      const reactivated = await page
+        .waitForFunction(() => document.querySelector('[data-links-active-toggle]')?.getAttribute('aria-checked') !== 'false', null, { timeout: 400 })
+        .then(
+          () => true,
+          () => false,
+        );
       check(
-        (await textOf(page, '[data-share-link-status]')) === 'Inactif' && (await page.$('[data-share-link-action="activate"]')) !== null,
+        !reactivated && (await page.$('[data-share-link-action="activate"]')) !== null,
         `${label} : le second tap d'un double tap ne réactive pas le lien`,
       );
       check(await announced(page, 'Lien désactivé'), `${label} : la désactivation s'annonce`);
       check((await textOf(page, '[data-share-link-reason]')) === 'Vous avez désactivé ce lien.', `${label} : la cause se lit sous l'état`);
+      await page.keyboard.press('Escape');
+      await page.waitForSelector('[data-link-edit-form]', { state: 'detached' });
       await capture(page, `detail-desactive-${slug}`);
       await page.click('[data-links-back]');
       await page.waitForURL('**/links/share');
@@ -351,15 +385,32 @@ try {
       check((await page.getAttribute(`[data-share-link="${DEPLOIEMENT}"]`, 'data-share-link-active')) === 'false', `${label} : la liste relit la désactivation`);
       check((await textsOf(page, '[data-share-links-stat] strong'))[1] === '1', `${label} : le compte des actifs baisse`);
       await page.click(`[data-share-link="${DEPLOIEMENT}"] a`);
+      await page.waitForSelector('[data-share-link-action="edit"] button');
+      await page.click('[data-share-link-action="edit"] button');
       await page.waitForSelector('[data-share-link-action="activate"]');
       await page.click('[data-share-link-action="activate"]');
       check(await announced(page, 'Lien activé'), `${label} : « Activer » rend le lien`);
-      check((await textOf(page, '[data-share-link-status]')) === 'Actif', `${label} : et l'état redevient « Actif »`);
+      await page.keyboard.press('Escape');
+      await page.waitForSelector('[data-link-edit-form]', { state: 'detached' });
+      check(
+        await page
+          .waitForFunction(() => document.querySelector('[data-links-active-toggle]')?.getAttribute('aria-checked') === 'true', null, { timeout: 3000 })
+          .then(
+            () => true,
+            () => false,
+          ),
+        `${label} : et l'état redevient « Actif »`,
+      );
 
       // ------------------------------------------------ 5. conversation fermée, lien inconnu
       await page.goto(`${BASE}/links/share/${SALON}`, { waitUntil: 'load' });
       await page.waitForSelector('[data-share-link-hero]');
-      check(JSON.stringify(await actionsOf(page)) === JSON.stringify(['share', 'copy', 'delete']), `${label} : conversation fermée, ni « Activer » ni « Désactiver »`);
+      await page.click('[data-share-link-action="edit"] button');
+      await page.waitForSelector('[data-share-link-action="delete"]');
+      check(JSON.stringify(await actionsOf(page)) === JSON.stringify(['copy', 'qr', 'share', 'edit', 'delete']), `${label} : conversation fermée, ni « Activer » ni « Désactiver »`);
+      await page.keyboard.press('Escape');
+      await page.waitForSelector('[data-link-edit-form]', { state: 'detached' });
+      await page.waitForTimeout(300);
       check((await textOf(page, '[data-share-link-reason]')) === 'La conversation est fermée : ce lien ne permet plus d’entrer.', `${label} : et la cause se lit`);
       await page.goto(`${BASE}/links/share/mshy_inconnu`, { waitUntil: 'load' });
       await page.waitForSelector('[data-share-link-refused]');
@@ -384,7 +435,7 @@ try {
         section: 'main h2',
         choix: '[data-link-conversation] .text-body',
         bascule: '[data-link-rule-row="requireAccount"] .text-body',
-        legende: '[data-link-rule-row="requireAccount"] .text-caption',
+        legende: '[data-link-rule-row="limitUses"] .text-caption',
       });
 
       await page.click('[data-link-conversation]');
@@ -415,9 +466,9 @@ try {
       await page.click('[data-link-submit]');
       await page.waitForURL(/\/links\/share\/mshy_recette_\d+$/);
       await page.waitForSelector('[data-share-link-hero]');
-      check((await textOf(page, 'header h1')) === 'Recette du gate', `${label} : le lien créé REMPLACE l'écran de création`);
-      check((await textOf(page, '[data-share-link-config="uses"] dd')) === '0 / 25', `${label} : avec sa limite`);
-      check(((await textOf(page, '[data-share-link-config="expires"] dd')) ?? 'Jamais') !== 'Jamais', `${label} : et son expiration`);
+      check((await textOf(page, '[data-link-breadcrumb] [aria-current]')) === 'Recette du gate', `${label} : le lien créé REMPLACE l'écran de création`);
+      check((await textOf(page, '[data-share-link-entries] [data-kit-meter-end-caption]')) === 'Places restantes : 25', `${label} : avec sa limite`);
+      check((await textOf(page, '[data-share-link-expiry="days"]')) === 'Expire dans 7 jours', `${label} : et son échéance, en badge sous l'interrupteur (${await textOf(page, '[data-share-link-expiry]')})`);
       await capture(page, `cree-${slug}`);
       await page.goBack();
       await page.waitForURL('**/links/share');
@@ -431,12 +482,33 @@ try {
       check((await shownLinks(page)).length === 6, `${label} : hors ligne, la liste reste lisible et le dit`);
       await assertInks(label, 'hors ligne', page, { annonce: '[data-links-offline] .text-caption' });
       await page.click(`[data-share-link="${ANNONCES}"] a`);
+      await page.waitForSelector('[data-share-link-action="edit"] button');
+      await page.click('[data-share-link-action="edit"] button');
       await page.waitForSelector('[data-share-link-action="disable"]');
       await page.click('[data-share-link-action="disable"]');
       check(await announced(page, 'Hors ligne : rien n’a été envoyé.'), `${label} : hors ligne, « Désactiver » le dit`);
-      check((await textOf(page, '[data-share-link-status]')) === 'Actif', `${label} : et ne change rien`);
+      check((await page.getAttribute('[data-links-active-toggle]', 'aria-checked')) === 'true', `${label} : et ne change rien`);
       await capture(page, `hors-ligne-${slug}`);
       await context.setOffline(false);
+
+      // ------------------------------------------------ 8. fiches de suivi et de communauté
+      for (const [name, path] of [['suivi', '/links/tracking/rentree'], ['communauté', '/links/communities/cm1']]) {
+        await page.goto(`${BASE}${path}`, { waitUntil: 'load' });
+        await page.waitForSelector('[data-detail-actions] [data-kit-action-hit]');
+        await assertGlyphs(label, `la fiche ${name}`, page, 'data-detail-action');
+        check((await page.$('[data-detail-hero] [data-detail-status]')) === null && (await page.$('[data-links-active-toggle]')) !== null, `${label} : la fiche ${name} dit son état par l'interrupteur, une seule fois`);
+        await capture(page, `fiche-${name === 'suivi' ? 'suivi' : 'communaute'}-${slug}`);
+      }
+      check(
+        JSON.stringify(await page.$$eval('[data-detail-action]', (els) => els.map((el) => el.getAttribute('data-detail-action')))) === JSON.stringify(['copy', 'qr', 'share', 'edit']) &&
+          (await page.getAttribute('[data-community-open]', 'href')) === '/communities/cm1',
+        `${label} : la fiche communauté pose Modifier dans le billet, et sa ligne rôle-membres ouvre la communauté`,
+      );
+      check((await page.$('[data-community-entries="open"]')) !== null, `${label} : la fiche communauté offre « Fermer les entrées » en pied`);
+      await page.click('[data-links-more]');
+      await page.waitForSelector('[data-links-more-action="copy-identifier"]');
+      check((await page.$$('[data-links-more-sheet] [data-links-more-action]')).length === 1, `${label} : le menu de la fiche communauté ne range que « Copier l'identifiant »`);
+      await page.keyboard.press('Escape');
 
       check(errors.length === 0, `${label} : aucune erreur de page — ${JSON.stringify(errors)}`);
       await context.close();

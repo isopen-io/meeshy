@@ -75,7 +75,7 @@ struct EncryptedDeviceSheet: View {
             title: String(format: String(localized: "e2ee.devices.step.read.title", defaultValue: "Approuver « %@ » sur cet appareil", bundle: .main), title),
             text: current.trust == .approved
                 ? String(localized: "e2ee.devices.step.read.done", defaultValue: "C’est fait : cet appareil lui écrit et le lit.", bundle: .main)
-                : String(format: String(localized: "e2ee.devices.step.read.text", defaultValue: "Sur « %@ », ouvrez Réglages › Sécurité › Mes appareils chiffrés, choisissez cet appareil et touchez « Montrer mon code ». Lisez ce code ici.", bundle: .main), title)
+                : String(format: String(localized: "e2ee.devices.step.read.text", defaultValue: "Sur « %@ », ouvrez Mes appareils chiffrés › Montrer mon code, puis lisez-le ici.", bundle: .main), title)
         ) {
             if current.trust != .approved {
                 actionButton(String(localized: "e2ee.devices.step.read.action", defaultValue: "Lire son code", bundle: .main), systemImage: "qrcode.viewfinder", prominent: true) {
@@ -94,13 +94,17 @@ struct EncryptedDeviceSheet: View {
         ) {
             if let shown {
                 EncryptedDeviceCodeView(shown: shown)
+                    .transition(.opacity)
             } else {
                 actionButton(String(localized: "e2ee.devices.step.show.action", defaultValue: "Montrer mon code", bundle: .main), systemImage: "qrcode", prominent: false) {
                     Task { await model.showCode(towards: current) }
                 }
                 .disabled(model.busyDeviceId != nil)
+                .transition(.opacity)
             }
         }
+        // Le code se fond à la place du bouton au lieu de surgir d'un coup.
+        .meeshyAnimation(.easeInOut(duration: MeeshyGlassRecipe.toneFadeDuration), reduced: MeeshyMotion.reducedFade, value: shown != nil)
     }
 
     private func step<Actions: View>(number: Int, title: String, text: String, @ViewBuilder actions: () -> Actions) -> some View {
@@ -121,7 +125,6 @@ struct EncryptedDeviceSheet: View {
 
     private func actionButton(_ title: String, systemImage: String, prominent: Bool, action: @escaping () -> Void) -> some View {
         Button {
-            HapticFeedback.light()
             action()
         } label: {
             Label(title, systemImage: systemImage)
@@ -149,7 +152,6 @@ struct EncryptedDeviceSheet: View {
 
     private func destructiveButton(_ title: String, action: @escaping () -> Void) -> some View {
         Button(role: .destructive) {
-            HapticFeedback.medium()
             action()
         } label: {
             Text(title)

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- La carte comme action (#18890) : mots de la carte des positions partagées. -->
+<resources>
+    <string name="location_map_close">Karte schließen</string>
+    <string name="location_map_layers">Kartenhintergrund wechseln</string>
+    <string name="location_map_recenter">Karte zentrieren</string>
+    <string name="location_map_view_exact">Genaue Ansicht</string>
+    <string name="location_map_view_neighborhood">Viertelansicht</string>
+    <string name="location_map_view_city">Stadtansicht</string>
+    <string name="location_map_remaining_minutes">noch %1$d Min.</string>
+    <string name="location_map_remaining_hours">noch %1$d Std. %2$02d</string>
+    <string name="location_map_directions">Route</string>
+    <string name="location_map_write">Schreiben</string>
+    <string name="location_map_call">Anrufen</string>
+    <string name="location_map_share_mine">Meine teilen</string>
+    <string name="location_map_nearby_open">Karte meiner Nächsten</string>
+    <string name="location_map_nearby_title">In deiner Nähe</string>
+    <string name="location_map_nearby_empty">Niemand teilt seinen Standort mit dir</string>
+    <string name="location_map_nearby_empty_message">Die Standorte, die deine Nächsten teilen, erscheinen hier in der gewählten Genauigkeit.</string>
+    <string name="location_map_distance_from_me">%1$s von mir</string>
+    <string name="location_map_distance_about">Etwa %1$s von mir</string>
+    <string name="location_map_authorize_distance">Entfernung sehen: meinen Standort erlauben</string>
+</resources>

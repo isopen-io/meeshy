@@ -74,6 +74,7 @@ jest.mock('../../../../utils/sanitize.js', () => ({
 import { registerCommentRoutes } from '../../../../routes/posts/comments';
 import { ConflictError } from '../../../../errors/custom-errors';
 import { REACTION_LIMIT_REACHED_MESSAGE } from '@meeshy/shared/utils/reaction-limit';
+import { noBlockUserDelegate } from '../../../helpers/separation-double';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -105,9 +106,11 @@ async function buildApp(
   const prisma = {
     postComment: {
       findUnique: jest.fn().mockResolvedValue({ content: 'hi' }),
-      // La cible d'un DELETE se relit par `select: { authorId, postId }` (#11149).
+      // La cible d'un DELETE se relit par `select: { authorId, postId }` (#11149) ;
+      // la tranche d'ACL (`loadCommentPostAcl`) se reconnaît à `select.post`, et
+      // porte aussi l'auteur du commentaire depuis #20216 (aucun blocage ici).
       findFirst: jest.fn().mockImplementation(async (args: any) =>
-        args?.select?.authorId ? { authorId: commentAuthorId, postId: POST_ID } : { postId: POST_ID, post: publicAcl }),
+        args?.select?.post ? { postId: POST_ID, authorId: commentAuthorId, post: publicAcl } : { authorId: commentAuthorId, postId: POST_ID }),
     },
     post: {
       findUnique: jest.fn().mockResolvedValue(null),
@@ -115,6 +118,7 @@ async function buildApp(
     },
     user: {
       findUnique: jest.fn().mockResolvedValue({ role: opts.commentAuthorRole ?? 'USER', systemLanguage: 'fr' }),
+      findFirst: jest.fn().mockResolvedValue(null),
     },
     adminAuditLog: { create: jest.fn().mockResolvedValue({ id: 'audit-1' }) },
   } as any;
@@ -231,11 +235,18 @@ describe('POST /posts/:postId/comments/:commentId/like — adresse de diffusion'
         findUnique: postFindUnique,
         findFirst: jest.fn().mockResolvedValue(publicAcl),
       },
+      /* La porte de ces routes lit le blocage autour des DEUX auteurs du fil
+         (#20721) ; sans délégué la lecture lève et la garde refuse (fermée sur
+         l'échec), ce qui rendrait 404 le cas NOMINAL de ces témoins. */
+      user: noBlockUserDelegate(),
     } as any;
     broadcastCommentLiked = jest.fn() as jest.Mock;
     createCommentLikeNotification = jest.fn().mockResolvedValue(undefined) as jest.Mock;
     app.decorate('prisma', prisma);
-    app.decorate('socialEvents', { broadcastCommentLiked } as any);
+    /* `commentActivitySeparation` depuis #20236 : la route la lit AVANT sa
+       mutation et en passe le résultat à la diffusion — un double muet ferait
+       lever le site d'appel. `[]` = personne à taire. */
+    app.decorate('socialEvents', { broadcastCommentLiked, commentActivitySeparation: jest.fn(async () => []) } as any);
     app.decorate('notificationService', { createCommentLikeNotification } as any);
     registerCommentRoutes(app, prisma, makeRequiredAuth(true));
     await app.ready();
@@ -259,6 +270,9 @@ describe('POST /posts/:postId/comments/:commentId/like — adresse de diffusion'
     expect(broadcastCommentLiked).toHaveBeenCalledWith(
       expect.objectContaining({ postId: REAL_POST_ID, commentId: COMMENT_ID }),
       LIKE_RESULT.authorId,
+      /* 3e argument depuis #20236 : la séparation, résolue AVANT la mutation et
+         passée à la diffusion pour que celle-ci reste synchrone après elle. */
+      [],
     );
   });
 
@@ -339,7 +353,10 @@ describe('DELETE /posts/:postId/comments/:commentId/like (authenticated)', () =>
 
 describe('DELETE /posts/:postId/comments/:commentId/like — diffusion', () => {
   const REAL_POST_ID = '507f1f77bcf86cd7994390aa';
-  const UNLIKE_RESULT = { likeCount: 0, reactionSummary: {}, authorId: 'other-user' };
+  // `removedEmoji` : ce que le service rend sur un retrait RÉEL. Un double qui
+  // l'omettait décrivait un retrait qui ne retire rien — et la diffusion d'un
+  // `unliked` décrit une TRANSITION (#21495).
+  const UNLIKE_RESULT = { likeCount: 0, reactionSummary: {}, authorId: 'other-user', removedEmoji: '❤️' };
   let app: FastifyInstance;
   let broadcastCommentUnliked: jest.Mock;
 
@@ -356,10 +373,14 @@ describe('DELETE /posts/:postId/comments/:commentId/like — diffusion', () => {
         findUnique: jest.fn().mockResolvedValue({ type: 'REEL' }),
         findFirst: jest.fn().mockResolvedValue(publicAcl),
       },
+      // Ce harnais ne portait AUCUN `user`, donc la loi des auteurs du fil
+      // LEVAIT et son fail-CLOSED répondait « séparé » (#21495). Aucun blocage
+      // ici : ce fichier porte sur la diffusion, pas sur l'audience.
+      user: { findFirst: jest.fn().mockResolvedValue(null), findUnique: jest.fn().mockResolvedValue(null) },
     } as any;
     broadcastCommentUnliked = jest.fn() as jest.Mock;
     app.decorate('prisma', prisma);
-    app.decorate('socialEvents', { broadcastCommentUnliked } as any);
+    app.decorate('socialEvents', { broadcastCommentUnliked, commentActivitySeparation: jest.fn(async () => []) } as any);
     registerCommentRoutes(app, prisma, makeRequiredAuth(true));
     await app.ready();
   });
@@ -384,6 +405,7 @@ describe('DELETE /posts/:postId/comments/:commentId/like — diffusion', () => {
         likeCount: 0,
       }),
       UNLIKE_RESULT.authorId,
+      [],
     );
   });
 

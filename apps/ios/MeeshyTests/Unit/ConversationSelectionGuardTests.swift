@@ -58,8 +58,12 @@ final class ConversationSelectionGuardTests: XCTestCase {
             "`toggleMessageSelection` doit vérifier le plafond AVANT d'insérer un id supplémentaire."
         )
         XCTAssertTrue(
-            fn.contains("HapticFeedback.error()") && fn.contains("FeedbackToastManager.shared.showError"),
-            "Dépasser le plafond doit être SIGNALÉ (haptique + toast), jamais un no-op silencieux."
+            fn.contains("FeedbackToastManager.shared.showError"),
+            "Dépasser le plafond doit être SIGNALÉ (le toast d'erreur porte l'haptique), jamais un no-op silencieux."
+        )
+        XCTAssertFalse(
+            fn.contains("HapticFeedback."),
+            "Le toast d'erreur vibre déjà : une seconde haptique ferait deux retours pour un refus."
         )
     }
 
@@ -236,9 +240,9 @@ final class ConversationSelectionGuardTests: XCTestCase {
     }
 
     func test_snapshotReconfigureScope_itemsCase_filtersToOnlyExistingTargets() throws {
-        let code = try source("Features/Main/Views/MessageListViewController.swift")
+        let code = try source("Features/Main/Views/MessageListSnapshotPrep.swift")
         guard let fn = body(of: "case .items(let targetLocalIds):", in: code) else {
-            return XCTFail("Le cas `.items` d'`applySnapshot` introuvable — la garde ne mesurerait rien.")
+            return XCTFail("Le cas `.items` de `reconfigureCandidates` introuvable — la garde ne mesurerait rien.")
         }
         XCTAssertTrue(
             fn.contains("previousItems.contains(item) ? item : nil"),

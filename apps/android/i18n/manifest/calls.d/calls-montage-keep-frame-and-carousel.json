@@ -38,13 +38,17 @@
           "catalog": "app",
           "iosKey": "call.mode.quit.montage.hint",
           "androidName": "call_mode_quit_montage_hint",
-          "status": "adopted"
+          "status": "disabled"
         },
         {
           "catalog": "app",
           "iosKey": "call.mode.recording",
           "androidName": "call_mode_recording",
           "status": "adopted"
+        },
+        {
+          "androidName": "call_mode_recording_elapsed",
+          "status": "android-only"
         },
         {
           "androidName": "call_montage_next",

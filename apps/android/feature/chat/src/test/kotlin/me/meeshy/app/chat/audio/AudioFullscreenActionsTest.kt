@@ -20,6 +20,7 @@ import me.meeshy.app.chat.ChatReactionController
 import me.meeshy.app.chat.ChatStateAccess
 import me.meeshy.app.chat.ChatUiState
 import me.meeshy.app.chat.screenScope
+import me.meeshy.core.kernel.keep.KernelKeepSource
 import me.meeshy.sdk.cache.CacheClock
 import me.meeshy.sdk.conversation.LocalMessage
 import me.meeshy.sdk.conversation.LocalSendState
@@ -38,6 +39,8 @@ import me.meeshy.sdk.reaction.ReactionRepository
 import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.socket.MessageSocketManager
 import me.meeshy.ui.component.audio.AudioFullscreenSource
+import me.meeshy.ui.component.bubble.BubbleAudio
+import me.meeshy.ui.component.bubble.BubbleContent
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -158,6 +161,44 @@ class AudioFullscreenActionsTest {
     fun `un porteur sorti de la fenetre ou pas encore accuse n'offre rien`() = runTest {
         assertThat(rig(loaded = emptyList()).port.offer(source()).isEmpty).isTrue()
         assertThat(rig(listOf(carrier(sendState = LocalSendState.SENDING))).port.offer(source()).isEmpty).isTrue()
+    }
+
+    // --- ajouter au Kernel (#24445) ----------------------------------------------------------
+
+    private fun bubbleOf(original: String?, played: String = "https://cdn.meeshy.me/a1-fr.m4a") = BubbleContent(
+        messageId = "m1",
+        text = "",
+        isOutgoing = false,
+        isTranslated = false,
+        originalText = null,
+        senderName = null,
+        showSenderName = false,
+        isEdited = false,
+        isDeleted = false,
+        createdAtIso = null,
+        audios = listOf(BubbleAudio(attachmentId = "a1", url = played, originalUrl = original, durationSeconds = 72)),
+    )
+
+    private fun keepState(original: String? = "https://cdn.meeshy.me/a1.m4a", encryptionMode: String? = null) =
+        ChatUiState(conversationId = "c1", encryptionMode = encryptionMode, messages = listOf(bubbleOf(original)))
+
+    @Test
+    fun `le plein ecran garde la voix d'ORIGINE du vocal, jamais la piste traduite qu'il joue`() = runTest {
+        val request = checkNotNull(rig(state = keepState()).port.kernelKeepRequest(source().copy(isTranslatedTrack = true)))
+
+        assertThat(request.url).isEqualTo("https://cdn.meeshy.me/a1.m4a")
+        assertThat(request.source).isEqualTo(KernelKeepSource.CONVERSATION)
+        assertThat(request.mimeType).isEqualTo("audio/mp4")
+    }
+
+    @Test
+    fun `un vocal protege, chiffre, hors fenetre ou sans voix d'origine n'a rien a garder`() = runTest {
+        assertThat(rig(listOf(carrier(listOf(voice(isViewOnce = true)))), state = keepState()).port.kernelKeepRequest(source())).isNull()
+        assertThat(rig(listOf(carrier(isBlurred = true)), state = keepState()).port.kernelKeepRequest(source())).isNull()
+        assertThat(rig(state = keepState(encryptionMode = "e2ee")).port.kernelKeepRequest(source())).isNull()
+        assertThat(rig(loaded = emptyList(), state = keepState()).port.kernelKeepRequest(source())).isNull()
+        assertThat(rig(listOf(carrier(sendState = LocalSendState.SENDING)), state = keepState()).port.kernelKeepRequest(source())).isNull()
+        assertThat(rig(state = keepState(original = null)).port.kernelKeepRequest(source())).isNull()
     }
 
     // --- réagir -----------------------------------------------------------------------------

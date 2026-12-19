@@ -313,7 +313,7 @@
 //   acier de l'enclume et du coin, bois du marteau, poussières d'argent, d'or et de diamant, nuit
 //   du prisme, halo de la lumière. Couleurs de DESSIN du jeu, indépendantes du thème de
 //   conversation : aucun `accentColor` ne peut les remplacer. Valeur MESURÉE le 2026-10-21 en local.
-const REFERENCE_LITERAL_COLOR_COUNT = 178;
+const REFERENCE_LITERAL_COLOR_COUNT = 168;
 // 2026-10-06 (#9516, vague 2 du jeu, iOS) — variables inconnues 444 → 445 :
 // `GameAtlasViews.swift` calcule `Color(hex: $0.colorHex)` depuis
 // `LanguageData.info(for: code)` — la teinte ASSOCIÉE À UNE LANGUE de l'atlas
@@ -441,7 +441,47 @@ const REFERENCE_LITERAL_COLOR_COUNT = 178;
 // d'une vignette de la couleur de la personne qu'elle montre (`CallSpeakerColor.hex(for:)`), site UNIQUE partagé par
 // ma vignette d'appel entrant et la vignette du duo établi, qui portait un trait blanc (loi 4). Identité d'une
 // PERSONNE, pas d'une conversation. Valeur MESURÉE le 2026-11-08 en local.
-const REFERENCE_UNKNOWN_VARIABLE_COLOR_COUNT = 469;
+// 469 -> 470 (2026-11-09, #17259, contraste du menu d'appui long) : `ConversationContextMenuView.swift` (1) peint
+// chaque action de l'encre que `ConversationMenuInk.hex(base:isDark:isEnabled:)` DÉRIVE de la couleur d'accent de la
+// conversation (assombrie ou éclaircie jusqu'à 4,5:1 sur le verre). C'est l'accent lui-même, porté à AA, pas une
+// couleur en dur. Valeur MESURÉE le 2026-11-09 en local.
+// 468 -> 470 (2026-11-12, #17802, le journal d'après l'appel sous la carte du fil) :
+// `BubbleCallJournalUnderCard.swift` (2) teinte la ligne d'ouverture et la transcription dépliée par `accentHex`,
+// l'accent de la CONVERSATION que `BubbleCallNoticeView` reçoit de la bulle (`contactColor`, `colorHex`) et relaie
+// déjà à `CallRecordingPlayback`. Même convention `accentHex` que l'entrée #6793 : la chaîne, par opposition à la
+// couleur. Valeur MESURÉE le 2026-11-12 en local sur f74d006819.
+// 467 -> 466 (2026-11-14, #18209) : `BubbleCallJournalUnderCard.swift` lit l'accent de la conversation UNE fois
+// (`accent`) pour la bascule, Réessayer et le journal, au lieu de deux `Color(hex: accentHex)`. Valeur MESURÉE le
+// 2026-11-14 en local.
+// 466 -> 464 (2026-11-15, #18590, #18591) : les sections de ma fiche de profil ont quitté `ProfileView` pour leurs
+// fichiers (`ProfileSectionChrome`, `ProfileIdentitySection`…). Le titre d'une section reçoit un jeton `Color`
+// (`MeeshyColors.error`, `.warning`, `.indigo300`, `.brandPrimary`) au lieu d'un hex recomposé, et la pastille d'icône
+// relaie l'accent de la fiche sous son nom de règle (`accentColor`). Valeur MESURÉE le 2026-11-15 sur un EXPORT de la
+// tête de dev (`git archive origin/dev …`), pas sur l'arbre local : celui-ci portait la suppression non poussée de
+// `TextEditFloatingBubbles.swift` (3 appels, lot composer #18638) et mesurait 461 — ce lot abaissera la référence.
+// 408 -> 412 (2026-12-05, #21691, passe d'interface du fil) : l'accent de la CONVERSATION remplace un indigo en dur
+// ou une teinte absente. `MessageDaySeparator.swift` (2) peint le texte et le liseré de la pastille de jour par
+// `accentHex` ; `BubbleSwipeContainer.swift` (2) le cercle de sélection et la flèche de réponse par `accentHex`, que
+// la liste lui remet (`self.accentColor`) ; `ConversationHelperViews.swift` (+2) fait finir le dégradé du retour sur
+// `secondaryColor`, la couleur SECONDAIRE de la palette de la conversation, au lieu de `MeeshyColors.indigo300` ; et
+// `ConversationHeaderGlassSurface` (1) teinte le verre de l'en-tête par `accentHex`, en remplaçant les trois appels
+// qu'il rassemble. Même convention `accentHex` que l'entrée #6793. Valeur MESURÉE le 2026-12-05 sur un EXPORT de
+// l'arbre fusionné (`git archive HEAD`), dev nu mesurant 408.
+// 408 -> 407 (2026-12-06, #22444, le panneau d'ajout K56) : la grille de tuiles de l'ancien onglet « Plus » quitte
+// `UniversalComposerBar+Attachments.swift`, et avec elle `Color(hex: tile.kind.colorHex)` — chaque tuile est devenue
+// un onglet, une puce du kit teintée par l'accent servi. Valeur MESURÉE le 2026-12-06 sur un EXPORT de l'arbre
+// fusionné (`git archive HEAD`).
+// 407 -> 408 (2026-12-07, #22693, retour porteur) : une chip de mention se teinte de la couleur de la PERSONNE
+// mentionnée (`ComposerMentionChips.tint(for:)`, la même que son avatar et son nom dans le fil), plus de l'accent de
+// la conversation — `Color(hex: accentColor)` (admis) devient `Color(hex: tint)`. C'est l'exception que CLAUDE.md
+// § Conversation Accent Color prévoit pour l'identité d'une personne (`DynamicColorGenerator.colorForName`).
+// Valeur MESURÉE le 2026-12-07 sur l'arbre du lot, fusionné à la tête de dev.
+// 408 -> 409 (2026-12-16, #24154, aperçu vivant du fond) : `ConversationAppearancePreview` peint le fond UNI que
+// le lecteur vient de choisir dans la gamme (`Color(hex: hex)`, la surface résolue par
+// `ConversationBackgroundResolution`) — le même appel que `ConversationBackgroundView` porte déjà pour le fil.
+// C'est une couleur de DONNÉE (le fond choisi), pas une teinte d'interface : `accentColor` le trahirait. Les
+// bulles témoins de l'aperçu se teintent, elles, par `accentColor` (admis). Valeur MESURÉE le 2026-12-16.
+const REFERENCE_UNKNOWN_VARIABLE_COLOR_COUNT = 407;
 
 import { readFileSync, readdirSync, statSync, realpathSync } from 'node:fs';
 import { join, dirname } from 'node:path';

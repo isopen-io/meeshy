@@ -30,7 +30,7 @@ struct ListedPostReposter {
             toasts.showSuccess(String(localized: "profile.posts.repost.success", defaultValue: "Repartagé", bundle: .main))
             return true
         } catch {
-            toasts.showError(String(localized: "feed.repost.error", defaultValue: "Erreur lors du repost", bundle: .main))
+            toasts.showError(PostAvailabilityNotice.message(for: error, otherwise: String(localized: "feed.repost.error", defaultValue: "Erreur lors du repost", bundle: .main)))
             return false
         }
     }

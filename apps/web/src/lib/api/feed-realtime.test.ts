@@ -197,6 +197,75 @@ describe('`post:created` — la publication d’un ami ENTRE dans le fil', () =>
   });
 });
 
+/**
+ * **L'ONGLET PUBLICATIONS D'UNE COMMUNAUTÉ SUIT LES ARRIVÉES** (#20683) —
+ * miroir de `CommunityPostsViewModel` iOS. La passerelle sert à cet onglet les
+ * publications PUBLIC et COMMUNITY posées dans la communauté
+ * (`communityFeed.ts`) ; une telle publication reçue en direct y entre en tête,
+ * sans doublon, la carte optimiste de l'auteur réconciliée par son `cmid`. Le
+ * compteur du Flux n'en sait rien : l'onglet n'a pas de bannière.
+ */
+describe('`post:created` — l’onglet Publications d’une communauté (#20683)', () => {
+  const COMMUNITY_KEY = ['community-posts', 'c-1'] as const;
+  const clientCommunaute = (posts: readonly FeedPost[]): QueryClient => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    queryClient.setQueryData(COMMUNITY_KEY, cacheAvec(posts));
+    return queryClient;
+  };
+  const onglet = (queryClient: QueryClient, key: readonly unknown[] = COMMUNITY_KEY): readonly string[] =>
+    queryClient.getQueryData<FeedInfiniteData>(key)?.pages.flatMap((page) => page.posts.map((p) => p.id)) ?? [];
+  const posee = (patch: Record<string, unknown> = {}) => ({ ...post(), communityId: 'c-1', visibility: 'COMMUNITY', ...patch });
+
+  test('une publication COMMUNITY ou PUBLIC de cette communauté entre en TÊTE de l’onglet', () => {
+    const queryClient = clientCommunaute([post({ id: 'p-ancien' })]);
+
+    applyPostCreated(queryClient, { post: posee({ id: 'p1' }) });
+    applyPostCreated(queryClient, { post: posee({ id: 'p2', visibility: 'PUBLIC' }) });
+
+    expect(onglet(queryClient)).toEqual(['p2', 'p1', 'p-ancien']);
+  });
+
+  test('un rejeu n’insère qu’une carte, et le compteur du Flux ne bouge pas', () => {
+    const queryClient = clientCommunaute([]);
+
+    applyPostCreated(queryClient, { post: posee() });
+    applyPostCreated(queryClient, { post: posee() });
+
+    expect(onglet(queryClient)).toEqual(['p-serveur']);
+    expect(compte(queryClient)).toBe(0);
+  });
+
+  test('la carte optimiste de l’auteur est réconciliée par son cmid, pas dédoublée', () => {
+    const queryClient = clientCommunaute([post({ id: 'cmid_abc', isLikedByMe: true })]);
+
+    applyPostCreated(queryClient, { post: posee(), clientMutationId: 'cmid_abc' });
+
+    expect(onglet(queryClient)).toEqual(['p-serveur']);
+    const carte = queryClient.getQueryData<FeedInfiniteData>(COMMUNITY_KEY)?.pages[0]?.posts[0];
+    expect(carte?.isLikedByMe).toBe(true);
+  });
+
+  test('une autre communauté, aucune communauté ou une audience que l’onglet ne sert pas n’y entrent pas', () => {
+    const queryClient = clientCommunaute([]);
+
+    applyPostCreated(queryClient, { post: posee({ id: 'autre', communityId: 'c-2' }) });
+    applyPostCreated(queryClient, { post: posee({ id: 'sans', communityId: null }) });
+    applyPostCreated(queryClient, { post: posee({ id: 'amis', visibility: 'FRIENDS' }) });
+    applyPostCreated(queryClient, { post: posee({ id: 'muette', visibility: undefined }) });
+    applyPostCreated(queryClient, { post: posee({ id: 'story', type: 'STORY' }) });
+
+    expect(onglet(queryClient)).toEqual([]);
+  });
+
+  test('un onglet jamais ouvert ne se fabrique pas', () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+    applyPostCreated(queryClient, { post: posee() });
+
+    expect(queryClient.getQueryData(COMMUNITY_KEY)).toBeUndefined();
+  });
+});
+
 describe('`post:updated` — le texte modifié REMPLACE l’ancien', () => {
   test('la carte est remplacée en place, à son rang', () => {
     const queryClient = clientAvec([post({ id: 'p1' }), post({ id: 'p2', content: 'avant' })]);

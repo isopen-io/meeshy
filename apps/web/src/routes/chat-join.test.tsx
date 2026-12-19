@@ -231,6 +231,11 @@ async function click(button: HTMLElement | null) {
   await settle();
 }
 
+/** Le lien et ses gestes sont rangés derrière « Plus » (épure #18361, règle 6) : on l'ouvre comme le ferait la personne. */
+async function openLinkRow(el: Element) {
+  await click(el.querySelector<HTMLButtonElement>('[data-invite-more]'));
+}
+
 describe('ROUTES — /chat/$link', () => {
   test('s’apparie à /chat/<lien>, en extrait `link`, et à rien d’autre', () => {
     const compiled = compile(ROUTES.chatJoin.pattern);
@@ -276,6 +281,25 @@ describe('la page d’accueil d’invitation (#7796) — dans l’ordre de la ma
     expect(order).toEqual(['data-invite-inviter', 'data-invite-group', 'data-invite-figures', 'data-invite-rights', 'data-invite-join']);
   });
 
+  test('l’invitation entre en scène une fois chargée, sans surgir', async () => {
+    const { deps } = depsWith();
+    const el = await mount(deps);
+    expect(el.querySelector('[data-invite-layout]')?.classList.contains('link-result')).toBe(true);
+  });
+
+  test('« Plus » des chiffres déplie la ventilation en place, et son chevron dit qu’il est ouvert', async () => {
+    const { deps } = depsWith();
+    const el = await mount(deps);
+    const more = el.querySelector<HTMLButtonElement>('[data-invite-figures-more]');
+    const panel = el.querySelector<HTMLElement>(`#${more?.getAttribute('aria-controls') ?? 'absent'}`);
+    expect(panel?.hidden).toBe(true);
+    expect(more?.querySelector('[data-invite-figures-chevron]')).not.toBeNull();
+    act(() => more?.click());
+    expect(panel?.hidden).toBe(false);
+    expect(panel?.getAttribute('data-open')).toBe('');
+    expect(panel?.classList.contains('link-reveal')).toBe(true);
+  });
+
   test('un message d’invitation vide n’ouvre aucune bulle', async () => {
     const { deps } = depsWith(withInvitation({ message: null }));
     const el = await mount(deps);
@@ -288,6 +312,7 @@ describe('la page d’accueil d’invitation (#7796) — dans l’ordre de la ma
     expect(el.querySelector('h1')?.textContent).toBe('Équipe déploiement');
     expect(text(el.querySelector('[data-invite-meta]'))).toBe('Groupe · créé le 2 sept. 2025');
     expect(text(el.querySelector('[data-invite-description]'))).toBe('Le fil de l’équipe qui livre Meeshy.');
+    await openLinkRow(el);
     const url = text(el.querySelector('[data-invite-url]'));
     expect(url).toContain('meeshy.me/chat/mshy_equipe_7f3a');
     expect(url).not.toContain('/l/');
@@ -321,17 +346,51 @@ describe('la page d’accueil d’invitation (#7796) — dans l’ordre de la ma
   test('le lien affiché est celui que sert la passerelle, pas l’adresse tapée', async () => {
     const { deps } = depsWith(withInvitation({ linkId: 'mshy_canonique' }));
     const el = await mount(deps, 'mshy_alias-du-nom');
+    await openLinkRow(el);
     expect(text(el.querySelector('[data-invite-url]'))).toContain('meeshy.me/chat/mshy_canonique');
   });
 
-  test('c. les chiffres sans identité : personnes, langues, et la légende en toutes lettres', async () => {
+  test('c. les chiffres sans identité tiennent en UNE ligne ; la ventilation par langue est derrière « Plus »', async () => {
     const { deps } = depsWith();
     const el = await mount(deps);
-    expect(text(el.querySelector('[data-invite-figure="people"]'))).toContain('personnes');
-    expect(text(el.querySelector('[data-invite-figure="people"] strong'))).toBe('248');
-    expect(text(el.querySelector('[data-invite-figure="languages"]'))).toContain('langues parlées');
-    expect(text(el.querySelector('[data-language-share="fr"]')).replace(/[\u2068\u2069]/gu, '')).toBe('Français 75 %');
-    expect(text(el.querySelector('[data-language-share="es"]')).replace(/[\u2068\u2069]/gu, '')).toBe('Español 25 %');
+    expect(text(el.querySelector('[data-invite-figures-line]'))).toBe('248 personnes · 2 langues parlées');
+    expect(el.querySelector('[data-language-share]')?.closest('[hidden]')).not.toBeNull();
+    expect(el.querySelector('[data-invite-figures] h2')).toBeNull();
+    const more = el.querySelector<HTMLButtonElement>('[data-invite-figures-more]');
+    expect(more?.getAttribute('aria-expanded')).toBe('false');
+    await click(more);
+    expect(more?.getAttribute('aria-expanded')).toBe('true');
+    expect(el.querySelector('[data-language-share]')?.closest('[hidden]')).toBeNull();
+    expect(text(el.querySelector('[data-language-share="fr"]'))).toBe('Français 75 %');
+    expect(text(el.querySelector('[data-language-share="es"]'))).toBe('Español 25 %');
+  });
+
+  test('b. au repos, le lien et ses deux gestes ne sont pas à l’écran : « Plus » les ouvre, Copier y reste atteignable', async () => {
+    const { deps } = depsWith();
+    const el = await mount(deps);
+    expect(el.querySelector('[data-invite-url]')).toBeNull();
+    expect(el.querySelector('[data-invite-copy]')).toBeNull();
+    expect(el.querySelector('[data-invite-reshare]')).toBeNull();
+    const more = el.querySelector<HTMLButtonElement>('[data-invite-more]');
+    expect(text(more?.querySelector(':scope > :not(.sr-only)') ?? null)).toBe('Plus');
+    expect(more?.getAttribute('aria-expanded')).toBe('false');
+    await click(more);
+    expect(more?.getAttribute('aria-expanded')).toBe('true');
+    expect(el.querySelector('[data-invite-copy]')).not.toBeNull();
+    expect(el.querySelector('[data-invite-reshare]')).not.toBeNull();
+  });
+
+  test('les deux « Plus » de la page se distinguent au lecteur d’écran, chacun commençant par son libellé visible', async () => {
+    const { deps } = depsWith();
+    const el = await mount(deps);
+    const link = el.querySelector<HTMLButtonElement>('[data-invite-more]');
+    const figures = el.querySelector<HTMLButtonElement>('[data-invite-figures-more]');
+    expect(text(link)).toBe('Plus — Lien de la conversation');
+    expect(text(figures)).toBe('Plus — On y parle');
+    for (const more of [link, figures]) {
+      await click(more);
+      expect(document.getElementById(more?.getAttribute('aria-controls') ?? '')).not.toBeNull();
+    }
   });
 
   test('sans chiffres servis, la section ne s’affiche pas', async () => {
@@ -394,6 +453,7 @@ describe('Copier et Repartager (#7796 § 3)', () => {
   test('« Copier » copie l’adresse ENTIÈRE, devient « Copié » et le dit', async () => {
     const { deps, recorded } = depsWith();
     const el = await mount(deps);
+    await openLinkRow(el);
     await click(el.querySelector<HTMLButtonElement>('[data-invite-copy]'));
     expect(recorded.copies).toEqual(['https://meeshy.me/chat/mshy_equipe_7f3a']);
     expect(text(el.querySelector('[data-invite-copy]'))).toBe('Copié');
@@ -403,6 +463,7 @@ describe('Copier et Repartager (#7796 § 3)', () => {
   test('un presse-papiers refusé se DIT, en erreur', async () => {
     const { deps } = depsWith({ copyText: async () => 'failed' });
     const el = await mount(deps);
+    await openLinkRow(el);
     await click(el.querySelector<HTMLButtonElement>('[data-invite-copy]'));
     expect(text(el.querySelector('[data-invite-copy]'))).toBe('Copier');
     expect(el.querySelector('[data-invite-announce]')?.getAttribute('data-announce-tone')).toBe('error');
@@ -411,6 +472,7 @@ describe('Copier et Repartager (#7796 § 3)', () => {
   test('« Repartager » ouvre la feuille de partage avec le nom du groupe et l’adresse', async () => {
     const { deps, recorded } = depsWith();
     const el = await mount(deps);
+    await openLinkRow(el);
     await click(el.querySelector<HTMLButtonElement>('[data-invite-reshare]'));
     expect(recorded.shares).toEqual([
       { title: 'Équipe déploiement', text: 'Rejoins Équipe déploiement sur Meeshy — chacun y écrit dans sa langue.', url: 'https://meeshy.me/chat/mshy_equipe_7f3a' },
@@ -419,10 +481,12 @@ describe('Copier et Repartager (#7796 § 3)', () => {
 
   test('sans feuille de partage, la copie de repli se dit ; sans rien du tout, l’absence aussi', async () => {
     const copied = await mount(depsWith({ shareUrl: async () => 'copie' }).deps);
+    await openLinkRow(copied);
     await click(copied.querySelector<HTMLButtonElement>('[data-invite-reshare]'));
     expect(text(copied.querySelector('[data-invite-announce]'))).toBe('Lien copié.');
     act(() => mounted?.root.unmount());
     const none = await mount(depsWith({ shareUrl: async () => 'indisponible' }).deps);
+    await openLinkRow(none);
     await click(none.querySelector<HTMLButtonElement>('[data-invite-reshare]'));
     expect(text(none.querySelector('[data-invite-announce]'))).toBe('Le partage n’est pas disponible ici.');
   });
@@ -496,6 +560,20 @@ describe('un visiteur SANS session', () => {
     expect(nextOf(login)).toBe('/chat/mshy_equipe_7f3a');
     expect(nextOf(signup)).toBe('/chat/mshy_equipe_7f3a');
     expect(recorded.joins).toEqual([]);
+  });
+
+  test('« Se connecter » ne se dit qu’une fois : la barre d’en-tête le laisse aux sorties', async () => {
+    const { deps } = depsWith();
+    const el = await mount(deps);
+    const logins = [...el.querySelectorAll('a')].filter((a) => new URL(a.getAttribute('href') ?? '', 'http://localhost').pathname === '/login');
+    expect(logins).toHaveLength(1);
+    expect(el.querySelector('header a')).toBeNull();
+  });
+
+  test('un lien qui n’a pas pu se lire garde la connexion dans l’en-tête', async () => {
+    const { deps } = depsWith({ load: async () => ({ ok: false, status: 410, error: 'mort', code: 'LINK_EXPIRED' }) });
+    const el = await mount(deps);
+    expect(el.querySelector('header a')).not.toBeNull();
   });
 
   test('un lien aux caractères encodés revient à la MÊME adresse', async () => {
@@ -1045,6 +1123,7 @@ describe('un visiteur ENTRE depuis la landing avec son nom et sa langue (#10003)
     const el = await mount(deps, LINK, true, KENJI);
     expect(recorded.guestJoins).toEqual([]);
     expect(el.querySelector('[data-invite-layout]')).not.toBeNull();
+    expect(el.querySelector('[data-invite-layout]')?.className).toContain('grid-cols-[minmax(0,1fr)]');
     expect(el.querySelector('[data-invite-account-required]')).not.toBeNull();
   });
 

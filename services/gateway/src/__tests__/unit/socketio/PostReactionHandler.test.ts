@@ -52,16 +52,14 @@ jest.mock('../../../utils/logger-enhanced', () => ({
 }));
 
 const mockCheckLimit = jest.fn<() => Promise<boolean>>();
+// #22036 — double de module ENTIER : vraie table des budgets + port complet.
 jest.mock('../../../utils/socket-rate-limiter', () => {
-  return {
-    SocketRateLimiter: jest.fn().mockImplementation(() => ({
-      checkLimit: mockCheckLimit,
-      destroy: jest.fn(),
-    })),
-    SOCKET_RATE_LIMITS: {
-      MESSAGE_SEND: { maxRequests: 20, windowMs: 60000, keyPrefix: 'socket:message:send' },
-    },
-  };
+  const { limiterModuleDouble } = require('../../helpers/socket-rate-limiter-double');
+  return limiterModuleDouble({
+    actual: jest.requireActual('../../../utils/socket-rate-limiter'),
+    probes: { allowed: (...a: unknown[]) => mockCheckLimit(...(a as [])) },
+    instance: { checkLimit: mockCheckLimit },
+  });
 });
 
 // Import after mocks
@@ -70,6 +68,7 @@ import type { PostReactionService } from '../../../services/PostReactionService'
 import type { NotificationService } from '../../../services/notifications/NotificationService';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { validateSocketEvent } from '../../../middleware/validation';
+import { noBlockUserDelegate } from '../../helpers/separation-double';
 
 // ===== HELPERS =====
 
@@ -126,10 +125,9 @@ function createMockPrisma() {
       // handleAddReaction / handleRemoveReaction.
       findFirst: jest.fn(),
     },
-    postComment: {
-      findFirst: jest.fn(),
-    },
-    userRelation: { findUnique: jest.fn<any>().mockResolvedValue(null), findMany: jest.fn<any>().mockResolvedValue([]) },
+    postComment: { findFirst: jest.fn() },
+    // #20717 — « aucun blocage » : la porte de consommation LIT, et ferme sur l'échec ; le `findMany` des comptes utilisables (#20679) garde sa réponse.
+    userRelation: { findUnique: jest.fn<any>().mockResolvedValue(null), findMany: jest.fn<any>().mockResolvedValue([]) }, user: { ...noBlockUserDelegate(), findMany: jest.fn<any>(async ({ where }: any) => (where?.isActive === true ? (where.id?.in ?? []).map((id: string) => ({ id })) : [])) },
     friendRequest: {
       findFirst: jest.fn(),
     },
@@ -215,7 +213,7 @@ describe('PostReactionHandler', () => {
     // `post:reaction-added` (ce mock n'est alors pas sollicité).
     mockSocialEvents = {
       broadcastPostLiked: jest.fn(() => Promise.resolve()),
-      broadcastPostUnliked: jest.fn(() => Promise.resolve()),
+      broadcastPostUnliked: jest.fn(() => Promise.resolve()), activitySeparation: jest.fn(() => Promise.resolve([] as string[])),
     };
 
     mockNotificationService.createPostLikeNotification.mockResolvedValue(null);
@@ -322,8 +320,8 @@ describe('PostReactionHandler', () => {
         ANOTHER_USER_ID,
         // Visibility-aware fan-out (audit C1-bis): the post's visibility is
         // forwarded so a non-PUBLIC post never leaks the like to all friends.
-        expect.anything(),
-        expect.anything(),
+        // 5e arg depuis #20338 : la séparation, résolue AVANT la mutation.
+        expect.anything(), expect.anything(), expect.anything(),
       );
       // Pas de double-émission par-emoji pour le ❤️ (sinon double-comptage client).
       expect(mockIO._toEmit).not.toHaveBeenCalledWith(
@@ -828,6 +826,7 @@ describe('PostReactionHandler', () => {
       expect(callback).toHaveBeenCalledWith({ success: true });
     });
 
+    // accessRevokedDuringJoin → PostReactionHandler.postRoomAccess.test.ts
     it('test_handleJoinPost_malformedPostId_callbackError', async () => {
       const socket = createMockSocket();
       const data = { postId: 'not-a-valid-id' };

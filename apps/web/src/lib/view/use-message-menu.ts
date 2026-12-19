@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from 'react';
 import type { QueryClient } from '@tanstack/react-query';
 import type { MessageSticker } from '@meeshy/shared/types/message-sticker';
-import type { ActionConversation } from '@meeshy/shared/utils/message-action-policy';
+import type { ActionConversation, DeviceTranslationCapability } from '@meeshy/shared/utils/message-action-policy';
 import { isContactCardAttachment } from '@meeshy/shared/utils/vcard';
 import { useStore } from 'zustand/react';
 
@@ -24,7 +24,11 @@ import { translate } from '@/lib/i18n-catalog';
 import { isMessagePiecesCatalogLoaded, loadMessagePiecesCatalog, translateMessagePieces } from '@/lib/i18n-message-pieces-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { openSendSheet } from '@/lib/send/send-sheet-store';
+import { openPollResults } from '@/lib/polls/poll-results-store';
 import { stickerAddable } from '@/lib/stickers/received';
+import { isEndToEndMode } from '@/lib/end-to-end-regime-ledger';
+import { openStickerBuild } from '@/lib/stickers/sticker-build-request';
+import { stickerBuildSubjectOf } from '@/lib/stickers/sticker-build-subject';
 import { useStickerLibrary } from '@/lib/stickers/use-sticker-library';
 import { safeLocalStorage } from '@/lib/storage';
 import { saveContactFile } from '@/lib/contact-card/save-contact-file';
@@ -45,6 +49,7 @@ import {
   type MessageMenuItem,
   type TranslationChoice,
 } from './message-actions';
+import { useDeviceTranslationCapability } from '@/lib/device-translation/use-device-translation-capability';
 import { menuViewerRegistered, messageActionsOf, webRepliesToMessage, webSendsHere, type ActionScope } from './message-action-scope';
 import { deviceTranslationPorts, deviceTranslationWanted, requestDeviceTranslation, type DeviceTranslationPorts } from './device-translation-request';
 import { contentExitOf, exitOffers } from './content-exit';
@@ -64,6 +69,7 @@ import { useMessagePin, type MessagePinEntry } from './use-message-pin';
 import { useMessageReport } from './use-message-report';
 import { useMessageStar, type MessageStarEntry } from './use-message-star';
 import { focusTargetAfterRemoval } from './removal-focus';
+import { pickDisplayLanguage } from './display-language-pick';
 
 /**
  * LE HOOK DU MENU DU MESSAGE (#5814) — porte l'ÉTAT et les EFFETS (menu
@@ -119,8 +125,8 @@ export type QuickReactionTarget = {
 };
 
 /** LES GESTES DU TYPE (#11210) — ce que le contenu EST ajoute au menu : un lien, un lieu, une carte de contact. */
-type TypeActionId = Extract<MessageActionId, 'openLink' | 'copyLink' | 'openInMaps' | 'copyAddress' | 'saveContact'>;
-const TYPE_ACTIONS: ReadonlySet<MessageActionId> = new Set<TypeActionId>(['openLink', 'copyLink', 'openInMaps', 'copyAddress', 'saveContact']);
+type TypeActionId = Extract<MessageActionId, 'openLink' | 'copyLink' | 'openInMaps' | 'copyAddress' | 'saveContact' | 'viewResults'>;
+const TYPE_ACTIONS: ReadonlySet<MessageActionId> = new Set<TypeActionId>(['openLink', 'copyLink', 'openInMaps', 'copyAddress', 'saveContact', 'viewResults']);
 const isTypeAction = (id: MessageActionId): id is TypeActionId => TYPE_ACTIONS.has(id);
 
 /** Le menu d'un STICKER (#10630) : hors bibliothèque tant qu'elle n'est pas lue, l'ajout est offert — le doublon se déduplique côté serveur. */
@@ -176,6 +182,8 @@ export function useMessageMenu(params: {
   readonly source?: DataSource;
   /** « Traduire sur l'appareil » (#11210) — le consentement et le moteur de l'application par défaut. */
   readonly deviceTranslation?: DeviceTranslationPorts;
+  /** Ce que l'appareil sait traduire (#24612) — la sonde de l'application par défaut ; en bout en bout, « Traduire » ne s'offre que `available`. */
+  readonly deviceCapability?: DeviceTranslationCapability;
 }) {
   const { conversationId, messages, readerLanguages, announce, viewer, send } = params;
   const viewerId = viewer.id;
@@ -188,11 +196,13 @@ export function useMessageMenu(params: {
   const encryptionMode = regimeAfterNotices(given.encryptionMode, messages);
   const conversation: ActionConversation = encryptionMode === undefined || encryptionMode === given.encryptionMode ? given : { ...given, encryptionMode };
   /* LE LECTEUR ET LA CONVERSATION, PAR LEURS VALEURS — l'hôte les recompose à chaque rendu. */
+  const probedCapability = useDeviceTranslationCapability();
+  const deviceCapability = params.deviceCapability ?? probedCapability;
   const scope = useMemo<ActionScope>(
-    () => ({ viewer, conversation }),
+    () => ({ viewer, conversation, deviceTranslation: deviceCapability }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [viewer.id, viewer.participantId, viewer.hasAccount, viewer.isAnonymous, viewer.platformRole, viewer.conversationRole, viewer.canSendMessages, viewer.isActiveMember,
-      conversation.type, conversation.encryptionMode, conversation.isActive, conversation.closedAt, conversation.isAnnouncementChannel, conversation.defaultWriteRole],
+      deviceCapability, conversation.type, conversation.encryptionMode, conversation.isActive, conversation.closedAt, conversation.isAnnouncementChannel, conversation.defaultWriteRole],
   );
   const registered = menuViewerRegistered(viewer);
   const failedOf = useCallback((messageId: string): boolean => send?.failed(messageId) === true, [send]);
@@ -311,6 +321,15 @@ export function useMessageMenu(params: {
     },
     [messageOf, displayLanguages, readerLanguages],
   );
+  /** Le sticker qu'on peut construire de ce message (#22985) — jamais dans une conversation chiffrée de bout en bout. */
+  const buildSubjectOf = useCallback(
+    (message: Message) =>
+      isEndToEndMode(encryptionMode) || message.replyToId === undefined
+        ? null
+        : stickerBuildSubjectOf({ message, parent: messageOf(message.replyToId), servedText: servedOf(message.id)?.text ?? '', now: Date.now() }),
+    [encryptionMode, messageOf, servedOf],
+  );
+
 
   /**
    * « MODIFIER » (#10581) — le geste, ou `null` quand rien ne s'offre : la
@@ -556,23 +575,17 @@ export function useMessageMenu(params: {
   /**
    * BASCULE (revue #5814, défaut majeur 12) — c'est le SEUL geste qui pose
    * `displayLanguage`, qu'il vienne du sous-menu « Traduire » ou du pied
-   * d'une rangée/bulle (`FocalRow`/`Bubble`, prop `onPickLanguage`) : une
-   * loi, deux portes. Cliquer la langue DÉJÀ imposée l'efface (retour à la
-   * résolution ordinaire du Prisme) plutôt que de la reposer sans effet —
-   * même geste qu'un `Flags`/`PrismPastille` local offrait avant l'unification.
+   * d'une rangée/bulle (`FocalRow`/`Bubble`) : une loi, deux portes. Le pied
+   * du porteur passe `members`, sa suite (#24663). Loi : `pickDisplayLanguage`.
    */
-  const onPickLanguage = useCallback((messageId: string, code: string) => {
-    setDisplayLanguages((prev) => {
-      const next = new Map(prev);
-      if (next.get(messageId) === code) next.delete(messageId);
-      else next.set(messageId, code);
-      return next;
-    });
+  const onPickLanguage = useCallback((messageId: string, code: string, members?: readonly string[]) => {
+    setDisplayLanguages((prev) => pickDisplayLanguage(prev, { messageId, code, ...(members === undefined ? {} : { members }) }));
   }, []);
 
   /**
    * LES GESTES DU TYPE (#11210) — un lien s'ouvre ou se copie, un lieu s'ouvre
-   * dans une carte ou se copie, une carte de contact s'enregistre. Ce qui SORT
+   * dans une carte ou se copie, une carte de contact s'enregistre, un sondage
+   * ouvre ses résultats (#12639). Ce qui SORT
    * de Meeshy repasse par la loi de sortie, comme « Copier ».
    */
   const runTypeAction = useCallback(
@@ -596,10 +609,11 @@ export function useMessageMenu(params: {
         openInMaps: place === null ? null : () => open(mapsUrlOf(place, { platform: coqueCourante()?.getPlatform?.() })),
         copyAddress: place === null || !leaves ? null : () => copy(place.address ?? place.name ?? `${place.latitude}, ${place.longitude}`, 'message.location.copied'),
         saveContact: card === undefined || !leaves ? null : () => saveCard(card),
+        viewResults: () => openPollResults({ conversationId, messageId: message.id }),
       };
       gestures[id]?.();
     },
-    [announce, menuContextOf],
+    [announce, menuContextOf, conversationId],
   );
 
   /**
@@ -724,6 +738,12 @@ export function useMessageMenu(params: {
         setDetailFor(messageId);
         return;
       }
+      if (id === 'buildSticker') {
+        const message = messageOf(messageId);
+        const subject = message === undefined ? null : buildSubjectOf(message);
+        if (subject !== null) openStickerBuild(subject);
+        return;
+      }
       if (id === 'addSticker') {
         const message = messageOf(messageId);
         const sticker = message === undefined ? null : stickerOf(message);
@@ -753,7 +773,7 @@ export function useMessageMenu(params: {
       // `translate` ne passe jamais ici — `MessageMenu` l'intercepte en
       // interne et bascule sur son sous-menu (`onPickLanguage`).
     },
-    [copyableTextOf, params, announce, messageOf, discussionImageableOf, editOf, onPieceAction, stickerLibrary, failedOf, send, runTypeAction, pinOf, askDelete, askRemove, actionsOf, viewerId, readerLanguages, encryptionMode, replyableOf, retryableOf, discardableOf, menuContextOf, transcribe],
+    [copyableTextOf, params, announce, messageOf, discussionImageableOf, editOf, onPieceAction, stickerLibrary, failedOf, send, runTypeAction, pinOf, askDelete, askRemove, actionsOf, viewerId, readerLanguages, encryptionMode, replyableOf, retryableOf, discardableOf, menuContextOf, transcribe, buildSubjectOf],
   );
 
   /** Le tap d'une rangée EN MODE SÉLECTION — bascule la coche ; le 101ᵉ id
@@ -920,6 +940,7 @@ export function useMessageMenu(params: {
       canEdit: editOf(menuTarget.messageId) !== null,
       canSave: soleSaveablePieceOf(message, Date.now()) !== null,
       ...stickerContextOf(message, stickerLibrary),
+      buildsSticker: buildSubjectOf(message) !== null,
     };
     const servedLanguage = servedOf(menuTarget.messageId)?.language ?? '';
     const author = message.sender?.displayName ?? translate(lang, 'message.author.self');

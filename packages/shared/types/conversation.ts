@@ -77,14 +77,6 @@ export interface ConversationStats {
   readonly createdAt: Date;
 }
 
-/**
- * Types d'identifiants supportes pour une conversation
- */
-export interface ConversationIdentifiers {
-  readonly id: string;
-  readonly identifier?: string;
-}
-
 // ===== MESSAGE TYPES (canonical definitions in message-types.ts) =====
 
 /**
@@ -125,6 +117,8 @@ export interface Message {
   readonly originalLanguage: string;
   readonly messageType: MessageType;
   readonly messageSource: MessageSource;
+  /** #21177 — comment le texte est né ; `null`/absent = inconnu (aucun marqueur). @see ./content-origin.ts */
+  readonly origin?: string | null;
 
   // ===== ETAT DU MESSAGE =====
   readonly isEdited: boolean;
@@ -150,6 +144,14 @@ export interface Message {
    * Absent pour un message protégé, et chez une passerelle antérieure.
    */
   readonly visualAttachmentCount?: number;
+  /**
+   * #17441 — sur un message CITÉ (`replyTo`) seulement : la métadonnée de
+   * l'avis cité (appel, arrivée, arrivées regroupées, départ annoncé), que la
+   * réponse REST ne sert pas sous `metadata`. Le client en tire le texte de
+   * l'avis dans la langue du lecteur ; absente (ancienne passerelle), la
+   * citation retombe sur `content`, repli français.
+   */
+  readonly notice?: Record<string, unknown>;
   /** ID du post cité (status/story/reel/post) quand le message répond à un post. Snapshot figé dans `metadata.postReplyTo`. @see schema.prisma */
   readonly storyReplyToId?: string;
   readonly forwardedFromId?: string;
@@ -364,11 +366,6 @@ export interface ConversationAdminPermissions {
 }
 
 /**
- * @deprecated Use ConversationAdminPermissions for admin perms, or ParticipantPermissions from participant.ts for send perms
- */
-export type LegacyParticipantPermissions = ConversationAdminPermissions;
-
-/**
  * Parametres d'une conversation
  */
 export interface ConversationSettings {
@@ -417,6 +414,13 @@ export interface Conversation {
 
   // ===== COMMUNITY =====
   readonly communityId?: string;
+  /**
+   * Le salon appartient à une communauté NON PRIVÉE et vivante (#24603) :
+   * l'option `openCommunity` de `mentionableScope` (#24377), servie par
+   * `GET /conversations/:id`. ABSENT = serveur antérieur ou route qui ne la
+   * calcule pas : le client garde la portée de son type.
+   */
+  readonly openCommunity?: boolean;
   readonly isActive: boolean;
   readonly isArchived?: boolean;
   readonly memberCount: number;
@@ -668,18 +672,6 @@ export interface ConversationShareLink {
 /**
  * @deprecated Use Participant from participant.ts instead
  */
-export interface ConversationParticipantInfo {
-  readonly userId: string;
-  readonly role: UserRole;
-  readonly joinedAt: Date;
-  readonly isActive: boolean;
-  readonly permissions?: ConversationAdminPermissions;
-  readonly user?: unknown;
-}
-
-/**
- * @deprecated Use Participant from participant.ts instead
- */
 export interface ConversationParticipant {
   readonly userId: string;
   readonly role: UserRole;
@@ -786,28 +778,6 @@ export interface ConversationShare {
   readonly sharer?: User;
 }
 
-/**
- * DTO pour creer un partage de conversation
- */
-export interface CreateConversationShareDTO {
-  readonly conversationId: string;
-  readonly communityId: string;
-  readonly title?: string;
-  readonly description?: string;
-  readonly isPinned?: boolean;
-}
-
-/**
- * DTO pour mettre a jour un partage
- */
-export interface UpdateConversationShareDTO {
-  readonly title?: string;
-  readonly description?: string;
-  readonly isPinned?: boolean;
-  readonly pinOrder?: number;
-  readonly isActive?: boolean;
-}
-
 // ===== CONVERSATION MEMBER (DEPRECATED) =====
 
 /**
@@ -873,11 +843,6 @@ export interface UpdateParticipantDTO {
   readonly isActive?: boolean;
 }
 
-/**
- * @deprecated Use UpdateParticipantDTO instead
- */
-export type UpdateConversationMemberDTO = UpdateParticipantDTO;
-
 // ===== CONVERSATION PREFERENCE =====
 
 /**
@@ -894,35 +859,6 @@ export interface ConversationPreference {
   readonly description?: string;
   readonly createdAt: Date;
   readonly updatedAt: Date;
-}
-
-/**
- * DTO pour creer une preference
- */
-export interface CreateConversationPreferenceDTO {
-  readonly conversationId: string;
-  readonly key: string;
-  readonly value: string;
-  readonly valueType?: 'string' | 'number' | 'boolean' | 'json';
-  readonly description?: string;
-}
-
-/**
- * DTO pour mettre a jour une preference
- */
-export interface UpdateConversationPreferenceDTO {
-  readonly value?: string;
-  readonly valueType?: 'string' | 'number' | 'boolean' | 'json';
-  readonly description?: string;
-}
-
-/**
- * Collection de preferences d'un utilisateur pour une conversation
- */
-export interface UserConversationPreferencesMap {
-  readonly conversationId: string;
-  readonly userId: string;
-  readonly preferences: Record<string, ConversationPreference>;
 }
 
 // ===== TYPE GUARDS =====

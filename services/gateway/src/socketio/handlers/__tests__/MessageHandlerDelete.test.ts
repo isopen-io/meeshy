@@ -37,25 +37,20 @@ jest.mock('../../../middleware/validation', () => ({
 }));
 
 const mockValidateMessageLength = jest.fn() as jest.Mock<any>;
-jest.mock('../../../config/message-limits', () => ({
+jest.mock('../../../config/message-limits', () => ({ ...(jest.requireActual('../../../config/message-limits') as object),
   validateMessageLength: (...a: any[]) => mockValidateMessageLength(...a),
   MESSAGE_LIMITS: { MAX_MESSAGE_LENGTH: 5000 },
 }));
 
 const mockCheckLimit = jest.fn() as jest.Mock<any>;
 const mockGetRateLimitInfo = jest.fn() as jest.Mock<any>;
-jest.mock('../../../utils/socket-rate-limiter', () => ({
-  getSocketRateLimiter: () => ({
-    checkLimit: (...a: any[]) => mockCheckLimit(...a),
-    getRateLimitInfo: (...a: any[]) => mockGetRateLimitInfo(...a),
-  }),
-  SOCKET_RATE_LIMITS: {
-    MESSAGE_SEND: { maxRequests: 20, windowMs: 60000, keyPrefix: 'socket:message:send' },
-    MESSAGE_SEND_PER_CONVERSATION: { maxRequests: 10, windowMs: 10000, keyPrefix: 'socket:message:send-conv' },
-    MESSAGE_EDIT: { maxRequests: 20, windowMs: 60000, keyPrefix: 'socket:message:edit' },
-    MESSAGE_DELETE: { maxRequests: 20, windowMs: 60000, keyPrefix: 'socket:message:delete' },
-  },
-}));
+jest.mock('../../../utils/socket-rate-limiter', () => {
+  const { limiterModuleDouble } = require('../../../__tests__/helpers/socket-rate-limiter-double');
+  return limiterModuleDouble({
+    actual: jest.requireActual('../../../utils/socket-rate-limiter'),
+    probes: { allowed: (...a: any[]) => mockCheckLimit(...a), resetIn: (...a: any[]) => mockGetRateLimitInfo(...a) },
+  });
+});
 
 const mockIsBlockedBetween = jest.fn() as jest.Mock<any>;
 jest.mock('../../../utils/blocking', () => ({
@@ -115,6 +110,12 @@ jest.mock('../../../services/ConversationMessageStatsService', () => ({
 
 import { MessageHandler, type MessageHandlerDependencies } from '../MessageHandler';
 
+// #20873 — le verdict se construit par ses FABRIQUES, jamais à la main :
+// elles seules tiennent `unproven`, que l'éventail LIT pour taire un
+// destinataire sans taire les autres. Un double qui écrit l'objet décrit un
+// collaborateur que la production ne peut pas produire.
+import { unreadCountsMeasured } from '../../../services/unreadVerdict';
+
 // ── Constants ──────────────────────────────────────────────────────────────
 
 const VALID_MSG_ID = 'a1b2c3d4e5f6a1b2c3d4e5f6';
@@ -145,10 +146,19 @@ function makeSocket(overrides: Partial<Socket> = {}): jest.Mocked<Socket> {
  * `target.to.mockReturnValue(target)`) rendait un émetteur chaîné indiscernable
  * d'un émetteur qui aurait oublié tous les salons sauf le premier.
  */
+/**
+ * `to()` accepte une room OU un TABLEAU de rooms, comme le vrai Socket.IO
+ * (`to(room: Room | Room[])`). Le double ne prenait qu'une chaîne : un appelant
+ * qui passe un tableau — `conversationAudienceRooms` en rend un dès qu'il y a
+ * un participant à nommer (#19943) — faisait indexer les émissions sous le
+ * TABLEAU lui-même, donc sous une clé qu'aucune assertion ne peut nommer. Un
+ * double ment aussi par ce qu'il ACCEPTE : celui-ci acceptait, et rangeait
+ * l'émission là où personne ne la cherche.
+ */
 function makeIO(): jest.Mocked<SocketIOServer> {
   const emitsByRoom = new Map<string, any[][]>();
   const chain = (rooms: readonly string[]): any => ({
-    to: jest.fn((room: string) => chain([...rooms, room])),
+    to: jest.fn((room: string | string[]) => chain([...rooms, ...(Array.isArray(room) ? room : [room])])),
     except: jest.fn(() => chain(rooms)),
     emit: jest.fn((...args: any[]) => {
       for (const room of rooms) emitsByRoom.set(room, [...(emitsByRoom.get(room) ?? []), args]);
@@ -156,7 +166,7 @@ function makeIO(): jest.Mocked<SocketIOServer> {
     }),
   });
   return {
-    to: jest.fn((room: string) => chain([room])),
+    to: jest.fn((room: string | string[]) => chain(Array.isArray(room) ? [...room] : [room])),
     sockets: { adapter: { rooms: new Map() } },
     __emitsByRoom: emitsByRoom,
   } as unknown as jest.Mocked<SocketIOServer>;
@@ -211,7 +221,10 @@ function makeAttachmentService() {
 
 function makeReadStatusService() {
   return {
-    getUnreadCountsForParticipants: jest.fn() as jest.Mock<any>,
+    // `jest.fn()` nu rend `undefined` : le fan-out le lit comme une mesure
+    // absente et LÈVE, ce que son `catch` englobant absorbe. Les témoins qui
+    // attendent une pastille posent leur propre mesure.
+    measureUnreadCountsForParticipants: jest.fn(async () => (unreadCountsMeasured(new Map()))) as jest.Mock<any>,
     markMessagesAsReceived: jest.fn() as jest.Mock<any>,
     getLatestMessageSummary: jest.fn() as jest.Mock<any>,
   };
@@ -651,8 +664,133 @@ describe('MessageHandler — handleMessageDelete', () => {
     expect(deps.io.to).toHaveBeenCalledWith(`conversation:${VALID_CONV_ID}`);
     expect(emitsTo(deps.io, `conversation:${VALID_CONV_ID}`)).toContainEqual([
       'message:deleted',
-      { messageId: VALID_MSG_ID, conversationId: VALID_CONV_ID },
+      { messageId: VALID_MSG_ID, conversationId: VALID_CONV_ID, deletedAt: expect.any(String) },
     ]);
+  });
+
+  // #19943 — un lecteur SUR LA LISTE apprend le retrait.
+  //
+  // `message:new` part en régime PAR LECTEUR dès que le message porte une pièce
+  // protégée : sa destination est la room PERSONNELLE de chaque participant
+  // admis, room qu'on garde en quittant `conversation:<id>` pour la liste.
+  // `message:deleted` n'allait qu'à la room de conversation, et la file hors
+  // ligne ne rattrapait pas ces lecteurs-là : elle saute les CONNECTÉS. Leur
+  // cache de fil gardait donc la bulle d'un message supprimé.
+  //
+  // L'assertion porte sur le salon PERSONNEL — pas sur l'argument de `to()` —
+  // parce que c'est la remise qui est en jeu, pas la forme de l'appel.
+  it('#19943 — atteint aussi les rooms personnelles des participants vivants', async () => {
+    const listReaderUserId = 'user-on-list-00112233445566778';
+    setupSuccessfulDelete();
+    (deps.prisma.participant.findMany as jest.Mock<any>).mockResolvedValue([
+      { id: PARTICIPANT_ID, userId: USER_ID },
+      { id: 'part-on-list', userId: listReaderUserId },
+      { id: 'part-guest-no-account', userId: null },
+    ]);
+
+    await handler.handleMessageDelete(socket, { messageId: VALID_MSG_ID }, callback);
+
+    const deleted = ['message:deleted', { messageId: VALID_MSG_ID, conversationId: VALID_CONV_ID, deletedAt: expect.any(String) }];
+    expect(emitsTo(deps.io, `conversation:${VALID_CONV_ID}`)).toContainEqual(deleted);
+    expect(emitsTo(deps.io, `user:${listReaderUserId}`)).toContainEqual(deleted);
+    // Un participant SANS compte a sa room, nommée par son `Participant.id` :
+    // l'adresser par `userId` seul sauterait une room qui EXISTE.
+    expect(emitsTo(deps.io, 'user:part-guest-no-account')).toContainEqual(deleted);
+  });
+
+  // La remise directe élargie ne vaut que si l'absence de participants ne la
+  // fait pas tomber à RIEN. `loadLiveAudience` rend `targets: []` quand la
+  // lecture lève, et `conversationAudienceRooms` rend alors la room de
+  // conversation SEULE — jamais une liste vide (#20007 : c'est désormais le
+  // SEUL cas de repli, le plafond tronquant au lieu de jeter).
+  it('#19943 — une lecture d\'audience qui LÈVE replie sur la room de conversation', async () => {
+    setupSuccessfulDelete();
+    (deps.prisma.participant.findMany as jest.Mock<any>).mockRejectedValue(new Error('participant.findMany down'));
+
+    await handler.handleMessageDelete(socket, { messageId: VALID_MSG_ID }, callback);
+
+    expect(emitsTo(deps.io, `conversation:${VALID_CONV_ID}`)).toContainEqual([
+      'message:deleted',
+      { messageId: VALID_MSG_ID, conversationId: VALID_CONV_ID, deletedAt: expect.any(String) },
+    ]);
+  });
+
+  // #18159 — l'heure du retrait est celle du SERVEUR, et c'est la MÊME des deux
+  // côtés.
+  //
+  // Assertion sur l'ÉGALITÉ avec la colonne écrite, pas sur « un horodatage est
+  // présent » : un `new Date()` recomposé à l'émission satisferait la seconde et
+  // rendrait deux instants pour un seul retrait — c'est la forme exacte du
+  // défaut qu'on corrige, une horloge prise une seconde fois au lieu d'être
+  // passée. Et c'est la charge LITTÉRALE qui part sur le fil qui est lue, pas un
+  // événement reconstruit : le contrat déclare une chaîne ISO, et un objet
+  // `Date` sortirait identique de `JSON.stringify` tout en faisant mentir tout
+  // témoin posé sur sa forme.
+  it("#18159 — sert l'heure SERVEUR du retrait, identique à la colonne écrite", async () => {
+    setupSuccessfulDelete();
+    // L'horloge AVANCE entre l'écriture et l'émission — c'est ce qui rend ce
+    // témoin capable de tomber. Sans cela, une implémentation qui recompose un
+    // `new Date()` à l'émission rendrait la même milliseconde que l'écriture
+    // la plupart du temps, et le témoin passerait au vert sur le défaut qu'il
+    // nomme (il ne tomberait qu'au hasard du tick, ce qui est pire que rien :
+    // un témoin intermittent se lit comme un harnais instable, pas comme un
+    // défaut).
+    jest.useFakeTimers({ doNotFake: ['setImmediate', 'nextTick'] });
+    jest.setSystemTime(new Date('2026-11-14T10:00:00.000Z'));
+    (deps.prisma.message.update as jest.Mock<any>).mockImplementation(async () => {
+      jest.setSystemTime(new Date('2026-11-14T10:00:05.000Z'));
+      return {};
+    });
+
+    try {
+      await handler.handleMessageDelete(socket, { messageId: VALID_MSG_ID }, callback);
+
+      const written = (deps.prisma.message.update as jest.Mock<any>).mock.calls[0][0].data.deletedAt as Date;
+      expect(written.toISOString()).toBe('2026-11-14T10:00:00.000Z');
+      const found = emitsTo(deps.io, `conversation:${VALID_CONV_ID}`)
+        .find(([event]: [string, unknown]) => event === 'message:deleted');
+      expect(found).toBeDefined();
+      const payload = (found as [string, Record<string, unknown>])[1];
+      // Une chaîne, pas un `Date` : les deux sortent identiques de
+      // `JSON.stringify`, donc seul le témoin peut dire laquelle le contrat
+      // déclare (§ « un horodatage dont le type n'est pas énoncé est décidé par
+      // l'encodeur »).
+      expect(typeof payload.deletedAt).toBe('string');
+      expect(payload.deletedAt).toBe('2026-11-14T10:00:00.000Z');
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  // La file hors ligne porte la MÊME charge que la diffusion directe — c'est le
+  // destinataire absent qui a le plus besoin de l'heure serveur : il rejoue des
+  // heures plus tard, et son horloge locale daterait la pierre tombale de sa
+  // RECONNEXION.
+  it("#18159 — l'entrée de file hors ligne porte la même heure serveur", async () => {
+    const enqueue = jest.fn().mockResolvedValue(undefined);
+    const offlineUserId = 'user-offline-del-00112233445566';
+    deps = makeDeps({ deliveryQueue: { enqueue } as any });
+    handler = new MessageHandler(deps);
+    deps.socketToUser.set('socket-1', USER_ID);
+    deps.connectedUsers.set(USER_ID, makeSocketUser());
+    mockGetConnectedUser.mockImplementation((id: string, map: Map<string, any>) => {
+      const u = map.get(id);
+      return u ? { user: u, realUserId: u.id } : null;
+    });
+
+    setupSuccessfulDelete({ senderUserId: USER_ID });
+    (deps.prisma.participant.findMany as jest.Mock<any>).mockResolvedValue([
+      { id: PARTICIPANT_ID, userId: USER_ID },
+      { id: 'part-offline-del', userId: offlineUserId },
+    ]);
+
+    await handler.handleMessageDelete(socket, { messageId: VALID_MSG_ID }, callback);
+    await new Promise((resolve) => setImmediate(resolve));
+
+    const written = (deps.prisma.message.update as jest.Mock<any>).mock.calls[0][0].data.deletedAt as Date;
+    expect(enqueue).toHaveBeenCalledWith(offlineUserId, expect.objectContaining({
+      payload: expect.objectContaining({ deletedAt: written.toISOString() }),
+    }));
   });
 
   it('deletes attachments before soft-deleting message', async () => {
@@ -739,7 +877,7 @@ describe('MessageHandler — handleMessageDelete', () => {
   // prochain refetch complet, alors que le message qu'elle compte a disparu de
   // la conversation sous les yeux du lecteur.
   //
-  // Le décompte lui-même est déjà juste : `getUnreadCountsForParticipants`
+  // Le décompte lui-même est déjà juste : `measureUnreadCountsForParticipants`
   // filtre `deletedAt: null`. Il ne manquait que de le redemander.
   it('repousse le badge de non-lus aux destinataires après une suppression', async () => {
     setupSuccessfulDelete();
@@ -748,8 +886,8 @@ describe('MessageHandler — handleMessageDelete', () => {
       { id: PARTICIPANT_ID, userId: USER_ID, joinedAt: new Date('2024-01-01') },
       { id: 'part-recipient', userId: recipientUserId, joinedAt: new Date('2024-01-01') },
     ]);
-    (deps.readStatusService.getUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue(
-      new Map([['part-recipient', 2]])
+    (deps.readStatusService.measureUnreadCountsForParticipants as jest.Mock<any>).mockResolvedValue(
+      unreadCountsMeasured(new Map([['part-recipient', 2]]))
     );
 
     await handler.handleMessageDelete(socket, { messageId: VALID_MSG_ID }, callback);
@@ -770,7 +908,7 @@ describe('MessageHandler — handleMessageDelete', () => {
       { id: PARTICIPANT_ID, userId: USER_ID, joinedAt: null },
       { id: 'part-recipient', userId: 'user-recipient-0011223344556677', joinedAt: null },
     ]);
-    (deps.readStatusService.getUnreadCountsForParticipants as jest.Mock<any>).mockRejectedValue(
+    (deps.readStatusService.measureUnreadCountsForParticipants as jest.Mock<any>).mockRejectedValue(
       new Error('read cursor store down')
     );
 

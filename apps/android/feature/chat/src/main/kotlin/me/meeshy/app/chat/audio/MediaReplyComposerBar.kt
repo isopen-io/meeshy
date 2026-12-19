@@ -8,13 +8,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -42,7 +39,7 @@ import me.meeshy.app.chat.ReplyBannerKind
 import me.meeshy.feature.chat.R
 import me.meeshy.sdk.model.fullscreen.AudioReplyCitation
 import me.meeshy.ui.component.audio.AudioFullscreenSource
-import me.meeshy.ui.icons.MeeshyIcons
+import me.meeshy.ui.component.message.MessageComposerSendButton
 import me.meeshy.ui.theme.MeeshyRadius
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
@@ -120,13 +117,14 @@ internal fun MediaReplyComposerBar(
                     },
                 )
             }
-            IconButton(onClick = { submit() }, enabled = canSend, modifier = Modifier.size(SEND_TARGET)) {
-                Icon(
-                    imageVector = MeeshyIcons.Send,
-                    contentDescription = stringResource(R.string.chat_send),
-                    tint = if (canSend) accent else tokens.textMuted,
-                )
-            }
+            MessageComposerSendButton(
+                enabled = canSend,
+                accentColor = accent,
+                secondaryColor = accent,
+                contentDescription = stringResource(R.string.chat_send),
+                onSend = { submit() },
+                restsVisible = true,
+            )
         }
     }
 }
@@ -142,7 +140,5 @@ private fun citationBanner(source: AudioFullscreenSource): ComposerReplyBanner {
 }
 
 private val FIELD_MIN_HEIGHT = 44.dp
-
-private val SEND_TARGET = 48.dp
 
 private const val MAX_LINES = 4

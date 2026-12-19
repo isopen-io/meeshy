@@ -1,5 +1,7 @@
 package me.meeshy.app.chat
 
+import me.meeshy.sdk.model.ContentOrigin
+import me.meeshy.sdk.model.media.UploadProvenance
 import android.net.Uri
 import java.io.File
 import kotlinx.coroutines.flow.Flow
@@ -14,6 +16,8 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import kotlinx.coroutines.flow.StateFlow
 import me.meeshy.app.chat.piece.PieceOverlayModel
+import me.meeshy.ui.component.kit.MeeshyStatusCapsuleItem
+import me.meeshy.ui.component.kit.MeeshyStatusCapsuleKind
 import me.meeshy.sdk.model.ApiMessageAttachment
 import me.meeshy.sdk.model.EphemeralChoice
 import me.meeshy.sdk.model.EphemeralDuration
@@ -42,6 +46,8 @@ internal class ChatNavigationActions(
     val onOpenCitedPost: (postId: String) -> Unit = {},
     /** Ouvre une autre conversation (« Écrire » depuis une carte de visite du fil, #13495). */
     val onOpenConversation: (conversationId: String) -> Unit = {},
+    /** Ouvre la Progression (« Voir le jeu » dans la carte de la Flamme, #17770). */
+    val onOpenProgression: () -> Unit = {},
     /** [ChatViewModel.callEntry]: which call buttons the header may show. */
     val callEntry: HeaderCallEntry? = null,
     /** [ChatViewModel.mayInviteFriends]: whether the info sheet offers « Inviter mes amis ». */
@@ -75,7 +81,7 @@ internal class ChatSheetVisibility {
     /** La fiche Chiffrement (#13463). */
     var encryption by mutableStateOf(false)
 
-    /** La vérification du numéro de sécurité d'un groupe chiffré de bout en bout (#13463). */
+    /** Le numéro de sécurité du contact d'un tête-à-tête chiffré de bout en bout (#12520, #24451). */
     var securityVerification by mutableStateOf(false)
 
     /** « Imager » demandé hors du menu — la baguette du plein écran audio (#16334) : l'atelier s'ouvre sur ce message. */
@@ -101,6 +107,23 @@ internal class ChatChromeState(val listGate: ChatListUpdateGate? = null) {
     var isHeaderExpanded by mutableStateOf(false)
     /** Le geste en cours : clavier d'abord, puis repli du chrome (en-tête, barre de saisie). */
     val threadScroll = ThreadChromeScroll()
+    /** La distance défilée par le fil, que suit une tuile droite du fond (#24363) ; lue au dessin seulement. */
+    val backdropDrift = me.meeshy.app.chat.appearance.ThreadBackdropDrift()
+    /** Ce qu'un contrôle de l'en-tête a à dire (le Bring) : posé dans la capsule de statut juste sous la bande. */
+    var headerNotice by mutableStateOf<MeeshyStatusCapsuleItem?>(null)
+    /** Ce que le fil a à dire près de la saisie (envoi refusé, sélection pleine, pièce non retirée) : la capsule au-dessus du composeur. */
+    var composerNotice by mutableStateOf<MeeshyStatusCapsuleItem?>(null)
+    private var noticeOccurrence = 0
+
+    /** Pose un avis sous l'en-tête ; un même avis redit se rejoue (`occurrence`). */
+    fun announceUnderHeader(id: String, message: String, kind: MeeshyStatusCapsuleKind = MeeshyStatusCapsuleKind.Info) {
+        headerNotice = MeeshyStatusCapsuleItem(id = id, message = message, kind = kind, occurrence = ++noticeOccurrence)
+    }
+
+    /** Pose un avis au-dessus du composeur, près du geste qui l'a causé ; un même avis redit se rejoue (`occurrence`). */
+    fun announceNearComposer(id: String, message: String, kind: MeeshyStatusCapsuleKind) {
+        composerNotice = MeeshyStatusCapsuleItem(id = id, message = message, kind = kind, occurrence = ++noticeOccurrence)
+    }
 }
 
 /**
@@ -149,6 +172,10 @@ internal class ChatHostContext(
      * lu seulement quand l'aperçu de l'appui long s'ouvre. Recréé à chaque ouverture : tout repart replié.
      */
     val expandedLongMessages: MutableSet<String> = mutableSetOf(),
+    /** #20076 — le bandeau « ne peut pas recevoir de messages chiffrés » au-dessus du compositeur ; `null` sans contrôleur. */
+    val peerWithoutDevice: EndToEndPeerWithoutDeviceController? = null,
+    /** #18982 — le bandeau « la clé de sécurité a changé » ; `null` sans contrôleur. */
+    val peerSecurityKey: PeerSecurityKeyController? = null,
 )
 
 /** Ce que l'en-tête lit du [ChatEngagementController], sans connaître le contrôleur. */
@@ -202,6 +229,8 @@ internal fun rememberChatHostContext(
     listGate: ChatListUpdateGate? = null,
     viewerRole: String? = null,
     unreadAtOpening: Int? = null,
+    peerWithoutDevice: EndToEndPeerWithoutDeviceController? = null,
+    peerSecurityKey: PeerSecurityKeyController? = null,
 ): ChatHostContext {
     val sheets = remember { ChatSheetVisibility() }
     // A plain map, not snapshot state: written from onGloballyPositioned without forcing
@@ -209,7 +238,7 @@ internal fun rememberChatHostContext(
     val bubbleFrames = remember { mutableMapOf<String, Rect>() }
     val chrome = remember(listGate) { ChatChromeState(listGate) }
     val expandedLongMessages = remember { mutableSetOf<String>() }
-    return ChatHostContext(state, composerText, pending, accentColor, actions, navigation, sheets, bubbleFrames, header, chrome, readingMode, pendingPlace, selection, engagement, downloadedFileIds, takeLandingMessageId, landing, composerClosure, capabilities, viewerRole, unreadAtOpening, expandedLongMessages)
+    return ChatHostContext(state, composerText, pending, accentColor, actions, navigation, sheets, bubbleFrames, header, chrome, readingMode, pendingPlace, selection, engagement, downloadedFileIds, takeLandingMessageId, landing, composerClosure, capabilities, viewerRole, unreadAtOpening, expandedLongMessages, peerWithoutDevice, peerSecurityKey)
 }
 
 /** The ViewModel's user-intent entry points, as plain callbacks. */
@@ -238,6 +267,8 @@ internal class ChatHostActions(
     val pieceOverlayFor: (String, String) -> PieceOverlayModel?,
     /** Les pièces d'un message chargé, telles que le serveur les sert : la fiche Transcription les lit (#13779). */
     val attachmentsOf: (String) -> List<ApiMessageAttachment> = { emptyList() },
+    /** Le message accusé de la fenêtre qui porte une page du plein écran image ; `null` hors fenêtre ou en cours d'envoi (#21926). */
+    val galleryCarrierOf: (String) -> me.meeshy.sdk.model.ApiMessage? = { null },
     /** La piste parlée d'une traduction se joue protégée : message protégé, inconnu ou conversation chiffrée. */
     val transcriptionPlaybackProtected: (String) -> Boolean = { true },
     val onPieceReact: (String, String, String) -> Unit,
@@ -248,6 +279,8 @@ internal class ChatHostActions(
     val onFileAttachmentShare: (String, String?) -> Unit,
     val onReplyPreviewTap: (String) -> Unit,
     val onFlagTap: (String, String) -> Unit,
+    /** #24663 — le porteur des drapeaux de la suite, ses membres, la langue touchée. */
+    val onGroupFlagTap: (String, List<String>, String) -> Unit = { _, _, _ -> },
     val onReplyCountTap: (String) -> Unit,
     val openReplyThread: (String) -> Unit,
     val retryMessage: (String) -> Unit,
@@ -320,6 +353,10 @@ internal class ChatHostActions(
     val onForwardDurationChange: (Int) -> Unit = {},
     val sendForward: () -> Unit = {},
     val stageFile: (File, String?) -> Unit = { _, _ -> },
+    /** #21177 — un fichier collé dans le champ rejoint le plateau en pièce `pasted`. */
+    val pickPastedFile: (File, String, String?) -> Unit = { file, _, _ -> file.delete() },
+    /** #21177 — un texte collé fait passer le brouillon à `pasted`. */
+    val notePastedText: () -> Unit = {},
     val stageCapturedUris: suspend (List<Uri>) -> Unit = {},
     /** Une pièce en attente retouchée (#12735) : elle est remplacée à sa place. */
     val replacePendingAttachment: (id: String, bytes: ByteArray, fileName: String?, mimeType: String?) -> Unit = { _, _, _, _ -> },
@@ -348,6 +385,11 @@ internal class ChatHostActions(
     val onAudioLanguage: (String, String) -> Unit = { _, _ -> },
     /** Réagir, répondre et transférer depuis le plein écran d'un vocal (#16176). */
     val audioFullscreenReplies: me.meeshy.app.chat.audio.AudioFullscreenReplyController? = null,
+    /** #21180 — « Laisser un message » : le dictaphone s'ouvre de lui-même quand l'écran de fin d'appel l'a demandé. */
+    val voicemailAutoStart: StateFlow<Boolean>? = null,
+    val voicemailAutoStartConsumed: () -> Unit = {},
+    /** #22022 — ce que le composeur lance de lui-même à l'ouverture (caméra, pièces jointes), pris une fois. */
+    val takeComposerLaunch: () -> me.meeshy.sdk.model.composer.ComposerLaunch? = { null },
 )
 
 internal fun ChatViewModel.hostActions(): ChatHostActions = ChatHostActions(
@@ -374,6 +416,7 @@ internal fun ChatViewModel.hostActions(): ChatHostActions = ChatHostActions(
     onPieceSave = this::onPieceSave,
     pieceOverlayFor = this::pieceOverlayFor,
     attachmentsOf = { messageId -> messageOf(messageId)?.attachments.orEmpty() },
+    galleryCarrierOf = { messageId -> controllers.find<me.meeshy.app.chat.audio.AudioFullscreenReplyController>()?.carrierOf(messageId) },
     transcriptionPlaybackProtected = { messageId ->
         MessageTranscriptionFiche.playbackIsProtected(messageOf(messageId), state.value.isEndToEnd)
     },
@@ -385,6 +428,7 @@ internal fun ChatViewModel.hostActions(): ChatHostActions = ChatHostActions(
     onFileAttachmentShare = this::onFileAttachmentShare,
     onReplyPreviewTap = this::onReplyPreviewTap,
     onFlagTap = this::onFlagTap,
+    onGroupFlagTap = this::onGroupFlagTap,
     onReplyCountTap = this::onReplyCountTap,
     openReplyThread = this::openReplyThread,
     retryMessage = this::retryMessage,
@@ -405,7 +449,14 @@ internal fun ChatViewModel.hostActions(): ChatHostActions = ChatHostActions(
     sendSticker = this::sendSticker,
     removePendingAttachment = { id -> controllers.find<ComposerTrayController>()?.remove(id) },
     stagePendingUris = { uris -> controllers.find<ComposerTrayController>()?.stageUris(uris) },
-    stageFile = { file, mime -> controllers.find<ComposerTrayController>()?.stageFile(file, mime) },
+    stageFile = { file, mime ->
+        val provenance = controllers.find<VoicemailComposerController>()?.voiceProvenance() ?: UploadProvenance(ContentOrigin.CAPTURED)
+        controllers.find<ComposerTrayController>()?.stageFile(file, mime, provenance = provenance)
+    },
+    pickPastedFile = { file, name, mime ->
+        controllers.find<ComposerTrayController>()?.stageFile(file, mime, name, UploadProvenance(ContentOrigin.PASTED))
+    },
+    notePastedText = composerTextHolder::pasted,
     stageCapturedUris = { uris -> controllers.find<ComposerTrayController>()?.stageUrisAndWait(uris) },
     replacePendingAttachment = { id, bytes, name, mime -> controllers.find<ComposerTrayController>()?.replace(id, bytes, name, mime) },
     readPendingBytes = { item -> controllers.find<ComposerTrayController>()?.readBytes(item) },
@@ -470,6 +521,9 @@ internal fun ChatViewModel.hostActions(): ChatHostActions = ChatHostActions(
     toggleStars = this::toggleStars,
     onAudioLanguage = this::selectAudioLanguage,
     audioFullscreenReplies = controllers.find<me.meeshy.app.chat.audio.AudioFullscreenReplyController>(),
+    voicemailAutoStart = controllers.find<VoicemailComposerController>()?.autoStart,
+    voicemailAutoStartConsumed = { controllers.find<VoicemailComposerController>()?.autoStartConsumed() },
+    takeComposerLaunch = { controllers.find<ComposerLaunchController>()?.take() },
 )
 
 /** Le rendu de l'éditeur audio est un m4a (AAC), comme la prise du micro. */

@@ -7,6 +7,7 @@ import { appQueryClient } from '@/lib/api/query-client';
 import { fixtureMoods } from '@/lib/api/status';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { loadMoodComposeCatalog } from '@/lib/i18n-mood-compose-catalog';
+import { installHapticsDriver } from '@/lib/view/haptics';
 import { EXTENDED_REACTIONS } from '@/lib/view/message-actions';
 import StatusComposeScreen, { MOOD_CHOICES } from '@/routes/status-compose';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
@@ -193,5 +194,35 @@ describe('choisir un autre emoji que ceux proposés', () => {
     await settle();
     expect(fixtureMoods().length).toBe(before + 1);
     expect(fixtureMoods()[0]?.moodEmoji).toBe(outside);
+  });
+});
+
+describe('choisir une humeur se sent, publier se voit', () => {
+  test('la cellule choisie grandit sur le ressort du kit, l’aperçu rebondit et le doigt reçoit un retour moyen', async () => {
+    const cues: string[] = [];
+    installHapticsDriver({ cue: (name) => (cues.push(name), true), pattern: () => true });
+    const el = await mount();
+    pick(el);
+    installHapticsDriver(null);
+    const cell = required<HTMLElement>(el, `[data-mood-choice="${CHOICE}"]`);
+    expect(cell.style.transform).toBe('scale(1.1)');
+    expect(cell.style.transition).toContain('var(--motion-morph)');
+    expect(required<HTMLElement>(el, `[data-mood-choice="${MOOD_CHOICES[0] ?? ''}"]`).style.transform).toBe('scale(1)');
+    expect(required<HTMLElement>(el, '[data-mood-preview]').querySelector('.kit-toggle-pop')).not.toBeNull();
+    expect(cues).toContain('medium');
+  });
+
+  test('Publier est le bouton du kit : il garde la marque et se dit occupé pendant l’envoi', async () => {
+    const el = await mount();
+    pick(el);
+    typeNote(el, 'en forme');
+    const publish = required<HTMLElement>(el, '[data-mood-publish]');
+    expect(publish.hasAttribute('data-kit-button')).toBe(true);
+    expect(publish.getAttribute('aria-disabled')).toBeNull();
+    act(() => publish.click());
+    const flying = required<HTMLElement>(el, '[data-mood-publish]');
+    expect(flying.getAttribute('aria-busy')).toBe('true');
+    expect(flying.getAttribute('data-kind')).toBe('primary');
+    await settle();
   });
 });

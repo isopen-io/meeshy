@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":sdk-ui": {
+      "resDir": "sdk-ui/src/main/res",
+      "entries": [
+        {
+          "androidName": "alphabet_index_label",
+          "status": "android-only"
+        },
+        {
+          "androidName": "alphabet_index_other",
+          "status": "android-only"
+        }
+      ]
+    }
+  }
+}

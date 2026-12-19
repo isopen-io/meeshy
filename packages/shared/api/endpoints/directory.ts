@@ -30,11 +30,23 @@ export const friendRequests = '/api/v1/directory/friend-requests';
 /** PATCH /api/v1/directory/friend-requests/:id */
 export const friendRequestsById = (id: string): string => `/api/v1/directory/friend-requests/${encodeURIComponent(id)}`;
 
+/** POST /api/v1/directory/friend-requests/:id/remind */
+export const friendRequestsByIdRemind = (id: string): string => `/api/v1/directory/friend-requests/${encodeURIComponent(id)}/remind`;
+
 /** GET /api/v1/directory/people */
 export const people = '/api/v1/directory/people';
 
 /** GET /api/v1/directory/people/:handle */
 export const peopleByHandle = (handle: string): string => `/api/v1/directory/people/${encodeURIComponent(handle)}`;
 
+/** PUT /api/v1/directory/people/:userId/contact-name */
+export const peopleByUserIdContactName = (userId: string): string => `/api/v1/directory/people/${encodeURIComponent(userId)}/contact-name`;
+
 /** GET /api/v1/directory/presence */
 export const presence = '/api/v1/directory/presence';
+
+/** GET /api/v1/directory/suggestions */
+export const suggestions = '/api/v1/directory/suggestions';
+
+/** POST /api/v1/directory/suggestions/:userId/dismiss */
+export const suggestionsByUserIdDismiss = (userId: string): string => `/api/v1/directory/suggestions/${encodeURIComponent(userId)}/dismiss`;

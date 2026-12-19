@@ -11,16 +11,7 @@ extension APIMessage {
         currentUserDisplayName: String? = nil,
         preferredLanguages: [String] = []
     ) -> MeeshyMessage {
-        let msgType: MeeshyMessage.MessageType = {
-            switch messageType?.lowercased() {
-            case "image": return .image
-            case "file": return .file
-            case "audio": return .audio
-            case "video": return .video
-            case "location": return .location
-            default: return .text
-            }
-        }()
+        let msgType = MeeshyMessage.MessageType.served(messageType)
 
         let msgSource: MeeshyMessage.MessageSource = {
             switch messageSource?.lowercased() {
@@ -37,6 +28,7 @@ extension APIMessage {
         let senderColor = senderDisplayName.map { DynamicColorGenerator.colorForName($0) }
         let thumbnailColor = senderColor ?? DynamicColorGenerator.colorForName("?")
 
+        let sealed = ServedSignalAdmission.sealsRow(self)
         let uiAttachments: [MeeshyMessageAttachment] = (attachments ?? []).map { apiAtt in
             let embeddedTranscription: MeeshyMessageAttachment.EmbeddedTranscription? = apiAtt.transcription.map { t in
                 MeeshyMessageAttachment.EmbeddedTranscription(
@@ -90,7 +82,7 @@ extension APIMessage {
                 viewOnceCount: apiAtt.viewOnceCount ?? 0, isBlurred: apiAtt.isBlurred == true,
                 effectFlags: apiAtt.effectFlags,
                 width: apiAtt.width, height: apiAtt.height,
-                thumbnailUrl: apiAtt.thumbnailUrl, thumbHash: apiAtt.thumbHash, duration: apiAtt.duration, uploadedBy: senderId,
+                thumbnailUrl: apiAtt.thumbnailUrl, thumbHash: apiAtt.thumbHash, duration: apiAtt.duration, uploadedBy: senderId, createdAt: apiAtt.createdAt ?? createdAt,
                 isEncrypted: apiAtt.isEncrypted == true, encryptionMode: apiAtt.encryptionMode,
                 latitude: apiAtt.latitude, longitude: apiAtt.longitude,
                 thumbnailColor: thumbnailColor,
@@ -101,15 +93,15 @@ extension APIMessage {
                 // manquaient ici et dans la projection du cache, si bien que la
                 // seule surface qui les affiche (la tuile de la bulle) ne voyait
                 // jamais que ce que l'appareil venait d'écrire lui-même.
-                reactionSummary: apiAtt.reactionSummary,
-                currentUserReactions: apiAtt.currentUserReactions,
+                reactionSummary: sealed ? nil : apiAtt.reactionSummary,
+                currentUserReactions: sealed ? nil : apiAtt.currentUserReactions,
                 deliveredToAllAt: apiAtt.deliveredToAllAt, viewedByAllAt: apiAtt.viewedByAllAt,
                 downloadedByAllAt: apiAtt.downloadedByAllAt, listenedByAllAt: apiAtt.listenedByAllAt,
                 watchedByAllAt: apiAtt.watchedByAllAt, viewedCount: apiAtt.viewedCount,
                 downloadedCount: apiAtt.downloadedCount, consumedCount: apiAtt.consumedCount,
                 currentUserConsumption: apiAtt.currentUserConsumption,
                 altLanguage: apiAtt.altLanguage,
-                altTranslations: apiAtt.altTranslations
+                altTranslations: apiAtt.altTranslations, origin: apiAtt.origin, audioKind: apiAtt.audioKind, voicemailCallId: apiAtt.voicemailCallId
             )
         }
 
@@ -239,15 +231,14 @@ extension APIMessage {
             conversationId: conversationId, senderId: senderId,
             content: content ?? "",
             originalLanguage: originalLanguage ?? "fr", messageType: msgType, messageSource: msgSource,
-            isEdited: isEdited ?? false, editedById: editedById, deletedAt: deletedAt, replyToId: replyToId,
-            storyReplyToId: storyReplyToId,
+            isEdited: isEdited ?? false, editedById: editedById, deletedAt: deletedAt, replyToId: replyToId, storyReplyToId: storyReplyToId,
             forwardedFromId: forwardedFromId, forwardedFromConversationId: forwardedFromConversationId,
             expiresAt: expiresAt, effects: effects,
-            pinnedAt: pinnedAt.flatMap(WireDate.date(from:)),
-            pinnedBy: pinnedBy,
+            pinnedAt: sealed ? nil : pinnedAt.flatMap(WireDate.date(from:)),
+            pinnedBy: sealed ? nil : pinnedBy,
             isEncrypted: isEncrypted ?? false, encryptionMode: encryptionMode,
             createdAt: createdAt, updatedAt: updatedAt ?? createdAt,
-            attachments: uiAttachments, reactions: uiReactions, replyTo: uiReplyTo,
+            attachments: uiAttachments, reactions: sealed ? [] : uiReactions, replyTo: uiReplyTo,
             forwardedFrom: uiForwardRef,
             senderName: effectiveSenderName, senderUsername: effectiveSenderUsername, senderColor: senderColor,
             senderAvatarURL: sender?.resolvedAvatar, senderUserId: sender?.resolvedUserId,
@@ -262,9 +253,9 @@ extension APIMessage {
             callSummary: callSummary,
             joinNotice: joinNotice,
             captureNotice: captureNotice,
-            arrivalsNotice: arrivalsNotice, encryptionSwitchNotice: encryptionSwitchNotice,
+            arrivalsNotice: arrivalsNotice, encryptionSwitchNotice: encryptionSwitchNotice, callActionNotice: callActionNotice,
             sticker: sticker,
-            trackedLinkMap: trackedLinkMap
+            trackedLinkMap: trackedLinkMap, origin: origin
         )
     }
 }

@@ -45,6 +45,11 @@ extension GameText {
         String(localized: "game2.banner.level", defaultValue: "Niveau \(level)", bundle: .main)
     }
 
+    /// « Ta lumière au niveau 34 » : le niveau du bandeau se présente comme ta lumière, en second après le rang (#17394).
+    static func bannerLight(level: String) -> String {
+        String(localized: "game2.banner.light", defaultValue: "Ta lumière au niveau \(level)", bundle: .main)
+    }
+
     static func bannerToNext(percent: String, level: String) -> String {
         String(localized: "game2.banner.to_next", defaultValue: "\(percent) % vers le \(level)", bundle: .main)
     }
@@ -130,7 +135,7 @@ extension GameText {
         String(localized: "game2.door.season.steps", defaultValue: "Halte \(steps) sur \(total)", bundle: .main)
     }
 
-    static var doorSeasonNone: String { String(localized: "game2.door.season.none", defaultValue: "Aucun voyage en cours pour le moment", bundle: .main) }
+    static var doorSeasonNone: String { String(localized: "game2.door.season.none", defaultValue: "Aucun voyage en cours", bundle: .main) }
     /// « Ouvre le 21 décembre 2026 » — la saison à venir (#10014).
     static func doorSeasonUpcoming(date: String) -> String {
         String(localized: "game2.door.season.upcoming", defaultValue: "Ouvre le \(date)", bundle: .main)
@@ -178,5 +183,7 @@ extension GameText {
     static var visibilitySaving: String { String(localized: "game2.visibility.saving", defaultValue: "Enregistrement…", bundle: .main) }
 
     static var doorSettings: String { String(localized: "game2.door.settings", defaultValue: "Réglages du jeu", bundle: .main) }
+
+    static var doorRules: String { String(localized: "game.door.rules", defaultValue: "Comment ça marche", bundle: .main) }
 
 }

@@ -88,11 +88,25 @@ class OwnProfileBodyTest {
     }
 
     @Test
-    fun `a verified email carries its badge and the friend requests row opens the requests`() {
+    fun `at rest my page shows neither my email nor its badge (#21930)`() {
+        show(OwnProfileUiState(user = ada, systemLanguage = "fr"))
+
+        compose.onNodeWithText("ada@meeshy.me", useUnmergedTree = true).assertDoesNotExist()
+        compose.onNodeWithText("Verified", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun `while editing a verified email carries its badge`() {
+        show(OwnProfileUiState(user = ada, systemLanguage = "fr", isEditing = true))
+
+        compose.onNodeWithText("Verified", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun `the friend requests row opens the requests`() {
         var opened = 0
         show(OwnProfileUiState(user = ada, systemLanguage = "fr", pendingFriendRequests = 3)) { opened++ }
 
-        compose.onNodeWithText("Verified", useUnmergedTree = true).assertExists()
         compose.onNodeWithText("Friend requests", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Friend requests").performClick()
 

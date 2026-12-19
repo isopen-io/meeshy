@@ -35,17 +35,6 @@ jest.mock('../../../../utils/participant-lookup-cache', () => ({
   invalidateParticipantLookup: (...args: unknown[]) => mockInvalidateParticipantLookup(...args),
 }));
 
-jest.mock('@meeshy/shared/types/socketio-events', () => ({
-  SERVER_EVENTS: {
-    CONVERSATION_PARTICIPANT_BANNED: 'conversation:participant-banned',
-    CONVERSATION_PARTICIPANT_UNBANNED: 'conversation:participant-unbanned',
-  },
-  ROOMS: {
-    conversation: (id: string) => `conversation:${id}`,
-    user: (id: string) => `user:${id}`,
-  },
-}));
-
 import { registerBanRoutes } from '../../../../routes/conversations/ban';
 
 // ─── Constantes ───────────────────────────────────────────────────────────────
@@ -96,6 +85,8 @@ function makeDiscriminatingPrisma(rows: { caller: ParticipantRow | null; target:
 
   return {
     updates,
+    // #23654 — la levée relit la conversation APRÈS l'écriture (clôture concurrente).
+    conversation: { findUnique: jest.fn<any>(async () => ({ isActive: true, deletedAt: null })) },
     participant: {
       findFirst: jest.fn<any>(async (args: any) => {
         const where = args?.where ?? {};
@@ -176,7 +167,12 @@ describe('PATCH ban — la cible avait déjà quitté la conversation', () => {
 
     expect(res.statusCode).toBe(200);
     expect(prisma.updates).toHaveLength(1);
-    expect(Object.keys(prisma.updates[0].data)).toEqual(['bannedAt']);
+    // #19688 — l'écriture repose `isActive: false` (no-op sur une ligne
+    // inactive, recouvrement d'une rentrée qui aurait gagné la course), et ce
+    // que ce témoin garde est que `leftAt` n'y figure PAS : la date du départ
+    // d'origine survit, et `resolveUnbanWrite` la compare à `bannedAt`.
+    expect(Object.keys(prisma.updates[0].data).sort()).toEqual(['bannedAt', 'isActive']);
+    expect(prisma.updates[0].data).not.toHaveProperty('leftAt');
     await app.close();
   });
 

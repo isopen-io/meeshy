@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 
 import { attachmentSrc } from '@/lib/api/media-url';
 import type { Attachment } from '@/lib/api/types';
@@ -6,9 +6,11 @@ import { translateMessagePieces } from '@/lib/i18n-message-pieces-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { thumbHashPlaceholder } from '@/lib/media/thumbhash';
 import { kindOf } from '@/lib/view/message';
+import { impact } from '@/lib/view/haptics';
 
 import { Glyph, GlyphSvg } from './glyph';
 import { THREAD_MENU_GLYPHS } from './glyphs-thread-menu';
+import { MeeshyGlassButtonFace } from './kit/meeshy-glass-button';
 import { MaskedAttachment } from './masked-attachment';
 import { useAttachmentMasked } from './view-once-opened';
 
@@ -180,17 +182,30 @@ function PieceStepButton({
   readonly onPress: () => void;
 }) {
   const pointsLeft = (side === 'start') !== rtl;
+  const [pressed, setPressed] = useState(false);
   return (
     <button
       type="button"
       tabIndex={-1}
       aria-label={label}
       data-message-menu-piece-step={side}
-      onClick={onPress}
+      onPointerDown={() => setPressed(true)}
+      onPointerUp={() => setPressed(false)}
+      onPointerCancel={() => setPressed(false)}
+      onPointerLeave={() => setPressed(false)}
+      onClick={() => {
+        impact('light');
+        onPress();
+      }}
       className={`absolute top-0 bottom-0 my-auto grid size-11 place-items-center rounded-full text-on-media ${side === 'start' ? 'start-1' : 'end-1'}`}
-      style={{ backgroundColor: 'color-mix(in srgb, var(--color-media-backdrop) 55%, transparent)' }}
     >
-      <GlyphSvg glyph={pointsLeft ? THREAD_MENU_GLYPHS.caretLeft : THREAD_MENU_GLYPHS.caretRight} size={18} />
+      <MeeshyGlassButtonFace
+        size={44}
+        tone="deep"
+        kind="normal"
+        pressed={pressed}
+        glyph={<GlyphSvg glyph={pointsLeft ? THREAD_MENU_GLYPHS.caretLeft : THREAD_MENU_GLYPHS.caretRight} size={18} />}
+      />
     </button>
   );
 }

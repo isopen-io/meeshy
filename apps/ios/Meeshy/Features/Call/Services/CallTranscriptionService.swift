@@ -9,7 +9,7 @@ import os
 // reason to inherit this file's default MainActor isolation — needed so the
 // AVAudioEngine tap closure (which runs off-MainActor, see
 // startLocalCapture/reinstallTap below) can log without an isolation error.
-// Discovered via the Task 1 spike (2026-07-10): a bare `private let` here
+// Discovered via the Task 1 spike: a bare `private let` here
 // made the tap closure's log call fail to compile once the closure was
 // correctly typed `@Sendable` (see below) — same fix applied there.
 private nonisolated let callsLogger = MeeshyLog.logger(.calls)
@@ -48,22 +48,20 @@ final class CallTranscriptionService: ObservableObject, CallTranscriptionService
     // Garde : MainActorDeinitSourceGuardTests / MeeshyUIDeinitSourceGuardTests.
     nonisolated deinit {}
 
-    private enum Constants {
-        static let persistedSegmentCeiling = CallTranscriptJournal.ceiling
-    }
-
     @Published private(set) var segments: [CallTranscriptionSegment] = []
     @Published private(set) var isTranscribing = false
     @Published private(set) var permission: TranscriptionPermission = .notDetermined
     @Published private(set) var lastError: TranscriptionError?
 
-    /// PERF-005: while the live-captions panel is hidden, non-final results
-    /// are skipped (no per-frame UI churn); finals are always processed and
-    /// emitted regardless, since they also feed the other participant's view.
+    /// Le panneau de sous-titres de l'utilisateur LOCAL est ouvert. Il commande
+    /// ce que l'utilisateur LIT et ce qu'il ANNONCE écouter, jamais ce que le
+    /// journal garde : toute phrase reçue ou dite pendant l'appel y entre,
+    /// panneau fermé comme ouvert (#17342) ; la porte de confidentialité
+    /// (#13720) reste du côté de la CAPTURE.
     @Published var isShowingOverlay: Bool = false
 
-    /// #8579 — l'historique COMPLET de l'appel, sans troncature (plafond
-    /// mémoire `CallTranscriptJournal.ceiling`), trié par heure de capture.
+    /// #8579 — l'historique COMPLET de l'appel, sans troncature ni plafond
+    /// (#17342), trié par heure de capture.
     var displayedSegments: [CallTranscriptionSegment] {
         segments
     }
@@ -75,13 +73,29 @@ final class CallTranscriptionService: ObservableObject, CallTranscriptionService
     private var captureForwarding: AnyCancellable?
 
     private let socket: any MessageSocketProviding
-    private var callId: String?
+    var callId: String?
     private var localUserId = ""
     /// Identifiant de journal de l'énoncé EN COURS de reconnaissance : les
     /// révisions partielles successives d'un même énoncé (le moteur corrige
     /// au fil de l'eau) partagent ce wireId pour que le pair les remplace en
     /// place — le final le clôt (et libère l'id pour l'énoncé suivant).
     private var currentUtteranceWireId: String?
+    /// L'heure de la PREMIÈRE révision de l'énoncé en cours : sa place au journal,
+    /// la même que celle que lui donne le pair (qui garde la plus ancienne date
+    /// de ses révisions) — « début d'énoncé », jamais l'heure de sa dernière
+    /// révision.
+    private var currentUtteranceStartedAt: Date?
+    /// #19713 — en reconnaissance continue sur l'appareil, `isFinal` n'arrive
+    /// presque jamais tant que le micro coule : sans pause, tout ce que dit
+    /// l'utilisateur restait UN énoncé réécrit. Une pause de parole de cette
+    /// durée clôt l'énoncé en cours à partir de sa dernière révision.
+    private let utterancePause: Duration
+    private var utterancePauseTask: Task<Void, Never>?
+    private var lastUtteranceRevision: UtteranceRevision?
+    /// Génération de la tâche de reconnaissance en cours : une révision ou
+    /// l'erreur d'annulation d'une tâche REMPLACÉE (rotation après une pause)
+    /// porte une génération dépassée et se jette.
+    private var recognitionGeneration = 0
     /// Nom d'affichage local embarqué dans les entrées P2P du data channel
     /// (pas de serveur pour l'estampiller sur ce chemin) — fourni par
     /// `CallManager.toggleTranscription` au démarrage.
@@ -93,14 +107,13 @@ final class CallTranscriptionService: ObservableObject, CallTranscriptionService
     /// par `wireId`.
     var sendPeerEntry: ((DataChannelTranscriptEntry) -> Void)?
     private var allSegments: [CallTranscriptionSegment] = []
-    /// Full-call accumulator for local persistence at call end — append-only,
-    /// NOT re-sorted per append (unlike `allSegments`/`segments`, which drive
-    /// the live UI and must stay cheap to re-render), bounded only by
-    /// `Constants.persistedSegmentCeiling`.
+    /// Full-call accumulator for local persistence at call end — rangé à l'heure
+    /// de DÉBUT de chaque phrase (A1.6, jamais à sa finalisation), and never
+    /// truncated: the transcript kept after the call holds every sentence (#17342).
     private var persistedSegments: [CallTranscriptionSegment] = []
 
-    private let audioEngine = AVAudioEngine()
-    private nonisolated static let engineTeardownQueue = DispatchQueue(label: "me.meeshy.calls.transcription-engine-teardown")
+    let audioEngine = AVAudioEngine()
+    nonisolated static let engineTeardownQueue = DispatchQueue(label: "me.meeshy.calls.transcription-engine-teardown")
     /// Guards every `audioEngine`/tap touch in `stopLocalCapture()`. Merely
     /// *accessing* `audioEngine.inputNode` for the first time lazily
     /// activates the process's audio session — safe on a real device, but an
@@ -110,12 +123,12 @@ final class CallTranscriptionService: ObservableObject, CallTranscriptionService
     /// (e.g. a receive-only call, or any test exercising end-of-call
     /// teardown without first starting capture) without ever touching
     /// `audioEngine` at all.
-    private var isCaptureActive = false
+    var isCaptureActive = false
     private var recognizer: SFSpeechRecognizer?
-    private var request: SFSpeechAudioBufferRecognitionRequest?
+    var request: SFSpeechAudioBufferRecognitionRequest?
     private var recognitionTask: SFSpeechRecognitionTask?
-    private var configurationChangeObserver: NSObjectProtocol?
-    private var interruptionObserver: NSObjectProtocol?
+    var configurationChangeObserver: NSObjectProtocol?
+    var interruptionObserver: NSObjectProtocol?
 
     /// #13720 — la porte des sous-titres de l'appel en cours. Fermée tant que
     /// le régime de la conversation n'est pas lu en clair : rien ne se capte,
@@ -125,9 +138,19 @@ final class CallTranscriptionService: ObservableObject, CallTranscriptionService
     private let gateResolver: any CallCaptionsGateResolving
     private var gateConversationId: String?
     private var gateReading: Task<Void, Never>?
+    /// #20319 — l'horloge MONOTONE de la réception locale d'un segment distant,
+    /// celle que lit la bande des sous-titres pour faire tomber l'attente.
+    private let monotonicNow: () -> TimeInterval
 
-    init(socket: any MessageSocketProviding = MessageSocketManager.shared, gateResolver: (any CallCaptionsGateResolving)? = nil) {
+    init(
+        socket: any MessageSocketProviding = MessageSocketManager.shared,
+        gateResolver: (any CallCaptionsGateResolving)? = nil,
+        utterancePause: Duration = .milliseconds(1200),
+        monotonicNow: @escaping () -> TimeInterval = { CallMonotonicClock.seconds() }
+    ) {
         self.socket = socket
+        self.utterancePause = utterancePause
+        self.monotonicNow = monotonicNow
         self.gateResolver = gateResolver ?? CallCaptionsGateResolver()
         captureForwarding = captureJournal.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
     }
@@ -213,8 +236,7 @@ final class CallTranscriptionService: ObservableObject, CallTranscriptionService
 
     func requestPermission() async -> TranscriptionPermission {
         let status = await withCheckedContinuation { continuation in
-            // Confirmed on device (crash Meeshy-2026-07-11-020237.ips,
-            // faulting thread invoked by tccd via XPC): the `Task { @MainActor
+            // Confirmed on device (faulting thread invoked by tccd via XPC): the `Task { @MainActor
             // in }`-wrapping tried first was NOT sufficient — the OUTER
             // closure passed to requestAuthorization is itself implicitly
             // MainActor-isolated (same SWIFT_DEFAULT_ACTOR_ISOLATION
@@ -232,6 +254,16 @@ final class CallTranscriptionService: ObservableObject, CallTranscriptionService
         let result = mapAuthorizationStatus(status)
         permission = result
         return result
+    }
+
+    /// #24364 — l'appareil sait-il transcrire cette langue SUR PLACE ? Sans cela on ne demande rien :
+    /// la capture refuserait de toute façon tout repli serveur.
+    static func supportsOnDeviceRecognition(language: String) -> Bool {
+        SFSpeechRecognizer(locale: Locale(identifier: language))?.supportsOnDeviceRecognition ?? false
+    }
+
+    func reportOnDeviceUnsupported(language: String) {
+        lastError = .onDeviceNotSupported(language: language)
     }
 
     // MARK: - Lifecycle
@@ -309,12 +341,14 @@ final class CallTranscriptionService: ObservableObject, CallTranscriptionService
         request = nil
         recognizer = nil
         currentUtteranceWireId = nil
+        currentUtteranceStartedAt = nil
+        forgetUtterancePause()
 
-        // Le JOURNAL est volontairement CONSERVÉ : fermer le panneau en cours
-        // d'appel désabonne émission (moteur arrêté ici) et réception (gardes
-        // isShowingOverlay côté CallManager), mais rouvrir le panneau doit
-        // réafficher tout ce qui a été transcrit — la purge n'a qu'un seul
-        // site, `resetForCallEnd` (fin d'appel définitive, après persistance).
+        // Le JOURNAL est volontairement CONSERVÉ : arrêter la capture en cours
+        // d'appel n'arrête ni la réception (le journal garde tout l'appel,
+        // #17342) ni ce qu'il a déjà — rouvrir le panneau réaffiche tout ce qui
+        // a été dit ; la purge n'a qu'un seul site, `resetForCallEnd` (fin
+        // d'appel définitive, après persistance).
         isTranscribing = false
         lastError = nil
         callId = nil
@@ -368,272 +402,6 @@ final class CallTranscriptionService: ObservableObject, CallTranscriptionService
         resetCaptionsGate()
     }
 
-    // MARK: - Local audio capture (jamais l'audio distant)
-
-    /// Tap indépendant du pipeline audio WebRTC, installé APRÈS l'activation
-    /// CallKit (voir CallManager.toggleTranscription — jamais avant, même
-    /// contrainte documentée dans P2PWebRTCClient.swift pour WebRTC
-    /// lui-même). Validé par le spike Phase 0 — voir Task 1 de
-    /// docs/superpowers/plans/2026-07-10-live-call-transcription.md.
-    ///
-    /// The tap block MUST be an explicit `@Sendable`-typed local, not a bare
-    /// trailing closure — under this project's
-    /// `SWIFT_DEFAULT_ACTOR_ISOLATION=MainActor`, a closure literal written
-    /// inline inside this `@MainActor` method is implicitly inferred as
-    /// MainActor-isolated regardless of what it captures. AVAudioEngine
-    /// invokes tap blocks off-MainActor (its own real-time queue); an
-    /// inferred-MainActor closure traps at runtime (SIGTRAP,
-    /// `swift_task_isCurrentExecutorImpl`) the first time it's called.
-    /// Discovered via the Task 1 spike (2026-07-10, crash report
-    /// `Meeshy-2026-07-10-173828.ips`) — do not revert this pattern.
-    private func startLocalCapture() throws {
-        awaitEngineTeardown()
-        let newRequest = SFSpeechAudioBufferRecognitionRequest()
-        newRequest.shouldReportPartialResults = true
-        newRequest.addsPunctuation = true
-        newRequest.requiresOnDeviceRecognition = true
-        request = newRequest
-
-        let input = audioEngine.inputNode
-        let format = input.outputFormat(forBus: 0)
-        // Poser un tap sur un format à 0 Hz / 0 canal lève une exception ObjC
-        // irrattrapable — voir `AudioTapFormatReadiness` (#7002). Ici on peut
-        // encore REFUSER de démarrer : `startTranscribing` attrape et pose
-        // `lastError` sans jamais allumer `isTranscribing`.
-        guard AudioTapFormatReadiness.mayInstall(sampleRate: format.sampleRate,
-                                                 channelCount: format.channelCount) else {
-            throw TranscriptionError.tapFormatUnavailable(sampleRate: format.sampleRate,
-                                                          channelCount: format.channelCount)
-        }
-        // nonisolated(unsafe): SFSpeechAudioBufferRecognitionRequest isn't
-        // audited Sendable by Apple, but `append(_:)` is Apple's documented
-        // call pattern for exactly this real-time tap callback — the type
-        // is safe here, the compiler just can't see it.
-        nonisolated(unsafe) let capturedRequest = newRequest
-        let tapBlock: @Sendable (AVAudioPCMBuffer, AVAudioTime) -> Void = { buffer, _ in
-            capturedRequest.append(buffer)
-        }
-        input.installTap(onBus: 0, bufferSize: 1024, format: format, block: tapBlock)
-        audioEngine.prepare()
-        do {
-            try audioEngine.start()
-        } catch {
-            // Le moteur a refusé de partir (session interrompue, appel en attente) : `isCaptureActive` reste
-            // faux, donc `stopLocalCapture` ne retirerait jamais ce tap — et la tentative suivante en poserait
-            // un second sur le même bus, une exception que rien ne rattrape.
-            input.removeTap(onBus: 0)
-            throw error
-        }
-        isCaptureActive = true
-        observeConfigurationChanges()
-        observeAudioInterruptions()
-    }
-
-    private func stopLocalCapture() {
-        // Never touch `audioEngine` when capture was never started (fix
-        // 2026-07-21, crash CallTranscriptionServiceTests via
-        // `resetForCallEnd`/`applyRecognitionError`) — see `isCaptureActive`'s
-        // doc comment.
-        guard isCaptureActive else { return }
-
-        // removeTap(onBus:) must run unconditionally, NOT only while the
-        // engine is running. An AVAudioSession interruption (Siri, an
-        // incoming GSM call, an alarm — all common mid-call) auto-stops the
-        // engine on its own, so `isRunning` is already false by the time a
-        // call ends normally. Gating removeTap behind `isRunning` used to
-        // skip it in that case, leaving the tap installed on bus 0; the next
-        // startLocalCapture()'s installTap(onBus: 0, …) on an already-tapped
-        // bus raises an uncatchable NSInternalInconsistencyException. Apple
-        // documents removeTap as safe to call even with no tap installed.
-        //
-        // #8989 — the teardown runs on `engineTeardownQueue`, off the main
-        // thread: `removeTap` and `stop()` can block, and muting the mic with
-        // captions on used to pay for them in the gesture itself.
-        isCaptureActive = false
-        #if compiler(>=6.4)
-        let engine = audioEngine
-        #else
-        nonisolated(unsafe) let engine = audioEngine
-        #endif
-        let teardown: @Sendable () -> Void = {
-            engine.inputNode.removeTap(onBus: 0)
-            if engine.isRunning {
-                engine.stop()
-            }
-        }
-        Self.engineTeardownQueue.async(execute: teardown)
-    }
-
-    /// #8989 — tout ce qui touche de nouveau le moteur attend d'abord la fin
-    /// d'un démontage en vol : un `installTap` sur un bus encore équipé lève
-    /// une exception irrattrapable. Le fil principal n'attend que si un
-    /// démontage est réellement en cours (rallumage immédiat du micro).
-    private func awaitEngineTeardown() {
-        let barrier: @Sendable () -> Void = {}
-        Self.engineTeardownQueue.sync(execute: barrier)
-    }
-
-    /// A route change mid-capture (Bluetooth connect/disconnect, headphones,
-    /// hardware reconfiguration) posts this notification with a new
-    /// `inputNode` format — Apple's documented pattern for any long-lived tap
-    /// is to reinstall it with the fresh format, otherwise the tap's stale
-    /// format mismatches CoreAudio's new hardware format (crash) or the
-    /// recognizer silently stops receiving audio. This engine is independent
-    /// of the WebRTC/`RTCAudioSession` route-change handling in CallManager
-    /// (see its `AVAudioSession.routeChangeNotification` observer), which
-    /// only fixes up the call's own audio path, not this one.
-    private func observeConfigurationChanges() {
-        removeConfigurationObserver()
-        configurationChangeObserver = NotificationCenter.default.addObserver(
-            forName: .AVAudioEngineConfigurationChange,
-            object: audioEngine,
-            queue: .main
-        ) { [weak self] _ in
-            Task { @MainActor [weak self] in
-                self?.handleAudioEngineConfigurationChange()
-            }
-        }
-    }
-
-    private func handleAudioEngineConfigurationChange() {
-        guard isTranscribing, let request else { return }
-        let ownerCallId = callId
-        guard reinstallTap(for: request) else { return }
-        if !audioEngine.isRunning {
-            do {
-                try audioEngine.start()
-            } catch {
-                // The tap is now installed on a STOPPED engine — no more audio
-                // will ever reach the recognizer for the rest of the call.
-                // Degrade explicitly (mirrors startTranscribing's own catch)
-                // instead of leaving `isTranscribing` lit with dead captions:
-                // see `applyRecognitionError`'s doc comment.
-                callsLogger.error("Failed to restart AVAudioEngine after configuration change: \(error.localizedDescription)")
-                applyRecognitionError(.audioEngineFailed(underlying: error), callId: ownerCallId)
-                return
-            }
-        }
-        callsLogger.info("Reinstalled transcription tap after AVAudioEngine configuration change")
-    }
-
-    private func removeConfigurationObserver() {
-        if let configurationChangeObserver {
-            NotificationCenter.default.removeObserver(configurationChangeObserver)
-        }
-        configurationChangeObserver = nil
-    }
-
-    /// iOS auto-stops `AVAudioEngine` on ANY `AVAudioSession` interruption
-    /// (Siri, an incoming GSM call, an alarm — all common mid-call), unlike
-    /// `.AVAudioEngineConfigurationChange` (hardware/route reconfiguration
-    /// only, handled above). Without this observer, captions silently stop
-    /// producing segments for the rest of the call: no recognizer error
-    /// fires (no audio buffers ≠ an error callback), so `isTranscribing`
-    /// stays `true` and the captions UI keeps claiming they're live.
-    private func observeAudioInterruptions() {
-        removeInterruptionObserver()
-        interruptionObserver = NotificationCenter.default.addObserver(
-            forName: AVAudioSession.interruptionNotification,
-            object: nil,
-            queue: .main
-        ) { [weak self] notification in
-            guard let typeValue = notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt,
-                  let type = AVAudioSession.InterruptionType(rawValue: typeValue) else { return }
-            Task { @MainActor [weak self] in
-                self?.handleAudioInterruption(type: type)
-            }
-        }
-    }
-
-    private func handleAudioInterruption(type: AVAudioSession.InterruptionType) {
-        let action = Self.evaluateInterruptionAction(
-            type: type,
-            isTranscribing: isTranscribing,
-            engineIsRunning: audioEngine.isRunning
-        )
-        guard action == .restartEngine, let request else { return }
-        let ownerCallId = callId
-        guard reinstallTap(for: request) else { return }
-        do {
-            try audioEngine.start()
-            callsLogger.info("Restarted transcription capture after audio interruption ended")
-        } catch {
-            // Same failure mode as handleAudioEngineConfigurationChange above:
-            // a resume that throws (mic grabbed by another app, a second
-            // interruption arriving back-to-back, hardware busy) leaves the
-            // tap on a stopped engine with `isTranscribing` still `true` —
-            // exactly the silently-dead-captions bug this observer exists to
-            // prevent (see observeAudioInterruptions's doc comment above).
-            callsLogger.error("Failed to restart transcription capture after interruption: \(error.localizedDescription)")
-            applyRecognitionError(.audioEngineFailed(underlying: error), callId: ownerCallId)
-        }
-    }
-
-    private func removeInterruptionObserver() {
-        if let interruptionObserver {
-            NotificationCenter.default.removeObserver(interruptionObserver)
-        }
-        interruptionObserver = nil
-    }
-
-    /// Pure decision extracted from `handleAudioInterruption` so it's unit
-    /// testable without a real `AVAudioEngine`/`AVAudioSession` (unavailable
-    /// in the unit test host — see `applyRecognitionResult`'s doc comment
-    /// for the same constraint).
-    enum InterruptionAction: Equatable {
-        case none
-        case restartEngine
-    }
-
-    static func evaluateInterruptionAction(
-        type: AVAudioSession.InterruptionType,
-        isTranscribing: Bool,
-        engineIsRunning: Bool
-    ) -> InterruptionAction {
-        guard isTranscribing else { return .none }
-        switch type {
-        case .began:
-            return .none
-        case .ended:
-            return engineIsRunning ? .none : .restartEngine
-        @unknown default:
-            return .none
-        }
-    }
-
-    /// See `startLocalCapture`'s doc comment — same `@Sendable`-typed-local
-    /// requirement applies here.
-    ///
-    /// **Rend `false` quand le micro n'a plus de format exploitable** (#7002) :
-    /// ses trois appelants sont rejoués sur les instants où c'est le plus
-    /// probable — changement de configuration, fin d'interruption, rotation de
-    /// requête. Le refus RETIRE les sous-titres au lieu de laisser
-    /// `isTranscribing` allumé au-dessus d'un moteur que plus rien n'alimente ;
-    /// les appelants n'ont donc rien à dégrader eux-mêmes, seulement à
-    /// s'arrêter. Pas de `@discardableResult` : ignorer ce verdict doit faire
-    /// rougir le compilateur, pas passer inaperçu.
-    private func reinstallTap(for newRequest: SFSpeechAudioBufferRecognitionRequest) -> Bool {
-        awaitEngineTeardown()
-        audioEngine.inputNode.removeTap(onBus: 0)
-        let format = audioEngine.inputNode.outputFormat(forBus: 0)
-        guard AudioTapFormatReadiness.mayInstall(sampleRate: format.sampleRate,
-                                                 channelCount: format.channelCount) else {
-            let ownerCallId = callId
-            callsLogger.error("Transcription tap refused: microphone format is \(format.sampleRate) Hz / \(format.channelCount) ch — captions stopped")
-            applyRecognitionError(.tapFormatUnavailable(sampleRate: format.sampleRate,
-                                                        channelCount: format.channelCount),
-                                  callId: ownerCallId)
-            return false
-        }
-        // nonisolated(unsafe): see startLocalCapture's identical comment.
-        nonisolated(unsafe) let capturedRequest = newRequest
-        let tapBlock: @Sendable (AVAudioPCMBuffer, AVAudioTime) -> Void = { buffer, _ in
-            capturedRequest.append(buffer)
-        }
-        audioEngine.inputNode.installTap(onBus: 0, bufferSize: 1024, format: format, block: tapBlock)
-        return true
-    }
-
     // MARK: - Recognition
 
     private func startRecognitionTask(language: String) {
@@ -644,6 +412,7 @@ final class CallTranscriptionService: ObservableObject, CallTranscriptionService
         // the current one once it reaches applyRecognitionResult/Error — see
         // those methods' callId guard.
         let ownerCallId = callId
+        let generation = recognitionGeneration
         // @Sendable-typed local: recognitionTask(with:)'s resultHandler runs
         // on the recognizer's own queue, off-MainActor — same isolation trap
         // as startLocalCapture's tap block and requestPermission's
@@ -652,7 +421,7 @@ final class CallTranscriptionService: ObservableObject, CallTranscriptionService
         // it's the identical Apple-completion-handler shape, so fixed
         // preemptively rather than waiting for a third device round-trip.
         let resultHandler: @Sendable (SFSpeechRecognitionResult?, Error?) -> Void = { [weak self] result, error in
-            self?.handleRecognizerCallback(result: result, error: error, speakerId: speakerId, language: language, ownerCallId: ownerCallId)
+            self?.handleRecognizerCallback(result: result, error: error, speakerId: speakerId, language: language, ownerCallId: ownerCallId, generation: generation)
         }
         recognitionTask = recognizer.recognitionTask(with: request, resultHandler: resultHandler)
     }
@@ -664,7 +433,8 @@ final class CallTranscriptionService: ObservableObject, CallTranscriptionService
         error: Error?,
         speakerId: String,
         language: String,
-        ownerCallId: String?
+        ownerCallId: String?,
+        generation: Int
     ) {
         if let error {
             let errorDescription = error.localizedDescription
@@ -674,7 +444,7 @@ final class CallTranscriptionService: ObservableObject, CallTranscriptionService
                         domain: "CallTranscriptionService",
                         code: -2,
                         userInfo: [NSLocalizedDescriptionKey: errorDescription]
-                    )), callId: ownerCallId)
+                    )), callId: ownerCallId, generation: generation)
                     callsLogger.error("Recognition error: \(errorDescription, privacy: .public)")
                 }
             }
@@ -702,7 +472,7 @@ final class CallTranscriptionService: ObservableObject, CallTranscriptionService
             await self?.applyRecognitionResult(
                 text: text, speakerId: speakerId, startMs: startMs, endMs: endMs,
                 isFinal: isFinal, confidence: confidence, language: language, capturedAt: capturedAt,
-                callId: ownerCallId
+                callId: ownerCallId, generation: generation
             )
         }
     }
@@ -711,7 +481,9 @@ final class CallTranscriptionService: ObservableObject, CallTranscriptionService
     /// it directly, matching the stale-callback-after-teardown guard test.
     /// `capturedAt` is caller-supplied (arrival time), never re-stamped here
     /// — see `handleRecognizerCallback`'s comment on why application time is
-    /// the wrong clock for this value.
+    /// the wrong clock for this value. Only the FIRST revision of an utterance
+    /// dates it: the later revisions and the final keep that start
+    /// (`currentUtteranceStartedAt`).
     ///
     /// `callId` is the call that OWNED the recognition task at the moment it
     /// was started (captured in `startRecognitionTask`), not the currently
@@ -723,9 +495,10 @@ final class CallTranscriptionService: ObservableObject, CallTranscriptionService
     func applyRecognitionResult(
         text: String, speakerId: String, startMs: Int, endMs: Int,
         isFinal: Bool, confidence: Double, language: String, capturedAt: Date,
-        callId: String? = nil
+        callId: String? = nil, generation: Int? = nil
     ) {
         guard self.callId == callId else { return }
+        guard isCurrentRecognition(generation) else { return }
         guard isTranscribing else { return }
         // #13720 — porte fermée en cours de capture : rien ne part, ni socket
         // ni canal de données, et la capture s'arrête.
@@ -735,7 +508,8 @@ final class CallTranscriptionService: ObservableObject, CallTranscriptionService
         // panneau local est fermé (TranscriptionCapturePolicy) — les gâter
         // sur `isShowingOverlay` privait ce pair du flux vivant et ne lui
         // laissait que les finals, l'énoncé apparaissant d'un bloc.
-        // Seul l'APPEND au journal local reste lié au panneau.
+        // L'APPEND au journal local n'est lié à rien d'autre que la capture
+        // elle-même : le journal garde tout l'appel (#17342).
 
         // Le wireId (clé de journal inter-transports) est minté au PREMIER
         // résultat de l'énoncé et partagé par toutes ses révisions
@@ -744,15 +518,15 @@ final class CallTranscriptionService: ObservableObject, CallTranscriptionService
         // fusionner la traduction serveur, sans jamais dupliquer de ligne.
         let wireId = currentUtteranceWireId ?? UUID().uuidString.lowercased()
         currentUtteranceWireId = wireId
+        let utteranceStart = currentUtteranceStartedAt ?? capturedAt
+        currentUtteranceStartedAt = utteranceStart
         let segment = CallTranscriptionSegment(
             id: UUID(), wireId: wireId, text: text, speakerId: speakerId,
             startTime: Double(startMs) / 1000, endTime: Double(endMs) / 1000,
             isFinal: isFinal, confidence: confidence, language: language,
-            capturedAt: capturedAt
+            capturedAt: utteranceStart
         )
-        if isFinal || isShowingOverlay {
-            appendSegment(segment)
-        }
+        appendSegment(segment)
 
         guard isFinal else {
             // Révision partielle : P2P uniquement (data channel) — jamais le
@@ -760,14 +534,21 @@ final class CallTranscriptionService: ObservableObject, CallTranscriptionService
             // pipeline de traduction ne consomme que les finals.
             emitPartialEntry(
                 wireId: wireId, text: text, speakerId: speakerId,
-                confidence: confidence, language: language, capturedAt: capturedAt
+                confidence: confidence, language: language, capturedAt: utteranceStart
             )
+            awaitUtterancePause(after: UtteranceRevision(
+                text: text, speakerId: speakerId, startMs: startMs, endMs: endMs,
+                confidence: confidence, language: language, capturedAt: capturedAt
+            ))
             return
         }
         currentUtteranceWireId = nil
+        currentUtteranceStartedAt = nil
+        forgetUtterancePause()
+        recognitionGeneration += 1
         emitFinalSegment(
             wireId: wireId, text: text, speakerId: speakerId, startMs: startMs, endMs: endMs,
-            confidence: confidence, language: language, capturedAt: capturedAt
+            confidence: confidence, language: language, capturedAt: utteranceStart
         )
         rotateRecognitionRequest(language: language)
     }
@@ -779,8 +560,9 @@ final class CallTranscriptionService: ObservableObject, CallTranscriptionService
     /// off, see `CallView`) reflects reality instead of staying lit while
     /// nothing updates, then restore `lastError` since `stopTranscribing()`
     /// clears it.
-    func applyRecognitionError(_ error: TranscriptionError, callId: String? = nil) {
+    func applyRecognitionError(_ error: TranscriptionError, callId: String? = nil, generation: Int? = nil) {
         guard self.callId == callId else { return }
+        guard isCurrentRecognition(generation) else { return }
         guard isTranscribing else { return }
         stopTranscribing()
         lastError = error
@@ -827,6 +609,7 @@ final class CallTranscriptionService: ObservableObject, CallTranscriptionService
     }
 
     private func rotateRecognitionRequest(language: String) {
+        guard request != nil else { return }
         recognitionTask?.cancel()
         request?.endAudio()
 
@@ -841,6 +624,40 @@ final class CallTranscriptionService: ObservableObject, CallTranscriptionService
         guard reinstallTap(for: newRequest) else { return }
 
         startRecognitionTask(language: language)
+    }
+
+    // MARK: - Pause de parole (#19713)
+
+    private func isCurrentRecognition(_ generation: Int?) -> Bool {
+        generation.map { $0 == recognitionGeneration } ?? true
+    }
+
+    private func awaitUtterancePause(after revision: UtteranceRevision) {
+        lastUtteranceRevision = revision
+        utterancePauseTask?.cancel()
+        let pause = utterancePause
+        let ownerCallId = callId
+        let generation = recognitionGeneration
+        utterancePauseTask = Task { @MainActor [weak self] in
+            do { try await Task.sleep(for: pause) } catch { return }
+            self?.closeUtteranceAfterPause(callId: ownerCallId, generation: generation)
+        }
+    }
+
+    private func closeUtteranceAfterPause(callId: String?, generation: Int) {
+        guard let revision = lastUtteranceRevision else { return }
+        applyRecognitionResult(
+            text: revision.text, speakerId: revision.speakerId,
+            startMs: revision.startMs, endMs: revision.endMs,
+            isFinal: true, confidence: revision.confidence, language: revision.language,
+            capturedAt: revision.capturedAt, callId: callId, generation: generation
+        )
+    }
+
+    private func forgetUtterancePause() {
+        utterancePauseTask?.cancel()
+        utterancePauseTask = nil
+        lastUtteranceRevision = nil
     }
 
     // MARK: - Remote segments (data channel P2P + relais serveur traduit)
@@ -859,7 +676,10 @@ final class CallTranscriptionService: ObservableObject, CallTranscriptionService
         upsertRemoteSegment(segment)
     }
 
-    private func upsertRemoteSegment(_ segment: CallTranscriptionSegment) {
+    /// Site UNIQUE de la réception d'un segment distant (les deux transports) :
+    /// c'est ici qu'il reçoit son instant de réception monotone (#20319).
+    private func upsertRemoteSegment(_ arrival: CallTranscriptionSegment) {
+        let segment = arrival.received(at: monotonicNow())
         guard let wireId = segment.wireId,
               let index = allSegments.firstIndex(where: { $0.wireId == wireId }) else {
             appendSegment(segment)
@@ -870,31 +690,23 @@ final class CallTranscriptionService: ObservableObject, CallTranscriptionService
         allSegments = CallTranscriptJournal.inserting(merged, into: others)
         segments = allSegments
         guard merged.isFinal else { return }
-        if let persistedIndex = persistedSegments.firstIndex(where: { $0.wireId == wireId }) {
-            persistedSegments[persistedIndex] = merged
-        } else {
-            // L'énoncé est entré dans le journal comme révision partielle
-            // (jamais persistée) et vient d'être finalisé par fusion — c'est
-            // ICI qu'il gagne sa place dans l'accumulateur de persistance.
-            persistedSegments.append(merged)
-            if persistedSegments.count > Constants.persistedSegmentCeiling {
-                persistedSegments = Array(persistedSegments.suffix(Constants.persistedSegmentCeiling))
-            }
-        }
+        // L'énoncé est entré dans le journal comme révision partielle (jamais
+        // persistée) puis finalisé par fusion : c'est ICI qu'il gagne sa place,
+        // à l'heure où il a COMMENCÉ ; une ligne déjà persistée est reprise à
+        // la même règle, sa fusion ayant pu avancer son début.
+        let remaining = persistedSegments.filter { $0.wireId != wireId }
+        persistedSegments = CallTranscriptJournal.inserting(merged, into: remaining)
     }
 
     // MARK: - Private — Result Handling
 
     private func appendSegment(_ segment: CallTranscriptionSegment) {
         let others = allSegments.filter { !($0.speakerId == segment.speakerId && !$0.isFinal) }
-        allSegments = CallTranscriptJournal.bounded(CallTranscriptJournal.inserting(segment, into: others))
+        allSegments = CallTranscriptJournal.inserting(segment, into: others)
         segments = allSegments
 
         if segment.isFinal {
-            persistedSegments.append(segment)
-            if persistedSegments.count > Constants.persistedSegmentCeiling {
-                persistedSegments = Array(persistedSegments.suffix(Constants.persistedSegmentCeiling))
-            }
+            persistedSegments = CallTranscriptJournal.inserting(segment, into: persistedSegments)
         }
     }
 
@@ -907,4 +719,16 @@ final class CallTranscriptionService: ObservableObject, CallTranscriptionService
         @unknown default: return .denied
         }
     }
+}
+
+/// La dernière révision partielle de l'énoncé en cours : ce qu'une pause de
+/// parole clôt en final (#19713).
+private struct UtteranceRevision {
+    let text: String
+    let speakerId: String
+    let startMs: Int
+    let endMs: Int
+    let confidence: Double
+    let language: String
+    let capturedAt: Date
 }

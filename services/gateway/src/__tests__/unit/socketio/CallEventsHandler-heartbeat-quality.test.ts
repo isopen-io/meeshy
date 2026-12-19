@@ -31,21 +31,14 @@ jest.mock('../../../middleware/validation', () => ({
 
 const mockCheckLimit = jest.fn<() => Promise<boolean>>().mockResolvedValue(true);
 const mockCheckSocketRateLimit = jest.fn<any>().mockResolvedValue(true);
-jest.mock('../../../utils/socket-rate-limiter', () => ({
-  SocketRateLimiter: jest.fn().mockImplementation(() => ({
-    checkLimit: mockCheckLimit,
-    destroy: jest.fn(),
-  })),
-  getSocketRateLimiter: jest.fn().mockReturnValue({
-    checkLimit: mockCheckLimit,
-    destroy: jest.fn(),
-  }),
-  checkSocketRateLimit: (...args: any[]) => mockCheckSocketRateLimit(...args),
-  SOCKET_RATE_LIMITS: {
-    CALL_HEARTBEAT: { maxRequests: 12, windowMs: 60000, keyPrefix: 'socket:call:heartbeat' },
-    CALL_QUALITY_REPORT: { maxRequests: 30, windowMs: 60000, keyPrefix: 'socket:call:quality' },
-  },
-}));
+jest.mock('../../../utils/socket-rate-limiter', () => {
+  const { limiterModuleDouble } = require('../../helpers/socket-rate-limiter-double');
+  return limiterModuleDouble({
+    actual: jest.requireActual('../../../utils/socket-rate-limiter'),
+    probes: { allowed: mockCheckLimit },
+    module: { checkSocketRateLimit: (...args: any[]) => mockCheckSocketRateLimit(...args) },
+  });
+});
 
 jest.mock('../../../utils/logger', () => ({
   logger: {
@@ -284,10 +277,10 @@ describe('CallEventsHandler — call:heartbeat / call:quality-report hardening',
       expect(callService.persistCallStats).not.toHaveBeenCalled();
     });
 
-    it('never persists stats when the caller already left THIS call (leftAt set)', async () => {
+    it('never persists stats when the caller left THIS call longer ago than the grace window (#20459)', async () => {
       const prisma = makePrisma();
       const callService = makeCallService({
-        participants: [{ participantId: 'participant-1', userId: USER_ID, leftAt: new Date() }],
+        participants: [{ participantId: 'participant-1', userId: USER_ID, leftAt: new Date(Date.now() - 31_000) }],
       });
       const { socket, io, handlers } = makeSocket();
 
@@ -343,7 +336,7 @@ describe('CallEventsHandler — call:heartbeat / call:quality-report hardening',
 
       expect(callService.persistCallStats).not.toHaveBeenCalled();
       expect(logger.warn).toHaveBeenCalledWith(
-        'resolveActiveCallParticipant: getCallSession failed, treating caller as unauthorized',
+        'resolveQualityReporter: getCallSession failed, treating caller as unauthorized',
         expect.objectContaining({ userId: USER_ID, callId: VALID_CALL_ID, error: 'Mongo connection lost' })
       );
     });

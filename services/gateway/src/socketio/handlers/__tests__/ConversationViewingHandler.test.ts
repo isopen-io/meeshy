@@ -5,15 +5,34 @@
 import { describe, it, expect, jest } from '@jest/globals';
 
 import { ConversationViewingHandler, MAX_PENDING_OPENINGS } from '../ConversationViewingHandler';
-import { CLIENT_EVENTS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
+import { CLIENT_EVENTS, ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
+import { makeViewingCluster, type Emission } from './viewing-cluster-fixture';
 
 const CONV = '507f1f77bcf86cd799439011';
 const OTHER_CONV = '507f1f77bcf86cd799439099';
 const ALICE = '507f1f77bcf86cd7994390a1';
 const BOB = '507f1f77bcf86cd7994390b2';
 const CAROL = '507f1f77bcf86cd7994390c3';
-
-type Emission = { room: string; except: readonly string[]; event: string; data: unknown };
+/**
+ * #21081 — l'exclusion du regard NOMME des ROOMS PERSONNELLES, plus des
+ * `socket.id`.
+ *
+ * Elle se composait depuis `userSockets`, une carte de PROCESSUS, alors que la
+ * diffusion traverse les nœuds par le redis-adapter : un pair bloqué attaché à
+ * un AUTRE nœud n'y avait aucune entrée, donc n'était pas exclu, et son nœud
+ * lui remettait le regard. C'est la limite que #16800 écrivait en tête du
+ * handler depuis la pose du filtre, et elle est levée — la carte a quitté ses
+ * dépendances, ce qui rend la régression impossible et non seulement interdite.
+ *
+ * Exclure la room personnelle de l'ÉMETTEUR sort tous ses appareils, comme le
+ * faisait l'union de ses sockets : la propriété « sans le renvoyer à ses
+ * propres appareils » est inchangée. Les `s-alice` / `s-bob` qui subsistent
+ * dans ce fichier sont des SOCKET IDS, et le restent — ce sont les sockets que
+ * le harnais connecte, pas ce que l'exclusion nomme.
+ */
+const ROOM_ALICE = ROOMS.user(ALICE);
+const ROOM_BOB = ROOMS.user(BOB);
+const ROOM_CAROL = ROOMS.user(CAROL);
 
 type World = {
   participants?: ReadonlyArray<{ userId: string; conversationId: string }>;
@@ -37,14 +56,10 @@ function makeWorld({
    * la seule chose que `activity()` n'a jamais eu à revérifier.
    */
   const roster = [...participants];
-  const emissions: Emission[] = [];
-  const io = {
-    to: (room: string) => ({
-      except: (except: string[]) => ({
-        emit: (event: string, data: unknown) => emissions.push({ room, except, event, data }),
-      }),
-    }),
-  };
+  // #23599 — le double d'`io` et les sockets du monde viennent d'un site
+  // UNIQUE, qui MODÉLISE la grappe : la lecture `in(room).fetchSockets()` rend
+  // les sockets connectées ici, avec leurs rooms et leur sac.
+  const { io, emissions, open, close } = makeViewingCluster();
   const prisma = {
     conversation: { findUnique: jest.fn<any>().mockResolvedValue(null) },
     participant: {
@@ -69,7 +84,6 @@ function makeWorld({
   };
   const connectedUsers = new Map<string, any>();
   const socketToUser = new Map<string, string>();
-  const userSockets = new Map<string, Set<string>>();
 
   const handler = new ConversationViewingHandler({
     io: io as any,
@@ -77,43 +91,25 @@ function makeWorld({
     privacyPreferencesService: privacyPreferencesService as any,
     connectedUsers,
     socketToUser,
-    userSockets,
   });
 
   const connect = (userId: string, socketId: string, rooms: readonly string[] = []) => {
     connectedUsers.set(userId, { id: userId, socketId, isAnonymous: false, language: 'fr' });
     socketToUser.set(socketId, userId);
-    userSockets.set(userId, new Set([...(userSockets.get(userId) ?? []), socketId]));
-    const direct: Array<{ event: string; data: unknown }> = [];
-    const socket = {
-      id: socketId,
-      rooms: new Set([socketId, ...rooms.map(id => `conversation:${id}`)]),
-      emit: (event: string, data: unknown) => direct.push({ event, data }),
-      // `leave` MANQUAIT au double (#16654) : la room est une autorisation mise
-      // en cache, et un double qui ne sait pas la quitter ne peut attester
-      // aucune expiration. Socket.IO retire de `rooms` — le double aussi.
-      leave: async (room: string) => {
-        socket.rooms.delete(room);
-      },
-    };
+    const { socket, direct } = open(userId, socketId, rooms);
     return { socket: socket as any, direct };
   };
 
   /** Un socket ouvert dont l'authentification n'a pas encore abouti (#9047). */
   const arrive = (socketId: string, rooms: readonly string[] = []) => {
-    const direct: Array<{ event: string; data: unknown }> = [];
-    const socket = {
-      id: socketId,
-      rooms: new Set([socketId, ...rooms.map(id => `conversation:${id}`)]),
-      emit: (event: string, data: unknown) => direct.push({ event, data }),
-      leave: async (room: string) => {
-        socket.rooms.delete(room);
-      },
-    };
+    const { socket, direct } = open(null, socketId, rooms);
     const authenticate = (userId: string) => {
       connectedUsers.set(userId, { id: userId, socketId, isAnonymous: false, language: 'fr' });
       socketToUser.set(socketId, userId);
-      userSockets.set(userId, new Set([...(userSockets.get(userId) ?? []), socketId]));
+      // `admitPersonalRooms` (#20817) joint la room personnelle À
+      // l'authentification, et c'est par elle qu'une lecture de grappe NOMME
+      // ce lecteur.
+      socket.rooms.add(ROOMS.user(userId));
     };
     return { socket: socket as any, direct, authenticate };
   };
@@ -142,7 +138,7 @@ describe('ConversationViewingHandler — ouvrir la conversation', () => {
     expect(startsFor(emissions)).toEqual([
       {
         room: `conversation:${CONV}`,
-        except: ['s-alice'],
+        except: [ROOM_ALICE],
         event: SERVER_EVENTS.VIEWING_START,
         data: { userId: ALICE, conversationId: CONV },
       },
@@ -209,8 +205,8 @@ describe('ConversationViewingHandler — blocage', () => {
 
     await handler.handleStart(alice.socket, { conversationId: CONV });
 
-    expect(startsFor(emissions)[0].except).toEqual(expect.arrayContaining(['s-alice', 's-bob']));
-    expect(startsFor(emissions)[0].except).not.toContain('s-carol');
+    expect(startsFor(emissions)[0].except).toEqual(expect.arrayContaining([ROOM_ALICE, ROOM_BOB]));
+    expect(startsFor(emissions)[0].except).not.toContain(ROOM_CAROL);
   });
 
   it('ne révèle pas à l’arrivant un pair présent qui l’a bloqué', async () => {
@@ -241,7 +237,7 @@ describe('ConversationViewingHandler — quitter la conversation', () => {
     expect(stopsFor(emissions)).toEqual([
       {
         room: `conversation:${CONV}`,
-        except: ['s-alice'],
+        except: [ROOM_ALICE],
         event: SERVER_EVENTS.VIEWING_STOP,
         data: { userId: ALICE, conversationId: CONV },
       },
@@ -502,7 +498,7 @@ describe('ConversationViewingHandler — regarder, écouter, agir (#9061)', () =
     expect(activitiesFor(emissions)).toEqual([
       {
         room: `conversation:${CONV}`,
-        except: ['s-alice'],
+        except: [ROOM_ALICE],
         event: SERVER_EVENTS.VIEWING_ACTIVITY,
         data: { userId: ALICE, conversationId: CONV },
       },
@@ -548,7 +544,7 @@ describe('ConversationViewingHandler — regarder, écouter, agir (#9061)', () =
 
     await handler.handleActivity(alice.socket, { conversationId: CONV });
 
-    expect(activitiesFor(emissions).map(e => [...e.except].sort())).toEqual([['s-alice', 's-bob']]);
+    expect(activitiesFor(emissions).map(e => [...e.except].sort())).toEqual([[ROOM_ALICE, ROOM_BOB].sort()]);
   });
 
   it('ignore une charge invalide', async () => {
@@ -652,7 +648,7 @@ describe('ConversationViewingHandler — fin d’appartenance (#16654)', () => {
     expect(stopsFor(emissions)).toEqual([
       {
         room: `conversation:${CONV}`,
-        except: ['s-alice'],
+        except: [ROOM_ALICE],
         event: SERVER_EVENTS.VIEWING_STOP,
         data: { userId: ALICE, conversationId: CONV },
       },

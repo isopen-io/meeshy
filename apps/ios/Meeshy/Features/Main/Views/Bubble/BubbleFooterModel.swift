@@ -31,6 +31,8 @@ struct SenderIdentity: Equatable, Sendable {
     /// Le contour d'avatar équipé de l'auteur (#10713) : la RÉFÉRENCE servie, que l'avatar
     /// résout lui-même et pose dans son empreinte (#10946).
     var ring: ServedProfileDecorItem? = nil
+    /// L'auteur, pour la pastille de son cercle (#20178) ; `nil` : aucune.
+    var userId: String? = nil
 
     /// « @pseudo » — ou rien. Le fil sert un pseudo VIDE pour un participant
     /// anonyme, et un « @ » nu sous le nom n'est pas une identité.
@@ -60,6 +62,7 @@ struct BubbleFooterModel: Equatable, Sendable {
     var edit: BubbleEditMark? = nil
     /// #14369 — le verdict de la couche appareil d'un message hybride.
     var integrity: HybridDeviceLayerIntegrity? = nil
+    var isExternal: Bool = false
 
     /// L'icône de traduction ne se montre que si AUCUN drapeau ne la dit déjà
     /// (#7599). Lue par la VUE : un site qui plie ses drapeaux après `make`
@@ -142,7 +145,8 @@ extension BubbleFooterModel {
         sendStartedAt: Date? = nil,
         retryBandShown: Bool = false,
         edit: BubbleEditMark? = nil,
-        integrity: HybridDeviceLayerIntegrity? = nil
+        integrity: HybridDeviceLayerIntegrity? = nil,
+        isExternal: Bool = false
     ) -> BubbleFooterModel {
         BubbleFooterModel(
             sender: sender,
@@ -154,7 +158,8 @@ extension BubbleFooterModel {
             isMe: isMe,
             sendStartedAt: (isMe && deliveryStatus == .sending) ? sendStartedAt : nil,
             edit: edit,
-            integrity: integrity
+            integrity: integrity,
+            isExternal: isExternal
         )
     }
 
@@ -207,5 +212,13 @@ extension BubbleFooterModel {
     ) -> MeeshyMessage.DeliveryStatus? {
         guard status == .failed, retryBandShown else { return status }
         return nil
+    }
+}
+
+enum ExternalOriginMark {
+    static let glyph = "⇲"
+
+    static var spokenLabel: String {
+        String(localized: "bubble.meta.externalOrigin", defaultValue: "Contenu externe", bundle: .main)
     }
 }

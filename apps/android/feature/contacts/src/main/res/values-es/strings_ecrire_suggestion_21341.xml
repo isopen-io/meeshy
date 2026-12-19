@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="contacts_friends_write_a11y">Escribir a %1$s</string>
+    <string name="contacts_friends_write_queued">La conversación se abrirá cuando vuelva la conexión</string>
+    <string name="contacts_friends_write_failed">No se pudo abrir la conversación</string>
+</resources>

@@ -18,6 +18,14 @@ nonisolated enum ComposerTakeAspect {
         return 1 / canvas
     }
 
+    /// **Une photo garde son format** (OPUS-12) : ni le viseur plein écran ni la
+    /// scène ne la rognent, seul un recadrage choisi le fait. Ses propres
+    /// proportions, debout ou couchée ; celles du viseur sans pixels lisibles.
+    static func photo(canvas: CGFloat, take: CGSize) -> CGFloat {
+        guard take.width > 0, take.height > 0 else { return canvas }
+        return take.width / take.height
+    }
+
     static func aspect(canvas: CGFloat, video url: URL) async -> CGFloat {
         guard let debout = await uprightSize(of: url) else { return canvas }
         return aspect(canvas: canvas, take: debout)

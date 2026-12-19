@@ -30,8 +30,10 @@ import { isProtectedFromObsolescence } from './obsoleteCapability';
 import { unsetOrNull } from '../../utils/prisma-unset';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { deactivateShareLinksOnClose } from './shareLinkClosure';
+import { eraseExternalPeerOnClose, type ExternalPeerEraser } from '../external-conversation/erase-external-peers';
 import {
   announceConversationClosed,
+  audienceDeRetractation,
   type ClosedConversationEphemeralState,
 } from '../../socketio/announceConversationClosed';
 import {
@@ -57,7 +59,7 @@ const CONTEXT_NOTIFICATION_READ_CAP = 5000;
 export type ObsoleteConversationPrisma = Pick<
   PrismaClient,
   'conversation' | 'conversationShareLink' | 'message' | 'notification' | '$transaction' | '$runCommandRaw'
->;
+> & ExternalPeerEraser;
 
 export type ObsoleteConversationDeps = {
   readonly prisma: ObsoleteConversationPrisma;
@@ -174,12 +176,17 @@ export async function obsoleteConversation(
     eraseLiveMessages(),
   ]);
   await eraseLiveMessages();
+  // #17117 — le numéro de l'ami d'une conversation externe ne survit pas au fil.
+  await eraseExternalPeerOnClose(prisma, { id: conversationId, type: existing.type });
   // #17022 — ses messages sont effacés : une séance « ensemble » qui y lisait une pièce s'arrête.
   await cutTogetherWhere({ conversationId });
 
   await retractConversationNotifications(prisma, conversationId, announcer);
 
-  const audience = obsoleted.participants.filter((participant) => participant.isActive);
+  // `audienceDeRetractation` : large délibérément, raison sur l'unité de clôture
+  // (#20103). `conversation:obsoleted` ci-dessous suit la même règle et pour la
+  // même raison — il annonce une PURGE à venir, jamais un contenu.
+  const audience = audienceDeRetractation(obsoleted.participants);
   announceConversationClosed({ io, manager, conversationId, participants: audience, closedBy: actorId, closedAt: now });
   if (audience.length > 0) {
     emitToConversationParticipants({

@@ -1,7 +1,26 @@
 /**
  * LA MISSION PERSONNELLE DU JOUR (#9539) — UNE mission par compte et par jour, À CÔTÉ des trois missions du
- * jour, avec sa PLAGE HORAIRE (deux heures pleines, dans le fuseau du compte) annoncée par une notification
- * au début de la plage. Conception : `docs/product/jeu-meeshy-conception.html` § II.5 et IX.
+ * jour, avec sa PLAGE HORAIRE (trois heures, dans le fuseau du compte) annoncée par une notification au début
+ * de la plage. Conception : `docs/product/jeu-meeshy-conception.html` § II.5 et IX.
+ *
+ * ## La plage (#21268)
+ *
+ * Trois heures, qui commencent à une heure pleine de l'un des trois créneaux, bornes comprises : le MATIN
+ * (6 h à 9 h), le MIDI (11 h à 14 h), le SOIR (17 h à 20 h) — douze débuts possibles, une plage qui commence à
+ * 20 h finit à 23 h.
+ *
+ * ## Réalisable AVANT d'être choisie (#21268)
+ *
+ * La plage se tire D'ABORD ; la mission ensuite, parmi les gabarits qui y TIENNENT. La capacité d'un gabarit
+ * dans la plage est l'habitude QUOTIDIENNE du compte (`MissionProfile.habits`, × le `ratio` du gabarit)
+ * multipliée par la part de son activité qui tombe dans les trois heures de la plage (`personalWindowShare` ;
+ * sans histogramme lisible, 3 h sur 15 h de journée active). Un gabarit tient quand son plancher (`minTarget`)
+ * ne dépasse pas cette capacité — un plancher de 1 tient toujours : un geste délibéré, que la notification
+ * appelle, est à la portée de tout compte qui en a la capacité ; un gabarit SANS habitude mesurée ne tient
+ * que s'il demande un seul geste. L'objectif tiré ne dépasse pas la capacité (jamais sous le plancher). Si
+ * aucun gabarit ne tient, le plus facile du tirage (plus petit plancher, puis plus petite base) est servi à son
+ * plancher. Sans profil (les clients, les vecteurs), rien n'est mesuré : le calibrage des missions du jour
+ * s'applique tel quel.
  *
  * ## Ce qui la rend « à lui »
  *
@@ -27,14 +46,34 @@
  */
 
 import { pickIndex, seededRng } from './day-prng.js';
-import { MISSION_TEMPLATES, drawnMissionOf, missionAvailableFor, type DrawnMission, type MissionDifficulty, type MissionProfile, type MissionSignal } from './missions.js';
+import {
+  MISSION_TEMPLATES,
+  drawnMissionOf,
+  missionAvailableFor,
+  type DrawnMission,
+  type MissionDifficulty,
+  type MissionProfile,
+  type MissionSignal,
+  type MissionTemplate,
+} from './missions.js';
 
 /** L'emplacement de la mission personnelle dans `DailyMission` : les trois premiers sont ceux du jour. */
 export const PERSONAL_MISSION_SLOT = 3;
 
-export const PERSONAL_WINDOW_MINUTES = 120;
-const WINDOW_EARLIEST_START_HOUR = 8;
-const WINDOW_LATEST_START_HOUR = 21;
+export const PERSONAL_WINDOW_MINUTES = 180;
+/** Les trois créneaux où la plage peut commencer, à une heure pleine, bornes comprises (#21268). */
+export const PERSONAL_WINDOW_SLOTS: readonly { readonly firstStartHour: number; readonly lastStartHour: number }[] = [
+  { firstStartHour: 6, lastStartHour: 9 },
+  { firstStartHour: 11, lastStartHour: 14 },
+  { firstStartHour: 17, lastStartHour: 20 },
+];
+/** Les douze heures de début permises, dans l'ordre du jour. */
+export const PERSONAL_WINDOW_START_HOURS: readonly number[] = PERSONAL_WINDOW_SLOTS.flatMap(({ firstStartHour, lastStartHour }) =>
+  Array.from({ length: lastStartHour - firstStartHour + 1 }, (_, i) => firstStartHour + i),
+);
+/** Sans histogramme lisible, la part d'une journée active (15 h éveillées) que couvre une plage de 3 h. */
+export const PERSONAL_DEFAULT_WINDOW_SHARE = 3 / 15;
+const WINDOW_HOURS = PERSONAL_WINDOW_MINUTES / 60;
 /** Une plage déjà entamée ne se retient que s'il en reste au moins une heure. */
 const MIN_REMAINING_MINUTES = 60;
 /** Sous ce nombre d'activités observées, l'histogramme ne dit rien : la courbe par défaut s'applique. */
@@ -116,16 +155,45 @@ export function activeHoursHistogram(minutesOfDay: readonly number[]): number[] 
 /** Sans histoire lisible : le soir pèse le plus, le déjeuner ensuite. */
 const defaultHourWeight = (hour: number): number => (hour >= 18 && hour <= 21 ? 3 : hour >= 12 && hour <= 13 ? 2 : 1);
 
-const hourWeights = (activeHours: readonly number[] | null, startHours: readonly number[]): number[] => {
-  const known = activeHours !== null && activeHours.length === 24 && activeHours.reduce((sum, n) => sum + finite(n), 0) >= MIN_HABIT_SAMPLES;
-  return startHours.map((hour) => (known ? 1 + finite(activeHours[hour]) + finite(activeHours[hour + 1]) : defaultHourWeight(hour)));
+const habitsKnown = (activeHours: readonly number[] | null): activeHours is readonly number[] =>
+  activeHours !== null && activeHours.length === 24 && activeHours.reduce((sum, n) => sum + finite(n), 0) >= MIN_HABIT_SAMPLES;
+
+const windowHoursOf = (startHour: number): number[] => Array.from({ length: WINDOW_HOURS }, (_, i) => startHour + i);
+
+const hourWeights = (activeHours: readonly number[] | null, startHours: readonly number[]): number[] =>
+  startHours.map((hour) =>
+    habitsKnown(activeHours) ? 1 + windowHoursOf(hour).reduce((sum, h) => sum + finite(activeHours[h]), 0) : defaultHourWeight(hour),
+  );
+
+/**
+ * La part de l'activité du compte qui tombe dans les trois heures d'une plage commençant à `startMinute`, lue sur
+ * l'histogramme ; sans histogramme lisible, `PERSONAL_DEFAULT_WINDOW_SHARE`.
+ */
+export function personalWindowShare(activeHours: readonly number[] | null, startMinute: number): number {
+  if (!habitsKnown(activeHours)) return PERSONAL_DEFAULT_WINDOW_SHARE;
+  const total = activeHours.reduce((sum, n) => sum + finite(n), 0);
+  const inside = windowHoursOf(Math.floor(startMinute / 60)).reduce((sum, h) => sum + finite(activeHours[h]), 0);
+  return inside / total;
+}
+
+/** Ce que le compte fait d'habitude de ce geste pendant la plage ; `null` quand aucune habitude ne le mesure. */
+const windowCapacity = (template: MissionTemplate, profile: MissionProfile, share: number): number | null => {
+  if (template.habit === undefined) return null;
+  const perDay = finite(profile.habits[template.habit.operation]);
+  return perDay * (template.habit.ratio ?? 1) * share;
 };
+
+/** Le plafond d'objectif qu'une plage permet pour ce gabarit : jamais sous le plancher. */
+const windowCap = (template: MissionTemplate, capacity: number | null): number =>
+  Math.max(template.minTarget, capacity === null ? template.minTarget : Math.floor(capacity + 1e-9));
+
+/** Un gabarit tient dans la plage : son plancher ne dépasse pas ce que le compte y fait d'habitude (un geste tient toujours). */
+const reachable = (template: MissionTemplate, capacity: number | null): boolean =>
+  template.minTarget <= 1 || (capacity !== null && capacity + 1e-9 >= template.minTarget);
 
 /** Les heures de début encore tenables à cette minute locale : il reste au moins une heure de plage. */
 const openStartHours = (nowMinute: number): number[] =>
-  Array.from({ length: WINDOW_LATEST_START_HOUR - WINDOW_EARLIEST_START_HOUR + 1 }, (_, i) => WINDOW_EARLIEST_START_HOUR + i).filter(
-    (hour) => (hour * 60 + PERSONAL_WINDOW_MINUTES) - nowMinute >= MIN_REMAINING_MINUTES,
-  );
+  PERSONAL_WINDOW_START_HOURS.filter((hour) => hour * 60 + PERSONAL_WINDOW_MINUTES - nowMinute >= MIN_REMAINING_MINUTES);
 
 /**
  * Une plage tient-elle encore aujourd'hui ? À demander AVANT de lire les habitudes du compte : quand la
@@ -133,32 +201,66 @@ const openStartHours = (nowMinute: number): number[] =>
  */
 export const personalWindowStillFits = (nowMinute: number): boolean => openStartHours(nowMinute).length > 0;
 
+type Candidate = { readonly entry: (typeof PERSONAL_POOL)[number]; readonly template: MissionTemplate };
+
+/** Le plus facile du tirage : le plus petit plancher, puis la plus petite base, puis l'ordre du pool. */
+const easiest = (pool: readonly Candidate[]): Candidate | undefined =>
+  pool.reduce<Candidate | undefined>(
+    (best, c) =>
+      best === undefined ||
+      c.template.minTarget < best.template.minTarget ||
+      (c.template.minTarget === best.template.minTarget && c.template.baseTarget < best.template.baseTarget)
+        ? c
+        : best,
+    undefined,
+  );
+
 export function drawPersonalMission(input: PersonalMissionInput): PersonalMissionDraw | null {
   const startHours = openStartHours(input.nowMinute);
   if (startHours.length === 0) return null;
+
+  // La plage d'abord : la mission se choisit parmi celles qui y tiennent.
+  const startHour = startHours[weightedIndex(seededRng({ userId: input.userId, dayKey: input.dayKey, salt: 'personal-window' }), hourWeights(input.activeHours, startHours))]!;
+  const startMinute = startHour * 60;
+  const share = personalWindowShare(input.activeHours, startMinute);
 
   const tier = tierOf(input.level);
   const excluded = new Set<string>(input.excludedSignals ?? []);
   const candidates = PERSONAL_POOL.filter((entry) => entry.tier === tier)
     .map((entry) => ({ entry, template: MISSION_TEMPLATES.find((t) => t.key === entry.key) }))
-    .filter((c): c is { entry: (typeof PERSONAL_POOL)[number]; template: (typeof MISSION_TEMPLATES)[number] } => c.template !== undefined)
+    .filter((c): c is Candidate => c.template !== undefined)
     .filter((c) => missionAvailableFor(c.template, input.profile));
   const open = candidates.filter((c) => !excluded.has(c.template.signal));
   const pool = open.length > 0 ? open : candidates;
 
-  const weights = pool.map(({ template }) => {
+  const profile = input.profile;
+  const capacityOf = (template: MissionTemplate): number | null => (profile === undefined ? null : windowCapacity(template, profile, share));
+  const tenable = profile === undefined ? pool : pool.filter(({ template }) => reachable(template, capacityOf(template)));
+
+  const weights = tenable.map(({ template }) => {
     if (template.prism) return input.multilingual ? 3 : 0;
     return 1 + Math.min(6, Math.floor(Math.log2(1 + finite(input.usage[template.signal]))));
   });
-  const picked = pool[weightedIndex(seededRng({ userId: input.userId, dayKey: input.dayKey, salt: 'personal-mission' }), weights)];
+  const drawn = tenable[weightedIndex(seededRng({ userId: input.userId, dayKey: input.dayKey, salt: 'personal-mission' }), weights)];
+  const picked = drawn ?? easiest(pool);
   if (picked === undefined) return null;
 
-  const startHour = startHours[weightedIndex(seededRng({ userId: input.userId, dayKey: input.dayKey, salt: 'personal-window' }), hourWeights(input.activeHours, startHours))]!;
   const { template } = picked;
+  const targetCap = profile === undefined ? undefined : drawn === undefined ? template.minTarget : windowCap(template, capacityOf(template));
   return {
-    mission: { ...drawnMissionOf({ template, difficulty: tier, level: input.level, flameDays: input.flameDays, ...(input.profile ? { profile: input.profile } : {}) }), glory: 0 },
-    startMinute: startHour * 60,
-    endMinute: startHour * 60 + PERSONAL_WINDOW_MINUTES,
+    mission: {
+      ...drawnMissionOf({
+        template,
+        difficulty: tier,
+        level: input.level,
+        flameDays: input.flameDays,
+        ...(profile ? { profile } : {}),
+        ...(targetCap === undefined ? {} : { targetCap }),
+      }),
+      glory: 0,
+    },
+    startMinute,
+    endMinute: startMinute + PERSONAL_WINDOW_MINUTES,
   };
 }
 

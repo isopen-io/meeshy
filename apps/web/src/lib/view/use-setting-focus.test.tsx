@@ -45,22 +45,39 @@ describe('useSettingFocusFromAddress (#16339)', () => {
     document.body.appendChild(container);
     const root: Root = createRoot(container);
     const scrolled: string[] = [];
+    /**
+     * `scrollIntoView` RENDU À SON ÉTAT (#21658). Cette redéfinition n'était
+     * jamais défaite : après ce témoin, tout `HTMLElement` du processus portait
+     * un `scrollIntoView` propre qui pousse dans un tableau LOCAL — et il
+     * masquait l'espion de tout fichier suivant, dont `MeeshyColorDots` et
+     * `AdminTabs`, mesurés rouges en CI pour cette seule raison.
+     *
+     * Le descripteur PROPRE est capturé, et le `finally` le rend même si une
+     * assertion lève : un `expect` qui tombe ne doit pas, en plus, contaminer
+     * la suite.
+     */
+    const ownScrollIntoView = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollIntoView');
     Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
       configurable: true,
       value(this: HTMLElement) {
         scrolled.push(this.getAttribute('data-row') ?? '');
       },
     });
-    await act(async () => {
-      root.render(<Screen />);
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    });
-    expect(container.querySelector('[data-row="gallery"]')?.hasAttribute('data-setting-highlight')).toBe(true);
-    expect(container.querySelector('[data-row="other"]')?.hasAttribute('data-setting-highlight')).toBe(false);
-    expect(scrolled).toEqual(['gallery']);
-    expect(document.activeElement?.getAttribute('data-setting')).toBe('saveMediaToGallery');
-    expect(new URLSearchParams(window.location.search).get(SETTING_FOCUS_PARAM)).toBeNull();
-    act(() => root.unmount());
-    container.remove();
+    try {
+      await act(async () => {
+        root.render(<Screen />);
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      });
+      expect(container.querySelector('[data-row="gallery"]')?.hasAttribute('data-setting-highlight')).toBe(true);
+      expect(container.querySelector('[data-row="other"]')?.hasAttribute('data-setting-highlight')).toBe(false);
+      expect(scrolled).toEqual(['gallery']);
+      expect(document.activeElement?.getAttribute('data-setting')).toBe('saveMediaToGallery');
+      expect(new URLSearchParams(window.location.search).get(SETTING_FOCUS_PARAM)).toBeNull();
+      act(() => root.unmount());
+      container.remove();
+    } finally {
+      if (ownScrollIntoView === undefined) Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
+      else Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', ownScrollIntoView);
+    }
   });
 });

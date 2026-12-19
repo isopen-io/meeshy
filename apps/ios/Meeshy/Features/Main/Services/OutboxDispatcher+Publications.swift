@@ -84,7 +84,7 @@ extension OutboxDispatcher {
         let legendesServeur = serverKeyedTexts(
             payload.mediaCaptions, idsBySourceIndex: idParIndexSource
         )
-        // **Le même réalignement, sur l'autre texte** (2026-09-05). Deux
+        // **Le même réalignement, sur l'autre texte**. Deux
         // appels à UNE fonction, jamais deux fonctions : la carte des ids
         // (`idParIndexSource`) est la même, et c'est elle qui porte le seul
         // fait délicat — un upload sauté rompt l'alignement, donc l'index
@@ -119,7 +119,7 @@ extension OutboxDispatcher {
             // donc sans son image — suivi ouvert et nommé, jamais masqué par ce
             // correctif.
             // **Le canvas ADOPTE les médias que le post vient de créer**
-            // (#5280, 2026-09-05). Avant cette ligne, il désignait la ligne
+            // (#5280). Avant cette ligne, il désignait la ligne
             // `PostMedia` de la PRÉ-MONTÉE — celle faite au moment où la photo
             // a été posée sur la scène — et le lecteur cherchait un id absent
             // de `post.media` : la scène se peignait VIDE, sur toute la carte.
@@ -158,7 +158,7 @@ extension OutboxDispatcher {
             // `PublishIntent`), et mourait ici : ni `CreatePostPayload` ni ce
             // corps ne le portaient, si bien que l'auteur croyait décider et
             // le serveur ne l'apprenait jamais.
-            allowSoundExtraction: payload.allowSoundExtraction, commentsDisabled: payload.commentsDisabled
+            allowSoundExtraction: payload.allowSoundExtraction, commentsDisabled: payload.commentsDisabled, communityId: payload.communityId, originPosition: await PublicationOriginRule.resolved(carried: payload.originPosition) { await PublicationOriginLocator.live.origin() }
         )
         // #10321 — dernier point de contrôle : une publication retirée ne part pas.
         try await OfflineQueue.shared.throwIfPublicationCancelled(outboxId: record.id)
@@ -173,14 +173,18 @@ extension OutboxDispatcher {
         let dejaServi = false
         #endif
         if !dejaServi {
-            let _: APIResponse<[String: AnyCodable]> = try await APIClient.shared.requestWithHeaders(
-                PostsEndpoint.root,
-                method: "POST",
-                body: try JSONEncoder().encode(body),
-                queryItems: nil,
-                headers: ["X-Client-Mutation-Id": payload.clientMutationId]
-            )
+            try await sendCreatePost(body, clientMutationId: payload.clientMutationId)
         }
         PublicationMediaUploader.discardUploadedFiles(uploadedLocalPaths)
         logger.info("createPost dispatched cmid=\(payload.clientMutationId, privacy: .public)")
-    }}
+    }
+
+    /// `POST /posts`, puis l'id serveur rendu aux cartes optimistes (#13443) sans attendre l'écho du socket.
+    private func sendCreatePost(_ body: CreatePostBody, clientMutationId: String) async throws {
+        let reply: APIResponse<PublishedPostReply> = try await APIClient.shared.requestWithHeaders(
+            PostsEndpoint.root, method: "POST", body: try JSONEncoder().encode(body),
+            queryItems: nil, headers: ["X-Client-Mutation-Id": clientMutationId]
+        )
+        PublicationConfirmation.announce(reply.data, clientMutationId: clientMutationId, on: SocialSocketManager.shared.postCreated)
+    }
+}

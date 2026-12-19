@@ -8,17 +8,20 @@
  * bouclier des mineurs. Ici, les lectures sont celles que la feature EXIGE
  * (`relationAccessReads`) : l'âge pour le bouclier et la Connaissance
  * automatique, la communauté quand un plancher s'atteint par elle, le rôle des
- * deux côtés quand le privilège d'équipe peut ouvrir la feature (#16623). L'âge et
- * le rôle partent en UNE lecture, parallèle à celle du niveau : elle n'allonge rien.
+ * deux côtés quand le privilège d'équipe peut ouvrir la feature (#16623). L'âge, le
+ * rôle et l'état du compte partent en UNE lecture, parallèle à celle du niveau : elle
+ * n'allonge rien. Elle est TOUJOURS faite : un compte inutilisable des deux côtés ferme
+ * toute feature (#20679), et ce verdict-là ne dépend pas de ce que la feature exige.
  *
  * Le niveau vient du site unique (`niveauxParmi`) ; aucune comparaison de
  * niveaux n'est écrite ici. Une lecture qui échoue LÈVE : l'appelant ferme.
  */
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
-import { declaredAgeClass, type DeclaredAgeClass } from '@meeshy/shared/utils/age';
-import { ACCOUNT_STATE_SELECT, lawRoleOf } from './usableAccount';
-import { relationAccessReads, resolveRelationAccess, type RelationAccess, type RelationConsent } from '@meeshy/shared/utils/relation-access';
+import { declaredAgeClass, minorProtectedBetween, type DeclaredAgeClass } from '@meeshy/shared/utils/age';
+import { ACCOUNT_STATE_SELECT, isUsableAccount, lawRoleOf } from './usableAccount';
+import { effectiveRelationLevel, relationAccessReads, resolveRelationAccess, type RelationAccess, type RelationConsent } from '@meeshy/shared/utils/relation-access';
 import type { RelationFeature } from '@meeshy/shared/utils/relation-levels';
+import type { RelationLevel } from '@meeshy/shared/types/relation';
 import { getBlockedUserIdsAmong } from '../../utils/blocking';
 import { niveauxParmi } from '../friendship';
 
@@ -35,23 +38,44 @@ export type PairAccessAmongParams = {
   readonly now?: Date;
   /**
    * Le consentement, pour une feature qui en exige un (écoute, position) : l'appelant
-   * le lit par `relationConsentGrantedAmong` et le rend par autre personne. Absent, la
-   * loi refuse toute feature à consentement (`reason: 'consent'`).
+   * le lit par `relationPairConsentAmong` et le rend par autre personne, avec le NIVEAU
+   * EFFECTIF que la loi vient de lire (équipe comprise) — c'est lui qui donne le défaut du
+   * palier et le verrou du Sang (`resolveEmitterConsent`, #20361), et si la CIBLE de la loi (l'émetteur
+   * d'un partage) est mineure déclarée. Absent, la loi refuse
+   * toute feature à consentement (`reason: 'consent'`).
    */
-  readonly consentOf?: (otherId: string) => RelationConsent;
+  /**
+   * `judged` (défaut) : un compte inutilisable des deux côtés ferme tout (#20679). `link-only` : le
+   * verdict ne lit que le lien — pour une décision qui ÉCRIT un état durable sans rien servir à
+   * l'autre (l'ouverture d'un tête-à-tête, un réglage qui protège), où fermer pour un compte parti
+   * graverait un faux état que la restauration ne défait pas, et que l'expéditeur pourrait lire.
+   */
+  readonly accountState?: 'judged' | 'link-only';
+  readonly consentOf?: (otherId: string, effectiveLevel: RelationLevel, ages: { readonly targetMinor: boolean; readonly minorProtected: boolean; readonly realLevel: RelationLevel }) => RelationConsent | undefined;
 };
 
-export type PairPerson = { readonly age: DeclaredAgeClass; readonly role: string | null };
+export type PairPerson = {
+  readonly age: DeclaredAgeClass;
+  readonly birthDate: Date | null;
+  readonly role: string | null;
+  /** Actif, ni supprimé, ni désactivé (`isUsableAccount`) — la SEULE lecture de l'état du compte (#20679). */
+  readonly usable: boolean;
+};
 
 export async function peopleOf(prisma: PairAccessDb, ids: readonly string[], now: Date): Promise<ReadonlyMap<string, PairPerson>> {
   const rows = await prisma.user.findMany({
     where: { id: { in: [...ids] } },
     select: { id: true, birthDate: true, role: true, ...ACCOUNT_STATE_SELECT },
   });
-  return new Map(rows.map((row) => [row.id, { age: declaredAgeClass(row.birthDate ?? null, now), role: lawRoleOf(row) }]));
+  return new Map(
+    rows.map((row) => [
+      row.id,
+      { age: declaredAgeClass(row.birthDate ?? null, now), birthDate: row.birthDate ?? null, role: lawRoleOf(row), usable: isUsableAccount(row) },
+    ]),
+  );
 }
 
-async function coMembersAmong(prisma: PairAccessDb, subjectId: string, ids: readonly string[]): Promise<ReadonlySet<string>> {
+export async function coMembersAmong(prisma: PairAccessDb, subjectId: string, ids: readonly string[]): Promise<ReadonlySet<string>> {
   const own = await prisma.communityMember.findMany({ where: { userId: subjectId, isActive: true }, select: { communityId: true } });
   if (own.length === 0) return new Set();
   const shared = await prisma.communityMember.findMany({
@@ -77,7 +101,7 @@ export async function pairAccessAmong(prisma: PairAccessDb, params: PairAccessAm
   const [levels, blocked, people, coMembers] = await Promise.all([
     niveauxParmi(prisma, subjectId, ids),
     getBlockedUserIdsAmong(prisma, subjectId, ids),
-    reads.age || reads.role ? peopleOf(prisma, [subjectId, ...ids], now) : Promise.resolve(new Map<string, PairPerson>()),
+    peopleOf(prisma, [subjectId, ...ids], now),
     reads.community ? coMembersAmong(prisma, subjectId, ids) : Promise.resolve(new Set<string>()),
   ]);
 
@@ -87,26 +111,37 @@ export async function pairAccessAmong(prisma: PairAccessDb, params: PairAccessAm
     ids.map((id) => {
       const level = levels.get(id) ?? 'PUBLIC';
       const [viewerId, targetId] = params.subjectIs === 'viewer' ? [subjectId, id] : [id, subjectId];
-      return [
-        id,
-        resolveRelationAccess({
-          viewerId,
-          targetId,
-          grantedByViewer: level,
-          grantedByTarget: level,
-          sharesCommunity: coMembers.has(id),
-          blockedEitherWay: blocked.has(id),
-          viewerMinor: ageOf(viewerId),
-          targetMinor: ageOf(targetId),
-          viewerRole: roleOf(viewerId),
-          targetRole: roleOf(targetId),
-          feature,
-          consent: params.consentOf?.(id),
-        }),
-      ];
+      const input = {
+        viewerId,
+        targetId,
+        grantedByViewer: level,
+        grantedByTarget: level,
+        sharesCommunity: coMembers.has(id),
+        blockedEitherWay: blocked.has(id),
+        viewerMinor: ageOf(viewerId),
+        targetMinor: ageOf(targetId),
+        viewerRole: roleOf(viewerId),
+        targetRole: roleOf(targetId),
+        feature,
+      };
+      const probe = resolveRelationAccess({ ...input, consent: 'unknown' });
+      if (params.accountState !== 'link-only' && (!people.get(subjectId)?.usable || !people.get(id)?.usable)) return [id, UNUSABLE_VERDICT];
+      const consentOf = params.consentOf;
+      return [id, !probe.requiresConsent || !consentOf ? probe : resolveRelationAccess({ ...input, consent: consentOf(id, probe.effectiveLevel, { targetMinor: input.targetMinor === 'minor', realLevel: effectiveRelationLevel(input), minorProtected: minorProtectedBetween({ emitterBirthDate: people.get(targetId)?.birthDate, otherBirthDate: people.get(viewerId)?.birthDate, now }) }) })];
     }),
   );
 }
+
+/**
+ * Un compte qui ne peut ni agir ni recevoir (`isUsableAccount` : inactif, supprimé en
+ * attente de purge, désactivé, ou ligne absente) n'ouvre RIEN, d'un côté comme de l'autre
+ * (#20679). La suppression demandée par la personne écrit `{ isActive: false, deletedAt }`
+ * sans `deactivatedAt` : un juge qui ne lisait que la désactivation laissait la fiche, la
+ * position et l'écoute d'un compte parti à ses Sangs pendant toute la grâce. Le verdict
+ * dit `level`, `PUBLIC` et aucun consentement requis, exactement comme une paire sans lien : il ne
+ * révèle ni un blocage ni un départ.
+ */
+const UNUSABLE_VERDICT: RelationAccess = { allowed: false, effectiveLevel: 'PUBLIC', reason: 'level', requiresConsent: false };
 
 /** Le verdict de la loi pour UNE paire : `viewerId` voit ou agit envers `targetId`. */
 export async function pairAccess(

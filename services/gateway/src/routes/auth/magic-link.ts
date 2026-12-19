@@ -1,5 +1,5 @@
 import { FastifyRequest, FastifyReply } from 'fastify';
-import { AgeBelowMinimumError } from '../../errors/custom-errors';
+import { AgeBelowMinimumError, SessionOpeningRefusedError } from '../../errors/custom-errors';
 import jwt from 'jsonwebtoken';
 import {
   userSchema,
@@ -16,6 +16,7 @@ import { createUnifiedAuthMiddleware, findTrustedSession} from '../../middleware
 import { logWarn } from '../../utils/logger';
 import { AuthRouteContext, formatUserResponse, formatSessionResponse } from './types';
 import { enhancedLogger } from '../../utils/logger-enhanced';
+import { redactEmailForLog, redactPhoneForLog } from '../../utils/log-redaction';
 import { sendSuccess, sendBadRequest, sendUnauthorized, sendNotFound, sendInternalError, sendError } from '../../utils/response';
 import { accountIsBelowMinimumAge } from '../../services/auth/minimum-age-gate';
 import { scheduleContactJoinedAnnouncement } from '../../services/notifications/contact-joined';
@@ -28,6 +29,7 @@ import {
 } from '../../services/auth/session-jwt';
 import { depreciee, dateDeRetrait } from '../../utils/deprecation';
 import { handleGetMe, meRouteSharedOptions } from '../me/get-me';
+import { loadOwnCity, ownCityJsonSchemaProperties } from '../me/own-city';
 import { apiPath } from '@meeshy/shared/api/prefix';
 import { verifyEmailResponseSchema } from '@meeshy/shared/types';
 import { getRequestContext } from '../../services/GeoIPService';
@@ -35,11 +37,30 @@ import { mintPendingTwoFactorChallenge, provenChallengeAdoption } from '../../se
 import { validatePasswordStrength } from '../../utils/password-strength';
 import { createVerifyEmailIpRateLimiter, createVerifyEmailAddressRateLimiter } from '../../utils/rate-limiter.js';
 import { openSession } from './open-session';
+import { announceNewSession } from './announce-new-session';
+import { addressProofIsLogin } from '../../services/auth/new-session-email';
 import { GEOLOCATION_ATTRIBUTION, readClientSessionHeaders } from '@meeshy/shared/utils/client-session';
 import { recordSessionClientInfo } from '../../services/auth/session-client-info';
 import { currentSessionOf } from '../../services/auth/current-session';
+import {
+  blockedUntil,
+  loadCallerSession,
+  selectionBlockedUntil,
+  sendCallerSessionRequired,
+  sendDeviceTooRecent,
+  seniorityDates,
+} from '../../services/auth/device-seniority-gate';
+import { deviceTooRecentResponseSchema } from '@meeshy/shared/types/device-seniority';
 import { countLegacyLinkLogin, getLegacyLinkLoginCounter, linkLoginConsent } from '../../services/auth/legacy-link-client';
 import { adoptProvenSession, provenSessionAdoption } from '../../services/auth/session-adoption';
+import { slideSessionExpiry, tokenOutlivedSessionClass, type SlidableSession } from '../../services/auth/session-sliding';
+import { SESSION_GENERATION_SELECT, type GenerationRow } from '../../services/auth/session-generation';
+import {
+  noteRefreshFromAnotherCountry,
+  refusalOfUnrotatableToken,
+  settleRefreshGeneration,
+  type GenerationRefusal,
+} from '../../services/auth/session-replay-response';
 
 // Logger dédié pour magic-link
 const logger = enhancedLogger.child({ module: 'magic-link' });
@@ -116,7 +137,7 @@ export function registerMagicLinkRoutes(context: AuthRouteContext) {
             data: {
               type: 'object',
               properties: {
-                user: userSchema,
+                user: { ...userSchema, properties: { ...userSchema.properties, ...ownCityJsonSchemaProperties } },
                 token: { type: 'string', description: 'New JWT token' },
                 sessionToken: { type: 'string', description: 'Same session token (rotated forward in TTL)' },
                 expiresIn: { type: 'number', description: 'JWT expiration in seconds' }
@@ -181,6 +202,11 @@ export function registerMagicLinkRoutes(context: AuthRouteContext) {
           ? refuseDeletedAccount()
           : sendUnauthorized(reply, 'Session révoquée — veuillez vous reconnecter', { code: AUTH_ERROR_CODES.SESSION_REVOKED });
 
+      const refuseGeneration = async (userId: string, refusal: GenerationRefusal) =>
+        refusal === 'superseded'
+          ? sendUnauthorized(reply, 'Jeton remplacé — relisez le jeton de la session', { code: AUTH_ERROR_CODES.SESSION_TOKEN_SUPERSEDED })
+          : refuseSession(userId);
+
       // À partir d'ici, la signature est AUTHENTIQUE — éventuellement
       // expirée, ce qui est la raison d'être de cette route
       // (`ignoreExpiration` ci-dessus). C'est la SEULE forme acceptée :
@@ -190,7 +216,10 @@ export function registerMagicLinkRoutes(context: AuthRouteContext) {
       // l'authentification elle-même, et ne discrimine plus par application
       // (task-1-fix-round-6 retire la règle du round 5 : être connecté
       // depuis plusieurs applications à la fois est légitime).
-      let activeSession: { id: string } | null = null;
+      // #23996 — elle ne glisse plus qu'À DÉFAUT de session nommée par le
+      // jeton : c'est la session du `sid` qui a servi, c'est elle qui glisse.
+      let activeSession: SlidableSession | null = null;
+      let sessionAGlisser: SlidableSession | null = null;
 
       if (sessionToken) {
         const session = await findTrustedSession(context.prisma, {
@@ -222,6 +251,22 @@ export function registerMagicLinkRoutes(context: AuthRouteContext) {
       // NOMMER au lieu de compter. Deux régimes, et un seul est permanent :
       const sid = decoded.sid;
       let attenteAdoption: Date | null = null;
+      let generationLue: (GenerationRow & { readonly country?: string | null; readonly platform?: string | null; readonly sessionToken?: string | null }) | null = null;
+      const generationParams = (session: NonNullable<typeof generationLue>, sessionId: string) => ({
+        sessionId,
+        userId: decoded.userId,
+        claims: decoded,
+        session,
+        now: new Date(),
+        presentedSessionToken: sessionToken ?? null,
+        sessionTokenHash: session.sessionToken ?? null,
+        platform: session.platform ?? null,
+      });
+      const replayDeps = () => ({
+        prisma: context.prisma,
+        emailService: fastify.emailService,
+        io: fastify.socketIOHandler?.getManager?.()?.getIO(),
+      });
 
       if (sid) {
         // Régime NOMINAL — le jeton dit sa session ; c'est celle-là, et aucune
@@ -234,7 +279,7 @@ export function registerMagicLinkRoutes(context: AuthRouteContext) {
         // passage ; seul l'intervalle entre l'échéance et le balayage change.
         const sessionNommee = await context.prisma.userSession.findFirst({
           where: { id: sid, userId: decoded.userId, isValid: true, expiresAt: { gt: new Date() } },
-          select: { id: true, adoptedExpiresAt: true },
+          select: { id: true, adoptedExpiresAt: true, expiresAt: true, isTrusted: true, userAgent: true, deviceType: true, country: true, platform: true, sessionToken: true, ...SESSION_GENERATION_SELECT },
         });
 
         if (!sessionNommee) {
@@ -244,7 +289,19 @@ export function registerMagicLinkRoutes(context: AuthRouteContext) {
           });
           return refuseSession(decoded.userId);
         }
+        // #23996 — un jeton plus vieux que la durée de sa session se refuse
+        // comme une session échue : aucun client vivant n'en tient un.
+        if (tokenOutlivedSessionClass(decoded, sessionNommee, new Date())) {
+          logger.warn('Refus de refresh : jeton plus vieux que la durée de sa session', { userId: decoded.userId, sid });
+          return refuseSession(decoded.userId);
+        }
+        const refusGeneration = await refusalOfUnrotatableToken(replayDeps(), generationParams(sessionNommee, sid), request);
+        if (refusGeneration) return refuseGeneration(decoded.userId, refusGeneration);
+        generationLue = sessionNommee;
         attenteAdoption = sessionNommee.adoptedExpiresAt ?? null;
+        // #23996 — en attente d'adoption, l'échéance qui compte est celle mise
+        // de côté : la fenêtre courte ne se lit jamais comme un gain à prendre.
+        sessionAGlisser = { ...sessionNommee, expiresAt: attenteAdoption ?? sessionNommee.expiresAt };
       } else {
         // Régime de TRANSITION — un jeton émis avant #4264 ne nomme rien.
         //
@@ -279,6 +336,7 @@ export function registerMagicLinkRoutes(context: AuthRouteContext) {
           });
           return refuseSession(decoded.userId);
         }
+        sessionAGlisser = activeSession;
       }
 
       const user = await authService.getUserById(decoded.userId);
@@ -318,7 +376,21 @@ export function registerMagicLinkRoutes(context: AuthRouteContext) {
         await adoptProvenSession(context.prisma, { sessionId: sid, adoptedExpiresAt: attenteAdoption, now: new Date() });
       }
 
-      const newToken = authService.generateToken(user, sid ?? activeSession?.id);
+      const generation = sid && generationLue
+        ? await settleRefreshGeneration(replayDeps(), generationParams(generationLue, sid), request)
+        : null;
+      if (generation?.kind === 'refuse') return refuseGeneration(decoded.userId, generation.refusal);
+
+      const newToken = generation
+        ? authService.generateToken(user, sid, generation.generation)
+        : authService.generateToken(user, sid ?? activeSession?.id);
+      if (sid && generationLue) {
+        void noteRefreshFromAnotherCountry(
+          context.prisma,
+          { userId: decoded.userId, sessionId: sid, sessionCountry: generationLue.country },
+          request
+        ).catch((error: unknown) => logger.warn('Pays du rafraîchissement non journalisé', { error }));
+      }
 
       // #9610 — la version, le build et la plateforme se relèvent à chaque
       // rafraîchissement, sur la session que le jeton NOMME. Détaché : la
@@ -332,36 +404,21 @@ export function registerMagicLinkRoutes(context: AuthRouteContext) {
         }).catch(() => undefined);
       }
 
-      // Sliding window: extend the trusted session another full cycle on every
-      // successful refresh and bump lastActiveAt. As long as the user opens the
-      // app at least once per session lifetime (365d for mobile), the session
-      // never expires — the same sessionToken stays valid indefinitely.
-      if (activeSession) {
-        const now = new Date();
-        const SESSION_TTL_MS = 365 * 24 * 60 * 60 * 1000;
-        const nextExpiresAt = new Date(now.getTime() + SESSION_TTL_MS);
-        await context.prisma.userSession.update({
-          where: { id: activeSession.id },
-          data: {
-            expiresAt: nextExpiresAt,
-            // #10477 — l'échéance glissée vaut adoption : aucune attente ne
-            // doit survivre pour la raccourcir ensuite.
-            adoptedExpiresAt: null,
-            // P7-3 : le champ du modèle UserSession est `lastActivityAt` —
-            // `lastActiveAt` (champ du modèle User) levait
-            // PrismaClientValidationError sur CHAQUE refresh, avalée par le
-            // .catch ci-dessous → le sliding window n'a jamais fonctionné.
-            lastActivityAt: now
-          }
-        }).catch((err: unknown) => {
-          logger.warn('Failed to slide session expiresAt on refresh', { err });
-        });
+      // #19389 — la ville du propriétaire se relit pendant que la session glisse.
+      const ownCityRead = loadOwnCity(context.prisma, user.id);
+
+      // #23996 — une session utilisée ne se ferme plus : après toutes les
+      // preuves, l'échéance de la session nommée (à défaut, de la session de
+      // confiance présentée) est repoussée de la durée de sa classe, par une
+      // écriture conditionnelle et bornée (`services/auth/session-sliding.ts`).
+      if (sessionAGlisser) {
+        await slideSessionExpiry(context.prisma, { session: sessionAGlisser, userId: decoded.userId, now: new Date() });
       }
 
       const permissions = authService.getUserPermissions(user as any);
 
       sendSuccess(reply, {
-        user: formatUserResponse(user, permissions),
+        user: { ...formatUserResponse(user, permissions), ...(await ownCityRead) },
         token: newToken,
         sessionToken: sessionToken ?? undefined,
         expiresIn: 24 * 60 * 60
@@ -396,6 +453,8 @@ export function registerMagicLinkRoutes(context: AuthRouteContext) {
       response: {
         200: verifyEmailResponseSchema,
         400: errorResponseSchema,
+        403: { description: 'Account below the minimum age — code AGE_BELOW_MINIMUM', ...errorResponseSchema },
+        409: { description: 'Session limit reached: every session of the account is connected — code SESSION_LIMIT_REACHED', ...errorResponseSchema },
         429: {
           description: 'Too many verification attempts',
           ...errorResponseSchema,
@@ -485,6 +544,22 @@ export function registerMagicLinkRoutes(context: AuthRouteContext) {
       const requestContext = await getRequestContext(request);
       const opened = await openSession(authService, user, requestContext, 'email_verification');
 
+      // #21220 — une preuve d'adresse qui ouvre une session est une connexion,
+      // et le titulaire en est prévenu, sauf quand elle achève une inscription
+      // (première preuve d'un compte de moins de 24 heures).
+      if (addressProofIsLogin({ alreadyVerified: result.alreadyVerified, accountCreatedAt: user.createdAt, now: new Date() })) {
+        announceNewSession(
+          { users: fastify.prisma?.user, email: fastify.emailService },
+          {
+            userId: user.id,
+            loginMethod: 'email_verification',
+            deviceInfo: requestContext.deviceInfo,
+            ipAddress: requestContext.ip,
+            geoData: requestContext.geoData,
+          }
+        );
+      }
+
       logger.info('[AUTH] ✅ Adresse prouvée — session ouverte');
 
       return sendSuccess(reply, {
@@ -499,7 +574,7 @@ export function registerMagicLinkRoutes(context: AuthRouteContext) {
       });
 
     } catch (error) {
-      if (error instanceof AgeBelowMinimumError) throw error;
+      if (error instanceof SessionOpeningRefusedError) return sendError(reply, error.statusCode, error.message, { code: error.code });
       logger.error('[AUTH] ❌ Erreur lors de la vérification email', error);
       return sendInternalError(reply, 'Erreur lors de la vérification');
     }
@@ -531,7 +606,7 @@ export function registerMagicLinkRoutes(context: AuthRouteContext) {
       const validatedData = validateSchema(AuthSchemas.resendVerification, request.body, 'resend-verification');
       const { email } = validatedData;
 
-      logger.info(`[AUTH] Demande de renvoi de vérification pour email=${email}`);
+      logger.info(`[AUTH] Demande de renvoi de vérification pour ${redactEmailForLog(email)}`);
 
       const result = await authService.resendVerificationEmail(email);
 
@@ -577,7 +652,7 @@ export function registerMagicLinkRoutes(context: AuthRouteContext) {
       const validatedData = validateSchema(AuthSchemas.sendPhoneCode, request.body, 'send-phone-code');
       const { phoneNumber } = validatedData;
 
-      logger.info(`[AUTH] Envoi code SMS pour phoneNumber=${phoneNumber}`);
+      logger.info(`[AUTH] Envoi code SMS pour ${redactPhoneForLog(phoneNumber)}`);
 
       const result = await authService.sendPhoneVerificationCode(phoneNumber);
 
@@ -622,7 +697,7 @@ export function registerMagicLinkRoutes(context: AuthRouteContext) {
       const validatedData = validateSchema(AuthSchemas.verifyPhone, request.body, 'verify-phone');
       const { phoneNumber, code } = validatedData;
 
-      logger.info(`[AUTH] Vérification téléphone phoneNumber=${phoneNumber}`);
+      logger.info(`[AUTH] Vérification téléphone ${redactPhoneForLog(phoneNumber)}`);
 
       const result = await authService.verifyPhone(phoneNumber, code);
 
@@ -667,9 +742,13 @@ export function registerMagicLinkRoutes(context: AuthRouteContext) {
       logger.info(`[AUTH] Récupération des sessions pour: ${userId}`);
 
       // #9606 — la courante se lit sur le `sid` du JWT (l'en-tête reste lu).
-      const sessions = await authService.getUserActiveSessions(userId, currentSessionOf(request));
+      const courante = currentSessionOf(request);
+      const sessions = await authService.getUserActiveSessions(userId, courante);
+      // #21181 — l'ancienneté de CET appareil, pour que le client anticipe ses délais.
+      const caller = await loadCallerSession(context.prisma.userSession, { userId, sessionId: courante.sessionId });
 
       return sendSuccess(reply, {
+        ...(caller ? seniorityDates(caller) : {}),
         sessions: sessions.map(session => ({
           id: session.id,
           deviceType: session.deviceType,
@@ -733,6 +812,8 @@ export function registerMagicLinkRoutes(context: AuthRouteContext) {
             }
           }
         },
+        401: errorResponseSchema,
+        403: deviceTooRecentResponseSchema,
         404: {
           description: 'Session not found',
           ...errorResponseSchema
@@ -747,12 +828,20 @@ export function registerMagicLinkRoutes(context: AuthRouteContext) {
 
       logger.info(`[AUTH] Révocation session:', sessionId, 'pour user userId=${userId}`);
 
-      const sessions = await authService.getUserActiveSessions(userId);
-      const sessionBelongsToUser = sessions.some(s => s.id === sessionId);
+      // #21181 — même règle que la sélection : sans elle, le délai de 72 h se
+      // contournerait en fermant les sessions une à une.
+      const caller = await loadCallerSession(context.prisma.userSession, { userId, sessionId: currentSessionOf(request).sessionId });
+      if (!caller) return sendCallerSessionRequired(reply);
 
-      if (!sessionBelongsToUser) {
+      const sessions = await authService.getUserActiveSessions(userId);
+      const target = sessions.find(s => s.id === sessionId);
+
+      if (!target) {
         return sendNotFound(reply, 'Session non trouvée');
       }
+
+      const refusee = selectionBlockedUntil(caller, [target], new Date());
+      if (refusee) return sendDeviceTooRecent(reply, 'revoke_others', refusee);
 
       const revoked = await authService.revokeSession(sessionId);
 
@@ -815,7 +904,9 @@ export function registerMagicLinkRoutes(context: AuthRouteContext) {
               }
             }
           }
-        }
+        },
+        401: errorResponseSchema,
+        403: deviceTooRecentResponseSchema
       }
     },
     preValidation: [fastify.authenticate]
@@ -826,6 +917,12 @@ export function registerMagicLinkRoutes(context: AuthRouteContext) {
       // `x-session-token`, qu'aucun client inscrit n'envoie en REST : la
       // révocation des AUTRES révoquait aussi l'appareil qui la demandait.
       const courante = currentSessionOf(request);
+
+      // #21181 — un appareil de moins de 72 h ne ferme pas toutes les autres.
+      const caller = await loadCallerSession(context.prisma.userSession, { userId, sessionId: courante.sessionId });
+      if (!caller) return sendCallerSessionRequired(reply);
+      const bloquee = blockedUntil(caller, 'revoke_others', new Date());
+      if (bloquee) return sendDeviceTooRecent(reply, 'revoke_others', bloquee);
 
       logger.info(`Révocation de toutes les sessions pour userId=${userId} (sauf courante)`);
 

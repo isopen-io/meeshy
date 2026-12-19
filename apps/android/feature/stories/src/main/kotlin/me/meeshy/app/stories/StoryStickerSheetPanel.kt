@@ -31,6 +31,7 @@ import java.time.ZoneId
 import java.util.Locale
 import kotlinx.coroutines.launch
 import me.meeshy.feature.stories.R
+import me.meeshy.sdk.model.sticker.MeeInstantCatalog
 import me.meeshy.sdk.model.sticker.MeeStickerCatalog
 import me.meeshy.sdk.model.sticker.StickerPackSummary
 import me.meeshy.sdk.model.sticker.StickerUsageEntry
@@ -81,7 +82,7 @@ internal fun rememberStoryStickerKit(): StoryStickerKit {
 
 /**
  * La feuille de stickers du compositeur, avec TOUTES ses capacités (#13847) : Smileys et Recherche, Mee, Meo, Mee & Meo,
- * les packs installés, Personnalisés (Mes stickers, cadres à mots, heure) et la Boutique. Un choix passe par
+ * les packs installés, Personnalisés (Mes stickers, cadres à mots, heure, Instants) et la Boutique. Un choix passe par
  * [StickerChoiceRoute] puis se pose sur la scène ; une capacité que l'appareil ne sert pas (détourage, presse-papiers
  * sans image) n'a pas de porte. Glue : rien ne se décide ici.
  */
@@ -108,15 +109,14 @@ internal fun StoryStickerSheetPanel(viewModel: StoryComposerViewModel, onDismiss
 
 /**
  * TOUTES les capacités de la feuille (#13847) : Smileys et Recherche, Mee, Meo, Mee & Meo, les packs installés,
- * Personnalisés (Mes stickers, cadres à mots, heure) et la Boutique. La scène d'une story et le composeur des
- * conversations (#14334) montrent la même feuille ; seule la destination diffère — et [instants], les Instants de Mee
- * (#14345), que seule la conversation sait envoyer (iOS `meeInstantsProvided`).
+ * Personnalisés (Mes stickers, cadres à mots, heure, Instants de Mee — #14345) et la Boutique. La scène d'une story et le
+ * composeur des conversations (#14334) montrent la même feuille, Instants compris (#22970, iOS `meeInstantsProvided` sur
+ * les deux) ; seule la destination diffère.
  */
 @Composable
 internal fun rememberStoryStickerCapabilities(
     kit: StoryStickerKit,
     imageModel: (String) -> Any?,
-    instants: Boolean = false,
 ): StickerCapabilities {
     val packStore = kit.entryPoint.stickerPackStore()
     val library = kit.entryPoint.stickerLibraryStore()
@@ -152,7 +152,7 @@ internal fun rememberStoryStickerCapabilities(
         installedPacks = packs,
         hasMee = true,
         packContent = { slug -> StickerPackContent(slug, packs, imageModel) },
-        custom = { StickerCustomPage(library = shelf, openedAt = openedAt, instants = instants) },
+        custom = { StickerCustomPage(library = shelf, openedAt = openedAt, instants = true) },
         shop = {
             StickerPackShopPage(catalogue, packState, onToggle = { slug ->
                 scope.launch { packStore.setInstalled(slug, !packStore.state.value.isInstalled(slug)) }
@@ -187,7 +187,7 @@ private fun StickerEntryArt(entry: StickerUsageEntry, library: StickerLibrarySto
 
 private val ENTRY_SIDE = 40.dp
 
-/** Pose sur la scène ce que la feuille a choisi ; les stickers image passent d'abord par leurs octets. */
+/** Pose sur la scène ce que la feuille a choisi ; les stickers image (Mee, pack, Mes stickers, Instant) passent d'abord par leurs octets. */
 internal fun StoryComposerViewModel.onStickerRoute(route: StickerChoiceRoute?, images: StoryStickerImages, imageModel: (String) -> Any?) {
     when (route) {
         null -> Unit
@@ -196,8 +196,15 @@ internal fun StoryComposerViewModel.onStickerRoute(route: StickerChoiceRoute?, i
         is StickerChoiceRoute.MeeImage -> viewModelScope.launch { images.meePose(route.stickerId, route.emoji)?.let(::onAddImageSticker) }
         is StickerChoiceRoute.PackImage -> (imageModel(route.fileUrl) as? String)?.let { onAddImageSticker(images.packPose(it, route.emoji)) }
         is StickerChoiceRoute.LibraryImage -> images.libraryPose(route.itemId)?.let(::onAddImageSticker)
-        is StickerChoiceRoute.InstantImage -> Unit
+        is StickerChoiceRoute.InstantImage -> viewModelScope.launch { onAddInstantSticker(route, images) }
     }
+}
+
+/** Un Instant se pose en image fixe avec ses mots ; un film illisible se pose en son emoji, comme iOS (#22970). */
+private suspend fun StoryComposerViewModel.onAddInstantSticker(route: StickerChoiceRoute.InstantImage, images: StoryStickerImages) {
+    val pose = images.instantPose(route.instantId, route.slots)
+    if (pose != null) return onAddImageSticker(pose)
+    MeeInstantCatalog.byId(route.instantId)?.let { onAddSticker(it.emoji) }
 }
 
 /** Dit l'issue d'un détourage, d'un mot : gardé dans Mes stickers, aucun sujet, image illisible. */

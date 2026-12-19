@@ -17,14 +17,14 @@ extension MessagePersistenceActor {
     public func upsertFromAPIMessages(_ apiMessages: [APIMessage], preferredLanguages: [String] = []) async throws {
         guard !apiMessages.isEmpty else { return }
         let context = APIMessageUpsert.Context(
-            currentUserId: currentUserId,
-            preferredLanguages: preferredLanguages
-        )
+            currentUserId: currentUserId, preferredLanguages: preferredLanguages, conversationSeals: conversationSeals)
         let changedConvIds = try await dbWriter.write { db -> Set<String> in
             try APIMessageUpsert.upsertBatch(apiMessages, context: context, in: db)
         }
         if !changedConvIds.isEmpty {
             postMessageStoreRefresh(conversationIds: changedConvIds)
         }
+        // Ce qui attendait ces lignes s'y applique quel que soit l'appelant : le flux comme les écritures REST directes.
+        replayPendingRowEvents(for: apiMessages.map(\.id))
     }
 }

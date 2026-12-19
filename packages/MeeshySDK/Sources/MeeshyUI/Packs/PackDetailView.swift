@@ -33,7 +33,6 @@ struct PackDetailView: View {
 
     private func publisherLink(_ publisher: PackPublisherRef) -> some View {
         Button {
-            HapticFeedback.light()
             onRoute(.publisher(publisher))
         } label: {
             HStack(spacing: MeeshySpacing.xs) {
@@ -46,6 +45,7 @@ struct PackDetailView: View {
             .frame(minHeight: 44, alignment: .leading)
             .contentShape(Rectangle())
         }
+        .accessibilityLabel(PackPublisherLabel.voiceOver(publisher))
         .buttonStyle(.plain)
         .accessibilityHint(String(localized: "shop.publisher.open.hint", defaultValue: "Ouvre la page de l’éditeur", bundle: .module))
         .accessibilityIdentifier("shop.detail.publisher")
@@ -112,6 +112,9 @@ struct PackDetailView: View {
                 Label(unlock, systemImage: row.locked ? "lock.fill" : "clock")
                     .font(MeeshyFont.relative(13, weight: .semibold))
                     .foregroundStyle(.secondary)
+            }
+            if let shortfall = PackShopView.shortfall(of: row) {
+                PackMeeshShortfallLine(shortfall: shortfall, slug: row.slug, onEarn: context.onEarnMeeshes)
             }
             if PackShopView.showsLocked(row) {
                 Text(PackUnlockCopy.lockedTitle)
@@ -185,7 +188,6 @@ struct PackDetailView: View {
 
     private func tile(_ element: PackElement, index: Int) -> some View {
         Button {
-            HapticFeedback.light()
             model.openViewer(domain: target.domain, slug: target.slug, index: index)
         } label: {
             VStack(spacing: MeeshySpacing.xs) {
@@ -208,7 +210,7 @@ struct PackDetailView: View {
 
     static func tileAspect(_ domain: PackDomain) -> CGFloat {
         switch domain {
-        case .banner, .bannerFrame: 3
+        case .banner, .bannerFrame: EntityBannerLayout.aspect
         case .wallpaper: 0.75
         case .gloryFrame: SceneShape.aspect
         default: 1

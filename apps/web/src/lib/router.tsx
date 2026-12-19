@@ -13,6 +13,8 @@ import {
   type ReactNode,
 } from 'react';
 
+import { onLayerEntry } from '@/lib/view/layer-entry';
+
 /**
  * LE ROUTEUR.
  *
@@ -44,7 +46,7 @@ import {
 // typage de bout en bout de TanStack apportait ici.
 type Segment<C extends string> = C extends `${infer Head}/${infer Rest}`
   ? Segment<Head> | Segment<Rest>
-  : C extends `$${infer Name}`
+  : C extends `${string}$${infer Name}`
     ? Name
     : never;
 
@@ -132,12 +134,20 @@ export function isCurrentHref(url: string): boolean {
  *
  * Un `replace` EXPLICITE traverse : c'est ainsi qu'une redirection réécrit
  * l'entrée courante (garde de session, canonicalisation d'URL).
+ *
+ * **UNE DESTINATION CHOISIE DANS UNE COUCHE PREND LA PLACE DE SON ENTRÉE**
+ * (#18523). Un menu, une feuille ou une visionneuse ouverts ont posé une entrée
+ * à l'adresse de l'écran (`lib/view/use-back-dismiss.ts`). Pousser par-dessus
+ * la laissait sous la destination : un retour ramenait l'écran d'origine, le
+ * suivant ne changeait rien. Le lecteur a bien avancé d'un pas — l'entrée de
+ * l'écran reste dessous — donc `hasNavigatedInApp` le compte.
  */
 export function navigate(url: string, replace = false): void {
   if (!replace && isCurrentHref(url)) return;
   if (replace) window.history.replaceState(null, '', url);
   else {
-    window.history.pushState(null, '', url);
+    if (onLayerEntry()) window.history.replaceState(null, '', url);
+    else window.history.pushState(null, '', url);
     navigatedInApp = true;
   }
   notify();
@@ -173,14 +183,22 @@ export function useIsCurrentPath(path: string): boolean {
 
 type CompiledPattern = { readonly regex: RegExp; readonly names: readonly string[] };
 
+const escapeLiteral = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * Un segment est un littéral, un paramètre (`$nom`) ou un PRÉFIXE littéral suivi d'un
+ * paramètre (`@$username`, l'adresse courte d'une personne, #18878) : le préfixe se
+ * compare tel quel et n'entre jamais dans la valeur rendue.
+ */
 export function compile(pattern: string): CompiledPattern {
   const names: string[] = [];
   const source = pattern
     .split('/')
     .map((segment) => {
-      if (!segment.startsWith('$')) return segment.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      names.push(segment.slice(1));
-      return '([^/]+)';
+      const slot = segment.indexOf('$');
+      if (slot < 0) return escapeLiteral(segment);
+      names.push(segment.slice(slot + 1));
+      return `${escapeLiteral(segment.slice(0, slot))}([^/]+)`;
     })
     .join('/');
   return { regex: new RegExp(`^${source}/?$`), names };

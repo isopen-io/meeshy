@@ -83,10 +83,15 @@ struct SavedAccountRow: View {
             VStack(alignment: .leading, spacing: MeeshySpacing.xs / 2) {
                 Text(account.shortName)
                     .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .semibold))
-                    .foregroundColor(textPrimary)
-                Text(verbatim: "@\(account.username)")
-                    .font(MeeshyFont.relative(MeeshyFont.captionSize, weight: .regular))
-                    .foregroundColor(textMuted)
+                    .foregroundStyle(textPrimary)
+                HStack(spacing: MeeshySpacing.xs) {
+                    Text(verbatim: "@\(account.username)")
+                        .font(MeeshyFont.relative(MeeshyFont.captionSize, weight: .regular))
+                        .foregroundStyle(textMuted)
+                    if let environment = account.environmentLabel {
+                        SavedAccountEnvironmentChip(label: environment)
+                    }
+                }
             }
 
             Spacer(minLength: MeeshySpacing.sm)
@@ -104,7 +109,7 @@ struct SavedAccountRow: View {
             } else {
                 Image(systemName: "chevron.forward")
                     .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .semibold))
-                    .foregroundColor(textMuted.opacity(0.5))
+                    .foregroundStyle(textMuted.opacity(0.5))
                     .accessibilityHidden(true)
             }
         }
@@ -121,6 +126,25 @@ struct SavedAccountRow: View {
         )
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(status == .current ? [.isSelected] : [.isButton])
+    }
+}
+
+// MARK: - La puce d'environnement (#21244)
+
+/// Un compte hors production le dit : reprendre sa session change aussi de
+/// serveur. La production, cas nominal, ne porte aucune puce.
+struct SavedAccountEnvironmentChip: View {
+    let label: String
+
+    var body: some View {
+        Text(verbatim: label)
+            .font(MeeshyFont.relative(MeeshyFont.captionSize, weight: .semibold))
+            .foregroundStyle(MeeshyColors.warning)
+            .lineLimit(1)
+            .padding(.horizontal, MeeshySpacing.sm)
+            .padding(.vertical, MeeshySpacing.xs / 2)
+            .background(Capsule().fill(MeeshyColors.warning.opacity(0.15)))
+            .accessibilityIdentifier("accounts.row.environment")
     }
 }
 
@@ -182,7 +206,6 @@ struct AccountSwitcherSheet: View {
     }
 
     private func choose(_ account: SavedAccount, status: SavedAccountStatus) {
-        HapticFeedback.light()
         if status.opensWithoutPassword {
             dismiss()
             Task { await authManager.switchAccount(to: account.id) }
@@ -194,7 +217,6 @@ struct AccountSwitcherSheet: View {
     }
 
     private func addAccount() {
-        HapticFeedback.light()
         LoginAccountHandoff.shared.hold(.addAccount)
         dismiss()
         Task { await authManager.suspendActiveSession() }

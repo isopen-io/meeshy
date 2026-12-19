@@ -12,12 +12,6 @@
         },
         {
           "catalog": "app",
-          "iosKey": "settings.section.tools",
-          "androidName": "settings_section_tools",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
           "iosKey": "settings.section.help",
           "androidName": "settings_section_help",
           "status": "adopted"
@@ -42,12 +36,6 @@
         },
         {
           "catalog": "app",
-          "iosKey": "settings.notif.more_options",
-          "androidName": "settings_notif_more_options",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
           "iosKey": "settings.storage",
           "androidName": "settings_storage",
           "status": "adopted"
@@ -62,12 +50,6 @@
           "catalog": "app",
           "iosKey": "settings.about.meeshy",
           "androidName": "settings_about_meeshy",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
-          "iosKey": "settings.version",
-          "androidName": "settings_version_label",
           "status": "adopted"
         },
         {

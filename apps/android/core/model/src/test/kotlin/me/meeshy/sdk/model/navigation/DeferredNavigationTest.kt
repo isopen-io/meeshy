@@ -24,6 +24,18 @@ class DeferredNavigationTest {
     }
 
     @Test
+    fun `le post a placer dans le fil se ramasse une seule fois, et la derniere pose gagne`() {
+        val (first, afterFirst) = DeferredNavigation().requestFeedFocus("p1").requestFeedFocus("p2").consumeFeedFocus()
+        assertThat(first).isEqualTo("p2")
+        assertThat(afterFirst.consumeFeedFocus().first).isNull()
+    }
+
+    @Test
+    fun `un identifiant vide ne demande rien au fil`() {
+        assertThat(DeferredNavigation().requestFeedFocus(" ").consumeFeedFocus().first).isNull()
+    }
+
+    @Test
     fun `chaque pose d'un contexte de reponse incremente sa version`() {
         val state = DeferredNavigation().requestReply(reply()).requestReply(reply())
         assertThat(state.replyContextVersion).isEqualTo(2)

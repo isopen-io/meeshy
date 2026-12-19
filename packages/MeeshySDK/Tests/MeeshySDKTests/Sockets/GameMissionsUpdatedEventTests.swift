@@ -37,6 +37,14 @@ final class GameMissionsUpdatedEventTests: XCTestCase {
         XCTAssertEqual(try decode(#"{"dayKey":"2026-11-06","missionId":"m1","done":2}"#).dayKey, "2026-11-06")
     }
 
+    /// « Pour toi » hors plage (#21268) : un champ FACULTATIF, qu'un serveur d'avant n'envoie pas.
+    func test_decode_personalOutsideWindow_isReadOnlyWhenTrue() throws {
+        XCTAssertTrue(try decode(#"{"dayKey":"2026-11-06","personalOutsideWindow":true}"#).personalOutsideWindow)
+        XCTAssertFalse(try decode(#"{"dayKey":"2026-11-06"}"#).personalOutsideWindow)
+        XCTAssertFalse(try decode(#"{"dayKey":"2026-11-06","personalOutsideWindow":false}"#).personalOutsideWindow)
+        XCTAssertFalse(try decode(#"{"dayKey":"2026-11-06","personalOutsideWindow":"oui"}"#).personalOutsideWindow)
+    }
+
     func test_wireName_isTheGatewayName() {
         XCTAssertEqual(SocketEvent.gameMissionsUpdated.rawValue, "game:missions-updated")
     }

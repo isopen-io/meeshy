@@ -101,7 +101,7 @@ final class ReelRepostOffersQuoteTests: XCTestCase {
         XCTAssertTrue(player.contains("QuoteComposerCover("),
                       "« Citer » du lecteur doit ouvrir QuoteComposerDoor.")
         for path in [
-            "Meeshy/Features/Main/Views/RootView.swift",
+            "Meeshy/Features/Main/Views/RootView+Reels.swift",
             "Meeshy/Features/Main/Views/AdaptiveRootView.swift",
             "Meeshy/Features/Main/Views/RootLayers/iPadRootViewLayers.swift"
         ] {
@@ -128,6 +128,7 @@ final class ReelRepostOffersQuoteTests: XCTestCase {
 
     func test_leDetailDUnPost_presenteLeChoixPartage_etCiterOuvreLaPorte() throws {
         let source = try sourceWithoutComments("Meeshy/Features/Main/Views/PostDetailView.swift")
+            + sourceWithoutComments("Meeshy/Features/Main/Views/PostDetailView+Actions.swift")
         XCTAssertTrue(source.contains("RepostChoiceDialog("),
                       "Le détail doit présenter le choix Repartager / Citer partagé.")
         XCTAssertFalse(source.contains(#".alert(String(localized: "feed.post.repost""#),

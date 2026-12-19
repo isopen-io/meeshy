@@ -18,7 +18,10 @@ struct MoodSpotlightView: View {
     @FocusState private var replyFocused: Bool
 
     init(statusId: String) {
-        _viewModel = StateObject(wrappedValue: MoodSpotlightViewModel(statusId: statusId))
+        _viewModel = StateObject(wrappedValue: MoodSpotlightViewModel(
+            statusId: statusId,
+            reactionHandler: { StatusBubbleController.shared.reactionHandler }
+        ))
     }
 
     var body: some View {
@@ -44,15 +47,25 @@ struct MoodSpotlightView: View {
         }
         .safeAreaInset(edge: .top) { header }
         .safeAreaInset(edge: .bottom) {
-            if viewModel.canReply {
-                MoodSpotlightReplyBar(
-                    text: $viewModel.replyText,
-                    authorName: viewModel.entry?.username ?? "",
-                    isSending: viewModel.replyState == .sending,
-                    canSend: viewModel.canSend,
-                    focus: $replyFocused,
-                    onSend: { Task { await viewModel.sendReply() } }
-                )
+            VStack(spacing: MeeshySpacing.xs) {
+                if viewModel.canReact {
+                    MoodQuickReactionRow(
+                        placed: viewModel.reactions.placed,
+                        tint: .white,
+                        onReact: { emoji in Task { await viewModel.react(with: emoji) } }
+                    )
+                    .padding(.horizontal, MeeshySpacing.md)
+                }
+                if viewModel.canReply {
+                    MoodSpotlightReplyBar(
+                        text: $viewModel.replyText,
+                        authorName: viewModel.entry?.username ?? "",
+                        isSending: viewModel.replyState == .sending,
+                        canSend: viewModel.canSend,
+                        focus: $replyFocused,
+                        onSend: { Task { await viewModel.sendReply() } }
+                    )
+                }
             }
         }
         .navigationBarHidden(true)
@@ -61,10 +74,8 @@ struct MoodSpotlightView: View {
         .adaptiveOnChange(of: viewModel.replyState) { _, state in
             switch state {
             case .sent:
-                HapticFeedback.success()
                 FeedbackToastManager.shared.showSuccess(String(localized: "mood.spotlight.reply.sent", defaultValue: "Réponse envoyée", bundle: .main))
             case .failed:
-                HapticFeedback.error()
                 FeedbackToastManager.shared.showError(String(localized: "mood.spotlight.reply.failed", defaultValue: "La réponse n'est pas partie", bundle: .main))
             case .idle, .sending:
                 break
@@ -77,7 +88,6 @@ struct MoodSpotlightView: View {
     private var header: some View {
         HStack {
             Button {
-                HapticFeedback.light()
                 close()
             } label: {
                 Image(systemName: "xmark")

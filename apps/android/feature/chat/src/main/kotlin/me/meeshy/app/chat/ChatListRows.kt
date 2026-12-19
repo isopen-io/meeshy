@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -14,7 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Reply
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -32,6 +32,8 @@ import androidx.compose.ui.unit.dp
 import me.meeshy.feature.chat.R
 import me.meeshy.sdk.link.LinkPreviewCache
 import me.meeshy.ui.component.bubble.BubbleContent
+import me.meeshy.ui.component.kit.MeeshyProgressRing
+import me.meeshy.ui.component.kit.MeeshyProgressRingTint
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyRadius
 import me.meeshy.ui.theme.MeeshySpacing
@@ -72,26 +74,39 @@ internal fun ChatListRow(
         is ChatListItem.UnreadSeparator -> UnreadSeparatorRow(item.count)
         is ChatListItem.EncryptionNotice -> EncryptionNoticeRow(accentColor)
         is ChatListItem.ConversationStart -> ConversationStartListRow(item)
-        is ChatListItem.Message -> ChatMessageRow(
-            bubble = item.bubble.inConversation(isGroup),
-            accentColor = accentColor,
-            mentionDisplayNames = mentionDisplayNames,
-            highlightTerm = highlightTerm,
-            replyCount = replyThreads.threadFor(item.bubble.messageId)?.count,
-            linkPreviewStore = linkPreviewStore,
-            linkPreviewCache = linkPreviewCache,
-            actions = actions,
-            audioPlayer = audioPlayer,
-            canWrite = canWrite,
-            flat = flat,
-            metaAlpha = metaAlpha,
-            focalElected = focalElected,
-            focalScale = focalScale,
-            selecting = selecting,
-            translatingLanguages = translatingLanguages,
-            selected = selecting && item.bubble.messageId in selectedIds,
-            hiddenForOverlay = overlayMessageId != null && item.bubble.messageId == overlayMessageId,
-        )
+        is ChatListItem.Message -> {
+            val row: @Composable () -> Unit = {
+                ChatMessageRow(
+                    bubble = item.bubble.inConversation(isGroup),
+                    accentColor = accentColor,
+                    mentionDisplayNames = mentionDisplayNames,
+                    highlightTerm = highlightTerm,
+                    replyCount = replyThreads.threadFor(item.bubble.messageId)?.count,
+                    linkPreviewStore = linkPreviewStore,
+                    linkPreviewCache = linkPreviewCache,
+                    actions = actions,
+                    audioPlayer = audioPlayer,
+                    canWrite = canWrite,
+                    flat = flat,
+                    metaAlpha = metaAlpha,
+                    focalElected = focalElected,
+                    focalScale = focalScale,
+                    selecting = selecting,
+                    translatingLanguages = translatingLanguages,
+                    selected = selecting && item.bubble.messageId in selectedIds,
+                    hiddenForOverlay = overlayMessageId != null && item.bubble.messageId == overlayMessageId,
+                )
+            }
+            val call = item.leftAfterCall
+            if (call == null) {
+                row()
+            } else {
+                Column {
+                    VoicemailLinkCaption(leftAfterCall = call, isOutgoing = item.bubble.isOutgoing)
+                    row()
+                }
+            }
+        }
     }
 }
 
@@ -113,10 +128,13 @@ internal fun ChatLoadingOlderIndicator(accentColor: Color) {
             .padding(vertical = MeeshySpacing.sm),
         contentAlignment = Alignment.Center,
     ) {
-        CircularProgressIndicator(
-            modifier = Modifier.size(20.dp),
-            strokeWidth = 2.dp,
-            color = accentColor,
+        MeeshyProgressRing(
+            progress = null,
+            label = null,
+            diameter = 20.dp,
+            sweeps = true,
+            tint = MeeshyProgressRingTint.Solid(accentColor),
+            showsPercent = false,
         )
     }
 }

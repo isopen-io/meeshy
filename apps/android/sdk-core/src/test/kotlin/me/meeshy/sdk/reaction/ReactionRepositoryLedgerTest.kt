@@ -82,4 +82,16 @@ class ReactionRepositoryLedgerTest {
         assertThat(store(harness).rows("m1")).isNull()
         assertThat(store(harness).rows("unknown")).isNull()
     }
+
+    /** #24341 — une réaction annoncée en clair ne vise jamais une ligne chiffrée de bout en bout, ni une conversation apprise chiffrée. */
+    @Test
+    fun `a reaction announced in clear is admitted on a clear row only, in a conversation not sealed`() = runHarnessTest { harness ->
+        harness.seedSynced(message())
+        harness.seedSynced(message().copy(id = "m2", content = "[Encrypted]", isEncrypted = true, encryptionMode = "e2ee"))
+        val store = store(harness)
+
+        assertThat(store.admitsServedEcho("m1", conversationSealed = false)).isTrue()
+        assertThat(store.admitsServedEcho("m2", conversationSealed = false)).isFalse()
+        assertThat(store.admitsServedEcho("m1", conversationSealed = true)).isFalse()
+    }
 }

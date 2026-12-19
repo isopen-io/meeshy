@@ -298,7 +298,7 @@ enum ProgressionConceptModel {
     private static func missionsHead(_ game: GameBlock?, now: Date) -> ConceptHeadParts {
         guard let game else { return ConceptHeadParts(value: ProgressionFactText("", .missionsDone), line: nil) }
         let missions = game.missions
-        guard missions.unlocked else {
+        guard !missions.showsDoorOnly else {
             return ConceptHeadParts(
                 value: ProgressionFactText(GameText.doorLeagueLocked(level: count(GameMissions.minLevel)), .missionsUnlockLevel), line: nil
             )
@@ -436,7 +436,7 @@ enum ProgressionConceptModel {
         case .flame:
             return progress.streak.scale.nextThreshold == nil ? nil : progress.streak.scale.progress
         case .missions:
-            guard let missions = game?.missions, missions.unlocked else { return nil }
+            guard let missions = game?.missions, !missions.showsDoorOnly else { return nil }
             return share(missions.items.filter(\.isCompleted).count, missions.items.count)
         case .season:
             guard let season = game?.season, !season.completed else { return nil }
@@ -577,7 +577,6 @@ extension ProgressionConceptModel {
         guard let game else { return nil }
         let mint = game.mint
         let number = count(mint.number)
-        let price = GameCopy.points(mint.price)
         let facts: [ProgressionFactID] = mint.canMint
             ? [.sparksPocket, .mintNext, .mintPrice]
             : [.sparksPocket, .mintNext, .mintPrice, .mintMissing]
@@ -585,22 +584,16 @@ extension ProgressionConceptModel {
         if game.level.sparks != nil {
             let pocket = GameCopy.points(game.level.sparkFacts.pocket)
             let text = mint.canMint
-                ? ConceptText.statePointsReadyPlain(held: pocket, number: number, price: price)
-                : ConceptText.statePointsMissingPlain(held: pocket, number: number, price: price, missing: GameCopy.points(mint.missingPoints))
+                ? ConceptText.statePointsReadyPlain(held: pocket, number: number)
+                : ConceptText.statePointsMissingPlain(held: pocket, missing: GameCopy.points(mint.missingPoints), number: number)
             return ProgressionFactText(text: text, facts: facts)
         }
         let held = GameCopy.points(game.level.score)
-        guard let convertible = convertiblePoints(progress: progress, game: game) else {
-            return ProgressionFactText(text: ConceptText.statePointsReadyPlain(held: held, number: number, price: price), facts: facts)
-        }
-        let toConvert = GameCopy.convertiblePoints(convertible)
-        guard !mint.canMint else {
-            return ProgressionFactText(text: ConceptText.statePointsReady(held: held, convertible: toConvert, number: number, price: price),
-                                       facts: facts)
+        guard convertiblePoints(progress: progress, game: game) != nil, !mint.canMint else {
+            return ProgressionFactText(text: ConceptText.statePointsReadyPlain(held: held, number: number), facts: facts)
         }
         return ProgressionFactText(
-            text: ConceptText.statePointsMissing(held: held, convertible: toConvert, number: number, price: price,
-                                                 missing: GameCopy.convertiblePoints(mint.missingPoints)),
+            text: ConceptText.statePointsMissingPlain(held: held, missing: GameCopy.convertiblePoints(mint.missingPoints), number: number),
             facts: facts
         )
     }
@@ -660,8 +653,8 @@ extension ProgressionConceptModel {
     private static func missionsState(_ game: GameBlock?) -> ProgressionFactText? {
         guard let game else { return nil }
         let missions = game.missions
-        guard missions.unlocked else {
-            return ProgressionFactText(GameCopy.missionsLocked(level: count(game.level.shown.level)), .missionsUnlockLevel, .level)
+        guard !missions.showsDoorOnly else {
+            return ProgressionFactText(GameCopy.missionsLocked, .missionsUnlockLevel, .level)
         }
         let total = missions.items.count
         let done = missions.items.filter(\.isCompleted).count
@@ -677,7 +670,7 @@ extension ProgressionConceptModel {
     private static func leagueState(_ game: GameBlock?) -> ProgressionFactText? {
         guard let game, let league = game.league else { return nil }
         if league.access == .locked {
-            return ProgressionFactText(GameText.leagueLocked(level: count(GameLeague.minLevel), current: count(game.level.shown.level)),
+            return ProgressionFactText(GameText.doorLeagueLocked(level: count(GameLeague.minLevel)),
                                        .leagueUnlockLevel, .level)
         }
         guard let current = GameLeagueDetail.current(of: league) else { return ProgressionFactText(ConceptText.stateLeagueUnplaced, .league) }
@@ -713,8 +706,7 @@ extension ProgressionConceptModel {
                                        .season, .seasonWeek, .seasonSteps)
         }
         return ProgressionFactText(
-            ConceptText.stateSeasonProgress(number: number, week: week, weeks: weeks, steps: count(season.steps), total: total,
-                                            stars: GameText.seasonStars(count: season.starsToNext)),
+            ConceptText.stateSeasonProgress(number: number, steps: count(season.steps), total: total),
             .season, .seasonWeek, .seasonSteps, .seasonNext
         )
     }
@@ -723,7 +715,7 @@ extension ProgressionConceptModel {
         guard let game, let prestige = game.prestige else { return nil }
         if prestige.canPrestige { return ProgressionFactText(GameText.prestigeMee, .prestigeDoor, .level) }
         if prestige.stars >= prestige.max { return ProgressionFactText(GameText.prestigeMax, .prestigeDoor) }
-        return ProgressionFactText(GameText.prestigeLocked(level: count(game.level.shown.level)), .prestigeDoor, .level)
+        return ProgressionFactText(GameText.prestigeLocked, .prestigeDoor, .level)
     }
 
     private static func elansState(_ progress: EngagementProgress) -> ProgressionFactText? {

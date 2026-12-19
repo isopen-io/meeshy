@@ -64,7 +64,6 @@ extension ReelsPlayerView {
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, MeeshySpacing.xxxl)
             Button {
-                HapticFeedback.light()
                 Task { await viewModel.retryLoad() }
             } label: {
                 Text(String(localized: "common.retry"))

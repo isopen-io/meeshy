@@ -41,10 +41,10 @@ class ShareActionPresentationTest {
         val plan = plan(ShareAction.entries)
         val full = ShareActionPresentation.of(plan, allTargets, false, everything)
         assertThat(full.tools).containsExactly(
-            ShareTool.SAVE, ShareTool.COPY_LINK, ShareTool.COPY_TEXT, ShareTool.IMAGER, ShareTool.SHARE_OUT,
+            ShareTool.SHARE_OUT, ShareTool.SAVE, ShareTool.COPY_LINK, ShareTool.COPY_TEXT, ShareTool.IMAGER,
         ).inOrder()
         val textOnly = ShareActionPresentation.of(plan, allTargets, false, ShareHostCapabilities(hasText = true))
-        assertThat(textOnly.tools).containsExactly(ShareTool.COPY_LINK, ShareTool.COPY_TEXT, ShareTool.SHARE_OUT).inOrder()
+        assertThat(textOnly.tools).containsExactly(ShareTool.SHARE_OUT, ShareTool.COPY_LINK, ShareTool.COPY_TEXT).inOrder()
         val nothing = ShareActionPresentation.of(plan, allTargets, false, ShareHostCapabilities())
         assertThat(nothing.tools).isEmpty()
     }

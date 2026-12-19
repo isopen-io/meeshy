@@ -51,11 +51,18 @@ export const gameUpdatedEventSchema = z.object({
  * La charge de `game:missions-updated` (#16425) : une mission du joueur vient d'AVANCER ou de se TERMINER, ou le
  * coffre du jour vient de s'ouvrir. Une invalidation pure, émise dans la room `user:<id>` du seul compte concerné :
  * le client relit ses défis de la journée `dayKey` (la journée de jeu du compte, `AAAA-MM-JJ`).
+ *
+ * `personalOutsideWindow` (#21268, facultatif) : un geste qui aurait fait avancer la mission « Pour toi » est arrivé
+ * HORS de sa plage — elle n'a pas bougé, et le client le DIT au lieu de perdre le geste en silence (la plage se lit
+ * dans `missions.personal.startsAt` / `endsAt`, déjà servis). Au plus une fois par minute et par compte. Un ancien
+ * client n'y lit qu'un `{ dayKey }` et relit ses défis, comme avant.
  */
 export type GameMissionsUpdatedEventData = {
   readonly dayKey: string;
+  readonly personalOutsideWindow?: true;
 };
 
 export const gameMissionsUpdatedEventSchema = z.object({
   dayKey: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  personalOutsideWindow: z.literal(true).optional(),
 });

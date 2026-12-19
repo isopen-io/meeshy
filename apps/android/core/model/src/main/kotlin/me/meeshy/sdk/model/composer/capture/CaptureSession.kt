@@ -35,6 +35,8 @@ data class CaptureSessionState(
     val takeCounter: Int = 0,
     val allowsPhoto: Boolean = true,
     val allowsVideo: Boolean = true,
+    /** Le plafond de la vidéo filmée, segments compris (#21184) ; `null` : la caméra filme sans plafond. */
+    val maxVideoSec: Double? = null,
 ) {
     val gestureContext: CaptureGestureContext
         get() = CaptureGestureContext(
@@ -75,6 +77,8 @@ sealed interface CaptureEvent {
     /** L'objectif demandé a été refusé : l'ancien reste en place, la position affichée ne change pas. */
     data object FlipRefused : CaptureEvent
     data class ZoomChanged(val displayed: Float) : CaptureEvent
+    /** La prise filmée atteint [CaptureSessionState.maxVideoSec] : elle s'arrête seule. */
+    data object LimitReached : CaptureEvent
 }
 
 data class CaptureStep(val state: CaptureSessionState, val effects: List<CaptureEffect> = emptyList())
@@ -109,7 +113,19 @@ object CaptureSessionReducer {
         CaptureEvent.FlipRefused -> if (s.switching) CaptureStep(s.copy(switching = false)) else CaptureStep(s)
         CaptureEvent.FlipFinished -> CaptureStep(s.copy(facing = flipped(s.facing), switching = false, zoom = 1f), listOf(CaptureEffect.Haptic(CaptureHaptic.LIGHT)))
         is CaptureEvent.ZoomChanged -> CaptureStep(s.copy(zoom = e.displayed), listOf(CaptureEffect.ApplyZoom(e.displayed)))
+        CaptureEvent.LimitReached -> limitReached(s)
     }
+
+    private fun limitReached(s: CaptureSessionState): CaptureStep {
+        if (s.stage != CaptureStage.RECORDING) return CaptureStep(s)
+        return CaptureStep(
+            s.copy(holding = false, locked = false),
+            listOf(CaptureEffect.StopRecording, CaptureEffect.Haptic(CaptureHaptic.WARNING)),
+        )
+    }
+
+    private fun isFull(s: CaptureSessionState): Boolean =
+        s.maxVideoSec?.let { CaptureSegments.totalDuration(s.segments) >= it } == true
 
     private fun settled(s: CaptureSessionState) =
         s.copy(stage = CaptureStage.ARMED, holding = false, locked = false)
@@ -141,6 +157,7 @@ object CaptureSessionReducer {
     private fun holdBegan(s: CaptureSessionState): CaptureStep {
         val action = CaptureGesture.action(CaptureGestureZone.SHUTTER, CaptureGestureKind.LONG_PRESS, s.gestureContext)
         if (action != CaptureAction.FILM_SEGMENT) return CaptureStep(s)
+        if (isFull(s)) return CaptureStep(s, listOf(CaptureEffect.Haptic(CaptureHaptic.WARNING)))
         val token = nextToken(s, "video")
         return CaptureStep(
             s.copy(holding = true, ledger = s.ledger.begin(token), takeCounter = s.takeCounter + 1),

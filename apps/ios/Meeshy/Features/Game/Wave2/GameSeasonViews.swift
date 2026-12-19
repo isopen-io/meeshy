@@ -19,7 +19,7 @@ struct GameSeasonPage: View {
 
     var body: some View {
         GamePageShell(title: GameText.seasonTitle, identifier: "game.season.page") {
-            GameWave2Host { model, game in
+            GameWave2Host(rules: GameNavigationMap.rulesEntry(of: GamePage.season)) { model, game in
                 // Restée ouverte, la page se repeint à la fermeture du dimanche 20 h (#10225) : c'est le seul instant
                 // où l'état d'une saison change, la `TimelineView` y relit l'horloge locale.
                 TimelineView(GameSeasonFlipSchedule()) { context in
@@ -84,7 +84,7 @@ struct GameSeasonScreen: View {
 
 // MARK: - La saison à venir (#10014)
 
-/// Avant l'ouverture de la saison 1 (lundi 2026-12-21), le serveur sert `seasonUpcoming` : l'écran dit
+/// Avant l'ouverture de la saison 1, le serveur sert `seasonUpcoming`: l'écran dit
 /// laquelle vient, quand, et sur quel thème — jamais un vide. Une donnée de calendrier, la même pour tous.
 ///
 /// Son état se calcule à l'horloge locale (#10131) : le jour de l'ouverture, la carte gardée hors ligne devient celle
@@ -111,11 +111,11 @@ struct GameSeasonUpcoming: View {
         GameCard(tint: MeeshyColors.brandPrimary, title: GameText.seasonTitle) {
             Text(Self.line(upcoming))
                 .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .semibold))
-                .foregroundColor(ThemeManager.shared.textPrimary)
+                .foregroundStyle(ThemeManager.shared.textPrimary)
             if let theme = GameWave2Format.seasonTheme(upcoming.themeKey) {
                 Text(GameText.seasonTheme(theme: theme))
                     .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .semibold))
-                    .foregroundColor(MeeshyColors.brandPrimary)
+                    .foregroundStyle(MeeshyColors.brandPrimary)
             }
             GameNote(text: GameText.seasonHow(per: GameCopy.formatCount(GameSeason.starsPerStep)))
         }
@@ -135,7 +135,7 @@ struct GameSeasonOpened: View {
             if let theme = GameWave2Format.seasonTheme(season.themeKey) {
                 Text(GameText.seasonTheme(theme: theme))
                     .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .semibold))
-                    .foregroundColor(MeeshyColors.brandPrimary)
+                    .foregroundStyle(MeeshyColors.brandPrimary)
             }
             GameNote(text: GameText.archiveSeasonDates(start: GameWave2Format.day(season.startDay),
                                                        end: GameWave2Format.day(season.endDay)))
@@ -161,7 +161,7 @@ private struct GameSeasonHeader: View {
             if let theme = GameWave2Format.seasonTheme(season.themeKey) {
                 Text(GameText.seasonTheme(theme: theme))
                     .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .semibold))
-                    .foregroundColor(MeeshyColors.brandPrimary)
+                    .foregroundStyle(MeeshyColors.brandPrimary)
             }
             Text(GameText.seasonStars(count: season.stars) + " · " + stepsLine)
                 .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .semibold))
@@ -264,7 +264,6 @@ private struct GameSeasonStepButton: View {
     var body: some View {
         Button {
             guard responds else { return }
-            HapticFeedback.light()
             if state == .ready { onClaim() } else { openDetail?(detail) }
         } label: {
             VStack(spacing: 0) {
@@ -351,7 +350,7 @@ private struct GameSeasonSeal: View {
                 .background(Circle().fill(lit ? AnyShapeStyle(GameMaterial.gold.gradient) : AnyShapeStyle(theme.textMuted.opacity(MeeshyOpacity.subtle))))
             Text(GameCopy.formatCount(step))
                 .font(MeeshyFont.relative(MeeshyFont.captionSize, weight: .medium))
-                .foregroundColor(theme.textMuted)
+                .foregroundStyle(theme.textMuted)
         }
         .frame(maxWidth: .infinity)
     }

@@ -78,11 +78,45 @@ export async function resolveVoipCapableUsers(prisma: PrismaClient, userIds: str
   try {
     const rows = await prisma.pushToken.findMany({
       where: { userId: { in: userIds }, type: 'voip', isActive: true },
-      select: { userId: true },
+      select: { userId: true, sessionId: true },
     });
-    return new Set(rows.map(r => r.userId));
+    return await usersWithLiveVoipTokens(prisma, rows);
   } catch (error) {
     logger.error('VoIP token resolution failed — assuming voip-capable', { error });
     return new Set(userIds);
+  }
+}
+
+/**
+ * #19224 — un jeton ne compte que s'il vit avec une session valide, la même règle que l'envoi
+ * (`keepTokensOfLiveSessions`, `services/pushTokenSessions.ts`) : sans elle, un jeton resté après une
+ * déconnexion fait choisir VoIP et l'envoi n'a plus rien à réveiller. Un jeton sans `sessionId` (client
+ * ancien) compte tant que son compte garde une session valide. UNE lecture pour tous les callees ; en
+ * échec, le verdict des jetons seuls reste celui d'avant, conformément à la doctrine du module.
+ */
+async function usersWithLiveVoipTokens(
+  prisma: PrismaClient,
+  rows: ReadonlyArray<{ readonly userId: string; readonly sessionId?: string | null }>
+): Promise<Set<string>> {
+  if (rows.length === 0) return new Set();
+  const sessionIds = [...new Set(rows.flatMap((row) => (row.sessionId ? [row.sessionId] : [])))];
+  const unboundUserIds = [...new Set(rows.flatMap((row) => (row.sessionId ? [] : [row.userId])))];
+  try {
+    const live = await prisma.userSession.findMany({
+      where: {
+        isValid: true,
+        expiresAt: { gt: new Date() },
+        OR: [{ id: { in: sessionIds } }, { userId: { in: unboundUserIds } }],
+      },
+      select: { id: true, userId: true },
+    });
+    const liveSessionKeys = new Set(live.map((session) => `${session.userId}:${session.id}`));
+    const usersWithLiveSession = new Set(live.map((session) => session.userId));
+    return new Set(rows
+      .filter((row) => (row.sessionId ? liveSessionKeys.has(`${row.userId}:${row.sessionId}`) : usersWithLiveSession.has(row.userId)))
+      .map((row) => row.userId));
+  } catch (error) {
+    logger.error('VoIP session resolution failed — keeping token verdict', { error });
+    return new Set(rows.map((row) => row.userId));
   }
 }

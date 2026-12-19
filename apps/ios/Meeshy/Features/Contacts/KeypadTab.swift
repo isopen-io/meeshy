@@ -50,17 +50,15 @@ struct KeypadTab: View {
             if !viewModel.input.isEmpty {
                 Button {
                     viewModel.deleteLast()
-                    HapticFeedback.light()
                 } label: {
                     Image(systemName: "delete.left.fill")
                         .font(.title3)
-                        .foregroundColor(theme.textMuted)
+                        .foregroundStyle(theme.textMuted)
                 }
                 .accessibilityLabel(String(localized: "keypad.delete.a11y", defaultValue: "Effacer", bundle: .main))
                 .accessibilityHint(String(localized: "keypad.delete.a11y.hint", defaultValue: "Efface le dernier caractère", bundle: .main))
                 .accessibilityAction(named: Text(String(localized: "keypad.clear.a11y", defaultValue: "Tout effacer", bundle: .main))) {
                     viewModel.clear()
-                    HapticFeedback.medium()
                 }
                 .simultaneousGesture(
                     LongPressGesture(minimumDuration: 0.4).onEnded { _ in
@@ -105,29 +103,20 @@ struct KeypadTab: View {
         case .loaded:
             // A search actually ran and returned nothing.
             hintMessage(
-                title: String(localized: "keypad.no-match.title", defaultValue: "Aucun contact trouvé", bundle: .main),
-                subtitle: String(localized: "keypad.no-match.subtitle", defaultValue: "Vérifiez le numéro ou le nom saisi.", bundle: .main)
+                title: String(localized: "keypad.no-match.title", defaultValue: "Aucun contact trouvé", bundle: .main)
             )
         default:
-            // Idle / too-short / error: prompt without falsely claiming a
-            // completed search found nothing.
-            hintMessage(
-                title: String(localized: "keypad.prompt.title", defaultValue: "Composez un numéro ou un nom", bundle: .main),
-                subtitle: String(localized: "keypad.prompt.subtitle", defaultValue: "Trouvez une personne par numéro de téléphone ou par nom.", bundle: .main)
-            )
+            // Idle / too-short / error: nothing under the field — its placeholder
+            // is the prompt, and no search is claimed to have come back empty.
+            EmptyView()
         }
     }
 
-    private func hintMessage(title: String, subtitle: String) -> some View {
+    private func hintMessage(title: String) -> some View {
         VStack(spacing: MeeshySpacing.xsPlus) {
             Text(title)
                 .font(.callout.weight(.semibold))
-                .foregroundColor(theme.textPrimary)
-            Text(subtitle)
-                .font(.footnote)
-                .foregroundColor(theme.textMuted)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 40)
+                .foregroundStyle(theme.textPrimary)
         }
         .padding(.top, MeeshySpacing.xxl)
     }
@@ -157,11 +146,11 @@ struct KeypadTab: View {
                     VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
                         Text(name)
                             .font(.subheadline.weight(.semibold))
-                            .foregroundColor(theme.textPrimary)
+                            .foregroundStyle(theme.textPrimary)
                             .lineLimit(1)
                         Text("@\(user.username)")
                             .font(.caption.weight(.medium))
-                            .foregroundColor(theme.textMuted)
+                            .foregroundStyle(theme.textMuted)
                     }
                     Spacer()
                 }
@@ -195,7 +184,6 @@ struct KeypadTab: View {
 
     private func openProfile(_ user: UserSearchResult) {
         router.openProfileSheet(ProfileSheetUser(username: user.username))
-        HapticFeedback.light()
     }
 
     // MARK: - Keypad
@@ -217,18 +205,17 @@ struct KeypadTab: View {
     private func keyButton(_ key: KeypadKey) -> some View {
         Button {
             viewModel.append(key.digit)
-            HapticFeedback.light()
         } label: {
             VStack(spacing: 1) {
                 Text(key.digit)
                     // doctrine 82i — chiffre borné par la touche fixe 72×56 du pavé
                     .font(.system(size: 30, weight: .regular, design: .rounded))
-                    .foregroundColor(theme.textPrimary)
+                    .foregroundStyle(theme.textPrimary)
                 Text(key.letters)
                     // doctrine 82i — lettres bornées par la touche fixe 72×56 du pavé
                     .font(.system(size: 9, weight: .semibold))
                     .tracking(1)
-                    .foregroundColor(theme.textMuted)
+                    .foregroundStyle(theme.textMuted)
                     .frame(height: 10)
             }
             .frame(width: 72, height: 56)

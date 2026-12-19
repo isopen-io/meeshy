@@ -15,6 +15,8 @@ import { loadMessagePiecesCatalog } from '@/lib/i18n-message-pieces-catalog';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { menuConversation, menuViewer } from '@/test-support/menu-viewer';
 
+import { pollResultsStore } from '@/lib/polls/poll-results-store';
+
 import { useMessageMenu } from './use-message-menu';
 
 /**
@@ -218,9 +220,17 @@ describe('#11236 — les gestes du TYPE ont un effet', () => {
     expect(fetched).toEqual(['https://cdn.meeshy.me/a-card']);
   });
 
-  test('un sondage n’offre pas « Voir les résultats » tant qu’aucun écran ne les montre (loi 4)', () => {
-    const { api } = mount([messageWith([], { content: 'On dîne où ?', metadata: { poll: { question: 'On dîne où ?', options: ['Ici', 'Là'] } } })]);
-    expect(api().menuContextOf(messageWith([], { content: 'x', metadata: { poll: { question: 'x' } } })).actions?.groups.primary).toContain('viewResults');
+  test('un sondage offre « Voir les résultats », et le geste ouvre SES résultats (#12639)', () => {
+    const poll = messageWith([], { content: 'On dîne où ?', messageType: 'poll' as Message['messageType'] });
+    const { api } = mount([poll]);
+    expect(offered(api)).toContain('viewResults');
+    act(() => api().onMenuAction('m-1', 'viewResults'));
+    expect(pollResultsStore.getState().target).toEqual({ conversationId: 'c-a', messageId: 'm-1' });
+    pollResultsStore.getState().close();
+  });
+
+  test('un message ordinaire n’offre pas « Voir les résultats »', () => {
+    const { api } = mount([messageWith([], { content: 'Bonjour' })]);
     expect(offered(api)).not.toContain('viewResults');
   });
 });

@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:profile": {
+      "resDir": "feature/profile/src/main/res",
+      "entries": [
+        {
+          "catalog": "app",
+          "iosKey": "talkie.card.tag",
+          "androidName": "talkie_card_tag",
+          "status": "candidate"
+        }
+      ]
+    }
+  }
+}

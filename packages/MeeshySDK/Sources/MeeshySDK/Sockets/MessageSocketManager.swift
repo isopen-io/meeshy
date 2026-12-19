@@ -75,9 +75,9 @@ public final class MessageSocketManager: ObservableObject, MessageSocketProvidin
     public let userPreferencesReordered = PassthroughSubject<UserPreferencesReorderedSocketEvent, Never>()
     public let conversationDeleted = PassthroughSubject<ConversationDeletedSocketEvent, Never>()
     public let conversationRestored = PassthroughSubject<ConversationRestoredSocketEvent, Never>()
-
-    // Combine publishers — profil public d'un CONTACT
+    // Combine publishers — profil public et identité (#23310) d'un CONTACT
     public let userUpdated = PassthroughSubject<UserUpdatedEvent, Never>()
+    public let userIdentityUpdated = PassthroughSubject<UserIdentityUpdatedEvent, Never>()
 
     // Combine publishers — user conversation categories
     public let categoryCreated = PassthroughSubject<CategorySocketEvent, Never>()
@@ -179,7 +179,7 @@ public final class MessageSocketManager: ObservableObject, MessageSocketProvidin
     private var hadPreviousConnection = false
     private let heartbeat = SocketHeartbeat()
     private let transportRetirement = SocketTransportRetirement()
-    private var translationBuffer = TranslationRequestBuffer()
+    var translationBuffer = TranslationRequestBuffer()
     private var lifecycleCancellables = Set<AnyCancellable>()
 
     private init() {
@@ -367,7 +367,7 @@ public final class MessageSocketManager: ObservableObject, MessageSocketProvidin
 
         startHeartbeat()
 
-        // CALL-FIX 2026-06-06 — replay the app foreground/background state on
+        // CALL-FIX — replay the app foreground/background state on
         // every (re)connect so the gateway always knows whether to deliver
         // incoming calls via the in-app socket banner (foreground) or a VoIP
         // push / CallKit (background). The first connect fires before the app's
@@ -375,7 +375,7 @@ public final class MessageSocketManager: ObservableObject, MessageSocketProvidin
         // a foreground app as unknown and push CallKit for the first call.
         socket?.emit("presence:app-state", ["foreground": lastAppForeground])
 
-        // CALL-FIX 2026-06-06 — ask the gateway to replay any in-progress
+        // CALL-FIX — ask the gateway to replay any in-progress
         // (ringing) call so a user who comes online / opens the app mid-ring
         // sees the incoming banner immediately, instead of missing the call
         // that started while they were offline/backgrounded.
@@ -537,7 +537,7 @@ public final class MessageSocketManager: ObservableObject, MessageSocketProvidin
         forceReconnect()
     }
 
-    /// CALL-FIX 2026-06-05 — app-injected predicate: "is a call active right now?".
+    /// CALL-FIX — app-injected predicate: "is a call active right now?".
     /// Kept as an opaque closure so the SDK stays call-agnostic (SDK purity rule).
     /// The app wires it to `CallManager.isCallActiveFlag` (a thread-safe nonisolated
     /// flag) at boot. When it returns true, `forceReconnect()` is suppressed so a
@@ -695,56 +695,6 @@ public final class MessageSocketManager: ObservableObject, MessageSocketProvidin
         socket?.emit("attachment:reaction-remove", ["attachmentId": attachmentId, "messageId": messageId, "emoji": emoji])
     }
 
-    // MARK: - Translation Request
-
-    static let translationBufferMaxSize = TranslationRequestBuffer.maxSize
-    static let translationBufferTTL: TimeInterval = TranslationRequestBuffer.timeToLive
-
-    public func requestTranslation(messageId: String, targetLanguage: String) {
-        // U4 — ALWAYS buffer, in addition to emitting when connected. The
-        // gateway's `message:translation` completion broadcast is fire-and-forget
-        // with no ack/replay, so if the socket drops between this request and the
-        // broadcast (a multi-second Whisper/NLLB window), the result is dropped
-        // and reconnect never re-asks (syncMissedMessages only re-fetches NEWER
-        // messages; flushBufferedTranslationRequests previously replayed only the
-        // disconnected buffer). Buffering unconditionally lets the reconnect
-        // replay re-ask; the gateway request is idempotent (returns the cached
-        // translation) so a redundant replay is harmless, and TTL(60s)+dedup+cap
-        // bound the buffer.
-        translationBuffer.enqueue(
-            PendingTranslationRequest(
-                messageId: messageId,
-                targetLanguage: targetLanguage,
-                queuedAt: Date()
-            )
-        )
-        if isConnected {
-            socket?.emit("translation:request", ["messageId": messageId, "targetLanguage": targetLanguage])
-            Logger.socket.info("Requested translation for \(messageId) -> \(targetLanguage)")
-        }
-    }
-
-    /// Flush queued translation requests that are still fresh enough to
-    /// matter. Called from the `.connect` handler immediately after
-    /// re-joining rooms so the gateway sees a coherent stream
-    /// (`conversation:join` first, then late translation asks for those
-    /// rooms). Exposed as `internal` so the test bundle can validate the
-    /// replay without driving a real socket.
-    func flushBufferedTranslationRequests(now: Date = Date()) {
-        for request in translationBuffer.drainFresh(now: now) {
-            socket?.emit("translation:request", [
-                "messageId": request.messageId,
-                "targetLanguage": request.targetLanguage
-            ])
-        }
-    }
-
-    #if DEBUG
-    var debug_pendingTranslationRequests: [PendingTranslationRequest] {
-        translationBuffer.pending
-    }
-    #endif
-
     // MARK: - Location Emission
 
     /// Emits `payload` as a Socket.IO dictionary.
@@ -773,7 +723,7 @@ public final class MessageSocketManager: ObservableObject, MessageSocketProvidin
     }
 
     public func emitLiveLocationStop(conversationId: String) {
-        socket?.emit("location:live-stop", ["conversationId": conversationId])
+        LiveLocationStopEmitter.shared.stop(conversationId: conversationId)
     }
 
     /// Reports whether the app is in the FOREGROUND so the gateway can decide,

@@ -62,7 +62,15 @@ jest.mock('../../../services/MessageReadStatusService', () => ({
   MessageReadStatusService: jest.fn().mockImplementation(() => ({
     markMessagesAsRead: mockMarkMessagesAsRead,
     markMessagesAsReceived: jest.fn(),
+    // La ROUTE lit la projection (`getUnreadCount`, un nombre) ; la diffusion
+    // qu'elle appelle lit la MESURE (#20825). Les deux sortent de la MÊME
+    // valeur doublée, donc un témoin ne peut pas les faire divergier par
+    // accident.
     getUnreadCount: mockGetUnreadCount,
+    measureUnreadCount: async (...args: any[]) => ({
+      count: await mockGetUnreadCount(...args),
+      complete: true,
+    }),
     getConversationReadStatuses: mockGetConversationReadStatuses,
     getMessageStatusDetails: jest.fn(),
     filterReadReceiptVisible: jest.fn(async (rows: any[]) => rows),

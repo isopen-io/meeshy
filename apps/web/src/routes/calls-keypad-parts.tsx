@@ -1,6 +1,8 @@
 import { colorForName } from '@meeshy/shared/utils/conversation-colors';
-import { memo } from 'react';
+import '@/styles/call-dial.css';
+import { memo, useRef } from 'react';
 
+import { CallDialButton } from '@/components/call-dial-button';
 import { PeerAvatar } from '@/components/peer-avatar';
 import { CHROME_ACTION_HIT_CLASS, ChromeActionDisc } from '@/components/chrome-action';
 import { Glyph, GlyphSvg } from '@/components/glyph';
@@ -11,6 +13,8 @@ import { KEYPAD_KEYS } from '@/lib/calls/keypad';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { initialsOf } from '@/lib/view/conversation';
+import { impact } from '@/lib/view/haptics';
+import { useLongPress } from '@/lib/view/long-press';
 import { Link } from '@/routes/route-table';
 
 /**
@@ -53,6 +57,8 @@ export function KeypadHeader({ language }: { readonly language: InterfaceLanguag
   );
 }
 
+const CLEAR_CLICK_GRACE_MS = 600;
+
 export function KeypadField({
   language,
   value,
@@ -66,6 +72,13 @@ export function KeypadField({
   readonly onDelete: () => void;
   readonly onClear: () => void;
 }) {
+  const clearedAt = useRef(0);
+  const clearAll = useLongPress({
+    onOpen: () => {
+      clearedAt.current = Date.now();
+      onClear();
+    },
+  });
   return (
     <div className="flex shrink-0 items-center gap-2 px-4 pb-2">
       <input
@@ -89,12 +102,13 @@ export function KeypadField({
           type="button"
           data-keypad-delete
           aria-label={translate(language, 'keypad.delete')}
-          onClick={onDelete}
-          onContextMenu={(event) => {
-            event.preventDefault();
-            onClear();
+          {...clearAll}
+          onClick={() => {
+            if (Date.now() - clearedAt.current < CLEAR_CLICK_GRACE_MS) return;
+            impact('light');
+            onDelete();
           }}
-          className="grid size-12 shrink-0 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2"
+          className="call-press grid size-12 shrink-0 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2"
           style={{ color: INK_2, outlineColor: BRAND }}
         >
           <GlyphSvg glyph={CALLS_GLYPHS.backspace} size={22} />
@@ -113,8 +127,11 @@ export function KeypadPad({ onKey }: { readonly onKey: (digit: string) => void }
           type="button"
           data-keypad-key={key.digit}
           aria-label={key.digit}
-          onClick={() => onKey(key.digit)}
-          className="mx-auto grid size-14 place-items-center rounded-full leading-none focus-visible:outline-2 focus-visible:outline-offset-2"
+          onClick={() => {
+            impact('light');
+            onKey(key.digit);
+          }}
+          className="call-press mx-auto grid size-14 place-items-center rounded-full leading-none focus-visible:outline-2 focus-visible:outline-offset-2"
           style={{ backgroundColor: 'var(--color-ios-card)', color: INK, outlineColor: BRAND }}
         >
           <span aria-hidden="true" className="grid justify-items-center gap-0.5">
@@ -133,16 +150,18 @@ export function KeypadPad({ onKey }: { readonly onKey: (digit: string) => void }
 
 export type KeypadStatus = 'idle' | 'searching' | 'none' | 'error' | 'offline';
 
-const STATUS_COPY: Readonly<Record<KeypadStatus, readonly ['keypad.prompt.title' | 'keypad.searching' | 'keypad.noMatch.title' | 'keypad.error.title' | 'keypad.offline.title', 'keypad.prompt.subtitle' | 'keypad.noMatch.subtitle' | 'keypad.error.body' | 'keypad.offline.body' | null]>> = {
-  idle: ['keypad.prompt.title', 'keypad.prompt.subtitle'],
+const STATUS_COPY: Readonly<Record<KeypadStatus, readonly ['keypad.searching' | 'keypad.noMatch.title' | 'keypad.error.title' | 'keypad.offline.title', 'keypad.error.body' | 'keypad.offline.body' | null] | null>> = {
+  idle: null,
   searching: ['keypad.searching', null],
-  none: ['keypad.noMatch.title', 'keypad.noMatch.subtitle'],
+  none: ['keypad.noMatch.title', null],
   error: ['keypad.error.title', 'keypad.error.body'],
   offline: ['keypad.offline.title', 'keypad.offline.body'],
 };
 
 export function KeypadStatusView({ language, status, onRetry }: { readonly language: InterfaceLanguage; readonly status: KeypadStatus; readonly onRetry: () => void }) {
-  const [title, body] = STATUS_COPY[status];
+  const copy = STATUS_COPY[status];
+  if (copy === null) return <div role="status" data-keypad-status={status} className="flex-1" />;
+  const [title, body] = copy;
   return (
     <div
       role={status === 'error' ? 'alert' : 'status'}
@@ -178,10 +197,14 @@ export const KeypadResult = memo(function KeypadResult({
   language,
   person,
   onCall,
+  busy = null,
+  disabled = false,
 }: {
   readonly language: InterfaceLanguage;
   readonly person: PersonSummary;
   readonly onCall: (person: PersonSummary, media: CallMedia) => void;
+  readonly busy?: CallMedia | null;
+  readonly disabled?: boolean;
 }) {
   const name = personName(person);
   return (
@@ -204,19 +227,15 @@ export const KeypadResult = memo(function KeypadResult({
           </span>
         </span>
       </Link>
-      {(['audio', 'video'] as const).map((media) => (
-        <button
-          key={media}
-          type="button"
-          data-keypad-call={media}
-          aria-label={translate(language, media === 'video' ? 'keypad.call.video.named' : 'keypad.call.audio.named', { name })}
-          onClick={() => onCall(person, media)}
-          className="grid size-11 shrink-0 place-items-center rounded-full last:me-3 focus-visible:outline-2 focus-visible:outline-offset-2"
-          style={{ color: BRAND, outlineColor: BRAND }}
-        >
-          {media === 'video' ? <GlyphSvg glyph={CALLS_GLYPHS.videoCamera} size={20} /> : <Glyph name="phone" size={20} />}
-        </button>
-      ))}
+      <CallDialButton
+        language={language}
+        media="audio"
+        label={translate(language, 'keypad.call.named', { name })}
+        itemAttribute="data-keypad-call"
+        busy={busy}
+        disabled={disabled}
+        onDial={(media) => onCall(person, media)}
+      />
     </li>
   );
 });

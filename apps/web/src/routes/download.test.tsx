@@ -59,7 +59,6 @@ describe('/download — ce que voit quelqu’un qui ne connaît pas Meeshy (#729
     }
     const fr = renderToStaticMarkup(<DownloadPage language="fr" />);
     expect(fr).not.toMatch(/bientôt/i);
-    expect(fr).toContain('Gratuit sur Google Play.');
   });
 
   test('une porte explicite mène au produit SERVI aujourd’hui — le web', () => {
@@ -131,7 +130,7 @@ describe('/download — ce que voit quelqu’un qui ne connaît pas Meeshy (#729
       <SiteHeader language="en" copy={LANDING_COPY.en} onLanding={false} languageControl={null} siteHref={(path) => siteHref(path, { shell: true })} />,
     );
     const hrefs = [...html.matchAll(/<a [^>]*href="([^"]+)"/g)].map((match) => match[1] ?? '');
-    expect(hrefs).toContain('https://meeshy.me/faq');
+    expect(hrefs).toContain('https://meeshy.me/help');
     expect(hrefs).toContain('https://meeshy.me/en#world');
     expect(hrefs).toContain('https://meeshy.me/en');
     expect(hrefs).toContain('/chats');
@@ -147,6 +146,16 @@ describe('/download — ce que voit quelqu’un qui ne connaît pas Meeshy (#729
     expect(html).toMatch(/<option value="es"[^>]*selected/);
   });
 
+  test('sur téléphone, le menu de l’en-tête change aussi la langue de LA PAGE, sur place, et le pied mène à World Wide par l’adresse du site (#21170)', () => {
+    const html = renderToStaticMarkup(<DownloadPage language="es" />);
+    const menu = /<details class="ld-menu">([\s\S]*?)<\/details>/.exec(html)?.[1] ?? '';
+    expect(menu).toMatch(/<select[^>]*data-download-language/);
+    expect(menu).not.toContain('hrefLang=');
+    const footer = html.slice(html.indexOf('<footer'));
+    expect(footer).toContain('href="/es#world"');
+    expect(footer).toContain('href="/account/deletion"');
+  });
+
   test('en : la page parle anglais — le destinataire n’a pas choisi le français', () => {
     const html = renderToStaticMarkup(<DownloadPage language="en" />);
     expect(html).toContain('Get Meeshy');
@@ -160,5 +169,42 @@ describe('/download — ce que voit quelqu’un qui ne connaît pas Meeshy (#729
     expect(html).toContain('Meeshy');
     expect(html).toContain('المتصفح');
     expect(html).not.toContain('قريبًا');
+  });
+
+  test('chaque information est dite une fois : « Gratuit » UNE fois sous le titre, plus sous chaque badge ; ni phrase sur l’ordinateur, le bouton reste (épure #17584, règle 2)', () => {
+    const free = { fr: 'Gratuit', en: 'Free', es: 'Gratis', pt: 'Grátis', de: 'Kostenlos', it: 'Gratis', ar: 'مجاني' } as const;
+    for (const language of SUPPORTED_INTERFACE_LANGUAGES) {
+      const html = renderToStaticMarkup(<DownloadPage language={language} />);
+      expect(html).toContain('data-store="app-store"');
+      expect(html).toContain('data-store="google-play"');
+      expect(html.match(new RegExp(`<p [^>]*>[^<]*${free[language]}[^<]*</p>`, 'gu'))?.length).toBe(1);
+      expect(html).toContain(`>${free[language]}</p>`);
+    }
+    const fr = renderToStaticMarkup(<DownloadPage language="fr" />);
+    expect(fr).not.toContain('sans rien installer');
+    expect(fr).toContain('Ouvrir Meeshy dans le navigateur');
+  });
+
+  test('aucun lien ne mène à la page où l’on est : ni « Télécharger » dans l’en-tête, ni « Télécharger l’app » au pied', () => {
+    const fr = renderToStaticMarkup(<DownloadPage language="fr" />);
+    expect(fr).not.toContain('href="/download"');
+    expect(fr).not.toContain('data-download>');
+    expect(fr).not.toContain('Télécharger l’app');
+    expect(fr).not.toContain("Télécharger l'app");
+    expect(fr).toContain('>Téléchargez Meeshy<');
+  });
+
+  test('le pied garde visibles ce que les boutiques exigent, et range le reste derrière « Plus », atteignable', () => {
+    const html = renderToStaticMarkup(<DownloadPage language="fr" />);
+    const [outside = '', more = ''] = (html.split('<footer')[1] ?? '').split('<details class="ld-footer-more"');
+    for (const page of ['privacy', 'terms', 'child-safety']) {
+      expect(outside).toContain(`href="/${page}"`);
+    }
+    expect(more).toContain('<summary');
+    expect(more).toContain('>Plus<');
+    for (const page of ['about', 'help', 'faq', 'partners']) {
+      expect(more).toContain(`href="/${page}"`);
+      expect(outside).not.toContain(`href="/${page}"`);
+    }
   });
 });

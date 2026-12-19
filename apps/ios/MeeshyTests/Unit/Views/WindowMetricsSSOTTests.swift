@@ -55,6 +55,7 @@ final class WindowMetricsSSOTTests: XCTestCase {
         "Meeshy/Features/Main/Views/VideoLegacySupport.swift",
         "Meeshy/Features/Main/Components/ComposerModels.swift",
         "Meeshy/Features/Main/Components/RecentMediaStrip.swift",
+        "Meeshy/Features/Main/Components/RecentMediaStripModel.swift",
         "Meeshy/Features/Main/Components/RecentMediaCell.swift",
         "Meeshy/Features/Main/Components/RecentMediaPreview.swift"
     ]
@@ -94,6 +95,34 @@ final class WindowMetricsSSOTTests: XCTestCase {
             ConversationViewRules.resolvedScrollButtonAnchor(current: 186, composerHeight: 130, isComposing: false),
             130
         )
+    }
+
+    /// La bande au-dessus de la barre (mentions, emojis, plaque vocale) fait
+    /// grandir le composeur PENDANT la rédaction, clavier levé : l'ancrage gelé
+    /// laissait le bouton « ⌄ » recouvrir la fin de la bande. Il ne bouge pas
+    /// tant que le composeur reste sous lui, et se pose au-dessus sinon.
+    func test_scrollButtonClearance_composerGrowsAboveTheAnchor_risesAboveIt() {
+        XCTAssertEqual(ConversationViewRules.scrollButtonClearance(anchor: 130, liveComposerHeight: 174), 174)
+    }
+
+    func test_scrollButtonClearance_composerBelowTheAnchor_keepsTheAnchor() {
+        XCTAssertEqual(ConversationViewRules.scrollButtonClearance(anchor: 130, liveComposerHeight: 96), 130)
+    }
+
+    /// Clavier levé, « @Ma » tapé : la bande grandit le composeur au-delà de
+    /// l'ancrage gelé — le bouton passe au-dessus, sans quitter son ancrage.
+    func test_measure_bandGrowsWhileComposingWithKeyboardUp_buttonClearsTheBand() {
+        var anchor = ConversationScrollButtonAnchor()
+        anchor.measure(contentHeight: 96, keyboardHeight: 0, safeAreaBottom: 34, isComposing: false)
+        anchor.measure(contentHeight: 152, keyboardHeight: 336, safeAreaBottom: 34, isComposing: true)
+
+        XCTAssertEqual(anchor.resting, 130)
+        XCTAssertEqual(anchor.bottom, 152)
+    }
+
+    func test_liveComposerHeight_keyboardUp_countsTheContentOnly() {
+        XCTAssertEqual(ConversationViewRules.liveComposerHeight(contentHeight: 140, keyboardHeight: 336, safeAreaBottom: 34), 140)
+        XCTAssertEqual(ConversationViewRules.liveComposerHeight(contentHeight: 140, keyboardHeight: 0, safeAreaBottom: 34), 174)
     }
 
     // MARK: - The composer height rule, without a window
@@ -317,6 +346,23 @@ final class WindowMetricsSSOTTests: XCTestCase {
     /// graph update in progress: the story viewer crashed there on 2026-10-10
     /// (« Thread stack size exceeded »). The whole unit — the type and its
     /// extensions — measures the inset by layout instead.
+    /// #24156 — la vignette d'appel vit dans un `GeometryReader` qui ignore la zone sûre : son
+    /// `proxy.safeAreaInsets` y vaut zéro, et la vignette se posait sous l'îlot dynamique
+    /// (mesuré : y = 24 pt sur un iPhone 17 Pro). Elle lit les marges de la fenêtre comme le
+    /// bandeau (`TopChromeTint`), donc les deux formes réduites mesurent le même bord haut.
+    func test_callBubble_placesItselfAgainstTheWindowInsets_notTheIgnoredOnes() throws {
+        let code = codeLines(try AppSourceGuard.unit("Meeshy/Features/Call/Views/CallBubbleView.swift"))
+
+        XCTAssertFalse(
+            code.contains("geometry.safeAreaInsets"),
+            "Inside `.ignoresSafeArea()` the proxy reports zero insets: the bubble would sit under the Dynamic Island."
+        )
+        XCTAssertTrue(
+            code.contains("WindowInsets(published: sceneSafeAreaInsets)"),
+            "The bubble reads the window insets the call banner reads."
+        )
+    }
+
     func test_storyViewer_neverReadsWindowSafeAreaDuringBody() throws {
         let code = codeLines(try AppSourceGuard.unit("Meeshy/Features/Stories/Views/StoryViewerView.swift"))
 

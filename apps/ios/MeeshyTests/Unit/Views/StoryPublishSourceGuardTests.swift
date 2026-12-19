@@ -17,6 +17,7 @@ final class StoryPublishSourceGuardTests: XCTestCase {
     func test_noProductionCodeGuardsCreationOnActiveUpload() throws {
         var scannedEntries = 0
         for file in ["Features/Stories/Views/StoryTrayView.swift",
+                     "Features/Stories/Views/StoryTrayView+PinnedBand.swift",
                      "Features/Stories/Views/MyStoriesView.swift"] {
             let lines = try Self.strippedLines(of: file)
             let entries = lines.indices.filter { lines[$0].contains(Self.creationEntryAnchor) }

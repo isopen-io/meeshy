@@ -98,6 +98,12 @@ class ManifestPermissionGuardTest {
     }
 
     @Test
+    fun `the physical activity permission that the pedometer and the motion mode request is declared`() {
+        assertThat(manifestPermissions()).contains("android.permission.ACTIVITY_RECOGNITION")
+        assertThat(registry().single { it.name == "android.permission.ACTIVITY_RECOGNITION" }.runtime).isTrue()
+    }
+
+    @Test
     fun `planned capability permissions are not yet in the manifest`() {
         val planned = JSONObject(File(root, "app/src/test/resources/manifest/permissions-registry.json").readText()).getJSONArray("planned")
         val names = (0 until planned.length()).map { planned.getJSONObject(it).getString("permission") }

@@ -91,7 +91,7 @@ enum HeaderGlassShape: Equatable {
 
 /// **Le verre de l'en-tête, en type NOMINAL** — sorti de `ConversationView`
 /// (hors budget) pour porter les deux formes (#8898). Le repli iOS 16-25 est
-/// celui d'`adaptiveGlass`, identique au reste de l'app.
+/// celui de `meeshyGlass`, le verre du kit (#21691), identique au reste de l'app.
 struct ConversationHeaderGlass: View {
     let shape: HeaderGlassShape
     let accentColor: String
@@ -104,7 +104,7 @@ struct ConversationHeaderGlass: View {
         case .none:
             Color.clear
         case .floatingBlock:
-            Color.clear.adaptiveGlass(in: RoundedRectangle(cornerRadius: Self.blockRadius))
+            Color.clear.meeshyGlass(in: RoundedRectangle(cornerRadius: Self.blockRadius))
                 .overlay(
                     RoundedRectangle(cornerRadius: Self.blockRadius)
                         .stroke(rim(startPoint: .leading, endPoint: .trailing), lineWidth: MeeshyBorder.regular)
@@ -114,7 +114,7 @@ struct ConversationHeaderGlass: View {
         case .edgeToEdgeBand:
             // Le verre monte sous la poignée et jusqu'au bord de la feuille ;
             // l'arête basse est une ligne droite teintée de l'accent.
-            Color.clear.adaptiveGlass(in: Rectangle())
+            Color.clear.meeshyGlass(in: Rectangle())
                 .overlay(alignment: .bottom) {
                     rim(startPoint: .leading, endPoint: .trailing)
                         .frame(height: 1)
@@ -220,7 +220,9 @@ struct ConversationHeaderMidContent<TitleAndTags: View, Actions: View>: View {
 
 /// **La grappe d'actions de l'en-tête, en type NOMINAL** (#6194).
 ///
-/// Appel + recherche + mode de lecture. Le commentaire qu'elle remplace
+/// Appel + recherche. Le mode d'affichage du fil (Bulles, Script, Focal…) a
+/// quitté l'en-tête (#24154) : il se règle avec le fond, dans
+/// les préférences de la conversation. Le commentaire qu'elle remplace
 /// racontait la bonne histoire avec le mauvais remède : « éraser un cran plus
 /// bas ne suffisait pas — l'APPELANT doit quand même résoudre le type opaque
 /// COMPOSITE, TOUS ses enfants combinés ». C'est exact, et c'est précisément ce
@@ -230,17 +232,15 @@ struct ConversationHeaderMidContent<TitleAndTags: View, Actions: View>: View {
 /// défilement et revient à l'arrêt. Le retour, l'avatar et le titre ne la
 /// suivent pas — on doit pouvoir quitter la conversation et savoir où l'on est,
 /// même en plein défilement.
-struct ConversationHeaderActionsCluster<Call: View, Search: View, ReadingMode: View>: View {
+struct ConversationHeaderActionsCluster<Call: View, Search: View>: View {
 
     @ViewBuilder let callButtons: () -> Call
     @ViewBuilder let searchButton: () -> Search
-    @ViewBuilder let readingModeCluster: () -> ReadingMode
 
     var body: some View {
         HStack(spacing: 0) {
             callButtons().layoutPriority(1)
             searchButton()
-            readingModeCluster()
         }
         .hiddenWhileScrolling()
     }
@@ -308,16 +308,16 @@ struct ConversationFloatingHeaderSection<Anonymous: View, Typing: View, Band: Vi
         // Le mouvement est PUBLIÉ ici, consommé plus bas par les seuls
         // `.hiddenWhileScrolling()` des grappes de boutons (inchangé).
         .scrollMotionActive(hidesHeaderActions)
-        .animation(.spring(response: 0.35, dampingFraction: 0.8), value: showOptions)
-        .animation(.spring(response: 0.3, dampingFraction: 0.8), value: isTyping)
-        .animation(.spring(response: 0.3, dampingFraction: 0.8), value: showSearch)
+        .meeshyMotion(.rise, value: showOptions)
+        .meeshyMotion(.rise, value: isTyping)
+        .meeshyMotion(.rise, value: showSearch)
         .animation(.easeOut(duration: FocalMetrics.HiddenChrome.easeOut), value: hidesBandForScroll)
     }
 }
 
 /// **La rangée catégorie, puis étiquettes colorées, défilable** (ex-`headerTagsRow`).
 ///
-/// F11 (revue adversariale 2026-08-25) : elle reçoit la conversation VIVANTE —
+/// F11: elle reçoit la conversation VIVANTE —
 /// un changement de mode de chiffrement ou un tag ajouté ou retiré se reflète
 /// sur CETTE bande sans réouverture, comme la bande d'avatars voisine.
 struct ConversationHeaderTagsRow: View {
@@ -327,6 +327,10 @@ struct ConversationHeaderTagsRow: View {
     let showsEngagement: Bool
     let accentColor: String
     let successColor: Color
+    /// « Voir le jeu » de la carte, ou le toucher sur le cumul seul (#17987).
+    let onOpenGame: () -> Void
+    /// « Masquer la flamme » de la carte (#17987).
+    let onHideFlame: () -> Void
 
     /// #11374 — « de bout en bout » pour `e2ee` seul, « sur le serveur » pour `server`/`hybrid`.
     private var encryptionBadge: ConversationEncryptionBadge? {
@@ -339,7 +343,25 @@ struct ConversationHeaderTagsRow: View {
         section != nil || !(conversation?.tags.isEmpty ?? true) || isEncrypted
     }
 
+    /// Sous le titre DÉPLIÉ d'une conversation directe, « Il est 03:10 chez Awa » (#18739) — rien quand son heure est la
+    /// mienne. Même garde que la pastille d'engagement : l'aperçu tiré d'une bannière ne la porte pas.
     var body: some View {
+        VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
+            chips
+            if showsEngagement, let peer = LocalTimePeer.direct(in: conversation) {
+                UnwellHeaderLine(userId: peer.userId)
+                DailyActivityHeaderLine(userId: peer.userId, name: peer.name)
+                CallAvailabilityHeaderLine(userId: peer.userId)
+                LocalTimeHeaderLine(peer: peer)
+                SleepHeaderLine(userId: peer.userId)
+                MotionHeaderLine(userId: peer.userId)
+                BloodDistanceHeaderLine(userId: peer.userId, name: peer.name)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var chips: some View {
         if hasTags {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: MeeshySpacing.xs) {
@@ -360,7 +382,9 @@ struct ConversationHeaderTagsRow: View {
         ConversationEngagementBadge(
             conversationId: conversation?.id ?? "",
             seed: conversation?.viewerEngagement,
-            accentColor: accentColor
+            accentColor: accentColor,
+            onOpenGame: onOpenGame,
+            onHideFlame: onHideFlame
         )
     }
 
@@ -394,7 +418,7 @@ struct ConversationHeaderTagsRow: View {
     private func tagChip(name: String, hex: String) -> some View {
         Text(name)
             .font(MeeshyFont.relative(MeeshyFont.microSize, weight: .semibold))
-            .foregroundColor(Color(hex: hex))
+            .foregroundStyle(Color(hex: hex))
             .padding(.horizontal, MeeshySpacing.xs)
             .padding(.vertical, MeeshySpacing.xxs)
             .background(chipBackground(hex: hex))
@@ -438,7 +462,6 @@ struct ConversationHeaderOpenFullButton: View {
 
     var body: some View {
         Button {
-            HapticFeedback.light()
             onOpen()
         } label: {
             ConversationHeaderGlassGlyph(systemName: "arrow.up.left.and.arrow.down.right", accentColor: accentColor, secondaryColor: secondaryColor)
@@ -458,6 +481,14 @@ struct ConversationHeaderState {
     /// La flamme du jour touchée par le lecteur (#9031) — elle revient au
     /// prochain dépliement ; retenue par `ConversationHeaderMemory`.
     var flameDismissed = false
+    /// Ce que l'en-tête cède au panneau d'ajout de la barre quand il prend tout l'écran (#24592).
+    let panelCover = ComposerPanelHostCover()
+
+    /// L'en-tête déclaré à la barre : son bas dans la fenêtre, une fois la bande mesurée ; l'aperçu n'en déclare pas.
+    func composerHost(safeAreaTop: CGFloat, isPreview: Bool) -> ComposerHostHeader? {
+        guard bandHeight > 0, !isPreview else { return nil }
+        return ComposerHostHeader(bottom: safeAreaTop + bandHeight, cover: panelCover)
+    }
 }
 
 /// **L'en-tête d'un direct ouvert suit son pair** (#9359).

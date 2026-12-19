@@ -8,13 +8,12 @@ class ComposerToolbarLayoutTest {
         isRecording: Boolean = false,
         offersSticker: Boolean = true,
         offersLanguage: Boolean = true,
-        offersLibrary: Boolean = true,
         offersCamera: Boolean = true,
         offersFold: Boolean = true,
         foldSurvivesRecording: Boolean = false,
     ) = ComposerToolbarLayout.plan(
         isRecording = isRecording, offersSticker = offersSticker, offersLanguage = offersLanguage,
-        offersLibrary = offersLibrary, offersCamera = offersCamera, offersFold = offersFold,
+        offersCamera = offersCamera, offersFold = offersFold,
         foldSurvivesRecording = foldSurvivesRecording,
     )
 
@@ -23,12 +22,12 @@ class ComposerToolbarLayoutTest {
         assertThat(plan.scrolling).containsExactly(ComposerToolbarSlot.STICKER)
         assertThat(plan.pinnedLanguage).isTrue()
         assertThat(plan.trailing).containsExactly(
-            ComposerTrailingDoor.LIBRARY, ComposerTrailingDoor.CAMERA, ComposerTrailingDoor.FOLD,
+            ComposerTrailingDoor.CAMERA, ComposerTrailingDoor.FOLD,
         ).inOrder()
     }
 
     @Test fun `pas de porte sans effet`() {
-        val plan = plan(offersSticker = false, offersLibrary = false, offersCamera = false, offersFold = false)
+        val plan = plan(offersSticker = false, offersCamera = false, offersFold = false)
         assertThat(plan.scrolling).isEmpty()
         assertThat(plan.trailing).isEmpty()
     }

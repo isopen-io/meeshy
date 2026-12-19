@@ -72,8 +72,8 @@ internal fun NotificationTypesEditor(
         section.items.forEach { item ->
             NotificationToggleRow(
                 label = labels.getValue(item.type),
+                subtitle = notificationTypeSubtitleRes(item.type)?.let { stringResource(it) },
                 checked = item.enabled,
-                enabled = notifications.pushEnabled,
                 onCheckedChange = { onToggleType(item.type, it) },
             )
         }
@@ -88,12 +88,20 @@ private fun notificationCategoryLabelRes(category: NotificationCategory): Int = 
     NotificationCategory.SYSTEM -> R.string.settings_notif_cat_system
 }
 
+private fun notificationTypeSubtitleRes(type: NotificationType): Int? = when (type) {
+    NotificationType.CONTACT_ACTIVITY -> R.string.settings_notif_type_contact_activity_subtitle
+    else -> null
+}
+
 private fun notificationTypeLabelRes(type: NotificationType): Int = when (type) {
     NotificationType.REPLY -> R.string.settings_notif_type_reply
     NotificationType.MENTION -> R.string.settings_notif_type_mention
     NotificationType.REACTION -> R.string.settings_notif_type_reaction
     NotificationType.CONVERSATION -> R.string.settings_notif_type_conversation
     NotificationType.INCOMING_CALL -> R.string.settings_notif_type_incoming_call
+    NotificationType.BRING -> R.string.settings_notif_type_bring
+    NotificationType.TALKIE -> R.string.settings_notif_type_talkie
+    NotificationType.TOGETHER -> R.string.settings_notif_type_together
     NotificationType.MISSED_CALL -> R.string.settings_notif_type_missed_call
     NotificationType.VOICEMAIL -> R.string.settings_notif_type_voicemail
     NotificationType.POST_LIKE -> R.string.settings_notif_type_post_like
@@ -105,6 +113,9 @@ private fun notificationTypeLabelRes(type: NotificationType): Int = when (type) 
     NotificationType.FRIEND_CONTENT -> R.string.settings_notif_type_friend_content
     NotificationType.GAME -> R.string.settings_notif_type_game
     NotificationType.CONTACT_ACTIVITY -> R.string.settings_notif_type_contact_activity
+    NotificationType.DEVICE_BATTERY -> R.string.settings_notif_type_device_battery
+    NotificationType.DEVICE_UNREACHABLE -> R.string.settings_notif_type_device_unreachable
+    NotificationType.BLOOD_PROXIMITY -> R.string.settings_notif_type_blood_proximity
     NotificationType.CONTACT_REQUEST -> R.string.settings_notif_type_contact_request
     NotificationType.GROUP_INVITE -> R.string.settings_notif_type_group_invite
     NotificationType.MEMBER_JOINED -> R.string.settings_notif_type_member_joined

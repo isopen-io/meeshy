@@ -47,15 +47,13 @@ extension CallManager {
     /// Sert (a) aux émissions périodiques `in_progress` pendant l'appel et
     /// (b) à l'émission finale de teardown. Le gateway persiste par
     /// updateMany : chaque envoi écrase le précédent — un kill de l'app en
-    /// background (vécu 2026-07-03 : row analytics perdue après 29 min
-    /// d'appel) ne perd plus que la dernière fenêtre.
+    /// background ne perd plus que la dernière fenêtre.
     private func emitCallAnalyticsSnapshot(callId: String, endReasonLabel: String) {
         let payload = analytics.payload(
-            now: Date(),
+            uptime: liveClock.monotonicNow,
             context: CallAnalyticsContext(
                 callDuration: callDuration,
-                codec: lastKnownStats?.codec ?? "unknown",
-                filtersEnabledNow: webRTCService.videoFilters.config.isEnabled,
+                filtersEnabledNow: webRTCService.videoFiltersEnabledNow,
                 transcriptionUsed: transcriptionService.isTranscribing,
                 deviceModel: UIDevice.current.model,
                 isVideo: isVideoEnabled,
@@ -84,7 +82,7 @@ extension CallManager {
         }
     }
 
-    /// Audit 2026-07-02 (bug 1) — shared failure teardown. `endCallInternal`
+    /// (bug 1) — shared failure teardown. `endCallInternal`
     /// never reports to CallKit on its own (its only CallKit side effect is
     /// failing a still-pending CXAnswerCallAction), so every failure path that
     /// reached it directly left the system call UI stranded on a call the app
@@ -94,7 +92,7 @@ extension CallManager {
     /// (endCall, handleRemoteEnd, …) keep doing their own CallKit teardown with
     /// end-specific reasons.
     ///
-    /// Audit 2026-07-08 — guard `callState.isActive` like its sibling paths
+    /// guard `callState.isActive` like its sibling paths
     /// (`endCall`, `handleRemoteEnd`). Several async call sites (SDP
     /// offer/answer handling, the participant-joined offer) only check
     /// `currentCallId == callId` for liveness, and `currentCallId` stays
@@ -127,7 +125,7 @@ extension CallManager {
 
     /// `reportsAnalytics: false` : effacé devant un autre appareil qui a décroché (#11468).
     func endCallInternal(reason: CallEndReason, reportsAnalytics: Bool = true) {
-        // CALL-FIX 2026-06-06 — stop any ringing loop + play the "ended" cue, but
+        // CALL-FIX — stop any ringing loop + play the "ended" cue, but
         // ONLY if the call was actually active (ringing/connecting/connected). The
         // `isActive` guard means a re-entrant endCallInternal (already .ended/.idle)
         // won't double-play the cue.
@@ -272,6 +270,7 @@ extension CallManager {
         // rejetait tout appel suivant un raccroché distant.
         let token = UUID()
         settleToken = token
+        let candidate = VoicemailOfferPolicy.offer(for: VoicemailOfferFacts(endedCall: self))
         // A retryable transient failure holds the ended screen LONGER so the user
         // has time to tap « Réessayer » (parité web/Android), then auto-dismisses
         // like any other ended call. Tapping retry re-enters startCall, whose
@@ -280,21 +279,12 @@ extension CallManager {
             ? QualityThresholds.callEndRetryableSettleSeconds
             : QualityThresholds.callEndSettleSeconds
         Task { @MainActor [weak self] in
-            _ = await cancellableSleep(for: .seconds(settleDelay))
-            guard let self else { return }
+            let offer = await CallEndedVoicemail.unlessSealed(candidate)
+            guard let self, self.settleToken == token else { return }
+            self.voicemailOffer = offer
+            _ = await cancellableSleep(for: .seconds(CallEndedHold.seconds(settleDelay: settleDelay, offersVoicemail: offer != nil)))
             guard self.settleToken == token else { return }
-            if case .ended = self.callState {
-                self.settleToken = nil
-                self.callState = .idle
-                self.currentCallId = nil
-                self.remoteUserId = nil
-                self.remoteUsername = nil
-                self.conversationId = nil
-                self.callDuration = 0
-                self.isVideoEnabled = false
-                self.isMuted = false
-                self.isSpeaker = false
-            }
+            self.resetEndedStateForNewCall()
         }
     }
 

@@ -233,7 +233,7 @@ export async function translationJobsRoutes(fastify: FastifyInstance) {
         return sendSuccess(reply, result.data);
       } catch (error: any) {
         logger.error('Error getting translation status', error as Error);
-        return sendInternalError(reply, error.message || 'Error getting translation status', { code: 'STATUS_FAILED' });
+        return sendInternalError(reply, 'Error getting translation status', { code: 'STATUS_FAILED' });
       }
     }
   );
@@ -302,7 +302,7 @@ export async function translationJobsRoutes(fastify: FastifyInstance) {
         return sendSuccess(reply, result.data);
       } catch (error: any) {
         logger.error('Error cancelling translation', error as Error);
-        return sendInternalError(reply, error.message || 'Error cancelling translation', { code: 'CANCEL_FAILED' });
+        return sendInternalError(reply, 'Error cancelling translation', { code: 'CANCEL_FAILED' });
       }
     }
   );

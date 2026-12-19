@@ -1,3 +1,4 @@
+import { useFreshReactions } from '@/lib/view/fresh-reactions';
 import { quotedPieceIdOf } from '@/lib/view/quoted-preview';
 import type { EphemeralDeadline } from '@meeshy/shared/utils/ephemeral-deadline';
 
@@ -10,8 +11,10 @@ import { threadRowKeyOf } from '@/lib/view/use-arrival-motion';
 import type { LocalDelivery } from '@/lib/view/message';
 import type { AuthorStoryRing } from '@/lib/view/author-story-ring';
 import { prismFor, served } from '@/lib/api/prism';
+import type { ConsumeViewOnceHandler } from '@/lib/api/view-once';
 import { mediaCarrierOf } from '@/lib/view/media';
-import type { PlacedMessage } from '@/lib/grouping';
+import type { Message } from '@/lib/api/types';
+import { carriesGroupFlags, type PlacedMessage } from '@/lib/grouping';
 import { endToEndSealed } from '@/lib/view/end-to-end-sealed';
 import { time } from '@/lib/grouping';
 import { languageBand, mountsBottomLine } from '@/lib/reading-mode/meta';
@@ -25,17 +28,21 @@ import { AuthorAvatar } from './author-avatar';
 import { PersonName } from './person-name';
 import { Attachments } from './attachment-blocks';
 import { EmojiOnly, LocationCard, MoodQuote, StickerArtwork, StoryCitationCard } from './message-body-blocks';
+import { PollSlot } from './poll-slot';
 import { ProtectedContent, ProtectionNotice } from './protected-content';
 import { ProtectionChrome } from './protection-chrome';
 import { LongMessageText } from './long-message-text';
-import { ConversationLinkCards } from './conversation-link-cards';
+import { MessageEmbeddedLinkText, MessageLinkCards } from './message-link-cards';
 import { SystemNotice } from './system-notice';
 import { linkRenderingOf } from '@/lib/view/sender-links';
 import { callNoticeTarget } from '@/lib/calls/call-notice';
+import { carriesExternalOrigin } from '@/lib/view/content-origin';
+import { messageTextScaleStyle } from '@/lib/view/message-text-scale';
 import {
   Badges,
   Check,
   EditedMark,
+  ExternalOriginMark,
   Flags,
   PrismPastille,
   Quote,
@@ -101,6 +108,7 @@ export function Bubble({
   now = defaultNow,
   displayLanguage,
   onPickLanguage,
+  onPickGroupLanguage,
   myReactions,
   onReact,
   selected,
@@ -123,6 +131,8 @@ export function Bubble({
    * révélation locale divergente. Fourni TOUJOURS par l'hôte en production.
    */
   onPickLanguage?: (code: string) => void;
+  /** Le pied du PORTEUR choisit pour sa suite (#24663) — même contrat que `focal-row.tsx`. */
+  onPickGroupLanguage?: (code: string) => void;
   /** Les emojis que CE lecteur a posés sur CE message — marque `ReactionChip
    * mine` (#5814, T12). */
   myReactions?: readonly string[];
@@ -168,7 +178,7 @@ export function Bubble({
   /** L'échéance de CE lecteur, composée par l'hôte — voir `focal-row.tsx`, même contrat (#7454). */
   ephemeralDeadline: EphemeralDeadline;
   /** Consomme une vue unique (D-10, `lib/api/view-once.ts`). */
-  onConsumeViewOnce?: (messageId: string) => Promise<boolean>;
+  onConsumeViewOnce?: ConsumeViewOnceHandler;
   onEphemeralExpired?: (messageId: string) => void;
   /** Horloge injectable — jamais `Date.now()` lu directement. */
   now?: () => number;
@@ -195,6 +205,7 @@ export function Bubble({
   const nowMs = now();
   /* LA PRÉSENCE VIVANTE DE L'EXPÉDITEUR (#10571) — avant tout retour anticipé. */
   const senderPresence = usePresence(message.sender, { now });
+  const freshReactions = useFreshReactions(message.id, Object.keys(message.reactionSummary ?? {}));
   const kind = expired ? 'expired' : protectionOf(message, nowMs);
   const isMine = isMineOf(message, viewerId);
   /** L'accusé QUE CETTE PEAU A LE DROIT DE PEINDRE — `null` ⇒ rien
@@ -212,7 +223,7 @@ export function Bubble({
   if (systemRow !== null) {
     return (
       <div data-message={message.id} style={{ marginBottom: tail ? 6 : 2 }}>
-        <SystemNotice row={systemRow} timeString={time(message.createdAt)} surface="bubble" callTarget={callNoticeTarget(message)} languages={languages} />
+        <SystemNotice row={systemRow} timeString={time(message.createdAt)} surface="bubble" callTarget={callNoticeTarget(message, viewerId)} languages={languages} />
       </div>
     );
   }
@@ -228,9 +239,19 @@ export function Bubble({
    * lecteur (D-23 §1.4 point 4).
    */
   if (kind === 'deleted') {
+    /* EN QUEUE D'UNE SUITE REÇUE, LE TOMBSTONE GARDE L'IDENTITÉ DE LA SUITE
+       (#24664) : la bulle pose l'avatar et le nom sur sa QUEUE, et la
+       supprimer les retirait à tous les messages du même auteur. */
+    const keepsIdentity = isGrouped && !isMine && tail;
     return (
       <div data-message={message.id} style={{ marginBottom: tail ? 6 : 2 }}>
         <ProtectionNotice kind={kind} surface="bubble" isMine={isMine} />
+        {keepsIdentity ? (
+          <div data-identity className="flex items-center gap-2 pt-1">
+            <BubbleSenderAvatar message={message} photo={participantAvatarOf(message.sender)} presence={senderPresence} storyRing={senderStoryRing} />
+            <BubbleSenderName message={message} storyRing={senderStoryRing} />
+          </div>
+        ) : null}
       </div>
     );
   }
@@ -312,6 +333,7 @@ export function Bubble({
    */
   const badges = badgesOf(message);
   const isEdited = editedOf(badges);
+  const externalMark = carriesExternalOrigin(message) ? <ExternalOriginMark language={currentInterfaceLanguage()} /> : null;
   const storyCitation = storyCitationOf(message);
   const moodCitation = moodCitationOf(message);
   const sharedPlace = placeOf(message);
@@ -322,9 +344,11 @@ export function Bubble({
   const showsBottomLine = mountsBottomLine({
     hasTranslation: translatedLanguages.length > 0,
     isVeiled: isProtected,
-    isLastInGroup: tail,
+    isLastInGroup: carriesGroupFlags(place),
     hasReactions: reactions.length > 0,
   });
+  /** Le pied choisit pour la SUITE (#24663) ; sans capacité de langue, aucun contrôle (#6862). */
+  const footerPick = onPickLanguage === undefined ? undefined : (onPickGroupLanguage ?? onPickLanguage);
 
   const receivedBg = 'color-mix(in srgb, var(--accent) var(--ios-bubble-other-opacity), var(--ios-surface))';
   const receivedHairline = 'color-mix(in srgb, var(--accent) var(--ios-bubble-other-hairline-opacity), transparent)';
@@ -339,6 +363,7 @@ export function Bubble({
         backgroundColor: 'var(--bubble-mine-personal, var(--color-bubble-mine))',
         color: 'var(--color-ios-on-brand)',
         '--color-karaoke-ink': 'var(--color-ios-on-brand)',
+        '--audio-capsule-tint': 'currentColor',
       }
     : { backgroundColor: receivedBg, border: `1px solid ${receivedHairline}`, color: 'var(--color-ios-ink)' };
 
@@ -394,7 +419,7 @@ export function Bubble({
       {sharedPlace !== null ? <LocationCard place={sharedPlace} accent="var(--accent)" language={currentInterfaceLanguage()} /> : null}
 
       {body.kind === 'sticker' ? (
-        <StickerArtwork sticker={body.sticker} picture={body.picture} side={BUBBLE_STICKER_SIDE} senderName={message.sender?.displayName} />
+        <StickerArtwork sticker={body.sticker} picture={body.picture} side={BUBBLE_STICKER_SIDE} senderName={message.sender?.displayName} fusion={place.fusion} />
       ) : body.kind === 'emoji-only' ? (
         <EmojiOnly text={body.text} fontSize={body.fontSize} />
       ) : rendered.text ? (
@@ -440,22 +465,30 @@ export function Bubble({
             le paragraphe entier rendrait chaque mention focusable ET invisible
             (violation `aria-hidden-focus`, pire qu'un texte nu). Les liens
             restent atteignables, nommés et au clavier. */
-        <LongMessageText
-          messageId={threadRowKeyOf(message)}
-          text={rendered.text}
-          lang={rendered.language}
-          className="text-bubble leading-[1.35] whitespace-pre-wrap"
-          mentions={message.validatedMentions}
-          trackingLinks={message.trackingLinks}
-          links={links}
-          linkColor={isMine ? 'var(--color-ios-on-brand)' : 'var(--color-ios-brand)'}
-          toggleColor={isMine ? 'var(--color-ios-on-brand)' : 'var(--color-ios-ink)'}
-          plainTextHidden
-        />
+        /* LA CARTE REMPLACE SON LIEN (#21307) — l'adresse qu'elle représente quitte le texte lu. */
+        <MessageEmbeddedLinkText original={message.content} served={rendered.text} trackingLinks={message.trackingLinks} enabled={links !== 'plain'}>
+          {(text) => (
+            <LongMessageText
+              messageId={threadRowKeyOf(message)}
+              text={text}
+              lang={rendered.language}
+              className="text-bubble leading-[1.35] whitespace-pre-wrap"
+              style={messageTextScaleStyle(message.effectFlags)}
+              mentions={message.validatedMentions}
+              trackingLinks={message.trackingLinks}
+              links={links}
+              linkColor={isMine ? 'var(--color-ios-on-brand)' : 'var(--accent, var(--color-ios-brand))'}
+              toggleColor={isMine ? 'var(--color-ios-on-brand)' : 'var(--color-ios-ink)'}
+              plainTextHidden
+            />
+          )}
+        </MessageEmbeddedLinkText>
       ) : null}
-      {/* La carte d'un lien de conversation (#8099), SOUS le texte comme iOS
-          (`BubbleLinkEmbed.swift`). */}
-      {bareBody || links === 'plain' ? null : <ConversationLinkCards text={message.content} trackingLinks={message.trackingLinks} />}
+      {/* La carte d'un lien — conversation (#8099) ou contenu (#19334) —, SOUS
+          le texte comme iOS (`BubbleLinkEmbed.swift`). */}
+      {bareBody || links === 'plain' ? null : <MessageLinkCards text={message.content} trackingLinks={message.trackingLinks} messageId={message.id} chosenLanguage={displayLanguage} />}
+      {/* Le sondage (#12639) : ses options SOUS la question, qui est le texte du message. */}
+      <PollSlot message={message} question={rendered} />
     </>
   );
 
@@ -522,7 +555,7 @@ export function Bubble({
               event.stopPropagation();
               onToggleSelect?.(message.id);
             }}
-            className="absolute grid place-items-center"
+            className="absolute z-[1] grid place-items-center"
             style={{ top: -2, [isMine ? 'left' : 'right']: -46, width: 44, minHeight: 44 }}
           >
             <span
@@ -606,6 +639,7 @@ export function Bubble({
                    mesuré 1,3:1 (revue-correction #5936). */
                 style={{ color: 'var(--color-meta)' }}
               >
+                {externalMark}
                 <time
                   className="text-time font-medium tabular-nums"
                   dateTime={new Date(message.createdAt).toISOString()}
@@ -627,14 +661,9 @@ export function Bubble({
         ) : (
           <div
             data-effects-surface
-            className="rounded-bubble px-3.5 py-2.5 transition-shadow duration-500"
-            style={{
-              ...bubbleSkin,
-              /* Mise en évidence temporaire après un saut de citation — un
-                 anneau plutôt qu'un fond, pour ne jamais menacer le contraste
-                 du texte qu'il entoure (#5566 défaut 10). */
-              boxShadow: highlighted ? '0 0 0 2.5px var(--accent)' : 'none',
-            }}
+            {...(highlighted ? { 'data-highlighted': '' } : {})}
+            className="relative rounded-bubble px-3.5 py-2.5"
+            style={bubbleSkin}
           >
             {/*
               LA BANDE DE REPRISE EST **DANS** LA BULLE, pas sous le fil —
@@ -657,50 +686,9 @@ export function Bubble({
               className={`flex items-start gap-2 ${showsIdentity ? 'pt-2' : 'pt-1'}`}
               style={{ color: isMine ? 'var(--color-meta-mine)' : 'var(--color-meta)' }}
             >
-              {showsIdentity ? (
-                <AuthorAvatar
-                  authorId={hereKeyOf(message.sender)}
-                  sender={message.sender}
-                  participant={{ id: message.senderId, name: message.sender?.displayName ?? '' }}
-                  initials={initialsOf(message.sender?.displayName ?? '')}
-                  color="var(--accent)"
-                  size={32}
-                  name={message.sender?.displayName ?? ''}
-                  /* L'IDENTITÉ MÈNE AU PROFIL (#7241). Le pseudo vit sous
-                     `sender.user.username`, JAMAIS à la racine du participant
-                     (`packages/shared/types/participant.ts:113`) — le socket le
-                     sert imbriqué, la liste REST à la racine, repliée par
-                     `withSenderAccount` (#7991). Absent (participant anonyme), l'avatar
-                     reste muet plutôt que d'ouvrir `/u/`. */
-                  {...(typeof message.sender?.user?.username === 'string' && message.sender.user.username !== ''
-                    ? { profileUsername: message.sender.user.username }
-                    : {})}
-                  {...(senderStoryRing === undefined ? {} : { storyRing: senderStoryRing })}
-                  /* LA PHOTO DE L'EXPÉDITEUR (#6975), par la MÊME loi que la
-                     rangée plate — les deux tenues du même message ne peuvent
-                     pas servir deux visages différents. */
-                  {...(senderPhoto === undefined ? {} : { src: senderPhoto })}
-                  /* L'horloge INJECTABLE de cette bulle (prop `now`) est celle
-                     que `usePresence` reçoit : la loi 1/3/5 se mesure sans
-                     dépendre de l'horloge réelle (revue #5935). */
-                  presence={senderPresence}
-                />
-              ) : null}
+              {showsIdentity ? <BubbleSenderAvatar message={message} photo={senderPhoto} presence={senderPresence} storyRing={senderStoryRing} /> : null}
               <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                {showsIdentity ? (
-                  /* LE NOM MÈNE OÙ L'AVATAR MÈNE (#7241) — même loi
-                     (`identityTarget`), jamais une seconde décision. Sans
-                     pseudo, `PersonName` rend exactement le `<span>` qu'il
-                     remplace. */
-                  <PersonName
-                    name={message.sender?.displayName ?? ''}
-                    username={message.sender?.user?.username}
-                    participantId={message.senderId}
-                    {...(senderStoryRing === undefined ? {} : { storyRing: senderStoryRing })}
-                    className="text-title font-semibold"
-                    style={{ color: 'var(--color-ios-ink)' }}
-                  />
-                ) : null}
+                {showsIdentity ? <BubbleSenderName message={message} storyRing={senderStoryRing} /> : null}
                 <div className="flex items-center gap-1">
                   {/* PrismPastille/Flags N'APPARAISSENT QUE quand la loi du pied
                       l'autorise (D-23, critère c) — la bulle IGNORAIT cette loi
@@ -716,24 +704,25 @@ export function Bubble({
                           drapeaux, eux, ne sont qu'un contrôle. */}
                       {/* LES DRAPEAUX DISENT DÉJÀ LA TRADUCTION (#7599, miroir iOS #7603) —
                           la pastille 🌐 ne se pose que s'il n'y a aucun drapeau. */}
-                      {onPickLanguage === undefined || footerLanguages.length === 0 ? (
+                      {footerPick === undefined || footerLanguages.length === 0 ? (
                         <PrismPastille
                     language={currentInterfaceLanguage()}
                     subject="message"
                           servedLanguage={naturalServedLanguage}
                           originalLanguage={message.originalLanguage}
                           active={activeLanguage}
-                          {...(onPickLanguage === undefined
+                          {...(footerPick === undefined
                             ? {}
-                            : { onToggle: () => onPickLanguage(message.originalLanguage) })}
+                            : { onToggle: () => footerPick(message.originalLanguage) })}
                         />
                       ) : null}
-                      {onPickLanguage === undefined ? null : (
-                        <Flags languages={footerLanguages} active={activeLanguage} onPick={onPickLanguage} />
+                      {footerPick === undefined ? null : (
+                        <Flags languages={footerLanguages} active={activeLanguage} onPick={footerPick} />
                       )}
                     </>
                   ) : null}
                   <span className="flex-1" />
+                  {externalMark}
                   <time
                     className="text-time font-medium tabular-nums"
                     dateTime={new Date(message.createdAt).toISOString()}
@@ -776,6 +765,7 @@ export function Bubble({
                   glyph={glyph}
                   count={count}
                   mine={mine}
+                  fresh={freshReactions.has(glyph)}
                   {...(onReact === undefined ? {} : { onToggle: () => onReact(glyph), reactorsFor: message.id })}
                 />
               );
@@ -786,3 +776,57 @@ export function Bubble({
     </div>
   );
 }
+
+type SenderIdentityProps = {
+  readonly message: Message;
+  readonly storyRing: AuthorStoryRing | undefined;
+};
+
+/** L'AVATAR DE LA SUITE — celui de la bulle de queue, et du tombstone qui la remplace (#24664). */
+function BubbleSenderAvatar({ message, storyRing, photo, presence }: SenderIdentityProps & { readonly photo: string | undefined; readonly presence: ReturnType<typeof usePresence> }) {
+  return (
+    <AuthorAvatar
+      authorId={hereKeyOf(message.sender)}
+      sender={message.sender}
+      participant={{ id: message.senderId, name: message.sender?.displayName ?? '' }}
+      initials={initialsOf(message.sender?.displayName ?? '')}
+      color="var(--accent)"
+      size={32}
+      name={message.sender?.displayName ?? ''}
+      /* L'IDENTITÉ MÈNE AU PROFIL (#7241). Le pseudo vit sous
+         `sender.user.username`, JAMAIS à la racine du participant
+         (`packages/shared/types/participant.ts:113`) — le socket le
+         sert imbriqué, la liste REST à la racine, repliée par
+         `withSenderAccount` (#7991). Absent (participant anonyme), l'avatar
+         reste muet plutôt que d'ouvrir `/u/`. */
+      {...(typeof message.sender?.user?.username === 'string' && message.sender.user.username !== ''
+        ? { profileUsername: message.sender.user.username }
+        : {})}
+      {...(storyRing === undefined ? {} : { storyRing })}
+      /* LA PHOTO DE L'EXPÉDITEUR (#6975), par la MÊME loi que la
+         rangée plate — les deux tenues du même message ne peuvent
+         pas servir deux visages différents. */
+      {...(photo === undefined ? {} : { src: photo })}
+      /* L'horloge INJECTABLE de cette bulle (prop `now`) est celle
+         que `usePresence` reçoit : la loi 1/3/5 se mesure sans
+         dépendre de l'horloge réelle (revue #5935). */
+      presence={presence}
+    />
+  );
+}
+
+/** LE NOM MÈNE OÙ L'AVATAR MÈNE (#7241) — même loi (`identityTarget`), jamais une
+ * seconde décision. Sans pseudo, `PersonName` rend exactement le `<span>` qu'il remplace. */
+function BubbleSenderName({ message, storyRing }: SenderIdentityProps) {
+  return (
+    <PersonName
+      name={message.sender?.displayName ?? ''}
+      username={message.sender?.user?.username}
+      participantId={message.senderId}
+      {...(storyRing === undefined ? {} : { storyRing })}
+      className="text-title font-semibold"
+      style={{ color: 'var(--color-ios-ink)' }}
+    />
+  );
+}
+

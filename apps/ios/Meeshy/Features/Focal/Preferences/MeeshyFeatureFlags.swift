@@ -10,9 +10,8 @@ import Foundation
 /// (clé `meeshy.flag.reading_modes` — SI POSÉE EXPLICITEMENT), déjà couvert
 /// par `LentilleFlagGateTests`.
 ///
-/// **Sortie de bêta (2026-09-14, #6482).** Les modes de lecture ont vécu
-/// derrière la préférence « Activer les bêta » (I-075, du 2026-08-16 au
-/// 2026-09-13) ; ils sont désormais actifs par défaut, avec leur interrupteur
+/// **Sortie de bêta (#6482).** Les modes de lecture ont vécu
+/// derrière la préférence « Activer les bêta » (I-075); ils sont désormais actifs par défaut, avec leur interrupteur
 /// dans les Réglages. Voir la docstring de `LentilleFeatureFlag` pour la
 /// cascade.
 ///
@@ -76,34 +75,6 @@ nonisolated enum MeeshyFeatureFlags {
         case "1": return true
         case "0": return false
         default: return defaults.bool(forKey: agentGrammarUserDefaultsKey)
-        }
-    }
-
-    // MARK: - `circle_person_settings` (jalon 2 des cercles, #13938)
-
-    /// Les réglages par personne d'un lien — écoute, talkie, Bring, position — n'existent côté
-    /// serveur qu'au jalon 2 (`PUT /relations/:userId/settings`, #14229). Tant qu'il n'est pas livré, la
-    /// fiche d'un lien les MONTRE désactivés et DIT pourquoi : ni cachés (l'utilisateur chercherait
-    /// où ils sont), ni simulés (un interrupteur sans effet est un mensonge).
-    ///
-    /// Drapeau PROPRE, FERMÉ par défaut. Même patron de résolution que `isAgentGrammarEnabled` :
-    /// `ProcessInfo` prime sur `UserDefaults`.
-    private static let personSettingsUserDefaultsKey = "meeshy.flag.circle_person_settings"
-    private static let personSettingsEnvironmentKey = "MEESHY_FLAG_CIRCLE_PERSON_SETTINGS"
-
-    static var areCirclePersonSettingsEnabled: Bool {
-        arePersonSettingsEnabled(defaults: .standard, environment: ProcessInfo.processInfo.environment)
-    }
-
-    /// Variante injectable — jamais `.standard` dans un test.
-    static func arePersonSettingsEnabled(
-        defaults: UserDefaults,
-        environment: [String: String]
-    ) -> Bool {
-        switch environment[personSettingsEnvironmentKey] {
-        case "1": return true
-        case "0": return false
-        default: return defaults.bool(forKey: personSettingsUserDefaultsKey)
         }
     }
 }

@@ -7,6 +7,7 @@
  */
 
 import { describe, it, expect } from '@jest/globals';
+import { NOTIFICATION_PREFERENCE_DEFAULTS } from '@meeshy/shared/types/preferences';
 import {
   USER_PREFERENCES_DEFAULTS,
   VALID_FONTS,
@@ -138,6 +139,11 @@ describe('NOTIFICATION_PREFERENCES_DEFAULTS', () => {
     expect(NOTIFICATION_PREFERENCES_DEFAULTS.pushEnabled).toBe(true);
     expect(NOTIFICATION_PREFERENCES_DEFAULTS.emailEnabled).toBe(true);
     expect(NOTIFICATION_PREFERENCES_DEFAULTS.soundEnabled).toBe(true);
+  });
+
+  it('reçoit la messagerie d’appel manqué par défaut, comme la loi partagée (#21180)', () => {
+    expect(NOTIFICATION_PREFERENCES_DEFAULTS.voicemailEnabled).toBe(NOTIFICATION_PREFERENCE_DEFAULTS.voicemailEnabled);
+    expect(NOTIFICATION_PREFERENCES_DEFAULTS.voicemailEnabled).toBe(true);
   });
 
   it('has DND disabled by default with null times', () => {

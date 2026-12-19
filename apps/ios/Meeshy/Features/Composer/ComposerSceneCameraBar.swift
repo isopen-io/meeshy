@@ -19,7 +19,7 @@ import MeeshyUI
 /// **« Quitter » à GAUCHE, « ✓ Valider » à DROITE, le chrono au centre ; sous
 /// l'en-tête UNE capsule centrée Flash · Retardateur · Objectif · ⋯, et sous
 /// elle — flash allumé, 2 s après la dernière interaction — le curseur de son
-/// intensité ; en filmant, la barre en cases du maximum du format et le chrono
+/// intensité ; en filmant, la barre du maximum du format — une ligne, découpée à partir de deux prises — et le chrono
 /// seul** (vues A8–A9, #17109 — la disposition est la loi `ComposerCaptureTopRow`).
 struct ComposerSceneCameraBar: View {
 
@@ -49,8 +49,13 @@ struct ComposerSceneCameraBar: View {
     /// La durée maximale d'une prise pour le format (A9) ; `nil` ⇒ la bande
     /// proportionnelle des segments, sans cases.
     var recordingBudget: TimeInterval?
+    /// **Le doigt tient déjà** (#17268) : la barre paraît dès la tenue, avant
+    /// que la session écrive.
+    var holding = false
     var flashIntensity: Double = ComposerFlashIntensity.defaultLevel
     var onFlashIntensity: (Double) -> Void = { _ in }
+    /// L'objectif qui vise : la jauge du flash ne sert que l'avant (#17463).
+    var cameraPosition: AVCaptureDevice.Position = .back
     /// Une bascule d'objectif est en cours, ou la prise précédente se
     /// finalise : le bouton se tait (#9464, #9351).
     var flipping = false
@@ -79,18 +84,23 @@ struct ComposerSceneCameraBar: View {
         /// L'objectif bascule — la barre des zooms morphe (#9753).
         var switchingCamera = false
         var flashIntensity: Double = ComposerFlashIntensity.defaultLevel
+        var cameraPosition: AVCaptureDevice.Position = .back
     }
 
     /// **Reduce Motion coupe le battement, jamais le témoin** : le point rouge
     /// PLEIN dit déjà « ça enregistre ».
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
+    @Environment(\.captureCountsDown) private var countsDown
+    @Environment(\.captureExit) private var captureExit
 
     @AppStorage(ComposerCaptureGrid.storageKey) private var gridEnabled = false
     @AppStorage(ComposerCaptureSelfTimerDelay.storageKey) private var selfTimerDelay = 0
     @State private var recordingBlink: Double = 1
     /// Le curseur du flash paraît à l'interaction et s'efface 2 s après (#9753).
     @State private var sliderTimer = ComposerFlashSliderTimer()
+    /// Le centre du bouton flash dans la barre : la jauge se pose dessous (#17463).
+    @State private var flashMidX: CGFloat = .nan
 
     private var row: ComposerCaptureTopRow.Input {
         ComposerCaptureTopRow.Input(stage: stage, editing: editing, pendingSegments: segments.count,
@@ -102,22 +112,32 @@ struct ComposerSceneCameraBar: View {
     private var capsuleItems: [ComposerCaptureTopItem] { ComposerCaptureTopRow.capsule(row) }
 
     private var showsFlashSlider: Bool {
-        capsuleItems.contains(.flash) && ComposerFlashIntensity.showsSlider(flash: flashMode) && sliderTimer.visible
+        capsuleItems.contains(.flash) && ComposerFlashIntensity.showsSlider(flash: flashMode, position: cameraPosition)
+            && sliderTimer.visible
     }
 
-    /// La barre en cases (A9) : dès qu'une vidéo se prend, sous un maximum connu.
+    /// La prise est-elle à l'écran ? Dès la tenue (#17268).
+    private var capturing: Bool {
+        ComposerCaptureProgressDisplay.isCapturing(stage: stage, holding: holding)
+    }
+
+    /// La barre du maximum (A9) : dès que la prise commence, sous un maximum connu.
     private var showsBudgetBar: Bool {
-        !editing && recordingBudget != nil && (stage == .recording || !segments.isEmpty)
+        ComposerCaptureProgressDisplay.showsBudgetBar(editing: editing, budget: recordingBudget,
+                                                      capturing: capturing, segmentCount: segments.count)
+    }
+
+    /// Une capsule par segment, à sa part du maximum, puis la prise en cours (#17268).
+    private var budgetSpans: [ComposerCaptureBarSpan] {
+        ComposerCaptureProgressDisplay.spans(segments: segments.map(\.duration),
+                                             live: ComposerCaptureProgressDisplay.liveDuration(liveDuration, stage: stage),
+                                             capturing: capturing, budget: recordingBudget)
     }
 
     var body: some View {
         VStack(spacing: 0) {
-            if showsBudgetBar {
-                budgetBar
-            } else if !segments.isEmpty, !editing {
-                segmentBar
-            }
-            topControls
+            if showsProgressRow { progressRow }
+            if ComposerCaptureTopRow.showsHeader(row) { topControls }
             if !capsuleItems.isEmpty {
                 controlCapsule
                     .padding(.top, MeeshySpacing.sm)
@@ -126,17 +146,21 @@ struct ComposerSceneCameraBar: View {
             if showsFlashSlider {
                 ComposerFlashIntensitySlider(level: flashIntensity, onChange: onFlashIntensity,
                                              onInteraction: { sliderTimer.hold($0) })
+                    .padding(.leading, ComposerFlashIntensity.sliderLeading(flashMidX: flashMidX,
+                                                                            sliderWidth: MeeshyControlSize.tapTarget))
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.top, MeeshySpacing.sm)
                     .transition(.opacity)
             }
         }
+        .coordinateSpace(name: Self.barSpace)
         .padding(.horizontal, MeeshySpacing.mdPlus)
         .padding(.top, MeeshySpacing.md)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: showsFlashSlider)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: trailingItems)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: capsuleItems)
         .adaptiveOnChange(of: flashMode) { _, mode in
-            guard ComposerFlashIntensity.showsSlider(flash: mode) else { return sliderTimer.hide() }
+            guard ComposerFlashIntensity.showsSlider(flash: mode, position: cameraPosition) else { return sliderTimer.hide() }
             sliderTimer.touch()
         }
         .task(id: sliderTimer.generation) { @MainActor in
@@ -146,22 +170,32 @@ struct ComposerSceneCameraBar: View {
         }
     }
 
+    private var showsSegmentBar: Bool { !segments.isEmpty && !editing }
+
+    private var showsProgressRow: Bool {
+        ComposerCaptureTopRow.showsChrono(row) || showsBudgetBar || showsSegmentBar
+    }
+
+    /// **Le chrono et le nombre de segments, juste à GAUCHE de la barre** (#17469,
+    /// porteur) : une seule ligne porte la prise, l'en-tête ne la porte plus.
+    private var progressRow: some View {
+        HStack(spacing: MeeshySpacing.sm) {
+            if ComposerCaptureTopRow.showsChrono(row) { chronoChip }
+            progressBar
+        }
+        .padding(.bottom, MeeshySpacing.xs)
+    }
+
     // MARK: - En tête de la carte
 
     /// **L'en-tête, disposé par sa loi** (A8, #17109) : « Quitter » à gauche,
-    /// « ✓ Valider » à droite, le chrono au centre dès qu'une vidéo se prend.
-    /// En filmant, l'en-tête se retire (`showsHeader`, A9) : le chrono reste
-    /// seul, centré, et la prise se clôt au déclencheur rouge.
+    /// « ✓ Valider » à droite. En filmant, il se retire (`showsHeader`, A9) et
+    /// la prise se clôt au déclencheur rouge.
     private var topControls: some View {
-        ZStack {
-            if ComposerCaptureTopRow.showsHeader(row) {
-                HStack(spacing: ComposerCaptureTopRow.spacing) {
-                    ForEach(ComposerCaptureTopRow.leading(row), id: \.self) { control($0) }
-                    Spacer(minLength: 0)
-                    ForEach(trailingItems, id: \.self) { control($0) }
-                }
-            }
-            if ComposerCaptureTopRow.showsChrono(row) { chronoChip }
+        HStack(spacing: ComposerCaptureTopRow.spacing) {
+            ForEach(ComposerCaptureTopRow.leading(row), id: \.self) { control($0) }
+            Spacer(minLength: 0)
+            ForEach(trailingItems, id: \.self) { control($0) }
         }
         .frame(minHeight: MeeshyControlSize.tapTarget)
     }
@@ -181,7 +215,7 @@ struct ComposerSceneCameraBar: View {
         switch item {
         case .close:
             textControl(editing ? ComposerCaptureCopy.cancelEdit : ComposerCameraCopy.quit,
-                        spoken: editing ? ComposerCaptureCopy.cancelEdit : ComposerSceneCameraCopy.disarmLabel,
+                        spoken: editing ? ComposerCaptureCopy.cancelEdit : ComposerSceneCameraCopy.disarmLabel(captureExit),
                         action: onDisarm)
         case .chrono:
             chronoChip
@@ -203,6 +237,8 @@ struct ComposerSceneCameraBar: View {
             capsuleControl(symbol: "arrow.triangle.2.circlepath.camera", label: ComposerSceneCameraCopy.flipLabel,
                            tint: .white, action: onFlipCamera)
                 .disabled(flipping)
+                // La recette #9778 touche la bascule par cet identifiant, pas par son libellé traduit.
+                .accessibilityIdentifier("composer.camera.flip")
         case .save:
             if let onSave { saveButton(onSave) }
         case .done:
@@ -210,13 +246,17 @@ struct ComposerSceneCameraBar: View {
         }
     }
 
-    /// **Le flash.** Le toucher change son mode et, allumé, fait paraître le
-    /// curseur d'intensité SOUS lui (#9566) pour 2 s (#9753).
+    nonisolated private static let barSpace = "composer.camera.bar"
+
+    /// **Le flash.** Le toucher change son mode ; allumé, l'éclair joue DANS
+    /// l'icône (#17463) et, caméra avant, la jauge paraît SOUS lui pour 2 s (#9566, #9753).
     private var flashCluster: some View {
         capsuleControl(symbol: ComposerCameraFlash.symbol(for: flashMode),
                        label: ComposerCameraFlash.label(for: flashMode),
                        tint: flashMode == .off ? .white.opacity(0.75) : .yellow,
                        action: onCycleFlash)
+            .overlay { ComposerFlashIconStrike(flash: flashMode, recording: stage == .recording) }
+            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(Self.barSpace)).midX } action: { flashMidX = $0 }
     }
 
     /// **Le retardateur, d'un toucher** (A8) : désactivé → 3 s → 10 s →
@@ -225,7 +265,6 @@ struct ComposerSceneCameraBar: View {
         let delai = ComposerCaptureSelfTimerDelay(stored: selfTimerDelay)
         return Button {
             selfTimerDelay = delai.next.rawValue
-            HapticFeedback.light()
         } label: {
             ZStack(alignment: .topTrailing) {
                 capsuleGlyph(symbol: "timer", tint: delai == .off ? .white.opacity(0.75) : .yellow)
@@ -249,7 +288,6 @@ struct ComposerSceneCameraBar: View {
     /// bouton plein de l'en-tête. Il pose les segments, ou rend la scène.
     private var validateButton: some View {
         Button {
-            HapticFeedback.light()
             onValidateSegments()
         } label: {
             Image(systemName: "checkmark")
@@ -269,7 +307,6 @@ struct ComposerSceneCameraBar: View {
     private func textControl(_ title: String, spoken: String, action: @escaping () -> Void) -> some View {
         Button {
             action()
-            HapticFeedback.light()
         } label: {
             Text(title)
                 .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .semibold))
@@ -291,7 +328,6 @@ struct ComposerSceneCameraBar: View {
                                 action: @escaping () -> Void) -> some View {
         Button {
             action()
-            HapticFeedback.light()
         } label: {
             capsuleGlyph(symbol: symbol, tint: tint)
         }
@@ -312,7 +348,6 @@ struct ComposerSceneCameraBar: View {
     /// Pendant le rendu il attend : un second toucher ne remet rien.
     private var doneButton: some View {
         Button {
-            HapticFeedback.light()
             onDone()
         } label: {
             Label(ComposerCaptureCopy.done, systemImage: "checkmark")
@@ -335,7 +370,6 @@ struct ComposerSceneCameraBar: View {
     /// Pendant « Terminé », elle attend.
     private func saveButton(_ action: @escaping () -> Void) -> some View {
         Button {
-            HapticFeedback.light()
             action()
         } label: {
             ZStack {
@@ -405,7 +439,6 @@ struct ComposerSceneCameraBar: View {
                               action: @escaping () -> Void) -> some View {
         Button {
             action()
-            HapticFeedback.light()
         } label: {
             glassGlyph(symbol: symbol, tint: tint)
         }
@@ -426,7 +459,19 @@ struct ComposerSceneCameraBar: View {
 
     // MARK: - La bande des segments (#4099, vue `4b`) et la puce du chrono (#9753)
 
-    /// La part de chaque segment, sous la rangée haute ; le dernier en rouge.
+    /// La barre de la ligne de progression : le maximum dès la prise, sinon les segments.
+    @ViewBuilder
+    private var progressBar: some View {
+        if showsBudgetBar {
+            budgetBar
+        } else if showsSegmentBar {
+            segmentBar
+        } else {
+            Spacer(minLength: 0)
+        }
+    }
+
+    /// La part de chaque segment ; le dernier en rouge.
     private var segmentBar: some View {
         GeometryReader { geo in
             HStack(spacing: MeeshySpacing.xxs) {
@@ -440,37 +485,48 @@ struct ComposerSceneCameraBar: View {
             }
         }
         .frame(height: 3)
-        .padding(.top, MeeshySpacing.smPlus)
         .accessibilityHidden(true)
     }
 
-    /// **La barre en cases** (A9) : le maximum du format découpé en cases
-    /// égales, remplies par la prise — segments clos et prise en cours.
+    /// **La barre du maximum** (A9, #17268, #17433) : UNE piste continue du
+    /// maximum du format ; la prise en cours, en rouge, grandit dessus. Elle ne
+    /// se découpe qu'à partir de deux prises — une capsule par prise, placée à sa
+    /// part du maximum, séparée de la suivante par l'écart que la loi donne.
     private var budgetBar: some View {
-        HStack(spacing: MeeshySpacing.xs) {
-            ForEach(Array(ComposerCaptureRecordingBudget.slotFills(elapsed: elapsed, budget: recordingBudget)
-                .enumerated()), id: \.offset) { _, remplissage in
-                GeometryReader { case_ in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(Color.white.opacity(0.3))
-                        Capsule().fill(Color.white)
-                            .frame(width: case_.size.width * remplissage)
-                    }
+        let ecart = CGFloat(ComposerCaptureProgressDisplay.gap(budgetSpans))
+        return ZStack(alignment: .leading) {
+            Capsule().fill(Color.white.opacity(0.3))
+            GeometryReader { piste in
+                ForEach(Array(budgetSpans.enumerated()), id: \.offset) { _, part in
+                    Capsule()
+                        .fill(part.live ? liveSpanColor : Color.white)
+                        .frame(width: max(Self.minimumSpanWidth, piste.size.width * part.length - ecart),
+                               height: piste.size.height)
+                        .offset(x: piste.size.width * part.start)
                 }
             }
         }
         .frame(height: 4)
-        .padding(.bottom, MeeshySpacing.sm)
-        .animation(reduceMotion ? nil : .linear(duration: 0.2), value: elapsed)
+        .animation(reduceMotion ? nil : .linear(duration: 0.2), value: budgetSpans)
         .accessibilityHidden(true)
     }
+
+    private static let minimumSpanWidth: CGFloat = 4
+
+    /// Le compte à rebours de la caméra du fil (#21184) : sur les dix dernières
+    /// secondes du maximum, le temps restant paraît et la prise passe à l'orange.
+    private var countdown: CaptureCountdown {
+        countsDown && stage == .recording ? .of(elapsed: elapsed, limit: recordingBudget) : .free
+    }
+
+    private var liveSpanColor: Color { countdown.isClosing ? MeeshyColors.warning : MeeshyColors.error }
 
     private var elapsed: TimeInterval {
         ComposerCaptureSegments.elapsed(segments: segments, live: liveDuration, recording: stage == .recording)
     }
 
-    /// **La puce du chrono et de l'indicateur de segment, à DROITE de (x)**
-    /// (#9753). **Le témoin d'enregistrement BAT** : un point rouge fixe ne
+    /// **La puce du chrono et de l'indicateur de segment, à GAUCHE de la barre**
+    /// (#9753, #17469). **Le témoin d'enregistrement BAT** : un point rouge fixe ne
     /// distingue pas « ça tourne » de « il y a des segments ».
     private var chronoChip: some View {
         let compte = ComposerCaptureTopRow.segmentCount(pending: segments.count, recording: stage == .recording)
@@ -490,6 +546,11 @@ struct ComposerSceneCameraBar: View {
             Text(ComposerCaptureTopRow.segmentBadge(compte))
                 .font(MeeshyFont.relative(MeeshyFont.captionSize, weight: .bold))
                 .foregroundStyle(.white.opacity(0.85))
+            if let remaining = countdown.remainingSeconds {
+                Text(ComposerRecordingTimer.remainingLabel(remaining))
+                    .font(MeeshyFont.relative(MeeshyFont.captionSize, weight: .bold, design: .monospaced))
+                    .foregroundStyle(MeeshyColors.warning)
+            }
         }
         .lineLimit(1)
         .minimumScaleFactor(0.7)
@@ -497,12 +558,34 @@ struct ComposerSceneCameraBar: View {
         .frame(height: 32)
         .adaptiveLiquidGlass(in: Capsule())
         .frame(minHeight: MeeshyControlSize.tapTarget)
-        // L'écran montre « 3 – » ; VoiceOver dit « 3 segments » (#10310), puis
+        // L'écran montre « 3 » ; VoiceOver dit « 3 segments » (#10310), puis
         // la minuterie EN MOTS — il lirait « 0:12 » comme une heure.
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(ComposerSceneCameraCopy.segmentCount(compte))
-        .accessibilityValue(MediaFormat.duration(elapsed, style: .spoken))
+        .accessibilityValue(chronoSpokenValue)
         .accessibilityAddTraits(.updatesFrequently)
+        .adaptiveOnChange(of: countdown.isClosing) { _, closing in
+            if closing { HapticFeedback.light() }
+        }
+    }
+
+    private var chronoSpokenValue: String {
+        let spoken = MediaFormat.duration(elapsed, style: .spoken)
+        guard let remaining = countdown.remainingSeconds else { return spoken }
+        return spoken + ", " + ComposerRecordingTimer.remainingSpoken(remaining)
+    }
+}
+
+/// La capture compte-t-elle à rebours avant son maximum ? Posé par la caméra du
+/// fil seulement (#21184) : story, post et réel gardent leur barre sans changement.
+private struct CaptureCountsDownKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    var captureCountsDown: Bool {
+        get { self[CaptureCountsDownKey.self] }
+        set { self[CaptureCountsDownKey.self] = newValue }
     }
 }
 

@@ -4,8 +4,10 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
+import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
 import { resolveStoryActionRailPlan, type StoryActionRailInputs } from '@/lib/stories/action-rail';
 import { GLYPHS } from '@/components/glyphs';
+import { FEED_GLYPHS } from '@/components/glyphs-feed';
 import { THREAD_MENU_GLYPHS } from '@/components/glyphs-thread-menu';
 
 import { StoryActionRail, type StoryActionRailHandlers } from './story-action-rail';
@@ -80,12 +82,44 @@ describe('le rail rend la loi, et rien qu’elle', () => {
     expect(actions(host)).toEqual(['sound', 'react', 'reply', 'forward', 'repost', 'comments', 'translations']);
   });
 
+  test('« Composer » se pose au rail de la story d’autrui, juste après « Republier », avec le crayon de la visionneuse (#9953)', async () => {
+    const calls: string[] = [];
+    const host = await monter({ plan: resolveStoryActionRailPlan(inputs()), language: 'fr', handlers: { ...TOUS, compose: () => calls.push('compose') } });
+    const rendus = actions(host);
+    expect(rendus.indexOf('compose')).toBe(rendus.indexOf('repost') + 1);
+    const button = host.querySelector<HTMLButtonElement>('[data-story-action="compose"]');
+    expect(button?.getAttribute('aria-label')).toBe('Créer avec ce média');
+    expect(button?.querySelector('svg path')?.getAttribute('d')).toBe(/d="([^"]+)"/.exec(THREAD_MENU_GLYPHS.notePencil.body)?.[1]);
+    await act(async () => button?.click());
+    expect(calls).toEqual(['compose']);
+  });
+
+  test('chaque bouton du rail joue un retour haptique léger, comme iOS', async () => {
+    const cues: HapticCue[] = [];
+    const calls: string[] = [];
+    installHapticsDriver({ cue: (name) => (cues.push(name), true), pattern: () => true });
+    try {
+      const host = await monter({ plan: resolveStoryActionRailPlan(inputs()), language: 'fr', handlers: { ...TOUS, forward: () => calls.push('forward') } });
+      await act(async () => host.querySelector<HTMLButtonElement>('[data-story-action="forward"]')?.click());
+      expect(calls).toEqual(['forward']);
+      expect(cues).toEqual(['light']);
+    } finally {
+      installHapticsDriver(null);
+    }
+  });
+
   test('« Envoyer » et « Partager » ne portent pas le même dessin : sur MA story les deux sont là (#8884)', async () => {
     const host = await monter({ plan: resolveStoryActionRailPlan(inputs({ isOwnStory: true })), language: 'fr', handlers: TOUS });
     const drawing = (action: string): string => host.querySelector(`[data-story-action="${action}"] svg`)?.innerHTML ?? '';
     expect(drawing('forward')).not.toBe('');
     expect(drawing('share')).not.toBe('');
     expect(drawing('forward')).not.toBe(drawing('share'));
+  });
+
+  test('« Envoyer » du rail porte l’avion en papier, le même dessin qu’au menu ⋯ et qu’iOS', async () => {
+    const host = await monter({ plan: resolveStoryActionRailPlan(inputs()), language: 'fr', handlers: TOUS });
+    const trace = host.querySelector('[data-story-action="forward"] svg path')?.getAttribute('d');
+    expect(trace).toBe(/d="([^"]+)"/.exec(FEED_GLYPHS.paperPlaneTilt.body)?.[1]);
   });
 
   test('CONTRE-ÉPREUVE — un bouton dont la loi dit `false` n’est pas dans le DOM', async () => {

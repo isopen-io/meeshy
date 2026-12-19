@@ -35,6 +35,8 @@ data class SharedConversationRow(
 data class ProfileSharedConversationsState(
     val userId: String? = null,
     val rows: List<SharedConversationRow> = emptyList(),
+    /** Le serveur a répondu pour [userId] : seule une liste LUE peut dire « rien en commun ». */
+    val isLoaded: Boolean = false,
 )
 
 /**
@@ -78,7 +80,7 @@ class ProfileSharedConversationsViewModel @Inject constructor(
                 loadSucceeded = true
                 val readerId = session.currentUserId
                 val rows = result.data.map { it.toRow(readerId) }
-                _state.update { if (it.userId == userId) it.copy(rows = rows) else it }
+                _state.update { if (it.userId == userId) it.copy(rows = rows, isLoaded = true) else it }
             }
         }
     }
@@ -93,19 +95,35 @@ class ProfileSharedConversationsViewModel @Inject constructor(
 
 /** Ce que l'onglet peint, décidé hors de Compose (miroir des branches de `conversationsTab` iOS). */
 sealed interface ProfileConversationsView {
-    /** Aucune conversation : icône bulles (ou interdit), pilule Message si on peut écrire, puis le texte. */
-    data class Empty(val interactionsDisabled: Boolean, val showsMessagePill: Boolean) : ProfileConversationsView
+    /**
+     * Aucune conversation : icône bulles (ou interdit), pilule Message si on peut écrire, puis le texte — « Vous n'avez
+     * encore rien en commun » quand [isNothingInCommon] (#19414), la pilule restant la sortie.
+     */
+    data class Empty(
+        val interactionsDisabled: Boolean,
+        val showsMessagePill: Boolean,
+        val isNothingInCommon: Boolean = false,
+    ) : ProfileConversationsView
 
     /** Des conversations : le bouton Message pleine largeur en tête (estompé et inerte si désactivé), puis les rangées. */
     data class Listing(val interactionsDisabled: Boolean, val showsMessageButton: Boolean) : ProfileConversationsView
 
     companion object {
         /** [canMessage] : ni moi, ni un visiteur anonyme, ni une personne bloquée dont la fiche n'offre pas le message. */
-        fun of(hasRows: Boolean, interactionsDisabled: Boolean, canMessage: Boolean): ProfileConversationsView =
+        fun of(
+            hasRows: Boolean,
+            interactionsDisabled: Boolean,
+            canMessage: Boolean,
+            isNothingInCommon: Boolean = false,
+        ): ProfileConversationsView =
             if (hasRows) {
                 Listing(interactionsDisabled, showsMessageButton = canMessage)
             } else {
-                Empty(interactionsDisabled, showsMessagePill = canMessage && !interactionsDisabled)
+                Empty(
+                    interactionsDisabled,
+                    showsMessagePill = canMessage && !interactionsDisabled,
+                    isNothingInCommon = isNothingInCommon && !interactionsDisabled,
+                )
             }
     }
 }

@@ -12,14 +12,14 @@
         },
         {
           "catalog": "app",
-          "iosKey": "story.viewer.notFound.description",
-          "androidName": "stories_viewer_not_found_description",
+          "iosKey": "story.viewer.retry",
+          "androidName": "stories_viewer_retry",
           "status": "adopted"
         },
         {
           "catalog": "app",
-          "iosKey": "story.viewer.retry",
-          "androidName": "stories_viewer_retry",
+          "iosKey": "story.viewer.loading",
+          "androidName": "stories_viewer_loading",
           "status": "adopted"
         }
       ]

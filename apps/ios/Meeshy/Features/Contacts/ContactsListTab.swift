@@ -3,124 +3,282 @@ import Combine
 import MeeshySDK
 import MeeshyUI
 
+// MARK: - L'écran « Mes amis »
+
+/// « Mes amis » (V2 de la planche `docs/product/vues-complexes-vue-finale.md`), servi par
+/// `Route.contacts(.contacts)` pour les liens existants (#21587) — la vue Amis porte désormais ses amis
+/// dans sa section « Amis ». Les filleuls passent par le menu « Plus d'options ».
+struct MyFriendsScreen: View {
+    private var theme: ThemeManager { ThemeManager.shared }
+    @Environment(\.routerCommands) private var router
+    @State private var scrollRelay = ScrollOffsetRelay()
+    @State private var showsAffiliates = false
+    @StateObject private var contactsListVM = ContactsListViewModel()
+    @StateObject private var phonebookVM = PhonebookViewModel()
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ScrollOffsetReader(relay: scrollRelay) { offset in
+                CollapsibleHeader(
+                    title: PeopleTab.contacts.title,
+                    scrollOffset: offset,
+                    onBack: { router.pop() },
+                    titleColor: theme.textPrimary,
+                    backArrowColor: MeeshyColors.indigo500,
+                    backgroundColor: theme.backgroundPrimary,
+                    trailing: { moreMenu }
+                )
+            }
+            ContactsListTab(
+                viewModel: contactsListVM,
+                phonebookViewModel: phonebookVM,
+                onScrollOffsetChange: { scrollRelay.offset = $0 }
+            )
+        }
+        .background(theme.backgroundPrimary.ignoresSafeArea())
+        .navigationBarHidden(true)
+        .sheet(isPresented: $showsAffiliates) {
+            MyAffiliatesSheet()
+        }
+    }
+
+    private var moreMenu: some View {
+        Menu {
+            Button {
+                showsAffiliates = true
+            } label: {
+                Label(String(localized: "contacts.list.filter.affiliates", defaultValue: "Filleuls", bundle: .main), systemImage: "person.badge.shield.checkmark")
+            }
+            .accessibilityIdentifier("contacts.more.affiliates")
+        } label: {
+            MeeshyGlassButtonFace(systemImage: "ellipsis", size: .s40, glyphTint: MeeshyColors.indigo500)
+        }
+        .accessibilityLabel(String(localized: "friends.toolbar.more", defaultValue: "Plus d'options", bundle: .main))
+        .accessibilityIdentifier("contacts.more")
+    }
+}
+
+/// Les filleuls, en feuille : « Lui écrire » la referme avant d'ouvrir la conversation.
+private struct MyAffiliatesSheet: View {
+    @StateObject private var viewModel = AffiliatesViewModel()
+    @Environment(\.dismiss) private var dismiss
+    private var theme: ThemeManager { ThemeManager.shared }
+
+    var body: some View {
+        NavigationStack {
+            AffiliatesListView(viewModel: viewModel, onLeave: { dismiss() })
+                .background(theme.backgroundPrimary.ignoresSafeArea())
+                .navigationTitle(String(localized: "contacts.list.filter.affiliates", defaultValue: "Filleuls", bundle: .main))
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(String(localized: "common.close", defaultValue: "Fermer", bundle: .main)) { dismiss() }
+                    }
+                }
+        }
+        // La feuille recouvre les disques flottants : ses listes ne réservent rien (#22115).
+        .coversFloatingDiscs()
+    }
+}
+
+// MARK: - La liste « Mes amis »
+
+/// UNE liste en trois sections, dans l'ordre : « Sur Meeshy » (mes amis), « Carnet sur Meeshy »,
+/// « À inviter ». La recherche est en tête, le rail de sections dessous (planche, lois 1 à 15).
+///
+/// - Une section vide ne se dessine pas, et n'a pas de puce.
+/// - À partir de deux caractères, la recherche porte sur toute la vue : le rail sort, chaque section ne
+///   garde que ce qui répond. Effacer la recherche rend la puce qui était active.
+/// - Le carnet se synchronise depuis le bouton Carnet de la vue Amis ; ici, il se lit.
+/// - Chaque ami porte ses deux gestes (`FriendReachButtons`) : écrire, et la caméra.
 struct ContactsListTab: View {
     @ObservedObject var viewModel: ContactsListViewModel
-    /// Répertoire (carnet d'adresses synchronisé). Vit au niveau du hub pour
-    /// que la liste survive aux allers-retours entre filtres.
+    /// Le carnet synchronisé : ses contacts sur Meeshy et ceux à inviter.
     @ObservedObject var phonebookViewModel: PhonebookViewModel
-    /// Filleuls de l'affiliation.
-    @ObservedObject var affiliatesViewModel: AffiliatesViewModel
-    var isActive: Bool = true
     var onScrollOffsetChange: (CGFloat) -> Void = { _ in }
     @Environment(\.routerCommands) private var router
     @EnvironmentObject private var statusViewModel: StatusViewModel
     @Environment(\.colorScheme) private var colorScheme
+    @State private var renameTarget: FriendRequestUser?
+    @State private var renameText = ""
+    @State private var invitationTarget: PhonebookInvitation?
+    /// La puce gardée : « Tout » à chaque ouverture, gardée au retour d'un profil ou d'une conversation.
+    @State private var railSelection: MeeshySectionRailItem<MyFriendsSection> = .all
+    /// La conversation directe de chaque ami, lue une fois dans le cache : sa flamme, sans requête par ligne.
+    @StateObject private var flames = FriendFlameDirectory()
 
     var body: some View {
+        let sections = MyFriendsSections.resolve(
+            friends: viewModel.friends,
+            phonebook: phonebookViewModel.contacts,
+            query: viewModel.searchQuery
+        )
+        let isSearching = MyFriendsSections.isSearching(viewModel.searchQuery)
+        let rail = MeeshySectionRail(filled: sections.filled, requested: railSelection, isSearching: isSearching)
         VStack(spacing: 0) {
-            filterChips
-            content
+            searchField
+            if rail.showsRail {
+                ContactsSectionRail(
+                    rail: rail,
+                    label: String(localized: "contacts.rail.label", defaultValue: "Sections de mes amis", bundle: .main),
+                    identifier: "contacts.rail",
+                    title: { $0.title },
+                    count: { sections.count(of: $0) },
+                    key: { $0.rawValue },
+                    onSelect: { railSelection = $0 }
+                )
+            }
+            content(sections, rail: rail)
         }
         .task { await viewModel.loadFriends() }
+        .task { await phonebookViewModel.load() }
+        .task { await flames.load() }
+        .adaptiveOnChange(of: RailInputs(filled: sections.filled, isSearching: isSearching)) { _, inputs in
+            railSelection = MeeshySectionRail<MyFriendsSection>.kept(requested: railSelection, filled: inputs.filled, isSearching: inputs.isSearching)
+        }
+        .sheet(item: $invitationTarget) { invitation in
+            SMSComposerView(recipients: [invitation.phoneNumber], body: invitation.message)
+        }
+        .modifier(FriendRenameAlert(target: $renameTarget, text: $renameText) { friend, name in
+            Task { await rename(friend, to: name) }
+        })
     }
 
-    // MARK: - Filter Chips
-
-    private var filterChips: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: MeeshySpacing.sm) {
-                ForEach(ContactFilter.allCases, id: \.self) { filter in
-                    chipButton(filter)
-                }
-            }
-            .padding(.horizontal, MeeshySpacing.lg)
-            .padding(.vertical, MeeshySpacing.smPlus)
-        }
+    /// Ce dont dépend la puce gardée : les sections non vides et la recherche.
+    private struct RailInputs: Equatable {
+        let filled: [MyFriendsSection]
+        let isSearching: Bool
     }
 
-    private func chipButton(_ filter: ContactFilter) -> some View {
-        let isActive = viewModel.activeFilter == filter
-        let countSuffix: String = {
-            if filter == .phonebook {
-                let count = phonebookViewModel.contacts.count
-                return count > 0 ? " (\(count))" : ""
-            }
-            if filter == .affiliates {
-                let count = affiliatesViewModel.referrals.count
-                return count > 0 ? " (\(count))" : ""
-            }
-            guard filter == .all || filter == .online else { return "" }
-            let count = filter == .all ? viewModel.friends.count : viewModel.onlineCount
-            return count > 0 ? " (\(count))" : ""
-        }()
+    private func rename(_ friend: FriendRequestUser, to name: String) async {
+        await FriendRename.apply(friend, to: name, in: viewModel)
+    }
 
-        return ContactsFilterChip(title: "\(filter.title)\(countSuffix)", isSelected: isActive) {
-            viewModel.setFilter(filter)
-        }
-        .accessibilityLabel(String(format: String(localized: "contacts.list.filter-a11y", defaultValue: "Filtre : %@%@", bundle: .main), filter.title, countSuffix))
+    private func beginRename(_ friend: FriendRequestUser) {
+        renameText = friend.shownName
+        renameTarget = friend
+    }
+
+    private var searchField: some View {
+        ContactsSearchField(
+            placeholder: String(localized: "contacts.list.search-placeholder", defaultValue: "Rechercher un contact", bundle: .main),
+            query: $viewModel.searchQuery
+        )
+        .padding(.horizontal, MeeshySpacing.lg)
+        .padding(.top, MeeshySpacing.xs)
+        .padding(.bottom, MeeshySpacing.xs)
+        .accessibilityIdentifier("contacts.search")
     }
 
     // MARK: - Content
 
     @ViewBuilder
-    private var content: some View {
-        if viewModel.activeFilter == .phonebook {
-            PhonebookListView(
-                viewModel: phonebookViewModel,
-                isActive: isActive,
-                onScrollOffsetChange: onScrollOffsetChange
-            )
-        } else if viewModel.activeFilter == .affiliates {
-            AffiliatesListView(
-                viewModel: affiliatesViewModel,
-                isActive: isActive,
-                onScrollOffsetChange: onScrollOffsetChange
-            )
-        } else if viewModel.loadState == .loading && viewModel.friends.isEmpty {
+    private func content(_ sections: MyFriendsSections, rail: MeeshySectionRail<MyFriendsSection>) -> some View {
+        if viewModel.loadState == .loading && viewModel.friends.isEmpty && sections.isEmpty {
             ContactsSkeletonList()
+        } else if sections.isEmpty {
+            emptyState
         } else {
-            friendsList(viewModel.filteredFriends)   // filtré UNE fois par rendu
-        }
-    }
-
-    @ViewBuilder
-    private func friendsList(_ friends: [FriendRequestUser]) -> some View {
-        if friends.isEmpty { emptyState } else { searchableList(friends) }
-    }
-
-    // MARK: - Searchable List
-
-    private func searchableList(_ friends: [FriendRequestUser]) -> some View {
-        VStack(spacing: 0) {
-            ContactsSearchField(
-                placeholder: String(localized: "contacts.list.search-placeholder", defaultValue: "Rechercher un contact", bundle: .main),
-                query: $viewModel.searchQuery
-            )
-            .padding(.horizontal, MeeshySpacing.lg)
-            .padding(.bottom, MeeshySpacing.xs)
-
             ScrollView(.vertical, showsIndicators: false) {
                 ContactsScrollSentinel()
-                LazyVStack(spacing: 0) {
-                    ForEach(friends, id: \.id) { friend in
-                        LivePresence { ContactRow(
-                            user: friend,
-                            moodEmoji: statusViewModel.statusForUser(userId: friend.id)?.moodEmoji,
-                            presence: PresenceManager.shared.resolvedState(userId: friend.id, isOnline: friend.isOnline, lastActiveAt: friend.lastActiveAt),
-                            isDark: colorScheme == .dark,
-                            onOpen: { router.openProfileSheet(ProfileSheetUser(username: friend.username)) },
-                            onMoodTap: statusViewModel.moodTapHandler(for: friend.id)
-                        )
-                        .equatable() }
-                        .countsImpression(of: statusViewModel.statusForUser(userId: friend.id)?.id) {
-                            statusViewModel.trackImpression($0)
-                        }
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    if rail.shows(.onMeeshy) {
+                        header(.onMeeshy, count: sections.count(of: .onMeeshy))
+                        friendRows(sections.friends)
+                    }
+                    if rail.shows(.phonebookOnMeeshy) {
+                        header(.phonebookOnMeeshy, count: sections.count(of: .phonebookOnMeeshy))
+                        phonebookRows(sections.phonebookOnMeeshy)
+                    }
+                    if rail.shows(.toInvite) {
+                        header(.toInvite, count: sections.count(of: .toInvite))
+                        phonebookRows(sections.toInvite)
                     }
                 }
                 .padding(.top, MeeshySpacing.xs)
+                .padding(.bottom, MeeshySpacing.xl)
             }
-            .reportsContactsScroll(active: isActive, onChange: onScrollOffsetChange)
-            .refreshable { await viewModel.loadFriends(forceNetwork: true) }
+            .reportsContactsScroll(active: true, onChange: onScrollOffsetChange)
+            .scrollDismissesKeyboard(.interactively)
+            .refreshable { await refresh() }
+        }
+    }
+
+    private func refresh() async {
+        async let friends: Void = viewModel.loadFriends(forceNetwork: true)
+        async let phonebook: Void = phonebookViewModel.load(forceNetwork: true)
+        _ = await (friends, phonebook)
+        await flames.load()
+    }
+
+    private func header(_ section: MyFriendsSection, count: Int) -> some View {
+        MeeshySectionHeader(title: section.title, count: count)
+            .padding(.horizontal, MeeshySpacing.xl)
+            .padding(.top, MeeshySpacing.md)
+            .padding(.bottom, MeeshySpacing.xs)
+            .accessibilityIdentifier("contacts.section.\(section.rawValue)")
+    }
+
+    private func friendRows(_ friends: [FriendRequestUser]) -> some View {
+        ForEach(friends, id: \.id) { friend in
+            LiveFriendRow(
+                friend: friend,
+                flameDays: FriendRowFlame.days(flames.snapshot(for: friend.id)),
+                isDark: colorScheme == .dark,
+                onOpen: { router.openProfileSheet(ProfileSheetUser(username: friend.username)) },
+                onRename: { beginRename(friend) },
+                onReach: { reach(friend, opening: $0) }
+            )
+            .countsImpression(of: statusViewModel.statusForUser(userId: friend.id)?.id) {
+                statusViewModel.trackImpression($0)
+            }
+        }
+    }
+
+    /// Les lignes du carnet : « Lui écrire » pour un compte Meeshy, « Inviter » par SMS sinon.
+    private func phonebookRows(_ contacts: [DirectoryContact]) -> some View {
+        ForEach(contacts) { contact in
+            LivePresence { DirectoryPersonRow(
+                name: contact.resolvedName,
+                subtitle: contact.subtitle,
+                avatarURL: contact.matchedUser?.avatar,
+                presence: contact.matchedUser.map { PresenceManager.shared.resolvedState(userId: $0.id, isOnline: $0.isOnline, lastActiveAt: $0.lastActiveAt) },
+                ring: contact.matchedUser?.avatarRing,
+                action: contact.isOnMeeshy ? .write : .invite,
+                accessibilityDetail: contact.isOnMeeshy
+                    ? String(localized: "contacts.phonebook.on-meeshy", defaultValue: "sur Meeshy", bundle: .main)
+                    : String(localized: "contacts.phonebook.not-on-meeshy", defaultValue: "pas encore sur Meeshy", bundle: .main),
+                isDark: colorScheme == .dark,
+                onAction: { contact.isOnMeeshy ? write(to: contact) : invite(contact) }
+            )
+            .equatable() }
+        }
+    }
+
+    private func write(to contact: DirectoryContact) {
+        Task {
+            guard let conversation = await phonebookViewModel.startConversation(with: contact) else { return }
+            HapticFeedback.success()
+            router.navigateToConversation(conversation)
+        }
+    }
+
+    /// Écrire à un ami, ou lui envoyer une photo : la conversation directe s'ouvre (ou se crée), puis la
+    /// porte demandée de son composeur.
+    private func reach(_ friend: FriendRequestUser, opening door: ConversationComposerDoor?) {
+        Task {
+            guard let conversation = await phonebookViewModel.startConversation(withUserId: friend.id) else { return }
+            HapticFeedback.success()
+            router.navigateToConversation(conversation, opening: door)
+        }
+    }
+
+    private func invite(_ contact: DirectoryContact) {
+        // Les mêmes gardes et le même texte que le carnet : le SMS porte le lien de parrainage.
+        guard let draft = PhonebookInvitation.prepare(for: contact) else { return }
+        Task {
+            let message = await phonebookViewModel.invitationMessage(for: contact)
+            invitationTarget = PhonebookInvitation(phoneNumber: draft.phoneNumber, message: message)
         }
     }
 
@@ -137,86 +295,241 @@ struct ContactsListTab: View {
     }
 }
 
-// MARK: - Contact Row
+// MARK: - La ligne d'un ami
 
-/// Cellule feuille : `==` sur ses seules entrées de VALEUR (closures exclues) —
-/// une ligne ne se réévalue que si la personne, son humeur, sa présence ou le
-/// thème change, plus à chaque publication de `StatusViewModel`.
-private struct ContactRow: View, Equatable {
+/// La ligne d'un ami — dans « Mes amis » et dans la section Amis de la vue Amis (vue Amis v2, #22468). L'avatar entier
+/// du kit (anneau, humeur, présence, pastille de cercle) ; la batterie pendant un épisode, en haut à gauche ; ce qu'il
+/// écoute, en orbite autour de l'avatar ; la flamme d'amitié à côté du nom tant qu'elle court ; sous le `@pseudo`, la
+/// ligne de détail. Un élément ne paraît que si sa donnée est servie ; « En ligne » ne s'écrit plus, le point vert le
+/// dit et VoiceOver le lit. Toucher l'identité ouvre le profil ; à droite, les deux gestes de `FriendReachButtons`.
+/// Un appui long ouvre son aperçu et le menu de ce qu'on peut faire avec lui (`FriendPreviewMenu`, B1–B2) ; « Renommer »
+/// y est offert si l'hôte le sait faire.
+///
+/// Cellule feuille : `==` sur ses seules entrées de VALEUR (closures exclues) — une ligne ne se réévalue que si la
+/// personne, son humeur, sa présence, son cercle, sa flamme, ce qu'elle vit ou le thème change, plus à chaque
+/// publication de `StatusViewModel`.
+struct FriendRow: View, Equatable {
     let user: FriendRequestUser
     let moodEmoji: String?
+    /// La présence résolue (`PresenceManager.resolvedState`), la même que le point de l'avatar.
     let presence: PresenceState
+    /// Mon cercle avec lui, tel que servi ; `nil` : aucun lien, la ligne de détail ne le dit pas.
+    var circle: RelationLevel? = nil
+    /// Les jours de la flamme d'amitié, tant que la série de notre conversation directe court.
+    var flameDays: Int? = nil
+    /// Ce qu'il vit en direct : son écoute, sa batterie, la distance d'un Sang.
+    var live: FriendLiveSignals = FriendLiveSignals()
     let isDark: Bool
     let onOpen: () -> Void
+    var onRename: (() -> Void)?
     let onMoodTap: ((CGPoint) -> Void)?
+    /// Écrire (`nil`), ou ouvrir la caméra ou le plateau des pièces jointes de la conversation.
+    let onReach: (ConversationComposerDoor?) -> Void
 
     private var theme: ThemeManager { ThemeManager.shared }
 
-    static func == (lhs: ContactRow, rhs: ContactRow) -> Bool {
-        lhs.user == rhs.user && lhs.moodEmoji == rhs.moodEmoji
-            && lhs.presence == rhs.presence && lhs.isDark == rhs.isDark
+    static func == (lhs: FriendRow, rhs: FriendRow) -> Bool {
+        lhs.user == rhs.user && lhs.moodEmoji == rhs.moodEmoji && lhs.presence == rhs.presence
+            && lhs.circle == rhs.circle && lhs.flameDays == rhs.flameDays && lhs.live == rhs.live
+            && lhs.isDark == rhs.isDark
+    }
+
+    /// L'écoute peinte en orbite : servie, et sur un avatar assez grand pour qu'elle se lise.
+    private var orbit: AvatarListening? {
+        guard let listening = live.listening,
+              AvatarListeningOverlay.paints(userId: user.id, avatarSize: FriendRowLayout.avatarSize) else { return nil }
+        return listening
+    }
+
+    private var detail: [FriendRowDetail.Part] {
+        FriendRowDetail.parts(circle: circle, distance: live.distance, presence: presence,
+                              lastActiveAt: user.lastActiveAt, at: Date())
     }
 
     var body: some View {
-        let name = user.name
-        let color = DynamicColorGenerator.colorForName(name)
+        HStack(spacing: MeeshySpacing.sm) {
+            identity
+            FriendReachButtons(userId: user.id, name: user.shownName, onReach: onReach)
+        }
+        .padding(.horizontal, FriendRowLayout.leadingInset)
+        .padding(.vertical, FriendRowLayout.verticalPadding(isListening: orbit != nil, avatarSize: FriendRowLayout.avatarSize))
+        .meeshyMotion(.rise, value: orbit)
+        .accessibilityElement(children: .contain)
+    }
+
+    private var identity: some View {
+        let name = user.shownName
+        let parts = detail
+        let shown = FriendRowDetail.shown(parts)
         return Button(action: onOpen) {
-            HStack(spacing: MeeshySpacing.mdPlus) {
-                MeeshyAvatar(
-                    name: name,
-                    context: .userListItem,
-                    accentColor: color,
-                    avatarURL: user.avatar,
-                    moodEmoji: moodEmoji,
-                    presenceState: presence,
-                    ring: user.avatarRing,
-                    onMoodTap: onMoodTap
-                )
+            HStack(spacing: FriendRowLayout.identityGap(avatarSize: FriendRowLayout.avatarSize)) {
+                avatar(name: name)
 
                 VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
-                    Text(name)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundColor(theme.textPrimary)
-                        .lineLimit(1)
+                    nameLine(name)
 
                     Text("@\(user.username)")
                         .font(.caption.weight(.medium))
-                        .foregroundColor(theme.textMuted)
+                        .foregroundStyle(theme.textMuted)
+                        .lineLimit(1)
 
-                    if presence == .online {
-                        Text(String(localized: "contacts.list.online", defaultValue: "En ligne", bundle: .main))
-                            .font(.caption2.weight(.semibold))
-                            .foregroundColor(MeeshyColors.success)
-                    } else if let lastActive = user.lastActiveAt {
-                        Text(String(format: String(localized: "contacts.list.last-seen", defaultValue: "Vu %@", bundle: .main), lastActive.relativeTimeString.lowercased()))
-                            .font(.caption2.weight(.medium))
-                            .foregroundColor(theme.textMuted)
+                    if !shown.isEmpty {
+                        FriendRowDetailLine(parts: shown, isDark: isDark).equatable()
                     }
                 }
 
-                Spacer()
-
-                Image(systemName: "chevron.forward")
-                    .font(.caption.weight(.semibold))
-                    .foregroundColor(theme.textMuted.opacity(MeeshyOpacity.strong))
+                Spacer(minLength: MeeshySpacing.xs)
             }
-            .padding(.horizontal, MeeshySpacing.xl)
-            .padding(.vertical, MeeshySpacing.md)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .modifier(FriendPreviewMenu(friend: user, moodEmoji: moodEmoji, presence: presence, circle: circle,
+                                    flameDays: flameDays, live: live, onOpen: onOpen, onWrite: { onReach(nil) },
+                                    onRename: onRename))
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(contactRowAccessibilityLabel(user, presence: presence))
+        .accessibilityLabel(FriendRowSpeech.label(
+            name: name,
+            username: user.username,
+            presence: presence,
+            detail: parts,
+            flameDays: flameDays,
+            battery: live.battery,
+            listening: orbit
+        ))
     }
 
-    private func contactRowAccessibilityLabel(_ user: FriendRequestUser, presence: PresenceState) -> String {
-        var parts = [user.name, "@\(user.username)"]
-        if presence == .online {
-            parts.append(String(localized: "contacts.list.online.lower", defaultValue: "en ligne", bundle: .main))
-        } else if let lastActive = user.lastActiveAt {
-            parts.append(String(format: String(localized: "contacts.list.last-seen", defaultValue: "Vu %@", bundle: .main), lastActive.relativeTimeString.lowercased()))
-        } else {
-            parts.append(String(localized: "contacts.list.offline.lower", defaultValue: "hors ligne", bundle: .main))
+    private func avatar(name: String) -> some View {
+        MeeshyAvatar(
+            name: name,
+            context: FriendRowLayout.avatarContext,
+            accentColor: DynamicColorGenerator.colorForName(name),
+            avatarURL: user.avatar,
+            moodEmoji: moodEmoji,
+            presenceState: presence,
+            ring: user.avatarRing,
+            circleUserId: user.id,
+            onMoodTap: onMoodTap
+        )
+        // Ce qu'il écoute (#19854), en orbite : décoratif, le libellé de la ligne dit « En ce moment : … ».
+        .overlay {
+            if let orbit {
+                AvatarListeningOrbit(
+                    listening: orbit, avatarSize: FriendRowLayout.avatarSize,
+                    outerRadius: MeeshyAvatar.paintedOuterRadius(ring: user.avatarRing, footprint: FriendRowLayout.avatarSize)
+                )
+                .accessibilityHidden(true)
+            }
         }
-        return parts.joined(separator: ", ")
+        // Sa batterie pendant un épisode (#14147) : la capsule en haut à gauche, rien hors épisode.
+        .overlay {
+            if let battery = live.battery {
+                BatteryGlyph(state: battery, layout: FriendRowLayout.badgeLayout)
+                    .equatable()
+                    .avatarBadge(in: .topLeading, of: FriendRowLayout.badgeLayout)
+                    .allowsHitTesting(false)
+            }
+        }
+    }
+
+    /// Le nom, et à côté la flamme d'amitié quand une série court.
+    private func nameLine(_ name: String) -> some View {
+        HStack(spacing: MeeshySpacing.xs) {
+            Text(name)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(theme.textPrimary)
+                .lineLimit(1)
+
+            if let flameDays {
+                FriendFlamePill(days: flameDays).equatable()
+            }
+        }
+    }
+}
+
+// MARK: - Écrire à un ami, lui envoyer une photo
+
+/// Les deux gestes d'une ligne d'ami, sans texte visible. Chacun ouvre (ou crée) la conversation directe :
+/// - le message, pour écrire ;
+/// - la caméra : un toucher la lance pour prendre et envoyer une photo, un appui long ouvre le plateau des
+///   pièces jointes du composeur. VoiceOver offre l'appui long comme action « Joindre un fichier ».
+struct FriendReachButtons: View {
+    private static let attachPress: Double = 0.4
+
+    let userId: String
+    let name: String
+    let onReach: (ConversationComposerDoor?) -> Void
+
+    var body: some View {
+        HStack(spacing: MeeshySpacing.xs) {
+            Button { onReach(nil) } label: { glyph("bubble.left.fill") }
+                .buttonStyle(.plain)
+                .accessibilityLabel(String(localized: "friends.row.write.a11y", defaultValue: "Écrire à \(name)", bundle: .main))
+                .accessibilityIdentifier("friends.row.write.\(userId)")
+            camera
+        }
+    }
+
+    private var camera: some View {
+        glyph("camera.fill")
+            .onTapGesture { onReach(.camera) }
+            .onLongPressGesture(minimumDuration: Self.attachPress) {
+                HapticFeedback.light()
+                onReach(.attachments)
+            }
+            .accessibilityElement()
+            .accessibilityLabel(Text(String(localized: "friends.row.photo.a11y", defaultValue: "Envoyer une photo à \(name)", bundle: .main)))
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { onReach(.camera) }
+            .accessibilityAction(named: Text(String(localized: "friends.row.attach.a11y", defaultValue: "Joindre un fichier", bundle: .main))) {
+                onReach(.attachments)
+            }
+            .accessibilityIdentifier("friends.row.camera.\(userId)")
+    }
+
+    private func glyph(_ systemImage: String) -> some View {
+        Image(systemName: systemImage)
+            .font(.caption.weight(.bold))
+            .foregroundStyle(MeeshyColors.indigo500)
+            .frame(width: MeeshyControlSize.small, height: MeeshyControlSize.small)
+            .background(Circle().fill(MeeshyColors.indigo500.opacity(MeeshyOpacity.light)))
+            .meeshyTapTarget()
+    }
+}
+
+// MARK: - Renommer un ami
+
+/// Renommer un ami (#21418) : le nom part, et un échec se dit. Partagé par « Mes amis » et la vue Amis, où « Renommer »
+/// vit au menu de l'aperçu de la ligne.
+enum FriendRename {
+    static func apply(_ friend: FriendRequestUser, to name: String, in viewModel: ContactsListViewModel) async {
+        guard await !viewModel.renameFriend(userId: friend.id, to: name) else { return }
+        FeedbackToastManager.shared.showError(String(localized: "contacts.list.rename.error", defaultValue: "Impossible de renommer ce contact", bundle: .main))
+    }
+}
+
+/// L'alerte « Renommer » d'un ami (#21418) : le champ part du nom affiché ; valider un texte le
+/// change, valider un champ vide rend à la personne son nom de profil.
+struct FriendRenameAlert: ViewModifier {
+    @Binding var target: FriendRequestUser?
+    @Binding var text: String
+    let onSubmit: (FriendRequestUser, String) -> Void
+
+    func body(content: Content) -> some View {
+        content.alert(
+            String(localized: "contacts.list.rename.title", defaultValue: "Renommer ce contact", bundle: .main),
+            isPresented: Binding(
+                get: { target != nil },
+                set: { if !$0 { target = nil } }
+            ),
+            presenting: target
+        ) { friend in
+            TextField(friend.name, text: $text)
+            Button(String(localized: "common.save", defaultValue: "Enregistrer", bundle: .main)) {
+                onSubmit(friend, text)
+            }
+            Button(String(localized: "common.cancel", defaultValue: "Annuler", bundle: .main), role: .cancel) {}
+        } message: { _ in
+            Text(String(localized: "contacts.list.rename.message", defaultValue: "Toi seul le vois. Laisse vide pour afficher le nom de profil.", bundle: .main))
+        }
     }
 }

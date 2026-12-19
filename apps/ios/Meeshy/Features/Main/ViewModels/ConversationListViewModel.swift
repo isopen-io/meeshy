@@ -12,19 +12,19 @@ class ConversationListViewModel: ObservableObject {
     @Published var conversations: [Conversation] = [] {
         didSet {
             _convIdIndex = nil
+            persister.noteRows(from: oldValue, to: conversations)
             // G-124 — point de composition de `GatewayBridgeProvider`
             // (`ConversationBridgeProviding`, LWS-2bis/M-048, `Lens/Core/
             // GatewayBridgeProvider.swift`). `didSet` est le SEUL endroit où
             // convergent le chargement REST initial (`setConversations`) et
-            // les rechargements déclenchés par le socket
-            // (`observeSync` → `reloadFromCache` → `setConversations`, sur
-            // `conversationsDidChange` — lui-même émis par
-            // `ConversationSyncEngine.handleUnreadUpdated`, qui recopie déjà
-            // `event.bridge` sur la conversation en cache) : « alimenté par
-            // la liste + le socket », exactement ce que demande l'en-tête du
-            // provider. Derrière le drapeau (R19, câblage OFF ⇒ zéro effet
-            // mesurable) — même garde que `groupConversations` (§4.4, seul
-            // point de greffe voisin de ce fichier).
+            // les rechargements déclenchés par le socket (`observeSync` →
+            // `reloadFromCache` → `setConversations`, sur `conversationsDidChange`
+            // — lui-même émis par `ConversationSyncEngine.handleUnreadUpdated`,
+            // qui recopie déjà `event.bridge` sur la conversation en cache) :
+            // « alimenté par la liste + le socket », exactement ce que demande
+            // l'en-tête du provider. Derrière le drapeau (R19, câblage OFF ⇒
+            // zéro effet mesurable) — même garde que `groupConversations`
+            // (§4.4, seul point de greffe voisin de ce fichier).
             if LentilleFeatureFlag.isLentilleListEnabled {
                 gatewayBridgeProvider.noteBridges(from: conversations)
             }
@@ -84,7 +84,7 @@ class ConversationListViewModel: ObservableObject {
     /// la combinaison ne vit pas ici mais dans `ConversationFilterComposition`,
     /// qui sait que deux TYPES s'additionnent et que deux ÉTATS se croisent.
     @Published var selectedFilters: Set<ConversationFilter> = ConversationFilterComposition.neutral
-    /// Filtre par ÉTIQUETTE (2026-08-21, carte de focus Lentille : toucher un
+    /// Filtre par ÉTIQUETTE (carte de focus Lentille: toucher un
     /// tag ⇒ « toutes les conversations avec ce tag ») — `nil` = aucun filtre.
     @Published var activeTagFilter: String? = nil
 
@@ -649,8 +649,7 @@ class ConversationListViewModel: ObservableObject {
             // mutation sur N'IMPORTE QUELLE AUTRE conversation, `commit()`
             // republiant tout le snapshot — regreffait sinon un `unreadCount`
             // périmé sur cette ligne pourtant déjà lue : le badge persistait
-            // indéfiniment jusqu'au prochain `reloadFromCache()` (bug user
-            // 2026-08-11). `applyReadReceipt` est LOCAL (jamais de réseau,
+            // indéfiniment jusqu'au prochain `reloadFromCache`. `applyReadReceipt` est LOCAL (jamais de réseau,
             // contrairement à `.markAsRead` — cf. `shouldDispatchListMarkAsRead` :
             // cet endpoint liste poste un mark-read « sans corps » auquel le
             // gateway retombe sur un repli par fenêtre temporelle, déclarant

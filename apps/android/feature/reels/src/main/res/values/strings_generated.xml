@@ -5,15 +5,10 @@
     <string name="reels_action_send">Send</string>
     <string name="reels_author_profile">Author\'s profile</string>
     <string name="reels_caption_translated">Translation available</string>
-    <string name="reels_close">Close</string>
-    <string name="reels_comments_composer_hint">Comment…</string>
     <plurals name="reels_comments_count">
         <item quantity="one">%1$d comment</item>
         <item quantity="other">%1$d comments</item>
     </plurals>
-    <string name="reels_comments_empty_subtitle">Be the first to comment!</string>
-    <string name="reels_comments_empty_title">No comments yet</string>
-    <string name="reels_comments_send">Send</string>
     <string name="reels_comments_title">Comments</string>
     <string name="reels_empty">No reels yet</string>
     <string name="reels_impressions">Impressions</string>
@@ -29,14 +24,13 @@
     <string name="reels_mute">Mute</string>
     <string name="reels_open_failure_back">Back</string>
     <string name="reels_report_reason_harassment">Harassment</string>
-    <string name="reels_report_reason_hate_speech">Hate speech</string>
+    <string name="reels_report_reason_hate_speech">Hate</string>
     <string name="reels_report_reason_impersonation">Impersonation</string>
     <string name="reels_report_reason_inappropriate">Inappropriate content</string>
     <string name="reels_report_reason_other">Other</string>
     <string name="reels_report_reason_spam">Spam</string>
     <string name="reels_report_reason_violence">Violence</string>
     <string name="reels_scrub">Skip forward or back</string>
-    <string name="reels_share">Share</string>
     <string name="reels_toast_delete_failed">Error deleting post</string>
     <string name="reels_toast_deleted">Post deleted</string>
     <string name="reels_toast_pin_failed">Error pinning post</string>

@@ -164,6 +164,48 @@ final class AudioRecorderManagerTests: XCTestCase {
         XCTAssertTrue(source.contains(".sink { [weak self] _ in self?.meterOffScreen() }"))
     }
 
+    /// #21184 — le vocal du fil s'arrête à 75 s et rejoint le plateau, prêt à
+    /// envoyer, réécouter ou jeter ; le plafond se pose aussi au matériel, pour
+    /// qu'une prise suivie depuis l'îlot s'arrête à l'heure.
+    func test_conversationVoice_isCappedAndLandsInTheTray() throws {
+        let handlers = try AppSourceGuard.unit("Meeshy/Features/Main/Views/ConversationView+AttachmentHandlers.swift")
+        XCTAssertTrue(handlers.contains(
+            "recorder.configure(settings: .voiceMessage, onMaxDurationReached: { _ = stopRecordingToAttachment() })"))
+        let manager = try AppSourceGuard.unit("Meeshy/Features/Main/Services/AudioRecorderManager.swift")
+        XCTAssertTrue(manager.contains("recorder.record(forDuration: limit)"), "le plafond tient en arrière-plan")
+        XCTAssertTrue(manager.contains("CaptureCountdown.of(elapsed: duration, limit: settings.maxDuration) != .reached"))
+        let composer = try AppSourceGuard.unit("Meeshy/Features/Main/Views/ConversationView+Composer.swift")
+        XCTAssertTrue(composer.contains("recordingLimit: CaptureLimits.voiceRecordingMax"), "la barre montre le compte à rebours")
+    }
+
+    func test_configureWithoutCap_neverReachesALimit() {
+        let sut = makeSUT()
+        var reached = 0
+        sut.configure(settings: .standard, onMaxDurationReached: { reached += 1 })
+
+        sut.updateMetering()
+
+        XCTAssertEqual(reached, 0)
+    }
+
+    /// #21184 — le rappel du plafond tient la vue de la conversation : la prise close, il se relâche, sinon
+    /// l'enregistreur gardait la conversation quittée en mémoire jusqu'au vocal suivant.
+    func test_stopAndCancel_releaseTheLimitCallback() {
+        final class Witness {}
+        for close in [{ (sut: AudioRecorderManager) in _ = sut.stopRecording() }, { $0.cancelRecording() }] {
+            let sut = makeSUT()
+            var witness: Witness? = Witness()
+            weak var released = witness
+            sut.configure(settings: .voiceMessage, onMaxDurationReached: { [witness] in _ = witness })
+            witness = nil
+            XCTAssertNotNil(released, "le rappel tient la vue tant que la prise est ouverte")
+
+            close(sut)
+
+            XCTAssertNil(released, "la prise close relâche le rappel du plafond")
+        }
+    }
+
     func test_stopForCall_whenIdle_keepsTheRecorderIdle() {
         let sut = makeSUT()
         sut.stopForCall()
@@ -196,5 +238,36 @@ final class AudioRecorderManagerTests: XCTestCase {
         let persist = try XCTUnwrap(block.range(of: "persistDraftAttachmentsForBackground()"))
         XCTAssertLessThan(keep.lowerBound, persist.lowerBound, "le vocal rejoint le plateau avant la persistance du brouillon")
         XCTAssertFalse(block.contains("audioRecorder.cancelRecording()"), "le démontage ne jette plus le vocal")
+    }
+}
+
+/// **Démarrer un vocal ne gèle plus l'écran** (#18489) : `record()` part hors du
+/// fil principal, et l'enregistreur revenu se juge sur la tentative courante.
+final class RecorderStartOutcomeTests: XCTestCase {
+
+    func test_sameAttempt_andStarted_isLive() {
+        XCTAssertEqual(RecorderStartOutcome.resolve(attemptAtStart: 3, attemptNow: 3, started: true), .live)
+    }
+
+    func test_sameAttempt_notStarted_isFailed() {
+        XCTAssertEqual(RecorderStartOutcome.resolve(attemptAtStart: 3, attemptNow: 3, started: false), .failed)
+    }
+
+    func test_attemptMovedOn_isStale_whetherStartedOrNot() {
+        XCTAssertEqual(RecorderStartOutcome.resolve(attemptAtStart: 3, attemptNow: 4, started: true), .stale,
+                       "un arrêt pendant le démarrage l'emporte : ce qui a démarré s'arrête")
+        XCTAssertEqual(RecorderStartOutcome.resolve(attemptAtStart: 3, attemptNow: 4, started: false), .stale)
+    }
+
+    /// Garde de source : le matériel audio ne démarre que sur la file dédiée.
+    func test_recordStartsOnTheDedicatedQueue_neverInline() throws {
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Meeshy/Features/Main/Services/AudioRecorderManager.swift")
+        let code = AppSourceGuard.stripComments(try String(contentsOf: url, encoding: .utf8))
+        XCTAssertFalse(code.contains("recorder?.record()"), "record() ne part plus du fil principal (#18489)")
+        XCTAssertTrue(code.contains("Self.startQueue.async"), "le démarrage passe par la file dédiée")
+        XCTAssertTrue(code.contains("$0.prepareToRecord() && Self.record($0, upTo: limit)"), "préparation et départ ensemble, hors du fil principal")
+        XCTAssertTrue(code.contains("RecorderStartOutcome.resolve("), "le retour se juge par la loi de tentative")
     }
 }

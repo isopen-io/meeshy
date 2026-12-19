@@ -23,7 +23,8 @@ struct ThreadedCommentSection: View {
     let hearts: CommentHeartLedger
     let onReply: (FeedComment) -> Void
     let onToggleThread: () -> Void
-    let onLikeComment: (String) -> Void
+    /// Bascule une réaction : l'identifiant du commentaire, puis l'emoji.
+    let onLikeComment: (String, String) -> Void
     /// Supprime un commentaire (racine ou réponse). Le parent gère le retrait
     /// optimiste + l'appel API. Câblé sur chaque ligne uniquement quand
     /// l'utilisateur courant est l'auteur (`canDelete`).
@@ -85,11 +86,9 @@ struct ThreadedCommentSection: View {
             comment: reply,
             accentColor: accentColor,
             isReply: true,
-            isLiked: hearts.isLiked(reply.id),
-            likeCount: hearts.displayedLikes(of: reply),
-            isInFlight: hearts.isInFlight(reply.id),
+            reactions: hearts.tally(of: reply),
             onReply: { onReply(reply) },
-            onLikeComment: { onLikeComment(reply.id) },
+            onReact: { onLikeComment(reply.id, $0) },
             onDeleteComment: deleteHandler(for: reply),
             onRemoveComment: removeHandler(for: reply),
             onEditComment: editHandler(for: reply), commentsClosed: commentsClosed,
@@ -127,11 +126,9 @@ struct ThreadedCommentSection: View {
             CommentRowView(
                 comment: comment,
                 accentColor: accentColor,
-                isLiked: hearts.isLiked(comment.id),
-                likeCount: hearts.displayedLikes(of: comment),
-                isInFlight: hearts.isInFlight(comment.id),
+                reactions: hearts.tally(of: comment),
                 onReply: { onReply(comment) },
-                onLikeComment: { onLikeComment(comment.id) },
+                onReact: { onLikeComment(comment.id, $0) },
                 onDeleteComment: deleteHandler(for: comment),
                 onRemoveComment: removeHandler(for: comment),
                 onEditComment: editHandler(for: comment), commentsClosed: commentsClosed,
@@ -189,7 +186,6 @@ struct ThreadedCommentSection: View {
 
                 if hasMoreReplies, let onLoadMoreReplies {
                     Button {
-                        HapticFeedback.light()
                         Task { await onLoadMoreReplies() }
                     } label: {
                         HStack(spacing: MeeshySpacing.xs) {

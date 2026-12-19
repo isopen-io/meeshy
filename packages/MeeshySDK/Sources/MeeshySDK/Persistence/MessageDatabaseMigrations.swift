@@ -53,5 +53,8 @@ public enum MessageDatabaseMigrations {
         MessagesPlaintextErasuresMigration(),
         MessagesPlaintextErasureAuthenticationMigration(),
         MessagesServedClientMessageIdMigration(),
+        ConversationContiguityMigration(),
+        MessagesOriginMigration(),
+        MessagesEndToEndStickerSealMigration(),
     ]
 }

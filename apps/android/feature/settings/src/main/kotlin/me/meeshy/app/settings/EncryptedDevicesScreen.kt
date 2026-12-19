@@ -1,6 +1,7 @@
 package me.meeshy.app.settings
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,17 +23,22 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -53,23 +59,48 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
 
+/** Ce qui est ouvert par-dessus la liste : la fiche d'un appareil, ou le lecteur — ouvert depuis elle, il ne désigne qu'elle. */
+private sealed interface PairingRoute {
+    data class Device(val device: OwnEncryptedDevice) : PairingRoute
+    data class Scanner(val expected: OwnEncryptedDevice) : PairingRoute
+}
+
 /**
- * Réglages › Sécurité › « Mes appareils chiffrés » (#13014, jumelle Android de #13009). Ce
- * téléphone n'est pas encore un appareil chiffré (pile libsignal : #13015) : l'écran liste et
- * retire, et dit pourquoi il ne montre ni code ni lecteur (approbation par QR : #13016).
+ * Réglages › Sécurité › « Mes appareils chiffrés » (#13014, jumelle Android de #13009) : lister, retirer, et approuver un de
+ * mes autres appareils par la lecture de son code (#14617).
  */
 @Composable
 fun EncryptedDevicesScreen(
     onBack: () -> Unit,
     viewModel: EncryptedDevicesViewModel = hiltViewModel(),
+    pairing: DevicePairingViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val pairingState by pairing.state.collectAsStateWithLifecycle()
+    var route by remember { mutableStateOf<PairingRoute?>(null) }
+    LaunchedEffect(state.devices) { pairing.refresh() }
 
     EncryptedDeviceDialogs(
         state = state,
         onConfirm = viewModel::confirmRetire,
         onCancel = viewModel::cancelRetire,
         onDismissFailure = viewModel::dismissRetireFailure,
+    )
+    PairingSheets(route, pairingState, pairing, onRoute = { route = it })
+    DevicePairingDialogs(
+        state = pairingState,
+        devices = state.devices.orEmpty(),
+        onApprove = pairing::confirmApproval,
+        onCancel = {
+            pairing.cancelApproval()
+            route = (route as? PairingRoute.Scanner)?.let { PairingRoute.Device(it.expected) }
+        },
+        onDismissNotice = {
+            if (pairingState.notice is DevicePairingNotice.Approved) {
+                route = (route as? PairingRoute.Scanner)?.let { PairingRoute.Device(it.expected) }
+            }
+            pairing.dismissNotice()
+        },
     )
     MeeshyBackground {
         CollapsibleHeaderLazyPage(
@@ -81,7 +112,10 @@ fun EncryptedDevicesScreen(
             contentPadding = PaddingValues(start = MeeshySpacing.lg, end = MeeshySpacing.lg, bottom = MeeshySpacing.lg),
             verticalArrangement = Arrangement.spacedBy(MeeshySpacing.sm),
         ) {
-            item(key = "notice") { NotYetEncryptedNotice() }
+            item(key = "orientation") { SettingsOrientation(stringResource(R.string.encrypted_devices_orientation)) }
+            if (state.devices.orEmpty().any { pairingState.trustOf(it) == DeviceTrust.PENDING }) {
+                item(key = "pairing") { SettingsOrientation(stringResource(R.string.device_pairing_explanation)) }
+            }
             when (val content = state.content()) {
                 EncryptedDevicesContent.Loading -> item(key = "loading") { LoadingRow() }
                 is EncryptedDevicesContent.Unreachable -> item(key = "unreachable") {
@@ -96,6 +130,8 @@ fun EncryptedDevicesScreen(
                     items(content.devices, key = { it.deviceId }) { device ->
                         EncryptedDeviceRow(
                             device = device,
+                            trust = pairingState.trustOf(device),
+                            onOpen = { route = PairingRoute.Device(device) },
                             isRetiring = device.deviceId in state.retiringIds,
                             canRetire = state.canRetire,
                             onRetire = { viewModel.requestRetire(device) },
@@ -108,25 +144,27 @@ fun EncryptedDevicesScreen(
 }
 
 @Composable
-private fun NotYetEncryptedNotice() {
-    MeeshyGlassSurface(shape = RoundedCornerShape(MeeshyRadius.lg), modifier = Modifier.fillMaxWidth()) {
-        Row(modifier = Modifier.padding(MeeshySpacing.md).semantics(mergeDescendants = true) {}) {
-            Icon(MeeshyIcons.Shield, contentDescription = null, tint = MeeshyPalette.Indigo500, modifier = Modifier.size(22.dp))
-            Spacer(Modifier.width(MeeshySpacing.sm))
-            Column {
-                Text(
-                    text = stringResource(R.string.encrypted_devices_notice_title),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MeeshyTheme.tokens.textPrimary,
-                    modifier = Modifier.semantics { heading() },
-                )
-                Text(
-                    text = stringResource(R.string.encrypted_devices_notice_body),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MeeshyTheme.tokens.textMuted,
-                )
-            }
-        }
+private fun PairingSheets(
+    route: PairingRoute?,
+    state: DevicePairingUiState,
+    pairing: DevicePairingViewModel,
+    onRoute: (PairingRoute?) -> Unit,
+) {
+    when (route) {
+        null -> Unit
+        is PairingRoute.Device -> EncryptedDeviceSheet(
+            device = route.device,
+            state = state,
+            onScan = { pairing.hideCode(); onRoute(PairingRoute.Scanner(route.device)) },
+            onShowCode = { pairing.showCode(route.device) },
+            onRevoke = { pairing.revoke(route.device) },
+            onDismiss = { pairing.hideCode(); onRoute(null) },
+        )
+        is PairingRoute.Scanner -> DeviceCodeScannerSheet(
+            isPaused = state.pendingApproval != null || state.notice != null || state.busyDeviceId != null,
+            onRead = { pairing.scanned(it, route.expected.deviceId) },
+            onDismiss = { onRoute(PairingRoute.Device(route.expected)) },
+        )
     }
 }
 
@@ -190,24 +228,28 @@ private fun EmptyState() {
     ) {
         Icon(MeeshyIcons.Devices, contentDescription = null, tint = MeeshyTheme.tokens.textMuted, modifier = Modifier.size(36.dp))
         Text(
-            text = stringResource(R.string.encrypted_devices_empty_title),
-            style = MaterialTheme.typography.titleSmall,
-            color = MeeshyTheme.tokens.textPrimary,
-        )
-        Text(
-            text = stringResource(R.string.encrypted_devices_empty_body),
-            style = MaterialTheme.typography.bodySmall,
-            color = MeeshyTheme.tokens.textMuted,
+            text = stringResource(R.string.encrypted_devices_empty),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MeeshyTheme.tokens.textSecondary,
+            textAlign = TextAlign.Center,
         )
     }
 }
 
 @Composable
-private fun EncryptedDeviceRow(device: OwnEncryptedDevice, isRetiring: Boolean, canRetire: Boolean, onRetire: () -> Unit) {
+private fun EncryptedDeviceRow(
+    device: OwnEncryptedDevice,
+    trust: DeviceTrust?,
+    onOpen: () -> Unit,
+    isRetiring: Boolean,
+    canRetire: Boolean,
+    onRetire: () -> Unit,
+) {
     val title = deviceTitle(device)
     val platform = stringResource(platformName(device.platform))
     val locale = LocalConfiguration.current.locales[0]
-    val dates = stringResource(R.string.encrypted_devices_enrolled, deviceDate(device.enrolledAt, locale))
+    val enrolled = stringResource(R.string.encrypted_devices_enrolled, deviceDate(device.enrolledAt, locale))
+    val lastSeen = stringResource(R.string.encrypted_devices_last_seen, deviceDate(device.lastSeenAt, locale))
     MeeshyGlassSurface(shape = RoundedCornerShape(MeeshyRadius.lg), modifier = Modifier.fillMaxWidth()) {
         Row(modifier = Modifier.padding(MeeshySpacing.md), verticalAlignment = Alignment.CenterVertically) {
             Box(
@@ -225,21 +267,36 @@ private fun EncryptedDeviceRow(device: OwnEncryptedDevice, isRetiring: Boolean, 
                 )
             }
             Spacer(Modifier.width(MeeshySpacing.md))
-            Column(modifier = Modifier.weight(1f).semantics(mergeDescendants = true) {}) {
+            val opening = if (device.isCurrent) Modifier.semantics(mergeDescendants = true) {} else Modifier.clickable(role = Role.Button, onClick = onOpen)
+            Column(modifier = Modifier.weight(1f).then(opening)) {
                 Text(text = title, style = MaterialTheme.typography.titleSmall, color = MeeshyTheme.tokens.textPrimary, maxLines = 1)
                 Text(text = platform, style = MaterialTheme.typography.bodySmall, color = MeeshyTheme.tokens.textMuted, maxLines = 1)
-                Text(text = dates, style = MaterialTheme.typography.bodySmall, color = MeeshyTheme.tokens.textMuted)
-                if (device.isCurrent) {
-                    Text(
-                        text = stringResource(R.string.encrypted_devices_current),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MeeshyPalette.Success,
-                    )
-                }
+                Text(text = enrolled, style = MaterialTheme.typography.bodySmall, color = MeeshyTheme.tokens.textMuted)
+                Text(text = lastSeen, style = MaterialTheme.typography.bodySmall, color = MeeshyTheme.tokens.textMuted)
+                if (trust != null) TrustLabel(trust)
             }
             RetireControl(device = device, title = title, isRetiring = isRetiring, enabled = canRetire, onRetire = onRetire)
         }
     }
+}
+
+@Composable
+private fun TrustLabel(trust: DeviceTrust) {
+    Text(
+        text = stringResource(
+            when (trust) {
+                DeviceTrust.THIS_DEVICE -> R.string.encrypted_devices_current
+                DeviceTrust.APPROVED -> R.string.device_pairing_status_approved
+                DeviceTrust.PENDING -> R.string.device_pairing_status_pending
+            },
+        ),
+        style = MaterialTheme.typography.labelSmall,
+        color = when (trust) {
+            DeviceTrust.THIS_DEVICE -> MeeshyPalette.Success
+            DeviceTrust.APPROVED -> MeeshyPalette.Indigo500
+            DeviceTrust.PENDING -> MeeshyPalette.Warning
+        },
+    )
 }
 
 @Composable

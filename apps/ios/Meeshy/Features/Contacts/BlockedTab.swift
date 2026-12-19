@@ -71,12 +71,12 @@ struct BlockedTab: View {
             VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
                 Text(user.name)
                     .font(.subheadline.weight(.semibold))
-                    .foregroundColor(theme.textPrimary)
+                    .foregroundStyle(theme.textPrimary)
                     .lineLimit(1)
 
                 Text("@\(user.username)")
                     .font(.caption.weight(.medium))
-                    .foregroundColor(theme.textMuted)
+                    .foregroundStyle(theme.textMuted)
             }
             .accessibilityElement(children: .combine)
 
@@ -87,7 +87,7 @@ struct BlockedTab: View {
             } label: {
                 Text(String(localized: "contacts.blocked.unblock", defaultValue: "Débloquer", bundle: .main))
                     .font(.caption.weight(.semibold))
-                    .foregroundColor(MeeshyColors.warning)
+                    .foregroundStyle(MeeshyColors.warning)
                     .padding(.horizontal, MeeshySpacing.md)
                     .padding(.vertical, MeeshySpacing.xsPlus)
                     .background(
@@ -106,8 +106,7 @@ struct BlockedTab: View {
     private var emptyState: some View {
         EmptyStateView(
             icon: "hand.raised.slash",
-            title: String(localized: "contacts.blocked.empty", defaultValue: "Aucun utilisateur bloqué", bundle: .main),
-            subtitle: String(localized: "contacts.blocked.empty-subtitle", defaultValue: "Les personnes que vous bloquez apparaîtront ici.", bundle: .main)
+            title: String(localized: "contacts.blocked.empty", defaultValue: "Aucun utilisateur bloqué", bundle: .main)
         )
     }
 }

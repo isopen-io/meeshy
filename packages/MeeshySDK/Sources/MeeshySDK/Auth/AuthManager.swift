@@ -322,6 +322,7 @@ public final class AuthManager: ObservableObject, AuthManaging {
     // MARK: - Remove Saved Account
 
     public func removeSavedAccount(userId: String) {
+        let removedKey = savedAccounts.first { $0.id == userId }?.cacheKey ?? accountKey(for: userId)
         keychain.delete(forKey: tokenKey(for: userId), account: nil)
         keychain.delete(forKey: sessionTokenKey(for: userId), account: nil)
         keychain.delete(forKey: userKey(for: userId), account: nil)
@@ -331,7 +332,7 @@ public final class AuthManager: ObservableObject, AuthManaging {
         // Retiré de l'appareil : son cache part, qu'il soit vivant ou
         // mis de côté.
         guard activeUserId == userId else {
-            if let key = accountKey(for: userId) { CacheAccountBinder.shared.forget(key) }
+            if let removedKey { CacheAccountBinder.shared.forget(removedKey) }
             return
         }
         CacheAccountBinder.shared.bind(nil)
@@ -358,6 +359,9 @@ public final class AuthManager: ObservableObject, AuthManaging {
         migrateFromLegacyKeysIfNeeded()
 
         guard let userId = activeUserId else { return }
+        // #21244 — le compte actif reprend dans SON environnement, même si la
+        // préférence globale a dérivé : son jeton ne part jamais ailleurs.
+        applyEnvironment(ofAccount: userId)
 
         guard restoreStoredSession(for: userId) else {
             // Keychain empty for this user. Saved accounts stay intact so
@@ -555,11 +559,10 @@ public final class AuthManager: ObservableObject, AuthManaging {
                 Logger.auth.error("Failed to save sessionToken to keychain for userId \(userId, privacy: .public): \(error.localizedDescription, privacy: .public)")
             }
         }
-        // U3 — a token refresh/rotation carries the server's session response,
-        // which doesn't port voicePublic (self-only /auth/me payload shape);
-        // re-apply the locally-held value before persisting so a background
-        // token refresh can't silently flip the toggle back off.
-        let user = user.withProfileChanges(voicePublic: currentUser?.voicePublic)
+        // U3 — the session response doesn't port voicePublic (self-only /auth/me shape): re-apply the
+        // locally-held value before persisting so a background token refresh can't flip it back off.
+        let confirmable = OwnProfileSync.confirmableFields(of: user, holding: currentUser)
+        let user = OwnProfileSync.settled(user, holding: currentUser).withProfileChanges(voicePublic: currentUser?.voicePublic)
         saveUserToKeychain(user, userId: userId)
         let now = String(Date().timeIntervalSince1970)
         do {
@@ -575,11 +578,11 @@ public final class AuthManager: ObservableObject, AuthManaging {
         // ce socket-ci plutôt qu'un autre.
         APIClient.shared.registeredSessionToken = currentSessionToken
 
-        upsertSavedAccount(from: user, keepsSession: origin == .restored ? nil : takePendingKeepSignedIn())
+        recordOpenedSession(of: user, origin: origin, isTokenRotation: isTokenRotation)
         // U3 — preserve an in-flight optimistic profile edit across a token
         // refresh (applySession also runs on rotation). On a fresh login the
         // pending guard is nil (cleared on logout), so this is a no-op.
-        let resolved = Self.resolveServerUserWithOptimistic(user, pending: pendingOptimisticProfile)
+        let resolved = Self.resolveServerUserWithOptimistic(user, pending: pendingOptimisticProfile, carrying: confirmable)
         currentUser = resolved.user
         if resolved.clearedPending {
             pendingOptimisticProfile = nil
@@ -641,15 +644,15 @@ public final class AuthManager: ObservableObject, AuthManaging {
             requireReauthentication(userId: userId, generation: generation)
             return
         }
-        // U3 — the revalidated /auth/me user doesn't port voicePublic (self-only
-        // response shape); re-apply the locally-held value before persisting so
-        // the throttled background revalidation can't silently flip it back off.
-        let user = user.withProfileChanges(voicePublic: currentUser?.voicePublic)
+        // U3 — /auth/me doesn't port voicePublic: re-apply the locally-held value before persisting so the
+        // throttled background revalidation can't silently flip it back off.
+        let confirmable = OwnProfileSync.confirmableFields(of: user, holding: currentUser)
+        let user = OwnProfileSync.settled(user, holding: currentUser).withProfileChanges(voicePublic: currentUser?.voicePublic)
         saveUserToKeychain(user, userId: userId)
         // U3 — don't clobber an in-flight optimistic profile edit with the
         // revalidated server user; re-apply it (and drop the guard once the
         // server already reflects the edit).
-        let resolved = Self.resolveServerUserWithOptimistic(user, pending: pendingOptimisticProfile)
+        let resolved = Self.resolveServerUserWithOptimistic(user, pending: pendingOptimisticProfile, carrying: confirmable)
         self.currentUser = resolved.user
         if resolved.clearedPending {
             pendingOptimisticProfile = nil

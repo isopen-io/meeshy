@@ -12,6 +12,7 @@ import { useMediaLoadFailure } from '@/lib/media/media-failure';
 import { thumbHashPlaceholder } from '@/lib/media/thumbhash';
 import { initialsOf } from '@/lib/view/conversation';
 import { nextFocusIndex } from '@/lib/view/focus-trap';
+import { trackLeapOf } from '@/lib/view/viewer-track-keys';
 import { useLongPress } from '@/lib/view/long-press';
 import { useCarryOnClose } from '@/lib/view/audio-carry-on-close';
 import { electDescription, type MediaCarrier } from '@/lib/view/media';
@@ -27,6 +28,8 @@ import {
   type StagePresentation,
   type ViewerZoom,
 } from '@/lib/view/media-stage';
+import { layerMotion, useLayerPresence } from '@/lib/view/layer-presence';
+import { useShortStage } from '@/lib/view/short-stage';
 import { PROTECTED_ATTACHMENT_KEY, kindOf } from '@/lib/view/message';
 import { safeAreaInsets } from '@/lib/view/safe-area';
 import { prefersReducedMotion } from '@/lib/view/reduced-motion';
@@ -43,16 +46,20 @@ import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interfac
 import { READER_LOCALE } from '@/lib/reader';
 import { useMediaSystemBars } from '@/lib/use-media-system-bars';
 
+import '@/styles/kit-motion.css';
 import '@/styles/media-viewer.css';
 
 import { Glyph } from './glyph';
+import { MeeshyGlass } from './kit/meeshy-glass-tone';
 import { MediaFilmstrip } from './media-filmstrip';
 import { MediaUnavailable } from './media-unavailable';
 import { GLYPH_SIZE } from './ui-chrome';
 import { ViewerCaption } from './viewer-caption';
 import { ViewerInfoLine } from './viewer-info-line';
 import { ViewerBottomBar, ViewerTopBar, type ViewerIdentityModel } from './viewer-chrome';
-import { useViewerSwipe } from './viewer-chrome-gestures';
+import type { ViewerVideoMenuModel } from './viewer-video-menu';
+import { useStageFlip, useViewerLeave } from './media-viewer-motion';
+import { VIEWER_PAGE_PX, useViewerSwipe } from './viewer-chrome-gestures';
 import type { NoticeKey } from './viewer-media-actions';
 import { ViewerScenePage } from './viewer-scene-page';
 
@@ -63,6 +70,9 @@ import { ViewerScenePage } from './viewer-scene-page';
  * sans action) ne le télécharge jamais, et la visionneuse garde son poids.
  */
 const ViewerMediaActions = lazy(() => import('./viewer-media-actions'));
+/** Sans réaction à dire, le badge du plateau ne se monte pas : une visionneuse sans action ne télécharge pas ce chunk pour rien. */
+const hasReactions = (attachment: Attachment): boolean => Object.values(attachment.reactionSummary ?? {}).some((count) => count > 0);
+const ViewerReactionBadge = lazy(() => import('./viewer-media-actions').then((actions) => ({ default: actions.ViewerReactionBadge })));
 
 /** LA PAGE AUDIO (#8333) — chunk à la demande : une visionneuse de photos ne la télécharge jamais (`budgets.json › viewer_audio_page`). */
 const ViewerAudioPage = lazy(() => import('./viewer-audio-page'));
@@ -184,6 +194,9 @@ function threadAccent(): string | undefined {
 export const NEAR_END_PAGES = 3;
 
 const CLICK_AFTER_HOLD_MS = 700;
+
+/** Au premier et au dernier média, la page ne suit le doigt qu'à cette fraction : il n'y a rien au-delà. */
+const EDGE_RESISTANCE = 0.3;
 
 const SPACE_OWNERS = 'button, a[href], input, textarea, select, [role="slider"], [role="checkbox"], [role="button"], [contenteditable="true"]';
 
@@ -462,16 +475,24 @@ export default function MediaViewer({
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
   const previouslyFocusedRef = useRef<HTMLElement | null>(null);
   const activePlayToggleRef = useRef<(() => void) | null>(null);
+  const activeSeekRef = useRef<((zone: 'backward' | 'forward') => void) | null>(null);
   const heldOpenAtRef = useRef<number | null>(null);
+  /* LE TOUCHER QUI REFERME UN MENU NE BASCULE PAS LE PLATEAU (#21530) : il a déjà servi. */
+  const menuClosedAtRef = useRef<number | null>(null);
   const trackRef = useRef<HTMLDivElement | null>(null);
 
   useBackDismiss(onClose);
   useConversationViewingFocus();
+  const leave = useViewerLeave({ frameRef: trackRef, onClose, enters: opening?.opening.origin == null });
+  const [reacted, setReacted] = useState<{ readonly attachmentId: string; readonly mine: readonly string[] } | null>(null);
 
   const [transportSlot, setTransportSlot] = useState<HTMLElement | null>(null);
   const [railSlot, setRailSlot] = useState<HTMLElement | null>(null);
   const [infoSlot, setInfoSlot] = useState<HTMLElement | null>(null);
+  const [videoMenu, setVideoMenu] = useState<{ readonly attachmentId: string; readonly model: ViewerVideoMenuModel } | null>(null);
   const [notice, announce] = useNotice();
+  const shownNotice = useLayerPresence(notice);
+  const shortStage = useShortStage();
   const language = currentInterfaceLanguage();
 
   const current = items[index];
@@ -530,7 +551,11 @@ export default function MediaViewer({
     root?.setAttribute('inert', '');
     document.body.style.overflow = 'hidden';
     previouslyFocusedRef.current = document.activeElement as HTMLElement | null;
-    closeButtonRef.current?.focus();
+    /* UNE PAGE QUI SE LIT GARDE ESPACE POUR LA LECTURE (#21530) : le foyer va à la couche, pas à la croix. */
+    const entry = items[index];
+    const plays = entry !== undefined && (scenes?.has(entry.id) === true || (kindOf(entry) === 'video' && !maskedAttachment(entry)));
+    if (plays) dialogRef.current?.focus({ preventScroll: true });
+    else closeButtonRef.current?.focus();
     return () => {
       root?.removeAttribute('inert');
       document.body.style.overflow = previousOverflow;
@@ -589,11 +614,23 @@ export default function MediaViewer({
   const onKeyDown = (e: ReactKeyboardEvent<HTMLDivElement>): void => {
     if (e.key === 'Escape') {
       e.preventDefault();
-      onClose();
+      leave.close();
+      return;
+    }
+    /* LA PISTE AU CLAVIER, QUEL QUE SOIT LE NOMBRE DE PIÈCES (#21530) : Maj+flèche, J et L sautent de 10 s. */
+    const leap = trackLeapOf(e);
+    if (leap !== null && activeSeekRef.current !== null) {
+      e.preventDefault();
+      activeSeekRef.current(leap);
       return;
     }
     if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
       e.preventDefault();
+      /* UNE SEULE VIDÉO : rien à paginer, la flèche parcourt la piste (#21530) — sens physique, comme le curseur. */
+      if (items.length === 1 && activeSeekRef.current !== null) {
+        activeSeekRef.current(e.key === 'ArrowRight' ? 'forward' : 'backward');
+        return;
+      }
       const forward = (e.key === 'ArrowRight') !== (document.dir === 'rtl');
       goTo(forward ? index + 1 : index - 1);
       return;
@@ -615,7 +652,7 @@ export default function MediaViewer({
       if (focusables.length === 0) return;
       const activeElement = document.activeElement;
       const currentPos = focusables.indexOf(activeElement as HTMLElement);
-      const next = nextFocusIndex(focusables.length, currentPos === -1 ? 0 : currentPos, e.shiftKey);
+      const next = nextFocusIndex(focusables.length, currentPos === -1 && e.shiftKey ? 0 : currentPos, e.shiftKey);
       e.preventDefault();
       focusables[next]?.focus();
     }
@@ -632,7 +669,11 @@ export default function MediaViewer({
     onOpen: () => {
       heldOpenAtRef.current = performance.now();
       if (audioPage) return false;
-      setPresentation(() => stageAfter(CARDED_STAGE, 'longPress'));
+      /* Y INSISTER BASCULE (`StagePresentation.transportIntent` d'iOS) : entré
+         par l'appui long, un autre appui long reprend ou arrête la lecture
+         sans quitter le plein cadre. */
+      if (presentation.kind === 'full' && presentation.pausedOnEntry) activePlayToggleRef.current?.();
+      else setPresentation(() => stageAfter(CARDED_STAGE, 'longPress'));
       return true;
     },
   });
@@ -642,27 +683,60 @@ export default function MediaViewer({
      PAGINE, glisser vers le haut entre en plein cadre depuis la carte. La
      visionneuse n'en porte plus la mécanique — story et réel ferment du même
      doigt. Une image zoomée garde le doigt pour elle-même. */
+  /* LA PAGE SUIT LE DOIGT (#21530, #11198) — l'horizontale s'écrit dans le DOM
+     (`translate`, jamais un état), avec résistance aux deux bouts ; le relâcher
+     décide sur la fin projetée du geste, et la page rejoint sa place par la
+     transition de `.media-viewer-page`, suspendue tant que le doigt est posé. */
+  const rtl = document.dir === 'rtl';
+  const dragPages = (dx: number | null): void => {
+    const frame = trackRef.current;
+    if (frame === null) return;
+    frame.toggleAttribute('data-dragging', dx !== null);
+    for (const child of Array.from(frame.children)) {
+      if (child instanceof HTMLElement && child.hasAttribute('data-viewer-page')) child.style.translate = dx === null ? '' : `${dx}px 0`;
+    }
+  };
+  const towardsNext = (dx: number): boolean => (rtl ? dx > 0 : dx < 0);
   const swipe = useViewerSwipe({
-    onDismiss: onClose,
+    onDismiss: leave.dismissByDrag,
+    holdsOnDismiss: true,
     onNext: () => goTo(index + 1),
     onPrevious: () => goTo(index - 1),
+    horizontal: {
+      onMove: (dx) => {
+        const blocked = towardsNext(dx) ? index >= items.length - 1 : index <= 0;
+        dragPages(blocked ? dx * EDGE_RESISTANCE : dx);
+      },
+      onRelease: ({ predictedDx }) => {
+        dragPages(null);
+        if (Math.abs(predictedDx) < VIEWER_PAGE_PX) return;
+        goTo(towardsNext(predictedDx) ? index + 1 : index - 1);
+      },
+      onCancel: () => dragPages(null),
+    },
     onUp: () => {
       if (presentation.kind === 'carded') setPresentation({ kind: 'full', pausedOnEntry: false });
     },
     follow: trackRef,
     enabled: zoomedId === null || zoomedId !== current?.id,
-    rtl: document.dir === 'rtl',
+    rtl,
   });
 
   // Tap sur la scène — bascule le plateau. Les contrôles du chrome coupent
   // eux-mêmes leurs événements (`viewer-chrome.tsx`) : le tap sur une action
   // réelle ne bascule rien. Un toucher qui a glissé n'est pas un tap.
-  const onStageClick = (): void => {
+  const stageTapAllowed = (): boolean => {
     const heldAt = heldOpenAtRef.current;
     heldOpenAtRef.current = null;
-    if (heldAt !== null && performance.now() - heldAt < CLICK_AFTER_HOLD_MS) return;
-    if (swipe.wasDrag() || audioPage) return;
-    setPresentation((p) => stageAfter(p, 'tap'));
+    if (heldAt !== null && performance.now() - heldAt < CLICK_AFTER_HOLD_MS) return false;
+    const menuClosedAt = menuClosedAtRef.current;
+    menuClosedAtRef.current = null;
+    if (menuClosedAt !== null && performance.now() - menuClosedAt < CLICK_AFTER_HOLD_MS) return false;
+    return !swipe.wasDrag() && !audioPage;
+  };
+  const toggleStage = (): void => setPresentation((p) => stageAfter(p, 'tap'));
+  const onStageClick = (): void => {
+    if (stageTapAllowed()) toggleStage();
   };
 
   /* LE CHROME CÈDE AU PLEIN CADRE ET AU ZOOM (#8644) : une image agrandie ne
@@ -675,13 +749,16 @@ export default function MediaViewer({
   const [overlay, setOverlay] = useState<{ readonly attachmentId: string; readonly rail: boolean; readonly menu: boolean }>({ attachmentId: '', rail: false, menu: false });
   const overlayChange =
     (slot: 'rail' | 'menu', attachmentId: string) =>
-    (open: boolean): void =>
+    (open: boolean): void => {
+      if (slot === 'menu' && !open) menuClosedAtRef.current = performance.now();
       setOverlay((now) => ({ ...(now.attachmentId === attachmentId ? now : { attachmentId, rail: false, menu: false }), [slot]: open }));
+    };
   const overlayHeld = overlay.attachmentId === current?.id && (overlay.rail || overlay.menu);
   const chromeIdle = useIdleChrome({ active: audioPage && audioPlaying, held: overlayHeld });
   const coversViewport = presentation.kind === 'full' && !audioPage && currentSceneEntry === undefined;
   const corridorPlacement = coversViewport ? 'floating' : 'corridor';
   const chromeHidden = presentation.kind === 'full' || (zoomedId !== null && zoomedId === current?.id) || chromeIdle;
+  useStageFlip(trackRef, corridorPlacement);
   /* Un chrome effacé est INERTE : le focus qu'il tenait (la croix, posée à
      l'ouverture) tomberait au `<body>`, hors de la visionneuse — Échap n'y
      fermerait plus rien. Il revient à la visionneuse. */
@@ -696,13 +773,18 @@ export default function MediaViewer({
 
   const identity = carrierIdentity(currentCarrier);
   const footer = carrierFooter({ carrier: currentCarrier, ...(currentSceneEntry !== undefined ? { sceneEntry: currentSceneEntry } : {}) });
-  /* Répondre, Réagir, Transférer, Enregistrer, Créer, Imager : tout vit dans le rail (#12424, #16333). */
+  /* Répondre, Réagir, Transférer, Enregistrer, Créer, Imager : tout vit dans le rail (#12424, #16333), UNE fois
+     (#21530). Sur un plateau court, la colonne flottante replie Créer, Imager et Enregistrer derrière « … ». */
   const railOffered = page !== null && (page.offers.reply || page.offers.react || page.offers.compose || page.offers.share || page.offers.save || page.imager !== undefined);
-  const menuOffered = page !== null && (page.offers.save || (page.offers.share && page.share !== undefined) || page.imager !== undefined);
+  const folded = shortStage && currentSceneEntry === undefined && !audioPage;
+  const foldsActions = folded && page !== null && (page.offers.save || page.offers.compose || page.imager !== undefined);
   /* UNE VIDÉO QUI SE LIT (#9577) — sa page pose, par portail, le muet et « ⋯ »
      dans la colonne d'actions et la durée dans la ligne d'informations. Une
      scène n'a ni cotes ni poids ; une pièce masquée ne se lit pas. */
   const playsVideo = currentSceneEntry === undefined && kindOf(current) === 'video' && !maskedAttachment(current);
+  /* UN SEUL « ⋯ » À L'ÉCRAN (#21530) : sur une vidéo, ce que le rail replie rejoint le menu de la colonne. */
+  const mergesMenus = foldsActions && playsVideo;
+  const menuOffered = foldsActions && !playsVideo;
   const showsFacts = currentCarrier !== undefined && currentSceneEntry === undefined;
   const rail =
     railOffered || playsVideo ? (
@@ -717,11 +799,27 @@ export default function MediaViewer({
               onClose={onClose}
               announce={announce}
               hidden={chromeHidden}
+              folded={folded}
               onOverlayChange={overlayChange('rail', current.id)}
+              onMineChange={(mine) => setReacted({ attachmentId: current.id, mine })}
             />
           </Suspense>
         ) : null}
         {playsVideo ? <div ref={setRailSlot} data-viewer-video-controls="" className="flex flex-col items-center gap-2" /> : null}
+        {page !== null && mergesMenus ? (
+          <Suspense fallback={null}>
+            <ViewerMediaActions
+              key={`menu:${current.id}`}
+              slot="menu"
+              page={page}
+              language={language}
+              onClose={onClose}
+              announce={announce}
+              onOverlayChange={overlayChange('menu', current.id)}
+              videoMenu={videoMenu !== null && videoMenu.attachmentId === current.id ? videoMenu.model : null}
+            />
+          </Suspense>
+        ) : null}
       </div>
     ) : undefined;
   /* LA COLONNE FLOTTE SUR LA SCÈNE (#9578), miroir `cadreActionColumn` : posée
@@ -732,6 +830,7 @@ export default function MediaViewer({
      colonne de commandes et sa transcription occupent toute la scène, une
      colonne posée dessus les couvrirait. */
   const floatsRail = currentSceneEntry === undefined && !audioPage;
+  const reactedHere = reacted !== null && reacted.attachmentId === current.id ? reacted.mine : null;
   const floatingRail = floatsRail && rail !== undefined ? yieldingChrome({ hidden: chromeHidden, reducedMotion: prefersReducedMotion() }) : null;
 
   return createPortal(
@@ -747,10 +846,11 @@ export default function MediaViewer({
       className="media-viewer-layer fixed inset-0 flex flex-col bg-media-backdrop"
       onKeyDown={onKeyDown}
       tabIndex={-1}
-      {...(accent === undefined ? {} : { style: { '--accent': accent } as CSSProperties })}
+      {...leave.layer}
+      style={{ ...leave.style, ...(accent === undefined ? {} : ({ '--accent': accent } as CSSProperties)) }}
     >
       {/* Barre haute — le chrome COMMUN des plein écrans (#8879) : l'auteur et
-          l'heure, « … » (Enregistrer et Transférer y vivent, #12424), puis la croix EN FIN de
+          l'heure, « … » sur un plateau court seulement (ce que le rail a replié, #21530), puis la croix EN FIN de
           rangée. Dans le COULOIR noir au-dessus du plateau ; sa hauteur
           (`safe-top + 56`) est exactement `topCorridorHeight`. Elle cède au
           plein cadre ET au zoom (#8644) : inerte, donc intouchable autant
@@ -760,7 +860,7 @@ export default function MediaViewer({
       <ViewerTopBar
         placement={corridorPlacement}
         hidden={chromeHidden}
-        exit={{ kind: 'close', label: translate(language, 'common.close'), onExit: onClose, buttonRef: closeButtonRef }}
+        exit={{ kind: 'close', label: translate(language, 'common.close'), onExit: leave.close, buttonRef: closeButtonRef }}
         {...(identity !== undefined ? { identity } : {})}
         {...(page !== null && menuOffered
           ? {
@@ -782,19 +882,24 @@ export default function MediaViewer({
       />
 
       {/* L'issue d'une action : UNE région vivante pour toute la couche. */}
-      <p
+      <div
         role="status"
         aria-live="polite"
         data-viewer-notice={notice ?? ''}
-        className={
-          notice === null
-            ? 'sr-only'
-            : 'pointer-events-none absolute inset-x-0 z-20 mx-auto w-fit rounded-full bg-scrim px-3 py-1 text-mini text-on-media'
-        }
-        style={notice === null ? undefined : { top: 'calc(var(--safe-top, 0px) + 64px)' }}
+        className={shownNotice.value === null ? 'sr-only' : 'pointer-events-none absolute inset-x-0 z-20 flex justify-center'}
+        style={shownNotice.value === null ? undefined : { top: 'calc(var(--safe-top, 0px) + 64px)' }}
       >
-        {notice === null ? '' : translate(language, notice)}
-      </p>
+        {shownNotice.value === null ? null : (
+          <MeeshyGlass
+            as="p"
+            data-viewer-notice-capsule=""
+            className="rounded-full px-3 py-1 text-mini text-on-media"
+            {...layerMotion(shownNotice.leaving, { '--layer-shift': '0 -6px' } as CSSProperties)}
+          >
+            {translate(language, shownNotice.value)}
+          </MeeshyGlass>
+        )}
+      </div>
 
       {/* Le cadre — pages, et la colonne d'actions qui flotte sur lui (#9578). */}
       <div data-viewer-stage="" className="media-viewer-stage">
@@ -839,7 +944,7 @@ export default function MediaViewer({
                 data-viewer-page
                 data-full-pixels={fullPixels}
                 className="media-viewer-page absolute inset-0"
-                style={{ transform: `translateX(${distance * 100}%)`, display: Math.abs(distance) > 1 ? 'none' : 'block' }}
+                style={{ transform: `translateX(${(rtl ? -distance : distance) * 100}%)`, display: Math.abs(distance) > 1 ? 'none' : 'block' }}
                 {...(distance === 0 ? {} : { inert: true, 'aria-hidden': true })}
               >
                 {!fullPixels ? (
@@ -902,9 +1007,16 @@ export default function MediaViewer({
                       onToggleRef={(fn) => {
                         if (i === index) activePlayToggleRef.current = fn;
                       }}
+                      onSeekRef={(fn) => {
+                        if (i === index) activeSeekRef.current = fn;
+                      }}
                       slots={{ transport: transportSlot, rail: railSlot, info: infoSlot }}
                       showsFacts={(carrierAt?.(i) ?? carrier) !== undefined}
                       language={language}
+                      stageTap={{ allowed: stageTapAllowed, toggle: toggleStage }}
+                      onMenuOpenChange={overlayChange('menu', attachment.id)}
+                      centerYields={folded && overlay.rail && overlay.attachmentId === attachment.id}
+                      {...(mergesMenus && i === index ? { onMenuModel: (model: ViewerVideoMenuModel | null) => setVideoMenu(model === null ? null : { attachmentId: attachment.id, model }) } : {})}
                     />
                   </Suspense>
                 ) : (
@@ -924,10 +1036,20 @@ export default function MediaViewer({
             );
           })}
         </div>
+        {floatsRail && !maskedAttachment(current) && (reactedHere !== null || hasReactions(page?.attachment ?? current)) ? (
+          <Suspense fallback={null}>
+            <ViewerReactionBadge
+              attachment={page?.attachment ?? current}
+              mine={reactedHere}
+              hidden={chromeHidden || (overlay.rail && overlay.attachmentId === current.id)}
+            />
+          </Suspense>
+        ) : null}
         {floatingRail !== null ? (
           <div
             data-viewer-stage-rail=""
             data-viewer-rail-slot=""
+            {...(folded ? { 'data-viewer-short': '' } : {})}
             data-chrome-yields={floatingRail['data-chrome-yields']}
             inert={floatingRail.inert}
             className="media-viewer-stage-rail viewer-chrome pointer-events-none"

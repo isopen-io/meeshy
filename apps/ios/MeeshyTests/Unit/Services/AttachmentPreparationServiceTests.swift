@@ -12,6 +12,23 @@ import UIKit
 @MainActor
 final class AttachmentPreparationServiceTests: XCTestCase {
 
+    // MARK: - Le pourcentage de la tuile (#23823)
+
+    func test_shownFraction_followsTheStages_untilAnExplicitProgressTakesOver() {
+        XCTAssertEqual(AttachmentPreparationStage.loading.fraction, 0.1)
+        XCTAssertEqual(AttachmentPreparationStage.compressing.fraction, 0.4)
+        XCTAssertEqual(AttachmentPreparationStage.thumbnailing.fraction, 0.75)
+        XCTAssertEqual(AttachmentPreparationStage.hashing.fraction, 0.9)
+        XCTAssertEqual(AttachmentPreparationStage.ready.fraction, 1)
+        XCTAssertNil(AttachmentPreparationStage.failed("x").fraction)
+
+        let prep = PreparingAttachment(kind: .image, accentColor: "9B59B6")
+        prep.stage = .compressing
+        XCTAssertEqual(prep.shownFraction, 0.4)
+        prep.progress = 0.62
+        XCTAssertEqual(prep.shownFraction, 0.62)
+    }
+
     // MARK: - Audio (synchronous path)
 
     func test_prepareAudio_returnsReadyImmediately_withDurationFloor() async {

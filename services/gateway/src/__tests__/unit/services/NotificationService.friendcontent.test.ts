@@ -63,6 +63,7 @@ jest.mock('@meeshy/shared/prisma/client', () => {
     userPreferences: {
       findUnique: jest.fn(),
     },
+    relationFeatureSetting: { findMany: jest.fn(async () => []) },
     postComment: {
       findMany: jest.fn(),
     },
@@ -103,6 +104,7 @@ jest.mock('../../../utils/logger', () => ({
 }));
 
 jest.mock('../../../utils/logger-enhanced', () => ({
+  ...jest.requireActual<Record<string, unknown>>('../../../utils/logger-enhanced'),
   notificationLogger: {
     info: jest.fn(),
     debug: jest.fn(),

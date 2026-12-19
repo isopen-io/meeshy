@@ -3,6 +3,7 @@
     <string name="audience_picker_except_title">Tutti tranne</string>
     <string name="audience_picker_only_title">Solo queste persone</string>
     <string name="audience_picker_search">Cerca…</string>
+    <string name="composer_add_panel_scene_title">Aggiungi alla scena</string>
     <string name="composer_audience_apply">Applica</string>
     <string name="composer_audience_hashtag_remove">Rimuovi questo hashtag</string>
     <string name="composer_audience_hashtags">HASHTAG</string>
@@ -126,6 +127,7 @@
     <string name="composer_publish_as_storyPostAndReel">Pubblica storia, post e reel</string>
     <string name="composer_publish_format_unsupported">Questo formato non può ancora essere pubblicato da qui</string>
     <string name="composer_rail_background">Scegli uno sfondo</string>
+    <string name="composer_rail_camera">Fotocamera</string>
     <string name="composer_rail_hashtag">Aggiungi un hashtag</string>
     <string name="composer_rail_media">Aggiungi un media</string>
     <string name="composer_rail_mention">Menziona qualcuno</string>
@@ -166,6 +168,7 @@
     <string name="composer_socle_audience">Pubblico</string>
     <string name="composer_socle_blocked_audience">Scegli almeno una persona per pubblicare</string>
     <string name="composer_socle_publish">Pubblica</string>
+    <string name="composer_socle_publish_in_progress">Pubblicazione in corso</string>
     <string name="composer_sound_background_a11y">Suono di sottofondo</string>
     <string name="composer_text_frame_cloud">Nuvola</string>
     <string name="composer_text_frame_diamond">Rombo</string>
@@ -174,7 +177,6 @@
     <string name="composer_text_frame_rounded">Arrotondato</string>
     <string name="composer_text_frame_speech">Fumetto</string>
     <string name="feed_post_publish_error">Errore durante la pubblicazione</string>
-    <string name="my_stories_archive_empty_subtitle">Le tue storie scadute confluiranno in questo archivio.</string>
     <string name="my_stories_archive_empty_title">Nessun archivio</string>
     <string name="my_stories_back">Indietro</string>
     <string name="my_stories_cancel">Annulla</string>
@@ -192,13 +194,11 @@
     <string name="my_stories_delete_title">Eliminare la storia?</string>
     <string name="my_stories_drafts_delete_message">Questa azione è definitiva. La bozza e i suoi contenuti saranno eliminati.</string>
     <string name="my_stories_drafts_delete_title">Eliminare la bozza?</string>
-    <string name="my_stories_drafts_empty_subtitle">Una storia chiusa senza essere pubblicata ti aspetterà qui.</string>
     <string name="my_stories_drafts_empty_title">Nessuna bozza</string>
     <string name="my_stories_edit">Modifica</string>
-    <string name="my_stories_empty_subtitle">Le tue storie pubblicate appariranno qui finché sono attive.</string>
     <string name="my_stories_empty_title">Nessuna storia inviata</string>
     <string name="my_stories_failed_a11y">Storia non pubblicata, %1$s fa. %2$s</string>
-    <string name="my_stories_failed_delete_message">Questa storia non è mai stata pubblicata: è la sua ultima copia e andrà persa per sempre. «Riprendi» la converte invece in una bozza.</string>
+    <string name="my_stories_failed_delete_message">Questa storia non è mai stata pubblicata: la sua ultima copia andrà persa per sempre.</string>
     <string name="my_stories_failed_delete_title">Eliminare questa storia non pubblicata?</string>
     <string name="my_stories_failed_header">Pubblicazioni non riuscite</string>
     <string name="my_stories_failed_resume">Riprendi</string>
@@ -210,11 +210,9 @@
     <string name="my_stories_more">Altre opzioni</string>
     <string name="my_stories_ok">OK</string>
     <string name="my_stories_open">Apri</string>
-    <string name="my_stories_queue_empty_subtitle">Le pubblicazioni in corso o non riuscite appariranno qui.</string>
-    <string name="my_stories_queue_empty_title">Niente in coda</string>
-    <string name="my_stories_repost">Ricondividi</string>
-    <string name="my_stories_repost_error">Ricondivisione non riuscita</string>
-    <string name="my_stories_repost_success">Storia ricondivisa</string>
+    <string name="my_stories_repost">Ripubblica</string>
+    <string name="my_stories_repost_error">Ripubblicazione non riuscita</string>
+    <string name="my_stories_repost_success">Storia ripubblicata</string>
     <string name="my_stories_retry">Riprova</string>
     <string name="my_stories_select">Seleziona</string>
     <string name="my_stories_select_cancel">Annulla la selezione</string>
@@ -225,8 +223,9 @@
     <string name="my_stories_title">Le mie storie</string>
     <string name="my_stories_upload_failed_title">Pubblicazione non riuscita</string>
     <string name="my_stories_upload_title">Pubblicazione in corso…</string>
-    <string name="my_stories_viewers">Elenco delle visualizzazioni</string>
+    <string name="my_stories_viewers">Visualizzazioni</string>
     <string name="share_story_text">🔗 Storia di %1$s: %2$s</string>
+    <string name="stories_action_bookmark">Aggiungi ai preferiti</string>
     <string name="stories_action_delete">Elimina</string>
     <string name="stories_action_mute">Muto</string>
     <string name="stories_action_react">Reagisci</string>
@@ -238,6 +237,7 @@
     <string name="stories_action_share">Condividi</string>
     <string name="stories_action_sound">Audio</string>
     <string name="stories_action_translations">Traduzioni</string>
+    <string name="stories_action_unbookmark">Rimuovi dai preferiti</string>
     <string name="stories_action_views">Visualizzazioni</string>
     <string name="stories_add">Aggiungi</string>
     <string name="stories_audience_picker_cancel">Annulla</string>
@@ -251,8 +251,6 @@
         <item quantity="many">%1$d commenti</item>
         <item quantity="other">%1$d commenti</item>
     </plurals>
-    <string name="stories_comments_empty_subtitle">Sii il primo a commentare!</string>
-    <string name="stories_comments_empty_title">Ancora nessun commento</string>
     <string name="stories_comments_open">Commenti</string>
     <string name="stories_comments_send">Invia</string>
     <string name="stories_comments_title">Commenti</string>
@@ -269,7 +267,6 @@
     <string name="stories_composer_filter_fade">Dissolvenza</string>
     <string name="stories_composer_filter_vivid">Vivido</string>
     <string name="stories_composer_filter_warm">Caldo</string>
-    <string name="stories_composer_media_pending">Non in linea</string>
     <string name="stories_composer_outline">Contorno del testo</string>
     <string name="stories_composer_remove_media">Rimuovi</string>
     <string name="stories_composer_size">Dimensione del testo</string>
@@ -300,7 +297,7 @@
     <string name="stories_reply_sent">Risposta inviata</string>
     <string name="stories_reply_to">Risposta a %1$s</string>
     <string name="stories_report_reason_harassment">Molestie</string>
-    <string name="stories_report_reason_hate_speech">Incitamento all\'odio</string>
+    <string name="stories_report_reason_hate_speech">Odio</string>
     <string name="stories_report_reason_impersonation">Furto d\'identità</string>
     <string name="stories_report_reason_inappropriate">Contenuto inappropriato</string>
     <string name="stories_report_reason_other">Altro</string>
@@ -347,9 +344,9 @@
     <string name="stories_viewer_close">Chiudi</string>
     <string name="stories_viewer_fullscreen_enter">Schermo intero</string>
     <string name="stories_viewer_fullscreen_exit">Esci dallo schermo intero</string>
+    <string name="stories_viewer_loading">Caricamento…</string>
     <string name="stories_viewer_mute">Disattiva audio di sottofondo</string>
     <string name="stories_viewer_next">Storia successiva</string>
-    <string name="stories_viewer_not_found_description">Impossibile caricare questa storia. Riprova o chiudi.</string>
     <string name="stories_viewer_not_found_title">Storia non trovata</string>
     <string name="stories_viewer_previous">Storia precedente</string>
     <string name="stories_viewer_profile_of">Profilo di %1$s</string>
@@ -360,8 +357,6 @@
         <item quantity="many">%1$d visualizzazioni</item>
         <item quantity="other">%1$d visualizzazioni</item>
     </plurals>
-    <string name="stories_viewers_empty_subtitle">Le persone che guardano la tua storia appariranno qui.</string>
-    <string name="stories_viewers_empty_title">Ancora nessuna visualizzazione</string>
     <string name="stories_viewers_title">Visualizzazioni</string>
     <string name="stories_visibility_community">Comunità</string>
     <string name="stories_visibility_except">Tranne…</string>
@@ -453,16 +448,14 @@
     <string name="story_media_video">Video</string>
     <string name="story_notification_expired_back">Torna alle notifiche</string>
     <string name="story_notification_expired_cta_create">Crea una storia</string>
-    <string name="story_notification_expired_subtitle">Questa storia non è più disponibile.</string>
     <string name="story_notification_expired_title">Storia scaduta</string>
     <string name="story_reader_buffering">Caricamento della storia in corso</string>
     <string name="story_reader_loading">Caricamento della storia…</string>
     <string name="story_repost_error_forbidden">Questa storia non può essere ricondivisa</string>
     <string name="story_repost_error_generic">Ripubblicazione non riuscita</string>
     <string name="story_repost_error_unavailable">Questa storia non è più disponibile</string>
-    <string name="story_repost_reprojected">%1$d elemento/i riposizionato/i per il nuovo formato</string>
     <string name="story_repost_success">Ripubblicato nel tuo feed</string>
-    <string name="story_repost_success_reel">Ricondiviso nei tuoi reel</string>
+    <string name="story_repost_success_reel">Ripubblicato nei tuoi reel</string>
     <string name="story_send_caption_hint">Aggiungi un messaggio…</string>
     <string name="story_send_loading">Caricamento delle conversazioni…</string>
     <plurals name="story_send_members">
@@ -472,7 +465,6 @@
     </plurals>
     <string name="story_send_search_hint">Cerca una conversazione...</string>
     <string name="story_send_sent">Inviato</string>
-    <string name="story_sentinel_body">La tua versione dell\'app non sa ancora disegnarla. Non è persa: dopo l\'aggiornamento apparirà esattamente come l\'ha composta il suo autore.</string>
     <string name="story_sentinel_skip">PASSA ALLA SUCCESSIVA</string>
     <string name="story_sentinel_title">Questa storia usa un formato più recente</string>
     <string name="story_sentinel_update">AGGIORNA</string>
@@ -514,6 +506,7 @@
     <string name="story_sound_library_trending">Di tendenza</string>
     <string name="story_sound_library_untitled">Suono originale</string>
     <string name="story_sound_library_use">Usa</string>
+    <string name="story_sound_sheet_browse">Sfoglia…</string>
     <string name="story_sticker_make">Crea uno sticker</string>
     <string name="story_timeline_transport_zoomReset">Reimposta lo zoom</string>
     <string name="story_tool_audio">Suono</string>

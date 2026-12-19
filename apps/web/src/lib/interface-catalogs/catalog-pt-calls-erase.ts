@@ -12,13 +12,14 @@ const ptCallsErase = {
   'calls.clearAll.cancel': 'Cancelar',
   'calls.erase.failed': 'Não foi possível apagar. Tente novamente.',
   'calls.search': 'Pesquisar um nome',
+  'calls.search.placeholder': 'Pesquisar',
   'calls.search.clear': 'Limpar a pesquisa',
   'calls.search.empty': 'Nenhuma chamada corresponde a «{query}»',
   'calls.participants.more': '{names} +{count}',
   'calls.participants.a11y': 'com {names}',
   'callJoin.detail.participants': 'Participantes',
   'callJoin.detail.reactions': 'Reações',
-  'calls.filter.videoOnly': 'Apenas chamadas de vídeo',
+  'calls.filter.video': 'Vídeo',
 } as const;
 
 export default ptCallsErase;

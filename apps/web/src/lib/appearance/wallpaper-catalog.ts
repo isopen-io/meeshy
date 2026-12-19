@@ -4,7 +4,7 @@ import { parseAppearanceDesign, type AppearanceDesign } from '@meeshy/shared/typ
 import type { InterfaceLanguage } from '@/lib/interface-language';
 
 /**
- * **LES 14 MODÈLES DE FOND, EMBARQUÉS** (#10631, § 6 et § 8) — les quatre packs
+ * **LES MODÈLES DE FOND, EMBARQUÉS** (#10631, § 6 et § 8) — les quatre packs
  * `builtin` du domaine `wallpaper` : leurs données (quelques Ko) voyagent avec
  * l'application, si bien que le PREMIER rendu d'un fond choisi ne dépend jamais
  * du réseau. Ce module est chargé À LA DEMANDE (`import()` par le fond et par

@@ -132,6 +132,19 @@ class FeedViewModelTest {
         assertThat(vm.state.value.notice).isEqualTo(FeedNotice.PUBLISH_FAILED)
     }
 
+    /**
+     * #21922 — tant que le cache gardé sur le disque n'a pas répondu, le fil ne sait rien : il montre son squelette,
+     * jamais « Aucune publication de vos contacts » (mesuré sur le S8 : ≈ 1 s d'état vide avant les cartes du cache).
+     */
+    @Test
+    fun `before the kept feed answers the feed shows its skeleton never the empty state`() = runTest {
+        every { repository.feedStream(any(), any()) } returns kotlinx.coroutines.flow.emptyFlow()
+
+        val vm = viewModel()
+
+        assertThat(vm.state.value.body).isEqualTo(FeedBody.SKELETON)
+    }
+
     @Test
     fun `shows skeleton on cold cache`() = runTest {
         every { repository.feedStream(any(), any()) } returns flowOf(CacheResult.Empty)

@@ -15,6 +15,7 @@ extension PostDetailView {
     /// Première apparition : chargement, état d'engagement semé depuis le
     /// post servi, salle du post, ouverture comptée, brouillon repris.
     func openDetail() async {
+        ContentOpenTrace.postStage("task")
         // Wire persistence layer on first appearance
         if viewModel.feedPersistence == nil {
             viewModel.setupPersistence(persistence: DependencyContainer.shared.feedPersistence)

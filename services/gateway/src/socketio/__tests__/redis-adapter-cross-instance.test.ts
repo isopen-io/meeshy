@@ -16,29 +16,26 @@
  * persistence) rather than depending on a Redis the CI environment may not
  * provide — the repo's `jest-ci-hidden-suites.test.ts` ratchet forbids
  * growing the pile of tests the CI gate never runs, so this can't live under
- * `src/__tests__/integration/`. When `redis-server` isn't on PATH the suite
- * skips itself with a clear reason instead of failing the gate.
+ * `src/__tests__/integration/`.
+ *
+ * Whether a missing `redis-server` skips or FAILS is not this suite's
+ * decision: `describeWithRedisServer` owns it (#21126). Outside CI it skips
+ * and says so; under CI — which installs the binary since #21126 — it goes
+ * RED, because a skipped suite is green and proves nothing.
  *
  * @jest-environment node
  */
-import { describe, it, expect, beforeAll, afterAll } from '@jest/globals';
-import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from 'child_process';
+import { it, expect, beforeAll, afterAll } from '@jest/globals';
+import { spawn, type ChildProcessWithoutNullStreams } from 'child_process';
 import { Server as HTTPServer, createServer } from 'http';
 import { AddressInfo } from 'net';
 import { Server as SocketIOServer } from 'socket.io';
 import { io as ioClient, Socket as ClientSocket } from 'socket.io-client';
 import Redis from 'ioredis';
 import { attachSocketIORedisAdapter, type SocketIORedisAdapterHandle } from '../redis-adapter';
+import { describeWithRedisServer } from '../../__tests__/helpers/redis-server-suite';
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-const redisServerAvailable = spawnSync('redis-server', ['--version']).status === 0;
-const describeIfRedis = redisServerAvailable ? describe : describe.skip;
-
-if (!redisServerAvailable) {
-  // eslint-disable-next-line no-console
-  console.warn('[redis-adapter-cross-instance] "redis-server" not found on PATH — skipping real-Redis cross-instance suite.');
-}
 
 type Instance = {
   httpServer: HTTPServer;
@@ -73,7 +70,7 @@ async function stopInstance(instance: Instance): Promise<void> {
   await instance.adapterHandle.close();
 }
 
-describeIfRedis('Socket.IO Redis adapter — cross-instance broadcast (real Redis)', () => {
+describeWithRedisServer('Socket.IO Redis adapter — cross-instance broadcast (real Redis)', () => {
   let redisProcess: ChildProcessWithoutNullStreams;
   let redisPort: number;
   let redisUrl: string;

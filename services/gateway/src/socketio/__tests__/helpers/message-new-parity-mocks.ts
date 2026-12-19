@@ -22,6 +22,7 @@
  */
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { jest } from '@jest/globals';
+import { unreadCountsMeasured } from '../../../services/unreadVerdict';
 
 // ---------------------------------------------------------------------------
 // socket.io mock — __state closure (works around ts-jest hoisting limits)
@@ -120,19 +121,67 @@ jest.mock('../../../services/StatusService', () => ({
 }));
 
 let mockPrivacyPrefsServiceInstance: any;
-jest.mock('../../../services/PrivacyPreferencesService', () => ({
-  PrivacyPreferencesService: jest.fn().mockImplementation(() => {
-    mockPrivacyPrefsServiceInstance = {
-      getPreferences: jest.fn().mockResolvedValue({
+/**
+ * Double PROLONGÉ, jamais remplacé (#21025).
+ *
+ * Il énumérait DEUX méthodes à la main — `getPreferences` et
+ * `getPreferencesForUsers` — et c'est tout ce que ce chemin appelait en 2026.
+ * Depuis que la diffusion des accusés passe par l'unité partagée
+ * (`broadcastReadStatus`, #20978 puis #21006), la production appelle aussi
+ * `shouldShowReadReceipts` : le double levait un `TypeError`, **avalé par le
+ * `catch` best-effort de l'éventail**, et le drain n'émettait plus AUCUN accusé
+ * sans qu'un seul témoin ne rougisse.
+ *
+ * C'est le patron que le `CLAUDE.md` de la passerelle décrit sous « Un double
+ * PARTIEL d'un module perd en silence tout ce que le module GAGNE », et c'était
+ * son **quatrième** exemplaire — le troisième trouvé dans la seule journée du
+ * 2026-11-29. Sa variante la plus discrète : le double ne perd pas un schéma ni
+ * un nom d'événement, il perd une MÉTHODE, donc rien ne cesse de compiler et
+ * l'échec vit à l'exécution, dans un chemin gardé.
+ *
+ * La vraie classe est donc INSTANCIÉE, et seules les valeurs dont cette famille
+ * a besoin sont surchargées. Conséquence voulue : toute méthode ajoutée à
+ * `PrivacyPreferencesService` existe ici le jour où elle est écrite, et la
+ * garde `parity-mocks-surface.test.ts` le vérifie plutôt que de l'espérer.
+ *
+ * Ce que chaque surcharge fait SAUTER est nommé sur elle — une surcharge muette
+ * est exactement ce qui a rendu la perte invisible.
+ */
+jest.mock('../../../services/PrivacyPreferencesService', () => {
+  const actual = jest.requireActual<
+    typeof import('../../../services/PrivacyPreferencesService')
+  >('../../../services/PrivacyPreferencesService');
+  return {
+    ...actual,
+    PrivacyPreferencesService: jest.fn().mockImplementation((prisma: unknown) => {
+      const real = new actual.PrivacyPreferencesService(prisma as never);
+      // SAUTE la descente en base des quatre colonnes de présence : les
+      // fixtures de cette famille ne portent pas `userPreferences`, et la vraie
+      // lecture y retomberait sur ses défauts par son `catch` — même valeur,
+      // deux requêtes de plus par témoin.
+      //
+      // `showReadReceipts: false` est ÉCRIT, pas laissé absent. Avant #21025 le
+      // silence de la remise automatique venait d'un `TypeError` avalé ; juste
+      // après la conversion il venait d'une clé ABSENTE lue en `undefined`,
+      // donc d'une omission qu'un lecteur devait déduire. Les trois chemins
+      // rendent le même verdict, et un seul le DIT : un défaut de harnais se
+      // remplace par une décision de harnais, jamais par une coïncidence.
+      real.getPreferences = jest.fn().mockResolvedValue({
         showOnlineStatus: true,
         showLastSeen: true,
-      }),
-      // Returns an empty Map by default → showReadReceipts falsy → drain delivery skipped
-      getPreferencesForUsers: jest.fn().mockResolvedValue(new Map()),
-    };
-    return mockPrivacyPrefsServiceInstance;
-  }),
-}));
+        showReadReceipts: false,
+      }) as never;
+      // SAUTE la lecture groupée. La carte VIDE n'est pas neutre : elle rend
+      // `showReadReceipts` indéfini pour tout le monde, donc elle TAIT la
+      // remise automatique. C'était le comportement de ce harnais avant
+      // #21025, et il est gardé tel quel pour ne pas changer, dans un lot de
+      // harnais, ce que les onze fichiers mesurent.
+      real.getPreferencesForUsers = jest.fn().mockResolvedValue(new Map()) as never;
+      mockPrivacyPrefsServiceInstance = real;
+      return real;
+    }),
+  };
+});
 
 let mockNotificationServiceInstance: any;
 // Double PROLONGÉ, jamais remplacé (cf. § « Un double PARTIEL d'un module perd
@@ -206,6 +255,7 @@ jest.mock('../../CallEventsHandler', () => ({
     mockCallEventsHandlerInstance = {
       setMessageBroadcaster: jest.fn(),
       setMessageUpdateBroadcaster: jest.fn(),
+      setMessageMeasuresBroadcaster: jest.fn(),
       setNotificationService: jest.fn(),
       setPushNotificationService: jest.fn(),
       setZmqClient: jest.fn(),
@@ -359,8 +409,13 @@ jest.mock('../../../services/ReactionService.js', () => ({
 
 jest.mock('../../../services/MessageReadStatusService.js', () => ({
   MessageReadStatusService: jest.fn().mockImplementation(() => ({
-    getUnreadCountsForParticipants: jest.fn().mockResolvedValue(new Map()),
-    getUnreadCountsForUser: jest.fn().mockResolvedValue(new Map()),
+    // #20873 — par les FABRIQUES, jamais à la main : elles seules tiennent
+    // `unproven`, que l'éventail LIT pour taire un destinataire sans taire les
+    // autres. Écrit à la main, le double rendait `unproven: undefined` et
+    // l'éventail entier levait, avalé par le `try` du broadcast — donc aucune
+    // émission, donc un témoin qui tombe pour la mauvaise raison.
+    measureUnreadCountsForParticipants: jest.fn().mockResolvedValue(unreadCountsMeasured(new Map())),
+    measureUnreadCountsForUser: jest.fn().mockResolvedValue(unreadCountsMeasured(new Map())),
     markMessagesAsReceived: jest.fn().mockResolvedValue(undefined),
     getLatestMessageSummary: jest.fn().mockResolvedValue({
       totalMembers: 2, deliveredCount: 1, readCount: 0,
@@ -425,16 +480,21 @@ jest.mock('../../../utils/translation-transformer', () => ({
   transformTranslationsToArray: jest.fn().mockReturnValue([]),
 }));
 
-jest.mock('../../../utils/logger-enhanced', () => ({
-  enhancedLogger: {
-    child: jest.fn().mockReturnValue({
-      info: jest.fn(),
-      debug: jest.fn(),
-      warn: jest.fn(),
-      error: jest.fn(),
-    }),
-  },
-}));
+// **Un double PARTIEL ment par ce qu'il N'A PAS** (#19977). Celui-ci ne
+// portait que `child()` : tout appelant du logger RACINE — `safeBroadcast`
+// quand il n'a pas d'`onError`, et c'est sa branche de repli — y trouvait
+// `enhancedLogger.error === undefined` et levait un `TypeError` **depuis
+// l'intérieur de son propre `catch`**. L'enrobage best-effort se comportait
+// donc, sous ce harnais SEUL, comme s'il n'existait pas : une émission qui
+// lève emportait tout ce qui la suivait, y compris l'enfilage durable. Un
+// témoin écrit pour prouver que la garde TIENT échouait pour une raison qui
+// n'existe pas en production.
+jest.mock('../../../utils/logger-enhanced', () => {
+  const leaf = () => ({ info: jest.fn(), debug: jest.fn(), warn: jest.fn(), error: jest.fn() });
+  return {
+    enhancedLogger: { ...leaf(), child: jest.fn().mockReturnValue(leaf()) },
+  };
+});
 
 /**
  * Lit l'état du double `socket.io` de CE fichier de test — chaque fichier hôte

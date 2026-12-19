@@ -1,6 +1,9 @@
 package me.meeshy.app.conversations
 
 import com.google.common.truth.Truth.assertThat
+import me.meeshy.ui.component.kit.MeeshyStateBlockKind
+import me.meeshy.ui.component.kit.MeeshyStateBlockRecipe
+import me.meeshy.ui.component.kit.MeeshyStateBlockSize
 import org.junit.Test
 
 /**
@@ -15,24 +18,34 @@ import org.junit.Test
 class EmptyStateVisualTest {
 
     @Test
-    fun `error arm becomes a retryable error card with the translated subtitle, never the raw server message`() {
+    fun `error arm becomes a retryable one-line card, never the raw server message`() {
         val visual = EmptyStateVisual.of(ConversationListContent.Error("Unable to resolve host gate.meeshy.me"))
 
         assertThat(visual).isEqualTo(
             EmptyStateVisual(
                 glyph = EmptyStateGlyph.Error,
-                title = EmptyStateCopy.ErrorTitle,
-                subtitle = EmptyStateSubtitle.Resource(EmptyStateCopy.ErrorSubtitle),
+                title = EmptyStateCopy.ErrorMessage,
                 cta = EmptyStateCopy.Retry,
             ),
         )
     }
 
     @Test
-    fun `a blank error message gets the same translated subtitle`() {
+    fun `a blank error message gets the same one translated line`() {
         val visual = EmptyStateVisual.of(ConversationListContent.Error("   "))
 
-        assertThat(visual?.subtitle).isEqualTo(EmptyStateSubtitle.Resource(EmptyStateCopy.ErrorSubtitle))
+        assertThat(visual?.title).isEqualTo(EmptyStateCopy.ErrorMessage)
+    }
+
+    @Test
+    fun `no empty state carries a second line, one line plus an action when there is one`() {
+        val states = listOf(
+            ConversationListContent.Error("x"), ConversationListContent.FilteredEmpty,
+            ConversationListContent.ColdEmpty, ConversationListContent.SearchNoResults,
+        ).map { EmptyStateVisual.of(it) }
+
+        assertThat(EmptyStateVisual::class.java.declaredFields.map { it.name }).doesNotContain("subtitle")
+        assertThat(states.map { it?.cta }).containsExactly(EmptyStateCopy.Retry, null, EmptyStateCopy.NewConversation, null).inOrder()
     }
 
     @Test
@@ -43,7 +56,6 @@ class EmptyStateVisualTest {
             EmptyStateVisual(
                 glyph = EmptyStateGlyph.NoResults,
                 title = EmptyStateCopy.FilteredTitle,
-                subtitle = EmptyStateSubtitle.Resource(EmptyStateCopy.FilteredSubtitle),
                 cta = null,
             ),
         )
@@ -57,7 +69,6 @@ class EmptyStateVisualTest {
             EmptyStateVisual(
                 glyph = EmptyStateGlyph.NoConversations,
                 title = EmptyStateCopy.ColdTitle,
-                subtitle = EmptyStateSubtitle.Resource(EmptyStateCopy.ColdSubtitle),
                 cta = EmptyStateCopy.NewConversation,
             ),
         )
@@ -71,7 +82,6 @@ class EmptyStateVisualTest {
             EmptyStateVisual(
                 glyph = EmptyStateGlyph.SearchNoResults,
                 title = EmptyStateCopy.SearchNoResultsTitle,
-                subtitle = EmptyStateSubtitle.Resource(EmptyStateCopy.SearchNoResultsSubtitle),
                 cta = null,
                 compact = true,
             ),
@@ -94,5 +104,37 @@ class EmptyStateVisualTest {
     @Test
     fun `the skeleton arm has no card`() {
         assertThat(EmptyStateVisual.of(ConversationListContent.Skeleton)).isNull()
+    }
+
+    @Test
+    fun `chaque etat non peuple de la liste se dessine par un bloc d'etat resolvable du kit`() {
+        val arms = listOf(
+            ConversationListContent.Error("boom"),
+            ConversationListContent.FilteredEmpty,
+            ConversationListContent.ColdEmpty,
+            ConversationListContent.SearchNoResults,
+        )
+
+        arms.forEach { arm ->
+            val visual = requireNotNull(EmptyStateVisual.of(arm))
+            val block = MeeshyStateBlockRecipe.resolve(
+                kind = visual.stateBlockKind,
+                size = visual.stateBlockSize,
+                hasPrimary = visual.cta != null,
+            )
+            assertThat(block.isResolvable).isTrue()
+        }
+    }
+
+    @Test
+    fun `l'echec est une erreur du kit, un vide sans issue se range en rangee compacte`() {
+        val error = requireNotNull(EmptyStateVisual.of(ConversationListContent.Error("x")))
+        val filtered = requireNotNull(EmptyStateVisual.of(ConversationListContent.FilteredEmpty))
+        val cold = requireNotNull(EmptyStateVisual.of(ConversationListContent.ColdEmpty))
+
+        assertThat(error.stateBlockKind).isEqualTo(MeeshyStateBlockKind.Error)
+        assertThat(filtered.stateBlockKind).isEqualTo(MeeshyStateBlockKind.Empty)
+        assertThat(filtered.stateBlockSize).isEqualTo(MeeshyStateBlockSize.Compact)
+        assertThat(cold.stateBlockSize).isEqualTo(MeeshyStateBlockSize.Regular)
     }
 }

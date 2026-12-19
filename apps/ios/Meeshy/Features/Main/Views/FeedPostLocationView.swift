@@ -23,11 +23,10 @@ struct FeedPostLocationSticker: View {
 
     var body: some View {
         Button {
-            HapticFeedback.light()
             onTap()
         } label: {
             HStack(spacing: MeeshySpacing.xsPlus) {
-                Image(systemName: "mappin.circle.fill")
+                Image(meeshySymbol: MeeshySymbol.pin)
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(MeeshyColors.error)
                 Text(displayLabel)
@@ -89,7 +88,6 @@ struct FeedPostLocationMapCard: View {
             }
             .contentShape(RoundedRectangle(cornerRadius: MeeshyRadius.md, style: .continuous))
             .onTapGesture {
-                HapticFeedback.light()
                 onOpen()
             }
             .accessibilityElement(children: .combine)
@@ -99,6 +97,7 @@ struct FeedPostLocationMapCard: View {
                 defaultValue: "Ouvre le lieu sur la carte",
                 bundle: .main
             ))
+            .accessibilityAction { onOpen() }
             .task(id: colorScheme) {
                 thumbnail = await thumbnailProvider.thumbnail(
                     coordinate: place.clLocationCoordinate,
@@ -119,7 +118,7 @@ struct FeedPostLocationMapCard: View {
             // arrive du cache NSCache en un aller sur les cellules déjà vues.
             ZStack {
                 MeeshyColors.indigo100.opacity(colorScheme == .dark ? 0.15 : 1)
-                Image(systemName: "mappin.and.ellipse")
+                Image(meeshySymbol: MeeshySymbol.pin)
                     .font(.title2)
                     .foregroundStyle(MeeshyColors.indigo400)
             }

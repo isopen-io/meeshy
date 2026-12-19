@@ -26,6 +26,7 @@
  */
 import { requireRowSettled, waitForRowSettled } from './check-media.mjs';
 import { confinementDe } from './chrome-confinement.mjs';
+import { rememberReadingMode } from './reading-mode-choice.mjs';
 
 const QUAD_ID = 'media-13';
 const OVERFLOW_ID = 'media-14';
@@ -175,6 +176,8 @@ export const loin = (rgb, target) => Array.isArray(rgb) && !near(rgb, target);
 export async function checkThreadMediaGrid({ browser, BASE, expect, setScheme, skin, scheme }) {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
   await setScheme(context, scheme);
+  /* La peau Bulles est une PRÉMISSE, mémorisée avant le premier rendu (#24154, `reading-mode-choice.mjs`). */
+  if (skin === 'bulles') await rememberReadingMode(context, 'c-medias', 'bubbles');
   const page = await context.newPage();
   await page.goto(`${BASE}/c/c-medias`, { waitUntil: 'load' });
   await page.waitForSelector('[data-message]');
@@ -182,13 +185,6 @@ export async function checkThreadMediaGrid({ browser, BASE, expect, setScheme, s
   const scroller = page.locator('main#contenu');
   await scrollUntilMounted(page, scroller, QUAD_ID);
   await requireRowSettled(page, QUAD_ID, expect);
-
-  if (skin === 'bulles') {
-    await page.getByRole('button', { name: /Mode de lecture/ }).click();
-    await page.getByRole('menuitemradio', { name: /Bulles/ }).click();
-    await page.waitForTimeout(300);
-    await requireRowSettled(page, QUAD_ID, expect);
-  }
 
   const rowOf = (id) => page.locator(`[data-message="${id}"]`);
 
@@ -624,10 +620,20 @@ export async function checkThreadMediaGrid({ browser, BASE, expect, setScheme, s
   await requireRowSettled(page, MINE_GRID_ID, expect);
   const mineRow = rowOf(MINE_GRID_ID);
   if (skin === 'bulles') {
-    const mineJustify = await mineRow.evaluate((el) => getComputedStyle(el).justifyContent);
+    /* LA PRÉCONDITION LIT LA BRANCHE DE L'APPLICATION, JAMAIS LA SÉRIALISATION
+       DU NAVIGATEUR (#19480). Elle comparait
+       `getComputedStyle(el).justifyContent` au littéral `'flex-end'` ; Chrome 159
+       — celui que Playwright 1.65 télécharge — rend `flow-end` pour la MÊME
+       déclaration, et `dev` rougissait sans qu'une ligne du dépôt ait changé.
+       Le fait visé est pourtant écrit dans le code de l'application :
+       `bubble.tsx` choisit `justify-end` ou `justify-start` selon `isMine`.
+       Lire cette classe dit EXACTEMENT ce que le message annonce déjà, sous
+       tout navigateur — et si l'utilitaire est un jour renommé, la précondition
+       tombe bruyamment, ce qui est précisément son rôle. */
+    const mineClasses = await mineRow.evaluate((el) => [...el.classList]);
     expect(
-      mineJustify === 'flex-end',
-      `[${skin}/${scheme}] media-16 est bien la branche « DE MOI » (justify-end), sans quoi ce témoin mesure l'autre cas (obtenu ${mineJustify})`,
+      mineClasses.includes('justify-end'),
+      `[${skin}/${scheme}] media-16 est bien la branche « DE MOI » (justify-end), sans quoi ce témoin mesure l'autre cas (obtenu ${JSON.stringify(mineClasses)})`,
     );
   }
   const mineGridBox = await mineRow.locator('[data-media-grid]').first().boundingBox();
@@ -667,6 +673,13 @@ export async function checkThreadMediaGrid({ browser, BASE, expect, setScheme, s
   expect(quadIds.length === 4 && quadIds.every((id) => id !== ''), `[${skin}/${scheme}] media-13 nomme ses 4 pièces (${JSON.stringify(quadIds)})`);
   await secondTile.click();
   await page.waitForSelector('[data-media-viewer]');
+  /* L'ENTRÉE DE LA VISIONNEUSE, relevée à l'ouverture (#18460). En peau
+     « bulles », le choix du mode de lecture a ouvert puis refermé un menu, qui
+     est désormais une couche : son entrée RENDUE reste en avant du curseur, et
+     le `pushState` de la visionneuse la remplace au lieu d'allonger
+     l'historique. La longueur à l'ouverture vaut donc relevé ou relevé + 1 ;
+     ce qui prouve qu'Échap REND l'entrée est que le curseur la quitte. */
+  const viewerEntry = await page.evaluate(() => ({ length: window.history.length, marker: window.history.state?.backDismiss ?? null }));
 
   const dialog = page.locator('[data-media-viewer]');
   expect((await dialog.getAttribute('role')) === 'dialog', `[${skin}/${scheme}] la visionneuse porte role="dialog"`);
@@ -802,13 +815,17 @@ export async function checkThreadMediaGrid({ browser, BASE, expect, setScheme, s
   const focusReturnedToTile = await page.evaluate(() => document.activeElement?.hasAttribute('data-media-tile') ?? false);
   expect(focusReturnedToTile, `[${skin}/${scheme}] Échap restitue le focus à la tuile cliquée`);
 
-  const lengthAfterEscape = await page.evaluate(() => window.history.length);
+  await page.waitForFunction((marker) => (window.history.state?.backDismiss ?? null) !== marker, viewerEntry.marker);
+  const afterEscape = await page.evaluate(() => ({ length: window.history.length, marker: window.history.state?.backDismiss ?? null }));
   // Voir la correction de spécification en tête de fichier : l'entrée poussée
   // à l'ouverture est RENDUE (le curseur recule d'un cran), jamais EFFACÉE —
-  // `history.length` ne peut donc que rester à `relevé + 1`, pour toujours.
+  // `history.length` reste donc celle de l'ouverture, et le curseur a quitté l'entrée.
   expect(
-    lengthAfterEscape === historyLengthBefore + 1,
-    `[${skin}/${scheme}] Échap REND son entrée : history.length reste à relevé+1 (relevé ${historyLengthBefore}, obtenu ${lengthAfterEscape})`,
+    typeof viewerEntry.marker === 'string' &&
+      (viewerEntry.length === historyLengthBefore + 1 || viewerEntry.length === historyLengthBefore) &&
+      afterEscape.length === viewerEntry.length &&
+      afterEscape.marker !== viewerEntry.marker,
+    `[${skin}/${scheme}] Échap REND son entrée : la longueur reste celle de l'ouverture et le curseur quitte l'entrée (relevé ${historyLengthBefore}, ouverture ${JSON.stringify(viewerEntry)}, après Échap ${JSON.stringify(afterEscape)})`,
   );
   const urlAfterEscape = new URL(page.url()).pathname;
   expect(
@@ -832,18 +849,13 @@ export async function checkThreadMediaGrid({ browser, BASE, expect, setScheme, s
    */
   const backContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
   await setScheme(backContext, scheme);
+  if (skin === 'bulles') await rememberReadingMode(backContext, 'c-medias', 'bubbles');
   const backPage = await backContext.newPage();
   await backPage.goto(`${BASE}/c/c-medias`, { waitUntil: 'load' });
   await backPage.waitForSelector('[data-message]');
   const backScroller = backPage.locator('main#contenu');
   await scrollUntilMounted(backPage, backScroller, QUAD_ID);
   await requireRowSettled(backPage, QUAD_ID, expect);
-  if (skin === 'bulles') {
-    await backPage.getByRole('button', { name: /Mode de lecture/ }).click();
-    await backPage.getByRole('menuitemradio', { name: /Bulles/ }).click();
-    await backPage.waitForFunction(() => typeof window.history.state?.backDismiss !== 'string');
-    await requireRowSettled(backPage, QUAD_ID, expect);
-  }
   await backPage.locator(`[data-message="${QUAD_ID}"]`).evaluate((el) => el.scrollIntoView({ block: 'center' }));
   await requireRowSettled(backPage, QUAD_ID, expect);
   /**

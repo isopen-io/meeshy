@@ -1,5 +1,6 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { isEndToEndMode } from './e2eePlaintextAdmission';
+import { isAdmittedVoicemail } from '@meeshy/shared/utils/voicemail';
 import { MESSAGE_ATTACHMENT_ORDER } from '../attachments/attachmentIncludes';
 import {
   maskedAttachment,
@@ -9,7 +10,7 @@ import {
   type PreviewPrismBasis,
 } from '../notifications/notification-preview';
 import { contactCardNameFromFileName, isContactCardAttachment } from '@meeshy/shared/utils/vcard';
-import { messageProtection } from '@meeshy/shared/utils/message-protection';
+import { deviceEnvelopeForPush } from '../messages/push-envelope-protection';
 import {
   transcriptTranslationTexts,
   transcriptTranslationTracks,
@@ -28,6 +29,9 @@ import { settleWithConcurrency } from '../../utils/settle-with-concurrency';
 // double qui énumère ses clés à la main, et ce module est doublé partout.
 import { NOTIFICATION_FANOUT_CONCURRENCY } from '../notifications/notificationFanOutBudget';
 import { pendingRequestUserIds } from './pendingMessageRequests';
+import { departedAccountUserIds } from './departedAccounts';
+import { PARTICIPATION_VIVANTE } from '../../routes/conversations/utils/access-control';
+import { LINKED_READER_SELECT, withoutDeadShareLinks } from '../attachments/fileReaderAdmission';
 
 
 export type { NotificationActorProfile };
@@ -236,6 +240,7 @@ type BannerAttachmentRow = {
   readonly originalName?: string | null;
   readonly pageCount?: number | null;
   readonly lineCount?: number | null;
+  readonly audioKind?: string | null;
 };
 
 /**
@@ -253,6 +258,7 @@ function bannerAttachmentOf(att: BannerAttachmentRow): NotificationAttachmentSum
       originalName: att.originalName,
       pageCount: att.pageCount,
       lineCount: att.lineCount,
+      ...(att.audioKind ? { audioKind: att.audioKind } : {}),
     };
   }
   const contactName = contactCardNameFromFileName(att.originalName);
@@ -358,87 +364,6 @@ async function listeningRegularRecipients(
  * envoi réussi en 500. `onError` laisse l'appelant journaliser dans le contexte
  * de sa requête.
  */
-/**
- * #13114 — le seul chiffré qui voyage sur le fil push est l'enveloppe qu'un
- * APPAREIL a scellée (`e2ee`), que la NSE ouvre avec ses propres clés. En
- * `server` et `hybrid`, `encryptedContent` est le chiffré AU REPOS, sous la clé
- * de conversation que seule la passerelle détient : il ne quitte pas le
- * serveur. Le mode de la LIGNE décide, celui de la conversation ne supplée
- * qu'une ligne héritée qui n'en porte aucun.
- *
- * #17191 — et le MODE ne suffisait pas. Cette enveloppe est du CONTENU : la NSE
- * la déchiffre et REMPLACE le corps de la bannière (`applyBodyRewrites`), en
- * posant `didDecrypt` qui saute la branche `notificationLocKey` douze lignes
- * plus bas. Un message à VUE UNIQUE / ÉPHÉMÈRE / FLOUTÉ en conversation
- * chiffrée affichait donc son texte ENTIER sur l'écran verrouillé, sous une
- * bannière que la passerelle venait de composer en « 👁️ 💬 ».
- *
- * **Pourquoi le SECOND VERROU du cycle 125 ne pouvait pas garder ce champ.** En
- * E2EE, `protectedPreview` rend toujours un verdict (`isEncrypted` est vrai
- * pour toute ligne de la conversation), donc `notificationLocKey` est TOUJOURS
- * posé — et l'enveloppe est précisément ce qui doit traverser ce verrou pour
- * que « 🔒 💬 » devienne le vrai texte chez le lecteur. Les quatre sites qui
- * s'en servent (`pushMediaFields`, `contentDetailPushFields`,
- * `prePersistedMessageFields`, `previewPrismSource`) retiennent leur charge
- * sans dommage ; ici le même verrou tuerait la feature.
- *
- * Le discriminant n'est donc pas « y a-t-il un verrou ? » mais **« la
- * protection posée est-elle PLUS FORTE que le chiffrement ? »** — la préséance
- * que `protectedPreview` écrit déjà : éphémère > vue unique > flouté > chiffré.
- * L'enveloppe ne voyage que quand `encrypted` est la SEULE protection.
- *
- * `isEncrypted` n'est délibérément PAS passé à `messageProtection` : la question
- * posée ici n'est pas « ce message est-il protégé ? » (il l'est toujours, c'est
- * l'hypothèse) mais « l'est-il AUTREMENT que par son chiffrement ? ». La loi
- * partagée est appelée plutôt que ses drapeaux relus, pour qu'un canal de
- * protection ajouté à `effectFlags` arrive ici sans qu'on y pense.
- *
- * **Les cinq champs de protection sont REQUIS, et c'est la garde elle-même.**
- * Ils l'étaient d'abord par un `Pick<FanOutMessage, …>` — or `FanOutMessage` les
- * déclare tous optionnels, et un `Pick` de champs optionnels reste optionnel :
- * `deviceEnvelopeForPush({ encryptedContent, encryptionMode }, 'e2ee')`
- * COMPILAIT et rendait l'enveloppe d'un message à vue unique. C'est mot pour mot
- * l'interdit du cycle 123 bis — « une garde de confidentialité se relit CHEZ
- * ELLE, pas dans ses paramètres : un paramètre dont l'absence désactive une
- * garde est un demi-correctif ».
- *
- * Aucun appelant du dépôt ne la désarmait (les deux producteurs de fan-out
- * remettent la ligne Prisma entière, qui porte les cinq colonnes) : c'était un
- * PIÈGE ARMÉ, pas une panne — et le dépôt ne laisse pas un piège armé au motif
- * que personne n'a encore marché dessus (cycle 84). Un type pur ne peut pas
- * relire la base ; ce qu'il peut, c'est refuser de compiler quand l'appelant ne
- * s'est pas prononcé. `null` reste permis, mais il s'ÉCRIT.
- *
- * Le second verrou — ré-affirmer la protection depuis la relecture VIVANTE que
- * les trois créateurs font déjà (`loadMessagePrismSource`, qui sélectionne
- * `effectFlags`, `expiresAt` et `ephemeralDuration`) — est #17195.
- */
-export function deviceEnvelopeForPush(
-  message: {
-    readonly encryptedContent?: string | null;
-    readonly encryptionMode?: string | null;
-    readonly isViewOnce: boolean | null;
-    readonly isBlurred: boolean | null;
-    readonly effectFlags: number | null;
-    readonly expiresAt: Date | null;
-    readonly ephemeralDuration: number | null;
-  },
-  conversationMode: string | null | undefined,
-): string | undefined {
-  if (!message.encryptedContent) return undefined;
-  if (!isEndToEndMode(message.encryptionMode ?? conversationMode)) return undefined;
-
-  const stronger = messageProtection({
-    isViewOnce: message.isViewOnce,
-    isBlurred: message.isBlurred,
-    effectFlags: message.effectFlags,
-    expiresAt: message.expiresAt ?? null,
-    ephemeralDuration: message.ephemeralDuration ?? null,
-  });
-  if (stronger.ephemeral || stronger.viewOnce || stronger.blurred) return undefined;
-
-  return message.encryptedContent;
-}
 
 export async function notifyMessageRecipients(params: {
   prisma: FanOutPrisma;
@@ -489,8 +414,63 @@ export async function notifyMessageRecipients(params: {
         type: true,
         encryptionMode: true,
         participants: {
-          where: { isActive: true, type: 'user' },
-          select: { userId: true, messageRequestAt: true },
+          // #20100 — la LOI, pas `isActive` nu. Cette lecture est l'AUDIENCE de
+          // la bannière : `memberIds` en sort, et avec lui le lot `regular`, le
+          // gate de la réponse (`memberIds.includes`) et le dénominateur du
+          // compte rendu. Un membre actif-et-banni est exclu de
+          // `conversation:<id>` (`AuthHandler`) et du REST
+          // (`canAccessConversation`) — l'écran verrouillé était le SEUL canal
+          // qui lui restait, et il portait le TEXTE du message. Dans une
+          // conversation chiffrée, le § #17194 ci-dessous dit ce que ça coûte :
+          // sa clé de session est par PAIR, rien ne la rote, donc l'ENVELOPPE
+          // s'ouvre.
+          //
+          // Resserrer n'ouvre RIEN — et la raison écrite ici au premier jet
+          // était FAUSSE, mesurée par l'audit adversarial du lot. Elle disait
+          // que `validatedMentionUserIds` est borné en amont par
+          // `MentionService.validateMentionPermissions`, « qui épelle
+          // `PARTICIPATION_VIVANTE` depuis #14066 ». Il l'épelle en portées
+          // `interlocutor` et `members` SEULEMENT : en portée `directory`
+          // (conversation `public`, `global`, `broadcast`) il valide « tout
+          // compte existant », sans filtre d'appartenance. Un banni-mais-actif
+          // PEUT donc être un mentionné validé.
+          //
+          // Ce qui le retient est ce `where`, et rien d'autre : les TROIS lots
+          // passent par lui. `regular` ne lit que `memberIds` ; le gate de
+          // réponse exige `memberIds.includes(...)` ; et le lot de MENTIONS
+          // reçoit `memberIds` en 3e argument de
+          // `createMentionNotificationsBatch`, dont le filtre interne
+          // (`if (!memberIds.includes(userId)) return false`) est sa porte
+          // d'admission. `silenced` n'est donc pas la garde portante : c'est un
+          // raffinement par-dessus une admission déjà bornée.
+          //
+          // > **Une raison qui nomme la mauvaise garde est pire qu'une absence
+          // > de raison** : elle autorise le prochain lot à retirer celle qui
+          // > porte. La jumelle de cette lecture sur le chemin d'ÉDITION
+          // > (`messageMentions.ts`) portait la même phrase en DÉCISION
+          // > d'inventaire, et là le trou était VIVANT.
+          where: { ...PARTICIPATION_VIVANTE, type: 'user' },
+          // #18910 — l'état du compte suit la lecture : un compte supprimé reste membre après la purge.
+          //
+          // #20897 (constat C6 de l'audit de #20906) — et `LINKED_READER_SELECT`,
+          // la projection que la porte du LIEN exige, exportée PAR elle. Cette
+          // lecture est l'AUDIENCE de la bannière et elle ne lisait AUCUN lien :
+          // l'éventail ne franchissait donc aucune des portes que #20906 et
+          // #20868 ont posées sur les autres canaux du même lecteur. Pour un
+          // membre entré par un lien ÉCHU : plus de socket, plus d'octets,
+          // aucune entrée de file… et le TEXTE du message sur son écran
+          // verrouillé, plus la ligne `Notification` que le SDK iOS décode.
+          //
+          // C'est une PROJECTION sur une lecture qui a déjà lieu, pas une
+          // requête : quatre colonnes d'un document déjà lu. Et la loi
+          // court-circuite à ZÉRO requête de lien quand aucun membre n'est
+          // entré par un lien, ce qui est le cas de presque toute conversation.
+          select: {
+            userId: true,
+            messageRequestAt: true,
+            user: { select: { isActive: true, deletedAt: true } },
+            ...LINKED_READER_SELECT,
+          },
         },
       },
     });
@@ -505,6 +485,7 @@ export async function notifyMessageRecipients(params: {
     const silenced = new Set<string>([
       ...deadFor.keys(),
       ...pendingRequestUserIds(conversation.participants),
+      ...departedAccountUserIds(conversation.participants),
     ]);
     const validatedMentionUserIds = (params.validatedMentionUserIds ?? []).filter((id) => !silenced.has(id));
 
@@ -538,7 +519,19 @@ export async function notifyMessageRecipients(params: {
     const sender = await resolveNotificationSender({ prisma, senderParticipantId });
     if (!sender) return;
 
-    const memberIds = conversation.participants
+    // #20897 — l'admission par le LIEN, appliquée ICI parce que c'est le site
+    // UNIQUE dont les TROIS lots dépendent : `regular` ne lit que `memberIds`,
+    // le gate de la réponse exige `memberIds.includes(...)`, et le lot de
+    // MENTIONS reçoit `memberIds` en 3e argument de
+    // `createMentionNotificationsBatch`, dont le filtre interne est sa porte
+    // d'admission. Une garde posée sur l'un des trois se lirait comme posée sur
+    // le SUJET et ne le serait que sur son CHEMIN (cycle 127).
+    //
+    // `silenced` reste calculé sur la liste ENTIÈRE : c'est une liste de REFUS,
+    // donc la plus LARGE est la juste (§ « Une audience de diffusion lit la
+    // participation VIVANTE », table des trois questions).
+    const admittedParticipants = await withoutDeadShareLinks(prisma, conversation.participants, new Date());
+    const memberIds = admittedParticipants
       .map(p => p.userId)
       .filter((id): id is string => id !== null && !silenced.has(id));
 
@@ -580,8 +573,11 @@ export async function notifyMessageRecipients(params: {
         thumbnailUrl: true,
         // #14309 — ce que la synthèse du corps compte : pages d'un document, lignes d'un texte.
         pageCount: true, lineCount: true,
+        // #21180 — une messagerie ADMISE (nature et appel posés à la liaison) s'annonce comme telle.
+        audioKind: true, voicemailCallId: true,
       },
     });
+    const voicemailType = attachments.some(isAdmittedVoicemail) ? { notificationType: 'voicemail' as const } : {};
 
     const first = attachments[0];
 
@@ -866,10 +862,17 @@ export async function notifyMessageRecipients(params: {
               conversationId,
               messageId: message.id,
               // L'éventail tient déjà l'échéance du message : la transmettre
-              // évite une relecture PAR MENTIONNÉ, et `Message.expiresAt` étant
-              // écrit à l'insertion et jamais modifié, cette copie ne dérive
-              // pas. Le chemin `new_message`, lui, la prend de sa propre
-              // relecture vivante — il en fait une de toute façon.
+              // évite une relecture PAR MENTIONNÉ.
+              //
+              // #18030 — ce commentaire affirmait de plus que « `Message.
+              // expiresAt` étant écrit à l'insertion et jamais modifié, cette
+              // copie ne dérive pas ». C'est FAUX : quatre écrivains la
+              // réécrivent après l'insertion, dont trois ne font que la
+              // RAPPROCHER (`ephemeralCountdown`, `consumeAfterReadMessages`,
+              // `captureNoticeRetention`). Ce qu'on passe ici est donc une
+              // OBSERVATION, pas un fait : le lot la confronte à sa propre
+              // relecture vivante (`servedMessageDeadline`), et sert la plus
+              // proche des deux.
               messageExpiresAt: message.expiresAt ?? null,
               previewBasis: pushPreviewBasis,
               // Cycle 126 — cf. `createReplyNotification` : la clé de protection
@@ -926,6 +929,7 @@ export async function notifyMessageRecipients(params: {
           // Cycle 128 — les candidates de PISTE. L'élection est par lecteur, et
           // elle suit la langue du texte SERVI : cf. `servedAttachmentMedia`.
           attachmentTracks,
+          ...voicemailType,
         })
       );
 

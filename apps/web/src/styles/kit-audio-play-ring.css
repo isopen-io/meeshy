@@ -1,0 +1,231 @@
+/* LE BOUTON LECTURE ET SON ANNEAU (#21529) — une piste, un arc qui part de midi dans le
+   sens horaire, le pourcentage posé au-dessus, à midi. L'arc ne porte aucune transition :
+   sa longueur (`stroke-dashoffset`) est écrite à chaque image par le lecteur. Seuls
+   `transform` et `opacity` s'animent : l'entrée du glyphe (rebond du kit) et le balayage
+   d'attente, que le mouvement réduit remplace par une respiration de la piste. Les mesures viennent de `meeshy-audio-play-ring-recipe.ts`. */
+@layer components {
+  .kit-play-ring {
+    --kit-play-ring-ink: var(--kit-play-ring-tint, var(--accent, var(--color-ios-brand)));
+    display: inline-flex;
+    flex: none;
+    flex-direction: column;
+    align-items: center;
+    gap: 1px;
+  }
+
+  .kit-play-ring__percent {
+    position: relative;
+    display: block;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font-size: var(--kit-play-ring-percent);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.2;
+    white-space: nowrap;
+  }
+
+  .kit-play-ring[data-phase='failed'] .kit-play-ring__percent {
+    visibility: hidden;
+  }
+
+  button.kit-play-ring__percent {
+    z-index: 1;
+    cursor: pointer;
+    border-radius: 6px;
+    transition: opacity var(--motion-reduced-duration) var(--motion-reduced);
+  }
+
+  button.kit-play-ring__percent::before {
+    content: '';
+    position: absolute;
+    inset-block: -12px 0;
+    inset-inline-start: 50%;
+    inline-size: 44px;
+    margin-inline-start: -22px;
+  }
+
+  button.kit-play-ring__percent ~ .kit-play-ring__dial button.kit-play-ring__disc::before {
+    inset-block-start: calc(-1 * (var(--kit-play-ring-d) - var(--kit-play-ring-disc)) / 2);
+  }
+
+  button.kit-play-ring__percent:active {
+    opacity: 0.6;
+  }
+
+  button.kit-play-ring__percent:focus-visible,
+  .kit-play-ring__disc:focus-visible {
+    outline: 2px solid var(--kit-play-ring-ink);
+    outline-offset: 2px;
+  }
+
+  .kit-play-ring__dial {
+    position: relative;
+    display: grid;
+    place-items: center;
+    inline-size: var(--kit-play-ring-d);
+    block-size: var(--kit-play-ring-d);
+  }
+
+  .kit-play-ring__bar {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+
+  .kit-play-ring__svg {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+    overflow: visible;
+    transform: rotate(-90deg);
+  }
+
+  .kit-play-ring__track {
+    stroke: var(--kit-play-ring-ink);
+    opacity: 0.22;
+  }
+
+  .kit-play-ring__arc {
+    stroke: var(--kit-play-ring-ink);
+  }
+
+  .kit-play-ring__arc[data-resting] {
+    opacity: 0.55;
+  }
+
+  .kit-play-ring__sweep {
+    stroke: var(--kit-play-ring-ink);
+    opacity: 0.5;
+    transform-origin: center;
+    animation: kit-play-ring-sweep 1.1s linear infinite;
+  }
+
+  .kit-play-ring__disc {
+    position: relative;
+    display: grid;
+    place-items: center;
+    inline-size: var(--kit-play-ring-disc);
+    block-size: var(--kit-play-ring-disc);
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    color: var(--ios-on-brand);
+    background: linear-gradient(135deg, var(--kit-play-ring-ink), color-mix(in srgb, var(--kit-play-ring-ink) 70%, transparent));
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }
+
+  button.kit-play-ring__disc {
+    cursor: pointer;
+  }
+
+  button.kit-play-ring__disc::before {
+    content: '';
+    position: absolute;
+    inset: calc(-1 * var(--kit-play-ring-slack));
+  }
+
+  .kit-play-ring__disc[data-surface='ink'] {
+    color: var(--kit-play-ring-ink);
+    background: color-mix(in srgb, var(--kit-play-ring-ink) 18%, transparent);
+  }
+
+  .kit-play-ring__glyph {
+    display: grid;
+    place-items: center;
+  }
+
+  .kit-play-ring__glyph svg {
+    inline-size: var(--kit-play-ring-glyph);
+    block-size: var(--kit-play-ring-glyph);
+  }
+
+  .kit-play-ring__glyph[data-morphs] {
+    animation: kit-play-ring-pop var(--motion-morph-duration) var(--motion-morph) both;
+  }
+
+  .kit-wave-counter {
+    position: absolute;
+    inset-block-start: 50%;
+    inset-inline-start: 50%;
+    transform: translate(-50%, -50%);
+    font-size: var(--kit-wave-counter-size, 0.75rem);
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+    white-space: nowrap;
+    color: var(--kit-wave-counter-ink, currentColor);
+    -webkit-text-stroke: 3px var(--kit-wave-counter-stroke, var(--ios-surface-card));
+    paint-order: stroke fill;
+    pointer-events: none;
+  }
+
+  [dir='rtl'] .kit-wave-counter {
+    transform: translate(50%, -50%);
+  }
+
+  .kit-wave-counter--inline,
+  [dir='rtl'] .kit-wave-counter--inline {
+    position: static;
+    inset: auto;
+    transform: none;
+    flex-shrink: 0;
+    margin-inline-start: 0.25rem;
+    -webkit-text-stroke: 0;
+  }
+}
+
+@keyframes kit-play-ring-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.55);
+  }
+
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes kit-play-ring-sweep {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes kit-play-ring-fade {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes kit-play-ring-wait {
+  from {
+    opacity: 0.22;
+  }
+
+  to {
+    opacity: 0.6;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kit-play-ring__sweep {
+    display: none;
+  }
+
+  .kit-play-ring[data-phase='buffering'] .kit-play-ring__track {
+    animation: kit-play-ring-wait var(--motion-pulse-duration) var(--motion-pulse) infinite alternate;
+  }
+
+  .kit-play-ring__glyph[data-morphs] {
+    animation-name: kit-play-ring-fade;
+  }
+}

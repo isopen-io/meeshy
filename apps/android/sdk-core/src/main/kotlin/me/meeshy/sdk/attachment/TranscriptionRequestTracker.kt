@@ -41,8 +41,6 @@ class TranscriptionRequestTracker internal constructor(
     private val apply: suspend (messageId: String, attachmentId: String, transcription: ApiAttachmentTranscription) -> Unit,
     private val failures: TranslationFailureStore,
     private val nowMillis: () -> Long,
-    /** La même demande, FORCÉE (`force = true`) : « Re-transcrire » redemande un vocal déjà transcrit. */
-    private val refetch: suspend (attachmentId: String) -> NetworkResult<ApiAttachmentTranscription?> = fetch,
 ) : PerAccountCache {
 
     @Inject
@@ -64,7 +62,6 @@ class TranscriptionRequestTracker internal constructor(
         },
         failures = failures,
         nowMillis = clock::nowMillis,
-        refetch = media::requestRetranscription,
     )
 
     private val requested = MutableStateFlow<Map<String, Long>>(emptyMap())
@@ -78,9 +75,6 @@ class TranscriptionRequestTracker internal constructor(
      * entre dans le cache.
      */
     suspend fun request(messageId: String, attachmentId: String) = run(messageId, attachmentId, fetch)
-
-    /** « Re-transcrire » : la même attente et le même suivi, mais la transcription est redemandée de force. */
-    suspend fun retranscribe(messageId: String, attachmentId: String) = run(messageId, attachmentId, refetch)
 
     private suspend fun run(
         messageId: String,

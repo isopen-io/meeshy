@@ -148,11 +148,8 @@ describe('l’en-tête de l’aperçu — le COMPLET, sans chevron retour', () =
         expanded={false}
         onToggleExpanded={() => undefined}
         onOpenDetails={() => undefined}
-        currentRowTitle=""
-        isAuto
         readingMenuRows={[]}
         onSelectReadingMode={() => undefined}
-        onResetReadingModeToAuto={() => undefined}
         {...(preview ? { preview: true } : {})}
       />,
     );
@@ -188,11 +185,8 @@ describe('l’en-tête de l’aperçu — « agrandir » à la place de la loupe
         otherUnread={0}
         expanded={false}
         onToggleExpanded={() => undefined}
-        currentRowTitle=""
-        isAuto
         readingMenuRows={[]}
         onSelectReadingMode={() => undefined}
-        onResetReadingModeToAuto={() => undefined}
         {...(preview ? { preview: true } : {})}
       />,
     );

@@ -1,12 +1,15 @@
 import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { z } from 'zod';
 import { logError, logWarn } from '../utils/logger';
-import { sendSuccess, sendBadRequest, sendNotFound, sendConflict, sendInternalError } from '../utils/response.js';
+import { sendSuccess, sendBadRequest, sendNotFound, sendConflict, sendInternalError, sendError } from '../utils/response.js';
+import { normalizeEmail } from '../utils/normalize';
 import { RECIPIENT_LANG_SELECT, recipientLanguage } from '../utils/recipient-language';
 import { createInvitationRateLimitConfig } from '../middleware/rate-limit';
 import { requireEmailVerification } from '../middleware/auth';
 import { generateUniqueAffiliateToken } from './affiliate';
 import { EngagementService } from '../services/engagement/EngagementService';
+import { invitationOptOutUrl, isInvitationOptedOut } from '../services/referrals/emailInvitations';
+import { invitationMailerOf, invitationUrlOf, registerSentInvitationRoutes } from './invitations-sent';
 
 const sendEmailInvitationSchema = z.object({
   email: z.email(),
@@ -32,8 +35,22 @@ export async function invitationRoutes(fastify: FastifyInstance) {
     },
   }, async (request: FastifyRequest, reply: FastifyReply) => {
     try {
-      const { email } = sendEmailInvitationSchema.parse(request.body);
+      // L'adresse est rognée et mise en minuscules AVANT la validation : « Ami@Exemple.fr  »
+      // est la même personne que « ami@exemple.fr », et l'espace d'un copier-coller
+      // n'est pas une adresse invalide.
+      const body = (request.body ?? {}) as { email?: unknown };
+      const { email } = sendEmailInvitationSchema.parse({
+        email: typeof body.email === 'string' ? normalizeEmail(body.email) : body.email,
+      });
       const userId = request.user!.userId;
+
+      // Sans service d'e-mail, l'invitation ne partirait pas : on le dit au lieu de
+      // répondre « envoyée », et on n'écrit rien (ni jeton, ni invitation).
+      const emailService = invitationMailerOf(fastify);
+      if (!emailService) {
+        logWarn(fastify.log, 'EmailService not available, invitation refused');
+        return sendError(reply, 503, "L'envoi d'e-mails est indisponible", { code: 'EMAIL_SERVICE_UNAVAILABLE' });
+      }
 
       const user = await fastify.prisma.user.findUnique({
         where: { id: userId },
@@ -45,12 +62,17 @@ export async function invitationRoutes(fastify: FastifyInstance) {
       }
 
       const existingUser = await fastify.prisma.user.findFirst({
-        where: { email },
+        where: { email: { equals: email, mode: 'insensitive' } },
         select: { id: true },
       });
 
       if (existingUser) {
         return sendConflict(reply, 'Cet utilisateur est deja sur Meeshy', { code: 'USER_ALREADY_EXISTS' });
+      }
+
+      // #19207 — une adresse désinscrite ne reçoit plus d'invitation, de personne.
+      if (await isInvitationOptedOut(fastify.prisma, email)) {
+        return sendConflict(reply, 'Cette adresse ne souhaite plus recevoir d\'invitation', { code: 'INVITATION_OPTED_OUT' });
       }
 
       const senderName = user.displayName ?? user.username;
@@ -78,27 +100,21 @@ export async function invitationRoutes(fastify: FastifyInstance) {
         },
       });
 
-      const baseUrl = process.env.FRONTEND_URL || 'http://localhost:3100';
-      const invitationUrl = `${baseUrl}/signup/affiliate/${token}`;
+      const invitationUrl = invitationUrlOf(token);
 
-      const emailService = (fastify as unknown as { emailService?: { sendInvitationEmail: (data: InvitationEmailData) => Promise<unknown> } }).emailService;
-
-      if (emailService) {
-        await emailService.sendInvitationEmail({
-          to: email,
-          senderName,
-          senderAvatar: user.avatar,
-          downloadUrl: invitationUrl,
-          language: recipientLanguage(user, 'fr'),
-        });
-        // `social.email_invite` (#8959) — seulement quand l'e-mail est PARTI :
-        // une invitation restée en base sans envoi n'a invité personne.
-        new EngagementService(fastify.prisma)
-          .recordActivity(userId, 'social.email_invite')
-          .catch((error: unknown) => logWarn(fastify.log, 'engagement social.email_invite failed', error));
-      } else {
-        logWarn(fastify.log, 'EmailService not available, invitation not sent');
-      }
+      await emailService.sendInvitationEmail({
+        to: email,
+        senderName,
+        senderAvatar: user.avatar,
+        downloadUrl: invitationUrl,
+        optOutUrl: invitationOptOutUrl(email),
+        language: recipientLanguage(user, 'fr'),
+      });
+      // `social.email_invite` (#8959) — seulement quand l'e-mail est PARTI :
+      // une invitation restée en base sans envoi n'a invité personne.
+      new EngagementService(fastify.prisma)
+        .recordActivity(userId, 'social.email_invite')
+        .catch((error: unknown) => logWarn(fastify.log, 'engagement social.email_invite failed', error));
 
       return sendSuccess(reply, { email, sentAt: new Date().toISOString(), invitationUrl }, { statusCode: 201 });
     } catch (error) {
@@ -109,12 +125,6 @@ export async function invitationRoutes(fastify: FastifyInstance) {
       return sendInternalError(reply, 'Erreur lors de l\'envoi de l\'invitation', { code: 'INTERNAL_ERROR' });
     }
   });
-}
 
-interface InvitationEmailData {
-  to: string;
-  senderName: string;
-  senderAvatar?: string | null;
-  downloadUrl: string;
-  language?: string;
+  await registerSentInvitationRoutes(fastify);
 }

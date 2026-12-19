@@ -3,6 +3,8 @@ package me.meeshy.app.conversations
 import me.meeshy.sdk.model.ApiConversationLastMessage
 import me.meeshy.sdk.model.ConversationDraft
 import me.meeshy.sdk.model.isMeaningful
+import me.meeshy.sdk.model.media.MediaKindLabel
+import me.meeshy.sdk.model.media.MediaKindStrings
 import me.meeshy.sdk.model.preview.previewEffectOf
 
 data class LastMessagePreviewLabels(
@@ -29,6 +31,8 @@ data class LastMessagePreviewLabels(
     val encrypted: String = "",
     /** « Sticker » (iOS `attachment.sticker`, #14389); blank falls back to the media-type label. */
     val sticker: String = "",
+    /** La table qui dit un audio selon sa nature déclarée (#21179) ; `null` garde [voice] pour tout audio. */
+    val mediaKinds: MediaKindStrings? = null,
 )
 
 /**
@@ -85,7 +89,7 @@ fun lastMessagePreview(
         when (message.messageType) {
             "image" -> labels.photo
             "video" -> labels.video
-            "audio" -> labels.voice
+            "audio" -> audioBody(message, labels)
             "file" -> labels.file
             "location" -> labels.location
             else -> ""
@@ -98,6 +102,14 @@ fun lastMessagePreview(
         else -> message.senderName?.takeIf { it.isNotBlank() }
     }
     return if (sender == null) body else labels.senderFormat.format(sender, body)
+}
+
+/** Un audio dit ce qu'il est quand sa nature est déclarée (talkie, messagerie, fichier nommé) ; sinon « Message vocal ». */
+private fun audioBody(message: ApiConversationLastMessage, labels: LastMessagePreviewLabels): String {
+    val kinds = labels.mediaKinds ?: return labels.voice
+    val pieces = message.attachments.orEmpty()
+    val audio = pieces.firstOrNull { it.mimeType?.startsWith("audio/") == true } ?: pieces.firstOrNull()
+    return MediaKindLabel.audioSummary(audio?.audioKind, audio?.originalName, kinds)
 }
 
 /**

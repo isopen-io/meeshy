@@ -205,10 +205,12 @@ struct ProfileDecorSheet: View {
                     if model.failed {
                         Text(errorMessage)
                             .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .medium))
-                            .foregroundColor(MeeshyColors.error)
+                            .foregroundStyle(MeeshyColors.error)
+                            .transition(.opacity)
                     }
                 }
                 .padding(MeeshySpacing.lg)
+                .meeshyAnimation(MeeshyAnimation.springFast, value: model.failed)
             }
             .background(theme.backgroundGradient.ignoresSafeArea())
             .navigationTitle(String(localized: "profile.decor.title", defaultValue: "Contour et bannière", bundle: .main))
@@ -254,7 +256,6 @@ struct ProfileDecorSheet: View {
     private func ringTile(ref: ProfileDecorRef?, design: AvatarRingDesign?, label: String) -> some View {
         let selected = model.current(.avatarRing) == ref
         return Button {
-            HapticFeedback.light()
             Task { await model.equip(ref, side: .avatarRing) }
         } label: {
             VStack(spacing: MeeshySpacing.xs) {
@@ -263,7 +264,7 @@ struct ProfileDecorSheet: View {
                     .frame(width: 68, height: 68)
                 Text(label)
                     .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .medium))
-                    .foregroundColor(theme.textPrimary)
+                    .foregroundStyle(theme.textPrimary)
                     .lineLimit(1)
             }
             .padding(MeeshySpacing.xs)
@@ -290,7 +291,7 @@ struct ProfileDecorSheet: View {
             if bannerChoice.photoHidesDesigns {
                 Text(String(localized: "profile.decor.image.hidesDesigns", defaultValue: "Ton image de bannière passe devant les fonds.", bundle: .main))
                     .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .medium))
-                    .foregroundColor(theme.textMuted)
+                    .foregroundStyle(theme.textMuted)
             }
             shopLink(.banner)
         }
@@ -312,23 +313,22 @@ struct ProfileDecorSheet: View {
         return PhotosPicker(selection: $pickedBanner, matching: .images) { tile }
             .buttonStyle(.plain)
             .accessibilityLabel(label)
-            .accessibilityHint(String(localized: "profile.decor.image.hint", defaultValue: "Choisir une image de bannière", bundle: .main))
+            .accessibilityHint(String(localized: "profile.decor.image.a11y", defaultValue: "Choisir une image de bannière", bundle: .main))
             .accessibilityAddTraits(choice.imageSelected ? [.isButton, .isSelected] : .isButton)
     }
 
     private func bannerTile(ref: ProfileDecorRef, design: AppearanceDesign, label: String) -> some View {
         let selected = bannerChoice.isSelected(ref)
         return Button {
-            HapticFeedback.light()
             Task { await model.equip(ref, side: .banner) }
         } label: {
             VStack(spacing: MeeshySpacing.xs) {
                 BannerDesignView(design: design, isDark: theme.mode.isDark, accentHex: accentHex)
-                .aspectRatio(3, contentMode: .fit)
+                .aspectRatio(EntityBannerLayout.aspect, contentMode: .fit)
                 .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.sm))
                 Text(label)
                     .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .medium))
-                    .foregroundColor(theme.textPrimary)
+                    .foregroundStyle(theme.textPrimary)
                     .lineLimit(1)
             }
             .padding(MeeshySpacing.xs)
@@ -362,14 +362,14 @@ struct ProfileDecorSheet: View {
         let paint = currentBannerPaint
         let isDark = theme.mode.isDark
         return Button {
-            HapticFeedback.light()
             Task { await model.equip(ref, side: .bannerFrame) }
         } label: {
             VStack(spacing: MeeshySpacing.xs) {
                 Color.clear
-                .aspectRatio(3, contentMode: .fit)
+                .aspectRatio(EntityBannerLayout.aspect, contentMode: .fit)
                 .overlay {
-                    ProfileBannerPaintView(paint: paint, thumbHash: bannerThumbHash, accentHex: accentHex, isDark: isDark, height: 64)
+                    ProfileBannerPaintView(paint: paint, thumbHash: bannerThumbHash, accentHex: accentHex, isDark: isDark,
+                                           height: ProfileBannerPaintView.thumbnailHeight)
                 }
                 .overlay {
                     if let design {
@@ -380,7 +380,7 @@ struct ProfileDecorSheet: View {
                 .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.sm))
                 Text(label)
                     .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .medium))
-                    .foregroundColor(theme.textPrimary)
+                    .foregroundStyle(theme.textPrimary)
                     .lineLimit(1)
             }
             .padding(MeeshySpacing.xs)
@@ -405,18 +405,17 @@ struct ProfileDecorSheet: View {
     private func header(_ title: String) -> some View {
         Text(title)
             .font(MeeshyFont.relative(MeeshyFont.labelSize, weight: .semibold))
-            .foregroundColor(theme.textPrimary)
+            .foregroundStyle(theme.textPrimary)
             .accessibilityAddTraits(.isHeader)
     }
 
     private func shopLink(_ domain: PackDomain) -> some View {
         Button {
-            HapticFeedback.light()
             onOpenShop(domain)
         } label: {
             Label(String(localized: "profile.decor.shop", defaultValue: "Plus dans la boutique", bundle: .main), systemImage: "bag")
                 .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .semibold))
-                .foregroundColor(MeeshyColors.indigo500)
+                .foregroundStyle(MeeshyColors.indigo500)
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())
         }
@@ -436,8 +435,8 @@ private extension View {
 
 // MARK: - L'entrée depuis mon profil
 
-/// Une rangée du profil qui ouvre la feuille. Elle porte sa propre présentation :
-/// `ProfileView` n'y ajoute que la ligne qui la monte.
+/// Une rangée du profil qui ouvre la feuille : la rangée du kit (K06) sur sa carte (K43). Elle porte sa propre
+/// présentation : `ProfileView` n'y ajoute que la ligne qui la monte.
 struct ProfileDecorEntry: View {
     let user: MeeshyUser?
     /// « Plus dans la boutique » : le profil décide de la navigation.
@@ -447,8 +446,6 @@ struct ProfileDecorEntry: View {
     var onPickBanner: (PhotosPickerItem) -> Void = { _ in }
 
     @State private var showSheet = false
-    @State private var pendingBanner: PhotosPickerItem?
-    private var theme: ThemeManager { ThemeManager.shared }
 
     /// `profile:decor-updated` venu d'un AUTRE de mes appareils : la règle vit au SDK
     /// (`MeeshyUser.applying`), et c'est le socket qui repeint mon compte — quel que soit
@@ -457,37 +454,43 @@ struct ProfileDecorEntry: View {
         user?.applying(event)
     }
 
+    static var title: String {
+        String(localized: "profile.decor.title", defaultValue: "Contour et bannière", bundle: .main)
+    }
+
+    /// Le titre de la section qui porte la rangée sur ma Vitrine (#19986).
+    static var sectionTitle: String {
+        String(localized: "profile.decor.section", defaultValue: "Apparence", bundle: .main)
+    }
+
+    static var subtitle: String {
+        String(localized: "profile.decor.subtitle", defaultValue: "Visibles de tous sur ton profil", bundle: .main)
+    }
+
     var body: some View {
-        Button {
-            HapticFeedback.light()
-            showSheet = true
-        } label: {
-            HStack(spacing: MeeshySpacing.md) {
-                Image(systemName: "circle.dashed")
-                    .font(MeeshyFont.relative(MeeshyIconSize.sm, weight: .medium))
-                    .foregroundColor(MeeshyColors.indigo300)
-                    .frame(width: 28, height: 28)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
-                    Text(String(localized: "profile.decor.title", defaultValue: "Contour et bannière", bundle: .main))
-                        .font(MeeshyFont.relative(MeeshyFont.labelSize, weight: .semibold))
-                        .foregroundColor(theme.textPrimary)
-                    Text(String(localized: "profile.decor.subtitle", defaultValue: "Visibles de tous sur ton profil", bundle: .main))
-                        .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .medium))
-                        .foregroundColor(theme.textMuted)
-                }
-                Spacer()
-                Image(systemName: "chevron.forward")
-                    .font(MeeshyFont.relative(MeeshyIconSize.xs, weight: .semibold))
-                    .foregroundColor(theme.textMuted)
-                    .accessibilityHidden(true)
-            }
-            .padding(.horizontal, MeeshySpacing.mdPlus)
-            .padding(.vertical, MeeshySpacing.smPlus)
-            .background(RoundedRectangle(cornerRadius: MeeshyRadius.md).fill(theme.surface(tint: MeeshyColors.indigo300Hex, intensity: 0.08)))
+        MeeshyGroupCard(layout: .group) {
+            MeeshyToggleRow(ProfileDecorEntry.title, systemImage: "circle.dashed", subtitle: ProfileDecorEntry.subtitle,
+                            accessory: .chevron, action: { showSheet = true })
+                .accessibilityIdentifier("profile.decor.entry")
         }
-        .buttonStyle(.plain)
-        .sheet(isPresented: $showSheet, onDismiss: handOverPickedBanner) {
+        .modifier(ProfileDecorSheetPresentation(isPresented: $showSheet, user: user, onOpenShop: onOpenShop,
+                                                onPickBanner: onPickBanner))
+    }
+}
+
+/// La feuille du décor, présentée depuis la rangée de « Mon activité » comme depuis l'édition de ma vitrine (#19548) :
+/// une seule présentation. L'image choisie par la tuile « Image » est remise au profil une fois la feuille FERMÉE, sa
+/// retouche plein écran ne pouvant pas se présenter par-dessus une feuille encore ouverte.
+struct ProfileDecorSheetPresentation: ViewModifier {
+    @Binding var isPresented: Bool
+    let user: MeeshyUser?
+    let onOpenShop: (PackDomain) -> Void
+    let onPickBanner: (PhotosPickerItem) -> Void
+
+    @State private var pendingBanner: PhotosPickerItem?
+
+    func body(content: Content) -> some View {
+        content.sheet(isPresented: $isPresented, onDismiss: handOverPickedBanner) {
             ProfileDecorSheet(
                 decor: user?.profileDecor,
                 avatarURL: user?.avatar,
@@ -496,12 +499,12 @@ struct ProfileDecorEntry: View {
                 bannerURL: user?.banner,
                 bannerThumbHash: user?.bannerThumbHash,
                 onOpenShop: { domain in
-                    showSheet = false
+                    isPresented = false
                     onOpenShop(domain)
                 },
                 onPickBanner: { item in
                     pendingBanner = item
-                    showSheet = false
+                    isPresented = false
                 }
             )
         }
@@ -522,6 +525,8 @@ struct ProfileOwnBanner: View {
     let user: MeeshyUser?
     let accentColor: String
     let isDark: Bool
+    /// La hauteur peinte : celle que l'en-tête repliable de ma vitrine lui donne, étirement compris (#19589).
+    let height: CGFloat
 
     static func paint(of user: MeeshyUser?) -> ProfileBannerPaint {
         ProfileDecorResolver.bannerPaint(photo: user?.banner, decor: user?.profileDecor?.banner)
@@ -539,7 +544,7 @@ struct ProfileOwnBanner: View {
     }
 
     var body: some View {
-        ProfileBannerPaintView(paint: Self.paint(of: user), thumbHash: user?.bannerThumbHash, accentHex: accentColor, isDark: isDark, height: 120)
+        ProfileBannerPaintView(paint: Self.paint(of: user), thumbHash: user?.bannerThumbHash, accentHex: accentColor, isDark: isDark, height: height)
             .overlay {
                 if let frame = Self.frame(of: user) {
                     BannerFrameView(design: frame)
@@ -552,6 +557,10 @@ struct ProfileOwnBanner: View {
 /// Ce qu'une bannière peint — la photo, le design ou le dégradé du profil —, sans son cadre :
 /// la fiche et les tuiles de cadre du sélecteur montrent la même chose (#11165).
 struct ProfileBannerPaintView: View {
+    /// La hauteur à laquelle une vignette du sélecteur peint l'art d'une bannière : la plus haute d'une petite carte
+    /// (`strip`), que la tuile recadre ensuite au rapport de la loi (#22624).
+    static let thumbnailHeight = EntityBannerLayout.maxHeight(.strip)
+
     let paint: ProfileBannerPaint
     let thumbHash: String?
     let accentHex: String
@@ -565,11 +574,10 @@ struct ProfileBannerPaintView: View {
         case .photo(let bannerURL):
             CachedBannerImage(urlString: bannerURL, thumbHash: thumbHash, fallbackColor: accentHex, height: height)
         case .plain:
-            LinearGradient(
-                colors: [Color(hex: accentHex).opacity(0.3), MeeshyColors.indigo300.opacity(0.2)],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
+            // Sans photo ni design : la bannière vivante du kit (K27, planche `Main`), figée sous « réduire les
+            // animations » par le kit lui-même.
+            MeeshyLivingBanner(tint: Color(hex: accentHex), height: Double(height))
+                .accessibilityHidden(true)
         }
     }
 }
@@ -597,23 +605,24 @@ struct ProfileBannerImageTile: View {
     var body: some View {
         VStack(spacing: MeeshySpacing.xs) {
             Color.clear
-                .aspectRatio(3, contentMode: .fit)
+                .aspectRatio(EntityBannerLayout.aspect, contentMode: .fit)
                 .overlay {
                     if let preview {
-                        CachedBannerImage(urlString: preview, thumbHash: thumbHash, fallbackColor: accentHex, height: 64)
+                        CachedBannerImage(urlString: preview, thumbHash: thumbHash, fallbackColor: accentHex,
+                                          height: ProfileBannerPaintView.thumbnailHeight)
                     } else {
                         ZStack {
                             MeeshyColors.indigo500.opacity(0.12)
                             Image(systemName: "photo.badge.plus")
                                 .font(MeeshyFont.relative(MeeshyIconSize.xl, weight: .medium))
-                                .foregroundColor(MeeshyColors.indigo500)
+                                .foregroundStyle(MeeshyColors.indigo500)
                         }
                     }
                 }
                 .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.sm))
             Text(label)
                 .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .medium))
-                .foregroundColor(textColor)
+                .foregroundStyle(textColor)
                 .lineLimit(1)
         }
         .padding(MeeshySpacing.xs)

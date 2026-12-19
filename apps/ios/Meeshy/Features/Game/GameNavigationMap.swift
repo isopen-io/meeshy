@@ -52,7 +52,7 @@ enum GameNavigationMap {
 
     private static func isRoot(_ route: Route) -> Bool {
         switch route {
-        case .progression, .progressionDashboard: true
+        case .progression: true
         default: false
         }
     }
@@ -82,6 +82,25 @@ enum GameNavigationMap {
     /// retour y ramène, quelle que soit la page d'où l'on vient (`Router.openGame(at:)` pose la chaîne).
     static let badgesGuide: Route = .progressionRules(rule: nil, section: .badges)
 
+    /// « Comment ça marche » de la fiche d'un concept (#18424, miroir de `concept-<clé>` du web) : le carnet ouvert à
+    /// l'entrée du glossaire qui l'explique. Poussé au-dessus de la fiche : le retour y ramène.
+    static func rulesEntry(of concept: ProgressionConcept) -> Route {
+        .progressionRules(rule: nil, section: nil, concept: .concept(concept))
+    }
+
+    /// « Comment ça marche » d'une page dédiée (#18426, miroir de `regle` des pages web #22003) : l'entrée du concept
+    /// dont elle est la sous-page ; les Réglages, qui ne sont la sous-page d'aucun concept, ouvrent la section des règles.
+    static func rulesEntry(of page: GamePage) -> Route {
+        guard let concept = concept(owning: page) else { return .progressionRules(rule: nil, section: .regles) }
+        return rulesEntry(of: concept)
+    }
+
+    /// « Comment ça marche » d'une section du hub ; `nil` pour les Badges, qui mènent déjà à leur section du carnet par
+    /// « Comprendre les badges » (`badgesGuide`).
+    static func rulesEntry(of section: ProgressionSection) -> Route? {
+        section == .badges ? nil : rulesEntry(of: concept(owning: section))
+    }
+
     /// Ce qu'un lien « Aller plus loin » d'une fiche ouvre : sa sous-page.
     static func route(for link: ProgressionConceptLink) -> Route {
         switch link {
@@ -107,6 +126,7 @@ enum GameNavigationMap {
         case .gameDuoInvited, .gameDuoAccepted, .gameLeagueResult: .gamePage(.league)
         case .gameSeasonStep: .gamePage(.season)
         case .gameMissionWindow: .progressionConcept(.missions, section: .act)
+        case .gameFlameEvening: .progressionConcept(.flame, section: .act)
         case .levelUp: .progressionConcept(.level)
         case .streakMilestone: .progressionConcept(.flame)
         case .badgeEarned: .progressionConcept(.badges)

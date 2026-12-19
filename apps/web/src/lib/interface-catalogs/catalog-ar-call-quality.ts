@@ -21,6 +21,7 @@ const arCallQuality = {
   'call.quality.profile.wifi': 'Wi-Fi',
   'call.quality.profile.cellular': 'بيانات الجوال',
   'call.quality.profile.economy': 'توفير البيانات',
+  'call.quality.profile.degraded': 'شبكة ضعيفة',
   'call.quality.audioCap': 'حد الصوت',
   'call.quality.videoCap': 'حد الفيديو',
   'callJournal.title': 'الجودة والشبكة',
@@ -60,7 +61,8 @@ const arCallQuality = {
   'call.video.frozen': 'شبكة ضعيفة: الفيديو الخاص بك أبطأ',
   'call.video.suspended': 'شبكة ضعيفة: الفيديو الخاص بك متوقف مؤقتًا، والصوت مستمر',
   'call.alert.weakNetwork': 'اتصال {name} غير مستقر',
-  'call.alert.capturing': '{name} يلتقط شاشة المكالمة',
+  'call.alert.screenshot': 'التقط {name} لقطة شاشة',
+  'call.alert.screenRecording': '{name} يسجّل الشاشة',
 } as const;
 
 export default arCallQuality;

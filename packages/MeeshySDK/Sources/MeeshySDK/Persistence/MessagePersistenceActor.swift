@@ -20,6 +20,8 @@ public actor MessagePersistenceActor {
     /// `DependencyContainer`); `nil` until then (cold-start reactions simply
     /// carry no ownership until the next refresh, never the wrong owner).
     private(set) var currentUserId: String?
+    /// La mémoire du compte : cette conversation est-elle apprise chiffrée de bout en bout (`ServedSignalAdmission`) ?
+    public nonisolated let conversationSeals: ServedSignalAdmission.ConversationSeals?
 
     enum WriteOperation: Sendable {
         case reconcileBatch([IncomingMessageData])
@@ -35,9 +37,10 @@ public actor MessagePersistenceActor {
         case readStatusSummary(conversationId: String, summary: ReadStatusSummary, currentUserId: String)
     }
 
-    public init(dbWriter: any DatabaseWriter, currentUserId: String? = nil) {
+    public init(dbWriter: any DatabaseWriter, currentUserId: String? = nil, conversationSeals: ServedSignalAdmission.ConversationSeals? = nil) {
         self.dbWriter = dbWriter
         self.currentUserId = currentUserId
+        self.conversationSeals = conversationSeals
         let (stream, continuation) = AsyncStream.makeStream(of: WriteOperation.self)
         self.writeStream = stream
         self.writeContinuation = continuation
@@ -99,7 +102,7 @@ public actor MessagePersistenceActor {
     /// **n'a pas de colonne userId** (cf. `MessageDatabaseMigrations.swift`
     /// migration "outbox") — il est donc impossible de filtrer par user.
     /// Approche safe-by-construction : drop tous les rows. Décision Q3
-    /// actée dans le design doc UserSession (2026-05-26). Sans ça, un
+    /// actée dans le design doc UserSession. Sans ça, un
     /// message enqueued offline par user A serait envoyé sous l'identité
     /// du user B après un logout+login rapide sur le même device.
     /// Câblée depuis `DependencyContainer.wireOutboxLogoutHook`.
@@ -117,11 +120,11 @@ public actor MessagePersistenceActor {
     /// `MessageStore.loadInitialSnapshot`) would render user A's content to
     /// user B after a logout+login on the same device — the cache `msg`
     /// namespace purged by `CacheCoordinator.reset()` is a SEPARATE store.
-    /// Atomic single transaction; child tables carry no FK constraints so order
-    /// is irrelevant. Supersedes `clearOutbox()` on the logout path. Wired from
-    /// `DependencyContainer.wireOutboxLogoutHook`.
+    /// Atomic single transaction, no FK constraints (order is irrelevant).
+    /// Supersedes `clearOutbox()`; wired from `DependencyContainer.wireOutboxLogoutHook`.
     public func clearAllMessagesForLogout() async throws {
         try await dbWriter.write { db in
+            try db.execute(sql: "DELETE FROM \(ConversationContiguity.table)")
             try db.execute(sql: "DELETE FROM message_translations")
             try db.execute(sql: "DELETE FROM message_transcriptions")
             try db.execute(sql: "DELETE FROM message_audio_translations")
@@ -212,7 +215,6 @@ public actor MessagePersistenceActor {
                     // here or observers refresh twice.
                     do {
                         try await self.upsertFromAPIMessages(messages, preferredLanguages: preferredLanguages)
-                        await self.replayPendingRowEvents(for: messages.map(\.id))
                     } catch {
                         Logger.messages.error("upsertFromAPIMessages dropped \(messages.count, privacy: .public) message(s): \(error.localizedDescription, privacy: .public)")
                     }

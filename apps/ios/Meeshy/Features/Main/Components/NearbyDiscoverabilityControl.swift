@@ -106,8 +106,7 @@ nonisolated enum NearbyDiscoverabilityLabels {
         String(localized: "feed.nearby.place.remove", defaultValue: "Retirer le lieu", bundle: .main)
     }
 
-    /// **Le hint du bouton de repli, distinct de `hint` (revue Opus
-    /// 2026-08-27).** `hint` décrit ce que fait la FEATURE (la portée de la
+    /// **Le hint du bouton de repli, distinct de `hint`.** `hint` décrit ce que fait la FEATURE (la portée de la
     /// recherche à proximité) — c'est le hint légitime du `Toggle` dans
     /// `header`. Le bouton de résumé, lui, DÉPLIE/REPLIE ; lui donner le même
     /// hint que le `Toggle` fait annoncer deux éléments identiquement nommés
@@ -294,7 +293,6 @@ struct NearbyDiscoverabilityControl: View {
         Binding(
             get: { choice.isDiscoverable },
             set: { newValue in
-                HapticFeedback.light()
                 choice.setDiscoverable(newValue)
             }
         )
@@ -334,7 +332,7 @@ struct NearbyDiscoverabilityControl: View {
     ///
     /// **Ce que #4034 SUPERSÈDE de #3905** : la bascule était gatée par
     /// `isExpanded`, précisément pour que l'état replié ne montre qu'un résumé.
-    /// La demande porteur du 2026-08-27 la ramène dans l'entête — c'est le
+    /// La demande la ramène dans l'entête — c'est le
     /// DÉTAIL (grain, notices) que le pli cache désormais, pas l'état.
     private var placeHeader: some View {
         HStack(spacing: MeeshySpacing.sm) {
@@ -361,7 +359,6 @@ struct NearbyDiscoverabilityControl: View {
     private var expander: some View {
         if offersDiscoverability {
             Button {
-                HapticFeedback.light()
                 isExpanded.toggle()
             } label: {
                 expanderLabel
@@ -391,9 +388,9 @@ struct NearbyDiscoverabilityControl: View {
     /// montrent — deux copies auraient divergé au premier ajustement.
     private var expanderLabel: some View {
         HStack(spacing: MeeshySpacing.xs) {
-            Image(systemName: "mappin.and.ellipse")
+            Image(meeshySymbol: MeeshySymbol.pin)
                 .font(MeeshyFont.relative(13))
-                .foregroundColor(Color(hex: accentColor))
+                .foregroundStyle(Color(hex: accentColor))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
                 Text(placeName)
@@ -431,7 +428,6 @@ struct NearbyDiscoverabilityControl: View {
     /// `isDark: true`). Le premier plan est donc posé explicitement.
     private var removePlaceButton: some View {
         Button {
-            HapticFeedback.light()
             onRemovePlace()
         } label: {
             Image(systemName: "xmark")
@@ -487,7 +483,6 @@ struct NearbyDiscoverabilityControl: View {
     private func tierChip(_ tier: DiscoverabilityPrecision, proxy: ScrollViewProxy) -> some View {
         let isSelected = choice.tier == tier
         return Button {
-            HapticFeedback.light()
             choice.select(tier)
             proxy.scrollTo(tier, anchor: .center)
         } label: {
@@ -536,14 +531,14 @@ struct NearbyDiscoverabilityControl: View {
             )
             noticeLine(icon: "hand.raised", text: NearbyDiscoverabilityLabels.hint)
             if choice.sharedCoordinateIsExact {
-                noticeLine(icon: "mappin.and.ellipse", text: NearbyDiscoverabilityLabels.exactBadgeNotice)
+                noticeLine(icon: MeeshySymbol.pin, text: NearbyDiscoverabilityLabels.exactBadgeNotice)
             }
         }
     }
 
     private func noticeLine(icon: String, text: String) -> some View {
         HStack(alignment: .top, spacing: MeeshySpacing.xs) {
-            Image(systemName: icon)
+            Image(meeshySymbol: icon)
                 .font(MeeshyFont.relative(MeeshyIconSize.xxs))
                 .foregroundStyle(MeeshyColors.textMuted(isDark: true))
                 .accessibilityHidden(true)

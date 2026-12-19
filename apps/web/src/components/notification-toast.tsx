@@ -1,11 +1,13 @@
-import { Suspense, lazy, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent } from 'react';
+import '@/styles/kit-motion.css';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent, type TransitionEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { useStore } from 'zustand/react';
 
 import { attachmentSrc } from '@/lib/api/media-url';
+import { answerWellnessCheck } from '@/lib/inactivity/wellness-answer';
 import { translateNotificationRow } from '@/lib/i18n-notification-row-catalog';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
-import { notificationAccent, notificationFamily } from '@/lib/notifications/categories';
+import { notificationAccent } from '@/lib/notifications/categories';
 import { bannerActions, bannerAudio } from '@/lib/notifications/content-detail';
 import { inAppBannerStore } from '@/lib/notifications/in-app-banner';
 import { BANNER_LIFETIME_MS, bannerPresentation, bannerSwipeOutcome, type BannerPresentation } from '@/lib/notifications/in-app-banner-view';
@@ -13,16 +15,18 @@ import { previewNotificationConversation } from '@/lib/notifications/open-target
 import type { NotificationRecord } from '@/lib/notifications/record';
 import { notificationTarget } from '@/lib/notifications/target';
 import { initialsOf } from '@/lib/view/conversation';
+import { impact } from '@/lib/view/haptics';
 import { prefersReducedMotion } from '@/lib/view/reduced-motion';
 import { useTopModalHost } from '@/lib/view/top-modal-host';
 import { markNotificationReadAction } from '@/lib/view/use-notifications';
 
+import { meeshyMotionRecipe } from './kit/meeshy-motion';
 import { PeerAvatar } from './peer-avatar';
 import { GlyphSvg } from './glyph';
 import { GLYPHS } from './glyphs';
 import { milestoneGlyph } from './milestone-glyph';
 import { preloadConversationPreview } from './conversation-preview-chunks';
-import { CategoryGlyphView } from './notification-category-glyph';
+import { NotificationTypeGlyphView, notificationBadgeKey } from './notification-category-glyph';
 import { CONTENT_GLYPHS, GameMedallion, MilestoneMedallion, TargetLink, type SurfaceProps } from './notification-row';
 
 /**
@@ -39,9 +43,14 @@ import { CONTENT_GLYPHS, GameMedallion, MilestoneMedallion, TargetLink, type Sur
  * vers le BAS — ou Flèche bas au clavier — ouvre la conversation en APERÇU
  * (#8821, `conversation-preview-sheet.tsx`) ; la croix et Échap ferment au
  * clavier ; survoler ou focaliser suspend le départ.
- * Elle part seule après 7 s. Entrée en ressort ; sous « réduire les
- * animations », un fondu.
+ * Elle part seule après 7 s. Entrée sur le ressort « travel » du kit, retour
+ * du tirage sur « morph », sortie vers le haut sur « rise » ; sous « réduire
+ * les animations », des fondus.
  */
+
+const SPRING_BACK = 'transform var(--motion-morph-duration) var(--motion-morph), opacity var(--motion-morph-duration) var(--motion-morph)';
+const LEAVE = 'transform var(--motion-rise-duration) var(--motion-rise), opacity var(--motion-rise-duration) var(--motion-rise)';
+const LEAVE_FALLBACK_MS = 720;
 
 const CARD_RADIUS = 22;
 
@@ -59,7 +68,7 @@ function Leading({ notification, banner, accent }: { readonly notification: Noti
     <span className="relative shrink-0" style={{ filter: 'drop-shadow(0 2px 4px var(--color-scrim-soft))' }}>
       <PeerAvatar presenceKey={notification.actor?.id} initials={initialsOf(notification.actor?.displayName ?? banner.headline)} color={accent} size={44} {...(avatar === null ? {} : { src: avatar })} />
       <span
-        data-banner-type-badge
+        data-banner-type-badge={notificationBadgeKey(notification.type)}
         aria-hidden="true"
         className="absolute grid place-items-center rounded-full text-ios-on-brand"
         style={{
@@ -71,7 +80,7 @@ function Leading({ notification, banner, accent }: { readonly notification: Noti
           boxShadow: '0 0 0 2px var(--color-ios-surface)',
         }}
       >
-        <CategoryGlyphView category={notificationFamily(notification.type)} size={10} />
+        <NotificationTypeGlyphView type={notification.type} size={10} />
       </span>
     </span>
   );
@@ -102,6 +111,7 @@ function useEnterAnimation(key: string) {
     const element = ref.current;
     if (element === null || typeof element.animate !== 'function') return;
     const reduced = prefersReducedMotion();
+    const travel = meeshyMotionRecipe('travel', reduced);
     element.animate(
       reduced
         ? [{ opacity: 0 }, { opacity: 1 }]
@@ -109,13 +119,22 @@ function useEnterAnimation(key: string) {
             { opacity: 0, transform: 'translateY(-110%) scale(0.96)' },
             { opacity: 1, transform: 'translateY(0) scale(1)' },
           ],
-      { duration: reduced ? 180 : 460, easing: reduced ? 'ease-out' : 'cubic-bezier(0.2, 1.25, 0.35, 1)' },
+      { duration: travel.durationMs, easing: travel.easing },
     );
   }, [key]);
   return ref;
 }
 
-export function NotificationBanner({ notification, onDismiss }: { readonly notification: NotificationRecord; readonly onDismiss: () => void }) {
+export function NotificationBanner({
+  notification,
+  onDismiss,
+  withdrawn = false,
+}: {
+  readonly notification: NotificationRecord;
+  readonly onDismiss: () => void;
+  /** Retirée de la vue, encore montée : une réécriture du même id la reprend en place (#19244). */
+  readonly withdrawn?: boolean;
+}) {
   const language = currentInterfaceLanguage();
   const receivedAt = useMemo(() => new Date(), [notification.id]);
   const banner = useMemo(() => bannerPresentation(notification, { language, now: receivedAt }), [notification, language, receivedAt]);
@@ -124,23 +143,42 @@ export function NotificationBanner({ notification, onDismiss }: { readonly notif
   const [held, setHeld] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [dragY, setDragY] = useState(0);
+  const [touching, setTouching] = useState(false);
+  const [leaving, setLeaving] = useState(false);
   const dragFrom = useRef<number | null>(null);
   const dragged = useRef(false);
+  const previewArmed = useRef(false);
+  const left = useRef(false);
   const card = useEnterAnimation(notification.id);
+  const finishLeave = useCallback(() => {
+    if (left.current) return;
+    left.current = true;
+    onDismiss();
+  }, [onDismiss]);
+  const leave = useCallback(() => setLeaving(true), []);
+  useEffect(() => {
+    if (!leaving) return undefined;
+    const timer = setTimeout(finishLeave, LEAVE_FALLBACK_MS);
+    return () => clearTimeout(timer);
+  }, [leaving, finishLeave]);
+  const onTransitionEnd = (event: TransitionEvent<HTMLDivElement>) => {
+    if (!leaving || event.target !== event.currentTarget) return;
+    if (event.propertyName === 'transform' || event.propertyName === 'opacity') finishLeave();
+  };
 
   useEffect(() => {
     if (held || playing) return;
-    const handle = setTimeout(onDismiss, BANNER_LIFETIME_MS);
+    const handle = setTimeout(leave, BANNER_LIFETIME_MS);
     return () => clearTimeout(handle);
-  }, [held, playing, notification.id, onDismiss]);
+  }, [held, playing, notification.id, leave]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onDismiss();
+      if (event.key === 'Escape') leave();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onDismiss]);
+  }, [leave]);
 
   /* L'APERÇU (#8821) — tirer vers le bas, ou Flèche bas au clavier, ouvre la
      conversation en aperçu sans quitter l'écran. Sans conversation (un post
@@ -154,8 +192,11 @@ export function NotificationBanner({ notification, onDismiss }: { readonly notif
   };
 
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
+    if (leaving) return;
     dragFrom.current = event.clientY;
     dragged.current = false;
+    previewArmed.current = false;
+    setTouching(true);
     if (previewId !== undefined) void preloadConversationPreview();
   };
   const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
@@ -176,14 +217,21 @@ export function NotificationBanner({ notification, onDismiss }: { readonly notif
     /* Vers le haut la carte suit le doigt ; vers le bas elle résiste — elle
        dit qu'elle s'ouvre, elle ne descend pas. */
     setDragY(delta < 0 ? delta : previewId === undefined ? 0 : Math.min(18, delta * 0.25));
+    const arms = previewId !== undefined && bannerSwipeOutcome(delta) === 'preview';
+    if (arms && !previewArmed.current) impact('light');
+    previewArmed.current = arms;
   };
   const onPointerEnd = (event: PointerEvent<HTMLDivElement>) => {
     const from = dragFrom.current;
     dragFrom.current = null;
-    setDragY(0);
+    setTouching(false);
     if (from === null) return;
     const outcome = bannerSwipeOutcome(event.clientY - from);
-    if (outcome === 'dismiss') onDismiss();
+    if (outcome === 'dismiss') {
+      leave();
+      return;
+    }
+    setDragY(0);
     if (outcome === 'preview') openPreview();
   };
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
@@ -197,6 +245,8 @@ export function NotificationBanner({ notification, onDismiss }: { readonly notif
       dragged.current = false;
       return;
     }
+    /* « Tout va bien ? » (#18738) : la toucher, c'est répondre « Je vais bien ». */
+    void answerWellnessCheck(notification);
     void markNotificationReadAction(notification.id);
     onDismiss();
   };
@@ -259,18 +309,24 @@ export function NotificationBanner({ notification, onDismiss }: { readonly notif
       aria-live="polite"
       aria-label={translateNotificationRow(language, 'notifications.banner.label')}
       data-in-app-banner={notification.id}
+      hidden={withdrawn}
+      aria-hidden={withdrawn ? 'true' : undefined}
       className="pointer-events-none fixed inset-x-0 flex justify-center px-2"
       style={{ top: 'calc(env(safe-area-inset-top) + 8px)', zIndex: 1050 }}
     >
       <div
         ref={card}
+        data-banner-card
+        {...(leaving ? { 'data-banner-leaving': '' } : {})}
+        onTransitionEnd={onTransitionEnd}
         className="glass-prominent pointer-events-auto relative w-full"
         style={{
           maxWidth: 440,
           borderRadius: CARD_RADIUS,
           touchAction: 'none',
-          transform: dragY === 0 ? undefined : `translateY(${dragY}px)`,
-          opacity: dragY === 0 ? 1 : Math.max(0.35, 1 + dragY / 120),
+          transform: leaving ? (prefersReducedMotion() ? undefined : 'translateY(-110%)') : dragY === 0 ? undefined : `translateY(${dragY}px)`,
+          opacity: leaving ? 0 : dragY === 0 ? 1 : Math.max(0.35, 1 + dragY / 120),
+          transition: leaving ? LEAVE : touching ? 'none' : SPRING_BACK,
           backgroundImage: `linear-gradient(180deg, color-mix(in srgb, ${accent} 10%, transparent), transparent 70%)`,
           boxShadow: `0 16px 36px -10px var(--color-scrim), 0 2px 6px color-mix(in srgb, ${accent} 26%, transparent)`,
         }}
@@ -280,6 +336,7 @@ export function NotificationBanner({ notification, onDismiss }: { readonly notif
         onKeyDown={onKeyDown}
         onPointerCancel={() => {
           dragFrom.current = null;
+          setTouching(false);
           setDragY(0);
         }}
         onMouseEnter={() => setHeld(true)}
@@ -314,7 +371,7 @@ export function NotificationBanner({ notification, onDismiss }: { readonly notif
           type="button"
           data-banner-dismiss
           aria-label={translateNotificationRow(language, 'notifications.banner.dismiss')}
-          onClick={onDismiss}
+          onClick={leave}
           className="absolute top-1 end-1 grid size-11 place-items-center rounded-full focus-visible:outline-2"
           style={{ color: 'var(--color-ios-ink-2)', outlineColor: 'var(--color-ios-brand)' }}
         >
@@ -339,8 +396,11 @@ export function NotificationToastHost() {
      doit rester touchable au-dessus d'elle (comme l'appel, `call-layer.tsx`).
      Et DANS la modale du dessus quand il y en a une (#10539) : sous un
      `<dialog>` modal, `<body>` est inerte et recouvert (`top-modal-host.ts`). */
+  const withdrawn = useStore(inAppBannerStore, (state) => state.withdrawn);
   const host = useTopModalHost();
-  if (current === null) return null;
-  const banner = <NotificationBanner key={current.id} notification={current} onDismiss={dismiss} />;
+  /* Une bannière retirée reste montée, cachée, sous la MÊME clé : sa réécriture la reprend sans la remonter (#19244). */
+  const shown = current ?? withdrawn;
+  if (shown === null) return null;
+  const banner = <NotificationBanner key={shown.id} notification={shown} onDismiss={dismiss} withdrawn={current === null} />;
   return createPortal(banner, host);
 }

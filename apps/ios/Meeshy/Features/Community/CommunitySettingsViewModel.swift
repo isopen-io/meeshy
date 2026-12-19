@@ -21,9 +21,11 @@ final class CommunitySettingsViewModel: ObservableObject, CommunitySettingsModel
     @Published private(set) var errorMessage: String?
     @Published var showDeleteConfirm = false
     @Published var showLeaveConfirm = false
+    @Published var showPrivacyConfirm = false
 
     let communityId: String
     let isCreator: Bool
+    let leavingKeepsConversations: Bool
 
     private let originalName: String
     private let originalDescription: String
@@ -34,6 +36,8 @@ final class CommunitySettingsViewModel: ObservableObject, CommunitySettingsModel
     private let originalLocalEmoji: String
     private let service: CommunityServiceProviding
     private let imageUploader: UserServiceProviding
+    private let postsCache: @MainActor () async -> CommunityPostsCache?
+    private let myCommunities: MyCommunitiesWrites
 
     var hasChanges: Bool {
         name != originalName ||
@@ -45,16 +49,24 @@ final class CommunitySettingsViewModel: ObservableObject, CommunitySettingsModel
         localEmoji != originalLocalEmoji
     }
 
+    /// Publique → privée seulement : rouvrir une communauté, ou tout autre changement, part sans détour.
+    var needsPrivacyConfirmation: Bool { !originalIsPrivate && isPrivate }
+
     init(
         community: MeeshyCommunity,
         service: CommunityServiceProviding = CommunityService.shared,
         imageUploader: UserServiceProviding = UserService.shared,
-        currentUserId: @MainActor () -> String = { AuthManager.shared.currentUser?.id ?? "" }
+        currentUserId: @MainActor () -> String = { AuthManager.shared.currentUser?.id ?? "" },
+        postsCache: @escaping @MainActor () async -> CommunityPostsCache? = { nil },
+        myCommunities: MyCommunitiesWrites = .live
     ) {
         self.service = service
         self.imageUploader = imageUploader
+        self.postsCache = postsCache
+        self.myCommunities = myCommunities
         self.communityId = community.id
         self.isCreator = community.createdBy == currentUserId()
+        self.leavingKeepsConversations = CommunityLeaveCopy.keepsConversations(of: community)
 
         self.name = community.name
         self.descriptionText = community.description ?? ""
@@ -105,7 +117,7 @@ final class CommunitySettingsViewModel: ObservableObject, CommunitySettingsModel
             postToast(message: CommunitySettingsCopy.updatedToast, isSuccess: true)
             return community
         } catch {
-            errorMessage = error.localizedDescription
+            errorMessage = CommunityAdditionBudget.Refusal.text(of: error)
             showError = true
             return nil
         }
@@ -151,21 +163,31 @@ final class CommunitySettingsViewModel: ObservableObject, CommunitySettingsModel
         }
     }
 
-    func deleteCommunity() async {
-        do {
-            try await service.delete(communityId: communityId)
-        } catch {
-            errorMessage = error.localizedDescription
-            showError = true
-        }
+    /// #19311 — supprimer ou quitter depuis les réglages laisse l'appareil comme
+    /// la fiche le laisse : les publications gardées oubliées (une communauté
+    /// privée ne se relit plus hors ligne), la communauté sortie de « mes
+    /// communautés ». Rend `false` sur un échec, dit par l'alerte : l'écran
+    /// ne se ferme pas.
+    @discardableResult
+    func deleteCommunity() async -> Bool {
+        await depart { try await $0.delete(communityId: $1) }
     }
 
-    func leaveCommunity() async {
+    @discardableResult
+    func leaveCommunity() async -> Bool {
+        await depart { try await $0.leave(communityId: $1) }
+    }
+
+    private func depart(_ call: (CommunityServiceProviding, String) async throws -> Void) async -> Bool {
         do {
-            try await service.leave(communityId: communityId)
+            try await call(service, communityId)
         } catch {
             errorMessage = error.localizedDescription
             showError = true
+            return false
         }
+        await postsCache()?.invalidate(for: CommunityPostsViewModel.cacheKey(communityId: communityId))
+        await myCommunities.remove(communityId)
+        return true
     }
 }

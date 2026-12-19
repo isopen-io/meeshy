@@ -30,6 +30,31 @@ struct ConversationViewingCoverModifier: ViewModifier {
     }
 }
 
+/// Le fil iPhone posé sur la conversation (#21339) n'est pas un plein écran :
+/// il reste monté une fois ouvert (#16676), donc ni son apparition ni sa
+/// disparition ne disent qu'il couvre. Le marqueur suit `isCovering`, et le
+/// rend s'il disparaît en couvrant encore.
+struct FeedCoversConversation: ViewModifier {
+    let isCovering: Bool
+    @State private var reported = false
+
+    func body(content: Content) -> some View {
+        content
+            .adaptiveOnChange(of: isCovering, initial: true) { _, covering in report(covering) }
+            .onDisappear { report(false) }
+    }
+
+    private func report(_ covering: Bool) {
+        guard covering != reported else { return }
+        reported = covering
+        if covering {
+            ConversationViewingReporter.shared.coverBegan()
+        } else {
+            ConversationViewingReporter.shared.coverEnded()
+        }
+    }
+}
+
 extension View {
     func reportsConversationViewing(_ conversationId: String) -> some View {
         modifier(ConversationViewingVisibilityModifier(conversationId: conversationId))

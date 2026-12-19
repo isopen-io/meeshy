@@ -34,15 +34,6 @@ jest.mock('@meeshy/shared/types/api-schemas', () => ({
   errorResponseSchema: { type: 'object', properties: { success: { type: 'boolean' } } },
 }));
 
-jest.mock('@meeshy/shared/types/socketio-events', () => ({
-  SERVER_EVENTS: {
-    CATEGORY_CREATED: 'category:created',
-    CATEGORY_UPDATED: 'category:updated',
-    CATEGORY_DELETED: 'category:deleted',
-    CATEGORIES_REORDERED: 'categories:reordered',
-  },
-}));
-
 // Mock sub-routes to avoid complex dependency chains
 jest.mock('../../../../routes/me/preferences', () => ({
   userPreferencesRoutes: jest.fn(async () => {}),
@@ -58,6 +49,39 @@ jest.mock('../../../../routes/me/export', () => ({
 
 jest.mock('../../../../routes/me/security-events', () => ({
   securityEventsRoutes: jest.fn(async () => {}),
+}));
+
+jest.mock('../../../../routes/me/blood-location', () => ({
+  __esModule: true,
+  default: jest.fn(async () => {}),
+}));
+
+jest.mock('../../../../routes/me/location-settings-read', () => ({
+  __esModule: true,
+  default: jest.fn(async () => {}),
+}));
+
+jest.mock('../../../../routes/me/device-battery', () => ({
+  __esModule: true,
+  default: jest.fn(async () => {}),
+}));
+
+jest.mock('../../../../routes/me/device-reachability', () => ({
+  __esModule: true,
+  default: jest.fn(async () => {}),
+}));
+jest.mock('../../../../routes/me/wellness', () => ({
+  __esModule: true,
+  default: jest.fn(async () => {}),
+}));
+jest.mock('../../../../routes/me/device-call', () => ({
+  __esModule: true,
+  default: jest.fn(async () => {}),
+}));
+
+jest.mock('../../../../routes/me/live-activity-tokens', () => ({
+  __esModule: true,
+  default: jest.fn(async () => {}),
 }));
 
 jest.mock('../../../../routes/me/profile-decor', () => ({
@@ -174,6 +198,9 @@ async function buildApp(opts: {
 
   // Decorate fastify.prisma
   app.decorate('prisma', prisma);
+  // `PUT /me/location/ghost` (#19203) se garde par `fastify.authenticate`, décoré par le serveur :
+  // ce montage, qui ne l'exerce pas, le fournit pour que le plugin s'enregistre.
+  app.decorate('authenticate', async () => undefined);
 
   await app.register(meRoutes, { prefix: PREFIXE_PRODUCTION });
   await app.ready();

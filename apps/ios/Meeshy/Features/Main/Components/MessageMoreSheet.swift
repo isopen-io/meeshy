@@ -55,6 +55,9 @@ struct MessageMoreSheet: View {
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
     @State private var selectedItem: MoreItem?
     @State private var gridAppeared = false
     /// Confirmation avant suppression d'un média — action destructive, JAMAIS
@@ -67,7 +70,7 @@ struct MessageMoreSheet: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            // Bouton de fermeture Liquid Glass en HAUT À DROITE (req 2026-07-25)
+            // Bouton de fermeture Liquid Glass en HAUT À DROITE
             // — parité avec le « Close » du sheet réactions et le « X » de la vue
             // Traduire. Remplace l'ancienne capsule « Annuler » épinglée en bas.
             HStack {
@@ -80,7 +83,7 @@ struct MessageMoreSheet: View {
             ScrollView(showsIndicators: false) {
                 VStack(spacing: MeeshySpacing.lg) {
                     if let selectedItem, isExploration(selectedItem) {
-                        // Morph (req 2026-07-24) : au tap d'un item explorable, la
+                        // Morph: au tap d'un item explorable, la
                         // grille complète se replie en une BANDE D'ICÔNES horizontale
                         // scrollable (Liquid Glass) — le contenu de l'item sélectionné
                         // s'affiche dessous, laissant la place au détail.
@@ -99,7 +102,7 @@ struct MessageMoreSheet: View {
                 }
                 .padding(.bottom, MeeshySpacing.xxl)
             }
-            .animation(.easeInOut(duration: 0.2), value: selectedItem)
+            .meeshyMotion(.rise, value: selectedItem)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(theme.backgroundPrimary)
@@ -107,7 +110,7 @@ struct MessageMoreSheet: View {
         .presentationDragIndicator(.visible)
         .onAppear {
             if let initialItem, isExploration(initialItem) { selectedItem = initialItem }
-            withAnimation(.spring(response: 0.5, dampingFraction: 0.7).delay(0.1)) {
+            meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                 gridAppeared = true
             }
         }
@@ -163,22 +166,15 @@ struct MessageMoreSheet: View {
     /// Bouton de fermeture en cercle Liquid Glass, aligné en HAUT À DROITE —
     /// même chrome que le « X » des vues de détail (`MessageLanguageDetailView`,
     /// composer story) et le « Close » du sheet réactions. Glyphe nu dans un
-    /// cercle verre. Remplace l'ancienne capsule « Annuler » du bas (req
-    /// 2026-07-25). Ferme la feuille.
+    /// cercle verre. Remplace l'ancienne capsule « Annuler » du bas. Ferme la feuille.
     private var closeButton: some View {
-        Button {
-            HapticFeedback.light()
+        MeeshyGlassButton(
+            systemImage: "xmark",
+            label: String(localized: "common.close", defaultValue: "Fermer", bundle: .main),
+            size: .s32
+        ) {
             dismiss()
-        } label: {
-            Image(systemName: "xmark")
-                .font(.subheadline.weight(.bold))
-                .foregroundColor(theme.textMuted)
-                .frame(width: 30, height: 30)
-                .adaptiveGlass(in: Circle())
-                .contentShape(Circle())
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(String(localized: "common.cancel", defaultValue: "Annuler", bundle: .main))
     }
 
     // MARK: - Glass Grid Card
@@ -192,7 +188,7 @@ struct MessageMoreSheet: View {
         .padding(.vertical, MeeshySpacing.lg)
         .padding(.horizontal, MeeshySpacing.md)
         .frame(maxWidth: .infinity)
-        .adaptiveGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.xl, style: .continuous), tint: accent.opacity(0.14))
+        .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.xl, style: .continuous), tint: accent.opacity(0.14))
         .shadow(color: accent.opacity(0.12), radius: 12, x: 0, y: 4)
         .shadow(color: .black.opacity(0.14), radius: 18, x: 0, y: 8)
     }
@@ -200,7 +196,7 @@ struct MessageMoreSheet: View {
     // MARK: - Bande d'icônes horizontale (morph)
 
     /// TOUS les items des sections — la bande horizontale (morph) les affiche
-    /// tous (feedback 2026-07-24 : « il faut toute la liste en horizontal »).
+    /// tous.
     /// Les actions s'exécutent au tap, les explorables basculent le contenu.
     private var allMoreItems: [MoreItem] {
         sections.flatMap { section -> [MoreItem] in
@@ -220,7 +216,7 @@ struct MessageMoreSheet: View {
                     Button {
                         handleMoreItemTap(item)
                     } label: {
-                        Image(systemName: item.verb.symbol)
+                        Image(meeshySymbol: item.verb.symbol)
                             .font(.callout.weight(.semibold))
                             .foregroundColor(isActive ? color : theme.textSecondary)
                             .frame(width: 44, height: 44)
@@ -239,7 +235,7 @@ struct MessageMoreSheet: View {
             .padding(.horizontal, MeeshySpacing.md)
             .padding(.vertical, MeeshySpacing.sm)
         }
-        .adaptiveGlass(in: Capsule(), tint: accent.opacity(0.10))
+        .meeshyGlass(in: Capsule(), tint: accent.opacity(0.10))
         .shadow(color: accent.opacity(0.10), radius: 8, x: 0, y: 3)
     }
 
@@ -262,7 +258,7 @@ struct MessageMoreSheet: View {
                 Text(title)
                     .font(.caption2.weight(.semibold))
                     .textCase(.uppercase)
-                    .foregroundColor(theme.textMuted)
+                    .foregroundStyle(theme.textMuted)
                     .padding(.horizontal, MeeshySpacing.xs)
 
                 let columns = Array(repeating: GridItem(.flexible(), spacing: MeeshySpacing.xsPlus), count: 5)
@@ -282,25 +278,21 @@ struct MessageMoreSheet: View {
     /// le callback + ferme la feuille.
     private func handleMoreItemTap(_ item: MoreItem) {
         if isExploration(item) {
-            HapticFeedback.light()
-            withAnimation(.easeInOut(duration: 0.2)) {
+            meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                 selectedItem = (selectedItem == item) ? nil : item
             }
         } else if item == .imager {
             // L'atelier se présente APRÈS la fermeture de cette feuille : présenté
             // pendant, il serait emporté avec elle (`MessageCardExportPresenter`
             // attend la fin d'une fermeture en cours).
-            HapticFeedback.medium()
             let open = onImagine
             dismiss()
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { open?() }
         } else if item == .media {
             // Ouvre le sous-menu média (enregistrer / transférer / supprimer) —
             // jamais de suppression directe (feedback device 2026-07-14).
-            HapticFeedback.medium()
             showDeleteMediaConfirm = true
         } else {
-            HapticFeedback.medium()
             switch item {
             case .reply: onReply?()
             case .forward: onForward?()
@@ -350,7 +342,7 @@ struct MessageMoreSheet: View {
                         )
                         .frame(width: 42, height: 42)
 
-                    Image(systemName: item.verb.symbol)
+                    Image(meeshySymbol: item.verb.symbol)
                         .font(.callout.weight(.semibold))
                         .foregroundColor(color)
                 }
@@ -365,7 +357,7 @@ struct MessageMoreSheet: View {
             .opacity(gridAppeared ? 1 : 0)
             .offset(y: gridAppeared ? 0 : 12)
             .animation(
-                .spring(response: 0.4, dampingFraction: 0.7).delay(Double(index) * 0.04),
+                MeeshyMotion.animation(.rise, reduce: reduceMotion)?.delay(reduceMotion ? 0 : MeeshyMotion.delay(index: index)),
                 value: gridAppeared
             )
         }
@@ -426,31 +418,22 @@ struct MessageMoreSheet: View {
         let color = colorFor(item)
         return VStack(alignment: .leading, spacing: MeeshySpacing.md) {
             HStack(spacing: MeeshySpacing.sm) {
-                Image(systemName: item.verb.symbol)
+                Image(meeshySymbol: item.verb.symbol)
                     .font(.footnote.weight(.semibold))
                     .foregroundColor(color)
                 Text(item.verb.label)
                     .font(.subheadline.weight(.semibold))
-                    .foregroundColor(theme.textPrimary)
+                    .foregroundStyle(theme.textPrimary)
                 Spacer()
-                Button {
-                    HapticFeedback.light()
-                    withAnimation(.easeInOut(duration: 0.2)) { selectedItem = nil }
-                } label: {
-                    // « X » en cercle Liquid Glass (référence : boutons de
-                    // fermeture glass de l'app) — glyphe nu dans un cercle verre.
-                    Image(systemName: "xmark")
-                        .font(.caption.weight(.bold))
-                        .foregroundColor(theme.textMuted)
-                        .frame(width: 28, height: 28)
-                        .adaptiveGlass(in: Circle())
-                        .contentShape(Circle())
+                // Replie le contenu d'exploration : le ✕ du kit porte son nom
+                // (`common.close`) et sa cible étendue ; le verre répond à l'appui.
+                MeeshyGlassButton(
+                    systemImage: "xmark",
+                    label: String(localized: "common.close", defaultValue: "Fermer", bundle: .main),
+                    size: .s32
+                ) {
+                    meeshyWithMotion(.rise, reduceMotion: reduceMotion) { selectedItem = nil }
                 }
-                .buttonStyle(.plain)
-                // Bouton icône seule qui replie le contenu d'exploration inline —
-                // sans label texte, VoiceOver lisait le nom du symbole. Clé SSOT
-                // réutilisée (0 clé neuve).
-                .accessibilityLabel(String(localized: "common.close", defaultValue: "Fermer", bundle: .main))
             }
             .padding(.horizontal, MeeshySpacing.xs)
 
@@ -506,6 +489,6 @@ private struct MorePelletButtonStyle: ButtonStyle {
         configuration.label
             .scaleEffect(configuration.isPressed ? 0.88 : 1.0)
             .opacity(configuration.isPressed ? 0.7 : 1.0)
-            .animation(.spring(response: 0.2, dampingFraction: 0.65), value: configuration.isPressed)
+            .meeshyMotion(.morph, value: configuration.isPressed)
     }
 }

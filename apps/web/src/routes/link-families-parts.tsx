@@ -1,11 +1,14 @@
-import type { ReactNode } from 'react';
+import { MeeshySkeleton, meeshySkeletonLineRatio } from '@/components/kit/meeshy-skeleton';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 
+import { MeeshyActionGrid, MeeshyLabeledAction } from '@/components/kit/meeshy-labeled-action';
 import { CHROME_ACTION_HIT_CLASS } from '@/components/chrome-action';
 import { Glyph } from '@/components/glyph';
 import { SECTION_BRAND_INK, SECTION_CARD_STYLE, SECTION_INK, SECTION_INK_2 } from '@/components/grouped-section';
 import { translate, type InterfaceCatalogKey } from '@/lib/i18n-catalog';
 import { translateLinkFamilies, type PlainLinkFamiliesKey } from '@/lib/i18n-link-families-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
+import { impact } from '@/lib/view/haptics';
 import { BRAND_BUTTON_STYLE, LinksGlyph, SECTION_TITLE_CLASS, SHARE_TINT, SKELETON_TINT, STRETCHED, tinted } from '@/routes/links-parts';
 import { Link } from '@/routes/route-table';
 
@@ -52,6 +55,7 @@ type FamilySpec = {
   readonly tint: string;
   readonly glyph: ReactNode;
   readonly title: Phrase;
+  /** Ce que la famille FAIT, lisible au repos sous son nom : les liens sont propres à Meeshy (épure, règle 7). */
   readonly description: Phrase;
   readonly open: 'shareLinks' | 'myTrackingLinks' | 'communityLinks' | 'affiliateLinks';
   readonly create: {
@@ -108,14 +112,27 @@ export const LINK_FAMILIES: Readonly<Record<LinkFamily, FamilySpec>> = {
 
 export const HUB_FAMILIES: readonly LinkFamily[] = ['share', 'tracking', 'community', 'affiliate'];
 
-/** Miroir `LinksHubView.linkCard` — la carte ouvre la famille, « + » ouvre la création. */
-export function LinkFamilyCard({ language, family }: { readonly language: InterfaceLanguage; readonly family: LinkFamily }) {
+/**
+ * Miroir `LinksHubView.linkCard` — la carte ouvre la famille, « + » ouvre la création.
+ * Sous le nom, une phrase dit à quoi sert la famille — visible au repos, jamais derrière un (i).
+ */
+export function LinkFamilyCard({
+  language,
+  family,
+  figure,
+}: {
+  readonly language: InterfaceLanguage;
+  readonly family: LinkFamily;
+  /** Le chiffre de la famille et son mot (« 1 284 », « clics ») — absent tant que le serveur ne le sert pas. */
+  readonly figure?: { readonly value: string; readonly caption: string } | undefined;
+}) {
   const spec = LINK_FAMILIES[family];
   return (
-    <div data-links-family={family} className="relative flex items-center gap-1 rounded-card ps-3.5 pe-1" style={{ ...CARD_STYLE, minHeight: 80 }}>
+    <div data-links-family={family} className="link-row-press relative flex items-center gap-1 rounded-card ps-3.5 pe-1" style={{ ...CARD_STYLE, minHeight: 80 }}>
       <Link
         to={spec.open}
         data-links-family-open
+        onClick={() => impact('light')}
         className={`flex min-w-0 flex-1 items-center gap-3.5 py-3.5 focus-visible:outline-2 focus-visible:outline-offset-2 ${STRETCHED}`}
         style={{ outlineColor: BRAND }}
       >
@@ -126,10 +143,18 @@ export function LinkFamilyCard({ language, family }: { readonly language: Interf
           <span data-links-family-title className="text-body font-semibold" style={{ color: INK }}>
             {spec.title(language)}
           </span>
-          <span className="line-clamp-2 text-caption" style={{ color: INK_2 }}>
+          <span data-links-family-description className="text-caption" style={{ color: INK_2 }}>
             {spec.description(language)}
           </span>
         </span>
+        {figure === undefined ? null : (
+          <span data-links-family-figure className="relative ms-auto grid shrink-0 justify-items-end ps-2 leading-tight" style={{ color: INK }}>
+            <strong className="text-lg font-bold tabular-nums">{figure.value}</strong>
+            <span className="text-chip font-medium" style={{ color: INK_2 }}>
+              {figure.caption}
+            </span>
+          </span>
+        )}
       </Link>
       {spec.create === null ? null : (
         <Link
@@ -238,6 +263,7 @@ export function FamilyRow({
   disc,
   title,
   meta,
+  extra,
   actions,
 }: {
   readonly rowId: string;
@@ -246,6 +272,8 @@ export function FamilyRow({
   readonly disc: ReactNode;
   readonly title: string;
   readonly meta: ReactNode;
+  /** Une ligne de plus sous `meta`, hors de sa borne de deux lignes — le dernier usage d'un lien (épure #17584, règle 7). */
+  readonly extra?: ReactNode;
   readonly actions: ReactNode;
 }) {
   const body = (
@@ -258,11 +286,12 @@ export function FamilyRow({
         <span className="line-clamp-2 min-w-0 text-caption" style={{ color: INK_2 }}>
           {meta}
         </span>
+        {extra}
       </span>
     </>
   );
   return (
-    <li data-family-row={rowId} className="relative flex items-center gap-1 rounded-card ps-3.5 pe-1" style={{ ...CARD_STYLE, minHeight: FAMILY_ROW_HEIGHT }}>
+    <li data-family-row={rowId} className={`${target === null ? '' : 'link-row-press '}relative flex items-center gap-1 rounded-card ps-3.5 pe-1`} style={{ ...CARD_STYLE, minHeight: FAMILY_ROW_HEIGHT }}>
       {target === null ? (
         <div role="group" aria-label={label} className="flex min-w-0 flex-1 items-center gap-3 py-3">
           {body}
@@ -286,11 +315,11 @@ const ROW_LINK_CLASS = `flex min-w-0 flex-1 items-center gap-3 py-3 focus-visibl
 
 function RowLink({ target, label, children }: { readonly target: RowTarget; readonly label: string; readonly children: ReactNode }) {
   return target.to === 'myTrackingLink' ? (
-    <Link to="myTrackingLink" params={target.params} aria-label={label} className={ROW_LINK_CLASS} style={{ outlineColor: BRAND }}>
+    <Link to="myTrackingLink" params={target.params} aria-label={label} onClick={() => impact('light')} className={ROW_LINK_CLASS} style={{ outlineColor: BRAND }}>
       {children}
     </Link>
   ) : (
-    <Link to="communityLink" params={target.params} aria-label={label} className={ROW_LINK_CLASS} style={{ outlineColor: BRAND }}>
+    <Link to="communityLink" params={target.params} aria-label={label} onClick={() => impact('light')} className={ROW_LINK_CLASS} style={{ outlineColor: BRAND }}>
       {children}
     </Link>
   );
@@ -344,20 +373,91 @@ export function CopyRowAction({
   );
 }
 
+export type RowMoreItem = {
+  readonly name: string;
+  readonly label: string;
+  readonly glyph: ReactNode;
+  readonly tint: string;
+  readonly onSelect: () => void;
+};
+
+/**
+ * LE RARE DERRIÈRE « PLUS » (épure #17584, règle 6) — au repos, la rangée porte
+ * l'action nominale ; le reste se range ici, atteignable en deux gestes. Le menu
+ * se referme à Échap, à un toucher hors de lui, et après le choix.
+ */
+export function RowMore({ label, items }: { readonly label: string; readonly items: readonly RowMoreItem[] }) {
+  const [open, setOpen] = useState(false);
+  const wrapper = useRef<HTMLSpanElement | null>(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    const closeOnEscape = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') setOpen(false);
+    };
+    const closeOutside = (event: Event): void => {
+      if (!(event.target instanceof Node) || wrapper.current?.contains(event.target) !== true) setOpen(false);
+    };
+    document.addEventListener('keydown', closeOnEscape);
+    document.addEventListener('pointerdown', closeOutside);
+    return () => {
+      document.removeEventListener('keydown', closeOnEscape);
+      document.removeEventListener('pointerdown', closeOutside);
+    };
+  }, [open]);
+  return (
+    <span ref={wrapper} className="relative z-[1] shrink-0">
+      <button
+        type="button"
+        data-row-action="more"
+        aria-label={label}
+        aria-expanded={open}
+        aria-haspopup="true"
+        onClick={() => setOpen((current) => !current)}
+        className={`${CHROME_ACTION_HIT_CLASS} focus-visible:outline-2`}
+        style={{ color: INK_2, outlineColor: BRAND }}
+      >
+        <Glyph name="dotsThreeVertical" size={18} />
+      </button>
+      {open ? (
+        <span role="group" aria-label={label} className="absolute end-0 top-full z-20 grid min-w-48 overflow-hidden rounded-card py-1" style={{ ...CARD_STYLE, boxShadow: '0 8px 24px color-mix(in srgb, var(--color-media-backdrop) 24%, transparent)' }}>
+          {items.map((item) => (
+            <button
+              key={item.name}
+              type="button"
+              data-row-action={item.name}
+              onClick={() => {
+                setOpen(false);
+                item.onSelect();
+              }}
+              className="flex items-center gap-3 px-3.5 text-start text-body font-medium focus-visible:outline-2 focus-visible:-outline-offset-2"
+              style={{ minHeight: 44, color: item.tint, outlineColor: BRAND }}
+            >
+              <span aria-hidden="true">{item.glyph}</span>
+              {item.label}
+            </button>
+          ))}
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
 export function FamilySkeleton({ label, rows = 3 }: { readonly label: string; readonly rows?: number }) {
   return (
     <div data-family-skeleton aria-busy="true" aria-label={label} className="grid gap-2">
       {Array.from({ length: rows }, (_, index) => (
         <span key={index} className="flex items-center gap-3 rounded-card px-3.5" style={{ ...CARD_STYLE, height: FAMILY_ROW_HEIGHT }}>
-          <span className="block size-10 rounded-full" style={{ backgroundColor: SKELETON_TINT }} />
-          <span className="block h-3 w-40 rounded-chip" style={{ backgroundColor: SKELETON_TINT }} />
+          <MeeshySkeleton shape={{ kind: 'circle', diameter: 40 }} />
+          <span className="flex-1">
+            <MeeshySkeleton shape={{ kind: 'line', widthRatio: meeshySkeletonLineRatio(index) }} />
+          </span>
         </span>
       ))}
     </div>
   );
 }
 
-/** Nommer, promettre, offrir le geste — miroir des `emptyState` d'iOS. */
+/** Nommer, dire ce qu'est le lien, offrir le geste (épure, règle 7) — miroir des `emptyState` d'iOS. */
 export function FamilyEmpty({
   family,
   glyph,
@@ -382,14 +482,14 @@ export function FamilyEmpty({
       <p className="text-thread font-bold" style={{ color: INK }}>
         {title}
       </p>
-      <p className="text-caption" style={{ color: INK_2 }}>
+      <p data-family-empty-subtitle className="text-caption" style={{ color: INK_2 }}>
         {subtitle}
       </p>
       {cta === null ? null : (
         <Link
           to={cta.to}
           data-family-empty-create
-          className="flex items-center gap-1.5 rounded-chip px-6 text-body font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
+          className="btn-press flex items-center gap-1.5 rounded-chip px-6 text-body font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
           style={{ ...BRAND_BUTTON_STYLE, minHeight: 44 }}
         >
           <LinksGlyph name="plusCircle" size={18} />
@@ -400,7 +500,7 @@ export function FamilyEmpty({
   );
 }
 
-/** Miroir des `headerCard` de détail : disque, nom, adresse, puces, état écrit. */
+/** Miroir des `headerCard` de détail : disque, nom, adresse, puces ; l'état n'entre que dans le nom accessible, l'interrupteur « Actif » l'écrit. */
 export function DetailHero({
   tint,
   active,
@@ -419,8 +519,9 @@ export function DetailHero({
   readonly status: string | null;
 }) {
   return (
-    <div
+    <section
       data-detail-hero
+      aria-label={[title, address, ...(status === null ? [] : [status])].join(', ')}
       className="grid justify-items-center gap-2 rounded-hero px-5 py-6 text-center"
       style={{
         ...CARD_STYLE,
@@ -434,20 +535,8 @@ export function DetailHero({
       <p data-detail-address dir="ltr" className="max-w-full truncate font-mono text-caption" style={{ color: INK_2 }}>
         {address}
       </p>
-      {chips.length === 0 && status === null ? null : (
+      {chips.length === 0 ? null : (
         <p className="flex flex-wrap justify-center gap-1.5">
-          {status === null ? null : (
-            <span
-              data-detail-status
-              className="rounded-chip px-2.5 py-0.5 text-chip font-semibold"
-              style={{
-                color: INK,
-                backgroundColor: tinted(active ? 'var(--color-success)' : NEUTRAL_TINT, 18),
-              }}
-            >
-              {status}
-            </span>
-          )}
           {chips.map((chip) => (
             <span key={chip} className={`rounded-chip px-2.5 py-0.5 text-chip font-medium ${SECTION_BRAND_INK}`} style={{ backgroundColor: tinted(tint, 14) }}>
               {chip}
@@ -455,7 +544,7 @@ export function DetailHero({
           ))}
         </p>
       )}
-    </div>
+    </section>
   );
 }
 
@@ -466,30 +555,28 @@ export type DetailAction = {
   readonly tint: string;
   readonly onClick: () => void;
   readonly disabled?: boolean;
+  readonly hint?: string;
 };
 
-/** Miroir des `actionsBar` : des tuiles égales, chacune nommée par son mot. */
+/** Miroir de `MeeshyActionGrid` d'iOS : une rangée de disques de verre, chacun nommé par son mot. */
 export function DetailActions({ actions }: { readonly actions: readonly DetailAction[] }) {
   return (
-    <div data-detail-actions className={`grid gap-2.5 ${actions.length >= 4 ? 'grid-cols-4' : 'grid-cols-3'}`}>
-      {actions.map((action) => (
-        <button
-          key={action.name}
-          type="button"
-          data-detail-action={action.name}
-          onClick={action.onClick}
-          disabled={action.disabled === true}
-          className="grid min-w-0 justify-items-center gap-1.5 rounded-card px-1 py-3 focus-visible:outline-2 focus-visible:outline-offset-2 disabled:opacity-50"
-          style={{ ...CARD_STYLE, minHeight: 72, outlineColor: BRAND }}
-        >
-          <span aria-hidden="true" style={{ color: action.tint }}>
-            {action.glyph}
-          </span>
-          <span className="max-w-full truncate text-chip font-semibold" style={{ color: INK }}>
-            {action.label}
-          </span>
-        </button>
-      ))}
+    <div data-detail-actions>
+      <MeeshyActionGrid columns={{ fixed: actions.length }}>
+        {actions.map((action) => (
+          <MeeshyLabeledAction
+            key={action.name}
+            title={action.label}
+            glyph={action.glyph}
+            tint={action.tint}
+            tone="theme"
+            disabled={action.disabled === true}
+            hint={action.hint}
+            onPress={action.onClick}
+            data={{ 'data-detail-action': action.name }}
+          />
+        ))}
+      </MeeshyActionGrid>
     </div>
   );
 }
@@ -594,9 +681,9 @@ export function BreakdownCard({
 export function DetailSkeleton({ label }: { readonly label: string }) {
   return (
     <div data-detail-skeleton aria-busy="true" aria-label={label} className="grid gap-4">
-      <span className="block rounded-hero" style={{ ...CARD_STYLE, height: 200 }} />
-      <span className="block h-[72px] rounded-card" style={{ backgroundColor: SKELETON_TINT }} />
-      <span className="block rounded-card" style={{ ...CARD_STYLE, height: 120 }} />
+      <MeeshySkeleton shape={{ kind: 'ticket', height: 200, cut: 0 }} />
+      <MeeshySkeleton shape={{ kind: 'ticket', height: 72, cut: 0 }} />
+      <MeeshySkeleton shape={{ kind: 'ticket', height: 120, cut: 0 }} />
     </div>
   );
 }
@@ -625,7 +712,7 @@ export function FamilyRefused({
       </p>
       <Link
         to={back.to}
-        className="grid place-items-center rounded-chip px-5 text-caption font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
+        className="btn-press grid place-items-center rounded-chip px-5 text-caption font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
         style={{ ...BRAND_BUTTON_STYLE, minHeight: 44 }}
       >
         {back.label}

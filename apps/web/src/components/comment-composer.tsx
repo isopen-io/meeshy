@@ -1,4 +1,5 @@
-import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState, type CSSProperties } from 'react';
+import { PopOn } from './toggle-pop';
 import { createPortal } from 'react-dom';
 
 import { CommentComposerTools } from '@/components/comment-composer-tools';
@@ -6,6 +7,7 @@ import type { PickedSticker } from '@/components/composer-sticker-sheet';
 import { Glyph, GlyphSvg } from '@/components/glyph';
 import { FEED_GLYPHS } from '@/components/glyphs-feed';
 import { MentionFieldPanel } from '@/components/mention-suggestions';
+import { dailyGestureLimitText, type DailyGestureLimit } from '@/lib/api/daily-gesture-limit';
 import { COMMENT_MAX_LENGTH } from '@/lib/api/publication-comments';
 import { MAX_POST_MEDIA } from '@meeshy/shared/types/attachment';
 
@@ -16,11 +18,17 @@ import type { InterfaceLanguage } from '@/lib/interface-language';
 import { releasePreviewUrl } from '@/lib/send/attachment-preview-url';
 import { removePendingAttachment, replacePendingAttachment, type PendingAttachment } from '@/lib/send/attachments';
 import { withReplyMention, type CommentReplyTarget } from '@/lib/view/comment-reply-target';
+import { enterKeyIntent } from '@/lib/view/ime-enter';
+import { layerMotion, useLayerPresence } from '@/lib/view/layer-presence';
 import { appSettingsOpener } from '@/lib/view/settings-recovery';
+import type { CatalogueFileDeps } from '@/lib/stickers/catalogue-file';
+import { copiedStickerPick } from '@/lib/stickers/copied-sticker';
 import type { CameraEngine } from '@/lib/stories/studio-camera-engine';
 import type { StudioRetouchDeps } from '@/lib/stories/studio-retouch';
 import type { MentionSource } from '@/lib/view/mention-source';
+import { commentFieldScaleStyle } from '@/lib/view/comment-text-scale';
 import { useMentionField } from '@/lib/view/use-mention-field';
+import { useSendScalePress } from '@/lib/view/use-send-scale-press';
 import { recordingSupported, useRecorder, type RecorderEngine, type RecorderStatus } from '@/lib/view/use-recorder';
 
 /**
@@ -93,7 +101,16 @@ function useComposerWriting(
   return writing;
 }
 
-export type CommentComposerResult = { readonly ok: boolean; readonly message?: InterfaceCatalogKey | undefined };
+export type CommentComposerResult = {
+  readonly ok: boolean;
+  readonly message?: InterfaceCatalogKey | undefined;
+  /** La limite du jour atteinte (#9670) : sa phrase porte l'heure de reprise, que `message` (sans heure) ne dit pas. */
+  readonly dailyLimit?: DailyGestureLimit | undefined;
+};
+
+/** Ce que le composeur DIT d'une issue — la limite du jour avec son heure, sinon la clé servie. */
+const noticeTextOf = (language: InterfaceLanguage, message: InterfaceCatalogKey, dailyLimit: DailyGestureLimit | undefined): string =>
+  dailyLimit === undefined ? translate(language, message as 'comment.send.error') : dailyGestureLimitText(language, dailyLimit);
 
 /** CE QUE LE COMPOSEUR A À DIRE, et de quelle encre — `refused` a perdu le
  * texte (il est rendu au champ) ; `unconfirmed` l'a posé sans confirmation. */
@@ -115,11 +132,14 @@ const MIC_NOTICE: Readonly<Partial<Record<RecorderStatus, InterfaceCatalogKey>>>
   unsupported: 'composer.mic.unavailable',
 };
 
+/** Le palier de taille choisi par le glissé sur Envoyer (#23153) — 0 : la taille du lecteur. */
+export type CommentSendScale = { readonly textScaleStep: number };
+
 export type CommentComposerProps = {
   readonly language: InterfaceLanguage;
   /** Le texte, et les photos, GIF, vidéos et sons joints — vocal compris (#9167, #9318) — l'hôte les téléverse
    * (`uploadContext: comment`) avant de les envoyer dans `attachmentIds`. */
-  readonly onSend: (content: string, pending: readonly PendingAttachment[], report: CommentUploadReport) => Promise<CommentComposerResult>;
+  readonly onSend: (content: string, pending: readonly PendingAttachment[], report: CommentUploadReport, sent?: CommentSendScale) => Promise<CommentComposerResult>;
   /** Absent ⇒ le composeur laisse place à une invitation à se connecter :
    * `POST /posts/:postId/comments` exige un `registeredUser` (`comments.ts:184`),
    * donc un champ offert à un visiteur anonyme serait un contrôle qui ment. */
@@ -153,11 +173,19 @@ export type CommentComposerProps = {
    * revient à la lecture, la scène reprend sa taille). Absent : on enchaîne. */
   readonly foldOnSend?: boolean;
   /**
-   * **LE STICKER, UN COMMENTAIRE À LUI SEUL** (#9318) — comme dans le fil :
-   * le texte en cours et les pièces restent au composeur. Absent ⇒ aucun
-   * bouton sticker (un contrôle sans effet mentirait).
+   * **LE STICKER, SEUL OU AVEC SON TEXTE** (#9318, #23514) — un commentaire
+   * est un sticker seul ou un sticker + texte (#23325) : le texte en cours
+   * part AVEC le sticker (`content`, vide sans brouillon), en un geste, et le
+   * champ se vide — il revient sur un refus. Un sticker COLLÉ part seul, le
+   * brouillon reste (#22968). Les pièces restent au plateau :
+   * un sticker ne voyage avec aucun autre média. Absent ⇒ aucun
+   * bouton sticker (un contrôle sans effet mentirait). Un sticker COPIÉ
+   * (lien `meeshy-sticker:` seul) collé dans le champ part par le même
+   * chemin (#22968), au lieu d'entrer comme du texte.
    */
-  readonly onSendSticker?: (picked: PickedSticker) => Promise<CommentComposerResult>;
+  readonly onSendSticker?: (picked: PickedSticker, content: string) => Promise<CommentComposerResult>;
+  /** TÉMOIN : la relecture et le dessin d'un sticker du catalogue, collé ou choisi. */
+  readonly stickerFileDeps?: CatalogueFileDeps;
   /**
    * **LE BROUILLON** (#9743) — le texte et les pièces repris à l'ouverture, et
    * rendus à l'hôte à chaque changement : fermer la feuille ne les perd pas.
@@ -183,6 +211,7 @@ export function CommentComposer({
   onFoldChange,
   foldOnSend = false,
   onSendSticker,
+  stickerFileDeps,
   recording,
   capture,
   draft,
@@ -210,6 +239,7 @@ export function CommentComposer({
   const formRef = useRef<HTMLFormElement | null>(null);
   const [userFolded, setUserFolded] = useState(false);
   const folded = userFolded && replyTo === null;
+  const banner = useLayerPresence(replyTo);
   const writing = useComposerWriting(formRef, onWritingChange, canWrite);
   /* LE MICRO DU COMPOSEUR DU FIL (#9318) — le même hook, la même barre
      d'enregistrement (`ComposerTray`, variante `recording-bar`). */
@@ -277,7 +307,11 @@ export function CommentComposer({
   /* `recorded` — le vocal que « Envoyer » de la barre d'enregistrement
      ajoute À LA VOLÉE (#9318, miroir `sendRecordingNow` du fil) : il part avec
      le texte et le plateau, d'un seul geste. */
-  const submit = useCallback(async (recorded: PendingAttachment | null = null) => {
+  const [sentCount, setSentCount] = useState(0);
+  /* L'APERÇU DE LA TAILLE (#23153) : le glissé sur Envoyer la prévisualise dans le champ, au facteur DEMI d'un
+     commentaire — ce qui se lira dans la rangée. */
+  const [scaleStep, setScaleStep] = useState(0);
+  const submit = useCallback(async (recorded: PendingAttachment | null = null, textScaleStep = 0) => {
     const content = text.trim();
     const base = pending;
     const pieces = recorded === null ? base : withCommentPiece(base, recorded);
@@ -289,11 +323,16 @@ export function CommentComposer({
        donc le brouillon RESTE, en vol, jusqu'à l'issue. */
     if (pieces.length === 0) setText('');
     else setUploading(new Map(pieces.map((piece) => [piece.localId, 0])));
-    const result = await onSend(content, pieces, (localId, fraction) =>
-      setUploading((current) => (current === null ? current : new Map(current).set(localId, Math.min(1, Math.max(0, fraction))))),
+    setScaleStep(0);
+    const result = await onSend(
+      content,
+      pieces,
+      (localId, fraction) => setUploading((current) => (current === null ? current : new Map(current).set(localId, Math.min(1, Math.max(0, fraction))))),
+      { textScaleStep },
     );
     setUploading(null);
     if (result.ok) {
+      setSentCount((count) => count + 1);
       setText((current) => (pieces.length > 0 && current === text ? '' : current));
       setPending((current) => (current === base ? [] : current));
       /* Parties : la rangée du fil lit l'adresse du serveur, l'aperçu local ne sert plus. */
@@ -302,7 +341,7 @@ export function CommentComposer({
     setSending(false);
     if (result.message !== undefined) {
       setNotice({
-        text: translate(language, result.message as 'comment.send.error'),
+        text: noticeTextOf(language, result.message, result.dailyLimit),
         issue: result.ok ? 'unconfirmed' : 'refused',
       });
     }
@@ -330,14 +369,33 @@ export function CommentComposer({
   );
 
   const sendSticker = useCallback(
-    async (picked: PickedSticker) => {
+    async (picked: PickedSticker, withDraft: boolean) => {
       if (onSendSticker === undefined) return;
       setNotice(null);
-      const result = await onSendSticker(picked);
+      const content = withDraft ? text.trim() : '';
+      if (content !== '') setText('');
+      const result = await onSendSticker(picked, content);
+      if (!result.ok && content !== '') setText((current) => (current === '' ? content : current));
       if (result.message === undefined) return;
-      setNotice({ text: translate(language, result.message), issue: result.ok ? 'unconfirmed' : 'refused' });
+      setNotice({ text: noticeTextOf(language, result.message, result.dailyLimit), issue: result.ok ? 'unconfirmed' : 'refused' });
     },
-    [onSendSticker, language],
+    [onSendSticker, language, text],
+  );
+
+  /** UN STICKER COPIÉ COLLÉ PART COMME UN STICKER (#22968) — le reste se colle comme avant, laissé au navigateur. */
+  const pasteSticker = useCallback(
+    (text: string): boolean => {
+      if (onSendSticker === undefined) return false;
+      const copied = copiedStickerPick(text, { fileDeps: stickerFileDeps, alone: true, language });
+      if (copied === null) return false;
+      void copied.then((picked) => {
+        if (picked !== null) return sendSticker(picked, false);
+        setNotice({ text: translate(language, 'composer.sticker.unavailable'), issue: 'refused' });
+        return undefined;
+      });
+      return true;
+    },
+    [onSendSticker, stickerFileDeps, sendSticker, language],
   );
 
   /** ARRÊTER → JOINDRE (miroir `stopRecordingToTray` du fil) : le vocal entre au plateau. */
@@ -357,6 +415,16 @@ export function CommentComposer({
     setPending(accepted.list);
     setNotice(accepted.refusal === undefined ? null : { text: refusalText(language, accepted.refusal), issue: 'refused' });
   };
+
+  /* LE GESTE D'ENVOYER (#23153, iOS `ComposerSendButton` en `mode: .comment`) — le même que celui du fil : toucher
+     envoie, appui bref puis glissé vertical règle la taille, lâcher envoie. */
+  const sendPress = useSendScalePress({
+    scales: text.trim() !== '' && !sending,
+    keepsFieldFocus: false,
+    hint: translate(language, 'composer.line.send.scale'),
+    onPreview: setScaleStep,
+    onSend: (step) => void submit(null, step ?? 0),
+  });
 
   if (!canWrite) {
     return (
@@ -401,14 +469,18 @@ export function CommentComposer({
         </button>
       ) : null}
       <div id={bodyId} data-comment-composer-body="" className={folded ? 'hidden' : 'contents'}>
-      {replyTo === null ? null : (
-        <div data-comment-reply-banner={replyTo.commentId} className="flex items-center gap-2 pb-1">
+      {banner.value === null ? null : (
+        <div
+          data-comment-reply-banner={banner.value.commentId}
+          className="flex items-center gap-2 pb-1"
+          {...layerMotion(banner.leaving, { '--layer-shift': '0 8px', '--layer-scale': '1' } as CSSProperties)}
+        >
           <span aria-hidden className="shrink-0 rounded-full" style={{ width: 3, height: 32, background: 'var(--color-ios-brand)' }} />
           <div className="min-w-0 flex-1">
             <p className="truncate text-check font-semibold" style={{ color: 'var(--color-ios-brand)' }}>
-              {translate(language, 'comments.reply.to', { name: replyTo.authorName })}
+              {translate(language, 'comments.reply.to', { name: banner.value.authorName })}
             </p>
-            {replyTo.excerpt === null ? null : (
+            {banner.value.excerpt === null ? null : (
               /* LA CIBLE RESTE LISIBLE (#8644) : pendant qu'on écrit dans une
                  feuille de lecteur, la liste s'efface — l'extrait est alors ce
                  qui garde en vue le commentaire auquel on répond. Trois lignes,
@@ -418,7 +490,7 @@ export function CommentComposer({
                 className="line-clamp-3 text-caption"
                 style={{ color: 'var(--color-ios-ink-2)' }}
               >
-                {replyTo.excerpt}
+                {banner.value.excerpt}
               </p>
             )}
           </div>
@@ -523,6 +595,9 @@ export function CommentComposer({
         }}
         onFocus={mention.onFocus}
         onBlur={mention.onBlur}
+        onPaste={(e) => {
+          if (pasteSticker(e.clipboardData.getData('text/plain'))) e.preventDefault();
+        }}
         onClick={(e) => mention.syncCaret(e.currentTarget)}
         onKeyUp={(e) => mention.syncCaret(e.currentTarget)}
         {...mention.aria}
@@ -530,15 +605,17 @@ export function CommentComposer({
           if (mention.onKeyDown(e.nativeEvent)) return;
           /* Entrée ENVOIE, Maj+Entrée saute une ligne — la convention du
              composeur du fil (`composer.tsx`), jamais une seconde. */
-          if (e.key !== 'Enter' || e.shiftKey) return;
+          const enter = enterKeyIntent(e.nativeEvent, { multiline: true });
+          if (enter === 'none') return;
           e.preventDefault();
-          void submit();
+          if (enter === 'submit') void submit();
         }}
         className="max-h-32 min-h-11 flex-1 resize-none rounded-chip px-3 py-2.5 text-body focus-visible:outline-2 focus-visible:outline-offset-2"
         style={{
           background: 'var(--color-ios-card)',
           color: 'var(--color-ios-ink)',
           outlineColor: 'var(--color-ios-brand)',
+          ...commentFieldScaleStyle(scaleStep),
         }}
       />
       </div>
@@ -546,17 +623,28 @@ export function CommentComposer({
         type="submit"
         data-comment-send
         disabled={vide || sending}
+        {...sendPress.handlers}
         aria-label={translate(language, 'comments.send')}
-        className="grid shrink-0 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2"
+        {...sendPress.aria}
+        className="relative grid shrink-0 place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2"
         style={{
+          backgroundColor: 'var(--color-ios-card)',
           width: 44,
           height: 44,
-          background: vide || sending ? 'var(--color-ios-card)' : 'var(--color-ios-brand)',
+          touchAction: 'none',
           color: vide || sending ? 'var(--color-ios-ink-3)' : 'var(--color-ios-on-brand)',
           outlineColor: 'var(--color-ios-brand)',
         }}
       >
-        <Glyph name="arrowUp" size={18} />
+        <span
+          data-send-brand=""
+          aria-hidden="true"
+          className="absolute inset-0 rounded-full"
+          style={{ backgroundColor: 'var(--color-ios-brand)', opacity: vide || sending ? 0 : 1, transition: 'opacity var(--motion-reduced-duration) var(--motion-reduced)' }}
+        />
+        <PopOn value={sentCount} className="relative grid place-items-center">
+          <Glyph name="arrowUp" size={18} />
+        </PopOn>
       </button>
       {folded ? null : (
       <button
@@ -585,7 +673,9 @@ export function CommentComposer({
           onRecord={canRecord ? recorder.start : undefined}
           recordBusy={recorder.state.status === 'requesting'}
           onEmoji={insertEmoji}
-          onSticker={onSendSticker === undefined ? undefined : (picked) => void sendSticker(picked)}
+          onSticker={onSendSticker === undefined ? undefined : (picked) => void sendSticker(picked, true)}
+          draft={text}
+          stickerFileDeps={stickerFileDeps}
           onCamera={() => setCapturing(true)}
         />
       )}

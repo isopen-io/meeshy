@@ -34,19 +34,19 @@ jest.mock('../../../utils/logger-enhanced', () => ({
 // dans une horloge figée où la fenêtre ne glisse pas. Le laisser réel ferait
 // échouer les derniers tests sur un plafond qui n'est pas leur sujet ; ses
 // propres branches sont couvertes par `LocationHandler.test.ts`.
-jest.mock('../../../utils/socket-rate-limiter.js', () => ({
-  getSocketRateLimiter: () => ({ checkLimit: async () => true }),
-  SOCKET_RATE_LIMITS: {
-    LOCATION_LIVE_START: {},
-    LOCATION_LIVE_UPDATE: {},
-    LOCATION_LIVE_STOP: {},
-  },
-}));
+jest.mock('../../../utils/socket-rate-limiter.js', () => {
+  const { limiterModuleDouble } = require('../../../__tests__/helpers/socket-rate-limiter-double');
+  return limiterModuleDouble({
+    actual: jest.requireActual('../../../utils/socket-rate-limiter.js'),
+    probes: { allowed: async () => true },
+  });
+});
 
 import { LocationHandler } from '../LocationHandler';
 import type { Socket } from 'socket.io';
 import { SERVER_EVENTS, ROOMS } from '@meeshy/shared/types/socketio-events';
 import { noBlocksUserSurface } from '../../__tests__/helpers/no-blocks';
+import { withLocalSockets, ALIVE_SOCKET_FIELDS } from './location-local-sockets';
 
 // ─── Factories ────────────────────────────────────────────────────────────────
 
@@ -65,6 +65,7 @@ function makeSocket(id: string): Socket {
   const toRoom = { emit: jest.fn() };
   return {
     id,
+    ...ALIVE_SOCKET_FIELDS,
     // `rooms` MANQUAIT au double (#16745) : le rattrapage revérifie
     // l'appartenance APRÈS son `await`, et la room EST l'autorisation mise en
     // cache de ce chemin. Un double qui ne sait pas dans quelles rooms il est
@@ -79,7 +80,7 @@ function makeSocket(id: string): Socket {
 
 function makeIo() {
   const roomEmitters = new Map<string, { emit: jest.Mock }>();
-  return {
+  return withLocalSockets({
     to: jest.fn<any>((room: string) => {
       const existing = roomEmitters.get(room);
       if (existing) return existing;
@@ -88,7 +89,7 @@ function makeIo() {
       return created;
     }),
     _room: (room: string) => roomEmitters.get(room),
-  } as any;
+  } as any);
 }
 
 // La conversation est OUVERTE par défaut : cette suite parle du cycle de vie
@@ -113,7 +114,6 @@ function makeHandler() {
     io,
     prisma: makePrisma() as any,
     connectedUsers,
-    userSockets: new Map(),
     socketToUser,
     normalizeConversationId: jest.fn<any>(async (id: string) =>
       id === CONV_ID ? NORMALIZED_CONV_ID : id
@@ -425,6 +425,53 @@ describe('LocationHandler — cycle de vie du partage', () => {
       await handler.replayLiveLocationsTo(stranger, NORMALIZED_CONV_ID);
 
       expect(stranger.emit).not.toHaveBeenCalled();
+    });
+  });
+
+  // ── un verbe, un verdict (#16797) ──────────────────────────────────────────
+
+  describe('une diffusion qui lève après l\'ACK', () => {
+    const makeFailingBroadcastSocket = () => {
+      const socket = makeSocket(SHARER_SOCKET);
+      (socket.to as jest.Mock<any>).mockReturnValue({
+        emit: jest.fn(() => {
+          throw new Error('adapter down');
+        }),
+      });
+      return socket;
+    };
+
+    it('ne rend au partageur qu\'UN verdict, celui du succès', async () => {
+      const ctx = makeHandler();
+      handler = ctx.handler;
+      const callback = jest.fn();
+
+      await handler.handleLiveLocationStart(
+        makeFailingBroadcastSocket(),
+        { ...PARIS, conversationId: CONV_ID, durationMinutes: 30 },
+        callback
+      );
+
+      expect(callback).toHaveBeenCalledTimes(1);
+      expect(callback).toHaveBeenCalledWith(expect.objectContaining({ success: true }));
+    });
+
+    it('laisse la session ouverte, donc rejouée au pair qui ouvre le fil', async () => {
+      const ctx = makeHandler();
+      handler = ctx.handler;
+      await handler.handleLiveLocationStart(
+        makeFailingBroadcastSocket(),
+        { ...PARIS, conversationId: CONV_ID, durationMinutes: 30 },
+        jest.fn()
+      );
+
+      const viewer = makeSocket(VIEWER_SOCKET);
+      await handler.replayLiveLocationsTo(viewer, NORMALIZED_CONV_ID);
+
+      expect(viewer.emit).toHaveBeenCalledWith(
+        SERVER_EVENTS.LOCATION_LIVE_STARTED,
+        expect.objectContaining({ conversationId: NORMALIZED_CONV_ID, userId: SHARER_ID })
+      );
     });
   });
 

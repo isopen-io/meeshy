@@ -2,12 +2,13 @@
  * Ce que le journal d'un appel garde d'une capture (#16665, loi 13 de
  * `docs/product/appels-vue-finale.md`).
  *
- * Deux familles partagent une seule ligne persistée (`CallCaptureEvent`) :
+ * Trois familles partagent une seule ligne persistée (`CallCaptureEvent`) :
  *  - une capture d'ÉCRAN signalée par le client (`call:screen-capture-detected`) :
  *    `recording` (enregistrement d'écran, vrai puis faux) ou `screenshot`
  *    (capture ponctuelle, vrai seul) ;
  *  - les deux moments de l'enregistrement CONSENTI de l'appel, écrits par la
- *    passerelle là où elle diffuse `call:recording-started` / `-stopped`.
+ *    passerelle là où elle diffuse `call:recording-started` / `-stopped` ;
+ *  - les gestes de l'appel ({@link CALL_MEDIA_EVENT_KINDS}, #24130).
  *
  * Fichier à part : le web le lit sans tirer `video-call.ts`.
  */
@@ -16,7 +17,31 @@ export const CALL_SCREEN_CAPTURE_KINDS = ['recording', 'screenshot'] as const;
 
 export type CallScreenCaptureKind = typeof CALL_SCREEN_CAPTURE_KINDS[number];
 
-export const CALL_CAPTURE_EVENT_KINDS = [...CALL_SCREEN_CAPTURE_KINDS, 'call-recording-started', 'call-recording-stopped'] as const;
+/**
+ * #24130 — les gestes de l'appel que le journal garde depuis la directive du
+ * 2026-12-16 : l'arrêt d'un enregistrement d'écran, le partage d'écran et ses
+ * deux bornes, le micro et la caméra coupés puis rétablis. Chacun nomme son
+ * auteur et ne s'écrit qu'à une TRANSITION réelle. Un client qui ne les connaît
+ * pas les ignore : c'est la règle de lecture de `captures[].kind`.
+ */
+export const CALL_MEDIA_EVENT_KINDS = [
+  'recording-stopped',
+  'screen-share-started',
+  'screen-share-stopped',
+  'audio-off',
+  'audio-on',
+  'video-off',
+  'video-on',
+] as const;
+
+export type CallMediaEventKind = typeof CALL_MEDIA_EVENT_KINDS[number];
+
+export const CALL_CAPTURE_EVENT_KINDS = [
+  ...CALL_SCREEN_CAPTURE_KINDS,
+  'call-recording-started',
+  'call-recording-stopped',
+  ...CALL_MEDIA_EVENT_KINDS,
+] as const;
 
 export type CallCaptureEventKind = typeof CALL_CAPTURE_EVENT_KINDS[number];
 

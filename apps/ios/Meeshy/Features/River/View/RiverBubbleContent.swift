@@ -32,12 +32,12 @@ struct RiverBubbleContent: Equatable {
     /// `bubble.isSystem`. Défaut `nil` : les sites de montage antérieurs à
     /// le lot 2 (et leurs témoins) restent inchangés.
     let systemNotice: RiverSystemNotice?
-    /// Lot G (2026-08-22) — où la bulle se tient dans son groupe, déduit par
+    /// Lot G — où la bulle se tient dans son groupe, déduit par
     /// `RiverConversationMapping.groupPositions` (pur). Gouverne le CONTOUR :
     /// une bulle jointe partage son bord haut en pointillé et laisse son bas
     /// ouvert si la suivante la continue. Défaut `.solo` : contour fermé.
     let groupPosition: RiverGroupPosition
-    /// R-5 (2026-08-22) — l'identité VIVANTE de la voix : présence, cercle de
+    /// R-5 — l'identité VIVANTE de la voix: présence, cercle de
     /// story, avatar, fiche à ouvrir. Résolue par l'appelant (singletons de
     /// l'app), injectée ici — la vue n'en lit aucun. `nil` pour un avis
     /// système : il n'est la voix de personne.
@@ -107,6 +107,8 @@ struct RiverBubbleContent: Equatable {
     /// `BubbleContent.emojiOnlyResult` l'a résolue pour les autres modes ;
     /// `nil` : un texte ordinaire (ou rien à lire : vue unique scellée).
     let emojiFontSize: CGFloat?
+    /// #23152 — le facteur de taille choisi à l'envoi (`MessageTextScale`), 1 par défaut.
+    let textScale: Double
 
     init(
         bubble: RiverLaneResolver.RiverBubble,
@@ -139,6 +141,7 @@ struct RiverBubbleContent: Equatable {
         contactCards: RiverContactCards = RiverContactCards(items: []),
         capturesBlocked: Bool = false,
         emojiFontSize: CGFloat? = nil,
+        textScale: Double = 1,
         identity: RiverBubbleIdentity? = nil
     ) {
         self.bubble = bubble
@@ -164,6 +167,7 @@ struct RiverBubbleContent: Equatable {
         self.contactCards = contactCards
         self.capturesBlocked = capturesBlocked
         self.emojiFontSize = emojiFontSize
+        self.textScale = textScale
     }
 }
 

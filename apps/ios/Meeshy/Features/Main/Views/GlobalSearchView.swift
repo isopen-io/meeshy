@@ -6,6 +6,8 @@ import MeeshyUI
 // MARK: - Global Search View
 
 struct GlobalSearchView: View {
+    /// La requête de la liste, quand on élargit la recherche depuis elle (#21692).
+    var initialQuery = ""
     @StateObject private var viewModel = GlobalSearchViewModel()
     private var theme: ThemeManager { ThemeManager.shared }
     @Environment(\.meeshyConversationList) var conversationListViewModel
@@ -17,10 +19,16 @@ struct GlobalSearchView: View {
     @Environment(\.meeshyMoodTapResolver) private var moodTapResolver
     @Environment(\.meeshyStoryViewerPresent) private var presentStoryViewer
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
     @FocusState private var isSearchFieldFocused: Bool
+
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
 
     // Profile sheet
     @State private var selectedProfileUser: ProfileSheetUser?
+    /// Le réel touché s'ouvre au DÉPART de la recherche, jamais après un délai (#18690).
+    @State private var departure = ProfileSheetDeparture()
 
     var body: some View {
         ZStack {
@@ -33,8 +41,12 @@ struct GlobalSearchView: View {
                 resultsList
             }
         }
+        .onAppear {
+            guard viewModel.searchText.isEmpty, let query = ConversationSearchEverywhereLaw.quotedQuery(initialQuery) else { return }
+            viewModel.searchText = query
+        }
         .onAppear(after: .milliseconds(100)) { isSearchFieldFocused = true }
-        .sheet(item: $selectedProfileUser) { user in
+        .profileCover(item: $selectedProfileUser) { user in
             UserProfileSheet(
                 user: user,
                 moodEmoji: moodEmojiResolver?(user.userId ?? ""),
@@ -44,31 +56,22 @@ struct GlobalSearchView: View {
                     AnyView(ProfileUserPostsList(userId: uid, onOpenPost: { post in
                         selectedProfileUser = nil
                         router.push(.postDetail(post.id, post))
-                    }, onOpenReel: { reel, reels in
-                        ProfilePostsOpener.openReel(reel, in: reels) { selectedProfileUser = nil }
-                    }))
+                    }, leavingHost: { selectedProfileUser = nil }))
                 }, dependencies: .live
             )
-            .presentationDetents([.large, .medium])
-            .presentationDragIndicator(.visible)
         }
         .withStatusBubble()
         .closesForConversationOpening(.search)
+        .onDisappear { departure.sheetDidLeave() }
     }
 
     // MARK: - Header Bar
 
     private var headerBar: some View {
         HStack(spacing: MeeshySpacing.md) {
-            Button {
-                HapticFeedback.light()
-                dismiss()
-            } label: {
-                Image(systemName: "chevron.backward")
-                    .font(MeeshyFont.relative(MeeshyIconSize.lg, weight: .semibold))
-                    .foregroundColor(theme.textPrimary)
-            }
-            .accessibilityLabel(String(localized: "accessibility.back", defaultValue: "Retour"))
+            // Une feuille se ferme par ✕, en haut à gauche, en verre (#14646, #21692).
+            MeeshyGlassButton(systemImage: "xmark", label: String(localized: "common.close", defaultValue: "Fermer", bundle: .main),
+                              size: .s32, action: { dismiss() })
 
             HStack(spacing: MeeshySpacing.smPlus) {
                 Image(systemName: "magnifyingglass")
@@ -84,7 +87,7 @@ struct GlobalSearchView: View {
 
                 TextField(String(localized: "search.global.placeholder", defaultValue: "Rechercher partout..."), text: $viewModel.searchText)
                     .focused($isSearchFieldFocused)
-                    .foregroundColor(theme.textPrimary)
+                    .foregroundStyle(theme.textPrimary)
                     .font(MeeshyFont.relative(MeeshyFont.bodySize))
                     .autocorrectionDisabled()
                     .submitLabel(.search)
@@ -98,33 +101,26 @@ struct GlobalSearchView: View {
 
                 if !viewModel.searchText.isEmpty {
                     Button {
-                        withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
-                            viewModel.searchText = ""
-                        }
+                        meeshyWithMotion(.rise, reduceMotion: reduceMotion) { viewModel.searchText = "" }
                     } label: {
                         Image(systemName: "xmark.circle.fill")
-                            .foregroundColor(MeeshyColors.error)
+                            .foregroundStyle(MeeshyColors.error)
+                            .meeshyTouchMargin(horizontal: MeeshySpacing.smPlus / 2, vertical: MeeshySpacing.smPlus)
                     }
                     .accessibilityLabel(String(localized: "accessibility.clear_search", defaultValue: "Effacer la recherche"))
-                    .transition(.scale.combined(with: .opacity))
+                    .meeshyPopTransition()
                 }
             }
             .padding(.horizontal, MeeshySpacing.mdPlus)
             .padding(.vertical, MeeshySpacing.smPlus)
-            // iOS 26+ : champ de recherche en Liquid Glass natif (chrome de
-            // contrôle interactif). iOS < 26 : repli `.ultraThinMaterial`. Le
-            // liséré dégradé de marque est conservé en overlay au-dessus du verre.
-            .adaptiveGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.xl))
+            // La même recette que la barre de la liste (#21692) : le verre du kit,
+            // et le contour de marque qui dit seulement « champ actif ».
+            .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.xl, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: MeeshyRadius.xl)
-                    .stroke(
-                        LinearGradient(
-                            colors: [MeeshyColors.error.opacity(0.4), MeeshyColors.indigo300.opacity(0.4)],
-                            startPoint: .leading,
-                            endPoint: .trailing
-                        ),
-                        lineWidth: 1
-                    )
+                RoundedRectangle(cornerRadius: MeeshyRadius.xl, style: .continuous)
+                    .stroke(LinearGradient(colors: [MeeshyColors.error, MeeshyColors.indigo300], startPoint: .leading, endPoint: .trailing),
+                            lineWidth: MeeshyBorder.strong)
+                    .opacity(isSearchFieldFocused ? 1 : 0)
             )
         }
         .padding(.horizontal, MeeshySpacing.lg)
@@ -149,10 +145,7 @@ struct GlobalSearchView: View {
         let count = tabCount(for: tab)
 
         return Button {
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-                viewModel.selectedTab = tab
-            }
-            HapticFeedback.light()
+            meeshyWithMotion(.rise, reduceMotion: reduceMotion) { viewModel.selectedTab = tab }
         } label: {
             VStack(spacing: MeeshySpacing.xsPlus) {
                 HStack(spacing: MeeshySpacing.xs) {
@@ -168,24 +161,8 @@ struct GlobalSearchView: View {
                         .font(MeeshyFont.relative(MeeshyIconSize.xs, weight: .medium))
                         .overlay(alignment: .topTrailing) {
                             if count > 0 {
-                                Text(NotificationBadge.displayed(count))
-                                    // Fixed: micro count-badge positioned via absolute
-                                    // .offset/.fixedSize — must not scale with Dynamic Type
-                                    // or it clips out of its overlay anchor.
-                                    .font(.system(size: 9, weight: NotificationBadge.fontWeight))
-                                    .foregroundColor(.white)
-                                    .padding(.horizontal, MeeshySpacing.xs)
-                                    .padding(.vertical, 1)
-                                    .background(
-                                        Capsule()
-                                            .fill(
-                                                LinearGradient(
-                                                    colors: [MeeshyColors.error, MeeshyColors.indigo300],
-                                                    startPoint: .leading,
-                                                    endPoint: .trailing
-                                                )
-                                            )
-                                    )
+                                MeeshyBadge(.count(count), surface: .solid, kind: .err, size: .s18)
+                                    .accessibilityHidden(true)
                                     .fixedSize()
                                     .offset(x: 10, y: -8)
                             }
@@ -221,6 +198,7 @@ struct GlobalSearchView: View {
         case .messages: return viewModel.messageCount
         case .posts: return viewModel.postCount
         case .users: return viewModel.userCount
+        case .communities: return viewModel.communityCount
         }
     }
 
@@ -242,6 +220,8 @@ struct GlobalSearchView: View {
                         postsResultsList
                     case .users:
                         usersResultsList
+                    case .communities:
+                        communitiesResultsList
                     }
                 }
             }
@@ -305,14 +285,13 @@ struct GlobalSearchView: View {
             HStack(spacing: MeeshySpacing.smPlus) {
                 Image(systemName: failure.icon)
                     .font(MeeshyFont.relative(13, weight: .semibold))
-                    .foregroundColor(MeeshyColors.warning)
+                    .foregroundStyle(MeeshyColors.warning)
                 Text(failure.title)
                     .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .medium))
-                    .foregroundColor(theme.textMuted)
+                    .foregroundStyle(theme.textMuted)
                     .lineLimit(2)
                 Spacer(minLength: 8)
                 Button(String(localized: "common.retry")) {
-                    HapticFeedback.light()
                     Task { await viewModel.retryLastSearch() }
                 }
                 .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold))
@@ -340,7 +319,7 @@ struct GlobalSearchView: View {
                     .tint(MeeshyColors.indigo400)
                 Text(String(localized: "search.in_progress", defaultValue: "Recherche en cours..."))
                     .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .medium))
-                    .foregroundColor(theme.textMuted)
+                    .foregroundStyle(theme.textMuted)
             }
             .padding(.horizontal, MeeshySpacing.md)
             .padding(.vertical, MeeshySpacing.xsPlus)
@@ -361,7 +340,7 @@ struct GlobalSearchView: View {
                 .scaleEffect(1.2)
             Text(String(localized: "search.in_progress", defaultValue: "Recherche en cours..."))
                 .font(MeeshyFont.relative(MeeshyFont.labelSize, weight: .medium))
-                .foregroundColor(theme.textMuted)
+                .foregroundStyle(theme.textMuted)
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
@@ -373,12 +352,11 @@ struct GlobalSearchView: View {
     private var emptyResultsView: some View {
         EmptyStateView(
             icon: "magnifyingglass",
-            title: String(localized: "search.no_results", defaultValue: "Aucun résultat"),
-            subtitle: String(localized: "search.try_other_terms", defaultValue: "Essayez avec d'autres termes de recherche")
+            title: String(localized: "search.no_results", defaultValue: "Aucun résultat")
         )
         .padding(.top, 40)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(String(localized: "search.no_results", defaultValue: "Aucun résultat") + ". " + String(localized: "search.try_other_terms", defaultValue: "Essayez avec d'autres termes de recherche"))
+        .accessibilityLabel(String(localized: "search.no_results", defaultValue: "Aucun résultat"))
     }
 
     // MARK: - Recent Searches
@@ -400,20 +378,18 @@ struct GlobalSearchView: View {
                             .accessibilityHidden(true)
                         Text(String(localized: "search.recent", defaultValue: "Recherches récentes"))
                             .font(MeeshyFont.relative(MeeshyFont.labelSize, weight: .bold))
-                            .foregroundColor(theme.textPrimary)
+                            .foregroundStyle(theme.textPrimary)
                             .accessibilityAddTraits(.isHeader)
 
                         Spacer()
 
                         Button {
-                            withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-                                viewModel.clearRecentSearches()
-                            }
-                            HapticFeedback.light()
+                            meeshyWithMotion(.rise, reduceMotion: reduceMotion) { viewModel.clearRecentSearches() }
                         } label: {
                             Text(String(localized: "action.clear", defaultValue: "Effacer"))
                                 .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold))
-                                .foregroundColor(MeeshyColors.error)
+                                .foregroundStyle(MeeshyColors.error)
+                                .meeshyTouchMargin(horizontal: MeeshySpacing.sm, vertical: MeeshySpacing.mdPlus)
                         }
                         .accessibilityLabel(String(localized: "accessibility.clear_recent_searches", defaultValue: "Effacer les recherches récentes"))
                     }
@@ -427,12 +403,9 @@ struct GlobalSearchView: View {
             } else {
                 EmptyStateView(
                     icon: "magnifyingglass",
-                    title: String(localized: "search.global.title", defaultValue: "Rechercher dans Meeshy"),
-                    subtitle: String(localized: "search.global.subtitle", defaultValue: "Messages, posts, utilisateurs")
+                    title: String(localized: "search.global.title", defaultValue: "Rechercher dans Meeshy")
                 )
                 .padding(.top, 60)
-                .accessibilityElement(children: .combine)
-                .accessibilityLabel(String(localized: "search.global.title", defaultValue: "Rechercher dans Meeshy") + ". " + String(localized: "search.global.subtitle", defaultValue: "Messages, posts, utilisateurs"))
             }
         }
     }
@@ -441,12 +414,12 @@ struct GlobalSearchView: View {
         HStack(spacing: MeeshySpacing.md) {
             Image(systemName: "clock")
                 .font(MeeshyFont.relative(MeeshyIconSize.sm))
-                .foregroundColor(theme.textMuted)
+                .foregroundStyle(theme.textMuted)
                 .accessibilityHidden(true)
 
             Text(query)
                 .font(MeeshyFont.relative(MeeshyFont.labelSize))
-                .foregroundColor(theme.textPrimary)
+                .foregroundStyle(theme.textPrimary)
                 .lineLimit(1)
 
             Spacer()
@@ -455,8 +428,11 @@ struct GlobalSearchView: View {
                 removeRecentSearch(query)
             } label: {
                 Image(systemName: "xmark")
-                    .font(MeeshyFont.relative(11, weight: .medium))
-                    .foregroundColor(theme.textMuted)
+                    .font(MeeshyFont.relative(MeeshyIconSize.xs, weight: .medium))
+                    .foregroundStyle(theme.textMuted)
+                    .frame(width: MeeshyControlSize.small, height: MeeshyControlSize.small)
+                    .meeshyTapTarget()
+                    .padding(-MeeshyTapTarget.inset(forVisualSide: MeeshyControlSize.small))
             }
             // La rangée est un élément VoiceOver combiné (bouton « relancer la
             // recherche ») : le bouton de suppression imbriqué serait absorbé et
@@ -474,7 +450,6 @@ struct GlobalSearchView: View {
         .onTapGesture {
             viewModel.searchText = query
             viewModel.addToRecentSearches(query)
-            HapticFeedback.light()
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(String(localized: "accessibility.recent_search_label", defaultValue: "Recherche récente") + ": \(query)")
@@ -486,10 +461,7 @@ struct GlobalSearchView: View {
     }
 
     private func removeRecentSearch(_ query: String) {
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-            viewModel.removeRecentSearch(query)
-        }
-        HapticFeedback.light()
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) { viewModel.removeRecentSearch(query) }
     }
 
     // MARK: - Messages Results
@@ -553,6 +525,7 @@ struct GlobalSearchView: View {
                 moodEmoji: moodEmojiResolver?(result.id),
                 presenceState: presence,
                 ring: result.ring,
+                circleUserId: result.id,
                 onViewStory: {
                     presentStoryViewer?(StoryViewerRequest(
                         id: result.id,
@@ -566,22 +539,18 @@ struct GlobalSearchView: View {
             VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
                 Text(result.displayName ?? result.username)
                     .font(MeeshyFont.relative(MeeshyFont.labelSize, weight: .bold))
-                    .foregroundColor(theme.textPrimary)
+                    .foregroundStyle(theme.textPrimary)
                     .lineLimit(1)
 
                 Text("@\(result.username)")
                     .font(MeeshyFont.relative(MeeshyFont.subheadSize))
-                    .foregroundColor(theme.textMuted)
+                    .foregroundStyle(theme.textMuted)
                     .lineLimit(1)
             }
 
+            // La présence se dit par la pastille de l'avatar ; VoiceOver la lit
+            // dans le libellé (#21692 — ni la même information deux fois).
             Spacer()
-
-            if presence == .online {
-                Text(String(localized: "status.online", defaultValue: "En ligne"))
-                    .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .semibold))
-                    .foregroundColor(MeeshyColors.success)
-            }
         }
         .padding(MeeshySpacing.md)
         .background(
@@ -598,7 +567,68 @@ struct GlobalSearchView: View {
         .accessibilityAddTraits(.isButton)
     }
 
+    // MARK: - Communities Results (#24500)
+
+    private var communitiesResultsList: some View {
+        ForEach(Array(viewModel.communityResults.enumerated()), id: \.element.id) { index, result in
+            Button {
+                handleCommunityTap(result)
+            } label: {
+                communityResultRow(result)
+            }
+            .buttonStyle(MeeshyPointerButtonStyle())
+            .staggeredAppear(index: index, baseDelay: 0.03)
+        }
+    }
+
+    private func communityResultRow(_ result: GlobalSearchCommunityResult) -> some View {
+        let members = MembersCountLabel.text(result.memberCount)
+        return HStack(spacing: MeeshySpacing.md) {
+            MeeshyAvatar(name: result.name, context: .userListItem, kind: .entity, avatarURL: result.avatar)
+
+            VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
+                HStack(spacing: MeeshySpacing.xs) {
+                    Text(result.name)
+                        .font(MeeshyFont.relative(MeeshyFont.labelSize, weight: .bold))
+                        .foregroundStyle(theme.textPrimary)
+                        .lineLimit(1)
+                    if result.isPrivate {
+                        Image(systemName: "lock.fill")
+                            .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .semibold))
+                            .foregroundStyle(theme.textMuted)
+                            .accessibilityHidden(true)
+                    }
+                }
+
+                Text(members)
+                    .font(MeeshyFont.relative(MeeshyFont.subheadSize))
+                    .foregroundStyle(theme.textMuted)
+                    .lineLimit(1)
+            }
+
+            Spacer()
+        }
+        .padding(MeeshySpacing.md)
+        .background(
+            RoundedRectangle(cornerRadius: MeeshyRadius.md)
+                .fill(.ultraThinMaterial)
+                .overlay(
+                    RoundedRectangle(cornerRadius: MeeshyRadius.md)
+                        .stroke(theme.inputBorder, lineWidth: MeeshyBorder.hairline)
+                )
+        )
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(communityAccessibilityLabel(result, members: members))
+        .accessibilityAddTraits(.isButton)
+    }
+
     // MARK: - Accessibility Label Helpers
+
+    private func communityAccessibilityLabel(_ result: GlobalSearchCommunityResult, members: String) -> String {
+        guard result.isPrivate else { return "\(result.name), \(members)" }
+        let privacy = String(localized: "search.community.private", defaultValue: "Privée")
+        return "\(result.name), \(privacy), \(members)"
+    }
 
     private func userResultAccessibilityLabel(_ result: GlobalSearchUserResult, presence: PresenceState) -> String {
         let displayName = result.displayName ?? result.username
@@ -613,7 +643,6 @@ struct GlobalSearchView: View {
 
     private func handleMessageTap(_ result: GlobalSearchMessageResult) {
         viewModel.addToRecentSearches(viewModel.searchText)
-        HapticFeedback.light()
         dismiss()
 
         // Le toucher ouvre la conversation SUR le message (#14619).
@@ -628,11 +657,12 @@ struct GlobalSearchView: View {
     /// story par la porte unique des stories nommées.
     private func handlePostTap(_ result: GlobalSearchPostResult) {
         viewModel.addToRecentSearches(viewModel.searchText)
-        HapticFeedback.light()
         switch result.kind {
         case .reel:
             let reels = viewModel.postResults.filter { $0.kind == .reel }.map(\.post)
-            ProfilePostsOpener.openReel(result.post, in: reels) { dismiss() }
+            departure.leave(dismissing: { dismiss() }) {
+                ReelsPresenter.shared.present(posts: reels, startId: result.post.id)
+            }
         case .story:
             dismiss()
             DeepLinkRouter.shared.pendingDeepLink = .storyDetail(postId: result.id)
@@ -642,9 +672,14 @@ struct GlobalSearchView: View {
         }
     }
 
+    private func handleCommunityTap(_ result: GlobalSearchCommunityResult) {
+        viewModel.addToRecentSearches(viewModel.searchText)
+        dismiss()
+        router.push(.communityDetail(result.id))
+    }
+
     private func handleUserTap(_ result: GlobalSearchUserResult) {
         viewModel.addToRecentSearches(viewModel.searchText)
-        HapticFeedback.light()
         selectedProfileUser = ProfileSheetUser(
             userId: result.id,
             username: result.username,

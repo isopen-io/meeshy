@@ -10,11 +10,13 @@ import me.meeshy.sdk.model.PostMentionInput
 import me.meeshy.sdk.model.ApiPost
 import me.meeshy.sdk.model.ApiPostComment
 import me.meeshy.sdk.model.ApiResponse
+import me.meeshy.sdk.model.MessageSticker
 import me.meeshy.sdk.model.NearbyDensityCell
 import me.meeshy.sdk.model.PostShareResult
 import me.meeshy.sdk.model.PublicationModerationReceipt
 import me.meeshy.sdk.model.PostViewersResponse
 import me.meeshy.sdk.model.SharedPlace
+import me.meeshy.sdk.model.location.PostOriginPosition
 import me.meeshy.sdk.model.StoryEffects
 import me.meeshy.sdk.model.PostStoryEffectsWireSerializer
 import me.meeshy.sdk.model.StoryEditEffectsWireSerializer
@@ -71,6 +73,14 @@ data class CreatePostRequest(
     val discoverabilityPrecision: DiscoverabilityPrecision? = null,
     /** `true` : le post naît commentaires fermés (#16541) ; absent = le défaut du serveur (ouverts). */
     val commentsDisabled: Boolean? = null,
+    /** La communauté où la publication est posée (#21456) ; absente hors d'une communauté, la clé ne part pas. */
+    val communityId: String? = null,
+    /**
+     * La VILLE d'où part la publication (arrondie à 0,1° sur l'appareil), jointe sans geste de l'auteur quand
+     * l'autorisation de localisation existe déjà et que « Joindre ma ville à mes publications » est actif ; absente,
+     * la clé ne part pas. Distincte de [location], le lieu que l'auteur nomme.
+     */
+    val originPosition: PostOriginPosition? = null,
 )
 
 /** Le modèle vit dans :core:model ; ces alias gardent les imports historiques valides. */
@@ -105,6 +115,8 @@ data class CreateStoryRequest(
     val mobileTranscription: MobileTranscriptionPayload? = null,
     /** `true` : la story naît commentaires fermés (#16541) ; absent = ouverts. */
     val commentsDisabled: Boolean? = null,
+    /** La VILLE d'où part la story (voir [CreatePostRequest.originPosition]) ; absente, la clé ne part pas. */
+    val originPosition: PostOriginPosition? = null,
 )
 
 /** Update a post — port of UpdatePostRequest (ServiceModels.swift). */
@@ -158,6 +170,11 @@ data class CreateCommentRequest(
     val quotedPostMedia: QuotedPostMediaAnchor? = null,
     /** La transcription faite sur l'appareil d'un vocal joint, utile seulement avec [attachmentIds]. */
     val mobileTranscription: MobileTranscriptionPayload? = null,
+    /**
+     * La recette du sticker posté en commentaire (#22970, la forme `MessageSticker` d'un message) : la passerelle la valide
+     * (`parseMessageSticker`) et l'écrit dans `metadata.sticker` ; son image part dans [attachmentIds]. `null` = clé absente.
+     */
+    val sticker: MessageSticker? = null,
 )
 
 /** L'ancre figée d'un média cité, telle que la passerelle la valide (`quotedPostMedia: { postMediaId }`). */
@@ -295,6 +312,19 @@ interface PostApi {
     ): ApiResponse<List<ApiPost>>
 
     /**
+     * La même page que [getNearby], gardée en JSON : la carte y lit `geoPoint` et `geoPrecision`, le point que l'auteur a
+     * consenti à rendre trouvable, que [ApiPost] ne porte pas (#21570).
+     */
+    @GET("social/posts")
+    suspend fun getNearbyServed(
+        @Query("scope") scope: String = "nearby",
+        @Query("lat") lat: Double,
+        @Query("lng") lng: Double,
+        @Query("radiusKm") radiusKm: Double,
+        @Query("limit") limit: Int? = null,
+    ): ApiResponse<List<JsonObject>>
+
+    /**
      * La recherche générale des publications (#14620) : posts, réels et stories dont le texte
      * (contenu, légende, traduction en clair) correspond, filtrés par la loi de visibilité du fil.
      * [types] : `POST`, `REEL`, `STORY` séparés par des virgules ; absent, les trois.
@@ -395,6 +425,19 @@ interface PostApi {
     @GET("posts/user/{userId}")
     suspend fun getUserPosts(
         @Path("userId") userId: String,
+        @Query("cursor") cursor: String? = null,
+        @Query("limit") limit: Int? = null,
+    ): ApiResponse<List<ApiPost>>
+
+    /**
+     * Les publications d'une communauté (`GET /social/posts?scope=community`) — l'adresse canonique
+     * (#4346), jamais l'alias déprécié [getCommunityPosts]. La passerelle y pose le contrôle d'accès
+     * de la communauté (privée réservée aux membres, désactivée muette, auteurs bloqués exclus).
+     */
+    @GET("social/posts")
+    suspend fun getCommunityFeed(
+        @Query("scope") scope: String = "community",
+        @Query("communityId") communityId: String,
         @Query("cursor") cursor: String? = null,
         @Query("limit") limit: Int? = null,
     ): ApiResponse<List<ApiPost>>

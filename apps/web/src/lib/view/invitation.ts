@@ -1,5 +1,7 @@
 import { annulationDuPont, appelNatif, coqueCourante, type CoqueNative } from '@/lib/native-shell';
 import { browserClipboard, copyPlainText } from '@/lib/view/copy-text';
+import { translate } from '@/lib/i18n-catalog';
+import type { InterfaceLanguage } from '@/lib/interface-language';
 
 /**
  * **Partager Meeshy — le seul démarrage que la v3.1 sache VRAIMENT offrir.**
@@ -147,12 +149,17 @@ export async function partagerLien(
  * les deux issues MUETTES, celles où rien n'a bougé à l'écran — c'est
  * exactement là qu'un retour est dû.
  */
-export const RETOUR_INVITATION: Record<ResultatInvitation, string | null> = {
+export const RETOUR_INVITATION: Readonly<Record<ResultatInvitation, InvitationFeedbackKey | null>> = {
   partage: null,
   annule: null,
-  copie: 'Lien copié — il ne reste qu’à le coller.',
-  indisponible: 'Impossible de partager ici. Copiez l’adresse de cette page.',
+  copie: 'conversation.details.share.copied',
+  indisponible: 'list.quick.invite.unavailable',
 };
+
+type InvitationFeedbackKey = 'conversation.details.share.copied' | 'list.quick.invite.unavailable';
+
+/** Un retour à dire : `keep` le garde à l'écran jusqu'au geste suivant (un lien à copier à la main), sinon il s'efface. */
+export type InvitationFeedback = { readonly text: string; readonly keep: boolean };
 
 /**
  * **INVITER AVEC SON CODE** (#6707) — l'invitation porte le lien de parrainage
@@ -200,10 +207,11 @@ export async function partagerInvitationParrainee(params: {
  * — une adresse SANS code : le lien manquant se dit, le lien impossible à
  * partager se donne, à copier à la main.
  */
-export function retourInvitationParrainee(issue: IssueInvitationParrainee): string | null {
-  if (issue.resultat === 'lien-indisponible') return 'Impossible de préparer votre lien d’invitation — réessayez dans un instant.';
-  if (issue.resultat === 'indisponible') return `Partage impossible ici — copiez votre lien : ${issue.lien}`;
-  return RETOUR_INVITATION[issue.resultat];
+export function retourInvitationParrainee(issue: IssueInvitationParrainee, language: InterfaceLanguage): InvitationFeedback | null {
+  if (issue.resultat === 'lien-indisponible') return { text: translate(language, 'list.quick.invite.linkMissing'), keep: false };
+  if (issue.resultat === 'indisponible') return { text: translate(language, 'conversation.details.share.unavailable', { url: issue.lien }), keep: true };
+  const key = RETOUR_INVITATION[issue.resultat];
+  return key === null ? null : { text: translate(language, key), keep: false };
 }
 
 /**

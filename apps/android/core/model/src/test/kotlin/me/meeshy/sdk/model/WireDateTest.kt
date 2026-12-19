@@ -103,6 +103,49 @@ class WireDateTest {
         assertThat(WireDate.instant("03:53:29.563")).isNull()
     }
 
+    /**
+     * #22542 — le fil relit des dates à chaque rangée composée, et `Instant.parse` pesait 0,27 s sur une
+     * ouverture tracée au S8. La forme que la passerelle sert se lit sans formateur ; ce qui s'en écarte
+     * passe par la lecture générale, et les deux rendent le même instant ou le même refus.
+     */
+    @Test
+    fun `the wire form reads the same instant as the general reader, at every fraction width`() {
+        val samples = listOf(
+            "2026-09-15T09:34:23Z", "2026-09-15T09:34:23.5Z", "2026-09-15T09:34:23.56Z",
+            "2026-09-15T09:34:23.563Z", "2026-09-15T09:34:23.5639Z", "2026-09-15T09:34:23.563987Z",
+            "2026-09-15T09:34:23.563987123Z", "1970-01-01T00:00:00.000Z", "1969-12-31T23:59:59.999Z",
+            "2024-02-29T23:59:59.999Z", "2000-01-01T00:00:00Z", "1900-03-01T12:00:00Z", "2100-12-31T23:59:59Z",
+            "0001-01-01T00:00:00Z", "9999-12-31T23:59:59.999Z",
+        )
+
+        val drift = samples.filter { WireDate.epochMillis(it) != Instant.parse(it).toEpochMilli() }
+
+        assertThat(drift).isEmpty()
+    }
+
+    @Test
+    fun `every day of four years reads like the general reader`() {
+        val start = 1_704_067_200_000L
+        val drift = (0 until 4 * 366).map { day -> start + day * 86_400_000L + (day * 7_919L) % 86_400_000L }
+            .map { WireDate.string(it) }
+            .filter { WireDate.epochMillis(it) != Instant.parse(it).toEpochMilli() }
+
+        assertThat(drift).isEmpty()
+    }
+
+    @Test
+    fun `an impossible wire date is refused like the general reader refuses it`() {
+        listOf(
+            "2026-02-30T09:34:23.563Z", "2025-02-29T00:00:00Z", "2026-13-01T00:00:00Z", "2026-00-10T00:00:00Z",
+            "2026-09-00T00:00:00Z", "2026-09-15T25:00:00Z", "2026-09-15T09:60:00Z", "2026-09-15T09:34:23.Z",
+            "2026-09-15T09:34:23.1234567890Z", "2026-9-15T09:34:23Z", "2026-09-15 09:34:23Z", "2026-09-15T09:34:23",
+            "2026-09-15T09:34:2xZ", "+2026-09-15T09:34:23Z", "2026-09-15T09:34:23.56aZ",
+        ).forEach { value ->
+            val general = runCatching { Instant.parse(value).toEpochMilli() }.getOrNull()
+            assertThat(WireDate.epochMillis(value)).isEqualTo(general)
+        }
+    }
+
     // endregion
 
     // region aller-retour

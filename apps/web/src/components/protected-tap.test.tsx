@@ -4,6 +4,7 @@ import { attachmentDefaults } from '@/lib/api/fixtures-base';
 import type { Attachment, Message } from '@/lib/api/types';
 import type { PlacedMessage } from '@/lib/grouping';
 import { createActMounter } from '@/test-support/act-mount';
+import { viewerLeaves } from '@/test-support/viewer-leave';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { Bubble } from './bubble';
@@ -142,10 +143,13 @@ const mountIn = async (
 
 const consumeSpy = () => {
   const calls: string[] = [];
+  const moments: string[] = [];
   return {
     calls,
-    onConsume: async (id: string) => {
+    moments,
+    onConsume: async (id: string, moment?: string) => {
       calls.push(id);
+      moments.push(moment ?? 'non dit');
       return true;
     },
   };
@@ -167,6 +171,7 @@ const shownMasks = (scope: Element | null | undefined): readonly Element[] =>
 
 const closeViewer = async () => {
   await mounter.click(document.body.querySelector<HTMLButtonElement>('[data-media-viewer] [data-viewer-exit="close"]'));
+  await viewerLeaves();
   await mounter.settle();
 };
 
@@ -198,6 +203,7 @@ for (const skin of SKINS) describe(`${skin} — un TEXTE protégé`, () => {
 
     expect(host.textContent).toContain(SECRET);
     expect(spy.calls).toEqual(['m-8008']);
+    expect(spy.moments).toEqual(['open']);
   });
 
   test('déjà ouvert : la puce ne rouvre rien', async () => {
@@ -344,6 +350,7 @@ for (const skin of SKINS) describe(`${skin} — un MÉDIA à vue unique`, () => 
 
     await closeViewer();
     expect(spy.calls).toEqual(['m-8008']);
+    expect(spy.moments).toEqual(['close']);
     expect(host.querySelector('[data-view-once-chip]')?.getAttribute('data-view-once-chip')).toBe('opened');
     expect(document.body.innerHTML).not.toContain(PHOTO_URL);
   });

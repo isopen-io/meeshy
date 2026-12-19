@@ -17,9 +17,14 @@ import me.meeshy.sdk.model.relation.BringAvailability
 import me.meeshy.sdk.model.relation.BringBlockBody
 import me.meeshy.sdk.model.relation.BringSent
 import me.meeshy.sdk.model.relation.BringStoppedEvent
+import me.meeshy.sdk.model.relation.ListeningCategoryShareBody
+import me.meeshy.sdk.model.relation.NewsNotifyBody
 import me.meeshy.sdk.model.relation.RelationPersonSettings
+import me.meeshy.sdk.model.relation.RelationSubscription
 import me.meeshy.sdk.model.relation.RelationReceptionSetting
+import me.meeshy.sdk.model.relation.RelationShareGrant
 import me.meeshy.sdk.model.relation.TalkieBlockBody
+import me.meeshy.sdk.model.relation.TogetherBlockBody
 import me.meeshy.sdk.net.api.BringApi
 import me.meeshy.sdk.net.api.BringStopResponse
 import me.meeshy.sdk.net.api.RelationsApi
@@ -68,6 +73,20 @@ class BringRepositoryTest {
     fun `une disponibilite servie pour une autre personne est ecartee`() = runTest {
         coEvery { api.availability("u2") } returns ApiResponse(success = true, data = BringAvailability("u3", true, 3, 3))
         assertThat(repository().availability("u2")).isNull()
+    }
+
+    @Test
+    fun `un envoi devance par un arret se dit annule, un autre 404 reste un echec (#23953)`() = runTest {
+        val repository = repository()
+        coEvery { api.send("u2") } throws HttpException(
+            Response.error<Any>(404, """{"success":false,"code":"BRING_CANCELLED","error":"x"}""".toResponseBody()),
+        )
+        assertThat(repository.send("u2")).isEqualTo(BringSendOutcome.Cancelled)
+        coEvery { api.send("u2") } throws HttpException(
+            Response.error<Any>(404, """{"success":false,"code":"BRING_NOT_FOUND","error":"x"}""".toResponseBody()),
+        )
+        assertThat(repository.send("u2")).isEqualTo(BringSendOutcome.Failed)
+        assertThat(repository.outgoing.value).isEmpty()
     }
 
     @Test
@@ -161,5 +180,50 @@ class BringRepositoryTest {
         assertThat(served?.isBlocked(RelationReceptionSetting.TALKIE)).isTrue()
         assertThat(served?.isBlocked(RelationReceptionSetting.BRING)).isFalse()
         coVerify(exactly = 0) { relations.setBringBlocked(any(), any()) }
+    }
+
+    @Test
+    fun `couper les invitations ensemble d'une personne ecrit son seul champ, ni Bring ni talkie`() = runTest {
+        val repository = repository()
+        coEvery { relations.setTogetherBlocked("u2", TogetherBlockBody(true)) } returns
+            ApiResponse(success = true, data = RelationPersonSettings("u2", togetherBlocked = true))
+
+        val served = repository.setReceptionBlocked("u2", RelationReceptionSetting.TOGETHER, blocked = true)
+
+        assertThat(served?.isBlocked(RelationReceptionSetting.TOGETHER)).isTrue()
+        coVerify(exactly = 0) { relations.setBringBlocked(any(), any()) }
+        coVerify(exactly = 0) { relations.setTalkieBlocked(any(), any()) }
+    }
+
+    @Test
+    fun `accorder ce que j'ecoute ecrit son seul champ, et un refus rend null`() = runTest {
+        val repository = repository()
+        coEvery { relations.setListeningCategoryShared("u2", ListeningCategoryShareBody(true)) } returns
+            ApiResponse(success = true, data = RelationPersonSettings("u2", listeningCategoryShared = true))
+
+        val served = repository.setShareGranted("u2", RelationShareGrant.LISTENING_CATEGORY, granted = true)
+
+        assertThat(served?.isGranted(RelationShareGrant.LISTENING_CATEGORY)).isTrue()
+        coVerify(exactly = 0) { relations.setBringBlocked(any(), any()) }
+        coVerify(exactly = 0) { relations.setTalkieBlocked(any(), any()) }
+
+        coEvery { relations.setListeningCategoryShared("u2", ListeningCategoryShareBody(false)) } throws http(500)
+        assertThat(repository.setShareGranted("u2", RelationShareGrant.LISTENING_CATEGORY, granted = false)).isNull()
+    }
+
+    @Test
+    fun `etre prevenu de ses nouveautes ecrit son seul champ, et un refus rend null (#23464)`() = runTest {
+        val repository = repository()
+        coEvery { relations.setNewsNotify("u2", NewsNotifyBody(true)) } returns
+            ApiResponse(success = true, data = RelationPersonSettings("u2", newsNotify = true))
+
+        val served = repository.setSubscribed("u2", RelationSubscription.NEWS, subscribed = true)
+
+        assertThat(served?.isSubscribed(RelationSubscription.NEWS)).isTrue()
+        coVerify(exactly = 0) { relations.setBringBlocked(any(), any()) }
+        coVerify(exactly = 0) { relations.setListeningCategoryShared(any(), any()) }
+
+        coEvery { relations.setNewsNotify("u2", NewsNotifyBody(false)) } throws http(500)
+        assertThat(repository.setSubscribed("u2", RelationSubscription.NEWS, subscribed = false)).isNull()
     }
 }

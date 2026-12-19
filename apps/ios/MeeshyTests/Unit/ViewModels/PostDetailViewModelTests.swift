@@ -464,7 +464,13 @@ final class PostDetailViewModelTests: PostDetailViewModelTestCase {
         XCTAssertTrue(detail[garde.upperBound...].trimmingCharacters(in: .whitespacesAndNewlines)
                         .hasPrefix("PublicationDestructiveMenuItems(postId: postId, onDelete:"),
                       "ni lien, ni épingle, ni modification : « Annuler l'envoi » seul")
-        XCTAssertTrue(detail.contains("PostDateWithPoints(postId: post.id"), "l'en-tête date par la vue partagée avec la carte")
+        // #24315 — l'en-tête du détail ne porte plus la date à étincelles de la carte ; il garde
+        // l'horloge à la place de la durée tant que la publication part (#14879).
+        XCTAssertTrue(detail.contains("isPending: isPending,"), "l'en-tête du détail sait que la publication part")
+        let identite = AppSourceGuard.stripComments(
+            try AppSourceGuard.unit("Meeshy/Features/Main/Components/PostDetailHeaderIdentity.swift"))
+        XCTAssertTrue(identite.contains("if isPending {") && identite.contains("PendingSendClock(color: mutedColor)"),
+                      "l'horloge à la place de la durée, dans l'en-tête du détail")
         let entete = AppSourceGuard.stripComments(
             try AppSourceGuard.unit("Meeshy/Features/Main/Views/FeedPostCard+Header.swift"))
         let date = try XCTUnwrap(entete.range(of: "struct PostDateWithPoints"))
@@ -472,7 +478,7 @@ final class PostDetailViewModelTests: PostDetailViewModelTestCase {
         XCTAssertTrue(entete[corps.upperBound...].trimmingCharacters(in: .whitespacesAndNewlines)
                         .hasPrefix("if PendingPublicationMarker.isPending(postId: postId) {\n            PendingSendClock(color: color)"),
                       "l'horloge à la place de l'heure, au détail comme sur la carte")
-        XCTAssertTrue(detail.contains("!PendingPublicationMarker.isPending(postId: postId) {\n                VStack(spacing: 0) {"),
+        XCTAssertTrue(detail.contains("!PendingPublicationMarker.isPending(postId: postId) {\n                composer.foldableComment("),
                       "commenter une publication qui n'existe pas encore n'aboutirait jamais")
     }
 

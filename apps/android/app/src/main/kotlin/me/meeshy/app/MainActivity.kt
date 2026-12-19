@@ -15,9 +15,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -26,6 +24,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.launch
+import me.meeshy.app.accessibility.AccessibilityLocalsProvider
 import me.meeshy.app.calls.CallPictureInPictureCoordinator
 import me.meeshy.app.composer.inbound.ComposerSeedLaunch
 import me.meeshy.app.composer.inbound.ComposerSeedStore
@@ -33,6 +32,8 @@ import me.meeshy.app.game.banner.gameProfileSlot
 import me.meeshy.app.navigation.InboundIntentGate
 import me.meeshy.app.navigation.LaunchExtras
 import me.meeshy.app.navigation.LaunchRouter
+import me.meeshy.app.unwell.CircleSignalTapRoute
+import me.meeshy.app.callavailability.CallAvailabilityTapRoute
 import me.meeshy.app.navigation.LaunchShortcut
 import me.meeshy.app.navigation.MeeshyApp
 import me.meeshy.app.navigation.ProvideRootSplash
@@ -40,15 +41,54 @@ import me.meeshy.app.navigation.DeepLinkDispatcher
 import me.meeshy.app.navigation.LaunchLinkAdoption
 import me.meeshy.app.navigation.VisitorContentPresenter
 import me.meeshy.app.navigation.VisitorLinkGate
+import me.meeshy.sdk.battery.BatteryAskGateway
 import me.meeshy.sdk.auth.AuthRepository
+import me.meeshy.sdk.auth.LoginHandoffs
+import me.meeshy.sdk.model.auth.LoginAccountIntent
+import me.meeshy.sdk.model.push.PushAccountRoute
 import me.meeshy.app.navigation.WarmDeepLink
 import me.meeshy.app.push.LaunchIntentProof
 import me.meeshy.app.push.MeeshyFcmService
+import me.meeshy.app.push.OtherAccountPushTap
+import me.meeshy.app.push.PendingTapAdoption
 import me.meeshy.app.push.PushTapConsumer
 import me.meeshy.app.push.PushTapExtras
 import me.meeshy.app.shortcuts.DynamicShortcutsPublisher
 import me.meeshy.app.theme.LanguageViewModel
+import me.meeshy.app.theme.MeeshyRootTheme
 import me.meeshy.app.theme.ThemeViewModel
+import me.meeshy.sdk.battery.BatteryConsentLedger
+import me.meeshy.sdk.battery.BatterySettingsGateway
+import me.meeshy.sdk.battery.BatteryStore
+import me.meeshy.app.inactivity.WellnessTapAnswer
+import me.meeshy.app.battery.BatteryAskTapRoute
+import me.meeshy.sdk.fall.FallSettingsGateway
+import me.meeshy.sdk.fall.FallStore
+import me.meeshy.sdk.inactivity.InactivitySettingsGateway
+import me.meeshy.sdk.inactivity.InactivityStore
+import me.meeshy.sdk.localtime.LocalTimeSettingsGateway
+import me.meeshy.sdk.localtime.LocalTimeStore
+import me.meeshy.sdk.sleep.SleepReporting
+import me.meeshy.sdk.sleep.SleepSettingsGateway
+import me.meeshy.sdk.sleep.SleepStore
+import me.meeshy.sdk.callavailability.CallAvailabilitySettingsGateway
+import me.meeshy.sdk.callavailability.CallAvailabilityStore
+import me.meeshy.sdk.unwell.UnwellSettingsGateway
+import me.meeshy.sdk.unwell.UnwellStore
+import me.meeshy.sdk.dailyactivity.DailyActivitySettingsGateway
+import me.meeshy.sdk.dailyactivity.DailyActivityStore
+import me.meeshy.sdk.dailyactivity.DailyStepsReporting
+import me.meeshy.sdk.dailyactivity.StepCounterSource
+import me.meeshy.sdk.motion.MotionActivitySource
+import me.meeshy.sdk.motion.MotionSettingsGateway
+import me.meeshy.sdk.motion.MotionStore
+import me.meeshy.sdk.blooddistance.BloodDistanceStore
+import me.meeshy.sdk.listening.ListeningStore
+import me.meeshy.sdk.phonecall.PhoneCallSettingsGateway
+import me.meeshy.sdk.phonecall.PhoneCallStore
+import me.meeshy.sdk.phonereachability.PhoneReachabilityConsentLedger
+import me.meeshy.sdk.phonereachability.PhoneReachabilitySettingsGateway
+import me.meeshy.sdk.phonereachability.PhoneReachabilityStore
 import me.meeshy.sdk.conversation.ConversationRepository
 import me.meeshy.sdk.model.SystemBarsAppearance
 import me.meeshy.sdk.model.call.CallLinkRequest
@@ -58,13 +98,48 @@ import me.meeshy.sdk.net.MeeshyConfig
 import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.socket.ConversationViewingBinding
 import me.meeshy.sdk.socket.PresenceStore
+import me.meeshy.sdk.socket.RelationSocketEventsManager
 import me.meeshy.ui.component.LocalMediaBaseUrl
 import me.meeshy.ui.component.LocalConversationViewers
 import me.meeshy.ui.component.LocalPresenceStore
+import me.meeshy.ui.component.battery.LocalBatteryConsentLedger
+import me.meeshy.ui.component.battery.BatteryAskHost
+import me.meeshy.ui.component.battery.LocalBatteryAsk
+import me.meeshy.ui.component.battery.LocalBatterySettings
+import me.meeshy.ui.component.battery.LocalBatteryStore
+import me.meeshy.ui.component.avatar.LocalAvatarCircleStore
+import me.meeshy.sdk.relation.AvatarCircleStore
+import me.meeshy.ui.component.circles.LocalRelationSettingsChanges
+import me.meeshy.ui.component.fall.LocalFallSettings
+import me.meeshy.ui.component.fall.LocalFallStore
+import me.meeshy.ui.component.inactivity.LocalInactivitySettings
+import me.meeshy.ui.component.inactivity.LocalInactivityStore
+import me.meeshy.ui.component.localtime.LocalLocalTimeSettings
+import me.meeshy.ui.component.localtime.LocalLocalTimeStore
+import me.meeshy.ui.component.sleep.LocalSleepReporting
+import me.meeshy.ui.component.sleep.LocalSleepSettings
+import me.meeshy.ui.component.sleep.LocalSleepStore
+import me.meeshy.ui.component.unwell.LocalUnwellSettings
+import me.meeshy.ui.component.unwell.LocalUnwellStore
+import me.meeshy.ui.component.callavailability.LocalCallAvailabilitySettings
+import me.meeshy.ui.component.callavailability.LocalCallAvailabilityStore
+import me.meeshy.ui.component.dailyactivity.LocalDailyActivitySettings
+import me.meeshy.ui.component.dailyactivity.LocalDailyActivityStore
+import me.meeshy.ui.component.dailyactivity.LocalDailyStepsReporting
+import me.meeshy.ui.component.dailyactivity.LocalStepCounterSource
+import me.meeshy.ui.component.motion.LocalMotionActivitySource
+import me.meeshy.ui.component.motion.LocalMotionSettings
+import me.meeshy.ui.component.motion.LocalMotionStore
+import me.meeshy.ui.component.blooddistance.LocalBloodDistanceStore
+import me.meeshy.ui.component.avatar.LocalListeningStore
+import me.meeshy.ui.component.phonecall.LocalPhoneCallSettings
+import me.meeshy.ui.component.phonecall.LocalPhoneCallStore
+import me.meeshy.ui.component.phonereachability.LocalPhoneReachabilityConsentLedger
+import me.meeshy.ui.component.phonereachability.LocalPhoneReachabilitySettings
+import me.meeshy.ui.component.phonereachability.LocalPhoneReachabilityStore
 import me.meeshy.ui.component.video.LocalVideoPictureInPicture
 import me.meeshy.ui.component.video.VideoPictureInPictureCoordinator
 import me.meeshy.ui.profile.LocalProfileGameSlot
-import me.meeshy.ui.theme.MeeshyTheme
 import javax.inject.Inject
 import me.meeshy.app.calls.AppScreenshotSignals
 import me.meeshy.app.capture.ScreenCaptureWatcher
@@ -99,6 +174,138 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var presenceStore: PresenceStore
 
+    /** La batterie des Proches (#14147) : [LocalBatteryStore] la fournit à l'en-tête et aux avatars. */
+    @Inject
+    lateinit var batteryStore: BatteryStore
+
+    @Inject
+    lateinit var batterySettings: BatterySettingsGateway
+
+    /** « Tu as la charge ? » : le bouton de la fiche, la modale du destinataire, le snackbar de la réponse. */
+    @Inject
+    lateinit var batteryAsk: BatteryAskGateway
+
+    @Inject
+    lateinit var batteryConsent: BatteryConsentLedger
+
+    /** Un réglage accordé à une personne a changé sur un autre de mes appareils (#22123) : la fiche ouverte le relit. */
+    @Inject
+    lateinit var relationSockets: RelationSocketEventsManager
+
+    /** Le téléphone injoignable des Proches (#18737) : [LocalPhoneReachabilityStore] le fournit à l'en-tête, aux avatars, aux fiches. */
+    @Inject
+    lateinit var phoneReachabilityStore: PhoneReachabilityStore
+
+    @Inject
+    lateinit var phoneReachabilitySettings: PhoneReachabilitySettingsGateway
+
+    @Inject
+    lateinit var phoneReachabilityConsent: PhoneReachabilityConsentLedger
+
+    /** La vérification d'inactivité des Sangs (#18738) : [LocalInactivityStore] la fournit à l'en-tête, aux fiches, au profil. */
+    @Inject
+    lateinit var inactivityStore: InactivityStore
+
+    @Inject
+    lateinit var inactivitySettings: InactivitySettingsGateway
+
+    /** « En appel » des Sangs (#18753) : [LocalPhoneCallStore] le fournit à l'en-tête, aux fiches, au profil. */
+    @Inject
+    lateinit var phoneCallStore: PhoneCallStore
+
+    @Inject
+    lateinit var phoneCallSettings: PhoneCallSettingsGateway
+
+    /** L'heure locale des Amis (#18739) : [LocalLocalTimeStore] la fournit à l'en-tête d'un direct, aux fiches, au profil. */
+    @Inject
+    lateinit var localTimeStore: LocalTimeStore
+
+    @Inject
+    lateinit var localTimeSettings: LocalTimeSettingsGateway
+
+    /** Le sommeil déduit des Proches (#18740) : [LocalSleepStore] le fournit à l'en-tête d'un direct, aux fiches, au profil. */
+    @Inject
+    lateinit var sleepStore: SleepStore
+
+    @Inject
+    lateinit var sleepSettings: SleepSettingsGateway
+
+    @Inject
+    lateinit var sleepReporting: SleepReporting
+
+    /** Le mode de déplacement des Sangs (#18742) : [LocalMotionStore] le fournit à l'en-tête d'un direct, aux fiches, au profil. */
+    @Inject
+    lateinit var motionStore: MotionStore
+
+    @Inject
+    lateinit var motionSettings: MotionSettingsGateway
+
+    @Inject
+    lateinit var motionActivitySource: MotionActivitySource
+
+    /** La distance des Sangs (#18752) : [LocalBloodDistanceStore] la fournit à l'en-tête d'un direct, aux fiches, au profil. */
+    @Inject
+    lateinit var bloodDistanceStore: BloodDistanceStore
+
+    /** L'écoute partagée des Proches et des Sangs (vue Amis v2, A3) : [LocalListeningStore] la fournit à l'orbite des lignes d'ami. */
+    @Inject
+    lateinit var listeningStore: ListeningStore
+
+    /** La chute détectée des Sangs (#18748) : [LocalFallStore] la fournit à l'en-tête, aux fiches, au profil. */
+    @Inject
+    lateinit var fallStore: FallStore
+
+    @Inject
+    lateinit var fallSettings: FallSettingsGateway
+
+    /** « Je ne me sens pas bien » des Sangs (#18749) : [LocalUnwellStore] le fournit à l'en-tête, aux fiches, au profil. */
+    @Inject
+    lateinit var unwellStore: UnwellStore
+
+    @Inject
+    lateinit var unwellSettings: UnwellSettingsGateway
+
+    /** « Dispo pour un appel » (#18743) : [LocalCallAvailabilityStore] le fournit à l'en-tête, aux fiches, au profil. */
+    @Inject
+    lateinit var callAvailabilityStore: CallAvailabilityStore
+
+    @Inject
+    lateinit var callAvailabilitySettings: CallAvailabilitySettingsGateway
+
+    /** Les pas du jour des Sangs (#18750) : [LocalDailyActivityStore] le fournit à l'en-tête, aux fiches, au profil. */
+    @Inject
+    lateinit var dailyActivityStore: DailyActivityStore
+
+    @Inject
+    lateinit var dailyActivitySettings: DailyActivitySettingsGateway
+
+    /** Le podomètre et le rapporteur, pour la section de « Moi » (#18750). */
+    @Inject
+    lateinit var stepCounterSource: StepCounterSource
+
+    @Inject
+    lateinit var dailyStepsReporting: DailyStepsReporting
+
+    /** Le toucher d'un `circle_signal` ouvre le direct en cache, sinon le profil (#18749). */
+    @Inject
+    lateinit var circleSignalTap: CircleSignalTapRoute
+
+    /** Le toucher de « Awa est dispo pour un appel » ouvre le direct en cache, sinon le profil (#18743). */
+    @Inject
+    lateinit var callAvailabilityTap: CallAvailabilityTapRoute
+
+    /** Le toucher de « Tout va bien ? » répond « Je vais bien » (#18738). */
+    @Inject
+    lateinit var wellnessTapAnswer: WellnessTapAnswer
+
+    /** Les cercles de mes liens (#20178) : [LocalAvatarCircleStore] pose la pastille en bas à gauche des avatars. */
+    @Inject
+    lateinit var avatarCircles: AvatarCircleStore
+
+    /** Le toucher de « Tu as la charge ? » ouvre la modale de la demande. */
+    @Inject
+    lateinit var batteryAskTap: BatteryAskTapRoute
+
     /** Qui a l'écran de quelle conversation ouvert : [LocalConversationViewers] le fournit aux avatars. */
     @Inject
     lateinit var conversationViewing: ConversationViewingBinding
@@ -132,6 +339,13 @@ class MainActivity : ComponentActivity() {
     @Inject
     lateinit var pushTapConsumer: PushTapConsumer
 
+    /** #21303 : le toucher de la bannière d'un autre compte enregistré passe sur ce compte avant d'ouvrir quoi que ce soit. */
+    @Inject
+    lateinit var otherAccountTap: OtherAccountPushTap
+
+    @Inject
+    lateinit var loginHandoffs: LoginHandoffs
+
     /** L'identifiant serveur de la notification dont le toucher a produit [launchRoute]. */
     private var pendingTapNotificationId: String? = null
 
@@ -148,6 +362,10 @@ class MainActivity : ComponentActivity() {
     /** #16665 — les captures d'écran prises pendant que l'activité est visible, relayées à l'appel en cours. */
     @Inject
     lateinit var screenshotSignals: AppScreenshotSignals
+
+    /** « Réduire les animations » pour TOUT l'arbre : le disque flottant, l'écran de démarrage et les couches de la racine vivent hors du NavHost. */
+    @Inject
+    lateinit var accessibilityLocals: AccessibilityLocalsProvider
 
     private val gameSlot = gameProfileSlot()
 
@@ -181,7 +399,8 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         InboundIntentGate.admit(intent, launchProof::admits, composerSeedStore::holds)
         val restored = savedInstanceState != null
-        launchRoute = LaunchRouter.onCreateRoute(launchRouteOf(intent), restored)
+        launchRoute = LaunchRouter.onCreateRoute(launchRouteOf(intent, acts = !restored), restored)
+        if (!restored) adoptPendingAccountTap()
         if (!restored) divertVisitorLink(intent, atLaunch = true)
         LaunchLinkAdoption.adopt(intent, linkDispatcher, restored)?.let { if (warmDeepLink == null) warmDeepLink = it }
         // Restaurée, l'activité relit l'intent ORIGINAL : la demande d'appel a déjà été présentée, elle ne revient pas.
@@ -204,40 +423,71 @@ class MainActivity : ComponentActivity() {
             val condition by networkCondition.condition.collectAsStateWithLifecycle()
             val downloadPrefs by mediaDownloadPreferences.preferences.collectAsStateWithLifecycle()
             val bubbleMediaPolicy = remember(condition, downloadPrefs) { BubbleMediaAutoDownload(condition, downloadPrefs) }
-            val systemBars = SystemBarsAppearance.of(themeMode, isSystemInDarkTheme())
-            // Les icônes de la barre d'état suivent le thème CHOISI dans l'app, pas seulement celui du système (#13666).
-            DisposableEffect(systemBars) {
-                applySystemBars(systemBars)
-                onDispose {}
-            }
             LocalizedContent(languageCode = languageCode) {
-                MeeshyTheme(darkTheme = systemBars.darkTheme) {
+                MeeshyRootTheme(themeMode = themeMode, onSystemBars = ::applySystemBars) {
                     CompositionLocalProvider(
                         LocalMediaBaseUrl provides config.apiBaseUrl,
                         LocalPresenceStore provides presenceStore,
+                        LocalBatteryStore provides batteryStore,
+                        LocalAvatarCircleStore provides avatarCircles,
+                        LocalBatterySettings provides batterySettings,
+                        LocalBatteryAsk provides batteryAsk,
+                        LocalBatteryConsentLedger provides batteryConsent,
+                        LocalRelationSettingsChanges provides relationSockets.settingsChanged,
+                        LocalPhoneReachabilityStore provides phoneReachabilityStore,
+                        LocalPhoneReachabilitySettings provides phoneReachabilitySettings,
+                        LocalPhoneReachabilityConsentLedger provides phoneReachabilityConsent,
+                        LocalInactivityStore provides inactivityStore,
+                        LocalInactivitySettings provides inactivitySettings,
+                        LocalPhoneCallStore provides phoneCallStore,
+                        LocalPhoneCallSettings provides phoneCallSettings,
+                        LocalLocalTimeStore provides localTimeStore,
+                        LocalLocalTimeSettings provides localTimeSettings,
+                        LocalSleepStore provides sleepStore,
+                        LocalSleepSettings provides sleepSettings,
+                        LocalSleepReporting provides sleepReporting,
+                        LocalMotionStore provides motionStore,
+                        LocalMotionSettings provides motionSettings,
+                        LocalMotionActivitySource provides motionActivitySource,
+                        LocalBloodDistanceStore provides bloodDistanceStore,
+                        LocalListeningStore provides listeningStore,
+                        LocalFallStore provides fallStore,
+                        LocalFallSettings provides fallSettings,
+                        LocalUnwellStore provides unwellStore,
+                        LocalUnwellSettings provides unwellSettings,
+                        LocalCallAvailabilityStore provides callAvailabilityStore,
+                        LocalCallAvailabilitySettings provides callAvailabilitySettings,
+                        LocalDailyActivityStore provides dailyActivityStore,
+                        LocalDailyActivitySettings provides dailyActivitySettings,
+                        LocalStepCounterSource provides stepCounterSource,
+                        LocalDailyStepsReporting provides dailyStepsReporting,
                         LocalConversationViewers provides conversationViewing.viewers,
                         // Le niveau et le rang d'un membre, posés sur sa bannière (iOS `ProfileSheetEnvironment`).
                         LocalProfileGameSlot provides gameSlot,
                         LocalVideoPictureInPicture provides videoPictureInPicture,
                         LocalBubbleMediaAutoDownload provides bubbleMediaPolicy,
                     ) {
-                        ProvideRootSplash {
-                            MeeshyApp(
-                                floatingButtonPositions = floatingButtonPositions,
-                                launchRoute = launchRoute,
-                                onLaunchRouteConsumed = {
-                                    launchRoute = null
-                                    pushTapConsumer.onNavigated(pendingTapNotificationId.also { pendingTapNotificationId = null })
-                                },
-                                warmDeepLink = warmDeepLink,
-                                warmDeepLinkAwaitsAccount = warmDeepLinkAwaitsAccount,
-                                onWarmDeepLinkHandled = {
-                                    warmDeepLink = null
-                                    warmDeepLinkAwaitsAccount = false
-                                },
-                                callLink = callLink,
-                                onCallLinkHandled = { callLink = null },
-                            )
+                        accessibilityLocals.Provide {
+                            ProvideRootSplash {
+                                MeeshyApp(
+                                    floatingButtonPositions = floatingButtonPositions,
+                                    launchRoute = launchRoute,
+                                    onLaunchRouteConsumed = {
+                                        launchRoute = null
+                                        pushTapConsumer.onNavigated(pendingTapNotificationId.also { pendingTapNotificationId = null })
+                                    },
+                                    warmDeepLink = warmDeepLink,
+                                    warmDeepLinkAwaitsAccount = warmDeepLinkAwaitsAccount,
+                                    onWarmDeepLinkHandled = {
+                                        warmDeepLink = null
+                                        warmDeepLinkAwaitsAccount = false
+                                    },
+                                    callLink = callLink,
+                                    onCallLinkHandled = { callLink = null },
+                                )
+                            }
+                            // La modale « X demande si tu as la charge » et le snackbar de la réponse : des fenêtres seules.
+                            BatteryAskHost()
                         }
                     }
                 }
@@ -257,13 +507,62 @@ class MainActivity : ComponentActivity() {
      * secret dans l'adresse de l'intent : la route le recueille, et l'intent est VIDE de son adresse aussitot, pour
      * que ni une restauration de l'activite ni une relecture ne rejoue un jeton a usage unique.
      */
-    private fun launchRouteOf(intent: Intent): String? {
+    private fun launchRouteOf(intent: Intent, acts: Boolean = true): String? {
         val extras = intent.launchExtras()
+        val accountRoute = otherAccountTap.route(extras.tap.recipientUserId)
+        if (accountRoute != PushAccountRoute.Active) {
+            // La bannière d'un autre compte : jamais sa destination ici, jamais consommée par la session active.
+            if (acts && accountRoute.leavesActiveSession) {
+                val tap = PushTapExtras.data(intent)
+                lifecycleScope.launch { otherAccountTap.open(accountRoute, tap) }
+            }
+            return null
+        }
+        wellnessTapAnswer.onTap(extras.tap)
+        if (acts) batteryAskTap.onTap(PushTapExtras.data(intent))
+        circleSignalTap.userOf(extras.tap)?.let { userId ->
+            if (acts) {
+                val notificationId = extras.tap.notificationId
+                lifecycleScope.launch {
+                    val route = circleSignalTap.route(userId)
+                    pendingTapNotificationId = notificationId
+                    launchRoute = route
+                }
+            }
+            return null
+        }
+        callAvailabilityTap.userOf(extras.tap)?.let { userId ->
+            if (acts) {
+                val notificationId = extras.tap.notificationId
+                lifecycleScope.launch {
+                    val route = callAvailabilityTap.route(userId)
+                    pendingTapNotificationId = notificationId
+                    launchRoute = route
+                }
+            }
+            return null
+        }
         val tapRoute = LaunchRouter.route(extras, sessionRepository.currentUserId)
         pendingTapNotificationId = extras.tap.notificationId.takeIf { tapRoute != null && extras.callId.isNullOrBlank() }
         val route = tapRoute ?: LaunchRouter.routeForDeepLink(intent.dataString)
         if (LaunchRouter.opensWithoutSession(route)) intent.data = null
         return route
+    }
+
+    /**
+     * #21303 — au démarrage qui suit une bascule demandée par une bannière : sa destination s'ouvre sous le compte repris
+     * (et s'y marque lue), ou la connexion se pré-remplit sur le compte nommé. Rien sous un autre compte.
+     */
+    private fun adoptPendingAccountTap() {
+        when (val adoption = otherAccountTap.adoptPending()) {
+            is PendingTapAdoption.Open -> if (launchRoute == null) {
+                val extras = LaunchExtras.fromTap(adoption.data)
+                launchRoute = LaunchRouter.route(extras, authRepository.activeUserId)
+                pendingTapNotificationId = extras.tap.notificationId.takeIf { launchRoute != null }
+            }
+            is PendingTapAdoption.SignIn -> loginHandoffs.account.hold(LoginAccountIntent.Account(adoption.accountId))
+            PendingTapAdoption.None -> Unit
+        }
     }
 
     /** Un lien d'appel est une demande a usage unique : l'intent est vide de son adresse des qu'elle est recueillie. */
@@ -378,6 +677,8 @@ internal fun Intent.launchExtras(): LaunchExtras {
         callerName = getStringExtra(MeeshyFcmService.EXTRA_CALLER_NAME),
         isVideo = getBooleanExtra(MeeshyFcmService.EXTRA_IS_VIDEO, false),
         autoAnswer = getBooleanExtra(MeeshyFcmService.EXTRA_AUTO_ANSWER, false),
+        isGroupConversation = getBooleanExtra(MeeshyFcmService.EXTRA_IS_GROUP_CONVERSATION, false),
+        groupTitle = getStringExtra(MeeshyFcmService.EXTRA_GROUP_TITLE),
         tap = tap,
         routeHint = routeHint,
         composerSeed = getStringExtra(ComposerSeedLaunch.EXTRA_SEED),

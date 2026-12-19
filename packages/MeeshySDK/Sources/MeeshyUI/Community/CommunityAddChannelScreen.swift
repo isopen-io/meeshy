@@ -11,6 +11,14 @@ public struct CommunityAddChannelScreen<ViewModel: CommunityAddChannelModeling>:
         self.viewModel = viewModel
     }
 
+    private var phase: CommunityAddChannelPhase {
+        CommunityAddChannelPhase.of(
+            isLoading: viewModel.isLoading,
+            hasConversations: !viewModel.conversations.isEmpty,
+            hasShown: !filtered.isEmpty
+        )
+    }
+
     private var filtered: [APIConversation] {
         guard !viewModel.searchText.isEmpty else { return viewModel.conversations }
         return viewModel.conversations.filter { title(for: $0).localizedCaseInsensitiveContains(viewModel.searchText) }
@@ -25,16 +33,29 @@ public struct CommunityAddChannelScreen<ViewModel: CommunityAddChannelModeling>:
             ZStack {
                 theme.backgroundPrimary.ignoresSafeArea()
 
-                if viewModel.isLoading && viewModel.conversations.isEmpty {
+                switch phase {
+                case .loading:
                     ProgressView()
                         .tint(MeeshyColors.brandPrimary)
-                } else if filtered.isEmpty && !viewModel.isLoading {
+                        .meeshyTransition(.opacity)
+                case .empty:
                     emptyState
-                } else {
-                    conversationList
+                        .meeshyTransition(.opacity)
+                case .list:
+                    VStack(spacing: 0) {
+                        if let message = viewModel.errorMessage {
+                            CommunityInviteNoticeRow(text: message)
+                                .padding(.top, MeeshySpacing.sm)
+                                .meeshyTransition(.opacity)
+                        }
+                        conversationList
+                    }
+                    .meeshyAnimation(MeeshyAnimation.springFast, value: viewModel.errorMessage)
+                    .meeshyTransition(.opacity)
                 }
             }
-            .navigationTitle(String(localized: "community.addChannel.title", defaultValue: "Ajouter un channel", bundle: .module))
+            .meeshyAnimation(MeeshyAnimation.springFast, value: phase)
+            .navigationTitle(String(localized: "community.addChannel.title", defaultValue: "Ajouter une conversation", bundle: .module))
             .navigationBarTitleDisplayMode(.inline)
             .searchable(text: $viewModel.searchText, prompt: String(localized: "community.addChannel.search.prompt", defaultValue: "Rechercher une conversation...", bundle: .module))
             .toolbar {
@@ -60,18 +81,11 @@ public struct CommunityAddChannelScreen<ViewModel: CommunityAddChannelModeling>:
     private var emptyState: some View {
         VStack(spacing: MeeshySpacing.md) {
             Image(systemName: "bubble.left.and.bubble.right")
-                .font(.system(size: 40))
-                .foregroundColor(theme.textMuted)
+                .meeshyScaledFont(40)
+                .foregroundStyle(theme.textMuted)
             Text(viewModel.searchText.isEmpty ? String(localized: "community.addChannel.empty.noConversations", defaultValue: "Aucune conversation disponible", bundle: .module) : String(localized: "community.addChannel.empty.noResults", defaultValue: "Aucun résultat", bundle: .module))
                 .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .medium, design: .rounded))
-                .foregroundColor(theme.textSecondary)
-            if viewModel.searchText.isEmpty {
-                Text(String(localized: "community.addChannel.empty.hint", defaultValue: "Créez d'abord une conversation pour l'ajouter ici.", bundle: .module))
-                    .font(MeeshyFont.relative(MeeshyFont.subheadSize))
-                    .foregroundColor(theme.textMuted)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal, MeeshySpacing.xxxl)
-            }
+                .foregroundStyle(theme.textSecondary)
         }
     }
 
@@ -102,13 +116,14 @@ public struct CommunityAddChannelScreen<ViewModel: CommunityAddChannelModeling>:
         }
         .listStyle(.insetGrouped)
         .scrollContentBackground(.hidden)
+        .meeshyAnimation(MeeshyAnimation.springFast, value: filtered.map(\.id))
     }
 
     private func channelRow(_ conversation: APIConversation) -> some View {
         HStack(spacing: MeeshySpacing.md) {
             Image(systemName: "number")
                 .font(.system(size: MeeshyIconSize.sm, weight: .semibold))
-                .foregroundColor(MeeshyColors.brandPrimary)
+                .foregroundStyle(MeeshyColors.brandPrimary)
                 .frame(width: MeeshyControlSize.compact, height: MeeshyControlSize.compact)
                 .background(MeeshyColors.brandPrimary.opacity(0.1))
                 .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.xs))
@@ -116,20 +131,20 @@ public struct CommunityAddChannelScreen<ViewModel: CommunityAddChannelModeling>:
             VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
                 Text(title(for: conversation))
                     .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .semibold, design: .rounded))
-                    .foregroundColor(theme.textPrimary)
+                    .foregroundStyle(theme.textPrimary)
                     .lineLimit(1)
 
                 HStack(spacing: MeeshySpacing.sm) {
                     if let count = conversation.memberCount {
                         Label("\(count)", systemImage: "person.2.fill")
                             .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .medium))
-                            .foregroundColor(theme.textMuted)
+                            .foregroundStyle(theme.textMuted)
                     }
 
                     if conversation.communityId != nil {
                         Label(String(localized: "community.addChannel.otherCommunity", defaultValue: "Autre communauté", bundle: .module), systemImage: "arrow.triangle.swap")
-                            .font(.system(size: MeeshyFont.captionSize, weight: .medium))
-                            .foregroundColor(MeeshyColors.amber500)
+                            .meeshyScaledFont(MeeshyFont.captionSize, weight: .medium)
+                            .foregroundStyle(MeeshyColors.amber500)
                     }
                 }
             }
@@ -141,12 +156,12 @@ public struct CommunityAddChannelScreen<ViewModel: CommunityAddChannelModeling>:
                     .tint(MeeshyColors.brandPrimary)
             } else if conversation.communityId != nil {
                 Image(systemName: "arrow.forward.circle.fill")
-                    .font(.system(size: MeeshyIconSize.xl))
-                    .foregroundColor(MeeshyColors.amber500)
+                    .meeshyScaledFont(MeeshyIconSize.xl)
+                    .foregroundStyle(MeeshyColors.amber500)
             } else {
                 Image(systemName: "plus.circle.fill")
-                    .font(.system(size: MeeshyIconSize.xl))
-                    .foregroundColor(MeeshyColors.brandPrimary)
+                    .meeshyScaledFont(MeeshyIconSize.xl)
+                    .foregroundStyle(MeeshyColors.brandPrimary)
             }
         }
         .padding(.vertical, MeeshySpacing.xs)

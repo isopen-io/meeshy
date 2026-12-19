@@ -4,7 +4,6 @@ const esStoriesMine = {
   'storiesMine.title': 'Mis historias',
   'storiesMine.manage': 'Gestionar mis historias',
   'storiesMine.empty.title': 'No hay historias enviadas',
-  'storiesMine.empty.subtitle': 'Tus historias publicadas aparecerán aquí mientras estén activas.',
   'storiesMine.action.open': 'Abrir',
   'storiesMine.action.edit': 'Editar',
   'storiesMine.action.delete': 'Eliminar',
@@ -13,6 +12,7 @@ const esStoriesMine = {
   'storiesMine.delete.success': 'Historia eliminada',
   'storiesMine.delete.failure': 'Error al eliminar',
   'storiesMine.offline': 'Sin conexión — podrás eliminar cuando vuelva la red.',
+  'storiesMine.action.openDated': 'Abrir, {date}',
 };
 
 export default esStoriesMine;

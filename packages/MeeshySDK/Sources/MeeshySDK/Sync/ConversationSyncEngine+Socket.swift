@@ -105,32 +105,18 @@ extension ConversationSyncEngine {
         messageSocket.conversationRestored
             .relay(through: lane) { [weak self] in await self?.handleConversationRestored($0) }
             .store(in: &socketSubscriptions)
-        messageSocket.conversationJoined
-            .relay(through: lane) { [weak self] in await self?.cache.participants.invalidate(for: $0.conversationId) }
-            .store(in: &socketSubscriptions)
-        messageSocket.conversationLeft
-            .relay(through: lane) { [weak self] in await self?.cache.participants.invalidate(for: $0.conversationId) }
-            .store(in: &socketSubscriptions)
+        socketSubscriptions.formUnion(ParticipantRosterInvalidation.relays(from: messageSocket, into: cache, on: lane))
         messageSocket.participantRoleUpdated
             .relay(through: lane) { [weak self] in await ViewerRoleApplier(engine: self)?.apply($0) }
             .store(in: &socketSubscriptions)
     }
 
+    // Transcription et pistes traduites arrivent ENTIÈRES par
+    // `message:attachment-updated` (#18934) : leurs événements partiels ne
+    // nourrissaient qu'un cache mémoire que personne ne relisait.
     private func relayEnrichmentEvents(on lane: OrderedEventLane) {
         messageSocket.translationReceived
-            .relay(through: lane) { [weak self] in await self?.cache.cacheTranslation($0) }
-            .store(in: &socketSubscriptions)
-        messageSocket.transcriptionReady
-            .relay(through: lane) { [weak self] in await self?.cache.cacheTranscription($0) }
-            .store(in: &socketSubscriptions)
-        messageSocket.audioTranslationReady
-            .relay(through: lane) { [weak self] in await self?.cache.cacheAudioTranslation($0) }
-            .store(in: &socketSubscriptions)
-        messageSocket.audioTranslationProgressive
-            .relay(through: lane) { [weak self] in await self?.cache.cacheAudioTranslation($0) }
-            .store(in: &socketSubscriptions)
-        messageSocket.audioTranslationCompleted
-            .relay(through: lane) { [weak self] in await self?.cache.cacheAudioTranslation($0) }
+            .relay(through: lane) { [weak self] in await self?.handleTranslationReceived($0) }
             .store(in: &socketSubscriptions)
         messageSocket.attachmentStatusUpdated
             .relay(through: lane) { [weak self] in await self?.handleAttachmentStatusUpdated($0) }
@@ -182,6 +168,7 @@ extension ConversationSyncEngine {
     }
 
     private func handleViewOncePurged(_ event: ViewOncePurgedEvent) async {
+        await forgetOpenedViewOnce(conversationId: event.conversationId, messageId: event.messageId)
         await realtimeMessagePersistor?(.viewOnceOpened(messageId: event.messageId))
         _messagesDidChange.send(event.conversationId)
     }
@@ -358,10 +345,7 @@ extension ConversationSyncEngine {
         let callId = await cache.messages.load(for: event.conversationId).snapshot()?
             .first(where: { $0.id == event.messageId })?.callSummary?.callId
         let deletedAt = Date()
-        await cache.messages.upsertPatch(for: event.conversationId, itemId: event.messageId) { msg in
-            msg.deletedAt = deletedAt
-            msg.content = ""
-        }
+        await cache.eraseMessageContent(.tombstone(at: deletedAt), messageId: event.messageId, conversationId: event.conversationId)
         await dropFromMediaIndex(conversationId: event.conversationId, messageId: event.messageId)
         await realtimeMessagePersistor?(.deleted(messageId: event.messageId, deletedAt: deletedAt))
         if let callId {
@@ -400,10 +384,7 @@ extension ConversationSyncEngine {
     /// retiré). La mort se GRAVE au registre de réception (#7552).
     private func handleExpiredMessage(_ event: MessageExpiredEvent) async {
         let expiredAt = Date()
-        await cache.messages.upsertPatch(for: event.conversationId, itemId: event.messageId) { msg in
-            msg.deletedAt = expiredAt
-            msg.content = ""
-        }
+        await cache.eraseMessageContent(.tombstone(at: expiredAt), messageId: event.messageId, conversationId: event.conversationId)
         await dropFromMediaIndex(conversationId: event.conversationId, messageId: event.messageId)
         await realtimeMessagePersistor?(.expired(messageId: event.messageId, expiredAt: expiredAt))
         EphemeralReceiptLedger.shared.noteDestruction(of: event.messageId)
@@ -550,12 +531,9 @@ extension ConversationSyncEngine {
     }
 
     private func handleReactionAdded(_ event: ReactionUpdateEvent) async {
-        guard let convId = event.conversationId else { return }
-        let reaction = MeeshyReaction(
-            messageId: event.messageId,
-            participantId: event.participantId,
-            emoji: event.emoji
-        )
+        guard let convId = event.conversationId,
+              await ServedSignalConversationGate.admits(convId, remembered: conversationSeals, cache: cache) else { return }
+        let reaction = MeeshyReaction(messageId: event.messageId, participantId: event.participantId, emoji: event.emoji)
         // MÊME loi que la base (`ReactionLedger`, #7927) : ma réaction s'écrit sous mon `User.id`, la clé que teste la
         // pastille « c'est moi » — l'écho de ma propre réaction optimiste ne double plus.
         let me = await currentUserId()
@@ -567,27 +545,24 @@ extension ConversationSyncEngine {
         let ownerUserId = event.userId
         let maxCount = event.aggregation?.count
         await cache.messages.upsertPatch(for: convId, itemId: event.messageId) { msg in
-            if let next = ReactionLedger.appending(
-                msg.reactions, reactionId: reactionId, messageId: messageId, emoji: emoji,
-                participantId: participantId, ownerUserId: ownerUserId,
-                currentUserId: currentUserId, maxCount: maxCount
-            ) {
-                msg.reactions = next
-            }
+            guard ServedSignalAdmission.applies(conversationSealed: false, to: msg),
+                  let next = ReactionLedger.appending(
+                    msg.reactions, reactionId: reactionId, messageId: messageId, emoji: emoji,
+                    participantId: participantId, ownerUserId: ownerUserId,
+                    currentUserId: currentUserId, maxCount: maxCount
+                  ) else { return }
+            msg.reactions = next
         }
         await realtimeMessagePersistor?(.reactionAdded(
-            messageId: event.messageId,
-            reactionId: reaction.id,
-            emoji: event.emoji,
-            participantId: event.participantId,
-            maxCount: event.aggregation?.count,
-            ownerUserId: event.userId
+            messageId: messageId, reactionId: reactionId, emoji: emoji,
+            participantId: participantId, maxCount: maxCount, ownerUserId: ownerUserId
         ))
         _messagesDidChange.send(convId)
     }
 
     private func handleReactionRemoved(_ event: ReactionUpdateEvent) async {
-        guard let convId = event.conversationId else { return }
+        guard let convId = event.conversationId,
+              await ServedSignalConversationGate.admits(convId, remembered: conversationSeals, cache: cache) else { return }
         let me = await currentUserId()
         let currentUserId: String? = me.isEmpty ? nil : me
         let emoji = event.emoji
@@ -595,20 +570,16 @@ extension ConversationSyncEngine {
         let ownerUserId = event.userId
         let aggregate = event.aggregation.map { ReactionLedger.Aggregate(count: $0.count, participantIds: $0.participantIds) }
         await cache.messages.upsertPatch(for: convId, itemId: event.messageId) { msg in
-            if let next = ReactionLedger.removing(
-                msg.reactions, emoji: emoji, participantId: participantId,
-                ownerUserId: ownerUserId, currentUserId: currentUserId, aggregate: aggregate
-            ) {
-                msg.reactions = next
-            }
+            guard ServedSignalAdmission.applies(conversationSealed: false, to: msg),
+                  let next = ReactionLedger.removing(
+                    msg.reactions, emoji: emoji, participantId: participantId,
+                    ownerUserId: ownerUserId, currentUserId: currentUserId, aggregate: aggregate
+                  ) else { return }
+            msg.reactions = next
         }
         await realtimeMessagePersistor?(.reactionRemoved(
-            messageId: event.messageId,
-            emoji: event.emoji,
-            participantId: event.participantId,
-            ownerUserId: event.userId,
-            aggregateCount: event.aggregation?.count,
-            aggregateParticipantIds: event.aggregation?.participantIds
+            messageId: event.messageId, emoji: emoji, participantId: participantId, ownerUserId: ownerUserId,
+            aggregateCount: event.aggregation?.count, aggregateParticipantIds: event.aggregation?.participantIds
         ))
         _messagesDidChange.send(convId)
     }
@@ -634,9 +605,10 @@ extension ConversationSyncEngine {
         let reactions = event.reactions
         let keys = await cache.messages.loadedKeys()
         for key in keys {
+            guard await ServedSignalConversationGate.admits(key, remembered: conversationSeals, cache: cache) else { continue }
             await cache.messages.update(for: key) { existing in
                 existing.map { msg in
-                    guard msg.id == messageId else { return msg }
+                    guard msg.id == messageId, ServedSignalAdmission.applies(conversationSealed: false, to: msg) else { return msg }
                     var updated = msg
                     updated.reactions = Self.expandedReactions(messageId: messageId, aggregations: reactions)
                     return updated

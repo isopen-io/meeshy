@@ -12,6 +12,7 @@
  * (`registerMessagesRoutes`), qui appelle `registerMessagesListRoute`.
  */
 import { FastifyInstance } from 'fastify';
+import { servedPeopleForSurface } from '../identity-ref-surfaces';
 import type { Prisma, PrismaClient } from '@meeshy/shared/prisma/client';
 import type { MentionedUser } from '@meeshy/shared/types';
 import { sharedPlaceFromMetadata } from '../../services/location/sharedPlace';
@@ -42,13 +43,14 @@ import type {
   MessagesQuery
 } from './types';
 import { sendBadRequest, sendInternalError } from '../../utils/response.js';
-import { sendWithETag } from '../../utils/etag';
+import { revalidateMessageWindow } from './messages-window-validator';
 import type { PaginationMeta } from '../../utils/pagination';
 import { getPresenceVisibilityService } from '../../services/PresenceVisibilityService';
 import { presenceMissingEntryPolicy, viewerFromRequest } from '../users/presence-gate';
 import { logger } from './messages-shared';
 import { withOrphanedSenderRepair } from '../../services/messaging/withOrphanedSenderRepair';
 import { withNoticeUsernames } from '../../services/messaging/noticeUsernames';
+import { withCallSummaryParticipantNames } from '../../services/calls/callSummaryParticipantNames';
 import { hidingServedTo } from '../../services/messaging/captureNoticeVisibility';
 import {
   backfillCitedAttachments,
@@ -88,6 +90,8 @@ import {
   withQuotedMessages,
 } from './ephemeralReaderDeadlines';
 import { loadViewOnceReaderStates, projectViewOnceForReader } from '../../services/messaging/viewOnceAudience';
+import { cursorRawWindow, keepOnlyWindowRows } from './cursorRawWindow';
+import { isLapsedForReader, projectEphemeralTombstonePage, type TombstoneRow } from './ephemeralTombstone';
 import {
   isServableThroughQuotes,
   loadInheritedEphemeralDeadlines,
@@ -544,6 +548,9 @@ export function registerMessagesListRoute(
       // projection : la page sert du clair, la base ne garde que le chiffré.
       const messages = await revealAtRestRows(rawMessages as unknown as RawMessageRow[], lazyKeyring(() => getEncryptionService(prisma)));
 
+      // #22315 — la lecture BRUTE, avant les retraits. Doctrine : `cursorRawWindow.ts`.
+      const rawWindow = cursorRawWindow(messages, limit);
+
       // #4177 — travail mort retiré (`currentUserReactions` revient au #7936,
       // DÉCLARÉ cette fois — plus bas) : ce bloc calculait `currentUserReactions`
       // (message-level, via `reaction.findMany`) ET `currentUserConsumption`
@@ -646,12 +653,15 @@ export function registerMessagesListRoute(
       );
       if (ephemeralDeadlines.size > 0) {
         const servedAt = new Date();
+        // #18556 — une recherche trouve par le CONTENU : un éphémère échu pour
+        // ce lecteur n'y ressort pas, même en bulle vide.
         const served = messages.filter((message: { id: string }) =>
           isEphemeralServableToReader(
             message as Parameters<typeof isEphemeralServableToReader>[0],
             ephemeralDeadlines.get(message.id),
             servedAt
           )
+          && !(searchMode && isLapsedForReader(message as TombstoneRow, ephemeralDeadlines.get(message.id), null, servedAt))
         );
         if (served.length !== messages.length) {
           messages.length = 0;
@@ -759,7 +769,8 @@ export function registerMessagesListRoute(
 
       // #16421 — une ligne d'arrivées écrite avant que le pseudo y voyage
       // reçoit celui du compte de chaque arrivant (une requête pour la page).
-      mappedMessages.splice(0, mappedMessages.length, ...(await withNoticeUsernames(prisma, mappedMessages)));
+      // #18242 B2 — et le nom des participants d'un résumé d'appel, lu à la lecture (une requête aussi).
+      mappedMessages.splice(0, mappedMessages.length, ...(await withCallSummaryParticipantNames(prisma, await withNoticeUsernames(prisma, mappedMessages), { conversationId })));
 
       // #7578 — une vue unique se sert PAR LECTEUR : qui l'a déjà ouverte ne
       // reçoit plus que l'état (`consumedByMe`), ni texte, ni traduction, ni
@@ -772,6 +783,15 @@ export function registerMessagesListRoute(
         mappedMessages.forEach((m, index) => {
           mappedMessages[index] = projectViewOnceForReader(m, viewOnceStates.get(m.id));
         });
+      }
+
+      // #18556 — un message mort pour ce lecteur (son échéance d'éphémère, ou
+      // celle de ce qu'il cite), encore dans sa grâce, ne sert plus que sa
+      // bulle. APRÈS tous les enrichissements : ce qu'ils rattachent à la bulle
+      // (source d'un transfert, story citée) repartirait sinon avec elle.
+      if (ephemeralDeadlines.size > 0 || inheritedDeadlines.size > 0) {
+        const tombstoned = projectEphemeralTombstonePage(mappedMessages, messages, ephemeralDeadlines, inheritedDeadlines, new Date());
+        mappedMessages.splice(0, mappedMessages.length, ...tombstoned);
       }
 
       // #8630 — l'échéance servie d'une réponse est la plus proche de la
@@ -822,15 +842,11 @@ export function registerMessagesListRoute(
       // back means the probe row exists and there IS more; trim it away.
       const isProbedRead = Boolean(before) || afterMode || searchMode;
       let cursorHasMore: boolean;
-      if (isProbedRead && messages.length > limit) {
-        cursorHasMore = true;
-        // Trim BOTH arrays: `messages` feeds the cursor meta below, but the
-        // client receives `mappedMessages` (built before this block) — only
-        // trimming `messages` shipped limit+1 rows to the client.
-        messages.splice(limit);
-        mappedMessages.splice(limit);
-      } else if (isProbedRead) {
-        cursorHasMore = false;
+      if (isProbedRead) {
+        // #22315 — la MESURE sur la lecture brute, et ce qui se SERT est la
+        // fenêtre demandée, jamais la sonde.
+        cursorHasMore = rawWindow.rawRowCount > limit;
+        keepOnlyWindowRows(rawWindow, messages, mappedMessages);
       } else if (isAroundMode) {
         // `around` construit sa fenêtre par `id: { in: … }` et saute le COUNT :
         // ni la sonde ni le total ne sont disponibles ici. Comportement
@@ -868,10 +884,11 @@ export function registerMessagesListRoute(
       // which the client already holds — there is no `before` continuation to
       // publish, and claiming one was the lie.
       const lastMessageId = messages.length > 0 ? String(messages[messages.length - 1].id) : null;
+      // #22315 — une page VIDÉE dit quand même par où continuer.
       const cursorPaginationMeta = {
         limit,
         hasMore: cursorHasMore,
-        nextCursor: afterMode ? null : lastMessageId
+        nextCursor: afterMode ? null : (isProbedRead ? rawWindow.windowLastId : lastMessageId)
       };
 
       // Format optimisé: data directement = Message[], meta pour userLanguage
@@ -886,7 +903,7 @@ export function registerMessagesListRoute(
         .map((m) => m.content as string)
         .filter(Boolean);
       const mentionedUsers = mentionContents.length > 0
-        ? await resolveMentionedUsers(prisma, mentionContents)
+        ? await resolveMentionedUsers(prisma, mentionContents, { validated: mappedMessages.flatMap((m: { validatedMentions?: string[] }) => m.validatedMentions ?? []) })
         : [];
 
       const responsePayload: {
@@ -898,7 +915,8 @@ export function registerMessagesListRoute(
         hasNewer?: boolean;
       } = {
         success: true,
-        data: mappedMessages,
+        // #23294 — un client `identity-ref-messages` reçoit les expéditeurs connus réduits, AVANT l'ETag de la fenêtre.
+        data: await servedPeopleForSurface(fastify, request, reply, 'messages', mappedMessages),
         cursorPagination: cursorPaginationMeta,
         meta: {
           userLanguage: userPreferredLanguage,
@@ -947,6 +965,10 @@ export function registerMessagesListRoute(
         }
       }
 
+      // T15 + #19049 — ETag + If-None-Match→304, validateur FORT sauf pour un client `live-receipts`
+      // (`messages-window-validator.ts`) ; il reflète le résultat filtré, tous modes de pagination compris.
+      const { conditional, validator } = revalidateMessageWindow(request, reply, responsePayload);
+
       timings.total = performance.now() - reqStart;
       const level = timings.total > 5000 ? 'warn' : 'info';
       logger[level](`⏱️ GET /conversations/${conversationId}/messages`, {
@@ -959,15 +981,13 @@ export function registerMessagesListRoute(
         offset,
         before: before || null,
         around: around || null,
-        timings: Object.fromEntries(Object.entries(timings).map(([k, v]) => [k, Math.round(v)]))
+        timings: Object.fromEntries(Object.entries(timings).map(([k, v]) => [k, Math.round(v)])),
+        // #19049 — la part de 304 parmi les revalidations, par régime de validateur.
+        conditional,
+        validator
       });
 
-      // T15 — ETag + If-None-Match→304: don't re-send an unchanged message
-      // page body. `sendWithETag` sets ETag + Cache-Control: private, no-cache
-      // and short-circuits with a body-less 304 on a match. The ETag reflects
-      // the filtered result, so it composes with the `after`/`before`/`around`
-      // delta-sync modes without special handling.
-      if (sendWithETag(request, reply, responsePayload)) return;
+      if (conditional === 'not-modified') return;
       reply.send(responsePayload);
 
     } catch (error) {

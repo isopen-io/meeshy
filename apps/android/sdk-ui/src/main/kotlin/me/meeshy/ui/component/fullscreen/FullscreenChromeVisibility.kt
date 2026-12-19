@@ -1,8 +1,6 @@
 package me.meeshy.ui.component.fullscreen
 
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
@@ -27,6 +25,9 @@ import androidx.compose.ui.semantics.semantics
 import kotlinx.coroutines.delay
 import me.meeshy.sdk.model.fullscreen.FullscreenChromeState
 import me.meeshy.ui.R
+import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.theme.MeeshyMotion
+import me.meeshy.ui.theme.MeeshyMotionToken
 
 /**
  * Vrai tant que le chrome peut recevoir un toucher. [FullscreenChromeVisibility] le passe à faux
@@ -35,8 +36,6 @@ import me.meeshy.ui.R
  */
 public val LocalFullscreenChromeInteractive: ProvidableCompositionLocal<Boolean> =
     staticCompositionLocalOf { true }
-
-private const val CHROME_FADE_MILLIS: Int = 200
 
 /**
  * **Le chrome qui s'efface ne se touche plus ni ne se lit plus.** Il part en fondu, donc il reste
@@ -59,7 +58,7 @@ public fun FullscreenChromeVisibility(
 ) {
     val chromeAlpha by animateFloatAsState(
         targetValue = if (visible) 1f else 0f,
-        animationSpec = tween(durationMillis = CHROME_FADE_MILLIS, easing = FastOutSlowInEasing),
+        animationSpec = MeeshyMotion.spec(MeeshyMotionToken.Rise, reduce = LocalReduceMotion.current),
         label = "fullscreenChromeAlpha",
     )
     Box(modifier) {

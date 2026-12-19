@@ -58,6 +58,8 @@ import me.meeshy.sdk.model.composer.capture.CaptureSessionState
 import me.meeshy.sdk.model.composer.capture.CaptureStage
 import me.meeshy.sdk.model.composer.capture.CaptureZoom
 import me.meeshy.sdk.model.composer.capture.ShutterGesture
+import me.meeshy.sdk.model.media.CaptureLimitLaw
+import me.meeshy.sdk.model.media.CaptureLimitTick
 import me.meeshy.sdk.model.media.MediaPermissionState
 import me.meeshy.ui.R
 import me.meeshy.ui.accessibility.LocalReduceMotion
@@ -76,6 +78,8 @@ import me.meeshy.ui.icons.MeeshyIcons
  * ré-encodage). Un accès caméra refusé monte le panneau qui explique et ouvre les Réglages, la croix restant.
  * [hold] : ouvert en TENANT la scène vide (#13849), le doigt qui tient encore filme dès que la caméra est liée — relâché,
  * la prise se clôt ; glissé jusqu'au cadenas, elle continue sans lui (iOS `beginHold` / `endHold`).
+ * [maxVideoSec] plafonne la vidéo filmée, segments compris (#21184) : compte à rebours et vibration dix secondes avant,
+ * arrêt seul au plafond, la prise restant à valider ; `null` filme sans plafond.
  */
 @Composable
 public fun CaptureViewfinder(
@@ -85,6 +89,7 @@ public fun CaptureViewfinder(
     allowsPhoto: Boolean = true,
     allowsVideo: Boolean = true,
     hold: SceneHoldRelay? = null,
+    maxVideoSec: Double? = null,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -92,7 +97,7 @@ public fun CaptureViewfinder(
     val haptics = rememberMeeshyHaptics()
     val permissions = rememberPermissionFlow()
     val reduceMotion = LocalReduceMotion.current
-    var state by remember { mutableStateOf(CaptureSessionState(armedAtMs = SystemClock.elapsedRealtime(), allowsPhoto = allowsPhoto, allowsVideo = allowsVideo)) }
+    var state by remember { mutableStateOf(CaptureSessionState(armedAtMs = SystemClock.elapsedRealtime(), allowsPhoto = allowsPhoto, allowsVideo = allowsVideo, maxVideoSec = maxVideoSec)) }
     var granted by remember { mutableStateOf<Boolean?>(null) }
     var lensMin by remember { mutableStateOf(1f) }
     var lensMax by remember { mutableStateOf(1f) }
@@ -228,8 +233,16 @@ public fun CaptureViewfinder(
     LaunchedEffect(state.stage == CaptureStage.RECORDING) {
         if (state.stage != CaptureStage.RECORDING) return@LaunchedEffect
         val started = SystemClock.elapsedRealtime()
+        var before = CaptureSegmentsClock.elapsed(state, 0.0)
         while (true) {
             live.doubleValue = (SystemClock.elapsedRealtime() - started) / 1000.0
+            val now = CaptureSegmentsClock.elapsed(state, live.doubleValue)
+            when (CaptureLimitLaw.onTick(before, now, state.maxVideoSec)) {
+                CaptureLimitTick.COUNTDOWN_ENTERED -> haptics.warning()
+                CaptureLimitTick.LIMIT_REACHED -> { dispatch(CaptureEvent.LimitReached); return@LaunchedEffect }
+                CaptureLimitTick.NONE -> Unit
+            }
+            before = now
             delay(250)
         }
     }

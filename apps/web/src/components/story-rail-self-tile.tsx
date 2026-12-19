@@ -1,7 +1,7 @@
 import { Avatar } from '@/components/avatar';
 import { ringDecorSpill } from '@/components/avatar-ring';
 import { Glyph } from '@/components/glyph';
-import { MIN_TOUCH_TARGET, railCellWidth, railRingBox, railStroke } from '@/components/rail-tile';
+import { MIN_TOUCH_TARGET, railCellWidth, railMoodBadge, railRingBox, railStroke } from '@/components/rail-tile';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { initialsOf } from '@/lib/view/conversation';
@@ -15,13 +15,15 @@ import { useMyRing } from '@/lib/profile-decor/my-ring';
  * l'auteur pour créer une nouvelle story et (bulle pensant) en bas droite pour
  * créer un mood ou afficher le smiley animé du mood en cours comme sous iOS ».
  *
- * Géographie reprise TRAIT POUR TRAIT de `LentilleRailSelfEntryView`
- * (`apps/ios/.../Lens/Chrome/StoriesVivantsRail.swift`) :
- * `ZStack(alignment: .bottomTrailing)` porte la pastille d'humeur,
- * `.overlay(alignment: .topLeading)` porte le badge de création, et ce sont
- * DEUX `Button(.plain)` distincts. Le commentaire d'iOS tranche l'ambiguïté
- * qu'un lecteur pourrait avoir : « le badge bas-droit reste le MOOD (💭 /
- * emoji), jamais un second plus ambigu ».
+ * Géographie reprise TRAIT POUR TRAIT de `MyStoryButton`
+ * (`apps/ios/Meeshy/Features/Stories/Views/StoryTrayView.swift`, qui a
+ * remplacé `LentilleRailSelfEntryView` quand la liste a adopté le rail du
+ * fil, #11033) : `.overlay(alignment: .bottomTrailing)` porte la pastille
+ * d'humeur, `.overlay(alignment: .topLeading)` porte le badge de création, et
+ * ce sont DEUX boutons distincts de l'avatar, dont le tap suit
+ * `StoryTrayActionResolver.avatarTap(hasMyStory:hasAnyStory:)`. Le badge
+ * bas-droit reste le MOOD (💭 / emoji), jamais un second plus. Miroir
+ * Android : `StoryRingCell.kt` (le « + » et le badge d'humeur du compte).
  *
  * ## TROIS CONTRÔLES, TROIS ARBRES — jamais l'un DANS l'autre
  *
@@ -63,12 +65,10 @@ import { useMyRing } from '@/lib/profile-decor/my-ring';
 export const MOOD_BADGE_PLACEHOLDER = '\u{1F4AD}';
 
 /**
- * Le diamètre des deux pastilles, DÉRIVÉ de l'anneau — jamais une cote neuve.
- * iOS le dérive de la même façon (`ringWidth * 2 + emojiSize`) et sa garde R15
- * interdit d'en inventer une : une pastille qui ne suit pas l'anneau se
- * décolle du visage dès qu'une cote bouge.
+ * Le diamètre des deux pastilles : celui que la LOI DES ORNEMENTS donne à l'humeur d'un avatar de cette taille
+ * (`railMoodBadge`, #22621) — jamais une cote propre au rail. Le (+) est son jumeau.
  */
-export const selfBadgeDiameter = (size: number): number => Math.max(20, Math.round(size * 0.28));
+export const selfBadgeDiameter = (size: number): number => railMoodBadge(size).side;
 
 /**
  * La respiration du glyphe d'humeur, trame de `MeeshyMoodBadge`
@@ -100,7 +100,8 @@ export function StoryRailSelfTile({ entry, size, language }: SelfTileProps) {
   const anneau = railRingBox(size);
   const cellule = railCellWidth(size, true);
   const trait = railStroke(size, entry.hasActiveStory);
-  const badge = selfBadgeDiameter(size);
+  const humeur = railMoodBadge(size);
+  const badge = humeur.side;
   const hit = Math.max(0, (MIN_TOUCH_TARGET - badge) / 2);
   const emoji = entry.moodEmoji;
   /* MON CADRE ILLUSTRÉ À SA TAILLE (#15157) : la tuile réserve ce que son film demande — sur les
@@ -209,7 +210,7 @@ export function StoryRailSelfTile({ entry, size, language }: SelfTileProps) {
                `StoryTrayActionResolver.avatarAccessibilityLabel`) : le lien
                ouvre une GESTION, « Votre story » annonçait un contenu. */
             aria-label={translate(language, 'storiesMine.manage')}
-            className="rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2"
+            className="btn-press rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2"
             style={{ outlineColor: 'var(--color-ios-brand)' }}
           >
             {pastille}
@@ -219,7 +220,7 @@ export function StoryRailSelfTile({ entry, size, language }: SelfTileProps) {
             to="storyCompose"
             data-story-self-create
             aria-label={translate(language, 'stories.create')}
-            className="rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2"
+            className="btn-press rounded-chip focus-visible:outline-2 focus-visible:outline-offset-2"
             style={{ outlineColor: 'var(--color-ios-brand)' }}
           >
             {pastille}
@@ -233,7 +234,7 @@ export function StoryRailSelfTile({ entry, size, language }: SelfTileProps) {
           to="storyCompose"
           data-self-create
           aria-label={translate(language, 'stories.self.addStory')}
-          className="absolute top-0 start-0 grid place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2"
+          className="btn-press absolute top-0 start-0 grid place-items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2"
           style={badgeTarget}
         >
           <span
@@ -244,10 +245,10 @@ export function StoryRailSelfTile({ entry, size, language }: SelfTileProps) {
               ...disque,
               color: 'var(--color-ios-on-brand)',
               background: 'var(--color-ios-brand)',
-              boxShadow: '0 0 0 1.5px var(--color-ios-surface)',
+              boxShadow: `0 0 0 ${humeur.rim}px var(--color-ios-surface)`,
             }}
           >
-            <Glyph name="plus" size={Math.max(10, Math.round(badge * 0.5))} />
+            <Glyph name="plus" size={humeur.glyph} />
           </span>
         </Link>
 
@@ -263,7 +264,7 @@ export function StoryRailSelfTile({ entry, size, language }: SelfTileProps) {
               ? translate(language, 'stories.self.mood.add')
               : translate(language, 'stories.self.mood.change', { emoji })
           }
-          className="absolute bottom-0 end-0 grid place-items-center rounded-full leading-none focus-visible:outline-2 focus-visible:outline-offset-2"
+          className="btn-press absolute bottom-0 end-0 grid place-items-center rounded-full leading-none focus-visible:outline-2 focus-visible:outline-offset-2"
           style={badgeTarget}
         >
           <span
@@ -274,8 +275,8 @@ export function StoryRailSelfTile({ entry, size, language }: SelfTileProps) {
             style={{
               ...disque,
               background: 'var(--color-ios-surface)',
-              boxShadow: '0 0 0 1.5px var(--color-ios-surface)',
-              fontSize: Math.max(10, Math.round(badge * 0.65)),
+              boxShadow: `0 0 0 ${humeur.rim}px var(--color-ios-surface)`,
+              fontSize: humeur.glyph,
             }}
           >
             {emoji ?? MOOD_BADGE_PLACEHOLDER}

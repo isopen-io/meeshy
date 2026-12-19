@@ -20,6 +20,7 @@ import numpy as np
 
 # Add src to path
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))
+from service_token import service_client  # noqa: E402
 
 # Configuration du logging
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
@@ -27,7 +28,6 @@ logger = logging.getLogger(__name__)
 
 # Import with fallbacks
 try:
-    from fastapi.testclient import TestClient
     from fastapi import FastAPI
     from api.audio_api import create_audio_router
     FASTAPI_AVAILABLE = True
@@ -250,7 +250,7 @@ def test_client(
 
     app.include_router(router)
 
-    return TestClient(app)
+    return service_client(app)
 
 
 # ═══════════════════════════════════════════════════════════════
@@ -418,20 +418,11 @@ async def test_audio_stats_endpoint(test_client):
     if not FASTAPI_AVAILABLE:
         pytest.skip("FastAPI not available")
 
-    # Note: The /audio/{filename} pattern may catch /audio/stats
-    # The actual stats endpoint may be at a different path or require route reordering
-    # For now, we test that a file-not-found is returned for "stats" as filename
     response = test_client.get("/v1/audio/stats")
 
-    # Accept either 200 (stats endpoint works) or 404 (caught by file route)
-    if response.status_code == 200:
-        data = response.json()
-        assert "transcription" in data or "service" in data
-        logger.info(f"Stats response: {data}")
-    else:
-        # Route ordering issue - /audio/{filename} catches stats
-        logger.info(f"Stats endpoint returned {response.status_code} - route ordering may need adjustment")
-        assert response.status_code in [200, 404]
+    assert response.status_code == 200
+    data = response.json()
+    assert set(data) == {"transcription", "voice_clone", "tts", "pipeline"}
 
 
 @pytest.mark.asyncio
@@ -490,7 +481,7 @@ async def test_transcription_service_unavailable(temp_dir):
         audio_pipeline=None
     )
     app.include_router(router)
-    client = TestClient(app)
+    client = service_client(app)
 
     wav_bytes = create_minimal_wav_bytes()
 

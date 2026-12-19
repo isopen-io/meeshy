@@ -3,7 +3,9 @@ import { useMemo } from 'react';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import type { Message } from '@/lib/api/types';
 
-import { quotedPreviewOf } from './quoted-preview';
+import { quotedAudioOf, type QuotedAudio } from './quoted-audio';
+import { quotedPreviewOf, type QuotedMedia, type QuotedMediaKind } from './quoted-preview';
+import { useViewer } from './use-viewer';
 
 /**
  * LA CITATION PRÉ-ADRESSÉE DU COMPOSEUR — ce que `thread.tsx` transmet à
@@ -17,6 +19,28 @@ export type ReplyToPreview = {
   readonly language?: string;
   /** Les AUTRES pièces du message cité en entier (#9911) — la bande les dit « +N ». */
   readonly more?: number;
+  /**
+   * LE MÉDIA CITÉ (#18392, miroir `composerReplyAttachmentPreview` iOS) — son
+   * genre (le glyphe devant le nom) et sa vignette (la case sous le libellé).
+   * OMIS pour un message protégé : son placeholder porte déjà son icône, et
+   * aucune vignette ne sort du site unique pour lui.
+   */
+  readonly media?: ReplyBandMedia;
+  readonly open?: ReplyBandOpen;
+};
+
+export type ReplyBandOpen = {
+  readonly quote: Message;
+  readonly media: QuotedMedia & { readonly openable: NonNullable<QuotedMedia['openable']> };
+  readonly audio: QuotedAudio | null;
+  readonly languages: readonly string[];
+};
+
+export type ReplyBandMedia = {
+  readonly kind: QuotedMediaKind;
+  readonly thumbnailSrc: string | null;
+  readonly placeholderSrc: string | null;
+  readonly timebased: boolean;
 };
 
 /**
@@ -45,6 +69,7 @@ export function useReplyToPreview(params: {
      sans être en dépendance survivrait à son propre changement. C'est une
      primitive — l'identité du memo reste stable d'un rendu à l'autre. */
   const interfaceLanguage = currentInterfaceLanguage();
+  const viewerId = useViewer().id;
   return useMemo(() => {
     if (message === undefined) return undefined;
     /* LE SITE UNIQUE (#7556) — `quotedPreviewOf` (`quoted-preview.ts`), la
@@ -53,7 +78,7 @@ export function useReplyToPreview(params: {
        dans la MÊME langue, et un média SANS légende doit s'y nommer par son
        genre plutôt que de laisser la bande vide. Deux descentes parallèles
        sont exactement le défaut que le cycle 128 a fermé. */
-    const preview = quotedPreviewOf({ quoted: message, readerLanguages, interfaceLanguage });
+    const preview = quotedPreviewOf({ quoted: message, readerLanguages, interfaceLanguage, viewerId });
     return {
       author: message.sender?.displayName ?? message.senderId,
       excerpt: preview.text,
@@ -62,6 +87,26 @@ export function useReplyToPreview(params: {
          (`lang`), comme `bubble.tsx` et `focal-row.tsx`. */
       ...(preview.language === '' ? {} : { language: preview.language }),
       ...(preview.media !== null && preview.media.more > 0 ? { more: preview.media.more } : {}),
+      ...(preview.media === null || preview.isProtected
+        ? {}
+        : {
+            media: {
+              kind: preview.media.kind,
+              thumbnailSrc: preview.media.thumbnailSrc,
+              placeholderSrc: preview.media.placeholderSrc,
+              timebased: preview.media.timebased,
+            },
+          }),
+      ...(preview.media === null || preview.isProtected || preview.media.openable === null
+        ? {}
+        : {
+            open: {
+              quote: message,
+              media: { ...preview.media, openable: preview.media.openable },
+              audio: preview.media.kind === 'audio' ? quotedAudioOf({ quoted: message, readerLanguages, now: new Date() }) : null,
+              languages: readerLanguages,
+            },
+          }),
     };
-  }, [message, readerLanguages, interfaceLanguage]);
+  }, [message, readerLanguages, interfaceLanguage, viewerId]);
 }

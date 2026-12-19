@@ -4,15 +4,18 @@
  * anonymous vs registered user paths, and cache invalidation.
  */
 
-jest.mock('@meeshy/shared/types/socketio-events', () => ({
-  SERVER_EVENTS: {
-    TYPING_START: 'typing:start',
-    TYPING_STOP: 'typing:stop',
-  },
-  ROOMS: {
-    conversation: (id: string) => `conversation:${id}`,
-  },
-}));
+// #21081 — AUCUN double de `@meeshy/shared/types/socketio-events`, et c'est la
+// règle du dépôt pour un module qui n'expose que des CONSTANTES PURES
+// (`services/gateway/CLAUDE.md` : « la bonne réponse n'est même pas
+// `jest.requireActual` : c'est pas de double du tout »).
+//
+// Il y en avait un, PARTIEL : il déclarait `ROOMS.conversation` et pas
+// `ROOMS.user`. Tant que la production n'adressait les exclusions que par
+// `socket.id`, la perte ne se voyait pas ; le jour où l'audience a eu besoin de
+// la room PERSONNELLE, `ROOMS.user` a valu `undefined` et la suite ENTIÈRE a
+// cessé de se charger. Quatrième exemplaire du même patron dans ce paquet
+// (cycles 86, 91, 93, 104) : un double partiel ne se signale qu'au moment où le
+// module grandit, donc jamais avant.
 
 jest.mock('../../../utils/logger-enhanced', () => ({
   enhancedLogger: {
@@ -31,6 +34,7 @@ jest.mock('../../../validation/socket-event-schemas', () => ({
 import { StatusHandler } from '../../../socketio/handlers/StatusHandler';
 import { validateSocketEvent } from '../../../middleware/validation';
 import type { StatusHandlerDependencies } from '../../../socketio/handlers/StatusHandler';
+import { TypingIdentityCache } from '../../../socketio/handlers/typingIdentityCache';
 
 const mockedValidate = validateSocketEvent as jest.Mock;
 
@@ -42,7 +46,9 @@ const SOCKET_ID = 'socket-abc';
 
 function makeSocket() {
   const to = jest.fn(() => ({ emit: jest.fn() }));
-  return { id: SOCKET_ID, to };
+  // #24541 — la garde de `_startInOrder` est fail-closed sur la DÉCLARATION de
+  // la socket : un harnais qui omet `connected` voit chaque démarrage refusé.
+  return { id: SOCKET_ID, connected: true, to };
 }
 
 function makePrisma(overrides: Partial<{
@@ -125,6 +131,19 @@ function makeSocketToUser() {
   return map;
 }
 
+/**
+ * L'`io` de l'audience de frappe (#21081) : une room occupée par les clés
+ * passées, chacune dans sa room personnelle — c'est là que l'audience lit
+ * l'identité d'un occupant.
+ */
+function makeRoomIo(occupantKeys: readonly string[]) {
+  const sockets = occupantKeys.map((key) => ({
+    id: `socket-of-${key}`,
+    rooms: new Set([`socket-of-${key}`, `user:${key}`]),
+  }));
+  return { in: () => ({ fetchSockets: async () => sockets }) } as any;
+}
+
 function makeDeps(overrides: Partial<{
   prisma: ReturnType<typeof makePrisma>;
   statusService: ReturnType<typeof makeStatusService>;
@@ -132,11 +151,16 @@ function makeDeps(overrides: Partial<{
   connectedUsers: Map<string, unknown>;
   socketToUser: Map<string, string>;
 }> = {}): StatusHandlerDependencies {
+  const connectedUsers = (overrides.connectedUsers ?? makeConnectedUsers()) as any;
   return {
+    // #21081 — UN nœud, et tout connecté occupe la room : la topologie que ces
+    // témoins supposaient implicitement avant que l'audience ne cesse de se
+    // lire dans les cartes de processus.
+    io: makeRoomIo([...connectedUsers.keys()]),
     prisma: (overrides.prisma ?? makePrisma()) as any,
     statusService: overrides.statusService ?? makeStatusService(),
     privacyPreferencesService: overrides.privacyService ?? makePrivacyService(),
-    connectedUsers: (overrides.connectedUsers ?? makeConnectedUsers()) as any,
+    connectedUsers,
     socketToUser: overrides.socketToUser ?? makeSocketToUser(),
   };
 }
@@ -413,32 +437,31 @@ describe('StatusHandler', () => {
       expect(deps.prisma.user.findUnique).toHaveBeenCalledTimes(2);
     });
 
-    it('periodic sweep evicts expired identity entries from the cache map', async () => {
-      const deps = makeDeps();
-      const handler = new StatusHandler(deps);
-      await handler.handleTypingStart(makeSocket() as any, TYPING_PAYLOAD);
-      const cache = (handler as any).identityCache as Map<string, unknown>;
-      expect(cache.size).toBe(1);
-      // Past the 60s identity TTL AND at least one 30s cleanup-timer tick.
-      jest.advanceTimersByTime(60_000 + 30_000);
-      expect(cache.size).toBe(0);
-      handler.destroy();
-    });
+    /**
+     * #24542 — LA MINUTERIE DE MÉNAGE BALAIE BIEN LE CACHE D'IDENTITÉ.
+     *
+     * C'est la seule moitié de ce cache qui appartienne au HANDLER, et elle
+     * n'appartient qu'à lui : la minuterie est restée ici parce qu'elle sert
+     * AUSSI l'étranglement de l'annonce (#23991). La borne FIFO, le terme et
+     * les deux espaces de noms sont prouvés chez l'unité
+     * (`socketio/handlers/__tests__/typingIdentityCache-24542.test.ts`), par sa
+     * porte et non par un cast vers une `Map` privée.
+     *
+     * Le témoin passe par la couture `identityCache` des dépendances, et pas
+     * par un champ privé, pour une raison mesurée : `BoundedTtlCache.set`
+     * balaie déjà les périmées quand il insère à capacité, et `get` périme à la
+     * lecture — donc AUCUNE réponse servie ne distingue une minuterie branchée
+     * d'une minuterie débranchée. Ce que le balayage rend est de la mémoire ;
+     * c'est donc l'APPEL qu'on observe.
+     */
+    it('la minuterie de ménage balaie le cache d’identité, pas seulement l’étranglement', async () => {
+      const identityCache = new TypingIdentityCache(makeDeps().prisma as any);
+      const evictExpired = jest.spyOn(identityCache, 'evictExpired');
+      const handler = new StatusHandler({ ...makeDeps(), identityCache });
 
-    it('bounds the identity cache with FIFO eviction of the oldest entry at capacity', async () => {
-      const deps = makeDeps();
-      const handler = new StatusHandler(deps);
-      const cache = (handler as any).identityCache as Map<string, { expiresAt: number }>;
-      const notExpired = Date.now() + 60_000;
-      for (let i = 0; i < 5_000; i++) {
-        cache.set(`user:filler-${i}`, { username: 'x', displayName: 'x', expiresAt: notExpired } as any);
-      }
-      expect(cache.size).toBe(5_000);
-      await handler.handleTypingStart(makeSocket() as any, TYPING_PAYLOAD);
-      // Capacity held: oldest fresh entry evicted, new identity inserted.
-      expect(cache.size).toBe(5_000);
-      expect(cache.has('user:filler-0')).toBe(false);
-      expect(cache.has(`user:${USER_ID}`)).toBe(true);
+      jest.advanceTimersByTime(30_000);
+
+      expect(evictExpired).toHaveBeenCalled();
       handler.destroy();
     });
   });

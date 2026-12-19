@@ -8,6 +8,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.ResponseBody.Companion.toResponseBody
 import okhttp3.logging.HttpLoggingInterceptor
+import me.meeshy.sdk.net.SensitiveBodyLoggingGuard.Companion.redactSecretHeaders
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -41,12 +42,14 @@ class SensitiveBodyLoggingGuardTest {
     private fun chain(
         path: String,
         jeton: String? = null,
+        enTetes: Map<String, String> = emptyMap(),
         corps: okhttp3.RequestBody = """{"password":"$motDePasse"}""".toRequestBody("application/json".toMediaType()),
     ): Interceptor.Chain {
         val builder = Request.Builder()
             .url("https://gate.meeshy.me/api/v1$path")
             .post(corps)
         if (jeton != null) builder.header("Authorization", "Bearer $jeton")
+        enTetes.forEach { (nom, valeur) -> builder.header(nom, valeur) }
         val request = builder.build()
         val response = Response.Builder()
             .request(request)
@@ -80,18 +83,15 @@ class SensitiveBodyLoggingGuardTest {
         return SensitiveBodyLoggingGuard(
             full = HttpLoggingInterceptor(recueil).apply {
                 level = HttpLoggingInterceptor.Level.BODY
-                redactHeader("Authorization")
-                redactHeader("Cookie")
+                redactSecretHeaders()
             },
             sensitive = HttpLoggingInterceptor(recueil).apply {
                 level = HttpLoggingInterceptor.Level.BASIC
-                redactHeader("Authorization")
-                redactHeader("Cookie")
+                redactSecretHeaders()
             },
             bulk = HttpLoggingInterceptor(recueil).apply {
                 level = HttpLoggingInterceptor.Level.HEADERS
-                redactHeader("Authorization")
-                redactHeader("Cookie")
+                redactSecretHeaders()
             },
         )
     }
@@ -141,6 +141,23 @@ class SensitiveBodyLoggingGuardTest {
         assertTrue(
             "le jeton Authorization a fuite : ${lignes.joinToString(" | ")}",
             lignes.none { it.contains(jeton) },
+        )
+    }
+
+    /**
+     * (audit #23850) La session du coffre My Kernel voyage dans `X-Kernel-Session`.
+     * Elle ne doit paraitre dans aucun journal, meme si demain une route du
+     * coffre sortait de `SENSITIVE_SEGMENTS` et passait au niveau BODY.
+     */
+    @Test
+    fun `l'en-tete X-Kernel-Session ne fuit jamais, meme sur une route ordinaire`() {
+        val session = "kernel-session-jamais-vue"
+        val lignes = mutableListOf<String>()
+        gardeQuiEcritDans(lignes).intercept(chain("/conversations", enTetes = mapOf("X-Kernel-Session" to session)))
+
+        assertTrue(
+            "la session du coffre a fuite : ${lignes.joinToString(" | ")}",
+            lignes.none { it.contains(session) },
         )
     }
 
@@ -260,6 +277,34 @@ class SensitiveBodyLoggingGuardTest {
             assertTrue(
                 "$route a journalise son corps : ${lignes.joinToString(" | ")}",
                 lignes.none { it.contains(motDePasse) },
+            )
+        }
+    }
+
+    /**
+     * Le coffre My Kernel : ses corps portent les messages OPAQUE, les clés enveloppées et, en
+     * réponse, le jeton de session du coffre ; l'en-tête `X-Kernel-Session` porte ce même jeton.
+     * Les routes sont NOMMÉES telles qu'elles partent, identifiants compris.
+     */
+    @Test
+    fun `le coffre My Kernel ne journalise ni ses corps ni son jeton de session`() {
+        val jetonDuCoffre = "kernel-session-ne-doit-jamais-paraitre"
+        listOf(
+            "/me/kernel",
+            "/me/kernel/unlock/start",
+            "/me/kernel/unlock/finish",
+            "/me/kernel/setup/finish",
+            "/me/kernel/code/finish",
+            "/me/kernel/items",
+            "/me/kernel/items/68b0000000000000000000cc/commit",
+        ).forEach { route ->
+            val lignes = mutableListOf<String>()
+            gardeQuiEcritDans(lignes).intercept(chain(route, enTetes = mapOf("X-Kernel-Session" to jetonDuCoffre)))
+
+            assertTrue("$route n'a rien journalise — le garde ne s'est pas execute", lignes.isNotEmpty())
+            assertTrue(
+                "$route a journalise un secret du coffre : ${lignes.joinToString(" | ")}",
+                lignes.none { it.contains(motDePasse) || it.contains(jetonDuCoffre) },
             )
         }
     }

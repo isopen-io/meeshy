@@ -109,6 +109,18 @@ public struct NotificationMetadata: Codable, Sendable, Equatable {
     /// Le motif du retrait, que l'auteur doit lire.
     public let reason: String?
 
+    // MARK: - Un Sang s'approche (#20540)
+    /// L'autre Sang, celui dont la carte s'ouvre au toucher.
+    public let userId: String?
+    /// Le PALIER de l'alerte (100, 250, 500, 1000, 2500 ou 5000 m), jamais la distance mesurée.
+    public let distanceMeters: Int?
+
+    // MARK: - « Tu as la charge ? » (`device_battery_ask`)
+    /// La demande à laquelle répondre — la cible du toucher de la ligne. `userId` est le demandeur, `level` son niveau.
+    public let askId: String?
+    /// Le demandeur était-il en charge quand il a demandé (avec `level`).
+    public let charging: Bool?
+
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         messagePreview = try container.decodeIfPresent(String.self, forKey: .messagePreview)
@@ -162,6 +174,13 @@ public struct NotificationMetadata: Codable, Sendable, Equatable {
         completed = try container.decodeIfPresent(Bool.self, forKey: .completed)
         contentId = try container.decodeIfPresent(String.self, forKey: .contentId)
         reason = try container.decodeIfPresent(String.self, forKey: .reason)
+        userId = try container.decodeIfPresent(String.self, forKey: .userId)
+        distanceMeters = (try? container.decodeIfPresent(Int.self, forKey: .distanceMeters))
+            ?? (try? container.decodeIfPresent(Double.self, forKey: .distanceMeters)).map { Int($0) }
+        askId = ((try? container.decodeIfPresent(String.self, forKey: .askId)) ?? nil)
+            .flatMap { $0.isEmpty ? nil : $0 }
+        charging = ((try? container.decodeIfPresent(Bool.self, forKey: .charging)) ?? nil)
+            ?? ((try? container.decodeIfPresent(String.self, forKey: .charging)) ?? nil).map { $0.lowercased() == "true" }
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -173,5 +192,7 @@ public struct NotificationMetadata: Codable, Sendable, Equatable {
         case achievementKey, axisKey, threshold, level, tierRank, value
         case route, gameSection, duoId, weekKey, league, outcome, cup, season, step, completed
         case contentId, reason
+        case userId, distanceMeters
+        case askId, charging
     }
 }

@@ -5,7 +5,6 @@
 
 import { PrismaClient } from '@meeshy/shared/prisma/client';
 import { logger } from '../utils/logger';
-import { buildDeletionPageUrl } from '../utils/email-secret-link';
 import { AttachmentService } from './attachments';
 import { EmailService } from './EmailService';
 import { recomputeConversationLastMessageAt } from './messaging/messageRemovalEffects';
@@ -16,14 +15,15 @@ import type { PostMediaByteRemover } from './posts/reclaimPostMediaBytes';
 import { conversationMessageStatsService } from './ConversationMessageStatsService';
 import type { SessionRevoker } from './admin/user-management.service';
 import { purgeAccountIsolatedData, anonymizeUserIdentity } from './AccountPurgeService';
+import { sendDueAccountDeletionReminders } from './accountDeletionReminders';
+import { preparePurgedIdentityAnnounce } from './accountPurgeIdentityAnnounce';
+import { endSharedLocationAfter } from './sharedLocation/sharedLocationDeps';
+import { accountExitDepsOf, withAccountExit } from './relations/accountExitLive';
 import { purgeMediaOfDeletedAccount } from './purgeDeletedAccountMedia';
+import { runDailySoundFilePurge } from './posts/soundPurge';
 import { deactivateCommunityMembershipsOfDeletedAccount } from './deactivateDeletedAccountCommunityMemberships';
+import { communityMemberAnnouncerOverIO } from './community-member-broadcast';
 import { cleanupExpiredData as sweepExpiredData, type ShareLinkRevocationLive } from './cleanupExpiredData';
-import {
-  RECIPIENT_LANG_SELECT,
-  recipientDateLocale,
-  recipientLanguage,
-} from '../utils/recipient-language';
 import { guardedInterval } from '../utils/guarded-timer';
 import { cutTogetherWhere } from './together/togetherDeps';
 
@@ -430,7 +430,6 @@ export class MaintenanceService {
       logger.info('🧹 [DAILY CLEANUP] Démarrage du nettoyage journalier...');
 
       try {
-        // Nettoyer les attachments orphelins
         await this.cleanupOrphanedAttachments();
 
         // ... et son JUMEAU côté publication. Les deux tables portent la même
@@ -438,13 +437,14 @@ export class MaintenanceService {
         // seule des deux était moissonnée.
         await this.cleanupOrphanedPostMedia();
 
-        // Nettoyer les messages vides sans contenu ni attachement
         await this.cleanupEmptyMessages();
 
-        // Nettoyer les sessions et données expirées
         await this.cleanupExpiredData();
 
-        // Traiter les demandes de suppression de compte
+        // #9854 — fichier d'un son retiré sans plus aucun usage. Coupé tant que
+        // `SOUND_FILE_PURGE_ENABLED` n'est pas levé (staging d'abord).
+        await runDailySoundFilePurge(this.prisma, logger);
+
         await this.processAccountDeletionRequests();
 
         this.lastDailyCleanup = now;
@@ -471,6 +471,21 @@ export class MaintenanceService {
       // Trouver tous les attachments qui :
       // 1. Ne sont pas liés à un message (messageId null)
       // 2. Ont été créés il y a plus de 24 heures
+      //
+      // #19801 — CE QUE CETTE CLAUSE APPARIE, ET CE QU'ELLE N'APPARIE PAS.
+      // `{ messageId: null }` est une ÉGALITÉ sous MongoDB : elle exige la clé
+      // PRÉSENTE et nulle. Elle repose donc entièrement sur la discipline
+      // d'ÉCRITURE des créateurs, qui posent tous la clé — `UploadProcessor`
+      // (`messageId: messageId || null`) et `tus-handler` (branche MESSAGE,
+      // depuis #19801). Un futur créateur qui l'omettrait redeviendrait
+      // invisible ici, SANS erreur : ce balayage rendrait une liste vide et
+      // journaliserait qu'il n'a rien trouvé.
+      //
+      // Elle n'apparie pas l'ARRIÉRÉ laissé par `tus-handler` avant #19801 (clé
+      // absente), et c'est VOULU : `...unsetOrNull('messageId')` le ramasserait
+      // d'un coup, c'est-à-dire purgerait une population que personne n'a
+      // mesurée — ce que la directive porteur du 2026-10-03 interdit sans feu
+      // vert. Le sort de cet arriéré est une décision séparée (#19801).
       const orphanedAttachments = await this.prisma.messageAttachment.findMany({
         where: {
           messageId: null,
@@ -752,7 +767,11 @@ export class MaintenanceService {
    * action que l'utilisateur doit encore déclencher lui-même.
    */
   private purgeIsolatedDataOfExpiredAccount(userId: string): Promise<void> {
-    return this.bestEffortDeletionStep(userId, 'Isolated-data purge', () => purgeAccountIsolatedData(this.prisma, userId, { shareLinkLive: this.shareLinkRevocationLive }));
+    return this.bestEffortDeletionStep(userId, 'Isolated-data purge', () => purgeAccountIsolatedData(this.prisma, userId, {
+      shareLinkLive: this.shareLinkRevocationLive,
+      endSharedLocation: (id) =>
+        endSharedLocationAfter({ prisma: this.prisma, io: this.shareLinkRevocationLive?.resolveIO?.() ?? undefined, report: (error) => logger.warn(`[DELETION] shared location not ended user=${id}`, error) }, id, { forget: true }),
+    }));
   }
 
   /**
@@ -789,15 +808,38 @@ export class MaintenanceService {
   }
 
   /**
+   * L'identité anonymisée atteint les listes déjà en cache des autres (#23314).
+   * Appelée AVANT `purgeIsolatedDataOfExpiredAccount`, qui efface `UserRelation`
+   * et `FriendRequest` : l'audience ne serait plus calculable après lui.
+   *
+   * **Elle ne lève JAMAIS, et c'est sa seule obligation ici.** Les quatre étapes
+   * qui la suivent sont la purge elle-même — ce que `privacy.json` promet —, et
+   * un accroc sur ce canal LATÉRAL ne doit pas les faire sauter. Sans
+   * Socket.IO, elle ne lit rien et rend une annonce muette.
+   */
+  private async prepareAnonymizedIdentityAnnounce(userId: string): Promise<() => Promise<void>> {
+    const report = (error: unknown) => logger.warn(`⚠️ [DELETION] Anonymized identity not announced for user=${userId}:`, error);
+    try {
+      return await preparePurgedIdentityAnnounce({ io: this.shareLinkRevocationLive?.resolveIO?.() ?? undefined, prisma: this.prisma, report }, userId);
+    } catch (error) {
+      report(error);
+      return async () => undefined;
+    }
+  }
+
+  /**
    * Aucun des trois chemins de suppression de compte ne touchait
    * `CommunityMember` (#5801) : un compte purgé restait compté comme membre
    * ACTIF de chaque communauté qu'il avait rejointe. Même geste que le
    * départ volontaire et le retrait admin (#5760/#5799/#5800) —
    * `isActive: false` + `leftAt` — jamais un `deleteMany`, pour la même
    * raison qu'eux : l'historique de modération de la communauté survit.
+   * Le départ s'annonce aux membres restants par le serveur Socket.IO injecté
+   * (#18769) ; sans serveur, il n'y a aucune socket à prévenir.
    */
   private deactivateCommunityMembershipsOfExpiredAccount(userId: string): Promise<void> {
-    return this.bestEffortDeletionStep(userId, 'Community membership deactivation', () => deactivateCommunityMembershipsOfDeletedAccount(this.prisma, userId));
+    const announce = communityMemberAnnouncerOverIO(this.prisma, this.shareLinkRevocationLive?.resolveIO?.());
+    return this.bestEffortDeletionStep(userId, 'Community membership deactivation', () => deactivateCommunityMembershipsOfDeletedAccount(this.prisma, userId, announce));
   }
 
   /**
@@ -805,7 +847,8 @@ export class MaintenanceService {
    * 1. Expirer les grace periods terminées (CONFIRMED -> GRACE_PERIOD_EXPIRED),
    *    révoquer les sessions, purger les données isolées (#3632), anonymiser
    *    les messages (#5689) puis les médias (#5690) du compte, anonymiser son
-   *    identité (#5691), désactiver ses adhésions aux communautés (#5801)
+   *    identité (#5691), l'annoncer aux listes déjà en cache des autres
+   *    (#23314), désactiver ses adhésions aux communautés (#5801)
    * 2. Envoyer les rappels hebdomadaires pour les requests GRACE_PERIOD_EXPIRED
    */
   private async processAccountDeletionRequests(): Promise<void> {
@@ -824,7 +867,7 @@ export class MaintenanceService {
         let expiredCount = 0;
         for (const req of expiredRequests) {
           try {
-            await this.prisma.$transaction([
+            await withAccountExit(accountExitDepsOf({ prisma: this.prisma, io: this.shareLinkRevocationLive?.resolveIO?.() ?? undefined, report: (error) => logger.warn(`[DELETION] listening/battery not cleared user=${req.userId}`, error) }), req.userId, { write: () => this.prisma.$transaction([
               this.prisma.accountDeletionRequest.update({
                 where: { id: req.id },
                 data: { status: 'GRACE_PERIOD_EXPIRED' }
@@ -833,13 +876,15 @@ export class MaintenanceService {
                 where: { id: req.userId },
                 data: { isActive: false, deletedAt: new Date() }
               })
-            ]);
+            ]), afterWrite: () => this.revokeSessionsOfDeletedAccount(req.userId), forget: true });
             expiredCount++;
-            await this.revokeSessionsOfDeletedAccount(req.userId);
+            // #23314 — les deux audiences AVANT l'effacement des liens, l'annonce APRÈS l'anonymisation.
+            const announceAnonymizedIdentity = await this.prepareAnonymizedIdentityAnnounce(req.userId);
             await this.purgeIsolatedDataOfExpiredAccount(req.userId);
             await this.purgeMessagesOfDeletedAccount(req.userId);
             await this.purgeMediaOfExpiredAccount(req.userId);
             await this.anonymizeIdentityOfExpiredAccount(req.userId);
+            await this.bestEffortDeletionStep(req.userId, 'Anonymized-identity announce', announceAnonymizedIdentity);
             await this.deactivateCommunityMembershipsOfExpiredAccount(req.userId);
           } catch (error) {
             logger.error(`❌ [DELETION] Failed to expire request=${req.id} for user=${req.userId}:`, error);
@@ -848,86 +893,18 @@ export class MaintenanceService {
         logger.info(`🗑️  [DELETION] ${expiredCount}/${expiredRequests.length} grace periods expired`);
       }
 
-      // 2. Rappels hebdomadaires
-      const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-
-      const reminderRequests = await this.prisma.accountDeletionRequest.findMany({
-        where: {
-          status: 'GRACE_PERIOD_EXPIRED',
-          OR: [
-            { lastReminderAt: null },
-            { lastReminderAt: { lt: sevenDaysAgo } }
-          ]
+      // 2. Rappels hebdomadaires — `services/accountDeletionReminders.ts` (#23314).
+      const rappels = await sendDueAccountDeletionReminders(
+        {
+          prisma: this.prisma,
+          emailService: this.emailService,
+          report: (message, error) => logger.error(message, error),
+          note: (message) => logger.info(message),
         },
-        include: {
-          user: {
-            select: { email: true, displayName: true, firstName: true, ...RECIPIENT_LANG_SELECT }
-          }
-        }
-      });
+        now,
+      );
 
-      if (reminderRequests.length > 0 && this.emailService) {
-        for (const req of reminderRequests) {
-          try {
-            const user = req.user;
-            if (!user?.email) continue;
-
-            const name = user.displayName || user.firstName || 'Utilisateur';
-
-            // We need the raw tokens to build links, but we only store hashes.
-            // The reminder email uses confirmTokenHash for delete-now and cancelTokenHash for cancel.
-            // Since we can't reverse hashes, we pass the hash directly — the links will use a
-            // special hash-based lookup. Actually, the routes expect raw tokens that get hashed.
-            // So for reminders, we generate new tokens and update the hashes.
-            const crypto = await import('crypto');
-            const newConfirmToken = crypto.randomBytes(32).toString('base64url');
-            const newCancelToken = crypto.randomBytes(32).toString('base64url');
-            const newConfirmHash = crypto.createHash('sha256').update(newConfirmToken).digest('hex');
-            const newCancelHash = crypto.createHash('sha256').update(newCancelToken).digest('hex');
-
-            await this.prisma.accountDeletionRequest.update({
-              where: { id: req.id },
-              data: {
-                confirmTokenHash: newConfirmHash,
-                cancelTokenHash: newCancelHash,
-                lastReminderAt: now,
-                reminderCount: { increment: 1 },
-              }
-            });
-
-            // #10859 — la page web, jeton dans le fragment : les anciennes
-            // adresses `GET` de la passerelle (`delete-now`, `cancel`) ne font
-            // plus que rediriger vers elle, et journalisaient le jeton.
-            const deleteNowLink = buildDeletionPageUrl('purge', newConfirmToken);
-            const cancelLink = buildDeletionPageUrl('cancel', newCancelToken);
-            // La date se lit DANS l'e-mail, donc dans la langue de l'e-mail :
-            // un `'fr-FR'` en dur datait « à la française » un courrier
-            // allemand ou espagnol.
-            const lang = recipientLanguage(user, 'en');
-            const gracePeriodEndDate = req.gracePeriodEndsAt
-              ? req.gracePeriodEndsAt.toLocaleDateString(
-                  recipientDateLocale(user, 'en'),
-                  { day: 'numeric', month: 'long', year: 'numeric' },
-                )
-              : 'N/A';
-
-            await this.emailService.sendAccountDeletionReminderEmail({
-              to: user.email,
-              name,
-              deleteNowLink,
-              cancelLink,
-              gracePeriodEndDate,
-              language: lang,
-            });
-
-            logger.info(`📧 [DELETION] Reminder sent to user=${req.userId} (reminder #${req.reminderCount + 1})`);
-          } catch (error) {
-            logger.error(`❌ [DELETION] Failed to send reminder for request=${req.id}:`, error);
-          }
-        }
-      }
-
-      if (expiredRequests.length === 0 && reminderRequests.length === 0) {
+      if (expiredRequests.length === 0 && rappels.candidates === 0) {
         logger.debug('✅ [DELETION] No account deletion requests to process');
       }
     } catch (error) {

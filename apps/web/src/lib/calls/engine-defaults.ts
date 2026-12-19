@@ -1,4 +1,5 @@
 import { apiDeps } from '@/lib/api/deps';
+import { appQueryClient } from '@/lib/api/query-client';
 import { sessionStore } from '@/lib/api/session';
 import { resolveViewer } from '@/lib/api/viewer';
 import { translate } from '@/lib/i18n-catalog';
@@ -8,23 +9,27 @@ import { safeLocalStorage } from '@/lib/storage';
 import { onConnectionChange } from '../device/capability-tier';
 
 import { fetchActiveCallId } from './active-call';
-import { deviceLabel } from './call-analytics';
+import { lazyCallReports } from './call-analytics-lazy';
 import type { CaptionsContext, CaptionsPort } from './call-captions-controller';
 import { callLensStore } from './call-lens-store';
 import { createCameraEffects } from './camera-effects';
-import { browserConnection, dataProfileOf, opusShapeFor, type DataProfile } from './call-data-profile';
+import { repairEndedCall } from './ended-call-repair';
+import { browserConnection, dataProfileOf, negotiatedProfile, opusShapeFor, type PathProfile } from './call-data-profile';
 import { browserPreferenceStorage, preferredInputs, writeDevicePreference } from './call-devices';
 import { acquireCallMedia, acquireCamera, acquireChosenInput, acquireDisplay } from './call-media';
 import { createJournalRecorder, type JournalRecorder } from './call-network-journal-recorder';
 import { createCallJournalStore } from './call-network-journal-store';
-import { shapeOpusSdp } from './call-opus-sdp';
+import { shapeOpusSdp, type OpusShape } from './call-opus-sdp';
+import { shapeVideoSdp, videoShapeFor } from './call-video-sdp';
 import type { QualityLoop, QualityLoopDeps } from './call-quality-loop';
 import { callStore } from './call-store';
 import { playCue, primeTones, startTone, stopTone } from './call-tones';
 import { currentCallTransport } from './call-transport';
 import type { CallEngineDeps } from './engine';
+import type { EngineExtras, EngineExtrasDeps } from './engine-extras';
+import type { EngineQuality, EngineQualityDeps } from './engine-quality';
+import { browserMediaGranted } from './media-granted';
 import { createPeerLink } from './peer-link';
-import { acquireRearCamera } from './rear-camera';
 import { selfZoomStore, sentZoom } from './self-zoom';
 import { browserColorSupport, videoEffectsStore } from './video-effects';
 
@@ -52,7 +57,10 @@ function watchBrowserNetwork(onChange: () => void): () => void {
 }
 
 /** Le profil de données du moment (#8697) : relu à chaque négociation, capture et relevé. */
-const currentProfile = (): DataProfile => dataProfileOf(browserConnection());
+const currentProfile = (): PathProfile => dataProfileOf(browserConnection());
+
+/** La voix demandée au pair : le profil dégradé que la boucle tient passe dans la description suivante (#24467). */
+const negotiatedOpus = (): OpusShape => opusShapeFor(negotiatedProfile({ path: currentProfile(), live: callStore.getState().call?.quality?.profile }));
 
 const viewerId = (): string => resolveViewer({ source: apiDeps.source, session: sessionStore.getState().session }).id ?? '';
 
@@ -101,6 +109,52 @@ function lazyCaptions(ctx: CaptionsContext): CaptionsPort {
 }
 
 /**
+ * Les contrôles d'un appel en cours et les alertes des pairs sont un chunk à part
+ * (`budgets.json` › `call_engine_extras`, #24454), chargé dès que le moteur se
+ * construit — bien avant qu'un appel soit établi. Ce qui arrive avant lui attend,
+ * dans l'ordre, remise à zéro COMPRISE (elle prend son rang au lieu de vider
+ * l'attente : un geste pendu sous un bouton ne se résoudrait jamais) ; ensuite
+ * tout passe tout de suite, comme `lazyCaptions`. `react` rend `false` tant qu'il
+ * manque (geste d'appel établi, que le débit refuse de toute façon). Un chunk qui
+ * ne charge pas ne fige rien : ce qui attendait se résout sans effet, et le geste
+ * suivant retente le chargement.
+ */
+type ExtrasModule = { readonly createEngineExtras: (deps: EngineExtrasDeps) => EngineExtras };
+
+export function lazyExtras(ctx: EngineExtrasDeps, load: () => Promise<ExtrasModule> = () => import('./engine-extras')): EngineExtras {
+  let ready: EngineExtras | null = null;
+  let loading: Promise<EngineExtras> | null = null;
+  const forget = (): void => void (loading = null);
+  const via = async (use: (port: EngineExtras) => void | Promise<void>): Promise<void> =>
+    ready === null ? (loading ??= load().then((module) => (ready = module.createEngineExtras(ctx)))).then(use, forget) : use(ready);
+  void via(() => undefined);
+  return {
+    invite: (person) => via((port) => port.invite(person)),
+    muteParticipant: (userId) => via((port) => port.muteParticipant(userId)),
+    react: (emoji) => ready?.react(emoji) ?? false,
+    receive: (event, payload) => via((port) => port.receive(event, payload)),
+    reset: () => via((port) => port.reset()),
+    onPeerAlert: (event, payload) => via((port) => port.onPeerAlert(event, payload)),
+    onRecordingNote: (event, payload) => via((port) => port.onRecordingNote(event, payload)),
+    toggleCamera: () => via((port) => port.toggleCamera()),
+    switchCamera: () => via((port) => port.switchCamera()),
+    selectCamera: (deviceId) => via((port) => port.selectCamera(deviceId)),
+    toggleScreen: () => via((port) => port.toggleScreen()),
+    releaseShareCamera: () => ready?.releaseShareCamera(),
+  };
+}
+
+/**
+ * La boucle de relevés, l'écoute du réseau et la reprise (`engine-quality.ts`, #8047) sont un chunk à part
+ * (`budgets.json` › `call_quality`), chargé dès que le moteur se construit — bien avant qu'un appel soit connecté.
+ * Une mise en route demandée avant lui attend et passe à son arrivée ; un chunk qui ne charge pas ne fige rien.
+ */
+export function lazyQuality(ctx: EngineQualityDeps, load: () => Promise<{ readonly createEngineQuality: (deps: EngineQualityDeps) => EngineQuality }> = () => import('./engine-quality')): EngineQuality {
+  const loading = load().then((module) => module.createEngineQuality(ctx));
+  return { start: () => void loading.then((port) => port.start(), () => undefined) };
+}
+
+/**
  * Les effets de ma vidéo (#8442) : le traitement des images est un chunk à
  * part (`budgets.json` › `call_video_effects`), chargé au premier effet qui
  * change l'image — couleur, visage, flou sans caméra qui le fasse, zoom
@@ -114,6 +168,13 @@ const cameraEffects = createCameraEffects({
   loadPipeline: () => import('./video-effects-pipeline').then((module) => (camera, settings) => module.createEffectsPipeline(camera, settings)),
 });
 
+/**
+ * Les rapports d'un appel (`call:analytics`, `call:quality-report`) sont un
+ * chunk à part (`budgets.json` › `call_analytics_report`, #19894), préchargé
+ * dès que le moteur se charge : s'il manque, l'appel continue sans eux.
+ */
+const reports = lazyCallReports(() => import('./call-analytics-report').then((module) => ({ analyticsPayload: module.browserAnalyticsPayload, qualityReport: module.qualityReport })));
+
 export function loadDefaultEngineDeps(): Omit<CallEngineDeps, 'store'> {
   journalRecorder();
   return {
@@ -121,11 +182,12 @@ export function loadDefaultEngineDeps(): Omit<CallEngineDeps, 'store'> {
     viewerId,
     fetchActiveCallId: (conversationId) => fetchActiveCallId(apiDeps, conversationId),
     acquireMedia: (options) => acquireCallMedia({ ...options, ...preferredInputs(), profile: currentProfile() }),
-    acquireCamera: (facing) => (facing === 'environment' ? acquireRearCamera({ profile: currentProfile() }) : acquireCamera({ facing, cameraId: preferredInputs().cameraId, profile: currentProfile() })),
-    acquireCameraDevice: (deviceId) => acquireChosenInput({ kind: 'camera', deviceId }),
+    mediaGranted: browserMediaGranted,
+    acquireCamera: (facing) => (facing === 'environment' ? import('./rear-camera').then((module) => module.acquireRearCamera({ profile: currentProfile() })) : acquireCamera({ facing, cameraId: preferredInputs().cameraId, profile: currentProfile() })),
+    acquireCameraDevice: (deviceId) => acquireChosenInput({ kind: 'camera', deviceId, profile: currentProfile() }),
     rememberCamera: (deviceId) => void writeDevicePreference(browserPreferenceStorage(), 'camera', deviceId),
     acquireDisplay: () => acquireDisplay(),
-    createLink: (link) => createPeerLink({ ...link, shapeSdp: (sdp) => shapeOpusSdp(sdp, opusShapeFor(currentProfile())) }),
+    createLink: (link) => createPeerLink({ ...link, shapeSdp: (sdp) => shapeVideoSdp(shapeOpusSdp(sdp, negotiatedOpus()), videoShapeFor(currentProfile())) }),
     cameraEffects,
     createStream: defaultCreateStream,
     now: Date.now,
@@ -137,8 +199,11 @@ export function loadDefaultEngineDeps(): Omit<CallEngineDeps, 'store'> {
     ringLabel: () => translate(currentInterfaceLanguage(), 'call.incoming.title.tab'),
     createQualityLoop: lazyQualityLoop,
     watchNetwork: watchBrowserNetwork,
+    createQuality: lazyQuality,
     platform: () => (__SHELL__ ? 'android-shell' : 'web'),
-    deviceModel: () => (typeof navigator === 'undefined' ? 'web' : deviceLabel(navigator.userAgent)),
+    reports,
     createCaptions: lazyCaptions,
+    createExtras: lazyExtras,
+    onJoinRefusedEnded: (ended) => repairEndedCall(appQueryClient, ended),
   };
 }

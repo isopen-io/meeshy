@@ -40,7 +40,9 @@ final class MessageModelsTests: XCTestCase {
 
     func testMessageTypeAllCases() {
         let cases = MeeshyMessage.MessageType.allCases
-        XCTAssertEqual(cases.count, 6)
+        XCTAssertEqual(cases.count, 8)
+        XCTAssertTrue(cases.contains(.sticker))
+        XCTAssertTrue(cases.contains(.poll))
         XCTAssertTrue(cases.contains(.text))
         XCTAssertTrue(cases.contains(.image))
         XCTAssertTrue(cases.contains(.file))
@@ -530,31 +532,6 @@ final class MessageModelsTests: XCTestCase {
         XCTAssertEqual(EphemeralDuration.fiveMinutes.displayLabel, "5 minutes")
         XCTAssertEqual(EphemeralDuration.oneHour.displayLabel, "1 heure")
         XCTAssertEqual(EphemeralDuration.twentyFourHours.displayLabel, "24 heures")
-    }
-
-    // MARK: - SharedContact
-
-    func testSharedContactInit() {
-        let contact = SharedContact(fullName: "Jean Dupont", phoneNumbers: ["+33612345678"], emails: ["jean@example.com"])
-        XCTAssertEqual(contact.fullName, "Jean Dupont")
-        XCTAssertEqual(contact.phoneNumbers, ["+33612345678"])
-        XCTAssertEqual(contact.emails, ["jean@example.com"])
-    }
-
-    func testSharedContactCodableRoundtrip() throws {
-        let original = SharedContact(id: "sc1", fullName: "Marie Martin", phoneNumbers: ["+33698765432"], emails: [])
-        let data = try JSONEncoder().encode(original)
-        let decoded = try JSONDecoder().decode(SharedContact.self, from: data)
-        XCTAssertEqual(decoded.id, "sc1")
-        XCTAssertEqual(decoded.fullName, "Marie Martin")
-        XCTAssertEqual(decoded.phoneNumbers, ["+33698765432"])
-        XCTAssertTrue(decoded.emails.isEmpty)
-    }
-
-    func testSharedContactDefaultEmptyArrays() {
-        let contact = SharedContact(fullName: "Solo Name")
-        XCTAssertTrue(contact.phoneNumbers.isEmpty)
-        XCTAssertTrue(contact.emails.isEmpty)
     }
 
     // MARK: - APIMessage.postReplyTo (snapshot figé du post cité)

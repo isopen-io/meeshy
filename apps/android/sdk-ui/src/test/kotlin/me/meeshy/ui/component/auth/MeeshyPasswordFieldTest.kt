@@ -137,4 +137,12 @@ class MeeshyPasswordFieldTest {
 
         assertThat(tree.children.values.flatMap { it.autofillTypes }).containsExactly(AutofillType.NewPassword)
     }
+
+    @Test
+    fun `a secret code is never offered to the password manager`() {
+        val tree = AutofillTree()
+        compose.setContent { Host(role = MeeshyPasswordRole.Secret, autofillTree = tree) }
+
+        assertThat(tree.children.values.flatMap { it.autofillTypes }).isEmpty()
+    }
 }

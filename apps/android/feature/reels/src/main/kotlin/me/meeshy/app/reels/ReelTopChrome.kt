@@ -171,7 +171,8 @@ private fun ReelMenuEntry(action: ReelMenu.Action, onClick: () -> Unit) {
         when (action) {
             ReelMenu.Action.OPEN -> R.string.reels_menu_open
             ReelMenu.Action.COPY_TEXT -> R.string.reels_menu_copy_text
-            ReelMenu.Action.SHARE, ReelMenu.Action.EXPORT -> R.string.reels_menu_share
+            ReelMenu.Action.SHARE -> R.string.reels_action_send
+            ReelMenu.Action.EXPORT -> R.string.reels_menu_share
             ReelMenu.Action.PIN -> R.string.reels_menu_pin
             ReelMenu.Action.EDIT -> R.string.reels_menu_edit
             ReelMenu.Action.DISABLE_COMMENTS -> FeedR.string.feed_action_disable_comments
@@ -187,7 +188,8 @@ private fun ReelMenuEntry(action: ReelMenu.Action, onClick: () -> Unit) {
                 imageVector = when (action) {
                     ReelMenu.Action.OPEN -> MeeshyIcons.OpenExternal
                     ReelMenu.Action.COPY_TEXT -> MeeshyIcons.Copy
-                    ReelMenu.Action.SHARE, ReelMenu.Action.EXPORT -> MeeshyIcons.Share
+                    ReelMenu.Action.SHARE -> MeeshyIcons.Send
+                    ReelMenu.Action.EXPORT -> MeeshyIcons.Share
                     ReelMenu.Action.PIN -> MeeshyIcons.Pin
                     ReelMenu.Action.EDIT -> MeeshyIcons.Edit
                     ReelMenu.Action.DISABLE_COMMENTS -> MeeshyIcons.Lock

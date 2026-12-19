@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":sdk-ui": {
+      "resDir": "sdk-ui/src/main/res",
+      "entries": [
+        {
+          "androidName": "local_time_headline",
+          "status": "android-only"
+        },
+        {
+          "androidName": "local_time_line_title",
+          "status": "android-only"
+        },
+        {
+          "androidName": "local_time_line_value",
+          "status": "android-only"
+        },
+        {
+          "androidName": "local_time_pill_changed",
+          "status": "android-only"
+        },
+        {
+          "androidName": "local_time_pill_changed_someone",
+          "status": "android-only"
+        },
+        {
+          "androidName": "local_time_share_global_scope",
+          "status": "android-only"
+        },
+        {
+          "androidName": "local_time_share_global_title",
+          "status": "android-only"
+        }
+      ]
+    }
+  }
+}

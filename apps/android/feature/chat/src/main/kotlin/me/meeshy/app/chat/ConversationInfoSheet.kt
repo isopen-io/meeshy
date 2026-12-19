@@ -32,8 +32,30 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import me.meeshy.sdk.model.conversationinfo.ConversationInfoHero
 import me.meeshy.ui.component.MeeshyAvatar
+import me.meeshy.ui.component.battery.BatteryPersonSection
+import me.meeshy.ui.component.battery.BatteryPersonSurface
+import me.meeshy.ui.component.fall.FallPersonSection
+import me.meeshy.ui.component.fall.FallPersonSurface
+import me.meeshy.ui.component.inactivity.InactivityPersonSection
+import me.meeshy.ui.component.inactivity.InactivityPersonSurface
+import me.meeshy.ui.component.localtime.LocalTimePersonLine
+import me.meeshy.ui.component.phonecall.PhoneCallPersonSection
+import me.meeshy.ui.component.phonecall.PhoneCallPersonSurface
+import me.meeshy.ui.component.phonereachability.PhoneReachabilityPersonSection
+import me.meeshy.ui.component.phonereachability.PhoneReachabilityPersonSurface
 import me.meeshy.ui.component.rememberConversationHere
 import me.meeshy.ui.component.rememberPresence
+import me.meeshy.ui.component.sleep.SleepPersonSection
+import me.meeshy.ui.component.sleep.SleepPersonSurface
+import me.meeshy.ui.component.motion.MotionPersonSection
+import me.meeshy.ui.component.motion.MotionPersonSurface
+import me.meeshy.ui.component.blooddistance.BloodDistancePersonLine
+import me.meeshy.ui.component.unwell.UnwellPersonSection
+import me.meeshy.ui.component.callavailability.CallAvailabilityPersonSection
+import me.meeshy.ui.component.callavailability.CallAvailabilityPersonSurface
+import me.meeshy.ui.component.unwell.UnwellPersonSurface
+import me.meeshy.ui.component.dailyactivity.DailyActivityPersonSection
+import me.meeshy.ui.component.dailyactivity.DailyActivityPersonSurface
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyFontSize
 import me.meeshy.ui.theme.MeeshySpacing
@@ -126,9 +148,96 @@ internal fun ConversationInfoSheet(
                 headerActions()
                 Spacer(Modifier.size(MeeshySpacing.sm))
                 entries.forEach { entry -> ConversationInfoEntryRow(entry, accentColor) }
+                // La batterie du pair (#14147) : son état en épisode, et ce que je reçois de lui.
+                peerUserId?.let { peer ->
+                    BatteryPersonSection(
+                        userId = peer,
+                        name = title,
+                        surface = BatteryPersonSurface.CONVERSATION_INFO,
+                        modifier = Modifier.padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.sm),
+                    )
+                    // Son téléphone injoignable (#18737) : depuis quand, et la cause probable.
+                    PhoneReachabilityPersonSection(
+                        userId = peer,
+                        name = title,
+                        surface = PhoneReachabilityPersonSurface.CONVERSATION_INFO,
+                        modifier = Modifier.padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.sm),
+                    )
+                    // Sa chute détectée (#18748) : l'heure, la batterie et la position seulement si servies.
+                    FallPersonSection(
+                        userId = peer,
+                        name = title,
+                        surface = FallPersonSurface.CONVERSATION_INFO,
+                        modifier = Modifier.padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.sm),
+                    )
+                    // Son alerte d'inactivité (#18738) : depuis quand, la batterie et la position seulement si servies.
+                    InactivityPersonSection(
+                        userId = peer,
+                        name = title,
+                        surface = InactivityPersonSurface.CONVERSATION_INFO,
+                        modifier = Modifier.padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.sm),
+                    )
+                    // En appel (#18753) : depuis quand, jamais avec qui.
+                    PhoneCallPersonSection(
+                        userId = peer,
+                        name = title,
+                        surface = PhoneCallPersonSurface.CONVERSATION_INFO,
+                        modifier = Modifier.padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.sm),
+                    )
+                    // Son sommeil (#18740) : « Dort depuis 23:40 », rien sans état ou une fois expiré.
+                    SleepPersonSection(
+                        userId = peer,
+                        name = title,
+                        surface = SleepPersonSurface.CONVERSATION_INFO,
+                        modifier = Modifier.padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.sm),
+                    )
+                    // Son malaise (#18749) : « Ne se sent pas bien depuis 14:10 », rien sans état ou une fois expiré.
+                    UnwellPersonSection(
+                        userId = peer,
+                        name = title,
+                        surface = UnwellPersonSurface.CONVERSATION_INFO,
+                        modifier = Modifier.padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.sm),
+                    )
+                    // Dispo pour un appel (#18743) : « Dispo pour un appel jusqu'à 18:30 », rien sans état ou après la fin.
+                    CallAvailabilityPersonSection(
+                        userId = peer,
+                        name = title,
+                        surface = CallAvailabilityPersonSurface.CONVERSATION_INFO,
+                        modifier = Modifier.padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.sm),
+                    )
+                    // Ses pas du jour (#18750) : « 6 400 pas · 4,2 km aujourd'hui », rien sans état ou une fois son jour fini.
+                    DailyActivityPersonSection(
+                        userId = peer,
+                        name = title,
+                        surface = DailyActivityPersonSurface.CONVERSATION_INFO,
+                        modifier = Modifier.padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.sm),
+                    )
+                    // Son mode de déplacement (#18742) : « À pied depuis 10 min », rien sans état ou une fois expiré.
+                    MotionPersonSection(
+                        userId = peer,
+                        name = title,
+                        surface = MotionPersonSurface.CONVERSATION_INFO,
+                        modifier = Modifier.padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.sm),
+                    )
+                    // Sa distance (#18752) : « à 3,2 km », rien sans état ou une fois expiré.
+                    BloodDistancePersonLine(
+                        userId = peer,
+                        name = title,
+                        modifier = Modifier.padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.sm),
+                    )
+                    // Son heure locale (#18739) : « Heure locale · 3:10 (UTC+9) », seulement quand nos heures diffèrent.
+                    LocalTimePersonLine(
+                        userId = peer,
+                        modifier = Modifier.padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.sm),
+                    )
+                }
                 pinnedPreview?.let { preview ->
                     Spacer(Modifier.size(MeeshySpacing.sm))
                     ConversationInfoPinnedPreviewCard(preview, accentColor, onOpenPinned)
+                }
+                // Le défi du groupe de la semaine (#21074), sous les épinglés comme sur iOS : muet hors d'un groupe.
+                conversationId?.let { id ->
+                    ConversationGroupChallengeSection(conversationId = id, kind = hero?.kind, accentColor = accentColor)
                 }
                 Spacer(Modifier.size(MeeshySpacing.md))
             }

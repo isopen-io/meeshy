@@ -37,7 +37,7 @@ function makePrisma(opts: { users?: Array<{ id: string; lastActiveAt: Date | nul
       // tout masqué — et le témoin mesurait alors un blocage imaginaire au
       // lieu de la propriété qu'il nomme.
       findMany: jest.fn<any>(async (args: any) =>
-        args?.where?.blockedUserIds ? [] : (opts.users ?? [])
+        args?.where?.blockedUserIds ? [] : (opts.users ?? []).map((u) => ({ isActive: true, deletedAt: null, deactivatedAt: null, ...u }))
       ),
       findUnique: jest.fn<any>().mockResolvedValue({ blockedUserIds: [] }),
     },

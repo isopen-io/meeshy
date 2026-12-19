@@ -31,6 +31,7 @@ struct ConversationInfoMemberRow: View {
                 isHere: presenceManager.here(userId: participant.viewingKey, conversationId: conversationId),
                 // LE CONTOUR DU MEMBRE (#10713) — l'avatar le pose dans son empreinte (#10946).
                 ring: participant.avatarRing,
+                circleUserId: participant.userId,
                 onMoodTap: participant.userId.flatMap { moodTapResolver?($0) }
             ) }
 
@@ -82,7 +83,7 @@ struct ConversationInfoMemberRow: View {
     private func roleBadgeLabel(_ role: String) -> String {
         switch role.lowercased() {
         case "admin", "creator": return String(localized: "conversation.role.admin", defaultValue: "Admin", bundle: .main)
-        case "moderator": return String(localized: "conversation.role.moderator", defaultValue: "Modo", bundle: .main)
+        case "moderator": return String(localized: "conversation.role.moderator", defaultValue: "Modérateur", bundle: .main)
         default: return role.capitalized
         }
     }

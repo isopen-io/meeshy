@@ -18,8 +18,9 @@
  *     choix est un radio de 44 de haut, le focus entre dans la feuille,
  *     Échap la ferme SANS réduire l'appel, et le choix est RETENU sur
  *     l'appareil (`meeshy.call.devices.v1`) ;
- *  3. réduire → la pastille ; « Réduire en bulle » → la bulle, qui porte la
- *     vidéo et trois commandes de 44 ;
+ *  3. réduire → la pastille ; « Réduire en bulle » → la bulle, qui porte le
+ *     portrait de l'autre (il n'envoie pas d'image : jamais ma caméra, P18.3),
+ *     son liseré, « nom · état », et trois commandes de 44 ;
  *  4. on revient à la liste, on ouvre une AUTRE conversation : la bulle
  *     survit à la navigation, ne recouvre ni le champ d'écriture ni
  *     « Envoyer », et un message part pendant l'appel ;
@@ -27,7 +28,7 @@
  *     Ctrl + molette, au pincement de deux doigts — retenues avec sa place ;
  *     à chaque taille, en haut comme en bas de sa course, elle reste
  *     entière à l'écran et ne recouvre ni l'en-tête ni le champ d'écriture ;
- *  4 ter. « Choisir les périphériques » est dans la bulle là où la sortie se
+ *  4 ter. « Sortie audio » est dans la bulle là où la sortie se
  *     choisit (`setSinkId`, #9097) : la feuille s'ouvre, Échap la ferme et
  *     l'appel reste en bulle ;
  *  5. la bulle se déplace au doigt (clipsée à gauche) et au clavier
@@ -70,6 +71,8 @@ const capture = async (page, name) => {
 };
 
 const appears = (page, selector, timeout = 5000) => page.waitForSelector(selector, { timeout }).then(() => true, () => false);
+/** L'écran d'appel et la capsule s'échangent en mouvement (S1.7, S2.1, #17774) : on ne mesure qu'une fois la vue qui repart démontée et plus aucune animation Web finie en cours (une pulsation sans fin ne se termine jamais : elle n'est pas attendue). */
+const swapped = (page) => page.waitForFunction(() => document.querySelector('[data-leaving][data-call-screen], [data-leaving][data-call-pill-bar]') === null && document.getAnimations().every((animation) => animation instanceof CSSTransition || !(animation.timeline instanceof DocumentTimeline) || animation.playState !== 'running' || animation.effect?.getComputedTiming().endTime === Infinity), undefined, { timeout: 5000 }).then(() => true, () => false);
 const heights = (page, selector) => page.$$eval(selector, (els) => els.map((el) => Math.round(el.getBoundingClientRect().height)));
 const stored = (page, key) => page.evaluate((k) => JSON.parse(localStorage.getItem(k) ?? 'null'), key);
 
@@ -147,15 +150,24 @@ try {
       check(closed && (await page.$('[data-call-screen]')) !== null, `${label} : Échap ferme la feuille sans réduire l'appel`);
 
       // ------------------------------------------------ 3. pastille puis bulle
-      await page.click('[data-call-screen] button[aria-label="Réduire l’appel"]');
+      await page.click('[data-call-screen] button[aria-label="Réduire"]');
       check(await appears(page, '[data-call-pill-bar]'), `${label} : réduire l'appel rend la pastille`);
+      check(await swapped(page), `${label} : l'échange se termine — la vue qui repart est démontée, aucun mouvement fini ne court encore`);
       const pillH = await heights(page, '[data-call-pill-bar] button');
       check(pillH.every((h) => h >= TAP_FLOOR), `${label} : les commandes de la pastille font au moins ${TAP_FLOOR} (${JSON.stringify(pillH)})`);
       await page.click('[data-call-pill-collapse]');
       check(await appears(page, '[data-call-bubble]'), `${label} : « Réduire en bulle » rend la bulle`);
-      check((await page.$('[data-call-bubble] video')) !== null, `${label} : la bulle porte la vidéo`);
-      const bubbleH = await heights(page, '[data-call-bubble] [data-call-bubble-control]');
-      check(bubbleH.length >= 2 && bubbleH.every((h) => h >= TAP_FLOOR), `${label} : les commandes de la bulle font au moins ${TAP_FLOOR} (${JSON.stringify(bubbleH)})`);
+      /* P18.3 (#17756), #24128 (directive porteur du 2026-12-16) : l'appel sonne, l'autre n'envoie aucune image — la
+         bulle porte SON portrait et son liseré, MA caméra (allumée) en incrustation seulement, et ni nom ni durée. La
+         vidéo de l'autre, quand il en envoie, est le témoin `call-bubble.test.tsx` (« sa caméra allumée : sa vidéo »). */
+      const bubbleShows = await page.$eval('[data-call-bubble]', (el) => ({
+        video: [...el.querySelectorAll('video')].some((video) => video.closest('[data-call-bubble-self]') === null),
+        inset: el.querySelector('[data-call-bubble-self] video') !== null,
+        ring: el.querySelector('[data-call-bubble-ring]') !== null,
+        caption: el.querySelector('[data-call-bubble-caption]') !== null,
+      }));
+      check(!bubbleShows.video && bubbleShows.inset && bubbleShows.ring && !bubbleShows.caption, `${label} : l'autre n'envoie pas d'image — la bulle porte son portrait et son liseré, ma caméra en incrustation, ni nom ni durée (${JSON.stringify(bubbleShows)})`);
+      check((await page.$('[data-call-bubble] [data-call-bubble-control]')) === null, `${label} : #19696 — la bulle ne porte aucun bouton d'appel`);
 
       // ------------------------------------------------ 4. naviguer et écrire sous la bulle
       await page.goBack();
@@ -261,20 +273,6 @@ try {
       await page.keyboard.press('-');
       await settle();
 
-      // ------------------------------------------------ 4 ter. la sortie audio depuis la bulle (#9097)
-      const sinks = await page.evaluate(() => 'setSinkId' in HTMLMediaElement.prototype);
-      const output = await page.$('[data-call-bubble-control="output"]');
-      check(sinks === (output !== null), `${label} : « Choisir les périphériques » est dans la bulle là où la sortie se choisit (setSinkId : ${sinks})`);
-      if (output !== null) {
-        await output.click();
-        const outputSheet = await appears(page, '[data-call-devices] [role="dialog"]');
-        const speakers = await page.waitForSelector('[data-call-devices-group="speaker"]', { timeout: 3000 }).then(() => true, () => false);
-        check(outputSheet && speakers, `${label} : depuis la bulle, la feuille des périphériques s'ouvre sur la sortie audio`);
-        await capture(page, `bulle-sortie-${slug}`);
-        await page.keyboard.press('Escape');
-        const outputClosed = await page.waitForSelector('[data-call-devices]', { state: 'detached', timeout: 3000 }).then(() => true, () => false);
-        check(outputClosed && (await page.$('[data-call-bubble]')) !== null && (await page.$('[data-call-screen]')) === null, `${label} : Échap ferme la feuille, l'appel reste en bulle`);
-      }
 
       // ------------------------------------------------ 5. déplacer la bulle
       const box = await page.locator('[data-call-bubble-body]').boundingBox();
@@ -295,9 +293,7 @@ try {
       await page.click('[data-call-bubble-body]');
       check(await appears(page, '[data-call-screen]'), `${label} : toucher la bulle rend l'écran d'appel`);
 
-      // ------------------------------------------------ 7. l'image dans l'image (rangée « l'appel » du (…), #9095)
-      if ((await page.$('[data-call-actions="rows"]')) === null) await page.click('[data-call-more]').catch(() => undefined);
-      await page.waitForSelector('[data-call-actions="rows"]', { timeout: 3000 }).catch(() => null);
+      // ------------------------------------------------ 7. l'image dans l'image (bouton de l'en-tête, entre Réduire et Conversation, #17329)
       const pipButton = await page.$('[data-call-pip]');
       const support = await page.evaluate(() => ('documentPictureInPicture' in window ? 'document' : document.pictureInPictureEnabled ? 'video' : 'none'));
       if (support === 'none') {

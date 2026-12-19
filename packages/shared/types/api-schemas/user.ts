@@ -9,6 +9,8 @@
  * @module @meeshy/shared/types/api-schemas/user
  */
 
+import { RELATION_LEVELS } from '../relation.js';
+
 // =============================================================================
 // USER SCHEMAS
 // =============================================================================
@@ -76,6 +78,7 @@ export const userSchema = {
     bio: { type: 'string', nullable: true, description: 'User biography' },
     avatar: { type: 'string', nullable: true, description: 'Avatar image URL' },
     banner: { type: 'string', nullable: true, description: 'Banner image URL' },
+    profileAccentColor: { type: 'string', nullable: true, description: 'Showcase accent colour chosen by the user (#RRGGBB from PROFILE_ACCENT_HEXES), null = automatic (#19201)' },
     phoneNumber: { type: 'string', nullable: true, description: 'Phone number in E.164 format (+33612345678)' },
     phoneCountryCode: { type: 'string', nullable: true, description: 'ISO 3166-1 alpha-2 country code (FR, US)' },
 
@@ -153,6 +156,48 @@ export const participantProfileDecorSchema = {
 } as const;
 
 /**
+ * La version d'identité d'une personne servie (#23242,
+ * `utils/person-identity.ts`) : huit caractères hexadécimaux, ADDITIVE — absente
+ * pour une personne sans compte ou dont l'identité servie est partielle.
+ */
+export const identityVersionSchema = {
+  type: 'string',
+  description: 'Short stable fingerprint of the served account identity (username, displayName, avatar, ring) — #23242',
+} as const;
+
+/**
+ * Une identité servie par `GET /users/identities` (#23242) : ce que les listes
+ * retirent d'une personne réduite à `{ id, identityVersion }` pour un client qui
+ * annonce `identity-ref`. Ni présence, ni rôle : la route d'identités n'en sert pas.
+ */
+export const personIdentitySchema = {
+  type: 'object',
+  description: 'Served account identity (#23242)',
+  properties: {
+    id: { type: 'string', description: 'User ID' },
+    username: { type: 'string', description: 'Username' },
+    displayName: { type: 'string', nullable: true, description: 'Display name' },
+    avatar: { type: 'string', nullable: true, description: 'Avatar URL' },
+    profileDecor: participantProfileDecorSchema,
+    identityVersion: identityVersionSchema,
+  },
+} as const;
+
+export const personIdentitiesResponseSchema = {
+  type: 'object',
+  description: 'Identities of the requested people the viewer may see (#23242)',
+  properties: {
+    success: { type: 'boolean' },
+    data: {
+      type: 'object',
+      properties: {
+        people: { type: 'array', items: personIdentitySchema },
+      },
+    },
+  },
+} as const;
+
+/**
  * Minimal user schema for lists and references
  */
 export const userMinimalSchema = {
@@ -168,6 +213,9 @@ export const userMinimalSchema = {
     // #10945 — le contour équipé voyage avec chaque résumé de personne ;
     // absent sans contour, donc un ancien client n'y voit rien de neuf.
     profileDecor: participantProfileDecorSchema,
+    // #23242 — la version de l'identité du compte (pseudo, nom, avatar,
+    // contour) : un client qui la connaît déjà n'a pas besoin du reste.
+    identityVersion: identityVersionSchema,
     // A-t-il un compte ? `Participant.type` répond, et cette ligne est tout ce
     // qui manquait pour que la réponse ARRIVE : la requête chargeait déjà le
     // champ, le mapping l'étalait déjà, et fast-json-stringify le retirait
@@ -350,6 +398,9 @@ export const updateUserRequestSchema = {
     regionalLanguage: { type: 'string', maxLength: 5, description: 'Regional language code (empty string clears)' },
     customDestinationLanguage: { type: 'string', maxLength: 5, nullable: true, description: 'Custom destination language (empty string allowed)' },
     autoTranslateEnabled: { type: 'boolean', description: 'Enable auto-translation' },
-    voicePublic: { type: 'boolean', description: 'Expose the cloned voice sample on the public profile' }
+    voicePublic: { type: 'boolean', description: 'Expose the cloned voice sample on the public profile' },
+    city: { type: 'string', maxLength: 80, nullable: true, description: 'Declared city (empty string or null clears it)' },
+    cityCircle: { type: 'string', enum: [...RELATION_LEVELS, null], nullable: true, description: 'Circle from which the city is readable (null = only the owner)' },
+    profileAccentColor: { type: 'string', pattern: '^#[0-9A-Fa-f]{6}$', nullable: true, description: 'Showcase accent colour: one of PROFILE_ACCENT_HEXES (#RRGGBB), null = automatic' }
   }
 } as const;

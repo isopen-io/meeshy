@@ -25,7 +25,6 @@ jest.mock('../../../middleware/auth', () => ({
 }));
 
 jest.mock('../../../middleware/rate-limiter', () => ({
-  messageValidationHook: jest.fn<any>(async () => {}),
 }));
 
 jest.mock('../../../services/attachments/index', () => ({

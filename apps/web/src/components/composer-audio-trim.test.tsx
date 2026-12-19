@@ -197,3 +197,15 @@ describe('la mémoire de la coupe (#11312)', () => {
     expect(asked).toEqual([{ durationMs: 1_200_000 }]);
   });
 });
+
+describe('l’encre des boutons pleins suit l’accent de la conversation', () => {
+  test('outil choisi et « Terminé » écrivent à l’encre lisible de l’accent, jamais en blanc fixe', async () => {
+    const { host } = await mountTrim();
+    const chosen = tool(host, 'trim');
+    const done = host.querySelector<HTMLButtonElement>('[data-audio-trim-done]')!;
+    expect(chosen.style.backgroundColor).toContain('--accent');
+    expect(chosen.style.color).toContain('--accent-ink');
+    expect(done.style.backgroundColor).toContain('--accent');
+    expect(done.style.color).toContain('--accent-ink');
+  });
+});

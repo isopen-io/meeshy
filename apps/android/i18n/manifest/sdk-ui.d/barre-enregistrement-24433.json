@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":sdk-ui": {
+      "resDir": "sdk-ui/src/main/res",
+      "entries": [
+        { "catalog": "app", "iosKey": "composer.recording.stop", "androidName": "composer_recording_stop", "status": "adopted" },
+        { "catalog": "app", "iosKey": "composer.recording.stopAndAttach.hint", "androidName": "composer_recording_stop_and_attach_hint", "status": "adopted" },
+        { "catalog": "app", "iosKey": "composer.recording.inProgress", "androidName": "composer_recording_in_progress", "status": "adopted" },
+        { "catalog": "app", "iosKey": "composer.recording.slideToCancel", "androidName": "composer_recording_slide_to_cancel", "status": "adopted" },
+        { "catalog": "app", "iosKey": "composer.recording.slideUpToKeep", "androidName": "composer_recording_slide_up_to_keep", "status": "adopted" }
+      ]
+    }
+  }
+}

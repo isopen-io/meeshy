@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:contacts": {
+      "resDir": "feature/contacts/src/main/res",
+      "entries": [
+        {
+          "androidName": "contacts_preview_a11y",
+          "status": "android-only"
+        },
+        {
+          "androidName": "contacts_preview_profile",
+          "status": "android-only"
+        },
+        {
+          "androidName": "contacts_preview_circle",
+          "status": "android-only"
+        },
+        {
+          "androidName": "contacts_block_action",
+          "status": "android-only"
+        },
+        {
+          "androidName": "contacts_block_confirm_title",
+          "status": "android-only"
+        },
+        {
+          "androidName": "contacts_block_confirm_message",
+          "status": "android-only"
+        },
+        {
+          "androidName": "contacts_block_fallback_name",
+          "status": "android-only"
+        },
+        {
+          "androidName": "contacts_block_cancel",
+          "status": "android-only"
+        },
+        {
+          "androidName": "contacts_block_done",
+          "status": "android-only"
+        },
+        {
+          "androidName": "contacts_block_failed",
+          "status": "android-only"
+        }
+      ]
+    }
+  }
+}

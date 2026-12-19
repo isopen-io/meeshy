@@ -20,8 +20,9 @@ import os
 struct ComposerPasteInterceptor: UIViewRepresentable {
     let limit: Int
     let onIngest: ([ComposerIngest]) -> Void
+    var onTextPasted: () -> Void = {}
 
-    func makeCoordinator() -> Coordinator { Coordinator(limit: limit, onIngest: onIngest) }
+    func makeCoordinator() -> Coordinator { Coordinator(limit: limit, onIngest: onIngest, onTextPasted: onTextPasted) }
 
     func makeUIView(context: Context) -> ProbeView {
         let probe = ProbeView()
@@ -33,6 +34,7 @@ struct ComposerPasteInterceptor: UIViewRepresentable {
     func updateUIView(_ uiView: ProbeView, context: Context) {
         context.coordinator.limit = limit
         context.coordinator.onIngest = onIngest
+        context.coordinator.onTextPasted = onTextPasted
         uiView.coordinator = context.coordinator
     }
 
@@ -52,47 +54,28 @@ struct ComposerPasteInterceptor: UIViewRepresentable {
             if coordinator?.textView == nil { installOnFieldTextView() }
         }
 
-        /// La vue de texte du champ : celle, parmi les descendantes des
-        /// ancêtres proches, dont le cadre recouvre le plus la sonde.
+        /// La vue de texte du champ (`ComposerFieldTextViewLocator`, partagé avec le lecteur du mode d'entrée).
         private func installOnFieldTextView() {
-            guard let coordinator, coordinator.textView == nil, let window else { return }
-            let probeFrame = convert(bounds, to: window)
-            var ancestor: UIView? = superview
-            for _ in 0..<8 {
-                guard let current = ancestor else { return }
-                let overlap: (UITextView) -> CGFloat = { textView in
-                    let shared = textView.convert(textView.bounds, to: window).intersection(probeFrame)
-                    return shared.isNull ? 0 : shared.width * shared.height
-                }
-                let candidates: [UITextView] = Self.textViews(in: current).filter { overlap($0) > 0 }
-                if let best = candidates.max(by: { overlap($0) < overlap($1) }) {
-                    coordinator.install(on: best)
-                    return
-                }
-                ancestor = current.superview
-            }
-        }
-
-        private static func textViews(in root: UIView) -> [UITextView] {
-            root.subviews.flatMap { child -> [UITextView] in
-                if let textView = child as? UITextView { return [textView] }
-                return textViews(in: child)
-            }
+            guard let coordinator, coordinator.textView == nil,
+                  let textView = ComposerFieldTextViewLocator.locate(from: self) else { return }
+            coordinator.install(on: textView)
         }
     }
 
     final class Coordinator: NSObject, UITextPasteDelegate {
         var limit: Int
         var onIngest: ([ComposerIngest]) -> Void
+        var onTextPasted: () -> Void
         weak var textView: UITextView?
         private static let logger = MeeshyLog.logger(.composerPaste)
 
         /// Ce que le champ accepte EN PLUS du texte : ce qu'on joint.
         static let attachableTypes: [String] = [UTType.image, .movie, .audio, .fileURL, .data].map(\.identifier)
 
-        init(limit: Int, onIngest: @escaping ([ComposerIngest]) -> Void) {
+        init(limit: Int, onIngest: @escaping ([ComposerIngest]) -> Void, onTextPasted: @escaping () -> Void = {}) {
             self.limit = limit
             self.onIngest = onIngest
+            self.onTextPasted = onTextPasted
         }
 
         nonisolated deinit {}
@@ -135,6 +118,7 @@ struct ComposerPasteInterceptor: UIViewRepresentable {
             switch PastedContentRouter.decide(.text(pasted), currentLength: current, replacedLength: replaced, limit: limit) {
             case .insertText, .attachMedia:
                 item.setResult(string: pasted)
+                onTextPasted()
             case .attachText:
                 item.setNoResult()
                 do {
@@ -158,5 +142,16 @@ struct ComposerPasteInterceptor: UIViewRepresentable {
                 HapticFeedback.medium()
             }
         }
+    }
+}
+
+struct ComposerPasteSink {
+    let ingest: ([ComposerIngest]) -> Void
+    let textAccepted: () -> Void
+}
+
+nonisolated enum ComposerTextOriginLaw {
+    static func afterEdit(_ current: ContentOrigin?, text: String) -> ContentOrigin? {
+        text.isEmpty ? .typed : current
     }
 }

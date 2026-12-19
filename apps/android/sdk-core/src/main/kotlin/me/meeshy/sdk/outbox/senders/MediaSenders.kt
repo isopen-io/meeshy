@@ -14,7 +14,9 @@ import me.meeshy.sdk.media.MediaUploadProgressLedger
 import me.meeshy.sdk.media.MediaUploadSender
 import me.meeshy.sdk.media.TusUploadRepository
 import me.meeshy.sdk.media.UploadedAttachmentIds
+import me.meeshy.sdk.media.TusUploadExtras
 import me.meeshy.sdk.model.media.TusUploadContext
+import me.meeshy.sdk.model.media.UploadProvenance
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.outbox.ConversationModeReader
 import me.meeshy.sdk.outbox.MediaUploadPayload
@@ -66,12 +68,14 @@ public class UploadMediaHandler @Inject constructor(
         val result = try {
             val outcome = if (context != null) {
                 MediaUploadSender.send(item) {
-                    tusUploadRepository.upload(it, context) { sent, total -> progressLedger.report(row.cmid, sent, total) }
+                    tusUploadRepository.upload(it, context, extras = TusUploadExtras(provenance = provenanceOf(payload))) { sent, total ->
+                        progressLedger.report(row.cmid, sent, total)
+                    }
                 }
             } else {
                 val destination = payload?.conversationId?.takeIf { it.isNotBlank() }
                 MediaUploadSender.send(item, refusal = { destinationRefusal(it, destination) }) {
-                    mediaRepository.upload(listOf(it), destination) { sent, total -> progressLedger.report(row.cmid, sent, total) }
+                    mediaRepository.upload(listOf(it), destination, provenanceOf(payload)) { sent, total -> progressLedger.report(row.cmid, sent, total) }
                 }
             }
             if (outcome is SendResult.SuccessWithId) acknowledged.record(row.cmid, outcome.producedId)
@@ -111,6 +115,8 @@ public class UploadMediaHandler @Inject constructor(
     private fun payloadOf(row: OutboxEntity): MediaUploadPayload? =
         row.payload.takeIf { it.isNotBlank() }
             ?.let { runCatching { json.decodeFromString<MediaUploadPayload>(it) }.getOrNull() }
+
+    private fun provenanceOf(payload: MediaUploadPayload?): UploadProvenance = payload?.provenance ?: UploadProvenance.NONE
 
     private fun contextOf(payload: MediaUploadPayload?): TusUploadContext? =
         payload?.uploadContext?.let { TusUploadContext.fromWire(it) }

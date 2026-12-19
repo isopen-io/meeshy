@@ -3,7 +3,7 @@ import MeeshySDK
 
 // MARK: - Le moteur qui traduit SUR l'appareil (#9899)
 //
-// Décision porteur du 2026-10-10 : l'appareil de chaque membre traduit les
+// l'appareil de chaque membre traduit les
 // messages reçus vers SA langue, les montre aussitôt, puis les partage aux
 // autres membres. Ce fichier est la FRONTIÈRE de ce que le coordinateur
 // (`DeviceTranslationCoordinator`) demande à un moteur : il ne sait ni quel
@@ -81,6 +81,20 @@ struct UnavailableDeviceTranslationEngine: DeviceTranslationEngineProviding {
     }
 
     func cancelPending() {}
+}
+
+/// Ce que l'appareil sait traduire lui-même (#12628). En conversation chiffrée de
+/// bout en bout le serveur ne voit jamais le clair : « Traduire » n'est offert que
+/// si l'APPAREIL peut le faire — la condition de `DeviceTranslationEngineFactory`.
+protocol DeviceTranslationCapabilityProviding {
+    var current: DeviceTranslationCapability { get }
+}
+
+struct SystemDeviceTranslationCapability: DeviceTranslationCapabilityProviding {
+    var current: DeviceTranslationCapability {
+        if #available(iOS 18.0, *) { return .available }
+        return .unavailable
+    }
 }
 
 enum DeviceTranslationEngineFactory {

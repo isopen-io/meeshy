@@ -1,0 +1,120 @@
+import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
+
+import { appQueryClient } from '@/lib/api/query-client';
+import type { ActiveCall, CallEndReason } from '@/lib/calls/call-store';
+import { voicemailIntentStore } from '@/lib/calls/voicemail-offer';
+import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
+import { href } from '@/routes/route-table';
+import { createActMounter } from '@/test-support/act-mount';
+import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+
+import { CallEndedControls } from './call-ended-controls';
+
+/**
+ * **« LAISSER UN MESSAGE » SUR L'ÉCRAN DE FIN** (#21180) — offert à l'appelant
+ * d'un appel 1:1 resté sans réponse, là où le fil peut l'envoyer ; le toucher
+ * ouvre le fil de la conversation avec la prise de messagerie demandée.
+ */
+
+const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
+
+const browser = () => window as Window & { readonly happyDOM?: { readonly setURL: (url: string) => void } };
+
+beforeAll(async () => {
+  ensureHappyDomRegistered({ url: 'http://localhost/' });
+  globals.IS_REACT_ACT_ENVIRONMENT = true;
+  Object.defineProperty(globalThis, 'MediaRecorder', { value: class {}, configurable: true });
+  Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: async () => ({}) } });
+  await Promise.all((['fr', 'en', 'es', 'pt', 'de', 'it', 'ar'] as const).map((language) => loadInterfaceCatalog(language)));
+});
+
+afterAll(async () => {
+  delete globals.IS_REACT_ACT_ENVIRONMENT;
+  Reflect.deleteProperty(globalThis, 'MediaRecorder');
+  Reflect.deleteProperty(navigator, 'mediaDevices');
+  await releaseHappyDomIfRegistered();
+});
+
+const mounter = createActMounter();
+afterEach(() => {
+  mounter.unmountAll();
+  voicemailIntentStore.setState({ intent: null });
+  appQueryClient.removeQueries({ queryKey: ['conversations'] });
+});
+
+const CALL_ID = '65a0c0ffee0000000000abcd';
+
+const ended = (reason: CallEndReason, overrides: Partial<ActiveCall> = {}): ActiveCall => ({
+  callId: CALL_ID,
+  conversationId: 'c-vm',
+  media: 'audio',
+  direction: 'outgoing',
+  isGroup: false,
+  title: 'Amina Diallo',
+  avatar: null,
+  callerName: null,
+  phase: { kind: 'ended', reason, detail: null },
+  connectedAt: null,
+  endedDurationSec: null,
+  micMuted: false,
+  cameraOn: false,
+  facing: 'user',
+  screenSharing: false,
+  members: {},
+  display: 'full',
+  localStream: null,
+  remoteStreams: {},
+  captions: [],
+  captionsMode: 'off',
+  captionPeers: [],
+  preview: null,
+  previewed: false,
+  transcription: 'idle',
+  initiatorId: null,
+  invitedBy: null,
+  quality: null,
+  ...overrides,
+});
+
+const voicemailButton = () => document.querySelector<HTMLButtonElement>('[data-call-voicemail]');
+
+describe('« Laisser un message » (#21180)', () => {
+  test('un appel sans réponse l’offre, nommé dans chaque langue', async () => {
+    for (const language of ['fr', 'en', 'es', 'pt', 'de', 'it', 'ar'] as const) {
+      await mounter.mount(<CallEndedControls call={ended('missed')} language={language} />);
+      const label = voicemailButton()?.getAttribute('aria-label') ?? '';
+      expect(label).not.toBe('');
+      expect(label).not.toContain('call.');
+      mounter.unmountAll();
+    }
+    await mounter.mount(<CallEndedControls call={ended('rejected')} language="fr" />);
+    expect(voicemailButton()?.getAttribute('aria-label')).toBe('Laisser un message');
+  });
+
+  test('un appel raccroché, décroché, de groupe ou reçu ne l’offre pas', async () => {
+    for (const call of [ended('local'), ended('remote', { connectedAt: 1 }), ended('missed', { isGroup: true }), ended('missed', { direction: 'incoming' })]) {
+      await mounter.mount(<CallEndedControls call={call} language="fr" />);
+      expect(voicemailButton()).toBeNull();
+      mounter.unmountAll();
+    }
+  });
+
+  test('une conversation chiffrée de bout en bout ne l’offre pas : le web ne scelle pas', async () => {
+    appQueryClient.setQueryData(['conversations', 'c-vm'], { id: 'c-vm', encryptionMode: 'e2ee' });
+    await mounter.mount(<CallEndedControls call={ended('missed')} language="fr" />);
+    expect(voicemailButton()).toBeNull();
+  });
+
+  test('le toucher demande la prise pour cet appel et ouvre le fil de la conversation', async () => {
+    const before = window.location.href;
+    browser().happyDOM?.setURL('http://localhost/');
+    try {
+      await mounter.mount(<CallEndedControls call={ended('missed')} language="fr" />);
+      await mounter.click(voicemailButton());
+      expect(voicemailIntentStore.getState().intent).toMatchObject({ callId: CALL_ID, conversationId: 'c-vm' });
+      expect(`${window.location.pathname}${window.location.search}`).toBe(href('thread', { conversation: 'c-vm' }));
+    } finally {
+      browser().happyDOM?.setURL(before);
+    }
+  });
+});

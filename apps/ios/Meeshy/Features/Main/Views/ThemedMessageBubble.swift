@@ -97,10 +97,12 @@ struct QuickReactionDoubleTap: ViewModifier {
     func body(content: Content) -> some View {
         content.onTapGesture(count: 2) {
             guard isEnabled else { return }
-            // La même vibration que la capsule « + » : c'est le MÊME acte,
-            // atteint par un chemin plus court.
-            HapticFeedback.light()
             onOpen()
+        }
+        .accessibilityActions {
+            if isEnabled {
+                Button(String(localized: "a11y.main.bubble.quickReact", bundle: .main)) { onOpen() }
+            }
         }
     }
 }
@@ -259,9 +261,16 @@ struct ThemedMessageBubble: View {
     @State private var shareURL: URL? = nil
     @State private var fullscreenAttachment: MessageAttachment? = nil
     @State private var showCarousel: Bool = false
+    @Environment(\.carouselPresentation) private var carouselPresentation
     @State private var carouselIndex: Int = 0
     @State private var revealedAttachmentIds: Set<String> = []
     @State private var fullscreenLocationAttachment: MessageAttachment? = nil
+
+    /// L'aperçu d'appui long montre plusieurs visuels en carrousel, par la
+    /// loi qui perce aussi son masque de toucher (#18824).
+    private var previewShowsCarousel: Bool {
+        carouselPresentation == .preview && MessageOverlayPreviewTouch.presentsCarousel(message)
+    }
 
     // MARK: - Lifecycle controllers (encapsulate timers + animations)
 
@@ -371,7 +380,7 @@ struct ThemedMessageBubble: View {
                 // La destruction se VOIT. Posé sur le `Group`, donc
                 // sur la bulle comme sur le sticker : un éphémère détruit sous
                 // les yeux du lecteur se consume, puis l'hôte retire la ligne.
-                .ephemeralBurn(isBurning: content.isBurning)
+                .ephemeralBurn(isBurning: content.isBurning, side: .init(isMine: content.isMe))
                 // La flamme-œil en filigrane, à cheval sur le bord d'attaque de la bulle.
                 .afterReadWatermark(content.protection.isAfterRead, gutter: 24, tint: ComposerProtection.ephemeral.tint,
                                     edge: content.isMe ? .trailing : .leading, overhang: 10)
@@ -445,6 +454,10 @@ struct ThemedMessageBubble: View {
             onShowReactions: onShowReactions
         )
         .equatable()
+        // Ce que la fiche du sticker laisse GARDER (#23113) : le portillon de
+        // sortie du message, celui que la bulle standard pose pour ses
+        // visionneuses. Sans lui la fiche lit le défaut, fermé.
+        .contentExitGate(content.exitGate)
         // Identité par MESSAGE, posée par l'HÔTE : l'état de la feuille
         // (gabarit rasterisé, instant d'apparition) vit sur SON nœud, qu'un
         // `.id` à l'intérieur de son corps ne toucherait pas. Une cellule
@@ -529,7 +542,7 @@ struct ThemedMessageBubble: View {
             shareURL: $shareURL,
             fullscreenAttachment: $fullscreenAttachment,
             fullscreenLocationAttachment: $fullscreenLocationAttachment,
-            showCarousel: $showCarousel,
+            showCarousel: previewShowsCarousel ? .constant(true) : $showCarousel,
             carouselIndex: $carouselIndex,
             revealedAttachmentIds: $revealedAttachmentIds,
             blurController: blurController,
@@ -623,11 +636,10 @@ extension ThemedMessageBubble: @MainActor Equatable {
             ),
             hint: content.protectedTap().accessibilityHint,
             onOpen: { [messageId = content.messageId, onConsumeViewOnce] in
-                HapticFeedback.medium()
                 onConsumeViewOnce?(messageId) { _ in }
             }
         )
-        .ephemeralBurn(isBurning: content.isBurning)
+        .ephemeralBurn(isBurning: content.isBurning, side: .init(isMine: content.isMe))
     }
 
     static func == (lhs: ThemedMessageBubble, rhs: ThemedMessageBubble) -> Bool {

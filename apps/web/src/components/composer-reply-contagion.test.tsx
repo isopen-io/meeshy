@@ -7,6 +7,7 @@ import type { ImposedReplyProtection } from '@meeshy/shared/utils/reply-protecti
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import { EPHEMERAL_AFTER_READ_SECONDS, type ComposeProtection } from '@/lib/send/compose-protection';
 import type { ComposerDraftReport } from '@/lib/view/use-draft';
+import { openComposerTools, preloadComposerWandMenu } from '@/test-support/composer-tools';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { Composer } from './composer';
 
@@ -23,6 +24,7 @@ describe('Composer — la contagion de la citation (#8557)', () => {
     ensureHappyDomRegistered();
     await loadInterfaceCatalog('fr');
     globals.IS_REACT_ACT_ENVIRONMENT = true;
+    await preloadComposerWandMenu();
   });
 
   afterAll(async () => {
@@ -71,6 +73,7 @@ describe('Composer — la contagion de la citation (#8557)', () => {
         );
       });
     render(imposed);
+    openComposerTools(container);
     return { sent, reports, render };
   };
 
@@ -94,11 +97,11 @@ describe('Composer — la contagion de la citation (#8557)', () => {
     const harness = mount(blurredAfterRead);
 
     expect(blur().disabled).toBe(true);
-    expect(blur().getAttribute('aria-pressed')).toBe('true');
-    expect(blur().getAttribute('aria-label')).toBe('Flou imposé par le message cité');
+    expect(blur().getAttribute('aria-checked')).toBe('true');
+    expect(blur().getAttribute('aria-description')).toBe('Imposé par le message cité');
     expect(ephemeral().disabled).toBe(true);
-    expect(ephemeral().getAttribute('aria-pressed')).toBe('true');
-    expect(ephemeral().getAttribute('aria-label')).toBe('Mode éphémère imposé par le message cité : Disparaît après lecture');
+    expect(ephemeral().getAttribute('aria-checked')).toBe('true');
+    expect(ephemeral().getAttribute('aria-description')).toBe('Imposé par le message cité');
 
     act(() => {
       blur().click();
@@ -133,8 +136,8 @@ describe('Composer — la contagion de la citation (#8557)', () => {
     act(() => {
       viewOnce().click();
     });
-    expect(viewOnce().getAttribute('aria-pressed')).toBe('true');
-    expect(blur().getAttribute('aria-pressed')).toBe('true');
+    expect(viewOnce().getAttribute('aria-checked')).toBe('true');
+    expect(blur().getAttribute('aria-checked')).toBe('true');
 
     typeAndSend('ma réponse');
     expect(harness.sent).toEqual([{ viewOnce: true, blurred: true }]);
@@ -142,15 +145,15 @@ describe('Composer — la contagion de la citation (#8557)', () => {
 
   test('retirer la citation rend l’état d’avant, et l’imposition n’atteint jamais la préférence', () => {
     const harness = mount(undefined);
-    expect(blur().getAttribute('aria-pressed')).toBe('false');
+    expect(blur().getAttribute('aria-checked')).toBe('false');
 
     harness.render(blurredAfterRead);
-    expect(blur().getAttribute('aria-pressed')).toBe('true');
+    expect(blur().getAttribute('aria-checked')).toBe('true');
 
     harness.render(undefined);
     expect(blur().disabled).toBe(false);
-    expect(blur().getAttribute('aria-pressed')).toBe('false');
-    expect(ephemeral().getAttribute('aria-pressed')).toBe('false');
+    expect(blur().getAttribute('aria-checked')).toBe('false');
+    expect(ephemeral().getAttribute('aria-checked')).toBe('false');
     expect(harness.reports.every((report) => report.protection.blurred !== true && report.protection.ephemeralSeconds === undefined)).toBe(true);
 
     typeAndSend('sans citation');
@@ -161,7 +164,7 @@ describe('Composer — la contagion de la citation (#8557)', () => {
     const harness = mount({ blurred: false, ephemeral: null });
     expect(blur().disabled).toBe(false);
     expect(ephemeral().disabled).toBe(false);
-    expect(blur().getAttribute('aria-label')).toBe('Activer le mode flou');
+    expect(blur().hasAttribute('data-imposed')).toBe(false);
 
     typeAndSend('bonjour');
     expect(harness.sent).toEqual([{}]);

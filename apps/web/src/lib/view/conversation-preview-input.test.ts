@@ -99,6 +99,20 @@ describe('previewInputOf (#7547)', () => {
     expect(line(c)).toBe('Alice : 📷 Photo · 450\u00a0×\u00a0456 · 234 Ko');
   });
 
+  test('la nature déclarée d’un audio arrive au composeur : un talkie se dit talkie, un fichier son nom, même nommé comme un vocal (#21179)', () => {
+    const audio = (audioKind: string, originalName: string) =>
+      conversation({
+        lastMessage: message({
+          content: '',
+          messageType: 'audio',
+          attachments: [{ id: 'a1', mimeType: 'audio/mp4', originalName, fileName: originalName, duration: 9_000, audioKind }],
+        }),
+      });
+    expect(line(audio('talkie', 'talkie.m4a'))).toBe('Alice : 📻 Talkie · 0:09');
+    expect(line(audio('file', 'Message vocal.m4a'))).toContain('Message vocal.m4a');
+    expect(line(audio('voice', 'reunion.m4a'))).toContain('Message vocal');
+  });
+
   test('sans résumé servi, le résumé se déduit des pièces du message (message:new, envoi)', () => {
     const photo = (id: string) => ({ id, mimeType: 'image/png', originalName: `${id}.png`, fileName: `${id}.png`, fileSize: 489_335 });
     const c = conversation({ lastMessage: message({ content: '', messageType: 'image', attachments: [photo('a1'), photo('a2'), photo('a3')] }) });
@@ -117,7 +131,7 @@ describe('previewInputOf (#7547)', () => {
 
   test('l’appel en cours, la frappe et le brouillon passent au composeur', () => {
     const c = conversation({ activeCall: { id: 'call-1', kind: 'audio', participantCount: 3, startedAt: '2026-09-23T09:58:00.000Z' } });
-    expect(line(c)).toBe('📞 Appel en cours · 3 participants');
+    expect(line(c)).toBe('📞 En appel audio 3 👥');
     expect(line(conversation(), ctx({ typing: ['Alice', 'Bob'] }))).toBe('Alice et Bob écrivent…');
     expect(line(conversation(), ctx({ draft: 'Je pensais que…' }))).toBe('Brouillon : Je pensais que…');
   });

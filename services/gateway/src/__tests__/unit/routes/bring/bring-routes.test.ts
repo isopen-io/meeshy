@@ -20,11 +20,33 @@ jest.mock('../../../../services/CacheStore', () => ({
       const hit = cache.get(key);
       return hit && hit.expiresAt > Date.now() ? hit.value : null;
     },
+    getStrict: async (key: string) => {
+      const hit = cache.get(key);
+      return hit && hit.expiresAt > Date.now() ? hit.value : null;
+    },
     set: async (key: string, value: string, ttl = 3600) => { cache.set(key, { value, expiresAt: Date.now() + ttl * 1000 }); },
+    setStrict: async (key: string, value: string, ttl = 3600) => { cache.set(key, { value, expiresAt: Date.now() + ttl * 1000 }); },
     setnx: async (key: string, value: string, ttl = 3600) => {
       const hit = cache.get(key);
       if (hit && hit.expiresAt > Date.now()) return false;
       cache.set(key, { value, expiresAt: Date.now() + ttl * 1000 });
+      return true;
+    },
+    setnxStrict: async (key: string, value: string, ttl = 3600) => {
+      const hit = cache.get(key);
+      if (hit && hit.expiresAt > Date.now()) return false;
+      cache.set(key, { value, expiresAt: Date.now() + ttl * 1000 });
+      return true;
+    },
+    swapStrict: async (key: string, value: string, ttl = 3600) => {
+      const hit = cache.get(key);
+      cache.set(key, { value, expiresAt: Date.now() + ttl * 1000 });
+      return hit && hit.expiresAt > Date.now() ? hit.value : null;
+    },
+    advanceStrict: async (key: string, from: string, to: string, ttl = 3600) => {
+      const hit = cache.get(key);
+      if (!hit || hit.expiresAt <= Date.now() || hit.value !== from) return false;
+      cache.set(key, { value: to, expiresAt: Date.now() + ttl * 1000 });
       return true;
     },
     del: async (key: string) => { cache.delete(key); },
@@ -89,6 +111,19 @@ describe('#16623 — l\'équipe a le Bring sans lien', () => {
     expect(res.status).toBe(201);
   });
 
+  it.each([
+    ['un analyste face à un administrateur', { [MOI]: { role: 'ANALYST' }, [AUTRE]: { role: 'ADMIN' } }],
+    ['deux analystes', { [MOI]: { role: 'ANALYST' }, [AUTRE]: { role: 'ANALYST' } }],
+    ['un auditeur face à un modérateur', { [MOI]: { role: 'AUDIT' }, [AUTRE]: { role: 'MODERATOR' } }],
+  ])('%s : l\'équipe commence à ANALYST, ça sonne sans lien', async (_label, personnes) => {
+    const app = await appli({ personnes });
+    const disponible = await dispo(app);
+    const res = await sonner(app);
+    await app.close();
+    expect(disponible.body.data.available).toBe(true);
+    expect(res.status).toBe(201);
+  });
+
   it('un rôle ne laisse aucune trace de lien', async () => {
     const app = await appli(equipe);
     await sonner(app);
@@ -101,7 +136,7 @@ describe('#16623 — l\'équipe a le Bring sans lien', () => {
     ['un modérateur face à un utilisateur ordinaire', { [MOI]: { role: 'MODERATOR' } }],
     ['un utilisateur ordinaire face à un administrateur', { [AUTRE]: { role: 'ADMIN' } }],
     ['un rôle de cible inconnu', { [MOI]: { role: 'ADMIN' }, [AUTRE]: { role: 'SUPERADMIN' } }],
-    ['un analyste', { [MOI]: { role: 'ANALYST' }, [AUTRE]: { role: 'ADMIN' } }],
+    ['un analyste face à un utilisateur ordinaire', { [MOI]: { role: 'ANALYST' } }],
   ])('%s : le même refus qu\'à un inconnu', async (_label, personnes) => {
     const app = await appli({ personnes });
     const inconnu = await appli();
@@ -365,10 +400,10 @@ describe('#13936 — le blocage du Bring, par personne', () => {
     await app.close();
 
     expect(reglage.status).toBe(200);
-    expect(reglage.body.data).toEqual({ userId: MOI, bringBlocked: false, talkieBlocked: false, listeningCategoryShared: false, listeningTitleShared: false, locationShared: false, locationHistoryShared: false, proximityShared: false });
+    expect(reglage.body.data).toEqual({ userId: MOI, bringBlocked: false, talkieBlocked: false, togetherBlocked: false, bloodLocationMuted: false, newsNotify: false, listeningCategoryShared: false, listeningTitleShared: false, locationShared: false, locationHistoryShared: false, proximityShared: false, lockedByLevel: false, bloodBundleAccepted: false, ritualSharesLocked: false });
   });
 
-  it('bloqué par le destinataire : 403 BRING_BLOCKED, et le bouton disparaît (available: false, 0 restant)', async () => {
+  it('bloqué par le destinataire : 403 BRING_NOT_ALLOWED neutre (#14677), et le bouton disparaît (available: false, 0 restant)', async () => {
     const app = await appli(niveau('BLOOD'));
     const pose = await reglerPour(app, MOI, { bringBlocked: true });
     const res = await sonner(app);
@@ -376,23 +411,49 @@ describe('#13936 — le blocage du Bring, par personne', () => {
     await app.close();
 
     expect(pose.status).toBe(200);
-    expect(pose.body.data).toEqual({ userId: MOI, bringBlocked: true, talkieBlocked: false, listeningCategoryShared: false, listeningTitleShared: false, locationShared: false, locationHistoryShared: false, proximityShared: false });
+    // Sang sans accord au palier (décision B) : la coupure tient, et la catégorie d'écoute est active par défaut.
+    expect(pose.body.data).toEqual({ userId: MOI, bringBlocked: true, talkieBlocked: false, togetherBlocked: false, bloodLocationMuted: false, newsNotify: true, listeningCategoryShared: true, listeningTitleShared: false, locationShared: false, locationHistoryShared: false, proximityShared: false, lockedByLevel: false, bloodBundleAccepted: false, ritualSharesLocked: false });
     expect(res.status).toBe(403);
-    expect(res.body.code).toBe('BRING_BLOCKED');
+    expect(res.body.code).toBe('BRING_NOT_ALLOWED');
     expect(lecture.body.data).toMatchObject({ available: false, remainingToday: 0 });
     expect(app.emissions.filter((e) => e.event === 'bring:ring')).toEqual([]);
   });
 
-  it('l’interrupteur GLOBAL « Recevoir des Bring » coupé : personne ne sonne, BRING_BLOCKED, bouton absent', async () => {
+  it('l’interrupteur GLOBAL « Recevoir des Bring » coupé : personne ne sonne, BRING_NOT_ALLOWED neutre (#14677), bouton absent', async () => {
     const app = await appli({ ...niveau('BLOOD'), personnes: { [AUTRE]: { notification: { bringEnabled: false } } } });
     const res = await sonner(app);
     const lecture = await dispo(app);
     await app.close();
 
     expect(res.status).toBe(403);
-    expect(res.body.code).toBe('BRING_BLOCKED');
+    expect(res.body.code).toBe('BRING_NOT_ALLOWED');
     expect(lecture.body.data).toMatchObject({ available: false, remainingToday: 0 });
     expect(pushes).toEqual([]);
+  });
+
+  it('#14677 — blocage personnel, coupure globale et niveau insuffisant rendent la MÊME réponse : l’expéditeur ne distingue rien', async () => {
+    const bloque = await appli(niveau('BLOOD'));
+    await reglerPour(bloque, MOI, { bringBlocked: true });
+    const parBlocage = await sonner(bloque);
+    const dispoBlocage = await dispo(bloque);
+    await bloque.close();
+
+    const coupe = await appli({ ...niveau('BLOOD'), personnes: { [AUTRE]: { notification: { bringEnabled: false } } } });
+    const parCoupure = await sonner(coupe);
+    const dispoCoupure = await dispo(coupe);
+    await coupe.close();
+
+    const bas = await appli(niveau('ACQUAINTANCE'));
+    const parNiveau = await sonner(bas);
+    const dispoNiveau = await dispo(bas);
+    await bas.close();
+
+    expect(parBlocage.status).toBe(parNiveau.status);
+    expect(parCoupure.status).toBe(parNiveau.status);
+    expect(parBlocage.body).toEqual(parNiveau.body);
+    expect(parCoupure.body).toEqual(parNiveau.body);
+    expect(dispoBlocage.body).toEqual(dispoNiveau.body);
+    expect(dispoCoupure.body).toEqual(dispoNiveau.body);
   });
 
   it('le blocage n’est notifié à PERSONNE : aucun événement, aucun push vers celui qu’on bloque', async () => {
@@ -604,7 +665,7 @@ describe('#14441 (B2) — l’interrupteur du service, éteint par défaut', () 
     expect(res.status).toBe(403);
     expect(res.body.code).toBe('BRING_DISABLED');
     expect(lecture.body.data).toMatchObject({ available: false, remainingToday: 0 });
-    expect(config.body.data.services).toEqual({ bring: false });
+    expect(config.body.data.services).toEqual({ bring: false, bloodLocation: false });
     expect(app.emissions).toEqual([]);
     expect(pushes).toEqual([]);
   });
@@ -614,7 +675,7 @@ describe('#14441 (B2) — l’interrupteur du service, éteint par défaut', () 
     const config = await app.call('GET', '/api/v1/relations/config');
     await app.close();
 
-    expect(config.body.data.services).toEqual({ bring: true });
+    expect(config.body.data.services).toEqual({ bring: true, bloodLocation: false });
   });
 
   it('éteint, un Bring déjà en vol s’arrête toujours', async () => {

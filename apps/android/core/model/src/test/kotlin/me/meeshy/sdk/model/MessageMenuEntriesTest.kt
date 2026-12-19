@@ -123,4 +123,46 @@ class MessageMenuEntriesTest {
         assertThat(MessageMenuEntries.shareTarget(Facts(hasText = true, isBlurred = true, exits = blurredExit))).isNull()
         assertThat(MessageMenuEntries.shareTarget(Facts(pieces = listOf(Piece.IMAGE), isLive = false))).isNull()
     }
+
+    private fun pollFacts(metadata: MessageContentKind.Metadata = MessageContentKind.Metadata(carriesPoll = true)) = Facts(
+        hasText = true,
+        kindActions = MessageActionPolicy.kindActionsOf(
+            MessageContentKind.Subject(id = "m1", content = "On mange où ?", metadata = metadata),
+            now,
+        ),
+    )
+
+    @Test
+    fun `un sondage offre de voir ses résultats, lu sur la loi partagée (#21277)`() {
+        assertThat(MessageMenuEntries.offers(pollFacts())).contains(Entry.VIEW_RESULTS)
+    }
+
+    @Test
+    fun `un message qui n'est pas un sondage n'offre pas de résultats`() {
+        assertThat(MessageMenuEntries.offers(pollFacts(MessageContentKind.Metadata.Empty))).doesNotContain(Entry.VIEW_RESULTS)
+        assertThat(MessageMenuEntries.offers(linkFacts())).doesNotContain(Entry.VIEW_RESULTS)
+    }
+
+    @Test
+    fun `un sondage parti, à vue unique, flouté ou pas encore connu du serveur n'offre pas ses résultats`() {
+        assertThat(MessageMenuEntries.offers(pollFacts().copy(isGone = true))).doesNotContain(Entry.VIEW_RESULTS)
+        assertThat(MessageMenuEntries.offers(pollFacts().copy(isViewOnce = true))).doesNotContain(Entry.VIEW_RESULTS)
+        assertThat(MessageMenuEntries.offers(pollFacts().copy(isBlurred = true))).doesNotContain(Entry.VIEW_RESULTS)
+        assertThat(MessageMenuEntries.offers(pollFacts().copy(isLive = false))).doesNotContain(Entry.VIEW_RESULTS)
+    }
+
+    @Test
+    fun `la question d'un sondage qui porte un lien n'offre pas ce lien, comme la loi partagée`() {
+        val facts = Facts(
+            hasText = true,
+            link = MessageMenuEntries.firstLink(linkText),
+            kindActions = MessageActionPolicy.kindActionsOf(
+                MessageContentKind.Subject(id = "m1", content = linkText, metadata = MessageContentKind.Metadata(carriesPoll = true)),
+                now,
+            ),
+        )
+
+        assertThat(MessageMenuEntries.offers(facts)).containsNoneOf(Entry.OPEN_LINK, Entry.COPY_LINK)
+        assertThat(MessageMenuEntries.offers(facts)).contains(Entry.VIEW_RESULTS)
+    }
 }

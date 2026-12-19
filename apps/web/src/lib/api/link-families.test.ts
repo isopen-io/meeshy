@@ -111,7 +111,7 @@ describe('les liens de suivi — le port', () => {
       data: { link: wireTracking(), total: 1, clicks: [{ id: 'c1', country: 'France', redirectStatus: 'bizarre', clickedAt: '2026-10-03T19:12:00.000Z' }] },
     });
     const result = await loadTrackingLinkClicks({ source: 'gateway', transport, token: 'rentree' });
-    expect(requests[0]?.path).toBe('/api/v1/tracking-links/rentree/clicks?offset=0&limit=20');
+    expect(requests[0]?.path).toBe('/api/v1/tracking-links/rentree/clicks?offset=0&limit=50');
     expect(result.ok && result.data[0]?.redirectStatus).toBe('pending');
   });
 
@@ -282,7 +282,7 @@ describe('les liens communauté', () => {
   });
 
   test('l’adresse est celle que les deux clients ouvrent : `/communities/<identifiant>`', () => {
-    expect(communityLinkUrl('https://meeshy.me', 'mshy_meeshy-paris')).toBe('https://meeshy.me/communities/mshy_meeshy-paris');
+    expect(communityLinkUrl('https://meeshy.me', 'mshy_meeshy-paris')).toBe('https://meeshy.me/communities/mshy_meeshy-paris?via=link');
   });
 
   test('le total des membres ne se dit que si chaque ligne le porte', () => {

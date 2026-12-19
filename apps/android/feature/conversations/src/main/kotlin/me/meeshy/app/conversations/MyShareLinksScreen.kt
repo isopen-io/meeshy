@@ -5,7 +5,6 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,16 +29,10 @@ import me.meeshy.sdk.model.chrome.CollapsibleHeaderMetrics
 import me.meeshy.ui.component.chrome.CollapsibleHeader
 import me.meeshy.ui.component.chrome.CollapsibleHeaderPageProgress
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.TextButton
@@ -56,7 +49,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
@@ -72,6 +69,13 @@ import me.meeshy.sdk.model.isoToEpochMillisOrNull
 import me.meeshy.sdk.model.ShareLinkExpiration
 import me.meeshy.sdk.model.displayName
 import me.meeshy.sdk.model.isExpired
+import me.meeshy.sdk.model.upcomingExpiryMillis
+import me.meeshy.app.conversations.links.LinkCopyButton
+import me.meeshy.app.conversations.links.LinkMoreAction
+import me.meeshy.app.conversations.links.LinkMoreActions
+import me.meeshy.ui.component.kit.MeeshyGlassButton
+import me.meeshy.ui.component.kit.MeeshyGlassButtonKind
+import me.meeshy.ui.component.kit.MeeshyGlassButtonSize
 import me.meeshy.ui.component.chrome.MeeshyBackground
 import me.meeshy.ui.component.chrome.MeeshyCard
 import me.meeshy.ui.component.skeleton.SkeletonLinkList
@@ -166,7 +170,7 @@ private fun Modifier.headerReserve(): Modifier =
         .padding(top = CollapsibleHeaderMetrics.EXPANDED_HEIGHT.dp)
 
 @Composable
-private fun EmptyLinks() {
+internal fun EmptyLinks() {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -183,9 +187,10 @@ private fun EmptyLinks() {
             color = MeeshyTheme.tokens.textPrimary,
         )
         Text(
-            text = stringResource(R.string.my_share_links_empty_subtitle),
+            text = stringResource(R.string.links_hub_share_description),
             style = MaterialTheme.typography.bodyMedium,
             color = MeeshyTheme.tokens.textSecondary,
+            textAlign = TextAlign.Center,
             modifier = Modifier.padding(top = MeeshySpacing.sm),
         )
     }
@@ -227,7 +232,7 @@ private fun FailureBanner(onRetry: () -> Unit) {
 }
 
 @Composable
-private fun LinksList(
+internal fun LinksList(
     listState: LazyListState,
     links: List<MyShareLink>,
     stats: MyShareLinkStats?,
@@ -262,17 +267,15 @@ private fun LinksList(
         if (showFailureBanner) {
             item(key = "failure", contentType = "banner") { FailureBanner(onRetry) }
         }
+        item(key = "intro", contentType = "intro") {
+            Text(
+                stringResource(R.string.links_hub_share_description),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MeeshyTheme.tokens.textSecondary,
+            )
+        }
         stats?.let {
             item(key = "stats", contentType = "stats") { StatsHeader(it) }
-        }
-        item(key = "section") {
-            Text(
-                text = stringResource(R.string.my_share_links_section),
-                style = MaterialTheme.typography.labelLarge,
-                color = MeeshyTheme.tokens.textSecondary,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(vertical = MeeshySpacing.xs),
-            )
         }
         items(links, key = { it.id }, contentType = { "link" }) { link ->
             ShareLinkRow(
@@ -382,6 +385,14 @@ private fun ShareLinkRow(
                         maxLines = 1,
                     )
                 }
+                isoToEpochMillisOrNull(link.createdAt)?.let { created ->
+                    Text(
+                        text = stringResource(R.string.shareLink_detail_createdOn, ShareLinkDateFormat.day(created)),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MeeshyTheme.tokens.textMuted,
+                        maxLines = 1,
+                    )
+                }
                 expiryLine?.let { line ->
                     Text(
                         text = line,
@@ -391,75 +402,101 @@ private fun ShareLinkRow(
                     )
                 }
             }
+            val toggleName = stringResource(R.string.my_share_links_toggle_active)
+            val toggleState = stringResource(
+                if (link.isActive) R.string.my_share_links_status_active else R.string.my_share_links_status_inactive,
+            )
             Switch(
                 checked = link.isActive,
                 onCheckedChange = { onToggle() },
+                modifier = Modifier.semantics {
+                    contentDescription = toggleName
+                    stateDescription = toggleState
+                },
             )
         }
         Row(
             modifier = Modifier.fillMaxWidth().padding(top = MeeshySpacing.xs),
-            horizontalArrangement = Arrangement.End,
+            horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.md, Alignment.End),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            ExtendMenuButton(onExtend = onExtend)
-            IconButton(onClick = onCopy) {
-                Icon(
-                    Icons.Filled.ContentCopy,
-                    contentDescription = stringResource(R.string.my_share_links_copy),
-                    tint = MeeshyPalette.Indigo400,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-            IconButton(onClick = onShare) {
-                Icon(
-                    Icons.Filled.Share,
-                    contentDescription = stringResource(R.string.my_share_links_share),
-                    tint = MeeshyPalette.Indigo400,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-            IconButton(onClick = onDelete) {
-                Icon(
-                    Icons.Filled.Delete,
-                    contentDescription = stringResource(R.string.my_share_links_delete),
-                    tint = MeeshyTheme.tokens.error,
-                    modifier = Modifier.size(20.dp),
+            LinkCopyButton(label = stringResource(R.string.my_share_links_copy), onCopy = onCopy, tint = MeeshyPalette.Indigo400)
+            MeeshyGlassButton(
+                icon = MeeshyIcons.Share,
+                label = stringResource(R.string.my_share_links_share),
+                onClick = onShare,
+                kind = MeeshyGlassButtonKind.Soft,
+                size = MeeshyGlassButtonSize.S36,
+                tint = MeeshyPalette.Indigo400,
+            )
+            var confirmDelete by remember { mutableStateOf(false) }
+            LinkMoreActions(
+                actions = listOf(
+                    LinkMoreAction(
+                        label = stringResource(R.string.my_share_links_delete),
+                        icon = MeeshyIcons.Delete,
+                        isDestructive = true,
+                        perform = { confirmDelete = true },
+                    ),
+                ),
+                content = { close -> ExtendMenuEntries(onExtend = onExtend, close = close) },
+            )
+            if (confirmDelete) {
+                DeleteLinkDialog(
+                    onConfirm = {
+                        confirmDelete = false
+                        onDelete()
+                    },
+                    onDismiss = { confirmDelete = false },
                 )
             }
         }
     }
 }
 
-/** #10381 — la ligne dit l'échéance choisie ; un lien sans échéance n'ajoute rien à sa ligne. */
+/** #10381 — la ligne dit l'échéance À VENIR ; un lien expiré le dit déjà dans son statut, un lien sans échéance n'ajoute rien. */
 @Composable
 private fun rowExpiry(link: MyShareLink, nowMillis: Long): String? {
-    val expiresAt = isoToEpochMillisOrNull(link.expiresAt) ?: return null
-    if (expiresAt <= nowMillis) return stringResource(R.string.conversationCard_expired)
+    val expiresAt = link.upcomingExpiryMillis(nowMillis) ?: return null
     return stringResource(R.string.participantProfile_linkExpires) + " " + ShareLinkDateFormat.day(expiresAt)
 }
 
+/** « Prolonger » dans le ⋯ : l'entrée déplie, en place, les échéances proposées. */
 @Composable
-private fun ExtendMenuButton(onExtend: (ShareLinkExpiration) -> Unit) {
-    var expanded by remember { mutableStateOf(false) }
-    IconButton(onClick = { expanded = true }) {
-        Icon(
-            Icons.Filled.Schedule,
-            contentDescription = stringResource(R.string.my_share_links_extend),
-            tint = MeeshyPalette.Indigo400,
-            modifier = Modifier.size(20.dp),
+private fun ExtendMenuEntries(onExtend: (ShareLinkExpiration) -> Unit, close: () -> Unit) {
+    var showsExpiries by remember { mutableStateOf(false) }
+    if (!showsExpiries) {
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.my_share_links_extend)) },
+            leadingIcon = { Icon(MeeshyIcons.Schedule, contentDescription = null) },
+            onClick = { showsExpiries = true },
+        )
+        return
+    }
+    ExtendShareLinkForm.options.forEach { option ->
+        DropdownMenuItem(
+            text = { Text(expiryOptionLabel(option)) },
+            onClick = {
+                close()
+                onExtend(option)
+            },
         )
     }
-    DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-        ExtendShareLinkForm.options.forEach { option ->
-            DropdownMenuItem(
-                text = { Text(expiryOptionLabel(option)) },
-                onClick = {
-                    expanded = false
-                    onExtend(option)
-                },
-            )
-        }
-    }
+}
+
+@Composable
+private fun DeleteLinkDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.share_link_detail_delete_title)) },
+        text = { Text(stringResource(R.string.share_link_detail_delete_message)) },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text(stringResource(R.string.share_link_detail_delete_confirm), color = MeeshyTheme.tokens.error)
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.share_link_detail_cancel)) } },
+    )
 }
 
 @Composable
@@ -476,7 +513,6 @@ private fun expiryOptionLabel(option: ShareLinkExpiration): String = stringResou
 private fun copyToClipboard(context: Context, text: String) {
     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
     clipboard?.setPrimaryClip(ClipData.newPlainText("meeshy-share-link", text))
-    Toast.makeText(context, R.string.my_share_links_copied, Toast.LENGTH_SHORT).show()
 }
 
 private fun shareLink(context: Context, url: String) {

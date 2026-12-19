@@ -84,6 +84,7 @@ function makePrisma() {
     },
     communityMember: {
       findFirst: jest.fn<any>().mockResolvedValue(null),
+      groupBy: jest.fn<any>().mockResolvedValue([]),
       findMany: jest.fn<any>(async (args: { where?: Row }) => {
         const asked = (args.where?.community as Row | undefined)?.isActive;
         return [ALIVE, DEACTIVATED]

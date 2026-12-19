@@ -8,8 +8,7 @@ import MeeshyUI
 // MARK: - Feed Post Card
 struct FeedPostCard: View {
     let post: FeedPost
-    /// « Voir près d'ici » sur le badge de position du post (spec du
-    /// 2026-08-02 §4 — points d'entrée). Fermeture OPTIONNELLE, jamais un
+    /// « Voir près d'ici » sur le badge de position du post. Fermeture OPTIONNELLE, jamais un
     /// `@EnvironmentObject` : cette carte est une feuille `.equatable()` et
     /// n'observe rien. Les hôtes qui ont un routeur la branchent ; les autres
     /// (aperçus, listes de profil) restent valides sans rien changer, et le
@@ -94,8 +93,9 @@ struct FeedPostCard: View {
     @State var showViewersSheet = false
     @State var selectedProfileUser: ProfileSheetUser?
     @State var audioFullscreen: AudioFullscreenSource?
+    @State var chosenAudioLanguages: [String: String] = [:]
     @State var secondaryLangCode: String? = nil
-    @State private var activeDisplayLangCode: String? = nil
+    @State var activeDisplayLangCode: String? = nil
     @State var fullscreenMediaId: String? = nil
     /// La scène par laquelle on ENTRE en plein écran — posée par le doigt sur
     /// une tuile de mosaïque ou une page de carrousel.
@@ -106,7 +106,7 @@ struct FeedPostCard: View {
     @State var fullscreenPlace: BubbleFullscreenPlace?
     /// Flux « Enregistrer en local » du menu « … » — déclenché uniquement
     /// quand le post a un média (sinon Enregistrer bascule le favori in-app).
-    @StateObject private var mediaSaveCoordinator = MediaSaveCoordinator(exitGate: .open)
+    @StateObject var mediaSaveCoordinator = MediaSaveCoordinator(exitGate: .open)
 
     var accentColor: String { post.authorColor }
 
@@ -116,33 +116,6 @@ struct FeedPostCard: View {
         guard let me = AuthManager.shared.currentUser?.id else { return false }
         return me == post.authorId
     }
-
-    /// Compact preview descriptor for the media carried by a reposted POST/STATUS
-    /// (RF1). Holds the first media (rendered as a thumbnail) and the total count
-    /// (drives a "+N" badge).
-    struct RepostMediaPreview: Equatable {
-        let primary: FeedMedia
-        let count: Int
-        static func == (lhs: RepostMediaPreview, rhs: RepostMediaPreview) -> Bool {
-            lhs.primary.id == rhs.primary.id && lhs.count == rhs.count
-        }
-    }
-
-    /// Resolver for the reposted POST/STATUS quote-block media preview. Returns
-    /// `nil` when the repost carries no media — text-only reposts then keep their
-    /// byte-identical layout (the preview block is skipped). Otherwise the first
-    /// media + total count. Pure; unit-tested.
-    static func repostMediaPreviewModel(for repost: RepostContent) -> RepostMediaPreview? {
-        guard let primary = repost.media.first else { return nil }
-        return RepostMediaPreview(primary: primary, count: repost.media.count)
-    }
-
-    /// Tap target for the reposted quote block (incl. its media preview): ALWAYS
-    /// the original reposted post (`repost.id`), never the reposter's outer card
-    /// (`post.id`). Routed through the enclosing repost Button. Pure; unit-tested.
-    static func repostTapTargetId(for repost: RepostContent) -> String { repost.id }
-
-    static func repostBodyText(for repost: RepostContent) -> String { repost.displayContent }
 
     /// VoiceOver label for the tappable media preview. Distinguishes a video
     /// from an image (and falls back to a generic "media" wording for mixed or
@@ -180,105 +153,6 @@ struct FeedPostCard: View {
         return (truncated, true)
     }
 
-    // MARK: - Prisme Linguistique
-
-    /// Language code the main text is currently showing. Defaults to the
-    /// deterministic Prisme resolution (`FeedPost.resolvedLanguageCode`,
-    /// same algorithm as `resolved()`/`displayContent`) — NEVER
-    /// `translations.keys.first` (non-deterministic dictionary order, the
-    /// root cause of a FR post rendering as EN for a francophone). A manual
-    /// flag tap (`activeDisplayLangCode`) always overrides the auto-resolution.
-    private var currentDisplayLangCode: String {
-        activeDisplayLangCode
-            ?? post.resolvedLanguageCode(preferredLanguages: ReaderPrism.resolve(for: AuthManager.shared.currentUser))
-            ?? "fr"
-    }
-
-    /// Post « position seule » : aucun média visuel, aucun repost — la carte
-    /// devient le visuel principal et le texte part en overlay dessus.
-    private var isLocationOnlyPost: Bool {
-        post.location != nil && !post.hasMedia && post.repost == nil
-    }
-
-    private var effectiveContent: String {
-        if let active = activeDisplayLangCode {
-            if active == post.originalLanguage?.lowercased() { return post.content }
-            if let translation = post.translations?.first(where: { $0.key.lowercased() == active })?.value {
-                return translation.text
-            }
-        }
-        // No manual override — `post.displayContent` already carries the
-        // correctly Prisme-resolved translation (set by `toFeedPost`/`resolved()`
-        // upstream in the ViewModel), so it's the correct default.
-        return post.displayContent
-    }
-
-    private var secondaryContent: String? {
-        guard let code = secondaryLangCode else { return nil }
-        if code == post.originalLanguage?.lowercased() { return post.content }
-        return post.translations?.first(where: { $0.key.lowercased() == code })?.value.text
-    }
-
-    func buildAvailableFlags() -> [String] {
-        Self.availableFlags(
-            originalLanguage: post.originalLanguage,
-            translationKeys: post.translations.map { Array($0.keys) } ?? [],
-            preferredLanguages: ReaderPrism.resolve(for: AuthManager.shared.currentUser),
-            activeLanguage: currentDisplayLangCode
-        )
-    }
-
-    /// Drapeaux de langue disponibles : original d'abord, puis les langues
-    /// préférées de l'utilisateur (dans l'ordre de préférence) qui ont une
-    /// traduction, dédupliquées, en excluant la langue actuellement affichée.
-    /// Toutes en lowercase. Pré-calcule l'ensemble lowercase des clés traduites
-    /// (O(keys)) pour des tests d'appartenance O(1) au lieu d'un `contains(where:)`
-    /// par langue préférée — l'ancien code était O(langs × keys) par rendu.
-    static func availableFlags(
-        originalLanguage: String?,
-        translationKeys: [String],
-        preferredLanguages: [String],
-        activeLanguage: String
-    ) -> [String] {
-        guard let origLang = originalLanguage?.lowercased() else { return [] }
-        let translated = Set(translationKeys.map { $0.lowercased() })
-        var all: [String] = [origLang]
-        var seen: Set<String> = [origLang]
-        for lang in preferredLanguages {
-            let l = lang.lowercased()
-            if !seen.contains(l), translated.contains(l) {
-                all.append(l)
-                seen.insert(l)
-            }
-        }
-        return all.filter { $0 != activeLanguage }
-    }
-
-    /// Le retour haptique appartient à `LanguageFlagChip` — seul appelant de
-    /// cette méthode — et non aux trois sorties de sa logique : une puce qui
-    /// vibre à l'appui, toujours, quel que soit ce que l'appui déclenche.
-    func handleFlagTap(_ code: String) {
-        let isOriginal = code == post.originalLanguage?.lowercased()
-        let hasContent = isOriginal || post.translations?.keys.contains(where: { $0.lowercased() == code }) == true
-
-        if !hasContent {
-            onSelectLanguage?(post.id, code)
-            return
-        }
-
-        if isOriginal {
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-                activeDisplayLangCode = code
-                secondaryLangCode = nil
-            }
-        } else {
-            let isShowing = secondaryLangCode == code
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-                secondaryLangCode = isShowing ? nil : code
-            }
-        }
-    }
-
     /// Teinte des liens cliquables dans le corps du post.
     private var postLinkTint: Color { Color(hex: accentColor) }
 
@@ -287,7 +161,6 @@ struct FeedPostCard: View {
     /// héritait du `.tint()` d'accent — donc une teinte différente par post.
     private var mentionTint: Color { MeeshyColors.mentionColor(isDark: theme.mode.isDark) }
     private var hashtagTint: Color { MeeshyColors.hashtagColor(isDark: theme.mode.isDark) }
-
     /// Accent du badge son de fond (E1) : sur carte SOMBRE, l'accent
     /// déterministe du post (revue totale C8, non-régression `accentColor`
     /// — même valeur que `surfaceGradient`/la bordure de carte) ; sur carte
@@ -306,107 +179,6 @@ struct FeedPostCard: View {
         BackgroundSoundBadge.announcement(for: post)
     }
 
-    /// Document canvas v3 PROPRE au post (Task E3) — distinct du canvas d'un
-    /// REPOST de story (`isStoryRepost`), qui reste rendu par
-    /// `StoryRepostEmbedCell` (hors périmètre E3). Les DEUX écrivains émettent
-    /// désormais du v3 natif en production : `StoryEffects.encode(to:)` passe
-    /// TOUJOURS par `CanvasV3(migrating:)` (`StoryModels.swift:1889-1890`) côté
-    /// iOS, et le composer web construit `{ v: 3, scenes: [...] }` directement
-    /// (`StoryComposer.tsx:288`). `X-Canvas-Caps: 3` est posé depuis
-    /// `cf05538d9` (2026-08-22, `ClientInfoProvider.swift:77`), donc le
-    /// gateway sert ce v3 natif au lieu de la sentinelle. `nil` reste le cas
-    /// d'un post SANS storyEffects (post média simple, sans canvas).
-    private var cardSceneDocument: CanvasV3? { post.storyEffects?.canvasV3 }
-
-    /// La scène du post se rend chez elle — `PostSceneCard` +
-    /// `PostSceneCardContainer` (`FeedSceneAutoplay.swift`), qui portent aussi
-    /// celle d'une story repartagée. Les deux surfaces obéissent depuis le
-    /// 2026-09-05 à la MÊME loi que les réels : le viewport élit celle qui joue,
-    /// une seule à la fois, muette, et un appel les tait toutes.
-    ///
-    /// L'extraction n'était pas un choix de style : ce fichier est en dette de
-    /// taille (liste `legacyOverBudget`), et la directive interdit d'ajouter à
-    /// un fichier hors budget avant d'en avoir extrait. La découpe suit la
-    /// responsabilité — ce qui LIT une scène quitte ce qui compose une carte.
-
-    /// VoiceOver label pour la scène de carte — même convention que
-    /// `mediaAccessibilityLabel` (attribution à l'auteur).
-    private var cardSceneAccessibilityLabel: String {
-        let attribution = String(
-            format: String(localized: "a11y.feed.post.scene",
-                           defaultValue: "Scène partagée par %@", bundle: .main),
-            post.author)
-        // **La légende ENTRE dans le libellé** (2026-09-05).
-        //
-        // La carte est un élément unique (`accessibilityElement(children:
-        // .ignore)`) : tout ce qu'on peint DEDANS — dont la surimpression de
-        // légende posée le même jour — disparaît de l'arbre. VoiceOver
-        // annonçait « Scène partagée par Demo » et taisait le texte que
-        // l'auteur avait écrit pour décrire son image.
-        //
-        // > **Un `overlay` posé sur un élément qui ignore ses enfants est
-        // > peint pour l'œil et muet pour l'oreille.** Le défaut ne se voit
-        // > pas — la couche s'affiche —, et il ne se lit pas non plus : les
-        // > deux modificateurs sont justes séparément, c'est leur ORDRE qui
-        // > décide. Trouvé en cherchant la légende dans l'arbre pour la
-        // > vérifier à l'écran ; sans ce détour, elle serait restée inaudible.
-        //
-        // La légende ENTIÈRE est servie ici, pas sa version abrégée : les
-        // vingt mots sont une contrainte de PLACE, et l'oreille n'en a pas.
-        guard let caption = cardSceneCaption?
-            .trimmingCharacters(in: .whitespacesAndNewlines), !caption.isEmpty
-        else { return attribution }
-        return "\(attribution). \(caption)"
-    }
-
-    /// **Le média que le plein écran doit ouvrir sur une carte de SCÈNE.**
-    ///
-    /// Le premier visuel du post — celui que la scène montre. `nil` quand la
-    /// scène n'a aucun média (un canvas de texte, de dessin ou de stickers) :
-    /// il n'y a alors rien à agrandir, et le geste retombe sur l'ouverture de
-    /// la publication plutôt que de ne rien faire.
-    private var cardSceneFullscreenMedia: FeedMedia? {
-        post.media.first { $0.type == .image || $0.type == .video }
-    }
-
-    /// **La légende que la carte de scène affiche** — celle du média que la
-    /// scène montre, résolue par le MÊME juge que les deux autres surfaces du
-    /// fil (`SocialMediaCaption`), et jamais le texte du post : celui-ci est
-    /// déjà rendu au-dessus de la carte.
-    private var cardSceneCaption: String? {
-        guard let cardSceneDocument else { return cardSceneFullscreenMedia?.caption }
-        return SceneCaption.resolve(sceneIndex: 0, in: cardSceneDocument, post: post,
-                                    carrierFallback: false)
-    }
-
-    /// **Ce qui décide du plein écran est la SCÈNE, jamais le média** (corrigé
-    /// le 2026-09-05, dans le lot qui a introduit le plein écran de scène).
-    ///
-    /// La première écriture demandait « ce post a-t-il une image à agrandir ? »
-    /// — hérité du temps où le plein écran feuilletait des médias. Depuis que
-    /// le player rejoue le canvas, la question est « ce post a-t-il une scène à
-    /// rejouer ? », et les deux divergent sur exactement les cas que le porteur
-    /// demande d'éprouver : un canvas de TEXTE, de DESSIN, de STICKERS, ou à
-    /// fond de COULEUR n'a aucun média — et se peint pourtant parfaitement.
-    ///
-    /// > **Un correctif qui change la NATURE d'une destination doit relire la
-    /// > condition qui y mène.** La route neuve savait rendre une scène sans
-    /// > média ; la porte, restée sur l'ancienne question, n'y menait pas. Rien
-    /// > ne rougissait : le repli sur le détail est un comportement licite, et
-    /// > c'est ce qui rend l'écart invisible.
-    private var cardSceneOpensFullscreen: Bool {
-        SocialFullscreenRoute.scene(of: post) != nil || cardSceneFullscreenMedia != nil
-    }
-
-    /// L'indice VoiceOver DIT ce que le doigt fait — et il change avec lui.
-    private var cardSceneOpenHint: String {
-        cardSceneOpensFullscreen
-            ? String(localized: "a11y.feed.scene.fullscreen.hint",
-                     defaultValue: "Touche deux fois pour voir en plein écran", bundle: .main)
-            : String(localized: "a11y.feed.post.open.hint",
-                     defaultValue: "Touche deux fois pour ouvrir la publication", bundle: .main)
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             // Main content
@@ -422,7 +194,7 @@ struct FeedPostCard: View {
                     // sur le texte non-lien (priorité au lien = défaut SwiftUI).
                     // Post « position seule » : le texte part EN OVERLAY sur la
                     // carte (`FeedPostLocationMapCard` plus bas) — le bloc texte
-                    // standard serait un doublon (directive user 2026-07-30).
+                    // standard serait un doublon.
                     let truncation = truncatedContent
                     if isLocationOnlyPost {
                         EmptyView()
@@ -457,7 +229,7 @@ struct FeedPostCard: View {
                                 // Hauteur de layout compacte (24pt) : l'ancien minHeight 44
                                 // creusait ~14pt de vide au-dessus et en dessous du libellé
                                 // avant la rangée d'actions (même correctif que le « Voir
-                                // plus » des bulles, 2026-07-08). Cible tactile 44pt HIG via
+                                // plus » des bulles). Cible tactile 44pt HIG via
                                 // un contentShape étendu UNIQUEMENT vers le bas
                                 // (`DownwardExtendedTapShape`, +20pt) — vers le texte du post
                                 // au-dessus, jamais.
@@ -467,7 +239,6 @@ struct FeedPostCard: View {
                                 .highPriorityGesture(
                                     TapGesture()
                                         .onEnded {
-                                            HapticFeedback.light()
                                             withAnimation(.easeInOut(duration: 0.25)) {
                                                 isTextExpanded = true
                                             }
@@ -498,12 +269,12 @@ struct FeedPostCard: View {
                                         Text(display.flag).font(.caption)
                                         Text(display.name)
                                             .font(.caption2.weight(.semibold))
-                                            .foregroundColor(langColor)
+                                            .foregroundStyle(langColor)
                                     }
                                 }
                                 Text(content)
                                     .font(.footnote)
-                                    .foregroundColor(theme.textPrimary.opacity(0.8))
+                                    .foregroundStyle(theme.textPrimary.opacity(0.8))
                                     .fixedSize(horizontal: false, vertical: true)
                             }
                             .padding(.vertical, MeeshySpacing.sm)
@@ -522,6 +293,7 @@ struct FeedPostCard: View {
                 .onTapGesture {
                     onTapPost?(post)
                 }
+                .accessibilityAction(named: Text(String(localized: "feed.post.open", bundle: .main))) { onTapPost?(post) }
 
                 // « Avec … » + marqueur personnel — HORS de la zone tappable
                 // ci-dessus : ses chips ouvrent CHACUN un profil différent, pas
@@ -533,9 +305,9 @@ struct FeedPostCard: View {
                     onTapReference: { selectedProfileUser = .from(reference: $0) }
                 )
 
-                // Embed vidéo (YouTube) détecté dans le contenu : player façade
-                // (vignette → lecture inline), hors du geste d'ouverture du post.
-                FeedPostEmbedRow(content: effectiveContent, accentHex: accentColor, trackedLinks: post.trackedLinkMap)
+                // Embed vidéo (YouTube), sinon carte vivante du contenu Meeshy
+                // cité (#19332) — hors du geste d'ouverture du post.
+                FeedPostEmbedRow(content: effectiveContent, accentHex: accentColor, trackedLinks: post.trackedLinkMap, postId: post.id)
                     .equatable()
 
                 // Scène du POST (Task E3) : le post porte son PROPRE canvas v3
@@ -575,7 +347,7 @@ struct FeedPostCard: View {
                     )
                     .sceneZoomSource(postId: post.id)
                     // **La légende paraît dans TOUS les modes, tronquée**
-                    // (directive porteur 2026-09-06, qui ABOLIT la règle « pas
+                    // (qui ABOLIT la règle « pas
                     // de légende en mosaïque ») — mais elle est peinte PAR
                     // `PostSceneMosaic`, et non ici en `overlay`.
                     //
@@ -592,14 +364,13 @@ struct FeedPostCard: View {
                         accentColor: accentColor,
                         onTapPost: onTapPost,
                         // **Le doigt sur la scène ouvre le PLEIN ÉCRAN**
-                        // (directive porteur 2026-09-05), jamais le détail du
+                        // jamais le détail du
                         // post. La scène EST le contenu : la toucher demande à
                         // la voir en grand, pas à lire ses commentaires.
                         onTapScene: cardSceneOpensFullscreen ? { openSceneFullscreen() } : nil
                     )
                         .sceneZoomSource(postId: post.id)
-                        // **La légende PAR-DESSUS la scène** (directive porteur
-                        // 2026-09-05). La carte de scène n'en affichait aucune :
+                        // **La légende PAR-DESSUS la scène**. La carte de scène n'en affichait aucune:
                         // l'auteur composait sa légende, la retrouvait en plein
                         // écran, et le fil n'en montrait rien — alors que c'est
                         // là qu'on décide d'ouvrir ou de passer.
@@ -633,8 +404,8 @@ struct FeedPostCard: View {
                     StoryRepostSurface(
                         coordinator: reelAutoplay,
                         post: post,
-                        preferredContentLanguages: ReaderPrism.resolve(for: AuthManager.shared.currentUser)
-                    )
+                        preferredContentLanguages: ReaderPrism.resolve(for: AuthManager.shared.currentUser),
+                        onTap: { post.repost.map { onTapRepost?($0.id) } })
                 } else if isReelRepost {
                     // Repost-of-REEL: a reel's content lives in media/caption, never
                     // in `content`, so the legacy quote block rendered blank (and the
@@ -664,11 +435,13 @@ struct FeedPostCard: View {
 
                     // Reposted content (outside parent tap target so its own Button works)
                     if let repost = post.repost {
-                        repostView(repost)
+                        FeedRepostQuoteCard(repost: repost, onTapOriginal: onTapRepost, onTapPlace: { fullscreenPlace = $0 })
+                    } else if post.isRepostSourceUnavailable {
+                        RepostSourceUnavailableBlock(isDark: theme.mode.isDark)
                     }
                 }
 
-                // Lieu attaché au post (constat user 2026-07-30) : carte pleine
+                // Lieu attaché au post: carte pleine
                 // largeur + texte en overlay quand la position est le seul
                 // contenu visuel, sinon sticker compact — cliquables tous deux.
                 if let place = post.location {
@@ -719,12 +492,11 @@ struct FeedPostCard: View {
                     onBookmark: onBookmark,
                     sendSubject: .publication(post),
                     onImager: imagerAction,
-                    onImagerQuick: imagerQuickAction
+                    onImagerQuick: imagerQuickAction, onSaveMedia: canSaveMedia ? { requestSaveMedia() } : nil
                 )
                 .equatable()
             }
             .padding(MeeshySpacing.lg)
-
             // Comments preview (compact)
             if !post.comments.isEmpty {
                 commentsPreview
@@ -761,7 +533,7 @@ struct FeedPostCard: View {
                 }
             )
         }
-        .sheet(item: $selectedProfileUser) { user in
+        .profileCover(item: $selectedProfileUser) { user in
             let mood = moodLookup?(user.userId ?? "")
             let isPostAuthor = user.userId == post.authorId
             UserProfileSheet(
@@ -780,13 +552,10 @@ struct FeedPostCard: View {
                     AnyView(ProfileUserPostsList(userId: uid, onOpenPost: { tapped in
                         selectedProfileUser = nil
                         onTapPost?(tapped)
-                    }, onOpenReel: { reel, reels in
-                        ProfilePostsOpener.openReel(reel, in: reels) { selectedProfileUser = nil }
-                    }))
+                    }, leavingHost: { selectedProfileUser = nil }))
                 }, dependencies: .live
             )
-            .presentationDetents([.large, .medium])
-            .presentationDragIndicator(.visible).closesForConversationOpening(.sheet)
+            .closesForConversationOpening(.sheet)
         }
         .fullScreenCover(item: $fullscreenPlace) { item in
             // Même surface plein écran que la bulle de message : carte +
@@ -829,97 +598,6 @@ struct FeedPostCard: View {
         MessageCardExportMenu.hasDefaultFormat ? PostSaveAction.imagerAction(for: post, coordinator: mediaSaveCoordinator, quick: true) : nil
     }
 
-
-    // MARK: - Repost View
-    private func repostView(_ repost: RepostContent) -> some View {
-        Button {
-            HapticFeedback.light()
-            onTapRepost?(Self.repostTapTargetId(for: repost))
-        } label: {
-            VStack(alignment: .leading, spacing: MeeshySpacing.smPlus) {
-                HStack(spacing: MeeshySpacing.sm) {
-                    LivePresence { MeeshyAvatar(
-                        name: repost.author,
-                        context: .postComment,
-                        accentColor: repost.authorColor,
-                        avatarURL: repost.authorAvatarURL,
-                        presenceState: PresenceManager.shared.knownPresenceState(for: repost.authorId),
-                        ring: repost.authorRing
-                    ) }
-
-                    Text(repost.author)
-                        .font(.footnote.weight(.semibold))
-                        .foregroundColor(theme.accentText(repost.authorColor))
-
-                    MetaSeparator()
-                        .foregroundColor(theme.textMuted)
-
-                    Text(RelativeTimeFormatter.shortString(for: repost.timestamp))
-                        .font(.caption)
-                        .foregroundColor(theme.textMuted)
-                }
-
-                // Original content — préfixé du mood emoji pour un STATUS
-                // reposté (sinon un mood republié n'afficherait qu'un corps vide).
-                HStack(alignment: .firstTextBaseline, spacing: MeeshySpacing.xsPlus) {
-                    if let mood = repost.moodEmoji, !mood.isEmpty {
-                        Text(mood)
-                            .font(.body)
-                            .accessibilityHidden(true)
-                    }
-                    Text(Self.repostBodyText(for: repost))
-                        .font(.footnote)
-                        .foregroundColor(theme.textSecondary)
-                        .lineLimit(4)
-                }
-
-                // Reposted media (RF1) — a reposted POST/STATUS carrying images or
-                // video rendered text-only before this; show a compact thumbnail
-                // preview reusing the own-media building blocks. No AVPlayer: the
-                // surrounding Button routes the tap to the ORIGINAL reposted post.
-                if let mediaModel = Self.repostMediaPreviewModel(for: repost) {
-                    repostMediaPreview(mediaModel)
-                }
-
-                // Lieu du post SOURCE — le sticker (Button) gagne sur le Button
-                // englobant du quote block, donc le tap ouvre la carte et non
-                // l'original (même règle que le sticker de la card réel).
-                if let place = repost.location {
-                    FeedPostLocationSticker(place: place) {
-                        fullscreenPlace = BubbleFullscreenPlace(place: place)
-                    }
-                }
-
-                HStack(spacing: MeeshySpacing.md) {
-                    HStack(spacing: MeeshySpacing.xs) {
-                        Image(systemName: "heart.fill")
-                            .font(.caption2)
-                            .accessibilityHidden(true)
-                        Text("\(repost.likes)")
-                            .font(.caption.weight(.medium))
-                    }
-                    .foregroundColor(theme.accentText(repost.authorColor).opacity(0.7))
-                    .accessibilityElement(children: .combine)
-                    .accessibilityLabel(String(localized: "feed.post.repost.likes_count", defaultValue: "\(repost.likes) j'aime", bundle: .main))
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, MeeshySpacing.md)
-            .padding(.vertical, MeeshySpacing.smPlus)
-            .background(
-                RoundedRectangle(cornerRadius: MeeshyRadius.md)
-                    .fill(theme.mode.isDark ? Color.white.opacity(0.05) : Color.black.opacity(0.03))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: MeeshyRadius.md)
-                            .stroke(theme.accentText(repost.authorColor).opacity(0.2), lineWidth: 1)
-                    )
-            )
-        }
-        .buttonStyle(PlainButtonStyle())
-        .accessibilityLabel(String(localized: "feed.post.original.label", defaultValue: "Publication originale de \(repost.author)", bundle: .main))
-        .accessibilityHint(String(localized: "feed.post.original.hint", defaultValue: "Ouvre la publication originale", bundle: .main))
-    }
-
     // MARK: - Media Preview (FeedPostCard+Media.swift)
 
 }
@@ -948,10 +626,36 @@ extension FeedPostCard: Equatable {
             && lhs.post.content == rhs.post.content
             && lhs.post.mentions == rhs.post.mentions
             && lhs.post.translatedContent == rhs.post.translatedContent
-            && lhs.post.repost?.translatedContent == rhs.post.repost?.translatedContent
+            && lhs.post.repost?.translatedContent == rhs.post.repost?.translatedContent && lhs.post.repost?.id == rhs.post.repost?.id
             && Self.translatableSignature(of: lhs.post) == Self.translatableSignature(of: rhs.post)
             && lhs.authorMoodEmoji == rhs.authorMoodEmoji
             && lhs.authorStoryRing == rhs.authorStoryRing
-            && lhs.post.authorRing == rhs.post.authorRing && lhs.post.commentsDisabled == rhs.post.commentsDisabled
+            && lhs.post.authorRing == rhs.post.authorRing && lhs.post.commentsDisabled == rhs.post.commentsDisabled && lhs.post.isRepostSourceUnavailable == rhs.post.isRepostSourceUnavailable
+    }
+}
+
+/// La place de l'original d'une republication qui n'est plus servi (#10325) :
+/// privé, tenu hors ligne par la modération ou supprimé. Compacte et sans
+/// porte, comme la citation d'une story disparue.
+struct RepostSourceUnavailableBlock: View {
+    let isDark: Bool
+
+    var body: some View {
+        HStack(spacing: MeeshySpacing.sm) {
+            Image(systemName: "eye.slash")
+                .font(.footnote)
+                .accessibilityHidden(true)
+            Text(String(localized: "feed.post.repost.source_unavailable", defaultValue: "Publication d’origine indisponible", bundle: .main))
+                .font(.footnote)
+        }
+        .foregroundStyle(.secondary)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, MeeshySpacing.md)
+        .padding(.vertical, MeeshySpacing.smPlus)
+        .background(
+            RoundedRectangle(cornerRadius: MeeshyRadius.md)
+                .fill(isDark ? Color.white.opacity(0.05) : Color.black.opacity(0.03))
+        )
+        .accessibilityElement(children: .combine)
     }
 }

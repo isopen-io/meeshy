@@ -54,6 +54,8 @@ final class CallWindowPresenter {
 
     private let hosting: CallWindowHosting
     private let viewing: ConversationViewingReporting
+    private let clearing: CallScreenClearing
+    private var clearedCallKey: String??
     private var subscription: AnyCancellable?
     private var activation: AnyCancellable?
     private var disconnection: AnyCancellable?
@@ -66,10 +68,12 @@ final class CallWindowPresenter {
     /// (#9065) ; réduit, l'utilisateur y revient s'il l'a sous les yeux.
     init(
         hosting: CallWindowHosting = CallOverlayWindowHost(),
-        viewing: ConversationViewingReporting = ConversationViewingReporter.shared
+        viewing: ConversationViewingReporting = ConversationViewingReporter.shared,
+        clearing: CallScreenClearing = CallScreenClearer()
     ) {
         self.hosting = hosting
         self.viewing = viewing
+        self.clearing = clearing
     }
 
     var isBound: Bool { subscription != nil }
@@ -136,6 +140,68 @@ final class CallWindowPresenter {
         isShowing = hosting.show(manager)
         shownManager = manager
         pendingManager = isShowing ? nil : manager
+        clearScreenOnceFor(manager)
+    }
+
+    private func clearScreenOnceFor(_ manager: CallManager) {
+        guard isShowing, clearedCallKey != .some(manager.currentCallId) else { return }
+        clearedCallKey = .some(manager.currentCallId)
+        clearing.clearForCall()
+    }
+}
+
+/// Un appel qui se lance, sonne ou se rejoint ferme tout clavier et toute
+/// feuille de l'app : rien ne reste ouvert sous l'écran d'appel, ni ne
+/// reparaît quand l'appel se réduit. Une fois par appel — revenir d'un appel
+/// réduit ne ferme pas ce qu'on a ouvert pendant.
+@MainActor
+protocol CallScreenClearing: AnyObject {
+    func clearForCall()
+}
+
+enum CallScreenSheets {
+    /// Une feuille (y compris un popover) se ferme ; un plein écran, une
+    /// alerte ou une présentation sur mesure restent.
+    static func isSheet(_ style: UIModalPresentationStyle, isAlert: Bool) -> Bool {
+        guard !isAlert else { return false }
+        switch style {
+        case .pageSheet, .formSheet, .automatic, .popover: return true
+        default: return false
+        }
+    }
+
+    /// Dans une pile de présentations, de la plus basse à la plus haute, le
+    /// rang de la première feuille : la fermer depuis son présentateur
+    /// emporte tout ce qui est posé au-dessus d'elle.
+    static func firstSheetIndex(in chain: [(style: UIModalPresentationStyle, isAlert: Bool)]) -> Int? {
+        chain.firstIndex { isSheet($0.style, isAlert: $0.isAlert) }
+    }
+}
+
+@MainActor
+final class CallScreenClearer: CallScreenClearing {
+    nonisolated deinit {}
+
+    func clearForCall() {
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        let windows = (DeviceLayout.activeWindowScene?.windows ?? [])
+            .filter { !($0 is CallPassthroughWindow) && $0.windowLevel < CallReturnPoint.windowLevel }
+        windows.forEach { window in
+            window.endEditing(true)
+            dismissSheets(above: window.rootViewController)
+        }
+    }
+
+    private func dismissSheets(above root: UIViewController?) {
+        var chain: [UIViewController] = []
+        var cursor = root?.presentedViewController
+        while let presented = cursor {
+            chain.append(presented)
+            cursor = presented.presentedViewController
+        }
+        let styles = chain.map { (style: $0.modalPresentationStyle, isAlert: $0 is UIAlertController) }
+        guard let index = CallScreenSheets.firstSheetIndex(in: styles) else { return }
+        chain[index].presentingViewController?.dismiss(animated: false)
     }
 }
 
@@ -168,11 +234,10 @@ final class CallOverlayWindowHost: CallWindowHosting {
         overlay.accessibilityViewIsModal = true
         window = overlay
 
-        let animated = !UIAccessibility.isReduceMotionEnabled
-        overlay.alpha = animated ? 0 : 1
+        let fade = CallShareCapsuleMotion.windowFade(reduceMotion: UIAccessibility.isReduceMotionEnabled, appearing: true, fromForm: CallPipMorph.consumeFormHandoff())
+        overlay.alpha = fade > 0 ? 0 : 1
         overlay.makeKeyAndVisible()
-        guard animated else { return true }
-        UIView.animate(withDuration: 0.22, delay: 0, options: [.curveEaseOut]) { overlay.alpha = 1 }
+        if fade > 0 { UIView.animate(withDuration: fade, delay: 0, options: [.curveEaseOut]) { overlay.alpha = 1 } }
         return true
     }
 
@@ -198,8 +263,8 @@ final class CallOverlayWindowHost: CallWindowHosting {
             guard self?.window == nil else { return }
             restoreKey?.makeKey()
         }
-        guard !UIAccessibility.isReduceMotionEnabled else { return finish() }
-        UIView.animate(withDuration: 0.18, delay: 0, options: [.curveEaseIn]) {
+        let fade = CallShareCapsuleMotion.windowFade(reduceMotion: UIAccessibility.isReduceMotionEnabled, appearing: false)
+        UIView.animate(withDuration: fade, delay: 0, options: [.curveEaseIn]) {
             overlay.alpha = 0
         } completion: { _ in finish() }
     }
@@ -217,33 +282,63 @@ final class CallOverlayWindowHost: CallWindowHosting {
 /// fenêtre principale : elle ne capte que les touches posées sur elle, ne
 /// devient jamais fenêtre clé, et la pastille couverte se replie en bulle.
 enum CallReturnPoint {
-    /// La fenêtre existe tant qu'un appel vivant est réduit.
-    static func isWindowNeeded(callState: CallState, displayMode: CallDisplayMode) -> Bool {
-        callState.isActive && displayMode != .fullScreen
+    /// La fenêtre existe tant qu'un appel vivant est réduit, et pendant sa fin (#24389) : la vignette y dit
+    /// « Appel terminé » avant de se résorber, au lieu de partir avec sa fenêtre.
+    static func isWindowNeeded(callState: CallState, displayMode: CallDisplayMode, isHandingOff: Bool = false) -> Bool {
+        guard displayMode != .fullScreen else { return callState.isActive && isHandingOff }
+        return callState.isActive || callState.isEnded
     }
 
     /// La bulle se montre en mode bulle, et en mode pastille quand un plein
     /// écran recouvre la pastille. Jamais pendant le PiP système, qui est
     /// lui-même le point de retour.
+    ///
+    /// Dans la conversation de l'appel (#18457, #24156), le compteur d'en-tête
+    /// suffit : la bulle s'y tait, en audio comme en vidéo.
     static func showsBubble(
         displayMode: CallDisplayMode,
         callState: CallState,
         isSystemPiPActive: Bool,
-        isMainScreenCovered: Bool
+        isMainScreenCovered: Bool,
+        isInCallConversation: Bool = false,
+        isVideo: Bool = false
     ) -> Bool {
-        guard callState.isActive, !isSystemPiPActive else { return false }
-        switch displayMode {
+        switch CallReducedPresence.resolve(
+            displayMode: displayMode,
+            isActive: callState.isActive,
+            isSystemPiPActive: isSystemPiPActive,
+            isInCallConversation: isInCallConversation,
+            isVideo: isVideo
+        ) {
         case .bubble: return true
-        case .pip: return isMainScreenCovered
-        case .fullScreen: return false
+        case .pill: return isMainScreenCovered
+        case .headerOnly, .none: return false
         }
     }
 
-    /// Une présentation modale de la racine recouvre la pastille ; une alerte
-    /// ne la recouvre pas.
+    /// #17763, P18.10 — pendant MON partage, l'appel réduit est la capsule qui
+    /// porte « Arrêter » : ni le glissé ni VoiceOver ne la replient en bulle
+    /// (même voie que le web, #17760). Hors partage, rien ne change (#17731).
+    static func mayCollapseToBubble(isSharing: Bool) -> Bool {
+        !isSharing
+    }
+
+    /// #17763 — la bulle ne se montre plus pendant mon partage que si un plein
+    /// écran de l'app recouvre la capsule : « Arrêter » l'y accompagne. #19696 —
+    /// l'appel réduit n'a plus aucun bouton d'appel ; « Arrêter le partage » est la
+    /// seule commande qui reste, garde de confidentialité.
+    static func showsShareStop(isSharing: Bool) -> Bool {
+        isSharing
+    }
+
+    /// Une présentation PLEIN ÉCRAN de la racine recouvre la pastille ; une
+    /// alerte ou une FEUILLE ne la recouvrent pas — sous une feuille, le bandeau
+    /// reste visible en haut, et la vignette par-dessus ferait deux formes
+    /// réduites à la fois (#24156).
     static func isCovered(root: UIViewController?) -> Bool {
         guard let presented = root?.presentedViewController else { return false }
-        return !(presented is UIAlertController)
+        return !CallScreenSheets.isSheet(presented.modalPresentationStyle, isAlert: presented is UIAlertController)
+            && !(presented is UIAlertController)
     }
 
     /// Le contrôleur qui décide de la barre d'état de l'app : la présentation
@@ -298,10 +393,19 @@ struct CallReturnPointFrameKey: PreferenceKey {
 final class CallScreenCoverage: ObservableObject {
     nonisolated deinit {}
     @Published private(set) var isMainScreenCovered = false
+    /// La conversation que l'écran principal montre, relue à la même cadence
+    /// que le recouvrement : la bulle sait ainsi si elle est dans la
+    /// conversation de l'appel (#18457).
+    @Published private(set) var visibleConversationId: String?
 
     func update(_ isCovered: Bool) {
         guard isCovered != isMainScreenCovered else { return }
         isMainScreenCovered = isCovered
+    }
+
+    func update(visibleConversationId: String?) {
+        guard visibleConversationId != self.visibleConversationId else { return }
+        self.visibleConversationId = visibleConversationId
     }
 }
 
@@ -325,8 +429,26 @@ struct CallReturnPointRoot: View {
     let frameSink: CallReturnPointFrameSink
 
     var body: some View {
-        CallBubbleView(callManager: callManager, isMainScreenCovered: coverage.isMainScreenCovered)
-            .onPreferenceChange(CallReturnPointFrameKey.self) { frameSink.update($0) }
+        ZStack(alignment: .top) {
+            bubble
+            // #23183 — la grande bannière d'un appel au premier plan partage la fenêtre
+            // passe-plat de la bulle : l'écran d'en dessous reste touchable.
+            CallInAppBannerView(callManager: callManager)
+        }
+        // #24156 — seule pendant la sonnerie, la bannière serait centrée par le contrôleur hôte.
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .onPreferenceChange(CallReturnPointFrameKey.self) { frameSink.update($0) }
+    }
+
+    private var bubble: some View {
+        CallBubbleView(callManager: callManager,
+            isMainScreenCovered: coverage.isMainScreenCovered,
+            isInCallConversation: CallReducedPresence.isInCallConversation(
+                visibleConversationId: coverage.visibleConversationId,
+                callConversationId: callManager.conversationId
+            )
+        )
+            .meeshyAnimation(MeeshyAnimation.springDefault, reduced: MeeshyMotion.reducedFade, value: callManager.displayMode)
     }
 }
 
@@ -402,8 +524,10 @@ final class CallReturnPointPresenter {
             .map { manager -> AnyPublisher<(CallManager, Bool)?, Never> in
                 guard let manager else { return Just(nil).eraseToAnyPublisher() }
                 return manager.$callState
-                    .combineLatest(manager.$displayMode)
-                    .map { (manager, CallReturnPoint.isWindowNeeded(callState: $0, displayMode: $1)) }
+                    .combineLatest(manager.$displayMode, CallFormHandoff.shared.$isHandingOff)
+                    .map { state, mode, handingOff in
+                        (manager, CallReturnPoint.isWindowNeeded(callState: state, displayMode: mode, isHandingOff: handingOff))
+                    }
                     .eraseToAnyPublisher()
             }
             .switchToLatest()
@@ -460,8 +584,13 @@ final class CallReturnPointPresenter {
             .sink { [weak self] _ in self?.refreshCoverage() }
     }
 
+    /// La conversation que l'écran principal montre, remise par la racine (la
+    /// seule à connaître son routeur) ; relue à chaque passage de la sonde (#18457).
+    var visibleConversationProvider: (() -> String?)?
+
     func refreshCoverage() {
         coverage.update(probe())
+        coverage.update(visibleConversationId: visibleConversationProvider?())
         hosting.refreshAppearance()
     }
 }
@@ -497,8 +626,10 @@ final class CallReturnPointWindowHost: CallReturnPointHosting {
     func hide() {
         guard let overlay = window else { return }
         window = nil
-        overlay.isHidden = true
-        overlay.rootViewController = nil
+        Task { @MainActor in
+            overlay.isHidden = true
+            overlay.rootViewController = nil
+        }
     }
 
     func releaseIfHosted(on scene: UIScene) -> Bool {

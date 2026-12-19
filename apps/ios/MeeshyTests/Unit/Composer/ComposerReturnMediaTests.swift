@@ -46,10 +46,10 @@ final class ComposerReturnMediaTests: XCTestCase {
                        "La caméra de la barre ouvrait l'ancienne CameraView.")
         XCTAssertFalse(code.contains("ConversationCaptureSceneEditor("),
                        "La prise ne passe plus par la scène (#9295).")
-        XCTAssertTrue(code.contains("ComposerViewfinder {"),
-                      "La caméra de la barre ouvre le viseur plein écran.")
+        XCTAssertTrue(code.contains("ComposerViewfinder(recordingBudget: CaptureLimits.capturedVideoMax) {"),
+                      "La caméra de la barre ouvre le viseur plein écran, sa vidéo plafonnée à 5 min (#21184).")
         let compact = code.components(separatedBy: .whitespacesAndNewlines).joined()
-        XCTAssertTrue(compact.contains("ComposerViewfinder{resultinonCapture(result)}") && compact.contains("onCapture:{stageCapture($0)}"),
+        XCTAssertTrue(compact.contains("ComposerViewfinder(recordingBudget:CaptureLimits.capturedVideoMax){resultinonCapture(result)}") && compact.contains("onCapture:{stageCapture($0)}"),
                       "La prise rejoint le message par le chemin de pose d'une capture (#9775).")
         XCTAssertTrue(compact.contains("funcstageCapture(_capture:CameraResult){switchcapture{"),
                       "La prise se pose comme un média retouché, image ou vidéo.")
@@ -78,7 +78,7 @@ final class ComposerReturnMediaTests: XCTestCase {
     }
 
     /// **Une vidéo prise ou jointe s'édite dans la SCÈNE** (#9124) : plus
-    /// aucune couverture `MeeshyVideoEditorView` dans la conversation.
+    /// aucune couverture de l'ancien éditeur vidéo dans la conversation.
     func test_conversationVideos_openTheScene_notTheOldVideoEditor() throws {
         let code = AppSourceGuard.stripComments(try AppSourceGuard.conversationViewSource())
         XCTAssertFalse(code.contains("MeeshyVideoEditorView("),

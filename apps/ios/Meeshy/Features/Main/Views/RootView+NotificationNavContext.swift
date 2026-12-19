@@ -10,6 +10,8 @@ extension RootView {
     struct NotificationNavContext {
         let type: MeeshyNotificationType
         let conversationId: String?
+        /// #18052 — « Ajouté à la communauté Y » ouvre la communauté.
+        let communityId: String?
         let messageId: String?
         let postId: String?
         /// Commentaire ciblé (like/réponse/commentaire) — l'app ouvre l'entité
@@ -51,10 +53,20 @@ extension RootView {
         /// vue de révélation n'aurait rien à montrer et le tap retomberait sur
         /// le tableau de bord — le défaut d'origine, une couche plus bas.
         let reveal: EngagementReveal?
+        /// La carte que le toucher ouvre — l'approche d'un Sang (#20540). `nil` pour tout autre type.
+        let personMap: PersonMapTarget?
+        /// « Tu as la charge ? » : la demande que le toucher présente en modale. `nil` pour tout autre type, et pour le
+        /// push — `NotificationActionHandler` la présente avant tout aiguillage.
+        let batteryAsk: BatteryAsked?
+        /// Qui me demande ma position (`location_share_requested`, #24087) : sa fiche s'ouvre et la feuille de partage
+        /// s'y présente sur la position exacte. `nil` pour tout autre type.
+        let positionRequester: String?
 
         init(from notification: APINotification) {
             type = notification.notificationType
+            positionRequester = SharedLocationShareOrigin.requester(type: notification.type, senderId: notification.senderId)
             conversationId = notification.context?.conversationId
+            communityId = notification.context?.communityId
             messageId = notification.context?.messageId
             postId = notification.context?.postId ?? notification.metadata?.postId
             commentId = notification.context?.commentId ?? notification.metadata?.commentId
@@ -65,6 +77,10 @@ extension RootView {
             senderUsername = notification.senderName
             storyContext = StoryNotificationContext.from(notification)
             reveal = EngagementReveal.from(type: notification.notificationType, metadata: notification.metadata)
+            personMap = PersonMapTarget.forNotification(type: notification.notificationType,
+                                                        subjectUserId: notification.metadata?.userId,
+                                                        senderId: notification.senderId, displayName: notification.senderName)
+            batteryAsk = BatteryAsked(notification: notification)
             callId = nil
             callerUserId = nil
             callerName = nil
@@ -74,7 +90,9 @@ extension RootView {
 
         init(from event: SocketNotificationEvent) {
             type = event.notificationType
+            positionRequester = SharedLocationShareOrigin.requester(type: event.type, senderId: event.senderId)
             conversationId = event.conversationId
+            communityId = event.communityId
             messageId = event.messageId
             postId = event.postId
             commentId = event.commentId
@@ -85,6 +103,10 @@ extension RootView {
             senderUsername = event.senderUsername
             storyContext = NotificationNavContext.makeStoryContext(from: event)
             reveal = EngagementReveal.from(type: event.notificationType, metadata: event.metadata)
+            personMap = PersonMapTarget.forNotification(type: event.notificationType, subjectUserId: event.apiMetadata?.userId,
+                                                        senderId: event.senderId,
+                                                        displayName: event.senderDisplayName ?? event.senderUsername)
+            batteryAsk = BatteryAsked(notification: event.toAPINotification(createdAt: WireDate.string(from: Date())))
             callId = nil
             callerUserId = nil
             callerName = nil
@@ -94,7 +116,9 @@ extension RootView {
 
         init(from payload: NotificationPayload) {
             type = MeeshyNotificationType(rawValue: payload.type ?? "") ?? .system
+            positionRequester = SharedLocationShareOrigin.requester(type: payload.type, senderId: payload.senderId)
             conversationId = payload.conversationId
+            communityId = payload.communityId
             messageId = payload.messageId
             postId = payload.postId
             commentId = payload.commentId
@@ -109,6 +133,9 @@ extension RootView {
             // tap retombe sur le tableau de bord. Un badge inventé serait pire
             // que pas de badge — cf. le repli MENTEUR d'`EngagementReveal`.
             reveal = nil
+            personMap = PersonMapTarget.forNotification(type: type, subjectUserId: payload.userId, senderId: payload.senderId,
+                                                        displayName: payload.senderDisplayName ?? payload.senderUsername)
+            batteryAsk = nil
             callId = payload.callId
             callerUserId = payload.callerUserId
             callerName = payload.callerName
@@ -123,8 +150,6 @@ extension RootView {
         // entity carries it. Keeping the two apart is what lets a comment on a
         // réel open the réel with its comments, instead of the story viewer.
 
-        /// Which affordance the story surface auto-opens once resolved.
-        var storyIntent: StoryIntent { NotificationContentRouter.intent(for: type) }
 
         /// `true` when the notification is ABOUT a comment — the post detail
         /// surface then opens with its comments sheet already showing.

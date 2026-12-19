@@ -96,8 +96,36 @@ class CommunityInviteViewModelTest {
         vm.invite(user("u1"))
 
         assertThat(vm.effects.first()).isEqualTo(CommunityInviteEffect.Failed)
+        assertThat(vm.state.value.notice).isEqualTo(CommunityInviteNotice.Failed)
         assertThat(vm.state.value.invitedIds).isEmpty()
         assertThat(vm.state.value.invitingId).isNull()
+    }
+
+    @Test
+    fun `the addition budget says try again later and leaves the person invitable`() = runTest {
+        coEvery { repository.invite(any(), any()) } returns NetworkResult.Failure(
+            ApiError("Trop d'ajouts", code = "COMMUNITY_ADDITION_BUDGET_EXCEEDED", httpStatus = 429),
+        )
+        val vm = viewModel()
+
+        vm.invite(user("u1"))
+
+        assertThat(vm.effects.first()).isEqualTo(CommunityInviteEffect.Throttled)
+        assertThat(vm.state.value.notice).isEqualTo(CommunityInviteNotice.Throttled)
+        assertThat(vm.state.value.invitedIds).isEmpty()
+        assertThat(vm.state.value.recentlyInvited).isEmpty()
+        assertThat(vm.state.value.invitingId).isNull()
+        coVerify(exactly = 0) { cache.refreshMembers(any()) }
+    }
+
+    @Test
+    fun `a 429 without the budget code stays an ordinary failure`() = runTest {
+        coEvery { repository.invite(any(), any()) } returns NetworkResult.Failure(ApiError("Too many", httpStatus = 429))
+        val vm = viewModel()
+
+        vm.invite(user("u1"))
+
+        assertThat(vm.effects.first()).isEqualTo(CommunityInviteEffect.Failed)
     }
 
     @Test
@@ -112,7 +140,26 @@ class CommunityInviteViewModelTest {
         vm.invite(user("u1"))
 
         assertThat(vm.state.value.invitedIds).containsExactly("u1")
+        assertThat(vm.state.value.notice).isNull()
         coVerify(exactly = 2) { repository.invite("c1", "u1") }
+    }
+
+    @Test
+    fun `the notice stays under the search while the person keeps searching`() = runTest {
+        coEvery { repository.invite(any(), any()) } returns NetworkResult.Failure(ApiError("503"))
+        coEvery { users.searchUsers(any(), any(), any()) } returns NetworkResult.Success(listOf(user("bo1")))
+        val vm = viewModel()
+
+        vm.invite(user("u1"))
+        vm.onQuery("bo")
+        dispatcher.scheduler.advanceUntilIdle()
+
+        assertThat(vm.state.value.notice).isEqualTo(CommunityInviteNotice.Failed)
+    }
+
+    @Test
+    fun `a screen that never refused says nothing`() = runTest {
+        assertThat(viewModel().state.value.notice).isNull()
     }
 
     @Test

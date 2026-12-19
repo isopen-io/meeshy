@@ -70,6 +70,8 @@ object MessageActionPolicy {
         val conversation: Conversation,
         val viewer: ConversationViewerAuthority,
         val nowMillis: Long,
+        /** Absent ⇒ indisponible (fail-closed) : en bout en bout, « Traduire » n'est offert que si l'appareil sait traduire (#24612). */
+        val deviceTranslation: DeviceTranslationCapability = DeviceTranslationCapability.UNAVAILABLE,
     )
 
     enum class Action(val wireValue: String) {
@@ -259,8 +261,9 @@ object MessageActionPolicy {
         val kind = context.content.kind
         val flags = context.content.flags
         val deletion = deleteVerdict(context)
-        val reacts = context.live && !context.notice && context.viewer.isActiveMember &&
+        val writes = context.live && context.viewer.isActiveMember &&
             context.viewer.canSendMessages && !context.conversation.isClosed
+        val reacts = writes && !context.notice
         fun serverFeature(applies: Boolean): Boolean? =
             if (context.e2ee) null else applies && context.live && context.readable
         val translatable = context.hasText && context.readable && context.live
@@ -273,10 +276,12 @@ object MessageActionPolicy {
             report = context.live && context.registered && context.viewer.isActiveMember &&
                 !context.notice && !context.isMine,
             canReact = reacts,
-            canReply = reacts && !flags.viewOnce && viewerCanWrite(context.conversation, context.viewer),
+            canReply = writes && (!context.notice || context.quotableNotice) && !flags.viewOnce &&
+                viewerCanWrite(context.conversation, context.viewer),
             translate = when {
                 !translatable -> null
-                context.e2ee -> TranslateVerdict.DEVICE
+                context.e2ee && context.deviceTranslation == DeviceTranslationCapability.AVAILABLE -> TranslateVerdict.DEVICE
+                context.e2ee -> null
                 else -> TranslateVerdict.SERVED_SWITCH
             },
             transcribe = serverFeature(kind == MessageContentKind.AUDIO),
@@ -365,9 +370,12 @@ internal class MessageActionContext(
     val content: MessageContentKind.Shape,
     val registered: Boolean,
     val notice: Boolean,
+    /** Un avis AFFICHÉ qu'on cite (#17441, `quotableNoticeKind`) : appel, arrivée (seule ou regroupée), départ annoncé. */
+    val quotableNotice: Boolean,
     val forwardable: Boolean,
     val exportable: Boolean,
     val e2ee: Boolean,
+    val deviceTranslation: DeviceTranslationCapability,
     val gone: Boolean,
     val live: Boolean,
     val isAuthor: Boolean,
@@ -379,6 +387,9 @@ internal class MessageActionContext(
 ) {
     companion object {
         private val NOTICE_KINDS: Set<MessageContentKind> = setOf(MessageContentKind.SYSTEM, MessageContentKind.CALL)
+
+        /** `QUOTABLE_NOTICE_KINDS` (`packages/shared/utils/quotable-notice.ts`) — l'avis de capture reste hors (#9629). */
+        val QUOTABLE_NOTICE_KINDS: Set<String> = setOf("call", "call-live", "member-joined", "members-arrived", "member-left")
 
         fun of(input: MessageActionPolicy.Input): MessageActionContext {
             val subject = input.message.subject
@@ -401,9 +412,11 @@ internal class MessageActionContext(
                 content = content,
                 registered = registered,
                 notice = notice,
+                quotableNotice = subject.messageType == "system" && subject.metadata.kind in QUOTABLE_NOTICE_KINDS,
                 forwardable = exit.forward.isAllowed,
                 exportable = reading.exportable,
                 e2ee = flags.encrypted || input.conversation.isEndToEnd,
+                deviceTranslation = input.deviceTranslation,
                 gone = gone,
                 live = !gone && !flags.optimistic && !flags.failed,
                 isAuthor = isAuthor,
@@ -454,4 +467,13 @@ internal class MessageActionContext(
             }
         }
     }
+}
+
+/**
+ * L'appareil peut-il exécuter seul le modèle de traduction ? Miroir de `DeviceTranslationCapability`
+ * (`packages/shared/utils/message-action-policy.ts`, #24612).
+ */
+enum class DeviceTranslationCapability(val wire: String) {
+    AVAILABLE("available"),
+    UNAVAILABLE("unavailable"),
 }

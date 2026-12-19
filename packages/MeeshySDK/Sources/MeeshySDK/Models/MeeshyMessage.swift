@@ -1,6 +1,6 @@
 import Foundation
 
-// Extrait de `CoreModels.swift` (2 113 lignes, deux fois le budget 800-1100 de
+// Extrait de l'ancien fichier de modèles du SDK (2 113 lignes, deux fois le budget 800-1100 de
 // la directive 2026-08-28, qui interdit d'AJOUTER à un fichier hors budget).
 // Le lot #4823 ajoute un champ à `MeeshyMessage` : on extrait d'abord, on
 // ajoute ensuite. Découpe par RESPONSABILITÉ : ce fichier tient le message de
@@ -116,6 +116,10 @@ public struct MeeshyMessage: Identifiable, Codable, Sendable {
     public var arrivalsNotice: ArrivalsNoticeMetadata?
     /// Avis de bascule du chiffrement, daté de son époque (#12846).
     public var encryptionSwitchNotice: EncryptionSwitchNoticeMetadata?
+    /// Avis d'une action faite pendant un appel (`metadata.kind ==
+    /// "call-action"`, #24124) : la phrase se compose chez le lecteur
+    /// (`CallActionNoticeText`), `content` n'en est que le repli français.
+    public var callActionNotice: CallActionNoticeMetadata?
 
     /// Lieu partagé, restitué depuis la colonne `locationJson` du cache GRDB
     /// (`APIMessage.location` hissé côté serveur). `nil` pour un message sans
@@ -137,6 +141,8 @@ public struct MeeshyMessage: Identifiable, Codable, Sendable {
     /// rows predating the field decode to `[:]`.
     public var trackedLinkMap: [String: String] = [:]
 
+    public var origin: ContentOrigin?
+
     /// **Ce message est en train d'être DÉTRUIT, sous les yeux du lecteur**
     /// (#7467).
     ///
@@ -157,6 +163,14 @@ public struct MeeshyMessage: Identifiable, Codable, Sendable {
     /// Hors du `Codable`, comme `isBurning` : la révélation appartient à la
     /// visite, jamais au cache. L'hôte la pose depuis son état de visite.
     public var isViewOnceRevealed: Bool = false
+
+    /// **Ce message porte la fusion d'un sticker à deux** (#22858) : sa moitié
+    /// a rejoint sa complémentaire, et sa bulle dessine le sticker entier.
+    ///
+    /// Hors du `Codable`, comme `isBurning` : la fusion se déduit de la
+    /// conversation telle qu'elle se lit, jamais du fil ni du cache. L'hôte la
+    /// pose depuis la préparation de sa liste.
+    public var stickerFusion: StickerFusion? = nil
 
     /// **Ce que la couche appareil d'un message hybride dit du texte servi**
     /// (#14369), `nil` tant qu'aucune enveloppe n'a été ouverte pour lui sur
@@ -218,7 +232,16 @@ public struct MeeshyMessage: Identifiable, Codable, Sendable {
     }
 
     public enum MessageType: String, Codable, CaseIterable, Sendable {
-        case text, image, file, audio, video, location
+        case text, image, file, audio, video, location, poll
+        /// Un sticker PAR RÉFÉRENCE (#23147) : `sticker.ref` porte son adresse, aucune pièce jointe, et
+        /// `content` le texte que l'expéditeur a composé (`stickerMessageText`) — ce que lit un client qui ne
+        /// sait pas encore dessiner la référence.
+        case sticker
+
+        /// Le type SERVI (fil, colonne `messageType`) : casse pliée, un type absent ou inconnu vaut `.text`.
+        public static func served(_ raw: String?) -> MessageType {
+            raw.flatMap { MessageType(rawValue: $0.lowercased()) } ?? .text
+        }
     }
 
     public enum MessageSource: String, Codable, CaseIterable, Sendable {
@@ -249,10 +272,10 @@ public struct MeeshyMessage: Identifiable, Codable, Sendable {
                 joinNotice: JoinNoticeMetadata? = nil,
                 captureNotice: CaptureNoticeMetadata? = nil,
                 arrivalsNotice: ArrivalsNoticeMetadata? = nil,
-                encryptionSwitchNotice: EncryptionSwitchNoticeMetadata? = nil,
+                encryptionSwitchNotice: EncryptionSwitchNoticeMetadata? = nil, callActionNotice: CallActionNoticeMetadata? = nil,
                 location: SharedPlace? = nil,
                 sticker: MessageSticker? = nil,
-                trackedLinkMap: [String: String] = [:]) {
+                trackedLinkMap: [String: String] = [:], origin: ContentOrigin? = nil) {
         self.id = id; self.clientMessageId = clientMessageId
         self.conversationId = conversationId; self.senderId = senderId
         self.content = content
@@ -279,10 +302,10 @@ public struct MeeshyMessage: Identifiable, Codable, Sendable {
         self.joinNotice = joinNotice
         self.captureNotice = captureNotice
         self.arrivalsNotice = arrivalsNotice
-        self.encryptionSwitchNotice = encryptionSwitchNotice
+        self.encryptionSwitchNotice = encryptionSwitchNotice; self.callActionNotice = callActionNotice
         self.location = location
         self.sticker = sticker
-        self.trackedLinkMap = trackedLinkMap
+        self.trackedLinkMap = trackedLinkMap; self.origin = origin
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -302,10 +325,12 @@ public struct MeeshyMessage: Identifiable, Codable, Sendable {
         case captureNotice
         case arrivalsNotice
         case encryptionSwitchNotice
+        case callActionNotice
         case location
         case sticker
         case trackedLinkMap
         case contentOrigin
+        case origin
         // Legacy keys for migration from old cached data
         case isViewOnce, isBlurred
     }
@@ -368,7 +393,7 @@ public struct MeeshyMessage: Identifiable, Codable, Sendable {
         // jamais lue) et toute conversation rouverte retombait sur la vue
         // système générique (icône téléphone) avec le repli français.
         joinNotice = try? c.decodeIfPresent(JoinNoticeMetadata.self, forKey: .joinNotice)
-        captureNotice = try? c.decodeIfPresent(CaptureNoticeMetadata.self, forKey: .captureNotice)
+        captureNotice = try? c.decodeIfPresent(CaptureNoticeMetadata.self, forKey: .captureNotice); callActionNotice = try? c.decodeIfPresent(CallActionNoticeMetadata.self, forKey: .callActionNotice)
         arrivalsNotice = try? c.decodeIfPresent(ArrivalsNoticeMetadata.self, forKey: .arrivalsNotice); encryptionSwitchNotice = try? c.decodeIfPresent(EncryptionSwitchNoticeMetadata.self, forKey: .encryptionSwitchNotice)
         // Same tolerance as callSummary: a malformed location blob must not fail the decode.
         location = try? c.decodeIfPresent(SharedPlace.self, forKey: .location)
@@ -378,7 +403,7 @@ public struct MeeshyMessage: Identifiable, Codable, Sendable {
         let cachedSticker: MessageSticker? = try? c.decodeIfPresent(MessageSticker.self, forKey: .sticker)
         sticker = cachedSticker?.ifWireWorthy
         // Backward-compatible: rows cached before this field decode to `[:]`.
-        trackedLinkMap = try c.decodeIfPresent([String: String].self, forKey: .trackedLinkMap) ?? [:]
+        (trackedLinkMap, origin) = (try c.decodeIfPresent([String: String].self, forKey: .trackedLinkMap) ?? [:], ContentOrigin(wire: (try? c.decodeIfPresent(String.self, forKey: .origin)) ?? nil))
         let cachedOrigin = (try? c.decodeIfPresent(MessageContentOrigin.self, forKey: .contentOrigin)) ?? .wire
         // Legacy migration: merge old isViewOnce/isBlurred bools into effects
         if let legacyViewOnce = try c.decodeIfPresent(Bool.self, forKey: .isViewOnce), legacyViewOnce {
@@ -399,7 +424,7 @@ public struct MeeshyMessage: Identifiable, Codable, Sendable {
         try c.encode(senderId, forKey: .senderId)
         try c.encode(EndToEndDiskPlaintextLaw.persistableContent(of: self), forKey: .content)
         try c.encode(originalLanguage, forKey: .originalLanguage)
-        try c.encode(messageType, forKey: .messageType)
+        try c.encode(EndToEndDiskPlaintextLaw.persistableMessageType(of: self), forKey: .messageType)
         try c.encode(messageSource, forKey: .messageSource)
         try c.encode(isEdited, forKey: .isEdited)
         try c.encodeIfPresent(editedAt, forKey: .editedAt)
@@ -444,11 +469,13 @@ public struct MeeshyMessage: Identifiable, Codable, Sendable {
         try c.encodeIfPresent(captureNotice, forKey: .captureNotice)
         try c.encodeIfPresent(arrivalsNotice, forKey: .arrivalsNotice)
         try c.encodeIfPresent(encryptionSwitchNotice, forKey: .encryptionSwitchNotice)
+        try c.encodeIfPresent(callActionNotice, forKey: .callActionNotice)
         try c.encodeIfPresent(location, forKey: .location)
-        try c.encodeIfPresent(sticker, forKey: .sticker)
+        try c.encodeIfPresent(EndToEndDiskPlaintextLaw.persistableSticker(of: self), forKey: .sticker)
         if !trackedLinkMap.isEmpty {
             try c.encode(trackedLinkMap, forKey: .trackedLinkMap)
         }
+        try c.encodeIfPresent(origin, forKey: .origin)
     }
 
     public var text: String { content }
@@ -469,7 +496,5 @@ public struct MeeshyMessage: Identifiable, Codable, Sendable {
         return expiresAt > Date()
     }
 }
-
-public typealias MeeshyChatMessage = MeeshyMessage
 
 extension MeeshyMessage: CacheIdentifiable {}

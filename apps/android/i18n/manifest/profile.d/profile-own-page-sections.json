@@ -15,9 +15,8 @@
           "status": "adopted"
         },
         {
-          "catalog": "app",
-          "iosKey": "profile.section.languages",
-          "status": "adopted"
+          "androidName": "profile_section_languages",
+          "status": "android-only"
         },
         {
           "catalog": "app",
@@ -74,11 +73,7 @@
           "iosKey": "profile.language.primary",
           "status": "adopted"
         },
-        {
-          "catalog": "app",
-          "iosKey": "profile.language.primary.subtitle",
-          "status": "adopted"
-        },
+        { "androidName": "profile_language_primary_subtitle", "status": "android-only" },
         {
           "catalog": "app",
           "iosKey": "profile.language.regional",
@@ -90,14 +85,12 @@
           "status": "adopted"
         },
         {
-          "catalog": "app",
-          "iosKey": "profile.language.choose",
-          "status": "adopted"
+          "androidName": "profile_language_choose",
+          "status": "android-only"
         },
         {
-          "catalog": "app",
-          "iosKey": "profile.language.none",
-          "status": "adopted"
+          "androidName": "profile_language_none",
+          "status": "android-only"
         },
         {
           "catalog": "app",
@@ -115,9 +108,8 @@
           "status": "adopted"
         },
         {
-          "catalog": "app",
-          "iosKey": "profile.stats.a11y.hint",
-          "status": "adopted"
+          "androidName": "profile_stats_a11y_hint",
+          "status": "android-only"
         },
         {
           "catalog": "app",
@@ -132,11 +124,6 @@
         {
           "catalog": "app",
           "iosKey": "profile.progression.subtitle",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
-          "iosKey": "profile.progression.hint",
           "status": "adopted"
         },
         {

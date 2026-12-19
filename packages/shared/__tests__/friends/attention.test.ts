@@ -1,0 +1,76 @@
+import { describe, it, expect } from 'vitest';
+import {
+  friendsAttention,
+  friendsAttentionCount,
+  NO_FRIENDS_ATTENTION,
+  type FriendsAttentionDuo,
+} from '../../utils/friends-attention.js';
+
+const duo = (overrides: Partial<FriendsAttentionDuo> = {}): FriendsAttentionDuo => ({
+  status: 'none',
+  role: null,
+  progress: null,
+  ...overrides,
+});
+
+const shown = { gameHidden: false };
+
+describe('friendsAttention — ce que la pastille du bouton Amis porte (#21586)', () => {
+  it('sans demande ni duo, rien à porter', () => {
+    expect(friendsAttention({ pendingRequests: 0, duo: duo() }, shown)).toEqual(NO_FRIENDS_ATTENTION);
+    expect(friendsAttentionCount(NO_FRIENDS_ATTENTION)).toBe(0);
+  });
+
+  it('les demandes reçues se comptent telles quelles', () => {
+    const attention = friendsAttention({ pendingRequests: 3, duo: duo() }, shown);
+    expect(attention).toEqual({ requests: 3, duoInvitation: false, play: false });
+    expect(friendsAttentionCount(attention)).toBe(3);
+  });
+
+  it('une invitation en duo que JE dois accepter compte pour un, en plus des demandes', () => {
+    const attention = friendsAttention({ pendingRequests: 2, duo: duo({ status: 'invited', role: 'invitee' }) }, shown);
+    expect(attention).toEqual({ requests: 2, duoInvitation: true, play: false });
+    expect(friendsAttentionCount(attention)).toBe(3);
+  });
+
+  it('l’invitation que j’ai envoyée n’attend pas ma réponse : elle ne compte pas', () => {
+    const attention = friendsAttention({ pendingRequests: 0, duo: duo({ status: 'invited', role: 'inviter' }) }, shown);
+    expect(attention).toEqual(NO_FRIENDS_ATTENTION);
+  });
+
+  it('un duo en cours dont ma part reste à faire se signale d’une flamme, sans chiffre', () => {
+    const attention = friendsAttention(
+      { pendingRequests: 0, duo: duo({ status: 'active', role: 'inviter', progress: { mineDone: false } }) },
+      shown,
+    );
+    expect(attention).toEqual({ requests: 0, duoInvitation: false, play: true });
+    expect(friendsAttentionCount(attention)).toBe(0);
+  });
+
+  it('ma part faite, ou un duo clos, ne se signale plus', () => {
+    const done = duo({ status: 'active', role: 'invitee', progress: { mineDone: true } });
+    expect(friendsAttention({ pendingRequests: 0, duo: done }, shown).play).toBe(false);
+    for (const status of ['completed', 'abandoned', 'expired'] as const) {
+      const closed = duo({ status, role: 'invitee', progress: { mineDone: false } });
+      expect(friendsAttention({ pendingRequests: 0, duo: closed }, shown)).toEqual(NO_FRIENDS_ATTENTION);
+    }
+  });
+
+  it('« Jeu masqué » retire le duo, jamais les demandes', () => {
+    const invited = duo({ status: 'invited', role: 'invitee' });
+    const active = duo({ status: 'active', role: 'invitee', progress: { mineDone: false } });
+    expect(friendsAttention({ pendingRequests: 4, duo: invited }, { gameHidden: true })).toEqual({ requests: 4, duoInvitation: false, play: false });
+    expect(friendsAttention({ pendingRequests: 0, duo: active }, { gameHidden: true })).toEqual(NO_FRIENDS_ATTENTION);
+  });
+
+  it('aucun bloc de duo (cache vide, ancien serveur) : les demandes seules', () => {
+    expect(friendsAttention({ pendingRequests: 1, duo: null }, shown)).toEqual({ requests: 1, duoInvitation: false, play: false });
+    expect(friendsAttention({ pendingRequests: 1, duo: undefined }, shown).requests).toBe(1);
+  });
+
+  it('un compte de demandes absurde ne produit jamais un chiffre faux', () => {
+    expect(friendsAttention({ pendingRequests: -2, duo: duo() }, shown).requests).toBe(0);
+    expect(friendsAttention({ pendingRequests: Number.NaN, duo: duo() }, shown).requests).toBe(0);
+    expect(friendsAttention({ pendingRequests: 2.9, duo: duo() }, shown).requests).toBe(2);
+  });
+});

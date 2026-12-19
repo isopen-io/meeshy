@@ -94,10 +94,10 @@ struct CommentUnsentBadge: View {
                         .lineLimit(2)
                     if isInherited {
                         Button(String(localized: "story.mine.failed.resume", defaultValue: "Reprendre", bundle: .main), action: resume)
-                            .foregroundColor(Color(hex: accentColor))
+                            .foregroundStyle(Color(hex: accentColor))
                     } else {
                         Button(String(localized: "common.retry", defaultValue: "Réessayer", bundle: .main), action: retry)
-                            .foregroundColor(Color(hex: accentColor))
+                            .foregroundStyle(Color(hex: accentColor))
                     }
                     Button(String(localized: "common.delete", defaultValue: "Supprimer", bundle: .main), action: discard)
                         .foregroundStyle(MeeshyColors.error)
@@ -130,7 +130,6 @@ struct CommentUnsentBadge: View {
     }
 
     private func retry() {
-        HapticFeedback.light()
         isFailed = false
         Task {
             do {
@@ -146,7 +145,6 @@ struct CommentUnsentBadge: View {
     /// comme un brouillon, et la ligne quitte la file. Il repartira par le
     /// chemin normal, avec l'auteur du compte qui l'envoie.
     private func resume() {
-        HapticFeedback.light()
         Task {
             guard let text = await OfflineQueue.shared.resumeInheritedComment(
                 clientMutationId: commentId, ownerId: CommentPublisher.currentAccountId()) else { return }
@@ -157,7 +155,6 @@ struct CommentUnsentBadge: View {
     }
 
     private func discard() {
-        HapticFeedback.light()
         Task {
             // Seul l'auteur supprime sa ligne : sous un autre compte, rien ne part.
             guard await OfflineQueue.shared.cancelCreateComment(

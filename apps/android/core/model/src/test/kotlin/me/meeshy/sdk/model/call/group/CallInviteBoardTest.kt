@@ -36,6 +36,37 @@ class CallInviteBoardTest {
     }
 
     @Test
+    fun `an invitation refused by the addition budget says try later, any other refusal says it failed (#20802)`() {
+        val board = CallInviteBoard().ringing(invite("bob")).ringing(invite("carol"))
+
+        val throttled = board.refused("bob", "RATE_LIMITED")
+        assertThat(throttled.notice).isEqualTo(CallInviteNotice.Throttled)
+        assertThat(throttled.ringingIds).containsExactly("carol")
+
+        assertThat(board.refused("bob", "INTERNAL_ERROR").notice).isEqualTo(CallInviteNotice.Failed)
+        assertThat(board.refused("bob", null).notice).isEqualTo(CallInviteNotice.Failed)
+    }
+
+    @Test
+    fun `each refusal the web names says why, naming the invitee when the web does (#20821)`() {
+        val board = CallInviteBoard().ringing(invite("bob", "Bob"))
+
+        assertThat(board.refused("bob", "NOT_A_CONTACT").notice).isEqualTo(CallInviteNotice.NotContact("Bob"))
+        assertThat(board.refused("bob", "ALREADY_IN_CALL").notice).isEqualTo(CallInviteNotice.AlreadyInCall("Bob"))
+        assertThat(board.refused("bob", "MAX_PARTICIPANTS_REACHED").notice).isEqualTo(CallInviteNotice.CallFull)
+        assertThat(board.refused("bob", "PERMISSION_DENIED").notice).isEqualTo(CallInviteNotice.Denied)
+        assertThat(board.refused("bob", "CALL_NOT_ACTIVE").notice).isEqualTo(CallInviteNotice.NotActive)
+        assertThat(board.refused("bob", "SERVICE_UNAVAILABLE").notice).isEqualTo(CallInviteNotice.Unverifiable)
+        assertThat(board.refused("bob", "NOT_A_CONTACT").ringingIds).isEmpty()
+    }
+
+    @Test
+    fun `a named refusal for nobody ringing falls back to the generic word (#20821)`() {
+        assertThat(CallInviteBoard().refused("dan", "NOT_A_CONTACT").notice).isEqualTo(CallInviteNotice.Failed)
+        assertThat(CallInviteBoard().refused("dan", "CALL_NOT_ACTIVE").notice).isEqualTo(CallInviteNotice.NotActive)
+    }
+
+    @Test
     fun `a settlement for nobody ringing says nothing`() {
         val board = CallInviteBoard().ringing(invite("bob"))
 

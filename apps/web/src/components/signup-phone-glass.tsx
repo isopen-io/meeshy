@@ -73,18 +73,26 @@ export function SignupPhoneGlass({
       <div
         ref={glass}
         data-signup-phone-glass
-        className="glass glass-card flex items-center gap-1 rounded-field-ios ps-1.5 pe-3"
+        className="glass glass-card relative flex items-center gap-1 rounded-field-ios ps-1.5 pe-3"
         style={{
           minHeight: 56,
           border: `1px solid ${focused ? 'color-mix(in srgb, var(--ios-indigo-500) 60%, transparent)' : 'color-mix(in srgb, var(--color-ios-ink) 12%, transparent)'}`,
-          boxShadow: focused
-            ? '0 0 0 4px color-mix(in srgb, var(--ios-indigo-500) 14%, transparent), 0 10px 30px color-mix(in srgb, var(--color-ios-ink) 12%, transparent)'
-            : '0 8px 24px color-mix(in srgb, var(--color-ios-ink) 8%, transparent)',
-          transition: 'box-shadow 0.25s ease, border-color 0.25s ease',
+          boxShadow: '0 8px 24px color-mix(in srgb, var(--color-ios-ink) 8%, transparent)',
+          transition: 'border-color 0.25s ease',
           transformOrigin: 'center',
           willChange: 'transform',
         }}
       >
+        <span
+          aria-hidden="true"
+          data-signup-phone-ring
+          className="pointer-events-none absolute inset-0 transition-opacity"
+          style={{
+            borderRadius: 'inherit',
+            opacity: focused ? 1 : 0,
+            boxShadow: '0 0 0 4px color-mix(in srgb, var(--ios-indigo-500) 14%, transparent), 0 10px 30px color-mix(in srgb, var(--color-ios-ink) 12%, transparent)',
+          }}
+        />
         <button
           type="button"
           data-signup-country
@@ -116,7 +124,7 @@ export function SignupPhoneGlass({
           placeholder={translate(language, 'signup.phone.placeholder')}
           className="w-0 min-w-0 flex-1 bg-transparent py-3 ps-2 text-input outline-none"
           style={{ color: 'var(--color-ios-ink)' }}
-          aria-describedby={error !== undefined ? 'signup-phone-error signup-phone-hint' : 'signup-phone-hint'}
+          aria-describedby={error !== undefined ? 'signup-phone-error' : undefined}
           aria-invalid={error !== undefined}
           aria-required="true"
         />
@@ -126,9 +134,6 @@ export function SignupPhoneGlass({
           {error}
         </p>
       ) : null}
-      <p id="signup-phone-hint" className="text-caption" style={{ color: 'var(--color-ios-ink-2)' }}>
-        {translate(language, 'signup.phone.benefit')}
-      </p>
     </div>
   );
 }

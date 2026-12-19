@@ -20,6 +20,9 @@ import MeeshyUI
 struct AudioFullscreenDismissDrag: ViewModifier {
     /// La fenêtre qui porte la vue (Stage Manager, Split View) — la fenêtre clé en repli.
     @Environment(\.sceneWindowSize) var sceneWindowSize
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
     private var hostHeight: CGFloat { SceneWindowSize.resolve(sceneWindowSize, fallback: DeviceLayout.windowSize).height }
     @Binding var offset: CGFloat
     let onDismiss: () -> Void
@@ -41,7 +44,7 @@ struct AudioFullscreenDismissDrag: ViewModifier {
                                                 height: hostHeight) {
             onDismiss()
         } else {
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { offset = 0 }
+            meeshyWithMotion(.morph, reduceMotion: reduceMotion) { offset = 0 }
         }
     }
 
@@ -65,7 +68,7 @@ nonisolated enum AudioFullscreenDismissRule {
     /// L'écran suit le doigt à 60 % : la résistance dit qu'on peut revenir.
     static let follow: CGFloat = 0.6
     /// Un geste DOUX ne ferme qu'après la moitié de l'écran : avant, relâcher
-    /// ou remonter le doigt annule (directive porteur 2026-10-14).
+    /// ou remonter le doigt annule.
     static let slowFraction: CGFloat = 0.5
     /// Un geste BREF et très rapide ferme tout de suite : un coup sec vers le
     /// bas, qui a tout de même quitté le point de départ.

@@ -4,6 +4,9 @@ import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-su
 
 import { accountReplacementOf, provenSessionOf } from './proven-session';
 import { heldAccountOf, sessionStore, type SessionUser } from './session';
+import { isolateSessionStore } from '@/test-support/session-isolation';
+
+isolateSessionStore();
 
 /**
  * UN COMPTE TENU DERRIÈRE UNE IDENTITÉ ANONYME N'EST JAMAIS PERDU (#10474, R1

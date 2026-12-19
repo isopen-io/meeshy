@@ -13,8 +13,35 @@ on:
     branches: [main, dev]
   pull_request:
     branches: [main, dev]
+  # LE VERDICT PLANIFIÉ DE `dev` (#21661). Un événement `schedule` tourne sur la
+  # branche par DÉFAUT du dépôt, qui est `dev` : ce cron est donc, littéralement,
+  # « teste `dev` telle qu'elle est maintenant ». Il ne remplace pas les verdicts
+  # de poussée, il garantit qu'il en arrive un même quand la cadence de fusion
+  # les évince tous (voir le bloc `concurrency` ci-dessous pour la mesure).
+  #
+  # POURQUOI DEUX HEURES ET PAS UNE. La période d'un cron ne peut pas être plus
+  # courte que la DURÉE d'un run sans que les fires s'évincent entre eux. Mesuré
+  # le 2026-12-05 sur les cinq derniers runs de `dev` allés au bout : 19, 58,
+  # 102, 121 et 149 minutes de mur (médiane ~102) — l'essentiel n'étant pas du
+  # calcul mais de l'attente de runners. Une heure rendrait donc un fire sur deux
+  # inutile ; deux heures tiennent la promesse qu'elles écrivent. Le réglage est
+  # auto-régulé : la file ne garde qu'un run en attente, donc au plus un verdict
+  # planifié tourne pendant qu'un seul patiente, quelle que soit la durée.
+  schedule:
+    - cron: '15 */2 * * *'
   workflow_dispatch:
     inputs:
+      # #23936 — `branche` (défaut) : hors `dev`, `main` et `ci/promotion-*`, ne lance que les zones que
+      # la branche touche depuis `origin/dev`, comme une PR. `complet` : tout, banc vocal et jeu complet
+      # des cibles compris. Sur `dev`, `main` et `ci/promotion-*`, un dispatch est toujours complet.
+      perimetre:
+        description: 'branche : les zones touchées depuis dev ; complet : tout'
+        required: false
+        type: choice
+        default: 'branche'
+        options:
+          - branche
+          - complet
       package_manager:
         description: 'Package manager to use'
         required: false
@@ -110,8 +137,38 @@ env:
 # coûtait : un seul test tombait sur 22 383 — une collision de numéro de leçon
 # que la branche portait depuis des heures, et que onze runs avaient traversée
 # sans jamais conclure.
+# CE QUE LE RÉGLAGE CI-DESSUS NE POUVAIT PAS TENIR, mesuré le 2026-12-05 à
+# 02:50 UTC (#21661). Il garantit que le run EN COURS va au bout — et c'est
+# vrai. Il ne garantit pas qu'un run DÉMARRE : les 50 derniers runs de poussée
+# sur `dev`, du 2026-12-04 19:23 au 2026-12-05 02:48 (7 h 25), rendent
+#
+#   43 cancelled · 5 failure · 1 in_progress · 1 pending · **0 success**
+#
+# et le dernier run VERT de poussée sur `dev` datait de 13 h 30. Les annulés
+# n'ont AUCUN job : la file ne garde qu'un run en attente, et chaque arrivant
+# évince celui qui patientait. Quand la cadence de fusion (quelques minutes)
+# est plus courte que la durée d'un run (19 à 149 min), presque aucun commit de
+# `dev` n'est jamais testé en intégration — donc « CI verte, puis fusion »
+# (#9223) n'est pas VÉRIFIABLE sur la branche qui en a le plus besoin.
+#
+# LE VERDICT PLANIFIÉ A SON PROPRE GROUPE, et c'est tout l'intérêt : dans le
+# groupe des poussées, il serait évincé par la fusion suivante comme les 43
+# autres. Hors de lui, aucune poussée ne peut le tuer, et il ne tue aucune
+# poussée.
+#
+# `cancel-in-progress` NE CHANGE PAS, et il ne doit pas changer : un événement
+# `schedule` tourne sur la branche par défaut, donc son `github.ref` est
+# `refs/heads/dev`, et la ligne d'origine le rend déjà FAUX. Y ajouter un
+# `github.event_name != 'schedule'` aurait l'air d'une garde et ne garderait
+# rien — `scripts/ci/check-verdict-planifie.mjs` a refusé de voir tomber sa
+# propre mutation, ce qui est la façon la plus nette de dire qu'une clause est
+# morte. La PROPRIÉTÉ (« un verdict planifié n'est jamais annulable en cours »)
+# est gardée là, par un oracle, et non ici par une redondance.
+#
+# Lire le résultat : `node scripts/ci/dev-verte.mjs`, qui remonte la fenêtre et
+# distingue « rouge » d'« évincé ». Une annulation n'est pas un verdict.
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.event_name == 'schedule' && 'verdict-planifie' || github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/dev' && github.ref != 'refs/heads/main' }}
 
 jobs:
@@ -124,7 +181,7 @@ jobs:
   # ===========================================================================
   changes:
     name: Zones touchées
-    if: github.event_name != 'pull_request' || vars.PR_CI_GEL != 'true'
+    if: (github.event_name != 'pull_request' || vars.PR_CI_GEL != 'true') && (vars.CI_DEV_SEUL != 'true' || github.ref_name == 'dev' || github.ref_name == 'main' || startsWith(github.ref_name, 'ci/promotion-'))
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -137,6 +194,7 @@ jobs:
       web_navigateur: ${{ steps.affected.outputs.web_navigateur }}
       tests_web: ${{ steps.affected.outputs.tests_web }}
       tests_gateway: ${{ steps.affected.outputs.tests_gateway }}
+      complet: ${{ steps.affected.outputs.complet }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -179,11 +237,32 @@ jobs:
         run: |
           node scripts/resolve-docker-detect-base.mjs | tee -a "$GITHUB_OUTPUT"
 
+      # #23936 — le dispatch d'une branche se confronte à `origin/dev` en trois points, comme une PR.
+      - name: Périmètre d'un dispatch
+        id: dispatch
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          PERIMETRE_DEMANDE: ${{ github.event.inputs.perimetre || 'branche' }}
+        run: |
+          case "$GITHUB_REF_NAME" in
+            dev|main|ci/promotion-*) perimetre=complet ;;
+            *) perimetre="$PERIMETRE_DEMANDE" ;;
+          esac
+          base=""
+          if [ "$perimetre" = branche ]; then
+            base="$(git rev-parse --verify --quiet origin/dev || true)"
+            if [ -z "$base" ]; then perimetre=complet; fi
+          fi
+          echo "::notice title=Périmètre du dispatch::$perimetre${base:+ (base origin/dev $base)}"
+          echo "perimetre=$perimetre" >> "$GITHUB_OUTPUT"
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+
       - name: Detect affected domains
         id: affected
         env:
           CI_EVENT: ${{ github.event_name }}
-          CI_BASE: ${{ github.event.pull_request.base.sha || steps.base.outputs.base }}
+          CI_PERIMETRE: ${{ steps.dispatch.outputs.perimetre }}
+          CI_BASE: ${{ github.event.pull_request.base.sha || steps.dispatch.outputs.base || steps.base.outputs.base }}
           CI_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
         run: node scripts/ci-affected.mjs >> "$GITHUB_OUTPUT"
 
@@ -192,7 +271,7 @@ jobs:
   # ===========================================================================
   quality:
     name: Qualité TS (${{ github.event.inputs.package_manager || 'bun' }})
-    if: github.event_name != 'pull_request' || vars.PR_CI_GEL != 'true'
+    if: (github.event_name != 'pull_request' || vars.PR_CI_GEL != 'true') && (vars.CI_DEV_SEUL != 'true' || github.ref_name == 'dev' || github.ref_name == 'main' || startsWith(github.ref_name, 'ci/promotion-'))
     runs-on: ubuntu-24.04
     steps:
       - name: Checkout
@@ -200,6 +279,13 @@ jobs:
 
       - name: Préparer Node et les dépendances
         uses: ./.github/actions/preparer-js
+
+      # #11546 — l'image du gateway s'installe depuis les lockfiles, figés.
+      # L'installation ci-dessus n'est pas figée : si elle a réécrit un
+      # lockfile, il était en retard sur un manifeste, et la construction de
+      # l'image échouerait après la fusion, sur le premier lot gateway venu.
+      - name: Lockfiles à jour des manifestes
+        run: git diff --exit-code -- bun.lock pnpm-lock.yaml
 
       # Build shared package first (required for type-check)
       - name: Build shared package (bun)
@@ -213,6 +299,19 @@ jobs:
         run: |
           cd packages/shared
           pnpm run build
+
+      # #18982 / #24342 — l'outil de staging qui joue un serveur compromis
+      # (rotation de la clé d'un contact : scripts/staging/). libsignal est un
+      # module ESM natif que Jest ne charge pas ; son banc tourne sous
+      # `node --test`, dans un vrai processus Node, comme les autres bancs
+      # libsignal du dépôt. Placé ICI (et non dans gardes-depot) parce qu'il
+      # importe libsignal et le driver mongodb : il lui faut les node_modules
+      # que `preparer-js` installe. Le témoin prouve la garde d'hôte
+      # fail-closed, l'analyse des arguments, l'ancrage de l'encodeur sur le
+      # vecteur partagé E2EEContent v1, et — bout en bout, sans réseau — que le
+      # remplacement d'identité produit bien « identité remplacée ».
+      - name: E2EE staging tool guard (#18982)
+        run: node --test scripts/staging/__tests__/e2ee-rotate-contact-identity.test.mjs
 
       # #3658 — la feuille de langues que le translator (Python) reconnaît
       # est GÉNÉRÉE depuis `packages/shared/utils/language-codes.ts` ; rien
@@ -237,19 +336,51 @@ jobs:
       # à sa version abaissée de 1 ⇒ sortie 1, et seulement 1 : une preuve
       # incomplète sort 0, un plantage 2 — ni l'un ni l'autre ne passe pour une
       # preuve). La base se lit par `git show`, d'où le fetch : le checkout de
-      # ce job est à profondeur 1. Le témoin
+      # ce job est à profondeur 1 — `scripts/ci/ratchet-baseline.sh` ne va
+      # chercher que ce qui manque. Le témoin
       # `__tests__/ci/glory-frame-ratchet-baseline.test.ts` garde cette forme.
       - name: Versions des packs de cadres de gloire (cliquet #10278)
         env:
           BASE_BRANCH: ${{ github.base_ref || github.ref_name }}
+          BASE_SHA: ${{ github.event.before }}
         run: |
-          git fetch --no-tags --depth=1 origin "$BASE_BRANCH"
+          # La base est un SHA sur une POUSSÉE, la branche cible VIVANTE sur une
+          # PR — site unique, et chaque moitié y porte sa raison (#23753).
+          BASELINE="$(scripts/ci/ratchet-baseline.sh)"
           cd packages/shared
-          ${{ env.PACKAGE_MANAGER == 'bun' && 'bun run' || 'pnpm run' }} glory-frames:check-versions -- --baseline "origin/$BASE_BRANCH"
+          ${{ env.PACKAGE_MANAGER == 'bun' && 'bun run' || 'pnpm run' }} glory-frames:check-versions -- --baseline "$BASELINE"
           status=0
-          ${{ env.PACKAGE_MANAGER == 'bun' && 'bun run' || 'pnpm run' }} glory-frames:check-versions -- --baseline "origin/$BASE_BRANCH" --mutate lower-version || status=$?
+          ${{ env.PACKAGE_MANAGER == 'bun' && 'bun run' || 'pnpm run' }} glory-frames:check-versions -- --baseline "$BASELINE" --mutate lower-version || status=$?
           if [ "$status" -ne 1 ]; then
             echo "::error::le cliquet des versions ne rougit pas sous mutation (version abaissée de 1) : sortie $status, attendu 1 (preuve tenue)"
+            exit 1
+          fi
+
+      # #23144 — la version d'un pack de stickers officiel est IMMUABLE : une
+      # référence de sticker cite { pack, rev, key }, et un client garde le
+      # manifeste d'une version pour toujours. Même forme que le cliquet des
+      # cadres de gloire ci-dessus : le registre se confronte à `retained.json`
+      # et au registre de la BRANCHE CIBLE (même version ⇒ même manifeste, donc
+      # mêmes fichiers ; jamais plus bas ; ce que la base sert, version courante
+      # ou quittée, la branche le sert encore), puis la seconde commande prouve le
+      # rouge — chaque pack tombe, nommé, à sa version abaissée de 1 ⇒ sortie 1,
+      # et seulement 1. Une base qui ne porte pas encore de registre (`main`
+      # avant la promotion qui le lui apporte) ne publie aucun pack. Le témoin
+      # `__tests__/sticker-pack-version-ratchet.test.ts` garde cette forme.
+      - name: Versions des packs de stickers officiels (cliquet #23144)
+        env:
+          BASE_BRANCH: ${{ github.base_ref || github.ref_name }}
+          BASE_SHA: ${{ github.event.before }}
+        run: |
+          # La base est un SHA sur une POUSSÉE, la branche cible VIVANTE sur une
+          # PR — site unique, et chaque moitié y porte sa raison (#23753).
+          BASELINE="$(scripts/ci/ratchet-baseline.sh)"
+          cd packages/shared
+          ${{ env.PACKAGE_MANAGER == 'bun' && 'bun run' || 'pnpm run' }} sticker-packs:check-versions -- --baseline "$BASELINE"
+          status=0
+          ${{ env.PACKAGE_MANAGER == 'bun' && 'bun run' || 'pnpm run' }} sticker-packs:check-versions -- --baseline "$BASELINE" --mutate lower-version || status=$?
+          if [ "$status" -ne 1 ]; then
+            echo "::error::le cliquet des versions de stickers ne rougit pas sous mutation (version abaissée de 1) : sortie $status, attendu 1 (preuve tenue)"
             exit 1
           fi
 
@@ -314,6 +445,41 @@ jobs:
           ${{ env.PACKAGE_MANAGER == 'bun' && 'bun run' || 'pnpm run' }} build
           cd ../../apps/web
           ${{ env.PACKAGE_MANAGER == 'bun' && 'bun run' || 'pnpm run' }} check:tokens
+          # #6020 — les deux moitiés du thème : aucune couleur écrite en dur
+          # dans un écran (#8879, maillon du composite qui ne tournait nulle
+          # part), et un SEUL moteur clair/sombre (`src/lib/scheme.ts` +
+          # `src/lib/inline-scheme-bootstrap.js`). Lisent les sources, sans
+          # build : leur place est avant lui.
+          node scripts/check-design-harmony.mjs
+          node scripts/check-theme-engine.mjs
+          # #21718 — aucun fichier de témoins ne laisse une mutation de
+          # prototype derrière lui. `Tests · web` a rendu 200 rouges sur `dev`
+          # le 2026-12-04 parce que cinq fichiers polluaient un prototype sans
+          # le rendre, et les cinq ont été trouvés par BISSECTION de l'ordre du
+          # run — rien n'empêchait la sixième (#21658, 3e critère de fin).
+          # Lit les sources par l'AST, et MESURE l'appartenance des propriétés
+          # sur une fenêtre happy-dom : sa place est ici, avant le build.
+          node scripts/check-test-prototype-restoration.mjs --self-test
+          node scripts/check-test-prototype-restoration.mjs
+          # Le MÊME défaut sur ce qui n'est pas un prototype (#21721). Mesuré
+          # sur la tête de `dev` du 2026-12-05 : 375 poses de globals dans 150
+          # fichiers, dont la famille `requestAnimationFrame` — celle des 199
+          # rouges d'#21658. La population étant six fois celle des prototypes,
+          # l'instrument est un CLIQUET à table décroissante, pas une
+          # interdiction ; `matchMedia`, `fetch` et les deux jumeaux d'images
+          # n'y ont droit à aucune ligne.
+          node scripts/check-test-global-restoration.mjs --self-test
+          node scripts/check-test-global-restoration.mjs
+          # Le TROISIÈME volet de la même famille (#23488) : les singletons de
+          # MODULE, que ni le cliquet des prototypes ni celui des globals ne
+          # peut voir. `document.documentElement.lang` vit à profondeur DEUX,
+          # donc sous la racine que le second lit ; `sessionStore` n'est ni un
+          # prototype ni un global. Les deux ont fait rougir `dev` dans la même
+          # nuit (#23475, #23487 puis #23493), et la session est la plus chère
+          # des deux : `appQueryClient` vide TOUT le cache à chaque changement
+          # d'identité, donc une session laissée posée est un état permanent.
+          node scripts/check-test-singleton-restoration.mjs --self-test
+          node scripts/check-test-singleton-restoration.mjs
           # #5606 — les actifs DÉRIVÉS de l'icône iOS (icônes PWA, splashs des
           # deux coques) sont commités : sans ce contrôle, une icône iOS
           # retouchée laisserait `public/` et les coques périmés EN SILENCE.
@@ -323,6 +489,9 @@ jobs:
           # cette étape énumère ses maillons un par un, donc un maillon ajouté
           # au composite seul ne s'exécuterait nulle part.)
           python3 scripts/generate-icons.py --check
+          # La table des pays (`src/lib/countries.ts`) est GÉNÉRÉE depuis
+          # `CountryPicker.swift` : maillon du composite qui ne tournait nulle part.
+          node scripts/generate-countries.mjs --check
           node scripts/check-curve.mjs
           node scripts/check-river-metrics.mjs
           ${{ env.PACKAGE_MANAGER == 'bun' && 'bun run' || 'pnpm run' }} build
@@ -342,6 +511,12 @@ jobs:
           # le disque » était annoncée par `vite.config.ts` sans être appliquée
           # par `dist/sw.js`. Lit `dist/sw.js`, donc après le build ci-dessus.
           node scripts/check-sw-api-cache.mjs
+          # #18986 — les condensats de la politique de sécurité du contenu
+          # (`nginx.conf`) sont EXACTEMENT ceux des scripts en ligne des
+          # documents construits : un script changé sans eux casserait la page
+          # servie, un condensat orphelin élargirait la politique. Lit `dist/`,
+          # aucun navigateur : sa place est ici.
+          node scripts/check-csp-hashes.mjs
           # #7305 — le service worker porte enfin `push`/`notificationclick`,
           # et sa table de destinations est un JUMEAU (un script classique
           # chargé par `importScripts` ne peut importer aucun module TS). Ce
@@ -402,7 +577,7 @@ jobs:
   # échoue : installation, build de shared, lint, types, jetons web, dette `any`.
   gardes-depot:
     name: Gardes du dépôt
-    if: github.event_name != 'pull_request' || vars.PR_CI_GEL != 'true'
+    if: (github.event_name != 'pull_request' || vars.PR_CI_GEL != 'true') && (vars.CI_DEV_SEUL != 'true' || github.ref_name == 'dev' || github.ref_name == 'main' || startsWith(github.ref_name, 'ci/promotion-'))
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -431,7 +606,36 @@ jobs:
       # fichiers ne porte — pour qu'un `bun.lock` ne puisse plus être commité
       # sans l'arbre qu'il décrit.
       - name: Lockfile alignment guard
-        run: node scripts/check-lockfile-alignment.mjs --self-test && node scripts/check-lockfile-alignment.mjs
+        run: node --test scripts/__tests__/check-lockfile-alignment.test.mjs && node scripts/check-lockfile-alignment.mjs --self-test && node scripts/check-lockfile-alignment.mjs
+
+      # #23474 — un dépôt tiers de l'image du runner (ici packages.microsoft.com,
+      # 403) faisait sortir `apt-get update` en 1 et tuait la tranche 3/3 de la
+      # passerelle AVANT son premier témoin : le rafraîchissement des listes
+      # décidait du job, alors que le contrat de l'étape est « les paquets sont
+      # là ». Le site unique rend le verdict à l'`install` ; la garde prouve la
+      # propriété en jouant le script pour de vrai, et son cliquet refuse qu'une
+      # étape réécrive la boucle à côté.
+      - name: Apt install single-site guard
+        run: node --test scripts/__tests__/apt-install.test.mjs
+
+      # #23498 — la MÊME classe, sous un autre nom. `playwright install
+      # --with-deps` lance `apt-get update` à l'intérieur de la CLI Playwright,
+      # donc le cliquet d'#23474 — qui cherche la chaîne `apt-get` — ne pouvait
+      # pas le voir. Un 403 d'un dépôt tiers a ainsi empêché Chromium d'arriver
+      # et fait rendre un verdict de garde aux 16 gardes de la tranche 2, qui
+      # n'avaient rien mesuré. Ce cliquet juge la PROPRIÉTÉ (« cette étape
+      # laisse-t-elle apt décider ? ») et exige en plus que toute garde du job
+      # `web-navigateur` SAUTE quand le navigateur n'est pas là.
+      - name: Playwright install single-site guard
+        run: node --test scripts/__tests__/playwright-install.test.mjs
+
+      # #20026 — un bun plus récent que BUN_VERSION réécrit bun.lock dans un
+      # format que ce bun-ci ne relit pas (lockfileVersion 1 -> 3), sans changer
+      # une dépendance. La garde rougit avec la commande qui répare, avant que
+      # l'install ou l'image Docker ne tombe sur « Unknown lockfile version », et
+      # exige qu'un seul bun soit épinglé dans les workflows et les Dockerfiles.
+      - name: bun lockfile parity guard
+        run: node scripts/check-bun-lockfile-parity.mjs --self-test && node scripts/check-bun-lockfile-parity.mjs
 
       # #6351 — filet de sécurité pour la CI ordinaire : un commit qui porte à
       # la fois un marqueur (beta) et un marqueur de saut CI fait supprimer
@@ -471,6 +675,15 @@ jobs:
       # forme d'autorisation que son en-tête dit combattre.
       - name: Live-branch contention survey self-test
         run: node scripts/releve-branches-vivantes.mjs --self-test
+
+      # Son jumeau par ISSUE (#22200), et la même raison de placement : deux PR
+      # ouvertes sur une même issue est pourtant TOUJOURS un défaut, donc un gate
+      # serait défendable — mais il rendrait rouge une PR dont l'auteur n'a rien
+      # fait de mal le temps de l'arbitrage. Seul l'instrument est gardé ici. Il
+      # existe parce que la collision a été MESURÉE : #22162 et #22179 ont livré
+      # #21946 en parallèle, à trois heures d'écart, pour neuf conflits.
+      - name: Lot-already-claimed survey self-test
+        run: node scripts/ci/lot-libre.mjs --self-test
 
       # Même raison de placement que les gardes ci-dessus : l'invariant porte sur
       # `ci.yml`, sur `turbo.json` et sur les manifestes des workspaces — la
@@ -520,6 +733,17 @@ jobs:
       # annulation jamais verte.
       - name: Green PR tool witness
         run: node scripts/ci/pr-verte.mjs --self-test
+
+      # #21661 — la JUMELLE de `pr-verte.mjs` du côté de la branche
+      # d'intégration : « `dev` est-elle verte, et de quand date la mesure ? ».
+      # Le garde relit, lui, les trois propriétés dont le verdict planifié
+      # dépend — cron au moins horaire, groupe de concurrence à part, jamais
+      # annulable — et la décision de #4395 qu'il ne doit pas défaire.
+      - name: Green dev tool witness
+        run: node scripts/ci/dev-verte.mjs --self-test
+
+      - name: Scheduled dev verdict guard
+        run: node scripts/ci/check-verdict-planifie.mjs --self-test && node scripts/ci/check-verdict-planifie.mjs
 
       - name: Web navigator zone read-set guard
         run: node scripts/ci/check-web-navigateur-read-set.mjs --self-test && node scripts/ci/check-web-navigateur-read-set.mjs
@@ -606,6 +830,12 @@ jobs:
       # staging : jamais `cancel-in-progress: true` sur `docker.yml`.
       - name: Docker build never cancelled guard
         run: node scripts/check-docker-build-never-cancelled.mjs --self-test && node scripts/check-docker-build-never-cancelled.mjs
+
+      # #11546 — l'image du gateway s'installe depuis le lockfile de la racine,
+      # figé : jamais `--no-save` ni `--no-frozen-lockfile`, et le manifeste de
+      # chaque workspace est copié pour que le gel passe.
+      - name: Gateway Docker frozen lockfile guard
+        run: node scripts/check-gateway-docker-frozen-lockfile.mjs --self-test && node scripts/check-gateway-docker-frozen-lockfile.mjs
 
       # #9825, #10048 — un tag `sha-…` épinglé dans le `.env` de l'hôte de
       # staging faisait tirer et garder une image figée sous un déploiement
@@ -697,8 +927,32 @@ jobs:
           cd apps/web
           ${{ env.PACKAGE_MANAGER == 'bun' && 'bun run' || 'pnpm run' }} build
 
+      # LA VERSION DE PLAYWRIGHT EST ÉPINGLÉE AU PATCH DANS `package.json`
+      # (#19480), et c'est elle qui choisit le Chromium téléchargé ici. Le
+      # dépôt épingle Node ('22.19'), bun ('1.3.14'), pnpm ('9') et Python
+      # ('3.10') ; le NAVIGATEUR, lui, flottait — `^1.62.1` plus un
+      # `bun install` non gelé, donc une résolution au plus récent à chaque
+      # run. CE QUE LE FLOTTEMENT A COÛTÉ, mesuré le 2026-11-17 : `dev` est
+      # passé de 1.64.1 (Chrome 153) à 1.65.1 (Chrome 159) sans qu'une ligne
+      # du dépôt change, et DEUX gardes de tranche 4 ont rougi — l'une parce
+      # que 1.65 fait respecter `inert` dans ses contrôles d'actionnabilité,
+      # l'autre parce que Chrome 159 sérialise `justify-content: flex-end` en
+      # `flow-end`. Les deux témoins étaient fautifs et sont corrigés ; ce qui
+      # restait à réparer, c'est qu'un changement de navigateur arrive par une
+      # PR de dépendance RELUE, jamais par surprise un mardi soir.
+      #
+      # #23498 — `--with-deps` lançait `apt-get update` AVANT le téléchargement,
+      # donc un 403 d'un dépôt tiers de l'image du runner (dont aucune garde
+      # n'installe rien) empêchait Chromium d'arriver : les 16 gardes de la
+      # tranche 2 ont toutes rougi sur « Executable doesn't exist », soit ZÉRO
+      # invariant mesuré. Le site unique sépare les trois étages — dépendances
+      # système ADVISORY (le seul qui touche apt), binaire, puis LANCEMENT, qui
+      # est le verdict : un téléchargement qui rend 0 ne prouve pas qu'un
+      # navigateur démarre. Même forme qu'#23474 pour la passerelle.
       - name: Install Playwright browsers
-        run: npx playwright install --with-deps chromium
+        id: navigateurs
+        run: |
+          "$GITHUB_WORKSPACE/scripts/ci/playwright-install.sh" chromium
 
       # CHAQUE GATE RAPPORTE SON VERDICT, PAS SEULEMENT LE PREMIER (#6137).
       # GitHub arrête un travail à la première étape rouge : les dix gates
@@ -714,16 +968,77 @@ jobs:
       # leur arrêt — un gate qui tourne sans `dist` rendrait un rouge de
       # plomberie qui ne mesure rien, soit le défaut inverse.
       - name: Gate cache institutionnel
-        if: ${{ !cancelled() && matrix.tranche == 3 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 3 }}
         run: |
           cd apps/web
           node scripts/check-institutional.mjs
+
+      # LE CADRE DE LA VITRINE (#21170) : la barre tient sur une rangée, le menu
+      # `<details>` s'ouvre sans script et tient dans l'écran, le pied montre
+      # ses trois groupes et « Supprimer mon compte », en clair et en sombre —
+      # sur les documents prérendus du même `dist`.
+      - name: Gate cadre de la vitrine
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 3 }}
+        run: |
+          cd apps/web
+          node scripts/check-vitrine-chrome.mjs
+
+      # LA LANDING (#21170, planche vitrine § 4) : sur téléphone, le héros se lit
+      # promesse → boutiques → aperçu → lien /world ; sur grand écran, deux
+      # colonnes ; le halo s'arrête au héros et les étapes commencent par le QR,
+      # en clair et en sombre — sur les landings prérendues du même `dist`.
+      - name: Gate landing de la vitrine
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 3 }}
+        run: |
+          cd apps/web
+          node scripts/check-landing-hero.mjs
+
+      # LES PAGES LONGUES (#21170, planche vitrine § 5) : sommaire replié sur
+      # téléphone au-delà de six sections et collé à gauche en bureau, une
+      # entrée amène sa section sous l'en-tête collant, titre de 30 à 44 px,
+      # en clair et en sombre — sur les pages prérendues du même `dist`.
+      - name: Gate pages longues de la vitrine
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 3 }}
+        run: |
+          cd apps/web
+          node scripts/check-long-page.mjs
+
+      # L'AIDE ET LE CONTACT (#21170, planche vitrine § 6 et § 7) : la FAQ en
+      # volets <details> qui s'ouvrent sans script, une ancre de question ouvre
+      # son volet sous l'en-tête collant, les thèmes en puces sur téléphone et
+      # en sommaire en bureau, le contact en trois cartes — clair et sombre.
+      - name: Gate aide et contact de la vitrine
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 3 }}
+        run: |
+          cd apps/web
+          node scripts/check-help-pages.mjs
+
+      # LA PAGE DE SUPPRESSION DE COMPTE (#21170, planche vitrine § 8) : le guide
+      # statique de /account/deletion, celui que Google Play lit, sans glyphe
+      # d'alerte, sans défilement de côté, étapes puis bouton puis données sur
+      # téléphone, deux colonnes sans trou en bureau et retournées en arabe.
+      - name: Gate guide de suppression de compte
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 3 }}
+        run: |
+          cd apps/web
+          node scripts/check-deletion-guide.mjs
+
+      # LES ADRESSES ÉMISES SONT SERVIES (#7312) : il part de ce que l'app iOS,
+      # le SDK, la passerelle et le web ÉMETTENT vers meeshy.me, et non des
+      # pages déjà servies — `/help`, `/faq`, `/download` et `/reel/<id>` sont
+      # morts en rendant 200. Il lit le même `dist` : un document atteint doit
+      # différer de la coquille par son titre et son poids.
+      - name: Gate adresses émises servies
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 3 }}
+        run: |
+          cd apps/web
+          node scripts/check-emitted-addresses.mjs
 
       # LE CRITÈRE BINAIRE DE LA LENTILLE, dans le MÊME travail : il lève le
       # même navigateur sur le même `dist`, et un second travail paierait une
       # installation de Chromium pour rien.
       - name: Gate flux de la Lentille (mise en page invariable au défilement)
-        if: ${{ !cancelled() && matrix.tranche == 2 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 2 }}
         run: |
           cd apps/web
           node scripts/check-lens.mjs
@@ -734,7 +1049,7 @@ jobs:
       # y compris ceux qu'aucun navigateur de gate ne visite. Sans navigateur,
       # donc joué même si Chromium manque.
       - name: Gate inventaire des avatars (aucun `Avatar` muet)
-        if: ${{ !cancelled() && matrix.tranche == 3 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 3 }}
         run: |
           cd apps/web
           node scripts/check-avatar-src.mjs
@@ -746,17 +1061,28 @@ jobs:
       # rougir un seul verdict. `naturalWidth` après `decode()`, sur les trois
       # RANGS de la loi partagée, plus un contre-témoin sans photo.
       - name: Gate photo de profil peinte (trois rangs, pixels)
-        if: ${{ !cancelled() && matrix.tranche == 1 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 1 }}
         run: |
           cd apps/web
           node scripts/check-avatar-pixels.mjs
+
+      # #22809 — AUCUNE ANIMATION DE STICKER NE SORT DE SON CADRE. Le porteur a
+      # vu l'épingle de « Je suis ici » coupée en plein rebond : un SVG d'image
+      # rogne ce qui dépasse sa boîte de vue, et aucun aperçu fixe ne le montre.
+      # Chaque animation du catalogue est rejouée en trente pas et mesurée.
+      - name: Gate enveloppe des stickers animés (catalogue)
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 1 }}
+        run: |
+          cd apps/web
+          node scripts/check-sticker-envelope.mjs --self-test
+          node scripts/check-sticker-envelope.mjs
 
       # #6277 / #6133 — aucun disque flottant ne recouvre, au repos, un texte de
       # carte du Flux, un libellé du plateau ni un contrôle du chrome
       # (elementFromPoint, deux schémas, 390×844 et 320×568) ; l'en-tête du Flux
       # s'escamote ; les cotes du plateau sont celles d'iOS (88 / 36).
       - name: Gate couloir des disques flottants (Flux et liste)
-        if: ${{ !cancelled() && matrix.tranche == 3 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 3 }}
         run: |
           cd apps/web
           node scripts/check-floating-clearance.mjs
@@ -767,7 +1093,7 @@ jobs:
       # glisser tenu n'ouvre rien et suit le pointeur sans retard, la place
       # survit au rechargement, un réel de carte ramène au même défilement.
       - name: Gate disque du Flux (bascule, appui long, glisser)
-        if: ${{ !cancelled() && matrix.tranche == 4 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 4 }}
         run: |
           cd apps/web
           node scripts/check-feed-disc.mjs
@@ -778,7 +1104,7 @@ jobs:
       # contrôle n'est volé par un disque (elementFromPoint, deux schémas,
       # 390×844 et 320×568).
       - name: Gate cloche des notifications (pastille, catégories, marquage, cible)
-        if: ${{ !cancelled() && matrix.tranche == 1 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 1 }}
         run: |
           cd apps/web
           node scripts/check-notifications.mjs
@@ -789,7 +1115,7 @@ jobs:
       # photo avant de l'envoyer, désactive l'écriture hors ligne ; aucun
       # contrôle ni texte n'est volé par un disque (deux schémas, deux gabarits).
       - name: Gate profil (lecture, édition optimiste, langues, recompression, hors-ligne)
-        if: ${{ !cancelled() && matrix.tranche == 2 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 2 }}
         run: |
           cd apps/web
           node scripts/check-profile.mjs
@@ -800,7 +1126,7 @@ jobs:
       # mène au legacy, la déconnexion efface la session ; aucun contrôle ni
       # texte n'est volé par un disque (deux schémas, deux gabarits).
       - name: Gate réglages (thème, langue d'interface, bascules, legacy, déconnexion)
-        if: ${{ !cancelled() && matrix.tranche == 2 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 2 }}
         run: |
           cd apps/web
           node scripts/check-settings.mjs
@@ -810,7 +1136,7 @@ jobs:
       # états, refus compris, à 360 et 390 px. Un témoin unitaire dit qu'un
       # bouton est rendu ; il ne dit pas à quelle ordonnée il tombe.
       - name: Gate jonction par lien (action primaire dans le premier écran, 360 et 390)
-        if: ${{ !cancelled() && matrix.tranche == 3 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 3 }}
         run: |
           cd apps/web
           node scripts/check-join-first-screen.mjs
@@ -822,7 +1148,7 @@ jobs:
       # au pire pixel ; aucun contrôle ni texte n'est volé par un disque (deux
       # schémas, deux gabarits).
       - name: Gate communautés (liste, recherche, détail, création, hors-ligne)
-        if: ${{ !cancelled() && matrix.tranche == 3 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 3 }}
         run: |
           cd apps/web
           node scripts/check-communities.mjs
@@ -833,7 +1159,7 @@ jobs:
       # le cache, une ligne ouvre son fil ; chaque texte tient AA et aucun n'est
       # volé par un disque (deux schémas, deux gabarits).
       - name: Gate journal d'appels (directions, filtre, fil, hors-ligne)
-        if: ${{ !cancelled() && matrix.tranche == 1 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 1 }}
         run: |
           cd apps/web
           node scripts/check-calls.mjs
@@ -842,7 +1168,7 @@ jobs:
       # par nom et par numéro, la fiche /call/:id se lit sans numéro, un appel
       # vivant se rejoint par lien profond, bannière et pastille « Rejoindre ».
       - name: Gate appels rejoints (pavé, fiche, reprise)
-        if: ${{ !cancelled() && matrix.tranche == 4 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 4 }}
         run: |
           cd apps/web
           node scripts/check-calls-join.mjs
@@ -853,7 +1179,7 @@ jobs:
       # et envoyer dans une autre conversation, se déplace au doigt et au
       # clavier, revient en un geste ; l'image dans l'image s'ouvre.
       - name: Gate appel en cours (bulle, image dans l'image, périphériques)
-        if: ${{ !cancelled() && matrix.tranche == 4 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 4 }}
         run: |
           cd apps/web
           node scripts/check-calls-during.mjs
@@ -865,7 +1191,7 @@ jobs:
       # l'écran du pair s'affiche entier sous sa bannière. Sans getDisplayMedia
       # (coque Android), aucun bouton.
       - name: Gate partage d'écran pendant un appel
-        if: ${{ !cancelled() && matrix.tranche == 2 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 2 }}
         run: |
           cd apps/web
           node scripts/check-calls-screen.mjs
@@ -877,7 +1203,7 @@ jobs:
       # seconde, puis tout reprend ; indicateur et détail de qualité, alertes du
       # pair, call:quality-report et call:analytics (codec réel).
       - name: Gate qualité d'appel (paliers, survie vidéo, indicateur, alertes)
-        if: ${{ !cancelled() && matrix.tranche == 2 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 2 }}
         run: |
           cd apps/web
           node scripts/check-calls-quality.mjs
@@ -888,7 +1214,7 @@ jobs:
       # effets ; la capsule de zoom passe de 1× à 1,3× sur une caméra qui expose
       # la capacité zoom.
       - name: Gate effets et zoom d'appel (piste envoyée, micro tenu, zoom)
-        if: ${{ !cancelled() && matrix.tranche == 3 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 3 }}
         run: |
           cd apps/web
           node scripts/check-calls-effects.mjs
@@ -900,7 +1226,7 @@ jobs:
       # remises à l'envoi, < 5 % perdues, aucune tâche longue pendant un
       # glissé, p95 du traitement d'une image ≤ 4 ms.
       - name: Gate perf des effets d'appel (worker, flou, zoom)
-        if: ${{ !cancelled() && matrix.tranche == 2 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 2 }}
         run: |
           cd apps/web
           node scripts/check-calls-effects-perf.mjs
@@ -914,7 +1240,7 @@ jobs:
       # coupe un micro (call:mute-participant) et confirme avant de retirer ;
       # le pair coupe mon micro et le dit.
       - name: Gate contrôles d'appel (ajouter, modérer, réagir, enregistrer)
-        if: ${{ !cancelled() && matrix.tranche == 4 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 4 }}
         run: |
           cd apps/web
           node scripts/check-calls-controls.mjs
@@ -929,7 +1255,7 @@ jobs:
       # déplie la transcription gravée, servie par le Prisme du lecteur. Sans
       # reconnaissance vocale : on reçoit, rien ne part.
       - name: Gate sous-titres d'appel (deux sens, journal, transcription du fil)
-        if: ${{ !cancelled() && matrix.tranche == 1 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 1 }}
         run: |
           cd apps/web
           node scripts/check-calls-captions.mjs
@@ -940,7 +1266,7 @@ jobs:
       # geste, aucun point de présence peint ; chaque texte tient AA et aucun
       # n'est volé par un disque (deux schémas, deux gabarits).
       - name: Gate découverte de personnes (relations, demandes, bloqués, compte)
-        if: ${{ !cancelled() && matrix.tranche == 4 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 4 }}
         run: |
           cd apps/web
           node scripts/check-discover.mjs
@@ -951,7 +1277,7 @@ jobs:
       # remplace l'écran par le lien créé ; chaque texte tient AA et aucun
       # n'est volé par un disque (deux schémas, deux gabarits).
       - name: Gate Mes liens (hub, liens de partage, détail, création)
-        if: ${{ !cancelled() && matrix.tranche == 4 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 4 }}
         run: |
           cd apps/web
           node scripts/check-links.mjs
@@ -963,7 +1289,7 @@ jobs:
       # tient AA au pixel, le retour ne laisse aucun lecteur ; hors ligne chaud
       # et froid, lien profond, mouvement réduit (deux schémas, deux gabarits).
       - name: Gate Réels (lecteur plein écran, balayage, lecture unique, retour)
-        if: ${{ !cancelled() && matrix.tranche == 3 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 3 }}
         run: |
           cd apps/web
           node scripts/check-reels.mjs
@@ -973,7 +1299,7 @@ jobs:
       # lecture. Porte ses deux contre-épreuves — l'affiche d'un RÉEL ne monte
       # aucun élément média (#6457), une story IMAGE reste une image.
       - name: Gate médias du fil (une vidéo, un son et une story vidéo SE JOUENT)
-        if: ${{ !cancelled() && matrix.tranche == 1 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 1 }}
         run: |
           cd apps/web
           node scripts/check-feed-media.mjs
@@ -986,7 +1312,7 @@ jobs:
       # traverse la porte de création : ses deux formats, le refus NOMMÉ d'un
       # réel non qualifiant, la bascule qui garde la saisie, la publication.
       - name: Gate colonne du fil (centrage large, porte de création, publication)
-        if: ${{ !cancelled() && matrix.tranche == 1 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 1 }}
         run: |
           cd apps/web
           node scripts/check-feed-column.mjs
@@ -998,7 +1324,7 @@ jobs:
       # valeur EXACTE et que « Réessayer » repart. Surface partagée par
       # `/post/$post` et le panneau du lecteur de stories.
       - name: Gate commentaires (aimer, modifier, supprimer — optimiste et refus)
-        if: ${{ !cancelled() && matrix.tranche == 3 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 3 }}
         run: |
           cd apps/web
           node scripts/check-post-comments.mjs
@@ -1009,7 +1335,7 @@ jobs:
       # état DESSINÉ, ANNONCÉ, lisible et SANS bouton — il n'y a rien à
       # retenter — sans emporter la story autour d'elle.
       - name: Gate médias absents (état dessiné, annoncé, non destructeur)
-        if: ${{ !cancelled() && matrix.tranche == 1 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 1 }}
         run: |
           cd apps/web
           node scripts/check-medias-absents.mjs
@@ -1019,7 +1345,7 @@ jobs:
       # joue à la fois (`prefers-reduced-motion` en tient une hors du jeu), et
       # chaque tuile d'un agencement montre la scène de SA slide.
       - name: Gate scènes du fil (texte, cadrage 1,4, une seule lecture, tuiles)
-        if: ${{ !cancelled() && matrix.tranche == 4 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 4 }}
         run: |
           cd apps/web
           node scripts/check-feed-scenes.mjs
@@ -1030,10 +1356,20 @@ jobs:
       # Prisme (rang 2), son de fond dont le bouton dit la vérité et a un effet,
       # image seule sans moteur, épingle de timeline autoritaire, v1 intact.
       - name: Gate scènes du lecteur de story (placeholder, plateau, son, image seule)
-        if: ${{ !cancelled() && matrix.tranche == 2 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 2 }}
         run: |
           cd apps/web
           node scripts/check-story-scene.mjs
+
+      # #23000 — LA LOUPE DU LECTEUR. Un appui long ou un pincement sur un objet
+      # posé l'ouvre en grand dans un dialogue modal, la story en pause ; la
+      # molette agrandit l'image ; Échap et « Fermer » relancent ; un appui long
+      # sur un texte et un toucher court au bord restent ce qu'ils étaient.
+      - name: Gate loupe du lecteur de story (appui long, pincement, dialogue)
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 2 }}
+        run: |
+          cd apps/web
+          node scripts/check-story-loupe.mjs
 
       # #7015 — LE SON DE FOND EMPRUNTÉ À LA BIBLIOTHÈQUE JOUE. Mesuré en
       # production : `GET /api/v1/static/<uuid>.m4a` rend 401, pas 404 — la
@@ -1041,7 +1377,7 @@ jobs:
       # en-tête. Ce gate mesure l'EFFET (readyState, duration), l'absence de
       # jeton dans l'URL, et qu'un refus dégrade sans promesse rejetée.
       - name: Gate son de fond de story (route authentifiée, URL d'objet, refus)
-        if: ${{ !cancelled() && matrix.tranche == 2 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 2 }}
         run: |
           cd apps/web
           node scripts/check-story-sound.mjs
@@ -1052,7 +1388,7 @@ jobs:
       # 9:16 est centrée dans son plateau aux deux gabarits, cinq cibles
       # ≥ 44 px, le texte tapé survit à un rechargement (brouillon).
       - name: Gate studio de story (moteur peint, carte 9:16, cibles, brouillon)
-        if: ${{ !cancelled() && matrix.tranche == 3 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 3 }}
         run: |
           cd apps/web
           node scripts/check-story-studio.mjs
@@ -1082,7 +1418,7 @@ jobs:
       # un appel de fonction lui est opaque, et « opaque && faux » ne se lit
       # pas comme faux).
       - name: Gate cadres de gloire (peintre, échantillon de L21a, stabilité)
-        if: ${{ env.PACKAGE_MANAGER == 'bun' && !cancelled() && matrix.tranche == 4 }}
+        if: ${{ env.PACKAGE_MANAGER == 'bun' && !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 4 }}
         run: |
           cd apps/web
           bun scripts/check-glory-frames.ts --report
@@ -1096,7 +1432,7 @@ jobs:
       # (`dist-gateway/`) : le `dist/` de fixtures court-circuite la
       # publication, donc il n'y aurait AUCUN document à relire.
       - name: Gate plateau de story (deux textes, gestes, langue, style, légende, document publié)
-        if: ${{ !cancelled() && matrix.tranche == 2 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 2 }}
         run: |
           cd apps/web
           node scripts/check-story-plateau.mjs
@@ -1107,16 +1443,39 @@ jobs:
       # pastilles sur un même avatar), 💭 sans humeur et l'emoji animé avec,
       # chaque porte ouverte par un VRAI clic — clair, sombre et RTL miroité.
       - name: Gate rail « soi » (deux portes, cibles disjointes, 💭 / emoji, RTL)
-        if: ${{ !cancelled() && matrix.tranche == 2 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 2 }}
         run: |
           cd apps/web
           node scripts/check-story-self-rail.mjs
 
       - name: Gate états du fil (vide, coupure, échec d'envoi rejouable)
-        if: ${{ !cancelled() && matrix.tranche == 4 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 4 }}
         run: |
           cd apps/web
           node scripts/check-thread-states.mjs
+
+      # #19761 — la pastille de l'acte qui avance (#17367) paraît PENDANT la
+      # frappe, processeur ralenti ×4 : aucune longue image à son entrée, la
+      # frappe ne la re-peint pas, elle ne vole pas la saisie et ne s'annonce
+      # qu'une fois. `--self-test` prouve d'abord que le gate voit un défaut.
+      - name: Gate pastille de l'acte (aucune image perdue à la frappe, saisie gardée)
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 4 }}
+        run: |
+          cd apps/web
+          node scripts/check-act-pill-frames.mjs --self-test
+          node scripts/check-act-pill-frames.mjs
+
+      # #22414 — on écrit pendant qu'un pair écrit (maintien toutes les 3 s) et
+      # que le texte passe à la ligne, processeur ralenti ×4 : aucune longue
+      # image n'y est due au script. Avant, chaque maintien et chaque passage à
+      # la ligne re-rendaient tout le fil. `--self-test` prouve d'abord que le
+      # gate voit une touche qui bloque le fil principal.
+      - name: Gate frappe sans longue image (pair qui écrit, passage à la ligne)
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 4 }}
+        run: |
+          cd apps/web
+          node scripts/check-typing-frames.mjs --self-test
+          node scripts/check-typing-frames.mjs
 
       # #5910 — CINQ MAILLONS DU COMPOSITE QUI NE S'EXÉCUTAIENT NULLE PART.
       # Tous ouvrent un chromium sur le `dist` déjà construit : ils ont leur
@@ -1128,7 +1487,7 @@ jobs:
       # propre sortie (`dist-capacitor`, `dist-gateway`) : ils ne touchent pas
       # au `dist` que les pas précédents ont mesuré.
       - name: Gate actions de rangée (un contrôle existe s'il a un EFFET)
-        if: ${{ !cancelled() && matrix.tranche == 3 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 3 }}
         run: |
           cd apps/web
           node scripts/check-list-actions.mjs
@@ -1136,7 +1495,7 @@ jobs:
       # #8694 — une section repliée porte le compte de non-lus qu'elle cache,
       # à jour sans la déplier (le câblage, que les témoins `bun test` ne voient pas).
       - name: Gate section repliée (compte de non-lus)
-        if: ${{ !cancelled() && matrix.tranche == 2 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 2 }}
         run: |
           cd apps/web
           node scripts/check-list-folded-unread.mjs
@@ -1144,13 +1503,13 @@ jobs:
       # #12885 — la liste virtualisée ne se fige pas sous « animations réduites » :
       # une cale ne s'anime jamais, chaque saut de défilement reste où on l'a posé.
       - name: Gate fenêtre de rangées (animations réduites)
-        if: ${{ !cancelled() && matrix.tranche == 2 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 2 }}
         run: |
           cd apps/web
           node scripts/check-list-window-reduced-motion.mjs
 
       - name: Gate mode de lecture (l'EFFET, pas le rendu du contrôle)
-        if: ${{ !cancelled() && matrix.tranche == 2 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 2 }}
         run: |
           cd apps/web
           node scripts/check-reading-mode.mjs
@@ -1158,7 +1517,7 @@ jobs:
       # #8147 — LE MESSAGE LONG : extrait au quart, dépliage en place, verre
       # Focal flouté, voisins atténués, mouvement réduit — mesurés au navigateur.
       - name: Gate message long (dépliage en place, verre Focal)
-        if: ${{ !cancelled() && matrix.tranche == 4 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 4 }}
         run: |
           cd apps/web
           node scripts/check-long-message.mjs
@@ -1168,16 +1527,27 @@ jobs:
       # `pointer-events`, positions et `scrollTop` RÉELS, dans les deux
       # schémas — rien de tout cela n'est visible d'un test unitaire.
       - name: Gate chrome du fil (escamotage, pilule de jour, retour en bas)
-        if: ${{ !cancelled() && matrix.tranche == 4 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 4 }}
         run: |
           cd apps/web
           node scripts/check-thread-chrome.mjs
+
+      # #7143, #9121 — LA BANDE DU COMPOSEUR OCCULTE CE QUI PASSE DESSOUS : deux
+      # captures de la même bande (repos, fil remonté) dans les deux schémas, la
+      # rangée qui la borde atteignable au doigt, et les icônes de la rangée haute
+      # à la teinte de l'effet armé (3:1 au moins). Gate écrit et joué par aucune
+      # chaîne jusqu'au lot #18900 (#7663).
+      - name: Gate bande du composeur (occultation, geste, teinte de l'effet)
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 4 }}
+        run: |
+          cd apps/web
+          node scripts/check-composer-band.mjs
 
       # #6101 — AU REPOS, LA PILULE DE JOUR NE RECOUVRE AUCUN TEXTE. Boîtes
       # des nœuds texte sous la capsule et opacité calculée, deux schémas,
       # deux gabarits, trois modes rendus — une géométrie, jamais un booléen.
       - name: Gate pilule de jour au repos (#6101)
-        if: ${{ !cancelled() && matrix.tranche == 3 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 3 }}
         run: |
           cd apps/web
           node scripts/check-day-pill-rest.mjs
@@ -1187,16 +1557,39 @@ jobs:
       # dans la langue, UN SEUL catalogue téléchargé, aucune erreur de page,
       # atteignabilité à 320×568 en allemand et en arabe.
       - name: Gate langue d'interface (#6206)
-        if: ${{ !cancelled() && matrix.tranche == 1 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 1 }}
         run: |
           cd apps/web
           node scripts/check-interface-language.mjs
+
+      # #17335 (K00) — LE CATALOGUE DU KIT se voit et se prouve : le cliquet du verre
+      # dessiné hors du kit (il ne fait que descendre), le registre du chantier face au
+      # catalogue lu dans un vrai navigateur (cible, témoin, images de chaque état), la
+      # liste aux trois largeurs, clair et sombre, en RTL et à 200 %, et la clé inconnue
+      # qui laisse la liste. Lit le `dist` de fixtures construit plus haut.
+      - name: Gate catalogue du kit (cliquet du verre, registre, liste)
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 1 }}
+        run: |
+          cd apps/web
+          node scripts/check-kit.mjs
+
+      # #17587 (épure #17584) — LES MOTS VISIBLES de chaque vue, comptés sur le
+      # `dist` de fixtures construit plus haut (390 × 844, horloge figée) :
+      # rouge si une vue dépasse son budget (`verbosity-budgets.json`) ou si un
+      # budget MONTE par rapport à `origin/dev`. Une vue qu'on ne peut pas ouvrir
+      # en fixtures est listée « non couverte », jamais omise.
+      - name: Gate des mots visibles (épure)
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 2 }}
+        run: |
+          cd apps/web
+          node scripts/capture-verbosity.mjs
+          node scripts/check-verbosity.mjs
 
       # #6213 — LE FIL DÉFILE D'UN BORD À L'AUTRE DE L'ÉCRAN. Miroir de
       # check-thread-chrome.mjs : rien de ceci n'est visible d'un test
       # unitaire, seule la mesure de rectangles réels le prouve.
       - name: Gate arêtes de défilement du fil (#6213)
-        if: ${{ !cancelled() && matrix.tranche == 4 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 4 }}
         run: |
           cd apps/web
           node scripts/check-thread-scroll-edges.mjs
@@ -1205,13 +1598,13 @@ jobs:
       # voisines glissent image par image, fil calé en bas ET remonté, et un
       # refus les fait revenir de même. Seule la mesure à l'écran le prouve.
       - name: Gate repli d'un message masqué pour moi (#12634)
-        if: ${{ !cancelled() && matrix.tranche == 4 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 4 }}
         run: |
           cd apps/web
           node scripts/check-thread-row-exit.mjs
 
       - name: Gate couple de focus des champs (l'anneau et son contre-anneau)
-        if: ${{ !cancelled() && matrix.tranche == 4 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 4 }}
         run: |
           cd apps/web
           node scripts/check-field-focus.mjs
@@ -1222,7 +1615,7 @@ jobs:
       # connexion à 1440×900 et 834×1194, et garde la colonne de la tablette à
       # 390×844 (plus petit ancêtre commun du contenu perceptible).
       - name: Gate colonne des pages d'accès (centrée, jamais plus large que la connexion)
-        if: ${{ !cancelled() && matrix.tranche == 3 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 3 }}
         run: |
           cd apps/web
           node scripts/check-access-column.mjs
@@ -1231,7 +1624,7 @@ jobs:
       # moyen de passer le numéro, le refus se dit sous le champ, et la charge
       # envoyée porte le couple numéro + pays (la passerelle reste permissive).
       - name: Gate inscription (numéro requis par l'écran)
-        if: ${{ !cancelled() && matrix.tranche == 2 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 2 }}
         run: |
           cd apps/web
           node scripts/check-signup.mjs
@@ -1241,13 +1634,13 @@ jobs:
       # champ n'est écrit sous 16 px (zoom de Safari iOS au focus), et la
       # connexion tient entière dans 375×667.
       - name: Gate cadre téléphone (aucun défilement de côté, connexion dans la vue)
-        if: ${{ !cancelled() && matrix.tranche == 1 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 1 }}
         run: |
           cd apps/web
           node scripts/check-phone-frame.mjs
 
       - name: Gate dist de la coque Capacitor (variante B)
-        if: ${{ !cancelled() && matrix.tranche == 3 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 3 }}
         run: |
           cd apps/web
           node scripts/check-shell-dist.mjs
@@ -1256,7 +1649,7 @@ jobs:
       # exécuté par AUCUN job : `gate-ci-parity.test.ts` le signalait vert par
       # omission. Pur node, il ne lit que le manifeste versionné de la coque.
       - name: Gate manifeste de la coque Android (permissions requises)
-        if: ${{ !cancelled() && matrix.tranche == 3 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 3 }}
         run: |
           cd apps/web
           node scripts/check-android-manifest.mjs
@@ -1265,13 +1658,13 @@ jobs:
       # par la CLI, jamais en ESM : `bun test` ne peut pas voir un `import.meta`
       # qui casse ce chargeur-là. Ce gate rejoue le VRAI chargeur (`bunx cap ls`).
       - name: Gate capacitor.config.ts (chargeur CJS réel de la CLI)
-        if: ${{ !cancelled() && matrix.tranche == 4 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 4 }}
         run: |
           cd apps/web
           node scripts/check-capacitor-config.mjs
 
       - name: Gate build passerelle (VITE_DATA_SOURCE=gateway parle vraiment)
-        if: ${{ !cancelled() && matrix.tranche == 3 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 3 }}
         run: |
           cd apps/web
           node scripts/check-gateway-build.mjs
@@ -1283,7 +1676,7 @@ jobs:
       # connecté. Il construit sa propre sortie (`dist-app-update-a`, puis la
       # version B qui en dérive) et ne touche pas au `dist` mesuré plus haut.
       - name: Gate mise à jour de l'application (bannière, purge, session gardée)
-        if: ${{ !cancelled() && matrix.tranche == 3 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 3 }}
         run: |
           cd apps/web
           node scripts/check-app-update.mjs
@@ -1296,17 +1689,28 @@ jobs:
       # TRADUIT, mesuré sous un prisme à DEUX échelons (`fr`,`en`) avec son
       # contre-témoin à un seul ; aucun href hostile, aucun <script>.
       - name: Gate texte enrichi (liens, mentions, quatre emphases, texte traduit)
-        if: ${{ !cancelled() && matrix.tranche == 3 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 3 }}
         run: |
           cd apps/web
           node scripts/check-rich-text.mjs
+
+      # #21167 — TOUCHER LA CARTE D'UNE PUBLICATION OUVRE SA FEUILLE DE DÉTAIL
+      # au-dessus de la conversation, sans changer d'adresse. Seul un moteur
+      # réel dit que le <dialog> est modal, qu'Échap, le ✕ et le retour du
+      # navigateur la ferment sans quitter le fil, que le focus revient à la
+      # carte et que Cmd/Ctrl+clic reste au navigateur (nouvel onglet).
+      - name: Gate feuille de détail d'une publication (ouverture, fermeture, focus, retour)
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 3 }}
+        run: |
+          cd apps/web
+          node scripts/check-publication-detail-sheet.mjs
 
       # #11314 — les animations de GÉOMÉTRIE passent sur transform et opacity :
       # width, height, top, left, grid-template-rows… animés recalculent la
       # mise en page à chaque image. Cliquet sur les sources : aucun nouveau
       # site, et les sites tolérés ne font que décroître.
       - name: Gate animations de géométrie (transform et opacity seulement)
-        if: ${{ !cancelled() && matrix.tranche == 3 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 3 }}
         run: |
           cd apps/web
           node scripts/check-animated-properties.mjs
@@ -1317,10 +1721,20 @@ jobs:
       # tient AA sur une photo noire puis blanche, en clair et en sombre —
       # mesuré sur les PIXELS rendus par Chromium, avec les feuilles du dépôt.
       - name: Gate fond de l'aperçu de conversation (contraste de l'en-tête)
-        if: ${{ !cancelled() && matrix.tranche == 3 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 3 }}
         run: |
           cd apps/web
           node scripts/check-peek-backdrop.mjs
+
+      # #24363 — le fond en tuile défile en profondeur sous le fil : défiler de
+      # D fait glisser la couche de D × 0,25 modulo une tuile, par `translate`
+      # (compositeur), et rien ne bouge sous « Réduire les animations » —
+      # mesuré dans Chromium avec la feuille du dépôt.
+      - name: Gate profondeur du fond du fil (dérive à ×0,25)
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 3 }}
+        run: |
+          cd apps/web
+          node scripts/check-thread-backdrop-drift.mjs
 
       # #6458 — le barreau « Administration » du menu flottant, sur un dist
       # gateway (l'administration n'a pas de fixtures) : sept barreaux dans
@@ -1328,7 +1742,7 @@ jobs:
       # clavier et navigation vers /admin sur UNE lecture de la matrice ; six
       # barreaux sans le droit, sur 403 et en vol ; aucune lecture sans session.
       - name: Gate barreau Administration du menu flottant (#6458)
-        if: ${{ !cancelled() && matrix.tranche == 4 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 4 }}
         run: |
           cd apps/web
           node scripts/check-admin-rung.mjs
@@ -1341,7 +1755,7 @@ jobs:
       # et aucune clé de contenu laissée dans `localStorage` après la lecture.
       # Le gate construit son propre `dist-admin-souverain`, comme son voisin.
       - name: Gate lecture souveraine et section Agent (#6862, #6733)
-        if: ${{ !cancelled() && matrix.tranche == 2 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 2 }}
         run: |
           cd apps/web
           node scripts/check-admin-souverain.mjs
@@ -1350,17 +1764,27 @@ jobs:
       # (`src/lib/api/deps.ts`). Un huitième site qui reconstruirait
       # `{ source: apiConfig.source, … }` divergerait en silence sans ce gate.
       - name: Gate adaptateur unique de apiConfig.source (#6151)
-        if: ${{ !cancelled() && matrix.tranche == 3 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 3 }}
         run: |
           cd apps/web
           node scripts/check-api-source.mjs
+
+      # #18986 — l'application démarre sous la politique de sécurité du contenu
+      # de `nginx.conf` (servie TELLE QUELLE), le pont libsignal s'instancie
+      # (`'wasm-unsafe-eval'`), et la politique refuse `new Function`, une
+      # amorce altérée et un script tiers.
+      - name: Gate politique de sécurité du contenu
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 1 }}
+        run: |
+          cd apps/web
+          node scripts/check-csp.mjs
 
       # EN DERNIER, et pas par hasard : ce témoin RECONSTRUIT `dist` en variante
       # de banc (500 messages) pour mesurer la virtualisation, puis le
       # reconstruit normalement. Le placer avant les deux autres leur ferait
       # mesurer un `dist` qui n'est pas celui qu'on livre.
       - name: Gate virtualisation du fil (500 messages)
-        if: ${{ !cancelled() && matrix.tranche == 1 }}
+        if: ${{ !cancelled() && steps.navigateurs.outcome == 'success' && matrix.tranche == 1 }}
         run: |
           cd apps/web
           node scripts/check-thread-virtualization.mjs
@@ -1541,7 +1965,7 @@ jobs:
       - name: Playwright épinglé (Chromium) et sharp
         run: |
           npm install --prefix . --no-save --no-package-lock --no-audit --no-fund playwright@1.56.1 sharp@0.35.5
-          ./node_modules/.bin/playwright install --with-deps chromium
+          PLAYWRIGHT_CLI=./node_modules/.bin/playwright "$GITHUB_WORKSPACE/scripts/ci/playwright-install.sh" chromium
 
       # Les témoins du générateur : le plan des cibles sans navigateur
       # (lib/cible-plan.test.mjs), la cohérence de ce que ce job épingle —
@@ -1655,15 +2079,15 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
-      - name: Cibles de fidélité — le jeu complet (workflow_dispatch)
-        if: github.event_name == 'workflow_dispatch'
+      - name: Cibles de fidélité — le jeu complet (run complet)
+        if: needs.changes.outputs.complet == 'true'
         timeout-minutes: 40
         env:
           SHARP_MODULE: sharp
         run: node lib/cible.mjs --full --jobs 2
 
       - name: Publier le jeu complet des cibles
-        if: github.event_name == 'workflow_dispatch'
+        if: needs.changes.outputs.complet == 'true'
         uses: actions/upload-artifact@v7
         with:
           name: cadres-de-gloire-cibles-completes-${{ github.run_number }}
@@ -1720,42 +2144,56 @@ jobs:
           # Chaque tranche tourne sans seuil et dépose son `coverage-final.json` ;
           # `test-gateway-coverage` les fusionne et juge le seuil de
           # `jest.config.json`, inchangé.
+          # RELEVÉ À 30/25 le 2026-12-02 : même arbre, mêmes suites vertes, une
+          # tranche rend en 17 min 30 sur un runner et dépasse 20 min sur un
+          # autre (runs 46769216614 et 46801984587 : tranches 1 et 2 coupées
+          # par le plafond de JOB sans un seul échec, donc rendues `cancelled`,
+          # et la couverture fusionnée jugeait deux tranches sur trois). Le
+          # budget d'ÉTAPE reste sous celui du job pour que le dépassement se
+          # nomme.
           - name: gateway · tranche 1/3
             path: services/gateway
             filter: '@meeshy/gateway'
             zone: tests_gateway
             shard: 1/3
             artifact: couverture-gateway-1
-            timeoutMinutes: 20
-            testTimeoutMinutes: 15
+            timeoutMinutes: 30
+            testTimeoutMinutes: 25
           - name: gateway · tranche 2/3
             path: services/gateway
             filter: '@meeshy/gateway'
             zone: tests_gateway
             shard: 2/3
             artifact: couverture-gateway-2
-            timeoutMinutes: 20
-            testTimeoutMinutes: 15
+            timeoutMinutes: 30
+            testTimeoutMinutes: 25
           - name: gateway · tranche 3/3
             path: services/gateway
             filter: '@meeshy/gateway'
             zone: tests_gateway
             shard: 3/3
             artifact: couverture-gateway-3
-            timeoutMinutes: 20
-            testTimeoutMinutes: 15
+            timeoutMinutes: 30
+            testTimeoutMinutes: 25
           - name: agent
             path: services/agent
             filter: '@meeshy/agent'
             zone: toujours
             timeoutMinutes: 20
             testTimeoutMinutes: 15
+          # #22975 — la suite web tournait à 11 min 56 s, 13 min 58 s et
+          # 14 min 35 s sur trois runs de `dev` du même jour, contre un budget
+          # d'étape de 15 : la marge était celle du runner, et un runner lent
+          # rendait « has timed out after 15 minutes » sans qu'aucun témoin
+          # tombe (deux fois sur trois sur la PR #22959, même arbre). Relevé à
+          # 20/25 : c'est le filet, le remède (tranches ou accélération) reste
+          # dans l'issue.
           - name: web
             path: apps/web
             filter: '@meeshy/web'
             zone: tests_web
-            timeoutMinutes: 20
-            testTimeoutMinutes: 15
+            timeoutMinutes: 25
+            testTimeoutMinutes: 20
 
     steps:
       - name: Checkout
@@ -1794,27 +2232,48 @@ jobs:
       # #12290 — l'AVIF HDR d'une photo à carte de gain s'écrit par avifenc
       # RÉEL (libavif-bin). #11263 et #12268 — un HEIC se convertit, et la carte
       # de gain d'un vrai HEIC d'iPhone se prouve, par heif-convert RÉEL.
-      - name: Install ffmpeg, jpegtran, avifenc and heif-convert (gateway)
+      #
+      # #21126 — redis-server. DEUX suites montent deux instances Socket.IO
+      # INDÉPENDANTES sur un Redis RÉEL, parce qu'aucun double ne peut prouver
+      # ce que l'adaptateur fait chez le VOISIN : la fan-out inter-instances
+      # (#3723) et, surtout, l'EXCLUSION à travers les nœuds (#21081, #16800),
+      # qui est une propriété de SÉCURITÉ — un lecteur que la loi des cercles
+      # refuse ne doit pas recevoir la frappe depuis un autre nœud. Elles
+      # spawnent leur propre redis jetable sur un port libre ; ce qu'il faut
+      # ici n'est que le BINAIRE. Sans lui, elles se sautaient elles-mêmes, et
+      # une suite sautée est VERTE : mesuré sur le run 47342959710 (dev à
+      # 76ba07bb3), les tranches 2/3 et 3/3 rendaient chacune
+      # « Test Suites: 1 skipped ». La propriété n'était gardée par personne et
+      # aucun rouge ne le disait. Depuis #21126 elles ROUGISSENT sous CI quand
+      # le binaire manque, ce qui fait de cette ligne une dépendance de gate,
+      # pas une commodité.
+      - name: Install ffmpeg, jpegtran, avifenc, heif-convert and redis-server (gateway)
         if: ${{ matrix.package.path == 'services/gateway' && (matrix.package.zone == 'toujours' || needs.changes.outputs[matrix.package.zone] == 'true') }}
         run: |
-          # Un miroir apt qui CALE (2026-11-05, run 42104330831 : 19 min sur
-          # 97 paquets, tranche 1/3 tuée par le délai du job, couverture
-          # fusionnée privée d'un tiers) doit échouer VITE et se retenter, pas
-          # consommer le budget des tests : délai réseau court, reprises, et
-          # chaque tentative bornée.
-          APT_OPTS=(-o Acquire::Retries=3 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20)
-          for i in 1 2 3; do
-            sudo timeout 240 apt-get "${APT_OPTS[@]}" update \
-              && sudo timeout 300 apt-get "${APT_OPTS[@]}" install -y --no-install-recommends ffmpeg libjpeg-turbo-progs libavif-bin libheif-examples libheif-plugin-libde265 \
-              && break
-            [ "$i" = 3 ] && exit 1
-            echo "apt : tentative $i en échec, nouvelle tentative dans 10 s"
-            sleep 10
-          done
+          # Le miroir qui cale, le dpkg interrompu et le dépôt tiers qui refuse
+          # sont tenus par le site unique (#21126, #23474).
+          scripts/ci/apt-install.sh --no-install-recommends ffmpeg libjpeg-turbo-progs libavif-bin libheif-examples libheif-plugin-libde265 redis-server
           ffprobe -version | head -1
           jpegtran -version 2>&1 | head -1
           command -v heif-convert
           avifenc --version | head -1
+          # Les deux suites spawnent LEUR redis sur un port libre : seul le
+          # BINAIRE est requis, et c'est lui qu'on vérifie.
+          command -v redis-server
+          redis-server --version | head -1
+          # Et le service qu'apt démarre, on l'ARRÊTE. Les témoins de ce lot ont
+          # été prouvés dans un conteneur qui a le binaire et RIEN à l'écoute ;
+          # laisser 6379 ouvert ici ferait diverger la CI de l'environnement où
+          # la preuve a été faite, pour toute suite qui se branche pour de vrai
+          # au lieu de doubler ioredis. Le test est sans dépendance (pas de
+          # redis-cli) pour ne pas troquer une hypothèse contre une autre.
+          sudo systemctl disable --now redis-server 2>/dev/null \
+            || sudo service redis-server stop 2>/dev/null \
+            || true
+          if timeout 2 bash -c '</dev/tcp/127.0.0.1/6379' 2>/dev/null; then
+            echo "redis-server ÉCOUTE sur 6379 : les suites de ce job attendent le port LIBRE (#21126)" >&2
+            exit 1
+          fi
 
       - name: Run tests with coverage (bun)
         if: ${{ env.PACKAGE_MANAGER == 'bun' && (matrix.package.zone == 'toujours' || needs.changes.outputs[matrix.package.zone] == 'true') }}
@@ -1871,7 +2330,7 @@ jobs:
     name: Tests · gateway · couverture fusionnée
     runs-on: ubuntu-24.04
     needs: [changes, test]
-    if: ${{ !cancelled() && (github.event_name != 'pull_request' || vars.PR_CI_GEL != 'true') && (needs.test.result != 'skipped' && needs.changes.outputs.tests_gateway == 'true') }}
+    if: ${{ !cancelled() && ((github.event_name != 'pull_request' || vars.PR_CI_GEL != 'true') && (vars.CI_DEV_SEUL != 'true' || github.ref_name == 'dev' || github.ref_name == 'main' || startsWith(github.ref_name, 'ci/promotion-'))) && (needs.test.result != 'skipped' && needs.changes.outputs.tests_gateway == 'true') }}
     timeout-minutes: 10
     steps:
       - name: Checkout
@@ -1915,7 +2374,7 @@ jobs:
   # tient pas à la main. Sans `needs` : elle ne lit rien d'un autre job.
   test-parite:
     name: Tests · voie de parité (web et passerelle)
-    if: github.event_name != 'pull_request' || vars.PR_CI_GEL != 'true'
+    if: (github.event_name != 'pull_request' || vars.PR_CI_GEL != 'true') && (vars.CI_DEV_SEUL != 'true' || github.ref_name == 'dev' || github.ref_name == 'main' || startsWith(github.ref_name, 'ci/promotion-'))
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -1946,20 +2405,9 @@ jobs:
 
       - name: Install ffmpeg, jpegtran, avifenc and heif-convert (gateway)
         run: |
-          # Un miroir apt qui CALE (2026-11-05, run 42104330831 : 19 min sur
-          # 97 paquets, tranche 1/3 tuée par le délai du job, couverture
-          # fusionnée privée d'un tiers) doit échouer VITE et se retenter, pas
-          # consommer le budget des tests : délai réseau court, reprises, et
-          # chaque tentative bornée.
-          APT_OPTS=(-o Acquire::Retries=3 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20)
-          for i in 1 2 3; do
-            sudo timeout 240 apt-get "${APT_OPTS[@]}" update \
-              && sudo timeout 300 apt-get "${APT_OPTS[@]}" install -y --no-install-recommends ffmpeg libjpeg-turbo-progs libavif-bin libheif-examples libheif-plugin-libde265 \
-              && break
-            [ "$i" = 3 ] && exit 1
-            echo "apt : tentative $i en échec, nouvelle tentative dans 10 s"
-            sleep 10
-          done
+          # Le miroir qui cale, le dpkg interrompu et le dépôt tiers qui refuse
+          # sont tenus par le site unique (#21126, #23474).
+          scripts/ci/apt-install.sh --no-install-recommends ffmpeg libjpeg-turbo-progs libavif-bin libheif-examples libheif-plugin-libde265
 
       - name: Parity lane self-test
         run: node scripts/ci/voie-parite.mjs --self-test
@@ -2048,10 +2496,9 @@ jobs:
 
       - name: Install system dependencies (ffmpeg + dev libs for PyAV)
         run: |
-          sudo apt-get update
-          sudo apt-get install -y ffmpeg pkg-config \
-            libavformat-dev libavcodec-dev libavdevice-dev \
-            libavutil-dev libswscale-dev libswresample-dev libavfilter-dev
+          # Un dépôt tiers de l'image du runner ne décide plus si ce job
+          # tourne : le verdict est l'install, pas le rafraîchissement (#23474).
+          scripts/ci/apt-install.sh ffmpeg pkg-config libavformat-dev libavcodec-dev libavdevice-dev libavutil-dev libswscale-dev libswresample-dev libavfilter-dev
 
       - name: Install Python dependencies (CPU backend for CI)
         run: |
@@ -2162,10 +2609,9 @@ jobs:
 
       - name: Install system dependencies (ffmpeg + dev libs for PyAV)
         run: |
-          sudo apt-get update
-          sudo apt-get install -y ffmpeg libsndfile1 pkg-config \
-            libavformat-dev libavcodec-dev libavdevice-dev \
-            libavutil-dev libswscale-dev libswresample-dev libavfilter-dev
+          # Un dépôt tiers de l'image du runner ne décide plus si ce job
+          # tourne : le verdict est l'install, pas le rafraîchissement (#23474).
+          scripts/ci/apt-install.sh ffmpeg libsndfile1 pkg-config libavformat-dev libavcodec-dev libavdevice-dev libavutil-dev libswscale-dev libswresample-dev libavfilter-dev
 
       - name: Install Python dependencies (CPU backend for CI)
         run: |
@@ -2288,10 +2734,9 @@ jobs:
 
       - name: Install system dependencies (ffmpeg + dev libs for PyAV)
         run: |
-          sudo apt-get update
-          sudo apt-get install -y ffmpeg libsndfile1 libsox-dev pkg-config \
-            libavformat-dev libavcodec-dev libavdevice-dev \
-            libavutil-dev libswscale-dev libswresample-dev libavfilter-dev
+          # Un dépôt tiers de l'image du runner ne décide plus si ce job
+          # tourne : le verdict est l'install, pas le rafraîchissement (#23474).
+          scripts/ci/apt-install.sh ffmpeg libsndfile1 libsox-dev pkg-config libavformat-dev libavcodec-dev libavdevice-dev libavutil-dev libswscale-dev libswresample-dev libavfilter-dev
 
       - name: Install Python dependencies (CPU backend for CI)
         run: |
@@ -2426,10 +2871,9 @@ jobs:
 
       - name: Install system dependencies (ffmpeg + dev libs for PyAV)
         run: |
-          sudo apt-get update
-          sudo apt-get install -y ffmpeg libsndfile1 pkg-config \
-            libavformat-dev libavcodec-dev libavdevice-dev \
-            libavutil-dev libswscale-dev libswresample-dev libavfilter-dev
+          # Un dépôt tiers de l'image du runner ne décide plus si ce job
+          # tourne : le verdict est l'install, pas le rafraîchissement (#23474).
+          scripts/ci/apt-install.sh ffmpeg libsndfile1 pkg-config libavformat-dev libavcodec-dev libavdevice-dev libavutil-dev libswscale-dev libswresample-dev libavfilter-dev
 
       - name: Install Python dependencies (CPU backend for CI)
         run: |
@@ -2511,8 +2955,8 @@ jobs:
   test-voice-e2e:
     name: Traducteur · banc vocal de bout en bout
     runs-on: ubuntu-24.04
-    needs: [quality, test-voice-api]
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[e2e]')
+    needs: [quality, changes, test-voice-api]
+    if: needs.changes.outputs.complet == 'true' || contains(github.event.head_commit.message, '[e2e]')
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -2520,8 +2964,22 @@ jobs:
       - name: Préparer Node et les dépendances
         uses: ./.github/actions/preparer-js
 
+      # LA VERSION DE PLAYWRIGHT EST ÉPINGLÉE AU PATCH DANS `package.json`
+      # (#19480), et c'est elle qui choisit le Chromium téléchargé ici. Le
+      # dépôt épingle Node ('22.19'), bun ('1.3.14'), pnpm ('9') et Python
+      # ('3.10') ; le NAVIGATEUR, lui, flottait — `^1.62.1` plus un
+      # `bun install` non gelé, donc une résolution au plus récent à chaque
+      # run. CE QUE LE FLOTTEMENT A COÛTÉ, mesuré le 2026-11-17 : `dev` est
+      # passé de 1.64.1 (Chrome 153) à 1.65.1 (Chrome 159) sans qu'une ligne
+      # du dépôt change, et DEUX gardes de tranche 4 ont rougi — l'une parce
+      # que 1.65 fait respecter `inert` dans ses contrôles d'actionnabilité,
+      # l'autre parce que Chrome 159 sérialise `justify-content: flex-end` en
+      # `flow-end`. Les deux témoins étaient fautifs et sont corrigés ; ce qui
+      # restait à réparer, c'est qu'un changement de navigateur arrive par une
+      # PR de dépendance RELUE, jamais par surprise un mardi soir.
       - name: Install Playwright browsers
-        run: npx playwright install --with-deps chromium
+        run: |
+          "$GITHUB_WORKSPACE/scripts/ci/playwright-install.sh" chromium
 
       - name: Run Voice E2E Benchmark Tests
         env:
@@ -2547,7 +3005,7 @@ jobs:
   # ===========================================================================
   security:
     name: Sécurité · Trivy du dépôt
-    if: github.event_name != 'pull_request' || vars.PR_CI_GEL != 'true'
+    if: (github.event_name != 'pull_request' || vars.PR_CI_GEL != 'true') && (vars.CI_DEV_SEUL != 'true' || github.ref_name == 'dev' || github.ref_name == 'main' || startsWith(github.ref_name, 'ci/promotion-'))
     runs-on: ubuntu-24.04
     # Sans `security-events: write`, l'envoi du SARIF échoue sur les pushes de
     # dev (« Resource not accessible by integration », masqué par
@@ -2576,7 +3034,7 @@ jobs:
           severity: 'CRITICAL,HIGH'
 
       - name: Upload results
-        uses: github/codeql-action/upload-sarif@v4.39.3
+        uses: github/codeql-action/upload-sarif@v4.39.6
         if: always()
         continue-on-error: true
         with:
@@ -2692,17 +3150,38 @@ jobs:
     name: Verdict CI
     runs-on: ubuntu-24.04
     needs: [changes, quality, gardes-depot, web-navigateur, shell-android, glory-frames, test, test-gateway-coverage, test-parite, test-python, test-audio-pipeline, test-tts-stt, test-voice-api, test-voice-e2e, prisma, security, build]
-    if: always()
+    # `always()` parce qu'un agrégateur doit juger même quand ses dépendances
+    # échouent — sans quoi un rouge en amont le rendrait `skipped`, donc muet.
+    #
+    # #18045 — et le GEL se pose désormais ICI, au niveau du JOB, plus sur
+    # chacune de ses étapes. Gelé par ses étapes, ce job DÉMARRAIT, n'exécutait
+    # rien, et concluait `success` par absence d'échec : la charge réelle d'une
+    # PR sous `PR_CI_GEL` portait dix-sept jobs `skipped` et ce `success`-là, et
+    # `scripts/ci/pr-verte.mjs` — l'outil unique de TOUS les fusionneurs
+    # (#12559) — rendait « vert — 18 checks », EXIT=0. Toute PR du dépôt était
+    # fusionnable sans qu'un seul job ait tourné.
+    #
+    # Sauté au niveau du job, il conclut `skipped`, que l'oracle lit désormais
+    # « n'a pas conclu » ⇒ EN COURS, jamais vert. **Les deux moitiés sont
+    # nécessaires** : un job sauté produit quand même un check run à ce nom, et
+    # `SKIPPED` comptait vert — déplacer ce `if` SANS le correctif de l'oracle
+    # n'aurait rien gardé, en ayant l'air d'une garde.
+    # #18048 — la clause `CI_DEV_SEUL` vient de `dev` et elle est CONSERVÉE :
+    # elle n'est pas en conflit avec ce lot, elle est un SECOND gel. Elle est
+    # simplement portée au JOB avec la première, au lieu d'être répétée sur
+    # chacune des trois étapes — c'est le motif que ce lot retire, et l'y
+    # laisser aurait fait conclure `success` à un job sans étape exécutée dès
+    # que `CI_DEV_SEUL` est posé, c'est-à-dire sur toute branche hors dev,
+    # main et ci/promotion-*.
+    if: always() && (github.event_name != 'pull_request' || vars.PR_CI_GEL != 'true') && (vars.CI_DEV_SEUL != 'true' || github.ref_name == 'dev' || github.ref_name == 'main' || startsWith(github.ref_name, 'ci/promotion-'))
     steps:
       - name: Checkout (le script du verdict seul)
         uses: actions/checkout@v7
-        if: github.event_name != 'pull_request' || vars.PR_CI_GEL != 'true'
         with:
           sparse-checkout: scripts/ci
           fetch-depth: 1
 
       - name: Tableau
-        if: github.event_name != 'pull_request' || vars.PR_CI_GEL != 'true'
         run: |
           echo "## CI — verdict" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
@@ -2728,7 +3207,6 @@ jobs:
           echo "| Sécurité · Trivy du dépôt | ${{ needs.security.result }} |" >> $GITHUB_STEP_SUMMARY
           echo "| Build · shared, passerelle, agent | ${{ needs.build.result }} |" >> $GITHUB_STEP_SUMMARY
       - name: Verdict
-        if: github.event_name != 'pull_request' || vars.PR_CI_GEL != 'true'
         env:
           NEEDS_JSON: ${{ toJSON(needs) }}
         run: node scripts/ci/needs-verdict.mjs

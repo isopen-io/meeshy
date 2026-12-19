@@ -53,6 +53,7 @@ function prismaWith(tokens: Token[]) {
       update: jest.fn(async () => ({})),
       deleteMany: jest.fn(),
     },
+    userSession: { findMany: jest.fn(async () => [{ id: 'live-session' }]) },
   };
 }
 
@@ -106,5 +107,28 @@ describe('push FCM — destinataire nommé (#13567)', () => {
     await service.sendToUser({ userId: 'user-a', payload: { title: 'Meeshy', body: 'Nouveauté' } });
 
     expect(lastSentData()).toEqual({ recipientUserId: 'user-a' });
+  });
+  it('un push web (bannière du navigateur) porte le destinataire dans sa carte data, à côté du bloc webpush (#21304)', async () => {
+    const service = await serviceFor([{ id: 't1', token: 'fcm-w', type: 'fcm', platform: 'web' }]);
+
+    await service.sendToUser({
+      userId: 'user-a',
+      payload: { title: 'Alice', body: 'Bonjour', data: { type: 'new_message', conversationId: 'c1' } },
+    });
+
+    const message = mockSend.mock.calls.at(-1)?.[0] as { webpush?: unknown } | undefined;
+    expect(message?.webpush).toBeDefined();
+    expect(lastSentData()).toEqual(expect.objectContaining({ recipientUserId: 'user-a', type: 'new_message', conversationId: 'c1' }));
+  });
+
+  it('un appel web, poussé en données seules, porte aussi le destinataire (#21304)', async () => {
+    const service = await serviceFor([{ id: 't1', token: 'fcm-w', type: 'fcm', platform: 'web' }]);
+
+    await service.sendToUser({
+      userId: 'user-a',
+      payload: { title: 'Appel', body: 'Alice vous appelle', data: { type: 'call', callId: 'call-1' } },
+    });
+
+    expect(lastSentData()).toEqual(expect.objectContaining({ recipientUserId: 'user-a', callId: 'call-1' }));
   });
 });

@@ -183,13 +183,12 @@ nonisolated enum LentilleReadingModeContext {
         store: FocalReadingModePreferenceStoring = ReadingModePreferenceStore(),
         now: Date = Date()
     ) -> ReadingModeOrchestrator.OrchestratorDecision {
-        let capabilities = ReadingModeOrchestrator.resolveCapabilities(.init(
-            identity: identity.readingModeIdentity,
+        let capabilities = threadCapabilities(
+            for: conversation,
+            identity: identity,
             isFlagEnabled: isFlagEnabled,
-            isRiverFlagEnabled: isRiverFlagEnabled,
-            conversationType: orchestratorType(for: conversation.type),
-            activeParticipantCount: conversation.memberCount
-        ))
+            isRiverFlagEnabled: isRiverFlagEnabled
+        )
         return ReadingModeController.openingDecision(
             conversationId: conversation.id,
             scope: identity.scope,
@@ -199,6 +198,25 @@ nonisolated enum LentilleReadingModeContext {
             store: store,
             now: now
         )
+    }
+
+    /// Les capacités du FIL — les entrées que `ConversationView.init` remet à
+    /// `resolveCapabilities` (compte de membres, pas le compte d'actifs de la
+    /// liste). La décision d'ouverture et la section « Affichage » des réglages
+    /// de la conversation (#24154) les lisent ici, jamais recopiées.
+    static func threadCapabilities(
+        for conversation: Conversation,
+        identity: ConversationViewerIdentity,
+        isFlagEnabled: Bool = MeeshyFeatureFlags.isReadingModesEnabled,
+        isRiverFlagEnabled: Bool = LentilleFeatureFlag.isRiviereModeEnabled
+    ) -> ReadingModeOrchestrator.ReadingModeCapabilities {
+        ReadingModeOrchestrator.resolveCapabilities(.init(
+            identity: identity.readingModeIdentity,
+            isFlagEnabled: isFlagEnabled,
+            isRiverFlagEnabled: isRiverFlagEnabled,
+            conversationType: orchestratorType(for: conversation.type),
+            activeParticipantCount: conversation.memberCount
+        ))
     }
 
     /// Le mode dans lequel l'aperçu d'appui long dessine les derniers
@@ -226,6 +244,39 @@ nonisolated enum LentilleReadingModeContext {
         ).mode
     }
 
+    /// #18855 — la face que l'enveloppe de la bannière tirée peint : celle de
+    /// la décision d'OUVERTURE du fil (`openingDecision`), la même que la
+    /// feuille remet à `ReadingModeController`. Une conversation qui s'ouvre
+    /// en Résumé montre le Résumé dès l'enveloppe, jamais des messages que la
+    /// feuille remplacerait au relais.
+    static func envelopeFace(
+        for conversation: Conversation,
+        identity: ConversationViewerIdentity,
+        isFlagEnabled: Bool = MeeshyFeatureFlags.isReadingModesEnabled,
+        isRiverFlagEnabled: Bool = LentilleFeatureFlag.isRiviereModeEnabled,
+        store: FocalReadingModePreferenceStoring = ReadingModePreferenceStore(),
+        now: Date = Date()
+    ) -> ConversationOpeningFace {
+        ConversationOpeningFace.resolve(openingDecision(
+            for: conversation,
+            identity: identity,
+            isFlagEnabled: isFlagEnabled,
+            isRiverFlagEnabled: isRiverFlagEnabled,
+            store: store,
+            now: now
+        ))
+    }
+
+    /// La face de l'enveloppe pour le LECTEUR COURANT (même résolveur
+    /// d'identité que `listPreviewMode`).
+    @MainActor
+    static func listEnvelopeFace(for conversation: Conversation) -> ConversationOpeningFace {
+        envelopeFace(
+            for: conversation,
+            identity: ConversationViewerIdentityResolver.resolve(authManager: AuthManager.shared, anonymousSession: nil)
+        )
+    }
+
     /// Le mode de l'aperçu pour le LECTEUR COURANT, résolu par l'unique point
     /// de branchement invité/inscrit (`ConversationViewerIdentityResolver`).
     /// La liste n'est jamais montée pour une session invitée (voir
@@ -240,6 +291,22 @@ nonisolated enum LentilleReadingModeContext {
     }
 }
 
+// MARK: - La face d'ouverture (#18855)
+
+/// Ce qu'une conversation montre à son ouverture : le Résumé vivant, ou des
+/// messages dans un mode qui montre le fil. La Rivière, hôte dédié qui ne se
+/// peint pas depuis un aperçu, s'y pose en Script comme « Aller au message »
+/// (`ReadingModeController.landing`).
+nonisolated enum ConversationOpeningFace: Equatable, Sendable {
+    case summary
+    case messages(ConversationReadingMode)
+
+    static func resolve(_ opening: ReadingModeOrchestrator.OrchestratorDecision) -> ConversationOpeningFace {
+        guard opening.mode != .summary else { return .summary }
+        return .messages(ReadingModeController.landing(opening).mode)
+    }
+}
+
 // MARK: - Store partagé (M-048) — UNE préférence, QUATRE points d'entrée
 
 /// Adaptateur Lentille → stockage Focal — arbitrage REV-3/B2.
@@ -251,9 +318,7 @@ nonisolated enum LentilleReadingModeContext {
 /// même préférence : le mode choisi dans le menu de la liste n'était pas
 /// celui que le fil ouvrait, et la clé de la liste n'avait AUCUN préfixe
 /// d'identité — deux comptes sur le même appareil partageaient donc leurs
-/// préférences de lecture (exactement la fuite privacy du 2026-05-26 que
-/// `ReadingModePreferenceStore` documente en tête et que son préfixe scopé
-/// interdit).
+/// préférences de lecture.
 ///
 /// APRÈS : le stockage Focal est LE stockage. Cette classe ne fait que
 /// TRADUIRE — elle implémente le protocole GELÉ `ReadingModePreferenceStoring`
@@ -275,15 +340,13 @@ nonisolated enum LentilleReadingModeContext {
 /// (tests seuls). (2) Aucun build utilisateur n'a donc jamais écrit une de ces
 /// clés. (3) Surtout : migrer une clé NON scopée vers une clé scopée
 /// consisterait à attribuer au premier lecteur venu une préférence qu'un autre
-/// compte du même appareil aurait laissée — soit re-commettre la fuite du
-/// 2026-05-26 dans le geste même censé la refermer. Ne rien migrer est ici la
+/// compte du même appareil aurait laissée — soit re-commettre la fuite dans le geste même censé la refermer. Ne rien migrer est ici la
 /// seule lecture honnête.
 nonisolated final class LentilleScopedReadingModePreferenceStore: ReadingModePreferenceStoring, @unchecked Sendable {
 
     private let store: FocalReadingModePreferenceStoring
     private let scopeProvider: @Sendable @concurrent () async -> ReadingModePreferenceScope
-    private let lock = NSLock()
-    private var subscribers: [UUID: @Sendable (String, ReadingModePreference) -> Void] = [:]
+    private let subscribers = Locked<[UUID: @Sendable (String, ReadingModePreference) -> Void]>(uncheckedState: [:])
 
     init(
         store: FocalReadingModePreferenceStoring = ReadingModePreferenceStore(),
@@ -342,22 +405,15 @@ nonisolated final class LentilleScopedReadingModePreferenceStore: ReadingModePre
     /// divergentes » : seule la seconde était un défaut.
     func onChange(_ callback: @escaping @Sendable (String, ReadingModePreference) -> Void) -> @Sendable () -> Void {
         let token = UUID()
-        lock.lock()
-        subscribers[token] = callback
-        lock.unlock()
+        subscribers.mutateUnchecked { $0[token] = callback }
 
         return { [weak self] in
-            guard let self else { return }
-            self.lock.lock()
-            self.subscribers.removeValue(forKey: token)
-            self.lock.unlock()
+            self?.subscribers.mutateUnchecked { $0.removeValue(forKey: token) }
         }
     }
 
     private func notifySubscribers(conversationId: String, value: ReadingModePreference) {
-        lock.lock()
-        let callbacks = Array(subscribers.values)
-        lock.unlock()
+        let callbacks = subscribers.mutateUnchecked { Array($0.values) }
         for callback in callbacks {
             callback(conversationId, value)
         }

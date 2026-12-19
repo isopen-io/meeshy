@@ -139,6 +139,20 @@ final class CommentMenuPolicyTests: XCTestCase {
         XCTAssertNil(StoryCommentEditing.draftToSend("Bonjour ", original: "Bonjour"))
         XCTAssertEqual(StoryCommentEditing.draftToSend("  Bonsoir ", original: "Bonjour"), "Bonsoir")
     }
+
+    func test_actions_myStickerCommentByReference_isNotEditable() {
+        var mine = Self.comment(authorId: Self.me, content: "")
+        mine.sticker = .emoji("🔥")
+
+        XCTAssertFalse(Self.actions(mine).contains(.edit))
+    }
+
+    func test_actions_myStickerCommentByDescriptor_staysEditable() {
+        var mine = Self.comment(authorId: Self.me)
+        mine.sticker = MessageSticker(templateId: "mee.coucou", emoji: "👋")
+
+        XCTAssertTrue(Self.actions(mine).contains(.edit))
+    }
 }
 
 /// **Retirer un commentaire de story** (#11159) : la modération retire le

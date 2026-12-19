@@ -37,6 +37,23 @@ enum OutgoingImageLocation {
             .merging(placelessIPTC(properties)) { _, placeless in placeless }
     }
 
+    /// Les propriétés qu'un encodage écrit, lieu traité selon le réglage (OPUS-13) :
+    /// tel quel, retiré, ou réduit à une latitude et une longitude arrondies — sans
+    /// nom de lieu IPTC, qui situerait plus finement que l'arrondi.
+    static func carried(_ properties: [CFString: Any], under treatment: OutgoingImageLocationTreatment) -> [CFString: Any] {
+        switch treatment {
+        case .exact:
+            return properties
+        case .removed:
+            return removed(from: properties)
+        case .rounded(let decimalPlaces):
+            let gps = (properties[kCGImagePropertyGPSDictionary] as? [CFString: Any])
+                .flatMap { PhotoLocationMetadata.rounded($0, decimalPlaces: decimalPlaces) }
+            return removed(from: properties)
+                .merging(gps.map { [kCGImagePropertyGPSDictionary: $0] } ?? [:]) { _, rounded in rounded }
+        }
+    }
+
     /// La copie sans lieu de `source` dans `destination` ; `false` si ImageIO refuse.
     /// Elle ne se croit pas sur parole : l'appelant relit les octets écrits.
     static func copyWithoutLocation(_ source: CGImageSource, to destination: CGImageDestination) -> Bool {

@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
+import { usePopsOn } from '@/lib/view/use-pops';
 import { trackingLinksOf } from '@meeshy/shared/utils/text-segments';
 
+import type { MediaCarrier } from '@/lib/view/media';
 import { PeerAvatar } from '@/components/peer-avatar';
 import { CommentBody } from '@/components/comment-body';
 import { CommentMedia } from '@/components/comment-media';
@@ -10,7 +12,7 @@ import { CommentSwipe } from '@/components/comment-swipe';
 import { MentionFieldPanel } from '@/components/mention-suggestions';
 import { PersonName } from '@/components/person-name';
 import { GlyphSvg } from '@/components/glyph';
-import { FEED_GLYPHS } from '@/components/glyphs-feed';
+import { CommentReactionBar } from '@/components/comment-reaction-bar';
 import { THREAD_MENU_GLYPHS } from '@/components/glyphs-thread-menu';
 import type {
   CommentGestureIssue,
@@ -26,13 +28,17 @@ import type { InterfaceLanguage } from '@/lib/interface-language';
 import { STICKER_SIDE } from '@/lib/reading-mode/metrics';
 import { shortRelativeTime } from '@/lib/relative-time';
 import { commentImageable, commentMenuEntries, type CommentMenuEntry } from '@/lib/view/comment-menu';
+import { commentReactionTally } from '@/lib/view/comment-reactions';
+import { commentTextScaleStyle } from '@/lib/view/comment-text-scale';
 import { commentStickerOf } from '@/lib/view/comment-sticker';
+import { commentPlaceOf, commentQuoteOf } from '@/lib/view/comment-citation';
 import { replyTargetOf, type CommentReplyTarget } from '@/lib/view/comment-reply-target';
 import { initialsOf } from '@/lib/view/conversation';
 import type { MentionSource } from '@/lib/view/mention-source';
 import { useMentionField } from '@/lib/view/use-mention-field';
 import { Flags, PrismPastille } from './message-blocks';
-import { StickerArtwork } from './message-body-blocks';
+import { LocationCard, StickerArtwork } from './message-body-blocks';
+import { CommentQuotedMedia } from './comment-quoted-media';
 import { RichText } from './rich-text';
 
 /**
@@ -70,8 +76,9 @@ export type CommentGestureHandlers = {
   /** `on` est la direction VOULUE, élue ici parce que c'est ici qu'on voit
    * l'état du cœur — et elle voyage ensuite avec la requête (défaut majeur 2).
    * `parentId` n'est passé que pour une RÉPONSE (#8583) : le geste vise alors
-   * la caisse des réponses de sa racine. */
-  readonly onLike: (commentId: string, on: boolean, parentId?: string) => void;
+   * la caisse des réponses de sa racine. `emoji` : la réaction touchée parmi
+   * les quatre (#24720), absente pour le cœur. */
+  readonly onLike: (commentId: string, on: boolean, parentId?: string, emoji?: string) => void;
   readonly onEdit: (commentId: string, content: string, parentId?: string) => void;
   /** LES COMMENTAIRES SONT FERMÉS (#16930) — « Modifier » quitte le « … » ; le cœur, Supprimer et Signaler restent. */
   readonly commentsClosed?: boolean;
@@ -95,6 +102,8 @@ export type CommentGestureHandlers = {
    * s'offre. `null` ou absent (story) : la carte du commentaire, sa racine en citation.
    */
   readonly postImageableOf?: (comment: PostComment, servedText: string) => boolean | null;
+  /** « TRANSCRIRE » le vocal d'un commentaire resté sans transcription (#24200) ; vrai quand la passerelle l'accepte. */
+  readonly onTranscribeVoice?: (commentId: string) => Promise<boolean>;
   /** « COPIER » (#8734) — le texte AFFICHÉ ; l'hôte annonce l'issue. Absent ⇒ aucune entrée. */
   readonly onCopy?: (text: string) => void;
   /** « RETIRER » (#11150) — la modération de plateforme, sur le commentaire d'un autre ; le motif écrit. Absent ⇒ aucune entrée. */
@@ -153,9 +162,6 @@ const displayName = (author: PostComment['author']): string => {
 const parentArgs = (comment: PostComment): [] | [string] =>
   typeof comment.parentId === 'string' && comment.parentId !== '' ? [comment.parentId] : [];
 
-const countOf = (value: number | null | undefined): number =>
-  typeof value === 'number' && Number.isFinite(value) ? value : 0;
-
 /* `inline-flex`, JAMAIS `grid place-items-center` : le cœur et son compte sont
    DEUX enfants, et une grille d'une colonne les empile — le chiffre passait
    SOUS l'icône (mesuré à la capture). `display` ne se surcharge pas en
@@ -188,8 +194,6 @@ function GestureBar({
   /** « IMAGER » (#16541) — l'icône seule dans le rail ; absent ⇒ aucun bouton. */
   readonly onImage: (() => void) | undefined;
 }) {
-  const isLiked = comment.isLikedByMe === true;
-  const likes = countOf(comment.likeCount);
   const busy = gestures.busyOf(comment.id);
 
   return (
@@ -198,47 +202,14 @@ function GestureBar({
        Le « … » (#8734) se pose au BOUT de la rangée, comme le `Menu` de
        `CommentRowView.swift` après son `Spacer()`. */
     <div className="flex items-center gap-1 pt-0.5" style={{ marginInlineStart: -8 }}>
-      <button
-        type="button"
-        data-comment-gesture="like"
-        aria-pressed={isLiked}
-        /* `aria-disabled` ET `aria-busy`, JAMAIS `disabled` — un `disabled`
-           posé sur le bouton qu'on vient d'actionner lui retire le focus, qui
-           retombe sur `<body>` : on corrigerait le défaut majeur 7 en
-           rejouant le défaut majeur 6 sur le geste le plus fréquent. Le clic
-           est retenu ici, à la source, et l'indisponibilité est ANNONCÉE. */
-        aria-disabled={busy}
-        aria-busy={busy}
-        onClick={() => {
-          if (busy) return;
-          gestures.onLike(comment.id, !isLiked, ...parentArgs(comment));
-        }}
-        className={GESTURE_BUTTON}
-        style={{
-          minHeight: 44,
-          color: isLiked ? 'var(--color-error)' : 'var(--color-ios-ink-3)',
-          opacity: busy ? 0.5 : 1,
-          outlineColor: 'var(--color-ios-brand)',
-        }}
-      >
-        {/* LE MÊME JEU QUE LA CARTE DU FIL (`FEED_GLYPHS`, chargé avec la
-            route qui porte ce fil) — aucun second jeu à faire descendre pour
-            un cœur déjà présent, et le même tracé des deux côtés.
-
-            **LE NOM ACCESSIBLE VIT SUR LE GLYPHE, PAS SUR L'ENVELOPPE** — la
-            leçon déjà payée par la rangée de statistiques du fil
-            (`feed-post-card.tsx:85-92`) : un `aria-label` posé sur le BOUTON
-            REMPLACE son contenu, et le compte devient INAUDIBLE. Ici il est
-            du TEXTE lu, et le nom composé dit « J'aime 4 » — exactement ce
-            qu'iOS énonce en `accessibilityLabel` + `accessibilityValue`
-            (`CommentRowView.swift:288-291`). */}
-        <GlyphSvg
-          glyph={isLiked ? FEED_GLYPHS.heartFill : FEED_GLYPHS.heart}
-          size={16}
-          title={translate(language, isLiked ? 'comments.action.unlike' : 'comments.action.like')}
-        />
-        {likes > 0 ? <span className="text-check">{likes}</span> : null}
-      </button>
+      {/* **LES QUATRE RÉACTIONS EN GLYPHES** (#24720, #24746) — le cœur reste
+          premier, et garde son nom de geste « like ». */}
+      <CommentReactionBar
+        entries={commentReactionTally(comment)}
+        busy={busy}
+        language={language}
+        onReact={(emoji, on) => gestures.onLike(comment.id, on, parentArgs(comment)[0], emoji)}
+      />
       {/* **« RÉPONDRE » À LA SOURIS ET AU CLAVIER** (#8583) — le glissé est un
           geste de DOIGT ; ce bouton est la même porte pour qui n'en a pas, et
           il appelle le MÊME rappel que le glissé. */}
@@ -259,6 +230,7 @@ function GestureBar({
           rouge — le web le posait à découvert, à côté du verbe réversible. */}
       {/* **« IMAGER », L'ICÔNE SEULE** (#16541) — à découvert dans le rail,
           plus dans le « … » ; le libellé vit sur `aria-label` et `title`. */}
+      <span aria-hidden="true" className="flex-1" />
       {onImage === undefined ? null : (
         <button
           type="button"
@@ -476,6 +448,7 @@ export function CommentRow({ comment, language, preferredLanguages, locale, now,
      non traduite ne doit rien porter, sans quoi la voix ment). Montrer
      l'original ne se produit QUE sur une rangée traduite : la marque y vaut
      donc aussi, avec la langue de l'original. */
+  const swaps = usePopsOn(displayLanguage);
   const lu = {
     text: prism.text.text,
     language: prism.text.language,
@@ -486,14 +459,28 @@ export function CommentRow({ comment, language, preferredLanguages, locale, now,
   /* LE STICKER (#9080) — peint par le MÊME rendu que la bulle d'un message ;
      un commentaire-sticker sans texte ne monte pas de paragraphe vide. */
   const sticker = useMemo(() => commentStickerOf(comment), [comment]);
+  const place = useMemo(() => commentPlaceOf(comment), [comment]);
+  const quote = useMemo(() => commentQuoteOf(comment), [comment]);
   /* Les photos et vidéos jointes (#9167) — sans l'image du sticker, qui est
      son premier média (`commentStickerOf`) et qu'il peint déjà. */
   const media = useMemo(() => (sticker === null ? comment.media ?? [] : (comment.media ?? []).slice(1)), [comment.media, sticker]);
   const photo = typeof comment.author.avatar === 'string' && comment.author.avatar !== '' ? comment.author.avatar : undefined;
+  /* CE QUE LE PLEIN ÉCRAN DIT D'UNE PIÈCE (#21530) — la `Served` de la rangée voyage telle quelle, sans seconde descente. */
+  const mediaCarrier = useMemo(
+    (): MediaCarrier => ({
+      sender: name === '' ? null : { displayName: name, avatarUrl: photo ?? null },
+      sentAt: comment.createdAt,
+      caption: prism.text.text.trim() === '' ? null : prism.text,
+      ...(trackingLinks === undefined ? {} : { trackingLinks }),
+    }),
+    [name, photo, comment.createdAt, prism.text, trackingLinks],
+  );
   /* Une rangée EN VOL n'a pas d'adresse chez la passerelle — aucun geste. */
   const actionable = comment.pending !== true ? gestures : undefined;
   const failure = actionable?.failureOf(comment.id);
   const unsent = comment.pending === true && gestures?.unsentOf?.(comment.id) === true;
+  const onTranscribeVoice = actionable?.onTranscribeVoice;
+  const transcribeVoice = onTranscribeVoice === undefined ? undefined : () => onTranscribeVoice(comment.id);
 
   /**
    * **LE FOCUS REVIENT D'OÙ IL EST PARTI** (revue-correction #7135, défaut
@@ -675,6 +662,7 @@ export function CommentRow({ comment, language, preferredLanguages, locale, now,
                  document : poser `lang` partout ferait mentir la voix sur les
                  rangées non traduites. */
               <CommentBody comment={comment} contentLength={lu.text.length}>
+                {quote === null ? null : <CommentQuotedMedia quote={quote} language={language} />}
                 {sticker !== null ? (
                   <div data-comment-sticker className="py-1">
                     <StickerArtwork sticker={sticker.sticker} picture={sticker.picture} side={STICKER_SIDE} senderName={name} />
@@ -682,15 +670,17 @@ export function CommentRow({ comment, language, preferredLanguages, locale, now,
                 ) : null}
                 {(sticker === null && media.length === 0) || lu.text.trim() !== '' ? (
                   <RichText
+                    key={swaps}
                     text={lu.text}
                     trackingLinks={trackingLinks}
-                    className="text-body break-words whitespace-pre-wrap"
-                    style={COMMENT_TEXT_STYLE}
+                    className={`text-body break-words whitespace-pre-wrap${swaps === 0 ? '' : ' kit-fade-in'}`}
+                    style={{ ...COMMENT_TEXT_STYLE, ...commentTextScaleStyle(comment.effectFlags) }}
                     {...(lu.marque ? { lang: lu.language } : {})}
                   />
                 ) : null}
+                {place === null ? null : <LocationCard place={place} accent="var(--accent, var(--color-ios-brand))" language={language} />}
                 {media.length > 0 ? (
-                  <CommentMedia media={media} commentId={comment.id} authorUsername={comment.author.username} prism={prism.prism} fallbackLanguage={comment.originalLanguage ?? ''} />
+                  <CommentMedia media={media} commentId={comment.id} authorUsername={comment.author.username} carrier={mediaCarrier} prism={prism.prism} fallbackLanguage={comment.originalLanguage ?? ''} onTranscribeVoice={transcribeVoice} />
                 ) : null}
               </CommentBody>
             )}

@@ -2,6 +2,8 @@ import { STORY_LIMITS } from '@meeshy/shared/utils/story-limits';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import type { PublicationKind, PublicationRefusal } from '@/lib/stories/publication-kind';
+import type { PublishChoice } from '@/lib/stories/publication-layout';
+import { publishChoiceTitleKey } from '@/lib/stories/publish-also-as-reel';
 import type { StudioPlane } from '@/lib/stories/story-document';
 import type { StudioDoor, StudioFailureKey, StudioPage } from '@/lib/stories/studio-page';
 import { StudioAssetRow, StudioSoundPlaneToggle } from '@/routes/story-compose-parts';
@@ -93,6 +95,25 @@ export function StudioPageAssets({
   );
 }
 
+/** **LE LIBELLÉ DE PUBLIER** — extrait de `story-compose.tsx` (budget de taille, #13422) sans changement :
+ * « Publication k/N… » pendant une séquence, l'attente du réseau, sinon le format armé. */
+export function studioPublishLabel(params: {
+  readonly lang: InterfaceLanguage;
+  readonly publishing: boolean;
+  readonly progress: { readonly published: number; readonly total: number } | null;
+  readonly awaitingNetwork: boolean;
+  readonly editing: boolean;
+  readonly armed: PublishChoice;
+}): string {
+  const { lang, progress, editing } = params;
+  if (params.publishing && progress !== null && progress.total > 1) {
+    return translate(lang, 'story.studio.publishing.progress', { current: String(Math.min(progress.published + 1, progress.total)), total: String(progress.total) });
+  }
+  if (params.publishing) return translate(lang, editing ? 'story.studio.edit.saving' : 'story.studio.publishing');
+  if (params.awaitingNetwork) return translate(lang, 'story.studio.publish.waiting');
+  return translate(lang, editing ? 'story.studio.edit.save' : publishChoiceTitleKey(params.armed));
+}
+
 /** **L'ÉCHEC D'UN ENVOI** — UN seul état, jamais deux à tenir d'accord :
  * `published === 0` ⇒ rien n'est parti (« La story n'a pas pu être
  * publiée. ») ; sinon une panne EN COURS DE SÉQUENCE (#7707, canal `scene`) —
@@ -166,6 +187,45 @@ export function StudioFooterMessage({
       ) : (
         <p style={{ color: 'var(--color-ios-ink)' }}>{translate(lang, 'story.studio.hint.duration')}</p>
       )}
+    </div>
+  );
+}
+
+/**
+ * LE SOCLE D'UNE RETOUCHE (#8416) — « Terminé » seul, et la raison d'un rendu
+ * manqué. Sorti de `story-compose.tsx` (#23033, budget de taille) : on extrait
+ * d'abord, on ajoute ensuite.
+ */
+export function StudioRetouchDoneRow({
+  lang,
+  shown,
+  failed,
+  finishing,
+  onDone,
+}: {
+  readonly lang: InterfaceLanguage;
+  readonly shown: boolean;
+  readonly failed: boolean;
+  readonly finishing: boolean;
+  readonly onDone: () => void;
+}) {
+  return (
+    <div data-story-socle-row className={`flex items-center justify-end gap-2.5 pb-3 ${shown ? '' : 'hidden'}`}>
+      {failed ? (
+        <p role="alert" className="flex-1 text-caption" style={{ color: 'var(--color-error)' }}>
+          {translate(lang, 'story.studio.retouch.failed')}
+        </p>
+      ) : null}
+      <button
+        type="button"
+        data-story-retouch-done
+        disabled={finishing}
+        onClick={onDone}
+        className="h-12 rounded-full px-6 text-body font-bold focus-visible:outline-2 focus-visible:outline-offset-2"
+        style={{ backgroundColor: 'var(--color-ios-brand)', color: '#fff', outlineColor: 'var(--color-ios-brand)', opacity: finishing ? 0.6 : 1 }}
+      >
+        {translate(lang, finishing ? 'story.studio.retouch.exporting' : 'story.studio.retouch.done')}
+      </button>
     </div>
   );
 }

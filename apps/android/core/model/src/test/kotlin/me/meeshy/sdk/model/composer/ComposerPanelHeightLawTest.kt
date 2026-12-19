@@ -67,4 +67,17 @@ class ComposerPanelHeightLawTest {
     @Test fun `multi-fenetre le clavier est mesure dans la fenetre`() {
         assertThat(ComposerPanelHeightLaw.keyboardHeight(KeyboardFrame(0f, 300f, 400f, 560f), 560f)).isEqualTo(260f)
     }
+
+    @Test fun `la bande au-dessus du champ prend la moitie de ce que le clavier et le chrome laissent`() {
+        assertThat(ComposerPanelHeightLaw.bandCeiling(windowHeightDp = 800f, safeTopDp = 24f, keyboardHeightDp = 300f)).isEqualTo(148f)
+    }
+
+    @Test fun `la bande garde de quoi montrer deux rangees sur un ecran court clavier leve`() {
+        assertThat(ComposerPanelHeightLaw.bandCeiling(windowHeightDp = 480f, safeTopDp = 24f, keyboardHeightDp = 260f))
+            .isEqualTo(ComposerPanelHeightLaw.BAND_MIN_DP)
+    }
+
+    @Test fun `sans clavier la bande grandit avec la fenetre`() {
+        assertThat(ComposerPanelHeightLaw.bandCeiling(windowHeightDp = 900f, safeTopDp = 0f, keyboardHeightDp = 0f)).isEqualTo(360f)
+    }
 }

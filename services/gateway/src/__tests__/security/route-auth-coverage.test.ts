@@ -287,6 +287,9 @@ const PUBLIC_ROUTES: Array<{ method: string; url: string; why: string }> = [
   { method: 'POST', url: '/api/v1/auth/resend-verification', why: "renvoi d'email de vérification, pré-session" },
   { method: 'POST', url: '/api/v1/auth/verification/status', why: "état pending/proven d'une attente de preuve d'adresse, pré-session, par jeton opaque (#8083)" },
   { method: 'POST', url: '/api/v1/auth/send-phone-code', why: 'envoi de code SMS, pré-session (flux de vérification tél.)' },
+  { method: 'GET', url: '/api/v1/auth/phone/whatsapp-challenge/:challengeId', why: 'état du défi WhatsApp, pré-session ; identifiant aléatoire de 128 bits (#24088)' },
+  { method: 'GET', url: '/api/v1/webhooks/whatsapp', why: 'poignée de main d’abonnement de Meta, gardée par hub.verify_token (#24088)' },
+  { method: 'POST', url: '/api/v1/webhooks/whatsapp', why: 'webhook de Meta, gardé par la signature X-Hub-Signature-256 du corps brut (#24088)' },
   { method: 'POST', url: '/api/v1/auth/verify-phone', why: 'vérification de code SMS, pré-session' },
   { method: 'POST', url: '/api/v1/auth/phone-transfer/check', why: 'flux de transfert de numéro, pré-session (rate-limité)' },
   { method: 'POST', url: '/api/v1/auth/phone-transfer/initiate', why: 'idem' },
@@ -353,10 +356,23 @@ const PUBLIC_ROUTES: Array<{ method: string; url: string; why: string }> = [
   // /users/:id, /users/id/:id) ne sont PLUS publics depuis #10205 (directive
   // porteur du 2026-10-11) : un lecteur sans compte reçoit 403 ACCOUNT_REQUIRED,
   // et le témoin ci-dessous le PROUVE en les traitant comme toute route gardée.
+  // #18862 — l'adresse courte `/@:username` est une REDIRECTION pure vers `/directory/people/:handle` :
+  // aucune lecture, aucune identité, le pseudo (validé) est recopié tel quel dans l'adresse. La garde de
+  // #10205 (compte requis) s'applique à la CIBLE, que le client suit ensuite.
+  { method: 'GET', url: '/api/v1/@:username', why: "redirection pure vers /directory/people/:handle, sans lecture : la garde « compte requis » (#10205) s'applique à la cible" },
   // #10157 (L5) — le magasin adressé par contenu des packs officiels : le web
   // le lit en `fetch(url, { mode: 'cors' })` SANS aucun en-tête. Liste blanche
   // calculée au démarrage par `PackIndex`, aucune lecture de base, aucune identité.
   { method: 'GET', url: '/api/v1/pack-assets/:file', why: "fichier d'un pack OFFICIEL adressé par son empreinte (<sha16>.<ext>), liste blanche des registres, aucune identité lue ni servie" },
+  // #23143 — le manifeste IMMUABLE d'une version de pack de stickers : le même
+  // contenu public que les fichiers du magasin qu'il nomme, servi à l'octet,
+  // `public, immutable`. Le lire n'apprend rien de qui le lit (une conversation
+  // chiffrée de bout en bout n'en dit rien au serveur), et un cache partagé le
+  // sert à tous. Seau de débit propre, aucune lecture de base.
+  { method: 'GET', url: '/api/v1/sticker-packs/:slug/revisions/:rev', why: "manifeste immuable d'une version de pack de stickers officiel, liste du registre, aucune identité lue ni servie" },
+  // #23999 — la table d'alias des stickers (ancien id de pack ou de sticker → `créateur.pack.clé`) : un fichier du
+  // dépôt, le même pour tous, servi à l'octet. Aucune identité lue ni servie.
+  { method: 'GET', url: '/api/v1/sticker-packs/aliases', why: "table d'alias des stickers du dépôt, la même pour tous, aucune identité lue ni servie" },
   // #4167 — porte CANONIQUE de jointure par lien (S1 invité, S2 inscrit) et ses
   // deux jumelles de session invitée : mêmes raisons que les quatre `anonymous/*`
   // ci-dessus, sous les nouveaux noms cibles (`docs/product/api-simplification/conversations.md`).
@@ -375,6 +391,11 @@ const PUBLIC_ROUTES: Array<{ method: string; url: string; why: string }> = [
   { method: 'GET', url: '/api/v1/tracking-links/:token', why: 'résolution publique de lien court (design assumé, commentaire explicite dans le code)' },
   { method: 'GET', url: '/api/v1/tracking-links/:token/og', why: "page d'aperçu des robots (#10192) : 302 vers la cible web publique d'un lien actif (ce que l'ouverture du lien donne à quiconque le tient, sans clic compté), aperçu d'une invitation ouverte et publique, sinon générique sans rien de la cible" },
   { method: 'GET', url: '/api/v1/affiliate/:token/og', why: "page d'aperçu des robots (#10559) : nom affiché, pseudo, bannière ou avatar de l'invitant d'un jeton ouvert — ce que la validation publique du jeton sert déjà ; jeton fermé ou compte désactivé ⇒ aperçu générique, aucun clic compté" },
+  { method: 'GET', url: '/api/v1/people/:username/og', why: "page d'aperçu des robots (#18865) : par défaut l'aperçu GÉNÉRIQUE de Meeshy quel que soit le pseudo, sans lire User — un profil ne se montre qu'à un membre connecté (#10205) ; la carte nommée au niveau PUBLIC ne vit que derrière le drapeau serveur PERSON_UNFURL_NAMED_CARD, éteint" },
+  { method: 'GET', url: '/api/v1/people/:username/og.png', why: "jumelle EXACTE de la ligne ci-dessus (#19396) : l'image que sa page annonce en og:image, composée au niveau PUBLIC seulement (nom, pseudo, bio, ville d'un cercle PUBLIC, avatar, couleur d'accent), sans aucun hook d'authentification ; drapeau PERSON_UNFURL_NAMED_CARD éteint ⇒ redirection vers l'image de marque sans lire User ; un pseudo inconnu, désactivé, supprimé ou caché de la recherche rend le MÊME 404 — jamais 401/403, pour ne pas dire si la fiche existe" },
+  { method: 'GET', url: '/api/v1/posts/:postId/og', why: "page d'aperçu des robots (#3673) : la carte d'un contenu (type et auteur, texte, média) seulement s'il est servable à un lecteur sans compte (isServableToAnonymous, #9149 — ce que GET /posts/:postId sert déjà sans session), sinon l'aperçu générique de Meeshy, le même pour tous ; aucun compteur, aucune audience" },
+  { method: 'GET', url: '/api/v1/posts/:postId/og.png', why: "jumelle EXACTE de la ligne ci-dessus (#21169) : l'image que sa page annonce en og:image, composée depuis la MÊME lecture (readContent, la loi de lecture anonyme de services/linkUnfurl/content.ts), sans aucun hook d'authentification sur l'une ou l'autre. Un contenu inconnu, privé, supprimé ou retiré rend le MÊME 404 que l'original — jamais 401/403, par construction, pour ne pas dire s'il a existé ; ce 404 n'est donc pas un jeton manquant, et l'oubli à corriger ici est cette ligne, pas la détection de deriveSecurityLevel (vérifié : les deux routes partagent le même securityBasisKey 'no-standard-auth-hook' dans route-manifest.json, et aucune des deux ne porte de garde)." },
+  { method: 'GET', url: '/api/v1/posts/:postId/og.audio', why: "jumelle de la ligne ci-dessus (#24427) : le son que sa page annonce en og:audio, servi par la porte de la passerelle sous la MÊME loi de lecture anonyme (readContent, services/linkUnfurl/content.ts), relue à chaque requête, sans aucun hook d'authentification. Un contenu inconnu, privé, supprimé, retiré ou qui ne s'annonce pas par un son rend le MÊME 404 — jamais 401/403, pour ne pas dire s'il a existé ; aucune écoute n'est comptée." },
   { method: 'GET', url: '/api/v1/tracking-links/:token/resolve', why: "idem ; `sharer` (#9149) n'expose que nom affiché, pseudo et avatar du partageur d'un CONTENU (link-sharer.ts, resolve-sharer.test.ts)" },
   { method: 'GET', url: '/api/v1/l/:token', why: 'redirection publique de lien court' },
   { method: 'POST', url: '/api/v1/tracking-links/:token/click', why: "comptage de clic public par design" },
@@ -384,6 +405,7 @@ const PUBLIC_ROUTES: Array<{ method: string; url: string; why: string }> = [
   { method: 'GET', url: '/api/v1/affiliate/validate/:token', why: "validation publique d'un token d'affiliation (nom/avatar publics uniquement)" },
   { method: 'POST', url: '/api/v1/affiliate/track-visit', why: "tracking de visite public par design (pollution mineure notée séparément dans l'audit)" },
   { method: 'POST', url: '/api/v1/affiliate/click/:token', why: 'comptage de clic public par design' },
+  { method: 'POST', url: '/api/v1/invitations/email/opt-out', why: "désinscription de l'INVITÉ (#19207), qui n'a pas de compte : le jeton secret de son invitation suffit, et seule une empreinte HMAC de l'adresse est gardée" },
 
   // --- Voice : sonde publique, aucune donnée utilisateur ---
   // `GET /api/v1/voice/health` a QUITTÉ cette liste AVEC la route elle-même
@@ -440,6 +462,7 @@ const PUBLIC_ROUTES: Array<{ method: string; url: string; why: string }> = [
   { method: 'GET', url: '/api/v1/attachments/file/*', why: 'noms de fichiers UUIDv4 non énumérables + garde anti path-traversal, CDN de fichiers publics par design' },
   { method: 'GET', url: '/api/attachments/file/*', why: 'même route, montage legacy sans /v1' },
   { method: 'GET', url: '/api/v1/attachments/signed/:token/*', why: "adresse SIGNÉE par lecteur (#9600) : l'autorisation EST le jeton — HMAC-SHA-256 sur la clé de stockage, la pièce, le participant lecteur et l'échéance, comparé en temps constant ; puis la pièce vivante et l'état du lecteur (membre actif, message vivant, échéance, vue unique non ouverte). Tout refus rend 404, jamais 401/403, pour ne rien révéler de l'existence du fichier." },
+  { method: 'GET', url: '/api/v1/stickers/file/:token', why: "adresse SIGNÉE, courte, d'un sticker de bibliothèque (#23143) : l'autorisation EST le jeton — HMAC-SHA-256 sur l'identifiant opaque, le lecteur et l'échéance, comparé en temps constant ; puis la loi de lecture rejouée pour CE lecteur (propriétaire, message ou publication qui le cite, retrait de modération). Tout refus rend 404, jamais 401/403, pour ne rien révéler de l'existence du sticker." },
 ];
 
 // ---------------------------------------------------------------------------

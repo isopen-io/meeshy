@@ -47,7 +47,10 @@ const idle: GameActions = {
   claimChest: () => undefined,
   buyFreeze: () => undefined,
   relight: () => undefined,
-  pending: { mint: false, rerollId: null, chest: false, freeze: false, relight: false },
+  pause: () => undefined,
+  chooseGoal: () => undefined,
+  closeGoalSign: () => undefined,
+  pending: { mint: false, rerollId: null, chest: false, freeze: false, relight: false, pause: false, goal: false },
   errors: {},
   celebration: null,
   strikeKey: 0,
@@ -95,6 +98,10 @@ describe('la première page : une carte par concept, et rien d’autre', () => {
 
   test('chaque concept servi a sa carte, dans l’ordre partagé', () => {
     expect(cards(page())).toEqual([...progressionConcepts(playing)]);
+  });
+
+  test('la première carte est celle du rang, le niveau la suit (#17394)', () => {
+    expect(cards(page()).slice(0, 2)).toEqual(['glory', 'level']);
   });
 
   for (const concept of PROGRESSION_CONCEPTS) {
@@ -172,10 +179,12 @@ describe('un ancien serveur, sans bloc `game`', () => {
     for (const concept of ['points', 'glory', 'missions', 'league', 'season', 'prestige', 'showcase', 'atlas']) expect(cards(page())).not.toContain(concept);
   });
 
-  test('chaque carte restante dit une valeur et une ligne', () => {
+  test('chaque carte restante dit une valeur ; sa ligne manque seulement pour les compteurs, dont la jauge dit le reste (épure #18148)', () => {
+    const counters = ['badges', 'succes', 'defis', 'atlas'];
     for (const concept of progressionConcepts(before)) {
       const card = page().querySelector(`[data-concept-card="${concept}"]`);
       expect({ concept, value: card?.querySelector('[data-concept-value]')?.textContent === '' }).toEqual({ concept, value: false });
+      if (counters.includes(concept)) continue;
       expect({ concept, line: card?.querySelector('[data-concept-line]') !== null }).toEqual({ concept, line: true });
     }
   });
@@ -202,18 +211,34 @@ describe('un ancien serveur, sans bloc `game`', () => {
 
 describe('la fiche d’un concept : même gabarit partout', () => {
   for (const concept of PROGRESSION_CONCEPTS) {
-    test(`${concept} : héros, « C’est quoi ? », « Où j’en suis » (la phrase d’état, puis les données), « Comment en gagner », « Comment m’en servir », dans cet ordre`, () => {
+    test(`${concept} : l’instant d’abord — héros, « Où j’en suis », les gestes — puis l’explication : « C’est quoi ? », « Comment en gagner », « Comment m’en servir »`, () => {
       const page = fiche(concept, playing);
       const shown = ficheView(concept, playing, NOW);
       const sections = [...page.querySelectorAll('[data-fiche-section]')].map((section) => section.getAttribute('data-fiche-section'));
       const where = shown.state !== null || shown.facts.length > 0;
-      expect(sections.slice(0, where ? 5 : 4)).toEqual(where ? ['hero', 'what', 'where', 'earn', 'use'] : ['hero', 'what', 'earn', 'use']);
+      const moment = ['hero', ...(where ? ['where'] : []), ...(sections.includes('gestures') ? ['gestures'] : [])];
+      expect(sections.slice(0, moment.length + 3)).toEqual([...moment, 'what', 'earn', 'use']);
       if (shown.hero === 'generic') expect(page.querySelector('[data-fiche-section="hero"]')?.textContent).toContain(conceptView(concept, playing, NOW).value);
       expect(page.querySelectorAll('[data-fiche-section="where"] li').length).toBe(shown.facts.length);
       expect(page.querySelectorAll('[data-fiche-section="earn"] li').length).toBeGreaterThanOrEqual(1);
       expect(page.querySelectorAll('[data-fiche-section="earn"] li').length).toBeLessThanOrEqual(3);
     });
   }
+
+  for (const concept of PROGRESSION_CONCEPTS) {
+    test(`${concept} : « C’est quoi ? » mène au carnet des règles, ouvert à l’entrée de ce concept`, () => {
+      const link = fiche(concept, playing).querySelector<HTMLAnchorElement>('[data-fiche-section="what"] a[data-rules-door]');
+      expect(link?.textContent).toBe('Comment ça marche');
+      expect(link?.getAttribute('href')).toBe(`/me/progression/regles?section=concept-${concept}`);
+      expect(link?.style.minHeight).toBe('44px');
+    });
+  }
+
+  test('les gestes de la mission du jour passent avant toute explication', () => {
+    const sections = [...fiche('missions', playing).querySelectorAll('[data-fiche-section]')].map((section) => section.getAttribute('data-fiche-section'));
+    expect(sections.indexOf('gestures')).toBeGreaterThan(-1);
+    expect(sections.indexOf('gestures')).toBeLessThan(sections.indexOf('what'));
+  });
 
   for (const concept of PROGRESSION_CONCEPTS) {
     test(`${concept} : « C’est quoi ? » dit le pourquoi et le comment de la vue — une seule source de texte`, () => {
@@ -594,5 +619,41 @@ describe('le concept des étincelles : la poche, le total à vie, la dette', () 
 
   test('une ombre prend la ligne, avant le « depuis toujours »', () => {
     expect(chipsOf(sparky({ sparks: 0, sparksDebt: 40 })).some((text) => /Une ombre sur 40 étincelles/.test(text))).toBe(true);
+  });
+});
+
+/**
+ * LE PREMIER RÊVE SOUS LE NIVEAU 5 (#20160) : la passerelle sert un acte facile avant que le Rêve
+ * complet s'ouvre (#17370). La tête de la carte le dit, comme l'état de la fiche — jamais « Dès le
+ * niveau 5 » au-dessus d'un « 0 sur 1 acte ». Devant un serveur antérieur (aucun acte), la porte reste.
+ */
+describe('la tête du Rêve sous le niveau 5', () => {
+  const firstAct = (): NonNullable<EngagementWithGame['game']>['missions']['items'][number] => {
+    const item = gameBlockWithExtrasFixture().missions.items[0];
+    if (item === undefined) throw new Error('fixture sans mission');
+    return { ...item, progress: 0, completedAt: null };
+  };
+  const belowFive = (items: NonNullable<EngagementWithGame['game']>['missions']['items']): EngagementWithGame =>
+    withGame((game) => ({ ...game, missions: { ...game.missions, unlocked: false, items, personal: null } }));
+
+  test('un acte servi : la tête dit « 0 / 1 » et sa jauge, comme l’état', () => {
+    const view = conceptView('missions', belowFive([firstAct()]), NOW);
+    expect(view.value).toBe('0 / 1');
+    expect(view.valueId).toBe('missions_done');
+    expect(view.gauge).toBe(0);
+    expect(view.value).not.toContain('niveau 5');
+  });
+
+  test('l’acte fait : « 1 / 1 », jauge pleine', () => {
+    const view = conceptView('missions', belowFive([{ ...firstAct(), progress: 5, completedAt: '2026-11-02T08:00:00.000Z' }]), NOW);
+    expect(view.value).toBe('1 / 1');
+    expect(view.gauge).toBe(1);
+  });
+
+  test('devant un serveur antérieur (aucun acte), la porte fermée reste : « Dès le niveau 5 »', () => {
+    const view = conceptView('missions', belowFive([]), NOW);
+    expect(view.value).toContain('5');
+    expect(view.valueId).toBe('missions_unlock_level');
+    expect(view.gauge).toBeNull();
   });
 });

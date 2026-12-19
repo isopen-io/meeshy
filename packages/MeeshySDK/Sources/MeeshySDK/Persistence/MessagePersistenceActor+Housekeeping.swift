@@ -3,23 +3,10 @@ import os
 import GRDB
 
 extension MessagePersistenceActor {
-    /// Delete all message records for a conversation (called on 403/access revoked).
-    /// grdb-09 — cascade aux tables enfants scopées sur les messages de la
-    /// conversation : une conversation révoquée ne laisse aucun orphelin.
+    /// Supprime toutes les lignes d'une conversation, tables enfants comprises. SANS condition : une annonce
+    /// d'accès retiré passe par `RevokedAccessStore`, qui garde une conversation chiffrée de bout en bout (#24409).
     public func deleteAll(conversationId: String) async throws {
-        try await dbWriter.write { db in
-            let ids = try String.fetchAll(
-                db,
-                sql: "SELECT localId FROM messages WHERE conversationId = ?",
-                arguments: [conversationId]
-            )
-            if !ids.isEmpty {
-                try MessageChildRows.delete(ofLocalIds: ids, in: db)
-            }
-            _ = try MessageRecord
-                .filter(Column("conversationId") == conversationId)
-                .deleteAll(db)
-        }
+        try await dbWriter.write { db in try MessageChildRows.deleteConversation(conversationId, in: db) }
         // Post a refresh notification scoped to the affected conversation so
         // MessageStore observers re-read and clear the now-deleted rows from
         // their in-memory caches. Without this the UI still renders the
@@ -27,22 +14,17 @@ extension MessagePersistenceActor {
         postMessageStoreRefresh(conversationIds: [conversationId])
     }
 
-    /// Delete ephemeral messages whose expiry has passed.
+    /// Les éphémères échus quittent la base, et leurs traductions avec eux, sous l'id local comme serveur
+    /// (`MessageEnrichmentLaw` : un éphémère vivant les gardait). Un rafraîchissement par conversation touchée :
+    /// les observateurs de `MessageStore` filtrent par conversation, et sans lui la bulle échue resterait peinte.
     public func deleteExpiredEphemeral(before: Date) async throws {
-        // Collect the affected conversationIds BEFORE the delete so we can
-        // post one targeted refresh per conversation. A single sweep may
-        // touch multiple conversations at once, and MessageStore observers
-        // filter notifications by conversationId — posting nothing leaves
-        // expired rows rendering until the conversation reloads from
-        // another path. We return the set from the write closure rather
-        // than mutating an outer var (Swift 6 strict concurrency rejects
-        // the latter inside a Sendable closure).
         let affectedConvIds: Set<String> = try await dbWriter.write { db in
             let expired = try MessageRecord
                 .filter(Column("expiresAt") != nil)
                 .filter(Column("expiresAt") <= before)
                 .fetchAll(db)
             let ids = Set(expired.map { $0.conversationId })
+            for row in expired { try MessageContentErasure.eraseTranslations(row.localId, in: db) }
             try MessagePlaintextErasures.record(
                 rowsMatching: "expiresAt IS NOT NULL AND expiresAt <= ?", arguments: [before], cause: .expired, in: db
             )

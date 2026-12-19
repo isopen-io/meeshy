@@ -8,13 +8,14 @@ import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { MessageMenu } from '@/components/message-menu';
 import { MessageReactionQuickBar } from '@/components/reaction-quick-bar';
 import { reactionEntries } from '@/components/message-blocks';
+import { StickerBuildGate } from '@/components/sticker-build-gate';
 import type { Attachment, Message } from '@/lib/api/types';
 import { translate } from '@/lib/i18n-catalog';
 import { servedMediaFile } from '@/lib/media/served-media';
 import { offerStudioSeed } from '@/lib/stories/studio-seed';
 import { loadMessagePiecesCatalog, translateMessagePieces } from '@/lib/i18n-message-pieces-catalog';
 import { closeReactorsSheet, reactorsSheetStore } from '@/lib/view/reactors-sheet-store';
-import { imageableOf, messageDetailExposureOf, translationChoices } from '@/lib/view/message-actions';
+import { copyableOf, imageableOf, messageDetailExposureOf, translationChoices } from '@/lib/view/message-actions';
 import { deliveryOf as deliveryStatusOf, isMineOf } from '@/lib/view/message';
 import type { MessageMenuController } from '@/lib/view/use-message-menu';
 
@@ -237,6 +238,7 @@ export function ThreadMessageSheets({
               star={messageMenu.starOf(detailFor)}
               act={{
                 onEdit: messageMenu.editOf(detailFor),
+                onCopy: copyableOf(menuContext) ? () => messageMenu.onMenuAction(detailFor, 'copy') : null,
                 onDelete: messageMenu.deleteOf(detailFor),
                 pin: messageMenu.pinOf(detailFor),
                 onReport: messageMenu.reportOf(detailFor),
@@ -327,6 +329,7 @@ export function ThreadMessageSheets({
           </ExportCatalogGate>
         );
       })(messageMenu.exportFor)}
+      <StickerBuildGate announce={announce} />
     </>
   );
 }

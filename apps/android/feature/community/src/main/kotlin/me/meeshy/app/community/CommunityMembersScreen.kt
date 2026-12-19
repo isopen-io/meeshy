@@ -49,7 +49,9 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.MutableSharedFlow
 import me.meeshy.feature.community.R
+import me.meeshy.sdk.model.ApiCommunityJoinRequest
 import me.meeshy.sdk.model.ApiCommunityMember
+import me.meeshy.sdk.model.CommunityJoinRequestDecision
 import me.meeshy.sdk.model.MemberRole
 import me.meeshy.sdk.theme.DynamicColorGenerator
 import me.meeshy.ui.component.FeedbackKind
@@ -104,6 +106,7 @@ fun CommunityMembersScreen(
     val haptics = rememberMeeshyHaptics()
     val toasts = remember { MutableSharedFlow<FeedbackToastRequest>(extraBufferCapacity = 1) }
     var confirmRemove by remember { mutableStateOf<ApiCommunityMember?>(null) }
+    var confirmReject by remember { mutableStateOf<ApiCommunityJoinRequest?>(null) }
     val listState = rememberLazyListState()
     LoadMoreNearEnd(listState, enabled = state.hasMore && !state.isLoadingMore, onLoadMore = viewModel::loadMore)
 
@@ -136,17 +139,34 @@ fun CommunityMembersScreen(
                         repeat(6) { MeeshySkeletonBox(Modifier.fillMaxWidth().height(48.dp)) }
                     }
                     state.showError -> MeeshyEmptyState(
-                        MeeshyIcons.WarningFilled, stringResource(R.string.community_common_error),
-                        stringResource(R.string.community_settings_error_default),
+                        MeeshyIcons.WarningFilled, stringResource(R.string.community_settings_error_default),
+                        "",
                         actionLabel = stringResource(R.string.community_common_retry), onAction = viewModel::retry,
                     )
-                    state.isEmpty -> MeeshyEmptyState(
+                    state.isEmpty && state.joinRequests.isEmpty() -> MeeshyEmptyState(
                         MeeshyIcons.GroupsFilled, stringResource(R.string.community_members_empty_title),
-                        stringResource(R.string.community_members_empty_subtitle),
+                        "",
                         actionLabel = if (state.canInvite) stringResource(R.string.community_members_empty_action) else null,
                         onAction = if (state.canInvite) onInvite else null,
                     )
                     else -> LazyColumn(Modifier.fillMaxSize(), state = listState) {
+                        state.joinRequestNotice?.let { notice -> item(key = "join-request-notice") { JoinRequestNoticeText(notice) } }
+                        if (state.joinRequests.isNotEmpty()) {
+                            stickyHeader(key = "join-requests-header", contentType = "header") {
+                                JoinRequestsHeader(state.joinRequests.size, state.hasMoreJoinRequests)
+                            }
+                            items(state.joinRequests.size, key = { "request-${state.joinRequests[it].id}" }, contentType = { "join-request" }) { index ->
+                                val request = state.joinRequests[index]
+                                JoinRequestRow(
+                                    request = request,
+                                    busy = state.decidingJoinRequestId != null,
+                                    onAccept = { haptics.success(); viewModel.decide(request, CommunityJoinRequestDecision.ACCEPT) },
+                                    onReject = { confirmReject = request },
+                                    modifier = Modifier.animateItem(),
+                                )
+                            }
+                            if (state.hasMoreJoinRequests) item(key = "join-requests-more") { JoinRequestsMore(viewModel::loadMoreJoinRequests) }
+                        }
                         state.sections.forEach { section ->
                             stickyHeader(key = "header-${section.role}", contentType = "header") {
                                 SectionHeader(section.role, section.rows.size)
@@ -173,11 +193,25 @@ fun CommunityMembersScreen(
         }
         FeedbackToastHost(toasts = toasts, modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
     }
+    confirmReject?.let { request ->
+        AlertDialog(
+            onDismissRequest = { confirmReject = null },
+            title = { Text(stringResource(R.string.community_members_requests_reject_label, request.name)) },
+            text = { Text(stringResource(R.string.community_members_requests_reject_confirm_body, request.name)) },
+            confirmButton = {
+                TextButton(onClick = { haptics.warning(); viewModel.decide(request, CommunityJoinRequestDecision.REJECT); confirmReject = null }) {
+                    Text(stringResource(R.string.community_members_requests_reject), color = MeeshyTheme.tokens.error)
+                }
+            },
+            dismissButton = { TextButton(onClick = { confirmReject = null }) { Text(stringResource(R.string.community_common_cancel)) } },
+        )
+    }
     confirmRemove?.let { member ->
+        val name = member.user?.let { it.displayName ?: it.username } ?: stringResource(R.string.community_members_unknown_user)
         AlertDialog(
             onDismissRequest = { confirmRemove = null },
-            title = { Text(member.user?.let { it.displayName ?: it.username } ?: stringResource(R.string.community_members_unknown_user)) },
-            text = { Text(stringResource(R.string.community_members_remove)) },
+            title = { Text(stringResource(R.string.community_members_remove_confirm_title, name)) },
+            text = { Text(stringResource(R.string.community_members_remove_confirm_body, name)) },
             confirmButton = {
                 TextButton(onClick = { haptics.warning(); viewModel.remove(member); confirmRemove = null }) {
                     Text(stringResource(R.string.community_members_remove), color = MeeshyTheme.tokens.error)
@@ -213,14 +247,22 @@ private fun SectionHeader(role: MemberRole, count: Int) {
     }
 }
 
+/** Le rôle sous le nom, dans son ton (iOS : icône + libellé colorés). */
+@Composable
+private fun RoleLine(role: MemberRole) {
+    val color = role.tone.color()
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Icon(role.icon(), null, tint = color, modifier = Modifier.size(11.dp))
+        Text(role.label(), fontSize = 13.sp, fontWeight = FontWeight.Medium, color = color, maxLines = 1)
+    }
+}
+
 @Composable
 private fun MemberRowView(row: CommunityMemberRow, onRole: (MemberRole) -> Unit, onRemove: () -> Unit, modifier: Modifier = Modifier) {
     val tokens = MeeshyTheme.tokens
     val member = row.member
     val user = member.user
     val name = user?.let { it.displayName ?: it.username }?.takeIf { it.isNotBlank() } ?: stringResource(R.string.community_members_unknown_user)
-    val role = member.communityRole
-    val roleColor = role.communityRoleColor.let { if (it == androidx.compose.ui.graphics.Color.Unspecified) tokens.textMuted else it }
     var menu by remember { mutableStateOf(false) }
     Column(modifier) {
         Row(
@@ -236,10 +278,7 @@ private fun MemberRowView(row: CommunityMemberRow, onRole: (MemberRole) -> Unit,
             )
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(name, fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = tokens.textPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Icon(role.icon(), null, tint = roleColor, modifier = Modifier.size(12.dp))
-                    Text(role.label(), fontSize = 12.sp, fontWeight = FontWeight.Medium, color = roleColor)
-                }
+                RoleLine(member.communityRole)
             }
             if (!row.actions.isEmpty) {
                 Box {

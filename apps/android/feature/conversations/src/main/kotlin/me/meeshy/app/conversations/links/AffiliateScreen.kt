@@ -7,35 +7,39 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.meeshy.feature.conversations.R
 import me.meeshy.sdk.model.AffiliateToken
+import me.meeshy.ui.component.MeeshyInfoNote
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
+import me.meeshy.ui.component.kit.MeeshyGlassButton
+import me.meeshy.ui.component.kit.MeeshyGlassButtonKind
+import me.meeshy.ui.component.kit.MeeshyGlassButtonSize
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
@@ -58,6 +62,7 @@ fun AffiliateScreen(
     val actions = rememberLinkActions()
     val haptics = rememberMeeshyHaptics()
 
+    var pendingDelete by remember { mutableStateOf<AffiliateToken?>(null) }
     var pendingCreate by rememberSaveable { mutableStateOf(openCreate) }
     LaunchedEffect(pendingCreate) {
         if (pendingCreate) { viewModel.openCreate(); pendingCreate = false }
@@ -88,6 +93,13 @@ fun AffiliateScreen(
         },
     ) {
         if (state.refreshFailed) item(key = "failed", contentType = "banner") { LinkRefreshFailedBanner(viewModel::refresh) }
+        item(key = "intro", contentType = "intro") {
+            Text(
+                stringResource(R.string.links_affiliate_intro),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MeeshyTheme.tokens.textSecondary,
+            )
+        }
         item(key = "stats", contentType = "stats") {
             Row(horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.md)) {
                 LinkStatTile(MeeshyIcons.Link, state.tokens.linkCount, R.plurals.links_count_links, accent, Modifier.weight(1f))
@@ -95,17 +107,13 @@ fun AffiliateScreen(
                 LinkStatTile(MeeshyIcons.Touch, state.tokens.clickCount, stringResource(R.string.links_affiliate_stat_clicks), accent, Modifier.weight(1f))
             }
         }
-        item(key = "section", contentType = "section") {
-            LinksSectionTitle(stringResource(R.string.links_affiliate_section_my_links), accent)
-        }
         when {
             !state.hasLoaded -> item(key = "skeleton", contentType = "skeleton") { LinkSkeletonRows(accent) }
             state.tokens.tokens.isEmpty() -> item(key = "empty", contentType = "empty") {
                 LinkEmptyState(
                     MeeshyIcons.Link,
                     stringResource(R.string.links_affiliate_empty_title),
-                    stringResource(R.string.links_affiliate_empty_subtitle),
-                    accent,
+                    accent = accent,
                 )
             }
             else -> items(state.tokens.tokens, key = { it.id }, contentType = { "token" }) { token ->
@@ -114,7 +122,7 @@ fun AffiliateScreen(
                     accent = accent,
                     onCopy = { token.affiliateLink?.let(actions::copy) },
                     onShare = { token.affiliateLink?.let(actions::share) },
-                    onDelete = { viewModel.delete(token.id) },
+                    onDelete = { pendingDelete = token },
                     modifier = Modifier.animateItem(),
                 )
             }
@@ -124,6 +132,26 @@ fun AffiliateScreen(
     state.createSheet?.let { sheet ->
         AffiliateCreateSheet(sheet = sheet, accent = accent, viewModel = viewModel)
     }
+
+    pendingDelete?.let { token ->
+        AffiliateDeleteDialog(
+            onConfirm = { viewModel.delete(token.id); pendingDelete = null },
+            onDismiss = { pendingDelete = null },
+        )
+    }
+}
+
+@Composable
+private fun AffiliateDeleteDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.links_affiliate_delete_title)) },
+        text = { Text(stringResource(R.string.links_affiliate_delete_body)) },
+        confirmButton = {
+            TextButton(onClick = onConfirm) { Text(stringResource(R.string.links_affiliate_delete_confirm), color = MeeshyTheme.tokens.error) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.links_common_cancel)) } },
+    )
 }
 
 @Composable
@@ -149,15 +177,36 @@ private fun TokenRow(
                 color = MeeshyTheme.tokens.textMuted,
                 maxLines = 1,
             )
+            affiliateRowFactsText(token)?.let { facts ->
+                Text(facts, style = MaterialTheme.typography.labelSmall, color = MeeshyTheme.tokens.textMuted, maxLines = 1)
+            }
         }
-        IconButton(onClick = onCopy, enabled = hasLink) {
-            Icon(MeeshyIcons.Copy, stringResource(R.string.links_affiliate_action_copy), tint = accent, modifier = Modifier.size(20.dp).alpha(if (hasLink) 1f else 0.4f))
-        }
-        IconButton(onClick = onShare, enabled = hasLink) {
-            Icon(MeeshyIcons.Share, stringResource(R.string.links_affiliate_action_share), tint = accent, modifier = Modifier.size(20.dp).alpha(if (hasLink) 1f else 0.4f))
-        }
-        IconButton(onClick = onDelete) {
-            Icon(MeeshyIcons.Delete, stringResource(R.string.links_affiliate_action_delete), tint = MeeshyTheme.tokens.error, modifier = Modifier.size(20.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.md), verticalAlignment = Alignment.CenterVertically) {
+            LinkCopyButton(
+                label = stringResource(R.string.links_affiliate_action_copy),
+                onCopy = onCopy,
+                tint = accent,
+                enabled = hasLink,
+            )
+            MeeshyGlassButton(
+                icon = MeeshyIcons.Share,
+                label = stringResource(R.string.links_affiliate_action_share),
+                onClick = onShare,
+                kind = MeeshyGlassButtonKind.Soft,
+                size = MeeshyGlassButtonSize.S36,
+                tint = accent,
+                enabled = hasLink,
+            )
+            LinkMoreActions(
+                actions = listOf(
+                    LinkMoreAction(
+                        label = stringResource(R.string.links_affiliate_action_delete),
+                        icon = MeeshyIcons.Delete,
+                        isDestructive = true,
+                        perform = onDelete,
+                    ),
+                ),
+            )
         }
     }
 }
@@ -186,6 +235,7 @@ private fun AffiliateCreateSheet(sheet: AffiliateCreateSheet, accent: Color, vie
                 accent = accent,
                 placeholder = stringResource(R.string.links_affiliate_create_name_placeholder),
             )
+            var openNoteId by remember { mutableStateOf<String?>(null) }
             LinkField(
                 label = stringResource(R.string.links_affiliate_create_max_uses_label),
                 value = sheet.form.maxUses,
@@ -193,14 +243,21 @@ private fun AffiliateCreateSheet(sheet: AffiliateCreateSheet, accent: Color, vie
                 accent = accent,
                 placeholder = stringResource(R.string.links_affiliate_create_max_uses_placeholder),
                 keyboardType = KeyboardType.Number,
+                note = MeeshyInfoNote(
+                    question = stringResource(R.string.links_affiliate_create_max_uses_question),
+                    text = stringResource(R.string.links_affiliate_create_max_uses_note),
+                ),
+                openNoteId = openNoteId,
+                onOpenNoteIdChange = { openNoteId = it },
             )
-            if (sheet.failed) LinkFormError(stringResource(R.string.links_affiliate_create_error))
+            val haptics = rememberMeeshyHaptics()
+            LaunchedEffect(sheet.failed) { if (sheet.failed) haptics.error() }
+            AnimatedLinkFormError(stringResource(R.string.links_affiliate_create_error).takeIf { sheet.failed })
             LinkPrimaryButton(
                 text = stringResource(R.string.links_affiliate_create_button),
                 enabled = sheet.form.isSubmittable,
                 isLoading = sheet.isCreating,
                 accent = accent,
-                inProgressDescription = stringResource(R.string.links_tracking_create_in_progress),
                 onClick = viewModel::create,
             )
         }

@@ -1,7 +1,7 @@
 package me.meeshy.sdk.friend
 
 import me.meeshy.sdk.cache.CacheResult
-import me.meeshy.sdk.net.api.UserSearchResult
+import me.meeshy.sdk.model.friend.FriendSuggestion
 
 /**
  * The users a suggestions surface should render plus whether it is still
@@ -9,13 +9,13 @@ import me.meeshy.sdk.net.api.UserSearchResult
  * output.
  */
 data class SuggestionsSnapshot(
-    val users: List<UserSearchResult>,
+    val users: List<FriendSuggestion>,
     val isLoading: Boolean,
 )
 
 /**
- * Pure projection of the cache-first [CacheResult] into the empty-query
- * "discover people" suggestions surface. Port of the iOS
+ * Pure projection of the cache-first [CacheResult] into the daily
+ * friend-suggestions surface (#21314). Port of the iOS
  * `DiscoverViewModel.loadSuggestions` `loadState`/`searchResults` handling:
  *
  * - A cold cache ([CacheResult.Empty], or [CacheResult.Syncing] with no data
@@ -31,7 +31,7 @@ data class SuggestionsSnapshot(
  * Composable.
  */
 object DiscoverSuggestions {
-    fun snapshot(result: CacheResult<List<UserSearchResult>>): SuggestionsSnapshot =
+    fun snapshot(result: CacheResult<List<FriendSuggestion>>): SuggestionsSnapshot =
         when (result) {
             CacheResult.Empty -> SuggestionsSnapshot(users = emptyList(), isLoading = true)
             is CacheResult.Syncing -> {

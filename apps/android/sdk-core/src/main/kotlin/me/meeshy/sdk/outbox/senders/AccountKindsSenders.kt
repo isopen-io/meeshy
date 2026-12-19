@@ -49,13 +49,14 @@ public class SettingsActionHandler @Inject constructor(
         val response = when (method) {
             "POST" -> settingsActionApi.post(endpoint, body)
             "PUT" -> settingsActionApi.put(endpoint, body)
+            "DELETE" -> settingsActionApi.delete(endpoint)
             else -> settingsActionApi.patch(endpoint, body)
         }
         return if (response.success && response.data == null) response.copy(data = JsonNull) else response
     }
 
     private companion object {
-        val SUPPORTED_METHODS: Set<String> = setOf("POST", "PUT", "PATCH")
+        val SUPPORTED_METHODS: Set<String> = setOf("POST", "PUT", "PATCH", "DELETE")
     }
 }
 

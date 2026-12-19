@@ -16,6 +16,10 @@ extension ComposerCaptureCopy {
         }
     }
 
+    /// L'unique entrée de looks du rail (#18639) : le mot et le pictogramme des effets de l'appel.
+    static var looksName: String { familyName(ComposerLookStripRule.railFamily) }
+    static var looksSymbol: String { familySymbol(ComposerLookStripRule.railFamily) }
+
     /// « Effets » porte le pictogramme des effets de l'appel (#10311).
     static func familySymbol(_ family: ComposerLookFamily) -> String {
         switch family {
@@ -27,6 +31,8 @@ extension ComposerCaptureCopy {
 
     static func itemName(_ item: ComposerLookStripItem) -> String {
         switch item {
+        case .untouched:
+            return ComposerLookFilterCopy.none
         case .filter(.natural):
             return String(localized: "composer.capture.band.noFilter", defaultValue: "Aucun filtre", bundle: .main)
         case .filter(let preset):
@@ -42,6 +48,7 @@ extension ComposerCaptureCopy {
 
     static func itemSymbol(_ item: ComposerLookStripItem) -> String {
         switch item {
+        case .untouched: return "circle.slash"
         case .filter(let preset): return CallEffectsCopy.presetSymbol(preset)
         case .effect(.none): return "circle.slash"
         case .effect: return "wand.and.stars"
@@ -79,50 +86,39 @@ extension View {
 
 // MARK: - Le rail
 
-/// **Le rail vertical, en bas à gauche** (#9351) : Filtres, Cadres. Toucher une
-/// famille ouvre sa bande ; la retoucher la replie. En retouche il se couche
-/// sous la scène et gagne « Recadrer » (#9567). Ni verre ni cadre : le
-/// pictogramme et le nom, ombrés pour rester lisibles (porteur 2026-10-07,
-/// #9566) — « Cadres » porte le pictogramme du cadre de l'appel vidéo.
+/// **Le rail vertical, en bas à gauche** (#9351) : UNE entrée, « Effets »
+/// (#18639) — la toucher ouvre la bande mêlée que les puces trient, la
+/// retoucher la replie. En retouche il garde sa colonne et gagne les outils de la
+/// prise (#18638). Ni verre ni cadre : le pictogramme et le nom, ombrés pour rester
+/// lisibles (porteur 2026-10-07, #9566).
 struct ComposerLookRail: View {
-    let open: ComposerLookFamily?
-    /// Vertical pendant la capture ; en rangée sous la scène de retouche (#9567).
-    var axis: Axis = .vertical
-    /// Les outils de la retouche, après les familles (#9754) — vide pendant la
-    /// capture : ils n'existent qu'en retouche.
-    var editTools: [ComposerEditTool] = []
+    let open: Bool
+    /// Ce que la colonne porte, de haut en bas — « Effets » seul pendant la capture ; en
+    /// retouche, les entrées du viseur puis les outils (`ComposerRetouchRail`, #18654).
+    var items: [ComposerRetouchRailItem] = [.looks]
     /// Les outils dont la surface est à l'écran : ils s'allument, ensemble.
     var shownTools: Set<ComposerEditTool> = []
     var onTool: (ComposerEditTool) -> Void = { _ in }
-    /// Les libellés gardent leur largeur entière : le rail défile plutôt que de
-    /// les rétrécir ou les couper (porteur 2026-10-20).
-    var fitsLabels = false
-    /// **Posée à côté des cases** (#10339) : la colonne prend leur hauteur exacte
-    /// et leur espacement — chaque entrée en ligne, pictogramme puis nom.
-    var alignedWithCells = false
-    let onSelect: (ComposerLookFamily) -> Void
+    var onScene: (ComposerViewfinderEntry) -> Void = { _ in }
+    let onToggle: () -> Void
 
     var body: some View {
-        let disposition = axis == .vertical
-            ? AnyLayout(VStackLayout(alignment: .leading,
-                                     spacing: alignedWithCells ? ComposerLookStripRule.spacing : MeeshySpacing.sm))
-            : AnyLayout(HStackLayout(spacing: editTools.isEmpty ? MeeshySpacing.xl : MeeshySpacing.md))
-        // Les entrées se construisent ICI, sur le fil principal : en retouche, le
-        // rail est un candidat de `ViewThatFits` (`ComposerEditRailFit`), que le
-        // rendu asynchrone d'iOS 26 mesure hors du main (#9135, #11411).
-        let familles = ComposerLookFamily.allCases.map { famille in
-            AsyncRenderRow(id: famille, content: tool(symbol: ComposerCaptureCopy.familySymbol(famille),
-                                                      name: ComposerCaptureCopy.familyName(famille),
-                                                      selected: open == famille) { onSelect(famille) })
-        }
-        let outils = editTools.map { outil in
-            AsyncRenderRow(id: outil, content: tool(symbol: ComposerCaptureCopy.editToolSymbol(outil),
-                                                    name: ComposerCaptureCopy.editToolName(outil),
-                                                    selected: shownTools.contains(outil)) { onTool(outil) })
-        }
-        disposition {
-            ForEach(familles, content: asyncRenderRowContent)
-            ForEach(outils, content: asyncRenderRowContent)
+        VStack(alignment: .leading, spacing: ComposerLookStripRule.spacing) {
+            ForEach(items, id: \.self) { entree in
+                switch entree {
+                case .looks:
+                    tool(symbol: ComposerCaptureCopy.looksSymbol, name: ComposerCaptureCopy.looksName, selected: open,
+                         action: onToggle)
+                case .tool(let outil):
+                    tool(symbol: ComposerCaptureCopy.editToolSymbol(outil), name: ComposerCaptureCopy.editToolName(outil),
+                         selected: shownTools.contains(outil)) { onTool(outil) }
+                case .scene(let scene):
+                    tool(symbol: scene.symbol, name: ComposerViewfinderColumn.label(scene), selected: false) { onScene(scene) }
+                        .accessibilityIdentifier(scene.accessibilityIdentifier)
+                case .separator:
+                    ComposerViewfinderRailSeparator()
+                }
+            }
         }
     }
 
@@ -139,31 +135,18 @@ struct ComposerLookRail: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
-    @ViewBuilder
+    /// Chaque entrée en ligne, pictogramme puis nom, sur une cible de 44 pt.
     private func label(symbol: String, name: String) -> some View {
-        if alignedWithCells {
-            HStack(spacing: MeeshySpacing.xs) {
-                Image(systemName: symbol)
-                    .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .semibold))
-                Text(name)
-                    .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-            }
-            .frame(minWidth: MeeshyControlSize.tapTarget, alignment: .leading)
-            .frame(height: ComposerLookStripRule.railEntryHeight)
-        } else {
-            VStack(spacing: MeeshySpacing.xxs) {
-                Image(systemName: symbol)
-                    .font(MeeshyFont.relative(17, weight: .semibold))
-                Text(name)
-                    .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold))
-                    .lineLimit(1)
-                    .minimumScaleFactor(fitsLabels ? 1 : 0.7)
-                    .fixedSize(horizontal: fitsLabels, vertical: false)
-            }
-            .frame(minWidth: MeeshyControlSize.tapTarget, minHeight: MeeshyControlSize.tapTarget)
+        HStack(spacing: MeeshySpacing.xs) {
+            Image(systemName: symbol)
+                .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .semibold))
+            Text(name)
+                .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
         }
+        .frame(minWidth: MeeshyControlSize.tapTarget, alignment: .leading)
+        .frame(height: ComposerLookStripRule.railEntryHeight)
     }
 }
 
@@ -171,9 +154,10 @@ struct ComposerLookRail: View {
 
 /// **La bande — et, repliée, la miniature-déclencheur** (#9351, spec § 3.1 / § 3.2).
 ///
-/// Ouverte, toutes les cases de la famille : celle du CENTRE est la choisie
+/// Ouverte, toutes les cases de la liste mêlée : celle du CENTRE est la choisie
 /// (#9566) — le défilement s'accroche case par case et choisit en passant —,
-/// encadrée, et son nom s'écrit seul, en grand, sous la bande. Repliée, la
+/// encadrée. Chaque case porte son nom sous elle, la choisie en gras et un peu
+/// plus grand (#18639). Repliée, la
 /// seule miniature choisie (la paire complète), qui continue d'afficher le
 /// direct. Les cases peintes sont les visibles ±1, au plus le budget thermique ;
 /// leurs images vivent dans UN atlas Metal (`ComposerLookStripSurface`). Chaque
@@ -184,7 +168,12 @@ struct ComposerLookStrip: View {
     let source: any ComposerFrameSourcing
     let context: ComposerCaptureGestureContext
     let recordingTime: TimeInterval
+    /// Le tri des puces posées sous la bande (#17267).
+    var filter = ComposerLookStripFilter()
 
+    /// La case choisie en dernier : dans la liste mêlée, c'est elle qui porte
+    /// le choix — un filtre ET un cadre peuvent appartenir au look (#17267).
+    @State private var focus: ComposerLookStripItem?
     /// Les cases dont un pixel se voit — mises à jour au franchissement d'une case,
     /// jamais à chaque image du défilement.
     @State private var visible: ClosedRange<Int>?
@@ -192,7 +181,6 @@ struct ComposerLookStrip: View {
     /// Le minuteur de fin de défilement et le suivi du centre : une référence,
     /// que mettre à jour à chaque image n'invalide pas la vue.
     @State private var settle = ComposerLookStripScrollSettle()
-    @State private var blink: Double = 1
     /// Retombe d'elle-même quand le système annule l'appui long sans `onEnded`.
     @GestureState private var pressing = false
     /// La fin de la dernière tenue — sa levée ne compte pas pour un toucher.
@@ -201,13 +189,26 @@ struct ComposerLookStrip: View {
 
     private static let scrollSpace = "composer.capture.band"
 
-    /// La famille ouverte GARDE ses cases pendant l'enregistrement : basculer de la
+    /// La bande ouverte GARDE ses cases pendant l'enregistrement : basculer de la
     /// bande à la miniature seule annulerait l'appui long qui vient de lancer la
     /// prise (sa levée ne parviendrait plus à `endHold`). Les autres cases
-    /// s'effacent ; seule la choisie reste visible et vivante.
+    /// s'effacent ; seule la choisie reste visible et vivante. Ouverte depuis
+    /// n'importe quelle famille, elle montre la liste mêlée que ses puces trient
+    /// (#17267).
     private var items: [ComposerLookStripItem] {
-        guard let famille = session.openFamily else { return [] }
-        return ComposerLookStripRule.items(famille)
+        guard session.openFamily != nil else { return [] }
+        return ComposerLookStripFilterRule.items(filter)
+    }
+
+    /// La case encadrée : la dernière choisie, si la liste la montre.
+    private func chosenIndex(in cases: [ComposerLookStripItem]) -> Int? {
+        ComposerLookStripFilterRule.chosenIndex(in: cases, look: session.look, focus: focus)
+    }
+
+    /// La case que le défilement suit : la choisie, ou « Aucun » quand le tri
+    /// l'a écartée — trier ne choisit rien.
+    private func followedIndex(in cases: [ComposerLookStripItem]) -> Int? {
+        ComposerLookStripFilterRule.followedIndex(in: cases, look: session.look, focus: focus)
     }
 
     private var recording: Bool { context.stage == .recording }
@@ -216,12 +217,6 @@ struct ComposerLookStrip: View {
     /// toucher : jamais pendant une prise, ni avec des segments en attente.
     private var selects: Bool {
         ComposerCaptureGesture.action(zone: .otherThumbnail, gesture: .tap, context: context) == .select
-    }
-
-    /// Le nom de la case choisie dans la famille ouverte — le seul écrit.
-    private var chosenItemName: String {
-        ComposerLookStripRule.chosenIndex(in: items, look: session.look)
-            .map { ComposerCaptureCopy.itemName(items[$0]) } ?? ""
     }
 
     /// Le déclencheur porte UN nom, seul ou dans la bande ouverte.
@@ -249,27 +244,20 @@ struct ComposerLookStrip: View {
                 case .hidden: Color.clear.accessibilityHidden(true)
                 }
             } else {
-                VStack(spacing: 0) {
-                    // Le cadre de la choisie déborde de la case (#10309) : la
-                    // bande lui garde sa place, sans quoi le défilement le rognerait.
-                    band.frame(height: ComposerLookStripRule.cellSize.height + 2 * ComposerTriggerOutline.outset)
-                    Text(chosenItemName)
-                        .font(MeeshyFont.relative(ComposerLookStripRule.chosenNameSize, weight: .bold))
-                        .foregroundStyle(.white)
-                        .shadow(color: .black.opacity(0.6), radius: 3, y: 1)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.6)
-                        .padding(.horizontal, MeeshySpacing.mdPlus)
-                        .frame(height: ComposerLookStripRule.chosenNameHeight, alignment: .bottom)
-                        .opacity(recording ? 0 : 1)
-                        .accessibilityHidden(true)
-                }
+                // Le cadre de la choisie déborde de la case (#10309) : la bande lui
+                // garde sa place, sans quoi le défilement le rognerait ; les noms dessous.
+                band
             }
         }
-        .frame(height: ComposerLookStripRule.cellSize.height + 2 * ComposerTriggerOutline.outset + ComposerLookStripRule.chosenNameHeight)
+        .frame(height: ComposerLookStripRule.cellSize.height + 2 * ComposerTriggerOutline.outset + ComposerLookStripRule.nameHeight)
         .adaptiveOnChange(of: pressing) { _, tenu in
             guard !tenu else { return }
             session.releaseStaleHold()
+        }
+        .environment(\.composerCaptureProgress, captureProgress)
+        .modifier(ComposerCameraAmbianceFollow(session: session))
+        .adaptiveOnChange(of: session.openFamily) { _, _ in
+            focus = nil
         }
     }
 
@@ -281,12 +269,7 @@ struct ComposerLookStrip: View {
     /// porte le carré d'arrêt. Il garde les gestes de la miniature choisie.
     private var shutter: some View {
         let cellule = ComposerLookStripRule.cellSize
-        return ComposerShutterRing(recording: recording,
-                                   progress: ComposerCaptureRecordingBudget.fraction(
-                                       elapsed: ComposerCaptureSegments.elapsed(segments: session.segments,
-                                                                               live: recordingTime,
-                                                                               recording: recording),
-                                       budget: session.recordingBudget))
+        return ComposerShutterRing(recording: captureProgress.capturing, progress: captureProgress.fraction)
         .frame(width: ComposerShutterRing.diameter + 2 * ComposerTriggerOutline.outset, height: cellule.height)
         .shadow(color: .black.opacity(0.35), radius: 4, y: 1)
         .modifier(ComposerShutterPulse(tick: session.camera.shutterPresses))
@@ -300,6 +283,19 @@ struct ComposerLookStrip: View {
         .composerCaptureAccessibilityActions(zone: .shutter, context: context) { performAccessible($0) }
     }
 
+    /// **La prise est à l'écran dès la tenue** (#17268) : l'anneau, et le cadre
+    /// de la miniature choisie — seule ou dans la bande ouverte —, tournent dès
+    /// que le doigt tient, segments déjà pris compris.
+    private var captureProgress: ComposerCaptureProgress {
+        let capturing = ComposerCaptureProgressDisplay.isCapturing(stage: context.stage,
+                                                                   holding: session.holdStartedAt != nil)
+        return ComposerCaptureProgress(
+            capturing: capturing,
+            fraction: ComposerCaptureProgressDisplay.ringProgress(segments: session.segments, rawLive: recordingTime,
+                                                                  stage: context.stage,
+                                                                  budget: session.recordingBudget))
+    }
+
     // MARK: - Repliée : la miniature choisie, seule
 
     private var chosenAlone: some View {
@@ -311,7 +307,6 @@ struct ComposerLookStrip: View {
                                      person: session.lookPerson, date: session.lookDate, framing: session.framing,
                                      fps: budget.thumbnailFPS, frozen: false)
                 .modifier(ComposerCameraSwitchVeilStyle(switching: switchingCamera))
-            chosenOverlay
         }
         .frame(width: cellule.width, height: cellule.height)
         .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.sm, style: .continuous))
@@ -324,35 +319,6 @@ struct ComposerLookStrip: View {
         .accessibilityLabel(chosenLabel)
         .accessibilityAddTraits(.isButton)
         .composerCaptureAccessibilityActions(zone: .chosenThumbnail, context: context) { performAccessible($0) }
-    }
-
-    /// Le point rouge clignotant et le chronomètre, DÈS le premier segment —
-    /// posés sur la miniature choisie, seule ou dans la bande ouverte.
-    @ViewBuilder
-    private var chosenOverlay: some View {
-        if recording || !session.segments.isEmpty {
-            VStack {
-                HStack(spacing: MeeshySpacing.xxs) {
-                    Circle().fill(MeeshyColors.error).frame(width: 7, height: 7)
-                        .opacity(reduceMotion || !recording ? 1 : blink)
-                    Text(ComposerCaptureSegments.elapsed(segments: session.segments, live: recordingTime,
-                                                         recording: recording)
-                        .formatted(.number.precision(.fractionLength(0))) + "″")
-                        .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .bold, design: .monospaced))
-                        .foregroundStyle(.white)
-                }
-                .padding(.horizontal, MeeshySpacing.xs)
-                .background(Capsule().fill(.black.opacity(0.45)))
-                .padding(.top, MeeshySpacing.xxs)
-                Spacer()
-            }
-            .accessibilityHidden(true)
-            .onAppear {
-                guard !reduceMotion else { return }
-                withAnimation(.easeInOut(duration: 0.6).repeatForever(autoreverses: true)) { blink = 0.25 }
-            }
-            .onDisappear { blink = 1 }
-        }
     }
 
     // MARK: - Ouverte : toute la famille
@@ -376,15 +342,18 @@ struct ComposerLookStrip: View {
                 .coordinateSpace(name: Self.scrollSpace)
                 .environment(\.layoutDirection, .leftToRight)
                 .onAppear {
-                    guard let choisie = ComposerLookStripRule.chosenIndex(in: items, look: session.look) else { return }
+                    guard let choisie = followedIndex(in: items) else { return }
                     beginFollowing(chosen: choisie)
                     lecteur.scrollTo(choisie, anchor: .center)
                 }
-                .adaptiveOnChange(of: ComposerLookStripRule.chosenIndex(in: items, look: session.look)) { _, choisie in
+                .adaptiveOnChange(of: followedIndex(in: items)) { _, choisie in
                     guard let choisie, let cible = settle.follow.chose(choisie) else { return }
                     withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
                         lecteur.scrollTo(cible, anchor: .center)
                     }
+                }
+                .adaptiveOnChange(of: filter) { _, _ in
+                    refollow(reader: lecteur)
                 }
             }
         }
@@ -394,7 +363,7 @@ struct ComposerLookStrip: View {
         let cellule = ComposerLookStripRule.cellSize
         let pas = ComposerLookStripRule.pitch
         let cases = items
-        let choisie = ComposerLookStripRule.chosenIndex(in: cases, look: session.look)
+        let choisie = chosenIndex(in: cases)
         let peintes = ComposerLookStripRule.paintedIndices(visible: visible, count: cases.count,
                                                            cells: budget.thumbnailCells,
                                                            chosen: choisie, recording: recording)
@@ -443,11 +412,34 @@ struct ComposerLookStrip: View {
                 }
             }
             .modifier(ComposerLookStripTargets())
+            names(of: cases, chosen: choisie)
         }
-        .padding(.vertical, ComposerTriggerOutline.outset)
+        .padding(.top, ComposerTriggerOutline.outset)
     }
 
-    /// Une case : son contour, rien d'écrit — seul le choix se nomme, sous la bande.
+    /// **Le nom de chaque case, sous elle, avant tout choix** (#18639) : la choisie en gras et deux points plus grand, rien d'autre.
+    /// Un nom peut mordre sur l'espacement voisin sans décaler les cases.
+    private func names(of cases: [ComposerLookStripItem], chosen: Int?) -> some View {
+        HStack(spacing: ComposerLookStripRule.spacing) {
+            ForEach(Array(cases.enumerated()), id: \.offset) { index, item in
+                Text(ComposerCaptureCopy.itemName(item))
+                    .font(MeeshyFont.relative(ComposerLookStripRule.nameSize(chosen: index == chosen),
+                                              weight: index == chosen ? .bold : .medium))
+                    .foregroundStyle(.white)
+                    .shadow(color: .black.opacity(0.6), radius: 3, y: 1)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                    .frame(width: ComposerLookStripRule.pitch - 2)
+                    .frame(width: ComposerLookStripRule.cellSize.width, height: ComposerLookStripRule.nameHeight)
+            }
+        }
+        .padding(.top, ComposerLookStripRule.cellSize.height + ComposerTriggerOutline.outset)
+        .opacity(recording ? 0 : 1)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    /// Une case : son contour ; son nom s'écrit dessous (`names`).
     /// La choisie porte son cadre HORS du flux (#10309) ; les autres, un filet.
     @ViewBuilder
     private func cell(item: ComposerLookStripItem, chosen: Bool) -> some View {
@@ -461,7 +453,6 @@ struct ComposerLookStrip: View {
             .gesture(chosen ? AnyGesture(chosenGestures.map { _ in () }) : AnyGesture(TapGesture().onEnded {
                 perform(.otherThumbnail, .tap, item: item)
             }))
-            .overlay { if chosen { chosenOverlay } }
             .accessibilityElement(children: .ignore)
         if chosen {
             corps
@@ -538,7 +529,9 @@ struct ComposerLookStrip: View {
     private func perform(_ zone: ComposerCaptureZone, _ geste: ComposerCaptureGestureKind,
                          item: ComposerLookStripItem? = nil) {
         if geste == .longPress { session.selfTimer.cancel() }
-        session.perform(ComposerCaptureGesture.action(zone: zone, gesture: geste, context: context), item: item)
+        let action = ComposerCaptureGesture.action(zone: zone, gesture: geste, context: context)
+        if action == .select, let item { focus = item }
+        session.perform(action, item: item)
     }
 
     /// VoiceOver ne TIENT pas un doigt : une prise qu'il lance part verrouillée,
@@ -564,7 +557,7 @@ struct ComposerLookStrip: View {
     /// et, sans accroche système (iOS 16), se recentre sur sa case.
     private func followScroll(scrolled: CGFloat, width: CGFloat, reader: ScrollViewProxy) {
         let cases = items
-        let choisie = ComposerLookStripRule.chosenIndex(in: cases, look: session.look)
+        let choisie = followedIndex(in: cases)
         beginFollowing(chosen: choisie)
         let vues = ComposerLookStripRule.visibleRange(offset: scrolled - (width - ComposerLookStripRule.cellSize.width) / 2,
                                                       width: width, count: cases.count)
@@ -585,8 +578,9 @@ struct ComposerLookStrip: View {
     }
 
     private func rest(reader: ScrollViewProxy) {
+        defer { settle.base = nil }
         let cases = items
-        let choisie = ComposerLookStripRule.chosenIndex(in: cases, look: session.look)
+        let choisie = followedIndex(in: cases)
         switch settle.follow.settled(chosen: choisie, selects: selects) {
         case .rejoin(let cible):
             return reader.scrollTo(cible, anchor: .center)
@@ -599,8 +593,26 @@ struct ComposerLookStrip: View {
         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.15)) { reader.scrollTo(centre, anchor: .center) }
     }
 
+    /// **La case du centre s'ajoute au look d'AVANT le défilement** (#17267) :
+    /// la liste mêlée traverse d'autres familles pour rejoindre une case, et ce
+    /// qu'elle traverse ne reste pas dans la prise.
     private func choose(_ item: ComposerLookStripItem) {
-        perform(.otherThumbnail, .tap, item: item)
+        guard selects else { return }
+        let base = settle.base ?? session.look
+        settle.base = base
+        focus = item
+        session.look = ComposerLookStripRule.look(of: item, combinedWith: base)
+    }
+
+    /// **Les puces ont trié la bande** : elle rejoint d'elle-même la case qu'elle
+    /// suit — les cases qu'elle traverse alors ne sont pas des choix.
+    private func refollow(reader: ScrollViewProxy) {
+        settle.base = nil
+        guard let suivie = followedIndex(in: items) else { return }
+        settle.follow.begin(chosen: suivie)
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
+            reader.scrollTo(suivie, anchor: .center)
+        }
     }
 }
 
@@ -609,6 +621,8 @@ struct ComposerLookStrip: View {
 final class ComposerLookStripScrollSettle {
     var task: Task<Void, Never>?
     var follow = ComposerLookStripFollow()
+    /// Le look d'avant le défilement en cours ; `nil` au repos.
+    var base: ComposerPhotoLook?
 
     nonisolated deinit {}
 }

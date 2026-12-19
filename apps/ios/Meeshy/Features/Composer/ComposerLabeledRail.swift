@@ -53,6 +53,7 @@ nonisolated enum ComposerLabeledRailLayout {
     private static func entry(_ portal: ComposerPortal) -> ComposerLabeledRailEntry? {
         switch portal {
         case .sticker: return .tool(.sticker)
+        case .addPanel: return .tool(.media)
         case .sound, .soundLibrary: return .tool(.sound)
         case .background: return .tool(.background)
         case .slideDuration: return .more(.slideDuration)
@@ -176,7 +177,7 @@ struct ComposerLabeledRailRow: View {
 
     var body: some View {
         HStack(spacing: MeeshySpacing.sm) {
-            Image(systemName: symbol)
+            Image(meeshySymbol: symbol)
                 .font(.body.weight(.semibold))
                 .frame(width: 22)
                 .accessibilityHidden(true)
@@ -278,7 +279,6 @@ struct ComposerLabeledRail: View {
         let ouverte = entree == openEntry
         return Button {
             action()
-            HapticFeedback.light()
         } label: {
             ComposerLabeledRailRow(symbol: ComposerLabeledRailCopy.symbol(entree),
                                    label: ComposerLabeledRailCopy.title(entree),

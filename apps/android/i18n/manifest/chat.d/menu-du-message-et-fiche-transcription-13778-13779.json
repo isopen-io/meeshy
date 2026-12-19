@@ -90,12 +90,6 @@
         },
         {
           "catalog": "app",
-          "iosKey": "a11y.transcription.in-progress",
-          "androidName": "transcription_fiche_a11y_in_progress",
-          "status": "adopted"
-        },
-        {
-          "catalog": "app",
           "iosKey": "a11y.transcription.in-language",
           "androidName": "transcription_fiche_a11y_in_language",
           "status": "adopted"

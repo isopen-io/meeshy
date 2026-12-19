@@ -31,9 +31,12 @@ public enum class LegalDocumentKind(public val arg: String) {
 public enum class LegalSectionKey {
     // Terms of Service (iOS TermsOfServiceView, in order)
     TOS_ACCEPTANCE,
+    TOS_ACCOUNT_ACCESS,
+    TOS_MINORS,
     TOS_LICENSE,
     TOS_USER_CONDUCT,
     TOS_CONTENT,
+    TOS_THIRD_PARTY_SERVICES,
     TOS_ACCOUNT_TERMINATION,
     TOS_DISCLAIMER,
     TOS_LIABILITY,

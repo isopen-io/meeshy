@@ -10,6 +10,7 @@ import { describe, it, expect, jest, afterEach } from '@jest/globals';
 import { TALKIE_JOIN_WINDOW_MS, TALKIE_MAX_DURATION_MS, TALKIE_SEALED_CODEC } from '@meeshy/shared/types/talkie';
 import { TalkieRelay, TALKIE_WAKING_PROCESS_MAX_BYTES, type TalkieRelayDeps } from '../../../../services/talkie/talkieRelay';
 import type { TalkieVerdict } from '../../../../services/talkie/talkieGate';
+import { findConversationsIn } from '../../../helpers/direct-pair-world';
 
 const FROM = '507f1f77bcf86cd799439011';
 const TO = '507f1f77bcf86cd799439022';
@@ -357,6 +358,75 @@ describe('#17142 — la voix lisible sans socket (extension de notification) et 
   });
 });
 
+describe('#17255 — les derniers fragments, encore en lecture de coupure au relâchement, restent dans la voix gardée', () => {
+  /** La lecture de coupure tenue ouverte : `talkie:end` arrive pendant qu’elle attend, comme sur un vrai réseau. */
+  function heldCutRead() {
+    const pending: Array<() => void> = [];
+    let holding = false;
+    return {
+      cutAt: async () => (holding ? new Promise<number | null>((resolve) => { pending.push(() => resolve(null)); }) : null),
+      hold: () => { holding = true; },
+      release: async () => {
+        holding = false;
+        pending.splice(0).forEach((resolve) => resolve());
+        await new Promise((r) => setImmediate(r));
+      },
+    };
+  }
+
+  it('un fragment encore en vol quand l’émetteur relâche est gardé, et la lecture HTTP le rend', async () => {
+    const held = heldCutRead();
+    const r = relayWith({ cutAt: held.cutAt });
+    const opened = await r.relay.start(SENDER_SOCKET, FROM, { toUserId: TO, codec: 'aac-adts' });
+    if (!opened.success) throw new Error('refus');
+    const id = opened.data.talkieId;
+    held.hold();
+    const first = say(r, id, 0);
+    const last = say(r, id, 1);
+    r.relay.end(SENDER_SOCKET, FROM, { talkieId: id });
+    await held.release();
+    await Promise.all([first, last]);
+
+    const audio = await r.relay.audioFor(id, TO);
+    expect(audio.ok && audio.data.byteLength).toBe(2000);
+    r.relay.dispose();
+  });
+
+  it('une voix dont TOUS les fragments étaient en vol au relâchement envoie quand même son suivi, avec leurs octets', async () => {
+    const held = heldCutRead();
+    const t = relayWith({ cutAt: held.cutAt });
+    const opened = await t.relay.start(SENDER_SOCKET, FROM, { toUserId: TO, codec: 'aac-adts' });
+    if (!opened.success) throw new Error('refus');
+    const id = opened.data.talkieId;
+    held.hold();
+    const chunks = [say(t, id, 0), say(t, id, 1)];
+    t.relay.end(SENDER_SOCKET, FROM, { talkieId: id });
+    await held.release();
+    await Promise.all(chunks);
+
+    expect(t.followUp).toHaveBeenCalledTimes(1);
+    expect(t.followUp).toHaveBeenCalledWith(expect.objectContaining({ talkieId: id, bytes: 2000 }));
+    t.relay.dispose();
+  });
+
+  it('une voix coupée pendant que ses fragments étaient en vol n’en garde aucun', async () => {
+    const held = heldCutRead();
+    const t = relayWith({ cutAt: held.cutAt });
+    const opened = await t.relay.start(SENDER_SOCKET, FROM, { toUserId: TO, codec: 'aac-adts' });
+    if (!opened.success) throw new Error('refus');
+    const id = opened.data.talkieId;
+    held.hold();
+    const chunk = say(t, id, 0);
+    t.relay.cutPair(FROM, TO);
+    await held.release();
+    await chunk;
+
+    expect(t.relay.bufferedBytes).toBe(0);
+    expect(t.followUp).not.toHaveBeenCalled();
+    t.relay.dispose();
+  });
+});
+
 describe('#17141 — le repli informe, et dit où partira la copie vocale', () => {
   it('TALKIE_FALLBACK_VOICE porte la conversation la plus récente avec le destinataire', async () => {
     const fallbackConversation = jest.fn(async (_from: string, _to: string) => 'd'.repeat(24));
@@ -424,23 +494,43 @@ describe('#17142 (audit) — ce qui borne le rattrapage et la copie', () => {
     const { cutTalkiesOnBlock } = await import('../../../../services/talkie/talkieCut');
     const ttls: number[] = [];
     await cutTalkiesOnBlock(
-      { cache: { get: async () => null, set: async (_k: string, _v: string, ttl?: number) => { ttls.push(ttl ?? 0); } } as never, relay: null, now: () => 0 },
+      { cache: { get: async () => null, setStrict: async (_k: string, _v: string, ttl?: number) => { ttls.push(ttl ?? 0); } }, relay: null, now: () => 0 },
       { blockerId: TO, blockedId: FROM, scope: 'user' },
     );
     expect(Math.min(...ttls) * 1000).toBeGreaterThanOrEqual(TALKIE_MAX_DURATION_MS + TALKIE_JOIN_WINDOW_MS);
   });
 
+  /**
+   * #19910 — ce témoin assertait la FORME de la clause (`toHaveBeenCalledWith`
+   * sur un `findFirst` rendant TOUJOURS `null`) : il épinglait entre autres
+   * `NOT: { AND: … }`, donc il passait au vert avec une clause qui n'apparie
+   * RIEN — ce qui était exactement le défaut. Il assert désormais l'EFFET,
+   * contre des documents évalués. Le détail prédicat par prédicat vit dans
+   * `unit/services/talkie/talkie-fallback-admission.test.ts`.
+   */
   it('la copie ne vise qu’un échange privé que le serveur lit : direct ou groupe, jamais chiffré', async () => {
     const { mostRecentSharedConversation } = await import('../../../../services/talkie/talkieFallback');
-    const findFirst = jest.fn(async (_args: unknown) => null);
+    const nominale = (id: string, fields: Record<string, unknown> = {}) => ({
+      id,
+      type: 'direct',
+      isActive: true,
+      isAnnouncementChannel: false,
+      defaultWriteRole: 'everyone',
+      lastMessageAt: new Date('2026-11-10T10:00:00Z'),
+      participants: [],
+      ...fields,
+    });
+    const docs = [
+      nominale('c-communaute', { type: 'group', communityId: '507f1f77bcf86cd799439011', lastMessageAt: new Date('2026-11-20T10:00:00Z') }),
+      nominale('c-chiffree', { encryptionMode: 'e2ee', lastMessageAt: new Date('2026-11-21T10:00:00Z') }),
+      nominale('c-lisible'),
+    ];
     const prisma = {
-      participant: { findMany: async () => [{ conversationId: 'c1' }] },
-      conversation: { findFirst },
+      participant: { findMany: async () => docs.map((d) => ({ conversationId: d.id })) },
+      conversation: findConversationsIn(docs),
     };
-    await mostRecentSharedConversation(prisma as never, FROM, TO);
-    expect(findFirst).toHaveBeenCalledWith(expect.objectContaining({
-      where: expect.objectContaining({ type: { in: ['direct', 'group'] }, NOT: expect.objectContaining({ AND: expect.any(Array) }) }),
-    }));
+
+    expect(await mostRecentSharedConversation(prisma as never, FROM, TO)).toBe('c-lisible');
   });
 });
 

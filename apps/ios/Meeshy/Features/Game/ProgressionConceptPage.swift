@@ -8,15 +8,19 @@ import MeeshyUI
 ///  1. la tête — l'emblème en grand, la valeur, une ligne, la jauge vers l'étape suivante ; ou TA LUMIÈRE (la tête des
 ///     Étincelles, #11180) ; ou, quand le concept a sa PIÈCE de jeu (anneau du niveau, l'Héritage et sa frappe,
 ///     détail de la joute, Élans), cette pièce À SA PLACE — jamais les deux (amendement n° 4) ;
-///  2. « C'est quoi ? » — ce que c'est (`what`), puis les deux phrases de la carte, à quoi ça sert (`why`) et comment
-///     ça marche (`how`) ;
-///  3. « Où j'en suis » — ce que la tête ne dit pas déjà, et rien d'autre : un fait ne paraît qu'une fois par écran
+///  2. « Où j'en suis » — ce que la tête ne dit pas déjà, et rien d'autre : un fait ne paraît qu'une fois par écran
 ///     (`ProgressionConceptFiche`, #11180) ; la section disparaît quand elle n'a rien à ajouter ;
-///  4. « Comment en gagner » — les deux conseils qui développent la carte (`tip1`, `tip2`) ; puis « Comment m'en
-///     servir » — l'usage du concept, en clair (`use`, #10540) ;
-///  5. « À toi de jouer » — les GESTES du concept (frapper, ouvrir le coffre, changer une mission, protéger ou
+///  3. « À toi de jouer » — les GESTES du concept (frapper, ouvrir le coffre, changer une mission, protéger ou
 ///     rallumer la Flamme…) : ils vivent ICI, plus sur la première page ;
+///  4. « C'est quoi ? » — ce que c'est (`what`) et à quoi ça sert (`why`), lus au repos ; comment ça marche (`how`)
+///     passe derrière le (i) « Comment ça marche ? » du pourquoi, et n'existe pas quand `what` le dit déjà ; la ligne
+///     « Comment ça marche » ouvre le carnet à l'entrée du concept (#18424) ;
+///  5. « Comment en gagner » — les deux conseils qui développent la carte (`tip1`, `tip2`) ; puis « Comment m'en
+///     servir » — l'usage du concept, en clair (`use`, #10540) ;
 ///  6. « Aller plus loin » — les sous-pages (classement de la ligue, parcours de saison, règles…).
+///
+/// L'INSTANT D'ABORD (#18424, miroir de la fiche web #18423) : les trois premières sections disent où l'on en est et
+/// ce qu'on peut faire maintenant ; l'explication vient ensuite.
 ///
 /// Les vues du jeu ne sont pas réécrites : elles se RANGENT dans la fiche de leur concept, pilotées par le même
 /// `ProgressionViewModel` (retour instantané, restauration sur échec, clé d'idempotence).
@@ -59,7 +63,7 @@ struct ProgressionConceptPage: View {
                     guard ready, !focused, let section else { return }
                     focused = true
                     Task { @MainActor in
-                        try? await Task.sleep(nanoseconds: 300_000_000)
+                        guard await cancellableSleep(for: .milliseconds(300)) else { return }
                         withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.35)) {
                             proxy.scrollTo(section, anchor: GameRulesPage.focusAnchor)
                         }
@@ -93,7 +97,8 @@ struct ProgressionConceptPage: View {
                         isDark: colorScheme == .dark,
                         onOpenLink: { open($0) },
                         onReveal: { reveal = $0 },
-                        onOpenConcept: { router.push(.progressionConcept($0)) }
+                        onOpenConcept: { router.push(.progressionConcept($0)) },
+                        onOpenRules: { router.push(GameNavigationMap.rulesEntry(of: $0)) }
                     )
                 } else if viewModel.showsSkeleton {
                     ProgressionSkeleton()
@@ -137,9 +142,13 @@ struct ProgressionConceptContent: View {
     let onReveal: (ProgressionRevealRequest) -> Void
     /// Ouvre la fiche d'un autre concept (la fiche des Étincelles mène à l'Héritage, où vivent le prix et le manque).
     var onOpenConcept: (ProgressionConcept) -> Void = { _ in }
+    /// « Comment ça marche » : le carnet ouvert à l'entrée du concept (#18424).
+    var onOpenRules: (ProgressionConcept) -> Void = { _ in }
 
     /// « Jeu masqué » (#9481) : la fiche se lit alors comme devant un serveur sans jeu.
     @ObservedObject private var prefs = GameDevicePrefsStore.current()
+    /// Le (i) ouvert de la fiche — détail chiffré, « Comment ça marche ? », cas particuliers : un seul à la fois.
+    @State private var openNoteID: String?
 
     private var theme: ThemeManager { ThemeManager.shared }
     private var game: GameBlock? { prefs.prefs.hidden ? nil : viewModel.game }
@@ -166,11 +175,6 @@ struct ProgressionConceptContent: View {
             ForEach(offers) { offer in
                 GamePhotoOfferView(moment: offer, onStart: { photos.start($0) }, onLater: { photos.later($0) })
             }
-            section(ConceptText.ficheWhat) {
-                sentence(ConceptText.what(concept))
-                sentence(ConceptText.why(concept), strong: true)
-                sentence(ConceptText.how(concept))
-            }
             if fiche.hasWhere {
                 section(ConceptText.ficheWhere) {
                     if let state = fiche.state {
@@ -183,12 +187,32 @@ struct ProgressionConceptContent: View {
                     }
                 }
             }
+            // L'instant d'abord (#18424, miroir de la fiche web #18423) : la tête, « Où j'en suis », les gestes ; puis
+            // l'explication, qui mène au carnet ouvert à l'entrée du concept.
+            if ProgressionConceptGestures.exist(for: concept, progress: progress, game: game), !hasPiece {
+                VStack(alignment: .leading, spacing: MeeshySpacing.xl) {
+                    ProgressionConceptSectionTitle(text: ConceptText.sectionAct)
+                    gestures
+                }
+                .id(ProgressionConceptSection.act)
+            }
+            section(ConceptText.ficheWhat) {
+                MeeshyInfoNoted(note: ConceptText.whatNote(concept), openNoteID: $openNoteID, tint: theme.textMuted) {
+                    sentence(ConceptText.what(concept))
+                }
+                MeeshyInfoNoted(note: ConceptText.howNote(concept), openNoteID: $openNoteID, tint: theme.textMuted) {
+                    sentence(ConceptText.why(concept), strong: true)
+                }
+                GameRulesDoor(identifier: "progression.concept.rules", action: { onOpenRules(concept) })
+            }
             section(ConceptText.ficheEarn) {
                 sentence(ConceptText.tip1(concept))
-                sentence(ConceptText.tip2(concept))
+                if let tip = ConceptText.tip2(concept) { sentence(tip) }
             }
             section(ConceptText.ficheUse) {
-                sentence(ConceptText.use(concept))
+                MeeshyInfoNoted(note: ConceptText.useNote(concept), openNoteID: $openNoteID, tint: theme.textMuted) {
+                    sentence(ConceptText.use(concept))
+                }
             }
             // Le prix et le manque de la prochaine Meesh vivent à l'Héritage : la fiche des Étincelles y MÈNE (#11180).
             if case .sparks = fiche.head {
@@ -196,13 +220,6 @@ struct ProgressionConceptContent: View {
                     title: GameFicheCopy.toHeritage, symbol: "chevron.forward.circle",
                     identifier: "progression.concept.link.heritage", action: { onOpenConcept(.meesh) }
                 )
-            }
-            if ProgressionConceptGestures.exist(for: concept, progress: progress, game: game), !hasPiece {
-                VStack(alignment: .leading, spacing: MeeshySpacing.xl) {
-                    ProgressionConceptSectionTitle(text: ConceptText.sectionAct)
-                    gestures
-                }
-                .id(ProgressionConceptSection.act)
             }
             let links = ProgressionConceptModel.links(concept).filter { game != nil || !$0.needsGame }
             if !links.isEmpty {
@@ -454,9 +471,13 @@ struct ProgressionConceptGestures: View {
                 }
                 GameFlamePanelView(
                     game: game, online: viewModel.isOnline, buyingFreeze: viewModel.pending.freeze,
-                    relighting: viewModel.pending.relight, errors: viewModel.gameErrors,
+                    relighting: viewModel.pending.relight, pausing: viewModel.pending.pause, errors: viewModel.gameErrors,
                     onBuyFreeze: { Task { await viewModel.buyFreeze() } },
-                    onRelight: { Task { await viewModel.relight() } }
+                    onRelight: { Task { await viewModel.relight() } },
+                    onPause: { days in Task { await viewModel.pauseFlame(days: days) } },
+                    choosingGoal: viewModel.pending.goal,
+                    onChooseGoal: { target in Task { await viewModel.chooseFlameGoal(target: target) } },
+                    onCloseGoalSign: { target in viewModel.closeFlameGoalSign(target: target) }
                 )
             } else {
                 ProgressionFlammeHero(progress: progress, isDark: isDark)
@@ -468,7 +489,8 @@ struct ProgressionConceptGestures: View {
                     chestOpening: viewModel.pending.chest, errors: viewModel.gameErrors,
                     onReroll: { id in Task { await viewModel.reroll(missionId: id) } },
                     onClaim: { Task { await viewModel.claimChest() } },
-                    onPhotoMission: onPhotoMission
+                    onPhotoMission: onPhotoMission,
+                    personalOutsideAt: viewModel.personalOutsideAt
                 )
             }
         case .league:

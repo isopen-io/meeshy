@@ -1,6 +1,7 @@
 import type { ConnectionQualityLevel } from '@meeshy/shared/types/video-call';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 
+import type { DataProfile } from './call-data-profile';
 import type { CallCaption, CaptionsMode, TranscriptionState } from './call-captions';
 import type { CallFeedbackPrompt } from './call-feedback';
 import type { CallJournalNote } from './call-journal-notes';
@@ -58,6 +59,9 @@ export type CallQuality = {
   readonly audioKbps: number;
   readonly videoKbps: number;
   readonly survival: SurvivalStage;
+  /** Le profil de données que la boucle a retenu (`degraded` compris) et le débit Opus qu'elle a posé (#24467) ; absents avant le premier relevé. */
+  readonly profile?: DataProfile;
+  readonly audioBitrate?: number;
 };
 
 /** `full` : l'écran d'appel ; `pill` : la pastille du haut ; `bubble` : la bulle déplaçable (`CallBubbleView.swift`). */
@@ -81,6 +85,8 @@ export type ActiveCall = {
   /** Le nom de qui m'invite dans un appel DÉJÀ en cours (#8433) : l'écran entrant le dit. */
   readonly invitedBy: string | null;
   readonly phase: CallPhase;
+  /** Appelant : six secondes se sont écoulées sans que l'autre appareil se manifeste (#24240) ; absent avant. */
+  readonly waitedLong?: boolean;
   readonly connectedAt: number | null;
   readonly endedDurationSec: number | null;
   readonly micMuted: boolean;
@@ -91,6 +97,8 @@ export type ActiveCall = {
   readonly members: Readonly<Record<string, CallMember>>;
   readonly display: CallDisplay;
   readonly localStream: MediaStream | null;
+  /** Pendant MON partage : ma caméra, aperçu local seulement — jamais émise (S2.8). */
+  readonly cameraPreview?: MediaStream | null;
   readonly remoteStreams: Readonly<Record<string, MediaStream>>;
   /** Le journal des sous-titres de l'appel (#8048), les deux sens, borné. */
   readonly captions: readonly CallCaption[];
@@ -143,6 +151,42 @@ export function isCallLive(call: ActiveCall | null): boolean {
 /** L'appel en cours DANS cette conversation — ce qui change le bouton du fil en « Revenir à l'appel ». */
 export function liveCallIn(state: CallStoreState, conversationId: string): ActiveCall | null {
   return isCallLive(state.call) && state.call?.conversationId === conversationId ? state.call : null;
+}
+
+/** Ce qui rattache un appel à une autre conversation (`call:conversation-changed`, #19650). */
+export type CallConversationSwitch = { readonly callId: string; readonly conversationId: string; readonly title: string | null };
+
+const presentNames = (call: ActiveCall): string | null => {
+  const names = Object.values(call.members).map((member) => member.name.trim()).filter((name) => name !== '');
+  return names.length === 0 ? null : names.join(', ');
+};
+
+/**
+ * L'APPEL CHANGE DE LIEU, PAS DE MÉDIA (#19650) — un tête-à-tête qui invite est
+ * rattaché au groupe des présents : l'appel devient de groupe et porte le titre
+ * du groupe, ou les noms des présents s'il n'en a pas. Un autre appel : rien.
+ */
+export function rebranchCall(call: ActiveCall, change: CallConversationSwitch): ActiveCall {
+  if (call.callId !== change.callId) return call;
+  return { ...call, conversationId: change.conversationId, isGroup: true, peerKey: null, title: change.title ?? presentNames(call) ?? call.title };
+}
+
+/**
+ * Ce que la session rendue par `call:join` apprend à l'appel : son admin, et
+ * son lieu. Rejoint depuis le tête-à-tête d'origine, la passerelle sert l'appel
+ * du groupe (#19650) : la conversation servie, si elle diffère, est ce groupe.
+ */
+export function adoptJoinedSession(call: ActiveCall, session: { readonly initiatorId: string | null; readonly conversationId: string | null }): ActiveCall {
+  const { callId } = call;
+  const served = session.conversationId;
+  const placed = callId !== null && served !== null && call.conversationId !== '' && served !== call.conversationId ? rebranchCall(call, { callId, conversationId: served, title: null }) : call;
+  return session.initiatorId === null ? placed : { ...placed, initiatorId: session.initiatorId };
+}
+
+export function switchCallConversation(state: CallStoreState, change: CallConversationSwitch): CallStoreState {
+  if (state.call === null) return state;
+  const call = rebranchCall(state.call, change);
+  return call === state.call ? state : { ...state, call };
 }
 
 /** `formattedDuration` d'iOS : `M:SS`, `H:MM:SS` passé une heure. */

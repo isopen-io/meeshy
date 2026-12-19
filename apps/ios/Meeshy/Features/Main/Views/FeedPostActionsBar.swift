@@ -11,6 +11,7 @@ import MeeshyUI
 /// rendues (jamais sur les fermetures, que la carte ignore déjà), plus
 /// `isDark` pour qu'un changement de thème repeigne la rangée.
 struct FeedPostActionsBar: View, Equatable {
+    @State private var delayed = DelayedActions()
     let postId: String
     let accentColor: String
     let isDark: Bool
@@ -35,8 +36,12 @@ struct FeedPostActionsBar: View, Equatable {
     let sendSubject: ShareSubject
     let onImager: (() -> Void)?
     let onImagerQuick: (() -> Void)?
+    /// « Enregistrer » dans la vue d'envoi (#21306) : le média du post, s'il en a un.
+    let onSaveMedia: (() -> Void)?
     private let offersImager: Bool
     private let offersImagerQuick: Bool
+    /// Lu par `==`, non isolé : la fermeture, isolée sur le MainActor, n'y est pas lisible.
+    private let offersSaveMedia: Bool
 
     // Lecture directe sans @ObservedObject — même règle que la carte hôte.
     private var theme: ThemeManager { ThemeManager.shared }
@@ -68,7 +73,8 @@ struct FeedPostActionsBar: View, Equatable {
         onBookmark: ((String) -> Void)?,
         sendSubject: ShareSubject,
         onImager: (() -> Void)? = nil,
-        onImagerQuick: (() -> Void)? = nil
+        onImagerQuick: (() -> Void)? = nil,
+        onSaveMedia: (() -> Void)? = nil
     ) {
         self.postId = postId
         self.accentColor = accentColor
@@ -94,8 +100,10 @@ struct FeedPostActionsBar: View, Equatable {
         self.sendSubject = sendSubject
         self.onImager = onImager
         self.onImagerQuick = onImagerQuick
+        self.onSaveMedia = onSaveMedia
         self.offersImager = onImager != nil
         self.offersImagerQuick = onImagerQuick != nil
+        self.offersSaveMedia = onSaveMedia != nil
     }
 
     nonisolated static func == (lhs: FeedPostActionsBar, rhs: FeedPostActionsBar) -> Bool {
@@ -117,6 +125,7 @@ struct FeedPostActionsBar: View, Equatable {
             && lhs.isShareInFlight == rhs.isShareInFlight
             && lhs.offersImager == rhs.offersImager
             && lhs.offersImagerQuick == rhs.offersImagerQuick
+            && lhs.offersSaveMedia == rhs.offersSaveMedia
     }
 
     var body: some View {
@@ -126,11 +135,10 @@ struct FeedPostActionsBar: View, Equatable {
                 withAnimation(.spring(response: 0.25, dampingFraction: 0.5)) {
                     likeAnimating = true
                 }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                delayed.run(after: .milliseconds(300)) {
                     likeAnimating = false
                 }
                 onLike?(postId)
-                HapticFeedback.light()
             } label: {
                 HStack(spacing: MeeshySpacing.xsPlus) {
                     ZStack {
@@ -145,7 +153,7 @@ struct FeedPostActionsBar: View, Equatable {
                         let heartColor: Color = isLikedByMe ? MeeshyColors.error : (likeCount > 0 ? Color(hex: accentColor) : theme.textSecondary)
                         Image(systemName: isLikedByMe || likeCount > 0 ? "heart.fill" : "heart")
                             .font(MeeshyFont.relative(MeeshyIconSize.lg))
-                            .foregroundColor(heartColor)
+                            .foregroundStyle(heartColor)
                             .scaleEffect(likeAnimating ? 1.3 : (isLikedByMe ? 1.1 : 1.0))
                             .rotationEffect(.degrees(likeAnimating ? -15 : 0))
                             .opacity(isHeartInFlight ? 0.5 : 1.0)
@@ -153,7 +161,7 @@ struct FeedPostActionsBar: View, Equatable {
                         if isLikedByMe {
                             Image(systemName: "heart")
                                 .font(MeeshyFont.relative(MeeshyIconSize.lg))
-                                .foregroundColor(Color(hex: accentColor))
+                                .foregroundStyle(Color(hex: accentColor))
                                 .scaleEffect(likeAnimating ? 1.3 : 1.1)
                                 .rotationEffect(.degrees(likeAnimating ? -15 : 0))
                         }
@@ -178,7 +186,6 @@ struct FeedPostActionsBar: View, Equatable {
             // Comment
             Button {
                 onOpenCommentsTap()
-                HapticFeedback.light()
             } label: {
                 HStack(spacing: MeeshySpacing.xsPlus) {
                     Image(systemName: "bubble.right")
@@ -208,7 +215,6 @@ struct FeedPostActionsBar: View, Equatable {
             // Bookmark
             Button {
                 onBookmark?(postId)
-                HapticFeedback.light()
             } label: {
                 HStack(spacing: MeeshySpacing.xsPlus) {
                     ZStack {
@@ -219,7 +225,7 @@ struct FeedPostActionsBar: View, Equatable {
                         if isBookmarked {
                             Image(systemName: "bookmark")
                                 .font(MeeshyFont.relative(17))
-                                .foregroundColor(Color(hex: accentColor))
+                                .foregroundStyle(Color(hex: accentColor))
                         }
                     }
                     let count = bookmarkCount
@@ -246,7 +252,6 @@ struct FeedPostActionsBar: View, Equatable {
             // Envoyer dans Meeshy (#14310) — « Partager » hors Meeshy vit dans ⋯.
             Button {
                 sent = SharedContentWrapper(subject: sendSubject)
-                HapticFeedback.light()
             } label: {
                 HStack(spacing: MeeshySpacing.xsPlus) {
                     ZStack {
@@ -288,7 +293,7 @@ struct FeedPostActionsBar: View, Equatable {
             // — un bouton sans lecteur à piloter serait décoratif.
         }
         .padding(.top, MeeshySpacing.xs)
-        .modifier(MeeshySendSheet(sent: $sent))
+        .modifier(MeeshySendSheet(sent: $sent, onSave: onSaveMedia))
     }
 
     @ViewBuilder
@@ -307,7 +312,6 @@ struct FeedPostActionsBar: View, Equatable {
     private var repostButton: some View {
         Button {
             showRepostOptions = true
-            HapticFeedback.light()
         } label: {
             HStack(spacing: MeeshySpacing.xsPlus) {
                 // Les flèches nues dans les deux états, comme le réel : la famille `.circle` du repost n'existe pas

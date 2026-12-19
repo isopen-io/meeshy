@@ -55,40 +55,56 @@ public struct CommunitySettingsScreen<ViewModel: CommunitySettingsModeling>: Vie
                 }
             }
         }
-        .alert(String(localized: "community.settings.error.title", defaultValue: "Erreur", bundle: .module), isPresented: $viewModel.showError) {
+        .alert(Text(viewModel.errorMessage ?? String(localized: "community.settings.error.default", defaultValue: "Une erreur s'est produite", bundle: .module)), isPresented: $viewModel.showError) {
             Button(String(localized: "common.ok", defaultValue: "OK", bundle: .module)) {}
-        } message: {
-            Text(viewModel.errorMessage ?? String(localized: "community.settings.error.default", defaultValue: "Une erreur s'est produite", bundle: .module))
         }
         .alert(String(localized: "community.settings.delete.confirm.title", defaultValue: "Supprimer la communauté", bundle: .module), isPresented: $viewModel.showDeleteConfirm) {
             Button(String(localized: "community.settings.delete.button", defaultValue: "Supprimer", bundle: .module), role: .destructive) {
                 Task {
-                    await viewModel.deleteCommunity()
+                    guard await viewModel.deleteCommunity() else { return }
                     onDeleted?()
                     dismiss()
                 }
             }
             Button(String(localized: "common.cancel", defaultValue: "Annuler", bundle: .module), role: .cancel) {}
         } message: {
-            Text(String(localized: "community.settings.delete.confirm.message", defaultValue: "Cette action est irréversible. Tous les membres, canaux et messages seront supprimés définitivement.", bundle: .module))
+            Text(String(localized: "community.settings.delete.confirm.message", defaultValue: "Cette action est irréversible. La communauté et la liste de ses membres seront supprimées définitivement ; ses conversations restent, hors de la communauté.", bundle: .module))
+        }
+        .alert(String(localized: "community.settings.privacy.confirm.title", defaultValue: "Rendre la communauté privée ?", bundle: .module), isPresented: $viewModel.showPrivacyConfirm) {
+            Button(String(localized: "community.settings.privacy.confirm.button", defaultValue: "Rendre privée", bundle: .module), role: .destructive) {
+                commitSave()
+            }
+            Button(String(localized: "common.cancel", defaultValue: "Annuler", bundle: .module), role: .cancel) {}
+        } message: {
+            Text(String(localized: "community.settings.privacy.confirm.message", defaultValue: "Anciens membres et comptes bloqués quitteront ses conversations, sans retour.", bundle: .module))
         }
         .alert(String(localized: "community.settings.leave.confirm.title", defaultValue: "Quitter la communauté", bundle: .module), isPresented: $viewModel.showLeaveConfirm) {
             Button(String(localized: "community.settings.leave.button", defaultValue: "Quitter", bundle: .module), role: .destructive) {
                 Task {
-                    await viewModel.leaveCommunity()
+                    guard await viewModel.leaveCommunity() else { return }
                     onLeft?()
                     dismiss()
                 }
             }
             Button(String(localized: "common.cancel", defaultValue: "Annuler", bundle: .module), role: .cancel) {}
         } message: {
-            Text(String(localized: "community.settings.leave.confirm.message", defaultValue: "Vous n'aurez plus accès aux canaux et messages de cette communauté.", bundle: .module))
+            Text(CommunityLeaveCopy.settingsMessage(keepsConversations: viewModel.leavingKeepsConversations))
         }
-        .entityImagePickerFlow(pickerItem: $avatarItem, context: .avatar, maxSizeKB: 500) { data in
+        .entityImagePickerFlow(pickerItem: $avatarItem, format: .avatar, maxSizeKB: 500) { data in
             Task { await viewModel.uploadCompressedAvatar(data) }
         }
-        .entityImagePickerFlow(pickerItem: $bannerItem, context: .banner, maxSizeKB: 800) { data in
+        .entityImagePickerFlow(pickerItem: $bannerItem, format: .banner, maxSizeKB: 800) { data in
             Task { await viewModel.uploadCompressedBanner(data) }
+        }
+    }
+
+    private func commitSave() {
+        Task {
+            let updated = await viewModel.save()
+            if let updated {
+                onUpdated?(updated)
+                dismiss()
+            }
         }
     }
 
@@ -100,23 +116,21 @@ public struct CommunitySettingsScreen<ViewModel: CommunitySettingsModeling>: Vie
                 if let onCancel { onCancel() } else { dismiss() }
             }
                 .font(.system(size: 16, design: .rounded))
-                .foregroundColor(theme.textSecondary)
+                .foregroundStyle(theme.textSecondary)
 
             Spacer()
 
             Text(String(localized: "community.settings.title", defaultValue: "Réglages", bundle: .module))
                 .font(MeeshyFont.relative(16, weight: .semibold, design: .rounded))
-                .foregroundColor(theme.textPrimary)
+                .foregroundStyle(theme.textPrimary)
 
             Spacer()
 
             Button {
-                Task {
-                    let updated = await viewModel.save()
-                    if let updated {
-                        onUpdated?(updated)
-                        dismiss()
-                    }
+                if viewModel.needsPrivacyConfirmation {
+                    viewModel.showPrivacyConfirm = true
+                } else {
+                    commitSave()
                 }
             } label: {
                 if viewModel.isSaving {
@@ -126,7 +140,7 @@ public struct CommunitySettingsScreen<ViewModel: CommunitySettingsModeling>: Vie
                 } else {
                     Text(String(localized: "common.save", defaultValue: "Enregistrer", bundle: .module))
                         .font(MeeshyFont.relative(16, weight: .semibold, design: .rounded))
-                        .foregroundColor(viewModel.hasChanges ? MeeshyColors.indigo500 : theme.textMuted)
+                        .foregroundStyle(viewModel.hasChanges ? MeeshyColors.indigo500 : theme.textMuted)
                 }
             }
             .disabled(!viewModel.hasChanges || viewModel.isSaving)
@@ -158,8 +172,8 @@ public struct CommunitySettingsScreen<ViewModel: CommunitySettingsModeling>: Vie
                 avatarBlock(pencilColor: avatarPencilColor, pencilBackground: avatarPencilBackground)
 
                 Text(viewModel.name)
-                    .font(.system(size: 18, weight: .bold, design: .rounded))
-                    .foregroundColor(theme.textPrimary)
+                    .meeshyScaledFont(18, weight: .bold, design: .rounded)
+                    .foregroundStyle(theme.textPrimary)
                     .padding(.top, 8)
             }
 
@@ -172,13 +186,13 @@ public struct CommunitySettingsScreen<ViewModel: CommunitySettingsModeling>: Vie
     private func bannerBlock(editLabel: String) -> some View {
         ZStack(alignment: .bottomTrailing) {
             communityBannerView
-                .frame(height: 120)
+                .entityBanner(.card)
                 .clipShape(RoundedRectangle(cornerRadius: 16))
 
             PhotosPicker(selection: $bannerItem, matching: .images) {
                 Label(editLabel, systemImage: "photo.fill")
                     .font(MeeshyFont.relative(11, weight: .semibold, design: .rounded))
-                    .foregroundColor(.white)
+                    .foregroundStyle(.white)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 6)
                     .background(Capsule().fill(Color.black.opacity(0.5)))
@@ -189,17 +203,21 @@ public struct CommunitySettingsScreen<ViewModel: CommunitySettingsModeling>: Vie
             if viewModel.isUploadingBanner {
                 RoundedRectangle(cornerRadius: 16)
                     .fill(Color.black.opacity(0.4))
-                    .frame(height: 120)
+                    .entityBanner(.card)
                     .overlay(ProgressView().tint(.white))
             }
         }
     }
 
+    /// L'avatar posé à cheval sur la bannière, et de combien il y mord : la moitié de son empreinte, dite par la loi.
+    private var avatarContext: AvatarContext { .profileSheet }
+    private var avatarOverlap: CGFloat { EntityBannerLayout.avatarOverlap(footprint: avatarContext.size) }
+
     private func avatarBlock(pencilColor: Color, pencilBackground: Color) -> some View {
         ZStack(alignment: .bottomTrailing) {
             MeeshyAvatar(
                 name: viewModel.name,
-                context: .profileSheet,
+                context: avatarContext,
                 kind: .entity,
                 accentColor: viewModel.localColor,
                 avatarURL: viewModel.avatarUrl.isEmpty ? nil : viewModel.avatarUrl
@@ -212,7 +230,7 @@ public struct CommunitySettingsScreen<ViewModel: CommunitySettingsModeling>: Vie
             PhotosPicker(selection: $avatarItem, matching: .images) {
                 Image(systemName: "pencil.circle.fill")
                     .font(.system(size: 28))
-                    .foregroundColor(pencilColor)
+                    .foregroundStyle(pencilColor)
                     .background(Circle().fill(pencilBackground))
             }
             .disabled(viewModel.isUploadingAvatar)
@@ -225,15 +243,15 @@ public struct CommunitySettingsScreen<ViewModel: CommunitySettingsModeling>: Vie
                     .overlay(ProgressView().tint(.white))
             }
         }
-        .offset(y: -40)
-        .padding(.bottom, -40)
+        .offset(y: -avatarOverlap)
+        .padding(.bottom, -avatarOverlap)
     }
 
     private var colorPickerCard: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(String(localized: "community.settings.color", defaultValue: "Couleur", bundle: .module))
                 .font(MeeshyFont.relative(12, weight: .semibold, design: .rounded))
-                .foregroundColor(theme.textSecondary)
+                .foregroundStyle(theme.textSecondary)
 
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 6), spacing: 10) {
                 ForEach(Array(presetColors.enumerated()), id: \.element) { index, hex in
@@ -250,7 +268,7 @@ public struct CommunitySettingsScreen<ViewModel: CommunitySettingsModeling>: Vie
         settingsField(label: "Emoji") {
             TextField("🏘️", text: $viewModel.localEmoji)
                 .font(.system(size: 22))
-                .foregroundColor(theme.textPrimary)
+                .foregroundStyle(theme.textPrimary)
                 .adaptiveOnChange(of: viewModel.localEmoji) { _, newValue in
                     let trimmed = String(newValue.unicodeScalars.prefix(2))
                     if trimmed != newValue { viewModel.localEmoji = trimmed }
@@ -291,8 +309,8 @@ public struct CommunitySettingsScreen<ViewModel: CommunitySettingsModeling>: Vie
                 .overlay {
                     if isSelected {
                         Image(systemName: "checkmark")
-                            .font(.system(size: 14, weight: .bold))
-                            .foregroundColor(.white)
+                            .meeshyScaledFont(14, weight: .bold)
+                            .foregroundStyle(.white)
                     }
                 }
                 .overlay {
@@ -321,13 +339,13 @@ public struct CommunitySettingsScreen<ViewModel: CommunitySettingsModeling>: Vie
                 settingsField(label: String(localized: "community.settings.field.name", defaultValue: "Nom", bundle: .module)) {
                     TextField(String(localized: "community.settings.field.name.placeholder", defaultValue: "Nom de la communauté", bundle: .module), text: $viewModel.name)
                         .font(MeeshyFont.relative(16, design: .rounded))
-                        .foregroundColor(theme.textPrimary)
+                        .foregroundStyle(theme.textPrimary)
                 }
 
                 settingsField(label: String(localized: "community.settings.field.description", defaultValue: "Description", bundle: .module)) {
                     TextField(String(localized: "community.settings.field.description", defaultValue: "Description", bundle: .module), text: $viewModel.descriptionText, axis: .vertical)
                         .font(MeeshyFont.relative(16, design: .rounded))
-                        .foregroundColor(theme.textPrimary)
+                        .foregroundStyle(theme.textPrimary)
                         .lineLimit(3...6)
                 }
             }
@@ -344,10 +362,10 @@ public struct CommunitySettingsScreen<ViewModel: CommunitySettingsModeling>: Vie
                 VStack(alignment: .leading, spacing: 2) {
                     Text(String(localized: "community.settings.privacy.title", defaultValue: "Communauté privée", bundle: .module))
                         .font(MeeshyFont.relative(15, weight: .semibold, design: .rounded))
-                        .foregroundColor(theme.textPrimary)
+                        .foregroundStyle(theme.textPrimary)
                     Text(viewModel.isPrivate ? String(localized: "community.settings.privacy.byInvitation", defaultValue: "Sur invitation", bundle: .module) : String(localized: "community.settings.privacy.openToAll", defaultValue: "Ouverte à tous", bundle: .module))
                         .font(MeeshyFont.relative(12))
-                        .foregroundColor(theme.textSecondary)
+                        .foregroundStyle(theme.textSecondary)
                 }
                 Spacer()
                 Toggle("", isOn: $viewModel.isPrivate)
@@ -375,7 +393,7 @@ public struct CommunitySettingsScreen<ViewModel: CommunitySettingsModeling>: Vie
                         Text(String(localized: "community.settings.delete.label", defaultValue: "Supprimer la communauté", bundle: .module))
                     }
                     .font(.system(size: 15, weight: .semibold, design: .rounded))
-                    .foregroundColor(.red)
+                    .foregroundStyle(.red)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 14)
                     .background(Color.red.opacity(0.1))
@@ -390,7 +408,7 @@ public struct CommunitySettingsScreen<ViewModel: CommunitySettingsModeling>: Vie
                         Text(String(localized: "community.settings.leave.label", defaultValue: "Quitter la communauté", bundle: .module))
                     }
                     .font(.system(size: 15, weight: .semibold, design: .rounded))
-                    .foregroundColor(.orange)
+                    .foregroundStyle(.orange)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 14)
                     .background(Color.orange.opacity(0.1))
@@ -405,7 +423,7 @@ public struct CommunitySettingsScreen<ViewModel: CommunitySettingsModeling>: Vie
     private func sectionHeader(_ title: String) -> some View {
         Text(title)
             .font(MeeshyFont.relative(13, weight: .bold, design: .rounded))
-            .foregroundColor(theme.textMuted)
+            .foregroundStyle(theme.textMuted)
             .textCase(.uppercase)
             .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -414,7 +432,7 @@ public struct CommunitySettingsScreen<ViewModel: CommunitySettingsModeling>: Vie
         VStack(alignment: .leading, spacing: 4) {
             Text(label)
                 .font(MeeshyFont.relative(12, weight: .semibold, design: .rounded))
-                .foregroundColor(theme.textSecondary)
+                .foregroundStyle(theme.textSecondary)
             content()
                 .textFieldStyle(.plain)
                 .padding(12)

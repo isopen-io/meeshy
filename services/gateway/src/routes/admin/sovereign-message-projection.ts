@@ -75,7 +75,9 @@
  * exporté par `messages-list-reader-state.ts`) — et il devra venir avec son lecteur.
  */
 import { Prisma } from '@meeshy/shared/prisma/client';
+import { withoutCallSummaryParticipants } from '@meeshy/shared/utils/call-summary';
 import { MESSAGE_ATTACHMENT_ORDER } from '../../services/attachments/attachmentIncludes';
+import { servedAttachmentTranslations } from '../../services/attachments/servedAttachmentTranslations';
 import {
   transformTranslationsToArray,
   type MessageTranslationJSON,
@@ -177,6 +179,9 @@ export const sovereignAttachmentSelect = {
   isAnonymous: true,
   capturedInApp: true,
   lensSlug: true,
+  origin: true,
+  audioKind: true,
+  voicemailCallId: true,
   createdAt: true,
   transcription: true,
   translations: true,
@@ -217,6 +222,7 @@ export const sovereignMessageSelect = Prisma.validator<Prisma.MessageSelect>()({
   originalLanguage: true,
   messageType: true,
   messageSource: true,
+  origin: true,
   metadata: true,
   isEdited: true,
   editedAt: true,
@@ -375,7 +381,8 @@ function servedReplyTo(replyTo: SovereignReplyToRow, hostConversationId: string)
     isEncrypted: replyTo.isEncrypted,
     encryptionMode: replyTo.encryptionMode,
     translations: servedTranslations(replyTo.id, replyTo.translations, protege),
-    metadata: protege ? undefined : replyTo.metadata,
+    // #18242 — la citation ne nomme pas les participants d'un résumé d'appel.
+    metadata: protege ? undefined : withoutCallSummaryParticipants(replyTo.metadata),
   };
 }
 
@@ -420,6 +427,10 @@ export function servedAttachment(piece: SovereignAttachmentRow, messageProtege: 
     // La lens qui a produit le média (#11327) : provenance, en clair même en
     // E2EE (#11251) — elle ne restitue rien du contenu.
     lensSlug: piece.lensSlug ?? null,
+    // #21177, #21184 — provenance et nature, en clair comme `lensSlug`.
+    origin: piece.origin ?? null,
+    audioKind: piece.audioKind ?? null,
+    voicemailCallId: piece.voicemailCallId ?? null,
     createdAt: piece.createdAt,
     isViewOnce: piece.isViewOnce,
     isBlurred: piece.isBlurred,
@@ -437,7 +448,8 @@ export function servedAttachment(piece: SovereignAttachmentRow, messageProtege: 
     // des traductions de MESSAGE dit « résolu, rien à servir » sur un champ que
     // le contrat déclare requis.
     transcription: protegee ? undefined : piece.transcription,
-    translations: protegee ? undefined : piece.translations,
+    // #19672 — la piste sort sans son chemin disque (`path`), que la base garde.
+    translations: protegee ? undefined : servedAttachmentTranslations(piece.translations),
     metadata: protegee ? undefined : piece.metadata,
   };
 }
@@ -463,6 +475,7 @@ export function mapSovereignMessageRow(message: SovereignMessageRow) {
     originalLanguage: message.originalLanguage,
     messageType: message.messageType,
     messageSource: message.messageSource,
+    origin: message.origin ?? null,
     isEdited: message.isEdited,
     editedAt: message.editedAt,
     replyToId: message.replyToId,
@@ -578,6 +591,9 @@ export const sovereignAttachmentSchema = {
     isAnonymous: { type: 'boolean', nullable: true },
     capturedInApp: { type: 'boolean', nullable: true },
     lensSlug: { type: 'string', nullable: true },
+    origin: { type: 'string', nullable: true },
+    audioKind: { type: 'string', nullable: true },
+    voicemailCallId: { type: 'string', nullable: true },
     createdAt: { type: 'string', format: 'date-time', nullable: true },
     isViewOnce: { type: 'boolean', nullable: true },
     isBlurred: { type: 'boolean', nullable: true },
@@ -642,6 +658,7 @@ export const sovereignMessageSchema = {
     originalLanguage: { type: 'string', nullable: true },
     messageType: { type: 'string', nullable: true },
     messageSource: { type: 'string', nullable: true },
+    origin: { type: 'string', nullable: true },
     isEdited: { type: 'boolean', nullable: true },
     editedAt: { type: 'string', format: 'date-time', nullable: true },
     replyToId: { type: 'string', nullable: true },

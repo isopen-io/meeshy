@@ -187,13 +187,14 @@ object SharePlanner {
     }
 
     private fun cardOffer(kind: ShareCardKind): Offer = when (kind) {
+        // #21338 (iOS #21306, `share-plan.ts`) : « Enregistrer » la vidéo ou le son du contenu, quand l'hôte sait le faire.
         ShareCardKind.POST, ShareCardKind.REEL -> Offer.plain(
             ShareAction.SEND, ShareAction.CAPTION, ShareAction.PUBLISH_POST, ShareAction.PUBLISH_STORY,
-            ShareAction.COPY_LINK, ShareAction.SHARE_OUT,
+            ShareAction.SAVE, ShareAction.COPY_LINK, ShareAction.SHARE_OUT,
         )
         ShareCardKind.STORY -> Offer.plain(
             ShareAction.SEND, ShareAction.CAPTION, ShareAction.PUBLISH_POST, ShareAction.PUBLISH_STORY,
-            ShareAction.PUBLISH_REEL, ShareAction.STUDIO, ShareAction.COPY_LINK, ShareAction.SHARE_OUT,
+            ShareAction.PUBLISH_REEL, ShareAction.STUDIO, ShareAction.SAVE, ShareAction.COPY_LINK, ShareAction.SHARE_OUT,
         )
         ShareCardKind.PROFILE, ShareCardKind.INVITATION -> Offer.plain(
             ShareAction.SEND, ShareAction.CAPTION, ShareAction.COPY_LINK, ShareAction.SHARE_OUT,

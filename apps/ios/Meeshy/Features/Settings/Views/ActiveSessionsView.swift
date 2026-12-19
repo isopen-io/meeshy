@@ -113,14 +113,12 @@ struct ActiveSessionsView: View {
         case .offline:
             unavailable(
                 title: String(localized: "sessions.offline.title", defaultValue: "Vous êtes hors ligne", bundle: .main),
-                systemImage: "wifi.slash",
-                description: String(localized: "sessions.offline.subtitle", defaultValue: "Vos sessions s'afficheront au retour du réseau.", bundle: .main)
+                systemImage: "wifi.slash"
             )
         case .error:
             unavailable(
                 title: String(localized: "sessions_load_error", defaultValue: "Impossible de charger les sessions", bundle: .main),
-                systemImage: "exclamationmark.triangle",
-                description: String(localized: "sessions.error.subtitle", defaultValue: "Vérifiez votre connexion, puis réessayez.", bundle: .main)
+                systemImage: "exclamationmark.triangle"
             )
         case .loaded, .cachedFresh, .cachedStale:
             emptyState
@@ -135,21 +133,20 @@ struct ActiveSessionsView: View {
     private var emptyState: some View {
         AdaptiveContentUnavailableView(
             String(localized: "sessions_empty", defaultValue: "Aucune session active", bundle: .main),
-            systemImage: "laptopcomputer.and.iphone",
-            description: Text(String(localized: "sessions_empty_subtitle", defaultValue: "Vos appareils connectés apparaîtront ici.", bundle: .main))
+            systemImage: "laptopcomputer.and.iphone"
         )
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private func unavailable(title: String, systemImage: String, description: String) -> some View {
+    private func unavailable(title: String, systemImage: String) -> some View {
         VStack(spacing: MeeshySpacing.lg) {
-            AdaptiveContentUnavailableView(title, systemImage: systemImage, description: Text(description))
+            AdaptiveContentUnavailableView(title, systemImage: systemImage)
             Button {
                 Task { await viewModel.refresh() }
             } label: {
                 Text(String(localized: "sessions.retry", defaultValue: "Réessayer", bundle: .main))
                     .font(MeeshyFont.relative(MeeshyFont.labelSize, weight: .semibold))
-                    .foregroundColor(MeeshyColors.indigo500)
+                    .foregroundStyle(MeeshyColors.indigo500)
                     .padding(.horizontal, MeeshySpacing.xl)
                     .frame(minHeight: 44)
             }
@@ -192,6 +189,8 @@ struct ActiveSessionsView: View {
             Color.clear.frame(height: CollapsibleHeaderMetrics.expandedHeight)
 
             VStack(alignment: .leading, spacing: MeeshySpacing.lg) {
+                SettingsSentence(text: String(localized: "sessions.summary", defaultValue: "Vos appareils connectés : déconnectez ceux que vous ne reconnaissez pas.", bundle: .main))
+
                 statusBanner
 
                 if let current = viewModel.currentSession {
@@ -203,6 +202,7 @@ struct ActiveSessionsView: View {
                     sectionTitle(String(localized: "sessions.section.others", defaultValue: "Autres appareils", bundle: .main))
                     ForEach(viewModel.otherSessions) { session in
                         sessionRow(session)
+                            .transition(.opacity)
                     }
                     revokeAllButton
                 }
@@ -213,6 +213,8 @@ struct ActiveSessionsView: View {
 
                 Spacer().frame(height: 40)
             }
+            // Une session déconnectée s'efface et la liste remonte en douceur.
+            .meeshyAnimation(MeeshyAnimation.springDefault, reduced: MeeshyMotion.reducedFade, value: viewModel.otherSessions.map(\.id))
             .padding(.horizontal, MeeshySpacing.lg)
             .padding(.top, MeeshySpacing.lg)
         }
@@ -225,7 +227,7 @@ struct ActiveSessionsView: View {
     private func sectionTitle(_ title: String) -> some View {
         Text(title)
             .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .semibold))
-            .foregroundColor(theme.textSecondary)
+            .foregroundStyle(theme.textSecondary)
             .textCase(.uppercase)
             .padding(.leading, MeeshySpacing.xs)
             .accessibilityAddTraits(.isHeader)
@@ -248,7 +250,7 @@ struct ActiveSessionsView: View {
     private func banner(systemImage: String, text: String) -> some View {
         Label(text, systemImage: systemImage)
             .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .medium))
-            .foregroundColor(theme.textSecondary)
+            .foregroundStyle(theme.textSecondary)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(MeeshySpacing.md)
             .background(
@@ -272,7 +274,7 @@ struct ActiveSessionsView: View {
                 Image(systemName: row.systemImage)
                     // Glyphe décoratif borné par le cadre fixe 32×32 → police figée (86i) ;
                     // l'identité de l'appareil est portée par le titre → masqué du rotor.
-                    .font(.system(size: 16, weight: .medium))
+                    .font(MeeshyFont.fixedGlyph(16, weight: .medium))
                     .foregroundColor(tint)
                     .frame(width: 32, height: 32)
                     .background(
@@ -282,26 +284,15 @@ struct ActiveSessionsView: View {
                     .accessibilityHidden(true)
 
                 VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
-                    HStack(spacing: MeeshySpacing.xsPlus) {
-                        Text(row.title)
-                            .font(MeeshyFont.relative(MeeshyFont.labelSize, weight: .semibold))
-                            .foregroundColor(theme.textPrimary)
-                            .fixedSize(horizontal: false, vertical: true)
-
-                        if row.isCurrent {
-                            Text(String(localized: "sessions_current_badge", defaultValue: "Actuelle", bundle: .main))
-                                .font(MeeshyFont.relative(MeeshyFont.captionSize, weight: .bold))
-                                .foregroundColor(.white)
-                                .padding(.horizontal, MeeshySpacing.xsPlus)
-                                .padding(.vertical, MeeshySpacing.xxs)
-                                .background(Capsule().fill(MeeshyColors.success))
-                        }
-                    }
+                    Text(row.title)
+                        .font(MeeshyFont.relative(MeeshyFont.labelSize, weight: .semibold))
+                        .foregroundStyle(theme.textPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
 
                     ForEach(details, id: \.self) { line in
                         Text(line)
                             .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .regular))
-                            .foregroundColor(theme.textSecondary)
+                            .foregroundStyle(theme.textSecondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -328,12 +319,11 @@ struct ActiveSessionsView: View {
 
     private func revokeButton(_ session: UserSession, title: String) -> some View {
         Button {
-            HapticFeedback.medium()
             viewModel.requestRevoke(session)
         } label: {
             Text(String(localized: "sessions.revoke.button", defaultValue: "Déconnecter", bundle: .main))
                 .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold))
-                .foregroundColor(MeeshyColors.error)
+                .foregroundStyle(MeeshyColors.error)
                 .frame(minWidth: 44, minHeight: 44)
                 .contentShape(Rectangle())
         }
@@ -350,7 +340,6 @@ struct ActiveSessionsView: View {
 
     private var revokeAllButton: some View {
         Button {
-            HapticFeedback.medium()
             viewModel.requestRevokeAll()
         } label: {
             HStack(spacing: MeeshySpacing.sm) {
@@ -379,15 +368,15 @@ struct ActiveSessionsView: View {
     private var attributionFooter: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
             Text(String(localized: "sessions.place.footnote", defaultValue: "Les lieux sont approximatifs : ils sont déduits de l'adresse IP.", bundle: .main))
-                .foregroundColor(theme.textMuted)
+                .foregroundStyle(theme.textMuted)
                 .fixedSize(horizontal: false, vertical: true)
             if let link = viewModel.attribution.url.flatMap({ URL(string: $0) }) {
                 Link(viewModel.attribution.text, destination: link)
-                    .foregroundColor(MeeshyColors.indigo500)
+                    .foregroundStyle(MeeshyColors.indigo500)
                     .frame(minHeight: 44, alignment: .leading)
             } else {
                 Text(viewModel.attribution.text)
-                    .foregroundColor(theme.textMuted)
+                    .foregroundStyle(theme.textMuted)
             }
         }
         .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .regular))

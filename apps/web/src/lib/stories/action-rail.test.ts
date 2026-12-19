@@ -189,17 +189,33 @@ describe('storyActionRailButtons — l’ORDRE se lit dans la loi, il ne se reco
       'sound',
       'react',
       'reply',
+      'bookmark',
       'forward',
       'repost',
+      'compose',
       'imager',
       'comments',
       'translations',
     ]);
   });
 
+  test('le MARQUE-PAGE est offert à tout lecteur, l’auteur compris, à la place d’iOS : après Répondre, avant Envoyer (#22636)', () => {
+    expect(resolveStoryActionRailPlan(autrui()).showsBookmark).toBe(true);
+    expect(resolveStoryActionRailPlan(autrui({ isOwnStory: true })).showsBookmark).toBe(true);
+    const ordre = [...STORY_ACTION_RAIL_ORDER];
+    expect(ordre.indexOf('bookmark')).toBe(ordre.indexOf('reply') + 1);
+    expect(ordre.indexOf('forward')).toBe(ordre.indexOf('bookmark') + 1);
+  });
+
+  test('« Composer » ne se pose que sur la story d’autrui, comme iOS (#9953)', () => {
+    expect(resolveStoryActionRailPlan(autrui()).showsCompose).toBe(true);
+    expect(resolveStoryActionRailPlan(autrui({ isOwnStory: true })).showsCompose).toBe(false);
+  });
+
   test('MA story rend le plan RÉDUIT : vues et export prennent la place de réagir/répondre/republier', () => {
     expect(storyActionRailButtons(resolveStoryActionRailPlan(autrui({ isOwnStory: true })))).toEqual([
       'sound',
+      'bookmark',
       'forward',
       'views',
       'imager',
@@ -223,6 +239,6 @@ describe('storyActionRailButtons — l’ORDRE se lit dans la loi, il ne se reco
           autrui({ isOwnStory: false, canReply: false, hasAudibleSound: false, commentCount: 0, hasTranslatableContent: false }),
         ),
       ),
-    ).toEqual(['react', 'forward', 'repost', 'imager']);
+    ).toEqual(['react', 'bookmark', 'forward', 'repost', 'compose', 'imager']);
   });
 });

@@ -2,4 +2,5 @@
 <resources>
     <string name="call_montage_next">Montaggio successivo</string>
     <string name="call_montage_previous">Montaggio precedente</string>
+    <string name="call_mode_recording_elapsed">Registrazione, %1$s</string>
 </resources>

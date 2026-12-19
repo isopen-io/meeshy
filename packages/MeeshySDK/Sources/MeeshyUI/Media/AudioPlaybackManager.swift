@@ -21,6 +21,19 @@ public class AudioPlaybackManager: NSObject, ObservableObject {
     @Published public var duration: TimeInterval = 0
     @Published public var speed: PlaybackSpeed = .x1_0
     @Published public var isLoading = false
+    /// Le niveau du son JOUÉ, 0…1, lissé (`MeeshyVoiceLevelLaw`) — publié à
+    /// chaque tic tant que `meteringEnabled` (#21889, onde vive du talkie).
+    @Published public private(set) var outputLevel: Float = 0
+    /// Mesure le niveau de sortie du lecteur en cours et des suivants. Coupé,
+    /// le niveau retombe à zéro et le tic garde sa cadence d'économie.
+    public var meteringEnabled = false {
+        didSet {
+            guard meteringEnabled != oldValue else { return }
+            player?.isMeteringEnabled = meteringEnabled
+            if !meteringEnabled { outputLevel = 0 }
+            if player?.isPlaying == true { startProgressTimer() }
+        }
+    }
     /// Mirrors `SharedAVPlayerManager.shouldLoop` (the video engine): when
     /// `true`, natural end-of-playback seeks back to 0 and replays instead of
     /// tearing the engine down — used by the reels pager so an audio reel
@@ -41,6 +54,13 @@ public class AudioPlaybackManager: NSObject, ObservableObject {
     /// pour un appel Meeshy). Sinon le moteur se met en pause à une
     /// interruption et reprend à sa fin (#11040).
     public var respondsToSessionInterruptions = true
+
+    /// `true` quand l'hôte a mis les autres médias en pause AVANT de faire
+    /// parler ce moteur (vocal d'un commentaire écouté par-dessus un post, un
+    /// réel ou une story, #24148) : démarrer n'arrête alors que les autres
+    /// vocaux, et laisse la vidéo et le son des scènes gelés en place pour
+    /// qu'ils reprennent à la fin du vocal.
+    public var playsOverHeldMedia = false
     var interruptionLedger = InterruptionResumeLedger()
     var sessionSignalCancellables = Set<AnyCancellable>()
     /// `AVAudioSession.isOtherAudioPlaying` — injectable pour les témoins.
@@ -82,6 +102,11 @@ public class AudioPlaybackManager: NSObject, ObservableObject {
         didSet { teardown.update { $0.loadTask = loadTask } }
     }
     public private(set) var currentUrl: String?
+    /// Le dernier chargement a échoué (hors ligne, 404, fichier illisible) : l'écran peut le dire et proposer de
+    /// réessayer. Retombe à faux au prochain chargement ou à l'arrêt.
+    @Published public private(set) var loadFailed = false
+    /// Un lecteur existe vraiment pour `currentUrl` : un son seulement DEMANDÉ n'est pas chargé.
+    public var hasLoadedPlayer: Bool { player != nil }
     private var listenStartTime: Date?
 
     /// Capture fidèle de l'interaction : une entrée par écoute réellement
@@ -226,6 +251,11 @@ public class AudioPlaybackManager: NSObject, ObservableObject {
                 guard !Task.isCancelled else { return }
                 Self.log.error("play(urlString) cache fetch echec (\(resolved, privacy: .public)): \(error.localizedDescription, privacy: .public)")
                 isLoading = false
+                // Même sortie que `playData` et `playLocal` : sans elle `currentUrl` restait posé sans lecteur, et le
+                // toucher suivant reprenait un son jamais chargé — le disque ne répondait plus.
+                currentUrl = nil
+                loadFailed = true
+                releaseSession()
                 // B5 fix — notify the parent (coordinator / autoplay registry)
                 // that this audio is done so the queue can advance past the
                 // broken head. Without this the queue stalled silently on
@@ -267,6 +297,7 @@ public class AudioPlaybackManager: NSObject, ObservableObject {
                 // restait tenue et la file ne passait jamais au vocal suivant.
                 isLoading = false
                 currentUrl = nil
+                loadFailed = true
                 releaseSession()
                 onPlaybackFinished?()
                 return
@@ -289,6 +320,7 @@ public class AudioPlaybackManager: NSObject, ObservableObject {
         case .failure(let error):
             Self.log.error("playData AVAudioPlayer init echec (\(data.count, privacy: .public)o): \(error.localizedDescription, privacy: .public)")
             isLoading = false
+            loadFailed = true
             // Même sortie que l'échec de téléchargement : sans elle la file restait sur ce vocal, le bouton
             // lecture ne rechargeait rien et la session audio n'était jamais rendue.
             currentUrl = nil
@@ -298,6 +330,7 @@ public class AudioPlaybackManager: NSObject, ObservableObject {
             let ready = box.player
             player = ready
             ready.delegate = self
+            ready.isMeteringEnabled = meteringEnabled
             ready.rate = Float(speed.rawValue)
             duration = ready.duration
             applyResumePositionIfAvailable()
@@ -317,6 +350,7 @@ public class AudioPlaybackManager: NSObject, ObservableObject {
         // Un arrêt pendant le chargement laissait la bulle sur son indicateur, la tâche annulée sortant sans le
         // remettre.
         if isLoading { isLoading = false }
+        if loadFailed { loadFailed = false }
         timer?.invalidate()
         timer = nil
         if isPlaying { isPlaying = false }
@@ -436,7 +470,6 @@ public class AudioPlaybackManager: NSObject, ObservableObject {
     public func setSpeed(_ newSpeed: PlaybackSpeed) {
         speed = newSpeed
         player?.rate = Float(speed.rawValue)
-        HapticFeedback.light()
     }
 
     public func cycleSpeed() {
@@ -589,7 +622,7 @@ public class AudioPlaybackManager: NSObject, ObservableObject {
 
     // MARK: - Timer
     //
-    // Perf budget (2026-05-28): the previous 20 Hz tick (0.05 s) was the
+    // Perf budget: the previous 20 Hz tick (0.05 s) was the
     // single biggest CPU drain during sustained audio playback because
     // every wakeup re-published `currentTime` + `progress` through the
     // coordinator cascade → invalidated every `@ObservedObject coordinator`
@@ -599,6 +632,8 @@ public class AudioPlaybackManager: NSObject, ObservableObject {
     // we skip writes whose delta is below a perceptible threshold to
     // collapse the Combine downstream into ~5 Hz of distinct values.
     private static let progressTickInterval: TimeInterval = 0.1
+    /// Une onde vive à 10 Hz saccade : la mesure seule tique à 30 Hz.
+    private static let meteredTickInterval: TimeInterval = 1.0 / 30.0
     /// `currentTime` is exposed in seconds with 100ms display granularity
     /// (`MediaFormat.duration` truncates below that). Any smaller delta is
     /// invisible to the user and only generates wasted re-renders.
@@ -612,7 +647,8 @@ public class AudioPlaybackManager: NSObject, ObservableObject {
         // Le minuteur tire sur le run loop principal qui l'a planifié : le
         // corps y est déjà isolé, une `Task` par tick n'ajoutait qu'une
         // allocation et un saut de file (#9702).
-        timer = Timer.scheduledTimer(withTimeInterval: Self.progressTickInterval, repeats: true) { [weak self] _ in
+        let interval = meteringEnabled ? Self.meteredTickInterval : Self.progressTickInterval
+        timer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.publishProgressTick()
             }
@@ -627,6 +663,13 @@ public class AudioPlaybackManager: NSObject, ObservableObject {
         // la position finale serait illisible (fermeture brutale).
         stretchTracker.observe(Int(newTime * 1000))
         let newProgress = player.duration > 0 ? newTime / player.duration : 0
+        if meteringEnabled {
+            player.updateMeters()
+            outputLevel = MeeshyVoiceLevelLaw.smoothed(
+                previous: outputLevel,
+                target: MeeshyVoiceLevelLaw.level(decibels: player.averagePower(forChannel: 0))
+            )
+        }
         if abs(newTime - currentTime) >= Self.currentTimeWriteThresholdSeconds {
             currentTime = newTime
         }

@@ -1,5 +1,7 @@
 package me.meeshy.app.feed
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
@@ -16,8 +18,13 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import me.meeshy.feature.feed.R
+import me.meeshy.sdk.model.scene.SceneTileCue
+import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.icons.MeeshyIcons
-import me.meeshy.ui.theme.MeeshyPalette
+import me.meeshy.ui.motion.meeshyContentTransform
+import me.meeshy.ui.motion.meeshyPopIn
+import me.meeshy.ui.motion.meeshyPopOut
+import me.meeshy.ui.theme.MeeshyMediaChromeColors
 import me.meeshy.ui.theme.MeeshySpacing
 
 /** Le repère du glyphe de lecture d'une tuile, que les témoins comptent (il ne se dit pas : la tuile se dit « vidéo »). */
@@ -30,21 +37,31 @@ internal const val SCENE_PLAY_GLYPH_TAG = "feed-scene-play"
  */
 @Composable
 internal fun SceneCue(playing: Boolean, mutedSound: Boolean, moves: Boolean, modifier: Modifier = Modifier) {
-    when {
-        playing && mutedSound -> CueDisc(
-            icon = MeeshyIcons.VolumeOff,
-            description = stringResource(R.string.feed_scene_sound_muted),
-            ground = Color.Black.copy(alpha = 0.45f),
-            tint = MeeshyPalette.White,
-            modifier = modifier,
-        )
-        !playing && moves -> CueDisc(
-            icon = MeeshyIcons.Play,
-            description = null,
-            ground = MeeshyPalette.White.copy(alpha = 0.85f),
-            tint = Color.Black.copy(alpha = 0.75f),
-            modifier = modifier.testTag(SCENE_PLAY_GLYPH_TAG),
-        )
+    val reduceMotion = LocalReduceMotion.current
+    AnimatedContent(
+        targetState = SceneTileCue.of(playing, mutedSound, moves),
+        modifier = modifier,
+        transitionSpec = { meeshyContentTransform(reduceMotion, meeshyPopIn(reduceMotion) togetherWith meeshyPopOut(reduceMotion)) },
+        contentAlignment = Alignment.BottomEnd,
+        label = "sceneCue",
+    ) { shown ->
+        when (shown) {
+            SceneTileCue.Muted -> CueDisc(
+                icon = MeeshyIcons.VolumeOff,
+                description = stringResource(R.string.feed_scene_sound_muted),
+                ground = MeeshyMediaChromeColors.Scrim,
+                tint = MeeshyMediaChromeColors.OnMedia,
+                modifier = Modifier,
+            )
+            SceneTileCue.Play -> CueDisc(
+                icon = MeeshyIcons.Play,
+                description = null,
+                ground = MeeshyMediaChromeColors.OnMediaSecondary,
+                tint = MeeshyMediaChromeColors.ScrimStrong,
+                modifier = Modifier.testTag(SCENE_PLAY_GLYPH_TAG),
+            )
+            SceneTileCue.None -> Unit
+        }
     }
 }
 

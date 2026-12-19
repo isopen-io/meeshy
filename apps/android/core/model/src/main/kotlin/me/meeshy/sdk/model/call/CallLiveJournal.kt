@@ -31,6 +31,11 @@ data class CallTranscriptEntry(
  * a translation, so the reader can flip between the two. [key] is the line's stable identity in
  * this journal (minted by [CallLiveJournal]); [wireId] is the cross-transport merge key minted by
  * the speaker's device, `null` for a legacy peer.
+ *
+ * [capturedAtMs] is the SPEAKER's wall clock: it sorts and dates the line, never measures a delay here.
+ * [receivedAtElapsedMs] is THIS device's monotonic clock (`elapsedRealtime`) at the reception of the
+ * utterance's FINAL (#20298): the wait for its translation runs from it, so a skew between the two devices neither
+ * freezes the dots nor removes them. Local only, never on the wire; `null` when nothing stamped it.
  */
 data class CallJournalSegment(
     val key: String = "",
@@ -43,6 +48,7 @@ data class CallJournalSegment(
     val capturedAtMs: Long,
     val translatedText: String? = null,
     val translatedLanguage: String? = null,
+    val receivedAtElapsedMs: Long? = null,
 ) {
     companion object {
         /**
@@ -97,13 +103,20 @@ data class CallJournalSegment(
  * 2. existing FINAL + incoming partial ⇒ a stale revision arriving late, ignored;
  * 3. final + final (data channel, then the translated relay) ⇒ the original words are kept, the
  *    translation and a missing name come to enrich them.
- * The capture clock always keeps the EARLIEST value: the start of the utterance.
+ * The capture clock always keeps the EARLIEST value: the start of the utterance. The local reception follows the
+ * revisions until the FINAL, then stays: the translation is asked for at the final, so its wait runs from the final's
+ * reception, and a revision after it never restarts it (#20298).
  */
 object CallTranscriptMergeRules {
     fun merged(existing: CallJournalSegment, incoming: CallJournalSegment): CallJournalSegment {
         val base = existing.copy(
             speakerDisplayName = existing.speakerDisplayName ?: incoming.speakerDisplayName,
             capturedAtMs = minOf(existing.capturedAtMs, incoming.capturedAtMs),
+            receivedAtElapsedMs = if (existing.isFinal) {
+                existing.receivedAtElapsedMs ?: incoming.receivedAtElapsedMs
+            } else {
+                incoming.receivedAtElapsedMs ?: existing.receivedAtElapsedMs
+            },
         )
         if (!existing.isFinal) {
             return base.copy(
@@ -132,7 +145,8 @@ object CallTranscriptMergeRules {
  *  - a new utterance first drops that speaker's in-progress line (at most one live partial per
  *    speaker), every finalized line is kept;
  *  - the lines stay sorted by capture clock (a later equal clock lands after), and the journal
- *    keeps the [CEILING] most recent ones so a marathon call stays bounded.
+ *    keeps EVERY one of them (#17342): no ceiling makes the oldest sentences of a long call fall, the one
+ *    the journal after the call (read from the gateway) does not drop either.
  */
 data class CallLiveJournal(
     val segments: List<CallJournalSegment> = emptyList(),
@@ -156,17 +170,18 @@ data class CallLiveJournal(
         val key = "j${minted + 1}"
         val others = segments.filterNot { it.speakerId == segment.speakerId && !it.isFinal }
         val inserted = inserting(segment.copy(key = key), others)
-        return CallLiveJournal(segments = inserted.takeLast(CEILING), minted = minted + 1)
+        return CallLiveJournal(segments = inserted, minted = minted + 1)
     }
 
+    /** After the last line whose clock is not later than [segment]'s, searched from the end, where a live sentence lands. */
     private fun inserting(segment: CallJournalSegment, sorted: List<CallJournalSegment>): List<CallJournalSegment> {
-        val index = sorted.indexOfFirst { it.capturedAtMs > segment.capturedAtMs }.let { if (it < 0) sorted.size else it }
-        return sorted.subList(0, index) + segment + sorted.subList(index, sorted.size)
-    }
-
-    companion object {
-        /** iOS `CallTranscriptJournal.ceiling`. */
-        const val CEILING: Int = 10_000
+        var index = sorted.size
+        while (index > 0 && sorted[index - 1].capturedAtMs > segment.capturedAtMs) index--
+        return ArrayList<CallJournalSegment>(sorted.size + 1).apply {
+            addAll(sorted.subList(0, index))
+            add(segment)
+            addAll(sorted.subList(index, sorted.size))
+        }
     }
 }
 

@@ -21,15 +21,12 @@ jest.mock('../../../../../utils/logger-enhanced', () => ({
   },
 }));
 
+// #21177 bis : ROOMS n'exposait que `user` ici — un double PARTIEL qui perd en
+// silence tout ce que le vrai module gagne (ROOMS.post, ajouté depuis). On
+// prolonge le vrai module plutôt que de le réécrire (CLAUDE.md gateway § « Un
+// double PARTIEL d'un module perd en silence tout ce que le module GAGNE »).
 jest.mock('@meeshy/shared/types/socketio-events', () => ({
-  SERVER_EVENTS: {
-    USER_PREFERENCES_UPDATED: 'user:preferences-updated',
-    CATEGORY_CREATED: 'category:created',
-    CATEGORY_UPDATED: 'category:updated',
-    CATEGORY_DELETED: 'category:deleted',
-    CATEGORIES_REORDERED: 'categories:reordered',
-  },
-  ROOMS: { user: (id: string) => `user:${id}` },
+  ...(jest.requireActual('@meeshy/shared/types/socketio-events') as object),
 }));
 
 // Le cache serveur de confidentialité : on observe qu'il est PURGÉ, pas ce
@@ -51,6 +48,15 @@ const mockWithMutationLog = jest.fn<any>(({ op }: { op: () => Promise<unknown> }
 jest.mock('../../../../../utils/withMutationLog', () => ({
   ...(jest.requireActual('../../../../../utils/withMutationLog') as object),
   withMutationLog: (...args: unknown[]) => mockWithMutationLog(...(args as [never])),
+}));
+
+// #14474 — l'arrêt des Brings en vol après une écriture de réception : on observe
+// qu'il est DEMANDÉ pour le bon compte, son effet a son propre témoin
+// (`services/bring/bring-reception-cut.test.ts`).
+const mockStopBringsAfterReceptionWrite = jest.fn();
+jest.mock('../../../../../routes/bring', () => ({
+  ...(jest.requireActual('../../../../../routes/bring') as object),
+  stopBringsAfterReceptionWrite: (...args: unknown[]) => mockStopBringsAfterReceptionWrite(...(args as [])),
 }));
 
 // ─── Imports après les mocks ──────────────────────────────────────────────────
@@ -228,5 +234,32 @@ describe('« Recevoir des Bring » coupé survit aux remplacements et aux réini
     await app.close();
 
     expect(reinitialise(prisma)).toEqual({ notification: null });
+  });
+});
+
+describe('#14474 — écrire les notifications demande l’arrêt des Brings qui sonnent vers moi', () => {
+  it('PUT /me/preferences/notification le demande, pour MON compte', async () => {
+    const { app } = await buildApp();
+    await app.inject({ method: 'PUT', url: '/me/preferences/notification', payload: { bringEnabled: false } });
+    await app.close();
+
+    expect(mockStopBringsAfterReceptionWrite).toHaveBeenCalledTimes(1);
+    expect(mockStopBringsAfterReceptionWrite.mock.calls[0]?.[1]).toBe(USER_ID);
+  });
+
+  it('PATCH unifié qui touche les notifications le demande aussi', async () => {
+    const { app } = await buildApp();
+    await app.inject({ method: 'PATCH', url: '/me/preferences?mode=replace', payload: { notification: { bringEnabled: false } } });
+    await app.close();
+
+    expect(mockStopBringsAfterReceptionWrite).toHaveBeenCalledTimes(1);
+  });
+
+  it('une écriture d’une autre catégorie ne le demande pas', async () => {
+    const { app } = await buildApp();
+    await app.inject({ method: 'PUT', url: '/me/preferences/audio', payload: {} });
+    await app.close();
+
+    expect(mockStopBringsAfterReceptionWrite).not.toHaveBeenCalled();
   });
 });

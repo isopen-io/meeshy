@@ -97,7 +97,7 @@ describe('ReelPage — un réel VIDÉO', () => {
     expect(html).toContain('data-reel-gesture="share"');
     expect(html).toContain('J’aime');
     expect(html).toContain('Enregistrer');
-    expect(html).toContain('Partager');
+    expect(html).toContain('aria-label="Envoyer"');
   });
 
   test('le son se commande depuis le rail et dit ce que le geste fera', () => {
@@ -131,6 +131,17 @@ describe('ReelPage — commenter et repartager depuis le rail (#6484)', () => {
     expect(html).toContain('data-reel-gesture="repost"');
     expect(html).toContain('Commenter');
     expect(html).toContain('Repartager');
+  });
+
+  test('un réel de SANG n’offre pas « repartager », même quand l’écran sait repartager (#14501, RG-18)', () => {
+    const html = page({ ...REEL_SUNSET_EN, visibility: 'BLOOD' }, { onComment: () => undefined, onRepost: () => undefined });
+    expect(html).toContain('data-reel-gesture="comment"');
+    expect(html).not.toContain('data-reel-gesture="repost"');
+  });
+
+  test('un réel de Proches reste repartageable (vers les Proches ou le Sang)', () => {
+    const html = page({ ...REEL_SUNSET_EN, visibility: 'CLOSE' }, { onComment: () => undefined, onRepost: () => undefined });
+    expect(html).toContain('data-reel-gesture="repost"');
   });
 
   test('l’ORDRE du rail suit iOS : j’aime · commenter · enregistrer · repartager · partager · son', () => {
@@ -291,10 +302,10 @@ describe('les états du lecteur sont DESSINÉS, jamais un écran noir muet', () 
     expect(html).toContain('Chargement des réels');
   });
 
-  test('vide : le dit, et annonce ce qui viendra', () => {
+  test('vide : le dit en une ligne', () => {
     const html = renderToStaticMarkup(<ReelsEmpty language="fr" />);
     expect(html).toContain('Aucun réel pour le moment');
-    expect(html).toContain('Les réels de vos contacts apparaîtront ici.');
+    expect(html).not.toContain('apparaîtront ici');
   });
 
   test('erreur en ligne : le motif et « Réessayer » à 44 px', () => {
@@ -681,22 +692,18 @@ describe('ReelPage et son cadre — le chrome commun des visionneuses (#8879)', 
     />
   );
 
-  test('la capsule « Répondre… » ouvre la feuille de commentaires de CE réel — le même rappel que le bouton « Commenter »', () => {
+  test('le rail ouvre la feuille de commentaires de CE réel, et aucune capsule de réponse ne le double (iOS n’en a pas)', () => {
     const calls: string[] = [];
     const view = mountNode(reelPage({ onComment: (postId) => calls.push(postId) }));
-    const capsule = view.container.querySelector<HTMLButtonElement>('[data-viewer-reply]');
-    expect(capsule?.textContent).toContain('Écrire un commentaire');
-    act(() => {
-      capsule?.click();
-    });
+    expect(view.container.querySelector('[data-viewer-reply]')).toBeNull();
     act(() => {
       view.container.querySelector<HTMLButtonElement>('[data-reel-gesture="comment"]')?.click();
     });
-    expect(calls).toEqual([REEL_SUNSET_EN.id, REEL_SUNSET_EN.id]);
+    expect(calls).toEqual([REEL_SUNSET_EN.id]);
     view.unmount();
   });
 
-  test('loi 4 — un visiteur qui ne peut pas écrire n’a NI capsule NI bouton « Commenter »', () => {
+  test('loi 4 — un visiteur qui ne peut pas écrire n’a pas de bouton « Commenter »', () => {
     const view = mountNode(reelPage());
     expect(view.container.querySelector('[data-viewer-reply]')).toBeNull();
     expect(view.container.querySelector('[data-reel-gesture="comment"]')).toBeNull();

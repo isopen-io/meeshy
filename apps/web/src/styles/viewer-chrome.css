@@ -61,6 +61,23 @@
 .viewer-disc {
   width: 2.5rem;
   height: 2.5rem;
+  transition: transform var(--motion-reduced-duration) var(--motion-reduced);
+}
+
+/* LE DISQUE RÉPOND SOUS LE DOIGT (#21530) — le verre dessiné ne réagit pas
+   seul : il s'enfonce. */
+button:active .viewer-disc {
+  transform: scale(0.92);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .viewer-disc {
+    transition: none;
+  }
+
+  button:active .viewer-disc {
+    transform: none;
+  }
 }
 
 /* L'ombre portée du texte posé SUR la scène (compteurs, légende, nom). */
@@ -77,13 +94,15 @@
    action allumée (son ouvert, cœur posé), l'ANNEAU d'un geste déjà fait, et le
    REBOND au changement d'état (`StoryActionButton` d'avant #8878 : contour
    d'accent, ombre colorée à 55 % de rayon 7, `symbolEffect(.bounce)`).
-   `prefers-reduced-motion` fige le rebond par la règle générale d'`app.css`. */
+   `prefers-reduced-motion` fige le rebond par la règle générale d'`app.css`.
+   La durée et la courbe sont celles de la table du kit (`kit-motion.css`) ;
+   l'amplitude reste le rebond FRANC de ce qui confirme un geste. */
 .viewer-disc-halo {
   opacity: 0.55;
 }
 
 .viewer-disc-pop {
-  animation: viewer-disc-pop 360ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  animation: viewer-disc-pop var(--motion-morph-duration) var(--motion-morph);
 }
 
 @keyframes viewer-disc-pop {
@@ -99,4 +118,68 @@
   100% {
     transform: scale(1);
   }
+}
+
+/* UNE LIGNE DE MENU RÉPOND (#21530) — survol, foyer et doigt la teintent, sans
+   transition : le choix d'une vitesse ou d'« Enregistrer » se voit partir. */
+[data-viewer-menu-item]:hover {
+  background-color: color-mix(in srgb, var(--color-ios-ink) 6%, transparent);
+}
+
+[data-viewer-menu-item]:focus-visible {
+  background-color: color-mix(in srgb, var(--color-ios-ink) 6%, transparent);
+  outline: 2px solid var(--accent, var(--color-ios-brand));
+  outline-offset: -2px;
+}
+
+[data-viewer-menu-item]:active {
+  background-color: color-mix(in srgb, var(--color-ios-ink) 12%, transparent);
+}
+
+/* LA TRAÎNÉE D'ÉMOJIS (#21530) — elle grandit depuis « Réagir » (le bord de
+   fin) par le ressort des couches, et repart en fondu seul. Un émoji déjà posé
+   se voit ; chacun s'enfonce sous le doigt. */
+[data-viewer-reactions] {
+  transform-origin: right center;
+}
+
+[data-viewer-reactions]:dir(rtl) {
+  transform-origin: left center;
+}
+
+[data-viewer-reactions][data-leaving] {
+  --layer-scale: 1;
+  animation-timing-function: var(--motion-reduced);
+}
+
+[data-viewer-reaction][aria-pressed='true'] {
+  background-color: color-mix(in srgb, var(--accent, var(--color-ios-brand)) 35%, transparent);
+}
+
+[data-viewer-reaction]:active > span {
+  transform: scale(0.88);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-viewer-reaction]:active > span {
+    transform: none;
+  }
+}
+
+/* LES VITESSES EN RANGÉE (#21530) — sur un plateau court, cinq puces de 44. */
+.viewer-menu-chip {
+  color: var(--color-ios-ink);
+}
+
+.viewer-menu-chip[aria-checked='true'] {
+  background-color: color-mix(in srgb, var(--accent, var(--color-ios-brand)) 22%, transparent);
+}
+
+/* LE MENU TIENT DANS LA FENÊTRE (#21530) — sa hauteur est bornée à la zone
+   sûre et il défile ; son décalage est posé par `ViewerMenu`. */
+.viewer-menu {
+  max-height: calc(100dvh - var(--safe-top, 0px) - var(--safe-bottom, 0px) - 16px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }

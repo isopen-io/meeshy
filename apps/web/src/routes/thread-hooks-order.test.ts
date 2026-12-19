@@ -89,6 +89,7 @@ const HOOK_NAMES = [
   'useNewerMessages',
   'useReadTracking',
   'useAfterReadConsumption',
+  'useViewOnceQueue',
   'useEngagementRevalidation',
   'useThreadOpenScroll',
   'useUnreadBoundary',
@@ -97,6 +98,7 @@ const HOOK_NAMES = [
   // ont quitté la liste avec lui : elle dit ce que l'hôte APPELLE.
   'useThreadReadingMode',
   'useThreadCompose',
+  'useThreadStickerDuos',
   'useThreadJump',
   // #9898, #9899 — la traduction de l'appareil, la lecture de ce que les autres
   // membres ont traduit, et la photo d'un frappeur (sortie de l'hôte pour le
@@ -109,7 +111,8 @@ const HOOK_NAMES = [
   'useComposerAccess',
   // #10624 — le fil prête à ses pièces le nom et l'avatar de la conversation.
   'useThreadMediaValue',
-  'useServedGlobalRole',
+  // #24483 — le lecteur et sa conversation, rôle servi et régime appris compris (`useServedGlobalRole` y vit).
+  'useActionScope',
 ] as const;
 
 const EARLY_RETURN_MARKERS = [

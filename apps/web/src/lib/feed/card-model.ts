@@ -1,12 +1,13 @@
 import type { ContentTrackingLink } from '@meeshy/shared/types/post';
 import type { ServedProfileDecorItem } from '@meeshy/shared/types/profile-decor';
 import { authorAccentColor } from '@meeshy/shared/utils/conversation-colors';
+import { isRepostable } from '@meeshy/shared/utils/repost-audience';
 import { trackingLinksOf } from '@meeshy/shared/utils/text-segments';
 
 import { attachmentPictureSrcSets, attachmentSrc } from '@/lib/api/media-url';
 import { compatibilityRendition } from '@/lib/media/video-rendition';
 import { servedRingOf } from '@/lib/profile-decor/served-ring';
-import type { FeedMedia, FeedPost } from '@/lib/api/feed-pages';
+import type { FeedAuthor, FeedMedia, FeedPost } from '@/lib/api/feed-pages';
 import { shortRelativeTime } from '@/lib/relative-time';
 import { initialsOf } from '@/lib/view/conversation';
 
@@ -227,6 +228,8 @@ export type FeedCardProtection = {
   readonly expiresAt?: Date | string | null;
 };
 
+export type FeedCardCommentPreview = { readonly id: string; readonly author: FeedCardAuthor; readonly text: string; readonly language: string };
+
 export type FeedCardModel = {
   readonly id: string;
   readonly viewer: FeedCardViewer;
@@ -258,6 +261,10 @@ export type FeedCardModel = {
    * `carousel` quand le document n'en dit rien. */
   readonly layout: MosaicLayoutMode;
   readonly stats: FeedCardStats;
+  /** LES PREMIERS COMMENTAIRES (#21765), servis par le Prisme au rang du lecteur — absents si la liste est vide. */
+  readonly commentsPreview?: readonly FeedCardCommentPreview[];
+  /** LA PORTÉE (#21765) — impressions et vues servies, que la carte montre à l'auteur seul. */
+  readonly reach: { readonly impressions: number; readonly views: number };
   /**
    * CE QUE CE POST A RAPPORTÉ AU LECTEUR (#9570) — `FeedPost.viewerPoints`,
    * présent seulement quand il vaut plus que zéro : absent (ancien serveur,
@@ -269,6 +276,11 @@ export type FeedCardModel = {
   /** LES COMMENTAIRES FERMÉS PAR CETTE PUBLICATION (#16541) — son PROPRE réglage,
    * celui que le menu « ⋯ » bascule ; présent seulement quand il est posé. */
   readonly commentsDisabled?: true;
+  /** LA REPUBLICATION FERMÉE PAR L'AUDIENCE (#14501, RG-18) — un contenu de Sang
+   * ne se repartage jamais (`isRepostable`, loi partagée) : la carte et le rail
+   * n'offrent pas un geste que la passerelle refuserait. Présent seulement
+   * quand il est fermé ; audience non servie ⇒ ouvert, la passerelle tranche. */
+  readonly repostClosed?: true;
   /** Voir `FeedCardProtection` — absente : rien n'est déclaré. */
   readonly protection?: FeedCardProtection;
 };
@@ -287,6 +299,32 @@ const textOrUndefined = (value: string | null | undefined): string | undefined =
 
 const numberOrUndefined = (value: number | null | undefined): number | undefined =>
   typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+
+export function cardAuthorOf(author: FeedAuthor | null | undefined): FeedCardAuthor {
+  const name = textOrUndefined(author?.displayName) ?? textOrUndefined(author?.username) ?? FALLBACK_AUTHOR_NAME;
+  const avatarSrc = resolveAuthorSrc(author?.avatar);
+  const username = textOrUndefined(author?.username);
+  const id = textOrUndefined(author?.id);
+  return {
+    name,
+    initials: initialsOf(name),
+    accentColor: authorAccentColor(author?.id, name),
+    ...(avatarSrc !== undefined ? { avatarSrc } : {}),
+    ...authorRingOf(author),
+    ...(username !== undefined ? { username } : {}),
+    ...(id !== undefined ? { id } : {}),
+  };
+}
+
+const COMMENTS_PREVIEW_MAX = 3;
+
+function commentsPreviewOf(comments: FeedPost['comments'], preferredLanguages: readonly string[]): { readonly commentsPreview?: readonly FeedCardCommentPreview[] } {
+  const preview = (comments ?? []).slice(0, COMMENTS_PREVIEW_MAX).flatMap((comment) => {
+    const served = resolveFeedText({ preferredLanguages, originalLanguage: comment.originalLanguage, translations: comment.translations, content: comment.content });
+    return served.text.trim() === '' ? [] : [{ id: comment.id, author: cardAuthorOf(comment.author), text: served.text, language: served.language }];
+  });
+  return preview.length === 0 ? {} : { commentsPreview: preview };
+}
 
 function authorRingOf(author: unknown): { readonly ring?: ServedProfileDecorItem } {
   const ring = servedRingOf(author);
@@ -536,8 +574,6 @@ export function resolveFeedCardModel(
   params: { readonly preferredLanguages: readonly string[]; readonly now: Date },
 ): FeedCardModel {
   const isReel = post.type === 'REEL';
-  const authorName =
-    textOrUndefined(post.author?.displayName) ?? textOrUndefined(post.author?.username) ?? FALLBACK_AUTHOR_NAME;
   const content = post.content ?? '';
   const trackingLinks = trackingLinksOf(post);
   const text =
@@ -560,7 +596,6 @@ export function resolveFeedCardModel(
           };
         })();
 
-  const avatarSrc = resolveAuthorSrc(post.author?.avatar);
   const repostEmbed = resolveFeedRepostEmbed(post.repostOf, params.preferredLanguages, params.now);
   const media = resolveMedia(post, isReel, params.preferredLanguages, text, trackingLinks);
   const document = parseCanvasDocument(post.storyEffects);
@@ -607,17 +642,8 @@ export function resolveFeedCardModel(
     viewer: { liked: post.isLikedByMe === true, bookmarked: post.isBookmarkedByMe === true, reposted: post.isRepostedByMe === true },
     isReel,
     ...(post.commentsDisabled === true ? { commentsDisabled: true as const } : {}),
-    author: {
-      name: authorName,
-      initials: initialsOf(authorName),
-      accentColor: authorAccentColor(post.author?.id, authorName),
-      ...(avatarSrc !== undefined ? { avatarSrc } : {}),
-      ...authorRingOf(post.author),
-      ...(textOrUndefined(post.author?.username) !== undefined
-        ? { username: textOrUndefined(post.author?.username) as string }
-        : {}),
-      ...(textOrUndefined(post.author?.id) !== undefined ? { id: textOrUndefined(post.author?.id) as string } : {}),
-    },
+    ...(post.visibility != null && !isRepostable(post.visibility) ? { repostClosed: true as const } : {}),
+    author: cardAuthorOf(post.author),
     relativeTime: shortRelativeTime(new Date(post.createdAt), params.now),
     createdAt: new Date(post.createdAt).toISOString(),
     ...(repostEmbed !== undefined ? { repostOf: repostEmbed } : {}),
@@ -640,6 +666,8 @@ export function resolveFeedCardModel(
       bookmarkCount: numberOrUndefined(post.bookmarkCount) ?? 0,
       shareCount: numberOrUndefined(post.shareCount) ?? 0,
     },
+    ...commentsPreviewOf(post.comments, params.preferredLanguages),
+    reach: { impressions: numberOrUndefined(post.impressionCount) ?? 0, views: numberOrUndefined(post.viewCount) ?? 0 },
     ...(viewerPoints !== undefined && viewerPoints > 0 ? { viewerPoints } : {}),
   };
 }

@@ -29,6 +29,10 @@ public struct FeedComment: Identifiable, Sendable {
     /// Persisté dans le cache GRDB iOS via le Codable manuel ci-dessous —
     /// permet de restaurer l'état "liké par moi" au cold start sans API call.
     public var currentUserReactions: [String]?
+    /// Le compte de réactions par emoji, servi par la passerelle (#24713).
+    /// `nil` d'un serveur ou d'un blob de cache antérieur au champ : seul
+    /// `likes` (le total) est alors connu.
+    public var reactionSummary: [String: Int]? = nil
     /// Média unique attaché au commentaire (image/vidéo/audio). Réutilise `FeedMedia`
     /// (même bridge `toMessageAttachment()` que les posts → mêmes viewers inline +
     /// plein écran que les messages). Vide pour un commentaire texte. Le pipeline
@@ -36,7 +40,7 @@ public struct FeedComment: Identifiable, Sendable {
     public var media: [FeedMedia]
     /// Lieu attaché au commentaire (`APIPostComment.location`, hissé par le
     /// gateway depuis `metadata.location`). Était décodé puis JETÉ au passage
-    /// domaine — même panne que `FeedPost.location`, corrigée le 2026-07-30.
+    /// domaine — même panne que `FeedPost.location`, corrigée.
     public var location: SharedPlace? = nil
     /// **Le média du POST que ce commentaire CITE** (#6578) — distinct de
     /// `media` ci-dessus, qui porte les pièces JOINTES au commentaire. Les deux
@@ -46,6 +50,17 @@ public struct FeedComment: Identifiable, Sendable {
     /// `[rawURL: token]` — la carte des liens suivis du commentaire, pour son
     /// texte ET la légende de son média (`APIPostComment.trackedLinkMap`, #9075).
     public var trackedLinkMap: [String: String] = [:]
+    /// **Le sticker du commentaire** (#23513) — la forme d'un sticker de
+    /// message, dessiné par l'atome des bulles. `nil` pour un commentaire sans
+    /// sticker, et pour tout blob de cache gravé avant le champ.
+    public var sticker: MessageSticker? = nil
+
+    /// **L'ADRESSE du sticker du commentaire** (#23147) — lue dans `sticker`, jamais gardée à part : poser une
+    /// référence pose le sticker qui part par elle seule (`MessageSticker.byReference`).
+    public var stickerRef: StickerReference? {
+        get { sticker?.ref }
+        set { sticker = newValue.map(MessageSticker.byReference) }
+    }
 
     public var displayContent: String { translatedContent ?? content }
 
@@ -112,9 +127,11 @@ public struct FeedComment: Identifiable, Sendable {
             // Une ÉDITION ne change pas ce dont le commentaire PARLE : la
             // citation survit au nouveau texte, comme elle survit en base.
             quotedMedia: quotedMedia,
-            trackedLinkMap: trackedLinkMap
+            trackedLinkMap: trackedLinkMap,
+            sticker: sticker
         )
         edited.authorRing = authorRing
+        edited.reactionSummary = reactionSummary
         return edited
     }
 
@@ -126,7 +143,7 @@ public struct FeedComment: Identifiable, Sendable {
                 translations: [String: PostTranslation]? = nil,
                 currentUserReactions: [String]? = nil, media: [FeedMedia] = [],
                 location: SharedPlace? = nil, quotedMedia: CommentQuotedMedia? = nil,
-                trackedLinkMap: [String: String] = [:]) {
+                trackedLinkMap: [String: String] = [:], sticker: MessageSticker? = nil) {
         self.id = id; self.author = author; self.authorId = authorId; self.authorUsername = authorUsername
         self.authorColor = DynamicColorGenerator.colorForName(authorId.isEmpty ? author : authorId)
         self.authorAvatarURL = authorAvatarURL; self.parentId = parentId
@@ -139,6 +156,7 @@ public struct FeedComment: Identifiable, Sendable {
         self.location = location
         self.quotedMedia = quotedMedia
         self.trackedLinkMap = trackedLinkMap
+        self.sticker = sticker
     }
 }
 
@@ -148,7 +166,7 @@ extension FeedComment: Codable {
     enum CodingKeys: String, CodingKey {
         case id, author, authorId, authorUsername, authorAvatarURL, parentId, content, timestamp, likes, replies
         case effectFlags, originalLanguage, translatedContent, currentUserReactions, media, location
-        case quotedMedia, trackedLinkMap, translations, authorRing
+        case quotedMedia, trackedLinkMap, translations, authorRing, sticker, reactionSummary
     }
 
     public init(from decoder: Decoder) throws {
@@ -169,6 +187,7 @@ extension FeedComment: Codable {
         // `decodeIfPresent` : un blob gravé avant le champ se relit sans dictionnaire.
         translations = try c.decodeIfPresent([String: PostTranslation].self, forKey: .translations)
         currentUserReactions = try c.decodeIfPresent([String].self, forKey: .currentUserReactions)
+        reactionSummary = try? c.decodeIfPresent([String: Int].self, forKey: .reactionSummary)
         media = try c.decodeIfPresent([FeedMedia].self, forKey: .media) ?? []
         location = try c.decodeIfPresent(SharedPlace.self, forKey: .location)
         // `decodeIfPresent` : les blobs de cache gravés AVANT le champ se
@@ -176,6 +195,7 @@ extension FeedComment: Codable {
         quotedMedia = try c.decodeIfPresent(CommentQuotedMedia.self, forKey: .quotedMedia)
         trackedLinkMap = try c.decodeIfPresent([String: String].self, forKey: .trackedLinkMap) ?? [:]
         authorRing = try? c.decodeIfPresent(ServedProfileDecorItem.self, forKey: .authorRing)
+        sticker = (try? c.decodeIfPresent(MessageSticker.self, forKey: .sticker))?.ifWireWorthy
         authorColor = DynamicColorGenerator.colorForName(authorId.isEmpty ? author : authorId)
     }
 
@@ -197,11 +217,13 @@ extension FeedComment: Codable {
         try c.encodeIfPresent(translations, forKey: .translations)
         try c.encodeIfPresent(authorRing, forKey: .authorRing)
         try c.encodeIfPresent(currentUserReactions, forKey: .currentUserReactions)
+        try c.encodeIfPresent(reactionSummary, forKey: .reactionSummary)
         if !media.isEmpty {
             try c.encode(media, forKey: .media)
         }
         try c.encodeIfPresent(location, forKey: .location)
         try c.encodeIfPresent(quotedMedia, forKey: .quotedMedia)
         if !trackedLinkMap.isEmpty { try c.encode(trackedLinkMap, forKey: .trackedLinkMap) }
+        try c.encodeIfPresent(sticker, forKey: .sticker)
     }
 }

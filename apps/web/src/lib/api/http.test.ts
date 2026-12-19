@@ -63,6 +63,17 @@ describe('createHttpTransport — keepalive (#10474)', () => {
   });
 });
 
+describe('createHttpTransport — priorité réseau (#21151)', () => {
+  test('`priority` demandée ⇒ transmise à fetch ; une requête d’interface n’en porte aucune', async () => {
+    const { impl, calls } = fakeFetch({ status: 200, body: { success: true, data: {} } });
+    const transport = createHttpTransport({ base: '', fetchImpl: impl });
+    await transport.request({ method: 'POST', path: '/api/v1/social/events', priority: 'low' });
+    await transport.request({ method: 'GET', path: '/api/v1/conversations' });
+    expect(calls.map((call) => call.init.priority)).toEqual(['low', undefined]);
+    expect('priority' in (calls[1]?.init ?? {})).toBe(false);
+  });
+});
+
 describe('createHttpTransport — les deux régimes d’identité (APIClient.swift:480-483)', () => {
   test('crédential enregistré ⇒ Authorization Bearer, PAS de X-Session-Token', async () => {
     const { impl, calls } = fakeFetch({ status: 200, body: { success: true, data: {} } });
@@ -290,6 +301,27 @@ describe('createHttpTransport — le champ d’un refus (#5555, T1)', () => {
     expect(result.retryAfter).toBe(300);
   });
 
+  test('un 409 COMMUNITY_ADDITION_TOO_MANY_ENTRANTS rend `limit`, le plafond servi à la racine (#22208)', async () => {
+    const { impl } = fakeFetch({
+      status: 409,
+      body: { success: false, error: 'Un même geste ne peut pas ajouter plus de 30 personnes à une communauté.', code: 'COMMUNITY_ADDITION_TOO_MANY_ENTRANTS', limit: 30 },
+    });
+    const transport = createHttpTransport({ base: '', fetchImpl: impl });
+    const result = await transport.request({ method: 'PUT', path: '/api/v1/communities/c1' });
+    if (result.ok) throw new Error('unreachable');
+    expect(result.limit).toBe(30);
+  });
+
+  for (const limit of [0, -3, 2.5, '30', null]) {
+    test(`un plafond qui n'est pas un entier positif (${String(limit)}) ne passe pas (#22208)`, async () => {
+      const { impl } = fakeFetch({ status: 409, body: { success: false, error: 'x', code: 'COMMUNITY_ADDITION_TOO_MANY_ENTRANTS', limit } });
+      const transport = createHttpTransport({ base: '', fetchImpl: impl });
+      const result = await transport.request({ method: 'PUT', path: '/api/v1/communities/c1' });
+      if (result.ok) throw new Error('unreachable');
+      expect('limit' in result).toBe(false);
+    });
+  }
+
   test('un corps sans retryAfter rend un échec SANS la clé', async () => {
     const { impl } = fakeFetch({
       status: 409,
@@ -300,6 +332,18 @@ describe('createHttpTransport — le champ d’un refus (#5555, T1)', () => {
     expect(result.ok).toBe(false);
     if (result.ok) throw new Error('unreachable');
     expect('retryAfter' in result).toBe(false);
+  });
+
+  test('un 429 de limite du jour rend `resetAt` — forme daily-gesture-refusal.ts (#9670)', async () => {
+    const { impl } = fakeFetch({
+      status: 429,
+      body: { success: false, error: 'Limite du jour', code: 'DAILY_COMMENT_LIMIT', retryAfter: 3600, resetAt: '2026-12-07T23:00:00.000Z', limit: 50 },
+    });
+    const transport = createHttpTransport({ base: '', fetchImpl: impl });
+    const result = await transport.request({ method: 'POST', path: '/api/v1/posts/p1/comments' });
+    if (result.ok) throw new Error('unreachable');
+    expect(result.code).toBe('DAILY_COMMENT_LIMIT');
+    expect(result.resetAt).toBe('2026-12-07T23:00:00.000Z');
   });
 });
 
@@ -536,6 +580,37 @@ describe('createHttpTransport — le détenteur masqué d’un EMAIL_TAKEN (#821
     const { impl } = fakeFetch({ status: 409, body: { success: false, error: 'x', code: 'EMAIL_TAKEN' } });
     const result = await createHttpTransport({ base: '', fetchImpl: impl }).request({ method: 'POST', path: '/api/v1/auth/register' });
     expect(result.ok ? true : 'emailOwner' in result).toBe(false);
+  });
+});
+
+describe('createHttpTransport — les membres sans appareil chiffré d’un 409 (#20073, #20075)', () => {
+  test('`withoutDeviceUserIds` à la racine voyage jusqu’à l’écran, réduit aux chaînes', async () => {
+    const { impl } = fakeFetch({
+      status: 409,
+      body: { success: false, error: 'x', code: 'E2EE_PARTICIPANT_WITHOUT_DEVICE', withoutDeviceUserIds: ['u-ana', 7, 'u-bea'] },
+    });
+    const result = await createHttpTransport({ base: '', fetchImpl: impl }).request({ method: 'POST', path: '/api/v1/conversations/c1/encryption' });
+    expect(result.ok ? null : result.withoutDeviceUserIds).toEqual(['u-ana', 'u-bea']);
+  });
+
+  test('la création ne nomme personne : aucune clé fabriquée', async () => {
+    const { impl } = fakeFetch({ status: 409, body: { success: false, error: 'x', code: 'E2EE_PARTICIPANT_WITHOUT_DEVICE' } });
+    const result = await createHttpTransport({ base: '', fetchImpl: impl }).request({ method: 'POST', path: '/api/v1/conversations' });
+    expect(result.ok ? true : 'withoutDeviceUserIds' in result).toBe(false);
+  });
+});
+
+describe('createHttpTransport — les médias balayés d’un 400 MEDIA_NOT_CLAIMED (#13422)', () => {
+  test('`mediaIds` à la racine voyage jusqu’au studio, réduit aux chaînes', async () => {
+    const { impl } = fakeFetch({ status: 400, body: { success: false, error: 'x', code: 'MEDIA_NOT_CLAIMED', mediaIds: ['pm-1', 3, 'pm-2'] } });
+    const result = await createHttpTransport({ base: '', fetchImpl: impl }).request({ method: 'POST', path: '/api/v1/posts' });
+    expect(result.ok ? null : result.mediaIds).toEqual(['pm-1', 'pm-2']);
+  });
+
+  test('une ancienne passerelle ne nomme rien : aucune clé fabriquée', async () => {
+    const { impl } = fakeFetch({ status: 400, body: { success: false, error: 'x', code: 'MEDIA_NOT_CLAIMED' } });
+    const result = await createHttpTransport({ base: '', fetchImpl: impl }).request({ method: 'POST', path: '/api/v1/posts' });
+    expect(result.ok ? true : 'mediaIds' in result).toBe(false);
   });
 });
 

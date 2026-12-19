@@ -1,6 +1,7 @@
 package me.meeshy.ui.component.focal
 
 import android.os.Build
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -44,6 +45,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import me.meeshy.sdk.model.BlurRevealLifecycle
 import me.meeshy.sdk.model.media.formatMediaDuration
+import me.meeshy.sdk.model.piece.PieceBadge
 import me.meeshy.sdk.model.reading.focal.AttachmentReactionOffer
 import me.meeshy.sdk.model.reading.focal.FocalCellLabel
 import me.meeshy.sdk.model.reading.focal.FocalCellMediaLayer
@@ -62,12 +64,20 @@ import me.meeshy.ui.component.bubble.BubbleFile
 import me.meeshy.ui.component.bubble.BubbleImage
 import me.meeshy.ui.component.bubble.BubblePolicyImage
 import me.meeshy.ui.component.bubble.BubbleVideo
+import me.meeshy.ui.component.bubble.LocalBubbleFileTransfers
+import me.meeshy.ui.component.bubble.MediaConsumptionProgressBar
+import me.meeshy.ui.component.bubble.VideoStateBadge
 import me.meeshy.ui.component.bubble.VideoPoster
 import me.meeshy.ui.component.bubble.bubbleImageContentDescription
 import me.meeshy.ui.component.bubble.bubbleVideoRatio
 import me.meeshy.ui.component.bubble.opensOnTap
+import me.meeshy.ui.component.bubble.rememberVideoAutoDownloadBadge
+import me.meeshy.ui.component.kit.MeeshyGlassButtonSize
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.icons.MeeshyIcons
+import me.meeshy.ui.motion.meeshyReducedFadeIn
+import me.meeshy.ui.motion.meeshyReducedFadeOut
+import me.meeshy.ui.theme.MeeshyMediaChromeColors
 import me.meeshy.ui.theme.MeeshySpacing
 
 /** Une case de la grille : une photo (son rang parmi les photos, pour l'ouverture) ou une vidéo (sa pièce de fichier). */
@@ -113,7 +123,7 @@ internal fun focalCellSizes(count: Int, maxWidth: Float, soloVideoRatio: Float?)
 }
 
 /**
- * La grille visuelle de la rangée plate (iOS `FocalMediaGrid`) : 1 média 300 × 240 (une vidéo suit son format), 2
+ * La grille visuelle de la rangée plate (iOS `FocalMediaGridLayout`) : 1 média 300 × 240 (une vidéo suit son format), 2
  * médias côte à côte, 3 médias 60/40, 4+ en 2 × 2 avec « +N » sur la quatrième case. Largeur 300 au plus, réduite par
  * la colonne ; espacement 2, rayon 16.
  */
@@ -122,6 +132,7 @@ internal fun FocalMediaGrid(
     visuals: List<FocalVisual>,
     callbacks: BubbleCallbacks,
     modifier: Modifier = Modifier,
+    accent: Color = Color.Unspecified,
 ) {
     if (visuals.isEmpty()) return
     BoxWithConstraints(modifier) {
@@ -130,7 +141,7 @@ internal fun FocalMediaGrid(
         val sizes = focalCellSizes(visuals.size, width, solo)
         val isSolo = visuals.size == 1
         val cell: @Composable (Int) -> Unit = { i ->
-            FocalGridCell(visuals[i], sizes[i], isSolo, callbacks)
+            FocalGridCell(visuals[i], sizes[i], isSolo, callbacks, accent)
         }
         when {
             visuals.size == 1 || visuals.size == 2 -> Row(horizontalArrangement = Arrangement.spacedBy(CellSpacing)) {
@@ -155,6 +166,7 @@ private fun FocalGridCell(
     slot: FocalMediaSlot,
     isSolo: Boolean,
     callbacks: BubbleCallbacks,
+    accent: Color,
 ) {
     val haptics = rememberMeeshyHaptics()
     val media = visual.media
@@ -176,6 +188,12 @@ private fun FocalGridCell(
         is FocalVisual.Photo -> callbacks.onImageClick?.let { click -> { click(visual.imageIndex) } }
         is FocalVisual.Clip -> visual.file?.takeIf { it.opensOnTap }?.let { file -> callbacks.onFileClick?.let { click -> { click(file) } } }
     }
+    // L'appui long ne retombe jamais sur le toucher : il aperçoit la pièce seule quand l'hôte l'offre, sinon il
+    // ouvre le menu du message (iOS : l'appui long d'un média n'ouvre jamais le plein écran).
+    val onLongTap: (() -> Unit)? = when (visual) {
+        is FocalVisual.Photo -> callbacks.onImageLongClick?.let { long -> { long(visual.imageIndex) } }
+        is FocalVisual.Clip -> null
+    } ?: callbacks.onLongPress
     val onTap: () -> Unit = {
         when (val action = FocalMediaProtection.tap(media, isRevealed, messageRevealed)) {
             FocalCellTap.Reveal -> {
@@ -192,6 +210,13 @@ private fun FocalGridCell(
     val canReact = AttachmentReactionOffer.offersReaction(isSolo, isProtected = isProtectedMedia, hasHandler = callbacks.onReactToAttachment != null)
     val onDoubleTap = callbacks.onReactToAttachment?.takeIf { canReact }
     val label = describe(visual, protection)
+    val clipFile = (visual as? FocalVisual.Clip)?.file
+    val transfers = LocalBubbleFileTransfers.current
+    val clipBadge = clipFile?.let { file -> rememberVideoAutoDownloadBadge(file, remember(file, transfers) { transfers.badgeOf(file) }) }
+        ?: PieceBadge.None
+    val showsBadges = FocalMediaGridLayout.showsCellBadges(slot)
+    val lastVeil = remember(visual.attachmentId) { FocalVeilMemory() }
+    if (protection is FocalMediaProtectionState.Blurred) lastVeil.shown = protection
 
     Box(
         modifier = Modifier
@@ -200,12 +225,18 @@ private fun FocalGridCell(
             .background(Color.Black)
             .let { base ->
                 if (onDoubleTap == null) {
-                    // Une case ordinaire que l'hôte n'ouvre pas reste inerte ; une case voilée répond toujours.
-                    if (open == null && !isProtectedMedia) base else base.clickable(onClick = onTap)
+                    // Une case ordinaire que l'hôte n'ouvre pas reste inerte au toucher ; une case voilée répond toujours.
+                    val tap = onTap.takeIf { open != null || isProtectedMedia }
+                    when {
+                        onLongTap != null -> base.combinedClickable(onClick = tap ?: {}, onLongClick = onLongTap)
+                        tap != null -> base.clickable(onClick = tap)
+                        else -> base
+                    }
                 } else {
                     // Le simple tap n'attend la désambiguïsation que sur une case qui offre réellement la réaction.
                     base.combinedClickable(
                         onClick = onTap,
+                        onLongClick = onLongTap,
                         onDoubleClick = {
                             haptics.medium()
                             onDoubleTap(visual.attachmentId)
@@ -230,14 +261,40 @@ private fun FocalGridCell(
             )
             FocalCellMediaLayer.Absent -> Unit
         }
-        if (protection is FocalMediaProtectionState.Blurred) FocalCellVeilOverlay(protection)
-        if (visual is FocalVisual.Clip && protection == FocalMediaProtectionState.None) FocalClipBadges(visual.video)
+        AnimatedVisibility(
+            visible = protection is FocalMediaProtectionState.Blurred,
+            enter = meeshyReducedFadeIn(),
+            exit = meeshyReducedFadeOut(),
+        ) {
+            lastVeil.shown?.let { FocalCellVeilOverlay(it) }
+        }
+        if (visual is FocalVisual.Clip && protection == FocalMediaProtectionState.None && showsBadges) {
+            VideoStateBadge(
+                video = visual.video,
+                badge = clipBadge,
+                size = if (FocalMediaGridLayout.usesCompactPlayDisc(slot)) MeeshyGlassButtonSize.S36 else MeeshyGlassButtonSize.S44,
+            )
+            if (accent != Color.Unspecified) {
+                MediaConsumptionProgressBar(
+                    accent = accent,
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                    served = visual.video.servedConsumption,
+                    totalDurationSeconds = (visual.video.durationSeconds ?: 0).toDouble(),
+                )
+            }
+            FocalClipDuration(visual.video, Modifier.align(Alignment.TopEnd))
+        }
         if (FocalMediaProtection.showsViewOnceBadge(media)) FocalViewCountBadge(media.viewOnceCount, Modifier.align(Alignment.TopEnd))
-        if (visual is FocalVisual.Photo && protection == FocalMediaProtectionState.None) {
+        if (visual is FocalVisual.Photo && protection == FocalMediaProtectionState.None && showsBadges) {
             visual.image.reactionLabel?.let { FocalReactionsBadge(it, Modifier.align(Alignment.BottomStart)) }
         }
         if (slot.overflowCount > 0) FocalOverflowLabel(slot.overflowCount)
     }
+}
+
+/** Le dernier voile montré : il garde son libellé pendant que le fondu de sortie l'efface. */
+private class FocalVeilMemory {
+    var shown: FocalMediaProtectionState.Blurred? = null
 }
 
 private val FocalCellRadius: Dp = FocalMetrics.Media.RADIUS.toFloat().dp
@@ -286,25 +343,16 @@ private fun FocalCellVeilOverlay(state: FocalMediaProtectionState.Blurred) {
 }
 
 @Composable
-private fun FocalClipBadges(video: BubbleVideo) {
-    Box(Modifier.fillMaxSize()) {
-        Icon(
-            MeeshyIcons.Play,
-            contentDescription = null,
-            tint = Color.White,
-            modifier = Modifier.align(Alignment.Center).size(44.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)).padding(MeeshySpacing.sm),
-        )
-        formatMediaDuration(video.durationSeconds?.toDouble())?.let { duration ->
-            Text(
-                text = duration,
-                color = Color.White,
-                fontSize = 11.sp,
-                modifier = Modifier.align(Alignment.TopEnd).padding(MeeshySpacing.xs)
-                    .background(Color.Black.copy(alpha = 0.5f), CircleShape)
-                    .padding(horizontal = MeeshySpacing.xsPlus, vertical = MeeshySpacing.xxs),
-            )
-        }
-    }
+private fun FocalClipDuration(video: BubbleVideo, modifier: Modifier) {
+    val duration = formatMediaDuration(video.durationSeconds?.toDouble()) ?: return
+    Text(
+        text = duration,
+        color = MeeshyMediaChromeColors.OnMedia,
+        fontSize = 11.sp,
+        modifier = modifier.padding(MeeshySpacing.xs)
+            .background(MeeshyMediaChromeColors.Scrim, CircleShape)
+            .padding(horizontal = MeeshySpacing.xsPlus, vertical = MeeshySpacing.xxs),
+    )
 }
 
 @Composable

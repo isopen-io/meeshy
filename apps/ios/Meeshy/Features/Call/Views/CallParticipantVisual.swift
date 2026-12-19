@@ -26,6 +26,8 @@ struct CallParticipantVisual: View {
     // reconstructs this struct; a defaulted @ObservedObject would tear down
     // and rebuild its objectWillChange subscription on every such tick.
     @ObservedObject var callManager: CallManager
+    /// #24336 — la vignette montre l'autre par le rendu qu'elle partage avec l'écran d'appel (`CallReopenRenderer`).
+    var rendererKey: String? = nil
     @State private var remoteProfile: MeeshyUser?
 
     /// Initialiseur circulaire — les deux sites d'appel préexistants (avatar
@@ -41,26 +43,32 @@ struct CallParticipantVisual: View {
     /// Initialiseur rectangle — paliers small/medium/large de `CallBubbleView`,
     /// où largeur et hauteur divergent et le rayon de coin ne dérive plus
     /// d'un diamètre unique.
-    init(width: CGFloat, height: CGFloat, cornerRadius: CGFloat, callManager: CallManager) {
+    init(width: CGFloat, height: CGFloat, cornerRadius: CGFloat, callManager: CallManager, rendererKey: String? = nil) {
         self.width = width
         self.height = height
         self.cornerRadius = cornerRadius
         self.callManager = callManager
+        self.rendererKey = rendererKey
+    }
+
+    /// P18.2 — quelle que soit la forme de l'appel réduit (#17731), bannière ou
+    /// bulle : la clé de la couleur de l'autre, son identifiant sinon son nom.
+    private var colorKey: String? {
+        CallReducedRule.colorKey(peerId: callManager.remoteUserId, peerName: callManager.remoteUsername)
+    }
+
+    /// La couleur de la personne : la fonction partagée de ses sous-titres et de sa vignette.
+    private var peerColorHex: String {
+        CallPeerSpeech.colorHex(forPeer: colorKey)
     }
 
     var body: some View {
-        Group {
-            if callManager.hasRemoteVideoTrack && callManager.isRemoteVideoEnabled {
-                CallVideoView(track: callManager.remoteVideoTrack, contentMode: .scaleAspectFill)
-                    .frame(width: width, height: height)
-                    .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                            .stroke(Color.white.opacity(MeeshyOpacity.medium), lineWidth: 1)
-                    )
-                    .accessibilityHidden(true)
-            } else {
-                avatarView
+        ZStack {
+            ForEach(CallParticipantLayers.resolve(showsRemoteVideo: callManager.hasRemoteVideoTrack && callManager.isRemoteVideoEnabled), id: \.self) { layer in
+                switch layer {
+                case .avatar: avatarView
+                case .video: remoteVideo
+                }
             }
         }
         .task(id: callManager.remoteUserId) {
@@ -68,9 +76,16 @@ struct CallParticipantVisual: View {
         }
     }
 
+    private var remoteVideo: some View {
+        CallVideoView(track: callManager.remoteVideoTrack, contentMode: .scaleAspectFill, rendererKey: rendererKey, takesOver: false)
+            .frame(width: width, height: height)
+            .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+            .accessibilityHidden(true)
+    }
+
     private var avatarView: some View {
-        // CachedAvatarImage : échec silencieux (initiales 2 lettres + accent
-        // indigo), zéro bouton retry sur un cercle d'appel 44-56pt — la
+        // CachedAvatarImage : échec silencieux (initiales 2 lettres sur la
+        // couleur de l'autre), zéro bouton retry sur un cercle d'appel 44-56pt — la
         // résolution du profil reste cache-first via resolveRemoteProfile.
         // Aux paliers rectangle (width != height), l'avatar reste à sa
         // taille naturelle (min(width, height)) et centré sur un fond
@@ -86,7 +101,7 @@ struct CallParticipantVisual: View {
                 thumbHash: remoteProfile?.avatarThumbHash,
                 name: callManager.remoteUsername ?? "?",
                 size: min(width, height),
-                accentColor: MeeshyColors.brandPrimaryHex
+                accentColor: peerColorHex
             )
         }
         .frame(width: width, height: height)
@@ -107,5 +122,18 @@ struct CallParticipantVisual: View {
         case .expired, .empty:
             break
         }
+    }
+}
+
+enum CallParticipantLayer: Hashable, Sendable {
+    case avatar
+    case video
+}
+
+/// #24388 — l'avatar de l'autre reste SOUS sa vidéo : le rendu ne peint rien avant sa première image, et la vignette
+/// ne montrait alors que ma caméra, un petit carré flottant au bord.
+enum CallParticipantLayers {
+    static func resolve(showsRemoteVideo: Bool) -> [CallParticipantLayer] {
+        showsRemoteVideo ? [.avatar, .video] : [.avatar]
     }
 }

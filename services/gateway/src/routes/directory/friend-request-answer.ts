@@ -9,12 +9,14 @@ import { recordLevel, startCooldown, cooldownEnd, type RelationWriteOutcome } fr
 import { judgeRelationRequest, thresholdsNow } from '../../services/relations/relationRequestGate';
 import { emitRelationLevelRaised, relationIoOf } from '../../socketio/relationEvents';
 import { refreshNowPlayingAfter } from '../../services/nowPlaying/nowPlayingDeps';
+import { refreshBatteryAfter } from '../../services/battery/batteryDeps';
 import { refreshSharedLocationAfter } from '../../services/sharedLocation/sharedLocationDeps';
 import { parseRequestLevel, type RelationRequestLevel } from '@meeshy/shared/types/relation';
 import { forgetFriends } from '../../services/relations/relationCaches';
 import { isBlockedBetween } from '../../utils/blocking';
 import { INCLUDE_PARTIES, servirParties, type Resultat } from './friend-request-parties';
 import { implicitConversationRegime } from '../../services/conversations/creationRegime';
+import { nommerDepuisLeCarnet } from '../../services/friendship/addressBookName';
 
 export const isRecordNotFound = (error: unknown): boolean =>
   typeof error === 'object' && error !== null && (error as { code?: unknown }).code === 'P2025';
@@ -284,6 +286,11 @@ async function accepterAuNiveau(
       { prisma: fastify.prisma, io: relationIoOf(fastify), report: (error) => logError(fastify.log, 'Now playing not refreshed after raise:', error) },
       { userA: demande.senderId, userB: demande.receiverId },
     );
+    // #14147 — un Proche consenti ou un Sang voit l'épisode de batterie en cours.
+    await refreshBatteryAfter(
+      { prisma: fastify.prisma, io: relationIoOf(fastify), report: (error) => logError(fastify.log, 'Battery not refreshed after raise:', error) },
+      { userA: demande.senderId, userB: demande.receiverId },
+    );
     // #16980 — dès Ami, la dernière position partagée à l'autre lui revient, à la précision choisie.
     await refreshSharedLocationAfter(
       { prisma: fastify.prisma, io: relationIoOf(fastify), report: (error) => logError(fastify.log, 'Shared location not refreshed after raise:', error) },
@@ -307,6 +314,11 @@ async function accepterAuNiveau(
   }
 
   const conversation = await conversationDirecte(fastify, demande.senderId, demande.receiverId);
+
+  // #21414 — chacun voit ce fil sous le nom que son carnet d'adresses donne à l'autre.
+  if (conversation && !replayed) {
+    await nommerDepuisLeCarnet(fastify, { conversationId: conversation.id, userA: demande.senderId, userB: demande.receiverId });
+  }
 
   if (!replayed) {
     notifications?.emitFriendRequestAccepted({

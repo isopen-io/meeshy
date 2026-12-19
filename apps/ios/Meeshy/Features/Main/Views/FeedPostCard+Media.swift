@@ -33,7 +33,7 @@ extension FeedPostCard {
             // écrasait ce calcul et letterboxait les clips verticaux.
             // L'audio et les documents restent compacts et s'auto-dimensionnent.
             //
-            // **La légende s'affiche ICI AUSSI depuis le 2026-09-05.** Elle ne
+            // **La légende s'affiche ICI AUSSI.** Elle ne
             // s'affichait que sur le carrousel (≥ 2 médias) et en plein écran ;
             // un média SEUL n'en montrait aucune — et c'est le cas d'un post à
             // canvas, qui n'en a qu'un. L'auteur composait sa légende, la
@@ -70,41 +70,6 @@ extension FeedPostCard {
         }
     }
 
-    // Compact media preview for a reposted POST/STATUS quote block (RF1). Reuses
-    // `galleryImageView` (image fill + video play glyph / audio waveform overlay)
-    // bounded to a short thumbnail, with a "+N" badge when the repost carries more
-    // than one media. No tap gesture and no AVPlayer: the enclosing repost Button
-    // already routes the tap to the ORIGINAL reposted post, so the media is hidden
-    // from VoiceOver (the Button is the interactive element).
-    @ViewBuilder
-    func repostMediaPreview(_ model: FeedPostCard.RepostMediaPreview) -> some View {
-        ZStack(alignment: .bottomTrailing) {
-            galleryImageView(model.primary)
-                .frame(maxWidth: .infinity)
-                .frame(height: 160)
-                .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.sm))
-
-            if model.count > 1 {
-                Text("+\(model.count - 1)")
-                    .font(.caption2.weight(.bold))
-                    .foregroundStyle(Color.white)
-                    .padding(.horizontal, MeeshySpacing.xsPlus)
-                    .padding(.vertical, MeeshySpacing.xxs)
-                    .background(Capsule().fill(Color.black.opacity(0.6)))
-                    .padding(MeeshySpacing.sm)
-            }
-        }
-        .accessibilityHidden(true)
-    }
-
-    // Gallery-specific image view (no individual rounding)
-    /// Délégation mince vers `FeedMediaTile` (#4096) : le visuel d'un média de
-    /// carte est décrit à UN seul endroit, que le carrousel et l'aperçu d'une
-    /// republication montent tous deux.
-    func galleryImageView(_ media: FeedMedia) -> some View {
-        FeedMediaTile(media: media)
-    }
-
     /// **Ouvrir le plein écran d'une SCÈNE** — sans média d'entrée, parce
     /// qu'un canvas n'en a pas forcément un : un texte, un dessin, des stickers
     /// ou un simple fond de couleur se rejouent aussi bien. Le site unique
@@ -120,18 +85,16 @@ extension FeedPostCard {
         fullscreenMediaId = nil
         fullscreenSceneIndex = index
         showFullscreenGallery = true
-        HapticFeedback.light()
     }
 
     func openFullscreen(_ media: FeedMedia) {
         guard media.type == .image || media.type == .video else { return }
         fullscreenMediaId = media.id
         showFullscreenGallery = true
-        HapticFeedback.light()
     }
 
     // `mediaIsCompact` vivait ici pour décider si `mediaPreview` devait imposer
-    // une hauteur de 220 pt. Ce cadre a disparu le 2026-08-10 — il écrasait le
+    // une hauteur de 220 pt. Ce cadre a disparu — il écrasait le
     // calcul de ratio des cellules image/vidéo et letterboxait les clips
     // verticaux. L'audio et les documents s'auto-dimensionnent, le prédicat
     // n'avait donc plus d'appelant.
@@ -173,22 +136,14 @@ extension FeedPostCard {
     }
 
     func imageMediaView(_ media: FeedMedia) -> some View {
-        ProgressiveCachedImage(
-            thumbHash: media.thumbHash,
-            thumbnailUrl: media.thumbnailUrl,
-            fullUrl: media.url,
-            autoLoad: true
-        ) {
-            Color(hex: media.thumbnailColor)
-                .shimmer()
-        }
         // Pas de ratio explicite : l'image remplit le cadre que
         // `fittedMediaHeight` lui donne, et le débord est rogné.
-        .aspectRatio(contentMode: .fill)
+        FeedMediaImage(media: media)
         .fittedMediaHeight(mediaWidth: media.width, mediaHeight: media.height)
         .clipped()
         .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.smPlus))
         .onTapGesture { openFullscreen(media) }
+        .accessibilityAction(named: Text(String(localized: "a11y.post.media.open.hint", bundle: .main))) { openFullscreen(media) }
     }
 
     func videoMediaView(_ media: FeedMedia) -> some View {
@@ -197,22 +152,18 @@ extension FeedPostCard {
 
     func audioMediaView(_ media: FeedMedia) -> some View {
         let attachment = media.toMessageAttachment()
+        // Prisme AUDIO (#4926, #24125) — la transcription, la piste jouée et le
+        // drapeau sortent d'UNE valeur, par média.
+        let voice = SocialVoiceSelection(media: media, carrierOriginalLanguage: post.originalLanguage,
+                                         choices: $chosenAudioLanguages)
         return AudioAvailabilityResolver(attachment: attachment, autoDownload: true) { availability, onDownload in
             CoordinatedAudioPlayer(
                 attachmentId: attachment.id,
                 nowPlayingName: post.author,
                 nowPlayingArtworkURL: post.authorAvatarURL,
                 makeQueuedAudio: {
-                    QueuedAudio(
-                        attachmentId: attachment.id,
-                        messageId: post.id,
-                        conversationId: post.id,
-                        fileUrl: attachment.fileUrl,
-                        durationMs: attachment.duration ?? 0,
-                        senderName: post.author,
-                        senderAvatarURL: post.authorAvatarURL,
-                        receivedAt: post.timestamp
-                    )
+                    voice.queued(entityId: post.id, senderName: post.author,
+                                 senderAvatarURL: post.authorAvatarURL, receivedAt: post.timestamp)
                 }
             ) { external, onPlay in
                 AudioPlayerView(
@@ -221,17 +172,7 @@ extension FeedPostCard {
                     accentColor: media.thumbnailColor,
                     transcription: media.transcription,
                     translatedAudios: media.translatedAudios,
-                    // Prisme AUDIO (#4926) — la piste ET la bande de
-                    // transcription sortent de la MÊME élection : un seul
-                    // paramètre, donc structurellement une seule descente
-                    // (§ cycle 128 du CLAUDE.md racine).
-                    initialTranscriptionLanguage: SocialAudioTrack.servedLanguage(
-                        originalLanguage: SocialAudioTrack.originalLanguage(
-                            transcription: media.transcription,
-                            carrier: post.originalLanguage
-                        ),
-                        translatedAudios: media.translatedAudios
-                    ),
+                    initialTranscriptionLanguage: voice.servedLanguage,
                     onFullscreen: {
                         audioFullscreen = .fromFeed(
                             media: media,
@@ -245,6 +186,7 @@ extension FeedPostCard {
                             conversationId: post.id
                         )
                     },
+                    externalLanguage: voice.language,
                     availability: availability,
                     onDownload: onDownload,
                     externalPlayer: external,
@@ -267,7 +209,7 @@ extension FeedPostCard {
                 // Glyphe dans un cadre de dimension fixe 48×56 : figé (déborderait s'il scalait, doctrine 86i) ; le nom de fichier porte le sens
                 Image(systemName: "doc.fill")
                     .font(.system(size: 24))
-                    .foregroundColor(Color(hex: media.thumbnailColor))
+                    .foregroundStyle(Color(hex: media.thumbnailColor))
                     .accessibilityHidden(true)
             }
 
@@ -284,7 +226,6 @@ extension FeedPostCard {
                             .font(MeeshyFont.relative(MeeshyFont.smallSize))
                             .foregroundStyle(theme.textMuted)
                     }
-
                     if let pages = media.pageCount {
                         Text("\u{2022}")
                             .foregroundStyle(theme.textMuted)
@@ -294,7 +235,6 @@ extension FeedPostCard {
                     }
                 }
             }
-
             Spacer()
         }
         .padding(MeeshySpacing.mdPlus)

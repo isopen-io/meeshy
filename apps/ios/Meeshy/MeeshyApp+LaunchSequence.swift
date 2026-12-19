@@ -16,6 +16,7 @@ extension MeeshyApp {
         sweepOrphanPendingCopies(session: bootSession)
         drainOutboxAtBoot(session: bootSession)
         bootEngagementAndLiveActivities()
+        SharedLocationSharingHolder.followAccounts()
         await resolveStoredSession()
         if AuthManager.shared.isAuthenticated {
             await bootAuthenticatedSession()
@@ -32,6 +33,9 @@ extension MeeshyApp {
         VitrineStage.preparer()
         #endif
         MeeshyConfig.shared.restoreEnvironment()
+        ApplicationExecutionLeasing.attach(UIApplication.shared)
+        AppearanceCatalog.prewarm()
+        AvatarRingCatalog.prewarm()
     }
 
     func wireNotificationToasts() async {
@@ -54,6 +58,8 @@ extension MeeshyApp {
         launchSplash.reach(.cache)
         await CacheAccountBinder.shared.bind(DependencyContainer.activeAccountStoreKey()).value
         await CacheCoordinator.shared.start()
+        await StickerFilmStore.shared.keep(pinnedBy: StickerFilmPins())
+        await StickerFilmStore.instants.keep(pinnedBy: StickerFilmPins())
         #if DEBUG
         await VitrineStage.remplirLesCaches()
         #endif
@@ -179,6 +185,7 @@ extension MeeshyApp {
         }
         OutboxLiveActivityCoordinator.shared.start()
         LiveActivityCommandBinding.shared.install()
+        LocationShareLiveActivityCoordinator.shared.followAccounts()
     }
 
     func resolveStoredSession() async {
@@ -186,6 +193,8 @@ extension MeeshyApp {
         launchSplash.reach(.session)
         await AuthManager.shared.checkExistingSession()
         hasCheckedSession = true
+        // #18942 — une déconnexion faite hors ligne (ou app tuée pendant la sortie) se rejoue ici et au retour du réseau.
+        PendingSessionClosureReplay.start()
         UILanguageOverride.cache(from: AuthManager.shared.currentUser?.systemLanguage)
         UILanguageOverride.refreshNotificationLanguage()
     }
@@ -197,8 +206,14 @@ extension MeeshyApp {
         VitrineStage.ouvrir(apres: launchSplash.$phase)
         #endif
         launchSplash.reach(.conversationList)
+        Task { await ClosePeopleWidgetFeed.publishFromCache() }
         ConversationListVMOwner.prewarm(userId: AuthManager.shared.currentUser?.id ?? "")
+        Task(priority: .utility) { await Self.buildStickerRevisionsOffMain() }
+        Task(priority: .utility) { await Self.buildStoryRenderingOffMain() }
         _ = await CacheCoordinator.shared.conversations.load(for: "list")
+        // #19365 — le miroir mémoire du fil (`FeedPostIndex`) se remplit en tâche de fond : un post vu dans le fil
+        // montre sa carte dès la première image, même si l'onglet du fil n'a pas encore été ouvert.
+        Task(priority: .utility) { _ = await SharedFeedCache().load(for: "main-feed") }
         Task {
             await Self.runPushBootstrapSequence(
                 voipRegister: { VoIPPushManager.shared.register() },
@@ -208,6 +223,14 @@ extension MeeshyApp {
             await NotificationCoordinator.shared.syncNow()
         }
     }
+
+    /// Hors du fil principal (`nonisolated async`) : la première conversation ouverte construisait ce magasin
+    /// en énumérant les paquets de l'application (#24171).
+    @concurrent nonisolated static func buildStickerRevisionsOffMain() async { _ = StickerPackRevisionStore.shared }
+
+    /// Le contexte Core Image partagé (Metal) se crée hors du fil principal : sinon le premier post ou la
+    /// première story le payaient au milieu de leur première image (≈ 20 ms mesurés, #24213).
+    @concurrent nonisolated static func buildStoryRenderingOffMain() async { _ = StoryRenderingContext.shared }
 
     func finishLaunch() async {
         await launchSplash.markReady()

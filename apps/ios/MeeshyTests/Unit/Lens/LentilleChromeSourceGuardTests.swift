@@ -47,11 +47,11 @@ final class LentilleChromeSourceGuardTests: XCTestCase {
         iosRoot.appendingPathComponent("Meeshy/Features/Lens/Chrome")
     }
 
-    /// `+Overlays` et les types qui en sont sortis (en-tête, barre du bas, glisser de chip, items de menu).
+    /// `+Overlays` et les types qui en sont sortis (en-tête, barre du bas, glisser de chip, items de menu, mouvement de l'aperçu).
     private static let overlayFamily: Set<String> = [
         "ConversationListView+Overlays.swift", "ConversationListView+ChipDrag.swift",
         "ConversationListView+HeaderOverlay.swift", "ConversationListView+BottomBar.swift",
-        "ConversationListView+MoveToSectionMenuItems.swift",
+        "ConversationListView+MoveToSectionMenuItems.swift", "ConversationListView+PreviewMotion.swift",
     ]
 
     /// Le code qui vient de `ConversationListView.swift` : le fichier-tête ET les types qui en ont été extraits

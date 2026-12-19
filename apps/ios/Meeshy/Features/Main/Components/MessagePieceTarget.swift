@@ -137,6 +137,8 @@ enum MessagePieceMenu {
         /// Le verdict `canReact` de la loi : sans lui, ni bande d'emojis ni
         /// réaction sur la pièce affichée.
         var canReact: Bool = true
+        /// Le Kernel est disponible (`MessageMenuContext.offersKernel`).
+        var offersKernel: Bool = false
     }
 
     /// **La bande de réactions de l'aperçu d'une pièce** suit le même verdict
@@ -163,7 +165,10 @@ enum MessagePieceMenu {
         var out: [PrimaryAction] = []
         if !ctx.isProtected && ctx.canReply { out.append(.replyToPiece) }
         if !ctx.isProtected && ctx.canForward && ctx.exits.offers(.forward) { out.append(.forwardPiece) }
-        if !ctx.isProtected && ctx.exits.offers(.save) { out.append(.saveMedia) }
+        if !ctx.isProtected && ctx.exits.offers(.save) {
+            out.append(.saveMedia)
+            if ctx.offersKernel { out.append(.keepInKernel) }
+        }
         if ctx.canDelete { out.append(.deletePiece) }
         out.append(.wholeMessage)
         return out
@@ -176,6 +181,7 @@ extension MessagePieceMenu.Context {
     init(isProtected: Bool, menu: MessageMenuContext) {
         self.init(
             isProtected: isProtected, exits: menu.exits, canDelete: menu.canDeleteOnServer,
-            canForward: menu.canForward, canReply: menu.canReply, canReact: menu.canReact)
+            canForward: menu.canForward, canReply: menu.canReply, canReact: menu.canReact,
+            offersKernel: menu.offersKernel)
     }
 }

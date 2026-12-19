@@ -48,6 +48,8 @@ struct StoryViewerContainer: View {
     var targetCommentId: String? = nil
     var targetParentCommentId: String? = nil
 
+    /// La réponse privée à une story se compose et part SUR PLACE (#21950).
+    @StateObject private var privateReplyDesk = StoryPrivateReplyDesk()
     @State private var timedOut = false
     @State private var reloadAttempts = 0
     /// R4 inc.2b — bloque le rendu de `StoryViewerView` tant que le `postId`
@@ -219,7 +221,7 @@ struct StoryViewerContainer: View {
             groups: scope.groups,
             currentGroupIndex: scope.currentIndex,
             isPresented: $isPresented,
-            onReplyToStory: onReplyToStory,
+            onReplyToStory: privateReplyDesk.handler(allowedBy: onReplyToStory),
             initialStoryIndex: storyIndex,
             startAtFirstUnviewed: startAtFirstUnviewed,
             initialAction: initialAction,
@@ -227,6 +229,7 @@ struct StoryViewerContainer: View {
             targetParentCommentId: targetParentCommentId
         )
         .environment(\.readsPublishedStories, true)
+        .environment(\.storyPrivateReply, privateReplyDesk.link(isPresented: $isPresented))
     }
 
     private var loadingOverlay: some View {
@@ -250,19 +253,13 @@ struct StoryViewerContainer: View {
                 Image(systemName: "exclamationmark.circle")
                     // Doctrine 84i/86i : glyphe hero d'etat d'erreur (~38pt, decoratif) → fige ;
                     // le titre ci-dessous porte le sens. Masque de VoiceOver.
-                    .font(.system(size: 38, weight: .regular))
+                    .font(MeeshyFont.fixedGlyph(38, weight: .regular))
                     .foregroundColor(MeeshyColors.mediaChromeSecondary)
                     .accessibilityHidden(true)
 
                 Text(String(localized: "story.viewer.notFound.title", defaultValue: "Story introuvable", bundle: .main))
                     .foregroundColor(MeeshyColors.mediaChromeForeground)
                     .font(.headline)
-
-                Text(String(localized: "story.viewer.notFound.description", defaultValue: "Impossible de charger cette story. Réessayez ou fermez.", bundle: .main))
-                    .multilineTextAlignment(.center)
-                    .foregroundColor(MeeshyColors.mediaChromeTertiary)
-                    .font(.footnote)
-                    .padding(.horizontal, MeeshySpacing.xxxl)
 
                 HStack(spacing: MeeshySpacing.md) {
                     Button {
@@ -327,7 +324,10 @@ struct StoryViewerContainer: View {
             freshnessCheckedPostId = postId
         }
 
-        if viewModel.groupIndex(forUserId: uid) != nil { return }
+        if viewModel.groupIndex(forUserId: uid) != nil {
+            await rereadEntryStory(uid: uid)
+            return
+        }
 
         Logger.messages.info("[StoryViewerContainer] Group missing uid=\(uid, privacy: .public) source=\(presentationSource, privacy: .public) groupCount=\(viewModel.storyGroups.count) availableIds=\(viewModel.storyGroups.map(\.id).joined(separator: ","), privacy: .public)")
 
@@ -339,7 +339,10 @@ struct StoryViewerContainer: View {
         // le body réactif monte le viewer sans spinner plein écran.
         await viewModel.loadStories()
 
-        if viewModel.groupIndex(forUserId: uid) != nil { return }
+        if viewModel.groupIndex(forUserId: uid) != nil {
+            await rereadEntryStory(uid: uid)
+            return
+        }
 
         // R4 inc.2 — le cache ignore ce groupe mais le point d'entrée connaît
         // le post exact : fetch unitaire léger (GET /posts/:id) AVANT le
@@ -362,6 +365,38 @@ struct StoryViewerContainer: View {
             Logger.messages.error("[StoryViewerContainer] Group still missing after reload uid=\(uid, privacy: .public) availableIds=\(viewModel.storyGroups.map(\.id).joined(separator: ","), privacy: .public)")
             timedOut = true
         }
+    }
+
+    /// **Ouvert par l'anneau ou le profil, le lecteur relit la story qu'il
+    /// montre** (#22635), en silence et après l'avoir montrée, comme
+    /// `StoryDoor` : le tray est un cache, et ses compteurs ne suivent ni une
+    /// carte reçue ni un j'aime posé ailleurs. Une ouverture qui NOMME sa story
+    /// (`postId`) passe déjà par `StoryDoor` ou par la notification : elle ne
+    /// se relit pas deux fois.
+    private func rereadEntryStory(uid: String) async {
+        guard postId == nil, let index = viewModel.groupIndex(forUserId: uid) else { return }
+        let scoped = StoryViewerScope.liveOnly(viewModel.storyGroups, authorId: AuthManager.shared.currentUser?.id,
+                                               keeping: nil, now: presentedAt)
+        guard scoped.indices.contains(index),
+              let storyId = Self.entryStoryId(of: viewModel.storyGroups[index], scoped: scoped[index],
+                                              initialStoryIndex: initialStoryIndex,
+                                              startAtFirstUnviewed: startAtFirstUnviewed) else { return }
+        await StoryServedReread(tray: viewModel).reread(postId: storyId)
+    }
+
+    /// La story sur laquelle le lecteur s'ouvre — la chaîne de `body` puis de
+    /// `StoryViewerView.viewerDidAppear` : l'index demandé, ramené dans le
+    /// groupe MONTRÉ (`StoryViewerScope.storyIndex`, 0 s'il sort des bornes ou
+    /// vise une archive), sinon la première non vue si l'entrée le veut, sinon
+    /// la première.
+    nonisolated static func entryStoryId(of group: StoryGroup, scoped: StoryGroup? = nil,
+                                         initialStoryIndex: Int, startAtFirstUnviewed: Bool) -> String? {
+        let shown = scoped ?? group
+        guard !shown.stories.isEmpty else { return nil }
+        let index = StoryViewerScope.storyIndex(initialStoryIndex, from: group, into: shown)
+        if index > 0 { return shown.stories[index].id }
+        if startAtFirstUnviewed, let unviewed = shown.stories.first(where: { !$0.isViewed }) { return unviewed.id }
+        return shown.stories.first?.id
     }
 
     private func retryFetch(uid: String) async {
@@ -438,11 +473,22 @@ struct StoryReaderCover: ViewModifier {
         .environmentObject(statusViewModel)
         .conversationListObject(conversationList)
         .environment(\.meeshyConversationList, conversationList)
-        // La pastille de synchronisation se masque sous le lecteur (2026-05-27).
+        // La pastille de synchronisation se masque sous le lecteur.
         .environment(\.isStoryViewerPresenting, true)
         // Zoom depuis la bulle du tray quand elle est enregistrée (iOS 18+),
         // cover standard sinon.
         .zoomTransitionDestination(sourceID: presented.id, in: zoomNamespace)
+        // #21339 — ouverte sur une conversation, la story s'y referme par le
+        // bord de début, comme un écran poussé : le lecteur glisse et découvre
+        // la conversation, restée à sa place sous le plein écran.
+        .modifier(StoryEdgeReturn(isEnabled: ContentFlowReturn.storyReturnsByEdge(
+            coversConversation: coversConversation, routeIsEmpty: router.path.isEmpty)) { request = nil })
+        // #24812 — rien ne bouge pendant la lecture ; à la fermeture, les stories vues passent en fin de bandeau.
+        .onDisappear { [storyViewModel] in
+            if let settled = StoryTrayRules.settledOrder(storyViewModel.storyGroups, currentUserId: AuthManager.shared.currentUser?.id) {
+                storyViewModel.storyGroups = settled
+            }
+        }
     }
 
     private var replyHandler: ((ReplyContext) -> Void)? {

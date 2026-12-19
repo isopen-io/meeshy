@@ -42,7 +42,6 @@ struct StoryCommentThreadWriter {
             )
         }
         guard let failure else { return }
-        HapticFeedback.error()
         if CommentsClosure.isRefusal(failure) {
             onCommentsClosed()
             return FeedbackToastManager.shared.showError(CommentsClosedNotice.text)
@@ -57,7 +56,6 @@ struct StoryCommentThreadWriter {
             try await service.deleteComment(postId: postId, commentId: target.id, reason: reason)
         }
         guard failure == nil else {
-            HapticFeedback.error()
             FeedbackToastManager.shared.showError(
                 String(localized: "feed.comments.delete_error", defaultValue: "Impossible de supprimer le commentaire", bundle: .main))
             return
@@ -102,9 +100,7 @@ extension StoryViewerView {
         StoryCommentRowView(
             comment: comment,
             readerLanguages: readerLanguages,
-            isLiked: commentSession.hearts.isLiked(comment.id),
-            likeCount: commentSession.hearts.displayedLikes(of: comment),
-            isInFlight: commentSession.hearts.isInFlight(comment.id),
+            reactions: commentSession.hearts.tally(of: comment),
             onReply: {
                 withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) {
                     commentSession.replyTarget = comment
@@ -116,7 +112,7 @@ extension StoryViewerView {
                     emojiToInject = "@\(username) "
                 }
                 // Faire APPARAÎTRE l'universal composer bar : on déclenche le focus
-                // pour ouvrir le clavier immédiatement (spec 2026-06-23). Pour l'auteur
+                // pour ouvrir le clavier immédiatement. Pour l'auteur
                 // de sa propre story, le composer n'existe PAS avant ce tap (condition
                 // de rendu `!isOwnStory || replyingToStoryComment` dans +Canvas) : il
                 // est monté dans la même passe, et `focusTrigger` est consommé via
@@ -124,11 +120,9 @@ extension StoryViewerView {
                 // sur le runloop suivant.
                 composerFocusTrigger = false
                 DispatchQueue.main.async { composerFocusTrigger = true }
-                HapticFeedback.light()
             },
-            onToggleLike: {
-                HapticFeedback.light()
-                Task { await commentSession.toggleLike(comment) }
+            onReact: { emoji in
+                Task { await commentSession.toggleLike(comment, emoji: emoji) }
             },
             root: comment.parentId.flatMap { parentId in commentSession.thread.roots.first { $0.id == parentId } },
             loadedReplies: comment.parentId == nil ? (commentSession.thread.replies[comment.id] ?? []) : [],

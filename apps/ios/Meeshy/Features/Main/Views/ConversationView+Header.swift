@@ -63,7 +63,7 @@ extension ConversationView {
             isPreview: previewMode,
             door: headerAvatarDoor,
             onSetExpanded: { setHeaderExpanded($0) },
-            onDismissFlame: { dismissHeaderFlame() },
+            onDismissFlame: { dismissHeaderFlame() }, onOpenGame: { router.push(.progression) },
             onNavigateToDM: { userId, name in
                 Task { await self.navigateToDM(with: userId, name: name) }
             },
@@ -127,7 +127,7 @@ extension ConversationView {
     }
 
     func openHeaderSearch() {
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { headerState.showSearch = true }
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) { headerState.showSearch = true }
         isSearchFocused = true
     }
 
@@ -141,7 +141,7 @@ extension ConversationView {
             return PresenceManager.shared.here(userId: peer, conversationId: live.id)
         }()
         return HStack(spacing: MeeshySpacing.sm) {
-            ThemedBackButton(color: accentColor, unreadCount: viewModel.otherConversationsUnread) { HapticFeedback.light(); router.pop() }
+            ThemedBackButton(color: accentColor, secondaryColor: secondaryColor, unreadCount: viewModel.otherConversationsUnread) { router.pop() }
             Spacer()
             ThemedAvatarButton(
                 name: liveConversation?.name ?? "?", color: accentColor, secondaryColor: secondaryColor,
@@ -168,7 +168,7 @@ extension ConversationView {
     /// touchée (`HeaderFlameVisibility`). Les replis automatiques (frappe, menu
     /// d'appui long) ne passent pas ici : ils ne disent rien de sa préférence.
     func setHeaderExpanded(_ expanded: Bool) {
-        withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+        meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
             composerState.showOptions = expanded
         }
         guard !previewMode, let conversationId = conversation?.id else { return }
@@ -188,7 +188,6 @@ extension ConversationView {
     }
 
     func dismissHeaderFlame() {
-        HapticFeedback.light()
         headerState.flameDismissed = true
         guard let conversationId = conversation?.id else { return }
         headerMemory.setFlameDismissed(true, for: conversationId)
@@ -251,7 +250,7 @@ extension ConversationView {
             section: conversationSection,
             showsEngagement: !headerLayout.showsActions,
             accentColor: accentColor,
-            successColor: theme.success
+            successColor: theme.success, onOpenGame: { router.push(.progression) }, onHideFlame: { dismissHeaderFlame() }
         )
     }
 
@@ -264,22 +263,49 @@ extension ConversationView {
             return
         }
 
-        // P4.1: the network call lives in `ConversationCreator` so the
-        // view doesn't have to know about APIClient.shared, the body
-        // encoding, or the conversion to the local `Conversation` model.
-        // Errors are intentionally swallowed here (preserved behaviour) —
-        // the call is fire-and-forget from a user gesture; if it fails
-        // the user can re-tap.
         let currentUserId = AuthManager.shared.currentUser?.id ?? ""
-        do {
-            let newConv = try await ConversationCreator().createDirectConversation(
-                with: userId,
-                currentUserId: currentUserId
-            )
+        switch await directMessageOpener.open(with: userId, currentUserId: currentUserId) {
+        case .busy:
+            return
+        case .opened(let newConv):
             await conversationListViewModel?.refresh()
             router.navigateToConversation(newConv)
+        case .failed:
+            FeedbackToastManager.shared.showError(
+                String(localized: "conversation.create.error", defaultValue: "Impossible de créer la conversation", bundle: .main)
+            )
+        }
+    }
+}
+
+// MARK: - Ouvrir le direct d'un membre (#18297)
+
+@MainActor
+final class DirectMessageOpener {
+    enum Outcome: Equatable {
+        case busy
+        case opened(Conversation)
+        case failed
+    }
+
+    nonisolated deinit {}
+
+    private let creator: ConversationCreating
+    private(set) var isOpening = false
+
+    init(creator: ConversationCreating = ConversationCreator()) {
+        self.creator = creator
+    }
+
+    func open(with userId: String, currentUserId: String) async -> Outcome {
+        guard !isOpening else { return .busy }
+        isOpening = true
+        defer { isOpening = false }
+        do {
+            return .opened(try await creator.createDirectConversation(with: userId, currentUserId: currentUserId))
         } catch {
             Logger.network.error("createDirectConversation failed: \(error.localizedDescription)")
+            return .failed
         }
     }
 }
@@ -352,6 +378,7 @@ struct ConversationHeaderAvatarView: View {
     let door: ConversationHeaderAvatarDoor
     var onSetExpanded: (Bool) -> Void
     var onDismissFlame: () -> Void
+    var onOpenGame: () -> Void
     var onNavigateToDM: (String, String) -> Void
     var onViewProfile: (() -> Void)?
     var onViewMemberProfile: (ProfileSheetUser) -> Void
@@ -435,7 +462,7 @@ struct ConversationHeaderAvatarView: View {
         // on n'ajoute que les entrées profil / conversation / message.
         var items: [AvatarContextMenuItem] = []
         if isDirect {
-            // F10 (revue adversariale 2026-08-25) : clé app (`.main`) alors
+            // F10: clé app (`.main`) alors
             // que le pendant SDK (`MeeshyAvatar.swift`) réserve
             // `avatar.menu.view_profile` (`.module`) à ce même geste pour
             // que la dédup par LIBELLÉ ne divise jamais deux entrées
@@ -475,7 +502,6 @@ struct ConversationHeaderAvatarView: View {
     /// et dans l'aperçu. Sans fiche à ouvrir (visiteur sans compte, #10205), il
     /// garde la bascule de l'en-tête, que la zone libre de la bande porte sinon.
     private func openDoor() {
-        HapticFeedback.light()
         switch door {
         case .profile:
             onViewProfile?()
@@ -488,7 +514,6 @@ struct ConversationHeaderAvatarView: View {
     }
 
     private func toggleBand() {
-        HapticFeedback.light()
         onSetExpanded(!showsIdentity)
     }
 
@@ -618,7 +643,7 @@ struct ConversationHeaderAvatarView: View {
                 headerExpanded: showsIdentity,
                 dismissed: headerState.flameDismissed,
                 avatarDiameter: 44,
-                onDismiss: onDismissFlame
+                onDismiss: onDismissFlame, onOpenGame: onOpenGame
             ))
         }
     }
@@ -649,7 +674,9 @@ struct ConversationBackgroundLayer: View {
             conversationId: conversationId,
             initialAppearance: initialAppearance,
             signature: signature,
-            knownAttachment: knownAttachment
+            knownAttachment: knownAttachment,
+            // La course que la liste du fil écrit à chaque image (#24363) : le motif droit la suit.
+            drift: viewModel.stateStore.backdropDrift
         )
         .onReceive(MessageSocketManager.shared.userUpdated.receive(on: DispatchQueue.main)) { event in
             onRepaint { DirectPeerRepaint.repainted($0, by: event) }

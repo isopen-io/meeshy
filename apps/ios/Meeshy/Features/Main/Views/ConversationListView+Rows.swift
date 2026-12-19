@@ -20,14 +20,20 @@ import MeeshyUI
 /// All inputs are plain values / closures so the row re-evaluates only when
 /// its own inputs change, not on every ConversationListView body pass.
 ///
-/// Menu d'appui long — deux chemins par version d'OS :
-/// - iOS 26+ : `.contextMenu(menuItems:preview:)` NATIF (rendu Liquid Glass
-///   système, exposé automatiquement à VoiceOver). Le contenu vient du
-///   builder `conversationContextMenu(for:)` (+Overlays) via `nativeContextMenu`.
-/// - < iOS 26 : overlay custom (`RowPressBounceModifier` → `onLongPress` →
-///   `ConversationContextMenuView`), avec émergence/morph maison.
+/// Menu d'appui long — deux chemins, tranchés par `ConversationRowMenuRoute` :
+/// - iPhone, toutes versions d'iOS (#17242) : aperçu personnalisé
+///   (`RowPressBounceModifier` → `onLongPress` → `ConversationLongPressPeek`) —
+///   grande carte, menu compact qu'on tire vers le haut, émergence/morph maison.
+/// - iPad sous iOS 26 : `.contextMenu(menuItems:preview:)` NATIF (rendu Liquid
+///   Glass système, exposé automatiquement à VoiceOver), le seul qui coexiste
+///   avec le `.onDrag` système. Le contenu vient du builder
+///   `conversationContextMenu(for:)` (+Overlays) via `nativeContextMenu`.
 struct ConversationRowItem: View {
     let conversation: Conversation
+    /// L'empreinte de rendu, calculée UNE fois à la construction de la ligne (#24180) : `==` la
+    /// recalculait des deux côtés à chaque passe de la liste — hachage des traductions triées compris —,
+    /// et chaque ouverture de conversation republie la liste derrière elle.
+    let renderFingerprint: Int
     let community: MeeshyCommunity?
     let rowWidth: CGFloat
     let isDragging: Bool
@@ -72,16 +78,15 @@ struct ConversationRowItem: View {
     /// .autoPreviewLoadRowLimit`, computed by the caller via
     /// `ConversationListView.shouldAutoLoadPreview`). Without this, EVERY
     /// row firing `.task` on appear meant scrolling through a cold cache
-    /// issued one REST call per newly-visible conversation (audit
-    /// 2026-07-20). Rows past the limit still get their preview populated
+    /// issued one REST call per newly-visible conversation. Rows past the limit still get their preview populated
     /// on-demand via the long-press path (`onLongPress` →
     /// `loadPreviewMessages`, ConversationListView.swift).
     let enableAutoPreviewLoad: Bool
-    /// Fallback < iOS 26 : appui long → overlay de menu custom (dessine ses
-    /// icônes). Reçoit la frame GLOBALE de la ligne pressée — point de départ
+    /// Chemin personnalisé (iPhone, toutes versions d'iOS — #17242) : appui
+    /// long → aperçu `ConversationLongPressPeek`. Reçoit la frame GLOBALE de la ligne pressée — point de départ
     /// de l'émergence de l'aperçu (+Overlays). `.zero` quand la frame n'est
     /// pas connue (action de rotor accessibilité) : l'overlay retombe sur le
-    /// zoom centré 0.7 → 1.0. Jamais appelé sur iOS 26+ (menu natif).
+    /// zoom centré 0.7 → 1.0. Jamais appelé sur la route native (iPad iOS 26).
     let onLongPress: (CGRect) -> Void
     /// Chemin iOS 26+ : items du `.contextMenu` NATIF (rendu Liquid Glass
     /// système), résolus UNE fois à la construction de la row et stockés en
@@ -91,14 +96,14 @@ struct ConversationRowItem: View {
     ///    builder à CHAQUE body pass (mesures LazyVStack comprises) et
     ///    matérialisait un tuple géant (9 items + sous-menus) copié en pleine
     ///    récursion de layout → EXC_BAD_ACCESS `initializeWithCopy for
-    ///    Button` au LANCEMENT sur iOS 26 (crash 2026-07-11, PAC failure).
+    /// Button` au LANCEMENT sur iOS 26 (PAC failure).
     /// 2. Le paramètre générique regonflait le type de la row — la famille
     ///    de crash type-metadata que l'extraction en structs nominales avait
     ///    éliminée (voir l'en-tête du fichier). AnyView est ACCEPTABLE ici,
     ///    contrairement aux rows : un contenu de menu n'a pas d'identité
     ///    structurelle à préserver (reconstruit à l'ouverture du menu).
     /// `EmptyView` boxé sur le chemin fallback < iOS 26 (jamais rendu).
-    /// 2026-08-21 (audit fluidité H3) : une CLOSURE, plus une valeur. La
+    /// (audit fluidité H3): une CLOSURE, plus une valeur. La
     /// valeur était matérialisée par `ConversationListView.conversationRow`
     /// à CHAQUE passe de body de la LISTE (N menus complets par passe, dont
     /// les passes déclenchées par la présence ou la frappe d'autrui). La
@@ -106,7 +111,7 @@ struct ConversationRowItem: View {
     /// portillon `.equatable()` — et son type reste `AnyView` (aucun
     /// paramètre générique : les deux raisons ci-dessus tiennent toujours).
     let nativeContextMenu: () -> AnyView
-    /// MAGNIFICATION EN PLACE (2026-08-23) — les deux magasins d'élection et
+    /// MAGNIFICATION EN PLACE — les deux magasins d'élection et
     /// de scène, PAR RÉFÉRENCE, plus les données/actions dont la rangée élue a
     /// besoin. Ils ne sont jamais LUS ici : c'est `LentilleMagnifiableRow`,
     /// dans son propre fichier, qui s'y abonne (§H15 — ce body ne doit pas se
@@ -124,27 +129,26 @@ struct ConversationRowItem: View {
             leadingActions: leadingActions,
             trailingActions: trailingActions
         ) {
-            if #available(iOS 26.0, *) {
+            if #available(iOS 26.0, *), ConversationRowMenuRoute.current == .native {
                 // Menu contextuel NATIF (Liquid Glass) : le système possède le
                 // long-press, la preview et l'exposition VoiceOver ; l'avatar
                 // garde son propre `.contextMenu`, donc un appui maintenu dessus
-                // n'ouvre PAS le menu de la ligne (feedback user 2026-07-08). Le
+                // n'ouvre PAS le menu de la ligne. Le
                 // tap plein-ligne laisse la priorité aux gestes de l'avatar.
                 countedRowCore
                     .contentShape(Rectangle())
                     .onTapGesture {
-                        HapticFeedback.light()
                         onTap()
                     }
                     .accessibilityElement(children: .combine)
                     .accessibilityAddTraits(.isButton)
-                    .accessibilityHint(String(localized: "conversation.row.hint", bundle: .main))
+                    .accessibilityHint(String(localized: "conversation.row.hint", bundle: .main)).accessibilityAction { onTap() }
                     // Drag-to-section natif : press-and-hold = menu, press-and-
                     // move = drag — la coordination est SYSTÈME avec le
                     // `.contextMenu` natif. C'est le long-press CUSTOM du
                     // fallback que `.onDrag` cassait (raison de son retrait,
                     // 135af8f2) — il ne doit donc JAMAIS être attaché sur la
-                    // branche < iOS 26. La source ne publie que l'id ; les
+                    // branche personnalisée. La source ne publie que l'id ; les
                     // headers (`SectionDropDelegate` → `handleDrop`) décident
                     // via `ChipDropResolver`, même sémantique que le drop de
                     // la chip du morph custom.
@@ -162,7 +166,7 @@ struct ConversationRowItem: View {
                         nativeContextMenu()
                     } preview: {
                         // Aperçu = la carte des DERNIERS MESSAGES, drapeau Lentille
-                        // ON comme OFF (décision 2026-08-21), dessinés dans le mode
+                        // ON comme OFF, dessinés dans le mode
                         // que le fil ouvrirait (#11213). STATIQUE dans un menu
                         // natif : sans boutons (`isInteractive: false`), qui y
                         // seraient inertes. Long-press-only (portillon `.equatable()`).
@@ -217,16 +221,11 @@ struct ConversationRowItem: View {
                     // empêchait la gesture SwiftUI d'ouvrir le menu (le `.contextMenu`
                     // natif, lui, se coordonnait avec `.onDrag`). Le déplacement reste
                     // accessible via « Déplacer vers » dans le menu.
-                    //
-                    // AUCUN DragGesture custom ici — jamais. Un `highPriorityGesture(
-                    // DragGesture())` plein-ligne (régression ff5d5649) capturait le
-                    // pan vertical du ScrollView parent et figeait le scroll de la
-                    // liste sous le doigt. Le LongPressGesture (distance max 10 pt)
-                    // s'annule de lui-même dès que le scroll démarre : le pan reste
-                    // la propriété exclusive du ScrollView. Le geste « replier
-                    // l'aperçu » vit dans l'overlay du menu (+Overlays), hors de tout
-                    // contexte scrollable.
-                    .modifier(RowPressBounceModifier(onTap: onTap, onTrigger: onLongPress))
+                    // AUCUN DragGesture custom ici — jamais (régression ff5d5649 : il figeait le scroll ; le
+                    // LongPressGesture, distance max 10 pt, s'annule dès que le scroll démarre).
+                    .modifier(RowPressBounceModifier(onTap: onTap, onTrigger: onLongPress, onPressBegan: ConversationOpeningWindowStore.preparing(conversation), conversationId: conversation.id))
+                    // « Rejoindre » passe AU-DESSUS de la couche de gestes (#21692).
+                    .overlayPreferenceValue(LiveCallJoinBoundsKey.self) { LiveCallJoinHitTarget(anchor: $0, join: joinLiveCall) }
                     .task {
                         guard enableAutoPreviewLoad else { return }
                         await onLoadPreview(.prefetch)
@@ -338,7 +337,7 @@ struct ConversationRowItem: View {
     @ViewBuilder
     private var rowCore: some View {
         if LentilleFeatureFlag.isLentilleListEnabled {
-            // La rangée élue se rend elle-même MAGNIFIÉE (2026-08-23) : plus
+            // La rangée élue se rend elle-même MAGNIFIÉE: plus
             // aucune carte au-dessus d'elle, donc swipe, glisser-déposer et
             // appui long restent les siens, et elle hérite de toutes ses
             // features sans qu'aucune soit recopiée ailleurs. Le portillon
@@ -416,8 +415,7 @@ struct ConversationRowItem: View {
 
 // MARK: - Contexte de passe (résolu UNE fois par passe de body de la liste)
 
-/// Ce que chaque rangée lirait sinon par elle-même à chaque passe (audit
-/// fluidité 2026-08-21, H4/H18) : les langues du lecteur (copie de tableau par
+/// Ce que chaque rangée lirait sinon par elle-même à chaque passe (H4/H18): les langues du lecteur (copie de tableau par
 /// rang) et l'éligibilité à l'auto-chargement d'aperçu (`firstIndex` O(n) par
 /// rang ⇒ O(n²) par passe). `autoPreviewIds` applique la MÊME règle que
 /// `ConversationListView.shouldAutoLoadPreview` (préfixe `limit` de l'ordre
@@ -440,7 +438,7 @@ struct ConversationRowPassContext {
 /// .ringSize`). Les gestes tap/long-press de la LIGNE n'écoutent pas cette
 /// bande — l'avatar y possède ses propres gestes (tap story/profil, badge
 /// mood, menu contextuel) et un appui maintenu dessus ne doit PAS ouvrir le
-/// menu de la ligne (feedback user 2026-07-08).
+/// menu de la ligne.
 enum ConversationRowMetrics {
     static let avatarInteractionExclusionWidth: CGFloat =
         MeeshySpacing.md + AvatarContext.conversationList.ringSize
@@ -467,144 +465,6 @@ enum ConversationRowMetrics {
     static let pressedScale: CGFloat = 0.97
 }
 
-// MARK: - Press feedback (réduction pendant l'appui + rebond au trigger)
-
-/// Feedback d'appui de la ligne : enfoncement à 0.97 dès le toucher (easeOut
-/// ≈ 0.2 s), puis rebond élastique visible quand le long-press aboutit à
-/// 0.4 s — le spring peu amorti (0.25) donne ≈ 1.05 à ~0.6 s, ≈ 0.98 à
-/// ~0.9 s, repos à ~1.5 s, pendant que l'overlay preview jaillit (zoom
-/// 0.7 → 1.0, +Overlays). Relâcher (ou scroller > 10 pt) avant les 0.4 s
-/// ANNULE : `onPressingChanged(false)` arrive à l'échec du geste et la
-/// ligne remonte élastiquement, sans ouvrir le menu.
-///
-/// Les gestes (tap + détecteur d'appui + déclencheur du menu) sont attachés
-/// à un OVERLAY transparent qui couvre la ligne SAUF la bande avatar
-/// (`ConversationRowMetrics.avatarInteractionExclusionWidth`, miroir
-/// automatique en RTL via le HStack). La bande laissée claire n'est pas
-/// hit-testable : les touches y traversent vers l'avatar en dessous (tap
-/// story/profil, badge mood, menu contextuel MeeshyAvatar) sans jamais
-/// déclencher le long-press de la ligne. Un `.contentShape` restrictif sur
-/// la ligne entière n'aurait pas fait l'affaire : il élague le hit-testing
-/// du sous-arbre et aurait tué les gestes propres de l'avatar ; et le swipe
-/// de `SwipeableRow` (simultaneousGesture ancêtre) doit continuer de
-/// fonctionner partout, bande avatar comprise.
-///
-/// `onPressingChanged` (et PAS `LongPressGesture.updating`) : le callback
-/// `updating`/@GestureState ne fire qu'à la RECONNAISSANCE du long-press,
-/// pas au touch-down (vérifié frame par frame sur simulateur 2026-07-03 —
-/// aucune réduction pendant l'appui) ; `onPressingChanged(true)` arrive,
-/// lui, dès le toucher. Le @State vit dans ce ViewModifier, PAS dans
-/// `ConversationRowItem` : une View conformée manuellement à Equatable avec
-/// du state interne perd ses invalidations @State sur iOS 18+ (footgun
-/// BubbleExpandableText). Le modifier est un nœud enfant du gate
-/// `.equatable()` — son state s'invalide indépendamment, comme le drag
-/// interne de `SwipeableRow`.
-private struct RowPressBounceModifier: ViewModifier {
-    let onTap: () -> Void
-    let onTrigger: (CGRect) -> Void
-
-    @State private var isPressing = false
-    /// true quand le long-press a ABOUTI (menu ouvert) : le retour de scale
-    /// rebondit alors visiblement (damping 0.25). Tout autre relâchement —
-    /// début de swipe d'actions, départ de scroll, tap — retombe sur un
-    /// retour discret quasi sans rebond (damping 0.85) : le rebond appartient
-    /// au long-press/preview, PAS au swipe des lignes (feedback user
-    /// 2026-07-03).
-    @State private var triggered = false
-    @State private var frameBox = RowFrameBox()
-    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
-    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
-
-    /// Réduire les animations : la rangée ne bouge pas sous le doigt.
-    private var pressedScale: CGFloat {
-        MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) ? 1 : ConversationRowMetrics.pressedScale
-    }
-
-    func body(content: Content) -> some View {
-        content
-            // Frame globale de la ligne, tenue à jour à chaque layout (scroll
-            // compris) dans une boîte INERTE : écrire dans la classe ne
-            // déclenche aucune invalidation SwiftUI — une @State CGRect
-            // invaliderait la ligne à chaque tick de scroll. `onTrigger` la
-            // lit au déclenchement : point de départ de l'émergence.
-            .background(
-                GeometryReader { geo in
-                    Color.clear
-                        .onAppear { frameBox.rect = geo.frame(in: .global) }
-                        .adaptiveOnChange(of: geo.frame(in: .global)) { _, frame in
-                            frameBox.rect = frame
-                        }
-                }
-            )
-            .scaleEffect(isPressing ? pressedScale : 1.0)
-            // Appui : réduction nette, atteinte vers ~0.2 s (léger delay pour
-            // que les débuts de scroll/swipe ne fassent pas flasher la ligne).
-            // Relâchement : rebond visible UNIQUEMENT si le menu s'est ouvert ;
-            // annulation (swipe, scroll, tap) = retour discret.
-            .animation(
-                isPressing
-                    ? .easeOut(duration: 0.15).delay(0.05)
-                    : (triggered
-                        ? .spring(response: 0.55, dampingFraction: 0.25)
-                        : .spring(response: 0.35, dampingFraction: 0.85)),
-                value: isPressing
-            )
-            // Surface d'interaction de la ligne : tout SAUF la bande avatar.
-            // Le Spacer avant n'est pas hit-testable → les touches sur
-            // l'avatar traversent vers ses propres gestes ; la zone claire
-            // trailing porte le tap d'ouverture + les deux long-press.
-            .overlay {
-                HStack(spacing: 0) {
-                    Spacer()
-                        .frame(width: ConversationRowMetrics.avatarInteractionExclusionWidth)
-                    Color.clear
-                        .contentShape(Rectangle())
-                        .onTapGesture {
-                            HapticFeedback.light()
-                            onTap()
-                        }
-                        // Détecteur d'état d'appui PUR : minimumDuration
-                        // inatteignable, seul `onPressingChanged` sert (true au
-                        // touch-down, false au relâchement/échec). Sa variante
-                        // `perform:` composée avec le `.onTapGesture` de la
-                        // ligne ne fire qu'au RELÂCHEMENT (vérifié frame par
-                        // frame 2026-07-03) — d'où le déclencheur séparé.
-                        .onLongPressGesture(
-                            minimumDuration: 3600,
-                            maximumDistance: 10,
-                            perform: {},
-                            onPressingChanged: { pressing in
-                                if pressing { triggered = false }
-                                isPressing = pressing
-                            }
-                        )
-                        // Déclencheur du menu : la variante simultanée fire à
-                        // minimumDuration PENDANT l'appui (0.4 s), pas au
-                        // relâchement.
-                        .simultaneousGesture(
-                            LongPressGesture(minimumDuration: 0.4)
-                                .onEnded { _ in
-                                    triggered = true
-                                    HapticFeedback.medium()
-                                    onTrigger(frameBox.rect)
-                                }
-                        )
-                }
-            }
-    }
-}
-
-/// Boîte mutable inerte pour la frame globale de la ligne — voir le
-/// commentaire du `background` dans `RowPressBounceModifier`.
-private final class RowFrameBox {
-    // iOS 26.1 : deinit synthétisée ISOLÉE (SE-0466, isolation MainActor par
-    // défaut) → double-free `pointer being freed was not allocated` (abrt)
-    // au démontage hors d'une tâche (test XCTest synchrone, vue démontée).
-    // Garde : MainActorDeinitSourceGuardTests / MeeshyUIDeinitSourceGuardTests.
-    nonisolated deinit {}
-    var rect: CGRect = .zero
-}
-
 // MARK: - Equatable re-render gate (list rows)
 //
 // `ConversationRowItem` carries NO @State (every property is a `let` value or a
@@ -622,7 +482,7 @@ private final class RowFrameBox {
 extension ConversationRowItem: @MainActor Equatable {
     static func == (lhs: ConversationRowItem, rhs: ConversationRowItem) -> Bool {
         lhs.conversation.id == rhs.conversation.id &&
-        lhs.conversation.renderFingerprint == rhs.conversation.renderFingerprint &&
+        lhs.renderFingerprint == rhs.renderFingerprint &&
         lhs.community?.id == rhs.community?.id &&
         lhs.rowWidth == rhs.rowWidth &&
         lhs.isDragging == rhs.isDragging &&
@@ -718,16 +578,8 @@ struct ConversationPaginationFooterContent: View {
                 ))
                 .font(.caption)
                 .foregroundStyle(.secondary)
-                Button {
-                    onLoadMore()
-                } label: {
-                    Text(String(
-                        localized: "conversations.pagination.retry",
-
-                    ))
-                    .font(.caption.weight(.medium))
-                    .foregroundStyle(MeeshyColors.indigo400)
-                }
+                MeeshyButton(String(localized: "conversations.pagination.retry"), kind: .text, size: .s36,
+                             tint: MeeshyColors.indigo400, action: onLoadMore)
             }
         case .idle:
             // Invisible sentinel: when the user scrolls deep enough to
@@ -755,5 +607,72 @@ struct ConversationPreviewStateReader<Content: View>: View {
 
     var body: some View {
         content(loader.state(for: conversationId))
+    }
+}
+
+// MARK: - La face de rangée de l'aperçu (#18722)
+
+/// La face de départ de la carte : la MÊME rangée que la liste montre — même
+/// aiguillage Lentille, mêmes signaux (frappe, brouillon, présence, verrou) —,
+/// à la largeur de la ligne pressée. Inerte et muette pour VoiceOver : l'aperçu
+/// porte les actions.
+struct ConversationPeekRowFace: View {
+    let conversation: Conversation
+    let community: MeeshyCommunity?
+    let width: CGFloat
+    let presenceState: PresenceState
+    let isPeerHere: ConversationHere
+    let isDark: Bool
+    let storyRingState: StoryRingState
+    let moodStatus: StatusEntry?
+    let typingUsername: String?
+    let draftSummary: DraftSummary?
+    let preferredContentLanguages: [String]
+    let deviceText: ConversationPreviewDeviceText?
+
+    var body: some View {
+        row
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private var row: some View {
+        if LentilleFeatureFlag.isLentilleListEnabled {
+            LentilleConversationRow(
+                conversation: conversation,
+                community: community,
+                availableWidth: width,
+                presenceState: presenceState,
+                isPeerHere: isPeerHere,
+                isDark: isDark,
+                storyRingState: storyRingState,
+                moodStatus: moodStatus,
+                typingUsername: typingUsername,
+                draftSummary: draftSummary,
+                isContentLocked: ConversationLockManager.shared.hidesContent(of: conversation.id),
+                avatarRoute: ConversationOpenRoute.avatarRoute(for: conversation),
+                preferredContentLanguages: preferredContentLanguages,
+                deviceText: deviceText
+            )
+        } else {
+            ThemedConversationRow(
+                conversation: conversation,
+                community: community,
+                availableWidth: width,
+                presenceState: presenceState,
+                isPeerHere: isPeerHere,
+                isDark: isDark,
+                storyRingState: storyRingState,
+                moodStatus: moodStatus,
+                typingUsername: typingUsername,
+                draftSummary: draftSummary,
+                isContentLocked: ConversationLockManager.shared.hidesContent(of: conversation.id),
+                avatarRoute: ConversationOpenRoute.avatarRoute(for: conversation),
+                preferredContentLanguages: preferredContentLanguages,
+                deviceText: deviceText
+            )
+            .equatable()
+        }
     }
 }

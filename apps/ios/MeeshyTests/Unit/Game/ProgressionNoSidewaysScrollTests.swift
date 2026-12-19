@@ -116,7 +116,7 @@ final class ProgressionNoSidewaysScrollTests: XCTestCase {
             let vm = await loadedViewModel(game)
             guard let progress = vm.progress else { return XCTFail("pas de progression chargée") }
             let list = ProgressionFrontList(
-                viewModel: vm, guide: vm.guide, photos: vm.photos, progress: progress,
+                viewModel: vm, guide: vm.guide, photos: vm.photos, invitations: GamePhotoInvitations(), progress: progress,
                 onOpenConcept: { _ in }, onOpenConversations: {}, onOpenRules: { _ in },
                 onOpenNotebook: {}, onOpenPage: { _ in }
             )

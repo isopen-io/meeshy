@@ -54,6 +54,7 @@ object SocketSendPayloads {
             request.maxViewOnceCount?.let { put("maxViewOnceCount", it) }
             request.location?.let { put("location", it.toWire()) }
             request.sticker?.let { put("sticker", it.toWire()) }
+            request.origin?.let { put("origin", it) }
         }
         val event = if (withAttachments) SocketEventNames.MESSAGE_SEND_WITH_ATTACHMENTS else SocketEventNames.MESSAGE_SEND
         return SocketSendPayload(event, body)

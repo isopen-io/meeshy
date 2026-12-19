@@ -194,7 +194,7 @@ describe('ConversationDetailsSheet — ce que la feuille montre (#7829)', () => 
     expect(erreur?.textContent).toContain('Impossible de charger les membres.');
     act(() => erreur?.querySelector('button')?.click());
     await settle();
-    expect(calls().filter((call) => call.path.includes('/participants')).length).toBe(2);
+    expect(calls().filter((call) => call.path.includes('/participants?')).length).toBe(2);
   });
 
   test('toucher un membre ouvre son profil', async () => {
@@ -238,7 +238,7 @@ describe('ConversationDetailsSheet — ce que la feuille montre (#7829)', () => 
     act(() => document.querySelector<HTMLButtonElement>('[data-conversation-details-share]')?.click());
     await settle();
     expect(copies).toEqual(['https://meeshy.me/chat/mshy_lyon']);
-    expect(document.querySelector('[role="status"]')?.textContent).toBe('Lien copié — il ne reste qu’à le coller.');
+    expect(document.querySelector('[role="status"]')?.textContent).toBe('Lien copié.');
   });
 
   test('une conversation DIRECTE ne propose aucun lien de partage (la passerelle le refuserait)', async () => {
@@ -385,11 +385,8 @@ describe('ThreadHeader — les portes vers les détails (#7829)', () => {
           expanded={options.expanded}
           onToggleExpanded={() => ouvertures.push('bascule')}
           onOpenDetails={() => ouvertures.push('details')}
-          currentRowTitle=""
-          isAuto
           readingMenuRows={[]}
           onSelectReadingMode={() => {}}
-          onResetReadingModeToAuto={() => {}}
         />,
       );
     });

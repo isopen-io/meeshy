@@ -6,7 +6,15 @@
  * points de semaine, duos, saisons, trophées, Atlas et leurs colonnes de `User` —
  * et ce que chaque post a rapporté au compte (#9569) : une ligne par post, donc
  * la trace de ses gestes, de même nature que les quotas par cible — et le registre de ses moments
- * photo (#10162), comme les réglages photo de `GameProfile`.
+ * photo (#10162), comme les réglages photo de `GameProfile` — et ce que chaque
+ * conversation lui a rapporté (#9585) : `ConversationEngagement`, la jumelle par
+ * conversation du calque par post. Une conversation, elle, ne se détruit que VIDE
+ * (purge du monde refusée dès qu'elle porte un message, groupe d'appel jamais
+ * annoncé) : aucun crédit n'y a été écrit, ses lignes n'ont donc pas de sort à part.
+ * Ses deux gardes de crédit partent avec elle : `EngagementConversationCredit` (quelles
+ * conversations ont crédité quel axe) et `EngagementSignatureCredit` (l'empreinte des
+ * ensembles de membres avec qui il a écrit, que des identifiants connus suffisent à
+ * reconnaître).
  *
  * Ce que la purge garantit au-delà de l'effacement (intégrité référentielle) :
  *  - un duo OUVERT est terminé proprement avant d'être effacé : le partenaire qui
@@ -38,8 +46,8 @@
  */
 
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
-import type { EngagementAxisKey } from '@meeshy/shared/types/engagement';
 import { MythicSeatService } from './MythicSeatService';
+import type { CreditGamePoints } from './GameCredit';
 
 /** Les modèles purgés par `userId`. */
 export const GAME_PURGED_MODELS = [
@@ -59,6 +67,10 @@ export const GAME_PURGED_MODELS = [
   'engagementPostPoints',
   'gamePhotoMoment',
   'engagementActStreak',
+  'conversationEngagement',
+  'engagementConversationCredit',
+  'engagementSignatureCredit',
+  'gameGroupChallengePart',
 ] as const;
 
 /** Les modèles de jeu par compte qui ne se purgent PAS par `deleteMany({ userId })`, et la raison. */
@@ -79,14 +91,14 @@ export type GamePurgeSummary = {
   readonly mythicSeatsReleased: number;
 };
 
-type PurgeDb = Pick<PrismaClient, (typeof GAME_PURGED_MODELS)[number] | 'gameDuo' | 'user' | 'leagueGroupWeek' | 'affiliateVisitSession' | 'notification' | 'mythicSeat' | 'mythicEdition'>;
+type PurgeDb = Pick<PrismaClient, (typeof GAME_PURGED_MODELS)[number] | 'gameDuo' | 'user' | 'leagueGroupWeek' | 'affiliateVisitSession' | 'notification' | 'mythicSeat' | 'mythicEdition' | '$runCommandRaw'>;
 
 /** Les notifications de jeu qui NOMMENT un autre joueur (`actor`) : celles d'un duo. */
 const DUO_NOTIFICATION_TYPES = ['game_duo_invited', 'game_duo_accepted'] as const;
 
 export type GamePurgeDeps = {
   /** Le crédit des points de jeu — payer sa part simple au partenaire d'un duo. Absent : `EngagementService`. */
-  readonly creditPoints?: (userId: string, points: number, axisKey: EngagementAxisKey) => Promise<void>;
+  readonly creditPoints?: CreditGamePoints;
 };
 
 async function settleOpenDuos(prisma: PurgeDb, userId: string, deps: GamePurgeDeps): Promise<number> {
@@ -95,7 +107,7 @@ async function settleOpenDuos(prisma: PurgeDb, userId: string, deps: GamePurgeDe
   if (!creditPoints) {
     const { EngagementService } = await import('../engagement/EngagementService');
     const engagement = new EngagementService(prisma as unknown as PrismaClient);
-    creditPoints = (id, points, axisKey) => engagement.creditGamePoints(id, points, axisKey);
+    creditPoints = (id, points, axisKey, credit) => engagement.creditGamePoints(id, points, axisKey, credit);
   }
   return new DuoService(prisma as unknown as PrismaClient, { creditPoints }).settleForDeletedAccount(userId);
 }
@@ -206,6 +218,11 @@ export async function purgeGameData(prisma: PurgeDb, userId: string, deps: GameP
     prisma.engagementPostPoints.deleteMany({ where }),
     prisma.gamePhotoMoment.deleteMany({ where }),
     prisma.engagementActStreak.deleteMany({ where }),
+    prisma.conversationEngagement.deleteMany({ where }),
+    prisma.engagementConversationCredit.deleteMany({ where }),
+    prisma.engagementSignatureCredit.deleteMany({ where }),
+    // Sa part au défi de groupe (#21145) : le total du groupe baisse d'autant — un compte effacé ne laisse pas de trace.
+    prisma.gameGroupChallengePart.deleteMany({ where }),
   ]);
   const deleted = Object.fromEntries(GAME_PURGED_MODELS.map((model, index) => [model, counts[index]!.count]));
 
@@ -231,9 +248,16 @@ export async function purgeGameData(prisma: PurgeDb, userId: string, deps: GameP
       prestige: null,
       prestigeLevelRecords: [],
       flameFreezes: null,
+      flameFreezeGiftDay: null,
       lastRelightDay: null,
       brokenStreakDays: null,
       brokenStreakLastDay: null,
+      flamePauseFrom: null,
+      flamePauseUntil: null,
+      flameGoalTarget: null,
+      flameGoalChosenAtStreak: null,
+      flameGoalBrokenOn: null,
+      gameWelcomeBackDay: null,
     },
   });
   return { deleted, duosDeleted, duosSettled, duoNotificationsErased, leagueGroupsTouched, mythicSeatsReleased };

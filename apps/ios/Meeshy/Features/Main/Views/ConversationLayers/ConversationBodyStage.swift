@@ -19,8 +19,8 @@ struct ConversationBodyStage<Header: View, Quick: View, Banner: View, Scroll: Vi
     let showsOwnConnectionBanner: Bool
     let error: String?
     let showOptions: Bool
+    let headerBand: CGFloat
     let hidesComposerChrome: Bool
-    let showTextEmojiPicker: Bool
     let hasMentionQuery: Bool
     let onDismissError: () -> Void
     let onLeaveSummary: () -> Void
@@ -56,15 +56,14 @@ struct ConversationBodyStage<Header: View, Quick: View, Banner: View, Scroll: Vi
                     .zIndex(98)
                     .allowsHitTesting(false)
             }
-            ConversationErrorBanner(error: error, showOptions: showOptions, onDismiss: onDismissError)
+            ConversationErrorBanner(error: error, showOptions: showOptions, headerBand: headerBand, onDismiss: onDismissError)
                 .zIndex(97)
-                .animation(.easeInOut, value: error)
+                .meeshyMotion(.rise, value: error)
             scrollToBottom()
             dock()
                 .zIndex(readingMode == .river ? 85 : 50)
                 .hiddenTowardsEdge(hidesComposerChrome, .bottom)
-                .animation(.spring(response: 0.3, dampingFraction: 0.8), value: showTextEmojiPicker)
-                .animation(.spring(response: 0.3, dampingFraction: 0.8), value: hasMentionQuery)
+                .meeshyMotion(.rise, value: hasMentionQuery)
             searchOverlay()
         }
         .adaptiveOnChange(of: readingMode) { old, new in
@@ -160,9 +159,9 @@ struct ConversationScrollToBottomBranch<Pill: View>: View {
             }
             .zIndex(60)
             .transition(.move(edge: .bottom).combined(with: .opacity))
-            .animation(.spring(response: 0.3, dampingFraction: 0.8), value: isNearBottom)
-            .animation(.spring(response: 0.3, dampingFraction: 0.8), value: isSearchingQuotedMessage)
-            .animation(.spring(response: 0.3, dampingFraction: 0.8), value: isInJumpedState)
+            .meeshyMotion(.rise, value: isNearBottom)
+            .meeshyMotion(.rise, value: isSearchingQuotedMessage)
+            .meeshyMotion(.rise, value: isInJumpedState)
         }
     }
 }

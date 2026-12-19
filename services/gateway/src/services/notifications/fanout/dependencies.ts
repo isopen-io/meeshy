@@ -15,6 +15,7 @@ export type FanoutDependencies = {
    * jetons. Ces deux éventails-ci sont les seuls gates de leur chemin : ils
    * doivent bien consommer, et le nom le dit maintenant.
    */
-  readonly consumeMentionBudget: (senderId: string, recipientId: string) => boolean;
+  /** Débite un jeton du budget de la paire — asynchrone depuis son portage dans Redis (#21078). */
+  readonly consumeMentionBudget: (senderId: string, recipientId: string) => Promise<boolean>;
   readonly isConversationMutedFor: (userId: string, conversationId: string, type: NotificationType) => Promise<boolean>;
 };

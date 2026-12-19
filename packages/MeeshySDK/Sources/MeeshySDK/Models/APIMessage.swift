@@ -58,11 +58,12 @@ public struct APIMessage: Sendable {
     /// sticker vide sur le fil vaut absence. Même patron `var`/`= nil` que
     /// `location` pour garder l'init memberwise source-compatible.
     public var sticker: MessageSticker? = nil
+    public var origin: ContentOrigin? = nil
     public let isEncrypted: Bool?
     public let encryptionMode: String?
     public let createdAt: Date
     public let updatedAt: Date?
-    public let sender: APIMessageSender?
+    public internal(set) var sender: APIMessageSender?
     public let attachments: [APIMessageAttachment]?
     public let replyTo: APIMessageReplyTo?
     public let forwardedFrom: APIForwardedFrom?
@@ -100,6 +101,9 @@ public struct APIMessage: Sendable {
     /// Avis de bascule du chiffrement (`metadata.kind` `encryption-enabled` /
     /// `encryption-disabled`, #12846).
     public var encryptionSwitchNotice: EncryptionSwitchNoticeMetadata? = nil
+    /// Avis d'une action faite pendant un appel (`metadata.kind ==
+    /// "call-action"`, #24124).
+    public var callActionNotice: CallActionNoticeMetadata? = nil
     /// L'événement système d'un avis que le SERVEUR complète sur place (#8565
     /// — la ligne d'arrivées de Meeshy Global, qui ne part qu'en
     /// `message:edited`). Même forme que `lastMessageSystemEvent` de
@@ -153,6 +157,7 @@ extension APIMessage: Decodable {
         case effectFlags, translations, mentionedUsers
         case metadata, systemEvent
         case trackingLinks
+        case origin
         // MongoDB fallback
         case _id
     }
@@ -226,6 +231,7 @@ extension APIMessage: Decodable {
         consumedByMe = try c.decodeIfPresent(Bool.self, forKey: .consumedByMe)
         location = try c.decodeIfPresent(SharedPlace.self, forKey: .location)
         sticker = Self.servedSticker(in: c)
+        origin = ContentOrigin(wire: (try? c.decodeIfPresent(String.self, forKey: .origin)) ?? nil)
         isEncrypted = try c.decodeIfPresent(Bool.self, forKey: .isEncrypted)
         encryptionMode = try c.decodeIfPresent(String.self, forKey: .encryptionMode)
         createdAt = try c.decode(Date.self, forKey: .createdAt)
@@ -255,6 +261,7 @@ extension APIMessage: Decodable {
         joinNotice = try? c.decodeIfPresent(JoinNoticeMetadata.self, forKey: .metadata)
         captureNotice = try? c.decodeIfPresent(CaptureNoticeMetadata.self, forKey: .metadata)
         arrivalsNotice = try? c.decodeIfPresent(ArrivalsNoticeMetadata.self, forKey: .metadata); encryptionSwitchNotice = try? c.decodeIfPresent(EncryptionSwitchNoticeMetadata.self, forKey: .metadata)
+        callActionNotice = try? c.decodeIfPresent(CallActionNoticeMetadata.self, forKey: .metadata)
         systemEvent = try? c.decodeIfPresent(LastMessageSystemEvent.self, forKey: .systemEvent)
         // Outbound-link tracking: prefer the top-level `trackingLinks` (socket
         // `message:new`); otherwise read it from the `metadata` envelope (REST).

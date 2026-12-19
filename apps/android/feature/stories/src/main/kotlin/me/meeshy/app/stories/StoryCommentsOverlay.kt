@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import me.meeshy.feature.stories.R
 import me.meeshy.sdk.model.StoryComment
+import me.meeshy.sdk.model.reactionTally
 import me.meeshy.sdk.model.StoryCommentMenuPolicy
 import me.meeshy.sdk.model.StoryCommentToggle
 import me.meeshy.sdk.model.StoryCommentsZone
@@ -222,7 +223,16 @@ private fun StoryOverlayRow(state: StoryCommentsUiState, comment: StoryComment, 
             commentsClosed = state.commentsClosed,
         )
     }
-    StoryCommentRow(comment = comment, showOriginal = showOriginal, menu = menu, callbacks = actions.row)
+    val inFlight = state.comments.reactionsInFlight
+    val reactions = remember(comment.id, comment.reactions, comment.myReactions, inFlight) { comment.reactionTally(inFlight) }
+    StoryCommentRow(
+        comment = comment,
+        showOriginal = showOriginal,
+        menu = menu,
+        callbacks = actions.row,
+        reactions = reactions,
+        readerLanguages = state.readerLanguages,
+    )
 }
 
 @Composable
@@ -251,7 +261,7 @@ private fun StoryCommentsLoading() {
     }
 }
 
-/** L'état vide (iOS `emptyPlaceholder`) : le glyphe est décoratif, les deux libellés portent le sens. */
+/** L'état vide (iOS `emptyPlaceholder`) : le glyphe est décoratif, le libellé porte le sens. */
 @Composable
 private fun StoryCommentsEmpty() {
     Column(
@@ -263,10 +273,6 @@ private fun StoryCommentsEmpty() {
         Text(
             stringResource(R.string.stories_comments_empty_title),
             style = TextStyle(color = MeeshyMediaChromeColors.OnMediaSecondary, fontSize = 15.sp, fontWeight = FontWeight.SemiBold),
-        )
-        Text(
-            stringResource(R.string.stories_comments_empty_subtitle),
-            style = TextStyle(color = MeeshyMediaChromeColors.OnMediaMuted, fontSize = 13.sp),
         )
     }
 }

@@ -59,6 +59,32 @@ public protocol PinnedRequesting: Sendable {
         headers: [String: String],
         bearerToken: String
     ) async throws -> T
+
+    /// La même requête, envoyée au serveur `serverOrigin` et à aucun autre
+    /// (#21244) : un jeton figé n'a de sens que face au serveur qui l'a émis,
+    /// et l'environnement courant peut changer pendant que la requête attend.
+    func requestPinned<T: Decodable>(
+        _ endpoint: any MeeshyEndpoint,
+        method: String,
+        body: Data?,
+        headers: [String: String],
+        bearerToken: String,
+        serverOrigin: String
+    ) async throws -> T
+}
+
+public extension PinnedRequesting {
+    /// Repli des doubles qui ne parlent à aucun serveur.
+    func requestPinned<T: Decodable>(
+        _ endpoint: any MeeshyEndpoint,
+        method: String,
+        body: Data?,
+        headers: [String: String],
+        bearerToken: String,
+        serverOrigin: String
+    ) async throws -> T {
+        try await requestPinned(endpoint, method: method, body: body, headers: headers, bearerToken: bearerToken)
+    }
 }
 
 extension APIClient: PinnedRequesting {}

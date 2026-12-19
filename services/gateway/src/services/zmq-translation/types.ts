@@ -57,6 +57,17 @@ export interface TranslationCompletedEvent {
  */
 export const UNSUPPORTED_LANGUAGE_ERROR_CODE = 'UNSUPPORTED_LANGUAGE';
 
+/**
+ * Code d'un refus TRANSITOIRE du translator : pool saturé ou arrêt en cours
+ * (#17189). La requête reste armée, le disjoncteur ne compte rien (#17004).
+ * Additif, donc non négocié par `acceptsErrorCodes` : le translator émet aussi
+ * le libellé historique, seul lu par les passerelles plus anciennes.
+ */
+export const TRANSLATION_POOL_FULL_ERROR_CODE = 'TRANSLATION_POOL_FULL';
+
+/** Libellé historique du même refus, seul émis par un translator plus ancien. */
+export const LEGACY_POOL_FULL_ERROR = 'translation pool full';
+
 export interface TranslationErrorEvent {
   type: 'translation_error';
   taskId: string;
@@ -66,6 +77,47 @@ export interface TranslationErrorEvent {
   errorCode?: string;
   targetLanguage?: string;
   metadata?: any;
+}
+
+/**
+ * Ce que `ZmqMessageHandler` puis `ZmqTranslationClient` émettent sous
+ * `translationError`. Chaque champ venu du fil est filtré par type (#18063) :
+ * `taskId`, `errorCode` et `targetLanguage` ne sont posés que s'ils sont des
+ * chaînes non vides, et `metadata` n'est jamais qu'un objet simple.
+ */
+export interface TranslationErrorPayload {
+  taskId?: string;
+  messageId: string;
+  error: string;
+  conversationId: string;
+  errorCode?: string;
+  targetLanguage?: string;
+  metadata: Record<string, unknown>;
+}
+
+/**
+ * Le translator n'a pas traduit, et ne le fera jamais : le texte dépasse
+ * `MAX_TRANSLATION_LENGTH` (#17204). `taskId` n'est porté que par un translator
+ * qui le connaît ; sans lui, rien ne se solde.
+ */
+export interface TranslationSkippedEvent {
+  type: 'translation_skipped';
+  taskId?: string;
+  messageId: string;
+  conversationId: string;
+  reason: string;
+  length?: number;
+  max_length?: number;
+}
+
+/** Ce que `ZmqMessageHandler` puis `ZmqTranslationClient` émettent sous `translationSkipped`. */
+export interface TranslationSkippedPayload {
+  taskId?: string;
+  messageId: string;
+  conversationId: string;
+  reason: string;
+  length?: number;
+  maxLength?: number;
 }
 
 export interface PongEvent {
@@ -80,6 +132,7 @@ export interface PongEvent {
 export type TranslationEvent =
   | TranslationCompletedEvent
   | TranslationErrorEvent
+  | TranslationSkippedEvent
   | TranslationReadyEvent
   | AudioTranslationReadyEvent
   | AudioTranslationsProgressiveEvent
@@ -205,6 +258,8 @@ export interface AudioProcessCompletedEvent {
   voiceModelQuality: number;
   processingTimeMs: number;
   timestamp: number;
+  postId?: string;
+  postMediaId?: string;
 }
 
 export interface AudioProcessErrorEvent {
@@ -297,7 +352,7 @@ export interface TranslationReadyEvent {
   translatedAudio: {
     targetLanguage: string;
     translatedText: string;
-    audioUrl: string;
+    audioUrl: string | null;  // #19648 — null sans piste (TTS en échec)
     audioPath: string;
     durationMs: number;
     voiceCloned: boolean;
@@ -321,7 +376,7 @@ interface BaseTranslationEvent {
   translatedAudio: {
     targetLanguage: string;
     translatedText: string;
-    audioUrl: string;
+    audioUrl: string | null;  // #19648 — null sans piste (TTS en échec)
     audioPath: string;
     durationMs: number;
     voiceCloned: boolean;

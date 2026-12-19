@@ -100,6 +100,8 @@ public enum AdminEndpoint: MeeshyEndpoint, Sendable {
     case postsGestures
     case postsStats
     case ranking
+    case rateLimitsReset
+    case rateLimitsUsersByUserIdReset(userId: String)
     case reports
     case reportsById(id: String)
     case reportsByIdAssign(id: String)
@@ -143,6 +145,7 @@ public enum AdminEndpoint: MeeshyEndpoint, Sendable {
     case usersByUserIdSecurityEvents(userId: String)
     case usersByUserIdSessions(userId: String)
     case usersByUserIdSessionsBySessionId(userId: String, sessionId: String)
+    case usersByUserIdSessionsRevoke(userId: String)
     case usersByUserIdStats(userId: String)
     case usersByUserIdStatus(userId: String)
     case usersByUserIdUnlock(userId: String)
@@ -244,6 +247,8 @@ public enum AdminEndpoint: MeeshyEndpoint, Sendable {
         case .postsGestures: return "/api/v1/admin/posts/gestures"
         case .postsStats: return "/api/v1/admin/posts/stats"
         case .ranking: return "/api/v1/admin/ranking"
+        case .rateLimitsReset: return "/api/v1/admin/rate-limits/reset"
+        case .rateLimitsUsersByUserIdReset(let userId): return "/api/v1/admin/rate-limits/users/\(userId)/reset"
         case .reports: return "/api/v1/admin/reports"
         case .reportsById(let id): return "/api/v1/admin/reports/\(id)"
         case .reportsByIdAssign(let id): return "/api/v1/admin/reports/\(id)/assign"
@@ -287,6 +292,7 @@ public enum AdminEndpoint: MeeshyEndpoint, Sendable {
         case .usersByUserIdSecurityEvents(let userId): return "/api/v1/admin/users/\(userId)/security-events"
         case .usersByUserIdSessions(let userId): return "/api/v1/admin/users/\(userId)/sessions"
         case .usersByUserIdSessionsBySessionId(let userId, let sessionId): return "/api/v1/admin/users/\(userId)/sessions/\(sessionId)"
+        case .usersByUserIdSessionsRevoke(let userId): return "/api/v1/admin/users/\(userId)/sessions/revoke"
         case .usersByUserIdStats(let userId): return "/api/v1/admin/users/\(userId)/stats"
         case .usersByUserIdStatus(let userId): return "/api/v1/admin/users/\(userId)/status"
         case .usersByUserIdUnlock(let userId): return "/api/v1/admin/users/\(userId)/unlock"

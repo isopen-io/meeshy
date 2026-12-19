@@ -19,6 +19,10 @@ import { verifierCible } from '../../routes/reports/target';
 import { relationStore } from '../helpers/user-relation-store';
 import { withMentions } from '../../services/posts/postReferences';
 
+// Des adultes sans rôle, tous utilisables : un compte absent ou parti n'ouvre rien (#20679).
+const usableAccountsOf = async ({ where }: any) =>
+  where?.blockedUserIds ? [] : ((where?.id?.in ?? []) as string[]).map((id) => ({ id, birthDate: null, role: null, isActive: true, deletedAt: null, deactivatedAt: null }));
+
 const hex = (letter: string): string => letter.repeat(24);
 const AUTHOR = hex('a');
 const ACQ = hex('b');
@@ -53,7 +57,7 @@ describe('le temps réel social — broadcastPostCreated', () => {
     const prisma = {
       ...graph(),
       communityMember: { findMany: jest.fn<any>(async () => []) },
-      user: { findMany: jest.fn<any>(async () => []), findUnique: jest.fn<any>(async () => null) },
+      user: { findMany: jest.fn<any>(usableAccountsOf), findUnique: jest.fn<any>(async () => null) },
     };
     const handler = new SocialEventsHandler({ io: io as never, prisma: prisma as never });
     await handler.broadcastPostCreated({ id: POST_ID, authorId: AUTHOR, type: 'POST', visibility, visibilityUserIds: [] } as never, AUTHOR);
@@ -83,7 +87,7 @@ describe('le temps réel social — broadcastPostCreated', () => {
     const prisma = {
       ...store.prisma,
       communityMember: { findMany: jest.fn<any>(async () => []) },
-      user: { findMany: jest.fn<any>(async () => []), findUnique: jest.fn<any>(async () => null) },
+      user: { findMany: jest.fn<any>(usableAccountsOf), findUnique: jest.fn<any>(async () => null) },
     };
     const first = makeIo();
     const handler = new SocialEventsHandler({ io: first as never, prisma: prisma as never });
@@ -139,7 +143,7 @@ describe('la diffusion des traductions de story', () => {
           storyEffects: textDoc(),
         })),
       },
-      user: { findMany: jest.fn<any>(async () => []), findUnique: jest.fn<any>(async () => null) },
+      user: { findMany: jest.fn<any>(usableAccountsOf), findUnique: jest.fn<any>(async () => null) },
       communityMember: { findMany: jest.fn<any>(async () => []) },
       $runCommandRaw: jest.fn<any>(async () => ({ ok: 1 })),
     };
@@ -168,7 +172,7 @@ describe('l\'atteignabilité d\'un signalement', () => {
     const prisma = {
       ...graph(),
       post: { findUnique: jest.fn<any>(async () => ({ authorId: AUTHOR, visibility, visibilityUserIds: [], deletedAt: null })) },
-      user: { findMany: jest.fn<any>(async () => []), findUnique: jest.fn<any>(async () => null) },
+      user: { findMany: jest.fn<any>(usableAccountsOf), findUnique: jest.fn<any>(async () => null) },
     };
     return verifierCible({ prisma: prisma as never, signalant: { userId: reporter }, type: 'post', entityId: POST_ID });
   };

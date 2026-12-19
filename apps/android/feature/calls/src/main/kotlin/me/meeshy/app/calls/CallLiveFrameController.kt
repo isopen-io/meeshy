@@ -12,8 +12,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
@@ -26,6 +29,7 @@ import me.meeshy.sdk.model.call.frames.CallFrameCallContext
 import me.meeshy.sdk.model.call.frames.CallFramePerson
 import me.meeshy.sdk.model.call.frames.CallLiveFrameMachine
 import me.meeshy.sdk.model.call.frames.CallLiveFrameOutgoing
+import me.meeshy.sdk.model.call.frames.CallLiveFramePeerRelease
 import me.meeshy.sdk.model.call.frames.CallLiveFrameRule
 import me.meeshy.sdk.model.call.frames.CallLiveFrameState
 import me.meeshy.sdk.model.call.frames.CallLiveFrameStep
@@ -49,10 +53,11 @@ class CallLiveFrameController internal constructor(
     private val social: CallSocialSignalManager,
     private val session: SessionRepository,
     private val scope: CoroutineScope,
+    private val binding: CallConversationBinding = CallConversationBinding(),
 ) : CallFeatureController {
     @Inject
-    constructor(social: CallSocialSignalManager, session: SessionRepository) :
-        this(social, session, CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate))
+    constructor(social: CallSocialSignalManager, session: SessionRepository, binding: CallConversationBinding = CallConversationBinding()) :
+        this(social, session, CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate), binding)
 
     private val _state = MutableStateFlow(CallLiveFrameState())
 
@@ -61,9 +66,13 @@ class CallLiveFrameController internal constructor(
     private val _notices = MutableStateFlow<CallLiveFrameNotice?>(null)
     val notices: StateFlow<CallLiveFrameNotice?> = _notices.asStateFlow()
 
+    private val _peerReleases = MutableSharedFlow<CallLiveFramePeerRelease>(extraBufferCapacity = 1)
+
+    /** L'autre vient de relâcher le cadre que nous partagions (#18367) : l'écran le dit au lecteur d'écran, sans rien dessiner. */
+    val peerReleases: SharedFlow<CallLiveFramePeerRelease> = _peerReleases.asSharedFlow()
+
     @Volatile private var callId: String? = null
 
-    @Volatile private var conversationId: String? = null
     private var listening: Job? = null
 
     override fun onTransition(previous: CallState, next: CallState, session: CallSessionInfo) {
@@ -75,7 +84,7 @@ class CallLiveFrameController internal constructor(
                     _state.value = CallLiveFrameState()
                     callId = id
                 }
-                conversationId = session.config.conversationId.ifBlank { null }
+                binding.bind(session)
                 if (listening == null) listening = social.frameSelected.onEach(::receive).launchIn(scope)
             }
         }
@@ -110,6 +119,7 @@ class CallLiveFrameController internal constructor(
 
     private fun run(step: CallLiveFrameStep) {
         _state.value = step.state
+        step.peerRelease?.let(_peerReleases::tryEmit)
         val target = callId ?: return
         step.send.forEach { send(target, it) }
     }
@@ -141,7 +151,13 @@ class CallLiveFrameController internal constructor(
     )
 
     /** Ce que l'appel sait de sa conversation, sans rien attendre : de quoi résoudre les textes du cadre (#13687). */
-    fun callContext(): CallFrameCallContext = CallFrameCallContext(conversationId, knownGroupTitle = null, isGroupCall = false)
+    fun callContext(): CallFrameCallContext = CallFrameCallContext(conversationId(), knownGroupTitle = null, isGroupCall = false)
+
+    /** La conversation où vit l'appel MAINTENANT ([CallConversationBinding], #19650), `null` hors appel. */
+    private fun conversationId(): String? {
+        val bound = binding.bound.value
+        return bound.conversationId.takeIf { bound.callId == callId.orEmpty() && it.isNotBlank() }
+    }
 
     private fun myName(): String? = session.currentUser.value?.effectiveDisplayName?.takeIf { it.isNotBlank() }
 
@@ -149,18 +165,28 @@ class CallLiveFrameController internal constructor(
         listening?.cancel()
         listening = null
         callId = null
-        conversationId = null
         _state.value = CallLiveFrameState()
         _notices.value = null
     }
 }
 
-/** « Capturer l'appel » dans la pilule : proposé en duo vidéo établi. C'est là que se choisit le cadre en direct, comme sur iOS. */
+/**
+ * Le Montage (« Capturer l'appel ») est offert en duo vidéo établi. La pilule et la rangée de genres d'Effets (« Cadres »)
+ * lisent ce même prédicat.
+ */
+internal fun CallUiState.offersCaptureMode(): Boolean =
+    status == CallStatus.CONNECTED && CallLiveFrameRule.mayOffer(CallLiveFrameRule.PEOPLE, isVideoCall && showsConnectedLayout)
+
+/** « Capturer l'appel » dans la pilule : offert par [offersCaptureMode]. C'est là que se choisit le cadre en direct, comme sur iOS. */
 @Singleton
 class CallCaptureActionHandler @Inject constructor() : CallActionHandler {
     override fun present(state: CallUiState): CallActionPresentation? =
-        if (state.status == CallStatus.CONNECTED && CallLiveFrameRule.mayOffer(CallLiveFrameRule.PEOPLE, state.isVideoCall && state.showsConnectedLayout)) {
-            CallActionPresentation(MeeshyIcons.Wallpaper, R.string.call_control_capture)
+        if (state.offersCaptureMode()) {
+            CallActionPresentation(
+                MeeshyIcons.Wallpaper,
+                R.string.call_control_capture,
+                captionRes = R.string.call_control_capture_caption,
+            )
         } else {
             null
         }

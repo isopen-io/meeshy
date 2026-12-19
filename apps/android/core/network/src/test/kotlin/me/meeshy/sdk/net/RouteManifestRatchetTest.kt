@@ -127,8 +127,97 @@ class RouteManifestRatchetTest {
          * `BringApi.stop`.
          * 124 : moins `GET|POST /bring/:userId` et `GET|PUT /relations/:userId/settings` (#16617 : faire sonner un ami depuis
          * sa fiche, et bloquer ses Bring depuis la fiche d'un lien), que portent `BringApi` et `RelationsApi`.
+         * 125 : plus `POST /conversations/external` (#17117 : ouvrir une conversation chiffrée de bout en bout avec un ami
+         * WhatsApp, derrière un drapeau éteint en production) ; le lot clients du chantier #17007 la portera.
+         * 130 : plus les cinq routes de la position du Sang (#13937, derrière un drapeau éteint) — `POST /me/location/blood`,
+         * `DELETE /me/location/history`, `GET /me/location/consultations`, `PUT /me/location/blood-settings` et
+         * `GET /relations/:userId/location/history` —, servies par la passerelle ; `sang-position-historique@android` les portera.
+         * 131 : plus `GET /relations/locations/mine` (#18389 : la liste de MES destinataires, que chaque appareil du compte
+         * relit quand la passerelle annonce que son partage a changé) ; le recalage d'Android la portera (#18578).
+         * 130 : moins `GET /relations/locations/mine`, que porte `RelationsApi.ownSharedLocation` (#18578 : le centre de
+         * partage Android se recale sur la liste que la passerelle sert).
+         * 133 : plus `GET`/`POST /e2ee/devices/self/verifications` et `POST /e2ee/devices/self/verifications/ack` (#19080,
+         * vérification d'appareil E2EE servie par la passerelle) ; #19189 les portera.
+         * 138 : plus les cinq routes « Mes adresses » sous `/users/me/addresses` (lecture, création, modification,
+         * suppression, ordre — lot `serveur-mes-adresses` de #18857) ; la face Liens Android (#18889) les portera.
+         * 139 : plus `GET /users/:id/in-common` (#19231 : nos communautés, nos amis et nos médias en commun sur la
+         * fiche d'un autre) ; la fiche Android du chantier #18857 la portera.
+         * 147 : plus les huit routes de la part serveur du profil (#19200–#19207, PR #19316) — invitations par
+         * e-mail (liste, relance, désinscription), statistiques du lien de profil, échange de contact sans
+         * contact (création, acceptation), demande de position Sang et mode fantôme ; la fiche Android du
+         * chantier #18857 les portera.
+         * 146 : moins `GET /users/me/addresses`, que porte `MyAddressesApi` (#18889 : la rangée « Mes adresses » de la face
+         * Liens) ; création, modification, suppression et ordre restent à porter.
+         * 158 : plus les douze routes servies par la PR #19509 (contrat client du profil, #18857) — stories à la une, demandes
+         * d'entrée et entrées d'une communauté, réglages du fantôme et du Sang — servies avant leurs écrans Android.
+         * 155 : moins les trois routes des demandes d'entrée d'une communauté (liste, accepter, refuser), que porte
+         * `CommunityApi` (#20078 : les intendants lisent et tranchent les demandes sur Android).
+         * 157 : plus les deux routes du défi de groupe de la semaine (#21062, lecture et choix), servies avant leur écran
+         * Android ; #21074 les portera.
+         * 158 : plus `POST /auth/sessions/revoke` (#21192 : fermer une sélection de ses sessions) — un vrai écran
+         * mobile à porter, pas un outil d'exploitation ; `POST /admin/users/:userId/sessions/revoke`, servie par le
+         * même lot, rejoint ops-only (console d'administration web).
+         * 156 : moins les deux routes du défi de groupe de la semaine, que porte `GameApi` (#21074 : un groupe voit ses
+         * trois défis de la semaine et en choisit un en un geste, sur Android).
+         * 161 : plus les cinq routes des sondages (#12638 : créer, lire, voter, retirer son vote, clore), servies
+         * avant leur écran Android ; #21277 les portera.
+         * 180 : plus les dix-huit routes du coffre My Kernel (`/me/kernel/…`) et `GET /me/media-library` (#21480 :
+         * coffre chiffré de bout en bout et source « Scènes » du sélecteur), servies par la passerelle et portées
+         * par iOS d'abord ; Android les portera avec son coffre.
+         * 187 : plus les sept routes du SOS (`/me/sos…`, `POST /relations/:userId/sos/ack`, #14148 : un appui long envoie
+         * un SOS et sa position à ses Sangs et à son Atome), servies par la passerelle avant leur écran Android.
+         * 182 : moins les cinq routes des sondages, que porte `PollApi` (#21277 : sur Android, on compose un sondage,
+         * on vote dans le fil et « Voir les résultats » ouvre ses résultats en direct).
+         * 184 : plus `POST /relations/:userId/battery/ask` et `POST /relations/battery/asks/:askId/answer` (« Tu as la charge ? »,
+         * 1a3f8eeeb), servies par la passerelle ; leurs chemins sont dans `ApiRoutesRelations` mais aucune interface Retrofit ne les vise encore.
+         * 181 : moins `GET /users/:id/in-common`, que porte `UserInCommonApi` (#19414 : la Vitrine d'un autre dit ses
+         * conversations, communautés, amis et médias en commun), et moins ces deux routes de batterie, que porte `BatteryApi`
+         * (#19566 : « Tu as la charge ? » sur Android, demande et réponse Oui / Non).
+         * 177 : moins les quatre écritures de « Mes adresses » (`POST` / `PATCH` / `DELETE /users/me/addresses…` et `PUT
+         * /users/me/addresses/order`, #22381 : depuis la face Liens, on ajoute, modifie, masque, supprime et réordonne ses adresses).
+         * 174 : moins `GET` / `POST /e2ee/devices/self/verifications` et `POST …/verifications/ack` (#19189 : le relais de la
+         * confirmation d'un appareil par code), que porte `E2eeDeviceVerificationApi` pour le client `RetrofitE2eeDeviceVerificationClient`.
+         * 175 : plus `GET /users/me/contents/summary` (#19398 : les trois comptes de « Mes contenus »), servie par la
+         * passerelle avant son écran Android ; #18594 la portera.
+         * 174 : moins `POST /relations/:userId/location/request` (#22569 : « Demander à prolonger » un partage de position
+         * depuis la fiche de la carte), que porte `RelationsApi.requestLocation`.
+         * 175 : plus `POST /directory/friend-requests/:id/remind` (#22743 : relancer une demande d'ami de la vue Amis v3),
+         * servie par la passerelle avant son écran Android ; #22741 la portera.
+         * 178 : plus `GET /gifs/search`, `GET /gifs/trending` (#22999) et `GET /integrations` (#22989) — la recherche
+         * de GIF KLIPY et la distribution de sa clé par plateforme (KLIPY_ANDROID_API_KEY déjà provisionnée) ;
+         * Android portera son sélecteur de GIF avec le panneau d'ajout.
+         * 179 : plus `GET /sticker-combinations` (#22861 : la table des combinaisons de stickers des packs de
+         * créateurs), servie par la passerelle et lue par iOS ; #22938 la portera avec la fusion des stickers à deux.
+         * 180 : plus `GET /sticker-packs/submissions/rules` (#22860 : ce que la passerelle accepte d'un dépôt de pack),
+         * lue par l'éditeur de pack du web ; Android la portera avec son dépôt de pack.
+         * 182 : plus `GET /sticker-packs/:slug/revisions/:rev` et `GET /sticker-packs/installed/revisions` (#23143,
+         * #23144 : le manifeste d'une version immuable de pack et les versions installées, qui font lire un sticker
+         * par sa référence), servies par la passerelle et lues par iOS (#23147) ; #23226 les portera.
+         * 185 : plus `POST /stickers`, `POST /stickers/resolve` et `DELETE /stickers/:id` (#23143 : la bibliothèque de
+         * stickers d'un compte, téléversée une fois et désignée par un identifiant opaque), servies par la passerelle
+         * avant ses clients ; #23227 les portera.
+         * 188 : plus `POST /relations/:userId/location/ask`, `POST /relations/location/asks/:askId/answer` et
+         * `DELETE /relations/:userId/location/known` (#23175 : « Tu es où ? », servies par la passerelle et
+         * appelées par iOS) ; #23305 les portera (#23299).
+         * 190 : plus `GET /stickers/:id` et `GET /stickers/file/:token` (#23143 : un sticker de bibliothèque ne se lit
+         * que par qui le voit cité, par une adresse signée courte) ; #23227 les portera.
+         * 191 : plus `POST /stickers/legacy-identities` (une identité de sticker héritée se traduit en référence,
+         * servie par la passerelle avant ses clients) ; #23227 la portera avec la bibliothèque.
+         * 190 : moins `POST /relations/:userId/location/ask`, portée par `RelationsApi.askLocation` (#23317 : « Tu es
+         * où ? » sur la fiche d'un ami) ; la réponse et le retrait restent à #23305.
+         * 191 : plus `GET /conversations/:id/participants/banned` (#23697 : la liste des bannis que le modérateur lit
+         * pour lever un bannissement), servie par la passerelle et lue par le web ; #23697 la portera avec le geste.
+         * 190 : moins `GET /conversations/:id/participants/banned`, portée par `ConversationChatRestApi.bannedParticipants`
+         * (#23697 : la section « Bannis » de la feuille des membres).
+         * 189 : moins `GET /publishers/:slug/page`, portée par `PackPublisherApi.page` (#24018 : la fiche d'un créateur
+         * nomme le profil qui l'édite et son site, puis ouvre ses trois boutiques).
+         * 191 : plus `POST /auth/phone/whatsapp-challenge` et `GET /auth/phone/whatsapp-challenge/:challengeId` (#24088 :
+         * vérifier son numéro en envoyant un message WhatsApp), servies par la passerelle avant ses clients ; #24092 les
+         * portera.
+         * 192 : plus `POST /posts/:postId/comments/:commentId/transcribe` (#24200 : la voix d'un commentaire se fait
+         * transcrire à la demande), servie par la passerelle et appelée par iOS ; #24205 la portera.
          */
-        const val TO_PORT_CEILING = 124
+        const val TO_PORT_CEILING = 192
         val VERB_STATUSES = setOf("hors-perimetre-mobile", "ops-only", "a-porter", "implementee-par-url-serveur")
     }
 

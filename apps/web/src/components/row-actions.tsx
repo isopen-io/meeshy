@@ -1,11 +1,14 @@
-import { lazy, Suspense, useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MutableRefObject } from 'react';
+import { lazy, Suspense, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MutableRefObject } from 'react';
 import { createPortal } from 'react-dom';
 
 import type { Conversation } from '@/lib/api/types';
 import { navigate } from '@/lib/router';
 import { impact } from '@/lib/view/haptics';
 import { isContextMenuKey } from '@/lib/view/long-press';
-import { placeMessageMenuCluster, placePopover, placePopoverVertical } from '@/lib/view/popover';
+import { initialDetent, peekSheetFrame, type PeekDetent, type PeekOrigin, type PeekSheetFrame } from '@/lib/view/peek-sheet';
+import { placePopover, placePopoverVertical } from '@/lib/view/popover';
+import { prefersReducedMotion } from '@/lib/view/reduced-motion';
+import { layerMotion, LAYER_MOTION_MS } from '@/lib/view/dialog-exit';
 import { useRovingMenu } from '@/lib/view/roving-menu';
 import { safeAreaInsets } from '@/lib/view/safe-area';
 import {
@@ -15,11 +18,14 @@ import {
   type RowActionId,
   type RowConversationActions,
   type RowMenuDoors,
+  type RowMenuItem,
   type RowMenuMore,
   type RowReadingModeMenu,
   type RowSubmenu,
   type RowSubmenuChoice,
 } from '@/lib/view/row-actions';
+import { rowMenuSections, type RowMenuSectionId } from '@/lib/view/row-menu-sections';
+import { swallowNextClick } from '@/lib/view/swallow-next-click';
 import { useBackDismiss } from '@/lib/view/use-back-dismiss';
 import type { ConversationFlags } from '@/lib/api/preferences';
 import { translate } from '@/lib/i18n-catalog';
@@ -27,6 +33,7 @@ import { rowMenuText } from '@/lib/i18n-row-menu-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { href } from '@/routes/route-table';
 
+import { ConversationPeekCluster } from './conversation-peek-cluster';
 import { Glyph, GlyphSvg } from './glyph';
 import { CALLS_GLYPHS } from './glyphs-calls';
 import { ROW_MENU_GLYPHS, type RowMenuGlyphName } from './glyphs-row-menu';
@@ -108,7 +115,13 @@ const BUTTON_SIZE = 34;
  */
 const isRowMenuGlyph = (glyph: RowActionGlyphName): glyph is RowActionGlyphName & RowMenuGlyphName => glyph in ROW_MENU_GLYPHS;
 
+const ENVELOPE_BADGE = {
+  viewBox: ROW_MENU_GLYPHS.envelopeSimple.viewBox,
+  body: `${ROW_MENU_GLYPHS.envelopeSimple.body}<circle cx="212" cy="56" r="36"/>`,
+} as const;
+
 export function RowActionGlyph({ glyph, size }: { readonly glyph: RowActionGlyphName; readonly size: number }) {
+  if (glyph === 'envelopeBadge') return <GlyphSvg glyph={ENVELOPE_BADGE} size={size} />;
   if (glyph === 'videoCamera' || glyph === 'trash') return <GlyphSvg glyph={CALLS_GLYPHS[glyph]} size={size} />;
   if (isRowMenuGlyph(glyph)) return <GlyphSvg glyph={ROW_MENU_GLYPHS[glyph]} size={size} />;
   return <Glyph name={glyph} size={size} />;
@@ -120,13 +133,19 @@ export function RowActionGlyph({ glyph, size }: { readonly glyph: RowActionGlyph
  * la valeur courante). Le panneau ne connaît que cette forme : la navigation
  * clavier, le placement et le rendu ne se dédoublent pas pour les sous-menus.
  */
+type PanelSubmenu = RowSubmenu | 'more';
+
+const SEPARATED_SECTIONS: ReadonlySet<RowMenuSectionId> = new Set(['organize', 'more', 'departure']);
+
 type PanelEntry = {
   readonly key: string;
   readonly label: string;
   readonly glyph?: RowActionGlyphName;
   readonly leading?: 'back';
   readonly destructive?: true;
-  readonly submenu?: RowSubmenu;
+  readonly submenu?: PanelSubmenu;
+  readonly tile?: true;
+  readonly separatorBefore?: true;
   readonly checked?: boolean;
   readonly ariaLabel?: string;
   /** Listée, annoncée désactivée, sans effet — un mode que la conversation n'ouvre pas encore. */
@@ -151,19 +170,11 @@ function RowMenuBackDismiss({ onClose }: { readonly onClose: () => void }) {
   return null;
 }
 
-/**
- * LA GRAPPE DE L'APPUI LONG (#11211) — l'aperçu de la conversation au-dessus
- * de ses actions, comme le menu contextuel d'iOS. Ses cotes : 340 de large au
- * plus, 120 à 300 de haut, 16 des bords de l'écran, 8 entre la carte et la
- * liste. `placeMessageMenuCluster` (`popover.ts`), le site qui place déjà la
- * grappe d'un message, la tient dans l'écran ; son plancher d'échelle est 1 —
- * la carte ne se réduit JAMAIS, elle raccourcit, et reste nette.
- */
-const PEEK_WIDTH = 340;
-const PEEK_MAX_HEIGHT = 300;
+/** L'étage du panneau ⋮ : au-dessus du chrome fixe (z-40), celui de la grappe. */
+const PANEL_Z_INDEX = 41;
+
+/** La carte d'attente, le temps que le chunk de l'aperçu arrive. */
 const PEEK_MIN_HEIGHT = 120;
-const PEEK_SIDE = 16;
-const PEEK_GAP = 8;
 
 /** La carte vient avec le premier appui : elle tire les rangées du fil, que la liste ne charge pas. */
 const loadConversationPeek = () => import('./conversation-peek-card');
@@ -185,40 +196,17 @@ export type RowPeek = {
 /** Le relais de l'appui long : `useLongPress`, posé sur la ligne par `LensRow`, ouvre la grappe par lui. */
 export type RowPeekOpener = MutableRefObject<(() => boolean) | null>;
 
-type PeekBox = {
-  readonly top: number;
-  readonly left: number;
-  readonly width: number;
-  readonly cardHeight: number;
-  readonly menuOffset: number;
-  readonly menuMaxHeight: number;
-};
-
-/**
- * LE CLIC QUI SUIT L'OUVERTURE AU DOIGT EST AVALÉ — le relâcher d'un appui long
- * tombe sur le lien de la ligne, et l'ouvrirait sous la grappe. Un seul clic,
- * celui qui vient ; un nouvel appui lève l'avalement, et rien n'en reste au
- * démontage.
- */
-function swallowNextClick(): () => void {
-  const swallow = (event: Event): void => {
-    event.preventDefault();
-    event.stopPropagation();
-    detach();
-  };
-  function detach(): void {
-    window.removeEventListener('click', swallow, true);
-    window.removeEventListener('pointerdown', detach, true);
-  }
-  window.addEventListener('click', swallow, true);
-  window.addEventListener('pointerdown', detach, true);
-  return detach;
-}
+/** La boîte de la grappe (`peek-sheet.ts`) et le cran où elle s'ouvre (#17243). */
+type PeekLayout = { readonly frame: PeekSheetFrame; readonly initial: PeekDetent };
 
 /** La peau d'une ligne : rouge qui retire (un filet au-dessus du premier), grise désactivée, en gras le retour. */
 function entryStyle(entry: PanelEntry, previous: PanelEntry | undefined): CSSProperties {
   if (entry.destructive === true) {
-    return { color: 'var(--color-error)', minHeight: 44, ...(previous?.destructive === true ? {} : { borderTop: '1px solid var(--color-edge)' }) };
+    return {
+      color: 'var(--color-error)',
+      minHeight: 44,
+      ...(previous?.destructive === true || entry.separatorBefore === true ? {} : { borderTop: '1px solid var(--color-edge)' }),
+    };
   }
   if (entry.disabled === true) return { color: 'var(--color-ios-ink-3)', minHeight: 44, cursor: 'default' };
   if (entry.leading === 'back') return { color: 'var(--color-ios-ink)', minHeight: 44, borderBottom: '1px solid var(--color-edge)', fontWeight: 700 };
@@ -232,7 +220,6 @@ export function RowActions({
   unread,
   magnified,
   language,
-  canCall = false,
   canDelete = false,
   more,
   categoryId,
@@ -240,6 +227,7 @@ export function RowActions({
   peek,
   actionsOf,
   peekOpener,
+  categoryOpener,
   doors,
   readingModeOf,
   tabStop = true,
@@ -250,8 +238,6 @@ export function RowActions({
   readonly unread: boolean;
   /** La langue d'interface du lecteur : chaque libellé du menu la parle (#8150). */
   readonly language: InterfaceLanguage;
-  /** Vrai quand l'appel est permis : le menu ouvre alors sur « Appel vocal » et « Appel vidéo » (#8109). */
-  readonly canCall?: boolean;
   /** Vrai pour un compte : le menu se ferme sur « Supprimer », en rouge (#7285). */
   readonly canDelete?: boolean;
   /** Élue par la bande de focus — seule rangée où le bouton reste visible
@@ -268,6 +254,7 @@ export function RowActions({
   readonly actionsOf?: () => RowConversationActions;
   /** Le relais que `LensRow` remet à son `useLongPress`. */
   readonly peekOpener?: RowPeekOpener;
+  readonly categoryOpener?: MutableRefObject<(() => void) | null>;
   /** « Rechercher » et « Mode de lecture › » (#11226) — absentes, le menu ne les porte pas. */
   readonly doors?: RowMenuDoors;
   /**
@@ -291,20 +278,22 @@ export function RowActions({
       flags,
       unread,
       language,
-      canCall,
       canDelete,
       ...(more === undefined ? {} : { more }),
       ...(actions === undefined ? {} : { actions }),
       ...(doors === undefined ? {} : { doors }),
     });
   const items = itemsFor(verdict);
-  const [submenu, setSubmenu] = useState<RowSubmenu | null>(null);
+  const [submenu, setSubmenu] = useState<PanelSubmenu | null>(null);
   const [readingMenu, setReadingMenu] = useState<RowReadingModeMenu | undefined>(undefined);
   const submenuItemsOf = (next: RowSubmenu, reading: RowReadingModeMenu | undefined = readingMenu) =>
     rowSubmenuItems({ submenu: next, favorite: more?.favorite, categoryId, categories, language, ...(reading === undefined ? {} : { readingMode: reading }) });
   const [mode, setMode] = useState<'panel' | 'peek'>('panel');
-  const [peekBox, setPeekBox] = useState<PeekBox>({ top: 0, left: 0, width: PEEK_WIDTH, cardHeight: PEEK_MAX_HEIGHT, menuOffset: 0, menuMaxHeight: 0 });
-  const submenuTitle = submenu === null ? undefined : items.find((item) => item.submenu === submenu)?.label;
+  const [peekLayout, setPeekLayout] = useState<PeekLayout | null>(null);
+  const sections = more === undefined ? null : rowMenuSections(items);
+  const moreItems = sections?.find((section) => section.section === 'more')?.items ?? [];
+  const moreLabel = rowMenuText(language, 'rowMenu.moreOptions');
+  const submenuTitle = submenu === null ? undefined : submenu === 'more' ? moreLabel : items.find((item) => item.submenu === submenu)?.label;
   const menuLabel = submenuTitle ?? translate(language, 'rowActions.menu');
   const peekIds = useId();
   const [box, setBox] = useState<{ top: number; right: number; width: number; maxHeight: number }>({
@@ -314,16 +303,40 @@ export function RowActions({
     maxHeight: 0,
   });
 
+  const actionEntry = (item: RowMenuItem): PanelEntry => ({
+    key: item.id,
+    label: item.label,
+    glyph: item.glyph,
+    ...(item.destructive === true ? { destructive: true as const } : {}),
+    ...(item.submenu === undefined ? {} : { submenu: item.submenu }),
+    select: () => (item.submenu === undefined ? choose(item.id) : enter(item.submenu)),
+  });
+  const moreEntry: PanelEntry = { key: 'more', label: moreLabel, glyph: 'dotsThree', submenu: 'more', select: () => enter('more') };
+  const mainEntries: readonly PanelEntry[] =
+    sections === null
+      ? items.map(actionEntry)
+      : sections.flatMap(({ section, items: sectionItems }) =>
+          (section === 'more' ? [moreEntry] : sectionItems.map(actionEntry)).map((entry, index) => ({
+            ...entry,
+            ...(section === 'header' ? { tile: true as const } : {}),
+            ...(index === 0 && SEPARATED_SECTIONS.has(section) ? { separatorBefore: true as const } : {}),
+          })),
+        );
+  const submenuEntries = (next: PanelSubmenu): readonly PanelEntry[] =>
+    next === 'more'
+      ? moreItems.map(actionEntry)
+      : submenuItemsOf(next).map((entry) => ({
+          key: entry.key,
+          label: entry.label,
+          checked: entry.checked,
+          ...(entry.destructive === true ? { destructive: true as const } : {}),
+          ...(entry.disabled === true ? { disabled: true as const, detail: entry.detail ?? '' } : {}),
+          select: () => (entry.disabled === true ? undefined : pick(entry.choice)),
+        }));
+
   const entries: readonly PanelEntry[] =
     submenu === null
-      ? items.map((item) => ({
-          key: item.id,
-          label: item.label,
-          glyph: item.glyph,
-          ...(item.destructive === true ? { destructive: true as const } : {}),
-          ...(item.submenu === undefined ? {} : { submenu: item.submenu }),
-          select: () => (item.submenu === undefined ? choose(item.id) : enter(item.submenu)),
-        }))
+      ? mainEntries
       : [
           {
             key: 'back',
@@ -332,14 +345,7 @@ export function RowActions({
             ariaLabel: `${rowMenuText(language, 'rowMenu.back')}, ${submenuTitle ?? ''}`,
             select: () => leave(),
           },
-          ...submenuItemsOf(submenu).map((entry) => ({
-            key: entry.key,
-            label: entry.label,
-            checked: entry.checked,
-            ...(entry.destructive === true ? { destructive: true as const } : {}),
-            ...(entry.disabled === true ? { disabled: true as const, detail: entry.detail ?? '' } : {}),
-            select: () => (entry.disabled === true ? undefined : pick(entry.choice)),
-          })),
+          ...submenuEntries(submenu),
         ];
 
   /**
@@ -383,44 +389,17 @@ export function RowActions({
   };
 
   /**
-   * LA GRAPPE (#11211) — centrée sur la ligne, la carte au-dessus de la liste.
-   * La hauteur de la carte est un PLAFOND (`cardHeight`) : une conversation de
-   * deux messages donne une carte courte, et la liste la suit dans le flux.
+   * LA GRAPPE (#11211, #17243) — la carte et le menu se partagent la hauteur
+   * de l'écran (`peekSheetFrame`), hors encoche et indicateur d'accueil
+   * (`safeAreaInsets`, revue #11211). Le cran d'ouverture ne se décide qu'à
+   * l'ouverture : entrer dans un sous-menu re-mesure la boîte, le cran reste.
    */
-  const placeCluster = (count: number = items.length) => {
-    const host = buttonRef.current?.closest('li') ?? buttonRef.current;
-    const row = host?.getBoundingClientRect();
-    if (row === undefined) return;
-    const width = Math.min(PEEK_WIDTH, Math.max(0, window.innerWidth - 2 * PEEK_SIDE));
-    const left = row.left + (row.width - width) / 2;
-    const menuHeight = count * MENU_ITEM_HEIGHT + MENU_PADDING + MENU_BORDER;
-    /* L'ENCOCHE ET L'INDICATEUR D'ACCUEIL (revue #11211) — lus comme le menu
-       d'un message les lit : dans la PWA iPhone, la grappe ne passe ni sous
-       l'île dynamique ni sous la barre du bas. */
-    const safe = safeAreaInsets();
-    const cluster = placeMessageMenuCluster({
-      anchor: { top: row.top, bottom: row.top + PEEK_MAX_HEIGHT, left, right: left + width, width, height: PEEK_MAX_HEIGHT },
-      viewport: { width: window.innerWidth, height: window.innerHeight },
-      safe,
-      menuHeight,
-      isMine: false,
-      railHeight: 0,
-      railGap: 0,
-      menuGap: PEEK_GAP,
-      sidePadding: PEEK_SIDE,
-      menuWidth: MENU_WIDTH,
-      railWidth: 0,
-      previewScaleFloor: 1,
-      previewMinHeight: PEEK_MIN_HEIGHT,
-    });
-    setPeekBox({
-      top: cluster.previewTop,
-      left: cluster.previewLeft,
-      width: cluster.previewWidth,
-      cardHeight: Math.max(PEEK_MIN_HEIGHT, cluster.previewHeight),
-      menuOffset: Math.max(0, Math.min(cluster.menuLeft - cluster.previewLeft, cluster.previewWidth - MENU_WIDTH)),
-      menuMaxHeight: Math.max(MENU_ITEM_HEIGHT, window.innerHeight - safe.bottom - cluster.menuTop - PEEK_SIDE),
-    });
+  const placeCluster = (count: number = items.length, origin?: PeekOrigin) => {
+    const frame = peekSheetFrame({ viewport: { width: window.innerWidth, height: window.innerHeight }, safe: safeAreaInsets(), itemCount: count });
+    setPeekLayout((current) => ({
+      frame,
+      initial: origin === undefined && current !== null ? current.initial : initialDetent({ frame, reducedMotion: prefersReducedMotion(), origin: origin ?? 'pointer' }),
+    }));
   };
   const place = (count?: number) => (mode === 'peek' ? placeCluster(count) : measure(count));
 
@@ -434,35 +413,60 @@ export function RowActions({
    * attrape le défilement du conteneur de liste, qui ne remonte pas jusqu'à
    * `window`.
    */
-  const { open, setOpen, closeAndFocusButton, activeIndex, setActiveIndex, buttonRef, menuRef, itemRefs, handleKey } = useRovingMenu({
+  const { open, leaving, setOpen, closeAndFocusButton, activeIndex, setActiveIndex, buttonRef, menuRef, itemRefs, handleKey } = useRovingMenu({
     itemCount: entries.length,
+    layer: false,
+    exitMs: mode === 'peek' ? 0 : LAYER_MOTION_MS,
     onScroll: () => setOpen(false),
     onResize: () => setOpen(false),
+    onEscape: () => stepBack(),
   });
 
   /* Refermé, le menu se rouvrira sur sa liste principale ; une loi chargée après la fermeture n'ouvre rien. */
   const openRef = useRef(false);
   openRef.current = open;
   useEffect(() => {
-    if (!open) setSubmenu(null);
-  }, [open]);
+    if (!open && !leaving) setSubmenu(null);
+  }, [open, leaving]);
 
   /**
    * ENTRER DANS UN SOUS-MENU, EN SORTIR (#10593) — le panneau se remplace et
    * le focus suit : sur la première entrée en entrant, sur la porte quittée
    * en sortant, pour qu'un lecteur d'écran ne perde jamais sa place.
+   *
+   * ET IL SE POSE AU COMMIT, JAMAIS À L'IMAGE SUIVANTE (#21834).
+   *
+   * Un `requestAnimationFrame` laissait UNE image pendant laquelle le
+   * sous-menu était monté et le focus NULLE PART : échanger les entrées
+   * démonte le bouton focalisé, donc `activeElement` retombe sur `body`.
+   * Mesuré au navigateur sur le `dist` — et une touche qui arrive là a `body`
+   * pour cible, donc elle ne traverse jamais le clavier du menu. Un lecteur
+   * d'écran, lui, perdait sa place le temps de cette image.
+   *
+   * C'est la leçon de #6319, que `roving-menu.ts` tire pour le MONTAGE de la
+   * couche sans l'avoir appliquée à l'ÉCHANGE du sous-menu : « le correctif
+   * est un ORDRE, jamais un délai de grâce ». Les refs sont assignées avant
+   * les effets de mise en page, donc l'effet ci-dessous voit les NOUVEAUX
+   * boutons.
    */
+  const pendingFocus = useRef<number | null>(null);
   const focusAt = (index: number) => {
     setActiveIndex(index);
-    requestAnimationFrame(() => itemRefs.current[index]?.focus());
+    pendingFocus.current = index;
   };
-  const show = (next: RowSubmenu, reading: RowReadingModeMenu | undefined) => {
+  useLayoutEffect(() => {
+    const index = pendingFocus.current;
+    if (index === null) return;
+    pendingFocus.current = null;
+    itemRefs.current[index]?.focus();
+  }, [submenu]);
+  const show = (next: PanelSubmenu, reading: RowReadingModeMenu | undefined) => {
     setReadingMenu(reading);
-    place(submenuItemsOf(next, reading).length + 1);
+    place((next === 'more' ? moreItems.length : submenuItemsOf(next, reading).length) + 1);
     setSubmenu(next);
     focusAt(0);
   };
-  const enter = (next: RowSubmenu) => {
+  const enter = (next: PanelSubmenu) => {
     if (next !== 'readingMode' || readingModeOf === undefined) return show(next, readingMenu);
     void readingModeOf().then(
       (reading) => (openRef.current ? show(next, reading) : undefined),
@@ -473,11 +477,24 @@ export function RowActions({
     const from = submenu;
     place();
     setSubmenu(null);
-    focusAt(Math.max(0, items.findIndex((item) => item.submenu === from)));
+    focusAt(Math.max(0, mainEntries.findIndex((entry) => entry.submenu === from)));
   };
   const pick = (choice: RowSubmenuChoice) => {
     onChoice?.(choice);
     closeAndFocusButton();
+  };
+
+  /**
+   * ÉCHAP REMONTE D'UN CRAN — UN SEUL SITE LE DÉCIDE (#21834).
+   *
+   * Le clavier du menu et le repli au document de `useRovingMenu` appellent
+   * CE crochet : écrite deux fois, la loi divergeait, et celle qui ignorait
+   * les sous-menus gagnait dès que le focus sortait du menu.
+   */
+  const stepBack = (): boolean => {
+    if (submenu === null) return false;
+    leave();
+    return true;
   };
 
   /** Flèche vers la fin de ligne : entrer ; vers le début : sortir — le sens
@@ -493,8 +510,14 @@ export function RowActions({
       return;
     }
     if (event.key === backward && submenu !== null) {
+      event.stopPropagation();
       event.preventDefault();
       leave();
+      return;
+    }
+    if (event.key === 'Escape' && stepBack()) {
+      event.stopPropagation();
+      event.preventDefault();
       return;
     }
     if (handleKey(event.key)) event.preventDefault();
@@ -512,11 +535,12 @@ export function RowActions({
     const actions = actionsOf?.();
     setVerdict(actions);
     setMode('panel');
+    setSubmenu(null);
     measure(itemsFor(actions).length);
     setOpen(true);
   };
   const detachSwallow = useRef<(() => void) | null>(null);
-  const openPeek = (fromPress: boolean): boolean => {
+  const openPeek = (origin: PeekOrigin): boolean => {
     if (peek === undefined) {
       openPanel();
       return true;
@@ -525,10 +549,11 @@ export function RowActions({
     const actions = actionsOf?.();
     setVerdict(actions);
     setMode('peek');
-    placeCluster(itemsFor(actions).length);
+    setSubmenu(null);
+    placeCluster(itemsFor(actions).length, origin);
     setOpen(true);
     detachSwallow.current?.();
-    detachSwallow.current = fromPress ? swallowNextClick() : null;
+    detachSwallow.current = origin === 'press' ? swallowNextClick() : null;
     return true;
   };
   useEffect(
@@ -555,22 +580,27 @@ export function RowActions({
    * posé plus bas. Un hôte à menu qui entrerait dans la ligne (un avatar)
    * devra passer par l'arbitrage `claims()` de `long-press.ts` (D-210).
    */
-  const gesture = useRef<(fromPress: boolean) => boolean>(openPeek);
+  const gesture = useRef<(origin: PeekOrigin) => boolean>(openPeek);
   gesture.current = openPeek;
-  if (peekOpener !== undefined) peekOpener.current = () => gesture.current(true);
+  if (peekOpener !== undefined) peekOpener.current = () => gesture.current('press');
+  if (categoryOpener !== undefined)
+    categoryOpener.current = () => {
+      openPanel();
+      show('moveTo', readingMenu);
+    };
   useEffect(() => {
     const row = buttonRef.current?.closest('li');
     if (row === null || row === undefined) return;
     const onContextMenu = (event: MouseEvent) => {
       if (event.defaultPrevented) return;
       event.preventDefault();
-      gesture.current(false);
+      gesture.current('pointer');
       impact('medium');
     };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || !isContextMenuKey(event)) return;
       event.preventDefault();
-      gesture.current(false);
+      gesture.current('keyboard');
       impact('medium');
     };
     row.addEventListener('contextmenu', onContextMenu);
@@ -586,7 +616,7 @@ export function RowActions({
     closeAndFocusButton();
   };
 
-  const panelEntries = entries.map((entry, index) => (
+  const renderEntry = (entry: PanelEntry, index: number) => (
     <button
       key={entry.key}
       ref={(el) => {
@@ -606,8 +636,13 @@ export function RowActions({
         entry.select();
       }}
       {...(entry.destructive === true ? { 'data-destructive': 'true' } : {})}
-      className="flex w-full items-center gap-2.5 px-3 py-2 text-start text-title font-medium"
-      style={entryStyle(entry, entries[index - 1])}
+      {...(entry.tile === true ? { 'data-row-menu-tile': '' } : {})}
+      className={
+        entry.tile === true
+          ? 'btn-press flex min-w-0 flex-col items-center justify-center gap-1 rounded-chip px-1 py-2 text-center text-check font-medium'
+          : 'flex w-full items-center gap-2.5 px-3 py-2 text-start text-title font-medium'
+      }
+      style={entry.tile === true ? { color: 'var(--color-ios-ink)', minHeight: 56, backgroundColor: 'var(--color-ios-surface)' } : entryStyle(entry, entries[index - 1])}
     >
       {entry.leading === 'back' ? (
         <span className="grid place-items-center rtl:-scale-x-100" style={{ color: 'var(--color-ios-ink-2)' }}>
@@ -638,7 +673,22 @@ export function RowActions({
         </span>
       ) : null}
     </button>
-  ));
+  );
+  const tileCount = entries.filter((entry) => entry.tile === true).length;
+  const separated = (entry: PanelEntry, index: number) =>
+    entry.separatorBefore === true
+      ? [<div key={`${entry.key}-separator`} role="separator" className="my-1 h-px" style={{ backgroundColor: 'var(--color-edge)' }} />, renderEntry(entry, index)]
+      : [renderEntry(entry, index)];
+  const panelEntries = [
+    ...(tileCount === 0
+      ? []
+      : [
+          <div key="tiles" role="none" data-row-menu-tiles className="grid grid-cols-3 gap-1.5 px-2 py-1">
+            {entries.slice(0, tileCount).map(renderEntry)}
+          </div>,
+        ]),
+    ...entries.slice(tileCount).flatMap((entry, offset) => separated(entry, offset + tileCount)),
+  ];
 
   return (
     /**
@@ -656,7 +706,7 @@ export function RowActions({
       <button
         ref={buttonRef}
         type="button"
-        aria-label={menuLabel}
+        aria-label={open ? menuLabel : translate(language, 'rowActions.menu')}
         aria-haspopup="menu"
         aria-expanded={open}
         {...(tabStop ? {} : { tabIndex: -1 })}
@@ -724,9 +774,9 @@ export function RowActions({
         <Glyph name="dotsThreeVertical" size={18} />
       </button>
 
-      {open && typeof document !== 'undefined'
+      {(open || leaving) && typeof document !== 'undefined'
         ? createPortal(
-            mode === 'peek' && peek !== undefined ? (
+            open && mode === 'peek' && peek !== undefined && peekLayout !== null ? (
               /**
                * LA GRAPPE EST UNE COUCHE MODALE, VOILE COMPRIS (revue #11211).
                * Le voile vit DANS `menuRef` : l'appui sur lui n'est plus un
@@ -734,21 +784,18 @@ export function RowActions({
                * `pointerdown`. Il ferme au CLIC, le dernier événement du
                * toucher — retiré au `pointerdown`, Safari iOS synthétisait le
                * clic de compatibilité sur la ligne d'en dessous, qui s'ouvrait.
-               * Le lecteur d'écran lit une seule couche (`aria-modal`), nommée
-               * par la carte, et le menu se décrit par les derniers messages.
                */
-              <div
-                ref={menuRef}
-                role="dialog"
-                aria-modal="true"
-                aria-labelledby={`${peekIds}-card`}
-                data-conversation-peek-cluster
-                className="conversation-peek-cluster"
+              <ConversationPeekCluster
+                frame={peekLayout.frame}
+                initial={peekLayout.initial}
+                language={language}
+                rootRef={menuRef}
+                ids={peekIds}
+                menuLabel={menuLabel}
                 onKeyDown={onMenuKeyDown}
-              >
-                <div aria-hidden data-conversation-peek-veil className="conversation-peek-veil" onClick={closeAndFocusButton} />
-                <div data-conversation-peek className="conversation-peek" style={{ top: peekBox.top, left: peekBox.left, width: peekBox.width }}>
-                  <RowMenuBackDismiss onClose={closeAndFocusButton} />
+                onDismiss={closeAndFocusButton}
+                backDismiss={<RowMenuBackDismiss onClose={closeAndFocusButton} />}
+                renderCard={(maxHeight) => (
                   <Suspense fallback={<div aria-hidden className="conversation-peek-card" style={{ height: PEEK_MIN_HEIGHT }} />}>
                     <ConversationPeekCard
                       conversation={peek.conversation}
@@ -756,38 +803,28 @@ export function RowActions({
                       languages={peek.languages}
                       isAnonymous={peek.isAnonymous}
                       interfaceLanguage={language}
-                      maxHeight={peekBox.cardHeight}
+                      maxHeight={maxHeight}
                       onOpen={openConversation}
                       idBase={peekIds}
                     />
                   </Suspense>
-                  <div
-                    role="menu"
-                    aria-label={menuLabel}
-                    aria-describedby={`${peekIds}-body`}
-                    className="overflow-hidden rounded-card py-1 shadow-cast"
-                    style={{
-                      width: MENU_WIDTH,
-                      marginLeft: peekBox.menuOffset,
-                      marginRight: 'auto',
-                      maxHeight: peekBox.menuMaxHeight,
-                      overflowY: 'auto',
-                      backgroundColor: 'var(--color-ios-card)',
-                      border: '1px solid var(--color-edge)',
-                    }}
-                  >
-                    {panelEntries}
-                  </div>
-                </div>
-              </div>
+                )}
+              >
+                {panelEntries}
+              </ConversationPeekCluster>
             ) : (
               <div
                 ref={menuRef}
                 role="menu"
                 aria-label={menuLabel}
                 onKeyDown={onMenuKeyDown}
-                className="fixed z-30 overflow-hidden rounded-card py-1 shadow-cast"
-                style={{
+                className="fixed overflow-hidden rounded-card py-1 shadow-cast"
+                {...layerMotion(leaving, {
+                  /* Au-dessus du chrome fixe de la coquille (bandeau du joueur, z-40) :
+                     le panneau peut monter jusqu'en haut de l'écran, et une action
+                     recouverte par la bannière ne se toucherait pas (#17243). Même
+                     étage que la grappe de l'aperçu (`conversation-peek.css`). */
+                  zIndex: PANEL_Z_INDEX,
                   top: box.top,
                   right: box.right,
                   width: box.width,
@@ -795,9 +832,9 @@ export function RowActions({
                   overflowY: 'auto',
                   backgroundColor: 'var(--color-ios-card)',
                   border: '1px solid var(--color-edge)',
-                }}
+                })}
               >
-                <RowMenuBackDismiss onClose={() => setOpen(false)} />
+                {leaving ? null : <RowMenuBackDismiss onClose={() => setOpen(false)} />}
                 {panelEntries}
               </div>
             ),

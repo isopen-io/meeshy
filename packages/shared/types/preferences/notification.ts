@@ -60,6 +60,17 @@ export const NotificationPreferenceSchema = z.object({
   // « Quand un contact revient sur Meeshy » (#8285) — la RÉCEPTION de
   // `contact_recently_active`. Absent d'un document existant ⇒ reçu.
   contactActivityEnabled: z.boolean().default(true),
+  // #14147 — « la batterie de mes Proches et de mes Sangs » (`device_battery`).
+  // Absent d'un document existant ⇒ reçu.
+  deviceBatteryEnabled: z.boolean().default(true),
+  // #18737 — « le téléphone de mes Proches et de mes Sangs est injoignable » (`device_unreachable`).
+  // Absent d'un document existant ⇒ reçu.
+  deviceUnreachableEnabled: z.boolean().default(true),
+  // #19204 — « partages de position » (`location_share_started`, `location_share_requested`).
+  // Absent d'un document existant ⇒ reçu.
+  locationShareEnabled: z.boolean().default(true),
+  // #20540 — « quand un Sang s'approche » (`blood_proximity`). Absent d'un document existant ⇒ reçu.
+  bloodProximityEnabled: z.boolean().default(true),
   // « Jeu » (#9490) — la RÉCEPTION des notifications du jeu (invitation et acceptation de duo,
   // résultat de la semaine de ligue, étape de saison). Absent d'un document existant ⇒ reçu.
   gameEnabled: z.boolean().default(true),
@@ -73,6 +84,10 @@ export const NotificationPreferenceSchema = z.object({
   // « Recevoir le talkie » (#13935, #14407) — l'interrupteur GLOBAL de la réception directe
   // du talkie. Coupé : la voix d'un Proche arrive en message vocal. Absent ⇒ reçu.
   talkieEnabled: z.boolean().default(true),
+  // « Recevoir les invitations à regarder ou écouter ensemble » (#17023) — l'interrupteur GLOBAL,
+  // en plus de la coupure par personne. Coupé : personne ne peut m'inviter, et l'hôte lit le refus
+  // d'un inconnu ; une séance déjà rejointe continue. Absent ⇒ reçu.
+  togetherEnabled: z.boolean().default(true),
 
   ...circleAudienceShape,
 
@@ -147,10 +162,15 @@ export const NOTIFICATION_PREFERENCE_DEFAULTS: NotificationPreference = {
   commentLikeEnabled: true,
   friendContentEnabled: true,
   contactActivityEnabled: true,
+  deviceBatteryEnabled: true,
+  deviceUnreachableEnabled: true,
+  locationShareEnabled: true,
+  bloodProximityEnabled: true,
   gameEnabled: true,
   gamePhotoEnabled: true,
   bringEnabled: true,
   talkieEnabled: true,
+  togetherEnabled: true,
   ...CIRCLE_NOTIFY_DEFAULTS,
   dndEnabled: false,
   dndStartTime: '22:00',

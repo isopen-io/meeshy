@@ -17,6 +17,7 @@ final class MockBringService: BringProviding, @unchecked Sendable {
     private(set) var blockedSettings: [RelationReceptionSetting] = []
     private(set) var grantWrites: [Bool] = []
     private(set) var grantedShares: [RelationShareGrant] = []
+    private(set) var subscriptionWrites: [Bool] = []
 
     func availability(userId: String) async throws -> BringAvailability {
         try availabilityResult.get()
@@ -47,6 +48,11 @@ final class MockBringService: BringProviding, @unchecked Sendable {
         grantWrites.append(granted)
         return try setBlockedResult.get()
     }
+
+    func setSubscribed(_ subscription: RelationSubscription, userId: String, subscribed: Bool) async throws -> RelationPersonSettings {
+        subscriptionWrites.append(subscribed)
+        return try setBlockedResult.get()
+    }
 }
 
 @MainActor
@@ -69,13 +75,17 @@ final class FakeTalkieSink: TalkieSink {
     }
 
     private(set) var prepared: [String] = []
+    private(set) var preparedSenders: [String] = []
     private(set) var played: [Played] = []
     private(set) var silenced: [String] = []
     private(set) var released: [String] = []
 
     nonisolated deinit {}
 
-    func prepare(_ talkieId: String) { prepared.append(talkieId) }
+    func prepare(_ talkieId: String, fromUserId: String) {
+        prepared.append(talkieId)
+        preparedSenders.append(fromUserId)
+    }
     func play(_ talkieId: String, _ data: Data) { played.append(Played(talkieId: talkieId, data: data)) }
     func silence(_ talkieId: String) { silenced.append(talkieId) }
     func release(_ talkieId: String) { released.append(talkieId) }

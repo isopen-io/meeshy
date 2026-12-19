@@ -57,5 +57,6 @@ internal object BubbleFooterBuilder {
             isSaving = content.isEditSaving,
             byModerator = content.editedByModerator,
         ),
+        isExternal = content.isExternalOrigin,
     )
 }

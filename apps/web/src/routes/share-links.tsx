@@ -4,6 +4,7 @@ import { useStore } from 'zustand/react';
 
 import { LensPaginationFooter } from '@/components/lens-pagination-footer';
 import { PullIndicator } from '@/components/pull-indicator';
+import { LiveAnnouncement } from '@/components/live-announcement';
 import { apiDeps } from '@/lib/api/deps';
 import { SHARE_LINKS_PAGE_SIZE, shareLinksQueryOptions } from '@/lib/api/links';
 import { appQueryClient } from '@/lib/api/query-client';
@@ -17,11 +18,9 @@ import { PULL_THRESHOLD, pullTransform } from '@/lib/view/pull-to-refresh';
 import { useLoadMoreSentinel } from '@/lib/view/use-load-more-sentinel';
 import { usePullToRefresh } from '@/lib/view/use-pull-to-refresh';
 import {
-  LinksAnnouncement,
   LinksHeader,
   LinksLoadError,
   LinksOfflineNotice,
-  SECTION_TITLE_CLASS,
   SHARE_LINK_ROW_HEIGHT,
   ShareLinkRow,
   ShareLinksEmpty,
@@ -68,7 +67,7 @@ export default function ShareLinksScreen() {
 
   const body =
     links === null ? (
-      <li>{list.isError ? <LinksLoadError language={language} onRetry={() => void list.refetch()} /> : <ShareLinksSkeleton language={language} />}</li>
+      <li>{list.isError ? <LinksLoadError language={language} retrying={list.isFetching} onRetry={() => void list.refetch()} /> : <ShareLinksSkeleton language={language} />}</li>
     ) : links.length === 0 ? (
       <li>
         <ShareLinksEmpty language={language} />
@@ -108,17 +107,12 @@ export default function ShareLinksScreen() {
         <div className="mx-auto grid max-w-xl gap-5 pb-24 pt-2">
           {online ? null : <LinksOfflineNotice language={language} />}
           {summary === null ? null : <ShareLinksStats language={language} summary={summary} />}
-          <section aria-labelledby="share-links-title" className="grid gap-2">
-            <h2 id="share-links-title" className={SECTION_TITLE_CLASS} style={{ color: 'var(--color-ios-ink-2)' }}>
-              {translate(language, 'root.menu.links')}
-            </h2>
-            <ul data-share-links className="grid gap-2">
-              {body}
-            </ul>
-          </section>
+          <ul data-share-links aria-label={translate(language, 'root.menu.links')} className="grid gap-2">
+            {body}
+          </ul>
         </div>
       </div>
-      <LinksAnnouncement text={sharing.announcer.text} />
+      <LiveAnnouncement text={sharing.announcer.text} tone={sharing.announcer.tone} marker="links" />
     </main>
   );
 }

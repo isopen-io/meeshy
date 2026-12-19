@@ -2,7 +2,7 @@ import type { ContentPage } from './type';
 
 /**
  * « Politique de confidentialité » — le contenu de
- * `apps/web/locales/fr/privacy.json`, mot pour mot, dans l'ordre où la page
+ * `legacy-web-final:apps/web/locales/fr/privacy.json`, mot pour mot, dans l'ordre où la page
  * legacy le rend.
  *
  * `print` n'entre pas, pour la raison donnée dans `app/terms/contenu.ts` : un
@@ -20,8 +20,8 @@ import type { ContentPage } from './type';
  * robot n'est pas un doublon pour un lecteur.
  */
 export const PAGE_PRIVACY: ContentPage = {
-  title: 'Politique de Confidentialité',
-  mention: 'Dernière mise à jour : 22 octobre 2026',
+  title: 'Politique de confidentialité',
+  mention: 'Dernière mise à jour : 15 décembre 2026',
   description: 'Chez Meeshy, nous prenons votre vie privée au sérieux. Cette politique explique comment nous collectons, utilisons et protégeons vos informations personnelles conformément au RGPD.',
   mee: { sticker: 'mee-rougit', caption: 'Mee se cache les yeux : vos conversations ne regardent que vous.' },
   sections: [
@@ -37,23 +37,23 @@ export const PAGE_PRIVACY: ContentPage = {
       ],
     },
     {
-      title: 'Informations Collectées',
+      title: 'Informations collectées',
       blocks: [
         {
           kind: 'cartes',
           cards: [
             {
-              title: 'Informations de Profil',
+              title: 'Informations de profil',
               items: [
                 "Nom, prénom et nom d'utilisateur",
                 'Adresse email',
-                'Numéro de téléphone (optionnel)',
+                "Numéro de téléphone (demandé à l'inscription ; un compte créé par la seule adresse e-mail n'en porte pas)",
                 'Date de naissance (facultative, voir « Âge et Mineurs »)',
                 'Photo de profil et bannière (optionnels)',
               ],
             },
             {
-              title: 'Préférences Linguistiques',
+              title: 'Préférences linguistiques',
               items: [
                 'Langue système principale',
                 'Langues additionnelles (optionnel)',
@@ -61,17 +61,17 @@ export const PAGE_PRIVACY: ContentPage = {
               ],
             },
             {
-              title: 'Sécurité de Votre Compte',
+              title: 'Sécurité de votre compte',
               items: [
                 'Mot de passe chiffré de manière sécurisée',
                 'Double authentification (si activée)',
                 'Clés de chiffrement pour protéger vos conversations privées',
-                'Sessions actives sur vos appareils',
+                "Sessions actives sur vos appareils, ouvertes tant que vous vous en servez puis fermées après 30 à 365 jours sans utilisation",
                 'Journal des connexions pour votre sécurité',
               ],
             },
             {
-              title: 'Informations Techniques',
+              title: 'Informations techniques',
               items: [
                 'Adresse IP lors des connexions',
                 'Localisation approximative (ville, pays)',
@@ -80,7 +80,7 @@ export const PAGE_PRIVACY: ContentPage = {
               ],
             },
             {
-              title: 'Données Vocales',
+              title: 'Données vocales',
               items: [
                 'Votre consentement pour utiliser les fonctionnalités vocales',
                 'Enregistrements audio (si vous utilisez les fonctions vocales)',
@@ -88,7 +88,7 @@ export const PAGE_PRIVACY: ContentPage = {
               ],
             },
             {
-              title: 'Messagerie et Traduction',
+              title: 'Messagerie et traduction',
               items: [
                 'Vos messages et leurs traductions',
                 'Langues utilisées dans vos conversations',
@@ -97,12 +97,20 @@ export const PAGE_PRIVACY: ContentPage = {
               ],
             },
             {
-              title: 'Vos Préférences',
+              title: 'Vos préférences',
               items: [
                 'Paramètres de confidentialité',
                 'Paramètres audio et vidéo',
                 'Préférences de notifications',
                 "Paramètres d'affichage (thème, langue)",
+              ],
+            },
+            {
+              title: 'Localisation de vos publications',
+              items: [
+                "La ville d'où vous publiez, par défaut, ramenée à une zone d'environ 10 km : jamais votre position précise",
+                'Le lieu ou l’adresse que vous choisissez de donner à une publication',
+                'Désactivable à tout moment : « Joindre ma ville à mes publications », dans vos réglages de confidentialité',
               ],
             },
             {
@@ -119,7 +127,7 @@ export const PAGE_PRIVACY: ContentPage = {
       ],
     },
     {
-      title: 'Utilisation de Vos Données',
+      title: 'Utilisation de vos données',
       blocks: [
         {
           kind: 'cartes',
@@ -140,10 +148,16 @@ export const PAGE_PRIVACY: ContentPage = {
             },
           ],
         },
+        {
+          kind: 'paragraphes',
+          body: [
+            "Pendant vos trente premiers jours, Meeshy garde les jours où vous avez utilisé Meeshy, sans heure ni contenu, pour mesurer si les nouveaux venus reviennent. Ce traitement repose sur notre intérêt légitime à améliorer Meeshy. Ces jours sont effacés quatorze semaines après votre inscription, et à la suppression de votre compte ; l'export de vos données les contient. Seuls des totaux par semaine d'inscription en sortent, et une semaine de moins de dix comptes n'est jamais montrée. Vous pouvez vous y opposer en coupant « Analytique » dans Réglages › Confidentialité : plus aucun jour ne s'ajoute, et ceux déjà gardés ne sont plus comptés.",
+          ],
+        },
       ],
     },
     {
-      title: 'Âge et Mineurs',
+      title: 'Âge et mineurs',
       blocks: [
         {
           kind: 'paragraphes',
@@ -153,10 +167,14 @@ export const PAGE_PRIVACY: ContentPage = {
             "Si vous la déclarez, elle sert uniquement à calculer votre tranche d'âge, à chaque fois que c'est nécessaire, sans qu'aucun autre indicateur ne soit conservé : Meeshy Global n'est ouverte en écriture qu'à partir de 18 ans. De 13 à 17 ans, vous pouvez la lire sans y écrire, et l'écriture s'ouvre d'elle-même le jour de vos 18 ans.",
           ],
         },
+        {
+          kind: 'encadre',
+          rows: [{ text: 'Mineurs sur Meeshy : règles d’usage et informations pour les parents', href: '/minors' }],
+        },
       ],
     },
     {
-      title: "Votre Carnet d'Adresses",
+      title: "Votre carnet d'adresses",
       blocks: [
         {
           kind: 'paragraphes',
@@ -192,29 +210,29 @@ export const PAGE_PRIVACY: ContentPage = {
       ],
     },
     {
-      title: 'Protection de Vos Données',
+      title: 'Protection de vos données',
       blocks: [
         {
           kind: 'cartes',
           cards: [
             {
-              title: 'Chiffrement de Vos Conversations',
+              title: 'Chiffrement de vos conversations',
               body: 'Meeshy propose plusieurs niveaux de protection selon vos besoins : chiffrement de bout en bout (personne, même pas nous, ne peut lire vos messages), chiffrement serveur (vos messages sont protégés sur nos serveurs), ou conversations publiques. Toutes les communications sont sécurisées pendant leur transmission sur Internet.',
             },
             {
-              title: 'Utilisateurs Sans Compte',
+              title: 'Utilisateurs sans compte',
               body: 'Si vous utilisez Meeshy sans créer de compte, vos messages ne peuvent bénéficier que du chiffrement serveur. Pour une protection maximale, créez un compte et activez le chiffrement de bout en bout.',
             },
             {
-              title: 'Stockage Sécurisé',
+              title: 'Stockage sécurisé',
               body: 'Vos données sont stockées sur des serveurs sécurisés en Europe avec des sauvegardes régulières. Votre mot de passe est chiffré et ne peut jamais être lu en clair. Vos clés de chiffrement privées sont protégées.',
             },
             {
-              title: 'Traitement Interne',
+              title: 'Traitement interne',
               body: "Les traductions sont effectuées directement sur nos serveurs sécurisés. Aucune donnée n'est envoyée à des services tiers comme Google ou Microsoft pour la traduction. Nous contrôlons tout le processus.",
             },
             {
-              title: 'Journal de Sécurité',
+              title: 'Journal de sécurité',
               body: 'Nous conservons un historique de tous les événements de sécurité de votre compte : connexions, changements de mot de passe, activation de la double authentification. Vous pouvez consulter cet historique à tout moment dans vos paramètres.',
             },
           ],
@@ -222,7 +240,7 @@ export const PAGE_PRIVACY: ContentPage = {
       ],
     },
     {
-      title: 'Partage de Vos Données',
+      title: 'Partage de vos données',
       blocks: [
         {
           kind: 'paragraphes',
@@ -237,6 +255,7 @@ export const PAGE_PRIVACY: ContentPage = {
             'Avec votre consentement explicite (export de données, partage de profil)',
             'Pour respecter nos obligations légales (réquisitions judiciaires)',
             'Avec nos sous-traitants techniques (hébergement, e-mails, SMS, notifications, assistant conversationnel), listés dans la section suivante, qui ne traitent vos données que pour notre compte',
+            'Avec les services tiers intégrés que votre appareil contacte lui-même (GIF et stickers animés de KLIPY), décrits dans la section « Services tiers intégrés »',
             'En cas de fusion ou acquisition (vous serez notifié au préalable)',
           ],
         },
@@ -247,7 +266,7 @@ export const PAGE_PRIVACY: ContentPage = {
       ],
     },
     {
-      title: 'Nos Sous-traitants',
+      title: 'Nos sous-traitants',
       blocks: [
         {
           kind: 'paragraphes',
@@ -291,7 +310,31 @@ export const PAGE_PRIVACY: ContentPage = {
       ],
     },
     {
-      title: 'Vos Droits',
+      title: 'Services tiers intégrés',
+      blocks: [
+        {
+          kind: 'paragraphes',
+          body: [
+            "Certaines fonctionnalités affichent un contenu que votre appareil va chercher directement chez un service tiers, sans passer par nos serveurs. Ce service n'est pas notre sous-traitant : il reçoit l'adresse IP de votre appareil et la requête faite, et il les traite selon sa propre politique de confidentialité.",
+          ],
+        },
+        {
+          kind: 'cartes',
+          cards: [
+            {
+              title: 'GIF et stickers animés',
+              body: "KLIPY fournit les GIF et les stickers animés que l'on cherche et que l'on envoie. Quand vous en cherchez un, en envoyez un ou affichez un GIF ou un sticker KLIPY reçu, KLIPY reçoit votre adresse IP, votre recherche, le média demandé et un identifiant tiré au hasard sur votre appareil, qui ne permet pas de vous identifier. Cela vaut aussi dans une conversation chiffrée de bout en bout : vos messages y restent chiffrés, mais le média est chargé chez KLIPY.",
+            },
+          ],
+        },
+        {
+          kind: 'accent',
+          body: "Cette information est donnée ici une fois pour toutes : l'application ne la répète pas à chaque utilisation de ces fonctionnalités.",
+        },
+      ],
+    },
+    {
+      title: 'Vos droits',
       blocks: [
         { kind: 'paragraphes', body: ['Conformément au RGPD, vous avez les droits suivants :'] },
         {
@@ -313,7 +356,7 @@ export const PAGE_PRIVACY: ContentPage = {
       ],
     },
     {
-      title: 'Conservation de Vos Données',
+      title: 'Conservation de vos données',
       blocks: [
         {
           kind: 'paragraphes',
@@ -350,7 +393,7 @@ export const PAGE_PRIVACY: ContentPage = {
       ],
     },
     {
-      title: 'Transferts Internationaux',
+      title: 'Transferts internationaux',
       blocks: [
         {
           kind: 'paragraphes',
@@ -362,7 +405,7 @@ export const PAGE_PRIVACY: ContentPage = {
       ],
     },
     {
-      title: 'Mises à Jour',
+      title: 'Mises à jour',
       blocks: [
         {
           kind: 'paragraphes',
@@ -373,7 +416,7 @@ export const PAGE_PRIVACY: ContentPage = {
       ],
     },
     {
-      title: 'Nous Contacter',
+      title: 'Nous contacter',
       blocks: [
         {
           kind: 'paragraphes',
@@ -395,12 +438,13 @@ export const PAGE_PRIVACY: ContentPage = {
     },
   ],
   run: {
-    title: 'Liens Utiles',
+    title: 'Liens utiles',
     links: [
       { label: 'À propos', href: '/about' },
       { label: 'Contact', href: '/contact' },
       { label: 'Partenaires', href: '/partners' },
       { label: 'Sécurité des enfants', href: '/child-safety' },
+      { label: 'Mineurs', href: '/minors' },
     ],
   },
 };

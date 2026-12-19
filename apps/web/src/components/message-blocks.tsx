@@ -1,25 +1,37 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from 'react';
 
 import type { Message } from '@/lib/api/types';
 import type { Delivery } from '@/lib/view/message';
+import { statusLabel } from '@/lib/view/message-status-label';
+import { impact } from '@/lib/view/haptics';
 import { useLongPress } from '@/lib/view/long-press';
 import { forwardLabelOf, type MessageBadge } from '@/lib/view/message-badges';
+import { EXTERNAL_ORIGIN_GLYPH } from '@/lib/view/content-origin';
 import { openReactorsSheet } from '@/lib/view/reactors-sheet-store';
 import { languageColor, flag, languageName } from '@/lib/languages';
-import { translate, type InterfaceCatalogKey } from '@/lib/i18n-catalog';
+import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
 import { META_TEXT_OPACITY } from '@/lib/reading-mode/metrics';
 import { shouldRevealSendingClock } from '@/lib/send/send-clock';
 
-import { quotedPreviewOf, type QuotedMediaKind } from '@/lib/view/quoted-preview';
+import { quotedPreviewOf } from '@/lib/view/quoted-preview';
+import { useViewer } from '@/lib/view/use-viewer';
 import { quotedAudioOf } from '@/lib/view/quoted-audio';
+import { quotedContentCandidatesOf } from '@/lib/view/quoted-content-card';
 
-import { Glyph, GlyphSvg, type GlyphShape } from './glyph';
-import { GLYPHS, type GlyphName } from './glyphs';
+import { Glyph, GlyphSvg } from './glyph';
+import type { GlyphName } from './glyphs';
 import { THREAD_STATES_GLYPHS } from './glyphs-thread-states';
 import { SendProgressMark } from './send-progress-pastille';
 import { QuoteFrame } from './quote-frame';
+import { QUOTE_GLYPH } from './quote-glyphs';
 import { QuoteAudioPreview, QuoteOpenZone, QuoteVideoStill } from './quote-media';
+import { EmbeddedLinkText } from './embedded-link-text';
+
+/* LA CARTE DU CONTENU CITÉ, à la demande : `message-blocks` est importé par des routes
+   (story, fil) qui ne citent jamais — la carte et son moteur de scène n'entrent pas
+   dans leurs dépendances (`caption-content-card.tsx` fait de même). */
+const ContentLinkCards = lazy(() => import('./content-link-cards').then((m) => ({ default: m.ContentLinkCards })));
 
 /**
  * LES BLOCS DE CONTENU D'UN MESSAGE — extraits de `bubble.tsx` (#5566, étape 0
@@ -47,17 +59,10 @@ export const CHECKS: Record<Delivery, { readonly name: GlyphName; readonly size:
   read: { name: 'checks', size: 11, read: true },
 };
 
-const STATUS_KEY = {
-  pending: 'message.status.pending',
-  sent: 'message.status.sent',
-  delivered: 'message.status.delivered',
-  read: 'message.status.read',
-} as const satisfies Record<Delivery, InterfaceCatalogKey>;
-
-/** L'état d'envoi dit dans la langue d'INTERFACE — « envoyé », « sent »… */
-export function statusLabel(status: Delivery, language: InterfaceLanguage = currentInterfaceLanguage()): string {
-  return translate(language, STATUS_KEY[status]);
-}
+/** L'état d'envoi dit dans la langue d'INTERFACE — « envoyé », « sent »… — site
+ * UNIQUE dans `@/lib/view/message-status-label` (92w), réexporté ici pour ses
+ * consommateurs historiques ET partagé avec le libellé d'accessibilité. */
+export { statusLabel };
 
 /**
  * LA PASTILLE DU PRISME — elle ne se montre QUE si le texte affiché est une
@@ -114,6 +119,10 @@ const HIDE_KEY = {
   post: 'prism.original.hide.post',
 } as const satisfies Record<PrismSubject, string>;
 
+export function prismToggleLabel(language: InterfaceLanguage, subject: PrismSubject, originalShown: boolean): string {
+  return translate(language, (originalShown ? HIDE_KEY : SHOW_KEY)[subject]);
+}
+
 export function PrismPastille({
   servedLanguage,
   originalLanguage,
@@ -151,9 +160,12 @@ export function PrismPastille({
     <button
       type="button"
       data-prism-toggle
-      onClick={onToggle}
+      onClick={() => {
+        impact('light');
+        onToggle();
+      }}
       aria-pressed={isOpen}
-      aria-label={translate(language, (isOpen ? HIDE_KEY : SHOW_KEY)[subject])}
+      aria-label={prismToggleLabel(language, subject, isOpen)}
       /* `tap-target-22` étend la zone TACTILE par un `::after` en débord
          (`app.css`) sans grandir le DESSIN — élargir visuellement ce bouton
          grandirait chaque message traduit. Défaut #5566 (revue, défaut 11
@@ -210,10 +222,12 @@ export function ReactionChip({
   mine = false,
   onToggle,
   reactorsFor,
+  fresh = false,
 }: {
   glyph: string;
   count: number;
   mine?: boolean;
+  fresh?: boolean;
   /** Bascule MA réaction en tapant la capsule : retirer la mienne (#5865),
    * poser la mienne sur celle d'autrui (#8536 pour l'élu, #10583 partout). */
   onToggle?: () => void;
@@ -221,6 +235,11 @@ export function ReactionChip({
    * (#10583). Absent : la capsule laisse ce geste à la rangée qui la porte. */
   reactorsFor?: string;
 }) {
+  const landing = fresh ? { 'data-reaction-new': '' } : {};
+  const toggle = onToggle === undefined ? undefined : () => {
+    impact('light');
+    onToggle();
+  };
   const style = {
     backgroundColor: mine ? 'color-mix(in srgb, var(--accent) 16%, var(--color-ios-card))' : 'var(--color-ios-card)',
     border: mine ? '1px solid var(--accent)' : '1px solid var(--color-edge)',
@@ -240,9 +259,9 @@ export function ReactionChip({
       </span>
     </>
   );
-  if (onToggle === undefined) {
+  if (toggle === undefined) {
     return (
-      <span className="flex items-center gap-0.5 rounded-chip px-1.5 py-0.5 text-check" style={style}>
+      <span className="flex items-center gap-0.5 rounded-chip px-1.5 py-0.5 text-check" style={style} {...landing}>
         {content}
       </span>
     );
@@ -250,13 +269,13 @@ export function ReactionChip({
   const label = translate(currentInterfaceLanguage(), mine ? 'message.reaction.remove' : 'message.reaction.add', { emoji: glyph });
   if (reactorsFor !== undefined) {
     return (
-      <ReactorsChipButton label={label} style={style} reactorsFor={reactorsFor} onToggle={onToggle}>
+      <ReactorsChipButton label={label} style={style} reactorsFor={reactorsFor} onToggle={toggle} landing={fresh}>
         {content}
       </ReactorsChipButton>
     );
   }
   return (
-    <button type="button" onClick={onToggle} aria-label={label} className={REACTION_CHIP_BUTTON_CLASS} style={style}>
+    <button type="button" onClick={toggle} aria-label={label} className={REACTION_CHIP_BUTTON_CLASS} style={style} {...landing}>
       {content}
     </button>
   );
@@ -289,12 +308,14 @@ function ReactorsChipButton({
   style,
   reactorsFor,
   onToggle,
+  landing,
   children,
 }: {
   readonly label: string;
   readonly style: CSSProperties;
   readonly reactorsFor: string;
   readonly onToggle: () => void;
+  readonly landing: boolean;
   readonly children: ReactNode;
 }) {
   const holding = useRef(false);
@@ -330,6 +351,7 @@ function ReactorsChipButton({
       aria-haspopup="dialog"
       className={REACTION_CHIP_BUTTON_CLASS}
       style={style}
+      {...(landing ? { 'data-reaction-new': '' } : {})}
     >
       {children}
     </button>
@@ -407,6 +429,7 @@ export function Check({
         type="button"
         onClick={(event) => {
           event.stopPropagation();
+          impact('light');
           onOpen();
         }}
         aria-label={translate(currentInterfaceLanguage(), 'message-detail.open')}
@@ -464,7 +487,10 @@ export function Flags({
             key={code}
             type="button"
             data-prism-flag={code}
-            onClick={() => onPick(code)}
+            onClick={() => {
+              impact('light');
+              onPick(code);
+            }}
             aria-pressed={isActive}
             /* 22 px de DESSIN et non 44 : elargir cette cible grandirait
                CHAQUE bulle traduite. `tap-target-22` (`app.css`) etend la
@@ -477,17 +503,25 @@ export function Flags({
                N'EXISTE PAS dans ce depot (mesure, revue #5566 defaut 11) :
                cette classe est desormais la SEULE compensation, et elle est
                reelle — sans jamais deborder sur autrui. */
-            className="tap-target-22 grid size-[22px] place-items-center rounded-menu leading-none transition-colors"
+            className="tap-target-22 grid size-[22px] place-items-center rounded-menu leading-none"
             title={languageName(code)}
           >
             <span className="flex flex-col items-center gap-px">
-              <span style={{ fontSize: isActive ? 12 : 11 }}>{flag(code)}</span>
               <span
-                className="block rounded-full"
+                data-flag-glyph
+                className="transition-transform duration-[var(--motion-morph-duration)] ease-[var(--motion-morph)]"
+                style={{ fontSize: 11, transform: isActive ? 'scale(1.1)' : 'none' }}
+              >
+                {flag(code)}
+              </span>
+              <span
+                data-flag-mark
+                className="block rounded-full transition-opacity duration-[var(--motion-morph-duration)] ease-[var(--motion-morph)]"
                 style={{
                   width: 10,
                   height: 1.5,
-                  backgroundColor: isActive ? languageColor(code) : 'transparent',
+                  backgroundColor: languageColor(code),
+                  opacity: isActive ? 1 : 0,
                 }}
               />
             </span>
@@ -649,21 +683,6 @@ export function EditedMark({ onBrandBubble, byModerator = false }: { readonly on
   );
 }
 
-/**
- * LE GLYPHE D'UN GENRE CITÉ — miroir `previewGlyph`
- * (`BubbleQuotedReply.swift:452-476`), qui nomme un TYPE. Décoratif ici (le
- * bouton entier SAUTE au message cité, il n'ouvre aucun média) : `GlyphSvg`
- * sans `title` pose donc `aria-hidden`, et le genre reste dit à l'oreille par
- * `inventory` sur le nom accessible du bouton.
- */
-const QUOTE_GLYPH: Readonly<Record<QuotedMediaKind, GlyphShape>> = {
-  image: GLYPHS.image,
-  video: THREAD_STATES_GLYPHS.videoCamera,
-  audio: GLYPHS.microphone,
-  file: GLYPHS.file,
-  contact: GLYPHS.user,
-};
-
 /** `Self.thumbnailSize` (`BubbleQuotedReply.swift`) — la vignette carrée de la citation. */
 const QUOTE_THUMBNAIL_PX = 36;
 
@@ -673,6 +692,15 @@ const QUOTE_THUMBNAIL_PX = 36;
  * pose devant une carte de story qui n'en a pas (#7929). La peau « mine »
  * (blanc) n'existe que pour le fond indigo de la bulle.
  */
+export function ExternalOriginMark({ language }: { readonly language: InterfaceLanguage }) {
+  const label = translate(language, 'bubble.meta.externalOrigin');
+  return (
+    <span data-origin-mark="external" role="img" aria-label={label} title={label} className="inline-block text-time font-semibold rtl:-scale-x-100">
+      {EXTERNAL_ORIGIN_GLYPH}
+    </span>
+  );
+}
+
 export function QuoteRail({ isMine = false, className = '' }: { readonly isMine?: boolean; readonly className?: string }) {
   return (
     <span
@@ -746,10 +774,12 @@ export function Quote({
   /* SITE UNIQUE (`lib/view/quoted-preview.ts`) — ce composant DESSINE, il ne
      RÉSOUT pas : une seconde descente ici servirait une autre langue que le
      bandeau du composeur, qui lit la même fonction. */
+  const viewerId = useViewer().id;
   const preview = quotedPreviewOf({
     quoted: quote,
     readerLanguages: languages,
     interfaceLanguage: currentInterfaceLanguage(),
+    viewerId,
   });
   const media = preview.media;
   const ink = isMine ? 'var(--color-meta-mine)' : 'var(--color-ios-ink-2)';
@@ -776,7 +806,12 @@ export function Quote({
     media !== null && media.kind === 'audio' && media.openable !== null && played !== null
       ? { media: { ...media, openable: media.openable }, track: played }
       : null;
-  const lowerZone = (media !== null && media.frame !== null) || audio !== null;
+  /* LA CARTE DU CONTENU CITÉ — répondre à un message-carte montre la carte,
+     la réponse dessous, comme une image citée (miroir de
+     `QuotedReplyPresentation.contentCard(for:)`). */
+  const cardCandidates = quotedContentCandidatesOf(quote, preview);
+  const hasCard = cardCandidates.length > 0;
+  const lowerZone = (media !== null && media.frame !== null) || audio !== null || hasCard;
 
   return (
     <div
@@ -842,29 +877,31 @@ export function Quote({
           {...(media === null ? {} : { 'data-quote-media': media.kind })}
           aria-label={label}
         >
-          <span className="font-semibold" style={{ color: isMine ? 'var(--color-ios-on-brand)' : 'var(--accent)' }}>
-            {quote.sender?.displayName ?? ''}{' '}
-          </span>
-          {media !== null && media.frame === null && !hasThumb && !preview.isProtected ? (
-            <GlyphSvg
-              glyph={QUOTE_GLYPH[media.kind]}
-              size={11}
-              className="me-1 inline-block align-baseline"
-              style={{ color: ink }}
-            />
-          ) : null}
-          <span
-            className="line-clamp-2"
-            style={{ color: ink }}
-            {...(preview.language === '' ? {} : { lang: preview.language })}
-          >
-            {preview.text}
-          </span>
-          {media !== null && media.more > 0 && !hasThumb ? (
-            <span data-quote-more={media.more} aria-hidden className="ms-1 font-semibold" style={{ color: ink }}>
-              +{media.more}
+          <span className="line-clamp-2">
+            <span className="font-semibold" style={{ color: isMine ? 'var(--color-ios-on-brand)' : 'var(--accent)' }}>
+              {quote.sender?.displayName ?? ''}{' '}
             </span>
-          ) : null}
+            {media !== null && media.frame === null && !hasThumb && !preview.isProtected ? (
+              <GlyphSvg
+                glyph={QUOTE_GLYPH[media.kind]}
+                size={11}
+                className="me-1 inline-block align-baseline"
+                style={{ color: ink }}
+              />
+            ) : null}
+            <EmbeddedLinkText candidates={cardCandidates} served={preview.text} trackingLinks={quote.trackingLinks}>
+              {(text) => (
+                <span style={{ color: ink }} {...(preview.language === '' ? {} : { lang: preview.language })}>
+                  {text}
+                </span>
+              )}
+            </EmbeddedLinkText>
+            {media !== null && media.more > 0 && !hasThumb ? (
+              <span data-quote-more={media.more} aria-hidden className="ms-1 font-semibold" style={{ color: ink }}>
+                +{media.more}
+              </span>
+            ) : null}
+          </span>
           {/* LA DURÉE, quand elle existe — `detailsLabel` (`QuotedReplyPresentation
               .swift:107-151`) : « un ZÉRO n'est pas un fait », donc rien plutôt
               qu'un « 0:00 » qu'on croirait. La capsule d'un vocal porte la sienne. */}
@@ -889,6 +926,13 @@ export function Quote({
               timebased={media.timebased}
             />
           </QuoteOpenZone>
+        ) : null}
+        {hasCard ? (
+          <span data-quote-content-card className="mt-1.5 mb-2 block w-full">
+            <Suspense fallback={null}>
+              <ContentLinkCards candidates={cardCandidates} returnToMessage={quote.id} />
+            </Suspense>
+          </span>
         ) : null}
         {audio !== null ? (
           <span className="mb-2 block">

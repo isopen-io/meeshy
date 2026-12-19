@@ -14,6 +14,7 @@ import { authColumnIn, strayFromAuthColumn } from '@/test-support/auth-column';
 import { arriveByEmailLink, leaveEmailLink, tokenInHistory } from '@/test-support/email-link-arrival';
 import type { auth } from '@/lib/api/auth';
 import { perceivableText } from '@/test-support/perceivable-text';
+import { setInterfaceLanguage } from '@/lib/interface-language';
 
 /**
  * T9 (#5816) — « MagicLinkFlow », les cinq états (vide, saisie, envoi,
@@ -145,7 +146,7 @@ describe('MagicLinkFlow — (b) saisie', () => {
 });
 
 describe('MagicLinkFlow — (c) envoi', () => {
-  test('clic ⇒ aria-busy puis "Envoi…", UN appel avec { email }', async () => {
+  test('clic ⇒ aria-busy puis "Envoi…", UN appel avec { email, rememberDevice } — la case, cochée', async () => {
     const { clock, now } = fakeClock();
     const stub = requestStub([{ ok: true, data: { expiresInSeconds: 600 }, status: 200 }]);
     const el = mount({ request: stub.request, clock, now });
@@ -158,7 +159,7 @@ describe('MagicLinkFlow — (c) envoi', () => {
       await Promise.resolve();
     });
 
-    expect(stub.calls).toEqual([{ email: 'ada@meeshy.example' }]);
+    expect(stub.calls).toEqual([{ email: 'ada@meeshy.example', rememberDevice: true }]);
   });
 });
 
@@ -179,7 +180,7 @@ describe('MagicLinkFlow — retour après connexion (#6742)', () => {
       await Promise.resolve();
     });
 
-    expect(stub.calls).toEqual([{ email: 'ada@meeshy.example', returnUrl: '/chat/mshy_equipe_7f3a' }]);
+    expect(stub.calls).toEqual([{ email: 'ada@meeshy.example', rememberDevice: true, returnUrl: '/chat/mshy_equipe_7f3a' }]);
   });
 
   for (const hostile of ['//evil.com', 'https://evil.com/chat/x', '/\\evil.com']) {
@@ -194,7 +195,7 @@ describe('MagicLinkFlow — retour après connexion (#6742)', () => {
         await Promise.resolve();
       });
 
-      expect(stub.calls).toEqual([{ email: 'ada@meeshy.example' }]);
+      expect(stub.calls).toEqual([{ email: 'ada@meeshy.example', rememberDevice: true }]);
     });
   }
 });
@@ -530,5 +531,56 @@ describe('MagicLinkValidation — le jeton quitte l’historique une fois servi 
   test('hors ligne : l’entrée le garde, « Réessayer » en a besoin', async () => {
     await validateFrom('m-offline', { ok: false, status: 0, error: 'Failed to fetch' });
     expect(tokenInHistory()).toBe('m-offline');
+  });
+});
+
+describe('MagicLinkValidation — « Réessayer » relance la validation (#18322)', () => {
+  afterEach(leaveEmailLink);
+
+  test('hors ligne puis Réessayer : la validation repart, et le lien revenu en ligne est servi', async () => {
+    const offline: Awaited<ReturnType<typeof auth.validateMagicLink>> = { ok: false, status: 0, error: 'Failed to fetch' };
+    const dead: Awaited<ReturnType<typeof auth.validateMagicLink>> = { ok: false, status: 400, error: 'Invalid or expired token' };
+    const tokens: string[] = [];
+    const validate: typeof auth.validateMagicLink = async (token) => {
+      tokens.push(token);
+      return tokens.length === 1 ? offline : dead;
+    };
+    arriveByEmailLink('/auth/magic-link', 'm-retry');
+    container = document.createElement('div');
+    document.body.appendChild(container);
+    root = createRoot(container);
+    await act(async () => {
+      root.render(<MagicLinkValidation token="m-retry" returnUrl={null} validate={validate} go={() => undefined} />);
+      for (let i = 0; i < 5; i += 1) await Promise.resolve();
+    });
+    const retry = container.querySelector('button') as HTMLButtonElement;
+    expect(container.querySelector('[role="alert"]')).not.toBeNull();
+
+    await act(async () => {
+      retry.click();
+      for (let i = 0; i < 5; i += 1) await Promise.resolve();
+    });
+
+    expect(tokens).toEqual(['m-retry', 'm-retry']);
+    expect(container.querySelector('[aria-busy="true"]')).toBeNull();
+  });
+});
+
+describe('MagicLinkFlow — le compte à rebours se nomme dans la langue d’interface (#7566)', () => {
+  test('en anglais, le minuteur annonce « The link expires in … », jamais le français', async () => {
+    await setInterfaceLanguage('en');
+    try {
+      const { clock, now } = fakeClock();
+      const stub = requestStub([{ ok: true, data: { expiresInSeconds: 600 }, status: 200 }]);
+      const el = mount({ request: stub.request, clock, now });
+      fill(el, 'ada@meeshy.example');
+      await act(async () => {
+        submit(el);
+        await Promise.resolve();
+      });
+      expect(el.querySelector('[role="timer"]')?.getAttribute('aria-label')).toBe('The link expires in 10 minutes');
+    } finally {
+      await setInterfaceLanguage('fr');
+    }
   });
 });

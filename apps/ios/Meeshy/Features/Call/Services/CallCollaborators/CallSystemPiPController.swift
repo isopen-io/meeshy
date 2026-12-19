@@ -50,14 +50,16 @@ final class CallSystemPiPController: CallSystemPiPControllerProviding {
         self.call = call
     }
 
-    /// Le PiP vidéo système rend le flux DISTANT : il peut s'activer dès que le
-    /// track distant est présent et la caméra distante allumée, sur un appareil
-    /// compatible (≠ iOS-app-on-Mac) — même si la caméra locale est coupée
-    /// (escalade vidéo unilatérale d'un appel audio).
+    /// #24156 — le PiP système s'offre dès qu'un appel est vivant, sur un
+    /// appareil compatible (≠ iOS-app-on-Mac) : il rend le flux DISTANT quand
+    /// l'autre filme (même caméra locale coupée), sinon la carte de la personne.
     var canActivateSystemPiP: Bool {
         guard let call else { return false }
-        return call.hasRemoteVideoTrack && call.isRemoteVideoEnabled && pip.isPiPSupported
+        return CallPiPPolicy.canActivate(isSupported: pip.isPiPSupported, callIsActive: call.callState.isActive)
     }
+
+    /// La carte d'un appel audio, tenue ici : la fenêtre AVKit n'en garde que la vue.
+    private var cardHost: UIViewController?
 
     /// Framerate cible du PiP selon l'état thermique (vignette petite → throttle
     /// agressif sous stress). Partagé par la config et le handler thermal.
@@ -76,8 +78,11 @@ final class CallSystemPiPController: CallSystemPiPControllerProviding {
     /// Configure le PiP système pour cet appel (appelé par la vue avec la
     /// `sourceView` vidéo inline). No-op si l'appel n'est pas éligible.
     func attachSystemPiP(sourceView: UIView) {
-        guard let call, canActivateSystemPiP, let track = call.remoteVideoTrack else { return }
-        let trackObject = track as AnyObject
+        guard let call, canActivateSystemPiP else { return }
+        let content = CallPiPPolicy.content(
+            hasRemoteVideoTrack: call.hasRemoteVideoTrack, isRemoteVideoEnabled: call.isRemoteVideoEnabled
+        )
+        let trackObject: AnyObject? = content == .remoteVideo ? call.remoteVideoTrack.map { $0 as AnyObject } : nil
         // Idempotence : `configure()` reconstruit le controller AVKit — et commence
         // par `tearDown()`, donc `stopPictureInPicture()`. Deux ancres coexistent
         // (plein écran + mode réduit) et `PiPSourceAnchor` n'a aucune propriété
@@ -91,8 +96,17 @@ final class CallSystemPiPController: CallSystemPiPControllerProviding {
         ) else { return }
         pipConfiguredSource = sourceView
         pipConfiguredTrack = trackObject
+        let surface: PiPCallSurface
+        if let trackObject {
+            cardHost = nil
+            surface = .remoteVideo(trackObject)
+        } else {
+            let host = CallPiPCard.host(for: call)
+            cardHost = host
+            surface = .card(host.view)
+        }
         pip.configure(
-            sourceView: sourceView, remoteTrack: trackObject, autoStart: true,
+            sourceView: sourceView, surface: surface, autoStart: true,
             onStart: { [weak self] in self?.systemPiPDidStart() },
             onRestoreUI: { [weak self] in
                 self?.pipRestoring = true
@@ -124,6 +138,7 @@ final class CallSystemPiPController: CallSystemPiPControllerProviding {
         pipStartOrigin = .automatic
         pipConfiguredTrack = nil
         pipConfiguredSource = nil
+        cardHost = nil
     }
 
     /// La fenêtre démarre : le mode en vigueur est mémorisé pour le retour

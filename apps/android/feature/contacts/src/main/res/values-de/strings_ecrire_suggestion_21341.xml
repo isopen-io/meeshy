@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="contacts_friends_write_a11y">%1$s schreiben</string>
+    <string name="contacts_friends_write_queued">Die Unterhaltung öffnet sich, sobald du wieder online bist</string>
+    <string name="contacts_friends_write_failed">Unterhaltung konnte nicht geöffnet werden</string>
+</resources>

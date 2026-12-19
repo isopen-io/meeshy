@@ -43,6 +43,11 @@ public struct MeeshyRefreshableScroll<Content: View>: View {
     private let content: Content
 
     @State private var pullPhase: MeeshyPullPhase = .idle
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool {
+        MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)
+    }
 
     /// Seuil de pull (pt) au-dela duquel on passe en `.armed` visuellement
     /// (logo a 100% scale + rotation 180°). Choisi pour matcher le seuil
@@ -71,11 +76,16 @@ public struct MeeshyRefreshableScroll<Content: View>: View {
                 // Sentinel: capture le scroll offset dans le coordinate
                 // space du ScrollView. Au repos minY = topPadding ;
                 // overscroll au top fait minY > topPadding ; scroll vers
-                // le bas (lecture) fait minY < topPadding.
+                // le bas (lecture) fait minY < topPadding. Un contenu REMONTÉ
+                // (`topPadding` négatif) est rapporté à 0 au repos : voir
+                // `MeeshyScrollRestGeometry`.
                 GeometryReader { geo in
                     Color.clear.preference(
                         key: ScrollOffsetPreferenceKey.self,
-                        value: geo.frame(in: .named(coordinateSpaceName)).minY
+                        value: MeeshyScrollRestGeometry.reportedOffset(
+                            sentinelMinY: geo.frame(in: .named(coordinateSpaceName)).minY,
+                            topPadding: topPadding
+                        )
                     )
                 }
                 .frame(height: 0)
@@ -134,7 +144,10 @@ public struct MeeshyRefreshableScroll<Content: View>: View {
         // descend → minY augmente). On retire le `topPadding` pour
         // matcher le seuil quel que soit le contexte d'inclusion (header
         // sticky, safe area, etc.).
-        let pullDistance = max(0, scrollOffset - topPadding)
+        let pullDistance = MeeshyScrollRestGeometry.pullDistance(
+            reportedOffset: scrollOffset,
+            topPadding: topPadding
+        )
         guard let next = MeeshyPullPhaseLaw.next(
             phase: pullPhase,
             pullDistance: pullDistance,
@@ -160,23 +173,47 @@ public struct MeeshyRefreshableScroll<Content: View>: View {
             HapticFeedback.medium()
         }
 
-        withAnimation(.spring(response: 0.45, dampingFraction: 0.85)) {
+        meeshyWithAnimation(MeeshyAnimation.springDefault, reduceMotion: reduceMotion) {
             pullPhase = .refreshing
         }
 
         await onRefresh()
 
         HapticFeedback.success()
-        withAnimation(.spring(response: 0.45, dampingFraction: 0.85)) {
+        meeshyWithAnimation(MeeshyAnimation.springDefault, reduceMotion: reduceMotion) {
             pullPhase = .completing
         }
         // Petite fenetre ou l'utilisateur voit que c'est fini avant
         // que l'indicator se replie. Aligne avec l'experience originale
         // de la liste de conversations (350ms).
         _ = await cancellableSleep(for: .milliseconds(400))
-        withAnimation(.spring(response: 0.4, dampingFraction: 0.85)) {
+        meeshyWithAnimation(MeeshyAnimation.springDefault, reduceMotion: reduceMotion) {
             pullPhase = .idle
         }
+    }
+}
+
+// MARK: - Repos d'un contenu remonté (pure)
+
+/// Le repos d'un contenu posé PLUS HAUT que le bord de sa région visible (#24573).
+///
+/// `topPadding` positif : le contenu commence sous un en-tête déployé, et rien
+/// ne change — le sentinel rend sa cote brute, le tirage s'en retranche.
+///
+/// `topPadding` NÉGATIF : le chrome épinglé une fois défilé (barre repliée +
+/// bande) est plus haut que l'en-tête au repos. La région visible commence
+/// alors sous ce chrome, et le contenu REMONTE de la différence pour reposer
+/// au ras de l'en-tête déployé. Le sentinel remonte avec lui : sa cote brute
+/// au repos vaut `topPadding`, que l'appelant lirait comme un défilement déjà
+/// entamé (un en-tête à moitié replié avant le premier geste). Cette loi rend
+/// donc 0 au repos, et ne compte pas la remontée comme un tirage.
+nonisolated public enum MeeshyScrollRestGeometry {
+    public static func reportedOffset(sentinelMinY: CGFloat, topPadding: CGFloat) -> CGFloat {
+        sentinelMinY - min(0, topPadding)
+    }
+
+    public static func pullDistance(reportedOffset: CGFloat, topPadding: CGFloat) -> CGFloat {
+        max(0, reportedOffset - max(0, topPadding))
     }
 }
 
