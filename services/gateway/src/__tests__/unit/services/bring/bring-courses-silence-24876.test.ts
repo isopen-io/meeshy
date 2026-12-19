@@ -9,7 +9,7 @@
  * @jest-environment node
  */
 import { describe, it, expect } from '@jest/globals';
-import { sendBring, stopBring, stopBringsOnBlock } from '../../../../services/bring/bringService';
+import { sendBring, stopBring, stopBringsOnBlock, stopBringsOnReceptionCut } from '../../../../services/bring/bringService';
 import type { BringDeps } from '../../../../services/bring/bringService';
 import { AUTRE, MOI } from '../../../helpers/relation-app';
 import { world } from '../../../helpers/bring-world';
@@ -79,12 +79,13 @@ describe('#24876 — les courses de la marque de silence', () => {
     const statuses: number[] = [];
     let cancelled = false;
     const deps = withCache(w, {
-      setStrict: async (k: string, v: string) => {
-        await w.cache.setStrict(k, v);
+      setnxStrict: async (k: string, v: string) => {
+        const taken = await w.cache.setnxStrict(k, v);
         if (k === `bring:silence:${w.bringId}` && !cancelled) {
           cancelled = true;
           statuses.push((await stopBring(w.deps, MOI, w.bringId)).status);
         }
+        return taken;
       },
     });
 
@@ -148,5 +149,89 @@ describe('#24876 — les courses de la marque de silence', () => {
     expect(ordinary.toSender).toHaveLength(1);
     expect(silenced).toEqual(ordinary);
     expect((await stopBring(w.deps, MOI, w.bringId)).status).toBe(404);
+  });
+
+  it('course 1 ter : une annulation qui lit « n’a pas sonné » puis voit « a sonné » posé avant sa prise la reprend — 200 avec l’arrêt, puis 404', async () => {
+    const ordinary = await ordinaryTwice();
+    const w = await ringing();
+    const key = `bring:silence:${w.bringId}`;
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    let readDone!: () => void;
+    const read = new Promise<void>((r) => { readDone = r; });
+    const reader = withCache(w, { get: async (k: string) => { const v = await w.cache.get(k); if (k === key) { readDone(); await gate; } return v; } });
+    let cancel: Promise<{ status: number }> | null = null;
+    const deps = withCache(w, {
+      advanceStrict: async (k: string, from: string, to: string) => {
+        if (k !== key || cancel !== null || from.includes('taken')) return w.cache.advanceStrict(k, from, to);
+        cancel = stopBring(reader, MOI, w.bringId);
+        await read;
+        const moved = await w.cache.advanceStrict(k, from, to);
+        release();
+        return moved;
+      },
+    });
+
+    await block(deps);
+    const statuses = [(await cancel!).status, (await stopBring(w.deps, MOI, w.bringId)).status];
+
+    expect(statuses).toEqual(ordinary.statuses);
+    expect(toSender(w)).toEqual(ordinary.toSender);
+  });
+
+  it('course 2 ter : une seconde annulation avant que le blocage perdant n’efface sa marque rend 404', async () => {
+    const ordinary = await ordinaryTwice();
+    const w = await ringing();
+    const statuses: number[] = [];
+    let cancelled = false;
+    const deps = withCache(w, {
+      setnxStrict: async (k: string, v: string) => {
+        const taken = await w.cache.setnxStrict(k, v);
+        if (k === `bring:silence:${w.bringId}` && !cancelled) {
+          cancelled = true;
+          statuses.push((await stopBring(w.deps, MOI, w.bringId)).status);
+          statuses.push((await stopBring(w.deps, MOI, w.bringId)).status);
+        }
+        return taken;
+      },
+    });
+
+    await block(deps);
+
+    expect(statuses).toEqual(ordinary.statuses);
+    expect(toSender(w)).toEqual(ordinary.toSender);
+  });
+
+  it('deux arrêts en silence croisés gardent la marque du gagnant : l’annulation rend 200 avec l’arrêt, puis 404', async () => {
+    const ordinary = await ordinaryTwice();
+    const w = await ringing();
+    let crossed = false;
+    const deps = withCache(w, {
+      setnxStrict: async (k: string, v: string) => {
+        if (k === `bring:silence:${w.bringId}` && !crossed) {
+          crossed = true;
+          await stopBringsOnReceptionCut({ ...w.deps, prisma: { ...w.deps.prisma, userPreferences: { findUnique: async () => ({ notification: { bringEnabled: false } }) } } as never }, AUTRE);
+        }
+        return w.cache.setnxStrict(k, v);
+      },
+    });
+
+    await block(deps);
+    const statuses = [(await stopBring(w.deps, MOI, w.bringId)).status, (await stopBring(w.deps, MOI, w.bringId)).status];
+
+    expect(crossed).toBe(true);
+    expect(statuses).toEqual(ordinary.statuses);
+    expect(toSender(w)).toEqual(ordinary.toSender);
+  });
+
+  it('la marque prise n’a pas de `fromUserId` à sa racine : une passerelle d’avant ce lot la lit absente (404), jamais une seconde annulation', async () => {
+    const w = await ringing();
+    await block(w.deps);
+    await stopBring(w.deps, MOI, w.bringId);
+
+    const taken = JSON.parse(w.cache.store.get(`bring:silence:${w.bringId}`) ?? 'null') as Record<string, unknown>;
+
+    expect(taken).not.toHaveProperty('fromUserId');
+    expect(taken).toHaveProperty('taken');
   });
 });
