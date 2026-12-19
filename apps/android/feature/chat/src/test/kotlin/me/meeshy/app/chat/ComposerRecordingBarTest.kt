@@ -1,0 +1,312 @@
+package me.meeshy.app.chat
+
+import android.Manifest
+import android.os.Build
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performTouchInput
+import com.google.common.truth.Truth.assertThat
+import me.meeshy.feature.chat.R
+import me.meeshy.sdk.composer.ComposerAffordances
+import me.meeshy.sdk.composer.SlowModeState
+import me.meeshy.sdk.feedback.HapticKind
+import me.meeshy.sdk.feedback.HapticSink
+import me.meeshy.sdk.feedback.HapticSurfacing
+import me.meeshy.sdk.model.composer.ComposerConfiguration
+import me.meeshy.sdk.model.composer.RecordingGestureTrack
+import me.meeshy.sdk.model.waveform.VoiceRecordingSession
+import me.meeshy.sdk.recording.AudioRecordingProviding
+import me.meeshy.sdk.recording.AudioRecordingResult
+import me.meeshy.ui.component.recording.COMPOSER_HOLD_CAPSULE_TAG
+import me.meeshy.ui.component.recording.COMPOSER_VOICE_BAND_TAG
+import me.meeshy.ui.haptics.LocalMeeshyHapticSink
+import me.meeshy.ui.theme.MeeshyTheme
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import me.meeshy.ui.R as UiR
+
+/**
+ * **Pendant une prise vocale, la ligne reste vivante** (section I de `docs/product/barre-de-saisie-une-ligne/README.md`,
+ * jumeau iOS #21961, #24624 ; Android #24433) : maintenir le micro enregistre, relâcher envoie, glisser jusqu'au bord
+ * droit annule, glisser vers le haut verrouille ; toucher le micro enregistre mains libres ; (+) devient × ; le champ
+ * reste libre ; Envoyer et Retour emportent la prise avec le texte. L'ancienne plaque n'existe plus (I10).
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class ComposerRecordingBarTest {
+
+    @get:Rule
+    val compose = createComposeRule()
+
+    private val everything = ComposerAffordances(
+        canSendText = true, canSendImages = true, canSendFiles = true, canSendVideos = true,
+        canSendAudios = true, canSendLocations = true, canSendLinks = true,
+    )
+
+    private fun string(id: Int): String = RuntimeEnvironment.getApplication().getString(id)
+
+    @Before
+    fun grantMicrophone() {
+        shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.RECORD_AUDIO)
+    }
+
+    /** Une prise pilotée : elle démarre à [startsAt] secondes, et compte ce qu'on lui a demandé. */
+    private class ScriptedTake(private val startsAt: Double) : AudioRecordingProviding {
+        override var session: VoiceRecordingSession = VoiceRecordingSession.idle()
+        override var onInterrupted: ((AudioRecordingResult?) -> Unit)? = null
+        var finished = 0
+        var cancelled = 0
+
+        override fun start(onStarted: (Boolean) -> Unit) {
+            session = session.start().tick(startsAt)
+            onStarted(true)
+        }
+
+        override fun tick(deltaSeconds: Double) {
+            session = session.tick(deltaSeconds)
+        }
+
+        override fun finish(onResult: (AudioRecordingResult?) -> Unit) {
+            finished += 1
+            session = session.stop().session
+            onResult(null)
+        }
+
+        override fun cancel() {
+            cancelled += 1
+            session = session.cancel()
+        }
+
+        override fun abandon(onResult: (AudioRecordingResult?) -> Unit) = onResult(null)
+    }
+
+    private class HapticLog : HapticSink {
+        val received = mutableListOf<Int>()
+        override fun perform(feedbackConstant: Int) { received += feedbackConstant }
+        val vibratedError: Boolean get() = HapticSurfacing.constantFor(HapticKind.ERROR, Build.VERSION.SDK_INT) in received
+    }
+
+    @Composable
+    private fun Composer(
+        take: ScriptedTake,
+        draft: String = "",
+        onSend: () -> Unit = {},
+        voiceAutoStart: Boolean = false,
+        haptics: HapticSink? = null,
+        configuration: ComposerConfiguration = ComposerConfiguration.CONVERSATION,
+    ) {
+        MeeshyTheme(darkTheme = false) {
+            CompositionLocalProvider(LocalMeeshyHapticSink provides haptics, LocalComposerVoiceRecorder provides { take }) {
+                ChatComposer(
+                    draft = draft, draftRevision = 0, canSend = draft.isNotBlank(), isEditing = false,
+                    affordances = everything, slowMode = SlowModeState.UNTHROTTLED, replyBanner = null,
+                    clipboardContent = null, languageCode = "fr", accentColor = Color.Blue,
+                    onDraftChange = {}, onPickLanguage = {}, onSend = onSend, onCancelEdit = {},
+                    onCancelReply = {}, onRemoveClipboard = {}, onPickFile = { _, _, _ -> },
+                    configuration = configuration,
+                    voiceAutoStart = voiceAutoStart,
+                )
+            }
+        }
+    }
+
+    private val mic get() = compose.onNodeWithContentDescription(string(R.string.chat_record_voice))
+
+    private fun holdMic(take: ScriptedTake) {
+        mic.performTouchInput { down(center) }
+        compose.waitUntil(timeoutMillis = 5_000) { take.session.isRecording }
+        compose.waitForIdle()
+    }
+
+    private fun recordHandsFree(take: ScriptedTake) {
+        compose.waitUntil(timeoutMillis = 5_000) { take.session.isRecording }
+        compose.waitForIdle()
+    }
+
+    private fun dp(value: Float): Float = value * compose.density.density
+
+    @Test
+    fun `I1 holding the mic records under the long glass capsule, with the wave band above the row`() {
+        val take = ScriptedTake(startsAt = 1.0)
+        compose.setContent { Composer(take) }
+
+        holdMic(take)
+
+        compose.onNodeWithTag(COMPOSER_HOLD_CAPSULE_TAG).assertExists()
+        compose.onNodeWithTag(COMPOSER_VOICE_BAND_TAG).assertExists()
+        compose.onNodeWithContentDescription(string(UiR.string.composer_recording_slide_to_cancel)).assertExists()
+        compose.onNodeWithContentDescription(string(UiR.string.composer_recording_stop)).assertDoesNotExist()
+    }
+
+    @Test
+    fun `I1 releasing a long enough hold sends the take`() {
+        val take = ScriptedTake(startsAt = 1.0)
+        compose.setContent { Composer(take) }
+        holdMic(take)
+
+        compose.onRoot().performTouchInput { up() }
+        compose.waitForIdle()
+
+        assertThat(take.finished).isEqualTo(1)
+        assertThat(take.cancelled).isEqualTo(0)
+    }
+
+    @Test
+    fun `I1 sliding to the right edge cancels the take, and the release sends nothing`() {
+        val take = ScriptedTake(startsAt = 1.0)
+        compose.setContent { Composer(take) }
+        holdMic(take)
+
+        compose.onRoot().performTouchInput { moveBy(Offset(width.toFloat(), 0f)) }
+        compose.waitForIdle()
+        compose.onRoot().performTouchInput { up() }
+        compose.waitForIdle()
+
+        assertThat(take.cancelled).isEqualTo(1)
+        assertThat(take.finished).isEqualTo(0)
+        assertThat(take.session.isRecording).isFalse()
+        compose.onNodeWithTag(COMPOSER_HOLD_CAPSULE_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun `I1 sliding up locks the take hands-free, and the stop square takes the red dot's place`() {
+        val take = ScriptedTake(startsAt = 1.0)
+        compose.setContent { Composer(take) }
+        holdMic(take)
+
+        compose.onRoot().performTouchInput { moveBy(Offset(0f, -dp(RecordingGestureTrack.LOCK_DISTANCE_DP + 10f))) }
+        compose.waitForIdle()
+        compose.onRoot().performTouchInput { up() }
+        compose.waitForIdle()
+
+        assertThat(take.session.isRecording).isTrue()
+        assertThat(take.finished).isEqualTo(0)
+        assertThat(take.cancelled).isEqualTo(0)
+        compose.onNodeWithTag(COMPOSER_HOLD_CAPSULE_TAG).assertDoesNotExist()
+        compose.onNodeWithContentDescription(string(UiR.string.composer_recording_stop)).assertIsDisplayed()
+    }
+
+    @Test
+    fun `I2 touching the mic records hands-free, and the mic leaves the field`() {
+        val take = ScriptedTake(startsAt = 0.0)
+        compose.setContent { Composer(take) }
+
+        mic.performClick()
+        recordHandsFree(take)
+
+        assertThat(take.finished).isEqualTo(0)
+        compose.onNodeWithContentDescription(string(UiR.string.composer_recording_stop)).assertIsDisplayed()
+        mic.assertDoesNotExist()
+    }
+
+    @Test
+    fun `I7 the stop square stops and attaches the take`() {
+        val take = ScriptedTake(startsAt = 1.0)
+        compose.setContent { Composer(take, voiceAutoStart = true) }
+        recordHandsFree(take)
+
+        compose.onNodeWithContentDescription(string(UiR.string.composer_recording_stop)).performClick()
+        compose.waitForIdle()
+
+        assertThat(take.finished).isEqualTo(1)
+    }
+
+    @Test
+    fun `I3 the plus becomes a cross that cancels the take`() {
+        val take = ScriptedTake(startsAt = 1.0)
+        compose.setContent { Composer(take, voiceAutoStart = true) }
+        recordHandsFree(take)
+
+        compose.onNodeWithContentDescription(string(R.string.chat_attach_open), substring = true).assertDoesNotExist()
+        compose.onNodeWithContentDescription(string(UiR.string.composer_recording_cancel)).performClick()
+        compose.waitForIdle()
+
+        assertThat(take.cancelled).isEqualTo(1)
+        assertThat(take.session.isRecording).isFalse()
+    }
+
+    @Test
+    fun `I4 the field stays free during the take, with the placeholder Write`() {
+        val take = ScriptedTake(startsAt = 1.0)
+        compose.setContent { Composer(take, voiceAutoStart = true) }
+        recordHandsFree(take)
+
+        compose.onNode(hasSetTextAction()).assertIsDisplayed()
+        compose.onNodeWithText(string(R.string.composer_recording_placeholder), useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun `I6 without text or piece, Send does not appear during the take`() {
+        val take = ScriptedTake(startsAt = 1.0)
+        compose.setContent { Composer(take, voiceAutoStart = true) }
+        recordHandsFree(take)
+
+        compose.onNodeWithContentDescription(string(R.string.chat_send)).assertDoesNotExist()
+    }
+
+    @Test
+    fun `I6 I8 with text, Send appears during the take and carries the take with the text`() {
+        val take = ScriptedTake(startsAt = 1.0)
+        compose.setContent { Composer(take, draft = "Salut", voiceAutoStart = true) }
+        recordHandsFree(take)
+
+        compose.onNodeWithContentDescription(string(R.string.chat_send)).performClick()
+        compose.waitForIdle()
+
+        assertThat(take.finished).isEqualTo(1)
+    }
+
+    @Test
+    fun `I8 the keyboard send key during the take carries the take with the text`() {
+        val take = ScriptedTake(startsAt = 1.0)
+        compose.setContent { Composer(take, draft = "Salut", voiceAutoStart = true) }
+        recordHandsFree(take)
+
+        compose.onNode(hasSetTextAction()).performImeAction()
+        compose.waitForIdle()
+
+        assertThat(take.finished).isEqualTo(1)
+    }
+
+    @Test
+    fun `I11 under the minimum the keyboard send key vibrates and the take keeps running`() {
+        val take = ScriptedTake(startsAt = 0.0)
+        val haptics = HapticLog()
+        compose.setContent { Composer(take, draft = "Salut", voiceAutoStart = true, haptics = haptics) }
+        recordHandsFree(take)
+
+        compose.onNode(hasSetTextAction()).performImeAction()
+        compose.waitForIdle()
+
+        assertThat(take.finished).isEqualTo(0)
+        assertThat(take.session.isRecording).isTrue()
+        assertThat(haptics.vibratedError).isTrue()
+    }
+
+    @Test
+    fun `I10 the old plate and its three buttons are gone`() {
+        val take = ScriptedTake(startsAt = 1.0)
+        compose.setContent { Composer(take, voiceAutoStart = true) }
+        recordHandsFree(take)
+
+        compose.onNodeWithContentDescription(string(UiR.string.composer_recording_send)).assertDoesNotExist()
+        compose.onNodeWithContentDescription(string(UiR.string.composer_recording_stop_and_attach)).assertDoesNotExist()
+    }
+}
