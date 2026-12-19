@@ -62,6 +62,7 @@ struct MessageCellScene {
     let conversationList: ConversationListViewModel?
     let timestampReveal: FocalTimestampRevealState
     let skin: BubbleSkin
+    var liveLocation = MessageLiveLocationBridge()
 }
 
 struct MessageRowDraft {

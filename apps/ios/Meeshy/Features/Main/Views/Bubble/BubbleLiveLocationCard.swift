@@ -42,42 +42,13 @@ enum BubbleLiveLocationPhase: Equatable {
     }
 }
 
-// MARK: - Les mots
-
-enum BubbleLiveLocationCopy {
-    static func status(_ phase: BubbleLiveLocationPhase, locale: Locale = .current) -> String {
-        switch phase {
-        case .live(let until, _), .waiting(let until):
-            return String(format: String(localized: "location.live.card.until",
-                                         defaultValue: "En direct · jusqu'à %@", bundle: .main),
-                          until.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: locale)))
-        case .ended:
-            return String(localized: "location.live.card.ended", defaultValue: "Position en direct terminée",
-                          bundle: .main)
-        }
-    }
-
-    static func detail(_ phase: BubbleLiveLocationPhase, now: Date) -> String? {
-        switch phase {
-        case .live(_, let updatedAt?):
-            return String(format: String(localized: "location.live.peers.updated", defaultValue: "Mise à jour %@",
-                                         bundle: .main),
-                          RelativeTimeFormatter.longString(for: min(updatedAt, now), now: now))
-        case .waiting:
-            return String(localized: "location.live.card.waiting", defaultValue: "En attente de position",
-                          bundle: .main)
-        case .live(_, nil), .ended:
-            return nil
-        }
-    }
-}
-
 // MARK: - La vue
 
-/// **Le lieu d'une bulle** : la carte en direct quand le message en porte la fenêtre, la carte fixe sinon.
+/// **Le lieu d'une bulle** : la carte en direct quand le message en porte la fenêtre, la carte fixe sinon. Les deux
+/// portent le visage de l'expéditeur et disent, dans leur pied, l'heure de la position montrée (#25010).
 struct BubbleLocationCard: View {
     let place: SharedPlace
-    let senderId: String
+    let sender: BubbleLocationSender
     let sentAt: Date
     let isMe: Bool
     let accentColor: String
@@ -85,21 +56,27 @@ struct BubbleLocationCard: View {
 
     var body: some View {
         if let live = place.live {
-            BubbleLiveLocationCard(place: place, live: live, senderId: senderId, sentAt: sentAt, isMe: isMe,
+            BubbleLiveLocationCard(place: place, live: live, sender: sender, sentAt: sentAt, isMe: isMe,
                                    accentColor: accentColor, onOpen: onOpen)
         } else {
-            LocationMessageView(place: place, accentColor: accentColor, onTapFullscreen: { onOpen(place) })
+            LocationMessageView(place: place, accentColor: accentColor, onTapFullscreen: { onOpen(place) },
+                                pin: { BubbleLocationSenderPin(sender: sender) },
+                                footer: {
+                                    BubbleLocationFooter(phase: nil,
+                                                         footnote: .of(phase: nil, sentAt: sentAt, now: sentAt),
+                                                         onStop: nil)
+                                })
         }
     }
 }
 
-/// **La carte d'un partage de position en direct dans le fil** (#24831) : la mini-carte suit l'expéditeur, l'état dit
-/// jusqu'à quand, et l'émetteur l'arrête d'ici. Seules ces cartes lisent les points de la conversation : un relevé ne
-/// réévalue jamais le reste du fil.
+/// **La carte d'un partage de position en direct dans le fil** (#24831) : la mini-carte suit l'expéditeur, son pied
+/// dit l'heure du dernier relevé et le temps restant, et l'émetteur l'arrête d'ici. Seules ces cartes lisent les points
+/// de la conversation : un relevé ne réévalue jamais le reste du fil.
 struct BubbleLiveLocationCard: View {
     let place: SharedPlace
     let live: SharedPlaceLive
-    let senderId: String
+    let sender: BubbleLocationSender
     let sentAt: Date
     let isMe: Bool
     let accentColor: String
@@ -110,7 +87,7 @@ struct BubbleLiveLocationCard: View {
 
     var body: some View {
         if let states {
-            BubbleLiveLocationFollow(store: states, senderId: senderId) { lastPoint, now in
+            BubbleLiveLocationFollow(store: states, senderId: sender.userId) { lastPoint, now in
                 card(lastPoint: lastPoint, now: now)
             }
         } else {
@@ -124,11 +101,13 @@ struct BubbleLiveLocationCard: View {
         let phase = BubbleLiveLocationPhase.of(live: live, sentAt: sentAt, now: now, isMe: isMe,
                                                myShareExpiresAt: myShare?.expiresAt, lastPoint: lastPoint)
         let shown = BubbleLiveLocationPhase.shownPlace(place, phase: phase, lastPoint: lastPoint)
-        return VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
-            LocationMessageView(place: shown, accentColor: accentColor, onTapFullscreen: { onOpen(shown) })
-            BubbleLiveLocationStatusRow(phase: phase, now: now, accentColor: accentColor,
-                                        onStop: isMe && phase.isLive ? myShare?.stop : nil)
-        }
+        return LocationMessageView(place: shown, accentColor: accentColor, onTapFullscreen: { onOpen(shown) },
+                                   pin: { BubbleLocationSenderPin(sender: sender) },
+                                   footer: {
+                                       BubbleLocationFooter(phase: phase,
+                                                            footnote: .of(phase: phase, sentAt: sentAt, now: now),
+                                                            onStop: isMe && phase.isLive ? myShare?.stop : nil)
+                                   })
     }
 }
 
@@ -143,54 +122,5 @@ private struct BubbleLiveLocationFollow<Content: View>: View {
         TimelineView(.periodic(from: .now, by: LiveSenderFollow<EmptyView>.recheck)) { context in
             content(store.lastPoint(of: senderId, at: context.date), context.date)
         }
-    }
-}
-
-private struct BubbleLiveLocationStatusRow: View {
-    let phase: BubbleLiveLocationPhase
-    let now: Date
-    let accentColor: String
-    let onStop: (() -> Void)?
-
-    private var dotColor: Color {
-        switch phase {
-        case .live: return MeeshyColors.success
-        case .waiting: return MeeshyColors.warning
-        case .ended: return Color.secondary
-        }
-    }
-
-    var body: some View {
-        HStack(spacing: MeeshySpacing.sm) {
-            Circle()
-                .fill(dotColor)
-                .frame(width: 8, height: 8)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(BubbleLiveLocationCopy.status(phase))
-                    .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .semibold))
-                    .foregroundStyle(Color.primary)
-                if let detail = BubbleLiveLocationCopy.detail(phase, now: now) {
-                    Text(detail)
-                        .meeshyScaledFont(MeeshyFont.captionSize)
-                        .foregroundStyle(Color.secondary)
-                }
-            }
-            .accessibilityElement(children: .combine)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            if let onStop {
-                Button(LiveLocationShareCopy.stop, action: onStop)
-                    .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .semibold))
-                    .foregroundStyle(MeeshyColors.error)
-                    .frame(minHeight: 44)
-                    .contentShape(Rectangle())
-                    .buttonStyle(.plain)
-                    .accessibilityHint(LiveLocationShareCopy.stopHint)
-                    .accessibilityIdentifier("location.live.card.stop")
-            }
-        }
-        .padding(.horizontal, MeeshySpacing.xs)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("location.live.card")
     }
 }
