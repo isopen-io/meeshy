@@ -9,6 +9,9 @@ import MeeshyUI
 /// n'est inventé : une personne absente des liens servis n'a pas de pastille, ni moi-même.
 @MainActor
 final class AvatarCircleDirectory: ObservableObject {
+    /// L'annuaire de la session : la racine le charge, les cellules UIKit du fil le relaient.
+    static let shared = AvatarCircleDirectory()
+
     @Published private(set) var levels = AvatarCircleLevels.none
     private var served: [String: RelationLevel] = [:]
     private var loadedFor: String?
@@ -75,17 +78,35 @@ final class AvatarCircleDirectory: ObservableObject {
     }
 }
 
-/// L'injection unique des cercles dans l'environnement des avatars, rechargée au changement de compte. L'annuaire vit
-/// avec la session connectée : une déconnexion l'emporte avec elle.
+/// L'injection unique des cercles dans l'environnement des avatars, rechargée au changement de compte. Un autre
+/// compte repart de zéro (`load(viewerId:)`), une déconnexion vide l'annuaire.
 struct AvatarCircleEnvironment: ViewModifier {
-    @StateObject private var directory = AvatarCircleDirectory()
+    @ObservedObject private var directory: AvatarCircleDirectory
     let viewerId: String?
+
+    init(viewerId: String?, directory: AvatarCircleDirectory = .shared) {
+        self.viewerId = viewerId
+        _directory = ObservedObject(wrappedValue: directory)
+    }
 
     func body(content: Content) -> some View {
         content
-            .environment(\.avatarCircleLevels, directory.levels)
-            .environment(\.avatarCircleTap, AvatarCircleTap { userId, _ in OurCircleChipPresenter.present(userId: userId) })
+            .modifier(AvatarCircleRelay(levels: directory.levels))
             .task(id: viewerId) { await directory.load(viewerId: viewerId) }
+    }
+}
+
+/// Les cercles remis aux avatars d'un arbre que l'environnement de la racine ne traverse pas (#24679) : une cellule
+/// `UIHostingConfiguration` du fil est un hôte à part, et sans ce relais aucune pastille de cercle ne s'y peindrait.
+/// Il porte une VALEUR, jamais l'annuaire observé : une cellule ne se réévalue pas à chaque élévation reçue, elle
+/// relit les niveaux à sa prochaine configuration.
+struct AvatarCircleRelay: ViewModifier {
+    let levels: AvatarCircleLevels
+
+    func body(content: Content) -> some View {
+        content
+            .environment(\.avatarCircleLevels, levels)
+            .environment(\.avatarCircleTap, AvatarCircleTap { userId, _ in OurCircleChipPresenter.present(userId: userId) })
     }
 }
 
