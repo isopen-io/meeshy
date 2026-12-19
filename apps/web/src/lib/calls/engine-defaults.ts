@@ -27,6 +27,7 @@ import { playCue, primeTones, startTone, stopTone } from './call-tones';
 import { currentCallTransport } from './call-transport';
 import type { CallEngineDeps } from './engine';
 import type { EngineExtras, EngineExtrasDeps } from './engine-extras';
+import { lazyDepartures } from './engine-departures-lazy';
 import { browserMediaGranted } from './media-granted';
 import { createPeerLink } from './peer-link';
 import { selfZoomStore, sentZoom } from './self-zoom';
@@ -192,6 +193,7 @@ export function loadDefaultEngineDeps(): Omit<CallEngineDeps, 'store'> {
     reports,
     createCaptions: lazyCaptions,
     createExtras: lazyExtras,
+    createDepartures: lazyDepartures,
     onJoinRefusedEnded: (ended) => repairEndedCall(appQueryClient, ended),
   };
 }

@@ -4,6 +4,7 @@ import type { CameraEffectsPort } from '@/lib/calls/camera-effects';
 import type { CallReports } from '@/lib/calls/call-analytics';
 import { analyticsPayload, qualityReport } from '@/lib/calls/call-analytics-report';
 import { createCaptions } from '@/lib/calls/call-captions-controller';
+import { createEngineDepartures } from '@/lib/calls/engine-departures';
 import { createEngineExtras } from '@/lib/calls/engine-extras';
 import { createCallNoticeStore, createCallReactionStore } from '@/lib/calls/call-control-state';
 import { mediaFailureOf } from '@/lib/calls/call-media';
@@ -186,6 +187,7 @@ export function harness(options: { readonly acks?: Record<string, unknown>; read
     ringLabel: () => 'Appel entrant',
     random: () => options.random ?? 0.99,
     createExtras: createEngineExtras,
+    createDepartures: createEngineDepartures,
     createCaptions: (ctx) => createCaptions(ctx, { speech: null, language: () => 'fr', prism: () => ['fr'], viewerName: () => 'Moi', newId: () => 'w-1', elapsed: () => clock, serverMayHearCaptions: () => true }),
     ...(options.cameraEffects === undefined ? {} : { cameraEffects: options.cameraEffects }),
     ringWarmup: options.ringWarmup === true,

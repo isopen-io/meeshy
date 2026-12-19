@@ -46,7 +46,7 @@ import type { playCue, primeTones, startTone, stopTone } from './call-tones';
 import { listenCallEvents, type CallTransport } from './call-transport';
 import { callNoticeStore, callReactionStore, showNotice, type CallNoticeStoreApi, type CallReactionStoreApi } from './call-control-state';
 import type { EngineExtras, EngineExtrasDeps } from './engine-extras';
-import { lazyDepartures } from './engine-departures-lazy';
+import type { EngineDepartures } from './engine-departures';
 import { createEngineQuality } from './engine-quality';
 import { createEngineReconnect } from './engine-reconnect';
 import { createEngineRing } from './engine-ring';
@@ -150,6 +150,12 @@ export type CallEngineDeps = {
   readonly random?: () => number;
   /** Les contrôles et alertes d'un appel en cours (#24454) — un chunk à part, chargé à la demande par le navigateur. */
   readonly createExtras: (deps: EngineExtrasDeps) => EngineExtras;
+  /**
+   * Le registre des départs dus (#23536), remis au moteur comme `createExtras` :
+   * le navigateur le charge en chunk à part (`call_departures`, #24776), les
+   * témoins le construisent tout de suite.
+   */
+  readonly createDepartures: (request: (event: string, payload: unknown) => Promise<unknown>) => EngineDepartures;
   /** Les sous-titres d'un appel (#8048) — un chunk à part, chargé au premier besoin. */
   readonly createCaptions: (ctx: CaptionsContext) => CaptionsPort;
   /** Les effets de ma vidéo (#8442) — la caméra passe par eux avant de partir. */
@@ -539,7 +545,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     return true;
   };
 
-  const departures = lazyDepartures(request);
+  const departures = deps.createDepartures(request);
 
   /**
    * **LE SEUL SITE QUI ÉMET `call:join`** (#23459), et c'est ce qui fait tenir #22196 :
