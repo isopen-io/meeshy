@@ -184,8 +184,13 @@
     <string name="composer_attach_photo">الصور</string>
     <string name="composer_attach_sticker_tile">ملصق</string>
     <string name="composer_recording_cancel">إلغاء التسجيل</string>
+    <string name="composer_recording_in_progress">التسجيل جارٍ</string>
     <string name="composer_recording_send">إرسال الرسالة الصوتية</string>
+    <string name="composer_recording_slide_to_cancel">اسحب للإلغاء</string>
+    <string name="composer_recording_slide_up_to_keep">اسحب لأعلى للإبقاء</string>
+    <string name="composer_recording_stop">إيقاف وإرفاق الرسالة الصوتية</string>
     <string name="composer_recording_stop_and_attach">إيقاف وإضافة إلى المرفقات</string>
+    <string name="composer_recording_stop_and_attach_hint">يضع الرسالة الصوتية في المرفقات لتعديلها قبل الإرسال</string>
     <string name="connection_a11y_with_user">%1$s — %2$s</string>
     <string name="connection_action_accept">قبول</string>
     <string name="connection_action_add">إضافة</string>

@@ -204,6 +204,8 @@
     <string name="composer_recent_grantAccess">Consenti l\'accesso alle foto</string>
     <string name="composer_recent_grantAccess_hint">Per ritrovare qui i tuoi contenuti recenti</string>
     <string name="composer_recent_select">Seleziona</string>
+    <string name="composer_recording_add_image">Aggiungi un\'immagine</string>
+    <string name="composer_recording_placeholder">Scrivi…</string>
     <string name="composer_reduce">Riduci</string>
     <string name="composer_save_edit">Salva le modifiche</string>
     <string name="composer_text_emojis_insert">Inserisci %1$s</string>

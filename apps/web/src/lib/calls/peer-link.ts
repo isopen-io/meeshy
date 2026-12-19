@@ -43,6 +43,17 @@ export type OutgoingSignal =
   | { readonly type: 'offer' | 'answer'; readonly sdp: string; readonly negotiationId: number }
   | { readonly type: 'ice-candidate'; readonly candidate: string; readonly sdpMid?: string; readonly sdpMLineIndex?: number; readonly negotiationId: number };
 
+/** Ce que la passerelle a dit d'une description émise : `acked` (`success: true`, relayée), `lost` (refus, silence en 3 s ou aucune connexion : on renvoie). */
+export type SignalDelivery = 'acked' | 'lost';
+
+/**
+ * Les pauses entre deux envois d'une description non acquittée, miroir de `QualityThresholds` d'iOS :
+ * l'offre part TROIS fois en tout (`signalOfferMaxAttempts`), la réponse QUATRE (`signalAnswerTotalAttempts`),
+ * la pause doublant depuis 0,5 s (`signalRetryInitialDelaySeconds`).
+ */
+export const OFFER_RESEND_DELAYS_MS: readonly number[] = [500, 1_000];
+export const ANSWER_RESEND_DELAYS_MS: readonly number[] = [500, 1_000, 2_000];
+
 export type PeerLinkDeps = {
   readonly localUserId: string;
   readonly remoteUserId: string;
@@ -52,7 +63,8 @@ export type PeerLinkDeps = {
   /** Masqué sans aucune URL TURN : le lien ne négocie pas (jamais de rétrogradation silencieuse). Absent, le lien passe en `failed`. */
   readonly onRelayMissing?: () => void;
   readonly localStream: MediaStream;
-  readonly send: (signal: OutgoingSignal) => void;
+  /** Une description rend son accusé : `lost` la fait renvoyer. Un `send` sans accusé (ancienne passerelle, candidats) rend `void` : rien à rejouer. */
+  readonly send: (signal: OutgoingSignal) => void | Promise<SignalDelivery>;
   readonly onRemoteStream: (stream: MediaStream) => void;
   readonly onState: (state: LinkState) => void;
   /** Le tirage de la gigue des reprises, `Math.random` par défaut ; un témoin l'épingle. */
@@ -250,6 +262,9 @@ export function createPeerLink(deps: PeerLinkDeps): PeerLink {
   let held = deps.holdAnswer === true;
   let servers: readonly RTCIceServer[] = deps.iceServers;
   let pendingCandidates: readonly RTCIceCandidateInit[] = [];
+  let resendTimers: readonly unknown[] = [];
+  let remoteOffer: { readonly sdp: string; readonly epoch: number } | null = null;
+  let answered: { readonly sdp: string; readonly epoch: number; readonly signal: OutgoingSignal } | null = null;
   let audioTransceiver: RTCRtpTransceiver | null = null;
   let videoTransceiver: RTCRtpTransceiver | null = null;
 
@@ -263,10 +278,37 @@ export function createPeerLink(deps: PeerLinkDeps): PeerLink {
   const audioTrack = (): MediaStreamTrack | null => deps.localStream.getAudioTracks()[0] ?? null;
   const videoTrack = (): MediaStreamTrack | null => deps.localStream.getVideoTracks()[0] ?? null;
 
+  const cancelResends = (): void => {
+    for (const timer of resendTimers) cancel(timer);
+    resendTimers = [];
+  };
+
+  /** Une description reste à livrer tant que le lien vit, que son époque est la courante et, pour une offre, qu'elle attend encore sa réponse. */
+  const stillDue = (signal: OutgoingSignal): boolean =>
+    !closed && signal.negotiationId === epoch && (signal.type !== 'offer' || pc.signalingState === 'have-local-offer');
+
+  /** Émet une description et, faute d'accusé, la renvoie à cadence bornée tant qu'elle reste à livrer. */
+  const deliver = (signal: OutgoingSignal, delays: readonly number[], attempt: number): void => {
+    const outcome = deps.send(signal);
+    if (outcome === undefined || typeof outcome.then !== 'function') return;
+    const lost = (): void => {
+      const delay = delays[attempt];
+      if (delay === undefined || !stillDue(signal)) return;
+      const timer = schedule(() => {
+        resendTimers = resendTimers.filter((entry) => entry !== timer);
+        if (stillDue(signal)) deliver(signal, delays, attempt + 1);
+      }, delay);
+      resendTimers = [...resendTimers, timer];
+    };
+    void outcome.then((delivery) => (delivery === 'acked' ? undefined : lost()), lost);
+  };
+
   const sendDescription = (): void => {
     const description = pc.localDescription;
     if (description === null || (description.type !== 'offer' && description.type !== 'answer')) return;
-    deps.send({ type: description.type, sdp: deps.shapeSdp?.(description.sdp) ?? description.sdp, negotiationId: epoch });
+    const signal: OutgoingSignal = { type: description.type, sdp: deps.shapeSdp?.(description.sdp) ?? description.sdp, negotiationId: epoch };
+    if (description.type === 'answer' && remoteOffer !== null) answered = { ...remoteOffer, signal };
+    deliver(signal, description.type === 'offer' ? OFFER_RESEND_DELAYS_MS : ANSWER_RESEND_DELAYS_MS, 0);
   };
 
   const makeOffer = async (options?: { readonly iceRestart?: boolean }): Promise<void> => {
@@ -274,6 +316,7 @@ export function createPeerLink(deps: PeerLinkDeps): PeerLink {
     try {
       makingOffer = true;
       epoch += 1;
+      cancelResends();
       if (options?.iceRestart === true) {
         if (pc.signalingState === 'have-local-offer') await pc.setLocalDescription({ type: 'rollback' });
         await pc.setLocalDescription(await pc.createOffer({ iceRestart: true }));
@@ -471,7 +514,14 @@ export function createPeerLink(deps: PeerLinkDeps): PeerLink {
 
     receiveDescription: async (description, incomingEpoch) => {
       if (closed || isStaleEpoch(incomingEpoch, epoch) || relayMissing()) return;
+      if (description.type === 'offer' && answered !== null && answered.sdp === description.sdp && answered.epoch === incomingEpoch) {
+        cancelResends();
+        deliver(answered.signal, ANSWER_RESEND_DELAYS_MS, 0);
+        return;
+      }
+      if (incomingEpoch !== epoch) cancelResends();
       epoch = Math.max(epoch, incomingEpoch);
+      if (description.type === 'answer') cancelResends();
       const replacesHeldOffer = held && pc.signalingState === 'have-remote-offer';
       const collision = description.type === 'offer' && !replacesHeldOffer && (makingOffer || pc.signalingState !== 'stable');
       ignoreOffer = !polite && collision;
@@ -479,6 +529,7 @@ export function createPeerLink(deps: PeerLinkDeps): PeerLink {
       await pc.setRemoteDescription(description);
       await drainCandidates();
       if (description.type !== 'offer') return;
+      remoteOffer = { sdp: description.sdp, epoch: incomingEpoch };
       if (audioTransceiver === null || videoTransceiver === null) await bindAnswererTracks();
       if (audioTransceiver !== null) preferOpusRed(audioTransceiver);
       if (videoTransceiver !== null) preferVideoCodecs(videoTransceiver, codecEfficiency());
@@ -537,6 +588,7 @@ export function createPeerLink(deps: PeerLinkDeps): PeerLink {
     close: () => {
       if (closed) return;
       closed = true;
+      cancelResends();
       graceTimer = clearTimer(graceTimer);
       restartTimer = clearTimer(restartTimer);
       watchdogTimer = clearTimer(watchdogTimer);

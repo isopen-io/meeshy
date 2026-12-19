@@ -1,6 +1,19 @@
 import CoreGraphics
 import Foundation
 import SwiftUI
+import MeeshyUI
+
+/// La palette de la voix, du grave à l'aigu (#20531) : orange au grave, ambre, bleu clair, bleu à l'aigu. Le talkie et
+/// le spectre du maintien du micro la lisent ici, et nulle part ailleurs (#24717).
+nonisolated enum VoiceSpectrumPalette {
+    static let lowToHigh: [Color] = [MeeshyColors.orange500, MeeshyColors.amber500, MeeshyColors.info, MeeshyColors.blue500]
+
+    /// Du grave à gauche à l'aigu à droite.
+    static let gradient = Gradient(colors: lowToHigh)
+
+    /// L'aigu reboucle sur le grave : la bulle fait le tour de l'avatar.
+    static let loop = Gradient(colors: lowToHigh + [MeeshyColors.orange500])
+}
 
 /// Le gabarit de la bulle (#20531) : `baseRadius` est le bord extérieur de l'anneau ou du cadre du héros, et
 /// `maxAmplitude` la hauteur d'une bande à 1 — la bulle ne sort jamais de `baseRadius + maxAmplitude`.

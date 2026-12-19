@@ -35,6 +35,9 @@ from utils.voice_cache_guard import (
 
 logger = logging.getLogger(__name__)
 
+VOICE_JOB_SUBMIT_FAILED_DETAIL = "Voice translation job could not be submitted"
+VOICE_PROFILE_READ_FAILED_DETAIL = "Voice profile could not be read"
+
 
 # ═══════════════════════════════════════════════════════════════════════════
 # PYDANTIC MODELS
@@ -457,9 +460,10 @@ def create_voice_api_router(
             )
 
         except Exception as e:
+            logger.error(f"Error submitting voice translation job: {type(e).__name__}")
             if temp_path.exists():
                 temp_path.unlink()
-            raise HTTPException(status_code=500, detail=str(e))
+            raise HTTPException(status_code=500, detail=VOICE_JOB_SUBMIT_FAILED_DETAIL)
 
     async def _owned_job(job_id: str, authorization: Optional[str]):
         caller = get_user_id(authorization)
@@ -532,8 +536,8 @@ def create_voice_api_router(
         except HTTPException:
             raise
         except Exception as e:
-            logger.error(f"Error getting voice profile: {e}")
-            raise HTTPException(status_code=500, detail=str(e))
+            logger.error(f"Error getting voice profile: {type(e).__name__}")
+            raise HTTPException(status_code=500, detail=VOICE_PROFILE_READ_FAILED_DETAIL)
 
     @router.post("/voice/profile", response_model=VoiceProfileResponse)
     async def create_or_update_voice_profile(

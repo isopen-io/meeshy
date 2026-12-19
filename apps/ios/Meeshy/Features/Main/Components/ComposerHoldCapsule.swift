@@ -1,14 +1,15 @@
 import SwiftUI
 import MeeshyUI
 
-/// **Le doigt tient le micro : la rangée devient UNE longue barre de verre** (#24624).
+/// **Le doigt tient le micro : la bande d'onde et la rangée deviennent UNE plaque de verre** (#24624, #24717).
 ///
-/// Tant que le doigt maintient le micro, le (+), le champ et le bouton de droite
-/// s'effacent sous une capsule translucide de toute la largeur : le point rouge
-/// et le compteur, l'onde vivante, et au bord droit l'indice « Glisser pour
-/// annuler » qui s'allume à mesure que le doigt s'en approche. Un reflet suit le
-/// doigt image par image. Verrouillée (mains libres) ou relâchée, la prise rend
-/// la rangée telle qu'elle était.
+/// Tant que le doigt maintient le micro et que la prise tourne, la bande d'onde,
+/// le (+), le champ et le bouton de droite s'effacent sous une plaque translucide
+/// de toute la largeur : en haut, le spectre d'un seul tenant, peint du grave à
+/// l'aigu comme le talkie, et « ● 0:04 » posé PAR-DESSUS en son centre ; en bas,
+/// « ↑ 🔒 » à gauche et « Glisser pour annuler » à droite, qui s'allume à mesure
+/// que le doigt s'en approche. Un reflet suit le doigt image par image.
+/// Verrouillée (mains libres) ou relâchée, la prise rend la bande et la rangée.
 ///
 /// La loi décide, les vues lisent.
 nonisolated enum ComposerHoldCapsuleLaw {
@@ -16,10 +17,22 @@ nonisolated enum ComposerHoldCapsuleLaw {
     /// À partir de cette part du chemin, l'indice passe à la corbeille : relâcher plus loin jette la prise.
     static let armedProgress: CGFloat = 0.75
 
-    /// La capsule ne vit que pendant le maintien : verrouillée, envoyée ou annulée, la rangée revient.
+    /// La plaque ne vit que pendant le maintien : verrouillée, envoyée ou annulée, la rangée revient.
     static func morphs(_ hold: RecordingGestureTrack) -> Bool {
         hold.isFingerDown && hold.phase == .holding
     }
+
+    /// Et seulement une fois la prise lancée : la bande d'onde est là, la plaque la couvre avec la rangée (#24717).
+    static func morphs(_ hold: RecordingGestureTrack, recording: Bool) -> Bool {
+        recording && morphs(hold)
+    }
+
+    /// Une plaque haute de la bande et de la rangée : un rayon de panneau, jamais une capsule ovale.
+    static let plate = RoundedRectangle(cornerRadius: MeeshyRadius.xxl, style: .continuous)
+
+    /// La plaque se pose dans les marges de la colonne : celles de la bande en haut, de la rangée sur les côtés et en bas.
+    static let plateInsets = EdgeInsets(top: MeeshySpacing.xs, leading: MeeshySpacing.sm,
+                                        bottom: MeeshySpacing.smPlus, trailing: MeeshySpacing.sm)
 
     /// Le reflet se pose sous le doigt : sa position dans la capsule, de 0 à 1, bornée à ses bords.
     static func glowCentre(fingerX: CGFloat, capsule span: ClosedRange<CGFloat>) -> CGFloat {
@@ -43,9 +56,13 @@ nonisolated enum ComposerHoldCapsuleLaw {
     }
 }
 
-/// Pose la capsule sur la rangée pendant le maintien ; la rangée reste dans l'arbre, transparente, pour que le
-/// champ garde son focus et la barre sa hauteur.
+/// Pose la plaque sur la bande et la rangée pendant le maintien ; elles restent dans l'arbre, transparentes, pour que
+/// le champ garde son focus et la barre sa hauteur.
 struct ComposerHoldCapsuleMorph: ViewModifier {
+    let isRecording: Bool
+    let duration: TimeInterval
+    let limit: TimeInterval?
+    let levels: [CGFloat]?
     let accent: Color
     let textColor: Color
     let mutedColor: Color
@@ -54,13 +71,14 @@ struct ComposerHoldCapsuleMorph: ViewModifier {
     @Environment(\.composerRecordingHold) private var hold
 
     func body(content: Content) -> some View {
-        let morphed = ComposerHoldCapsuleLaw.morphs(hold)
+        let morphed = ComposerHoldCapsuleLaw.morphs(hold, recording: isRecording)
         content
             .opacity(morphed ? 0 : 1)
             .overlay {
                 if morphed {
-                    ComposerHoldCapsule(hold: hold, accent: accent, textColor: textColor, mutedColor: mutedColor,
-                                        reduceMotion: reduceMotion)
+                    ComposerHoldCapsule(hold: hold, duration: duration, limit: limit, levels: levels, accent: accent,
+                                        textColor: textColor, mutedColor: mutedColor, reduceMotion: reduceMotion)
+                        .padding(ComposerHoldCapsuleLaw.plateInsets)
                         .transition(Self.transition(anchor: ComposerHoldCapsuleLaw.anchor(startX: hold.startX, rowSpan: hold.rowSpan),
                                                     reduceMotion: reduceMotion))
                 }
@@ -86,10 +104,13 @@ private struct ComposerHoldStretch: ViewModifier {
     }
 }
 
-/// La longue barre translucide du maintien : le reflet scintille sous le doigt, « vers le haut pour garder »
-/// à gauche, « glisser pour annuler » à droite. L'onde et le compteur restent dans la bande, juste au-dessus.
+/// La plaque translucide du maintien : le spectre et « ● 0:04 » par-dessus en haut, « vers le haut pour garder »
+/// à gauche et « glisser pour annuler » à droite en bas, le reflet qui scintille sous le doigt.
 struct ComposerHoldCapsule: View {
     let hold: RecordingGestureTrack
+    let duration: TimeInterval
+    let limit: TimeInterval?
+    let levels: [CGFloat]?
     let accent: Color
     let textColor: Color
     let mutedColor: Color
@@ -102,16 +123,25 @@ struct ComposerHoldCapsule: View {
 
     var body: some View {
         let progress = hold.cancelProgress
-        HStack(spacing: MeeshySpacing.sm) {
-            lockHint(hold.lockProgress)
-            Spacer(minLength: MeeshySpacing.sm)
-            cancelHint(progress)
+        VStack(spacing: 0) {
+            ZStack {
+                ComposerVoiceSpectrum(levels: levels, reduceMotion: reduceMotion)
+                ComposerVoiceCounter(duration: duration, limit: limit, textColor: textColor) { ComposerRecordingDot() }
+            }
+            .frame(height: ComposerVoiceBandLaw.height)
+            .padding(.horizontal, MeeshySpacing.md)
+            HStack(spacing: MeeshySpacing.sm) {
+                lockHint(hold.lockProgress)
+                Spacer(minLength: MeeshySpacing.sm)
+                cancelHint(progress)
+            }
+            .padding(.leading, MeeshySpacing.md)
+            .padding(.trailing, MeeshySpacing.sm)
+            .frame(maxHeight: .infinity)
         }
-        .padding(.leading, MeeshySpacing.md)
-        .padding(.trailing, MeeshySpacing.sm)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background { glow(progress) }
-        .meeshyGlass(in: Capsule(), tone: .theme, tint: accent.opacity(0.18))
+        .meeshyGlass(in: ComposerHoldCapsuleLaw.plate, tone: .theme, tint: accent.opacity(0.18))
         .onGeometryChange(for: ClosedRange<CGFloat>.self) { proxy in
             let frame = proxy.frame(in: .global)
             return frame.minX...max(frame.minX, frame.maxX)
@@ -133,7 +163,7 @@ struct ComposerHoldCapsule: View {
     }
 
     private func cancelHint(_ progress: CGFloat) -> some View {
-        // Seule l'icône grandit : l'indice garde sa place, et l'onde ne passe jamais sous son texte.
+        // Seule l'icône grandit : l'indice garde sa place sous le spectre.
         let symbol = Image(systemName: ComposerHoldCapsuleLaw.hintSymbol(progress: progress))
             .font(.body.weight(.semibold))
             .scaleEffect(ComposerHoldCapsuleLaw.hintScale(progress: progress))
@@ -153,17 +183,17 @@ struct ComposerHoldCapsule: View {
         .accessibilityLabel(Self.hintLabel)
     }
 
-    /// Le reflet sous le doigt, qui scintille doucement ; la capsule rougit vers le bord d'annulation.
+    /// Le reflet sous le doigt, qui scintille doucement ; la plaque rougit vers le bord d'annulation.
     private func glow(_ progress: CGFloat) -> some View {
         let centre = UnitPoint(x: ComposerHoldCapsuleLaw.glowCentre(fingerX: hold.fingerX, capsule: span), y: 0.5)
         return ZStack {
-            Capsule().fill(MeeshyColors.error.opacity(0.28 * Double(progress)))
+            ComposerHoldCapsuleLaw.plate.fill(MeeshyColors.error.opacity(0.28 * Double(progress)))
             RadialGradient(colors: [accent.opacity(0.55), accent.opacity(0)], center: centre, startRadius: 0, endRadius: 72)
                 .opacity(twinkles ? 1 : 0.6)
                 .animation(reduceMotion ? nil : .easeInOut(duration: 0.9).repeatForever(autoreverses: true), value: twinkles)
             RadialGradient(colors: [Color.white.opacity(0.35), Color.white.opacity(0)], center: centre, startRadius: 0, endRadius: 22)
         }
-        .clipShape(Capsule())
+        .clipShape(ComposerHoldCapsuleLaw.plate)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
         .onAppear { twinkles = !reduceMotion }

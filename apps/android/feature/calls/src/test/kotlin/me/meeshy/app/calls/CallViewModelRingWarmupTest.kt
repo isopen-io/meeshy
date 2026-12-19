@@ -16,9 +16,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import me.meeshy.sdk.model.call.CallCue
 import me.meeshy.sdk.model.call.CallEvent
+import me.meeshy.sdk.model.call.CallInitiateAck
+import me.meeshy.sdk.model.call.CallInitiateResult
 import me.meeshy.sdk.model.call.CallJoinResult
 import me.meeshy.sdk.model.call.CallQualitySample
 import me.meeshy.sdk.model.call.CallSound
@@ -93,6 +96,8 @@ class CallViewModelRingWarmupTest {
         coEvery { signalManager.emitJoinAwaitingAck(any()) } coAnswers {
             CompletableDeferred<CallJoinResult>().also(answerAcks::addLast).await()
         }
+        coEvery { signalManager.emitInitiate(any(), any()) } returns
+            CallInitiateResult.Success(CallInitiateAck(callId = "out-1"))
     }
 
     @After
@@ -244,8 +249,13 @@ class CallViewModelRingWarmupTest {
         verify(exactly = 0) { signalManager.emitEndAcked(any(), any(), any()) }
     }
 
+    /**
+     * Sous `runTest` : une exception non rattrapée de `viewModelScope` est rendue À CE témoin. Sans accusé d'initiation
+     * stubé, le mock relâché rendait une `CallInitiateResult` d'aucune branche ; l'exception partait dans le collecteur
+     * global et faisait tomber le premier `runTest` de la classe suivante (CallViewModelTest, run 50399808068).
+     */
     @Test
-    fun `an outgoing call is never warmed`() {
+    fun `an outgoing call is never warmed`() = runTest {
         vm().start(incoming.copy(isOutgoing = true, callId = ""))
 
         verify(exactly = 0) { coordinator.warmIncoming(any(), any(), any(), any(), any()) }

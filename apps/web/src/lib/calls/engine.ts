@@ -58,6 +58,7 @@ import { loadDefaultEngineDeps } from './engine-defaults';
 import { baseCall, emptySession } from './engine-session';
 import { endedScreenMs, voicemailOfferOf } from './call-actions';
 import type { LinkState, OutgoingSignal, PeerLink, PeerLinkDeps } from './peer-link';
+import { deliverDescription } from './signal-delivery';
 
 /**
  * **LE MOTEUR D'APPEL DU WEB** (#6382, #3721) — la machine de
@@ -440,7 +441,9 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
       ...(held ? { holdAnswer: true } : {}),
       send: (signal: OutgoingSignal) => {
         if (token !== generation) return;
-        emit(CLIENT_EVENTS.CALL_SIGNAL, { callId, signal: { ...signal, from: deps.viewerId(), to: userId } });
+        const payload = { callId, signal: { ...signal, from: deps.viewerId(), to: userId } };
+        if (signal.type === 'ice-candidate') return emit(CLIENT_EVENTS.CALL_SIGNAL, payload);
+        return deliverDescription(deps.transport(), payload);
       },
       onRemoteStream: (remote) => {
         if (token !== generation) return;
