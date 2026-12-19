@@ -8,12 +8,22 @@ import os
 
 extension MessageListViewController: UICollectionViewDelegate {
 
+    /// Les rangées visibles plus ANCIENNES que celle qui entre : celles que son
+    /// arrivée pousse (#24827). Le fil étant le plus récent d'abord, ce sont les
+    /// index plus grands.
+    func arrivalEscort(above indexPath: IndexPath, in collectionView: UICollectionView) -> [UICollectionViewCell] {
+        collectionView.indexPathsForVisibleItems
+            .filter { $0.section == indexPath.section && $0.item > indexPath.item }
+            .compactMap { collectionView.cellForItem(at: $0) }
+    }
+
     func collectionView(
         _ collectionView: UICollectionView,
         willDisplay cell: UICollectionViewCell,
         forItemAt indexPath: IndexPath
     ) {
-        arrivalMotion.play(on: cell, item: dataSource.itemIdentifier(for: indexPath))
+        arrivalMotion.play(on: cell, item: dataSource.itemIdentifier(for: indexPath),
+                           escorting: arrivalEscort(above: indexPath, in: collectionView))
         applyFocalPerspectiveOnCellDisplay()
         guard rendersThread, let serverId = serverMessageId(at: indexPath) else { return }
         let now = Self.nowMs()

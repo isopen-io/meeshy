@@ -16,6 +16,8 @@ import UIKit
 struct MessageArrivalAnimator {
 
     static let animationKey = "meeshy.messageArrival"
+    /// La clé de l'escorte des rangées voisines (#24827).
+    static let escortKey = "meeshy.messageArrival.escort"
 
     private var pending: (item: MessageListItem, armedAt: Date)?
 
@@ -63,11 +65,38 @@ struct MessageArrivalAnimator {
 
     /// Joue l'arrivée armée sur SA cellule, une fois ; une réalisation hors de
     /// `MessageArrivalMotion.displayWindow` la laisse tomber.
-    mutating func play(on cell: UICollectionViewCell, item: MessageListItem?, now: Date = Date()) {
+    ///
+    /// **Les rangées déjà là l'ESCORTENT** (#24827) : la pose sans animation les
+    /// pousse d'un coup de la hauteur du nouveau message, pendant que lui se
+    /// fond à sa place — le fil sautait, et le message ne se « rangeait » pas
+    /// dans son bloc. Chaque voisine repart donc de son ANCIENNE place et
+    /// glisse jusqu'à la nouvelle, sur la même durée et la même courbe que
+    /// l'entrée. L'animation est ADDITIVE sur la seule translation : une pose
+    /// de layout en plein vol ne la coupe pas, et elle ne touche ni la hauteur
+    /// ni l'offset.
+    mutating func play(on cell: UICollectionViewCell, item: MessageListItem?,
+                       escorting neighbors: [UICollectionViewCell] = [], now: Date = Date()) {
         guard let armed = pending, item == armed.item else { return }
         pending = nil
         guard MessageArrivalMotion.playsOnDisplay(armedAt: armed.armedAt, now: now) else { return }
         cell.layer.add(Self.entrance(), forKey: Self.animationKey)
+        let shift = cell.bounds.height
+        guard shift > 0 else { return }
+        neighbors.filter { $0 !== cell }.forEach { $0.layer.add(Self.escort(shift: shift), forKey: Self.escortKey) }
+    }
+
+    /// Le fil est renversé : une voisine qu'on vient de pousser VERS LE HAUT de
+    /// l'écran repart de `-shift` dans son repère, c'est-à-dire de sa place d'avant.
+    private static func escort(shift: CGFloat) -> CAAnimation {
+        let slide = CABasicAnimation(keyPath: "transform.translation.y")
+        slide.fromValue = -shift
+        slide.toValue = 0
+        slide.isAdditive = true
+        slide.duration = MessageArrivalMotion.duration
+        let points = MessageArrivalMotion.timingControlPoints
+        slide.timingFunction = CAMediaTimingFunction(controlPoints: points[0], points[1], points[2], points[3])
+        slide.fillMode = .backwards
+        return slide
     }
 
     /// Le fil est renversé (`scaleY: -1`) : un décalage NÉGATIF dans son repère
