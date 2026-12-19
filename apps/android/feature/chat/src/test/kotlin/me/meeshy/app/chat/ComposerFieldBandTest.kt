@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -204,10 +205,17 @@ class ComposerFieldBandTest {
         return effects
     }
 
-    private fun tapWand() {
-        compose.onNodeWithContentDescription(string(R.string.chat_effects_open)).performSemanticsAction(SemanticsActions.OnClick)
+    /**
+     * Un toucher pendant que l'horloge est figée : ses écritures ne rejoignent la composition qu'une fois le snapshot
+     * global publié — ce que le fil principal fait seul sur un appareil, et que l'horloge figée ne fait pas.
+     */
+    private fun tap(node: SemanticsNodeInteraction) {
+        node.performSemanticsAction(SemanticsActions.OnClick)
+        Snapshot.sendApplyNotifications()
         compose.mainClock.advanceTimeBy(ANIMATION_SETTLE_MILLIS)
     }
+
+    private fun tapWand() = tap(compose.onNodeWithContentDescription(string(R.string.chat_effects_open)))
 
     @Test
     fun `view once armed from the wand shows its detail once the menu closes, then the detail leaves after three seconds`() {
@@ -215,8 +223,7 @@ class ComposerFieldBandTest {
         val detail = string(R.string.composer_protection_notice_view_once)
 
         tapWand()
-        compose.onNodeWithText(string(R.string.chat_effect_view_once)).performSemanticsAction(SemanticsActions.OnClick)
-        compose.mainClock.advanceTimeBy(ANIMATION_SETTLE_MILLIS)
+        tap(compose.onNodeWithText(string(R.string.chat_effect_view_once)))
         assertThat(effects.value.has(MessageEffectFlags.VIEW_ONCE)).isTrue()
 
         compose.mainClock.advanceTimeBy(ComposerProtectionNotice.DISPLAY_MILLIS + ANIMATION_SETTLE_MILLIS)
@@ -236,10 +243,8 @@ class ComposerFieldBandTest {
         val detail = string(R.string.composer_protection_notice_ephemeral, string(R.string.chat_effect_duration_1m))
 
         tapWand()
-        compose.onNodeWithText(string(R.string.composer_wand_ephemeral)).performSemanticsAction(SemanticsActions.OnClick)
-        compose.mainClock.advanceTimeBy(ANIMATION_SETTLE_MILLIS)
-        compose.onNodeWithTag(ephemeralChoiceChipTag(oneMinute)).performSemanticsAction(SemanticsActions.OnClick)
-        compose.mainClock.advanceTimeBy(ANIMATION_SETTLE_MILLIS)
+        tap(compose.onNodeWithText(string(R.string.composer_wand_ephemeral)))
+        tap(compose.onNodeWithTag(ephemeralChoiceChipTag(oneMinute)))
         assertThat(EphemeralChoice.of(effects.value)).isEqualTo(oneMinute)
 
         compose.mainClock.advanceTimeBy(ComposerProtectionNotice.DISPLAY_MILLIS + ANIMATION_SETTLE_MILLIS)
@@ -273,8 +278,7 @@ class ComposerFieldBandTest {
         val detail = string(R.string.composer_protection_notice_view_once)
 
         tapWand()
-        compose.onNodeWithText(string(R.string.chat_effect_view_once)).performSemanticsAction(SemanticsActions.OnClick)
-        compose.mainClock.advanceTimeBy(ANIMATION_SETTLE_MILLIS)
+        tap(compose.onNodeWithText(string(R.string.chat_effect_view_once)))
         assertThat(heard).containsExactly(detail)
 
         tapWand()
