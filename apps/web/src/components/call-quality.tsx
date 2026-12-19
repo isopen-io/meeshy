@@ -56,6 +56,8 @@ function SignalBars({ level }: { readonly level: ConnectionQualityLevel }) {
 type CallQualityChipProps = {
   readonly capsule: CallHeaderCapsule;
   readonly clock: string | null;
+  /** #24232 — pendant une coupure, le mot remplace la durée, qui continue de compter et revient seule (iOS `trailingText`). */
+  readonly reconnecting: boolean;
   readonly quality: CallQuality | null;
   readonly language: InterfaceLanguage;
   /** Teinte plus sombre au-dessus d'un fond clair (écran partagé à la une). */
@@ -71,12 +73,13 @@ type CallQualityChipProps = {
  * légende visible est contenue dans le nom (WCAG 2.5.3). Sans relevé, la capsule
  * n'est qu'une étiquette : aucun bouton ne promet un détail absent.
  */
-export function CallQualityChip({ capsule, clock, quality, language, prominent }: CallQualityChipProps) {
+export function CallQualityChip({ capsule, clock, reconnecting, quality, language, prominent }: CallQualityChipProps) {
   const [open, setOpen] = useState(false);
   const glassRef = useGlassToneRef(prominent);
   const count = capsule.participantCount === null ? null : translate(language, 'call.members', { count: String(capsule.participantCount) });
   const title = capsule.receivedScreen === true && capsule.title !== null ? translate(language, 'call.screen.of', { name: capsule.title }) : capsule.title;
-  const spoken = [title, count, capsule.duration ? clock : null].filter((part): part is string => part !== null && part !== '').join(' · ');
+  const word = capsule.duration && reconnecting ? translate(language, 'call.reconnecting') : null;
+  const spoken = [title, count, word, capsule.duration ? clock : null].filter((part): part is string => part !== null && part !== '').join(' · ');
   const glass = `${prominent ? 'glass-call-prominent' : 'glass-call'} flex min-h-11 min-w-0 max-w-[60vw] items-center gap-2 rounded-full px-3 text-body font-semibold tabular-nums`;
   const identity = [
     title === null ? null : (
@@ -90,7 +93,12 @@ export function CallQualityChip({ capsule, clock, quality, language, prominent }
         {capsule.participantCount}
       </span>
     ),
-    capsule.duration && clock !== null ? (
+    word !== null ? (
+      <span key="clock" className="shrink-0" style={{ color: 'var(--ios-warning)' }} data-call-chip-reconnecting="">
+        {word}
+        {clock === null ? null : <span className="sr-only"> · {clock}</span>}
+      </span>
+    ) : capsule.duration && clock !== null ? (
       <span key="clock" className="shrink-0">
         {clock}
       </span>
