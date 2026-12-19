@@ -37,6 +37,7 @@ extension MeeshyApp {
         ApplicationExecutionLeasing.attach(UIApplication.shared)
         AppearanceCatalog.prewarm()
         AvatarRingCatalog.prewarm()
+        ComposerSelectionMenuInstaller.start()
     }
 
     func wireNotificationToasts() async {

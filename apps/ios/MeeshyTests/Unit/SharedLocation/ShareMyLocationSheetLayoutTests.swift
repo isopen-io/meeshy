@@ -13,6 +13,16 @@ final class ShareMyLocationSheetLayoutTests: XCTestCase {
         XCTAssertTrue(layout.pinsActionBar)
     }
 
+    /// « Gérer » (#25032) : la liste et sa recherche s'ouvrent toujours, même sur une personne ou sur personne.
+    func test_of_searchingThePlatform_alwaysListsPeople() {
+        XCTAssertEqual(ShareMyLocationSheetLayout.of(recipientCount: 1, isSharing: false, isDenied: false,
+                                                     choosingPoint: false, searchesPlatform: true),
+                       .form(listsPeople: true))
+        XCTAssertEqual(ShareMyLocationSheetLayout.of(recipientCount: 0, isSharing: false, isDenied: false,
+                                                     choosingPoint: false, searchesPlatform: true),
+                       .form(listsPeople: true))
+    }
+
     func test_of_onePerson_keepsTheShortFormAndStillPinsTheActionBar() {
         let layout = ShareMyLocationSheetLayout.of(recipientCount: 1, isSharing: false, isDenied: false, choosingPoint: false)
 

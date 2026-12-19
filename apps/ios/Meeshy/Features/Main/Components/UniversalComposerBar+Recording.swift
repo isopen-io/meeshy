@@ -92,6 +92,8 @@ extension UniversalComposerBar {
             // La sélection est lue dès iOS 18 pour la barre de format (#7849, `UniversalComposerBar+Format.swift`).
             composerTextFieldBase
                 .background { composerPasteInterceptor }.background(ComposerKeyboardStickerReader(acceptsKeyboardStickers: stickerDrawer != nil) { ComposerKeyboardStickers.deliver($0, to: stickerDrawer) })
+                // Le menu de la sélection s'ouvre SOUS elle et porte Gras · Italique · Souligné · Barré (#25020).
+                .background(ComposerSelectionMenu())
                 .focused($isFocused)
                 .foregroundColor(textColor)
                 .padding(.leading, leadingDoor ? 2 : 16)
