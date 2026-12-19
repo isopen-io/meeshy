@@ -2,14 +2,16 @@ package me.meeshy.app.chat
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -27,9 +29,10 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 /**
- * La barre Android reproduit la vue cible d'iOS (#21965) : le (+) ouvre DIRECTEMENT le tiroir à onglets, une
- * feature n'a qu'une porte (sauf la caméra, qui en garde trois — G5), le tiroir reste ouvert pendant qu'on choisit et
- * le (+) porte le nombre de pièces.
+ * La barre Android reproduit la vue cible d'iOS (#21965, #24434) : le (+) déplie DIRECTEMENT le panneau d'ajout, ses
+ * onglets en bas — chaque tuile de l'ancien « Plus » est devenue un onglet, Récents et Emoji sont retenus —, une feature
+ * n'a qu'une porte (sauf la caméra, qui en garde trois — G5), le panneau reste ouvert pendant qu'on choisit et le (+)
+ * porte le nombre de pièces.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -46,7 +49,7 @@ class ComposerDrawerComposeTest {
     private fun string(id: Int, vararg args: Any): String = RuntimeEnvironment.getApplication().getString(id, *args)
 
     @Composable
-    private fun Composer(pendingAttachmentCount: Int = 0) {
+    private fun Composer(pendingAttachmentCount: Int = 0, onPollRequest: () -> Unit = {}) {
         MeeshyTheme(darkTheme = false) {
             ChatComposer(
                 draft = "", draftRevision = 0, canSend = false, isEditing = false,
@@ -56,7 +59,7 @@ class ComposerDrawerComposeTest {
                 onCancelReply = {}, onRemoveClipboard = {}, onPickFile = { _, _, _ -> },
                 pendingAttachmentCount = pendingAttachmentCount,
                 hasPendingAttachments = pendingAttachmentCount > 0,
-                onPollRequest = {},
+                onPollRequest = onPollRequest,
             )
         }
     }
@@ -66,41 +69,71 @@ class ComposerDrawerComposeTest {
         compose.waitForIdle()
     }
 
-    @Test
-    fun `un toucher sur (+) montre aussitôt les onglets Récents, Emoji et Plus`() {
-        compose.setContent { Composer() }
-        openDrawer()
+    private val isTab = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
 
-        compose.onNodeWithText(string(UiR.string.composer_drawer_tab_recents)).assertIsDisplayed()
-        compose.onNodeWithText(string(UiR.string.composer_drawer_tab_emoji)).assertIsDisplayed()
-        compose.onNodeWithText(string(UiR.string.composer_drawer_tab_plus)).assertIsDisplayed()
+    private fun tab(id: Int) = compose.onNode(hasContentDescription(string(id)) and isTab)
+
+    private fun shownTabs(): List<String> = compose.onAllNodes(isTab).fetchSemanticsNodes()
+        .map { it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().joinToString() }
+
+    private fun openTab(id: Int) {
+        tab(id).performClick()
+        compose.waitForIdle()
     }
 
     @Test
-    fun `l'onglet Plus sert la caméra (G5), ni vocal ni emoji — chacun a sa porte — ni sticker sans feuille servie`() {
+    fun `un toucher sur (+) déplie le panneau, ses onglets dans l'ordre de la planche — ni Récents, ni Emoji, ni Plus`() {
         compose.setContent { Composer() }
         openDrawer()
-        compose.onNodeWithText(string(UiR.string.composer_drawer_tab_plus)).performClick()
-        compose.waitForIdle()
 
-        compose.onNodeWithText(string(UiR.string.composer_attach_camera_tile)).assertIsDisplayed()
-        compose.onNodeWithText(string(UiR.string.composer_attach_file_tile)).assertIsDisplayed()
-        compose.onNodeWithText(string(UiR.string.poll_tile)).assertIsDisplayed()
-        compose.onAllNodesWithText(string(UiR.string.composer_drawer_tab_emoji)).assertCountEquals(1)
-        compose.onNodeWithText(string(UiR.string.composer_attach_sticker_tile)).assertDoesNotExist()
+        assertThat(shownTabs()).containsExactly(
+            string(UiR.string.composer_drawer_tab_gallery),
+            string(UiR.string.composer_drawer_tab_meeshy),
+            string(UiR.string.poll_tile),
+            string(UiR.string.composer_attach_contact),
+        ).inOrder()
+        tab(UiR.string.composer_drawer_tab_gallery).assertIsDisplayed()
     }
 
     @Test
-    fun `choisir une tuile laisse le tiroir ouvert (#22110)`() {
+    fun `chaque onglet ouvre ce que sa tuile ouvrait, et aucun Stickers sans feuille servie`() {
         compose.setContent { Composer() }
         openDrawer()
-        compose.onNodeWithText(string(UiR.string.composer_drawer_tab_plus)).performClick()
-        compose.waitForIdle()
-        compose.onNodeWithText(string(UiR.string.poll_tile)).performClick()
+
+        openTab(UiR.string.composer_drawer_tab_meeshy)
+        compose.onNodeWithText(string(UiR.string.composer_drawer_door_files)).assertIsDisplayed()
+        openTab(UiR.string.poll_tile)
+        compose.onNodeWithText(string(UiR.string.composer_drawer_door_poll)).assertIsDisplayed()
+        openTab(UiR.string.composer_attach_contact)
+        compose.onNodeWithText(string(UiR.string.composer_drawer_door_contact)).assertIsDisplayed()
+        tab(UiR.string.composer_drawer_tab_stickers).assertDoesNotExist()
+    }
+
+    @Test
+    fun `choisir une porte laisse le panneau ouvert (#22110)`() {
+        var polls = 0
+        compose.setContent { Composer(onPollRequest = { polls += 1 }) }
+        openDrawer()
+        openTab(UiR.string.poll_tile)
+        compose.onNodeWithText(string(UiR.string.composer_drawer_door_poll)).performClick()
         compose.waitForIdle()
 
-        compose.onNodeWithText(string(UiR.string.composer_drawer_tab_plus)).assertIsDisplayed()
+        assertThat(polls).isEqualTo(1)
+        tab(UiR.string.poll_tile).assertIsDisplayed()
         compose.onNodeWithContentDescription(string(R.string.composer_show_keyboard), substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun `le panneau s'ouvre sur la Galerie, qui porte en haut la puce Caméra (G5)`() {
+        compose.setContent { Composer() }
+        openDrawer()
+
+        compose.onNode(
+            hasContentDescription(string(UiR.string.composer_attach_camera_tile)) and
+                SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button) and
+                hasAnyAncestor(hasContentDescription(string(UiR.string.composer_add_panel_label))),
+        ).assertIsDisplayed()
+        tab(UiR.string.composer_drawer_tab_gallery).assert(SemanticsMatcher.expectValue(SemanticsProperties.Selected, true))
     }
 
     @Test
