@@ -630,11 +630,11 @@ struct FocalRow: View {
                 isMe: content.isMe,
                 contactCardScope: content.contactCardScope,
                 onTapLocation: actions.onTapLocation,
-                onShareFile: actions.onShareFile,
                 locationSender: BubbleLocationSender(userId: input.senderId, name: input.senderDisplayName,
                                                      avatarURL: input.senderAvatarURL, accentColor: input.senderColorHex,
                                                      ring: input.senderRing),
-                sentAt: input.sentAt
+                sentAt: input.sentAt,
+                onShareFile: actions.onShareFile
             )
         }
     }

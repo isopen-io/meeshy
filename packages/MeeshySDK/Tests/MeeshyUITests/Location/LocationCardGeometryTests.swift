@@ -32,7 +32,7 @@ final class LocationCardGeometryTests: XCTestCase {
 
     private func renderedSize(of place: SharedPlace, proposedWidth: CGFloat) -> CGSize {
         let host = UIHostingController(rootView: LocationMessageView(place: place, thumbnailProvider: NoTileProvider()))
-        return host.sizeThatFits(in: CGSize(width: proposedWidth, height: .greatestFiniteMagnitude))
+        return host.sizeThatFits(in: CGSize(width: proposedWidth, height: CGFloat.greatestFiniteMagnitude))
     }
 
     // MARK: - Loi pure
@@ -91,7 +91,7 @@ final class LocationCardGeometryTests: XCTestCase {
         let long = UIHostingController(rootView: LocationMessageView(
             place: place, thumbnailProvider: NoTileProvider(), pin: { Circle().frame(width: 30, height: 30) },
             footer: { Text(String(repeating: "Mise à jour 14:32 · encore 23 min ", count: 6)) }))
-        let proposal = CGSize(width: 253, height: .greatestFiniteMagnitude)
+        let proposal = CGSize(width: 253, height: CGFloat.greatestFiniteMagnitude)
         XCTAssertEqual(short.sizeThatFits(in: proposal).height, LocationCardMetrics.height(hasFooter: true), accuracy: 0.5)
         XCTAssertEqual(long.sizeThatFits(in: proposal).height, LocationCardMetrics.height(hasFooter: true), accuracy: 0.5)
         XCTAssertLessThanOrEqual(long.sizeThatFits(in: proposal).width, 253)
@@ -101,7 +101,7 @@ final class LocationCardGeometryTests: XCTestCase {
         let host = UIHostingController(rootView: LocationMessageView(
             place: makePlace(), thumbnailProvider: NoTileProvider(), pin: { Circle().frame(width: 30, height: 30) },
             footer: { EmptyView() }))
-        XCTAssertEqual(host.sizeThatFits(in: CGSize(width: 400, height: .greatestFiniteMagnitude)).height,
+        XCTAssertEqual(host.sizeThatFits(in: CGSize(width: 400, height: CGFloat.greatestFiniteMagnitude)).height,
                        LocationCardMetrics.height, accuracy: 0.5)
     }
 

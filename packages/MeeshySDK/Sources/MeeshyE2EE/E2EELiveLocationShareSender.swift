@@ -1,5 +1,8 @@
 import Foundation
 import MeeshySDK
+import os
+
+private let liveLocationLog = MeeshyLog.logger(.e2ee, subsystem: .sdk)
 
 /// Un partage de position en direct émis par CET appareil, dans une conversation directe chiffrée.
 public struct E2EELiveLocationShare: Equatable, Sendable {
@@ -42,6 +45,11 @@ public enum E2EELiveLocationSendOutcome: Equatable, Sendable {
 ///
 /// À l'arrêt, les Sender Keys de cet appareil pour le partage s'effacent AVANT que l'arrêt ne parte : un arrêt perdu
 /// laisse des destinataires qui attendent, jamais une clé qui scelle encore.
+///
+/// Un numéro d'époque ne sert qu'une fois (#24992) : il est tiré du coffre à CHAQUE tentative (`nextEpoch`), donc au-dessus
+/// de tout ce qu'une instance précédente ou une remise échouée a consommé. Une clé dont la remise a échoué s'efface, et
+/// une clé suivante jetée par une rotation aussi. Une remise réputée échouée qui avait en fait abouti ne fait donc jamais
+/// refuser la suivante (`staleEpoch`), et aucun bail neuf n'évince l'époque que l'émetteur scelle encore.
 public actor E2EELiveLocationShareSender {
     private struct Epoch {
         let key: E2EELiveLocationEpochKey
@@ -146,30 +154,25 @@ public actor E2EELiveLocationShareSender {
             current = next
             next = nil
         case .distributeNext:
-            guard let number = nextEpochNumber() else { return }
             do {
-                next = try await distribute(epoch: number)
+                next = try await distribute()
             } catch {
-                return
+                let failure = String(reflecting: type(of: error))
+                liveLocationLog.error("live-location: next epoch key not delivered (\(failure, privacy: .public)); the current epoch keeps sealing")
             }
         case .rotate:
-            guard let number = nextEpochNumber() else {
-                current = nil
-                return
-            }
-            current = try await distribute(epoch: number)
+            let dropped = next
+            current = try await distribute()
             next = nil
             membersChanged = false
+            if let dropped { retire(dropped.key) }
         }
     }
 
-    /// Les numéros d'époque croissent strictement ; au-delà de `UInt32.max`, le partage ne scelle plus rien.
-    private func nextEpochNumber() -> UInt32? {
-        guard let last = [current?.usage.epoch, next?.usage.epoch].compactMap({ $0 }).max() else { return 0 }
-        return last == UInt32.max ? nil : last + 1
-    }
-
-    private func distribute(epoch number: UInt32) async throws -> Epoch {
+    /// Une époque neuve, sous un numéro jamais servi ; `nil` au-delà de `UInt32.max`, et le partage ne scelle plus rien.
+    /// Une clé dont la remise a échoué s'efface avant que l'erreur ne remonte ; son numéro reste consommé.
+    private func distribute() async throws -> Epoch? {
+        guard let number = try senderKeys.nextEpoch(of: share.shareId, by: author) else { return nil }
         let at = milliseconds()
         let key = E2EELiveLocationEpochKey(
             conversationId: share.conversationId, shareId: share.shareId,
@@ -180,8 +183,25 @@ public actor E2EELiveLocationShareSender {
             header: header(at: at), shareId: share.shareId, distributionId: key.distributionId, epoch: number,
             distribution: distribution.base64EncodedString(), window: share.window
         ))
-        let audience = try await courier.deliver(signal, conversationId: share.conversationId, to: share.peerUserId)
+        let audience: E2EELiveLocationAudience
+        do {
+            audience = try await courier.deliver(signal, conversationId: share.conversationId, to: share.peerUserId)
+        } catch {
+            retire(key)
+            throw error
+        }
         return Epoch(key: key, usage: E2EELiveLocationEpochUsage(epoch: number, distributedAt: at, sealedPoints: 0), audience: audience)
+    }
+
+    /// Efface une clé qui ne scellera plus rien. Un échec du coffre n'arrête pas le partage : la clé s'effacera avec
+    /// son partage (arrêt, échéance, ou deux époques plus récentes).
+    private func retire(_ key: E2EELiveLocationEpochKey) {
+        do {
+            try senderKeys.forget(distributionId: key.distributionId, of: author)
+        } catch {
+            let failure = String(reflecting: type(of: error))
+            liveLocationLog.error("live-location: unused epoch key not erased (\(failure, privacy: .public))")
+        }
     }
 
     /// Un arrêt survenu pendant une remise : la clé qu'elle a pu créer s'efface aussi.
