@@ -6,11 +6,9 @@ import {
   maskedAttachment,
 } from '@meeshy/shared/utils/attachment-protection';
 
-import { decodeSignal } from '@/lib/calls/call-decode';
-
-import { VIEWER_ID } from './fixtures-base';
 import { CALL_PEER_FLAG } from './fixtures-call-ack';
 import { CALL_PEER_USER_ID } from './fixtures-call-peer';
+import { VIEWER_ID } from './fixtures-base';
 import { CONVERSATIONS, conversationsWithSurged, resetSurgedConversationsForTests } from './fixtures';
 import {
   LIVE_3_ATTACHMENT_ID,
@@ -290,118 +288,35 @@ describe('createFixturesSocketClient (#5793) — le bouchon de fixtures', () => 
     expect(attachment?.transcription).toBeUndefined();
     expect(attachment?.translations).toBeUndefined();
   });
-});
 
-/**
- * **UN ACCUSÉ N'EST PAS UNE AUTRE FAÇON D'ENVOYER** (#24774).
- *
- * Depuis #24461, l'appelant livre sa description SDP par
- * `transport.request(call:signal, …)` — un envoi AVEC accusé — là où les
- * candidats ICE partent encore sur un `emit` nu. La passerelle relaie
- * `call:signal` dans les deux cas (`CallEventsHandler`) ; le bouchon, lui,
- * avait deux portes, et celle de l'accusé ne connaissait que les trois
- * événements de CONTRÔLE. L'offre partait dans le vide : le pair ne décrochait
- * plus, et les quatre tranches de gardes navigateur d'appel rougissaient sur
- * « l'appel se connecte au pair ».
- *
- * Le témoin mesure la LIVRAISON, pas le chemin : ce que le client envoie
- * atteint le pair, accusé demandé ou non.
- */
-describe('le bouchon livre au pair ce que le client ENVOIE, accusé ou non (#24774)', () => {
-  /** `callPeerArmed()` lit `localStorage` ; sans navigateur, le témoin pose les deux globales qu'il exige, et les retire. */
-  const armPeer = (): (() => void) => {
-    const restorers: Array<() => void> = [];
-    const place = (name: string, value: unknown): void => {
-      const had = name in globalThis;
-      const previous = Reflect.get(globalThis, name);
-      Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
-      restorers.push(() => {
-        if (had) Object.defineProperty(globalThis, name, { value: previous, configurable: true, writable: true });
-        else Reflect.deleteProperty(globalThis, name);
-      });
-    };
-    const stored = new Map<string, string>([[CALL_PEER_FLAG, '1']]);
-    place('localStorage', {
-      getItem: (key: string) => stored.get(key) ?? null,
-      setItem: (key: string, value: string) => void stored.set(key, value),
-      removeItem: (key: string) => void stored.delete(key),
-    });
-    place('RTCPeerConnection', stubConnection);
-    return () => {
-      for (const restore of restorers.reverse()) restore();
-    };
-  };
-
-  /** Une `RTCPeerConnection` de doublure : elle répond une SDP, comme celle du navigateur. */
-  function stubConnection(this: Record<string, unknown>) {
-    const connection = {
-      signalingState: 'stable',
-      remoteDescription: null as unknown,
-      localDescription: { sdp: 'v=0 answer-du-pair' } as { sdp: string } | null,
-      onicecandidate: null,
-      onnegotiationneeded: null,
-      ondatachannel: null,
-      setRemoteDescription: async (description: unknown) => void (connection.remoteDescription = description),
-      setLocalDescription: async () => undefined,
-      addIceCandidate: async () => undefined,
-      getTransceivers: () => [],
-      getStats: async () => new Map(),
-    };
-    return connection;
-  }
-
-  const settle = async (): Promise<void> => {
-    for (let turn = 0; turn < 8; turn += 1) await new Promise((resolve) => setTimeout(resolve, 0));
-  };
-
-  /** `emitWithAck` est optionnel sur le contrat de socket et borne son attente : le témoin passe par la même porte que `deliverDescription`. */
-  const ackOf = (client: ReturnType<typeof createFixturesSocketClient>, event: string, payload: unknown): Promise<unknown> => {
-    const withAck = client.emitWithAck;
-    if (withAck === undefined) throw new Error('le bouchon doit savoir accuser');
-    return withAck.call(client, event, payload, 3_000);
-  };
-
-  const offerFrom = (callId: string) => ({ callId, signal: { type: 'offer', sdp: 'v=0 offre-appelant', from: VIEWER_ID, to: CALL_PEER_USER_ID, negotiationId: 1 } });
-
-  test('une offre SDP livrée AVEC accusé fait répondre le pair', async () => {
-    const restore = armPeer();
+  /**
+   * UNE OFFRE PART AVEC ACCUSÉ (#24461) — elle passe par `emitWithAck`, plus par `emit` : le pair armé d'un gate
+   * doit la recevoir quand même, sans quoi l'appel sonne sans fin et tout gate qui exige un appel connecté rougit.
+   */
+  test('une offre émise AVEC accusé atteint le pair armé et reçoit un accusé de succès', async () => {
+    const received: unknown[] = [];
+    const original = Object.getOwnPropertyDescriptor(globalThis, 'RTCPeerConnection');
+    class FakeConnection {
+      signalingState = 'stable';
+      remoteDescription: unknown = null;
+      localDescription: { sdp: string } | null = null;
+      setRemoteDescription = async (description: unknown): Promise<void> => void received.push(description);
+      setLocalDescription = async (): Promise<void> => void (this.localDescription = { sdp: 'v=0 answer' });
+    }
+    Object.defineProperty(globalThis, 'RTCPeerConnection', { value: FakeConnection, configurable: true, writable: true });
+    Object.assign(globalThis, { localStorage: { getItem: (key: string) => (key === CALL_PEER_FLAG ? '1' : null) } });
     const client = createFixturesSocketClient({ base: '', auth: { token: 't', sessionToken: 's' } });
-    const signals: unknown[] = [];
-    client.on(SERVER_EVENTS.CALL_SIGNAL, (payload) => void signals.push(payload));
-    client.connect();
-
-    const ack = await ackOf(client, CLIENT_EVENTS.CALL_INITIATE, { conversationId: 'c-amina' });
-    const callId = (ack as { readonly data: { readonly callId: string } }).data.callId;
-    await settle();
-
-    /* LA RÉGRESSION : l'offre voyage par `emitWithAck` depuis #24461. */
-    await ackOf(client, CLIENT_EVENTS.CALL_SIGNAL, offerFrom(callId));
-    await settle();
-
-    const answers = signals.map((payload) => decodeSignal(payload)).filter((decoded) => decoded?.kind === 'description' && decoded.type === 'answer');
-    expect(answers).toHaveLength(1);
-    expect(answers[0]).toMatchObject({ callId, kind: 'description', type: 'answer', from: CALL_PEER_USER_ID, to: VIEWER_ID });
-    client.disconnect();
-    restore();
-  });
-
-  /** Le chemin NU reste servi : les candidats ICE n'ont pas changé de porte. */
-  test('la même offre livrée par un `emit` nu fait répondre le pair', async () => {
-    const restore = armPeer();
-    const client = createFixturesSocketClient({ base: '', auth: { token: 't', sessionToken: 's' } });
-    const signals: unknown[] = [];
-    client.on(SERVER_EVENTS.CALL_SIGNAL, (payload) => void signals.push(payload));
-    client.connect();
-
-    const ack = await ackOf(client, CLIENT_EVENTS.CALL_INITIATE, { conversationId: 'c-amina' });
-    const callId = (ack as { readonly data: { readonly callId: string } }).data.callId;
-    await settle();
-
-    client.emit(CLIENT_EVENTS.CALL_SIGNAL, offerFrom(callId));
-    await settle();
-
-    expect(signals.map((payload) => decodeSignal(payload)).filter((decoded) => decoded?.kind === 'description' && decoded.type === 'answer')).toHaveLength(1);
-    client.disconnect();
-    restore();
+    try {
+      client.connect();
+      const ack = await client.emitWithAck?.(CLIENT_EVENTS.CALL_SIGNAL, { callId: 'call-1', signal: { type: 'offer', sdp: 'v=0 offer', from: VIEWER_ID, to: CALL_PEER_USER_ID, negotiationId: 1 } }, 3000);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(ack).toEqual({ success: true, data: {} });
+      expect(received).toEqual([{ type: 'offer', sdp: 'v=0 offer' }]);
+    } finally {
+      client.disconnect();
+      Reflect.deleteProperty(globalThis, 'localStorage');
+      if (original === undefined) Reflect.deleteProperty(globalThis, 'RTCPeerConnection');
+      else Object.defineProperty(globalThis, 'RTCPeerConnection', original);
+    }
   });
 });

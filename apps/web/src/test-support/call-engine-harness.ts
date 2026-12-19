@@ -4,14 +4,14 @@ import type { CameraEffectsPort } from '@/lib/calls/camera-effects';
 import type { CallReports } from '@/lib/calls/call-analytics';
 import { analyticsPayload, qualityReport } from '@/lib/calls/call-analytics-report';
 import { createCaptions } from '@/lib/calls/call-captions-controller';
-import { createEngineDepartures } from '@/lib/calls/engine-departures';
 import { createEngineExtras } from '@/lib/calls/engine-extras';
+import { createEngineQuality, QUALITY_INTERVAL_MS } from '@/lib/calls/engine-quality';
 import { createCallNoticeStore, createCallReactionStore } from '@/lib/calls/call-control-state';
 import { mediaFailureOf } from '@/lib/calls/call-media';
 import { createCallStore, type CallStoreApi } from '@/lib/calls/call-store';
 import { bindCallTransport, resetCallTransportForTests, type CallTransport } from '@/lib/calls/call-transport';
 import type { QualityLoopDeps, QualityTick } from '@/lib/calls/call-quality-loop';
-import { createCallEngine, HEARTBEAT_INTERVAL_MS, QUALITY_INTERVAL_MS, type CallEngineDeps, type StartCallRequest } from '@/lib/calls/engine';
+import { createCallEngine, HEARTBEAT_INTERVAL_MS, type CallEngineDeps, type StartCallRequest } from '@/lib/calls/engine';
 import type { LinkState, PeerLink, PeerLinkDeps } from '@/lib/calls/peer-link';
 
 /**
@@ -187,7 +187,7 @@ export function harness(options: { readonly acks?: Record<string, unknown>; read
     ringLabel: () => 'Appel entrant',
     random: () => options.random ?? 0.99,
     createExtras: createEngineExtras,
-    createDepartures: createEngineDepartures,
+    createQuality: createEngineQuality,
     createCaptions: (ctx) => createCaptions(ctx, { speech: null, language: () => 'fr', prism: () => ['fr'], viewerName: () => 'Moi', newId: () => 'w-1', elapsed: () => clock, serverMayHearCaptions: () => true }),
     ...(options.cameraEffects === undefined ? {} : { cameraEffects: options.cameraEffects }),
     ringWarmup: options.ringWarmup === true,

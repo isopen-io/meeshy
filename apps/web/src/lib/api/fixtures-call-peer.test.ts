@@ -156,7 +156,7 @@ describe('le pair des gates, et les contrôles d’un appel (#8433, #8438, #8439
   test('une invitation accusée est diffusée à tout l’appel, sous la forme que décode le moteur', () => {
     const h = peer();
     h.created.initiated('call-1');
-    h.created.emitted(CLIENT_EVENTS.CALL_INVITE_PARTICIPANT, { callId: 'call-1', userId: 'u-bruno' });
+    h.created.controlled(CLIENT_EVENTS.CALL_INVITE_PARTICIPANT, { callId: 'call-1', userId: 'u-bruno' });
     const [event, payload] = h.fired.at(-1) ?? [];
     expect(event).toBe(SERVER_EVENTS.CALL_PARTICIPANT_INVITED);
     expect(decodeParticipantInvited(payload)).toMatchObject({ callId: 'call-1', invitee: { userId: 'u-bruno' } });

@@ -10,7 +10,7 @@ import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-su
 
 import { Arrives } from './call-arrives';
 import { CallModerationMenu } from './call-moderation-menu';
-import { CallQualityChip } from './call-quality-chip';
+import { CallQualityChip } from './call-quality';
 
 /**
  * LE VERRE D'APPEL CHANGE DE TON EN FONDU (L5.8, #17849) — un écran reçu assombrit le verre de ce qui

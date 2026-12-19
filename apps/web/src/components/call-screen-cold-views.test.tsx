@@ -125,8 +125,6 @@ const COLD_VIEWS = [
   'components/use-screen-zoom.ts',
   'components/call-share-banner.tsx',
   'components/call-state-icon-row.tsx',
-  /* La capsule de qualité (#24776) : quatre barres, la durée, « Reconnexion… », et l'`import()` de son détail. */
-  'components/call-quality-chip.tsx',
 ] as const;
 
 const camera = { kind: 'video', readyState: 'live', getCapabilities: () => ({}), getSettings: () => ({}), applyConstraints: async () => undefined };

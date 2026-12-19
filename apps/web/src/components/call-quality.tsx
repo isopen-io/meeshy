@@ -4,7 +4,7 @@ import { lazy, Suspense, useState } from 'react';
 import { Glyph, GlyphSvg } from '@/components/glyph';
 import { CALL_SCREEN_GLYPHS } from '@/components/glyphs-call-screen';
 import type { CallHeaderCapsule } from '@/lib/calls/call-header';
-import type { CallQuality } from '@/lib/calls/call-store';
+import type { CallMember, CallQuality } from '@/lib/calls/call-store';
 import { useGlassToneRef } from '@/lib/calls/use-pill-motion';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
@@ -25,12 +25,6 @@ const CallQualityDetail = lazy(() => import('./call-quality-detail').then((modul
 
 const TONE: Readonly<Record<ConnectionQualityLevel, string>> = { excellent: 'var(--ios-success)', good: 'var(--ios-success)', fair: 'var(--ios-warning)', poor: 'var(--ios-error)' };
 const LIT: Readonly<Record<ConnectionQualityLevel, number>> = { excellent: 4, good: 3, fair: 2, poor: 1 };
-const LEVEL_KEY = {
-  excellent: 'call.quality.level.excellent',
-  good: 'call.quality.level.good',
-  fair: 'call.quality.level.fair',
-  poor: 'call.quality.level.poor',
-} as const;
 
 /** Le « · » entre le nom, le nombre et la durée (iOS `chipSeparator`, Android `MetaSeparator`) : dessiné, jamais lu — le nom accessible le porte déjà. */
 function Separator() {
@@ -122,7 +116,7 @@ export function CallQualityChip({ capsule, clock, reconnecting, quality, languag
       </span>
     );
   }
-  const level = translate(language, 'call.quality.indicator', { level: translate(language, LEVEL_KEY[quality.level]) });
+  const level = translate(language, 'call.quality.indicator', { level: translate(language, `call.quality.level.${quality.level}` as const) });
   const label = spoken === '' ? level : `${spoken} — ${level}`;
   return (
     <div className="relative min-w-0">
@@ -137,3 +131,6 @@ export function CallQualityChip({ capsule, clock, reconnecting, quality, languag
     </div>
   );
 }
+
+/** Quelqu'un capture l'écran : la capsule de capture (R1, loi 13) prend sa place dans la pile des bandeaux ; elle vit avec le bandeau de partage (`call-share-banner.tsx`, chunk `call_top_banners`). */
+export const someoneCaptures = (members: Readonly<Record<string, CallMember>>): boolean => Object.values(members).some((member) => member.capturing);

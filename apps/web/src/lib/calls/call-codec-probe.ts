@@ -21,6 +21,18 @@ export type EncodingInfoQuery = {
 
 export type EncodingInfo = (query: EncodingInfoQuery) => Promise<{ readonly supported: boolean; readonly powerEfficient: boolean }>;
 
+export const PROBED_VIDEO_CODECS: readonly { readonly family: VideoCodecFamily; readonly contentType: string }[] = [
+  { family: 'h264-high', contentType: 'video/H264;profile-level-id=640c1f;packetization-mode=1' },
+  { family: 'h264-main', contentType: 'video/H264;profile-level-id=4d001f;packetization-mode=1' },
+  { family: 'h264-baseline', contentType: 'video/H264;profile-level-id=42e01f;packetization-mode=1' },
+  { family: 'vp9', contentType: 'video/VP9' },
+  { family: 'vp8', contentType: 'video/VP8' },
+];
+
+export const CODEC_PROBE_TIMEOUT_MS = 1_500;
+
+const PROBE_FORMAT = { width: 1280, height: 720, bitrate: 2_500_000, framerate: 30 } as const;
+
 export type VideoCodecProbe = {
   /** Lance la sonde, une fois par page ; ne bloque rien. */
   readonly prime: () => void;
@@ -33,30 +45,41 @@ export type VideoCodecProbeDeps = {
   readonly delay?: (ms: number) => Promise<void>;
 };
 
-/**
- * **LA SONDE DE CETTE PAGE, CHARGÉE À LA DEMANDE** (#24776) — `prime()` va
- * chercher le corps de la sonde (`call-codec-probe-engine.ts`, chunk
- * `call_codec_probe`) puis l'amorce ; `current()` rend `null` tant qu'il n'est
- * pas là, c'est-à-dire exactement ce que la sonde rend pendant ses 1,5 s
- * d'exécution — « un appel ne l'attend JAMAIS, il prend le résultat s'il est là
- * et l'ordre statique sinon ». Le moteur d'appel n'emporte donc plus ces
- * octets, et un chunk qui n'arrive pas laisse l'ordre statique, comme un
- * navigateur sans `mediaCapabilities`.
- */
-export function lazyVideoCodecProbe(load: () => Promise<{ readonly pageVideoCodecProbe: VideoCodecProbe }>): VideoCodecProbe {
-  let ready: VideoCodecProbe | null = null;
-  let loading: Promise<void> | null = null;
+const defaultDelay = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
+export function createVideoCodecProbe(deps: VideoCodecProbeDeps): VideoCodecProbe {
+  const delay = deps.delay ?? defaultDelay;
+  let started = false;
+  let result: ReadonlySet<VideoCodecFamily> | null = null;
+
+  const efficient = (info: EncodingInfo, contentType: string): Promise<boolean> =>
+    Promise.race([
+      info({ type: 'webrtc', video: { contentType, ...PROBE_FORMAT } }).then((answer) => answer.supported && answer.powerEfficient),
+      delay(CODEC_PROBE_TIMEOUT_MS).then(() => false),
+    ]).catch(() => false);
+
   return {
     prime: () => {
-      if (ready !== null) return void ready.prime();
-      loading ??= load().then(
-        (module) => void (ready = module.pageVideoCodecProbe).prime(),
-        () => void (loading = null),
-      );
+      if (started) return;
+      started = true;
+      const info = deps.encodingInfo();
+      if (info === null) {
+        result = new Set();
+        return;
+      }
+      void Promise.all(PROBED_VIDEO_CODECS.map(async (probed) => ((await efficient(info, probed.contentType)) ? [probed.family] : []))).then((found) => {
+        result = new Set(found.flat());
+      });
     },
-    current: () => ready?.current() ?? null,
+    current: () => result,
   };
 }
 
+function browserEncodingInfo(): EncodingInfo | null {
+  if (typeof navigator !== 'object' || typeof navigator.mediaCapabilities?.encodingInfo !== 'function') return null;
+  const capabilities = navigator.mediaCapabilities;
+  return (query) => capabilities.encodingInfo(query);
+}
+
 /** La sonde de CETTE page. */
-export const videoCodecProbe: VideoCodecProbe = lazyVideoCodecProbe(() => import('./call-codec-probe-engine'));
+export const videoCodecProbe: VideoCodecProbe = createVideoCodecProbe({ encodingInfo: browserEncodingInfo });

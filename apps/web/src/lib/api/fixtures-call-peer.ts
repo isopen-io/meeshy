@@ -68,14 +68,9 @@ export type FixtureCallPeerProbe = {
 
 export type FixtureCallPeer = {
   readonly initiated: (callId: string) => void;
-  /**
-   * TOUT ce que le client envoie, accusé demandé ou non (#24774). La passerelle
-   * relaie `call:signal` dans les deux cas (`CallEventsHandler`) ; une seconde
-   * porte réservée aux envois accusés a déjà jeté l'offre SDP de l'appelant le
-   * jour où #24461 l'y a fait passer, et plus aucun gate d'appel ne se
-   * connectait. Il n'y a donc qu'UNE porte, et le transport n'en choisit pas.
-   */
   readonly emitted: (event: string, payload: unknown) => void;
+  /** Un contrôle demandé avec accusé : la passerelle diffuse l'invitation à tout l'appel (#8433). */
+  readonly controlled: (event: string, payload: unknown) => void;
   readonly probe: FixtureCallPeerProbe;
 };
 
@@ -187,9 +182,10 @@ export function createFixtureCallPeer(deps: FixtureCallPeerDeps): FixtureCallPee
       if (TOGGLES.has(event) && isRecord(payload) && typeof payload.enabled === 'boolean') toggles.push({ event, enabled: payload.enabled });
       if (REPORTS.has(event)) reports.push({ event, payload });
       if (TRANSCRIPTS.has(event)) transcripts.push({ event, payload });
+    },
+    controlled: (event, payload) => {
       if (!CONTROLS.has(event)) return;
       controls.push({ event, payload });
-      /* Un contrôle : la passerelle diffuse l'invitation à tout l'appel (#8433). */
       if (event !== CLIENT_EVENTS.CALL_INVITE_PARTICIPANT || callId === null || !isRecord(payload) || typeof payload.userId !== 'string') return;
       deps.fire(SERVER_EVENTS.CALL_PARTICIPANT_INVITED, { callId, invitedBy: viewerId, invitee: { userId: payload.userId } });
     },
