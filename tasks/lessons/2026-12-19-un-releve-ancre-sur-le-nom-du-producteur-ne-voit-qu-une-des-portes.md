@@ -66,3 +66,26 @@ existe pour poser aux autres.
 
 > **Écrire une règle ne l'applique pas au lot qui l'écrit.** La relire contre
 > son propre diff est une étape, pas une évidence.
+
+### Corollaire payé dans le même lot : une mutation qui n'a pas été appliquée rend le même vert qu'une garde qui ne tombe pas
+
+En ouvrant le suivi #24801, il fallait prouver que le cliquet reste VERT quand on
+injecte la fuite chez l'APPELANT d'une garde partagée — la limite écrite de ce
+cliquet. La première tentative a copié la chaîne à muter de travers : le `sed`
+n'a rien remplacé, et la suite a rendu **✓ vert**.
+
+C'est-à-dire exactement ce que la mutation RÉUSSIE devait rendre. Le verdict
+attendu et le verdict d'une mesure qui n'a pas eu lieu étaient le même caractère.
+
+> **Vérifier que le fichier a CHANGÉ fait partie de la mesure, pas de
+> l'hygiène.** C'est la forme #21126 — *une suite sautée est verte* — appliquée
+> non au lancement d'une suite mais à l'ARMEMENT de ce qu'elle doit voir : quand
+> le résultat attendu est un vert, rien dans la sortie ne distingue la preuve de
+> l'absence de preuve. La seule parade est de faire ÉCHOUER bruyamment
+> l'application de la mutation (ici un `assert` sur le compte d'occurrences), et
+> de lire cet échec avant de lire le verdict.
+
+Le cas est plus discret que celui d'une mutation attendue ROUGE, où un vert
+inattendu alerte de lui-même. Devant une mutation dont le verdict attendu est le
+vert, l'ordre de lecture s'inverse : d'abord « ai-je muté ? », ensuite « qu'a
+rendu la suite ? ».
