@@ -99,10 +99,10 @@ export function sharedLocationRequestDepsOf(params: { readonly prisma: PrismaCli
 
 type RefreshParams = { readonly prisma: PrismaClient; readonly io: SharedLocationIo | undefined; readonly report: (error: unknown) => void };
 
-/** L'oubli (#24979) : le cache partagé du processus, l'horloge et la porte d'émission. */
+/** L'oubli (#24979) : le magasin STRICT du partage (ensembles atomiques, aucun repli mémoire), l'horloge et la porte d'émission. */
 export function sharedLocationForgetDepsOf(params: RefreshParams): SharedLocationForgetDeps {
   return {
-    store: { get: (key) => getCacheStore().get(key), set: (key, value, ttlSeconds) => getCacheStore().set(key, value, ttlSeconds) },
+    store: lazyCache,
     io: params.io,
     now: () => Date.now(),
     report: params.report,
@@ -185,7 +185,7 @@ export async function exportSharedLocationEndsOf(userId: string, report: (error:
  * lèvent jamais après l'écriture du compte (`setLocationGhost`).
  */
 export async function setLocationGhostAfter(params: RefreshParams, userId: string, ghost: boolean): Promise<LocationGhostState> {
-  // #24979 — à l'entrée, chaque ami oublie ce qu'il connaissait de la position ; la sortie ne le rend pas.
+  // #24979 — à l'entrée, chaque ami qui détient une trace l'oublie ; la sortie ne la rend pas.
   const forgotten = async (emitterId: string): Promise<void> =>
     forgetSharedLocationFor(sharedLocationForgetDepsOf(params), { emitterId, readerIds: await amisAcceptes(params.prisma, emitterId) });
   const state = await setLocationGhost({ db: params.prisma, relay: sharedLocationRelayDepsOf(params), report: params.report, forgotten }, userId, ghost);

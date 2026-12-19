@@ -198,7 +198,7 @@ export function registerRelationLocations(fastify: FastifyInstance): void {
           ended: () => sharedLocationEndedFor(relay, readerId),
           bloodEnabled: relativesMapAdmitsBlood(readerId, request.headers),
           known: () => knownPositionsServedTo(locationKnownReadDepsOf({ prisma: fastify.prisma }), readerId),
-          forgotten: () => sharedLocationForgottenFor(sharedLocationForgetDepsOf({ prisma: fastify.prisma, io: undefined, report: () => undefined }), readerId),
+          forgotten: () => sharedLocationForgottenFor(sharedLocationForgetDepsOf({ prisma: fastify.prisma, io: undefined, report: (error) => logError(fastify.log, 'Shared location forgotten:', error) }), readerId),
         },
         { bbox, include: parseSharedLocationIncludes(query?.include) },
       );

@@ -10,6 +10,9 @@
 import { describe, it, expect, jest } from '@jest/globals';
 import Fastify from 'fastify';
 
+const ordre: string[] = [];
+const mockForget = jest.fn<(params: unknown, pair: { actorId: string; otherId: string }) => Promise<void>>(async () => { ordre.push('oubli'); });
+const mockRefresh = jest.fn<(params: unknown, pair: { userA: string; userB: string }) => Promise<void>>(async () => { ordre.push('ressert'); });
 const mockCutLiveLocations = jest.fn<(params: { blockerId: string; blockedId: string }) => Promise<void>>(async () => undefined);
 
 jest.mock('../../../../utils/logger-enhanced', () => ({
@@ -36,9 +39,9 @@ jest.mock('../../../../services/battery/batteryDeps', () => ({
 }));
 jest.mock('../../../../services/sharedLocation/sharedLocationDeps', () => ({
   ...(jest.requireActual('../../../../services/sharedLocation/sharedLocationDeps') as object),
-  forgetSharedLocationBefore: async () => undefined,
+  forgetSharedLocationBefore: (params: unknown, pair: { actorId: string; otherId: string }) => mockForget(params, pair),
   captureSharedLocationBefore: async () => new Map(),
-  refreshSharedLocationAfter: async () => undefined,
+  refreshSharedLocationAfter: (params: unknown, pair: { userA: string; userB: string }) => mockRefresh(params, pair),
 }));
 jest.mock('../../../../services/together/togetherDeps', () => ({ rejudgeTogetherAfter: async () => undefined }));
 jest.mock('../../../../services/relations/autoAcquaintance', () => ({ cancelAutoAcquaintanceOnBlock: () => undefined }));
@@ -122,5 +125,26 @@ describe('#16794 — bloquer coupe la position en direct entre les deux', () => 
     await app.close();
 
     expect(mockCutLiveLocations).not.toHaveBeenCalled();
+  });
+
+  it("#24979 — bloquer fait d'abord oublier à chacun la position connue de l'autre, puis ressert la paire", async () => {
+    mockForget.mockClear();
+    ordre.length = 0;
+    const app = await monter();
+    await app.inject({ method: 'PUT', url: `/api/v1/directory/blocks/${CIBLE}` });
+    await new Promise((resolve) => setImmediate(resolve));
+    await app.close();
+
+    expect(mockForget).toHaveBeenCalledWith(expect.anything(), { actorId: MOI, otherId: CIBLE });
+    expect(ordre).toEqual(['oubli', 'ressert']);
+  });
+
+  it('#24979 — débloquer ne fait rien oublier', async () => {
+    mockForget.mockClear();
+    const app = await monter([CIBLE]);
+    await app.inject({ method: 'DELETE', url: `/api/v1/directory/blocks/${CIBLE}` });
+    await app.close();
+
+    expect(mockForget).not.toHaveBeenCalled();
   });
 });

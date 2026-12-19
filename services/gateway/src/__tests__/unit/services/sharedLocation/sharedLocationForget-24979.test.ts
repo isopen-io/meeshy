@@ -2,57 +2,82 @@ import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import {
   forgetSharedLocationBetween,
   forgetSharedLocationFor,
+  noteSharedLocationHeld,
   sharedLocationForgottenFor,
   type SharedLocationForgetDeps,
 } from '../../../../services/sharedLocation/sharedLocationForget';
+import { sharedLocationKvEnMemoire } from '../../../helpers/shared-location-kv';
 
 const AMI = '64a000000000000000000001';
 const PROCHE = '64a000000000000000000002';
+const TIERS = '64a000000000000000000003';
 const EMETTEUR = '64a000000000000000000009';
 const T0 = Date.parse('2026-12-19T10:00:00.000Z');
 const DAY = 24 * 60 * 60 * 1000;
+const AT0 = '2026-12-19T10:00:00.000Z';
 
 type Emitted = { readonly room: string; readonly event: string; readonly data: unknown };
 
-function makeWorld(options: { readonly failingStore?: boolean } = {}) {
+function makeWorld() {
   let clock = T0;
-  const kv = new Map<string, string>();
+  const kv = sharedLocationKvEnMemoire();
   const emitted: Emitted[] = [];
   const ttls: number[] = [];
   const reported: unknown[] = [];
-  const deps: SharedLocationForgetDeps = {
-    store: {
-      get: async (key) => {
-        if (options.failingStore) throw new Error('redis down');
-        return kv.get(key) ?? null;
-      },
-      set: async (key, value, ttl) => {
-        if (options.failingStore) throw new Error('redis down');
-        ttls.push(ttl);
-        kv.set(key, value);
-      },
+  const store = {
+    ...kv,
+    markSeen: async (key: string, members: readonly string[], ttl: number) => {
+      if (key.startsWith('shared-location-forgotten:')) ttls.push(ttl);
+      await kv.markSeen(key, members, ttl);
     },
+  };
+  const deps: SharedLocationForgetDeps = {
+    store,
     io: { to: (room: string) => ({ emit: (event: string, data: unknown) => emitted.push({ room, event, data }) }) } as never,
     now: () => clock,
     report: (error) => reported.push(error),
   };
-  return { deps, emitted, ttls, reported, advance: (ms: number) => (clock += ms) };
+  const held = (emitterId: string, ...readers: string[]) => noteSharedLocationHeld(store, emitterId, readers);
+  return { kv, deps, emitted, ttls, reported, held, advance: (ms: number) => (clock += ms) };
 }
+
+const forgottenSet = (world: ReturnType<typeof makeWorld>, readerId: string) => world.kv.sets.get(`shared-location-forgotten:{${readerId}}`);
 
 describe("l'oubli d'une position connue (#24979)", () => {
   it("sans `live`, rien ne part vers la room de qui subit le geste : l'oubli se lit au rattrapage", async () => {
     const world = makeWorld();
+    await world.held(EMETTEUR, AMI, PROCHE);
     await forgetSharedLocationFor(world.deps, { emitterId: EMETTEUR, readerIds: [AMI, PROCHE] });
     expect(world.emitted).toEqual([]);
-    expect(await sharedLocationForgottenFor(world.deps, PROCHE)).toEqual([{ userId: EMETTEUR, at: '2026-12-19T10:00:00.000Z' }]);
+    expect(await sharedLocationForgottenFor(world.deps, PROCHE)).toEqual([{ userId: EMETTEUR, at: AT0 }]);
   });
 
-  it('avec `live`, le lecteur reçoit `location:share-forgotten` avec qui et quand, rien de plus', async () => {
+  it("seul celui qui DÉTIENT une trace l'oublie : un ami à qui rien n'a été servi n'apprend rien (#13937)", async () => {
+    const world = makeWorld();
+    await world.held(EMETTEUR, AMI);
+    await forgetSharedLocationFor(world.deps, { emitterId: EMETTEUR, readerIds: [AMI, TIERS] });
+    expect(await sharedLocationForgottenFor(world.deps, AMI)).toEqual([{ userId: EMETTEUR, at: AT0 }]);
+    expect(await sharedLocationForgottenFor(world.deps, TIERS)).toEqual([]);
+  });
+
+  it("un fantôme répété ne se relit pas : l'oubli retire le lecteur des détenteurs jusqu'au prochain partage servi", async () => {
+    const world = makeWorld();
+    await world.held(EMETTEUR, AMI);
+    await forgetSharedLocationFor(world.deps, { emitterId: EMETTEUR, readerIds: [AMI] });
+    world.advance(DAY);
+    await forgetSharedLocationFor(world.deps, { emitterId: EMETTEUR, readerIds: [AMI] });
+    expect(await sharedLocationForgottenFor(world.deps, AMI)).toEqual([{ userId: EMETTEUR, at: AT0 }]);
+    await world.held(EMETTEUR, AMI);
+    await forgetSharedLocationFor(world.deps, { emitterId: EMETTEUR, readerIds: [AMI] });
+    expect(await sharedLocationForgottenFor(world.deps, AMI)).toEqual([{ userId: EMETTEUR, at: '2026-12-20T10:00:00.000Z' }]);
+  });
+
+  it('avec `live`, le lecteur reçoit `location:share-forgotten` avec qui et quand, rien de plus, même sans trace', async () => {
     const world = makeWorld();
     await forgetSharedLocationFor(world.deps, { emitterId: EMETTEUR, readerIds: [AMI, PROCHE], live: true });
     expect(world.emitted).toEqual([
-      { room: `user:${AMI}`, event: SERVER_EVENTS.SHARED_LOCATION_FORGOTTEN, data: { userId: EMETTEUR, at: '2026-12-19T10:00:00.000Z' } },
-      { room: `user:${PROCHE}`, event: SERVER_EVENTS.SHARED_LOCATION_FORGOTTEN, data: { userId: EMETTEUR, at: '2026-12-19T10:00:00.000Z' } },
+      { room: `user:${AMI}`, event: SERVER_EVENTS.SHARED_LOCATION_FORGOTTEN, data: { userId: EMETTEUR, at: AT0 } },
+      { room: `user:${PROCHE}`, event: SERVER_EVENTS.SHARED_LOCATION_FORGOTTEN, data: { userId: EMETTEUR, at: AT0 } },
     ]);
   });
 
@@ -64,45 +89,84 @@ describe("l'oubli d'une position connue (#24979)", () => {
 
   it("l'oubli se range chez le lecteur sept jours, pour l'appareil hors ligne au moment du geste", async () => {
     const world = makeWorld();
+    await world.held(EMETTEUR, AMI);
     await forgetSharedLocationFor(world.deps, { emitterId: EMETTEUR, readerIds: [AMI] });
     expect(world.ttls).toEqual([7 * 24 * 60 * 60]);
+    expect(forgottenSet(world, AMI)?.size).toBe(1);
     world.advance(6 * DAY);
-    expect(await sharedLocationForgottenFor(world.deps, AMI)).toEqual([{ userId: EMETTEUR, at: '2026-12-19T10:00:00.000Z' }]);
+    expect(await sharedLocationForgottenFor(world.deps, AMI)).toEqual([{ userId: EMETTEUR, at: AT0 }]);
     expect(await sharedLocationForgottenFor(world.deps, PROCHE)).toEqual([]);
   });
 
-  it("au-delà de sept jours l'oubli ne se sert plus : la trace qu'il visait est déjà partie de l'appareil", async () => {
+  it("au-delà de sept jours l'oubli ne se sert plus, et sort de l'ensemble", async () => {
     const world = makeWorld();
+    await world.held(EMETTEUR, AMI);
     await forgetSharedLocationFor(world.deps, { emitterId: EMETTEUR, readerIds: [AMI] });
     world.advance(7 * DAY);
     expect(await sharedLocationForgottenFor(world.deps, AMI)).toEqual([]);
+    expect(forgottenSet(world, AMI)).toBeUndefined();
   });
 
   it('un second oubli du même émetteur remplace la date, et les autres émetteurs restent', async () => {
     const world = makeWorld();
+    await world.held(EMETTEUR, AMI);
+    await world.held(PROCHE, AMI);
     await forgetSharedLocationFor(world.deps, { emitterId: EMETTEUR, readerIds: [AMI] });
     world.advance(DAY);
     await forgetSharedLocationFor(world.deps, { emitterId: PROCHE, readerIds: [AMI] });
     world.advance(DAY);
+    await world.held(EMETTEUR, AMI);
     await forgetSharedLocationFor(world.deps, { emitterId: EMETTEUR, readerIds: [AMI] });
     expect(await sharedLocationForgottenFor(world.deps, AMI)).toEqual([
       { userId: PROCHE, at: '2026-12-20T10:00:00.000Z' },
       { userId: EMETTEUR, at: '2026-12-21T10:00:00.000Z' },
     ]);
+    expect(forgottenSet(world, AMI)?.size).toBe(2);
   });
 
-  it("le blocage et la baisse : chacun des deux oublie l'autre, et seul l'auteur l'apprend en direct (RG-07)", async () => {
+  it("deux oublis SIMULTANÉS pour un même lecteur se gardent tous deux : aucune écriture ne remplace l'autre", async () => {
+    const world = makeWorld();
+    await world.held(EMETTEUR, AMI);
+    await world.held(PROCHE, AMI);
+    await Promise.all([
+      forgetSharedLocationFor(world.deps, { emitterId: EMETTEUR, readerIds: [AMI] }),
+      forgetSharedLocationFor(world.deps, { emitterId: PROCHE, readerIds: [AMI] }),
+    ]);
+    expect(await sharedLocationForgottenFor(world.deps, AMI)).toEqual([
+      { userId: PROCHE, at: AT0 },
+      { userId: EMETTEUR, at: AT0 },
+    ]);
+  });
+
+  it("le blocage et la baisse : l'auteur oublie l'autre en direct ; l'autre n'oublie l'auteur que s'il en détenait une trace (RG-07)", async () => {
     const world = makeWorld();
     await forgetSharedLocationBetween(world.deps, { actorId: AMI, otherId: PROCHE });
     expect(world.emitted.map((e) => [e.room, (e.data as { userId: string }).userId])).toEqual([[`user:${AMI}`, PROCHE]]);
-    expect(await sharedLocationForgottenFor(world.deps, AMI)).toEqual([{ userId: PROCHE, at: '2026-12-19T10:00:00.000Z' }]);
-    expect(await sharedLocationForgottenFor(world.deps, PROCHE)).toEqual([{ userId: AMI, at: '2026-12-19T10:00:00.000Z' }]);
+    expect(await sharedLocationForgottenFor(world.deps, AMI)).toEqual([{ userId: PROCHE, at: AT0 }]);
+    expect(await sharedLocationForgottenFor(world.deps, PROCHE)).toEqual([]);
+    await world.held(AMI, PROCHE);
+    await forgetSharedLocationBetween(world.deps, { actorId: AMI, otherId: PROCHE });
+    expect(await sharedLocationForgottenFor(world.deps, PROCHE)).toEqual([{ userId: AMI, at: AT0 }]);
   });
 
-  it("une panne du rangement est rapportée et n'empêche pas l'envoi direct", async () => {
-    const world = makeWorld({ failingStore: true });
+  it("une panne du magasin est rapportée, n'empêche pas l'envoi direct, et ne se replie dans aucune mémoire", async () => {
+    const world = makeWorld();
+    world.kv.panne(true);
     await expect(forgetSharedLocationFor(world.deps, { emitterId: EMETTEUR, readerIds: [AMI], live: true })).resolves.toBeUndefined();
     expect(world.emitted).toHaveLength(1);
     expect(world.reported).toHaveLength(1);
+    await expect(forgetSharedLocationFor(world.deps, { emitterId: EMETTEUR, readerIds: [AMI] })).resolves.toBeUndefined();
+    expect(world.reported).toHaveLength(2);
+    await expect(sharedLocationForgottenFor(world.deps, AMI)).rejects.toThrow();
+  });
+
+  it("un membre illisible est rapporté et sort de l'ensemble, les autres restent servis", async () => {
+    const world = makeWorld();
+    await world.held(EMETTEUR, AMI);
+    await forgetSharedLocationFor(world.deps, { emitterId: EMETTEUR, readerIds: [AMI] });
+    await world.kv.markSeen(`shared-location-forgotten:{${AMI}}`, ['pas du json'], 60);
+    expect(await sharedLocationForgottenFor(world.deps, AMI)).toEqual([{ userId: EMETTEUR, at: AT0 }]);
+    expect(world.reported).toHaveLength(1);
+    expect(forgottenSet(world, AMI)?.has('pas du json')).toBe(false);
   });
 });

@@ -21,6 +21,7 @@ import {
   type SharedLocationRelayDeps,
 } from '../../../../services/sharedLocation/sharedLocationRelay';
 import { setLocationGhost, type LocationGhostDb } from '../../../../services/sharedLocation/locationGhost';
+import { forgetSharedLocationFor, sharedLocationForgottenFor } from '../../../../services/sharedLocation/sharedLocationForget';
 import { AMI, demarrer, EMETTEUR, monde, PARIS, PLUS_LOIN, PROCHE, SANG } from '../../../helpers/shared-location-relay-world';
 
 const MINUTE = 60_000;
@@ -163,6 +164,17 @@ describe("l'entrée en fantôme fait oublier sa position à ceux qui la connaiss
     await r.regler(true);
     await r.regler(false);
     expect(r.oublis).toEqual([EMETTEUR]);
+  });
+
+  it("un partage servi note ses lecteurs comme détenteurs : l'oubli atteint ceux qu'il a servis, et eux seuls", async () => {
+    const m = monde();
+    await demarrer(m, [{ userId: AMI, precision: 'exact' }]);
+    await stopSharedLocation(m.deps, EMETTEUR);
+    const oubli = { store: m.deps.cache, io: m.deps.io, now: m.deps.now, report: () => undefined };
+    await forgetSharedLocationFor(oubli, { emitterId: EMETTEUR, readerIds: [AMI, PROCHE, SANG] });
+    expect((await sharedLocationForgottenFor(oubli, AMI)).map((o) => o.userId)).toEqual([EMETTEUR]);
+    expect(await sharedLocationForgottenFor(oubli, PROCHE)).toEqual([]);
+    expect(await sharedLocationForgottenFor(oubli, SANG)).toEqual([]);
   });
 
   it("un oubli qui lève est rapporté et n'empêche pas l'entrée", async () => {
