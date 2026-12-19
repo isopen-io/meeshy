@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+
 import { describe, expect, test } from 'bun:test';
 
 import { CLIENT_EVENTS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events/event-names';
@@ -318,5 +320,46 @@ describe('createFixturesSocketClient (#5793) — le bouchon de fixtures', () => 
       if (original === undefined) Reflect.deleteProperty(globalThis, 'RTCPeerConnection');
       else Object.defineProperty(globalThis, 'RTCPeerConnection', original);
     }
+  });
+});
+
+/**
+ * **LES DEUX ENVOIS LIVRENT PAR LA MÊME PORTE** (#24790) — `emit` et
+ * `emitWithAck` sont deux façons de DEMANDER une réponse, jamais deux façons de
+ * livrer. Quand elles divergeaient, l'offre SDP de l'appelant — passée
+ * `emitWithAck` par #24461, pour borner son attente à 3 s — tombait dans une
+ * porte qui ne reconnaissait que trois événements de contrôle, et plus aucun
+ * appel ne se connectait dans les gardes navigateur (#24463).
+ *
+ * C'est une propriété de STRUCTURE, et aucun témoin de charge ne peut la rendre :
+ * un bouchon à deux portes passe les deux, et la divergence ne se voit que le
+ * jour où un événement change de porte. Elle se lit donc à la SOURCE, comme le
+ * cliquet des vues froides de l'écran d'appel (`call-screen-cold-views.test.ts`)
+ * lit les imports statiques.
+ *
+ * Leçon : `tasks/lessons/un-accuse-est-la-reponse-du-transport-pas-une-autre-facon-d-envoyer.md`.
+ */
+describe('le bouchon livre par UNE porte, accusé ou non (#24790)', () => {
+  const SOURCE = readFileSync(new URL('./fixtures-realtime.ts', import.meta.url), 'utf8');
+
+  /** Les méthodes du pair que le bouchon appelle, dans l'ordre du fichier. */
+  const portesAppelees = (): readonly string[] => [...SOURCE.matchAll(/armed\.(\w+)\(/g)].map((m) => m[1] ?? '');
+
+  test('le bouchon n’appelle que `emitted` pour livrer, et `initiated` pour nommer l’appel', () => {
+    expect([...new Set(portesAppelees())].sort()).toEqual(['emitted', 'initiated']);
+  });
+
+  test('aucune porte réservée aux envois ACCUSÉS ne subsiste', () => {
+    expect(SOURCE).not.toContain('armed.controlled(');
+    /* Et aucune branche ne trie les événements avant de livrer : c'est cette forme-là
+       — `event === CLIENT_EVENTS.X ? telle porte : telle autre` — qui a produit #24463. */
+    expect(/armed\.emitted\([^)]*\)[\s\S]{0,80}?else[\s\S]{0,40}?armed\./.test(SOURCE)).toBe(false);
+  });
+
+  test('les DEUX envois citent la même porte — la preuve se lit dans le fichier', () => {
+    const emit = SOURCE.slice(SOURCE.indexOf('emit: (event, payload)'), SOURCE.indexOf('emitWithAck:'));
+    const avecAccuse = SOURCE.slice(SOURCE.indexOf('emitWithAck: (event, payload)'));
+    expect(emit).toContain('armed.emitted(event, payload)');
+    expect(avecAccuse).toContain('armed.emitted(event, payload)');
   });
 });

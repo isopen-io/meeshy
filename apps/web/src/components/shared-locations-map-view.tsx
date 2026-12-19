@@ -16,6 +16,7 @@ import type { MapStyle } from '@/lib/map/unified-map-rules';
 import { groupPins, type PinGroup } from '@/lib/map/unified-map-grouping';
 import { lastKnownStamp, spokenPin } from '@/lib/map/unified-map-pins';
 import { appQueryClient } from '@/lib/api/query-client';
+import { arrivalWords, shownArrival } from '@/lib/shared-locations/arrival';
 import { pinLifeLabel, usePinLife } from '@/lib/shared-locations/pin-life';
 import { whereStampText } from '@/lib/shared-locations/where-stamp';
 import { usePhoneUnreachableLasting } from '@/lib/phone-reachability/use-phone-reachability';
@@ -279,7 +280,11 @@ function Pin({
   const blur = Math.round(metersToPixels(location.radiusMeters, location.latitude, view.zoom) * 2);
   const stamp = lastKnownStamp({ offline, updatedAt: location.updatedAt, now });
   const stampText = stamp === null ? null : whereStampText(language, stamp, now);
-  const label = spokenPin({ label: pinLifeLabel(text, life), lastKnown: offline ? translateCircles(language, 'map.pin.lastKnown') : null, stamp: stampText });
+  /* Hors ligne, la position n'est plus que la dernière connue : son heure d'arrivée ne se dit plus. */
+  const arriving = offline ? null : shownArrival({ arrival: location.arrival, updatedAt: location.updatedAt, now });
+  const arrival = arriving === null ? null : arrivalWords(language, arriving);
+  const caption = stampText ?? arrival?.caption ?? null;
+  const label = spokenPin({ label: pinLifeLabel(arrival === null ? text : `${text} · ${arrival.text}`, life), lastKnown: offline ? translateCircles(language, 'map.pin.lastKnown') : null, stamp: stampText });
   return (
     <>
       {blur >= MIN_VISIBLE_BLUR ? (
@@ -324,7 +329,7 @@ function Pin({
         <MeeshyMapPin
           label={label}
           isStale={offline}
-          {...(stampText === null ? {} : { caption: stampText })}
+          {...(caption === null ? {} : { caption })}
           {...(talks
             ? { hint: translateCircles(language, mode === 'voice-message' ? 'talkie.send.leaveVoice.a11y' : 'talkie.send.hold.a11y', { name: person.name ?? translateCircles(language, 'positions.someone') }) }
             : {})}

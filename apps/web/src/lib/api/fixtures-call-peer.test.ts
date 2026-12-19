@@ -156,7 +156,7 @@ describe('le pair des gates, et les contrôles d’un appel (#8433, #8438, #8439
   test('une invitation accusée est diffusée à tout l’appel, sous la forme que décode le moteur', () => {
     const h = peer();
     h.created.initiated('call-1');
-    h.created.controlled(CLIENT_EVENTS.CALL_INVITE_PARTICIPANT, { callId: 'call-1', userId: 'u-bruno' });
+    h.created.emitted(CLIENT_EVENTS.CALL_INVITE_PARTICIPANT, { callId: 'call-1', userId: 'u-bruno' });
     const [event, payload] = h.fired.at(-1) ?? [];
     expect(event).toBe(SERVER_EVENTS.CALL_PARTICIPANT_INVITED);
     expect(decodeParticipantInvited(payload)).toMatchObject({ callId: 'call-1', invitee: { userId: 'u-bruno' } });
@@ -181,5 +181,57 @@ describe('le pair des gates, et les contrôles d’un appel (#8433, #8438, #8439
     const [event, payload] = h.fired.at(-1) ?? [];
     expect(event).toBe(SERVER_EVENTS.CALL_PARTICIPANT_JOINED);
     expect(decodeParticipantJoined(payload)).toMatchObject({ callId: 'call-1', person: { userId: 'u-lina', name: 'Lina' }, video: false });
+  });
+});
+
+/**
+ * **UNE SEULE PORTE VERS LE PAIR** (#24790) — `emitted()` reçoit TOUT ce que le
+ * client envoie, accusé demandé ou non. La passerelle relaie de la même façon
+ * dans les deux cas (`CallEventsHandler`) : l'accusé est la RÉPONSE du
+ * transport, pas une autre façon d'envoyer.
+ *
+ * Une seconde porte (`controlled()`), réservée aux envois accusés et ne
+ * reconnaissant que trois événements de contrôle, a jeté l'offre SDP de
+ * l'appelant le jour où #24461 l'y a fait passer : l'appel sonnait sans fin et
+ * les quatre tranches de gardes navigateur d'appel rougissaient (#24463). La
+ * nommer événement par événement refermait ce trou-là en laissant le piège armé
+ * pour le prochain verbe de transport qui change.
+ *
+ * Le témoin ne nomme donc AUCUN événement comme spécial : il passe une charge de
+ * CHAQUE famille par l'unique porte et vérifie que le pair l'a vue. Un
+ * événement rendu muet se verrait ici, quel que soit le chemin qui l'a porté.
+ */
+describe('le pair des gates reçoit tout ce que le client envoie, par UNE porte (#24790)', () => {
+  const FAMILLES: ReadonlyArray<readonly [string, string, unknown, (p: ReturnType<typeof peer>) => number]> = [
+    ['un basculement de média', CLIENT_EVENTS.CALL_TOGGLE_VIDEO, { callId: 'call-1', enabled: true }, (h) => h.created.probe.toggles.length],
+    ['un rapport de qualité', CLIENT_EVENTS.CALL_QUALITY_REPORT, { callId: 'call-1', level: 'good' }, (h) => h.created.probe.reports.length],
+    ['un relevé analytique', CLIENT_EVENTS.CALL_ANALYTICS, { callId: 'call-1' }, (h) => h.created.probe.reports.length],
+    ['un segment de transcription', CLIENT_EVENTS.CALL_TRANSCRIPTION_ACTIVE, { callId: 'call-1', active: true }, (h) => h.created.probe.transcripts.length],
+    ['une invitation', CLIENT_EVENTS.CALL_INVITE_PARTICIPANT, { callId: 'call-1', userId: 'u-bruno' }, (h) => h.created.probe.controls.length],
+    ['une coupure de pair', CLIENT_EVENTS.CALL_MUTE_PARTICIPANT, { callId: 'call-1', userId: 'u-bruno' }, (h) => h.created.probe.controls.length],
+    ['une réaction', CLIENT_EVENTS.CALL_REACTION, { callId: 'call-1', emoji: '🎉' }, (h) => h.created.probe.controls.length],
+  ];
+
+  for (const [quoi, event, payload, vu] of FAMILLES) {
+    test(`${quoi} passe par \`emitted\` — la porte unique`, () => {
+      const h = peer();
+      h.created.initiated('call-1');
+      expect(vu(h)).toBe(0);
+
+      h.created.emitted(event, payload);
+
+      expect(vu(h)).toBe(1);
+    });
+  }
+
+  /**
+   * LA PORTE EST UNIQUE, et c'est une propriété de SURFACE, pas de comportement :
+   * aucun témoin de charge ne peut dire qu'une SECONDE porte a été rouverte, car
+   * un bouchon qui en a deux passe les deux. D'où cette lecture du contrat.
+   */
+  test('le contrat du pair ne déclare AUCUNE seconde porte', () => {
+    const h = peer();
+    const portes = Object.keys(h.created).filter((cle) => cle !== 'probe');
+    expect(portes.sort()).toEqual(['emitted', 'initiated']);
   });
 });
