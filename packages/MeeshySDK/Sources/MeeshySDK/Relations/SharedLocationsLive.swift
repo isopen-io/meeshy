@@ -13,9 +13,12 @@ public struct SharedLocationEntry: Equatable, Sendable {
     public let circle: RelationLevel?
     /// Le mouvement servi avec la position (#19887) ; `nil` : non servi.
     public let motion: SharedLocationMotion?
+    /// L'arrivée servie avec la position (#24806) ; `nil` : non servie, ou effacée par un envoi qui ne la porte plus.
+    public let arrival: SharedLocationArrival?
 
     public init(latitude: Double, longitude: Double, precision: SharedLocationPrecision, radiusMeters: Double,
-                updatedAt: Date, deadline: Date, circle: RelationLevel? = nil, motion: SharedLocationMotion? = nil) {
+                updatedAt: Date, deadline: Date, circle: RelationLevel? = nil, motion: SharedLocationMotion? = nil,
+                arrival: SharedLocationArrival? = nil) {
         self.latitude = latitude
         self.longitude = longitude
         self.precision = precision
@@ -24,6 +27,7 @@ public struct SharedLocationEntry: Equatable, Sendable {
         self.deadline = deadline
         self.circle = circle
         self.motion = motion
+        self.arrival = arrival
     }
 }
 
@@ -131,7 +135,8 @@ public final class SharedLocationsLive: ObservableObject {
             updatedAt: changed.updatedAt,
             deadline: deadline,
             circle: changed.circle,
-            motion: changed.motion
+            motion: changed.motion,
+            arrival: changed.arrival
         )
         if ghosts[changed.userId] != nil { ghosts.removeValue(forKey: changed.userId) }
         scheduleExpiry()

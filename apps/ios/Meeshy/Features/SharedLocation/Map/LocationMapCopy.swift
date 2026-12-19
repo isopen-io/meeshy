@@ -82,12 +82,35 @@ enum LocationMapCopy {
 
     /// La durée restante, brève, en fin de rangée : « 42 min », « 7 h 05 ».
     static func remainingShort(_ window: SharedLocationWindow) -> String {
-        let minutes = window.remainingMinutes
+        minutesShort(window.remainingMinutes)
+    }
+
+    /// Une durée brève : « 12 min », « 1 h 05 ».
+    static func minutesShort(_ minutes: Int) -> String {
         guard minutes >= 60 else {
             return String(format: String(localized: "locationMap.remainingShort.minutes", defaultValue: "%lld min", bundle: .main), minutes)
         }
         return String(format: String(localized: "locationMap.remainingShort.hours", defaultValue: "%1$lld h %2$02lld", bundle: .main),
                       minutes / 60, minutes % 60)
+    }
+
+    /// Dans combien de temps un proche arrive (#24806, iso web #24711) : « Arrive dans 12 min · 2,4 km » ; l'heure
+    /// passée se dit « Arrive · 30 m », jamais un temps négatif.
+    static func arrival(_ arrival: SharedLocationShownArrival, locale: Locale) -> String {
+        let span = distance(Double(arrival.meters), locale: locale)
+        guard arrival.minutes > 0 else {
+            return String(format: String(localized: "locationMap.arrival.now", defaultValue: "Arrive · %@", bundle: .main), span)
+        }
+        return String(format: String(localized: "locationMap.arrival.in", defaultValue: "Arrive dans %1$@ · %2$@", bundle: .main),
+                      minutesShort(arrival.minutes), span)
+    }
+
+    /// La pastille courte de la fiche : « 12 min », ou « Arrive ».
+    static func arrivalShort(_ arrival: SharedLocationShownArrival) -> String {
+        guard arrival.minutes > 0 else {
+            return String(localized: "locationMap.arrival.nowShort", defaultValue: "Arrive", bundle: .main)
+        }
+        return minutesShort(arrival.minutes)
     }
 
     static func sharedFor(_ window: SharedLocationWindow) -> String {
