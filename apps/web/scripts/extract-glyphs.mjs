@@ -103,6 +103,10 @@ const OVERRIDES = {
    * retirer », le CONTOUR (`star`) dit « ajouter ».
    */
   'star-fill': join(CORE, 'fill/star-fill.svg'),
+  /** `smiley-fill`, `thumbs-up-fill`, `thumbs-down-fill` (#24746) — les réactions d'un commentaire que le lecteur a POSÉES se peignent pleines, comme le cœur : le plein dit l'état que `aria-pressed` annonce. */
+  'smiley-fill': join(CORE, 'fill/smiley-fill.svg'),
+  'thumbs-up-fill': join(CORE, 'fill/thumbs-up-fill.svg'),
+  'thumbs-down-fill': join(CORE, 'fill/thumbs-down-fill.svg'),
   /** `record-fill` (#24130) — « L'enregistrement de l'appel a commencé » dans le journal : le disque PLEIN, quand le contour (`record`) dit l'enregistrement d'ÉCRAN d'un participant. */
   'record-fill': join(CORE, 'fill/record-fill.svg'),
 };
@@ -630,6 +634,24 @@ emit({
   output: join(HERE, '../src/components/glyphs-feed.ts'),
   constant: 'FEED_GLYPHS',
   role: "LE JEU D'ECRAN du fil des publications (#5893) : les cinq statistiques de la carte de post, charge avec la route /feed, jamais dans le socle.",
+});
+
+/**
+ * LE JEU D'ECRAN DES REACTIONS D'UN COMMENTAIRE (#24746, directive porteur du
+ * 2026-12-19 : « des glyphes au lieu d'emojis ») — les quatre reactions de la
+ * rangee, chacune en contour (a poser) et en plein (posee), miroir des SF
+ * Symbols de `CommentReactionBar` (iOS) : `heart` pour ❤️, `smiley` pour 🤣,
+ * `thumbs-up` pour 👍, `thumbs-down` pour 👎. La valeur qui VOYAGE reste
+ * l'emoji (`reactionSummary`, `currentUserReactions`) : seul le dessin change.
+ * Charge avec la rangee de commentaire, jamais dans le socle.
+ */
+const COMMENT_REACTIONS = ['heart', 'heart-fill', 'smiley', 'smiley-fill', 'thumbs-up', 'thumbs-up-fill', 'thumbs-down', 'thumbs-down-fill'];
+
+emit({
+  ids: COMMENT_REACTIONS,
+  output: join(HERE, '../src/components/glyphs-comment-reactions.ts'),
+  constant: 'COMMENT_REACTION_GLYPHS',
+  role: "LE JEU D'ECRAN des reactions d'un commentaire (#24746) : quatre glyphes, contour et plein, charge avec la rangee de commentaire, jamais dans le socle.",
 });
 
 /**
