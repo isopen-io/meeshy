@@ -53,14 +53,19 @@ final class FocalThreadTighteningTests: XCTestCase {
 
     // MARK: - Point 3 : la baguette n'offre que ce que le menu du message offre
 
-    func test_entries_everythingOffered_returnsImagerReplyForwardInOrder() {
+    func test_entries_everythingOffered_returnsImagerThenForward_neverReply() {
         let entries = FocalAuthorWand.entries(from: primaires(imager: true, reply: true, forward: true))
-        XCTAssertEqual(entries.map(\.id), ["imagine", "reply", "forward"])
+        XCTAssertEqual(entries.map(\.id), ["imagine", "forward"], "Répondre a quitté la ligne de l'auteur")
     }
 
     func test_entries_messageThatDoesNotImage_offersNeitherImagerNorComposer() {
         let entries = FocalAuthorWand.entries(from: primaires(imager: false, reply: true, forward: true))
-        XCTAssertEqual(entries.map(\.id), ["reply", "forward"])
+        XCTAssertEqual(entries.map(\.id), ["forward"])
+    }
+
+    func test_entries_forwardRefusedByTheLaw_leavesOnlyTheWand() {
+        let entries = FocalAuthorWand.entries(from: primaires(imager: true, reply: true, forward: false))
+        XCTAssertEqual(entries.map(\.id), ["imagine"], "une fonction fermée est absente")
     }
 
     func test_entries_nothingOffered_returnsEmpty() {
@@ -76,12 +81,12 @@ final class FocalThreadTighteningTests: XCTestCase {
             repondre: { calls.append("reply:\($0)") }, transferer: { calls.append("forward:\($0)") }, plus: { _ in }
         )
         FocalAuthorWand.entries(from: actions).forEach { $0.perform() }
-        XCTAssertEqual(calls, ["imager:m1", "reply:m1", "forward:m1"])
+        XCTAssertEqual(calls, ["imager:m1", "forward:m1"])
     }
 
     /// #24827 : la baguette lance « Picture it » d'un toucher. #24913 : Répondre
-    /// et Transférer se posent à sa droite, icône puis légende, séparés d'un point
-    /// central ; leur appui long ouvre le menu du BLOC, jamais celui du message.
+    /// se pose à sa droite, icône puis légende ; son appui long ouvre le menu du
+    /// BLOC, jamais celui du message (#24927).
     func test_wand_eachEntryIsAOneTapGlyph_thatClaimsTheLongPress() throws {
         let wand = try normalized("Meeshy/Features/Focal/Row/FocalAuthorWand.swift")
         XCTAssertFalse(wand.contains("showsMenuAsPrimaryAction"), "plus de menu : la baguette lance Picture it")
@@ -89,7 +94,8 @@ final class FocalThreadTighteningTests: XCTestCase {
         XCTAssertTrue(wand.contains("Button(action: action.perform)"), "un toucher, une action")
         XCTAssertTrue(wand.contains("FocalBlockVerbButton(verb: entry.verb, action: entry.action"),
                       "Répondre et Transférer à droite de la baguette, avec leur légende")
-        XCTAssertTrue(wand.contains("if index > 0 { separator"), "un point central entre Répondre et Transférer")
+        XCTAssertTrue(wand.contains("if index > 0 { separator"), "le point central se pose entre deux verbes, jamais devant le premier")
+        XCTAssertFalse(wand.contains("\"reply\"") && wand.contains("offeredIds"), "Répondre n'est pas offert par la ligne de l'auteur")
         XCTAssertTrue(wand.contains("MessageAvatarPressClaim(hasMenu: true, claimant: .wand)"),
                       "l'appui long sur un glyphe n'ouvre pas le menu du message")
         XCTAssertFalse(wand.contains("HapticFeedback"), "aucune haptique au simple toucher")
@@ -98,13 +104,13 @@ final class FocalThreadTighteningTests: XCTestCase {
     func test_wand_splitsTheWandGlyphFromTheLabelledVerbs() {
         let entries = FocalAuthorWand.entries(from: primaires(imager: true, reply: true, forward: true))
         XCTAssertEqual(FocalAuthorWand.glyphs(of: entries).map(\.id), ["imagine"])
-        XCTAssertEqual(FocalAuthorWand.verbs(of: entries).map(\.verb), [.reply, .forward], "Répondre, puis Transférer")
+        XCTAssertEqual(FocalAuthorWand.verbs(of: entries).map(\.verb), [.forward], "Transférer seul")
     }
 
     func test_wand_drawsTheWandForPictureIt_andTheVerbSymbolsForTheOthers() {
         let entries = FocalAuthorWand.entries(from: primaires(imager: true, reply: true, forward: true))
         XCTAssertEqual(entries.map(FocalAuthorWand.symbol(of:)),
-                       [ComposerWandMenu.wandSymbol, "arrowshape.turn.up.left", "arrowshape.turn.up.right"])
+                       [ComposerWandMenu.wandSymbol, "arrowshape.turn.up.right"])
     }
 
     // MARK: - La baguette paraît au défilement
@@ -125,15 +131,15 @@ final class FocalThreadTighteningTests: XCTestCase {
 
     // MARK: - Chaque entrée appelle le MÊME chemin que le menu du message
 
-    func test_entries_fromTheThreadCallbacks_callCreateImagineSwipeReplyAndSwipeForward() {
+    func test_entries_fromTheThreadCallbacks_callCreateImagineAndSwipeForward() {
         var calls: [String] = []
         let callbacks = recordingCallbacks(offer: MessageRowOffer(canReply: true, canForward: true)) { calls.append($0) }
         let message = Message(id: "m1", conversationId: "c", senderId: "u-awa", content: "Bonjour",
                               createdAt: Date(), senderName: "Awa", senderUsername: "awa")
         let entries = FocalAuthorWand.entries(for: message, callbacks: callbacks)
-        XCTAssertEqual(entries.map(\.id), ["imagine", "reply", "forward"])
+        XCTAssertEqual(entries.map(\.id), ["imagine", "forward"])
         entries.forEach { $0.perform() }
-        XCTAssertEqual(calls, ["create.imagine:m1", "swipeReply:m1", "swipeForward:m1"])
+        XCTAssertEqual(calls, ["create.imagine:m1", "swipeForward:m1"])
     }
 
     func test_entries_offerRefusesReplyAndForward_offersNeither() {
