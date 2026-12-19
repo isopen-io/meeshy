@@ -3,6 +3,7 @@ import { CLIENT_EVENTS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-even
 
 import { DIRECT, flush, harness, ME, PEER, stream, track, type FakeLink } from '@/test-support/call-engine-harness';
 
+import { createCallPreviewConsentStore } from './call-preview-consent';
 import { CALL_SERVER_EVENTS } from './call-socket-bridge';
 import { resetCallTransportForTests } from './call-transport';
 
@@ -263,4 +264,69 @@ describe('le micro de l’appelant pendant la sonnerie', () => {
 test('le pont du socket remet les deux événements d’aperçu au moteur', () => {
   expect(CALL_SERVER_EVENTS).toContain(SERVER_EVENTS.CALL_PREVIEW_REQUESTED);
   expect(CALL_SERVER_EVENTS).toContain(SERVER_EVENTS.CALL_PREVIEW_SIGNAL);
+});
+
+describe('l’aperçu consenti : ce que l’appelant laisse voir et entendre avant le décroché (#8796)', () => {
+  const requested = { callId: 'call-1', userId: PEER };
+  const start = async (h: ReturnType<typeof harness>, media: 'audio' | 'video' = 'video') => {
+    await h.engine.start({ ...DIRECT, media, peerKey: PEER });
+    h.engine.handle(SERVER_EVENTS.CALL_PREVIEW_REQUESTED, requested);
+    await flush();
+    return h.links[0] as FakeLink;
+  };
+
+  test('premier appel : aucune piste audio dans l’aperçu, la caméra y est', async () => {
+    const h = harness();
+    const link = await start(h);
+    expect(link.deps.localStream.getAudioTracks()).toEqual([]);
+    expect(link.deps.localStream.getVideoTracks()).toHaveLength(1);
+    expect(h.call()?.previewConsent).toEqual({ sendsAudio: false, sendsVideo: true });
+  });
+
+  test('le micro de l’appel reste ouvert : l’aperçu muet ne coupe rien', async () => {
+    const h = harness();
+    await start(h);
+    expect(h.call()?.micMuted).toBe(false);
+    expect((h.call()?.localStream?.getAudioTracks() ?? []).map((t) => t.enabled)).toEqual([true]);
+    h.engine.handle(SERVER_EVENTS.CALL_PARTICIPANT_JOINED, PEER_JOINED);
+    const real = h.links[1] as FakeLink;
+    expect(real.deps.localStream.getAudioTracks()).toHaveLength(1);
+  });
+
+  test('activer le micro de l’aperçu attache la piste audio au lien et retient le choix', async () => {
+    const h = harness();
+    const link = await start(h);
+    h.engine.setPreviewAudio(true);
+    expect(link.sent).toHaveLength(1);
+    expect((link.sent[0] as { kind: string }).kind).toBe('audio');
+    expect(h.call()?.previewConsent?.sendsAudio).toBe(true);
+    h.engine.setPreviewAudio(false);
+    expect(link.sent[1]).toBeNull();
+  });
+
+  test('couper la caméra de l’aperçu retire la piste vidéo du lien', async () => {
+    const h = harness();
+    const link = await start(h);
+    h.engine.setPreviewVideo(false);
+    expect(link.sent).toEqual([null]);
+    await h.engine.toggleCamera();
+    await h.engine.toggleCamera();
+    expect(link.sent.every((sent) => sent === null)).toBe(true);
+  });
+
+  test('le choix est relu au second appel, et un autre compte retrouve le défaut', async () => {
+    const consents = createCallPreviewConsentStore(null);
+    const first = harness({ previewConsents: consents });
+    await start(first);
+    first.engine.setPreviewAudio(true);
+    first.engine.setPreviewVideo(false);
+    const second = harness({ previewConsents: consents });
+    const link = await start(second);
+    expect(second.call()?.previewConsent).toEqual({ sendsAudio: true, sendsVideo: false });
+    expect(link.deps.localStream.getAudioTracks()).toHaveLength(1);
+    expect(link.deps.localStream.getVideoTracks()).toEqual([]);
+    const other = harness({ previewConsents: consents, viewer: 'u-other' });
+    await start(other);
+    expect(other.call()?.previewConsent).toEqual({ sendsAudio: false, sendsVideo: true });
+  });
 });

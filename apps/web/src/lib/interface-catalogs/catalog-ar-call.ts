@@ -80,6 +80,9 @@ const arCall = {
   'call.preview.soundOff': 'كتم الصوت',
   'call.preview.seenBy': 'يراك {name} قبل الرد',
   'call.preview.heardBy': 'يمكن لـ{name} سماعك قبل الرد',
+  'call.preview.heardAndSeenBy': 'يسمعك {name} ويراك قبل الرد',
+  'call.preview.mic.a11y': 'الميكروفون قبل الرد',
+  'call.preview.camera.a11y': 'الكاميرا قبل الرد',
 } as const;
 
 export default arCall;

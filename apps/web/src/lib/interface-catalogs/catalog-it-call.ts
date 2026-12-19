@@ -80,6 +80,9 @@ const itCall = {
   'call.preview.soundOff': 'Disattiva l’audio',
   'call.preview.seenBy': '{name} ti vede prima di rispondere',
   'call.preview.heardBy': '{name} può sentirti prima di rispondere',
+  'call.preview.heardAndSeenBy': '{name} ti sente e ti vede prima di rispondere',
+  'call.preview.mic.a11y': 'Microfono prima di rispondere',
+  'call.preview.camera.a11y': 'Fotocamera prima di rispondere',
 } as const;
 
 export default itCall;

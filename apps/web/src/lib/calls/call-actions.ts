@@ -63,6 +63,9 @@ export const callActions = {
   decline: (): void => run((engine) => engine.decline()),
   /** Entendre l'appelant avant de décrocher fait taire la sonnerie (#8627). */
   hearPreview: (): void => run((engine) => engine.hearPreview()),
+  /** L'appelant décide si l'appelé l'entend / le voit avant de décrocher (#8796). */
+  setPreviewAudio: (sends: boolean): void => run((engine) => engine.setPreviewAudio(sends)),
+  setPreviewVideo: (sends: boolean): void => run((engine) => engine.setPreviewVideo(sends)),
   hangup: (): void => run((engine) => engine.hangup()),
   toggleMic: (): void => run((engine) => engine.toggleMic()),
   toggleCamera: (): void => run((engine) => engine.toggleCamera()),

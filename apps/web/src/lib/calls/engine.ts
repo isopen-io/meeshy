@@ -53,6 +53,7 @@ import { createEngineRing } from './engine-ring';
 import { armOutgoingRing, outgoingAnswered } from './engine-outgoing-ring';
 import { createEngineVideo } from './engine-video';
 import { videoCodecProbe } from './call-codec-probe';
+import { callPreviewConsents, type CallPreviewConsentStore } from './call-preview-consent';
 import { createEnginePreview } from './engine-preview';
 import { loadDefaultEngineDeps } from './engine-defaults';
 import { baseCall, emptySession } from './engine-session';
@@ -123,6 +124,8 @@ export type CallEngineDeps = {
   readonly mediaGranted?: (video: boolean) => Promise<boolean>;
   /** La sonnerie rejoint la salle et garde l'offre (#24457) ; `false` rend le chemin d'avant (tout au décroché). */
   readonly ringWarmup?: boolean;
+  /** Ce que l'appelant laisse voir et entendre avant le décroché (#8796) ; le navigateur par défaut, un témoin y met la mémoire. */
+  readonly previewConsents?: CallPreviewConsentStore;
   readonly acquireCamera: (facing: Facing) => Promise<MediaStreamTrack>;
   /** Une caméra EXIGÉE par son identifiant (#9094, `acquireChosenInput`). */
   readonly acquireCameraDevice: (deviceId: string) => Promise<MediaStreamTrack>;
@@ -188,6 +191,9 @@ export type CallEngine = {
   readonly skipRating: () => void;
   /** L'appelé active le son de l'aperçu (#8627) : la sonnerie se tait. */
   readonly hearPreview: () => void;
+  /** L'appelant choisit, pour CE correspondant, d'être entendu / vu avant le décroché (#8796). */
+  readonly setPreviewAudio: (sends: boolean) => void;
+  readonly setPreviewVideo: (sends: boolean) => void;
   /** Faire sonner un ami dans l'appel en cours (#8433). */
   readonly invite: (person: DecodedPerson) => Promise<void>;
   /** Couper le micro d'un participant, quand on modère l'appel (#8438). */
@@ -467,7 +473,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     return link;
   };
 
-  const preview = createEnginePreview({ read, update, emit, viewerId: deps.viewerId, createLink: deps.createLink, createStream: deps.createStream, localStream: () => localStream, iceServers: () => session.iceServers, silenceRing: deps.tones.stop });
+  const preview = createEnginePreview({ read, update, emit, viewerId: deps.viewerId, createLink: deps.createLink, createStream: deps.createStream, localStream: () => localStream, iceServers: () => session.iceServers, silenceRing: deps.tones.stop, consents: deps.previewConsents ?? callPreviewConsents });
 
   const leaveServer = (event: string = CLIENT_EVENTS.CALL_END): void => {
     if (joinFlights.abandon(event)) return;
@@ -599,6 +605,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     session.retry = callRequest;
     session.telemetry = createTelemetry(deps.now());
     write(baseCall(callRequest, 'outgoing', { kind: 'outgoing' }));
+    preview.begin();
     const [stream, liveId] = await Promise.all([acquire(callRequest.media === 'video', 'user'), deps.fetchActiveCallId(callRequest.conversationId).catch(() => null)]);
     if (stream !== null && token !== generation) releaseStale(stream);
     if (stream === null || token !== generation) return;
@@ -977,6 +984,8 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     },
     ...feedbackActions({ store, emit }),
     hearPreview: preview.hear,
+    setPreviewAudio: preview.setAudio,
+    setPreviewVideo: preview.setVideo,
     invite: extras.invite,
     muteParticipant: extras.muteParticipant,
     react: extras.react,

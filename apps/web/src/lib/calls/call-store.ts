@@ -113,6 +113,8 @@ export type ActiveCall = {
   readonly preview: MediaStream | null;
   /** Appelant (#8480) : l'appelé me voit et m'entend pendant que ça sonne. */
   readonly previewed: boolean;
+  /** Appelant (#8796) : ce que l'appelé voit et entend avant de décrocher, retenu pour CE correspondant. Absent : pas encore lu. */
+  readonly previewConsent?: { readonly sendsAudio: boolean; readonly sendsVideo: boolean } | null;
 };
 
 export type WaitingCall = {

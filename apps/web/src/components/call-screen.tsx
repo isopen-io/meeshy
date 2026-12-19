@@ -15,7 +15,9 @@ import { CallStage, callGridView, duoCornerView, screenZoomSurfaceView, selfPrev
 import { GlyphSvg } from '@/components/glyph';
 import { CALL_SCREEN_GLYPHS } from '@/components/glyphs-call-screen';
 import { CALL_VIEW_GLYPHS } from '@/components/glyphs-call-view';
+import { CallPreviewConsentToggles } from '@/components/call-preview-consent';
 import { callActions } from '@/lib/calls/call-actions';
+import { PREVIEW_EXPOSURE_KEY, previewExposure } from '@/lib/calls/call-preview-exposure';
 import type { EffectsCategory } from '@/lib/calls/call-effects-mode-rule';
 import { once, preloadedView } from '@/lib/calls/preloaded-view';
 import { callControlSet, cameraSwitchOf, isVideoScene, tapStowsChrome, type CameraSwitch } from '@/lib/calls/call-controls';
@@ -531,6 +533,7 @@ export function CallScreen({ call, motion, canShare = browserCanShare(), initial
   const clock = statusKey === null ? <CallClock call={call} active={joined} /> : endedClock;
   /* P17.2, P17.13 : un appel VIDÉO qui sonne se lit dans l'ordre de la planche — la puce de verre « Appel vidéo entrant » (caméra), le nom, puis la puce « Activer le son » quand l'appelant s'écoute. */
   const videoRinging = phase === 'incoming' && call.media === 'video';
+  const exposure = previewExposure(call);
   const status = (
     <span role="status" aria-live="polite">
       {statusKey === null ? null : t(statusKey)}
@@ -558,11 +561,12 @@ export function CallScreen({ call, motion, canShare = browserCanShare(), initial
         {call.title}
       </h2>
       {phase === 'incoming' ? <CallIncomingNote call={call} language={language} /> : null}
-      {phase === 'outgoing' && call.previewed ? (
+      {phase === 'outgoing' && exposure !== 'nothing' ? (
         <p className={STAGE_CHIP} data-call-previewed="">
-          {translate(language, call.media === 'video' ? 'call.preview.seenBy' : 'call.preview.heardBy', { name: call.title })}
+          {translate(language, PREVIEW_EXPOSURE_KEY[exposure], { name: call.title })}
         </p>
       ) : null}
+      {phase === 'outgoing' && !call.isGroup ? <CallPreviewConsentToggles call={call} language={language} /> : null}
       {videoRinging ? null : (
         <p className={compactStage ? 'text-mini tabular-nums' : 'text-body'} style={{ color: INK_2 }} data-call-status="" data-call-stage-label="">
           {status}
