@@ -1,9 +1,9 @@
-# Un script de cliquet qui sort 0 **en annonçant une baisse** est jugé ROUGE par son témoin
+## Un script de cliquet qui sort 0 **en annonçant une baisse** est jugé ROUGE par son témoin
 
 *2026-12-19, lot #24933 (cycle 314) — `dev` rendue rouge par une fusion
 automatique, sur un gain non verrouillé.*
 
-## Le fait
+**Le fait**
 
 `apps/ios/scripts/check_house_rules.sh` mesure 42 cliquets de texte. Le lot a
 retiré `SettingsActionQueue`, donc son `.sink { … Task { … } }` : le total
@@ -23,7 +23,7 @@ FAIL: test_house_rules.CommittedBaseline.test_every_rule_is_green_and_goes_red_w
 AssertionError: 0 != 1
 ```
 
-## La règle
+**La règle**
 
 > **Le script qui MESURE et le témoin qui JUGE ne rendent pas le même verdict sur
 > la même mesure.** Lire le code de sortie du script ne suffit pas quand un
@@ -44,7 +44,7 @@ cd apps/ios && bash scripts/check_house_rules.sh --write-baseline
 python3 -m unittest discover -s scripts -p 'test_house_rules.py'   # c'est LUI qui juge
 ```
 
-## Ce que ça a coûté, et pourquoi c'est plus qu'un oubli
+**Ce que ça a coûté, et pourquoi c'est plus qu'un oubli**
 
 La CI des PR de ce dépôt est gelée (`PR_CI_GEL`) : une PR vers `dev` fusionne
 automatiquement sur des checks `skipped`. Le verdict réel ne venait que de mon
@@ -56,7 +56,7 @@ trop tard pour l'arrêter. Le rouge a donc atterri sur `dev`.
 > n'est pas une PR à corriger : c'est une `dev` à réparer. D'où l'ordre : jouer
 > le TÉMOIN localement, pas seulement le script, **avant** de pousser.
 
-## La famille
+**La famille**
 
 C'est la cousine de #21126 (*une suite sautée est VERTE*) et de la leçon du
 relevé partiel : trois formes du même défaut — **une sortie bénigne qui
