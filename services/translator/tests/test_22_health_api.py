@@ -352,7 +352,7 @@ class TestCheckDatabaseHealth:
     @pytest.mark.asyncio
     async def test_database_health_check_exception(self, mock_database_service):
         """Test database health when health_check raises exception"""
-        from api.health import set_services, check_database_health
+        from api.health import set_services, check_database_health, DATABASE_HEALTH_CHECK_FAILED
 
         mock_database_service.health_check = AsyncMock(side_effect=Exception("Connection timeout"))
 
@@ -361,7 +361,8 @@ class TestCheckDatabaseHealth:
 
         assert result["connected"] is False
         assert result["status"] == "error"
-        assert "Connection timeout" in result["error"]
+        assert "Connection timeout" not in result["error"]
+        assert result["error"] == DATABASE_HEALTH_CHECK_FAILED
 
 
 # ============================================================================
@@ -450,7 +451,7 @@ class TestCheckZMQHealth:
     @pytest.mark.asyncio
     async def test_zmq_health_exception(self, mock_zmq_server):
         """Test ZMQ health when checking raises exception"""
-        from api.health import set_services, check_zmq_health
+        from api.health import set_services, check_zmq_health, ZMQ_HEALTH_CHECK_FAILED
 
         # Make is_running raise an exception
         type(mock_zmq_server).is_running = property(lambda self: (_ for _ in ()).throw(Exception("ZMQ error")))
@@ -460,7 +461,8 @@ class TestCheckZMQHealth:
 
         assert result["running"] is False
         assert result["status"] == "error"
-        assert "ZMQ error" in result["error"]
+        assert "ZMQ error" not in result["error"]
+        assert result["error"] == ZMQ_HEALTH_CHECK_FAILED
 
     @pytest.mark.asyncio
     async def test_zmq_default_port(self):
@@ -609,7 +611,7 @@ class TestCheckModelsHealth:
     @pytest.mark.asyncio
     async def test_models_full_exception(self):
         """Test models health when outer try block catches exception"""
-        from api.health import set_services, check_models_health
+        from api.health import set_services, check_models_health, MODELS_HEALTH_CHECK_FAILED
         from api import health
 
         # Create a service that will cause an exception in the outer try block
@@ -635,7 +637,8 @@ class TestCheckModelsHealth:
         assert result["loaded"] is False
         assert result["status"] == "error"
         assert "error" in result
-        assert "Fatal error" in result["error"]
+        assert "Fatal error" not in result["error"]
+        assert result["error"] == MODELS_HEALTH_CHECK_FAILED
 
     @pytest.mark.asyncio
     async def test_models_inner_exception_continues(self):
@@ -802,7 +805,7 @@ class TestComprehensiveHealthCheck:
     @pytest.mark.asyncio
     async def test_health_exception_returns_error_status(self):
         """Test health endpoint returns error status on major exception"""
-        from api.health import comprehensive_health_check
+        from api.health import comprehensive_health_check, HEALTH_CHECK_FAILED
 
         # Patch asyncio.gather to raise exception
         with patch('asyncio.gather', side_effect=Exception("Gather failed")):
@@ -810,7 +813,8 @@ class TestComprehensiveHealthCheck:
 
             assert result["status"] == "error"
             assert "error" in result
-            assert "Gather failed" in result["error"]
+            assert "Gather failed" not in result["error"]
+            assert result["error"] == HEALTH_CHECK_FAILED
 
     @pytest.mark.asyncio
     async def test_health_uptime_calculation(self, mock_database_service, mock_zmq_server, mock_translation_service):
@@ -918,7 +922,7 @@ class TestReadinessCheck:
     @pytest.mark.asyncio
     async def test_ready_exception_handling(self, mock_database_service, mock_zmq_server):
         """Test readiness handles exceptions properly"""
-        from api.health import set_services, readiness_check, check_database_health
+        from api.health import set_services, readiness_check, check_database_health, READINESS_CHECK_FAILED_DETAIL
         from api import health
 
         set_services(
@@ -932,7 +936,8 @@ class TestReadinessCheck:
                 await readiness_check()
 
             assert exc_info.value.status_code == 503
-            assert "Readiness check failed" in str(exc_info.value.detail)
+            assert exc_info.value.detail == READINESS_CHECK_FAILED_DETAIL
+            assert "Unexpected error" not in str(exc_info.value.detail)
 
     @pytest.mark.asyncio
     async def test_ready_db_error_returns_not_ready(self, mock_database_service, mock_zmq_server):
