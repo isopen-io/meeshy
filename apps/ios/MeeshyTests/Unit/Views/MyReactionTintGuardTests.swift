@@ -14,11 +14,13 @@ final class MyReactionTintGuardTests: XCTestCase {
 
     private static let views = "Meeshy/Features/Main/Views/"
 
-    /// Chaque surface qui dessine une réaction, et la tranche de source qui la
-    /// peint : de `from` jusqu'à `to`.
+    /// Chaque surface qui dessine une réaction « la mienne », et la tranche de
+    /// source qui la peint : de `from` jusqu'à `to`. Le fond des réactions des
+    /// AUTRES (`othersPillBackground`) reste hors tranche : son filet neutre lui
+    /// donne sa forme, il n'entoure jamais la mienne.
     private static let surfaces: [(file: String, from: String, to: String, mine: String)] = [
         (views + "Bubble/BubbleReactionsOverlay.swift",
-         "private func pill(reaction:", "nonisolated static func pillAccessibilityLabel", "includesMe"),
+         "private func pill(reaction:", "private static func othersPillBackground", "includesMe"),
         (views + "AttachmentReactionBadge.swift",
          "struct AttachmentReactionBadge: View", "\u{0}", "mine"),
         (views + "CommentRowParts.swift",
@@ -63,7 +65,7 @@ final class MyReactionTintGuardTests: XCTestCase {
 
     func test_myReaction_staysTintedWithTheConversationAccent() throws {
         let pill = try slice(try source(Self.views + "Bubble/BubbleReactionsOverlay.swift"),
-                             from: "private func pill(reaction:", to: "nonisolated static func pillAccessibilityLabel")
+                             from: "private func pill(reaction:", to: "private static func othersPillBackground")
         XCTAssertTrue(pill.contains("accent.opacity("), "ma réaction garde la teinte de l'accent de la conversation")
         let badge = try slice(try source(Self.views + "AttachmentReactionBadge.swift"),
                               from: "struct AttachmentReactionBadge: View", to: "\u{0}")

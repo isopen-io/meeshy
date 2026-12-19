@@ -117,7 +117,8 @@ enum CommentTextLaw {
 
 /// **The reactions of a comment** — four tight reactions (#24713), drawn as
 /// GLYPHS (#24746), one control for the post sheet, the post detail and the
-/// story viewer. A reaction of mine wears the accent and a FILLED glyph; one
+/// story viewer. A reaction of mine wears the accent and a FILLED glyph, with
+/// no ring around it (#24943); one
 /// nobody used stays discreet. The value that travels is still the emoji. The
 /// heart keeps the like's vocabulary: the ACTION is its name ("Like" /
 /// "Unlike"), the COUNT its value. A reaction locks while its tap is in flight,
@@ -197,7 +198,6 @@ private struct CommentReactionChip: View {
             .padding(.horizontal, MeeshySpacing.xs)
             .padding(.vertical, MeeshySpacing.xxs)
             .background(Capsule(style: .continuous).fill(accent.opacity(entry.isMine ? MeeshyOpacity.light : 0)))
-            .overlay(Capsule(style: .continuous).strokeBorder(accent.opacity(entry.isMine ? MeeshyOpacity.strong : 0), lineWidth: 1))
             .opacity(entry.isMine || entry.count > 0 || !CommentReactionGlyph.isDiscreet(entry.emoji) ? 1 : MeeshyOpacity.strong)
             .shadow(color: .black.opacity(look.shadowed ? MeeshyOpacity.medium : 0), radius: 2)
             .frame(minHeight: 44)
@@ -211,7 +211,7 @@ private struct CommentReactionChip: View {
             ? (entry.isMine
                 ? String(localized: "a11y.comment.unlike", defaultValue: "Je n'aime plus", bundle: .main)
                 : String(localized: "a11y.comment.like", defaultValue: "J'aime", bundle: .main))
-            : entry.emoji)
+            : BubbleReactionsOverlay.mineAccessibilityLabel(entry.emoji, isMine: entry.isMine))
         .accessibilityValue(LocalizedNumber.exact(entry.count))
         .accessibilityHint(isHeart ? String(localized: "a11y.comment.like.hint", defaultValue: "Aimer ce commentaire", bundle: .main) : "")
     }
