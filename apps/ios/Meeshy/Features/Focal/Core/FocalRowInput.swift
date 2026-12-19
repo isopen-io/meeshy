@@ -136,6 +136,21 @@ struct FocalRowInput: Equatable {
         )
     }
 
+    /// La personne dont l'avatar d'auteur porte la pastille de cercle (#24679) : un
+    /// membre d'une conversation à PLUSIEURS, jamais moi, jamais un visiteur sans
+    /// compte. Dans une directe, le cercle du pair se lit déjà dans la liste.
+    var senderCircleUserId: String? {
+        guard !isDirect, !content.isMe else { return nil }
+        return profileSheetUser.userId
+    }
+
+    /// Le diamètre de l'avatar d'auteur : dans une conversation à plusieurs, il
+    /// grandit jusqu'au seuil où la loi des badges PEINT la pastille de cercle,
+    /// dans la réserve fixe de l'en-tête — la rangée ne change pas de hauteur.
+    func authorAvatarDiameter(_ base: CGFloat) -> CGFloat {
+        isDirect ? base : max(base, CGFloat(AvatarAdornments.Law.circleMinAvatar))
+    }
+
     // MARK: - Contexte visuel (primitifs uniquement — règle « leaf views »)
 
     let accentHex: String
@@ -546,6 +561,12 @@ struct FocalRowActions {
     var wandActions: [MessageEditMenuAction] = []
     var onViewStory: ((String) -> Void)?
     var onCallBack: ((String) -> Void)?
+
+    /// Ouvrir les stories de CET auteur, depuis son avatar (#24679) ; `nil` sans stories servies.
+    func viewStory(of senderId: String) -> (() -> Void)? {
+        guard let onViewStory else { return nil }
+        return { onViewStory(senderId) }
+    }
     var onLongPressCallDetail: ((String) -> Void)?
     /// File de lecture continue : `ConversationViewModel.audioQueueTail(after:)`
     /// verbatim — la même que le chemin bulle, jamais redéfinie. Sans elle,
