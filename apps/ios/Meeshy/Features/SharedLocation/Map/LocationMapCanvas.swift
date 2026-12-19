@@ -30,21 +30,35 @@ nonisolated enum LocationMapFocusMotion: Equatable, Sendable {
     }
 }
 
-/// Le fond de la carte : le plan, ou le plan sur l'image satellite.
-enum LocationMapStyle: Equatable {
-    case standard, hybrid
-
-    var toggled: LocationMapStyle { self == .standard ? .hybrid : .standard }
+/// LE FOND, le même pour toutes les cartes (#24908) : plan, satellite, relief. MapKit n'a pas de fond « terrain » : le
+/// relief est le plan à élévation réaliste, en tons sourds pour que le modelé et les teintes de densité ressortent.
+extension UnifiedMapStyle {
+    var mapConfiguration: MKMapConfiguration {
+        switch self {
+        case .standard:
+            let plan = MKStandardMapConfiguration(elevationStyle: .flat)
+            plan.pointOfInterestFilter = .excludingAll
+            return plan
+        case .satellite:
+            let satellite = MKHybridMapConfiguration(elevationStyle: .flat)
+            satellite.pointOfInterestFilter = .excludingAll
+            return satellite
+        case .relief:
+            let relief = MKStandardMapConfiguration(elevationStyle: .realistic, emphasisStyle: .muted)
+            relief.pointOfInterestFilter = .excludingAll
+            return relief
+        }
+    }
 }
 
-/// LE FOND DE LA CARTE (#18872) : un `MKMapView` NU — ni épingle, ni cercle, ni tracé. Il ne fait que montrer le monde
+/// LA BASE DE TOUTES LES CARTES (#18872, #24833) : un `MKMapView` NU — ni épingle, ni cercle, ni tracé. Il ne fait que montrer le monde
 /// et dire, à chaque image d'un glissé, ce qu'il montre (`LocationMapViewport`) : les épingles (K36), les tracés (K54)
 /// et l'avatar qui voyage (K29) se posent au-dessus, en SwiftUI, là où la projection les met. Jamais d'inclinaison :
 /// la projection reste celle de Mercator, à plat. La rotation n'est permise qu'à l'hôte qui porte la boussole
 /// (`allowsRotation`, #19622) : la projection porte alors le cap, et `northToken` remet le nord en haut.
 struct LocationMapCanvas: UIViewRepresentable {
     let focus: LocationMapFocus?
-    var style: LocationMapStyle = .standard
+    var style: UnifiedMapStyle = .standard
     var allowsRotation = false
     var northToken = 0
     var animatesNorth = true
@@ -54,7 +68,8 @@ struct LocationMapCanvas: UIViewRepresentable {
     func makeUIView(context: Context) -> MKMapView {
         let map = MKMapView()
         map.delegate = context.coordinator
-        map.pointOfInterestFilter = .excludingAll
+        map.preferredConfiguration = style.mapConfiguration
+        context.coordinator.appliedStyle = style
         map.showsCompass = false
         map.isRotateEnabled = allowsRotation
         map.isPitchEnabled = false
@@ -66,8 +81,10 @@ struct LocationMapCanvas: UIViewRepresentable {
     func updateUIView(_ map: MKMapView, context: Context) {
         context.coordinator.onViewport = onViewport
         context.coordinator.onRegionSettled = onRegionSettled
-        let type: MKMapType = style == .hybrid ? .hybrid : .standard
-        if map.mapType != type { map.mapType = type }
+        if context.coordinator.appliedStyle != style {
+            context.coordinator.appliedStyle = style
+            map.preferredConfiguration = style.mapConfiguration
+        }
         if map.isRotateEnabled != allowsRotation { map.isRotateEnabled = allowsRotation }
         context.coordinator.apply(focus, to: map)
         context.coordinator.applyNorth(northToken, animated: animatesNorth, to: map)
@@ -81,6 +98,7 @@ struct LocationMapCanvas: UIViewRepresentable {
         nonisolated deinit {}
         var onViewport: (LocationMapViewport) -> Void
         var onRegionSettled: ((LocationMapViewport) -> Void)?
+        var appliedStyle: UnifiedMapStyle?
         private var appliedToken: Int?
         private var appliedNorthToken = 0
 

@@ -343,10 +343,8 @@ struct LocationPickerView: View {
                 isShowingSettings = true
             }
 
-            controlButton(
-                icon: "location.fill",
-                label: String(localized: "location.recenter", defaultValue: "Recentrer sur ma position", bundle: .main)
-            ) {
+            LocationMapControls(locate: LocationMapLocateState.make(isRefused: viewModel.isLocationRefused,
+                                                                    viewport: nil, me: nil)) {
                 viewModel.centerOnUser()
                 if let loc = viewModel.userLocation {
                     mapTarget = MapTarget(center: loc, latitudinalMeters: 500, longitudinalMeters: 500)
