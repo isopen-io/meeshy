@@ -37,6 +37,9 @@ const salon = (id: string, overrides: Partial<Conversation> = {}): Conversation 
     ...overrides,
   }) as unknown as Conversation;
 
+const without = (conversation: Conversation, ...keys: readonly (keyof Conversation)[]): Conversation =>
+  Object.fromEntries(Object.entries(conversation).filter(([key]) => !keys.includes(key as keyof Conversation))) as unknown as Conversation;
+
 const updated = (overrides: Partial<CommunityUpdatedEventData> = {}): CommunityUpdatedEventData => ({
   communityId: CLUB,
   identifier: 'mshy_club',
@@ -110,7 +113,7 @@ describe('une communauté qui se ferme ferme la portée @ de ses salons ouverts 
   test("les salons d'une autre communauté, et les conversations hors communauté, ne bougent pas", () => {
     const client = new QueryClient();
     const elsewhere = salon('salon-2', { communityId: OTHER });
-    const direct = salon('dm-1', { type: 'direct', communityId: undefined, openCommunity: undefined });
+    const direct = without(salon('dm-1', { type: 'direct' }), 'communityId', 'openCommunity');
     client.setQueryData(conversationQueryKey('salon-2'), elsewhere);
     client.setQueryData(conversationQueryKey('dm-1'), direct);
 
@@ -143,7 +146,7 @@ describe('une communauté qui se ferme ferme la portée @ de ses salons ouverts 
 
   test("une fiche qui ne dit pas l'ouverture (serveur antérieur) reste sans l'ouverture", () => {
     const client = new QueryClient();
-    const silent = salon('salon-1', { openCommunity: undefined });
+    const silent = without(salon('salon-1'), 'openCommunity');
     client.setQueryData(conversationQueryKey('salon-1'), silent);
 
     applyCommunityUpdatedEvent(client, updated({ isPrivate: true }));
