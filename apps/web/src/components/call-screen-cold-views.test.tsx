@@ -128,7 +128,7 @@ const COLD_VIEWS = [
 ] as const;
 
 /** Les cibles des `import()` écrits dans les fichiers donnés — ceux de `call_overlay` (atteints par l'écran, hors du socle de `main.tsx`) : chacune y laisse sa liste de préchargement. */
-const dynamicSpecifiers = (source: string): readonly string[] => [...stripComments(source).matchAll(/import\(\s*'([^']+)'\s*\)/g)].map((match) => match[1] ?? '');
+const dynamicSpecifiers = (source: string): readonly string[] => [...stripComments(source).matchAll(/import\(\s*(['"`])([^'"`]+)\1\s*\)/g)].map((match) => match[2] ?? '');
 
 function dynamicTargets(files: readonly string[]): readonly string[] {
   return files.flatMap((file) =>
