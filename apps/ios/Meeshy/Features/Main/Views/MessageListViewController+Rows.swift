@@ -192,6 +192,8 @@ extension MessageListViewController {
         )
         let focalActions = focalRowActions(localId: localId, message: message, inputs: inputs, handlers: handlers, callbacks: callbacks)
             .withWand(of: message, callbacks: callbacks, offered: isFirstInGroup)
+            .withAuthorBlock(rowGroups.authorBlock(head: message, localId: localId, size: focalInput.authorBlockSize,
+                                                   callbacks: callbacks, offered: isFirstInGroup))
         return EquatableFocalRow(row: FocalRow(input: focalInput, actions: focalActions))
     }
 
@@ -263,6 +265,7 @@ extension MessageListViewController {
         // #10690 — la rangée d'un vocal garde son message : la projection du ViewModel le perd à l'accusé.
         input.audioHostMessage = message.attachments.contains { $0.type == .audio } ? message : nil
         input.carriesGroupLanguageFlags = inputs.carriesGroupLanguageFlags
+        input.authorBlockSize = isFirstInGroup ? rowGroups.blockSize(startingAt: localId) : 1
         input.senderUserId = message.senderUserId
         return input
     }
@@ -305,7 +308,7 @@ extension MessageListViewController {
         }
         focalActions.onSetActiveDisplayLanguageForGroup = { [weak self] msgId, code in
             guard let self else { return }
-            for memberId in self.messageIdsInGroup(endingAt: msgId) {
+            for memberId in self.rowGroups.messageIds(inGroupEndingAt: msgId) {
                 self.conversationViewModel?.setBubbleActiveDisplayLanguage(code, for: memberId)
             }
         }

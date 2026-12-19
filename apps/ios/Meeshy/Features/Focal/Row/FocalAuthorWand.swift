@@ -44,29 +44,42 @@ extension FocalRowActions {
         return actions
     }
 
+    /// Le bloc que coiffe la ligne de l'auteur (#24913) : `nil` hors tête de groupe.
+    func withAuthorBlock(_ block: FocalAuthorBlockOffer?) -> FocalRowActions {
+        var actions = self
+        actions.authorBlock = block
+        return actions
+    }
+
     /// La baguette d'une rangée : offerte à la tête d'un groupe seulement.
     func withWand(of message: MeeshyMessage, callbacks: MessageCellCallbacks, offered: Bool) -> FocalRowActions {
         withWand(offered ? FocalAuthorWand.entries(for: message, callbacks: callbacks) : [])
     }
 }
 
-/// « · », la baguette, puis Répondre et Transférer (#24827), qui paraissent
-/// PENDANT le défilement et s'effacent avec l'heure, les coches et l'icône
-/// « traduire » : la même fenêtre, `FocalRevealedDetail`, jamais une horloge à
-/// elle.
+/// « · », la baguette, puis « ↩ Répondre · ↪ Transférer » (#24827, #24913), qui
+/// paraissent PENDANT le défilement et s'effacent avec l'heure, les coches et
+/// l'icône « traduire » : la même fenêtre, `FocalRevealedDetail`, jamais une
+/// horloge à elle.
 ///
-/// Chaque glyphe agit d'UN toucher : la baguette lance « Picture it » (l'entrée
-/// `imagine`), les deux flèches répondent et transfèrent. Plus de menu à ouvrir.
-/// Une entrée que la loi refuse n'a pas de glyphe.
+/// La baguette lance « Picture it » d'un toucher (l'entrée `imagine`).
+/// Répondre et Transférer portent leur légende APRÈS leur icône, séparés d'un
+/// point central, et visent le BLOC : l'en-tête au toucher, un de ses messages
+/// (ou tout le bloc, pour Transférer) à l'appui long (`FocalBlockVerbButton`).
+/// Une entrée que la loi refuse n'est pas rendue.
 ///
-/// Chaque cible fait 44 × 44 pt sans pousser l'en-tête au-delà de sa réserve de
-/// 34 pt : le surplus déborde dans les marges de la rangée. L'appui long y est
-/// RÉCLAMÉ, et le menu du message ne s'ouvre pas sous le doigt.
+/// Chaque cible fait 44 pt de haut sans pousser l'en-tête au-delà de sa réserve
+/// de 34 pt : le surplus déborde dans les marges de la rangée. L'appui long y est
+/// RÉCLAMÉ, et le menu du message ne s'ouvre pas sous le doigt. Un menu ouvert
+/// RETIENT la ligne (`isHeld`) : elle ne disparaît pas pendant qu'on choisit.
 struct FocalAuthorWandMenu: View {
     let actions: [MessageEditMenuAction]
+    let block: FocalAuthorBlockOffer?
     let accentColor: String
     let isDark: Bool
     let nameSize: CGFloat
+
+    @State private var isMenuOpen = false
 
     private var overflow: CGFloat {
         max(0, (FocalAuthorWand.hitSide - FocalMetrics.Focus.avatarSize) / 2)
@@ -77,26 +90,56 @@ struct FocalAuthorWandMenu: View {
     }
 
     var body: some View {
-        FocalRevealedDetail {
-            HStack(spacing: -FocalAuthorWand.glyphOverlap) {
-                Text(verbatim: "·")
-                    .font(MeeshyFont.relative(nameSize, weight: FocalMetrics.Name.weight))
-                    .foregroundStyle(separatorTint)
-                    .accessibilityHidden(true)
-                    .padding(.trailing, FocalAuthorWand.glyphOverlap)
-                ForEach(actions) { action in
+        FocalRevealedDetail(isHeld: isMenuOpen) {
+            HStack(spacing: 0) {
+                separator
+                ForEach(FocalAuthorWand.glyphs(of: actions)) { action in
                     FocalAuthorWandGlyph(action: action, accentColor: accentColor)
                         .padding(.vertical, -overflow)
+                        .padding(.horizontal, -FocalAuthorWand.glyphTrim)
+                }
+                ForEach(Array(FocalAuthorWand.verbs(of: actions).enumerated()), id: \.element.action.id) { index, entry in
+                    if index > 0 { separator.padding(.horizontal, MeeshySpacing.xxs) }
+                    FocalBlockVerbButton(verb: entry.verb, action: entry.action, accentColor: accentColor, offer: block) {
+                        isMenuOpen = $0
+                    }
+                    .padding(.vertical, -overflow)
+                    .modifier(MessageAvatarPressClaim(hasMenu: true, claimant: .wand))
                 }
             }
         }
     }
+
+    private var separator: some View {
+        Text(verbatim: "·")
+            .font(MeeshyFont.relative(nameSize, weight: FocalMetrics.Name.weight))
+            .foregroundStyle(separatorTint)
+            .accessibilityHidden(true)
+    }
 }
 
 extension FocalAuthorWand {
-    /// Les cibles de 44 pt se chevauchent dans leur marge transparente : les
-    /// glyphes restent serrés, chaque toucher garde sa surface.
-    static let glyphOverlap: CGFloat = 18
+    /// La cible de 44 pt de la baguette déborde sur ses voisins par sa marge
+    /// transparente : le glyphe reste serré, son toucher garde sa surface.
+    static let glyphTrim: CGFloat = 10
+
+    /// Les glyphes seuls : la baguette (« Picture it »).
+    static func glyphs(of actions: [MessageEditMenuAction]) -> [MessageEditMenuAction] {
+        actions.filter { verb(of: $0) == nil }
+    }
+
+    /// Répondre puis Transférer, chacun avec sa légende, dans l'ordre du menu.
+    static func verbs(of actions: [MessageEditMenuAction]) -> [(verb: FocalBlockVerb, action: MessageEditMenuAction)] {
+        actions.compactMap { action in verb(of: action).map { (verb: $0, action: action) } }
+    }
+
+    static func verb(of action: MessageEditMenuAction) -> FocalBlockVerb? {
+        switch action.id {
+        case "reply": return .reply
+        case "forward": return .forward
+        default: return nil
+        }
+    }
 
     /// Le glyphe d'une entrée : la baguette pour « Picture it », le symbole de
     /// la table des verbes pour les autres.

@@ -28,6 +28,12 @@ final class ToggleLikeCommentLegacyEmojiParityTests: XCTestCase {
     /// `standard` commence par 👍 — mais le fait que `heart` soit l'émoji du
     /// geste SIMPLE (double-tap, appui bref sur le cœur), le seul que le
     /// commentaire servait quand ces lignes-là ont pu être gravées.
+    ///
+    /// `@MainActor` parce que `standard` l'est : la cible `MeeshyUI` compile
+    /// sous `defaultIsolation: MainActor`, et seul `heart` y est déclaré
+    /// `nonisolated`. Le bundle de tests, lui, garde `nonisolated` par défaut —
+    /// un corps qui touche l'UI y opte explicitement (`Package.swift`).
+    @MainActor
     func test_productHeart_isCarriedByTheQuickList() {
         XCTAssertTrue(MeeshyQuickReactions.standard.contains(MeeshyQuickReactions.heart))
     }
