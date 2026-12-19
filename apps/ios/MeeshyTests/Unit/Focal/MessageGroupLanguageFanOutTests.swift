@@ -8,7 +8,7 @@ import GRDB
 /// #3919 — en Script/Focal, le drapeau de langue n'est monté que sur le
 /// DERNIER message d'un groupe (`FocalRow.flagAndReactionsRow`, gardé par
 /// `input.isLastInGroup`) et le choix qui y est posé s'applique à TOUT le
-/// groupe. `messageIdsInGroup(endingAt:)` est le résolveur qui rend ça
+/// groupe. `MessageRowGroupReader.messageIds(inGroupEndingAt:)` est le résolveur qui rend ça
 /// possible : depuis le dernier message, il remonte tant que le message
 /// précédent CONTINUE le groupe (même règle que `isFirstInGroup`/
 /// `isLastInGroup`, `MessageDayGrouping`).
@@ -59,7 +59,7 @@ final class MessageGroupLanguageFanOutTests: XCTestCase {
         await store.refreshFromDB()
         let vc = makeVC(store: store)
 
-        XCTAssertEqual(vc.messageIdsInGroup(endingAt: "m2"), ["m2", "m1"])
+        XCTAssertEqual(vc.rowGroups.messageIds(inGroupEndingAt: "m2"), ["m2", "m1"])
     }
 
     func test_messageIdsInGroup_endingAtSecondGroupTail_stopsAtSenderChange() async throws {
@@ -67,7 +67,7 @@ final class MessageGroupLanguageFanOutTests: XCTestCase {
         await store.refreshFromDB()
         let vc = makeVC(store: store)
 
-        XCTAssertEqual(vc.messageIdsInGroup(endingAt: "m4"), ["m4", "m3"])
+        XCTAssertEqual(vc.rowGroups.messageIds(inGroupEndingAt: "m4"), ["m4", "m3"])
     }
 
     func test_messageIdsInGroup_soloMessage_returnsItselfOnly() async throws {
@@ -76,7 +76,7 @@ final class MessageGroupLanguageFanOutTests: XCTestCase {
         let vc = makeVC(store: store)
 
         // m1 est en tête de son groupe : rien à remonter au-delà de lui-même.
-        XCTAssertEqual(vc.messageIdsInGroup(endingAt: "m1"), ["m1"])
+        XCTAssertEqual(vc.rowGroups.messageIds(inGroupEndingAt: "m1"), ["m1"])
     }
 
     func test_messageIdsInGroup_unknownId_returnsItselfOnly() async throws {
@@ -84,7 +84,7 @@ final class MessageGroupLanguageFanOutTests: XCTestCase {
         await store.refreshFromDB()
         let vc = makeVC(store: store)
 
-        XCTAssertEqual(vc.messageIdsInGroup(endingAt: "does-not-exist"), ["does-not-exist"])
+        XCTAssertEqual(vc.rowGroups.messageIds(inGroupEndingAt: "does-not-exist"), ["does-not-exist"])
     }
 
     // MARK: - Factory
