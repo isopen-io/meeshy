@@ -1,5 +1,5 @@
 import * as relationsEndpoints from '@meeshy/shared/api/endpoints/relations';
-import { RELATION_RITUAL_SHARES, relationPersonSettingsUpdateSchema, type RelationRitualShare } from '@meeshy/shared/types/relation-person-settings';
+import type { RelationRitualShare } from '@meeshy/shared/types/relation-person-settings';
 
 import type { DataSource } from '@/lib/api/config';
 import type { ApiResult, HttpTransport } from '@/lib/api/http';
@@ -33,17 +33,21 @@ export type PersonSettingsDeps = { readonly source: DataSource; readonly transpo
 export const RECEPTION_BLOCKS = ['bringBlocked', 'talkieBlocked', 'togetherBlocked', 'listeningCategoryShared'] as const;
 export type ReceptionBlock = (typeof RECEPTION_BLOCKS)[number];
 
-export const TEAM_SHARES = RELATION_RITUAL_SHARES;
-export type TeamShare = RelationRitualShare;
+/**
+ * Les quatre partages du rituel, dans l'ordre du contrat (`RELATION_RITUAL_SHARES`).
+ * Recopiés ici plutôt qu'importés : le module partagé tire zod classique à
+ * l'exécution, que le web ne charge jamais (#18924). Le témoin compare les deux
+ * listes et vérifie que le contrat de `PUT` accepte d'accorder chacun.
+ */
+export const TEAM_SHARES = ['listeningTitleShared', 'locationShared', 'locationHistoryShared', 'proximityShared'] as const satisfies readonly RelationRitualShare[];
+export type TeamShare = (typeof TEAM_SHARES)[number];
 
 /**
- * Les partages que le contrat de `PUT` ACCEPTE d'accorder (`true`) : ceux-là seuls
- * s'offrent. Un contrat qui ne tient que le retrait (`false`) n'en offre aucun — un
- * interrupteur dont chaque accord reviendrait en 400 serait un contrôle sans effet.
+ * Les partages qui s'offrent à l'accord. La passerelle les accepte tous entre deux
+ * comptes de l'équipe depuis #16642 ; le témoin du contrat rougit si l'un cesse de
+ * l'être, plutôt qu'un interrupteur voué au 400 n'apparaisse.
  */
-export const GRANTABLE_TEAM_SHARES: readonly TeamShare[] = TEAM_SHARES.filter(
-  (share) => relationPersonSettingsUpdateSchema.safeParse({ [share]: true }).success,
-);
+export const GRANTABLE_TEAM_SHARES: readonly TeamShare[] = TEAM_SHARES;
 
 export type PersonSettingField = ReceptionBlock | TeamShare;
 

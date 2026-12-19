@@ -71,6 +71,50 @@ final class LiveLocationShareOfferTests: XCTestCase {
         XCTAssertEqual(live?.expiry(sentAt: sentAt), Date(timeIntervalSince1970: 1_800_000_900))
     }
 
+    // MARK: ✈ vers une personne (#24877)
+
+    private func directSend(_ outcome: ConversationLiveLocationStartOutcome, encryptionMode: String? = nil,
+                            opens: Bool = true)
+        async -> (sharer: RecordingSharer, toasts: MockFeedbackToast, posted: [(String, SharedPlace)], asked: [String]) {
+        let sharer = RecordingSharer(outcome: outcome)
+        sharer.shares[Self.objectId] = Self.share(minutes: 15)
+        let toasts = MockFeedbackToast()
+        var posted: [(String, SharedPlace)] = []
+        var asked: [String] = []
+        await LiveLocationDirectSend.run(
+            to: "peer-1", durationMinutes: 15,
+            opener: { userId in
+                asked.append(userId)
+                return opens ? MeeshyConversation(id: Self.objectId, identifier: Self.objectId, type: .direct,
+                                                  encryptionMode: encryptionMode) : nil
+            },
+            sharer: sharer, toasts: toasts, post: { posted.append(($0, $1)) })
+        return (sharer, toasts, posted, asked)
+    }
+
+    func test_directSend_opensOurPrivateConversation_startsTheShare_andPostsTheCardThere() async {
+        let result = await directSend(.started)
+        XCTAssertEqual(result.asked, ["peer-1"])
+        XCTAssertEqual(result.sharer.starts.map(\.conversationId), [Self.objectId])
+        XCTAssertEqual(result.sharer.starts.first?.durationMinutes, 15)
+        XCTAssertEqual(result.sharer.starts.first?.isEndToEnd, false)
+        XCTAssertEqual(result.posted.map(\.0), [Self.objectId])
+        XCTAssertEqual(result.posted.first?.1.live?.durationMinutes, 15)
+    }
+
+    func test_directSend_inAnEndToEndConversation_passesTheEncryption_andPostsNothing() async {
+        let result = await directSend(.endToEndEncrypted, encryptionMode: "e2ee")
+        XCTAssertEqual(result.sharer.starts.first?.isEndToEnd, true)
+        XCTAssertTrue(result.posted.isEmpty)
+        XCTAssertEqual(result.toasts.errorMessages.count, 1)
+    }
+
+    func test_directSend_whenTheConversationDoesNotOpen_startsNothing() async {
+        let result = await directSend(.started, opens: false)
+        XCTAssertTrue(result.sharer.starts.isEmpty)
+        XCTAssertTrue(result.posted.isEmpty)
+    }
+
     // MARK: Où elle est offerte
 
     func test_isOffered_inAPlainConversationNamedByItsObjectId_offersIt() {
