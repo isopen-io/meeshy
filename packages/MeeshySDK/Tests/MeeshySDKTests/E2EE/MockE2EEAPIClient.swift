@@ -17,12 +17,18 @@ final class MockE2EEAPIClient: APIClientProviding, @unchecked Sendable {
 
     private let lock = NSLock()
     private var responses: [String: String] = [:]
+    private var failures: [String: any Error] = [:]
     private var log: [Sent] = []
 
     var sent: [Sent] { lock.withLock { log } }
 
     func respond(_ method: String, _ path: String, json: String) {
         lock.withLock { responses["\(method) \(path)"] = json }
+    }
+
+    /// La route LÈVE `error`, comme le vrai client sur un refus ou une panne.
+    func fail(_ method: String, _ path: String, with error: any Error) {
+        lock.withLock { failures["\(method) \(path)"] = error }
     }
 
     enum Missing: Error { case noResponse(String) }
@@ -35,10 +41,11 @@ final class MockE2EEAPIClient: APIClientProviding, @unchecked Sendable {
             body: body.map { String(decoding: $0, as: UTF8.self) },
             query: Dictionary(uniqueKeysWithValues: (query ?? []).map { ($0.name, $0.value ?? "") })
         )
-        let json = lock.withLock { () -> String? in
+        let (json, failure) = lock.withLock { () -> (String?, (any Error)?) in
             log.append(entry)
-            return responses["\(method) \(path)"]
+            return (responses["\(method) \(path)"], failures["\(method) \(path)"])
         }
+        if let failure { throw failure }
         guard let json else { throw Missing.noResponse("\(method) \(path)") }
         return try JSONDecoder().decode(T.self, from: Data(json.utf8))
     }

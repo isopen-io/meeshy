@@ -69,6 +69,9 @@ public struct E2EEEnrollDeviceRequest: Encodable, Equatable, Sendable {
     public let binding: E2EEDeviceBindingProof
     public let oneTimePreKeys: [E2EEOneTimeKey]
     public let kyberPreKeys: [E2EESignedKey]
+    /// Ce que l'appareil sait faire (`live-location-v1`, #24660) ; `nil` n'écrit pas le champ, comme une version
+    /// antérieure. Un enrôlement le REMPLACE côté annuaire.
+    public var capabilities: [String]? = nil
 }
 
 public struct E2EEPublishKeysRequest: Encodable, Equatable, Sendable {
@@ -76,17 +79,21 @@ public struct E2EEPublishKeysRequest: Encodable, Equatable, Sendable {
     public let kyberLastResort: E2EESignedKey?
     public let oneTimePreKeys: [E2EEOneTimeKey]?
     public let kyberPreKeys: [E2EESignedKey]?
+    /// Présent : remplace les capacités déclarées ; absent : elles restent (#19155).
+    public let capabilities: [String]?
 
     public init(
         signedPreKey: E2EESignedKey? = nil,
         kyberLastResort: E2EESignedKey? = nil,
         oneTimePreKeys: [E2EEOneTimeKey]? = nil,
-        kyberPreKeys: [E2EESignedKey]? = nil
+        kyberPreKeys: [E2EESignedKey]? = nil,
+        capabilities: [String]? = nil
     ) {
         self.signedPreKey = signedPreKey
         self.kyberLastResort = kyberLastResort
         self.oneTimePreKeys = oneTimePreKeys
         self.kyberPreKeys = kyberPreKeys
+        self.capabilities = capabilities
     }
 }
 
