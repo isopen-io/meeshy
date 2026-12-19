@@ -32,7 +32,7 @@ const listeners = new Map<string, Set<(status: string) => void>>();
  * phrase de l'invitation y est remise UNE fois, puis oubliée — un retour au
  * détail plus tard ne la redit pas. Si le détail est déjà monté quand la
  * passerelle répond (l'écran « Inviter » revient AVANT la réponse), elle lui
- * est dite aussitôt (`subscribeInviteStatus`) ; sinon elle attend `take`.
+ * est dite aussitôt (`subscribeInviteStatus`) ; sinon elle attend la prochaine écoute.
  */
 export function handInviteStatus(communityId: string, status: string): void {
   const live = listeners.get(communityId);
@@ -49,7 +49,14 @@ export function takeInviteStatus(communityId: string): string | null {
   return status;
 }
 
+/**
+ * L'écoute commence par la phrase déjà remise : le détail s'abonne dans un
+ * effet, APRÈS son rendu, et une réponse arrivée entre les deux ne doit pas
+ * attendre un montage suivant (mesuré en CI, #18318 N5).
+ */
 export function subscribeInviteStatus(communityId: string, listener: (status: string) => void): () => void {
+  const pending = takeInviteStatus(communityId);
+  if (pending !== null) listener(pending);
   const live = listeners.get(communityId) ?? new Set();
   live.add(listener);
   listeners.set(communityId, live);
