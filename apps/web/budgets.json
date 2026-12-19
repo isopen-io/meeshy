@@ -204,6 +204,15 @@
         "source": "Mesure de measure-weight.mjs le 2026-12-18 (`bun run build` puis gzip -9) : 3 185 octets (3,11 Ko) -- ce que le moteur d appel (`call_engine`) ne porte plus : les controles d un appel en cours (`lib/calls/engine-controls.ts`), les alertes des pairs (`engine-alerts.ts`), les gestes de la camera (`engine-camera.ts`) et le partage d ecran (`engine-screen.ts`), assembles par `engine-extras.ts`. Charge A LA DEMANDE par `engine-defaults.ts` (`lazyExtras`) des que le moteur se construit : les evenements et gestes arrives avant lui attendent, dans l ordre, puis passent tout de suite. Il n importe pas le moteur statiquement (`dynamic_only`). Arrondi au Ko SUPERIEUR (4) + 1 Ko de marge, meme discipline que les chunks voisins."
       }
     },
+    "call_engine_quality": {
+      "pattern": "^assets/engine-quality-[A-Za-z0-9_-]{7}\\.js$",
+      "dynamic_only": true,
+      "kb": {
+        "value": 3,
+        "status": "CIBLE -- MESUREE PAR #24463, NON ARBITREE",
+        "source": "Mesure de measure-weight.mjs le 2026-12-19 (`bun run build` puis gzip -9) : 1 429 octets (1,40 Ko) -- la boucle de releves d un appel connecte (`lib/calls/engine-quality.ts` : releve toutes les 2 s, rapport a la passerelle), l ecoute et la reprise sur changement de chemin reseau (`call-network-recovery.ts`) et ce que la qualite ecrit dans l accumulateur (`call-analytics-samples.ts`, sorti de `call-analytics.ts`). Charge A LA DEMANDE par `engine-defaults.ts` (`lazyQuality`) des que le moteur se construit : il ne sert qu a un appel CONNECTE. CE QUI A RENDU LA MARGE A `call_engine` : dev etait a 16,19 Ko pour un plafond de 16 (run 50417842706), il retombe a 15,34 Ko, plafond INCHANGE. Il n importe pas le moteur (types seuls, aucune valeur de `call-analytics.ts`), faute de quoi `call_engine` serait importe statiquement (`dynamic_only`). Arrondi au Ko SUPERIEUR (2) + 1 Ko de marge, meme discipline que les chunks voisins."
+      }
+    },
     "call_quality": {
       "pattern": "^assets/call-quality-loop-[A-Za-z0-9_-]{7}\\.js$",
       "dynamic_only": true,
