@@ -1,4 +1,4 @@
-Meeshy 1.3.0: una barra di scrittura su una sola riga, vocali con un solo gesto e chiamate più fluide.
+Meeshy 1.3.1: una barra di scrittura su una sola riga, vocali con un solo gesto e chiamate più fluide.
 
 • Scrivere: la barra di scrittura sta su una sola riga. La bacchetta riunisce Protezione, Effimero e gli effetti: la durata di un messaggio effimero si sceglie con un tocco, e ogni effetto attivato si annuncia e poi scompare da solo. L'etichetta della lingua (FR, EN…) resta a portata di mano, e la lingua di un messaggio si corregge modificandolo.
 • Emoji e allegati: una fila di emoji nasce da ciò che scrivi o dalla tastiera emoji. Il (+) apre un unico pannello (Galleria, Sticker, Sondaggio, Posizione, Contatto) che sale fino a occupare tutto lo schermo. Crea un sondaggio e vota direttamente nella conversazione. Le menzioni propongono prima i membri, poi i tuoi amici.
@@ -9,4 +9,5 @@ Meeshy 1.3.0: una barra di scrittura su una sola riga, vocali con un solo gesto 
 • Privacy: in una conversazione cifrata end-to-end, il numero di sicurezza di un contatto si verifica con un codice QR, la conversazione ti avvisa quando la sua chiave cambia o aggiunge un dispositivo, e «Traduci» traduce sul tuo iPhone quando ne è capace. My Kernel, la tua cassaforte bloccata, custodisce foto, video e post: «Aggiungi al Kernel» con una pressione prolungata.
 • Velocità: una conversazione si prepara appena il dito la tocca e si apre subito, un post si apre fino a cinque volte più velocemente e il (+) non si blocca più. Le vibrazioni restano solo dove servono. Corretti diversi arresti anomali, tra cui uno all'avvio su iOS 16 e 17.
 • Conversazioni: un filo più compatto, ogni avatar resta sul nome del suo autore nei gruppi e, mentre scorri, una bacchetta accanto al nome offre «Crea immagine», «Rispondi» e «Inoltra».
+• Avatar e storie: tocca l'avatar di un profilo per vedere la sua storia, poi la sua foto. Una pressione prolungata apre foto, storie o profilo, e nei gruppi l'avatar mostra la vostra cerchia. La barra delle storie sposta in fondo quelle già viste e mostra ogni cornice per intero.
 • Inoltre: ogni tipo di conversazione ha il suo sfondo distintivo, l'accesso sta in una schermata e la registrazione in due campi, e una storia si salva con tutte le sue decorazioni con un tocco.
