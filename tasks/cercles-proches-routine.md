@@ -3871,3 +3871,8 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   couleurs d'accent, vertes.
 - Prochain : #24709 émetteur (feuille « Jusqu'à l'arrivée », `MKDirections`, envoi sur `acceptsArrival`), puis sa
   Live Activity et le push APNs `liveactivity` ; #24710 Android ; #23359 attend sa décision d'échéance.
+
+## 2026-12-19 — 10 h 30 UTC, à la demande de Jacques : Android lit l'heure d'arrivée d'un proche (#24710, moitié lecteur)
+
+- Réservé : moitié LECTEUR de #24710 (modèle `:core:model`, fiche et épingle de la carte, TalkBack), iso de #24806 iOS.
+  L'émetteur iOS (#24709) est mené par une autre session. En cours.
