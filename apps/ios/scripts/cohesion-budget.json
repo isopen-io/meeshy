@@ -267,7 +267,7 @@
     "type": 1500
   },
   "types": {
-    "Meeshy::BubbleStandardLayout": 1662,
+    "Meeshy::BubbleStandardLayout": 1657,
     "Meeshy::CallFrameRenderer": 2583,
     "Meeshy::CallManager": 2805,
     "Meeshy::CallView": 2953,

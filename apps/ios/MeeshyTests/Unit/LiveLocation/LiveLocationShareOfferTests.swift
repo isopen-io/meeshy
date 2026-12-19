@@ -1,4 +1,5 @@
 import XCTest
+import MeeshySDK
 @testable import Meeshy
 
 /// #23886 — l'entrée « Partager ma position en direct » : où elle est offerte, ce qu'elle démarre, et ce que l'auteur
@@ -25,14 +26,49 @@ final class LiveLocationShareOfferTests: XCTestCase {
         func abandon() {}
     }
 
-    private func run(_ outcome: ConversationLiveLocationStartOutcome, isEndToEnd: Bool = false)
+    private func run(_ outcome: ConversationLiveLocationStartOutcome, isEndToEnd: Bool = false,
+                     share: ConversationLiveLocationShare? = nil, postCard: (SharedPlace) -> Void = { _ in })
         async -> (sharer: RecordingSharer, toasts: MockFeedbackToast, settingsOpened: () -> Int) {
         let sharer = RecordingSharer(outcome: outcome)
+        sharer.shares[Self.objectId] = share
         let toasts = MockFeedbackToast()
         var opened = 0
         await LiveLocationShareStart.run(conversationId: Self.objectId, durationMinutes: 60, isEndToEnd: isEndToEnd,
-                                         sharer: sharer, toasts: toasts, openSettings: { opened += 1 })
+                                         sharer: sharer, toasts: toasts, postCard: postCard,
+                                         openSettings: { opened += 1 })
         return (sharer, toasts, { opened })
+    }
+
+    private static func share(minutes: Int = 60) -> ConversationLiveLocationShare {
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        return ConversationLiveLocationShare(conversationId: objectId, durationMinutes: minutes, startedAt: start,
+                                             expiresAt: start.addingTimeInterval(TimeInterval(minutes) * 60),
+                                             precision: .exact,
+                                             origin: SharedLocationFix(latitude: 45.76, longitude: 4.83)!)
+    }
+
+    // MARK: La carte du fil (#24831)
+
+    func test_run_whenStarted_postsTheLiveCardAtTheFirstPublishedPoint() async {
+        var cards: [SharedPlace] = []
+        _ = await run(.started, share: Self.share(), postCard: { cards.append($0) })
+        XCTAssertEqual(cards.count, 1)
+        XCTAssertEqual(cards.first?.latitude, 45.76)
+        XCTAssertEqual(cards.first?.live?.durationMinutes, 60)
+    }
+
+    func test_run_whenNotStarted_postsNoCard() async {
+        var cards: [SharedPlace] = []
+        _ = await run(.refused(code: nil), share: Self.share(), postCard: { cards.append($0) })
+        _ = await run(.cancelled, share: Self.share(), postCard: { cards.append($0) })
+        XCTAssertTrue(cards.isEmpty)
+    }
+
+    func test_card_carriesTheWindowOfTheShare() {
+        let live = LiveLocationCard.place(for: Self.share(minutes: 15)).live
+        let sentAt = Date(timeIntervalSince1970: 0)
+        XCTAssertEqual(live?.durationMinutes, 15)
+        XCTAssertEqual(live?.expiry(sentAt: sentAt), Date(timeIntervalSince1970: 1_800_000_900))
     }
 
     // MARK: Où elle est offerte
