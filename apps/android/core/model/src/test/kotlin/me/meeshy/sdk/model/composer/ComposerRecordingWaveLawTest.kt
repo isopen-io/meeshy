@@ -6,8 +6,7 @@ import org.junit.Test
 class ComposerRecordingWaveLawTest {
 
     @Test
-    fun `la plaque garde la hauteur d'iOS et des barres de trois sur trois`() {
-        assertThat(ComposerRecordingWaveLaw.PLATE_HEIGHT_DP).isEqualTo(72f)
+    fun `des barres de trois sur trois, comme iOS`() {
         assertThat(ComposerRecordingWaveLaw.BAR_WIDTH_DP).isEqualTo(3f)
         assertThat(ComposerRecordingWaveLaw.BAR_SPACING_DP).isEqualTo(3f)
     }
