@@ -258,7 +258,7 @@ struct ReelFeedCard: View, Equatable {
         .onReceive(ReelFeedSoundIntent.shared.$audioTrackPresence) { soundTrackPresence = $0 }
         .publicationViewersSheet(isPresented: $showViewersSheet, post: post) { viewer in openViewer(viewer) }
         .fullScreenCover(item: $reelCardFullscreenPlace) { item in
-            LocationFullscreenView(
+            LocationPlaceMapScreen(
                 latitude: item.place.latitude,
                 longitude: item.place.longitude,
                 placeName: item.place.name,
