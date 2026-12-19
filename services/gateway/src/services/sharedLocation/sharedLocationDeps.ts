@@ -13,7 +13,7 @@ import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { getCacheStore } from '../CacheStore';
 import { getPushNotificationService } from '../PushNotificationService';
 import { buildLocationShareEndedPush } from '../notifications/liveActivityApns';
-import { purgeSharedLocationLiveActivityTokens, sharedLocationEndPusherOf, type SharedLocationEndPush } from './sharedLocationLiveActivity';
+import { purgeSharedLocationLiveActivityTokens, sharedLocationArrivalPusherOf, sharedLocationEndPusherOf, type SharedLocationEndPush } from './sharedLocationLiveActivity';
 import { getSharedNotificationService } from '../notifications/notification-service-registry';
 import { sharedLocationNoticesOf } from './sharedLocationNotices';
 import type { SharedLocationRequestDeps } from './sharedLocationRequest';
@@ -59,6 +59,9 @@ const endPushOf = (prisma: PrismaClient): SharedLocationEndPush => ({
   liveActivityEnd: async (target, state) => {
     await getPushNotificationService(prisma).sendLiveActivityEnd(target, state);
   },
+  liveActivityUpdate: async (target, state, options) => {
+    await getPushNotificationService(prisma).sendLiveActivityUpdate(target, state, options);
+  },
 });
 
 /**
@@ -67,17 +70,19 @@ const endPushOf = (prisma: PrismaClient): SharedLocationEndPush => ({
  */
 export function sharedLocationRelayDepsOf(params: { readonly prisma: PrismaClient; readonly io: SharedLocationIo | undefined }): SharedLocationRelayDeps {
   const now = (): number => Date.now();
+  const pushDeps = {
+    cache: lazyCache,
+    push: endPushOf(params.prisma),
+    now,
+    report: (error: unknown) => endLogger.warn('shared location live activity push failed', { error: error instanceof Error ? error.message : 'unknown' }),
+  };
   return {
     prisma: params.prisma,
     cache: lazyCache,
     io: params.io,
     now,
-    ended: sharedLocationEndPusherOf({
-      cache: lazyCache,
-      push: endPushOf(params.prisma),
-      now,
-      report: (error) => endLogger.warn('shared location end push failed', { error: error instanceof Error ? error.message : 'unknown' }),
-    }),
+    ended: sharedLocationEndPusherOf(pushDeps),
+    arrivalServed: sharedLocationArrivalPusherOf(pushDeps),
     notifyStarted: (notices) => sharedLocationNoticesOf(noticesParams(params.prisma)).started(notices),
     refreshBattery: (emitterId, readerIds) => refreshBatteryForReaders({ ...params, report: reportBattery }, emitterId, readerIds),
     report: (error) => logger.warn('[shared-location] holder not noted', { error: error instanceof Error ? error.message : 'unknown' }),

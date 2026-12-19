@@ -44,7 +44,8 @@ public enum OutboxKind: String, Codable, CaseIterable, Sendable {
     case createConversation
     /// title, description, avatar — see `UpdateConversationPayload`.
     case updateConversation
-    /// displayName, bio, avatarUrl — see `UpdateProfilePayload`.
+    /// Le corps de `PATCH /users/me` en OCTETS, plus l'avatar à part — see
+    /// `UpdateProfilePayload` (#24933).
     case updateProfile
     /// language, regional, custom, notifications, privacy — see `UpdateSettingsPayload`.
     case updateSettings
@@ -138,9 +139,12 @@ extension OutboxKind {
 
     /// Les mêmes, en valeurs brutes — la forme sous laquelle `OutboxUIItem.Kind`
     /// les porte (`.other(rawValue)`), donc celle que lit une surface.
-    public static var userSettingsRawValues: Set<String> {
+    ///
+    /// `static let` et non `var` : son appelant la lit dans un `filter`, donc une
+    /// propriété CALCULÉE reconstruirait l'ensemble une fois par ligne de file et
+    /// par émission du flux.
+    public static let userSettingsRawValues: Set<String> =
         Set(allCases.filter(\.isUserSettingsMutation).map(\.rawValue))
-    }
 
     /// **Une publication non envoyée attend son AUTEUR, jamais une horloge**
     /// (#13415, demande du porteur). Elle quitte l'appareil à la

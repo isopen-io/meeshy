@@ -3,7 +3,7 @@
 *2026-12-19, lot #24933 (cycle 314) — la réunion des deux files durables hors
 ligne d'iOS.*
 
-### Le fait
+**Le fait**
 
 `SettingsActionQueue` portait une garde de sécurité explicite
 (`AuthManagerLogoutSettingsQueuePurgeTests`, fiche outbox-02) : la fin de session
@@ -19,7 +19,7 @@ versions antérieures), qui s'exécute au démarrage SUIVANT. Retirer la file en
 retirant sa garde aurait rouvert exactement la porte que la garde fermait,
 une couche plus bas et un lancement plus tard.
 
-### Pourquoi c'était invisible
+**Pourquoi c'était invisible**
 
 La garde était écrite *contre un mécanisme* — « le logout purge
 `SettingsActionQueue` » — et non *contre un geste* — « une édition de réglages
@@ -31,7 +31,7 @@ Les deux formulations gardent la même chose tant que le mécanisme existe. Elle
 divergent au moment précis où il change — c'est-à-dire au moment où on a le plus
 besoin d'elle.
 
-### La règle
+**La règle**
 
 **Avant de retirer un mécanisme, lister les gardes qui le NOMMENT, et pour
 chacune demander : que gardait-elle VRAIMENT ?**
@@ -44,7 +44,7 @@ Le discriminant n'est pas le nom du test mais sa phrase d'échec : « la file X
 n'est pas purgée » part avec X ; « une édition du compte A ne doit pas s'appliquer
 au compte B » survit à tout.
 
-### Deux voisines, trouvées dans le même lot
+**Deux voisines, trouvées dans le même lot**
 
 1. **Une garde dont le corpus est une LISTE perd son sujet en silence.**
    `QueueDrainReachabilityGuardTests` énumérait ses suspects à la main, et le
@@ -63,7 +63,7 @@ au compte B » survit à tout.
    portée à un `FileManager` : *que rend ce balayage quand son corpus est
    amputé, et cette sortie se distingue-t-elle de « rien à signaler » ?*
 
-### Corollaire de forme
+**Corollaire de forme**
 
 Une purge n'est pas toujours une méthode d'INSTANCE. Un reliquat sur disque n'a
 pas d'acteur pour le tenir : il s'efface par une fonction de type. Un balayage
