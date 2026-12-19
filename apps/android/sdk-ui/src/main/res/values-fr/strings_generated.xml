@@ -178,8 +178,13 @@
     <string name="composer_attach_photo">Photos</string>
     <string name="composer_attach_sticker_tile">Sticker</string>
     <string name="composer_recording_cancel">Annuler l\'enregistrement</string>
+    <string name="composer_recording_in_progress">Enregistrement en cours</string>
     <string name="composer_recording_send">Envoyer le message vocal</string>
+    <string name="composer_recording_slide_to_cancel">Glisser pour annuler</string>
+    <string name="composer_recording_slide_up_to_keep">Glisser vers le haut pour garder</string>
+    <string name="composer_recording_stop">Arrêter et joindre le vocal</string>
     <string name="composer_recording_stop_and_attach">Arrêter et ajouter aux pièces jointes</string>
+    <string name="composer_recording_stop_and_attach_hint">Place le message vocal dans les pièces jointes pour l\'éditer avant l\'envoi</string>
     <string name="connection_a11y_with_user">%1$s — %2$s</string>
     <string name="connection_action_accept">Accepter</string>
     <string name="connection_action_add">Ajouter</string>

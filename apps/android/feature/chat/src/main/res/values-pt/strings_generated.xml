@@ -204,6 +204,8 @@
     <string name="composer_recent_grantAccess">Permitir acesso às fotos</string>
     <string name="composer_recent_grantAccess_hint">Para encontrar suas mídias recentes aqui</string>
     <string name="composer_recent_select">Selecionar</string>
+    <string name="composer_recording_add_image">Adicionar uma imagem</string>
+    <string name="composer_recording_placeholder">Escrever…</string>
     <string name="composer_reduce">Reduzir</string>
     <string name="composer_save_edit">Salvar as alterações</string>
     <string name="composer_text_emojis_insert">Inserir %1$s</string>
