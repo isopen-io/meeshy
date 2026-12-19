@@ -19,8 +19,6 @@ final class MapEngineSourceGuardTests: XCTestCase {
             "découverte « autour de moi », densité et publications — migration #24904",
         "apps/ios/Meeshy/Features/Main/Views/FeedPostsMapView.swift":
             "publications du fil sur la carte — migration #24904",
-        "apps/ios/Meeshy/Features/Contacts/SharedLocationsMapSection.swift":
-            "positions partagées de l'onglet Cercles — migration #24905",
         "packages/MeeshySDK/Sources/MeeshyUI/Compatibility/AdaptiveMap.swift":
             "carte du sélecteur de lieu, deux chemins iOS 16 / iOS 17 — migration #24906",
         "packages/MeeshySDK/Sources/MeeshyUI/Location/LocationFullscreenView.swift":

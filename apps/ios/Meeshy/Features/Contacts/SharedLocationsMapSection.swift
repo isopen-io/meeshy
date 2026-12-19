@@ -1,5 +1,4 @@
 import SwiftUI
-import MapKit
 import MeeshySDK
 import MeeshyUI
 
@@ -8,17 +7,17 @@ import MeeshyUI
 /// entourée du cercle de flou que son émetteur a choisi.
 struct SharedLocationsMapSection: View {
     @ObservedObject var viewModel: SharedLocationsMapViewModel
-    /// « Tout voir » ouvre la carte de tous mes proches, en plein écran (#18872, planche Carte-Proches).
-    @State private var showsNearby = false
+    /// « Tout voir » ouvre la carte de tous mes proches, en plein écran (#18872, planche Carte-Proches) ; toucher une
+    /// épingle l'ouvre choisie sur cette personne (#24905).
+    @State private var opened: UnifiedMapOpening?
     private var theme: ThemeManager { ThemeManager.shared }
 
     var body: some View {
         if !viewModel.pins.isEmpty {
             VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
                 header
-                SharedLocationsMapRepresentable(pins: viewModel.pins) { bounds in
-                    viewModel.regionChanged(bounds)
-                }
+                SharedLocationsSectionMap(pins: viewModel.pins, onRegionChange: { viewModel.regionChanged($0) },
+                                          onSelect: { open($0) })
                 .frame(height: 240)
                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                 .accessibilityElement(children: .contain)
@@ -29,7 +28,7 @@ struct SharedLocationsMapSection: View {
             }
             .padding(.horizontal, MeeshySpacing.xl)
             .padding(.top, MeeshySpacing.md)
-            .fullScreenCover(isPresented: $showsNearby) { UnifiedMapPeopleDoor(opening: .people) }
+            .fullScreenCover(item: $opened) { UnifiedMapPeopleDoor(opening: $0) }
         }
     }
 
@@ -46,129 +45,44 @@ struct SharedLocationsMapSection: View {
             .accessibilityLabel("\(title), \(viewModel.pins.count)")
             Spacer()
             MeeshyButton(LocationMapCopy.nearbyOpen, systemImage: "map", kind: .text, size: .s36,
-                         action: { showsNearby = true })
+                         action: { opened = .people })
         }
+    }
+
+    private func open(_ userId: String) {
+        guard let pin = viewModel.pins.first(where: { $0.id == userId }) else { return }
+        opened = .person(userId: pin.id, displayName: pin.name)
     }
 }
 
-/// `MKMapView` natif, comme la carte des publications (`PostsMapRepresentable`) : le plancher iOS 16 n'offre ni
-/// annotations riches ni cercles de rayon métrique avec l'API SwiftUI `Map`.
-struct SharedLocationsMapRepresentable: UIViewRepresentable {
+/// LA CARTE DE LA SECTION (#24905) : la base commune `LocationMapCanvas` et ses couches — les mêmes épingles, les mêmes
+/// disques de flou et le même « moi » que les autres cartes. Elle se cadre une fois sur les positions servies, puis
+/// laisse la main : la déplacer demande les positions de ce qu'elle montre, toucher une épingle ouvre la personne.
+struct SharedLocationsSectionMap: View {
     let pins: [SharedLocationPin]
     let onRegionChange: (SharedLocationBounds?) -> Void
+    let onSelect: (String) -> Void
 
-    func makeUIView(context: Context) -> MKMapView {
-        let map = MKMapView()
-        map.delegate = context.coordinator
-        map.pointOfInterestFilter = .excludingAll
-        map.showsCompass = false
-        map.register(MKMarkerAnnotationView.self, forAnnotationViewWithReuseIdentifier: MKMapViewDefaultAnnotationViewReuseIdentifier)
-        context.coordinator.apply(pins, to: map)
-        return map
+    @State private var viewport: LocationMapViewport?
+    @State private var focus: LocationMapFocus?
+    @State private var me: SharedLocationFix?
+
+    var body: some View {
+        ZStack {
+            LocationMapCanvas(focus: focus, onViewport: { viewport = $0 },
+                              onRegionSettled: { onRegionChange($0.bounds) })
+            LocationMapPinsLayer(viewport: viewport, pins: pins, me: me, onSelect: onSelect)
+        }
+        .task {
+            me = LocationMapOwnPosition.lastKnown()
+            fit()
+        }
+        .adaptiveOnChange(of: pins.map(\.id)) { _, _ in if focus == nil { fit() } }
     }
 
-    func updateUIView(_ map: MKMapView, context: Context) {
-        context.coordinator.onRegionChange = onRegionChange
-        context.coordinator.apply(pins, to: map)
-    }
-
-    func makeCoordinator() -> Coordinator {
-        Coordinator(onRegionChange: onRegionChange)
-    }
-
-    final class Coordinator: NSObject, MKMapViewDelegate {
-        nonisolated deinit {}
-        var onRegionChange: (SharedLocationBounds?) -> Void
-        private var applied: [SharedLocationPin] = []
-        private var fitted = false
-
-        init(onRegionChange: @escaping (SharedLocationBounds?) -> Void) {
-            self.onRegionChange = onRegionChange
-        }
-
-        /// Ne repose les épingles et les cercles que si les positions servies ont changé : une sélection ou un nouveau
-        /// rendu ne fait pas clignoter la carte.
-        func apply(_ pins: [SharedLocationPin], to map: MKMapView) {
-            guard pins != applied else { return }
-            applied = pins
-            map.removeAnnotations(map.annotations)
-            map.removeOverlays(map.overlays)
-            let annotations = pins.map(SharedLocationAnnotation.init)
-            map.addAnnotations(annotations)
-            map.addOverlays(pins.map {
-                MKCircle(center: CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude), radius: $0.radiusMeters)
-            })
-            guard !fitted, !annotations.isEmpty else { return }
-            fitted = true
-            map.showAnnotations(annotations, animated: false)
-        }
-
-        func mapView(_ mapView: MKMapView, viewFor annotation: MKAnnotation) -> MKAnnotationView? {
-            guard let pin = annotation as? SharedLocationAnnotation else { return nil }
-            let view = mapView.dequeueReusableAnnotationView(
-                withIdentifier: MKMapViewDefaultAnnotationViewReuseIdentifier,
-                for: annotation
-            ) as? MKMarkerAnnotationView
-            view?.glyphText = pin.circleIcon ?? pin.initials
-            view?.markerTintColor = UIColor(pin.circle.map(CircleLevelColor.color(for:)) ?? pin.presence?.dotColor ?? MeeshyColors.indigo500)
-            view?.titleVisibility = .adaptive
-            view?.displayPriority = .required
-            view?.isAccessibilityElement = true
-            view?.accessibilityLabel = pin.spokenLabel
-            return view
-        }
-
-        func mapView(_ mapView: MKMapView, rendererFor overlay: MKOverlay) -> MKOverlayRenderer {
-            guard let circle = overlay as? MKCircle else { return MKOverlayRenderer(overlay: overlay) }
-            let renderer = MKCircleRenderer(circle: circle)
-            renderer.fillColor = UIColor(MeeshyColors.indigo500).withAlphaComponent(0.14)
-            renderer.strokeColor = UIColor(MeeshyColors.indigo500).withAlphaComponent(0.45)
-            renderer.lineWidth = 1
-            return renderer
-        }
-
-        func mapView(_ mapView: MKMapView, regionDidChangeAnimated animated: Bool) {
-            onRegionChange(SharedLocationsMapRegion.bounds(of: mapView.region))
-        }
-    }
-}
-
-/// L'emprise d'une région de carte, au format que la passerelle lit. Une emprise qui franchit l'antiméridien ne se dit
-/// pas en un rectangle : elle rend `nil`, et le rattrapage couvre alors le monde.
-enum SharedLocationsMapRegion {
-    static func bounds(of region: MKCoordinateRegion) -> SharedLocationBounds? {
-        let halfLat = region.span.latitudeDelta / 2
-        let halfLon = region.span.longitudeDelta / 2
-        return SharedLocationBounds(
-            minLongitude: region.center.longitude - halfLon,
-            minLatitude: max(-90, region.center.latitude - halfLat),
-            maxLongitude: region.center.longitude + halfLon,
-            maxLatitude: min(90, region.center.latitude + halfLat)
-        )
-    }
-}
-
-/// Une épingle : la position servie, le nom en titre, la précision et l'échéance en sous-titre ; l'icône et la couleur
-/// du cercle servi quand il y en a un (#17013), sinon les initiales sur la couleur de présence.
-private final class SharedLocationAnnotation: NSObject, MKAnnotation {
-    nonisolated deinit {}
-    let coordinate: CLLocationCoordinate2D
-    let title: String?
-    let subtitle: String?
-    let initials: String
-    let circleIcon: String?
-    let circle: RelationLevel?
-    let presence: PresenceState?
-    let spokenLabel: String
-
-    init(_ pin: SharedLocationPin) {
-        coordinate = CLLocationCoordinate2D(latitude: pin.latitude, longitude: pin.longitude)
-        title = pin.name
-        subtitle = pin.detail
-        initials = pin.initials
-        circleIcon = pin.circleIcon
-        circle = pin.circle
-        presence = pin.presence
-        spokenLabel = pin.accessibilityLabel
+    private func fit() {
+        let spots: [LocationMapSpot] = pins.map { (latitude: $0.latitude, longitude: $0.longitude, radiusMeters: $0.radiusMeters) }
+        guard let region = LocationMapRegion.fitting(spots) else { return }
+        focus = LocationMapFocus(region: region, token: 1, animated: false)
     }
 }
