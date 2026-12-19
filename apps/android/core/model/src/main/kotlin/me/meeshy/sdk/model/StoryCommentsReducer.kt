@@ -4,8 +4,8 @@ import me.meeshy.sdk.lang.LanguageResolver.ContentLanguagePreferences
 
 /**
  * Les transitions pures du fil de commentaires d'une story — iso `StoryCommentSession` iOS : pages de racines et de
- * réponses, arrivées par socket (`comment:added/updated/deleted/translation-updated/reaction-*`), cœur optimiste avec
- * anti double-tap. Chaque fonction rend la MÊME instance quand elle ne change rien.
+ * réponses, arrivées par socket (`comment:added/updated/deleted/translation-updated/reaction-*`), réactions optimistes
+ * (quatre emojis, #24721) avec anti double-tap par emoji. Chaque fonction rend la MÊME instance quand elle ne change rien.
  */
 object StoryCommentsReducer {
 
@@ -44,10 +44,14 @@ object StoryCommentsReducer {
         )
     }
 
-    /** `comment:updated` : la ligne est remplacée en place, le cœur du lecteur conservé. */
+    /** `comment:updated` : la ligne est remplacée en place, les réactions du lecteur conservées. */
     fun replaced(state: StoryCommentsState, comment: StoryComment): StoryCommentsState {
         if (!state.contains(comment.id)) return state
-        fun swap(old: StoryComment) = comment.copy(likedByMe = old.likedByMe, replyCount = maxOf(comment.replyCount, old.replyCount))
+        fun swap(old: StoryComment) = comment.copy(
+            myReactions = old.myReactions,
+            reactions = comment.reactions.ifEmpty { old.reactions },
+            replyCount = maxOf(comment.replyCount, old.replyCount),
+        )
         return state.copy(
             roots = state.roots.map { if (it.id == comment.id) swap(it) else it },
             replies = state.replies.mapValues { (_, rows) -> rows.map { if (it.id == comment.id) swap(it) else it } },
@@ -62,7 +66,7 @@ object StoryCommentsReducer {
                 replies = state.replies - id,
                 thread = state.thread.purged(id),
                 count = (state.count - 1 - root.replyCount).coerceAtLeast(0),
-                likesInFlight = state.likesInFlight - id,
+                reactionsInFlight = state.reactionsInFlight.filterNot { it.commentId == id }.toSet(),
             )
         }
         val parentId = state.parentOf(id) ?: return state
@@ -70,7 +74,7 @@ object StoryCommentsReducer {
             roots = state.roots.map { if (it.id == parentId) it.copy(replyCount = (it.replyCount - 1).coerceAtLeast(0)) else it },
             replies = state.replies + (parentId to state.repliesOf(parentId).filterNot { it.id == id }),
             count = (state.count - 1).coerceAtLeast(0),
-            likesInFlight = state.likesInFlight - id,
+            reactionsInFlight = state.reactionsInFlight.filterNot { it.commentId == id }.toSet(),
         )
     }
 
@@ -91,56 +95,51 @@ object StoryCommentsReducer {
         )
     }
 
-    /** Le cœur du lecteur, appliqué tout de suite ; `null` quand un cœur est déjà en vol sur ce commentaire. */
-    fun beginLike(state: StoryCommentsState, id: String): StoryCommentsState? {
-        if (id in state.likesInFlight || !state.contains(id)) return null
-        return flipped(state, id).copy(likesInFlight = state.likesInFlight + id)
+    /** La réaction [emoji] du lecteur, appliquée tout de suite ; `null` quand ce même emoji est déjà en vol sur ce commentaire. */
+    fun beginReaction(state: StoryCommentsState, id: String, emoji: String): StoryCommentsState? {
+        val mark = StoryCommentReactionMark(id, emoji)
+        if (mark in state.reactionsInFlight || !state.contains(id)) return null
+        return state.mapRow(id) { it.flippingReaction(emoji) }.copy(reactionsInFlight = state.reactionsInFlight + mark)
     }
 
-    fun settleLike(state: StoryCommentsState, id: String): StoryCommentsState =
-        if (id in state.likesInFlight) state.copy(likesInFlight = state.likesInFlight - id) else state
+    fun settleReaction(state: StoryCommentsState, id: String, emoji: String): StoryCommentsState {
+        val mark = StoryCommentReactionMark(id, emoji)
+        return if (mark in state.reactionsInFlight) state.copy(reactionsInFlight = state.reactionsInFlight - mark) else state
+    }
 
-    fun rollbackLike(state: StoryCommentsState, id: String): StoryCommentsState =
-        if (id in state.likesInFlight) flipped(state, id).copy(likesInFlight = state.likesInFlight - id) else state
+    fun rollbackReaction(state: StoryCommentsState, id: String, emoji: String): StoryCommentsState {
+        val mark = StoryCommentReactionMark(id, emoji)
+        if (mark !in state.reactionsInFlight) return state
+        return state.mapRow(id) { it.flippingReaction(emoji) }.copy(reactionsInFlight = state.reactionsInFlight - mark)
+    }
 
     /**
-     * `comment:reaction-added/removed` : l'agrégat absolu du serveur fait foi pour le compte ; le cœur du lecteur ne
-     * bouge que si c'est lui qui réagit ([actorId] == [myId]).
+     * `comment:reaction-added/removed` : l'agrégat absolu du serveur fait foi pour le compte de [emoji] ; la réaction du
+     * lecteur ne bouge que si c'est lui qui réagit ([actorId] == [myId]).
      */
     fun reaction(
         state: StoryCommentsState,
         commentId: String,
+        emoji: String,
         absoluteCount: Int,
         actorId: String,
         myId: String?,
         added: Boolean,
     ): StoryCommentsState {
-        if (!state.contains(commentId)) return state
-        fun apply(row: StoryComment) = row.copy(
-            likeCount = absoluteCount.coerceAtLeast(0),
-            likedByMe = if (myId != null && actorId == myId) added else row.likedByMe,
-        )
-        return state.copy(
-            roots = state.roots.map { if (it.id == commentId) apply(it) else it },
-            replies = state.replies.mapValues { (_, rows) -> rows.map { if (it.id == commentId) apply(it) else it } },
-        )
+        if (emoji.isBlank() || !state.contains(commentId)) return state
+        val mineChange = added.takeIf { myId != null && actorId == myId }
+        return state.mapRow(commentId) { it.applyingReaction(emoji, absoluteCount, mineChange) }
     }
 
-    private fun flipped(state: StoryCommentsState, id: String): StoryCommentsState {
-        fun flip(row: StoryComment): StoryComment {
-            val nowLiked = !row.likedByMe
-            return row.copy(likedByMe = nowLiked, likeCount = (row.likeCount + if (nowLiked) 1 else -1).coerceAtLeast(0))
-        }
-        return state.copy(
-            roots = state.roots.map { if (it.id == id) flip(it) else it },
-            replies = state.replies.mapValues { (_, rows) -> rows.map { if (it.id == id) flip(it) else it } },
-        )
-    }
+    private fun StoryCommentsState.mapRow(id: String, transform: (StoryComment) -> StoryComment): StoryCommentsState = copy(
+        roots = roots.map { if (it.id == id) transform(it) else it },
+        replies = replies.mapValues { (_, rows) -> rows.map { if (it.id == id) transform(it) else it } },
+    )
 
     private fun fold(existing: List<StoryComment>, incoming: List<StoryComment>): List<StoryComment> {
         val fresh = incoming.associateBy { it.id }
         val known = existing.mapTo(HashSet()) { it.id }
-        val replaced = existing.map { fresh[it.id]?.let { row -> row.copy(likedByMe = row.likedByMe || it.likedByMe) } ?: it }
+        val replaced = existing.map { fresh[it.id]?.let { row -> row.copy(myReactions = row.myReactions + it.myReactions) } ?: it }
         return replaced + incoming.filter { it.id !in known }
     }
 }

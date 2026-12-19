@@ -31,6 +31,7 @@ import me.meeshy.sdk.model.PostType
 import me.meeshy.sdk.model.contentcard.ContentCard
 import me.meeshy.sdk.model.contentcard.ContentLinkCardState
 import me.meeshy.sdk.model.contentcard.ContentCardFlow
+import me.meeshy.sdk.model.contentcard.ContentCardViewsVisibility
 import me.meeshy.sdk.model.deeplink.ContentLinkTarget
 import me.meeshy.sdk.model.share.ShareCard
 import me.meeshy.sdk.model.share.ShareCards
@@ -125,6 +126,8 @@ internal class AppContentLinkCards(
     }
 
     override fun viewsOpenViewers(card: ContentCard): Boolean = ContentCardViewersAccess.opens(card, viewer())
+
+    override fun showsViews(card: ContentCard): Boolean = ContentCardViewsVisibility.shows(card.ownerId, viewer()?.id)
 
     override fun send(card: ContentCard) = sendSheet(card)
 }

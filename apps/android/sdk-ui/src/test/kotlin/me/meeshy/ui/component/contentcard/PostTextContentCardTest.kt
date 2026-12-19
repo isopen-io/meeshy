@@ -35,7 +35,7 @@ class PostTextContentCardTest {
     private val self = "66f0c0ffee0000000000c0de"
     private val other = "66f0c0ffee0000000000beef"
 
-    private class FakeCards(private val state: ContentLinkCardState) : ContentLinkCards {
+    private class FakeCards(private val state: ContentLinkCardState, private val author: Boolean = false) : ContentLinkCards {
         val requested = mutableListOf<ContentLinkTarget>()
 
         override fun initial(target: ContentLinkTarget): ContentLinkCardState {
@@ -46,6 +46,8 @@ class PostTextContentCardTest {
         override fun states(target: ContentLinkTarget): Flow<ContentLinkCardState> = flowOf(state)
 
         override fun open(card: ContentCard, target: ContentLinkTarget) = Unit
+
+        override fun showsViews(card: ContentCard): Boolean = author
     }
 
     private fun served(postId: String, type: String = "REEL", bookmarked: Boolean = false) = ContentLinkCardState.Card(
@@ -88,8 +90,15 @@ class PostTextContentCardTest {
     fun `the card says itself once, and leaves the favorite to its own toggle`() {
         show("https://meeshy.me/reel/$other", FakeCards(served(other, bookmarked = true)))
 
-        compose.onNodeWithContentDescription("Reel by Béa. Au marché. 12 views").assertExists()
+        compose.onNodeWithContentDescription("Reel by Béa. Au marché").assertExists()
         compose.onNodeWithContentDescription("Favorite").assertIsOn()
+    }
+
+    @Test
+    fun `the host that knows its reader is the author shows and says the view count`() {
+        show("https://meeshy.me/reel/$other", FakeCards(served(other), author = true))
+
+        compose.onNodeWithContentDescription("Reel by Béa. Au marché. 12 views").assertExists()
     }
 
     @Test

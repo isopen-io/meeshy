@@ -735,7 +735,10 @@
    "symbol": "face.smiling.fill",
    "status": "mapped",
    "role": "EmojiFilled",
-   "reason": "Icons.Filled.EmojiEmotions; variante .fill rendue en Filled"
+   "reason": "Icons.Filled.EmojiEmotions; variante .fill rendue en Filled; LaughFilled = Icons.Filled.SentimentVerySatisfied, le visage qui rit d'une réaction de commentaire (#24746)",
+   "aliases": [
+    "LaughFilled"
+   ]
   },
   {
    "symbol": "figure.run",
@@ -874,6 +877,18 @@
    "status": "mapped",
    "role": "Touch",
    "reason": "Icons.Filled.TouchApp"
+  },
+  {
+   "symbol": "hand.thumbsdown.fill",
+   "status": "mapped",
+   "role": "ThumbDownFilled",
+   "reason": "Icons.Filled.ThumbDown ; réaction 👎 d'un commentaire dessinée en glyphe (#24746)"
+  },
+  {
+   "symbol": "hand.thumbsup.fill",
+   "status": "mapped",
+   "role": "ThumbUpFilled",
+   "reason": "Icons.Filled.ThumbUp ; réaction 👍 d'un commentaire dessinée en glyphe (#24746)"
   },
   {
    "symbol": "heart",
@@ -2621,6 +2636,18 @@
    "directional": false
   },
   "HeartFilled": {
+   "origin": "material",
+   "directional": false
+  },
+  "LaughFilled": {
+   "origin": "material",
+   "directional": false
+  },
+  "ThumbDownFilled": {
+   "origin": "material",
+   "directional": false
+  },
+  "ThumbUpFilled": {
    "origin": "material",
    "directional": false
   },

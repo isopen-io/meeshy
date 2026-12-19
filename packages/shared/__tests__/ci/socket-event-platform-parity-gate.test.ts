@@ -133,9 +133,9 @@ const ASYMETRIES: readonly {
     absents: ['web'],
     raison:
       "features que le web ne porte PAS ENCORE — la seule famille où « pas encore porté » est la mesure : "
-      + "aucune surface de réaction par emoji sur un commentaire ni sur une humeur (le web a les J'AIME de "
-      + 'commentaire, `comment:liked` / `comment:unliked`, branchés).',
-    events: ['comment:reaction-added', 'comment:reaction-removed', 'status:reacted', 'status:unreacted'],
+      + "aucune surface de réaction par emoji sur une humeur. Les réactions d'un COMMENTAIRE ont quitté "
+      + "l'inventaire avec #24720 : le web lit `comment:reaction-added` / `-removed` (`applyCommentReactionEvent`).",
+    events: ['status:reacted', 'status:unreacted'],
   },
   {
     absents: ['web'],

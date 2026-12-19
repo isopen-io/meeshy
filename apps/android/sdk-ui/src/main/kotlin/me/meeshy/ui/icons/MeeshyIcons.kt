@@ -185,6 +185,7 @@ import androidx.compose.material.icons.filled.Search as FiSearch
 import androidx.compose.material.icons.filled.Security as FiSecurity
 import androidx.compose.material.icons.filled.SelectAll as FiSelectAll
 import androidx.compose.material.icons.filled.Sensors as FiSensors
+import androidx.compose.material.icons.filled.SentimentVerySatisfied as FiSentimentVerySatisfied
 import androidx.compose.material.icons.filled.Settings as FiSettings
 import androidx.compose.material.icons.filled.Shield as FiShield
 import androidx.compose.material.icons.filled.ShoppingBag as FiShoppingBag
@@ -207,6 +208,8 @@ import androidx.compose.material.icons.filled.Sync as FiSync
 import androidx.compose.material.icons.filled.SyncProblem as FiSyncProblem
 import androidx.compose.material.icons.filled.TabletAndroid as FiTabletAndroid
 import androidx.compose.material.icons.filled.Tag as FiTag
+import androidx.compose.material.icons.filled.ThumbDown as FiThumbDown
+import androidx.compose.material.icons.filled.ThumbUp as FiThumbUp
 import androidx.compose.material.icons.filled.TextDecrease as FiTextDecrease
 import androidx.compose.material.icons.filled.TextFields as FiTextFields
 import androidx.compose.material.icons.filled.TextIncrease as FiTextIncrease
@@ -367,6 +370,8 @@ public object MeeshyIcons {
     public val ShoppingCart: ImageVector get() = Icons.Filled.FiShoppingCart
     public val SignIn: ImageVector get() = Icons.AutoMirrored.Filled.AfLogin
     public val SignOut: ImageVector get() = Icons.AutoMirrored.Filled.AfLogout
+    public val ThumbDownFilled: ImageVector get() = Icons.Filled.FiThumbDown
+    public val ThumbUpFilled: ImageVector get() = Icons.Filled.FiThumbUp
     public val TabletAndroid: ImageVector get() = Icons.Filled.FiTabletAndroid
     public val Undo: ImageVector get() = Icons.AutoMirrored.Filled.AfUndo
     public val VolumeOff: ImageVector get() = Icons.AutoMirrored.Filled.AfVolumeOff
@@ -557,6 +562,8 @@ public object MeeshyIcons {
     public val Security: ImageVector get() = Icons.Filled.FiSecurity
     public val SelectAll: ImageVector get() = Icons.Filled.FiSelectAll
     public val Sensors: ImageVector get() = Icons.Filled.FiSensors
+    /** Le rire d'une réaction de commentaire (🤣, #24746). */
+    public val LaughFilled: ImageVector get() = Icons.Filled.FiSentimentVerySatisfied
     public val SettingsFilled: ImageVector get() = Icons.Filled.FiSettings
     public val Share: ImageVector get() = Icons.Filled.FiIosShare
     public val Shield: ImageVector get() = Icons.Outlined.OuShield

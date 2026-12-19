@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import me.meeshy.feature.stories.R
 import me.meeshy.sdk.model.StoryComment
+import me.meeshy.sdk.model.reactionTally
 import me.meeshy.sdk.model.StoryCommentMenuPolicy
 import me.meeshy.sdk.model.StoryCommentToggle
 import me.meeshy.sdk.model.StoryCommentsZone
@@ -222,7 +223,16 @@ private fun StoryOverlayRow(state: StoryCommentsUiState, comment: StoryComment, 
             commentsClosed = state.commentsClosed,
         )
     }
-    StoryCommentRow(comment = comment, showOriginal = showOriginal, menu = menu, callbacks = actions.row)
+    val inFlight = state.comments.reactionsInFlight
+    val reactions = remember(comment.id, comment.reactions, comment.myReactions, inFlight) { comment.reactionTally(inFlight) }
+    StoryCommentRow(
+        comment = comment,
+        showOriginal = showOriginal,
+        menu = menu,
+        callbacks = actions.row,
+        reactions = reactions,
+        readerLanguages = state.readerLanguages,
+    )
 }
 
 @Composable
