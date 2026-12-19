@@ -121,9 +121,7 @@ extension StoryViewerView {
                 composerFocusTrigger = false
                 DispatchQueue.main.async { composerFocusTrigger = true }
             },
-            onReact: { emoji in
-                Task { await commentSession.toggleLike(comment, emoji: emoji) }
-            },
+            onReact: { emoji in Task { await commentSession.toggleLike(comment, emoji: emoji) } },
             root: comment.parentId.flatMap { parentId in commentSession.thread.roots.first { $0.id == parentId } },
             loadedReplies: comment.parentId == nil ? (commentSession.thread.replies[comment.id] ?? []) : [],
             story: commentCardStory,
@@ -132,7 +130,9 @@ extension StoryViewerView {
             },
             onRemove: ContentRemovalOffer.comment(comment) { reason in
                 Task { await storyCommentWriter?.remove(comment, reason: reason) }
-            }, commentsClosed: currentStory?.commentsClosed == true
+            }, commentsClosed: currentStory?.commentsClosed == true,
+            onRequestTranslation: CommentSheetRules.translationRequester(postId: currentStory?.id, commentId: comment.id),
+            onViewProfile: { selectedProfileUser = .from(feedComment: comment) }
         )
     }
 
