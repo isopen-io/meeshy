@@ -52,7 +52,6 @@ struct FeedRepostQuoteCard: View {
 
     var body: some View {
         Button {
-            HapticFeedback.light()
             onTapOriginal?(Self.tapTargetId(for: repost))
         } label: {
             VStack(alignment: .leading, spacing: MeeshySpacing.smPlus) {

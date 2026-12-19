@@ -333,14 +333,14 @@ describe('la confidentialité — les bascules que la passerelle obéit', () => 
 
   test('sans cache : un squelette nommé, jamais une bascule inventée', () => {
     const host = dom(<PrivacySection language="fr" view={{ kind: 'loading' }} disabled={false} onToggle={noop} onRetry={noop} />);
-    expect(host.querySelectorAll('[role="switch"]')).toHaveLength(0);
+    expect(host.querySelectorAll('[role="switch"]:not([data-setting="hideIPAddress"])')).toHaveLength(0);
     expect(host.querySelectorAll('#settings-privacy ~ * [data-settings-loading] [data-kit-skeleton]')).toHaveLength(7);
     expect(host.querySelector('[aria-busy="true"]')?.textContent).toContain('Chargement des réglages');
   });
 
   test('en échec : une reprise, jamais une bascule inventée', () => {
     const host = dom(<PrivacySection language="fr" view={{ kind: 'error' }} disabled={false} onToggle={noop} onRetry={noop} />);
-    expect(host.querySelectorAll('[role="switch"]')).toHaveLength(0);
+    expect(host.querySelectorAll('[role="switch"]:not([data-setting="hideIPAddress"])')).toHaveLength(0);
     expect([...host.querySelectorAll('button')].map((button) => button.textContent)).toContain('Réessayer');
   });
 

@@ -146,7 +146,6 @@ struct GlobalSearchView: View {
 
         return Button {
             meeshyWithMotion(.rise, reduceMotion: reduceMotion) { viewModel.selectedTab = tab }
-            HapticFeedback.light()
         } label: {
             VStack(spacing: MeeshySpacing.xsPlus) {
                 HStack(spacing: MeeshySpacing.xs) {
@@ -199,6 +198,7 @@ struct GlobalSearchView: View {
         case .messages: return viewModel.messageCount
         case .posts: return viewModel.postCount
         case .users: return viewModel.userCount
+        case .communities: return viewModel.communityCount
         }
     }
 
@@ -220,6 +220,8 @@ struct GlobalSearchView: View {
                         postsResultsList
                     case .users:
                         usersResultsList
+                    case .communities:
+                        communitiesResultsList
                     }
                 }
             }
@@ -290,7 +292,6 @@ struct GlobalSearchView: View {
                     .lineLimit(2)
                 Spacer(minLength: 8)
                 Button(String(localized: "common.retry")) {
-                    HapticFeedback.light()
                     Task { await viewModel.retryLastSearch() }
                 }
                 .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold))
@@ -384,7 +385,6 @@ struct GlobalSearchView: View {
 
                         Button {
                             meeshyWithMotion(.rise, reduceMotion: reduceMotion) { viewModel.clearRecentSearches() }
-                            HapticFeedback.light()
                         } label: {
                             Text(String(localized: "action.clear", defaultValue: "Effacer"))
                                 .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold))
@@ -450,7 +450,6 @@ struct GlobalSearchView: View {
         .onTapGesture {
             viewModel.searchText = query
             viewModel.addToRecentSearches(query)
-            HapticFeedback.light()
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(String(localized: "accessibility.recent_search_label", defaultValue: "Recherche récente") + ": \(query)")
@@ -463,7 +462,6 @@ struct GlobalSearchView: View {
 
     private func removeRecentSearch(_ query: String) {
         meeshyWithMotion(.rise, reduceMotion: reduceMotion) { viewModel.removeRecentSearch(query) }
-        HapticFeedback.light()
     }
 
     // MARK: - Messages Results
@@ -569,7 +567,68 @@ struct GlobalSearchView: View {
         .accessibilityAddTraits(.isButton)
     }
 
+    // MARK: - Communities Results (#24500)
+
+    private var communitiesResultsList: some View {
+        ForEach(Array(viewModel.communityResults.enumerated()), id: \.element.id) { index, result in
+            Button {
+                handleCommunityTap(result)
+            } label: {
+                communityResultRow(result)
+            }
+            .buttonStyle(MeeshyPointerButtonStyle())
+            .staggeredAppear(index: index, baseDelay: 0.03)
+        }
+    }
+
+    private func communityResultRow(_ result: GlobalSearchCommunityResult) -> some View {
+        let members = MembersCountLabel.text(result.memberCount)
+        return HStack(spacing: MeeshySpacing.md) {
+            MeeshyAvatar(name: result.name, context: .userListItem, kind: .entity, avatarURL: result.avatar)
+
+            VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
+                HStack(spacing: MeeshySpacing.xs) {
+                    Text(result.name)
+                        .font(MeeshyFont.relative(MeeshyFont.labelSize, weight: .bold))
+                        .foregroundStyle(theme.textPrimary)
+                        .lineLimit(1)
+                    if result.isPrivate {
+                        Image(systemName: "lock.fill")
+                            .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .semibold))
+                            .foregroundStyle(theme.textMuted)
+                            .accessibilityHidden(true)
+                    }
+                }
+
+                Text(members)
+                    .font(MeeshyFont.relative(MeeshyFont.subheadSize))
+                    .foregroundStyle(theme.textMuted)
+                    .lineLimit(1)
+            }
+
+            Spacer()
+        }
+        .padding(MeeshySpacing.md)
+        .background(
+            RoundedRectangle(cornerRadius: MeeshyRadius.md)
+                .fill(.ultraThinMaterial)
+                .overlay(
+                    RoundedRectangle(cornerRadius: MeeshyRadius.md)
+                        .stroke(theme.inputBorder, lineWidth: MeeshyBorder.hairline)
+                )
+        )
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(communityAccessibilityLabel(result, members: members))
+        .accessibilityAddTraits(.isButton)
+    }
+
     // MARK: - Accessibility Label Helpers
+
+    private func communityAccessibilityLabel(_ result: GlobalSearchCommunityResult, members: String) -> String {
+        guard result.isPrivate else { return "\(result.name), \(members)" }
+        let privacy = String(localized: "search.community.private", defaultValue: "Privée")
+        return "\(result.name), \(privacy), \(members)"
+    }
 
     private func userResultAccessibilityLabel(_ result: GlobalSearchUserResult, presence: PresenceState) -> String {
         let displayName = result.displayName ?? result.username
@@ -584,7 +643,6 @@ struct GlobalSearchView: View {
 
     private func handleMessageTap(_ result: GlobalSearchMessageResult) {
         viewModel.addToRecentSearches(viewModel.searchText)
-        HapticFeedback.light()
         dismiss()
 
         // Le toucher ouvre la conversation SUR le message (#14619).
@@ -599,12 +657,10 @@ struct GlobalSearchView: View {
     /// story par la porte unique des stories nommées.
     private func handlePostTap(_ result: GlobalSearchPostResult) {
         viewModel.addToRecentSearches(viewModel.searchText)
-        HapticFeedback.light()
         switch result.kind {
         case .reel:
             let reels = viewModel.postResults.filter { $0.kind == .reel }.map(\.post)
             departure.leave(dismissing: { dismiss() }) {
-                HapticFeedback.medium()
                 ReelsPresenter.shared.present(posts: reels, startId: result.post.id)
             }
         case .story:
@@ -616,9 +672,14 @@ struct GlobalSearchView: View {
         }
     }
 
+    private func handleCommunityTap(_ result: GlobalSearchCommunityResult) {
+        viewModel.addToRecentSearches(viewModel.searchText)
+        dismiss()
+        router.push(.communityDetail(result.id))
+    }
+
     private func handleUserTap(_ result: GlobalSearchUserResult) {
         viewModel.addToRecentSearches(viewModel.searchText)
-        HapticFeedback.light()
         selectedProfileUser = ProfileSheetUser(
             userId: result.id,
             username: result.username,

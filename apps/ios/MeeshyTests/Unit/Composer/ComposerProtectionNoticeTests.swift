@@ -8,8 +8,27 @@ import MeeshySDK
 @MainActor
 final class ComposerProtectionNoticeTests: XCTestCase {
 
-    private func armed(_ ephemeral: EphemeralChoice? = nil, blurred: Bool = false, viewOnce: Bool = false) -> ComposerArmedProtections {
-        ComposerArmedProtections(ephemeral: ephemeral, blurred: blurred, viewOnce: viewOnce)
+    private func armed(_ ephemeral: EphemeralChoice? = nil, blurred: Bool = false, viewOnce: Bool = false,
+                       effects: MessageEffectFlags = []) -> ComposerArmedProtections {
+        ComposerArmedProtections(ephemeral: ephemeral, blurred: blurred, viewOnce: viewOnce, effects: effects)
+    }
+
+    /// Retour porteur (#24592) : un effet d'apparition ou en continu s'annonce comme une protection, puis part seul.
+    func test_armerUnEffet_annonceSonNom_sansProtection() {
+        let notice = ComposerProtectionNotice.announcing(from: armed(), to: armed(effects: [.shake]))
+        XCTAssertNotNil(notice)
+        XCTAssertNil(notice?.protection, "un effet prend l'accent, pas une teinte de protection")
+        XCTAssertTrue(notice?.text.contains(ComposerWandCopy.label(.flag(.shake, symbol: "waveform"))) == true)
+        XCTAssertEqual(notice?.symbol, "waveform")
+    }
+
+    func test_ajouterUnEffet_annonceLeNouveau_pasCeluiDejaArme() {
+        let notice = ComposerProtectionNotice.announcing(from: armed(effects: [.shake]), to: armed(effects: [.shake, .glow]))
+        XCTAssertEqual(notice?.symbol, "sun.max")
+    }
+
+    func test_retirerUnEffet_nAnnonceRien() {
+        XCTAssertNil(ComposerProtectionNotice.announcing(from: armed(effects: [.shake, .glow]), to: armed(effects: [.glow])))
     }
 
     func test_armerLEphemere_annonceSonDetail() {
@@ -53,19 +72,11 @@ final class ComposerProtectionNoticeTests: XCTestCase {
         XCTAssertEqual(ComposerProtectionNotice.displayDuration, .seconds(3))
     }
 
-    /// Écran 5 de la planche : « s'efface dans 3 s » à côté du détail, qui
-    /// décompte jusqu'à son départ.
-    func test_decompte_partDeLaDureeEtDescendSeconde_parSeconde() {
-        XCTAssertEqual(ComposerProtectionNotice.secondsLeft(after: .zero), 3)
-        XCTAssertEqual(ComposerProtectionNotice.secondsLeft(after: .milliseconds(1_200)), 2)
-        XCTAssertEqual(ComposerProtectionNotice.secondsLeft(after: .seconds(2)), 1)
-        XCTAssertEqual(ComposerProtectionNotice.secondsLeft(after: .seconds(5)), 0)
-    }
-
-    func test_decompte_libelle_porteLesSecondesRestantes() {
-        let three = ComposerProtectionNotice.countdownText(secondsLeft: 3)
-        XCTAssertTrue(three.contains("3"))
-        XCTAssertNotEqual(three, ComposerProtectionNotice.countdownText(secondsLeft: 2))
+    /// Retour porteur (#24574) : le détail paraît et part seul, sans « s'efface dans N s ».
+    func test_leDetail_neDecomptePas() throws {
+        let source = AppSourceGuard.stripComments(try Self.source("Meeshy/Features/Main/Components/ComposerProtectionNotice.swift"))
+        XCTAssertFalse(source.contains("composer.protection.notice.countdown"))
+        XCTAssertFalse(source.contains("TimelineView"))
     }
 
     /// Une fois le détail parti, la couleur de l'outil suffit : les boutons de

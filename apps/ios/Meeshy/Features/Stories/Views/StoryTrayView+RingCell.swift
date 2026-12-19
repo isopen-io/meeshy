@@ -119,7 +119,6 @@ struct StoryRingCell: View, Equatable {
     }
 
     private func openStory() {
-        HapticFeedback.medium()
         Logger.messages.info("[StoryRingCell] tap ring group.id=\(group.id, privacy: .public) username=\(group.username, privacy: .public)")
         onViewStory()
     }

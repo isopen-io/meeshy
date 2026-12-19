@@ -253,7 +253,7 @@ final class EditMenuHostView: UIView, UIEditMenuInteractionDelegate {
 
     /// Une action, ou — si elle porte des enfants — un sous-menu que le système
     /// rend avec un (>) et déplie à la demande.
-    private static func element(_ action: MessageEditMenuAction) -> UIMenuElement {
+    static func element(_ action: MessageEditMenuAction) -> UIMenuElement {
         let image = action.systemImage.map { UIImage(meeshySymbol: $0) } ?? nil
         guard action.children.isEmpty else {
             return UIMenu(title: action.title, image: image, children: action.children.map(element))
@@ -313,7 +313,6 @@ struct NativeMessageEditMenu: ViewModifier {
                 SpatialTapGesture(count: 2)
                     .onEnded { value in
                         guard isEnabled, let host else { return }
-                        HapticFeedback.light()
                         host.present(at: value.location)
                     },
                 including: isEnabled ? .all : .subviews

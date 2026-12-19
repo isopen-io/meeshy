@@ -1,6 +1,7 @@
 package me.meeshy.sdk.e2ee.libsignal
 
 import java.time.Instant
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
@@ -10,6 +11,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import me.meeshy.core.e2ee.content.E2eeSignalAction
+import me.meeshy.core.e2ee.signal.E2eeDeletionIntent
+import me.meeshy.core.e2ee.wire.E2eeErrorCode
+import me.meeshy.core.e2ee.wire.E2eeRemoteException
 import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.ObjectIdGuard
 import me.meeshy.sdk.session.SessionRepository
@@ -34,6 +38,19 @@ internal interface EndToEndGestureStore : EndToEndSignalStore {
     /** La bulle part tout de suite ; le clair ne quitte le coffre qu'une fois le signal accepté ([markDeleted]). */
     suspend fun hideAwaitingConfirmation(messageId: String, deletedAtIso: String)
     suspend fun restore(snapshot: ApiMessage)
+
+    /** La bulle masquée revient sans instantané : son clair n'a pas quitté le coffre, ses pièces reviennent à la prochaine page. */
+    suspend fun giveBack(messageId: String)
+}
+
+/**
+ * Le journal DURABLE des suppressions pour tous en cours (#24343), tenu au coffre : écrit avant le masquage, relu au
+ * lancement. Un coffre qui ne s'écrit pas LÈVE : rien n'est masqué sans intention gardée.
+ */
+public interface EndToEndDeletionJournal {
+    public suspend fun pendingDeletions(userId: String): List<E2eeDeletionIntent>
+    public suspend fun rememberDeletion(userId: String, intent: E2eeDeletionIntent)
+    public suspend fun forgetDeletion(userId: String, messageId: String)
 }
 
 /**
@@ -43,6 +60,10 @@ internal interface EndToEndGestureStore : EndToEndSignalStore {
  *
  * Un geste commencé se TERMINE, écran quitté ou non : il court sur [scope], celui de l'application. Sur celui du fil, un
  * retour en arrière laissait ma bulle masquée sans que le signal soit parti.
+ *
+ * **Une suppression pour tous survit au processus** (#24343) : son intention s'écrit au [journal] AVANT le masquage, et
+ * [resumeDeletions] la rejoue au lancement et à chaque reconnexion. Menace couverte : aucune — c'est une garantie de
+ * cohérence (ma bulle masquée chez moi est supprimée chez l'autre). Le journal ne quitte pas le coffre scellé.
  */
 @Singleton
 internal class EndToEndGestures internal constructor(
@@ -51,10 +72,19 @@ internal class EndToEndGestures internal constructor(
     private val account: () -> String?,
     private val scope: CoroutineScope,
     private val nowMillis: () -> Long = System::currentTimeMillis,
+    private val journal: EndToEndDeletionJournal,
 ) {
     @Inject
-    constructor(runtime: EndToEndMessagingRuntime, store: RoomEndToEndSignalStore, session: SessionRepository) :
-        this(runtime, store, { session.currentUserId }, CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1)))
+    constructor(runtime: EndToEndMessagingRuntime, store: RoomEndToEndSignalStore, session: SessionRepository) : this(
+        runtime,
+        store,
+        { session.currentUserId },
+        CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1)),
+        journal = runtime,
+    )
+
+    /** Les suppressions dont le signal est en vol ICI : la reprise ne les double pas. */
+    private val sending: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
     /** `false` : le geste n'a pas eu lieu, et plus rien n'en reste à l'écran. */
     fun perform(conversationId: String, peerUserId: String, gesture: EndToEndGesture): Deferred<Boolean> = scope.async {
@@ -96,17 +126,68 @@ internal class EndToEndGestures internal constructor(
         return false
     }
 
+    /**
+     * L'intention d'abord, au coffre ; puis la bulle part ; le clair ne quitte le coffre qu'une fois le signal accepté. Un
+     * envoi qui échoue OUBLIE l'intention avant de rendre la bulle : tuée entre les deux, l'app ne rejoue jamais une
+     * suppression que l'utilisateur a vue refusée.
+     */
     private suspend fun delete(out: Outgoing, gesture: EndToEndGesture.DeleteForEveryone): Boolean {
         val before = store.acknowledged(gesture.messageId) ?: return false
-        val deletedAt = nowIso()
-        store.hideAwaitingConfirmation(before.id, deletedAt)
-        if (out.send(E2eeSignalAction.DeleteForEveryone(before.id))) {
-            signaling.rememberDeleted(out.me, out.conversationId, before.id)
-            store.markDeleted(before.id, out.conversationId, deletedAt)
-            return true
+        if (!sending.add(before.id)) return false
+        try {
+            val deletedAt = nowIso()
+            journal.rememberDeletion(out.me, E2eeDeletionIntent(before.id, out.conversationId, out.peerUserId, nowMillis()))
+            store.hideAwaitingConfirmation(before.id, deletedAt)
+            if (out.send(E2eeSignalAction.DeleteForEveryone(before.id))) {
+                confirmDeleted(out, before.id, deletedAt)
+                return true
+            }
+            journal.forgetDeletion(out.me, before.id)
+            store.restore(before)
+            return false
+        } finally {
+            sending.remove(before.id)
         }
-        store.restore(before)
-        return false
+    }
+
+    private suspend fun confirmDeleted(out: Outgoing, messageId: String, deletedAtIso: String) {
+        signaling.rememberDeleted(out.me, out.conversationId, messageId)
+        store.markDeleted(messageId, out.conversationId, deletedAtIso)
+        journal.forgetDeletion(out.me, messageId)
+    }
+
+    /**
+     * Rejoue les suppressions pour tous que le processus a laissées en cours (#24343). Le signal est idempotent : rejoué
+     * après une remise déjà acceptée, il ne change rien chez le correspondant. L'intention se RELIT au coffre une fois le
+     * message réservé : réglée entre-temps par le geste lui-même, elle ne se rejoue pas. Une panne garde l'intention et la
+     * bulle masquée ; un refus définitif de la passerelle, ou [RESUME_LIMIT_MILLIS] écoulé, rend la bulle — la masquer sans
+     * fin mentirait sur ce que l'autre lit.
+     */
+    suspend fun resumeDeletions() {
+        val me = account()?.takeIf { it.isNotBlank() } ?: return
+        journal.pendingDeletions(me).forEach { listed ->
+            if (!sending.add(listed.messageId)) return@forEach
+            try {
+                journal.pendingDeletions(me).firstOrNull { it.messageId == listed.messageId }?.let { resume(me, it) }
+            } finally {
+                sending.remove(listed.messageId)
+            }
+        }
+    }
+
+    private suspend fun resume(me: String, intent: E2eeDeletionIntent) {
+        val out = Outgoing(me, intent.conversationId, intent.peerUserId)
+        val givenUp = when (out.deliver(E2eeSignalAction.DeleteForEveryone(intent.messageId))) {
+            Delivery.ACCEPTED -> {
+                confirmDeleted(out, intent.messageId, Instant.ofEpochMilli(intent.requestedAt).toString())
+                return
+            }
+            Delivery.REFUSED -> true
+            Delivery.UNREACHED -> nowMillis() - intent.requestedAt > RESUME_LIMIT_MILLIS
+        }
+        if (!givenUp) return
+        journal.forgetDeletion(me, intent.messageId)
+        store.giveBack(intent.messageId)
     }
 
     /** Ouverte est ouverte : le clair quitte le coffre d'abord, et un envoi refusé ne le rend jamais. */
@@ -118,15 +199,30 @@ internal class EndToEndGestures internal constructor(
 
     private fun nowIso(): String = Instant.ofEpochMilli(nowMillis()).toString()
 
+    /** Ce que la passerelle a fait d'un signal : accepté, refusé pour de bon, ou jamais joint (réseau, coffre, appareil à relier). */
+    private enum class Delivery { ACCEPTED, REFUSED, UNREACHED }
+
     private inner class Outgoing(val me: String, val conversationId: String, val peerUserId: String) {
-        suspend fun send(action: E2eeSignalAction): Boolean = try {
+        suspend fun send(action: E2eeSignalAction): Boolean = deliver(action) == Delivery.ACCEPTED
+
+        suspend fun deliver(action: E2eeSignalAction): Delivery = try {
             signaling.send(me, conversationId, peerUserId, action)
-            true
+            Delivery.ACCEPTED
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
             Timber.w("e2ee signal not sent: %s", failure.javaClass.simpleName)
-            false
+            if (isDefinitive(failure)) Delivery.REFUSED else Delivery.UNREACHED
         }
+    }
+
+    /** 403 ou 404 de la passerelle : plus membre, conversation ou message disparus. Un appareil à relier se reprend, lui. */
+    private fun isDefinitive(failure: Exception): Boolean =
+        failure is E2eeRemoteException && (failure.httpStatus == 403 || failure.httpStatus == 404) &&
+            failure.code != E2eeErrorCode.DEVICE_NOT_BOUND
+
+    internal companion object {
+        /** La rétention des enveloppes de la passerelle : au-delà, le message visé n'est plus servi à personne. */
+        const val RESUME_LIMIT_MILLIS: Long = 30L * 86_400_000L
     }
 }

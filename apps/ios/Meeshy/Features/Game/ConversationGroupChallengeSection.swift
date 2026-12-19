@@ -150,7 +150,6 @@ struct ConversationGroupChallengeSection: View {
                     .fixedSize(horizontal: false, vertical: true)
                 ForEach(proposals, id: \.key) { offer in
                     GroupChallengeOfferButton(offer: offer, disabled: !online || model.busy) {
-                        HapticFeedback.light()
                         Task { await choose(offer.key) }
                     }
                 }

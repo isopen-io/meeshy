@@ -103,6 +103,10 @@ const OVERRIDES = {
    * retirer », le CONTOUR (`star`) dit « ajouter ».
    */
   'star-fill': join(CORE, 'fill/star-fill.svg'),
+  /** `smiley-fill`, `thumbs-up-fill`, `thumbs-down-fill` (#24746) — les réactions d'un commentaire que le lecteur a POSÉES se peignent pleines, comme le cœur : le plein dit l'état que `aria-pressed` annonce. */
+  'smiley-fill': join(CORE, 'fill/smiley-fill.svg'),
+  'thumbs-up-fill': join(CORE, 'fill/thumbs-up-fill.svg'),
+  'thumbs-down-fill': join(CORE, 'fill/thumbs-down-fill.svg'),
   /** `record-fill` (#24130) — « L'enregistrement de l'appel a commencé » dans le journal : le disque PLEIN, quand le contour (`record`) dit l'enregistrement d'ÉCRAN d'un participant. */
   'record-fill': join(CORE, 'fill/record-fill.svg'),
 };
@@ -439,6 +443,54 @@ emit({
 });
 
 /**
+ * LE JEU DE LA BARRE SUR UNE LIGNE (#24424) — les portes du champ que la ligne montre au repos : la baguette, le (@),
+ * la photo et le sticker de droite. Charge avec le composeur, jamais dans le socle. Les icones des EFFETS vivent dans
+ * le jeu de la baguette ci-dessous, charge avec son menu.
+ */
+const COMPOSER_LINE = ['magic-wand', 'at', 'camera', 'sticker'];
+
+emit({
+  ids: COMPOSER_LINE,
+  output: join(HERE, '../src/components/glyphs-composer-line.ts'),
+  constant: 'COMPOSER_LINE_GLYPHS',
+  type: 'ComposerLineGlyphName',
+  role: 'LE JEU de la barre sur une ligne (#24424) : les portes du champ, charge avec le composeur.',
+});
+
+/**
+ * LE JEU DU MENU DE LA BAGUETTE (#24424, § E2) — une icone par effet, le chevron des sous-menus, et la baguette
+ * elle-meme pour une combinaison recente sans effet nomme. Charge avec le MENU (`lazy()`), jamais avec le fil :
+ * quatorze icones que la ligne au repos ne montre pas. `timer`, `eye-slash` et `number-circle-one` sont aussi au
+ * socle ; la loi de la baguette nomme ses icones dans CE jeu seul, et leurs quelques centaines d'octets valent une
+ * seule table de noms.
+ */
+const COMPOSER_WAND = [
+  'magic-wand',
+  'timer',
+  'eye-slash',
+  'number-circle-one',
+  'vibrate',
+  'arrows-out-simple',
+  'lightning',
+  'confetti',
+  'shooting-star',
+  'star',
+  'sun',
+  'heartbeat',
+  'rainbow',
+  'sparkle',
+  'caret-right',
+];
+
+emit({
+  ids: COMPOSER_WAND,
+  output: join(HERE, '../src/components/glyphs-composer-wand.ts'),
+  constant: 'COMPOSER_WAND_GLYPHS',
+  type: 'ComposerWandGlyphName',
+  role: 'LE JEU du menu de la baguette (#24424) : une icone par effet, charge avec le menu.',
+});
+
+/**
  * LE JEU D'ECRAN DES PIECES JOINTES DU FIL (#5805) — `pause` (le widget
  * vocal bascule `fillPlay` (socle) ⇄ `pause` selon `AudioPlaybackStatus`,
  * `fill/pause-fill.svg`, meme dispositif que `fill-play`). Charge avec
@@ -582,6 +634,24 @@ emit({
   output: join(HERE, '../src/components/glyphs-feed.ts'),
   constant: 'FEED_GLYPHS',
   role: "LE JEU D'ECRAN du fil des publications (#5893) : les cinq statistiques de la carte de post, charge avec la route /feed, jamais dans le socle.",
+});
+
+/**
+ * LE JEU D'ECRAN DES REACTIONS D'UN COMMENTAIRE (#24746, directive porteur du
+ * 2026-12-19 : « des glyphes au lieu d'emojis ») — les quatre reactions de la
+ * rangee, chacune en contour (a poser) et en plein (posee), miroir des SF
+ * Symbols de `CommentReactionBar` (iOS) : `heart` pour ❤️, `smiley` pour 🤣,
+ * `thumbs-up` pour 👍, `thumbs-down` pour 👎. La valeur qui VOYAGE reste
+ * l'emoji (`reactionSummary`, `currentUserReactions`) : seul le dessin change.
+ * Charge avec la rangee de commentaire, jamais dans le socle.
+ */
+const COMMENT_REACTIONS = ['heart', 'heart-fill', 'smiley', 'smiley-fill', 'thumbs-up', 'thumbs-up-fill', 'thumbs-down', 'thumbs-down-fill'];
+
+emit({
+  ids: COMMENT_REACTIONS,
+  output: join(HERE, '../src/components/glyphs-comment-reactions.ts'),
+  constant: 'COMMENT_REACTION_GLYPHS',
+  role: "LE JEU D'ECRAN des reactions d'un commentaire (#24746) : quatre glyphes, contour et plein, charge avec la rangee de commentaire, jamais dans le socle.",
 });
 
 /**
@@ -904,7 +974,7 @@ emit({
  *
  * `phone` et `microphone` restent au SOCLE. Charge avec l'ecran d'appel, jamais dans le socle.
  */
-const CALL_SCREEN = ['phone-disconnect', 'microphone-slash', 'video-camera', 'video-camera-slash', 'camera-rotate', 'arrows-in-simple', 'closed-captioning', 'cell-signal-low', 'monitor-arrow-up', 'chat-circle-text'];
+const CALL_SCREEN = ['phone-disconnect', 'microphone-slash', 'video-camera', 'video-camera-slash', 'camera-rotate', 'arrows-in-simple', 'closed-captioning', 'cell-signal-low', 'monitor-arrow-up', 'chat-circle-text', 'cloud-slash'];
 
 emit({
   ids: CALL_SCREEN,

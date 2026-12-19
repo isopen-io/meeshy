@@ -1,6 +1,7 @@
 package me.meeshy.ui.theme
 
 import com.google.common.truth.Truth.assertThat
+import me.meeshy.sdk.model.chrome.CollapsibleHeaderMetrics
 import org.junit.Test
 
 class LentilleMetricsTest {
@@ -52,6 +53,7 @@ class LentilleMetricsTest {
         assertThat(LentilleMetrics.Rail.size.value).isEqualTo(48f)
         assertThat(LentilleMetrics.Rail.ringWidth.value).isEqualTo(3.5f)
         assertThat(LentilleMetrics.Rail.maxEntries).isEqualTo(6)
-        assertThat(LentilleMetrics.Rail.pinnedAccessoryHeight.value).isEqualTo(60f)
+        assertThat(LentilleMetrics.Rail.pinnedChromeHeight.value).isEqualTo(CollapsibleHeaderMetrics.PINNED_CHROME_HEIGHT)
+        assertThat(LentilleMetrics.Rail.pinnedChromeHeight.value).isEqualTo(92f)
     }
 }

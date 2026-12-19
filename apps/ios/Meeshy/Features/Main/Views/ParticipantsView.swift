@@ -83,7 +83,6 @@ struct ParticipantsView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button {
-                        HapticFeedback.light()
                         dismiss()
                     } label: {
                         Image(systemName: "chevron.backward")
@@ -96,7 +95,6 @@ struct ParticipantsView: View {
                 if canManageMembers {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button {
-                            HapticFeedback.light()
                             showAddSheet = true
                         } label: {
                             HStack(spacing: MeeshySpacing.xs) {
@@ -468,7 +466,6 @@ struct ParticipantsView: View {
 
     private var leaveGroupButton: some View {
         Button {
-            HapticFeedback.medium()
             confirmLeave = true
         } label: {
             HStack(spacing: MeeshySpacing.sm) {

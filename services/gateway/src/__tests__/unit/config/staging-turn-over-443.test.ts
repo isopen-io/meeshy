@@ -251,7 +251,8 @@ describe('la passerelle de staging annonce ce relais (#11278, #24188)', () => {
     expect(gateway).toContain('- TURN_TLS_PORT=${TURN_TLS_PORT:-0}');
   });
 
-  it('la production n’annonce aucun relais 443 tant que le porteur n’a pas donné son feu vert', () => {
-    expect(serviceBlock('docker-compose.prod.yml', 'gateway')).not.toContain('TURN_TLS_SERVERS');
+  it('la production ne déclare le relais 443 que VIDE tant que le porteur n’a pas donné son feu vert (#11910)', () => {
+    const prod = serviceBlock('docker-compose.prod.yml', 'gateway');
+    expect(prod).toContain('- TURN_TLS_SERVERS=${TURN_TLS_SERVERS:-}');
   });
 });

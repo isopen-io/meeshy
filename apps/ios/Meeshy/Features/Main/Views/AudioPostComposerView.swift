@@ -552,7 +552,6 @@ struct AudioPostComposerView: View {
     /// « Réessayer » relance le MÊME son — celui que l'échec a retenu.
     private func retryBorrowedDownload() {
         guard let sound = pendingBorrowedDownload else { return }
-        HapticFeedback.light()
         rapatrier(sound)
     }
 

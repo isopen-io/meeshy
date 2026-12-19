@@ -6,6 +6,7 @@
  */
 import { describe, it, expect, jest, beforeEach } from '@jest/globals';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
+import { namedMentionMembers } from '../../../__tests__/helpers/named-mention-members';
 import type { Server as SocketIOServer, Socket } from 'socket.io';
 import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 
@@ -1141,20 +1142,19 @@ describe('MessageHandler', () => {
 
     it('resolves mentions when content present', async () => {
       mockResolveMentionedUsers.mockResolvedValue([{ id: 'user-2', username: 'bob' }]);
-      const msg = makeMessage({ content: '@bob hello' });
+      const msg = makeMessage({ content: '@bob hello', validatedMentions: ['bob'] });
 
       await handler.broadcastNewMessage(msg as any, VALID_CONV_ID, socket);
 
-      expect(mockResolveMentionedUsers).toHaveBeenCalledWith(deps.prisma, ['@bob hello']);
+      expect(mockResolveMentionedUsers).toHaveBeenCalledWith(deps.prisma, ['@bob hello'], { validated: ['bob'] });
     });
 
     it('emits mention:created to each mentioned user\'s personal room (WS path parity with REST)', async () => {
-      // @mentions sent over the PRIMARY WebSocket message:send path must reach a
-      // recipient who is online but not inside the conversation room — exactly
-      // what mention:created (fanned to ROOMS.user) is for. Regression guard:
-      // this event was previously only emitted on the REST/ZMQ path.
+      // A member online but outside the conversation room gets mention:created on the WS path
+      // too (regression guard, REST/ZMQ parity); Bob is a live participant (#24377).
       const BOB = 'bobUserId000000000000001';
       mockResolveUsernamesToIds.mockResolvedValue([BOB]);
+      (deps.prisma.participant.findMany as jest.Mock).mockImplementation(async (args: unknown) => namedMentionMembers(args));
       const msg = makeMessage({ validatedMentions: ['bob'], content: '@bob hi' });
 
       await handler.broadcastNewMessage(msg as any, VALID_CONV_ID, socket);

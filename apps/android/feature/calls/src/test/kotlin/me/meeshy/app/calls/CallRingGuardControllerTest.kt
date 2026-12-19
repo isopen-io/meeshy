@@ -19,7 +19,11 @@ import org.junit.Test
 class CallRingGuardControllerTest {
     private val signals: CallSignalManager = mockk(relaxed = true)
 
-    private class Host(override val scope: CoroutineScope, start: CallState) : CallSessionHost {
+    private class Host(
+        override val scope: CoroutineScope,
+        start: CallState,
+        override val joinedAtRing: Boolean = false,
+    ) : CallSessionHost {
         override var callState: CallState = start
         override val config: CallConfig = CallConfig.EMPTY
         override var callId = "call-1"
@@ -76,6 +80,20 @@ class CallRingGuardControllerTest {
         assertThat(host.callState).isEqualTo(CallState.Ended(CallEndReason.Missed))
         assertThat(host.endsOnWire).isEmpty()
         verify(exactly = 0) { signals.emitEnd(any(), any()) }
+    }
+
+    @Test
+    fun `an incoming call joined at ring time leaves the room with an explicit missed reason`() = runTest {
+        val host = Host(backgroundScope, CallState.Ringing(isOutgoing = false), joinedAtRing = true)
+        armed(host)
+        runCurrent()
+
+        advanceTimeBy(75_000)
+        runCurrent()
+
+        assertThat(host.callState).isEqualTo(CallState.Ended(CallEndReason.Missed))
+        assertThat(host.endsOnWire).containsExactly("missed")
+        assertThat(host.mediaEnded).isEqualTo(1)
     }
 
     @Test

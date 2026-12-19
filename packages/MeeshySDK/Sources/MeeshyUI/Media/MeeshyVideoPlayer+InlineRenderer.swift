@@ -333,14 +333,12 @@ internal struct _InlineRenderer: View {
             startPlayback()
         case .needsDownload:
             player.onDownload?()
-            HapticFeedback.light()
         case .downloading:
             if playsWhileDownloading { startPlayback() }
         }
     }
 
     private func startPlayback() {
-        HapticFeedback.light()
         // `attachmentId` MUST be the `load()` argument, not set beforehand —
         // `load()` calls `cleanup()` internally, which wipes `attachmentId` to
         // `nil` before the new value could apply. Passing it as a parameter
@@ -435,7 +433,6 @@ internal struct _InlineRenderer: View {
     private func handleSurfaceTap() {
         switch surfaceTapAction {
         case .expand:
-            HapticFeedback.light()
             player.onExpand?()
         case .toggleControls:
             toggleControls()

@@ -254,7 +254,6 @@ final class RequestsViewModel: ObservableObject {
             if let senderId {
                 FriendshipCache.shared.rollbackAccept(senderId: senderId, requestId: requestId)
             }
-            HapticFeedback.error()
             FeedbackToastManager.shared.showError(String(localized: "contacts.requests.accept.error", defaultValue: "Impossible d'accepter", bundle: .main))
         }
     }
@@ -270,7 +269,6 @@ final class RequestsViewModel: ObservableObject {
             FriendshipCache.shared.didRejectRequest(from: senderId)
         }
         await FriendshipCache.shared.invalidatePersistedFriendCaches()
-        HapticFeedback.medium()
         observeOutcome(
             cmid: cmid,
             rollback: { [weak self] in
@@ -294,7 +292,6 @@ final class RequestsViewModel: ObservableObject {
             if let senderId {
                 FriendshipCache.shared.rollbackReject(senderId: senderId, requestId: requestId)
             }
-            HapticFeedback.error()
             FeedbackToastManager.shared.showError(String(localized: "contacts.requests.reject.error", defaultValue: "Impossible de refuser", bundle: .main))
         }
     }
@@ -317,7 +314,6 @@ final class RequestsViewModel: ObservableObject {
                 if case .exhausted = event {
                     rollback()
                     FeedbackToastManager.shared.showError(toast)
-                    HapticFeedback.error()
                 }
             }
         }
@@ -335,7 +331,6 @@ final class RequestsViewModel: ObservableObject {
             FriendshipCache.shared.didCancelRequest(to: receiverId)
         }
         await FriendshipCache.shared.invalidatePersistedFriendCaches()
-        HapticFeedback.medium()
         do {
             try await friendService.deleteRequest(requestId: requestId)
             // La ligne retirée côté serveur décale d'un rang la page suivante (#8026).
@@ -346,7 +341,6 @@ final class RequestsViewModel: ObservableObject {
             if let receiverId {
                 FriendshipCache.shared.didSendRequest(to: receiverId, requestId: requestId)
             }
-            HapticFeedback.error()
             FeedbackToastManager.shared.showError(String(localized: "contacts.requests.cancel.error", defaultValue: "Impossible d'annuler", bundle: .main))
         }
     }

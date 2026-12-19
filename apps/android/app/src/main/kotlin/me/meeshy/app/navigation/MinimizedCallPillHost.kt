@@ -30,6 +30,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import kotlinx.coroutines.launch
 import me.meeshy.sdk.model.call.CallVignetteGlide
+import me.meeshy.sdk.model.call.CallVignetteTier
 import me.meeshy.sdk.model.call.screenshare.CallScreenSharePhase
 
 /**
@@ -52,6 +53,7 @@ internal fun AnimatedMinimizedCallPill(
     callViewModel: CallViewModel,
     navController: NavHostController,
     onCollapse: () -> Unit = {},
+    onRingingTap: (() -> Unit)? = null,
 ) {
     val reduceMotion = FeedOverlayTransition.reduceMotion
     val capsuleLive by remember(callViewModel) {
@@ -63,14 +65,16 @@ internal fun AnimatedMinimizedCallPill(
         enter = CallCapsuleTransitions.enter(reduceMotion),
         exit = CallCapsuleTransitions.exit(reduceMotion),
     ) {
+        // #23185 — un appel qui sonne encore (bannière rangée) n'est pas « vivant » : il ne se replie pas en vignette.
         MinimizedCallPill(
             callViewModel = callViewModel,
             navController = navController,
-            onCollapse = onCollapse,
+            onCollapse = onCollapse.takeIf { capsuleLive },
+            onRingingTap = onRingingTap,
             modifier = Modifier
                 .statusBarsPadding()
                 .padding(vertical = MeeshySpacing.xs)
-                .collapsesIntoVignette(reduceMotion, onCollapse),
+                .then(if (capsuleLive) Modifier.collapsesIntoVignette(reduceMotion, onCollapse) else Modifier),
         )
     }
 }
@@ -110,12 +114,15 @@ private fun Modifier.collapsesIntoVignette(reduceMotion: Boolean, onCollapse: ()
  * #19701 — l'appel réduit en vignette : la seule autre forme de l'appel réduit, en audio comme en vidéo. Elle lit l'état
  * VIVANT (vidéo de l'autre, la mienne, mon partage) ; posée en dernier calque de l'app, elle reste au-dessus de ce qui se
  * voit. #24128 — ce qu'elle montre est décidé par `CallReducedFrame` : l'hôte ne fait que lui passer les images et
- * l'arrêt du partage, le même que celui de la pastille ([CallScreenShareViewModel.stop]).
+ * l'arrêt du partage, le même que celui de la pastille ([CallScreenShareViewModel.stop]). #24472 — la taille choisie
+ * vient de l'hôte de l'app, qui la garde d'une réduction à l'autre.
  */
 @Composable
 internal fun MinimizedCallVignette(
     callViewModel: CallViewModel,
     navController: NavHostController,
+    sizeTier: CallVignetteTier,
+    onTierChange: (CallVignetteTier) -> Unit,
     namesSource: CallHeaderNamesViewModel = hiltViewModel(),
     screenShare: CallScreenShareViewModel = hiltViewModel(),
 ) {
@@ -136,6 +143,8 @@ internal fun MinimizedCallVignette(
         onClick = {
             navController.navigate(CallRoute.reopen(callViewModel.activeConfig)) { launchSingleTop = true }
         },
+        sizeTier = sizeTier,
+        onSizeTierChange = onTierChange,
         video = track?.let { live ->
             { modifier -> VideoRenderer(track = live, eglContext = callViewModel.eglBaseContext, modifier = modifier, overlay = true) }
         },

@@ -201,4 +201,32 @@ class CallWaitingTest {
 
         assertThat(next).isEqualTo(CallWaitingState.EMPTY)
     }
+
+    // --- #13815 : les relais de la sonnerie ---
+
+    @Test
+    fun `from a frame carries the relays the gateway served to the callee`() {
+        val raw = """{"callId":"call-1","type":"video","iceServers":[{"urls":["turn:r:3478"],"username":"u","credential":"p"}]}"""
+        val payload = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }.decodeFromString<CallInitiatedPayload>(raw)
+
+        assertThat(WaitingCall.from(payload)!!.iceServers)
+            .containsExactly(SocketIceServer(urls = listOf("turn:r:3478"), username = "u", credential = "p"))
+    }
+
+    @Test
+    fun `from a frame of an older gateway has no relays`() {
+        assertThat(WaitingCall.from(payload())!!.iceServers).isEmpty()
+    }
+
+    @Test
+    fun `an incoming offer decoded from the wire keeps its relays and survives a malformed iceServers`() {
+        val served = CallSignalMapper.incomingOffer(
+            """{"callId":"c1","iceServers":[{"urls":"turn:r","username":"u","credential":"p"}]}""",
+        )
+        val malformed = CallSignalMapper.incomingOffer("""{"callId":"c1","iceServers":5}""")
+
+        assertThat(served!!.iceServers.single().urls).containsExactly("turn:r")
+        assertThat(malformed).isNotNull()
+        assertThat(malformed!!.iceServers).isEmpty()
+    }
 }

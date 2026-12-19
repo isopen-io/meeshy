@@ -189,7 +189,6 @@ public struct SelectiveCachePurgeView: View {
     private func kindSection(_ kind: CacheDataKind) -> some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
             Button {
-                HapticFeedback.light()
                 viewModel.toggleKind(kind)
             } label: {
                 HStack(spacing: MeeshySpacing.xsPlus) {
@@ -228,7 +227,6 @@ public struct SelectiveCachePurgeView: View {
         switch availability {
         case .purgeable(let bytes):
             Button {
-                HapticFeedback.light()
                 viewModel.toggle(id)
             } label: {
                 HStack(spacing: MeeshySpacing.md) {
@@ -302,7 +300,6 @@ public struct SelectiveCachePurgeView: View {
                 .padding(.leading, MeeshySpacing.xs)
 
                 Button {
-                    HapticFeedback.light()
                     viewModel.includeUnattributed.toggle()
                 } label: {
                     HStack(spacing: MeeshySpacing.md) {
@@ -350,7 +347,6 @@ public struct SelectiveCachePurgeView: View {
     private var purgeButton: some View {
         VStack(spacing: MeeshySpacing.smPlus) {
             Button {
-                HapticFeedback.medium()
                 viewModel.toggleAll()
             } label: {
                 Text(String(localized: "settings.cache.purge.selectAll",
@@ -360,7 +356,6 @@ public struct SelectiveCachePurgeView: View {
             }
 
             Button {
-                HapticFeedback.medium()
                 showConfirm = true
             } label: {
                 HStack(spacing: MeeshySpacing.sm) {

@@ -1,5 +1,9 @@
 <!-- GÉNÉRÉ — ne pas modifier. Produit par apps/android/scripts/i18n/xcstrings_to_android.py depuis les catalogues de traduction iOS ; régénérer avec ./apps/android/meeshy.sh i18n -->
 <resources>
+    <string name="kernel_add_name_audio">Audio</string>
+    <string name="kernel_add_name_document">Document</string>
+    <string name="kernel_add_name_photo">Photo</string>
+    <string name="kernel_add_name_video">Video</string>
     <string name="kernel_category_audio">Music</string>
     <string name="kernel_category_document">Documents</string>
     <string name="kernel_category_empty">Nothing here yet</string>
@@ -38,6 +42,19 @@
     <string name="kernel_home_exit">Leave</string>
     <string name="kernel_home_recents">Recent</string>
     <string name="kernel_home_settings">Settings</string>
+    <string name="kernel_keep_action">Add to Kernel</string>
+    <string name="kernel_keep_done">Kept in %1$s</string>
+    <string name="kernel_keep_done_many">%1$d media kept in the Kernel</string>
+    <string name="kernel_keep_filedByType">Each media is filed by its type.</string>
+    <string name="kernel_keep_filedIn">Filed in %1$s.</string>
+    <string name="kernel_keep_interrupted">Keeping stopped: you left your Kernel.</string>
+    <string name="kernel_keep_mediaCount">%1$d media</string>
+    <string name="kernel_keep_offline">No connection. Try again once you\'re online.</string>
+    <string name="kernel_keep_open">Open</string>
+    <string name="kernel_keep_partial">%1$d of %2$d already kept</string>
+    <string name="kernel_keep_preparing">Preparing…</string>
+    <string name="kernel_keep_tooLarge">This file is too large for the Kernel.</string>
+    <string name="kernel_keep_unreadable">File not found</string>
     <string name="kernel_loading">Opening the Kernel</string>
     <string name="kernel_pause_body">%1$d failed attempts in a row. An email has been sent to you with the time, place and device.</string>
     <string name="kernel_pause_notMe">That wasn\'t me: delete everything</string>
@@ -62,6 +79,13 @@
         <item quantity="other">Delete %1$d items from the Kernel?</item>
     </plurals>
     <string name="kernel_selection_empty">Tap the items to choose</string>
+    <string name="kernel_settings">Kernel settings</string>
+    <string name="kernel_settings_categoryCode">%1$s code</string>
+    <string name="kernel_settings_changeCode">Change the Kernel code</string>
+    <string name="kernel_settings_destroy">Destroy now</string>
+    <string name="kernel_settings_journal">Attempt log</string>
+    <string name="kernel_settings_newCode">New code</string>
+    <string name="kernel_settings_ownCodes">Own code per category</string>
     <string name="kernel_setup_close">Close</string>
     <string name="kernel_setup_code_digitsHint">6 digits, neither a sequence nor a date.</string>
     <string name="kernel_setup_code_title">Create your code</string>

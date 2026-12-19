@@ -355,7 +355,6 @@ public struct StoryMentionPickerSheet: View {
                     .tap, username: user.username, userId: user.id,
                     to: references, context: .picker
                 ))
-                HapticFeedback.light()
             } contextMenu: { user in
                 ReferenceModeMenu(modes: modes) { mode in
                     onChange(ReferencePickerLogic.apply(
@@ -448,7 +447,6 @@ public struct StoryMentionPickerSheet: View {
 
             Button {
                 onChange(ComposerReferences.remove(username: reference.username, from: references))
-                HapticFeedback.light()
             } label: {
                 Image(systemName: "xmark.circle.fill")
                     .font(.system(size: 13))

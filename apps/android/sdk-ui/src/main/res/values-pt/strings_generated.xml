@@ -178,8 +178,13 @@
     <string name="composer_attach_photo">Fotos</string>
     <string name="composer_attach_sticker_tile">Figurinha</string>
     <string name="composer_recording_cancel">Cancelar a gravação</string>
+    <string name="composer_recording_in_progress">Gravação em andamento</string>
     <string name="composer_recording_send">Enviar a mensagem de voz</string>
+    <string name="composer_recording_slide_to_cancel">Deslize para cancelar</string>
+    <string name="composer_recording_slide_up_to_keep">Deslize para cima para manter</string>
+    <string name="composer_recording_stop">Parar e anexar o áudio</string>
     <string name="composer_recording_stop_and_attach">Parar e adicionar aos anexos</string>
+    <string name="composer_recording_stop_and_attach_hint">Adiciona a mensagem de voz aos anexos para editá-la antes de enviar</string>
     <string name="connection_a11y_with_user">%1$s — %2$s</string>
     <string name="connection_action_accept">Aceitar</string>
     <string name="connection_action_add">Adicionar</string>
@@ -252,12 +257,10 @@
     <string name="focal_call_audio_missed">Chamada de voz perdida</string>
     <string name="focal_call_audio_ongoing">Chamada de voz em andamento</string>
     <string name="focal_call_callback_action">Ligar de volta</string>
-    <string name="focal_call_callback_hint_double_tap">Toque duas vezes para ligar de volta</string>
     <string name="focal_call_cancelled">Chamada cancelada</string>
     <string name="focal_call_details_action">Detalhes da chamada</string>
     <string name="focal_call_incoming">Recebida</string>
     <string name="focal_call_incoming_suffix">recebida</string>
-    <string name="focal_call_join_a11y_hint_double_tap">Toque duas vezes para entrar na chamada</string>
     <string name="focal_call_join_action">Entrar na chamada</string>
     <string name="focal_call_join_hint">Toque para entrar</string>
     <string name="focal_call_journal_hide">Ocultar a transcrição</string>
@@ -614,6 +617,7 @@
     <string name="viewer_engagement_reposts_other">%1$d republicações</string>
     <string name="viewer_engagement_shares_one">%1$d compartilhamento</string>
     <string name="viewer_engagement_shares_other">%1$d compartilhamentos</string>
+    <string name="viewer_keep_in_kernel">Adicionar ao Kernel</string>
     <string name="viewer_media_unavailable">Esta mídia não está mais disponível</string>
     <string name="viewer_more">Mais</string>
     <string name="viewer_position">Mídia %1$d de %2$d</string>

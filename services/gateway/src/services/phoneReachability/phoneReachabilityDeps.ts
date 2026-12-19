@@ -7,7 +7,7 @@ import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { PHONE_PROBE_PUSH_TYPE, PHONE_REACHABILITY_NOTIFICATION_TYPE } from '@meeshy/shared/types/phone-reachability';
 import { getPushNotificationService } from '../PushNotificationService';
 import { getSharedNotificationService } from '../notifications/notification-service-registry';
-import { retractedNotificationOf, type RetractedNotification } from '../notifications/retractedNotifications';
+import { retractNotificationsMatching, type NotificationRetractionAnnouncer } from '../notifications/retractNotificationsMatching';
 import type { ServerEmitIO } from '../../socketio/serverEmit';
 import { isViewingAnyConversation } from '../../socketio/conversationViewingProbe';
 import { batteryContextReaderOf } from '../battery/batteryContext';
@@ -27,17 +27,14 @@ export async function probePhone(prisma: PrismaClient, emitterId: string, reques
   });
 }
 
-type RawId = { readonly $oid?: string } | string | null | undefined;
-const idOf = (value: RawId): string | null => (typeof value === 'string' ? value : value?.$oid ?? null);
-
-export type RetractionAnnouncer = { readonly announceNotificationsRetracted: (rows: readonly RetractedNotification[]) => Promise<void> };
+export type RetractionAnnouncer = NotificationRetractionAnnouncer;
 
 /**
  * Les notifications de type `type` d'un émetteur chez un lecteur : SUPPRIMÉES, puis ANNONCÉES par le
  * service de notification (`notification:deleted` sur les appareils connectés, push de révocation
  * `notification_revoked` sur les autres) — la bannière déjà affichée et la cloche s'effacent aussi.
- * Chaque ligne passe par `retractedNotificationOf`, le site unique qui lit `delivery.pushSent` : sans
- * lui, la révocation se perdrait en silence. Partagé par le téléphone injoignable et l'inactivité.
+ * Le geste lui-même est `retractNotificationsMatching` (#23359), partagé avec l'alerte de proximité entre
+ * Sangs. Partagé ici par le téléphone injoignable, l'inactivité et la question de bien-être.
  */
 export async function retractPairNotifications(
   prisma: Pick<PrismaClient, 'notification'>,
@@ -46,18 +43,8 @@ export async function retractPairNotifications(
   pairs: readonly PhoneReachabilityPair[],
 ): Promise<void> {
   if (pairs.length === 0) return;
-  const raw = (await prisma.notification.findRaw({
-    filter: { type, $or: pairs.map((pair) => ({ userId: { $oid: pair.readerId }, 'actor.id': pair.emitterId })) },
-    options: { projection: { _id: 1, userId: 1, type: 1, context: 1, delivery: 1 } },
-  })) as unknown as ReadonlyArray<{ readonly _id?: RawId; readonly userId?: RawId; readonly type?: unknown; readonly context?: unknown; readonly delivery?: unknown }>;
-  const rows = raw.flatMap((row) => {
-    const id = idOf(row._id);
-    const userId = idOf(row.userId);
-    return id && userId ? [retractedNotificationOf({ id, userId, type: row.type, context: row.context, delivery: row.delivery })] : [];
-  });
-  if (rows.length === 0) return;
-  await prisma.notification.deleteMany({ where: { id: { in: rows.map((row) => row.id) } } });
-  await announcer?.announceNotificationsRetracted(rows).catch(() => undefined);
+  const filter = { type, $or: pairs.map((pair) => ({ userId: { $oid: pair.readerId }, 'actor.id': pair.emitterId })) };
+  await retractNotificationsMatching(prisma, announcer, { filter });
 }
 
 /** Les notifications d'injoignabilité d'un émetteur chez un lecteur. */

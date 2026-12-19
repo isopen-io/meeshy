@@ -43,6 +43,8 @@ import me.meeshy.sdk.model.contacts.ContactCardResolutionScope
 import me.meeshy.sdk.model.isoToEpochMillisOrNull
 import me.meeshy.ui.component.EmojiFullPicker
 import me.meeshy.ui.component.focal.FlatRowExpansion
+import me.meeshy.ui.component.kernel.LocalKernelKeep
+import me.meeshy.ui.component.kernel.kernelKeepOffered
 import me.meeshy.ui.component.focal.LocalFlatRowExpansion
 import me.meeshy.ui.component.viewer.GalleryImageSaver
 import me.meeshy.ui.component.viewer.MeeshyImageViewer
@@ -133,6 +135,8 @@ internal fun ChatSheetsHost(host: ChatHostContext) {
         state.messages.firstOrNull { it.messageId == id }
     }
     val saveMessageMedia = rememberSaveMessageMedia()
+    val kernelKeep = LocalKernelKeep.current
+    val kernelOffered = kernelKeepOffered()
     if (actionTarget != null) {
         val nowMillis = System.currentTimeMillis()
         val createdAtMillis = isoToEpochMillisOrNull(actionTarget.createdAtIso)
@@ -208,6 +212,8 @@ internal fun ChatSheetsHost(host: ChatHostContext) {
             conversationIsEndToEnd = state.isEndToEnd,
             onThread = { actions.openReplyThread(actionTarget.messageId) },
             onSaveMedia = { saveMessageMedia(actionTarget) },
+            offersKernel = kernelOffered,
+            onKeepInKernel = { actionTarget.onlyKernelKeepRequest(state.isEndToEnd)?.let { kernelKeep.keep(listOf(it)) } },
             onSharePiece = { pieceId -> actions.onFileAttachmentShare(actionTarget.messageId, pieceId) },
             onTranscription = { localRoute.open(MessageDetailRoute.Transcription(actionTarget.messageId)) },
             onReactions = { actions.openReactionDetails(actionTarget.messageId) },
@@ -262,7 +268,7 @@ internal fun ChatSheetsHost(host: ChatHostContext) {
                     onClick = openFrom { sheets.encryption = true },
                 ),
             )
-            if (ConversationSecurityRow.showsSafetyNumber(!state.isGroup, encryptionRegime)) {
+            if (ConversationSecurityRow.safetyNumberPeer(state.isKnownDirect, encryptionRegime, state.directPeerUserId) != null) {
                 add(
                     ConversationInfoEntry(
                         icon = MeeshyIcons.LockFilled,
@@ -341,8 +347,10 @@ internal fun ChatSheetsHost(host: ChatHostContext) {
         )
     }
 
-    if (sheets.securityVerification) {
+    val safetyNumberPeer = state.directPeerUserId?.takeIf { state.isKnownDirect && state.isEndToEnd }
+    if (sheets.securityVerification && safetyNumberPeer != null) {
         SecurityVerificationSheet(
+            peerUserId = safetyNumberPeer,
             conversationName = state.conversationTitle ?: stringResource(R.string.chat_conversation_info_title),
             onDismiss = { sheets.securityVerification = false },
         )
@@ -558,7 +566,7 @@ private val HOSTED_DETAIL_ENTRIES: Set<MessageAction> =
         MessageAction.Views, MessageAction.History, MessageAction.Sentiment, MessageAction.Map, MessageAction.PollResults,
         MessageAction.Select,
         MessageAction.ExportCard, MessageAction.OpenLink, MessageAction.CopyLink, MessageAction.Thread, MessageAction.Translate,
-        MessageAction.Share, MessageAction.Transcription, MessageAction.Reactions,
+        MessageAction.Share, MessageAction.Transcription, MessageAction.Reactions, MessageAction.KeepInKernel,
     )
 
 /**

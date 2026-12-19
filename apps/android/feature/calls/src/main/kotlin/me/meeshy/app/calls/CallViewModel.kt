@@ -34,8 +34,10 @@ import me.meeshy.sdk.model.call.CallState
 import me.meeshy.sdk.model.call.CallVideoFallback
 import me.meeshy.sdk.model.call.CallVideoNotice
 import me.meeshy.sdk.model.call.CallStateMachine
+import me.meeshy.sdk.call.RingIceServers
 import me.meeshy.sdk.model.call.CallTurnCredentialsLaw
 import me.meeshy.sdk.model.call.IceServersRefreshedPayload
+import me.meeshy.sdk.model.call.SocketIceServer
 import me.meeshy.sdk.model.call.TurnRefreshIceAction
 import me.meeshy.sdk.model.call.ConnectionQuality
 import me.meeshy.sdk.model.call.TelecomCallPolicy
@@ -91,6 +93,8 @@ class CallViewModel @Inject constructor(
     private val hold: CallHolding = CallHolding.Inert,
     private val ringSilencer: CallRingSilencing = CallRingSilencing.Inert,
     private val conversationBinding: CallConversationBinding = CallConversationBinding(),
+    private val ringIceServers: RingIceServers = RingIceServers(),
+    private val ringWarmup: CallRingWarming = CallRingWarming.Inert,
 ) : ViewModel() {
 
     /** Appel établi, socket de signalisation tombée : la bannière « Signalisation interrompue » (le média tient). */
@@ -223,6 +227,7 @@ class CallViewModel @Inject constructor(
         override fun routesGroupMediaToggle(toggle: CallMediaTogglePayload): Boolean =
             coordinator.routesGroupMediaToggle(toggle)
         override val isGroupCall: Boolean get() = coordinator.isGroupCall
+        override val joinedAtRing: Boolean get() = ringWarmup.joinedAtRing(callId)
     }
 
     private val _state = MutableStateFlow(CallPresenter.present(callState, config, media, elapsedSeconds))
@@ -263,8 +268,10 @@ class CallViewModel @Inject constructor(
         waiting.attach(host)
         watchdogs.attach(host) { reliability.catchUpConnected() }
         ringGuard.attach(host)
+        ringWarmup.attach(host, coordinator)
         reliability.attach(host, coordinator)
         analytics.attach(host)
+        reliability.observeNetworkEdges(analytics::onNetworkEdge)
         turnCredentials.attach(host)
         errors.attach(host)
         ongoing.attach(viewModelScope, state, onHangUp = ::hangUp, onToggleMute = ::toggleMute, onAnswer = ::accept, onDecline = ::decline)
@@ -468,6 +475,7 @@ class CallViewModel @Inject constructor(
         startGeneration += 1
         lastOutgoing = config.takeIf { it.isOutgoing }
         ringGuard.reset()
+        ringWarmup.reset()
         this.config = config
         // iOS parity (`isSpeaker = isVideo`): video defaults to the loudspeaker.
         this.media = CallMedia(isCameraOn = config.isVideo, isSpeakerOn = config.isVideo)
@@ -475,6 +483,8 @@ class CallViewModel @Inject constructor(
         videoUpgradedMidCall = false
         localCameraPending = false
         this.callId = config.callId
+        // #13815 : les relais que la sonnerie a servis à l'appelé partent à l'aperçu AVANT le décroché (iOS arme TURN dès la sonnerie).
+        if (!config.isOutgoing) preview.adoptIceServers(callId, ringIceServers.servers(callId))
         this.elapsedSeconds = 0L
         this.mediaReleased = false
         this.mediaEstablished = false
@@ -492,7 +502,9 @@ class CallViewModel @Inject constructor(
         reliability.reset()
         peers.clear()
         resolvePeerVisual(config)
-        if (config.isOutgoing) startOutgoing(config) else dispatch(CallEvent.ReceiveIncoming)
+        if (config.isOutgoing) return startOutgoing(config)
+        dispatch(CallEvent.ReceiveIncoming)
+        ringWarmup.onIncomingRing(config, selfId)
     }
 
     private fun identity() = CallIdentity(config.conversationId, config.peerId, config.isOutgoing, callId)
@@ -532,6 +544,8 @@ class CallViewModel @Inject constructor(
         val generation = startGeneration
         viewModelScope.launch {
             val signals = signalManager
+            signals.clearStaleLines(config.conversationId)
+            if (generation != startGeneration || !callState.isActive) return@launch
             val result = initiateFlights.await { signals.emitInitiate(config.conversationId, config.isVideo) }
             if (generation != startGeneration || !callState.isActive) return@launch settleLateInitiate(result)
             when (result) {
@@ -543,7 +557,7 @@ class CallViewModel @Inject constructor(
                         isGroupConversation = config.isGroupConversation,
                     )
                     preview.adoptIceServers(callId, result.ack.iceServers)
-                    turnCredentials.schedule(result.ack.ttlSeconds?.toLong())
+                    turnCredentials.afterConfigure(callId, result.ack.iceServers, result.ack.ttlSeconds?.toLong())
                     syncPreview()
                 }
                 is CallInitiateResult.ServerError -> dispatch(CallEvent.ConnectionFailed(result.message))
@@ -580,6 +594,8 @@ class CallViewModel @Inject constructor(
         selfPreview.handedOff()
         if (callId.isBlank()) return
         val opensCamera = config.isVideo && !localCameraPending
+        // La salle est déjà rejointe depuis la sonnerie : le pair préchauffé prend l'offre retenue, sans second aller-retour.
+        if (coordinator.hasWarmPair(callId)) ringWarmup.onAnswered(callId)?.let { return openIncomingMedia(it, opensCamera) }
         coordinator.holdIncomingSignals(viewModelScope, callId)
         // Join WITH the ACK (iOS emitCallJoinWithAck parity): it confirms this socket
         // is in the room AND carries the ICE servers, so media opens straight away.
@@ -593,22 +609,27 @@ class CallViewModel @Inject constructor(
                 return@launch settleLateJoin(flight, result)
             }
             when (result) {
-                is CallJoinResult.Success -> {
-                    coordinator.startIncoming(
-                        viewModelScope, callId, result.iceServers, config.peerId, selfId, opensCamera,
-                        ::onMediaConnected, ::onMediaStalled, speakerOn = media.isSpeakerOn,
-                        conversationId = config.conversationId, isGroupConversation = config.isGroupConversation,
-                    )
-                    if (config.isVideo && !opensCamera) announceVideo(false)
-                    applyAnswerMuted()
-                    if (callState.isActive) turnCredentials.afterConfigure(callId, result.iceServers)
-                }
+                is CallJoinResult.Success -> openIncomingMedia(result.iceServers, opensCamera)
                 is CallJoinResult.Failure -> {
                     releaseMedia()
                     dispatch(CallEvent.ConnectionFailed(result.message))
                 }
             }
         }
+    }
+
+    /** La salle est rejointe : le média de l'appelé s'ouvre (ou le pair de sonnerie est pris) avec les relais de l'accusé et de la sonnerie. */
+    private fun openIncomingMedia(ackServers: List<SocketIceServer>, opensCamera: Boolean) {
+        // Un ACK sans relais ne retire pas ceux de la sonnerie : le lien réel garde ce qu'on tenait déjà.
+        val iceServers = CallTurnCredentialsLaw.effective(ackServers, ringIceServers.servers(callId))
+        coordinator.startIncoming(
+            viewModelScope, callId, iceServers, config.peerId, selfId, opensCamera,
+            ::onMediaConnected, ::onMediaStalled, speakerOn = media.isSpeakerOn,
+            conversationId = config.conversationId, isGroupConversation = config.isGroupConversation,
+        )
+        if (config.isVideo && !opensCamera) announceVideo(false)
+        applyAnswerMuted()
+        if (callState.isActive) turnCredentials.afterConfigure(callId, iceServers)
     }
 
     /** iOS « ACK arrived after end » côté appelé : rien ne s'ouvre ; la fin due part une fois, sauf appel fini ou rejoint. */
@@ -940,6 +961,7 @@ class CallViewModel @Inject constructor(
         watchdogs.onTransition(callState)
         reliability.onTransition(callState)
         ringGuard.onTransition(callState)
+        ringWarmup.onTransition(callState)
         peers.onTransition(callState)
         if (callState != previous) extensions.controllers.notifyTransition(previous, callState, session())
         publish()
@@ -1001,6 +1023,7 @@ class CallViewModel @Inject constructor(
             qualitySampler.samples.collect { sample ->
                 connectionQuality = ConnectionQuality.from(sample.level())
                 analytics.onSample(sample)
+                if (analytics.isLinkDegraded) extensions.controllers.notifyLinkDegraded(session())
                 publish()
             }
         }

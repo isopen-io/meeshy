@@ -23,7 +23,7 @@
     "motion-raw-animation": 217,
     "motion-raw-animation-root": 4,
     "motion-reduced-raw-with-animation": 14,
-    "narrative-comment": 1058,
+    "narrative-comment": 1054,
     "nonisolated-unsafe": 56,
     "nse-full-sdk-import": 2,
     "nslock": 14,
@@ -41,7 +41,7 @@
     "uiscreen-main": 1,
     "unchecked-sendable": 112,
     "unchecked-sendable-total": 205,
-    "viewmodel-shared": 537
+    "viewmodel-shared": 535
   },
   "version": 1
 }

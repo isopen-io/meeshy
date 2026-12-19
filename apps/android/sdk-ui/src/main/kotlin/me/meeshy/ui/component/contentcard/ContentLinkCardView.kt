@@ -125,6 +125,7 @@ internal fun ContentLinkCardView(
     onToggleLike: () -> Unit = {},
     onToggleBookmark: () -> Unit = {},
     onSend: () -> Unit = {},
+    showsViews: Boolean = false,
 ) {
     val tokens = MeeshyTheme.tokens
     val pageCount = (card.visual as? ContentCardVisual.Slideshow)?.pages?.size ?: 0
@@ -132,7 +133,7 @@ internal fun ContentLinkCardView(
     val current = pager.currentPage
     val scope = rememberCoroutineScope()
     val position = if (pageCount > 1) stringResource(R.string.content_card_a11y_slide_position, current + 1, pageCount) else null
-    val spoken = listOfNotNull(spokenLabel(card, textLanguage), position).joinToString(". ")
+    val spoken = listOfNotNull(spokenLabel(card, textLanguage, showsViews), position).joinToString(". ")
     val hint = stringResource(R.string.content_card_a11y_open)
     val nextLabel = stringResource(R.string.feed_carousel_next)
     val previousLabel = stringResource(R.string.feed_carousel_previous)
@@ -162,7 +163,7 @@ internal fun ContentLinkCardView(
                     customActions = listOfNotNull(
                         CustomAccessibilityAction(profileLabel) { onOpenProfile(); true },
                         CustomAccessibilityAction(sendLabel) { onSend(); true },
-                        onOpenViewers?.let { open -> CustomAccessibilityAction(viewersLabel) { open(); true } },
+                        onOpenViewers?.takeIf { showsViews }?.let { open -> CustomAccessibilityAction(viewersLabel) { open(); true } },
                         CustomAccessibilityAction(nextLabel) { turn(current + 1) }.takeIf { pageCount > 1 && current < pageCount - 1 },
                         CustomAccessibilityAction(previousLabel) { turn(current - 1) }.takeIf { pageCount > 1 && current > 0 },
                     )
@@ -176,7 +177,7 @@ internal fun ContentLinkCardView(
             }
             ContentLinkCardAuthorBand(card, relativeDate(card.createdAtIso), onOpenProfile, Modifier.align(Alignment.TopCenter))
             ContentLinkCardStatsBand(
-                views = card.stats.views,
+                views = card.stats.views.takeIf { showsViews },
                 isViewed = card.stats.isViewedByMe == true,
                 engagement = engagement,
                 ring = ring,
@@ -373,15 +374,18 @@ internal fun authorTitle(card: ContentCard): String = when (card.type) {
     PostType.STATUS -> stringResource(R.string.content_card_a11y_mood_by, card.author.name)
 }
 
-/** « {Genre} de {Auteur}. {texte}. {n} vues[, Vu] » — le libellé UNIQUE de la carte ; ♥ et 🔖 se disent sur leurs boutons. */
+/**
+ * « {Genre} de {Auteur}. {texte}. {n} vues[, Vu] » — le libellé UNIQUE de la carte ; ♥ et 🔖 se disent sur leurs boutons.
+ * Le nombre de vues ne se dit qu'à l'auteur ([showsViews], #24747), comme il ne se montre qu'à lui.
+ */
 @Composable
-private fun spokenLabel(card: ContentCard, language: String?): String {
+private fun spokenLabel(card: ContentCard, language: String?, showsViews: Boolean): String {
     val byAuthor = authorTitle(card)
     val text = listOfNotNull(card.moodEmoji, card.textIn(language).takeIf { it.isNotEmpty() }).joinToString(" ").takeIf { it.isNotEmpty() }
     val counts = listOfNotNull(
-        pluralStringResource(R.plurals.content_card_a11y_views, card.stats.views, card.stats.views),
+        pluralStringResource(R.plurals.content_card_a11y_views, card.stats.views, card.stats.views).takeIf { showsViews },
         stringResource(R.string.content_card_a11y_viewed_by_you).takeIf { card.stats.isViewedByMe == true },
-    ).joinToString(", ")
+    ).joinToString(", ").takeIf { it.isNotEmpty() }
     return listOfNotNull(byAuthor, text, counts).joinToString(". ")
 }
 

@@ -60,17 +60,39 @@ class ServedPlaintextErasureTest {
         erasures = erasures,
     )
 
+    /** #24341 — a tombstone on a page is the gateway's word: the row reads deleted, the vault keeps the only copy of the plaintext. */
     @Test
-    fun `a page serving the tombstone of my sealed message records both its keys`() = runHarnessTest { harness ->
+    fun `a page serving the tombstone of a sealed message masks the row and records no erasure`() = runHarnessTest { harness ->
+        harness.seedSynced(sealed("m1", "me", cid = "cid_1"))
         val erasures = ledger(harness)
 
         source(harness, pageServing(sealed("m1", "me", cid = "cid_1").copy(deletedAt = "2026-11-01T10:00:00Z")), erasures).revalidate()
 
-        assertThat(erasures.keys()).containsExactly("m1", "cid_1")
+        assertThat(harness.cachedMessage("m1").deletedAt).isNotNull()
+        assertThat(erasures.keys()).isEmpty()
+    }
+
+    /** #24341 — an expiry or an opening the page claims erases nothing either: only this device's own timer and gestures do. */
+    @Test
+    fun `a page serving a sealed message as expired or as a view-once I opened records no erasure`() = runHarnessTest { harness ->
+        harness.seedSynced(sealed("m1", "alice", at = "2026-11-01T09:00:00Z"))
+        harness.seedSynced(sealed("m2", "alice", at = "2026-11-01T09:05:00Z").copy(isViewOnce = true))
+        val erasures = ledger(harness)
+
+        source(
+            harness,
+            pageServing(
+                sealed("m1", "alice", at = "2026-11-01T09:00:00Z").copy(expiresAt = "2020-01-01T00:00:00Z"),
+                sealed("m2", "alice", at = "2026-11-01T09:05:00Z").copy(isViewOnce = true, consumedByMe = true),
+            ),
+            erasures,
+        ).revalidate()
+
+        assertThat(erasures.keys()).isEmpty()
     }
 
     @Test
-    fun `a sealed row the newest page no longer serves is recorded as it is pruned, a served one is not`() = runHarnessTest { harness ->
+    fun `a sealed row the newest page no longer serves is pruned, and its plaintext erasure is not recorded`() = runHarnessTest { harness ->
         harness.seedSynced(sealed("m1", "alice", at = "2026-11-01T09:00:00Z"))
         harness.seedSynced(sealed("m2", "alice", at = "2026-11-01T09:05:00Z"))
         harness.seedSynced(sealed("m3", "me", cid = "cid_3", at = "2026-11-01T09:10:00Z"))
@@ -83,7 +105,8 @@ class ServedPlaintextErasureTest {
         ).revalidate()
 
         assertThat(harness.database.messageDao().find("m2")).isNull()
-        assertThat(erasures.keys()).containsExactly("m2", "m3", "cid_3")
+        assertThat(harness.database.messageDao().find("m1")).isNotNull()
+        assertThat(erasures.keys()).isEmpty()
     }
 
     /**
@@ -134,10 +157,10 @@ class ServedPlaintextErasureTest {
 
     /**
      * #18915 (M4) — the deleted message was the NEWEST one held (its `message:deleted` was missed): newer than everything
-     * the page serves, it used to lose its row and keep its plaintext in the vault.
+     * the page serves, it loses its row. #24341 — its plaintext stays: a page that no longer serves it proves no deletion.
      */
     @Test
-    fun `the newest sealed message the page no longer serves leaves the vault with its row`() = runHarnessTest { harness ->
+    fun `the newest sealed message the page no longer serves loses its row, never its plaintext`() = runHarnessTest { harness ->
         harness.seedSynced(sealed("m1", "alice", at = "2026-11-01T09:00:00Z"))
         harness.seedSynced(sealed("m2", "me", cid = "cid_2", at = "2026-11-01T09:10:00Z"))
         val erasures = ledger(harness)
@@ -145,7 +168,7 @@ class ServedPlaintextErasureTest {
         source(harness, pageServing(sealed("m1", "alice", at = "2026-11-01T09:00:00Z")), erasures).revalidate()
 
         assertThat(harness.database.messageDao().find("m2")).isNull()
-        assertThat(erasures.keys()).containsExactly("m2", "cid_2")
+        assertThat(erasures.keys()).isEmpty()
     }
 
     /**
@@ -324,10 +347,11 @@ class ServedPlaintextErasureTest {
 
     /**
      * #18915 (F8) — re-reading ONE message by its id is the way back of the gestures the server refused for good: what it
-     * serves there is ingested like a page, so a sealed view-once message it serves as opened by me leaves the vault too.
+     * serves there is ingested like a page. #24341 — a sealed view-once it serves as opened by me seals the row, and the
+     * plaintext stays in the vault: « opened by you » is the gateway's word, not a signal of one of my devices.
      */
     @Test
-    fun `a sealed message re-read by its id and served as an opened view-once records its erasure`() = runHarnessTest { harness ->
+    fun `a sealed message re-read by its id and served as an opened view-once records no erasure`() = runHarnessTest { harness ->
         harness.seedSynced(sealed("m1", "alice").copy(isViewOnce = true))
         val erasures = ledger(harness)
         val api = mockk<MessageApi>().also { api ->
@@ -343,7 +367,7 @@ class ServedPlaintextErasureTest {
         val merged = repository.refreshMessage("c1", "m1")
 
         assertThat(merged).isTrue()
-        assertThat(erasures.keys()).containsExactly("m1")
+        assertThat(erasures.keys()).isEmpty()
     }
 
     @Test
@@ -365,8 +389,6 @@ class ServedPlaintextErasureTest {
         val vault = mapOf("m1" to E2eePlaintextEntry.Readable(E2eeContent.compose("Bonjour", "fr", null, "c1", "cid_1", 1L), "me"))
 
         writer.deleteOptimistic("m1")
-        val tombstone = harness.cachedMessage("m1")
-        assertThat(EndToEndPlaintextOverlay.erasableKeys(tombstone, "me", harness.clock.now)).isEmpty()
         assertThat(erasures.keys()).isEmpty()
 
         writer.markUndeleted("m1")

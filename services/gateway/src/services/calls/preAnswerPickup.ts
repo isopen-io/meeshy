@@ -6,11 +6,13 @@ import { CallEndReason } from '@meeshy/shared/prisma/client';
  * `CallSession.answeredAt` n'est posé qu'à la réponse SDP (`updateCallStatus`
  * → `active`), donc toute fin émise AVANT elle est « pré-réponse » — et
  * `endCall` rangeait TOUTE fin pré-réponse sans raison explicite en
- * `CallStatus.missed`. Or `call:join` n'est émis par aucun client à la
- * SONNERIE : le web l'émet depuis `accept()` et depuis la jointure d'un appel
- * en cours (`apps/web/src/lib/calls/engine.ts`), iOS depuis son décroché. La
- * LIGNE `CallParticipant` d'un appelé est donc la preuve qu'il a DÉCROCHÉ,
- * pas qu'il a été sonné.
+ * `CallStatus.missed`. La LIGNE `CallParticipant` d'un appelé est la preuve
+ * qu'il a DÉCROCHÉ… tant que son client ne rejoint pas la room dès la
+ * SONNERIE : c'est ce que fait iOS (`CallIncomingRing.swift`), et Android et
+ * le web vont le faire. Un tel client le DÉCLARE (`call:join` `onRing`, ligne
+ * `ringJoinedAt`, #24453) : sa ligne ne prouve alors rien tant qu'il n'a pas
+ * rejoint sans marqueur ou répondu en SDP (`reporterIsRingJoinOnly`). Un client
+ * sans marqueur garde le sens d'avant : la ligne prouve le décroché.
  *
  * Conséquence mesurée du classement d'avant : un appelé qui décroche puis
  * raccroche avant la réponse SDP — ce que fait iOS quand `endCall()` est
@@ -53,6 +55,12 @@ import { CallEndReason } from '@meeshy/shared/prisma/client';
 export type PreAnswerPickupInput = {
   /** L'émetteur de la fin tient-il une ligne `CallParticipant` VIVANTE ? */
   readonly reporterHoldsLiveRow: boolean;
+  /**
+   * La ligne est une SONNERIE seule (#24453) : l'appelé a rejoint avec le
+   * marqueur `onRing` et n'a ni rejoint sans marqueur ni répondu en SDP.
+   * Absent = faux : sens d'avant, ancien client inchangé (#9223).
+   */
+  readonly reporterIsRingJoinOnly?: boolean;
   /** L'émetteur est-il l'initiateur de l'appel (sa ligne naît avec l'appel) ? */
   readonly reporterIsInitiator: boolean;
   /** Tête-à-tête : un seul appelé, donc personne d'autre à prévenir. */
@@ -64,7 +72,7 @@ export type PreAnswerPickupInput = {
  * cas il se termine (`ended`, durée nulle) au lieu d'être manqué.
  */
 export const preAnswerEndProvesPickup = (input: PreAnswerPickupInput): boolean =>
-  input.isDirectCall && !input.reporterIsInitiator && input.reporterHoldsLiveRow;
+  input.isDirectCall && !input.reporterIsInitiator && input.reporterHoldsLiveRow && input.reporterIsRingJoinOnly !== true;
 
 /**
  * LA FIN PRÉ-RÉPONSE, DÉCIDÉE UNE FOIS POUR LES DEUX VERBES (#23559).

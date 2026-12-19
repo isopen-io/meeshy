@@ -25,7 +25,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -48,9 +47,12 @@ import kotlinx.coroutines.delay
 import me.meeshy.feature.auth.R
 import me.meeshy.sdk.model.InviteGroup
 import me.meeshy.sdk.model.ShareLinkDateFormat
+import me.meeshy.sdk.model.banner.EntityBannerSurface
 import me.meeshy.ui.accessibility.AccessibilityAnnouncer
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.component.avatarInitials
+import me.meeshy.ui.component.banner.entityBanner
+import me.meeshy.ui.component.banner.entityBannerBite
 import me.meeshy.ui.component.media.MeeshyAsyncImage
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.icons.MeeshyIcons
@@ -58,13 +60,13 @@ import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyRadius
 import me.meeshy.ui.theme.MeeshySpacing
 
-private val BannerHeight = 112.dp
 private val LogoSide = 76.dp
 
 /**
- * La carte du groupe : bannière 112 dp (image ou dégradé de marque), logo 76 dp qui chevauche de
- * 45 %, titre sur deux lignes, « Type · créé le … », description, adresse avec Copier (haptique +
- * annonce « Lien copié ») et Repartager (ACTION_SEND). Miroir de `InviteGroupCard` (iOS).
+ * La carte du groupe : bannière à la hauteur que la loi donne à une fiche (`card` ; image ou dégradé de
+ * marque), logo 76 dp qui y mord de la morsure de la loi, titre sur deux lignes, « Type · créé le … »,
+ * description, adresse avec Copier (haptique + annonce « Lien copié ») et Repartager (ACTION_SEND).
+ * Miroir de `InviteGroupCard` (iOS).
  */
 @Composable
 internal fun InviteGroupCard(group: InviteGroup, isDark: Boolean, modifier: Modifier = Modifier) {
@@ -91,7 +93,7 @@ internal fun InviteGroupCard(group: InviteGroup, isDark: Boolean, modifier: Modi
 
 @Composable
 private fun Banner(url: String?) {
-    Box(Modifier.fillMaxWidth().height(BannerHeight).clearAndSetSemantics {}) {
+    Box(Modifier.fillMaxWidth().entityBanner(EntityBannerSurface.CARD).clearAndSetSemantics {}) {
         Box(
             Modifier.matchParentSize().background(
                 Brush.linearGradient(listOf(MeeshyPalette.Indigo600, MeeshyPalette.Purple600, MeeshyPalette.Purple500)),
@@ -113,11 +115,7 @@ private fun Banner(url: String?) {
 private fun Identity(group: InviteGroup, title: String, kindLabel: String, isDark: Boolean) {
     val created = group.createdAt?.let { ShareLinkDateFormat.day(it) }
     Row(
-        modifier = Modifier.layout { measurable, constraints ->
-            val placeable = measurable.measure(constraints)
-            val shift = (LogoSide * 0.45f).roundToPx()
-            layout(placeable.width, placeable.height - shift) { placeable.place(0, -shift) }
-        },
+        modifier = Modifier.entityBannerBite(LogoSide),
         horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.mdPlus),
         verticalAlignment = Alignment.Bottom,
     ) {

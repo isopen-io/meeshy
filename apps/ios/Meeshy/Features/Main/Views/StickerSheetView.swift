@@ -120,7 +120,6 @@ struct StickerSheetView: View {
     /// ferme, la porte profonde fait le reste — la même que le lien `meeshy://`.
     private func viewPackRow(_ vitrine: DeepLink) -> some View {
         Button {
-            HapticFeedback.light()
             dismiss()
             DeepLinkRouter.shared.pendingDeepLink = vitrine
         } label: {
@@ -138,7 +137,6 @@ struct StickerSheetView: View {
     private func favoriteRow(_ entry: StickerUsageEntry) -> some View {
         Button {
             guard keeps else { return }
-            HapticFeedback.light()
             StickerUsageStore.shared.toggleFavorite(entry)
             isFavorite = StickerUsageStore.shared.isFavorite(entry)
         } label: {
@@ -165,7 +163,6 @@ struct StickerSheetView: View {
     private func add() {
         guard keeps, let savable, !isAdding else { return }
         isAdding = true
-        HapticFeedback.light()
         Task {
             await ReceivedStickerLedger.shared.add(savable)
             await syncLibraryState()
@@ -254,7 +251,6 @@ struct StickerSheetOnTap: ViewModifier {
         pendingOpen = Task { @MainActor in
             guard await cancellableSleep(for: .seconds(ReceivedSticker.doubleTapWindow)), !Task.isCancelled else { return }
             pendingOpen = nil
-            HapticFeedback.light()
             isPresented = true
         }
     }

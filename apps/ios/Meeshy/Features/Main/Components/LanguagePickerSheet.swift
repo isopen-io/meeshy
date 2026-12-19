@@ -55,7 +55,6 @@ struct ProfileLanguagePickerSheet: View {
 
     private var clearRow: some View {
         Button {
-            HapticFeedback.light()
             onSelect("")
             dismiss()
         } label: {
@@ -89,7 +88,6 @@ struct ProfileLanguagePickerSheet: View {
     private func languageRow(_ lang: LanguageInfo) -> some View {
         let isSelected = lang.code == selectedCode
         return Button {
-            HapticFeedback.light()
             onSelect(lang.code)
             dismiss()
         } label: {

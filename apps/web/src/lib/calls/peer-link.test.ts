@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
-import { createPeerLink, ICE_DISCONNECT_GRACE_MS, ICE_RESTART_MAX_ATTEMPTS, ICE_RESTART_WATCHDOG_MS, isPolitePeer, isStaleEpoch, orderVideoCodecs, peerConfiguration, restartBackoffMs, type LinkState, type OutgoingSignal } from './peer-link';
+import { writeHideIpAddress } from './call-address-privacy';
+import { ANSWER_RESEND_DELAYS_MS, OFFER_RESEND_DELAYS_MS, createPeerLink, ICE_DISCONNECT_GRACE_MS, ICE_RESTART_MAX_ATTEMPTS, ICE_RESTART_WATCHDOG_MS, isPolitePeer, isStaleEpoch, orderVideoCodecs, peerConfiguration, restartBackoffMs, type LinkState, type OutgoingSignal } from './peer-link';
 
 /**
  * LE LIEN PAIR-À-PAIR (#6382, #8044) — les trois règles d'iOS
@@ -68,7 +69,8 @@ function fakeConnection(options: { readonly codecPreferences?: boolean } = {}) {
   return { pc, calls, setState };
 }
 
-function link(options: { readonly local?: string; readonly remote?: string; readonly video?: boolean; readonly receiveOnly?: boolean; readonly shapeSdp?: (sdp: string) => string; readonly codecPreferences?: boolean; readonly iceServers?: readonly RTCIceServer[] } = {}) {
+function link(options: { readonly local?: string; readonly remote?: string; readonly video?: boolean; readonly receiveOnly?: boolean; readonly shapeSdp?: (sdp: string) => string; readonly codecPreferences?: boolean; readonly iceServers?: readonly RTCIceServer[]; readonly transport?: 'all' | 'relay'; readonly onRelayMissing?: () => void; readonly holdAnswer?: boolean; readonly delivery?: (signal: OutgoingSignal) => Promise<'acked' | 'lost'>; readonly random?: () => number } = {}) {
+  const configs: RTCConfiguration[] = [];
   const fake = fakeConnection(options.codecPreferences === undefined ? {} : { codecPreferences: options.codecPreferences });
   const sent: OutgoingSignal[] = [];
   const states: LinkState[] = [];
@@ -81,13 +83,23 @@ function link(options: { readonly local?: string; readonly remote?: string; read
     localUserId: options.local ?? 'u-a',
     remoteUserId: options.remote ?? 'u-b',
     iceServers: options.iceServers ?? [],
+    ...(options.transport === undefined ? {} : { transport: options.transport }),
+    ...(options.onRelayMissing === undefined ? {} : { onRelayMissing: options.onRelayMissing }),
     localStream,
     ...(options.receiveOnly === true ? { receiveOnly: true } : {}),
+    ...(options.holdAnswer === true ? { holdAnswer: true } : {}),
     ...(options.shapeSdp === undefined ? {} : { shapeSdp: options.shapeSdp }),
-    send: (signal) => void sent.push(signal),
+    send: (signal) => {
+      sent.push(signal);
+      return options.delivery?.(signal);
+    },
     onRemoteStream: () => undefined,
     onState: (state) => void states.push(state),
-    createConnection: () => fake.pc as unknown as RTCPeerConnection,
+    ...(options.random === undefined ? {} : { random: options.random }),
+    createConnection: (config) => {
+      configs.push(config);
+      return fake.pc as unknown as RTCPeerConnection;
+    },
     createStream: () => remoteStream,
     schedule: (fn, ms) => {
       const timer = { fn, ms, active: true };
@@ -99,7 +111,7 @@ function link(options: { readonly local?: string; readonly remote?: string; read
   const runTimers = () => {
     for (const timer of timers.splice(0)) if (timer.active) timer.fn();
   };
-  return { peer, fake, sent, states, timers, runTimers, remoteTracks };
+  return { peer, fake, sent, states, timers, runTimers, remoteTracks, configs, tracks };
 }
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -118,8 +130,26 @@ describe('règles pures', () => {
     expect(isStaleEpoch(3, 2)).toBe(false);
   });
 
-  test('la reprise ICE : immédiate, puis 2, 4, 8, 16 s', () => {
-    expect([1, 2, 3, 4, 5, 6].map(restartBackoffMs)).toEqual([0, 2_000, 4_000, 8_000, 16_000, 16_000]);
+  test('la reprise ICE : immédiate, puis 2, 4, 4, 4 s — la cadence d’iOS (`CallReliabilityPolicy.reconnectBackoffSeconds`, plafond 4 s)', () => {
+    expect([1, 2, 3, 4, 5, 6].map((attempt) => restartBackoffMs(attempt))).toEqual([0, 2_000, 4_000, 4_000, 4_000, 4_000]);
+  });
+
+  test('la grâce avant de dire la coupure est celle d’iOS : 3,5 s (`QualityThresholds.disconnectDebounceSeconds`, #24232)', () => {
+    expect(ICE_DISCONNECT_GRACE_MS).toBe(3_500);
+  });
+
+  test('la gigue reste dans ±15 % de la cadence, et la première reprise est toujours immédiate (#24232)', () => {
+    for (const attempt of [2, 3, 4, 5, 8]) {
+      const base = restartBackoffMs(attempt);
+      expect(restartBackoffMs(attempt, 0)).toBe(Math.round(base * 0.85));
+      expect(restartBackoffMs(attempt, 0.999999)).toBeLessThanOrEqual(Math.round(base * 1.15));
+      expect(restartBackoffMs(attempt, 0.999999)).toBeGreaterThan(base);
+    }
+    expect(restartBackoffMs(1, 0)).toBe(0);
+  });
+
+  test('huit reprises avant la dernière chance, comme iOS', () => {
+    expect(ICE_RESTART_MAX_ATTEMPTS).toBe(8);
   });
 });
 
@@ -175,6 +205,15 @@ describe('offre et réponse', () => {
     expect(fake.calls).not.toContain('candidate:c1');
     await peer.receiveDescription({ type: 'offer', sdp: 'x' }, 1);
     expect(fake.calls).toContain('candidate:c1');
+  });
+
+  test('le 201e candidat tamponné fait sortir le plus ancien', async () => {
+    const { peer, fake } = link();
+    for (let i = 0; i < 201; i += 1) await peer.receiveCandidate({ candidate: `c${i}` }, 0);
+    await peer.receiveDescription({ type: 'offer', sdp: 'x' }, 1);
+    expect(fake.calls).not.toContain('candidate:c0');
+    expect(fake.calls).toContain('candidate:c1');
+    expect(fake.calls).toContain('candidate:c200');
   });
 
   test('un signal d’une époque périmée est écarté', async () => {
@@ -234,26 +273,34 @@ describe('négociation parfaite', () => {
 });
 
 describe('reprise ICE', () => {
-  test('déconnecté : 3 s de grâce, puis une offre de redémarrage ICE', async () => {
+  test('déconnecté : la grâce passe SANS rien dire, puis « reconnexion » et une offre de redémarrage ICE (#24232)', async () => {
     const { fake, states, timers, runTimers } = link();
     fake.setState('connected');
     fake.setState('disconnected');
-    expect(states.at(-1)).toBe('reconnecting');
+    expect(states).toEqual(['connected']);
     expect(timers[0]?.ms).toBe(ICE_DISCONNECT_GRACE_MS);
     runTimers();
+    expect(states.at(-1)).toBe('reconnecting');
     runTimers();
     await flush();
     expect(fake.calls).toContain('createOffer:restart');
   });
 
-  test('revenu pendant la grâce : aucune reprise', () => {
+  test('revenu pendant la grâce : aucune reprise, et « Reconnexion… » n’a jamais été dit (#24232)', () => {
     const { fake, states, runTimers } = link();
     fake.setState('connected');
     fake.setState('disconnected');
     fake.setState('connected');
     runTimers();
     expect(fake.calls).not.toContain('createOffer:restart');
+    expect(states).not.toContain('reconnecting');
     expect(states.at(-1)).toBe('connected');
+  });
+
+  test('avant la première connexion, un lien qui décroche se dit toujours « connexion »', () => {
+    const { fake, states } = link();
+    fake.setState('disconnected');
+    expect(states).toEqual(['connecting']);
   });
 
   test(`après ${ICE_RESTART_MAX_ATTEMPTS} reprises ratées, le lien est « failed »`, () => {
@@ -261,6 +308,41 @@ describe('reprise ICE', () => {
     fake.setState('connected');
     for (let attempt = 0; attempt <= ICE_RESTART_MAX_ATTEMPTS; attempt += 1) fake.setState('failed');
     expect(states.at(-1)).toBe('failed');
+  });
+
+  test('les reprises successives attendent 0, 2, 4, 4, 4 s (#24232)', () => {
+    const { fake, timers } = link({ random: () => 0.5 });
+    fake.setState('connected');
+    const delays: number[] = [];
+    for (let n = 0; n < 5; n += 1) {
+      fake.setState('failed');
+      delays.push(timers.filter((timer) => timer.active).at(-1)?.ms ?? -1);
+    }
+    expect(delays).toEqual([0, 2_000, 4_000, 4_000, 4_000]);
+  });
+
+  test('une coupure de 30 s : le lien ne renonce pas, une offre de reprise part au moins toutes les 9,6 s, et le retour reprend sans geste (#24232)', async () => {
+    const { fake, states, timers } = link({ random: () => 0.999999 });
+    fake.setState('connected');
+    fake.setState('disconnected');
+    const offers: number[] = [];
+    let elapsed = 0;
+    while (elapsed < 30_000) {
+      const next = timers.find((timer) => timer.active);
+      if (next === undefined) break;
+      next.active = false;
+      elapsed += next.ms;
+      const before = fake.calls.filter((call) => call === 'createOffer:restart').length;
+      next.fn();
+      await flush();
+      if (fake.calls.filter((call) => call === 'createOffer:restart').length > before) offers.push(elapsed);
+    }
+    expect(elapsed).toBeGreaterThanOrEqual(30_000);
+    expect(states).not.toContain('failed');
+    const gaps = offers.slice(1).map((at, index) => at - (offers[index] ?? 0));
+    expect(Math.max(...gaps)).toBeLessThanOrEqual(4_600 + ICE_RESTART_WATCHDOG_MS);
+    fake.setState('connected');
+    expect(states.at(-1)).toBe('connected');
   });
 
   test('une offre de reprise restée sans réponse est RENVOYÉE, sans attendre un nouvel état (#19776)', async () => {
@@ -552,5 +634,280 @@ describe('configuration et codecs de la négociation (#11319)', () => {
     await withCodecCapabilities(() => peer.setVideoTrack({ kind: 'video' } as unknown as MediaStreamTrack));
     expect(fake.calls).toContain('add:video:sendrecv');
     expect(fake.calls).toContain('codecs:video:video/H264,video/VP8,video/VP9,video/rtx');
+  });
+});
+
+describe('masquer son adresse IP : le relais TURN devient obligatoire (#11507)', () => {
+  const TURN: readonly RTCIceServer[] = [{ urls: 'stun:stun.example.test' }, { urls: 'turn:relay.example.test:3478', username: 'u', credential: 'c' }];
+  const STUN_ONLY: readonly RTCIceServer[] = [{ urls: 'stun:stun.example.test' }];
+
+  test('par défaut, aucune politique de transport n\'est posée (toutes les routes)', () => {
+    expect('iceTransportPolicy' in peerConfiguration(TURN)).toBe(false);
+    expect('iceTransportPolicy' in peerConfiguration(TURN, 'all')).toBe(false);
+  });
+
+  test('masqué, peerConfiguration pose iceTransportPolicy relay, le reste inchangé', () => {
+    expect(peerConfiguration(TURN, 'relay')).toEqual({ iceServers: [...TURN], bundlePolicy: 'max-bundle', rtcpMuxPolicy: 'require', iceCandidatePoolSize: 4, iceTransportPolicy: 'relay' });
+  });
+
+  test('le lien masqué crée sa connexion en relay dès l\'origine', () => {
+    const { configs } = link({ transport: 'relay', iceServers: TURN });
+    expect(configs[0]?.iceTransportPolicy).toBe('relay');
+  });
+
+  test('sans transport explicite, le lien suit le réglage de l\'appareil, relu à chaque création (appel et aperçu)', () => {
+    writeHideIpAddress(true);
+    try {
+      expect(link({ iceServers: TURN }).configs[0]?.iceTransportPolicy).toBe('relay');
+    } finally {
+      writeHideIpAddress(false);
+    }
+    expect(link({ iceServers: TURN }).configs[0]?.iceTransportPolicy).toBeUndefined();
+  });
+
+  test('un lien non masqué ne force rien avant la dernière chance', () => {
+    const { configs } = link({ iceServers: TURN });
+    expect(configs[0]?.iceTransportPolicy).toBeUndefined();
+  });
+
+  test('sans URL TURN, un lien masqué n\'offre pas : l\'échec est dit, aucune négociation ne part', async () => {
+    let missing = 0;
+    const { peer, fake, sent, states } = link({ transport: 'relay', iceServers: STUN_ONLY, onRelayMissing: () => void (missing += 1) });
+    await peer.offer();
+    expect(missing).toBe(1);
+    expect(sent).toEqual([]);
+    expect(fake.calls.some((call) => call.startsWith('add:') || call.startsWith('setLocal:'))).toBe(false);
+    expect(states).toEqual([]);
+  });
+
+  test('sans URL TURN, un lien masqué qui REÇOIT une offre refuse aussi de répondre', async () => {
+    let missing = 0;
+    const { peer, fake, sent } = link({ transport: 'relay', iceServers: [], onRelayMissing: () => void (missing += 1) });
+    await peer.receiveDescription({ type: 'offer', sdp: 'remote-offer' }, 1);
+    expect(missing).toBe(1);
+    expect(sent).toEqual([]);
+    expect(fake.calls).not.toContain('setRemote:offer');
+  });
+
+  test('sans rappel d\'échec fourni (aperçu), le lien masqué sans TURN passe en failed, jamais en clair', async () => {
+    const { peer, sent, states } = link({ transport: 'relay', iceServers: STUN_ONLY });
+    await peer.offer();
+    expect(states).toEqual(['failed']);
+    expect(sent).toEqual([]);
+  });
+
+  test('avec un TURN, le lien masqué négocie normalement', async () => {
+    const { peer, sent } = link({ transport: 'relay', iceServers: TURN });
+    await peer.offer();
+    expect(sent.map((signal) => signal.type)).toEqual(['offer']);
+  });
+
+  test('un rafraîchissement ICE livre le TURN : le lien masqué en attente peut négocier', async () => {
+    let missing = 0;
+    const { peer, sent } = link({ transport: 'relay', iceServers: STUN_ONLY, onRelayMissing: () => void (missing += 1) });
+    peer.setIceServers(TURN);
+    await peer.offer();
+    expect(missing).toBe(0);
+    expect(sent.map((signal) => signal.type)).toEqual(['offer']);
+  });
+
+  test('un lien masqué déjà fermé ne rappelle plus l\'échec : l\'appel est fini, on ne le refinit pas', async () => {
+    let missing = 0;
+    const { peer, sent } = link({ transport: 'relay', iceServers: STUN_ONLY, onRelayMissing: () => void (missing += 1) });
+    peer.close();
+    await peer.offer();
+    expect(missing).toBe(0);
+    expect(sent).toEqual([]);
+  });
+
+  test('un rafraîchissement ICE ne rend jamais les routes directes à un lien masqué, quelle que soit la configuration relue', () => {
+    const { peer, fake } = link({ transport: 'relay', iceServers: TURN });
+    peer.setIceServers(TURN);
+    expect(fake.calls).toContain('config:2:relay');
+    expect(fake.calls).not.toContain('config:2');
+  });
+
+  test('un lien non masqué rafraîchi ne s\'impose pas le relais', () => {
+    const { peer, fake } = link({ iceServers: TURN });
+    peer.setIceServers(TURN);
+    expect(fake.calls).toContain('config:2');
+  });
+
+  test('non masqué, sans TURN, rien ne change : on négocie', async () => {
+    const { peer, sent } = link({ iceServers: STUN_ONLY });
+    await peer.offer();
+    expect(sent.map((signal) => signal.type)).toEqual(['offer']);
+  });
+});
+
+describe('lien retenu pendant la sonnerie (#24457)', () => {
+  test('l’offre est appliquée et gardée : ni réponse, ni état, ni candidat local avant answer()', async () => {
+    const { peer, fake, sent, states } = link({ holdAnswer: true, video: false });
+    await peer.receiveDescription({ type: 'offer', sdp: 'remote-offer' }, 1);
+    expect(fake.calls).toContain('setRemote:offer');
+    expect(fake.calls).not.toContain('setLocal:answer');
+    expect(sent).toEqual([]);
+    expect(states).toEqual([]);
+    expect(fake.pc.signalingState).toBe('have-remote-offer');
+  });
+
+  test('un candidat reçu pendant la retenue est appliqué, pas perdu', async () => {
+    const { peer, fake } = link({ holdAnswer: true });
+    await peer.receiveDescription({ type: 'offer', sdp: 'remote-offer' }, 1);
+    await peer.receiveCandidate({ candidate: 'c1' }, 1);
+    expect(fake.calls).toContain('candidate:c1');
+  });
+
+  test('answer() attache les pistes acquises depuis, passe en « connecting » et envoie la réponse', async () => {
+    const { peer, fake, sent, states, tracks } = link({ holdAnswer: true, video: true });
+    tracks.length = 0;
+    fake.pc.addTransceiver('audio', { direction: 'recvonly' });
+    fake.pc.addTransceiver('video', { direction: 'recvonly' });
+    await peer.receiveDescription({ type: 'offer', sdp: 'remote-offer' }, 1);
+    const [audioLine, videoLine] = fake.pc.getTransceivers();
+    expect(audioLine?.sender.track).toBeNull();
+    tracks.push({ kind: 'audio' }, { kind: 'video' });
+    await peer.answer();
+    expect(audioLine?.sender.track).toEqual({ kind: 'audio' });
+    expect(videoLine?.sender.track).toEqual({ kind: 'video' });
+    expect(videoLine?.direction).toBe('sendrecv');
+    expect(states).toEqual(['connecting']);
+    expect(sent).toEqual([{ type: 'answer', sdp: 'answer-sdp', negotiationId: 1 }]);
+  });
+
+  test('une seconde offre pendant la retenue REMPLACE la première au lieu d’être ignorée', async () => {
+    const { peer, fake, sent } = link({ holdAnswer: true, local: 'u-z', remote: 'u-a' });
+    await peer.receiveDescription({ type: 'offer', sdp: 'one' }, 1);
+    await peer.receiveDescription({ type: 'offer', sdp: 'two' }, 2);
+    expect(fake.calls.filter((call) => call === 'setRemote:offer')).toHaveLength(2);
+    await peer.answer();
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ type: 'answer', negotiationId: 2 });
+  });
+
+  test('answer() sans offre levée la retenue sans rien envoyer ; l’offre suivante reçoit sa réponse', async () => {
+    const { peer, sent } = link({ holdAnswer: true });
+    await peer.answer();
+    expect(sent).toEqual([]);
+    await peer.receiveDescription({ type: 'offer', sdp: 'late' }, 1);
+    expect(sent).toHaveLength(1);
+  });
+
+  test('answer() est sans effet une seconde fois', async () => {
+    const { peer, sent } = link({ holdAnswer: true });
+    await peer.receiveDescription({ type: 'offer', sdp: 'o' }, 1);
+    await peer.answer();
+    await peer.answer();
+    expect(sent).toHaveLength(1);
+  });
+});
+
+describe('descriptions acquittées (#24461)', () => {
+  const remoteOffer = { type: 'offer' as const, sdp: 'remote-offer' };
+
+  test('offre acquittée : aucun renvoi', async () => {
+    const { peer, sent, timers } = link({ delivery: async () => 'acked' });
+    await peer.offer();
+    await flush();
+    expect(timers.filter((timer) => timer.active)).toEqual([]);
+    expect(sent).toHaveLength(1);
+  });
+
+  test('offre perdue : trois envois en tout (iOS signalOfferMaxAttempts), espacés de 0,5 puis 1 s, puis rien', async () => {
+    const { peer, sent, timers, runTimers } = link({ delivery: async () => 'lost' });
+    await peer.offer();
+    const cadence: number[] = [];
+    for (let i = 0; i < 5; i += 1) {
+      await flush();
+      cadence.push(...timers.filter((timer) => timer.active).map((timer) => timer.ms));
+      runTimers();
+    }
+    await flush();
+    expect(cadence).toEqual([500, 1_000]);
+    expect(OFFER_RESEND_DELAYS_MS).toEqual([500, 1_000]);
+    expect(sent.map((signal) => signal.type)).toEqual(['offer', 'offer', 'offer']);
+    expect(new Set(sent.map((signal) => signal.negotiationId)).size).toBe(1);
+  });
+
+  test('réponse perdue : quatre envois en tout (iOS signalAnswerTotalAttempts), espacés de 0,5 / 1 / 2 s', async () => {
+    const { peer, sent, timers, runTimers } = link({ delivery: async () => 'lost' });
+    await peer.receiveDescription(remoteOffer, 1);
+    const cadence: number[] = [];
+    for (let i = 0; i < 6; i += 1) {
+      await flush();
+      cadence.push(...timers.filter((timer) => timer.active).map((timer) => timer.ms));
+      runTimers();
+    }
+    await flush();
+    expect(cadence).toEqual([500, 1_000, 2_000]);
+    expect(ANSWER_RESEND_DELAYS_MS).toEqual([500, 1_000, 2_000]);
+    expect(sent.filter((signal) => signal.type === 'answer')).toHaveLength(4);
+    expect(timers.filter((timer) => timer.active)).toEqual([]);
+  });
+
+  test('lien fermé : les minuteurs de renvoi sont éteints', async () => {
+    const { peer, sent, timers, runTimers } = link({ delivery: async () => 'lost' });
+    await peer.offer();
+    await flush();
+    expect(timers.some((timer) => timer.active)).toBe(true);
+    peer.close();
+    expect(timers.filter((timer) => timer.active)).toEqual([]);
+    runTimers();
+    expect(sent).toHaveLength(1);
+  });
+
+  test('une nouvelle époque éteint les renvois de la précédente', async () => {
+    const { peer, fake, sent, runTimers } = link({ delivery: async () => 'lost' });
+    await peer.offer();
+    await flush();
+    fake.setState('connected');
+    peer.restartIce();
+    await flush();
+    await flush();
+    expect(sent.filter((signal) => signal.negotiationId === 1)).toHaveLength(1);
+    runTimers();
+    await flush();
+    expect(sent.filter((signal) => signal.negotiationId === 1)).toHaveLength(1);
+    expect(sent.some((signal) => signal.negotiationId === 2)).toBe(true);
+  });
+
+  test('collision à la même époque : le pair poli qui cède ne renvoie plus son offre abandonnée', async () => {
+    const { peer, sent, runTimers } = link({ delivery: async () => 'lost' });
+    await peer.offer();
+    await flush();
+    await peer.receiveDescription(remoteOffer, 1);
+    await flush();
+    runTimers();
+    await flush();
+    expect(sent.filter((signal) => signal.type === 'offer')).toHaveLength(1);
+    expect(sent.some((signal) => signal.type === 'answer')).toBe(true);
+  });
+
+  test('la réponse du pair arrête les renvois de l’offre', async () => {
+    const { peer, sent, timers } = link({ delivery: async () => 'lost' });
+    await peer.offer();
+    await flush();
+    await peer.receiveDescription({ type: 'answer', sdp: 'their-answer' }, 1);
+    expect(timers.filter((timer) => timer.active)).toEqual([]);
+    expect(sent).toHaveLength(1);
+  });
+
+  test('une passerelle sans accusé (send synchrone) : un seul envoi, aucun minuteur', async () => {
+    const { peer, sent, timers } = link();
+    await peer.offer();
+    await flush();
+    expect(sent).toHaveLength(1);
+    expect(timers.filter((timer) => timer.active)).toEqual([]);
+  });
+
+  test('rejeu d’une offre identique : la même réponse repart, sans renégocier', async () => {
+    const { peer, fake, sent } = link();
+    await peer.receiveDescription(remoteOffer, 1);
+    const before = fake.calls.length;
+    await peer.receiveDescription(remoteOffer, 1);
+    const answers = sent.filter((signal) => signal.type === 'answer');
+    expect(answers).toHaveLength(2);
+    expect(answers[1]).toEqual(answers[0]);
+    expect(fake.calls.length).toBe(before);
   });
 });

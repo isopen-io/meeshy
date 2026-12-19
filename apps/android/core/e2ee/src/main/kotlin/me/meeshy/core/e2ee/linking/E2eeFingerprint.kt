@@ -1,6 +1,7 @@
 package me.meeshy.core.e2ee.linking
 
 import java.util.Base64
+import me.meeshy.sdk.model.e2ee.SafetyNumberText
 import org.signal.libsignal.protocol.IdentityKey
 import org.signal.libsignal.protocol.fingerprint.Fingerprint
 import org.signal.libsignal.protocol.fingerprint.NumericFingerprintGenerator
@@ -20,6 +21,13 @@ public object E2eeFingerprint {
      */
     public fun ownDeviceIdentifier(userId: String, deviceId: Int): ByteArray =
         "meeshy-own-device:v1:${userId.lowercase()}.$deviceId".toByteArray(Charsets.UTF_8)
+
+    /**
+     * L'identifiant stable d'un appareil dans le numéro de sécurité d'un CONTACT (#12520) : `meeshy-safety-number:v1:<compte en
+     * minuscules>.<numéro d'appareil>`, en UTF-8. Un autre domaine que [ownDeviceIdentifier].
+     */
+    public fun safetyNumberIdentifier(userId: String, deviceId: Int): ByteArray =
+        SafetyNumberText.identifier(userId, deviceId).toByteArray(Charsets.UTF_8)
 
     public fun between(localIdentifier: ByteArray, localKey: IdentityKey, remoteIdentifier: ByteArray, remoteKey: IdentityKey): Fingerprint =
         NumericFingerprintGenerator(ITERATIONS).createFor(VERSION, localIdentifier, localKey, remoteIdentifier, remoteKey)

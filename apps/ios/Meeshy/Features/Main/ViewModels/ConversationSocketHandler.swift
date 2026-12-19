@@ -443,8 +443,8 @@ final class ConversationSocketHandler {
             }
             .store(in: &cancellables)
 
-        // Rendue OBSOLÈTE (#14645) : le contenu est effacé pour tous, l'écran
-        // ouvert se referme par le chemin d'un accès retiré (cache oublié, toast).
+        // Rendue OBSOLÈTE (#14645) : l'écran ouvert se referme par le chemin d'un accès
+        // retiré (toast) ; une conversation chiffrée de bout en bout garde ses lignes (#24409).
         messageSocket.conversationObsoleted
             .filter { $0.conversationId == convId }
             .receive(on: DispatchQueue.main)

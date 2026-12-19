@@ -131,7 +131,6 @@ struct BubbleCarouselView: View {
                 if let leaving = shownVideoURL, leaving != shown.fileUrl {
                     SharedAVPlayerManager.shared.releaseInline(urlString: leaving)
                 }
-                HapticFeedback.light()
             }
             shownVideoURL = shown.type == .video ? shown.fileUrl : nil
 
@@ -223,7 +222,6 @@ struct BubbleCarouselView: View {
         .onTapGesture {
             guard presentation.opensFullscreen else { return }
             fullscreenAttachment = attachment
-            HapticFeedback.light()
         }
         .modifier(CarouselOpenAction(enabled: presentation.opensFullscreen) { fullscreenAttachment = attachment })
         .overlay(alignment: .bottom) {

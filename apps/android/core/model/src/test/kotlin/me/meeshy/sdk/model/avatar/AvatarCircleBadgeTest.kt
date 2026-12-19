@@ -27,18 +27,21 @@ class AvatarCircleBadgeTest {
     }
 
     @Test
-    fun `le diametre suit l'avatar, borne entre 14 et 30 dp`() {
+    fun `le diametre est celui de la loi des ornements, borne entre 14 et 30 dp`() {
         assertThat(AvatarCircleBadge.diameter(28f)).isEqualTo(14f)
-        assertThat(AvatarCircleBadge.diameter(50f)).isWithin(0.001f).of(16f)
+        assertThat(AvatarCircleBadge.diameter(44f)).isWithin(0.001f).of(15.84f)
+        assertThat(AvatarCircleBadge.diameter(52f)).isWithin(0.001f).of(18.72f)
+        assertThat(AvatarCircleBadge.diameter(88f)).isWithin(0.001f).of(25.344f)
         assertThat(AvatarCircleBadge.diameter(200f)).isEqualTo(30f)
     }
 
     @Test
-    fun `la pastille est le miroir horizontal du point de presence`() {
-        val presence = AvatarPresenceDot.centerOffset(44f, 44f, 14f)
-        val (dx, dy) = AvatarCircleBadge.centerOffset(44f, 44f, 14f)
-        assertThat(dx).isEqualTo(-presence)
-        assertThat(dy).isEqualTo(presence)
+    fun `la pastille est le miroir horizontal du point de presence, sur le cercle de l'empreinte`() {
+        val layout = AvatarBadgeLayout(44f)
+        val circle = checkNotNull(layout.circle)
+        val presence = layout.presence()
+        assertThat(circle.centerX).isWithin(0.001f).of(44f - presence.centerX)
+        assertThat(circle.centerY).isWithin(0.001f).of(presence.centerY)
     }
 
     @Test

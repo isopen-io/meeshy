@@ -93,7 +93,6 @@ struct ComposerCropPresetBar: View {
             HStack(spacing: CallFrameMoodChips.spacing) {
                 ForEach(ComposerCropPreset.allCases, id: \.self) { preset in
                     CallFrameMoodChip(title: preset.label, isSelected: selected == preset) {
-                        HapticFeedback.light()
                         onSelect(preset)
                     }
                 }

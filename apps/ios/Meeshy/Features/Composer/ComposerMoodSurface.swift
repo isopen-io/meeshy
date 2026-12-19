@@ -396,7 +396,6 @@ struct ComposerMoodSurface: View {
             ComposerMoodEmojiSheet(offered: StatusViewModel.moodOptions) { picked in
                 emoji = picked
                 isPickingAnotherEmoji = false
-                HapticFeedback.medium()
             }
         }
     }
@@ -514,7 +513,6 @@ struct ComposerMoodSurface: View {
             withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) {
                 emoji = next
             }
-            if next != nil { HapticFeedback.medium() }
         } label: {
             Text(option)
                 .font(MeeshyFont.relative(36))
@@ -581,7 +579,6 @@ struct ComposerMoodSurface: View {
                 lastVisibility = candidate.rawValue
             }
             if candidate.requiresUserSelection { audiencePickerMode = candidate }
-            HapticFeedback.light()
         } label: {
             HStack(spacing: MeeshySpacing.xs) {
                 Image(systemName: candidate.icon)

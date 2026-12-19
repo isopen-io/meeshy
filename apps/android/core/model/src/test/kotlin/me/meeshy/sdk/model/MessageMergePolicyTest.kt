@@ -179,6 +179,51 @@ class MessageMergePolicyTest {
         assertThat(outcome.message.pinnedAt).isEqualTo("2026-06-01T12:00:00Z")
     }
 
+    /** #24343 — écrit AVANT l'activation, le message est en clair mais ses réactions et son épingle voyagent désormais en signaux. */
+    @Test
+    fun `a served page never erases the reactions nor the pin of a clear message in a sealed conversation`() {
+        val local = message(reactionSummary = mapOf("🔥" to 1), pinnedAt = "2026-06-01T12:00:00Z")
+
+        val outcome = MessageMergePolicy.merge(
+            local,
+            message(reactionSummary = mapOf("👍" to 3), pinnedAt = null),
+            MessageMergeGuards(signalsAreLocal = true),
+        )
+
+        assertThat(outcome.message.reactionSummary).containsExactly("🔥", 1)
+        assertThat(outcome.message.pinnedAt).isEqualTo("2026-06-01T12:00:00Z")
+        assertThat(outcome.changed).isFalse()
+    }
+
+    /** #24341 — la passerelle ne sait rien des réactions ni de l'épingle d'un message chiffré : ce qu'elle en sert est fabriqué. */
+    @Test
+    fun `a served page cannot plant a reaction nor a pin on an end to end message`() {
+        val local = message().copy(encryptionMode = "e2ee")
+        val forged = message(reactionSummary = mapOf("💔" to 1), pinnedAt = "2026-06-01T12:00:00Z")
+            .copy(encryptionMode = "e2ee", pinnedBy = "u2", currentUserReactions = listOf("💔"), reactionCount = 1)
+
+        val outcome = MessageMergePolicy.merge(local, forged)
+
+        assertThat(outcome.message.reactionSummary).isNull()
+        assertThat(outcome.message.currentUserReactions).isNull()
+        assertThat(outcome.message.pinnedAt).isNull()
+        assertThat(outcome.message.pinnedBy).isNull()
+        assertThat(outcome.changed).isFalse()
+    }
+
+    /** #24341 (C2) — the gateway serves the sealed row WITHOUT its mode: `isEncrypted` alone seals it, as the vault reads it. */
+    @Test
+    fun `a served page cannot plant a reaction nor a pin on a sealed message served without its mode`() {
+        val local = message().copy(isEncrypted = true)
+        val forged = message(reactionSummary = mapOf("💔" to 1), pinnedAt = "2026-06-01T12:00:00Z").copy(isEncrypted = true, pinnedBy = "u2")
+
+        val outcome = MessageMergePolicy.merge(local, forged)
+
+        assertThat(outcome.message.reactionSummary).isNull()
+        assertThat(outcome.message.pinnedAt).isNull()
+        assertThat(outcome.message.pinnedBy).isNull()
+    }
+
     @Test
     fun `a pending pin keeps the local pin state`() {
         val local = message(pinnedAt = "2026-06-01T12:00:00Z")

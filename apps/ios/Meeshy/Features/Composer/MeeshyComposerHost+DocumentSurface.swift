@@ -91,7 +91,6 @@ extension MeeshyComposerHost {
         guard let fond = ComposerTextSceneDoor.background(
             chosen: documentBackground, palette: StoryBackgroundPalette.colors
         ) else { return }
-        HapticFeedback.light()
         textSceneImplicitBackground = ComposerTextSceneDoor.implicitBackground(
             chosen: documentBackground, posed: fond)
         documentBackground = fond

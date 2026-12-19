@@ -1,5 +1,4 @@
 import type { CallReactionEmoji } from '@meeshy/shared/types/call-control-law';
-import { CALL_RING_TIMEOUT_MS } from '@meeshy/shared/types/call-rules';
 import { CLIENT_EVENTS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events/event-names';
 
 import { decodeControlAck, decodeConversationChanged, decodeInviteSettled, decodeMutedByModerator, decodeParticipantInvited, decodeReactionReceived, type DecodedPerson } from './call-decode';
@@ -28,7 +27,14 @@ import { patchMember, rebranchCall, withMember, withoutMember, type ActiveCall, 
  *   continue, seuls la conversation, le titre et le caractère de groupe changent.
  */
 
-export const INVITE_RING_MS = CALL_RING_TIMEOUT_MS + 5_000;
+/**
+ * La sonnerie de la passerelle (`CALL_RING_TIMEOUT_MS`, 45 s) plus cinq secondes.
+ * Écrit en LITTÉRAL : importer la constante partagée ferait déclarer `call-rules`
+ * commun au moteur et à son chunk à la demande, et le bundler le rangerait dans
+ * le moteur — que ce chunk ne peut pas importer statiquement (#24454). Le témoin
+ * `engine-controls.test.ts` garde l'égalité avec la loi partagée.
+ */
+export const INVITE_RING_MS = 50_000;
 
 export type EngineControlsDeps = {
   readonly read: () => ActiveCall | null;
@@ -58,6 +64,8 @@ const ringingMember = (person: DecodedPerson): CallMember => ({
   capturing: false,
   link: 'ringing',
 });
+
+export type EngineControls = ReturnType<typeof createEngineControls>;
 
 export function createEngineControls(deps: EngineControlsDeps) {
   const timers = new Set<unknown>();

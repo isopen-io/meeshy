@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent } from 'react';
 import type { QueryClient } from '@tanstack/react-query';
 import type { MessageSticker } from '@meeshy/shared/types/message-sticker';
-import type { ActionConversation } from '@meeshy/shared/utils/message-action-policy';
+import type { ActionConversation, DeviceTranslationCapability } from '@meeshy/shared/utils/message-action-policy';
 import { isContactCardAttachment } from '@meeshy/shared/utils/vcard';
 import { useStore } from 'zustand/react';
 
@@ -49,6 +49,7 @@ import {
   type MessageMenuItem,
   type TranslationChoice,
 } from './message-actions';
+import { useDeviceTranslationCapability } from '@/lib/device-translation/use-device-translation-capability';
 import { menuViewerRegistered, messageActionsOf, webRepliesToMessage, webSendsHere, type ActionScope } from './message-action-scope';
 import { deviceTranslationPorts, deviceTranslationWanted, requestDeviceTranslation, type DeviceTranslationPorts } from './device-translation-request';
 import { contentExitOf, exitOffers } from './content-exit';
@@ -68,6 +69,7 @@ import { useMessagePin, type MessagePinEntry } from './use-message-pin';
 import { useMessageReport } from './use-message-report';
 import { useMessageStar, type MessageStarEntry } from './use-message-star';
 import { focusTargetAfterRemoval } from './removal-focus';
+import { pickDisplayLanguage } from './display-language-pick';
 
 /**
  * LE HOOK DU MENU DU MESSAGE (#5814) — porte l'ÉTAT et les EFFETS (menu
@@ -180,6 +182,8 @@ export function useMessageMenu(params: {
   readonly source?: DataSource;
   /** « Traduire sur l'appareil » (#11210) — le consentement et le moteur de l'application par défaut. */
   readonly deviceTranslation?: DeviceTranslationPorts;
+  /** Ce que l'appareil sait traduire (#24612) — la sonde de l'application par défaut ; en bout en bout, « Traduire » ne s'offre que `available`. */
+  readonly deviceCapability?: DeviceTranslationCapability;
 }) {
   const { conversationId, messages, readerLanguages, announce, viewer, send } = params;
   const viewerId = viewer.id;
@@ -192,11 +196,13 @@ export function useMessageMenu(params: {
   const encryptionMode = regimeAfterNotices(given.encryptionMode, messages);
   const conversation: ActionConversation = encryptionMode === undefined || encryptionMode === given.encryptionMode ? given : { ...given, encryptionMode };
   /* LE LECTEUR ET LA CONVERSATION, PAR LEURS VALEURS — l'hôte les recompose à chaque rendu. */
+  const probedCapability = useDeviceTranslationCapability();
+  const deviceCapability = params.deviceCapability ?? probedCapability;
   const scope = useMemo<ActionScope>(
-    () => ({ viewer, conversation }),
+    () => ({ viewer, conversation, deviceTranslation: deviceCapability }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [viewer.id, viewer.participantId, viewer.hasAccount, viewer.isAnonymous, viewer.platformRole, viewer.conversationRole, viewer.canSendMessages, viewer.isActiveMember,
-      conversation.type, conversation.encryptionMode, conversation.isActive, conversation.closedAt, conversation.isAnnouncementChannel, conversation.defaultWriteRole],
+      deviceCapability, conversation.type, conversation.encryptionMode, conversation.isActive, conversation.closedAt, conversation.isAnnouncementChannel, conversation.defaultWriteRole],
   );
   const registered = menuViewerRegistered(viewer);
   const failedOf = useCallback((messageId: string): boolean => send?.failed(messageId) === true, [send]);
@@ -569,18 +575,11 @@ export function useMessageMenu(params: {
   /**
    * BASCULE (revue #5814, défaut majeur 12) — c'est le SEUL geste qui pose
    * `displayLanguage`, qu'il vienne du sous-menu « Traduire » ou du pied
-   * d'une rangée/bulle (`FocalRow`/`Bubble`, prop `onPickLanguage`) : une
-   * loi, deux portes. Cliquer la langue DÉJÀ imposée l'efface (retour à la
-   * résolution ordinaire du Prisme) plutôt que de la reposer sans effet —
-   * même geste qu'un `Flags`/`PrismPastille` local offrait avant l'unification.
+   * d'une rangée/bulle (`FocalRow`/`Bubble`) : une loi, deux portes. Le pied
+   * du porteur passe `members`, sa suite (#24663). Loi : `pickDisplayLanguage`.
    */
-  const onPickLanguage = useCallback((messageId: string, code: string) => {
-    setDisplayLanguages((prev) => {
-      const next = new Map(prev);
-      if (next.get(messageId) === code) next.delete(messageId);
-      else next.set(messageId, code);
-      return next;
-    });
+  const onPickLanguage = useCallback((messageId: string, code: string, members?: readonly string[]) => {
+    setDisplayLanguages((prev) => pickDisplayLanguage(prev, { messageId, code, ...(members === undefined ? {} : { members }) }));
   }, []);
 
   /**

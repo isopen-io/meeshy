@@ -3,6 +3,7 @@ package me.meeshy.sdk.model.battery
 import com.google.common.truth.Truth.assertThat
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
+import me.meeshy.sdk.model.avatar.AvatarBadgeLayout
 import org.junit.Test
 
 /** « Tu as la charge ? » : les charges de la passerelle (`batteryAsk.ts`) lues par le client, tolérantes. */
@@ -144,7 +145,7 @@ class BatteryAvatarGlyphTest {
 
     @Test
     fun `le chiffre s'ecrit dans l'icone, sans pourcent`() {
-        val glyph = BatteryAvatarGlyph.of(state(64), widthDp = 26f)
+        val glyph = BatteryAvatarGlyph.of(state(64), avatarDp = 52f)
 
         assertThat(glyph.number).isEqualTo("64")
         assertThat(glyph.fill).isWithin(0.001f).of(0.64f)
@@ -153,7 +154,7 @@ class BatteryAvatarGlyphTest {
 
     @Test
     fun `en charge l'eclair se dessine sous le chiffre`() {
-        val glyph = BatteryAvatarGlyph.of(state(12, charging = true, phase = BatteryPhase.CHARGING), widthDp = 26f)
+        val glyph = BatteryAvatarGlyph.of(state(12, charging = true, phase = BatteryPhase.CHARGING), avatarDp = 52f)
 
         assertThat(glyph.bolt).isTrue()
         assertThat(glyph.number).isEqualTo("12")
@@ -161,17 +162,18 @@ class BatteryAvatarGlyphTest {
     }
 
     @Test
-    fun `sous la taille minimale l'icone garde son remplissage sans chiffre`() {
-        val glyph = BatteryAvatarGlyph.of(state(64), widthDp = 14f)
+    fun `sous la largeur lisible de la loi l'icone garde son remplissage sans chiffre`() {
+        val glyph = BatteryAvatarGlyph.of(state(64), avatarDp = 44f)
 
         assertThat(glyph.number).isNull()
         assertThat(glyph.fill).isGreaterThan(0f)
     }
 
     @Test
-    fun `le niveau joint a une demande se dessine pareil, et la largeur suit l'avatar`() {
-        assertThat(BatteryAvatarGlyph.of(BatteryAskLevel(100, false, null), widthDp = 30f).number).isEqualTo("100")
-        assertThat(BatteryAvatarGlyph.widthFor(96f)).isEqualTo(30f)
-        assertThat(BatteryAvatarGlyph.widthFor(20f)).isEqualTo(14f)
+    fun `le niveau joint a une demande se dessine pareil, et la pile suit l'empreinte par la loi`() {
+        assertThat(BatteryAvatarGlyph.of(BatteryAskLevel(100, false, null), avatarDp = 72f).number).isEqualTo("100")
+        assertThat(BatteryAvatarGlyph.of(BatteryAskLevel(100, false, null), avatarDp = 44f).number).isNull()
+        assertThat(checkNotNull(AvatarBadgeLayout(96f).battery).width).isEqualTo(34f)
+        assertThat(AvatarBadgeLayout(20f).battery).isNull()
     }
 }

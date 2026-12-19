@@ -4510,12 +4510,9 @@ final class RelativeTimeFormatterShortTests: XCTestCase {
         RelativeTimeFormatter.shortString(for: now.addingTimeInterval(TimeInterval(-secondsAgo)), now: now)
     }
 
-    func test_label_underThirtySeconds_containsNoDigits() {
-        XCTAssertNil(label(secondsAgo: 0).rangeOfCharacter(from: .decimalDigits))
-        XCTAssertNil(label(secondsAgo: 29).rangeOfCharacter(from: .decimalDigits))
-    }
-
-    func test_label_seconds_betweenThirtyAndSixty() {
+    func test_label_seconds_fromOneToFiftyNine() {
+        XCTAssertTrue(label(secondsAgo: 0).hasPrefix("1"))
+        XCTAssertTrue(label(secondsAgo: 29).contains("29"))
         XCTAssertTrue(label(secondsAgo: 45).contains("45"))
     }
 
@@ -4537,16 +4534,18 @@ final class RelativeTimeFormatterShortTests: XCTestCase {
         XCTAssertTrue(label(secondsAgo: 604_799).contains("6"))
     }
 
-    func test_label_weeks_flooredFromSeconds() {
-        // The ladder caps weeks at the 30-day boundary (`RelativeTime.classify`:
-        // `days < 30 → weeks`, then months), so the week bucket spans 1–4 weeks.
-        // 7 days → 1 week ; 26 days → floors to 3 weeks (26/7). Beyond 29 days the
-        // label rolls into months and is covered by the months test below.
-        XCTAssertTrue(label(secondsAgo: 604_800).contains("1"))
-        XCTAssertTrue(label(secondsAgo: 86_400 * 26).contains("3"))
+    func test_label_weeks_runUntilThreeMonths() {
+        XCTAssertTrue(label(secondsAgo: 604_800).hasPrefix("1"))
+        XCTAssertTrue(label(secondsAgo: 86_400 * 26).hasPrefix("3"))
+        XCTAssertTrue(label(secondsAgo: 86_400 * 89).hasPrefix("12"))
     }
 
-    func test_label_futureDate_treatedAsNow() {
-        XCTAssertNil(label(secondsAgo: -30).rangeOfCharacter(from: .decimalDigits))
+    func test_label_monthsThenYears_keepANumber() {
+        XCTAssertTrue(label(secondsAgo: 86_400 * 364).hasPrefix("11"))
+        XCTAssertTrue(label(secondsAgo: 86_400 * 800).hasPrefix("2"))
+    }
+
+    func test_label_futureDate_readsOneSecond() {
+        XCTAssertTrue(label(secondsAgo: -30).hasPrefix("1"))
     }
 }

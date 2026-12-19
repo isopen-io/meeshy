@@ -40,6 +40,8 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import me.meeshy.sdk.model.PlainSignalAdmission
 import me.meeshy.sdk.model.selection.MessageSelection
 import me.meeshy.ui.component.kit.MeeshyStatusCapsuleKind
+import me.meeshy.ui.component.kernel.LocalKernelKeep
+import me.meeshy.ui.component.kernel.kernelKeepOffered
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -310,6 +312,9 @@ internal fun ChatListHost(
             },
             onReplyPreviewClick = { messageId -> actions.onReplyPreviewTap(messageId) },
             onFlagTap = { messageId, code -> actions.onFlagTap(messageId, code) },
+            onGroupFlagTap = { messageId, code ->
+                actions.onGroupFlagTap(messageId, ChatGroupBearers.members(currentMessages, messageId), code)
+            },
             onAudioLanguage = { messageId, code -> actions.onAudioLanguage(messageId, code) },
             onReplyCountTap = { messageId -> actions.onReplyCountTap(messageId) },
             onReplyCountLongPress = { messageId -> actions.openReplyThread(messageId) },
@@ -402,6 +407,9 @@ internal fun ChatListHost(
     val storageAccess = rememberPermissionFlow()
     PermissionFlowHost(storageAccess)
     val saveToGallery = rememberSaveToGallery()
+    val kernelKeep = LocalKernelKeep.current
+    // #24445 — l'adresse en clair de chaque page, le modèle de l'aperçu la tient (PieceClearAddress), comme le menu.
+    val kernelOffered = kernelKeepOffered()
     pieceOverlay?.let { overlay ->
         MessagePieceOverlay(
             model = overlay,
@@ -419,6 +427,10 @@ internal fun ChatListHost(
                         }
                     }
                 }
+            },
+            kernelOffered = kernelOffered,
+            onKeepInKernel = { attachmentId ->
+                overlay.kernelKeepRequest(attachmentId)?.let { kernelKeep.keep(listOf(it)) }
             },
             onForward = { attachmentId -> actions.openForwardPiece(overlay.messageId, attachmentId) },
             onDelete = { attachmentId -> actions.onPieceDelete(overlay.messageId, attachmentId) },

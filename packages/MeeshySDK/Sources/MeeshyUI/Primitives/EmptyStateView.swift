@@ -95,7 +95,6 @@ public struct EmptyStateView: View {
 
     private func actionButton(label: String, action: @escaping () -> Void) -> some View {
         Button {
-            HapticFeedback.light()
             action()
         } label: {
             Text(label)

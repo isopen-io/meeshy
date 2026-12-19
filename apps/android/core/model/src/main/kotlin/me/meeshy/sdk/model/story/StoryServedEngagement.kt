@@ -23,6 +23,8 @@ public object StoryServedEngagement {
             commentCount = served.commentCount ?: item.commentCount,
             repostCount = served.repostCount ?: item.repostCount,
             shareCount = served.shareCount ?: item.shareCount,
+            isBookmarkedByMe = served.isBookmarkedByMe ?: item.isBookmarkedByMe,
+            bookmarkCount = served.bookmarkCount ?: item.bookmarkCount,
         )
     }
 }

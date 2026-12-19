@@ -1,6 +1,7 @@
 package me.meeshy.sdk.model.story
 
 import com.google.common.truth.Truth.assertThat
+import me.meeshy.sdk.model.chrome.CollapsibleHeaderMetrics
 import org.junit.Test
 
 class PinnedBandRevealTest {
@@ -15,13 +16,13 @@ class PinnedBandRevealTest {
     }
 
     @Test
-    fun `jusqu'au seuil de debut de bascule rien n'est materialise`() {
+    fun `jusqu'au seuil de debut de revelation rien n'est materialise`() {
         assertThat(PinnedBandReveal.of(-78f).isMaterialized).isFalse()
         assertThat(PinnedBandReveal.of(-60f).isMaterialized).isFalse()
     }
 
     @Test
-    fun `la bande se materialise des que la bascule commence`() {
+    fun `la bande se materialise des que la revelation commence`() {
         assertThat(PinnedBandReveal.of(-78.5f).isMaterialized).isTrue()
     }
 
@@ -36,6 +37,19 @@ class PinnedBandRevealTest {
     fun `la hauteur suit la revelation jusqu'a 48 dp`() {
         assertThat(PinnedBandReveal.of(-113f).heightDp).isWithin(1e-4f).of(24f)
         assertThat(PinnedBandReveal.of(-148f).heightDp).isEqualTo(48f)
+    }
+
+    @Test
+    fun `revelee, la bande a sa rangee sous la barre repliee et le chrome epingle fait 92 dp`() {
+        val revealed = PinnedBandReveal.of(-148f)
+
+        assertThat(PinnedBandReveal.BAND_HEIGHT_DP).isEqualTo(CollapsibleHeaderMetrics.PINNED_BAND_HEIGHT)
+        assertThat(CollapsibleHeaderMetrics.COLLAPSED_HEIGHT + revealed.heightDp).isEqualTo(CollapsibleHeaderMetrics.PINNED_CHROME_HEIGHT)
+    }
+
+    @Test
+    fun `au repos la rangee de la bande ne prend aucune place sous la barre`() {
+        assertThat(CollapsibleHeaderMetrics.EXPANDED_HEIGHT + PinnedBandReveal.of(0f).heightDp).isEqualTo(CollapsibleHeaderMetrics.EXPANDED_HEIGHT)
     }
 
     @Test

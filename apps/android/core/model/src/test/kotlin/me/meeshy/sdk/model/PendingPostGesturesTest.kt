@@ -21,6 +21,26 @@ class PendingPostGesturesTest {
     )
 
     @Test
+    fun `a heart reaction still queued for a story is a pending like (#22635)`() {
+        val gestures = PendingPostGestures.None.withQueuedStoryReactions(listOf("❤️"))
+
+        assertThat(gestures).isEqualTo(PendingPostGestures(liked = true))
+        assertThat(gestures.overlaid(served).isLikedByMe).isTrue()
+    }
+
+    @Test
+    fun `a queued story reaction other than the heart is not a like`() {
+        assertThat(PendingPostGestures.None.withQueuedStoryReactions(listOf("😂"))).isEqualTo(PendingPostGestures.None)
+    }
+
+    @Test
+    fun `an explicit like or unlike in the queue outranks a queued story heart`() {
+        val unliked = PendingPostGestures(liked = false, bookmarked = true)
+
+        assertThat(unliked.withQueuedStoryReactions(listOf("❤️"))).isEqualTo(unliked)
+    }
+
+    @Test
     fun `nothing pending leaves the served post as it is`() {
         assertThat(PendingPostGestures.None.overlaid(served)).isEqualTo(served)
     }

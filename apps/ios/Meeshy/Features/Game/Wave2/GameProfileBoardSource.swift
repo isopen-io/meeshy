@@ -100,7 +100,6 @@ struct GameProfileBoardSource: View {
         let view = ProfileGameBoardView(board: board, tint: tint, title: title)
         if let onOpen {
             Button {
-                HapticFeedback.light()
                 onOpen()
             } label: { view.contentShape(Rectangle()) }
                 .buttonStyle(.plain)

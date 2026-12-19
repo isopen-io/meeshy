@@ -119,7 +119,6 @@ struct AboutView: View {
     private var informationsSection: some View {
         VStack(spacing: 0) {
             Button {
-                HapticFeedback.light()
                 meeshyWithAnimation(.easeInOut(duration: 0.2), reduced: MeeshyMotion.reducedFade, reduceMotion: reduceMotion) { showsMoreInformation.toggle() }
             } label: {
                 HStack(spacing: MeeshySpacing.md) {

@@ -1,38 +1,36 @@
 import SwiftUI
+import MeeshySDK
 
 /// L'ICÔNE DE BATTERIE QUI PORTE SON CHIFFRE (spec « Tu as la charge ? » § 3) : le niveau est écrit DANS la batterie,
-/// jamais à côté, sans « % ». En charge, l'éclair se dessine d'abord et le chiffre par-dessus. Sous `minimumHeightForNumber`,
-/// le chiffre ne se lit plus : l'icône garde son remplissage seul. Le dessin ne se mire pas en RTL (une batterie se
-/// remplit de gauche à droite partout), et l'icône est muette pour VoiceOver : l'hôte dit le niveau dans son libellé.
+/// jamais à côté, sans « % ». En charge, l'éclair se dessine d'abord et le chiffre par-dessus. Quand la loi des badges
+/// d'avatar (`AvatarAdornments.battery.showsLevel`) dit que le chiffre ne se lirait plus, l'icône garde son remplissage
+/// seul. Le dessin ne se mire pas en RTL (une batterie se remplit de gauche à droite partout), et l'icône est muette
+/// pour VoiceOver : l'hôte dit le niveau dans son libellé.
 ///
-/// Atome paramétré : il ne lit aucun état — le niveau, la charge et la teinte lui sont remis.
+/// Atome paramétré : il ne lit aucun état — le niveau, la charge, la teinte, la hauteur et la présence du chiffre lui
+/// sont remis (`AvatarBadgeLayout.batteryIconHeight`, `batteryShowsLevel`).
 public struct MeeshyBatteryLevelIcon: View, Equatable {
-    /// Sous cette hauteur, un chiffre écrit dans le corps tombe sous ~7 pt : il ne se lit plus.
-    public static let minimumHeightForNumber: CGFloat = 12
-
     public let level: Int
     public let charging: Bool
     public let tint: Color
     public let height: CGFloat
+    /// Le chiffre ne se peint que là où la loi le dit lisible.
+    public let showsNumber: Bool
 
-    public init(level: Int, charging: Bool, tint: Color, height: CGFloat) {
+    public init(level: Int, charging: Bool, tint: Color, height: CGFloat, showsNumber: Bool) {
         self.level = min(100, max(0, level))
         self.charging = charging
         self.tint = tint
         self.height = height
+        self.showsNumber = showsNumber
     }
-
-    /// Le chiffre ne se peint qu'au-dessus de la hauteur où il reste lisible.
-    public var showsNumber: Bool { Self.showsNumber(height: height) }
-
-    public static func showsNumber(height: CGFloat) -> Bool { height >= minimumHeightForNumber }
 
     /// La part remplie du corps, jamais nulle : une batterie à 0 garde un liseré de sa teinte.
     public static func fillFraction(level: Int) -> CGFloat {
         max(0.06, CGFloat(min(100, max(0, level))) / 100)
     }
 
-    private var bodyWidth: CGFloat { height * 2.1 }
+    private var bodyWidth: CGFloat { height * CGFloat(AvatarAdornments.Law.batteryBodyAspect) }
     private var stroke: CGFloat { max(1, height * 0.09) }
     private var corner: CGFloat { height * 0.3 }
 

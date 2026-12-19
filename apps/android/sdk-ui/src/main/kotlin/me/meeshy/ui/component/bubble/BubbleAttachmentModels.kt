@@ -180,6 +180,8 @@ public data class BubbleAudio(
     val presentation: AudioPresentation = AudioPresentation.VOICE,
     /** Le nom montré d'un fichier audio ; `null` pour toute autre nature, dont le nom n'est jamais montré. */
     val fileName: String? = null,
+    /** L'adresse de la voix d'ORIGINE, quand [url] joue une piste traduite : c'est elle que « Ajouter au Kernel » garde. */
+    val originalUrl: String? = null,
 ) {
     /** La durée déclarée en millisecondes, 0 quand elle est inconnue. */
     val declaredDurationMs: Long get() = (durationSeconds ?: 0).coerceAtLeast(0) * 1000L

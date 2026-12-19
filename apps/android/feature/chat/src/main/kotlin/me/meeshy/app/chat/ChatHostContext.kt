@@ -81,7 +81,7 @@ internal class ChatSheetVisibility {
     /** La fiche Chiffrement (#13463). */
     var encryption by mutableStateOf(false)
 
-    /** La vérification du numéro de sécurité d'un groupe chiffré de bout en bout (#13463). */
+    /** Le numéro de sécurité du contact d'un tête-à-tête chiffré de bout en bout (#12520, #24451). */
     var securityVerification by mutableStateOf(false)
 
     /** « Imager » demandé hors du menu — la baguette du plein écran audio (#16334) : l'atelier s'ouvre sur ce message. */
@@ -279,6 +279,8 @@ internal class ChatHostActions(
     val onFileAttachmentShare: (String, String?) -> Unit,
     val onReplyPreviewTap: (String) -> Unit,
     val onFlagTap: (String, String) -> Unit,
+    /** #24663 — le porteur des drapeaux de la suite, ses membres, la langue touchée. */
+    val onGroupFlagTap: (String, List<String>, String) -> Unit = { _, _, _ -> },
     val onReplyCountTap: (String) -> Unit,
     val openReplyThread: (String) -> Unit,
     val retryMessage: (String) -> Unit,
@@ -426,6 +428,7 @@ internal fun ChatViewModel.hostActions(): ChatHostActions = ChatHostActions(
     onFileAttachmentShare = this::onFileAttachmentShare,
     onReplyPreviewTap = this::onReplyPreviewTap,
     onFlagTap = this::onFlagTap,
+    onGroupFlagTap = this::onGroupFlagTap,
     onReplyCountTap = this::onReplyCountTap,
     openReplyThread = this::openReplyThread,
     retryMessage = this::retryMessage,

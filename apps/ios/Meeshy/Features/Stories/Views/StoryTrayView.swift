@@ -276,7 +276,11 @@ private struct MyStoryButton: View {
     var onManageStories: (() -> Void)?
     var onShowProfile: (() -> Void)?
 
-    private static let plusHitMargin = (MeeshyControlSize.tapTarget - MeeshyControlSize.compact) / 2
+    /// Les deux pastilles de ma tuile — créer, humeur — sont JUMELLES : elles prennent le côté et le liseré que la
+    /// loi des badges donne à la pastille d'humeur de cette empreinte (`StoryEntryMetrics.badges`, #22622). Leur
+    /// cible tactile reste de 44 pt.
+    private static var badges: AvatarBadgeLayout { StoryEntryMetrics.badges }
+    private static var plusHitMargin: CGFloat { MeeshyTapTarget.inset(forVisualSide: badges.moodSide) }
 
     // Lecture directe sans @ObservedObject — leaf view rendue dans le tray,
     // évite que chaque changement de thème force un re-render du bouton.
@@ -318,11 +322,9 @@ private struct MyStoryButton: View {
                         case .manageStories: onManageStories?()
                         case .createStory:   viewModel.showStoryComposer = true
                         }
-                        HapticFeedback.medium()
                     },
                     onMoodTap: { _ in
                         onAddStatus?()
-                        HapticFeedback.medium()
                     },
                     contextMenuItems: {
                         // Supersession 2026-08-02 : le TAP ouvre la liste de
@@ -332,7 +334,6 @@ private struct MyStoryButton: View {
                         if hasMyStory {
                             items.append(AvatarContextMenuItem(label: StoryTrayCopy.viewMyStory, icon: "play.circle.fill") {
                                 onViewMyStory()
-                                HapticFeedback.medium()
                             })
                         }
                         // Découplé de `hasMyStory` : un envoi en cours, une
@@ -346,13 +347,11 @@ private struct MyStoryButton: View {
                             || !StoryPublishService.shared.failedItems.isEmpty {
                             items.append(AvatarContextMenuItem(label: StoryTrayCopy.manageStories, icon: "rectangle.stack.fill") {
                                 onManageStories?()
-                                HapticFeedback.medium()
                             })
                         }
                         items.append(contentsOf: StoryCameraFirstRule.createItems { viewModel.showStoryComposer = true })
                         items.append(AvatarContextMenuItem(label: StoryTrayCopy.changeMood, icon: "face.smiling.inverse") {
                             onAddStatus?()
-                            HapticFeedback.medium()
                         })
                         // Parité avec `StoryRingCell` (les AUTRES utilisateurs) :
                         // accès à sa PROPRE feuille de profil (posts, bio…)
@@ -360,7 +359,6 @@ private struct MyStoryButton: View {
                         // paramètres. Directive user 2026-08-11.
                         items.append(AvatarContextMenuItem(label: StoryTrayCopy.viewProfile, icon: "person.fill") {
                             onShowProfile?()
-                            HapticFeedback.medium()
                         })
                         return items
                     }()
@@ -380,9 +378,10 @@ private struct MyStoryButton: View {
                 // image) : VoiceOver annonçait une destination sans dire que
                 // c'était actionnable.
                 .accessibilityAddTraits(.isButton)
-                .overlay(alignment: .bottomTrailing) {
+                .overlay {
                     if myMoodEmoji == nil {
                         moodPlaceholderButton
+                            .avatarBadge(centeredAt: Self.badges.moodCenter, footprint: Self.badges.footprint)
                     }
                 }
                 .overlay {
@@ -406,30 +405,28 @@ private struct MyStoryButton: View {
                     // `MeeshyColors.brandGradient`.
                     Button {
                         viewModel.showStoryComposer = true
-                        HapticFeedback.medium()
                     } label: {
-                        // User request: le (+) était COUPÉ en
-                        // haut du tray — l'offset négatif (-4,-4) le
-                        // faisait déborder du cadre de la cellule, et le
-                        // conteneur scrollable rognait tout dépassement.
-                        // Le badge est désormais ENTIÈREMENT contenu dans
-                        // les bounds de l'avatar (topLeading sans offset,
-                        // 34pt au lieu de 40) : plus rien ne peut être
-                        // rogné, quel que soit le clipping parent.
-                        // Glyphe dans un cercle de dimension FIXE : figé
-                        // (déborderait s'il scalait, doctrine 86i) ; le
-                        // bouton porte le libellé.
+                        // User request: le (+) était COUPÉ en haut du tray
+                        // — un offset négatif le faisait déborder de la
+                        // cellule, et le conteneur scrollable rognait tout
+                        // dépassement. Le disque tient ENTIER dans les
+                        // bounds de l'avatar (topLeading sans débord) :
+                        // seul son liseré dépasse, dans la marge du tray.
+                        // Son côté est celui de la pastille d'humeur que
+                        // la loi des badges donne à cette tuile : les deux
+                        // pastilles de « Moi » sont jumelles, glyphe compris.
+                        // Glyphe figé (déborderait s'il scalait, doctrine
+                        // 86i) ; le bouton porte le libellé.
                         Image(systemName: "plus")
-                            .font(MeeshyFont.fixedGlyph(MeeshyIconSize.lg, weight: .bold))
+                            .font(MeeshyFont.fixedGlyph(Self.badges.moodGlyph, weight: .bold))
                             .foregroundStyle(Color.white)
-                            .frame(width: MeeshyControlSize.compact, height: MeeshyControlSize.compact)
+                            .frame(width: Self.badges.moodSide, height: Self.badges.moodSide)
                             .background(
                                 Circle()
                                     .fill(MeeshyColors.brandGradient)
-                                    .overlay(Circle().stroke(theme.backgroundPrimary, lineWidth: MeeshyBorder.strong))
+                                    .avatarBadgeRim(theme.backgroundPrimary, width: Self.badges.rim)
                             )
-                            // Cible de 44 pt autour du disque de 32 (#9363),
-                            // dessin inchangé : la marge du tray l'accueille.
+                            // Cible de 44 pt autour du disque (#9363), dans la marge du tray.
                             .padding(Self.plusHitMargin)
                             .contentShape(Rectangle())
                     }
@@ -455,19 +452,18 @@ private struct MyStoryButton: View {
     private var moodPlaceholderButton: some View {
         Button {
             onAddStatus?()
-            HapticFeedback.medium()
         } label: {
-            // user request — placeholder = x0.8 du
-            // bouton (+) (40pt) → 32pt frame, glyph à 0.65×
-            // pour garder la parité avec l'emoji mood animé
-            // (cf. MeeshyAvatar.badgeSize .storyTray).
-            // Emoji dans un cercle de dimension fixe 32×32 : figé (déborderait s'il scalait, doctrine 86i)
+            // La pastille vide tient la place de l'humeur : le côté, le
+            // glyphe et le liseré que la loi des badges donne à la pastille
+            // d'humeur de cette tuile — la même que celle d'un pair, et la
+            // jumelle du (+). Emoji figé (déborderait s'il scalait,
+            // doctrine 86i).
             Text("\u{1F4AD}")
-                .font(MeeshyFont.emoji(MeeshyFont.title3Size))
-                .frame(width: MeeshyControlSize.compact, height: MeeshyControlSize.compact)
-                .background(Circle().fill(theme.backgroundPrimary))
+                .font(MeeshyFont.emoji(Self.badges.moodGlyph))
+                .frame(width: Self.badges.moodSide, height: Self.badges.moodSide)
+                .avatarBadgeRim(theme.backgroundPrimary, width: Self.badges.rim)
                 .meeshyTapTarget()
-                .padding(-MeeshyTapTarget.inset(forVisualSide: MeeshyControlSize.compact))
+                .padding(-MeeshyTapTarget.inset(forVisualSide: Self.badges.moodSide))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(String(localized: "story.tray.a11y.changeMood", defaultValue: "Changer mon mood", bundle: .main))

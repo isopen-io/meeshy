@@ -602,7 +602,6 @@ struct ComposerLookStrip: View {
         settle.base = base
         focus = item
         session.look = ComposerLookStripRule.look(of: item, combinedWith: base)
-        HapticFeedback.light()
     }
 
     /// **Les puces ont trié la bande** : elle rejoint d'elle-même la case qu'elle

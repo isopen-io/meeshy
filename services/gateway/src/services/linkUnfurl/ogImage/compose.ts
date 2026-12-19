@@ -9,7 +9,8 @@
  *
  * L'auteur (#22628) : son avatar réel découpé en rond (ses initiales s'il n'en a
  * pas ou que le stockage ne le rend pas), sa décoration d'avatar au rendu de
- * référence (`avatarRingSvg`), la pastille de son humeur en bas à droite, son nom.
+ * référence (`avatarRingSvg`) — ou, quand il porte un cadre illustré, la première image
+ * de ses films (#22637, `authorDecor.ts`) —, la pastille de son humeur, son nom.
  *
  * Une image ne vient QUE du stockage des médias, par sa clé (`loadImage`) : rien
  * n'est jamais cherché à une adresse. Un chargeur qui ne rend rien, qui tombe ou
@@ -49,9 +50,13 @@ import {
   type OgImageRef,
   type OgTextRole
 } from './faces';
+import { ogAuthorDecor, type OgPackAssetLoader } from './authorDecor';
+import { readStoredPackAsset } from './authorRing';
 import { OG_EMOJI_FONT_FAMILY, OG_QUOTE_FONT, OG_TYPEFACE_FONTS, ogFontFile, ogUiFont, preparePangoFontBackend, type OgFont } from './fonts';
 
 export type OgImageLoader = (ref: OgImageRef) => Promise<Buffer | null>;
+
+export type { OgPackAssetLoader } from './authorDecor';
 
 export type Layer = { readonly input: Buffer; readonly left: number; readonly top: number };
 
@@ -269,25 +274,29 @@ const roundAvatar = (bytes: Buffer, size: number): Promise<Buffer> =>
     .png()
     .toBuffer();
 
-/** La zone auteur : l'avatar (ou ses initiales), sa décoration, la pastille d'humeur. Le nom se pose à `nameLeft`. */
-async function authorLayers(card: OgCard, frame: OgFrame, loadImage: OgImageLoader): Promise<readonly Layer[]> {
+/** La zone auteur : la décoration et ses films, l'avatar (ou ses initiales), la pastille d'humeur. Le nom se pose à `nameLeft`. */
+async function authorLayers(card: OgCard, frame: OgFrame, loadImage: OgImageLoader, loadPackAsset: OgPackAssetLoader): Promise<readonly Layer[]> {
   const u = unit(frame);
   const g = ogAuthorGeometry(frame);
   const halo = Math.round(0.45 * u);
+  const decor = await ogAuthorDecor(card.authorRing, frame, loadPackAsset);
+  const disc = decor.scale === 1 ? g.disc : 2 * Math.round((g.disc * decor.scale) / 2);
+  const discLeft = Math.round(g.discLeft + (g.disc - disc) / 2);
+  const discTop = Math.round(g.discTop + (g.disc - disc) / 2);
   const bytes = card.authorAvatar === null ? null : await loadSafely(loadImage, card.authorAvatar);
-  const avatar = bytes === null ? null : await roundAvatar(bytes, g.disc).catch(() => null);
+  const avatar = bytes === null ? null : await roundAvatar(bytes, disc).catch(() => null);
   const initials = avatar === null
-    ? await renderText({ text: textOf(card, 'initials') ?? '', font: ogUiFont('Bold'), sizePx: g.disc * 0.36, color: '#FFFFFF' })
+    ? await renderText({ text: textOf(card, 'initials') ?? '', font: ogUiFont('Bold'), sizePx: disc * 0.36, color: '#FFFFFF' })
     : null;
   const base: readonly Layer[] = card.authorRing === null
-    ? [{ input: svgBuffer(avatarDiscSvg(g.disc, halo)), left: g.discLeft - halo, top: g.discTop - halo }]
-    : [{ input: svgBuffer(avatarDiscSvg(g.disc, 0)), left: g.discLeft, top: g.discTop }];
+    ? [{ input: svgBuffer(avatarDiscSvg(disc, halo)), left: discLeft - halo, top: discTop - halo }]
+    : [{ input: svgBuffer(avatarDiscSvg(disc, 0)), left: discLeft, top: discTop }];
   const face: readonly Layer[] = avatar !== null
-    ? [{ input: avatar, left: g.discLeft, top: g.discTop }]
+    ? [{ input: avatar, left: discLeft, top: discTop }]
     : initials === null
       ? []
-      : [{ input: initials.buffer, left: Math.round(g.discLeft + (g.disc - initials.width) / 2), top: Math.round(g.discTop + (g.disc - initials.height) / 2) }];
-  const ring: readonly Layer[] = card.authorRing === null
+      : [{ input: initials.buffer, left: Math.round(discLeft + (disc - initials.width) / 2), top: Math.round(discTop + (disc - initials.height) / 2) }];
+  const ring: readonly Layer[] = card.authorRing === null || !decor.fixedRing
     ? []
     : [{ input: svgBuffer(avatarRingSvg({ ring: card.authorRing, size: g.ringBox })), left: g.ringLeft, top: g.ringTop }];
   const mood = card.authorMood === null ? null : await renderEmoji(card.authorMood, Math.round(g.mood * 0.7));
@@ -297,11 +306,11 @@ async function authorLayers(card: OgCard, frame: OgFrame, loadImage: OgImageLoad
         { input: svgBuffer(moodBadgeSvg(g.mood)), left: Math.round(g.moodCenterX - g.mood / 2), top: Math.round(g.moodCenterY - g.mood / 2) },
         { input: mood.buffer, left: Math.round(g.moodCenterX - mood.width / 2), top: Math.round(g.moodCenterY - mood.height / 2) }
       ];
-  return [...base, ...face, ...ring, ...badge];
+  return [...decor.back, ...decor.ringFilm, ...base, ...face, ...ring, ...decor.front, ...badge];
 }
 
 /** L'habillage de la planche (`ogChrome`) : voiles, auteur, type, marque — et « 1/N » sous un diaporama. Ni date, ni compteur, ni bouton. */
-async function chromeLayers(card: OgCard, frame: OgFrame, loadImage: OgImageLoader): Promise<readonly Layer[]> {
+async function chromeLayers(card: OgCard, frame: OgFrame, loadImage: OgImageLoader, loadPackAsset: OgPackAssetLoader): Promise<readonly Layer[]> {
   const u = unit(frame);
   const g = ogAuthorGeometry(frame);
   const edge = g.edge;
@@ -313,7 +322,7 @@ async function chromeLayers(card: OgCard, frame: OgFrame, loadImage: OgImageLoad
     { text: textOf(card, 'author') ?? '', font: ogUiFont('Bold'), sizePx: g.nameSize, color: '#FFFFFF' },
     frame.width - g.nameLeft - kindWidth - edge - 2 * u
   );
-  const author = await authorLayers(card, frame, loadImage);
+  const author = await authorLayers(card, frame, loadImage, loadPackAsset);
   const mark = await renderText({ text: textOf(card, 'mark') ?? 'meeshy', font: ogUiFont('ExtraBold'), sizePx: 2.3 * u, color: '#FFFFFF', opacity: 0.92 });
   const position = textOf(card, 'position');
   const bottom = frame.height - Math.round(2.6 * u);
@@ -328,13 +337,19 @@ async function chromeLayers(card: OgCard, frame: OgFrame, loadImage: OgImageLoad
   ];
 }
 
-export async function composeOgImage(params: { readonly card: OgCard; readonly format: OgFormat; readonly loadImage: OgImageLoader }): Promise<Buffer> {
+export async function composeOgImage(params: {
+  readonly card: OgCard;
+  readonly format: OgFormat;
+  readonly loadImage: OgImageLoader;
+  /** Les films de la décoration, au magasin des packs ; par défaut, le magasin de la passerelle. */
+  readonly loadPackAsset?: OgPackAssetLoader;
+}): Promise<Buffer> {
   preparePangoFontBackend();
   const frame = OG_FRAMES[params.format];
   const [backdrop, face, chrome] = await Promise.all([
     backdropOf(params.card, frame, params.loadImage),
     faceLayers(params.card, frame),
-    chromeLayers(params.card, frame, params.loadImage)
+    chromeLayers(params.card, frame, params.loadImage, params.loadPackAsset ?? readStoredPackAsset)
   ]);
   return sharp(backdrop)
     .composite([...face, ...chrome])

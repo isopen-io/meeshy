@@ -37,7 +37,6 @@ struct CallZoomLensChips: View {
         let label = CameraZoomPolicy.label(forDisplay: active ? zoom.displayFactor : stop, locale: locale)
         return Button {
             zoom.select(stop)
-            HapticFeedback.light()
         } label: {
             Text(label)
                 .font(.caption.weight(.semibold).monospacedDigit())
@@ -66,7 +65,6 @@ struct CallZoomCycleButton: View {
         let label = CameraZoomPolicy.label(forDisplay: zoom.displayFactor, locale: locale)
         Button {
             zoom.cycleQuickStop()
-            HapticFeedback.light()
         } label: {
             Text(label)
                 .font(.caption.weight(.semibold).monospacedDigit())

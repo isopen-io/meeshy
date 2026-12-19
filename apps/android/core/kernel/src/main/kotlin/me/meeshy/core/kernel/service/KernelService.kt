@@ -10,6 +10,10 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import me.meeshy.core.kernel.scenes.KernelSceneMediaProviding
+import me.meeshy.core.kernel.scenes.SceneKind
+import me.meeshy.core.kernel.scenes.SceneMedia
+import me.meeshy.core.kernel.scenes.ScenePage
 
 /** Les appels du Kernel dont l'orchestration de l'app a besoin ; ses témoins en injectent une doublure. */
 public interface KernelServiceProviding {
@@ -33,10 +37,10 @@ public interface KernelServiceProviding {
 }
 
 /**
- * Les appels de `/me/kernel`, sans décision produit — miroir de `KernelService.swift`. Un refus devient un
- * [KernelServiceError] typé, lu dans le corps servi, dans le même ordre qu'iOS.
+ * Les appels de `/me/kernel` et `/me/media-library`, sans décision produit — miroir de `KernelService.swift`. Un
+ * refus devient un [KernelServiceError] typé, lu dans le corps servi, dans le même ordre qu'iOS.
  */
-public class KernelService(private val transport: KernelTransport) : KernelServiceProviding {
+public class KernelService(private val transport: KernelTransport) : KernelServiceProviding, KernelSceneMediaProviding {
 
     /** L'élément que la passerelle tient pour ce `clientItemId` : le dépôt est IDEMPOTENT. */
     public data class CreatedItem(val id: String, val isCommitted: Boolean)
@@ -117,6 +121,16 @@ public class KernelService(private val transport: KernelTransport) : KernelServi
         send("POST", KernelRoute.DESTROY_CONFIRM.path(), json = obj("token" to emailToken))
     }
 
+    // Source « Scènes »
+
+    /** Une page de MES scènes d'un genre ; la recherche taillée ne part que non vide (écran P4). */
+    override suspend fun sceneMedia(kind: SceneKind, cursor: String?, query: String?): ScenePage {
+        val needle = query?.trim()?.takeIf { it.isNotEmpty() }
+        val params = listOfNotNull("kind" to kind.wire, cursor?.let { "cursor" to it }, needle?.let { "q" to it })
+        val page = decode(ScenePageWire.serializer(), send("GET", KernelRoute.MEDIA_LIBRARY.path(), query = params))
+        return ScenePage(page.data, page.pagination?.nextCursor)
+    }
+
     // Transport
 
     private suspend fun send(
@@ -185,6 +199,7 @@ public class KernelService(private val transport: KernelTransport) : KernelServi
     @Serializable private data class CreatedItemWire(val id: String, val state: String? = null)
     @Serializable private data class Pagination(val nextCursor: String? = null)
     @Serializable private data class ItemPageWire(val data: List<KernelItemRow>, val pagination: Pagination? = null)
+    @Serializable private data class ScenePageWire(val data: List<SceneMedia>, val pagination: Pagination? = null)
     @Serializable private data class FastifyNotFound(val statusCode: Int, val message: String)
 
     @Serializable

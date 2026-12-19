@@ -80,7 +80,7 @@ enum GalleryImagerOffer {
                        offered: ((MessageAttachment) -> Bool)?) -> (() -> Void)? {
         guard let handler, let offered, let attachment, offered(attachment),
               !ComposableAttachment.isProtected(attachment) else { return nil }
-        return { HapticFeedback.light(); handler(attachment) }
+        return { handler(attachment) }
     }
 }
 

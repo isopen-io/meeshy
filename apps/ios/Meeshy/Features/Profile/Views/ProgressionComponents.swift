@@ -235,7 +235,6 @@ struct ProgressionNotice: View {
             Spacer(minLength: 0)
             if let retry {
                 Button {
-                    HapticFeedback.light()
                     retry()
                 } label: {
                     Text(String(localized: "common.retry", defaultValue: "Réessayer", bundle: .main))

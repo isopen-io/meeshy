@@ -11,6 +11,21 @@ object EndToEndRegime {
     const val CONTENT_PLACEHOLDER: String = "[Encrypted]"
 
     fun isEndToEnd(encryptionMode: String?): Boolean = encryptionMode?.trim()?.lowercase() == MODE
+
+    private val SERVER_READABLE_MODES: Set<String> = setOf("server", "hybrid")
+
+    /**
+     * **La ligne est-elle scellée ?** (#24341) — LE prédicat de tout ce qui refuse la parole en clair de la passerelle sur un
+     * message : le mode bout en bout, ou `isEncrypted` sans mode lisible par le serveur. Jamais le mode seul : la passerelle
+     * sert une ligne scellée sans lui. Une ligne `server` / `hybrid` reste lisible par la passerelle, qui y sert légitimement
+     * réactions et épingles — sauf si son contenu est le littéral scellé, que le coffre reconnaît
+     * (`EndToEndPlaintextOverlay.isCandidate`, dont la forme par message est un sur-ensemble).
+     */
+    fun sealsRow(isEncrypted: Boolean?, encryptionMode: String?): Boolean =
+        isEndToEnd(encryptionMode) || (isEncrypted == true && encryptionMode?.trim()?.lowercase() !in SERVER_READABLE_MODES)
+
+    fun sealsRow(message: ApiMessage): Boolean =
+        sealsRow(message.isEncrypted, message.encryptionMode) || (message.isEncrypted == true && message.content == CONTENT_PLACEHOLDER)
 }
 
 /**

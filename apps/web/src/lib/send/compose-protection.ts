@@ -1,7 +1,5 @@
 import { MESSAGE_EFFECT_FLAGS } from '@meeshy/shared/types/message-effect-flags';
 
-import { DECORATIVE_EFFECTS } from '@/lib/effects';
-
 /**
  * LA LOI DE PROTECTION D'UN MESSAGE À L'ENVOI (#6175) — miroir de la
  * recomposition serveur (`messages-send.ts:240-245`) : le SITE UNIQUE qui
@@ -170,16 +168,6 @@ export function toggledVeil(veil: 'blurred' | 'viewOnce', state: VeilState): Vei
  * n'est donnée, ou sous 80 % — miroir `UniversalComposerBar+Toolbar.swift:71-79`.
  */
 export type CharacterCounter = { readonly text: string; readonly overflow: boolean };
-
-/** Le NOMBRE d'effets décoratifs actifs — la capsule de la rangée haute
- * l'affiche, jamais un booléen (miroir `effectsToggleButton`,
- * `+Toolbar.swift`, `nonzeroBitCount`). Compte depuis `DECORATIVE_EFFECTS`
- * (`lib/effects.ts`) — le SITE UNIQUE des dix bits décoratifs, aussi lu par
- * `effects-sheet.tsx` (le choix) et par le rendu du fil (`message-blocks.tsx`,
- * revue-correction #6175 défaut majeur 1). */
-export function decorativeEffectCountOf(effectFlags: number): number {
-  return DECORATIVE_EFFECTS.filter((effect) => (effectFlags & effect.flag) !== 0).length;
-}
 
 export function characterCounterOf(input: { readonly text: string; readonly maxLength?: number }): CharacterCounter | null {
   const { text, maxLength } = input;

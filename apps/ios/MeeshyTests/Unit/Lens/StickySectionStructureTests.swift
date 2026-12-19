@@ -92,23 +92,26 @@ final class StickySectionStructureTests: XCTestCase {
     /// Épingler ne sert à rien si la ligne d'épinglage est CACHÉE. Un
     /// `LazyVStack(pinnedViews:)` épingle au bord haut de la région visible de
     /// son `ScrollView` ; ici ce bord est couvert par
-    /// `ConversationListHeaderOverlay`. L'inset descend la ligne sous la barre
-    /// REPLIÉE — l'état de la barre pendant qu'on défile, donc la seule cote
-    /// qui garantit un sticker entièrement visible tout du long.
+    /// `ConversationListHeaderOverlay`. L'inset descend la ligne sous le chrome
+    /// ÉPINGLÉ — la barre repliée et, sous elle, la bande compacte de stories :
+    /// l'état de l'en-tête pendant qu'on défile, donc la seule cote qui
+    /// garantit un sticker entièrement visible tout du long.
     func test_stickyPinLine_isPushedBelowTheHeaderBar_onlyWhenTheFlagIsOn() throws {
         let code = normalizedCode(try listViewSource())
 
         XCTAssertTrue(
-            code.contains("static var stickyHeaderInset: CGFloat { LentilleFeatureFlag.isLentilleListEnabled ? CollapsibleHeaderMetrics.accessoryCollapsedHeight : 0 }"),
-            "L'inset de tête doit valoir la hauteur de la barre REPLIÉE AVEC SON ACCESSOIRE (la trail compacte de stories — `accessoryCollapsedHeight`, 2026-08-21 : à `collapsedHeight` le sticker épinglé passait sous la trail) sous drapeau ON et " +
+            code.contains("static var stickyHeaderInset: CGFloat { LentilleFeatureFlag.isLentilleListEnabled ? CollapsibleHeaderMetrics.pinnedChromeHeight : 0 }"),
+            "L'inset de tête doit valoir la hauteur du chrome ÉPINGLÉ (`pinnedChromeHeight` : la " +
+            "barre repliée PLUS la bande compacte de stories posée sous elle, #24573 — à la seule " +
+            "hauteur de la barre le sticker épinglé passait sous la bande) sous drapeau ON et " +
             "ZÉRO sous OFF, lue depuis `CollapsibleHeaderMetrics` — la métrique que le " +
             "header consomme lui-même, jamais un nombre recopié. Un inset inconditionnel " +
             "décalerait la liste de tout le monde, drapeau éteint compris."
         )
         XCTAssertTrue(
             code.contains("static var contentTopPadding: CGFloat { CollapsibleHeaderMetrics.expandedHeight - stickyHeaderInset }"),
-            "Ce que l'inset prend à la région visible, le padding de contenu cesse de le " +
-            "prendre au contenu : la somme reste `expandedHeight`, donc la position de repos " +
+            "Ce que l'inset prend à la région visible, le padding de contenu le rend au " +
+            "contenu : la somme reste `expandedHeight`, donc la position de repos " +
             "de la liste ne bouge pas d'un point entre ON et OFF."
         )
         XCTAssertTrue(
@@ -124,8 +127,7 @@ final class StickySectionStructureTests: XCTestCase {
             code.contains(".modifier(LentilleStickyHeaderInsetModifier( isEnabled: LentilleFeatureFlag.isLentilleListEnabled, height: Self.stickyHeaderInset ))"),
             "L'inset se pose au SITE D'APPEL, sur `MeeshyRefreshableScroll`, via " +
             "`LentilleStickyHeaderInsetModifier` injecté du drapeau (R-a) : le ScrollView " +
-            "interne hérite de la safe area réduite et sa ligne d'épinglage descend d'autant. " +
-            "`MeeshyRefreshableScroll` (SDK) n'est pas touché — gel S1."
+            "interne hérite de la safe area réduite et sa ligne d'épinglage descend d'autant."
         )
         XCTAssertTrue(
             code.contains("content.safeAreaInset(edge: .top, spacing: 0) { Color.clear.frame(height: height) }"),
@@ -144,30 +146,45 @@ final class StickySectionStructureTests: XCTestCase {
         )
     }
 
-    /// I-064 renforce le témoin ci-dessus. La garde de source PROUVE la FORME
-    /// de la formule (`scrollContentTopPadding = expandedHeight -
-    /// stickyHeaderInset`, `stickyHeaderInset = 0` sous OFF) — étant une
-    /// soustraction suivie de son inverse, la somme retombe TOUJOURS sur
-    /// `expandedHeight`, quelle que soit la valeur de `stickyHeaderInset` :
-    /// ce n'est pas un fait à mesurer, c'est l'algèbre de la formule
-    /// elle-même, déjà garantie par le témoin de forme ci-dessus. Le SEUL
-    /// fait numérique qui reste à vérifier — et qui POURRAIT casser cette
-    /// algèbre en pratique — est que la borne ON (`collapsedHeight`) ne
-    /// dépasse jamais `expandedHeight` : un inset plus grand que la hauteur
-    /// déployée rendrait `scrollContentTopPadding` négatif (le contenu
-    /// remonterait sous son point de départ). Aucun framework d'inspection
-    /// SwiftUI ne permet d'appeler la propriété `private` de la vue depuis ce
-    /// bundle ; cette borne se vérifie donc directement sur
-    /// `CollapsibleHeaderMetrics` (SDK, gelé S1), la source unique des deux
-    /// hauteurs.
-    func test_stickyHeaderInset_collapsedHeightNeverExceedsExpandedHeight() {
-        XCTAssertLessThanOrEqual(
-            CollapsibleHeaderMetrics.collapsedHeight,
-            CollapsibleHeaderMetrics.expandedHeight,
-            "`CollapsibleHeaderMetrics.collapsedHeight` (l'inset sous drapeau ON) ne doit " +
-            "jamais dépasser `expandedHeight` (la somme visée par `scrollContentTopPadding = " +
-            "expandedHeight - stickyHeaderInset`) : sinon la liste démarrerait avec un padding " +
-            "négatif, remontant son contenu sous la position de repos d'aujourd'hui."
+    /// La somme inset + padding retombe TOUJOURS sur `expandedHeight` : c'est
+    /// l'algèbre de la formule, gardée par le témoin de forme ci-dessus. Ce qui
+    /// reste à vérifier est NUMÉRIQUE, et la directive porteur du 2026-12-18
+    /// (#24573) l'a retourné.
+    ///
+    /// Ce témoin exigeait que l'inset ne dépasse jamais `expandedHeight`, pour
+    /// que le padding de contenu ne devienne pas négatif. C'était vrai tant que
+    /// la bande de stories prenait la place du titre dans la barre. Le titre et
+    /// ses boutons restent désormais à demeure : la bande s'AJOUTE à la barre
+    /// repliée, le chrome épinglé (92) dépasse l'en-tête au repos (64), et le
+    /// padding est négatif PAR CONSTRUCTION — le contenu remonte pour reposer
+    /// au ras de l'en-tête déployé.
+    ///
+    /// Ce qui garde ce cas n'est donc plus une borne à ne pas franchir, mais la
+    /// loi qui le rend correct : `MeeshyScrollRestGeometry` rapporte le repos
+    /// d'un contenu remonté à 0 (l'en-tête ne se replie pas avant le premier
+    /// point défilé) et n'en fait pas un tirage (l'indicateur de
+    /// rafraîchissement ne s'arme pas tout seul).
+    func test_stickyHeaderInset_exceedsTheExpandedHeader_andTheLiftedRestIsReportedAsZero() {
+        let lift = CollapsibleHeaderMetrics.expandedHeight - CollapsibleHeaderMetrics.pinnedChromeHeight
+        XCTAssertLessThan(
+            lift, 0,
+            "Le chrome épinglé (barre repliée + bande) dépasse l'en-tête déployé : s'il " +
+            "redevenait plus petit, c'est que la barre a recommencé à céder sa rangée à la bande."
+        )
+        XCTAssertEqual(
+            MeeshyScrollRestGeometry.reportedOffset(sentinelMinY: lift, topPadding: lift), 0,
+            accuracy: 0.0001,
+            "Au repos, une liste remontée rapporte un défilement NUL : l'en-tête reste déployé."
+        )
+        XCTAssertEqual(
+            MeeshyScrollRestGeometry.pullDistance(reportedOffset: 0, topPadding: lift), 0,
+            accuracy: 0.0001,
+            "…et la remontée n'est pas un tirage : l'indicateur de rafraîchissement reste au repos."
+        )
+        XCTAssertEqual(
+            CollapsibleHeaderMetrics.pinnedBandReveal(scrollOffset: 0), 0,
+            accuracy: 0.0001,
+            "…ni une course : la bande ne paraît qu'une fois le grand rail passé sous la barre."
         )
     }
 

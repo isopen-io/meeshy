@@ -194,7 +194,9 @@ extension MessageListViewController {
             inputs: inputs,
             isFirstInGroup: isFirstInGroup
         )
+        let wand = isFirstInGroup ? FocalAuthorWand.entries(for: message, callbacks: callbacks) : []
         let focalActions = focalRowActions(localId: localId, message: message, inputs: inputs, handlers: handlers, callbacks: callbacks)
+            .withWand(wand)
         return EquatableFocalRow(row: FocalRow(input: focalInput, actions: focalActions))
     }
 
@@ -265,6 +267,8 @@ extension MessageListViewController {
         )
         // #10690 — la rangée d'un vocal garde son message : la projection du ViewModel le perd à l'accusé.
         input.audioHostMessage = message.attachments.contains { $0.type == .audio } ? message : nil
+        input.carriesGroupLanguageFlags = inputs.carriesGroupLanguageFlags
+        input.senderUserId = message.senderUserId
         return input
     }
 

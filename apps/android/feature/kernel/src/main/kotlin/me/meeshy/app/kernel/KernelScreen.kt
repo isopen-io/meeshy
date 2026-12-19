@@ -1,5 +1,6 @@
 package me.meeshy.app.kernel
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,8 +20,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,23 +31,25 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.launch
-import me.meeshy.core.kernel.screen.KernelRootLaw
+import me.meeshy.core.kernel.screen.KernelSettingsPage
 import me.meeshy.core.kernel.screen.KernelUnlockLaw
 import me.meeshy.core.kernel.service.KernelCategory
-import me.meeshy.core.kernel.vault.KernelCreateOutcome
 import me.meeshy.core.kernel.vault.KernelFeed
 import me.meeshy.core.kernel.vault.KernelLockInfo
 import me.meeshy.core.kernel.vault.KernelPhase
 import me.meeshy.core.kernel.vault.KernelPhases
 import me.meeshy.core.kernel.vault.KernelVault
 import me.meeshy.feature.kernel.R
+import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.component.chrome.MeeshyBackground
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
 
-private val NO_FAILURE = KernelLockInfo(
+private const val HOME_STATE = "kernel-home"
+
+/** Aucun échec : la porte d'un dossier ne dit rien de plus que son code. */
+internal val NO_FAILURE = KernelLockInfo(
     failures = 0,
     attemptsBeforeNextConsequence = 0,
     nextConsequenceIsDestroy = false,
@@ -88,76 +91,83 @@ fun KernelScreen(onClose: () -> Unit, viewModel: KernelViewModel = hiltViewModel
 
 @Composable
 private fun KernelVaultContent(vault: KernelVault, viewModel: KernelViewModel, leave: () -> Unit) {
-    val scope = rememberCoroutineScope()
     val state by vault.state.collectAsStateWithLifecycle()
     val library by vault.library.state.collectAsStateWithLifecycle()
     var settingUp by rememberSaveable { mutableStateOf(false) }
-    var destroying by remember { mutableStateOf(false) }
+    var settings by remember { mutableStateOf<KernelSettingsPage?>(null) }
+    val homeState = rememberSaveableStateHolder()
     val thumbnails = remember(state.epoch) { KernelThumbnails() }
-    DisposableEffect(thumbnails) { onDispose { thumbnails.clear() } }
-    LaunchedEffect(thumbnails, state.openedCategories) { thumbnails.retain(state.openedCategories) }
-
-    if (destroying) {
-        KernelDestroyConfirm(
+    KernelThumbnailRetention(thumbnails, state.openedCategories, library)
+    LaunchedEffect(state.phase) {
+        if (state.phase != KernelPhase.Open) {
+            settings = null
+            homeState.removeState(HOME_STATE)
+        }
+    }
+    val flow = remember(viewModel) {
+        KernelFlowActions(
+            create = viewModel::create,
+            unlock = { code -> viewModel.unlock(code, null, KernelUnlockLaw.warmsRecents(null)) },
+            destroy = viewModel::destroy,
+            pauseElapsed = viewModel::pauseElapsed,
+            retry = viewModel::retry,
+            leave = leave,
+        )
+    }
+    KernelVaultFlow(vault, state, settingUp, onSettingUp = { settingUp = it }, actions = flow) { requestDestroy ->
+        val opened = state.openedCategories
+        val facts = KernelHomeFacts(
+            library = library,
+            readable = opened,
+            recentFolders = KernelFeed.recentFolders({ it in opened }, vault::mode),
+            decodeKey = KernelCategory.entries.joinToString("|") { "${vault.servedCount(it)}.${it in opened}.${vault.mode(it)}" },
+            lockInfo = state.status?.let(KernelPhases::lockInfo) ?: NO_FAILURE,
             isWorking = state.isWorking,
-            problem = state.lastError,
-            onDestroy = viewModel::destroy,
-            onClose = { destroying = false },
-        )
-        return
-    }
-    if (KernelRootLaw.showsSetup(state.phase, settingUp)) {
-        KernelSetup(
-            onCreate = { code ->
-                viewModel.create(code).also { if (it != KernelCreateOutcome.FAILED) settingUp = false }
-            },
-            onClose = leave,
-        )
-        return
-    }
-    when (val phase = state.phase) {
-        KernelPhase.Loading, KernelPhase.Intro -> KernelLoading(stringResource(R.string.kernel_loading))
-        KernelPhase.Unavailable -> KernelMessage(stringResource(R.string.kernel_unavailable))
-        is KernelPhase.Failed -> KernelMessage(problemLine(phase.problem), onRetry = viewModel::retry)
-        is KernelPhase.Locked -> KernelUnlockGate(
-            info = phase.info,
             statusReads = state.statusReads,
-            isWorking = state.isWorking,
-            createdWhileLeaving = state.createdWhileLeaving,
-            creationUnconfirmed = state.creationUnconfirmed,
-            onUnlock = { code -> viewModel.unlock(code, null, KernelUnlockLaw.warmsRecents(null)) },
-            onCancel = leave,
         )
-        is KernelPhase.PausedUntil -> KernelLockout(
-            untilEpochMs = phase.untilEpochMs,
-            failures = phase.failures,
-            onElapsed = { scope.launch { viewModel.refresh() } },
-            onDestroyRequest = { destroying = true },
-        )
-        is KernelPhase.Destroyed -> KernelDestroyed(phase.atEpochMs, phase.byFailures, onRecreate = { settingUp = true })
-        KernelPhase.Open -> {
-            val opened = state.openedCategories
-            val facts = KernelHomeFacts(
-                library = library,
-                readable = opened,
-                recentFolders = KernelFeed.recentFolders({ it in opened }, vault::mode),
-                decodeKey = KernelCategory.entries.joinToString("|") { "${vault.servedCount(it)}.${it in opened}.${vault.mode(it)}" },
-                lockInfo = state.status?.let(KernelPhases::lockInfo) ?: NO_FAILURE,
-                isWorking = state.isWorking,
-                statusReads = state.statusReads,
+        val actions = remember(viewModel) {
+            KernelHomeActions(
+                decodeEverything = viewModel::decodeEverything,
+                read = { entry, progress -> viewModel.content(entry, progress) },
+                unlockCategory = { code, category -> viewModel.unlock(code, category, KernelUnlockLaw.warmsRecents(category)) },
+                delete = { viewModel.delete(it) },
+                categoryEntered = viewModel::categoryEntered,
+                categoryLeft = viewModel::categoryLeft,
+                openSettings = { settings = KernelSettingsPage.Main },
+                exit = leave,
             )
-            val actions = remember(viewModel) {
-                KernelHomeActions(
-                    decodeEverything = viewModel::decodeEverything,
-                    read = { entry, progress -> viewModel.content(entry, progress) },
-                    unlockCategory = { code, category -> viewModel.unlock(code, category, KernelUnlockLaw.warmsRecents(category)) },
-                    delete = { viewModel.delete(it) },
-                    categoryEntered = viewModel::categoryEntered,
-                    categoryLeft = viewModel::categoryLeft,
-                    exit = leave,
+        }
+        val settingsActions = remember(viewModel, requestDestroy) {
+            KernelSettingsActions(
+                changeVaultCode = viewModel::changeVaultCode,
+                setOwnCode = viewModel::setOwnCode,
+                removeOwnCode = viewModel::removeOwnCode,
+                attempts = viewModel::attempts,
+                requestDestroy = requestDestroy,
+            )
+        }
+        val reduce = LocalReduceMotion.current
+        AnimatedContent(
+            targetState = settings,
+            contentKey = { it == null },
+            transitionSpec = { kernelPageTransform(reduce, deeper = targetState != null) },
+            label = "kernel-home-settings",
+            modifier = Modifier.fillMaxSize(),
+        ) { page ->
+            if (page == null) {
+                homeState.SaveableStateProvider(HOME_STATE) { KernelHome(facts, thumbnails, actions) }
+            } else {
+                KernelSettings(
+                    page = page,
+                    facts = KernelSettingsFacts(
+                        modes = KernelCategory.entries.associateWith(vault::mode),
+                        isWorking = state.isWorking,
+                        problem = state.lastError,
+                    ),
+                    actions = settingsActions,
+                    onPage = { next -> settings = next?.takeIf { vault.isOpen } },
                 )
             }
-            KernelHome(facts, thumbnails, actions)
         }
     }
 }

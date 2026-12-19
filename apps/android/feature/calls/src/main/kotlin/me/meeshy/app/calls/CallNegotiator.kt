@@ -3,6 +3,7 @@ package me.meeshy.app.calls
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
@@ -10,6 +11,8 @@ import kotlinx.coroutines.launch
 import me.meeshy.sdk.call.WebRtcEngine
 import me.meeshy.sdk.model.call.AnsweredRemoteOffer
 import me.meeshy.sdk.model.call.CallNegotiationRole
+import me.meeshy.sdk.model.call.CallSdpRedelivery
+import me.meeshy.sdk.model.call.CallSignalRetryPolicy
 import me.meeshy.sdk.model.call.CallSignalEnvelope
 import me.meeshy.sdk.model.call.GlareVerdict
 import me.meeshy.sdk.model.call.NegotiationEpoch
@@ -56,6 +59,22 @@ internal class CallNegotiator(
      */
     var router: ((CallSignalEnvelope) -> Boolean)? = null
 
+    /** Le renvoi en cours de MON offre / de ma réponse : au plus un de chaque, même `negotiationId` à chaque essai. */
+    private var offerRedelivery: Job? = null
+    private var answerRedelivery: Job? = null
+    private var redeliveryScope: CoroutineScope? = null
+
+    /**
+     * `true` pendant la SONNERIE d'un appel entrant préchauffé : les signaux du pair sont retenus dans l'ordre
+     * ([heldSignals]), aucun n'atteint le moteur et rien n'est répondu — rien ne part avant le décroché (iOS
+     * `CallManager+IncomingSignal`, offre tamponnée). Retenir TOUT, et pas la seule offre, garde l'ordre d'arrivée et
+     * l'aiguillage du maillage exactement ceux du chemin sans préchauffage, qui vide sa file au décroché.
+     */
+    private var holdsSignals: Boolean = false
+
+    /** Les signaux reçus pendant la sonnerie, rejoués par [answerHeldSignals] au décroché. */
+    private val heldSignals = ArrayDeque<CallSignalEnvelope>()
+
     /** Signals kept for a call whose connection is not open yet (see [hold]). */
     private var held: HeldSignals? = null
 
@@ -75,8 +94,18 @@ internal class CallNegotiator(
         held = HeldSignals(callId, collector, queue)
     }
 
+    /** L'appel est fini ou change d'époque : plus aucun renvoi d'offre ni de réponse ne part. */
+    fun cancelRedelivery() {
+        offerRedelivery?.cancel()
+        answerRedelivery?.cancel()
+        offerRedelivery = null
+        answerRedelivery = null
+    }
+
     /** Drop whatever [hold] kept: the call ended before its connection opened. */
     fun release() {
+        cancelRedelivery()
+        heldSignals.clear()
         held?.let {
             it.collector.cancel()
             it.queue.close()
@@ -89,12 +118,43 @@ internal class CallNegotiator(
         this.callId = callId
         this.peerId = peerId
         this.selfId = selfId
+        cancelRedelivery()
         epoch.reset()
         answered.clear()
         localOfferPending = false
         this.isCaller = isCaller
         this.remoteOfferSeen = false
+        holdsSignals = false
+        heldSignals.clear()
         refreshRole()
+    }
+
+    /** Un appel entrant s'ouvre à la sonnerie : comme [begin] pour l'appelé, mais les signaux reçus sont retenus jusqu'au décroché. */
+    fun beginRinging(callId: String, peerId: String, selfId: String) {
+        begin(callId, peerId, selfId, isCaller = false)
+        holdsSignals = true
+    }
+
+    /** `true` quand l'offre du pair est arrivée pendant la sonnerie et attend le décroché. */
+    val hasBufferedOffer: Boolean get() = heldSignals.any { it.signal.type == "offer" }
+
+    /**
+     * Le décroché : les signaux retenus sont rejoués dans l'ordre par le chemin ordinaire (époque, rejeu, rôle, maillage), et
+     * l'offre est répondue maintenant. Un signal qui arrive pendant le rejeu passe derrière les autres ; l'offre qui n'est
+     * pas encore arrivée sera répondue à son arrivée. `true` : une offre retenue part en réponse.
+     */
+    fun answerHeldSignals(): Boolean {
+        val offerHeld = hasBufferedOffer
+        val scope = redeliveryScope
+        if (scope == null) {
+            holdsSignals = false
+            return false
+        }
+        scope.launch {
+            while (true) processSignal(heldSignals.removeFirstOrNull() ?: break)
+            holdsSignals = false
+        }
+        return offerHeld
     }
 
     private fun refreshRole() {
@@ -106,6 +166,7 @@ internal class CallNegotiator(
 
     /** Relay the remote signals into the engine and the local ICE candidates to the peer, in [scope]. */
     fun observe(scope: CoroutineScope) {
+        redeliveryScope = scope
         val kept = held?.takeIf { it.callId == callId }
         if (kept != null) {
             held = null
@@ -161,6 +222,7 @@ internal class CallNegotiator(
             peerId = it
             refreshRole()
         }
+        redeliveryScope = scope
         scope.launch { sendOffer() }
     }
 
@@ -184,13 +246,25 @@ internal class CallNegotiator(
             val offer = engine.createOffer()
             engine.setLocalDescription(offer)
             localOfferPending = true
-            signals.emitOffer(callId, offer.description, to = peerId, from = selfId, negotiationId = negotiationId)
+            // Une nouvelle époque remplace tout renvoi des précédentes (offre ET réponse périmées).
+            cancelRedelivery()
+            val generation = negotiationId
+            redeliver(CallSignalRetryPolicy.OFFER_MAX_ATTEMPTS, isOffer = true, generation = generation) { call, to, from ->
+                signals.emitOfferAcked(call, offer.description, to = to, from = from, negotiationId = generation)
+            }
         } catch (_: WebRtcError) {
             // Offre impossible (pair fermé entre-temps) : l'ICE monitor et le budget de reconnexion tranchent.
         }
     }
 
     private suspend fun onRemoteSignal(envelope: CallSignalEnvelope) {
+        if (!holdsSignals) return processSignal(envelope)
+        // Sonnerie : l'offre est « vue » (l'appelé qui l'attend n'est pas en panne), rien ne touche le moteur.
+        if (envelope.signal.type == "offer") remoteOfferSeen = true
+        heldSignals.addLast(envelope)
+    }
+
+    private suspend fun processSignal(envelope: CallSignalEnvelope) {
         if (router?.invoke(envelope) == true) return
         try {
             applyRemoteSignal(envelope)
@@ -221,13 +295,15 @@ internal class CallNegotiator(
                 val answer = engine.createAnswer()
                 engine.setLocalDescription(answer)
                 answered.remember(sdp, answer.description, negotiationId)
-                signals.emitAnswer(callId, answer.description, to = peerId, from = selfId, negotiationId = negotiationId)
+                answerAcked(answer.description, negotiationId)
             }
             "answer" -> {
                 val sdp = signal.sdp ?: return
                 if (!epoch.accept(signal.negotiationId, isOffer = false)) return
                 engine.setRemoteDescription(SessionDescription(SessionDescription.Type.ANSWER, sdp))
                 localOfferPending = false
+                offerRedelivery?.cancel()
+                offerRedelivery = null
             }
             "ice-candidate" -> {
                 if (!epoch.accept(signal.negotiationId, isOffer = false)) return
@@ -244,7 +320,7 @@ internal class CallNegotiator(
      */
     private suspend fun acceptOffer(generation: Int?, sdp: String, from: String?): Boolean {
         answered.replayFor(sdp)?.let { replay ->
-            signals.emitAnswer(callId, replay.answerSdp, to = peerId, from = selfId, negotiationId = replay.generation)
+            answerAcked(replay.answerSdp, replay.generation)
             return false
         }
         when (CallNegotiationRole.glare(polite, localOfferPending)) {
@@ -255,6 +331,7 @@ internal class CallNegotiator(
             }
             GlareVerdict.Answer -> Unit
         }
+        cancelRedelivery()
         epoch.accept(generation, isOffer = true)
         // The offer's sender is our reply target (an older push may carry no caller).
         from?.takeIf { it.isNotBlank() }?.let {
@@ -262,5 +339,38 @@ internal class CallNegotiator(
             refreshRole()
         }
         return true
+    }
+
+    /** Réponse acquittée puis, à défaut, renvoyée à l'identique (même SDP, même `negotiationId`) : un rejeu n'est pas une époque. */
+    private fun answerAcked(sdp: String, generation: Int) {
+        answerRedelivery?.cancel()
+        redeliver(CallSignalRetryPolicy.ANSWER_TOTAL_ATTEMPTS, isOffer = false, generation = generation) { call, to, from ->
+            signals.emitAnswerAcked(call, sdp, to = to, from = from, negotiationId = generation)
+        }
+    }
+
+    /**
+     * Lance la livraison acquittée d'un signal de [generation], adressé à l'appel et au pair COURANTS figés à l'instant
+     * de l'envoi : un renvoi est le même signal, jamais réadressé. Il s'arrête dès qu'une époque plus récente le remplace.
+     */
+    private fun redeliver(
+        maxAttempts: Int,
+        isOffer: Boolean,
+        generation: Int,
+        send: suspend (callId: String, to: String, from: String) -> Boolean,
+    ) {
+        val scope = redeliveryScope ?: return
+        val call = callId
+        val to = peerId
+        val from = selfId
+        val job = scope.launch {
+            CallSdpRedelivery.deliver(
+                maxAttempts,
+                pause = { delay(it) },
+                isCurrent = { !epoch.supersedes(generation) },
+                send = { send(call, to, from) },
+            )
+        }
+        if (isOffer) offerRedelivery = job else answerRedelivery = job
     }
 }

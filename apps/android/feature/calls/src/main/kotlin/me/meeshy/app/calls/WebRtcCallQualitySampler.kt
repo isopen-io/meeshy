@@ -58,6 +58,7 @@ class WebRtcCallQualitySampler internal constructor(
                     inboundAudioBytes = stats.inboundAudioBytes,
                     inboundVideoBytes = stats.inboundVideoBytes,
                     relayed = stats.relayed,
+                    availableOutgoingBitrateBps = stats.availableOutgoingBitrateBps,
                 ),
             )
             emit(

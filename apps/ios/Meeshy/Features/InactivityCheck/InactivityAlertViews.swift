@@ -4,21 +4,22 @@ import MeeshySDK
 import MeeshyUI
 
 /// Le glyphe « sans activité » d'une personne (#18738) — feuille Equatable : elle ne reçoit que l'état servi. Pas
-/// d'alerte : la vue n'existe alors pas.
+/// d'alerte : la vue n'existe alors pas. Sa taille vient de la loi des badges projetée sur l'EMPREINTE de l'avatar qui
+/// le porte (`AvatarBadgeLayout`, #22622), ou de son plafond hors d'un avatar (`.legend`) ; sous le seuil de la loi il
+/// ne se dessine pas, et reste DIT à VoiceOver.
 struct InactivityAlertGlyph: View, Equatable {
     let state: InactivityAlertState
-    let size: CGFloat
+    let layout: AvatarBadgeLayout
 
     var body: some View {
-        Image(systemName: "person.fill.questionmark")
-            .resizable()
-            .scaledToFit()
-            .foregroundStyle(MeeshyColors.error)
-            .padding(size * 0.16)
-            .frame(width: size, height: size)
-            .background(Circle().fill(Color.black.opacity(0.55)))
-            .accessibilityElement()
-            .accessibilityLabel(InactivityCheckWording.spoken(state))
+        AvatarCornerDisc(layout: layout) {
+            Image(systemName: "person.fill.questionmark")
+                .resizable()
+                .scaledToFit()
+                .foregroundStyle(MeeshyColors.error)
+        }
+        .accessibilityElement()
+        .accessibilityLabel(InactivityCheckWording.spoken(state))
     }
 }
 
@@ -40,17 +41,17 @@ enum InactivityAlertLiveState {
     }
 }
 
-/// Le glyphe posé au coin haut-droit d'un avatar d'en-tête (la batterie tient le haut-gauche, l'injoignable le
-/// bas-gauche) : rien quand la personne va bien.
+/// Le glyphe posé au coin haut, côté fin, de l'EMPREINTE d'un avatar d'en-tête (la batterie tient le haut côté début,
+/// l'injoignable le bas côté début), au débord que la loi des badges donne : rien quand la personne va bien.
 struct AvatarInactivityOverlay: ViewModifier {
     let userId: String?
     let avatarSize: CGFloat
 
     func body(content: Content) -> some View {
-        content.overlay(alignment: .topTrailing) {
+        content.overlay {
             if let userId, !userId.isEmpty {
                 InactivityLiveGlyph(userId: userId, avatarSize: avatarSize)
-                    .offset(x: avatarSize * 0.08, y: -avatarSize * 0.04)
+                    .avatarBadge(in: .topTrailing, of: AvatarBadgeLayout(footprint: avatarSize))
                     .allowsHitTesting(false)
             }
         }
@@ -65,7 +66,7 @@ private struct InactivityLiveGlyph: View {
     var body: some View {
         Group {
             if let state {
-                InactivityAlertGlyph(state: state, size: max(12, avatarSize * 0.32)).equatable()
+                InactivityAlertGlyph(state: state, layout: AvatarBadgeLayout(footprint: avatarSize)).equatable()
             }
         }
         .task(id: userId) {
@@ -86,7 +87,7 @@ struct InactivityAlertDetailCard: View, Equatable {
 
     var body: some View {
         HStack(alignment: .top, spacing: MeeshySpacing.md) {
-            InactivityAlertGlyph(state: state, size: 22).equatable()
+            InactivityAlertGlyph(state: state, layout: .legend).equatable()
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
                 Text(InactivityCheckWording.headline(state, now: now))

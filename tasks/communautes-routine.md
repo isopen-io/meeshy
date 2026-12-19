@@ -56,6 +56,26 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 | 2026-12-13 | L'onglet Conversations d'une communauté dit le chargement et l'échec de sa première page, jamais « aucune conversation » (iOS) | voir réveil du 2026-12-13 19:37 | #21900 | voir réveil du 2026-12-13 19:37 |
 | 2026-12-14 | Sur l'écran Membres, le panneau des gestes entre et sort en fondu, et la ligne d'un membre retiré se replie (web) | voir réveil du 2026-12-14 17:37 | #18318 (M1 « Membres ») | voir réveil du 2026-12-14 17:37 |
 | 2026-12-14 | Les messages d'état du détail et des Membres entrent et sortent en fondu, et Publications attend sous un squelette (web) | voir réveil du 2026-12-14 19:37 | #18318 (M1 « Détail : messages d'état et onglets ») | voir réveil du 2026-12-14 19:37 |
+| 2026-12-18 | Les pastilles de création d'une communauté entrent et se replient, et la liste des candidats entre et sort en fondu (web) | voir réveil du 2026-12-18 13:00 | #18318 (M1 « Création d'une communauté ») | voir réveil du 2026-12-18 13:00 |
+| 2026-12-18 | « Quitter la communauté » entre en fondu quand on rejoint et part en fondu quand on quitte (web) | voir réveil du 2026-12-18 15:37 | #18318 (« Rejoindre → Quitter ») | voir réveil du 2026-12-18 15:37 |
+
+## 2026-12-18 — réveil 15:37 UTC
+
+- Début du run : aucune PR de la routine ouverte (#24508, #24513 et #24514 fusionnées vers 13:50 UTC ; #24512 fermée en doublon). `dev` était ROUGE par ce que la routine avait livré : « Gate communautés » (Playwright, tranche 3, run 50321069311) rendait `[37,63]` pour les cibles d'« Ajouter des membres ». Cause, reproduite en local (build + Chromium) : la pastille entre par un rebond (échelle 0,85) et `getBoundingClientRect` lit la boîte transformée, 44 × 0,85 ≈ 37.
+- Ce rouge a été corrigé sur `dev` pendant ce run par une autre session (`5d0f6682d9`, 15:42 UTC, mesure par `offsetHeight`). Ma correction (attendre la fin des animations) a été écartée à la fusion de `dev` : la correction de `dev` se garde.
+- Lot : #18318, « Rejoindre → Quitter » (web). La bande « Quitter la communauté » passe par `useLayerPresence` + `layerMotion` (`INFORM_FADE`) : rejoindre la fait entrer en fondu ; quitter (ou une communauté qui ne propose plus de geste) la laisse montée, inerte, le temps de sa sortie. L'opacité d'un départ en vol (0,55) reste, l'animation n'ayant qu'une image de départ. Sous « Réduire les animations », elle part tout de suite.
+- Témoins : `community-status-motion.test.tsx` (+4, dont 3 rouges poussés avant le code). Suites des communautés 166/166, `tsc --noEmit` vert, `check-animated-properties` vert, cliquets transverses web 1 033/1 033, voie de parité web 2 635/2 635, gate Playwright des communautés en local : 408 ok, sortie 0.
+- Reste de #18318 : N5 (invitation en route ou décision D-n), les fondus de `Sheet` / `ConfirmDialog` (écarts sans fiche).
+- Prochain lot recommandé : backlog 3 (modération communautaire, découverte des communautés publiques #3703).
+
+## 2026-12-18 — réveil 13:00 UTC
+
+- Début du run : aucune PR de la routine ouverte (#23977 et #23978 fusionnées ; aucun réveil journalisé du 15 au 17). `lot-libre.mjs 18318` : LIBRE. `dev-verte.mjs` : rouge étranger (« Qualité TS (bun) », run 50295536031).
+- Lot : #18318, constat M1 « Création d'une communauté », web seul.
+- Une personne cochée entre en pastille par un léger rebond (`layerMotion`, échelle 0,85) ; retirée, sa pastille reste à sa place, inerte, le temps de se replier (`ExitPresence` + `useExitMotion`). La rangée vidée part en fondu (`useLayerPresence`). La liste des candidats entre et sort en fondu, et garde pendant sa sortie les personnes qu'elle montrait (au lieu d'afficher « Aucune personne trouvée » le temps du fondu). La feuille « Inviter », qui partage `ChosenPeopleChips`, en profite. Sous « Réduire les animations », tout part tout de suite.
+- Témoins : `community-new-members-motion.test.tsx` (7 ; poussé rouge, 6 rouges avant le code). Le témoin existant « la pastille retire » lit désormais une pastille inerte en sortie. `tsc --noEmit` vert, `check-animated-properties` vert, cliquets transverses web 1 033/1 033, voie de parité + suites des communautés 2 673/2 673.
+- Reste de #18318 : N5 (invitation en route ou décision D-n), le passage « Rejoindre » → « Quitter » sans fondu, les fondus de `Sheet` / `ConfirmDialog` (écarts sans fiche).
+- Prochain lot recommandé : #18318 « Rejoindre → Quitter » en fondu (web), ou backlog 3 (modération communautaire, #3703).
 
 ## 2026-12-14 — réveil 19:37 UTC
 
@@ -1765,3 +1785,53 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 
 - Le run `ios.yml` 49325126694 de #23968 a rendu trois rouges, aucun sur les écrans du lot : `test_appSources_neverReformulateRelativeTime` (partage en direct, suivi #23970), `test_send_announcesThePieceAtOnce_thenDeliversIt` (envoi de pièce jointe, hors communautés) et `test_join_unDoubleToucher_nEnvoieQuUneAdhesion`, témoin de cette routine (#18290 N4). Le SDK n'a pas eu de runner macOS.
 - #23976 : la garde du ViewModel est juste, le témoin ne l'était pas — le double de `join` ne se suspendait jamais, donc la première adhésion pouvait finir avant le second toucher. Le double tient désormais la première adhésion en vol (`onJoin`, `JoinInFlight`) : verdict déterministe, et une garde cassée rougit au lieu de bloquer.
+
+## 2026-12-18 — réveil 13:00 UTC (reprise automatique d'un run coupé le 2026-12-16)
+
+- Début du run : aucune PR de la routine ouverte, aucune branche `claude/communautes-*` poussée depuis le 2026-12-15. Constat : iOS pagine déjà les conversations d'une communauté (#23601), le suivi noté au run du 2026-12-12 est donc sans objet.
+- Lot : #24500 (ouverte pour ce run, sous-lot de #22372), iOS seul. La recherche globale cherchait messages, publications et personnes ; `CommunityService.search` n'avait aucun appelant de recherche globale.
+- Décision d'interface (réversible) : un quatrième onglet « Communautés », libellé par la clé existante `route.title.communities`.
+- Mise en œuvre : `GlobalSearchCommunitySource` (le service et MES communautés, lues dans `MyCommunities` à chaque recherche). Mes communautés, privées comprises, se filtrent sur place (nom, identifiant, sans casse ni accents) et passent en premier ; les communautés publiques servies suivent, sans doublon. Une panne du volet réseau garde le local et alimente `remoteFailure` comme les autres volets. Le toucher ouvre `.communityDetail`. Le cadenas d'une communauté privée est dit à VoiceOver (`search.community.private`, 7 langues).
+- Témoins : `GlobalSearchViewModelTests` (+6, poussés rouges) ; `GlobalSearchResilienceTests` reçoit une source factice (plus d'appel réseau réel). Gardes locales sur l'arbre fusionné (`dev` 00b7b41647) : house rules (et ses tests), cohésion, inscription des tests, pbxproj, localisation, couleurs, catalogue Swift, verbosité native verts. iOS ne compile pas en conteneur : preuve par `ios.yml`.
+- Reste de #22372 : l'onglet Conversations sur iOS, et les deux onglets sur Android.
+## 2026-12-18 — réveil 13:02 UTC (session parallèle)
+
+- Début du run : aucune PR de la routine ouverte. Quatre sessions parallèles de la routine écrivaient déjà #18318 (création, branches `-creation`, `-pastilles`, `web-gestes`…) et une autre la recherche globale iOS (#24500) : ce run leur cède et prend un lot que personne n'écrit. #19811, #20854 et #20268 attendent une décision produit.
+- Lot : #13251, point « test de contrat des chaînes du module (comme ContactsStringsContractTest) », Android seul.
+- Mise en œuvre : `CommunityStringsContractTest` lit `community.json` ET ses fragments `community.d/` (105 clés adoptées, 45 propres à Android). Chaque clé adoptée est générée dans les sept langues, aucune n'est redéfinie à la main, chaque libellé écrit à la main est déclaré `android-only`, aucun libellé n'existe dans une langue sans sa référence anglaise, et les arguments gardent la même forme partout.
+- Preuve : l'état actuel tient le contrat (relevé par un miroir Python des mêmes expressions) ; retirer `community_members_remove_confirm_title` de `values-fr` le fait rougir (mutation vérifiée puis annulée). Le compilateur Android n'est joignable que par `android.yml`.
+- Reste de #13251 : temps réel (communauté mise à jour par socket) et recette sur appareil.
+
+## 2026-12-18 — réveil 17:37 UTC
+
+- Début du run : aucune PR de la routine ouverte (#24564 fusionnée à 16:06). `node scripts/ci/lot-libre.mjs 24377` : libre, aucune branche vivante sur les chemins de mention.
+- Lot : #24377 (décision porteur du 2026-12-17 : une communauté non privée est un contexte public pour les mentions), loi partagée + passerelle.
+- Mise en œuvre : `mentionableScope(type, { openCommunity })` élargit la seule portée `members` à `directory` ; vecteurs `openCommunity`. Passerelle : `conversationMentionScope` + `SALON_COMMUNITY_SELECT`, lus par la recherche, la validation à l'envoi et `canMentionUser`. Ouverte = non privée, `isActive` ET `deletedAt` nul. La portée entre dans la clé du cache de suggestions.
+- Revue `auditeur-adversarial` : **B1 bloquant** — l'étranger désormais accepté reçoit `mention:created` avec le texte intégral d'un salon qu'il ne peut pas lire (le push est retenu, le socket non). Décision demandée au porteur : (a, recommandée) retenir le texte pour qui ne lit pas le salon, ou (b) l'assumer. A1 → #24602, clients → #24603 (web), #24604 (iOS), #24605 (Android).
+- PR #24601 ouverte en BROUILLON, non fusionnable avant la décision B1. Gates : shared 25/25, suites mention passerelle 227/227, `tsc` vert, transverses passerelle partiels (rouges hors binaires = `route-auth-coverage`, `caller-keyed-door-sweep`, identiques sur `dev` nu).
+- Prochain run : selon la décision, le garde de `emitMentionCreated` (lecture du type de la conversation, doubles de ses ~15 suites à adapter), puis fusion de #24601.
+
+## 2026-12-18 — suite du réveil de 17:37 UTC
+
+- Le porteur a fusionné #24601 dans `dev` à 18:42 UTC avec le constat B1 ouvert, puis a tranché à 18:48 : « ni le texte ni l'alerte » vers qui ne peut pas lire le salon.
+- Lot : PR #24639 (branche `claude/communautes-mention-etranger-retenu`). `emitMentionCreated` retient tout nommé sans participation vivante (`strangersOf`), quel que soit le type de conversation : la seconde revue adversariale a montré qu'aucune conversation ne se lit sans participation (`verdictAccesConversation`), ce qui clôt aussi le régime « annuaire » des conversations publiques. Aucune lecture en plus.
+- Gates : suites mention passerelle 190/190 (3 827 témoins) sur l'arbre fusionné, `tsc` vert, cliquet de taille des suites vert, transverses passerelle : seuls rouges = binaires image absents. Mutation vérifiée (retirer `strangersOf` fait rougir les trois témoins).
+- Reste de #24377 : les clients (#24603 web, #24604 iOS, #24605 Android) et #24602 (blocage et découvrabilité en portée annuaire).
+
+## 2026-12-18 — réveil 19:37 UTC
+
+- Début du run : aucune PR de la routine ouverte (#24639 fusionnée par le porteur à 19:23). `node scripts/ci/lot-libre.mjs 24602` : libre.
+- Lot : #24602 (constat A1 de la revue de #24377), passerelle seule. En portée annuaire (conversation publique, globale, broadcast, salon de communauté ouverte), `validateMentionPermissions` acceptait « tout compte existant » : taper le pseudo contournait le blocage que la recherche applique.
+- Mise en œuvre : `reachableInDirectory` reprend la règle de la recherche. Le blocage est écarté dans les deux sens (`getBlockedUserIdsAmong`, bornée aux candidats). Un non-membre doit être découvrable par l'expéditeur (`undiscoverableAmong`, fermée sur l'échec, un ami caché reste trouvable). Un membre du salon reste mentionnable même caché, comme la recherche le propose dans le contexte. Le refus a le même texte pour bloqué, caché et inexistant. Une lecture de blocage en échec lève, et l'appelant s'abstient. Les portées fermées ne lisent rien de plus.
+- Témoins : `MentionService.directory-separation-24602.test.ts` (10, 8 rouges sur `dev` nu). Doubles adaptés dans `MentionService.test.ts` (taille inchangée, cliquet #4531) et `mention-non-member-14066.test.ts`.
+- Revue `auditeur-adversarial` : bloquant n° 1, antérieur au lot et indépendant de la portée : `resolveMentionedUsers` relit le texte brut et sert le nom de tout compte actif dans `message:new` et `meta.mentionedUsers` → #24656. Le témoin d'échec qui ne pouvait pas tomber est corrigé. Même trou sur les posts publics → #24657. Le cache de suggestions (60 s) ne refiltre pas la découvrabilité (écart #7852 transitoire, mineur).
+- Prochain lot recommandé : #24656 (sécurité, gateway seul), puis #24657, puis les miroirs clients de #24377 (#24603 web, #24604 iOS, #24605 Android).
+
+## 2026-12-18 — réveil 21:37 UTC
+
+- Début du run : aucune PR de la routine ouverte (#24658 fusionnée par le porteur à 20:11). `node scripts/ci/lot-libre.mjs 24656` : libre.
+- Lot : #24656 (constat bloquant n° 1 de la revue de #24602), passerelle seule. `resolveMentionedUsers` relisait le texte brut et servait id, nom et avatar de tout compte actif nommé par « @pseudo », caché ou bloqué compris, dans `message:new` et `meta.mentionedUsers` de la liste.
+- Mise en œuvre : `MentionedUsersScope` obligatoire. Les deux chemins de messages passent `{ validated: Message.validatedMentions }` (que seule la validation écrit) ; la résolution est l'intersection des pseudos du texte et de cette liste, sans lecture quand elle est vide. Les commentaires de publication déclarent leur dette nommée `UNVALIDATED_POST_TEXT` (#24657). Forme du champ inchangée pour les clients.
+- Témoins : `mentioned-users-validated-24656.test.ts` (6, poussés rouges). `MessageHandler.test.ts` gelait l'appel sur texte brut : il attend désormais la liste validée. Suites voisines (mentions, MessageHandler, liste, commentaires) vertes, `tsc` vert, cliquets de taille et `tsc-never-loaded` verts, transverses passerelle : seuls rouges = binaires image absents (ExifStrip ×2, avif-variants).
+- Revue `auditeur-adversarial` : aucun bloquant. Le non-bloquant « option facultative » est corrigé dans le lot. Restent, antérieurs au lot : la validation est relative à l'EXPÉDITEUR, pas au lecteur (un lecteur bloqué par X voit encore le nom de X mentionné par un tiers), et le lien pseudo → compte se refait à chaque lecture (un pseudo repris après changement désigne le nouveau compte) → issues de suivi.
+- Prochain lot recommandé : #24657 (posts publics), puis les miroirs clients de #24377 (#24603 web, #24604 iOS, #24605 Android).

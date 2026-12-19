@@ -12,10 +12,12 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import me.meeshy.sdk.conversation.LocalMessage
 import me.meeshy.sdk.e2ee.libsignal.PeerSecurityKeyAlerts
+import me.meeshy.feature.chat.R
 import me.meeshy.sdk.e2ee.libsignal.PeerSecurityKeyChanges
+import me.meeshy.sdk.e2ee.libsignal.PeerSecurityKeyEvent
 import org.junit.Test
 
-/** #18982 — une clé de contact remplacée se dit dans le fil chiffré, jusqu'à ce qu'elle soit lue. */
+/** #18982, #24342 — une clé de contact remplacée ou un appareil ajouté se dit dans le fil chiffré, jusqu'à ce que ce soit lu. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class PeerSecurityKeyControllerTest {
 
@@ -55,6 +57,61 @@ class PeerSecurityKeyControllerTest {
         unread.value = null
         runCurrent()
         assertThat(controller.banner.value).isNull()
+    }
+
+    private fun changes(event: PeerSecurityKeyEvent) = mockk<PeerSecurityKeyChanges> { every { this@mockk.event } returns event }
+
+    @Test
+    fun `a device added to the contact's account is said as such, not as a changed key`() = runTest {
+        val added = changes(PeerSecurityKeyEvent.DEVICE_ADDED)
+        controller.attach(FakeHost(backgroundScope, MutableStateFlow(sealedDirect)))
+        unread.value = added
+        runCurrent()
+
+        val shown = requireNotNull(controller.banner.value)
+
+        assertThat(shown.peerFirstName).isEqualTo("Alice")
+        assertThat(shown.wording).isEqualTo(
+            PeerSecurityKeyWording(
+                named = R.string.chat_security_device_added,
+                anonymous = R.string.chat_security_device_added_anonymous,
+                detail = R.string.chat_security_key_changed_detail,
+            ),
+        )
+    }
+
+    @Test
+    fun `a replaced key keeps the sentence of a changed security key`() = runTest {
+        controller.attach(FakeHost(backgroundScope, MutableStateFlow(sealedDirect)))
+        unread.value = changes(PeerSecurityKeyEvent.KEY_REPLACED)
+        runCurrent()
+
+        assertThat(requireNotNull(controller.banner.value).wording).isEqualTo(
+            PeerSecurityKeyWording(
+                named = R.string.chat_security_key_changed,
+                anonymous = R.string.chat_security_key_changed_anonymous,
+                detail = R.string.chat_security_key_changed_detail,
+            ),
+        )
+    }
+
+    @Test
+    fun `reading the banner marks read only what it showed, and what arrived meanwhile is said next`() = runTest {
+        val added = changes(PeerSecurityKeyEvent.DEVICE_ADDED)
+        val replacedMeanwhile = changes(PeerSecurityKeyEvent.KEY_REPLACED)
+        controller.attach(FakeHost(backgroundScope, MutableStateFlow(sealedDirect)))
+        unread.value = added
+        runCurrent()
+        val shown = requireNotNull(controller.banner.value)
+        unread.value = replacedMeanwhile
+        runCurrent()
+
+        controller.markRead(shown)
+        runCurrent()
+
+        coVerify(exactly = 1) { alerts.markRead(added) }
+        coVerify(exactly = 0) { alerts.markRead(replacedMeanwhile) }
+        assertThat(requireNotNull(controller.banner.value).changes).isSameInstanceAs(replacedMeanwhile)
     }
 
     @Test

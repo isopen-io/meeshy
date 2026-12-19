@@ -73,7 +73,6 @@ struct MessageLanguageDetailView: View {
     private func errorView(_ error: LanguageDetailError) -> some View {
         if let gap = error.consentGap {
             Button {
-                HapticFeedback.light()
                 voiceSetup = VoiceSetupDestination.resolve(gap, state: .current())
             } label: {
                 VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
@@ -228,7 +227,6 @@ struct MessageLanguageDetailView: View {
         let isSelected = selectedLanguageCode == lang.code
 
         return Button {
-            HapticFeedback.light()
             if hasTranslation {
                 withAnimation(.easeInOut(duration: 0.2)) {
                     selectedLanguageCode = isSelected ? nil : lang.code

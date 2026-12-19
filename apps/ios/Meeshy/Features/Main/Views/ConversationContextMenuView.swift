@@ -213,7 +213,6 @@ struct ConversationContextMenuView: View {
             HStack(spacing: MeeshySpacing.xsPlus) {
                 ForEach(Self.favoriteEmojis, id: \.self) { emoji in
                     Button {
-                        HapticFeedback.light()
                         actions.onSetFavorite(emoji)
                         onDismiss()
                     } label: {
@@ -235,7 +234,7 @@ struct ConversationContextMenuView: View {
                     icon: "star.slash",
                     label: String(localized: "context.remove_favorite", defaultValue: "Retirer le favori", bundle: .main),
                     isDestructive: true
-                ) { HapticFeedback.light(); actions.onRemoveFavorite(); onDismiss() }
+                ) { actions.onRemoveFavorite(); onDismiss() }
             }
         }
     }
@@ -253,7 +252,7 @@ struct ConversationContextMenuView: View {
                     icon: category.icon,
                     label: category.name,
                     showsCheckmark: category.id == currentSectionId
-                ) { HapticFeedback.light(); actions.onMove(category.id); onDismiss() }
+                ) { actions.onMove(category.id); onDismiss() }
                 if index < categories.count - 1 {
                     separator
                 }
@@ -265,7 +264,7 @@ struct ConversationContextMenuView: View {
                 icon: "tray.fill",
                 label: Self.inboxLabel,
                 showsCheckmark: currentSectionId == nil || currentSectionId == ""
-            ) { HapticFeedback.light(); actions.onMove(""); onDismiss() }
+            ) { actions.onMove(""); onDismiss() }
         }
     }
 
@@ -374,7 +373,6 @@ struct ConversationContextMenuView: View {
     // MARK: - Building Blocks
 
     private func navigate(to destination: Panel) {
-        HapticFeedback.light()
         withAnimation(.easeInOut(duration: 0.2)) { panel = destination }
     }
 

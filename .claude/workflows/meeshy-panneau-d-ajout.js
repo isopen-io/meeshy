@@ -125,7 +125,7 @@ const lotsDe = p => p === 'serveur'
       attend: l.attend || null, jumeau: p === 'ios' ? null : `ios-${l.cle}`,
       notes: `${COMMUN}\n\n${l.quoi}\nÉcrans à reproduire : ${l.vues.map(v => `\`${PLANCHE}/src/${v}.dc.html\``).join(', ')}. ${p === 'ios'
         ? 'iOS est la RÉFÉRENCE des deux autres plateformes : ce que tu tranches ici, dis-le dans la PR et dans l\'issue.'
-        : `La référence est le lot iOS jumeau \`ios-${l.cle}\`, déjà fusionné sur ${BASE} : lis sa PR et son code, reproduis ses états, ses gestes et ses libellés ; transpose seulement ce que la plateforme impose (retour système, sélecteurs natifs).${['kernel-durcissement', 'kernel-panneau', 'garder-dans-kernel', 'ajouter-au-kernel-partout'].includes(l.cle) ? ' Si le coffre My Kernel n\'est pas encore servi sur cette plateforme (#21489 ouverte), n\'écris rien : rends le lot bloqué en le disant.' : ''}`}\n\n${REGLE_CHEMINS(p)}\n${PREUVE[p]}` }))
+        : `La référence est le lot iOS jumeau \`ios-${l.cle}\`, déjà fusionné sur ${BASE} : lis sa PR et son code, reproduis ses états, ses gestes et ses libellés ; transpose seulement ce que la plateforme impose (retour système, sélecteurs natifs).${['kernel-durcissement', 'kernel-panneau', 'garder-dans-kernel', 'ajouter-au-kernel-partout'].includes(l.cle) ? ' Si le coffre My Kernel n\'est pas encore servi sur cette plateforme (#21489 ouverte ; sur Android, il l\'est dès que le lot `android-kernel-coffre` du workflow meeshy-android-kernel-attachements est fusionné), n\'écris rien : rends le lot bloqué en le disant.' : ''}`}\n\n${REGLE_CHEMINS(p)}\n${PREUVE[p]}` }))
 
 // ---------------------------------------------------------------------------
 // DÉROULÉ

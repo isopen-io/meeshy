@@ -1,4 +1,5 @@
 import { Glyph } from '@/components/glyph';
+import { entityBannerAvatarOverlap, entityBannerBox } from '@/lib/view/entity-banner';
 import { MeeshyGlass } from '@/components/kit/meeshy-glass-tone';
 import { MeeshyProgressRing } from '@/components/kit/meeshy-progress-ring';
 import { GroupedSection, SECTION_CARD_STYLE, SECTION_INK, SECTION_INK_2 } from '@/components/grouped-section';
@@ -6,7 +7,7 @@ import type { CommunityImageKind } from '@/lib/api/community-settings';
 import { communityAccent } from '@/lib/communities/view';
 import { translateCommunitySettings } from '@/lib/i18n-community-settings-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
-import { CommunityBanner, EntityAvatar } from '@/routes/communities-parts';
+import { CommunityBanner, ENTITY_AVATAR_SIDE, EntityAvatar } from '@/routes/communities-parts';
 import { PRESS_FEEDBACK } from '@/lib/view/press-feedback';
 
 /**
@@ -19,7 +20,6 @@ import { PRESS_FEEDBACK } from '@/lib/view/press-feedback';
 const ERROR_INK = 'var(--color-error)';
 const BRAND = 'var(--color-ios-brand)';
 const ON_MEDIA = 'var(--color-on-media)';
-const BANNER_HEIGHT = 120;
 
 export type ShownImages = { readonly avatar: string | null; readonly banner: string | null };
 export type UploadingImages = Readonly<Partial<Record<CommunityImageKind, true>>>;
@@ -63,7 +63,7 @@ export function SettingsImages({
   const avatarBusy = uploading.avatar === true;
   return (
     <div data-community-settings-images className="grid justify-items-center">
-      <div className="relative w-full overflow-hidden" style={{ height: BANNER_HEIGHT, borderRadius: 16 }} aria-busy={bannerBusy || undefined}>
+      <div className="relative w-full overflow-hidden" style={{ ...entityBannerBox('card'), borderRadius: 16 }} aria-busy={bannerBusy || undefined}>
         <CommunityBanner accent={accent} banner={shown.banner} />
         {bannerBusy ? <UploadVeil language={language} round={false} /> : null}
         <button
@@ -84,7 +84,7 @@ export function SettingsImages({
           </MeeshyGlass>
         </button>
       </div>
-      <div className="relative" style={{ marginTop: -40 }} aria-busy={avatarBusy || undefined}>
+      <div className="relative" style={{ marginTop: -entityBannerAvatarOverlap(ENTITY_AVATAR_SIDE) }} aria-busy={avatarBusy || undefined}>
         <EntityAvatar name={name} avatar={shown.avatar} accent={accent} />
         {avatarBusy ? <UploadVeil language={language} round /> : null}
         <button

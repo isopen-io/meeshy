@@ -11,6 +11,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import me.meeshy.core.kernel.keep.KernelKeepRequest
 import me.meeshy.sdk.model.fullscreen.AudioFullscreenOffer
 import me.meeshy.sdk.model.fullscreen.FullscreenChromeSymbol
 import me.meeshy.sdk.model.fullscreen.MediaGalleryAction
@@ -53,6 +54,12 @@ public interface ImageViewerActions {
     public fun reply(page: Int)
     public fun forward(page: Int)
     public fun imager(page: Int)
+
+    /**
+     * « Ajouter au Kernel » de la page (#24445, iOS `KernelKeepMenuEntry` du menu ⋯) : l'adresse EN CLAIR de sa pièce,
+     * jugée par l'hôte ; `null` — le verbe n'existe pas. La visionneuse ajoute que le Kernel est là et la page exportable.
+     */
+    public fun kernelKeepRequest(page: Int): KernelKeepRequest? = null
 }
 
 /**
@@ -107,7 +114,7 @@ internal fun ImageViewerActionRail(
                     style = style,
                 )
 
-                MediaGalleryAction.SHARE -> Unit
+                MediaGalleryAction.SHARE, MediaGalleryAction.KEEP_IN_KERNEL -> Unit
             }
         }
     }

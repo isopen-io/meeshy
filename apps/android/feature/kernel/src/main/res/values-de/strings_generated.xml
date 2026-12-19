@@ -1,5 +1,9 @@
 <!-- GÉNÉRÉ — ne pas modifier. Produit par apps/android/scripts/i18n/xcstrings_to_android.py depuis les catalogues de traduction iOS ; régénérer avec ./apps/android/meeshy.sh i18n -->
 <resources>
+    <string name="kernel_add_name_audio">Audio</string>
+    <string name="kernel_add_name_document">Dokument</string>
+    <string name="kernel_add_name_photo">Foto</string>
+    <string name="kernel_add_name_video">Video</string>
     <string name="kernel_category_audio">Musik</string>
     <string name="kernel_category_document">Dokumente</string>
     <string name="kernel_category_empty">Hier ist noch nichts</string>
@@ -38,6 +42,19 @@
     <string name="kernel_home_exit">Verlassen</string>
     <string name="kernel_home_recents">Zuletzt</string>
     <string name="kernel_home_settings">Einstellungen</string>
+    <string name="kernel_keep_action">Zum Kernel hinzufügen</string>
+    <string name="kernel_keep_done">Behalten in %1$s</string>
+    <string name="kernel_keep_done_many">%1$d Medien im Kernel behalten</string>
+    <string name="kernel_keep_filedByType">Jedes Medium wird nach seinem Typ abgelegt.</string>
+    <string name="kernel_keep_filedIn">Wird unter %1$s abgelegt.</string>
+    <string name="kernel_keep_interrupted">Behalten unterbrochen: Du hast deinen Kernel verlassen.</string>
+    <string name="kernel_keep_mediaCount">%1$d Medien</string>
+    <string name="kernel_keep_offline">Keine Verbindung. Versuch es erneut, sobald du online bist.</string>
+    <string name="kernel_keep_open">Öffnen</string>
+    <string name="kernel_keep_partial">%1$d von %2$d bereits behalten</string>
+    <string name="kernel_keep_preparing">Wird vorbereitet…</string>
+    <string name="kernel_keep_tooLarge">Diese Datei ist zu groß für den Kernel.</string>
+    <string name="kernel_keep_unreadable">Datei nicht gefunden</string>
     <string name="kernel_loading">Kernel wird geöffnet</string>
     <string name="kernel_pause_body">%1$d fehlgeschlagene Versuche in Folge. Dir wurde eine E-Mail mit Uhrzeit, Ort und Gerät gesendet.</string>
     <string name="kernel_pause_notMe">Das war nicht ich: alles löschen</string>
@@ -62,6 +79,13 @@
         <item quantity="other">%1$d Elemente aus dem Kernel löschen?</item>
     </plurals>
     <string name="kernel_selection_empty">Tippe auf die Elemente, die du auswählen willst</string>
+    <string name="kernel_settings">Kernel-Einstellungen</string>
+    <string name="kernel_settings_categoryCode">Code für %1$s</string>
+    <string name="kernel_settings_changeCode">Kernel-Code ändern</string>
+    <string name="kernel_settings_destroy">Jetzt zerstören</string>
+    <string name="kernel_settings_journal">Versuchsprotokoll</string>
+    <string name="kernel_settings_newCode">Neuer Code</string>
+    <string name="kernel_settings_ownCodes">Eigener Code pro Kategorie</string>
     <string name="kernel_setup_close">Schließen</string>
     <string name="kernel_setup_code_digitsHint">6 Ziffern, weder eine Folge noch ein Datum.</string>
     <string name="kernel_setup_code_title">Erstelle deinen Code</string>

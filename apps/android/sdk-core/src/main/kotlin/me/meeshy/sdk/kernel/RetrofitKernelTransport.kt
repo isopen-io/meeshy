@@ -7,6 +7,7 @@ import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import javax.inject.Inject
 import javax.inject.Singleton
+import me.meeshy.core.kernel.scenes.KernelSceneMediaProviding
 import me.meeshy.core.kernel.service.KernelRequest
 import me.meeshy.core.kernel.service.KernelResponse
 import me.meeshy.core.kernel.service.KernelService
@@ -92,6 +93,13 @@ internal interface KernelTransportModule {
     companion object {
         @Provides
         @Singleton
-        fun provideKernelService(transport: KernelTransport): KernelServiceProviding = KernelService(transport)
+        fun provideKernelService(transport: KernelTransport): KernelService = KernelService(transport)
+
+        @Provides
+        fun provideKernelServiceProviding(service: KernelService): KernelServiceProviding = service
+
+        /** La source « Scènes » (`GET /me/media-library`) passe par le même service que le coffre, comme sur iOS. */
+        @Provides
+        fun provideSceneMedia(service: KernelService): KernelSceneMediaProviding = service
     }
 }

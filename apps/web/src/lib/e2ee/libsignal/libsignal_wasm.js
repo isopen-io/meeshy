@@ -155,6 +155,70 @@ export class GeneratedPreKey {
 }
 if (Symbol.dispose) GeneratedPreKey.prototype[Symbol.dispose] = GeneratedPreKey.prototype.free;
 
+/**
+ * L'empreinte numérique d'une paire d'identités (#12520) : `displayable` est
+ * la chaîne de 60 chiffres de libsignal, `scannable` son encodage protobuf.
+ */
+export class NumericFingerprint {
+    static __wrap(ptr) {
+        const obj = Object.create(NumericFingerprint.prototype);
+        obj.__wbg_ptr = ptr;
+        NumericFingerprintFinalization.register(obj, obj.__wbg_ptr, obj);
+        return obj;
+    }
+    __destroy_into_raw() {
+        const ptr = this.__wbg_ptr;
+        this.__wbg_ptr = 0;
+        NumericFingerprintFinalization.unregister(this);
+        return ptr;
+    }
+    free() {
+        const ptr = this.__destroy_into_raw();
+        wasm.__wbg_numericfingerprint_free(ptr, 0);
+    }
+    /**
+     * @returns {string}
+     */
+    get displayable() {
+        let deferred1_0;
+        let deferred1_1;
+        try {
+            const ret = wasm.__wbg_get_numericfingerprint_displayable(this.__wbg_ptr);
+            deferred1_0 = ret[0];
+            deferred1_1 = ret[1];
+            return getStringFromWasm0(ret[0], ret[1]);
+        } finally {
+            wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
+        }
+    }
+    /**
+     * @returns {Uint8Array}
+     */
+    get scannable() {
+        const ret = wasm.__wbg_get_numericfingerprint_scannable(this.__wbg_ptr);
+        var v1 = getArrayU8FromWasm0(ret[0], ret[1]).slice();
+        wasm.__wbindgen_free(ret[0], ret[1] * 1, 1);
+        return v1;
+    }
+    /**
+     * @param {string} arg0
+     */
+    set displayable(arg0) {
+        const ptr0 = passStringToWasm0(arg0, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.__wbg_set_numericfingerprint_displayable(this.__wbg_ptr, ptr0, len0);
+    }
+    /**
+     * @param {Uint8Array | number[]} arg0
+     */
+    set scannable(arg0) {
+        const ptr0 = passArray8ToWasm0(arg0, wasm.__wbindgen_malloc);
+        const len0 = WASM_VECTOR_LEN;
+        wasm.__wbg_set_numericfingerprint_scannable(this.__wbg_ptr, ptr0, len0);
+    }
+}
+if (Symbol.dispose) NumericFingerprint.prototype[Symbol.dispose] = NumericFingerprint.prototype.free;
+
 export class Opened {
     static __wrap(ptr) {
         const obj = Object.create(Opened.prototype);
@@ -701,6 +765,33 @@ export class Sealed {
 if (Symbol.dispose) Sealed.prototype[Symbol.dispose] = Sealed.prototype.free;
 
 /**
+ * `ScannableFingerprint::compare` de libsignal : MON encodage scannable contre
+ * les octets lus sur l'écran de l'autre. La comparaison croise les deux
+ * moitiés en temps constant ; lire son propre code rend `false`.
+ * @param {Uint8Array | number[]} mine
+ * @param {Uint8Array | number[]} scanned
+ * @returns {boolean}
+ */
+export function compareScannableFingerprint(mine, scanned) {
+    let ptr0, len0, ptr1, len1;
+    try {
+        ptr0 = passArray8ToWasm0(mine, wasm.__wbindgen_malloc);
+        len0 = WASM_VECTOR_LEN;
+        ptr1 = passArray8ToWasm0(scanned, wasm.__wbindgen_malloc);
+        len1 = WASM_VECTOR_LEN;
+    } catch (e) {
+        if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 1, 1); }
+        if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+        throw e;
+    }
+    const ret = wasm.compareScannableFingerprint(ptr0, len0, ptr1, len1);
+    if (ret[2]) {
+        throw takeFromExternrefTable0(ret[1]);
+    }
+    return ret[0] !== 0;
+}
+
+/**
  * @returns {GeneratedIdentity}
  */
 export function generateIdentity() {
@@ -773,6 +864,45 @@ export function libsignalVersion() {
     } finally {
         wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
     }
+}
+
+/**
+ * `Fingerprint::new` de libsignal, tel quel : la version, le nombre
+ * d'itérations, l'identifiant stable et la clé d'identité publique (33 octets)
+ * de chaque côté. Les paramètres sont ceux de l'appelant ; rien n'est dérivé ici.
+ * @param {number} version
+ * @param {number} iterations
+ * @param {Uint8Array | number[]} local_identifier
+ * @param {Uint8Array | number[]} local_identity_key
+ * @param {Uint8Array | number[]} remote_identifier
+ * @param {Uint8Array | number[]} remote_identity_key
+ * @returns {NumericFingerprint}
+ */
+export function numericFingerprint(version, iterations, local_identifier, local_identity_key, remote_identifier, remote_identity_key) {
+    const val5 = +version;
+    const val6 = +iterations;
+    let ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3;
+    try {
+        ptr0 = passArray8ToWasm0(local_identifier, wasm.__wbindgen_malloc);
+        len0 = WASM_VECTOR_LEN;
+        ptr1 = passArray8ToWasm0(local_identity_key, wasm.__wbindgen_malloc);
+        len1 = WASM_VECTOR_LEN;
+        ptr2 = passArray8ToWasm0(remote_identifier, wasm.__wbindgen_malloc);
+        len2 = WASM_VECTOR_LEN;
+        ptr3 = passArray8ToWasm0(remote_identity_key, wasm.__wbindgen_malloc);
+        len3 = WASM_VECTOR_LEN;
+    } catch (e) {
+        if (ptr3) { wasm.__wbindgen_free(ptr3, len3 * 1, 1); }
+        if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 1, 1); }
+        if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 1, 1); }
+        if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+        throw e;
+    }
+    const ret = wasm.numericFingerprint(val5, val6, ptr0, len0, ptr1, len1, ptr2, len2, ptr3, len3);
+    if (ret[2]) {
+        throw takeFromExternrefTable0(ret[1]);
+    }
+    return NumericFingerprint.__wrap(ret[0]);
 }
 
 /**
@@ -909,6 +1039,9 @@ const GeneratedIdentityFinalization = (typeof FinalizationRegistry === 'undefine
 const GeneratedPreKeyFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_generatedprekey_free(ptr, 1));
+const NumericFingerprintFinalization = (typeof FinalizationRegistry === 'undefined')
+    ? { register: () => {}, unregister: () => {} }
+    : new FinalizationRegistry(ptr => wasm.__wbg_numericfingerprint_free(ptr, 1));
 const OpenedFinalization = (typeof FinalizationRegistry === 'undefined')
     ? { register: () => {}, unregister: () => {} }
     : new FinalizationRegistry(ptr => wasm.__wbg_opened_free(ptr, 1));

@@ -17,7 +17,6 @@ struct StickerPackRefCell: View {
         let reference = StickerReference.pack(item.ref)
         Button {
             guard item.hasZones else { return pick(reference) }
-            HapticFeedback.light()
             editsZones = true
         } label: {
             StickerRefView(ref: reference, prism: shelf.prism, labels: shelf.labels)
@@ -44,6 +43,5 @@ struct StickerPackRefCell: View {
     private func pick(_ reference: StickerReference) {
         usage.noteUse(.ref(reference))
         shelf.onPick(StickerReferencePick(item: item, reference: reference))
-        HapticFeedback.medium()
     }
 }

@@ -74,70 +74,64 @@ final class CollapsibleHeaderRevealTests: XCTestCase {
         XCTAssertEqual(reveal(-120, start: 120, end: 120), 1, accuracy: 0.0001)
     }
 
-    // MARK: - inlineAccessoryReveal
+    // MARK: - pinnedBandReveal
     //
-    // Le titre et la trail se partagent UNE fente : le header fait disparaître
-    // « Meeshy Feed » sur exactement la courbe qui fait apparaître la trail
-    // (directive user 2026-08-13). D'où une courbe NOMMÉE, sans bornes à
-    // repasser — deux appelants qui recopient 78/148 finissent par diverger, et
-    // la fente se retrouve vide, ou occupée deux fois.
+    // La bande compacte de stories se pose SOUS la barre une fois le grand rail
+    // passé derrière elle (#24573). Sa courbe est NOMMÉE, sans bornes à
+    // repasser : la bande côté app s'y dimensionne, et deux appelants qui
+    // recopient 78/148 finissent par diverger. La barre, elle, ne la lit pas :
+    // son titre et ses actions ne cèdent rien.
 
-    private func inline(_ offset: CGFloat) -> CGFloat {
-        CollapsibleHeaderMetrics.inlineAccessoryReveal(scrollOffset: offset)
+    private func band(_ offset: CGFloat) -> CGFloat {
+        CollapsibleHeaderMetrics.pinnedBandReveal(scrollOffset: offset)
     }
 
-    func test_inlineAccessoryReveal_atRest_leavesTheTitleInPlace() {
-        XCTAssertEqual(inline(0), 0, accuracy: 0.0001)
+    func test_pinnedBandReveal_atRest_theBandIsAbsent() {
+        XCTAssertEqual(band(0), 0, accuracy: 0.0001)
     }
 
-    func test_inlineAccessoryReveal_beforeTheFullTrailIsHidden_stillLeavesTheTitle() {
-        // La grande trail est encore visible sous le header : la remplacer déjà
-        // dans la barre afficherait la même rangée deux fois.
-        XCTAssertEqual(inline(-CollapsibleHeaderMetrics.inlineAccessoryRevealStart), 0, accuracy: 0.0001)
+    func test_pinnedBandReveal_whileTheLargeRailIsStillVisible_theBandStaysAbsent() {
+        // Le grand rail est encore visible sous l'en-tête : poser déjà la bande
+        // afficherait la même rangée deux fois.
+        XCTAssertEqual(band(-CollapsibleHeaderMetrics.pinnedBandRevealStart), 0, accuracy: 0.0001)
     }
 
-    func test_inlineAccessoryReveal_midHandover_isHalf() {
-        let start = CollapsibleHeaderMetrics.inlineAccessoryRevealStart
-        let end = CollapsibleHeaderMetrics.inlineAccessoryRevealEnd
-        XCTAssertEqual(inline(-(start + end) / 2), 0.5, accuracy: 0.0001)
+    func test_pinnedBandReveal_midWay_isHalf() {
+        let start = CollapsibleHeaderMetrics.pinnedBandRevealStart
+        let end = CollapsibleHeaderMetrics.pinnedBandRevealEnd
+        XCTAssertEqual(band(-(start + end) / 2), 0.5, accuracy: 0.0001)
     }
 
-    func test_inlineAccessoryReveal_onceScrolledPast_theTrailOwnsTheSlot() {
-        XCTAssertEqual(inline(-CollapsibleHeaderMetrics.inlineAccessoryRevealEnd), 1, accuracy: 0.0001)
-        XCTAssertEqual(inline(-600), 1, accuracy: 0.0001)
+    func test_pinnedBandReveal_onceTheLargeRailIsGone_theBandIsFullyPosed() {
+        XCTAssertEqual(band(-CollapsibleHeaderMetrics.pinnedBandRevealEnd), 1, accuracy: 0.0001)
+        XCTAssertEqual(band(-600), 1, accuracy: 0.0001)
     }
 
-    func test_inlineAccessoryReveal_overscroll_neverRevealsTheTrail() {
-        // Pull-to-refresh : offset positif. La trail n'a rien à y faire.
-        XCTAssertEqual(inline(90), 0, accuracy: 0.0001)
+    func test_pinnedBandReveal_overscroll_neverRevealsTheBand() {
+        // Pull-to-refresh : offset positif. La bande n'a rien à y faire.
+        XCTAssertEqual(band(90), 0, accuracy: 0.0001)
     }
 
-    func test_inlineAccessoryHandoverStartsOnlyAfterTheHeaderHasFullyCollapsed() {
-        // La bascule ne commence QU'APRÈS la fin du repli du titre (progress
-        // atteint 1 à 60pt) : sinon le titre rétrécirait ET s'effacerait en même
-        // temps, deux animations pour un seul geste.
-        XCTAssertGreaterThan(CollapsibleHeaderMetrics.inlineAccessoryRevealStart, 60)
+    func test_theBandStartsOnlyAfterTheBarHasFullyCollapsed() {
+        // La bande ne commence QU'APRÈS la fin du repli de la barre (progress
+        // atteint 1 à 60 pt) : sinon la barre rétrécirait pendant que la bande
+        // pousse sous elle, deux mouvements pour un seul geste.
+        XCTAssertGreaterThan(CollapsibleHeaderMetrics.pinnedBandRevealStart, 60)
         XCTAssertGreaterThan(
-            CollapsibleHeaderMetrics.inlineAccessoryRevealEnd,
-            CollapsibleHeaderMetrics.inlineAccessoryRevealStart
+            CollapsibleHeaderMetrics.pinnedBandRevealEnd,
+            CollapsibleHeaderMetrics.pinnedBandRevealStart
         )
     }
 
-    func test_theBarGrowsEnoughToHostTheAccessoryAndNeverExceedsTheExpandedHeight() {
-        // Une ligne de titre de 44pt ne peut pas héberger un anneau de 50pt : la
-        // barre grandit. Mais elle ne doit jamais DÉPASSER sa hauteur dépliée,
-        // sinon le header grossit quand on scrolle.
-        XCTAssertGreaterThan(
-            CollapsibleHeaderMetrics.accessoryCollapsedHeight,
-            CollapsibleHeaderMetrics.collapsedHeight
+    func test_theBandHasItsOwnRow_theBarKeepsItsStandardHeight() {
+        // La bande s'AJOUTE à la barre repliée au lieu de s'y loger : le chrome
+        // épinglé est leur somme, et la barre ne grandit plus pour elle.
+        XCTAssertEqual(
+            CollapsibleHeaderMetrics.pinnedChromeHeight,
+            CollapsibleHeaderMetrics.collapsedHeight + CollapsibleHeaderMetrics.pinnedBandHeight,
+            accuracy: 0.0001
         )
-        XCTAssertGreaterThanOrEqual(
-            CollapsibleHeaderMetrics.accessoryCollapsedHeight,
-            CollapsibleHeaderMetrics.inlineAccessoryHeight
-        )
-        XCTAssertLessThanOrEqual(
-            CollapsibleHeaderMetrics.accessoryCollapsedHeight,
-            CollapsibleHeaderMetrics.expandedHeight
-        )
+        // Une rangée d'anneaux compacts (36 pt + 6 pt d'anneau) y tient.
+        XCTAssertGreaterThanOrEqual(CollapsibleHeaderMetrics.pinnedBandHeight, 42)
     }
 }

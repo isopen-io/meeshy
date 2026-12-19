@@ -218,7 +218,6 @@ public struct UnifiedShopView: View {
     private func chip(_ domain: PackDomain) -> some View {
         let isSelected = domain == selected
         return Button {
-            HapticFeedback.light()
             selected = domain
             store.dismissFailure()
         } label: {
@@ -249,7 +248,6 @@ public struct UnifiedShopView: View {
                     .font(MeeshyFont.relative(13, weight: .medium))
                     .foregroundStyle(MeeshyColors.error)
                 Button {
-                    HapticFeedback.light()
                     Task { await store.load(domains: readDomains) }
                 } label: {
                     Text(String(localized: "common.retry", defaultValue: "Réessayer", bundle: .module))

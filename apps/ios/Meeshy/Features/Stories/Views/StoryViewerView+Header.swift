@@ -248,7 +248,6 @@ struct StoryHeaderView: View {
         HStack(spacing: FullscreenChromeMetrics.barSpacing) {
             if let group = currentGroup {
                 Button {
-                    HapticFeedback.light()
                     selectedProfileUser = .from(storyGroup: group)
                 } label: {
                     // Vue `2f` — l'heure appartient à la ligne du NOM : elle qualifie
@@ -482,7 +481,6 @@ struct StoryHeaderView: View {
             // Plein écran (session) : le lecteur masque le chrome tant qu'il
             // est actif (`StoryReaderChromeLaw`) ; aucun geste ne le révèle.
             Button {
-                HapticFeedback.light()
                 isFullscreenStorySession.toggle()
             } label: {
                 Label(
@@ -511,7 +509,6 @@ struct StoryHeaderView: View {
             // L'en-tête DEMANDE, le conteneur présente.
             if let cible = composableSlide, let demanderComposer {
                 Button {
-                    HapticFeedback.light()
                     pauseTimer()
                     demanderComposer(cible)
                 } label: {
@@ -547,7 +544,6 @@ struct StoryHeaderView: View {
             // habillée — prélude, générique de fin —, puis présente la feuille
             // du système. La story boucle jusque-là (#9821).
             Button {
-                HapticFeedback.light()
                 storySaveRequested = true
             } label: {
                 Label(String(localized: "story.viewer.action.save", defaultValue: "Enregistrer", bundle: .main),
@@ -556,7 +552,6 @@ struct StoryHeaderView: View {
         case .imager:
             if let story = currentStory {
                 Button {
-                    HapticFeedback.light()
                     MessageCardExportPresenter.present(ImagerCardRequest.story(story, author: currentGroup.map { StoryExportAuthor.served(from: $0) }, accentColor: currentGroup?.avatarColor ?? MeeshyColors.brandPrimaryHex))
                 } label: {
                     Label(MessageCardExportMenu.imageLabel, systemImage: MessageCardExportMenu.imageSymbol)
@@ -565,7 +560,6 @@ struct StoryHeaderView: View {
         case .keepInKernel:
             if let storyKernelKeep {
                 Button {
-                    HapticFeedback.light()
                     pauseTimer()
                     storyKernelKeep(storyKernelRequests)
                 } label: {
@@ -589,14 +583,12 @@ struct StoryHeaderView: View {
             }
         case .makePrivate:
             Button {
-                HapticFeedback.medium()
                 ContentRemovalPresenter.present(.story, gesture: .makePrivate) { makeCurrentStoryPrivate($0) }
             } label: {
                 Label(ContentModerationGesture.makePrivate.actionLabel, systemImage: ContentModerationGesture.privateSymbol)
             }
         case .remove:
             Button(role: .destructive) {
-                HapticFeedback.medium()
                 ContentRemovalPresenter.present(.story) { deleteCurrentStory($0) }
             } label: {
                 Label(String(localized: "moderation.removal.action", defaultValue: "Retirer", bundle: .main), systemImage: ContentRemovalKind.symbol)
@@ -633,7 +625,6 @@ struct StoryHeaderView: View {
     private var transcriptMenuContent: some View {
         if showAudioTranscript {
             Button {
-                HapticFeedback.light()
                 withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { showAudioTranscript = false }
             } label: {
                 Label(String(localized: "story.viewer.transcript.hide", defaultValue: "Masquer la transcription", bundle: .main),
@@ -643,7 +634,6 @@ struct StoryHeaderView: View {
         if transcriptMenu.languages.isEmpty {
             if !showAudioTranscript {
                 Button {
-                    HapticFeedback.light()
                     withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { showAudioTranscript = true }
                 } label: {
                     Label(String(localized: "story.viewer.transcript.show", defaultValue: "Afficher la transcription", bundle: .main),
@@ -653,7 +643,6 @@ struct StoryHeaderView: View {
         } else {
             ForEach(transcriptMenu.languages) { language in
                 Button {
-                    HapticFeedback.light()
                     // La langue déjà servie s'affiche sans rien changer d'autre :
                     // seule une AUTRE langue fait basculer toute la story.
                     if !StoryLanguageQuickBar.isActive(language.id, active: transcriptMenu.servedLanguage) {
@@ -692,7 +681,6 @@ struct StoryHeaderView: View {
 /// canvas, jamais l'un sans l'autre.
 enum StoryGlobalMute {
     static func toggle(_ isMuted: Binding<Bool>) {
-        HapticFeedback.light()
         isMuted.wrappedValue.toggle()
         NotificationCenter.default.post(
             name: isMuted.wrappedValue ? .storyComposerMuteCanvas : .storyComposerUnmuteCanvas,

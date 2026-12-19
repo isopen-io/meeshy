@@ -1,5 +1,6 @@
 import XCTest
 import SwiftUI
+import MeeshyUI
 @testable import Meeshy
 
 /// #24360 — le vocal vit dans la BANDE au-dessus du champ (planche, § I) : une onde en miroir tracée
@@ -13,6 +14,8 @@ final class ComposerVoiceBandTests: XCTestCase {
     private static let sendPath = "Meeshy/Features/Main/Components/UniversalComposerBar+Send.swift"
     private static let oneLinePath = "Meeshy/Features/Main/Components/UniversalComposerBar+OneLine.swift"
     private static let hostPath = "Meeshy/Features/Main/Views/ConversationView+Composer.swift"
+    private static let capsulePath = "Meeshy/Features/Main/Components/ComposerHoldCapsule.swift"
+    private static let layoutPath = "Meeshy/Features/Main/Components/UniversalComposerBar+Layout.swift"
 
     // MARK: - Loi de l'onde
 
@@ -144,12 +147,109 @@ final class ComposerVoiceBandTests: XCTestCase {
         XCTAssertTrue(ComposerOneLineLayout.placement(.init(audioAttached: true, hasText: false)).mic)
     }
 
+    // MARK: - La capsule du maintien (#24624)
+
+    private func holding(at startX: CGFloat = 80, row: ClosedRange<CGFloat> = 0...390) -> RecordingGestureTrack {
+        var track = RecordingGestureTrack()
+        _ = track.press(at: startX, rowSpan: row)
+        return track
+    }
+
+    func test_capsule_livesOnlyWhileTheFingerHolds() {
+        XCTAssertFalse(ComposerHoldCapsuleLaw.morphs(RecordingGestureTrack()), "au repos, la rangée")
+        var track = holding()
+        XCTAssertTrue(ComposerHoldCapsuleLaw.morphs(track), "le doigt tient : la longue capsule")
+        _ = track.drag(CGSize(width: 0, height: -200))
+        XCTAssertFalse(ComposerHoldCapsuleLaw.morphs(track), "verrouillée, mains libres : la rangée revient")
+        var released = holding()
+        _ = released.release(recorded: 2)
+        XCTAssertFalse(ComposerHoldCapsuleLaw.morphs(released), "relâchée, envoyée : la rangée revient")
+        var cancelled = holding()
+        _ = cancelled.drag(CGSize(width: 400, height: 0))
+        XCTAssertFalse(ComposerHoldCapsuleLaw.morphs(cancelled), "annulée au bord droit : la rangée revient")
+    }
+
+    func test_glow_sitsUnderTheFinger_clampedToTheCapsule() {
+        XCTAssertEqual(ComposerHoldCapsuleLaw.glowCentre(fingerX: 210, capsule: 10...410), 0.5, accuracy: 0.0001)
+        XCTAssertEqual(ComposerHoldCapsuleLaw.glowCentre(fingerX: -50, capsule: 10...410), 0)
+        XCTAssertEqual(ComposerHoldCapsuleLaw.glowCentre(fingerX: 900, capsule: 10...410), 1)
+        XCTAssertEqual(ComposerHoldCapsuleLaw.glowCentre(fingerX: 40, capsule: 0...0), 0.5, "une capsule pas encore mesurée scintille au centre")
+    }
+
+    func test_glow_followsTheDrag() {
+        var track = holding()
+        _ = track.drag(CGSize(width: 115, height: 0))
+        XCTAssertEqual(ComposerHoldCapsuleLaw.glowCentre(fingerX: track.fingerX, capsule: 0...390), 195.0 / 390, accuracy: 0.0001)
+    }
+
+    func test_capsule_growsFromWhereTheFingerLanded() {
+        let anchor = ComposerHoldCapsuleLaw.anchor(startX: 78, rowSpan: 0...390)
+        XCTAssertEqual(anchor.x, 0.2, accuracy: 0.0001)
+        XCTAssertEqual(anchor.y, 0.5)
+    }
+
+    func test_cancelHint_turnsToTheTrash_nearTheEdge_andGrowsBoundedly() {
+        XCTAssertEqual(ComposerHoldCapsuleLaw.hintSymbol(progress: 0), "xmark")
+        XCTAssertEqual(ComposerHoldCapsuleLaw.hintSymbol(progress: ComposerHoldCapsuleLaw.armedProgress), "trash.fill")
+        XCTAssertEqual(ComposerHoldCapsuleLaw.hintScale(progress: 0), 1)
+        XCTAssertEqual(ComposerHoldCapsuleLaw.hintScale(progress: 1), 1.15, accuracy: 0.0001)
+        XCTAssertEqual(ComposerHoldCapsuleLaw.hintScale(progress: 3), 1.15, accuracy: 0.0001)
+    }
+
+    func test_capsule_isOnePlate_overTheBandAndTheRow_namesItsHints_andOnlyFadesUnderReduceMotion() throws {
+        let capsule = AppSourceGuard.stripComments(try AppSourceGuard.unit(Self.capsulePath))
+        XCTAssertTrue(capsule.contains(".meeshyGlass(in: ComposerHoldCapsuleLaw.plate"), "la plaque est le verre du kit (#7884), d'une seule forme")
+        XCTAssertFalse(capsule.contains("Capsule()"), "une plaque haute ne se taille pas en capsule : une seule forme, la plaque")
+        XCTAssertTrue(capsule.contains("\"composer.recording.slideToCancel\""), "l'indice du bord droit est au catalogue")
+        XCTAssertTrue(capsule.contains("guard !reduceMotion else { return .opacity }"), "sous « Réduire les animations », un fondu seul")
+        XCTAssertTrue(capsule.contains("ComposerVoiceSpectrum("), "#24717 — le spectre vit DANS la plaque")
+        XCTAssertTrue(capsule.contains("ComposerVoiceCounter("), "#24717 — « ● 0:04 » se pose par-dessus le spectre")
+        XCTAssertTrue(capsule.contains("\"composer.recording.slideUpToKeep\""), "vers le haut pour garder, à gauche")
+        XCTAssertTrue(capsule.contains("hold.lockProgress"), "l'indice du haut monte avec le doigt")
+        XCTAssertTrue(capsule.contains("hold.cancelProgress"), "l'indice s'allume à mesure qu'on approche du bord")
+        XCTAssertFalse(capsule.contains("HapticFeedback"), "une seule haptique, au franchissement, jouée par la zone de maintien")
+        let layout = AppSourceGuard.stripComments(try AppSourceGuard.unit(Self.layoutPath))
+        let band = try XCTUnwrap(layout.range(of: "if effectiveIsRecording { voiceBand }"))
+        let rowPadding = try XCTUnwrap(layout.range(of: ".padding(.vertical, MeeshySpacing.smPlus)"))
+        let morph = try XCTUnwrap(layout.range(of: ".modifier(holdCapsuleMorph)"))
+        XCTAssertTrue(band.upperBound < morph.lowerBound && rowPadding.upperBound < morph.lowerBound,
+                      "#24717 — la plaque couvre la colonne entière : la bande d'onde ET la rangée")
+    }
+
+    // MARK: - Le spectre d'un seul tenant (#24717)
+
+    func test_spectrum_spansTheWholeWidth_newestUnderTheCounter_oldestAtBothEdges() {
+        XCTAssertEqual(ComposerVoiceBandLaw.spanning([0.1, 0.5, 0.9]), [0.1, 0.5, 0.9, 0.9, 0.5, 0.1])
+        XCTAssertEqual(ComposerVoiceBandLaw.spanning([]), [])
+    }
+
+    func test_capsule_waitsForTheTake_beforeCoveringTheBand() {
+        let track = holding()
+        XCTAssertFalse(ComposerHoldCapsuleLaw.morphs(track, recording: false), "sans prise, aucune onde à couvrir : la rangée reste")
+        XCTAssertTrue(ComposerHoldCapsuleLaw.morphs(track, recording: true), "la prise commence : une seule plaque")
+        XCTAssertFalse(ComposerHoldCapsuleLaw.morphs(RecordingGestureTrack(), recording: true), "mains libres : la bande et son ■")
+    }
+
+    func test_spectrum_isPaintedFromLowToHigh_likeTheTalkie() throws {
+        XCTAssertEqual(VoiceSpectrumPalette.lowToHigh,
+                       [MeeshyColors.orange500, MeeshyColors.amber500, MeeshyColors.info, MeeshyColors.blue500],
+                       "orange au grave, ambre, bleu clair, bleu à l'aigu")
+        let band = AppSourceGuard.stripComments(try AppSourceGuard.unit(Self.bandPath))
+        let spectrum = try XCTUnwrap(band.range(of: "struct ComposerVoiceSpectrum: View {"))
+        XCTAssertTrue(band[spectrum.upperBound...].contains("VoiceSpectrumPalette.gradient"), "le spectre du composer prend la palette du talkie")
+        for path in ["Meeshy/Features/Talkie/TalkieSpectrumField.swift", "Meeshy/Features/Talkie/TalkieVoiceBubble.swift"] {
+            let talkie = AppSourceGuard.stripComments(try AppSourceGuard.unit(path))
+            XCTAssertFalse(talkie.contains("MeeshyColors.orange500, MeeshyColors.amber500"), "\(path) : une seule palette, jamais recopiée")
+        }
+    }
+
     // MARK: - Montage
 
-    func test_band_drawsItsMirrorInOneShape_aroundTheTimer() throws {
+    func test_band_drawsOneContinuousShape_underTheTimer() throws {
         let band = AppSourceGuard.stripComments(try AppSourceGuard.unit(Self.bandPath))
         XCTAssertTrue(band.contains("ComposerRecordingWaveShape("), "l'onde est UNE forme animable, pas un rectangle par barre")
-        XCTAssertTrue(band.contains("ComposerVoiceBandLaw.mirrored("), "l'onde est en miroir autour du compteur")
+        XCTAssertTrue(band.contains("ComposerVoiceBandLaw.spanning("), "#24717 — l'onde court d'un bord à l'autre, en miroir autour du centre")
+        XCTAssertFalse(band.contains("waveHalf("), "#24717 — le compteur ne coupe plus l'onde en deux moitiés")
         XCTAssertTrue(band.contains("ComposerRecordingTimer("), "le compteur est au centre")
     }
 

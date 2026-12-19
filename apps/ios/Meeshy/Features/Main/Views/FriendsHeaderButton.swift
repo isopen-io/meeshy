@@ -67,7 +67,6 @@ struct HeaderActionButton: View {
 
     private var plain: some View {
         Button {
-            HapticFeedback.light()
             action()
         } label: {
             Image(systemName: systemImage)

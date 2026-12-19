@@ -63,7 +63,7 @@ describe('le cœur de la carte atteint le lecteur', () => {
     expect(inCorpus?.reactionCount).toBe(6);
   });
 
-  test('le favori de la carte ne touche pas le j’aime du lecteur', async () => {
+  test('le favori de la carte ne touche pas le j’aime du lecteur (son marque-page, si : #22636)', async () => {
     const d = deps();
     d.queryClient.setQueryData(postQueryKey(STORY_ID), card());
     const corpus = [story()];
@@ -71,7 +71,9 @@ describe('le cœur de la carte atteint le lecteur', () => {
 
     await performPostGesture({ postId: STORY_ID, kind: 'bookmark', deps: d });
 
-    expect(d.queryClient.getQueryData<readonly StoryFeedPost[]>(STORY_FEED_QUERY_KEY)).toBe(corpus);
+    const inCorpus = d.queryClient.getQueryData<readonly StoryFeedPost[]>(STORY_FEED_QUERY_KEY)?.[0];
+    expect(inCorpus?.currentUserReactions).toBe(corpus[0]?.currentUserReactions);
+    expect(inCorpus?.reactionCount).toBe(6);
   });
 });
 

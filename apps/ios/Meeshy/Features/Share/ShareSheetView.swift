@@ -263,7 +263,6 @@ struct ShareSheetView: View {
 
     private func toggle(_ recipient: ShareRecipient) {
         withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) { model.toggle(recipient) }
-        HapticFeedback.light()
     }
 
     // MARK: - Déconnecté (fragment 3)

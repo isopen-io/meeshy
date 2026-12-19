@@ -606,7 +606,6 @@ extension StoryViewModel {
                 }
                 self.storyUploadSucceeded.send(id)
                 self.activeUploads.removeAll { $0.id == id }
-                HapticFeedback.success()
                 FeedbackToastManager.shared.showSuccess(StoryPublishCopy.published(finished?.targetType ?? .story))
                 self.releaseUploadSlot(after: id)
             } catch {

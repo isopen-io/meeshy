@@ -21,6 +21,7 @@ const arCallQuality = {
   'call.quality.profile.wifi': 'Wi-Fi',
   'call.quality.profile.cellular': 'بيانات الجوال',
   'call.quality.profile.economy': 'توفير البيانات',
+  'call.quality.profile.degraded': 'شبكة ضعيفة',
   'call.quality.audioCap': 'حد الصوت',
   'call.quality.videoCap': 'حد الفيديو',
   'callJournal.title': 'الجودة والشبكة',

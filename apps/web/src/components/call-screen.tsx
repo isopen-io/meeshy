@@ -13,7 +13,6 @@ import { StreamAudio, StreamVideo } from '@/components/call-media-elements';
 import { CallClock, CallScreenHeader } from '@/components/call-screen-header';
 import { CallStage, callGridView, duoCornerView, screenZoomSurfaceView, selfPreviewMirrored, type SelfView } from '@/components/call-stage';
 import { GlyphSvg } from '@/components/glyph';
-import { MeeshyGlass } from '@/components/kit/meeshy-glass-tone';
 import { CALL_SCREEN_GLYPHS } from '@/components/glyphs-call-screen';
 import { CALL_VIEW_GLYPHS } from '@/components/glyphs-call-view';
 import { callActions } from '@/lib/calls/call-actions';
@@ -34,7 +33,7 @@ import { formatCallClock, type ActiveCall } from '@/lib/calls/call-store';
 import { groupStageTop, headerFloatsOverGroupStage, orderedTopBanners, RECORDING_CARD_MAX_WIDTH, recordingBannerPresent, recordingSlotHeight, selfTileClearance, TOP_BANNER_LANDSCAPE_MIN, topBannerNeighborOf, topBannerSpan, topBannerStackMaxWidth, type PresentBanners, type TopBanner } from '@/lib/calls/call-top-banners';
 import { callRecordingStore } from '@/lib/calls/call-recording-store';
 import type { CallLiveFrameState } from '@/lib/calls/call-live-frame-store';
-import { audioAvatarSize, audioStageCompact, callLayout, callStatusKey, selfCameraShown, type PlainCallKey, canShareScreen, hasVideo, isCompactHeight, membersInArrival, orderedMembers, screenSharer, STATUS_PILL_KEY, visibleStatusPills } from '@/lib/calls/call-view';
+import { audioAvatarSize, audioStageCompact, callLayout, callStatusHintKey, callStatusKey, selfCameraShown, type PlainCallKey, canShareScreen, hasVideo, isCompactHeight, membersInArrival, orderedMembers, screenSharer } from '@/lib/calls/call-view';
 import { useLocalZoom } from '@/lib/calls/self-zoom';
 import { useStageFlip } from '@/lib/calls/use-stage-flip';
 import { useCallViewport } from '@/lib/calls/use-call-viewport';
@@ -113,7 +112,9 @@ const BACKDROP = 'linear-gradient(180deg, var(--ios-indigo-950) 0%, var(--color-
  * montre ENTIÈRE, portrait et réponses ensemble (`ActiveCallView`), jamais un
  * portrait sans ses boutons.
  */
-const incomingAnswer = preloadedView(() => import('./call-ring-and-end').then((module) => module.CallIncomingAnswer));
+const incomingNote = preloadedView(() => import('./call-ring-and-end').then((module) => module.CallIncomingNote));
+const CallIncomingNote = incomingNote.View;
+const incomingAnswer = preloadedView(() => Promise.all([import('./call-ring-and-end'), incomingNote.load()]).then(([module]) => module.CallIncomingAnswer));
 const CallIncomingAnswer = incomingAnswer.View;
 
 /** Les réponses de l'écran de fin (#17650) : l'appel vivant les précharge quand le navigateur souffle (`PREFETCH`) ; jusque-là, l'écran de fin se montre sans attendre, ses boutons le rejoignent. */
@@ -121,7 +122,7 @@ const endedControls = preloadedView(() => import('./call-ring-and-end').then((mo
 const CallEndedControls = endedControls.View;
 
 /** Tout ce que l'écran charge à part pour un PREMIER rendu selon l'appel — la sonnerie, la grille d'un groupe, l'écran reçu, ma vignette du duo, la capture déjà en cours, la fin. */
-export const loadColdCallViews = (): Promise<unknown> => Promise.all([incomingAnswer.load(), callGridView.load(), screenZoomSurfaceView.load(), duoCornerView.load(), serviceBanners.load(), peerAlerts.load(), endedControls.load()]);
+export const loadColdCallViews = (): Promise<unknown> => Promise.all([incomingAnswer.load(), callGridView.load(), screenZoomSurfaceView.load(), duoCornerView.load(), serviceBanners.load(), peerAlerts.load(), stateIconRow.load(), endedControls.load()]);
 
 /** La couleur STABLE d'une personne, remise aux vues chargées à part — `null` : moi sans identifiant, le liseré neutre. */
 const personColor = (userId: string | null): string => (userId === null ? SELF_SPEAKER_COLOR : speakerColor(userId));
@@ -148,13 +149,14 @@ const serviceBanners = preloadedView(() => loadShareBanner().then((module) => ((
 const CallServiceBanners = serviceBanners.View;
 const peerAlerts = preloadedView(() => loadShareBanner().then((module) => module.CallPeerAlerts));
 const CallPeerAlerts = peerAlerts.View;
+/* Les icônes d'état (#24129) ont leur chunk (#18528) : chargées dès que l'appel vit, car un réseau perdu ne les chargerait plus. */
+const stateIconRow = preloadedView(() => import('./call-state-icon-row').then((module) => module.CallStateIconRow));
+const CallStateIconRow = stateIconRow.View;
 const CallPreview = lazy(() => loadPreview().then((module) => ({ default: module.CallPreview })));
 const CallPreviewSound = lazy(() => loadPreview().then((module) => ({ default: module.CallPreviewSound })));
 
 /** La puce de verre posée sur la scène d'appel — « Appel vidéo entrant » (P17.13), « X vous voit » avant qu'il décroche, les pastilles d'état : un seul dessin. */
 const STAGE_CHIP = 'glass-call rounded-full px-3 py-1 text-mini';
-/** #24129 — une pastille d'état est une ICÔNE : son texte d'hier devient son nom accessible (et sa bulle d'aide). */
-const STATUS_PILL_GLYPH = { 'mic-muted': CALL_SCREEN_GLYPHS.microphoneSlash, 'peer-muted': CALL_VIEW_GLYPHS.speakerSlash, 'poor-network': CALL_SCREEN_GLYPHS.cellSignalLow } as const;
 
 const PREVIEW_KIT = { Video: StreamVideo, Audio: StreamAudio, soundOn: <GlyphSvg glyph={CALL_VIEW_GLYPHS.speakerHigh} size={22} />, soundOff: <GlyphSvg glyph={CALL_VIEW_GLYPHS.speakerSlash} size={22} /> };
 
@@ -419,6 +421,7 @@ export function CallScreen({ call, motion, canShare = browserCanShare(), initial
   const declineLayer = useLayerPresence(declineOpen && phase === 'incoming' ? true : null);
   const joined = phase === 'connected' || phase === 'reconnecting';
   const statusKey = callStatusKey(call);
+  const hintKey = callStatusHintKey(call);
   const layout = joined ? callLayout(call) : 'portrait';
   const live = phase !== 'ended' && phase !== 'incoming';
   const rang = useRef(phase === 'incoming');
@@ -486,6 +489,7 @@ export function CallScreen({ call, motion, canShare = browserCanShare(), initial
     void loadActions().catch(() => undefined);
     void loadRails().catch(() => undefined);
     void loadFloatingPill().catch(() => undefined);
+    void stateIconRow.load().catch(() => undefined);
     return whenIdle(prefetchCallChunks);
   }, [live]);
 
@@ -553,17 +557,7 @@ export function CallScreen({ call, motion, canShare = browserCanShare(), initial
       <h2 className={compactStage ? 'truncate text-[17px] font-semibold leading-tight' : 'text-[1.6rem] font-bold leading-tight'} style={{ color: INK }} data-call-stage-label="">
         {call.title}
       </h2>
-      {phase === 'incoming' && call.invitedBy !== null && call.callerName !== null ? (
-        <p className="text-body" style={{ color: INK_2 }} data-call-invited-by="">
-          {translateCallControls(language, 'callControls.incomingInvite', { name: call.callerName })}
-        </p>
-      ) : phase === 'incoming' && call.isGroup && call.callerName !== null ? (
-        <p className="text-body" style={{ color: INK_2 }}>
-          {translate(language, 'call.incoming.group', {
-            caller: call.callerName,
-          })}
-        </p>
-      ) : null}
+      {phase === 'incoming' ? <CallIncomingNote call={call} language={language} /> : null}
       {phase === 'outgoing' && call.previewed ? (
         <p className={STAGE_CHIP} data-call-previewed="">
           {translate(language, call.media === 'video' ? 'call.preview.seenBy' : 'call.preview.heardBy', { name: call.title })}
@@ -581,6 +575,11 @@ export function CallScreen({ call, motion, canShare = browserCanShare(), initial
           )}
         </p>
       )}
+      {hintKey === null ? null : (
+        <p className="text-mini" style={{ color: INK_2 }} data-call-status-hint="">
+          {translateCallControls(language, hintKey)}
+        </p>
+      )}
       {videoRinging && call.preview !== null ? (
         <Suspense fallback={null}>
           <CallPreviewSound language={language} kit={PREVIEW_KIT} audible={audible} onAudible={setAudible} />
@@ -590,22 +589,11 @@ export function CallScreen({ call, motion, canShare = browserCanShare(), initial
     </div>
   );
 
-  const pills = visibleStatusPills(call, layout);
   const pillRow = live ? (
-    <>
-      {pills.length > 0 ? (
-        <div className="flex flex-wrap justify-center gap-2 px-4" data-call-pill-row="" data-call-chrome-fade="">
-          {pills.map((pill) => (
-            <MeeshyGlass as="span" key={pill} role="img" aria-label={t(STATUS_PILL_KEY[pill])} title={t(STATUS_PILL_KEY[pill])} density="dense" className="grid size-8 place-items-center rounded-full" data-call-pill={pill}>
-              <GlyphSvg glyph={STATUS_PILL_GLYPH[pill]} size={16} />
-            </MeeshyGlass>
-          ))}
-        </div>
-      ) : null}
-      <Suspense fallback={null}>
-        <CallPeerAlerts members={call.members} language={language} />
-      </Suspense>
-    </>
+    <Suspense fallback={null}>
+      <CallStateIconRow call={call} layout={layout} language={language} />
+      <CallPeerAlerts members={call.members} language={language} />
+    </Suspense>
   ) : null;
 
   const present = usePresentBanners(call, live, liveFrame);

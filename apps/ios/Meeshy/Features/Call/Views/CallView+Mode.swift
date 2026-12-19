@@ -77,7 +77,6 @@ extension CallView {
         withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .easeInOut(duration: 0.3)) {
             layer = layer.entering(mode)
         }
-        HapticFeedback.light()
         UIAccessibility.post(notification: .screenChanged, argument: CallModeCopy.title(mode))
     }
 

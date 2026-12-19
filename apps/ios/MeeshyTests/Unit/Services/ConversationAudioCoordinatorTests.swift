@@ -922,4 +922,52 @@ final class ConversationAudioCoordinatorTests: XCTestCase {
         XCTAssertFalse(engine.relaysEndToAutoplayRegistry,
                        "la fin d'une piste du coordinateur ne doit avancer que SA file (AudioQueueBuilder) — jamais le registre statique des bulles, qui remonte le fil et rejoue mes propres vocaux (#10730)")
     }
+
+    // MARK: - #24648 — un vocal se relit autant de fois qu'on veut, d'affilée
+
+    func test_realEngine_sameLocalVoice_playedToTheEnd_replaysEveryTime() async throws {
+        let (sut, engine) = makeRealSUT()
+        let voice = makeQueuedAudio(attachmentId: "replay-local-\(UUID().uuidString)", fileUrl: try ReplayVoiceFixture.file().absoluteString)
+
+        for pass in 1...3 {
+            sut.play(current: voice, tail: [], conversationName: "T", conversationArtworkURL: nil)
+            let started = await waitUntil { engine.isPlaying }
+            XCTAssertTrue(started, "passe \(pass) : le vocal doit repartir")
+            let finished = await waitUntil { !engine.isPlaying && sut.activeContext == nil }
+            XCTAssertTrue(finished, "passe \(pass) : le vocal doit aller à son terme")
+        }
+    }
+
+    func test_realEngine_sameCachedRemoteVoice_playedToTheEnd_replaysEveryTime() async throws {
+        let (sut, engine) = makeRealSUT()
+        let url = "https://cdn.meeshy.test/replay-\(UUID().uuidString).wav"
+        await CacheCoordinator.shared.audio.store(ReplayVoiceFixture.wav(), for: url)
+        let voice = makeQueuedAudio(attachmentId: "replay-remote-\(UUID().uuidString)", fileUrl: url)
+
+        for pass in 1...3 {
+            sut.play(current: voice, tail: [], conversationName: "T", conversationArtworkURL: nil)
+            let started = await waitUntil { engine.isPlaying }
+            XCTAssertTrue(started, "passe \(pass) : le vocal doit repartir")
+            let finished = await waitUntil { !engine.isPlaying && sut.activeContext == nil }
+            XCTAssertTrue(finished, "passe \(pass) : le vocal doit aller à son terme")
+        }
+    }
+
+    private func makeRealSUT() -> (ConversationAudioCoordinator, AudioPlaybackManager) {
+        let engine = AudioPlaybackManager(registerWithCoordinator: false)
+        let sut = ConversationAudioCoordinator(
+            engine: engine,
+            authentication: Just(true).eraseToAnyPublisher()
+        )
+        return (sut, engine)
+    }
+
+    private func waitUntil(timeout: TimeInterval = 4, _ condition: @MainActor () -> Bool) async -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if condition() { return true }
+            do { try await Task.sleep(nanoseconds: 20_000_000) } catch { return condition() }
+        }
+        return condition()
+    }
 }

@@ -287,7 +287,6 @@ struct PackViewerFooter: View {
     private func equipButton(_ element: PackElement) -> some View {
         let equipped = model.isEquipped(element)
         return Button {
-            HapticFeedback.light()
             Task { await model.equip(element) }
         } label: {
             Label(equipped ? String(localized: "shop.viewer.equipped", defaultValue: "Équipé", bundle: .module)
@@ -332,7 +331,6 @@ struct PackViewerFooter: View {
 
     private func alternative(_ other: PackRow) -> some View {
         Button {
-            HapticFeedback.light()
             model.showAlternative(other.slug)
         } label: {
             VStack(spacing: MeeshySpacing.xs) {
@@ -362,7 +360,6 @@ struct PackInstallButton: View {
 
     var body: some View {
         Button {
-            HapticFeedback.light()
             onToggle(row.slug)
         } label: {
             Text(PackShopView.buttonTitle(for: row, wording: wording))

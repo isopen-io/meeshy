@@ -195,7 +195,6 @@ struct PublicationViewersSheet: View {
 
     private func viewerRow(_ viewer: StoryViewerItem) -> some View {
         Button {
-            HapticFeedback.light()
             openedViewer = viewer
         } label: {
             HStack(spacing: MeeshySpacing.md) {
@@ -479,7 +478,6 @@ struct PublicationViewersMenuButton: View {
 
     var body: some View {
         Button {
-            HapticFeedback.light()
             action()
         } label: {
             Label(String(localized: "story.viewer.views.title", defaultValue: "Vues", bundle: .main), systemImage: "eye")

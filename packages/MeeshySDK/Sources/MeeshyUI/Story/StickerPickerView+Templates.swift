@@ -27,7 +27,6 @@ extension StickerPickerView {
                 ForEach(StickerTemplateCatalog.templates(family: family)) { gabarit in
                     Button {
                         pose(gabarit, family: family, slots: emplacements)
-                        HapticFeedback.medium()
                     } label: {
                         StickerTemplatePreview(template: gabarit,
                                                slots: emplacements,
@@ -183,7 +182,6 @@ extension StickerPickerView {
         instantBand.typed = instantBand.typed.setting(.lieu, to: nil)
         places = [lieu] + places.filter { $0.latitude != lieu.latitude || $0.longitude != lieu.longitude }
         selectedPlaceIndex = 0
-        HapticFeedback.light()
         guard let nearbyPlaces else { return }
         Task {
             let autour = await nearbyPlaces.nearby(around: lieu)
@@ -307,7 +305,6 @@ extension StickerPickerView {
                 if storyLocationPicker != nil {
                     Button {
                         showsPlacePicker = true
-                        HapticFeedback.light()
                     } label: {
                         Label(String(localized: "sticker.place.pickExact",
                                      defaultValue: "Ma position…", bundle: .module),
@@ -330,7 +327,6 @@ extension StickerPickerView {
                     let choisi = index == selectedPlaceIndex
                     Button {
                         withAnimation(.spring(response: 0.22)) { selectedPlaceIndex = index }
-                        HapticFeedback.light()
                     } label: {
                         Text(Self.placeChipTitle(lieu))
                             .font(MeeshyFont.relative(12, weight: choisi ? .semibold : .regular,

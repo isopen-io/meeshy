@@ -429,7 +429,6 @@ final class ProfileCircleViewModel: ObservableObject {
         }
         do {
             try await CircleAnswerSender(offlineQueue: offlineQueue).send(proposal.requestId, action: .reject, onExhausted: restore)
-            HapticFeedback.medium()
             return true
         } catch {
             restore()
@@ -442,7 +441,6 @@ final class ProfileCircleViewModel: ObservableObject {
         guard let proposal = receivedProposal else { return }
         setAside.insert(proposal.requestId)
         receivedProposal = nil
-        HapticFeedback.light()
     }
 
     /// La carte revient ; une acceptation défaite rend aussi le lien et ma demande d'avant.

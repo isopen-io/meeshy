@@ -21,7 +21,10 @@ import me.meeshy.sdk.reaction.ReactionRowStore
 import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.socket.MessageSocketManager
 
-/** Un signal appliqué écrit par les MÊMES chemins que l'événement en clair qu'il remplace (#14618) : une seule règle par geste. */
+/**
+ * Un signal appliqué écrit par les MÊMES chemins que l'événement en clair qu'il remplace (#14618) : une seule règle par geste.
+ * Il les prend comme AUTHENTIFIÉ (#24341) : lui seul vide le coffre et atteint une ligne chiffrée.
+ */
 @Singleton
 internal class RoomEndToEndSignalStore @Inject constructor(
     private val messageDao: MessageDao,
@@ -48,9 +51,18 @@ internal class RoomEndToEndSignalStore @Inject constructor(
         messages.markUndeleted(snapshot.id, snapshot)
     }
 
+    override suspend fun giveBack(messageId: String) {
+        messages.markUndeleted(messageId)
+    }
+
     private suspend fun row(messageId: String): MessageEntity? = messageDao.find(messageId) ?: messageDao.findByServerId(messageId)
 
     override suspend fun markDeleted(messageId: String, conversationId: String, deletedAtIso: String) {
+        deltas.applyAuthenticated(MessageRemoved(messageId, conversationId, deletedAt = deletedAtIso), session.currentUserId)
+    }
+
+    /** Par le chemin d'une ANNONCE : la ligne se masque, le coffre garde le clair. */
+    override suspend fun maskDeleted(messageId: String, conversationId: String, deletedAtIso: String) {
         deltas.apply(MessageRemoved(messageId, conversationId, deletedAt = deletedAtIso), session.currentUserId)
     }
 
@@ -60,7 +72,7 @@ internal class RoomEndToEndSignalStore @Inject constructor(
     /** Le clair quitte le coffre même sans ligne ; l'enveloppe « ouverte », elle, attend la ligne. */
     override suspend fun markViewOnceOpened(messageId: String, conversationId: String, openedBy: String): Boolean {
         val known = row(messageId) != null
-        deltas.apply(MessageConsumedEvent(messageId, conversationId, userId = openedBy, viewOnceCount = 1), session.currentUserId)
+        deltas.applyAuthenticated(MessageConsumedEvent(messageId, conversationId, userId = openedBy, viewOnceCount = 1), session.currentUserId)
         return known
     }
 
@@ -75,7 +87,7 @@ internal class RoomEndToEndSignalStore @Inject constructor(
 
     override suspend fun pin(messageId: String, conversationId: String, pinnedAtIso: String?, pinnedBy: String?): Boolean {
         if (row(messageId) == null) return false
-        deltas.apply(MessagePinChanged(messageId, conversationId, pinnedAtIso != null, pinnedAtIso, pinnedBy), session.currentUserId)
+        deltas.applyAuthenticated(MessagePinChanged(messageId, conversationId, pinnedAtIso != null, pinnedAtIso, pinnedBy), session.currentUserId)
         return true
     }
 

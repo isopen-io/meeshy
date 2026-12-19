@@ -65,7 +65,7 @@ const en = {
   'message.menu.translateOnDevice': 'Translate on device',
   'message.menu.translateOnDevice.queued': 'Translation requested on this device',
   'message.menu.translateOnDevice.consent': 'Turn on “Translate on this device” in Settings',
-  'message.menu.e2eeAbsent': 'End-to-end encrypted: no transcription or analysis',
+  'message.menu.e2eeAbsent': 'End-to-end encrypted: no reaction or pin here, no transcription or analysis',
   'message.link.open': 'Open link',
   'message.link.copy': 'Copy link',
   'message.link.copied': 'Link copied',

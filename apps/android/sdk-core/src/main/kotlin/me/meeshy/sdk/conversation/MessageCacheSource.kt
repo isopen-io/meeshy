@@ -65,7 +65,7 @@ internal class MessageCacheSource(
     private val regime: EndToEndRegimeKeeper? = null,
     /** Les événements arrivés avant leur message, rejoués à l'ingestion. */
     private val events: MessageEventBuffer? = null,
-    /** #14655 — un message chiffré que la page dit parti, ou qu'elle ne sert plus, inscrit son effacement. */
+    /** #24341 — plus lu ici : une page qui ne sert plus un message chiffré ne fait pas effacer son clair. */
     private val erasures: PlaintextErasureLedger? = null,
     /** Les traductions déjà reçues, superposées aux messages servis. */
     private val translations: TranslationLayer? = null,
@@ -395,8 +395,9 @@ internal class MessageCacheSource(
      * their plaintext until the gateway serves a positive proof of deletion (#19423) — a message deleted elsewhere whose
      * event this device missed lingers until then: a lingering plaintext is better than a live one lost for good.
      *
-     * The vault being the only copy of a sealed message's plaintext, each pruned row records its erasure (#14655): the same
-     * rule governs the row and its plaintext — a row it keeps keeps its plaintext, a row it takes takes it.
+     * A pruned row records NO erasure (#24341): a page that stops serving a sealed message is the gateway's word, and the
+     * vault is the only copy of its plaintext. The row leaves; the plaintext stays until an authenticated signal or a
+     * gesture of this device takes it.
      */
     private suspend fun prune(window: List<ApiMessage>, heldBefore: Set<String>) {
         val served = window.map { RecentWindowPrune.Served(it.id, it.clientMessageId, isoToEpochMillisOrNull(it.createdAt)) }
@@ -409,7 +410,6 @@ internal class MessageCacheSource(
         ).toHashSet()
         if (gone.isEmpty()) return
         val removed = candidates.filter { it.id in gone }
-        erasures?.recordRemovedRows(removed)
         MessageChildRows.delete(database, removed.map { MessageKeys(it.id, it.serverId, it.conversationId) })
         gone.chunked(DELETE_CHUNK).forEach { messageDao.deleteByIds(it) }
     }

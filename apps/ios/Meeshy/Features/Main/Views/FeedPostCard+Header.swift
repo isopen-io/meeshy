@@ -188,7 +188,6 @@ extension FeedPostCard {
                 if let onTapPost {
                     Button {
                         onTapPost(post)
-                        HapticFeedback.light()
                     } label: {
                         Label(String(localized: "feed.post.open", defaultValue: "Ouvrir", bundle: .main), systemImage: "arrow.up.right.square")
                     }
@@ -212,7 +211,6 @@ extension FeedPostCard {
                     Divider()
                     Button(role: .destructive) {
                         onReport?(post.id)
-                        HapticFeedback.medium()
                     } label: {
                         Label(String(localized: "feed.post.report", defaultValue: "Signaler", bundle: .main), systemImage: "exclamationmark.triangle")
                     }
@@ -254,7 +252,6 @@ struct FeedPostOnlineMenuItems: View {
     var body: some View {
         Button {
             onShare?(post.id)
-            HapticFeedback.light()
         } label: {
             Label(String(localized: "feed.post.send", defaultValue: "Envoyer", bundle: .main), systemImage: "paperplane")
         }
@@ -266,7 +263,6 @@ struct FeedPostOnlineMenuItems: View {
             save: {
                 guard !canSaveMedia else { return requestSaveMedia() }
                 onBookmark?(post.id)
-                HapticFeedback.light()
             },
             imager: imagerAction,
             keepInKernel: PostSaveAction.keepInKernelAction(for: post, coordinator: saveCoordinator)
@@ -277,7 +273,6 @@ struct FeedPostOnlineMenuItems: View {
         if onPin != nil {
             Button {
                 onPin?(post.id)
-                HapticFeedback.light()
             } label: {
                 Label(String(localized: "feed.post.pin", defaultValue: "Épingler", bundle: .main), systemImage: "pin")
             }
@@ -285,7 +280,6 @@ struct FeedPostOnlineMenuItems: View {
         if onEdit != nil {
             Button {
                 onEdit?(post)
-                HapticFeedback.light()
             } label: {
                 Label(String(localized: "feed.post.edit", defaultValue: "Modifier", bundle: .main), systemImage: "pencil")
             }

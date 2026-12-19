@@ -668,6 +668,7 @@ private fun CommentComposer(
             onRemovePlace = place.onRemove,
             onPanelOpenChange = onPanelOpenChange,
             onSendSticker = onSendSticker,
+            stickerCarriesDraft = true,
             topSlot = {
                 MeeshyMentionSuggestions(mention = mention, onSelect = onMentionSelected)
                 if (editing != null) CommentEditBanner(target = editing, onCancel = onCancelEdit)

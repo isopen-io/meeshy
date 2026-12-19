@@ -39,6 +39,8 @@ import me.meeshy.ui.component.kit.MeeshyButton
 import me.meeshy.ui.component.kit.MeeshyButtonKind
 import me.meeshy.ui.component.kit.MeeshyChip
 import me.meeshy.ui.component.kit.MeeshyChipRow
+import me.meeshy.ui.component.kit.MeeshyChipRowLayout
+import me.meeshy.ui.component.kit.MeeshyChipRowMode
 import me.meeshy.ui.component.kit.MeeshyChipRowSurface
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.theme.MeeshySpacing
@@ -63,13 +65,14 @@ internal class KernelHomeActions(
     val delete: (List<KernelEntry>) -> Unit,
     val categoryEntered: (KernelCategory) -> Unit,
     val categoryLeft: (KernelCategory) -> Unit,
+    val openSettings: () -> Unit,
     val exit: () -> Unit,
 )
 
 /**
  * K2 / N7, miroir de `KernelHomeView` d'iOS (#23820, #23821, #23824) : des puces qui FILTRENT un seul contenu —
  * « Récents », toutes les photos et vidéos des dossiers ouverts par le code du Kernel, servies sans fin, puis un type —,
- * et « Sortir ». Tout ce que le code ouvre se déchiffre d'un coup : passer d'une puce à l'autre ne relit rien. Un appui
+ * « Réglages » épinglée au bout de la rangée (N12), et « Sortir ». Tout ce que le code ouvre se déchiffre d'un coup : passer d'une puce à l'autre ne relit rien. Un appui
  * long ouvre la sélection multiple, dans Récents comme dans chaque dossier ; une coche survit au changement de puce.
  */
 @Composable
@@ -95,7 +98,7 @@ internal fun KernelHome(facts: KernelHomeFacts, thumbnails: KernelThumbnails, ac
 
     Box(modifier = Modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(MeeshySpacing.sm)) {
-            HomeChips(shown) { shown = it }
+            HomeChips(shown, onShow = { shown = it }, onSettings = actions.openSettings)
             Box(modifier = Modifier.weight(1f)) {
                 val folder = shown.folder
                 if (folder == null) {
@@ -140,18 +143,37 @@ internal fun KernelHome(facts: KernelHomeFacts, thumbnails: KernelThumbnails, ac
     }
 }
 
+/** Les puces qui filtrent défilent ; « Réglages », épinglée au bout, ouvre les réglages (miroir de `KernelHomeChipsBar`). */
 @Composable
-private fun HomeChips(shown: KernelHomeChip, onShow: (KernelHomeChip) -> Unit) {
+private fun HomeChips(shown: KernelHomeChip, onShow: (KernelHomeChip) -> Unit, onSettings: () -> Unit) {
     val chips = KernelHomeChip.scrolling.map { MeeshyChip(id = it, title = chipTitle(it)) }
-    MeeshyChipRow(
-        chips = chips,
-        selection = setOf(shown),
-        label = stringResource(R.string.kernel_home_chips),
-        onChange = { _, tapped -> if (tapped.filters) onShow(tapped) },
-        surface = MeeshyChipRowSurface.Theme,
-        inset = MeeshySpacing.lg,
-        modifier = Modifier.padding(top = MeeshySpacing.sm),
-    )
+    val pinned = KernelHomeChip.pinned.map { MeeshyChip(id = it, title = chipTitle(it)) }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xsPlus),
+        modifier = Modifier.fillMaxWidth().padding(top = MeeshySpacing.sm),
+    ) {
+        MeeshyChipRow(
+            chips = chips,
+            selection = setOf(shown),
+            label = stringResource(R.string.kernel_home_chips),
+            onChange = { _, tapped -> if (tapped.filters) onShow(tapped) },
+            surface = MeeshyChipRowSurface.Theme,
+            inset = MeeshySpacing.lg,
+            modifier = Modifier.weight(1f),
+        )
+        MeeshyChipRow(
+            chips = pinned,
+            selection = emptySet(),
+            label = stringResource(R.string.kernel_home_settings),
+            onChange = { _, _ -> },
+            mode = MeeshyChipRowMode.Actions,
+            layout = MeeshyChipRowLayout.Wrap,
+            surface = MeeshyChipRowSurface.Theme,
+            onAction = { onSettings() },
+            modifier = Modifier.padding(end = MeeshySpacing.lg),
+        )
+    }
 }
 
 @Composable

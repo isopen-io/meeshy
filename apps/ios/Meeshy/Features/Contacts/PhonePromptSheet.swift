@@ -152,7 +152,6 @@ struct PhonePromptSheet: View {
             }
 
             Button {
-                HapticFeedback.light()
                 flow.beginEditing()
                 focusedField = .phone
             } label: {
@@ -170,7 +169,6 @@ struct PhonePromptSheet: View {
 
     private var laterButton: some View {
         Button {
-            HapticFeedback.light()
             dismiss()
         } label: {
             Text(String(localized: "contacts.phonePrompt.later", defaultValue: "Plus tard", bundle: .main))
@@ -193,7 +191,6 @@ struct PhonePromptSheet: View {
 
     private func primaryButton(title: String, isBusy: Bool, isEnabled: Bool, action: @escaping () -> Void) -> some View {
         Button {
-            HapticFeedback.medium()
             action()
         } label: {
             HStack(spacing: MeeshySpacing.sm) {

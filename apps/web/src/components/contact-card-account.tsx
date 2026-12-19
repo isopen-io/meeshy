@@ -1,4 +1,5 @@
 import type { PublicContactAccount } from '@meeshy/shared/types/contact-card';
+import { entityBannerBox } from '@/lib/view/entity-banner';
 import { authorAccentColor, colorForName } from '@meeshy/shared/utils/conversation-colors';
 
 import { attachmentSrc } from '@/lib/api/media-url';
@@ -77,8 +78,8 @@ export function ContactAccountRow({
         <img
           src={attachmentSrc(account.bannerUrl)}
           alt={translate(language, 'contactCard.banner', { name: account.displayName })}
-          className="w-full rounded-card object-cover"
-          style={{ height: 96 }}
+          className="rounded-card object-cover"
+          style={entityBannerBox('link')}
           loading="lazy"
         />
       ) : null}

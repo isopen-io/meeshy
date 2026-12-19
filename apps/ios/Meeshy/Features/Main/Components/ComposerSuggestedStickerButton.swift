@@ -6,20 +6,20 @@ import MeeshyUI
 /// planche de la barre, #22767) : POSÉ sur la barre, sans case, sans fond ni
 /// bordure (retour porteur 13). Il suit le texte en cours et
 /// change en tourbillon. Le toucher ouvre le panneau d'ajout sous la barre,
-/// sur Stickers ; l'appui long l'ouvre sur la vue des Instants, rangée par
-/// donnée (#23220). VoiceOver a la même porte en action nommée.
+/// sur Stickers ; l'appui long ouvre la feuille des stickers vivants (#24574),
+/// les Instants rangés par donnée. VoiceOver a la même porte en action nommée.
 struct ComposerSuggestedStickerButton: View {
     let pick: ComposerStickerSuggestion.Pick
     let onOpen: () -> Void
-    let onInstants: () -> Void
+    /// `nil` : la barre ne sert pas l'onglet Stickers, et l'appui long ne se pose pas (loi 4).
+    let onLiveStickers: (() -> Void)?
 
     static let side: CGFloat = ComposerBarMetrics.controlSide
 
+    @State private var hold = ComposerHoldLatch()
+
     var body: some View {
-        Button {
-            HapticFeedback.light()
-            onOpen()
-        } label: {
+        Button(action: tap) {
             MeeStickerFilmView(sticker: pick.sticker, side: Self.side, animates: false,
                                pixelCap: MeeStickerFilmView.gridPixelCap)
                 .frame(width: Self.side, height: Self.side)
@@ -27,20 +27,33 @@ struct ComposerSuggestedStickerButton: View {
         }
         .buttonStyle(MeeshyGlassPressStyle())
         .simultaneousGesture(
-            LongPressGesture(minimumDuration: 0.45).onEnded { _ in
-                HapticFeedback.medium()
-                onInstants()
-            }
+            LongPressGesture(minimumDuration: 0.45)
+                .onChanged { _ in hold.pressBegan() }
+                .onEnded { _ in openLiveStickers() },
+            including: onLiveStickers == nil ? .subviews : .all
         )
-        .accessibilityAction(named: Text(Self.instantsActionName), onInstants)
+        .modifier(ComposerNamedHoldAction(name: Self.liveStickersActionName, perform: onLiveStickers))
         .id(pick.sticker.id)
         .transition(.composerTourbillon)
         .accessibilityLabel(Self.accessibilityLabel(for: pick.sticker))
         .accessibilityShowsLargeContentViewer()
     }
 
-    static var instantsActionName: String {
-        String(localized: "composer.suggestedSticker.instants", defaultValue: "Ouvrir les Instants", bundle: .main)
+    /// Le relâcher de l'appui long qui a ouvert la feuille n'ouvre pas AUSSI le panneau.
+    private func tap() {
+        guard !hold.consumesTap() else { return }
+        onOpen()
+    }
+
+    private func openLiveStickers() {
+        guard let onLiveStickers else { return }
+        hold.fire()
+        HapticFeedback.medium()
+        onLiveStickers()
+    }
+
+    static var liveStickersActionName: String {
+        String(localized: "composer.liveStickers.open", defaultValue: "Ouvrir les stickers vivants", bundle: .main)
     }
 
     /// L'emoji du sticker, que VoiceOver lit dans la langue de l'appareil : le
@@ -49,19 +62,5 @@ struct ComposerSuggestedStickerButton: View {
         String(format: String(localized: "composer.suggestedSticker.open",
                               defaultValue: "Sticker suggéré, %@. Ouvrir les stickers", bundle: .main),
                sticker.emoji)
-    }
-}
-
-/// L'action VoiceOver des cadres à mots n'existe que si l'hôte sait les envoyer.
-struct ComposerTextStickersAction: ViewModifier {
-    let perform: (() -> Void)?
-
-    func body(content: Content) -> some View {
-        if let perform {
-            content.accessibilityAction(named: Text(String(localized: "composer.textSticker.browse",
-                                                           defaultValue: "Choisir un autre cadre", bundle: .main)), perform)
-        } else {
-            content
-        }
     }
 }

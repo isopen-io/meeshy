@@ -47,14 +47,19 @@ extension FocalRow {
             // elles, restent hors voile (parité bulle historique).
             //
             // UN SEUL jeu de drapeaux par groupe, sur son DERNIER message
-            // (miroir du mode Bulles,
+            // TRADUISIBLE (#24663 : un sticker ou un emoji en fin de groupe ne
+            // les emporte plus) (miroir du mode Bulles,
             // où c'est déjà le dernier message qui porte l'identité). Le
             // choix posé ici s'applique à TOUT le groupe
             // (`onSetActiveDisplayLanguageForGroup`) ; changer la langue d'UN
             // message précis du groupe reste possible via la magnification
             // (`focusStrip`, `onSetActiveDisplayLanguage`) ou le long-press.
-            if let translation = content.translation, !content.requiresVeil, input.isLastInGroup {
-                plainLanguageFlags(translation)
+            if let translation = content.translation, !content.requiresVeil, input.carriesGroupLanguageFlags {
+                HStack(spacing: MeeshySpacing.xs) {
+                    plainLanguageFlags(translation)
+                    translationDoor
+                }
+                .padding(.vertical, -FocalMetrics.Row.flagLineTuck)
             }
             if mountsReactions {
                 BubbleReactionsOverlay(
@@ -111,6 +116,24 @@ extension FocalRow {
         return [activeLangCode] + kept.dropLast()
     }
 
+    /// Les drapeaux, puis l'icône « traduire » (#24725).
+    ///
+    /// L'icône n'a PAS d'horloge à elle : elle passe par `FocalRevealedDetail`,
+    /// la fenêtre qui montre déjà l'heure et les coches pendant le défilement et
+    /// les efface `lingerMs` après. Elle paraît et s'efface donc exactement avec
+    /// elles, et au repos elle ne se touche pas. Son toucher ouvre la vue Langue,
+    /// comme l'icône de la bande du message magnifié.
+    ///
+    /// Le groupe se pose sur la hauteur du dessin (`flagLineTuck`) : la cible de
+    /// 22 pt des drapeaux déborde dans les marges de la rangée, sans en sortir.
+    @ViewBuilder
+    private var translationDoor: some View {
+        if let showTranslation = actions.onShowTranslationDetail {
+            let messageId = content.messageId
+            FocalRevealedDetail { FocalTranslationDoor(accentColor: input.accentHex) { showTranslation(messageId) } }
+        }
+    }
+
     /// Les drapeaux d'une rangée ORDINAIRE — trois au plus.
     ///
     /// Elle n'en montrait qu'UN, le basculeur original/traduction. Un message
@@ -140,8 +163,8 @@ extension FocalRow {
                     isActive: code.lowercased() == translation.activeLangCode.lowercased(),
                     metrics: .compact
                 ) {
-                    // Rangée ORDINAIRE, montée sur le DERNIER message d'un
-                    // groupe : le choix s'applique à tout le groupe.
+                    // Rangée ORDINAIRE, montée sur le porteur du groupe : le
+                    // choix s'applique à tout le groupe.
                     actions.onSetActiveDisplayLanguageForGroup?(content.messageId, code)
                 }
             }

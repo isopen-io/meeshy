@@ -9,7 +9,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -27,14 +26,11 @@ import androidx.compose.ui.platform.LocalDensity
 import me.meeshy.sdk.model.story.PinnedBandReveal
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import me.meeshy.sdk.model.conversationlist.ConversationSearchBarScrollLaw
 import me.meeshy.sdk.theme.displayTitle
 import me.meeshy.ui.component.chrome.CollapsibleHeaderDefaults
 import me.meeshy.ui.component.chrome.CollapsibleHeaderMotion
 import me.meeshy.ui.component.chrome.MeeshyBackground
-import me.meeshy.ui.component.chrome.ScrollMotionVisibility
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -85,19 +81,6 @@ fun ConversationListScreen(
         firstVisibleItemScrollOffsetPx = listState.firstVisibleItemScrollOffset,
         thresholdPx = collapseThresholdPx,
     )
-    var headerQuietMillis by remember { mutableLongStateOf(ScrollMotionVisibility.STILLNESS_THRESHOLD_MS) }
-    LaunchedEffect(listState.isScrollInProgress) {
-        if (listState.isScrollInProgress) {
-            headerQuietMillis = 0L
-        } else {
-            val start = System.currentTimeMillis()
-            while (isActive && headerQuietMillis < ScrollMotionVisibility.STILLNESS_THRESHOLD_MS) {
-                headerQuietMillis = System.currentTimeMillis() - start
-                delay(16)
-            }
-        }
-    }
-    val headerActionsVisible = ScrollMotionVisibility.isVisible(listState.isScrollInProgress, headerQuietMillis)
 
     val searchFocusRequester = remember { FocusRequester() }
     val focusManager = LocalFocusManager.current
@@ -133,7 +116,6 @@ fun ConversationListScreen(
         topBar = {
             ConversationListHeader(
                 scrollProgress = headerScrollProgress,
-                actionsVisible = headerActionsVisible,
                 onOpenShareLinkPicker = onOpenShareLinkPicker,
                 onNewConversation = onNewConversation,
                 scrollOffsetDp = pinnedBand?.let { PinnedBandReveal.scrollOffsetDp(listState.firstVisibleItemIndex, with(density) { listState.firstVisibleItemScrollOffset.toDp().value }) },

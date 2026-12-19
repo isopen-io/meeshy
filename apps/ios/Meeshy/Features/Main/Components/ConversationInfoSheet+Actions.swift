@@ -102,7 +102,6 @@ extension ConversationInfoSheet {
 
     var blockUserButton: some View {
         Button {
-            HapticFeedback.medium()
             showBlockConfirm = true
         } label: {
             HStack(spacing: MeeshySpacing.sm) {
@@ -143,11 +142,9 @@ extension ConversationInfoSheet {
         Task { [weak blockService = BlockService.shared] in
             do {
                 try await blockService?.blockUser(userId: userId)
-                HapticFeedback.success()
                 FeedbackToastManager.shared.showSuccess(String(localized: "conversation.info.block.success", defaultValue: "Utilisateur bloqué", bundle: .main))
                 dismiss()
             } catch {
-                HapticFeedback.error()
                 FeedbackToastManager.shared.showError(String(localized: "conversation.info.block.error", defaultValue: "Erreur lors du blocage", bundle: .main))
                 Self.logger.error("Failed to block user: \(error.localizedDescription)")
             }

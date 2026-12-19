@@ -29,7 +29,6 @@ struct MessageCardModelThumb: View {
     var body: some View {
         let key = source.keyOf(model)
         Button {
-            HapticFeedback.light()
             action()
         } label: {
             VStack(spacing: MeeshySpacing.xs) {
@@ -82,7 +81,6 @@ struct MessageCardModelRow: View {
                     }
                 }
                 Button {
-                    HapticFeedback.light()
                     onCombinations()
                 } label: {
                     VStack(spacing: MeeshySpacing.xs) {

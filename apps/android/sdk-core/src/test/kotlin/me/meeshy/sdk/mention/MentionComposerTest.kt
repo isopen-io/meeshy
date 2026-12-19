@@ -15,6 +15,26 @@ class MentionComposerTest {
         candidate("bobby", "Bobby Tables"),
     )
 
+    // --- opening ---
+
+    @Test
+    fun `opening writes a bare at sign on an empty text or after a blank`() {
+        assertThat(MentionComposer.opening("")).isEqualTo("@")
+        assertThat(MentionComposer.opening("salut ")).isEqualTo("salut @")
+        assertThat(MentionComposer.opening("salut\n")).isEqualTo("salut\n@")
+    }
+
+    @Test
+    fun `opening separates the at sign from a word`() {
+        assertThat(MentionComposer.opening("salut")).isEqualTo("salut @")
+    }
+
+    @Test
+    fun `opening keeps a mention already in progress`() {
+        assertThat(MentionComposer.opening("salut @bo")).isEqualTo("salut @bo")
+        assertThat(MentionComposer.opening("@")).isEqualTo("@")
+    }
+
     // --- extractQuery ---
 
     @Test

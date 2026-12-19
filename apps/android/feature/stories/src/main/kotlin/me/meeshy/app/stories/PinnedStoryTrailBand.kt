@@ -37,7 +37,6 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.meeshy.feature.stories.R
-import me.meeshy.sdk.model.chrome.CollapsibleHeaderMetrics
 import me.meeshy.sdk.model.story.MyStoryAvatarAction
 import me.meeshy.sdk.model.story.PinnedBandReveal
 import me.meeshy.sdk.model.story.StoryTrayActionResolver
@@ -57,15 +56,16 @@ data class PinnedBandSelf(
 )
 
 /**
- * La bande compacte qui PREND LA PLACE DU TITRE de l'en-tête repliable — iOS `PinnedStoryTrailBand`. Anneaux de
+ * Le rail de stories RÉDUIT, dans SA rangée sous l'en-tête repliable — iOS `PinnedStoryTrailBand`. L'en-tête ne lui
+ * cède rien : le titre et ses boutons restent à l'écran, c'est le rail qui se réduit (#24573). Anneaux de
  * [PinnedBandReveal.RING_DP] sans libellé, mêmes données que le grand plateau ([StoriesViewModel]). Première cellule
  * = l'utilisateur : appui = son lecteur (ou, sans story vivante, « Mes stories » / le composeur selon
  * [StoryTrayActionResolver]), appui long = « Gérer mes stories ». PAS de « + » : la composition passe par le grand
  * plateau et par cet avatar.
  *
- * Au repos rien n'est composé (garde de performance) ; l'OPACITÉ appartient à l'en-tête, qui tient les deux moitiés
- * du fondu titre vers bande sur la même courbe ; ici la hauteur suit la révélation et les gestes ne passent qu'au-delà
- * de 0,6.
+ * Au repos rien n'est composé (garde de performance) ; l'OPACITÉ appartient à l'en-tête, qui fond la rangée sur la
+ * courbe de la révélation ; ici la hauteur suit cette même courbe et les gestes ne passent qu'au-delà de 0,6. La bande
+ * court d'un bord à l'autre de l'écran : plus rien ne la couvre, sa marge de fin est sa marge de début.
  */
 @Composable
 fun PinnedStoryTrailBand(
@@ -94,10 +94,7 @@ fun PinnedStoryTrailBand(
     ) {
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.md),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                start = MeeshySpacing.lg,
-                end = CollapsibleHeaderMetrics.ACCESSORY_TRAILING_CLEARANCE.dp,
-            ),
+            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = MeeshySpacing.lg),
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.height(PinnedBandReveal.BAND_HEIGHT_DP.dp),
         ) {
@@ -209,7 +206,7 @@ internal fun ringState(ring: StoryRing): StoryRingState = when (ring.style.empha
     StoryRingEmphasis.None -> StoryRingState.None
 }
 
-/** Tant que la bascule n'a pas passé 0,6, la bande se voit mais n'attrape aucun geste (iOS `allowsHitTesting`). */
+/** Tant que la révélation n'a pas passé 0,6, la bande se voit mais n'attrape aucun geste (iOS `allowsHitTesting`). */
 @Composable
 private fun TouchShield() {
     Box(

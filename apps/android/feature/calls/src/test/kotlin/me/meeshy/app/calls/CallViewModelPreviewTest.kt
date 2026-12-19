@@ -14,7 +14,9 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
+import me.meeshy.sdk.call.RingIceServers
 import me.meeshy.sdk.model.call.CallCue
+import me.meeshy.sdk.model.call.CallPreviewIce
 import me.meeshy.sdk.model.call.CallEvent
 import me.meeshy.sdk.model.call.CallInitiateAck
 import me.meeshy.sdk.model.call.CallInitiateResult
@@ -100,7 +102,10 @@ class CallViewModelPreviewTest {
         Dispatchers.resetMain()
     }
 
-    private fun vm(ringSilencer: CallRingSilencing = CallRingSilencing.Inert) = CallViewModel(
+    private fun vm(
+        ringSilencer: CallRingSilencing = CallRingSilencing.Inert,
+        ring: RingIceServers = RingIceServers(),
+    ) = CallViewModel(
         signalManager, coordinator, sessionRepository,
         object : CallSecondsTicker { override val seconds: Flow<Unit> = emptyFlow() },
         tones,
@@ -131,6 +136,7 @@ class CallViewModelPreviewTest {
         CallEndReconciler(signalManager),
         CallTeardownController(emptySet()),
         ringSilencer = ringSilencer,
+        ringIceServers = ring,
     )
 
     private fun offer() = CallSignalEnvelope("call-9", CallSignalPayload(type = "offer", sdp = "v=0", from = "caller", to = "me", negotiationId = 1))
@@ -154,6 +160,93 @@ class CallViewModelPreviewTest {
         assertThat(signaling.requests).containsExactly("call-9")
         assertThat(links.last.config.receiveOnly).isTrue()
         assertThat(vm.previewUi.value.offersSound).isTrue()
+    }
+
+    @Test
+    fun `les relais que la sonnerie a servis configurent l'apercu avant le decroche`() {
+        val ring = RingIceServers().apply { remember("call-9", turn) }
+        val vm = vm(ring = ring)
+        vm.start(incomingVideo)
+
+        signaling.signals.tryEmit(offer())
+
+        assertThat(links.last.config.iceServers).isEqualTo(turn)
+    }
+
+    @Test
+    fun `sans relais de sonnerie l'apercu part sur les STUN publics, comme avant`() {
+        val vm = vm()
+        vm.start(incomingVideo)
+
+        signaling.signals.tryEmit(offer())
+
+        assertThat(links.last.config.iceServers).isEqualTo(CallPreviewIce.DEFAULT_SERVERS)
+    }
+
+    @Test
+    fun `les relais d'une autre sonnerie ne servent pas cet appel`() {
+        val ring = RingIceServers().apply { remember("call-other", turn) }
+        val vm = vm(ring = ring)
+        vm.start(incomingVideo)
+
+        signaling.signals.tryEmit(offer())
+
+        assertThat(links.last.config.iceServers).isEqualTo(CallPreviewIce.DEFAULT_SERVERS)
+    }
+
+    @Test
+    fun `un ACK de join sans relais garde ceux de la sonnerie pour le lien reel et n'appelle pas le serveur`() {
+        val ring = RingIceServers().apply { remember("call-9", turn) }
+        val vm = vm(ring = ring)
+        vm.start(incomingVideo)
+
+        vm.accept()
+
+        verify(exactly = 1) {
+            coordinator.startIncoming(any(), "call-9", turn, any(), any(), any(), any(), any(), any(), any(), any())
+        }
+        verify(exactly = 0) { signalManager.emitRequestIceServers(any()) }
+    }
+
+    @Test
+    fun `un ACK de join sans relais et une sonnerie sans relais demandent des identifiants tout de suite`() {
+        val vm = vm()
+        vm.start(incomingVideo)
+
+        vm.accept()
+
+        verify(exactly = 1) { signalManager.emitRequestIceServers("call-9") }
+    }
+
+    @Test
+    fun `un ACK d'initiate sans serveurs demande des identifiants tout de suite`() {
+        coEvery { signalManager.emitInitiate(any(), any()) } returns
+            CallInitiateResult.Success(CallInitiateAck(callId = "call-1"))
+        vm().start(outgoingVideo)
+
+        verify(exactly = 1) { signalManager.emitRequestIceServers("call-1") }
+    }
+
+    @Test
+    fun `un ACK d'initiate qui sert des relais n'appelle pas le serveur`() {
+        vm().start(outgoingVideo)
+
+        verify(exactly = 0) { signalManager.emitRequestIceServers(any()) }
+    }
+
+    @Test
+    fun `les relais de l'ACK de join priment sur ceux de la sonnerie`() {
+        val fresh = listOf(SocketIceServer(urls = listOf("turn:fresh"), username = "u2", credential = "p2"))
+        coEvery { signalManager.emitJoinAwaitingAck(any()) } returns CallJoinResult.Success(fresh)
+        val ring = RingIceServers().apply { remember("call-9", turn) }
+        val vm = vm(ring = ring)
+        vm.start(incomingVideo)
+
+        vm.accept()
+
+        verify(exactly = 1) {
+            coordinator.startIncoming(any(), "call-9", fresh, any(), any(), any(), any(), any(), any(), any(), any())
+        }
     }
 
     @Test

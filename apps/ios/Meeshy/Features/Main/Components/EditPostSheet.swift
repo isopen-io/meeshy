@@ -424,7 +424,6 @@ struct EditPostSheet: View {
                     let type = verdict.format == .reel ? "REEL" : "POST"
                     let choisi = selectedType == type
                     Button {
-                        HapticFeedback.light()
                         selectedType = type
                     } label: {
                         Text(ComposerFormatCopy.label(verdict.format))
@@ -498,7 +497,6 @@ struct EditPostSheet: View {
                     showEditLocationPicker = true
                 }
                 Button {
-                    HapticFeedback.light()
                     // Retirer une position ajoutée pendant CETTE édition =
                     // simple retour à l'état d'origine (clé absente du PATCH).
                     locationEdit = originalLocation == nil ? nil : .remove
@@ -511,7 +509,6 @@ struct EditPostSheet: View {
                 .accessibilityLabel(String(localized: "feed.post.edit.location.remove", defaultValue: "Retirer la position", bundle: .main))
             } else {
                 Button {
-                    HapticFeedback.light()
                     showEditLocationPicker = true
                 } label: {
                     HStack(spacing: MeeshySpacing.xsPlus) {

@@ -473,7 +473,7 @@ extension ConversationView {
         } else if viewModel.writeRestriction(served: liveConversation?.viewerWriteRestriction) != nil {
             minorGlobalBanner
         } else {
-            themedComposer.modifier(EndToEndPeerWithoutDeviceBannerHost(conversationId: viewModel.conversationId, accentColor: accentColor, sealer: { viewModel.endToEndSealer }, reach: .shared)).modifier(LiveLocationShareBannerHost(conversationId: viewModel.conversationId, accentColor: accentColor, sharer: .shared)).modifier(LiveLocationPeersHost(sessions: viewModel.activeLiveLocations, me: viewModel.currentUserId, isEndToEnd: viewModel.endToEndSealer.requiresSeal, accentColor: accentColor))
+            themedComposer.modifier(EndToEndPeerWithoutDeviceBannerHost(conversationId: viewModel.conversationId, accentColor: accentColor, sealer: { viewModel.endToEndSealer }, reach: .shared)).modifier(EndToEndPeerSecurityBannerHost(conversationId: viewModel.conversationId, accentColor: accentColor, sealer: { viewModel.endToEndSealer })).modifier(LiveLocationShareBannerHost(conversationId: viewModel.conversationId, accentColor: accentColor, sharer: .shared)).modifier(LiveLocationPeersHost(sessions: viewModel.activeLiveLocations, me: viewModel.currentUserId, isEndToEnd: viewModel.endToEndSealer.requiresSeal, accentColor: accentColor))
         }
     }
 
@@ -531,7 +531,6 @@ extension ConversationView {
                     .foregroundStyle(Color.secondary)
             }
             Button {
-                HapticFeedback.medium()
                 Task {
                     await BlockActionCoordinator.shared.unblock(userId: userId)
                     await MainActor.run { HapticFeedback.success() }

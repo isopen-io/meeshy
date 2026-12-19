@@ -140,7 +140,7 @@ private fun ChatComposerDock(host: ChatHostContext) {
     val pollOffered by (polls?.offered ?: NO_POLL_OFFER).collectAsStateWithLifecycle()
     var composerLaunch by remember { mutableStateOf(actions.takeComposerLaunch()) }
     Column {
-        PeerSecurityKeyBannerHost(host.peerSecurityKey, accentColor)
+        PeerSecurityKeyBannerHost(host.peerSecurityKey, accentColor, onVerify = { host.sheets.securityVerification = true })
         EndToEndPeerWithoutDeviceBannerHost(host.peerWithoutDevice, accentColor)
         MentionSuggestionStrip(
             mention = state.mention,
@@ -178,10 +178,7 @@ private fun ChatComposerDock(host: ChatHostContext) {
             onSelectEphemeralDuration = actions.selectEphemeralDuration,
             onSelectEphemeralChoice = actions.selectEphemeralChoice,
             quickEmojis = ComposerToolbarLaw.quickEmojis(state.quickReactions),
-            onQuickEmoji = { emoji ->
-                actions.onDraftChange(emoji)
-                actions.send()
-            },
+            offersMentions = true,
             pendingSlot = if (pending.items.isEmpty() && host.pendingPlace == null) null else {
                 {
                     ComposerAttachmentTrayView(
@@ -196,9 +193,9 @@ private fun ChatComposerDock(host: ChatHostContext) {
                     )
                 }
             },
-            canMinimize = false,
             foldable = true,
             pendingAttachmentCount = pending.items.size,
+            pendingPreparing = pending.hasPreparing,
             clipboardContent = state.clipboardContent,
             languageCode = state.composerLanguageCode,
             accentColor = accentColor,

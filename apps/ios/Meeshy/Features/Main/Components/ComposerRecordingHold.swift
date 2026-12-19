@@ -26,17 +26,14 @@ extension EnvironmentValues {
 
 /// **Le micro se maintient** (#21961) : il ne porte aucun geste lui-même, il
 /// dit où il est. Le lecteur d'écran l'active comme un bouton et démarre une
-/// prise mains libres, que la plaque envoie, garde ou annule.
+/// prise mains libres, que la plaque envoie, garde ou annule. Il a le disque
+/// de verre de la caméra, sa voisine (#24651).
 struct ComposerMicHoldDoor: View {
     let tint: Color
     let onStart: () -> Void
 
     var body: some View {
-        Image(systemName: "mic.fill")
-            .font(.callout.weight(.medium))
-            .foregroundColor(tint)
-            .frame(width: ComposerBarMetrics.controlSide, height: ComposerBarMetrics.controlSide)
-            .contentShape(Rectangle())
+        ComposerFieldGlassDisc(symbol: "mic.fill", tint: tint)
             .background {
                 GeometryReader { proxy in
                     Color.clear.preference(key: ComposerMicHoldFrameKey.self,
@@ -53,7 +50,9 @@ struct ComposerMicHoldDoor: View {
 /// **La zone de maintien** : posée sur le conteneur de la rangée, jamais sur
 /// le micro. La plaque remplace la rangée dès que la prise démarre, et un
 /// geste posé sur une vue retirée s'arrête sans jamais rendre son relâcher.
-/// Elle joue la machine `RecordingGestureTrack` et relaie ses effets à la barre.
+/// Elle joue la machine `RecordingGestureTrack` et relaie ses effets à la barre ;
+/// pendant le maintien, `ComposerHoldCapsuleMorph` lit la même machine et pose
+/// la longue capsule sur la rangée (#24624).
 ///
 /// `ComposerRowDragRoute` décide qui prend le doigt : le micro seul.
 struct ComposerRecordingHoldArea: ViewModifier {
@@ -68,12 +67,15 @@ struct ComposerRecordingHoldArea: ViewModifier {
     @State private var track = RecordingGestureTrack()
     @State private var route = ComposerRowDragRoute()
     @State private var micFrame: CGRect?
+    /// L'étendue de la rangée à l'écran : son bord droit fixe le seuil d'annulation (#24624).
+    @State private var rowFrame: CGRect = .zero
     @GestureState private var isTouching = false
 
     func body(content: Content) -> some View {
         content
             .environment(\.composerRecordingHold, track)
             .onPreferenceChange(ComposerMicHoldFrameKey.self) { micFrame = $0 }
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { rowFrame = $0 }
             .simultaneousGesture(hold)
             .adaptiveOnChange(of: isTouching) { _, touching in
                 guard !touching else { return }
@@ -93,7 +95,7 @@ struct ComposerRecordingHoldArea: ViewModifier {
             .onChanged { value in
                 let startsOnMic = micFrame?.contains(value.startLocation) == true
                 guard route.change(startsOnMic: startsOnMic, isRecording: isRecording) == .hold else { return }
-                play(track.isFingerDown ? track.drag(value.translation) : track.press())
+                play(track.isFingerDown ? track.drag(value.translation) : track.press(at: value.startLocation.x, rowSpan: rowSpan))
             }
             .onEnded { _ in
                 guard route.end() == .hold else { return }
@@ -101,6 +103,11 @@ struct ComposerRecordingHoldArea: ViewModifier {
             }
     }
 
+    private var rowSpan: ClosedRange<CGFloat> {
+        rowFrame.minX...max(rowFrame.minX, rowFrame.maxX)
+    }
+
+    /// Une haptique, une seule, au franchissement du bord d'annulation : glisser vers lui ne vibre pas.
     private func play(_ effect: RecordingGestureEffect?) {
         switch effect {
         case .start: onStart()

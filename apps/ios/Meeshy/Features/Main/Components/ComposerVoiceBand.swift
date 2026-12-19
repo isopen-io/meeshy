@@ -50,6 +50,12 @@ nonisolated enum ComposerVoiceBandLaw {
         (levels, levels.reversed())
     }
 
+    /// Le miroir d'un seul tenant, d'un bord à l'autre : le compteur se pose PAR-DESSUS, il ne le coupe pas (#24717).
+    static func spanning(_ levels: [Double]) -> [Double] {
+        let wave = mirrored(levels)
+        return wave.leading + wave.trailing
+    }
+
     /// Sous la durée minimale, rien ne part et rien ne se joint (I11).
     static func outlasts(duration: TimeInterval) -> Bool {
         duration >= RecordingGestureTrack.minimumHold
@@ -69,12 +75,11 @@ nonisolated enum ComposerVoiceBandLaw {
     }
 }
 
-/// La bande d'une prise vocale : l'onde à gauche, le compteur au centre, son miroir à droite.
+/// La bande d'une prise vocale : le spectre d'un bord à l'autre, le compteur posé par-dessus au centre (#24717).
 struct ComposerVoiceBand: View {
     let duration: TimeInterval
     let limit: TimeInterval?
     let levels: [CGFloat]?
-    let tint: Color
     let textColor: Color
     let reduceMotion: Bool
     let onStop: () -> Void
@@ -85,45 +90,27 @@ struct ComposerVoiceBand: View {
         ComposerVoiceBandLaw.mark(fingerDown: hold.isFingerDown, phase: hold.phase)
     }
 
-    private var wave: (leading: [Double], trailing: [Double]) {
-        ComposerVoiceBandLaw.mirrored(ComposerVoiceBandLaw.levels(levels?.map { Double($0) }, reduceMotion: reduceMotion))
-    }
-
+    /// Pendant le maintien, la plaque couvre la bande et porte son propre spectre ; mains libres, la bande et son ■.
     var body: some View {
-        let wave = wave
-        HStack(spacing: MeeshySpacing.sm) {
-            waveHalf(wave.leading)
-            counter
-            waveHalf(wave.trailing)
+        ZStack {
+            ComposerVoiceSpectrum(levels: levels, reduceMotion: reduceMotion)
+            ComposerVoiceCounter(duration: duration, limit: limit, textColor: textColor) { markView }
         }
         .frame(height: ComposerVoiceBandLaw.height)
         .padding(.horizontal, MeeshySpacing.md)
         .padding(.top, MeeshySpacing.xs)
-        .opacity(1 - Double(hold.cancelProgress) * 0.5)
         .meeshyMotion(.rise, value: mark)
         .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .bottom)))
     }
 
-    private func waveHalf(_ values: [Double]) -> some View {
-        ComposerRecordingWaveShape(levels: ComposerWaveLevels(values))
-            .fill(tint.opacity(0.85))
-            .animation(reduceMotion ? nil : .spring(response: 0.08, dampingFraction: 0.6), value: values)
-            .frame(maxWidth: .infinity)
-            .accessibilityHidden(true)
-    }
-
     @ViewBuilder
-    private var counter: some View {
-        HStack(spacing: MeeshySpacing.xs) {
-            switch mark {
-            case .dot:
-                Circle().fill(MeeshyColors.error).frame(width: 10, height: 10).accessibilityHidden(true)
-            case .stop:
-                stopButton
-            }
-            ComposerRecordingTimer(duration: duration, limit: limit, isRecording: true, timerColor: textColor)
+    private var markView: some View {
+        switch mark {
+        case .dot:
+            ComposerRecordingDot()
+        case .stop:
+            stopButton
         }
-        .fixedSize()
     }
 
     private var stopButton: some View {
@@ -143,6 +130,48 @@ struct ComposerVoiceBand: View {
         .accessibilityLabel(String(localized: "composer.recording.stop", defaultValue: "Arrêter et joindre le vocal", bundle: .main))
         .accessibilityHint(String(localized: "composer.recording.stopAndAttach.hint",
                                   defaultValue: "Place le message vocal dans les pièces jointes pour l'éditer avant l'envoi", bundle: .main))
+    }
+}
+
+/// Le spectre d'une prise, d'un seul tenant : le plus récent au centre, sous le compteur, le plus ancien aux deux
+/// bords ; peint du grave à l'aigu comme le talkie (#24717).
+struct ComposerVoiceSpectrum: View {
+    let levels: [CGFloat]?
+    let reduceMotion: Bool
+
+    var body: some View {
+        let values = ComposerVoiceBandLaw.spanning(ComposerVoiceBandLaw.levels(levels?.map { Double($0) }, reduceMotion: reduceMotion))
+        ComposerRecordingWaveShape(levels: ComposerWaveLevels(values))
+            .fill(LinearGradient(gradient: VoiceSpectrumPalette.gradient, startPoint: .leading, endPoint: .trailing))
+            .animation(reduceMotion ? nil : .spring(response: 0.08, dampingFraction: 0.6), value: values)
+            .frame(maxWidth: .infinity)
+            .accessibilityHidden(true)
+    }
+}
+
+/// « ● 0:04 » posé PAR-DESSUS le spectre, sur une pastille de verre qui le garde lisible (#24717).
+struct ComposerVoiceCounter<Mark: View>: View {
+    let duration: TimeInterval
+    let limit: TimeInterval?
+    let textColor: Color
+    @ViewBuilder let mark: () -> Mark
+
+    var body: some View {
+        HStack(spacing: MeeshySpacing.xs) {
+            mark()
+            ComposerRecordingTimer(duration: duration, limit: limit, isRecording: true, timerColor: textColor)
+        }
+        .padding(.horizontal, MeeshySpacing.sm)
+        .frame(minHeight: 28)
+        .meeshyGlass(in: Capsule())
+        .fixedSize()
+    }
+}
+
+/// Le point rouge du maintien : relâcher envoie (I1).
+struct ComposerRecordingDot: View {
+    var body: some View {
+        Circle().fill(MeeshyColors.error).frame(width: 10, height: 10).accessibilityHidden(true)
     }
 }
 

@@ -38,6 +38,7 @@ struct SyncEngineState: Sendable {
     var apiMessagePersistor: APIMessagePersistor?
     var realtimeMessagePersistor: RealtimeMessagePersistor?
     var messageTranslationsReader: MessageTranslationsReader?
+    var conversationSeals: ServedSignalAdmission.ConversationSeals?
     var lastDeltaSyncAt: Date = .distantPast
     var reconnectCatchUpPending = false
 

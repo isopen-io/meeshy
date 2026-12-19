@@ -70,8 +70,15 @@ final class MessageOverlayMaturityTests: XCTestCase {
         )
     }
 
-    private func make(_ message: Message, _ authority: ConversationMenuAuthority) -> MessageMenuContext {
-        MessageMenuContext.make(message: message, facts: MessageMenuFacts(), authority: authority, now: now)
+    private func make(
+        _ message: Message,
+        _ authority: ConversationMenuAuthority,
+        deviceTranslation: DeviceTranslationCapability = .unavailable
+    ) -> MessageMenuContext {
+        MessageMenuContext.make(
+            message: message, facts: MessageMenuFacts(deviceTranslation: deviceTranslation),
+            authority: authority, now: now
+        )
     }
 
     // MARK: - 1. Réagir
@@ -187,7 +194,7 @@ final class MessageOverlayMaturityTests: XCTestCase {
     // MARK: - 4. Traduire sur l'appareil
 
     func test_resolver_e2ee_offersTranslateOnDevice() {
-        let e2ee = make(message(mine: false), authority(encryptionMode: "e2ee"))
+        let e2ee = make(message(mine: false), authority(encryptionMode: "e2ee"), deviceTranslation: .available)
         XCTAssertTrue(e2ee.translatesOnDevice)
         XCTAssertFalse(e2ee.canTranslate, "le serveur ne lit pas le clair")
         XCTAssertTrue(MessageActionResolver.primaryActions(e2ee).contains(.translate))

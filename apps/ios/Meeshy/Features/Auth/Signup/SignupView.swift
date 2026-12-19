@@ -178,7 +178,6 @@ struct SignupView: View {
     private var closeBar: some View {
         HStack {
             Button {
-                HapticFeedback.light()
                 dismiss()
             } label: {
                 Image(systemName: "xmark")
@@ -265,7 +264,6 @@ struct SignupView: View {
     /// partira. La toucher déplie le nom affiché, le pseudo et le mot de passe.
     private var identityChip: some View {
         Button {
-            HapticFeedback.light()
             withAnimation(phaseAnimation) { isIdentityEditorOpen.toggle() }
         } label: {
             HStack(spacing: MeeshySpacing.xs) {
@@ -307,7 +305,6 @@ struct SignupView: View {
     /// la langue. VoiceOver lit la phrase entière et l'état sélectionné.
     private var languageChip: some View {
         Button {
-            HapticFeedback.light()
             isShowingLanguageSheet = true
         } label: {
             HStack(spacing: MeeshySpacing.xs) {
@@ -468,7 +465,6 @@ struct SignupView: View {
 
     private var switchToLoginRow: some View {
         Button {
-            HapticFeedback.light()
             onSwitchToLogin?(viewModel.loginEmail)
         } label: {
             Text(String(localized: "auth.signup.haveAccount", defaultValue: "J’ai déjà un compte", bundle: .main))

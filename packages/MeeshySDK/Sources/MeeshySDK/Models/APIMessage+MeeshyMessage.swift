@@ -28,6 +28,7 @@ extension APIMessage {
         let senderColor = senderDisplayName.map { DynamicColorGenerator.colorForName($0) }
         let thumbnailColor = senderColor ?? DynamicColorGenerator.colorForName("?")
 
+        let sealed = ServedSignalAdmission.sealsRow(self)
         let uiAttachments: [MeeshyMessageAttachment] = (attachments ?? []).map { apiAtt in
             let embeddedTranscription: MeeshyMessageAttachment.EmbeddedTranscription? = apiAtt.transcription.map { t in
                 MeeshyMessageAttachment.EmbeddedTranscription(
@@ -92,8 +93,8 @@ extension APIMessage {
                 // manquaient ici et dans la projection du cache, si bien que la
                 // seule surface qui les affiche (la tuile de la bulle) ne voyait
                 // jamais que ce que l'appareil venait d'écrire lui-même.
-                reactionSummary: apiAtt.reactionSummary,
-                currentUserReactions: apiAtt.currentUserReactions,
+                reactionSummary: sealed ? nil : apiAtt.reactionSummary,
+                currentUserReactions: sealed ? nil : apiAtt.currentUserReactions,
                 deliveredToAllAt: apiAtt.deliveredToAllAt, viewedByAllAt: apiAtt.viewedByAllAt,
                 downloadedByAllAt: apiAtt.downloadedByAllAt, listenedByAllAt: apiAtt.listenedByAllAt,
                 watchedByAllAt: apiAtt.watchedByAllAt, viewedCount: apiAtt.viewedCount,
@@ -230,15 +231,14 @@ extension APIMessage {
             conversationId: conversationId, senderId: senderId,
             content: content ?? "",
             originalLanguage: originalLanguage ?? "fr", messageType: msgType, messageSource: msgSource,
-            isEdited: isEdited ?? false, editedById: editedById, deletedAt: deletedAt, replyToId: replyToId,
-            storyReplyToId: storyReplyToId,
+            isEdited: isEdited ?? false, editedById: editedById, deletedAt: deletedAt, replyToId: replyToId, storyReplyToId: storyReplyToId,
             forwardedFromId: forwardedFromId, forwardedFromConversationId: forwardedFromConversationId,
             expiresAt: expiresAt, effects: effects,
-            pinnedAt: pinnedAt.flatMap(WireDate.date(from:)),
-            pinnedBy: pinnedBy,
+            pinnedAt: sealed ? nil : pinnedAt.flatMap(WireDate.date(from:)),
+            pinnedBy: sealed ? nil : pinnedBy,
             isEncrypted: isEncrypted ?? false, encryptionMode: encryptionMode,
             createdAt: createdAt, updatedAt: updatedAt ?? createdAt,
-            attachments: uiAttachments, reactions: uiReactions, replyTo: uiReplyTo,
+            attachments: uiAttachments, reactions: sealed ? [] : uiReactions, replyTo: uiReplyTo,
             forwardedFrom: uiForwardRef,
             senderName: effectiveSenderName, senderUsername: effectiveSenderUsername, senderColor: senderColor,
             senderAvatarURL: sender?.resolvedAvatar, senderUserId: sender?.resolvedUserId,

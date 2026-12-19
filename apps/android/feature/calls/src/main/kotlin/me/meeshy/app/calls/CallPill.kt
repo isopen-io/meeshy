@@ -331,6 +331,7 @@ private fun RowScope.CallPillSharingIdentity(caption: String) {
 internal fun pillStatusLine(state: CallUiState): String = when (state.status) {
     CallStatus.CONNECTED -> state.durationLabel ?: stringResource(R.string.call_status_connected)
     CallStatus.OUTGOING_RINGING -> stringResource(R.string.call_status_ringing)
+    CallStatus.INCOMING -> stringResource(if (state.isVideoCall) R.string.call_incoming_video else R.string.call_incoming_audio)
     CallStatus.CONNECTING -> stringResource(R.string.call_status_connecting)
     CallStatus.RECONNECTING -> stringResource(R.string.call_status_reconnecting, state.reconnectAttempt)
     else -> stringResource(R.string.call_status_connected)
@@ -340,6 +341,6 @@ internal fun pillStatusLine(state: CallUiState): String = when (state.status) {
 internal fun pillStatusColor(status: CallStatus): Color = when (status) {
     CallStatus.CONNECTED -> MeeshyTheme.tokens.success
     CallStatus.RECONNECTING -> MeeshyTheme.tokens.error
-    CallStatus.OUTGOING_RINGING, CallStatus.CONNECTING -> MeeshyTheme.tokens.warning
+    CallStatus.OUTGOING_RINGING, CallStatus.INCOMING, CallStatus.CONNECTING -> MeeshyTheme.tokens.warning
     else -> MeeshyTheme.tokens.textSecondary
 }

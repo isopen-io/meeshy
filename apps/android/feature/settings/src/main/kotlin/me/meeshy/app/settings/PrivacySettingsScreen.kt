@@ -61,7 +61,8 @@ import me.meeshy.ui.theme.MeeshyTheme
  * Privacy & visibility settings screen — port of iOS `PrivacySettingsView`. Tinted cards, one per
  * [PrivacyCategory], each row a coloured icon tile with an optional "(i)" explanation; the toggles
  * without any effect yet are not drawn. The Location section
- * is a composable slot inserted between Contacts and Media; Encryption closes the page, actionable.
+ * is a composable slot inserted between Contacts and Media; Calls follows the data, as on iOS, and Encryption closes
+ * the page, actionable.
  * Pure projection of [PrivacySettingsViewModel]; the rules live in `PrivacyCatalog`.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -72,6 +73,9 @@ fun PrivacySettingsScreen(
     viewModel: PrivacySettingsViewModel = hiltViewModel(),
     locationSection: @Composable (PrivacyUiState) -> Unit = { state ->
         PrivacyLocationSection(state, viewModel)
+    },
+    callAddressSection: @Composable (PrivacyUiState) -> Unit = { state ->
+        PrivacyCallAddressSection(state.hidesCallAddress, viewModel::setHidesCallAddress)
     },
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -94,6 +98,7 @@ fun PrivacySettingsScreen(
                     PrivacyCategoryCard(category, state, viewModel)
                     if (category == PrivacyCategory.CONTACTS_GROUPS) locationSection(state)
                 }
+                callAddressSection(state)
                 PrivacyEncryptionSection(onOpenEncryptedDevices)
                 Spacer(Modifier.height(MeeshySpacing.xl))
             }

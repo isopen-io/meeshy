@@ -84,7 +84,6 @@ struct ComposerAudienceSheet: View {
     private func audienceRow(_ candidate: PostVisibility) -> some View {
         Button {
             selection = candidate
-            HapticFeedback.light()
             // Un mode qui exige une liste ouvre son sélecteur DANS le même
             // geste : le choisir sans personne dedans laisse une audience que
             // `ComposerDocumentPublishGate` refuse, sans dire pourquoi.
@@ -207,7 +206,6 @@ struct ComposerAudienceSheet: View {
             FlowingChips(items: hashtags) { tag in
                 Button {
                     onRemoveHashtag(tag)
-                    HapticFeedback.light()
                 } label: {
                     HStack(spacing: MeeshySpacing.xsPlus) {
                         Text("#\(tag)")
