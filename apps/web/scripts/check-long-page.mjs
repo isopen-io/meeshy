@@ -109,6 +109,7 @@ for (const scheme of SCHEMES) {
         constate(await page.evaluate(() => document.querySelector('.inst-toc')?.open === true), `${tag} : le sommaire ne s'ouvre pas au toucher`);
       }
       const targets = await page.evaluate(() => [...document.querySelectorAll('.inst-toc a')].map((a) => a.getBoundingClientRect().height));
+      /* repos : document long prérendu, sans couche animée — rien à attendre (#24609). */
       constate(targets.length > 0 && Math.min(...targets) >= 44, `${tag} : une entrée du sommaire mesure ${Math.min(...targets)} px`);
 
       const last = page.locator('.inst-toc a').last();

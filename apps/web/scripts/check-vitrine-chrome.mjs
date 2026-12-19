@@ -85,6 +85,8 @@ for (const scheme of SCHEMES) {
       }
       constate(row.spread <= 4, `${tag} : la barre passe sur plusieurs rangées (écart de ${Math.round(row.spread)} px entre centres)`);
       constate(row.nav === 'none' && row.language === 'none' && row.download === 'none', `${tag} : la navigation, la langue ou « Télécharger » restent dans la barre (${row.nav}, ${row.language}, ${row.download})`);
+      /* repos : ces pages sont les documents PRÉRENDUS de `dist/`, ouverts SANS script de page
+         (§ 2 ci-dessus) — aucune couche n'y entre, donc aucune mise au repos (#24609). */
       constate(row.button !== null && row.button.width >= 44 && row.button.height >= 44, `${tag} : le bouton du menu mesure moins de 44 × 44 px`);
       constate(row.overflow <= 0, `${tag} : le document défile de côté de ${row.overflow} px`);
 

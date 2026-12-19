@@ -36,6 +36,7 @@ import { join } from 'node:path';
 
 import { launchChromium } from './lib/browser.mjs';
 import { startDistServer } from './lib/gate-server.mjs';
+import { auRepos } from './lib/reach-at-rest.mjs';
 
 const DIST = new URL('../dist/', import.meta.url).pathname;
 /* Le serveur vit dans `lib/` depuis #6988 : celui qui était écrit ici
@@ -151,9 +152,15 @@ const axHint = async (cdp, name) => {
 };
 
 /** Le disque au repos : ni enfoncement `:active`, ni échelle de déplacement en cours. */
+/* LE DÉLAI RESTE, ET `auRepos` S'AJOUTE (#24609). Remplacer la pause de 260 ms par la seule
+   mise au repos a rendu ce gate ROUGE : `[data-feed-card]` n'apparaissait plus de tout le
+   budget (mesuré, 30 s), alors que la version de `dev` rend 220 invariants verts. Ce délai
+   n'avait donc pas pour seul office de laisser l'animation finir — il laissait aussi la vue
+   arriver. Un délai ne se retire que lorsqu'on sait ce qu'il attend ; sinon on ajoute. */
 const settled = async (page) => {
   await page.waitForSelector(DISC);
   await pause(page, 260);
+  await auRepos(page);
   return face(page);
 };
 
