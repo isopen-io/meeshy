@@ -39,7 +39,7 @@ async function silencedByBlock() {
   await stopBringsOnBlock(deps, { blockerId: AUTRE, blockedId: MOI, scope: 'user' });
   w.emits.length = 0;
   w.pushes.length = 0;
-  return { ...w, deps };
+  return { ...w, deps, base: w.deps };
 }
 
 const withoutId = (outcome: Awaited<ReturnType<typeof sendBring>>, bringId: string) =>
@@ -85,11 +85,75 @@ describe('#24869 — un second envoi ne révèle pas le Bring arrêté en silenc
     expect((await bringAvailability(later, MOI, AUTRE)).available).toBe(false);
   });
 
-  it('l’annulation de l’expéditeur clôt le silence, comme elle clôt un Bring ordinaire : rien ne reste', async () => {
+  it('annuler puis renvoyer dans la fenêtre rend 201 et un NOUVEAU Bring, comme à l’ordinaire — qui ne sonne nulle part', async () => {
+    const ordinary = await ringing();
+    await stopBring(ordinary.deps, MOI, ordinary.bringId);
+    const silenced = await silencedByBlock();
+    await stopBring(silenced.deps, MOI, silenced.bringId);
+    silenced.emits.length = 0;
+
+    const again = await sendBring(ordinary.deps, MOI, AUTRE);
+    const silentAgain = await sendBring(silenced.deps, MOI, AUTRE);
+
+    expect(silentAgain).toMatchObject({ ok: true, status: 201 });
+    expect(silentAgain.ok && silentAgain.data.bringId).not.toBe(silenced.bringId);
+    expect(withoutId(silentAgain, '')).toEqual({ ...withoutId(again, ''), data: { ...(again.ok ? again.data : {}), bringId: silentAgain.ok ? silentAgain.data.bringId : '' } });
+    expect(silenced.emits).toEqual([]);
+    expect(silenced.pushes).toEqual([]);
+  });
+
+  it('ce Bring fantôme s’annule comme un vrai : 200 et le même arrêt sur les appareils de l’expéditeur, puis 404', async () => {
     const w = await silencedByBlock();
     await stopBring(w.deps, MOI, w.bringId);
+    const phantom = await sendBring(w.deps, MOI, AUTRE);
+    const phantomId = phantom.ok ? phantom.data.bringId : '';
+    w.emits.length = 0;
 
-    expect([...w.cache.store.keys()].filter((k) => k.startsWith('bring:silence:'))).toEqual([]);
+    expect((await stopBring(w.deps, MOI, phantomId)).status).toBe(200);
+    expect(w.emits).toEqual([`user:${MOI}:bring:stopped`]);
+    expect((await stopBring(w.deps, MOI, phantomId)).status).toBe(404);
+  });
+
+  it('le fantôme consomme le quota comme un vrai envoi, et le refuse au même seuil', async () => {
+    const w = await silencedByBlock();
+    await stopBring(w.deps, MOI, w.bringId);
+    const released: string[] = [];
+    const deps = { ...w.deps, quota: { consume: async () => ({ remaining: 0, exceeded: true }), release: async (_p: number, key: string) => { released.push(key); } } };
+
+    expect(await sendBring(deps, MOI, AUTRE)).toMatchObject({ ok: false, status: 429 });
+    expect(released).toHaveLength(1);
+  });
+
+  it('l’expéditeur tenu dans le silence qui BLOQUE à son tour voit l’arrêt ordinaire, puis 403 — plus jamais le même Bring', async () => {
+    const ordinary = await ringing();
+    const both = { ...ordinary.deps, prisma: { ...ordinary.deps.prisma, user: { ...(ordinary.deps.prisma.user as object), findFirst: async () => ({ id: MOI }) } } as never };
+    await stopBringsOnBlock(both, { blockerId: MOI, blockedId: AUTRE, scope: 'user' });
+    const silenced = await silencedByBlock();
+
+    await stopBringsOnBlock(silenced.deps, { blockerId: MOI, blockedId: AUTRE, scope: 'user' });
+
+    const toMe = (emits: string[]) => emits.filter((e) => e.startsWith(`user:${MOI}:`));
+    expect(toMe(silenced.emits)).toEqual(toMe(ordinary.emits));
+    expect(toMe(silenced.emits)).toEqual([`user:${MOI}:bring:stopped`]);
+    expect(await sendBring(silenced.deps, MOI, AUTRE)).toMatchObject({ ok: false, status: 403 });
+    expect([...silenced.cache.store.keys()].filter((k) => k.startsWith('bring:silence:'))).toEqual([]);
+  });
+
+  it('un destinataire qui DÉBLOQUE dans la fenêtre reçoit le Bring suivant : une alarme ne s’avale pas en silence', async () => {
+    const w = await silencedByBlock();
+
+    const sent = await sendBring(w.base, MOI, AUTRE);
+
+    expect(sent).toMatchObject({ ok: true, status: 201 });
+    expect(w.emits).toEqual([`user:${AUTRE}:bring:ring`]);
+  });
+
+  it('l’annulation relit la marque sur Redis : une lecture locale aveugle ne la laisse pas servir un Bring annulé', async () => {
+    const w = await silencedByBlock();
+    const blind = { ...w.deps, cache: { ...w.deps.cache, get: async (k: string) => (k.startsWith('bring:silence:pair:') ? null : w.cache.get(k)) } };
+    await stopBring(blind, MOI, w.bringId);
+
+    expect(JSON.parse(w.cache.store.get(`bring:silence:pair:${MOI}:${AUTRE}`) ?? '{}')).toMatchObject({ cancelled: true });
   });
 
   it('un Bring qui n’avait pas sonné ne laisse aucun « même Bring » à servir : l’expéditeur ne l’a jamais reçu', async () => {
