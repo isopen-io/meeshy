@@ -107,7 +107,6 @@ struct BubbleFooter: View, Equatable {
                     circleUserId: sender.userId,
                     enablePulse: false,
                     onTap: actions.onSenderTap,
-                    onViewProfile: actions.onSenderTap,
                     onViewStory: actions.onViewStory,
                     onMoodTap: senderMoodTap,
                     contextMenuItems: avatarMenu(sender: sender)
@@ -319,22 +318,14 @@ struct BubbleFooter: View, Equatable {
         }
     }
 
+    /// Le menu de la personne, le même dans tous les modes du fil (#24679) : la
+    /// photo, la story, le profil. La story est l'entrée que l'avatar pose lui-même.
     private func avatarMenu(sender: SenderIdentity) -> [AvatarContextMenuItem]? {
-        var items: [AvatarContextMenuItem] = []
-        if let onViewStory = actions.onViewStory, sender.storyRing != .none {
-            items.append(AvatarContextMenuItem(
-                label: String(localized: "bubble.avatar.viewStory", defaultValue: "Voir la story", bundle: .main),
-                icon: "play.circle.fill",
-                action: onViewStory
-            ))
-        }
-        if let onSenderTap = actions.onSenderTap {
-            items.append(AvatarContextMenuItem(
-                label: String(localized: "bubble.avatar.viewProfile", defaultValue: "Voir le profil", bundle: .main),
-                icon: "person.circle",
-                action: onSenderTap
-            ))
-        }
+        let items = PersonAvatarMenu.items(
+            viewPhoto: PersonAvatarMenu.photoOpener(url: sender.avatarURL, name: sender.name, accentHex: sender.accentColor),
+            viewStory: sender.storyRing == .none ? nil : actions.onViewStory,
+            viewProfile: actions.onSenderTap
+        )
         return items.isEmpty ? nil : items
     }
 
