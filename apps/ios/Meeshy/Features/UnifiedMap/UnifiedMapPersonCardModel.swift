@@ -18,10 +18,11 @@ nonisolated enum UnifiedMapCardButton: Hashable, Sendable {
     case action(UnifiedMapPersonAction)
 }
 
-/// Ce que la ligne d'âge porte APRÈS la date du relevé (#24114) : le temps restant du partage, puis le déplacement et
-/// l'écoute. Chacun n'existe que servi.
+/// Ce que la ligne d'âge porte APRÈS la date du relevé (#24114) : le temps restant du partage, l'heure d'arrivée
+/// (#24806), puis le déplacement et l'écoute. Chacun n'existe que servi.
 nonisolated enum UnifiedMapCardLineSignal: Equatable, Sendable {
     case remaining(SharedLocationWindow)
+    case arrival(SharedLocationShownArrival)
     case motion(SharedLocationMotion)
     case listening(AvatarListening)
 }
@@ -63,6 +64,7 @@ struct UnifiedMapPersonCardModel: Identifiable, Equatable {
     let overflow: [UnifiedMapCardOverflow]
     let hasAskedExtend: Bool
     private let motion: SharedLocationMotion?
+    private let arrival: SharedLocationArrival?
     private let battery: BatteryReaderState?
 
     static func make(pin: SharedLocationPin, place: String?, me: UnifiedMapPoint?, isOffline: Bool,
@@ -80,6 +82,7 @@ struct UnifiedMapPersonCardModel: Identifiable, Equatable {
             overflow: overflow(circle: pin.circle, isOffline: isOffline, served: served),
             hasAskedExtend: served.hasAskedExtend,
             motion: pin.motion,
+            arrival: pin.arrival,
             battery: opens(.deviceBattery, for: pin.circle) ? served.battery : nil)
     }
 
@@ -120,6 +123,7 @@ struct UnifiedMapPersonCardModel: Identifiable, Equatable {
 
     func lineSignals(now: Date) -> [UnifiedMapCardLineSignal] {
         [remaining(now: now).map(UnifiedMapCardLineSignal.remaining),
+         shownArrival(now: now).map(UnifiedMapCardLineSignal.arrival),
          shownMotion(now: now).map(UnifiedMapCardLineSignal.motion),
          listening.map(UnifiedMapCardLineSignal.listening)].compactMap { $0 }
     }
@@ -130,6 +134,11 @@ struct UnifiedMapPersonCardModel: Identifiable, Equatable {
     /// Le déplacement à montrer maintenant : servi, frais (cinq minutes) et dessiné (immobile ne se dit pas).
     func shownMotion(now: Date) -> SharedLocationMotion? {
         LocationMotionGlyph.drawn(SharedLocationMotion.shown(motion, updatedAt: updatedAt, now: now))
+    }
+
+    /// L'heure d'arrivée à montrer maintenant : servie, et portée par une position de moins de cinq minutes.
+    func shownArrival(now: Date) -> SharedLocationShownArrival? {
+        arrival?.shown(updatedAt: updatedAt, now: now)
     }
 
     /// Le relevé de batterie à montrer maintenant : jamais au-delà de la durée de vie du contrat.

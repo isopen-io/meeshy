@@ -13,10 +13,11 @@ final class UnifiedMapPersonCardModelTests: XCTestCase {
     private let me = UnifiedMapPoint(latitude: 48.85, longitude: 2.35)
 
     private func pin(_ id: String = "awa", circle: RelationLevel?, precision: SharedLocationPrecision = .exact,
-                     latitude: Double = 48.86, motion: SharedLocationMotion? = nil) -> SharedLocationPin {
+                     latitude: Double = 48.86, motion: SharedLocationMotion? = nil,
+                     arrival: SharedLocationArrival? = nil) -> SharedLocationPin {
         SharedLocationPin(id: id, latitude: latitude, longitude: 2.35, radiusMeters: 25, precision: precision,
                           name: "Nom \(id)", initials: "N", presence: nil, deadline: t0.addingTimeInterval(3600),
-                          circle: circle, updatedAt: t0, motion: motion)
+                          circle: circle, updatedAt: t0, motion: motion, arrival: arrival)
     }
 
     private func battery(_ level: Int = 34, measuredAt: Date? = nil) -> BatteryReaderState {
@@ -201,6 +202,51 @@ final class UnifiedMapPersonCardModelTests: XCTestCase {
         let model = card(pin(circle: .friend, motion: .stationary))
 
         XCTAssertNil(model.shownMotion(now: t0))
+    }
+
+    // MARK: - L'heure d'arrivée (#24806, iso web #24711)
+
+    private func arrival(inSeconds seconds: TimeInterval, meters: Int = 2400) throws -> SharedLocationArrival {
+        try XCTUnwrap(SharedLocationArrival(arrivesAt: t0.addingTimeInterval(seconds), remainingMeters: meters))
+    }
+
+    func test_lineSignals_servedArrival_followsTheRemainingTime() throws {
+        let model = card(pin(circle: .close, motion: .automotive, arrival: try arrival(inSeconds: 12 * 60)))
+        let window = try XCTUnwrap(model.remaining(now: t0))
+
+        XCTAssertEqual(model.lineSignals(now: t0),
+                       [.remaining(window), .arrival(SharedLocationShownArrival(minutes: 12, meters: 2400)), .motion(.automotive)])
+    }
+
+    func test_shownArrival_fixOlderThanFiveMinutes_saysNothing() throws {
+        let model = card(pin(circle: .close, arrival: try arrival(inSeconds: 30 * 60)))
+
+        XCTAssertNil(model.shownArrival(now: t0.addingTimeInterval(SharedLocationArrival.freshFor)),
+                     "une position de cinq minutes ne confirme plus l'heure qu'elle porte")
+    }
+
+    func test_shownArrival_pastArrival_saysArrivingNeverANegativeTime() throws {
+        let model = card(pin(circle: .close, arrival: try arrival(inSeconds: -90, meters: 30)))
+
+        XCTAssertEqual(model.shownArrival(now: t0), SharedLocationShownArrival(minutes: 0, meters: 30))
+    }
+
+    func test_spoken_servedArrival_readsTheWholeSentence() throws {
+        let french = Locale(identifier: "fr_FR")
+        let model = card(pin(circle: .close, arrival: try arrival(inSeconds: 12 * 60)))
+        let sentence = LocationMapCopy.arrival(SharedLocationShownArrival(minutes: 12, meters: 2400), locale: french)
+
+        XCTAssertTrue(UnifiedMapPeopleCopy.spoken(model, now: t0, locale: french).contains(sentence))
+        XCTAssertTrue(sentence.contains(LocationMapCopy.minutesShort(12)))
+    }
+
+    func test_pinLabel_servedArrival_isSpokenOnThePin() throws {
+        let french = Locale(identifier: "fr_FR")
+        let served = pin(circle: .close, arrival: try arrival(inSeconds: 12 * 60))
+        let sentence = LocationMapCopy.arrival(SharedLocationShownArrival(minutes: 12, meters: 2400), locale: french)
+
+        XCTAssertTrue(LocationMapPinsLayer.label(of: served, now: t0, locale: french).hasSuffix(sentence))
+        XCTAssertFalse(LocationMapPinsLayer.label(of: pin(circle: .close), now: t0, locale: french).contains(sentence))
     }
 
     // MARK: - Les actions

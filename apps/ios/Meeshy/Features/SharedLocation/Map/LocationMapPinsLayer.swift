@@ -252,11 +252,13 @@ struct LocationMapPinsLayer: View {
         dressed ? .topTrailing : .bottomLeading
     }
 
-    /// Le nom et la précision, puis ce que fait la personne quand son mouvement est frais et dessiné (#19887).
-    static func label(of pin: SharedLocationPin, now: Date = Date()) -> String {
-        let base = LocationMapCopy.pinLabel(name: pin.name, precision: pin.precision)
-        guard let motion = LocationMotionGlyph.drawn(pin.shownMotion(now: now)) else { return base }
-        return "\(base), \(LocationMotionGlyph.label(for: motion))"
+    /// Le nom et la précision, puis ce que fait la personne quand son mouvement est frais et dessiné (#19887), puis
+    /// dans combien de temps elle arrive (#24806).
+    static func label(of pin: SharedLocationPin, now: Date = Date(), locale: Locale = .current) -> String {
+        let motion = LocationMotionGlyph.drawn(pin.shownMotion(now: now)).map(LocationMotionGlyph.label(for:))
+        let arrival = pin.shownArrival(now: now).map { LocationMapCopy.arrival($0, locale: locale) }
+        return ([LocationMapCopy.pinLabel(name: pin.name, precision: pin.precision)] + [motion, arrival].compactMap { $0 })
+            .joined(separator: ", ")
     }
 
     /// Le flou à l'échelle de la carte : sous 32 points, l'épingle porte une pointe au lieu d'un disque.

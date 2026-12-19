@@ -40,10 +40,13 @@ public struct SharedLocationChanged: Decodable, Sendable, Equatable {
     /// `motion` (#19887), ADDITIF : servi au seul lecteur à la précision exacte. Absent, inconnu ou illisible : `nil`,
     /// et la position se lit quand même.
     public let motion: SharedLocationMotion?
+    /// `arrival` (#24706, lu sur iOS par #24806), ADDITIF : servi au seul lecteur exact. Absent ou illisible : `nil`, et
+    /// la position se lit quand même ; le direct REMPLACE la position entière, donc un envoi sans arrivée l'efface.
+    public let arrival: SharedLocationArrival?
 
     public init(userId: String, latitude: Double, longitude: Double, precision: SharedLocationPrecision,
                 radiusMeters: Double, updatedAt: Date, expiresAt: Date, circle: RelationLevel? = nil,
-                motion: SharedLocationMotion? = nil) {
+                motion: SharedLocationMotion? = nil, arrival: SharedLocationArrival? = nil) {
         self.userId = userId
         self.latitude = latitude
         self.longitude = longitude
@@ -53,6 +56,7 @@ public struct SharedLocationChanged: Decodable, Sendable, Equatable {
         self.expiresAt = expiresAt
         self.circle = circle.flatMap { SharedLocationCircle.served.contains($0) ? $0 : nil }
         self.motion = motion
+        self.arrival = arrival
     }
 
     /// La durée de vie servie, bornée par le contrat : une échéance absurde ne garde jamais une position affichée.
@@ -60,7 +64,7 @@ public struct SharedLocationChanged: Decodable, Sendable, Equatable {
         min(SharedLocationContract.maxLifetime, max(0, expiresAt.timeIntervalSince(updatedAt)))
     }
 
-    private enum CodingKeys: String, CodingKey { case userId, latitude, longitude, precision, radiusMeters, updatedAt, expiresAt, circle, motion }
+    private enum CodingKeys: String, CodingKey { case userId, latitude, longitude, precision, radiusMeters, updatedAt, expiresAt, circle, motion, arrival }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -89,8 +93,10 @@ public struct SharedLocationChanged: Decodable, Sendable, Equatable {
         }
         let circle = ((try? c.decodeIfPresent(String.self, forKey: .circle)) ?? nil).flatMap(RelationLevel.init(rawValue:))
         let motion = ((try? c.decodeIfPresent(String.self, forKey: .motion)) ?? nil).flatMap(SharedLocationMotion.init(rawValue:))
+        let arrival = (try? c.decodeIfPresent(SharedLocationArrival.self, forKey: .arrival)) ?? nil
         self.init(userId: userId, latitude: latitude, longitude: longitude, precision: precision,
-                  radiusMeters: radius, updatedAt: updatedAt, expiresAt: expiresAt, circle: circle, motion: motion)
+                  radiusMeters: radius, updatedAt: updatedAt, expiresAt: expiresAt, circle: circle, motion: motion,
+                  arrival: arrival)
     }
 }
 

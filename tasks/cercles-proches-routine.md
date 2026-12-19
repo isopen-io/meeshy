@@ -3859,3 +3859,15 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
 
 - Reprise : #24750 (#24711, web) fusionnée par une autre session à 05 h 32 ; aucune PR cercles ouverte. Lot pris :
   #24806, la moitié LECTEUR de #24709 sur iOS (`lot-libre.mjs` : LIBRE), iso du web.
+- SDK : `SharedLocationArrival` (bornée comme la passerelle, décodée sans jamais faire tomber la position) et sa règle
+  `shown(updatedAt:now:)` (minute entamée, jamais négative, rien sur une position de cinq minutes ou plus) ;
+  `SharedLocationChanged`, `SharedLocationEntry` la portent. Le direct remplace l'entrée entière : un `share-changed`
+  sans `arrival` l'efface (témoin sur `SharedLocationsLive`).
+- App : l'épingle, la fiche de la carte unifiée et la mini-carte d'aperçu la relaient ; la ligne de la fiche porte la
+  pastille « 12 min » (drapeau) après le temps restant, VoiceOver lit « Arrive dans 12 min · 2,4 km » sur la fiche et
+  sur l'épingle. Trois clés, sept langues (mêmes mots que le web).
+- Témoins : `SharedLocationArrivalTests` (SDK, 4) et 5 cas de `UnifiedMapPersonCardModelTests`. Swift ne compile pas
+  en conteneur : la preuve est `ios.yml` sur la PR. Gardes iOS rejouées : house rules (42), cohésion, localisation,
+  couleurs d'accent, vertes.
+- Prochain : #24709 émetteur (feuille « Jusqu'à l'arrivée », `MKDirections`, envoi sur `acceptsArrival`), puis sa
+  Live Activity et le push APNs `liveactivity` ; #24710 Android ; #23359 attend sa décision d'échéance.
