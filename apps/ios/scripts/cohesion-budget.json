@@ -290,7 +290,7 @@
     "MeeshySDK::AuthManager": 1879,
     "MeeshySDK::ConversationSyncEngine": 2849,
     "MeeshySDK::MessagePersistenceActor": 2281,
-    "MeeshySDK::MessageSocketManager": 1869,
+    "MeeshySDK::MessageSocketManager": 1868,
     "MeeshySDK::OfflineQueue": 2957,
     "MeeshyUI::StoryCanvasUIView": 6542,
     "MeeshyUI::StoryComposerViewModel": 4356,
