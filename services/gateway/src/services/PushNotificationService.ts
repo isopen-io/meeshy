@@ -26,7 +26,8 @@ import { cleanupInactiveTokens as cleanupInactivePushTokens } from './push-token
 import { apnsThreadIdOf, loggableCollapseId } from './notifications/push-thread';
 import { isBadgeSyncPush } from './notifications/badgeSyncPush';
 import { sendViaPushToTalk, type PushToTalkTransport } from './talkie/pushToTalkApns';
-import { sendViaLiveActivity, type LiveActivityEndState, type LiveActivityTarget } from './notifications/liveActivityApns';
+import { sendViaLiveActivity, sendViaLiveActivityUpdate, type LiveActivityEndState, type LiveActivityTarget } from './notifications/liveActivityApns';
+import type { SharedLocationArrivalLiveActivityState, SharedLocationLiveActivityUpdateOptions } from '@meeshy/shared/types/shared-location-live-activity';
 import {
   APNS_PERMANENT_REASONS,
   apnsFailureOutcome,
@@ -864,6 +865,11 @@ export class PushNotificationService {
   async sendLiveActivityEnd(target: LiveActivityTarget, state: LiveActivityEndState): Promise<PushResult> {
     await this.initialize();
     return !config.enabled ? { success: false, tokenId: 'live-activity', error: 'Push disabled' } : sendViaLiveActivity(this.apnsTransport('sendLiveActivityEnd'), target, state);
+  }
+
+  async sendLiveActivityUpdate(target: LiveActivityTarget, state: SharedLocationArrivalLiveActivityState, options: SharedLocationLiveActivityUpdateOptions): Promise<PushResult> {
+    await this.initialize();
+    return !config.enabled ? { success: false, tokenId: 'live-activity', error: 'Push disabled' } : sendViaLiveActivityUpdate(this.apnsTransport('sendLiveActivityUpdate'), target, state, options);
   }
 
   /**

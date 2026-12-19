@@ -3963,3 +3963,24 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   binaires absents (ExifStrip, avif-variants).
 - Prochain : #24881 (Live Activity) ; #23359 attend sa décision d'échéance ; #24709 (arrêt du partage entier à
   l'arrivée ?) attend la réponse de Jacques.
+
+## 2026-12-19 — réveil de 21 h 14 UTC (verrou) : l'heure d'arrivée met à jour l'Activité en direct du lecteur exact (#24881, moitié passerelle)
+
+- Verrou `claude/cercles-verrou` pris (« libre » depuis 141 min). Aucune PR de la routine ouverte ; #24881 libre
+  (`lot-libre.mjs` : 0). Passerelle et types partagés seuls ; l'Activité iOS (attributs, widget, démarrage,
+  enregistrement du jeton) reste à faire dans #24881.
+- Contrat : sorte de jeton `shared-location-arrival`, rangée au seul lecteur EXACT (relue après l'écriture). Après
+  chaque envoi de l'éventail, `signalSharedLocationArrival` dit l'arrivée servie et la précédente ; une arrivée qui
+  change pousse `event: update`, état `{ arrivesAtUnix, remainingMeters }` (des entiers : ActivityKit décode une
+  `Date` en secondes depuis 2001), `stale-date` = échéance du lecteur, `timestamp` = heure du relevé, priorité 10 si
+  l'heure bouge de 2 min ou plus, 5 sinon, une non urgente au plus par 15 s. Une arrivée qui disparaît (arrivé,
+  précision baissée, liste republiée) pousse `end` `{ endedAt }` et efface ces jetons ; la fin du partage aussi.
+  L'iOS doit donc décoder un état d'arrivée aux champs OPTIONNELS (`end` porte `endedAt`).
+- Audit adversarial : PASS ; corrigés dans le lot la course enregistrement / baisse de précision, le débit
+  (seuil d'urgence, fenêtre) et l'ordre (`timestamp` du relevé). Restent #25016 (écritures non atomiques de la liste
+  de jetons, jetons morts jamais purgés, tolérance aux relevés sans arrivée).
+- Témoins : `sharedLocationLiveActivity.arrivee-24881.test.ts` (12), `PushNotificationService.locationShareEnded`
+  (+2). Suites position/Live Activity 348/348, tsc passerelle vert, cliquets transverses : seuls rouges = binaires
+  absents (ExifStrip, avif-variants).
+- Prochain : la moitié iOS de #24881 ; #25016 ; #23359 attend sa décision d'échéance ; #24709 (arrêt du partage
+  entier à l'arrivée ?) attend la réponse de Jacques.
