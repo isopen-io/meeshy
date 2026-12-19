@@ -66,15 +66,13 @@ extension MessageSocketManager {
         if let replyToId { payload["replyToId"] = replyToId }
         if let storyReplyToId { payload["storyReplyToId"] = storyReplyToId }
         if let originalLanguage { payload["originalLanguage"] = originalLanguage }
-        if let location { payload["location"] = MessageSocketManager.locationSocketPayload(location) }
-        if let live = location.flatMap(SocketMessageFields.liveLocation) { payload["liveLocation"] = live }
+        if let location { payload.merge(SocketMessageFields.placeFields(location)) { _, new in new } }
         if let sticker { payload["sticker"] = MessageSocketManager.stickerSocketPayload(sticker) }
         if let origin { payload["origin"] = origin }
         return payload
     }
 
     /// Les formes dictionnaire de `location` et de `sticker` : `SocketMessageFields`, les mêmes clés que le REST.
-    static func locationSocketPayload(_ place: SharedPlace) -> [String: Any] { SocketMessageFields.location(place) }
     static func stickerSocketPayload(_ sticker: MessageSticker) -> [String: Any] { SocketMessageFields.sticker(sticker) }
 
     public func sendWithAttachments(
@@ -192,8 +190,7 @@ extension MessageSocketManager {
         if let maxViewOnceCount { payload["maxViewOnceCount"] = maxViewOnceCount }
         // Lieu partagé — même clé `location` que le corps REST ; le handler
         // socket la valide via `parseSharedPlace` (MessageHandler.ts).
-        if let location { payload["location"] = MessageSocketManager.locationSocketPayload(location) }
-        if let live = location.flatMap(SocketMessageFields.liveLocation) { payload["liveLocation"] = live }
+        if let location { payload.merge(SocketMessageFields.placeFields(location)) { _, new in new } }
         if let origin { payload["origin"] = origin }
         let ack = await socket.emitWithAck(
             .messageSend, payload,

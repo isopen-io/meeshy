@@ -27,6 +27,13 @@ public enum SocketMessageFields {
         place.live.map { ["durationMinutes": $0.durationMinutes] }
     }
 
+    /// Ce qu'un lieu met dans une charge socket : `location`, et `liveLocation` quand c'est une carte en direct.
+    public static func placeFields(_ place: SharedPlace) -> [String: Any] {
+        var fields: [String: Any] = ["location": location(place)]
+        if let live = liveLocation(place) { fields["liveLocation"] = live }
+        return fields
+    }
+
     /// Un `MessageSticker` dans la forme que la passerelle range sous `metadata.sticker` (#4823). Une référence
     /// que la passerelle PROUVE (pack, bibliothèque, fournisseur) voyage sous `ref` (#23147) ; celle d'un emoji
     /// voyage par son glyphe, `emoji`, que la passerelle relit en référence.

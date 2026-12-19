@@ -132,4 +132,13 @@ final class SharedPlaceLiveTests: XCTestCase {
 
         XCTAssertNil(SocketMessageFields.location(live)["live"])
     }
+
+    func test_socketPlaceFields_addLiveLocationOnlyForALiveCard() {
+        let live = SocketMessageFields.placeFields(
+            SharedPlace(latitude: 1, longitude: 2, live: SharedPlaceLive(durationMinutes: 60)))
+        let fixed = SocketMessageFields.placeFields(SharedPlace(latitude: 1, longitude: 2))
+
+        XCTAssertEqual(Set(live.keys), ["location", "liveLocation"])
+        XCTAssertEqual(Set(fixed.keys), ["location"])
+    }
 }
