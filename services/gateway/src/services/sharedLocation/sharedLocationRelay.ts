@@ -79,6 +79,7 @@ import {
 import { claimListOnly, claimPositionStart, type StartRefusal } from './sharedLocationStartClaim';
 import { deadlineOf, liveRecipients, recipientOf } from './sharedLocationRecipients';
 import { noteSharedLocationHeld, purgeSharedLocationForgetKeys } from './sharedLocationForget';
+import { signalSharedLocationArrival, type SharedLocationArrivalSignal } from './sharedLocationArrivalSignal';
 import { forgetSharedLocationEnds, noteSharedLocationReaderServed, noteSharedLocationReadersServed, noteSharedLocationServed, noteSharedLocationStopped, sharedLocationEndsFor } from './sharedLocationEnds';
 
 export type SharedLocationDb = PairAccessDb;
@@ -86,6 +87,7 @@ export type SharedLocationDb = PairAccessDb;
 export type SharedLocationIo = ServerEmitIO;
 
 /** Une fin servie (#19463) : qui ne voit plus, de qui, depuis quand — jamais rien de la position. */
+export type { SharedLocationArrivalSignal } from './sharedLocationArrivalSignal';
 export type SharedLocationEndSignal = { readonly readerId: string; readonly emitterId: string; readonly endedAt: string };
 /** « Prévenir » (#19204) : à qui, de qui, pour combien de temps — jamais une position. */
 export type SharedLocationStartedNotice = {
@@ -109,6 +111,12 @@ export type SharedLocationRelayDeps = {
    * du partage (#19204) ; absent, la batterie se recale au relevé suivant. Un échec n'arrête rien.
    */
   readonly refreshBattery?: (emitterId: string, readerIds: readonly string[]) => Promise<void>;
+  /**
+   * Porte l'arrivée SERVIE à un lecteur hors de l'app (#24881) : après chaque envoi qui lui est parti,
+   * l'arrivée qu'il vient de recevoir et celle d'avant (`undefined` : inconnue). Jamais appelé pour un
+   * lecteur flouté avec une arrivée : la projection ne lui en donne aucune.
+   */
+  readonly arrivalServed?: (signal: SharedLocationArrivalSignal) => void;
   /** Un geste secondaire raté (noter qui détient une trace, #24988) est rapporté ; il n'arrête jamais le partage. */
   readonly report?: (error: unknown) => void;
 };
@@ -359,7 +367,7 @@ async function fanOut(
     const unchanged =
       replaced !== undefined && wasChosen !== undefined && readerAccess !== 'none' && sawReplaced.has(readerId) &&
       sameProjection(projection, projectSharedLocation(emitterId, replaced, { ...readerAccess, precision: wasChosen }, readerId));
-    return [{ readerId, projection, fresh: previous !== undefined && before === null, unchanged }];
+    return [{ readerId, projection, before, fresh: previous !== undefined && before === null, unchanged }];
   });
   const sent = deliveries.map((delivery) => delivery.readerId);
   await markSharedLocationSeen(deps.cache, emitterId, state, sent, deps.now());
@@ -376,6 +384,7 @@ async function fanOut(
   await closeStaleReaders(deps, emitterId, state, access);
   const revoked = await revokedSince(deps, emitterId, state, sent);
   const served = sent.filter((readerId) => !revoked.includes(readerId));
+  departed.filter((delivery) => served.includes(delivery.readerId)).forEach((delivery) => safely(() => signalSharedLocationArrival(deps.arrivalServed, emitterId, delivery)));
   return { access, served, fresh: deliveries.filter((delivery) => delivery.fresh && served.includes(delivery.readerId)).map((delivery) => delivery.readerId) };
 }
 
@@ -861,15 +870,21 @@ export async function ownSharedLocationFor(deps: SharedLocationRelayDeps, emitte
 }
 
 /**
- * L'échéance de `readerId` dans le partage COURANT de `emitterId`, s'il en est un lecteur SERVI
- * (noté avant l'envoi, retiré à sa fin) ; sinon `null` (#19463). Ce que le lecteur sait déjà.
+ * L'échéance et la précision de `readerId` dans le partage COURANT de `emitterId`, s'il en est un
+ * lecteur SERVI (noté avant l'envoi, retiré à sa fin) ; sinon `null` (#19463, #24881). Ce que le
+ * lecteur sait déjà.
  */
-export async function servedSharedLocationDeadline(deps: SharedLocationRelayDeps, emitterId: string, readerId: string): Promise<string | null> {
+export async function servedSharedLocationReader(
+  deps: SharedLocationRelayDeps,
+  emitterId: string,
+  readerId: string,
+): Promise<{ readonly expiresAt: string; readonly precision: SharedLocationPrecision } | null> {
   const now = deps.now();
   const state = await readSharedLocation(deps.cache, emitterId, now);
-  if (!state || !liveRecipients(state, now).some((recipient) => recipient.userId.toLowerCase() === readerId.toLowerCase())) return null;
+  const recipient = state ? liveRecipients(state, now).find((entry) => entry.userId.toLowerCase() === readerId.toLowerCase()) : undefined;
+  if (!state || !recipient) return null;
   const served = await sharedLocationSeenAmong(deps.cache, emitterId, state.sessionId, [readerId.toLowerCase()]);
-  return served.length > 0 ? deadlineOf(state, readerId) : null;
+  return served.length > 0 ? { expiresAt: deadlineOf(state, readerId), precision: recipient.precision } : null;
 }
 
 /** Les émetteurs à lire : les liens du lecteur dès Ami, et les collègues de l'équipe (la loi les ouvre sans lien). */

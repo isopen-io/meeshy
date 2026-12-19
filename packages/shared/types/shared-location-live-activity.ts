@@ -20,7 +20,13 @@ import { z } from 'zod';
 
 export const LOCATION_SHARE_ENDED_PUSH_TYPE = 'location_share_ended' as const;
 
-export const LIVE_ACTIVITY_TOKEN_KINDS = ['shared-location'] as const;
+/**
+ * `shared-location` : l'Activité du partage (compte à rebours, close par `event: end`).
+ * `shared-location-arrival` (#24881) : l'Activité de l'heure d'arrivée d'un sujet, mise à jour par
+ * `event: update` à chaque arrivée servie, et réservée au lecteur en précision EXACTE — le seul qui
+ * reçoive une arrivée. Un jeton rangé avant les sortes vaut `shared-location`.
+ */
+export const LIVE_ACTIVITY_TOKEN_KINDS = ['shared-location', 'shared-location-arrival'] as const;
 export type LiveActivityTokenKind = (typeof LIVE_ACTIVITY_TOKEN_KINDS)[number];
 
 /** Au plus autant de jetons vivants par compte lecteur : le plus ancien cède sa place. */
@@ -55,3 +61,24 @@ export type LocationShareEndedPushData = {
 
 /** L'état final (`content-state`) d'une Activité en direct de partage close par la passerelle. */
 export type SharedLocationLiveActivityEndState = { readonly endedAt: string };
+
+/**
+ * L'état (`content-state`) d'une Activité d'ARRIVÉE mise à jour par la passerelle (#24881) : ce que
+ * `location:shared` sert déjà au lecteur exact (`arrival`), rien de plus — aucune coordonnée.
+ * Des entiers, jamais une `Date` : ActivityKit décode l'état avec un `JSONDecoder` par défaut,
+ * qui lirait un nombre comme des secondes depuis 2001. `arrivesAtUnix` est en secondes depuis 1970.
+ */
+export type SharedLocationArrivalLiveActivityState = {
+  readonly arrivesAtUnix: number;
+  readonly remainingMeters: number;
+};
+
+/**
+ * Comment pousser une mise à jour : `staleAtUnix` (la péremption, l'échéance du lecteur), et
+ * `urgent` — priorité 10 quand l'heure d'arrivée change, 5 quand seule la distance bouge, pour
+ * ménager le budget de poussées qu'iOS accorde à une Activité.
+ */
+export type SharedLocationLiveActivityUpdateOptions = {
+  readonly staleAtUnix: number;
+  readonly urgent: boolean;
+};
