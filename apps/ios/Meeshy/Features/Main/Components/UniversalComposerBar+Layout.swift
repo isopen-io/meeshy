@@ -102,7 +102,7 @@ extension UniversalComposerBar {
                             items: trailingItems, keyboard: ownKeyboard.observer(host: hostKeyboard),
                             sticker: shownSticker, stickerDoor: linePlacement.stickerOnRight, tint: servedAccent, secondary: servedSecondary, isEnabled: !characterBudget.blocksSend, onOpenSticker: { shownSticker == nil ? openLargeEmojis() : openStickerDrawer() }, onLiveStickers: liveStickerOpener,
                             onEmojiRail: { meeshyWithMotion(.rise, reduceMotion: reduceMotion) { oneLine.emojiRail.toggle() } },
-                            scalesText: resolvedScalesText, textScale: pendingEffects.flags.textScaleStep, onSend: sendFromTrailingSlot)
+                            scalesText: mode?.scalesText ?? !hideEffects, textScale: pendingEffects.flags.textScaleStep, onSend: sendFromTrailingSlot)
                     }
                 }
                 .meeshyMotion(.rise, value: shownSticker?.sticker.id)
