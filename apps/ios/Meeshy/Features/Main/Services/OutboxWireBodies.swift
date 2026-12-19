@@ -244,6 +244,16 @@ nonisolated struct UpdateProfileAvatarBody: Encodable {
 ///    est terminal pour `OutboxFlusher`, mais l'aller-retour, lui, ne sert à
 ///    rien. L'avatar a sa route (`PATCH /users/me/avatar`, `updateAvatarSchema`),
 ///    comme le chemin en ligne (`UserService.updateAvatar`).
+///
+/// **Le refus est ATOMIQUE, et c'est un choix — ne pas le « corriger » en succès
+/// partiel.** Il part de l'`init`, donc AVANT qu'aucune des deux requêtes ne soit
+/// envoyée : une charge fautive ne produit aucun effet, et sa ligne est
+/// dead-lettrée en disant « Profil non mis à jour » à la pastille. L'autre forme
+/// — sauter la seule étape des champs et laisser partir l'avatar — appliquerait
+/// une moitié du geste, retirerait la ligne, et **n'avertirait personne que les
+/// champs sont perdus**. C'est exactement le défaut que #24930 a nommé : un geste
+/// qui réussit à l'écran et échoue en base est pire qu'un geste qui échoue
+/// visiblement.
 nonisolated struct UpdateProfileRequests {
 
     struct Step {
