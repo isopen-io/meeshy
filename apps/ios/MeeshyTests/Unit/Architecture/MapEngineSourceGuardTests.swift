@@ -24,7 +24,7 @@ final class MapEngineSourceGuardTests: XCTestCase {
         "packages/MeeshySDK/Sources/MeeshyUI/Compatibility/AdaptiveMap.swift":
             "carte du sélecteur de lieu, deux chemins iOS 16 / iOS 17 — migration #24906",
         "packages/MeeshySDK/Sources/MeeshyUI/Location/LocationFullscreenView.swift":
-            "lieu ouvert en grand depuis la bulle, la publication et le réel — migration #24907",
+            "plus aucun hôte dans l'app depuis #24907 (LocationPlaceMapScreen) ; son retrait du SDK revient à la plateforme partagée",
         "packages/MeeshySDK/Sources/MeeshyUI/Location/LocationMapThumbnailProvider.swift":
             "image fixe d'un lieu dans une liste qui défile ; la forme « vignette » de #24833 décide de son sort",
         "apps/ios/MeeshyNotificationContentExtension/NotificationExpandedViews.swift":

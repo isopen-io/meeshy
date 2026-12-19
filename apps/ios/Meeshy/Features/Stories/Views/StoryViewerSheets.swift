@@ -163,8 +163,8 @@ struct StoryViewerSheets: ViewModifier {
             // Tap d'une pastille de lieu (Layer 6.6) : la story est déjà en
             // pause (`pauseTimer()` au tap), la carte plein écran offre
             // « Ouvrir dans Plans » / « Itinéraire » — même surface que la
-            // bulle de message (`LocationFullscreenView`).
-            LocationFullscreenView(
+            // bulle de message (`LocationPlaceMapScreen`).
+            LocationPlaceMapScreen(
                 latitude: wrapper.place.latitude,
                 longitude: wrapper.place.longitude,
                 placeName: wrapper.place.name,
