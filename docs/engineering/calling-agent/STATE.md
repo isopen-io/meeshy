@@ -4881,3 +4881,7 @@ socket jusqu'au client.
 2. #23569 et #23558 attendent une décision produit.
 3. #23943, #23800, #23769, #23770 (Android : relever d'abord les branches).
 4. #23377 (iOS, en coordination avec `apps/ios/tasks/routine-appels.md`).
+
+## Cycle 150 — 2026-12-19 (#24668 sites HTTP : `translation_api.py` et `health.py` ne servent plus le texte d'une exception)
+
+- En cours. Réservation de branche.
