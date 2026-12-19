@@ -3871,3 +3871,8 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   couleurs d'accent, vertes.
 - Prochain : #24709 émetteur (feuille « Jusqu'à l'arrivée », `MKDirections`, envoi sur `acceptsArrival`), puis sa
   Live Activity et le push APNs `liveactivity` ; #24710 Android ; #23359 attend sa décision d'échéance.
+
+## 2026-12-19 — 10 h 40 UTC, à la demande de Jacques : un seul retrait d'alertes de paire, et l'alerte de proximité échue quitte l'écran verrouillé (#23359)
+
+- #24495 (#23954) fusionnée le 2026-12-18 ; #24709 (émetteur iOS) et #24710 (Android) sont réservés par d'autres
+  sessions. Lot pris : #23359 (`lot-libre.mjs` : LIBRE).
