@@ -1,4 +1,4 @@
-Meeshy 1.3.0: una barra de escritura en una sola línea, notas de voz con un solo gesto y llamadas más fluidas.
+Meeshy 1.3.1: una barra de escritura en una sola línea, notas de voz con un solo gesto y llamadas más fluidas.
 
 • Escribir: la barra de escritura cabe en una sola línea. La varita reúne Protección, Efímero y los efectos: la duración de un mensaje efímero se elige con un toque, y cada efecto activado se anuncia y luego desaparece solo. La etiqueta de idioma (FR, EN…) sigue a mano, y el idioma de un mensaje se corrige al editarlo.
 • Emojis y adjuntos: aparece una fila de emojis a partir de lo que escribes o del teclado de emojis. El (+) abre un único panel (Galería, Stickers, Encuesta, Ubicación, Contacto) que sube hasta ocupar toda la pantalla. Crea una encuesta y vota directamente en la conversación. Las menciones proponen primero a los miembros y luego a tus amigos.
@@ -9,4 +9,5 @@ Meeshy 1.3.0: una barra de escritura en una sola línea, notas de voz con un sol
 • Privacidad: en una conversación cifrada de extremo a extremo, el número de seguridad de un contacto se verifica con código QR, el hilo te avisa cuando cambia su clave o añade un dispositivo, y «Traducir» traduce en tu iPhone cuando es capaz de hacerlo. My Kernel, tu caja fuerte bloqueada, guarda fotos, vídeos y publicaciones: «Añadir al Kernel» manteniendo pulsado.
 • Velocidad: una conversación se prepara en cuanto tu dedo la toca y se abre al instante, una publicación se abre hasta cinco veces más rápido y el (+) ya no se congela. Las vibraciones se reservan para lo esencial. Se corrigen varios cierres inesperados, entre ellos uno al iniciar en iOS 16 y 17.
 • Conversaciones: un hilo más compacto, cada avatar se queda en el nombre de su autor en los grupos y, al desplazarte, una varita junto al nombre ofrece «Crear imagen», «Responder» y «Reenviar».
+• Avatares e historias: toca el avatar de un perfil para ver su historia y después su foto. Una pulsación larga abre su foto, sus historias o su perfil, y en los grupos el avatar muestra vuestro círculo. La barra de historias pasa al final las que ya viste y muestra cada marco entero.
 • Y además: cada tipo de conversación tiene su fondo característico, iniciar sesión cabe en una pantalla y registrarse en dos campos, y una historia se guarda con toda su decoración con un toque.
