@@ -107,3 +107,11 @@ nonisolated enum UnifiedMapSizing {
     /// La cible, inchangée.
     static let target: CGFloat = MeeshyControlSize.tapTarget
 }
+
+/// LE VERRE DE LA CARTE (#24947) : sur le plan et le relief, il laisse voir la carte sans la givrer ni la foncer ; sur
+/// l'imagerie satellite, il garde le givre du système, sans lequel l'encre du thème ne se lit pas.
+nonisolated enum UnifiedMapGlass {
+    static func isClear(over style: UnifiedMapStyle) -> Bool {
+        style != .satellite
+    }
+}

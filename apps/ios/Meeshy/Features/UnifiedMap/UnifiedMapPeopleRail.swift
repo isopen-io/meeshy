@@ -36,7 +36,7 @@ struct UnifiedMapPeopleRail: View {
                 handle
             }
         }
-        .meeshyGlass(in: Capsule(), tone: .theme)
+        .meeshyGlass(in: Capsule(), tone: .theme, isInteractive: true)
     }
 
     private var expanded: some View {

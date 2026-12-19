@@ -162,7 +162,7 @@ struct UnifiedMapStageView: View {
             .background { map.ignoresSafeArea() }
             .overlay(alignment: .top) {
                 UnifiedMapMotionReader(motion: motion) { isMoving in
-                    topChrome(isMoving: isMoving).meeshyGlassTone(.onLight)
+                    topChrome(isMoving: isMoving).meeshyGlassTone(.theme)
                 }
             }
             .overlay(alignment: .leading) {
@@ -174,10 +174,11 @@ struct UnifiedMapStageView: View {
             }
             .overlay(alignment: .trailing) {
                 UnifiedMapMotionReader(motion: motion) { isMoving in
-                    buttons(isMoving: isMoving).meeshyGlassTone(.onLight)
+                    buttons(isMoving: isMoving).meeshyGlassTone(.theme)
                 }
             }
             .overlay(alignment: .bottom) { bottom }
+            .meeshyGlassClear(UnifiedMapGlass.isClear(over: model.style))
     }
 
     /// Ce que la carte sert à l'instant, et ce que la loi du chrome en déduit pour chaque pièce.

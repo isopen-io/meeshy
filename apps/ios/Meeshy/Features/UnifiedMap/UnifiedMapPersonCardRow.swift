@@ -113,7 +113,7 @@ struct UnifiedMapPersonCardRow<MyCard: View>: View {
             RoundedRectangle(cornerRadius: MeeshyRadius.xl)
                 .fill(Color.clear)
                 .frame(width: width, height: cardHeight)
-                .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.xl), tone: .theme)
+                .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.xl), tone: .theme, isInteractive: true)
                 .accessibilityHidden(true)
         } else if let card {
             UnifiedMapPersonCard(model: card, face: faces[card.id] ?? UnifiedMapPersonFace(name: card.name),
@@ -121,11 +121,11 @@ struct UnifiedMapPersonCardRow<MyCard: View>: View {
                 .equatable()
                 .modifier(UnifiedMapCardSlot(width: width, minimumHeight: cardHeight))
                 .background { spectrum(card) }
-                .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.xl), tone: .theme)
+                .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.xl), tone: .theme, isInteractive: true)
         } else {
             myCard()
                 .modifier(UnifiedMapCardSlot(width: width, minimumHeight: cardHeight))
-                .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.xl), tone: .theme)
+                .meeshyGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.xl), tone: .theme, isInteractive: true)
         }
     }
 

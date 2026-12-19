@@ -115,6 +115,13 @@ public nonisolated struct MeeshyCircleScaleRecipe: Sendable, Equatable {
     public static let ladderLineWidth: Double = 2
     public static let ladderHaloWidth: Double = 4
 
+    /// Le trait entre deux nœuds voisins de l'échelle : il part sous un nœud et finit au
+    /// bord du suivant, sans traverser aucun cercle. `firstOffset` : où le premier commence.
+    public static func ladderLink(rowHeight: Double) -> (firstOffset: Double, length: Double) {
+        let height = max(rowHeight, ladderNodeDiameter)
+        return ((height + ladderNodeDiameter) / 2, height + ladderRowGap - ladderNodeDiameter)
+    }
+
     /// L'ordre de lecture de l'échelle verticale : le plus haut niveau en haut.
     public static func ladderOrder(count: Int) -> [Int] {
         Array((0..<max(count, 0)).reversed())
