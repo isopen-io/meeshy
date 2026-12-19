@@ -3871,3 +3871,18 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   couleurs d'accent, vertes.
 - Prochain : #24709 émetteur (feuille « Jusqu'à l'arrivée », `MKDirections`, envoi sur `acceptsArrival`), puis sa
   Live Activity et le push APNs `liveactivity` ; #24710 Android ; #23359 attend sa décision d'échéance.
+
+## 2026-12-19 — reprise de 10 h 30 UTC (demande de Jacques) : un Bring arrêté en silence se tait jusqu'au bout (#22460)
+
+- #24709 et #24710 étaient réservées par des branches vivantes (10 h 23 et 10 h 25) : lot pris, #22460
+  (`lot-libre.mjs` : LIBRE). Son point 3 (une sonnerie arrivée après son arrêt ne sonne pas) est déjà soldé par #23954
+  sur iOS et Android et par le `ended` du web.
+- Point 1 : après un arrêt silencieux (blocage par le destinataire, réception coupée), l'annulation de l'expéditeur
+  rendait 404 et lui apprenait donc qu'il s'était passé quelque chose. Une marque `bring:silence:<id>`, posée par
+  `settle` et lisible par l'expéditeur seul jusqu'à `expiresAt`, lui rend 200 sans rien annoncer ; le destinataire et
+  un tiers gardent 404 ; une marque illisible se sert comme son absence (404) ; un arrêt annoncé ne la pose pas.
+- Point 2 : une lecture de « Recevoir des Bring » en panne ferme toujours, et se journalise
+  (`Bring reception preferences unreadable`).
+- Serveur seul : les trois clients traitent déjà 200 et 404 de la même façon. Témoins : 6 cas
+  (`bring-arret-silencieux-22460.test.ts`), deux suites voisines nomment la marque au lieu de la taire.
+- Prochain : #24709 / #24710 si leurs branches se taisent ; #23359 attend sa décision d'échéance.
