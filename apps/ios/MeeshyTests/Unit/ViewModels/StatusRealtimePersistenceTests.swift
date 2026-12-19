@@ -75,6 +75,30 @@ final class StatusRealtimePersistenceTests: XCTestCase {
         )
     }
 
+    // MARK: - Démarrage à froid sur un cache expiré (#24850)
+
+    /// Au-delà d'une heure, le cache des humeurs était `.expired` et rien ne se peignait : l'humeur d'un ami
+    /// disparaissait de sa fiche et de son avatar tant que le réseau n'avait pas répondu, et pour toujours hors ligne.
+    /// Une humeur éteinte reste filtrée par `statusForUser` (`expiresAt`) : peindre ce qui est gardé ne ressuscite rien.
+    func test_loadStatuses_expiredCacheAndNoNetwork_paintsTheKeptMoods() async throws {
+        let store = await CacheCoordinator.shared.statuses
+        let alive = StatusEntry(id: "s-alive", userId: "u-ami", username: "ami", avatarColor: "FFFFFF",
+                                moodEmoji: "\u{1F389}", expiresAt: Date().addingTimeInterval(86_400))
+        try await store.save([alive], for: cacheKey)
+        await store.debugRewindFetchTimestamp(by: 7_200, for: cacheKey)
+        let service = MockStatusService()
+        service.listResult = .failure(URLError(.notConnectedToInternet))
+        let sut = StatusViewModel(mode: .friends, statusService: service, socialSocket: MockSocialSocket(),
+                                  authManager: MockAuthManager(), postService: MockPostService())
+
+        await sut.loadStatuses()
+
+        XCTAssertEqual(sut.statuses.map(\.id), ["s-alive"])
+        XCTAssertEqual(sut.statusForUser(userId: "u-ami")?.moodEmoji, "\u{1F389}")
+        XCTAssertEqual(service.listCallCount, 1, "un cache expiré se revalide")
+        XCTAssertFalse(sut.isLoading)
+    }
+
     // MARK: - status:unreacted (aucun abonné jusqu'ici)
 
     func test_socketStatusUnreacted_fromOtherUser_decrementsSummary() async throws {

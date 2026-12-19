@@ -3,6 +3,7 @@ import MeeshySDK
 @testable import Meeshy
 
 /// La feuille « Partager ma position » (#24829) : la liste défile seule, la durée et « Partager » restent en bas.
+@MainActor
 final class ShareMyLocationSheetLayoutTests: XCTestCase {
 
     func test_of_severalPeople_listsThemAndPinsTheActionBar() {

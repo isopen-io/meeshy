@@ -15,21 +15,29 @@ extension UserProfileSheet {
 
     @ViewBuilder
     var conversationsTab: some View {
-        if effectiveConversations.isEmpty {
-            MeeshyStateBlock(
-                kind: isInteractionDisabled ? .denied : .empty,
-                title: isInteractionDisabled
-                    ? String(localized: "profile.conversations.interactionsDisabled", defaultValue: "Interactions désactivées", bundle: .module)
-                    : String(localized: "profile.conversations.noShared", defaultValue: "Aucune conversation en commun", bundle: .module),
-                primary: firstMessageExit,
-                size: .compact,
-                tint: accentTint,
-                systemImage: isInteractionDisabled ? "nosign" : "bubble.left.and.bubble.right"
-            )
-            .padding(.horizontal, MeeshySpacing.xl)
-        } else {
+        switch ProfileSharedConversationsDisplay.resolve(conversations: effectiveConversations,
+                                                         isLoading: effectiveIsLoadingConversations) {
+        case .loading:
+            ProfileSharedConversationSkeleton()
+        case .empty:
+            noSharedConversation
+        case .rows:
             sharedConversationRows
         }
+    }
+
+    private var noSharedConversation: some View {
+        MeeshyStateBlock(
+            kind: isInteractionDisabled ? .denied : .empty,
+            title: isInteractionDisabled
+                ? String(localized: "profile.conversations.interactionsDisabled", defaultValue: "Interactions désactivées", bundle: .module)
+                : String(localized: "profile.conversations.noShared", defaultValue: "Aucune conversation en commun", bundle: .module),
+            primary: firstMessageExit,
+            size: .compact,
+            tint: accentTint,
+            systemImage: isInteractionDisabled ? "nosign" : "bubble.left.and.bubble.right"
+        )
+        .padding(.horizontal, MeeshySpacing.xl)
     }
 
     /// Nos conversations en commun, en lecture seule quand je l'ai bloqué : une grille de deux colonnes, quatre lignes
@@ -100,6 +108,35 @@ struct ProfileSharedConversationsGridView: View {
                     }
             }
         }
+    }
+}
+
+/// Ce que la place de nos conversations montre (#24850) : la silhouette tant qu'aucune lecture n'a répondu sur une liste
+/// vide, le vide seulement après avoir lu, et les rangées dès qu'il y en a — du cache comme du serveur.
+nonisolated enum ProfileSharedConversationsDisplay: Equatable, Sendable {
+    case loading
+    case empty
+    case rows
+
+    static func resolve(conversations: [MeeshyConversation], isLoading: Bool) -> ProfileSharedConversationsDisplay {
+        guard conversations.isEmpty else { return .rows }
+        return isLoading ? .loading : .empty
+    }
+}
+
+/// La silhouette d'une rangée de conversation, muette pour le lecteur d'écran, qui entend « Chargement de la fiche ».
+struct ProfileSharedConversationSkeleton: View {
+    var body: some View {
+        HStack(spacing: MeeshySpacing.md) {
+            MeeshySkeleton(shape: .circle(diameter: 44))
+            VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
+                MeeshySkeleton(shape: .line(widthRatio: 0.55))
+                MeeshySkeleton(shape: .line(widthRatio: 0.35))
+            }
+        }
+        .padding(.horizontal, MeeshySpacing.xl)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(ProfileStatesCopy.loading)
     }
 }
 
