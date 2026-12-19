@@ -540,10 +540,7 @@ struct ShareMyLocationNotedToggle<Row: View>: View {
                 .padding(.trailing, MeeshySpacing.xs)
             }
             if isExpanded {
-                Text(verbatim: note.text)
-                    .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .regular))
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                MeeshyNote(note.text)
                     .padding(.horizontal, MeeshySpacing.lg)
                     .padding(.bottom, MeeshySpacing.sm)
                     .accessibilityHidden(true)
