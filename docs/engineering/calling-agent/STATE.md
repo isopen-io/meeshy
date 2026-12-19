@@ -5053,3 +5053,33 @@ socket jusqu'au client.
 3. #23569 et #23558 attendent une décision produit.
 4. #23943, #23800, #23769, #23770 (Android : relever d'abord les branches).
 5. #23377 (iOS, en coordination avec `apps/ios/tasks/routine-appels.md`).
+
+## Cycle 155 — 2026-12-19 (#24959 : `POST /translate` valide avant le `try`, et toute exception du service rend la 500 fixe)
+
+- **Base** : `origin/dev` @ `eb75b73f4`, refusionnée avant la PR (`fea66d48c`). **Branche** : `claude/determined-volta-f1eyft`. `lot-libre.mjs 24959` rendait LIBRE.
+- Vérifié en ouverture : la PR du cycle 154 (#24960) est fusionnée, et #24795 et #24796 sont fermées. `dev-verte` est VERT (`8e2868f3`).
+- **Livré** (`services/translator/src/api/translation_api.py`, +3/−6) :
+  - Le refus du texte blanc (400 « Text cannot be empty ») est sorti du `try`.
+  - `except HTTPException: raise` est supprimé. Une `HTTPException` levée par le service rend désormais la 500 au detail fixe, et non plus son propre code et son detail.
+  - `/translate/batch` n'avait pas ce motif : il est inchangé.
+- **Tests** :
+  - Nouveau témoin : `test_an_http_exception_raised_by_the_service_serves_the_fixed_500`. Le service lève `HTTPException(418, sentinelle)`, et la sentinelle n'apparaît ni dans la réponse ni dans `caplog`.
+  - Rouge `4a88a14e1` (`assert 418 == 500`), vert `1ee2bc486`.
+  - Rejoué par l'orchestrateur sur l'arbre fusionné : 65 passed (test_23 + lot + #24668).
+- **QA** (`qa-regression`) : **favorable avec réserves**.
+  - Les 13 suites qui touchent la route : 344 verts et 2 rouges, déjà présents sur la base (`librosa` absent ; #24958).
+  - Mutations : 4 sur 4 tuées.
+  - La passerelle (diffusion admin) traite 400 et 500 dans le même `catch`.
+  - La suite entière du traducteur sature la mémoire du conteneur, c'est la CI qui la mesure.
+- **Issue ouverte** : **#24996**. Les routes audio et TTS (`audio_api.py:219/311/355/454`, `tts_models_api.py:388`) servent `detail=str(e)` et journalisent `{e}`. C'est la même fuite qu'avant #24668.
+- **Agents** : 2 (`ingenieur-application`, `qa-regression`). Intégration par l'orchestrateur.
+
+### Cycle suivant : par où reprendre
+
+0. Vérifier la fusion de la PR de ce cycle et la fermeture de #24959.
+1. #24996 (fuite du texte d'exception dans les routes audio et TTS : P1 de sécurité, à prendre en premier).
+2. #24958, puis #24957 (passerelle, diffusions admin non traduites).
+3. #24899 (mesure sous réseau lent), #24898.
+4. #23569 et #23558 attendent une décision produit.
+5. #23943, #23800, #23769, #23770 (Android : relever d'abord les branches).
+6. #23377 (iOS, en coordination avec `apps/ios/tasks/routine-appels.md`).

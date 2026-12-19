@@ -94,3 +94,25 @@ def test_the_app_under_test_serves_the_real_health_router():
     response = _client(_translation_service()).get("/live")
 
     assert response.status_code == 200
+
+
+SERVICE_SECRET = "SECRET-24959-DETAIL"
+
+
+def test_an_http_exception_raised_by_the_service_serves_the_fixed_500(caplog):
+    from fastapi import HTTPException
+
+    service = _translation_service()
+    service.translate_with_structure = AsyncMock(
+        side_effect=HTTPException(status_code=418, detail=SERVICE_SECRET),
+    )
+
+    with caplog.at_level(logging.DEBUG):
+        response = _client(service).post("/translate", json={
+            "text": "Hello", "source_language": "en", "target_language": "fr",
+        })
+
+    assert response.status_code == 500
+    assert response.json() == {"detail": translation_api_module.TRANSLATION_FAILED_DETAIL}
+    assert SERVICE_SECRET not in response.text
+    assert SERVICE_SECRET not in caplog.text
