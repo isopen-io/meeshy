@@ -142,6 +142,16 @@ export function composerAccentOf(protection: ComposeProtection): ComposerAccentS
 }
 
 /**
+ * UNE COMPOSITION PROTÉGÉE (#24425) — éphémère, vue unique ou flou : ce qui en
+ * part ne se range sur aucun disque. Lue sur l'accent, jamais recomposée : un
+ * effet décoratif ne protège rien.
+ */
+export function isProtectedComposition(protection: ComposeProtection): boolean {
+  const accent = composerAccentOf(protection);
+  return accent !== null && accent !== 'effects';
+}
+
+/**
  * LA BASCULE D'UN VOILE (#7667) — « le message ne peut pas être flou et vue
  * unique » : armer l'un éteint l'autre, désarmer ne touche qu'à lui. Miroir
  * `ComposerProtection.togglingVeil` (iOS).

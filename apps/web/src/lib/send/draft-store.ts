@@ -17,9 +17,10 @@ import type { ComposeProtection } from './compose-protection';
  * pas besoin d'un aplatissement qu'iOS ne fait que faute d'avoir le message
  * en mémoire.
  *
- * LES PIÈCES JOINTES NE SONT PAS PERSISTÉES (§1.2 point 5) — le web n'a pas
- * de magasin de fichiers durable (`PendingAttachment` porte des `File`/
- * `blob:`, invalides après un redémarrage) ; issue compagnon.
+ * LES PIÈCES JOINTES VIVENT À CÔTÉ (#24425) — un `File` ne se range pas dans
+ * `localStorage` : `draft-pieces.ts` les garde dans la base des envois
+ * (IndexedDB), sous la même clé (lecteur, conversation) et la même garde du
+ * régime.
  */
 export type ComposerDraft = {
   readonly text: string;
