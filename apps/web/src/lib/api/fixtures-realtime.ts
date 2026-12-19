@@ -572,12 +572,20 @@ export const createFixturesSocketClient: SocketFactory = () => {
          pair d'appel qu'un gate arme (#8063). */
       void peer()?.then((armed) => armed.emitted(event, payload));
     },
-    /* Les seuls accusés que le client demande sont ceux des appels (#8046). */
+    /* Les seuls accusés que le client demande sont ceux des appels (#8046).
+       L'ACCUSÉ EST LA RÉPONSE DU TRANSPORT, PAS UNE AUTRE FAÇON D'ENVOYER
+       (#24774) : ce qui part d'ici atteint le pair par la MÊME porte que ce qui
+       part d'`emit`. Une seconde porte, réservée aux envois accusés, a jeté
+       l'offre SDP de l'appelant le jour où #24461 l'y a fait passer — les
+       candidats ICE arrivaient seuls, sans description, et aucun appel ne se
+       connectait plus dans les gardes navigateur. */
     emitWithAck: (event, payload) => {
       const ack = fixtureCallAck(event, payload);
       const callId = event === CLIENT_EVENTS.CALL_INITIATE ? (ack as { readonly data?: { readonly callId?: unknown } }).data?.callId : undefined;
-      if (typeof callId === 'string') void peer()?.then((armed) => armed.initiated(callId));
-      else void peer()?.then((armed) => armed.controlled(event, payload));
+      void peer()?.then((armed) => {
+        if (typeof callId === 'string') armed.initiated(callId);
+        armed.emitted(event, payload);
+      });
       return Promise.resolve(ack);
     },
   };
