@@ -276,8 +276,8 @@ extension UserProfileSheet {
     }
 
     /// L'avatar du héros, à la taille que K28 lui donne : grand sous la bannière, mini dans la barre repliée. L'anneau
-    /// de story ne tient que sur le grand ; toucher la photo l'ouvre en plein écran. Une voix en cours vit derrière lui
-    /// (#20531), sa légende sous le grand.
+    /// de story ne tient que sur le grand. Toucher ouvre ses stories non vues, sinon sa photo ; l'appui long offre les
+    /// deux (#24679, `ProfileHeroAvatarGestures`). Une voix en cours vit derrière lui (#20531), sa légende sous le grand.
     func heroAvatar(size: CGFloat, voiceState: ProfileHeroVoiceState) -> some View {
         let avatarName = displayUser.resolvedDisplayName
         let showRing = !isIdentityMuted
@@ -285,7 +285,8 @@ extension UserProfileSheet {
         let ringState = ProfileHeroPlan.storyRing(showRing ? (storyRingState ?? .read) : .none, avatarSize: Double(size))
         let context = AvatarContext.custom(size)
         let storyRingSize: CGFloat? = ringState == .none ? nil : context.ringSize
-        let photoHint = String(localized: "profile.avatar.viewFullscreen.a11y", defaultValue: "Ouvre la photo en plein écran", bundle: .module)
+        let gestures = ProfileHeroAvatarGestures.resolve(hasPhoto: hasAvatarPhoto, ring: ringState,
+                                                         hasStoryAction: onViewStory != nil, isMuted: isIdentityMuted)
 
         // Le cadre équipé se peint DANS l'avatar (#22622) : ses badges restent au-dessus des films et à leur taille,
         // le cadre à sa taille normalisée (#19988) ; le nom descend de ce qu'il peint sous l'avatar (#19925).
@@ -299,8 +300,9 @@ extension UserProfileSheet {
             presenceState: ProfileHeroPlan.presence(resolvedPresence, isMuted: isIdentityMuted),
             ring: isIdentityMuted ? nil : displayUser.profileDecor?.avatarRing,
             circleUserId: isIdentityMuted || isCurrentUser ? nil : resolvedUserId,
-            onViewStory: ringState != .none ? onViewStory : nil,
-            onMoodTap: shownMoodEmoji == nil ? nil : onMoodTap
+            onTap: gestures.tap.map { gesture in { performHeroAvatarGesture(gesture, name: avatarName) } },
+            onMoodTap: shownMoodEmoji == nil ? nil : onMoodTap,
+            contextMenuItems: heroAvatarMenu(gestures.menu, name: avatarName)
         ) }
         .background { heroVoiceHalo(size: size, storyRingSize: storyRingSize, voiceState: voiceState) }
         .overlay(alignment: .bottom) { heroVoiceCaption(size: size, voiceState: voiceState) }
@@ -313,20 +315,35 @@ extension UserProfileSheet {
             ProfileHeroBatteryBadge(userId: isIdentityMuted || isCurrentUser ? nil : resolvedUserId, avatarSize: size)
         }
         .bounceOnAppear()
-        .onTapGesture {
-            openFullscreenImage(url: shownAvatarURL, fallback: avatarName)
-        }
-        // Expose the avatar tap to VoiceOver (a raw onTapGesture isn't) — seulement quand une photo s'ouvre.
-        .accessibilityAddTraits(hasAvatarPhoto ? .isButton : [])
-        .accessibilityHint(hasAvatarPhoto ? photoHint : "")
-        .accessibilityAction {
-            openFullscreenImage(url: shownAvatarURL, fallback: avatarName)
-        }
+        // Le toucher est celui de l'avatar (action par défaut de VoiceOver) ; chaque entrée de l'appui long reste une
+        // action nommée.
+        .accessibilityHint(gestures.tap?.hint ?? "")
         .accessibilityActions {
+            ForEach(gestures.menu, id: \.self) { gesture in
+                Button(gesture.label) { performHeroAvatarGesture(gesture, name: avatarName) }
+            }
             if let bannerURL = bannerPhotoURL {
                 Button(String(localized: "profile.banner.label", defaultValue: "Bannière de profil", bundle: .module)) {
                     openFullscreenImage(url: bannerURL, fallback: avatarName)
                 }
+            }
+        }
+    }
+
+    /// Ouvre ce que le geste désigne : ses stories (l'app choisit laquelle), ou sa photo en plein écran.
+    private func performHeroAvatarGesture(_ gesture: ProfileHeroAvatarGesture, name: String) {
+        switch gesture {
+        case .story: onViewStory?()
+        case .photo: openFullscreenImage(url: shownAvatarURL, fallback: name)
+        }
+    }
+
+    /// L'appui long de l'avatar : les entrées de la règle, sans « Voir le profil » ; aucune entrée ⇒ aucun menu.
+    private func heroAvatarMenu(_ menu: [ProfileHeroAvatarGesture], name: String) -> [AvatarContextMenuItem]? {
+        guard !menu.isEmpty else { return nil }
+        return menu.map { gesture in
+            AvatarContextMenuItem(label: gesture.label, icon: gesture.systemImage) {
+                performHeroAvatarGesture(gesture, name: name)
             }
         }
     }

@@ -1,4 +1,4 @@
-Meeshy 1.3.0 — a one-line message bar, voice messages in a single gesture and smoother calls.
+Meeshy 1.3.1 — a one-line message bar, voice messages in a single gesture and smoother calls.
 
 • Writing: the message bar fits on a single line. The wand brings together Protection, Ephemeral and effects: pick an ephemeral message's duration with one tap, and every effect you turn on is announced, then fades away by itself. The language chip (FR, EN…) stays within reach, and you can correct a message's language by editing it.
 • Emoji and attachments: a row of emoji appears from what you type or from the emoji keyboard. The (+) opens a single panel — Gallery, Stickers, Poll, Location, Contact — that rises all the way to full screen. Create a poll and vote right in the conversation. Mentions suggest members first, then your friends.
@@ -9,4 +9,5 @@ Meeshy 1.3.0 — a one-line message bar, voice messages in a single gesture and 
 • Privacy: in an end-to-end encrypted conversation, verify a contact's safety number by QR code, the thread tells you when their key changes or they add a device, and "Translate" works on your iPhone when it is able to. My Kernel, your locked vault, keeps photos, videos and posts: "Add to Kernel" with a long press.
 • Speed: a conversation gets ready as soon as your finger touches it and opens instantly, a post opens up to five times faster, and the (+) no longer freezes. Vibrations are kept for what matters. Several crashes are fixed, including one at launch on iOS 16 and 17.
 • Conversations: a more compact thread, every avatar stays on its author's name in groups, and while you scroll a wand next to the name offers “Picture it”, “Reply” and “Forward”.
+• Avatars and stories: tap a profile's avatar to see their story, then their photo. A long press opens their photo, stories or profile, and in groups the avatar shows your circle. The stories bar moves the ones you've seen to the end and shows every frame in full.
 • Also: each type of conversation has its signature background, signing in fits on one screen and signing up takes two fields, and a story saves with all its decorations in one tap.
