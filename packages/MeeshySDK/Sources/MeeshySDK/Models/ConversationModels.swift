@@ -247,6 +247,10 @@ public struct APIConversation: Decodable, Sendable {
     /// Ce que la passerelle accorde au LECTEUR ici (#14690) — `nil` : non servi,
     /// la règle locale décide. `var` : décodé sans élargir l'init.
     public var viewerCapabilities: ConversationViewerCapabilities? = nil
+    /// Le salon appartient-il à une communauté OUVERTE — non privée et active
+    /// (#24377, #24604) ? Servi par `GET /conversations/:id` seul ; `nil` ailleurs,
+    /// et la portée `@` reste celle des membres. `var` : décodé sans élargir l'init.
+    public var openCommunity: Bool? = nil
     /// Prisme Linguistique de la ligne de liste — `{ langue: aperçu traduit }`,
     /// déjà restreint par le gateway aux langues du prisme du LECTEUR et tronqué
     /// au même plafond que `lastMessage.content`.
@@ -578,6 +582,7 @@ extension MeeshyConversation {
         conversation.viewerEngagement = served.viewerEngagement
         conversation.viewerWriteRestriction = served.viewerWriteRestriction
         conversation.viewerCapabilities = served.viewerCapabilities
+        conversation.openCommunity = served.openCommunity
         return conversation.imposingServedArchive()
     }
 }
