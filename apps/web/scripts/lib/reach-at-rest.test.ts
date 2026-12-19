@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { ciblesAuRepos, classerAtteinte, classerCible, resumeCibles, resumeExclusions } from './reach-at-rest.mjs';
+import { auRepos, ciblesAuRepos, classerAtteinte, classerCible, pageAuRepos, resumeCibles, resumeExclusions } from './reach-at-rest.mjs';
 import type { FaitAtteinte, Mesure } from './reach-at-rest.mjs';
 
 /**
@@ -323,5 +323,123 @@ describe('la composition elle-même est sous témoin', () => {
   test('un sélecteur sans correspondance rend un relevé VIDE — le plancher de comptage reste au gate (#7040)', async () => {
     const page = { waitForFunction: async () => undefined, $$eval: async () => [] };
     expect(await ciblesAuRepos(page as never, '[data-absent]')).toEqual([]);
+  });
+});
+
+/**
+ * LE REPOS A SEPT DÉFINITIONS DANS CE DÉPÔT, ET CHACUNE SE TROMPE AUTREMENT (#24609).
+ *
+ * Mesuré : dix-huit fichiers de `apps/web/scripts/` attendent « que ça ne bouge
+ * plus », avec au moins sept prédicats distincts — `playState !== 'running'`,
+ * `… || iterations === Infinity`, `… || endTime === Infinity`,
+ * `!(a instanceof CSSTransition) || …`, `getAnimations().length === 0`,
+ * `playState === 'finished'`. Les deux cas qui les séparent sont les deux seuls
+ * qui comptent, et ils tombent de part et d'autre :
+ *
+ * - une animation **INFINIE** (pulsation, anneau d'attente) ne finit jamais :
+ *   l'attendre, c'est attendre le délai puis mesurer quand même ;
+ * - une **transition CSS** en cours est exactement ce qui fait ENTRER une
+ *   couche : l'écarter rend le repos aveugle au seul mouvement qu'il attend.
+ *
+ * Ces témoins jouent le prédicat tel qu'il part dans la page, sur un `document`
+ * simulé : c'est la même fonction, pas une relecture.
+ */
+const animation = (over: Record<string, unknown> = {}) => ({
+  playState: 'running',
+  effect: {
+    target: null,
+    getComputedTiming: () => ({ iterations: 1, endTime: 300, ...((over.timing as object) ?? {}) }),
+    ...((over.effect as object) ?? {}),
+  },
+  ...over,
+});
+
+/** Une seule classe simulée, pour que `instanceof Element` tienne d'un témoin à l'autre. */
+class ElementSimule {
+  closest(_sel: string): object | null {
+    return null;
+  }
+}
+
+/** Une cible animée qui se déclare DANS la portée [sel]. */
+const cibleDans = (sel: string) =>
+  Object.assign(new ElementSimule(), { closest: (demande: string) => (demande === sel ? {} : null) });
+
+const simuler = (animations: unknown[], { fantome = false } = {}) => {
+  const avant = { document: globalThis.document, Element: globalThis.Element };
+  Object.assign(globalThis, {
+    document: {
+      querySelector: (sel: string) => (sel === '[data-dialog-ghost]' && fantome ? {} : null),
+      getAnimations: () => animations,
+    },
+    Element: ElementSimule,
+  });
+  return () => Object.assign(globalThis, avant);
+};
+
+describe('le repos a UNE définition, et elle tranche les deux cas qui séparaient les sept copies', () => {
+  test('une animation terminée ne retient rien', () => {
+    const rendre = simuler([animation({ playState: 'finished' })]);
+    expect(pageAuRepos('dialog')).toBe(true);
+    rendre();
+  });
+
+  test("une PULSATION est au repos — on ne l'attend pas, parce qu'elle ne finira pas", () => {
+    const rendre = simuler([
+      animation({ effect: { target: cibleDans('dialog'), getComputedTiming: () => ({ iterations: Number.POSITIVE_INFINITY, endTime: Number.POSITIVE_INFINITY }) } }),
+    ]);
+    expect(pageAuRepos('dialog')).toBe(true);
+    rendre();
+  });
+
+  test("…y compris quand le navigateur ne l'exprime QUE par sa fin infinie", () => {
+    const rendre = simuler([
+      animation({ effect: { target: cibleDans('dialog'), getComputedTiming: () => ({ iterations: 7, endTime: Number.POSITIVE_INFINITY }) } }),
+    ]);
+    expect(pageAuRepos('dialog')).toBe(true);
+    rendre();
+  });
+
+  test("une TRANSITION finie et en cours, dans la portée, retient la mesure — c'est le mouvement même qu'on attend", () => {
+    const rendre = simuler([animation({ effect: { target: cibleDans('dialog'), getComputedTiming: () => ({ iterations: 1, endTime: 300 }) } })]);
+    expect(pageAuRepos('dialog')).toBe(false);
+    rendre();
+  });
+
+  test('la même animation HORS de la portée ne retient rien', () => {
+    const rendre = simuler([animation({ effect: { target: cibleDans('[data-autre]'), getComputedTiming: () => ({ iterations: 1, endTime: 300 }) } })]);
+    expect(pageAuRepos('dialog')).toBe(true);
+    rendre();
+  });
+
+  test("le fantôme d'une modale fermée retient la mesure à lui seul (#18362)", () => {
+    const rendre = simuler([], { fantome: true });
+    expect(pageAuRepos('dialog')).toBe(false);
+    rendre();
+  });
+
+  test('un effet sans horloge consultable ne fait pas tomber le prédicat', () => {
+    const rendre = simuler([{ playState: 'running', effect: { target: cibleDans('[data-autre]') } }]);
+    expect(pageAuRepos('dialog')).toBe(true);
+    rendre();
+  });
+
+  test("l'attente passe le prédicat et le sélecteur à la page, et un délai épuisé n'est pas une erreur", async () => {
+    const vus: unknown[] = [];
+    const page = {
+      waitForFunction: async (fn: unknown, arg: unknown, opts: unknown) => {
+        vus.push([fn, arg, opts]);
+        throw new Error('Timeout 3000ms exceeded');
+      },
+    };
+    expect(await auRepos(page as never)).toBeUndefined();
+    expect(vus[0]).toEqual([pageAuRepos, 'dialog, [data-layer-motion]', { timeout: 3000 }]);
+  });
+
+  test("un garde qui n'attend qu'une famille de couches le DIT, il ne réécrit pas le prédicat", async () => {
+    const vus: unknown[] = [];
+    const page = { waitForFunction: async (fn: unknown, arg: unknown) => void vus.push(arg) };
+    await auRepos(page as never, { selecteur: '[data-call-rail]' });
+    expect(vus).toEqual(['[data-call-rail]']);
   });
 });
