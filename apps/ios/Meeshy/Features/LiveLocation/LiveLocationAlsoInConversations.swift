@@ -82,6 +82,8 @@ final class LiveLocationPeopleLinks {
         self.sharer = sharer
     }
 
+    nonisolated deinit {}
+
     func link(userId: String, conversationId: String) {
         conversations[userId] = conversationId
     }
