@@ -445,3 +445,11 @@ struct ComposerWandChoice {
         }
     }
 }
+
+extension ComposerHoldGesture {
+    /// L'appui long sur (+) pendant une prise : la caméra prendrait le micro, il ouvre la photothèque (I5, #24927).
+    static func library(onBegan: @escaping () -> Void, onHold: (() -> Void)?) -> ComposerHoldGesture {
+        ComposerHoldGesture(name: String(localized: "composer.recording.addImage", defaultValue: "Ajouter une image", bundle: .main),
+                            onBegan: onBegan, onHold: onHold)
+    }
+}
