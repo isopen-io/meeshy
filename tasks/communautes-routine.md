@@ -1856,3 +1856,12 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 - Témoins : `conversation-detail-open-community-24603.test.ts` (8, 6 rouges sans le lot), `mention-query.test.ts` (3 nouveaux, 2 rouges sans le lot).
 - Revue `auditeur-adversarial` : aucun bloquant. Non-bloquant n° 1 (valeur périmée si la communauté devient privée pendant que le fil est ouvert ; la passerelle refuse à l'envoi) → #24810. L'amorce de liste ne porte pas le champ : portée `members` jusqu'à la fiche (fail-closed).
 - Prochain lot recommandé : #24604 (iOS) et #24605 (Android) lisent désormais un champ servi, puis #24762.
+
+## 2026-12-19 — réveil 09:37 UTC
+
+- Début du run : aucune PR de la routine ouverte (#24811 fusionnée par le porteur à 08:09). `node scripts/ci/lot-libre.mjs 24604` : libre.
+- Lot : #24604 (miroir iOS de #24377), SDK + app. `MentionableScope(conversationType:openCommunity:)` et `MentionReach(…, openCommunity:)` rejouent le tableau `openCommunity` de `mentionable-scope.vectors.json` : seule `members` s'élargit à `directory`. `APIConversation.openCommunity` (servi par le détail, #24603) passe à `MeeshyConversation` et se garde en cache (dans les facettes servies : `toConversation`, `init(from:)` et `encode` ne grandissent pas, cliquet de cohésion).
+- Le fil : `ConversationMentionTarget` porte `communityId` et `openCommunity`. Une ligne de liste ne portant pas l'ouverture, le contrôleur la lit au détail (`servedCommunityOpenness`) à la première frappe du `@`, pour un salon de communauté seulement ; inconnue ou en échec, la portée reste les membres.
+- Témoins : `MentionSuggestionRuleTests` (tableau `openCommunity` + 3), `ConversationOpenCommunityTests` (5, décodage et cache), `MentionContactsFirstTests` (6). iOS ne compile pas en conteneur : preuve par `ios.yml`. Gardes locales : `check_house_rules.sh`, `check_cohesion_budget.sh`, `check_test_registration.sh`, couleurs d'accent, vertes.
+- Pas de revue `auditeur-adversarial` : lot client de suggestions, la passerelle reste l'autorité à l'envoi (#24602), aucune route ni donnée nouvelle.
+- Prochain lot recommandé : #24605 (Android), puis #24762.
