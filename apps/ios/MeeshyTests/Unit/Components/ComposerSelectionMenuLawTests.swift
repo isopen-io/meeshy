@@ -32,4 +32,14 @@ final class ComposerSelectionMenuLawTests: XCTestCase {
     func test_styles_offersBoldItalicUnderlineStrikethroughInThatOrder() {
         XCTAssertEqual(ComposerSelectionMenuLaw.styles, [.bold, .italic, .underline, .strikethrough])
     }
+
+    func test_accepts_anEditableFieldWithASwiftUIDelegate() {
+        XCTAssertTrue(ComposerSelectionMenuLaw.accepts(isEditable: true, editsAttributes: false, delegateClassName: "SwiftUI.UITextViewAdapter"))
+    }
+
+    func test_accepts_refusesReadOnlyRichAndMeeshyOwnedFields() {
+        XCTAssertFalse(ComposerSelectionMenuLaw.accepts(isEditable: false, editsAttributes: false, delegateClassName: nil))
+        XCTAssertFalse(ComposerSelectionMenuLaw.accepts(isEditable: true, editsAttributes: true, delegateClassName: nil))
+        XCTAssertFalse(ComposerSelectionMenuLaw.accepts(isEditable: true, editsAttributes: false, delegateClassName: "Meeshy.StoryInlineTextEditor"))
+    }
 }

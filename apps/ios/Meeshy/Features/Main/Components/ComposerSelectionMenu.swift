@@ -28,6 +28,12 @@ nonisolated enum ComposerSelectionMenuLaw {
     /// Dans l'ordre où le menu les offre.
     static let styles: [ComposerTextFormat.Style] = ComposerTextFormat.Style.allCases
 
+    /// Un champ dont le délégué est celui de Meeshy (texte de story, éditeur riche) gère son propre menu et ses
+    /// propres styles : le relais n'y touche pas, pas plus qu'à un champ en lecture seule ou à texte attribué.
+    static func accepts(isEditable: Bool, editsAttributes: Bool, delegateClassName: String?) -> Bool {
+        isEditable && !editsAttributes && !(delegateClassName ?? "").contains("Meeshy")
+    }
+
     /// `nil` si la sélection est vide ou ne désigne pas ce texte.
     static func applying(_ style: ComposerTextFormat.Style,
                          to text: String,
@@ -78,7 +84,7 @@ struct ComposerSelectionMenu: UIViewRepresentable {
     func updateUIView(_ uiView: ProbeView, context: Context) {}
 
     final class ProbeView: UIView {
-        private var relay: ComposerSelectionMenuRelay?
+        private var installed = false
         nonisolated deinit {}
 
         override func didMoveToWindow() {
@@ -89,12 +95,13 @@ struct ComposerSelectionMenu: UIViewRepresentable {
 
         override func layoutSubviews() {
             super.layoutSubviews()
-            if relay == nil { install() }
+            if !installed { install() }
         }
 
         private func install() {
-            guard relay == nil, let textView = ComposerFieldTextViewLocator.locate(from: self) else { return }
-            relay = ComposerSelectionMenuRelay(textView: textView)
+            guard !installed, let textView = ComposerFieldTextViewLocator.locate(from: self) else { return }
+            installed = true
+            ComposerSelectionMenuRelay.attach(to: textView, offersEmphasis: true)
         }
     }
 }
@@ -104,13 +111,34 @@ struct ComposerSelectionMenu: UIViewRepresentable {
 final class ComposerSelectionMenuRelay: NSObject, UITextViewDelegate, UIEditMenuInteractionDelegate {
 
     private weak var textView: UITextView?
+    /// Gras · Italique · Souligné · Barré : seulement là où le texte se rend en markdown (le champ du composer).
+    private var offersEmphasis = false
     nonisolated(unsafe) private weak var original: UITextViewDelegate?
     private lazy var interaction = UIEditMenuInteraction(delegate: self)
     private var suggested: [UIMenuElement] = []
     private var targetRect: CGRect = .zero
     private var isPresenting = false
 
-    init(textView: UITextView) {
+    private nonisolated(unsafe) static var associationKey: UInt8 = 0
+
+    /// Pose le relais sur la vue de texte, une seule fois ; un second appel ne fait que mettre les emphases à jour.
+    @discardableResult
+    static func attach(to textView: UITextView, offersEmphasis: Bool) -> ComposerSelectionMenuRelay? {
+        if let existing = objc_getAssociatedObject(textView, &associationKey) as? ComposerSelectionMenuRelay {
+            existing.offersEmphasis = existing.offersEmphasis || offersEmphasis
+            return existing
+        }
+        guard ComposerSelectionMenuLaw.accepts(isEditable: textView.isEditable,
+                                               editsAttributes: textView.allowsEditingTextAttributes,
+                                               delegateClassName: textView.delegate.map { NSStringFromClass(type(of: $0)) }) || offersEmphasis
+        else { return nil }
+        let relay = ComposerSelectionMenuRelay(textView: textView)
+        relay.offersEmphasis = offersEmphasis
+        objc_setAssociatedObject(textView, &associationKey, relay, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        return relay
+    }
+
+    private init(textView: UITextView) {
         self.textView = textView
         let existing = textView.delegate
         self.original = existing is ComposerSelectionMenuRelay ? nil : existing
@@ -158,6 +186,7 @@ final class ComposerSelectionMenuRelay: NSObject, UITextViewDelegate, UIEditMenu
     func editMenuInteraction(_ interaction: UIEditMenuInteraction,
                              menuFor configuration: UIEditMenuConfiguration,
                              suggestedActions: [UIMenuElement]) -> UIMenu? {
+        guard offersEmphasis else { return UIMenu(children: suggested) }
         let emphases = ComposerSelectionMenuLaw.styles.map { style in
             UIAction(title: style.menuTitle, image: UIImage(systemName: style.menuSymbol)) { [weak self] _ in
                 self?.apply(style)
@@ -186,5 +215,21 @@ final class ComposerSelectionMenuRelay: NSObject, UITextViewDelegate, UIEditMenu
         textView.selectedRange = result.selection
         textView.delegate?.textViewDidChange?(textView)
         textView.delegate?.textViewDidChangeSelection?(textView)
+    }
+}
+
+/// **Le menu sous la sélection vaut pour TOUT champ de texte de l'app** : le relais se pose au moment où un champ
+/// prend le focus, sans que chaque écran ait à le déclarer. Les emphases, elles, restent celles du composer.
+enum ComposerSelectionMenuInstaller {
+    private static var observer: NSObjectProtocol?
+
+    static func start() {
+        guard observer == nil else { return }
+        observer = NotificationCenter.default.addObserver(forName: UITextView.textDidBeginEditingNotification, object: nil, queue: .main) { note in
+            MainActor.assumeIsolated {
+                guard let textView = note.object as? UITextView else { return }
+                ComposerSelectionMenuRelay.attach(to: textView, offersEmphasis: false)
+            }
+        }
     }
 }
