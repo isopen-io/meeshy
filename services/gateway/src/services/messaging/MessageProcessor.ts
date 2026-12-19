@@ -294,6 +294,8 @@ export class MessageProcessor {
     clientMessageId?: string;
     /** Lieu partagé — champ dédié, jamais un `metadata` brut. Validé par `parseSharedPlace`. */
     location?: unknown;
+    /** #24830 — carte d'un partage en direct, `{ durationMinutes }`. Validée par `admitMessageLiveLocation`. */
+    liveLocation?: unknown;
     /** Sticker (#4823) — champ dédié, même doctrine. Validé par `parseMessageSticker`. */
     sticker?: unknown;
     /** #21177 — origine DÉCLARÉE du texte, résolue par `resolveMessageOrigin`. */
