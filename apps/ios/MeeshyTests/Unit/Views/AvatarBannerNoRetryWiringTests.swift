@@ -131,14 +131,16 @@ final class AvatarBannerNoRetryWiringTests: XCTestCase {
     func test_storyCommentRow_avatarIsAnAvatarComponent() throws {
         let source = try appSource("Meeshy/Features/Stories/Views/StoryCommentRowView.swift")
         let avatar = try block(from: "private var avatar: some View {", upTo: "private var headerRow", in: source)
-        XCTAssertTrue(avatar.contains("CachedAvatarImage("), "Le visage de l'auteur : sa photo, sinon ses initiales.")
-        XCTAssertTrue(avatar.contains("urlString: comment.authorAvatarURL"))
+        // #24936 — l'avatar d'un commentaire de story est celui de partout : présence, humeur, cercle, stories.
+        XCTAssertTrue(avatar.contains("CommentAuthorAvatar("), "Le visage de l'auteur : l'avatar commun des commentaires.")
         XCTAssertFalse(avatar.contains("CachedAsyncImage("),
                        "CachedAsyncImage n'est pas un composant d'avatar (spinner, « Réessayer », politique de téléchargement).")
-        XCTAssertFalse(avatar.contains("MeeshyAvatar("),
-                       "MeeshyAvatar porte sa propre ombre : la rangée qui défile en paierait deux par commentaire.")
-        XCTAssertEqual(avatar.components(separatedBy: ".shadow(").count - 1, 1, "Une seule ombre : le halo de la rangée.")
-        XCTAssertTrue(avatar.contains(".accessibilityHidden(true)"),
+        XCTAssertFalse(avatar.contains(".shadow("),
+                       "MeeshyAvatar porte sa propre ombre : la rangée qui défile n'en ajoute pas une seconde.")
+        let shared = try appSource("Meeshy/Features/Main/Views/CommentAuthorAvatar.swift")
+        XCTAssertTrue(shared.contains("MeeshyAvatar("), "Sa photo, sinon ses initiales, et ses badges.")
+        XCTAssertTrue(shared.contains("avatarURL: comment.authorAvatarURL"))
+        XCTAssertTrue(shared.contains(".accessibilityHidden(true)"),
                       "Le nom de l'auteur est lu dans l'en-tête : l'avatar ne le relit pas.")
     }
 
