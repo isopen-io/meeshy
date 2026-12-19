@@ -149,6 +149,7 @@ class ComposerRecordingBarTest {
         val received = mutableListOf<Int>()
         override fun perform(feedbackConstant: Int) { received += feedbackConstant }
         val vibratedError: Boolean get() = HapticSurfacing.constantFor(HapticKind.ERROR, Build.VERSION.SDK_INT) in received
+        val medium: Int get() = HapticSurfacing.constantFor(HapticKind.MEDIUM, Build.VERSION.SDK_INT)
     }
 
     @Composable
@@ -163,6 +164,7 @@ class ComposerRecordingBarTest {
         direction: LayoutDirection = LayoutDirection.Ltr,
         isEndToEnd: Boolean = false,
         closure: ComposerClosure? = null,
+        onInteraction: () -> Unit = {},
     ) {
         MeeshyTheme(darkTheme = false) {
             CompositionLocalProvider(
@@ -186,6 +188,7 @@ class ComposerRecordingBarTest {
                     pendingPreparing = tray?.preparing ?: false,
                     isEndToEnd = isEndToEnd,
                     closure = closure,
+                    hostCallbacks = ComposerHostCallbacks(onAnyInteraction = onInteraction),
                 )
             }
         }
@@ -246,6 +249,41 @@ class ComposerRecordingBarTest {
 
         assertThat(take.finished).isEqualTo(1)
         assertThat(take.cancelled).isEqualTo(0)
+    }
+
+    /** iOS `sendRecording` : l'hôte est prévenu de l'interaction, et l'envoi vibre une fois, d'un coup moyen. */
+    @Test
+    fun `I1 releasing a long enough hold tells the host and vibrates once, medium`() {
+        val take = ScriptedTake(startsAt = 1.0)
+        val haptics = HapticLog()
+        var interactions = 0
+        compose.setContent { Composer(take, haptics = haptics, onInteraction = { interactions += 1 }) }
+        holdMic(take)
+        haptics.received.clear()
+        val before = interactions
+
+        compose.onRoot().performTouchInput { up() }
+        compose.waitForIdle()
+
+        assertThat(haptics.received).containsExactly(haptics.medium)
+        assertThat(interactions).isGreaterThan(before)
+    }
+
+    @Test
+    fun `I8 Send during the take tells the host and vibrates once, medium`() {
+        val take = ScriptedTake(startsAt = 1.0)
+        val haptics = HapticLog()
+        var interactions = 0
+        compose.setContent { Composer(take, draft = "Salut", voiceAutoStart = true, haptics = haptics, onInteraction = { interactions += 1 }) }
+        recordHandsFree(take)
+        haptics.received.clear()
+        val before = interactions
+
+        compose.onNodeWithContentDescription(string(R.string.chat_send)).performClick()
+        compose.waitForIdle()
+
+        assertThat(haptics.received).containsExactly(haptics.medium)
+        assertThat(interactions).isGreaterThan(before)
     }
 
     @Test

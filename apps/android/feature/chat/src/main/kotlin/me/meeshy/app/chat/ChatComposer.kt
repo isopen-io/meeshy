@@ -420,11 +420,13 @@ internal fun ChatComposer(
         if (!(hasContent || isEditing) || !(canSend && (isEditing || slowMode.canSend))) return
         sendNow()
     }
-    // L'envoi du vocal passe par la porte AVANT de clore la prise : refusé, la prise continue (iOS `handleSend`).
+    // L'envoi du vocal passe par la porte AVANT de clore la prise : refusé, la prise continue (iOS `handleSend`). Admis, il
+    // prévient l'hôte et vibre d'un coup moyen, comme iOS `sendRecording`, qu'il vienne du relâcher, d'Envoyer ou de Retour.
     fun sendVoice() {
         if (refusedOverLimit()) return
+        interact()
         pendingCountAtVoiceSend = pendingAttachmentCount
-        voice.finish()
+        voice.finishForSend()
         sendVoiceWhenStaged = true
     }
     // En prise, Envoyer et Retour emportent la prise, le texte et les pièces ENSEMBLE (I8, iOS `handleSend`) ; sous la

@@ -50,7 +50,10 @@ internal class ComposerVoiceHandle(
     val shownSession: () -> VoiceRecordingSession,
     val request: () -> Unit,
     val cancel: () -> Unit,
+    /** ■ : la prise rejoint le plateau, d'un coup léger. */
     val finish: () -> Unit,
+    /** Relâcher, Envoyer ou Retour : la prise part, d'un coup moyen (iOS `sendRecording`), jamais doublé du léger de ■. */
+    val finishForSend: () -> Unit,
     /** La porte du micro : la feuille d'explication ou la carte « Accès au micro refusé », rendue par `PermissionFlowHost`. */
     val permissions: PermissionFlow,
     /** Le plafond de la prise (#21184) : le compte à rebours s'affiche sur ses dix dernières secondes. */
@@ -111,10 +114,10 @@ internal fun rememberComposerVoice(
         publish()
     }
 
-    fun finishTake() {
+    fun finishTake(feedback: () -> Unit = haptics::light) {
         recorder.finish(::deliver)
         publish()
-        haptics.light()
+        feedback()
     }
 
     fun cancelTake() {
@@ -171,7 +174,8 @@ internal fun rememberComposerVoice(
         shownSession = shownSession,
         request = { scope.launch { if (permissions.ensure(PermissionNature.MICROPHONE)) start() } },
         cancel = ::cancelTake,
-        finish = ::finishTake,
+        finish = { finishTake() },
+        finishForSend = { finishTake(feedback = haptics::medium) },
         permissions = permissions,
     )
 }
