@@ -176,16 +176,10 @@ struct ConversationMessageListLayer: View {
                     }
                 }
             },
-            onViewSenderStory: { userId in
-                // Anneau story d'un avatar de bulle (conversations de
-                // groupe) → story de CET expéditeur, première non-vue.
-                overlayState.storyViewerUserId = userId
-                overlayState.storyViewerSlideIndex = 0; overlayState.storyViewerPostId = nil
-                overlayState.storyViewerStartAtFirstUnviewed = true
-                overlayState.showStoryViewer = true
-            },
+            onViewSenderStory: { viewSenderStory($0) },
             onSwipeReply: { swipeReply($0) },
             onSwipeForward: { swipeForward($0) },
+            onForwardMessages: { forwardMessages($0) },
             onLongPress: { messageId, cellFrame in
                 guard overlayState.longPressEnabled else { return }
                 // Exclusivité mutuelle : si la barre de quick-reaction est
@@ -347,6 +341,15 @@ struct ConversationMessageListLayer: View {
         .ignoresSafeArea(.container, edges: [.top, .bottom])
     }
 
+    /// Anneau story d'un avatar de bulle (conversations de groupe) → story de
+    /// CET expéditeur, première non-vue.
+    private func viewSenderStory(_ userId: String) {
+        overlayState.storyViewerUserId = userId
+        overlayState.storyViewerSlideIndex = 0; overlayState.storyViewerPostId = nil
+        overlayState.storyViewerStartAtFirstUnviewed = true
+        overlayState.showStoryViewer = true
+    }
+
     /// Restore swipe-to-reply: BubbleSwipeContainer commits when the bubble
     /// crosses the reply threshold. `triggerReply` mirrors the long-press reply
     /// path and re-reads the law (#12626) — glissé, VoiceOver, double toucher.
@@ -364,5 +367,16 @@ struct ConversationMessageListLayer: View {
         let msg = viewModel.messages[index]
         guard MessageRowOffer.of(msg, authority: authority()).canForward else { return }
         messageActions.beginSelection(msg.id)
+    }
+
+    /// **La ligne de l'auteur d'un bloc ouvre l'écran de partage** (#24913) avec
+    /// ces messages, dans l'ordre du fil. La loi est relue au moment d'agir
+    /// (#12626) : un message qu'elle refuse ne part pas.
+    private func forwardMessages(_ ids: [String]) {
+        let wanted = Set(ids)
+        let law = authority()
+        let messages = viewModel.messages.filter { wanted.contains($0.id) && MessageRowOffer.of($0, authority: law).canForward }
+        guard !messages.isEmpty else { return }
+        messageActions.forward(messages)
     }
 }
