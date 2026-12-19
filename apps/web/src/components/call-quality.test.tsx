@@ -63,8 +63,27 @@ const barsLit = (html: string): number => (html.match(/data-bar="on"/g) ?? []).l
 
 describe('l’indicateur de qualité (#8047), dans la capsule de l’en-tête (#8391, #17341)', () => {
   const video: CallHeaderCapsule = { title: 'Awa', participantCount: null, duration: true, network: true };
-  const chip = (overrides: Partial<CallQuality> | null = {}, capsule: CallHeaderCapsule = video) =>
-    renderToStaticMarkup(<CallQualityChip capsule={capsule} clock="1:23" quality={overrides === null ? null : quality(overrides)} language="fr" prominent={false} />);
+  const chip = (overrides: Partial<CallQuality> | null = {}, capsule: CallHeaderCapsule = video, reconnecting = false) =>
+    renderToStaticMarkup(<CallQualityChip capsule={capsule} clock="1:23" reconnecting={reconnecting} quality={overrides === null ? null : quality(overrides)} language="fr" prominent={false} />);
+
+  test('pendant une coupure, « Reconnexion… » REMPLACE la durée dans la capsule, en couleur d’alerte, et le nom accessible dit la phrase entière (#24232, iOS `trailingText`)', async () => {
+    await loadInterfaceCatalog('fr');
+    const html = chip({ level: 'good' }, { ...video, network: false }, true);
+    expect(html).toMatch(/Awa<\/span><span[^>]*data-call-chip-sep[^>]*>·<\/span><span[^>]*data-call-chip-reconnecting=""[^>]*>Reconnexion…</);
+    expect(html).toContain('var(--ios-warning)');
+    expect(html).not.toContain('>1:23<');
+    expect(html).toContain('aria-label="Awa · Reconnexion… · 1:23 — Qualité de l’appel : bonne"');
+    const group = chip(null, { title: 'Équipe', participantCount: 4, duration: true, network: false }, true);
+    expect(group).toContain('Reconnexion…');
+    expect(group).toMatch(/<span class="sr-only"> · 1:23<\/span>/);
+    expect(group).not.toMatch(/<span class="shrink-0">1:23<\/span>/);
+  });
+
+  test('une capsule sans durée (audio, écran reçu) ne dit pas la reconnexion : la pastille d’état la porte déjà', async () => {
+    await loadInterfaceCatalog('fr');
+    expect(chip({ level: 'poor' }, { title: null, participantCount: null, duration: false, network: true }, true)).not.toContain('Reconnexion…');
+    expect(chip({ level: 'good' }, { title: 'Awa', participantCount: null, duration: false, network: false, receivedScreen: true }, true)).not.toContain('Reconnexion…');
+  });
 
   test('quatre barres, allumées selon le niveau, et un nom qui DIT la capsule ET le niveau', () => {
     const levels = (['excellent', 'good', 'fair', 'poor'] as const).map((level) => chip({ level }));
@@ -195,6 +214,15 @@ describe('l’indicateur de qualité (#8047), dans la capsule de l’en-tête (#
     const economy = renderToStaticMarkup(<CallQualityDetail quality={quality()} profile="economy" language="fr" onClose={() => undefined} />);
     expect(economy).toContain('Économie de données');
     expect(economy).toContain('data-call-quality-profile="economy"');
+  });
+
+  test('l’écran d’un appel vidéo en reconnexion dit « Reconnexion… » dans la capsule à la place de la durée (#24232)', async () => {
+    await loadColdCallViews();
+    await loadInterfaceCatalog('fr');
+    const html = renderToStaticMarkup(<CallScreen call={call({ phase: { kind: 'reconnecting' }, members: { 'u-peer': member({ link: 'reconnecting', cameraOn: true }) } })} canShare={false} />);
+    expect(html).toContain('data-call-chip-reconnecting=""');
+    const connected = renderToStaticMarkup(<CallScreen call={call({ members: { 'u-peer': member({ cameraOn: true }) } })} canShare={false} />);
+    expect(connected).not.toContain('data-call-chip-reconnecting');
   });
 
   test('l’écran d’appel connecté porte l’indicateur ; sans relevé, il n’invente rien', async () => {

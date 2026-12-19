@@ -4,8 +4,9 @@ package me.meeshy.sdk.model.composer
  * **Le vocal vit dans la bande, et la ligne reste vivante** — miroir d'iOS `ComposerVoiceBandLaw` (section I de
  * `docs/product/barre-de-saisie-une-ligne/README.md` ; Android #24433).
  *
- * Pendant une prise, la bande au-dessus du champ devient une onde en miroir autour du compteur : un point rouge tant que
- * le doigt tient le micro (I1), un ■ qui arrête et joint l'audio quand la prise est mains libres (I2, I7). La ligne ne
+ * Pendant une prise, la bande au-dessus du champ porte un spectre en miroir d'un bord à l'autre, et le compteur posé
+ * par-dessus (#24717) : un point rouge tant que le doigt tient le micro (I1), un ■ qui arrête et joint l'audio quand la
+ * prise est mains libres (I2, I7). La ligne ne
  * disparaît plus : (+) devient × et annule (I3), le champ reste libre (I4), la photo vient de la photothèque (I5) et
  * Envoyer emporte tout ensemble dès qu'il y a du texte ou une image (I6, I8). La loi décide, les vues lisent.
  */
@@ -43,6 +44,9 @@ public object ComposerVoiceBandLaw {
 
     /** L'onde en MIROIR : le plus récent touche le compteur des deux côtés, le plus ancien part vers les bords (I1). */
     public fun mirrored(levels: List<Float>): Pair<List<Float>, List<Float>> = levels to levels.asReversed()
+
+    /** Le miroir d'un seul tenant, d'un bord à l'autre : le compteur se pose PAR-DESSUS, il ne le coupe pas (#24717). */
+    public fun spanning(levels: List<Float>): List<Float> = mirrored(levels).let { (leading, trailing) -> leading + trailing }
 
     /** Sous la durée minimale, rien ne part et rien ne se joint (I11). */
     public fun outlasts(seconds: Double): Boolean = seconds >= RecordingGestureTrack.MINIMUM_HOLD_SECONDS

@@ -7,9 +7,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -23,6 +24,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -40,9 +42,11 @@ import me.meeshy.sdk.model.media.CaptureLimitLaw
 import me.meeshy.sdk.model.waveform.VoiceRecordingSession
 import me.meeshy.ui.R
 import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.component.message.meeshyComposerGlass
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
+import me.meeshy.ui.theme.VoiceSpectrumPalette
 
 /** Le repère de test de la bande d'une prise vocale. */
 public const val COMPOSER_VOICE_BAND_TAG: String = "composer-voice-band"
@@ -50,45 +54,76 @@ public const val COMPOSER_VOICE_BAND_TAG: String = "composer-voice-band"
 /**
  * **Le vocal vit dans la bande, et la ligne reste vivante** (iOS `ComposerVoiceBand`, section I de
  * `docs/product/barre-de-saisie-une-ligne/README.md` ; Android #24433). Pendant une prise, la bande au-dessus du champ
- * devient une onde en MIROIR autour du compteur : un point rouge tant que le doigt tient le micro (I1), un ■ qui arrête et
- * joint l'audio quand la prise est mains libres (I2, I7). Sous la durée minimale, le ■ vibre et rien ne se joint (I11) ;
- * sous « Réduire les animations », l'onde est le profil fixe.
+ * porte le spectre d'un bord à l'autre, peint du grave à l'aigu comme le talkie, et le compteur posé PAR-DESSUS en son
+ * centre (#24717) : un point rouge tant que le doigt tient le micro (I1), un ■ qui arrête et joint l'audio quand la prise
+ * est mains libres (I2, I7). Sous la durée minimale, le ■ vibre et rien ne se joint (I11) ; sous « Réduire les
+ * animations », le spectre est le profil fixe.
  */
 @Composable
 public fun ComposerVoiceBand(
     session: VoiceRecordingSession,
     mark: ComposerVoiceBandLaw.Mark,
-    tint: Color,
     onStop: () -> Unit,
     modifier: Modifier = Modifier,
     limitSeconds: Double? = null,
 ) {
-    val reduceMotion = LocalReduceMotion.current
-    val (leading, trailing) = ComposerVoiceBandLaw.mirrored(ComposerVoiceBandLaw.levels(session.levels, reduceMotion))
-    val waveColor = tint.copy(alpha = 0.85f)
-    Row(
+    Box(
         modifier = modifier
             .fillMaxWidth()
             .padding(top = MeeshySpacing.xs)
             .padding(horizontal = MeeshySpacing.md)
             .height(ComposerVoiceBandLaw.HEIGHT_DP.dp)
             .testTag(COMPOSER_VOICE_BAND_TAG),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.sm),
+        contentAlignment = Alignment.Center,
     ) {
-        ComposerRecordingWave(levels = leading, color = waveColor, modifier = Modifier.weight(1f).fillMaxHeight())
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xs)) {
+        ComposerVoiceSpectrum(levels = session.levels, modifier = Modifier.fillMaxSize())
+        ComposerVoiceCounter(session = session, limitSeconds = limitSeconds) {
             when (mark) {
-                ComposerVoiceBandLaw.Mark.DOT -> Box(
-                    Modifier.size(10.dp).clip(CircleShape).background(MeeshyTheme.tokens.error),
-                )
+                ComposerVoiceBandLaw.Mark.DOT -> ComposerRecordingDot()
                 ComposerVoiceBandLaw.Mark.STOP -> RecordingStopButton(elapsedSeconds = session.elapsedSeconds, onStop = onStop)
             }
-            ComposerRecordingTimer(session = session, limitSeconds = limitSeconds)
         }
-        ComposerRecordingWave(levels = trailing, color = waveColor, modifier = Modifier.weight(1f).fillMaxHeight())
     }
 }
+
+/**
+ * Le spectre d'une prise, d'un seul tenant (iOS `ComposerVoiceSpectrum`, #24717) : le plus récent au centre, sous le
+ * compteur, le plus ancien aux deux bords ; peint du grave à l'aigu de la palette du talkie.
+ */
+@Composable
+internal fun ComposerVoiceSpectrum(levels: List<Float>, modifier: Modifier) {
+    val reduceMotion = LocalReduceMotion.current
+    ComposerRecordingWave(
+        levels = ComposerVoiceBandLaw.spanning(ComposerVoiceBandLaw.levels(levels, reduceMotion)),
+        modifier = modifier,
+    )
+}
+
+/** « ● 0:04 » posé PAR-DESSUS le spectre, sur une pastille de verre qui le garde lisible (iOS `ComposerVoiceCounter`). */
+@Composable
+internal fun ComposerVoiceCounter(session: VoiceRecordingSession, limitSeconds: Double?, mark: @Composable () -> Unit) {
+    Row(
+        modifier = Modifier
+            .heightIn(min = COUNTER_MIN_HEIGHT)
+            .clip(CounterShape)
+            .meeshyComposerGlass(CounterShape)
+            .padding(horizontal = MeeshySpacing.sm),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xs),
+    ) {
+        mark()
+        ComposerRecordingTimer(session = session, limitSeconds = limitSeconds)
+    }
+}
+
+/** Le point rouge du maintien : relâcher envoie (I1). */
+@Composable
+internal fun ComposerRecordingDot() {
+    Box(Modifier.size(10.dp).clip(CircleShape).background(MeeshyTheme.tokens.error))
+}
+
+private val CounterShape = RoundedCornerShape(percent = 50)
+private val COUNTER_MIN_HEIGHT = 28.dp
 
 /** ■ : arrête et place le vocal dans les pièces jointes (I7) — un disque rouge de 28 dans une cible de 44. */
 @Composable
@@ -157,10 +192,14 @@ internal fun ComposerRecordingTimer(session: VoiceRecordingSession, limitSeconds
     }
 }
 
-/** L'onde tracée sur UN canevas : chaque relevé du micro retrace toutes les barres d'un seul passage. */
+/**
+ * L'onde tracée sur UN canevas : chaque relevé du micro retrace toutes les barres d'un seul passage, d'un dégradé posé sur
+ * toute la largeur — du grave à gauche à l'aigu à droite.
+ */
 @Composable
-internal fun ComposerRecordingWave(levels: List<Float>, color: Color, modifier: Modifier) {
+internal fun ComposerRecordingWave(levels: List<Float>, modifier: Modifier) {
     Canvas(modifier = modifier) {
+        val brush = Brush.horizontalGradient(VoiceSpectrumPalette.lowToHigh, startX = 0f, endX = size.width)
         val barWidth = ComposerRecordingWaveLaw.BAR_WIDTH_DP.dp.toPx()
         val step = barWidth + ComposerRecordingWaveLaw.BAR_SPACING_DP.dp.toPx()
         val count = ComposerRecordingWaveLaw.barCount(size.width / density)
@@ -169,7 +208,7 @@ internal fun ComposerRecordingWave(levels: List<Float>, color: Color, modifier: 
         for (index in 0 until count) {
             val height = ComposerRecordingWaveLaw.barHeight(ComposerRecordingWaveLaw.level(index, count, levels), maxHeightDp) * density
             drawRoundRect(
-                color = color,
+                brush = brush,
                 topLeft = Offset(originX + index * step, (size.height - height) / 2f),
                 size = Size(barWidth, height),
                 cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f),
