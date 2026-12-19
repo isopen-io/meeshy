@@ -18,6 +18,7 @@ import { judgeReason, sendReasonRefusal } from '../../middleware/sovereign-reaso
 import { ADMIN_POST_STATES, adminPostStateOf, type AdminPostState } from '@meeshy/shared/types/admin-publications';
 import { adminPostStateWhere } from './post-state-filter';
 import { POST_VISIBILITIES } from '@meeshy/shared/types/post';
+import { mayReadViewStats, withViewStatsFor, type ViewStatsSubject } from '../../services/posts/viewStats';
 
 /**
  * Ligne de la liste d'administration des posts.
@@ -157,13 +158,19 @@ const { transcription: _omitTranscription, translations: _omitTranslations, ...a
  * ajoutée au modèle `Post` part[ir] automatiquement » (texte de l'issue) —
  * et le schéma de réponse de cette route est `additionalProperties: true`
  * (une vue d'inspection admin, pas un contrat client fermé, cf.
- * `mediaSelect` ci-dessus), donc RIEN ne filtrait ce qui sort. Les 42 champs
- * scalaires ci-dessous sont la totalité de ceux que `schema.prisma` déclare
- * aujourd'hui sur `Post` : ce n'est PAS une réduction (le champ le plus
+ * `mediaSelect` ci-dessus), donc RIEN ne filtrait ce qui sort. Les champs
+ * scalaires ci-dessous étaient (#4166) la totalité des 42 que `schema.prisma`
+ * déclarait sur `Post` : ce n'était PAS une réduction (le champ le plus
  * lourd, `Post.metadata`, reste servi — décision de détail, pas de liste) —
  * c'est le même contenu, rendu EXPLICITE. Un champ futur du modèle
  * n'apparaîtra plus ici tout seul ; il faudra l'y ajouter, comme pour tout
  * `select` nommé du dépôt.
+ *
+ * SAUF la liste des spectateurs (#24846) : `storyViews` et la relation
+ * `views` ne sont plus chargés. Les charger, c'était les lire sans la trace
+ * d'audit que leur route dédiée écrit AVANT toute lecture
+ * (`viewerListAccess`) — et les servir à un MODERATOR, que cette route-là
+ * refuse. Leurs clés restent dans la réponse, vides (`NO_VIEWER_LIST`).
  */
 const adminPostDetailSelect = {
   id: true,
@@ -190,7 +197,6 @@ const adminPostDetailSelect = {
   reactionSummary: true,
   reactionCount: true,
   reactions: true,
-  storyViews: true,
   likeCount: true,
   commentCount: true,
   repostCount: true,
@@ -232,17 +238,6 @@ const adminPostDetailSelect = {
     orderBy: { createdAt: 'desc' as const },
     take: 50
   },
-  views: {
-    select: {
-      id: true,
-      userId: true,
-      viewedAt: true,
-      duration: true,
-      user: { select: authorSelect },
-    },
-    orderBy: { viewedAt: 'desc' as const },
-    take: 50
-  },
   repostOf: {
     select: {
       id: true,
@@ -269,6 +264,30 @@ const adminPostDetailSelect = {
     }
   }
 };
+
+/**
+ * La liste des spectateurs ne part pas d'une route d'administration (#24846) :
+ * elle a SA route, qui l'ouvre à l'auteur d'une story et à ADMIN/BIGBOSS sous
+ * trace d'audit écrite avant la lecture (`viewerListAccess`). Les clés restent
+ * (#9223), vides.
+ */
+const NO_VIEWER_LIST = { views: [], storyViews: [] } as const;
+
+type AdminPostRow = ViewStatsSubject & { readonly _count?: Readonly<Record<string, number>> | null };
+
+/**
+ * Ce qu'une route d'administration sert d'une publication à SON lecteur
+ * (#24846) : la loi des compteurs de lecture (`viewStats.ts`, #24775), qui ne
+ * connaît aucun rôle — un MODERATOR ou un ADMIN non auteur lit ce que lit un
+ * lecteur ordinaire. `_count.views` compte les lignes de la liste des
+ * spectateurs : c'est un compteur de lecture, il se tait avec les autres.
+ */
+function servedToAdminReader<T extends AdminPostRow>(post: T, viewerId: string): T {
+  const served = withViewStatsFor(post, viewerId);
+  const counts = served._count;
+  if (mayReadViewStats(post, viewerId) || !counts || !('views' in counts)) return served;
+  return { ...served, _count: { ...counts, views: 0 } };
+}
 
 function buildPeriodFilter(period: string): Date {
   const startDate = new Date();
@@ -438,7 +457,7 @@ export async function adminPostRoutes(fastify: FastifyInstance): Promise<void> {
           author: authorMap.get(a.authorId) ?? { id: a.authorId },
           postCount: a._count.id
         })),
-        trending
+        trending: trending.map((post) => servedToAdminReader(post, user.id))
       });
 
     } catch (error) {
@@ -630,7 +649,7 @@ export async function adminPostRoutes(fastify: FastifyInstance): Promise<void> {
       ]);
 
       const rows = posts.map((post) => ({
-        ...post,
+        ...servedToAdminReader(post, user.id),
         state: adminPostStateOf(
           { visibility: post.visibility, deletedAt: post.deletedAt ?? null, expiresAt: post.expiresAt ?? null, moderationHiddenAt: post.moderationHiddenAt ?? null },
           now
@@ -656,7 +675,7 @@ export async function adminPostRoutes(fastify: FastifyInstance): Promise<void> {
   fastify.get('/posts/:postId', {
     onRequest: [fastify.authenticate, requireAdmin],
     schema: {
-      description: 'Get a single post with full details including comments, reactions, views, and media. Requires canModerateContent permission.',
+      description: 'Get a single post with full details including comments, reactions and media. Read counters are served to the author only, and the viewer list never (views and storyViews stay empty): it has its own audited route. Requires canModerateContent permission.',
       tags: ['admin'],
       summary: 'Get post details',
       security: [{ bearerAuth: [] }],
@@ -703,7 +722,7 @@ export async function adminPostRoutes(fastify: FastifyInstance): Promise<void> {
         return sendNotFound(reply, 'Post non trouve');
       }
 
-      return sendSuccess(reply, withServedPostMedia(post));
+      return sendSuccess(reply, withServedPostMedia({ ...servedToAdminReader(post, user.id), ...NO_VIEWER_LIST }));
 
     } catch (error) {
       logError(fastify.log, 'Get admin post detail error:', error);
