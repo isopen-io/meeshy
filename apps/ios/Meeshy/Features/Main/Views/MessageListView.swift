@@ -198,6 +198,7 @@ struct MessageListView: UIViewControllerRepresentable {
     /// `typing:start` de n'importe quelle conversation.
     @Environment(\.meeshyConversationList) private var conversationListViewModel
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.liveSenderStates) private var liveSenderStates
 
     /// Porte aussi l'écoute des gestes du fil : un toucher n'importe
     /// où dans la liste — réagir, lancer un audio, ouvrir un menu — rend le
@@ -367,6 +368,8 @@ struct MessageListView: UIViewControllerRepresentable {
     /// Les rappels et l'état de sélection que le contrôleur reçoit — posés au montage ET à chaque mise à jour,
     /// par ce seul site : un rappel ajouté d'un côté seulement serait périmé de l'autre.
     private func bindCallbacks(to vc: MessageListViewController) {
+        vc.liveLocationBridge = MessageLiveLocationBridge(states: liveSenderStates,
+                                                          conversationId: conversationViewModel.conversationId)
         vc.onMessagesSeen = onMessagesSeen
         vc.onStoryReplyTap = onStoryReplyTap
         vc.onViewSenderStory = onViewSenderStory
