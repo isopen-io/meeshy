@@ -32,18 +32,10 @@ struct LocationPickerPeopleLayer: View {
         return SharedLocationFix(latitude: myLatitude, longitude: myLongitude)
     }
 
-    private var myFace: UnifiedMapPersonFace? {
-        guard let user = AuthManager.shared.currentUser else { return nil }
-        return UnifiedMapPersonFace(name: user.displayName ?? user.username, avatarURL: user.avatar)
-    }
-
     var body: some View {
         LocationMapPinsLayer(viewport: holder.viewport,
                              pins: LocationPickerPeopleLaw.shownPins(people.pins, showsFriends: showsFriends),
-                             me: me, meFace: myFace, meId: AuthManager.shared.currentUser?.id,
-                             dress: LocationMapPinDress(storyState: { _ in .none },
-                                                        ring: UnifiedMapPersonFace.servedRing(of: people.pins)),
-                             showsNames: true)
+                             me: me, showsNames: true)
             .allowsHitTesting(false)
             .task { _ = await people.appeared() }
     }
