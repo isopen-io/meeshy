@@ -421397,37 +421397,37 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Karte landet in eurem privaten Chat und folgt deinem Standort für die gewählte Dauer."
+            "value": "Die Karte landet in eurem Chat und folgt deinem Standort."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The card goes to your private conversation and follows your location for the chosen time."
+            "value": "The card goes to your chat and follows your location."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "La tarjeta llega a vuestra conversación privada y sigue tu ubicación durante el tiempo elegido."
+            "value": "La tarjeta llega a vuestro chat y sigue tu ubicación."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "La carte part dans votre conversation privée et suit votre position pendant la durée choisie."
+            "value": "La carte part dans votre conversation et suit votre position."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "La scheda arriva nella vostra conversazione privata e segue la tua posizione per la durata scelta."
+            "value": "La scheda arriva nella vostra chat e segue la tua posizione."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "O cartão vai para a conversa privada de vocês e acompanha sua localização durante o tempo escolhido."
+            "value": "O cartão vai para a conversa de vocês e acompanha sua localização."
           }
         }
       }
