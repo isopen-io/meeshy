@@ -119,6 +119,7 @@ final class MessageAuthorRingTests: XCTestCase {
     private static let avatarsWithoutRing: [String: (count: Int, reason: String)] = [
         "Contacts/BlockedTab.swift": (1, "bloqué — ni contour ni présence ne se montrent"),
         "MeeshyUI/Conversation/ConversationBannedMembersSection.swift": (1, "banni — la liste servie ne porte pas le contour, par contrat (#23697)"),
+        "MeeshyUI/Conversation/ConversationScrollControlsView.swift": (1, "la pastille « qui écrit » — l'avatar reste nu, les points disent déjà que la personne est là (#24679)"),
         "Main/Components/ComposerContactsPage.swift": (1, "contact du carnet de l'appareil — pas un compte Meeshy, aucun contour servi"),
         "Main/Components/ComposerRecentsPage.swift": (1, "contact du carnet de l'appareil — pas un compte Meeshy, aucun contour servi"),
         "Settings/Views/BlockedUsersView.swift": (1, "bloqué — ni contour ni présence ne se montrent"),
