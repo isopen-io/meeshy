@@ -124,6 +124,7 @@ class MeeshyVideoViewerComposeTest {
                 onDismiss = {},
             )
         }
+        awaitTheAbsentClipFailure(stage)
         compose.runOnIdle {
             stage.failed = false
             stage.paused = false
@@ -136,6 +137,14 @@ class MeeshyVideoViewerComposeTest {
         compose.onNodeWithContentDescription("Play").performSemanticsAction(SemanticsActions.OnClick)
         compose.waitForIdle()
         assertThat(stage.paused).isFalse()
+    }
+
+    /**
+     * #24800 — le clip du témoin n'existe pas : son lecteur échoue sur son propre fil, à une heure que l'inactivité du fil
+     * principal n'attend pas. Remis debout avant que l'échec soit arrivé, l'état retombait en pause entre deux touchers.
+     */
+    private fun awaitTheAbsentClipFailure(stage: VideoStageState) {
+        compose.waitUntil(timeoutMillis = ABSENT_CLIP_FAILURE_MILLIS) { stage.failed }
     }
 
     @Test
@@ -330,3 +339,5 @@ class MeeshyVideoViewerComposeTest {
         assertNoKernelVerb()
     }
 }
+
+private const val ABSENT_CLIP_FAILURE_MILLIS = 10_000L
