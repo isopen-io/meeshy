@@ -24,6 +24,7 @@ struct ConversationBodyCovers: ViewModifier {
             // Les partages en direct de la conversation, que les Instants en direct de ses bulles suivent (#23813).
             .modifier(LiveSenderStatesHost(sessions: viewModel.activeLiveLocations,
                                            isEndToEnd: viewModel.endToEndSealer.requiresSeal))
+            .modifier(LiveLocationMyShareHost(conversationId: viewModel.conversationId, sharer: .shared))
             .modifier(ConversationComposeCovers(composerState: $composerState, accentColor: accentColor))
             .modifier(ConversationMediaGalleryLayer(
                 viewModel: viewModel, scrollState: $scrollState,
