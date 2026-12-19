@@ -22,6 +22,12 @@ struct ConversationActiveMember: Identifiable {
     /// Son contour équipé, la référence servie avec son message (#10946).
     var ring: ServedProfileDecorItem? = nil
 
+    /// Son compte, pour le menu de la personne (#24911) ; `nil` : un visiteur sans compte.
+    var personId: String? {
+        guard let userId = profile.userId, !userId.isEmpty, !profile.isAnonymous else { return nil }
+        return userId
+    }
+
     static func ranked(from messages: [Message], fallbackColor: String, limit: Int = 3) -> [ConversationActiveMember] {
         let tally = messages
             .filter { !$0.isMe && !$0.senderId.isEmpty }
@@ -68,7 +74,10 @@ enum ConversationHeaderMemberMenuEntry: Equatable {
     case conversationDetails
     case sendMessage
 
-    static func entries(storyState: StoryRingState) -> [ConversationHeaderMemberMenuEntry] {
+    /// Un membre qui a un compte reçoit le menu de la personne (#24911) — ses stories, sa photo, sa fiche, écrire — de
+    /// son avatar même : il ne reste ici que ce qui tient à la conversation.
+    static func entries(storyState: StoryRingState, knowsPerson: Bool = false) -> [ConversationHeaderMemberMenuEntry] {
+        guard !knowsPerson else { return [.conversationDetails] }
         let story: [ConversationHeaderMemberMenuEntry] = storyState == .none ? [] : [.viewStory]
         return story + [.viewProfile, .conversationDetails, .sendMessage]
     }

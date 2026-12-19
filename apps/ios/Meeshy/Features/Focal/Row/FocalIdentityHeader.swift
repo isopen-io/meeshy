@@ -186,22 +186,14 @@ struct FocalIdentityHeader: View, Equatable {
         return { onOpenProfile(user) }
     }
 
-    /// Ce que l'appui long sur l'avatar offre (#24679) : la photo, la story, le profil.
-    /// La story, quand l'auteur en a, est l'entrée que l'avatar pose lui-même.
-    private var personMenu: [AvatarContextMenuItem] {
-        PersonAvatarMenu.items(
-            viewPhoto: PersonAvatarMenu.photoOpener(url: senderAvatarURL, name: senderDisplayName, accentHex: senderColorHex),
-            viewStory: storyAction,
-            viewProfile: profileAction
-        )
-    }
+    /// Le compte de l'auteur : l'avatar en compose le menu de la personne (#24911) — stories, photo, profil, écrire.
+    private var personId: String? { senderIsAnonymous ? nil : profileUser.userId }
 
     /// L'avatar vit HORS du bouton de profil : son appui long ouvre le menu de la
     /// personne et RÉCLAME la pression, que le menu du message ne prend donc pas.
     /// Le toucher garde sa destination — la story non vue d'abord, sinon l'identité.
     private var authorAvatar: some View {
-        let avatarMenu = personMenu
-        return MeeshyAvatar(
+        MeeshyAvatar(
             name: senderDisplayName,
             context: .custom(avatarSize),
             accentColor: senderColorHex,
@@ -213,15 +205,17 @@ struct FocalIdentityHeader: View, Equatable {
             isHere: senderIsHere,
             ring: senderRing,
             circleUserId: circleUserId,
+            personId: personId,
             enablePulse: false,
             isDark: isDark,
             onTap: identityTap,
+            onViewProfile: profileAction,
             onViewStory: storyAction,
-            onMoodTap: onMoodTap,
-            contextMenuItems: avatarMenu
+            onMoodTap: onMoodTap
         )
         .agentAuthoredAvatarRing(agentStyle, diameter: avatarSize)
-        .modifier(MessageAvatarPressClaim(hasMenu: !avatarMenu.isEmpty))
+        .modifier(MessageAvatarPressClaim(hasMenu: PersonAvatarMenu.claimsLongPress(
+            personId: personId, hasProfile: profileAction != nil, hasStory: storyAction != nil)))
     }
 
     private var identityLabel: some View {

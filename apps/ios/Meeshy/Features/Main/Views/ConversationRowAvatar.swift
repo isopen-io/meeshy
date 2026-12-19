@@ -69,10 +69,16 @@ struct ConversationRowAvatar: View {
         style.presenceOnlyForDirect && !isDirect ? nil : presenceState
     }
 
+    /// Le pair d'une directe dont la fiche s'ouvre : son avatar offre le menu de la personne (#24911) — ses stories,
+    /// sa photo, sa fiche, écrire. Pair bloqué, compte fermé, anonyme ou conversation verrouillée : rien de plus.
+    private var personId: String? { avatarRoute.opensProfile ? listenedUserId : nil }
+
     private var contextMenuItems: [AvatarContextMenuItem] {
         ConversationAvatarMenu.roles(
             type: conversation.type, opensProfile: avatarRoute.opensProfile, hasShareAction: onCreateShareLink != nil
-        ).map { menuItem(for: $0) }
+        )
+        .filter { personId == nil || $0 != .profile }
+        .map { menuItem(for: $0) }
     }
 
     private func menuItem(for role: AvatarMenuRole) -> AvatarContextMenuItem {
@@ -116,14 +122,16 @@ struct ConversationRowAvatar: View {
                 ring: isDirect ? conversation.participantRing : nil,
                 // Le cercle du pair d'un direct (#20178) : sa pastille en bas à gauche, servie par mes liens.
                 circleUserId: listenedUserId,
+                personId: personId,
                 enablePulse: style.enablePulse,
                 // Tap → story (si non lue) sinon ce que la loi décide (#15887) : le
                 //   profil du pair, sinon les détails — jamais rien. Le handler profil
                 //   passe par `onTap` (et NON `onViewProfile`) pour ne pas déclencher
                 //   l'auto-injection d'une entrée « Voir le profil » codée en dur
                 //   par MeeshyAvatar. L'entrée localisée vient de `contextMenuItems`.
+                //   Le pair connu, son menu de personne reprend la fiche de la ligne.
                 onTap: avatarRoute.opensProfile ? onViewProfile : onViewConversationInfo,
-                onViewProfile: nil,
+                onViewProfile: personId == nil ? nil : onViewProfile,
                 onViewStory: (isDirect && storyRingState != .none) ? onViewStory : nil,
                 onMoodTap: onMoodBadgeTap,
                 onOnlineTap: onlineTapAction,

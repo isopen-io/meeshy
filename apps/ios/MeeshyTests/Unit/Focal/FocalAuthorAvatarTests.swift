@@ -98,9 +98,9 @@ final class FocalAuthorAvatarTests: XCTestCase {
     func test_identityHeader_avatarCarriesThePersonMenu_andClaimsTheLongPress() throws {
         let header = try normalized("Meeshy/Features/Focal/Row/FocalIdentityHeader.swift")
 
-        XCTAssertTrue(header.contains("contextMenuItems: avatarMenu"), "l'avatar porte le menu de la personne")
-        XCTAssertTrue(header.contains("PersonAvatarMenu.items("), "le menu est celui de toutes les surfaces du fil")
-        XCTAssertTrue(header.contains(".modifier(MessageAvatarPressClaim(hasMenu: !avatarMenu.isEmpty))"),
+        XCTAssertTrue(header.contains("personId: personId,"), "l'avatar connaît sa personne : il compose le menu de la loi")
+        XCTAssertFalse(header.contains("contextMenuItems:"), "aucun menu écrit à la main : la loi #24911 le compose")
+        XCTAssertTrue(header.contains(".modifier(MessageAvatarPressClaim(hasMenu: PersonAvatarMenu.claimsLongPress("),
                       "l'appui long de l'avatar réclame la pression : le menu du message ne s'ouvre pas avec le sien")
         XCTAssertTrue(header.contains("circleUserId: circleUserId"))
         XCTAssertTrue(header.contains("ring: senderRing,"), "la décoration équipée reste portée par l'avatar")
@@ -118,9 +118,11 @@ final class FocalAuthorAvatarTests: XCTestCase {
     /// Une cellule du fil est une `UIHostingConfiguration` : l'environnement
     /// SwiftUI racine ne la traverse pas. Sans ce relais, aucune pastille de
     /// cercle ne se peint dans le fil, quels que soient les liens servis.
-    func test_messageCells_relayTheCircleDirectory() throws {
+    func test_messageCells_relayTheCircleDirectoryAndTheConversation() throws {
         let rows = try normalized("Meeshy/Features/Main/Views/MessageListViewController+Rows.swift")
-        XCTAssertTrue(rows.contains(".modifier(AvatarCircleRelay(levels: AvatarCircleDirectory.shared.levels))"))
+        XCTAssertTrue(rows.contains(".modifier(AvatarPersonRelay(levels: AvatarCircleDirectory.shared.levels, "
+                                    + "conversation: self.conversationViewModel?.currentConversation))"),
+                      "les cellules reçoivent les cercles, les portes de l'app et la directe ouverte (#24911)")
 
         let directory = try normalized("Meeshy/Features/Contacts/AvatarCircleDirectory.swift")
         XCTAssertTrue(directory.contains("static let shared = AvatarCircleDirectory()"),
@@ -129,7 +131,8 @@ final class FocalAuthorAvatarTests: XCTestCase {
 
     func test_bubbleFooter_offersTheSamePersonMenu() throws {
         let footer = try normalized("Meeshy/Features/Main/Views/Bubble/BubbleFooter.swift")
-        XCTAssertTrue(footer.contains("PersonAvatarMenu.items("))
+        XCTAssertTrue(footer.contains("personId: sender.personId,"))
+        XCTAssertFalse(footer.contains("contextMenuItems:"))
     }
 
     private func normalized(_ relativePath: String) throws -> String {

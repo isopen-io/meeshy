@@ -286,6 +286,15 @@ extension UserProfileSheet {
     /// de story ne tient que sur le grand. Toucher ouvre ses stories non vues, sinon sa photo ; l'appui long offre les
     /// deux (#24679, `ProfileHeroAvatarGestures`). Une voix en cours vit derrière lui (#20531), sa légende sous le grand.
     func heroAvatar(size: CGFloat, voiceState: ProfileHeroVoiceState) -> some View {
+        AvatarPersonSceneReader { scene in heroAvatar(size: size, voiceState: voiceState, scene: scene) }
+    }
+
+    /// Écrire s'offre sur la fiche d'un autre qu'aucun de nous n'a bloqué, comme la rangée d'actions.
+    private var heroOffersWrite: Bool {
+        !isCurrentUser && !isInteractionDisabled && resolvedUserId?.isEmpty == false
+    }
+
+    private func heroAvatar(size: CGFloat, voiceState: ProfileHeroVoiceState, scene: AvatarPersonScene) -> some View {
         let avatarName = displayUser.resolvedDisplayName
         let showRing = !isIdentityMuted
         // App câblée → état réel (pas d'anneau sans story active) ; legacy (nil) → anneau décoratif historique.
@@ -293,7 +302,8 @@ extension UserProfileSheet {
         let context = AvatarContext.custom(size)
         let storyRingSize: CGFloat? = ringState == .none ? nil : context.ringSize
         let gestures = ProfileHeroAvatarGestures.resolve(hasPhoto: hasAvatarPhoto, ring: ringState,
-                                                         hasStoryAction: onViewStory != nil, isMuted: isIdentityMuted)
+                                                         hasStoryAction: onViewStory != nil, isMuted: isIdentityMuted,
+                                                         canWrite: heroOffersWrite, scene: scene, userId: resolvedUserId)
 
         // Le cadre équipé se peint DANS l'avatar (#22622) : ses badges restent au-dessus des films et à leur taille,
         // le cadre à sa taille normalisée (#19988) ; le nom descend de ce qu'il peint sous l'avatar (#19925).
@@ -337,11 +347,13 @@ extension UserProfileSheet {
         }
     }
 
-    /// Ouvre ce que le geste désigne : ses stories (l'app choisit laquelle), ou sa photo en plein écran.
+    /// Ouvre ce que le geste désigne : ses stories (l'app choisit laquelle), sa photo en plein écran, ou la
+    /// conversation avec elle.
     private func performHeroAvatarGesture(_ gesture: ProfileHeroAvatarGesture, name: String) {
         switch gesture {
         case .story: onViewStory?()
         case .photo: openFullscreenImage(url: shownAvatarURL, fallback: name)
+        case .write: openConversation()
         }
     }
 

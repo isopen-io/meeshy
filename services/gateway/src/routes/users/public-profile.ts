@@ -2,17 +2,19 @@ import type { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { isValidObjectId } from '@meeshy/shared/utils/object-id';
 import { sendNotFound } from '../../utils/response';
 import { selectForFields, type ColumnPlan, type FieldSet } from '../../utils/sparse-fieldset';
-import { gateProfilePresence } from './presence-gate';
+import { gateProfilePresence, gateProfilePresenceFor } from './presence-gate';
 import { servedProfileDecor, servedProfileDecorJsonSchema } from '../../services/appearance/profileDecor';
 import { startupPackIndex } from '../../services/packs/PackIndex';
-import { withServedCity } from './profile-city';
+import { withServedCityFor } from './profile-city';
 import { servedProfileAccentColor } from '@meeshy/shared/utils/profile-accent';
-import { withServedAddresses } from './profile-addresses';
-import { withServedBio } from './profile-bio';
+import { withServedAddressesFor } from './profile-addresses';
+import { withServedBioFor } from './profile-bio';
 import { withOpenCommunities } from './profile-open-communities';
+import type { OpenCommunity } from '../../services/profile-communities/open-communities';
 import { resolveUserLanguagesOrdered } from '@meeshy/shared/utils/conversation-helpers';
 import { isFieldServed } from '../../utils/sparse-fieldset';
-import { targetHasBlockedViewer } from './profile-block-gate';
+import { profileViewerId, targetHasBlockedReader, targetHasBlockedViewer } from './profile-block-gate';
+import type { PresenceViewer } from '../../services/PresenceVisibilityService';
 import { admitProfileIdentity } from './profile-identity-budget';
 import { isGuestViewer, sendAccountRequired, type GuestViewerContext } from '../../services/guests/guestMemberVisibility';
 
@@ -430,14 +432,71 @@ export async function servirProfilPublic(
  * (#18862). Une porte qui composerait sans ce site servirait `city` et `cityCircle` bruts : le
  * `select` les charge et `publicProfileSchema` les déclare.
  */
-export async function composePublicProfile<
-  T extends Parameters<typeof gateProfilePresence>[2] & { id: string; city?: string | null; cityCircle?: string | null; voiceModel?: VoiceModelFields | null },
->(fastify: FastifyInstance, request: FastifyRequest, user: T, fields: FieldSet = null) {
-  const gated = await gateProfilePresence(fastify, request, user);
-  const withCity = await withServedCity(fastify, request, gated);
+export async function composePublicProfile<T extends ComposableProfileRow>(
+  fastify: FastifyInstance,
+  request: FastifyRequest,
+  user: T,
+  fields: FieldSet = null,
+) {
+  return composeForReader(fastify, user, fields, {
+    viewerId: profileViewerId(request),
+    gate: (row) => gateProfilePresence(fastify, request, row),
+    communities: (row) => withOpenCommunities(fastify, request, row),
+  });
+}
+
+/**
+ * Le lecteur d'une fiche composée HORS requête : son compte (`id`, `undefined` = sans compte) et ce que la loi de
+ * présence sait de lui (`presence`, son rôle compris). `composePublicProfile` le tire de la requête ; la fiche
+ * poussée en direct à chaque lecteur (#24912) le nomme.
+ */
+export type ProfileReader = { readonly id: string | undefined; readonly presence: PresenceViewer };
+
+type ComposableProfileRow = Parameters<typeof gateProfilePresence>[2] & {
+  id: string;
+  city?: string | null;
+  cityCircle?: string | null;
+  voiceModel?: VoiceModelFields | null;
+};
+
+/**
+ * La fiche que CE lecteur recevrait de `GET /directory/people/:handle`, composée par les mêmes portes dans le même
+ * ordre — blocage, présence et fuseau, ville, adresses, bio dans son Prisme. `null` quand le sujet a bloqué le
+ * lecteur : la route lui rendrait 404, la poussée ne lui sert rien. Les communautés ouvertes n'y entrent pas : elles
+ * se lisent sur la fiche ouverte, jamais en poussée.
+ */
+export async function composePublicProfileFor<T extends ComposableProfileRow>(
+  fastify: FastifyInstance,
+  reader: ProfileReader,
+  user: T,
+  fields: FieldSet = null,
+) {
+  if (await targetHasBlockedReader(fastify.prisma, reader.id, String(user.id))) return null;
+  return composeForReader(fastify, user, fields, {
+    viewerId: reader.id,
+    gate: (row) => gateProfilePresenceFor(fastify, reader.presence, row),
+    communities: async (row) => row,
+  });
+}
+
+/** Les deux portes qui lisent le lecteur autrement que par son identifiant : la présence (son rôle) et les communautés. */
+type ReaderSteps<T extends ComposableProfileRow> = {
+  readonly viewerId: string | undefined;
+  readonly gate: (row: T) => ReturnType<typeof gateProfilePresenceFor<T>>;
+  readonly communities: <R extends { id: string }>(row: R) => Promise<R & { openCommunities?: OpenCommunity[] }>;
+};
+
+async function composeForReader<T extends ComposableProfileRow>(
+  fastify: FastifyInstance,
+  user: T,
+  fields: FieldSet,
+  steps: ReaderSteps<T>,
+) {
+  const gated = await steps.gate(user);
+  const withCity = await withServedCityFor(fastify, steps.viewerId, gated);
   const addressParts = { addresses: isFieldServed(fields, 'addresses'), lockedAddresses: isFieldServed(fields, 'lockedAddresses') };
-  const withAddresses = await withServedAddresses(fastify, request, withCity, addressParts);
-  const withCommunities = isFieldServed(fields, 'openCommunities') ? await withOpenCommunities(fastify, request, withAddresses) : withAddresses;
-  const composed = await withServedBio(fastify, request, withCommunities, fields);
+  const withAddresses = await withServedAddressesFor(fastify, steps.viewerId, withCity, addressParts);
+  const withCommunities = isFieldServed(fields, 'openCommunities') ? await steps.communities(withAddresses) : withAddresses;
+  const composed = await withServedBioFor(fastify, steps.viewerId, withCommunities, fields);
   return buildPublicProfile(composed);
 }

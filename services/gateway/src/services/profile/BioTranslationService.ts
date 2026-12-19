@@ -15,6 +15,8 @@ import { translationTargetId, translationTargetNamespace } from '../zmq-translat
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { ZMQSingleton } from '../ZmqSingleton';
 import { announceProfileChanged } from '../notifications/profile-changed';
+import { getCacheStore } from '../CacheStore';
+import { guardedTimeout } from '../../utils/guarded-timer';
 import { bioSourceHash } from './bioTranslation';
 
 const log = enhancedLogger.child({ module: 'BioTranslationService' });
@@ -140,12 +142,44 @@ export class BioTranslationService {
   }
 }
 
-/** Le service de la passerelle, son annonce branchée sur le signal « fiche modifiée » (#19384). */
+/**
+ * Une bio demandée en N langues revient en N traductions, chacune rangée à part : les annoncer une
+ * à une ferait recomposer N fois la fiche de chaque lecteur (#24912). La première traduction d'un
+ * sujet ouvre une FENÊTRE (verrou `SET NX`, partagé par la grappe) et l'annonce part à sa fin, quand
+ * les langues du même envoi sont rangées ; celles qui arrivent dedans n'ajoutent rien. Un verrou
+ * injoignable annonce aussitôt, comme avant le regroupement.
+ */
+export const BIO_ANNOUNCE_WINDOW_S = 3;
+
+export type BioAnnounceDeps = {
+  readonly claim: (key: string, ttlSeconds: number) => Promise<boolean>;
+  readonly announce: (userId: string) => void;
+  readonly later: (run: () => void, ms: number) => void;
+};
+
+export function coalescingBioAnnounce(deps: BioAnnounceDeps): AnnonceBio {
+  return (userId) => {
+    void deps
+      .claim(`bio:announce:${userId}`, BIO_ANNOUNCE_WINDOW_S)
+      .then((opened) => {
+        if (opened) deps.later(() => deps.announce(userId), BIO_ANNOUNCE_WINDOW_S * 1000);
+      })
+      .catch(() => deps.announce(userId));
+  };
+}
+
+/** Le service de la passerelle, son annonce branchée sur le signal « fiche modifiée » (#19384), regroupée par sujet. */
 export function startBioTranslation(
   fastify: FastifyInstance,
   prisma: PrismaClient = fastify.prisma,
 ): BioTranslationService | null {
-  return BioTranslationService.maybeShared(prisma, (userId) => {
-    void announceProfileChanged(fastify, { userId }).catch(() => undefined);
-  });
+  return BioTranslationService.maybeShared(prisma, coalescingBioAnnounce({
+    claim: (key, ttlSeconds) => getCacheStore().setnx(key, '1', ttlSeconds),
+    announce: (userId) => {
+      void announceProfileChanged(fastify, { userId }).catch(() => undefined);
+    },
+    later: (run, ms) => {
+      guardedTimeout({ name: 'bio-translation-announce', afterMs: ms, logger: log, run }).unref();
+    },
+  }));
 }
