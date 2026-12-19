@@ -166,6 +166,8 @@ const rangKey = (bringId: string) => `bring:rang:${bringId}`;
 const phaseKey = (bringId: string) => `bring:phase:${bringId}`;
 /** L'expéditeur tenu dans le silence (#22460) : sa première annulation rend 200 jusqu'à `expiresAt`, sans rien lui apprendre. */
 const silenceKey = (bringId: string) => `bring:silence:${bringId}`;
+/** Le Bring que cet expéditeur croit en vol vers ce destinataire (#24869), tant que la fenêtre de sonnerie court. */
+const silentPairKey = (fromUserId: string, toUserId: string) => `bring:silence:pair:${fromUserId}:${toUserId}`;
 const PHASE_WAITING = 'attente';
 const PHASE_RUNG = 'sonne';
 const PHASE_STOPPED = 'stoppe';
@@ -295,14 +297,30 @@ async function remainingToday(deps: BringDeps, perDay: number | null, key: strin
 
 export async function bringAvailability(deps: BringDeps, fromUserId: string, toUserId: string): Promise<BringAvailability> {
   const judged = await judge(deps, fromUserId, toUserId);
-  const timezone = judged.ok ? judged.recipient.timezone : null;
-  const { day, resetsAt } = bringDayOf(deps.now(), timezone);
-  const closed: BringAvailability = { userId: toUserId, available: false, perDay: 0, remainingToday: 0, resetsAt: resetsAt.toISOString() };
-  if (judged.ok === false) return closed;
+  if (judged.ok) return availabilityOf(deps, { fromUserId, toUserId, perDay: judged.perDay, timezone: judged.recipient.timezone });
+  const disabled = judged.ok === false && judged.code === BRING_ERROR_CODES.DISABLED;
+  const silent = disabled ? null : await silentPair(deps, fromUserId, toUserId);
+  if (silent) return availabilityOf(deps, { fromUserId, toUserId, perDay: silent.perDay, timezone: await recipientTimezone(deps, toUserId) });
+  const { resetsAt } = bringDayOf(deps.now(), null);
+  return { userId: toUserId, available: false, perDay: 0, remainingToday: 0, resetsAt: resetsAt.toISOString() };
+}
 
-  const remaining = await remainingToday(deps, judged.perDay, quotaKeyOf(fromUserId, toUserId, day));
-  if (remaining === undefined) return closed;
-  return { userId: toUserId, available: true, perDay: judged.perDay, remainingToday: remaining, resetsAt: resetsAt.toISOString() };
+type AvailabilityBasis = { readonly fromUserId: string; readonly toUserId: string; readonly perDay: number | null; readonly timezone: string | null };
+
+async function availabilityOf(deps: BringDeps, basis: AvailabilityBasis): Promise<BringAvailability> {
+  const { day, resetsAt } = bringDayOf(deps.now(), basis.timezone);
+  const remaining = await remainingToday(deps, basis.perDay, quotaKeyOf(basis.fromUserId, basis.toUserId, day));
+  if (remaining === undefined) return { userId: basis.toUserId, available: false, perDay: 0, remainingToday: 0, resetsAt: resetsAt.toISOString() };
+  return { userId: basis.toUserId, available: true, perDay: basis.perDay, remainingToday: remaining, resetsAt: resetsAt.toISOString() };
+}
+
+/** Le fuseau du destinataire, pour la disponibilité servie dans le silence (#24869) ; une lecture en panne retombe sur UTC. */
+async function recipientTimezone(deps: BringDeps, userId: string): Promise<string | null> {
+  try {
+    return (await deps.prisma.user.findUnique({ where: { id: userId }, select: { timezone: true } }))?.timezone ?? null;
+  } catch {
+    return null;
+  }
 }
 
 const parseState = (raw: string | null): BringState | null => {
@@ -472,6 +490,9 @@ async function stoppedBeforeRinging(deps: BringDeps, bringId: string): Promise<b
  */
 export async function sendBring(deps: BringDeps, fromUserId: string, toUserId: string): Promise<BringOutcome<BringSent>> {
   const judged = await judge(deps, fromUserId, toUserId);
+  if (judged.ok === false && judged.code === BRING_ERROR_CODES.DISABLED) return judged;
+  const silent = await silentPair(deps, fromUserId, toUserId);
+  if (silent) return sameBring(deps, silent);
   if (judged.ok === false) return judged;
 
   const now = deps.now();
@@ -624,12 +645,14 @@ async function swapToStopped(deps: BringDeps, state: BringState): Promise<{ ok: 
 async function settle(deps: BringDeps, state: BringState, reason: BringStopReason, audience: 'both' | { readonly blockerId: string }): Promise<void> {
   const silence = audience !== 'both' && audience.blockerId !== state.fromUserId ? silenceSeconds(deps, state) : 0;
   if (silence > 0) await keepSenderInSilence(deps, state, false, silence);
+  if (silence > 0) await holdSilentPair(deps, state, silence);
   await deps.cache.del(stateKey(state.bringId));
   if ((await inFlight(deps, state.fromUserId, state.toUserId))?.bringId === state.bringId) {
     await deps.cache.del(pairKey(state.fromUserId, state.toUserId));
   }
   const verdict = await mayHaveRungBeforeStop(deps, state, audience);
   if (silence > 0 && verdict.rang) await keepSenderInSilence(deps, state, true, silence);
+  if (silence > 0 && !verdict.rang) await releaseSilentPair(deps, state.fromUserId, state.toUserId, state.bringId);
   await deps.cache.del(rangKey(state.bringId));
   await deps.recipients.unpin(state.toUserId, state.fromUserId, state.bringId).catch((error: unknown) => deps.report('Bring pin not removed', error));
   if (!verdict.rang) return;
@@ -663,6 +686,36 @@ async function keepSenderInSilence(deps: BringDeps, state: BringState, rang: boo
     .catch((error: unknown) => deps.report('Bring silence not kept', error));
 }
 
+/**
+ * Le Bring que l'expéditeur tenu dans le silence croit encore en vol (#24869) : sans lui, `settle` ayant effacé la
+ * paire, un second envoi serait rejugé et rendrait `403` là où un Bring qui sonne rend le MÊME en `200`. Posée avec
+ * la marque d'annulation, AVANT d'effacer la paire, donc aucun envoi ne tombe entre les deux ; retirée si le Bring
+ * n'avait pas sonné (l'expéditeur n'a jamais reçu son identifiant), et par l'annulation de l'expéditeur, comme une
+ * annulation libère la paire d'un Bring ordinaire.
+ */
+async function holdSilentPair(deps: BringDeps, state: BringState, seconds: number): Promise<void> {
+  await deps.cache.setStrict(silentPairKey(state.fromUserId, state.toUserId), JSON.stringify(state), seconds)
+    .catch((error: unknown) => deps.report('Bring silence not kept', error));
+}
+
+/** Échue ou illisible ⇒ absente : la loi ordinaire reprend, jamais une panne. */
+async function silentPair(deps: BringDeps, fromUserId: string, toUserId: string): Promise<BringState | null> {
+  try {
+    const state = parseState(await deps.cache.get(silentPairKey(fromUserId, toUserId)));
+    return state && Date.parse(state.expiresAt) > deps.now().getTime() ? state : null;
+  } catch {
+    return null;
+  }
+}
+
+async function releaseSilentPair(deps: BringDeps, fromUserId: string, toUserId: string, bringId: string): Promise<void> {
+  try {
+    if (parseState(await deps.cache.get(silentPairKey(fromUserId, toUserId)))?.bringId === bringId) await deps.cache.del(silentPairKey(fromUserId, toUserId));
+  } catch (error) {
+    deps.report('Bring silence not released', error);
+  }
+}
+
 /** Consommée au premier usage : une seconde annulation rend 404, comme à l'ordinaire. Illisible ⇒ absente. */
 async function takeSilence(deps: BringDeps, bringId: string, actorId: string): Promise<Silence | null> {
   try {
@@ -693,7 +746,9 @@ export async function stopBring(deps: BringDeps, actorId: string, bringId: strin
   const state = parseState(await deps.cache.get(stateKey(bringId)));
   if (!state) {
     const silence = await takeSilence(deps, bringId, actorId);
-    return silence ? cancelInSilence(deps, bringId, silence) : NOT_FOUND;
+    if (!silence) return NOT_FOUND;
+    await releaseSilentPair(deps, silence.fromUserId, silence.toUserId, bringId);
+    return cancelInSilence(deps, bringId, silence);
   }
   if (actorId !== state.toUserId && actorId !== state.fromUserId) return NOT_FOUND;
 
