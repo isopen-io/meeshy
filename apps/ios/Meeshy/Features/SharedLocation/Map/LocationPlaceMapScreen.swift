@@ -36,6 +36,8 @@ struct LocationPlaceMapScreen: View {
     }
 
     private var title: String { LocationPlaceMapCopy.title(placeName) }
+    /// L'épingle du lieu se dessine à taille de carte, pas à taille de texte.
+    private static let pinSide: CGFloat = 40
 
     var body: some View {
         Color.clear
@@ -61,7 +63,8 @@ struct LocationPlaceMapScreen: View {
         if let viewport, viewport.contains(latitude: latitude, longitude: longitude, margin: 40) {
             let point = viewport.point(latitude: latitude, longitude: longitude)
             Image(systemName: "mappin.circle.fill")
-                .font(.system(size: 40))
+                .resizable()
+                .frame(width: Self.pinSide, height: Self.pinSide)
                 .symbolRenderingMode(.palette)
                 .foregroundStyle(.white, Color(hex: accentColor))
                 .shadow(color: .black.opacity(MeeshyOpacity.medium), radius: 6, y: 3)
