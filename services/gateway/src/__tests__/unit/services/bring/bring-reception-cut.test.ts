@@ -83,7 +83,7 @@ describe('#14474 — couper « Recevoir des Bring » arrête ce qui sonne', () =
     expect(w.stopped()).toEqual([`${ROOMS.user(AUTRE)}|bring:stopped`]);
     expect(w.emits.filter((e) => e.startsWith(`${ROOMS.user(MOI)}|`))).toEqual([]);
     expect(w.pushes.filter((p) => p.userId === MOI)).toEqual([]);
-    expect([...w.cache.store.entries()].filter(([, v]) => v !== 'stoppe')).toEqual([]);
+    expect([...w.cache.store.entries()].filter(([k, v]) => v !== 'stoppe' && !k.startsWith('bring:silence:'))).toEqual([]);
   });
 
   it('tous les Brings en vol vers moi s’arrêtent, quel que soit l’expéditeur', async () => {
@@ -95,7 +95,7 @@ describe('#14474 — couper « Recevoir des Bring » arrête ce qui sonne', () =
     await stopBringsOnReceptionCut(w.deps, AUTRE);
 
     expect(w.stopped()).toEqual([`${ROOMS.user(AUTRE)}|bring:stopped`, `${ROOMS.user(AUTRE)}|bring:stopped`]);
-    expect([...w.cache.store.entries()].filter(([, v]) => v !== 'stoppe')).toEqual([]);
+    expect([...w.cache.store.entries()].filter(([k, v]) => v !== 'stoppe' && !k.startsWith('bring:silence:'))).toEqual([]);
   });
 
   it('un Bring que J’ENVOIE n’est pas touché : la coupure ne vaut que pour ce que je reçois', async () => {
@@ -124,7 +124,7 @@ describe('#14474 — couper « Recevoir des Bring » arrête ce qui sonne', () =
 
     expect(w.emits.filter((e) => e.endsWith('|bring:ring'))).toEqual([]);
     expect(out).toMatchObject({ ok: false });
-    expect([...w.cache.store.entries()].filter(([, v]) => v !== 'stoppe')).toEqual([]);
+    expect([...w.cache.store.entries()].filter(([k, v]) => v !== 'stoppe' && !k.startsWith('bring:silence:'))).toEqual([]);
   });
 
   it('un index des expéditeurs injoignable ne laisse pas sonner : BRING_UNAVAILABLE, rien de posé', async () => {

@@ -12,16 +12,19 @@ struct ShareMyLocationActionBar: View {
     let shareTitle: String
     let isPending: Bool
     let disabledReason: String?
+    /// « Jusqu'à l'arrivée » (#24709) : la puce, quand elle est proposée.
+    var arrival: MeeshyChip<String>? = nil
     let onDuration: (SharedLocationShareTerm) -> Void
     let onSettings: () -> Void
     let onShare: () -> Void
+    var onArrival: () -> Void = {}
 
     @Environment(\.locale) private var locale
 
     var body: some View {
         VStack(spacing: MeeshySpacing.md) {
             MeeshyChipRow(
-                ShareMyLocationDurationChips.terms.map(chip(for:)) + [settingsChip],
+                ShareMyLocationDurationChips.terms.map(chip(for:)) + [arrival].compactMap { $0 } + [settingsChip],
                 selection: [ShareMyLocationTermRule.id(of: duration)],
                 label: ShareLocationWording.durationTitle,
                 surface: .theme,
@@ -32,6 +35,7 @@ struct ShareMyLocationActionBar: View {
                 },
                 onAction: { tapped in
                     if tapped == Self.settingsID { onSettings() }
+                    if tapped == ShareMyLocationArrivalChip.id { onArrival() }
                 }
             )
             MeeshyButton(shareTitle, systemImage: "location.fill", kind: .accent, width: .fill,

@@ -59,6 +59,7 @@ extension ProfileCircleViewModel {
             cachedReceived: ReceivedCircleRequests.live,
             forgetFriendship: { userId in
                 FriendshipCache.shared.didRemoveFriend(userId)
+                PresenceManager.shared.forget(userId)
                 await FriendshipCache.shared.invalidatePersistedFriendCaches()
             }
         )
