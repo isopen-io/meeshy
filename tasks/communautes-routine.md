@@ -1844,3 +1844,15 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 - Revue `auditeur-adversarial` : bloquant n° 1 corrigé dans le lot (le repli « tous cachés » d'`undiscoverableAmong` faisait, en panne, de chaque mention vivante un partant à l'édition : lignes supprimées, notifications rétractées). Témoin contre la vraie loi de découvrabilité, mutation vérifiée. Suivis : #24762 (commentaires, dette `UNVALIDATED_POST_TEXT` reciblée), #24764 (nom d'un mentionné servi à un lecteur qu'il a bloqué, lignes anciennes).
 - Gates : 476 suites mention/posts/découvrabilité vertes (8 851 témoins), `tsc` vert, `tsc-never-loaded` vert, transverses passerelle : seuls rouges = binaires image absents (ExifStrip ×2, avif-variants).
 - Prochain lot recommandé : les miroirs clients de #24377 (#24603 web, #24604 iOS, #24605 Android), puis #24762.
+
+## 2026-12-19 — réveil 05:37 UTC (complément)
+
+- PR #24765 (#24657) fusionnée dans `dev` à 06:35 UTC (937edba5b) après la reprise de `dev` et un `ci.yml` vert ; #24657 fermée avec sa preuve.
+
+## 2026-12-19 — réveil 07:37 UTC
+
+- Début du run : aucune PR de la routine ouverte. `node scripts/ci/lot-libre.mjs 24603` : libre.
+- Lot : #24603 (miroir web de #24377) avec le champ servi que les trois clients attendaient. `GET /conversations/:id` compose `openCommunity` depuis la lecture de la portée passerelle (`SALON_COMMUNITY_SELECT`, `isOpenCommunity` exportée) ; la communauté ne part pas, `?fields=` sans le champ ne la lit pas. Déclaré dans `conversationSchema` et l'interface `Conversation` (optionnel : rétrocompatible dans les deux sens). Le web passe la valeur à `mentionReachOf` (`conversationMentionReach`, `usePublishMentionSource`) : dans un salon ouvert, mes contacts se proposent en local.
+- Témoins : `conversation-detail-open-community-24603.test.ts` (8, 6 rouges sans le lot), `mention-query.test.ts` (3 nouveaux, 2 rouges sans le lot).
+- Revue `auditeur-adversarial` : aucun bloquant. Non-bloquant n° 1 (valeur périmée si la communauté devient privée pendant que le fil est ouvert ; la passerelle refuse à l'envoi) → #24810. L'amorce de liste ne porte pas le champ : portée `members` jusqu'à la fiche (fail-closed).
+- Prochain lot recommandé : #24604 (iOS) et #24605 (Android) lisent désormais un champ servi, puis #24762.
