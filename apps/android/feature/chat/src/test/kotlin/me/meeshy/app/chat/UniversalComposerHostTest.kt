@@ -121,6 +121,23 @@ class UniversalComposerHostTest {
         png.delete()
     }
 
+    @Test fun `#24432 au-dela de la limite, le sticker qui part avec le commentaire ne part pas et sa feuille ne s'ouvre pas`() {
+        val sent = mutableListOf<ComposerStickerPick>()
+        var opened = 0
+        val png = java.io.File.createTempFile("sticker", ".png")
+        val pick = ComposerStickerPick(png, "image/png", MessageSticker(emoji = "🔥"), 512, 512)
+        val base = spec(ComposerConfiguration.COMMENT, draft = "a".repeat(2_012)).copy(onSendSticker = { sent += it }, stickerCarriesDraft = true)
+        showWithStickers(base) { onPick, _ ->
+            opened += 1
+            androidx.compose.runtime.LaunchedEffect(Unit) { onPick(pick) }
+        }
+        openStickerTile()
+        compose.waitForIdle()
+        assertThat(opened).isEqualTo(0)
+        assertThat(sent).isEmpty()
+        png.delete()
+    }
+
     @Test fun `#14320 sans feuille de stickers fournie, aucune tuile sticker dans l'onglet Plus`() {
         show(spec(ComposerConfiguration.COMMENT))
         compose.onNodeWithContentDescription(string(R.string.chat_attach_open), substring = true).performClick()

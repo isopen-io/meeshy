@@ -10,7 +10,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -165,11 +164,17 @@ private object TextEmojisSlot
  */
 internal fun composerBandTransform(still: Boolean): ContentTransform =
     if (still) {
-        meeshyReducedFadeIn() togetherWith meeshyReducedFadeOut() using
-            SizeTransform(clip = false) { _, _ -> tween(MotionSpecs.REDUCED_FADE_MILLIS) }
+        ContentTransform(
+            targetContentEnter = meeshyReducedFadeIn(),
+            initialContentExit = meeshyReducedFadeOut(),
+            sizeTransform = SizeTransform(clip = false) { _, _ -> tween(MotionSpecs.REDUCED_FADE_MILLIS) },
+        )
     } else {
-        (fadeIn(rise()) + slideInVertically(rise()) { it / 2 }) togetherWith (fadeOut(rise()) + slideOutVertically(rise()) { it / 2 }) using
-            SizeTransform(clip = false) { _, _ -> rise() }
+        ContentTransform(
+            targetContentEnter = fadeIn(rise()) + slideInVertically(rise()) { it / 2 },
+            initialContentExit = fadeOut(rise()) + slideOutVertically(rise()) { it / 2 },
+            sizeTransform = SizeTransform(clip = false) { _, _ -> rise() },
+        )
     }
 
 private fun <T> rise(): SpringSpec<T> = MeeshyMotionRecipe.resolve(MeeshyMotionToken.Rise, reduce = false).let { values ->

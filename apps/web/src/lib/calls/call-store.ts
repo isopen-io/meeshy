@@ -85,6 +85,8 @@ export type ActiveCall = {
   /** Le nom de qui m'invite dans un appel DÉJÀ en cours (#8433) : l'écran entrant le dit. */
   readonly invitedBy: string | null;
   readonly phase: CallPhase;
+  /** Appelant : six secondes se sont écoulées sans que l'autre appareil se manifeste (#24240) ; absent avant. */
+  readonly waitedLong?: boolean;
   readonly connectedAt: number | null;
   readonly endedDurationSec: number | null;
   readonly micMuted: boolean;
