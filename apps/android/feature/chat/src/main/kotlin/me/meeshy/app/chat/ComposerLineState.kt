@@ -24,7 +24,8 @@ internal data class ComposerLine(
 
 /**
  * La disposition de la ligne pour le texte en cours (B1–B5). Le palier garde la mémoire du précédent : supprimer un
- * caractère au seuil ne fait pas redescendre la ligne ([ComposerOneLineLayout.HYSTERESIS]).
+ * caractère au seuil ne fait pas redescendre la ligne ([ComposerOneLineLayout.HYSTERESIS]). Pendant une prise vocale
+ * ([recording]), le micro quitte le champ et la photo de sa fin reste posée (I2, I5, #24433).
  */
 @Composable
 internal fun rememberComposerLine(
@@ -32,13 +33,14 @@ internal fun rememberComposerLine(
     fieldFocused: Boolean,
     offer: ComposerOneLineLayout.Offer,
     editing: Boolean,
+    recording: Boolean = false,
 ): ComposerLine {
     var previous by remember { mutableStateOf(ComposerLineStage.SHORT) }
     val stage = remember(text, previous) { ComposerOneLineLayout.stage(text, previous) }
     SideEffect { if (stage != previous) previous = stage }
     val words = remember(text) { ComposerToolbarLaw.wordCount(text) }
     val hasText = text.isNotBlank()
-    return remember(stage, fieldFocused, words, hasText, editing, offer) {
+    return remember(stage, fieldFocused, words, hasText, editing, offer, recording) {
         val context = ComposerOneLineLayout.Context(
             stage = stage,
             fieldFocused = fieldFocused,
@@ -46,6 +48,7 @@ internal fun rememberComposerLine(
             hasText = hasText,
             editing = editing,
             offer = offer,
+            recording = recording,
         )
         ComposerLine(ComposerOneLineLayout.placement(context), offer)
     }

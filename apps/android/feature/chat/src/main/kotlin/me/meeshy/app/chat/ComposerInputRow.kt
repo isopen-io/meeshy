@@ -47,6 +47,7 @@ import me.meeshy.sdk.model.composer.ComposerCounterState
 import me.meeshy.sdk.model.composer.ComposerOneLineGeometry
 import me.meeshy.sdk.model.composer.ComposerOneLineLayout
 import me.meeshy.sdk.model.composer.ComposerTrailingSlot
+import me.meeshy.sdk.model.composer.ComposerVoiceBandLaw
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.component.kit.MeeshyBadge
 import me.meeshy.ui.component.kit.MeeshyBadgeAnchor
@@ -80,6 +81,8 @@ internal class ComposerLineActions(
      * d'envoyer ou de vibrer au-delà de la limite (#24432). La ligne ne la filtre pas.
      */
     val onReturn: () -> Unit = onSend,
+    /** Le × qui remplace (+) pendant une prise vocale (I3) : il annule la prise. */
+    val onCancelRecording: () -> Unit = {},
 )
 
 /**
@@ -112,15 +115,21 @@ internal fun ComposerInputRow(
     placeholder: String? = null,
     fieldModifier: Modifier = Modifier,
     attachmentCount: Int = 0,
+    /** Une prise vocale est en cours : (+) devient ×, la photo vient de la photothèque (I3, I5, #24433). */
+    recording: Boolean = false,
+    /** La zone de maintien qui tient le micro ; `null` : le micro se touche comme un bouton. */
+    holdState: ComposerHoldState? = null,
 ) {
     val wand: @Composable () -> Unit = { ComposerWandButton(wandCount, iconTint, wandOpen, actions.onWand) }
     val mention: @Composable () -> Unit = { ComposerMentionDoor(accentColor, actions.onMention) }
-    val hasCamera = actions.onCamera != null
+    val photoDoor = photoDoorAction(recording, actions)
+    val hasCamera = photoDoor != null
+    val cancels = ComposerVoiceBandLaw.plusCancels(recording)
     val languagePillDp = rememberComposerLanguagePillWidthDp(languageCode)
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val room = ComposerOneLineLayout.Room(
             rowWidthDp = if (constraints.hasBoundedWidth) maxWidth.value else 0f,
-            plus = showsPlus,
+            plus = showsPlus || cancels,
             trailing = trailing.isNotEmpty() || counter is ComposerCounterState.Visible,
             languagePillDp = languagePillDp,
         )
@@ -139,7 +148,7 @@ internal fun ComposerInputRow(
             verticalAlignment = Alignment.Bottom,
             horizontalArrangement = Arrangement.spacedBy(ComposerOneLineGeometry.GAP_DP.dp),
         ) {
-            if (showsPlus || drawn.aboveAdd.isNotEmpty()) {
+            if (showsPlus || cancels || drawn.aboveAdd.isNotEmpty()) {
                 Column(
                     verticalArrangement = Arrangement.spacedBy(MeeshySpacing.xs),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -150,7 +159,9 @@ internal fun ComposerInputRow(
                             ComposerOneLineLayout.AboveAdd.WAND -> wand()
                         }
                     }
-                    if (showsPlus) {
+                    if (cancels) {
+                        ComposerRecordingCancelDoor(onCancel = actions.onCancelRecording, onLibrary = actions.onLibrary)
+                    } else if (showsPlus) {
                         ComposerAttachButton(
                             trayOpen = attachmentTrayOpen,
                             tint = iconTint,
@@ -171,14 +182,15 @@ internal fun ComposerInputRow(
                 modifier = Modifier.weight(1f),
                 showMic = drawn.mic,
                 fieldWand = if (drawn.wand == ComposerOneLineLayout.Spot.FIELD) wand else null,
-                fieldTrailing = fieldTrailing(drawn, iconTint, accentColor, languageCode, actions, mention),
+                fieldTrailing = fieldTrailing(drawn, iconTint, accentColor, languageCode, actions, mention, recording),
                 iconTint = iconTint,
                 protectionTint = protectionTint,
                 onRequestVoice = actions.onRequestVoice,
                 focusRequester = focusRequester,
                 onFocusChange = onFocusChange,
-                placeholder = placeholder,
+                placeholder = if (recording) stringResource(R.string.composer_recording_placeholder) else placeholder,
                 fieldModifier = fieldModifier,
+                holdState = holdState,
             )
             if (trailing.isNotEmpty() || counter is ComposerCounterState.Visible) {
                 Column(
@@ -200,6 +212,13 @@ internal fun ComposerInputRow(
     }
 }
 
+/** La porte photo de la fin du champ : la caméra, ou la photothèque pendant une prise (I5) ; `null` si elle n'est pas offerte. */
+private fun photoDoorAction(recording: Boolean, actions: ComposerLineActions): (() -> Unit)? =
+    when (ComposerVoiceBandLaw.photoDoor(recording)) {
+        ComposerVoiceBandLaw.PhotoDoor.CAMERA -> actions.onCamera
+        ComposerVoiceBandLaw.PhotoDoor.LIBRARY -> actions.onLibrary
+    }
+
 /** La fin du champ (A2, A3, B1) : l'emoji, (@), puis la photo sans focus ou la langue avec le focus. */
 private fun fieldTrailing(
     placement: ComposerOneLineLayout.Placement,
@@ -208,9 +227,11 @@ private fun fieldTrailing(
     languageCode: String,
     actions: ComposerLineActions,
     mention: @Composable () -> Unit,
+    recording: Boolean,
 ): (@Composable () -> Unit)? {
     val camera = actions.onCamera
-    val end = placement.fieldEnd.takeUnless { it == ComposerOneLineLayout.FieldEnd.PHOTO && camera == null }
+    val photo = photoDoorAction(recording, actions)
+    val end = placement.fieldEnd.takeUnless { it == ComposerOneLineLayout.FieldEnd.PHOTO && photo == null }
         ?: ComposerOneLineLayout.FieldEnd.NONE
     val hasAny = placement.emoji || placement.mention == ComposerOneLineLayout.Spot.FIELD ||
         end != ComposerOneLineLayout.FieldEnd.NONE
@@ -229,7 +250,10 @@ private fun fieldTrailing(
             }
             if (placement.mention == ComposerOneLineLayout.Spot.FIELD) mention()
             when (end) {
-                ComposerOneLineLayout.FieldEnd.PHOTO -> camera?.let { ComposerCameraDoor(iconTint, it, actions.onLibrary) }
+                ComposerOneLineLayout.FieldEnd.PHOTO -> when {
+                    recording -> actions.onLibrary?.let { ComposerLibraryDoor(iconTint, it) }
+                    else -> camera?.let { ComposerCameraDoor(iconTint, it, actions.onLibrary) }
+                }
                 ComposerOneLineLayout.FieldEnd.LANGUAGE -> Box(Modifier.padding(end = LANGUAGE_PILL_END_MARGIN)) {
                     ComposerLanguagePill(
                         languageCode = languageCode,

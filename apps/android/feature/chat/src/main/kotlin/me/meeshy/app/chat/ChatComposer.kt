@@ -58,9 +58,10 @@ import me.meeshy.sdk.model.composer.ComposerTextFormat
 import me.meeshy.sdk.model.composer.ComposerToolbarLaw
 import me.meeshy.sdk.model.composer.ComposerOneLineLayout
 import me.meeshy.sdk.model.composer.ComposerTrailingSlot
+import me.meeshy.sdk.model.composer.ComposerVoiceBandLaw
+import me.meeshy.sdk.model.composer.RecordingGestureEffect
 import me.meeshy.sdk.model.composer.ComposerWandMenu
 import me.meeshy.sdk.mention.MentionComposer
-import me.meeshy.ui.component.recording.ComposerRecordingPlate
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshySpacing
@@ -128,6 +129,11 @@ internal fun ChatComposer(
     offersMentions: Boolean = false,
     pendingSlot: (@Composable () -> Unit)? = null,
     pendingAttachmentCount: Int = 0,
+    /**
+     * Une pièce du plateau se prépare encore (sa copie se fait hors du fil principal) : le contrôleur refuse alors tout
+     * envoi. Le vocal envoyé pendant sa prise attend qu'elle soit en place (I8).
+     */
+    pendingPreparing: Boolean = false,
     /** Ouvre le sélecteur de lieu ; `null` = la tuile « Lieu » n'est pas offerte. */
     onLocationRequest: (() -> Unit)? = null,
     /** Ouvre la feuille de création d'un sondage (#21277) ; `null` = la tuile « Sondage » n'est pas offerte. */
@@ -179,11 +185,16 @@ internal fun ChatComposer(
     val openPhotos: () -> Unit = { photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }
     PasteContentReceiverEffect(onPickPastedFile ?: onPickFile, onTextPasted)
     val voice = rememberComposerVoice(onStageVoiceFile, onPickFile, conversationTitle = conversationTitle)
+    val hold = rememberComposerHold(voice.isRecording)
     val reportVoiceAutoStarted by rememberUpdatedState(onVoiceAutoStarted)
+    // Un composeur FERMÉ (conversation terminée, E2EE, lecture seule) ou qui n'offre pas le vocal (texte seul d'un
+    // tête-à-tête chiffré ouvert) n'enverra pas la prise : la messagerie n'en démarre aucune.
+    val composerOpen = closure == null && !isEndToEnd && !affordances.isReadOnly &&
+        affordances.canSendAudios && configuration.offers(ComposerCapability.VOICE)
     LaunchedEffect(voiceAutoStart) {
         if (!voiceAutoStart) return@LaunchedEffect
         reportVoiceAutoStarted()
-        if (!voice.isRecording) voice.request()
+        if (!voice.isRecording && composerOpen) voice.request()
     }
     me.meeshy.ui.component.permission.PermissionFlowHost(voice.permissions, accent = accentColor)
     var minimized by rememberSaveable { mutableStateOf(startsMinimized) }
@@ -209,8 +220,8 @@ internal fun ChatComposer(
     val wandPageShown = remember { RetainedWandPage() }
     wandPage?.let { wandPageShown.page = it }
     var emojiRailOpen by remember { mutableStateOf(false) }
-    // La flèche de la pilule d'enregistrement envoie TOUT DE SUITE (iOS) : la prise rejoint le
-    // plateau, puis part dès que sa préparation est finie ; le stop, lui, la laisse au plateau.
+    // Envoyer, Retour ou le relâcher pendant une prise l'envoient TOUT DE SUITE (iOS) : la prise rejoint le plateau, puis
+    // part dès que sa préparation est finie ; le stop, lui, la laisse au plateau.
     var sendVoiceWhenStaged by remember { mutableStateOf(false) }
     var pendingCountAtVoiceSend by remember { mutableStateOf(0) }
     var cameraChooserOpen by remember { mutableStateOf(false) }
@@ -410,18 +421,44 @@ internal fun ChatComposer(
         if (!(hasContent || isEditing) || !(canSend && (isEditing || slowMode.canSend))) return
         sendNow()
     }
-    // La pastille du vocal passe par la porte AVANT de clore la prise : refusée, la prise continue (iOS `handleSend`).
+    // L'envoi du vocal passe par la porte AVANT de clore la prise : refusé, la prise continue (iOS `handleSend`). Admis, il
+    // prévient l'hôte et vibre d'un coup moyen, comme iOS `sendRecording`, qu'il vienne du relâcher, d'Envoyer ou de Retour.
     fun sendVoice() {
         if (refusedOverLimit()) return
+        interact()
         pendingCountAtVoiceSend = pendingAttachmentCount
-        voice.finish()
+        voice.finishForSend()
         sendVoiceWhenStaged = true
     }
-    LaunchedEffect(sendVoiceWhenStaged, pendingAttachmentCount, canSend) {
+    // En prise, Envoyer et Retour emportent la prise, le texte et les pièces ENSEMBLE (I8, iOS `handleSend`) ; sous la
+    // durée minimale rien ne part et l'appareil vibre (I11).
+    fun sendRecording() {
+        if (!ComposerVoiceBandLaw.outlasts(voice.session().elapsedSeconds)) return haptics.error()
+        sendVoice()
+    }
+    fun sendFromLine() = if (voice.isRecording) sendRecording() else sendFromKeyboard()
+    // Le micro maintenu (I1, iOS `ComposerRecordingHoldArea.play`) : l'annulation vibre déjà par la prise elle-même.
+    val onHoldEffect: (RecordingGestureEffect) -> Unit = { effect ->
+        when (effect) {
+            RecordingGestureEffect.START -> {
+                interact()
+                voice.request()
+            }
+            RecordingGestureEffect.CANCEL -> voice.cancel()
+            RecordingGestureEffect.LOCK -> haptics.light()
+            RecordingGestureEffect.SEND -> sendVoice()
+        }
+    }
+    // La prise est EN PLACE quand elle a rejoint le plateau ET que plus rien ne s'y prépare : le texte rend l'envoi
+    // possible dès avant, et partir à cet instant serait refusé en silence par le contrôleur, la prise restant au plateau.
+    LaunchedEffect(sendVoiceWhenStaged, pendingAttachmentCount, pendingPreparing, canSend) {
         if (!sendVoiceWhenStaged) return@LaunchedEffect
-        if (pendingAttachmentCount > pendingCountAtVoiceSend && canSend) {
+        if (pendingAttachmentCount > pendingCountAtVoiceSend && !pendingPreparing && canSend) {
             sendVoiceWhenStaged = false
-            if (!refusedOverLimit()) onSend()
+            if (!refusedOverLimit()) {
+                awaitingHostEmpty = true
+                onSend()
+            }
         } else {
             kotlinx.coroutines.delay(VOICE_SEND_TIMEOUT_MS)
             sendVoiceWhenStaged = false
@@ -477,6 +514,7 @@ internal fun ChatComposer(
     val line = rememberComposerLine(
         text = fieldValue.text,
         fieldFocused = fieldFocused,
+        recording = voice.isRecording,
         offer = ComposerOneLineLayout.Offer(
             voice = showMic,
             effects = !isEditing && wandOffer(configuration).offersAnything,
@@ -596,46 +634,41 @@ internal fun ChatComposer(
                         }
                     }
                 }
-                when {
-                    voice.isRecording -> ComposerRecordingPlate(
-                        session = voice.session,
-                        accentColor = accentColor,
-                        secondaryColor = secondaryColor,
-                        onCancel = voice.cancel,
-                        onKeep = voice.finish,
-                        onSend = { sendVoice() },
-                        modifier = Modifier.padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.smPlus),
-                        limitSeconds = voice.limitSeconds,
-                    )
-                    closure != null -> ComposerClosureNotice(
-                        closure = closure,
-                        accentColor = accentColor,
-                        modifier = Modifier.padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.md),
-                    )
-                    isEndToEnd -> ComposerEndToEndNotice(
-                        modifier = Modifier.padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.md),
-                    )
-                    affordances.isReadOnly -> ComposerReadOnlyNotice(
-                        modifier = Modifier.padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.md),
-                    )
-                    else -> {
-                        if (!isEditing && slowMode.isActive && !slowMode.canSend) {
-                            ComposerSlowModeNotice(
-                                remainingSeconds = slowMode.remainingSeconds,
-                                modifier = Modifier.padding(horizontal = MeeshySpacing.lg, vertical = MeeshySpacing.xs),
-                            )
+                if (!composerOpen) {
+                    // Fermé pendant une prise (une fermeture qui arrive) : seuls la bande (compteur, ■) et × restent, au-dessus
+                    // de l'avis — rien de ce que l'avis dit fermé (champ, @, baguette, photothèque, Envoyer) n'est rouvert.
+                    if (voice.isRecording) {
+                        ComposerVoiceLine(voice = voice, hold = hold, accentColor = accentColor, onHoldEffect = onHoldEffect, formatBar = {}) {
+                            ComposerClosedRecordingRow(onCancel = voice.cancel)
                         }
-                        if (fieldFocused && !fieldValue.selection.collapsed) {
-                            ComposerFormatBar(
-                                accentColor = accentColor,
-                                onFormat = { style ->
-                                    interact()
-                                    haptics.light()
-                                    applyEmphasis(style)
-                                },
-                                modifier = Modifier.padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.xs),
-                            )
-                        }
+                    }
+                    ComposerClosedNotice(closure = closure, isEndToEnd = isEndToEnd, accentColor = accentColor)
+                } else {
+                    if (!isEditing && slowMode.isActive && !slowMode.canSend) {
+                        ComposerSlowModeNotice(
+                            remainingSeconds = slowMode.remainingSeconds,
+                            modifier = Modifier.padding(horizontal = MeeshySpacing.lg, vertical = MeeshySpacing.xs),
+                        )
+                    }
+                    ComposerVoiceLine(
+                        voice = voice,
+                        hold = hold,
+                        accentColor = accentColor,
+                        onHoldEffect = onHoldEffect,
+                        formatBar = {
+                            if (fieldFocused && !fieldValue.selection.collapsed) {
+                                ComposerFormatBar(
+                                    accentColor = accentColor,
+                                    onFormat = { style ->
+                                        interact()
+                                        haptics.light()
+                                        applyEmphasis(style)
+                                    },
+                                    modifier = Modifier.padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.xs),
+                                )
+                            }
+                        },
+                    ) {
                         // C1 : le sticker ne paraît à droite qu'au palier long, où l'emoji du champ y est monté.
                         val hasSticker = line.placement.stickerOnRight
                         ComposerInputRow(
@@ -643,10 +676,14 @@ internal fun ChatComposer(
                             placement = line.placement,
                             trailing = ComposerTrailingSlot.visible(
                                 items = ComposerTrailingSlot.items(
-                                    isRecording = false,
+                                    isRecording = voice.isRecording,
                                     hasSticker = hasSticker,
                                     isEditing = isEditing,
-                                    canSend = hasContent,
+                                    canSend = if (voice.isRecording) {
+                                        ComposerVoiceBandLaw.sendsWhileRecording(fieldValue.text.isNotBlank(), pendingAttachmentCount)
+                                    } else {
+                                        hasContent
+                                    },
                                 ),
                                 softwareKeyboardShown = imeVisible,
                                 hasSticker = hasSticker,
@@ -696,7 +733,7 @@ internal fun ChatComposer(
                                 onEmojiRail = toggleEmojiRail,
                                 onLargeEmojis = openLargeEmojis,
                                 onPickLanguage = onPickLanguage,
-                                onSend = { sendNow() },
+                                onSend = { if (voice.isRecording) sendRecording() else sendNow() },
                                 onCamera = openCamera,
                                 onLibrary = if (offersLibrary) {
                                     { interact(); openPhotos() }
@@ -704,10 +741,13 @@ internal fun ChatComposer(
                                     null
                                 },
                                 reduce = reduce,
-                                onReturn = { sendFromKeyboard() },
+                                onReturn = { sendFromLine() },
+                                onCancelRecording = voice.cancel,
                             ),
                             focusRequester = focusRequester,
                             placeholder = placeholder,
+                            recording = voice.isRecording,
+                            holdState = hold,
                             onFocusChange = { focused ->
                                 fieldFocused = focused
                                 if (focused) {
@@ -723,9 +763,9 @@ internal fun ChatComposer(
                                 if (newValue.text != fieldValue.text) awaitingHostEmpty = false
                                 fieldValue = newValue
                                 onDraftChange(newValue.text)
-                                if (resolved.sends) sendFromKeyboard()
+                                if (resolved.sends) sendFromLine()
                             },
-                            fieldModifier = returnKey.hardwareKeys { sendFromKeyboard() },
+                            fieldModifier = returnKey.hardwareKeys { sendFromLine() },
                         )
                     }
                 }
