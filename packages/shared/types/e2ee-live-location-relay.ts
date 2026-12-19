@@ -20,6 +20,7 @@
  */
 import { z } from 'zod';
 import { LIBSIGNAL_PROTOCOL, e2eeDeviceIdSchema, e2eeRegistrationIdSchema, type E2EEDevicesMismatch } from './e2ee-directory.js';
+import { LIBSIGNAL_SENDER_KEY_VERSION_BYTE, isSenderKeyWireBase64 } from './e2ee-sender-key-wire.js';
 
 /** La route de secours, sous `/api/v1` (le transport nominal est la socket). */
 export const E2EE_LIVE_LOCATION_POINT_ROUTE = '/e2ee/conversations/:conversationId/live-location/points' as const;
@@ -52,7 +53,7 @@ export const E2EE_LIVE_LOCATION_POINT_BODY_MAX = 1024;
  * quartets). Un corps qui ne commence pas par lui n'a pas été scellé par une
  * Sender Key : la passerelle le refuse plutôt que de relayer un clair (#24660).
  */
-export const E2EE_LIVE_LOCATION_POINT_VERSION_BYTE = 0x33;
+export const E2EE_LIVE_LOCATION_POINT_VERSION_BYTE = LIBSIGNAL_SENDER_KEY_VERSION_BYTE;
 
 /**
  * La fenêtre de taille, en OCTETS décodés, d'un point scellé. Le clair rempli à
@@ -71,27 +72,9 @@ export const E2EE_LIVE_LOCATION_POINT_SEALED_BYTES = {
 /** Le plus grand nombre d'appareils destinataires d'un point. */
 export const E2EE_LIVE_LOCATION_POINT_RECIPIENTS_MAX = 32;
 
-const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
-
-const BASE64_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
-
-/** La longueur décodée d'un base64 bien formé, sans le décoder (isomorphe : ni `Buffer` ni `atob`). */
-function decodedByteLength(body: string): number {
-  const padding = body.endsWith('==') ? 2 : body.endsWith('=') ? 1 : 0;
-  return (body.length / 4) * 3 - padding;
-}
-
-/** Le premier octet décodé, lu sur les deux premiers caractères. */
-function firstDecodedByte(body: string): number {
-  return (BASE64_ALPHABET.indexOf(body.charAt(0)) << 2) | (BASE64_ALPHABET.indexOf(body.charAt(1)) >> 4);
-}
-
 /** Vrai d'un corps qui a la forme d'un `SenderKeyMessage` rempli au palier. */
 export function isSealedLiveLocationPoint(body: string): boolean {
-  if (body.length % 4 !== 0 || !BASE64.test(body)) return false;
-  const bytes = decodedByteLength(body);
-  const { min, max } = E2EE_LIVE_LOCATION_POINT_SEALED_BYTES;
-  return bytes >= min && bytes <= max && firstDecodedByte(body) === E2EE_LIVE_LOCATION_POINT_VERSION_BYTE;
+  return isSenderKeyWireBase64(body, E2EE_LIVE_LOCATION_POINT_SEALED_BYTES);
 }
 
 const objectId = z.string().regex(/^[a-f0-9]{24}$/, 'identifiant attendu');
