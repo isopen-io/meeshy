@@ -354,6 +354,13 @@ describe('le bouchon livre au pair ce que le client ENVOIE, accusé ou non (#247
     for (let turn = 0; turn < 8; turn += 1) await new Promise((resolve) => setTimeout(resolve, 0));
   };
 
+  /** `emitWithAck` est optionnel sur le contrat de socket et borne son attente : le témoin passe par la même porte que `deliverDescription`. */
+  const ackOf = (client: ReturnType<typeof createFixturesSocketClient>, event: string, payload: unknown): Promise<unknown> => {
+    const withAck = client.emitWithAck;
+    if (withAck === undefined) throw new Error('le bouchon doit savoir accuser');
+    return withAck.call(client, event, payload, 3_000);
+  };
+
   const offerFrom = (callId: string) => ({ callId, signal: { type: 'offer', sdp: 'v=0 offre-appelant', from: VIEWER_ID, to: CALL_PEER_USER_ID, negotiationId: 1 } });
 
   test('une offre SDP livrée AVEC accusé fait répondre le pair', async () => {
@@ -363,12 +370,12 @@ describe('le bouchon livre au pair ce que le client ENVOIE, accusé ou non (#247
     client.on(SERVER_EVENTS.CALL_SIGNAL, (payload) => void signals.push(payload));
     client.connect();
 
-    const ack = await client.emitWithAck(CLIENT_EVENTS.CALL_INITIATE, { conversationId: 'c-amina' });
+    const ack = await ackOf(client, CLIENT_EVENTS.CALL_INITIATE, { conversationId: 'c-amina' });
     const callId = (ack as { readonly data: { readonly callId: string } }).data.callId;
     await settle();
 
     /* LA RÉGRESSION : l'offre voyage par `emitWithAck` depuis #24461. */
-    await client.emitWithAck(CLIENT_EVENTS.CALL_SIGNAL, offerFrom(callId));
+    await ackOf(client, CLIENT_EVENTS.CALL_SIGNAL, offerFrom(callId));
     await settle();
 
     const answers = signals.map((payload) => decodeSignal(payload)).filter((decoded) => decoded?.kind === 'description' && decoded.type === 'answer');
@@ -386,7 +393,7 @@ describe('le bouchon livre au pair ce que le client ENVOIE, accusé ou non (#247
     client.on(SERVER_EVENTS.CALL_SIGNAL, (payload) => void signals.push(payload));
     client.connect();
 
-    const ack = await client.emitWithAck(CLIENT_EVENTS.CALL_INITIATE, { conversationId: 'c-amina' });
+    const ack = await ackOf(client, CLIENT_EVENTS.CALL_INITIATE, { conversationId: 'c-amina' });
     const callId = (ack as { readonly data: { readonly callId: string } }).data.callId;
     await settle();
 
