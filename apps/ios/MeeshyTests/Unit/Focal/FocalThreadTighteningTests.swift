@@ -79,23 +79,29 @@ final class FocalThreadTighteningTests: XCTestCase {
         XCTAssertEqual(calls, ["imager:m1", "reply:m1", "forward:m1"])
     }
 
-    func test_wand_isASystemMenuOnTheComposerGlyph_thatClaimsTheLongPress() throws {
+    /// #24827 : la baguette lance « Picture it » d'un toucher, et Répondre et
+    /// Transférer se posent à sa droite — chaque glyphe agit, aucun menu à ouvrir.
+    func test_wand_eachEntryIsAOneTapGlyph_thatClaimsTheLongPress() throws {
         let wand = try normalized("Meeshy/Features/Focal/Row/FocalAuthorWand.swift")
-        XCTAssertTrue(wand.contains("button.showsMenuAsPrimaryAction = true"), "un menu système, comme la baguette de la barre de saisie")
-        XCTAssertTrue(wand.contains("ComposerWandMenu.wandSymbol"))
-        XCTAssertTrue(wand.contains("UIMenu(children: actions.map(EditMenuHostView.element))"),
-                      "les entrées se rendent comme celles du menu système du double toucher")
+        XCTAssertFalse(wand.contains("showsMenuAsPrimaryAction"), "plus de menu : la baguette lance Picture it")
+        XCTAssertTrue(wand.contains("ForEach(actions) { action in"), "Répondre et Transférer à droite de la baguette")
+        XCTAssertTrue(wand.contains("Button(action: action.perform)"), "un toucher, une action")
         XCTAssertTrue(wand.contains("MessageAvatarPressClaim(hasMenu: true, claimant: .wand)"),
-                      "l'appui long sur la baguette n'ouvre pas le menu du message")
+                      "l'appui long sur un glyphe n'ouvre pas le menu du message")
         XCTAssertFalse(wand.contains("HapticFeedback"), "aucune haptique au simple toucher")
     }
 
-    // MARK: - La baguette paraît au défilement, et son menu ouvert la retient
+    func test_wand_drawsTheWandForPictureIt_andTheVerbSymbolsForTheOthers() {
+        let entries = FocalAuthorWand.entries(from: primaires(imager: true, reply: true, forward: true))
+        XCTAssertEqual(entries.map(FocalAuthorWand.symbol(of:)),
+                       [ComposerWandMenu.wandSymbol, "arrowshape.turn.up.left", "arrowshape.turn.up.right"])
+    }
 
-    func test_wand_isWrappedInTheSharedReveal_heldWhileItsMenuIsOpen() throws {
+    // MARK: - La baguette paraît au défilement
+
+    func test_wand_isWrappedInTheSharedReveal() throws {
         let wand = try normalized("Meeshy/Features/Focal/Row/FocalAuthorWand.swift")
-        XCTAssertTrue(wand.contains("FocalRevealedDetail(isHeld: isMenuOpen) {"),
-                      "même fenêtre que l'heure, les coches et l'icône traduire")
+        XCTAssertTrue(wand.contains("FocalRevealedDetail {"), "même fenêtre que l'heure, les coches et l'icône traduire")
         XCTAssertFalse(wand.contains("ScrollTimePillLaw"), "aucune seconde horloge")
     }
 
