@@ -132,7 +132,7 @@ struct BubbleLocationSenderPin: View {
 }
 
 /// La pointe sous l'avatar : un triangle tourné vers le bas, dont le sommet désigne le lieu.
-private struct BubbleLocationPinTip: Shape {
+nonisolated private struct BubbleLocationPinTip: Shape {
     func path(in rect: CGRect) -> Path {
         Path { path in
             path.move(to: CGPoint(x: rect.minX, y: rect.minY))
