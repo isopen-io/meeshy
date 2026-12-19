@@ -108,19 +108,8 @@ final class FocalThreadTighteningTests: XCTestCase {
     func test_isShown_revealedOrHeld_showsTheDetail() {
         XCTAssertTrue(FocalRevealedDetail<EmptyView>.isShown(revealed: true, held: false))
         XCTAssertTrue(FocalRevealedDetail<EmptyView>.isShown(revealed: false, held: true),
-                      "la fenêtre se referme, le menu ouvert retient la baguette sous le doigt")
+                      "la fenêtre se referme, un détail retenu reste sous le doigt")
         XCTAssertFalse(FocalRevealedDetail<EmptyView>.isShown(revealed: false, held: false), "au repos, rien")
-    }
-
-    func test_wandButton_menuOpensThenCloses_reportsBothToItsHost() {
-        let button = FocalWandButton(type: .system)
-        var reported: [Bool] = []
-        button.onMenuPresentationChange = { reported.append($0) }
-        let interaction = UIContextMenuInteraction(delegate: button)
-        let configuration = UIContextMenuConfiguration(identifier: nil, previewProvider: nil, actionProvider: nil)
-        button.contextMenuInteraction(interaction, willDisplayMenuFor: configuration, animator: nil)
-        button.contextMenuInteraction(interaction, willEndFor: configuration, animator: nil)
-        XCTAssertEqual(reported, [true, false])
     }
 
     // MARK: - Chaque entrée appelle le MÊME chemin que le menu du message
