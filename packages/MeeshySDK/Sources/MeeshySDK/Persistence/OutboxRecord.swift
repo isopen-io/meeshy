@@ -14,7 +14,17 @@ import GRDB
 /// `(userId, clientMutationId)`.
 ///
 /// `CaseIterable` is required by `OutboxKindCodableTests` to lock the
-/// total surface, and by future migration tooling.
+/// total surface, by `OutboxKindEnqueuerInventoryGuardTests` (#24895), and by
+/// future migration tooling.
+///
+/// **Un cas neuf a un enfileur de PRODUCTION, ou son absence est DÉCLARÉE.**
+/// Un genre sans enfileur compile, se dispatche et se teste exactement comme un
+/// genre enfilé — seul le second fait quelque chose, et hors ligne le geste du
+/// premier est perdu sans que rien ne rougisse (#24817). Le cliquet part de
+/// cette énumération, pas d'un `grep` de `enqueue(` : il exige du cas neuf
+/// qu'il se fasse voir du balayage, ou qu'il s'inscrive dans l'un de ses deux
+/// inventaires — un chemin dédié (avec le symbole dont un appelant de
+/// production est exigé) ou une dette assumée (avec son issue).
 public enum OutboxKind: String, Codable, CaseIterable, Sendable {
     // Message-centric (Phase 4 §6 — existing rows in the outbox table use
     // these raw values, do not rename).
