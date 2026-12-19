@@ -242,7 +242,9 @@ class TranslationAPI:
                     processing_time_ms=processing_time,
                     from_cache=result.get('from_cache', False)
                 )
-                
+
+            except HTTPException:
+                raise
             except Exception as e:
                 logger.error(f"[TRANSLATOR] ❌ Erreur traduction API: {type(e).__name__}")
                 raise HTTPException(status_code=500, detail=TRANSLATION_FAILED_DETAIL)
