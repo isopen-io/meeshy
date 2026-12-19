@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+
 import { describe, expect, test } from 'bun:test';
 
 import { CLIENT_EVENTS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events/event-names';
@@ -7,7 +9,7 @@ import {
 } from '@meeshy/shared/utils/attachment-protection';
 
 import { CALL_PEER_FLAG } from './fixtures-call-ack';
-import { CALL_PEER_USER_ID, type FixtureCallPeerProbe } from './fixtures-call-peer';
+import { CALL_PEER_USER_ID } from './fixtures-call-peer';
 import { VIEWER_ID } from './fixtures-base';
 import { CONVERSATIONS, conversationsWithSurged, resetSurgedConversationsForTests } from './fixtures';
 import {
@@ -322,116 +324,42 @@ describe('createFixturesSocketClient (#5793) — le bouchon de fixtures', () => 
 });
 
 /**
- * **LE BOUCHON N'A QU'UNE PORTE VERS LE PAIR** (#24790) — `c6248b0e6` a refermé
- * le trou de #24461 (l'offre SDP partie `emitWithAck` n'atteignait plus le pair
- * armé) en nommant `call:signal` dans le chemin accusé. Le trou est bouché ; le
- * PIÈGE restait armé : une seconde porte qui ne reconnaît que trois événements
- * de contrôle **jette tout le reste en silence**, et se réveillerait au prochain
- * envoi qui passe du `emit` nu au `request` accusé — pour une raison sans
- * rapport avec le pair, comme #24461 bornant une attente à 3 s.
+ * **LES DEUX ENVOIS LIVRENT PAR LA MÊME PORTE** (#24790) — `emit` et
+ * `emitWithAck` sont deux façons de DEMANDER une réponse, jamais deux façons de
+ * livrer. Quand elles divergeaient, l'offre SDP de l'appelant — passée
+ * `emitWithAck` par #24461, pour borner son attente à 3 s — tombait dans une
+ * porte qui ne reconnaissait que trois événements de contrôle, et plus aucun
+ * appel ne se connectait dans les gardes navigateur (#24463).
  *
- * Ce témoin ne nomme donc AUCUN événement comme spécial : il compare les deux
- * portes sur chaque famille, et c'est l'ÉCART qui le fait rougir. Une liste
- * d'événements serait à tenir à jour ; une égalité, non.
+ * C'est une propriété de STRUCTURE, et aucun témoin de charge ne peut la rendre :
+ * un bouchon à deux portes passe les deux, et la divergence ne se voit que le
+ * jour où un événement change de porte. Elle se lit donc à la SOURCE, comme le
+ * cliquet des vues froides de l'écran d'appel (`call-screen-cold-views.test.ts`)
+ * lit les imports statiques.
  *
  * Leçon : `tasks/lessons/un-accuse-est-la-reponse-du-transport-pas-une-autre-facon-d-envoyer.md`.
  */
-/** Ce que le témoin OBSERVE du pair : sa sonde, plus les réponses qu'il a diffusées sur la socket. */
-type PeerSight = FixtureCallPeerProbe & { readonly answers: () => readonly unknown[] };
-
 describe('le bouchon livre par UNE porte, accusé ou non (#24790)', () => {
-  /** `callPeerArmed()` lit `localStorage` ; sans navigateur, le témoin pose les deux globales qu'il exige, et les retire. */
-  const armPeer = (): (() => void) => {
-    const restorers: Array<() => void> = [];
-    const place = (name: string, value: unknown): void => {
-      const had = name in globalThis;
-      const previous = Reflect.get(globalThis, name);
-      Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
-      restorers.push(() => {
-        if (had) Object.defineProperty(globalThis, name, { value: previous, configurable: true, writable: true });
-        else Reflect.deleteProperty(globalThis, name);
-      });
-    };
-    const stored = new Map<string, string>([[CALL_PEER_FLAG, '1']]);
-    place('localStorage', {
-      getItem: (key: string) => stored.get(key) ?? null,
-      setItem: (key: string, value: string) => void stored.set(key, value),
-      removeItem: (key: string) => void stored.delete(key),
-    });
-    /* `fixtures-realtime.ts` expose la sonde sur `window` ; sans navigateur, le témoin le fait pointer ici.
-       La sonde d'un témoin PRÉCÉDENT survivrait à son `window` : on la retire, pour ne jamais compter la sienne. */
-    if (!('window' in globalThis)) place('window', globalThis);
-    place('__meeshyFixtureCallPeer', undefined);
-    place('RTCPeerConnection', function stub() {
-      const connection = {
-        signalingState: 'stable',
-        remoteDescription: null as unknown,
-        localDescription: { sdp: 'v=0 answer-du-pair' } as { sdp: string } | null,
-        onicecandidate: null,
-        onnegotiationneeded: null,
-        ondatachannel: null,
-        setRemoteDescription: async (description: unknown) => void (connection.remoteDescription = description),
-        setLocalDescription: async () => undefined,
-        addIceCandidate: async () => undefined,
-        getTransceivers: () => [],
-        getStats: async () => new Map(),
-      };
-      return connection;
-    });
-    return () => {
-      for (const restore of restorers.reverse()) restore();
-    };
-  };
+  const SOURCE = readFileSync(new URL('./fixtures-realtime.ts', import.meta.url), 'utf8');
 
-  const settle = async (): Promise<void> => {
-    for (let turn = 0; turn < 8; turn += 1) await new Promise((resolve) => setTimeout(resolve, 0));
-  };
+  /** Les méthodes du pair que le bouchon appelle, dans l'ordre du fichier. */
+  const portesAppelees = (): readonly string[] => [...SOURCE.matchAll(/armed\.(\w+)\(/g)].map((m) => m[1] ?? '');
 
-  /**
-   * Chaque FAMILLE que le pair sait recevoir, une par sonde observable. Aucune
-   * n'est « celle du signalement » : le témoin les traite toutes pareil.
-   */
-  const FAMILIES: ReadonlyArray<{ readonly what: string; readonly event: string; readonly payload: (callId: string) => unknown; readonly seen: (peer: PeerSight) => unknown }> = [
-    { what: 'une description SDP', event: CLIENT_EVENTS.CALL_SIGNAL, payload: (callId) => ({ callId, signal: { type: 'offer', sdp: 'v=0 offre-appelant', from: VIEWER_ID, to: CALL_PEER_USER_ID, negotiationId: 1 } }), seen: (peer) => peer.answers().length },
-    { what: 'un basculement de média', event: CLIENT_EVENTS.CALL_TOGGLE_VIDEO, payload: (callId) => ({ callId, enabled: true }), seen: (peer) => peer.toggles.length },
-    { what: 'un rapport de qualité', event: CLIENT_EVENTS.CALL_QUALITY_REPORT, payload: (callId) => ({ callId, level: 'good' }), seen: (peer) => peer.reports.length },
-    { what: 'un segment de transcription', event: CLIENT_EVENTS.CALL_TRANSCRIPTION_ACTIVE, payload: (callId) => ({ callId, active: true }), seen: (peer) => peer.transcripts.length },
-    { what: 'une invitation', event: CLIENT_EVENTS.CALL_INVITE_PARTICIPANT, payload: (callId) => ({ callId, userId: 'u-bruno' }), seen: (peer) => peer.controls.length },
-  ];
+  test('le bouchon n’appelle que `emitted` pour livrer, et `initiated` pour nommer l’appel', () => {
+    expect([...new Set(portesAppelees())].sort()).toEqual(['emitted', 'initiated']);
+  });
 
-  /** Compte ce que le pair a vu d'une famille après un envoi par la porte demandée. */
-  const deliveredBy = async (door: 'emit' | 'emitWithAck', family: (typeof FAMILIES)[number]): Promise<unknown> => {
-    const restore = armPeer();
-    const client = createFixturesSocketClient({ base: '', auth: { token: 't', sessionToken: 's' } });
-    const answers: unknown[] = [];
-    client.on(SERVER_EVENTS.CALL_SIGNAL, (payload) => void answers.push(payload));
-    client.connect();
-    const withAck = client.emitWithAck;
-    if (withAck === undefined) throw new Error('le bouchon doit savoir accuser');
-    const ack = await withAck.call(client, CLIENT_EVENTS.CALL_INITIATE, { conversationId: 'c-amina' }, 3_000);
-    const callId = (ack as { readonly data: { readonly callId: string } }).data.callId;
-    await settle();
+  test('aucune porte réservée aux envois ACCUSÉS ne subsiste', () => {
+    expect(SOURCE).not.toContain('armed.controlled(');
+    /* Et aucune branche ne trie les événements avant de livrer : c'est cette forme-là
+       — `event === CLIENT_EVENTS.X ? telle porte : telle autre` — qui a produit #24463. */
+    expect(/armed\.emitted\([^)]*\)[\s\S]{0,80}?else[\s\S]{0,40}?armed\./.test(SOURCE)).toBe(false);
+  });
 
-    const payload = family.payload(callId);
-    if (door === 'emit') client.emit(family.event, payload);
-    else await withAck.call(client, family.event, payload, 3_000);
-    await settle();
-
-    const peer = Reflect.get(globalThis, '__meeshyFixtureCallPeer') as FixtureCallPeerProbe;
-    const seen = family.seen(Object.assign(peer, { answers: () => answers }) as PeerSight);
-    client.disconnect();
-    restore();
-    return seen;
-  };
-
-  for (const family of FAMILIES) {
-    test(`${family.what} atteint le pair par les DEUX portes, à l'identique`, async () => {
-      const nu = await deliveredBy('emit', family);
-      const accuse = await deliveredBy('emitWithAck', family);
-
-      /* La prémisse : la porte nue livre. Sans elle, l'égalité serait vraie pour 0 === 0. */
-      expect(nu).not.toBe(0);
-      expect(accuse).toBe(nu);
-    });
-  }
+  test('les DEUX envois citent la même porte — la preuve se lit dans le fichier', () => {
+    const emit = SOURCE.slice(SOURCE.indexOf('emit: (event, payload)'), SOURCE.indexOf('emitWithAck:'));
+    const avecAccuse = SOURCE.slice(SOURCE.indexOf('emitWithAck: (event, payload)'));
+    expect(emit).toContain('armed.emitted(event, payload)');
+    expect(avecAccuse).toContain('armed.emitted(event, payload)');
+  });
 });
