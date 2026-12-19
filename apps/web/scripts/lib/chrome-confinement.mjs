@@ -41,6 +41,8 @@
 const chiffre = (v) => (Math.round(v * 10) / 10).toString().replace('.', ',');
 
 /** Les manquements de confinement — `[]` vaut « confiné ». Pur, sans DOM. */
+/* repos : verdict PUR — il reçoit un rect déjà relevé et ne touche aucune page ; la mise au
+   repos est au relevé, chez l'appelant (#24609). */
 export const confinement = ({ rect, cible, cadre, sur, plancher = 44 }) => {
   if (rect === null || rect === undefined) return ['absent du document'];
 

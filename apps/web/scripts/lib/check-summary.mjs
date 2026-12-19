@@ -5,6 +5,7 @@ import { contrastOf } from './contrast.mjs';
    du fil, donc la même fenêtre de rouge nocturne que son hôte. */
 import { pageÀInstantFigé } from './instant.mjs';
 import { checkedReadingModeChoice, chooseReadingMode, closeReadingModeChoices, openReadingModeChoices } from './reading-mode-choice.mjs';
+import { auRepos } from './reach-at-rest.mjs';
 
 /**
  * LA MISE EN ÉVIDENCE D'UN SAUT SE MESURE PAR CONDITION, JAMAIS AU CHRONOMÈTRE
@@ -277,6 +278,7 @@ export async function checkLivingSummary({ browser, BASE, CAPTURES, setScheme, e
 
     // --- 14.11 : cibles ≥ 44 px — visages, épisodes, « Reprendre le fil ».
     expect(await chooseReadingMode(page, /^Résumé/), 'le Résumé se rechoisit pour mesurer ses cibles');
+    await auRepos(page);
     const targetHeights = await page.evaluate(() => {
       const heights = (selector) => [...document.querySelectorAll(selector)].map((el) => el.getBoundingClientRect().height);
       return {

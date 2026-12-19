@@ -47,6 +47,7 @@ import { join } from 'node:path';
 
 import { launchChromium } from './lib/browser.mjs';
 import { startDistServer } from './lib/gate-server.mjs';
+import { auRepos } from './lib/reach-at-rest.mjs';
 
 const DIST = new URL('../dist/', import.meta.url).pathname;
 /* Le serveur vit dans `lib/` depuis #6988 : celui qui était écrit ici
@@ -76,13 +77,15 @@ const SEEDED_SESSION = JSON.stringify({
   expiresAt: Date.now() + 3_600_000,
 });
 
-const boxOf = (page, selector) =>
-  page.evaluate((sel) => {
+const boxOf = async (page, selector) => {
+  await auRepos(page);
+  return page.evaluate((sel) => {
     const el = document.querySelector(sel);
     if (el === null) return null;
     const r = el.getBoundingClientRect();
     return { x: r.x, y: r.y, width: r.width, height: r.height, cx: r.x + r.width / 2, cy: r.y + r.height / 2 };
   }, selector);
+};
 
 const overlap = (a, b) => {
   const w = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);

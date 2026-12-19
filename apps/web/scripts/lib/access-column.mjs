@@ -83,6 +83,8 @@ export const mesureColonneDansLaPage = () => {
     .filter(
       (el) =>
         el.matches('button, a') &&
+        /* repos : ce relevé est attendu par `attendColonnePosee` — aucune animation en cours ET
+           une géométrie identique au sondage précédent, plus fort qu'une mise au repos (#24609). */
         el.getBoundingClientRect().height >= 44 &&
         peinte(getComputedStyle(el)) &&
         el.parentElement !== null &&
@@ -136,7 +138,18 @@ export const attendColonnePosee = (page) =>
          (mesuré : « Valider mon compte maintenant » à 292,9 px dans un
          conteneur de 302 px). C'est le FAIT que le délai de 400 ms
          approximait. */
-      if (document.getAnimations().some((animation) => animation.playState === 'running')) return false;
+      if (
+        document.getAnimations().some((animation) => {
+          if (animation.playState !== 'running') return false;
+          /* Une PULSATION ne finit jamais : l'attendre rendrait `false` jusqu'à l'expiration, et
+             l'appelant nommerait un défaut que la page n'a pas (#24609, même règle que
+             `pageAuRepos` dans `reach-at-rest.mjs` — le prédicat ne peut pas s'importer ici,
+             cette fonction partant par `toString()` dans la page). */
+          const timing = animation.effect?.getComputedTiming?.() ?? {};
+          return timing.iterations !== Infinity && timing.endTime !== Infinity;
+        })
+      )
+        return false;
       const m = window[clefMesure]();
       if (m === null || m.perceptibles === 0) return false;
       /* LA SIGNATURE PORTE TOUT CE QUE LE GATE JUGE, pas seulement la colonne
