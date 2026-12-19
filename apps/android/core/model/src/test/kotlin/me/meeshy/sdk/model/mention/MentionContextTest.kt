@@ -86,6 +86,40 @@ class MentionContextTest {
     }
 
     @Test
+    fun `a member of a salon in an open community may cite the directory (#24605)`() {
+        val salon = ApiConversation(id = "c1", type = "group", currentUserRole = "member", communityId = "k1")
+        assertThat(MentionContext.of(salon.copy(openCommunity = true), "me")?.scope).isEqualTo(MentionableScope.DIRECTORY)
+        assertThat(MentionContext.of(salon.copy(openCommunity = false), "me")?.scope).isEqualTo(MentionableScope.MEMBERS)
+        assertThat(MentionContext.of(salon, "me")?.scope).isEqualTo(MentionableScope.MEMBERS)
+    }
+
+    @Test
+    fun `an openness already served survives a row that does not carry it, never the reverse (#24605)`() {
+        val salon = ApiConversation(id = "c1", type = "group", currentUserRole = "member", communityId = "k1")
+        assertThat(MentionContext.of(salon, "me", knownOpenCommunity = true)?.scope).isEqualTo(MentionableScope.DIRECTORY)
+        assertThat(MentionContext.of(salon.copy(openCommunity = false), "me", knownOpenCommunity = true)?.scope)
+            .isEqualTo(MentionableScope.MEMBERS)
+        assertThat(MentionContext.servedOpenness(served = null, known = true)).isTrue()
+        assertThat(MentionContext.servedOpenness(served = false, known = true)).isFalse()
+        assertThat(MentionContext.servedOpenness(served = null, known = null)).isNull()
+    }
+
+    @Test
+    fun `a non-member of an open community salon still cites nobody (#14066)`() {
+        val salon = ApiConversation(id = "c1", type = "group", communityId = "k1", openCommunity = true)
+        assertThat(MentionContext.of(salon, "me")?.scope).isNull()
+    }
+
+    @Test
+    fun `the served openness is decoded, and its absence keeps the type's scope`() {
+        val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+        val served = json.decodeFromString(ApiConversation.serializer(), """{"id":"c1","type":"group","communityId":"k1","openCommunity":true}""")
+        val older = json.decodeFromString(ApiConversation.serializer(), """{"id":"c1","type":"group"}""")
+        assertThat(served.openCommunity).isTrue()
+        assertThat(older.openCommunity).isNull()
+    }
+
+    @Test
     fun `a blank id is no context at all`() {
         assertThat(MentionContext.post("")).isNull()
         assertThat(MentionContext.post(null)).isNull()
