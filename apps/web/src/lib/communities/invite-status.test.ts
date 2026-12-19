@@ -72,6 +72,15 @@ describe('la phrase remise au détail (#18318 N5)', () => {
     expect(takeInviteStatus('c-later')).toBeNull();
   });
 
+  test('remise entre le rendu du détail et son écoute, elle lui parvient quand même, une seule fois', () => {
+    handInviteStatus('c-gap', 'arrivée dans l’intervalle');
+    const heard: string[] = [];
+    const stop = subscribeInviteStatus('c-gap', (status) => heard.push(status));
+    stop();
+    expect(heard).toEqual(['arrivée dans l’intervalle']);
+    expect(takeInviteStatus('c-gap')).toBeNull();
+  });
+
   test('un détail quitté ne l’entend plus : elle attend le prochain', () => {
     const heard: string[] = [];
     subscribeInviteStatus('c-gone', (status) => heard.push(status))();

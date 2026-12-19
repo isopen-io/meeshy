@@ -16,7 +16,7 @@ import { performJoinCommunity, performLeaveCommunity } from '@/lib/api/community
 import { reportCommunity } from '@/lib/api/reports';
 import { canEditSettingsOf } from '@/lib/api/community-settings';
 import { sessionStore } from '@/lib/api/session';
-import { subscribeInviteStatus, takeInviteStatus } from '@/lib/communities/invite-status';
+import { subscribeInviteStatus } from '@/lib/communities/invite-status';
 import { arrivesThroughLink, canAddConversationsTo, canInviteOf, canPublishIn, canReportCommunity, findCachedCommunity, membershipActionOf, membershipNoticeOf } from '@/lib/communities/view';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
@@ -113,12 +113,8 @@ export default function CommunityScreen() {
   const [addingConversation, setAddingConversation] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [tab, setTab] = useState<CommunityDetailTab>('channels');
-  const [handedStatus] = useState<string | null>(() => takeInviteStatus(communityId));
   const announcer = useLiveAnnouncer();
   const { announce } = announcer;
-  useEffect(() => {
-    if (handedStatus !== null) announce(handedStatus);
-  }, [handedStatus, announce]);
   useEffect(() => subscribeInviteStatus(communityId, (status) => announce(status)), [communityId, announce]);
   const [search] = useSearch();
   const throughLink = arrivesThroughLink(search);
