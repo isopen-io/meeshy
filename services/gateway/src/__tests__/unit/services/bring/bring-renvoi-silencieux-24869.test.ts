@@ -114,6 +114,45 @@ describe('#24869 — un second envoi ne révèle pas le Bring arrêté en silenc
     expect((await stopBring(w.deps, MOI, phantomId)).status).toBe(404);
   });
 
+  it('deux renvois CONCURRENTS après l’annulation ne font qu’un Bring : 201 puis 200 le même, comme à l’ordinaire', async () => {
+    const ordinary = await ringing();
+    await stopBring(ordinary.deps, MOI, ordinary.bringId);
+    const silenced = await silencedByBlock();
+    await stopBring(silenced.deps, MOI, silenced.bringId);
+
+    const shape = (pair: ReadonlyArray<Awaited<ReturnType<typeof sendBring>>>) =>
+      [pair.map((o) => o.status).sort(), new Set(pair.map((o) => (o.ok ? o.data.bringId : ''))).size];
+    const ord = await Promise.all([sendBring(ordinary.deps, MOI, AUTRE), sendBring(ordinary.deps, MOI, AUTRE)]);
+    const sil = await Promise.all([sendBring(silenced.deps, MOI, AUTRE), sendBring(silenced.deps, MOI, AUTRE)]);
+
+    expect(shape(sil)).toEqual(shape(ord));
+    expect(shape(sil)).toEqual([[200, 201], 1]);
+  });
+
+  it('un blocage par l’expéditeur qui efface la marque l’emporte sur un renvoi déjà parti : 403, jamais un fantôme', async () => {
+    const w = await silencedByBlock();
+    await stopBring(w.deps, MOI, w.bringId);
+    const racing = {
+      ...w.deps,
+      quota: { ...w.deps.quota, consume: async (perDay: number, key: string, cost: number) => w.deps.quota.consume(perDay, key, cost) },
+      cache: { ...w.deps.cache, advanceStrict: async (k: string, from: string, to: string) => {
+        if (k.startsWith('bring:silence:pair:')) await stopBringsOnBlock(w.deps, { blockerId: MOI, blockedId: AUTRE, scope: 'user' });
+        return w.cache.advanceStrict(k, from, to);
+      } },
+    };
+
+    expect(await sendBring(racing, MOI, AUTRE)).toMatchObject({ ok: false, status: 403 });
+    expect([...w.cache.store.keys()].filter((k) => k.startsWith('bring:silence:'))).toEqual([]);
+  });
+
+  it('un blocage dont une lecture tombe retire quand même les marques de celui qui bloque', async () => {
+    const w = await silencedByBlock();
+    const broken = { ...w.deps, recipients: { ...w.deps.recipients, pinned: async () => { throw new Error('redis'); } } };
+
+    await expect(stopBringsOnBlock(broken, { blockerId: MOI, blockedId: AUTRE, scope: 'user' })).rejects.toThrow('redis');
+    expect(w.cache.store.has(`bring:silence:pair:${MOI}:${AUTRE}`)).toBe(false);
+  });
+
   it('le fantôme consomme le quota comme un vrai envoi, et le refuse au même seuil', async () => {
     const w = await silencedByBlock();
     await stopBring(w.deps, MOI, w.bringId);
