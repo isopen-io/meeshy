@@ -113,8 +113,6 @@ public struct UserProfileSheet: View {
     /// #10093 — profil et statistiques : le cache d'abord, la synchronisation dès l'ouverture.
     @StateObject var loader = ProfileSheetLoader()
     @StateObject var acquaintance = ProfileAcquaintanceModel()
-    @State private var internalConversations: [MeeshyConversation] = []
-    @State private var internalIsLoadingConversations = false
     /// Nos directes lues dans le cache de la liste (#19646) : la pastille d'« Écrire », relue à chaque réécriture du cache,
     /// et si une directe existe déjà ; rien tant qu'elles ne sont pas lues.
     @State var directDigest: ProfileDirectDigest = .empty
@@ -190,11 +188,11 @@ public struct UserProfileSheet: View {
     }
 
     var effectiveConversations: [MeeshyConversation] {
-        internalConversations
+        loader.sharedConversations
     }
 
     var effectiveIsLoadingConversations: Bool {
-        internalIsLoadingConversations
+        loader.isLoadingConversations
     }
 
     public var body: some View {
@@ -346,7 +344,7 @@ public struct UserProfileSheet: View {
     func retryProfile() async {
         await loader.retry(userId: user.userId, username: user.username, using: profileLoading)
         resolveConnectionStatus()
-        if internalConversations.isEmpty {
+        if loader.sharedConversations.isEmpty {
             await loadConversationsIfNeeded()
         }
     }
@@ -364,11 +362,9 @@ public struct UserProfileSheet: View {
         user.userId ?? loader.profile?.id
     }
 
+    /// Nos conversations en commun : le cache d'abord, puis le serveur (#24850).
     func loadConversationsIfNeeded() async {
-        guard let userId = resolvedUserId else { return }
-        internalIsLoadingConversations = true
-        internalConversations = (try? await profileLoading.sharedConversations(with: userId, currentUserId: currentUserId)) ?? internalConversations
-        internalIsLoadingConversations = false
+        await loader.loadSharedConversations(userId: resolvedUserId, currentUserId: currentUserId, using: profileLoading)
     }
 
     // MARK: - State Resolution

@@ -48,4 +48,15 @@ final class LiveProfileLoading: ProfileLoading {
         }
         return mapped
     }
+
+    /// Nos conversations en commun gardées à la dernière ouverture (#24850) : la fiche les peint avant le réseau.
+    func cachedSharedConversations(with userId: String) async -> CacheResult<[MeeshyConversation]> {
+        await CacheCoordinator.shared.profileSharedConversations.load(for: userId)
+    }
+
+    func storeSharedConversations(_ conversations: [MeeshyConversation], with userId: String) async {
+        await bestEffort("liveProfileLoading.sharedConversations.save", category: .cache) {
+            try await CacheCoordinator.shared.profileSharedConversations.save(conversations, for: userId)
+        }
+    }
 }

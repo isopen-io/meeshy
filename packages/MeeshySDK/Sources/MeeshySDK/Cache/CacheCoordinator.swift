@@ -44,6 +44,9 @@ public actor CacheCoordinator {
     /// « En commun » (#19377) : ce que je partage avec une personne, clé = son userId. La fiche d'un autre se peint
     /// depuis lui avant le réseau. Chiffré : il dit qui sont nos amis communs et quels médias nous avons échangés.
     public let profileInCommon: GRDBCacheStore<String, UserInCommon>
+    /// Nos conversations en commun avec une personne (#24850), clé = son userId : sa fiche les peint avant le réseau, et
+    /// chaque ouverture les revalide. Chiffré : il dit dans quels groupes nous nous croisons.
+    public let profileSharedConversations: GRDBCacheStore<String, MeeshyConversation>
     /// User communities list (the ones the current user is a member of).
     /// Single key "list" stores the full ordered set; the conversation list
     /// pulls from here cache-first so the Communities section renders
@@ -179,6 +182,7 @@ public actor CacheCoordinator {
         self.communityLinks = GRDBCacheStore(policy: .linksAndTokens, db: db, namespace: "clinks")
         self.profileAddresses = GRDBCacheStore(policy: .linksAndTokens, db: db, namespace: "paddr", encrypted: true)
         self.profileInCommon = GRDBCacheStore(policy: .userProfiles, db: db, namespace: "pcommon", encrypted: true)
+        self.profileSharedConversations = GRDBCacheStore(policy: .userProfiles, db: db, namespace: "pshared", encrypted: true)
         self.communities = GRDBCacheStore(policy: .communities, db: db, namespace: "communities")
         self.drafts = GRDBCacheStore(policy: .drafts, db: db, namespace: "drafts")
         self.callTranscripts = GRDBCacheStore(policy: .callTranscripts, db: db, namespace: "calltx", encrypted: true)

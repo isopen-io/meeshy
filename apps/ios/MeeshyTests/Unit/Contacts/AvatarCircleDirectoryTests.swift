@@ -38,6 +38,61 @@ final class AvatarCircleDirectoryTests: XCTestCase {
         XCTAssertEqual(sut.levels.level(for: "b"), .friend)
     }
 
+    /// #24850 — une élévation reçue en direct ne vivait qu'en mémoire : le cache des liens gardait l'ancien niveau, et
+    /// la relance suivante repeignait la pastille d'avant tant que le serveur n'avait pas répondu.
+    func test_revalidate_rewritesTheCachedLinksSoTheNextLaunchPaintsTheRaise() async throws {
+        let store = await CacheCoordinator.shared.relationLinks
+        try await store.save([link("a", .acquaintance)], for: CirclesViewModel.cacheKey)
+        let relations = MockRelationsService()
+        relations.linksResult = .success([link("a", .close)])
+        let sut = AvatarCircleDirectory(levelEvents: Empty().eraseToAnyPublisher(), relations: relations)
+
+        await sut.revalidate(viewerId: "me")
+
+        let kept = await store.loadIgnoringExpiry(for: CirclesViewModel.cacheKey)
+        await store.invalidate(for: CirclesViewModel.cacheKey)
+        XCTAssertEqual(kept?.items.map(\.effectiveLevel), [.close])
+        XCTAssertEqual(sut.levels.level(for: "a"), .close)
+    }
+
+    func test_revalidate_networkFails_keepsTheShownLevelsAndTheCache() async throws {
+        let store = await CacheCoordinator.shared.relationLinks
+        try await store.save([link("a", .friend)], for: CirclesViewModel.cacheKey)
+        let relations = MockRelationsService()
+        relations.linksResult = .failure(URLError(.notConnectedToInternet))
+        let sut = AvatarCircleDirectory(levelEvents: Empty().eraseToAnyPublisher(), relations: relations)
+        sut.apply(links: [link("a", .friend)], viewerId: "me")
+
+        await sut.revalidate(viewerId: "me")
+
+        let kept = await store.loadIgnoringExpiry(for: CirclesViewModel.cacheKey)
+        await store.invalidate(for: CirclesViewModel.cacheKey)
+        XCTAssertEqual(kept?.items.map(\.effectiveLevel), [.friend])
+        XCTAssertEqual(sut.levels.level(for: "a"), .friend)
+    }
+
+    func test_raisedEvent_revalidatesTheServedLinks() async {
+        let events = PassthroughSubject<RelationLevelRaisedEvent, Never>()
+        let relations = MockRelationsService()
+        relations.linksResult = .success([link("a", .close)])
+        let sut = AvatarCircleDirectory(levelEvents: events.eraseToAnyPublisher(), relations: relations)
+
+        let store = await CacheCoordinator.shared.relationLinks
+        await store.invalidate(for: CirclesViewModel.cacheKey)
+
+        events.send(RelationLevelRaisedEvent(userId: "a", level: .close, at: nil))
+        var kept: [RelationLink] = []
+        for _ in 0..<100 where kept.isEmpty {
+            try? await Task.sleep(nanoseconds: 20_000_000)
+            kept = await store.loadIgnoringExpiry(for: CirclesViewModel.cacheKey)?.items ?? []
+        }
+
+        await store.invalidate(for: CirclesViewModel.cacheKey)
+        XCTAssertEqual(relations.linksCallCount, 1, "une élévation reçue relit les liens servis")
+        XCTAssertEqual(kept.map(\.effectiveLevel), [.close], "les liens relus réécrivent le cache")
+        XCTAssertEqual(sut.levels.level(for: "a"), .close)
+    }
+
     func test_reset_forgetsEveryCircle() {
         let sut = AvatarCircleDirectory(levelEvents: Empty().eraseToAnyPublisher())
         sut.apply(links: [link("a", .friend)], viewerId: "me")

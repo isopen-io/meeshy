@@ -16,13 +16,31 @@ final class AvatarCircleDirectory: ObservableObject {
     private var served: [String: RelationLevel] = [:]
     private var loadedFor: String?
     private var cancellable: AnyCancellable?
+    private let relations: RelationsProviding
 
-    init(levelEvents: AnyPublisher<RelationLevelRaisedEvent, Never> = RelationEvents.levelRaised) {
-        cancellable = levelEvents
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] event in
-                self?.receive(event, viewerId: AuthManager.shared.currentUser?.id)
+    init(levelEvents: AnyPublisher<RelationLevelRaisedEvent, Never> = RelationEvents.levelRaised,
+         relations: RelationsProviding = RelationsService.shared) {
+        self.relations = relations
+        let (raises, relay) = AsyncStream<RelationLevelRaisedEvent>.makeStream(bufferingPolicy: .unbounded)
+        let subscription = levelEvents.sink { relay.yield($0) }
+        let listening = Task { [weak self] in
+            for await event in raises {
+                await self?.applyRaise(event)
             }
+        }
+        cancellable = AnyCancellable {
+            subscription.cancel()
+            relay.finish()
+            listening.cancel()
+        }
+    }
+
+    /// Une élévation reçue se peint aussitôt, puis les liens servis se relisent pour réécrire le cache (#24850) ; les
+    /// élévations se traitent dans l'ordre d'arrivée, une à la fois.
+    private func applyRaise(_ event: RelationLevelRaisedEvent) async {
+        let viewerId = AuthManager.shared.currentUser?.id
+        receive(event, viewerId: viewerId)
+        await revalidate(viewerId: viewerId)
     }
 
     nonisolated deinit {}
@@ -65,8 +83,21 @@ final class AvatarCircleDirectory: ObservableObject {
         if let cached = await store.loadIgnoringExpiry(for: CirclesViewModel.cacheKey) {
             apply(links: cached.items, viewerId: viewerId)
         }
-        guard let fresh = try? await RelationsService.shared.links() else { return }
+        await revalidate(viewerId: viewerId)
+    }
+
+    /// Les liens servis remplacent ceux de la mémoire ET du cache (#24850) : une élévation reçue en direct se relit
+    /// ici, et la relance suivante peint le niveau monté au lieu de celui d'avant. Un échec garde ce qui est affiché.
+    func revalidate(viewerId: String?) async {
+        let fresh: [RelationLink]
+        do {
+            fresh = try await relations.links()
+        } catch {
+            return
+        }
+        guard loadedFor == nil || loadedFor == viewerId else { return }
         apply(links: fresh, viewerId: viewerId)
+        let store = await CirclesLinkStore.live()
         await bestEffort("avatarCircleDirectory.links.save", category: .cache) {
             try await store.save(fresh, for: CirclesViewModel.cacheKey)
         }
