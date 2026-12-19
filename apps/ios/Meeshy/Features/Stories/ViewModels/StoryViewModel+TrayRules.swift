@@ -27,6 +27,14 @@ enum StoryTrayRules {
         }
     }
 
+    /// L'ordre du bandeau une fois le lecteur refermé (#24812) : les groupes qu'on vient de voir passent
+    /// derrière les non vus. `nil` quand l'ordre tient déjà — le bandeau ne se repeint pas pour rien.
+    static func settledOrder(_ groups: [StoryGroup], currentUserId: String?) -> [StoryGroup]? {
+        var settled = groups
+        sort(&settled, currentUserId: currentUserId)
+        return settled.map(\.id) == groups.map(\.id) ? nil : settled
+    }
+
     /// Fusion d'UN groupe fraîchement converti dans le tray (voir
     /// `StoryViewModel.insertOrMergeStoryGroups` pour le contrat).
     static func merge(

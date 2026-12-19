@@ -47,11 +47,6 @@ struct StoryTrayView: View {
     /// la dégage des bulles flottantes (#9363), et doit la contenir.
     static let trayHeight: CGFloat = StoryEntryMetrics.height
 
-    /// La place que mon cadre réserve dans la bande (#19988 ; aucune sans cadre).
-    static var decorReserve: StoryEntryMetrics.DecorReserve {
-        StoryEntryMetrics.decorReserve(ProfileDecorResolver.ring(AuthManager.shared.currentUser?.profileDecor?.avatarRing))
-    }
-
     var body: some View {
         VStack(spacing: 0) {
             // Cache-first: only show the skeleton row when the carousel
@@ -67,7 +62,11 @@ struct StoryTrayView: View {
                 StoryCoverRefresh(signal: viewModel.coverRenders) { storyScrollView }
             }
         }
-        .frame(height: Self.trayHeight + Self.decorReserve.top + Self.decorReserve.bottom)
+        // La bande épouse son contenu (#24812) : à hauteur fixe, un libellé agrandi par Dynamic Type poussait le
+        // contenu au-delà, et le défilement rognait le haut du cadre d'un auteur. La réserve de mon cadre est
+        // dans le contenu (`MyStoryButton`), donc comptée ici.
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(minHeight: Self.trayHeight)
         .onDisappear { Task { await SharedImpressionBatchers.flushRail() } }
         .relayingMeeshyRouter(meeshyRouter) { $0.myStoriesSheet(
             isPresented: $showMyStories,
