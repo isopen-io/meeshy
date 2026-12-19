@@ -182,6 +182,13 @@ const ASYMETRIES: readonly {
     events: ['location:ask-answered', 'location:asked'],
   },
   {
+    absents: ['web', 'android'],
+    raison:
+      "l'oubli d'une position (#24979 : fantôme, blocage, baisse de cercle) : iOS porte le premier lot client ; "
+      + 'le web (#24977) et Android (#24978) le liront avec la trace du dernier point, sous le même milestone.',
+    events: ['location:share-forgotten'],
+  },
+  {
     absents: ['android', 'ios'],
     raison:
       'surfaces que le WEB SEUL porte aujourd\'hui : la console d\'administration (métriques d\'hôte), '

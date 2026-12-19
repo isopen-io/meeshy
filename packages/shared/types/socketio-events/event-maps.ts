@@ -251,6 +251,7 @@ import type {
   SharedLocationAck,
   SharedLocationChangedEventData,
   SharedLocationEndedEventData,
+  SharedLocationForgottenEventData,
   SharedLocationOwnChangedEventData,
   SharedLocationRequestedEventData,
   SharedLocationStartPayload,
@@ -512,6 +513,7 @@ export interface ServerToClientEvents {
   [SERVER_EVENTS.POLL_CLOSED]: (data: PollClosedEventData) => void;
   [SERVER_EVENTS.SHARED_LOCATION_CHANGED]: (data: SharedLocationChangedEventData) => void;
   [SERVER_EVENTS.SHARED_LOCATION_ENDED]: (data: SharedLocationEndedEventData) => void;
+  [SERVER_EVENTS.SHARED_LOCATION_FORGOTTEN]: (data: SharedLocationForgottenEventData) => void;
   [SERVER_EVENTS.SHARED_LOCATION_OWN_CHANGED]: (data: SharedLocationOwnChangedEventData) => void;
   [SERVER_EVENTS.SHARED_LOCATION_REQUESTED]: (data: SharedLocationRequestedEventData) => void;
   [SERVER_EVENTS.LOCATION_ASKED]: (data: LocationAskedEventData) => void;

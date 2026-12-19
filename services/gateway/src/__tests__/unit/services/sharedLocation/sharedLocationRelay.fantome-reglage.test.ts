@@ -136,3 +136,44 @@ describe('un partage servi après la sortie du fantôme est dit terminé (#19202
     expect((await sharedLocationEndedFor(m.deps, AMI)).map((item) => item.userId)).toEqual([EMETTEUR]);
   });
 });
+
+describe("l'entrée en fantôme fait oublier sa position à ceux qui la connaissaient (#24979)", () => {
+  const oubliant = (m: ReturnType<typeof monde>) => {
+    const oublis: string[] = [];
+    const regler = (ghost: boolean) =>
+      setLocationGhost(
+        { db: m.deps.prisma as unknown as LocationGhostDb, relay: m.deps, report: () => undefined, forgotten: async (id) => { oublis.push(id); } },
+        EMETTEUR,
+        ghost,
+      );
+    return { regler, oublis };
+  };
+
+  it("l'entrée oublie, même sans partage en cours : la trace d'un partage arrêté part aussi", async () => {
+    const m = monde();
+    const r = oubliant(m);
+    await r.regler(true);
+    expect(r.oublis).toEqual([EMETTEUR]);
+  });
+
+  it("un réglage répété n'oublie pas une seconde fois, et la sortie n'oublie rien", async () => {
+    const m = monde();
+    const r = oubliant(m);
+    await r.regler(true);
+    await r.regler(true);
+    await r.regler(false);
+    expect(r.oublis).toEqual([EMETTEUR]);
+  });
+
+  it("un oubli qui lève est rapporté et n'empêche pas l'entrée", async () => {
+    const m = monde();
+    const rapports: unknown[] = [];
+    const etat = await setLocationGhost(
+      { db: m.deps.prisma as unknown as LocationGhostDb, relay: m.deps, report: (e) => rapports.push(e), forgotten: async () => { throw new Error('io'); } },
+      EMETTEUR,
+      true,
+    );
+    expect(etat.ghost).toBe(true);
+    expect(rapports).toHaveLength(1);
+  });
+});

@@ -34,6 +34,8 @@ jest.mock('../../../../services/battery/batteryDeps', () => ({
   refreshBatteryAfter: async () => undefined,
 }));
 jest.mock('../../../../services/sharedLocation/sharedLocationDeps', () => ({
+  ...(jest.requireActual('../../../../services/sharedLocation/sharedLocationDeps') as object),
+  forgetSharedLocationBefore: async () => undefined,
   captureSharedLocationBefore: async () => new Map(),
   refreshSharedLocationAfter: async () => undefined,
 }));

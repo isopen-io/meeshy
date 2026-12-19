@@ -24,6 +24,8 @@ import { exportSharedLocationEnds, type SharedLocationEnd } from './sharedLocati
 import { lazySharedLocationCache as lazyCache } from './sharedLocationLazyCache';
 import { refreshBatteryForReaders } from '../battery/batteryDeps';
 import { enhancedLogger } from '../../utils/logger-enhanced';
+import { amisAcceptes } from '../friendship';
+import { forgetSharedLocationBetween, forgetSharedLocationFor, type SharedLocationForgetDeps } from './sharedLocationForget';
 import {
   captureSharedLocationAccess,
   endSharedLocationOfAccount,
@@ -97,6 +99,29 @@ export function sharedLocationRequestDepsOf(params: { readonly prisma: PrismaCli
 
 type RefreshParams = { readonly prisma: PrismaClient; readonly io: SharedLocationIo | undefined; readonly report: (error: unknown) => void };
 
+/** L'oubli (#24979) : le cache partagé du processus, l'horloge et la porte d'émission. */
+export function sharedLocationForgetDepsOf(params: RefreshParams): SharedLocationForgetDeps {
+  return {
+    store: { get: (key) => getCacheStore().get(key), set: (key, value, ttlSeconds) => getCacheStore().set(key, value, ttlSeconds) },
+    io: params.io,
+    now: () => Date.now(),
+    report: params.report,
+  };
+}
+
+/**
+ * Le blocage et la baisse de cercle (#24979) : chacun des deux oublie d'abord ce qu'il tenait de
+ * l'autre, AVANT {@link refreshSharedLocationAfter}, qui ressert ce que le nouveau lien permet.
+ * L'auteur l'apprend en direct ; l'autre au rattrapage, sans événement (RG-07). Ne lève jamais.
+ */
+export async function forgetSharedLocationBefore(params: RefreshParams, pair: { readonly actorId: string; readonly otherId: string }): Promise<void> {
+  try {
+    await forgetSharedLocationBetween(sharedLocationForgetDepsOf(params), pair);
+  } catch (error) {
+    params.report(error);
+  }
+}
+
 /**
  * À appeler AVANT une baisse ou un blocage ; le résultat se passe ensuite à
  * {@link refreshSharedLocationAfter} (`before`). Une lecture ratée rend une capture
@@ -160,7 +185,10 @@ export async function exportSharedLocationEndsOf(userId: string, report: (error:
  * lèvent jamais après l'écriture du compte (`setLocationGhost`).
  */
 export async function setLocationGhostAfter(params: RefreshParams, userId: string, ghost: boolean): Promise<LocationGhostState> {
-  const state = await setLocationGhost({ db: params.prisma, relay: sharedLocationRelayDepsOf(params), report: params.report }, userId, ghost);
+  // #24979 — à l'entrée, chaque ami oublie ce qu'il connaissait de la position ; la sortie ne le rend pas.
+  const forgotten = async (emitterId: string): Promise<void> =>
+    forgetSharedLocationFor(sharedLocationForgetDepsOf(params), { emitterId, readerIds: await amisAcceptes(params.prisma, emitterId) });
+  const state = await setLocationGhost({ db: params.prisma, relay: sharedLocationRelayDepsOf(params), report: params.report, forgotten }, userId, ghost);
   // #23174 — l'entrée en fantôme efface les dernières positions connues laissées : la sortie ne les fait pas revenir.
   if (state.ghost) await forgetKnownPositionsAfterGhostOf(params, userId);
   // #18738 — la dernière position servie dans une alerte d'inactivité suit le fantôme.

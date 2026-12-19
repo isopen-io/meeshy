@@ -61,6 +61,11 @@ public struct SharedLocationEntry: Equatable, Sendable {
 ///   `keepsLastSeenOf` admet la personne (l'app y met l'amitié acceptée). Seuls un arrêt servi (`reason: stopped`) et le
 ///   terme atteint en laissent un ; une fin sans raison (retrait, fantôme, baisse, blocage) n'en laisse aucun, et un
 ///   fantôme efface celui qui restait.
+///
+/// - Un OUBLI (#24979 : fantôme, blocage, baisse de cercle) efface ce que je savais de la personne jusqu'à son instant —
+///   dernier point et position connue — et le retient pour qu'aucune relecture du disque ni réponse tardive ne le
+///   ramène. L'événement direct (`location:share-forgotten`, pour l'auteur du geste) retire aussi sa position en direct ;
+///   le `forgotten[]` du rattrapage n'y touche jamais, une position servie venant d'un partage postérieur.
 @MainActor
 public final class SharedLocationsLive: ObservableObject {
 
@@ -89,6 +94,7 @@ public final class SharedLocationsLive: ObservableObject {
     private var restoring = false
     private var settledBeforeRestore: Set<String> = []
     private var worldServedBeforeRestore = false
+    private var forgottenAt: [String: Date] = [:]
 
     nonisolated deinit {}
 
@@ -98,6 +104,7 @@ public final class SharedLocationsLive: ObservableObject {
         snapshot: @escaping Snapshot,
         changedEvents: AnyPublisher<SharedLocationChanged, Never> = SharedLocationEvents.changed,
         endedEvents: AnyPublisher<SharedLocationEnded, Never> = SharedLocationEvents.ended,
+        forgottenEvents: AnyPublisher<SharedLocationForgotten, Never> = SharedLocationEvents.forgotten,
         connected: AnyPublisher<Bool, Never>,
         now: @escaping () -> Date = { Date() },
         keeper: (any SharedLocationsKeeping)? = nil,
@@ -105,7 +112,8 @@ public final class SharedLocationsLive: ObservableObject {
     ) {
         self.init(viewerId: viewerId,
                   served: { bounds in try await SharedLocationSnapshot(items: snapshot(bounds)) },
-                  changedEvents: changedEvents, endedEvents: endedEvents, connected: connected, now: now, keeper: keeper,
+                  changedEvents: changedEvents, endedEvents: endedEvents, forgottenEvents: forgottenEvents,
+                  connected: connected, now: now, keeper: keeper,
                   keepsLastSeenOf: keepsLastSeenOf)
     }
 
@@ -114,6 +122,7 @@ public final class SharedLocationsLive: ObservableObject {
         served snapshot: @escaping Served,
         changedEvents: AnyPublisher<SharedLocationChanged, Never> = SharedLocationEvents.changed,
         endedEvents: AnyPublisher<SharedLocationEnded, Never> = SharedLocationEvents.ended,
+        forgottenEvents: AnyPublisher<SharedLocationForgotten, Never> = SharedLocationEvents.forgotten,
         connected: AnyPublisher<Bool, Never>,
         now: @escaping () -> Date = { Date() },
         keeper: (any SharedLocationsKeeping)? = nil,
@@ -131,6 +140,9 @@ public final class SharedLocationsLive: ObservableObject {
             .store(in: &cancellables)
         endedEvents
             .relay(through: lane) { [weak self] ended in await self?.end(ended) }
+            .store(in: &cancellables)
+        forgottenEvents
+            .relay(through: lane) { [weak self] forgotten in await self?.forget(forgotten) }
             .store(in: &cancellables)
         connected
             .removeDuplicates()
@@ -186,12 +198,29 @@ public final class SharedLocationsLive: ObservableObject {
         if ghosts[userId] != nil { ghosts.removeValue(forKey: userId) }
         guard let ended = byUser[userId] else { return }
         byUser.removeValue(forKey: userId)
-        if leavesTrace {
+        if leavesTrace, !SharedLocationForgotten.covers(forgottenAt, userId: userId, at: ended.updatedAt) {
             lastSeen[userId] = SharedLocationLastSeen.trace(of: ended)
             persistLastSeen()
         }
         scheduleExpiry()
         persist()
+    }
+
+    /// L'oubli servi en direct à l'auteur du geste : sa position en direct part aussi, si elle n'est pas plus récente.
+    public func forget(_ forgotten: SharedLocationForgotten) {
+        if let live = byUser[forgotten.userId], live.updatedAt <= forgotten.at {
+            retire(forgotten.userId, leavesTrace: false)
+        }
+        forgetUntil(forgotten)
+    }
+
+    /// Le dernier point et la position connue datés d'au plus l'oubli s'effacent, et l'oubli est retenu.
+    func forgetUntil(_ forgotten: SharedLocationForgotten) {
+        guard forgotten.userId != viewerId() else { return }
+        let limit = max(forgotten.at, forgottenAt[forgotten.userId] ?? .distantPast)
+        forgottenAt[forgotten.userId] = limit
+        if let trace = lastSeen[forgotten.userId], trace.updatedAt <= limit { forgetLastSeen(forgotten.userId) }
+        if let position = known[forgotten.userId], position.at <= limit { clearKnown(forgotten.userId) }
     }
 
     private func forgetLastSeen(_ userId: String) {
@@ -210,6 +239,7 @@ public final class SharedLocationsLive: ObservableObject {
     public func receiveKnown(_ position: LocationKnownPosition) {
         guard position.userId != viewerId() else { return }
         if let kept = known[position.userId], position.at < kept.at { return }
+        if SharedLocationForgotten.covers(forgottenAt, userId: position.userId, at: position.at) { return }
         arrivals += 1
         knownArrivedAt[position.userId] = arrivals
         known[position.userId] = position
@@ -238,7 +268,8 @@ public final class SharedLocationsLive: ObservableObject {
             known.keys.filter { !kept.contains($0) && (knownArrivedAt[$0] ?? 0) <= mark }.forEach(clearKnown)
         }
         served.filter { (knownArrivedAt[$0.userId] ?? 0) <= mark }.forEach { position in
-            guard position.userId != viewerId() else { return }
+            guard position.userId != viewerId(),
+                  !SharedLocationForgotten.covers(forgottenAt, userId: position.userId, at: position.at) else { return }
             known[position.userId] = position
         }
     }
@@ -268,6 +299,7 @@ public final class SharedLocationsLive: ObservableObject {
     /// les fantômes qu'il ne sert plus, celui d'une emprise n'en retire aucun (un fantôme n'a pas de lieu).
     public func reconcile(_ snapshot: SharedLocationSnapshot, mark: Int, within bounds: SharedLocationBounds?) {
         reconcile(snapshot.items, mark: mark, within: bounds)
+        snapshot.forgotten.forEach(forgetUntil)
         reconcileKnown(snapshot.known, mark: mark, within: bounds)
         let paused = snapshot.ghosts.filter { $0.userId != viewerId() && (arrivedAt[$0.userId] ?? 0) <= mark }
         if bounds == nil {
@@ -331,7 +363,8 @@ public final class SharedLocationsLive: ObservableObject {
         let instant = now()
         let viewer = viewerId()
         traces.forEach { item in
-            guard item.deadline > instant, item.id != viewer, ghosts[item.id] == nil, let entry = item.entry else { return }
+            guard item.deadline > instant, item.id != viewer, ghosts[item.id] == nil, let entry = item.entry,
+                  !SharedLocationForgotten.covers(forgottenAt, userId: item.id, at: entry.updatedAt) else { return }
             if let held = lastSeen[item.id], held.updatedAt >= entry.updatedAt { return }
             lastSeen[item.id] = entry
         }

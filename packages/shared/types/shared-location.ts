@@ -210,6 +210,17 @@ export type SharedLocationEndReason = 'stopped';
 export type SharedLocationEndedEventData = { readonly userId: string; readonly reason?: SharedLocationEndReason };
 
 /**
+ * L'oubli (#24979) : le lecteur efface ce qu'il tient de `userId` daté de `at` ou avant — le
+ * direct, la trace d'un partage arrêté, la réponse « Tu es où ? ». Seul un partage servi APRÈS
+ * le fait revenir. Le rattrapage (`GET /relations/locations?include=forgotten`) rend les oublis
+ * des 7 derniers jours, pour l'appareil hors ligne au moment du geste.
+ */
+export type SharedLocationForgottenEventData = { readonly userId: string; readonly at: string };
+
+/** Ce que l'appareil d'un lecteur garde au plus d'une position connue, et la durée d'un oubli au rattrapage. */
+export const SHARED_LOCATION_LAST_SEEN_KEPT_SECONDS = 7 * 24 * 60 * 60;
+
+/**
  * Le dernier point d'un Sang qui m'a consenti sa position continue (#19202), tel que
  * l'historique le servirait : la position exacte qu'il a consentie, sa date, son cercle.
  */
@@ -240,6 +251,12 @@ export type SharedLocationSnapshot = {
   readonly ended?: readonly SharedLocationEndedItem[];
   /** La dernière position connue que « Tu es où ? » a laissée (#23174), sur `include=known` seulement. */
   readonly known?: readonly LocationKnownItem[];
+  /**
+   * Les oublis des sept derniers jours (#24979), sur `include=forgotten` seulement : le lecteur
+   * efface la trace et la réponse « Tu es où ? » de `userId` datées de `at` ou avant. Jamais les
+   * partages de `items`, servis par la loi d'aujourd'hui.
+   */
+  readonly forgotten?: readonly SharedLocationForgottenEventData[];
 };
 
 /** `location:share-own-changed` : sans charge — l'appareil relit son partage. */

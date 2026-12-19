@@ -7,7 +7,8 @@ import { bloodLocationMapFor } from '../../services/bloodLocation/bloodLocationM
 import { composeRelativesMap } from '../../services/sharedLocation/relativesMap';
 import { locationKnownReadDepsOf } from '../../services/locationAsk/locationAskDeps';
 import { knownPositionsServedTo } from '../../services/locationAsk/locationKnownServed';
-import { sharedLocationRelayDepsOf } from '../../services/sharedLocation/sharedLocationDeps';
+import { sharedLocationForgetDepsOf, sharedLocationRelayDepsOf } from '../../services/sharedLocation/sharedLocationDeps';
+import { sharedLocationForgottenFor } from '../../services/sharedLocation/sharedLocationForget';
 import { ownSharedLocationFor, sharedLocationEndedFor, sharedLocationSnapshotFor, type SharedLocationBbox } from '../../services/sharedLocation/sharedLocationRelay';
 import { logError } from '../../utils/logger';
 import { sendBadRequest, sendInternalError, sendSuccess } from '../../utils/response';
@@ -71,6 +72,12 @@ export const locationKnownItemSchema = {
   },
 } as const;
 
+/** Un oubli (#24979) : qui, et jusqu'à quand oublier — aucune position, aucune raison. */
+export const sharedLocationForgottenItemSchema = {
+  type: 'object',
+  properties: { userId: { type: 'string' }, at: { type: 'string' } },
+} as const;
+
 /** La réponse de `GET /relations/locations` : `blood`, `ended` et `known` n'y figurent que si `include` les demande. */
 export const relationLocationsResponseSchema = {
   type: 'object',
@@ -83,6 +90,7 @@ export const relationLocationsResponseSchema = {
         blood: { type: 'array', items: sharedLocationBloodItemSchema },
         ended: { type: 'array', items: sharedLocationEndedItemSchema },
         known: { type: 'array', items: locationKnownItemSchema },
+        forgotten: { type: 'array', items: sharedLocationForgottenItemSchema },
       },
     },
   },
@@ -155,6 +163,7 @@ export function relativesMapAdmitsBlood(readerId: string, headers: Parameters<ty
  * le plancher de version des routes de cercles, jugé comme l'historique — sous le plancher, le
  * champ manque au lieu de refuser toute la carte) et les partages qui me visaient, terminés depuis moins d'un jour.
  * `include=known` (#23174) y ajoute la dernière position connue de chaque ami, datée.
+ * `include=forgotten` (#24979) y ajoute les oublis des sept derniers jours (fantôme, blocage, baisse).
  *
  * `private, no-store` (#21322) : des positions ne survivent dans aucun cache, pas même celui de l'appareil.
  */
@@ -189,6 +198,7 @@ export function registerRelationLocations(fastify: FastifyInstance): void {
           ended: () => sharedLocationEndedFor(relay, readerId),
           bloodEnabled: relativesMapAdmitsBlood(readerId, request.headers),
           known: () => knownPositionsServedTo(locationKnownReadDepsOf({ prisma: fastify.prisma }), readerId),
+          forgotten: () => sharedLocationForgottenFor(sharedLocationForgetDepsOf({ prisma: fastify.prisma, io: undefined, report: () => undefined }), readerId),
         },
         { bbox, include: parseSharedLocationIncludes(query?.include) },
       );
