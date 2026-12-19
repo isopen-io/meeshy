@@ -44,6 +44,11 @@ extension FocalRowActions {
         actions.wandActions = entries
         return actions
     }
+
+    /// La baguette d'une rangée : offerte à la tête d'un groupe seulement.
+    func withWand(of message: MeeshyMessage, callbacks: MessageCellCallbacks, offered: Bool) -> FocalRowActions {
+        withWand(offered ? FocalAuthorWand.entries(for: message, callbacks: callbacks) : [])
+    }
 }
 
 /// « · » et la baguette, qui paraissent PENDANT le défilement et s'effacent avec
