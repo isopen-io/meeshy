@@ -3,6 +3,7 @@ package me.meeshy.ui.component.recording
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsDisplayed
@@ -88,6 +89,7 @@ class ComposerVoiceBandTest {
         compose.mainClock.autoAdvance = false
 
         mark = ComposerVoiceBandLaw.Mark.STOP
+        Snapshot.sendApplyNotifications()
         compose.mainClock.advanceTimeByFrame()
         compose.mainClock.advanceTimeByFrame()
 

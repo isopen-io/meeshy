@@ -27,6 +27,7 @@ import { playCue, primeTones, startTone, stopTone } from './call-tones';
 import { currentCallTransport } from './call-transport';
 import type { CallEngineDeps } from './engine';
 import type { EngineExtras, EngineExtrasDeps } from './engine-extras';
+import type { EngineQuality, EngineQualityDeps } from './engine-quality';
 import { browserMediaGranted } from './media-granted';
 import { createPeerLink } from './peer-link';
 import { selfZoomStore, sentZoom } from './self-zoom';
@@ -144,6 +145,16 @@ export function lazyExtras(ctx: EngineExtrasDeps, load: () => Promise<ExtrasModu
 }
 
 /**
+ * La boucle de relevés, l'écoute du réseau et la reprise (`engine-quality.ts`, #8047) sont un chunk à part
+ * (`budgets.json` › `call_quality`), chargé dès que le moteur se construit — bien avant qu'un appel soit connecté.
+ * Une mise en route demandée avant lui attend et passe à son arrivée ; un chunk qui ne charge pas ne fige rien.
+ */
+export function lazyQuality(ctx: EngineQualityDeps, load: () => Promise<{ readonly createEngineQuality: (deps: EngineQualityDeps) => EngineQuality }> = () => import('./engine-quality')): EngineQuality {
+  const loading = load().then((module) => module.createEngineQuality(ctx));
+  return { start: () => void loading.then((port) => port.start(), () => undefined) };
+}
+
+/**
  * Les effets de ma vidéo (#8442) : le traitement des images est un chunk à
  * part (`budgets.json` › `call_video_effects`), chargé au premier effet qui
  * change l'image — couleur, visage, flou sans caméra qui le fasse, zoom
@@ -188,6 +199,7 @@ export function loadDefaultEngineDeps(): Omit<CallEngineDeps, 'store'> {
     ringLabel: () => translate(currentInterfaceLanguage(), 'call.incoming.title.tab'),
     createQualityLoop: lazyQualityLoop,
     watchNetwork: watchBrowserNetwork,
+    createQuality: lazyQuality,
     platform: () => (__SHELL__ ? 'android-shell' : 'web'),
     reports,
     createCaptions: lazyCaptions,

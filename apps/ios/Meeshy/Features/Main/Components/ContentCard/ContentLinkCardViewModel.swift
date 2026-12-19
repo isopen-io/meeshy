@@ -145,6 +145,14 @@ final class ContentLinkCardViewModel: ObservableObject {
         return PublicationViewersAccess.mayList(postType: card.kind.rawValue, isAuthor: isAuthor, viewerRole: viewerRole)
     }
 
+    /// Le nombre de vues d'une story, d'un post ou d'un réel partagé ne se montre
+    /// qu'à son AUTEUR (#24747, directive porteur) — ni à un
+    /// lecteur, ni à l'administration : sur la carte, c'est une donnée de l'auteur.
+    static func showsViewCount(card: ContentCard, viewerId: String?) -> Bool {
+        guard let viewerId, !viewerId.isEmpty else { return false }
+        return viewerId == card.ownerId
+    }
+
     static func phase(after resolution: ContentCardResolution, current: Phase, excluding excludedPostId: String?) -> Phase {
         switch resolution {
         case .card(let card) where card.postId.lowercased() == excludedPostId?.lowercased():
