@@ -95,6 +95,7 @@ export function usePersonCardModel({
     updatedAt: location.updatedAt,
     expiresAt: location.expiresAt,
     motion: location.motion,
+    ...(location.arrival === undefined ? {} : { arrival: location.arrival }),
     distance: resolveDistance({ from: me, to: location, precision: location.precision }),
     directions: directionsHref(location),
     actions: offeredPersonActions({ circle, offline, bringAvailable: asksBring && bringOffered({ availability: availability.data ?? null, ringing }) }),
