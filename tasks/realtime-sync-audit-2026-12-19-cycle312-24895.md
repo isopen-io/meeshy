@@ -139,3 +139,36 @@ maintenabilité — **#24933**. Elle avait d'abord été écrite ici, en prose, 
 « une question hors périmètre » : exactement la faute que la leçon de ce cycle
 condamne, commise dans le fichier qui la raconte. *Écrire une règle ne
 l'applique pas au lot qui l'écrit.*
+
+### Un faux rouge de plus, à la fusion : le cliquet lit une RÉF, l'arbre est en avance
+
+`dev` ayant avancé de 3 commits pendant la CI (tous `services/gateway`, aucun
+chemin commun), la directive #18654 demande de la fusionner et de rejouer les
+gardes sur l'arbre FUSIONNÉ. Jouées sur une fusion **non committée**,
+`check_test_registration.sh` rend **1** :
+
+```
+2377 fichiers de test balayés, 2 ABSENT(S) du project.pbxproj committé
+  • MeeshyTests/Unit/Profile/LiveProfileMoodsTests.swift
+  • MeeshyTests/Unit/Profile/OwnProfileCacheFollowerTests.swift
+```
+
+Les deux viennent de `941e9e30c` (#24912), donc la première lecture fut « dette
+de `dev` » — et elle était fausse : le `pbxproj` d'`origin/dev` les porte quatre
+fois chacun. La garde lit le `pbxproj` **tel que GIT le porte** (son
+en-tête le dit : « jamais celui de l'arbre de travail »), et pendant une fusion
+non committée `HEAD` est encore le commit d'AVANT la fusion, pendant que l'arbre
+de travail porte déjà les fichiers neufs. Committée, la garde rend **0** —
+2 377 fichiers, tous inscrits.
+
+> **« Rejouer sur l'arbre fusionné » n'a de sens que sur une fusion COMMITTÉE,
+> pour toute garde qui lit une réf.** Même famille que
+> `tasks/lessons/2026-12-18-un-cliquet-qui-compare-a-une-ref-vivante-est-vert-en-local-pour-la-raison-meme-qui-le-rend-rouge.md`,
+> autre déclencheur : là, le retard du `fetch` ; ici, l'avance de l'arbre sur
+> `HEAD`. Et le même piège de diagnostic, évité de justesse — un rouge qui nomme
+> le code d'un lot fraîchement fusionné se confronte d'abord à l'ARBRE.
+
+Gardes rejouées sur la fusion committée (`f08ac5204`, qui CONTIENT la tête de
+`dev`) : `house_rules` **0**, `cohesion_budget` **0**, `test_registration` **0**
+(2 377), `check-accent-color-hardcoding` **0**, balayage des enfileurs **vert**.
+
