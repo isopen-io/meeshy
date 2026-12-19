@@ -21,8 +21,7 @@ import { safeBroadcast } from '../../socketio/serverEmit';
 import { sendSuccess, sendUnauthorized, sendBadRequest, sendNotFound, sendForbidden, sendInternalError, sendConflict } from '../../utils/response';
 import { ConflictError } from '../../errors/custom-errors';
 import { resolveMentionedUsers, MentionService } from '../../services/MentionService';
-import { commentMentionScope } from '../../services/posts/commentMentionScope';
-import { reachablePostMentions } from '../../services/posts/postMentionReach';
+import { commentMentionReach, commentMentionScope } from '../../services/posts/commentMentionScope';
 import { createPostRouteRateLimitConfig } from '../../middleware/rate-limiter';
 import { createSocialTranslateRateLimitConfig } from './socialRateLimit';
 import { withMutationLog, withMutationVerdict } from '../../utils/withMutationLog';
@@ -377,11 +376,7 @@ export function registerCommentRoutes(
       const { mentionedUsernames } = await notifyCommentAdded({
         fastify,
         mentionService,
-        mentionReach: (candidateIds) => reachablePostMentions(prisma, {
-          postId: targetPostId,
-          authorId: authContext.registeredUser.id,
-          candidateIds,
-        }),
+        mentionReach: commentMentionReach(prisma, { postId: targetPostId, authorId: authContext.registeredUser.id }),
         commenterId: authContext.registeredUser.id,
         commentId: comment.id,
         postId: targetPostId,

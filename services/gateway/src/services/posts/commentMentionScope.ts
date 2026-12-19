@@ -1,6 +1,7 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 
 import type { MentionedUsersScope } from '../MentionService';
+import { reachablePostMentions, type PostMentionReachPrisma } from './postMentionReach';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 
 /**
@@ -28,4 +29,16 @@ export async function commentMentionScope(
     enhancedLogger.warn('[commentMentionScope] lecture des mentions écrites impossible', { error });
     return { validated: [] };
   }
+}
+
+/**
+ * La loi que `notifyCommentAdded` interroge avant d'écrire une mention de
+ * commentaire (#24762) : celle des posts (`reachablePostMentions`, #24657),
+ * jugée pour l'auteur du COMMENTAIRE sous le post où il est rangé.
+ */
+export function commentMentionReach(
+  prisma: PostMentionReachPrisma,
+  params: { readonly postId: string; readonly authorId: string }
+): (candidateIds: readonly string[]) => Promise<ReadonlySet<string>> {
+  return (candidateIds) => reachablePostMentions(prisma, { ...params, candidateIds });
 }

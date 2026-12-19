@@ -9,7 +9,12 @@
  */
 
 import { describe, it, expect, jest } from '@jest/globals';
-import { commentMentionScope } from '../commentMentionScope';
+const mockReach = jest.fn(async (_prisma: unknown, _params: unknown) => new Set(['a']));
+jest.mock('../postMentionReach', () => ({
+  reachablePostMentions: (prisma: unknown, params: unknown) => mockReach(prisma, params),
+}));
+
+import { commentMentionReach, commentMentionScope } from '../commentMentionScope';
 
 describe('commentMentionScope (#24762)', () => {
   it('ne retient que les pseudos des mentions écrites sur ces commentaires', async () => {
@@ -42,5 +47,17 @@ describe('commentMentionScope (#24762)', () => {
     const scope = await commentMentionScope({ commentMention: { findMany } } as never, ['c1']);
 
     expect(scope).toEqual({ validated: [] });
+  });
+});
+
+describe('commentMentionReach (#24762)', () => {
+  it('interroge la loi des posts pour l’auteur du COMMENTAIRE, sous le post où il est rangé', async () => {
+    const prisma = { marker: 'prisma' };
+
+    const reach = commentMentionReach(prisma as never, { postId: 'post-1', authorId: 'commenter-1' });
+    const admitted = await reach(['a', 'b']);
+
+    expect(mockReach).toHaveBeenCalledWith(prisma, { postId: 'post-1', authorId: 'commenter-1', candidateIds: ['a', 'b'] });
+    expect([...admitted]).toEqual(['a']);
   });
 });
