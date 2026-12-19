@@ -210,3 +210,32 @@ def test_model_switch_invalid_model_keeps_its_400(model):
     response = _tts_models_client(_tts_service()).post("/v1/tts/models/switch", json={"model": model})
 
     assert response.status_code == 400
+
+
+def test_model_download_refused_by_the_backend_keeps_its_500_detail():
+    backend = MagicMock(download_model=AsyncMock(return_value=False))
+    client = _tts_models_client(_tts_service(backend))
+
+    response = client.post("/v1/tts/models/chatterbox-turbo/download", json={"background": False})
+
+    assert response.status_code == 500
+    assert response.json() == {"detail": "Failed to download model chatterbox-turbo"}
+
+
+def test_background_model_download_failure_is_logged_without_its_message(caplog):
+    import time
+
+    backend = MagicMock(download_model=_boom())
+    client = _tts_models_client(_tts_service(backend))
+
+    with caplog.at_level(logging.DEBUG):
+        with client:
+            response = client.post("/v1/tts/models/chatterbox-turbo/download", json={"background": True})
+            deadline = time.monotonic() + 5
+            while "RuntimeError" not in caplog.text and time.monotonic() < deadline:
+                time.sleep(0.01)
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "started"
+    assert "RuntimeError" in caplog.text
+    assert SENTINEL not in caplog.text
