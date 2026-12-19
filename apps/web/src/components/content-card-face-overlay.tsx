@@ -53,7 +53,11 @@ const contained = (event: MouseEvent) => event.stopPropagation();
 
 export type FaceOverlayActions = {
   readonly onToggle: (kind: PostToggleKind) => void;
-  /** Présent seulement sur MA publication : le compteur de vues ouvre la liste des spectateurs. */
+  /**
+   * Présent seulement sur MA publication (`seesContentViews`, #24747) : le
+   * compteur de vues n'existe QUE là, et il ouvre la liste des spectateurs.
+   * Absent, la carte ne dit rien des vues — ni chiffre, ni glyphe.
+   */
   readonly onViewers?: () => void;
   /** « Envoyer » (#21307) : la vue d'envoi de Meeshy, juste avant le favori. Absent pour un visiteur. */
   readonly onSend?: () => void;
@@ -147,28 +151,21 @@ function ToggleStat({
   );
 }
 
-function ViewsStat({ model, language, onViewers }: { readonly model: ContentCardModel; readonly language: InterfaceLanguage; readonly onViewers?: () => void }) {
-  const figure = <StatFigure glyph={CONTENT_CARD_GLYPHS.eyeFill} value={model.stats.views} language={language} pulse={0} />;
-  const shared = { 'data-stat': 'views', 'data-content-card-stat': 'views', className: 'content-card-stat', ...(model.viewed === true ? { 'data-on': '' } : {}) };
-  if (onViewers === undefined) {
-    return (
-      <span {...shared} aria-hidden="true">
-        {figure}
-      </span>
-    );
-  }
+function ViewsStat({ model, language, onViewers }: { readonly model: ContentCardModel; readonly language: InterfaceLanguage; readonly onViewers: () => void }) {
   return (
     <button
       type="button"
-      {...shared}
-      className={`${shared.className} transition-transform active:scale-95 motion-reduce:transition-none`}
+      data-stat="views"
+      data-content-card-stat="views"
+      {...(model.viewed === true ? { 'data-on': '' } : {})}
+      className="content-card-stat transition-transform active:scale-95 motion-reduce:transition-none"
       aria-label={`${translate(language, 'content.card.viewers')}, ${model.stats.views}`}
       onClick={(event) => {
         event.stopPropagation();
         onViewers();
       }}
     >
-      {figure}
+      <StatFigure glyph={CONTENT_CARD_GLYPHS.eyeFill} value={model.stats.views} language={language} pulse={0} />
     </button>
   );
 }
@@ -197,7 +194,7 @@ function SendStat({ label, onSend }: { readonly label: string; readonly onSend: 
 export function ContentCardStatsBand({ model, language, actions }: { readonly model: ContentCardModel; readonly language: InterfaceLanguage; readonly actions: FaceOverlayActions }) {
   return (
     <div data-band="stats" className="content-card-band">
-      <ViewsStat model={model} language={language} {...(actions.onViewers === undefined ? {} : { onViewers: actions.onViewers })} />
+      {actions.onViewers === undefined ? null : <ViewsStat model={model} language={language} onViewers={actions.onViewers} />}
       <ToggleStat
         name="likes"
         glyph={CONTENT_CARD_GLYPHS.heartFill}
