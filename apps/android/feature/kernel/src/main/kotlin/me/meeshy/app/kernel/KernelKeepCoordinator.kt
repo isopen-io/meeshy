@@ -130,11 +130,15 @@ class KernelKeepCoordinator @Inject constructor(
      */
     val resumer: (List<KernelIncoming>) -> Unit = { rest -> present(KernelKeepBatch(rest)) }
 
+    // Un lot n'appartient qu'au compte qui l'a demandé : seul un compte qui CHANGE le jette, jamais la première lecture du même.
     init {
+        val first = account.current()
         appScope.launch {
+            var known = first
             account.owners.collectLatest { owner ->
                 served.value = KernelServed.UNKNOWN
-                synchronized(lock) { pending }?.let(::drop)
+                if (owner != known) synchronized(lock) { pending }?.let(::drop)
+                known = owner
                 if (owner != null) probe()
             }
         }

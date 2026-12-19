@@ -606,7 +606,8 @@ class ChatComposerParityTest {
             }
         }
         compose.waitUntil(timeoutMillis = 5_000) { take.session.isRecording }
-        compose.onNodeWithContentDescription(string(UiR.string.composer_recording_send)).performClick()
+        // La plaque n'existe plus (#24433, I10) : en prise, Retour emporte la prise avec le texte (I8), par la même porte.
+        compose.onNode(hasSetTextAction()).performImeAction()
         compose.waitForIdle()
         assertThat(take.finished).isEqualTo(0)
         assertThat(take.session.isRecording).isTrue()

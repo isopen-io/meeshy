@@ -8,6 +8,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.withTimeout
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.vault.KernelCreateOutcome
@@ -113,6 +114,31 @@ class KernelBackgroundKeepTest {
         assertThat(stop.total).isEqualTo(2)
         until { gateway.inner.revoked.isNotEmpty() }
         assertThat(vault.isReadable(KernelCategory.IMAGE)).isFalse()
+    }
+
+    /**
+     * Run 50413236329 : l'arrière-plan arrivé avant que la coroutine de la garde ne démarre l'annulait sans qu'elle passe
+     * par son `finally` — la garde ne sortait pas du Kernel, ne disait rien, et le coffre restait tenu.
+     */
+    @Test
+    fun `a keep cut before its work even starts still leaves the Kernel and says so`() = runBlocking {
+        val gateway = KeepGateway().apply { hold = CompletableDeferred() }
+        val parts = KeepParts(gateway, appScope)
+        val vault = openVault(gateway)
+        val paused = StandardTestDispatcher()
+        val keepScope = CoroutineScope(SupervisorJob() + paused)
+        val background = KernelBackgroundKeep(parts.account, parts.announcer, SilentStateEvents, StillForeground, keepScope)
+        val items = listOf(keptMedia("a.jpg"), keptMedia("b.jpg"))
+        background.keep(items, from = 0, vault = vault) {}
+
+        background.leaveAll()
+        paused.scheduler.runCurrent()
+
+        val stop = parts.announcer.stops.single()
+        assertThat(stop.kept).isEqualTo(0)
+        assertThat(stop.total).isEqualTo(2)
+        assertThat(background.holds(vault)).isFalse()
+        keepScope.cancel()
     }
 
     @Test

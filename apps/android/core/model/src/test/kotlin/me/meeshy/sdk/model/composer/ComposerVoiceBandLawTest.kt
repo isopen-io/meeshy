@@ -55,6 +55,13 @@ class ComposerVoiceBandLawTest {
     }
 
     @Test
+    fun `#24717 le spectre court d'un bord a l'autre, le plus recent sous le compteur, le plus ancien aux deux bords`() {
+        assertThat(ComposerVoiceBandLaw.spanning(listOf(0.1f, 0.5f, 0.9f)))
+            .containsExactly(0.1f, 0.5f, 0.9f, 0.9f, 0.5f, 0.1f).inOrder()
+        assertThat(ComposerVoiceBandLaw.spanning(emptyList())).isEmpty()
+    }
+
+    @Test
     fun `I11 sous la duree minimale rien ne part ni ne se joint`() {
         assertThat(ComposerVoiceBandLaw.outlasts(seconds = 0.2)).isFalse()
         assertThat(ComposerVoiceBandLaw.outlasts(seconds = VoiceRecordingSession.MINIMUM_SENDABLE_SECONDS)).isTrue()
