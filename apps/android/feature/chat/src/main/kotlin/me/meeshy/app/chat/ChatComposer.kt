@@ -187,14 +187,15 @@ internal fun ChatComposer(
     val voice = rememberComposerVoice(onStageVoiceFile, onPickFile, conversationTitle = conversationTitle)
     val hold = rememberComposerHold(voice.isRecording)
     val reportVoiceAutoStarted by rememberUpdatedState(onVoiceAutoStarted)
-    // Un composeur FERMÉ (conversation terminée, E2EE, lecture seule) ou qui n'offre pas le vocal (texte seul d'un
-    // tête-à-tête chiffré ouvert) n'enverra pas la prise : la messagerie n'en démarre aucune.
-    val composerOpen = closure == null && !isEndToEnd && !affordances.isReadOnly &&
-        affordances.canSendAudios && configuration.offers(ComposerCapability.VOICE)
+    // Un composeur FERMÉ (conversation terminée, E2EE, lecture seule) montre l'avis à la place de la rangée.
+    val composerOpen = closure == null && !isEndToEnd && !affordances.isReadOnly
+    // Fermé, ou ouvert sans le vocal (texte seul d'un tête-à-tête chiffré) : la prise ne partirait pas, la messagerie
+    // n'en démarre aucune. Ne pas offrir le vocal ne ferme pas la barre.
+    val voiceStartable = composerOpen && affordances.canSendAudios && configuration.offers(ComposerCapability.VOICE)
     LaunchedEffect(voiceAutoStart) {
         if (!voiceAutoStart) return@LaunchedEffect
         reportVoiceAutoStarted()
-        if (!voice.isRecording && composerOpen) voice.request()
+        if (!voice.isRecording && voiceStartable) voice.request()
     }
     me.meeshy.ui.component.permission.PermissionFlowHost(voice.permissions, accent = accentColor)
     var minimized by rememberSaveable { mutableStateOf(startsMinimized) }
