@@ -36,6 +36,7 @@ import { join } from 'node:path';
 
 import { launchChromium } from './lib/browser.mjs';
 import { startDistServer } from './lib/gate-server.mjs';
+import { auRepos } from './lib/reach-at-rest.mjs';
 
 const DIST = new URL('../dist/', import.meta.url).pathname;
 /* Le serveur vit dans `lib/` depuis #6988 : celui qui était écrit ici
@@ -153,7 +154,7 @@ const axHint = async (cdp, name) => {
 /** Le disque au repos : ni enfoncement `:active`, ni échelle de déplacement en cours. */
 const settled = async (page) => {
   await page.waitForSelector(DISC);
-  await pause(page, 260);
+  await auRepos(page);
   return face(page);
 };
 

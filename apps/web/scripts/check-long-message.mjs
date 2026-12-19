@@ -32,6 +32,7 @@ import { fileURLToPath } from 'node:url';
 import { launchChromium } from './lib/browser.mjs';
 import { startDistServer } from './lib/gate-server.mjs';
 import { pageÀInstantFigé } from './lib/instant.mjs';
+import { auRepos } from './lib/reach-at-rest.mjs';
 
 const APP = fileURLToPath(new URL('..', import.meta.url));
 const DIST = join(APP, 'dist');
@@ -81,8 +82,9 @@ const openThread = async (context) => {
   return page;
 };
 
-const rowState = (page, id) =>
-  page.$eval(`[data-row="${id}"]`, (row) => {
+const rowState = async (page, id) => {
+  await auRepos(page);
+  return page.$eval(`[data-row="${id}"]`, (row) => {
     const long = row.querySelector('[data-long-message]');
     const toggle = row.querySelector('button[data-long-message-toggle]');
     const text = row.querySelector('[data-rich-text]')?.textContent ?? '';
@@ -99,10 +101,11 @@ const rowState = (page, id) =>
       toggle: toggle === null ? null : { label: toggle.textContent, expanded: toggle.getAttribute('aria-expanded'), height: toggleBox?.height ?? 0 },
     };
   });
+};
 
 const press = async (page, id) => {
   await page.locator(`[data-row="${id}"] button[data-long-message-toggle]`).click();
-  await page.waitForTimeout(450);
+  await auRepos(page);
 };
 
 for (const scheme of ['dark', 'light']) {

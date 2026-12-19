@@ -40,6 +40,7 @@ import { join, normalize } from 'node:path';
 
 import { launchChromium } from './lib/browser.mjs';
 import { startDistServer } from './lib/gate-server.mjs';
+import { auRepos } from './lib/reach-at-rest.mjs';
 
 /** Les deux gabarits que #5561 nomme. 360 est le plus étroit des téléphones
  * courants ; 390 celui de la planche. */
@@ -141,8 +142,9 @@ const ouvre = async (etat, viewport) => {
     pret && etat.fin !== undefined
       ? await page.waitForSelector(etat.fin, { timeout: 8_000 }).then(() => true, () => false)
       : pret;
-  /* La géométrie se lit une fois posée — les états d'accès s'animent. */
-  await page.waitForTimeout(350);
+  /* La géométrie se lit une fois posée — les états d'accès s'animent (#24609 : le repos se
+     DEMANDE au navigateur, il ne s'estime pas en millisecondes). */
+  await auRepos(page);
   return { page, context, pret, atteint, erreurs };
 };
 

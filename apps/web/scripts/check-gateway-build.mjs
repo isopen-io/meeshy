@@ -44,6 +44,7 @@ import { extname, join, normalize } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { launchChromium } from './lib/browser.mjs';
+import { auRepos } from './lib/reach-at-rest.mjs';
 import { checkVisitor } from './lib/check-visitor.mjs';
 import { allFiles } from './lib/files.mjs';
 import { awaitCarriedRows, carriedRowCount, listedRowCount, revealRow } from './lib/reveal-row.mjs';
@@ -817,6 +818,7 @@ async function main() {
     );
     const retry = page.locator('#contenu [role="alert"] button');
     check((await retry.count()) === 1, 'échec à cache vide : un bouton « Réessayer » est offert');
+    await auRepos(page);
     const box = await retry.first().boundingBox();
     check(
       box !== null && Math.round(box.height) >= 44,
@@ -939,6 +941,7 @@ async function main() {
     const alerte = await page.locator('[role="alert"]').count();
     check(alerte >= 1, `recherche en échec : une ALERTE est peinte, jamais un écran blanc (obtenu : ${alerte})`);
     const retry = page.locator('[role="alert"] button');
+    await auRepos(page);
     const retryBox = (await retry.count()) === 0 ? null : await retry.first().boundingBox();
     check(
       retryBox !== null && Math.round(retryBox.height) >= 44,

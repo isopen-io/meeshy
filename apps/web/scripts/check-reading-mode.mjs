@@ -94,6 +94,7 @@ import { checkFocalElectedControls } from './lib/check-focal-elected.mjs';
 import { contrastOf } from './lib/contrast.mjs';
 import { scrollRowIntoView } from './lib/scroll-row.mjs';
 import { waitForFlattenFade, waitForRevealedOpacity } from './lib/scene-polling.mjs';
+import { auRepos } from './lib/reach-at-rest.mjs';
 
 const APP = fileURLToPath(new URL('..', import.meta.url));
 const DIST = join(APP, 'dist');
@@ -1028,6 +1029,7 @@ const noRowCarriesContinuousPerspective = (page) =>
   await page.waitForSelector('main li');
   await page.waitForTimeout(400);
 
+  await auRepos(page);
   const small = await page.evaluate(() =>
     [...document.querySelectorAll('header button[aria-label], header a[aria-label]')]
       .map((el) => {
