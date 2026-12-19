@@ -243,11 +243,8 @@ describe('GET /posts/:postId — repostOf carries the original\'s reach counters
     // tel quel. Ce test PROUVE le bout-en-bout HTTP : `repostOf.viewCount`
     // (ajouté au `select` de `repostOfInclude`, postIncludes.ts) atteint bien
     // le JSON envoyé au client, pas seulement l'objet Prisma en mémoire.
-    //
-    // #24775 — les compteurs de LECTURE de l'original ne partent qu'à SON
-    // auteur : le lecteur de ce témoin l'est, pour que la sérialisation reste
-    // ce qui est mesuré ici. Le lecteur qui ne l'est pas a ses témoins dans
-    // `publication-side-leaks.test.ts`.
+    // #24775 — les vues de l'original ne partent qu'à SON auteur : le lecteur
+    // l'est ici (l'autre cas : `publication-side-leaks.test.ts`).
     mockGetPostById.mockResolvedValueOnce({
       id: POST_ID,
       type: 'POST',
