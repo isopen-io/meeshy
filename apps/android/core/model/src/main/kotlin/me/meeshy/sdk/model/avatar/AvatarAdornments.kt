@@ -62,11 +62,11 @@ public data class AvatarAdornments(
         public const val PRESENCE_HERE_RATIO: Double = 0.3
         public const val PRESENCE_MIN_DIAMETER: Double = 6.0
         public const val MOOD_RATIO: Double = 0.42
-        public const val MOOD_MIN_SIDE: Double = 12.0
+        public const val MOOD_MIN_SIDE: Double = 9.0
         public const val MOOD_GLYPH_RATIO: Double = 0.65
         public const val MOOD_OVERHANG_RATIO: Double = 0.06
         public const val CIRCLE_RATIO: Double = 0.36
-        public const val CIRCLE_MIN_DIAMETER: Double = 14.0
+        public const val CIRCLE_MIN_DIAMETER: Double = 10.0
         public const val CIRCLE_MAX_DIAMETER: Double = 30.0
         public const val CIRCLE_MIN_AVATAR: Double = 28.0
         public const val CIRCLE_GLYPH_RATIO: Double = 0.6
