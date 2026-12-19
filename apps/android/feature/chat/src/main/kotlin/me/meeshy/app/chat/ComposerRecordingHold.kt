@@ -31,10 +31,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import kotlin.coroutines.cancellation.CancellationException
 import me.meeshy.sdk.model.composer.ComposerHoldCapsuleLaw
-import me.meeshy.sdk.model.composer.ComposerOneLineGeometry
 import me.meeshy.sdk.model.composer.ComposerVoiceBandLaw
 import me.meeshy.sdk.model.composer.RecordingGestureEffect
 import me.meeshy.sdk.model.composer.RecordingGestureTrack
@@ -144,16 +143,17 @@ private class RetainedTake(var session: VoiceRecordingSession)
 
 /**
  * **La ligne reste vivante pendant une prise** (section I, iOS `composerRow` + `ComposerHoldCapsuleMorph`, #24433) : la
- * bande vocale monte au-dessus de [formatBar] et de [row] ; tant que le doigt tient le micro, la capsule de maintien couvre
- * la rangée, qui reste dans l'arbre, transparente, pour garder le focus du champ et la hauteur de la barre. La zone de
- * maintien couvre l'ensemble : le doigt qui glisse vers le haut, au-dessus de la rangée, reste suivi.
+ * bande vocale monte au-dessus de [formatBar] et de [row] ; tant que le doigt tient le micro et que la prise tourne, UNE
+ * plaque de verre couvre la bande ET la rangée (#24717), qui restent dans l'arbre, transparentes et tues au lecteur
+ * d'écran, pour garder le focus du champ et la hauteur de la barre. La zone de maintien couvre l'ensemble : le doigt qui
+ * glisse vers le haut, au-dessus de la rangée, reste suivi.
  */
 @Composable
 internal fun ComposerVoiceLine(
     voice: ComposerVoiceHandle,
     hold: ComposerHoldState,
-    accentColor: Color,
     onHoldEffect: (RecordingGestureEffect) -> Unit,
+    accentColor: Color,
     formatBar: @Composable () -> Unit,
     row: @Composable () -> Unit,
 ) {
@@ -162,39 +162,42 @@ internal fun ComposerVoiceLine(
     val shown = remember { RetainedTake(voice.session) }
     if (voice.isRecording) shown.session = voice.session
     val track = hold.track
-    val morphs = ComposerHoldCapsuleLaw.morphs(track)
-    Column(area) {
-        AnimatedVisibility(
-            visible = voice.isRecording,
-            enter = meeshyEnter(reduce, fadeIn() + expandVertically(expandFrom = Alignment.Bottom)),
-            exit = meeshyExit(reduce, fadeOut() + shrinkVertically(shrinkTowards = Alignment.Bottom)),
-        ) {
-            ComposerVoiceBand(
-                session = shown.session,
-                mark = ComposerVoiceBandLaw.mark(fingerDown = track.isFingerDown, phase = track.phase),
-                tint = if (MeeshyTheme.isDark) Color.White else accentColor,
-                onStop = voice.finish,
-                limitSeconds = voice.limitSeconds,
-            )
-        }
-        formatBar()
-        Box {
-            Box(Modifier.alpha(if (morphs) 0f else 1f)) { row() }
+    val morphs = ComposerHoldCapsuleLaw.morphs(track, recording = voice.isRecording)
+    Box(area) {
+        Column(if (morphs) Modifier.alpha(0f).clearAndSetSemantics {} else Modifier) {
             AnimatedVisibility(
-                visible = morphs,
-                modifier = Modifier.matchParentSize(),
-                enter = meeshyEnter(reduce, fadeIn()),
-                exit = meeshyExit(reduce, fadeOut()),
+                visible = voice.isRecording,
+                enter = meeshyEnter(reduce, fadeIn() + expandVertically(expandFrom = Alignment.Bottom)),
+                exit = meeshyExit(reduce, fadeOut() + shrinkVertically(shrinkTowards = Alignment.Bottom)),
             ) {
-                ComposerHoldCapsule(
-                    hold = track,
-                    accentColor = accentColor,
-                    modifier = Modifier.padding(
-                        horizontal = ComposerOneLineGeometry.ROW_INSET_DP.dp,
-                        vertical = MeeshySpacing.smPlus,
-                    ),
+                ComposerVoiceBand(
+                    session = shown.session,
+                    mark = ComposerVoiceBandLaw.mark(fingerDown = track.isFingerDown, phase = track.phase),
+                    onStop = voice.finish,
+                    limitSeconds = voice.limitSeconds,
                 )
             }
+            formatBar()
+            row()
+        }
+        AnimatedVisibility(
+            visible = morphs,
+            modifier = Modifier.matchParentSize(),
+            enter = meeshyEnter(reduce, fadeIn()),
+            exit = meeshyExit(reduce, fadeOut()),
+        ) {
+            ComposerHoldCapsule(
+                hold = track,
+                session = shown.session,
+                accentColor = if (MeeshyTheme.isDark) Color.White else accentColor,
+                limitSeconds = voice.limitSeconds,
+                modifier = Modifier.padding(
+                    start = MeeshySpacing.sm,
+                    top = MeeshySpacing.xs,
+                    end = MeeshySpacing.sm,
+                    bottom = MeeshySpacing.smPlus,
+                ),
+            )
         }
     }
 }

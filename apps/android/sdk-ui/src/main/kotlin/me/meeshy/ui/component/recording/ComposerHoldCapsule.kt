@@ -9,9 +9,12 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -41,7 +44,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import me.meeshy.sdk.model.composer.ComposerHoldCapsuleLaw
+import me.meeshy.sdk.model.composer.ComposerVoiceBandLaw
 import me.meeshy.sdk.model.composer.RecordingGestureTrack
+import me.meeshy.sdk.model.waveform.VoiceRecordingSession
 import me.meeshy.ui.R
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.component.message.meeshyComposerGlass
@@ -49,26 +54,35 @@ import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.theme.MeeshyMotionRecipe
 import me.meeshy.ui.theme.MeeshyMotionToken
+import me.meeshy.ui.theme.MeeshyRadius
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
 
 /** Le repère de test de la capsule du maintien. */
 public const val COMPOSER_HOLD_CAPSULE_TAG: String = "composer-hold-capsule"
 
-private val CapsuleShape = RoundedCornerShape(percent = 50)
+/** Une plaque haute de la bande et de la rangée : un rayon de panneau, jamais une capsule ovale (iOS `plate`, #24717). */
+private val PlateShape = RoundedCornerShape(MeeshyRadius.xxl)
 
 /**
- * **Le doigt tient le micro : la rangée devient UNE longue barre de verre** (iOS `ComposerHoldCapsule`, #24624 ; Android
- * #24433). « ↑ 🔒 » à gauche se montre à mesure que le doigt monte ; « Glisser pour annuler » au bord droit s'allume à
- * mesure qu'il s'en approche, puis passe à la corbeille rouge au seuil armé. Un reflet scintille sous le doigt (fixe sous
- * « Réduire les animations ») et la capsule rougit vers le bord d'annulation. L'onde et le compteur restent dans la bande,
- * juste au-dessus. La capsule est posée PAR-DESSUS la rangée, qui reste dans l'arbre : le champ garde son focus.
+ * **Le doigt tient le micro : la bande d'onde et la rangée deviennent UNE plaque de verre** (iOS `ComposerHoldCapsule`,
+ * #24624, #24717 ; Android #24433). En haut, le spectre d'un seul tenant, peint du grave à l'aigu comme le talkie, et
+ * « ● 0:04 » posé PAR-DESSUS en son centre ; en bas, « ↑ 🔒 » à gauche, qui se montre à mesure que le doigt monte, et
+ * « Glisser pour annuler » à droite, qui s'allume à mesure qu'il approche du bord puis passe à la corbeille rouge au seuil
+ * armé. Un reflet scintille sous le doigt (fixe sous « Réduire les animations ») et la plaque rougit vers le bord
+ * d'annulation. Elle est posée PAR-DESSUS la bande et la rangée, qui restent dans l'arbre : le champ garde son focus.
  *
  * Elle naît en s'étirant depuis le point où le doigt s'est posé jusqu'aux deux bords (ressort `morph`) ; sous « Réduire
  * les animations », elle paraît d'un coup et l'hôte la fond.
  */
 @Composable
-public fun ComposerHoldCapsule(hold: RecordingGestureTrack, accentColor: Color, modifier: Modifier = Modifier) {
+public fun ComposerHoldCapsule(
+    hold: RecordingGestureTrack,
+    session: VoiceRecordingSession,
+    accentColor: Color,
+    modifier: Modifier = Modifier,
+    limitSeconds: Double? = null,
+) {
     val tokens = MeeshyTheme.tokens
     val reduceMotion = LocalReduceMotion.current
     val progress = hold.cancelProgress
@@ -85,8 +99,8 @@ public fun ComposerHoldCapsule(hold: RecordingGestureTrack, accentColor: Color, 
                 scaleX = stretch.value
                 transformOrigin = TransformOrigin(anchor, 0.5f)
             }
-            .clip(CapsuleShape)
-            .meeshyComposerGlass(CapsuleShape, tint = accentColor.copy(alpha = 0.18f))
+            .clip(PlateShape)
+            .meeshyComposerGlass(PlateShape, tint = accentColor.copy(alpha = 0.18f))
             .testTag(COMPOSER_HOLD_CAPSULE_TAG),
     ) {
         HoldGlow(
@@ -95,14 +109,26 @@ public fun ComposerHoldCapsule(hold: RecordingGestureTrack, accentColor: Color, 
             accentColor = accentColor,
             errorColor = tokens.error,
         )
-        Row(
-            modifier = Modifier.fillMaxSize().padding(start = MeeshySpacing.md, end = MeeshySpacing.sm),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.sm),
-        ) {
-            LockHint(progress = hold.lockProgress, accentColor = accentColor, mutedColor = tokens.textMuted)
-            Spacer(Modifier.weight(1f))
-            CancelHint(progress = progress, armedColor = tokens.error, mutedColor = tokens.textMuted)
+        Column(Modifier.fillMaxSize()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(ComposerVoiceBandLaw.HEIGHT_DP.dp)
+                    .padding(horizontal = MeeshySpacing.md),
+                contentAlignment = Alignment.Center,
+            ) {
+                ComposerVoiceSpectrum(levels = session.levels, modifier = Modifier.fillMaxSize())
+                ComposerVoiceCounter(session = session, limitSeconds = limitSeconds) { ComposerRecordingDot() }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth().weight(1f).padding(start = MeeshySpacing.md, end = MeeshySpacing.sm),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.sm),
+            ) {
+                LockHint(progress = hold.lockProgress, accentColor = accentColor, mutedColor = tokens.textMuted)
+                Spacer(Modifier.weight(1f))
+                CancelHint(progress = progress, armedColor = tokens.error, mutedColor = tokens.textMuted)
+            }
         }
     }
 }
@@ -123,7 +149,7 @@ private fun LockHint(progress: Float, accentColor: Color, mutedColor: Color) {
     }
 }
 
-/** Seule l'icône grandit : l'indice garde sa place, et l'onde ne passe jamais sous son texte. */
+/** Seule l'icône grandit : l'indice garde sa place sous le spectre. */
 @Composable
 private fun CancelHint(progress: Float, armedColor: Color, mutedColor: Color) {
     val label = stringResource(R.string.composer_recording_slide_to_cancel)
@@ -155,7 +181,7 @@ private fun CancelHint(progress: Float, armedColor: Color, mutedColor: Color) {
     }
 }
 
-/** Le reflet sous le doigt, qui scintille doucement ; la capsule rougit vers le bord d'annulation. */
+/** Le reflet sous le doigt, qui scintille doucement ; la plaque rougit vers le bord d'annulation. */
 @Composable
 private fun HoldGlow(centre: Float, progress: Float, accentColor: Color, errorColor: Color) {
     val reduceMotion = LocalReduceMotion.current
