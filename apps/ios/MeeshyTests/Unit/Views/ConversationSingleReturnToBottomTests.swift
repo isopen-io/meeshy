@@ -89,7 +89,7 @@ final class ConversationSingleReturnToBottomTests: XCTestCase {
 
     func test_conversationView_gatesBubbleThroughVisibilityLaw() throws {
         let source = try conversationViewSources()
-        XCTAssertTrue(source.contains("ConversationScrollToBottomBranch(") && source.contains("presence: scrollToBottomPresence"),
+        XCTAssertTrue(source.contains("ConversationScrollToBottomBranch(") && source.contains("presence: viewModel.stateStore.bottomPresence"),
                       "Le montage de la bulle passe par l'objet qui applique la loi testée, pas par une condition recopiée.")
         let presence = try String(contentsOf: viewsDirectory().appendingPathComponent("ScrollToBottomPresence.swift"), encoding: .utf8)
         XCTAssertTrue(presence.contains("ScrollToBottomPresenceLaw.isVisible("),

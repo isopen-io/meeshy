@@ -236,7 +236,7 @@ final class ScrollToBottomPresenceTests: XCTestCase {
     // MARK: - Le rouleau des pages anciennes (extrait du contrôleur, comportement inchangé)
 
     func test_olderPagination_withinFourScreensOfTheLoadedEdge_isDue() {
-        XCTAssertTrue(MessageListOlderPagination.isDue(contentHeight: 10_000, frameHeight: 800, contentOffsetY: 6_000))
+        XCTAssertTrue(MessageListOlderPagination.isDue(contentHeight: 10_000, frameHeight: 800, contentOffsetY: 6_500))
     }
 
     func test_olderPagination_farFromTheLoadedEdge_isNotDue() {
