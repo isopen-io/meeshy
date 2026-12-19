@@ -58,6 +58,8 @@ export type SharedLocationKv = {
   markSeen(key: string, members: readonly string[], ttlSeconds: number): Promise<void>;
   seenAmong(key: string, members: readonly string[]): Promise<readonly boolean[]>;
   unmarkSeen(key: string, members: readonly string[]): Promise<void>;
+  /** Tous les membres d'un ensemble. */
+  members(key: string): Promise<readonly string[]>;
 };
 
 const CLAIM = `
@@ -135,6 +137,7 @@ export function redisSharedLocationKv(redis: Redis): SharedLocationKv {
     unmarkSeen: async (key, members) => {
       if (members.length > 0) await redis.srem(key, ...members);
     },
+    members: (key) => redis.smembers(key),
   };
 }
 
@@ -153,4 +156,5 @@ export const UNAVAILABLE_SHARED_LOCATION_KV: SharedLocationKv = {
   markSeen: () => Promise.reject(new Error('shared location store unavailable')),
   seenAmong: () => Promise.reject(new Error('shared location store unavailable')),
   unmarkSeen: () => Promise.reject(new Error('shared location store unavailable')),
+  members: () => Promise.reject(new Error('shared location store unavailable')),
 };

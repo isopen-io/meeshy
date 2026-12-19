@@ -687,7 +687,7 @@ enum ShareMyLocationCopy {
     static var neighborhood: String { String(localized: "locationMap.share.neighborhood", defaultValue: "Quartier", bundle: .main) }
     static var exact: String { String(localized: "locationMap.share.exact", defaultValue: "Exact", bundle: .main) }
     static var footnote: String {
-        String(localized: "locationMap.share.footnote", defaultValue: "Tu peux arrêter à tout moment. Rien n'est gardé après.", bundle: .main)
+        String(localized: "locationMap.share.footnote", defaultValue: "Arrête quand tu veux. Ta dernière position reste 7 jours sur leur carte.", bundle: .main)
     }
 
     static var settingsTitle: String {

@@ -39,6 +39,7 @@ final class SharedLocationSocketEventsTests: XCTestCase {
     func test_theWireNamesAreTheServerOnes() {
         XCTAssertEqual(SocketEvent.locationShareChanged.rawValue, "location:share-changed")
         XCTAssertEqual(SocketEvent.locationShareEnded.rawValue, "location:share-ended")
+        XCTAssertEqual(SocketEvent.locationShareForgotten.rawValue, "location:share-forgotten")
         XCTAssertEqual(SocketEvent.locationShareOwnChanged.rawValue, "location:share-own-changed")
     }
 
@@ -60,6 +61,15 @@ final class SharedLocationSocketEventsTests: XCTestCase {
         let id = "u-\(UUID().uuidString)"
         await expectValue(of: SharedLocationEvents.ended, where: { $0.userId == id }) {
             registrar.deliver("location:share-ended", ["userId": id])
+        }
+    }
+
+    /// #24979 : l'oubli arrive daté, pour l'auteur du geste.
+    func test_forgottenIsDelivered() async {
+        let registrar = installed()
+        let id = "u-\(UUID().uuidString)"
+        await expectValue(of: SharedLocationEvents.forgotten, where: { $0.userId == id }) {
+            registrar.deliver("location:share-forgotten", ["userId": id, "at": "2026-12-19T12:00:00.000Z"])
         }
     }
 

@@ -983,7 +983,7 @@ export type {
   SharedLocationAck,
   SharedLocationStopAck,
   SharedLocationChangedEventData,
-  SharedLocationEndedEventData,
+  SharedLocationEndedEventData, SharedLocationForgottenEventData,
   SharedLocationSnapshot,
 } from './shared-location.js';
 export type * from './location-ask.js';

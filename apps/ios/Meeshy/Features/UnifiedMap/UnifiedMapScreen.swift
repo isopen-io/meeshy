@@ -702,8 +702,7 @@ struct UnifiedMapStageView: View {
     /// Mon visage, sur mon épingle, en tête du rail et sur ma fiche.
     private var myFace: UnifiedMapPersonFace? {
         guard let user = AuthManager.shared.currentUser else { return nil }
-        return UnifiedMapPersonFace(name: user.displayName ?? user.username, avatarURL: user.avatar,
-                                    storyState: storyRing(user.id))
+        return UnifiedMapPersonFace.mine(user, storyState: storyRing(user.id))
     }
 
     private var selfModel: UnifiedMapSelfCardModel {

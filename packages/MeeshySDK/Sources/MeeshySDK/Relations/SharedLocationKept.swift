@@ -5,6 +5,14 @@ import Foundation
 public protocol SharedLocationsKeeping: Sendable {
     func kept() async -> [SharedLocationKept]
     func keep(_ entries: [SharedLocationKept]) async
+    /// Les derniers points des partages terminés (#24976), gardés à part : leur durée n'est pas celle d'un partage.
+    func keptLastSeen() async -> [SharedLocationKept]
+    func keepLastSeen(_ entries: [SharedLocationKept]) async
+}
+
+public extension SharedLocationsKeeping {
+    func keptLastSeen() async -> [SharedLocationKept] { [] }
+    func keepLastSeen(_ entries: [SharedLocationKept]) async {}
 }
 
 /// Une position gardée telle que servie, avec son échéance : rien n'y est plus précis que ce qui a été reçu, et rien ne

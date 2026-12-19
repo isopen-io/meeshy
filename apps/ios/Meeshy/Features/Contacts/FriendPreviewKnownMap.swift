@@ -21,6 +21,7 @@ struct FriendPreviewKnownMap: View {
         }
         return ZStack {
             LocationMapCanvas(focus: focus, onViewport: { viewport = $0 })
+            LocationMapPinsLayer(viewport: viewport, pins: [], me: me)
             LocationKnownPinsLayer(viewport: viewport, pins: [pin])
         }
         .allowsHitTesting(false)
@@ -43,7 +44,8 @@ struct FriendPreviewKnownMap: View {
     /// L'épingle de l'ami, sous le nom où je le vois.
     static func pin(of friend: FriendRequestUser, known: LocationKnownPosition) -> LocationKnownPin {
         LocationKnownPin(id: friend.id, name: friend.shownName, avatarURL: friend.avatar,
-                         latitude: known.latitude, longitude: known.longitude, at: known.at)
+                         latitude: known.latitude, longitude: known.longitude, at: known.at,
+                         ring: KnownPeopleCache.shared.ring(for: friend.id, served: nil))
     }
 
     /// Hors de tout acteur : `.values` lit cette suite hors du fil principal.

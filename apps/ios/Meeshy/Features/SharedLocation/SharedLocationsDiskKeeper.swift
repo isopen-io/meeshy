@@ -17,14 +17,33 @@ struct SharedLocationsDiskKeeper: SharedLocationsKeeping {
     }
 
     func keep(_ entries: [SharedLocationKept]) async {
+        await write(entries, to: CacheCoordinator.shared.sharedLocations, label: "sharedLocations.keep")
+    }
+
+    /// Les derniers points des partages terminés (#24976) : leur magasin à part, gardé 7 jours.
+    func keptLastSeen() async -> [SharedLocationKept] {
+        switch await CacheCoordinator.shared.lastSharedLocations.load(for: userId) {
+        case .fresh(let kept, _), .stale(let kept, _):
+            return kept
+        case .expired, .empty:
+            return []
+        }
+    }
+
+    func keepLastSeen(_ entries: [SharedLocationKept]) async {
+        await write(entries, to: CacheCoordinator.shared.lastSharedLocations, label: "lastSharedLocations.keep")
+    }
+
+    private func write(_ entries: [SharedLocationKept], to store: GRDBCacheStore<String, SharedLocationKept>,
+                       label: StaticString) async {
         let account = await MainActor.run { AuthManager.shared.currentUser?.id }
         guard !userId.isEmpty, account == userId else { return }
         guard !entries.isEmpty else {
-            await CacheCoordinator.shared.sharedLocations.invalidate(for: userId)
+            await store.invalidate(for: userId)
             return
         }
-        await bestEffort("sharedLocations.keep", category: .cache) {
-            try await CacheCoordinator.shared.sharedLocations.save(entries, for: userId)
+        await bestEffort(label, category: .cache) {
+            try await store.save(entries, for: userId)
         }
     }
 }

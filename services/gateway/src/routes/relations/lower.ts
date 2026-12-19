@@ -6,7 +6,7 @@ import { sendBadRequest, sendInternalError, sendSuccess } from '../../utils/resp
 import { logError } from '../../utils/logger';
 import { captureNowPlayingBefore, refreshNowPlayingAfter } from '../../services/nowPlaying/nowPlayingDeps';
 import { captureBatteryBefore, refreshBatteryAfter } from '../../services/battery/batteryDeps';
-import { captureSharedLocationBefore, refreshSharedLocationAfter } from '../../services/sharedLocation/sharedLocationDeps';
+import { captureSharedLocationBefore, forgetSharedLocationBefore, refreshSharedLocationAfter } from '../../services/sharedLocation/sharedLocationDeps';
 import { rejudgeTogetherAfter } from '../../services/together/togetherDeps';
 import { capturePresenceBefore, livePresenceOf, refreshPresenceAfter } from '../../services/relations/presenceAfterDrop';
 import { emitRelationLevelLowered, relationIoOf } from '../../socketio/relationEvents';
@@ -86,6 +86,8 @@ export function registerRelationLower(fastify: FastifyInstance): void {
       await refreshNowPlayingAfter(ecoute, { userA: viewerId, userB: otherId, before: ecouteAvant });
       // #14147 — sous Proche, la batterie s'efface chez qui la voyait.
       await refreshBatteryAfter(batterie, { userA: viewerId, userB: otherId, before: batterieAvant });
+      // #24979 — ce que chacun connaissait de la position de l'autre s'oublie d'abord.
+      if (outcome === 'lowered') await forgetSharedLocationBefore(position, { actorId: viewerId, otherId });
       // #16980 — sous Ami, la position partagée s'efface chez qui la voyait.
       await refreshSharedLocationAfter(position, { userA: viewerId, userB: otherId, before: positionAvant });
       // #17012 — sous Proche, la séance « ensemble » de la paire s'arrête chez les deux.

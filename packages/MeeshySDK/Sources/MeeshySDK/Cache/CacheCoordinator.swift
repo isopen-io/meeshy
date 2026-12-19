@@ -50,6 +50,9 @@ public actor CacheCoordinator {
     /// Les positions qu'on me partage (#24912), clé = mon userId : la fiche et la carte les peignent au démarrage à
     /// froid. Chiffré : il dit où sont mes proches ; aucune ligne ne survit au partage (`CachePolicy.sharedLocations`).
     public let sharedLocations: GRDBCacheStore<String, SharedLocationKept>
+    /// Les derniers points des partages TERMINÉS (#24976), clé = mon userId : l'ami reste sur ma carte 7 jours
+    /// (`CachePolicy.lastSharedLocations`). Chiffré, et purgé à la déconnexion comme le reste.
+    public let lastSharedLocations: GRDBCacheStore<String, SharedLocationKept>
     /// User communities list (the ones the current user is a member of).
     /// Single key "list" stores the full ordered set; the conversation list
     /// pulls from here cache-first so the Communities section renders
@@ -187,6 +190,7 @@ public actor CacheCoordinator {
         self.profileInCommon = GRDBCacheStore(policy: .userProfiles, db: db, namespace: "pcommon", encrypted: true)
         self.profileSharedConversations = GRDBCacheStore(policy: .userProfiles, db: db, namespace: "pshared", encrypted: true)
         self.sharedLocations = GRDBCacheStore(policy: .sharedLocations, db: db, namespace: "sharedloc", encrypted: true)
+        self.lastSharedLocations = GRDBCacheStore(policy: .lastSharedLocations, db: db, namespace: "sharedloclast", encrypted: true)
         self.communities = GRDBCacheStore(policy: .communities, db: db, namespace: "communities")
         self.drafts = GRDBCacheStore(policy: .drafts, db: db, namespace: "drafts")
         self.callTranscripts = GRDBCacheStore(policy: .callTranscripts, db: db, namespace: "calltx", encrypted: true)

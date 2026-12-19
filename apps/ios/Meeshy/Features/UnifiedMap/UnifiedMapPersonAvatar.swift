@@ -50,6 +50,13 @@ struct UnifiedMapPersonFace: Equatable {
     }
 
     /// Le décor servi avec chaque épingle, tel que l'annuaire l'a relayé (#21406).
+    /// Mon visage sur toute carte (#24950) : ma photo, mon nom et le décor que je porte.
+    static func mine(_ user: MeeshyUser?, storyState: StoryRingState = .none) -> UnifiedMapPersonFace? {
+        guard let user else { return nil }
+        return UnifiedMapPersonFace(name: user.displayName ?? user.username, avatarURL: user.avatar,
+                                    storyState: storyState, ring: user.profileDecor?.avatarRing)
+    }
+
     static func servedRing(of pins: [SharedLocationPin]) -> (String) -> ServedProfileDecorItem? {
         let rings = Dictionary(pins.compactMap { pin in pin.ring.map { (pin.id, $0) } },
                                uniquingKeysWith: { first, _ in first })

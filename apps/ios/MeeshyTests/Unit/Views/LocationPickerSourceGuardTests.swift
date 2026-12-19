@@ -82,6 +82,23 @@ final class LocationPickerSourceGuardTests: XCTestCase {
         XCTAssertTrue(layer.contains(".allowsHitTesting(false)"), "la carte reste déplaçable sous les épingles")
     }
 
+    /// #24950 : toute carte habille moi et mes amis comme la carte unifiée — mon avatar, mon décor et ma batterie,
+    /// le décor de mes amis — même quand l'hôte ne passe rien ; la mini-carte d'une dernière position connue me pose.
+    func test_touteCarte_mePoseHabille_etHabilleMesAmis() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let layer = strippingComments(try String(contentsOf: root.appendingPathComponent(
+            "Meeshy/Features/SharedLocation/Map/LocationMapPinsLayer.swift"), encoding: .utf8))
+        XCTAssertTrue(layer.contains("meFace ?? UnifiedMapPersonFace.mine("), "mon visage par défaut")
+        XCTAssertTrue(layer.contains("meBattery ?? deviceBattery.battery"), "ma batterie par défaut")
+        XCTAssertTrue(layer.contains("dress ?? .served(pins)"), "l'habit de mes amis par défaut")
+
+        let known = strippingComments(try String(contentsOf: root.appendingPathComponent(
+            "Meeshy/Features/Contacts/FriendPreviewKnownMap.swift"), encoding: .utf8))
+        XCTAssertTrue(known.contains("LocationMapPinsLayer(viewport: viewport, pins: [], me: me)"),
+                      "la mini-carte d'une dernière position connue me pose")
+    }
+
     func test_picker_amisMasquesALOuverture_etRienSansDemande() {
         XCTAssertFalse(LocationPickerPeopleLaw.showsFriendsAtOpening)
         XCTAssertEqual(LocationPickerPeopleLaw.shownPins(["a", "b"], showsFriends: false), [])

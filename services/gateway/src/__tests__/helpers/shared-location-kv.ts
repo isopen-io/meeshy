@@ -119,6 +119,10 @@ export function sharedLocationKvEnMemoire(options: { readonly horloge?: () => nu
       panne();
       retirer(key, members);
     },
+    members: async (key) => {
+      panne();
+      return [...(sets.get(key) ?? [])];
+    },
   };
 
   let echec: keyof SharedLocationKv | null = null;
