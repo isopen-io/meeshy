@@ -748,10 +748,10 @@ struct RootView: View {
     }
 
     // MARK: - Pending Settings Banner
-    /// Surfaces the count of user-settings changes still queued in
-    /// `SettingsActionQueue` (typed offline, replayed on reconnect). Self-
-    /// hides when the queue drains. Shown only when the device is online so
-    /// it does not stack with `OfflineBanner`.
+    /// Surfaces the count of user-settings changes still queued in the single
+    /// durable queue (`OutboxKind.userSettingsRawValues`, #24933). Self-hides
+    /// when the queue drains. Shown only when the device is online so it does
+    /// not stack with `OfflineBanner`.
     private var pendingSettingsBannerOverlay: some View { RootPendingBanners() }
 
     // MARK: - Themed Background

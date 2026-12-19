@@ -199,12 +199,10 @@ final class OutboxKindCodableTests: XCTestCase {
     func test_updateProfile_roundTrips() throws {
         let p = UpdateProfilePayload(
             clientMutationId: "cmid_up",
-            displayName: "Alice",
-            bio: nil,
-            avatarUrl: nil
+            fields: Data(#"{"displayName":"Alice"}"#.utf8)
         )
         let d = try roundTrip(p)
-        XCTAssertEqual(d.displayName, "Alice")
+        XCTAssertEqual(d.fields, p.fields)
     }
 
     func test_updateSettings_roundTrips() throws {

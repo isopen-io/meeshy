@@ -120,6 +120,28 @@ extension OutboxKind {
         }
     }
 
+    /// **Ce genre porte-t-il un RÉGLAGE de l'utilisateur** — ce que le bandeau
+    /// « Modifications en attente » annonce (#24933) ?
+    ///
+    /// Le bandeau lisait `SettingsActionQueue`, une seconde file durable. Celle-ci
+    /// partie, il lit la file unique et ne garde que ces genres : un message non
+    /// envoyé n'est pas une « modification en attente », et la pastille de
+    /// synchro le dit déjà.
+    public var isUserSettingsMutation: Bool {
+        switch self {
+        case .updateProfile, .updateSettings:
+            return true
+        default:
+            return false
+        }
+    }
+
+    /// Les mêmes, en valeurs brutes — la forme sous laquelle `OutboxUIItem.Kind`
+    /// les porte (`.other(rawValue)`), donc celle que lit une surface.
+    public static var userSettingsRawValues: Set<String> {
+        Set(allCases.filter(\.isUserSettingsMutation).map(\.rawValue))
+    }
+
     /// **Une publication non envoyée attend son AUTEUR, jamais une horloge**
     /// (#13415, demande du porteur). Elle quitte l'appareil à la
     /// confirmation du serveur ou par le geste explicite de l'auteur
