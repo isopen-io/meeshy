@@ -11,10 +11,13 @@ enum UnifiedMapScreenSheet: Identifiable, Equatable {
     case settings
     /// La fiche d'un ami dont je connais la dernière position (#24949).
     case known(userId: String)
+    /// La fiche du lieu partagé que la carte montre (#24950).
+    case place
 
     var id: String {
         switch self {
         case .settings: return "settings"
+        case .place: return "place"
         case .known(let userId): return "known-" + userId
         case .shareMine(let recipients): return "share-" + recipients.map(\.userId).joined(separator: ",")
         case .history(let userId, _): return "history-" + userId

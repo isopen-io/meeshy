@@ -205,6 +205,9 @@ struct UnifiedMapStageView: View {
                              onMotion: { motion.publish($0) })
             UnifiedMapKnownPins(holder: viewport, live: SharedLocationsLiveHolder.live(),
                                 people: UnifiedMapConfiguredPeople.live, opacity: mounted.peopleOpacity)
+            if let place = opening.sharedPlace {
+                UnifiedMapSharedPlacePin(holder: viewport, place: place, onOpen: { actions.sheet = .place })
+            }
             UnifiedMapPeoplePins(
                 holder: viewport, pins: people.pins, selectedId: model.selectedPersonId, me: myFix,
                 meShare: LocationMapOwnShare.resolve(recipientIds: recipientIds, focusedUserId: model.selectedPersonId),
@@ -440,6 +443,8 @@ struct UnifiedMapStageView: View {
             UnifiedMapLocationSettingsSheet()
         case .known(let userId):
             knownCard(userId)
+        case .place:
+            if let place = opening.sharedPlace { UnifiedMapSharedPlaceCard(place: place) }
         }
     }
 
@@ -624,6 +629,7 @@ struct UnifiedMapStageView: View {
         battery.start()
         if let personId = opening.personId { await asks.prepare(personId) }
         await model.appeared()
+        if opening.sharedPlace != nil { actions.sheet = .place }
         guard opening.opensSharing else { return }
         await loadSharingPeople()
         selfPanel = .open
