@@ -1,3 +1,4 @@
+import os
 import SwiftUI
 import UIKit
 import MeeshySDK
@@ -90,7 +91,7 @@ struct ComposerSelectionMenu: UIViewRepresentable {
         override func didMoveToWindow() {
             super.didMoveToWindow()
             guard window != nil else { return }
-            DispatchQueue.main.async { [weak self] in self?.install() }
+            Task { @MainActor [weak self] in self?.install() }
         }
 
         override func layoutSubviews() {
@@ -113,13 +114,14 @@ final class ComposerSelectionMenuRelay: NSObject, UITextViewDelegate, UIEditMenu
     private weak var textView: UITextView?
     /// Gras · Italique · Souligné · Barré : seulement là où le texte se rend en markdown (le champ du composer).
     private var offersEmphasis = false
-    nonisolated(unsafe) private weak var original: UITextViewDelegate?
+    private nonisolated struct OriginalDelegate { weak var value: UITextViewDelegate? }
+    private let original: OSAllocatedUnfairLock<OriginalDelegate>
     private lazy var interaction = UIEditMenuInteraction(delegate: self)
     private var suggested: [UIMenuElement] = []
     private var targetRect: CGRect = .zero
     private var isPresenting = false
 
-    private nonisolated(unsafe) static var associationKey: UInt8 = 0
+    private static var associationKey: UInt8 = 0
 
     /// Pose le relais sur la vue de texte, une seule fois ; un second appel ne fait que mettre les emphases à jour.
     @discardableResult
@@ -141,7 +143,7 @@ final class ComposerSelectionMenuRelay: NSObject, UITextViewDelegate, UIEditMenu
     private init(textView: UITextView) {
         self.textView = textView
         let existing = textView.delegate
-        self.original = existing is ComposerSelectionMenuRelay ? nil : existing
+        self.original = OSAllocatedUnfairLock(uncheckedState: OriginalDelegate(value: existing is ComposerSelectionMenuRelay ? nil : existing))
         super.init()
         textView.addInteraction(interaction)
         textView.delegate = self
@@ -152,11 +154,11 @@ final class ComposerSelectionMenuRelay: NSObject, UITextViewDelegate, UIEditMenu
     // MARK: - Transmission au délégué d'origine
 
     nonisolated override func responds(to aSelector: Selector!) -> Bool {
-        super.responds(to: aSelector) || (original?.responds(to: aSelector) ?? false)
+        super.responds(to: aSelector) || original.withLockUnchecked { $0.value?.responds(to: aSelector) ?? false }
     }
 
     nonisolated override func forwardingTarget(for aSelector: Selector!) -> Any? {
-        if let original, original.responds(to: aSelector) { return original }
+        if let target = original.withLockUnchecked({ $0.value }), target.responds(to: aSelector) { return target }
         return super.forwardingTarget(for: aSelector)
     }
 
@@ -168,7 +170,7 @@ final class ComposerSelectionMenuRelay: NSObject, UITextViewDelegate, UIEditMenu
         guard range.length > 0 else { return UIMenu(children: suggestedActions) }
         guard !isPresenting else { return nil }
         suggested = suggestedActions
-        DispatchQueue.main.async { [weak self] in self?.present() }
+        Task { @MainActor [weak self] in self?.present() }
         return nil
     }
 
