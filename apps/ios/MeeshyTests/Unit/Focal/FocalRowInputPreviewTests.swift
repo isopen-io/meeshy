@@ -113,6 +113,7 @@ final class FocalRowInputPreviewTests: XCTestCase {
 
         XCTAssertTrue(row.isFirstInGroup, "l'identité ne se dessine qu'en tête de groupe")
         XCTAssertTrue(row.isLastInGroup, "les drapeaux ne se dessinent qu'en fin de groupe")
+        XCTAssertTrue(row.carriesGroupLanguageFlags, "seule, la rangée porte les drapeaux de son groupe")
         XCTAssertEqual(row.senderDisplayName, "Demo")
     }
 
@@ -132,6 +133,20 @@ final class FocalRowInputPreviewTests: XCTestCase {
 
         XCTAssertFalse(row.isOptimistic)
         XCTAssertFalse(row.isLastReceivedMessage)
+    }
+
+    /// **Un vocal se rend dans l'aperçu** (#18824) : sans file audio de la
+    /// conversation, le bloc audio ne trouvait aucun message hôte et l'aperçu
+    /// d'un vocal en Script ou en Focal ne montrait que l'en-tête d'identité.
+    func test_preview_voice_isHostedByItsOwnMessage() {
+        var message = koreanMessage()
+        message.attachments = [MessageAttachment(id: "a1", messageId: "m9", fileName: "v.m4a",
+                                                 mimeType: "audio/mp4", fileUrl: "https://cdn/v.m4a")]
+        let row = preview(message: message, translations: [])
+
+        XCTAssertEqual(row.audioHostMessage?.id, "m9")
+        XCTAssertEqual(FocalAudioBlock.hostingMessage(for: "a1", in: row.allAudioItems,
+                                                      fallback: row.audioHostMessage)?.id, "m9")
     }
 
     func test_preview_identifiesTheMessage() {
@@ -169,6 +184,32 @@ final class FocalRowInputPreviewTests: XCTestCase {
 
     /// La présence d'un message à soi n'est pas dessinée, comme dans la cellule
     /// (`messageCellInputs` : `isMine ? nil`).
+    /// Toucher l'avatar d'un membre ouvre SA fiche par son COMPTE : `senderId`
+    /// est sa ligne de participation, et le pseudo peut manquer pour un nouvel
+    /// arrivant — la fiche partait alors sur le nom affiché, que le serveur ne
+    /// connaît pas, et rendait « Personne ici » (#24665).
+    func test_profileSheetUser_member_isLookedUpByAccount_notByDisplayName() {
+        var message = koreanMessage()
+        message.senderUserId = "account-u2"
+        message.senderUsername = nil
+        let row = preview(message: message, translations: [])
+
+        XCTAssertEqual(row.profileSheetUser.userId, "account-u2")
+        XCTAssertEqual(row.profileSheetUser.participantId, "u2")
+    }
+
+    /// Un visiteur sans compte n'a aucune fiche de compte : il s'ouvre par sa
+    /// participation, jamais par un identifiant de compte deviné.
+    func test_profileSheetUser_anonymousVisitor_hasNoAccount() {
+        var message = koreanMessage()
+        message.senderUserId = "account-u2"
+        message.senderIsAnonymous = true
+        let row = preview(message: message, translations: [])
+
+        XCTAssertNil(row.profileSheetUser.userId)
+        XCTAssertTrue(row.profileSheetUser.isAnonymous)
+    }
+
     func test_preview_ownMessage_drawsNoPresence() {
         let row = preview(message: koreanMessage(isMe: true), translations: [],
                           context: FocalRowInput.PreviewContext(senderPresence: .online))

@@ -3,6 +3,7 @@ import type { AttachmentMessageType } from '@meeshy/shared/utils/attachment-mess
 import type { Message, Participant } from '@/lib/api/types';
 import type { SentMessageAck } from '@/lib/api/messages';
 import { attachmentPreviewOf, type PendingAttachment } from './attachments';
+import type { TextOrigin } from './paste-route';
 import { protectionFieldsOf, type ComposeProtection } from './compose-protection';
 import { contaminatedProtectionFieldsOf } from './reply-contagion';
 import type { SharedPlace } from './shared-place';
@@ -107,6 +108,7 @@ export function localMessageOf(input: {
    * `replyToId`). */
   readonly place?: SharedPlace;
   readonly sticker?: MessageSticker;
+  readonly origin?: TextOrigin;
   readonly now: Date;
 }): LocalMessage {
   /* LA CONTAGION DE LA CITATION (#8557) — la bulle optimiste porte déjà ce
@@ -122,6 +124,7 @@ export function localMessageOf(input: {
     ...(input.replyTo === undefined ? {} : { replyTo: input.replyTo }),
     ...(input.storyReplyToId === undefined ? {} : { storyReplyToId: input.storyReplyToId }),
     content: input.content,
+    ...(input.origin === undefined || input.content.trim() === '' ? {} : { origin: input.origin }),
     originalLanguage: input.originalLanguage,
     messageType: input.messageType ?? 'text',
     messageSource: 'user',

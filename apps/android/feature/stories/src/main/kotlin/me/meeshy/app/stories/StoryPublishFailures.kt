@@ -19,6 +19,12 @@ import me.meeshy.sdk.story.FailedStoryPublish
 object StoryPublishFailures {
 
     /**
+     * La clé d'erreur du composer quand AUCUN format n'est parti : la scène nomme chacun (`publishFailedFormats`), comme iOS
+     * (`StoryPublishCopy.publishFailed`), jamais le message brut de l'exception (#22290).
+     */
+    const val PUBLISH_FAILED = "publish-failed"
+
+    /**
      * A failed publish rendered for the strip — [cmid] targets the retry/discard.
      *
      * [preview] is the collapsed text; it is **blank** for a media-only (RAW

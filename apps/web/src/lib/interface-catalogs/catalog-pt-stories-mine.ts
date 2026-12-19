@@ -4,7 +4,6 @@ const ptStoriesMine = {
   'storiesMine.title': 'Minhas stories',
   'storiesMine.manage': 'Gerenciar minhas stories',
   'storiesMine.empty.title': 'Nenhuma story enviada',
-  'storiesMine.empty.subtitle': 'Suas stories publicadas aparecerão aqui enquanto estiverem ativas.',
   'storiesMine.action.open': 'Abrir',
   'storiesMine.action.edit': 'Editar',
   'storiesMine.action.delete': 'Excluir',
@@ -13,6 +12,7 @@ const ptStoriesMine = {
   'storiesMine.delete.success': 'Story excluída',
   'storiesMine.delete.failure': 'Falha ao excluir',
   'storiesMine.offline': 'Sem conexão — a exclusão será possível quando a rede voltar.',
+  'storiesMine.action.openDated': 'Abrir, {date}',
 };
 
 export default ptStoriesMine;

@@ -115,4 +115,16 @@ final class LiveActivityAvatarStoreTests: XCTestCase {
         XCTAssertNil(store.thumbnail(forActivityID: "A"))
         XCTAssertNotNil(store.thumbnail(forActivityID: "B"))
     }
+
+    func test_shelves_callSweepLeavesTheVoicePlaybackThumbnails() throws {
+        let root = try makeDirectory()
+        let call = LiveActivityAvatarStore(root: root, shelf: .call)
+        let voice = LiveActivityAvatarStore(root: root, shelf: .voicePlayback)
+        try voice.write(imageData: try makePNG(width: 64, height: 64), forActivityID: "att1")
+
+        call.removeAll(keeping: [])
+
+        XCTAssertNotNil(voice.thumbnail(forActivityID: "att1"))
+        XCTAssertNil(call.thumbnail(forActivityID: "att1"))
+    }
 }

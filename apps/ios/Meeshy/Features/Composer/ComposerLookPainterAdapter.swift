@@ -22,13 +22,18 @@ nonisolated enum ComposerMediaLookMapping {
             faceEffect: look.effect == .none ? nil : look.effect.rawValue,
             framing: framing.isIdentity ? nil : StoryMediaFraming(centerX: Double(framing.center.x),
                                                                   centerY: Double(framing.center.y),
-                                                                  scale: Double(framing.scale)))
+                                                                  scale: Double(framing.scale)),
+            filterIntensity: look.filter == .natural || look.tuning.intensity >= 1 ? nil : look.tuning.intensity,
+            warmth: look.tuning.warmth == 0 ? nil : look.tuning.warmth,
+            contrast: look.tuning.contrast == 0 ? nil : look.tuning.contrast)
     }
 
     static func photoLook(_ look: StoryMediaLook?) -> ComposerPhotoLook {
         ComposerPhotoLook(filter: look?.filterPreset.flatMap(VideoFilterPreset.init(rawValue:)) ?? .natural,
                           frame: frame(token: look?.frameId),
-                          effect: look?.faceEffect.flatMap(CallFaceEffect.init(rawValue:)) ?? .none)
+                          effect: look?.faceEffect.flatMap(CallFaceEffect.init(rawValue:)) ?? .none,
+                          tuning: ComposerLookTuning(intensity: look?.filterIntensity ?? 1, warmth: look?.warmth ?? 0,
+                                                     contrast: look?.contrast ?? 0))
     }
 
     static func framing(_ look: StoryMediaLook?) -> ComposerFraming {
@@ -71,7 +76,11 @@ nonisolated final class ComposerLookPainterAdapter: StoryMediaLookPainting {
     private let person = OSAllocatedUnfairLock(
         initialState: ComposerPhotoLookPerson.author(id: nil, displayName: nil, username: nil))
     private let scenes = OSAllocatedUnfairLock(initialState: [String: CallLiveFrameScene]())
-    private let stillFaces = ComposerFaceEffects.export()
+    /// Construit au PREMIER look peint, jamais au lancement (#24180) : `install()` pose l'adaptateur
+    /// dans `main`, et ces effets montent un `CIContext` et une sonde Vision, mesurés sur iPhone dans
+    /// la première seconde du démarrage à froid. Une `static let` est paresseuse et sûre entre fils.
+    private static let stillFaceEffects = ComposerFaceEffects.export()
+    private var stillFaces: ComposerFaceEffects { Self.stillFaceEffects }
 
     /// Pose le peintre au démarrage du processus : avant lui, un look se lit neutre.
     static func install() {

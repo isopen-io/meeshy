@@ -18,11 +18,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import me.meeshy.app.chat.conversationcard.LocalConversationLinkCards
 import me.meeshy.feature.chat.R
-import me.meeshy.sdk.model.deeplink.ConversationLinkTarget
 import me.meeshy.sdk.link.LinkPreview
 import me.meeshy.sdk.link.LinkPreviewCache
-import me.meeshy.sdk.link.LinkPreviewOutcome
 import me.meeshy.sdk.link.LinkPreviewParser
+import me.meeshy.sdk.link.LinkPreviewState
+import me.meeshy.sdk.model.contentcard.ContentCardTextLanguage
+import me.meeshy.sdk.model.link.MessageLinkEmbed
+import me.meeshy.ui.component.contentcard.LocalContentLinkCards
 import me.meeshy.ui.component.bubble.BubbleAccessibilityAction
 import me.meeshy.ui.component.bubble.BubbleCallbacks
 import me.meeshy.ui.component.bubble.BubbleContent
@@ -62,6 +64,8 @@ internal class ChatMessageRowActions(
     val onLocationClick: (messageId: String, location: me.meeshy.ui.component.bubble.BubbleLocation) -> Unit = { _, _ -> },
     val onReplyPreviewClick: (messageId: String) -> Unit = {},
     val onFlagTap: (messageId: String, code: String) -> Unit = { _, _ -> },
+    /** Un drapeau de la ligne basse d'une rangée plate (#24663) : la langue vaut pour toute la suite du message. */
+    val onGroupFlagTap: (messageId: String, code: String) -> Unit = { _, _ -> },
     /** Le drapeau d'une langue de PISTE d'un vocal (jamais un texte à traduire) : voix, texte et karaoké suivent. */
     val onAudioLanguage: (messageId: String, code: String) -> Unit = { _, _ -> },
     val onReplyCountTap: (messageId: String) -> Unit = {},
@@ -136,7 +140,8 @@ internal fun ChatMessageRow(
     /** L'overlay d'appui long présente CETTE cellule : elle s'efface en fondu, la copie élevée prend sa place. */
     hiddenForOverlay: Boolean = false,
 ) {
-    val audioPlayback by rememberBubbleVoicePlayback(audioPlayer, bubble.audios)
+    val followedVoices = remember(bubble.audios, bubble.replyToAudio) { bubble.audios + listOfNotNull(bubble.replyToAudio) }
+    val audioPlayback by rememberBubbleVoicePlayback(audioPlayer, followedVoices)
     val linkContext = LocalContext.current
     val messageId = bubble.messageId
     val offer = remember(bubble, canWrite) { MessageRowOffer.of(bubble, canWrite) }
@@ -190,6 +195,11 @@ internal fun ChatMessageRow(
                     }
                 }
             },
+            onGroupFlagTap = { code ->
+                flagHaptics.light()
+                val voiceTrack = bubble.voiceFlagTrack(code)
+                if (voiceTrack != null) actions.onAudioLanguage(messageId, voiceTrack) else actions.onGroupFlagTap(messageId, code)
+            },
             onTranslate = { actions.onTranslationDetail(messageId) },
             onShowReadStatus = { actions.onLongPress(messageId) },
             onRetry = { actions.onRetry(messageId) },
@@ -214,13 +224,6 @@ internal fun ChatMessageRow(
     val translatingCodes = remember(translatingLanguages, messageId) {
         translatingLanguages.filter { it.startsWith("$messageId|") }.mapTo(HashSet()) { it.removePrefix("$messageId|") }
     }
-    val shownBubble = remember(bubble, secondaryCode, translatingCodes) {
-        if (secondaryCode == null && translatingCodes.isEmpty()) {
-            bubble
-        } else {
-            bubble.copy(openSecondaryCode = secondaryCode, translatingCodes = translatingCodes)
-        }
-    }
     val onSwipeReply: (() -> Unit)? = remember(messageId, actions, offer.canReply) {
         if (offer.canReply) {
             { actions.onReply(messageId) }
@@ -239,26 +242,43 @@ internal fun ChatMessageRow(
     }
     // Une bulle audio/vidéo résiste : le glissé ne doit pas gêner la barre de lecture.
     val swipeResistance = BubbleSwipeResistance.of(bubble.audios.isNotEmpty(), bubble.videoCount)
-    val linkUrl = remember(bubble.text) {
-        LinkPreviewParser.firstUrl(bubble.text)
+    // Ce que les liens du message attachent sous son texte, résolu une fois (iOS `BubbleLinkEmbed`) : la carte d'une
+    // conversation Meeshy (#13672), celle d'un post, d'un réel, d'une story ou d'une humeur (#19331), sinon l'aperçu
+    // générique — et rien quand le texte n'est lu que par l'appareil ou vient d'un auteur sans compte (`LinkExposure`).
+    val conversationCards = LocalConversationLinkCards.current
+    val contentCards = LocalContentLinkCards.current
+    val linkExposure = bubble.linkExposure()
+    val linkEmbed = remember(bubble.text, linkExposure, conversationCards, contentCards) {
+        MessageLinkEmbed.choose(
+            urls = LinkPreviewParser.urls(bubble.text),
+            exposure = linkExposure,
+            conversationWebOrigin = conversationCards?.webOrigin,
+            showsContentCards = contentCards != null,
+        )
     }
-    if (linkUrl != null) {
+    val linkUrl = linkEmbed.previewUrl
+    // La carte d'un contenu remplace son lien dans le texte AFFICHÉ (#21338) ; le message stocké garde le sien.
+    val shownBubble = remember(bubble, secondaryCode, translatingCodes, linkEmbed) {
+        val shownText = linkEmbed.shownText(bubble.text)
+        if (secondaryCode == null && translatingCodes.isEmpty() && shownText == bubble.text) {
+            bubble
+        } else {
+            bubble.copy(text = shownText, openSecondaryCode = secondaryCode, translatingCodes = translatingCodes)
+        }
+    }
+    // La description de la carte suit la langue choisie sur les drapeaux du message, sinon le Prisme (#21338).
+    val cardLanguage = ContentCardTextLanguage.chosen(
+        activeCode = bubble.languageStrip.firstOrNull { it.isActive }?.code,
+        primaryCode = bubble.primaryLanguageCode,
+        secondaryCode = secondaryCode,
+    )
+    // L'aperçu générique d'un lien de contenu n'est cherché que si sa carte retombe dessus.
+    if (linkUrl != null && linkEmbed !is MessageLinkEmbed.ContentCard) {
         LaunchedEffect(linkUrl) { linkPreviewStore.request(linkUrl) }
     }
-    val linkState = LinkPreview.stateFor(
-        bubble.text,
-        linkUrl?.let {
-            linkPreviewCache.outcomeFor(
-                LinkPreviewParser.canonicalize(it),
-                System.currentTimeMillis(),
-            )
-        } ?: LinkPreviewOutcome.Empty,
-    )
-    // Une URL qui désigne une conversation Meeshy devient sa carte (iOS `ConversationLinkCard`, #13672).
-    val conversationCards = LocalConversationLinkCards.current
-    val conversationCardTarget = remember(linkUrl, conversationCards) {
-        conversationCards?.let { cards -> linkUrl?.let { ConversationLinkTarget.target(it, cards.webOrigin) } }
-    }
+    val linkState = linkUrl?.let {
+        LinkPreview.stateFor(it, linkPreviewCache.outcomeFor(LinkPreviewParser.canonicalize(it), System.currentTimeMillis()))
+    } ?: LinkPreviewState.None
     // iOS rend l'aperçu de lien DANS la bulle, sous le texte (`BubbleLinkEmbed`).
     val linkAccessory: (@Composable (Color) -> Unit)? = if (linkUrl == null) {
         null
@@ -267,6 +287,7 @@ internal fun ChatMessageRow(
             // La rangée plate n'a pas de fond : son aperçu prend l'accent, comme une bulle reçue.
             val onTint = bubble.isOutgoing && !flat
             val preview: @Composable () -> Unit = {
+                if (linkEmbed is MessageLinkEmbed.ContentCard) LaunchedEffect(linkUrl) { linkPreviewStore.request(linkUrl) }
                 LinkPreviewCard(
                     state = linkState,
                     isOutgoing = false,
@@ -277,13 +298,25 @@ internal fun ChatMessageRow(
                 )
             }
             MessageLinkAttachment(
-                cardTarget = conversationCardTarget,
+                cardTarget = (linkEmbed as? MessageLinkEmbed.ConversationCard)?.target,
                 cards = conversationCards,
                 fallbackAccent = accentColor,
                 onOpenConversation = actions.onOpenConversation,
+                contentTarget = (linkEmbed as? MessageLinkEmbed.ContentCard)?.target,
+                contentCards = contentCards,
+                onLongPress = { actions.onLongPress(messageId) },
+                textLanguage = cardLanguage,
                 preview = preview,
             )
         }
+    }
+    // Un sondage (#21277) pose sa carte sous sa question, à la place d'un aperçu de lien : la loi du genre n'offre pas
+    // le lien d'un sondage. Hors d'un fil (aperçus, rendus de test) il n'y a pas de sondage à lire, donc pas de carte.
+    val polls = LocalChatPolls.current
+    val bodyAccessory: (@Composable (Color) -> Unit)? = if (bubble.isPoll && !bubble.isDeleted && polls != null) {
+        { ink -> PollCardSlot(polls = polls, messageId = messageId, ink = ink) }
+    } else {
+        linkAccessory
     }
     SelectableRowFrame(
         selecting = selecting,
@@ -298,6 +331,7 @@ internal fun ChatMessageRow(
         isOutgoing = bubble.isOutgoing,
         createdAtIso = bubble.createdAtIso,
         resistance = swipeResistance,
+        accentColor = accentColor,
         hiddenForOverlay = hiddenForOverlay,
         onReply = onSwipeReply.takeUnless { selecting },
         onForward = onSwipeForward.takeUnless { selecting },
@@ -314,7 +348,7 @@ internal fun ChatMessageRow(
             audioPlayback = audioPlayback,
             mentionDisplayNames = mentionNames,
             highlightTerm = highlightTerm,
-            linkAccessory = linkAccessory,
+            linkAccessory = bodyAccessory,
             metaAlpha = metaAlpha,
             focus = if (focalElected) rememberFlatRowFocus(bubble, focalScale, actions) else null,
         )

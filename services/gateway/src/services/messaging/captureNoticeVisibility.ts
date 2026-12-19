@@ -54,6 +54,7 @@ import {
 } from '../personalHistoryFilter';
 import { shareLinkHasExpired } from '../shareLinkReadGate';
 import { readableByReader } from './messageStars/starredMessageVerdict';
+import { isProgrammingError } from './programmingError';
 
 const logger = enhancedLogger.child({ module: 'CaptureNoticeVisibility' });
 
@@ -441,30 +442,76 @@ export const refusesContentGesture = (row: { readonly messageType: string | null
 
 /**
  * Ce que le compteur écarte, par participant, parmi des CANDIDATS
- * ({@link isCaptureNoticeCandidate}) qu'il a déjà chargés. Un candidat qui n'est
- * pas un avis de capture reste compté. Une lecture qui échoue écarte tous les
- * candidats pour tout le monde.
+ * ({@link isCaptureNoticeCandidate}) qu'il a déjà chargés — ET le VERDICT de la
+ * lecture qui l'a décidé (#20939).
+ *
+ * `proven: false` dit que `uncountedFor` est un REPLI et non une mesure. Le
+ * repli reste celui d'avant — tous les candidats écartés, pour tout le monde —
+ * et c'est délibéré : un avis de capture qu'on ne peut pas QUALIFIER ne doit
+ * pas gonfler la pastille de quelqu'un à qui il n'est pas destiné. La posture
+ * de CONTENU est donc fail-CLOSED, et elle ne change pas.
+ *
+ * **Ce qui change est que l'ignorance se DIT.** Sans verdict, le compteur
+ * rendait `complete: true` sur un compte amputé de tous les candidats, et un
+ * `unreadCount: 0` CERTIFIÉ vaut `bridgeComputed(undefined)` chez les cinq
+ * émetteurs de `conversation:unread-updated` — donc `bridge: null`, donc
+ * l'EFFACEMENT du pont par les deux clients. C'est l'incident que #20825
+ * existe pour fermer, atteint par la troisième lecture du même verdict.
+ *
+ * Pourquoi le repli garde ici la direction qu'ailleurs on refuse — et ce n'est
+ * PAS parce que l'erreur serait bornée. Le premier jet de ce doc-comment
+ * l'écrivait (« souvent zéro, parfois un », « une pastille à 7 au lieu de 8 »)
+ * et son audit l'a **mesuré faux** : un éphémère capturé dont l'avis est le
+ * SEUL non-lu de l'auteur fait tomber son compte de 1 à 0, soit 100 % ; et le
+ * débit autorisé (`MESSAGE_CAPTURE_NOTICES_HOURLY` = 30/h, retenus 24 h par
+ * `CAPTURE_NOTICE_RETENTION_MS`) laisse jusqu'à plusieurs centaines d'avis
+ * vivants dans une fenêtre qui, partant du plancher le PLUS BAS, couvre
+ * presque toute la conversation.
+ *
+ * La vraie raison est que l'autre direction est PIRE EN NATURE, pas en
+ * magnitude. Compter un avis qu'on ne peut pas qualifier le compte pour un
+ * lecteur à qui la diffusion ne l'a jamais livré (`captureNoticeAudience`) :
+ * sa pastille monte sur quelque chose que sa liste refuse de montrer, donc
+ * **que le défilement ne peut pas éteindre** — « there is nothing left to
+ * scroll » (`unreadCountOfParticipant.ts`). Un sous-compte se rattrape au
+ * prochain événement de non-lu ; une pastille indélébile, non.
+ *
+ * Ce qui RESTE ouvert, et qu'il faut dire plutôt que sous-entendre : sur le
+ * chemin tombé, le compte servi peut atteindre zéro, et les lectures REST
+ * jettent le verdict — elles affichent donc ce zéro. Le verdict fait taire les
+ * émetteurs temps réel, pas la liste. Suivi : #20979.
+ *
+ * Une fenêtre SANS candidat n'émet aucune requête et rend donc `proven: true` :
+ * le cas nominal reste gratuit, et il ne peut pas tomber.
  */
+export interface ProvenUncountedCaptureNotices {
+  readonly proven: boolean;
+  readonly uncountedFor: (participantId: string) => ReadonlySet<string>;
+}
+
 export async function uncountedCaptureNotices(
   prisma: PrismaClient,
   candidateIds: readonly string[],
-): Promise<(participantId: string) => ReadonlySet<string>> {
-  if (candidateIds.length === 0) return () => new Set();
+): Promise<ProvenUncountedCaptureNotices> {
+  if (candidateIds.length === 0) return { proven: true, uncountedFor: () => new Set() };
   try {
     const notices = await loadCaptureNotices(prisma, { ids: candidateIds });
     const captured = await loadCapturedMessages(prisma, notices);
-    return (participantId) => new Set(
-      notices
-        .filter((notice) => !captureNoticeCountsFor({ notice, captured: capturedOf(captured, notice), participantId }))
-        .map((notice) => notice.id),
-    );
+    return {
+      proven: true,
+      uncountedFor: (participantId) => new Set(
+        notices
+          .filter((notice) => !captureNoticeCountsFor({ notice, captured: capturedOf(captured, notice), participantId }))
+          .map((notice) => notice.id),
+      ),
+    };
   } catch (error) {
     logger.warn('capture notices unreadable — none of the candidates is counted', {
       candidates: candidateIds.length,
       error: error instanceof Error ? error.message : String(error),
     });
     const all = new Set(candidateIds);
-    return () => all;
+    return { proven: false, uncountedFor: () => all };
   }
 }
 
@@ -488,14 +535,72 @@ async function expiredLinkIds(prisma: PrismaClient, participants: readonly Audie
 }
 
 /**
+ * L'audience d'un avis, et ce que sa lecture a PROUVÉ.
+ *
+ * `complete: false` ⇒ la lecture de l'audience est tombée, et ce qui est rendu
+ * est RESTREINT aux deux intéressés que la loi ne retire jamais.
+ *
+ * **Pourquoi ce n'est pas un tableau nu (#23478).** Un `[]` rendu par un `catch`
+ * est INDISCERNABLE d'une audience vide parfaitement plausible : l'avis est
+ * alors écrit et remis à PERSONNE, et la victime n'apprend rien — le préjudice
+ * exact que cet avis existe pour éviter (#9617, #23402). Sur un chemin qui
+ * ANNONCE quelque chose à une victime, le résultat vide est le pire déguisement
+ * qu'une panne puisse prendre, et trois témoins VERTS l'ont attesté « remis »
+ * pendant toute la vie du défaut.
+ */
+export type CaptureNoticeAudience = {
+  readonly complete: boolean;
+  readonly recipients: readonly CaptureNoticeRecipient[];
+};
+
+/**
+ * Les deux intéressés — celui qui capture et l'auteur de ce qui est capturé —
+ * que {@link captureNoticeServedTo} sert TOUJOURS, avant tout filtre. Aucune
+ * décision d'accès n'est donc sautée en les servant sans le reste du relevé.
+ *
+ * Lecture BORNÉE à deux identifiants, sur la MÊME loi de participation vivante
+ * que l'audience : le repli ne nomme ni un banni ni un parti. Elle peut
+ * aboutir là où la lecture de toute l'audience tombe — elle est strictement
+ * plus étroite, sans jointure de plancher.
+ *
+ * **La loi s'ÉPELLE ici, elle ne s'appelle pas.** Un premier jet la portait dans
+ * un helper partagé (`liveParticipation(conversationId)`), ce qui est la bonne
+ * forme pour un lecteur humain et la MAUVAISE pour l'instrument : les balayages
+ * du dépôt lisent le LITTÉRAL d'un `where`, et un appel de fonction les rend
+ * aveugles — `caller-keyed-door-sweep` a publié ce fichier `source-ambigue`
+ * (deux candidates illisibles qui ne peuvent plus s'accorder sur la loi) et
+ * `dev` est passée au rouge. Épeler deux fois coûte une ligne ; une clause
+ * illisible coûte le témoin de la loi qu'elle porte.
+ *
+ * PROPAGE. Un repli qui rendrait `[]` sur sa propre panne réinstallerait le
+ * déguisement qu'il existe pour défaire ; l'appelant, lui, distingue une levée
+ * d'une remise (`deliverNotice` journalise « written but not delivered »).
+ */
+async function interestedParties(
+  prisma: PrismaClient,
+  params: { readonly conversationId: string; readonly noticeSenderId: string; readonly capturedSenderId: string },
+): Promise<CaptureNoticeRecipient[]> {
+  const ids = [...new Set([params.noticeSenderId, params.capturedSenderId])];
+  const rows = (await prisma.participant.findMany({
+    where: { conversationId: params.conversationId, isActive: true, ...unsetOrNull('bannedAt'), id: { in: ids } },
+    select: { id: true, userId: true, joinedAt: true },
+  })) as unknown as readonly CaptureNoticeRecipient[];
+  return rows.map((row) => ({ id: row.id, userId: row.userId, joinedAt: row.joinedAt }));
+}
+
+/**
  * À qui la diffusion porte un avis : les participants actifs non bannis qui
  * lisent le message capturé, plus celui qui capture et l'auteur. Chaque lecture
- * qui échoue retire ceux dont elle décidait — jamais les deux intéressés.
+ * qui échoue retire ceux dont elle décidait — jamais les deux intéressés, et
+ * cela vaut désormais de la PREMIÈRE lecture, qui les retirait tous (#23478).
+ *
+ * Un défaut du CODE remonte ({@link isProgrammingError}) : c'est la forme qui
+ * vivait dans les doubles de test, où `participant.findMany` n'existait pas.
  */
 export async function captureNoticeAudience(
   prisma: PrismaClient,
   params: { readonly conversationId: string; readonly noticeSenderId: string; readonly captured: CapturedMessage; readonly now: Date },
-): Promise<CaptureNoticeRecipient[]> {
+): Promise<CaptureNoticeAudience> {
   const { conversationId, noticeSenderId, captured, now } = params;
   let participants: AudienceParticipant[];
   try {
@@ -504,22 +609,31 @@ export async function captureNoticeAudience(
       select: { id: true, userId: true, ...HISTORY_FLOOR_PARTICIPANT_SELECT },
     })) as unknown as AudienceParticipant[];
   } catch (error) {
-    logger.warn('capture notice audience unreadable — nobody is reached live', {
+    if (isProgrammingError(error)) throw error;
+    logger.warn('capture notice audience unreadable — served to the two interested parties only', {
       conversationId,
       error: error instanceof Error ? error.message : String(error),
     });
-    return [];
+    return {
+      complete: false,
+      recipients: await interestedParties(prisma, { conversationId, noticeSenderId, capturedSenderId: captured.senderId }),
+    };
   }
 
   const [{ floors, unreadable }, expired, hidingByUser, announcement] = await Promise.all([
     loadHistoryFloorsForOrFail(prisma, participants),
     expiredLinkIds(prisma, participants, now),
     readPersonalHistoryHidingByUser(prisma, { userIds: participants.map((p) => p.userId), conversationId }).catch(() => null),
+    // #23478 — un drapeau d'annonce illisible se juge « canal d'annonces » :
+    // c'est le sens FERMÉ pour cette audience, puisqu'il réserve l'avis aux
+    // modérateurs, et les deux intéressés sont servis AVANT ce filtre
+    // (`captureNoticeServedTo`). L'autre sens servirait l'avis à toute la salle
+    // d'un canal qui ne doit pas le voir.
     isAnnouncementChannel(prisma, conversationId).catch(() => true),
   ]);
 
   const notice: CaptureNotice = { id: '', conversationId, senderId: noticeSenderId, capturedMessageId: captured.id };
-  return participants
+  const recipients = participants
     .filter((participant, index) => {
       if (participant.id === noticeSenderId || participant.id === captured.senderId) return true;
       if (unreadable.has(index)) return false;
@@ -534,4 +648,5 @@ export async function captureNoticeAudience(
       });
     })
     .map((participant) => ({ id: participant.id, userId: participant.userId, joinedAt: participant.joinedAt }));
+  return { complete: true, recipients };
 }

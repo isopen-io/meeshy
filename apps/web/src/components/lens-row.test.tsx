@@ -506,3 +506,22 @@ describe('la rangée d’un direct porte le mood du pair (#9065)', () => {
     expect(sameRowProps({ ...props, peerMood: '😎' }, { ...props, peerMood: '😎' })).toBe(true);
   });
 });
+
+describe('LensRow — la ligne du nom suit l’ordre d’iOS (#21704)', () => {
+  test('📌 AVANT le nom, puis nom · sourdine · favori · cadenas', () => {
+    const html = renderToStaticMarkup(
+      <LensRow
+        {...baseProps({ conversation: conversation({ userPreferences: [{ reaction: '⭐' }] } as Partial<Conversation>), flags: { isPinned: true, isMuted: true, isArchived: false } })}
+      />,
+    );
+    const at = (needle: string): number => html.indexOf(needle);
+    const pin = at('Épinglée');
+    const name = at('data-name');
+    const muted = at('data-muted');
+    const favorite = at('data-favorite');
+    expect([pin, name, muted, favorite].every((index) => index >= 0)).toBe(true);
+    expect(pin).toBeLessThan(name);
+    expect(name).toBeLessThan(muted);
+    expect(muted).toBeLessThan(favorite);
+  });
+});

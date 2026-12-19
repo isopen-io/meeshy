@@ -27,6 +27,10 @@ interface StickerPackApi {
 
     @DELETE(ApiRoutesStickerPacks.BY_SLUG_INSTALL)
     suspend fun uninstall(@Path("slug") slug: String): ApiResponse<StickerPackSummary>
+
+    /** La table d'alias des stickers (#23999) : un ancien pack → ses successeurs, un ancien id → `pack/clé`. */
+    @GET(ApiRoutesStickerPacks.ALIASES)
+    suspend fun aliases(): ApiResponse<JsonElement>
 }
 
 /**

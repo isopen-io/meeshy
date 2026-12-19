@@ -4,7 +4,7 @@ import UIKit.UIGestureRecognizerSubclass
 // MARK: - Rules
 
 public nonisolated enum SwipeRowRules {
-    /// Un côté balayé porte au plus trois actions (directive porteur 2026-10-14, #10579).
+    /// Un côté balayé porte au plus trois actions (#10579).
     public static let maxActionsPerSide = 3
 
     public static func capped<Action>(_ actions: [Action]) -> [Action] {
@@ -15,6 +15,13 @@ public nonisolated enum SwipeRowRules {
     /// pas encore mesuré (`.null`) ne contient aucun point : il referme.
     public static func closesOpenRow(touchAt point: CGPoint, openRowFrame: CGRect) -> Bool {
         !openRowFrame.contains(point)
+    }
+
+    /// Une cellule d'action grandit de 0,4 à 1 avec sa révélation ; sous
+    /// « Réduire les animations », elle garde sa taille et seul son fondu dit
+    /// la révélation.
+    public static func cellScale(progress: CGFloat, reduceMotion: Bool) -> CGFloat {
+        reduceMotion ? 1 : 0.4 + 0.6 * progress
     }
 }
 

@@ -3,16 +3,6 @@
  * Covers add/remove paths, all validation guards, and the IDOR check.
  */
 
-jest.mock('@meeshy/shared/types/socketio-events', () => ({
-  SERVER_EVENTS: {
-    ATTACHMENT_REACTION_ADDED: 'attachment:reaction-added',
-    ATTACHMENT_REACTION_REMOVED: 'attachment:reaction-removed',
-  },
-  ROOMS: {
-    conversation: (id: string) => `conversation:${id}`,
-  },
-}));
-
 jest.mock('../../../utils/logger-enhanced', () => ({
   enhancedLogger: {
     child: () => ({ error: jest.fn(), warn: jest.fn(), info: jest.fn(), debug: jest.fn() }),

@@ -2,6 +2,7 @@ package me.meeshy.sdk.net
 
 import me.meeshy.sdk.model.net.ClientCapabilities
 import me.meeshy.sdk.model.net.ClientCapability
+import me.meeshy.sdk.model.net.IdentityRefOptIn
 import okhttp3.Interceptor
 import okhttp3.Response
 
@@ -33,12 +34,15 @@ class ClientCapabilitiesInterceptor(
         val request = chain.request()
         val builder = request.newBuilder()
         if (request.header(CANVAS_CAPS_HEADER) == null) builder.header(CANVAS_CAPS_HEADER, CANVAS_CAPS_LEVEL)
-        val declared = ClientCapabilities.headerValue(capabilities)
+        val declared = ClientCapabilities.headerValue(capabilities + optedIn(request))
         if (declared != null && request.header(ClientCapabilities.HEADER_NAME) == null) {
             builder.header(ClientCapabilities.HEADER_NAME, declared)
         }
         return chain.proceed(builder.build())
     }
+
+    private fun optedIn(request: okhttp3.Request): List<ClientCapability> =
+        if (request.tag(IdentityRefOptIn::class.java) != null) listOf(ClientCapability.IDENTITY_REF) else emptyList()
 
     private companion object {
         const val CANVAS_CAPS_HEADER = "X-Canvas-Caps"

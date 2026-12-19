@@ -185,6 +185,9 @@ export type StoryPlaybackStory = {
   /** Les vues SANS compte (#10483), un agrégat — « et N visiteurs » sous la liste. */
   readonly anonymousViewCount?: number | null;
   readonly currentUserReactions?: readonly string[] | null;
+  /** Le marque-page du lecteur (#22636), lu par le rail — `StoryFeedPost`. */
+  readonly isBookmarkedByMe?: boolean | null;
+  readonly bookmarkCount?: number | null;
   /** La carte des adresses suivies (#9074), lue par `trackingLinksOf` — jamais un champ direct. */
   readonly metadata?: unknown;
   readonly trackingLinks?: unknown;
@@ -441,6 +444,16 @@ export function previousPosition(
   const previousGroup = groups[position.groupIndex - 1];
   if (previousGroup === undefined) return null;
   return { groupIndex: position.groupIndex - 1, storyIndex: previousGroup.stories.length - 1 };
+}
+
+export function positionCrossesAuthor(
+  groups: readonly StoryPlaybackGroup[],
+  position: StoryPlaybackPosition,
+  direction: 'next' | 'previous',
+  now: number,
+): boolean {
+  const target = direction === 'next' ? nextPosition(groups, position, now) : previousPosition(groups, position);
+  return target !== null && target !== 'close' && target.groupIndex !== position.groupIndex;
 }
 
 /**

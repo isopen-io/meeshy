@@ -114,7 +114,7 @@ describe('toucher arme, toucher encore = photo, appui long = vidéo (#8711)', ()
     expect(hint(el)).toBeNull();
   });
 
-  test('l’appui long ouvre et filme tant qu’il dure ; relâcher pose la vidéo', async () => {
+  test('l’appui long ouvre et filme tant qu’il dure ; relâcher clôt le segment, « Poser » pose la vidéo (#10312)', async () => {
     const { engine, journal } = camera();
     const el = mount({ ...harness({}).deps, camera: engine });
     await flush(() => hint(el) !== null);
@@ -122,12 +122,15 @@ describe('toucher arme, toucher encore = photo, appui long = vidéo (#8711)', ()
     await flush(() => journal.includes('record'));
     expect(document.querySelector('[data-story-camera-recording]')).not.toBeNull();
     press(el, 'pointerup');
+    await flush(() => document.querySelector('[data-story-camera-validate]') !== null);
+    expect(document.querySelector('[data-story-camera-segments]')?.textContent).toBe('1');
+    act(() => document.querySelector<HTMLButtonElement>('[data-story-camera-validate]')?.click());
     await flush(() => el.querySelector('[data-story-option="frame"]') !== null);
     expect(journal).toEqual(['record', 'stop']);
     expect(document.querySelector('[data-story-camera]')).toBeNull();
   });
 
-  test('l’appui long glissé jusqu’au cadenas verrouille (#8672) : relâcher ne clôt pas, le stop pose la vidéo', async () => {
+  test('l’appui long glissé jusqu’au cadenas verrouille (#8672) : relâcher ne clôt pas, le stop clôt le segment, « Poser » pose la vidéo', async () => {
     const { engine, journal } = camera();
     const el = mount({ ...harness({}).deps, camera: engine });
     await flush(() => hint(el) !== null);
@@ -141,7 +144,10 @@ describe('toucher arme, toucher encore = photo, appui long = vidéo (#8711)', ()
     await flush(() => document.querySelector('[data-story-camera-shutter]') !== null);
     expect(journal).not.toContain('stop');
     act(() => document.querySelector<HTMLButtonElement>('[data-story-camera-shutter]')?.click());
+    await flush(() => document.querySelector('[data-story-camera-validate]') !== null);
+    act(() => document.querySelector<HTMLButtonElement>('[data-story-camera-validate]')?.click());
     await flush(() => el.querySelector('[data-story-option="frame"]') !== null);
+    expect(el.querySelector('[data-story-option="frame"]')).not.toBeNull();
     expect(journal.filter((entry) => entry === 'record' || entry === 'stop')).toEqual(['record', 'stop']);
   });
 

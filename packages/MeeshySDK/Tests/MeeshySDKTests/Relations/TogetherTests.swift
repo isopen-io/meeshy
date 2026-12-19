@@ -29,7 +29,7 @@ struct TogetherTests {
         TogetherStarted(
             sessionId: Self.sessionId, hostUserId: host, guestUserId: guest,
             conversationId: Self.conversation, attachmentId: Self.attachment, media: .video,
-            playback: playback(rev: rev, at: at)
+            playback: playback(at: at, rev: rev)
         )
     }
 
@@ -163,7 +163,7 @@ struct TogetherTests {
             .started(started(at: 1_000_500), viewerId: Self.me, at: t0)
         #expect(state.invitation == nil)
         #expect(state.session?.partnerId == Self.proche)
-        #expect(state.clockOffsetMs == 1_000_500 - 999_000)
+        #expect(abs((state.clockOffsetMs ?? .nan) - (1_000_500 - 999_000)) < 0.001)
     }
 
     @Test func uneSeanceOuJeNeSuisPas_neSOuvrePas() {
@@ -241,5 +241,15 @@ struct TogetherTests {
         #expect(SocketEvent.togetherStarted.rawValue == "together:started")
         #expect(SocketEvent.togetherSynced.rawValue == "together:synced")
         #expect(SocketEvent.togetherEnded.rawValue == "together:ended")
+    }
+
+    @Test("la galerie n'est demandée que pour ce qui se lit ensemble : `together=true` sur la vidéo et l'audio (#18817)")
+    func directPiecesAsksOnlyWhatPlaysTogether() async {
+        let api = MockAPIClient()
+        _ = await TogetherService(api: api).directPieces(conversationId: Self.conversation)
+        let asked = api.requests.filter { $0.endpoint.contains("/attachments") }
+        #expect(asked.count == 2)
+        #expect(asked.allSatisfy { ($0.queryItems ?? []).contains(URLQueryItem(name: "together", value: "true")) })
+        #expect(Set(asked.compactMap { $0.queryItems?.first { $0.name == "type" }?.value }) == ["video", "audio"])
     }
 }

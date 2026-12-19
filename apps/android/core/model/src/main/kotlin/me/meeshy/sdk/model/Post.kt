@@ -118,7 +118,8 @@ data class ApiRepostOf(
     val content: String? = null,
     val originalLanguage: String? = null,
     val translations: Map<String, ApiPostTranslationEntry>? = null,
-    @Serializable(with = StoryEffectsWireSerializer::class)
+    /** Lu comme celui d'un post servi : un document de plusieurs scènes se garde, la carte d'un contenu les fait glisser (#20233). */
+    @Serializable(with = PostReadStoryEffectsSerializer::class)
     val storyEffects: StoryEffects? = null,
     val audioUrl: String? = null,
     val moodEmoji: String? = null,
@@ -176,6 +177,12 @@ data class ApiPostComment(
     val metadata: TrackingLinksMetadata? = null,
     /** Le résumé de réactions `emoji -> compte` du commentaire ; absent d'une vieille passerelle ou d'une vieille ligne. */
     val reactionSummary: Map<String, Int>? = null,
+    /**
+     * Le sticker du commentaire (#23325, #23512) : la forme de celui d'un message, hissée de `metadata.sticker` sur la liste,
+     * les réponses, la création et l'écho `comment:added`. Tolérant : une forme inattendue ou un sticker vide vaut absent.
+     */
+    @Serializable(with = CommentStickerSerializer::class)
+    val sticker: MessageSticker? = null,
 )
 
 /** `[urlBrute: jeton]` d'un commentaire : la carte hissée d'abord, celle de `metadata` sinon. */
@@ -198,6 +205,8 @@ data class ApiPost(
     val id: String,
     val type: String? = null,
     val visibility: String? = null,
+    /** La communauté où la publication est posée (`Post.communityId`), `null` hors communauté (iOS `APIPost.communityId`). */
+    val communityId: String? = null,
     val content: String? = null,
     val originalLanguage: String? = null,
     val createdAt: String? = null,

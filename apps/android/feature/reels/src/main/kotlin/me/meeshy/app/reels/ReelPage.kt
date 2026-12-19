@@ -148,6 +148,11 @@ internal fun ReelPage(
         Box(
             Modifier
                 .fillMaxSize()
+                .reelPlaybackAction(isPlaying = isPlaying, enabled = hasPlayable && isElected) {
+                    haptics.light()
+                    paused = !paused
+                    playPauseFade.onMediaTap()
+                }
                 .pointerInput(hasPlayable) {
                     detectTapGestures(
                         onLongPress = {
@@ -203,6 +208,7 @@ internal fun ReelPage(
                 if (stage.showsVideoSurface) {
                     ReelVideoPage(
                         posterUrl = reel.posterUrl,
+                        backdrop = reel.videoBackdrop,
                         mediaUrl = playable,
                         isElected = isElected,
                         loadsMedia = loadsMedia,

@@ -15,7 +15,6 @@ extension CallView {
         VStack(spacing: 0) {
             Spacer()
 
-            // Pulsing avatar
             pulsingAvatar
                 .padding(.bottom, MeeshySpacing.xxl)
 
@@ -26,18 +25,16 @@ extension CallView {
                 .shadow(color: .black.opacity(MeeshyOpacity.medium), radius: 4, y: 2)
                 .padding(.bottom, MeeshySpacing.sm)
 
-            // §H2 — Status: "Appel en cours…" until 6s have elapsed, then the
-            // calmer "En attente du correspondant…" so the user knows the ring
-            // is reaching the peer (not a silent failure). The watchdog task
-            // below drives this flag and auto-cancels on state transition.
+            // #24183 — l'état réel : « Appel… », « En attente du correspondant… » si l'autre
+            // appareil tarde à être joint, « Sonnerie… » dès qu'il sonne.
+            let status = CallOutgoingStatus.of(state: callManager.callState, waitedLong: sdpOfferSlow)
             VStack(spacing: MeeshySpacing.xs) {
-                Text(sdpOfferSlow
-                    ? String(localized: "call.outgoing.waiting", defaultValue: "En attente du correspondant…", bundle: .main)
-                    : String(localized: "call.outgoing.ringing", defaultValue: "Appel en cours...", bundle: .main))
+                Text(status.text)
                     .font(.callout.weight(.medium))
                     .foregroundStyle(MeeshyColors.mediaChromeTertiary)
-                if sdpOfferSlow {
-                    Text(String(localized: "call.outgoing.waiting.hint", defaultValue: "Le correspondant n'a pas encore répondu.", bundle: .main))
+                    .contentTransition(.opacity)
+                if let hint = status.hint {
+                    Text(hint)
                         .font(.caption2)
                         .foregroundStyle(Color.white.opacity(0.6))
                         .multilineTextAlignment(.center)
@@ -45,7 +42,7 @@ extension CallView {
                 }
             }
             .padding(.bottom, MeeshySpacing.sm)
-            .animation(.easeInOut(duration: 0.3), value: sdpOfferSlow)
+            .animation(.easeInOut(duration: 0.3), value: status)
 
             // Call type badge
             callTypeBadge
@@ -72,16 +69,15 @@ extension CallView {
             }
             .padding(.bottom, Self.chromeBottomInset)
         }
+        .transition(CallStageMorph.fade(reduce: reduceMotion))
         .task {
             sdpOfferSlow = false
             if await cancellableSleep(for: .seconds(sdpOfferSlowSeconds)), !Task.isCancelled {
                 withAnimation(.easeInOut(duration: 0.3)) { sdpOfferSlow = true }
-                UIAccessibility.post(
-                    notification: .announcement,
-                    argument: String(localized: "call.outgoing.waiting",
-                                    defaultValue: "En attente du correspondant…",
-                                    bundle: .main)
-                )
+                let status = CallOutgoingStatus.of(state: callManager.callState, waitedLong: true)
+                if status == .waiting {
+                    UIAccessibility.post(notification: .announcement, argument: status.text)
+                }
             }
         }
     }
@@ -139,6 +135,7 @@ extension CallView {
             Spacer()
 
             avatarCircle(size: 100)
+                .matchedGeometryEffect(id: CallStageMorph.avatar, in: stageNamespace)
                 .opacity(0.6)
                 .accessibilityHidden(true)
 
@@ -160,25 +157,7 @@ extension CallView {
                     .accessibilityValue(callManager.spokenDuration)
             }
 
-            if callManager.canRetryCall {
-                // Transient failure — offer a one-tap re-dial (parité web/Android).
-                Button {
-                    callManager.outgoingDial.retryCall()
-                } label: {
-                    Label(
-                        String(localized: "call.action.retry", defaultValue: "Réessayer", bundle: .main),
-                        systemImage: "arrow.clockwise"
-                    )
-                    .font(.callout.weight(.semibold))
-                    .foregroundStyle(Color.white)
-                    .padding(.horizontal, MeeshySpacing.xxl)
-                    .padding(.vertical, MeeshySpacing.md)
-                    .frame(minHeight: 44)
-                    .adaptiveGlassProminent(in: Capsule(), tint: MeeshyColors.success)
-                }
-                .padding(.top, MeeshySpacing.sm)
-                .accessibilityLabel(String(localized: "call.action.retry", defaultValue: "Réessayer", bundle: .main))
-            }
+            CallEndedActions(callManager: callManager)
 
             Spacer()
         }
@@ -214,15 +193,18 @@ extension CallView {
             }
 
             callAvatarPair(size: 100)
+                .matchedGeometryEffect(id: CallStageMorph.avatar, in: stageNamespace)
         }
-        // Decorative: the remote user's name is shown as a Text element directly
-        // below this avatar in every layout that uses pulsingAvatar. VoiceOver
-        // would otherwise read the first-initial letter from avatarCircle and then
-        // the full name from the adjacent Text, producing a double-read.
+        // Décoratif : le nom est lu juste dessous, VoiceOver ne le lit pas deux fois.
         .accessibilityHidden(true)
     }
 
     func avatarCircle(size: CGFloat) -> some View {
+        avatarFace(size: size, accentHex: CallPeerSpeech.colorHex(forPeer: callManager.remoteUserId))
+    }
+
+    /// Le visage seul, sans halo : l'appelant pose le sien.
+    func avatarFace(size: CGFloat, accentHex: String) -> some View {
         // Un seul visage : la photo, sinon les initiales d'un avatar sans photo
         // (jamais les initiales sous la photo).
         CachedAvatarImage(
@@ -230,10 +212,9 @@ extension CallView {
             thumbHash: remoteProfile?.avatarThumbHash,
             name: callManager.remoteUsername ?? "?",
             size: size,
-            accentColor: MeeshyColors.brandPrimaryHex
+            accentColor: accentHex
         )
-        .avatarRingWithin(ProfileDecorResolver.ring(remoteProfile?.profileDecor?.avatarRing), footprint: size)
-        .shadow(color: MeeshyColors.indigo500.opacity(MeeshyOpacity.medium), radius: 12, y: 4)
+        .avatarRing(ProfileDecorResolver.ring(remoteProfile?.profileDecor?.avatarRing), avatarSize: size)
     }
 
     /// Duo d'avatars de l'appel : le correspondant en grand, l'utilisateur
@@ -241,11 +222,19 @@ extension CallView {
     /// identifiables d'un coup d'œil, quel que soit le sens de l'appel.
     func callAvatarPair(size: CGFloat) -> some View {
         let badgeSize = max(44, size * 0.4)
-        return avatarCircle(size: size)
+        return CallPeerSpeechRing(callManager: callManager, mesh: mesh) { _ in avatarCircle(size: size) }
             .overlay(alignment: .bottomTrailing) {
                 localAvatarBadge(size: badgeSize)
                     .offset(x: badgeSize * 0.22, y: badgeSize * 0.12)
             }
+    }
+
+    /// P9b.15 — le duo d'avatars de l'appel audio, UNE vue de 120 à 56 pt : le visage, dessiné à sa
+    /// taille de repos, se réduit par une échelle ; l'anneau suit sa place (P9b.13), la pastille garde sa loi.
+    func audioAvatarPair(isCompact: Bool) -> some View {
+        let size = CallAudioStageLayout.avatarSize(isCompact: isCompact), badgeSize = max(44, size * 0.4)
+        return CallPeerSpeechRing(callManager: callManager, mesh: mesh) { _ in avatarCircle(size: CallAudioStageLayout.fullAvatarSize).scaleEffect(CallAudioStageLayout.faceScale(isCompact: isCompact)).frame(width: size, height: size) }
+            .overlay(alignment: .bottomTrailing) { localAvatarBadge(size: badgeSize).offset(x: badgeSize * 0.22, y: badgeSize * 0.12) }
     }
 
     private func localAvatarBadge(size: CGFloat) -> some View {
@@ -272,8 +261,16 @@ extension CallView {
                 : String(localized: "call.type.audio", defaultValue: "Appel audio", bundle: .main)
         )
     }
+}
 
-    func statusPill(icon: String, text: String, color: Color) -> some View {
+/// Une pastille d'état de l'appel audio (reconnexion, micro coupé, haut-parleur…) : une vue
+/// feuille, sortie de `CallView` pour qu'elle ne porte que des primitives.
+struct CallStatusPill: View {
+    let icon: String
+    let text: String
+    let color: Color
+
+    var body: some View {
         HStack(spacing: MeeshySpacing.xs) {
             Image(systemName: icon)
                 .font(.caption2.weight(.semibold))

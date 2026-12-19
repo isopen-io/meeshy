@@ -1,3 +1,4 @@
+import type { GameAttention } from '@meeshy/shared/utils/game/attention';
 import type { GlyphName } from '@/components/glyphs';
 import type { FloatingGlyphName } from '@/components/glyphs-floating';
 import type { InterfaceCatalogKey } from '@/lib/i18n-catalog';
@@ -58,12 +59,18 @@ export type FloatingDestination = {
   /**
    * Le compteur VIVANT que le barreau porte en pastille — miroir de
    * `RootMenuLadderEntry.badge` (`RootMenuLadderEntry.swift:78-84`), et comme
-   * lui DEUX : `unreadNotifications` sur « Notifications » (#6219), et
-   * `pendingFriendRequests` sur « Découvrir » (#6321), arrivé avec sa source —
-   * le panier des demandes reçues de `friend-requests.ts` (#6363). La table
-   * reste pure : c'est l'échelle qui résout la valeur au rendu.
+   * `unreadNotifications` sur « Notifications » (#6219). Le compte des demandes
+   * d'amitié reçues a quitté l'échelle avec le barreau « Découvrir » (#21315) :
+   * il est porté par la porte « Amis » des en-têtes (`friends-door.tsx`). La
+   * table reste pure : c'est l'échelle qui résout la valeur au rendu.
    */
-  readonly badge?: 'unreadNotifications' | 'pendingFriendRequests';
+  readonly badge?: 'unreadNotifications';
+  /**
+   * Le SIGNAL sans chiffre que le barreau porte en point — miroir de `RootMenuLadderEntry.signalsGameAttention`
+   * (iOS) et `RootMenuLadderEntry.signalsGameAttention` (Android) : seul « Ma Légende » le porte, quand l'Offrande
+   * est prête ou la Flamme en danger (#18165). La table reste pure : l'échelle lit le signal au rendu.
+   */
+  readonly signal?: 'gameAttention';
 };
 
 /**
@@ -99,15 +106,6 @@ export const CALLS_DESTINATION: FloatingDestination = {
   glyph: { set: 'socle', name: 'phone' },
 };
 
-export const DISCOVER_DESTINATION: FloatingDestination = {
-  key: 'discover',
-  route: 'discover',
-  labelKey: 'root.menu.discover',
-  tint: 'var(--ios-purple-600)',
-  glyph: { set: 'flottant', name: 'binoculars' },
-  badge: 'pendingFriendRequests',
-};
-
 export const COMMUNITIES_DESTINATION: FloatingDestination = {
   key: 'communities',
   route: 'communities',
@@ -126,12 +124,33 @@ export const SETTINGS_DESTINATION: FloatingDestination = {
   glyph: { set: 'flottant', name: 'gear' },
 };
 
-/** Les SIX barreaux, dans l'ordre d'iOS. */
+/**
+ * **LE JEU** (#17769) — en tête de l'échelle, au plus près du bouton : le jeu
+ * s'ouvre en deux touchers depuis tout écran racine. Nommé « Ma Légende », l'objectif
+ * visé et pas l'outil (décision porteur du 2026-11-12), sous le trophée de la rangée des Réglages ; teinte orange de la Flamme,
+ * distincte de l'ambre de « Mes liens » au coin de l'œil. Retiré quand le
+ * joueur a masqué le jeu (`menuLadderFor`).
+ */
+export const GAME_DESTINATION: FloatingDestination = {
+  key: 'game',
+  route: 'progression',
+  labelKey: 'root.menu.game',
+  // harmony-exempt: miroir de RootMenuLadderEntry.swift (.game), à remonter dans le SDK (#8879)
+  tint: '#F97316',
+  glyph: { set: 'socle', name: 'trophy' },
+  signal: 'gameAttention',
+};
+
+/**
+ * Les SIX barreaux, dans l'ordre d'iOS. « Découvrir » en est sorti (#21315) :
+ * la vue Amis s'ouvre depuis la porte « Amis » des en-têtes, et son adresse
+ * `/discover` reste servie.
+ */
 export const MENU_LADDER: readonly FloatingDestination[] = [
+  GAME_DESTINATION,
   LINKS_DESTINATION,
   NOTIFICATIONS_DESTINATION,
   CALLS_DESTINATION,
-  DISCOVER_DESTINATION,
   COMMUNITIES_DESTINATION,
   SETTINGS_DESTINATION,
 ];
@@ -168,12 +187,18 @@ export const ADMIN_DESTINATION: FloatingDestination = {
 export function menuLadderFor({
   canAccessAdmin,
   calls = true,
+  gameHidden = false,
 }: {
   readonly canAccessAdmin: boolean;
   /** Faux dans la coque Android tant que ses appels sont coupés (`calls-availability.ts`). */
   readonly calls?: boolean;
+  /** « Jeu masqué » (`useGamePrefs().hidden`) : le barreau du jeu n'est pas monté. */
+  readonly gameHidden?: boolean;
 }): readonly FloatingDestination[] {
-  const ladder = calls ? MENU_LADDER : MENU_LADDER.filter((entry) => entry !== CALLS_DESTINATION);
+  const ladder =
+    calls && !gameHidden
+      ? MENU_LADDER
+      : MENU_LADDER.filter((entry) => (calls || entry !== CALLS_DESTINATION) && (!gameHidden || entry !== GAME_DESTINATION));
   return canAccessAdmin ? [...ladder, ADMIN_DESTINATION] : ladder;
 }
 
@@ -227,4 +252,36 @@ export const PROFILE_DESTINATION: FloatingDestination = {
  */
 export function allFloatingDestinations(): readonly FloatingDestination[] {
   return [FEED_DESTINATION, CONVERSATIONS_DESTINATION, ...MENU_LADDER, ADMIN_DESTINATION, PROFILE_DESTINATION];
+}
+
+/**
+ * **LE NOM DU BARREAU QUI SIGNALE** (#18165) — « Ma Légende, Offrande prête », « Ma Légende, Flamme en danger », ou les
+ * deux. Une phrase entière par cas, jamais une concaténation : l'arabe et l'allemand ne joignent pas comme le français.
+ * `null` : rien à signaler, le barreau garde son nom.
+ */
+export function gameRungLabelKey(attention: GameAttention): GameRungLabelKey | null {
+  if (attention.chestReady && attention.flameAtRisk) return 'a11y.floating.rung.game.both';
+  if (attention.chestReady) return 'a11y.floating.rung.game.chest-ready';
+  if (attention.flameAtRisk) return 'a11y.floating.rung.game.flame-at-risk';
+  return null;
+}
+
+export type GameRungLabelKey =
+  | 'a11y.floating.rung.game.both'
+  | 'a11y.floating.rung.game.chest-ready'
+  | 'a11y.floating.rung.game.flame-at-risk';
+
+/**
+ * **LA CASCADE DE L'ÉCHELLE** (#18460) — `menuAnimation` d'iOS
+ * (`RootView.swift:1756-1767`) : 0,32 s par barreau, 0,04 s de retard par rang.
+ * Posées en variables CSS sur l'échelle (`floating-menus.css`), elles règlent
+ * l'entrée et la sortie, qui la rejoue à l'envers, cascade inversée.
+ */
+export const FLOATING_RUNG_EXIT_MS = 160;
+
+export const FLOATING_RUNG_STAGGER_MS = 40;
+
+/** Le temps que l'échelle reste montée après sa fermeture : le dernier barreau, retard compris. */
+export function floatingLadderExitMs(rungs: number): number {
+  return rungs <= 0 ? 0 : FLOATING_RUNG_EXIT_MS + (rungs - 1) * FLOATING_RUNG_STAGGER_MS;
 }

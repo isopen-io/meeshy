@@ -56,6 +56,22 @@ final class AnimatedImageResolutionTests: XCTestCase {
         func note() { lock.lock(); count += 1; lock.unlock() }
     }
 
+    // MARK: - #4984 — la pièce qu'on vient d'envoyer
+
+    /// Avant l'accusé, la bulle porte une URL `file://`. Le cache ne télécharge
+    /// que de l'http(s) : sans lecture locale, un GIF juste envoyé restait figé
+    /// dans la bulle de son propre auteur.
+    func test_leChargeurDisque_litUnFichierLocal() async throws {
+        let gif = try makeAnimatedGIF()
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("sent-\(UUID().uuidString).gif")
+        try gif.write(to: url)
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        let read = await DiskCacheImageLoader().data(for: url.absoluteString)
+
+        XCTAssertEqual(read, gif)
+    }
+
     // MARK: - Quand on ne tente RIEN
 
     /// Une surface qui déclare ne pas animer (une capture, un aperçu figé) ne
@@ -181,13 +197,20 @@ final class AnimatedImageResolutionTests: XCTestCase {
     /// **La vignette d'un sticker cinématique JOUE dans la feuille** (#9210) :
     /// elle s'affichait par `CachedAsyncImage`, qui ne rend que la première
     /// image. Le film passe par `AnimatedCachedImage`, budgété à la case, et
-    /// la vignette fixe reste son repli.
+    /// la vignette fixe reste son repli. La vignette a son type
+    /// (`StickerPackCellArtwork`, #22862) : la garde la suit, et tient les deux
+    /// bouts — la vignette décode à SON côté, et la feuille lui remet celui de
+    /// la case.
     func test_laFeuille_joueLaVignetteDUnStickerCinematique() throws {
-        let code = try ComposerSourceGuard.source("StickerPickerView+Packs.swift")
+        let artwork = try ComposerSourceGuard.source("StickerPackCellArtwork.swift")
             .components(separatedBy: .whitespacesAndNewlines).joined()
-        XCTAssertTrue(code.contains("ifitem.isAnimated{AnimatedCachedImage("),
+        XCTAssertTrue(artwork.contains("ifitem.isAnimated{AnimatedCachedImage("),
                       "un sticker cinématique doit monter le lecteur animé dans sa case")
-        XCTAssertTrue(code.contains("pointSize:Self.meeCellSide"),
+        XCTAssertTrue(artwork.contains("pointSize:side"),
                       "le décodage se borne à la case : jamais N bitmaps pleine résolution")
+        let sheet = try ComposerSourceGuard.source("StickerPickerView+FlatCells.swift")
+            .components(separatedBy: .whitespacesAndNewlines).joined()
+        XCTAssertTrue(sheet.contains("side:grid.cellSide"),
+                      "la feuille remet à la vignette le côté de SA case : c'est lui qui borne le décodage")
     }
 }

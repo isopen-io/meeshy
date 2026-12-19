@@ -2,11 +2,11 @@ import { beforeAll, describe, expect, test } from 'bun:test';
 
 import type { GameBlockFacts } from '@meeshy/shared/utils/game/game-block';
 
-import { ALL_LEVEL_STEPS, gameBlockFixture, gameBlockWithExtrasFixture, gameExtrasFactsFixture } from '@/lib/api/game-fixture';
+import { ALL_LEVEL_STEPS, gameBlockFixture, gameBlockWithExtrasFixture, gameExtrasFactsFixture, gameFactsFixture } from '@/lib/api/game-fixture';
 import { loadGameCatalog } from '@/lib/i18n-game-catalog';
 import { SUPPORTED_INTERFACE_LANGUAGES } from '@/lib/inline-interface-language-bootstrap.js';
 
-import { bannerShortCount, isLargeText, playerBannerLabel, playerBannerModel, playerBannerPieceLabels } from './player-banner';
+import { bannerShortCount, isLargeText, offeringRewardLabel, playerBannerLabel, playerBannerModel, playerBannerPieceLabels, type PlayerBannerModel } from './player-banner';
 
 /**
  * LA BANNIÈRE DU JOUEUR (#9494) — SEULEMENT CE QUI EXISTE. Le modèle ne pose
@@ -30,8 +30,11 @@ const NEWCOMER: Partial<GameBlockFacts> = {
   debitablePoints: 1000,
 };
 
+/** Le nouveau joueur sans aucun acte servi (serveur antérieur à #17370) : le premier Rêve a ses propres témoins. */
+const NEWCOMER_NO_DREAM: Partial<GameBlockFacts> = { ...NEWCOMER, missions: [] };
+
 /** Tout à zéro : niveau 1, aucun point, aucune Meesh, aucune Gloire, aucune Flamme. */
-const ZERO: Partial<GameBlockFacts> = { ...NEWCOMER, score: 0, debitablePoints: 0 };
+const ZERO: Partial<GameBlockFacts> = { ...NEWCOMER_NO_DREAM, score: 0, debitablePoints: 0 };
 
 const shown = (facts: Partial<GameBlockFacts>) => {
   const model = playerBannerModel(gameBlockFixture(facts));
@@ -77,6 +80,13 @@ describe('seulement ce qui a du sens (#9536)', () => {
     expect(shown({ ...NEWCOMER, balance: 1 }).meeshes).toBe(1);
   });
 
+  test('le contenant de l’Héritage paraît avec la première Meesh gardée, nommé par son palier (#17437)', () => {
+    expect(shown(NEWCOMER).treasury).toBeNull();
+    expect(shown({ ...NEWCOMER, balance: 1 }).treasury).toBe('bourse');
+    expect(shown({ ...NEWCOMER, balance: 120 }).treasury).toBe('coffre');
+    expect(playerBannerPieceLabels(shown({ ...NEWCOMER, balance: 120 }), 'fr').treasury).toBe('Héritage : Coffre');
+  });
+
   test('pas de Gloire : pas de blason ; il paraît dès la première Gloire', () => {
     expect(shown(NEWCOMER).rank).toBeNull();
     const model = shown({ ...NEWCOMER, glory: 1 });
@@ -120,8 +130,8 @@ describe('seulement ce qui a du sens (#9536)', () => {
 
 describe('ce que lit le lecteur d’écran — une phrase complète', () => {
   test('fr : le nouveau joueur, son niveau, son palier et sa marche vers le suivant', () => {
-    const model = shown(NEWCOMER);
-    expect(playerBannerLabel(model, 'fr')).toMatch(/^Niveau \d+, Étincelle, \d+ % vers le \d+$/);
+    const model = shown(NEWCOMER_NO_DREAM);
+    expect(playerBannerLabel(model, 'fr')).toMatch(/^Ta lumière au niveau \d+, Étincelle, \d+ % vers le \d+$/);
   });
 
   test('fr : au niveau 1, le total de points est dit — il n’y a pas de niveau à lire', () => {
@@ -129,9 +139,9 @@ describe('ce que lit le lecteur d’écran — une phrase complète', () => {
     expect(playerBannerLabel(model, 'fr')).toMatch(/^12 étincelles$/);
   });
 
-  test('fr : tout ce qui existe, dans l’ordre de la rangée compacte — l’anneau, le milieu, le rang au bout (#11125)', () => {
+  test('fr : tout ce qui existe, dans l’ordre de la rangée compacte — le rang en tête, puis l’anneau et le milieu (#19705, #17394)', () => {
     const model = shownExtras({ balance: 12, streak: 23, glory: 620 });
-    expect(playerBannerLabel(model, 'fr')).toMatch(/^Niveau \d+, \p{L}+, \d+ % vers le \d+, Flamme 23 jours, 12 Meeshes, Rêve : \d+ sur \d+, joute de Jade · \d+(re|e), Murmure IV, gloire 620, [\d\s\u202f]+ de gloire jusqu’à Murmure III$/u);
+    expect(playerBannerLabel(model, 'fr')).toMatch(/^Murmure IV, gloire 620, [\d\s\u202f]+ de gloire jusqu’à Murmure III, Ta lumière au niveau \d+, \p{L}+, \d+ % vers le \d+, Flamme 23 jours, 12 Meeshes, Rêve : \d+ sur \d+, Héritage : Escarcelle, joute de Jade · \d+(re|e)$/u);
   });
 
   test('fr : trophées et saison ne sont dits que dans la disposition grand texte, où ils restent (#11125)', () => {
@@ -151,7 +161,7 @@ describe('ce que lit le lecteur d’écran — une phrase complète', () => {
 
   test('en : l’ordinal anglais de la place', () => {
     const model = shownExtras({ balance: 12, streak: 23 });
-    expect(playerBannerLabel(model, 'en')).toMatch(/^Level \d+, .*, Flame 23 days, .*, Dream: \d+ of \d+, Jade joust · \d+(st|nd|rd|th), .*$/);
+    expect(playerBannerLabel(model, 'en')).toMatch(/^\p{L}+ [IV]+, glory \d+, .*, Your light at level \d+, .*, Flame 23 days, .*, Dream: \d+ of \d+, Legacy: Pouch, Jade joust · \d+(st|nd|rd|th)$/u);
   });
 
   test('aucune langue ne laisse une clé nue, un paramètre en clair ou un « undefined »', () => {
@@ -214,7 +224,7 @@ describe('les étincelles du bandeau sont la poche', () => {
 
 describe('trophées, mission du jour et saison', () => {
   test('rien à zéro : aucune de ces trois pièces', () => {
-    const model = shown(NEWCOMER);
+    const model = shown(NEWCOMER_NO_DREAM);
     expect(model.trophies).toBeNull();
     expect(model.missions).toBeNull();
     expect(model.season).toBeNull();
@@ -233,10 +243,17 @@ describe('trophées, mission du jour et saison', () => {
     expect(model?.missions).toEqual({ done: game.missions.items.filter((m) => m.completedAt !== null).length, total: game.missions.items.length });
   });
 
-  test('missions verrouillées : pas de pièce', () => {
+  test('missions verrouillées sans acte servi (serveur antérieur) : pas de pièce', () => {
     const game = gameBlockFixture({ ...ZERO, score: 12, debitablePoints: 12 });
     expect(game.missions.unlocked).toBe(false);
     expect(playerBannerModel(game)?.missions ?? null).toBeNull();
+  });
+
+  test('le premier Rêve, sous le niveau 5 : sa pièce dit son acte unique (#17370)', () => {
+    const [easy] = gameFactsFixture().missions;
+    const game = gameBlockFixture({ ...ZERO, missions: [{ ...easy!, progress: 0, completedAt: null }] });
+    expect(game.missions.unlocked).toBe(false);
+    expect(playerBannerModel(game)?.missions).toEqual({ done: 0, total: 1 });
   });
 
   test('une saison ouverte : les étoiles gagnées', () => {
@@ -266,9 +283,9 @@ describe('un nom accessible par pièce', () => {
     expect(bare.trophies).toBeNull();
   });
 
-  test('les noms disent la pièce : le niveau et son palier, les étincelles et la marche vers le suivant', () => {
+  test('les noms disent la pièce : ta lumière, son niveau et son palier (#17394, #19892), les étincelles et la marche vers le suivant', () => {
     const labels = playerBannerPieceLabels(playerBannerModel(gameBlockFixture(NEWCOMER))!, 'fr');
-    expect(labels.level).toMatch(/^Niveau \d+, /);
+    expect(labels.level).toMatch(/^Ta lumière au niveau \d+, /);
     expect(labels.sparks).toContain('Étincelles');
     expect(labels.sparks).toMatch(/vers le/);
   });
@@ -338,5 +355,47 @@ describe('bannerShortCount', () => {
 
   test('l’arabe garde les chiffres latins du jeu', () => {
     expect(bannerShortCount(12_345, 'ar')).toMatch(/12[.,٫]3/);
+  });
+});
+
+describe('le bandeau porte l’Offrande prête et la Flamme à risque (#17796)', () => {
+  test('le signal est lu du bloc servi, sans rien recalculer', () => {
+    const base = gameBlockFixture();
+    const served = { ...base, missions: { ...base.missions, unlocked: true }, chest: { ...base.chest, status: 'ready' as const }, flame: { ...base.flame, status: 'at-risk' as const, days: 4 } };
+    expect(playerBannerModel(served)?.attention).toEqual({ chestReady: true, flameAtRisk: true });
+  });
+
+  test('une Offrande voilée et une Flamme allumée ne signalent rien', () => {
+    const base = gameBlockFixture();
+    const quiet = { ...base, chest: { ...base.chest, status: 'locked' as const }, flame: { ...base.flame, status: 'lit' as const } };
+    expect(playerBannerModel(quiet)?.attention).toEqual({ chestReady: false, flameAtRisk: false });
+  });
+});
+
+describe('l’Offrande prête se dit sur le bandeau (#18199)', () => {
+  const READY: PlayerBannerModel = { ...shown(NEWCOMER), missions: { done: 3, total: 3 }, attention: { chestReady: true, flameAtRisk: false } };
+
+  test('la phrase lue la dit après le Rêve, et la pièce porte son propre nom', () => {
+    expect(playerBannerLabel(READY, 'fr')).toContain('Rêve : 3 sur 3, Offrande prête');
+    expect(playerBannerPieceLabels(READY, 'fr').offering).toBe('Offrande prête : l’ouvrir');
+  });
+
+  test('sans Offrande prête : ni phrase, ni pièce', () => {
+    const quiet: PlayerBannerModel = { ...READY, attention: { chestReady: false, flameAtRisk: false } };
+    expect(playerBannerLabel(quiet, 'fr')).not.toContain('Offrande');
+    expect(playerBannerPieceLabels(quiet, 'fr').offering).toBeNull();
+  });
+
+  test('le gain d’une Offrande ouverte se dit en étincelles, au singulier comme au pluriel', () => {
+    expect(offeringRewardLabel(1, 'fr')).toBe('Offrande ouverte :\u00a0+1 étincelle');
+    expect(offeringRewardLabel(40, 'fr')).toBe('Offrande ouverte :\u00a0+40 étincelles');
+  });
+
+  test('les sept langues disent l’Offrande, prête et ouverte', () => {
+    for (const language of SUPPORTED_INTERFACE_LANGUAGES) {
+      expect(playerBannerPieceLabels(READY, language).offering).not.toMatch(/game\.banner/);
+      expect(offeringRewardLabel(40, language)).not.toMatch(/game\.banner/);
+      expect(offeringRewardLabel(40, language)).toContain('40');
+    }
   });
 });

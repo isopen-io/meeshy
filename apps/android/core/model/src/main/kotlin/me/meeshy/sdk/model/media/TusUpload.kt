@@ -57,6 +57,7 @@ public object TusUploadMetadata {
         thumbHash: String? = null,
         transcription: TusTranscription? = null,
         capturedInApp: Boolean = false,
+        provenance: UploadProvenance = UploadProvenance.NONE,
     ): String =
         listOfNotNull(
             "filename ${encode(fileName)}",
@@ -66,7 +67,10 @@ public object TusUploadMetadata {
             // Déjà en base64 : le budget encode lui-même, on ne ré-encode pas.
             transcription?.let(TusMetadataBudget::transcriptionValue)?.let { "transcription $it" },
             // Le serveur lit 'true' strictement ; l'absence vaut « pas une capture ».
-            if (capturedInApp) "capturedinapp ${encode("true")}" else null,
+            if (capturedInApp || provenance.capturedInApp) "capturedinapp ${encode("true")}" else null,
+            provenance.declaredOrigin?.let { "origin ${encode(it)}" },
+            provenance.audioKind?.let { "audiokind ${encode(it.wire)}" },
+            provenance.declaredVoicemailCallId?.let { "voicemailcallid ${encode(it)}" },
         ).joinToString(",")
 
     private fun encode(value: String): String = Base64.getEncoder().encodeToString(value.toByteArray())

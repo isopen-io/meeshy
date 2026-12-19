@@ -349,4 +349,24 @@ describe('getUnreadCountsForParticipants — le badge POUSSÉ à chaque message'
 
     expect(counts.get(PARTICIPANT)).toBe(3);
   });
+
+  // #20873 — la MOITIÉ que le témoin ci-dessus ne pouvait pas voir.
+  //
+  // Il porte sur la PROJECTION, qui jette le verdict : il atteste le repli
+  // d'AFFICHAGE (que `unreadVerdict.ts` promet de ne pas changer, et que les
+  // lectures REST consomment sans pouvoir se taire) et reste donc VRAI. Mais
+  // tant qu'il était seul, « sert le compte non filtré » était aussi la preuve
+  // que le compteur se taisait... ce qu'il ne faisait pas : il CERTIFIAIT ce
+  // compte sur-compté. Les deux assertions sont disjointes, et aucune ne
+  // subsume l'autre.
+  it('et DIT qu\'il ne l\'a pas prouvé — le repli d\'affichage ne se fait pas passer pour une mesure', async () => {
+    const prisma = makePrisma({ cursors: [], messages: rows });
+    prisma.userMessageDeletion.findMany.mockRejectedValue(new Error('mongo down') as never);
+
+    const measured = await serviceOn(prisma).measureUnreadCountsForParticipants(participants, CONV);
+
+    expect(measured.counts.get(PARTICIPANT)).toBe(3);
+    expect(measured.complete).toBe(false);
+    expect(measured.unproven.has(PARTICIPANT)).toBe(true);
+  });
 });

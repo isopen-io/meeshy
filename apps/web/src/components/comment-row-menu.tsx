@@ -5,6 +5,7 @@ import type { ReportReason } from '@/lib/api/reports';
 import { translate, type InterfaceCatalogKey } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import type { CommentMenuEntry } from '@/lib/view/comment-menu';
+import { LAYER_MOTION_MS, layerMotion } from '@/lib/view/layer-presence';
 import { placePopover, placePopoverVertical } from '@/lib/view/popover';
 import { useRovingMenu } from '@/lib/view/roving-menu';
 
@@ -84,8 +85,9 @@ export function CommentRowMenu({
   const [reporting, setReporting] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [box, setBox] = useState<{ top: number; right: number; width: number }>({ top: 0, right: 0, width: MENU_WIDTH });
-  const { open, setOpen, closeAndFocusButton, activeIndex, buttonRef, menuRef, itemRefs, onMenuKeyDown } = useRovingMenu({
+  const { open, mounted, leaving, setOpen, closeAndFocusButton, activeIndex, buttonRef, menuRef, itemRefs, onMenuKeyDown } = useRovingMenu({
     itemCount: entries.length,
+    exitMs: LAYER_MOTION_MS,
     onScroll: () => setOpen(false),
     onResize: () => setOpen(false),
   });
@@ -153,7 +155,7 @@ export function CommentRowMenu({
         <GlyphSvg glyph={THREAD_MENU_GLYPHS.dotsThree} size={18} />
       </button>
 
-      {open && typeof document !== 'undefined'
+      {mounted && typeof document !== 'undefined'
         ? createPortal(
             <div
               ref={menuRef}
@@ -162,7 +164,7 @@ export function CommentRowMenu({
               data-comment-menu=""
               onKeyDown={onMenuKeyDown}
               className="fixed overflow-hidden rounded-card py-1 shadow-cast"
-              style={{
+              {...layerMotion(leaving, {
                 top: box.top,
                 right: box.right,
                 width: box.width,
@@ -170,7 +172,7 @@ export function CommentRowMenu({
                 backgroundColor: 'var(--color-ios-card)',
                 border: '1px solid var(--color-edge)',
                 colorScheme: 'light dark',
-              }}
+              })}
             >
               {entries.map((entry, index) => {
                 const destructive = DESTRUCTIVE.has(entry);

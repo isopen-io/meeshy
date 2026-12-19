@@ -145,6 +145,7 @@ export function landingDocument(input: LandingDocumentInput): string {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
 ${landingHead(language, origin)}
 <meta name="theme-color" content="${escapeHtml(input.themeColors.dark)}" media="(prefers-color-scheme: dark)">
 <meta name="theme-color" content="${escapeHtml(input.themeColors.light)}" media="(prefers-color-scheme: light)">

@@ -201,8 +201,10 @@ def _setup_module_mocks():
             mock_torch.Tensor = MagicMock()
             sys.modules['torch'] = mock_torch
 
-    # Mock aiohttp module
-    if 'aiohttp' not in sys.modules:
+    # Mock aiohttp module - only if not installed
+    try:
+        import aiohttp  # noqa: F401
+    except ImportError:
         mock_aiohttp = MagicMock()
         mock_aiohttp.ClientSession = MagicMock()
         mock_aiohttp.ClientTimeout = MagicMock()
@@ -276,6 +278,12 @@ class MockTTSResult:
 # ═══════════════════════════════════════════════════════════════
 # PYTEST FIXTURES
 # ═══════════════════════════════════════════════════════════════
+
+@pytest.fixture(autouse=True)
+def _translator_service_token(monkeypatch):
+    from service_token import SERVICE_TOKEN
+    monkeypatch.setenv("TRANSLATOR_SERVICE_TOKEN", SERVICE_TOKEN)
+
 
 @pytest.fixture(scope="session")
 def event_loop():

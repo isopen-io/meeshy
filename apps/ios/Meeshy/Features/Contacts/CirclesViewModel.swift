@@ -36,7 +36,8 @@ final class CirclesViewModel: ObservableObject {
 
     @Published private(set) var links: [RelationLink] = []
     @Published private(set) var people: [String: CirclePerson] = [:]
-    @Published private(set) var config: RelationsConfig?
+    /// Les noms des niveaux : la table servie, gardée en cache, avec repli sur le catalogue local (#18685).
+    @Published private(set) var levelTitles: CircleLevelTitles
     @Published private(set) var loadState: LoadState = .idle
     @Published private(set) var incomingRaises: [FriendRequest] = []
     @Published private(set) var outgoingRaises: [FriendRequest] = []
@@ -50,10 +51,13 @@ final class CirclesViewModel: ObservableObject {
     private let offlineQueue: OfflineQueueing
     private let networkMonitor: any NetworkMonitorProviding
     private let languageCode: String
+    private let configCache: RelationsConfigCaching
     private let now: () -> Date
     private let linksStore: @concurrent @Sendable () async -> GRDBCacheStore<String, RelationLink>
     private var revalidationTask: Task<Void, Never>?
     private var levelSubscription: AnyCancellable?
+    /// « Mes proches » (#19524) : ce que l'écran vient de servir part au widget et au raccourci Talkie.
+    private let publishClosePeople: @MainActor ([RelationLink], [String: CirclePerson]) -> Void
 
     /// Les singletons de production sont injectés par `init()` (`CirclesLive.swift`) : un ViewModel ne nomme pas
     /// `.shared`, et chaque dépendance se remplace par un double de test.
@@ -64,16 +68,21 @@ final class CirclesViewModel: ObservableObject {
         offlineQueue: OfflineQueueing,
         networkMonitor: any NetworkMonitorProviding,
         languageCode: String = CirclesViewModel.interfaceLanguageCode,
+        configCache: RelationsConfigCaching = RelationsConfigMemoryCache(),
         now: @escaping () -> Date = { Date() },
         linksStore: @escaping @concurrent @Sendable () async -> GRDBCacheStore<String, RelationLink> = CirclesLinkStore.live,
-        levelEvents: AnyPublisher<RelationLevelRaisedEvent, Never> = RelationEvents.levelRaised
+        levelEvents: AnyPublisher<RelationLevelRaisedEvent, Never> = RelationEvents.levelRaised,
+        publishClosePeople: @escaping @MainActor ([RelationLink], [String: CirclePerson]) -> Void = { _, _ in }
     ) {
+        self.publishClosePeople = publishClosePeople
         self.relations = relations
         self.friendService = friendService
         self.peopleResolver = people
         self.offlineQueue = offlineQueue
         self.networkMonitor = networkMonitor
         self.languageCode = languageCode
+        self.configCache = configCache
+        self.levelTitles = CircleLevelTitles(config: configCache.cached(), language: languageCode)
         self.now = now
         self.linksStore = linksStore
         levelSubscription = levelEvents
@@ -131,11 +140,46 @@ final class CirclesViewModel: ObservableObject {
     }
 
     func title(of level: RelationLevel) -> String {
-        config?.label(for: level, language: languageCode) ?? CircleLevelNames.title(of: level)
+        levelTitles.title(of: level)
     }
 
     func icon(of level: RelationLevel) -> String {
-        config?.icon(for: level) ?? CircleLevelNames.icon(of: level)
+        levelTitles.icon(of: level)
+    }
+
+    // MARK: - Le rail de sections
+
+    /// Les sections non vides, dans l'ordre de la liste : « Demandes de montée », puis un niveau par section.
+    var railSections: [CirclesSection] {
+        Self.railSections(hasRaises: !incomingRaises.isEmpty || !outgoingRaises.isEmpty, levels: sections.map(\.level))
+    }
+
+    /// Le compte du titre de section, et donc de sa puce.
+    func railCount(of section: CirclesSection) -> Int {
+        switch section {
+        case .raises:
+            return incomingRaises.count + outgoingRaises.count
+        case .level(let level):
+            return sections.first { $0.level == level }?.rows.count ?? 0
+        }
+    }
+
+    func railTitle(of section: CirclesSection) -> String {
+        switch section {
+        case .raises: return CirclesSection.raisesTitle
+        case .level(let level): return title(of: level)
+        }
+    }
+
+    nonisolated static func railSections(hasRaises: Bool, levels: [RelationLevel]) -> [CirclesSection] {
+        (hasRaises ? [CirclesSection.raises] : []) + levels.map { CirclesSection.level($0) }
+    }
+
+    /// La section où « Mes cercles » se pose quand on l'ouvre sur un niveau (#18685) : seulement si ce niveau se liste
+    /// et a quelqu'un ; sinon l'écran s'ouvre en haut.
+    func focusTarget(for level: RelationLevel?) -> RelationLevel? {
+        guard let level else { return nil }
+        return sections.contains { $0.level == level } ? level : nil
     }
 
     /// Le cran que j'ai demandé à cette personne et qui attend sa réponse : l'optimiste d'abord, puis la demande servie.
@@ -169,6 +213,7 @@ final class CirclesViewModel: ObservableObject {
         await resolveMissingPeople()
         await revalidationTask?.value
         await resolveMissingPeople()
+        publishClosePeople(links, people)
         await loadRequests()
         await loadConfig()
     }
@@ -191,7 +236,10 @@ final class CirclesViewModel: ObservableObject {
     }
 
     private func loadConfig() async {
-        if let served = try? await relations.config() { config = served }
+        guard let served = try? await relations.config() else { return }
+        configCache.save(served)
+        let next = CircleLevelTitles(config: served, language: languageCode)
+        if next != levelTitles { levelTitles = next }
     }
 
     // MARK: - Demander un cran (optimiste)
@@ -280,7 +328,6 @@ final class CirclesViewModel: ObservableObject {
         outgoingRaises.removeAll { $0.id == request.id }
         do {
             try await friendService.deleteRequest(requestId: request.id)
-            HapticFeedback.light()
         } catch {
             outgoingRaises = snapshot
             notice = String(localized: "circles.notice.cancelFailed", defaultValue: "Impossible d'annuler la demande", bundle: .main)
@@ -300,5 +347,26 @@ final class CirclesViewModel: ObservableObject {
     func ritualFinished() async {
         ritualTarget = nil
         await load(forceNetwork: true)
+    }
+}
+
+// MARK: - Les sections de « Mes cercles »
+
+/// Une section de « Mes cercles » (V3 de la planche des vues complexes) : les demandes de montée, puis un
+/// niveau. « Pour monter » de la planche n'existe pas encore sur iOS : ni section, ni puce.
+nonisolated enum CirclesSection: Hashable, Sendable {
+    case raises
+    case level(RelationLevel)
+
+    /// La clé des identifiants d'accessibilité.
+    var key: String {
+        switch self {
+        case .raises: return "raises"
+        case .level(let level): return level.rawValue.lowercased()
+        }
+    }
+
+    static var raisesTitle: String {
+        String(localized: "circles.section.requests", defaultValue: "Demandes de montée", bundle: .main)
     }
 }

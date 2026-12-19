@@ -349,3 +349,49 @@ describe("GET /messages/:messageId — l'expéditeur reste entier et gaté", () 
     expect(body.data.sender.user).toMatchObject({ id: SENDER_USER_ID, username: 'emetteur' });
   });
 });
+
+/**
+ * #21177 — l'ORIGINE du texte. Cette route est celle que l'extension de
+ * notification iOS appelle pour pré-remplir la bulle au démarrage à froid :
+ * sans la colonne, la bulle naît sans marqueur d'origine alors que la liste,
+ * le fil et la synchro le servent.
+ *
+ * Deux témoins, aucun ne subsume l'autre (§ « Le `select` est invisible à tout
+ * témoin de valeur ») : un double Prisma rend ce qu'on lui dit, donc la VALEUR
+ * servie passe même quand la requête ne la demande pas — c'est le témoin de
+ * PROJECTION qui garde la requête.
+ */
+describe('GET /messages/:messageId — origine du texte (#21177)', () => {
+  async function fetchWithOrigin(): Promise<{ body: any; select: Record<string, unknown> }> {
+    mockResolveForTargets.mockReset();
+    mockResolveForTargets.mockResolvedValue(new Map([[SENDER_USER_ID, { showOnline: true, showLastSeenTimestamp: true }]]));
+    mockAuthMiddleware.mockImplementation(async (req: any) => {
+      req.authContext = {
+        type: 'user', isAuthenticated: true, isAnonymous: false, userId: READER_USER_ID,
+        hasFullAccess: true, registeredUser: { id: READER_USER_ID, role: 'USER' },
+      };
+    });
+    const findFirst = jest.fn<any>().mockResolvedValue({ ...messageRow(), origin: 'pasted' });
+    const app: FastifyInstance = Fastify({ logger: false, ajv: { customOptions: { strict: false } } });
+    app.decorate('prisma', {
+      message: { findFirst, findMany: jest.fn<any>().mockResolvedValue([]) },
+      participant: { findMany: jest.fn<any>().mockResolvedValue([]) },
+      conversationReadCursor: { findMany: jest.fn<any>().mockResolvedValue([]) },
+    } as any);
+    await app.register(messageRoutes);
+    await app.ready();
+    const res = await app.inject({ method: 'GET', url: `/messages/${MESSAGE_ID}` });
+    await app.close();
+    return { body: JSON.parse(res.body), select: (findFirst.mock.calls[0]?.[0] as any)?.select ?? {} };
+  }
+
+  it('la requête charge la colonne `origin`', async () => {
+    const { select } = await fetchWithOrigin();
+    expect(select).toMatchObject({ origin: true });
+  });
+
+  it('la réponse sert l’origine chargée', async () => {
+    const { body } = await fetchWithOrigin();
+    expect(body.data.origin).toBe('pasted');
+  });
+});

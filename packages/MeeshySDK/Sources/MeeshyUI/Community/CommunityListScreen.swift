@@ -26,6 +26,10 @@ public struct CommunityListScreen<ViewModel: CommunityListModeling>: View {
         self.onDismiss = onDismiss
     }
 
+    private var phase: CommunityListPhase {
+        CommunityListPhase.of(isLoading: viewModel.isLoading, isEmpty: viewModel.communities.isEmpty)
+    }
+
     public var body: some View {
         ZStack {
             theme.backgroundPrimary.ignoresSafeArea()
@@ -34,19 +38,24 @@ public struct CommunityListScreen<ViewModel: CommunityListModeling>: View {
                 navigationHeader
                 searchBar
 
-                if viewModel.isLoading && viewModel.communities.isEmpty {
+                switch phase {
+                case .loading:
                     Spacer()
                     ProgressView()
                         .tint(MeeshyColors.brandPrimary)
+                        .meeshyTransition(.opacity)
                     Spacer()
-                } else if viewModel.communities.isEmpty && !viewModel.isLoading {
+                case .empty:
                     Spacer()
                     emptyState
+                        .meeshyTransition(.opacity)
                     Spacer()
-                } else {
+                case .grid:
                     communityGrid
+                        .meeshyTransition(.opacity)
                 }
             }
+            .meeshyAnimation(MeeshyAnimation.springFast, value: phase)
         }
         .refreshable { await viewModel.refresh() }
         .task { await viewModel.loadIfNeeded() }
@@ -74,7 +83,7 @@ public struct CommunityListScreen<ViewModel: CommunityListModeling>: View {
             trailing: {
                 Button { onCreateCommunity?() } label: {
                     Image(systemName: "plus.circle.fill")
-                        .font(.system(size: MeeshyIconSize.xxl))
+                        .meeshyScaledFont(MeeshyIconSize.xxl)
                         .foregroundStyle(
                             LinearGradient(
                                 colors: [MeeshyColors.indigo500, MeeshyColors.indigo700],
@@ -110,8 +119,11 @@ public struct CommunityListScreen<ViewModel: CommunityListModeling>: View {
                         .font(.system(size: MeeshyIconSize.sm))
                         .foregroundStyle(theme.textMuted)
                 }
+                .accessibilityLabel(String(localized: "common.clear_input", bundle: .module))
+                .meeshyTransition(.opacity)
             }
         }
+        .meeshyAnimation(MeeshyAnimation.springFast, value: viewModel.searchText.isEmpty)
         .padding(MeeshySpacing.smPlus)
         .background(theme.backgroundSecondary.opacity(0.5))
         .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.smPlus))
@@ -134,13 +146,8 @@ public struct CommunityListScreen<ViewModel: CommunityListModeling>: View {
                 )
 
             Text(String(localized: "community.list.empty.title", defaultValue: "Aucune communauté", bundle: .module))
-                .font(.system(size: MeeshyFont.subtitleSize, weight: .bold, design: .rounded))
+                .meeshyScaledFont(MeeshyFont.subtitleSize, weight: .bold, design: .rounded)
                 .foregroundStyle(theme.textPrimary)
-
-            Text(String(localized: "community.list.empty.subtitle", defaultValue: "Rejoins ou crée une communauté pour collaborer", bundle: .module))
-                .font(.system(size: MeeshyFont.labelSize, design: .rounded))
-                .foregroundStyle(theme.textSecondary)
-                .multilineTextAlignment(.center)
 
             Button { onCreateCommunity?() } label: {
                 HStack(spacing: MeeshySpacing.xsPlus) {
@@ -185,8 +192,8 @@ public struct CommunityListScreen<ViewModel: CommunityListModeling>: View {
                         onSelectCommunity?(community)
                     }
                     .equatable()
-                    .animation(
-                        .spring(response: 0.4, dampingFraction: 0.7).delay(Double(index) * 0.04),
+                    .meeshyAnimation(
+                        MeeshyAnimation.springDefault.delay(Double(index) * MeeshyAnimation.staggerDelay),
                         value: viewModel.communities.count
                     )
                 }
@@ -214,6 +221,11 @@ private struct VibrantCommunityCard: View, Equatable {
     let community: MeeshyCommunity
     var onTap: () -> Void
     @State private var isPressed = false
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var userForcedReduceMotion
+    private var reduceMotion: Bool {
+        MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: userForcedReduceMotion)
+    }
 
     // Leaf-cell equality (CLAUDE.md "Leaf Views"): only the community data
     // drives the body — the `onTap` closure and transient `@State` do not.
@@ -236,8 +248,8 @@ private struct VibrantCommunityCard: View, Equatable {
         )
         .overlay(Circle().stroke(Color.white.opacity(0.85), lineWidth: MeeshyBorder.strong))
         .shadow(color: Color.black.opacity(0.25), radius: 4, y: 2)
-        .rotationEffect(.degrees(isPressed ? -8 : 0))
-        .animation(.spring(response: 0.3, dampingFraction: 0.6), value: isPressed)
+        .rotationEffect(.degrees(isPressed && !reduceMotion ? -8 : 0))
+        .meeshyAnimation(MeeshyAnimation.springBouncy, value: isPressed)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
         .padding(.trailing, MeeshySpacing.smPlus)
         .padding(.top, MeeshySpacing.smPlus)
@@ -260,15 +272,13 @@ private struct VibrantCommunityCard: View, Equatable {
 
     var body: some View {
         Button {
-            withAnimation { isPressed = true }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-                withAnimation { isPressed = false }
-            }
+            meeshyWithAnimation(MeeshyAnimation.springFast, reduceMotion: reduceMotion) { isPressed = true }
             onTap()
         } label: {
             cardContent
         }
         .buttonStyle(MeeshyPointerPlainButtonStyle(shape: .roundedRect(cornerRadius: MeeshyRadius.xl)))
+        .settling($isPressed, to: false, after: .milliseconds(150), animation: MeeshyMotion.animation(MeeshyAnimation.springFast, reduce: reduceMotion))
     }
 
     private var cardContent: some View {
@@ -310,14 +320,14 @@ private struct VibrantCommunityCard: View, Equatable {
                         Image(systemName: "person.2.fill")
                             .font(.system(size: MeeshyIconSize.xxs))
                         Text(CompactCountLabel.text(community.memberCount))
-                            .font(.system(size: MeeshyFont.captionSize, weight: .semibold))
+                            .meeshyScaledFont(MeeshyFont.captionSize, weight: .semibold)
                     }
 
                     HStack(spacing: MeeshySpacing.xxs) {
                         Image(systemName: "bubble.left.fill")
                             .font(.system(size: MeeshyIconSize.xxs))
                         Text(CompactCountLabel.text(community.conversationCount))
-                            .font(.system(size: MeeshyFont.captionSize, weight: .semibold))
+                            .meeshyScaledFont(MeeshyFont.captionSize, weight: .semibold)
                     }
                 }
                 .foregroundStyle(Color.white.opacity(0.9))
@@ -327,7 +337,20 @@ private struct VibrantCommunityCard: View, Equatable {
         .frame(height: 180)
         .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.xl))
         .shadow(color: Color(hex: accentColor).opacity(0.3), radius: 8, y: 4)
-        .scaleEffect(isPressed ? 0.95 : 1)
-        .animation(.spring(response: 0.25, dampingFraction: 0.65), value: isPressed)
+        .scaleEffect(isPressed && !reduceMotion ? 0.95 : 1)
+        .meeshyAnimation(MeeshyAnimation.springFast, value: isPressed)
+    }
+}
+
+/// L'état que montre la liste des communautés (#18290), l'identité que suit son fondu.
+/// Cache d'abord : une liste déjà remplie reste sur la grille pendant une relecture.
+nonisolated enum CommunityListPhase: Equatable, Sendable {
+    case loading
+    case empty
+    case grid
+
+    nonisolated static func of(isLoading: Bool, isEmpty: Bool) -> CommunityListPhase {
+        guard isEmpty else { return .grid }
+        return isLoading ? .loading : .empty
     }
 }

@@ -219,15 +219,14 @@ class OverlayMediaTransportTest {
             seen.add(t.playbackRate)
         }
 
-        // 1.0 -> 1.25 -> 1.5 -> 2.0 -> 0.5 -> 0.75 -> 1.0
-        assertThat(seen).containsExactly(1.0f, 1.25f, 1.5f, 2.0f, 0.5f, 0.75f, 1.0f).inOrder()
+        assertThat(seen).containsExactly(1.0f, 1.25f, 1.5f, 1.75f, 2.0f, 2.25f, 0.8f, 0.9f, 1.0f).inOrder()
     }
 
     @Test
     fun `cycleRate from the slowest step advances to the next`() {
-        val t = OverlayMediaTransport.idle().setRate(0.5f).cycleRate()
+        val t = OverlayMediaTransport.idle().setRate(0.8f).cycleRate()
 
-        assertThat(t.playbackRate).isEqualTo(0.75f)
+        assertThat(t.playbackRate).isEqualTo(0.9f)
     }
 
     @Test
@@ -239,9 +238,11 @@ class OverlayMediaTransportTest {
 
     @Test
     fun `cycleRate from at or above the fastest step wraps to the slowest`() {
-        val t = OverlayMediaTransport.idle().setRate(2.0f).cycleRate()
+        val t = OverlayMediaTransport.idle().setRate(2.25f).cycleRate()
 
-        assertThat(t.playbackRate).isEqualTo(0.5f)
+        assertThat(t.playbackRate).isEqualTo(0.8f)
+
+        assertThat(OverlayMediaTransport.idle().setRate(3.0f).cycleRate().playbackRate).isEqualTo(0.8f)
     }
 
     // endregion
@@ -345,4 +346,16 @@ class OverlayMediaTransportTest {
     }
 
     // endregion
+}
+
+class OverlayMediaTransportSpeedGridTest {
+
+    @org.junit.Test
+    fun `every step of the preview is a speed the shared player can show`() {
+        var t = OverlayMediaTransport.idle()
+        repeat(OverlayMediaTransport.RATES.size) {
+            t = t.cycleRate()
+            assertThat(me.meeshy.sdk.model.media.PlaybackSpeed.fromRate(t.playbackRate)).isNotNull()
+        }
+    }
 }

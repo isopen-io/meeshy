@@ -5,7 +5,6 @@ import { describe, it, expect, jest, beforeEach } from '@jest/globals';
 const mockResolveConversationId = jest.fn<any>();
 const mockCanAccessConversation = jest.fn<any>();
 const mockTransformTranslationsToArray = jest.fn<any>().mockReturnValue([]);
-const mockMessageValidationHook = jest.fn<any>();
 
 const mockSendSuccess = jest.fn<any>((reply: any, data: any) => {
   reply._body = { success: true, data };
@@ -83,7 +82,6 @@ jest.mock('../../../utils/translation-transformer', () => ({
 }));
 
 jest.mock('../../../middleware/rate-limiter', () => ({
-  messageValidationHook: (...args: any[]) => mockMessageValidationHook(...args),
 }));
 
 jest.mock('../../../routes/conversations/utils/access-control', () => (jest.requireActual('../../helpers/acces-conversation-double') as any)
@@ -149,20 +147,6 @@ jest.mock('@meeshy/shared/types/api-schemas', () =>
   jest.requireActual('@meeshy/shared/types/api-schemas')
 );
 
-jest.mock('@meeshy/shared/types/socketio-events', () => ({
-  SERVER_EVENTS: {
-    MESSAGE_EDITED: 'message:edited',
-    MESSAGE_DELETED: 'message:deleted',
-    REACTION_ADDED: 'reaction:added',
-    REACTION_REMOVED: 'reaction:removed',
-    MENTION_CREATED: 'mention:created',
-  },
-  ROOMS: {
-    conversation: (id: string) => `conversation:${id}`,
-    user: (id: string) => `user:${id}`,
-  },
-}));
-
 jest.mock('@meeshy/shared/utils/validation', () => {
   const { z } = require('zod');
   return {
@@ -182,6 +166,7 @@ import { MessageReadStatusService } from '../../../services/MessageReadStatusSer
 import { clearPrivacyPreferencesCache } from '../../../services/preferences/privacy-cache';
 import { ConflictError } from '../../../errors/custom-errors';
 import { REACTION_LIMIT_REACHED_MESSAGE } from '@meeshy/shared/utils/reaction-limit';
+import { namedMentionMembers } from '../../helpers/named-mention-members';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -208,7 +193,7 @@ const makePrisma = (): any => ({
   },
   participant: {
     findFirst: jest.fn().mockResolvedValue(null),
-    findMany: jest.fn().mockResolvedValue([]),
+    findMany: jest.fn().mockImplementation(async (args: unknown) => namedMentionMembers(args)),
     // #14066 — l'auteur de l'édition est un membre ACTIF : sinon il ne cite personne.
     findUnique: jest.fn().mockResolvedValue({ userId: USER_ID, isActive: true, conversationId: CONV_ID }),
   },
@@ -350,6 +335,8 @@ const makeTranslationService = (): any => ({
 
 // ─── Tests ────────────────────────────────────────────────────────────────────
 
+const READER_PART_ID = '507f1f77bcf86cd7994390b7';
+
 describe('registerMessagesAdvancedRoutes', () => {
   let prisma: ReturnType<typeof makePrisma>;
   let fastify: ReturnType<typeof createMockFastify>;
@@ -406,7 +393,7 @@ describe('registerMessagesAdvancedRoutes', () => {
 
       await getEditHandler(fastify)(req, reply);
 
-      expect(mockSendNotFound).toHaveBeenCalledWith(reply, 'Message not found');
+      expect(mockSendNotFound).toHaveBeenCalledWith(reply, 'Message not found', { code: 'MESSAGE_NOT_FOUND' });
     });
 
     /**
@@ -431,7 +418,7 @@ describe('registerMessagesAdvancedRoutes', () => {
 
       await getEditHandler(fastify)(req, reply);
 
-      expect(mockSendError).toHaveBeenCalledWith(reply, 410, 'Cette conversation est terminée');
+      expect(mockSendError).toHaveBeenCalledWith(reply, 410, 'Cette conversation est terminée', { code: 'CONVERSATION_CLOSED' });
       expect(prisma.message.update).not.toHaveBeenCalled();
     });
 
@@ -824,10 +811,9 @@ describe('registerMessagesAdvancedRoutes', () => {
       );
     });
 
-    // `message:edited` ne fan qu'au salon de la conversation : quelqu'un que
-    // l'\u00e9dition vient de nommer n'y est pas forc\u00e9ment. C'est `mention:created`
-    // qui porte la nouvelle \u2014 et cette route, transport d'\u00e9dition PRIMAIRE du
-    // client iOS (`PUT /messages/:id`), n'en \u00e9mettait aucun.
+    // `message:edited` ne fan qu'au salon : un membre que l'\u00e9dition vient de nommer n'y est pas
+    // forc\u00e9ment. `mention:created` porte la nouvelle \u2014 et cette route, transport d'\u00e9dition
+    // PRIMAIRE du client iOS (`PUT /messages/:id`), n'en \u00e9mettait aucun.
     it('emits mention:created to the personal room of a newly mentioned user', async () => {
       fastify.mentionService = {
         extractMentionsWithParticipants: jest.fn().mockReturnValue(['bob']),
@@ -1100,7 +1086,7 @@ describe('registerMessagesAdvancedRoutes', () => {
 
       await getEditHandler(fastify)(req, makeReply());
 
-      expect(mockSendNotFound).toHaveBeenCalled();
+      expect(mockSendNotFound).toHaveBeenCalledWith(expect.anything(), 'Message not found', { code: 'MESSAGE_NOT_FOUND' });
       expect(mockSendInternalError).not.toHaveBeenCalled();
     });
 
@@ -1268,7 +1254,16 @@ describe('registerMessagesAdvancedRoutes', () => {
       prisma.conversation.findUnique.mockResolvedValue({
         title: 'Test',
         type: 'group',
-        participants: [{ userId: USER_ID }],
+        // #20100 bis — alice est MEMBRE, et sans elle ce témoin attestait un
+        // appel qui ne notifiait PERSONNE : la liste ne portait que l'éditeur,
+        // donc le `memberIds` remis au lot de mentions excluait la seule
+        // personne mentionnée, et `createMentionNotificationsBatch` la filtrait
+        // en silence. Le témoin s'appelle « sends mention notifications » et
+        // n'assertait que l'APPEL — la forme exacte que le dépôt dénonce
+        // (« un témoin qui n'assert que l'appel couvre une route morte sans
+        // jamais rougir »). Rendu visible par la garde d'admission LOCALE de
+        // #20100 bis, qui court-circuite désormais un lot vide.
+        participants: [{ userId: USER_ID }, { userId: 'user-alice', bannedAt: null, isActive: true }],
       });
 
       const req = makeRequest({
@@ -1280,6 +1275,11 @@ describe('registerMessagesAdvancedRoutes', () => {
       await getEditHandler(fastify)(req, reply);
 
       expect(createBatchMock).toHaveBeenCalled();
+      // Et ce que l'appel REMET : alice est dans le lot ET dans l'ensemble qui
+      // l'autorise. Un appel seul n'est pas une notification.
+      const [mentioned, , memberIds] = createBatchMock.mock.calls[0] as [string[], unknown, string[]];
+      expect(mentioned).toContain('user-alice');
+      expect(memberIds).toContain('user-alice');
     });
 
     it('handles mention processing error gracefully', async () => {
@@ -1389,7 +1389,19 @@ describe('registerMessagesAdvancedRoutes', () => {
 
       await getPatchHandler(fastify)(req, reply);
 
-      expect(mockSendNotFound).toHaveBeenCalled();
+      expect(mockSendNotFound).toHaveBeenCalledWith(reply, 'Message introuvable', { code: 'MESSAGE_NOT_FOUND' });
+    });
+
+    it('nomme la clôture du fil (410 CONVERSATION_CLOSED) : un client qui lit le code ne réessaie pas un geste sans issue', async () => {
+      prisma.message.findFirst.mockResolvedValue(makeExistingMessage({ conversation: { isActive: true, closedAt: new Date() } }));
+
+      const req = makeRequest({ params: { messageId: MSG_ID }, body: { content: 'Updated' } });
+      const reply = makeReply();
+
+      await getPatchHandler(fastify)(req, reply);
+
+      expect(mockSendError).toHaveBeenCalledWith(reply, 410, 'Cette conversation est terminée', { code: 'CONVERSATION_CLOSED' });
+      expect(prisma.message.update).not.toHaveBeenCalled();
     });
 
     it('returns 403 when user is not author', async () => {
@@ -1923,7 +1935,7 @@ describe('registerMessagesAdvancedRoutes', () => {
       expect(prisma.message.update).toHaveBeenCalledWith(
         expect.objectContaining({ where: { id: MSG_ID, deletedAt: null } })
       );
-      expect(mockSendNotFound).toHaveBeenCalled();
+      expect(mockSendNotFound).toHaveBeenCalledWith(reply, 'Message introuvable', { code: 'MESSAGE_NOT_FOUND' });
       expect(mockSendInternalError).not.toHaveBeenCalled();
     });
 
@@ -2273,16 +2285,31 @@ describe('registerMessagesAdvancedRoutes', () => {
           createdAt: new Date(),
           statusEntries: [
             {
-              participantId: PART_ID,
+              participantId: READER_PART_ID,
               deliveredAt: new Date(),
               readAt: new Date(),
               participant: {
-                id: PART_ID,
+                id: READER_PART_ID,
                 userId: USER_ID,
                 displayName: 'Alice',
                 avatar: null,
                 type: 'user',
                 user: { username: 'alice' },
+              },
+            },
+            // #18556 — la ligne que l'AUTEUR porte sur son propre message (vue
+            // unique ouverte par lui, feu annoncé) n'est pas un accusé.
+            {
+              participantId: PART_ID,
+              deliveredAt: null,
+              readAt: null,
+              participant: {
+                id: PART_ID,
+                userId: 'author-user',
+                displayName: 'Auteur',
+                avatar: null,
+                type: 'user',
+                user: { username: 'auteur' },
               },
             },
           ],
@@ -2298,6 +2325,7 @@ describe('registerMessagesAdvancedRoutes', () => {
       expect(result.total).toBe(1);
       expect(result.statuses[0].messageId).toBe(MSG_ID);
       expect(result.statuses[0].senderId).toBe(PART_ID);
+      expect(result.statuses[0].entries.map((entry: { participantId: string }) => entry.participantId)).toEqual([READER_PART_ID]);
       expect(result.statuses[0].entries[0].user.username).toBe('alice');
     });
 

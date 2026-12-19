@@ -32,6 +32,8 @@ final class GameNotificationRoutingTests: XCTestCase {
         XCTAssertEqual(GameNavigationMap.entry(for: .gameSeasonStep), .gamePage(.season), "l'étape se réclame dans la Saison")
         XCTAssertEqual(GameNavigationMap.entry(for: .gameMissionWindow), .progressionConcept(.missions, section: .act),
                        "la mission du jour ouvre la fiche des missions, à ses gestes")
+        XCTAssertEqual(GameNavigationMap.entry(for: .gameFlameEvening), .progressionConcept(.flame, section: .act),
+                       "le rappel du soir ouvre la fiche de la Flamme, à ses gestes (#20614), comme le web")
         XCTAssertEqual(GameNavigationMap.entry(for: .levelUp), .progressionConcept(.level))
         XCTAssertEqual(GameNavigationMap.entry(for: .streakMilestone), .progressionConcept(.flame))
         XCTAssertEqual(GameNavigationMap.entry(for: .badgeEarned), .progressionConcept(.badges))
@@ -41,16 +43,16 @@ final class GameNotificationRoutingTests: XCTestCase {
     }
 
     func test_everyNavigationSwitch_opensTheGameOnItsCompleteChain() throws {
-        let five = ".gameDuoInvited, .gameDuoAccepted, .gameLeagueResult, .gameSeasonStep, .gameMissionWindow"
+        let six = ".gameDuoInvited, .gameDuoAccepted, .gameLeagueResult, .gameSeasonStep, .gameMissionWindow, .gameFlameEvening"
         let entry = "router.openGame(at: GameNavigationMap.entry(for:"
         // L'aiguillage iPhone vit dans `RootNotificationNavigator`, le lien du Jeu dans `RootView` (#9947).
         let iphone = try source("Meeshy/Features/Main/Views/RootView.swift")
             + "\n" + source("Meeshy/Features/Main/Views/RootNotificationNavigator.swift")
-        XCTAssertEqual(iphone.components(separatedBy: "case \(five):").count - 1, 1, "l'aiguillage iPhone (push, liste, bannière)")
+        XCTAssertEqual(iphone.components(separatedBy: "case \(six):").count - 1, 1, "l'aiguillage iPhone (push, liste, bannière)")
         XCTAssertEqual(iphone.components(separatedBy: entry).count - 1, 3, "jeu, paliers et lien du Jeu (#9947) : l'iPhone ouvre l'écran de la carte")
 
         let ipad = try source("Meeshy/Features/Main/Views/iPadRootView+Navigation.swift")
-        XCTAssertEqual(ipad.components(separatedBy: "case \(five):").count - 1, 1, "liste, bannière in-app et push : UN aiguillage iPad, comme l'iPhone")
+        XCTAssertEqual(ipad.components(separatedBy: "case \(six):").count - 1, 1, "liste, bannière in-app et push : UN aiguillage iPad, comme l'iPhone")
         XCTAssertEqual(ipad.components(separatedBy: entry).count - 1, 3, "jeu, paliers et lien du Jeu (#9947) : l'iPad ouvre l'écran de la carte, comme l'iPhone")
         XCTAssertFalse(ipad.contains("rightPanelRoute = .gamePage("), "plus aucune sous-page orpheline ouverte par une notification")
 
@@ -60,7 +62,7 @@ final class GameNotificationRoutingTests: XCTestCase {
         }
         // #10093 — le profil ne porte plus de carte de jeu (donc plus de « Voir la vitrine ») : sa porte reste la rangée
         // Progression, qui ouvre l'écran sans ancre.
-        XCTAssertTrue(try source("Meeshy/Features/Profile/Views/ProfileView.swift").contains("ProfileProgressionEntry { router.push(.progression) }"),
+        XCTAssertTrue(try source("Meeshy/Features/Profile/Views/ProfileView.swift").contains("ProfileProgressionEntry(summary: legend.summary) { router.push(.progression) }"),
                       "le profil ouvre Progression par sa rangée")
         for host in ["Meeshy/Features/Main/Views/RootLayers/RootRouteDestination.swift", "Meeshy/Features/Main/Views/iPadRootView+Panels.swift"] {
             XCTAssertTrue(try source(host).contains("ProgressionView()"), "\(host) monte Progression sans ancre : la pile porte le chemin")
@@ -115,7 +117,7 @@ final class GameNotificationRoutingTests: XCTestCase {
     // MARK: - La carte de navigation du jeu (#9564, amendement n° 4)
 
     @MainActor
-    private static let gameRoutes: [Route] = [.progression, .progressionDashboard, .progressionNotebook, .progressionRules(rule: nil)]
+    private static let gameRoutes: [Route] = [.progression, .progressionNotebook, .progressionRules(rule: nil)]
         + ProgressionConcept.allCases.map { .progressionConcept($0) }
         + GamePage.allCases.map { .gamePage($0) }
         + ProgressionSection.allCases.map { .progressionSection($0) }

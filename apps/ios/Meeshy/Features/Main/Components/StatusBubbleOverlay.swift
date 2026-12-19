@@ -4,16 +4,20 @@ import MeeshySDK
 import MeeshyUI
 
 struct StatusBubbleOverlay: View {
+    @State private var delayed = DelayedActions()
     let status: StatusEntry
     let anchorPoint: CGPoint
     @Binding var isPresented: Bool
     var onRepublish: ((StatusEntry) -> Void)? = nil
     /// Touché du CONTENU du mood (pas la zone extérieure) → amorce la réponse.
     var onReplyTapped: (() -> Void)? = nil
+    /// Réagir à l'humeur (#18110) — `nil` sur sa propre humeur.
+    var reactionHandler: MoodReactionHandler? = nil
 
     private var theme: ThemeManager { ThemeManager.shared }
     @StateObject private var audioPlayer = AudioPlaybackManager()
     @State private var appearAnimation = false
+    @State private var reactions = MoodReactionSelection()
 
     /// Décisions de layout pures — extraites pour être directement testables
     /// (`StatusBubbleOverlayLayoutTests`) sans construire de vue vivante.
@@ -63,22 +67,22 @@ struct StatusBubbleOverlay: View {
                             .onChanged { _ in dismiss() }
                     )
                     .allowsHitTesting(appearAnimation)
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityLabel(String(localized: "common.close", bundle: .main))
+                    .accessibilityAction { dismiss() }
 
                 thoughtCircle(size: 4)
                     .position(x: anchor.x + dx * 0.08, y: anchor.y + dir * 7)
                     .opacity(appearAnimation ? 1 : 0)
-                    .animation(.spring(response: 0.22, dampingFraction: 0.7), value: appearAnimation)
-
+                    .meeshyAnimation(Self.appearCascade(rank: 0), reduced: Self.appearReduced, value: appearAnimation)
                 thoughtCircle(size: 7)
                     .position(x: anchor.x + dx * 0.22, y: anchor.y + dir * 15)
                     .opacity(appearAnimation ? 1 : 0)
-                    .animation(.spring(response: 0.22, dampingFraction: 0.7).delay(0.03), value: appearAnimation)
-
+                    .meeshyAnimation(Self.appearCascade(rank: 1), reduced: Self.appearReduced, value: appearAnimation)
                 thoughtCircle(size: 10)
                     .position(x: anchor.x + dx * 0.42, y: anchor.y + dir * 24)
                     .opacity(appearAnimation ? 1 : 0)
-                    .animation(.spring(response: 0.22, dampingFraction: 0.7).delay(0.06), value: appearAnimation)
-
+                    .meeshyAnimation(Self.appearCascade(rank: 2), reduced: Self.appearReduced, value: appearAnimation)
                 bubbleContent
                     .frame(width: bubbleW)
                     .fixedSize(horizontal: false, vertical: true)
@@ -101,7 +105,7 @@ struct StatusBubbleOverlay: View {
                     .position(x: bubbleX, y: anchor.y + dir * 52)
                     .scaleEffect(appearAnimation ? 1 : 0.2, anchor: showAbove ? .bottomLeading : .topLeading)
                     .opacity(appearAnimation ? 1 : 0)
-                    .animation(.spring(response: 0.28, dampingFraction: 0.72).delay(0.05), value: appearAnimation)
+                    .meeshyAnimation(Self.appearCascade(rank: 3), reduced: Self.appearReduced, value: appearAnimation)
             }
             // Geste d'échappement VoiceOver (scrub à deux doigts) : la bulle est un overlay ZStack,
             // pas une sheet système — sans ceci, un utilisateur VoiceOver n'a aucun moyen standard
@@ -119,14 +123,27 @@ struct StatusBubbleOverlay: View {
         }
     }
 
+    // MARK: - Apparition
+
+    /// La bulle de pensée paraît en cascade, depuis l'avatar : le rebond discret
+    /// du kit (K26 `rise`), décalé par rang. Sous « Réduire les animations »,
+    /// son fondu court, sans décalage.
+    static func appearCascade(rank: Int) -> Animation? {
+        MeeshyMotion.animation(.rise, reduce: false)?.delay(MeeshyMotion.delay(index: rank))
+    }
+
+    static var appearReduced: Animation? { MeeshyMotion.animation(.rise, reduce: true) }
+
     // MARK: - Thought Circle
+
+    private var avatarTint: Color { Color(hex: status.avatarColor) }
 
     private func thoughtCircle(size: CGFloat) -> some View {
         Circle()
             .fill(.ultraThinMaterial)
             .frame(width: size, height: size)
             .overlay(
-                Circle().stroke(Color(hex: status.avatarColor).opacity(0.3), lineWidth: MeeshyBorder.hairline)
+                Circle().stroke(avatarTint.opacity(0.3), lineWidth: MeeshyBorder.hairline)
             )
             .shadow(color: Color.black.opacity(0.06), radius: 2, y: 1)
     }
@@ -140,7 +157,7 @@ struct StatusBubbleOverlay: View {
             } else if let content = status.content, !content.isEmpty {
                 Text(content)
                     .font(MeeshyFont.relative(MeeshyFont.subheadSize))
-                    .foregroundColor(theme.textPrimary)
+                    .foregroundStyle(theme.textPrimary)
                     .lineLimit(3)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -149,8 +166,10 @@ struct StatusBubbleOverlay: View {
             if let via = status.viaUsername {
                 Text(String(localized: "status.bubble.via", defaultValue: "via @\(via)", bundle: .main))
                     .font(MeeshyFont.relative(MeeshyFont.footnoteSize))
-                    .foregroundColor(theme.textMuted)
+                    .foregroundStyle(theme.textMuted)
             }
+
+            reactionRow
 
             if onRepublish != nil {
                 Divider().opacity(0.3)
@@ -162,12 +181,12 @@ struct StatusBubbleOverlay: View {
             HStack(spacing: MeeshySpacing.xs) {
                 Text(status.timeAgo)
                     .font(MeeshyFont.relative(MeeshyFont.captionSize, weight: .medium))
-                    .foregroundColor(theme.textMuted)
+                    .foregroundStyle(theme.textMuted)
 
                 if onRepublish != nil {
                     MetaSeparator()
                         .font(MeeshyFont.relative(MeeshyFont.captionSize, weight: .medium))
-                        .foregroundColor(theme.textMuted)
+                        .foregroundStyle(theme.textMuted)
 
                     Button {
                         dismiss()
@@ -196,7 +215,7 @@ struct StatusBubbleOverlay: View {
             RoundedRectangle(cornerRadius: MeeshyRadius.md, style: .continuous)
                 .stroke(
                     LinearGradient(
-                        colors: [Color(hex: status.avatarColor).opacity(0.3), Color.white.opacity(0.1)],
+                        colors: [avatarTint.opacity(0.3), Color.white.opacity(0.1)],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     ),
@@ -208,26 +227,25 @@ struct StatusBubbleOverlay: View {
 
     // MARK: - Audio Player
 
+    /// L'humeur audio : le glyphe dans son anneau d'avancement (#21526). La
+    /// barre linéaire qui le doublait est partie ; la cible s'étend en largeur
+    /// seulement, la rangée de réactions étant juste dessous.
     private func audioPlayerRow(urlString: String) -> some View {
-        HStack(spacing: MeeshySpacing.xsPlus) {
-            Button {
-                audioPlayer.togglePlayPause()
-            } label: {
-                // Glyphe dans un cercle de dimension fixe 18×18 : figé (déborderait s'il scalait, doctrine 86i) ; le bouton porte le libellé
-                Image(systemName: audioPlayer.isPlaying ? "stop.fill" : "play.fill")
-                    .font(.system(size: 8, weight: .bold))
-                    .foregroundColor(.white)
-                    .frame(width: 18, height: 18)
-                    .background(Circle().fill(Color(hex: status.avatarColor)))
-            }
-            .accessibilityLabel(audioToggleLabel)
-
-            ProgressView(value: audioPlayer.progress)
-                .progressViewStyle(.linear)
-                .tint(Color(hex: status.avatarColor))
-                .frame(maxWidth: .infinity)
-                .scaleEffect(y: 0.6, anchor: .center)
+        Button {
+            audioPlayer.togglePlayPause()
+        } label: {
+            StatusAudioPlayGlyph(
+                isPlaying: audioPlayer.isPlaying,
+                progress: AudioProgressRingRecipe.quantized(audioPlayer.progress),
+                tint: avatarTint
+            )
+            .equatable()
+            .frame(minWidth: MeeshyControlSize.tapTarget, alignment: .leading)
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .accessibilityLabel(audioToggleLabel)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .onAppear {
             audioPlayer.play(urlString: urlString)
         }
@@ -260,7 +278,7 @@ struct StatusBubbleOverlay: View {
     /// Vide pour une humeur texte (pas de valeur d'état à annoncer).
     private var bubbleAccessibilityValue: String {
         guard hasAudio else { return "" }
-        return audioPlayer.progress.formatted(.percent.precision(.fractionLength(0)))
+        return AudioWaveformChipLaw.spokenPercent(fraction: audioPlayer.progress)
     }
 
     private var audioToggleLabel: String {
@@ -276,6 +294,13 @@ struct StatusBubbleOverlay: View {
                 audioPlayer.togglePlayPause()
             }
         }
+        if reactionHandler != nil {
+            ForEach(MoodReactionSelection.emojis.filter { !reactions.placed.contains($0) }, id: \.self) { emoji in
+                Button(MoodQuickReactionRow.accessibilityLabel(for: emoji)) {
+                    react(with: emoji)
+                }
+            }
+        }
         if onRepublish != nil {
             Button(String(localized: "status.bubble.republish", defaultValue: "Republier", bundle: .main)) {
                 dismiss()
@@ -284,11 +309,33 @@ struct StatusBubbleOverlay: View {
         }
     }
 
+    // MARK: - React
+
+    @ViewBuilder private var reactionRow: some View {
+        if let reactionHandler {
+            MoodQuickReactionRow(
+                placed: reactions.placed,
+                tint: avatarTint,
+                onReact: react(with:)
+            )
+            .padding(.horizontal, -MeeshySpacing.xs)
+            .onAppear { reactions = reactions.merging(reactionHandler.placed(status.id)) }
+        }
+    }
+
+    private func react(with emoji: String) {
+        guard let reactionHandler, reactions.begin(emoji) else { return }
+        let statusId = status.id
+        Task {
+            let outcome = await reactionHandler.react(statusId, emoji)
+            reactions.settle(emoji, outcome: outcome)
+        }
+    }
+
     // MARK: - Reply
 
     private func replyTapped() {
         guard let onReplyTapped else { return }
-        HapticFeedback.light()
         audioPlayer.stop()
         onReplyTapped()
     }
@@ -298,8 +345,35 @@ struct StatusBubbleOverlay: View {
     private func dismiss() {
         audioPlayer.stop()
         appearAnimation = false
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+        delayed.run(after: .milliseconds(300)) {
             isPresented = false
+        }
+    }
+}
+
+/// Le glyphe d'une humeur audio dans son anneau d'avancement (K09) : un disque
+/// de 18 pt à la teinte de l'auteur, l'anneau autour. Une feuille : elle ne se
+/// redessine qu'au changement d'état ou au franchissement d'un pas.
+struct StatusAudioPlayGlyph: View, Equatable {
+    static let discDiameter: CGFloat = 18
+
+    let isPlaying: Bool
+    let progress: Double
+    let tint: Color
+
+    var body: some View {
+        let ring = AudioProgressRingRecipe.resolve(discDiameter: Double(Self.discDiameter))
+        ZStack {
+            MeeshyProgressRing(
+                progress: progress, label: nil, diameter: CGFloat(ring.ringDiameter),
+                tint: .solid(tint), showsPercent: false, tone: .theme
+            )
+            // Glyphe dans un disque de dimension fixe : figé (déborderait s'il scalait, doctrine 86i) ; le bouton porte le libellé
+            Image(systemName: isPlaying ? "stop.fill" : "play.fill")
+                .font(.system(size: 8, weight: .bold))
+                .foregroundStyle(Color.white)
+                .frame(width: Self.discDiameter, height: Self.discDiameter)
+                .background(Circle().fill(tint))
         }
     }
 }

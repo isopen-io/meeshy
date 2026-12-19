@@ -14,6 +14,12 @@ import { translate } from '@/lib/i18n-catalog';
 import { translateLinkFamilies } from '@/lib/i18n-link-families-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { useOnline } from '@/lib/net/online';
+import { copyLinkText } from '@/lib/links/link-copy';
+import { noteCreatedAndCopied } from '@/lib/links/created-notice';
+import { publicWebOrigin } from '@/lib/links/public-origin';
+import { portailDuNavigateur } from '@/lib/view/invitation';
+import { success } from '@/lib/view/haptics';
+import { joinUrlOf } from '@/lib/links/view';
 import { avatarOf, titleOf } from '@/lib/view/conversation';
 import { eligibleForShareLink } from '@/lib/view/share-link-eligibility';
 import { LinksGlyph, LinksHeader, LinksOfflineNotice } from '@/routes/links-parts';
@@ -22,6 +28,7 @@ import {
   ACCESS_RULES,
   ConversationChoice,
   ConversationPicker,
+  FormIntro,
   CreateLinkButton,
   FormSection,
   LimitsFields,
@@ -98,6 +105,9 @@ export default function ShareLinkNewScreen() {
       now: new Date(),
     });
     if (outcome.status === 'created') {
+      success();
+      const copied = await copyLinkText(joinUrlOf(outcome.link, publicWebOrigin(window.location.origin)), portailDuNavigateur());
+      if (copied === 'copied') noteCreatedAndCopied(outcome.link.linkId);
       navigate(href('shareLink', { link: outcome.link.linkId }), true);
       return;
     }
@@ -116,10 +126,11 @@ export default function ShareLinkNewScreen() {
       <main id="contenu" className="flex-1 overflow-y-auto px-4 pb-safe">
         <form noValidate onSubmit={(event) => void submit(event)} className="mx-auto grid max-w-xl gap-6 pb-24 pt-2">
           {online ? null : <LinksOfflineNotice language={language} />}
+          <FormIntro text={translateLinkFamilies(language, 'links.create.intro')} />
           <FormSection id="link-section-conversation" title={translateLinkFamilies(language, 'links.create.section.conversation')} subtitle={null} icon={<LinksGlyph name="chatsCircle" size={12} />}>
             <ConversationChoice language={language} conversation={chosen} invalid={feedback === 'links.create.error.conversation'} onOpen={() => setPicking(true)} />
           </FormSection>
-          <FormSection id="link-section-identity" title={translateLinkFamilies(language, 'links.create.section.identity')} subtitle={null} icon={<LinksGlyph name="tag" size={12} />}>
+          <FormSection id="link-section-identity" title={null} subtitle={null} icon={<LinksGlyph name="tag" size={12} />}>
             <TextRow
               id="link-name"
               label={translateLinkFamilies(language, 'links.create.name')}
@@ -139,7 +150,7 @@ export default function ShareLinkNewScreen() {
             language={language}
             id="link-section-access"
             title={translateLinkFamilies(language, 'links.create.section.access')}
-            subtitle={translateLinkFamilies(language, 'links.create.section.access.subtitle')}
+            subtitle={null}
             icon={<Glyph name="key" size={12} />}
             rules={ACCESS_RULES}
             draft={draft}

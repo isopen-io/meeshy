@@ -311,19 +311,38 @@ final class ConversationAudioCoordinatorTests: XCTestCase {
         XCTAssertEqual(engine.stopCallCount, 1)
     }
 
+    /// La session vient d'une source injectée (#9951) : basculer `AuthManager.shared` déconnectait tout l'hôte de
+    /// test, et l'attente fixe de 100 ms rendait le témoin instable.
     func test_authLogout_triggersClose() async {
-        let (sut, engine) = makeSUT()
+        let engine = MockAudioPlaybackEngine()
+        let authentication = CurrentValueSubject<Bool, Never>(true)
+        let sut = ConversationAudioCoordinator(engine: engine, authentication: authentication.eraseToAnyPublisher())
         sut.play(current: makeQueuedAudio(attachmentId: "a1"), tail: [],
                  conversationName: "T", conversationArtworkURL: nil)
         XCTAssertNotNil(sut.activeContext)
+        let closed = expectation(description: "la déconnexion ferme la lecture")
+        let watch = sut.$activeContext.dropFirst().filter { $0 == nil }.sink { _ in closed.fulfill() }
 
-        // Forcer la valeur initiale a true puis a false pour declencher le filter !$0
-        AuthManager.shared.isAuthenticated = true
-        AuthManager.shared.isAuthenticated = false
-        // Combine sink dispatched via DispatchQueue.main → laisse 2 ticks
-        try? await Task.sleep(nanoseconds: 100_000_000)
+        authentication.send(false)
+
+        await fulfillment(of: [closed], timeout: 5)
+        watch.cancel()
         XCTAssertNil(sut.activeContext)
         XCTAssertEqual(engine.stopCallCount, 1)
+    }
+
+    func test_anUnchangedSession_neverClosesThePlayback() async {
+        let engine = MockAudioPlaybackEngine()
+        let authentication = CurrentValueSubject<Bool, Never>(true)
+        let sut = ConversationAudioCoordinator(engine: engine, authentication: authentication.eraseToAnyPublisher())
+        sut.play(current: makeQueuedAudio(attachmentId: "a1"), tail: [],
+                 conversationName: "T", conversationArtworkURL: nil)
+
+        authentication.send(true)
+        await Task.yield()
+
+        XCTAssertNotNil(sut.activeContext)
+        XCTAssertEqual(engine.stopCallCount, 0)
     }
 
     func test_play_secondCall_resetsQueueToNewConv() {
@@ -902,5 +921,53 @@ final class ConversationAudioCoordinatorTests: XCTestCase {
 
         XCTAssertFalse(engine.relaysEndToAutoplayRegistry,
                        "la fin d'une piste du coordinateur ne doit avancer que SA file (AudioQueueBuilder) — jamais le registre statique des bulles, qui remonte le fil et rejoue mes propres vocaux (#10730)")
+    }
+
+    // MARK: - #24648 — un vocal se relit autant de fois qu'on veut, d'affilée
+
+    func test_realEngine_sameLocalVoice_playedToTheEnd_replaysEveryTime() async throws {
+        let (sut, engine) = makeRealSUT()
+        let voice = makeQueuedAudio(attachmentId: "replay-local-\(UUID().uuidString)", fileUrl: try ReplayVoiceFixture.file().absoluteString)
+
+        for pass in 1...3 {
+            sut.play(current: voice, tail: [], conversationName: "T", conversationArtworkURL: nil)
+            let started = await waitUntil { engine.isPlaying }
+            XCTAssertTrue(started, "passe \(pass) : le vocal doit repartir")
+            let finished = await waitUntil { !engine.isPlaying && sut.activeContext == nil }
+            XCTAssertTrue(finished, "passe \(pass) : le vocal doit aller à son terme")
+        }
+    }
+
+    func test_realEngine_sameCachedRemoteVoice_playedToTheEnd_replaysEveryTime() async throws {
+        let (sut, engine) = makeRealSUT()
+        let url = "https://cdn.meeshy.test/replay-\(UUID().uuidString).wav"
+        await CacheCoordinator.shared.audio.store(ReplayVoiceFixture.wav(), for: url)
+        let voice = makeQueuedAudio(attachmentId: "replay-remote-\(UUID().uuidString)", fileUrl: url)
+
+        for pass in 1...3 {
+            sut.play(current: voice, tail: [], conversationName: "T", conversationArtworkURL: nil)
+            let started = await waitUntil { engine.isPlaying }
+            XCTAssertTrue(started, "passe \(pass) : le vocal doit repartir")
+            let finished = await waitUntil { !engine.isPlaying && sut.activeContext == nil }
+            XCTAssertTrue(finished, "passe \(pass) : le vocal doit aller à son terme")
+        }
+    }
+
+    private func makeRealSUT() -> (ConversationAudioCoordinator, AudioPlaybackManager) {
+        let engine = AudioPlaybackManager(registerWithCoordinator: false)
+        let sut = ConversationAudioCoordinator(
+            engine: engine,
+            authentication: Just(true).eraseToAnyPublisher()
+        )
+        return (sut, engine)
+    }
+
+    private func waitUntil(timeout: TimeInterval = 4, _ condition: @MainActor () -> Bool) async -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if condition() { return true }
+            do { try await Task.sleep(nanoseconds: 20_000_000) } catch { return condition() }
+        }
+        return condition()
     }
 }

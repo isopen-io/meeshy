@@ -10,10 +10,11 @@ import type { PhotoInvitations } from '@meeshy/shared/types/game-photo-settings'
 import { setPhotoInvitations } from '@/lib/game-photo/app-alerts';
 
 import { GameSettings } from '@/components/game-settings';
+import { InfoHintScope } from '@/components/info-hint';
 import { GAME_BRAND } from '@/components/game-surface';
 import type { EngagementWithGame } from '@/lib/api/engagement';
 import type { GameHiddenOutcome } from '@/lib/game/game-hidden';
-import { appPreferencesQueryOptions, type PreferencesPatch } from '@/lib/api/app-preferences';
+import { appPreferencesQueryOptions, withPreferenceDefaults, type PreferencesPatch } from '@/lib/api/app-preferences';
 import { performPreferenceEdit, type PreferenceActionDeps } from '@/lib/api/app-preferences-actions';
 import { apiDeps } from '@/lib/api/deps';
 import { appQueryClient } from '@/lib/api/query-client';
@@ -99,7 +100,7 @@ export function ReglagesBody({
     });
   };
   return (
-    <>
+    <InfoHintScope>
     <GameSettings
       prefs={prefs}
       visibility={game?.visibility ?? visibility}
@@ -120,7 +121,7 @@ export function ReglagesBody({
       invitations={invitations === undefined ? undefined : { current: game?.photo?.invitations ?? 'every', onChange: changeInvitations, notice: invitationsNotice }}
     />
     {choosing && atmosphere !== undefined ? <GameAtmosphereChoice current={atmosphere.current} tiles={atmosphere.tiles} onChoose={chooseAtmosphere} onClose={() => setChoosing(false)} /> : null}
-    </>
+    </InfoHintScope>
   );
 }
 
@@ -156,7 +157,7 @@ export function hideGame({
  * Hors ligne, rien ne part et la carte le dit ; un refus se dit sous la carte.
  */
 export function useGameNotifications(deps: PreferenceActionDeps): GameNotificationsCard {
-  const preferences = useQuery({ ...appPreferencesQueryOptions(deps), enabled: true }, deps.queryClient);
+  const preferences = useQuery({ ...appPreferencesQueryOptions(deps), enabled: true, select: withPreferenceDefaults }, deps.queryClient);
   const [error, setError] = useState<string | undefined>(undefined);
   const edit = (patch: Pick<PreferencesPatch, 'gameEnabled' | 'gamePhotoEnabled'>): void => {
     setError(undefined);
@@ -196,7 +197,7 @@ function ReglagesScreenBody({ progress }: { readonly progress: EngagementWithGam
 export default function ProgressionReglagesScreen() {
   suspendForGameCatalog(currentInterfaceLanguage(), 'progression');
   return (
-    <ProgressionPage titre={gameText('game.settings.title')} teinte={GAME_BRAND} compte={() => null}>
+    <ProgressionPage titre={gameText('game.settings.title')} teinte={GAME_BRAND} compte={() => null} regle={{ kind: 'section', section: 'regles' }}>
       {(progress) => <ReglagesScreenBody progress={progress} />}
     </ProgressionPage>
   );

@@ -2,13 +2,28 @@ import type { ContactDiscoveryCatalogSlice } from './catalog-fr-contact-discover
 
 /** Ce que mes contacts savent de moi, et ce que j'apprends d'eux (#8105, #8285) — miroir de `catalog-fr-contact-discovery.ts`. */
 const esContactDiscovery = {
-  'settings.privacy.hide_from_search': 'No sugerirme a quien tenga mi número o mi correo',
+  'settings.privacy.hide_from_search': 'Ocultar mi número y mi correo',
   'settings.privacy.hide_from_search.info':
     'Tus contactos no te encontrarán por tu número o tu correo, y no se les avisará de tu llegada.',
-  'settings.privacy.notify_contacts_on_return': 'Avisar a mis contactos cuando vuelvo a Meeshy',
+  'settings.privacy.notify_contacts_on_return': 'Anunciar mi regreso',
   'settings.privacy.notify_contacts_on_return.info':
-    'Tus amigos y quienes tienen tu número o tu correo ven «estuvo en Meeshy hace poco», como máximo una vez cada 3 horas. Nunca si ocultas tu estado en línea.',
-  'settings.notif.contact_activity': 'Cuando un contacto vuelve a Meeshy',
+    'Tus amigos y quienes tienen tu número o tu correo ven «estuvo en Meeshy hace poco», como máximo cada 3 horas.',
+  'settings.privacy.attach_city': 'Adjuntar mi ciudad a mis publicaciones',
+  'settings.privacy.attach_city.info': 'Solo la ciudad acompaña tus publicaciones, nunca tu ubicación exacta.',
+  'settings.privacy.attach_city.question': '¿Qué se envía con mis publicaciones?',
+  'settings.notif.contact_activity': 'Regreso de un contacto',
+  'settings.notif.contact_activity.info': 'Una notificación cuando un contacto vuelve a Meeshy.',
+  'settings.notif.blood_proximity': 'Alguien de mi Sangre cerca',
+  'settings.notif.blood_proximity.info': 'Una notificación cuando alguien de tu Sangre se acerca, para veros a los dos en el mapa.',
+  'settings.notif.bring': 'Recibir Brings',
+  'settings.notif.bring.info':
+    'Un allegado puede hacer sonar tu teléfono en una emergencia extrema, incluso en silencio.',
+  'settings.notif.together': 'Recibir invitaciones «juntos»',
+  'settings.notif.together.info':
+    'Un allegado puede invitarte a ver o escuchar juntos.',
+  'settings.notif.talkie': 'Recibir el walkie-talkie',
+  'settings.notif.talkie.info':
+    'Un allegado puede hablarte en directo, sin que descuelgues.',
 } satisfies ContactDiscoveryCatalogSlice;
 
 export default esContactDiscovery;

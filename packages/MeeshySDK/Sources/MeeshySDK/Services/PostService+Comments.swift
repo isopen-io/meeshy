@@ -117,18 +117,54 @@ extension PostService {
         )
     }
 
-    public func likeComment(postId: String, commentId: String) async throws {
-        let _: APIResponse<DiscardedResponseBody> = try await api.request(
-            PostsEndpoint.byPostIdCommentsByCommentIdLike(postId: postId, commentId: commentId), method: "POST"
+    /// Asks the gateway to transcribe (and translate) the voice of a comment
+    /// (#24200). The result arrives through `comment:media-updated`, never
+    /// through this response, which only says whether it was already there.
+    public func requestCommentVoiceTranscription(postId: String, commentId: String, force: Bool = false) async throws {
+        struct TranscribeCommentVoiceRequest: Encodable {
+            let force: Bool?
+        }
+        struct TranscribeCommentVoiceResponse: Decodable {
+            let status: String?
+            let mediaId: String?
+        }
+        let body = TranscribeCommentVoiceRequest(force: force ? true : nil)
+        let _: APIResponse<TranscribeCommentVoiceResponse> = try await api.post(
+            PostsEndpoint.byPostIdCommentsByCommentIdTranscribe(postId: postId, commentId: commentId), body: body
+        )
+    }
+
+    /// `POST …/comments/:commentId/like` — l'emoji VOYAGE (#24722).
+    ///
+    /// Sans corps, la passerelle applique le défaut `'❤️'` de `LikeSchema` : le
+    /// repli REST d'une réaction 🤣 écrivait donc un cœur, ou — avant ce lot —
+    /// n'était même pas tenté. La réaction nommée est la seule qui parte.
+    public func likeComment(postId: String, commentId: String, emoji: String) async throws {
+        struct LikeCommentRequest: Encodable { let emoji: String }
+        let _: APIResponse<DiscardedResponseBody> = try await api.post(
+            PostsEndpoint.byPostIdCommentsByCommentIdLike(postId: postId, commentId: commentId),
+            body: LikeCommentRequest(emoji: emoji)
         )
     }
 
     public func getComments(postId: String, cursor: String? = nil, limit: Int = 20) async throws -> PaginatedAPIResponse<[APIPostComment]> {
-        try await api.paginatedRequest(PostsEndpoint.byPostIdComments(postId: postId), cursor: cursor, limit: limit)
+        try await identities.comments { try await api.paginatedRequest(PostsEndpoint.byPostIdComments(postId: postId), cursor: cursor, limit: limit) }
     }
 
-    public func unlikeComment(postId: String, commentId: String) async throws {
-        let _: APIResponse<[String: Bool]> = try await api.delete(PostsEndpoint.byPostIdCommentsByCommentIdLike(postId: postId, commentId: commentId))
+    /// `DELETE …/comments/:commentId/like` — l'emoji VOYAGE, et ici il est
+    /// INDISPENSABLE (#24722).
+    ///
+    /// `UnlikeSchema` est délibérément SANS défaut : une absence de désignation
+    /// fait retirer à la passerelle la réaction la PLUS RÉCENTE de l'appelant.
+    /// Un retrait sans emoji n'est donc pas « retire le cœur », c'est « retire
+    /// n'importe laquelle » — le geste à l'aveugle que la route existe pour
+    /// supprimer. Le corps nomme donc toujours la réaction à retirer.
+    public func unlikeComment(postId: String, commentId: String, emoji: String) async throws {
+        struct UnlikeCommentRequest: Encodable { let emoji: String }
+        let _: APIResponse<DiscardedResponseBody> = try await api.delete(
+            PostsEndpoint.byPostIdCommentsByCommentIdLike(postId: postId, commentId: commentId),
+            body: UnlikeCommentRequest(emoji: emoji)
+        )
     }
 
     public func deleteComment(postId: String, commentId: String) async throws {
@@ -142,6 +178,6 @@ extension PostService {
     // MARK: - Comment Replies
 
     public func getCommentReplies(postId: String, commentId: String, cursor: String? = nil, limit: Int = 20) async throws -> PaginatedAPIResponse<[APIPostComment]> {
-        try await api.paginatedRequest(PostsEndpoint.byPostIdCommentsByCommentIdReplies(postId: postId, commentId: commentId), cursor: cursor, limit: limit)
+        try await identities.comments { try await api.paginatedRequest(PostsEndpoint.byPostIdCommentsByCommentIdReplies(postId: postId, commentId: commentId), cursor: cursor, limit: limit) }
     }
 }

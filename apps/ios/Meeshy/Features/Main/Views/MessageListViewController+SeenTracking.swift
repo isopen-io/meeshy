@@ -87,7 +87,7 @@ extension MessageListViewController {
     func flushSeenMessages() {
         let seen = seenAccumulator.drain(at: Self.nowMs())
         guard !seen.isEmpty else { return }
-        onMessagesSeen?(seen, visibleServerMessageIds())
+        onMessagesSeen?(stickerFusions.seen(seen, prep: lastSnapshotPrep), visibleServerMessageIds())
     }
 
     /// Signale IMMÉDIATEMENT tout ce qui est à l'écran, seuil de présence
@@ -116,14 +116,14 @@ extension MessageListViewController {
         lastSeenActivityMs = now
         let seen = seenAccumulator.promoteAndDrain(at: now)
         guard !seen.isEmpty else { return false }
-        onMessagesSeen?(seen, visibleServerMessageIds())
+        onMessagesSeen?(stickerFusions.seen(seen, prep: lastSnapshotPrep), visibleServerMessageIds())
         return true
     }
 
     /// Ce que la liste MONTRE, servi à chaque drain en regard du lot (#3902).
     func visibleServerMessageIds() -> [String] {
         guard isViewLoaded, dataSource != nil else { return [] }
-        return collectionView.indexPathsForVisibleItems.compactMap(serverMessageId(at:))
+        return stickerFusions.seen(collectionView.indexPathsForVisibleItems.compactMap(serverMessageId(at:)), prep: lastSnapshotPrep)
     }
 
     static func nowMs() -> Int {

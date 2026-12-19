@@ -39,7 +39,7 @@ const mockAdapterInstance = { __brand: 'redis-adapter' };
 const createAdapterMock = jest.fn<any>().mockReturnValue(mockAdapterInstance);
 jest.mock('@socket.io/redis-adapter', () => ({ createAdapter: createAdapterMock }));
 
-import { attachSocketIORedisAdapter } from '../redis-adapter';
+import { attachSocketIORedisAdapter, hasSocketIOClusterAdapter } from '../redis-adapter';
 
 function fakeIO() {
   return { adapter: jest.fn() };
@@ -117,5 +117,51 @@ describe('attachSocketIORedisAdapter', () => {
 
     subReadyCallback!();
     expect(handle!.isConnected()).toBe(true);
+  });
+
+  /**
+   * #23711 — LE FAIT, et non la surface.
+   *
+   * Un vrai `Server` porte toujours `serverSideEmit` ; sans adaptateur de
+   * grappe, `InMemoryAdapter` s'y contente d'un `console.warn`. Qui veut
+   * savoir s'il existe un canal ENTRE NŒUDS ne peut donc pas le lire sur la
+   * surface — il le demande ici.
+   */
+  describe('hasSocketIOClusterAdapter', () => {
+    it('est FAUX pour un serveur que ce module n’a jamais vu', () => {
+      expect(hasSocketIOClusterAdapter(fakeIO())).toBe(false);
+    });
+
+    it('est FAUX quand aucune URL n’est configurée — l’adaptateur reste en mémoire', () => {
+      const io = fakeIO();
+      expect(attachSocketIORedisAdapter(io as never)).toBeNull();
+      expect(hasSocketIOClusterAdapter(io)).toBe(false);
+    });
+
+    it('est VRAI dès que l’adaptateur de grappe est posé', () => {
+      const io = fakeIO();
+      attachSocketIORedisAdapter(io as never, 'redis://127.0.0.1:6379');
+      expect(hasSocketIOClusterAdapter(io)).toBe(true);
+    });
+
+    // Le fait redevient faux, et c'est TOUT ce que ce témoin dit : il ne prouve
+    // PAS qu'un canal cesse d'atteindre quoi que ce soit, l'unique lecteur
+    // d'aujourd'hui résolvant le fait une fois pour toutes dans son
+    // constructeur (audit adversarial de #23711). Un témoin dont la limite
+    // n'est pas écrite se lit comme une garde complète.
+    it('et il redevient FAUX à la fermeture', async () => {
+      const io = fakeIO();
+      const handle = attachSocketIORedisAdapter(io as never, 'redis://127.0.0.1:6379');
+      await handle?.close();
+      expect(hasSocketIOClusterAdapter(io)).toBe(false);
+    });
+
+    it('se décide PAR SERVEUR : deux nœuds coexistent dans un même processus', () => {
+      const clusterIO = fakeIO();
+      const soloIO = fakeIO();
+      attachSocketIORedisAdapter(clusterIO as never, 'redis://127.0.0.1:6379');
+      expect(hasSocketIOClusterAdapter(clusterIO)).toBe(true);
+      expect(hasSocketIOClusterAdapter(soloIO)).toBe(false);
+    });
   });
 });

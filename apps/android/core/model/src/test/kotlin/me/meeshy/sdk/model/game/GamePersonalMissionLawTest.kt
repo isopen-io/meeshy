@@ -9,14 +9,34 @@ class GamePersonalMissionLawTest {
         PersonalMissionInput("u1", "2026-10-05", level, 5, nowMinute, hours, usage, multilingual)
 
     @Test
-    fun `la plage dure deux heures pleines entre 8 h et 21 h`() {
-        (1..100).forEach { n ->
-            val draw = GamePersonalMissionLaw.draw(input().copy(userId = "user-$n"))!!
-            assertThat(draw.endMinute - draw.startMinute).isEqualTo(120)
+    fun `la plage dure trois heures et commence a une heure pleine du matin, du midi ou du soir`() {
+        val starts = (1..200).map { n ->
+            val draw = GamePersonalMissionLaw.draw(input(nowMinute = 5 * 60).copy(userId = "user-$n"))!!
+            assertThat(draw.endMinute - draw.startMinute).isEqualTo(180)
             assertThat(draw.startMinute % 60).isEqualTo(0)
-            assertThat(draw.startMinute).isAtLeast(8 * 60)
-            assertThat(draw.startMinute).isAtMost(21 * 60)
+            assertThat(draw.startMinute / 60).isIn(listOf(6, 7, 8, 9, 11, 12, 13, 14, 17, 18, 19, 20))
             assertThat(draw.mission.glory).isEqualTo(0)
+            draw.startMinute / 60
+        }.toSet()
+        assertThat(starts.any { it < 10 }).isTrue()
+        assertThat(starts.any { it in 11..14 }).isTrue()
+        assertThat(starts.any { it >= 17 }).isTrue()
+    }
+
+    @Test
+    fun `la part de l'activite dans la plage, 3 sur 15 sans histogramme lisible`() {
+        val hours = List(24) { h -> if (h == 18) 50.0 else if (h == 19) 4.0 else if (h == 9) 6.0 else 0.0 }
+        assertThat(GamePersonalMissionLaw.windowShare(hours, 17 * 60)).isWithin(1e-12).of(54.0 / 60)
+        assertThat(GamePersonalMissionLaw.windowShare(null, 17 * 60)).isWithin(1e-12).of(3.0 / 15)
+        assertThat(GamePersonalMissionLaw.windowShare(List(24) { 0.0 }, 6 * 60)).isWithin(1e-12).of(3.0 / 15)
+    }
+
+    @Test
+    fun `un compte d'un geste par jour ne recoit qu'une mission d'un geste`() {
+        val oneADay = MissionProfile(MissionCapability.entries.toSet(), mapOf("content.text_message" to 1.0, "tool.reaction" to 1.0))
+        (1..40).forEach { n ->
+            val mission = GamePersonalMissionLaw.draw(input(level = 45, multilingual = true).copy(userId = "u-$n", profile = oneADay))!!.mission
+            assertThat(mission.target).isEqualTo(1)
         }
     }
 
@@ -29,11 +49,12 @@ class GamePersonalMissionLawTest {
 
     @Test
     fun `tire tard, plus aucune plage ne tient et rien n'est tire`() {
-        assertThat(GamePersonalMissionLaw.draw(input(nowMinute = 21 * 60 + 61))).isNull()
-        assertThat(GamePersonalMissionLaw.windowStillFits(21 * 60 + 61)).isFalse()
-        assertThat(GamePersonalMissionLaw.windowStillFits(600)).isTrue()
-        val late = GamePersonalMissionLaw.draw(input(nowMinute = 20 * 60))!!
-        assertThat(late.startMinute).isAtLeast(19 * 60)
+        assertThat(GamePersonalMissionLaw.draw(input(nowMinute = 22 * 60 + 1))).isNull()
+        assertThat(GamePersonalMissionLaw.windowStillFits(22 * 60 + 1)).isFalse()
+        assertThat(GamePersonalMissionLaw.windowStillFits(22 * 60)).isTrue()
+        assertThat(GamePersonalMissionLaw.draw(input(nowMinute = 22 * 60))!!.startMinute).isEqualTo(20 * 60)
+        val late = GamePersonalMissionLaw.draw(input(nowMinute = 19 * 60 + 30))!!
+        assertThat(late.startMinute).isAtLeast(17 * 60)
     }
 
     @Test

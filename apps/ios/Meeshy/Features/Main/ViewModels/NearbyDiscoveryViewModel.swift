@@ -4,298 +4,6 @@ import CoreLocation
 import MeeshySDK
 import os
 
-// MARK: - Les trois lectures d'un même jeu de résultats
-
-/// Densité, pins, liste — la bascule de la spec §4.
-///
-/// Ce n'est pas un filtre : les trois montrent le MÊME rayon autour du MÊME
-/// point. Ce qui change est la granularité de lecture — une chaleur par zone,
-/// un point par publication, une rangée par publication.
-enum NearbyDiscoveryMode: String, CaseIterable, Sendable {
-    case density
-    case pins
-    case list
-    /// **La chaleur par POPULARITÉ** (directive 2026-08-27) — dans la section
-    /// Discover, chauffe les points selon les vues et impressions des
-    /// publications, distincte de la densité (« le plus de posts »).
-    case popular
-}
-
-/// **Les deux SECTIONS de l'écran (switch du haut, directive 2026-08-27).**
-/// `nearby` = autour de moi (Densité · Points · Liste) ; `discover` = la
-/// plateforme (Densité · Populaire), réservée au staff (`NearbyDiscoverAccess`).
-enum NearbyDiscoverySection: String, CaseIterable, Sendable {
-    case nearby
-    case discover
-
-    /// Les sous-modes offerts par la section — l'ordre est celui du picker.
-    var modes: [NearbyDiscoveryMode] {
-        switch self {
-        case .nearby: return [.density, .pins, .list]
-        case .discover: return [.density, .popular]
-        }
-    }
-}
-
-// MARK: - Qui peut voir Discover
-
-/// Le staff de la plateforme, et lui seul : modérateurs, admins, bigboss.
-/// Même famille que l'ancien `ConversationView.isCurrentUserAdminOrMod` (retiré, #11214), mais le rôle
-/// de CONVERSATION n'y entre pas — Discover est une vue de plateforme.
-///
-/// `nonisolated` sur le TYPE : la cible app compile sous
-/// `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor`, le bundle de tests sous
-/// `nonisolated`.
-nonisolated enum NearbyDiscoverAccess {
-    static func isAllowed(role: String?) -> Bool {
-        PlatformRole(raw: role)?.isPrivileged ?? false
-    }
-}
-
-// MARK: - Pourquoi c'est vide
-
-/// **La raison pour laquelle il n'y a rien à voir — jamais un `[]` nu.**
-///
-/// `Post.geoPoint` est nul pour toute publication antérieure au consentement,
-/// et la spec exclut toute rétro-indexation : « aucun résultat » sera donc le
-/// cas NORMAL pendant les premières semaines. Un utilisateur qui voit une
-/// carte vide sans explication conclut que l'écran est cassé — c'est
-/// exactement le défaut que ce chantier existe pour éviter.
-///
-/// Les six cas sont DISJOINTS et se lèvent par des gestes différents : ouvrir
-/// les Réglages, attendre un relevé, se reconnecter, se connecter à un compte,
-/// réessayer, élargir le rayon. Les fondre en un seul état rendrait chacune de
-/// ces actions impossible à proposer.
-enum NearbyEmptyReason: Equatable, Sendable {
-    /// Permission refusée ou restreinte. Se lève dans les Réglages système.
-    case locationDenied
-    /// Permission accordée (ou pas encore demandée) mais aucun relevé. Se lève
-    /// en attendant, ou en déplaçant la carte à la main.
-    case awaitingLocation
-    /// Aucun réseau ET aucun cache. Se lève à la reconnexion.
-    case offline
-    /// Les deux routes exigent un compte : un visiteur entré par lien reçoit
-    /// 401. Cause d'écran vide que la spec §5 n'énumère pas et qu'il faut
-    /// quand même savoir dire.
-    case signInRequired
-    /// Le serveur n'a pas pu répondre : 500, 400, corps illisible. Se lève en
-    /// réessayant.
-    ///
-    /// **Sans ce cas, un échec serveur s'habillait en « aucun résultat dans ce
-    /// rayon »** et envoyait l'utilisateur élargir un rayon qui n'y était pour
-    /// rien — le « repli trompeur » que la spec §5 interdit nommément, et que
-    /// l'énumération existe précisément pour éviter.
-    case serviceUnavailable
-    /// Le serveur a répondu, et il n'y a rien. Se lève en élargissant le
-    /// rayon — ou pas du tout, tant que personne n'a publié de contenu
-    /// découvrable ici.
-    case noneInRadius
-    /// Mode Discover : aucune publication du fil ne porte de lieu. Ne dépend
-    /// ni de la position, ni du réseau — seulement du cache du fil. Se lève en
-    /// relisant.
-    case nothingOnTheMap
-}
-
-// MARK: - Où planter un pin
-
-/// Une publication et le point où il est HONNÊTE de la dessiner.
-///
-/// Le point n'est pas celui du badge : c'est `Post.geoPoint`, la coordonnée
-/// que l'auteur a consenti à rendre trouvable, déjà quantifiée au grain de
-/// `precision`. `precision` accompagne le point pour que la carte puisse le
-/// CERNER — un point quantifié à 1° dessiné nu se lit comme une adresse.
-///
-/// `precision` est `nil` sur le seul chemin où le grain est inconnu : une
-/// publication servie depuis le CACHE, dont on ne retient que le badge public
-/// déjà affiché sur la publication elle-même. Aucun cercle n'est alors dessiné
-/// — on ne prétend pas connaître une zone qu'on n'a pas.
-struct NearbyMapPin: Identifiable {
-    let post: FeedPost
-    let latitude: Double
-    let longitude: Double
-    let precision: DiscoverabilityPrecision?
-
-    var id: String { post.id }
-
-    var coordinate: CLLocationCoordinate2D {
-        CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
-    }
-
-    /// Le point consenti SANS la publication : ce que le ViewModel retient
-    /// d'une réponse réseau, indépendamment de la liste affichée.
-    struct Placement: Equatable {
-        let latitude: Double
-        let longitude: Double
-        let precision: DiscoverabilityPrecision?
-    }
-}
-
-// MARK: - Seams
-
-/// Autorisation et relevé de position, injectables.
-///
-/// Le ViewModel ne crée JAMAIS de `CLLocationManager` : la spec §5 renvoie
-/// explicitement à la vigilance d'isolation d'acteur du picker
-/// (`LocationPickerModel` est `nonisolated` + `@unchecked Sendable` pour une
-/// raison de deinit, pas par confort). Passer par ce protocole rend les cinq
-/// états vides testables sans CoreLocation.
-protocol NearbyLocationProviding: AnyObject, Sendable {
-    var authorizationStatus: CLAuthorizationStatus { get }
-    func requestAuthorization()
-    /// Le dernier relevé connu, ou `nil` si aucun n'est disponible. Ne demande
-    /// jamais l'autorisation elle-même.
-    func currentCoordinate() async -> CLLocationCoordinate2D?
-}
-
-/// Le cache des résultats, injectable.
-///
-/// Il ne s'agit pas d'un magasin neuf : l'implémentation réelle passe par
-/// `CacheCoordinator.shared.feed`, exactement comme la liste des signets. Le
-/// protocole existe pour que les QUATRE cas de `CacheResult` soient exerçables
-/// — un `.stale` ne se fabrique pas en attendant cinq minutes dans un test, et
-/// c'est précisément le cas qui porte le Stale-While-Revalidate.
-protocol NearbyPostCaching: Sendable {
-    func load(key: String) async -> CacheResult<[FeedPost]>
-    func save(_ posts: [FeedPost], key: String) async
-}
-
-/// L'implémentation réelle : le magasin de feed déjà en place, sous une clé
-/// préfixée `nearby:` pour ne jamais écraser « main-feed » ni « bookmarks ».
-struct NearbyFeedPostCache: NearbyPostCaching {
-    private static let log = MeeshyLog.logger(.nearbyCache)
-
-    func load(key: String) async -> CacheResult<[FeedPost]> {
-        await CacheCoordinator.shared.feed.load(for: key)
-    }
-
-    func save(_ posts: [FeedPost], key: String) async {
-        do {
-            try await CacheCoordinator.shared.feed.save(posts, for: key)
-        } catch {
-            // Un cache non écrit dégrade l'écran suivant ; il ne casse pas
-            // celui-ci. Mais un échec muet rend le symptôme (« ça repart
-            // toujours d'un squelette ») introuvable.
-            Self.log.error("nearby cache save failed: \(error.localizedDescription, privacy: .public)")
-        }
-    }
-}
-
-/// Le fournisseur réel de position pour l'écran de découverte.
-///
-/// `nonisolated` sur le TYPE + `@unchecked Sendable`, MÊME raison que
-/// `LocationPickerModel` : la cible app compile sous
-/// `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor`, et une classe `@MainActor`
-/// sans deinit écrite reçoit une deinit ISOLÉE dont le shim de
-/// rétro-déploiement libère deux fois le scope task-local sur iOS < 26.
-///
-/// L'invariant `@unchecked` est vérifié : `CLLocationManager` est créé sur le
-/// main (le singleton naît au premier accès depuis la vue), ses callbacks de
-/// delegate reviennent sur le fil qui l'a créé, et les continuations en
-/// attente sont protégées par un verrou et reprises UNE seule fois.
-nonisolated final class NearbyLocationProvider: NSObject, CLLocationManagerDelegate,
-                                                NearbyLocationProviding, @unchecked Sendable {
-    static let shared = NearbyLocationProvider()
-
-    private let manager = CLLocationManager()
-    private let lock = NSLock()
-    private var waiters: [CheckedContinuation<CLLocationCoordinate2D?, Never>] = []
-    private var isAwaitingFix = false
-
-    override init() {
-        super.init()
-        manager.desiredAccuracy = kCLLocationAccuracyHundredMeters
-    }
-
-    var authorizationStatus: CLAuthorizationStatus {
-        manager.authorizationStatus
-    }
-
-    func requestAuthorization() {
-        if manager.delegate == nil { manager.delegate = self }
-        guard manager.authorizationStatus == .notDetermined else { return }
-        manager.requestWhenInUseAuthorization()
-    }
-
-    /// **L'octroi est un ÉVÉNEMENT, pas un instant.**
-    ///
-    /// La boîte de dialogue système est asynchrone : au retour immédiat de
-    /// `requestWhenInUseAuthorization()`, le statut est encore
-    /// `.notDetermined`. Rendre `nil` là-dessus faisait annoncer un échec —
-    /// « Position introuvable » — DERRIÈRE l'alerte que l'utilisateur n'avait
-    /// pas encore fermée, et rien ne rattrapait le « Autoriser » qu'il tapait
-    /// ensuite. Le tout premier usage de la fonctionnalité rendait donc un
-    /// écran en erreur.
-    ///
-    /// On ATTEND donc la décision, et c'est
-    /// `locationManagerDidChangeAuthorization` qui reprend les attentes : soit
-    /// en demandant le relevé (accordé), soit en rendant `nil` (refusé), et
-    /// l'appelant relit alors le statut pour nommer la bonne raison.
-    func currentCoordinate() async -> CLLocationCoordinate2D? {
-        if let known = manager.location?.coordinate { return known }
-        if manager.delegate == nil { manager.delegate = self }
-        switch manager.authorizationStatus {
-        case .authorizedWhenInUse, .authorizedAlways, .notDetermined:
-            break
-        default:
-            return nil
-        }
-        return await withCheckedContinuation { continuation in
-            lock.lock()
-            waiters.append(continuation)
-            let shouldRequest = !isAwaitingFix
-            isAwaitingFix = true
-            lock.unlock()
-            // Deux `requestLocation()` concurrents font annuler le premier par
-            // CoreLocation, qui répond alors `kCLErrorLocationUnknown` — le
-            // même piège que le picker a déjà payé. Et tant que la permission
-            // n'est pas tranchée, il n'y a rien à demander : `requestLocation`
-            // y échouerait, et c'est le delegate d'autorisation qui relancera.
-            guard shouldRequest, Self.isAuthorized(manager.authorizationStatus) else { return }
-            manager.requestLocation()
-        }
-    }
-
-    private static func isAuthorized(_ status: CLAuthorizationStatus) -> Bool {
-        status == .authorizedWhenInUse || status == .authorizedAlways
-    }
-
-    private func resumeWaiters(with coordinate: CLLocationCoordinate2D?) {
-        lock.lock()
-        let pending = waiters
-        waiters.removeAll()
-        isAwaitingFix = false
-        lock.unlock()
-        pending.forEach { $0.resume(returning: coordinate) }
-    }
-
-    func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-        resumeWaiters(with: locations.last?.coordinate)
-    }
-
-    func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
-        resumeWaiters(with: nil)
-    }
-
-    /// La moitié qui manquait : sans elle, une permission ACCORDÉE ne
-    /// déclenchait rien du tout et l'écran restait sur son état d'erreur
-    /// jusqu'à ce que l'utilisateur le quitte et y revienne.
-    func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
-        let status = manager.authorizationStatus
-        if Self.isAuthorized(status) {
-            lock.lock()
-            let hasWaiters = !waiters.isEmpty
-            lock.unlock()
-            guard hasWaiters else { return }
-            manager.requestLocation()
-            return
-        }
-        guard status != .notDetermined else { return }
-        // Refus explicite : il n'y aura pas de relevé, et faire patienter
-        // indéfiniment serait pire qu'un « non ».
-        resumeWaiters(with: nil)
-    }
-}
-
 // MARK: - ViewModel
 
 /// L'état de l'écran « À proximité » (spec du 2026-08-02 §4).
@@ -448,20 +156,21 @@ final class NearbyDiscoveryViewModel: ObservableObject {
     /// le runtime vérifie l'exécuteur à son entrée. Sans `receive(on:)`, la
     /// première transition réseau après l'ouverture de l'écran trappait
     /// (`SIGTRAP`, `_dispatch_assert_queue_fail`) — le crash « Find nearby »
-    /// du 2026-08-25, quelques secondes après le tap. Même forme que
+    /// quelques secondes après le tap. Même forme que
     /// `SyncPillViewModel`, l'autre abonné de ce publisher.
     private func observeNetwork() {
         network.isOfflinePublisher
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] offline in
-                Task { @MainActor in
-                    guard let self else { return }
-                    self.isOffline = offline
-                    guard !offline else { return }
-                    await self.load()
-                }
+            .relay(through: OrderedEventLane()) { [weak self] offline in
+                await self?.applyReachability(offline: offline)
             }
             .store(in: &cancellables)
+    }
+
+    private func applyReachability(offline: Bool) async {
+        isOffline = offline
+        guard !offline else { return }
+        await load()
     }
 
     // MARK: - Lecture
@@ -490,7 +199,8 @@ final class NearbyDiscoveryViewModel: ObservableObject {
                     post: post,
                     latitude: placement.latitude,
                     longitude: placement.longitude,
-                    precision: placement.precision
+                    precision: placement.precision,
+                    originCity: placement.originCity
                 )
             }
             guard let badge = post.location else { return nil }
@@ -871,7 +581,8 @@ final class NearbyDiscoveryViewModel: ObservableObject {
             partial[item.id] = NearbyMapPin.Placement(
                 latitude: point.latitude,
                 longitude: point.longitude,
-                precision: item.geoPrecision
+                precision: item.geoSource == .origin ? .city : item.geoPrecision,
+                originCity: item.geoSource == .origin ? (item.originCity ?? UnifiedMapOriginZoneCopy.unnamedCity) : nil
             )
         }
     }

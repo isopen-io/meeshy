@@ -19,7 +19,7 @@ import MeeshySDK
 
 /// Stockage du texte du composer, hors de l'arbre de dépendances de la racine.
 ///
-/// Politique de persistance du brouillon (décision produit 2026-06-09) :
+/// Politique de persistance du brouillon:
 /// - **Fin de mot** (espace, retour ligne) ou **champ vidé** → persistance
 ///   IMMÉDIATE. Le brouillon est donc durable mot par mot.
 /// - **Milieu de mot** → fenêtre de 400 ms (filet de sécurité pour une pause
@@ -35,6 +35,7 @@ final class ConversationComposerTextModel: ObservableObject {
     // Garde : MainActorDeinitSourceGuardTests / MeeshyUIDeinitSourceGuardTests.
     nonisolated deinit {}
     @Published var text: String = ""
+    private(set) var origin: ContentOrigin? = .typed
 
     /// Installé par la vue (onAppear) : reçoit le texte à persister —
     /// branché sur `persistDraft` côté ConversationView.
@@ -47,6 +48,7 @@ final class ConversationComposerTextModel: ObservableObject {
             .dropFirst()
             .sink { [weak self] newValue in
                 guard let self else { return }
+                self.origin = ComposerTextOriginLaw.afterEdit(self.origin, text: newValue)
                 if newValue.isEmpty || newValue.last?.isWhitespace == true {
                     self.persistNow(newValue)
                 } else {
@@ -74,6 +76,15 @@ final class ConversationComposerTextModel: ObservableObject {
     /// passage en arrière-plan pour ne jamais perdre la fin de saisie.
     func flushPendingChange() {
         persistNow(text)
+    }
+
+    func notePaste() {
+        origin = .pasted
+    }
+
+    func restore(_ draft: String) {
+        text = draft
+        origin = draft.isEmpty ? .typed : nil
     }
 }
 

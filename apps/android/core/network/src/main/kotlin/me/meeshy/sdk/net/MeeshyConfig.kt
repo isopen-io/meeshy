@@ -9,6 +9,9 @@ data class MeeshyConfig(
     val socketUrl: String = DEFAULT_SOCKET_URL,
     val enableLogging: Boolean = false,
 ) {
+    /** Le serveur que CE processus joint (schéma + hôte + port) : l'origine d'une session qui s'y ouvre (#21245). */
+    val serverOrigin: String get() = ServerEnvironmentResolver.serverOrigin(apiBaseUrl)
+
     companion object {
         const val DEFAULT_API_BASE_URL: String = "https://gate.meeshy.me/api/v1/"
         const val DEFAULT_SOCKET_URL: String = "https://gate.meeshy.me"

@@ -1,4 +1,6 @@
-import { describe, expect, test } from 'bun:test';
+import { beforeAll, describe, expect, test } from 'bun:test';
+
+import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 
 import {
   memoriserLienParLecteur,
@@ -64,15 +66,15 @@ describe('partagerInvitation', () => {
 });
 
 describe('RETOUR_INVITATION', () => {
-  test('ne parle QUE des issues muettes', async () => {
+  test('ne parle QUE des issues muettes, par une clé du catalogue (#21704)', async () => {
     const { RETOUR_INVITATION } = await import('./invitation');
     // La feuille du système a déjà parlé : redoubler serait du bruit.
     expect(RETOUR_INVITATION.partage).toBeNull();
     expect(RETOUR_INVITATION.annule).toBeNull();
     // Rien n'a bougé à l'écran : sans un mot, « c'est fait » et « rien ne
     // s'est passé » sont indiscernables.
-    expect(RETOUR_INVITATION.copie).toBeTruthy();
-    expect(RETOUR_INVITATION.indisponible).toBeTruthy();
+    expect(RETOUR_INVITATION.copie).toBe('conversation.details.share.copied');
+    expect(RETOUR_INVITATION.indisponible).toBe('list.quick.invite.unavailable');
   });
 });
 
@@ -140,11 +142,16 @@ describe('partagerInvitationParrainee — inviter avec SON code (#6707)', () => 
 });
 
 describe('retourInvitationParrainee — ce que l’utilisateur doit s’entendre dire', () => {
-  test('un lien indisponible SE VOIT, et n’invite pas à partager la page nue', () => {
-    const message = retourInvitationParrainee({ resultat: 'lien-indisponible' });
+  beforeAll(async () => {
+    await Promise.all((['fr', 'en', 'ar', 'de'] as const).map((language) => loadInterfaceCatalog(language)));
+  });
 
-    expect(message).toBeTruthy();
-    expect(message ?? '').not.toContain('adresse de cette page');
+  test('un lien indisponible SE VOIT, et n’invite pas à partager la page nue', () => {
+    const message = retourInvitationParrainee({ resultat: 'lien-indisponible' }, 'fr');
+
+    expect(message?.text).toBeTruthy();
+    expect(message?.keep).toBe(false);
+    expect(message?.text ?? '').not.toContain('adresse de cette page');
   });
 
   /**
@@ -153,16 +160,23 @@ describe('retourInvitationParrainee — ce que l’utilisateur doit s’entendre
    * une adresse SANS code : le message porte donc le lien lui-même.
    */
   test('partage impossible : le message porte le lien de parrainage, à copier à la main', () => {
-    const message = retourInvitationParrainee({ resultat: 'indisponible', lien: LIEN_PARRAIN });
+    const message = retourInvitationParrainee({ resultat: 'indisponible', lien: LIEN_PARRAIN }, 'fr');
 
-    expect(message ?? '').toContain(LIEN_PARRAIN);
-    expect(message ?? '').not.toContain('adresse de cette page');
+    expect(message?.text ?? '').toContain(LIEN_PARRAIN);
+    expect(message?.keep).toBe(true);
+    expect(message?.text ?? '').not.toContain('adresse de cette page');
   });
 
   test('la feuille a déjà parlé : partage et annulation se taisent, la copie s’annonce', () => {
-    expect(retourInvitationParrainee({ resultat: 'partage', lien: LIEN_PARRAIN })).toBeNull();
-    expect(retourInvitationParrainee({ resultat: 'annule', lien: LIEN_PARRAIN })).toBeNull();
-    expect(retourInvitationParrainee({ resultat: 'copie', lien: LIEN_PARRAIN })).toBeTruthy();
+    expect(retourInvitationParrainee({ resultat: 'partage', lien: LIEN_PARRAIN }, 'fr')).toBeNull();
+    expect(retourInvitationParrainee({ resultat: 'annule', lien: LIEN_PARRAIN }, 'fr')).toBeNull();
+    expect(retourInvitationParrainee({ resultat: 'copie', lien: LIEN_PARRAIN }, 'fr')).toEqual({ text: 'Lien copié.', keep: false });
+  });
+
+  test('le retour parle la langue d’interface, jamais un français figé (#21704)', () => {
+    expect(retourInvitationParrainee({ resultat: 'copie', lien: LIEN_PARRAIN }, 'en')?.text).toBe('Link copied.');
+    expect(retourInvitationParrainee({ resultat: 'indisponible', lien: LIEN_PARRAIN }, 'ar')?.text).toContain(LIEN_PARRAIN);
+    expect(retourInvitationParrainee({ resultat: 'lien-indisponible' }, 'de')?.text).not.toBe(retourInvitationParrainee({ resultat: 'lien-indisponible' }, 'fr')?.text);
   });
 });
 

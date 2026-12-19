@@ -1,24 +1,20 @@
-import { act, useState } from 'react';
-import { createRoot, type Root } from 'react-dom/client';
-import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
+import { beforeAll, describe, expect, test } from 'bun:test';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 import { decodeFriendRequest, decodePerson, type FriendRequestRecord, type PersonSummary } from '@/lib/api/friend-requests';
-import type { DiscoverTab, Relationship } from '@/lib/discover/view';
+import type { Relationship } from '@/lib/discover/view';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
-import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
+import { FriendRequestRow, type RequestRowHandlers } from './friend-request-row';
 import {
   BlockedPersonRow,
   ConnectionAction,
   DiscoverHeader,
   DiscoverOfflineNotice,
-  DiscoverTabBar,
+  FriendsSection,
   InviteCard,
   PersonResultRow,
-  ReceivedRequestRow,
-  SentRequestRow,
-  discoverTabLabel,
+  SuggestionPersonRow,
   type ConnectionHandlers,
 } from './discover-parts';
 
@@ -37,6 +33,7 @@ beforeAll(async () => {
 const noop = () => undefined;
 const NOW = new Date('2026-09-13T12:00:00.000Z');
 const handlers: ConnectionHandlers = { onAdd: noop, onCancel: noop, onAccept: noop, onReject: noop };
+const rowHandlers: RequestRowHandlers = { onAccept: noop, onReject: noop, onCancel: noop };
 
 /** Une charge de passerelle qui PORTE la présence d'un inconnu — ce que la loi interdit de peindre. */
 const wirePerson = (overrides: Readonly<Record<string, unknown>> = {}) => ({
@@ -70,9 +67,9 @@ const action = (relationship: Relationship) =>
 describe('aucune pastille de présence, même quand la charge en porte une', () => {
   test('une personne de la recherche, une demande reçue, une envoyée, un bloqué : aucun point', () => {
     const rows = [
-      renderToStaticMarkup(<PersonResultRow language="fr" person={ada} relationship={{ kind: 'none' }} handlers={handlers} />),
-      renderToStaticMarkup(<ReceivedRequestRow language="fr" request={request()} now={NOW} onAccept={noop} onReject={noop} />),
-      renderToStaticMarkup(<SentRequestRow language="fr" request={request({ senderId: 'u-me', receiverId: 'u-ada', sender: wirePerson({ id: 'u-me' }), receiver: wirePerson() })} now={NOW} onCancel={noop} />),
+      renderToStaticMarkup(<PersonResultRow language="fr" person={ada} relationship={{ kind: 'none' }} handlers={handlers} onOpenProfile={noop} />),
+      renderToStaticMarkup(<FriendRequestRow language="fr" request={request()} bucket="received" now={NOW} caption={null} handlers={rowHandlers} />),
+      renderToStaticMarkup(<FriendRequestRow language="fr" request={request({ senderId: 'u-me', receiverId: 'u-ada', sender: wirePerson({ id: 'u-me' }), receiver: wirePerson() })} bucket="sent" now={NOW} caption={null} handlers={rowHandlers} />),
       renderToStaticMarkup(<BlockedPersonRow language="fr" person={ada} onUnblock={noop} />),
     ];
     rows.forEach((html) => {
@@ -111,51 +108,168 @@ describe('le geste qu’une ligne de recherche offre — `ConnectionActionView`'
   });
 });
 
-describe('les onglets', () => {
-  test('quatre onglets — ceux de `PeopleDiscoveryView`, puis « Cercles » (#13938) —, l’actif se dit choisi', () => {
-    const html = renderToStaticMarkup(<DiscoverTabBar language="fr" selected="requests" received={0} onSelect={noop} />);
-    expect([...html.matchAll(/data-discover-tab="(\w+)"/g)].map((m) => m[1])).toEqual(['discover', 'requests', 'blocked', 'circles']);
-    expect(html).toContain('Cercles');
-    expect(html).toMatch(/aria-selected="true"[^>]*data-discover-tab="requests"/);
-    expect(html).not.toContain('data-discover-tab-count');
-  });
-
-  test('un seul onglet — le sélectionné — est dans l’ordre de tabulation (#6422)', () => {
-    const html = renderToStaticMarkup(<DiscoverTabBar language="fr" selected="requests" received={0} onSelect={noop} />);
-    expect(html).toMatch(/tabindex="-1"[^>]*data-discover-tab="discover"/);
-    expect(html).toMatch(/tabindex="0"[^>]*data-discover-tab="requests"/);
-    expect(html).toMatch(/tabindex="-1"[^>]*data-discover-tab="blocked"/);
-  });
-
-  test('« Demandes » porte le compte des reçues et l’annonce ; au-delà de 99, « 99+ »', () => {
-    const three = renderToStaticMarkup(<DiscoverTabBar language="fr" selected="discover" received={3} onSelect={noop} />);
-    expect(three).toContain('data-discover-tab-count="3"');
-    expect(three).toContain('aria-label="Demandes, 3 reçues"');
-    expect(discoverTabLabel('fr', 'requests', 1)).toBe('Demandes, 1 reçue');
-    expect(discoverTabLabel('en', 'requests', 120)).toBe('Requests, 99+ received');
-    expect(discoverTabLabel('fr', 'blocked', 3)).toBe('Bloqués');
-  });
-
-  test('l’en-tête : un retour nommé et le titre « Découvrir »', () => {
+describe('l’en-tête de la vue Amis (#21317)', () => {
+  test('un retour nommé vers les conversations, le titre « Amis », et aucun onglet', () => {
     const html = renderToStaticMarkup(<DiscoverHeader language="fr" />);
     expect(html).toContain('aria-label="Revenir aux conversations"');
-    expect(html).toContain('Découvrir');
+    expect(html).toMatch(/<h1[^>]*>Amis<\/h1>/);
+    expect(html).not.toContain('role="tab"');
+    expect(html).not.toContain('role="tablist"');
+  });
+
+  test('au repos, l’en-tête porte le retour, le titre, « Cercles » puis ⋯ ; « Bloqués » est derrière (#22495, G1)', () => {
+    const html = renderToStaticMarkup(<DiscoverHeader language="fr" />);
+    expect(html).toContain('data-friends-more');
+    expect(html).toMatch(/<button[^>]*aria-label="Plus"[^>]*>/);
+    expect(html).not.toContain('data-friends-list=');
+    expect(html).not.toContain('Bloqués');
+    expect(html).toMatch(/<button[^>]*aria-label="Cercles"[^>]*>/);
+    expect(html.indexOf('data-friends-circles')).toBeGreaterThan(-1);
+    expect(html.indexOf('data-friends-circles')).toBeLessThan(html.indexOf('data-friends-more'));
+  });
+
+  test('« Mes amis » porte son propre titre et revient à la vue Amis', () => {
+    const html = renderToStaticMarkup(<DiscoverHeader language="fr" title="Mes amis" />);
+    expect(html).toMatch(/<h1[^>]*>Mes amis<\/h1>/);
+    expect(html.match(/<a [^>]*data-discover-back[^>]*>/)?.[0] ?? '').toContain('href="/discover"');
+    expect(html).not.toContain('data-friends-more');
+  });
+
+  test('depuis une liste à part, le titre est le sien et le retour ramène à la vue Amis', () => {
+    const html = renderToStaticMarkup(<DiscoverHeader language="fr" view="blocked" />);
+    expect(html).toMatch(/<h1[^>]*>Bloqués<\/h1>/);
+    const back = html.match(/<a [^>]*data-discover-back[^>]*>/)?.[0] ?? '';
+    expect(back).toContain('href="/discover"');
+    expect(back).toContain('aria-label="Revenir aux amis"');
+    expect(html).not.toContain('data-friends-more');
+    expect(html).not.toContain('data-friends-circles');
+  });
+});
+
+describe('une section et une suggestion de la vue Amis (#21317)', () => {
+  test('une section est une région nommée par son titre', () => {
+    const html = renderToStaticMarkup(
+      <FriendsSection name="received" title="À répondre">
+        <ul />
+      </FriendsSection>,
+    );
+    expect(html).toMatch(/<section[^>]*data-friends-section="received"[^>]*aria-labelledby="friends-section-received"/);
+    expect(html).toMatch(/id="friends-section-received"[\s\S]*role="heading" aria-level="2"[\s\S]*À répondre/);
+  });
+
+  test('son titre est l’en-tête de section du kit, compté comme sur iOS ; « Suggestions » ne compte pas', () => {
+    const counted = renderToStaticMarkup(
+      <FriendsSection name="received" title="À répondre" count={3}>
+        <ul />
+      </FriendsSection>,
+    );
+    expect(counted).toContain('data-kit-section-title');
+    expect(counted).toMatch(/data-kit-section-count="">3</);
+    const uncounted = renderToStaticMarkup(
+      <FriendsSection name="suggestions" title="Suggestions">
+        <ul />
+      </FriendsSection>,
+    );
+    expect(uncounted).toContain('data-kit-section-title');
+    expect(uncounted).not.toContain('data-kit-section-count');
+  });
+
+  const suggestion = (relationship: Relationship) =>
+    renderToStaticMarkup(
+      <SuggestionPersonRow language="fr" person={ada} reason="3 amis en commun" relationship={relationship} handlers={handlers} onMessage={noop} onDismiss={noop} onOpenProfile={noop} writingId={null} />,
+    );
+
+  test('une suggestion dit sa raison et offre Ajouter, Écrire et écarter, trois gestes nommés', () => {
+    const html = suggestion({ kind: 'none' });
+    expect(html).toContain('3 amis en commun');
+    expect(html).toContain('aria-label="Ajouter Ada Lovelace"');
+    expect(html).toContain('aria-label="Écrire à Ada Lovelace"');
+    expect(html).toContain('aria-label="Ne plus suggérer Ada Lovelace"');
+    expect(html).not.toContain('data-presence');
+  });
+
+  test('« Écrire » précède « Ajouter », poussés au bord de fin comme sur iOS : le geste primaire tombe sous le pouce', () => {
+    const html = suggestion({ kind: 'none' });
+    expect(html.indexOf('data-suggestion-message')).toBeLessThan(html.indexOf('aria-label="Ajouter Ada Lovelace"'));
+    const button = html.lastIndexOf('<button', html.indexOf('data-suggestion-message'));
+    const gestures = html.slice(html.lastIndexOf('<span class="', button), button);
+    expect(gestures).toContain('justify-end');
+    expect(gestures).not.toContain('ps-14');
+  });
+
+  test('une fois ajoutée, elle reste à sa place et dit « En attente »', () => {
+    const html = suggestion({ kind: 'pendingSent', request: request() });
+    expect(html).toContain('data-relationship="pendingSent"');
+    expect(html).toContain('En attente');
+    expect(html).not.toContain('aria-label="Ajouter Ada Lovelace"');
+  });
+});
+
+describe('la carte de verre des suggestions et des demandes (#21354)', () => {
+  const LOOK = {
+    languages: ['fr', 'pt', 'wo'],
+    countryCode: 'SN',
+    bannerUrl: 'https://cdn.meeshy.me/b.jpg',
+    accentColor: '#E91E63',
+    profileDecor: { avatarRing: null, banner: null, bannerFrame: null },
+  };
+  const row = (look?: typeof LOOK) =>
+    renderToStaticMarkup(
+      <SuggestionPersonRow language="fr" person={ada} reason="3 amis en commun" look={look} relationship={{ kind: 'none' }} handlers={handlers} onMessage={noop} onDismiss={noop} onOpenProfile={noop} writingId={null} />,
+    );
+
+  test('une suggestion : verre teinté par l’accent servi, bannière, drapeau nommé, deux puces et « +1 », la raison toujours là', () => {
+    const html = row(LOOK);
+    const card = html.match(/<li [^>]*data-suggestion="[^"]+"[^>]*>/)?.[0] ?? '';
+    expect(card).toContain('friend-glass');
+    expect(card).toContain('--friend-accent:#E91E63');
+    expect(html).toContain('glass-tone glass glass-card friend-glass__pane');
+    expect(html).toContain('data-friend-banner="photo"');
+    expect(html).toMatch(/role="img" data-person-country="SN" aria-label="Sénégal"/);
+    expect([...html.matchAll(/data-person-language="(\w+)"/g)].map((m) => m[1])).toEqual(['fr', 'pt']);
+    expect(html).toContain('data-person-languages-more="1"');
+    expect(html).toContain('3 amis en commun');
+    expect(html).not.toContain('data-presence');
+  });
+
+  test('sans carte servie, la suggestion garde le verre à l’accent de la personne, sans en-tête ni marque', () => {
+    const html = row();
+    expect(html).toContain('glass-tone glass glass-card friend-glass__pane');
+    expect(html).toMatch(/--friend-accent:#[0-9A-F]{6}/i);
+    expect(html).not.toContain('data-friend-banner');
+    expect(html).not.toContain('data-person-marks');
+  });
+
+  test('une demande reçue ou envoyée : la ligne PLATE d’un ami, sans verre ni rien que sa charge ne serve (#22118)', () => {
+    const received = renderToStaticMarkup(<FriendRequestRow language="fr" request={request()} bucket="received" now={NOW} caption={null} handlers={rowHandlers} />);
+    const sent = renderToStaticMarkup(
+      <FriendRequestRow language="fr" request={request({ senderId: 'u-me', receiverId: 'u-grace', sender: wirePerson({ id: 'u-me' }), receiver: wirePerson({ id: 'u-grace', displayName: 'Grace Hopper' }) })} bucket="sent" now={NOW} caption={null} handlers={rowHandlers} />,
+    );
+    [received, sent].forEach((html) => {
+      expect(html).toMatch(/^<li [^>]*data-request=/);
+      expect(html).not.toContain('data-friend-glass');
+      expect(html).not.toContain('friend-glass__pane');
+      expect(html).not.toContain('data-friend-banner');
+      expect(html).not.toContain('data-person-marks');
+      expect(html).not.toContain('data-presence');
+    });
   });
 });
 
 describe('les lignes de demandes et de bloqués', () => {
-  test('une demande reçue sans message dit l’intention, et porte son heure', () => {
-    const html = renderToStaticMarkup(<ReceivedRequestRow language="fr" request={request()} now={NOW} onAccept={noop} onReject={noop} />);
-    expect(html).toContain('Souhaite entrer en contact avec vous');
+  test('une demande reçue sans message ne redit pas l’intention (le panneau la porte), et porte son heure', () => {
+    const html = renderToStaticMarkup(<FriendRequestRow language="fr" request={request()} bucket="received" now={NOW} caption={null} handlers={rowHandlers} />);
+    expect(html).not.toContain('Souhaite entrer en contact avec vous');
+    expect(html).not.toContain('data-request-message');
     expect(html).toMatch(/datetime="2026-09-13T09:00:00.000Z"/i);
-    const withMessage = renderToStaticMarkup(<ReceivedRequestRow language="fr" request={request({ message: 'On se connaît !' })} now={NOW} onAccept={noop} onReject={noop} />);
+    const withMessage = renderToStaticMarkup(<FriendRequestRow language="fr" request={request({ message: 'On se connaît !' })} bucket="received" now={NOW} caption={null} handlers={rowHandlers} />);
     expect(withMessage).toContain('On se connaît !');
     expect(withMessage).not.toContain('Souhaite entrer en contact');
   });
 
   test('une demande envoyée montre le DESTINATAIRE et son annulation nommée', () => {
     const sent = request({ senderId: 'u-me', receiverId: 'u-grace', sender: wirePerson({ id: 'u-me', displayName: 'Moi' }), receiver: wirePerson({ id: 'u-grace', displayName: 'Grace Hopper' }) });
-    const html = renderToStaticMarkup(<SentRequestRow language="fr" request={sent} now={NOW} onCancel={noop} />);
+    const html = renderToStaticMarkup(<FriendRequestRow language="fr" request={sent} bucket="sent" now={NOW} caption={null} handlers={rowHandlers} />);
     expect(html).toContain('Grace Hopper');
     expect(html).not.toContain('>Moi<');
     expect(html).toContain('aria-label="Annuler la demande envoyée à Grace Hopper"');
@@ -184,7 +298,7 @@ describe('inviter par e-mail', () => {
 
 describe('hors ligne (#6419)', () => {
   test('sur un cache non vide, la liste reste et le dit', () => {
-    expect(renderToStaticMarkup(<DiscoverOfflineNotice language="fr" cold={false} />)).toContain('Vous voyez la liste du dernier chargement.');
+    expect(renderToStaticMarkup(<DiscoverOfflineNotice language="fr" cold={false} />)).toContain('Tu vois la liste du dernier chargement.');
   });
 
   test('à cache FROID, l’annonce ne promet aucune liste déjà chargée', () => {
@@ -192,105 +306,5 @@ describe('hors ligne (#6419)', () => {
     expect(html).toContain('role="status"');
     expect(html).toContain('La liste se chargera dès le retour du réseau.');
     expect(html).not.toContain('dernier chargement');
-  });
-});
-
-/**
- * LES FLÈCHES DU TABLIST (#6422) — `role="tablist"`/`role="tab"` promettent
- * au clavier le motif WAI-ARIA « Tabs » ; sans DOM réel, aucun témoin ne peut
- * observer le focus qui se déplace (`renderToStaticMarkup` n'a pas de
- * `document`). Patron `message-menu.test.tsx` (happy-dom + `createRoot` +
- * `act`), scopé à ce bloc seulement.
- */
-describe('DiscoverTabBar — les flèches du clavier (#6422)', () => {
-  const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
-
-  beforeAll(() => {
-    ensureHappyDomRegistered();
-    globals.IS_REACT_ACT_ENVIRONMENT = true;
-  });
-
-  afterAll(async () => {
-    delete globals.IS_REACT_ACT_ENVIRONMENT;
-    await releaseHappyDomIfRegistered();
-  });
-
-  let container: HTMLDivElement;
-  let root: Root;
-
-  afterEach(() => {
-    act(() => {
-      root.unmount();
-    });
-    container.remove();
-  });
-
-  function Harness({ language, initial }: { readonly language: 'fr' | 'ar'; readonly initial: DiscoverTab }) {
-    const [selected, setSelected] = useState<DiscoverTab>(initial);
-    return <DiscoverTabBar language={language} selected={selected} received={0} onSelect={setSelected} />;
-  }
-
-  const mount = (language: 'fr' | 'ar' = 'fr', initial: DiscoverTab = 'discover') => {
-    container = document.createElement('div');
-    document.body.appendChild(container);
-    root = createRoot(container);
-    act(() => {
-      root.render(<Harness language={language} initial={initial} />);
-    });
-    return container;
-  };
-
-  const tab = (name: DiscoverTab): HTMLElement => {
-    const el = document.querySelector<HTMLElement>(`[data-discover-tab="${name}"]`);
-    if (el === null) throw new Error(`aucun onglet « ${name} »`);
-    return el;
-  };
-
-  const press = (el: HTMLElement, key: string) => {
-    act(() => {
-      el.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key }));
-    });
-  };
-
-  test('ArrowRight avance d’un onglet et le sélectionne', () => {
-    mount();
-    act(() => tab('discover').focus());
-    press(tab('discover'), 'ArrowRight');
-    expect(document.activeElement).toBe(tab('requests'));
-    expect(tab('requests').getAttribute('aria-selected')).toBe('true');
-  });
-
-  test('ArrowLeft depuis le premier onglet boucle sur le dernier', () => {
-    mount();
-    act(() => tab('discover').focus());
-    press(tab('discover'), 'ArrowLeft');
-    expect(document.activeElement).toBe(tab('circles'));
-  });
-
-  test('End puis Home vont au dernier puis au premier onglet', () => {
-    mount();
-    act(() => tab('discover').focus());
-    press(tab('discover'), 'End');
-    expect(document.activeElement).toBe(tab('circles'));
-    press(tab('circles'), 'Home');
-    expect(document.activeElement).toBe(tab('discover'));
-  });
-
-  test('en arabe, les flèches s’inversent : ArrowLeft avance', () => {
-    mount('ar');
-    act(() => tab('discover').focus());
-    press(tab('discover'), 'ArrowLeft');
-    expect(document.activeElement).toBe(tab('requests'));
-    press(tab('requests'), 'ArrowRight');
-    expect(document.activeElement).toBe(tab('discover'));
-  });
-
-  test('un seul onglet est dans l’ordre de tabulation, y compris après un déplacement', () => {
-    mount();
-    act(() => tab('discover').focus());
-    press(tab('discover'), 'ArrowRight');
-    expect(tab('requests').tabIndex).toBe(0);
-    expect(tab('discover').tabIndex).toBe(-1);
-    expect(tab('blocked').tabIndex).toBe(-1);
   });
 });

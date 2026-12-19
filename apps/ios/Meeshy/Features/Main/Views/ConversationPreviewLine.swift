@@ -20,6 +20,8 @@ import MeeshyUI
 /// horloge.
 struct ConversationPreviewLine: View {
     let conversation: Conversation
+    @Environment(\.activeCallIdentity) private var activeCallIdentity
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let preferredLanguages: [String]
     let accent: Color
     let isDark: Bool
@@ -252,6 +254,12 @@ struct ConversationPreviewLine: View {
         return parts.compactMap { Int($0) }.reduce(0) { $0 * 60 + $1 }
     }
 
+
+    /// #24185 — l'appareil est-il déjà dans l'appel que la ligne annonce ?
+    private var joinPresence: ActiveCallIdentity.Presence {
+        activeCallIdentity.presence(conversationId: conversation.id)
+    }
+
     // MARK: - Rendu
 
     @ViewBuilder
@@ -271,21 +279,28 @@ struct ConversationPreviewLine: View {
                     messageId: conversation.lastMessageId,
                     entrance: preview.effect?.entrance
                 ))
-            if preview.offersJoin, let onJoin {
+            if preview.offersJoin, let onJoin, joinPresence.showsListChip {
+                Spacer(minLength: MeeshySpacing.xsPlus)
                 Button(action: onJoin) {
-                    Text(String(localized: "call.header.rejoin", defaultValue: "Rejoindre", bundle: .main))
+                    Text(joinPresence == .inTheCall ? LiveCallSelfCopy.inTheCallShort : LiveCallSelfCopy.enter)
                         .font(MeeshyFont.relative(MeeshyFont.captionSize, weight: .semibold))
                         .foregroundColor(.white)
                         .padding(.horizontal, MeeshySpacing.smPlus)
                         .padding(.vertical, MeeshySpacing.xs)
-                        .background(Capsule().fill(MeeshyColors.success))
+                        .background(Capsule().fill(joinPresence == .inTheCall ? MeeshyColors.success : MeeshyColors.brandPrimary))
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(String(localized: "call.header.rejoin.a11y", defaultValue: "Appel en cours, toucher pour rejoindre", bundle: .main))
+                .accessibilityLabel(joinPresence == .inTheCall
+                    ? LiveCallSelfCopy.inTheCall
+                    : String(localized: "call.header.rejoin.a11y", defaultValue: "Appel en cours, toucher pour rejoindre", bundle: .main))
+                .accessibilityHint(joinPresence == .inTheCall ? LiveCallSelfCopy.backHint : "")
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())
+                .anchorPreference(key: LiveCallJoinBoundsKey.self, value: .bounds) { $0 }
+                .transition(.opacity.combined(with: .scale(scale: 0.85, anchor: .trailing)))
             }
         }
+        .animation(MeeshyMotion.animation(.rise, reduce: reduceMotion), value: joinPresence)
     }
 
     /// Le corps selon l'effet appliqué (#16975) : voilé, fini figé, ou nu.
@@ -356,7 +371,7 @@ struct ConversationPreviewLine: View {
     private func glyphText(_ preview: ConversationPreview) -> Text {
         let finish = preview.effect?.finish
         let icon = Self.symbol(for: preview.icon).map { symbol -> Text in
-            let image = Text(Image(systemName: symbol))
+            let image = Text(Image(meeshySymbol: symbol))
                 .foregroundColor(finish == .pulse || finish == .sparkle ? accent : iconColor(preview))
             return (finish == .pulse ? image.fontWeight(.bold) : image) + Text(" ")
         } ?? Text("")
@@ -418,12 +433,14 @@ struct ConversationPreviewLine: View {
         case .callAudio?: return "phone.fill"
         case .callVideo?: return "video.fill"
         case .voice?: return "mic.fill"
+        case .talkie?: return "antenna.radiowaves.left.and.right"
+        case .voicemail?: return "recordingtape"
         case .audio?: return "music.note"
         case .video?: return "film"
         case .photo?: return "photo"
         case .file?: return "doc"
         case .contact?: return "person.crop.circle"
-        case .location?: return "mappin.and.ellipse"
+        case .location?: return MeeshySymbol.pin
         case .sticker?: return "face.smiling"
         case .attachments?: return "paperclip"
         case .effect?: return "sparkles"
@@ -455,3 +472,56 @@ nonisolated struct CountdownSchedule: TimelineSchedule {
         }
     }
 }
+
+// MARK: - « Rejoindre » sous la couche de gestes de la rangée (#21692)
+
+/// Les bornes du bouton « Rejoindre » d'une rangée, remontées à la rangée.
+///
+/// Sur iPhone, la rangée pose une couche transparente qui porte le tap
+/// d'ouverture et l'appui long (`RowPressBounceModifier`) PAR-DESSUS tout ce
+/// qui n'est pas la bande de l'avatar : le bouton dessous ne recevait jamais le
+/// doigt, et le toucher ouvrait la conversation au lieu de rejoindre l'appel.
+/// La rangée relit ces bornes et pose la cible au-dessus de sa couche.
+struct LiveCallJoinBoundsKey: PreferenceKey {
+    static let defaultValue: Anchor<CGRect>? = nil
+    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
+        value = value ?? nextValue()
+    }
+}
+
+/// La zone de toucher de « Rejoindre », règle sans vue : sa hauteur portée à
+/// 44 pt, un léger débord latéral, jamais hors de la rangée.
+nonisolated enum LiveCallJoinHitRule {
+    static let sideSlack = MeeshySpacing.xs
+
+    static func hitRect(for bounds: CGRect, in row: CGRect) -> CGRect {
+        let height = max(bounds.height, MeeshyControlSize.tapTarget)
+        let grown = CGRect(x: bounds.minX - sideSlack, y: bounds.midY - height / 2,
+                           width: bounds.width + 2 * sideSlack, height: height)
+        return grown.intersection(row)
+    }
+}
+
+/// La cible posée AU-DESSUS de la couche de gestes ; muette pour VoiceOver,
+/// qui atteint le bouton lui-même.
+struct LiveCallJoinHitTarget: View {
+    let anchor: Anchor<CGRect>?
+    let join: () -> Void
+
+    var body: some View {
+        GeometryReader { proxy in
+            if let anchor {
+                let rect = LiveCallJoinHitRule.hitRect(for: proxy[anchor], in: CGRect(origin: .zero, size: proxy.size))
+                Color.clear
+                    .contentShape(Rectangle())
+                    .frame(width: rect.width, height: rect.height)
+                    .position(x: rect.midX, y: rect.midY)
+                    .onTapGesture {
+                        join()
+                    }
+                    .accessibilityHidden(true)
+            }
+        }
+    }
+}
+

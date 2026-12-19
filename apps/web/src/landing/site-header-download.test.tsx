@@ -8,8 +8,8 @@ import { SiteHeader } from './site-chrome';
 
 /**
  * L'EN-TÊTE MÈNE À /download (#16407, demande porteur du 2026-11-05) — sur
- * toutes les pages publiques, landing comprise, et sur téléphone : le lien
- * n'est pas dans la `nav`, que la barre masque sous 640 px.
+ * toutes les pages publiques, landing comprise. Sur grand écran, un bouton
+ * hors de la `nav` ; sur téléphone, une entrée du menu (#21170).
  */
 const downloadLink = (html: string): string => /<a href="\/download"[^>]*>[^<]*<\/a>/.exec(html)?.[0] ?? '';
 const header = (html: string): string => html.slice(html.indexOf('<header class="ld-header">'), html.indexOf('</header>'));
@@ -25,6 +25,8 @@ describe('l’en-tête des pages publiques porte « Download » (#16407)', () =>
         expect(link).toContain('class="ld-btn ld-btn--ghost"');
         const nav = html.slice(html.indexOf('<nav'), html.indexOf('</nav>'));
         expect(nav).not.toContain('href="/download"');
+        const menu = html.slice(html.indexOf('<details class="ld-menu">'));
+        expect(menu).toContain(`<a href="/download" class="ld-menu-link">${copy.download.replace("'", '&#x27;')}</a>`);
       }
     }
   });

@@ -13,26 +13,25 @@ Disallow: /conversations
 Disallow: /chats
 Disallow: /chat
 Disallow: /call
-Disallow: /feed
-Disallow: /feeds
 Disallow: /groups
 Disallow: /contacts
 Disallow: /search
-Disallow: /mood
-Disallow: /story
-Disallow: /reel
-Disallow: /post
-Disallow: /hashtag
 Disallow: /l/
 Disallow: /links
-Disallow: /u
+
+# Les CONTENUS publics (/post, /feeds/post, /reel, /story, /mood, /u, /hashtag)
+# sont ouverts à TOUS les robots (#21168, directive 2026-11-30) : ils s'indexent
+# et se déplient. Un robot n'en reçoit que l'aperçu — la passerelle ne sert
+# l'aperçu que d'un contenu lisible sans compte, jamais un contenu privé,
+# chiffré ou à vue unique. Restent fermés les écrans qui n'existent que
+# connecté, et /l/ aux moteurs (un lien suivi compte ses ouvertures).
 
 # Les robots d'APERÇU des messageries (#9712) déplient une invitation /chat/<lien> :
 # la page qu'ils reçoivent (passerelle, routeur Traefik *-unfurl) porte
 # `noindex`, rien ne s'indexe. Ils déplient aussi /chats, /c/<id> et /l/<jeton>
 # (#10192) : un aperçu GÉNÉRIQUE, qui ne dit rien de ce que l'adresse désigne,
-# ou celui de la cible publique d'un lien suivi. Le reste leur est fermé comme
-# à tous.
+# ou celui de la cible publique d'un lien suivi. Les contenus publics leur sont
+# ouverts comme à tous.
 User-Agent: Twitterbot
 User-Agent: LinkedInBot
 User-Agent: facebookexternalhit
@@ -58,21 +57,14 @@ Disallow: /conversation
 Disallow: /conversations
 Disallow: /chat
 Disallow: /call
-Disallow: /feed
-Disallow: /feeds
 Disallow: /groups
 Disallow: /contacts
 Disallow: /search
-Disallow: /mood
-Disallow: /story
-Disallow: /reel
-Disallow: /post
-Disallow: /hashtag
 Disallow: /links
-Disallow: /u
 
 # Crawlers d'AGENTS IA (#12939) — stance ASSUMÉE, identique à celle du groupe générique `*`
-# ci-dessus : la vitrine est autorisée, les surfaces applicatives refusées. On
+# ci-dessus : la vitrine et les contenus publics sont autorisés, les surfaces
+# applicatives refusées. On
 # les NOMME explicitement plutôt que de les laisser retomber en silence sur la
 # règle générique. La fiche agent et le pointeur OpenAPI sont annoncés plus bas.
 User-Agent: GPTBot
@@ -95,19 +87,11 @@ Disallow: /conversations
 Disallow: /chats
 Disallow: /chat
 Disallow: /call
-Disallow: /feed
-Disallow: /feeds
 Disallow: /groups
 Disallow: /contacts
 Disallow: /search
-Disallow: /mood
-Disallow: /story
-Disallow: /reel
-Disallow: /post
-Disallow: /hashtag
 Disallow: /l/
 Disallow: /links
-Disallow: /u
 
 # Fiche pour agents IA et pointeur OpenAPI machine (#12939)
 # llms.txt : https://meeshy.me/llms.txt

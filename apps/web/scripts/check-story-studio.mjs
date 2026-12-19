@@ -19,8 +19,8 @@
  *     dessus (`position: absolute`). Le sol (`[data-story-studio-floor]`) est
  *     peint dès qu'un fond image est posé, puis du thumbhash du COMPOSITE de
  *     la scène (#8425).
- *  4. Cinq cibles ≥ 44 px : les deux portes, Publier, Retirer (fond), le
- *     bouton son.
+ *  4. Cinq cibles ≥ 44 px : la porte « Ajouter » et celle du son, Publier,
+ *     Retirer (fond), le bouton son.
  *  5. LA SAISIE EST ALIGNÉE SUR CE QU'ELLE FAIT PEINDRE (défaut 1,
  *     revue-correction #6900) : pour un texte d'une ligne ET un texte long
  *     (qui force plusieurs lignes dans le moteur), le haut et la hauteur de
@@ -76,6 +76,8 @@ import { join } from 'node:path';
 
 import { launchChromium } from './lib/browser.mjs';
 import { startDistServer } from './lib/gate-server.mjs';
+import { auRepos } from './lib/reach-at-rest.mjs';
+import { waitForValueSettled } from './lib/settle-value.mjs';
 import { writeOnStage } from './lib/stage-typing.mjs';
 
 const DIST = new URL('../dist/', import.meta.url).pathname;
@@ -116,13 +118,15 @@ const twoFrames = (page) =>
       }),
   );
 
-const readBox = (page, selector) =>
-  page.evaluate((sel) => {
+const readBox = async (page, selector) => {
+  await auRepos(page);
+  return page.evaluate((sel) => {
     const el = document.querySelector(sel);
     if (el === null) return null;
     const r = el.getBoundingClientRect();
     return { x: r.x, y: r.y, width: r.width, height: r.height };
   }, selector);
+};
 
 /** La session SEMÉE — la même forme que persiste `session.ts` (`PersistedAccount`) :
  * un studio de story refuse tout invité (`StudioRefusal`), donc ce gate ne
@@ -139,6 +143,16 @@ function seedSession(viewerId) {
 
 const PLATEAU_SELECTOR = '[data-scene-stage]';
 
+/** POSER UN MÉDIA PAR LA PORTE « AJOUTER » (#23033) — le panneau de la barre
+ * de saisie, ouvert s'il est fermé, et sa tuile Photos. Ce qu'on ajoute à une
+ * scène qui a déjà un fond se pose par-dessus, en calque. */
+async function addMedia(page, file) {
+  const door = '[data-story-option="add"]';
+  if ((await page.getAttribute(door, 'aria-pressed')) !== 'true') await page.click(door);
+  await page.waitForSelector('[data-story-studio-add]', { timeout: 8000 });
+  await page.setInputFiles('[data-story-studio-add] [data-composer-source="photo"] input', file);
+}
+
 async function measureCard(page) {
   const carte = await readBox(page, PLATEAU_SELECTOR);
   if (carte === null) return null;
@@ -153,6 +167,7 @@ async function measureCard(page) {
 }
 
 async function targetSizesOf(page, selectors) {
+  await auRepos(page);
   return page.evaluate((sels) => {
     return Object.fromEntries(
       sels.map((sel) => {
@@ -218,7 +233,7 @@ async function runScheme(colorScheme) {
     check(await page.evaluate(() => document.querySelector('[data-scene-player]') === null), `${tag} : aucune scène avant toute pose`);
 
     /* ── 2. poser un fond + un son ⇒ le moteur PEINT réellement ─────────── */
-    await page.setInputFiles('input[data-door="visual"]', { name: 'fond.png', mimeType: 'image/png', buffer: icon });
+    await addMedia(page, { name: 'fond.png', mimeType: 'image/png', buffer: icon });
     await page.setInputFiles('input[data-door="sound"]', { name: 'son.mp3', mimeType: 'audio/mpeg', buffer: sound });
     await page.waitForSelector('[data-scene-player]', { timeout: 8000 });
     await twoFrames(page);
@@ -294,7 +309,7 @@ async function runScheme(colorScheme) {
     /* ── 4. cinq cibles ≥ 44 px ──────────────────────────────────────────── */
     /* « Retirer le fond » est un geste du RAIL des outils du fond (#8849,
        l'ancien panneau Cadre retiré) — on l'ouvre pour mesurer. */
-    const avantCadre = await targetSizesOf(page, ['input[data-door="visual"]', 'input[data-door="sound"]', '[data-story-publish]', '[data-story-studio-sound-toggle]']);
+    const avantCadre = await targetSizesOf(page, ['[data-story-option="add"]', 'input[data-door="sound"]', '[data-story-publish]', '[data-story-studio-sound-toggle]']);
     await page.click('[data-story-option="frame"]');
     await page.waitForSelector('[data-story-option="object:remove"]', { timeout: 8000 });
     /* Plaque ouverte en bas, le SOCLE se retire sur mobile (lot 6). */
@@ -396,6 +411,7 @@ async function runScheme(colorScheme) {
 
     await page.click('[data-story-audience]');
     await page.waitForSelector('dialog[open] [data-audience-choice]', { timeout: 8000 });
+    await auRepos(page);
     const sheet = await page.evaluate(() =>
       Array.from(document.querySelectorAll('dialog[open] [data-audience-choice]')).map((el) => {
         const r = el.getBoundingClientRect();
@@ -572,7 +588,7 @@ async function runScheme(colorScheme) {
     await pagesPage.waitForSelector('[data-story-studio]', { timeout: 8000 });
 
     /* (a) UNE page : aucun rail, et la ligne Post ne déplie rien (loi 4). */
-    await pagesPage.setInputFiles('input[data-door="visual"]', { name: 'page1.png', mimeType: 'image/png', buffer: icon });
+    await addMedia(pagesPage, { name: 'page1.png', mimeType: 'image/png', buffer: icon });
     await pagesPage.waitForSelector('[data-asset-phase="ready"]', { timeout: 8000 });
     // Mesurée AVEC le média posé : la ligne du pied qui le décrit existe aussi
     // sur chaque page suivante — seule l'apparition du rail peut alors bouger
@@ -594,9 +610,10 @@ async function runScheme(colorScheme) {
     for (const name of ['page2.png', 'page3.png']) {
       await pagesPage.click('[data-story-option="add-page"]');
       await pagesPage.waitForFunction((n) => document.querySelectorAll('[data-story-studio-page]').length === n, name === 'page2.png' ? 2 : 3, { timeout: 8000 });
-      await pagesPage.setInputFiles('input[data-door="visual"]', { name, mimeType: 'image/png', buffer: icon });
+      await addMedia(pagesPage, { name, mimeType: 'image/png', buffer: icon });
       await pagesPage.waitForSelector('[data-asset-phase="ready"]', { timeout: 8000 });
     }
+    await auRepos(pagesPage);
     const rail = await pagesPage.evaluate(() => {
       const box = (el) => {
         const r = el.getBoundingClientRect();
@@ -666,7 +683,9 @@ async function runScheme(colorScheme) {
     await pagesPage.click('[data-publish-kind-choice="POST"]');
     await pagesPage.waitForSelector('[data-publish-layout-choice="sine"]', { timeout: 4000 });
     await twoFrames(pagesPage);
-    const layoutMenu = await pagesPage.evaluate(() => {
+    /* Le menu se lit AU REPOS : son entrée glisse encore de quelques dixièmes de pixel deux images
+       après son apparition, et la comparaison clair / sombre ci-dessous rougissait au hasard des runs. */
+    const layoutMenu = (await waitForValueSettled(pagesPage, () => {
       const menu = document.querySelector('[data-publish-kind-menu]');
       const capsule = document.querySelector('[data-publish-split]')?.getBoundingClientRect();
       const rows = Array.from(document.querySelectorAll('[data-publish-layout-choice]')).map((el) => ({
@@ -677,7 +696,7 @@ async function runScheme(colorScheme) {
       return r === undefined || capsule === undefined
         ? null
         : { menuTop: r.top, menuBottom: r.bottom, capsuleTop: capsule.top, capsuleBottom: capsule.bottom, innerHeight, rows };
-    });
+    })) ?? null;
     check(
       layoutMenu !== null && layoutMenu.rows.map((row) => row.mode).join(',') === 'carousel,reel,hero,wave,sine',
       `${tag} : les cinq agencements, dans l'ordre iOS (ComposerMosaicChoice.ordered) — ${JSON.stringify(layoutMenu?.rows)}`,
@@ -730,11 +749,45 @@ async function runScheme(colorScheme) {
   return measures;
 }
 
+/**
+ * Compare deux relevés de géométrie à la tolérance de sous-pixel du fichier
+ * (`± 0.5`, l'idiome qu'il emploie déjà douze fois, dont trois lignes au-dessus
+ * de ce site).
+ *
+ * `JSON.stringify(clair) === JSON.stringify(sombre)` tranchait sur l'arrondi du
+ * moteur de rendu : le haut de `320.layoutMenu` a été mesuré 52.58, 52.38 et
+ * 52.23 selon la passe, sur un code INCHANGÉ, et l'accusation changeait de clé
+ * d'une passe à l'autre (#18664). La HAUTEUR du menu, elle, ne bougeait pas
+ * (446.00 des deux côtés) : ce n'est pas le thème qui déplace la mise en page,
+ * c'est la position absolue qui est bruitée.
+ *
+ * Ce que la garde continue d'exiger, et qui est l'invariant de produit : mêmes
+ * clés, mêmes longueurs, mêmes valeurs non numériques, et chaque nombre à moins
+ * d'un demi-pixel. Une vraie divergence de thème — une bordure, une graisse,
+ * une taille de police — déplace d'au moins 1 px et rougit toujours.
+ */
+const SUBPIXEL = 0.5;
+
+const sameGeometry = (a, b) => {
+  if (typeof a === 'number' && typeof b === 'number') return Math.abs(a - b) <= SUBPIXEL;
+  if (Array.isArray(a) || Array.isArray(b)) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false;
+    return a.every((value, index) => sameGeometry(value, b[index]));
+  }
+  if (a !== null && b !== null && typeof a === 'object' && typeof b === 'object') {
+    const clefsA = Object.keys(a).sort();
+    const clefsB = Object.keys(b).sort();
+    if (JSON.stringify(clefsA) !== JSON.stringify(clefsB)) return false;
+    return clefsA.every((clef) => sameGeometry(a[clef], b[clef]));
+  }
+  return a === b;
+};
+
 const clair = await runScheme('light');
 const sombre = await runScheme('dark');
 check(
-  JSON.stringify(clair) === JSON.stringify(sombre),
-  `clair et sombre ne rendent pas la même géométrie — clair ${JSON.stringify(clair)} / sombre ${JSON.stringify(sombre)}`,
+  sameGeometry(clair, sombre),
+  `clair et sombre ne rendent pas la même géométrie (au-delà de ${SUBPIXEL} px) — clair ${JSON.stringify(clair)} / sombre ${JSON.stringify(sombre)}`,
 );
 
 /**
@@ -838,7 +891,7 @@ for (const viewport of [
   const page = await context.newPage();
   await page.goto(`${BASE}/stories/new`, { waitUntil: 'load' });
   await page.waitForSelector('[data-story-studio]', { timeout: 8000 });
-  await page.setInputFiles('input[data-door="visual"]', { name: 'fond.png', mimeType: 'image/png', buffer: icon });
+  await addMedia(page, { name: 'fond.png', mimeType: 'image/png', buffer: icon });
   await page.waitForSelector('[data-story-studio-floor] img', { timeout: 8000 });
   await twoFrames(page);
   const geometry = () =>
@@ -873,7 +926,7 @@ for (const viewport of [
   check(framed.overflow <= 0, `${tag} : la page déborde de ${framed.overflow} px panneau Cadre ouvert`);
   await page.click('[data-story-option="background:exit"]');
   // Le calque se pose AVANT d'ouvrir Animé : la frise retire les couloirs.
-  await page.setInputFiles('input[data-door="overlay"]', { name: 'calque.png', mimeType: 'image/png', buffer: icon });
+  await addMedia(page, { name: 'calque.png', mimeType: 'image/png', buffer: icon });
   await page.waitForSelector('[data-scene-object-id="overlay"]', { timeout: 8000 });
   await page.click('[data-story-animated]');
   await page.waitForSelector('[data-story-timeline]', { timeout: 8000 });

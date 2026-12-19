@@ -14,7 +14,7 @@
 
 import { readStoredFileBytes } from './attachments/atRest/atRestFiles';
 import { PrismaClient } from '@meeshy/shared/prisma/client';
-import type { Prisma } from '@meeshy/shared/prisma/client';
+import { mergePreferenceKeysAtomically } from '../routes/me/preferences/preference-atomic-merge';
 import { randomUUID } from 'crypto';
 import { EventEmitter } from 'events';
 import path from 'path';
@@ -39,10 +39,12 @@ import { VOICE_CLONING_QUALITY_PRESETS } from '@meeshy/shared/types/preferences'
 import type { FastifyInstance } from 'fastify';
 import { emitPreferenceCategoryUpdated } from './preferences/preferences-broadcast';
 import { enhancedLogger } from '../utils/logger-enhanced';
-import { calculateAge, judgeDeclaredBirthDate, parseBirthDateDay } from '@meeshy/shared/utils/age';
+import { calculateAge } from '@meeshy/shared/utils/age';
+import { consentBirthDate } from './voice-cloning-gate';
 import { writeBirthDateOnce } from './auth/birth-date-write';
 import { EngagementService } from './engagement/EngagementService';
 import { guardedTimeout } from '../utils/guarded-timer';
+import { callerMayUseAttachment } from './attachments/attachmentUseAdmission';
 // Logger dédié pour VoiceProfileService
 const logger = enhancedLogger.child({ module: 'VoiceProfileService' });
 
@@ -263,25 +265,17 @@ export class VoiceProfileService extends EventEmitter {
     throw new Error('Either attachmentId or audioData must be provided');
   }
 
+  /**
+   * #20113 F5 — porte PARTAGÉE : `callerMayUseAttachment`.
+   *
+   * Ce fichier en portait un exemplaire, jumeau ligne pour ligne de celui de
+   * l'autre service, et tous deux demandaient « l'ai-je déposée ? » AVANT
+   * l'appartenance — un court-circuit qui survivait au départ de la
+   * conversation et à un bannissement. La règle, son ordre et sa raison vivent
+   * désormais à un seul endroit.
+   */
   private async verifyAttachmentAccess(userId: string, attachment: any): Promise<boolean> {
-    // User uploaded the attachment
-    if (attachment.uploadedBy === userId) {
-      return true;
-    }
-
-    // User is part of the conversation
-    if (attachment.message?.conversationId) {
-      const member = await this.prisma.participant.findFirst({
-        where: {
-          conversationId: attachment.message.conversationId,
-          userId: userId,
-          isActive: true
-        }
-      });
-      return !!member;
-    }
-
-    return false;
+    return callerMayUseAttachment(this.prisma, userId, attachment);
   }
 
   private mimeTypeToFormat(mimeType: string): string {
@@ -318,18 +312,17 @@ export class VoiceProfileService extends EventEmitter {
       // Récupérer l'état actuel pour gérer les dépendances
       const existingUser = await this.prisma.user.findUnique({
         where: { id: userId },
-        select: {
-          dataProcessingConsentAt: true,
-          voiceDataConsentAt: true,
-          voiceProfileConsentAt: true,
-          birthDate: true,
-        }
+        select: { dataProcessingConsentAt: true, voiceDataConsentAt: true, voiceProfileConsentAt: true, birthDate: true }
       });
       const { birthDate: existingBirthDate, ...existingConsents } = existingUser ?? { birthDate: null };
       logger.info('[VoiceProfileService] Existing user consents:', existingConsents);
 
-      // Les consentements vocaux sont maintenant dans User
-      // IMPORTANT: Respecter la chaîne de dépendances:
+      const { birthDateToWrite, cloningAgeAdmitted } = consentBirthDate(existingBirthDate, declaredBirthDateText, now);
+      if (consent.voiceCloningConsent === true && !cloningAgeAdmitted) {
+        return { success: false, error: 'Voice cloning requires being at least 18 years old', errorCode: 'VOICE_CLONING_AGE_REQUIRED' };
+      }
+
+      // Consentements vocaux dans User — chaîne de dépendances :
       // dataProcessingConsentAt → voiceDataConsentAt → voiceProfileConsentAt → voiceCloningEnabledAt
       if (consent.voiceRecordingConsent !== undefined) {
         if (consent.voiceRecordingConsent) {
@@ -367,10 +360,6 @@ export class VoiceProfileService extends EventEmitter {
         }
       }
 
-      // #9927 — déclarée UNE fois (écriture conditionnée en base), jamais une date que PUT /me/birth-date refuserait.
-      const declaredBirthDate = declaredBirthDateText ? parseBirthDateDay(declaredBirthDateText) : null;
-      const birthDateToWrite = declaredBirthDate && !existingBirthDate && judgeDeclaredBirthDate(declaredBirthDate, now) === 'admitted'
-        ? declaredBirthDate : null;
       if (birthDateToWrite) await writeBirthDateOnce(this.prisma, userId, { birthDate: birthDateToWrite, ageVerifiedAt: now });
       if (Object.keys(userData).length === 0 && declaredBirthDateText) {
         return { success: true, data: { consentUpdated: birthDateToWrite !== null } };
@@ -921,23 +910,8 @@ export class VoiceProfileService extends EventEmitter {
     userId: string,
     updateData: Record<string, number | string>
   ): Promise<void> {
-    const existing = await this.prisma.userPreferences.findUnique({
-      where: { userId },
-      select: { audio: true }
-    });
-
-    const existingAudio =
-      existing?.audio && typeof existing.audio === 'object' && !Array.isArray(existing.audio)
-        ? (existing.audio as Record<string, unknown>)
-        : {};
-
-    const mergedAudio = { ...existingAudio, ...updateData } as Prisma.InputJsonValue;
-
-    await this.prisma.userPreferences.upsert({
-      where: { userId },
-      create: { userId, audio: mergedAudio },
-      update: { audio: mergedAudio }
-    });
+    // #18910 — dans la base, sur la valeur vivante : une clé `audio` écrite au même instant ne se perd plus.
+    await mergePreferenceKeysAtomically(this.prisma, userId, 'audio', updateData);
 
     // Best-effort : un appelant de test ou un contexte hors requête HTTP
     // construit le service sans `fastify` (voir le doc-comment du

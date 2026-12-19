@@ -40,6 +40,18 @@ final class RouterCommands {
         router?.navigateToConversation(conversation, highlightMessageId: highlightMessageId)
     }
 
+    /// Ouvre la conversation, puis une porte de son composeur : la caméra ou le plateau des pièces
+    /// jointes. `nil` : la conversation seule, et une porte demandée plus tôt est oubliée.
+    func navigateToConversation(_ conversation: Conversation, opening door: ConversationComposerDoor?) {
+        router?.pendingComposerDoor = door.map { ConversationComposerDoorRequest(conversationId: conversation.id, door: $0) }
+        router?.navigateToConversation(conversation)
+    }
+
+    /// Ramasse la porte du composeur demandée pour cette conversation, une fois.
+    func consumePendingComposerDoor(for conversationId: String) -> ConversationComposerDoor? {
+        router?.consumePendingComposerDoor(for: conversationId)
+    }
+
     func openGame(at target: Route) {
         router?.openGame(at: target)
     }
@@ -60,6 +72,15 @@ final class RouterCommands {
         router?.openProfile(user, inConversation: conversationId)
     }
 
+    func openContentFlow(_ flow: ContentCardFlow) {
+        router?.openContentFlow(flow)
+    }
+
+    /// Un contenu repartagé s'ouvre dans son moteur (#22630, `RepostedContentRoute`).
+    func openReposted(id repostId: String, of repost: RepostContent?, from origin: OpenOrigin) {
+        router?.openReposted(id: repostId, of: repost, from: origin)
+    }
+
     func requestFeedComposer() {
         router?.pendingOpenFeedComposer = true
     }
@@ -75,6 +96,11 @@ final class RouterCommands {
 
     func openPackShop(domain: PackDomain?) {
         router?.openPackShop(domain: domain)
+    }
+
+    /// La carte unifiée en plein écran (#21326) — le bouton carte de Chats (#21316) la demande ici.
+    func presentUnifiedMap(_ opening: UnifiedMapOpening) {
+        router?.presentUnifiedMap(opening)
     }
 
     func openMyPacks() {
@@ -114,5 +140,19 @@ struct MeeshyRouterInjection: ViewModifier {
             .environmentObject(router)
             .environment(\.routerCommands, router.commands)
             .environment(\.meeshyRouter, router)
+            .environment(\.profileUnavailableExits, ProfileUnavailableExits(
+                search: { [commands = router.commands] in commands.armSearch() },
+                scanner: { onOpened in ProfileSlot.view(.scanner, userId: "", displayName: "", onOpened: onOpened) },
+                suggest: { query in
+                    (try? await UserService.shared.searchUsers(query: query, limit: 5, offset: 0)) ?? []
+                },
+                openSuggestion: { [commands = router.commands] person in
+                    commands.openProfileSheet(ProfileSheetUser(userId: person.id, username: person.username,
+                                                               displayName: person.displayName, avatarURL: person.avatar,
+                                                               profileDecor: person.profileDecor))
+                }
+            ))
     }
 }
+
+extension View { @ViewBuilder func relayingMeeshyRouter<Relayed: View>(_ router: Router?, @ViewBuilder _ relay: (Self, Router) -> Relayed) -> some View { if let router { relay(self, router) } else { self } } }

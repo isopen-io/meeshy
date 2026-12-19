@@ -7,6 +7,24 @@ struct AudioTranscriptionPendingTests {
 
     private let now = Date(timeIntervalSince1970: 1_000_000)
 
+    @Test("la réservation dit ce qu'il lui reste : la fenêtre moins l'âge de la pièce (#21938)")
+    func test_remainingReservation_isTheWindowMinusTheAge() {
+        #expect(AudioTranscriptionPending.remainingReservation(
+            hasTranscription: false,
+            receivedAt: now.addingTimeInterval(-30),
+            now: now,
+            isLocalDraft: false
+        ) == AudioTranscriptionPending.nominalTimeout - 30)
+    }
+
+    @Test("rien ne reste à réserver hors de la fenêtre, ni pour une pièce transcrite ou un brouillon (#21938)")
+    func test_remainingReservation_isNilOutsideTheWindow() {
+        let old = now.addingTimeInterval(-3_600)
+        #expect(AudioTranscriptionPending.remainingReservation(hasTranscription: false, receivedAt: old, now: now, isLocalDraft: false) == nil)
+        #expect(AudioTranscriptionPending.remainingReservation(hasTranscription: true, receivedAt: now, now: now, isLocalDraft: false) == nil)
+        #expect(AudioTranscriptionPending.remainingReservation(hasTranscription: false, receivedAt: now, now: now, isLocalDraft: true) == nil)
+    }
+
     @Test("recent audio, no transcription -> reserves height")
     func test_recentNoTranscription_reservesHeight() {
         #expect(AudioTranscriptionPending.shouldReserveHeight(

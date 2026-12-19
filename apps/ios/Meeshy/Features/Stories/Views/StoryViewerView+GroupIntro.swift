@@ -13,7 +13,7 @@ extension StoryViewerView {
                 intro: intro,
                 avatarURL: currentGroup?.avatarURL,
                 avatarColor: currentGroup?.avatarColor ?? "6366F1",
-                // Présence résolue AU switch (directive 2026-07-10) :
+                // Présence résolue AU switch:
                 // entrée realtime du PresenceManager si elle existe (socket,
                 // la plus fraîche), sinon le snapshot serveur embarqué par
                 // le payload stories (`StoryGroup.authorPresence`) — plus
@@ -42,16 +42,14 @@ extension StoryViewerView {
 // MARK: - Group intro (interstitiel d'identité inter-groupes)
 
 extension StoryViewerView {
-    /// Présente l'interstitiel d'identité au CHANGEMENT de groupe (jamais à
-    /// l'ouverture du viewer — directive 2026-08-20) : placeholder immédiat
+    /// Présente l'interstitiel d'identité au CHANGEMENT de groupe: placeholder immédiat
     /// (username/avatar du groupe, déjà en main — cache-first), enrichi async
     /// (nom complet, bannière, mood) par `resolveGroupIntro` PENDANT
     /// l'affichage. Dismiss auto au bout de `groupIntroDuration` (500 ms
     /// nominales — le retrait, et l'apparition du slide qui l'accompagne,
     /// s'amorcent 200 ms plus tôt) ; le tap skippe. Le mode preview n'a pas
-    /// d'interstitiel. Le gel de lecture passe par `shouldPauseTimer ||
-    /// showGroupIntro` (timer + canvas + audio gelés en phase, reprise sans
-    /// saut).
+    /// d'interstitiel. Dessous, la story joue déjà, muette, minuteur et canvas
+    /// en phase ; son son entre au retrait du voile (#18509, #18516).
     func presentGroupIntroIfNeeded() {
         // AVANT la garde : l'interlude du groupe QUITTÉ n'a plus lieu d'être, que
         // le groupe atteint en mérite un ou non. Annulée seulement après le
@@ -74,15 +72,17 @@ extension StoryViewerView {
             // rejouer) et c'est l'appelant qui la marquera vue (`markCurrentViewed`
             // juste après ce chemin), jamais celle de l'auteur qu'on a quitté.
             if showGroupIntro { dismissGroupIntro(revealing: false) }
+            liftIdentitySoundVeil()
             return
         }
+        StoryIdentityVeilSound.post(userMuted: isGlobalMuted, changed: groupIntro.veilSound(), veiled: true)
         // Identité COMPLÈTE dès la première frame quand le groupe a été
         // pré-résolu (`prefetchNeighborGroupIntros`) ; sinon placeholder
         // immédiat (username/avatar du payload) enrichi pendant l'affichage.
         // Présentation INSTANTANÉE (pas de fade-in) : l'interstitiel OPAQUE
         // prend l'écran dans la MÊME transaction que le swap de groupe — le
         // slide du nouveau groupe n'est JAMAIS visible sous/derrière l'intro
-        // (directive user 2026-07-10, IMG_0976). Seule la sortie est animée :
+        // (IMG_0976). Seule la sortie est animée:
         // c'est elle qui révèle le slide, et elle vit dans `dismissGroupIntro`.
         groupIntro.present(
             StoryViewModel.StoryGroupIntro(userId: group.id, username: group.username),
@@ -112,7 +112,7 @@ extension StoryViewerView {
     }
 
     /// Tap zone gauche sur l'interstitiel d'identité — annule ce switch de
-    /// groupe et revient au groupe précédent (directive user 2026-07-14).
+    /// groupe et revient au groupe précédent.
     /// `currentGroupIndex` a déjà été incrémenté au moment où l'intro
     /// s'affiche (elle masque visuellement le nouveau groupe pendant
     /// `groupIntroDuration`), donc "revenir en arrière" ici signifie
@@ -158,5 +158,33 @@ extension StoryViewerView {
         // dans `withAnimation`, on ne dépend donc pas de l'instant où la
         // lecture de `showGroupIntro` se stabilise.
         if revealing { markCurrentViewed(isIntroVisible: false) }
+        liftIdentitySoundVeil()
+    }
+
+    /// Le son de la story entre au retrait du voile (#18516).
+    func liftIdentitySoundVeil() {
+        StoryNavigationTrace.shared?.phase = .lecture
+        StoryIdentityVeilSound.post(userMuted: isGlobalMuted, changed: groupIntro.liftSoundVeil(), veiled: false)
+    }
+}
+
+/// **La story du nouvel auteur joue sous l'interlude, muette** (#18509,
+/// décision du porteur #18516 : l'interlude reste). Le canvas naît muet sous
+/// le voile ; le son entre à son retrait, sauf si l'utilisateur a coupé le son.
+nonisolated enum StoryIdentityVeilSound {
+    static func canvasMuted(userMuted: Bool, veiled: Bool) -> Bool {
+        userMuted || veiled
+    }
+
+    /// La diffusion aux canvas montés quand le voile change ; `nil` : rien.
+    static func broadcast(userMuted: Bool, changed: Bool, veiled: Bool) -> Notification.Name? {
+        guard changed, !userMuted else { return nil }
+        return veiled ? .storyComposerMuteCanvas : .storyComposerUnmuteCanvas
+    }
+
+    @MainActor
+    static func post(userMuted: Bool, changed: Bool, veiled: Bool) {
+        guard let name = broadcast(userMuted: userMuted, changed: changed, veiled: veiled) else { return }
+        NotificationCenter.default.post(name: name, object: nil)
     }
 }

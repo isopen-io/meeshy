@@ -96,7 +96,11 @@ public class TextAnalyzer: ObservableObject {
     /// frappe ; au seuil, on fige la langue qui a été détectée à ≥ 86 %
     /// (cf. `ComposerLanguageResolver.confidenceFloor`). Si rien n'a
     /// atteint 86 %, la langue reste sur le défaut `fr`.
-    private let wordCountThreshold = 10
+    private let wordCountThreshold = TextAnalyzer.languageLockWordCount
+
+    /// Au-delà de ce nombre de mots, la langue détectée est figée. La barre de
+    /// saisie retire sa pastille de langue au-delà du même seuil (#24359).
+    public nonisolated static let languageLockWordCount = 10
 
     public func analyze(text: String) {
         debounceTimer?.invalidate()

@@ -113,6 +113,7 @@ struct MediaStageSeekZones: View {
                     .onEnded { onDoubleTap($0.location) }
             )
             .onTapGesture { onSingleTap() }
+            .accessibilityHidden(true)
     }
 }
 
@@ -148,6 +149,5 @@ enum MediaStageSeekAction {
                                                 duration: manager.duration) else { return }
 
         manager.seek(to: jump.to)
-        HapticFeedback.light()
     }
 }

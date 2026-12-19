@@ -121,6 +121,14 @@ export type MintCeremonyInput = {
 /** L'instant où le marteau peut tomber si la passerelle a déjà répondu. */
 export const MINT_CEREMONY_STRIKE_READY_MS = 4800;
 
+/**
+ * Le temps de lire la gloire (#19861) : « +1 000 de gloire » puis « 1 200 de gloire jusqu’à Conteur II », une
+ * trentaine de signes, à une quinzaine de signes par seconde, fondus compris. La gloire monte quand la pièce arrive
+ * dans l’Héritage et reste ce temps-là, quelle que soit l’heure de la réponse ; sous « réduire les animations »,
+ * elle paraît avec la pièce et reste jusqu’à la fin.
+ */
+export const MINT_CEREMONY_GLORY_READ_MS = 2400;
+
 /** Au plus autant de particules à l'écran en même temps (tissage et poussières ; les gerbes viennent après). */
 export const MINT_CEREMONY_PARTICLE_BUDGET = 4500;
 
@@ -160,7 +168,7 @@ const DUST_OF: Readonly<Record<MeeshEdition, readonly MintCeremonyDust[]>> = {
 const REFUSAL_EARLIEST_MS = 1500;
 const REWIND_MAX_MS = 1200;
 const REDUCED_FADE_MS = 260;
-const REDUCED_HOLD_MS = 2600;
+const REDUCED_HOLD_MS = REDUCED_FADE_MS + MINT_CEREMONY_GLORY_READ_MS;
 
 const half = (count: number, modest: boolean): number => (modest ? Math.round(count / 2) : count);
 
@@ -203,7 +211,7 @@ const normalPlan = (edition: MeeshEdition, look: MeeshEdition, answeredAtMs: num
   const last = strikes.at(-1)?.impactMs ?? firstStrike;
   const reveal = span(last + 250, last + (grand ? 1500 : 1050));
   const flight = span(reveal.toMs + (grand ? 1200 : 650), reveal.toMs + (grand ? 1200 : 650) + 650);
-  const glory = span(flight.toMs - 200, flight.toMs + 650);
+  const glory = span(flight.toMs - 200, flight.toMs - 200 + MINT_CEREMONY_GLORY_READ_MS);
   return {
     edition,
     mode: 'normal',
@@ -267,7 +275,7 @@ const reducedPlan = (edition: MeeshEdition, answeredAtMs: number): MintCeremonyP
     mode: 'reduced',
     grand: isGrand(edition),
     particles: { weave: 0, dust: [], bursts: [], puff: 0 },
-    phases: { ...NO_PHASES, open: span(0, REDUCED_FADE_MS), reveal, celebrate: span(reveal.toMs, endMs) },
+    phases: { ...NO_PHASES, open: span(0, REDUCED_FADE_MS), reveal, celebrate: span(reveal.toMs, endMs), glory: span(reveal.fromMs, endMs) },
     strikes: [{ atMs: reveal.fromMs, impactMs: reveal.fromMs, hitters: edition === 'prism' ? ['mee', 'meo'] : ['meo'], final: true }],
     refusal: null,
     endMs,

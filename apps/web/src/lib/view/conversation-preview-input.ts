@@ -80,6 +80,7 @@ function attachmentOf(attachment: ProtectedAttachment): ConversationPreviewAttac
     height: attachment.height ?? null,
     pageCount: attachment.pageCount ?? null,
     alt: attachment.alt ?? null,
+    ...(attachment.audioKind == null ? {} : { audioKind: attachment.audioKind }),
     ...(attachment.isViewOnce === undefined ? {} : { isViewOnce: attachment.isViewOnce }),
     ...(attachment.isBlurred === undefined ? {} : { isBlurred: attachment.isBlurred }),
     ...(attachment.effectFlags === undefined ? {} : { effectFlags: attachment.effectFlags }),
@@ -91,7 +92,7 @@ function attachmentOf(attachment: ProtectedAttachment): ConversationPreviewAttac
  * message chiffré : la loi unique (`isForgedPlaintext`) que le fil applique.
  */
 function sealedPreviewOf(message: ConversationPreviewMessage): ConversationPreviewMessage {
-  return { ...message, content: SEALED_CONTENT, isEncrypted: true, translations: null, location: null, sticker: null, attachment: null, attachmentSummary: null };
+  return { ...message, content: SEALED_CONTENT, isEncrypted: true, translations: null, location: null, sticker: null, attachment: null, attachmentSummary: null, sharedContentSummary: null };
 }
 
 function messageOf(conversation: Conversation, context: PreviewContext, regime: EndToEndRegimeView): ConversationPreviewMessage | null {
@@ -161,6 +162,7 @@ function projectedMessageOf(
     sticker: message.sticker ?? null,
     attachment: first === undefined ? null : attachmentOf(first),
     attachmentSummary: summary,
+    sharedContentSummary: options.trustServed ? (message.sharedContentSummary ?? null) : null,
   };
 }
 

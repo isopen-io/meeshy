@@ -19,7 +19,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import me.meeshy.sdk.model.fullscreen.FullscreenScrimMetrics
 import me.meeshy.sdk.model.fullscreen.FullscreenScrimStop
+import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.theme.MeeshyMotion
+import me.meeshy.ui.theme.MeeshyMotionToken
 
 /** Le voile existe pour détacher le chrome : il part et revient avec lui. */
 internal fun fullscreenScrimOpacity(chromeVisible: Boolean): Float = if (chromeVisible) 1f else 0f
@@ -45,7 +47,7 @@ public fun FullscreenScrims(
 ) {
     val scrimAlpha by animateFloatAsState(
         targetValue = fullscreenScrimOpacity(chromeVisible),
-        animationSpec = MeeshyMotion.standardSpring(),
+        animationSpec = MeeshyMotion.spec(MeeshyMotionToken.Rise, reduce = LocalReduceMotion.current),
         label = "fullscreenScrims",
     )
     Column(

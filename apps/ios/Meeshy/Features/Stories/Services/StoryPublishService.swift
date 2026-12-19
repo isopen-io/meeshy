@@ -288,12 +288,13 @@ final class StoryPublishService: ObservableObject {
 
     private func handleSuccess(_ payload: StoryPublishSuccess) {
         logger.info("Story \(payload.tempStoryId, privacy: .public) published as \(payload.publishedStoryId, privacy: .public)")
+        RecentUsageLedger.shared.record(.published, id: payload.publishedStoryId)
         FeedbackToastManager.shared.showSuccess(
             String(localized: "story.publish.queue.published",
                    defaultValue: "Story enfin publiée",
                    bundle: .main)
         )
-        // Directive 2026-08-02 : succès serveur CONFIRMÉ — seul événement qui
+        // succès serveur CONFIRMÉ — seul événement qui
         // efface le brouillon gelé au hand-off. `nil` = item legacy (queue
         // persistée avant ce champ) : rien à faire, comportement inchangé.
         if let draftId = payload.draftId {

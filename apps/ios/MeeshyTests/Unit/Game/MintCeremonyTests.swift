@@ -260,9 +260,100 @@ final class MintCeremonyTests: XCTestCase {
         XCTAssertEqual(finishes(), 1)
     }
 
+    // MARK: - La frappe finit sur la gloire gagnée et le pas vers le rang suivant (#19859)
+
+    func test_theGlory_isReadAtTheGesture_andRidesTheRequestIntoTheRun() {
+        let glory = MintCeremonyGlory(before: 1500, gained: 1000, mythic: false)
+        let request = MintCeremonyRequest(number: 92, edition: .silver, settled: nil, glory: glory)
+        XCTAssertEqual(request.glory, glory)
+        let run = MintCeremonyRun(edition: .silver, number: 92, reduced: false, modest: false, glory: request.glory,
+                                  haptics: MockGameHaptics(), onFinish: {})
+        XCTAssertEqual(run.gloryGained, 1000)
+        XCTAssertEqual(run.gloryStep, .risen(rank: .echo, division5: .v), "1 500 + 1 000 franchit Écho V")
+    }
+
+    func test_theGloryServedByThePreview_isTheOneTheSceneWrites_theConstantStandsIn() {
+        XCTAssertEqual(MintCeremonyGlory(before: 0, gained: 1200, mythic: false).shownGain, 1200)
+        XCTAssertEqual(MintCeremonyGlory(before: 0, gained: 0, mythic: false).shownGain, GameGlory.points.mint,
+                       "un aperçu qui ne sert pas sa gloire : la constante de la frappe")
+    }
+
+    func test_withoutGlory_theSceneSaysOnlyTheGainAsBefore() {
+        let (run, _, _) = makeRun()
+        XCTAssertEqual(run.gloryGained, GameGlory.points.mint)
+        XCTAssertNil(run.gloryStep)
+    }
+
+    func test_theMythAndLegendOne_sayNoStep() {
+        XCTAssertNil(MintCeremonyGlory(before: 10, gained: 1000, mythic: true).step)
+        XCTAssertNil(MintCeremonyGlory(before: 999_000, gained: 1000, mythic: false).step)
+    }
+
+    func test_theStepLine_namesTheRankAndTheMissingGlory_inTheCatalogsWords() {
+        let risen = MintCeremonyCopy.gloryStep(.risen(rank: .conteur, division5: .ii))
+        XCTAssertTrue(risen.contains(GameCopy.rankLabel(.conteur, division5: .ii)), risen)
+        let toward = MintCeremonyCopy.gloryStep(.toward(gloryMissing: 1200, rank: .conteur, division5: .ii))
+        XCTAssertTrue(toward.contains(GameCopy.rankLabel(.conteur, division5: .ii)), toward)
+        XCTAssertTrue(toward.contains(GameCopy.formatCount(1200)), toward)
+        XCTAssertNotEqual(risen, toward)
+    }
+
+    func test_aConfirmedStrike_saysMeesPhrase_thenTheGloryGained_thenTheStepTowardTheNextRank() {
+        let step = GloryAfterGain.toward(gloryMissing: 1200, rank: .conteur, division5: .ii)
+        let spoken = MintCeremonyCopy.confirmed(.silver, number: 92, gloryGained: 1000, gloryStep: step)
+        XCTAssertEqual(spoken, "\(MintCeremonyCopy.say(.silver, number: 92)) \(MintCeremonyCopy.glory(1000)). \(MintCeremonyCopy.gloryStep(step)).")
+    }
+
+    func test_aConfirmedStrike_withoutAStep_saysTheGloryGainedAndNothingMore() {
+        let spoken = MintCeremonyCopy.confirmed(.gold, number: 100, gloryGained: 1000, gloryStep: nil)
+        XCTAssertEqual(spoken, "\(MintCeremonyCopy.say(.gold, number: 100)) \(MintCeremonyCopy.glory(1000)).")
+    }
+
+    func test_theSceneSpeaksTheGlory_onlyOnceTheStrikeIsConfirmed() {
+        let clock = Clock()
+        let haptics = MockGameHaptics()
+        let glory = MintCeremonyGlory(before: 20_000, gained: 1000, mythic: false)
+        let run = MintCeremonyRun(edition: .silver, number: 92, reduced: false, modest: false, glory: glory, haptics: haptics,
+                                  clock: { clock.now }, onFinish: {})
+        XCTAssertEqual(run.spoken, MintCeremonyCopy.say(.silver, number: 92), "le marteau levé : la phrase de Mee seule")
+        clock.now += 6
+        run.receive(.confirmed(number: 93))
+        XCTAssertEqual(run.spoken, MintCeremonyCopy.confirmed(.silver, number: 93, gloryGained: run.gloryGained, gloryStep: run.gloryStep))
+        XCTAssertNotNil(run.gloryStep)
+    }
+
+    func test_aRefusedStrike_saysWhy_andNoGlory() {
+        let clock = Clock()
+        let (run, _, _) = makeRun(clock: clock)
+        clock.now += 2
+        run.receive(.refused(code: "TREASURY_LOCKED"))
+        XCTAssertEqual(run.spoken, MintCeremonyCopy.refused(.locked))
+    }
+
     func test_theCeremony_saysItsLinesInTheCatalogsWords() {
         XCTAssertFalse(MintCeremonyCopy.say(.silver, number: 92).isEmpty)
         for reason in MintRefusalReason.allCases { XCTAssertFalse(MintCeremonyCopy.refused(reason).isEmpty) }
         XCTAssertNotEqual(MintCeremonyCopy.ancestorsLine(.gold), MintCeremonyCopy.ancestorsLine(.prism))
+    }
+
+    func test_theGlory_staysFullyReadableItsWholeTime_andStopsRisingOnceUp() {
+        let plan = GameMintCeremony.plan(edition: .silver, mode: .normal)
+        let glory = plan.seconds(.glory)
+        XCTAssertEqual(glory.to - glory.from, Double(GameMintCeremony.gloryReadMs) / 1000, accuracy: 0.0001)
+        XCTAssertEqual(MintCeremonyChoreography.frame(plan, at: glory.from).glory.opacity, 0)
+        XCTAssertEqual(MintCeremonyChoreography.frame(plan, at: glory.from + 0.25).glory.opacity, 1)
+        XCTAssertEqual(MintCeremonyChoreography.frame(plan, at: glory.to - 0.3).glory.opacity, 1)
+        XCTAssertEqual(MintCeremonyChoreography.frame(plan, at: glory.to).glory.opacity, 0)
+        XCTAssertEqual(MintCeremonyChoreography.frame(plan, at: glory.from + 0.7).glory.rise, 1)
+    }
+
+    func test_reducedMotion_showsTheGloryWithTheCoin_withoutRising_untilTheEnd() {
+        let plan = GameMintCeremony.plan(edition: .gold, mode: .reduced, answeredAtMs: 900)
+        XCTAssertEqual(MintCeremonyChoreography.frame(plan, at: 0.5).glory.opacity, 0)
+        let shown = MintCeremonyChoreography.frame(plan, at: 1.3)
+        XCTAssertEqual(shown.glory.opacity, 1)
+        XCTAssertEqual(shown.glory.opacity, shown.coin.opacity)
+        XCTAssertEqual(shown.glory.rise, 0)
+        XCTAssertEqual(MintCeremonyChoreography.frame(plan, at: Double(plan.endMs) / 1000 - 0.3).glory.opacity, 1)
     }
 }

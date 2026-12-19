@@ -12,7 +12,7 @@ import { depreciee, annoncerDepreciation, dateDeRetrait, type AdresseDepreciee }
 import { errorResponseSchema } from '@meeshy/shared/types/api-schemas';
 import type { UsernameParams } from './types';
 import { sendSuccess, sendInternalError, sendNotFound, sendBadRequest } from '../../utils/response';
-import { gateProfilePresence, getOptionalAuth } from './presence-gate';
+import { getOptionalAuth } from './presence-gate';
 import { contactLookupScope, blockedIdsAroundViewer } from '../../services/ContactDirectoryService';
 import { undiscoverableAmong } from '../../services/profile-discoverability';
 import { parseFieldList, restrictFields, type FieldSet } from '../../utils/sparse-fieldset';
@@ -21,10 +21,11 @@ import { createCustomRateLimiter } from '../../utils/rate-limiter';
 import {
   publicProfileSchema,
   publicUserSelect,
-  buildPublicProfile,
+  composePublicProfile,
   servirProfilPublic,
 } from './public-profile';
 import { apiPath } from '@meeshy/shared/api/prefix';
+import { noteProfileLinkVisit } from '../../services/profile-link-visits/profileLinkVisits';
 
 /**
  * Le sursis des trois portes de profil (#4274, corrigé #4440).
@@ -174,6 +175,8 @@ export async function getUserByUsername(fastify: FastifyInstance) {
                 avatar: { type: 'string', nullable: true },
                 banner: { type: 'string', nullable: true },
                 bio: { type: 'string', nullable: true },
+                bioLanguage: publicProfileSchema.properties.bioLanguage,
+                bioTranslation: publicProfileSchema.properties.bioTranslation,
                 role: { type: 'string' },
                 isOnline: { type: ['boolean', 'null'] },
                 lastActiveAt: { type: 'string', format: 'date-time', nullable: true },
@@ -181,13 +184,22 @@ export async function getUserByUsername(fastify: FastifyInstance) {
                 voiceSampleUrl: { type: 'string', nullable: true },
                 voiceSampleDurationMs: { type: 'number', nullable: true },
                 voiceQuality: { type: 'number', nullable: true },
-                createdAt: { type: 'string', format: 'date-time' }
+                createdAt: { type: 'string', format: 'date-time' },
+                city: publicProfileSchema.properties.city,
+                cityCircle: publicProfileSchema.properties.cityCircle,
+                addresses: publicProfileSchema.properties.addresses,
+                lockedAddresses: publicProfileSchema.properties.lockedAddresses,
+                openCommunities: publicProfileSchema.properties.openCommunities,
+                languages: publicProfileSchema.properties.languages,
+                profileAccentColor: publicProfileSchema.properties.profileAccentColor
               }
             }
           }
         },
         404: errorResponseSchema,
-        500: errorResponseSchema
+        429: errorResponseSchema,
+        500: errorResponseSchema,
+        503: errorResponseSchema,
       }
     }
   }, async (request: FastifyRequest<{ Params: UsernameParams }>, reply: FastifyReply) => {
@@ -207,6 +219,8 @@ export async function getUserByUsername(fastify: FastifyInstance) {
       // de fonctionner.
       const profil = await servirProfilPublic(fastify, request, reply, username, champs);
       if (!profil) return reply;
+      // #19206 : `/u/<pseudo>` est l'une des adresses publiques de la fiche, elle compte ses visites.
+      noteProfileLinkVisit(fastify, request, String(profil.id));
 
       return sendSuccess(reply, restrictFields(profil, champs, CLES_EPINGLEES_PROFIL));
 
@@ -261,7 +275,9 @@ export async function getUserById(fastify: FastifyInstance) {
           }
         },
         404: errorResponseSchema,
-        500: errorResponseSchema
+        429: errorResponseSchema,
+        500: errorResponseSchema,
+        503: errorResponseSchema,
       }
     }
   }, async (request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) => {
@@ -352,7 +368,7 @@ export async function getUserByEmail(fastify: FastifyInstance) {
         return sendNotFound(reply, 'User not found');
       }
 
-      return sendSuccess(reply, buildPublicProfile(await gateProfilePresence(fastify, request, user)));
+      return sendSuccess(reply, await composePublicProfile(fastify, request, user));
     } catch (error) {
       logError(fastify.log, 'Get user by email error:', error);
       return sendInternalError(reply, 'Internal server error');
@@ -389,7 +405,9 @@ export async function getUserByIdDedicated(fastify: FastifyInstance) {
         },
         400: errorResponseSchema,
         404: errorResponseSchema,
-        500: errorResponseSchema
+        429: errorResponseSchema,
+        500: errorResponseSchema,
+        503: errorResponseSchema,
       }
     }
   }, async (request: FastifyRequest<{ Params: { id: string } }>, reply: FastifyReply) => {
@@ -486,7 +504,7 @@ export async function getUserByPhone(fastify: FastifyInstance) {
         return sendNotFound(reply, 'User not found');
       }
 
-      return sendSuccess(reply, buildPublicProfile(await gateProfilePresence(fastify, request, user)));
+      return sendSuccess(reply, await composePublicProfile(fastify, request, user));
     } catch (error) {
       logError(fastify.log, 'Get user by phone error:', error);
       return sendInternalError(reply, 'Internal server error');

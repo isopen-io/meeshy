@@ -57,6 +57,10 @@ export function sharedLocationKvEnMemoire(options: { readonly horloge?: () => nu
       panne();
       return vivante(key)?.value ?? null;
     },
+    mget: async (keys) => {
+      panne();
+      return keys.map((key) => vivante(key)?.value ?? null);
+    },
     set: async (key, value, ttl) => {
       await ecriture('set');
       poser(key, value, ttl);
@@ -66,10 +70,17 @@ export function sharedLocationKvEnMemoire(options: { readonly horloge?: () => nu
       entries.delete(key);
       sets.delete(key);
     },
+    expire: async (key, ttl) => {
+      panne();
+      const entry = vivante(key);
+      if (entry) poser(key, entry.value, ttl);
+    },
     claim: async (keys, args) => {
       await ecriture('claim');
       if ((vivante(keys.generation)?.value ?? '0') !== args.generation) return { claimed: false, displaced: null };
       const displaced = vivante(keys.pointer)?.value ?? null;
+      if (args.expected !== undefined && displaced !== args.expected) return { claimed: false, displaced: null, moved: true };
+      if (args.expectedState && (vivante(args.expectedState.key)?.value ?? '') !== args.expectedState.value) return { claimed: false, displaced: null, moved: true };
       poser(keys.pointer, args.session, args.ttlSeconds);
       if (displaced !== null) ajouter(keys.retiring, [displaced]);
       return { claimed: true, displaced };

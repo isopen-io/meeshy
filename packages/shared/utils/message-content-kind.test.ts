@@ -25,6 +25,7 @@ describe('messageContentKind — le TYPE de contenu, dérivé en un site (#11205
     ['un lieu écrit en texte par le serveur', { metadata: { location: { name: 'Gare' } } }, 'location'],
     ['un sticker', { metadata: { sticker: { templateId: 't' } } }, 'sticker'],
     ['un sondage', { metadata: { poll: { question: 'Où ?' } } }, 'poll'],
+    ['un sondage servi par la passerelle (#12638 : messageType `poll`, la question pour texte)', { messageType: 'poll', content: 'Où dîner ?' }, 'poll'],
     ['un résumé d’appel', { messageType: 'system', metadata: { kind: 'call', callId: 'c' } }, 'call'],
     ['un appel en cours', { messageType: 'system', metadata: { kind: 'call-live', callId: 'c' } }, 'call'],
     ['un avis système', { messageType: 'system', content: 'Zoé a rejoint' }, 'system'],

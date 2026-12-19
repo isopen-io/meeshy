@@ -43,6 +43,12 @@ export type MissionFactSignal = (typeof MISSION_FACT_SIGNALS)[number];
 export type AxisMissionSignal = `axis:${EngagementOperationKey}`;
 export type MissionSignal = AxisMissionSignal | MissionFactSignal;
 
+const REEL_COUNTS_AS_POST: readonly AxisMissionSignal[] = ['axis:content.post'];
+const NO_EQUIVALENT: readonly AxisMissionSignal[] = [];
+
+export const missionEquivalentSignalsOf = (operationKey: string): readonly AxisMissionSignal[] =>
+  operationKey === 'content.reel' ? REEL_COUNTS_AS_POST : NO_EQUIVALENT;
+
 export type MissionTemplateDifficulty = 'easy' | 'medium' | 'hard' | 'gold';
 
 export type MissionTemplate = {

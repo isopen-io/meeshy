@@ -1,3 +1,4 @@
+import { PACKS_SEGMENT_PARAM, PACKS_SHOP_SEGMENT } from '@/lib/settings/panels';
 import { useState } from 'react';
 
 import { CHROME_ACTION_HIT_CLASS, ChromeActionDisc } from '@/components/chrome-action';
@@ -29,7 +30,6 @@ type Segment = 'shop' | 'stickers' | 'frames';
 
 const DOMAIN_PARAM = 'domaine';
 
-const SEGMENT_PARAM = 'type';
 const FRAMES_SEGMENT_VALUE = 'cadres';
 
 export const prepareSettingsPacks = (language: InterfaceLanguage): Promise<unknown> =>
@@ -50,7 +50,9 @@ const initialSegment = (): Segment => {
   const params = searchParams();
   if (isPackDomain(params.get(DOMAIN_PARAM))) return 'shop';
   if (params.get(PACK_FOCUS_PARAM) !== null) return 'stickers';
-  return params.get(SEGMENT_PARAM) === FRAMES_SEGMENT_VALUE ? 'frames' : 'stickers';
+  const asked = params.get(PACKS_SEGMENT_PARAM);
+  if (asked === PACKS_SHOP_SEGMENT) return 'shop';
+  return asked === FRAMES_SEGMENT_VALUE ? 'frames' : 'stickers';
 };
 
 export function SettingsPacksScreen({ language }: { readonly language: InterfaceLanguage }) {
@@ -76,7 +78,7 @@ export function SettingsPacksScreen({ language }: { readonly language: Interface
           </ChromeActionDisc>
         </Link>
         <h1 className="min-w-0 flex-1 truncate text-body font-semibold" style={{ color: SECTION_INK }}>
-          {translateStickerPacks(language, 'packs.title')}
+          {translate(language, 'settings.packs.shop')}
         </h1>
       </header>
       <main id="contenu" className="flex-1 overflow-y-auto px-4 pb-safe">

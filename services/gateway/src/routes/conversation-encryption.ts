@@ -23,7 +23,7 @@ import { enhancedLogger } from '../utils/logger-enhanced.js';
 import { sendSuccess, sendBadRequest, sendError, sendForbidden, sendInternalError } from '../utils/response.js';
 import { isServerAtRestUnavailable } from '../services/messaging/serverAtRest';
 import {
-  noticeBroadcast,
+  noticeDelivery,
   postSystemNotice,
   type SocketNoticeGateway,
   type SystemNoticeDeps,
@@ -41,7 +41,9 @@ import {
   E2EE_DIRECT_NOT_A_PAIR_MESSAGE,
   E2EE_ERROR_CODES,
   E2EE_IRREVERSIBLE_MESSAGE,
+  E2EE_PARTICIPANT_WITHOUT_DEVICE_MESSAGE,
 } from '@meeshy/shared/types/e2ee-directory';
+import { membersWithoutEndToEndDevice } from '../services/e2ee/members-without-device';
 import { otherEndToEndDirectOf, pairOfMembers, serverReadsMode } from '../services/conversations/directPair';
 import {
   ENCRYPTION_MODE_UNSUPPORTED_CODE,
@@ -50,6 +52,8 @@ import {
 } from '@meeshy/shared/utils/conversation-creation-encryption';
 import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import { participantUserRooms } from '../socketio/emitToConversationParticipants';
+import { cutTalkiesOnEndToEnd, talkieCutDepsOf } from '../services/talkie/talkieCut';
+import { endLiveLocationsOnEndToEnd } from '../services/liveLocation/liveLocationCut';
 import type { ConversationEncryptionChangedEventData } from '@meeshy/shared/types/socketio-events';
 import {
   ENCRYPTION_ALREADY_ENABLED_CODE,
@@ -73,17 +77,22 @@ type EncryptionMode = 'e2ee' | 'server' | 'hybrid';
  * La diffusion de l'avis, DÉTACHÉE de la réponse (#11416) : `message:new` et
  * `conversation:updated` partent par le chemin ordinaire des messages, mais
  * l'activation ne les attend pas — l'avis est déjà écrit, et une émission
- * lente ou en panne ne doit ni retenir ni faire échouer le geste.
+ * lente ou en panne ne doit ni retenir ni faire échouer le geste. La remise
+ * ciblée d'un groupe encore silencieux (#14659) n'émet qu'un `message:new` par
+ * créateur, sans lecture : elle passe telle quelle.
  */
-function detachedNoticeBroadcast(gateway: SocketNoticeGateway): SystemNoticeDeps['broadcast'] {
-  const broadcast = noticeBroadcast(gateway);
-  return async (message, conversationId) => {
-    void Promise.resolve(broadcast?.(message, conversationId)).catch((error: unknown) => {
-      logger.warn('encryption notice written but not broadcast', {
-        conversationId,
-        error: error instanceof Error ? error.message : String(error),
+function detachedNoticeDelivery(gateway: SocketNoticeGateway): Pick<SystemNoticeDeps, 'broadcast' | 'deliverTo'> {
+  const { broadcast, deliverTo } = noticeDelivery(gateway);
+  return {
+    deliverTo,
+    broadcast: async (message, conversationId) => {
+      void Promise.resolve(broadcast?.(message, conversationId)).catch((error: unknown) => {
+        logger.warn('encryption notice written but not broadcast', {
+          conversationId,
+          error: error instanceof Error ? error.message : String(error),
+        });
       });
-    });
+    },
   };
 }
 
@@ -216,6 +225,13 @@ export default async function encryptionRoutes(fastify: FastifyInstance) {
   const notAPair = (reply: FastifyReply) =>
     sendError(reply, 409, E2EE_DIRECT_NOT_A_PAIR_MESSAGE, { code: E2EE_ERROR_CODES.DIRECT_NOT_A_PAIR });
 
+  /** #20073 — un membre sans appareil chiffré ne lirait rien : la bascule le nomme et n'écrit rien. */
+  const participantsWithoutDevice = (reply: FastifyReply, userIds: readonly string[]) =>
+    sendError(reply, 409, E2EE_PARTICIPANT_WITHOUT_DEVICE_MESSAGE, {
+      code: E2EE_ERROR_CODES.PARTICIPANT_WITHOUT_DEVICE,
+      details: { withoutDeviceUserIds: userIds },
+    });
+
   /** Le tête-à-tête chiffré que la paire a déjà, à côté de ce tête-à-tête lisible, ou `null`. */
   const pairEndToEndOf = async (conversation: RegimeConversation): Promise<string | null> => {
     // Un tête-à-tête que le serveur lit — clair, `server` ou `hybrid` — peut
@@ -230,6 +246,41 @@ export default async function encryptionRoutes(fastify: FastifyInstance) {
     sendError(reply, 409, 'The encryption of this conversation has just changed: reload it and try again', {
       code: E2EE_ERROR_CODES.REGIME_CHANGED,
     });
+
+  /**
+   * #14490 — le bout en bout vient d'être écrit : la voix en clair de la paire s'arrête
+   * à l'instant, sans attendre le rejugement du relais. Une coupure qui ne s'écrit pas
+   * ne défait pas la bascule (irréversible, #12949) : le rejugement d'arrière-plan prend le
+   * relais au fragment suivant (au plus `REJUDGE_EVERY_MS` + `REJUDGE_TIMEOUT_MS`).
+   */
+  const cutClearTalkies = async (conversation: RegimeConversation): Promise<void> => {
+    try {
+      await cutTalkiesOnEndToEnd(talkieCutDepsOf(), { userIds: conversation.participants.map((participant) => participant.userId) });
+    } catch (error) {
+      logger.warn('end-to-end enabled but the talkie cut was not written', {
+        conversationId: conversation.id,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  };
+
+  /**
+   * #13365 — le bout en bout vient d'être écrit : plus aucun lieu en clair ne se relaie
+   * dans ce fil, et les partages de position en cours s'éteignent. Comme la coupure du
+   * talkie, une extinction qui échoue ne défait pas la bascule : la loi d'admission
+   * refuse tout nouveau partage et toute session inconnue, et le pas d'une minute
+   * de chaque session connue la rejoue — une extinction perdue tient au plus une minute.
+   */
+  const endClearLiveLocations = async (conversation: RegimeConversation): Promise<void> => {
+    try {
+      await endLiveLocationsOnEndToEnd({ conversationId: conversation.id });
+    } catch (error) {
+      logger.warn('end-to-end enabled but live locations were not ended', {
+        conversationId: conversation.id,
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  };
 
   /**
    * Après une bascule : l'avis système (auteur nommé, #12522) et l'événement
@@ -248,7 +299,7 @@ export default async function encryptionRoutes(fastify: FastifyInstance) {
     });
     if (actor) {
       await postSystemNotice(
-        { prisma: fastify.prisma, broadcast: detachedNoticeBroadcast(fastify.socketIOHandler) },
+        { prisma: fastify.prisma, ...detachedNoticeDelivery(fastify.socketIOHandler) },
         { conversationId: conversation.id, senderParticipantId: actor.id, ...notice({ participantId: actor.id, displayName: actor.displayName }) },
       );
     }
@@ -399,6 +450,10 @@ export default async function encryptionRoutes(fastify: FastifyInstance) {
           if (existingEndToEnd) {
             return pairAlreadyEndToEnd(reply, existingEndToEnd);
           }
+          const unequipped = await membersWithoutEndToEndDevice(prisma, conversation.participants.map((participant) => participant.userId));
+          if (unequipped.length > 0) {
+            return participantsWithoutDevice(reply, unequipped);
+          }
         }
 
         // Determine encryption protocol based on mode
@@ -424,6 +479,11 @@ export default async function encryptionRoutes(fastify: FastifyInstance) {
         });
         if (!switched) {
           return regimeChanged(reply);
+        }
+
+        if (mode === 'e2ee') {
+          await cutClearTalkies(conversation);
+          await endClearLiveLocations(conversation);
         }
 
         // Create system message to notify members

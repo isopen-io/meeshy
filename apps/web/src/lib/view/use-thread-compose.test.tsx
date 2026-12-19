@@ -7,6 +7,7 @@ import { createDraftStore, type StorageLike } from '@/lib/send/draft-store';
 import { VIEWER_ID, message } from '@/lib/api/fixtures-base';
 import type { Message } from '@/lib/api/types';
 import { MESSAGE_EFFECT_FLAGS } from '@meeshy/shared/types/message-effect-flags';
+import type { MessageSticker } from '@meeshy/shared/types/message-sticker';
 
 import { menuScope } from '@/test-support/menu-viewer';
 
@@ -75,6 +76,7 @@ function mount(initial: {
     place: unknown,
   ) => void;
   readonly replyable?: (message: Message) => boolean;
+  readonly stickerReplyTarget?: (sticker: MessageSticker) => string | null;
   readonly storedDraft?: { readonly text: string; readonly language: string; readonly protection: object; readonly replyToId?: string };
 }): {
   readonly state: () => ThreadComposeState;
@@ -98,6 +100,7 @@ function mount(initial: {
       readerLanguages: ['fr'],
       send: initial.send,
       replyable: initial.replyable ?? (() => true),
+      ...(initial.stickerReplyTarget === undefined ? {} : { stickerReplyTarget: initial.stickerReplyTarget }),
     });
     return null;
   }
@@ -117,7 +120,7 @@ function mount(initial: {
 }
 
 describe('useThreadCompose — brouillon, citation, envoi (#7429, extrait de routes/thread.tsx)', () => {
-  test('sans citation, onSend remet null en 3e argument et les sept arguments dans l’ordre de useSend', () => {
+  test('sans citation, onSend remet null en 3e argument et les huit arguments dans l’ordre de useSend', () => {
     const calls: unknown[][] = [];
     const send = (...args: unknown[]) => calls.push(args);
     const { state } = mount({ messages: [], send });
@@ -126,7 +129,7 @@ describe('useThreadCompose — brouillon, citation, envoi (#7429, extrait de rou
       state().onSend({ text: 'bonjour', attachments: [], language: 'fr', protection: {}, place: null });
     });
 
-    expect(calls).toEqual([['bonjour', [], null, 'fr', {}, null, null]]);
+    expect(calls).toEqual([['bonjour', [], null, 'fr', {}, null, null, null]]);
   });
 
   test('un sticker de la bibliothèque arrive en 7e argument (#7938)', () => {
@@ -139,6 +142,33 @@ describe('useThreadCompose — brouillon, citation, envoi (#7429, extrait de rou
     });
 
     expect(calls[0]?.[6]).toEqual({ stickerId: 's1' });
+  });
+
+  test('l’origine du texte (tapé ou collé) arrive en 8e argument (#21177)', () => {
+    const calls: unknown[][] = [];
+    const send = (...args: unknown[]) => calls.push(args);
+    const { state } = mount({ messages: [], send });
+
+    act(() => {
+      state().onSend({ text: 'collé', attachments: [], language: 'fr', protection: {}, place: null, origin: 'pasted' });
+    });
+
+    expect(calls[0]?.[7]).toBe('pasted');
+  });
+
+  test('un sticker qui complète une moitié ouverte part EN RÉPONSE à elle, sans citation armée (#22853)', () => {
+    const half = messageOf({ id: 'm1', content: '' });
+    const calls: unknown[][] = [];
+    const send = (...args: unknown[]) => calls.push(args);
+    const { state } = mount({ messages: [half], send, stickerReplyTarget: (sticker) => (sticker.templateId === 'cat.animes.duo-lune-b' ? 'm1' : null) });
+
+    act(() => {
+      state().onSend({ text: '', attachments: [], language: 'fr', protection: {}, place: null, sticker: { templateId: 'cat.animes.duo-lune-b' } });
+      state().onSend({ text: '', attachments: [], language: 'fr', protection: {}, place: null, sticker: { templateId: 'cat.animes.calin' } });
+    });
+
+    expect(Object.is(calls[0]?.[2], half)).toBe(true);
+    expect(calls[1]?.[2]).toBeNull();
   });
 
   test('avec citation, onSend remet le MESSAGE ENTIER, puis efface la cible', () => {
@@ -156,7 +186,7 @@ describe('useThreadCompose — brouillon, citation, envoi (#7429, extrait de rou
       state().onSend({ text: 'réponse', attachments: [], language: 'fr', protection: {}, place: null });
     });
 
-    expect(calls).toEqual([['réponse', [], m1, 'fr', {}, null, null]]);
+    expect(calls).toEqual([['réponse', [], m1, 'fr', {}, null, null, null]]);
     expect(Object.is(calls[0]?.[2], m1)).toBe(true);
     expect(state().replyTo).toBeUndefined();
   });

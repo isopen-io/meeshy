@@ -26,7 +26,10 @@ export type NoticeKey = Extract<
 
 type Fetched = { readonly status: 'ready'; readonly blob: Blob; readonly fileName: string } | { readonly status: 'failed'; readonly notice: NoticeKey };
 
-export async function fetchPiece(attachment: Attachment): Promise<Fetched> {
+/** Ce qu'il faut d'un média pour l'enregistrer : une pièce de message, ou le média d'une publication ou d'une story (#21307). */
+export type SavableMedia = Pick<Attachment, 'id' | 'fileUrl' | 'mimeType' | 'originalName'>;
+
+export async function fetchPiece(attachment: SavableMedia): Promise<Fetched> {
   const { downloadFile } = await import('@/lib/media/download-file');
   const result = await downloadFile({
     url: attachmentSrc(attachment.fileUrl),
@@ -40,7 +43,7 @@ export async function fetchPiece(attachment: Attachment): Promise<Fetched> {
   return { status: 'failed', notice: result.status === 'offline' ? 'media.viewer.offline' : 'media.viewer.save_failed' };
 }
 
-export async function savePiece(attachment: Attachment): Promise<NoticeKey> {
+export async function savePiece(attachment: SavableMedia): Promise<NoticeKey> {
   try {
     const fetched = await fetchPiece(attachment);
     if (fetched.status === 'failed') return fetched.notice;

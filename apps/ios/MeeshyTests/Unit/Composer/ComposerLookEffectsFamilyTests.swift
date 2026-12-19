@@ -13,6 +13,36 @@ final class ComposerLookEffectsFamilyTests: XCTestCase {
         XCTAssertEqual(ComposerLookFamily.allCases, [.filters, .effects, .frames])
     }
 
+    // MARK: - #18639 — une seule entrée « Effets » au rail
+
+    func test_rail_offersOneLooksEntry_effects_withTheCallWordAndPictogram() {
+        XCTAssertEqual(ComposerLookStripRule.railFamily, .effects)
+        XCTAssertEqual(ComposerCaptureCopy.looksName, CallControlsCopy.effectsCaption, "le mot de l'appel")
+        XCTAssertEqual(ComposerCaptureCopy.looksSymbol, "wand.and.stars")
+    }
+
+    func test_rail_mountsOneLooksEntry_neverTheFamilies() throws {
+        let bande = try Self.code("Meeshy/Features/Composer/ComposerLookStrip.swift")
+        let debut = try XCTUnwrap(bande.range(of: "struct ComposerLookRail: View {"))
+        let fin = try XCTUnwrap(bande.range(of: "struct ComposerLookStrip: View {", range: debut.upperBound..<bande.endIndex))
+        let rail = String(bande[debut.upperBound..<fin.lowerBound])
+        XCTAssertFalse(rail.contains("ComposerLookFamily.allCases"), "plus Filtres · Effets · Cadres")
+        XCTAssertTrue(rail.contains("ComposerCaptureCopy.looksName"))
+        let bas = try Self.code("Meeshy/Features/Composer/ComposerCaptureBottomRow.swift")
+        XCTAssertEqual(bas.components(separatedBy: "session.toggleFamily(ComposerLookStripRule.railFamily)").count - 1, 3,
+                       "capture, bande ouverte et retouche ouvrent la même bande mêlée")
+    }
+
+    func test_toggleTheLooksEntry_opensThenFoldsTheMixedBand() {
+        let session = ComposerCaptureSession(stage: .armed)
+        session.toggleFamily(ComposerLookStripRule.railFamily)
+        XCTAssertNotNil(session.openFamily)
+        XCTAssertEqual(ComposerLookStripFilterRule.items(ComposerLookStripFilter()).count,
+                       1 + ComposerLookStripFilterRule.catalogue.count, "la bande mêle filtres, effets et cadres")
+        session.toggleFamily(ComposerLookStripRule.railFamily)
+        XCTAssertNil(session.openFamily, "la retoucher la replie")
+    }
+
     func test_effectsBand_startsWithNone_andOffersTheCallEffects() {
         let bande = ComposerLookStripRule.items(.effects)
         XCTAssertEqual(bande, CallFaceEffect.allCases.map { ComposerLookStripItem.effect($0) })
@@ -54,10 +84,20 @@ final class ComposerLookEffectsFamilyTests: XCTestCase {
 
     // MARK: - Le peintre unique pose l'effet partout
 
-    func test_apply_withoutEffect_returnsTheSameImage() {
+    func test_apply_withoutEffectNorNaturalComplexion_returnsTheSameImage() {
         let image = CIImage(color: .red).cropped(to: CGRect(x: 0, y: 0, width: 90, height: 160))
-        let rendu = ComposerFaceEffects.live.apply(.none, to: image, probing: image, still: true)
-        XCTAssertTrue(rendu === image, "sans effet, rien n'est calculé")
+        let reglage = SkinRetouchSetting(smoothingIntensity: 0.4, naturalComplexionEnabled: false)
+        let rendu = ComposerFaceEffects.live.apply(.none, to: image, probing: image, still: true,
+                                                   setting: reglage, isConstrained: false)
+        XCTAssertTrue(rendu === image, "sans effet ni Teint naturel, rien n'est calculé")
+    }
+
+    /// OPUS-15 — le Teint naturel se cherche un visage ; sans visage, l'image repart telle quelle.
+    func test_apply_naturalComplexionWithoutFace_returnsTheSameImage() {
+        let image = CIImage(color: .red).cropped(to: CGRect(x: 0, y: 0, width: 90, height: 160))
+        let rendu = ComposerFaceEffects.export().apply(.none, to: image, probing: image, still: true,
+                                                       setting: .standard, isConstrained: false)
+        XCTAssertTrue(rendu === image, "sans visage, le Teint naturel ne touche rien")
     }
 
     func test_probeSize_keepsProportions_inEvenPixels_neverLargerThanTheSource() {
@@ -68,8 +108,10 @@ final class ComposerLookEffectsFamilyTests: XCTestCase {
 
     func test_painter_photoAndExport_carryTheEffect() throws {
         let peintre = try Self.code("Meeshy/Features/Composer/ComposerLookPainter.swift")
-        XCTAssertTrue(peintre.contains("faces.apply(look.effect, to: tonifiee, probing: source, still: still)"))
-        XCTAssertTrue(peintre.contains("canvas: toile, declared: espace, still: true, overlay: overlay)"),
+        XCTAssertTrue(peintre.contains("faces.apply(look.effect, to: tonifiee, probing: source, still: still,\n"),
+                      "l'effet se pose à l'étage du visage ; la tenue de l'appareil suit (OPUS-14)")
+        XCTAssertTrue(peintre.contains("rotation: faceRotation) },"))
+        XCTAssertTrue(peintre.contains("declared: ComposerPhotoLookRule.colorSpace(of: image), still: true, overlay: overlay, headroom: headroom)"),
                       "la photo cherche son visage sur elle, et le texte de la retouche (#12591) part avec elle")
         let export = try Self.code("Meeshy/Features/Composer/ComposerLookVideoExporter.swift")
         XCTAssertTrue(export.contains("let visages = ComposerFaceEffects.export()"))

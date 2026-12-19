@@ -7,6 +7,7 @@
  * magasin mémoire (aucun Redis) : c'est le quota réel qui parle.
  */
 import { jest } from '@jest/globals';
+import { notificationRawStore, type StoredNotification } from './notification-raw-store';
 import Fastify from 'fastify';
 import { relationStore, type RelationStore } from './user-relation-store';
 import { AUTRE, MOI, NOW, TIERS, lien } from './relation-app';
@@ -28,6 +29,8 @@ export type Personne = {
 };
 
 export type BringAppOptions = {
+  /** Les lignes `Notification` déjà en base (#20542). */
+  readonly notifications?: readonly StoredNotification[];
   readonly liens?: ReadonlyArray<Record<string, unknown>>;
   readonly demandes?: ReadonlyArray<Record<string, unknown>>;
   readonly personnes?: Readonly<Record<string, Personne>>;
@@ -35,6 +38,10 @@ export type BringAppOptions = {
 };
 
 export type BringTestApp = {
+  /** Les lignes `Notification` restées en base après les appels (#20542). */
+  readonly notifications: () => readonly StoredNotification[];
+  /** Range une ligne comme `createNotification` l'aurait écrite — pour jouer une alerte écrite en pleine course. */
+  readonly insertNotification: (row: StoredNotification) => void;
   readonly store: RelationStore;
   readonly emissions: Emission[];
   readonly reglages: Map<string, Record<string, unknown>>;
@@ -86,11 +93,17 @@ export async function buildBringApp(
     }),
   );
 
+  const notes = notificationRawStore(options.notifications ?? []);
   const prisma = {
+    notification: notes.prisma.notification,
     user: {
       findUnique: jest.fn(async (args: { where: { id: string } }) => users.get(args.where.id) ?? null),
-      findMany: jest.fn(async (args: { where: { id: { in: string[] } } }) =>
-        args.where.id.in.map((id) => users.get(id)).filter((u) => u !== undefined)),
+      // Honore `blockedUserIds: { has }` (qui m'a bloqué ?) : sans lui, tous les candidats se lisaient bloqués.
+      findMany: jest.fn(async (args: { where: { id: { in: string[] }; blockedUserIds?: { has: string } } }) =>
+        args.where.id.in
+          .map((id) => users.get(id))
+          .filter((u) => u !== undefined)
+          .filter((u) => args.where.blockedUserIds === undefined || ((u.blockedUserIds as string[]) ?? []).includes(args.where.blockedUserIds.has))),
       findFirst: jest.fn(async (args: { where: { OR: Array<{ id: string; blockedUserIds: { has: string } }> } }) =>
         args.where.OR.map((branch) => users.get(branch.id)).find((u, i) =>
           u !== undefined && ((u.blockedUserIds as string[]) ?? []).includes(args.where.OR[i].blockedUserIds.has),
@@ -119,6 +132,13 @@ export async function buildBringApp(
         const next = { ...(reglages.get(key) ?? args.create), ...(reglages.has(key) ? args.update : {}) };
         reglages.set(key, next);
         return next;
+      }),
+      // Honore l'égalité de colonne et un `OR` de telles égalités, les seules formes que la passerelle écrit ici.
+      findMany: jest.fn(async (args: { where: Record<string, unknown> & { OR?: ReadonlyArray<Record<string, unknown>> } }) => {
+        const { OR, ...egalites } = args.where;
+        const egal = (row: Record<string, unknown>, conditions: Record<string, unknown>) =>
+          Object.entries(conditions).every(([colonne, valeur]) => row[colonne] === valeur);
+        return [...reglages.values()].filter((row) => egal(row, egalites) && (OR === undefined || OR.some((branche) => egal(row, branche))));
       }),
       updateMany: jest.fn(async (args: { where: { ownerId: string; otherId: string }; data: Record<string, unknown> }) => {
         const key = cleDe(args.where.ownerId, args.where.otherId);
@@ -160,7 +180,7 @@ export async function buildBringApp(
   await app.ready();
 
   return {
-    store, emissions, reglages, users, prisma,
+    store, emissions, reglages, users, prisma, notifications: notes.rows, insertNotification: notes.insert,
     call: async (method, url, body, as) => {
       acting = as ?? MOI;
       const res = await app.inject({

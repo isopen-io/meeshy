@@ -12,6 +12,7 @@ import { decorPackState, isAnimatedDecor } from '@/lib/packs/decor-items';
 import { decorItemName, useAppearanceNames, usePackItems, type PackRef } from '@/lib/packs/use-pack-items';
 
 import { DecorThumb } from './decor-stage';
+import { MeeshShortfall } from './meesh-shortfall';
 import type { PackAction } from './pack-shop';
 import { useScheme } from './profile-banner-design';
 import { Sheet } from './sheet';
@@ -41,6 +42,8 @@ export type PackSheetProps = {
   };
   readonly cover: ReactNode;
   readonly action: PackAction;
+  /** Les Meeshes qui manquent pour l'acheter (#20527) ; `null` ou absent : rien ne manque, ou le solde est inconnu. */
+  readonly shortfall?: number | null;
   readonly busy: boolean;
   readonly notice: string;
   readonly onAction: () => void;
@@ -53,7 +56,7 @@ const weightOf = (language: InterfaceLanguage, bytes: number): string => {
   return new Intl.NumberFormat(language, { style: 'unit', unit: mega ? 'megabyte' : 'kilobyte', maximumFractionDigits: 1 }).format(bytes / (mega ? 1_000_000 : 1_000));
 };
 
-export function PackSheet({ language, deps, pack, cover, action, busy, notice, onAction, onOpenItem, onClose }: PackSheetProps) {
+export function PackSheet({ language, deps, pack, cover, action, shortfall = null, busy, notice, onAction, onOpenItem, onClose }: PackSheetProps) {
   const t = translateStickerPacks;
   const tp = translatePackPreview;
   const scheme = useScheme();
@@ -91,6 +94,7 @@ export function PackSheet({ language, deps, pack, cover, action, busy, notice, o
             <p data-pack-sheet-facts className="text-caption" style={{ color: 'var(--color-ios-ink-2)' }}>
               {facts.join(' · ')}
             </p>
+            {shortfall === null ? null : <MeeshShortfall language={language} missing={shortfall} />}
           </div>
         </div>
         {action.kind === 'toggle' || action.kind === 'buy' ? (
@@ -100,7 +104,7 @@ export function PackSheet({ language, deps, pack, cover, action, busy, notice, o
             aria-busy={busy}
             {...(action.kind === 'toggle' ? { 'aria-pressed': pack.installed } : {})}
             onClick={onAction}
-            className="min-h-11 rounded-full px-5 text-body font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
+            className="btn-press min-h-11 rounded-full px-5 text-body font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
             style={
               primary
                 ? { backgroundColor: 'var(--accent, var(--color-ios-brand))', color: 'var(--color-ios-on-brand)', outlineColor: 'var(--color-ios-brand)' }
@@ -110,7 +114,7 @@ export function PackSheet({ language, deps, pack, cover, action, busy, notice, o
             {action.label}
           </button>
         ) : action.kind === 'swap' ? (
-          <button type="button" data-pack-sheet-action="swap" onClick={action.run} className="min-h-11 rounded-full px-5 text-body font-semibold" style={{ backgroundColor: 'var(--color-ios-fill)', color: 'var(--color-ios-ink)' }}>
+          <button type="button" data-pack-sheet-action="swap" onClick={action.run} className="btn-press min-h-11 rounded-full px-5 text-body font-semibold" style={{ backgroundColor: 'var(--color-ios-fill)', color: 'var(--color-ios-ink)' }}>
             {action.label}
           </button>
         ) : (
@@ -134,7 +138,7 @@ export function PackSheet({ language, deps, pack, cover, action, busy, notice, o
                     data-pack-sheet-item={item.key}
                     aria-label={`${decorItemName(names, item)}${isAnimatedDecor(item) ? ` · ${tp(language, 'packs.preview.animated')}` : ''}`}
                     onClick={() => onOpenItem(index)}
-                    className="grid w-full place-items-center gap-1 rounded-card p-2 text-caption focus-visible:outline-2 focus-visible:outline-offset-2"
+                    className="btn-press grid w-full place-items-center gap-1 rounded-card p-2 text-caption focus-visible:outline-2 focus-visible:outline-offset-2"
                     style={{ minHeight: 44, backgroundColor: 'var(--color-ios-fill)', outlineColor: 'var(--color-ios-brand)', color: 'var(--color-ios-ink)' }}
                   >
                     <DecorThumb item={item} accent={accent} scheme={scheme} />
@@ -150,7 +154,7 @@ export function PackSheet({ language, deps, pack, cover, action, busy, notice, o
               <p className="text-caption" style={{ color: 'var(--color-ios-ink-2)' }}>
                 {tp(language, 'packs.sheet.failed')}
               </p>
-              <button type="button" data-pack-sheet-retry onClick={() => void items.refetch()} className="min-h-11 rounded-full px-4 text-body font-semibold" style={{ backgroundColor: 'var(--color-ios-fill)', color: 'var(--color-ios-ink)' }}>
+              <button type="button" data-pack-sheet-retry onClick={() => void items.refetch()} className="btn-press min-h-11 rounded-full px-4 text-body font-semibold" style={{ backgroundColor: 'var(--color-ios-fill)', color: 'var(--color-ios-ink)' }}>
                 {t(language, 'packs.retry')}
               </button>
             </div>

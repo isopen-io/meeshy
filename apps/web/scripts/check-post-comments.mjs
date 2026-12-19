@@ -93,6 +93,7 @@ import { join } from 'node:path';
 
 import { launchChromium } from './lib/browser.mjs';
 import { startDistServer } from './lib/gate-server.mjs';
+import { auRepos } from './lib/reach-at-rest.mjs';
 
 const ROOT = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
 const OUT_DIR = 'dist-gateway-comments';
@@ -548,6 +549,7 @@ async function runScheme({ browser, base, scheme, check }) {
   );
 
   // ------------------------------------------------ 2. les cibles se mesurent
+  await auRepos(page);
   const hauteurs = await page.evaluate(() =>
     [...document.querySelectorAll('[data-comment-gesture]')].map((b) => ({
       geste: b.getAttribute('data-comment-gesture'),
@@ -566,6 +568,7 @@ async function runScheme({ browser, base, scheme, check }) {
      mesuré au RECTANGLE, jamais au texte. */
   await page.click(plusDe(MINE));
   await page.waitForSelector('[data-comment-menu]');
+  await auRepos(page);
   const section = await page.evaluate(() => {
     const cible = (geste) => document.querySelector(`[data-comment-menu] [data-comment-gesture="${geste}"]`);
     const supprimer = cible('delete');
@@ -634,6 +637,7 @@ async function runScheme({ browser, base, scheme, check }) {
   );
   check(presséApres === 'false', say(`et le cœur redevient vide — aria-pressed=${presséApres}`));
 
+  await auRepos(page);
   const alerte = await page.$eval(`[data-comment-row="${OTHER}"] [data-comment-gesture-error]`, (el) => ({
     role: el.getAttribute('role'),
     texte: (el.textContent ?? '').trim(),
@@ -676,6 +680,7 @@ async function runScheme({ browser, base, scheme, check }) {
   likePlan = { kind: 'flaky' };
   await page.click(`[data-comment-row="${THIRD}"] [data-comment-gesture="like"]`);
   await page.waitForSelector(`[data-comment-row="${THIRD}"] [data-comment-gesture-error]`);
+  await auRepos(page);
   const passagere = await page.$eval(`[data-comment-row="${THIRD}"] [data-comment-gesture-error]`, (el) => ({
     issue: el.getAttribute('data-comment-gesture-issue'),
     texte: (el.textContent ?? '').trim(),
@@ -1046,6 +1051,7 @@ async function runScheme({ browser, base, scheme, check }) {
   listPlan = { kind: 'down' };
   await page.goto(`${base}/post/${POST_ID}`, { waitUntil: 'load' });
   await page.waitForSelector('[data-comment-state="error"]');
+  await auRepos(page);
   const panne = await page.evaluate(() => {
     const bloc = document.querySelector('[data-comment-state="error"]');
     const retry = bloc?.querySelector('[data-comment-retry]');

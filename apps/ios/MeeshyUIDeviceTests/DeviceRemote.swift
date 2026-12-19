@@ -40,6 +40,11 @@ nonisolated final class DeviceRemoteTests: XCTestCase {
         if ProcessInfo.processInfo.environment["IPHONE_REMOTE_LIVE_NETWORK"] == "1" {
             app.launchEnvironment["MEESHY_TEST_LIVE_NETWORK"] = "1"
         }
+        // Des arguments de lancement pour l'app (`TEST_RUNNER_IPHONE_REMOTE_LAUNCH_ARGUMENTS`),
+        // par exemple `-MeeshyCaptureFixture` : la caméra de recette, y compris en appel (#24166).
+        if let arguments = ProcessInfo.processInfo.environment["IPHONE_REMOTE_LAUNCH_ARGUMENTS"] {
+            app.launchArguments += arguments.split(separator: " ").map(String.init)
+        }
         if !viaSpringboard { app.launch() }
         let server = DeviceRemoteServer()
         try server.start(port: Self.port)
@@ -82,6 +87,13 @@ nonisolated enum DeviceRemoteCommand {
         case "swipe":
             point(app, number(1), number(2)).press(forDuration: 0.05, thenDragTo: point(app, number(3), number(4)),
                                                    withVelocity: .fast, thenHoldForDuration: 0)
+            return "ok"
+        case "pull":
+            // pull x y x2 y2 vitesse(pt/s) maintien(s) : une traction à vitesse
+            // réglée, tenue au bout — pour juger un tiroir, un élastique, un seuil.
+            point(app, number(1), number(2)).press(forDuration: 0.05, thenDragTo: point(app, number(3), number(4)),
+                                                   withVelocity: XCUIGestureVelocity(rawValue: number(5)),
+                                                   thenHoldForDuration: number(6))
             return "ok"
         case "type":
             app.typeText(rest)

@@ -33,7 +33,7 @@ const EMPTY_STATUS_MOODS: readonly StatusMoodPost[] = [];
  *
  * Une seule valeur, pour les DEUX géographies de l'écran (grand plateau et
  * bande épinglée) : c'est ce qui garantit que la tuile jumelle vers laquelle la
- * bande rend le focus existe (`RailTitleSlot`).
+ * bande rend le focus existe (`PinnedRailBand`).
  */
 export function useStoryRailProps(viewerId: string | undefined, viewerAvatar?: string, viewerName?: string): StoryRailProps {
   const tray = useStoryTray();

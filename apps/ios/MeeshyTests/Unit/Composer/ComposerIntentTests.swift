@@ -1291,11 +1291,11 @@ final class ComposerIntentTests: XCTestCase {
         (fichier: "FeedView.swift",
          declaration: "private func togglePostRepost(postId: String)",
          lecture: "viewModel.posts.first(where: { $0.id == postId })"),
-        (fichier: "RootViewComponents.swift",
-         declaration: "private func togglePostRepost(postId: String)",
+        (fichier: "RootViewComponents+PostActions.swift",
+         declaration: "func togglePostRepost(postId: String)",
          lecture: "viewModel.posts.first(where: { $0.id == postId })"),
         (fichier: "PostDetailView.swift",
-         declaration: "private func toggleDetailRepost()",
+         declaration: "func toggleDetailRepost()",
          lecture: "displayPost")
     ]
 

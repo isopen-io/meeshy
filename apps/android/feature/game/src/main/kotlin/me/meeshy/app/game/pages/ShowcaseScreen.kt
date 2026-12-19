@@ -61,9 +61,9 @@ import me.meeshy.ui.theme.MeeshyTheme
  * est aussi un geste d'ici : la passerelle plafonne et répond avec la valeur effective, que la relecture pose.
  */
 @Composable
-fun ShowcaseScreen(onBack: () -> Unit, arrangement: GameArrangementViewModel = hiltViewModel()) {
+fun ShowcaseScreen(onBack: () -> Unit, onOpenRules: (() -> Unit)? = null, arrangement: GameArrangementViewModel = hiltViewModel()) {
     val state by arrangement.state.collectAsStateWithLifecycle()
-    GamePageHost(title = stringResource(R.string.game2_showcase_title), onBack = onBack) { game ->
+    GamePageHost(title = stringResource(R.string.game2_showcase_title), onBack = onBack, onOpenRules = onOpenRules) { game ->
         ShowcaseContent(game, state, arrangement)
     }
 }
@@ -84,11 +84,10 @@ private fun ShowcaseContent(game: GameBlock, state: GameArrangementUiState, arra
         if (GameAgreement.isSingular(shown.size, locale.language)) R.string.game2_door_showcase_count_one else R.string.game2_door_showcase_count_other,
         count(shown.size),
     )
-    GameCard(title = stringResource(R.string.game2_showcase_title) + " · " + countLabel) {
+    GameCard(title = countLabel) {
         if (shown.isEmpty()) {
             GameNote(stringResource(R.string.game2_showcase_empty))
         } else {
-            GameNote(stringResource(R.string.game2_showcase_order_hint))
             shown.chunked(COLUMNS).forEachIndexed { rowIndex, keys ->
                 Row(
                     Modifier.fillMaxWidth().staggeredAppear(minOf(rowIndex, MAX_STAGGER_ROW)),

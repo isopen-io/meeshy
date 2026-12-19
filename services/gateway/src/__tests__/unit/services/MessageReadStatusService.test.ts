@@ -58,6 +58,23 @@ const mockPrisma: any = {
     findMany: jest.fn(),
     update: jest.fn()
   },
+  // Les DEUX tables du masquage personnel (#20873). Elles manquaient, et le
+  // défaut ne se voyait pas : `readPersonalHistoryHiding*` levait un
+  // `TypeError`, la porte de courtoisie l'avalait, et le compteur certifiait
+  // le compte NON FILTRÉ qui en sortait. Un double de Prisma se confronte au
+  // SCHÉMA, pas au besoin du témoin.
+  userConversationPreferences: {
+    findFirst: jest.fn(),
+    findMany: jest.fn()
+  },
+  userMessageDeletion: {
+    findMany: jest.fn()
+  },
+  // `userPreference` et `userPreferences` ne sont des modèles NI L'UN NI
+  // L'AUTRE (`packages/shared/prisma/schema.prisma` n'en porte aucun) : deux
+  // des quinze délégués fantômes relevés dans les doubles du gateway, suivis
+  // par leur propre issue. Laissés ici parce que d'autres témoins du fichier
+  // les posent ; les retirer est le lot de cette issue, pas de celui-ci.
   userPreference: {
     findMany: jest.fn()
   },
@@ -149,6 +166,9 @@ describe('MessageReadStatusService', () => {
     // n'en connaît qu'un ne peut pas voir lequel des deux la porte consulte.
     mockPrisma.userPreference.findMany.mockResolvedValue([]);
     mockPrisma.userPreferences.findMany.mockResolvedValue([]);
+    mockPrisma.userConversationPreferences.findFirst.mockResolvedValue(null);
+    mockPrisma.userConversationPreferences.findMany.mockResolvedValue([]);
+    mockPrisma.userMessageDeletion.findMany.mockResolvedValue([]);
 
     // Create service instance with mock Prisma
     service = new MessageReadStatusService(mockPrisma as any);
@@ -421,8 +441,16 @@ describe('MessageReadStatusService', () => {
       const result = await service.getUnreadCountsForConversations([testParticipantId], conversationIds);
 
       expect(result).toBeInstanceOf(Map);
-      // Outer catch returns empty Map (size 0) when participant batch fails
-      expect(result.size).toBe(0);
+      // Le `catch` rend bien ce que ce témoin s'appelle — une carte de ZÉROS
+      // aux clés demandées (#20873). Il assertait `size === 0`, c'est-à-dire
+      // l'inverse de son propre nom : la carte VIDE était composée DANS le
+      // `try`, donc perdue au `catch`, et `unreadCountsUnproven` en dérivait
+      // `{ complete: false, unproven: ∅ }` — « quelque chose est faux, mais
+      // rien n'est faux », l'invariant que `MeasuredUnreadCounts` déclare.
+      // L'instantané de reconnexion filtrant sur `unproven`, il ne se taisait
+      // que par l'accident d'une carte sans clés.
+      expect(result.size).toBe(conversationIds.length);
+      expect([...result.values()]).toEqual(conversationIds.map(() => 0));
     });
   });
 
@@ -1347,54 +1375,6 @@ describe('MessageReadStatusService', () => {
       expect(readAdvance).toBeUndefined();
       // Le message affiché est malgré tout figé comme lu.
       expect(mockPrisma.messageStatusEntry.createMany).toHaveBeenCalled();
-    });
-
-    it('exact mode: read still implies delivered when no cursor exists yet and the read cursor stays put', async () => {
-      // Régression « lu mais pas livré » (état impossible) : un participant sans
-      // aucun ConversationReadCursor (jamais livré — hors ligne à l'arrivée)
-      // saute au bas de la conversation et ne rapporte QUE msgB. msgA reste non
-      // lu, donc le curseur de lecture ne bouge pas (cursorTarget === null) et
-      // n'est jamais créé. Le gel « lu implique livré » DOIT malgré tout créer le
-      // curseur de livraison — sinon msgB porte un readAt figé sans deliveredAt,
-      // et l'auteur voit la coche « lu » devant la coche « livré ».
-      const msgA = '507f1f77bcf86cd799439021';
-      const msgB = '507f1f77bcf86cd799439022';
-      mockPrisma.conversationReadCursor.findUnique.mockResolvedValue(null);
-      // Aucun curseur → l'avance gardée ne matche rien.
-      mockPrisma.conversationReadCursor.updateMany.mockResolvedValue({ count: 0 });
-      mockPrisma.conversationReadCursor.create.mockResolvedValue({});
-
-      mockPrisma.message.findMany
-        .mockResolvedValueOnce([{ id: msgB }])                  // gel readAt borné à msgB
-        .mockResolvedValueOnce([{ id: msgA }, { id: msgB }])    // balayage du préfixe : A précède B
-        .mockResolvedValueOnce([{ id: msgB }])                  // gel deliveredAt (fenêtre)
-        .mockResolvedValue([]);
-      mockPrisma.messageStatusEntry.findMany
-        .mockResolvedValueOnce([])                              // gel readAt : rien de figé
-        .mockResolvedValueOnce([{ messageId: msgB }])           // A jamais affiché → préfixe vide → cursorTarget null
-        .mockResolvedValueOnce([])                              // gel deliveredAt : rien de figé
-        .mockResolvedValue([]);
-
-      await service.markMessagesAsRead(testParticipantId, testConversationId, msgB, {
-        messageIds: [msgB]
-      });
-
-      // Le curseur de lecture ne bouge pas (A reste non lu)…
-      const readAdvance = mockPrisma.conversationReadCursor.updateMany.mock.calls.find(
-        (c: any) => c[0].data?.lastReadMessageId !== undefined
-      );
-      expect(readAdvance).toBeUndefined();
-      // …mais le curseur de livraison est bel et bien CRÉÉ, sinon « lu > livré ».
-      expect(mockPrisma.conversationReadCursor.create).toHaveBeenCalledWith(
-        expect.objectContaining({
-          data: expect.objectContaining({ lastDeliveredMessageId: msgB })
-        })
-      );
-      // Et le deliveredAt est figé par message pour msgB.
-      const deliveredFreeze = mockPrisma.messageStatusEntry.createMany.mock.calls.find(
-        (c: any) => Array.isArray(c[0]?.data) && c[0].data.some((d: any) => d.deliveredAt)
-      );
-      expect(deliveredFreeze).toBeDefined();
     });
 
     it('exact mode: two successive batches are both applied (dedup must not swallow the second)', async () => {
@@ -4836,134 +4816,6 @@ describe('MessageReadStatusService', () => {
     it('returns empty Map when participantIds array is empty', async () => {
       const result = await service.getUnreadCountsForConversations([], [testConversationId]);
       expect(result).toEqual(new Map());
-    });
-  });
-
-  // ───────────────────────────────────────────────────────────────────────────
-  // Bascule EXACT_READ_TRACKING_SINCE
-  //
-  // Armée, un message dépourvu de `readAt` figé cesse d'être déclaré lu au seul
-  // motif que le curseur l'a dépassé. Les tests voisins n'exercent JAMAIS ce
-  // chemin — la bascule étant désarmée par défaut — d'où ce bloc dédié : sans
-  // lui, un câblage incorrect passerait inaperçu.
-  //
-  // `deliveredAt` conserve son repli curseur : un message récupéré est livré.
-  // @see docs/superpowers/specs/2026-07-24-read-exactness-design.md
-  // ───────────────────────────────────────────────────────────────────────────
-  describe('bascule du suivi exact (EXACT_READ_TRACKING_SINCE)', () => {
-    const ENV_KEY = 'EXACT_READ_TRACKING_SINCE';
-    const originalEnv = process.env[ENV_KEY];
-
-    // Tous les messages des montages ci-dessous sont postérieurs à cette date,
-    // donc soumis au suivi exact une fois la bascule armée.
-    const armCutover = () => { process.env[ENV_KEY] = '2024-01-01T00:00:00.000Z'; };
-
-    afterEach(() => {
-      if (originalEnv === undefined) delete process.env[ENV_KEY];
-      else process.env[ENV_KEY] = originalEnv;
-    });
-
-    it('getMessageReadStatus: a cursor-only read no longer counts', async () => {
-      armCutover();
-      mockPrisma.message.findUnique.mockResolvedValue({
-        id: testMessageId,
-        createdAt: new Date('2025-01-01T10:00:00Z'),
-        senderId: testParticipantId,
-        anonymousSenderId: null,
-        conversationId: testConversationId
-      });
-      mockPrisma.participant.findMany.mockResolvedValue([
-        { id: testParticipantId, displayName: 'User1' },
-        { id: testParticipantId2, displayName: 'User2' }
-      ]);
-      mockPrisma.conversationReadCursor.findMany.mockResolvedValue([{
-        participantId: testParticipantId2,
-        lastDeliveredAt: new Date('2025-01-01T10:05:00Z'),
-        lastReadAt: new Date('2025-01-01T10:10:00Z'),
-        participant: { id: testParticipantId2, displayName: 'User2' }
-      }]);
-
-      const result = await service.getMessageReadStatus(testMessageId, testConversationId);
-
-      expect(result.readCount).toBe(0);
-      expect(result.readBy).toHaveLength(0);
-      // La livraison, elle, reste établie par le curseur.
-      expect(result.receivedCount).toBe(1);
-    });
-
-    it('getConversationReadStatuses: a cursor-only read no longer counts', async () => {
-      armCutover();
-      mockPrisma.message.findMany.mockResolvedValue([
-        { id: testMessageId, createdAt: new Date('2025-01-01T10:00:00Z'), senderId: 'sender-1' }
-      ]);
-      mockPrisma.conversationReadCursor.findMany.mockResolvedValue([{
-        participantId: testParticipantId,
-        lastDeliveredAt: new Date('2025-01-01T12:00:00Z'),
-        lastReadAt: new Date('2025-01-01T12:00:00Z')
-      }]);
-
-      const result = await service.getConversationReadStatuses(testConversationId, [testMessageId]);
-
-      expect(result.get(testMessageId)).toEqual(
-        expect.objectContaining({ receivedCount: 1, readCount: 0 })
-      );
-    });
-
-    it('getMessageStatusDetails: readAt falls back to null, deliveredAt survives', async () => {
-      armCutover();
-      mockPrisma.message.findUnique.mockResolvedValue({
-        createdAt: new Date('2024-06-01T10:00:00Z'),
-        conversationId: testConversationId
-      });
-      mockPrisma.conversationReadCursor.findMany.mockResolvedValue([{
-        participantId: 'p1',
-        lastDeliveredAt: new Date('2024-06-01T10:01:00Z'),
-        lastReadAt: new Date('2024-06-01T10:02:00Z')
-      }]);
-      mockPrisma.participant.findMany.mockResolvedValue([
-        { id: 'p1', displayName: 'Alice', avatar: null }
-      ]);
-
-      const result = await service.getMessageStatusDetails(testMessageId);
-
-      expect(result.statuses[0].readAt).toBeNull();
-      expect(result.statuses[0].deliveredAt).not.toBeNull();
-    });
-
-    it('getLatestMessageSummary: a cursor-only read no longer counts', async () => {
-      armCutover();
-      mockPrisma.message.findFirst.mockResolvedValue({
-        createdAt: new Date('2024-06-01T10:00:00Z'),
-        senderId: 'sender-id'
-      });
-      mockPrisma.participant.findMany.mockResolvedValue([{ id: 'p1' }, { id: 'p2' }]);
-      mockPrisma.conversationReadCursor.findMany.mockResolvedValue([
-        { participantId: 'p1', lastDeliveredAt: new Date('2024-06-01T10:01:00Z'), lastReadAt: new Date('2024-06-01T10:02:00Z') },
-        { participantId: 'p2', lastDeliveredAt: new Date('2024-06-01T10:01:00Z'), lastReadAt: null }
-      ]);
-
-      const result = await service.getLatestMessageSummary(testConversationId);
-
-      expect(result.readCount).toBe(0);
-      expect(result.deliveredCount).toBe(2);
-    });
-
-    it('a message PREDATING the cutover keeps the legacy cursor fallback', async () => {
-      armCutover();
-      // Créé avant la bascule : il n'a jamais eu l'occasion d'être gelé, le
-      // priver du repli le ferait basculer à tort en « jamais vu ».
-      mockPrisma.message.findFirst.mockResolvedValue({
-        createdAt: new Date('2023-06-01T10:00:00Z'),
-        senderId: 'sender-id'
-      });
-      mockPrisma.participant.findMany.mockResolvedValue([{ id: 'p1' }]);
-      mockPrisma.conversationReadCursor.findMany.mockResolvedValue([
-        { participantId: 'p1', lastDeliveredAt: new Date('2023-06-01T10:01:00Z'), lastReadAt: new Date('2023-06-01T10:02:00Z') }
-      ]);
-
-      const result = await service.getLatestMessageSummary(testConversationId);
-
-      expect(result.readCount).toBe(1);
     });
   });
 

@@ -1,0 +1,106 @@
+.link-result {
+  animation: link-result-rise var(--motion-rise-duration) var(--motion-rise) both;
+}
+
+.link-result[data-tone='success'] {
+  animation-timing-function: var(--motion-morph);
+}
+
+.link-check {
+  animation: link-check-in var(--motion-morph-duration) var(--motion-morph) both;
+}
+
+@keyframes link-result-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.96);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes link-check-in {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.link-fade-in {
+  animation: link-fade-in var(--motion-rise-duration) var(--motion-rise) both;
+}
+
+@keyframes link-fade-in {
+  from {
+    opacity: 0;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .link-result,
+  .link-check {
+    animation-name: link-fade-in;
+  }
+}
+
+.link-row-press {
+  transition: scale var(--press-return-ms) var(--press-curve);
+}
+
+.link-row-press:has(> a:active) {
+  scale: var(--press-scale);
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .link-row-press:has(> a:active) {
+    scale: none;
+    opacity: var(--press-reduced-opacity);
+  }
+}
+
+.link-reveal[data-open] {
+  animation: link-reveal-in var(--motion-rise-duration) var(--motion-rise) both;
+}
+
+@keyframes link-reveal-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.link-chevron {
+  transition: transform var(--motion-rise-duration) var(--motion-rise);
+}
+
+[aria-expanded='true'] .link-chevron {
+  transform: rotate(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .link-reveal[data-open] {
+    animation-name: link-fade-in;
+  }
+
+  .link-chevron {
+    transition: none;
+  }
+}

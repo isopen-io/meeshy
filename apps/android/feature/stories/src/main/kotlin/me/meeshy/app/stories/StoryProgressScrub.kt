@@ -22,9 +22,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -35,7 +32,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import me.meeshy.sdk.model.scene.SceneScrubPlan
 import me.meeshy.sdk.model.story.StoryProgressSteps
@@ -183,16 +179,7 @@ private fun ScrubTrack(fraction: Float, modifier: Modifier = Modifier) {
             Box(
                 Modifier
                     .fillMaxSize()
-                    .drawBehind {
-                        val filled = size.width * fraction
-                        val left = if (layoutDirection == LayoutDirection.Rtl) size.width - filled else 0f
-                        drawRoundRect(
-                            color = MeeshyPalette.White,
-                            topLeft = Offset(left, 0f),
-                            size = Size(filled, size.height),
-                            cornerRadius = CornerRadius(size.height / 2f),
-                        )
-                    },
+                    .drawBehind { drawProgressFill(fraction, active = true) },
             )
         }
         val travel = (widthPx - thumbPx).coerceAtLeast(0f)

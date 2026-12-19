@@ -25,6 +25,7 @@ describe('le mot d’un contrôle d’appel', () => {
     expect(controlNoticeText('fr', { kind: 'invite-failed', code: 'NOT_A_CONTACT', name: 'Bruno' }, nameOf)).toBe('Bruno n’est pas dans vos contacts');
     expect(controlNoticeText('fr', { kind: 'invite-failed', code: 'MAX_PARTICIPANTS_REACHED', name: 'Bruno' }, nameOf)).toBe('L’appel est complet');
     expect(controlNoticeText('fr', { kind: 'invite-failed', code: 'INTERNAL_ERROR', name: 'Bruno' }, nameOf)).toBe('Impossible d’inviter Bruno');
+    expect(controlNoticeText('fr', { kind: 'invite-failed', code: 'SERVICE_UNAVAILABLE', name: 'Bruno' }, nameOf)).toBe('La vérification n’a pas abouti : réessayez dans un instant');
   });
 
   test('une invitation qui se résout sans décroché le dit, en statut discret (#8470)', () => {

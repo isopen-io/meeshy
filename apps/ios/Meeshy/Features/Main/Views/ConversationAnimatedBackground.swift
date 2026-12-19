@@ -13,127 +13,135 @@
 import SwiftUI
 import MeeshySDK
 import MeeshyUI
-
-// MARK: - Configuration
-
-struct ConversationBackgroundConfig {
-    let conversationType: Conversation.ConversationType
-    let isEncrypted: Bool
-    let isE2EEncrypted: Bool
-    let memberCount: Int
-    let topLanguages: [String]
-    let accentHex: String
-    let secondaryHex: String
-    let isDarkMode: Bool
-    let groupEndHex: String
-    let groupColorFadeDuration: Double
-
-    var accentColor: Color { Color(hex: accentHex) }
-    var secondaryColor: Color { Color(hex: secondaryHex) }
-    var groupStartColor: Color { Color(hex: accentHex) }
-    var groupEndColor: Color { Color(hex: groupEndHex) }
-
-    init(
-        conversationType: Conversation.ConversationType = .direct,
-        isEncrypted: Bool = false,
-        isE2EEncrypted: Bool = false,
-        memberCount: Int = 2,
-        topLanguages: [String] = [],
-        accentHex: String = MeeshyColors.brandPrimaryHex,
-        secondaryHex: String = MeeshyColors.indigo400Hex,
-        isDarkMode: Bool = ThemeManager.shared.mode.isDark,
-        groupEndHex: String? = nil,
-        groupColorFadeDuration: Double = 10.0
-    ) {
-        self.conversationType = conversationType
-        self.isEncrypted = isEncrypted
-        self.isE2EEncrypted = isE2EEncrypted
-        self.memberCount = memberCount
-        self.topLanguages = topLanguages
-        self.accentHex = accentHex
-        self.secondaryHex = secondaryHex
-        self.isDarkMode = isDarkMode
-        self.groupEndHex = groupEndHex ?? "9933CC"
-        self.groupColorFadeDuration = groupColorFadeDuration
-    }
-
-    /// Create config from a v2 Conversation model
-    init(from conversation: Conversation, isDarkMode: Bool = ThemeManager.shared.mode.isDark, topLanguages: [String] = []) {
-        self.conversationType = conversation.type
-        self.isEncrypted = conversation.encryptionMode != nil
-        self.isE2EEncrypted = conversation.encryptionMode == "e2ee"
-        self.memberCount = conversation.memberCount
-        self.topLanguages = topLanguages
-        let palette = conversation.displayPalette(isDark: isDarkMode)
-        self.accentHex = palette.primary
-        self.secondaryHex = palette.secondary
-        self.isDarkMode = isDarkMode
-        self.groupEndHex = palette.accent
-        self.groupColorFadeDuration = 10.0
-    }
-
-    // MARK: - Computed
-
-    var baseAnimationStyle: BaseAnimationStyle {
-        switch conversationType {
-        case .direct:
-            return .intimate
-        case .group:
-            return .group
-        case .community:
-            return .community
-        case .public, .global, .channel, .broadcast:
-            return .global
-        case .bot:
-            return .intimate
-        }
-    }
-
-    var showEncryptionOverlay: Bool {
-        isEncrypted || isE2EEncrypted
-    }
-
-    var showMultilingualOverlay: Bool {
-        topLanguages.count >= 3
-    }
-
-    enum BaseAnimationStyle {
-        case intimate
-        case group
-        case community
-        case global
-    }
-
-    /// Master switch for the conversation background's continuous animations.
-    /// Disabled by product decision (battery): the parent's four `repeatForever`
-    /// animations PLUS each decorative sub-component's own pulse/orbit
-    /// re-evaluated SwiftUI bodies at up to 120 Hz (ProMotion) the entire time a
-    /// conversation was open — pegging the main thread and heating the device
-    /// (device trace 2026-06-10, `ConversationAnimatedBackground.body` was the
-    /// hottest app symbol). When `false`, every animation kickoff early-returns
-    /// and the background renders its STATIC resting composition (gradient +
-    /// overlays at phase 0). Flip to `true` — or drive it from a scroll/typing
-    /// signal — to re-arm motion.
-    static let animationsEnabled = false
-}
+import os
 
 // MARK: - Main View
 
-struct ConversationAnimatedBackground: View {
+struct ConversationAnimatedBackground: View, nonisolated Equatable {
+    @State private var delayed = DelayedActions()
     let config: ConversationBackgroundConfig
 
     @State private var animate = false
     @State private var wavePhase: CGFloat = 0
     @State private var orbitPhase: CGFloat = 0
     @State private var groupColorPhase: Bool = false
+    @State private var restingSize: CGSize = .zero
 
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.meeshyForceReduceMotion) private var userForcedReduceMotion
+    @Environment(\.conversationDecorProbe) private var decorProbe
     /// Honour both the OS Reduce Motion switch and the in-app override, exactly
     /// as `SkeletonView` does. When set, the four continuous `repeatForever`
     /// background animations never start — the conversation keeps a calm static
     /// gradient, saving GPU/CPU/battery the whole time it is on screen.
     private var reduceMotion: Bool { systemReduceMotion || userForcedReduceMotion }
+
+    /// L'hôte le monte `.equatable()` : un écran qui se redessine sans changer la configuration
+    /// ne réévalue même pas le lecteur de géométrie (#22107).
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.config == rhs.config
+    }
+
+    /// Le décor se peint par `ConversationBackgroundDecor`, comparé par clé (#22107) : un écran
+    /// qui se redessine pour autre chose (en-tête, messages, clavier) ne réévalue pas ses calques
+    /// tant que la configuration, la taille au point près et les phases n'ont pas changé.
+    ///
+    /// La taille se LIT par `onGeometryChange` et se garde en état, jamais dans un
+    /// `GeometryReader` : la closure d'un lecteur de géométrie se rejoue à chaque rendu de
+    /// l'hôte, et SwiftUI y réévaluait le décor sans consulter son `==` (mesuré sur iOS 27,
+    /// #22107). Le plancher opaque tient la place tant que la taille n'est pas lue.
+    var body: some View {
+        MeeshyColors.backgroundPrimary(isDark: config.isDarkMode)
+            .onGeometryChange(for: CGSize.self) { ConversationBackgroundDecor.restingSize($0.size) } action: { restingSize = $0 }
+            .overlay {
+                if restingSize != .zero {
+                    ConversationBackgroundDecor(
+                        config: config,
+                        size: restingSize,
+                        animate: animate,
+                        wavePhase: wavePhase,
+                        orbitPhase: orbitPhase,
+                        groupColorPhase: groupColorPhase,
+                        probe: decorProbe
+                    )
+                    .equatable()
+                }
+            }
+            .ignoresSafeArea()
+            .accessibilityHidden(true)
+            .onAppear { startAnimations() }
+            .onDisappear { stopAnimations() }
+    }
+
+    // MARK: - Animation Control
+
+    private func startAnimations() {
+        // Background animation disabled by product decision (battery) OR Reduce
+        // Motion (OS / in-app): never kick off the four continuous repeatForever
+        // animations — leave the static gradient/overlays at their resting state.
+        guard ConversationBackgroundConfig.animationsEnabled, !reduceMotion else { return }
+        animate = false
+        wavePhase = 0
+        orbitPhase = 0
+        groupColorPhase = false
+
+        delayed.run(after: .milliseconds(100)) {
+            withAnimation(.easeInOut(duration: 2.5).repeatForever(autoreverses: true)) {
+                animate = true
+            }
+            withAnimation(.linear(duration: 6).repeatForever(autoreverses: false)) {
+                wavePhase = .pi * 2
+            }
+            withAnimation(.linear(duration: 20).repeatForever(autoreverses: false)) {
+                orbitPhase = .pi * 2
+            }
+            withAnimation(.easeInOut(duration: config.groupColorFadeDuration).repeatForever(autoreverses: true)) {
+                groupColorPhase = true
+            }
+        }
+    }
+
+    private func stopAnimations() {
+        var t = Transaction()
+        t.disablesAnimations = true
+        withTransaction(t) {
+            animate = false
+            wavePhase = 0
+            orbitPhase = 0
+            groupColorPhase = false
+        }
+    }
+}
+
+// MARK: - Decor
+
+/// Les calques du fond, figés à des phases données. `Equatable` par clé — configuration, taille
+/// arrondie au point, phases — pour que SwiftUI ne réévalue pas la quarantaine de calques à chaque
+/// rendu de l'écran qui les porte (#22107). La conformité est `nonisolated` : isolée au fil principal
+/// (l'isolement par défaut du module), SwiftUI ne s'en servait pas, et le décor repassait 24 à 28 fois
+/// sur une même clé à l'ouverture d'une conversation, mesuré au simulateur. La sonde arrive en valeur
+/// et n'entre pas dans la clé.
+struct ConversationBackgroundDecor: View, nonisolated Equatable {
+    let config: ConversationBackgroundConfig
+    let size: CGSize
+    let animate: Bool
+    let wavePhase: CGFloat
+    let orbitPhase: CGFloat
+    let groupColorPhase: Bool
+    let probe: ConversationDecorEvaluationProbe
+
+    nonisolated static func restingSize(_ size: CGSize) -> CGSize {
+        CGSize(width: size.width.rounded(), height: size.height.rounded())
+    }
+
+    nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.config == rhs.config
+            && lhs.size == rhs.size
+            && lhs.animate == rhs.animate
+            && lhs.wavePhase == rhs.wavePhase
+            && lhs.orbitPhase == rhs.orbitPhase
+            && lhs.groupColorPhase == rhs.groupColorPhase
+    }
 
     private var currentGroupColor: Color {
         groupColorPhase ? config.groupEndColor : config.groupStartColor
@@ -147,42 +155,37 @@ struct ConversationAnimatedBackground: View {
     // déformerait le décor). Tout le fond est `.accessibilityHidden(true)` pour que
     // VoiceOver ne lise jamais les symboles/drapeaux ambiants.
     var body: some View {
-        GeometryReader { geo in
-            ZStack {
-                // Plancher opaque, sous le dégradé lui-même : les cinq calques
-                // de décor empilés au-dessus sont tous en `opacity(0.12)`, et
-                // il suffirait qu'un futur calque de BASE reprenne un alpha
-                // pour re-trouer le fond. Cette couche rend la translucidité
-                // impossible par construction, quel que soit ce qu'on empile.
-                MeeshyColors.backgroundPrimary(isDark: config.isDarkMode)
+        let _ = probe.record()
+        ZStack {
+            // Plancher opaque, sous le dégradé lui-même : les cinq calques
+            // de décor empilés au-dessus sont tous en `opacity(0.12)`, et
+            // il suffirait qu'un futur calque de BASE reprenne un alpha
+            // pour re-trouer le fond. Cette couche rend la translucidité
+            // impossible par construction, quel que soit ce qu'on empile.
+            MeeshyColors.backgroundPrimary(isDark: config.isDarkMode)
 
-                baseGradient
+            baseGradient
 
-                baseAnimation(in: geo.size)
-                    .opacity(0.12)
+            baseAnimation(in: size)
+                .opacity(0.12)
 
-                if config.showEncryptionOverlay {
-                    encryptionOverlay(in: geo.size)
-                        .opacity(0.12)
-                }
-
-                if config.showMultilingualOverlay {
-                    multilingualOverlay(in: geo.size)
-                        .opacity(0.12)
-                }
-
-                floatingParticles(in: geo.size)
-                    .opacity(0.12)
-
-                wavesOverlay(in: geo.size)
+            if config.showEncryptionOverlay {
+                encryptionOverlay(in: size)
                     .opacity(0.12)
             }
-            .drawingGroup()
+
+            if config.showMultilingualOverlay {
+                multilingualOverlay(in: size)
+                    .opacity(0.12)
+            }
+
+            floatingParticles(in: size)
+                .opacity(0.12)
+
+            wavesOverlay(in: size)
+                .opacity(0.12)
         }
-        .ignoresSafeArea()
-        .accessibilityHidden(true)
-        .onAppear { startAnimations() }
-        .onDisappear { stopAnimations() }
+        .drawingGroup()
     }
 
     // MARK: - Base Gradient
@@ -222,45 +225,6 @@ struct ConversationAnimatedBackground: View {
             startPoint: .topLeading,
             endPoint: .bottomTrailing
         )
-    }
-
-    // MARK: - Animation Control
-
-    private func startAnimations() {
-        // Background animation disabled by product decision (battery) OR Reduce
-        // Motion (OS / in-app): never kick off the four continuous repeatForever
-        // animations — leave the static gradient/overlays at their resting state.
-        guard ConversationBackgroundConfig.animationsEnabled, !reduceMotion else { return }
-        animate = false
-        wavePhase = 0
-        orbitPhase = 0
-        groupColorPhase = false
-
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-            withAnimation(.easeInOut(duration: 2.5).repeatForever(autoreverses: true)) {
-                animate = true
-            }
-            withAnimation(.linear(duration: 6).repeatForever(autoreverses: false)) {
-                wavePhase = .pi * 2
-            }
-            withAnimation(.linear(duration: 20).repeatForever(autoreverses: false)) {
-                orbitPhase = .pi * 2
-            }
-            withAnimation(.easeInOut(duration: config.groupColorFadeDuration).repeatForever(autoreverses: true)) {
-                groupColorPhase = true
-            }
-        }
-    }
-
-    private func stopAnimations() {
-        var t = Transaction()
-        t.disablesAnimations = true
-        withTransaction(t) {
-            animate = false
-            wavePhase = 0
-            orbitPhase = 0
-            groupColorPhase = false
-        }
     }
 
     // MARK: - Base Animation (Layer 1)
@@ -344,6 +308,18 @@ struct ConversationAnimatedBackground: View {
             }
             .position(x: centerX, y: centerY)
 
+            intimatePair(circleSize: circleSize, spacing: circleSpacing)
+                .position(x: centerX, y: centerY)
+        }
+        .animation(.easeInOut(duration: 3).repeatForever(autoreverses: true), value: animate)
+    }
+
+    /// Les deux cercles, leur point d'union, les cœurs et les silhouettes, centrés sur l'origine du couple.
+    private func intimatePair(circleSize: CGFloat, spacing circleSpacing: CGFloat) -> some View {
+        let leftColor = config.accentColor
+        let rightColor = config.secondaryColor
+
+        return ZStack {
             // Two circles close together
             HStack(spacing: circleSpacing) {
                 Circle()
@@ -358,7 +334,6 @@ struct ConversationAnimatedBackground: View {
                     .overlay(Circle().stroke(rightColor.opacity(0.30), lineWidth: 3))
                     .scaleEffect(animate ? 0.94 : 1.10)
             }
-            .position(x: centerX, y: centerY)
 
             // Connection energy at union point
             Circle()
@@ -374,7 +349,6 @@ struct ConversationAnimatedBackground: View {
                     )
                 )
                 .frame(width: 80, height: 80)
-                .position(x: centerX, y: centerY)
 
             // Floating hearts
             ForEach(0..<6, id: \.self) { i in
@@ -388,7 +362,6 @@ struct ConversationAnimatedBackground: View {
                         y: sin(CGFloat(i) * .pi * 2 / 6 + (animate ? 0.5 : 0)) * (40 + CGFloat(i % 2) * 20)
                     )
             }
-            .position(x: centerX, y: centerY)
 
             // User icons inside circles
             HStack(spacing: circleSpacing) {
@@ -400,9 +373,7 @@ struct ConversationAnimatedBackground: View {
                     .font(.system(size: 36))
                     .foregroundColor(rightColor.opacity(0.35))
             }
-            .position(x: centerX, y: centerY)
         }
-        .animation(.easeInOut(duration: 3).repeatForever(autoreverses: true), value: animate)
     }
 
     // MARK: - Group Animation
@@ -460,7 +431,7 @@ struct ConversationAnimatedBackground: View {
 
             Image(systemName: "person.3.fill")
                 .font(.system(size: 24))
-                .foregroundColor(currentGroupColor.opacity(0.40))
+                .foregroundStyle(currentGroupColor.opacity(0.40))
         }
     }
 
@@ -483,7 +454,7 @@ struct ConversationAnimatedBackground: View {
             if config.memberCount > avatarCount {
                 Text("+\(config.memberCount - avatarCount)")
                     .font(.system(size: MeeshyFont.labelSize, weight: .bold))
-                    .foregroundColor(currentGroupColor.opacity(0.50))
+                    .foregroundStyle(currentGroupColor.opacity(0.50))
                     .padding(.horizontal, MeeshySpacing.smPlus)
                     .padding(.vertical, 5)
                     .background(Capsule().fill(currentGroupColor.opacity(0.12)))

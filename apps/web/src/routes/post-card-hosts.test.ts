@@ -123,21 +123,23 @@ describe('le bouton de repartage est offert partout où la carte est montée', (
  * le RETIRER**, et la seule raison légitime de le retirer est d'ÊTRE la
  * destination.
  *
- * Cette garde mesure exactement ça : `isDetail` n'est déclaré que par
- * `routes/post.tsx`. Un cinquième hôte qui le recopierait — par imitation,
+ * Cette garde mesure exactement ça : `isDetail` n'est déclaré que par les
+ * deux DESTINATIONS du geste — la page `routes/post.tsx` et sa feuille
+ * (`components/publication-detail-sheet.tsx`, #21167 : la carte d'un contenu
+ * en conversation ouvre le détail au-dessus du fil). Un autre hôte qui le recopierait — par imitation,
  * parce qu'il monte la carte « comme le détail » — rendrait une carte dont le
  * corps ne mène nulle part, et c'est le seul chemin qui reste vers le défaut
  * que #7284 nomme.
  */
 describe('le geste d’ouverture est offert partout où la carte est montée', () => {
-  test('seule la FICHE se déclare destination — aucun autre hôte ne retire le geste', () => {
+  test('seule la FICHE, page ou feuille, se déclare destination — aucun autre hôte ne retire le geste', () => {
     const retirent = handWrittenSources()
       .map((path) => ({ path, source: readFileSync(path, 'utf8') }))
       .filter(({ source }) => MOUNTS_CARD.test(source) && source.includes('isDetail'))
       .map(({ path }) => path.slice(SRC.length + 1))
       .sort();
 
-    expect(retirent).toEqual(['routes/post.tsx']);
+    expect(retirent).toEqual(['components/publication-detail-sheet.tsx', 'routes/post.tsx']);
   });
 
   /**
@@ -194,6 +196,7 @@ describe('toute caisse qui peint une carte est atteinte par le registre', () => 
       { names: 'reelsQuery', queryKey: reelsQuery(deps, 'graine').queryKey, holds: 'pages' },
     ],
     'routes/post.tsx': [{ names: 'usePost', queryKey: postQueryOptions({ ...deps, postId: 'p' }).queryKey, holds: 'card' }],
+    'components/publication-detail-sheet.tsx': [{ names: 'usePost', queryKey: postQueryOptions({ ...deps, postId: 'p' }).queryKey, holds: 'card' }],
     'routes/bookmarks.tsx': [{ names: 'bookmarkedPostsQuery', queryKey: bookmarkedPostsQuery(deps).queryKey, holds: 'pages' }],
     'routes/hashtag.tsx': [{ names: 'hashtagInfiniteOptions', queryKey: hashtagInfiniteOptions({ ...deps, tag: 'voyage' }).queryKey, holds: 'pages' }],
     'routes/user-profile-posts.tsx': [

@@ -20,7 +20,7 @@ import MeeshyUI
 ///
 /// ## Ce qui change pour l'auteur
 ///
-/// L'ancien cover montait `StoryComposerView` NU. Il n'avait donc ni éventail de
+/// L'ancien cover montait l'atelier du SDK NU. Il n'avait donc ni éventail de
 /// format, ni plateau, ni socle — c'est-à-dire qu'une republication ne pouvait
 /// pas devenir un post, alors que la table des portes déclare cet ancrage
 /// depuis le lot 4.7 (`offeredFormats: [sourceFormat, .post]`, « garder la chose
@@ -72,7 +72,7 @@ struct StoryRepublishComposer: View {
     /// fermeture, sans démonter la session.
     @State private var previewAssets: StoryPreviewAssets?
 
-    @EnvironmentObject private var router: Router
+    @Environment(\.meeshyRouter) private var meeshyRouter
     @Environment(\.meeshyConversationList) private var conversationListViewModel
     @EnvironmentObject private var statusViewModel: StatusViewModel
 
@@ -166,13 +166,13 @@ struct StoryRepublishComposer: View {
             },
             onDismiss: onFinish
         )
-        .modifier(StoryPreviewReaderCover(
+        .relayingMeeshyRouter(meeshyRouter) { $0.modifier(StoryPreviewReaderCover(
             assets: $previewAssets,
             storyViewModel: viewModel,
             statusViewModel: statusViewModel,
-            router: router,
+            router: $1,
             conversationList: conversationListViewModel
-        ))
+        )) }
     }
 
     /// **Ancrer une republication en POST** — `POST /posts/:id/repost`, le seul

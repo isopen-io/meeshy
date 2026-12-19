@@ -4,6 +4,9 @@ import type { CommentRowCatalogSlice } from './catalog-fr-comment-row';
 const enCommentRow = {
   'comments.action.like': 'Like',
   'comments.action.unlike': 'Unlike',
+  'comments.reaction.laugh': 'Makes me laugh',
+  'comments.reaction.thumbs_up': 'Thumbs up',
+  'comments.reaction.thumbs_down': 'Thumbs down',
   'comments.action.edit': 'Edit',
   'comments.action.delete': 'Delete',
   'comments.edit.label': 'Edit comment',

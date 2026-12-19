@@ -16,11 +16,26 @@ export type CircleLink = readonly [string, string, RelationLevel];
 const project = (row: Row, select: Record<string, unknown> | undefined): Row =>
   select ? Object.fromEntries(Object.keys(select).filter((key) => key in row).map((key) => [key, row[key]])) : { ...row };
 
+/** Un `orderBy` à UNE clé scalaire, comme Prisma le rend : sans lui, une lecture paginée par curseur sauterait des lignes. */
+const ordered = (rows: readonly Row[], orderBy: Record<string, 'asc' | 'desc'> | undefined): Row[] => {
+  if (Array.isArray(orderBy)) throw new Error('table() : un orderBy en tableau n\'est pas pris en charge par ce double');
+  const [entry] = Object.entries(orderBy ?? {});
+  if (!entry) return [...rows];
+  const [key, direction] = entry;
+  const sign = direction === 'desc' ? -1 : 1;
+  const text = (row: Row) => String(row[key] ?? '');
+  return [...rows].sort((a, b) => sign * (text(a) < text(b) ? -1 : text(a) > text(b) ? 1 : 0));
+};
+
 export function table(rows: Row[]) {
   return {
     rows,
-    findMany: (args: { where?: Row; select?: Record<string, unknown>; take?: number } = {}): Promise<Row[]> =>
-      Promise.resolve(rows.filter((row) => matchesMongoWhere(row, args.where)).slice(0, args.take ?? rows.length).map((row) => project(row, args.select))),
+    findMany: (args: { where?: Row; select?: Record<string, unknown>; take?: number; orderBy?: Record<string, 'asc' | 'desc'> } = {}): Promise<Row[]> =>
+      Promise.resolve(
+        ordered(rows.filter((row) => matchesMongoWhere(row, args.where)), args.orderBy)
+          .slice(0, args.take ?? rows.length)
+          .map((row) => project(row, args.select)),
+      ),
     findFirst: (args: { where?: Row; select?: Record<string, unknown> } = {}): Promise<Row | null> => {
       const found = rows.find((row) => matchesMongoWhere(row, args.where));
       return Promise.resolve(found ? project(found, args.select) : null);

@@ -5,7 +5,7 @@ import MeeshyUI
 // MARK: - L'aperçu d'UNE pièce d'un message (#9907)
 
 /// **L'appui long sur une tuile montre CETTE pièce seule, avec le défilement
-/// vers les autres pièces du message** (directive porteur du 2026-10-10).
+/// vers les autres pièces du message**.
 ///
 /// L'aperçu du message entier (`MessageOverlayMenu`) montrait la grille — quatre
 /// images au plus, sans « +N », non navigable — et son menu agissait sur le
@@ -20,6 +20,7 @@ import MeeshyUI
 /// Une pièce protégée (vue unique, flou, chiffrement) se montre masquée, sans
 /// réaction ni sortie : l'appui long ne dévoile pas ce que le fil retient.
 struct MessagePieceOverlay: View {
+    @State private var delayed = DelayedActions()
     let message: Message
     let accentHex: String
     @Binding var focusedPieceId: String?
@@ -31,6 +32,8 @@ struct MessagePieceOverlay: View {
     /// Les verdicts `canReply` et `canReact` de la loi (`MessageMenuContext`).
     var canReply: Bool = true
     var canReact: Bool = true
+    /// Le Kernel est disponible (`MessageMenuContext.offersKernel`, #22453).
+    var offersKernel: Bool = false
     /// Réagir à la pièce affichée. `nil` ⇒ pas de bande (loi 4).
     var onReact: ((MessageAttachment, String) -> Void)? = nil
     /// Les actions du menu, rendues à l'hôte avec la pièce affichée.
@@ -57,6 +60,7 @@ struct MessagePieceOverlay: View {
          canForward: Bool = true,
          canReply: Bool = true,
          canReact: Bool = true,
+         offersKernel: Bool = false,
          onReact: ((MessageAttachment, String) -> Void)? = nil,
          onAction: ((PrimaryAction, MessageAttachment) -> Void)? = nil) {
         self.message = message
@@ -67,6 +71,7 @@ struct MessagePieceOverlay: View {
         self.canForward = canForward
         self.canReply = canReply
         self.canReact = canReact
+        self.offersKernel = offersKernel
         self.onReact = onReact
         self.onAction = onAction
         let start = focusedPieceId.wrappedValue ?? MessagePieceTarget.pieces(of: message).first?.id ?? ""
@@ -91,7 +96,8 @@ struct MessagePieceOverlay: View {
             canDelete: canDelete,
             canForward: canForward,
             canReply: canReply,
-            canReact: canReact
+            canReact: canReact,
+            offersKernel: offersKernel
         )
     }
 
@@ -130,9 +136,11 @@ struct MessagePieceOverlay: View {
         .ignoresSafeArea()
         .accessibilityAddTraits(.isModal)
         .dismissOnEscape { dismiss() }
-        .adaptiveOnChange(of: selection) { _, newValue in
+        .adaptiveOnChange(of: selection) { oldValue, newValue in
             focusedPieceId = newValue
+            releaseVideo(of: oldValue)
         }
+        .onDisappear { releaseVideo(of: selection) }
         .confirmationDialog(
             String(localized: "message-more.media.title", defaultValue: "Ce média", bundle: .main),
             isPresented: Binding(get: { pendingDeletion != nil }, set: { if !$0 { pendingDeletion = nil } }),
@@ -146,7 +154,6 @@ struct MessagePieceOverlay: View {
             Button(String(localized: "common.cancel", defaultValue: "Annuler", bundle: .main), role: .cancel) {}
         }
         .onAppear {
-            HapticFeedback.medium()
             withAnimation(reduceMotion ? nil : .spring(response: 0.38, dampingFraction: 0.82)) {
                 isVisible = true
             }
@@ -175,6 +182,7 @@ struct MessagePieceOverlay: View {
                 MessagePiecePage(
                     piece: piece,
                     isProtected: isProtected(piece),
+                    isShown: piece.id == selection,
                     accentHex: accentHex,
                     size: MessagePieceTarget.fittedSize(
                         ratio: OverlayPreviewMediaLayout.aspectRatio(of: piece), in: stage)
@@ -198,9 +206,17 @@ struct MessagePieceOverlay: View {
         }
     }
 
+    /// **La position : les points du carrousel, le point allongé à la pièce
+    /// visible** (#18824) ; au-delà de sept pièces, le compteur « 3/9 ».
     @ViewBuilder
     private var positionChip: some View {
-        if pieces.count > 1, let index = MessagePieceTarget.index(of: selection, in: message) {
+        if CarouselPageDots.showsDots(count: pieces.count), let index = MessagePieceTarget.index(of: selection, in: message) {
+            CarouselPageDotsView(count: pieces.count, current: index, accentHex: accentHex) { page in
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) { selection = pieces[page].id }
+            }
+            .frame(minHeight: Self.positionChipHeight)
+            .accessibilityHidden(true)
+        } else if pieces.count > 1, let index = MessagePieceTarget.index(of: selection, in: message) {
             Text(verbatim: MessagePieceTarget.position(index: index, count: pieces.count))
                 .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold).monospacedDigit())
                 .foregroundStyle(.white)
@@ -251,13 +267,18 @@ struct MessagePieceOverlay: View {
     }
 
     private func dismiss() {
-        HapticFeedback.light()
         withAnimation(reduceMotion ? nil : .spring(response: 0.3, dampingFraction: 0.9)) {
             isVisible = false
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
+        delayed.run(after: .milliseconds(220)) {
             isPresented = false
         }
+    }
+
+    /// La vidéo quittée (page tournée, aperçu fermé) libère son lecteur.
+    private func releaseVideo(of pieceId: String) {
+        guard let piece = pieces.first(where: { $0.id == pieceId }), piece.type == .video else { return }
+        SharedAVPlayerManager.shared.releaseInline(urlString: piece.fileUrl)
     }
 
     private func spokenPosition(of piece: MessageAttachment) -> String {
@@ -277,6 +298,8 @@ struct MessagePieceOverlay: View {
 private struct MessagePiecePage: View {
     let piece: MessageAttachment
     let isProtected: Bool
+    /// La page visible lit sa vidéo ; les voisines gardent leur affiche.
+    let isShown: Bool
     let accentHex: String
     let size: CGSize
 
@@ -291,18 +314,35 @@ private struct MessagePiecePage: View {
     private var content: some View {
         if isProtected {
             MaskedMediaTile()
+        } else if piece.type == .video, isShown {
+            VideoAvailabilityResolver(attachment: piece) { availability, onDownload in
+                MeeshyVideoPlayer(
+                    attachment: piece,
+                    style: .inline,
+                    controls: .inlineMinimal,
+                    accentColor: accentHex,
+                    frame: .bubble,
+                    availability: availability,
+                    surfaceTapExpands: false,
+                    onDownload: onDownload
+                )
+            }
         } else if piece.type == .video {
             ConversationVideoPoster(attachment: piece, accentHex: accentHex, playButtonDiameter: 64)
         } else {
-            ProgressiveCachedImage(
-                thumbHash: piece.thumbHash,
-                thumbnailUrl: piece.thumbnailUrl?.isEmpty == false ? piece.thumbnailUrl : nil,
-                fullUrl: piece.fileUrl.isEmpty ? piece.thumbnailUrl : piece.fileUrl,
-                targetSize: size
-            ) {
-                Color(hex: piece.thumbnailColor).opacity(0.3)
+            AnimatedAttachmentImage(mimeType: piece.mimeType, fileUrl: piece.fileUrl,
+                                    pointSize: max(size.width, size.height),
+                                    byteSize: piece.fileSize, contentMode: .fit) {
+                ProgressiveCachedImage(
+                    thumbHash: piece.thumbHash,
+                    thumbnailUrl: piece.thumbnailUrl?.isEmpty == false ? piece.thumbnailUrl : nil,
+                    fullUrl: piece.fileUrl.isEmpty ? piece.thumbnailUrl : piece.fileUrl,
+                    targetSize: size
+                ) {
+                    Color(hex: piece.thumbnailColor).opacity(0.3)
+                }
+                .aspectRatio(contentMode: .fit)
             }
-            .aspectRatio(contentMode: .fit)
         }
     }
 }

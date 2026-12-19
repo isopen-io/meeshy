@@ -1,18 +1,15 @@
 package me.meeshy.ui.component.audio
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -23,16 +20,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -41,20 +41,30 @@ import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import kotlinx.coroutines.delay
+import me.meeshy.sdk.model.waveform.AudioRingPercentPlacement
+import me.meeshy.sdk.model.waveform.AudioRingHost
 import me.meeshy.sdk.model.DurationFormat
 import me.meeshy.sdk.model.mediacache.MediaCacheCategory
+import me.meeshy.sdk.model.waveform.AudioCounterPlacement
+import me.meeshy.sdk.model.waveform.WaveformBarsLayout
 import me.meeshy.ui.R
-import me.meeshy.ui.accessibility.MeeshyMinTapTarget
+import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.component.LocalMediaBaseUrl
+import me.meeshy.ui.component.kit.MeeshyGlassButton
+import me.meeshy.ui.component.kit.MeeshyGlassButtonSize
+import me.meeshy.ui.component.kit.MeeshyGlassTone
 import me.meeshy.ui.component.media.MeeshyMediaCache
 import me.meeshy.ui.icons.MeeshyIcons
+import me.meeshy.ui.motion.meeshyContentTransform
+import me.meeshy.ui.motion.meeshyPopIn
+import me.meeshy.ui.motion.meeshyPopOut
 import me.meeshy.ui.theme.MeeshyOpacity
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
+import me.meeshy.ui.theme.boundedScale
 
 private const val PROGRESS_TICK_MS: Long = 200L
-private val PLAY_BUTTON_SIZE = 40.dp
-private val TRACK_HEIGHT = 4.dp
+private val WAVE_BAND_HEIGHT = 28.dp
 
 /**
  * La lecture d'un échantillon de voix, pure et sans lecteur : progression bornée `0..1`, horloge
@@ -96,8 +106,8 @@ public object VoiceSampleProgress {
 
 /**
  * Le lecteur de l'échantillon public d'une voix (miroir de l'`AudioPlayerView` que la fiche iOS
- * monte dans sa carte « Voix ») : bouton lecture / pause dans la couleur [accent], barre de
- * progression et horloge. Le lecteur n'est créé qu'au premier appui, mis en pause quand l'écran
+ * monte dans sa carte « Voix ») : bouton lecture / pause de verre teinté par [accent] et cerclé de
+ * l'avancement, barre de progression portant l'horloge en son centre. Le lecteur n'est créé qu'au premier appui, mis en pause quand l'écran
  * passe en arrière-plan et libéré quand le composant quitte l'écran ; la fin rembobine.
  */
 @OptIn(UnstableApi::class)
@@ -185,7 +195,7 @@ private fun createVoicePlayer(context: android.content.Context, url: String): Ex
         }
 }
 
-/** Les commandes sans lecteur : bouton, piste et horloge, testables sous Robolectric. */
+/** Les commandes sans lecteur : bouton cerclé de l'avancement, piste et horloge à contour, testables sous Robolectric. */
 @Composable
 internal fun VoiceSampleControls(
     isPlaying: Boolean,
@@ -197,45 +207,72 @@ internal fun VoiceSampleControls(
     modifier: Modifier = Modifier,
 ) {
     val label = stringResource(if (isPlaying) R.string.fullscreen_pause else R.string.fullscreen_play)
+    val reduceMotion = LocalReduceMotion.current
+    val tokens = MeeshyTheme.tokens
+    val bars = remember { WaveformBarsLayout.heights(emptyList(), WaveformBarsLayout.barCount(isCompact = true)) }
+    val restInk = accent.copy(alpha = MeeshyOpacity.medium)
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     Row(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.md),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            modifier = Modifier
-                .size(MeeshyMinTapTarget)
-                .clip(CircleShape)
-                .clickable(enabled = enabled, onClickLabel = label, role = Role.Button, onClick = onToggle),
-            contentAlignment = Alignment.Center,
+        AudioProgressRingFrame(
+            fraction = { fraction.toDouble() },
+            discDiameter = MeeshyGlassButtonSize.S40.diameterDp.dp,
+            accent = accent,
+            ink = tokens.textPrimary,
+            isLive = true,
+            percentPlacement = AudioRingPercentPlacement.of(AudioRingHost.VOICE_SAMPLE),
         ) {
-            Box(
-                modifier = Modifier.size(PLAY_BUTTON_SIZE).background(accent, CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = if (isPlaying) MeeshyIcons.Pause else MeeshyIcons.Play,
-                    contentDescription = label,
-                    tint = MeeshyTheme.tokens.backgroundPrimary,
-                    modifier = Modifier.size(22.dp),
-                )
+            MeeshyGlassButton(
+                label = label,
+                onClick = onToggle,
+                size = MeeshyGlassButtonSize.S40,
+                tone = MeeshyGlassTone.Theme,
+                tint = accent,
+                enabled = enabled,
+            ) { glyphSize ->
+                AnimatedContent(
+                    targetState = isPlaying,
+                    transitionSpec = { meeshyContentTransform(reduceMotion, meeshyPopIn(reduceMotion) togetherWith meeshyPopOut(reduceMotion)) },
+                    contentAlignment = Alignment.Center,
+                    label = "voiceSamplePlayPause",
+                ) { playing ->
+                    Icon(
+                        imageVector = if (playing) MeeshyIcons.Pause else MeeshyIcons.Play,
+                        contentDescription = null,
+                        modifier = Modifier.size(glyphSize),
+                    )
+                }
             }
         }
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .height(TRACK_HEIGHT)
-                .clip(RoundedCornerShape(TRACK_HEIGHT))
-                .background(accent.copy(alpha = MeeshyOpacity.medium))
-                .semantics { progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f) },
-        ) {
-            Box(Modifier.fillMaxWidth(fraction).height(TRACK_HEIGHT).background(accent))
+        Box(modifier = Modifier.weight(1f).height(WAVE_BAND_HEIGHT), contentAlignment = Alignment.Center) {
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(WAVE_BAND_HEIGHT)
+                    .semantics { progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f) },
+            ) {
+                val slot = size.width / bars.size
+                val barWidth = WaveformBarsLayout.barWidthDp(slot.toDp().value).dp.toPx()
+                bars.forEachIndexed { index, heightDp ->
+                    val height = heightDp.dp.toPx()
+                    val column = if (rtl) bars.size - 1 - index else index
+                    drawRoundRect(
+                        color = if (WaveformBarsLayout.isPlayed(index, bars.size, fraction.toDouble())) accent else restInk,
+                        topLeft = Offset(column * slot + (slot - barWidth) / 2f, (size.height - height) / 2f),
+                        size = Size(barWidth, height),
+                        cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f),
+                    )
+                }
+            }
+            AudioOutlinedText(
+                text = clock,
+                ink = tokens.textPrimary,
+                outline = tokens.backgroundPrimary,
+                fontSize = AudioCounterPlacement.fontSp(isCompact = false).sp.boundedScale(),
+            )
         }
-        Text(
-            text = clock,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = MeeshyTheme.tokens.textSecondary,
-        )
     }
 }

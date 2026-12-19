@@ -32,11 +32,17 @@ final class ConversationStickerSendGuardTests: XCTestCase {
         XCTAssertTrue(bar.contains("var onRequestStickerPicker: (() -> Void)? = nil"),
                       "la barre déclare la porte, avec `nil` pour défaut : un hôte qui ne la câble pas n'a pas de tuile")
 
-        let door = try appSource("Meeshy/Features/Main/Components/UniversalComposerBar+Toolbar.swift")
-        XCTAssertTrue(door.contains("if let openStickers = resolvedOnStickerPicker {"),
-                      "la porte est GATÉE sur le rappel — loi 4, une porte sans effet n'est pas rendue")
-        XCTAssertTrue(door.contains("symbol: \"rectangle.portrait.on.rectangle.portrait.angled\""),
-                      "même glyphe que `ComposerRailDoor.sticker` et que l'en-tête de la palette — pas un smiley")
+        // Sur une ligne (#24353), le sticker vit à droite du champ ; sans onglet emoji, il ouvre la feuille de l'hôte.
+        let line = try appSource("Meeshy/Features/Main/Components/UniversalComposerBar+OneLine.swift")
+        XCTAssertTrue(line.contains("resolvedOnStickerPicker?()"),
+                      "sans panneau d'emojis, la porte remet la feuille de stickers à l'hôte")
+        let door = try appSource("Meeshy/Features/Main/Components/ComposerSendButton.swift")
+        XCTAssertTrue(door.contains("} else if stickerDoor, items.contains(.sticker) {"),
+                      "la porte n'est rendue que si la loi la pose — loi 4, une porte sans effet n'est pas rendue")
+        XCTAssertTrue(door.contains("symbol: ComposerDrawerTab.stickers.systemImage"),
+                      "même glyphe que l'onglet Stickers du panneau — pas un smiley")
+        let ladder = try appSource("Meeshy/Features/Main/Components/ComposerAttachmentLadder.swift")
+        XCTAssertTrue(ladder.contains("case .stickers: return \"rectangle.portrait.on.rectangle.portrait.angled\""))
         XCTAssertTrue(door.contains("\"composer.attach.sticker\""))
     }
 
@@ -73,13 +79,21 @@ final class ConversationStickerSendGuardTests: XCTestCase {
         let sticker = try appSource("Meeshy/Features/Main/Views/ConversationView+Sticker.swift")
         XCTAssertLessThanOrEqual(sticker.components(separatedBy: .newlines).count, 300,
                                  "le chemin d'envoi d'un sticker tient en ≤ 300 lignes — au-delà, on extrait")
-        for callback in ["func sendEmojiSticker(", "func sendTemplateSticker(",
-                         "func sendLocationTemplateSticker(", "func sendLibrarySticker("] {
-            XCTAssertTrue(sticker.contains(callback), "les quatre rappels de la palette ont chacun leur chemin")
+        // #22112 — un choix de la feuille devient UN `PendingSticker`, que la
+        // porte du haut envoie et que le tiroir pose dans la zone : chaque
+        // famille garde son chemin, dans `ConversationStickerPayload`.
+        for famille in ["case .emoji(let emoji):", "case .library(let item):", "case .template(let gabarit, let slots):",
+                        "case .locationTemplate(let lieu, let gabarit):", "case .mee(let mee):",
+                        "case .instant(let instant, let slots, let live):", "case .vivant(let vivant, let slots):",
+                        "case .packItem(let pack, let item):",
+                        "case .catalogue(let pick):"] {
+            XCTAssertTrue(sticker.contains(famille), "chaque famille de la palette a son chemin : \(famille)")
         }
-        let choix = try appSource("Meeshy/Features/Main/Views/ConversationView+StickerSheet.swift")
-        XCTAssertTrue(choix.contains("case .packItem(let pack, let item): sendPackSticker(pack, item: item)"),
+        XCTAssertTrue(sticker.contains("sticker: pack.messageSticker(for: item)"),
                       "un sticker de pack part comme un Mee : image de repli + descripteur (#9190)")
+        let choix = try appSource("Meeshy/Features/Main/Views/ConversationView+StickerSheet.swift")
+        XCTAssertTrue(choix.contains("func sendStickerChoice("),
+                      "la porte du haut et le tiroir envoient aussitôt (retour porteur 27)")
     }
 
     // MARK: - Le rejeu hors-ligne

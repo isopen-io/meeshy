@@ -39,6 +39,11 @@ public actor CacheCoordinator {
     public let shareLinks: GRDBCacheStore<String, MyShareLink>
     public let trackingLinks: GRDBCacheStore<String, TrackingLink>
     public let communityLinks: GRDBCacheStore<String, CommunityLink>
+    /// Mes adresses (#18871) : la face Liens se peint depuis elles avant le réseau. Chiffré : elles disent où me trouver.
+    public let profileAddresses: GRDBCacheStore<String, ProfileAddress>
+    /// « En commun » (#19377) : ce que je partage avec une personne, clé = son userId. La fiche d'un autre se peint
+    /// depuis lui avant le réseau. Chiffré : il dit qui sont nos amis communs et quels médias nous avons échangés.
+    public let profileInCommon: GRDBCacheStore<String, UserInCommon>
     /// User communities list (the ones the current user is a member of).
     /// Single key "list" stores the full ordered set; the conversation list
     /// pulls from here cache-first so the Communities section renders
@@ -68,6 +73,8 @@ public actor CacheCoordinator {
     /// lecture reste synchrone hors du module sous Swift 6.2 comme sous 6.4.
     nonisolated public let sessions: GRDBCacheStore<String, UserSession>
     public let userSearch: GRDBCacheStore<String, UserSearchResult>
+    /// #21315 — les suggestions d'amis du jour, peintes avant le réseau. Chiffré : c'est un morceau du graphe social.
+    public let friendSuggestions: GRDBCacheStore<String, FriendSuggestion>
     /// Répertoire — carnet d'adresses synchronisé. Chiffré : ce sont les
     /// contacts de l'utilisateur, la donnée la plus personnelle du cache.
     public let phonebook: GRDBCacheStore<String, DirectoryContact>
@@ -97,7 +104,7 @@ public actor CacheCoordinator {
     public let video: DiskCacheStore
     public let thumbnails: DiskCacheStore
 
-    // MARK: - In-Memory Translation/Transcription/Audio Caches (keyed by messageId)
+    // MARK: - In-Memory Translation Cache (keyed by messageId)
 
     static let maxTranslationCacheEntries = 500
 
@@ -113,10 +120,6 @@ public actor CacheCoordinator {
     /// hasn't reconciled yet, etc.) doesn't linger indefinitely in RAM.
     /// Matches the `messages` cache `staleTTL` window roughly.
     static let translationMaxAge: TimeInterval = 24 * 3600
-    var transcriptionCache =
-        BoundedFIFOMap<String, TranscriptionReadyEvent>(capacity: CacheCoordinator.maxTranslationCacheEntries)
-    var audioTranslationCache =
-        BoundedFIFOMap<String, [AudioTranslationEvent]>(capacity: CacheCoordinator.maxTranslationCacheEntries)
 
 
 
@@ -128,11 +131,16 @@ public actor CacheCoordinator {
     let logger = MeeshyLog.logger(.cacheCoordinator, subsystem: .legacySDK)
     private var isStarted = false
     var currentUserId: String = ""
+    /// Ce qui garde la copie locale d'une conversation chiffrée de bout en bout annoncée retirée (#24493).
+    var announcedRemoval = AnnouncedConversationRemoval()
 
     /// #8674 — où dorment les caches des comptes quittés mais gardés, et qui
     /// possède le cache vivant. Injectables pour les témoins.
     nonisolated let accountArchiveDirectory: URL
-    nonisolated(unsafe) let ownerDefaults: UserDefaults
+    nonisolated let ownerDefaultsSuite: String?
+    nonisolated var ownerDefaults: UserDefaults {
+        ownerDefaultsSuite.flatMap(UserDefaults.init(suiteName:)) ?? .standard
+    }
 
     public init(
         messageSocket: any MessageSocketProviding = MessageSocketManager.shared,
@@ -145,21 +153,21 @@ public actor CacheCoordinator {
         self.socialSocket = socialSocket
         self.db = db
         self.accountArchiveDirectory = accountArchiveDirectory
-        self.ownerDefaults = ownerDefaultsSuite.flatMap(UserDefaults.init(suiteName:)) ?? .standard
+        self.ownerDefaultsSuite = ownerDefaultsSuite
 
-        self.conversations = GRDBCacheStore(policy: .conversations, db: db, namespace: "conv", encrypted: true)
-        self.messages = GRDBCacheStore(policy: .messages, db: db, namespace: "msg", encrypted: true)
+        self.conversations = GRDBCacheStore(policy: .conversations, db: db, namespace: "conv", encrypted: true, onSave: Self.knownPeopleFeed())
+        self.messages = GRDBCacheStore(policy: .messages, db: db, namespace: "msg", encrypted: true, onSave: Self.knownPeopleFeed())
         self.conversationMedia = GRDBCacheStore(policy: .conversationMedia, db: db, namespace: "convmedia", encrypted: true)
-        self.participants = GRDBCacheStore(policy: .participants, db: db, namespace: "part")
-        self.profiles = GRDBCacheStore(policy: .userProfiles, db: db, namespace: "prof", encrypted: true)
-        self.feed = GRDBCacheStore(policy: .feedPosts, db: db, namespace: "feed")
+        self.participants = GRDBCacheStore(policy: .participants, db: db, namespace: "part", onSave: Self.knownPeopleFeed())
+        self.profiles = GRDBCacheStore(policy: .userProfiles, db: db, namespace: "prof", encrypted: true, onSave: Self.knownPeopleFeed())
+        self.feed = GRDBCacheStore(policy: .feedPosts, db: db, namespace: "feed", onSave: Self.knownPeopleFeed())
         self.comments = GRDBCacheStore(policy: .comments, db: db, namespace: "comments")
         // R9 — chiffré comme les autres contenus sociaux (messages, profils,
         // notifications) : le tray porte du contenu privé (FRIENDS/ONLY).
         // Migration douce : les rows legacy en CLAIR échouent au déchiffrement
         // → cache-miss propre (contrat pinné par GRDBCacheStoreEncryptionTests)
         // → un refetch réseau unique au premier lancement, puis tout est chiffré.
-        self.stories = GRDBCacheStore(policy: .stories, db: db, namespace: "stories", encrypted: true)
+        self.stories = GRDBCacheStore(policy: .stories, db: db, namespace: "stories", encrypted: true, onSave: Self.knownPeopleFeed())
         self.stats = GRDBCacheStore(policy: .userStats, db: db, namespace: "stats")
         self.profileStats = GRDBCacheStore(policy: .userProfiles, db: db, namespace: "pstats")
         self.participantProfiles = GRDBCacheStore(policy: .userProfiles, db: db, namespace: "partprof", encrypted: true)
@@ -169,17 +177,20 @@ public actor CacheCoordinator {
         self.shareLinks = GRDBCacheStore(policy: .linksAndTokens, db: db, namespace: "slinks")
         self.trackingLinks = GRDBCacheStore(policy: .linksAndTokens, db: db, namespace: "tlinks")
         self.communityLinks = GRDBCacheStore(policy: .linksAndTokens, db: db, namespace: "clinks")
+        self.profileAddresses = GRDBCacheStore(policy: .linksAndTokens, db: db, namespace: "paddr", encrypted: true)
+        self.profileInCommon = GRDBCacheStore(policy: .userProfiles, db: db, namespace: "pcommon", encrypted: true)
         self.communities = GRDBCacheStore(policy: .communities, db: db, namespace: "communities")
         self.drafts = GRDBCacheStore(policy: .drafts, db: db, namespace: "drafts")
         self.callTranscripts = GRDBCacheStore(policy: .callTranscripts, db: db, namespace: "calltx", encrypted: true)
         self.callNetworkJournals = GRDBCacheStore(policy: .callNetworkJournals, db: db, namespace: "callnet", encrypted: true)
         self.statuses = GRDBCacheStore(policy: .statuses, db: db, namespace: "statuses")
-        self.friends = GRDBCacheStore(policy: .participants, db: db, namespace: "friends")
+        self.friends = GRDBCacheStore(policy: .participants, db: db, namespace: "friends", onSave: Self.knownPeopleFeed())
         self.friendRequests = GRDBCacheStore(policy: .participants, db: db, namespace: "freq", encrypted: true)
         self.blockedUsers = GRDBCacheStore(policy: .participants, db: db, namespace: "blocked", encrypted: true)
         self.relationLinks = GRDBCacheStore(policy: .participants, db: db, namespace: "rellinks", encrypted: true)
         self.sessions = GRDBCacheStore(policy: .participants, db: db, namespace: "sessions", encrypted: true)
         self.userSearch = GRDBCacheStore(policy: .userProfiles, db: db, namespace: "usearch")
+        self.friendSuggestions = GRDBCacheStore(policy: .participants, db: db, namespace: "fsuggest", encrypted: true)
         self.phonebook = GRDBCacheStore(policy: .participants, db: db, namespace: "phonebook", encrypted: true)
         self.affiliates = GRDBCacheStore(policy: .participants, db: db, namespace: "affiliates")
         self.callHistory = GRDBCacheStore(policy: .callHistory, db: db, namespace: "callhist", encrypted: true)
@@ -213,6 +224,9 @@ public actor CacheCoordinator {
         subscribeToLifecycle()
         subscribeToPostEngagement()
         subscribeToConversationObsolescence()
+        subscribeToCommunityUpdates()
+        subscribeToCommunityMemberChanges()
+        subscribeToCommunityDeletions()
         Task { await self.backfillSearchIndexIfNeeded() }
     }
 
@@ -236,8 +250,9 @@ public actor CacheCoordinator {
     /// flag so subsequent cold starts skip the work — the per-save hooks
     /// keep the index live afterwards. Users are NOT backfilled here because
     /// the `.profiles` store is keyed per-user (no canonical "list" key);
-    /// they get indexed naturally as the user navigates and `UserProfileViewModel`
-    /// calls `SearchIndex.shared.indexUsers` after each fetch.
+    /// they get indexed naturally as the user navigates and
+    /// `LiveProfileLoading.storeProfile` calls `SearchIndex.shared.indexUsers`
+    /// after each fetch.
     private func backfillSearchIndexIfNeeded() async {
         let key = "meeshy.searchindex.backfillDone.v1"
         guard !UserDefaults.standard.bool(forKey: key) else { return }
@@ -302,10 +317,16 @@ public actor CacheCoordinator {
         // conversations du compte sortant : RAM pure, aucun autre appelant de
         // clear() — sans cette ligne il survivait au logout ET au switch.
         UserDisplayNameCache.shared.clear()
+        // #23237 — les personnes connues du compte sortant (nom, avatar, contour), RAM et disque.
+        KnownPeopleCache.shared.clear()
+        // #23243 — les identifiants que la passerelle n'a pas servis au compte sortant (blocage, inconnus).
+        await IdentityRefResolver.shared.forgetAnswers()
         // #8120 — cartes de conversation et verdicts 403/404 : RAM pure d'un
         // singleton du processus, sans quoi le compte B verrait la carte
         // « membre » résolue pour le compte A.
         ConversationCardService.shared.invalidateAll()
+        // #19519 — cartes de lien de fiche : celles d'UN lecteur (cercle, présence).
+        ProfileLinkCardService.shared.invalidateAll()
         await SearchIndex.shared.clearAll()
         // No translation persist task to cancel — persistence is now incremental
         clearTranslationCacheDB()
@@ -325,8 +346,6 @@ public actor CacheCoordinator {
         translationCache.removeAll()
         translationInsertionOrder.removeAll()
         translationTimestamps.removeAll()
-        transcriptionCache.removeAll()
-        audioTranslationCache.removeAll()
     }
 
     /// Démonte les abonnements pour que le `start()` suivant réarme, SANS
@@ -379,8 +398,6 @@ public actor CacheCoordinator {
         translationCache.removeAll()
         translationInsertionOrder.removeAll()
         translationTimestamps.removeAll()
-        transcriptionCache.removeAll()
-        audioTranslationCache.removeAll()
         clearTranslationCacheDB()
     }
 }

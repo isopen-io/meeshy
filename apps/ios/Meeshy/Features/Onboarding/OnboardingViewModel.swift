@@ -32,6 +32,8 @@ final class OnboardingViewModel: ObservableObject {
     @Published private(set) var lastReward: OnboardingReward?
     @Published var greetingDraft = ""
     @Published private(set) var greetingState: OnboardingSendState = .idle
+    /// « Réessayer » renvoie le salut COMPOSÉ, sous sa clé (#6915).
+    private let greetingComposition = ComposedMessageSubmitter()
     @Published private(set) var storyState: OnboardingStoryState = .idle
     @Published private(set) var requestedProfileIds: Set<String> = []
     @Published private(set) var failedProfileId: String?
@@ -56,6 +58,10 @@ final class OnboardingViewModel: ObservableObject {
     @Published private(set) var ageDatePicked = false
     @Published private(set) var ageState: OnboardingAgeState = .idle
 
+    /// La carte « Montre-toi » (#17236) : avatar et bannière, envoyés par le
+    /// chemin de l'écran Profil.
+    let profile: OnboardingProfileModel
+
     private(set) var storyDefaultVisibility: OnboardingStoryVisibility = .friends
     private(set) var globalConversationId: String?
     /// L'upload de story que la carte 3 suit : celui qu'elle a vu naître à la
@@ -66,13 +72,13 @@ final class OnboardingViewModel: ObservableObject {
     private let messages: any MessageServiceProviding
     private let friends: any FriendServiceProviding
     private let users: any UserServiceProviding
-    private let progress: any EngagementProgressProviding
+    let progress: any EngagementProgressProviding
     private let permission: any OnboardingNotificationPermitting
     private let pickTemplate: (Int) -> Int
     private let applyUser: (MeeshyUser) -> Void
     private let settled: any OnboardingSettledStoring
     private let auth: any AuthServiceProviding
-    private let pause: @MainActor (Duration) async -> Void
+    let pause: @MainActor (Duration) async -> Void
     private let contacts: any ContactSyncProviding
     private let directory: any ContactDirectoryServiceProviding
     private let birthDates: any BirthDateServiceProviding
@@ -95,8 +101,8 @@ final class OnboardingViewModel: ObservableObject {
     private var awaitsRoute = false
     /// Le score serveur relu en dernier : un gain affiché est une DIFFÉRENCE
     /// entre deux lectures, jamais un barème recopié (#7908).
-    private var knownScore: Int?
-    private var servedElanFactor = 1
+    var knownScore: Int?
+    var servedElanFactor = 1
     /// Ce que la passerelle annonce pour chaque geste à l'élan courant (#7908).
     private var servedStepRewards: APIOnboardingStepRewards?
 
@@ -121,7 +127,9 @@ final class OnboardingViewModel: ObservableObject {
         contacts: any ContactSyncProviding = ContactSyncService.shared,
         directory: any ContactDirectoryServiceProviding = ContactDirectoryService.shared,
         birthDates: any BirthDateServiceProviding = BirthDateService.shared,
-        signOut: (@MainActor () async -> Void)? = nil
+        signOut: (@MainActor () async -> Void)? = nil,
+        profileImages: any ProfileImageUploading = ProfileImageUploader(),
+        currentUser: (() -> MeeshyUser?)? = nil
     ) {
         self.service = service
         self.messages = messages
@@ -130,7 +138,8 @@ final class OnboardingViewModel: ObservableObject {
         self.progress = progress
         self.permission = permission ?? SystemOnboardingNotificationPermission()
         self.pickTemplate = pickTemplate ?? { Int.random(in: 0..<$0) }
-        self.applyUser = applyUser ?? { AuthManager.shared.currentUser = $0 }
+        let apply = applyUser ?? { AuthManager.shared.currentUser = $0 }
+        self.applyUser = apply
         self.settled = settled
         self.auth = auth
         self.pause = pause ?? { _ = await cancellableSleep(for: $0) }
@@ -138,6 +147,11 @@ final class OnboardingViewModel: ObservableObject {
         self.directory = directory
         self.birthDates = birthDates
         self.signOut = signOut ?? { await AuthManager.shared.logout() }
+        self.profile = OnboardingProfileModel(
+            uploader: profileImages,
+            currentUser: currentUser,
+            applyUser: apply
+        )
     }
 
     // MARK: - Lecture
@@ -157,6 +171,19 @@ final class OnboardingViewModel: ObservableObject {
     /// Le prénom affiché (anneau de story) — celui du profil lu au démarrage.
     var userDisplayName: String {
         user.map { $0.displayName ?? $0.username } ?? ""
+    }
+
+    /// La photo déjà posée sur le compte : l'aperçu « Montre-toi » la montre
+    /// tant qu'aucune nouvelle image n'est choisie (#17236).
+    var userAvatarURL: String? {
+        guard let avatar = user?.avatar, !avatar.isEmpty else { return nil }
+        return avatar
+    }
+
+    /// Le pseudo affiché sous le nom dans l'aperçu « Montre-toi » (#17236).
+    var userHandle: String? {
+        guard let username = user?.username, !username.isEmpty else { return nil }
+        return username
     }
 
     /// L'adresse à laquelle le lien de vérification part — celle du compte.
@@ -270,7 +297,8 @@ final class OnboardingViewModel: ObservableObject {
         contactsPhase = OnboardingContacts.initialPhase(for: contactsStatus)
         queue = OnboardingFlow.pendingGestureSteps(
             for: state,
-            contactsOfferable: OnboardingContacts.isOfferable(contactsStatus)
+            contactsOfferable: OnboardingContacts.isOfferable(contactsStatus),
+            profileComplete: Self.hasProfileImages(user)
         )
         producedSomething = OnboardingFlow.alreadyProduced(state)
         let notificationsUnseen = !state.seenSteps.contains(.notifications)
@@ -303,6 +331,13 @@ final class OnboardingViewModel: ObservableObject {
         greetingDraft = composedGreeting
     }
 
+    /// Avatar ET bannière déjà posés : la carte « Montre-toi » n'a rien à
+    /// proposer, même face à une passerelle qui ne la pré-coche pas.
+    private static func hasProfileImages(_ user: MeeshyUser?) -> Bool {
+        guard let user else { return false }
+        return !(user.avatar ?? "").isEmpty && !(user.banner ?? "").isEmpty
+    }
+
     private static func initialPrimaryLanguage(for user: MeeshyUser) -> String {
         if let configured = user.systemLanguage, !configured.isEmpty { return configured }
         return Locale.current.language.languageCode?.identifier ?? "fr"
@@ -320,6 +355,16 @@ final class OnboardingViewModel: ObservableObject {
         guard case .step(let step) = card else { return }
         await showNext()
         await record(step, .skipped)
+    }
+
+    /// « Continuer » de la carte « Montre-toi » (#17236) : `done` dès qu'une
+    /// image est posée ou en vol, `skipped` sinon. Un refus de la passerelle
+    /// (ancienne, qui ne connaît pas l'étape) n'arrête rien.
+    func continueFromProfile() async {
+        guard card == .step(.profile) else { return }
+        let outcome: OnboardingStepOutcome = profile.hasChosenImage ? .done : .skipped
+        await showNext()
+        await record(.profile, outcome)
     }
 
     /// « Passer tout » : visible dès la première carte, ferme sans condition.
@@ -537,10 +582,13 @@ final class OnboardingViewModel: ObservableObject {
         // la détection du pipeline qui la trouve.
         let declaredLanguage = greetingDraft == composedGreeting ? OnboardingGreeting.contentLanguage : nil
         do {
-            _ = try await messages.send(
-                conversationId: conversationId,
-                request: SendMessageRequest(content: text, originalLanguage: declaredLanguage)
-            )
+            let delivered: Void? = try await greetingComposition.submit(text) { clientMessageId in
+                _ = try await messages.send(
+                    conversationId: conversationId,
+                    request: SendMessageRequest(content: text, originalLanguage: declaredLanguage, clientMessageId: clientMessageId)
+                )
+            }
+            guard delivered != nil else { return }
             greetingState = .sent
             producedSomething = true
             let points = await creditedPoints(weight: OnboardingRewards.greeting, served: servedStepRewards?.global)
@@ -722,39 +770,6 @@ final class OnboardingViewModel: ObservableObject {
         _ = await permission.request()
         await showNext()
         await record(.notifications, .done)
-    }
-
-    // MARK: - Le crédit réel (#7908)
-
-    private func readScoreBaseline() async {
-        guard let current = try? await progress.fetchProgress() else { return }
-        knownScore = current.level.engagementScore
-        servedElanFactor = Self.factor(current.elan)
-    }
-
-    /// Ce que le serveur a crédité pour un geste : l'écart entre deux lectures
-    /// de la progression, élan compris. Tant que le crédit n'est pas visible,
-    /// l'annonce retombe sur ce que `/me/onboarding` a SERVI pour ce geste
-    /// (`stepRewards`), sinon sur le barème multiplié par l'élan servi — jamais
-    /// le barème nu.
-    private func creditedPoints(weight: Int, served: Int?) async -> Int {
-        let estimate = served ?? weight * servedElanFactor
-        guard let before = knownScore else { return estimate }
-        for attempt in 0..<Self.creditReadAttempts {
-            if attempt > 0 { await pause(Self.creditReadDelay) }
-            guard let current = try? await progress.fetchProgress() else { continue }
-            let score = current.level.engagementScore
-            guard score > before else { continue }
-            knownScore = score
-            servedElanFactor = Self.factor(current.elan)
-            return score - before
-        }
-        knownScore = before + estimate
-        return estimate
-    }
-
-    private static func factor(_ elan: APIEngagementProgress.Elan?) -> Int {
-        max(1, Int((elan?.factor ?? 1).rounded()))
     }
 
     // MARK: - Récapitulatif

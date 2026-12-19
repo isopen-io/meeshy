@@ -8,6 +8,7 @@ import {
   performCommunityImageUpload,
   performDeleteCommunity,
   performUpdateCommunitySettings,
+  privacyConfirmationNeeded,
   settingsChangesOf,
   settingsDraftOf,
 } from './community-settings';
@@ -96,6 +97,24 @@ describe('settingsChangesOf', () => {
   });
 });
 
+describe('privacyConfirmationNeeded (#16787)', () => {
+  const open = summary({ isPrivate: false });
+
+  test('passer de publique à privée se confirme : des personnes vont quitter ses conversations', () => {
+    expect(privacyConfirmationNeeded(open, { ...settingsDraftOf(open), isPrivate: true })).toBe(true);
+  });
+
+  test('un autre changement, ou rouvrir une communauté privée, part sans confirmation', () => {
+    expect(privacyConfirmationNeeded(open, { ...settingsDraftOf(open), name: 'Club du jeudi' })).toBe(false);
+    expect(privacyConfirmationNeeded(summary({ isPrivate: true }), { ...settingsDraftOf(summary({ isPrivate: true })), isPrivate: false })).toBe(false);
+    expect(privacyConfirmationNeeded(summary({ isPrivate: true }), settingsDraftOf(summary({ isPrivate: true })))).toBe(false);
+  });
+
+  test('un brouillon invalide ne se confirme pas : il ne partira pas', () => {
+    expect(privacyConfirmationNeeded(open, { ...settingsDraftOf(open), name: '', isPrivate: true })).toBe(false);
+  });
+});
+
 describe('performUpdateCommunitySettings', () => {
   const draft = { ...settingsDraftOf(summary()), name: 'Club de lecture' };
 
@@ -134,11 +153,13 @@ describe('performUpdateCommunitySettings', () => {
     expect(listNames(queryClient)).toEqual(['Club', 'Autre']);
   });
 
-  test('une communauté disparue (404) se dit, et le cache est rendu', async () => {
+  test('une communauté disparue (404, désactivée entre-temps) se dit, et quitte chaque liste et chaque détail (#16787)', async () => {
     const { deps, queryClient } = depsReplying({ status: 404, body: { success: false, error: 'Community not found' } });
     seed(queryClient, summary());
     expect(await performUpdateCommunitySettings({ community: summary(), draft, deps })).toEqual({ status: 'gone' });
-    expect(queryClient.getQueryData<CommunitySummary>(communityQueryKey('m-club'))?.name).toBe('Club');
+    expect(listNames(queryClient)).toEqual(['Autre']);
+    expect(queryClient.getQueryData(communityQueryKey('m-club'))).toBeUndefined();
+    expect(queryClient.getQueryData(communityQueryKey('mshy_club'))).toBeUndefined();
   });
 
   test('un brouillon invalide ne part pas ; hors ligne non plus ; rien de changé non plus', async () => {
@@ -148,6 +169,31 @@ describe('performUpdateCommunitySettings', () => {
     const offline = depsReplying({ status: 200, body: {} }, false);
     expect(await performUpdateCommunitySettings({ community: summary(), draft, deps: offline.deps })).toEqual({ status: 'offline' });
     expect([...calls, ...offline.calls]).toHaveLength(0);
+  });
+
+  test('un geste plus gros que le plafond (409 COMMUNITY_ADDITION_TOO_MANY_ENTRANTS) rend le plafond servi et le cache d’avant (#22208)', async () => {
+    const { deps, queryClient } = depsReplying({
+      status: 409,
+      body: { success: false, error: 'Un même geste ne peut pas ajouter plus de 30 personnes à une communauté.', code: 'COMMUNITY_ADDITION_TOO_MANY_ENTRANTS', limit: 30 },
+    });
+    const open = summary({ isPrivate: false });
+    seed(queryClient, open);
+    expect(await performUpdateCommunitySettings({ community: open, draft: { ...settingsDraftOf(open), isPrivate: true }, deps })).toEqual({ status: 'tooMany', limit: 30 });
+    expect(listNames(queryClient)).toEqual(['Club', 'Autre']);
+    expect(queryClient.getQueryData<CommunitySummary>(communityQueryKey('m-club'))?.isPrivate).toBe(false);
+  });
+
+  test('le même code sans plafond lisible reste une panne : aucun nombre n’est inventé (#22208)', async () => {
+    const { deps, queryClient } = depsReplying({ status: 409, body: { success: false, error: 'x', code: 'COMMUNITY_ADDITION_TOO_MANY_ENTRANTS' } });
+    seed(queryClient, summary());
+    expect(await performUpdateCommunitySettings({ community: summary(), draft: { ...draft, isPrivate: true }, deps })).toEqual({ status: 'error' });
+  });
+
+  test('le budget d’ajouts épuisé (429 COMMUNITY_ADDITION_BUDGET_EXCEEDED) se dit pour lui-même, pas comme une panne (#22208)', async () => {
+    const { deps, queryClient } = depsReplying({ status: 429, body: { success: false, error: 'Trop d’ajouts', code: 'COMMUNITY_ADDITION_BUDGET_EXCEEDED' } });
+    seed(queryClient, summary());
+    expect(await performUpdateCommunitySettings({ community: summary(), draft: { ...draft, isPrivate: true }, deps })).toEqual({ status: 'throttled' });
+    expect(listNames(queryClient)).toEqual(['Club', 'Autre']);
   });
 
   test('une panne se dit comme une panne, et rend le cache', async () => {

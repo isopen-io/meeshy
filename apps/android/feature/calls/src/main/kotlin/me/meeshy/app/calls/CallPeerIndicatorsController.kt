@@ -4,10 +4,14 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import me.meeshy.sdk.model.call.CallCaptureKind
 import me.meeshy.sdk.model.call.CallDuration
+import me.meeshy.sdk.model.call.CallMediaChannel
+import me.meeshy.sdk.model.call.CallMediaJournalLedger
 import me.meeshy.sdk.model.call.CallMediaTogglePayload
+import me.meeshy.sdk.model.call.CallParticipantLeftPayload
 import me.meeshy.sdk.model.call.CallQualityAlertPayload
 import me.meeshy.sdk.model.call.CallRecordingSocketEvent
 import me.meeshy.sdk.model.call.CallScreenCaptureAlertPayload
+import me.meeshy.sdk.model.call.CallScreenCaptureLedger
 import me.meeshy.sdk.model.call.CallState
 import me.meeshy.sdk.socket.CallSignalManager
 import javax.inject.Inject
@@ -20,13 +24,12 @@ import javax.inject.Inject
 data class PeerIndicators(
     /** The peer's sustained bad network (`call:quality-alert`). */
     val qualityDegraded: Boolean = false,
-    /** The peer's live screen RECORDING (`call:screen-capture-alert`, kind `recording`). */
-    val screenCapturing: Boolean = false,
-    /** #16665 — a peer SCREENSHOT, shown on the capsule for a short window (no end on the wire). */
-    val screenshotFlashing: Boolean = false,
-    /** #16665 — who captured last, so the capsule names them in a group. */
-    val capturerId: String = "",
-    /** #16665 — the captures of the call in progress, dated, for the live journal and the captions band. */
+    /**
+     * R1.4 — who captures the call's screen, PER PERSON (`call:screen-capture-alert`): each live RECORDING, and the short window of a
+     * SCREENSHOT (no end on the wire). The capsule shows while it holds anyone, and names [CallScreenCaptureLedger.capturerId].
+     */
+    val screenCapture: CallScreenCaptureLedger = CallScreenCaptureLedger(),
+    /** #16665 — the captures of the call in progress, dated, for the live journal and the captions band (mine included, R1.8). */
     val liveCaptures: List<CallLiveCapture> = emptyList(),
     /**
      * Retired by #13333: the peer's words are the captions band's (CallCaptionsController), read
@@ -61,6 +64,7 @@ class CallPeerIndicatorsController @Inject constructor(
     private val screenshotResetTimer: CallScreenshotResetTimer = CallScreenshotResetTimer.Default,
     private val screenshotSignals: CallScreenshotSignals = CallScreenshotSignals.None,
     private val recordingMoments: CallRecordingMoments = CallRecordingMoments.None,
+    private val myScreenShare: CallMyScreenShareSignals = CallMyScreenShareSignals.None,
 ) {
     /** The latest snapshot — republished by the host after every change. */
     var indicators: PeerIndicators = PeerIndicators()
@@ -83,6 +87,12 @@ class CallPeerIndicatorsController @Inject constructor(
     private var captureSequence = 0L
 
     /**
+     * #24130 — the last state of each person's screen recording, share, mic and camera: a gesture enters the live journal
+     * only on a real transition (gateway `mediaChanged`), never on a re-announce.
+     */
+    private var mediaLedger = CallMediaJournalLedger()
+
+    /**
      * The last capture state actually SENT this call, or `null` when none was.
      * Dedupes the detector's re-emissions AND keeps the initial "not capturing"
      * silent — the peer assumes no capture by default, only edges are news.
@@ -94,8 +104,10 @@ class CallPeerIndicatorsController @Inject constructor(
         this.host = host
         host.scope.launch { signals.qualityAlerts.collect(::onQualityAlert) }
         host.scope.launch { signals.screenCaptureAlerts.collect(::onScreenCaptureAlert) }
+        host.scope.launch { signals.participantLeft.collect(::onParticipantLeft) }
         host.scope.launch { signals.mediaToggles.collect(::onMediaToggle) }
         host.scope.launch { recordingMoments.events.collect(::onRecordingMoment) }
+        host.scope.launch { myScreenShare.sharing.collect { noteMyMedia(CallMediaChannel.SCREEN, it) } }
     }
 
     /** The FSM moved: run the capture relay while media flows, drop everything once the call is over. */
@@ -110,6 +122,7 @@ class CallPeerIndicatorsController @Inject constructor(
         qualityResetJob = null
         screenshotResetJob?.cancel()
         screenshotResetJob = null
+        mediaLedger = CallMediaJournalLedger()
         indicators = PeerIndicators()
     }
 
@@ -131,26 +144,34 @@ class CallPeerIndicatorsController @Inject constructor(
      * The remote peer captured the call. A screen RECORDING flips the capsule on and off with its
      * edges; a SCREENSHOT has no end on the wire, so its capsule clears itself after a short window
      * (the `false` the gateway relays for older clients is ignored: it would end a recording). Each
-     * START enters the live journal (#16665, loi 13).
+     * START enters the live journal (#16665, loi 13), and the END of a recording too (#24130) — each only on a real
+     * transition: a running recording is not said twice, an end without a start says nothing. The chip reacts only to
+     * the screenshot and the screen recording ([CallScreenCaptureLedger.applying]).
      */
     private fun onScreenCaptureAlert(alert: CallScreenCaptureAlertPayload) {
         val host = host ?: return
         if (host.callId.isBlank() || alert.callId != host.callId) return
         val kind = alert.captureKind
-        if (kind == CallCaptureKind.RECORDING) {
-            indicators = indicators.copy(screenCapturing = alert.isCapturing)
-        } else if (alert.isCapturing) {
-            indicators = indicators.copy(screenshotFlashing = true)
-            restartScreenshotResetWindow(host)
-        } else {
-            return
-        }
-        if (alert.isCapturing) {
-            val capturer = alert.userId?.takeIf { it.isNotBlank() } ?: alert.participantId.orEmpty()
-            indicators = indicators.copy(capturerId = capturer)
-            journal(host, "capture:$capturer:${kind.wire}:${captureSequence++}", kind, capturer)
-        }
-        host.publish()
+        val capturer = alert.userId?.takeIf { it.isNotBlank() } ?: alert.participantId.orEmpty()
+        val before = indicators.screenCapture
+        indicators = indicators.copy(screenCapture = before.applying(kind, alert.isCapturing, capturer))
+        if (kind == CallCaptureKind.SCREENSHOT && alert.isCapturing) restartScreenshotResetWindow(host)
+        val line = journalKindOf(kind, alert.isCapturing)?.let { noted(capturer, it) }
+        line?.let { journal(host, "capture:$capturer:${it.wire}:${captureSequence++}", it, capturer) }
+        if (indicators.screenCapture != before || line != null) host.publish()
+    }
+
+    /**
+     * R1.4 — a participant left: they will never send the end of their screen recording, so their departure puts it out
+     * (iOS `CallCaptureSignal.participantLeft`), with no line in the journal. Gated on the active call's id.
+     */
+    private fun onParticipantLeft(left: CallParticipantLeftPayload) {
+        val host = host ?: return
+        if (host.callId.isBlank() || left.callId != host.callId) return
+        val leaver = left.userId?.takeIf { it.isNotBlank() } ?: left.participantId?.takeIf { it.isNotBlank() } ?: return
+        val before = indicators.screenCapture
+        indicators = indicators.copy(screenCapture = before.participantLeft(leaver))
+        if (indicators.screenCapture != before) host.publish()
     }
 
     /** #16665 — the bounds of the consented call recording enter the live journal. */
@@ -162,15 +183,57 @@ class CallPeerIndicatorsController @Inject constructor(
         host.publish()
     }
 
-    private fun journal(host: CallSessionHost, id: String, kind: CallCaptureKind, userId: String) {
+    /** What a capture edge says in the journal: its start, the end of a RECORDING, nothing for the end of a screenshot. */
+    private fun journalKindOf(kind: CallCaptureKind, isCapturing: Boolean): CallCaptureKind? = when {
+        isCapturing -> kind
+        kind == CallCaptureKind.RECORDING -> CallCaptureKind.RECORDING_STOPPED
+        else -> null
+    }
+
+    /** The line [kind] writes for [who] — `null` when it repeats the state already known ([CallMediaJournalLedger]). */
+    private fun noted(who: String, kind: CallCaptureKind): CallCaptureKind? {
+        val step = mediaLedger.noting(who, kind)
+        mediaLedger = step.ledger
+        return step.line
+    }
+
+    private fun journal(host: CallSessionHost, id: String, kind: CallCaptureKind, userId: String, isLocal: Boolean = false) {
         val capture = CallLiveCapture(
             id = id,
             kind = kind,
             userId = userId,
             atMs = System.currentTimeMillis(),
             elapsedLabel = CallDuration.clock(host.elapsedSeconds),
+            isLocal = isLocal,
         )
         indicators = indicators.copy(liveCaptures = CallLiveCaptureJournal.adding(indicators.liveCaptures, capture))
+    }
+
+    /**
+     * R1.8 (#17963, loi 13) — MY capture enters MY live journal at once, as iOS `CallAppStateObserver.report` writes it:
+     * the gateway relays the alert to the others only (`socket.to`), never back to me. It never touches the chip
+     * ([PeerIndicators.screenCapture]): who captures does not see their own chip.
+     */
+    private fun journalMine(host: CallSessionHost, self: String, kind: CallCaptureKind) {
+        val line = noted(self, kind) ?: return
+        journal(host, "capture:$self:${line.wire}:${captureSequence++}", line, self, isLocal = true)
+        host.publish()
+    }
+
+    /**
+     * #24130 — MY mic, camera or screen share went on the wire: the line enters MY live journal on a real transition only
+     * (the gateway never echoes my toggle back), and only once the call carries media — setting one's mic while it rings
+     * is not an event of the call (iOS `CallMediaJournalRules.journalsLocalToggles`), though the state is still kept.
+     * Inert before the call is identified or without a session, like the emit.
+     */
+    fun noteMyMedia(channel: CallMediaChannel, enabled: Boolean) {
+        val host = host ?: return
+        val self = host.selfId
+        if (host.callId.isBlank() || self.isBlank()) return
+        val line = noted(self, channel.journalKind(enabled)) ?: return
+        if (!host.callState.carriesMedia) return
+        journal(host, "capture:$self:${line.wire}:${captureSequence++}", line, self, isLocal = true)
+        host.publish()
     }
 
     private fun restartScreenshotResetWindow(host: CallSessionHost) {
@@ -178,7 +241,7 @@ class CallPeerIndicatorsController @Inject constructor(
         screenshotResetJob = host.scope.launch {
             screenshotResetTimer.countdown().collect {
                 screenshotResetJob = null
-                indicators = indicators.copy(screenshotFlashing = false)
+                indicators = indicators.copy(screenCapture = indicators.screenCapture.screenshotCleared())
                 host.publish()
             }
         }
@@ -188,12 +251,17 @@ class CallPeerIndicatorsController @Inject constructor(
      * The remote peer muted/unmuted the mic or toggled the camera — flip the
      * matching indicator (iOS `isRemoteAudioEnabled`/`isRemoteVideoEnabled`
      * parity). Gated on the active call's id; an unknown `mediaType` is inert
-     * (never a blind flip).
+     * (never a blind flip). #24130 — a real transition, in a duo as in a group,
+     * enters the live journal; a re-announce writes nothing.
      */
     private fun onMediaToggle(toggle: CallMediaTogglePayload) {
         val host = host ?: return
         if (host.callId.isBlank() || toggle.callId != host.callId) return
-        if (host.routesGroupMediaToggle(toggle)) return
+        val journaled = journalPeerMedia(host, toggle)
+        if (host.routesGroupMediaToggle(toggle)) {
+            if (journaled) host.publish()
+            return
+        }
         indicators = when (toggle.mediaType) {
             "audio" -> indicators.copy(audioEnabled = toggle.enabled)
             "video" -> indicators.copy(videoEnabled = toggle.enabled)
@@ -201,6 +269,14 @@ class CallPeerIndicatorsController @Inject constructor(
             else -> return
         }
         host.publish()
+    }
+
+    private fun journalPeerMedia(host: CallSessionHost, toggle: CallMediaTogglePayload): Boolean {
+        val who = toggle.userId?.takeIf { it.isNotBlank() } ?: toggle.participantId?.takeIf { it.isNotBlank() } ?: return false
+        val channel = CallMediaChannel.fromWire(toggle.mediaType) ?: return false
+        val line = noted(who, channel.journalKind(toggle.enabled)) ?: return false
+        journal(host, "media:$who:${line.wire}:${captureSequence++}", line, who)
+        return true
     }
 
     private fun restartQualityResetWindow(host: CallSessionHost) {
@@ -235,6 +311,7 @@ class CallPeerIndicatorsController @Inject constructor(
         val self = host.selfId
         if (self.isBlank()) return
         signals.emitScreenCaptureDetected(host.callId, self, isCapturing = true, kind = CallCaptureKind.SCREENSHOT)
+        journalMine(host, self, CallCaptureKind.SCREENSHOT)
     }
 
     /**
@@ -253,6 +330,7 @@ class CallPeerIndicatorsController @Inject constructor(
         if (self.isBlank()) return
         lastReportedCapture = isCapturing
         signals.emitScreenCaptureDetected(host.callId, self, isCapturing)
+        journalMine(host, self, if (isCapturing) CallCaptureKind.RECORDING else CallCaptureKind.RECORDING_STOPPED)
     }
 
     private fun stopScreenCaptureReport() {

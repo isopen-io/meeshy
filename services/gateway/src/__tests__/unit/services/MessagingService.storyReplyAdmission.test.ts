@@ -83,6 +83,8 @@ jest.mock('../../../utils/logger', () => ({
 import { MessagingService } from '../../../services/MessagingService';
 import type { PrismaClient, Message } from '@meeshy/shared/prisma/client';
 import { resetParticipantLookupCache } from '../../../utils/participant-lookup-cache';
+import { noBlockUserDelegate } from '../../helpers/separation-double';
+import { usableAccountsFindMany } from '../../helpers/usable-accounts';
 
 describe('MessagingService.handleMessage — admission de storyReplyToId (#7882)', () => {
   let service: MessagingService;
@@ -179,7 +181,10 @@ describe('MessagingService.handleMessage — admission de storyReplyToId (#7882)
       },
       trackingLink: { updateMany: jest.fn() },
       messageAttachment: { findMany: jest.fn().mockResolvedValue([]) },
-      user: { findUnique: jest.fn(), findMany: jest.fn().mockResolvedValue([]) }
+      // L'admission d'une réponse à story passe par la porte de consommation, qui lit la
+      // séparation par blocage (#20717). `usableAccountsFindMany` (#20679) et le `findUnique`
+      // du témoin GARDENT leur réponse ; le délégué n'apporte que `findFirst`.
+      user: { ...noBlockUserDelegate(), findUnique: jest.fn(), findMany: usableAccountsFindMany() }
     };
 
     service = new MessagingService(

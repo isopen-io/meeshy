@@ -1,12 +1,20 @@
 package me.meeshy.sdk.model.game
 
+import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
 
 /*
  * La mission personnelle du jour (#9539) : UNE mission par compte et par jour, À CÔTÉ des trois du
- * jour, avec sa plage de deux heures pleines dans le fuseau du compte. MIROIR de
- * `packages/shared/utils/game/personal-mission.ts` et de `GamePersonalMission.swift` (iOS).
+ * jour, avec sa plage de trois heures dans le fuseau du compte. MIROIR de
+ * `packages/shared/utils/game/personal-mission.ts` et de `GamePersonalMission.swift` (iOS), tenu par
+ * `packages/shared/fixtures/reading-modes/personal-mission.vectors.json`.
+ *
+ * La plage (#21268) commence à une heure pleine du MATIN (6 h à 9 h), du MIDI (11 h à 14 h) ou du SOIR (17 h à 20 h),
+ * bornes comprises. Elle se tire D'ABORD ; la mission ensuite, parmi les gabarits que le compte peut réussir dans la
+ * plage : son habitude quotidienne (× le `ratio` du gabarit) rapportée à la part de son activité qui tombe dans ces
+ * trois heures (3/15 sans histogramme lisible). Un plancher de 1 tient toujours ; l'objectif ne dépasse pas cette
+ * capacité. Sans gabarit tenable, le plus facile du tirage, à son plancher. Sans profil, rien n'est mesuré.
  *
  * L'histogramme des heures est une ENTRÉE de la loi, jamais une sortie : seule la plage tirée est
  * servie, au hasard pondéré. `nowMinute` est un PARAMÈTRE : tirée tard, la mission ne retient que
@@ -37,9 +45,15 @@ public object GamePersonalMissionLaw {
 
     /** L'emplacement de la mission personnelle : les trois premiers sont ceux du jour. */
     public const val SLOT: Int = 3
-    public const val WINDOW_MINUTES: Int = 120
-    private const val EARLIEST_START_HOUR = 8
-    private const val LATEST_START_HOUR = 21
+    public const val WINDOW_MINUTES: Int = 180
+    private const val WINDOW_HOURS = WINDOW_MINUTES / 60
+
+    /** Les douze heures de début permises (matin, midi, soir), dans l'ordre du jour (#21268). */
+    public val START_HOURS: List<Int> = (6..9) + (11..14) + (17..20)
+
+    /** Sans histogramme lisible, la part d'une journée active (15 h éveillées) que couvre une plage de 3 h. */
+    public const val DEFAULT_WINDOW_SHARE: Double = 3.0 / 15
+    private const val EPSILON = 1e-9
     private const val MIN_REMAINING_MINUTES = 60
     private const val MIN_HABIT_SAMPLES = 8
 
@@ -95,15 +109,48 @@ public object GamePersonalMissionLaw {
         else -> 1.0
     }
 
+    private fun habitsKnown(activeHours: List<Double>?): Boolean =
+        activeHours != null && activeHours.size == 24 && activeHours.sumOf { finite(it) } >= MIN_HABIT_SAMPLES
+
+    private fun windowHoursOf(startHour: Int): List<Int> = (startHour until startHour + WINDOW_HOURS).toList()
+
     private fun hourWeights(activeHours: List<Double>?, startHours: List<Int>): List<Double> {
-        val known = activeHours != null && activeHours.size == 24 && activeHours.sumOf { finite(it) } >= MIN_HABIT_SAMPLES
+        val known = habitsKnown(activeHours)
         return startHours.map { hour ->
-            if (known) 1 + finite(activeHours?.getOrNull(hour)) + finite(activeHours?.getOrNull(hour + 1)) else defaultHourWeight(hour)
+            if (known) 1 + windowHoursOf(hour).sumOf { finite(activeHours?.getOrNull(it)) } else defaultHourWeight(hour)
         }
     }
 
+    /** La part de l'activité du compte qui tombe dans les trois heures d'une plage commençant à [startMinute]. */
+    public fun windowShare(activeHours: List<Double>?, startMinute: Int): Double {
+        if (activeHours == null || !habitsKnown(activeHours)) return DEFAULT_WINDOW_SHARE
+        val total = activeHours.sumOf { finite(it) }
+        val inside = windowHoursOf(startMinute / 60).sumOf { finite(activeHours.getOrNull(it)) }
+        return inside / total
+    }
+
+    /** Ce que le compte fait d'habitude de ce geste pendant la plage ; `null` quand aucune habitude ne le mesure. */
+    private fun windowCapacity(template: MissionTemplate, profile: MissionProfile, share: Double): Double? {
+        val habit = template.habit ?: return null
+        return finite(profile.habits[habit.operation]) * habit.ratio * share
+    }
+
+    /** Le plafond d'objectif qu'une plage permet pour ce gabarit : jamais sous le plancher. */
+    private fun windowCap(template: MissionTemplate, capacity: Double?): Int =
+        max(template.minTarget, if (capacity == null) template.minTarget else floor(capacity + EPSILON).toInt())
+
+    /** Un gabarit tient dans la plage : son plancher ne dépasse pas ce que le compte y fait d'habitude (un geste tient toujours). */
+    private fun reachable(template: MissionTemplate, capacity: Double?): Boolean =
+        template.minTarget <= 1 || (capacity != null && capacity + EPSILON >= template.minTarget)
+
+    /** Le plus facile du tirage : le plus petit plancher, puis la plus petite base, puis l'ordre du pool. */
+    private fun easiest(pool: List<MissionTemplate>): MissionTemplate? =
+        pool.fold<MissionTemplate, MissionTemplate?>(null) { best, c ->
+            if (best == null || c.minTarget < best.minTarget || (c.minTarget == best.minTarget && c.baseTarget < best.baseTarget)) c else best
+        }
+
     private fun openStartHours(nowMinute: Int): List<Int> =
-        (EARLIEST_START_HOUR..LATEST_START_HOUR).filter { it * 60 + WINDOW_MINUTES - nowMinute >= MIN_REMAINING_MINUTES }
+        START_HOURS.filter { it * 60 + WINDOW_MINUTES - nowMinute >= MIN_REMAINING_MINUTES }
 
     /** Une plage tient-elle encore aujourd'hui ? À demander AVANT de lire les habitudes du compte. */
     public fun windowStillFits(nowMinute: Int): Boolean = openStartHours(nowMinute).isNotEmpty()
@@ -114,6 +161,13 @@ public object GamePersonalMissionLaw {
         val startHours = openStartHours(input.nowMinute)
         if (startHours.isEmpty()) return null
 
+        // La plage d'abord : la mission se choisit parmi celles qui y tiennent.
+        val startHour = startHours[
+            weightedIndex(GameRandom(GameSeedParts(input.userId, input.dayKey, "personal-window")), hourWeights(input.activeHours, startHours)),
+        ]
+        val startMinute = startHour * 60
+        val share = windowShare(input.activeHours, startMinute)
+
         val tier = tierOf(input.level)
         val candidates = POOL.filter { it.tier == tier }
             .mapNotNull { entry -> GameMissionCatalog.template(entry.key) }
@@ -121,20 +175,27 @@ public object GamePersonalMissionLaw {
         val open = candidates.filter { it.signal !in input.excludedSignals }
         val pool = open.ifEmpty { candidates }
 
-        val weights = pool.map { template ->
+        val profile = input.profile
+        val capacityOf = { template: MissionTemplate -> profile?.let { windowCapacity(template, it, share) } }
+        val tenable = if (profile == null) pool else pool.filter { reachable(it, capacityOf(it)) }
+
+        val weights = tenable.map { template ->
             if (template.prism) {
                 if (input.multilingual) 3.0 else 0.0
             } else {
                 1.0 + min(6, floorLog2(1 + finite(input.usage[template.signal])))
             }
         }
-        val picked = pool.getOrNull(weightedIndex(GameRandom(GameSeedParts(input.userId, input.dayKey, "personal-mission")), weights)) ?: return null
+        val drawn = tenable.getOrNull(weightedIndex(GameRandom(GameSeedParts(input.userId, input.dayKey, "personal-mission")), weights))
+        val picked = drawn ?: easiest(pool) ?: return null
 
-        val startHour = startHours[
-            weightedIndex(GameRandom(GameSeedParts(input.userId, input.dayKey, "personal-window")), hourWeights(input.activeHours, startHours)),
-        ]
-        val mission = GameMissionLaws.drawnMissionOf(picked, tier, input.level, input.flameDays, input.profile).copy(glory = 0)
-        return PersonalMissionDraw(mission, startHour * 60, startHour * 60 + WINDOW_MINUTES)
+        val targetCap = when {
+            profile == null -> null
+            drawn == null -> picked.minTarget
+            else -> windowCap(picked, capacityOf(picked))
+        }
+        val mission = GameMissionLaws.drawnMissionOf(picked, tier, input.level, input.flameDays, profile, targetCap).copy(glory = 0)
+        return PersonalMissionDraw(mission, startMinute, startMinute + WINDOW_MINUTES)
     }
 
     /** Début inclus, fin exclue : passé la fin, la mission n'est plus réalisable. */

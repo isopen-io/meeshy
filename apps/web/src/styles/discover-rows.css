@@ -1,0 +1,62 @@
+/*
+ * LES LIGNES DE LA VUE AMIS ENTRENT EN MONTÉE (#21983) — miroir de `DiscoverTab`, `RequestsTab`
+ * et `BlockedTab` (iOS), qui font paraître résultats, demandes et bloqués sur un ressort décalé.
+ * L'animation ne joue qu'à l'insertion d'une ligne, jamais à un nouveau rendu ; seules les six
+ * premières lignes sont décalées, et une ligne insérée plus loin (page suivante) monte tout de suite.
+ * Le pied de pagination ne monte pas. Seuls `transform` et `opacity` s'animent ; sous mouvement
+ * réduit, un fondu seul.
+ */
+[data-discover-rise] > li:not([data-pagination-footer]) {
+  animation: discover-row-rise var(--motion-rise-duration) var(--motion-rise) both;
+  animation-delay: calc(var(--discover-row-rank, 0) * var(--motion-rise-step));
+}
+
+[data-discover-rise] > li:nth-child(1) {
+  --discover-row-rank: 0;
+}
+
+[data-discover-rise] > li:nth-child(2) {
+  --discover-row-rank: 1;
+}
+
+[data-discover-rise] > li:nth-child(3) {
+  --discover-row-rank: 2;
+}
+
+[data-discover-rise] > li:nth-child(4) {
+  --discover-row-rank: 3;
+}
+
+[data-discover-rise] > li:nth-child(5) {
+  --discover-row-rank: 4;
+}
+
+[data-discover-rise] > li:nth-child(6) {
+  --discover-row-rank: 5;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-discover-rise] > li:not([data-pagination-footer]) {
+    animation-name: discover-row-fade;
+  }
+}
+
+@keyframes discover-row-rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes discover-row-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}

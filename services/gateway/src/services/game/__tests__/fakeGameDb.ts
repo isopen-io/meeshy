@@ -4,14 +4,19 @@
  * MONGODB FAIT — un champ absent se relit null mais ne matche PAS `{ f: null }`
  * (seul `isSet: false` l'atteint), seuls les `@default` du schéma sont posés à la
  * création, un index unique rejette avec
- * `P2002`, une transaction s'annule en bloc, `NOT`/absence ne s'inventent pas.
+ * `P2002`, une transaction s'annule en bloc, et **une négation n'apparie pas une
+ * ligne dont la clé est ABSENTE** (la loi partagée `matchesNegation`).
  *
  * Un faux qui traiterait l'absence comme un zéro ferait passer pour correct le
- * code qui incrémente une colonne (leçon #6428).
+ * code qui incrémente une colonne (leçon #6428). Cette ligne-ci disait
+ * « `NOT`/absence ne s'inventent pas » alors que le `NOT` du faux était une
+ * négation logique, donc l'inverse du connecteur sur une clé absente : la
+ * réparation est #23627, et la phrase se lit maintenant sur le code qui la tient.
  */
 
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { evaluateExpression, findAndModifyLikeMongo, type FindAndModifyCommand } from '../../engagement/__tests__/mongoLikeCounters';
+import { matchesNegation } from '../../../__tests__/helpers/mongo-where';
 
 type Row = Record<string, unknown> & { id: string };
 type Where = Record<string, unknown>;
@@ -50,11 +55,29 @@ const matchField = (actual: unknown, expected: unknown): boolean => {
   });
 };
 
+/**
+ * **Toute négation exige la clé PRÉSENTE**, et le faux le reproduit depuis #23627
+ * — par la loi PARTAGÉE `matchesNegation` (`__tests__/helpers/mongo-where.ts`)
+ * depuis #23682, pour qu'il n'y ait plus de copie à faire dériver.
+ *
+ * `!matches(...)` était une négation LOGIQUE : sur une ligne SANS la clé,
+ * `{ claimedSteps: { has: 3 } }` est faux, donc la négation rendait VRAI et la
+ * ligne appariait — l'INVERSE de ce que fait le connecteur, qui reproduit la
+ * logique trivaluée de SQL où l'absence est l'inconnu (mesuré contre `mongo:8`
+ * avec le vrai client Prisma, #8309 ; loi partagée dans
+ * `__tests__/helpers/mongo-where.ts` § `matchesNegation`).
+ *
+ * L'en-tête de ce fichier annonçait pourtant « `NOT`/absence ne s'inventent
+ * pas » : c'est la forme d'affirmation que ce dépôt vérifie au lieu de la lire
+ * (§ « un témoin qui ne peut pas tomber »). Le faux rendait VERT le seul chemin
+ * du jeu que cette sémantique décide — la réclamation d'une étape de saison, qui
+ * perdait sa récompense pour toujours sur une saison écrite avant la colonne.
+ */
 const matches = (row: Row, where: Where): boolean =>
   Object.entries(where).every(([key, expected]) => {
     if (key === 'OR') return (expected as Where[]).some((clause) => matches(row, clause));
     if (key === 'AND') return (expected as Where[]).every((clause) => matches(row, clause));
-    if (key === 'NOT') return !matches(row, expected as Where);
+    if (key === 'NOT') return matchesNegation(row, expected, matches);
     return matchField(row[key], expected);
   });
 
@@ -261,14 +284,22 @@ export type FakeGameDb = {
   readonly participant: Model;
   readonly message: Model;
   readonly conversationEngagement: Model;
+  readonly engagementConversationCredit: Model;
+  readonly engagementSignatureCredit: Model;
   readonly engagementPostPoints: Model;
   readonly gameProfile: Model;
   readonly leaguePseudonym: Model;
   readonly leagueGroupWeek: Model;
   readonly leagueMembership: Model;
   readonly gameWeekPoints: Model;
+  /** Le seau quotidien des étincelles (#20619) : un document par jour UTC, aucun compte. */
+  readonly gameSparksDay: Model;
   readonly gameDuo: Model;
   readonly gameDuoSlot: Model;
+  /** Le défi de groupe de la semaine (#21062) : un par conversation et par semaine. */
+  readonly gameGroupChallenge: Model;
+  /** La part de chaque membre au défi de la semaine (#21145) : un nombre, sans heure. */
+  readonly gameGroupChallengePart: Model;
   readonly gameSeason: Model;
   readonly gameTrophy: Model;
   readonly atlasStamp: Model;
@@ -302,6 +333,8 @@ export function fakeGameDb(): FakeGameDb {
   const participant = new Model();
   const message = new Model();
   const conversationEngagement = flattenCompound(new Model({ uniques: [['userId', 'conversationId']] }));
+  const engagementConversationCredit = flattenCompound(new Model({ uniques: [['userId', 'axisKey', 'conversationId']] }));
+  const engagementSignatureCredit = flattenCompound(new Model({ uniques: [['userId', 'axisKey', 'signature']] }));
   const engagementPostPoints = flattenCompound(new Model({ uniques: [['userId', 'postId']] }));
   const gameProfile = flattenCompound(new Model({ uniques: [['userId']] }));
   const leaguePseudonym = flattenCompound(new Model({ uniques: [['userId'], ['pseudonymKey']] }));
@@ -310,6 +343,7 @@ export function fakeGameDb(): FakeGameDb {
     new Model({ uniques: [['userId', 'weekKey']], optional: ['finalRank', 'finalPoints', 'zone', 'cup', 'settledAt'] }),
   );
   const gameWeekPoints = flattenCompound(new Model({ uniques: [['userId', 'weekKey', 'dayKey']], defaults: () => ({ points: 0 }) }));
+  const gameSparksDay = flattenCompound(new Model({ uniques: [['day']], defaults: () => ({ sparks: 0, earners: 0 }) }));
   const gameDuo = flattenCompound(
     new Model({
       defaults: () => ({ inviterProgress: 0, inviteeProgress: 0 }),
@@ -317,6 +351,8 @@ export function fakeGameDb(): FakeGameDb {
     }),
   );
   const gameDuoSlot = flattenCompound(new Model({ uniques: [['userId', 'weekKey']] }));
+  const gameGroupChallenge = flattenCompound(new Model({ uniques: [['conversationId', 'weekKey']] }));
+  const gameGroupChallengePart = flattenCompound(new Model({ uniques: [['challengeId', 'userId']] }));
   const gameSeason = flattenCompound(
     new Model({ uniques: [['userId', 'number']], defaults: () => ({ stars: 0, claimedSteps: [] }), optional: ['sealOwnedAt', 'settledAt'] }),
   );
@@ -353,14 +389,19 @@ export function fakeGameDb(): FakeGameDb {
     participant,
     message,
     conversationEngagement,
+    engagementConversationCredit,
+    engagementSignatureCredit,
     engagementPostPoints,
     gameProfile,
     leaguePseudonym,
     leagueGroupWeek,
     leagueMembership,
     gameWeekPoints,
+    gameSparksDay,
     gameDuo,
     gameDuoSlot,
+    gameGroupChallenge,
+    gameGroupChallengePart,
     gameSeason,
     gameTrophy,
     atlasStamp,
@@ -428,6 +469,19 @@ export const USER = '68a000000000000000000001';
 export const OTHER = '68a000000000000000000002';
 
 /** Un compte tel qu'un test le pose — jamais plus que ce qu'il dit. */
+/**
+ * Le Rêve du jour d'un compte, entier et en attente d'un geste que le témoin ne fait pas (#17370 : sous le niveau
+ * 5, le premier Rêve d'un acte se tire au premier geste et paie sur son axe). Pour un témoin qui mesure un crédit
+ * de geste à l'exclusion de toute récompense d'acte.
+ */
+export const dreamAwaitingAnotherGesture = (db: FakeGameDb, userId: string = USER, dayKey: string = new Date().toISOString().slice(0, 10)): void => {
+  db.dailyMission.rows.push({
+    id: `dream-elsewhere-${userId}`, userId, dayKey, slot: 0, templateKey: 'send-voice', difficulty: 'easy',
+    signal: 'axis:content.audio_message', prism: false, target: 2, progress: 0, reward: 40, glory: 0, seen: [],
+    completedAt: null, paidPoints: null, rerolledAt: null,
+  });
+};
+
 export const seedUser = (db: FakeGameDb, fields: Record<string, unknown> = {}, id = USER): Row => {
   const row: Row = { id, timezone: 'UTC', createdAt: new Date('2026-01-01T00:00:00Z'), blockedUserIds: [], guideSeen: [], ...fields };
   db.user.rows.push(row);

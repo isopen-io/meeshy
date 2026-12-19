@@ -19,14 +19,18 @@ jest.mock('../../../utils/logger-enhanced', () => ({
   },
 }));
 
-jest.mock('../../../utils/socket-rate-limiter.js', () => ({
-  getSocketRateLimiter: () => ({ checkLimit: async () => true }),
-  SOCKET_RATE_LIMITS: { LOCATION_LIVE_START: {}, LOCATION_LIVE_UPDATE: {}, LOCATION_LIVE_STOP: {} },
-}));
+jest.mock('../../../utils/socket-rate-limiter.js', () => {
+  const { limiterModuleDouble } = require('../../../__tests__/helpers/socket-rate-limiter-double');
+  return limiterModuleDouble({
+    actual: jest.requireActual('../../../utils/socket-rate-limiter.js'),
+    probes: { allowed: async () => true },
+  });
+});
 
 import { LocationHandler } from '../LocationHandler';
 import type { Socket } from 'socket.io';
 import { noBlocksUserSurface } from '../../__tests__/helpers/no-blocks';
+import { withLocalSockets, ALIVE_SOCKET_FIELDS } from './location-local-sockets';
 
 const SOCKET_ID = 'socket-sharer';
 const USER_ID = '507f1f77bcf86cd799439001';
@@ -39,7 +43,7 @@ function build(options: { anonymous?: boolean; member?: boolean; closed?: boolea
   });
   const engagement = { recordActivity: jest.fn<any>().mockResolvedValue(undefined) };
   const handler = new LocationHandler({
-    io: { to: jest.fn<any>().mockReturnValue({ emit: jest.fn() }) } as any,
+    io: withLocalSockets({ to: jest.fn<any>().mockReturnValue({ emit: jest.fn() }) } as any),
     prisma: {
       participant: { findFirst: jest.fn<any>().mockResolvedValue(options.member === false ? null : { id: 'p-1' }) },
       conversation: {
@@ -50,13 +54,13 @@ function build(options: { anonymous?: boolean; member?: boolean; closed?: boolea
       user: noBlocksUserSurface(),
     } as any,
     connectedUsers: new Map(),
-    userSockets: new Map(),
     socketToUser: new Map([[SOCKET_ID, USER_ID]]),
     normalizeConversationId: async (id: string) => id,
     engagement,
   });
   const socket = {
     id: SOCKET_ID,
+    ...ALIVE_SOCKET_FIELDS,
     emit: jest.fn(),
     to: jest.fn<any>().mockReturnValue({ emit: jest.fn() }),
   } as unknown as Socket;

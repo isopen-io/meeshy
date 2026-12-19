@@ -23,7 +23,7 @@ extension ComposerCaptureSession {
         openFamily = nil
         activeEditTools = ComposerEditTools.initial(.photo)
         editChromeShown = true
-        editAspect = ComposerEditScene.clampedAspect(ComposerTakeAspect.aspect(canvas: canvasAspect, take: CGSize(width: debout.width, height: debout.height)))
+        editAspect = imageFormat?.aspect ?? ComposerEditScene.clampedAspect(ComposerTakeAspect.photo(canvas: canvasAspect, take: CGSize(width: debout.width, height: debout.height)))
         openingAspect = editAspect
         phase = .editing(.photo)
         camera.pauseRunning()
@@ -54,7 +54,7 @@ extension ComposerCaptureSession {
         editChromeShown = true
         takeSound = ComposerTakeSound()
         editPaused = false
-        editAspect = ComposerEditScene.clampedAspect(ComposerTakeAspect.aspect(canvas: canvasAspect, take: lecteur.uprightSize))
+        editAspect = imageFormat?.aspect ?? ComposerEditScene.clampedAspect(ComposerTakeAspect.aspect(canvas: canvasAspect, take: lecteur.uprightSize))
         openingAspect = editAspect
         phase = .editing(.video(url))
         camera.pauseRunning()
@@ -189,9 +189,9 @@ extension ComposerCaptureSession {
         return { @MainActor in
             if intacte != nil { return (photo, intacte) }
             let calque = textes.overlay(canvas: ComposerLookPainter.canvas(for: CGSize(width: photo.width, height: photo.height), aspect: proportions))
-            guard let rendu = await ComposerLookPainter.renderPhoto(photo, look: regard, framing: cadrage, aspect: proportions,
-                                                                    person: auteur, date: date, scenes: cache, overlay: calque) else { return nil }
-            return (rendu, await ComposerPhotoEncoding.encode(rendu, like: prise))
+            guard let rendu = await ComposerPhotoRender.painted(photo, take: prise, look: regard, framing: cadrage, aspect: proportions,
+                                                                person: auteur, date: date, scenes: cache, overlay: calque) else { return nil }
+            return (rendu.image, rendu.data)
         }
     }
 
@@ -243,7 +243,6 @@ extension ComposerCaptureSession {
         framing = .identity
         editAspect = nil
         openingAspect = nil
-        cropEntry = nil
         activeEditTools = []
         editChromeShown = false
         takeSound = ComposerTakeSound()
@@ -361,11 +360,9 @@ extension ComposerCaptureSession {
         let enregistree = verdict == true
         if !enregistree, isStillEditing(source) { takeSave = CaptureSaveLaw.applySaveFailed(takeSave, version: version) }
         guard enregistree else {
-            HapticFeedback.error()
             if verdict == nil { FeedbackToastManager.shared.showError(ComposerCaptureCopy.saveToPhotosFailed) }
             return
         }
-        HapticFeedback.success()
         guard isStillEditing(source), !toast else {
             return FeedbackToastManager.shared.showSuccess(ComposerCaptureCopy.savedToPhotos)
         }
@@ -391,7 +388,7 @@ extension ComposerCaptureSession {
 
     /// Les outils que la prise offre, après Filtres et Cadres.
     var editTools: [ComposerEditTool] {
-        editTake.map(ComposerEditTools.offered) ?? []
+        editTake.map { ComposerEditTools.offered($0, formatLocked: imageFormat != nil) } ?? []
     }
 
     /// Les outils dont la surface est à l'écran — ce que le rail allume.
@@ -421,7 +418,6 @@ extension ComposerCaptureSession {
     func revealEditChrome() {
         guard phase.isEditing, !isRenderingLook, !editChromeShown else { return }
         editChromeShown = true
-        HapticFeedback.light()
     }
 
     /// Le glissé vers le bas rend tout l'écran à la prise ; la bande ouverte se
@@ -430,7 +426,6 @@ extension ComposerCaptureSession {
         guard phase.isEditing, !isRenderingLook, editChromeShown else { return }
         editChromeShown = false
         openFamily = nil
-        HapticFeedback.light()
     }
 
     /// **Toucher un outil ne touche que lui** (#9754) : montré, il se retire ;
@@ -439,13 +434,9 @@ extension ComposerCaptureSession {
     /// « Terminé » plus rien ne bouge.
     func toggleEditTool(_ tool: ComposerEditTool) {
         guard phase.isEditing, !isRenderingLook, editTools.contains(tool) else { return }
-        let avant = activeEditTools
         activeEditTools = ComposerEditTools.toggled(activeEditTools, tapping: tool, familyOpen: openFamily != nil)
-        cropEntry = ComposerCropEntry.after(cropEntry, before: avant, after: activeEditTools,
-                                            current: ComposerCropEntry(aspect: editAspect, framing: framing))
         if activeEditTools.contains(tool) { openFamily = nil }
         if tool == .text { activeEditTools.contains(.text) ? retouchTexts.begin() : retouchTexts.endTyping() }
-        HapticFeedback.light()
     }
 
     // MARK: - Le son (#9754)
@@ -462,7 +453,6 @@ extension ComposerCaptureSession {
         guard phase.isEditing, !isRenderingLook, takeHasAudio else { return }
         takeSound.muted.toggle()
         loopPlayer?.setVolume(takeSound.effectiveGain)
-        HapticFeedback.light()
     }
 
     // MARK: - Le recadrage (#9567)
@@ -472,7 +462,7 @@ extension ComposerCaptureSession {
     /// rien ne bouge.
     func setEditAspect(_ aspect: CGFloat) {
         guard phase.isEditing, !isRenderingLook else { return }
-        editAspect = ComposerEditScene.clampedAspect(aspect)
+        editAspect = imageFormat?.aspect ?? ComposerEditScene.clampedAspect(aspect)
     }
 
     // MARK: - La découpe (#9353)
@@ -528,7 +518,6 @@ extension ComposerCaptureSession {
         } else {
             lecteur.play()
         }
-        HapticFeedback.light()
     }
 
     /// **La tête suit le doigt** : l'aperçu montre l'image exacte de son

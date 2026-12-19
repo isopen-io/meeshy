@@ -8,6 +8,7 @@ import type { ConversationReadingMode } from '@meeshy/shared/types/reading-modes
 
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { SCROLL_TO_BOTTOM_FRAMES } from './pin-to-bottom';
+import { setThreadSearchOpen } from './thread-search-open';
 import { useThreadChromeSignals, type ThreadChromeSignals } from './use-thread-chrome-signals';
 import type { Message } from '@/lib/api/types';
 import type { PlacedMessage } from '@/lib/grouping';
@@ -74,6 +75,7 @@ function mount(params: {
   readonly noteProgrammaticScroll?: () => void;
   readonly mode?: ConversationReadingMode;
   readonly detached?: { readonly onReturnToPresent: () => void };
+  readonly conversationId?: string;
 }): { scroller: HTMLElement; setGeometry: (g: { scrollTop: number; clientHeight: number }) => void; signals: () => ThreadChromeSignals } {
   container = document.createElement('div');
   document.body.appendChild(container);
@@ -98,6 +100,7 @@ function mount(params: {
       readerLanguages: ['fr'],
       noteProgrammaticScroll: params.noteProgrammaticScroll ?? (() => {}),
       ...(params.detached === undefined ? {} : { detached: true, onReturnToPresent: params.detached.onReturnToPresent }),
+      ...(params.conversationId === undefined ? {} : { conversationId: params.conversationId }),
     });
     captured = signals;
     return (
@@ -368,5 +371,38 @@ describe('useThreadChromeSignals — composition (#5774, travail 3/3)', () => {
       totalSize: 88,
     });
     expect(signals().scrollButtonSenderName).toBeNull();
+  });
+});
+
+describe('useThreadChromeSignals — la recherche ouverte garde l’en-tête pendant le défilement', () => {
+  const swipe = (scroller: HTMLElement) =>
+    act(() => {
+      scroller.dispatchEvent(new Event('touchstart'));
+      scroller.dispatchEvent(new Event('scroll'));
+    });
+  const placed: readonly PlacedMessage[] = [{ message: messageOf('m1', 'other'), head: true, tail: true, opensDay: null }];
+  const base = { placed, messages: [messageOf('m1', 'other')], viewerId: 'me', group: false, items: [{ index: 0, start: 0, end: 80 }], totalSize: 4000, mode: 'focal' as const, conversationId: 'c-recherche' };
+
+  test('recherche fermée : le geste masque l’en-tête (témoin de contrôle)', () => {
+    setThreadSearchOpen('c-recherche', false);
+    const { scroller, signals } = mount(base);
+    swipe(scroller);
+    expect(signals().host.current?.dataset.chromeHeader).toBe('entire');
+  });
+
+  test('recherche ouverte : l’en-tête, sa loupe et son panneau restent montés et visibles', () => {
+    setThreadSearchOpen('c-recherche', true);
+    const { scroller, signals } = mount(base);
+    swipe(scroller);
+    expect(signals().host.current?.dataset.chromeHeader).toBeUndefined();
+    setThreadSearchOpen('c-recherche', false);
+  });
+
+  test('la recherche d’une AUTRE conversation ne touche pas ce fil', () => {
+    setThreadSearchOpen('c-autre', true);
+    const { scroller, signals } = mount(base);
+    swipe(scroller);
+    expect(signals().host.current?.dataset.chromeHeader).toBe('entire');
+    setThreadSearchOpen('c-autre', false);
   });
 });

@@ -83,13 +83,22 @@ struct FocalRowInput: Equatable {
     let isFirstInGroup: Bool
     /// La rangée ferme-t-elle un groupe ? En Script/Focal, c'est elle qui
     /// porte le drapeau-toggle de langue (`FocalRow.flagAndReactionsRow`) —
-    /// pas chaque message du groupe (#3919, directive porteur 2026-08-26,
-    /// miroir de `isLastReceivedMessage`/mode Bulles où c'est déjà le DERNIER
+    /// pas chaque message du groupe (#3919, miroir de `isLastReceivedMessage`/mode Bulles où c'est déjà le DERNIER
     /// message qui porte l'identité).
     let isLastInGroup: Bool
+    /// La rangée porte-t-elle les drapeaux de SON groupe ? Le DERNIER membre traduisible (#24663), pas le
+    /// dernier tout court : un groupe qui finit par un sticker ou un emoji garde ses drapeaux. Le fil, qui
+    /// connaît les voisins, le pose depuis `MessageGroupFlagCarrier` ; l'aperçu, depuis sa fin de groupe.
+    var carriesGroupLanguageFlags = true
     let senderId: String
     let senderDisplayName: String
     let senderUsername: String?
+    /// Le COMPTE de l'auteur (`MeeshyMessage.senderUserId`) : `senderId` est sa
+    /// ligne de participation, et la fiche d'un membre se demande par son compte.
+    /// Sans lui, la fiche partait sur le pseudo, ou sur le NOM affiché quand le
+    /// pseudo manque — le serveur rendait 404 et un nouveau membre se lisait
+    /// « Personne ici » (#24665).
+    var senderUserId: String? = nil
     let senderAvatarURL: String?
     let senderThumbHash: String?
     let senderColorHex: String
@@ -117,7 +126,7 @@ struct FocalRowInput: Equatable {
     /// c'est `participantId` qui permet d'ouvrir sa fiche.
     var profileSheetUser: ProfileSheetUser {
         ProfileSheetUser(
-            userId: nil,
+            userId: senderIsAnonymous ? nil : (senderUserId ?? senderId),
             username: senderUsername ?? senderDisplayName,
             displayName: senderDisplayName,
             avatarURL: senderAvatarURL,
@@ -125,6 +134,21 @@ struct FocalRowInput: Equatable {
             participantId: senderId,
             isAnonymous: senderIsAnonymous
         )
+    }
+
+    /// La personne dont l'avatar d'auteur porte la pastille de cercle (#24679) : un
+    /// membre d'une conversation à PLUSIEURS, jamais moi, jamais un visiteur sans
+    /// compte. Dans une directe, le cercle du pair se lit déjà dans la liste.
+    var senderCircleUserId: String? {
+        guard !isDirect, !content.isMe else { return nil }
+        return profileSheetUser.userId
+    }
+
+    /// Le diamètre de l'avatar d'auteur : dans une conversation à plusieurs, il
+    /// grandit jusqu'au seuil où la loi des badges PEINT la pastille de cercle,
+    /// dans la réserve fixe de l'en-tête — la rangée ne change pas de hauteur.
+    func authorAvatarDiameter(_ base: CGFloat) -> CGFloat {
+        isDirect ? base : max(base, CGFloat(AvatarAdornments.Law.circleMinAvatar))
     }
 
     // MARK: - Contexte visuel (primitifs uniquement — règle « leaf views »)
@@ -152,6 +176,12 @@ struct FocalRowInput: Equatable {
     let translatedAudios: [MessageTranslatedAudio]
     /// CORRIGÉ vs le texte littéral du contrat — voir doc de tête.
     let allAudioItems: [ConversationViewModel.AudioItem]
+    /// #10690 — le message de CETTE rangée quand il porte un vocal : le bloc
+    /// audio s'en sert quand la projection `allAudioItems` du ViewModel ne le
+    /// connaît pas encore, ou plus (bascule d'identifiant local → serveur à
+    /// l'accusé). Sans lui, la rangée d'un vocal qu'on vient d'envoyer restait
+    /// VIDE jusqu'à la réouverture de la conversation. `nil` sans vocal.
+    var audioHostMessage: Message? = nil
     let conversationName: String
 
     // MARK: - Effets (F-083ter, F15)
@@ -165,15 +195,14 @@ struct FocalRowInput: Equatable {
     /// Le DERNIER message reçu de la conversation : la rangée Script/Focal y
     /// monte le bouton (+) d'ajout rapide de réaction, comme la bulle
     /// (`BubbleReactionsOverlay.isMounted`). Signal de position, fourni par
-    /// l'hôte (`lastReceivedMessageId` du VM) — 2026-08-21, l'écart « jamais
+    /// l'hôte (`lastReceivedMessageId` du VM) —, l'écart « jamais
     /// côté Focal » est comblé.
     let isLastReceivedMessage: Bool
-    /// Focal (2026-08-21) : le message EN FOCUS — celui de la carte teintée.
+    /// Focal: le message EN FOCUS — celui de la carte teintée.
     /// Il porte ses détails même en continuation de groupe (avatar, présence,
     /// mood, date ET heure d'envoi). Son texte garde le MÊME plafond que les
     /// autres rangées (`LongMessageExcerpt`) : aucune hauteur
-    /// ne dépend du focus (décision 2026-08-22 bis, retrait du plafond
-    /// `FocalMetrics.Focus.maxCharacters` le 2026-08-25 — L1-01). Posé par
+    /// ne dépend du focus. Posé par
     /// l'hôte au tick d'élection (une superposition, jamais une hauteur).
     let isFocused: Bool
     /// Le message long DÉPLIÉ dans le fil (#8147) — un seul à la fois, tenu
@@ -293,9 +322,13 @@ struct FocalRowInput: Equatable {
             && lhs.content == rhs.content
             && lhs.density == rhs.density
             && lhs.isFirstInGroup == rhs.isFirstInGroup
+            && lhs.carriesGroupLanguageFlags == rhs.carriesGroupLanguageFlags
+            && lhs.audioHostMessage?.id == rhs.audioHostMessage?.id
+            && lhs.audioHostMessage?.attachments.map(\.id) == rhs.audioHostMessage?.attachments.map(\.id)
             && lhs.senderId == rhs.senderId
             && lhs.senderDisplayName == rhs.senderDisplayName
             && lhs.senderUsername == rhs.senderUsername
+            && lhs.senderUserId == rhs.senderUserId
             && lhs.senderAvatarURL == rhs.senderAvatarURL
             && lhs.senderThumbHash == rhs.senderThumbHash
             && lhs.senderColorHex == rhs.senderColorHex
@@ -371,7 +404,7 @@ extension FocalRowInput {
     /// La rangée est une tête ET une fin de groupe — l'identité (pastille, nom)
     /// et la méta (drapeaux) sont DANS son cadre — et jamais l'élue Focal, dont
     /// le chrome (carte, pastille soulevée) déborde : c'est ce débordement que
-    /// la capture de la cellule tranchait (directive 2026-08-23). Elle est
+    /// la capture de la cellule tranchait. Elle est
     /// immobile : ni envoi en cours, ni bouton d'ajout de réaction, ni effet
     /// d'APPARITION rejoué sous le doigt — les effets PERSISTANTS, eux, restent,
     /// comme la bulle les garde en Bulles.
@@ -404,7 +437,7 @@ extension FocalRowInput {
             currentUserId: context.currentUserId,
             recipientCount: context.recipientCount
         )
-        return FocalRowInput(
+        var row = FocalRowInput(
             localId: message.id,
             serverId: message.id,
             content: content,
@@ -443,6 +476,12 @@ extension FocalRowInput {
             sentAt: message.createdAt,
             availableWidth: context.availableWidth
         )
+        // L'aperçu n'a pas la file audio du fil : son vocal est hébergé par le
+        // message lui-même, sans quoi le bloc audio ne rend rien (#18824).
+        row.audioHostMessage = message
+        row.senderUserId = message.senderUserId
+        row.carriesGroupLanguageFlags = context.isLastInGroup
+        return row
     }
 
     /// Les effets du message, moins ceux d'APPARITION : un aperçu ne rejoue pas
@@ -478,7 +517,7 @@ struct FocalRowActions {
     /// en plein écran, audio en lecture ; repli = saut à l'original.
     var onQuotedMediaTap: ((ReplyReference) -> Void)?
     var onMediaTap: ((MessageAttachment) -> Void)?
-    /// Lot 3.2 (2026-08-18) — cartes lieu/fichier réelles en rangée plate :
+    /// Lot 3.2 — cartes lieu/fichier réelles en rangée plate:
     /// tap sur la carte lieu → plein écran (présenté par ConversationView,
     /// comme les autres plein écrans du fil) ; partage d'un fichier téléchargé.
     var onTapLocation: ((SharedPlace) -> Void)?
@@ -516,8 +555,18 @@ struct FocalRowActions {
     /// affordance supplémentaire vers le menu existant, jamais une seconde
     /// liste d'actions.
     var onMore: ((String) -> Void)?
+    /// La baguette en face de l'auteur (#24725) : Imager, Répondre, Transférer,
+    /// tels que le menu du message les offre (`FocalAuthorWand.entries`). Vide
+    /// hors tête de groupe et hors fil : la baguette ne se monte pas.
+    var wandActions: [MessageEditMenuAction] = []
     var onViewStory: ((String) -> Void)?
     var onCallBack: ((String) -> Void)?
+
+    /// Ouvrir les stories de CET auteur, depuis son avatar (#24679) ; `nil` sans stories servies.
+    func viewStory(of senderId: String) -> (() -> Void)? {
+        guard let onViewStory else { return nil }
+        return { onViewStory(senderId) }
+    }
     var onLongPressCallDetail: ((String) -> Void)?
     /// File de lecture continue : `ConversationViewModel.audioQueueTail(after:)`
     /// verbatim — la même que le chemin bulle, jamais redéfinie. Sans elle,

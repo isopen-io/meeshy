@@ -36,13 +36,13 @@ extension CallManager {
             return
         }
 
-        // CALL-FIX 2026-06-06 — stop the incoming ringtone the INSTANT the user
+        // CALL-FIX — stop the incoming ringtone the INSTANT the user
         // accepts, not at .connected (which is seconds later after ICE). Otherwise
         // the ringtone keeps playing through the connecting phase.
         ringbackPlayer.stop()
         ringbackPlayer.stopRingtone()
 
-        analytics.negotiationStartDate = Date()
+        analytics.negotiationStartUptime = liveClock.monotonicNow
         callState = .connecting
         // Audio session is configured at peer-connection setup (handleIncoming…),
         // not here — CallKit drives activation via provider:didActivate:.
@@ -108,7 +108,7 @@ extension CallManager {
     }
 
     /// Async SDP+media setup kicked off by `CXAnswerCallAction`. As of the
-    /// [Fix 2026-07-02]/[Fix 2026-07-03] hold-and-settle model, the action is
+    /// []/[] hold-and-settle model, the action is
     /// NOT fulfilled synchronously here: `provider(_:perform: CXAnswerCallAction)`
     /// holds it via `holdPendingAnswerAction` (so CallKit's callee elapsed-timer
     /// doesn't start before the connection exists) and this method settles it
@@ -140,7 +140,7 @@ extension CallManager {
             return
         }
 
-        analytics.negotiationStartDate = Date()
+        analytics.negotiationStartUptime = liveClock.monotonicNow
         callState = .connecting
 
         if let remoteOffer = pendingRemoteOffer {
@@ -182,9 +182,8 @@ extension CallManager {
     func answerBufferedOffer(
         _ remoteOffer: SessionDescription, callId: String, userId: String, path: OfferAnswerPath
     ) async -> Bool {
-        // Phase 2 fix — Bug 2: wait for local media transceivers before createAnswer
-        // (emitCallJoin is decoupled from startLocalMedia); CallKit allows 10s+ for
-        // CXAnswerCallAction, so awaiting camera/mic warmup is safe there too.
+        // Bug 2 : attendre les transceivers locaux avant createAnswer (emitCallJoin est découplé de
+        // startLocalMedia) ; CallKit laisse 10 s+ à CXAnswerCallAction pour le préchauffage.
         await self.localMediaTask?.value
         await CallAnswerWithoutVideo(call: self).withholdLocalVideoIfDeclined(callId: callId)
         guard let answer = await self.webRTCService.createAnswer(from: remoteOffer) else {
@@ -205,6 +204,7 @@ extension CallManager {
             return false
         }
         await self.emitCallAnswer(callId: callId, toUserId: userId, sdp: answer)
+        CallAnswerWithoutVideo(call: self).announceCameraOffIfNeeded(callId: callId, offer: remoteOffer)
         return true
     }
 }

@@ -10,8 +10,9 @@ import { sessionStore } from '@/lib/api/session';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
 import { useOnline } from '@/lib/net/online';
+import { success, warning } from '@/lib/view/haptics';
 
-import { ActionButton, ActionLink, LinkAlert, LinkPage, LinkText, ReachFailurePage, SignedOutPage } from './link-page-parts';
+import { ActionButton, ActionLink, LinkAlert, LinkPage, LinkText, ReachFailurePage, SETTINGS_EXIT, SettingsLinkFrame, SignedOutPage } from './link-page-parts';
 
 /**
  * **`/settings/data-export` — EXPORTER SES DONNÉES** (#6725). À la
@@ -59,25 +60,30 @@ type ExportState =
   | { readonly phase: 'ready'; readonly file: ExportFile; readonly undelivered: boolean }
   | { readonly phase: 'failed'; readonly failure: ReachFailure };
 
-export function DataExportPage({
-  signedIn,
-  online,
-  language,
-  deps,
-}: {
+type DataExportPageProps = {
   readonly signedIn: boolean;
   readonly online: boolean;
   readonly language: InterfaceLanguage;
   readonly deps: DataExportPageDeps;
-}) {
-  const [state, setState] = useState<ExportState>({ phase: 'idle' });
+};
 
-  if (!signedIn) return <SignedOutPage language={language} />;
+export function DataExportPage(props: DataExportPageProps) {
+  if (!props.signedIn) return <SignedOutPage language={props.language} />;
+  return (
+    <SettingsLinkFrame language={props.language} title={translate(props.language, 'settings.export_data')}>
+      <DataExportStates {...props} />
+    </SettingsLinkFrame>
+  );
+}
+
+function DataExportStates({ online, language, deps }: DataExportPageProps) {
+  const [state, setState] = useState<ExportState>({ phase: 'idle' });
 
   async function runExport() {
     setState({ phase: 'exporting' });
     const result = await deps.request();
     if (!result.ok) {
+      warning();
       setState({ phase: 'failed', failure: reachFailureOf(result) });
       return;
     }
@@ -86,11 +92,12 @@ export function DataExportPage({
 
   async function deliver(file: ExportFile) {
     const outcome = await deps.download(file.fileName, file.jsonText);
+    if (outcome === 'delivered') success();
     setState(outcome === 'delivered' ? { phase: 'done' } : { phase: 'ready', file, undelivered: outcome === 'unavailable' });
   }
 
   if (state.phase === 'failed') {
-    return <ReachFailurePage language={language} failure={state.failure} onRetry={() => setState({ phase: 'idle' })} />;
+    return <ReachFailurePage language={language} failure={state.failure} onRetry={() => setState({ phase: 'idle' })} exit={SETTINGS_EXIT} />;
   }
 
   const exporting = state.phase === 'exporting';
@@ -101,12 +108,7 @@ export function DataExportPage({
         glyph="archive"
         tone="brand"
         title={translate(language, 'dataExport.ready.title')}
-        body={
-          <>
-            <LinkText>{translate(language, 'dataExport.ready.body')}</LinkText>
-            {state.undelivered ? <LinkAlert>{translate(language, 'dataExport.undelivered.body')}</LinkAlert> : null}
-          </>
-        }
+        body={state.undelivered ? <LinkAlert>{translate(language, 'dataExport.undelivered.body')}</LinkAlert> : undefined}
       >
         <ActionButton onClick={() => void deliver(state.file)}>{translate(language, 'dataExport.action.deliver')}</ActionButton>
         <ActionLink to="settings" tone="secondary">
@@ -122,15 +124,7 @@ export function DataExportPage({
         glyph="check"
         tone="success"
         title={translate(language, 'dataExport.done.title')}
-        body={<LinkText>{translate(language, 'dataExport.done.body')}</LinkText>}
-      >
-        <ActionButton disabled={!online} onClick={() => void runExport()}>
-          {translate(language, 'dataExport.action.again')}
-        </ActionButton>
-        <ActionLink to="settings" tone="secondary">
-          {translate(language, 'linkPage.settings')}
-        </ActionLink>
-      </LinkPage>
+      />
     );
   }
 
@@ -139,15 +133,16 @@ export function DataExportPage({
       glyph="archive"
       tone="brand"
       title={translate(language, 'dataExport.title')}
+      restatesFrame
       busy={exporting}
       body={
         <>
           <LinkText>{translate(language, 'dataExport.info.body')}</LinkText>
-          {online ? null : <LinkAlert>{translate(language, 'linkPage.offline.body')}</LinkAlert>}
+          {online ? null : <LinkAlert>{translate(language, 'linkPage.offline.title')}</LinkAlert>}
         </>
       }
     >
-      <ActionButton disabled={!online || exporting} onClick={() => void runExport()}>
+      <ActionButton disabled={!online || exporting} busy={exporting} onClick={() => void runExport()}>
         {translate(language, exporting ? 'dataExport.action.exporting' : 'dataExport.action.start')}
       </ActionButton>
       <ActionLink to="settings" tone="secondary">

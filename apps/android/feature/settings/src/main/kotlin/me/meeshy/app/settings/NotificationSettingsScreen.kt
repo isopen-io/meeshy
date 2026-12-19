@@ -86,7 +86,6 @@ fun NotificationSettingsScreen(
                     NotificationToggleRow(
                         label = stringResource(R.string.settings_notif_sounds),
                         checked = notifications.soundEnabled,
-                        enabled = notifications.pushEnabled,
                         onCheckedChange = viewModel::setSoundEnabled,
                         icon = MeeshyIcons.VolumeUp,
                         color = MeeshyPalette.Indigo300,
@@ -94,7 +93,6 @@ fun NotificationSettingsScreen(
                     NotificationToggleRow(
                         label = stringResource(R.string.settings_notif_vibrations),
                         checked = notifications.vibrationEnabled,
-                        enabled = notifications.pushEnabled,
                         onCheckedChange = viewModel::setVibrationEnabled,
                         color = MeeshyPalette.TrackingAccent,
                     )
@@ -106,31 +104,26 @@ fun NotificationSettingsScreen(
                     NotificationToggleRow(
                         label = stringResource(R.string.settings_new_message_notifications),
                         checked = notifications.newMessageEnabled,
-                        enabled = notifications.pushEnabled,
                         onCheckedChange = viewModel::setNewMessageEnabled,
                     )
                     NotificationToggleRow(
                         label = stringResource(R.string.settings_notif_show_preview),
                         checked = notifications.showPreview,
-                        enabled = notifications.pushEnabled,
                         onCheckedChange = viewModel::setShowPreview,
                     )
                     NotificationToggleRow(
                         label = stringResource(R.string.settings_notif_show_sender_name),
                         checked = notifications.showSenderName,
-                        enabled = notifications.pushEnabled,
                         onCheckedChange = viewModel::setShowSenderName,
                     )
                     NotificationToggleRow(
                         label = stringResource(R.string.settings_notif_group_notifications),
                         checked = notifications.groupNotifications,
-                        enabled = notifications.pushEnabled,
                         onCheckedChange = viewModel::setGroupNotifications,
                     )
                     NotificationToggleRow(
                         label = stringResource(R.string.settings_notif_badge_enabled),
                         checked = notifications.notificationBadgeEnabled,
-                        enabled = notifications.pushEnabled,
                         onCheckedChange = viewModel::setNotificationBadgeEnabled,
                     )
                 }

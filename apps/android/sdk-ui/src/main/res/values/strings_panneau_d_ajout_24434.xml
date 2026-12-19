@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="composer_add_panel_label">Attachment types</string>
+    <string name="composer_drawer_tab_gallery">Gallery</string>
+    <string name="composer_drawer_tab_meeshy">Meeshy</string>
+    <string name="composer_drawer_tab_stickers">Stickers</string>
+    <string name="composer_drawer_tab_kernel">My Kernel</string>
+    <string name="composer_drawer_door_library">Open the photo library</string>
+    <string name="composer_drawer_door_files">Browse files</string>
+    <string name="composer_drawer_door_poll">New poll</string>
+    <string name="composer_drawer_door_location">Choose a place</string>
+    <string name="composer_drawer_door_contact">Choose a contact</string>
+    <string name="composer_drawer_door_sticker">Choose a sticker</string>
+    <string name="composer_recent_filter_label">Media filters</string>
+</resources>

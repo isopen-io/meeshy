@@ -1,7 +1,7 @@
 import type { ContentPage } from './type';
 
 /**
- * « Conditions d'utilisation » — le contenu de `apps/web/locales/fr/terms.json`,
+ * « Conditions d'utilisation » — le contenu de `legacy-web-final:apps/web/locales/fr/terms.json`,
  * mot pour mot, dans l'ordre où la page legacy le rend.
  *
  * `print` N'ENTRE PAS. Le legacy monte un bouton « Imprimer » qui appelle
@@ -15,14 +15,14 @@ import type { ContentPage } from './type';
  * exactement ce qu'une accroche doit dire, et la page en manquait une.
  */
 export const PAGE_TERMS: ContentPage = {
-  title: "Conditions d'Utilisation",
+  title: "Conditions d'utilisation",
   hero: 'Bienvenue sur Meeshy. En utilisant notre service, vous acceptez les conditions suivantes :',
-  mention: 'Dernière mise à jour : 22 octobre 2026',
+  mention: 'Dernière mise à jour : 15 décembre 2026',
   description: 'Bienvenue sur Meeshy. En utilisant notre service, vous acceptez les conditions suivantes :',
   mee: { sticker: 'meo-ok', caption: 'Meo a tout lu. L’essentiel tient en quelques règles claires, juste en dessous.' },
   sections: [
     {
-      title: 'Acceptation des Conditions',
+      title: 'Acceptation des conditions',
       blocks: [
         {
           kind: 'paragraphes',
@@ -33,7 +33,7 @@ export const PAGE_TERMS: ContentPage = {
       ],
     },
     {
-      title: 'Description du Service',
+      title: 'Description du service',
       blocks: [
         {
           kind: 'paragraphes',
@@ -44,7 +44,7 @@ export const PAGE_TERMS: ContentPage = {
       ],
     },
     {
-      title: 'Compte Utilisateur',
+      title: 'Compte utilisateur',
       blocks: [
         {
           kind: 'paragraphes',
@@ -66,20 +66,40 @@ export const PAGE_TERMS: ContentPage = {
       ],
     },
     {
-      title: 'Âge Minimum',
+      title: 'Inscription et connexion',
       blocks: [
         {
           kind: 'paragraphes',
           body: [
-            "Meeshy est réservé aux personnes de 13 ans et plus. Si vous avez moins de 13 ans, vous ne pouvez ni créer de compte ni utiliser le service.",
-            "Déclarer votre date de naissance est facultatif. Une date déclarée n'est enregistrée qu'une fois ; pour la corriger, contactez le support.",
-            "Meeshy Global, l'espace ouvert à tous, n'est ouvert en écriture qu'à partir de 18 ans. De 13 à 17 ans, vous pouvez y lire les messages sans pouvoir y écrire, et l'écriture s'ouvre d'elle-même le jour de vos 18 ans.",
+            "À l'inscription, nous vous demandons votre numéro de téléphone : il sert à vous connecter, à permettre aux personnes qui ont déjà votre numéro de vous retrouver sur Meeshy, et à récupérer votre compte.",
+            "Votre adresse e-mail doit être prouvée par le code ou le lien que nous vous envoyons. Tant qu'elle ne l'est pas, votre compte fonctionne normalement pendant 7 jours ; Meeshy vous invite ensuite à la confirmer, et au bout de 28 jours la connexion exige le code. Un compte qui porte un numéro de téléphone n'est jamais bloqué.",
+            "Le mot de passe est facultatif : sans lui, vous vous connectez par un code ou un lien reçu par e-mail. Si vous saisissez, à la connexion, une adresse e-mail qui n'a pas encore de compte, un compte est créé pour cette adresse, qui reçoit le code et le lien. Créer un compte, par l'inscription ou de cette façon, vaut acceptation des présentes conditions.",
+            "Votre session reste ouverte sur l'appareil tant que vous vous en servez. Elle se ferme d'elle-même après une longue période sans utilisation : 365 jours dans l'application, 30 à 365 jours dans un navigateur selon que vous y restez connecté ou non. Vous pouvez voir vos sessions et les fermer dans vos réglages de sécurité. Un compte garde au plus 10 sessions à la fois, et un appareil jusqu'à 7 comptes connectés.",
           ],
         },
       ],
     },
     {
-      title: 'Utilisation Acceptable',
+      title: 'Âge minimum',
+      blocks: [
+        {
+          kind: 'paragraphes',
+          body: [
+            "Meeshy est réservé aux personnes de 13 ans et plus. Si vous avez moins de 13 ans, vous ne pouvez ni créer de compte ni utiliser le service.",
+            "De 13 à 17 ans, vous utilisez Meeshy avec l'accord de l'un de vos parents ou de votre représentant légal, et vous suivez les règles d'usage de la page « Mineurs sur Meeshy ».",
+            "Meeshy ne contrôle pas l'âge à l'inscription : en créant un compte, vous déclarez avoir au moins 13 ans.",
+            "Déclarer votre date de naissance est facultatif. Une date déclarée n'est enregistrée qu'une fois ; pour la corriger, contactez le support.",
+            "Meeshy Global, l'espace ouvert à tous, n'est ouvert en écriture qu'à partir de 18 ans. De 13 à 17 ans, vous pouvez y lire les messages sans pouvoir y écrire, et l'écriture s'ouvre d'elle-même le jour de vos 18 ans.",
+          ],
+        },
+        {
+          kind: 'encadre',
+          rows: [{ text: 'Mineurs sur Meeshy : règles d’usage et informations pour les parents', href: '/minors' }],
+        },
+      ],
+    },
+    {
+      title: 'Utilisation acceptable',
       blocks: [
         { kind: 'paragraphes', body: ['Vous acceptez de ne pas utiliser Meeshy pour :'] },
         {
@@ -96,7 +116,7 @@ export const PAGE_TERMS: ContentPage = {
       ],
     },
     {
-      title: 'Contenu Utilisateur',
+      title: 'Contenu utilisateur',
       blocks: [
         {
           kind: 'paragraphes',
@@ -110,7 +130,33 @@ export const PAGE_TERMS: ContentPage = {
       ],
     },
     {
-      title: 'Limitation de Responsabilité',
+      title: 'Localisation des publications',
+      blocks: [
+        {
+          kind: 'paragraphes',
+          body: [
+            "Par défaut, chaque publication (post, réel, story, statut) est accompagnée de la ville d'où vous la publiez, lorsque votre appareil donne accès à sa position. Seule la ville est enregistrée : la position est ramenée à une zone d'environ 10 km avant d'être conservée, et votre position précise n'est jamais enregistrée.",
+            "Cette ville place la publication sur la carte des publications lorsque vous ne lui donnez pas de lieu. Si vous ajoutez une adresse ou un lieu à une publication, c'est ce lieu, exact, qui apparaît sur la carte ; la ville d'origine reste attachée à la publication.",
+            "Vous pouvez à tout moment couper « Joindre ma ville à mes publications » dans vos réglages de confidentialité : vos publications suivantes partent alors sans ville.",
+          ],
+        },
+      ],
+    },
+    {
+      title: 'Services tiers intégrés',
+      blocks: [
+        {
+          kind: 'paragraphes',
+          body: [
+            "Certaines fonctionnalités affichent un contenu que votre appareil va chercher directement chez un service tiers. Comme tout site que vous consultez, ce service reçoit alors l'adresse IP de votre appareil et la requête faite, et il applique ses propres conditions d'utilisation et sa propre politique de confidentialité.",
+            "C'est le cas des GIF et des stickers animés, fournis par KLIPY. Quand vous en cherchez un, quand vous en envoyez un, et quand vous affichez un GIF ou un sticker KLIPY reçu, KLIPY reçoit votre adresse IP, votre recherche et le média demandé, ainsi qu'un identifiant tiré au hasard sur votre appareil, qui ne permet pas de vous identifier. Cela vaut aussi dans une conversation chiffrée de bout en bout : vos messages y restent chiffrés, mais le média est chargé chez KLIPY.",
+            "Cette information vaut pour chaque utilisation de ces fonctionnalités : l'application ne la répète pas au moment de l'usage. Notre politique de confidentialité tient la liste à jour des services tiers concernés.",
+          ],
+        },
+      ],
+    },
+    {
+      title: 'Limitation de responsabilité',
       blocks: [
         {
           kind: 'paragraphes',
@@ -132,7 +178,7 @@ export const PAGE_TERMS: ContentPage = {
       ],
     },
     {
-      title: 'Modifications des Conditions',
+      title: 'Modifications des conditions',
       blocks: [
         {
           kind: 'paragraphes',
@@ -143,7 +189,7 @@ export const PAGE_TERMS: ContentPage = {
       ],
     },
     {
-      title: 'Droit Applicable',
+      title: 'Droit applicable',
       blocks: [
         {
           kind: 'paragraphes',
@@ -171,13 +217,14 @@ export const PAGE_TERMS: ContentPage = {
     },
   ],
   run: {
-    title: 'Liens Utiles',
+    title: 'Liens utiles',
     links: [
       { label: 'À propos', href: '/about' },
       { label: 'Contact', href: '/contact' },
       { label: 'Partenaires', href: '/partners' },
       { label: 'Politique de confidentialité', href: '/privacy' },
       { label: 'Sécurité des enfants', href: '/child-safety' },
+      { label: 'Mineurs', href: '/minors' },
     ],
   },
 };

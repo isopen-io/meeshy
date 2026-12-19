@@ -51,9 +51,9 @@ import me.meeshy.ui.theme.MeeshyTheme
  * gardés : seulement la langue, les deux sens et la date. Changer qui le voit est un geste d'ici ; « Jeu masqué » le tient fermé.
  */
 @Composable
-fun AtlasScreen(onBack: () -> Unit, arrangement: GameArrangementViewModel = hiltViewModel()) {
+fun AtlasScreen(onBack: () -> Unit, onOpenRules: (() -> Unit)? = null, arrangement: GameArrangementViewModel = hiltViewModel()) {
     val state by arrangement.state.collectAsStateWithLifecycle()
-    GamePageHost(title = stringResource(R.string.game2_atlas_title), onBack = onBack) { game ->
+    GamePageHost(title = stringResource(R.string.game2_atlas_title), onBack = onBack, onOpenRules = onOpenRules) { game ->
         AtlasContent(game, state, arrangement)
     }
 }
@@ -89,7 +89,7 @@ private fun AtlasContent(game: GameBlock, state: GameArrangementUiState, arrange
 @Composable
 private fun AtlasHeader(atlas: GameAtlasBlock) {
     val line = pluralStringResource(R.plurals.game_atlas_languages, atlas.stamped, count(atlas.stamped), count(atlas.total))
-    GameCard(title = stringResource(R.string.game2_atlas_title), tint = MeeshyPalette.Indigo500) {
+    GameCard(tint = MeeshyPalette.Indigo500) {
         Text(line, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold, color = MeeshyTheme.tokens.textPrimary)
         GameProgressBar(atlas.stamped.toFloat() / maxOf(1, atlas.total), MeeshyPalette.Indigo500, line)
         GameNote(stringResource(R.string.game2_atlas_intro))

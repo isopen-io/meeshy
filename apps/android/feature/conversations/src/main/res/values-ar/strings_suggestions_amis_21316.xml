@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="conversations_header_friends_map">خريطة الأصدقاء</string>
+    <string name="conversations_header_friends">الأصدقاء</string>
+    <string name="conversations_header_friends_pending">الأصدقاء، طلبات معلّقة: %1$d</string>
+    <string name="conversations_suggestions_title">اقتراحات الأصدقاء</string>
+    <string name="conversations_suggestions_see_all">عرض الكل</string>
+    <string name="conversations_suggestions_dismiss_a11y">تجاهل %1$s</string>
+    <string name="conversations_suggestions_open_profile">عرض الملف الشخصي</string>
+</resources>

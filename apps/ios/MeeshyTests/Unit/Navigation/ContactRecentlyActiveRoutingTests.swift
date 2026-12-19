@@ -11,7 +11,8 @@ import MeeshySDK
 /// `iPadRootView+Navigation`) : même convention que
 /// `NotificationCallRoutingTests`, ce sont des gardes de SOURCE. Elles
 /// reconnaissent la branche « profil » par ce qu'elle FAIT (elle pose
-/// `router.deepLinkProfileUser` depuis l'identifiant de l'expéditeur), jamais
+/// `router.deepLinkProfileUser`, ou la demande à `router.presentProfileSheet`,
+/// depuis l'identifiant de l'expéditeur), jamais
 /// par sa place — et exigent que `.contactRecentlyActive` y soit rangé.
 /// L'acteur qui voyage jusqu'à cette branche est vérifié côté SDK
 /// (`ContactRecentlyActiveNotificationTests`, chemins liste, bannière et push).
@@ -32,8 +33,11 @@ final class ContactRecentlyActiveRoutingTests: XCTestCase {
         source.components(separatedBy: "case .").dropFirst().compactMap { segment in
             guard let colon = segment.range(of: ":\n") else { return nil }
             let label = String(segment[..<colon.lowerBound])
-            let body = String(segment[colon.upperBound...])
-            guard body.contains("router.deepLinkProfileUser = ProfileSheetUser("),
+            let branch = String(segment[colon.upperBound...]).components(separatedBy: "\n    }\n")[0]
+            let body = AppSourceGuard.inliningLocalCalls(branch, from: source)
+            let opensProfile = body.contains("router.deepLinkProfileUser = ProfileSheetUser(")
+                || body.contains("router.presentProfileSheet(ProfileSheetUser(")
+            guard opensProfile,
                   body.contains("senderId") else { return nil }
             return "." + label
         }
@@ -61,7 +65,7 @@ final class ContactRecentlyActiveRoutingTests: XCTestCase {
         let iPhone = try profileBranchLabels(in: source("Meeshy/Features/Main/Views/RootNotificationNavigator.swift")).joined()
         let iPad = try profileBranchLabels(in: source("Meeshy/Features/Main/Views/iPadRootView+Navigation.swift"))
 
-        for type in [".contactJoined", ".contactRecentlyActive"] {
+        for type in [".contactJoined", ".contactRecentlyActive", ".relationAcquaintance"] {
             XCTAssertTrue(iPhone.contains(type))
             XCTAssertTrue(iPad.allSatisfy { $0.contains(type) }, "\(type) diverge entre iPhone et iPad")
         }

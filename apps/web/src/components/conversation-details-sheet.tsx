@@ -12,11 +12,14 @@ import type { ConversationsDeps } from '@/lib/api/conversations';
 import { sessionStore } from '@/lib/api/session';
 import type { Conversation } from '@/lib/api/types';
 import { departureKindsOf, departureStore, type DepartureKind } from '@/lib/conversation-departure';
+import { useGamePrefs } from '@/lib/game/preferences';
 import { conversationStore, effectiveFlagsOf } from '@/lib/conversation-store';
 import { translate, type InterfaceCatalogKey } from '@/lib/i18n-catalog';
 import { translateConversationManage } from '@/lib/i18n-conversation-manage-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
+import { peerOf } from '@/lib/view/conversation';
 import { managementOf } from '@/lib/view/conversation-management';
+import { mayAskGroupChallenge } from '@/lib/view/group-challenge';
 import { rowConversationActions } from '@/lib/view/row-actions';
 import { shareConversationLink, type ConversationShareOutcome } from '@/lib/view/conversation-share-link';
 import type { PortailPartage } from '@/lib/view/invitation';
@@ -29,8 +32,11 @@ import { href, navigate } from '@/routes/route-table';
 
 import { ConversationDetailsAvatar } from './conversation-details-avatar';
 import { ConversationMembersSection } from './conversation-details-members';
+import { ConversationBannedMembersSection } from './conversation-banned-members';
 import { ConversationAppearanceEntry } from './conversation-appearance-entry';
+import type { AppearanceReadingMode } from '@/lib/reading-mode/appearance-reading-mode';
 import { ConversationMediaSection } from './conversation-media-section';
+import { ConversationPinnedSection } from './conversation-pinned-section';
 import { ConversationOptionsSection } from './conversation-options-section';
 import { ConversationSettingsSection } from './conversation-settings-section';
 import { Glyph, GlyphSvg } from './glyph';
@@ -49,7 +55,35 @@ const ConversationStatsSection = lazy(() => import('./conversation-stats-section
  * explication ni son catalogue ne voyagent avec la feuille tant qu'elle n'est
  * pas montrée. Placée, comme la rangée de sécurité d'iOS, sous les actions.
  */
+/* LE DÉFI DU GROUPE (#21069) — chargé à la demande, pour un groupe seulement : un tête-à-tête n'en paie aucun octet. */
+const ConversationGroupChallengeSection = lazy(() =>
+  import('./conversation-group-challenge-section').then((m) => ({ default: m.ConversationGroupChallengeSection })),
+);
 const ConversationEncryptionSection = lazy(() => import('./conversation-encryption-section').then((m) => ({ default: m.ConversationEncryptionSection })));
+
+/**
+ * LA BATTERIE DE L'AUTRE, À LA DEMANDE (#14147) — dans un direct avec un Proche ou un Sang seulement : le détail
+ * pendant un épisode, le relevé à la demande entre Sangs, et ce que je reçois de sa batterie.
+ */
+const ConversationBatterySection = lazy(() => import('./battery-panel').then((m) => ({ default: m.ConversationBatterySection })));
+/** LE TÉLÉPHONE INJOIGNABLE DE L'AUTRE (#18737) — dans un direct, seulement pendant un état servi : l'heure et la cause probable. */
+const ConversationPhoneReachabilitySection = lazy(() => import('./phone-reachability-panel').then((m) => ({ default: m.ConversationPhoneReachabilitySection })));
+/** L'INACTIVITÉ DE L'AUTRE (#18738) — dans un direct avec un Sang : l'alerte servie, et « Prévenir si je ne réponds pas ». */
+const ConversationFallSection = lazy(() => import('./fall-panel').then((m) => ({ default: m.ConversationFallSection })));
+const ConversationInactivitySection = lazy(() => import('./inactivity-panel').then((m) => ({ default: m.ConversationInactivitySection })));
+/** « EN APPEL » DE L'AUTRE (#18753) — dans un direct avec un Sang : l'état servi, jamais avec qui, et « Montrer que je suis en appel ». */
+const ConversationPhoneCallSection = lazy(() => import('./phone-call-panel').then((m) => ({ default: m.ConversationPhoneCallSection })));
+const ConversationLocalTimeSection = lazy(() => import('./local-time-panel').then((m) => ({ default: m.ConversationLocalTimeSection })));
+const ConversationSleepSection = lazy(() => import('./sleep-panel').then((m) => ({ default: m.ConversationSleepSection })));
+/** LE MODE DE DÉPLACEMENT DE L'AUTRE (#18742) — dans un direct avec un Sang : l'état servi, jamais où, et « Partager mon mode de déplacement ». */
+const ConversationMotionSection = lazy(() => import('./motion-panel').then((m) => ({ default: m.ConversationMotionSection })));
+/** LA DISTANCE D'UN SANG (#18752) — dans un direct avec un Sang : « à 3,2 km » tant que le serveur la sert ; aucun réglage. */
+const ConversationDistanceSection = lazy(() => import('./blood-distance-panel').then((m) => ({ default: m.ConversationDistanceSection })));
+/** « JE NE ME SENS PAS BIEN » D'UN SANG (#18749) — dans un direct : l'état servi, et « Le prévenir quand je ne me sens pas bien ». */
+const ConversationCallAvailabilitySection = lazy(() => import('./call-availability-panel').then((m) => ({ default: m.ConversationCallAvailabilitySection })));
+const ConversationUnwellSection = lazy(() => import('./unwell-panel').then((m) => ({ default: m.ConversationUnwellSection })));
+/** LES PAS DU JOUR D'UN SANG (#18750) — dans un direct : « 6 400 pas · 4,2 km aujourd'hui », et « Partager mes pas du jour avec … ». */
+const ConversationStepsSection = lazy(() => import('./steps-panel').then((m) => ({ default: m.ConversationStepsSection })));
 
 /**
  * **LES DÉTAILS D'UNE CONVERSATION** (#7829) — premier incrément de
@@ -116,6 +150,7 @@ export function ConversationDetailsSheet({
   canJumpTo,
   onRequestDeparture,
   focus,
+  readingMode,
 }: {
   readonly conversation: Conversation;
   readonly title: string;
@@ -141,6 +176,8 @@ export function ConversationDetailsSheet({
    * vue. Absent, la fiche s'ouvre sur sa tête.
    */
   readonly focus?: 'invite' | 'members' | undefined;
+  /** Le mode d'affichage du fil (#24154) : depuis le fil, il se règle avec le fond. */
+  readonly readingMode?: AppearanceReadingMode | undefined;
 }) {
   const language = currentInterfaceLanguage();
   const queryClient = useQueryClient();
@@ -165,6 +202,10 @@ export function ConversationDetailsSheet({
    */
   const signedIn = useStore(sessionStore, (state) => state.session.status === 'authenticated') || deps.source === 'fixtures';
   const canViewStats = signedIn;
+  const { hidden: gameHidden } = useGamePrefs();
+  const askGroupChallenge = mayAskGroupChallenge({ type: conversation.type, signedIn, gameHidden });
+  const batteryPeer = peerOf(conversation, viewerId);
+  const batteryPeerId = batteryPeer?.userId ?? batteryPeer?.user?.id ?? undefined;
   const createdOn = createdOnOf(conversation.createdAt, language);
 
   /* #12966 — la conversation non chiffrée à côté d'un tête-à-tête chiffré : la feuille se referme, le fil s'ouvre. */
@@ -278,6 +319,29 @@ export function ConversationDetailsSheet({
           <ConversationEncryptionSection conversation={conversation} plaintextDirect={plaintextDirect} modeSwitch={modeSwitch} />
         </Suspense>
 
+        {signedIn && batteryPeerId !== undefined ? (
+          <Suspense fallback={null}>
+            <ConversationFallSection userId={batteryPeerId} name={title} language={language} deps={deps} />
+            <ConversationUnwellSection userId={batteryPeerId} name={title} language={language} deps={deps} />
+            <ConversationInactivitySection userId={batteryPeerId} name={title} language={language} deps={deps} />
+            <ConversationCallAvailabilitySection userId={batteryPeerId} name={title} language={language} deps={deps} />
+            <ConversationPhoneCallSection userId={batteryPeerId} name={title} language={language} deps={deps} />
+            <ConversationLocalTimeSection userId={batteryPeerId} language={language} />
+            <ConversationSleepSection userId={batteryPeerId} name={title} language={language} deps={deps} />
+            <ConversationMotionSection userId={batteryPeerId} name={title} language={language} deps={deps} />
+            <ConversationStepsSection userId={batteryPeerId} name={title} language={language} deps={deps} />
+            <ConversationDistanceSection userId={batteryPeerId} name={title} language={language} />
+            <ConversationPhoneReachabilitySection userId={batteryPeerId} language={language} />
+            <ConversationBatterySection userId={batteryPeerId} name={title} language={language} deps={deps} />
+          </Suspense>
+        ) : null}
+
+        <ConversationPinnedSection
+          conversationId={conversation.id}
+          deps={deps}
+          {...(onJumpToMessage === undefined ? {} : { onJumpToMessage })}
+        />
+
         <ConversationMediaSection
           conversationId={conversation.id}
           viewerId={viewerId}
@@ -286,6 +350,12 @@ export function ConversationDetailsSheet({
           {...(onJumpToMessage === undefined ? {} : { onJumpToMessage })}
           {...(canJumpTo === undefined ? {} : { canJumpTo })}
         />
+
+        {askGroupChallenge ? (
+          <Suspense fallback={null}>
+            <ConversationGroupChallengeSection conversationId={conversation.id} deps={deps} />
+          </Suspense>
+        ) : null}
 
         {canViewStats ? (
           <Suspense fallback={null}>
@@ -311,13 +381,17 @@ export function ConversationDetailsSheet({
           {...(storyRingOf === undefined ? {} : { storyRingOf })}
         />
 
+        {manageReady && management.liftBans ? (
+          <ConversationBannedMembersSection conversationId={conversation.id} accent={accent} deps={deps} language={language} />
+        ) : null}
+
         {manageReady && management.editIdentity ? (
           <ConversationSettingsSection conversation={conversation} title={title} accent={accent} deps={deps} language={language} management={management} />
         ) : null}
 
         {manageReady && signedIn ? <ConversationOptionsSection conversation={conversation} viewerId={viewerId} deps={deps} language={language} /> : null}
 
-        {signedIn ? <ConversationAppearanceEntry conversation={conversation} accent={accent} deps={deps} language={language} /> : null}
+        {signedIn ? <ConversationAppearanceEntry conversation={conversation} accent={accent} deps={deps} language={language} readingMode={readingMode} /> : null}
 
         {closing.length > 0 ? (
           <div className="flex flex-wrap justify-center gap-2 px-4 pb-8">

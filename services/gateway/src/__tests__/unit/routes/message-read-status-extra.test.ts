@@ -76,7 +76,15 @@ jest.mock('../../../services/MessageReadStatusService', () => ({
   MessageReadStatusService: jest.fn().mockImplementation(() => ({
     getMessageReadStatus: mockGetMessageReadStatus,
     getConversationReadStatuses: mockGetConversationReadStatuses,
+    // La ROUTE lit la projection (`getUnreadCount`, un nombre) ; la diffusion
+    // qu'elle appelle lit la MESURE (#20825). Les deux sortent de la MÊME
+    // valeur doublée, donc un témoin ne peut pas les faire divergier par
+    // accident.
     getUnreadCount: mockGetUnreadCount,
+    measureUnreadCount: async (...args: any[]) => ({
+      count: await mockGetUnreadCount(...args),
+      complete: true,
+    }),
     markMessagesAsRead: mockMarkMessagesAsRead,
     markMessagesAsReceived: mockMarkMessagesAsReceived,
     getLatestMessageSummary: mockGetLatestMessageSummary,
@@ -532,7 +540,7 @@ describe('POST /conversations/:conversationId/mark-as-read — edge cases', () =
     expect(response.json().success).toBe(true);
 
     // CONVERSATION_UNREAD_UPDATED must fire for badge reset, carrying the real
-    // post-mark remaining unread (sourced from getUnreadCount), not a hardcoded 0.
+    // post-mark remaining unread (sourced from measureUnreadCount), not a hardcoded 0.
     expect(emitMock).toHaveBeenCalledWith(
       'conversation:unread-updated',
       { conversationId: CONVERSATION_ID, unreadCount: expect.any(Number), bridge: null }
@@ -641,7 +649,7 @@ describe('POST /conversations/:conversationId/mark-as-received — edge cases', 
     mockResolveConversationId.mockResolvedValue(CONVERSATION_ID);
     mockShouldShowReadReceipts.mockResolvedValue(false);
     mockPrisma.participant.findFirst.mockResolvedValue({ id: PARTICIPANT_ID });
-    // #4179 — `getUnreadCount` n'alimente plus `markedCount` sur cette route
+    // #4179 — `measureUnreadCount` n'alimente plus `markedCount` sur cette route
     // (elle ne sert plus qu'au badge multi-appareils recalculé par
     // `broadcastReadStatus`) : c'est désormais le compte RÉELLEMENT figé,
     // renvoyé par `markMessagesAsReceived`, qui porte `markedCount`.

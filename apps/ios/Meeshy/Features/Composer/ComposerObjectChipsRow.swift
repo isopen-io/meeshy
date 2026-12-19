@@ -47,7 +47,6 @@ struct ComposerObjectChipsRow: View {
                     if let destination = chip.destination {
                         Button {
                             onSelect?(chip.id)
-                            HapticFeedback.light()
                         } label: {
                             capsule(chip)
                         }

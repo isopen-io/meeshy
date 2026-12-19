@@ -4,7 +4,6 @@ const enStoriesMine = {
   'storiesMine.title': 'My stories',
   'storiesMine.manage': 'Manage my stories',
   'storiesMine.empty.title': 'No stories sent',
-  'storiesMine.empty.subtitle': 'Your published stories will appear here while they’re active.',
   'storiesMine.action.open': 'Open',
   'storiesMine.action.edit': 'Edit',
   'storiesMine.action.delete': 'Delete',
@@ -13,6 +12,7 @@ const enStoriesMine = {
   'storiesMine.delete.success': 'Story deleted',
   'storiesMine.delete.failure': 'Deletion failed',
   'storiesMine.offline': 'Offline — deletion will be possible once you’re back online.',
+  'storiesMine.action.openDated': 'Open, {date}',
 };
 
 export default enStoriesMine;

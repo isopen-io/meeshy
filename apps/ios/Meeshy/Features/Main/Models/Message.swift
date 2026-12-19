@@ -33,7 +33,8 @@ nonisolated enum MessageExit: String, CaseIterable, Sendable {
 /// Cette projection les COMPOSE, une fois, et tout site qui offre une sortie —
 /// menu d'appui long, feuille « Plus », rangée rapide, balayage, sélection
 /// multiple, visionneuses, enregistrement automatique, « Imager », feuille de
-/// transfert, publication — la LIT. Aucun ne relit un drapeau.
+/// transfert, publication, favori et fiche d'un sticker (#23113) — la LIT.
+/// Aucun ne relit un drapeau.
 ///
 /// | nature | transférer | copier, enregistrer, partager, imager, publier |
 /// |---|---|---|
@@ -70,13 +71,18 @@ nonisolated struct MessageExitOffer: Equatable, Sendable {
 
     var nature: ContentExitLaw.Nature { law.nature }
 
-    /// Le verdict de capture d'écran, tel que la loi le rend : `blocked` (vue
-    /// unique) se rend dans la couche sécurisée (#9574), `announced` (les deux
-    /// flammes) reste capturable et se déclare (#9617), `free` ne fait rien.
-    var capture: ContentExitLaw.CaptureVerdict { law.capture }
+    /// Le verdict de capture d'écran RENDU : celui de la loi — `blocked` (vue
+    /// unique) et `announced` (les deux flammes) sortent NOIRS (#9574, #18831),
+    /// les flammes se déclarant en plus (#9617) — et `blocked` pour un message
+    /// FLOUTÉ que la loi laisse libre : son contenu révélé sort noir lui aussi
+    /// (#18831). Ce qui se DÉCLARE à la passerelle lit `law.capture`, jamais ce
+    /// verdict : le flou n'a rien à annoncer.
+    var capture: ContentExitLaw.CaptureVerdict {
+        law.capture == .free && holdsBlur ? .blocked : law.capture
+    }
 
     func offers(_ exit: MessageExit) -> Bool {
-        // D8 (#10949, porteur 2026-10-18) : un flouté se TRANSFÈRE, son flou
+        // D8 (#10949): un flouté se TRANSFÈRE, son flou
         // hérité par la copie (la passerelle l'impose) ; rien d'autre ne sort.
         // E2EE ⇒ pas de transfert (`MessageActionPolicy.forward`) : le texte déchiffré
         // sur l'appareil partirait EN CLAIR vers le serveur et la cible. Une seule
@@ -127,6 +133,16 @@ extension Message {
         )
     }
 
+    /// **Re-joindre ailleurs une pièce de ce message** (panneau d'ajout, onglet Fichiers, #22447) : un transfert qui
+    /// n'emporte PAS la protection de la source, puisque le fichier repart comme un dépôt neuf. Il faut donc que le
+    /// message se transfère ET s'exporte, et que le serveur en lise déjà le clair (`serverReadsMessage`) — jamais une
+    /// pièce de bout en bout ne repart en clair.
+    nonisolated var mayRejoinPieces: Bool {
+        exitOffer.offers(.forward) && exitOffer.offers(.save)
+            && DeviceTranslationEligibility.serverReadsMessage(conversationEncryptionMode: nil,
+                                                               isEncrypted: isEncrypted, encryptionMode: encryptionMode)
+    }
+
     /// Ce que les visionneuses de CE message peuvent laisser sortir.
     nonisolated var exitGate: ContentExitGate { exitOffer.offers(.save) ? .open : .sealed }
 
@@ -140,6 +156,24 @@ extension Message {
     /// (#8009) ? Son appui long ne laisse sortir aucun contenu : ni copie, ni
     /// traduction, ni transfert, ni enregistrement, et son aperçu reste flou.
     nonisolated var holdsBlur: Bool { isBlurred || attachments.contains { $0.declaresBlur } }
+
+    /// **Le message que l'aperçu d'appui long rend : son flou levé** (#18856).
+    /// L'appui long est un coup d'œil : il montre le texte et chaque pièce en
+    /// clair. Seul le FLOU se lève — vue
+    /// unique, flamme et chiffrement restent tels quels — et le message rendu
+    /// ne sert qu'à l'aperçu : le menu lit toujours `holdsBlur` sur l'original.
+    nonisolated var unveiledForPreview: Message {
+        guard holdsBlur else { return self }
+        var unveiled = self
+        unveiled.isBlurred = false
+        unveiled.attachments = attachments.map { attachment in
+            var clear = attachment
+            clear.isBlurred = false
+            clear.effectFlags = attachment.effectFlags.map { $0 & ~MessageEffectFlags.blurred.rawValue }
+            return clear
+        }
+        return unveiled
+    }
 }
 
 // MARK: - Ce qu'un aperçu dit d'un message HORS de sa conversation (#9622)

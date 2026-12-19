@@ -28,13 +28,17 @@ final class GameNotebookViewModel: ObservableObject {
     /// Où en est le jeu, lu dans le CACHE (la même clé que Progression) — jamais le réseau : le carnet
     /// s'ouvre instantanément, hors ligne comme en ligne. `nil` : rien de connu, aucun rattrapage.
     private let standing: @MainActor () async -> PhotoCatchUpStanding?
+    /// La visite de la Chronique éteint sa pastille (`GamePhotoInvitations`), comme `carnetVisited` sur le web.
+    private let visited: @MainActor () -> Void
 
     init(
         notebook: GamePhotoNotebooking? = nil,
         currentUserId: String = AuthManager.shared.currentUser?.id ?? "",
-        standing: (@MainActor () async -> PhotoCatchUpStanding?)? = nil
+        standing: (@MainActor () async -> PhotoCatchUpStanding?)? = nil,
+        visited: @escaping @MainActor () -> Void = {}
     ) {
         self.notebook = notebook ?? GamePhotoNotebook.standard(userId: currentUserId)
+        self.visited = visited
         if let standing {
             self.standing = standing
         } else {
@@ -46,6 +50,7 @@ final class GameNotebookViewModel: ObservableObject {
     var isEmpty: Bool { kept.isEmpty && pending.isEmpty && catchUp.isEmpty }
 
     func load() async {
+        visited()
         let entries = await notebook.list()
         let keptEntries = entries.filter { $0.status == .kept }
         let keptIds = Set(keptEntries.map(\.momentId))

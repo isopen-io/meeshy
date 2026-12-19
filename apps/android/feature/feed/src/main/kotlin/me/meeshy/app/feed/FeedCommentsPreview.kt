@@ -40,6 +40,9 @@ import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
+import me.meeshy.ui.sticker.MessageStickerArtwork
+import me.meeshy.sdk.model.stickerPart
+import me.meeshy.sdk.model.BubbleStickerSpec
 
 /** Un commentaire montré sous une carte du fil : son auteur et son texte servi par le Prisme. */
 @Immutable
@@ -51,6 +54,8 @@ data class FeedCommentPreviewRow(
     val authorId: String? = null,
     val likeCount: Int = 0,
     val effects: MessageEffects = MessageEffects(),
+    /** Le sticker du commentaire (#23512, iOS `CommentStickerSlot`) : un commentaire-sticker sans texte se montre par lui. */
+    val sticker: BubbleStickerSpec? = null,
 )
 
 /**
@@ -71,7 +76,7 @@ object FeedCommentsPreviewBuilder {
     /**
      * Les commentaires de premier niveau servis avec le post, rangés par cœurs. Un commentaire flouté, éphémère ou à
      * vue unique ne s'affiche pas en clair sur la carte (la feuille, elle, porte son voile) ; un commentaire sans texte
-     * (média seul) cède sa place. `null` : rien à montrer, la carte ne dessine rien.
+     * (média seul) cède sa place, sauf un sticker, qui se dessine (#23512). `null` : rien à montrer, la carte ne dessine rien.
      */
     fun build(
         comments: List<ApiPostComment>?,
@@ -96,7 +101,9 @@ object FeedCommentsPreviewBuilder {
         preferences: LanguageResolver.ContentLanguagePreferences,
         mediaBaseUrl: String?,
     ): Pair<FeedCommentPreviewRow, Int>? {
-        val text = comment.displayContent(preferences).trim().takeIf { it.isNotEmpty() } ?: return null
+        val text = comment.displayContent(preferences).trim()
+        val sticker = comment.stickerPart { resolveFeedMediaUrl(it, mediaBaseUrl) }?.spec
+        if (text.isEmpty() && sticker == null) return null
         val author = comment.author
         return FeedCommentPreviewRow(
             id = comment.id,
@@ -106,6 +113,7 @@ object FeedCommentsPreviewBuilder {
             authorId = author?.id,
             likeCount = comment.likeCount ?: 0,
             effects = CommentEffects.served(comment.effectFlags),
+            sticker = sticker,
         ) to (comment.likeCount ?: 0)
     }
 }
@@ -167,13 +175,16 @@ private fun CommentPreviewRow(row: FeedCommentPreviewRow, onReplyTo: (String) ->
                 )
             }
             CommentBody(commentId = row.id, effects = row.effects, isBlurred = false) {
-                Text(
-                    row.text,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MeeshyTheme.tokens.textPrimary,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                row.sticker?.let { MessageStickerArtwork(it, animates = false, side = PREVIEW_STICKER_SIDE) }
+                if (row.text.isNotEmpty()) {
+                    Text(
+                        row.text,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MeeshyTheme.tokens.textPrimary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
             if (row.likeCount > 0) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xs)) {
@@ -216,3 +227,6 @@ private fun SeeAllRow(preview: FeedCommentsPreviewState, label: String) {
         )
     }
 }
+
+/** Le sticker d'un commentaire sous la carte du fil (#23512) : la vignette du dessin des bulles, figée. */
+private val PREVIEW_STICKER_SIDE = 56.dp

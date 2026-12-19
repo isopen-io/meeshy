@@ -18,8 +18,16 @@ from typing import Dict, Optional
 from .zmq_models import TranslationTask
 from .zmq_pool.translation_processor import unsupported_language
 from .zmq_pool.connection_manager import summarize_task_ids
+from .zmq_request_frame import parse_request_frame
 
 logger = logging.getLogger(__name__)
+
+# Refus TRANSITOIRE (#17189) : pool saturé ou arrêt en cours, la passerelle
+# laisse la requête armée et le renvoie. Le libellé reste émis pour les
+# passerelles qui ne lisent pas encore le code. Contrat confronté à
+# `services/gateway/src/services/zmq-translation/types.ts` par les deux côtés.
+TRANSLATION_POOL_FULL = 'TRANSLATION_POOL_FULL'
+POOL_FULL_ERROR = 'translation pool full'
 
 
 def _accepted_error_codes(request_data: dict) -> tuple:
@@ -39,7 +47,7 @@ except ImportError:
     pass
 
 # Import de la configuration des limites
-from config.message_limits import can_translate_message
+from config.message_limits import MessageLimits, can_translate_message
 from services.task_privacy import shown, text_may_be_logged, under_declared_regime
 
 # Import des constantes de disponibilité des pipelines
@@ -114,7 +122,7 @@ class TranslationHandler:
                 self.voice_api_handler = get_voice_api_handler()
                 logger.info("✅ VoiceAPIHandler initialisé")
             except Exception as e:
-                logger.warning(f"⚠️ Impossible d'initialiser VoiceAPIHandler: {e}")
+                logger.warning(f"⚠️ [TRANSLATOR] Impossible d'initialiser VoiceAPIHandler: {type(e).__name__}")
                 self.voice_api_handler = None
         else:
             self.voice_api_handler = None
@@ -126,7 +134,7 @@ class TranslationHandler:
                 self.voice_profile_handler = get_voice_profile_handler()
                 logger.info("✅ VoiceProfileHandler initialisé")
             except Exception as e:
-                logger.warning(f"⚠️ Impossible d'initialiser VoiceProfileHandler: {e}")
+                logger.warning(f"⚠️ [TRANSLATOR] Impossible d'initialiser VoiceProfileHandler: {type(e).__name__}")
                 self.voice_profile_handler = None
         else:
             self.voice_profile_handler = None
@@ -177,11 +185,8 @@ class TranslationHandler:
         # Extraire les frames binaires si présents
         binary_frames = frames[1:] if len(frames) > 1 else []
 
-        # Parser le JSON
-        try:
-            request_data = json.loads(json_frame.decode('utf-8'))
-        except json.JSONDecodeError as e:
-            logger.error(f"❌ [TRANSLATOR] Erreur parsing JSON multipart: {e}")
+        request_data = parse_request_frame(json_frame)
+        if request_data is None:
             return
 
         # Extraire les infos des frames binaires
@@ -238,6 +243,9 @@ class TranslationHandler:
               - Option A: N workers × vitesse (si N workers disponibles)
               - Option B: 2-3x plus rapide (overhead réduit, batch processing)
         """
+        claimed_task_id = None
+        task = None
+        outcome_owned = False
         try:
             # Note: request_data est déjà parsé par _handle_translation_request_multipart
             # binary_frames contient les données binaires si présentes
@@ -330,9 +338,11 @@ class TranslationHandler:
             # Vérifier la longueur du message pour la traduction
             message_text = request_data.get('text', '')
             if not can_translate_message(message_text):
-                logger.warning(f"⚠️ [TRANSLATOR] Message too long to be translated: {len(message_text)} caractères (max: {MessageLimits.MAX_TRANSLATION_LENGTH})")
-                # Ne pas traiter ce message, retourner un résultat vide ou le texte original
-                # On pourrait aussi envoyer une notification à la gateway ici si nécessaire
+                logger.warning(
+                    f"⚠️ [TRANSLATOR] Message too long to be translated: "
+                    f"messageId={request_data.get('messageId')}, length={len(message_text)} "
+                    f"(max: {MessageLimits.MAX_TRANSLATION_LENGTH})"
+                )
                 no_translation_message = {
                     'type': 'translation_skipped',
                     'messageId': request_data.get('messageId'),
@@ -341,11 +351,14 @@ class TranslationHandler:
                     'max_length': MessageLimits.MAX_TRANSLATION_LENGTH,
                     'conversationId': request_data.get('conversationId', 'unknown')
                 }
+                skipped_task_id = request_data.get('taskId')
+                if skipped_task_id:
+                    no_translation_message['taskId'] = skipped_task_id
                 if self.pub_socket:
                     await self.pub_socket.send(json.dumps(no_translation_message).encode('utf-8'))
-                    logger.info(f"[TRANSLATOR] translation message ignored for message {request_data.get('messageId')}")
+                    logger.info(f"[TRANSLATOR] translation skipped for message {request_data.get('messageId')}")
                 return
-            
+
             # Dédupliquer les re-pushes gateway du même taskId pendant que
             # la tâche initiale tourne encore (cf. _inflight_tasks).
             incoming_task_id = request_data.get('taskId')
@@ -360,6 +373,7 @@ class TranslationHandler:
                         f"{incoming_task_id} (ttl {ttl:.0f}s)"
                     )
                     return
+                claimed_task_id = incoming_task_id
 
             # Créer la tâche de traduction
             # CORRECTION: Réutiliser le taskId envoyé par la Gateway pour que la corrélation
@@ -382,14 +396,32 @@ class TranslationHandler:
             
             # Enfiler la tâche dans la pool appropriée
             success = await self.pool_manager.enqueue_task(task)
-            
+            outcome_owned = True
+
             if not success:
                 await self.publish_pool_full([task])
-            
-        except json.JSONDecodeError as e:
-            logger.error(f"Erreur de décodage JSON: {e}")
+
         except Exception as e:
-            logger.error(f"Erreur lors du traitement de la requête: {e}")
+            logger.error(f"[TRANSLATOR] Erreur lors du traitement de la requête: {type(e).__name__}")
+            if not outcome_owned:
+                await self._report_unprocessed(task, claimed_task_id)
+
+    async def _report_unprocessed(self, task, claimed_task_id) -> None:
+        """#17174 — une requête que son traitement a fait lever avant que la
+        file n'en prenne la charge : la tâche construite est signalée UNE fois,
+        comme un refus de file pleine (que la passerelle traite en transitoire),
+        et toute réserve en vol est libérée : la relance de la passerelle est
+        réacceptée au lieu d'être ignorée jusqu'au TTL de déduplication."""
+        if claimed_task_id:
+            self.release_inflight(claimed_task_id)
+        if task is None:
+            return
+        try:
+            await self.publish_pool_full([task])
+        except Exception as e:
+            logger.error(
+                f"❌ [TRANSLATOR] Signalement non publié pour {task.task_id}: {type(e).__name__}"
+            )
 
     @staticmethod
     def _pool_full_error(task) -> dict:
@@ -397,8 +429,9 @@ class TranslationHandler:
             'type': 'translation_error',
             'taskId': task.task_id,
             'messageId': task.message_id,
-            'error': 'translation pool full',
-            'conversationId': task.conversation_id
+            'error': POOL_FULL_ERROR,
+            'conversationId': task.conversation_id,
+            'errorCode': TRANSLATION_POOL_FULL
         }
 
     def release_inflight(self, task_id: str) -> None:
@@ -554,7 +587,7 @@ class TranslationHandler:
                 # ═══════════════════════════════════════════════════════════════════════
                     
             except Exception as e:
-                logger.error(f"❌ [TRANSLATOR] Erreur sauvegarde base de données: {e}")
+                logger.error(f"❌ [TRANSLATOR] Erreur sauvegarde base de données: {type(e).__name__}")
             
             # ENVOI À LA GATEWAY (seulement si traduction valide)
             if self.pub_socket:
@@ -750,7 +783,7 @@ class TranslationHandler:
             except Exception as e:
                 logger.warning(
                     f"⚠️ [TRANSLATOR] story textObject translation failed: "
-                    f"postId={post_id}, index={text_object_index}, target={target_lang}, err={e}"
+                    f"postId={post_id}, index={text_object_index}, target={target_lang}, err={type(e).__name__}"
                 )
 
         if not translations:
@@ -806,7 +839,7 @@ class TranslationHandler:
             deleted = await forget_cached_content(get_audio_cache_service(), get_translation_cache_service(), request)
         except ErasureNotConfirmedError as error:
             # Fail-closed : sans confirmation de Redis, aucun acquittement — la passerelle rejoue.
-            logger.warning(f"[TRANSLATOR] Oubli NON confirmé, non acquitté (rejeu attendu) : {error}")
+            logger.warning(f"[TRANSLATOR] Oubli NON confirmé, non acquitté (rejeu attendu) : {type(error).__name__}")
             return
         logger.info(f"[TRANSLATOR] Oubli : {len(request['attachmentIds'])} pièce(s), {len(request['messageIds'])} message(s), {deleted} clé(s) effacée(s)")
         if self.pub_socket and request['requestId']:
@@ -845,9 +878,7 @@ class TranslationHandler:
                 logger.error("❌ [TRANSLATOR] Socket PUB non disponible ou réponse vide")
 
         except Exception as e:
-            logger.error(f"❌ [TRANSLATOR] Erreur traitement Voice API: {e}")
-            import traceback
-            traceback.print_exc()
+            logger.error(f"❌ [TRANSLATOR] Erreur traitement Voice API: {type(e).__name__}")
 
     async def _handle_voice_profile_request(self, request_data: dict):
         """

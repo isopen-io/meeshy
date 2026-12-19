@@ -26,13 +26,16 @@ struct ComposerAttachmentZone<Content: View>: View {
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: MeeshySpacing.md) {
+            HStack(spacing: ComposerAttachmentRemoveTarget.rowSpacing) {
                 content()
             }
-            .padding(.horizontal, MeeshySpacing.md)
-            .padding(.vertical, MeeshySpacing.smPlus)
+            .padding(.leading, MeeshySpacing.md)
+            .padding(.trailing, ComposerAttachmentRemoveTarget.trailingPadding)
+            .padding(.vertical, ComposerAttachmentRemoveTarget.topRoom)
         }
         .frame(height: Self.height)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(ComposerAttachmentRemoveTarget.zoneIdentifier)
         .background(
             RoundedRectangle(cornerRadius: MeeshyRadius.lg)
                 .fill(theme.surfaceGradient(tint: accentColor))
@@ -50,15 +53,22 @@ struct ComposerAttachmentZone<Content: View>: View {
 
 /// La tuile 56×56 d'une pièce prête : vignette (ou dessin de son type),
 /// glyphe « Éditer » au centre quand toucher l'édite, retrait en coin, libellé
-/// dessous.
-struct ComposerAttachmentTile: View {
+/// dessous — et, quand la pièce en a une, SA commande au centre (#7171).
+/// Les mesures de la tuile, partagées par ses dessins (onde, épingle, face de
+/// chargement) : un type générique n'offre pas de constante sans paramètre.
+nonisolated enum ComposerAttachmentTileMetrics {
     static let side: CGFloat = 56
     static let labelWidth: CGFloat = 60
+}
+
+struct ComposerAttachmentTile<Control: View>: View {
+    static var side: CGFloat { ComposerAttachmentTileMetrics.side }
+    static var labelWidth: CGFloat { ComposerAttachmentTileMetrics.labelWidth }
 
     let thumbnail: UIImage?
     /// Dessin propre au type quand il n'y a pas de vignette (onde d'un son,
     /// épingle d'un lieu). `nil` ⇒ dégradé à la teinte de la pièce.
-    var art: AnyView? = nil
+    let art: AnyView?
     let tint: String
     let typeGlyph: String
     /// Le glyphe central : présent ⇒ toucher la tuile l'édite.
@@ -70,6 +80,36 @@ struct ComposerAttachmentTile: View {
     /// bouton : un contrôle sans effet n'est pas annoncé (loi 4).
     let onTap: (() -> Void)?
     let onRemove: () -> Void
+    /// La commande de la pièce (lire un son), posée au centre de la tuile EN
+    /// SŒUR du bouton d'édition, jamais dans son libellé : son toucher lui
+    /// revient, celui du reste de la tuile édite. `EmptyView` ⇒ rien.
+    let control: Control
+
+    init(
+        thumbnail: UIImage?,
+        art: AnyView? = nil,
+        tint: String,
+        typeGlyph: String,
+        centerGlyph: String?,
+        label: String,
+        tapAccessibilityLabel: String,
+        removeAccessibilityLabel: String,
+        onTap: (() -> Void)?,
+        onRemove: @escaping () -> Void,
+        @ViewBuilder control: () -> Control
+    ) {
+        self.thumbnail = thumbnail
+        self.art = art
+        self.tint = tint
+        self.typeGlyph = typeGlyph
+        self.centerGlyph = centerGlyph
+        self.label = label
+        self.tapAccessibilityLabel = tapAccessibilityLabel
+        self.removeAccessibilityLabel = removeAccessibilityLabel
+        self.onTap = onTap
+        self.onRemove = onRemove
+        self.control = control()
+    }
 
     private var theme: ThemeManager { ThemeManager.shared }
 
@@ -78,17 +118,20 @@ struct ComposerAttachmentTile: View {
             ZStack(alignment: .topTrailing) {
                 if let onTap {
                     Button {
-                        HapticFeedback.light()
                         onTap()
                     } label: {
                         tile
                     }
                     .accessibilityLabel(tapAccessibilityLabel)
+                    .accessibilityIdentifier(ComposerAttachmentRemoveTarget.tileIdentifier)
                 } else {
                     tile
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel(tapAccessibilityLabel)
                 }
+
+                control
+                    .frame(width: Self.side, height: Self.side)
 
                 ComposerAttachmentRemoveBadge(accessibilityLabel: removeAccessibilityLabel, action: onRemove)
             }
@@ -150,30 +193,131 @@ struct ComposerAttachmentTile: View {
     }
 }
 
+/// Une pièce sans commande : la tuile telle que les commentaires la montent.
+extension ComposerAttachmentTile where Control == EmptyView {
+    init(
+        thumbnail: UIImage?,
+        art: AnyView? = nil,
+        tint: String,
+        typeGlyph: String,
+        centerGlyph: String?,
+        label: String,
+        tapAccessibilityLabel: String,
+        removeAccessibilityLabel: String,
+        onTap: (() -> Void)?,
+        onRemove: @escaping () -> Void
+    ) {
+        self.init(
+            thumbnail: thumbnail, art: art, tint: tint, typeGlyph: typeGlyph, centerGlyph: centerGlyph,
+            label: label, tapAccessibilityLabel: tapAccessibilityLabel,
+            removeAccessibilityLabel: removeAccessibilityLabel, onTap: onTap, onRemove: onRemove
+        ) { EmptyView() }
+    }
+}
+
 // ============================================================================
 // MARK: - ComposerAttachmentRemoveBadge
 // ============================================================================
 
-/// Le ✕ rouge posé sur le coin haut-droit d'une tuile.
+/// **La cible de la croix d'une pièce en attente** (dimension 5) : une boîte de
+/// 44 pt centrée sur le disque, privée de la FACE de la tuile — sauf sous le
+/// disque lui-même. Toucher le coin d'une vignette l'ouvre, jamais ne la
+/// supprime ; la boîte ne dépasse ni la marge haute de la zone (rien de mort),
+/// ni l'espacement de la rangée (rien de volé à la tuile voisine). Repère : la
+/// face de la tuile, origine en son coin haut-gauche.
+nonisolated enum ComposerAttachmentRemoveTarget {
+    static let tileIdentifier = "composer.attachment.tile"
+    static let removeIdentifier = "composer.attachment.remove"
+    static let zoneIdentifier = "composer.attachment.zone"
+
+    static let glyph: CGFloat = 18
+    /// Le disque déborde de la tuile de 5 pt en haut et à droite.
+    static let glyphOutset: CGFloat = 5
+    static let side: CGFloat = 44
+    /// La marge haute de la zone : la boîte ne monte pas plus haut.
+    static let topRoom: CGFloat = MeeshySpacing.smPlus
+    static let tileSide = ComposerAttachmentTileMetrics.side
+    static let labelWidth = ComposerAttachmentTileMetrics.labelWidth
+
+    static var face: CGRect { CGRect(x: 0, y: 0, width: tileSide, height: tileSide) }
+
+    static var glyphRect: CGRect {
+        CGRect(x: tileSide - glyph + glyphOutset, y: -glyphOutset, width: glyph, height: glyph)
+    }
+
+    static var box: CGRect {
+        CGRect(x: glyphRect.midX - side / 2, y: -topRoom, width: side, height: side)
+    }
+
+    /// Ce qui se touche : la bande au-dessus de la face, la colonne à sa
+    /// droite, et le disque.
+    static var touchableRects: [CGRect] {
+        [
+            CGRect(x: box.minX, y: box.minY, width: side, height: face.minY - box.minY),
+            CGRect(x: face.maxX, y: box.minY, width: box.maxX - face.maxX, height: side),
+            glyphRect,
+        ]
+    }
+
+    static func removes(at point: CGPoint) -> Bool {
+        touchableRects.contains { $0.contains(point) }
+    }
+
+    /// Ce que la boîte dépasse à droite de la tuile.
+    static var trailingReach: CGFloat { box.maxX - face.maxX }
+
+    /// L'écart entre deux pièces : la boîte d'une croix s'arrête avant la face
+    /// de la tuile suivante (la tuile est centrée sous son libellé).
+    static var rowSpacing: CGFloat {
+        max(MeeshySpacing.md, (tileSide + trailingReach - labelWidth).rounded(.up))
+    }
+
+    /// La marge droite de la rangée : la croix de la dernière pièce reste touchable.
+    static var trailingPadding: CGFloat {
+        max(MeeshySpacing.md, (trailingReach - (labelWidth - tileSide) / 2).rounded(.up))
+    }
+}
+
+/// La forme touchable de la croix, dans le repère de sa boîte.
+nonisolated private struct ComposerAttachmentRemoveHitShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        let origin = ComposerAttachmentRemoveTarget.box.origin
+        var path = Path()
+        for touchable in ComposerAttachmentRemoveTarget.touchableRects {
+            path.addRect(touchable.offsetBy(dx: -origin.x, dy: -origin.y))
+        }
+        return path
+    }
+}
+
+/// Le ✕ rouge posé sur le coin haut-droit d'une tuile : un disque de 18 pt,
+/// touchable selon `ComposerAttachmentRemoveTarget`.
 struct ComposerAttachmentRemoveBadge: View {
     let accessibilityLabel: String
     let action: () -> Void
 
+    private typealias Target = ComposerAttachmentRemoveTarget
+
     var body: some View {
         Button(action: action) {
             Image(systemName: "xmark")
-                // Doctrine 82i : glyphe de suppression dans un cadre tap fixe 18×18 → figé.
+                // Doctrine 82i : glyphe de suppression dans un disque fixe 18×18 → figé.
                 .font(.system(size: 8, weight: .bold))
                 .foregroundStyle(Color.white)
-                .frame(width: 18, height: 18)
+                .frame(width: Target.glyph, height: Target.glyph)
                 .background(
                     Circle()
                         .fill(MeeshyColors.error)
                         .shadow(color: MeeshyColors.error.opacity(0.4), radius: 3, y: 1)
                 )
+                .position(x: Target.glyphRect.midX - Target.box.minX, y: Target.glyphRect.midY - Target.box.minY)
+                .frame(width: Target.side, height: Target.side)
+                .contentShape(ComposerAttachmentRemoveHitShape())
         }
+        .buttonStyle(.plain)
         .accessibilityLabel(accessibilityLabel)
-        .offset(x: 5, y: -5)
+        .accessibilityIdentifier(Target.removeIdentifier)
+        .offset(x: Target.box.maxX - Target.tileSide, y: Target.box.minY)
     }
 }
 
@@ -203,7 +347,7 @@ struct ComposerPlaceTile: View {
                 .font(MeeshyFont.relative(MeeshyFont.captionSize, weight: .medium))
                 .foregroundStyle(theme.textSecondary)
                 .lineLimit(1)
-                .frame(width: ComposerAttachmentTile.labelWidth)
+                .frame(width: ComposerAttachmentTileMetrics.labelWidth)
         }
     }
 }
@@ -220,10 +364,10 @@ struct ComposerLocationTileArt: View {
                         endPoint: .bottomTrailing
                     )
                 )
-                .frame(width: ComposerAttachmentTile.side, height: ComposerAttachmentTile.side)
+                .frame(width: ComposerAttachmentTileMetrics.side, height: ComposerAttachmentTileMetrics.side)
 
             VStack(spacing: MeeshySpacing.xxs) {
-                Image(systemName: "mappin.circle.fill")
+                Image(meeshySymbol: MeeshySymbol.pin)
                     // Doctrine 86i : glyphe décoratif borné par la tuile fixe 56×56 → figé + masqué.
                     .font(.system(size: 22))
                     .foregroundStyle(.white, .white.opacity(MeeshyOpacity.medium))
@@ -259,7 +403,7 @@ struct ComposerAudioTileArt: View {
                         endPoint: .bottomTrailing
                     )
                 )
-                .frame(width: ComposerAttachmentTile.side, height: ComposerAttachmentTile.side)
+                .frame(width: ComposerAttachmentTileMetrics.side, height: ComposerAttachmentTileMetrics.side)
 
             HStack(spacing: 1.5) {
                 ForEach(Self.bars.indices, id: \.self) { index in
@@ -289,7 +433,7 @@ struct ComposerAttachmentLoadingArt: View {
                 .progressViewStyle(.circular)
                 .tint(.white)
         }
-        .frame(width: ComposerAttachmentTile.side, height: ComposerAttachmentTile.side)
+        .frame(width: ComposerAttachmentTileMetrics.side, height: ComposerAttachmentTileMetrics.side)
         .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.sm))
         .accessibilityLabel(String(localized: "attachment.loading.a11y-loading", defaultValue: "Chargement en cours", bundle: .main))
     }

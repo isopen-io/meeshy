@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:conversations": {
+      "resDir": "feature/conversations/src/main/res",
+      "entries": [
+        {
+          "androidName": "conversations_header_friends",
+          "status": "android-only"
+        },
+        {
+          "androidName": "conversations_header_friends_map",
+          "status": "android-only"
+        },
+        {
+          "androidName": "conversations_header_friends_pending",
+          "status": "android-only"
+        },
+        {
+          "androidName": "conversations_suggestions_dismiss_a11y",
+          "status": "android-only"
+        },
+        {
+          "androidName": "conversations_suggestions_open_profile",
+          "status": "android-only"
+        },
+        {
+          "androidName": "conversations_suggestions_see_all",
+          "status": "android-only"
+        },
+        {
+          "androidName": "conversations_suggestions_title",
+          "status": "android-only"
+        }
+      ]
+    }
+  }
+}

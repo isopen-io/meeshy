@@ -10,6 +10,7 @@ import { registerMagicLinkRoutes } from './magic-link';
 import { registerPhoneTransferRoutes } from './phone-transfer';
 import { registerRevokeAllSessionsRoute } from './revoke-all-sessions';
 import { registerVerificationStatusRoute } from './verification-status';
+import { registerSessionSelectionRoutes } from './session-selection';
 import { getJwtSecret } from '../../utils/secrets';
 
 /**
@@ -56,4 +57,5 @@ export async function authRoutes(fastify: FastifyInstance) {
   registerPhoneTransferRoutes(context);
   registerRevokeAllSessionsRoute(context);
   registerVerificationStatusRoute(context);
+  registerSessionSelectionRoutes(context);
 }

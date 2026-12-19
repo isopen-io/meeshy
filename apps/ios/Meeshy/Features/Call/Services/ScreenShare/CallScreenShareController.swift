@@ -3,6 +3,7 @@ import CoreVideo
 import Foundation
 import MeeshySDK
 import os
+import UIKit
 
 // #8063 — le partage d'écran d'un appel, côté app.
 //
@@ -56,6 +57,8 @@ final class CallScreenShareController: ObservableObject {
     private let service: any ScreenShareServiceProviding
     private let emitToggle: (String, Bool) -> Void
     private let reportFailure: () -> Void
+    private let askToKeepSharing: (@escaping (Bool) -> Void) -> Void
+    private var foregroundObserver: AnyCancellable?
     private var changeForwarding: AnyCancellable?
     private let logger = MeeshyLog.logger(.screenShare)
 
@@ -64,19 +67,33 @@ final class CallScreenShareController: ObservableObject {
     init(
         service: (any ScreenShareServiceProviding)? = nil,
         emitToggle: ((String, Bool) -> Void)? = nil,
-        reportFailure: (() -> Void)? = nil
+        reportFailure: (() -> Void)? = nil,
+        askToKeepSharing: ((@escaping (Bool) -> Void) -> Void)? = nil
     ) {
         self.service = service ?? ScreenShareService()
         self.emitToggle = emitToggle ?? { callId, enabled in
             MessageSocketManager.shared.emitCallToggleScreen(callId: callId, enabled: enabled)
         }
         self.reportFailure = reportFailure ?? {
-            FeedbackToastManager.shared.showError(
-                String(localized: "call.screenShare.error", defaultValue: "Impossible de partager l'écran", bundle: .main)
-            )
+            CallControlsController.shared.post(.screenShareFailure())
+        }
+        self.askToKeepSharing = askToKeepSharing ?? { reply in
+            CallControlsController.shared.post(.screenShareRunning(), onAnswer: reply)
         }
         self.service.onBroadcastStarted = { [weak self] in self?.broadcastDidStart() }
         self.service.onBroadcastFinished = { [weak self] in self?.broadcastDidFinish() }
+        foregroundObserver = NotificationCenter.default
+            .publisher(for: UIApplication.didBecomeActiveNotification)
+            .sink { [weak self] _ in self?.appDidBecomeActive() }
+    }
+
+    /// #24193 — de retour dans l'app pendant un partage, la plaque propose de le continuer ou de l'arrêter.
+    func appDidBecomeActive() {
+        guard isSharing else { return }
+        askToKeepSharing { [weak self] keep in
+            guard !keep else { return }
+            self?.stopSharing()
+        }
     }
 
     /// L'écran d'appel observe `CallManager` : ses changements doivent y

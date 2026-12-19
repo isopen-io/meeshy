@@ -38,8 +38,10 @@ final class StoryCommentSendsItsPieceTests: XCTestCase {
         let submit = try XCTUnwrap(source.range(of: "private func submitStoryComment("))
         let body = source[submit.lowerBound...]
         XCTAssertTrue(body.contains("let staged = commentAttachments"), "La zone de la story fait foi.")
-        XCTAssertTrue(body.contains("CommentComposerStaging.firstPendingMedia(in: staged)"),
-                      "Le média part de la zone, lue avant d'être vidée.")
+        let read = try XCTUnwrap(body.range(of: "CommentStickerWire.outgoing(zone: staged"),
+                                 "Le média part de la zone, par le site unique des commentaires (#23513).")
+        let cleared = try XCTUnwrap(body.range(of: "commentAttachments = []"))
+        XCTAssertLessThan(read.lowerBound, cleared.lowerBound, "La zone est lue avant d'être vidée.")
     }
 
     /// Le modèle de la feuille du fil (8cc2623a0d) : décider, puis vider.
@@ -105,8 +107,8 @@ final class StoryComposerHoldTests: XCTestCase {
                        "Le contenu de la barre n'est qu'UNE des causes.")
         XCTAssertTrue(source.contains("onAttachmentsVisibilityChange: { open in attachmentPanelOpen = open }"),
                       "La fermeture du panneau doit relâcher la story, quelle qu'en soit la cause.")
-        XCTAssertTrue(source.contains("pickerPresented: showCommentPhotoPicker || showCommentFilePicker || showCommentLocationPicker"),
-                      "Chaque sélecteur présenté doit tenir la story.")
+        XCTAssertTrue(source.contains("pickerPresented: showCommentPhotoPicker || showCommentFilePicker"),
+                      "Chaque sélecteur présenté doit tenir la story ; le lieu se choisit dans le panneau, qui la tient déjà (#23056).")
     }
 
     /// La barre dit l'ouverture ET la fermeture du panneau, quelle qu'en soit

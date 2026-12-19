@@ -1,0 +1,226 @@
+<title>Origine et audios Meeshy</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Planche : une colonne de lecture, des « écrans » de bulles posés sur un plateau, la règle à côté de chaque écran. */
+:root{
+  --bg:#f3f4f8; --plate:#ffffff; --ink:#151827; --ink-2:#4a5068; --ink-3:#8a90a6; --line:#dfe2ec;
+  --accent:#6a4cf0; --accent-ink:#ffffff; --mine:#6a4cf0; --theirs:#eceef5; --theirs-ink:#151827;
+  --live:#0f9f6e; --ext:#8a6d1f; --ext-bg:#fbf3dc; --warn:#d9480f; --rec:#e03131;
+  --f-display:"Space Grotesk",system-ui,sans-serif; --f-body:"Inter",system-ui,sans-serif; --f-mono:"JetBrains Mono",ui-monospace,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0e1017; --plate:#171a24; --ink:#eef0f7; --ink-2:#b4b9cc; --ink-3:#7c8297; --line:#2a2e3d;
+  --accent:#8b74ff; --mine:#5b41d6; --theirs:#232736; --theirs-ink:#eef0f7;
+  --live:#3ccf97; --ext:#e2c26a; --ext-bg:#3a3220; --warn:#ff8a4c; --rec:#ff6b6b; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0e1017; --plate:#171a24; --ink:#eef0f7; --ink-2:#b4b9cc; --ink-3:#7c8297; --line:#2a2e3d;
+  --accent:#8b74ff; --mine:#5b41d6; --theirs:#232736; --theirs-ink:#eef0f7;
+  --live:#3ccf97; --ext:#e2c26a; --ext-bg:#3a3220; --warn:#ff8a4c; --rec:#ff6b6b; color-scheme:dark}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);line-height:1.55}
+.wrap{max-width:1080px;margin:0 auto;padding-block:40px 80px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:56px}
+h1{font-family:var(--f-display);font-size:2.3rem;line-height:1.1;margin:0;text-wrap:balance}
+h2{font-family:var(--f-display);font-size:1.45rem;margin:0;text-wrap:balance}
+h3{font-size:1rem;margin:0}
+p{margin:0;max-width:68ch;color:var(--ink-2)}
+.eyebrow{font-family:var(--f-mono);font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-3)}
+.lead{display:flex;flex-direction:column;gap:12px}
+.section{display:flex;flex-direction:column;gap:20px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:20px}
+.plate{background:var(--plate);border:1px solid var(--line);border-radius:18px;padding:20px;display:flex;flex-direction:column;gap:14px;min-width:0}
+.rule{font-size:.88rem;color:var(--ink-2);display:flex;flex-direction:column;gap:6px}
+.rule b{color:var(--ink)}
+.tag{display:inline-flex;align-items:center;gap:6px;font-family:var(--f-mono);font-size:.7rem;padding:2px 8px;border-radius:99px;border:1px solid var(--line);color:var(--ink-2);width:fit-content}
+.tag.reco{border-color:var(--accent);color:var(--accent)}
+/* bulles */
+.thread{display:flex;flex-direction:column;gap:10px;padding:14px;border-radius:14px;background:var(--bg)}
+.b{max-width:82%;padding:9px 12px;border-radius:18px;font-size:.92rem;line-height:1.4;display:flex;flex-direction:column;gap:6px}
+.b.me{align-self:flex-end;background:var(--mine);color:#fff;border-bottom-right-radius:6px}
+.b.th{align-self:flex-start;background:var(--theirs);color:var(--theirs-ink);border-bottom-left-radius:6px}
+.meta{display:flex;align-items:center;gap:6px;justify-content:flex-end;font-size:.7rem;opacity:.78;font-variant-numeric:tabular-nums}
+.fwd{font-size:.74rem;font-style:italic;opacity:.8;display:flex;gap:5px;align-items:center}
+.ext{display:inline-grid;place-items:center;width:16px;height:16px;font-size:.7rem;font-weight:700;border-radius:99px;background:var(--ext-bg);color:var(--ext)}
+.b.me .ext{background:rgba(255,255,255,.2);color:#fff}
+.live{display:inline-flex;align-items:center;gap:4px;font-size:.66rem;font-weight:600;color:var(--live)}
+.b.me .live{color:#c9ffe9}
+.photo{height:120px;border-radius:12px;background:linear-gradient(135deg,#f59f00,#e8590c 60%,#862e9c);position:relative}
+.photo.v::after{content:"▶";position:absolute;inset:0;display:grid;place-items:center;color:#fff;font-size:1.6rem}
+.dur{position:absolute;right:8px;bottom:6px;color:#fff;font-size:.68rem;font-family:var(--f-mono)}
+/* audios */
+.au{display:flex;align-items:center;gap:10px;min-width:220px}
+.play{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;flex:none;font-size:.8rem}
+.b.me .play{background:#fff;color:var(--mine)} .b.th .play{background:var(--accent);color:#fff}
+.wave{flex:1;height:26px;display:flex;align-items:center;gap:2px}
+.wave i{display:block;width:3px;border-radius:2px;background:currentColor;opacity:.75}
+.track{flex:1;height:4px;border-radius:2px;background:currentColor;opacity:.3;position:relative}
+.kind{display:flex;align-items:center;gap:6px;font-size:.72rem;font-weight:600;opacity:.9}
+.fname{font-size:.8rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:200px}
+.notice{align-self:center;font-size:.74rem;color:var(--ink-2);background:var(--plate);border:1px solid var(--line);border-radius:99px;padding:4px 12px;display:flex;gap:6px;align-items:center}
+/* enregistreur */
+.recbar{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:99px;background:var(--plate);border:1px solid var(--line)}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--rec)}
+.time{font-family:var(--f-mono);font-variant-numeric:tabular-nums;font-size:.9rem}
+.left{margin-left:auto;font-family:var(--f-mono);font-size:.78rem;color:var(--warn);font-weight:500}
+.gauge{height:4px;border-radius:2px;background:var(--line);overflow:hidden}
+.gauge span{display:block;height:100%;background:var(--warn)}
+table{border-collapse:collapse;width:100%;font-size:.84rem}
+.tbl{overflow-x:auto}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-family:var(--f-mono);font-size:.7rem;text-transform:uppercase;letter-spacing:.06em;color:var(--ink-3);font-weight:500}
+code{font-family:var(--f-mono);font-size:.82em}
+.btn{display:inline-flex;align-items:center;gap:8px;padding:10px 16px;border-radius:99px;background:var(--accent);color:var(--accent-ink);font-weight:600;font-size:.88rem;width:fit-content}
+.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.callcard{display:flex;flex-direction:column;align-items:center;gap:14px;padding:22px;border-radius:16px;background:linear-gradient(180deg,#1d2033,#2b2148);color:#fff;text-align:center}
+.callcard p{color:#c8cbe0}
+.av{width:56px;height:56px;border-radius:50%;background:linear-gradient(135deg,#7950f2,#e64980)}
+.row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+ul.plain{margin:0;padding-left:18px;color:var(--ink-2);font-size:.88rem;display:flex;flex-direction:column;gap:4px}
+</style>
+
+<div class="wrap">
+  <header class="lead">
+    <span class="eyebrow">Planche de design · 2026-11-30 · milestone 299 · #21177 #21179 #21180 #21184</span>
+    <h1>Fait en direct, ou venu d'ailleurs</h1>
+    <p>Chaque message et chaque pièce jointe savent d'où ils viennent : filmé, enregistré ou tapé ici, ou bien collé, importé ou transféré. Le système retient les cinq formes. À l'écran, on n'en voit que deux. Les audios se reconnaissent par ce qu'ils sont : un vocal, un fichier, une copie de talkie ou un message laissé après un appel manqué.</p>
+  </header>
+
+  <section class="section">
+    <span class="eyebrow">1 · Ce que le système retient</span>
+    <h2>Cinq origines, deux familles à l'écran</h2>
+    <div class="tbl"><table>
+      <thead><tr><th>origine</th><th>quand</th><th>famille affichée</th><th>exemple</th></tr></thead>
+      <tbody>
+        <tr><td><code>captured</code></td><td>caméra ou micro de l'app, en direct</td><td><b>Direct</b></td><td>vocal, photo ou vidéo filmée dans le fil</td></tr>
+        <tr><td><code>typed</code></td><td>texte entièrement frappé, sans aucun collage</td><td><b>Direct</b></td><td>« J'arrive dans 10 min »</td></tr>
+        <tr><td><code>pasted</code></td><td>tout ou partie collé depuis le presse-papiers</td><td>Externe</td><td>un lien ou un paragraphe copié ailleurs</td></tr>
+        <tr><td><code>imported</code></td><td>photothèque, fichiers, partage depuis une autre app</td><td>Externe</td><td>une vidéo de la galerie, un MP3 partagé</td></tr>
+        <tr><td><code>forwarded</code></td><td>transféré depuis une autre conversation</td><td>Externe</td><td>« Transféré de Zoé »</td></tr>
+        <tr><td><i>absent</i></td><td>message envoyé avant cette version, ou par un ancien client</td><td>aucun marqueur</td><td>l'historique ne change pas d'apparence</td></tr>
+      </tbody>
+    </table></div>
+    <p>La passerelle ne croit jamais un client sur parole pour <code>forwarded</code> : elle le déduit du transfert réel (<code>forwardedFromId</code>). <code>capturedInApp</code> reste servi aux anciens clients, et vaut vrai exactement quand l'origine est <code>captured</code>.</p>
+  </section>
+
+  <section class="section">
+    <span class="eyebrow">2 · Le marqueur dans la bulle</span>
+    <h2>Une icône, sur ce qui vient d'ailleurs seulement</h2>
+    <div class="grid">
+      <div class="plate">
+        <span class="tag reco">A · retenue (porteur, 2026-11-30)</span>
+        <h3>On ne marque que ce qui vient d'ailleurs</h3>
+        <div class="thread">
+          <div class="b th">On se retrouve où ?<div class="meta">14:02</div></div>
+          <div class="b me">Devant la gare, je filme l'entrée<div class="meta">14:03 ✓✓</div></div>
+          <div class="b me"><div class="photo v"><span class="dur">0:12</span></div><div class="meta">14:03 ✓✓</div></div>
+          <div class="b th"><div class="photo"></div><div class="meta"><span class="ext" role="img" aria-label="Contenu externe">⇲</span>14:05</div></div>
+          <div class="b th"><span class="fwd">↪ Transféré de Zoé</span>Le train a 20 min de retard<div class="meta"><span class="ext" role="img" aria-label="Contenu externe">⇲</span>14:06</div></div>
+          <div class="b me">https://horaires.example/ligne-4<div class="meta"><span class="ext" role="img" aria-label="Contenu externe">⇲</span>14:07 ✓</div></div>
+        </div>
+        <div class="rule">
+          <span><b>Direct</b> : la bulle reste nue. C'est le cas le plus fréquent, et le fil ne se charge pas d'un badge à chaque message.</span>
+          <span><b>Externe</b> : une petite icône « ⇲ », sans texte, se pose à côté de l'heure, la même pour collé, importé et transféré. Un transfert garde en plus sa ligne « ↪ Transféré de X ».</span>
+          <span>Lecteur d'écran : « Contenu externe ».</span>
+        </div>
+      </div>
+      <div class="plate">
+        <span class="tag">B · écartée (porteur, 2026-11-30)</span>
+        <h3>On marque aussi le direct</h3>
+        <div class="thread">
+          <div class="b me"><div class="photo v"><span class="dur">0:12</span></div><div class="meta"><span class="live" aria-label="Filmé en direct">● direct</span>14:03 ✓✓</div></div>
+          <div class="b th"><div class="photo"></div><div class="meta"><span class="ext" role="img" aria-label="Contenu externe">⇲</span>14:05</div></div>
+          <div class="b me">Devant la gare<div class="meta">14:03 ✓✓</div></div>
+        </div>
+        <div class="rule">
+          <span>Un sceau vert « ● direct » sur les médias filmés ou enregistrés ici. Le texte frappé reste nu : marquer chaque texte chargerait tout le fil.</span>
+          <span><b>Écartée</b> : le direct est le cas normal, le marquer n'apprend rien. Seul l'externe porte une marque, et cette marque est une icône sans texte.</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <span class="eyebrow">3 · Les durées d'enregistrement</span>
+    <h2>Un vocal s'arrête à 1:15, une vidéo filmée à 5:00</h2>
+    <div class="grid">
+      <div class="plate">
+        <h3>Enregistreur vocal, 10 dernières secondes</h3>
+        <div class="recbar"><span class="dot"></span><span class="time">1:07</span><div class="wave" style="color:var(--rec)">
+          <i style="height:8px"></i><i style="height:16px"></i><i style="height:22px"></i><i style="height:12px"></i><i style="height:18px"></i><i style="height:9px"></i><i style="height:20px"></i><i style="height:14px"></i><i style="height:6px"></i><i style="height:17px"></i></div><span class="left">encore 8 s</span></div>
+        <div class="gauge"><span style="width:89%"></span></div>
+        <div class="rule">
+          <span>À 1:05, le temps restant apparaît et la jauge passe à l'orange, avec une vibration légère.</span>
+          <span>À 1:15, l'enregistrement s'arrête tout seul. La prise reste prête à envoyer, à réécouter ou à jeter : rien n'est perdu.</span>
+        </div>
+      </div>
+      <div class="plate">
+        <h3>Caméra du fil, vidéo</h3>
+        <div class="recbar"><span class="dot"></span><span class="time">4:52</span><span class="left">encore 8 s</span></div>
+        <div class="gauge"><span style="width:97%"></span></div>
+        <div class="rule">
+          <span>Même règle à 4:50 puis à 5:00. Sur le web, la caméra native ne se borne pas : une vidéo filmée de plus de 5 min s'envoie, et la passerelle la trace.</span>
+        </div>
+      </div>
+      <div class="plate">
+        <h3>Ce qui n'a pas de durée maximale</h3>
+        <ul class="plain">
+          <li>Un audio, une vidéo ou un document collé, importé, transféré ou choisi dans les fichiers.</li>
+          <li>Seule la limite de taille de la passerelle s'applique : 500 Mo pour un audio, 4 Go pour une vidéo.</li>
+          <li>Un enregistrement de réunion de 2 h s'envoie et se lit normalement.</li>
+        </ul>
+        <div class="rule"><span><b>La passerelle ne refuse rien pour le moment.</b> Un vocal ou une vidéo filmée trop longs laissent une trace <code>capture_over_limit</code> : plateforme, version, type, durée. Elle ne garde ni contenu ni texte, et sert à repérer le client qui les produit.</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <span class="eyebrow">4 · Quatre audios</span>
+    <h2>Un audio dit ce qu'il est avant qu'on l'écoute</h2>
+    <div class="grid">
+      <div class="plate">
+        <h3>Vocal · <code>voice</code></h3>
+        <div class="thread"><div class="b me"><div class="au"><span class="play">▶</span><div class="wave">
+          <i style="height:6px"></i><i style="height:14px"></i><i style="height:20px"></i><i style="height:10px"></i><i style="height:24px"></i><i style="height:16px"></i><i style="height:8px"></i><i style="height:18px"></i><i style="height:12px"></i><i style="height:22px"></i><i style="height:9px"></i><i style="height:15px"></i><i style="height:6px"></i><i style="height:19px"></i></div></div><div class="meta">0:42 · 14:10 ✓✓</div></div></div>
+        <div class="rule"><span>La forme d'onde de la voix, sans titre ni icône : c'est le rendu d'aujourd'hui. Aperçu de liste : « 🎙️ Message vocal · 0:42 ».</span></div>
+      </div>
+      <div class="plate">
+        <h3>Fichier audio · <code>file</code></h3>
+        <div class="thread"><div class="b th"><div class="kind">♫ Fichier audio</div><div class="fname">Réunion budget 2027.m4a</div><div class="au"><span class="play">▶</span><div class="track"></div></div><div class="meta"><span class="ext" role="img" aria-label="Contenu externe">⇲</span>1:52:08 · 14:12</div></div></div>
+        <div class="rule"><span>Le nom du fichier, une barre de lecture au lieu de la forme d'onde, une durée en heures si besoin, et la vitesse de lecture. Aperçu de liste : « ♫ Réunion budget 2027.m4a ».</span></div>
+      </div>
+      <div class="plate">
+        <h3>Copie de talkie · <code>talkie</code></h3>
+        <div class="thread"><div class="b th"><div class="kind">📻 Talkie · pas entendu en direct</div><div class="au"><span class="play">▶</span><div class="wave">
+          <i style="height:10px"></i><i style="height:18px"></i><i style="height:12px"></i><i style="height:20px"></i><i style="height:8px"></i><i style="height:14px"></i><i style="height:6px"></i></div></div><div class="meta">0:09 · 14:15</div></div></div>
+        <div class="rule"><span>Une forme d'onde courte, avec en tête « Talkie · pas entendu en direct ». Le nom du fichier n'est plus jamais montré. Aperçu de liste : « 📻 Talkie de Zoé · 0:09 ».</span></div>
+      </div>
+      <div class="plate">
+        <h3>Messagerie d'appel manqué · <code>voicemail</code></h3>
+        <div class="thread">
+          <div class="notice">↙ Appel audio manqué · 14:20</div>
+          <div class="b th"><div class="kind">☎ Message après appel manqué</div><div class="au"><span class="play">▶</span><div class="wave">
+            <i style="height:6px"></i><i style="height:16px"></i><i style="height:20px"></i><i style="height:10px"></i><i style="height:22px"></i><i style="height:12px"></i><i style="height:8px"></i><i style="height:18px"></i></div></div><div class="meta">0:31 · 14:21</div></div>
+        </div>
+        <div class="rule"><span>Rattaché juste sous la ligne « Appel manqué ». Rappeler est à un toucher, depuis la ligne d'appel. Aperçu de liste : « ☎ Message de Zoé après un appel manqué ».</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <span class="eyebrow">5 · La messagerie d'appel manqué (nouvelle fonction)</span>
+    <h2>Quand personne ne répond, on peut laisser un message</h2>
+    <div class="grid">
+      <div class="plate">
+        <div class="callcard"><div class="av"></div><h3>Zoé ne répond pas</h3><p>Appel audio · 0:38</p>
+          <div class="row"><span class="btn">🎙 Laisser un message</span><span class="btn ghost" style="color:#fff;border-color:#4a4f6e">Raccrocher</span></div></div>
+      </div>
+      <div class="plate">
+        <div class="rule">
+          <span><b>Quand.</b> L'appel est manqué, refusé, ou la personne est injoignable. Le bouton remplace l'écran de fin d'appel pendant 10 s.</span>
+          <span><b>Comment.</b> L'enregistreur vocal s'ouvre, avec la même limite de 1:15. À l'envoi, le message part dans la conversation directe avec <code>audioKind = voicemail</code> et rejoint le résumé de l'appel.</span>
+          <span><b>Chez Zoé.</b> Une notification « Message de Jean après un appel manqué », qui respecte son réglage « Messagerie ». Une conversation chiffrée reste chiffrée.</span>
+        </div>
+      </div>
+    </div>
+  </section>
+</div>

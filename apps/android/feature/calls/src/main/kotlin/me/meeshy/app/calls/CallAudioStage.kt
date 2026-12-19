@@ -1,10 +1,12 @@
 package me.meeshy.app.calls
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -13,7 +15,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudOff
 import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.Sync
-import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -23,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -33,19 +35,23 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import me.meeshy.feature.calls.R
+import me.meeshy.sdk.model.call.CallAudioStageLayout
+import me.meeshy.sdk.model.call.CallStateIcon
+import me.meeshy.sdk.model.call.CallStateIcons
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
 
-private val PAIR_AVATAR_SIZE = 120.dp
+private val PAIR_AVATAR_SIZE = CallAudioStageLayout.FULL_AVATAR_DP.dp
 private const val PILL_BACKGROUND_ALPHA = 0.15f
 private const val LOCAL_BADGE_RATIO = 0.4f
-private val LOCAL_BADGE_MIN = 44.dp
+internal val LOCAL_BADGE_MIN = 44.dp
+internal val TIGHT_BADGE_MIN = 20.dp
 
 /**
  * La disposition AUDIO de l'appel établi (miroir de iOS `audioCallLayout`) : la paire d'avatars de
- * 120 dp (le correspondant et, en pastille, soi), son nom, la durée, puis les pastilles de statut —
- * reconnexion, contact en sourdine, « Réseau faible (contact) » et « Serveur déconnecté ». Les
- * pastilles n'existent que tant que leur cause dure.
+ * 120 dp (le correspondant et, en pastille, soi), son nom, la durée, puis la rangée des états — reconnexion, contact
+ * en sourdine, serveur déconnecté —, chacun dit par son ICÔNE seule (#24129), sa phrase restant à TalkBack. Une icône
+ * n'existe que tant que sa cause dure.
  *
  * [signalingDegraded] vient de la couture de signalisation (`false` tant que rien ne l'alimente).
  */
@@ -55,13 +61,20 @@ internal fun CallAudioStage(
     peer: CallPeerVisual,
     modifier: Modifier = Modifier,
     signalingDegraded: Boolean = false,
+    /** D'où vient « le pair parle » : l'anneau et le halo de sa couleur n'existent qu'à la parole (P9). */
+    peerSpeech: CallPeerSpeechSource = CallPeerSpeechSource.NONE,
 ) {
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(MeeshySpacing.lg),
     ) {
-        CallAvatarPair(name = state.peerName, peer = peer, size = PAIR_AVATAR_SIZE)
+        CallAvatarPair(
+            name = state.peerName,
+            peer = peer,
+            size = PAIR_AVATAR_SIZE,
+            peerSpeech = peerSpeech,
+        )
         Text(
             text = callPeerTitle(state.peerName),
             style = MaterialTheme.typography.headlineMedium,
@@ -75,34 +88,62 @@ internal fun CallAudioStage(
 
 /** Le correspondant et, en pastille au coin bas-fin, soi : décoratif, le nom est lu par le texte voisin. */
 @Composable
-internal fun CallAvatarPair(name: String, peer: CallPeerVisual, size: Dp, modifier: Modifier = Modifier) {
-    val badge = maxOf(LOCAL_BADGE_MIN, size * LOCAL_BADGE_RATIO)
+internal fun CallAvatarPair(
+    name: String,
+    peer: CallPeerVisual,
+    size: Dp,
+    modifier: Modifier = Modifier,
+    /** Sa couleur d'auteur ([CallTileRim.peerFace]) et sa parole : l'anneau et le halo fondent à l'opacité ; au repos, rien. */
+    peerSpeech: CallPeerSpeechSource = CallPeerSpeechSource.NONE,
+    /** #18488 : the floor of the « you » badge; the tight avatar of a low window lowers it so the badge never outgrows its avatar. */
+    badgeMin: Dp = LOCAL_BADGE_MIN,
+) {
+    val badge = maxOf(badgeMin, size * LOCAL_BADGE_RATIO)
+    val reach = callSpeakingReach(compact = false)
     Box(modifier = modifier.clearAndSetSemantics { }) {
-        CallAvatarDisc(name = name, size = size, avatarUrl = peer.avatarUrl, ring = peer.ring)
+        CallSpeakingAvatar(
+            name = name,
+            size = size,
+            avatarUrl = peer.avatarUrl,
+            colorHex = CallTileRim.peerFace(peerSpeech.peerUserId),
+            speaking = rememberPeerSpeaking(peerSpeech),
+            reduceMotion = rememberCallReduceMotion(),
+            compact = false,
+            ring = peer.ring,
+        )
         CallAvatarDisc(
             name = peer.localBadgeName(stringResource(R.string.call_avatar_you)),
             size = badge,
             avatarUrl = peer.selfAvatarUrl,
-            modifier = Modifier.align(Alignment.BottomEnd).offset(x = badge * 0.22f, y = badge * 0.12f),
+            modifier = Modifier.align(Alignment.BottomEnd).offset(x = badge * 0.22f - reach, y = badge * 0.12f - reach),
         )
     }
 }
 
+/**
+ * La durée de l'appel, lue « Durée de l'appel » puis son temps parlé. [compact] : la ligne de l'en-tête compact
+ * (#17529, iOS `CallCompactAudioHeader`), sans capsule, en chiffres tabulaires.
+ */
 @Composable
-private fun CallStageDuration(fixedClock: String, fixedSeconds: Long, live: Boolean) {
+internal fun CallStageDuration(fixedClock: String, fixedSeconds: Long, live: Boolean, compact: Boolean = false) {
     val seconds = liveOrFixedSeconds(live, LocalCallLiveSeconds.current, fixedSeconds)
     val clock = if (live) clockLabel(seconds) else fixedClock
     val resources = LocalContext.current.resources
     val description = stringResource(R.string.call_duration_a11y)
     val spoken = remember(seconds, resources) { CallSpokenDuration.spoken(resources, seconds) }
-    Text(
-        text = clock,
-        style = MaterialTheme.typography.bodyLarge,
-        fontWeight = FontWeight.Medium,
-        color = CallPalette.Brand,
-        modifier = Modifier
+    val capsule = if (compact) {
+        Modifier
+    } else {
+        Modifier
             .background(CallPalette.Brand.copy(alpha = PILL_BACKGROUND_ALPHA), CircleShape)
             .padding(horizontal = MeeshySpacing.lg, vertical = MeeshySpacing.xsPlus)
+    }
+    Text(
+        text = clock,
+        style = if (compact) MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum") else MaterialTheme.typography.bodyLarge,
+        fontWeight = FontWeight.Medium,
+        color = CallPalette.Brand,
+        modifier = capsule
             .semantics {
                 contentDescription = description
                 stateDescription = spoken
@@ -110,40 +151,92 @@ private fun CallStageDuration(fixedClock: String, fixedSeconds: Long, live: Bool
     )
 }
 
+/** #24129 — la rangée des états sous la durée : une icône par état ([CallStateIcons.stage]), aucune phrase écrite. */
 @Composable
-private fun CallStagePills(state: CallUiState, signalingDegraded: Boolean) {
-    val warning = MeeshyTheme.tokens.warning
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(MeeshySpacing.sm),
+internal fun CallStagePills(
+    state: CallUiState,
+    signalingDegraded: Boolean,
+    horizontalAlignment: Alignment.Horizontal = Alignment.CenterHorizontally,
+) {
+    val icons = CallStateIcons.stage(
+        isReconnecting = state.status == CallStatus.RECONNECTING,
+        isPeerMuted = state.isPeerMuted,
+        isSignalingDegraded = signalingDegraded,
+    )
+    if (icons.isEmpty()) return
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.sm, horizontalAlignment),
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (state.status == CallStatus.RECONNECTING) {
-            CallStatusPill(Icons.Filled.Sync, stringResource(R.string.call_status_reconnecting, state.reconnectAttempt), warning)
-        }
-        if (state.isPeerMuted) {
-            CallStatusPill(Icons.Filled.MicOff, stringResource(R.string.call_stage_peer_muted), CallPalette.InkSecondary)
-        }
-        if (state.isPeerQualityDegraded) {
-            CallStatusPill(Icons.Filled.WifiOff, stringResource(R.string.call_stage_peer_network), warning)
-        }
-        if (signalingDegraded) {
-            CallStatusPill(Icons.Filled.CloudOff, stringResource(R.string.call_stage_signaling), warning)
+        icons.forEach { icon ->
+            val tint = callStateIconTint(icon)
+            CallStateIconBadge(icon, state.reconnectAttempt, tint, background = tint.copy(alpha = PILL_BACKGROUND_ALPHA))
         }
     }
 }
 
-/** Une pastille de statut : icône et texte teintés, sur une capsule à 15 % de la même teinte. */
+/**
+ * #24129 — un état de l'appel dit par son icône seule, sur un disque : TalkBack lit sa phrase entière ([callStateIconSpeech]).
+ * La scène audio et la vignette de l'appel réduit (#24128) la posent toutes deux.
+ */
 @Composable
-internal fun CallStatusPill(icon: ImageVector, text: String, color: Color) {
-    Row(
-        modifier = Modifier
-            .background(color.copy(alpha = PILL_BACKGROUND_ALPHA), CircleShape)
-            .padding(horizontal = MeeshySpacing.smPlus, vertical = MeeshySpacing.xs)
-            .semantics(mergeDescendants = true) { },
-        horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xs),
-        verticalAlignment = Alignment.CenterVertically,
+internal fun CallStateIconBadge(
+    icon: CallStateIcon,
+    reconnectAttempt: Int,
+    tint: Color,
+    background: Color,
+    modifier: Modifier = Modifier,
+    size: Dp = STATE_ICON_BADGE,
+) {
+    val speech = callStateIconSpeech(icon, reconnectAttempt)
+    Box(
+        modifier = modifier
+            .size(size)
+            .background(background, CircleShape)
+            .clearAndSetSemantics { contentDescription = speech },
+        contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(12.dp))
-        Text(text = text, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Medium, color = color)
+        Icon(callStateIconVector(icon), contentDescription = null, tint = tint, modifier = Modifier.size(size * STATE_ICON_RATIO))
     }
+}
+
+internal fun callStateIconVector(icon: CallStateIcon): ImageVector = when (icon) {
+    CallStateIcon.RECONNECTING -> Icons.Filled.Sync
+    CallStateIcon.SIGNALING_DEGRADED -> Icons.Filled.CloudOff
+    CallStateIcon.PEER_MUTED -> Icons.Filled.MicOff
+}
+
+/** La phrase que l'icône remplace à l'écran, et que TalkBack lit toujours. */
+@Composable
+internal fun callStateIconSpeech(icon: CallStateIcon, reconnectAttempt: Int): String = when (icon) {
+    CallStateIcon.RECONNECTING -> stringResource(R.string.call_status_reconnecting, reconnectAttempt)
+    CallStateIcon.SIGNALING_DEGRADED -> stringResource(R.string.call_stage_signaling)
+    CallStateIcon.PEER_MUTED -> stringResource(R.string.call_stage_peer_muted)
+}
+
+/** La teinte d'un état : l'ambre d'alerte pour le lien, l'encre secondaire pour le micro de l'autre (iOS `CallStateIcon.tone`). */
+@Composable
+internal fun callStateIconTint(icon: CallStateIcon): Color = when (icon) {
+    CallStateIcon.RECONNECTING, CallStateIcon.SIGNALING_DEGRADED -> MeeshyTheme.tokens.warning
+    CallStateIcon.PEER_MUTED -> CallPalette.InkSecondary
+}
+
+private val STATE_ICON_BADGE = 28.dp
+private const val STATE_ICON_RATIO = 0.57f
+
+/**
+ * #17945 (B) et son extension, loi 11 — le fond de la scène : derrière l'avatar d'un duo audio (l'avatar regrandit à
+ * 120 dp, [CallAudioStageLayout]) et autour de la grille d'un groupe, caméras allumées ou non. Un toucher y range
+ * l'en-tête, la pilule et le journal, un nouveau toucher les rend. Posé SOUS la colonne de l'appel, comme le toucher de la
+ * scène vidéo : un bouton ou une vignette touchés répondent toujours, seul l'espace libre arrive ici. Muet pour TalkBack,
+ * qui ne range jamais les contrôles (l'écran ne le pose alors pas).
+ */
+@Composable
+internal fun CallSceneBackgroundTapTarget(onTap: () -> Unit, modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .fillMaxSize()
+            .pointerInput(onTap) { detectTapGestures(onTap = { onTap() }) }
+            .clearAndSetSemantics { },
+    )
 }

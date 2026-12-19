@@ -29,6 +29,21 @@ enum iPadRightColumn: Equatable {
     }
 }
 
+/// Le retour d'une page du panneau droit (#18443) : une sous-page d'une communauté rend la communauté, comme
+/// la pile de l'iPhone ; toute autre page ferme le panneau. `Router.onPopRequested` le lit.
+enum iPadPanelBack {
+    static func route(poppedFrom route: Route) -> Route? {
+        switch route {
+        case .communityMembers(let communityId), .communityInvite(let communityId):
+            return .communityDetail(communityId)
+        case .communitySettings(let community):
+            return .communityDetail(community.id)
+        default:
+            return nil
+        }
+    }
+}
+
 /// La pile du JEU au-dessus de la route racine du panneau droit (#9564, amendement n° 4). Elle ne vaut que pour SA
 /// racine : un panneau ouvert sur une autre route part d'une pile vide, sans jamais rejouer une page d'avant.
 struct GamePanelTrail {
@@ -91,6 +106,8 @@ struct iPadRightPanel: View {
     let notificationManager: NotificationToastManager
     let onOpenConversation: (Conversation) -> Void
     let onNotificationTap: (APINotification) -> Void
+    /// `router.pop()` : le retour anime le panneau et rend le parent d'une sous-page (#18443).
+    let onPop: () -> Void
 
     var body: some View {
         NavigationStack(path: $gamePath) {
@@ -120,8 +137,7 @@ struct iPadRightPanel: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button {
-                        HapticFeedback.light()
-                        rightPanelRoute = nil
+                        onPop()
                     } label: {
                         Image(systemName: "chevron.backward")
                     }
@@ -133,7 +149,7 @@ struct iPadRightPanel: View {
         // Rend `dismiss()` opérant pour les écrans racine du panneau : ils ne
         // sont ni poussés ni présentés, leur bouton retour n'avait donc aucun
         // effet. Cf. `PanelBackAction`.
-        .environment(\.meeshyPanelDismiss, { rightPanelRoute = nil })
+        .environment(\.meeshyPanelDismiss, onPop)
     }
 }
 
@@ -149,6 +165,8 @@ struct iPadPanelDestination: View {
     let notificationManager: NotificationToastManager
     let onOpenConversation: (Conversation) -> Void
     let onNotificationTap: (APINotification) -> Void
+    /// Le retour du panneau (`router.pop()`) : « Terminé » d'une invitation rend la communauté (#18443).
+    @Environment(\.meeshyPanelDismiss) private var panelBack
 
     var body: some View {
         switch route {
@@ -158,14 +176,14 @@ struct iPadPanelDestination: View {
         case .profile:
             ProfileView()
                                 .navigationBarHidden(true)
-        case .contacts(let initialTab):
-            ContactsHubView(initialTab: initialTab)
+        case .contacts(let initialTab, let circle):
+            PeopleRouteDestination(tab: initialTab, circle: circle)
                 .navigationBarHidden(true)
         case .peopleDiscovery(let initialTab):
             PeopleDiscoveryView(initialTab: initialTab)
                 .navigationBarHidden(true)
         case .nearbyDiscovery(let initialCoordinate):
-            NearbyDiscoveryView(initialCoordinate: initialCoordinate?.coordinate)
+            UnifiedMapFeedDoor(initialCoordinate: initialCoordinate)
                 .navigationBarHidden(true)
         case .communityList:
             CommunityListView(
@@ -178,9 +196,9 @@ struct iPadPanelDestination: View {
                 onDismiss: { rightPanelRoute = nil }
             )
             .navigationBarHidden(true)
-        case .communityDetail(let communityId):
+        case .communityDetail(let communityId, let viaLink):
             CommunityDetailView(
-                communityId: communityId,
+                communityId: communityId, arrivesThroughLink: viaLink,
                 onSelectConversation: { apiConversation in
                     let currentUserId = AuthManager.shared.currentUser?.id ?? ""
                     let conv = apiConversation.toConversation(currentUserId: currentUserId)
@@ -223,7 +241,7 @@ struct iPadPanelDestination: View {
                 }
             )
         case .communityInvite(let communityId):
-            CommunityInviteView(communityId: communityId, onDone: { rightPanelRoute = nil })
+            CommunityInviteView(communityId: communityId, onDone: { panelBack?() })
         case .notifications:
             NotificationListView(
                 onNotificationTap: { notification in
@@ -242,15 +260,14 @@ struct iPadPanelDestination: View {
         case .userStats:
             UserStatsView()
                                 .navigationBarHidden(true)
-        // L'ancien tableau de bord (#9564, amendement n° 4) ouvre la première page, une version durant.
-        case .progression, .progressionDashboard:
+        case .progression:
             ProgressionView()
                                 .navigationBarHidden(true)
         case .progressionSection(let section):
             ProgressionSectionPage(section: section)
                 .navigationBarHidden(true)
-        case .progressionRules(let rule, let section):
-            GameRulesPage(focusedRule: rule, focusedSection: section)
+        case .progressionRules(let rule, let section, let concept):
+            GameRulesPage(focusedRule: rule, focusedSection: section, focusedConcept: concept)
                 .navigationBarHidden(true)
         case .progressionNotebook:
             GameNotebookPage()
@@ -261,25 +278,13 @@ struct iPadPanelDestination: View {
         case .progressionConcept(let concept, let section):
             ProgressionConceptPage(concept: concept, section: section)
                 .navigationBarHidden(true)
-        case .links:
-            LinksHubView()
-                        case .affiliate:
-            AffiliateView()
-                                .navigationBarHidden(true)
-        case .trackingLinks:
-            TrackingLinksView()
-                                .navigationBarHidden(true)
-        case .shareLinks:
-            ShareLinksView()
-                                .navigationBarHidden(true)
-        case .communityLinks:
-            CommunityLinksView()
-                                .navigationBarHidden(true)
+        case .links, .affiliate, .trackingLinks, .shareLinks, .communityLinks, .myAddresses:
+            LinksRouteDestination(route: route)
         case .dataExport:
             DataExportView()
                                 .navigationBarHidden(true)
         case .postDetail(let postId, let initialPost, let showComments, let commentId, let parentCommentId):
-            PostDetailView(postId: postId, initialPost: initialPost, showComments: showComments, targetCommentId: commentId, targetParentCommentId: parentCommentId)
+            PostDetailView(postId: postId, initialPost: initialPost, showComments: showComments, targetCommentId: commentId, targetParentCommentId: parentCommentId).id(PostDetailSheetTarget(route)?.id)
         case .hashtagResults(let tag):
             HashtagResultsView(tag: tag)
         case .bookmarks:
@@ -314,101 +319,6 @@ struct iPadPanelDestination: View {
     }
 }
 
-struct iPadLeftColumnHeader: View {
-    let title: String
-    var showFeedButton: Bool = false
-    var onFeedTap: (() -> Void)?
-    var notificationCount: Int = 0
-    var onNotificationsTap: (() -> Void)?
-    var onSettingsTap: (() -> Void)?
-
-    private var theme: ThemeManager { ThemeManager.shared }
-    @Environment(\.colorScheme) private var colorScheme
-    private var isDark: Bool { colorScheme == .dark }
-
-    var body: some View {
-        HStack(spacing: MeeshySpacing.md) {
-            if showFeedButton {
-                Button {
-                    HapticFeedback.light()
-                    onFeedTap?()
-                } label: {
-                    HStack(spacing: MeeshySpacing.xsPlus) {
-                        Image(systemName: "square.stack.fill")
-                            .font(MeeshyFont.relative(MeeshyIconSize.sm, weight: .semibold))
-                        Text(String(localized: "root.ipad.feed", defaultValue: "Flux", bundle: .main))
-                            .font(MeeshyFont.relative(MeeshyFont.labelSize, weight: .semibold))
-                    }
-                    .foregroundStyle(
-                        LinearGradient(
-                            colors: [MeeshyColors.indigo500, MeeshyColors.indigo700],
-                            startPoint: .leading,
-                            endPoint: .trailing
-                        )
-                    )
-                    .padding(.horizontal, MeeshySpacing.md)
-                    .padding(.vertical, MeeshySpacing.xsPlus)
-                    .background(
-                        Capsule()
-                            .fill(MeeshyColors.indigo100.opacity(isDark ? 0.15 : 1))
-                    )
-                }
-            }
-
-            Text(title)
-                .font(MeeshyFont.relative(MeeshyFont.title3Size, weight: .bold))
-                .foregroundStyle(theme.textPrimary)
-                .accessibilityAddTraits(.isHeader)
-
-            Spacer()
-
-            if let onNotificationsTap {
-                Button {
-                    HapticFeedback.light()
-                    onNotificationsTap()
-                } label: {
-                    ZStack(alignment: .topTrailing) {
-                        Image(systemName: "bell.fill")
-                            .font(MeeshyFont.relative(MeeshyIconSize.md, weight: .medium))
-                            .foregroundStyle(theme.textSecondary)
-
-                        if notificationCount > 0 {
-                            Text(NotificationBadge.displayed(notificationCount))
-                                // Doctrine 86i : le compteur reste figé face au Dynamic
-                                // Type, mais la pastille s'élargit — « 99+ » entier.
-                                .font(MeeshyFont.relative(MeeshyFont.microSize, weight: NotificationBadge.fontWeight))
-                                .foregroundStyle(Color.white)
-                                .lineLimit(1)
-                                .padding(.horizontal, MeeshySpacing.xs)
-                                .frame(minWidth: 16, minHeight: 16)
-                                .background(Capsule().fill(MeeshyColors.error))
-                                .offset(x: 6, y: -6)
-                                .accessibilityHidden(true)
-                        }
-                    }
-                }
-                .accessibilityLabel(String(localized: "root.ipad.notifications", defaultValue: "Notifications", bundle: .main))
-                .accessibilityValue(notificationCount > 0 ? String(notificationCount) : "")
-            }
-
-            if let onSettingsTap {
-                Button {
-                    HapticFeedback.light()
-                    onSettingsTap()
-                } label: {
-                    Image(systemName: "gearshape.fill")
-                        .font(MeeshyFont.relative(MeeshyIconSize.md, weight: .medium))
-                        .foregroundStyle(theme.textSecondary)
-                }
-                .accessibilityLabel(String(localized: "root.ipad.settings", defaultValue: "Paramètres", bundle: .main))
-            }
-        }
-        .padding(.horizontal, MeeshySpacing.lg)
-        .padding(.vertical, MeeshySpacing.md)
-        .background(theme.backgroundPrimary.opacity(0.95))
-    }
-}
-
 // MARK: - iPad Resizable Handle
 
 struct iPadResizableHandle: View {
@@ -434,7 +344,7 @@ struct iPadResizableHandle: View {
             RoundedRectangle(cornerRadius: 2)
                 .fill(isDragging ? MeeshyColors.indigo400 : (isDark ? Color.white.opacity(MeeshyOpacity.light) : Color.black.opacity(MeeshyOpacity.light)))
                 .frame(width: 4, height: 36)
-                .animation(.easeInOut(duration: 0.15), value: isDragging)
+                .animation(.easeInOut(duration: MeeshyGlassRecipe.toneFadeDuration), value: isDragging)
         }
         .frame(width: handleWidth)
         .contentShape(Rectangle())

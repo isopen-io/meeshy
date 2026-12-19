@@ -23,6 +23,7 @@ import me.meeshy.core.common.DefaultDispatcher
 import me.meeshy.sdk.cache.CacheResult
 import me.meeshy.sdk.cache.valueOrNull
 import me.meeshy.sdk.engagement.EngagementProgressRepository
+import me.meeshy.sdk.game.GameMissionsUpdatedBinding
 import me.meeshy.sdk.model.game.GameBlock
 import me.meeshy.sdk.model.game.GameGlory
 import me.meeshy.sdk.model.game.GameUpdatedEvent
@@ -80,6 +81,7 @@ data class ProgressionUiState(
 class ProgressionViewModel @Inject constructor(
     private val repository: EngagementProgressRepository,
     private val messages: MessageSocketManager,
+    private val missions: GameMissionsUpdatedBinding,
     @DefaultDispatcher private val defaultDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
 
@@ -108,6 +110,7 @@ class ProgressionViewModel @Inject constructor(
 
     init {
         viewModelScope.launch { messages.gameUpdated.collect(::receive) }
+        viewModelScope.launch { missions.updated.collect { rereadSilently() } }
     }
 
     /**
@@ -120,6 +123,10 @@ class ProgressionViewModel @Inject constructor(
         val incoming = event.gameRevision
         val shown = state.value.snapshot?.gameRevision
         if (incoming != null && shown != null && incoming <= shown) return
+        rereadSilently()
+    }
+
+    private suspend fun rereadSilently() {
         try {
             repository.refresh()
         } catch (cancelled: CancellationException) {

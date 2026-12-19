@@ -29,14 +29,13 @@ import os
 
 // MARK: - Real-time Translation Type (text translations, not in SDK)
 
-struct MessageTranslation: Identifiable, Equatable {
+nonisolated struct MessageTranslation: Identifiable, Equatable, Sendable {
     let id: String
     let messageId: String
     let sourceLanguage: String
     let targetLanguage: String
     let translatedContent: String
-    /// FACULTATIF — le fil ne garantit pas le modèle (audit iOS ↔ passerelle,
-    /// 2026-09-11) : une entrée de `Message.translations` écrite par une version
+    /// FACULTATIF — le fil ne garantit pas le modèle (audit iOS ↔ passerelle): une entrée de `Message.translations` écrite par une version
     /// antérieure n'en porte pas, et le schéma wire ne la déclare pas
     /// `nullable`, donc elle arrive absente. Aucune surface ne l'affiche ; la
     /// rendre obligatoire ne protégeait rien et coûtait la traduction entière.
@@ -53,20 +52,19 @@ extension ConversationViewModel {
 
     func extractTextTranslations(from apiMessages: [APIMessage]) {
         let prism = MessageTranslationMerge.prism(of: preferredLanguages)
-        for msg in apiMessages {
-            guard let translations = msg.translations, !translations.isEmpty else { continue }
-            absorbTranslations(
-                MessageTranslationMerge.translations(from: translations, originalLanguage: msg.originalLanguage),
-                for: msg.id, prism: prism
-            )
-        }
+        absorbTranslations(apiMessages.compactMap { msg in
+            guard let translations = msg.translations, !translations.isEmpty else { return nil }
+            return (msg.id, MessageTranslationMerge.translations(from: translations, originalLanguage: msg.originalLanguage))
+        }, prism: prism)
     }
 
-    private func absorbTranslations(_ incoming: [MessageTranslation], for messageId: String, prism: Set<String>) {
-        messageTranslations[messageId] = MessageTranslationMerge.merging(
-            incoming, into: messageTranslations[messageId] ?? [], prism: prism
-        )
-        translationResolutionCache.removeValue(forKey: messageId)
+    /// Fusionne un LOT de traductions et le publie d'une seule affectation (#24171) : une publication par
+    /// message réveillait la liste autant de fois, et chacune vidait le cache de résolution du Prisme.
+    func absorbTranslations(_ batch: [(messageId: String, translations: [MessageTranslation])], prism: Set<String>) {
+        guard !batch.isEmpty else { return }
+        let merged = MessageTranslationMerge.absorbing(batch, into: messageTranslations, prism: prism)
+        guard merged != messageTranslations else { return }
+        messageTranslations = merged
     }
 
     func hydrateTranslationsFromCache(messageIds: [String]? = nil) async {
@@ -74,28 +72,12 @@ extension ConversationViewModel {
         let prism = MessageTranslationMerge.prism(of: preferredLanguages)
 
         let cached = await translationSource.cached(for: msgIds)
-        for (msgId, translations) in cached {
-            absorbTranslations(MessageTranslationMerge.translations(from: translations), for: msgId, prism: prism)
-        }
+        absorbTranslations(cached.map { ($0.key, MessageTranslationMerge.translations(from: $0.value)) }, prism: prism)
 
         let uncoveredIds = msgIds.filter { messageTranslations[$0] == nil || messageTranslations[$0]?.isEmpty == true }
         guard !uncoveredIds.isEmpty else { return }
         let persisted = await translationSource.persisted(for: uncoveredIds)
-        for (msgId, records) in persisted {
-            absorbTranslations(MessageTranslationMerge.translations(from: records, messageId: msgId), for: msgId, prism: prism)
-        }
-    }
-
-    /// Pré-hydrate `messageTranslations` depuis GRDB AVANT que `messageStore`
-    /// ne fasse surfacer les messages : le tout premier rendu applique déjà le
-    /// Prisme Linguistique, sans second temps.
-    func hydratePersistedTranslations() async {
-        let grouped = await translationSource.recentPersisted(conversationId: conversationId, limit: 80)
-        guard !grouped.isEmpty else { return }
-        let prism = MessageTranslationMerge.prism(of: preferredLanguages)
-        for (msgId, records) in grouped {
-            absorbTranslations(MessageTranslationMerge.translations(from: records, messageId: msgId), for: msgId, prism: prism)
-        }
+        absorbTranslations(persisted.map { ($0.key, MessageTranslationMerge.translations(from: $0.value, messageId: $0.key)) }, prism: prism)
     }
 
     /// Éviction des traductions d'un message dont le CONTENU vient de changer.
@@ -148,8 +130,7 @@ extension ConversationViewModel {
     /// traduction audio à la demande) — DÉLÈGUE au canal unique du message
     /// (`bubbleLanguageSelections`), le seul que l'hôte observe et que
     /// `playAudio`/`syncActiveTrack` lisent. `activeAudioLanguageOverrides`
-    /// était un canal MORT (écrit ici, lu par personne — revue adversariale
-    /// 2026-08-18) : sélectionner une langue dans la vue Langue ne changeait
+    /// était un canal MORT (écrit ici): sélectionner une langue dans la vue Langue ne changeait
     /// ni la piste, ni le karaoké, ni le drapeau.
     func setActiveAudioLanguage(for messageId: String, language: String?) {
         setBubbleActiveDisplayLanguage(language, for: messageId)

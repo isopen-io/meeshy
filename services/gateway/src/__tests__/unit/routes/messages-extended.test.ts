@@ -52,19 +52,6 @@ jest.mock('../../../utils/translation-transformer', () => ({
   transformTranslationsToArray: jest.fn().mockReturnValue([]),
 }));
 
-jest.mock('@meeshy/shared/types/socketio-events', () => ({
-  SERVER_EVENTS: {
-    MESSAGE_EDITED: 'message:edited',
-    MESSAGE_DELETED: 'message:deleted',
-    READ_STATUS_UPDATED: 'read-status:updated',
-    ATTACHMENT_STATUS_UPDATED: 'attachment-status:updated',
-  },
-  ROOMS: {
-    conversation: (id: string) => `conversation:${id}`,
-    user: (id: string) => `user:${id}`,
-  },
-}));
-
 jest.mock('../../../validation/helpers', () => ({
   validateParams: jest.fn(() => async () => {}),
   validateBody: jest.fn(() => async () => {}),
@@ -716,7 +703,14 @@ describe('DELETE /messages/:messageId — offline delivery replay', () => {
         actorUserId: USER_ID,
         eventType: 'deleted',
         messageId: MSG_ID,
-        payload: { messageId: MSG_ID, conversationId: CONV_ID },
+        // #18159 — le retrait voyage avec l'heure SERVEUR qui vient d'être
+        // écrite : un destinataire absent rejoue des heures plus tard, et son
+        // horloge locale daterait la pierre tombale de sa RECONNEXION.
+        payload: {
+          messageId: MSG_ID,
+          conversationId: CONV_ID,
+          deletedAt: ((app as any).prisma.message.update.mock.calls.at(-1)[0].data.deletedAt as Date).toISOString(),
+        },
       })
     );
   });

@@ -29,7 +29,7 @@ public struct CommentQuotedMedia: Codable, Sendable, Equatable, Identifiable {
             case .image: return "photo"
             case .video: return "play.rectangle"
             case .audio: return "waveform"
-            case .location: return "mappin.and.ellipse"
+            case .location: return MeeshySymbol.pin
             case .file: return "doc"
             }
         }

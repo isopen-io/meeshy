@@ -9,6 +9,8 @@ import type { StickerPackDetail } from '@meeshy/shared/types/sticker-pack';
 
 import { GlyphSvg } from './glyph';
 import { COMPOSER_GLYPHS } from './glyphs-composer';
+import { SETTINGS_GLYPHS } from './glyphs-settings';
+import { InfoHintButton, InfoHintText, useInfoHint } from './info-hint';
 import { Link } from '@/routes/route-table';
 import { Sheet } from './sheet';
 import { FavoriteStar } from './sticker-favorite-star';
@@ -29,10 +31,13 @@ import { translateStickerPacks } from '@/lib/i18n-sticker-packs-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { isMeeBuiltinPack } from '@/lib/mee/types';
 import { appelNatifMethode, coqueCourante } from '@/lib/native-shell';
-import { isFavorite, readFavorites, toggleFavorite, writeFavorites } from '@/lib/stickers/favorites';
+import { hasCatalogueFavorite, isFavorite, pinnedPackItems, readFavorites, toggleFavorite, writeFavorites } from '@/lib/stickers/favorites';
 import type { StickerFavorite } from '@/lib/stickers/favorites';
+import type { CatalogueFileDeps } from '@/lib/stickers/catalogue-file';
+import { copiedStickerPick, type CopiedStickerPick } from '@/lib/stickers/copied-sticker';
 import { stickerFileOf, stickerRefusalKey } from '@/lib/stickers/library-file';
 import { imageFilesOf, prepareStickerSource, readClipboardImages } from '@/lib/stickers/prepare';
+import { useAwaitedStickerTemplates } from '@/lib/stickers/use-sticker-duos';
 
 /**
  * **« MES STICKERS »** (#7938) — la palette de la tuile « Sticker » du tiroir,
@@ -55,7 +60,9 @@ import { imageFilesOf, prepareStickerSource, readClipboardImages } from '@/lib/s
  */
 const MeeStickerPanel = lazy(() => import('./composer-mee-stickers').then((m) => ({ default: m.MeeStickerPanel })));
 const PackStickerPanel = lazy(() => import('./composer-pack-stickers').then((m) => ({ default: m.PackStickerPanel })));
+const CatalogueStickerPanel = lazy(() => import('./composer-catalogue-stickers').then((m) => ({ default: m.CatalogueStickerPanel })));
 const StickerShop = lazy(() => import('./composer-sticker-shop').then((m) => ({ default: m.StickerShop })));
+const GifPanel = lazy(() => import('./composer-gif-panel').then((m) => ({ default: m.GifPanel })));
 
 /**
  * Les onglets de la feuille (directive porteur 2026-10-02, #9068, #9069,
@@ -68,6 +75,8 @@ const StickerShop = lazy(() => import('./composer-sticker-shop').then((m) => ({ 
  * ÉPINGLER : l'appui long d'iOS, ici l'évènement `contextmenu` — le navigateur
  * le lève au clic droit, à l'appui long tactile (coque Android comprise) et à
  * la touche Menu ou Maj+F10 du clavier. Le geste bascule : épingle, ou retire.
+ * Tout sticker s'épingle (#22968) — « Mes stickers », Mee et Meo, catalogue,
+ * packs des tiers — et « Favoris » le rejoue comme son propre onglet.
  *
  * Les libellés des packs (`stickerPacks.*`) arrivent AVEC la feuille
  * (`composer.tsx`), jamais au démarrage.
@@ -75,9 +84,32 @@ const StickerShop = lazy(() => import('./composer-sticker-shop').then((m) => ({ 
  * Un onglet de pack porte le SLUG du pack ; `favorites`, `mine` et `shop` sont
  * des slugs réservés (`isReservedStickerPackSlug`) — aucun pack ne les prend.
  */
-type StickerTab = 'favorites' | 'mine' | 'shop' | (string & {});
+type StickerTab = 'favorites' | 'mine' | 'shop' | typeof CATALOGUE_TAB | typeof GIF_TAB | (string & {});
 
-const tabsOf = (packs: readonly StickerPackDetail[]): readonly StickerTab[] => ['favorites', ...packs.map((pack) => pack.slug), 'mine', 'shop'];
+/**
+ * Le catalogue complet (#22809) — son onglet porte un deux-points, qu'aucun
+ * slug de pack ne peut contenir (`PACK_SLUG_PATTERN`) : aucune collision
+ * possible avec un pack de tiers. Il s'ouvre en premier quand un message est
+ * en cours d'écriture, parce que c'est lui qui propose les stickers du texte.
+ */
+const CATALOGUE_TAB = 'meeshy:catalogue';
+/**
+ * La puce « GIF » (#23058, décision du porteur du 2026-12-09) : le GIF n'a ni
+ * tuile ni feuille à lui, il vit ici, après « Personnalisés » et avant la
+ * boutique, comme sur iOS. Elle n'existe que si l'hôte sait envoyer un GIF
+ * (`onPickGif`, loi 4) ; son id porte un deux-points, comme le catalogue.
+ */
+const GIF_TAB = 'meeshy:gif';
+const NO_TEMPLATES: readonly string[] = [];
+
+const tabsOf = (packs: readonly StickerPackDetail[], gifs: boolean): readonly StickerTab[] => [
+  'favorites',
+  CATALOGUE_TAB,
+  ...packs.map((pack) => pack.slug),
+  'mine',
+  ...(gifs ? [GIF_TAB] : []),
+  'shop',
+];
 
 /** Ce que la feuille rend à l'hôte : l'image à joindre et le descripteur du champ `sticker`. */
 export type PickedSticker = { readonly file: File; readonly sticker: MessageSticker };
@@ -91,11 +123,20 @@ const ACTION_STYLE = {
 } as const;
 
 export function ComposerStickerSheet({
+  draft = '',
   onPick,
+  onPickGif,
   onClose,
+  fileDeps,
 }: {
+  /** TÉMOIN : la relecture et le dessin d'un sticker du catalogue (#22809). */
+  readonly fileDeps?: CatalogueFileDeps;
+  /** Le texte en cours dans le composeur (#22809) : le catalogue en propose les stickers. */
+  readonly draft?: string;
   /** Le sticker CHOISI et son image — l'hôte l'envoie tel quel. */
   readonly onPick: (picked: PickedSticker) => void;
+  /** Le GIF CHOISI dans la puce « GIF » (#23058) — ABSENT ⇒ PAS DE PUCE (loi 4). */
+  readonly onPickGif?: (file: File) => void;
   readonly onClose: () => void;
 }) {
   const language = currentInterfaceLanguage();
@@ -104,9 +145,12 @@ export function ComposerStickerSheet({
   const [busy, setBusy] = useState(false);
   const [managing, setManaging] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
-  const [chosenTab, setTab] = useState<StickerTab>('mine');
+  const awaited = useAwaitedStickerTemplates();
+  const [chosenTab, setTab] = useState<StickerTab>(() => (draft.trim() === '' && awaited === null ? 'mine' : CATALOGUE_TAB));
   const [favorites, setFavorites] = useState<readonly StickerFavorite[]>(() => readFavorites());
   const [favoriteNotice, setFavoriteNotice] = useState('');
+  const pasteHintState = useInfoHint();
+  const pasteHint = { text: translate(language, 'composer.sticker.pasteHint'), label: translate(language, 'composer.sticker.pasteHint.question'), glyph: SETTINGS_GLYPHS.info };
 
   const toggle = (entry: StickerFavorite) => {
     const next = toggleFavorite(favorites, entry);
@@ -137,9 +181,11 @@ export function ComposerStickerSheet({
     placeholderData: DEFAULT_INSTALLED_PACKS,
   });
   const packs = installed.data ?? DEFAULT_INSTALLED_PACKS;
-  const tabs = tabsOf(packs);
+  const tabs = tabsOf(packs, onPickGif !== undefined);
   const tab = tabs.includes(chosenTab) ? chosenTab : 'mine';
   const pack = packs.find((candidate) => candidate.slug === tab);
+  /* Les packs des tiers qui ont un sticker épinglé ; ceux de Mee et Meo passent par leurs favoris `mee`. */
+  const pinnedPacks = packs.filter((candidate) => !isMeeBuiltinPack(candidate.slug) && pinnedPackItems(candidate, favorites).length > 0);
 
   const writeLibrary = (update: (list: readonly StickerDefinition[]) => readonly StickerDefinition[]) =>
     queryClient.setQueryData<readonly StickerDefinition[]>(STICKERS_QUERY_KEY, (list) => update(list ?? []));
@@ -162,7 +208,25 @@ export function ComposerStickerSheet({
     setBusy(false);
   };
 
+  /** Un sticker COPIÉ (#22809) — le lien `meeshy-sticker:` refait l'image et repart avec son gabarit (`copiedStickerPick`). */
+  const sendCopied = async (pending: Promise<CopiedStickerPick | null>): Promise<void> => {
+    setBusy(true);
+    const picked = await pending;
+    setBusy(false);
+    if (picked === null) {
+      setNotice(translateStickerPacks(language, 'stickerPacks.catalogue.linkUnavailable'));
+      return;
+    }
+    onPick(picked);
+  };
+
   const pasteFromClipboard = async () => {
+    const copiedText = typeof navigator.clipboard?.readText === 'function' ? await navigator.clipboard.readText().catch(() => '') : '';
+    const copied = copiedStickerPick(copiedText, { fileDeps, language });
+    if (copied !== null) {
+      await sendCopied(copied);
+      return;
+    }
     const images = await readClipboardImages(navigator.clipboard, appelNatifMethode(coqueCourante(), 'MeeshyClipboard', 'readImage'));
     if (images.length === 0) {
       setNotice(translate(language, 'composer.sticker.nothingToPaste'));
@@ -172,6 +236,12 @@ export function ComposerStickerSheet({
   };
 
   const onPaste = (event: ReactClipboardEvent<HTMLDivElement>) => {
+    const copied = copiedStickerPick(event.clipboardData.getData('text/plain'), { fileDeps, language });
+    if (copied !== null) {
+      event.preventDefault();
+      void sendCopied(copied);
+      return;
+    }
     const images = imageFilesOf(event.clipboardData);
     if (images.length === 0) return;
     event.preventDefault();
@@ -215,9 +285,23 @@ export function ComposerStickerSheet({
       <p className="sr-only" role="status" aria-live="polite">
         {favoriteNotice}
       </p>
-      {tab === 'favorites' ? (
+      {tab === CATALOGUE_TAB ? (
+        <div className="px-4 pb-4">
+          <Suspense fallback={MEE_FALLBACK}>
+            <CatalogueStickerPanel
+              language={language}
+              draft={draft}
+              onPick={onPick}
+              completing={awaited?.templateIds ?? NO_TEMPLATES}
+              favorites={favorites}
+              onToggleFavorite={toggle}
+              {...(fileDeps === undefined ? {} : { fileDeps })}
+            />
+          </Suspense>
+        </div>
+      ) : tab === 'favorites' ? (
         <div data-sticker-favorites className="flex flex-col gap-3 px-4 pb-4">
-          {favoriteLibrary(favorites, stickers).length === 0 && !favorites.some((entry) => entry.kind === 'mee') ? (
+          {favoriteLibrary(favorites, stickers).length === 0 && !favorites.some((entry) => entry.kind === 'mee') && !hasCatalogueFavorite(favorites) && pinnedPacks.length === 0 ? (
             <p data-sticker-favorites-empty className="py-6 text-center text-body" style={{ color: 'var(--color-ios-ink-2)' }}>
               {translate(language, 'composer.sticker.favorites.empty')}
             </p>
@@ -238,6 +322,19 @@ export function ComposerStickerSheet({
               </ul>
               <Suspense fallback={MEE_FALLBACK}>
                 <MeeStickerPanel mode="favorites" language={language} onPick={onPick} favorites={favorites} onToggleFavorite={toggle} />
+                {hasCatalogueFavorite(favorites) ? (
+                  <CatalogueStickerPanel
+                    mode="favorites"
+                    language={language}
+                    onPick={onPick}
+                    favorites={favorites}
+                    onToggleFavorite={toggle}
+                    {...(fileDeps === undefined ? {} : { fileDeps })}
+                  />
+                ) : null}
+                {pinnedPacks.map((candidate) => (
+                  <PackStickerPanel key={candidate.slug} mode="favorites" pack={candidate} language={language} onPick={onPick} favorites={favorites} onToggleFavorite={toggle} />
+                ))}
               </Suspense>
             </>
           )}
@@ -248,10 +345,14 @@ export function ComposerStickerSheet({
             {isMeeBuiltinPack(pack.slug) ? (
               <MeeStickerPanel key={pack.slug} mode={pack.slug} language={language} onPick={onPick} favorites={favorites} onToggleFavorite={toggle} />
             ) : (
-              <PackStickerPanel key={pack.slug} pack={pack} language={language} onPick={onPick} />
+              <PackStickerPanel key={pack.slug} pack={pack} language={language} onPick={onPick} favorites={favorites} onToggleFavorite={toggle} />
             )}
           </Suspense>
         </div>
+      ) : tab === GIF_TAB && onPickGif !== undefined ? (
+        <Suspense fallback={MEE_FALLBACK}>
+          <GifPanel onPick={onPickGif} />
+        </Suspense>
       ) : tab === 'shop' ? (
         <div className="px-4 pb-4">
           <Suspense fallback={MEE_FALLBACK}>
@@ -264,7 +365,7 @@ export function ComposerStickerSheet({
             data-sticker-shop-more
             onClick={onClose}
             className="mt-3 flex min-h-11 items-center justify-center rounded-card px-4 text-body font-semibold focus-visible:outline-2"
-            style={{ color: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)', backgroundColor: 'color-mix(in srgb, var(--color-ios-brand) 10%, transparent)' }}
+            style={{ color: 'var(--accent, var(--color-ios-brand))', outlineColor: 'var(--accent, var(--color-ios-brand))', backgroundColor: 'color-mix(in srgb, var(--accent, var(--color-ios-brand)) 10%, transparent)' }}
           >
             {translateStickerPacks(language, 'stickerPacks.shopMore')}
           </Link>
@@ -287,6 +388,7 @@ export function ComposerStickerSheet({
               <GlyphSvg glyph={COMPOSER_GLYPHS.clipboardText} size={18} />
               <span>{translate(language, 'composer.sticker.paste')}</span>
             </button>
+            <InfoHintButton hint={pasteHint} state={pasteHintState} />
             {stickers.length > 0 ? (
               <button type="button" data-sticker-manage className={ACTION} style={ACTION_STYLE} aria-pressed={managing} onClick={() => setManaging((on) => !on)}>
                 <span>{translate(language, managing ? 'composer.sticker.done' : 'composer.sticker.manage')}</span>
@@ -308,8 +410,9 @@ export function ComposerStickerSheet({
           </div>
 
           <p className="text-caption" style={{ color: notice === null ? 'var(--color-ios-ink-3)' : 'var(--ios-error)' }} role="status" aria-live="polite">
-            {busy ? translate(language, 'composer.sticker.creating') : (notice ?? translate(language, 'composer.sticker.pasteHint'))}
+            {busy ? translate(language, 'composer.sticker.creating') : (notice ?? '')}
           </p>
+          <InfoHintText hint={pasteHint} state={pasteHintState} />
 
           {library.isSuccess && stickers.length === 0 ? (
             <p data-sticker-empty className="py-6 text-center text-body" style={{ color: 'var(--color-ios-ink-2)' }}>
@@ -341,6 +444,8 @@ const tabLabel = (tab: StickerTab, packs: readonly StickerPackDetail[], language
   if (tab === 'favorites') return translate(language, 'composer.sticker.tab.favorites');
   if (tab === 'mine') return translate(language, 'composer.sticker.tab.custom');
   if (tab === 'shop') return translateStickerPacks(language, 'stickerPacks.tab.shop');
+  if (tab === CATALOGUE_TAB) return translateStickerPacks(language, 'stickerPacks.catalogue.tab');
+  if (tab === GIF_TAB) return translate(language, 'composer.gif.title');
   const pack = packs.find((candidate) => candidate.slug === tab);
   return pack === undefined ? tab : stickerPackText(pack, language).name;
 };

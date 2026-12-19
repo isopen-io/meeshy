@@ -6,6 +6,7 @@ import { apiDeps } from '@/lib/api/deps';
 
 import { mediaCoordinator, type MediaCoordinator } from './media-coordinator';
 import { shellVideoFloat } from './shell-video-float';
+import { setVideoSoundMuted, subscribeVideoSound, videoSoundMuted } from './video-sound-preference';
 
 /**
  * LA LECTURE D'UN MÉDIA, DERRIÈRE UN `<audio>` OU UN `<video>` RÉEL (#5805,
@@ -29,6 +30,8 @@ import { shellVideoFloat } from './shell-video-float';
  */
 export type MediaPlaybackStatus = 'idle' | 'playing' | 'paused' | 'error';
 
+const HAVE_FUTURE_DATA = 3;
+
 /** L'image dans l'image : absente (`<audio>`, navigateur qui ne l'offre pas), offerte, ou en cours. */
 export type PictureInPictureState = 'unsupported' | 'inactive' | 'active';
 
@@ -43,6 +46,8 @@ export type MediaPlayback = {
   readonly muted: boolean;
   readonly rate: number;
   readonly pictureInPicture: PictureInPictureState;
+  /** La lecture est demandée mais l'image n'avance pas : le tampon se remplit (`waiting`, `stalled`). */
+  readonly buffering: boolean;
   /** La fraction consommée la plus haute RAPPORTÉE cette session (max
    * monotone — jamais décroissante, même règle que `MediaConsumptionStore`
    * iOS) ; `0` sans `report`. Combinée par l'hôte à la consommation SERVIE
@@ -51,6 +56,10 @@ export type MediaPlayback = {
   readonly reportedFraction: number;
   /** `true` dès qu'un rapport « complet » est parti — collant, comme `reportedFraction`. */
   readonly reportedComplete: boolean;
+  /** La fraction lue à l'instant sur l'élément (0–1), `null` sans durée : la progression continue s'écrit hors état (D-46). */
+  readonly readFraction: () => number | null;
+  /** Prévenu à chaque `timeupdate` et à chaque recherche, sans rendu. Rend le désabonnement. */
+  readonly watchFraction: (listener: () => void) => () => void;
   readonly toggle: () => void;
   /** Déplace RÉELLEMENT la lecture, bornée à `[0, durée]`. */
   readonly seek: (seconds: number) => void;
@@ -141,7 +150,7 @@ function capStretches(stretches: readonly PlaybackStretch[]): readonly PlaybackS
 /**
  * Sous une seconde, reprendre et repartir de zéro sont indiscernables — et
  * « reprendre » coûte alors une surprise pour rien. MÊME règle de PRODUIT que
- * `resumePositionSeconds` (`apps/web/hooks/use-media-consumption-reporter.ts`,
+ * `resumePositionSeconds` (`legacy-web-final:apps/web/hooks/use-media-consumption-reporter.ts`,
  * exportée là-bas pour être éprouvée seule) et que la reprise iOS.
  */
 const MIN_RESUME_MS = 1_000;
@@ -261,6 +270,19 @@ function playRefusalOf(reason: unknown): 'interrupted' | 'refused' | 'broken' {
 type Listeners = Readonly<Record<string, () => void>>;
 
 /**
+ * Prend l'exclusivité pour `element`, avec de quoi le faire REPRENDRE après une interruption (#18822, la voix d'un
+ * talkie) : la reprise reprend l'exclusivité, et un élément retiré de la page entre-temps ne rejoue pas dans le vide.
+ */
+export function claimExclusive({ coordinator, claimId, element }: { readonly coordinator: MediaCoordinator; readonly claimId: string; readonly element: HTMLMediaElement }): void {
+  const resume = (): void => {
+    if (!element.isConnected) return;
+    claimExclusive({ coordinator, claimId, element });
+    void element.play().catch(() => coordinator.release(claimId));
+  };
+  coordinator.claim(claimId, () => element.pause(), resume);
+}
+
+/**
  * UN LECTEUR, UNE CLÉ (#9575). La clé d'exclusivité désigne le LECTEUR, jamais
  * la pièce : la tuile du fil, la visionneuse et un réel lisent la MÊME pièce
  * sur des éléments différents. Sous la clé de la pièce, le second `claim`
@@ -300,8 +322,10 @@ export function useMediaPlayback(params: {
    * pause, prêt pour le tap du lecteur.
    */
   readonly onSoundBlocked?: () => void;
+  /** Le muet choisi vaut pour toutes les vidéos de la session (`video-sound-preference.ts`) : tuile du fil et visionneuse. */
+  readonly sharesMute?: boolean;
 }): MediaPlayback {
-  const { attachmentId, tracksTime = false } = params;
+  const { attachmentId, tracksTime = false, sharesMute = false } = params;
   const [playerKey] = useState(() => nextPlayerKey(attachmentId));
   const claimId = params.claimKey ?? playerKey;
   const coordinator = params.coordinator ?? mediaCoordinator;
@@ -313,12 +337,15 @@ export function useMediaPlayback(params: {
   const [muted, setMutedState] = useState(false);
   const [rate, setRateState] = useState(1);
   const [pictureInPicture, setPictureInPicture] = useState<PictureInPictureState>('unsupported');
+  const [buffering, setBuffering] = useState(false);
   const [reportedFraction, setReportedFraction] = useState(0);
   const [reportedComplete, setReportedComplete] = useState(false);
   const elementRef = useRef<HTMLMediaElement | null>(null);
   const lastEmittedProgressRef = useRef(0);
   const lastEmittedPositionRef = useRef(0);
   const listenersRef = useRef<Listeners | null>(null);
+  const fractionWatchersRef = useRef(new Set<() => void>());
+  const soundUnsubscribeRef = useRef<(() => void) | null>(null);
   // Toujours la dernière valeur de `params.report`, sans entrer dans les
   // dépendances des `useCallback` ci-dessous — le même besoin que
   // `use-floating-drag.ts` (`onLongPressRef`) : un objet reconstruit à
@@ -396,10 +423,26 @@ export function useMediaPlayback(params: {
     if (listeners === null) return;
     for (const [type, listener] of Object.entries(listeners)) element.removeEventListener(type, listener);
     listenersRef.current = null;
+    soundUnsubscribeRef.current?.();
+    soundUnsubscribeRef.current = null;
+  }, []);
+
+  const readFraction = useCallback((): number | null => {
+    const el = elementRef.current;
+    if (el === null) return null;
+    const total = knownDuration(el);
+    return total > 0 ? Math.min(1, Math.max(0, el.currentTime / total)) : null;
+  }, []);
+
+  const watchFraction = useCallback((listener: () => void): (() => void) => {
+    const watchers = fractionWatchersRef.current;
+    watchers.add(listener);
+    return () => void watchers.delete(listener);
   }, []);
 
   const emitPosition = useCallback(
     (seconds: number): void => {
+      fractionWatchersRef.current.forEach((notify) => notify());
       if (!tracksTime) return;
       const whole = Math.floor(seconds);
       if (whole === lastEmittedPositionRef.current) return;
@@ -454,6 +497,7 @@ export function useMediaPlayback(params: {
         setPosition(0);
         setDuration(0);
         setPictureInPicture('unsupported');
+        setBuffering(false);
         setStatus('idle');
         return;
       }
@@ -488,6 +532,7 @@ export function useMediaPlayback(params: {
        * dans cette fermeture.
        */
       const onPause = (): void => {
+        setBuffering(false);
         coordinator.release(claimId);
         setStatus((current) => (current === 'error' ? current : 'paused'));
         const positionMs = Math.round(element.currentTime * 1000);
@@ -495,6 +540,7 @@ export function useMediaPlayback(params: {
         attemptReport({ element, positionMs, complete: false, force: false });
       };
       const onEnded = (): void => {
+        setBuffering(false);
         coordinator.release(claimId);
         lastEmittedProgressRef.current = 1;
         setProgress(1);
@@ -507,6 +553,7 @@ export function useMediaPlayback(params: {
         attemptReport({ element, positionMs, complete: true, force: true });
       };
       const onError = (): void => {
+        setBuffering(false);
         coordinator.release(claimId);
         setStatus('error');
       };
@@ -541,12 +588,17 @@ export function useMediaPlayback(params: {
         if (tracksTime) setDuration(knownDuration(element));
         setPictureInPicture(pictureInPictureSupport(element));
       };
+      const onWaiting = (): void => setBuffering(!element.paused);
+      const onStalled = (): void => {
+        if (!element.paused && element.readyState < HAVE_FUTURE_DATA) setBuffering(true);
+      };
+      const onFlowing = (): void => setBuffering(false);
       const onVolumeChange = (): void => setMutedState(element.muted);
       const onRateChange = (): void => setRateState(element.playbackRate);
       // FLOTTER, C'EST PRENDRE LA LECTURE (#9575) : la surface qui jouait la
       // même pièce dans la page se met en pause, comme devant tout autre média.
       const onEnterPictureInPicture = (): void => {
-        coordinator.claim(claimId, () => element.pause());
+        claimExclusive({ coordinator, claimId, element });
         setPictureInPicture('active');
       };
       const onLeavePictureInPicture = (): void => {
@@ -559,6 +611,10 @@ export function useMediaPlayback(params: {
         pause: onPause,
         ended: onEnded,
         error: onError,
+        waiting: onWaiting,
+        stalled: onStalled,
+        playing: onFlowing,
+        canplay: onFlowing,
         timeupdate: onTimeUpdate,
         loadedmetadata: onMetadata,
         durationchange: onMetadata,
@@ -569,10 +625,17 @@ export function useMediaPlayback(params: {
       };
       listenersRef.current = listeners;
       for (const [type, listener] of Object.entries(listeners)) element.addEventListener(type, listener);
+      if (sharesMute) {
+        element.muted = videoSoundMuted();
+        soundUnsubscribeRef.current = subscribeVideoSound(() => {
+          element.muted = videoSoundMuted();
+          setMutedState(element.muted);
+        });
+      }
       setMutedState(element.muted);
       setPictureInPicture(pictureInPictureSupport(element));
     },
-    [attemptReport, claimId, coordinator, detach, emitPosition, tracksTime],
+    [attemptReport, claimId, coordinator, detach, emitPosition, sharesMute, tracksTime],
   );
 
   const toggle = useCallback((): void => {
@@ -590,7 +653,7 @@ export function useMediaPlayback(params: {
     if (status === 'error') element.load();
 
     const attempt = (): void => {
-      coordinator.claim(claimId, () => element.pause());
+      claimExclusive({ coordinator, claimId, element });
       void element.play().catch((reason: unknown) => {
         const refusal = playRefusalOf(reason);
         if (refusal === 'interrupted') return;
@@ -633,12 +696,16 @@ export function useMediaPlayback(params: {
     [attemptReport, emitPosition],
   );
 
-  const setMuted = useCallback((next: boolean): void => {
-    const element = elementRef.current;
-    if (element === null) return;
-    element.muted = next;
-    setMutedState(next);
-  }, []);
+  const setMuted = useCallback(
+    (next: boolean): void => {
+      const element = elementRef.current;
+      if (element === null) return;
+      element.muted = next;
+      setMutedState(next);
+      if (sharesMute) setVideoSoundMuted(next);
+    },
+    [sharesMute],
+  );
 
   const setRate = useCallback((next: number): void => {
     const element = elementRef.current;
@@ -670,8 +737,11 @@ export function useMediaPlayback(params: {
     muted,
     rate,
     pictureInPicture,
+    buffering,
     reportedFraction,
     reportedComplete,
+    readFraction,
+    watchFraction,
     toggle,
     seek,
     setMuted,

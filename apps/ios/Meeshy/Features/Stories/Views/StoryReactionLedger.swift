@@ -3,7 +3,7 @@ import MeeshySDK
 
 /// What the reader shows of the current story's reactions (#13135): the count
 /// and this viewer's own emojis (the sidebar heart lights up only when THIS
-/// viewer has reacted, bug 2026-05-28), the optimistic append and its rollback.
+/// viewer has reacted), the optimistic append and its rollback.
 ///
 /// A transport failure does not roll back: the reaction joins the durable
 /// queue under `toggleLikePost` — the gateway serves the story reaction on
@@ -63,5 +63,19 @@ final class StoryReactionLedger: ObservableObject {
                                                 postId: storyId, liked: true, emoji: emoji)
             return (try? await queue.enqueue(.toggleLikePost, payload: payload, conversationId: storyId)) != nil
         }
+    }
+}
+
+/// What the served story says of its reactions: the count AND this viewer's own
+/// emojis (#22630). The reader re-seeds its ledger whenever EITHER changes —
+/// a served story that only recognises my like, count unchanged, must still
+/// light the heart.
+nonisolated struct StoryServedReactions: Equatable, Sendable {
+    let count: Int
+    let userReactions: [String]
+
+    init(_ story: StoryItem?) {
+        count = story?.reactionCount ?? 0
+        userReactions = story?.currentUserReactions ?? []
     }
 }

@@ -1,7 +1,13 @@
 // Configuration Jest pour les tests unitaires du service Fastify
 
 // Configuration des timeouts pour les tests
-jest.setTimeout(10000);
+// Le PREMIER témoin d'une suite de routes paie le démarrage à froid de son graphe de modules (transpilation
+// ts-jest, instrumentation de couverture, schémas) : 3,5 à 5 s mesurés en local, une seule fois par fichier.
+// Sous la couverture d'une tranche CI chargée, ce coût a dépassé 10 s dans quatre suites le 2026-12-16 —
+// packs-capture-frame, game-wave2, person-link-visits, comments-replay-credit — sans qu'aucune assertion
+// ne soit en cause. Le délai borne un témoin qui PEND, il ne mesure pas une performance : 30 s, comme
+// jest.config.status-tests.json.
+jest.setTimeout(30000);
 
 // Mock des variables d'environnement pour les tests
 process.env.NODE_ENV = 'test';
@@ -166,4 +172,18 @@ jest.mock('@signalapp/libsignal-client', () => {
     PreKeyRecord: MockPreKeyRecord,
     SignedPreKeyRecord: MockSignedPreKeyRecord,
   };
+});
+
+// #21078 — les deux budgets de notification par PAIRE (mention, réaction) sont
+// passés de champs d'INSTANCE de `NotificationService` à une ressource de
+// PROCESSUS, portée par Redis en production. Ils ne repartent donc plus à zéro
+// quand un témoin reconstruit le service, et une suite qui notifie la même paire
+// plus de cinq fois voyait ses témoins suivants refusés par le témoin précédent.
+//
+// Le réarmement vit ICI, et pas dans chaque fichier : c'est une propriété du
+// HARNAIS, pas de chaque suite. Douze suites avaient d'abord reçu la ligne chez
+// elles — douze occasions de l'oublier pour la treizième, et un fichier déjà
+// hors budget de taille que trois lignes faisaient grossir.
+beforeEach(() => {
+  require('./src/services/notifications/pair-notification-budget').resetPairNotificationBudgets();
 });

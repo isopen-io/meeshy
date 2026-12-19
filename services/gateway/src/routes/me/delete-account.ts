@@ -10,6 +10,7 @@ import { sendSuccess, sendBadRequest, sendUnauthorized, sendNotFound, sendConfli
 import { errorResponseSchema } from '@meeshy/shared/types/api-schemas';
 import { RECIPIENT_LANG_SELECT, recipientLanguage } from '../../utils/recipient-language';
 import { buildDeletionPageUrl } from '../../utils/email-secret-link';
+import { withdrawRitualSharesOfUser } from '../../services/relations/ritualShareWithdrawal';
 
 const logger = enhancedLogger.child({ module: 'DeleteAccount' });
 
@@ -87,6 +88,8 @@ export async function deleteAccountRoutes(fastify: FastifyInstance) {
           where: { userId, status: 'GRACE_PERIOD_EXPIRED' }
         });
         if (expiredRequests > 0) {
+          // #14924 — le compte revient : une purge de fin de grâce en panne ne lui rend aucun partage du rituel.
+          await withdrawRitualSharesOfUser(fastify.prisma, { userId });
           await fastify.prisma.$transaction([
             fastify.prisma.accountDeletionRequest.updateMany({
               where: { userId, status: 'GRACE_PERIOD_EXPIRED' },
@@ -113,6 +116,24 @@ export async function deleteAccountRoutes(fastify: FastifyInstance) {
             // Un lien de courriel MEURT. Sans cette date, le jeton reçu il y a
             // six mois ouvrait encore la suppression du compte (#4183).
             tokenExpiresAt: new Date(Date.now() + TOKEN_TTL_MS),
+            // #19802 / #19900 — `lastReminderAt` N'EST PAS POSÉE, ET C'EST
+            // DÉLIBÉRÉ. L'audit adversarial du cycle 184 a lu la passe de
+            // rappels de bout en bout : son statut cible, `GRACE_PERIOD_EXPIRED`,
+            // est écrit par l'étape qui PURGE et ANONYMISE le compte, dans la
+            // même itération. Poser la clé ici allumerait donc, pour chaque
+            // demande, un courriel hebdomadaire PERPÉTUEL (aucun plafond sur
+            // `reminderCount`, et rien ne fait sortir une ligne de ce statut),
+            // adressé à `…@deleted.meeshy.invalid` — l'adresse que
+            // l'anonymisation écrit, non vide, donc que la garde `if (!user?.email)`
+            // ne retient pas — avec deux liens déjà expirés (le rappel tourne
+            // les jetons sans rafraîchir `tokenExpiresAt`, et la grâce dure
+            // 30 jours pour un TTL de 72 h).
+            //
+            // L'ÉGALITÉ NUE DU BALAYAGE EST DONC CE QUI TIENT CETTE PASSE
+            // INERTE, et elle doit le rester jusqu'à ce que la passe soit
+            // revue (statut visé, plafond, TTL, exclusion des comptes purgés).
+            // C'est une décision du porteur : elle écrit à de vraies personnes
+            // depuis le domaine d'envoi de production (#19900).
           }
         });
 
@@ -309,6 +330,10 @@ export async function deleteAccountRoutes(fastify: FastifyInstance) {
             confirmTokenHash: hashToken(confirmToken),
             cancelTokenHash: hashToken(cancelToken),
             tokenExpiresAt,
+            // #19802 / #19900 — `lastReminderAt` n'est pas posée ici non plus,
+            // pour la raison écrite à la route sœur ci-dessus : la poser
+            // allumerait une passe dont le premier envoi part la nuit où le
+            // compte est détruit.
           },
         });
 

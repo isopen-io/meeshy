@@ -55,9 +55,20 @@ enum GameCopy {
         String(localized: "game.treasury.next", defaultValue: "\(missing) jusqu’au \(tier)", bundle: .main)
     }
 
-    /// Avant le niveau 5 : où les missions s'ouvrent, et où l'on en est.
-    static func missionsLocked(level shown: String) -> String {
-        String(localized: "game.missions.locked", defaultValue: "Au niveau 5, tes aïeux t’envoient chaque nuit un rêve en trois actes, et une Offrande. Tu es au niveau \(shown).", bundle: .main)
+    /// La porte du rêve, fermée, dit encore ce qu'il y a derrière (épure, règle 7) : le seuil ne suffit pas à s'orienter.
+    static var missionsLockedWhat: String {
+        String(localized: "game.missions.locked.what", defaultValue: "Chaque nuit, tes aïeux t’envoient un rêve en trois actes, et une Offrande.", bundle: .main)
+    }
+
+    /// Avant le niveau 5 : où le rêve s'ouvre. Le niveau du joueur se lit dans la pastille du seuil, juste dessous (#18179).
+    static var missionsLocked: String {
+        String(localized: "game.missions.locked", defaultValue: "Le rêve s’ouvre au niveau 5.", bundle: .main)
+    }
+
+    /// Sous le niveau 5, le premier Rêve tient en un acte (#17370) : les étincelles qui manquent avant le Rêve complet.
+    static func fullDreamLine(sparks: Int) -> String {
+        let missing = points(sparks)
+        return String(localized: "game.missions.full_dream_in", defaultValue: "Ton premier rêve complet arrive dans \(missing).", bundle: .main)
     }
 
     static func meeshes(_ count: Int) -> String {
@@ -75,6 +86,26 @@ enum GameCopy {
         return isSingular(count)
             ? String(localized: "game.days.one", defaultValue: "\(number) jour", bundle: .main)
             : String(localized: "game.days.other", defaultValue: "\(number) jours", bundle: .main)
+    }
+
+    /// Les rêves complets qui manquent au rallumage par l'effort (#20473).
+    static func effortDreams(_ count: Int) -> String {
+        let number = formatCount(count)
+        return isSingular(count)
+            ? String(localized: "game.flame_panel.effort_dreams.one", defaultValue: "\(number) rêve complet", bundle: .main)
+            : String(localized: "game.flame_panel.effort_dreams.other", defaultValue: "\(number) rêves complets", bundle: .main)
+    }
+
+    /// Le rallumage par l'effort (#20473) : les rêves complets qui manquent, avant la fin de la journée ou d'ici
+    /// demain soir, et les jours de la Flamme qui reviennent avec elle. Miroir d'`effortRelightLine` (web).
+    static func effortRelight(_ effort: GameEffortRelight) -> String {
+        let dreams = effortDreams(effort.dreamsMissing)
+        let lost = days(effort.lostDays)
+        return effort.daysLeft == 0
+            ? String(localized: "game.flame_panel.effort_relight_today",
+                     defaultValue: "Encore \(dreams) aujourd’hui et ta Flamme de \(lost) revient, sans payer.", bundle: .main)
+            : String(localized: "game.flame_panel.effort_relight_tomorrow",
+                     defaultValue: "Encore \(dreams) d’ici demain soir et ta Flamme de \(lost) revient, sans payer.", bundle: .main)
     }
 
     static func actions(_ count: Int) -> String {
@@ -190,11 +221,11 @@ enum GameCopy {
         return String(localized: "game.level.to_next", defaultValue: "\(pointsText) jusqu’au niveau \(levelText)", bundle: .main)
     }
 
-    /// Ce que VoiceOver lit sur l'anneau de niveau : « Niveau 34, palier Éclat, quatrième palier ».
+    /// Ce que VoiceOver lit sur l'anneau de niveau : « Ta lumière au niveau 34, Éclat, quatrième état » (#17394).
     static func levelRingAccessibility(level: Int, tier: LevelTierKey) -> String {
         String(
             localized: "game.level.ring.a11y",
-            defaultValue: "Niveau \(formatCount(level)), \(tierName(tier)), \(tierOrdinal(tier)) état de ta lumière",
+            defaultValue: "Ta lumière au niveau \(formatCount(level)), \(tierName(tier)), \(tierOrdinal(tier)) état",
             bundle: .main
         )
     }
@@ -497,13 +528,17 @@ enum GameCopy {
         case .insufficientMeeshes:
             String(localized: "game.error.insufficient_meeshes", defaultValue: "Il te faut une Meesh de plus pour ça.", bundle: .main)
         case .mintBlockedByDebt:
-            String(localized: "game.mint.blocked.debt_plain", defaultValue: "Une ombre voile ta lumière : tes prochaines étincelles la dissiperont. Tant qu’elle est là, on ne frappe pas.", bundle: .main)
+            String(localized: "game.mint.blocked.debt_plain", defaultValue: "Une ombre voile ta lumière : tes étincelles la dissiperont, puis on frappera.", bundle: .main)
         case .treasuryLocked:
             String(localized: "game.error.treasury_locked", defaultValue: "Ce contenant de ton Héritage s’ouvre avec un rang plus haut.", bundle: .main)
         case .freezeAtMaximum:
             String(localized: "game.error.freeze_at_maximum", defaultValue: "Deux Veilleuses gardent déjà ta Flamme : c’est le plus possible.", bundle: .main)
         case .relightNotAllowed:
             String(localized: "game.error.relight_not_allowed", defaultValue: "La Flamme ne peut pas être rallumée maintenant.", bundle: .main)
+        case .flamePauseNotAllowed:
+            String(localized: "game.error.flame_pause_not_allowed", defaultValue: "La Flamme ne peut pas se mettre en veille maintenant.", bundle: .main)
+        case .flameGoalNotAllowed:
+            String(localized: "game.error.flame_goal_not_allowed", defaultValue: "Cet objectif de Flamme ne se choisit pas aujourd’hui.", bundle: .main)
         case .missionNotFound:
             String(localized: "game.error.mission_not_found", defaultValue: "Cet acte n’existe plus : l’écran se remet à jour.", bundle: .main)
         case .missionRerollExhausted:
@@ -523,7 +558,7 @@ enum GameCopy {
         case .leagueConsentRequired:
             String(localized: "game.error.league_consent_required", defaultValue: "Accepte d’abord de rejoindre la joute publique.", bundle: .main)
         case .leaguePseudonymInvalid:
-            String(localized: "game.error.league_pseudonym_invalid", defaultValue: "Ce nom de joute n’est pas valable : 3 à 20 caractères, lettres, chiffres, point, tiret, tiret bas.", bundle: .main)
+            GameText.leaguePseudonymInvalid
         case .leaguePseudonymTaken:
             String(localized: "game.error.league_pseudonym_taken", defaultValue: "Ce nom de joute est déjà pris.", bundle: .main)
         case .leaguePseudonymForbidden:
@@ -593,31 +628,62 @@ enum GameCopy {
         }
     }
 
-    /// La ligne du minuteur : « Il reste 1 h 23 min » pendant la plage, « Commence dans 12 min » avant, et pour la mission
-    /// personnelle la plage elle-même (« 14:00 – 16:00 ») une fois passée. `nil` quand rien n'est à dire.
+    /// La ligne du minuteur : « Il reste 1 h 23 min » pendant le jour, « Commence dans 12 min » avant la plage, et pour la
+    /// mission personnelle (`window` présent) « Se termine dans 1 h 23 min » pendant la plage, puis la plage elle-même
+    /// (« 14:00 – 16:00 ») une fois faite et passée — manquée, la ligne de la plage la dit déjà (#21268). `nil` quand
+    /// rien n'est à dire.
     static func missionTimerLine(_ phase: GameMissionClock.Phase?, window: GameMissionWindow?, locale: Locale = .current,
                                  calendar: Calendar = .current) -> String? {
         switch phase {
         case .running(let remaining):
             let left = calmDuration(remaining)
+            if window != nil { return personalEndsIn(left) }
             return String(localized: "game.mission.timer.remaining", defaultValue: "Il reste \(left)", bundle: .main)
         case .upcoming(let startsIn):
             let wait = calmDuration(startsIn)
             return String(localized: "game.mission.timer.starts", defaultValue: "Commence dans \(wait)", bundle: .main)
-        case .finished, .missed:
+        case .finished:
             guard let window, let start = window.start, let end = window.end else { return nil }
             return windowRange(start: start, end: end, locale: locale, calendar: calendar)
-        case .done, nil:
+        case .done, .missed, nil:
             return nil
         }
     }
 
+    /// « Se termine dans 1 h 23 min » : la plage de « Pour toi » court (#21268).
+    static func personalEndsIn(_ left: String) -> String {
+        String(localized: "game.mission.personal.active", defaultValue: "Se termine dans \(left)", bundle: .main)
+    }
+
+    /// « De 17:00 à 20:00 » : la plage de « Pour toi », à l'heure du lecteur (#21268). `nil` sur une plage illisible.
+    static func personalWindowLine(_ window: GameMissionWindow, locale: Locale = .current,
+                                   calendar: Calendar = .current) -> String? {
+        guard let start = window.start, let end = window.end else { return nil }
+        let from = clockTime(start, locale: locale, calendar: calendar)
+        let to = clockTime(end, locale: locale, calendar: calendar)
+        return String(localized: "game.mission.personal.window", defaultValue: "De \(from) à \(to)", bundle: .main)
+    }
+
+    /// « Hors plage : ce geste ne compte qu'entre 17:00 et 20:00. » — un geste arrivé hors de la plage (#21268).
+    static func personalOutsideLine(_ window: GameMissionWindow, locale: Locale = .current,
+                                    calendar: Calendar = .current) -> String? {
+        guard let start = window.start, let end = window.end else { return nil }
+        let from = clockTime(start, locale: locale, calendar: calendar)
+        let to = clockTime(end, locale: locale, calendar: calendar)
+        return String(
+            localized: "game.mission.personal.outside",
+            defaultValue: "Hors plage : ce geste ne compte qu’entre \(from) et \(to).",
+            bundle: .main
+        )
+    }
+
+    private static func clockTime(_ date: Date, locale: Locale, calendar: Calendar) -> String {
+        date.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: locale, calendar: calendar, timeZone: calendar.timeZone))
+    }
+
     /// « 14:00 – 16:00 », écrit par la locale.
     static func windowRange(start: Date, end: Date, locale: Locale = .current, calendar: Calendar = .current) -> String {
-        func time(_ date: Date) -> String {
-            date.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: locale, calendar: calendar, timeZone: calendar.timeZone))
-        }
-        return time(start) + " – " + time(end)
+        clockTime(start, locale: locale, calendar: calendar) + " – " + clockTime(end, locale: locale, calendar: calendar)
     }
 
     // MARK: - Les chiffres lus à voix haute

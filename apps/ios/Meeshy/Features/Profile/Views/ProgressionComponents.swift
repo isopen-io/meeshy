@@ -9,7 +9,7 @@ import MeeshyUI
 // passées en `let` — la règle « Zero Unnecessary Re-render » des Instant App
 // Principles. Le thème se lit par une propriété calculée, jamais observée.
 
-/// Une carte teintée — la même surface que `UserStatsView.statCard` et les
+/// Une carte teintée — la même surface que les
 /// sections de `SettingsView` : dégradé du thème dans la teinte, filet 1 pt.
 struct ProgressionCard<Content: View>: View {
     let tint: Color
@@ -82,46 +82,6 @@ struct ProgressionTierDots: View {
     }
 }
 
-struct ProgressionStreakCard: View {
-    let streak: EngagementStreakProgress
-
-    private var theme: ThemeManager { ThemeManager.shared }
-    private let tint = MeeshyColors.warning
-
-    var body: some View {
-        ProgressionCard(tint: tint) {
-            VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
-                HStack(spacing: MeeshySpacing.sm) {
-                    Image(systemName: "flame.fill")
-                        .font(MeeshyFont.relative(MeeshyIconSize.sm, weight: .semibold))
-                        .foregroundColor(tint)
-                        .accessibilityHidden(true)
-                    Text(ProgressionCopy.streak(streak.currentDays))
-                        .font(MeeshyFont.relative(MeeshyFont.headlineSize, weight: .bold, design: .rounded))
-                        .foregroundColor(theme.textPrimary)
-                        .lineLimit(2)
-                        .minimumScaleFactor(0.8)
-                }
-                Text(ProgressionCopy.streakRecord(streak.longestDays))
-                    .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .medium))
-                    .foregroundColor(theme.textMuted)
-                ProgressionBar(
-                    progress: streak.scale.progress,
-                    tint: tint,
-                    label: String(localized: "progression.a11y.bar.streak", defaultValue: "Ta Flamme, vers son prochain jalon", bundle: .main)
-                )
-                .padding(.top, MeeshySpacing.xs)
-                Text(ProgressionCopy.nextStep(for: streak.scale, kind: .streak))
-                    .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .medium))
-                    .foregroundColor(theme.textMuted)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .accessibilityElement(children: .combine)
-    }
-}
-
 struct ProgressionAxisRow: View {
     let axis: EngagementAxisProgress
 
@@ -144,7 +104,7 @@ struct ProgressionAxisRow: View {
                 HStack(alignment: .firstTextBaseline) {
                     Text(ProgressionCopy.title(for: axis.axis))
                         .font(MeeshyFont.relative(MeeshyFont.labelSize, weight: .semibold))
-                        .foregroundColor(theme.textPrimary)
+                        .foregroundStyle(theme.textPrimary)
                         .lineLimit(1)
                     Spacer(minLength: MeeshySpacing.sm)
                     Text("\(axis.scale.value)")
@@ -157,7 +117,7 @@ struct ProgressionAxisRow: View {
                     Spacer(minLength: MeeshySpacing.sm)
                     Text(ProgressionCopy.nextStep(for: axis.scale, kind: .badge))
                         .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .medium))
-                        .foregroundColor(theme.textMuted)
+                        .foregroundStyle(theme.textMuted)
                         .lineLimit(1)
                         .minimumScaleFactor(0.85)
                 }
@@ -195,7 +155,7 @@ struct ProgressionAchievementRow: View {
             VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
                 Text(ProgressionCopy.title(for: achievement.key))
                     .font(MeeshyFont.relative(MeeshyFont.labelSize, weight: .semibold))
-                    .foregroundColor(achievement.unlocked ? theme.textPrimary : theme.textMuted)
+                    .foregroundStyle(achievement.unlocked ? theme.textPrimary : theme.textMuted)
                 Text(
                     achievement.unlocked
                         ? (ProgressionCopy.obtained(achievement.reachedAt)
@@ -245,18 +205,18 @@ struct ProgressionNotice: View {
         }
     }
 
-    private var text: String {
+    var text: String {
         switch kind {
         case .empty:
             return String(
                 localized: "progression.empty",
-                defaultValue: "Aucune activité pour l’instant. Envoie un message, publie une story… ta première médaille s’allume dès le premier geste.",
+                defaultValue: "Aucune activité pour l’instant : ta première médaille s’allume au premier geste.",
                 bundle: .main
             )
         case .offline(let hasSnapshot):
             return hasSnapshot
                 ? String(localized: "progression.offline", defaultValue: "Hors ligne — progression telle qu’à la dernière ouverture", bundle: .main)
-                : String(localized: "progression.offline.empty", defaultValue: "Hors ligne — aucune progression en mémoire. Elle s’affichera à la reconnexion.", bundle: .main)
+                : String(localized: "progression.offline.empty", defaultValue: "Hors ligne — aucune progression en mémoire", bundle: .main)
         case .error(let message):
             return message
         }
@@ -270,12 +230,11 @@ struct ProgressionNotice: View {
                 .accessibilityHidden(true)
             Text(text)
                 .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .medium))
-                .foregroundColor(theme.textPrimary)
+                .foregroundStyle(theme.textPrimary)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
             if let retry {
                 Button {
-                    HapticFeedback.light()
                     retry()
                 } label: {
                     Text(String(localized: "common.retry", defaultValue: "Réessayer", bundle: .main))
@@ -310,7 +269,7 @@ struct ProgressionSkeleton: View {
         }
         .skeletonShimmer()
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(String(localized: "progression.loading", defaultValue: "Progression en cours de chargement", bundle: .main))
+        .accessibilityLabel(String(localized: "progression.loading", defaultValue: "Ma Légende se charge", bundle: .main))
     }
 }
 
@@ -340,11 +299,11 @@ struct ProgressionGeneratedAchievements: View {
                         HStack {
                             Text(AchievementCopy.sectionTitle(vue.section))
                                 .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .semibold))
-                                .foregroundColor(theme.textPrimary)
+                                .foregroundStyle(theme.textPrimary)
                             Spacer()
                             Text("\(vue.unlockedCount) / \(vue.attainableCount)")
                                 .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .medium))
-                                .foregroundColor(theme.textMuted)
+                                .foregroundStyle(theme.textMuted)
                         }
 
                         // Une GRILLE qui passe à la ligne, plus un carrousel (#9564, amendement n° 3) : aucune rangée
@@ -374,18 +333,18 @@ private struct ProgressionAchievementChip: View {
         VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
             Image(systemName: entry.unlocked ? "star.fill" : "medal")
                 .font(MeeshyFont.relative(MeeshyIconSize.xs, weight: .semibold))
-                .foregroundColor(entry.unlocked ? MeeshyColors.success : theme.textMuted)
+                .foregroundStyle(entry.unlocked ? MeeshyColors.success : theme.textMuted)
                 .accessibilityHidden(true)
             // Une famille hors catalogue rend `nil` : on montre alors RIEN
             // plutôt qu'une clé technique.
             Text(AchievementCopy.label(entry.family, tier: entry.tier) ?? "")
                 .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .semibold))
-                .foregroundColor(theme.textPrimary)
+                .foregroundStyle(theme.textPrimary)
                 .fixedSize(horizontal: false, vertical: true)
             if entry.unlocked {
                 Text(AchievementCopy.earned)
                     .font(MeeshyFont.relative(MeeshyFont.captionSize, weight: .medium))
-                    .foregroundColor(theme.textMuted)
+                    .foregroundStyle(theme.textMuted)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

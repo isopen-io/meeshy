@@ -1,23 +1,24 @@
 import type { RelationRequestLevel } from '@meeshy/shared/types/relation';
-import { memo, useState, type ReactNode } from 'react';
+import { memo, useRef, useState, type ReactNode } from 'react';
 
 import { Glyph } from '@/components/glyph';
 import { Sheet } from '@/components/sheet';
-import type { FriendRequestRecord, PersonSummary } from '@/lib/api/friend-requests';
+import type { PersonSummary } from '@/lib/api/friend-requests';
 import type { RelationLink } from '@/lib/api/relations';
 import { personNameOf } from '@/lib/discover/view';
 import { translate } from '@/lib/i18n-catalog';
 import { translateCircles } from '@/lib/i18n-circles-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
-import { progressSummary, raiseOffer, requestedLevelOf, type CircleLevel } from '@/lib/relations/circles';
-import { relationLevelIcon } from '@/lib/relations/level-labels';
+import { progressSummary, raiseOffer, type CircleLevel } from '@/lib/relations/circles';
+import { relationLevelIcon, relationLevelTint } from '@/lib/relations/level-labels';
+import { useExitMotion } from '@/lib/view/exit-presence';
 import { levelTitle, progressText } from '@/lib/relations/progress-text';
 import { CircleReceptionBlockSwitch, receptionBlocksFor } from '@/routes/circle-reception-block';
 import { PERSON_ROW_HEIGHT, PersonAvatar, PersonText } from '@/routes/discover-parts';
 
 /**
  * **LES PIÈCES DE « MES CERCLES »** (#13938) — miroir de `CircleRowView`,
- * `CircleRequestRow`, l'en-tête de section de `CirclesTab` et `CircleLinkSheet`
+ * l'en-tête de section de `CirclesTab` et `CircleLinkSheet`
  * (`apps/ios/Meeshy/Features/Contacts/`). Chaque pièce est PURE : primitives en
  * props, aucun magasin global ; `discover-circles.test.tsx` les rend sans
  * TanStack Query.
@@ -40,14 +41,6 @@ const EDGE = '1px solid color-mix(in srgb, var(--color-ios-ink-3) 18%, transpare
 const FIELD_FILL = 'color-mix(in srgb, var(--color-ios-ink-3) 14%, transparent)';
 const FOCUS = 'focus-visible:outline-2 focus-visible:outline-offset-2';
 
-/** La couleur d'un niveau, tirée des jetons (iso `CircleLevelColor`) — jamais une teinte écrite. */
-const LEVEL_TINT: Readonly<Record<CircleLevel, string>> = {
-  BLOOD: 'var(--color-error)',
-  CLOSE: 'var(--color-warning)',
-  FRIEND: 'var(--color-success)',
-  ACQUAINTANCE: 'var(--ios-info)',
-};
-
 export const circlePersonName = (language: InterfaceLanguage, person: PersonSummary | null): string =>
   personNameOf(person, translate(language, 'discover.unknown'));
 
@@ -56,7 +49,7 @@ export function CircleSectionHeader({ language, level, count }: { readonly langu
   const title = levelTitle(language, level);
   return (
     <h2 data-circle-section={level} aria-label={`${title}, ${count}`} className="flex items-center gap-2 px-5 pt-5 pb-1.5 text-body font-bold" style={{ color: INK }}>
-      <span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ backgroundColor: LEVEL_TINT[level] }} />
+      <span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ backgroundColor: relationLevelTint(level) }} />
       <span aria-hidden="true">{relationLevelIcon(level)}</span>
       <span aria-hidden="true">{title}</span>
       <span aria-hidden="true" className="text-caption font-semibold tabular-nums" style={{ color: INK_2 }}>
@@ -128,7 +121,7 @@ export const CircleLinkRow = memo(function CircleLinkRow({
           data-circle-raise={offer.target}
           aria-label={translateCircles(language, 'circles.action.requestLabel', { level: levelTitle(language, offer.target), name })}
           onClick={() => onRaise(link, offer.target)}
-          className={`grid shrink-0 place-items-center rounded-chip ${FOCUS}`}
+          className={`btn-press grid shrink-0 place-items-center rounded-chip ${FOCUS}`}
           style={{ minHeight: 44, outlineColor: BRAND }}
         >
           <span className="flex h-[30px] items-center rounded-chip px-3 text-caption font-semibold text-ios-on-brand" style={{ backgroundColor: BRAND_FILL }}>
@@ -140,91 +133,24 @@ export const CircleLinkRow = memo(function CircleLinkRow({
   );
 });
 
-export type CircleRequestHandlers = {
-  readonly onAccept: (request: FriendRequestRecord) => void;
-  readonly onDecline: (request: FriendRequestRecord) => void;
-  readonly onCancel: (request: FriendRequestRecord) => void;
-  readonly onRitual: (userId: string, person: PersonSummary | null) => void;
-};
-
-function RoundButton({ data, label, tone, onClick, children }: { readonly data: string; readonly label: string; readonly tone: 'muted' | 'accept' | 'blood'; readonly onClick: () => void; readonly children: ReactNode }) {
-  const style =
-    tone === 'muted'
-      ? { color: INK_2, backgroundColor: FIELD_FILL }
-      : tone === 'blood'
-        ? { color: 'var(--color-error)', backgroundColor: 'color-mix(in srgb, var(--color-error) 12%, transparent)' }
-        : {
-            color: 'var(--color-ios-on-brand)',
-            backgroundImage:
-              'linear-gradient(135deg, color-mix(in srgb, var(--color-success) 78%, var(--color-media-backdrop)), color-mix(in srgb, var(--color-success) 58%, var(--color-media-backdrop)))',
-          };
+/**
+ * La section « Demandes » : quand sa dernière demande part, elle se replie avec elle (`ExitPresence`),
+ * au lieu de disparaître d'un coup et de faire remonter les cercles d'un bond.
+ */
+export function CircleRequestsSection({ title, children }: { readonly title: string; readonly children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useExitMotion(ref);
   return (
-    <button type="button" data-circle-request-action={data} aria-label={label} onClick={onClick} className={`grid size-11 shrink-0 place-items-center rounded-full ${FOCUS}`} style={{ ...style, outlineColor: BRAND }}>
-      {children}
-    </button>
+    <div ref={ref} data-circle-requests-section="">
+      <h2 className="px-5 pt-4 pb-1.5 text-body font-bold" style={{ color: 'var(--color-ios-ink)' }}>
+        {title}
+      </h2>
+      <ul data-circle-requests className="flex flex-col">
+        {children}
+      </ul>
+    </div>
   );
 }
-
-/**
- * La ligne d'une demande de montée — `CircleRequestRow` : reçue (refuser /
- * accepter) ou envoyée (annuler). Une demande de SANG n'a pas d'« accepter » :
- * c'est le rituel qui la scelle, et c'est lui que la ligne ouvre.
- */
-export const CircleRequestRow = memo(function CircleRequestRow({
-  language,
-  request,
-  direction,
-  person,
-  handlers,
-}: {
-  readonly language: InterfaceLanguage;
-  readonly request: FriendRequestRecord;
-  readonly direction: 'incoming' | 'outgoing';
-  readonly person: PersonSummary | null;
-  readonly handlers: CircleRequestHandlers;
-}) {
-  const name = circlePersonName(language, person);
-  const level = requestedLevelOf(request);
-  const isBlood = level === 'BLOOD';
-  const otherId = direction === 'incoming' ? request.senderId : request.receiverId;
-  const caption = translateCircles(language, direction === 'incoming' ? 'circles.requests.incoming' : 'circles.requests.outgoing', { level: levelTitle(language, level) });
-  const ritual = (
-    <RoundButton data="ritual" tone="blood" label={translateCircles(language, 'circles.requests.ritualLabel', { name })} onClick={() => handlers.onRitual(otherId, person)}>
-      <span aria-hidden="true">{relationLevelIcon('BLOOD')}</span>
-    </RoundButton>
-  );
-  return (
-    <li data-circle-request={request.id} data-circle-request-direction={direction} className="flex items-center gap-3 px-5 py-2.5" style={{ minHeight: PERSON_ROW_HEIGHT }}>
-      <PersonAvatar person={person} name={name} />
-      <PersonText person={person} name={name}>
-        <span data-circle-request-level={level} className="line-clamp-2 text-caption" style={{ color: INK_2 }}>
-          {caption}
-        </span>
-      </PersonText>
-      {direction === 'incoming' ? (
-        <span className="flex shrink-0 items-center gap-2">
-          <RoundButton data="decline" tone="muted" label={translateCircles(language, 'circles.requests.declineLabel', { name })} onClick={() => handlers.onDecline(request)}>
-            <Glyph name="x" size={16} />
-          </RoundButton>
-          {isBlood ? (
-            ritual
-          ) : (
-            <RoundButton data="accept" tone="accept" label={translateCircles(language, 'circles.requests.acceptLabel', { name })} onClick={() => handlers.onAccept(request)}>
-              <Glyph name="check" size={16} />
-            </RoundButton>
-          )}
-        </span>
-      ) : (
-        <span className="flex shrink-0 items-center gap-2">
-          {isBlood ? ritual : null}
-          <RoundButton data="cancel" tone="muted" label={translateCircles(language, 'circles.requests.cancelLabel', { name })} onClick={() => handlers.onCancel(request)}>
-            <Glyph name="x" size={16} />
-          </RoundButton>
-        </span>
-      )}
-    </li>
-  );
-});
 
 /** Le cache reste affiché ; l'échec de la relecture se dit au-dessus, discrètement, avec « Réessayer ». */
 export function CirclesErrorBanner({ language, onRetry }: { readonly language: InterfaceLanguage; readonly onRetry: () => void }) {
@@ -236,7 +162,7 @@ export function CirclesErrorBanner({ language, onRetry }: { readonly language: I
       <span className="min-w-0 flex-1 text-caption" style={{ color: INK_2 }}>
         {translateCircles(language, 'circles.error.load')}
       </span>
-      <button type="button" data-circles-retry onClick={onRetry} className={`grid shrink-0 place-items-center rounded-chip px-2 text-caption font-semibold ${FOCUS}`} style={{ minHeight: 44, color: BRAND, outlineColor: BRAND }}>
+      <button type="button" data-circles-retry onClick={onRetry} className={`btn-press grid shrink-0 place-items-center rounded-chip px-2 text-caption font-semibold ${FOCUS}`} style={{ minHeight: 44, color: BRAND, outlineColor: BRAND }}>
         {translate(language, 'discover.retry')}
       </button>
     </div>
@@ -260,12 +186,17 @@ export function CircleLinkSheet({
   person,
   now,
   onClose,
+  onRename,
+  renameNotice,
 }: {
   readonly language: InterfaceLanguage;
   readonly link: RelationLink;
   readonly person: PersonSummary | null;
   readonly now: Date;
   readonly onClose: () => void;
+  /** « Renommer » (#21417) — `null` là où le nom personnel n'est pas servi : rien à offrir. */
+  readonly onRename: (() => void) | null;
+  readonly renameNotice: string | null;
 }) {
   const name = circlePersonName(language, person);
   const line = progressText(language, progressSummary(link, now));
@@ -283,6 +214,22 @@ export function CircleLinkSheet({
         {line === null ? null : (
           <p className="text-body" style={{ color: INK_2 }}>
             {line}
+          </p>
+        )}
+        {onRename === null ? null : (
+          <button
+            type="button"
+            data-circle-rename
+            onClick={onRename}
+            className={`btn-press flex items-center gap-3 rounded-card px-4 text-start text-body font-semibold ${FOCUS}`}
+            style={{ minHeight: 44, color: INK, backgroundColor: FIELD_FILL, outlineColor: BRAND }}
+          >
+            {translateCircles(language, 'circles.rename.action')}
+          </button>
+        )}
+        {renameNotice === null ? null : (
+          <p role="alert" data-circle-rename-notice className="text-caption" style={{ color: 'var(--color-error)' }}>
+            {renameNotice}
           </p>
         )}
         <section aria-labelledby={`circle-settings-${link.userId}`} className="grid gap-1">

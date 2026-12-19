@@ -1,5 +1,7 @@
 import SwiftUI
+import Combine
 import MeeshySDK
+import MeeshyUI
 import os
 
 /// Le corps des crochets de cycle de vie de l'APPLICATION (`AppLifecycleHooks`).
@@ -11,6 +13,7 @@ import os
 extension MeeshyApp {
     /// Branché une fois, depuis `init()` : avant que la moindre fenêtre ne monte.
     static func installApplicationLifecycleHooks() {
+        RevokedSessionPurge.install()
         AppLifecycleHooks.shared.install(
             authentication: AuthManager.shared.$isAuthenticated.eraseToAnyPublisher(),
             isAuthenticated: { AuthManager.shared.isAuthenticated },
@@ -38,7 +41,7 @@ extension MeeshyApp {
             // nôtre ne faisait que lire. Passe hors du fil principal, bornée
             // à une toutes les dix minutes.
             DiskPressureSweeper.shared.requestSweep()
-            // CALL-FIX 2026-06-06 — tell the gateway we're foreground so
+            // CALL-FIX — tell the gateway we're foreground so
             // incoming calls use the in-app banner (socket) instead of a
             // VoIP push / CallKit.
             MessageSocketManager.shared.emitAppForeground(true)
@@ -57,10 +60,13 @@ extension MeeshyApp {
             // Drain any mark-as-read actions the user tapped from the
             // widget while the app was suspended.
             Task { await WidgetActionFlusher.shared.flush() }
+            // #18872 — l'historique du Sang reçoit un point au retour, si un
+            // Sang peut le relire et que la permission est déjà donnée.
+            Task { await BloodLocationRecorder.shared.recordIfDue() }
     }
 
     static func applicationEnteredBackground() {
-            // CALL-FIX 2026-06-06 — tell the gateway we're backgrounded
+            // CALL-FIX — tell the gateway we're backgrounded
             // FIRST (while the socket is still alive, before the
             // coordinator may suspend it) so incoming calls fall back to
             // a VoIP push (CallKit) — a suspended socket can't ring.
@@ -105,6 +111,7 @@ extension MeeshyApp {
             DeepLinkRouter.shared.replayShareLinkAwaitingAccount()
         case .startNotificationCoordinators:
             NotificationCoordinator.shared.widgetSink = WidgetDataManager.shared
+            WidgetDataManager.shared.followProfileLink()
             NotificationCoordinator.shared.start()
             NotificationGapResyncCoordinator.shared.start()
         case .startCache:
@@ -136,6 +143,10 @@ extension MeeshyApp {
         case .reRegisterPushTokens:
             PushNotificationManager.shared.reRegisterTokenIfNeeded()
             VoIPPushManager.shared.forceReregister()
+            Task {
+                await TalkiePushToTalkChannel.shared.restoreIfJoined()
+                await TalkiePushToTalkChannel.shared.joinIfReachable(role: AuthManager.shared.currentUser?.role)
+            }
         case .startEndToEnd(let userId):
             // #3707 — plus aucun bundle hérité (`/signal/keys`) n'est publié : l'annuaire
             // libsignal par appareil le remplace, et les anciens clients le lisent encore.
@@ -154,6 +165,13 @@ extension MeeshyApp {
             NotificationCoordinator.shared.reset()
         case .clearFriendships:
             FriendshipCache.shared.clear()
+        case .clearComposerRecents:
+            ComposerRecentsUsage.purgeAll()
+            RecentUsageLedger.shared.purgeAll()
+        case .clearStickerReads:
+            Task { await UserStickerStore.shared.purge() }
+            Task { await KlipyRefResolver.shared.purge() }
+            StickerRefStill.purge()
         case .clearE2EESessions:
             Task { await SessionManager.shared.clearSessions() }
         case .stopEndToEnd:
@@ -173,6 +191,7 @@ extension MeeshyApp {
             Task { await ConversationSyncEngine.shared.stopSocketRelay() }
         case .cancelBackgroundTasks:
             BackgroundTaskManager.shared.cancelAllScheduled()
+            BatteryBackgroundRefresh.cancel()
         }
     }
 

@@ -1,3 +1,4 @@
+import '@/styles/call-button-press.css';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 
@@ -182,7 +183,7 @@ export function CaptureStatus({ status }: { readonly status: StudioStatus | null
     <p
       role="status"
       aria-live="polite"
-      className={`glass-call min-h-8 rounded-full px-4 py-1.5 text-mini font-semibold transition-opacity motion-reduce:transition-none ${status === null ? 'opacity-0' : 'opacity-100'} ${status?.tone === 'error' ? 'text-[var(--ios-error,var(--color-error))]' : 'text-on-media'}`}
+      className={`glass-call min-h-8 rounded-full px-4 py-1.5 [@media(max-height:480px)]:absolute [@media(max-height:480px)]:top-0 text-mini font-semibold transition-opacity motion-reduce:transition-none ${status === null ? 'opacity-0' : 'opacity-100'} ${status?.tone === 'error' ? 'text-[var(--ios-error,var(--color-error))]' : 'text-on-media'}`}
       data-call-capture-status={status?.tone ?? ''}
     >
       {status?.text ?? ''}
@@ -190,11 +191,11 @@ export function CaptureStatus({ status }: { readonly status: StudioStatus | null
   );
 }
 
-/** Le bouton stop, rond, au centre du gabarit, sous un chrono discret. */
+/** Le bouton stop, rond, au centre du gabarit, sous un chrono discret — AU-DESSUS des commandes du mode (`z-20` contre `z-10`) : sur un petit écran (320 × 568), la barre et le carrousel montent jusqu’au centre, et le stop ne se laisse jamais recouvrir. */
 export function RecordingStop({ language, elapsedMs, onStop }: { readonly language: InterfaceLanguage; readonly elapsedMs: number; readonly onStop: () => void }) {
   const clock = clipClock(elapsedMs);
   return (
-    <div className="pointer-events-none fixed inset-0 z-10 grid place-items-center" data-call-recording="">
+    <div className="pointer-events-none fixed inset-0 z-20 grid place-items-center" data-call-recording="">
       <div className="flex flex-col items-center gap-3">
         <span className="glass-call flex items-center gap-2 rounded-full px-3 py-1 text-mini font-semibold tabular-nums text-on-media" data-call-record-clock="">
           <span aria-hidden className="size-2 rounded-full motion-safe:animate-pulse" style={{ background: 'var(--ios-error-strong)' }} />
@@ -204,7 +205,7 @@ export function RecordingStop({ language, elapsedMs, onStop }: { readonly langua
           type="button"
           aria-label={`${t(language, 'callStudio.record.stop')} — ${t(language, 'callStudio.record.clock', { time: clock })}`}
           onClick={onStop}
-          className="pointer-events-auto grid size-[72px] place-items-center rounded-full border-4 border-on-media transition-transform active:scale-95 motion-reduce:transition-none"
+          className="pointer-events-auto grid size-[72px] place-items-center rounded-full border-4 border-on-media call-button-press"
           style={{ background: 'var(--color-scrim-soft)', boxShadow: 'var(--shadow-lg)' }}
           data-call-record-stop=""
         >

@@ -32,13 +32,19 @@ import {
 import { TURNCredentialService } from './TURNCredentialService';
 import { ActiveCallClaim, type ActiveCallChangedListener } from './calls/activeCallClaim';
 import { fireAndForget } from './calls/fireAndForget';
+import { notifyMissedCallAfterEndDetached } from './calls/missedCallAfterEnd';
 import { LoneSurvivorGrace } from './calls/loneSurvivorGrace';
+import { isDuoCall } from './calls/answeredCallRoster';
 import { LIVE_MESSAGE_MARK } from './messaging/liveMessage';
 import { isConversationClosed } from './messaging/conversationWriteAdmission';
 import type { CallHistoryItem } from './callHistory';
 import { listCallHistory } from './calls/callHistoryList';
 import { unrespondedParticipantUserIds } from './calls/unrespondedParticipants';
+import { clearRingJoin, isRingJoinOnly, ringJoinStamp } from './calls/ringJoin';
+import { preAnswerEndOutcome, leaveEffectiveReason, reporterIsCallInitiator } from './calls/preAnswerPickup';
+import { resolveCallSummaryParticipantIds } from './calls/callSummaryParticipants';
 import { assertDirectCalleeReachable } from './calls/callRingPolicy';
+import { mayReadCallSession } from './calls/callSessionReadAccess';
 import { assertCallableConversationType, assertViewerMayStartCall } from './calls/callStartAdmission';
 import { commitCallEnd } from './calls/endCallRetry';
 import { callEngagementCrediter } from './calls/callEngagementCredits';
@@ -47,10 +53,8 @@ import { KeyedMutex } from '../utils/keyed-mutex';
 import { accountParticipantIds, LIVE_CALL_PARTICIPATION } from './calls/liveCallParticipations';
 import { prismaCallCaptureJournal, toTranscriptCaptures } from './calls/callCaptureJournal';
 import type { CallTranscriptCapture } from '@meeshy/shared/types/call-capture';
-
-/** Floor a finite, non-negative byte counter; anything else → null. */
-const clampNonNegativeInt = (value?: number | null): number | null =>
-  typeof value === 'number' && Number.isFinite(value) && value >= 0 ? Math.floor(value) : null;
+import { persistCallStats as persistCallStatsOn, type CallStatsReport } from './calls/callStatsPersistence';
+import { CALL_SUMMARY_FACTS_SELECT, callSummaryFacts } from './calls/callSummaryFacts';
 
 // Mirror of `CALL_TERMINAL_STATUSES` (@meeshy/shared/types/video-call),
 // typed on the Prisma enum — keep both lists in sync.
@@ -213,6 +217,8 @@ interface JoinCallData {
   userId: string;
   participantId: string;
   isAnonymous?: boolean;
+  /** #24453 — le client rejoint pendant la sonnerie : sa ligne ne prouve pas un décroché. */
+  onRing?: boolean;
   settings?: {
     audioEnabled?: boolean;
     videoEnabled?: boolean;
@@ -266,13 +272,19 @@ export class CallService {
     | ((callId: string, conversationId: string | undefined, endedEvent: CallEndedEvent) => Promise<void> | void)
     | null = null;
 
+  // #23568 — même pont, autre canal : les écrivains terminaux non-socket n'ont
+  // pas d'`io`, donc la notification « appel manqué » passe par ce rappel.
+  // Câblé dans server.ts à CallEventsHandler.createMissedCallNotifications,
+  // jumeau de CallCleanupService.setMissedCallNotificationCallback.
+  private missedCallNotifier: ((callId: string) => Promise<void> | void) | null = null;
+
   // Wired in server.ts to CallEventsHandler.invalidateSignalSession. Bridges
   // this service's own GC sweeps (which write `CallParticipant.leftAt`) into
   // that handler's documented invariant: every path writing `leftAt` must
   // evict its 2s `call:signal` session cache entry. Mirrors callEndedBroadcaster.
   private signalCacheInvalidator: ((callId: string) => void) | null = null;
 
-  private readonly activeCallClaim: ActiveCallClaim;
+  readonly activeCallClaim: ActiveCallClaim;
 
   // Wired in server.ts to CallEventsHandler.broadcastParticipantLeftForRest.
   // Sibling of callEndedBroadcaster: the REST end/leave routes have no `io`,
@@ -444,6 +456,22 @@ export class CallService {
    * Auto-gardé sur le statut terminal : no-op pour un leave de groupe qui
    * continue (endedAt null, statut actif). Fire-and-forget — un broadcaster
    * qui échoue ne casse jamais la réponse REST (parité finalizeCallSummary).
+   *
+   * #23568 — CETTE FONCTION EST LE POINT DE PARITÉ DU TRANSPORT NON-SOCKET, et
+   * pas seulement une diffusion. Elle a EXACTEMENT quatre appelants, tous
+   * non-socket : les deux routes REST (`DELETE /calls/:id` et
+   * `.../participants/:pid`) et les deux chemins de grâce du dernier survivant.
+   * Elle porte donc aussi la notification « appel manqué », que `handleMissedCall`
+   * ne servait qu'aux gestionnaires Socket.IO — mesuré :
+   * `grep -rln handleMissedCall services/gateway/src/routes` ne rendait rien, donc
+   * une fin d'appel par REST écrivant `missed` ne prévenait PERSONNE.
+   *
+   * **Le défaut venait d'une ÉNUMÉRATION incomplète, et il se lit dans le code** :
+   * la route REST de fin mirroite quatre comportements du handler socket, chacun
+   * sous un commentaire « Parité socket call:end », et manquait le cinquième. La
+   * liste avait été bâtie en énumérant ce que fait le handler. **Toute parité
+   * socket ajoutée plus tard se pose ICI**, pas dans une route : une règle qu'il
+   * faut retaper à chaque site est une règle qu'un site finira par ne pas avoir.
    */
   broadcastCallEndedIfTerminal(
     callSession: { id: string; conversationId?: string; status?: CallStatus | string; endedAt?: Date | null; duration?: number | null; endReason?: CallEndReason | string | null } | null | undefined,
@@ -459,6 +487,16 @@ export class CallService {
       return;
     }
 
+    // #23568 — les DEUX canaux sont INDÉPENDANTS, et ce n'est pas cosmétique :
+    // le retour anticipé sur un diffuseur absent rendrait la notification
+    // tributaire d'un canal qui n'a rien à voir avec elle. C'est exactement la
+    // forme du défaut qu'on corrige — une parité qui manque parce qu'elle vit
+    // derrière la garde d'une autre.
+    notifyMissedCallAfterEndDetached(
+      { notify: this.missedCallNotifier, label: 'non-socket terminal end' },
+      { callId: callSession.id, status: callSession.status },
+    );
+
     const broadcaster = this.callEndedBroadcaster;
     if (!broadcaster) {
       return;
@@ -472,6 +510,19 @@ export class CallService {
     };
 
     fireAndForget(() => broadcaster(callSession.id, callSession.conversationId, endedEvent), 'call-ended broadcaster', callSession.id);
+  }
+
+  /**
+   * Enregistre le producteur de la notification « appel manqué » pour les
+   * écrivains terminaux NON-SOCKET (#23568). Câblé dans `server.ts` à
+   * `CallEventsHandler.createMissedCallNotifications`, exactement comme
+   * `CallCleanupService.setMissedCallNotificationCallback` — et pour la même
+   * raison qu'elle : on appelle `createMissedCallNotifications` et NON
+   * `handleMissedCall`, l'écriture terminale `missed` ayant déjà eu lieu, donc
+   * rejouer `markCallAsMissed` y serait redondant.
+   */
+  setMissedCallNotifier(callback: (callId: string) => Promise<void> | void): void {
+    this.missedCallNotifier = callback;
   }
 
   /**
@@ -700,10 +751,32 @@ export class CallService {
     // preserved; only the generic default `completed` is normalized to
     // `missed`, same rule as endCall().
     const wasPreAnswered = !session.answeredAt;
-    const targetStatus = wasPreAnswered ? CallStatus.missed : CallStatus.ended;
-    const targetEndReason = wasPreAnswered && endReason === CallEndReason.completed
-      ? CallEndReason.missed
-      : endReason;
+    // #23570 — LE TROISIÈME ÉCRIVAIN TERMINAL TIENT LA PAIRE, LUI AUSSI. #23559
+    // a posé « un manque est une PAIRE » sur `endCall` et `leaveCall` et laissé
+    // ce site de côté : il gardait `wasPreAnswered && endReason === completed`,
+    // donc pré-réponse avec une raison ANNONCÉE il gravait `missed` /
+    // `connectionLost` — la paire SCINDÉE, dont les deux moitiés partent chacune
+    // de son côté : `handleMissedCall` lit le STATUT et notifie « appel
+    // manqué », `sendCallCancellationPushes` lit la RAISON et n'éteint PAS la
+    // sonnerie fantôme. L'appelé recevait donc sa notification pendant que son
+    // téléphone continuait de sonner. Ce n'était pas hypothétique :
+    // `CallEventsHandler` appelle ce site avec `connectionLost` CODÉ EN DUR sur
+    // le chemin de récupération d'erreur de déconnexion.
+    //
+    // Pas de preuve de décroché à interroger ici : ce site force la fin d'une
+    // session ORPHELINE, donc il n'a aucun émetteur dont la ligne prouverait
+    // quoi que ce soit. Seule la règle de la paire s'applique.
+    const forcedOutcome = preAnswerEndOutcome({
+      wasPreAnswered,
+      effectiveReason: endReason,
+      pickup: { reporterHoldsLiveRow: false, reporterIsInitiator: false, isDirectCall: false }
+    });
+    const targetStatus = !forcedOutcome.isMissed
+      ? CallStatus.ended
+      : endReason === CallEndReason.rejected
+        ? CallStatus.rejected
+        : CallStatus.missed;
+    const targetEndReason = forcedOutcome.endReason;
     // Audit Vague 27 — anchor duration on answeredAt (talk time), exactly
     // like endCall()'s `call.answeredAt ? … : 0`. This was the one terminal
     // writer still anchoring on startedAt unconditionally (ring+talk time),
@@ -960,7 +1033,8 @@ export class CallService {
       await this.releaseActiveCallClaim(call.conversationId, callId);
     }
 
-    if (newStatus === CallStatus.active && !call.answeredAt) noteAnsweredCall(this.prisma, { callId });
+    // #24185 — le décroché change le compte de la pastille « appel en cours » de la liste.
+    if (newStatus === CallStatus.active && !call.answeredAt) { noteAnsweredCall(this.prisma, { callId }); this.activeCallClaim.notifyChanged(call.conversationId, callId); }
 
     logger.info('Call status updated', { callId, from: call.status, to: newStatus, endReason });
 
@@ -1252,6 +1326,7 @@ export class CallService {
           participantId,
           role: ParticipantRole.initiator,
           leftAt: null,
+          answeredAt: null,
           isAudioEnabled: settings?.audioEnabled ?? true,
           isVideoEnabled: type === 'video' ? (settings?.videoEnabled ?? true) : false
         }
@@ -1337,10 +1412,45 @@ export class CallService {
     return (error as { code?: string } | null)?.code === 'P2034';
   }
 
-  /** A missing conversation reads as NOT direct — fail toward never ending a call others may still be on. */
-  private async isDirectConversation(conversationId: string): Promise<boolean> {
-    const conversation = await this.prisma.conversation.findUnique({ where: { id: conversationId }, select: { type: true } });
-    return conversation?.type === 'direct';
+  /**
+   * Un DUO (conversation directe, personne d'invité) se termine au premier départ ; un appel direct devenu
+   * groupe par invitation suit la règle du groupe (#19238). Une conversation absente n'est pas un duo —
+   * on ne termine jamais un appel que d'autres occupent peut-être encore.
+   */
+  private async isDuoSession(call: { readonly conversationId: string; readonly invitedUserIds?: readonly string[] | null }): Promise<boolean> {
+    const conversation = await this.prisma.conversation.findUnique({ where: { id: call.conversationId }, select: { type: true } });
+    return isDuoCall({ conversation, invitedUserIds: call.invitedUserIds ?? null });
+  }
+
+  /**
+   * **LA RELECTURE QUI SUIT L'ÉCRITURE NE SERT AUCUN CODE DE PREUVE** (#23458, trouvé par
+   * l'audit adversarial du lot).
+   *
+   * `getCallSession` lève `CALL_NOT_FOUND` quand son `findUnique` rend `null` — ce que
+   * produit une lecture servie par un secondaire en retard sur le jeu de réplicas (le
+   * dépôt le documente comme réel : `CLAUDE.md` § « un verdict de garde a TROIS états »)
+   * ou une suppression concurrente. Appelée d'ICI, elle est APRÈS le `$transaction` qui
+   * vient de committer la ligne `CallParticipant`.
+   *
+   * Servi depuis ce point, `CALL_NOT_FOUND` est donc un MENSONGE pour le client : les
+   * clients le lisent comme « il n'y a plus rien à quitter »
+   * (`packages/shared/types/call-join-refusal.ts` côté web, `CALL_GONE_CODES` de
+   * `CallJoinFlight.kt` côté Android) et renoncent au départ qu'ils doivent — la
+   * participation reste, et aucun des quatre niveaux de `CallCleanupService` ne la retire
+   * sur une session vivante. Pire : une ligne qui ne BAT jamais sort du relevé de
+   * `getStaleHeartbeats`, donc le niveau 4 ne peut plus juger la session, qui survit
+   * jusqu'au plafond horaire du niveau 2.
+   *
+   * Le message rendu ici n'est le préfixe d'AUCUN code connu : la loi le classe donc
+   * `sans-preuve` et le départ reste dû. La cause, elle, est journalisée.
+   */
+  private async sessionReadBackAfterJoinWrite(callId: string): Promise<CallSessionWithParticipants> {
+    try {
+      return await this.getCallSession(callId);
+    } catch (error) {
+      logger.error('❌ Call session unreadable right after the join write', { callId, error });
+      throw new Error('Call session not readable after joining');
+    }
   }
 
   /**
@@ -1415,6 +1525,7 @@ export class CallService {
 
     if (existingParticipant) {
       logger.warn('⚠️ User already in call', { callId, userId });
+      await clearRingJoin(this.prisma, existingParticipant, data.onRing);
       // CVE-005: Return current state with dynamic ICE servers
       const iceServers = this.turnCredentialService.generateCredentials(userId);
       const callSession = await this.getCallSession(callId);
@@ -1450,6 +1561,7 @@ export class CallService {
     // CallSession.version so a concurrent joiner can't silently slip past
     // the cap check above (see joinCallAttempt's doc comment).
     const versionConflict = Symbol('versionConflict');
+    const ringJoinedAt = ringJoinStamp(data.onRing);
     const outcome = await this.prisma.$transaction(async (tx) => {
       // Create participant. See the C5 note on the initiator's `create` above
       // — `leftAt: null` must be explicit or later `findFirst({ leftAt: null })`
@@ -1460,6 +1572,8 @@ export class CallService {
           participantId,
           role: ParticipantRole.participant,
           leftAt: null,
+          answeredAt: null,
+          ringJoinedAt,
           isAudioEnabled: settings?.audioEnabled ?? true,
           isVideoEnabled: isVideoCall ? (settings?.videoEnabled ?? true) : false
         }
@@ -1516,7 +1630,7 @@ export class CallService {
     // CVE-005: Generate dynamic TURN credentials for this user
     const iceServers = this.turnCredentialService.generateCredentials(userId);
 
-    const callSession = await this.getCallSession(callId);
+    const callSession = await this.sessionReadBackAfterJoinWrite(callId);
     this.activeCallClaim.notifyChanged(callSession.conversationId, callId);
 
     return {
@@ -1578,7 +1692,7 @@ export class CallService {
       }
 
       // Mirror the normal direct/last-participant decision below.
-      const idemIsDirect = await this.isDirectConversation(existing.conversationId);
+      const idemIsDirect = await this.isDuoSession(existing);
       const idemRemaining = existing.participants.filter((p) => !p.leftAt).length;
       if (!idemIsDirect && idemRemaining > 1) {
         // Group call with others still active and this leaver already gone:
@@ -1614,6 +1728,17 @@ export class CallService {
       const idemDuration = idemPreAnswered
         ? 0
         : Math.max(0, Math.floor((idemNow.getTime() - existing.answeredAt!.getTime()) / 1000));
+      // #23559 — même loi que la branche principale et que `endCall`, dont
+      // cette branche jetait aussi la raison annoncée. La preuve de décroché
+      // est FAUSSE ici par la tautologie miroir : on n'atteint cette branche
+      // que parce que l'émetteur n'a AUCUNE ligne vivante. Elle est passée
+      // explicitement plutôt que supposée — le jour où cette branche gagne une
+      // relecture de ligne, la loi reste celle qui décide.
+      const idemOutcome_ = preAnswerEndOutcome({
+        wasPreAnswered: idemPreAnswered,
+        effectiveReason: leaveEffectiveReason(endReasonHint),
+        pickup: { reporterHoldsLiveRow: false, reporterIsInitiator: false, isDirectCall: idemIsDirect }
+      });
       // Version-guarded (see endCall()'s doc comment): a racing terminal
       // writer (call:end, force-end) could resolve this same call between
       // the `existing` read above and this write; scope to `existing.version`
@@ -1628,8 +1753,8 @@ export class CallService {
         const lock = await tx.callSession.updateMany({
           where: { id: callId, version: existing.version },
           data: {
-            status: idemPreAnswered ? CallStatus.missed : CallStatus.ended,
-            endReason: idemPreAnswered ? CallEndReason.missed : (endReasonHint ?? CallEndReason.completed),
+            status: idemOutcome_.isMissed ? CallStatus.missed : CallStatus.ended,
+            endReason: idemOutcome_.endReason,
             endedAt: idemNow,
             duration: idemDuration,
             // Mirror endCall(): record WHO ended the call in the metadata
@@ -1710,7 +1835,7 @@ export class CallService {
     // call stayed open, no call:ended was broadcast, and the caller's ringback kept
     // playing until they manually hung up. GROUP calls still continue until the
     // last participant leaves.
-    const isDirectCall = data.snapshot?.isDirectCall ?? await this.isDirectConversation(call.conversationId);
+    const isDirectCall = data.snapshot?.isDirectCall ?? await this.isDuoSession(call);
 
     // Vague 183 — `isLastParticipant` is decided FRESH inside the
     // transaction (see below), never from `call.participants` here. That
@@ -1740,8 +1865,28 @@ export class CallService {
     // not on a status list: `reconnecting` is reachable pre-answer via a
     // stale client's ring-time watchdog (see endCall's doc comment).
     const wasPreAnswered = !call.answeredAt;
-    const targetEndedStatus = wasPreAnswered ? CallStatus.missed : CallStatus.ended;
-    const targetEndReason = wasPreAnswered ? CallEndReason.missed : (endReasonHint ?? CallEndReason.completed);
+    // #23559 — la MÊME loi que `endCall`, qui vivait ici en moins : la raison
+    // annoncée était JETÉE dès que l'appel n'avait pas reçu sa réponse SDP
+    // (`wasPreAnswered ? missed : (hint ?? completed)`), et la preuve de
+    // décroché de #23539 n'était pas interrogée du tout. Site unique de la
+    // décision : `services/calls/preAnswerEndOutcome`.
+    const preAnswerLeave = preAnswerEndOutcome({
+      wasPreAnswered,
+      effectiveReason: leaveEffectiveReason(endReasonHint),
+      pickup: {
+        // On n'atteint cette branche QUE si le `findFirst` du haut a rendu la
+        // ligne VIVANTE de l'émetteur. Cette ligne ne prouve le décroché que
+        // si elle n'est pas une jointure de SONNERIE déclarée (`onRing`,
+        // #24453) : iOS rejoint la room dès la sonnerie, donc « avoir une
+        // ligne » ne vaut plus « avoir décroché » pour un client qui le dit.
+        reporterHoldsLiveRow: true,
+        reporterIsRingJoinOnly: isRingJoinOnly(callParticipant),
+        reporterIsInitiator: reporterIsCallInitiator({ participants: call.participants, participantId }),
+        isDirectCall
+      }
+    });
+    const targetEndedStatus = preAnswerLeave.isMissed ? CallStatus.missed : CallStatus.ended;
+    const targetEndReason = preAnswerLeave.endReason;
 
     // Update in transaction. Version-guarded on the terminal write (see
     // endCall()'s doc comment): a racing terminal writer for this same call
@@ -1905,30 +2050,10 @@ export class CallService {
       throw new Error(`${CALL_ERROR_CODES.CALL_NOT_FOUND}: Call session not found`);
     }
 
-    // CVE-003: Authorization check if a requesting user is provided.
-    if (requestingUserId) {
-      // Fast path: the user is already a participant of this call.
-      const isCallParticipant = call.participants.some((p) => p.participant?.userId === requestingUserId);
-
-      // Otherwise, authorize by active membership of the call's conversation.
-      if (!isCallParticipant) {
-        const isMember = await this.prisma.participant.findFirst({
-          where: {
-            conversationId: call.conversationId,
-            userId: requestingUserId,
-            isActive: true
-          }
-        });
-
-        if (!isMember) {
-          logger.warn('❌ Unauthorized call access attempt', {
-            callId,
-            userId: requestingUserId,
-            conversationId: call.conversationId
-          });
-          throw new Error(`${CALL_ERROR_CODES.NOT_A_PARTICIPANT}: You do not have access to this call`);
-        }
-      }
+    // CVE-003 · #19238 — participant, membre actif ou invité en attente (`mayReadCallSession`).
+    if (requestingUserId && !(await mayReadCallSession(this.prisma, call, requestingUserId))) {
+      logger.warn('❌ Unauthorized call access attempt', { callId, userId: requestingUserId, conversationId: call.conversationId });
+      throw new Error(`${CALL_ERROR_CODES.NOT_A_PARTICIPANT}: You do not have access to this call`);
     }
 
     return call;
@@ -2132,8 +2257,8 @@ export class CallService {
     // "not direct" — fail toward NOT destroying a call that may still be
     // live for others.
     const isDirectCall = options?.session
-      ? options.session.conversation?.type === 'direct'
-      : await this.isDirectConversation(call.conversationId);
+      ? isDuoCall({ conversation: options.session.conversation ?? null, invitedUserIds: options.session.invitedUserIds ?? null })
+      : await this.isDuoSession(call);
     if (options?.preJoinDecline) {
       if (!isDirectCall) {
         logger.info('ℹ️ Pre-join decline on a group call — session continues for other invitees', {
@@ -2211,28 +2336,41 @@ export class CallService {
     // Only a reporter who is NOT the initiator (the callee, in a 2-party
     // call) can make `rejected` stick; an initiator's `rejected` is treated
     // like the unset/default reason below.
-    // NOTE: `participantId` here (and `call.initiatorId`) both live in the
-    // `CallParticipant.participantId` → `Participant.id` space, NOT
-    // `User.id` — `CallSession.initiatorId` is a `User.id` FK, a different
-    // collection entirely, so it cannot be compared to `participantId`
-    // directly. The initiator's OWN `CallParticipant` row (tagged at
-    // creation with `role: ParticipantRole.initiator`, see `initiateCall`
-    // above) is the only apples-to-apples identity to compare against.
-    const initiatorParticipant = call.participants.find(p => p.role === ParticipantRole.initiator);
-    const reporterIsInitiator = !!initiatorParticipant && participantId === initiatorParticipant.participantId;
+    // #23559 — la dérivation est un site UNIQUE, partagé avec `leaveCall` :
+    // `reporterIsCallInitiator` (`services/calls/preAnswerPickup.ts`), dont le
+    // doc-comment porte l'espace d'identité et le sens de son fail-open.
+    const reporterIsInitiator = reporterIsCallInitiator({ participants: call.participants, participantId });
     const effectiveReason = reporterIsInitiator && resolvedReason === CallEndReason.rejected
       ? CallEndReason.completed
       : resolvedReason;
-    const endReason = wasPreAnswered && effectiveReason === CallEndReason.completed
-      ? CallEndReason.missed
-      : effectiveReason;
+    // #23539 / #23559 — une fin pré-réponse ne vaut « manqué » que si PERSONNE
+    // n'avait décroché, et la raison ANNONCÉE traverse. Loi, bornes et raisons :
+    // `services/calls/preAnswerEndOutcome` — site UNIQUE, partagé avec
+    // `leaveCall`, qui portait la même règle en moins.
+    //
+    // #23559 a élargi la preuve de décroché à la fin pré-réponse QUI PORTE UNE
+    // RAISON : elle était gatée sur `effectiveReason === completed`, si bien
+    // qu'un lien perdu APRÈS le décroché et avant la réponse SDP était rangé
+    // `missed` — « Appel audio manqué » pour un appel que l'appelé avait pris,
+    // alors que la raison `connectionLost` dit déjà « interrompu ».
+    const preAnswerOutcome = preAnswerEndOutcome({
+      wasPreAnswered,
+      effectiveReason,
+      pickup: {
+        reporterHoldsLiveRow: !!userParticipant,
+        reporterIsRingJoinOnly: isRingJoinOnly(userParticipant),
+        reporterIsInitiator,
+        isDirectCall
+      }
+    });
+    const endReason = preAnswerOutcome.endReason;
     // Un refus EXPLICITE (reason=rejected, envoyé par les boutons Refuser de
     // toutes les plateformes) garde son statut distinct : normalisé `missed`,
     // il déclenchait handleMissedCall — une notification « appel manqué »
     // pour un appel que le callee venait de REFUSER — et tombait dans le
     // filtre « manqués » du journal (dont le commentaire suppose, à raison,
     // un statut `rejected` que rien n'écrivait jusqu'ici).
-    const targetStatus = !wasPreAnswered
+    const targetStatus = !preAnswerOutcome.isMissed
       ? CallStatus.ended
       : effectiveReason === CallEndReason.rejected
         ? CallStatus.rejected
@@ -2532,66 +2670,9 @@ export class CallService {
     }
   }
 
-  /**
-   * Persist the latest client-reported call statistics onto the CallSession so
-   * the call-summary message can surface "data spent" + network quality.
-   *
-   * WebRTC `bytesSent`/`bytesReceived` are cumulative monotonic counters, so we
-   * keep the MAX seen (defensive against out-of-order/duplicate reports); the
-   * last report before teardown therefore yields the call totals. The quality
-   * tier is overwritten with the most recent non-empty value. Best-effort and
-   * never throws — a failed stats write must not break call signaling.
-   */
-  async persistCallStats(
-    callId: string,
-    stats: { bytesSent?: number | null; bytesReceived?: number | null; level?: string | null }
-  ): Promise<void> {
-    const data: Prisma.CallSessionUpdateInput = {};
-    const current = await this.prisma.callSession
-      .findUnique({ where: { id: callId }, select: { bytesSent: true, bytesReceived: true } })
-      .catch(() => null);
-    if (current === null) {
-      return;
-    }
-    // "Data spent" is a per-DEVICE figure. Each participant reports its OWN
-    // cumulative sent/received, so maxing the two fields independently across
-    // participants would mix endpoints and over-count asymmetric calls (e.g.
-    // one side sends video). Instead, keep the (sent, received) pair from the
-    // single report with the largest TOTAL — a coherent one-device view that is
-    // also monotonic across a given participant's growing counters.
-    const reportSent = clampNonNegativeInt(stats.bytesSent);
-    const reportReceived = clampNonNegativeInt(stats.bytesReceived);
-    if (reportSent !== null || reportReceived !== null) {
-      const nextSent = reportSent ?? current.bytesSent ?? 0;
-      const nextReceived = reportReceived ?? current.bytesReceived ?? 0;
-      const currentTotal = (current.bytesSent ?? 0) + (current.bytesReceived ?? 0);
-      if (nextSent + nextReceived > currentTotal) {
-        data.bytesSent = nextSent;
-        data.bytesReceived = nextReceived;
-      }
-    }
-    if (stats.level === 'excellent' || stats.level === 'good' || stats.level === 'fair' || stats.level === 'poor') {
-      data.networkQuality = stats.level;
-    }
-    if (Object.keys(data).length === 0) {
-      return;
-    }
-    // Scope the write to the exact (bytesSent, bytesReceived) snapshot read
-    // above via `updateMany`'s `where`, not a plain `update`. Two participants
-    // (or a duplicate/out-of-order report from the same one) can call this
-    // concurrently; without this guard, whichever `update()` commits last wins
-    // outright — even carrying a SMALLER total — silently corrupting the
-    // "data spent" figure with a lost update. If the row changed underneath
-    // us, `count` is 0 and this report is dropped: acceptable for best-effort
-    // telemetry, and the next report recomputes against a fresher snapshot.
-    await this.prisma.callSession
-      .updateMany({ where: { id: callId, bytesSent: current.bytesSent, bytesReceived: current.bytesReceived }, data })
-      .catch((error) => {
-        logger.warn('Failed to persist call stats', {
-          callId,
-          error: error instanceof Error ? error.message : String(error)
-        });
-      });
+  /** Persiste octets + qualité d'un relevé ; `true` ⇒ le résumé d'un appel terminé est périmé (`calls/callStatsPersistence.ts`). */
+  persistCallStats(callId: string, stats: CallStatsReport): Promise<boolean> {
+    return persistCallStatsOn(this.prisma, callId, stats);
   }
 
   /**
@@ -2619,33 +2700,19 @@ export class CallService {
    * `updated` → `message:edited` broadcast.
    */
   async createCallSummaryMessage(
-    callId: string
+    callId: string,
+    options: { readonly participantsBestEffort?: boolean } = {}
   ): Promise<{ kind: 'created' | 'updated'; message: Prisma.MessageGetPayload<{ include: typeof CALL_SUMMARY_MESSAGE_INCLUDE }> } | null> {
     const call = await this.prisma.callSession.findUnique({
       where: { id: callId },
-      select: {
-        id: true,
-        conversationId: true,
-        initiatorId: true,
-        status: true,
-        endReason: true,
-        duration: true,
-        answeredAt: true,
-        metadata: true,
-        bytesSent: true,
-        bytesReceived: true,
-        networkQuality: true
-      }
+      select: { ...CALL_SUMMARY_FACTS_SELECT, invitedUserIds: true, conversation: { select: { type: true } } }
     });
     if (!call) {
       return null;
     }
 
-    const sessionMetadata = call.metadata as Record<string, unknown> | null;
-    const metadataType = sessionMetadata?.type;
-    const callType = typeof metadataType === 'string' ? metadataType : null;
-    const endedBy = sessionMetadata?.endedBy;
-    const endedById = typeof endedBy === 'string' ? endedBy : null;
+    const facts = callSummaryFacts(call);
+    const { callType } = facts;
 
     const findExisting = () => this.prisma.message.findFirst({
       where: {
@@ -2681,20 +2748,15 @@ export class CallService {
     // initiatorId, media glyph, outcome tint, and the "duration · data · quality"
     // line) in a single pass. Persisted on `Message.metadata`; survives both the
     // socket broadcast and REST history.
-    const built = buildCallSummaryWithMetadata({
-      status: call.status,
-      endReason: call.endReason,
-      callType,
-      durationSeconds: call.duration,
-      callId: call.id,
-      initiatorId: call.initiatorId,
-      bytesSent: call.bytesSent,
-      bytesReceived: call.bytesReceived,
-      networkQuality: call.networkQuality,
-      answeredAt: call.answeredAt,
-      endedById
-    });
-    if (!built) {
+    // #18242 — participants lus APRÈS `findExisting()` ; une panne remonte (reprise de postCallSummary) sauf en best-effort.
+    const readParticipantIds = (): Promise<ReadonlyArray<string>> =>
+      resolveCallSummaryParticipantIds(this.prisma, call).catch((error: unknown) => {
+        if (!options.participantsBestEffort) throw error;
+        logger.warn('Call summary posted without participants', { callId, error: error instanceof Error ? error.message : String(error) });
+        return [];
+      });
+    const terminal = buildCallSummaryWithMetadata(facts);
+    if (!terminal) {
       // Non-terminal → nothing to do. GC housekeeping stays silent UNLESS a
       // live message was already posted: that bubble would read "en cours"
       // forever, so it converts to the failed terminal state.
@@ -2708,18 +2770,18 @@ export class CallService {
       const conversion = buildGarbageCollectedConversion({
         callId: call.id,
         initiatorId: call.initiatorId,
-        callType
+        callType,
+        participantUserIds: await readParticipantIds()
       });
       return applyUpdate(existing.id, conversion.summary.content, conversion.metadata);
     }
-    const { summary, metadata: callMetadata } = built;
-
     const existing = await findExisting();
+    if (existing && !isLiveMessage(existing)) {
+      // A concurrent terminal path already posted the final summary.
+      return null;
+    }
+    const { summary, metadata: callMetadata } = buildCallSummaryWithMetadata({ ...facts, participantUserIds: await readParticipantIds() }) ?? terminal;
     if (existing) {
-      if (!isLiveMessage(existing)) {
-        // A concurrent terminal path already posted the final summary.
-        return null;
-      }
       const updated = await applyUpdate(existing.id, summary.content, callMetadata);
       this.creditCallEngagement(call.id);
       return updated;

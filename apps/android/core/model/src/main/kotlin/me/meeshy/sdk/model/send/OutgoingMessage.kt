@@ -1,5 +1,6 @@
 package me.meeshy.sdk.model.send
 
+import me.meeshy.sdk.model.ContentOrigin
 import me.meeshy.sdk.model.MessageSticker
 import me.meeshy.sdk.model.SendMessageRequest
 import me.meeshy.sdk.model.SharedPlace
@@ -34,6 +35,8 @@ data class OutgoingMessage(
     val copyAttachmentsFromMessageId: String? = null,
     /** Les seules pièces choisies d'un transfert. */
     val forwardedAttachmentIds: List<String>? = null,
+    /** Comment le texte est né (#21177) ; `null` = rien n'est déclaré. */
+    val origin: ContentOrigin? = null,
 ) {
     val text: String get() = content.trim()
 
@@ -69,6 +72,7 @@ data class OutgoingMessage(
             copyAttachmentsFromMessageId = copyAttachmentsFromMessageId,
             isEncrypted = if (encryptionMode != null) true else null,
             encryptionMode = encryptionMode,
+            origin = origin?.declaredWire,
         )
     }
 

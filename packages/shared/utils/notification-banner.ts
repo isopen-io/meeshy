@@ -113,6 +113,7 @@ type TypeDeNotification = `${NotificationTypeEnum}`;
 
 const TYPES_DE_CONVERSATION = new Set<string>([
   'new_message',
+  'voicemail',
   'message_reply',
   'user_mentioned',
   'message_reaction',
@@ -126,6 +127,7 @@ const TYPES_DE_RELATION = new Set<string>([
   'contact_joined',
   'contact_recently_active',
   'relation_acquaintance',
+  'blood_proximity',
 ] satisfies readonly TypeDeNotification[]);
 
 export function notificationBannerFraming(notification: Notification): CadrageDeBanniere {

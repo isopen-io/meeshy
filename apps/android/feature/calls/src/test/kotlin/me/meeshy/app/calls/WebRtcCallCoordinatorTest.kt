@@ -13,15 +13,20 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import me.meeshy.sdk.call.WebRtcEngine
+import me.meeshy.sdk.model.call.CallPreviewIce
 import me.meeshy.sdk.model.call.CallSignalEnvelope
 import me.meeshy.sdk.model.call.CallSignalPayload
+import me.meeshy.sdk.model.call.SocketIceServer
 import me.meeshy.sdk.socket.CallSignalManager
 import org.junit.Before
 import org.junit.Test
 import org.webrtc.IceCandidate
 import org.webrtc.PeerConnection.IceConnectionState
+import org.webrtc.PeerConnection.PeerConnectionState
 import org.webrtc.SessionDescription
 
 /**
@@ -29,8 +34,8 @@ import org.webrtc.SessionDescription
  * le maillon résilience réseau qui manquait (un handoff WiFi→LTE figeait le
  * média Android pour toujours, l'appel restant « actif » côté serveur) :
  *
- *  - DISCONNECTED mid-call = stall transitoire : FSM Reconnecting (callback)
- *    + `call:reconnecting` (grâce serveur), SANS restart ICE.
+ *  - DISCONNECTED mid-call = souffle débouncé 3,5 s (iOS) : guéri avant l'échéance, rien ne part ; sinon FSM
+ *    Reconnecting + `call:reconnecting` + restart ICE à l'échéance.
  *  - FAILED mid-call = stall + restart ICE ; l'APPELANT INITIAL seul renégocie
  *    (offre fraîche, negotiationId incrémenté) — anti-glare.
  *  - Retour CONNECTED après un stall = `call:reconnected` + MediaConnected.
@@ -44,12 +49,14 @@ import org.webrtc.SessionDescription
 class WebRtcCallCoordinatorTest {
 
     private val iceState = MutableStateFlow(IceConnectionState.NEW)
+    private val peerState = MutableStateFlow(PeerConnectionState.NEW)
     private val localCandidates = MutableSharedFlow<IceCandidate>(extraBufferCapacity = 8)
     private val incomingSignals = MutableSharedFlow<CallSignalEnvelope>(extraBufferCapacity = 8)
     private val renegotiations = MutableSharedFlow<Unit>(extraBufferCapacity = 8)
 
     private val engine: WebRtcEngine = mockk(relaxed = true) {
         every { iceConnectionState } returns iceState
+        every { peerConnectionState } returns peerState
         every { localIceCandidates } returns localCandidates
         every { dataChannelMessages } returns MutableSharedFlow()
         every { renegotiationRequests } returns renegotiations
@@ -59,6 +66,8 @@ class WebRtcCallCoordinatorTest {
     }
 
     private val signals: CallSignalManager = mockk(relaxed = true) {
+        coEvery { emitOfferAcked(any(), any(), any(), any(), any()) } returns true
+        coEvery { emitAnswerAcked(any(), any(), any(), any(), any()) } returns true
         every { incomingSignals } returns this@WebRtcCallCoordinatorTest.incomingSignals
     }
 
@@ -109,10 +118,30 @@ class WebRtcCallCoordinatorTest {
     )
 
     @Test
+    fun `a call opened without served servers falls back on the default STUN, never on an empty list`() = runTest(UnconfinedTestDispatcher()) {
+        startAsCaller()
+
+        verify(exactly = 1) { engine.createConnection(CallPreviewIce.DEFAULT_SERVERS, any()) }
+        coordinator.end()
+    }
+
+    @Test
+    fun `a call opened with served servers keeps them as they are`() = runTest(UnconfinedTestDispatcher()) {
+        val turn = listOf(SocketIceServer(urls = listOf("turn:relay"), username = "u", credential = "p"))
+        coordinator.startIncoming(
+            this, "call-9", turn, peerId = "peer", selfId = "me", isVideo = false,
+            onMediaConnected = {}, onMediaStalled = {},
+        )
+
+        verify(exactly = 1) { engine.createConnection(turn, any()) }
+        coordinator.end()
+    }
+
+    @Test
     fun `the first CONNECTED reports media up exactly once`() = runTest(UnconfinedTestDispatcher()) {
         startAsCaller()
 
-        iceState.value = IceConnectionState.CONNECTED
+        peerState.value = PeerConnectionState.CONNECTED
 
         assertThat(connectedCount).isEqualTo(1)
         verify(exactly = 0) { signals.emitReconnected(any(), any()) }
@@ -123,8 +152,8 @@ class WebRtcCallCoordinatorTest {
     fun `a pre-connection wobble is never a stall`() = runTest(UnconfinedTestDispatcher()) {
         startAsCaller()
 
-        iceState.value = IceConnectionState.CHECKING
-        iceState.value = IceConnectionState.DISCONNECTED
+        peerState.value = PeerConnectionState.CONNECTING
+        peerState.value = PeerConnectionState.DISCONNECTED
 
         assertThat(stalledCount).isEqualTo(0)
         verify(exactly = 0) { signals.emitReconnecting(any(), any(), any()) }
@@ -132,15 +161,132 @@ class WebRtcCallCoordinatorTest {
     }
 
     @Test
-    fun `a mid-call DISCONNECTED stalls without an ICE restart`() = runTest(UnconfinedTestDispatcher()) {
+    fun `a 2 s drop that heals alone signals nothing and consumes no attempt`() = runTest(UnconfinedTestDispatcher()) {
         startAsCaller()
-        iceState.value = IceConnectionState.CONNECTED
+        peerState.value = PeerConnectionState.CONNECTED
 
-        iceState.value = IceConnectionState.DISCONNECTED
+        peerState.value = PeerConnectionState.DISCONNECTED
+        advanceTimeBy(2_000)
+        peerState.value = PeerConnectionState.CONNECTED
+        advanceTimeBy(10_000)
+
+        assertThat(stalledCount).isEqualTo(0)
+        assertThat(connectedCount).isEqualTo(1)
+        verify(exactly = 0) { signals.emitReconnecting(any(), any(), any()) }
+        verify(exactly = 0) { signals.emitReconnected(any(), any()) }
+        verify(exactly = 0) { engine.restartIce() }
+        coordinator.end()
+    }
+
+    @Test
+    fun `a 4 s drop is one cycle and one ICE restart at the 3_5 s deadline`() = runTest(UnconfinedTestDispatcher()) {
+        startAsCaller()
+        peerState.value = PeerConnectionState.CONNECTED
+
+        peerState.value = PeerConnectionState.DISCONNECTED
+        advanceTimeBy(3_400)
+        assertThat(stalledCount).isEqualTo(0)
+        advanceTimeBy(200)
+        runCurrent()
 
         assertThat(stalledCount).isEqualTo(1)
         verify(exactly = 1) { signals.emitReconnecting("call-9", "me", attempt = 1) }
-        verify(exactly = 0) { engine.restartIce() }
+        verify(exactly = 1) { engine.restartIce() }
+        coordinator.end()
+    }
+
+    @Test
+    fun `a FAILED stalls and restarts immediately, without waiting for the debounce`() =
+        runTest(UnconfinedTestDispatcher()) {
+            startAsCaller()
+            peerState.value = PeerConnectionState.CONNECTED
+
+            peerState.value = PeerConnectionState.FAILED
+
+            assertThat(stalledCount).isEqualTo(1)
+            verify(exactly = 1) { engine.restartIce() }
+            coordinator.end()
+        }
+
+    @Test
+    fun `a drop that leaves DISCONNECTED for CONNECTING before the deadline drops the debounce`() =
+        runTest(UnconfinedTestDispatcher()) {
+            startAsCaller()
+            peerState.value = PeerConnectionState.CONNECTED
+
+            peerState.value = PeerConnectionState.DISCONNECTED
+            advanceTimeBy(1_000)
+            peerState.value = PeerConnectionState.CONNECTING
+            advanceTimeBy(10_000)
+            runCurrent()
+
+            assertThat(stalledCount).isEqualTo(0)
+            verify(exactly = 0) { signals.emitReconnecting(any(), any(), any()) }
+            verify(exactly = 0) { engine.restartIce() }
+            coordinator.end()
+        }
+
+    @Test
+    fun `a DISCONNECTED flap during an in-flight ICE restart does not restart again at the deadline`() =
+        runTest(UnconfinedTestDispatcher()) {
+            startAsCaller()
+            peerState.value = PeerConnectionState.CONNECTED
+            peerState.value = PeerConnectionState.FAILED
+
+            peerState.value = PeerConnectionState.CONNECTING
+            peerState.value = PeerConnectionState.DISCONNECTED
+            advanceTimeBy(10_000)
+            runCurrent()
+
+            assertThat(stalledCount).isEqualTo(1)
+            verify(exactly = 1) { signals.emitReconnecting(any(), any(), any()) }
+            verify(exactly = 1) { engine.restartIce() }
+            coordinator.end()
+        }
+
+    @Test
+    fun `a cycle opened by an external trigger before the deadline owns the restart`() =
+        runTest(UnconfinedTestDispatcher()) {
+            startAsCaller()
+            peerState.value = PeerConnectionState.CONNECTED
+            peerState.value = PeerConnectionState.DISCONNECTED
+
+            coordinator.beginReconnectCycle()
+            advanceTimeBy(10_000)
+            runCurrent()
+
+            verify(exactly = 1) { signals.emitReconnecting(any(), any(), any()) }
+            verify(exactly = 0) { engine.restartIce() }
+            coordinator.end()
+        }
+
+    @Test
+    fun `a FAILED during an in-flight ICE restart escalates to a fresh restart`() =
+        runTest(UnconfinedTestDispatcher()) {
+            startAsCaller()
+            peerState.value = PeerConnectionState.CONNECTED
+            peerState.value = PeerConnectionState.FAILED
+
+            peerState.value = PeerConnectionState.CONNECTING
+            peerState.value = PeerConnectionState.FAILED
+
+            assertThat(stalledCount).isEqualTo(1)
+            verify(exactly = 1) { signals.emitReconnecting(any(), any(), any()) }
+            verify(exactly = 2) { engine.restartIce() }
+            coordinator.end()
+        }
+
+    @Test
+    fun `ICE connected while DTLS is still connecting is not connected`() = runTest(UnconfinedTestDispatcher()) {
+        startAsCaller()
+
+        iceState.value = IceConnectionState.CONNECTED
+        peerState.value = PeerConnectionState.CONNECTING
+
+        assertThat(connectedCount).isEqualTo(0)
+        assertThat(coordinator.peerConnected).isFalse()
+        peerState.value = PeerConnectionState.CONNECTED
+        assertThat(connectedCount).isEqualTo(1)
         coordinator.end()
     }
 
@@ -148,14 +294,14 @@ class WebRtcCallCoordinatorTest {
     fun `a mid-call FAILED restarts ICE and the caller renegotiates with a fresh offer`() =
         runTest(UnconfinedTestDispatcher()) {
             startAsCaller()
-            iceState.value = IceConnectionState.CONNECTED
+            peerState.value = PeerConnectionState.CONNECTED
 
-            iceState.value = IceConnectionState.FAILED
+            peerState.value = PeerConnectionState.FAILED
 
             assertThat(stalledCount).isEqualTo(1)
             verify(exactly = 1) { engine.restartIce() }
-            verify(exactly = 1) {
-                signals.emitOffer("call-9", "v=0-restart", to = "peer", from = "me", negotiationId = 1)
+            coVerify(exactly = 1) {
+                signals.emitOfferAcked("call-9", "v=0-restart", to = "peer", from = "me", negotiationId = 1)
             }
             coordinator.end()
         }
@@ -164,12 +310,12 @@ class WebRtcCallCoordinatorTest {
     fun `a callee restarts ICE on FAILED but never renegotiates (anti-glare)`() =
         runTest(UnconfinedTestDispatcher()) {
             startAsCallee()
-            iceState.value = IceConnectionState.CONNECTED
+            peerState.value = PeerConnectionState.CONNECTED
 
-            iceState.value = IceConnectionState.FAILED
+            peerState.value = PeerConnectionState.FAILED
 
             verify(exactly = 1) { engine.restartIce() }
-            verify(exactly = 0) { signals.emitOffer(any(), any(), any(), any(), any()) }
+            coVerify(exactly = 0) { signals.emitOfferAcked(any(), any(), any(), any(), any()) }
             coordinator.end()
         }
 
@@ -177,10 +323,10 @@ class WebRtcCallCoordinatorTest {
     fun `a DISCONNECTED degrading to FAILED stays one stall but does restart`() =
         runTest(UnconfinedTestDispatcher()) {
             startAsCaller()
-            iceState.value = IceConnectionState.CONNECTED
-            iceState.value = IceConnectionState.DISCONNECTED
+            peerState.value = PeerConnectionState.CONNECTED
+            peerState.value = PeerConnectionState.DISCONNECTED
 
-            iceState.value = IceConnectionState.FAILED
+            peerState.value = PeerConnectionState.FAILED
 
             assertThat(stalledCount).isEqualTo(1)
             verify(exactly = 1) { signals.emitReconnecting(any(), any(), any()) }
@@ -192,10 +338,12 @@ class WebRtcCallCoordinatorTest {
     fun `recovery after a stall reports reconnected and media up again`() =
         runTest(UnconfinedTestDispatcher()) {
             startAsCaller()
-            iceState.value = IceConnectionState.CONNECTED
-            iceState.value = IceConnectionState.DISCONNECTED
+            peerState.value = PeerConnectionState.CONNECTED
+            peerState.value = PeerConnectionState.DISCONNECTED
+            advanceTimeBy(3_600)
+            runCurrent()
 
-            iceState.value = IceConnectionState.CONNECTED
+            peerState.value = PeerConnectionState.CONNECTED
 
             assertThat(connectedCount).isEqualTo(2)
             verify(exactly = 1) { signals.emitReconnected("call-9", "me") }
@@ -206,14 +354,14 @@ class WebRtcCallCoordinatorTest {
     fun `retryIceRestart while stalled restarts ICE and the caller renegotiates again`() =
         runTest(UnconfinedTestDispatcher()) {
             startAsCaller()
-            iceState.value = IceConnectionState.CONNECTED
-            iceState.value = IceConnectionState.FAILED
+            peerState.value = PeerConnectionState.CONNECTED
+            peerState.value = PeerConnectionState.FAILED
 
             coordinator.retryIceRestart()
 
             verify(exactly = 2) { engine.restartIce() }
-            verify(exactly = 1) {
-                signals.emitOffer("call-9", "v=0-restart", to = "peer", from = "me", negotiationId = 2)
+            coVerify(exactly = 1) {
+                signals.emitOfferAcked("call-9", "v=0-restart", to = "peer", from = "me", negotiationId = 2)
             }
             coordinator.end()
         }
@@ -221,7 +369,7 @@ class WebRtcCallCoordinatorTest {
     @Test
     fun `retryIceRestart outside a stall is inert`() = runTest(UnconfinedTestDispatcher()) {
         startAsCaller()
-        iceState.value = IceConnectionState.CONNECTED
+        peerState.value = PeerConnectionState.CONNECTED
 
         coordinator.retryIceRestart()
 
@@ -232,11 +380,15 @@ class WebRtcCallCoordinatorTest {
     @Test
     fun `each stall cycle carries an incremented attempt`() = runTest(UnconfinedTestDispatcher()) {
         startAsCaller()
-        iceState.value = IceConnectionState.CONNECTED
-        iceState.value = IceConnectionState.DISCONNECTED
-        iceState.value = IceConnectionState.CONNECTED
+        peerState.value = PeerConnectionState.CONNECTED
+        peerState.value = PeerConnectionState.DISCONNECTED
+        advanceTimeBy(3_600)
+        runCurrent()
+        peerState.value = PeerConnectionState.CONNECTED
 
-        iceState.value = IceConnectionState.DISCONNECTED
+        peerState.value = PeerConnectionState.DISCONNECTED
+        advanceTimeBy(3_600)
+        runCurrent()
 
         verify(exactly = 1) { signals.emitReconnecting("call-9", "me", attempt = 1) }
         verify(exactly = 1) { signals.emitReconnecting("call-9", "me", attempt = 2) }
@@ -247,13 +399,15 @@ class WebRtcCallCoordinatorTest {
     fun `the wire attempt is clamped at the gateway schema bound of 10`() =
         runTest(UnconfinedTestDispatcher()) {
             startAsCaller()
-            iceState.value = IceConnectionState.CONNECTED
+            peerState.value = PeerConnectionState.CONNECTED
 
             // 11 cycles stall→recover : au-delà de 10 le schéma gateway (Zod)
             // rejetterait le signal en silence — le fil doit rester à 10.
             repeat(11) {
-                iceState.value = IceConnectionState.DISCONNECTED
-                iceState.value = IceConnectionState.CONNECTED
+                peerState.value = PeerConnectionState.DISCONNECTED
+                advanceTimeBy(3_600)
+                runCurrent()
+                peerState.value = PeerConnectionState.CONNECTED
             }
 
             verify(exactly = 1) { signals.emitReconnecting("call-9", "me", attempt = 9) }
@@ -284,8 +438,8 @@ class WebRtcCallCoordinatorTest {
     fun `a stale answer from before an ICE restart is dropped, the fresh one is applied`() =
         runTest(UnconfinedTestDispatcher()) {
             startAsCaller()
-            iceState.value = IceConnectionState.CONNECTED
-            iceState.value = IceConnectionState.FAILED // restarts: negotiationId 0 -> 1, fresh offer sent
+            peerState.value = PeerConnectionState.CONNECTED
+            peerState.value = PeerConnectionState.FAILED // restarts: negotiationId 0 -> 1, fresh offer sent
 
             incomingSignals.emit(remoteSignal("answer", negotiationId = 0, sdp = "v=0-stale-answer"))
             incomingSignals.emit(remoteSignal("answer", negotiationId = 1, sdp = "v=0-fresh-answer"))
@@ -330,8 +484,8 @@ class WebRtcCallCoordinatorTest {
             renegotiations.emit(Unit)
 
             coVerify(exactly = 1) { engine.setLocalDescription(match { it.type == SessionDescription.Type.OFFER }) }
-            verify(exactly = 1) {
-                signals.emitOffer("call-9", "v=0-restart", to = "peer", from = "me", negotiationId = 3)
+            coVerify(exactly = 1) {
+                signals.emitOfferAcked("call-9", "v=0-restart", to = "peer", from = "me", negotiationId = 3)
             }
             coordinator.end()
         }
@@ -343,7 +497,7 @@ class WebRtcCallCoordinatorTest {
 
         renegotiations.emit(Unit)
 
-        verify(exactly = 0) { signals.emitOffer(any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { signals.emitOfferAcked(any(), any(), any(), any(), any()) }
     }
 
     // MARK: - Speaker routing (#4798)
@@ -468,7 +622,7 @@ class WebRtcCallCoordinatorTest {
         startAsCallee()
 
         coVerify(exactly = 1) { engine.setRemoteDescription(match { it.type == SessionDescription.Type.OFFER && it.description == "v=0-offer" }) }
-        verify(exactly = 1) { signals.emitAnswer("call-9", "v=0-answer", to = "peer", from = "me", negotiationId = 0) }
+        coVerify(exactly = 1) { signals.emitAnswerAcked("call-9", "v=0-answer", to = "peer", from = "me", negotiationId = 0) }
         coordinator.end()
     }
 
@@ -543,9 +697,134 @@ class WebRtcCallCoordinatorTest {
         coordinator.onParticipantJoined("bob")
 
         coVerify(exactly = 1) { engine.createOffer() }
-        verify(exactly = 1) { signals.emitOffer("call-9", any(), to = "alice", from = "me", negotiationId = 0) }
+        coVerify(exactly = 1) { signals.emitOfferAcked("call-9", any(), to = "alice", from = "me", negotiationId = 0) }
         verify(exactly = 1) { engine.openMeshPeer(any(), any()) }
         assertThat(coordinator.groupMesh.value.roster.members.map { it.userId }).containsExactly("alice", "bob").inOrder()
         coordinator.end()
     }
+
+    // --- Sonnerie préchauffée (#24456) : pair ouvert à la sonnerie, offre retenue, réponse au décroché ---
+
+    private val ringRelay = listOf(SocketIceServer(urls = listOf("turn:ring"), username = "u", credential = "p"))
+
+    @Test
+    fun `a ringing call opens its pair with the rung relays and takes no camera, route or answer`() = runTest(UnconfinedTestDispatcher()) {
+        val warmed = coordinator.warmIncoming(this, "call-9", ringRelay, peerId = "peer", selfId = "me")
+
+        assertThat(warmed).isTrue()
+        assertThat(coordinator.hasWarmPair("call-9")).isTrue()
+        verify(exactly = 1) { engine.createWarmConnection(ringRelay) }
+        verify(exactly = 0) { engine.createConnection(any(), any()) }
+        coordinator.end()
+    }
+
+    @Test
+    fun `the offer relayed during the ring is kept and nothing is answered or sent before the answer`() = runTest(UnconfinedTestDispatcher()) {
+        coordinator.warmIncoming(this, "call-9", ringRelay, peerId = "peer", selfId = "me")
+
+        incomingSignals.emit(remoteSignal("offer", negotiationId = 1, sdp = "v=0-ring-offer"))
+
+        coVerify(exactly = 0) { engine.setRemoteDescription(any()) }
+        coVerify(exactly = 0) { engine.createAnswer() }
+        coVerify(exactly = 0) { signals.emitAnswerAcked(any(), any(), any(), any(), any()) }
+        verify(exactly = 0) { signals.emitIceCandidate(any(), any(), any(), any(), any(), any(), any()) }
+        coordinator.end()
+    }
+
+    @Test
+    fun `answering takes the warm pair and answers the kept offer without opening a second pair`() = runTest(UnconfinedTestDispatcher()) {
+        coordinator.warmIncoming(this, "call-9", ringRelay, peerId = "peer", selfId = "me")
+        incomingSignals.emit(remoteSignal("offer", negotiationId = 1, sdp = "v=0-ring-offer"))
+
+        coordinator.startIncoming(
+            this, "call-9", ringRelay, peerId = "peer", selfId = "me", isVideo = true,
+            onMediaConnected = { connectedCount += 1 }, onMediaStalled = {},
+        )
+
+        verify(exactly = 1) { engine.commitWarmConnection(enableVideo = true) }
+        verify(exactly = 0) { engine.createConnection(any(), any()) }
+        coVerify(exactly = 1) { engine.setRemoteDescription(match { it.description == "v=0-ring-offer" }) }
+        coVerify(exactly = 1) { signals.emitAnswerAcked("call-9", "v=0-answer", to = "peer", from = "me", negotiationId = 1) }
+        assertThat(coordinator.hasWarmPair("call-9")).isFalse()
+        coordinator.end()
+    }
+
+    @Test
+    fun `an answer picked before the offer arrives answers it the moment it comes`() = runTest(UnconfinedTestDispatcher()) {
+        coordinator.warmIncoming(this, "call-9", ringRelay, peerId = "peer", selfId = "me")
+        coordinator.startIncoming(
+            this, "call-9", ringRelay, peerId = "peer", selfId = "me", isVideo = false,
+            onMediaConnected = {}, onMediaStalled = {},
+        )
+
+        incomingSignals.emit(remoteSignal("offer", negotiationId = 1, sdp = "v=0-late-offer"))
+
+        coVerify(exactly = 1) { signals.emitAnswerAcked("call-9", "v=0-answer", to = "peer", from = "me", negotiationId = 1) }
+        coordinator.end()
+    }
+
+    @Test
+    fun `a fresh relay set is given to the warm pair only when it differs`() = runTest(UnconfinedTestDispatcher()) {
+        every { engine.updateIceServers(any()) } returns true
+        coordinator.warmIncoming(this, "call-9", ringRelay, peerId = "peer", selfId = "me")
+
+        coordinator.refreshWarmIceServers(ringRelay)
+        verify(exactly = 0) { engine.updateIceServers(any()) }
+
+        val fresh = listOf(SocketIceServer(urls = listOf("turn:ack"), username = "u2", credential = "p2"))
+        coordinator.refreshWarmIceServers(fresh)
+        verify(exactly = 1) { engine.updateIceServers(fresh) }
+        coordinator.end()
+    }
+
+    @Test
+    fun `ending the ring releases the warm pair and its camera`() = runTest(UnconfinedTestDispatcher()) {
+        coordinator.warmIncoming(this, "call-9", ringRelay, peerId = "peer", selfId = "me")
+
+        coordinator.end()
+
+        verify(atLeast = 1) { engine.close() }
+        assertThat(coordinator.hasWarmPair("call-9")).isFalse()
+    }
+
+    @Test
+    fun `a pair that cannot open is reported so the answer opens its own`() = runTest(UnconfinedTestDispatcher()) {
+        every { engine.createWarmConnection(any()) } throws me.meeshy.sdk.model.call.WebRtcError.RelayRequired()
+
+        val warmed = coordinator.warmIncoming(this, "call-9", emptyList(), peerId = "peer", selfId = "me")
+
+        assertThat(warmed).isFalse()
+        assertThat(coordinator.hasWarmPair("call-9")).isFalse()
+    }
+
+    @Test
+    fun `holding the signals of a warm call keeps the offer already kept`() = runTest(UnconfinedTestDispatcher()) {
+        coordinator.warmIncoming(this, "call-9", ringRelay, peerId = "peer", selfId = "me")
+        incomingSignals.emit(remoteSignal("offer", negotiationId = 1, sdp = "v=0-ring-offer"))
+
+        coordinator.holdIncomingSignals(this, "call-9")
+        coordinator.startIncoming(
+            this, "call-9", ringRelay, peerId = "peer", selfId = "me", isVideo = false,
+            onMediaConnected = {}, onMediaStalled = {},
+        )
+
+        coVerify(exactly = 1) { signals.emitAnswerAcked("call-9", "v=0-answer", to = "peer", from = "me", negotiationId = 1) }
+        coordinator.end()
+    }
+
+    @Test
+    fun `a mic cut during the ring is told to the peer when the warm pair is taken, as on the cold path`() =
+        runTest(UnconfinedTestDispatcher()) {
+            coordinator.warmIncoming(this, "call-9", ringRelay, peerId = "peer", selfId = "me")
+            coordinator.setMuted(true)
+
+            coordinator.startIncoming(
+                this, "call-9", ringRelay, peerId = "peer", selfId = "me", isVideo = false,
+                onMediaConnected = {}, onMediaStalled = {},
+            )
+
+            verify(exactly = 1) { signals.emitToggleAudio("call-9", enabled = false) }
+            verify { engine.setAudioEnabled(false) }
+            coordinator.end()
+        }
 }

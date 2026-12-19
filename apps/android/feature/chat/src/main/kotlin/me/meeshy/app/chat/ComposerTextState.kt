@@ -5,7 +5,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import me.meeshy.sdk.model.ContentOrigin
 import me.meeshy.sdk.model.SentimentAnalyzer
+import me.meeshy.sdk.model.composer.ComposerDraftOrigin
 import me.meeshy.sdk.model.SentimentLevel
 
 /**
@@ -21,6 +23,8 @@ data class ComposerTextState(
     val revision: Int = 0,
     /** Monte quand une invite demande le champ (« dis-lui salut », #16338) : la barre se déplie et prend le focus. */
     val focusRequest: Int = 0,
+    /** Comment le brouillon est né (#21177) : `typed`, `pasted` après un collage, `null` restauré. */
+    val origin: ContentOrigin? = ComposerDraftOrigin.EMPTY,
 ) {
     val hasText: Boolean get() = text.isNotBlank()
 
@@ -32,7 +36,9 @@ data class ComposerTextState(
 /** Le détenteur du [ComposerTextState] d'une conversation : un flux à lui, hors de l'état d'écran. */
 internal class ComposerTextHolder(initial: String = "") {
 
-    private val source = MutableStateFlow(ComposerTextState(text = initial))
+    private val source = MutableStateFlow(
+        ComposerTextState(text = initial, origin = ComposerDraftOrigin.afterReplace(ComposerDraftOrigin.EMPTY, initial, restored = true)),
+    )
 
     val flow: StateFlow<ComposerTextState> = source.asStateFlow()
 
@@ -42,12 +48,19 @@ internal class ComposerTextHolder(initial: String = "") {
 
     /** La frappe de l'utilisateur : le texte change, la révision non. */
     fun typed(value: String) {
-        source.update { it.copy(text = value) }
+        source.update { it.copy(text = value, origin = ComposerDraftOrigin.afterTyping(it.origin, value)) }
     }
 
-    /** Un remplacement venu de l'extérieur : le champ doit se resynchroniser. */
-    fun replace(value: String) {
-        source.update { it.copy(text = value, revision = it.revision + 1) }
+    /** Un remplacement venu de l'extérieur : le champ doit se resynchroniser ; un brouillon [restored] perd son origine. */
+    fun replace(value: String, restored: Boolean = false) {
+        source.update {
+            it.copy(text = value, revision = it.revision + 1, origin = ComposerDraftOrigin.afterReplace(it.origin, value, restored))
+        }
+    }
+
+    /** Un texte vient d'être collé dans le champ : le brouillon passe à `pasted` jusqu'à ce qu'il soit vidé. */
+    fun pasted() {
+        source.update { it.copy(origin = ComposerDraftOrigin.afterPaste()) }
     }
 
     fun clear() = replace("")

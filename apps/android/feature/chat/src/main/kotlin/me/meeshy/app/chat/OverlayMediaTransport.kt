@@ -1,5 +1,7 @@
 package me.meeshy.app.chat
 
+import me.meeshy.sdk.model.media.PlaybackSpeed
+
 /**
  * Pure, immutable state machine for the long-press overlay's **interactive
  * audio/video preview** — the single source of truth for "is it playing, how far
@@ -148,8 +150,8 @@ class OverlayMediaTransport private constructor(
     }
 
     companion object {
-        /** The `0.5 … 2.0×` speed grid offered in the preview (iOS `[0.5, 0.75, 1.0, 1.25, 1.5, 2.0]`). */
-        val RATES: List<Float> = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
+        /** The speed grid offered in the preview: the steps of every Meeshy audio player ([PlaybackSpeed]), so the chip never shows a speed the engine is not at. */
+        val RATES: List<Float> = PlaybackSpeed.entries.map { it.rate }
 
         /** The default single-tap skip offset, in seconds (iOS `gobackward.5` / `goforward.5`). */
         const val SKIP_SECONDS: Double = 5.0

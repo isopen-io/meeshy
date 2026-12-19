@@ -81,7 +81,7 @@ El tono: se tutea (nunca «usted», nunca «vuestro»), se escribe para un chico
 - **Los veinte estados**: **Chispa** (clave `etincelle`, nunca «Brasa»), Destello, **Claridad** (clave `lumiere`, nunca «Luz»), Brillo, Rayo, Aurora, Cometa, Estrella, Constelación, Galaxia, luego Nebulosa, Púlsar, Cuásar, Supernova, Magnetar, Cúmulo, Supercúmulo, Cosmos, Infinito, Singularidad.
 - **La prueba**: cada diez niveles, de 10 a 100, los ancestros piden una prueba (una Meesh, un sueño, una Llama, un rango). Mientras no se supere, la luz espera.
 - **El rango abre la luz**: la Supernova es el límite bajo Embajador, Embajador abre hasta la Singularidad, Oráculo levanta todo límite.
-- **A**: anillo «34» · Brillo; «Nivel 34».
+- **A**: anillo «34» · Brillo; «Nivel 34». Leídos en voz alta, la banda y el anillo dicen «Tu luz en el nivel 34» (#19892).
 - **B**: «Tu luz brilla en Brillo», y en pequeño «nivel 34 · 3200 chispas hasta el nivel 35».
 - **Prohibidas**: «faltan N para el nivel X» → «N chispas hasta el nivel X»; «tramo», «etapa» → «estado», «prueba»; «récord de nivel» → «tu luz más alta».
 
@@ -106,7 +106,7 @@ El tono: se tutea (nunca «usted», nunca «vuestro»), se escribe para un chico
 
 ### El Legado (`game.treasury.*`, `game.meesh.*`, `game.mint.*`)
 
-- **Qué es**: las monedas guardadas para el linaje. **Acuñar una Meesh fija una parte de tu luz en una moneda numerada**: tu luz, y con ella tu nivel, baja otro tanto; lo recibido sigue recibido.
+- **Qué es**: las monedas guardadas para el linaje. **Acuñar una Meesh fija una parte de tu luz en una moneda numerada**, guardada para siempre; tu nivel sigue la luz que te queda, y **ningún texto presenta esa bajada como una pérdida** (#17394); lo recibido sigue recibido.
 - **La ficha de las Meeshes** se llama «El Legado».
 - **Los recipientes** (sin cambios): Monedero (1), Escarcela (10), Cofrecillo (50), Cofre (100, rango Voz I), Tesoro (500, Políglota III), Reserva (1000, Embajador III). La palabra genérica es **recipiente**, nunca «cofre» ni «tramo».
 - **Las ediciones**: plata; oro (cada centésima); prisma (cada milésima).

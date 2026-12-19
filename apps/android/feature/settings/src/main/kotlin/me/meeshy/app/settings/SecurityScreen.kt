@@ -62,6 +62,7 @@ fun SecurityScreen(
     onOpenTwoFactor: (step: String) -> Unit,
     onOpenSessions: () -> Unit,
     onOpenEncryptedDevices: () -> Unit,
+    onOpenKernel: (() -> Unit)? = null,
     viewModel: SecurityViewModel = hiltViewModel(),
     contactViewModel: AccountContactViewModel = hiltViewModel(),
 ) {
@@ -116,11 +117,28 @@ fun SecurityScreen(
                 SecurityEmailSection(contact, contactViewModel)
                 SecurityPhoneSection(contact, contactViewModel)
                 SecurityLockSection()
-                SecuritySectionCard(MeeshyIcons.Shield, stringResource(R.string.security_section_encrypted_devices)) {
+                SecuritySectionCard(
+                    MeeshyIcons.Shield,
+                    stringResource(R.string.security_section_encrypted_devices),
+                    orientation = stringResource(R.string.security_e2ee_orientation),
+                ) {
                     SecurityLinkRow(MeeshyIcons.Shield, stringResource(R.string.encrypted_devices_title), onOpenEncryptedDevices)
                 }
-                SecuritySectionCard(Icons.Filled.Devices, stringResource(R.string.security_section_sessions)) {
+                SecuritySectionCard(
+                    Icons.Filled.Devices,
+                    stringResource(R.string.security_section_sessions),
+                    orientation = stringResource(R.string.security_sessions_orientation),
+                ) {
                     SecurityLinkRow(Icons.Filled.Devices, stringResource(R.string.security_sessions_manage), onOpenSessions)
+                }
+                if (onOpenKernel != null) {
+                    SecuritySectionCard(
+                        MeeshyIcons.LockFilled,
+                        stringResource(R.string.kernel_title),
+                        orientation = stringResource(R.string.kernel_entry_summary),
+                    ) {
+                        SecurityLinkRow(MeeshyIcons.LockFilled, stringResource(R.string.kernel_entry_open), onOpenKernel)
+                    }
                 }
                 Spacer(Modifier.height(MeeshySpacing.xl))
             }

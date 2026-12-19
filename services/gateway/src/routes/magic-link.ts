@@ -1,5 +1,5 @@
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
-import { AgeBelowMinimumError } from '../errors/custom-errors';
+import { SessionOpeningRefusedError } from '../errors/custom-errors';
 import { z } from 'zod';
 import { MagicLinkService } from '../services/MagicLinkService';
 import { getCacheStore } from '../services/CacheStore';
@@ -30,6 +30,7 @@ import { LOGIN_CODE_TTL_MINUTES } from '../services/auth/email-code';
 import { getJwtSecret } from '../utils/secrets';
 import { deferAfterResponse } from '../utils/after-response';
 import { localeDeLaRequete } from './auth/request-locale';
+import { announceNewSession } from './auth/announce-new-session';
 const logger = enhancedLogger.child({ module: 'MagicLinkRoutes' });
 
 // Validation schemas
@@ -283,7 +284,9 @@ export async function magicLinkRoutes(fastify: FastifyInstance) {
         400: {
           description: 'Invalid or expired token',
           ...errorResponseSchema
-        }
+        },
+        403: { description: 'Account below the minimum age — code AGE_BELOW_MINIMUM', ...errorResponseSchema },
+        409: { description: 'Session limit reached: every session of the account is connected — code SESSION_LIMIT_REACHED', ...errorResponseSchema },
       },
       security: []
     }
@@ -347,6 +350,21 @@ export async function magicLinkRoutes(fastify: FastifyInstance) {
         });
       }
 
+      // #21220 — une session vient de naître par le lien : le titulaire en est
+      // prévenu par e-mail, comme pour toute autre porte de connexion.
+      if (result.user?.id && result.session?.id) {
+        announceNewSession(
+          { users: fastify.prisma?.user, email: emailService },
+          {
+            userId: result.user.id,
+            loginMethod: 'magic_link',
+            deviceInfo: requestContext.deviceInfo,
+            ipAddress: requestContext.ip,
+            geoData: requestContext.geoData,
+          }
+        );
+      }
+
       // Use rememberDevice from SERVER-SIDE storage (not from client request)
       // This prevents client-side manipulation via sessionStorage
       const rememberDevice = result.rememberDevice || false;
@@ -378,7 +396,7 @@ export async function magicLinkRoutes(fastify: FastifyInstance) {
       });
 
     } catch (error) {
-      if (error instanceof AgeBelowMinimumError) throw error;
+      if (error instanceof SessionOpeningRefusedError) return sendError(reply, error.statusCode, error.message, { code: error.code });
       logger.error('MagicLink validation error', error as Error);
       return sendInternalError(reply, 'An error occurred. Please try again.');
     }

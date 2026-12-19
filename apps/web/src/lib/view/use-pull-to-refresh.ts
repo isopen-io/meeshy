@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 
+import { impact, success } from './haptics';
 import { nextPullPhase, releasePull, type PullPhase } from './pull-to-refresh';
 
 export type UsePullToRefreshParams = {
@@ -104,6 +105,7 @@ export function usePullToRefresh({ root, onRefresh, threshold }: UsePullToRefres
       const next = nextPullPhase(phaseRef.current, distance, threshold);
       if (next === null) return;
       event.preventDefault();
+      if (next.kind === 'armed' && phaseRef.current.kind !== 'armed') impact('medium');
       setPhase(next);
     };
 
@@ -117,6 +119,7 @@ export function usePullToRefresh({ root, onRefresh, threshold }: UsePullToRefres
       onRefreshRef
         .current()
         .then(() => {
+          success();
           setPhase({ kind: 'completing', outcome: 'ok' });
         })
         .catch(() => {

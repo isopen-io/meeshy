@@ -6,6 +6,7 @@ import MeeshySDK
 import MeeshyUI
 
 struct PostDetailView: View {
+    @State var delayed = DelayedActions()
     let postId: String
     var initialPost: FeedPost?
     var showComments: Bool = false
@@ -16,7 +17,7 @@ struct PostDetailView: View {
     /// du parent puis défile jusqu'à ce fil (la réponse y apparaît).
     var targetParentCommentId: String?
 
-    @State private var showsReactionPalette = false
+    @State var showsReactionPalette = false
     @StateObject var viewModel = PostDetailViewModel()
     /// Autocomplétion @mention pour le composer de commentaire — contexte `.post`,
     /// donc le backend suggère l'auteur du post, les personnes ayant commenté, puis
@@ -44,16 +45,17 @@ struct PostDetailView: View {
     @EnvironmentObject var statusViewModel: StatusViewModel
     @Environment(\.routerCommands) var router
     @State var showTranslationSheet = false
+    @State var sentPost: SharedContentWrapper?
     @State var selectedProfileUser: ProfileSheetUser?
-    @State private var likeScale: CGFloat = 1.0
-    @State var secondaryLangCode: String? = nil
+    @State var likeScale: CGFloat = 1.0
     @State var activeDisplayLangCode: String? = nil
     @State var fullscreenMediaId: String? = nil
     @State var showFullscreenGallery = false
     /// La scène par laquelle on ENTRE en plein écran depuis la mosaïque du
-    /// détail (directive porteur 2026-09-06).
+    /// détail.
     @State var detailSceneIndex: Int = 0
     @State var audioFullscreen: AudioFullscreenSource?
+    @State var chosenAudioLanguages: [String: String] = [:]
     /// Lieu du post ouvert plein écran (sticker / carte de la page Detail).
     @State var detailFullscreenPlace: BubbleFullscreenPlace?
     /// Muet LOCAL du canvas story inline (natif OU repost-de-story, RF3) —
@@ -91,27 +93,22 @@ struct PostDetailView: View {
     @State var prefilledMention: String? = nil
     // Comment attachments + real voice capture (parity with feed/reels composer).
     @State var commentAttachments: [ComposerAttachment] = []
-    @State var showCommentPhotoPicker: Bool = false
-    @State var commentPhotoItems: [PhotosPickerItem] = []
+    @State var commentLibrary = CommentLibraryLink()
+    @State var commentLibraryOpening: [String]? = nil
+    @State var commentRecentEdit: RecentMediaPick? = nil
     @State var showCommentFilePicker: Bool = false
-    @State var showCommentLocationPicker: Bool = false
     /// Lieu choisi via le picker, en attente d'envoi — transporté jusqu'au
     /// commentaire à l'envoi (contrairement à `FeedCommentsSheet`, dont le
     /// transport arrive dans une tâche ultérieure du plan).
     @State var pendingPlace: SharedPlace? = nil
     @StateObject var audioRecorder = AudioRecorderManager()
-    @State private var isTextExpanded = false
+    @State var isTextExpanded = false
     @State var headerScrollRelay = ScrollOffsetRelay()
     // Inline story canvas playback gating (audio active → pause when off-screen / in call).
     @State var storyCanvasVisible: Bool = true
     @State var isCallActive: Bool = false
     @State var sceneMeasures = PostDetailSceneFraming.Measures()
     nonisolated static let scrollSpace = "postDetailScroll"
-    /// Set once `PostService.share(... generateLink: true)` returns — the
-    /// `.sheet(item:)` further down presents the system share UI as soon
-    /// as this becomes non-nil and clears it on dismiss.
-    @State var shareableLink: ShareableLink?
-
 
     // Post reaction state — socket-driven, hoisted to this view (single-post context).
     // PostDetailView joins the post:{postId} room on appear and leaves on disappear,
@@ -125,7 +122,7 @@ struct PostDetailView: View {
     @State var isBookmarkInFlight: Bool = false
     @State var isPostReposted: Bool = false
     @State var isRepostInFlight: Bool = false
-    @State private var showRepostOptions: Bool = false
+    @State var showRepostOptions: Bool = false
     /// Publication citée (#15911) : « Citer » ouvre la porte de citation, comme
     /// au fil — elle publiait une citation SANS commentaire.
     @State var quotedPost: FeedPost?
@@ -135,13 +132,11 @@ struct PostDetailView: View {
     /// quand le post a un média (sinon Enregistrer bascule le favori in-app).
     @StateObject var mediaSaveCoordinator = MediaSaveCoordinator(exitGate: .open)
 
-    private var detailIsLiked: Bool { postLikedIds.contains(postId) }
-    private var detailLikeCount: Int {
+    var detailIsLiked: Bool { postLikedIds.contains(postId) }
+    var detailLikeCount: Int {
         guard let post = displayPost else { return 0 }
         return max(0, post.likes + (postLikeDelta[postId] ?? 0))
     }
-
-
 
     // MARK: - Bookmark / Repost / Share (post detail)
 
@@ -171,7 +166,7 @@ struct PostDetailView: View {
     }
 
     @MainActor
-    private func toggleDetailRepost() {
+    func toggleDetailRepost() {
         guard !isRepostInFlight, !isPendingPublication else { return }
         isPostReposted = true
         isRepostInFlight = true
@@ -229,7 +224,6 @@ struct PostDetailView: View {
         return me == post.authorId
     }
 
-
     // Scrollable post-detail content (text, media, repost, actions, comments).
     // Extracted from `body` into its own @ViewBuilder unit so the Swift
     // type-checker stays within budget — inlining the threaded-comment
@@ -254,7 +248,7 @@ struct PostDetailView: View {
         // ET garantit que la porte et le rendu voient EXACTEMENT le même item.
         let renderedItem = StoryItem(feedPost: post)
         // **La scène se rend parce que le post en PORTE une, pas parce qu'il
-        // est une story** (constat porteur 2026-09-06). `post.isStory` était
+        // est une story**. `post.isStory` était
         // ici une question de TYPE là où le fil pose, lui, une question de
         // CONTENU (`post.storyEffects?.canvasV3`) — d'où un POST à scène
         // peint dans le fil et ABSENT du détail. Le prédicat est partagé avec
@@ -267,7 +261,7 @@ struct PostDetailView: View {
                 .padding(.top, MeeshySpacing.sm)
         }
 
-        // Lieu attaché au post (constat user 2026-07-30) : même paire de
+        // Lieu attaché au post: même paire de
         // rendus que la card du feed — carte pleine largeur + texte overlay
         // quand la position est le seul visuel, sinon sticker compact.
         if let place = post.location {
@@ -295,8 +289,7 @@ struct PostDetailView: View {
         // STORY qui reposte une STORY : le canvas principal ci-dessus rend
         // DÉJÀ la republication complète (effects/médias/audio retombent sur
         // la source via `StoryItem(feedPost:)`). Rendre en plus l'embed de
-        // l'original doublait le contenu à l'écran (bug 2026-07-13,
-        // IMG_1161) — on le remplace par une ligne d'attribution « via
+        // l'original doublait le contenu à l'écran (IMG_1161) — on le remplace par une ligne d'attribution « via
         // @auteur » qui ouvre l'original.
         if let repost = post.repost {
             if post.isStory && isSharedStory {
@@ -367,7 +360,7 @@ struct PostDetailView: View {
             } label: {
                 Text(String(localized: "feed.post.detail.load_more", defaultValue: "Charger plus", bundle: .main))
                     .font(.footnote.weight(.semibold))
-                    .foregroundColor(MeeshyColors.indigo500)
+                    .foregroundStyle(MeeshyColors.indigo500)
             }
             .padding()
         }
@@ -417,11 +410,9 @@ struct PostDetailView: View {
                         // Par `onGeometryChange` : une préférence ne délivrait ici que `.zero` (#6708).
                         .onGeometryChange(for: CGSize.self) { $0.size } action: { sceneMeasures = sceneMeasures.recordingViewport($0, composerIsFocused: composerIsFocused) }
                         .onAppear {
-                            if showComments {
-                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                                    attemptScrollToTargetComment(using: scrollProxy)
-                                }
-                            }
+                            ContentOpenTrace.shared.noteShown(.post)
+                            guard showComments else { return }
+                            delayed.run(after: .milliseconds(500)) { attemptScrollToTargetComment(using: scrollProxy) }
                         }
                         // Comments load asynchronously (and paginate), so the
                         // target may not exist at first render. Retry the scroll
@@ -467,19 +458,7 @@ struct PostDetailView: View {
             // Le composeur ne survit pas à l'absence de post : commenter ce qui
             // n'existe plus n'aboutirait jamais.
             if displayPost != nil || viewModel.isLoading, !PendingPublicationMarker.isPending(postId: postId) {
-                VStack(spacing: 0) {
-                    if mentionController.activeQuery != nil {
-                        MentionSuggestionPanel(
-                            controller: mentionController,
-                            accentColor: accentColor,
-                            currentText: composerText,
-                            onSelect: { updated in composerText = updated }
-                        )
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                    }
-                    composer.foldableComment(isReplying: viewModel.replyingTo != nil).replacedWhenCommentsClosed(viewModel.commentsClosed)
-                }
-                .animation(.spring(response: 0.3, dampingFraction: 0.8), value: mentionController.activeQuery != nil)
+                composer.foldableComment(isReplying: viewModel.replyingTo != nil).replacedWhenCommentsClosed(viewModel.commentsClosed)
             }
         }
         .background(theme.backgroundGradient.ignoresSafeArea())
@@ -499,7 +478,7 @@ struct PostDetailView: View {
                     Task { if await viewModel.deletePost(postId) { router.closePostDetail() } }
                 }, onRemove: nil)
             } else {
-                PostDetailLinkMenuItems { await mintShareLink(action: $0) }
+                PostDetailLinkMenuItems(post: displayPost, sent: $sentPost) { await mintShareLink() }
                 // Dans un MENU, c'est le NOM qui porte l'état du favori — un lecteur
                 // d'écran y entend des commandes, pas des interrupteurs (253i, #4266) ;
                 // la barre d'action de ce fichier varie sur ces mêmes clés.
@@ -511,19 +490,17 @@ struct PostDetailView: View {
                             : String(localized: "feed.post.save", defaultValue: "Enregistrer", bundle: .main)),
                     systemImage: canSaveMedia ? "arrow.down.to.line" : (isPostBookmarked ? "bookmark.fill" : "bookmark"),
                     save: { canSaveMedia ? requestSaveMedia() : toggleDetailBookmark() },
-                    imager: displayPost.flatMap { PostSaveAction.imagerAction(for: $0, coordinator: mediaSaveCoordinator) }
+                    post: displayPost, coordinator: mediaSaveCoordinator
                 )
                 CommentSettingsMenuItem.offered(for: displayPost) { Task { await viewModel.toggleComments() } }
                 if displayPost?.authorId == AuthManager.shared.currentUser?.id {
                     Button {
                         Task { await viewModel.pinPost(postId) }
-                        HapticFeedback.light()
                     } label: {
                         Label(String(localized: "feed.post.pin", defaultValue: "Épingler", bundle: .main), systemImage: "pin")
                     }
                     Button {
                         isEditing = true
-                        HapticFeedback.light()
                     } label: {
                         Label(String(localized: "feed.post.edit", defaultValue: "Modifier", bundle: .main), systemImage: "pencil")
                     }
@@ -538,7 +515,6 @@ struct PostDetailView: View {
                     }
                     Divider()
                     Button(role: .destructive) {
-                        HapticFeedback.light()
                         Task { await viewModel.reportPost(postId) }
                     } label: {
                         Label(String(localized: "feed.post.detail.report", defaultValue: "Signaler", bundle: .main), systemImage: "exclamationmark.triangle")
@@ -548,397 +524,21 @@ struct PostDetailView: View {
         } label: {
             Image(systemName: "ellipsis")
                 .font(.callout.weight(.semibold))
-                .foregroundColor(theme.textPrimary)
+                .foregroundStyle(theme.textPrimary)
                 .frame(width: 36, height: 36)
                 .background(Circle().fill(theme.inputBackground.opacity(0.6)))
+                .meeshyTapTarget()
+                .padding(-MeeshyTapTarget.inset(forVisualSide: 36))
         }
         .accessibilityLabel(String(localized: "a11y.post.more_options", defaultValue: "Plus d'options", bundle: .main))
         .accessibilityHint(String(localized: "a11y.post.more_options.hint", defaultValue: "Copier le lien, partager, signaler", bundle: .main))
     }
 
-    // MARK: - Author Reach Line
-
-    /// `@pseudo` suivi, pour l'auteur uniquement, des compteurs de portée
-    /// (vues puis impressions) — la barre d'actions du bas n'affiche donc plus
-    /// l'œil. Même grammaire visuelle que le feed/réel (`FeedPostCard`,
-    /// `ReelFeedCard`) : analytics privées, réservées à l'auteur.
-    @ViewBuilder
-    private func authorReachLine(_ post: FeedPost) -> some View {
-        let username = post.authorUsername ?? ""
-        let hasUsername = !username.isEmpty
-        if hasUsername || isPostAuthor {
-            HStack(spacing: MeeshySpacing.xs) {
-                if hasUsername {
-                    Text("@\(username)")
-                        .font(.caption)
-                        .foregroundColor(theme.textSecondary)
-                }
-                if isPostAuthor {
-                    if hasUsername {
-                        MetaSeparator().font(.caption2).foregroundColor(theme.textMuted)
-                    }
-                    HStack(spacing: MeeshySpacing.xxs) {
-                        ReachMetricLabel(
-                            icon: "eye.fill",
-                            count: post.viewCount,
-                            label: String(localized: "feed.reel.views", defaultValue: "Vues", bundle: .main),
-                            tint: theme.textMuted
-                        )
-                        MetaSeparator().font(.caption2).foregroundColor(theme.textMuted)
-                        ReachMetricLabel(
-                            icon: "chart.bar.fill",
-                            count: post.impressionCount,
-                            label: String(localized: "feed.reel.impressions", defaultValue: "Impressions", bundle: .main),
-                            tint: theme.textMuted
-                        )
-                    }
-                }
-            }
-        }
-    }
-
-    // MARK: - Text Zone
-
-    @ViewBuilder
-    private func textZone(_ post: FeedPost) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            // Author header
-            HStack(spacing: MeeshySpacing.md) {
-                LivePresence { MeeshyAvatar(
-                    name: post.author,
-                    context: .postAuthor,
-                    accentColor: post.authorColor,
-                    avatarURL: post.authorAvatarURL,
-                    moodEmoji: statusViewModel.statusForUser(userId: post.authorId)?.moodEmoji,
-                    presenceState: PresenceManager.shared.knownPresenceState(for: post.authorId),
-                    ring: post.authorRing,
-                    onViewProfile: { selectedProfileUser = .from(feedPost: post) },
-                    onMoodTap: statusViewModel.moodTapHandler(for: post.authorId),
-                    contextMenuItems: [
-                        AvatarContextMenuItem(label: String(localized: "feed.post.detail.view_profile", defaultValue: "Voir le profil", bundle: .main), icon: "person.fill") {
-                            selectedProfileUser = .from(feedPost: post)
-                        }
-                    ]
-                ) }
-                .accessibilityHidden(true)
-
-                VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
-                    Text(post.author)
-                        .font(.subheadline.weight(.bold))
-                        .foregroundColor(theme.textPrimary)
-                        .onTapGesture {
-                            selectedProfileUser = .from(feedPost: post)
-                        }
-                        .accessibilityAddTraits(.isButton)
-                        .accessibilityLabel(String(format: String(localized: "a11y.post.author_profile", defaultValue: "Profil de %@", bundle: .main), post.author))
-                        .accessibilityHint(String(localized: "a11y.post.author_profile.hint", defaultValue: "Ouvre le profil de l'auteur", bundle: .main))
-
-                    // @pseudo + portée (vues · impressions) — sous le nom, l'œil
-                    // ne vit plus dans la barre d'actions du bas.
-                    authorReachLine(post)
-
-                    HStack(spacing: MeeshySpacing.xs) {
-                        PostDateWithPoints(postId: post.id, seed: post.viewerPoints, color: theme.textMuted) { Text(post.timestamp, style: .relative) }
-
-                        let flags = buildAvailableFlags()
-                        if !flags.isEmpty || post.translations?.isEmpty == false {
-                            MetaSeparator().font(.caption).foregroundColor(theme.textMuted)
-
-                            ForEach(flags, id: \.self) { code in
-                                LanguageFlagChip(code: code, isActive: code == secondaryLangCode) {
-                                    handleFlagTap(code)
-                                }
-                            }
-
-                            if post.translations?.isEmpty == false {
-                                TranslationsBadge { showTranslationSheet = true }
-                            }
-                        }
-                    }
-                }
-
-                Spacer()
-            }
-            .padding(.horizontal, MeeshySpacing.lg)
-            .padding(.vertical, MeeshySpacing.smPlus)
-
-            // Story caption lives inside the canvas overlays → suppress the plain
-            // body (caption + secondary translation + embed) for stories to avoid
-            // showing the same text twice.
-            if !post.isStory {
-            // Content with truncation — le corps passe par `MessageTextRenderer`
-            // pour rendre les URLs cliquables + trackées (`/l/<token>`). Le lien
-            // a priorité sur le tap d'expansion (défaut SwiftUI pour `.link`).
-            let truncation = textTruncation
-            let bodyText = (truncation.isTruncated && !isTextExpanded)
-                ? truncation.text + "..."
-                : effectiveContent
-            VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
-                MessageTextRenderer.render(bodyText, fontSize: 16, color: theme.textPrimary, mentionColor: MeeshyColors.mentionColor(isDark: theme.mode.isDark), hashtagColor: MeeshyColors.hashtagColor(isDark: theme.mode.isDark), accentColor: Color(hex: accentColor), trackedLinks: postTrackedLinks, validUsernames: post.validMentionUsernames)
-                    .tint(Color(hex: accentColor))
-                if truncation.isTruncated {
-                    Text(isTextExpanded
-                        ? String(localized: "feed.post.detail.see_less", defaultValue: "voir moins", bundle: .main)
-                        : String(localized: "feed.post.detail.see_more", defaultValue: "voir plus", bundle: .main))
-                        .font(.callout.weight(.semibold))
-                        .foregroundColor(Color(hex: accentColor))
-                }
-            }
-            .fixedSize(horizontal: false, vertical: true)
-            .textSelection(.enabled)
-            .padding(.horizontal, MeeshySpacing.lg)
-            .onTapGesture {
-                if truncation.isTruncated {
-                    withAnimation(.easeInOut(duration: 0.25)) {
-                        isTextExpanded.toggle()
-                    }
-                    if isTextExpanded {
-                        // L'ouverture du détail a déjà compté sa vue
-                        // (`registerDetailOpen`) : déplier le texte n'en est
-                        // pas une seconde (#10483, viewCount = total).
-                        EngagementTracker.shared.recordAction(.expandedText, surface: .detail)
-                    }
-                }
-            }
-
-            // Inline secondary translation panel
-            if let content = secondaryContent, let code = secondaryLangCode {
-                PostDetailSecondaryTranslationPanel(content: content, code: code)
-            }
-
-            // Embed vidéo (YouTube) détecté dans le contenu du post.
-            if let embeddedVideo {
-                VideoEmbedContainer(video: embeddedVideo, accent: Color(hex: accentColor), trackedURL: embedTrackedURL)
-                    .padding(.horizontal, MeeshySpacing.lg)
-                    .padding(.top, MeeshySpacing.sm)
-            }
-            } // if !post.isStory
-
-            // « Avec … » + marqueur personnel — indépendant de `isStory` : NOTE
-            // et SILENT n'ont pas de représentation sur le canevas, donc une
-            // story référencée a besoin de la même rangée qu'un post plat.
-            ReferenceNoteRow(
-                references: post.mentions ?? [],
-                currentUserId: AuthManager.shared.currentUser?.id,
-                accentColor: Color(hex: accentColor),
-                onTapReference: { selectedProfileUser = .from(reference: $0) }
-            )
-            .padding(.horizontal, MeeshySpacing.lg)
-            .padding(.top, MeeshySpacing.xsPlus)
-        }
-    }
 
     // MARK: - Repost Embed
 
     @State var repostSecondaryLangCode: String? = nil
     @State var repostActiveDisplayLangCode: String? = nil
 
-
-    // MARK: - Actions Bar
-
-    @ViewBuilder
-    private func actionsBar(_ post: FeedPost,
-                            renderedItem: StoryItem,
-                            scrollProxy: ScrollViewProxy) -> some View {
-        HStack(spacing: 0) {
-            // Heart button — socket-driven (joins post room on appear, leaves on disappear)
-            Button {
-                guard !postHeartInFlightIds.contains(postId) else { return }
-                toggleDetailPostHeart()
-                HapticFeedback.light()
-                withAnimation(.spring(response: 0.3, dampingFraction: 0.5)) {
-                    likeScale = 1.3
-                }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) {
-                        likeScale = 1.0
-                    }
-                }
-            } label: {
-                HStack(spacing: MeeshySpacing.xs) {
-                    let heartColor: Color = detailIsLiked ? MeeshyColors.error : (detailLikeCount > 0 ? Color(hex: accentColor) : theme.textSecondary)
-EngagementGlyph(
-                        outline: "heart",
-                        filled: "heart.fill",
-                        participated: detailIsLiked,
-                        accentHex: accentColor,
-                        activeTint: MeeshyColors.error,
-                        // Cœur PLEIN dès qu'il existe des likes, contour accent
-                        // seulement quand ils sont les miens.
-                        inactiveTint: heartColor,
-                        filledWhenInactive: detailLikeCount > 0,
-                        size: 18
-                    )
-                    .scaleEffect(likeScale)
-                        .opacity(postHeartInFlightIds.contains(postId) ? 0.5 : 1.0)
-                    Text("\(detailLikeCount)")
-                        .font(.caption.weight(.medium))
-                        .foregroundColor(detailIsLiked ? MeeshyColors.error : (detailLikeCount > 0 ? Color(hex: accentColor) : theme.textMuted))
-                        .contentTransition(.numericText())
-                }
-            }
-            .engagementHitArea()
-            .disabled(postHeartInFlightIds.contains(postId))
-            .accessibilityElement(children: .ignore)
-            .accessibilityAddTraits(.isButton)
-            .accessibilityLabel(detailIsLiked
-                ? String(localized: "a11y.post.unlike", defaultValue: "Je n'aime plus", bundle: .main)
-                : String(localized: "a11y.post.like", defaultValue: "J'aime", bundle: .main))
-            .accessibilityValue(LocalizedNumber.exact(detailLikeCount))
-            .accessibilityHint(String(localized: "a11y.post.like.hint", defaultValue: "Aimer cette publication", bundle: .main))
-            // Le GESTE vit sur le bouton, la PALETTE sur la barre entière : un
-            // overlay ancré à un bouton de 28 pt s'y trouve comprimé, et la
-            // rangée d'émojis n'a pas la place de se dessiner — mesuré au
-            // simulateur, elle s'ouvrait en pilule vide. La cible du geste et
-            // le cadre du contenu ne sont pas le même objet.
-            .reactionPaletteTrigger(isPresented: $showsReactionPalette)
-
-            Spacer()
-
-            Button {
-                HapticFeedback.light()
-                withAnimation { scrollProxy.scrollTo("commentsSection", anchor: .top) }
-            } label: {
-                HStack(spacing: MeeshySpacing.xs) {
-                    let n = displayPost?.commentCount ?? 0
-                    EngagementGlyph(
-                        outline: "bubble.right",
-                        filled: "bubble.right.fill",
-                        participated: false,
-                        accentHex: accentColor,
-                        activeTint: Color(hex: accentColor),
-                        inactiveTint: n > 0 ? Color(hex: accentColor) : theme.textSecondary,
-                        filledWhenInactive: n > 0,
-                        size: 18
-                    )
-                    if n > 0 {
-                        Text("\(n)")
-                            .font(.caption.weight(.medium))
-                            .foregroundColor(Color(hex: accentColor))
-                            .contentTransition(.numericText())
-                    }
-                }
-            }
-            .engagementHitArea()
-            .accessibilityElement(children: .ignore)
-            .accessibilityAddTraits(.isButton)
-            .accessibilityLabel(String(localized: "a11y.post.comments",
-                                       defaultValue: "Commentaires", bundle: .main))
-            .accessibilityValue(LocalizedNumber.exact(displayPost?.commentCount ?? 0))
-            .accessibilityHint(String(localized: "a11y.post.comments.hint",
-                                      defaultValue: "Aller aux commentaires", bundle: .main))
-
-            Spacer()
-
-            // Repost
-            Button {
-                showRepostOptions = true
-                HapticFeedback.light()
-            } label: {
-                EngagementGlyph(
-                    // Les flèches nues dans les deux états, comme le fil et le
-                    // réel : `arrow.2.squarepath.circle(.fill)` n'existe pas au
-                    // catalogue SF Symbols, l'état reposté se peignait vide
-                    // (#8939). Le reposté se lit à sa teinte et à son contour
-                    // d'accent.
-                    outline: "arrow.2.squarepath",
-                    filled: "arrow.2.squarepath",
-                    participated: isPostReposted,
-                    accentHex: accentColor,
-                    activeTint: MeeshyColors.success,
-                    inactiveTint: theme.textSecondary,
-                    size: 18
-                )
-                .scaleEffect(isRepostInFlight ? 0.85 : 1.0)
-                    .animation(.spring(response: 0.35, dampingFraction: 0.55), value: isPostReposted)
-                    .animation(.spring(response: 0.3, dampingFraction: 0.6), value: isRepostInFlight)
-            }
-            .engagementHitArea()
-            .disabled(isRepostInFlight)
-            .accessibilityLabel(String(localized: "a11y.post.repost", defaultValue: "Republier", bundle: .main))
-            .accessibilityValue(isPostReposted ? String(localized: "a11y.post.reposted", defaultValue: "Republié", bundle: .main) : "")
-            .accessibilityHint(String(localized: "a11y.post.repost.hint", defaultValue: "Republier ou citer cette publication", bundle: .main))
-            .modifier(RepostChoiceDialog(
-                isPresented: $showRepostOptions,
-                onRepost: { toggleDetailRepost() },
-                onQuote: quoteHost == nil || displayPost == nil ? nil : { quotedPost = displayPost }
-            ))
-
-            Spacer()
-
-            // Bookmark
-            Button {
-                toggleDetailBookmark()
-                HapticFeedback.light()
-            } label: {
-                EngagementGlyph(
-                    outline: "bookmark",
-                    filled: "bookmark.fill",
-                    participated: isPostBookmarked,
-                    accentHex: accentColor,
-                    activeTint: MeeshyColors.warning,
-                    inactiveTint: theme.textSecondary,
-                    size: 18
-                )
-                .scaleEffect(isBookmarkInFlight ? 0.85 : 1.0)
-                    .animation(.spring(response: 0.35, dampingFraction: 0.55), value: isPostBookmarked)
-                    .animation(.spring(response: 0.3, dampingFraction: 0.6), value: isBookmarkInFlight)
-            }
-            .engagementHitArea()
-            .disabled(isBookmarkInFlight)
-            .accessibilityLabel(isPostBookmarked
-                ? String(localized: "a11y.post.bookmark_remove", defaultValue: "Retirer des favoris", bundle: .main)
-                : String(localized: "a11y.post.bookmark_add", defaultValue: "Ajouter aux favoris", bundle: .main))
-            .accessibilityHint(String(localized: "a11y.post.bookmark.hint", defaultValue: "Enregistrer cette publication", bundle: .main))
-
-            detailImagerButton
-        }
-        .padding(.horizontal, MeeshySpacing.xl)
-        .padding(.vertical, MeeshySpacing.smPlus)
-        // Le CADRE de la palette est ici, sur la barre ENTIÈRE : elle a la
-        // largeur qu'une rangée de six émojis demande. Le geste, lui, reste
-        // sur le bouton — cible petite et précise, cadre large et libre.
-        .reactionPaletteFrame(isPresented: $showsReactionPalette,
-                              isDark: theme.mode.isDark,
-                              anchor: .bottomLeading,
-                              offsetY: -46) { sendDetailReaction($0) }
-    }
-
-    @ViewBuilder
-    private var detailImagerButton: some View {
-        if let post = displayPost, let action = PostSaveAction.imagerAction(for: post, coordinator: mediaSaveCoordinator) {
-            Spacer()
-            ImagerWandButton(
-                hint: String(localized: "feed.post.imager.hint", defaultValue: "Fait de cette publication une carte image.", bundle: .main),
-                glyphSize: 18,
-                tint: theme.textSecondary,
-                action: action,
-                quick: MessageCardExportMenu.hasDefaultFormat
-                    ? PostSaveAction.imagerAction(for: post, coordinator: mediaSaveCoordinator, quick: true) : nil
-            )
-        }
-    }
-
-    // MARK: - Comments Header
-
-    private var commentsHeader: some View {
-        HStack(spacing: MeeshySpacing.xsPlus) {
-            Text(String(localized: "feed.post.detail.comments", defaultValue: "Commentaires", bundle: .main))
-                .font(.subheadline.weight(.bold))
-                .foregroundColor(theme.textPrimary)
-
-            Text("(\(displayPost?.commentCount ?? 0))")
-                .font(.subheadline.weight(.bold))
-                .foregroundColor(theme.textMuted)
-
-            Spacer()
-        }
-        .padding(.horizontal, MeeshySpacing.lg)
-        .padding(.vertical, MeeshySpacing.sm)
-        .accessibilityElement(children: .ignore)
-        .accessibilityAddTraits(.isHeader)
-        .accessibilityLabel(String(localized: "a11y.comment.section_header", defaultValue: "Commentaires", bundle: .main))
-        .accessibilityValue(LocalizedNumber.exact(displayPost?.commentCount ?? 0))
-    }
 
 }

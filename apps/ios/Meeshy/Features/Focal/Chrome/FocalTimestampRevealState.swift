@@ -63,7 +63,7 @@ final class FocalTimestampRevealState: ObservableObject {
 /// Ce qu'une rangée NON focalisée ne montre QUE pendant le défilement :
 /// masqué au repos, révélé au geste, effacé `lingerMs` après le dernier.
 ///
-/// **Directive 2026-08-24** — l'heure passait déjà par ce révélé, les coches
+/// **** — l'heure passait déjà par ce révélé, les coches
 /// non : une conversation immobile portait donc la moitié de ses détails de
 /// réception. Cet enrobage est le point unique où la fenêtre s'applique, pour
 /// que les deux informations ne puissent plus diverger.
@@ -81,14 +81,22 @@ final class FocalTimestampRevealState: ObservableObject {
 /// La rangée ÉLUE ne passe jamais par ici — elle affiche date, heure et
 /// coches en permanence (`FocalRowInput.isFocused`), défilement ou pas.
 struct FocalRevealedDetail<Content: View>: View {
+    /// Retient le détail à l'écran quand la fenêtre se referme pendant qu'on s'en
+    /// sert — la baguette dont le menu est ouvert (#24725). Ce n'est pas une
+    /// seconde horloge : il ne PROLONGE rien, il empêche de retirer sous le doigt.
+    var isHeld: Bool = false
     @ViewBuilder let content: () -> Content
     @EnvironmentObject private var reveal: FocalTimestampRevealState
 
+    private var isShown: Bool { Self.isShown(revealed: reveal.isRevealed, held: isHeld) }
+
+    nonisolated static func isShown(revealed: Bool, held: Bool) -> Bool { revealed || held }
+
     var body: some View {
         content()
-            .opacity(reveal.isRevealed ? 1 : 0)
-            .allowsHitTesting(reveal.isRevealed)
-            .animation(.easeInOut(duration: FocalMetrics.Pill.fadeDuration), value: reveal.isRevealed)
+            .opacity(isShown ? 1 : 0)
+            .allowsHitTesting(isShown)
+            .animation(.easeInOut(duration: FocalMetrics.Pill.fadeDuration), value: isShown)
     }
 }
 

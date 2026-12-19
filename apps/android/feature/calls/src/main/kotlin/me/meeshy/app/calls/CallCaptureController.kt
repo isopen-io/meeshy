@@ -84,6 +84,9 @@ data class CallCapturePreviews(
     val frameThumbnails: Map<String, Bitmap> = emptyMap(),
 )
 
+/** L'horloge du film : monotone, pour qu'un changement d'heure, de fuseau ou un recalage NTP ne fasse pas sauter le chrono. */
+internal fun callCaptureClock(clock: CallClock): () -> Long = clock::elapsedMs
+
 /**
  * **LA CAPTURE D'UN APPEL** — jumelle de `CallCaptureController` (iOS, #8625) : deux tapes prennent une
  * photo du montage en cours (le cadre appliqué, sinon l'Écran classique) à pleine définition ; un appui
@@ -288,6 +291,9 @@ class CallCaptureController(
             }
         }
     }
+
+    /** La durée du film en cours, sur l'horloge de l'ancre ; `null` hors film. */
+    fun recordingElapsedMillis(): Long? = CallCaptureMachine.recordingElapsedMillis(_state.value, clock())
 
     suspend fun stopRecording() {
         val stopping = CallCaptureMachine.recordingStopped(_state.value) ?: return

@@ -21,10 +21,13 @@ import { checkThreadMedia, requireRowSettled } from './lib/check-media.mjs';
 import { waitForValueSettled } from './lib/settle-value.mjs';
 import { checkThreadMediaGrid } from './lib/check-media-grid.mjs';
 import { checkViewerVideoTransport } from './lib/check-media-transport.mjs';
+import { checkVideoFullscreen } from './lib/check-video-fullscreen.mjs';
 import { checkAudioFullscreen, checkMiniPlayerParity } from './lib/check-audio-fullscreen.mjs';
 import { checkMessageStates } from './lib/check-message-states.mjs';
 import { checkMoreSheet } from './lib/check-more-sheet.mjs';
+import { checkStackedLayers } from './lib/check-stacked-layers.mjs';
 import { checkMenuBubbleAnchor } from './lib/check-menu-bubble-anchor.mjs';
+import { checkLocationCard } from './lib/check-location-card.mjs';
 import { checkRealtimeEvents, SLOW_CODE_LATENCY_MS } from './lib/check-realtime-events.mjs';
 import { checkTypingVisibility } from './lib/check-typing-visibility.mjs';
 import {
@@ -34,6 +37,7 @@ import {
   checkProtectionStates,
 } from './lib/check-protection-states.mjs';
 import { reportFailures } from './lib/ci-annotation.mjs';
+import { auRepos } from './lib/reach-at-rest.mjs';
 
 const DIST = join(fileURLToPath(new URL('..', import.meta.url)), 'dist');
 /* Le serveur vit dans `lib/` depuis #6988 : celui qui était écrit ici
@@ -757,8 +761,14 @@ await checkProtectionStates({ browser, BASE, expect });
  */
 await checkMoreSheet({ browser, BASE, expect });
 
+/* 6.13 bis — deux couches empilées : chaque retour en ferme UNE, le dernier quitte le fil (#7561) — `lib/check-stacked-layers.mjs`. */
+await checkStackedLayers({ browser, BASE, expect });
+
 /* 6.14 — en Bulles, le menu s'ancre sous sa bulle (#12635) — `lib/check-menu-bubble-anchor.mjs`. */
 await checkMenuBubbleAnchor({ browser, BASE, expect });
+
+/* 6.15 — la carte de lieu reste dans sa cellule en Script, Focal et Bulles (#7598) — `lib/check-location-card.mjs`. */
+await checkLocationCard({ browser, BASE, expect });
 
 /**
  * 7 — LE COMPOSEUR TIENT CE QU'IL PROMET (#5668, critère (1)).
@@ -827,6 +837,7 @@ await checkMenuBubbleAnchor({ browser, BASE, expect });
   expect(inertOpen.length === 0, `0 contrôle du composeur sans gestionnaire, tiroir OUVERT (${inertOpen.join(', ')})`);
 
   // Les tuiles portent une cible d'au moins 44 px (dimension 5).
+  await auRepos(composerPage);
   const smallTargets = await composerPage.evaluate(() => {
     const panel = document.querySelector('[data-composer-panel]');
     if (panel === null) return ['aucun panneau'];
@@ -870,6 +881,15 @@ await checkThreadMediaGrid({ browser, BASE, expect, setScheme, skin: 'bulles', s
  * jamais la visionneuse. Un seul schéma : la barre n'a pas de variante claire.
  */
 await checkViewerVideoTransport({ browser, BASE, expect, setScheme, scheme: 'dark' });
+
+/**
+ * 8quater — LA VIDÉO EN PLEIN ÉCRAN (#21530) — `lib/check-video-fullscreen.mjs` :
+ * Espace dès l'ouverture, la prise de 44 px de la piste, la fin de lecture, la
+ * reprise à la position de la tuile, le retour, le muet partagé, un tampon que
+ * Chromium émet lui-même, le « ⋯ » unique d'un plateau court dont le menu
+ * tient dans la fenêtre, et la pellicule de droite à gauche.
+ */
+await checkVideoFullscreen({ browser, BASE, expect, setScheme, scheme: 'dark' });
 
 /**
  * 8quater — LE LECTEUR AUDIO PLEIN ÉCRAN (#8333) — `lib/check-audio-fullscreen.mjs` :

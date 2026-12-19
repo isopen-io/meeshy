@@ -63,6 +63,17 @@ const BASE = served.base;
 const CAPTURE_DIR = process.env.CAPTURE_DIR ?? null;
 if (CAPTURE_DIR !== null) await mkdir(CAPTURE_DIR, { recursive: true });
 
+const withMore = async (page, read) => {
+  await page.click('[data-category-more]');
+  const value = await read();
+  await page.click('[data-category-more]');
+  return value;
+};
+const choose = async (page, category) => {
+  if ((await page.$(`[data-category="${category}"]`)) === null) await page.click('[data-category-more]');
+  await page.click(`[data-category="${category}"]`);
+};
+
 const failures = [];
 const check = (ok, what) => {
   if (ok) console.log(`  ok    ${what}`);
@@ -76,7 +87,7 @@ const CORNER = { x: 16, y: -16 };
 const MENTION_TYPES = ['user_mentioned', 'mention', 'MENTION'];
 
 const rowsOf = (page) =>
-  page.$$eval('[data-notification]', (els) =>
+  page.$$eval('[data-notification]:not([data-row-exiting])', (els) =>
     els.map((el) => ({ id: el.dataset.notification, type: el.dataset.notificationType, read: el.dataset.read })),
   );
 const badgeOf = (page) => page.$eval('[data-badge-pose="corner"]', (el) => el.getAttribute('data-unread')).catch(() => null);
@@ -100,8 +111,8 @@ const rungState = async (page) => {
       discBadge: document.querySelector('[data-badge-pose="corner"]') !== null,
       count: badge?.getAttribute('data-unread') ?? null,
       text: badge?.textContent ?? null,
-      /* Les barreaux qui portent un compte, par adresse : « Découvrir » porte
-         le SIEN depuis #6321 (les demandes reçues), jamais celui de la cloche. */
+      /* Les barreaux qui portent un compte, par adresse : la cloche SEULE depuis
+         que « Découvrir » a quitté l'échelle (#21315). */
       badges: [...document.querySelectorAll('[role="menuitem"] [data-unread]')].map((el) => el.closest('[role="menuitem"]')?.getAttribute('href') ?? null),
       label: rung?.getAttribute('aria-label') ?? null,
       dx: r && b ? b.left + b.width / 2 - (r.left + r.width / 2) : null,
@@ -210,8 +221,8 @@ try {
       await capture(page, `echelle-pastille-${scheme}-${width}x${height}`);
       check(!opened.discBadge, `${label} : menu ouvert, la pastille QUITTE le disque (RootView.swift:1666)`);
       check(
-        opened.count === '3' && opened.text === '3' && JSON.stringify(opened.badges) === JSON.stringify(['/notifications', '/discover']),
-        `${label} : le barreau « Notifications » porte « 3 » ; seul « Découvrir » porte aussi un compte, le sien (${JSON.stringify({ count: opened.count, badges: opened.badges })})`,
+        opened.count === '3' && opened.text === '3' && JSON.stringify(opened.badges) === JSON.stringify(['/notifications']),
+        `${label} : le barreau « Notifications » porte « 3 », et lui seul porte un compte (${JSON.stringify({ count: opened.count, badges: opened.badges })})`,
       );
       check(opened.label === 'Notifications, 3 non lues', `${label} : le barreau annonce son compte (« ${opened.label} »)`);
       check(
@@ -298,7 +309,7 @@ try {
         heure: await contrastOf(page, '[data-notification="fx-notif-mention"] [data-notification-time]'),
         compte: await contrastOf(page, '[data-unread-count]'),
         toutLire: await contrastOf(page, '[data-mark-all-read]'),
-        puce: await contrastOf(page, '[data-category="social"] > span'),
+        puce: await withMore(page, () => contrastOf(page, '[data-category="social"] > span')),
         puceSelectionnee: await contrastOf(page, '[data-category="all"] > span'),
       };
       const faibles = Object.entries(inks).filter(([, ratio]) => ratio === null || ratio < WCAG_AA);
@@ -306,7 +317,7 @@ try {
       await capture(page, `cloche-${scheme}-${width}x${height}`);
 
       // ------------------------------------------------ 5. les catégories filtrent
-      await page.click('[data-category="mentions"]');
+      await choose(page, 'mentions');
       await page.waitForFunction(() => document.getElementById('contenu')?.dataset.notificationsCategory === 'mentions');
       await page.waitForTimeout(250);
       const mentions = await rowsOf(page);
@@ -315,10 +326,11 @@ try {
         `${label} : « Mentions » ne rend que sa mention non lue (${JSON.stringify(mentions.map((r) => r.type))})`,
       );
       check(page.url().endsWith('/notifications?categorie=mentions'), `${label} : la catégorie vit dans l'adresse (${page.url()})`);
-      check((await page.getAttribute('[data-category="mentions"]', 'aria-pressed')) === 'true', `${label} : la puce choisie s'annonce pressée`);
+      const moreName = (await page.getAttribute('[data-category-more]', 'aria-label')) ?? '';
+      check(moreName.includes('Mentions'), `${label} : la catégorie rangée derrière « Plus » s'annonce choisie (${moreName})`);
       await capture(page, `cloche-mentions-${scheme}-${width}x${height}`);
 
-      await page.click('[data-category="calls"]');
+      await choose(page, 'calls');
       await page.waitForSelector('[data-notifications-empty]');
       const empty = await page.evaluate(() => {
         const el = document.querySelector('[data-notifications-empty] p');
@@ -386,7 +398,8 @@ try {
       check((await badgeOf(page)) === null, `${label} : à zéro, la pastille DISPARAÎT`);
       check((await countText(page)) === null, `${label} : à zéro, l'en-tête ne dit plus de compte`);
       check((await page.$('[data-mark-all-read]')) === null, `${label} : « Tout lire » s'efface avec ce qu'il avait à lire`);
-      check((await rowsOf(page)).every((r) => r.read === 'true'), `${label} : toutes les rangées sont lues`);
+      const readRows = await rowsOf(page);
+      check(readRows.every((r) => r.read === 'true'), `${label} : toutes les rangées sont lues (${JSON.stringify(readRows.filter((r) => r.read !== 'true'))})`);
       check((await page.getAttribute('[data-floating-menu]', 'aria-label')) === 'Menu', `${label} : le bouton redevient « Menu »`);
       const allRead = await rungState(page);
       check(

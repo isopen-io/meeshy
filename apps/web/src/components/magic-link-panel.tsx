@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 
 import { auth } from '@/lib/api/auth';
+import type { KeepChoice } from '@/lib/api/keep-choice';
 import { isEmailValid } from '@/lib/signup-form';
 import { useOnline } from '@/lib/net/online';
 import { safeNextPath } from '@/lib/session-guard';
@@ -12,16 +13,18 @@ import {
   type MagicLinkDeadline,
   type MagicLinkRequestOutcome,
 } from '@/lib/view/magic-link';
+import { layerMotion } from '@/lib/view/dialog-exit';
 import { useCountdown } from '@/lib/view/use-countdown';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
 
-import { AuthSubmitButton } from './auth-chrome';
+import { AuthRefusal, AuthSubmitButton } from './auth-chrome';
 import { EmailCodeForm, withStrongEmail } from './email-code-form';
 import { EmailSentNotice } from './email-sent-notice';
 import { Field } from './field';
 import { GlyphSvg } from './glyph';
 import { AUTH_GLYPHS } from './glyphs-auth';
+import { KeepSignedIn } from './keep-signed-in';
 import { InfoHintButton, InfoHintText, useInfoHint, type InfoHint } from './info-hint';
 
 /**
@@ -50,6 +53,8 @@ export type MagicLinkPanelDeps = {
   readonly verifyEmail?: typeof auth.verifyEmail;
   /** L'état de l'adresse via le jeton d'attente (#8083) — `auth.verificationStatus` si absent. */
   readonly verificationStatus?: typeof auth.verificationStatus;
+  /** Pose « Rester connecté » sur la session que le code ouvre — celui de l'appareil si absent. */
+  readonly keepChoice?: KeepChoice;
 };
 
 export const defaultMagicLinkDeps: MagicLinkPanelDeps = {
@@ -66,6 +71,14 @@ const SECTION_GAP = 'clamp(12px, calc(100dvh - 676px), 24px)';
 const MAGIC_LINK_SUBMIT_GRADIENT = 'linear-gradient(90deg, var(--ios-indigo-600), var(--ios-indigo-400))';
 
 /**
+ * CE QUE « RECEVOIR LE LIEN » DÉCLENCHE SE LIT AU REPOS (épure #17584, règle 7,
+ * verdict du 2026-11-15) : `magicLink.lead` dit, sous le titre, qu'un lien part
+ * par e-mail et qu'il suffit de l'ouvrir. La connexion sans mot de passe est
+ * propre à cette porte — la laisser derrière le (i) faisait d'un bouton un
+ * geste sans explication. Le (i) ne garde que le détail secondaire, nommé par
+ * sa question : « Combien de temps le lien reste-t-il valable ? ». Le budget
+ * d'avant l'épure de `/login` est relevé, motivé (`verbosity-socle.json`).
+ *
  * UNE LIGNE VISIBLE PAR ÉTAPE, LE « COMMENT » DERRIÈRE UN (i) (#6626).
  *
  * Directive porteur 2026-09-15 : « L'utilisateur a besoin de savoir qu'il va se
@@ -87,6 +100,16 @@ function bannerFor(outcome: MagicLinkRequestOutcome | null, language: InterfaceL
   if (outcome.kind === 'failed') return outcome.message;
   return null;
 }
+
+/** Le refus d'une demande, dit par un hôte qui n'a PAS le champ e-mail du
+ * panneau sous lequel poser « adresse invalide » (`/login`, #23997). */
+export function magicLinkRefusalText(outcome: MagicLinkRequestOutcome, language: InterfaceLanguage): string | null {
+  return outcome.kind === 'invalid-email' ? translate(language, 'magicLink.email.invalid') : bannerFor(outcome, language);
+}
+
+/** Une demande DÉJÀ partie, faite par l'hôte : le panneau s'ouvre sur
+ * l'attente du code, sans montrer sa propre saisie. */
+export type MagicLinkSent = { readonly deadline: MagicLinkDeadline; readonly pendingSessionToken: string | null };
 
 export type MagicLinkPanelProps = {
   readonly deps?: MagicLinkPanelDeps;
@@ -116,6 +139,12 @@ export type MagicLinkPanelProps = {
    * déjà reçu le geste qui la demande (« Recevoir un lien de connexion » d'une
    * adresse déjà utilisée). Une seule fois par montage. */
   readonly sendOnMount?: boolean;
+  /** La demande que l'hôte a déjà faite (`/login`, #23997). */
+  readonly sent?: MagicLinkSent;
+  /** « Rester connecté », quand l'HÔTE l'a déjà recueilli (`/login`,
+   * `/signup`) : il voyage avec chaque demande, et le panneau ne montre pas de
+   * seconde case. Absent : le panneau porte la sienne, cochée (#24012). */
+  readonly rememberDevice?: boolean;
 };
 
 export function MagicLinkPanel({
@@ -126,16 +155,21 @@ export function MagicLinkPanel({
   next = null,
   initialEmail = '',
   sendOnMount = false,
+  sent,
+  rememberDevice: hostChoice,
 }: MagicLinkPanelProps) {
   const online = useOnline();
-  const [step, setStep] = useState<'input' | 'waiting'>('input');
+  const [step, setStep] = useState<'input' | 'waiting'>(sent === undefined ? 'input' : 'waiting');
+  const [stepChanged, setStepChanged] = useState(false);
   const [email, setEmail] = useState(initialEmail);
   const [submitting, setSubmitting] = useState(false);
   const [outcome, setOutcome] = useState<MagicLinkRequestOutcome | null>(null);
-  const [deadline, setDeadline] = useState<MagicLinkDeadline | null>(null);
+  const [deadline, setDeadline] = useState<MagicLinkDeadline | null>(sent?.deadline ?? null);
   const [focused, setFocused] = useState(false);
   const [codeVerified, setCodeVerified] = useState(false);
-  const [pendingSessionToken, setPendingSessionToken] = useState<string | null>(null);
+  const [pendingSessionToken, setPendingSessionToken] = useState<string | null>(sent?.pendingSessionToken ?? null);
+  const [ownChoice, setOwnChoice] = useState(true);
+  const rememberDevice = hostChoice ?? ownChoice;
   const howItWorksState = useInfoHint();
   const language = currentInterfaceLanguage();
 
@@ -147,13 +181,18 @@ export function MagicLinkPanel({
     setSubmitting(true);
     setOutcome(null);
     const returnUrl = safeNextPath(next);
-    const result = await deps.request({ email, ...(returnUrl !== null ? { returnUrl } : {}) });
+    const result = await deps.request({
+      email,
+      rememberDevice,
+      ...(returnUrl !== null ? { returnUrl } : {}),
+    });
     setSubmitting(false);
     const resolved = resolveMagicLinkRequest(result);
     if (resolved.kind === 'sent') {
       setPendingSessionToken(result.ok ? (result.data?.pendingSessionToken ?? null) : null);
       setDeadline({ startedAt: deps.now(), expiresInSeconds: resolved.expiresInSeconds });
       setStep('waiting');
+      setStepChanged(true);
       return;
     }
     setOutcome(resolved);
@@ -168,6 +207,7 @@ export function MagicLinkPanel({
 
   function cancel() {
     setStep('input');
+    setStepChanged(true);
     setPendingSessionToken(null);
     setCodeVerified(false);
     setOutcome(null);
@@ -177,6 +217,7 @@ export function MagicLinkPanel({
   const fieldError = outcome?.kind === 'invalid-email' ? translate(language, 'magicLink.email.invalid') : undefined;
   const banner = bannerFor(outcome, language);
   const hint = howItWorks(language);
+  const stepMotion = stepChanged ? layerMotion(false, { '--layer-shift': '0 0', '--layer-scale': '1' } as CSSProperties) : null;
 
   if (step === 'waiting') {
     const expired = deadline !== null && remaining <= 0;
@@ -191,64 +232,68 @@ export function MagicLinkPanel({
        (`EmailCodeForm`, la machine de `/auth/verify-email`) ; il ouvre la
        session et mène là où une connexion mène. */
     return (
-      <EmailSentNotice
-        email={email}
-        lead={withStrongEmail(translate(language, 'emailSent.codeOrLink', { email }), email, 'var(--ios-indigo-400)')}
-        status={
-          <>
-            {expired ? (
-              <p role="alert" style={{ color: 'var(--ios-error)' }}>
-                {translate(language, 'magicLink.linkExpired')}
-              </p>
-            ) : (
-              <p
-                role="timer"
-                aria-live="off"
-                aria-label={`Le lien expire dans ${spokenCountdown(remaining, locale)}`}
-                className="font-bold tabular-nums text-screen"
-                style={{ color: 'var(--ios-indigo-600)' }}
-              >
-                {formatCountdown(remaining, locale)}
-              </p>
-            )}
-            {codeVerified ? (
-              <p role="status" className="text-title font-semibold" style={{ color: 'var(--ios-success)' }}>
-                {translate(language, 'verifyEmail.verified')}
-              </p>
-            ) : (
-              <EmailCodeForm
-                email={email}
-                next={next}
-                {...(deps.verifyEmail === undefined ? {} : { verifyEmail: deps.verifyEmail })}
-                {...(deps.verificationStatus === undefined ? {} : { verificationStatus: deps.verificationStatus })}
-                pendingSessionToken={pendingSessionToken}
-                onVerified={() => setCodeVerified(true)}
-              />
-            )}
-          </>
-        }
-      >
-        <button
-          type="button"
-          disabled={(!expired && remaining > 0) || submitting || !online}
-          aria-label={translate(language, 'magicLink.resend.label')}
-          onClick={send}
-          className="inline-flex items-center gap-2 font-semibold text-title"
-          style={{ minHeight: 44, color: expired ? 'var(--ios-indigo-400)' : 'var(--color-ios-ink-2)' }}
+      <div className="flex flex-1 flex-col" {...stepMotion}>
+        <EmailSentNotice
+          email={email}
+          lead={withStrongEmail(translate(language, 'emailSent.codeOrLink', { email }), email, 'var(--ios-indigo-400)')}
+          status={
+            <>
+              {expired ? (
+                <p role="alert" style={{ color: 'var(--ios-error)' }}>
+                  {translate(language, 'magicLink.linkExpired')}
+                </p>
+              ) : (
+                <p
+                  role="timer"
+                  aria-live="off"
+                  aria-label={translate(language, 'magicLink.expiresIn', { time: spokenCountdown(remaining, locale) })}
+                  className="font-bold tabular-nums text-screen"
+                  style={{ color: 'var(--ios-indigo-600)' }}
+                >
+                  {formatCountdown(remaining, locale)}
+                </p>
+              )}
+              {codeVerified ? (
+                <p role="status" className="text-title font-semibold" style={{ color: 'var(--ios-success)' }}>
+                  {translate(language, 'verifyEmail.verified')}
+                </p>
+              ) : (
+                <EmailCodeForm
+                  email={email}
+                  next={next}
+                  {...(deps.verifyEmail === undefined ? {} : { verifyEmail: deps.verifyEmail })}
+                  {...(deps.verificationStatus === undefined ? {} : { verificationStatus: deps.verificationStatus })}
+                  pendingSessionToken={pendingSessionToken}
+                  keepsSession={rememberDevice}
+                  {...(deps.keepChoice === undefined ? {} : { keepChoice: deps.keepChoice })}
+                  onVerified={() => setCodeVerified(true)}
+                />
+              )}
+            </>
+          }
         >
-          <GlyphSvg glyph={AUTH_GLYPHS.arrowClockwise} size={18} />
-          {translate(language, 'magicLink.resend')}
-        </button>
+          <button
+            type="button"
+            disabled={(!expired && remaining > 0) || submitting || !online}
+            aria-label={translate(language, 'magicLink.resend.label')}
+            onClick={send}
+            className="inline-flex items-center gap-2 font-semibold text-title"
+            style={{ minHeight: 44, color: expired ? 'var(--ios-indigo-400)' : 'var(--color-ios-ink-2)' }}
+          >
+            <GlyphSvg glyph={AUTH_GLYPHS.arrowClockwise} size={18} />
+            {translate(language, 'magicLink.resend')}
+          </button>
 
-        <button
-          type="button"
-          onClick={cancel}
-          className="text-title font-medium"
-          style={{ minHeight: 44, color: 'var(--color-ios-ink-2)' }}
-        >
-          {translate(language, 'magicLink.cancel')}
-        </button>
-      </EmailSentNotice>
+          <button
+            type="button"
+            onClick={cancel}
+            className="text-title font-medium"
+            style={{ minHeight: 44, color: 'var(--color-ios-ink-2)' }}
+          >
+            {translate(language, 'magicLink.cancel')}
+          </button>
+        </EmailSentNotice>
+      </div>
     );
   }
 
@@ -259,7 +304,8 @@ export function MagicLinkPanel({
         void send();
       }}
       className="flex flex-1 flex-col content-center justify-center px-8"
-      style={{ gap: SECTION_GAP }}
+      {...stepMotion}
+      style={{ ...stepMotion?.style, gap: SECTION_GAP }}
       noValidate
     >
       <span aria-hidden="true" className="mx-auto" style={{ color: 'var(--ios-indigo-500)' }}>
@@ -280,6 +326,9 @@ export function MagicLinkPanel({
           </h2>
           <InfoHintButton hint={hint} state={howItWorksState} style={{ display: 'inline-grid', verticalAlign: 'middle' }} />
         </div>
+        <p data-magic-link-lead className="text-caption" style={{ color: 'var(--color-ios-ink-2)' }}>
+          {translate(language, 'magicLink.lead')}
+        </p>
         <InfoHintText hint={hint} state={howItWorksState} />
       </div>
 
@@ -306,11 +355,9 @@ export function MagicLinkPanel({
         )}
       </Field>
 
-      {banner !== null ? (
-        <p role="alert" className="text-center text-caption" style={{ color: 'var(--ios-error)' }}>
-          {banner}
-        </p>
-      ) : null}
+      {banner !== null ? <AuthRefusal>{banner}</AuthRefusal> : null}
+
+      {hostChoice === undefined ? <KeepSignedIn language={language} checked={ownChoice} onChange={setOwnChoice} /> : null}
 
       <AuthSubmitButton
         disabled={!isEmailValid(email) || !online}

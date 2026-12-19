@@ -8,14 +8,13 @@ import {
   ContactSection,
   IdentitySection,
   LanguagesSection,
-  MemberSinceSection,
+  ActivitySection,
+  MembershipLine,
   ProfileHeaderBar,
   ProfileHero,
   ProfileLoadError,
   ProfileOfflineNotice,
-  ProgressionEntry,
-  RequestsSection,
-  StatsSection,
+  SavedContentSection,
 } from './profile-sections';
 
 /**
@@ -50,7 +49,7 @@ describe('l’en-tête', () => {
     const html = renderToStaticMarkup(
       <ProfileHeaderBar language="fr" editing={false} saving={false} online ready onEdit={noop} onCancel={noop} onSave={noop} />,
     );
-    expect(html).toContain('aria-label="Revenir aux conversations"');
+    expect(html).toContain('aria-label="Retour"');
     expect(html).toContain('Profil');
     expect(html).toContain('Modifier');
     expect(html).not.toContain('disabled');
@@ -60,7 +59,7 @@ describe('l’en-tête', () => {
     const html = renderToStaticMarkup(
       <ProfileHeaderBar language="fr" editing={false} saving={false} online={false} ready onEdit={noop} onCancel={noop} onSave={noop} />,
     );
-    expect(html).toMatch(/<button[^>]*disabled[^>]*>[^<]*Modifier/);
+    expect(html).toMatch(/<button[^>]*aria-disabled="true"[^>]*data-profile-edit/);
   });
 
   /* #6343 — sans profil servi (démarrage à froid, lecture en erreur), aucun
@@ -69,7 +68,20 @@ describe('l’en-tête', () => {
     const html = renderToStaticMarkup(
       <ProfileHeaderBar language="fr" editing={false} saving={false} online ready={false} onEdit={noop} onCancel={noop} onSave={noop} />,
     );
-    expect(html).toMatch(/<button[^>]*disabled[^>]*>[^<]*Modifier/);
+    expect(html).toMatch(/<button[^>]*aria-disabled="true"[^>]*data-profile-edit/);
+  });
+
+  test('les trois actions sont des boutons du kit, qui s’enfoncent sous le doigt', () => {
+    const reading = renderToStaticMarkup(<ProfileHeaderBar language="fr" editing={false} saving={false} online ready onEdit={noop} onCancel={noop} onSave={noop} />);
+    expect(reading).toMatch(/<button[^>]*data-kit-button=""[^>]*data-profile-edit/);
+    const editing = renderToStaticMarkup(<ProfileHeaderBar language="fr" editing saving={false} online ready onEdit={noop} onCancel={noop} onSave={noop} />);
+    expect(editing).toMatch(/<button[^>]*data-kit-button=""[^>]*data-profile-cancel/);
+    expect(editing).toMatch(/<button[^>]*data-kit-button=""[^>]*data-profile-save/);
+  });
+
+  test('pendant l’enregistrement, « Enregistrer » montre son attente et la dit', () => {
+    const html = renderToStaticMarkup(<ProfileHeaderBar language="fr" editing saving online ready onEdit={noop} onCancel={noop} onSave={noop} />);
+    expect(html).toMatch(/<button[^>]*aria-busy="true"[^>]*data-profile-save/);
   });
 
   test('édition : « Annuler » et « Enregistrer »', () => {
@@ -90,6 +102,19 @@ describe('la bannière et l’avatar', () => {
     expect(html).toContain('@ada');
     expect(html).toContain('>AL<');
     expect(html).not.toContain('<img');
+  });
+
+  test('pendant l’envoi, chaque voile tourne un anneau sous sa croix d’annulation (#21806)', () => {
+    const html = renderToStaticMarkup(
+      <ProfileHero language="fr" profile={profileOf()} editing pending={{ avatar: 'blob:a', banner: 'blob:b' }} onPick={noop} onCancelUpload={noop} />,
+    );
+    for (const [kind, diameter] of [['avatar', 40], ['banner', 44]] as const) {
+      const veil = html.slice(html.indexOf(`data-profile-upload-veil="${kind}"`));
+      const ring = veil.slice(veil.indexOf('data-kit-progress-ring'), veil.indexOf('data-profile-cancel-upload'));
+      expect(ring).toContain('aria-hidden="true"');
+      expect(ring).toContain(`width:${diameter}px`);
+      expect(veil.indexOf('data-kit-progress-ring')).toBeLessThan(veil.indexOf(`data-profile-cancel-upload="${kind}"`));
+    }
   });
 
   test('une bannière et une photo servies se peignent', () => {
@@ -150,6 +175,20 @@ describe('la bannière et l’avatar', () => {
     expect(html).toContain('src="blob:aperçu-local"');
     expect(html).toContain('aria-busy="true"');
     expect(html).toContain('Annuler l’envoi');
+  });
+
+  test('l’envoi s’annonce au lecteur d’écran dans une région polie, toujours posée, vide au repos (#17240)', () => {
+    const region = (pending: Parameters<typeof ProfileHero>[0]['pending']) => {
+      const html = renderToStaticMarkup(
+        <ProfileHero language="fr" profile={profileOf()} editing pending={pending} onPick={noop} onCancelUpload={noop} />,
+      );
+      return html.match(/<p[^>]*data-profile-upload-status[^>]*>([^<]*)<\/p>/);
+    };
+    const idle = region({});
+    expect(idle?.[0]).toContain('role="status"');
+    expect(idle?.[0]).toContain('aria-live="polite"');
+    expect(idle?.[1]).toBe('');
+    expect(region({ banner: 'blob:aperçu' })?.[1]).toBe('Envoi en cours');
   });
 });
 
@@ -257,9 +296,9 @@ describe('le plancher des noms (#13825)', () => {
 
   test('Enregistrer est inactif tant qu\'un nom est trop court', () => {
     const blocked = renderToStaticMarkup(<ProfileHeaderBar language="fr" editing saving={false} online ready onEdit={noop} onCancel={noop} onSave={noop} saveBlocked />);
-    expect(blocked).toMatch(/<button[^>]*data-profile-save[^>]*disabled=""/u);
+    expect(blocked).toMatch(/<button[^>]*aria-disabled="true"[^>]*data-profile-save/u);
     const free = renderToStaticMarkup(<ProfileHeaderBar language="fr" editing saving={false} online ready onEdit={noop} onCancel={noop} onSave={noop} />);
-    expect(free).not.toMatch(/<button[^>]*data-profile-save[^>]*disabled=""/u);
+    expect(free).not.toMatch(/<button[^>]*aria-disabled="true"[^>]*data-profile-save/u);
   });
 });
 
@@ -296,7 +335,8 @@ describe('les langues du Prisme', () => {
     expect(html).toContain('lang="fr"');
     expect(html).toContain('lang="es"');
     expect(html).toContain('Aucune');
-    expect(html).toContain('Le contenu sera traduit dans cette langue');
+    expect(html).toContain('Le contenu est traduit dans la première de ces langues qui est disponible.');
+    expect(html).not.toContain('Le contenu sera traduit dans cette langue');
   });
 
   test('un rang secondaire posé se retire par un contrôle NOMMÉ ; la langue principale, jamais', () => {
@@ -332,41 +372,63 @@ describe('les langues du Prisme', () => {
   });
 });
 
-describe('les statistiques, la progression, les demandes, l’ancienneté', () => {
-  test('quatre compteurs, chacun avec son libellé', () => {
-    const html = renderToStaticMarkup(
-      <StatsSection
-        language="fr"
-        stats={{ totalMessages: 1204, totalConversations: 18, totalTranslations: 356, languagesUsed: 4, memberDays: 183, friendRequestsReceived: 2 }}
-      />,
-    );
-    for (const text of ['STATISTIQUES', '1204', 'Messages', '356', 'Traductions', '4', 'Langues', '183', 'Jours']) {
-      expect(html).toContain(text);
+describe('mon activité, mes contenus, mon ancienneté (#18593)', () => {
+  const stats = { totalMessages: 1204, totalConversations: 18, totalTranslations: 356, languagesUsed: 4, memberDays: 183, friendRequestsReceived: 2 };
+
+  test('« Mon activité » : messages, conversations, traductions — rien qui ne dise Meeshy', () => {
+    const html = renderToStaticMarkup(<ActivitySection language="fr" stats={stats} />);
+    const read = html.replace(/<[^>]+>/gu, ' ').replace(/(\d)\s+(?=\d)/gu, '$1');
+    for (const text of ['MON ACTIVITÉ', '1204', 'Messages', '18', 'Conversations', '356', 'Traductions']) {
+      expect(read).toContain(text);
     }
+    expect([...html.matchAll(/data-stat="(\w+)"/g)].map((match) => match[1])).toEqual(['totalMessages', 'totalConversations', 'totalTranslations']);
+    for (const gone of ['Langues', 'Jours', '183']) expect(read).not.toContain(gone);
+    expect(read.split(/\s+/u)).not.toContain('4');
+  });
+
+  test('Ma Légende ferme le bloc et mène à /me/progression', () => {
+    expect(renderToStaticMarkup(<ActivitySection language="fr" stats={stats} />)).toContain('href="/me/progression"');
   });
 
   test('sans statistiques en cache, un squelette OCCUPÉ — jamais des zéros inventés', () => {
-    const html = renderToStaticMarkup(<StatsSection language="fr" stats={null} />);
+    const html = renderToStaticMarkup(<ActivitySection language="fr" stats={null} loading />);
     expect(html).toContain('aria-busy="true"');
     expect(html).not.toContain('>0<');
   });
 
-  test('la progression mène à /me/progression', () => {
-    expect(renderToStaticMarkup(<ProgressionEntry language="fr" />)).toContain('href="/me/progression"');
+  test('« Mon activité » est la bande de chiffres du kit, comme la fiche d’un autre (#21806)', () => {
+    const html = renderToStaticMarkup(<ActivitySection language="fr" stats={stats} />);
+    expect(html).toContain('data-kit-figure-band');
+    expect(html).toContain('data-size="compact"');
+    expect(renderToStaticMarkup(<ActivitySection language="fr" stats={null} loading />)).toContain('data-state="loading"');
   });
 
-  test('les demandes d’amis mènent à la découverte, avec leur compte', () => {
-    const html = renderToStaticMarkup(<RequestsSection language="fr" pending={{ count: 3, more: false }} />);
-    expect(html).toContain('href="/discover"');
-    expect(html).toContain('Demandes d&#x27;amis');
-    expect(html).toContain('>3<');
-    expect(renderToStaticMarkup(<RequestsSection language="fr" pending={{ count: 100, more: true }} />)).toContain('>100+<');
-    expect(renderToStaticMarkup(<RequestsSection language="fr" pending={{ count: 0, more: false }} />)).not.toContain('>0<');
+  test('en échec sans chiffres, plus de squelette éternel : un bloc d’erreur et « Réessayer » (#21806)', () => {
+    const html = renderToStaticMarkup(<ActivitySection language="fr" stats={null} failed onRetry={noop} />);
+    expect(html).not.toContain('aria-busy="true"');
+    expect(html).toContain('data-kit-state-block');
+    expect(html).toContain('Réessayer');
+    expect(renderToStaticMarkup(<ActivitySection language="fr" stats={null} failed online={false} onRetry={noop} />)).toContain('data-kind="offline"');
   });
 
-  test('membre depuis une date lisible dans la langue de l’interface', () => {
-    expect(renderToStaticMarkup(<MemberSinceSection language="fr" createdAt="2025-03-14T09:00:00.000Z" />)).toContain('14 mars 2025');
-    expect(renderToStaticMarkup(<MemberSinceSection language="fr" createdAt={null} />)).toContain('—');
+  test('« Mes contenus » : messages favoris, publications enregistrées, mes sons — les portes venues des Réglages', () => {
+    const html = renderToStaticMarkup(<SavedContentSection language="fr" />);
+    expect(html).toContain('MES CONTENUS');
+    const hrefs = [...html.matchAll(/href="([^"]+)"/g)].map((match) => match[1]);
+    expect(hrefs).toEqual(['/me/starred-messages', '/me/bookmarks', '/me/sounds']);
+    for (const label of ['Messages favoris', 'Publications enregistrées', 'Mes sons']) expect(html).toContain(label);
+  });
+
+  test('l’ancienneté en une ligne, au mois près, dans la langue de l’interface', () => {
+    const now = new Date('2026-11-30T12:00:00.000Z');
+    expect(renderToStaticMarkup(<MembershipLine language="fr" createdAt="2026-03-14T09:00:00.000Z" now={now} />)).toContain('Sur Meeshy depuis mars 2026');
+  });
+
+  test('une date absente, illisible ou à venir ne dit aucun mois inventé', () => {
+    const now = new Date('2026-11-30T12:00:00.000Z');
+    expect(renderToStaticMarkup(<MembershipLine language="fr" createdAt={null} now={now} />)).toBe('');
+    expect(renderToStaticMarkup(<MembershipLine language="fr" createdAt="pas une date" now={now} />)).toBe('');
+    expect(renderToStaticMarkup(<MembershipLine language="fr" createdAt="2027-01-01T00:00:00.000Z" now={now} />)).toBe('');
   });
 });
 
@@ -376,6 +438,12 @@ describe('les états', () => {
     expect(html).toContain('role="alert"');
     expect(html).toContain('Impossible de charger votre profil');
     expect(html).toContain('Réessayer');
+  });
+
+  test('pendant la relecture du profil, « Réessayer » attend et le dit', () => {
+    const html = renderToStaticMarkup(<ProfileLoadError language="fr" retrying onRetry={noop} />);
+    expect(html).toMatch(/<button[^>]*aria-busy="true"[^>]*data-profile-retry/);
+    expect(renderToStaticMarkup(<ProfileLoadError language="fr" onRetry={noop} />)).not.toContain('aria-busy');
   });
 
   test('hors ligne, le profil reste lisible et le dit', () => {

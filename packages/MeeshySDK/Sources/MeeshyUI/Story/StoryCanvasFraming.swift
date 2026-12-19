@@ -13,10 +13,10 @@ public nonisolated enum StoryCanvasFraming {
 
     /// Alignement vertical de la carte DANS la région libre quand elle ne la
     /// remplit pas (contrainte largeur active). `.center` = historique ;
-    /// `.top` = flush sous le header, le mou entier en bas (directive user
-    /// 2026-07-04) ; `.bottom` = collée juste au-dessus du sheet, le mou entier
+    /// `.top` = flush sous le header, le mou entier en bas;
+    /// `.bottom` = collée juste au-dessus du sheet, le mou entier
     /// en haut — une carte PAYSAGE (courte) reste ainsi au ras du sheet et
-    /// « remonte » avec lui quand il grandit (directive user 2026-07-20).
+    /// « remonte » avec lui quand il grandit.
     public enum VerticalAlignment: Equatable, Sendable { case center, top, bottom }
 
     public struct Input: Equatable, Sendable {
@@ -58,7 +58,7 @@ public nonisolated enum StoryCanvasFraming {
 
     /// Truth-table helper for `canvasIsCarded`.
     ///
-    /// **RETOURNÉE au #4124 (directive porteur 2026-08-28).** La règle disait
+    /// **RETOURNÉE au #4124.** La règle disait
     /// « plein écran par défaut, cardée quand un panneau réduit la zone
     /// visible » ; elle dit maintenant l'inverse — **cardée par défaut**, plein
     /// écran seulement là où l'immersion est le sujet :
@@ -69,13 +69,13 @@ public nonisolated enum StoryCanvasFraming {
     /// Les deux exceptions ne sont pas des restes : ce sont deux directives
     /// antérieures du même porteur, et elles ne sont pas révoquées.
     ///
-    /// - **DESSIN immersif** (2026-07-11) : pendant le dessin le canvas reste
+    /// - **DESSIN immersif** : pendant le dessin le canvas reste
     ///   plein écran, dessinable jusqu'aux angles, bulles flottantes sans sheet.
     ///   Le paramètre était jusqu'ici conservé « pour documenter la table » et
     ///   ne décidait RIEN — tant que le repos ne cardait pas, lui et le repos
     ///   rendaient le même verdict. Il redevient décisif, et il l'emporte même
     ///   band déployée.
-    /// - **ÉDITION TEXTE** (2026-07-28) : sortie anticipée, jamais un terme de
+    /// - **ÉDITION TEXTE** : sortie anticipée, jamais un terme de
     ///   la disjonction. Quand l'éditeur s'ouvre depuis la tuile Texte, la band
     ///   n'est PAS `.hidden` (seulement masquée et non-interactive), donc un
     ///   terme ordinaire serait écrasé par `bandPresent`.
@@ -86,7 +86,7 @@ public nonisolated enum StoryCanvasFraming {
     /// obligerait chaque appelant à re-prouver qu'il n'en avait pas besoin, et
     /// perdrait la trace de la règle qu'on vient d'inverser.
     ///
-    /// **RETOURNÉE une seconde fois au #8370 (directive porteur 2026-09-27).**
+    /// **RETOURNÉE une seconde fois au #8370.**
     /// La maquette plein écran (`docs/product/composer-plein-ecran/`) dit :
     /// « la scène est en plein écran et le reste des contrôleurs sont par-dessus
     /// la scène ». Elle supplante la carte de #4124 : au repos, la scène occupe
@@ -103,27 +103,27 @@ public nonisolated enum StoryCanvasFraming {
     /// Présentation du canvas **reader** selon la visibilité du chrome.
     /// - Au repos en mode normal (chrome visible) → `.carded` : carte arrondie
     ///   marginée, distincte du viewport.
-    /// - Chrome masqué (long-press « peek » immersif) → `.free` : le canvas épouse
-    ///   les bords du viewport (plein bord 9:16, coins droits), contrôleurs cachés.
-    /// - Session plein écran (`isFullscreenSession`) → toujours `.free`, même quand
-    ///   le chrome ré-apparaît brièvement au touch-and-hold (pas de re-cardage).
-    /// **#6806 — la session plein écran rend `.immersive`, pas `.free`.**
+    /// - Chrome masqué par l'appui long (pause) → `.free` : le canvas 9:16 est
+    ///   AJUSTÉ au viewport, entier, coins droits, contrôleurs cachés.
+    /// - Session plein écran (`isFullscreenSession`) → `.immersive`, quel que
+    ///   soit le chrome (pas de re-cardage).
     ///
-    /// Directive porteur 2026-09-16 : « Meme probleme pour les story il faut pas
-    /// afficher une troisieme couche en plein plein écran, mais juste agrandir
-    /// le canvas à sa taille total du viewport ».
+    /// **#21966 — `.immersive` et `.free` rendent le MÊME cadre ajusté**
+    /// (directive porteur, `docs/product/meeshy-reader-modele.md` § « Les deux
+    /// gestes du lecteur de stories », qui supplante #6806).
     ///
-    /// Les deux états ne peuvent plus être confondus, parce que `.free` est
-    /// AUSSI ce que le COMPOSER passe pendant le dessin et l'édition de texte :
-    /// y couvrir le viewport rognerait la scène que l'auteur est en train de
-    /// composer — le contraire exact de « dessinable jusqu'aux angles ». Le cas
-    /// `.immersive` existait depuis l'origine et ne décidait rien ; il porte
-    /// désormais la seule chose qui distingue la LECTURE plein écran de tout le
-    /// reste.
+    /// #6806 faisait de `.immersive` une COUVERTURE du viewport :
+    /// la scène y était agrandie jusqu'à sortir de l'écran, donc rognée — la
+    /// seule surface du produit qui retirait des pixels que l'auteur avait
+    /// posés. La scène n'est plus jamais agrandie en couverture : en plein
+    /// écran comme sous l'appui long, elle tient ENTIÈRE dans le viewport et le
+    /// sol habille les bandes qui restent.
     ///
-    /// Le PEEK (chrome masqué par appui long) garde `.free` : c'est un aperçu
-    /// transitoire, et le faire zoomer à chaque appui ferait respirer l'écran à
-    /// chaque doigt posé.
+    /// Les deux cas restent DISTINCTS dans l'énumération parce qu'ils ne disent
+    /// pas la même chose à l'hôte : `.free` est aussi ce que le COMPOSER passe
+    /// pendant le dessin et l'édition de texte, `.immersive` nomme la session
+    /// plein écran de la LECTURE (celle qui boucle). Ils ne diffèrent plus par
+    /// le cadre.
     public static func readerPresentation(isFullscreenSession: Bool, chromeVisible: Bool) -> Presentation {
         if isFullscreenSession { return .immersive }
         return chromeVisible ? .carded : .free
@@ -159,30 +159,14 @@ public nonisolated enum StoryCanvasFraming {
     }
 
     public static func resolve(_ input: Input) -> Result {
-        // **#6806 — en lecture plein écran, le canvas COUVRE le viewport.**
+        // **#21966 — `.immersive` est AJUSTÉ, comme `.free` : l'identité.**
         //
-        // C'était la troisième couche que la directive refuse : le canvas
-        // gardait ses bornes 9:16 intrinsèques (un aspect-fit du viewport), donc
-        // sur un iPhone 16 Pro — 0,462, plus étroit que 0,5625 — il restait
-        // 76,6 pt de sol en haut et en bas, qu'on habillait d'un flou. Le sol,
-        // le flou, puis le canvas : trois surfaces pour une scène.
-        //
-        // Le facteur est une COUVERTURE, jamais un étirement : le rapport du
-        // canvas est préservé et ce qui dépasse sort de l'écran.
-        if input.state == .immersive {
-            let intrinsic = CanvasGeometry.aspectFitSize(in: input.viewport, ratio: input.canvasRatio)
-            guard intrinsic.width > 0, intrinsic.height > 0 else { return .identity }
-            //
-            // **Le facteur se LIT sur la loi, il ne se recompose pas ici**
-            // (#6806). `max(viewport.w / intrinsic.w, viewport.h / intrinsic.h)`
-            // écrit sur place aurait été un second solveur de couverture rendant
-            // le même nombre que celui du plein cadre de la galerie — donc un
-            // doublon INVISIBLE à toute assertion de valeur, jusqu'au jour où
-            // l'un des deux bougerait. C'est exactement la faute que ce fichier
-            // dénonce vingt lignes plus bas à propos de l'ajustement.
-            let couverture = MediaStageFraming.coverScale(frame: input.viewport, media: intrinsic)
-            return Result(scale: couverture, offset: .zero, cornerRadius: 0)
-        }
+        // Le canvas garde ses bornes 9:16 intrinsèques (un aspect-fit du
+        // viewport) : il tient entier, coins droits, et rien n'en sort. La
+        // couverture de #6806 (un `MediaStageFraming.coverScale` appliqué ici)
+        // est retirée par la directive porteur de #21966 — elle rognait la
+        // scène. Ne pas la rétablir : ce qui reste autour du canvas est habillé
+        // par le sol de l'hôte, pas comblé en agrandissant la scène.
         guard input.state == .carded else { return .identity }
         let intrinsic = CanvasGeometry.aspectFitSize(in: input.viewport, ratio: input.canvasRatio)
         guard intrinsic.width > 0, intrinsic.height > 0,
@@ -199,7 +183,7 @@ public nonisolated enum StoryCanvasFraming {
         // width (side margins). Never upscales past intrinsic. So the canvas is always a
         // centred rounded card that (a) starts below the header, (b) never overlaps the sheet
         // when open, (c) grows toward full-but-margined when the sheet collapses — identical
-        // for every tool incl. drawing (user spec 2026-06-02).
+        // for every tool incl. drawing.
         //
         // **Cet ajustement est la loi de `MediaStageFraming`, et il n'en existe
         // qu'un** (#6141, moitié de convergence). La story le calculait avec sa
@@ -250,7 +234,8 @@ public nonisolated enum StoryCanvasFraming {
         let offsetY = cardCenterY - input.viewport.height / 2
         // Rounded whenever carded — even near full size (e.g. drawer collapsed). A carded
         // canvas is always a rounded card ("rounded card, always", user 2026-06-02) ; the
-        // `.free`/`.immersive` states short-circuit to `.identity` (no rounding) above.
+        // `.free`/`.immersive` states short-circuit to `.identity` (no rounding, no
+        // scaling — the scene is fitted, never covered, #21966) above.
         let corner = input.cardedCornerRadius
         return Result(scale: scale, offset: CGSize(width: 0, height: offsetY), cornerRadius: corner)
     }

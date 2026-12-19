@@ -228,9 +228,6 @@ nonisolated private struct UnevenRoundedSheetShape: Shape {
 
 nonisolated enum ComposerAnchoredSheetCopy {
     static var ok: String { String(localized: "common.ok", defaultValue: "OK", bundle: .main) }
-    static var stickers: String {
-        String(localized: "composer.sheet.stickers", defaultValue: "Stickers", bundle: .main)
-    }
     static var audience: String { ComposerAudienceCopy.title }
     static var background: String {
         String(localized: "composer.sheet.background", defaultValue: "Fond", bundle: .main)

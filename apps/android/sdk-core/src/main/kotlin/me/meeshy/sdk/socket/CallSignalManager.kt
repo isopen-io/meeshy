@@ -1,10 +1,8 @@
 package me.meeshy.sdk.socket
 
 import me.meeshy.sdk.model.socket.SocketEventNames
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -152,14 +150,6 @@ class CallSignalManager internal constructor(
     private val _participantArrivals = SocketInboundRoute.subject<CallParticipantArrival>()
     val participantArrivals: SharedFlow<CallParticipantArrival> = _participantArrivals.exposed()
 
-    private val _lastParticipantArrival = MutableStateFlow<CallParticipantArrival?>(null)
-
-    /**
-     * Le dernier participant arrivé, mémorisé pour les abonnés tardifs (iOS `lastParticipantJoined`) : un écran qui
-     * s'abonne après la trame le lit ici ; [participantArrivals] reste chaud, sans rejeu. Le consommateur filtre par `callId`.
-     */
-    val lastParticipantArrival: StateFlow<CallParticipantArrival?> = _lastParticipantArrival.asStateFlow()
-
     /** La requête accessoire récente à laquelle ce `call:error` répond (fenêtre de [CallAccessoryRequestLedger]), sinon `false`. */
     fun accessoryRequestAnswered(error: CallErrorSignal): Boolean =
         social.accessoryRequests.requestAnsweredBy(error.callId) != null
@@ -238,6 +228,25 @@ class CallSignalManager internal constructor(
     }
 
     /**
+     * iOS `emitCallForceLeave` : `call:force-leave` par conversation, sans `callId`. La passerelle clôt toute ligne où
+     * ce compte est resté participant (crash, kill de l'app), sinon `call:initiate` répond `CALL_ALREADY_ACTIVE`.
+     * Idempotent : sans zombie, rien ne change.
+     */
+    fun emitForceLeave(conversationId: String) =
+        socketManager.emit(SocketEventNames.CALL_FORCE_LEAVE, JSONObject().put("conversationId", conversationId))
+
+    /**
+     * Pré-vol d'un nouvel appel (iOS `CallOutgoingDial`) : [emitForceLeave], puis [FORCE_LEAVE_SETTLE_MS] pour laisser la
+     * passerelle valider le nettoyage avant `call:initiate`. La socket n'est PAS attendue ici : `call:initiate` l'attend
+     * déjà ([CONNECT_WAIT_MS]), et une seconde attente doublerait l'échec rapide d'un appel hors ligne. Socket coupée, socket.io
+     * met l'émission en tampon et la vide à la reconnexion, avant `call:initiate` ; sans socket, elle se perd comme sur iOS.
+     */
+    suspend fun clearStaleLines(conversationId: String) {
+        emitForceLeave(conversationId)
+        delay(FORCE_LEAVE_SETTLE_MS)
+    }
+
+    /**
      * Join the call room and AWAIT the gateway ACK (parity with iOS
      * `emitCallJoinWithAck`). The ACK confirms room membership — so the follow-up
      * media setup is not rejected `NOT_A_PARTICIPANT` ("Not in call room") — and it
@@ -245,11 +254,25 @@ class CallSignalManager internal constructor(
      * `call:request-ice-servers` round-trip that the not-yet-joined room rejects.
      * No ACK within [JOIN_ACK_TIMEOUT_MS] yields [CallJoinResult.Failure].
      */
-    suspend fun emitJoinAwaitingAck(callId: String): CallJoinResult {
+    suspend fun emitJoinAwaitingAck(callId: String): CallJoinResult = joinAwaitingAck(callId, JOIN_ACK_TIMEOUT_MS)
+
+    /**
+     * Le `call:join` de la SONNERIE (iOS `emitCallJoinWithAckDetailed`, 6 s) : accusé plus patient que
+     * [emitJoinAwaitingAck] — la passerelle ne rend l'accusé qu'après sa transaction et la génération TURN ; 5 s
+     * déclaraient « perdu » un join lent mais réussi, et l'essai de trop mangeait la sonnerie. Il porte le marqueur
+     * ADDITIF `onRing: true` (#24453) : la passerelle ne compte pas cette jointure pour un décroché, et une fin sans
+     * raison de l'appelé qui sonne reste « manquée ». Une passerelle plus ancienne jette la clé (schéma non strict) et
+     * le prend comme tout `call:join` (#9223). Le décroché la lève par un join SANS marqueur ([emitJoin]).
+     */
+    suspend fun emitRingJoinAwaitingAck(callId: String): CallJoinResult =
+        joinAwaitingAck(callId, RING_JOIN_ACK_TIMEOUT_MS, onRing = true)
+
+    private suspend fun joinAwaitingAck(callId: String, ackTimeoutMs: Long, onRing: Boolean = false): CallJoinResult {
         if (!awaitSocketConnected()) return CallJoinResult.Failure(SOCKET_OFFLINE)
-        val raw = withTimeoutOrNull(JOIN_ACK_TIMEOUT_MS) {
+        val payload = JSONObject().put("callId", callId).apply { if (onRing) put("onRing", true) }
+        val raw = withTimeoutOrNull(ackTimeoutMs) {
             suspendCancellableCoroutine { continuation ->
-                socketManager.emit(SocketEventNames.CALL_JOIN, JSONObject().put("callId", callId)) { args ->
+                socketManager.emit(SocketEventNames.CALL_JOIN, payload) { args ->
                     if (continuation.isActive) {
                         continuation.resume((args.firstOrNull() as? JSONObject)?.toString())
                     }
@@ -325,6 +348,34 @@ class CallSignalManager internal constructor(
     /** Send the local SDP offer (caller, after the peer joins). iOS payload parity. */
     fun emitOffer(callId: String, sdp: String, to: String, from: String, negotiationId: Int) =
         emitSignal(callId, sdpSignal("offer", sdp, to, from, negotiationId))
+
+    /**
+     * Comme [emitOffer], avec l'accusé de la passerelle (iOS `emitCallSignalWithAck`, 3 s) : `true` quand elle a pris
+     * l'offre en compte. `false` : socket jamais revenue, refus ou accusé absent (une ancienne passerelle) — l'appelant
+     * renvoie selon `CallSignalRetryPolicy`, avec le MÊME `negotiationId`. Une socket qui se reconnecte est ATTENDUE
+     * (bornée) plutôt que comptée comme un échec : sur un réseau qui vacille, l'offre part au retour au lieu de brûler
+     * ses essais dans le vide.
+     */
+    suspend fun emitOfferAcked(callId: String, sdp: String, to: String, from: String, negotiationId: Int): Boolean =
+        emitSignalAcked(callId, sdpSignal("offer", sdp, to, from, negotiationId))
+
+    /** Comme [emitOfferAcked], pour la réponse. */
+    suspend fun emitAnswerAcked(callId: String, sdp: String, to: String, from: String, negotiationId: Int): Boolean =
+        emitSignalAcked(callId, sdpSignal("answer", sdp, to, from, negotiationId))
+
+    private suspend fun emitSignalAcked(callId: String, signal: JSONObject): Boolean {
+        if (!awaitSocketConnected()) return false
+        val payload = JSONObject().put("callId", callId).put("signal", signal)
+        return withTimeoutOrNull(SIGNAL_ACK_TIMEOUT_MS) {
+            suspendCancellableCoroutine { continuation ->
+                socketManager.emit(SocketEventNames.CALL_SIGNAL, payload) { args ->
+                    if (continuation.isActive) {
+                        continuation.resume((args.firstOrNull() as? JSONObject)?.optBoolean("success", false) == true)
+                    }
+                }
+            }
+        } == true
+    }
 
     /** Send the local SDP answer (callee, in response to the remote offer). */
     fun emitAnswer(callId: String, sdp: String, to: String, from: String, negotiationId: Int) =
@@ -514,10 +565,7 @@ class CallSignalManager internal constructor(
             CallSignalMapper.iceServersRefreshed(raw)?.let(_iceServersRefreshed::emitArrived)
         }
         if (event == PARTICIPANT_JOINED_EVENT) {
-            CallSignalMapper.participantArrival(raw)?.let { arrival ->
-                _lastParticipantArrival.value = arrival
-                _participantArrivals.emitArrived(arrival)
-            }
+            CallSignalMapper.participantArrival(raw)?.let(_participantArrivals::emitArrived)
         }
         if (event == PARTICIPANT_LEFT_EVENT) {
             CallSignalMapper.participantLeft(raw)?.let(_participantLeft::emitArrived)
@@ -541,8 +589,14 @@ class CallSignalManager internal constructor(
         /** Matches the iOS `emitCallInitiate` 10 s ACK budget. */
         const val INITIATE_ACK_TIMEOUT_MS = 10_000L
 
+        /** Budget d'accusé d'un `call:signal` d'offre/réponse : iOS `MessageSocketManager+CallSignaling` (3 s). */
+        const val SIGNAL_ACK_TIMEOUT_MS = 3_000L
+
         /** ACK budget for `call:join`; a bit above the iOS 3 s to tolerate the emulator. */
         const val JOIN_ACK_TIMEOUT_MS = 5_000L
+
+        /** ACK budget for the ring-time `call:join`: iOS `emitCallJoinWithAckDetailed` waits 6 s. */
+        const val RING_JOIN_ACK_TIMEOUT_MS = 6_000L
 
         /**
          * Attente max de la connexion socket avant un initiate/join (cold start
@@ -553,6 +607,9 @@ class CallSignalManager internal constructor(
          * de perdre un appel qu'un connect à 12 s aurait sauvé.
          */
         const val CONNECT_WAIT_MS = 30_000L
+
+        /** iOS : 250 ms entre le force-leave et `call:initiate`, le temps du commit côté passerelle. */
+        const val FORCE_LEAVE_SETTLE_MS = 250L
 
         /** Message du fast-fail quand la socket n'a jamais connecté dans la fenêtre. */
         const val SOCKET_OFFLINE = "socket not connected"

@@ -64,6 +64,8 @@ function makeMocks() {
 async function buildApp(opts: {
   auth?: 'authenticated' | 'unauthenticated';
   mocks?: ReturnType<typeof makeMocks>;
+  profileLinkVisits?: jest.Mock;
+  emailInvitations?: jest.Mock;
 } = {}): Promise<{ app: FastifyInstance; mocks: ReturnType<typeof makeMocks> }> {
   const { auth = 'authenticated', mocks = makeMocks() } = opts;
 
@@ -72,6 +74,12 @@ async function buildApp(opts: {
     user: { findUnique: mocks.userFindUnique },
     participant: { findMany: mocks.participantFindMany },
     message: { findMany: mocks.messageFindMany },
+    // Les liens d'adresse (#18863) : un compte qui n'en a aucun.
+    trackingLink: { findMany: jest.fn().mockResolvedValue([]) },
+    // Les visites du lien de profil (#19206) : aucune, sauf mention contraire.
+    profileLinkVisitDay: { findMany: opts.profileLinkVisits ?? jest.fn().mockResolvedValue([]) },
+    // Les invitations par e-mail (#19207) : aucune, sauf mention contraire.
+    emailInvitation: { findMany: opts.emailInvitations ?? jest.fn().mockResolvedValue([]) },
     // #3633 — le défaut "toutes les types" en couvre désormais dix, pas trois ;
     // ce fichier ne teste que profile/messages/contacts, ces doubles évitent
     // seulement qu'un modèle non simulé fasse lever le chemin par défaut.
@@ -105,9 +113,9 @@ async function buildApp(opts: {
     ),
     // La télémétrie d'appel (#11277) : un compte qui n'a jamais appelé.
     callParticipant: { findMany: jest.fn().mockResolvedValue([]), count: jest.fn().mockResolvedValue(0) },
-    // Les cercles (#14400) : aucun lien, aucun échange, aucun consentement.
+    // Les cercles (#14400) : aucun lien, aucun échange, aucun consentement, aucune position du Sang (#13937).
     ...Object.fromEntries(
-      ['userRelation', 'pairInteractionDay', 'relationFeatureSetting'].map(
+      ['userRelation', 'pairInteractionDay', 'relationFeatureSetting', 'bloodLocationPoint', 'bloodLocationConsultation'].map(
         (model) => [model, { findMany: jest.fn().mockResolvedValue([]) }],
       ),
     ),
@@ -184,6 +192,22 @@ describe('GET /export — profile only', () => {
     expect(res.statusCode).toBe(200);
     expect(mocks.userFindUnique).toHaveBeenCalled();
     expect(mocks.messageFindMany).not.toHaveBeenCalled();
+    await app.close();
+  });
+});
+
+describe('GET /export — la ville déclarée (#18862)', () => {
+  it('lit et rend la ville et le cercle qui la lit dans la section profile', async () => {
+    const mocks = {
+      ...makeMocks(),
+      userFindUnique: jest.fn<any>().mockResolvedValue({ ...mockUser, city: 'Dakar', cityCircle: 'FRIEND' }),
+    };
+    const { app } = await buildApp({ mocks });
+    const res = await app.inject({ method: 'GET', url: '/export?types=profile' });
+    expect(res.statusCode).toBe(200);
+    const [{ select }] = mocks.userFindUnique.mock.calls[0] as [{ select: Record<string, boolean> }];
+    expect(select).toMatchObject({ city: true, cityCircle: true });
+    expect(res.json().data.profile).toMatchObject({ city: 'Dakar', cityCircle: 'FRIEND' });
     await app.close();
   });
 });
@@ -286,6 +310,171 @@ describe('GET /export — error handling', () => {
     const { app } = await buildApp({ mocks });
     const res = await app.inject({ method: 'GET', url: '/export?types=profile' });
     expect(res.statusCode).toBe(500);
+    await app.close();
+  });
+});
+
+describe('GET /export — couleur d’accent de la vitrine (#19201)', () => {
+  it('lit et rend la couleur d’accent choisie dans la section profile', async () => {
+    const mocks = {
+      ...makeMocks(),
+      userFindUnique: jest.fn<any>().mockResolvedValue({ ...mockUser, profileAccentColor: '#A855F7' }),
+    };
+    const { app } = await buildApp({ mocks });
+    const res = await app.inject({ method: 'GET', url: '/export?types=profile' });
+    expect(res.statusCode).toBe(200);
+    const [{ select }] = mocks.userFindUnique.mock.calls[0] as [{ select: Record<string, boolean> }];
+    expect(select).toMatchObject({ profileAccentColor: true });
+    expect(res.json().data.profile).toMatchObject({ profileAccentColor: '#A855F7' });
+    await app.close();
+  });
+});
+
+describe('GET /export — accord aux alertes de chute (#18748)', () => {
+  it('lit et rend la date et la version de l’accord dans la section profile', async () => {
+    const consentedAt = new Date('2026-11-19T09:00:00.000Z');
+    const mocks = {
+      ...makeMocks(),
+      userFindUnique: jest.fn<any>().mockResolvedValue({ ...mockUser, fallAlertConsentedAt: consentedAt, fallAlertConsentVersion: '2026-11-19' }),
+    };
+    const { app } = await buildApp({ mocks });
+    const res = await app.inject({ method: 'GET', url: '/export?types=profile' });
+    expect(res.statusCode).toBe(200);
+    const [{ select }] = mocks.userFindUnique.mock.calls[0] as [{ select: Record<string, boolean> }];
+    expect(select).toMatchObject({ fallAlertConsentedAt: true, fallAlertConsentVersion: true });
+    expect(res.json().data.profile).toMatchObject({ fallAlertConsentedAt: consentedAt.toISOString(), fallAlertConsentVersion: '2026-11-19' });
+    await app.close();
+  });
+});
+
+describe('GET /export — accord au partage du sommeil (#18740)', () => {
+  it('lit et rend la date et la version de l’accord propre au sommeil dans la section profile', async () => {
+    const consentedAt = new Date('2026-11-30T09:00:00.000Z');
+    const mocks = {
+      ...makeMocks(),
+      userFindUnique: jest.fn<any>().mockResolvedValue({ ...mockUser, sleepSharingConsentedAt: consentedAt, sleepSharingConsentVersion: '2026-11-30' }),
+    };
+    const { app } = await buildApp({ mocks });
+    const res = await app.inject({ method: 'GET', url: '/export?types=profile' });
+    expect(res.statusCode).toBe(200);
+    const [{ select }] = mocks.userFindUnique.mock.calls[0] as [{ select: Record<string, boolean> }];
+    expect(select).toMatchObject({ sleepSharingConsentedAt: true, sleepSharingConsentVersion: true });
+    expect(res.json().data.profile).toMatchObject({ sleepSharingConsentedAt: consentedAt.toISOString(), sleepSharingConsentVersion: '2026-11-30' });
+    await app.close();
+  });
+});
+
+describe('GET /export — coupure du mode de déplacement (#18742)', () => {
+  it('lit et rend la date de la coupure globale du partage du mode de déplacement dans la section profile', async () => {
+    const cutAt = new Date('2026-11-30T09:00:00.000Z');
+    const mocks = {
+      ...makeMocks(),
+      userFindUnique: jest.fn<any>().mockResolvedValue({ ...mockUser, motionSharingDisabledAt: cutAt }),
+    };
+    const { app } = await buildApp({ mocks });
+    const res = await app.inject({ method: 'GET', url: '/export?types=profile' });
+    expect(res.statusCode).toBe(200);
+    const [{ select }] = mocks.userFindUnique.mock.calls[0] as [{ select: Record<string, boolean> }];
+    expect(select).toMatchObject({ motionSharingDisabledAt: true });
+    expect(res.json().data.profile).toMatchObject({ motionSharingDisabledAt: cutAt.toISOString() });
+    await app.close();
+  });
+});
+
+describe('GET /export — fuseau de l’appareil (#18739)', () => {
+  it('lit et rend le fuseau rapporté par l’appareil et la coupure de l’heure locale', async () => {
+    const cutAt = new Date('2026-11-30T09:00:00.000Z');
+    const mocks = {
+      ...makeMocks(),
+      userFindUnique: jest.fn<any>().mockResolvedValue({ ...mockUser, deviceTimeZone: 'Asia/Tokyo', localTimeSharingDisabledAt: cutAt }),
+    };
+    const { app } = await buildApp({ mocks });
+    const res = await app.inject({ method: 'GET', url: '/export?types=profile' });
+    expect(res.statusCode).toBe(200);
+    const [{ select }] = mocks.userFindUnique.mock.calls[0] as [{ select: Record<string, boolean> }];
+    expect(select).toMatchObject({ deviceTimeZone: true, localTimeSharingDisabledAt: true });
+    expect(res.json().data.profile).toMatchObject({ deviceTimeZone: 'Asia/Tokyo', localTimeSharingDisabledAt: cutAt.toISOString() });
+    await app.close();
+  });
+});
+
+describe('GET /export — jours d’activité des trente premiers jours (#20620)', () => {
+  it('lit et rend les jours gardés dans la section profile', async () => {
+    const mocks = {
+      ...makeMocks(),
+      userFindUnique: jest.fn<any>().mockResolvedValue({ ...mockUser, signupActiveDays: [0, 1, 7] }),
+    };
+    const { app } = await buildApp({ mocks });
+    const res = await app.inject({ method: 'GET', url: '/export?types=profile' });
+    expect(res.statusCode).toBe(200);
+    const [{ select }] = mocks.userFindUnique.mock.calls[0] as [{ select: Record<string, boolean> }];
+    expect(select).toMatchObject({ signupActiveDays: true });
+    expect(res.json().data.profile).toMatchObject({ signupActiveDays: [0, 1, 7] });
+    await app.close();
+  });
+});
+
+describe('GET /export — visites de mon lien de profil (#19206)', () => {
+  it('rend, dans la section profile, chaque jour compté et son nombre de visites', async () => {
+    const profileLinkVisits = jest.fn<any>().mockResolvedValue([{ day: new Date('2026-11-17T00:00:00.000Z'), visits: 57 }]);
+    const { app } = await buildApp({ profileLinkVisits });
+    const res = await app.inject({ method: 'GET', url: '/export?types=profile' });
+    expect(res.statusCode).toBe(200);
+    expect(profileLinkVisits).toHaveBeenCalledWith(expect.objectContaining({ where: { userId: USER_ID } }));
+    expect(res.json().data.profile.profileLinkVisits).toEqual([{ day: '2026-11-17', visits: 57 }]);
+    await app.close();
+  });
+});
+
+describe('GET /export — mes invitations par e-mail (#19207)', () => {
+  it('rend, dans la section profile, chaque invitation avec son adresse masquée et ses relances', async () => {
+    const emailInvitations = jest.fn<any>().mockResolvedValue([
+      { email: 'marie.dupont@gmail.com', sentAt: new Date('2026-11-13T12:00:00.000Z'), resendCount: 1, lastResentAt: new Date('2026-11-16T12:00:00.000Z') },
+      { email: 'jo@x.io', sentAt: new Date('2026-11-01T08:00:00.000Z'), resendCount: null, lastResentAt: null },
+    ]);
+    const { app } = await buildApp({ emailInvitations });
+    const res = await app.inject({ method: 'GET', url: '/export?types=profile' });
+    expect(res.statusCode).toBe(200);
+    expect(emailInvitations).toHaveBeenCalledWith(expect.objectContaining({ where: { senderId: USER_ID }, take: expect.any(Number) }));
+    expect(res.body).not.toContain('marie.dupont');
+    expect(res.json().data.profile.emailInvitations).toEqual([
+      { maskedEmail: 'ma•••••@gmail.com', sentAt: '2026-11-13T12:00:00.000Z', resendCount: 1, lastResentAt: '2026-11-16T12:00:00.000Z' },
+      { maskedEmail: 'j•••••@x.io', sentAt: '2026-11-01T08:00:00.000Z', resendCount: 0, lastResentAt: null },
+    ]);
+    await app.close();
+  });
+});
+
+describe('GET /export — accord « je ne me sens pas bien » (#18749)', () => {
+  it('lit et rend la date et la version de l’accord propre au malaise dans la section profile', async () => {
+    const consentedAt = new Date('2026-11-30T09:00:00.000Z');
+    const mocks = {
+      ...makeMocks(),
+      userFindUnique: jest.fn<any>().mockResolvedValue({ ...mockUser, unwellAlertConsentedAt: consentedAt, unwellAlertConsentVersion: '2026-11-30' }),
+    };
+    const { app } = await buildApp({ mocks });
+    const res = await app.inject({ method: 'GET', url: '/export?types=profile' });
+    expect(res.statusCode).toBe(200);
+    const [{ select }] = mocks.userFindUnique.mock.calls[0] as [{ select: Record<string, boolean> }];
+    expect(select).toMatchObject({ unwellAlertConsentedAt: true, unwellAlertConsentVersion: true });
+    expect(res.json().data.profile).toMatchObject({ unwellAlertConsentedAt: consentedAt.toISOString(), unwellAlertConsentVersion: '2026-11-30' });
+    await app.close();
+  });
+});
+
+describe('GET /export — accord au partage des pas du jour (#18750)', () => {
+  it('lit et rend la date et la version de l’accord propre à l’activité dans la section profile', async () => {
+    const consentedAt = new Date('2026-12-04T09:00:00.000Z');
+    const mocks = {
+      ...makeMocks(),
+      userFindUnique: jest.fn<any>().mockResolvedValue({ ...mockUser, activitySharingConsentedAt: consentedAt, activitySharingConsentVersion: '2026-12-04' }),
+    };
+    const { app } = await buildApp({ mocks });
+    const res = await app.inject({ method: 'GET', url: '/export?types=profile' });
+    expect(res.statusCode).toBe(200);
+    const [{ select }] = mocks.userFindUnique.mock.calls[0] as [{ select: Record<string, boolean> }];
+    expect(select).toMatchObject({ activitySharingConsentedAt: true, activitySharingConsentVersion: true });
+    expect(res.json().data.profile).toMatchObject({ activitySharingConsentedAt: consentedAt.toISOString(), activitySharingConsentVersion: '2026-12-04' });
     await app.close();
   });
 });

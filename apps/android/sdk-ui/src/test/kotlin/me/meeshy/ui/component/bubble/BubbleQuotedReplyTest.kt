@@ -8,6 +8,9 @@ import me.meeshy.sdk.model.ApiMessageReplyPreview
 import me.meeshy.sdk.model.ApiMessageSender
 import me.meeshy.sdk.model.ApiTextTranslation
 import me.meeshy.sdk.model.MessageEffectFlags
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
 import org.junit.Test
 
 private data class ReaderPrefs(
@@ -23,6 +26,15 @@ private val photo = ApiMessageAttachment(
     thumbnailUrl = "https://cdn.example/thumb.jpg",
 )
 
+private val clip = ApiMessageAttachment(
+    id = "v1",
+    mimeType = "video/mp4",
+    fileUrl = "https://cdn.example/clip.mp4",
+    thumbnailUrl = "https://cdn.example/poster.jpg",
+    isViewOnce = false,
+    isBlurred = false,
+)
+
 private fun replyingTo(quoted: ApiMessageReplyPreview, prefs: ReaderPrefs = ReaderPrefs("fr")) =
     BubbleContentBuilder.build(
         ApiMessage(id = "m1", conversationId = "c1", senderId = "me", content = "ok", replyTo = quoted),
@@ -30,7 +42,45 @@ private fun replyingTo(quoted: ApiMessageReplyPreview, prefs: ReaderPrefs = Read
         preferences = prefs,
     )
 
+private fun json(raw: String): JsonObject = Json.parseToJsonElement(raw).jsonObject
+
+private const val MISSED_CALL =
+    """{"kind":"call","callId":"c-1","initiatorId":"ama","callType":"audio","outcome":"missed","durationSeconds":0,"bytesTotal":null,"bytesEstimated":false,"networkQuality":null}"""
+
 class BubbleQuotedReplyTest {
+
+    @Test
+    fun `a quoted missed call speaks the reader language and his point of view, never the french fallback`() {
+        val content = replyingTo(
+            ApiMessageReplyPreview(id = "q", content = "Appel manqué", notice = json(MISSED_CALL)),
+            ReaderPrefs("en"),
+        )
+
+        assertThat(content.replyToText).isEqualTo("Missed call")
+    }
+
+    @Test
+    fun `a quoted notice served by an older gateway keeps its content`() {
+        val content = replyingTo(ApiMessageReplyPreview(id = "q", content = "Appel manqué"), ReaderPrefs("en"))
+
+        assertThat(content.replyToText).isEqualTo("Appel manqué")
+    }
+
+    @Test
+    fun `a quotable notice bubble carries its quote in the reader language, an ordinary message none`() {
+        val notice = BubbleContentBuilder.build(
+            ApiMessage(
+                id = "n1", conversationId = "c1", senderId = "ama", content = "Appel manqué",
+                messageSource = "system", messageType = "system", metadata = json(MISSED_CALL),
+            ),
+            currentUserId = "me",
+            preferences = ReaderPrefs("de"),
+        )
+        val ordinary = replyingTo(ApiMessageReplyPreview(id = "q", content = "hi"))
+
+        assertThat(notice.quotedNoticeText).isEqualTo("Verpasster Anruf")
+        assertThat(ordinary.quotedNoticeText).isNull()
+    }
 
     @Test
     fun `a quoted view-once photo shows only the protection placeholder and no thumbnail`() {
@@ -153,5 +203,56 @@ class BubbleQuotedReplyTest {
 
         assertThat(content.replyToMediaKind).isEqualTo(ReplyMediaKind.Image)
         assertThat(content.replyToThumbnailUrl).isEqualTo("https://cdn.example/thumb.jpg")
+    }
+
+    @Test
+    fun `a quoted video shows its poster, never its file`() {
+        val content = replyingTo(ApiMessageReplyPreview(id = "q", content = "", attachments = listOf(clip)))
+
+        assertThat(content.replyToMediaKind).isEqualTo(ReplyMediaKind.Video)
+        assertThat(content.replyToThumbnailUrl).isEqualTo("https://cdn.example/poster.jpg")
+    }
+
+    @Test
+    fun `a quoted video without a poster is still a video, with no thumbnail`() {
+        val content = replyingTo(
+            ApiMessageReplyPreview(id = "q", content = "", attachments = listOf(clip.copy(thumbnailUrl = null))),
+        )
+
+        assertThat(content.replyToMediaKind).isEqualTo(ReplyMediaKind.Video)
+        assertThat(content.replyToThumbnailUrl).isNull()
+    }
+
+    @Test
+    fun `a quoted protected message carrying a video shows neither kind nor poster`() {
+        val content = replyingTo(
+            ApiMessageReplyPreview(id = "q", content = "secret", isViewOnce = true, attachments = listOf(clip)),
+        )
+
+        assertThat(content.replyToMediaKind).isEqualTo(ReplyMediaKind.None)
+        assertThat(content.replyToThumbnailUrl).isNull()
+    }
+
+    @Test
+    fun `a quoted video whose piece is protected, or says nothing, serves no poster`() {
+        val masked = replyingTo(
+            ApiMessageReplyPreview(id = "q", content = "", attachments = listOf(clip.copy(isBlurred = true))),
+        )
+        val silent = replyingTo(
+            ApiMessageReplyPreview(id = "q", content = "", attachments = listOf(clip.copy(isViewOnce = null, isBlurred = null))),
+        )
+
+        assertThat(masked.replyToThumbnailUrl).isNull()
+        assertThat(silent.replyToThumbnailUrl).isNull()
+    }
+
+    @Test
+    fun `without a named piece the quote prefers a photo, then a video, then the first piece`() {
+        val file = ApiMessageAttachment(id = "f1", mimeType = "application/pdf", fileUrl = "https://cdn.example/a.pdf")
+        val photoFirst = replyingTo(ApiMessageReplyPreview(id = "q", content = "", attachments = listOf(file, clip, photo)))
+        val videoNext = replyingTo(ApiMessageReplyPreview(id = "q", content = "", attachments = listOf(file, clip)))
+
+        assertThat(photoFirst.replyToMediaKind).isEqualTo(ReplyMediaKind.Image)
+        assertThat(videoNext.replyToMediaKind).isEqualTo(ReplyMediaKind.Video)
     }
 }

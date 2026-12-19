@@ -111,13 +111,22 @@ internal class ChatTranslationController(
             }
         }
         scope.launch {
+            /* `message:translation` ne porte PAS de `conversationId` — le contrat ne l'a jamais déclaré
+               et l'émetteur ne l'a jamais posé (#18069). Le filtre qui s'y adossait ne gardait donc
+               rien ; la portée vient du dépôt, qui est indexé par `messageId` : `applyTranslation`
+               est un no-op sur un message absent du cache de ce fil, exactement comme le web
+               (`realtime-apply.ts`, `applyMessageTranslation`). */
             messageSocketManager.translationReceived.collectArrived { event ->
-                if (event.conversationId == conversationId) {
-                    mutableFailures.update { it - TranslationRequestFailure.rowKey(event.messageId, event.targetLanguage) }
+                /* L'attente se solde sur TOUTE langue répondue — texte vide compris : sinon la ligne
+                   « traduction en cours » resterait allumée sans qu'aucun événement vienne la solder. */
+                event.answeredLanguages.forEach { language ->
+                    mutableFailures.update { it - TranslationRequestFailure.rowKey(event.messageId, language) }
+                }
+                event.usable.forEach { translation ->
                     messageRepository.applyTranslation(
                         event.messageId,
-                        event.targetLanguage,
-                        event.translatedContent,
+                        translation.targetLanguage,
+                        translation.translatedContent,
                     )
                 }
             }
@@ -172,6 +181,34 @@ internal class ChatTranslationController(
                 mutableActiveLanguageOverride.update { it - messageId }
             is LanguageFlagTapResolver.Result.RequestTranslation ->
                 requestOnDemandTranslation(messageId, result.targetLanguage)
+            LanguageFlagTapResolver.Result.None -> Unit
+        }
+    }
+
+    /**
+     * Tap on a flag of a flat row's bottom line (#24663, iOS `onSetActiveDisplayLanguageForGroup`): the flags
+     * live on the group's last translatable message, so the transition is resolved on that [bearerId] and
+     * applied to every member of the group. A member that has no content in the chosen language keeps its
+     * default resolution (the projection ignores an override it cannot serve); a missing language is
+     * translated for the bearer only.
+     */
+    fun onGroupFlagTap(bearerId: String, memberIds: List<String>, code: String) {
+        val message = messages.value.firstOrNull { it.message.id == bearerId }?.message ?: return
+        val prefs = sessionRepository.currentUser.value ?: EmptyContentPreferences
+        val members = (memberIds + bearerId).toSet()
+        val result = LanguageFlagTapResolver.resolve(
+            tappedCode = code,
+            activeCode = resolvedActiveCode(bearerId, message, prefs),
+            originalLanguage = message.originalLanguage,
+            translations = message.translations,
+        )
+        when (result) {
+            is LanguageFlagTapResolver.Result.Activate ->
+                mutableActiveLanguageOverride.update { it + members.associateWith { result.code } }
+            LanguageFlagTapResolver.Result.Revert ->
+                mutableActiveLanguageOverride.update { it - members }
+            is LanguageFlagTapResolver.Result.RequestTranslation ->
+                requestOnDemandTranslation(bearerId, result.targetLanguage)
             LanguageFlagTapResolver.Result.None -> Unit
         }
     }

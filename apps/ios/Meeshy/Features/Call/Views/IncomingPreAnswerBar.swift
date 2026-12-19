@@ -30,7 +30,7 @@ struct IncomingPreAnswerBar: View {
         .padding(.leading, MeeshySpacing.lg)
         .padding(.trailing, MeeshySpacing.xs)
         .padding(.vertical, MeeshySpacing.xxs)
-        .adaptiveGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.xlPlus, style: .continuous))
+        .adaptiveLiquidGlass(in: RoundedRectangle(cornerRadius: MeeshyRadius.xlPlus, style: .continuous))
         .accessibilityElement(children: .contain)
     }
 
@@ -46,7 +46,6 @@ struct IncomingPreAnswerBar: View {
             toggleState: isMuted,
             diameter: Self.glyphDiameter
         ) {
-            HapticFeedback.light()
             onToggleMicrophone()
         }
     }
@@ -62,7 +61,6 @@ struct IncomingPreAnswerBar: View {
             toggleState: cameraFilms,
             diameter: Self.glyphDiameter
         ) {
-            HapticFeedback.light()
             onToggleCamera()
         }
     }

@@ -36,6 +36,7 @@ export function ProfilePostsPanel({
   online,
   gestures,
   announce,
+  own = false,
 }: {
   readonly language: InterfaceLanguage;
   readonly authorId: string | null;
@@ -43,6 +44,7 @@ export function ProfilePostsPanel({
   readonly online: boolean;
   readonly gestures: ProfilePostGestures;
   readonly announce: (text: string) => void;
+  readonly own?: boolean;
 }) {
   const minute = useMinute();
   const { languages: readerLanguages } = useReaderLanguages();
@@ -107,10 +109,11 @@ export function ProfilePostsPanel({
   }, [announce, cardsNow, language, models, posts.isFetchingNextPage]);
 
   return (
-    <div data-profile-posts ref={postsRef} className="grid gap-3">
+    /* `minmax(0, 1fr)` : la largeur d'une carte de réel naît de sa hauteur ; en piste `auto` elle élargissait la colonne (320×568, #18879). */
+    <div data-profile-posts ref={postsRef} className="grid grid-cols-[minmax(0,1fr)] gap-3">
       <ProfileStatsBand language={language} stats={stats} filter={filter} onFilter={onFilter} />
       {posts.isError ? (
-        <ProfilePostsError language={language} onRetry={() => void posts.refetch()} />
+        <ProfilePostsError language={language} retrying={posts.isFetching} onRetry={() => void posts.refetch()} />
       ) : posts.isPending ? (
         <span
           aria-busy="true"
@@ -121,7 +124,7 @@ export function ProfilePostsPanel({
       ) : /* UNE ABSENCE NE S'AFFIRME QUE QUAND PLUS RIEN N'EST À LIRE (revue
             #7083) — miroir de `ProfileUserPostsList.swift:497-510`. */
       showsEmptyState({ visible: models.length, filter, hasNextPage: posts.hasNextPage }) ? (
-        <ProfilePostsEmpty language={language} filter={filter} />
+        <ProfilePostsEmpty language={language} filter={filter} own={own} onClear={() => setFilter('all')} />
       ) : models.length === 0 ? null : (
         models.map((model, index) => (
           <FeedPostCard

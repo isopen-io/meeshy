@@ -1,5 +1,12 @@
 package me.meeshy.app.conversations
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -9,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -32,6 +40,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -44,9 +53,14 @@ import me.meeshy.sdk.model.conversationoptions.ConversationMoveMenu
 import me.meeshy.sdk.model.conversationoptions.MoveMenuTarget
 import me.meeshy.sdk.model.reading.mode.ReadingModeChoice
 import me.meeshy.sdk.model.reading.mode.ReadingModeMenuEntry
+import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.haptics.MeeshyHaptics
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
+import me.meeshy.ui.motion.bounceOnTap
+import me.meeshy.ui.motion.meeshyContentTransform
+import me.meeshy.ui.motion.pressable
+import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
 
@@ -55,7 +69,13 @@ internal val FAVORITE_REACTION_CHOICES = listOf("⭐️", "❤️", "🔥", "�
 
 internal fun menuEntryTestTag(entry: ConversationMenuEntry): String = "conversation-menu-${entry.name}"
 
-private enum class MenuPanel { ROOT, FAVORITE, MOVE, MORE, READING_MODE }
+internal enum class MenuPanel { ROOT, FAVORITE, MOVE, MORE, READING_MODE }
+
+/** Le sens du glissement d'un panneau à l'autre : -1 quand on remonte (vers la racine, ou d'un sous-menu vers « Plus »), +1 quand on descend. */
+internal fun menuPanelSlideDirection(from: MenuPanel, to: MenuPanel): Int {
+    val back = to == MenuPanel.ROOT || (to == MenuPanel.MORE && from != MenuPanel.ROOT)
+    return if (back) -1 else 1
+}
 
 /** Ce que le menu écrit : les gestes des sous-panneaux, les entrées passant toutes par [onEntry]. */
 internal data class ConversationMenuPanelState(
@@ -68,7 +88,7 @@ internal data class ConversationMenuPanelState(
 
 /**
  * Le menu d'une rangée, DESSINÉ depuis [ConversationMenuModel] : aucune condition de visibilité ici,
- * le composable parcourt les groupes du modèle. Racine -> Favori / Déplacer vers / Plus d'options en
+ * le composable parcourt les groupes du modèle. Racine -> Plus -> Favori / Déplacer vers / Mode de lecture en
  * panneaux, haptique jouée par entrée avant son geste, entrées destructives en rouge.
  */
 @Composable
@@ -96,32 +116,48 @@ internal fun ConversationMenuContent(
             }
         }
     }
-    when (panel) {
-        MenuPanel.ROOT -> RootPanel(model, panelState, accent, select, onOpenMore = { panel = MenuPanel.MORE }, modifier = modifier)
-        MenuPanel.MORE -> Column(modifier) {
-            BackHeader(stringResource(R.string.context_more_options)) { panel = MenuPanel.ROOT }
-            model.more.forEach { EntryRow(it, panelState, select) }
-        }
-        MenuPanel.FAVORITE -> FavoritePanel(
-            currentReaction = panelState.currentReaction,
-            onBack = { panel = MenuPanel.ROOT },
-            onSet = { emoji -> haptics.light(); onSetReaction(emoji) },
-            modifier = modifier,
-        )
-        MenuPanel.READING_MODE -> ReadingModePanel(
-            entries = panelState.readingModes,
-            accent = accent,
-            onBack = { panel = MenuPanel.ROOT },
-            onChoose = { choice -> haptics.light(); onSelectReadingMode(choice) },
-            modifier = modifier,
-        )
-        MenuPanel.MOVE -> MovePanel(
-            panelState = panelState,
-            onBack = { panel = MenuPanel.ROOT },
-            onMove = { target -> haptics.light(); onMove(target) },
-            onCreate = { name -> haptics.light(); onCreateCategory(name) },
-            modifier = modifier,
-        )
+    val reduce = LocalReduceMotion.current
+    AnimatedContent(
+        targetState = panel,
+        modifier = modifier,
+        transitionSpec = {
+            val dir = menuPanelSlideDirection(initialState, targetState)
+            meeshyContentTransform(
+                reduce,
+                (slideInHorizontally(MeeshyMotion.springDefault()) { dir * it / 4 } + fadeIn(MeeshyMotion.springDefault())) togetherWith
+                    fadeOut(MeeshyMotion.springDefault()),
+            ).using(SizeTransform(clip = false))
+        },
+        label = "conversationMenuPanel",
+    ) { p ->
+        when (p) {
+            MenuPanel.ROOT -> RootPanel(model, panelState, accent, select, onOpenMore = { panel = MenuPanel.MORE }, modifier = Modifier)
+            MenuPanel.MORE -> Column {
+                BackHeader(stringResource(R.string.context_more_options)) { panel = MenuPanel.ROOT }
+                model.more.forEach { EntryRow(it, panelState, select) }
+            }
+            MenuPanel.FAVORITE -> FavoritePanel(
+                currentReaction = panelState.currentReaction,
+                accent = accent,
+                onBack = { panel = MenuPanel.MORE },
+                onSet = { emoji -> haptics.light(); onSetReaction(emoji) },
+                modifier = Modifier,
+            )
+            MenuPanel.READING_MODE -> ReadingModePanel(
+                entries = panelState.readingModes,
+                accent = accent,
+                onBack = { panel = MenuPanel.MORE },
+                onChoose = { choice -> haptics.light(); onSelectReadingMode(choice) },
+                modifier = Modifier,
+            )
+            MenuPanel.MOVE -> MovePanel(
+                panelState = panelState,
+                onBack = { panel = MenuPanel.MORE },
+                onMove = { target -> haptics.light(); onMove(target) },
+                onCreate = { name -> haptics.light(); onCreateCategory(name) },
+                modifier = Modifier,
+            )
+    }
     }
 }
 
@@ -159,6 +195,24 @@ private fun RootPanel(
     }
 }
 
+/**
+ * La rangée de tête du menu (Épingler · Silence · Lu), seule visible quand le menu de l'appui long
+ * est compact (#17244). Même haptique et même geste que dans le menu complet.
+ */
+@Composable
+internal fun ConversationQuickActions(
+    model: ConversationMenuModel,
+    accent: Color,
+    onEntry: (ConversationMenuEntry) -> Unit,
+) {
+    if (model.header.isEmpty()) return
+    val haptics = rememberMeeshyHaptics()
+    HeaderTiles(model.header, accent) { entry ->
+        haptics.feel(entry.haptic)
+        onEntry(entry)
+    }
+}
+
 internal const val MORE_TEST_TAG = "conversation-menu-MORE"
 
 @Composable
@@ -179,6 +233,7 @@ private fun HeaderTiles(
                 modifier = Modifier
                     .weight(1f)
                     .heightIn(min = 56.dp)
+                    .pressable()
                     .clip(MaterialTheme.shapes.small)
                     .clickable { select(entry) }
                     .testTag(menuEntryTestTag(entry))
@@ -240,6 +295,7 @@ internal const val BACK_TEST_TAG = "conversation-menu-back"
 @Composable
 private fun FavoritePanel(
     currentReaction: String?,
+    accent: Color,
     onBack: () -> Unit,
     onSet: (String?) -> Unit,
     modifier: Modifier,
@@ -250,20 +306,32 @@ private fun FavoritePanel(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.xs),
-            horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xs),
         ) {
             FAVORITE_REACTION_CHOICES.forEach { emoji ->
                 val setLabel = stringResource(R.string.conversations_favorite_set_content_description, emoji)
+                val isCurrent = emoji == currentReaction
                 Box(
                     modifier = Modifier
-                        .size(32.dp)
-                        .clip(CircleShape)
+                        .width(FAVORITE_TARGET_WIDTH)
+                        .heightIn(min = FAVORITE_TARGET_HEIGHT)
+                        .bounceOnTap()
                         .clickable { onSet(emoji) }
                         .testTag("conversation-menu-favorite-$emoji")
-                        .semantics { contentDescription = setLabel },
+                        .semantics {
+                            contentDescription = setLabel
+                            if (isCurrent) selected = true
+                        },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(text = emoji, fontSize = 18.sp)
+                    Box(
+                        modifier = Modifier
+                            .size(FAVORITE_DISC)
+                            .clip(CircleShape)
+                            .background(if (isCurrent) accent.copy(alpha = FAVORITE_CURRENT_ALPHA) else Color.Transparent),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(text = emoji, fontSize = 18.sp)
+                    }
                 }
             }
         }
@@ -277,6 +345,11 @@ private fun FavoritePanel(
         }
     }
 }
+
+private val FAVORITE_DISC = 32.dp
+private val FAVORITE_TARGET_WIDTH = 36.dp
+private val FAVORITE_TARGET_HEIGHT = 44.dp
+private const val FAVORITE_CURRENT_ALPHA = 0.2f
 
 @Composable
 private fun MovePanel(
@@ -347,8 +420,6 @@ internal fun ConversationMenuEntry.labelRes(): Int = when (this) {
     ConversationMenuEntry.UNMUTE -> R.string.conversations_action_unmute
     ConversationMenuEntry.MARK_READ -> R.string.conversations_action_mark_read
     ConversationMenuEntry.MARK_UNREAD -> R.string.conversations_action_mark_unread
-    ConversationMenuEntry.SEARCH -> R.string.context_search
-    ConversationMenuEntry.CALL -> R.string.context_call
     ConversationMenuEntry.READING_MODE -> R.string.lentille_mode_menu_title
     ConversationMenuEntry.DETAILS -> R.string.context_details
     ConversationMenuEntry.VIEW_PROFILE -> R.string.row_menu_view_profile
@@ -382,8 +453,6 @@ private fun ConversationMenuEntry.icon(): ImageVector = when (this) {
     ConversationMenuEntry.UNMUTE -> MeeshyIcons.BellFilled
     ConversationMenuEntry.MARK_READ -> MeeshyIcons.MarkChatRead
     ConversationMenuEntry.MARK_UNREAD -> MeeshyIcons.MarkChatUnread
-    ConversationMenuEntry.SEARCH -> MeeshyIcons.Search
-    ConversationMenuEntry.CALL -> MeeshyIcons.Call
     ConversationMenuEntry.READING_MODE -> MeeshyIcons.EyeFilled
     ConversationMenuEntry.DETAILS -> MeeshyIcons.InfoFilled
     ConversationMenuEntry.VIEW_PROFILE -> MeeshyIcons.PersonFilled

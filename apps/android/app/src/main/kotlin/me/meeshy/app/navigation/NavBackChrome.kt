@@ -5,7 +5,10 @@ import me.meeshy.app.navigation.graph.CommunityRoutes
 import me.meeshy.app.navigation.graph.FriendRequestListDestinations
 import me.meeshy.app.navigation.graph.FriendRequestsDestinations
 import me.meeshy.app.navigation.graph.GameRoutes
+import me.meeshy.app.navigation.graph.KernelDestinations
 import me.meeshy.app.navigation.graph.LinksRoutes
+import me.meeshy.app.navigation.graph.MyNetworkDestinations
+import me.meeshy.app.navigation.graph.PersonMapDestinations
 import me.meeshy.app.navigation.graph.StoryRoutes
 import me.meeshy.app.navigation.graph.VoiceProfileWizardDestinations
 
@@ -74,8 +77,10 @@ internal object NavBackChrome {
     private fun feed(file: String) = "$FEATURE/feed/src/main/kotlin/me/meeshy/app/feed/$file"
     private fun profile(file: String) = "$FEATURE/profile/src/main/kotlin/me/meeshy/app/profile/$file"
     private fun game(file: String) = "$FEATURE/game/src/main/kotlin/me/meeshy/app/game/$file"
+    private fun kernel(file: String) = "$FEATURE/kernel/src/main/kotlin/me/meeshy/app/kernel/$file"
 
     private val contacts = "$FEATURE/contacts/src/main/kotlin/me/meeshy/app/contacts/ContactsScreen.kt"
+    private val people = "$FEATURE/contacts/src/main/kotlin/me/meeshy/app/contacts/PeopleScreens.kt"
     private val linksChrome = conversations("links/LinksChrome.kt")
     private val gameScaffold = game("GamePageScaffold.kt")
 
@@ -128,6 +133,8 @@ internal object NavBackChrome {
         sheet("Routes.MEDIA_DOWNLOAD", Routes.MEDIA_DOWNLOAD, IosPresentation.SHEET, settings("MediaDownloadScreen.kt")),
         sheet("Routes.MEDIA_CACHE", Routes.MEDIA_CACHE, IosPresentation.SHEET, settings("DataStorageScreen.kt")),
         sheet("Routes.PACK_SHOP", "${Routes.PACK_SHOP}?domain={domain}&pack={pack}", IosPresentation.SHEET, settings("PackShopScreen.kt")),
+        sheet("Routes.PUBLISHER", Routes.PUBLISHER, IosPresentation.SHEET, settings("PublisherScreen.kt")),
+        sheet("Routes.PUBLISHER_SHOP", Routes.PUBLISHER_SHOP, IosPresentation.SHEET, settings("PublisherShopScreen.kt")),
         sheet("Routes.DATA_EXPORT", Routes.DATA_EXPORT, IosPresentation.SHEET, settings("DataExportScreen.kt")),
         sheet("Routes.DIAGNOSTICS", Routes.DIAGNOSTICS, IosPresentation.SHEET, settings("CrashReportScreen.kt")),
         sheet("Routes.ABOUT", Routes.ABOUT, IosPresentation.SHEET, settings("AboutScreen.kt")),
@@ -139,11 +146,15 @@ internal object NavBackChrome {
         sheet("Routes.ENCRYPTED_DEVICES", Routes.ENCRYPTED_DEVICES, IosPresentation.SHEET, settings("EncryptedDevicesScreen.kt")),
         arrow("BirthDateDestinations.ROUTE", BirthDateDestinations.ROUTE, settings("BirthDateDeclarationScreen.kt"), IosPresentation.NONE),
         sheet("VoiceProfileWizardDestinations.ROUTE", VoiceProfileWizardDestinations.ROUTE, IosPresentation.SHEET, settings("VoiceProfileWizardScreen.kt")),
+        sheet("KernelDestinations.ROUTE", KernelDestinations.ROUTE, IosPresentation.SHEET, kernel("KernelScreen.kt")),
+        sheet("KEEP_ROUTE", KernelDestinations.KEEP_ROUTE, IosPresentation.SHEET, kernel("KernelKeepSheet.kt")),
         // Contacts, notifications, profils.
-        arrow("Routes.CONTACTS", Routes.CONTACTS, contacts),
-        arrow("Routes.CONTACTS_DISCOVER", Routes.CONTACTS_DISCOVER, contacts),
-        sheet("Routes.BLOCKED_USERS", Routes.BLOCKED_USERS, IosPresentation.SHEET, contacts),
-        arrow("FriendRequestsDestinations.ROUTE", FriendRequestsDestinations.ROUTE, contacts),
+        // Mon réseau (#21588) : mes amis, la vue Amis, mes cercles et les personnes bloquées ont chacun leur écran.
+        arrow("Routes.CONTACTS", Routes.CONTACTS, people),
+        arrow("Routes.CONTACTS_DISCOVER", Routes.CONTACTS_DISCOVER, people),
+        sheet("Routes.BLOCKED_USERS", Routes.BLOCKED_USERS, IosPresentation.SHEET, people),
+        arrow("FriendRequestsDestinations.ROUTE", FriendRequestsDestinations.ROUTE, people),
+        arrow("MyNetworkDestinations.ROUTE", MyNetworkDestinations.ROUTE, people),
         arrow("FriendRequestListDestinations.ROUTE", FriendRequestListDestinations.ROUTE, "$FEATURE/contacts/src/main/kotlin/me/meeshy/app/contacts/FriendRequestListScreen.kt"),
         arrow("Routes.NOTIFICATIONS", Routes.NOTIFICATIONS, "$FEATURE/notifications/src/main/kotlin/me/meeshy/app/notifications/NotificationsScreen.kt"),
         arrow("ProfileRoutes.OWN", ProfileRoutes.OWN, profile("OwnProfileScreen.kt")),
@@ -153,8 +164,8 @@ internal object NavBackChrome {
         modal("Routes.PROFILE_USER", Routes.PROFILE_USER, IosPresentation.SHEET, profile("UserProfileSheet.kt")),
         sheet("Routes.USER_POSTS", Routes.USER_POSTS, IosPresentation.SHEET, feed("UserPostsScreen.kt")),
         sheet("Routes.REPORT_USER", Routes.REPORT_USER, IosPresentation.SHEET, profile("ReportUserScreen.kt")),
-        // Appels : l'historique s'empile, l'appel en cours est plein écran.
-        arrow("Routes.CALLS", Routes.CALLS, "$FEATURE/calls/src/main/kotlin/me/meeshy/app/calls/CallHistoryScreen.kt"),
+        // Appels : le hub téléphone (Appels et Clavier, #21588) s'empile, l'appel en cours est plein écran.
+        arrow("Routes.CALLS", Routes.CALLS, contacts),
         modal("Routes.CALL", Routes.CALL, IosPresentation.COVER, "$FEATURE/calls/src/main/kotlin/me/meeshy/app/calls/CallScreen.kt"),
         // Communautés : iOS les POUSSE toutes (`router.push(.communitySettings / .communityInvite)`), réglages et invitation compris.
         arrow("CommunityRoutes.LIST", CommunityRoutes.LIST, community("CommunityListScreen.kt")),
@@ -177,11 +188,28 @@ internal object NavBackChrome {
         arrow("LinksRoutes.COMMUNITY", LinksRoutes.COMMUNITY, linksChrome),
         arrow("LinksRoutes.COMMUNITY_DETAIL", LinksRoutes.COMMUNITY_DETAIL, linksChrome),
         arrow("LinksRoutes.AFFILIATE", LinksRoutes.AFFILIATE, linksChrome),
+        // La carte d'une personne (#20540) : plein écran iOS, fermé par sa croix.
+        modal(
+            "PersonMapDestinations.ROUTE",
+            PersonMapDestinations.ROUTE,
+            IosPresentation.COVER,
+            "$FEATURE/contacts/src/main/kotlin/me/meeshy/app/contacts/circles/LocationMapScreen.kt",
+        ),
     )
 
     private val byRoute: Map<String, BackChrome> = entries.associate { it.route to it.chrome }
 
     fun of(route: String?): BackChrome? = route?.let(byRoute::get)
+
+    private val iosByRoute: Map<String, IosPresentation> = entries.associate { it.route to it.ios }
+
+    /**
+     * L'écran est-il POUSSÉ, comme sur iOS ? Vrai pour un écran fléché et pour un écran poussé derrière une croix
+     * ([IosPresentation.PUSH_CLOSE], `MoodSpotlightView`) : tous deux prennent la poussée de la pile, alors que le
+     * glissé du bord ([edgeSwipeBackEnabled]) reste réservé à la flèche.
+     */
+    fun isPushed(route: String?): Boolean =
+        of(route) == BackChrome.ARROW || route?.let(iosByRoute::get) == IosPresentation.PUSH_CLOSE
 
     /** Le glissé depuis le bord n'est armé que sur un écran empilé qui porte la flèche — jamais sur une racine ni une feuille. */
     fun edgeSwipeBackEnabled(route: String?): Boolean = of(route) == BackChrome.ARROW

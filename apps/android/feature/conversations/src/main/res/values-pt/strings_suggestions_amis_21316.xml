@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="conversations_header_friends_map">Mapa de amigos</string>
+    <string name="conversations_header_friends">Amigos</string>
+    <string name="conversations_header_friends_pending">Amigos, pedidos pendentes: %1$d</string>
+    <string name="conversations_suggestions_title">Sugestões de amizade</string>
+    <string name="conversations_suggestions_see_all">Ver tudo</string>
+    <string name="conversations_suggestions_dismiss_a11y">Dispensar %1$s</string>
+    <string name="conversations_suggestions_open_profile">Ver perfil</string>
+</resources>

@@ -6,7 +6,7 @@ import Combine
 
 // MARK: - Layered Overlay Controls (inline)
 //
-// Legacy `VideoPlayerOverlayControls` style : scrim top + scrim bottom,
+// Overlay style inherited from the former SDK players : scrim top + scrim bottom,
 // top bar (expand + speed), big center play/pause + skip ±10s, bottom
 // custom seek bar + time current/total. All controls drawn ON the video,
 // transparent — never a separate capsule under it.
@@ -63,7 +63,7 @@ internal struct _InlineOverlayControls: View {
             .padding(.top, MeeshySpacing.xsPlus)
             .padding(.bottom, MeeshySpacing.sm)
         }
-        .buttonStyle(BouncyControlButtonStyle())
+        .buttonStyle(MeeshyGlassPressStyle())
         .allowsHitTesting(true)
         // Signale le scrub en cours à l'hôte (voir MediaScrubbingPreferenceKey) :
         // le conteneur de swipe de la bulle désengage reply/forward tant que le
@@ -92,8 +92,8 @@ internal struct _InlineOverlayControls: View {
 
     // MARK: - Top Bar (agrandir à gauche · PiP + AirPlay + vitesse + son à droite)
     //
-    // **Agrandir au bord GAUCHE, le son au bord DROIT** (#9575, directive
-    // porteur 2026-10-07). Le groupe centré du 2026-08-10 posait les deux
+    // **Agrandir au bord GAUCHE, le son au bord DROIT** (#9575).
+    // Le groupe centré du 2026-08-10 posait les deux
     // contrôles les plus touchés au milieu de l'image ; chacun a maintenant son
     // coin, et les autres (PiP, AirPlay, vitesse) restent groupés à droite,
     // AVANT le son. La répartition est la fonction pure `topBarLayout` ; ce
@@ -159,7 +159,6 @@ internal struct _InlineOverlayControls: View {
         case .expand:
             Button {
                 onExpand?()
-                HapticFeedback.light()
             } label: {
                 topBarGlyph("arrow.up.left.and.arrow.down.right")
             }
@@ -171,7 +170,6 @@ internal struct _InlineOverlayControls: View {
                 } else {
                     manager.startPip()
                 }
-                HapticFeedback.light()
             } label: {
                 topBarGlyph(manager.isPipActive ? "pip.exit" : "pip.enter")
             }
@@ -185,21 +183,19 @@ internal struct _InlineOverlayControls: View {
         case .speed:
             Button {
                 manager.cycleSpeed()
-                HapticFeedback.light()
             } label: {
                 Text(manager.playbackSpeed.label)
-                    .font(.system(size: MeeshyFont.footnoteSize, weight: .bold, design: .monospaced))
-                    .foregroundColor(.white)
+                    .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .bold, design: .monospaced))
+                    .foregroundStyle(.white)
                     .padding(.horizontal, MeeshySpacing.sm)
                     .padding(.vertical, MeeshySpacing.xs)
-                    .adaptiveGlass(in: Capsule())
+                    .meeshyGlass(in: Capsule(), isInteractive: true)
             }
         case .mute:
             // Réutilise EXACTEMENT le même toggle/icônes/clés que
             // `VideoTransportControls` — un seul jeu d'icônes, aucune clé neuve.
             Button {
                 manager.isMuted.toggle()
-                HapticFeedback.light()
             } label: {
                 topBarGlyph(manager.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
             }
@@ -212,9 +208,9 @@ internal struct _InlineOverlayControls: View {
     private func topBarGlyph(_ systemName: String) -> some View {
         Image(systemName: systemName)
             .font(.system(size: MeeshyIconSize.xs, weight: .semibold))
-            .foregroundColor(.white)
+            .foregroundStyle(.white)
             .frame(width: 28, height: 28)
-            .adaptiveGlass(in: Circle(), interactive: true)
+            .meeshyGlass(in: Circle(), isInteractive: true)
     }
 
     // MARK: - Center Controls (skip + play/pause)
@@ -245,26 +241,26 @@ internal struct _InlineOverlayControls: View {
     private func skipButton(systemName: String, seconds: Double) -> some View {
         Button {
             manager.skip(seconds: seconds)
-            HapticFeedback.light()
         } label: {
             Image(systemName: systemName)
                 .font(.system(size: MeeshyIconSize.lg, weight: .semibold))
-                .foregroundColor(.white)
+                .foregroundStyle(.white)
                 .frame(width: 36, height: 36)
-                .adaptiveGlass(in: Circle(), interactive: true)
+                .meeshyGlass(in: Circle(), isInteractive: true)
                 .meeshyTapTarget()
         }
+        .accessibilityLabel(seconds < 0 ? String(localized: "media.video.seek.backward", bundle: .module) : String(localized: "media.video.seek.forward", bundle: .module))
     }
 
     private var playPauseButton: some View {
         Button {
             manager.togglePlayPause()
-            HapticFeedback.light()
         } label: {
             playPauseIcon
                 .frame(width: 54, height: 54)
                 .adaptiveGlassProminent(in: Circle(), tint: accent.opacity(0.85))
         }
+        .buttonStyle(PressableButtonStyle())
         .accessibilityLabel(manager.isPlaying
             ? String(localized: "media.video.pause", defaultValue: "Pause", bundle: .module)
             : String(localized: "media.video.play", defaultValue: "Lire la vidéo", bundle: .module))
@@ -276,7 +272,7 @@ internal struct _InlineOverlayControls: View {
     private var playPauseIcon: some View {
         Image(systemName: manager.isPlaying ? "pause.fill" : "play.fill")
             .font(.system(size: MeeshyIconSize.xxl, weight: .bold))
-            .foregroundColor(.white)
+            .foregroundStyle(.white)
             .offset(x: manager.isPlaying ? 0 : 2)
             .adaptiveSymbolReplace(id: manager.isPlaying)
     }
@@ -291,12 +287,12 @@ internal struct _InlineOverlayControls: View {
             if controls.contains(.duration) {
                 HStack {
                     Text(MediaFormat.duration(isSeeking ? seekValue * manager.duration : manager.currentTime))
-                        .font(.system(size: MeeshyFont.microSize, weight: .semibold, design: .monospaced))
-                        .foregroundColor(.white.opacity(0.8))
+                        .meeshyScaledFont(MeeshyFont.microSize, weight: .semibold, design: .monospaced)
+                        .foregroundStyle(.white.opacity(0.8))
                     Spacer()
                     Text(MediaFormat.duration(manager.duration))
-                        .font(.system(size: MeeshyFont.microSize, weight: .semibold, design: .monospaced))
-                        .foregroundColor(.white.opacity(0.8))
+                        .meeshyScaledFont(MeeshyFont.microSize, weight: .semibold, design: .monospaced)
+                        .foregroundStyle(.white.opacity(0.8))
                 }
                 .padding(.horizontal, MeeshySpacing.xxs)
             }
@@ -338,7 +334,7 @@ internal struct _InlineOverlayControls: View {
                         // `SharedAVPlayerManager`). Même correction que la barre
                         // du couloir — jusqu'ici seule la pastille bougeait,
                         // au-dessus d'une image figée. Directive « gestes
-                        // progressifs et annulables » (2026-08-30).
+                        // progressifs et annulables ».
                         let fraction = max(0, min(1, value.location.x / geo.size.width))
                         seekValue = fraction
                         manager.seek(to: fraction * manager.duration, precise: false)
@@ -380,8 +376,8 @@ internal struct _FullscreenOverlayControls: View {
     var isInAlbum = false
 
     /// **De haut en bas : barre haute, scène, progression sur toute la largeur
-    /// de l'écran, ligne d'informations** (#9577, directive porteur
-    /// 2026-10-07). Le son, AirPlay et (...) ont quitté la ligne de la barre
+    /// de l'écran, ligne d'informations** (#9577).
+    /// Le son, AirPlay et (...) ont quitté la ligne de la barre
     /// pour une colonne à droite ; le bouton central n'est plus ici — il vit
     /// dans le renderer, sous sa propre règle d'effacement.
     var body: some View {
@@ -396,7 +392,8 @@ internal struct _FullscreenOverlayControls: View {
                                        accentColor: accentColor,
                                        controls: controls,
                                        placement: .rail,
-                                       railTone: .onMedia)
+                                       railTone: .onMedia,
+                                       menuTitle: fileName)
                     .frame(maxWidth: .infinity, alignment: .trailing)
                     .padding(.trailing, FullscreenTopBarLayout.horizontalPadding)
                     .padding(.bottom, MeeshySpacing.sm)
@@ -409,7 +406,6 @@ internal struct _FullscreenOverlayControls: View {
                     .padding(.bottom, MeeshySpacing.lg)
             }
         }
-        .buttonStyle(BouncyControlButtonStyle())
     }
 
     /// La bande ne porte que la progression : ce que le jeu demande d'autre
@@ -438,7 +434,7 @@ internal struct _FullscreenOverlayControls: View {
                 Spacer(minLength: 0)
             }
             .font(.system(size: MeeshyFont.footnoteSize, weight: .medium, design: .monospaced))
-            .foregroundColor(MeeshyColors.mediaChromeTertiary)
+            .foregroundStyle(MeeshyColors.mediaChromeTertiary)
             .lineLimit(1)
             .padding(.horizontal, MeeshySpacing.lg)
             .accessibilityElement(children: .combine)
@@ -449,13 +445,6 @@ internal struct _FullscreenOverlayControls: View {
         HStack(spacing: FullscreenChromeMetrics.barSpacing) {
             if controls.contains(.close) {
                 FullscreenCloseButton { onClose?() }
-            }
-            if let fileName, !fileName.isEmpty {
-                Text(fileName)
-                    .font(.system(size: MeeshyFont.labelSize, weight: .semibold))
-                    .foregroundColor(MeeshyColors.mediaChromeSecondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
             }
             Spacer()
             if controls.contains(.share), onShare != nil, exitGate.mayLeave() {
@@ -500,16 +489,5 @@ internal struct _FullscreenOverlayControls: View {
         case .saved: return FullscreenChromeSymbol.saved
         case .failed: return FullscreenChromeSymbol.close
         }
-    }
-}
-
-// MARK: - Bouncy press feedback (legacy parity)
-
-private struct BouncyControlButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(configuration.isPressed ? 0.86 : 1.0)
-            .opacity(configuration.isPressed ? 0.85 : 1.0)
-            .animation(.spring(response: 0.28, dampingFraction: 0.55), value: configuration.isPressed)
     }
 }

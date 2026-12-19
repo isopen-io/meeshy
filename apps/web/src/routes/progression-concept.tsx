@@ -9,6 +9,7 @@ import { GameHiddenCard } from '@/components/game-hidden-card';
 import { GameLeagueSummary } from '@/components/game-league-summary';
 import { GameMintPreview } from '@/components/game-mint-preview';
 import { GameMissions, type MissionPhotoRef } from '@/components/game-missions';
+import { RulesDoor } from '@/components/game-rules-door';
 import { GamePhotoFlow } from '@/components/game-photo-flow';
 import { GAME_BRAND, GAME_CARD, GAME_INK, GAME_INK_2, GAME_WARM } from '@/components/game-surface';
 import { GameTouch } from '@/components/game-touch';
@@ -17,6 +18,7 @@ import { shownLevelOf, sparksReading } from '@/lib/game/ladder';
 import type { EngagementWithGame } from '@/lib/api/engagement';
 import { appPhotoEnv } from '@/lib/game-photo/app-env';
 import { missionMoment, type PhotoMoment } from '@/lib/game-photo/moments';
+import { usePersonalOutsideWindowAt } from '@/lib/game/personal-outside-window-store';
 import { useGamePrefs } from '@/lib/game/preferences';
 import { useAtmosphereGate } from '@/lib/game/use-atmosphere-gate';
 import { suspendForGameCatalog } from '@/lib/i18n-game-catalog';
@@ -26,6 +28,7 @@ import { FICHE_SECTION_PARAM, ficheSection } from '@/lib/game/progression-nav';
 import { useOptionalRoute, useParams } from '@/lib/router';
 import { gameText } from '@/lib/view/game-copy';
 import { detailOfRef } from '@/lib/view/game-detail';
+import { flameGoalSignSeen } from '@/lib/view/flame-goal-copy';
 import { conceptView, ficheView, isProgressionConcept, shownConcepts, shownProgress, type ConceptView } from '@/lib/view/progression-concepts';
 import { useMinute } from '@/lib/view/use-minute';
 import { useGameActions, type GameActions } from '@/routes/progression-game-actions';
@@ -42,20 +45,24 @@ import { ProgressionPage } from '@/routes/progression-page';
  *                         règle 3) ; OU la tête des Étincelles (ta lumière) et
  *                         de l'Héritage (le contenant, puis le cadre de la
  *                         frappe) — #11178, épopée § 5 ;
- *   2. « C'est quoi ? » — ce que c'est, puis à quoi ça sert et comment ça marche :
- *                         la MÊME phrase que sur la carte de la première page,
- *                         jamais une seconde ;
- *   3. « Où j'en suis » — ce que la tête ne dit pas déjà, et rien d'autre : un
+ *   2. « Où j'en suis » — ce que la tête ne dit pas déjà, et rien d'autre : un
  *                         fait ne paraît qu'une fois par écran (`ficheView`,
  *                         #11178) ; la section disparaît quand elle n'a rien à
  *                         ajouter ;
- *   4. « Comment en gagner » — deux gestes simples ;
- *      « Comment m'en servir » — l'usage du concept, en clair (#10540) ;
- *   5. les gestes — ouvrir le coffre, changer une mission, protéger la Flamme :
+ *   3. les gestes — ouvrir le coffre, changer une mission, protéger la Flamme :
  *                         ils vivent ICI, plus sur la première page (la frappe
  *                         est dans la pièce des Meeshes, son seul site) ;
+ *   4. « C'est quoi ? » — ce que c'est, puis à quoi ça sert et comment ça marche :
+ *                         la MÊME phrase que sur la carte de la première page,
+ *                         jamais une seconde ; son lien « Comment ça marche »
+ *                         ouvre le carnet des règles à l'entrée du concept ;
+ *   5. « Comment en gagner » — deux gestes simples ;
+ *      « Comment m'en servir » — l'usage du concept, en clair (#10540) ;
  *   6. « Aller plus loin » — la sous-page du concept, et elle seule (carte de
  *                         navigation, `lib/game/progression-nav.ts`).
+ *
+ * L'INSTANT D'ABORD (#18422, #18423) : ce qui est vrai maintenant (1 à 3) passe
+ * avant ce qui s'explique (4 et 5), et l'explication mène à sa section du carnet.
  *
  * Les pièces du jeu et les héros d'avant ne sont pas réécrits : ils sont RANGÉS
  * dans la fiche de leur concept. Les gestes gardent leur retour instantané, leur
@@ -67,6 +74,8 @@ export type FicheHost = {
   readonly online: boolean;
   /** La fin de mission se photographie (#10816) : absent, la fiche ne le propose pas. */
   readonly onPhotoMission?: (mission: MissionPhotoRef) => void;
+  /** Le dernier geste arrivé hors de la plage de « Pour toi » (#21268), ou `null`. */
+  readonly personalOutsideAt?: number | null;
 };
 
 function FicheSection({ id, title, children }: { readonly id: string; readonly title: string; readonly children: ReactNode }) {
@@ -156,6 +165,7 @@ function pieceOf(concept: ProgressionConcept, view: EngagementWithGame, host: Fi
             error={actions.errors.mint}
             celebration={actions.celebration}
             strikeKey={actions.strikeKey}
+            glory={game.glory}
             onMint={actions.mint}
             />
           </>
@@ -196,6 +206,7 @@ function gesturesOf(concept: ProgressionConcept, view: EngagementWithGame, host:
           onClaim={actions.claimChest}
           errors={{ reroll: actions.errors.reroll, chest: actions.errors.chest }}
           onPhotoMission={host.onPhotoMission}
+          personalOutsideAt={host.personalOutsideAt}
         />
       );
     case 'flame':
@@ -206,9 +217,16 @@ function gesturesOf(concept: ProgressionConcept, view: EngagementWithGame, host:
           online={online}
           buyingFreeze={actions.pending.freeze}
           relighting={actions.pending.relight}
+          pausing={actions.pending.pause}
+          today={game.missions.dayKey}
           onBuyFreeze={actions.buyFreeze}
           onRelight={actions.relight}
-          errors={{ freeze: actions.errors.freeze, relight: actions.errors.relight }}
+          onPause={actions.pause}
+          choosingGoal={actions.pending.goal}
+          goalSignSeen={flameGoalSignSeen(game.flame.goal, game.guideSeen)}
+          onChooseGoal={actions.chooseGoal}
+          onCloseGoalSign={actions.closeGoalSign}
+          errors={{ freeze: actions.errors.freeze, relight: actions.errors.relight, pause: actions.errors.pause, goal: actions.errors.goal }}
         />
       );
     case 'succes':
@@ -280,11 +298,6 @@ export function ConceptFiche({
           {piece}
         </div>
       )}
-      <FicheSection id="what" title={gameText('game.fiche.what')}>
-        <Explained label={gameText('game.concept.what_label')} text={shown.what} />
-        <Explained label={gameText('game.concept.why_label')} text={shown.why} />
-        <Explained label={gameText('game.concept.how_label')} text={shown.how} />
-      </FicheSection>
       {where.state === null && where.facts.length === 0 ? null : (
         <FicheSection id="where" title={gameText('game.fiche.where')}>
           {where.state === null ? null : (
@@ -295,6 +308,17 @@ export function ConceptFiche({
           <ConceptFacts facts={where.facts} open={(fact) => detailOfRef(fact.ref, concept, fact.label, fact.value, view)} />
         </FicheSection>
       )}
+      {gestures === null ? null : (
+        <div data-fiche-section="gestures" className="flex scroll-mt-20 flex-col gap-4">
+          {gestures}
+        </div>
+      )}
+      <FicheSection id="what" title={gameText('game.fiche.what')}>
+        <Explained label={gameText('game.concept.what_label')} text={shown.what} />
+        <Explained label={gameText('game.concept.why_label')} text={shown.why} />
+        <Explained label={gameText('game.concept.how_label')} text={shown.how} />
+        <RulesDoor target={{ kind: 'concept', key: concept }} />
+      </FicheSection>
       <FicheSection id="earn" title={gameText('game.fiche.earn')}>
         <ul className="flex list-disc flex-col gap-1 ps-5 text-body" style={{ color: GAME_INK }}>
           {shown.tips.map((tip) => (
@@ -315,11 +339,6 @@ export function ConceptFiche({
           />
         ) : null}
       </FicheSection>
-      {gestures === null ? null : (
-        <div data-fiche-section="gestures" className="flex scroll-mt-20 flex-col gap-4">
-          {gestures}
-        </div>
-      )}
       {shown.more.length === 0 ? null : (
         <nav data-fiche-section="more" aria-labelledby="fiche-more" className="flex flex-col gap-2">
           <h2 id="fiche-more" className="px-1 text-check font-semibold uppercase tracking-wide" style={{ color: GAME_INK_2 }}>
@@ -340,9 +359,10 @@ function FicheScreenBody({ concept, progress }: { readonly concept: ProgressionC
   /* Le moment est construit UNE fois au toucher : le déroulé de la photo en dépend, il ne se relance pas à chaque rendu. */
   const [taking, setTaking] = useState<PhotoMoment | null>(null);
   const atmosphere = useAtmosphereGate(progress.game);
+  const personalOutsideAt = usePersonalOutsideWindowAt();
   return (
     <>
-      <ConceptFiche concept={concept} progress={progress} host={{ actions, online, onPhotoMission: (mission) => setTaking(missionMoment(mission)) }} />
+      <ConceptFiche concept={concept} progress={progress} host={{ actions, online, personalOutsideAt, onPhotoMission: (mission) => setTaking(missionMoment(mission)) }} />
       {taking === null ? null : <GamePhotoFlow moment={taking} env={appPhotoEnv()} flameDays={progress.game?.flame.days ?? null} atmosphere={atmosphere} onClose={() => setTaking(null)} />}
     </>
   );

@@ -43,7 +43,13 @@ jest.mock('../../../../services/SessionService', () => ({
   generateSessionToken: jest.fn(() => 'session-token-neuf'),
 }));
 
+jest.mock('../../../../services/CacheStore', () => ({
+  getCacheStore: () => ({ setnx: async () => true, del: async () => undefined }),
+}));
+
 import { registerMagicLinkRoutes } from '../../../../routes/auth/magic-link';
+
+const mockSendLoginAlertEmail = jest.fn(async (_data: { to: string }) => ({ success: true }));
 
 const UTILISATEUR = {
   id: '507f1f77bcf86cd799439011',
@@ -54,6 +60,7 @@ const UTILISATEUR = {
   displayName: 'Marie',
   role: 'USER',
   isActive: true,
+  createdAt: new Date(),
 };
 
 type Preuve = Record<string, unknown>;
@@ -79,7 +86,8 @@ const construire = async (options: { verifyEmail?: (p: Preuve) => Promise<unknow
   };
   const app = Fastify({ logger: false });
   app.decorate('authenticate', async () => {});
-  app.decorate('prisma', { user: { update: userUpdate } });
+  app.decorate('prisma', { user: { update: userUpdate, findUnique: jest.fn(async () => ({ email: UTILISATEUR.email, username: UTILISATEUR.username })) } });
+  app.decorate('emailService', { sendLoginAlertEmail: mockSendLoginAlertEmail } as never);
   registerMagicLinkRoutes({
     fastify: app,
     authService,
@@ -128,6 +136,48 @@ describe('la preuve ouvre la session', () => {
     const res = await verifier(app, { email: 'marie@example.com', code: '123456' });
 
     expect(res.json().data).toMatchObject({ verified: true, alreadyVerified: true, token: 'jwt-neuf' });
+    await app.close();
+  });
+});
+
+describe('#21220 — l’e-mail « Nouvelle connexion »', () => {
+  const laisserPartir = () => new Promise((resolve) => setImmediate(resolve));
+
+  it('une adresse DÉJÀ prouvée qui ouvre une session prévient le titulaire', async () => {
+    const { app } = await construire({ verifyEmail: async () => succes({ alreadyVerified: true }) });
+    await verifier(app, { email: 'marie@example.com', code: '123456' });
+    await laisserPartir();
+
+    expect(mockSendLoginAlertEmail).toHaveBeenCalledTimes(1);
+    expect(mockSendLoginAlertEmail.mock.calls[0]![0].to).toBe('marie@example.com');
+    await app.close();
+  });
+
+  it('la PREMIÈRE preuve d’adresse achève l’inscription : aucun e-mail de connexion', async () => {
+    const { app } = await construire();
+    const res = await verifier(app, { email: 'marie@example.com', code: '123456' });
+    await laisserPartir();
+
+    expect(res.statusCode).toBe(200);
+    expect(mockSendLoginAlertEmail).not.toHaveBeenCalled();
+    await app.close();
+  });
+
+  it('la première preuve d’un compte ANCIEN est une connexion : le titulaire est prévenu', async () => {
+    const { app } = await construire({ user: { ...UTILISATEUR, createdAt: new Date('2025-01-01T00:00:00Z') } });
+    await verifier(app, { email: 'marie@example.com', code: '123456' });
+    await laisserPartir();
+
+    expect(mockSendLoginAlertEmail).toHaveBeenCalledTimes(1);
+    await app.close();
+  });
+
+  it('un compte à second facteur ne reçoit rien tant que la session n’existe pas', async () => {
+    const { app } = await construire({ verifyEmail: async () => succes({ alreadyVerified: true, secondFactor: 'required' }) });
+    await verifier(app, { email: 'marie@example.com', code: '123456' });
+    await laisserPartir();
+
+    expect(mockSendLoginAlertEmail).not.toHaveBeenCalled();
     await app.close();
   });
 });

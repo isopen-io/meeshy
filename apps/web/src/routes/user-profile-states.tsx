@@ -1,12 +1,19 @@
 
+import { MeeshyButton } from '@/components/kit/meeshy-button';
+import { entityBannerAvatarOverlap, entityBannerBox } from '@/lib/view/entity-banner';
 import { Glyph, GlyphSvg } from '@/components/glyph';
 import {   SECTION_CARD_STYLE } from '@/components/grouped-section';
 import { FEED_GLYPHS } from '@/components/glyphs-feed';
 import { PROFILE_GLYPHS } from '@/components/glyphs-profile';
+import { MeeshyStateBlock, type MeeshyStateBlockKind } from '@/components/kit/meeshy-state-block';
 import { translate, type InterfaceCatalogKey } from '@/lib/i18n-catalog';
+import { navigate } from '@/lib/router';
+import { shortRelativeTime } from '@/lib/relative-time';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import { failureMayRetry, type ProfileFailure } from '@/lib/profile/failure';
 import type { ProfilePostsFilter, ProfilePostsFilterTap } from '@/lib/profile/posts-filter';
+import { Link } from '@/routes/route-table';
+
 import { BRAND, BRAND_FILL, BRAND_INK, FOCUS, INK, INK_2 } from './user-profile-style';
 
 /**
@@ -18,48 +25,13 @@ import { BRAND, BRAND_FILL, BRAND_INK, FOCUS, INK, INK_2 } from './user-profile-
  * Ce qui se peint QUAND IL N'Y A RIEN À PEINDRE vit ensemble.
  */
 
-export function ProfileNotice({
-  glyph,
-  tone,
-  title,
-  detail,
-  alert,
-  action,
-}: {
-  readonly glyph: 'lock' | 'warningCircle';
-  readonly tone: string;
-  readonly title: string;
-  readonly detail: string;
-  readonly alert: boolean;
-  readonly action?: { readonly label: string; readonly onAction: () => void };
-}) {
-  return (
-    <div {...(alert ? { role: 'alert' } : {})} className="grid flex-1 content-center justify-items-center gap-3 px-8 text-center">
-      <span style={{ color: tone }}>
-        <Glyph name={glyph} size={28} />
-      </span>
-      <p className="text-body font-semibold" style={{ color: INK }}>
-        {title}
-      </p>
-      <p className="text-caption" style={{ color: INK_2 }}>
-        {detail}
-      </p>
-      {action === undefined ? null : (
-        <button
-          type="button"
-          data-profile-retry
-          onClick={action.onAction}
-          className={`grid place-items-center rounded-chip px-5 text-body font-semibold ${FOCUS}`}
-          style={{ minHeight: 44, color: 'var(--color-ios-on-brand)', backgroundColor: BRAND_FILL, outlineColor: BRAND }}
-        >
-          {action.label}
-        </button>
-      )}
-    </div>
-  );
-}
-
-export function ProfileOfflineBanner({ language }: { readonly language: InterfaceLanguage }) {
+/** Sur un cache (#18882), le bandeau dit ce qu'on voit — la dernière version connue — et son âge ;
+ * sans cache, il dit qu'on attend le réseau. */
+export function ProfileOfflineBanner({ language, updatedAt, now = Date.now() }: { readonly language: InterfaceLanguage; readonly updatedAt?: number | undefined; readonly now?: number }) {
+  const body =
+    updatedAt === undefined || updatedAt <= 0
+      ? translate(language, 'userProfile.offline.body')
+      : translate(language, 'userProfile.offline.stale', { time: shortRelativeTime(new Date(updatedAt), new Date(now), language) });
   return (
     <div role="status" data-profile-offline className="flex items-start gap-3 rounded-card px-3.5 py-3" style={SECTION_CARD_STYLE}>
       <span aria-hidden="true" className="pt-0.5" style={{ color: 'var(--color-warning)' }}>
@@ -70,7 +42,7 @@ export function ProfileOfflineBanner({ language }: { readonly language: Interfac
           {translate(language, 'profile.offline.title')}
         </span>
         <span className="text-caption" style={{ color: INK_2 }}>
-          {translate(language, 'userProfile.offline.body')}
+          {body}
         </span>
       </span>
     </div>
@@ -84,8 +56,8 @@ export function ProfileSkeleton({ language }: { readonly language: InterfaceLang
   return (
     <div data-profile-skeleton aria-busy="true" aria-label={translate(language, 'userProfile.loading')} className="grid gap-6">
       <div className="grid justify-items-center">
-        <span className="block w-full rounded-card" style={{ ...SECTION_CARD_STYLE, height: 120 }} />
-        <span className="block rounded-chip" style={{ marginTop: -45, width: 98, height: 98, backgroundColor: 'var(--color-ios-card)' }} />
+        <span className="block w-full rounded-card" style={{ ...SECTION_CARD_STYLE, ...entityBannerBox('card') }} />
+        <span className="block rounded-chip" style={{ marginTop: -entityBannerAvatarOverlap(90), width: 98, height: 98, backgroundColor: 'var(--color-ios-card)' }} />
         <span className="mt-3 block h-4 w-32 rounded-chip" style={{ backgroundColor: 'color-mix(in srgb, var(--color-ios-ink-3) 25%, transparent)' }} />
         <span className="mt-2 block h-3 w-24 rounded-chip" style={{ backgroundColor: 'color-mix(in srgb, var(--color-ios-ink-3) 25%, transparent)' }} />
       </div>
@@ -128,14 +100,24 @@ export function ProfileBodySkeleton({ language }: { readonly language: Interface
  * moitié que le premier jet n'avait pas : « Aucune publication · Rien de public
  * à lire » servi à qui vient de toucher « Réels » est FAUX — la tuile voisine
  * annonce le contraire au même instant. Le texte dit donc ce qui manque
- * VRAIMENT, et il rend son geste : re-toucher la tuile.
+ * VRAIMENT, et il rend son geste : le bouton « Tout afficher ».
  */
 const FILTERED_EMPTY = {
   posts: 'userProfile.posts.emptyPosts',
   reels: 'userProfile.posts.emptyReels',
 } as const satisfies Readonly<Record<ProfilePostsFilterTap, InterfaceCatalogKey>>;
 
-export function ProfilePostsEmpty({ language, filter }: { readonly language: InterfaceLanguage; readonly filter: ProfilePostsFilter }) {
+export function ProfilePostsEmpty({
+  language,
+  filter,
+  onClear,
+  own = false,
+}: {
+  readonly language: InterfaceLanguage;
+  readonly filter: ProfilePostsFilter;
+  readonly onClear: () => void;
+  readonly own?: boolean;
+}) {
   const filtered = filter !== 'all';
   return (
     <div
@@ -149,16 +131,37 @@ export function ProfilePostsEmpty({ language, filter }: { readonly language: Int
       <p className="text-body font-semibold" style={{ color: INK }}>
         {translate(language, filter === 'all' ? 'userProfile.posts.empty' : FILTERED_EMPTY[filter])}
       </p>
-      <p className="text-caption" style={{ color: INK_2 }}>
-        {translate(language, filtered ? 'userProfile.posts.emptyFilter' : 'userProfile.posts.emptyBody')}
-      </p>
+      {filtered ? (
+        <button
+          type="button"
+          data-profile-posts-clear
+          onClick={onClear}
+          className={`btn-press grid place-items-center rounded-chip px-5 text-body font-semibold ${FOCUS} ${BRAND_INK}`}
+          style={{ minHeight: 44, outlineColor: BRAND }}
+        >
+          {translate(language, 'userProfile.stat.filterClear')}
+        </button>
+      ) : null}
+      {own && !filtered ? (
+        <Link
+          to="postCompose"
+          data-profile-posts-publish=""
+          className={`btn-press flex items-center justify-center gap-2 rounded-chip px-5 text-body font-semibold ${FOCUS}`}
+          style={{ minHeight: 44, backgroundColor: BRAND_FILL, color: 'var(--color-ios-on-brand)', outlineColor: BRAND }}
+        >
+          <span aria-hidden="true">
+            <Glyph name="plus" size={16} />
+          </span>
+          {translate(language, 'story.studio.title.post')}
+        </Link>
+      ) : null}
     </div>
   );
 }
 
 /** UNE PANNE PARTIELLE NE BLANCHIT PAS L'ÉCRAN : le profil et les statistiques
  * restent peints, seul ce bloc porte son erreur et son « Réessayer ». */
-export function ProfilePostsError({ language, onRetry }: { readonly language: InterfaceLanguage; readonly onRetry: () => void }) {
+export function ProfilePostsError({ language, onRetry, retrying = false }: { readonly language: InterfaceLanguage; readonly onRetry: () => void; readonly retrying?: boolean }) {
   return (
     <div role="alert" className="grid justify-items-center gap-3 rounded-card px-6 py-6 text-center" style={SECTION_CARD_STYLE}>
       <span style={{ color: 'var(--color-error)' }}>
@@ -167,15 +170,15 @@ export function ProfilePostsError({ language, onRetry }: { readonly language: In
       <p className="text-body font-semibold" style={{ color: INK }}>
         {translate(language, 'userProfile.posts.error')}
       </p>
-      <button
-        type="button"
-        data-profile-posts-retry
-        onClick={onRetry}
-        className={`grid place-items-center rounded-chip px-5 text-body font-semibold ${FOCUS} ${BRAND_INK}`}
-        style={{ minHeight: 44, outlineColor: BRAND }}
-      >
-        {translate(language, 'profile.retry')}
-      </button>
+      <MeeshyButton
+        title={translate(language, 'profile.retry')}
+        kind="text"
+        onPress={onRetry}
+        isPending={retrying}
+        disabled={retrying}
+        pendingLabel={translate(language, 'userProfile.posts.loading')}
+        data={{ 'data-profile-posts-retry': '' }}
+      />
     </div>
   );
 }
@@ -222,7 +225,7 @@ export function ProfilePostsMore({
       data-profile-posts-more
       onClick={onMore}
       disabled={loading || !online}
-      className={`mx-auto grid place-items-center rounded-chip px-5 text-body font-semibold disabled:opacity-45 ${FOCUS} ${BRAND_INK}`}
+      className={`btn-press mx-auto grid place-items-center rounded-chip px-5 text-body font-semibold disabled:opacity-45 ${FOCUS} ${BRAND_INK}`}
       style={{ minHeight: 44, outlineColor: BRAND }}
     >
       {translate(language, loading ? 'userProfile.posts.loading' : 'userProfile.posts.loadMore')}
@@ -232,36 +235,40 @@ export function ProfilePostsMore({
 
 /** Le rendu d'un échec, par sa NATURE — la loi vit dans `lib/profile/failure.ts`,
  * pure, parce que « 403 et 404 rendent le même texte » ne se mesure qu'en
- * comparant deux chaînes. */
+ * comparant deux chaînes. Le dessin est le bloc d'état du kit (K38, #18882) :
+ * un refus mène à « Chercher quelqu'un » (rejouer un refus ne mène nulle part),
+ * une erreur et un débit à « Réessayer », le hors-ligne sans cache à rien. */
 const FAILURE_NOTICE = {
-  refused: { glyph: 'lock', tone: 'var(--color-ios-ink-3)', alert: false, title: 'userProfile.refused.title', body: 'userProfile.refused.body' },
-  throttled: { glyph: 'warningCircle', tone: 'var(--color-warning)', alert: true, title: 'userProfile.throttled.title', body: 'userProfile.throttled.body' },
-  offline: { glyph: 'warningCircle', tone: 'var(--color-warning)', alert: false, title: 'profile.offline.title', body: 'userProfile.offline.body' },
-  error: { glyph: 'warningCircle', tone: 'var(--color-error)', alert: true, title: 'userProfile.error.title', body: 'userProfile.error.body' },
-} as const satisfies Readonly<
-  Record<ProfileFailure, { readonly glyph: 'lock' | 'warningCircle'; readonly tone: string; readonly alert: boolean; readonly title: InterfaceCatalogKey; readonly body: InterfaceCatalogKey }>
->;
+  refused: { kind: 'denied', title: 'userProfile.refused.title', body: 'userProfile.refused.body' },
+  throttled: { kind: 'error', title: 'userProfile.throttled.title', body: 'userProfile.throttled.body' },
+  offline: { kind: 'offline', title: 'profile.offline.title', body: 'userProfile.offline.body' },
+  error: { kind: 'error', title: 'userProfile.error.title', body: 'userProfile.error.body' },
+} as const satisfies Readonly<Record<ProfileFailure, { readonly kind: MeeshyStateBlockKind; readonly title: InterfaceCatalogKey; readonly body: InterfaceCatalogKey }>>;
+
+const goSearch = (): void => navigate('/discover');
 
 export function ProfileFailureNotice({
   language,
   failure,
   onRetry,
+  onSearch = goSearch,
+  retrying = false,
 }: {
   readonly language: InterfaceLanguage;
   readonly failure: ProfileFailure;
   readonly onRetry: () => void;
+  readonly onSearch?: () => void;
+  readonly retrying?: boolean;
 }) {
   const notice = FAILURE_NOTICE[failure];
+  const primary = failureMayRetry(failure)
+    ? { title: translate(language, 'profile.retry'), perform: onRetry, isPending: retrying }
+    : failure === 'refused'
+      ? { title: translate(language, 'userProfile.refused.search'), perform: onSearch }
+      : undefined;
   return (
-    <div data-profile-failure={failure}>
-    <ProfileNotice
-      glyph={notice.glyph}
-      tone={notice.tone}
-      alert={notice.alert}
-      title={translate(language, notice.title)}
-      detail={translate(language, notice.body)}
-      {...(failureMayRetry(failure) ? { action: { label: translate(language, 'profile.retry'), onAction: onRetry } } : {})}
-    />
+    <div data-profile-failure={failure} className="grid flex-1 content-center px-4">
+      <MeeshyStateBlock kind={notice.kind} title={translate(language, notice.title)} message={translate(language, notice.body)} art="glyph" primary={primary} pendingLabel={translate(language, 'userProfile.loading')} />
     </div>
   );
 }

@@ -11,11 +11,14 @@ import type { MessageSticker } from '@meeshy/shared/types/message-sticker';
 import { imposedReplyProtection, type ImposedReplyProtection } from '@meeshy/shared/utils/reply-protection-contagion';
 
 import { usePublishMentionSource } from './mention-source';
+import { usePublishPollComposeSource } from '@/lib/polls/poll-compose-source';
 import { useThreadDraft } from './use-draft';
+import { useDraftPiecesPort, type DraftPiecesPort } from './use-draft-pieces';
 import { useMessageEdit, type MessageEditState } from './use-message-edit';
 import type { ComposerDraftReport } from './use-draft';
 import { useReplyToPreview, type ReplyToPreview } from './use-reply-preview';
 import type { useSend } from './use-send';
+import type { TextOrigin } from '@/lib/send/paste-route';
 
 export type ThreadComposeSendInput = {
   readonly text: string;
@@ -24,6 +27,7 @@ export type ThreadComposeSendInput = {
   readonly protection: ComposeProtection;
   readonly place: SharedPlace | null;
   readonly sticker?: MessageSticker | null;
+  readonly origin?: TextOrigin;
 };
 
 export type ThreadComposeState = {
@@ -37,6 +41,8 @@ export type ThreadComposeState = {
   /** Ce que le message cité impose à la réponse (#8557) — rien sans citation. */
   readonly imposedProtection: ImposedReplyProtection;
   readonly reportComposerDraft: (report: ComposerDraftReport) => void;
+  /** Les pièces du brouillon (#24425) — même clé que le texte ; absent tant que la conversation n'est pas résolue. */
+  readonly draftPieces: DraftPiecesPort | undefined;
   readonly onSend: (input: ThreadComposeSendInput) => void;
   readonly onCancelReply: () => void;
   /** LE MODE ÉDITION (#10581) — armé par « Modifier » du menu, rendu par `MessageEditDock`. */
@@ -60,7 +66,7 @@ export type ThreadComposeState = {
  * directement, hors du geste d'envoi.
  */
 /** Ce que la composition lit de la conversation ouverte : son id et sa portée de mention. */
-export type ThreadComposeConversation = { readonly id: string } & NonNullable<Parameters<typeof usePublishMentionSource>[0]['conversation']>;
+export type ThreadComposeConversation = { readonly id: string; readonly encryptionMode?: string | null } & NonNullable<Parameters<typeof usePublishMentionSource>[0]['conversation']>;
 
 export function useThreadCompose(params: {
   readonly store: DraftStore;
@@ -88,8 +94,10 @@ export function useThreadCompose(params: {
    * menu, le résumé, la visionneuse ou RESTAURÉE du brouillon ne monte que si
    * elle l'admet. Jamais en bout en bout : le web ne chiffre pas. */
   readonly replyable: (message: Message) => boolean;
+  /** LES STICKERS À DEUX (#22853) — la moitié qu'un sticker choisi complète : sans citation armée, il part EN RÉPONSE à elle. */
+  readonly stickerReplyTarget?: (sticker: MessageSticker) => string | null;
 }): ThreadComposeState {
-  const { store, scope, conversation, messages, readerLanguages, send, replyable } = params;
+  const { store, scope, conversation, messages, readerLanguages, send, replyable, stickerReplyTarget } = params;
   const conversationId = conversation?.id;
 
   /* LE MODE ÉDITION (#10581) — armer une réponse en sort : le composeur
@@ -102,6 +110,7 @@ export function useThreadCompose(params: {
     scope,
     conversationId,
   });
+  const draftPieces = useDraftPiecesPort({ scope, conversationId, encryptionMode: conversation?.encryptionMode });
 
   /**
    * LA CITATION DU COMPOSEUR PRÉ-ADRESSÉ (#5695, écart 8 ; revue-correction
@@ -114,6 +123,8 @@ export function useThreadCompose(params: {
      ses messages : il les PUBLIE pour le composeur, qui ne les reçoit pas en
      props (`mention-source.ts`). */
   usePublishMentionSource({ conversationId, messages, conversation });
+  /* OÙ UN SONDAGE PEUT PARTIR (#12639) — même motif, `poll-compose-source.ts`. */
+  usePublishPollComposeSource({ conversationId, encryptionMode: conversation?.encryptionMode });
 
   /* LA PIÈCE NOMMÉE (#6303) — posée par « Répondre » de la visionneuse, retirée
      par toute autre cible (menu, Résumé Vivant, envoi, annulation) : une
@@ -155,7 +166,7 @@ export function useThreadCompose(params: {
   const imposedProtection = useMemo(() => imposedReplyProtection(replyToMessage), [replyToMessage]);
 
   const onSend = useCallback(
-    ({ text, attachments, language, protection, place, sticker }: ThreadComposeSendInput) => {
+    ({ text, attachments, language, protection, place, sticker, origin }: ThreadComposeSendInput) => {
       /* LE MESSAGE CITÉ ENTIER, PAS SON SEUL IDENTIFIANT (revue-correction
          #5813, défaut majeur 6) — `replyToMessage` est déjà résolu ci-dessus
          pour la bande du composeur ; le réutiliser ici évite une seconde
@@ -169,13 +180,15 @@ export function useThreadCompose(params: {
          part dans un champ `location` DÉDIÉ du corps, que la passerelle
          valide seule (`parseSharedPlace`) avant de l'écrire dans
          `Message.metadata.location`. */
-      send(text, attachments, replyToMessage ?? null, language, protection, place, sticker ?? null);
+      const halfId = replyToMessage === undefined && sticker != null ? stickerReplyTarget?.(sticker) : null;
+      const completed = halfId == null ? undefined : messages.find((m) => m.id === halfId);
+      send(text, attachments, replyToMessage ?? completed ?? null, language, protection, place, sticker ?? null, origin ?? null);
       setReplyTarget(null);
     },
-    [send, replyToMessage, setReplyTarget],
+    [send, replyToMessage, setReplyTarget, stickerReplyTarget, messages],
   );
 
   const onCancelReply = useCallback(() => setReplyTarget(null), [setReplyTarget]);
 
-  return { initialDraft, stickyProtection, setReplyTarget, setReplyToMedia, replyTo, imposedProtection, reportComposerDraft, onSend, onCancelReply, edit, beginEdit: edit.begin };
+  return { initialDraft, stickyProtection, setReplyTarget, setReplyToMedia, replyTo, imposedProtection, reportComposerDraft, draftPieces, onSend, onCancelReply, edit, beginEdit: edit.begin };
 }

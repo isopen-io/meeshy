@@ -2,6 +2,8 @@ import { NotificationService } from '../../../services/notifications/Notificatio
 import { NOTIFICATION_LANGUAGES } from '@meeshy/shared/utils/notification-strings';
 import { textSynthesis } from '../../../services/notifications/content-synthesis';
 
+
+
 /**
  * #9049 — une réaction se lit « a réagi 🔥 à votre message : « … » » : l'émoji
  * UNE fois, et le nom de l'acteur jamais dans le corps quand le titre le porte.
@@ -24,7 +26,7 @@ function makeHarness(language: string) {
       findUnique: async ({ where }: any) => ({
         id: where.id, username: 'grace', displayName: ACTOR, avatar: null, systemLanguage: language,
       }),
-      findMany: async ({ where }: any) =>
+      findMany: async ({ where }: any) => where.OR?.some?.((clause: any) => clause.isActive === false) ? [] :
         (where.id.in as string[]).map((id) => ({ id, systemLanguage: language })),
     },
     conversation: { findUnique: async () => ({ title: 'Équipe', type: 'direct' }) },

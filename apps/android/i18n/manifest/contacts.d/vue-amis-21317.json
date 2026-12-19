@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:contacts": {
+      "resDir": "feature/contacts/src/main/res",
+      "entries": [
+        {
+          "androidName": "contacts_friends_dismiss_a11y",
+          "status": "android-only"
+        },
+        {
+          "androidName": "contacts_friends_empty",
+          "status": "android-only"
+        },
+        {
+          "androidName": "contacts_friends_invite_a11y",
+          "status": "android-only"
+        },
+        {
+          "androidName": "contacts_friends_section_to_answer",
+          "status": "android-only"
+        },
+        {
+          "androidName": "contacts_friends_write_a11y",
+          "status": "android-only"
+        },
+        {
+          "androidName": "contacts_friends_write_failed",
+          "status": "android-only"
+        },
+        {
+          "androidName": "contacts_friends_write_queued",
+          "status": "android-only"
+        },
+        {
+          "androidName": "contacts_tab_friends",
+          "status": "android-only"
+        }
+      ]
+    }
+  }
+}

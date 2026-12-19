@@ -1,10 +1,9 @@
 import type { CallReactionEmoji } from '@meeshy/shared/types/call-control-law';
-import { CALL_RING_TIMEOUT_MS } from '@meeshy/shared/types/call-rules';
 import { CLIENT_EVENTS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events/event-names';
 
-import { decodeControlAck, decodeInviteSettled, decodeMutedByModerator, decodeParticipantInvited, decodeReactionReceived, type DecodedPerson } from './call-decode';
+import { decodeControlAck, decodeConversationChanged, decodeInviteSettled, decodeMutedByModerator, decodeParticipantInvited, decodeReactionReceived, type DecodedPerson } from './call-decode';
 import { laneOf, REACTION_LIFETIME_MS, reactionAllowed, recentSends, showNotice, withBurst, withoutBurst, type CallNoticeStoreApi, type CallReactionStoreApi } from './call-control-state';
-import { patchMember, withMember, withoutMember, type ActiveCall, type CallMember } from './call-store';
+import { patchMember, rebranchCall, withMember, withoutMember, type ActiveCall, type CallMember } from './call-store';
 
 /**
  * **LES CONTRÔLES D'UN APPEL EN COURS, DANS LE MOTEUR** (#8433, #8438, #8439)
@@ -23,9 +22,19 @@ import { patchMember, withMember, withoutMember, type ActiveCall, type CallMembe
  * - **Être coupé** : par le chemin de MON geste, donc la piste reste coupée et
  *   les autres l'apprennent ; je peux la rouvrir.
  * - **Réagir** : la mienne s'affiche aussitôt ; au-delà du débit, rien.
+ * - **Changer de lieu** (#19650) : un tête-à-tête qui invite vit désormais
+ *   dans le groupe des présents (`call:conversation-changed`) ; le média
+ *   continue, seuls la conversation, le titre et le caractère de groupe changent.
  */
 
-export const INVITE_RING_MS = CALL_RING_TIMEOUT_MS + 5_000;
+/**
+ * La sonnerie de la passerelle (`CALL_RING_TIMEOUT_MS`, 45 s) plus cinq secondes.
+ * Écrit en LITTÉRAL : importer la constante partagée ferait déclarer `call-rules`
+ * commun au moteur et à son chunk à la demande, et le bundler le rangerait dans
+ * le moteur — que ce chunk ne peut pas importer statiquement (#24454). Le témoin
+ * `engine-controls.test.ts` garde l'égalité avec la loi partagée.
+ */
+export const INVITE_RING_MS = 50_000;
 
 export type EngineControlsDeps = {
   readonly read: () => ActiveCall | null;
@@ -55,6 +64,8 @@ const ringingMember = (person: DecodedPerson): CallMember => ({
   capturing: false,
   link: 'ringing',
 });
+
+export type EngineControls = ReturnType<typeof createEngineControls>;
 
 export function createEngineControls(deps: EngineControlsDeps) {
   const timers = new Set<unknown>();
@@ -128,6 +139,11 @@ export function createEngineControls(deps: EngineControlsDeps) {
   const receive = (event: string, payload: unknown): void => {
     const call = deps.read();
     if (!joined(call)) return;
+    if (event === SERVER_EVENTS.CALL_CONVERSATION_CHANGED) {
+      const change = decodeConversationChanged(payload);
+      if (change !== null && change.callId === call.callId) deps.update((current) => rebranchCall(current, change));
+      return;
+    }
     if (event === SERVER_EVENTS.CALL_PARTICIPANT_INVITED) {
       const invited = decodeParticipantInvited(payload);
       if (invited === null || invited.callId !== call.callId || invited.invitee.userId === deps.viewerId() || call.members[invited.invitee.userId] !== undefined) return;
@@ -161,5 +177,3 @@ export function createEngineControls(deps: EngineControlsDeps) {
 
   return { invite, muteParticipant, react, receive, reset };
 }
-
-export type EngineControls = ReturnType<typeof createEngineControls>;

@@ -80,6 +80,7 @@ import me.meeshy.sdk.model.LiveLocationUpdatedEvent
 import me.meeshy.sdk.model.TranscriptionPayload
 import me.meeshy.sdk.model.TranscriptionReadyEvent
 import me.meeshy.sdk.model.TranslatedAudioPayload
+import me.meeshy.sdk.model.TranslationEntry
 import me.meeshy.sdk.model.TranslationEvent
 import me.meeshy.sdk.model.MessageUnpinnedEvent
 import me.meeshy.sdk.model.PresenceSnapshotEvent
@@ -234,7 +235,7 @@ class ChatViewModelTest {
         coEvery { activeCallRepo.activeCallFor(any()) } returns activeCall
         val reportRepo = mockk<ReportRepository>(relaxed = true)
         val mediaQueue = mockk<MediaUploadQueue>(relaxed = true)
-        coEvery { mediaQueue.enqueue(any(), any(), any()) } returns "upload-cmid"
+        coEvery { mediaQueue.enqueue(any(), any(), any(), provenance = any()) } returns "upload-cmid"
         val anonymousStore = InMemoryAnonymousSessionStore(anonymousSession)
         val privacyStore = InMemoryPrivacyPreferencesStore(
             PrivacyPreferences(showReadReceipts = showReadReceipts),
@@ -556,7 +557,7 @@ class ChatViewModelTest {
     @Test
     fun sending_under_slow_mode_records_the_send_and_blocks_an_immediate_resend() = runTest(dispatcher) {
         val h = harness(flowOf(CacheResult.Empty), currentUser = me, conversation = slowConversation(seconds = 30))
-        coEvery { h.repo.sendOptimistic(any(), any(), any(), any(), any()) } returns "cmid_1"
+        coEvery { h.repo.sendOptimistic(any(), any(), any(), any(), any(), origin = any()) } returns "cmid_1"
         advanceUntilIdle()
 
         h.vm.onDraftChange("hello")
@@ -575,13 +576,13 @@ class ChatViewModelTest {
         advanceUntilIdle()
 
         assertThat(h.vm.composerText.value.text).isEqualTo("again")
-        coVerify(exactly = 1) { h.repo.sendOptimistic(any(), any(), any(), any(), any()) }
+        coVerify(exactly = 1) { h.repo.sendOptimistic(any(), any(), any(), any(), any(), origin = any()) }
     }
 
     @Test
     fun an_exempt_moderator_is_never_throttled_between_sends() = runTest(dispatcher) {
         val h = harness(flowOf(CacheResult.Empty), currentUser = me, conversation = slowConversation(role = "admin", seconds = 30))
-        coEvery { h.repo.sendOptimistic(any(), any(), any(), any(), any()) } returns "cmid_1"
+        coEvery { h.repo.sendOptimistic(any(), any(), any(), any(), any(), origin = any()) } returns "cmid_1"
         advanceUntilIdle()
 
         assertThat(h.vm.state.value.slowModeExempt).isTrue()
@@ -595,13 +596,13 @@ class ChatViewModelTest {
         advanceUntilIdle()
 
         assertThat(h.vm.composerText.value.text).isEmpty()
-        coVerify(exactly = 2) { h.repo.sendOptimistic(any(), any(), any(), any(), any()) }
+        coVerify(exactly = 2) { h.repo.sendOptimistic(any(), any(), any(), any(), any(), origin = any()) }
     }
 
     @Test
     fun slow_mode_off_does_not_throttle_consecutive_sends() = runTest(dispatcher) {
         val h = harness(flowOf(CacheResult.Empty), currentUser = me, conversation = slowConversation(seconds = null))
-        coEvery { h.repo.sendOptimistic(any(), any(), any(), any(), any()) } returns "cmid_1"
+        coEvery { h.repo.sendOptimistic(any(), any(), any(), any(), any(), origin = any()) } returns "cmid_1"
         advanceUntilIdle()
 
         assertThat(h.vm.state.value.slowModeSeconds).isNull()
@@ -614,7 +615,7 @@ class ChatViewModelTest {
         h.vm.send()
         advanceUntilIdle()
 
-        coVerify(exactly = 2) { h.repo.sendOptimistic(any(), any(), any(), any(), any()) }
+        coVerify(exactly = 2) { h.repo.sendOptimistic(any(), any(), any(), any(), any(), origin = any()) }
     }
 
     @Test
@@ -1195,7 +1196,7 @@ class ChatViewModelTest {
     fun a_manual_language_pick_stamps_the_outgoing_message_over_detection() = runTest(dispatcher) {
         val user = MeeshyUser(id = "me", username = "atabeth", systemLanguage = "fr")
         val (vm, repo, _) = viewModel(flowOf(CacheResult.Empty), currentUser = user)
-        coEvery { repo.sendOptimistic(any(), any(), any(), any(), any()) } returns "cmid_1"
+        coEvery { repo.sendOptimistic(any(), any(), any(), any(), any(), origin = any()) } returns "cmid_1"
         advanceUntilIdle()
 
         // French user typing Spanish, but they explicitly pick German: the pick wins.
@@ -1210,7 +1211,7 @@ class ChatViewModelTest {
                 "Hola, ¿cómo estás? ¿Qué tal todo por allá?",
                 "de",
                 user,
-                null,
+                null, origin = any(),
             )
         }
     }
@@ -1219,7 +1220,7 @@ class ChatViewModelTest {
     fun sending_resets_the_composer_language_to_the_seed() = runTest(dispatcher) {
         val user = MeeshyUser(id = "me", username = "atabeth", systemLanguage = "fr")
         val (vm, repo, _) = viewModel(flowOf(CacheResult.Empty), currentUser = user)
-        coEvery { repo.sendOptimistic(any(), any(), any(), any(), any()) } returns "cmid_1"
+        coEvery { repo.sendOptimistic(any(), any(), any(), any(), any(), origin = any()) } returns "cmid_1"
         advanceUntilIdle()
         vm.onDraftChange("Hola, ¿cómo estás? ¿Qué tal todo por allá?")
         vm.onComposerLanguagePicked("de")
@@ -1267,7 +1268,7 @@ class ChatViewModelTest {
 
         assertThat(vm.state.value.clipboardContent).isNull()
         val itemSlot = slot<MediaUploadItem>()
-        coVerify(exactly = 1) { h.mediaQueue.enqueue(capture(itemSlot), any(), any()) }
+        coVerify(exactly = 1) { h.mediaQueue.enqueue(capture(itemSlot), any(), any(), provenance = any()) }
         assertThat(String(itemSlot.captured.bytes, Charsets.UTF_8)).isEqualTo(pasted)
         assertThat(itemSlot.captured.mimeType).isEqualTo("text/plain")
         coVerify(exactly = 1) {
@@ -1280,7 +1281,7 @@ class ChatViewModelTest {
                 effects = any(),
                 messageType = eq("file"),
                 attachmentUploadCmids = eq(listOf("upload-cmid")),
-                attachments = any(),
+                attachments = any(), origin = any(),
             )
         }
         coVerify { h.workManager.enqueue(any<androidx.work.OneTimeWorkRequest>()) }
@@ -1308,7 +1309,7 @@ class ChatViewModelTest {
                 effects = any(),
                 messageType = eq("file"),
                 attachmentUploadCmids = eq(listOf("upload-cmid")),
-                attachments = any(),
+                attachments = any(), origin = any(),
             )
         }
     }
@@ -1337,7 +1338,7 @@ class ChatViewModelTest {
         h.vm.send()
         advanceUntilIdle()
 
-        coVerify(exactly = 0) { h.repo.sendOptimistic(any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { h.repo.sendOptimistic(any(), any(), any(), any(), any(), origin = any()) }
         // The refused text is kept in the draft, never silently dropped.
         assertThat(h.vm.composerText.value.text).isEqualTo("let me in")
     }
@@ -1351,15 +1352,15 @@ class ChatViewModelTest {
         h.vm.send()
         advanceUntilIdle()
 
-        coVerify(exactly = 0) { h.mediaQueue.enqueue(any(), any(), any()) }
-        coVerify(exactly = 0) { h.repo.sendOptimistic(any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { h.mediaQueue.enqueue(any(), any(), any(), provenance = any()) }
+        coVerify(exactly = 0) { h.repo.sendOptimistic(any(), any(), any(), any(), any(), origin = any()) }
     }
 
     @Test
     fun send_dispatches_an_optimistic_message_and_clears_the_draft() = runTest(dispatcher) {
         val user = MeeshyUser(id = "me", username = "atabeth", systemLanguage = "fr")
         val (vm, repo, workManager) = viewModel(flowOf(CacheResult.Empty), currentUser = user)
-        coEvery { repo.sendOptimistic(any(), any(), any(), any(), any()) } returns "cmid_1"
+        coEvery { repo.sendOptimistic(any(), any(), any(), any(), any(), origin = any()) } returns "cmid_1"
         advanceUntilIdle()
 
         vm.onDraftChange("hello")
@@ -1367,7 +1368,7 @@ class ChatViewModelTest {
         advanceUntilIdle()
 
         assertThat(vm.composerText.value.text).isEmpty()
-        coVerify { repo.sendOptimistic("c1", "hello", "fr", user, null) }
+        coVerify { repo.sendOptimistic("c1", "hello", "fr", user, null, origin = any()) }
         coVerify { workManager.enqueue(any<androidx.work.OneTimeWorkRequest>()) }
     }
 
@@ -1378,7 +1379,7 @@ class ChatViewModelTest {
         // so the Prisme translates it correctly for every reader.
         val user = MeeshyUser(id = "me", username = "atabeth", systemLanguage = "fr")
         val (vm, repo, _) = viewModel(flowOf(CacheResult.Empty), currentUser = user)
-        coEvery { repo.sendOptimistic(any(), any(), any(), any(), any()) } returns "cmid_1"
+        coEvery { repo.sendOptimistic(any(), any(), any(), any(), any(), origin = any()) } returns "cmid_1"
         advanceUntilIdle()
 
         val text = "Hola, ¿cómo estás? ¿Qué tal todo por allá?"
@@ -1386,7 +1387,7 @@ class ChatViewModelTest {
         vm.send()
         advanceUntilIdle()
 
-        coVerify { repo.sendOptimistic("c1", text, "es", user, null) }
+        coVerify { repo.sendOptimistic("c1", text, "es", user, null, origin = any()) }
     }
 
     @Test
@@ -1396,14 +1397,14 @@ class ChatViewModelTest {
         // never to the hard-coded "fr" — the pre-fix bug for regional/custom-only users.
         val user = MeeshyUser(id = "me", username = "atabeth", regionalLanguage = "de")
         val (vm, repo, _) = viewModel(flowOf(CacheResult.Empty), currentUser = user)
-        coEvery { repo.sendOptimistic(any(), any(), any(), any(), any()) } returns "cmid_1"
+        coEvery { repo.sendOptimistic(any(), any(), any(), any(), any(), origin = any()) } returns "cmid_1"
         advanceUntilIdle()
 
         vm.onDraftChange("hello")
         vm.send()
         advanceUntilIdle()
 
-        coVerify { repo.sendOptimistic("c1", "hello", "de", user, null) }
+        coVerify { repo.sendOptimistic("c1", "hello", "de", user, null, origin = any()) }
     }
 
     // MARK: - Composer effects picker
@@ -1481,7 +1482,7 @@ class ChatViewModelTest {
         val (vm, repo, _) = viewModel(flowOf(CacheResult.Empty), currentUser = user)
         val captured = slot<MessageEffects>()
         coEvery {
-            repo.sendOptimistic(any(), any(), any(), any(), any(), any(), any(), any(), capture(captured))
+            repo.sendOptimistic(any(), any(), any(), any(), any(), any(), any(), any(), capture(captured), origin = any())
         } returns "cmid_1"
         advanceUntilIdle()
 
@@ -1506,7 +1507,7 @@ class ChatViewModelTest {
         val (vm, repo, _) = viewModel(flowOf(CacheResult.Empty), currentUser = user)
         val captured = slot<MessageEffects>()
         coEvery {
-            repo.sendOptimistic(any(), any(), any(), any(), any(), any(), any(), any(), capture(captured))
+            repo.sendOptimistic(any(), any(), any(), any(), any(), any(), any(), any(), capture(captured), origin = any())
         } returns "cmid_1"
         advanceUntilIdle()
 
@@ -1526,7 +1527,7 @@ class ChatViewModelTest {
         val (vm, repo, _) = viewModel(flowOf(CacheResult.Empty), currentUser = user)
         val captured = slot<MessageEffects>()
         coEvery {
-            repo.sendOptimistic(any(), any(), any(), any(), any(), any(), any(), any(), capture(captured))
+            repo.sendOptimistic(any(), any(), any(), any(), any(), any(), any(), any(), capture(captured), origin = any())
         } returns "cmid_1"
         advanceUntilIdle()
 
@@ -1547,7 +1548,7 @@ class ChatViewModelTest {
         val (vm, repo, _) = viewModel(flowOf(CacheResult.Empty), currentUser = user)
         val captured = slot<MessageEffects>()
         coEvery {
-            repo.sendOptimistic(any(), any(), any(), any(), any(), any(), any(), any(), capture(captured))
+            repo.sendOptimistic(any(), any(), any(), any(), any(), any(), any(), any(), capture(captured), origin = any())
         } returns "cmid_1"
         advanceUntilIdle()
 
@@ -1648,7 +1649,7 @@ class ChatViewModelTest {
     @Test
     fun sending_resets_the_mention_state() = runTest(dispatcher) {
         val h = harness(flowOf(CacheResult.Empty), currentUser = me, conversation = conversationWithRoster())
-        coEvery { h.repo.sendOptimistic(any(), any(), any(), any(), any()) } returns "cmid_1"
+        coEvery { h.repo.sendOptimistic(any(), any(), any(), any(), any(), origin = any()) } returns "cmid_1"
         advanceUntilIdle()
         h.vm.onDraftChange("hey @bo")
         val bob = h.vm.state.value.mention.suggestions.first { it.username == "bob" }
@@ -2266,34 +2267,39 @@ class ChatViewModelTest {
         advanceUntilIdle()
 
         translationReceived.emit(
-            TranslationEvent(
-                messageId = "m2",
-                conversationId = "c1",
-                targetLanguage = "fr",
-                translatedContent = "Bonjour",
-            ),
+            TranslationEvent("m2", listOf(TranslationEntry(targetLanguage = "fr", translatedContent = "Bonjour"))),
         )
         advanceUntilIdle()
 
         coVerify(exactly = 1) { h.repo.applyTranslation("m2", "fr", "Bonjour") }
     }
 
+    /**
+     * Le témoin « une trame d'une AUTRE conversation est ignorée » vivait ici, et il était faux :
+     * `message:translation` ne porte pas de `conversationId` (#18069), donc le filtre qu'il exerçait
+     * n'existe pas sur le fil. Ce qu'il faut garder à sa place est la forme RÉELLE — une trame peut
+     * porter PLUSIEURS traductions, et chacune doit atteindre le dépôt.
+     */
     @Test
-    fun a_translation_event_elsewhere_is_ignored() = runTest(dispatcher) {
+    fun a_translation_event_applies_every_translation_it_carries() = runTest(dispatcher) {
         val h = harness(syncedConversation(), currentUser = me)
         advanceUntilIdle()
 
         translationReceived.emit(
             TranslationEvent(
-                messageId = "m2",
-                conversationId = "other",
-                targetLanguage = "fr",
-                translatedContent = "Bonjour",
+                "m2",
+                listOf(
+                    TranslationEntry(targetLanguage = "fr", translatedContent = "Bonjour"),
+                    TranslationEntry(targetLanguage = "es", translatedContent = "Hola"),
+                    TranslationEntry(targetLanguage = "", translatedContent = "ignorée"),
+                ),
             ),
         )
         advanceUntilIdle()
 
-        coVerify(exactly = 0) { h.repo.applyTranslation(any(), any(), any()) }
+        coVerify(exactly = 1) { h.repo.applyTranslation("m2", "fr", "Bonjour") }
+        coVerify(exactly = 1) { h.repo.applyTranslation("m2", "es", "Hola") }
+        coVerify(exactly = 2) { h.repo.applyTranslation(any(), any(), any()) }
     }
 
     @Test
@@ -2760,7 +2766,7 @@ class ChatViewModelTest {
                     originalLanguage = "fr",
                     sender = me,
                     forwardedFromId = "m1",
-                    forwardedFromConversationId = "c1",
+                    forwardedFromConversationId = "c1", origin = any(),
                 )
             }
             verify(atLeast = 1) { h.workManager.enqueue(any<androidx.work.OneTimeWorkRequest>()) }
@@ -2800,7 +2806,7 @@ class ChatViewModelTest {
         h.vm.sendForward()
         advanceUntilIdle()
 
-        coVerify(exactly = 0) { h.repo.sendOptimistic(any(), any(), any(), any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { h.repo.sendOptimistic(any(), any(), any(), any(), any(), any(), any(), any(), origin = any()) }
         assertThat(h.vm.state.value.forward!!.refusal).isEqualTo(ForwardRefusalReason.AFTER_READ)
     }
 
@@ -2824,7 +2830,7 @@ class ChatViewModelTest {
                 sender = me,
                 forwardedFromId = "m1",
                 forwardedFromConversationId = "c1",
-                effects = MessageEffects(flags = MessageEffectFlags.BLURRED),
+                effects = MessageEffects(flags = MessageEffectFlags.BLURRED), origin = any(),
             )
         }
     }
@@ -2854,7 +2860,7 @@ class ChatViewModelTest {
                 sender = me,
                 forwardedFromId = "m1",
                 forwardedFromConversationId = "c1",
-                effects = MessageEffects(flags = flame, ephemeralDuration = 300),
+                effects = MessageEffects(flags = flame, ephemeralDuration = 300), origin = any(),
             )
         }
     }
@@ -2886,7 +2892,7 @@ class ChatViewModelTest {
         h.vm.sendForward()
         advanceUntilIdle()
 
-        coVerify(exactly = 1) { h.repo.sendOptimistic(any(), any(), any(), any(), any(), any(), any(), any()) }
+        coVerify(exactly = 1) { h.repo.sendOptimistic(any(), any(), any(), any(), any(), any(), any(), any(), origin = any()) }
     }
 
     @Test
@@ -2900,7 +2906,7 @@ class ChatViewModelTest {
         h.vm.sendForward()
         advanceUntilIdle()
 
-        coVerify(exactly = 0) { h.repo.sendOptimistic(any(), any(), any(), any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { h.repo.sendOptimistic(any(), any(), any(), any(), any(), any(), any(), any(), origin = any()) }
     }
 
     @Test
@@ -2925,14 +2931,14 @@ class ChatViewModelTest {
         h.vm.sendForward()
         advanceUntilIdle()
 
-        coVerify(exactly = 0) { h.repo.sendOptimistic(any(), any(), any(), any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { h.repo.sendOptimistic(any(), any(), any(), any(), any(), any(), any(), any(), origin = any()) }
     }
 
     @Test
     fun sendForward_marks_the_row_failed_on_failure() = runTest(dispatcher) {
         val h = harness(syncedConversation(), currentUser = me, targetConversations = forwardCandidates())
         coEvery {
-            h.repo.sendOptimistic(any(), any(), any(), any(), any(), any(), any(), any())
+            h.repo.sendOptimistic(any(), any(), any(), any(), any(), any(), any(), any(), origin = any())
         } throws RuntimeException("boom")
         advanceUntilIdle()
         h.vm.openForward("m1")
@@ -2963,7 +2969,7 @@ class ChatViewModelTest {
             val gate = CompletableDeferred<Unit>()
             val h = harness(syncedConversation(), currentUser = me, targetConversations = forwardCandidates())
             coEvery {
-                h.repo.sendOptimistic(any(), any(), any(), any(), any(), any(), any(), any())
+                h.repo.sendOptimistic(any(), any(), any(), any(), any(), any(), any(), any(), origin = any())
             } coAnswers { gate.await(); "cmid_1" }
             advanceUntilIdle()
 
@@ -2991,7 +2997,7 @@ class ChatViewModelTest {
         val gate = CompletableDeferred<Unit>()
         val h = harness(syncedConversation(), currentUser = me, targetConversations = forwardCandidates())
         coEvery {
-            h.repo.sendOptimistic(any(), any(), any(), any(), any(), any(), any(), any())
+            h.repo.sendOptimistic(any(), any(), any(), any(), any(), any(), any(), any(), origin = any())
         } coAnswers { gate.await(); "cmid_1" }
         advanceUntilIdle()
 
@@ -3013,7 +3019,7 @@ class ChatViewModelTest {
         gate.complete(Unit)
         advanceUntilIdle()
 
-        coVerify(exactly = 1) { h.repo.sendOptimistic(any(), any(), any(), any(), any(), any(), any(), any()) }
+        coVerify(exactly = 1) { h.repo.sendOptimistic(any(), any(), any(), any(), any(), any(), any(), any(), origin = any()) }
     }
 
     private val me = MeeshyUser(id = "me", username = "atabeth", systemLanguage = "fr")
@@ -3181,9 +3187,9 @@ class ChatViewModelTest {
         assertThat(h.vm.state.value.imageViewer).isEqualTo(
             ConversationGallery(
                 pages = listOf(
-                    GalleryPage("https://cdn/1.jpg"),
-                    GalleryPage("https://cdn/2.jpg"),
-                    GalleryPage("https://cdn/3.jpg"),
+                    GalleryPage("https://cdn/1.jpg", messageId = "m1", attachmentId = "m1-a0"),
+                    GalleryPage("https://cdn/2.jpg", messageId = "m1", attachmentId = "m1-a1"),
+                    GalleryPage("https://cdn/3.jpg", messageId = "m2", attachmentId = "m2-a0"),
                 ),
                 startIndex = 2,
             ),
@@ -3543,7 +3549,7 @@ class ChatViewModelTest {
         advanceUntilIdle()
 
         coVerify { h.repo.editOptimistic("m1", "salut tout le monde") }
-        coVerify(exactly = 0) { h.repo.sendOptimistic(any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { h.repo.sendOptimistic(any(), any(), any(), any(), any(), origin = any()) }
         assertThat(h.vm.state.value.editingMessageId).isNull()
         assertThat(h.vm.composerText.value.text).isEmpty()
         coVerify { h.workManager.enqueue(any<androidx.work.OneTimeWorkRequest>()) }
@@ -3610,7 +3616,7 @@ class ChatViewModelTest {
     @Test
     fun sending_a_message_purges_the_stored_draft() = runTest(dispatcher) {
         val h = harness(syncedConversation(), currentUser = me)
-        coEvery { h.repo.sendOptimistic(any(), any(), any(), any(), any()) } returns "cmid_1"
+        coEvery { h.repo.sendOptimistic(any(), any(), any(), any(), any(), origin = any()) } returns "cmid_1"
         advanceUntilIdle()
 
         h.vm.onDraftChange("hello")
@@ -3803,7 +3809,7 @@ class ChatViewModelTest {
     @Test
     fun send_attaches_the_replyToId_and_clears_the_reply_state() = runTest(dispatcher) {
         val h = harness(syncedConversation(), currentUser = me)
-        coEvery { h.repo.sendOptimistic(any(), any(), any(), any(), any()) } returns "cmid_1"
+        coEvery { h.repo.sendOptimistic(any(), any(), any(), any(), any(), origin = any()) } returns "cmid_1"
         advanceUntilIdle()
 
         h.vm.startReply("m1")
@@ -3817,7 +3823,7 @@ class ChatViewModelTest {
                 content = "re: salut",
                 originalLanguage = "fr",
                 sender = me,
-                replyToId = "m1",
+                replyToId = "m1", origin = any(),
             )
         }
         assertThat(h.vm.state.value.replyingToMessageId).isNull()
@@ -3832,7 +3838,7 @@ class ChatViewModelTest {
         h.vm.cancelReply()
 
         assertThat(h.vm.state.value.replyingToMessageId).isNull()
-        coVerify(exactly = 0) { h.repo.sendOptimistic(any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { h.repo.sendOptimistic(any(), any(), any(), any(), any(), origin = any()) }
     }
 
     @Test
@@ -3911,17 +3917,12 @@ class ChatViewModelTest {
     }
 
     @Test
-    fun a_percent_encoded_draft_nav_argument_is_decoded() = runTest(dispatcher) {
-        val h = harness(syncedConversation(), currentUser = me, initialDraftArg = "Call%20me%20back")
+    fun the_draft_nav_argument_already_decoded_by_navigation_is_seeded_verbatim() = runTest(dispatcher) {
+        listOf("Call%20me%20back", "50%41", "a+b", "100% ready!", "&x=1", "On y va 🎉", "مرحبا بك", "שלום עולם").forEach { draft ->
+            val h = harness(syncedConversation(), currentUser = me, initialDraftArg = draft)
 
-        assertThat(h.vm.composerText.value.text).isEqualTo("Call me back")
-    }
-
-    @Test
-    fun a_malformed_percent_sequence_falls_back_to_the_raw_draft_text_instead_of_crashing() = runTest(dispatcher) {
-        val h = harness(syncedConversation(), currentUser = me, initialDraftArg = "100% ready!")
-
-        assertThat(h.vm.composerText.value.text).isEqualTo("100% ready!")
+            assertThat(h.vm.composerText.value.text).isEqualTo(draft)
+        }
     }
 
     @Test
@@ -3944,7 +3945,7 @@ class ChatViewModelTest {
     @Test
     fun sending_a_reply_purges_the_persisted_reply_draft() = runTest(dispatcher) {
         val h = harness(syncedConversation(), currentUser = me)
-        coEvery { h.repo.sendOptimistic(any(), any(), any(), any(), any()) } returns "cmid_1"
+        coEvery { h.repo.sendOptimistic(any(), any(), any(), any(), any(), origin = any()) } returns "cmid_1"
         advanceUntilIdle()
 
         h.vm.startReply("m1")
@@ -4175,7 +4176,7 @@ class ChatViewModelTest {
     @Test
     fun sending_stops_the_typing_emission() = runTest(dispatcher) {
         val h = harness(flowOf(CacheResult.Empty), currentUser = me)
-        coEvery { h.repo.sendOptimistic(any(), any(), any(), any(), any()) } returns "cmid_1"
+        coEvery { h.repo.sendOptimistic(any(), any(), any(), any(), any(), origin = any()) } returns "cmid_1"
         advanceUntilIdle()
 
         h.vm.onDraftChange("hello")

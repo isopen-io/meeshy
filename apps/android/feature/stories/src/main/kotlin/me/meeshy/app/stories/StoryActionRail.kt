@@ -66,6 +66,10 @@ data class StoryRailCounts(
     val views: Int = 0,
     /** Ce lecteur a republié la story : « Republier » prend la teinte d'une participation, comme le cœur (#14443). */
     val reposted: Boolean = false,
+    /** Favoris servis de la story, mis à jour à l'instant du geste (#22636). */
+    val bookmarks: Int = 0,
+    /** Ce lecteur a mis la story dans ses favoris : le marque-page se remplit, comme aux réels. */
+    val bookmarked: Boolean = false,
 )
 
 /** Les gestes des boutons du rail qui n'ouvrent ni barre ni geste de balayage (#14313). */
@@ -79,6 +83,8 @@ class StoryRailTaps(
     val onComments: () -> Unit = {},
     val onToggleSound: () -> Unit = {},
     val onSave: () -> Unit = {},
+    /** Le marque-page (#22636) : la story entre ou sort des favoris. */
+    val onBookmark: () -> Unit = {},
 )
 
 /**
@@ -101,7 +107,7 @@ private val RailSpacingTight = MeeshySpacing.xsPlus
 
 /**
  * Right-side action rail of the story viewer — Android mirror of the iOS `StoryActionSidebarView` : Son, Réagir,
- * Répondre, Envoyer, Republier ou Vues, Composer, Imager, Enregistrer, Commentaires, Traductions, dans l'ordre d'iOS.
+ * Répondre, Marque-page, Envoyer, Republier ou Vues, Composer, Imager, Enregistrer, Commentaires, Traductions, dans l'ordre d'iOS.
  * Composer porte l'icône du post ; la baguette est Imager (#16334). Réagir et
  * Traductions carry two gesture layers: a plain tap and a longpress-then-drag that streams [StoryScrubEvent]s to the
  * screen, which owns the bars, the hit-testing and the flight animation. Le rail prend la densité qui tient : espacement
@@ -133,18 +139,19 @@ fun StoryActionRail(
         if (plan.showsReply) {
             StoryRailButton(
                 icon = MeeshyIcons.Reply,
-                caption = stringResource(R.string.stories_action_reply),
+                caption = null,
                 accessibilityLabel = stringResource(R.string.stories_action_reply),
                 onTap = onTapReply,
             )
         }
+        if (plan.showsBookmark) StoryRailBookmarkButton(counts, taps.onBookmark)
         StoryRailTapButtons(plan, counts, emphasis, taps)
         if (plan.showsComments) {
             StoryRailButton(
                 icon = FullscreenChromeSymbol.Comments.icon,
-                caption = counts.comments.toString(),
+                caption = StoryRailCaption.of(counts.comments),
                 accessibilityLabel = stringResource(R.string.stories_comments_open),
-                value = counts.comments.toString(),
+                value = counts.comments.takeIf { it > 0 }?.toString(),
                 isActive = emphasis.live.commentsOpen,
                 outline = emphasis.outline(StoryRailEmphasisAction.COMMENTS),
                 onTap = taps.onComments,
@@ -194,7 +201,7 @@ private fun StoryRailSoundButton(emphasis: StoryRailEmphasis, onToggle: () -> Un
     val label = stringResource(if (emphasis.isMuted) R.string.stories_action_mute else R.string.stories_action_sound)
     StoryRailButton(
         icon = if (emphasis.isMuted) MeeshyIcons.VolumeOff else MeeshyIcons.VolumeUp,
-        caption = label,
+        caption = null,
         accessibilityLabel = label,
         isActive = !emphasis.isMuted,
         outline = emphasis.outline(StoryRailEmphasisAction.SOUND),
@@ -226,7 +233,7 @@ private fun StoryRailHeartButton(
     val react = stringResource(R.string.stories_action_react)
     StoryRailButton(
         icon = Icons.Filled.Favorite,
-        caption = if (reactionCount > 0) reactionCount.toString() else react,
+        caption = StoryRailCaption.of(reactionCount),
         accessibilityLabel = react,
         value = reactionCount.takeIf { it > 0 }?.toString(),
         isActive = emphasis.participation.hasReacted,
@@ -283,7 +290,7 @@ private fun StoryRailTapButtons(plan: StoryRailPlan, counts: StoryRailCounts, em
         val send = stringResource(R.string.stories_action_send)
         StoryRailButton(
             icon = MeeshyIcons.Send,
-            caption = countOr(counts.shares, send),
+            caption = StoryRailCaption.of(counts.shares),
             accessibilityLabel = send,
             value = counts.shares.takeIf { it > 0 }?.toString(),
             outline = emphasis.outline(StoryRailEmphasisAction.FORWARD),
@@ -294,7 +301,7 @@ private fun StoryRailTapButtons(plan: StoryRailPlan, counts: StoryRailCounts, em
         val repost = stringResource(R.string.stories_action_repost)
         StoryRailButton(
             icon = FullscreenChromeSymbol.Repost.icon,
-            caption = countOr(counts.reposts, repost),
+            caption = StoryRailCaption.of(counts.reposts),
             accessibilityLabel = repost,
             value = counts.reposts.takeIf { it > 0 }?.toString(),
             isActive = counts.reposted || emphasis.participation.hasReposted,
@@ -305,7 +312,7 @@ private fun StoryRailTapButtons(plan: StoryRailPlan, counts: StoryRailCounts, em
         val views = stringResource(R.string.stories_action_views)
         StoryRailButton(
             icon = MeeshyIcons.EyeFilled,
-            caption = countOr(counts.views, views),
+            caption = StoryRailCaption.of(counts.views),
             accessibilityLabel = views,
             value = counts.views.takeIf { it > 0 }?.toString(),
             onTap = taps.onViews,
@@ -322,12 +329,31 @@ private fun StoryRailTapButtons(plan: StoryRailPlan, counts: StoryRailCounts, em
     if (plan.showsExport) StoryRailSaveButton(emphasis.saving, taps.onSave)
 }
 
+/**
+ * Le marque-page (#22636) : même glyphe et même teinte qu'aux réels (`ReelRail`), à la place d'iOS — après Répondre,
+ * avant Envoyer. Le libellé dit le geste offert, l'état et le compte se lisent dans la description d'état.
+ */
+@Composable
+private fun StoryRailBookmarkButton(counts: StoryRailCounts, onTap: () -> Unit) {
+    val label = stringResource(if (counts.bookmarked) R.string.stories_action_unbookmark else R.string.stories_action_bookmark)
+    StoryRailButton(
+        icon = if (counts.bookmarked) MeeshyIcons.BookmarkFilled else MeeshyIcons.Bookmark,
+        caption = StoryRailCaption.of(counts.bookmarks),
+        accessibilityLabel = label,
+        value = counts.bookmarks.takeIf { it > 0 }?.toString(),
+        isActive = counts.bookmarked,
+        tint = if (counts.bookmarked) MeeshyPalette.Warning else MeeshyPalette.White,
+        outline = MeeshyPalette.Warning.takeIf { counts.bookmarked },
+        onTap = onTap,
+    )
+}
+
 /** « Enregistrer » (auteur) ; pendant l'export, l'anneau de progression prend sa place et reste muet au toucher. */
 @Composable
 private fun StoryRailSaveButton(saving: Boolean, onSave: () -> Unit) {
     val save = stringResource(R.string.stories_action_save)
     if (!saving) {
-        StoryRailButton(icon = MeeshyIcons.Download, caption = save, accessibilityLabel = save, onTap = onSave)
+        StoryRailButton(icon = MeeshyIcons.Download, caption = null, accessibilityLabel = save, onTap = onSave)
         return
     }
     val busy = stringResource(R.string.stories_rail_saving)
@@ -342,4 +368,7 @@ private fun StoryRailSaveButton(saving: Boolean, onSave: () -> Unit) {
     }
 }
 
-private fun countOr(count: Int, label: String): String = if (count > 0) count.toString() else label
+/** Sous un bouton du rail : le compte quand il y en a un, rien sinon (un zéro n'est pas écrit) ; le nom reste dans la description du bouton. */
+internal object StoryRailCaption {
+    fun of(count: Int): String? = count.takeIf { it > 0 }?.toString()
+}

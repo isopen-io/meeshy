@@ -3,17 +3,19 @@ package me.meeshy.app.profile
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -24,28 +26,41 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.delay
-import me.meeshy.feature.profile.R
 import me.meeshy.sdk.model.relation.BringAvailability
+import me.meeshy.sdk.model.relation.BringRemainingBadge
 import me.meeshy.ui.R as UiR
+import me.meeshy.ui.component.MeeshyInfoNote
+import me.meeshy.ui.component.MeeshyInfoNoted
+import me.meeshy.ui.component.bring.BringConfirmDialog
+import me.meeshy.ui.component.kit.MeeshyBadge
+import me.meeshy.ui.component.kit.MeeshyBadgeContent
+import me.meeshy.ui.component.kit.MeeshyBadgeKind
+import me.meeshy.ui.component.kit.MeeshyBadgeSize
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
+import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
 
 internal const val PROFILE_BRING_SEND_TAG = "bring.send"
 internal const val PROFILE_BRING_CANCEL_TAG = "bring.cancel"
+internal const val PROFILE_BRING_BADGE_TAG = "bring.badge"
 
 /** Le temps pendant lequel un refus reste dit sous la ligne avant de s'effacer. */
 private const val NOTICE_VISIBLE_MS = 4_000L
@@ -72,15 +87,11 @@ internal fun ProfileBringRow(
             .padding(MeeshySpacing.md),
         verticalArrangement = Arrangement.spacedBy(MeeshySpacing.sm),
     ) {
-        Text(
-            text = stringResource(R.string.profile_bring_explain),
-            style = MaterialTheme.typography.bodySmall,
-            color = MeeshyTheme.tokens.textSecondary,
-        )
+        BringExplanation()
         when {
             state.ringing != null -> RingingLine(displayName, onCancel = viewModel::cancel)
             availability.isExhausted -> Text(
-                text = stringResource(R.string.profile_bring_quota, displayName),
+                text = stringResource(UiR.string.bring_quota, displayName),
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = MeeshyTheme.tokens.textPrimary,
@@ -101,27 +112,43 @@ internal fun ProfileBringRow(
     }
 }
 
+/**
+ * Ce qu'est le Bring, VISIBLE au repos (repère propre à Meeshy, règle 7 de l'épure #17584) ; seul le cas limite
+ * — un iPhone en silencieux — passe derrière un (i) dont le nom est la question.
+ */
+@Composable
+internal fun BringExplanation() {
+    var openNote by rememberSaveable { mutableStateOf<String?>(null) }
+    MeeshyInfoNoted(
+        note = MeeshyInfoNote(
+            question = stringResource(UiR.string.bring_silent_question),
+            text = stringResource(UiR.string.bring_silent_note),
+        ),
+        openNoteId = openNote,
+        onOpenNoteIdChange = { openNote = it },
+        modifier = Modifier.fillMaxWidth(),
+        tint = MeeshyTheme.tokens.textSecondary,
+    ) {
+        Text(
+            text = stringResource(UiR.string.bring_explain),
+            style = MaterialTheme.typography.bodySmall,
+            color = MeeshyTheme.tokens.textSecondary,
+        )
+    }
+}
+
+/**
+ * Le bouton d'envoi (#24076, iso `BringRemainingBadge`) : le compte de ce qui reste ne s'écrit plus. Il n'en reste qu'UN :
+ * une pastille « 1 » sur la cloche ; plusieurs ou sans limite : rien. TalkBack dit toujours le compte complet.
+ */
 @Composable
 private fun SendLine(availability: BringAvailability, name: String, isSending: Boolean, onSend: () -> Unit) {
     val haptics = rememberMeeshyHaptics()
-    val remaining = availability.remainingToday
-    val a11y = stringResource(R.string.profile_bring_confirm_title, name)
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.md)) {
-        Text(
-            text = if (remaining == null) {
-                stringResource(R.string.profile_bring_unlimited)
-            } else {
-                stringResource(R.string.profile_bring_remaining, remaining)
-            },
-            style = MaterialTheme.typography.bodySmall,
-            color = MeeshyTheme.tokens.textSecondary,
-            modifier = Modifier.weight(1f),
-        )
-        Text(
-            text = "🔔 " + stringResource(R.string.profile_bring_action),
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.Bold,
-            color = Color.White,
+    val a11y = stringResource(UiR.string.bring_confirm_title, name)
+    val count = bringCountSpoken(availability)
+    val badge = BringRemainingBadge.resolve(availability).text(LocalConfiguration.current.locales[0])
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+        Row(
             modifier = Modifier
                 .heightIn(min = 48.dp)
                 .clip(CircleShape)
@@ -130,11 +157,44 @@ private fun SendLine(availability: BringAvailability, name: String, isSending: B
                     haptics.medium()
                     onSend()
                 }
-                .semantics { contentDescription = a11y }
+                .semantics(mergeDescendants = true) {
+                    contentDescription = a11y
+                    stateDescription = count
+                }
                 .testTag(PROFILE_BRING_SEND_TAG)
                 .padding(horizontal = MeeshySpacing.lg, vertical = MeeshySpacing.md),
-        )
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.sm),
+        ) {
+            Box {
+                Icon(MeeshyIcons.BellFilled, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                if (badge != null) {
+                    MeeshyBadge(
+                        content = MeeshyBadgeContent.Label(badge),
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .offset(x = 10.dp, y = (-8).dp)
+                            .clearAndSetSemantics { testTag = PROFILE_BRING_BADGE_TAG },
+                        kind = MeeshyBadgeKind.Accent,
+                        size = MeeshyBadgeSize.S18,
+                    )
+                }
+            }
+            Text(
+                text = stringResource(UiR.string.bring_action),
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Bold,
+                color = Color.White,
+            )
+        }
     }
+}
+
+/** Ce que la VOIX garde du compte (#24076) : « Restants aujourd'hui : 2 », ou « Sans limite aujourd'hui ». */
+@Composable
+internal fun bringCountSpoken(availability: BringAvailability): String {
+    val remaining = availability.remainingToday ?: return stringResource(UiR.string.bring_unlimited)
+    return stringResource(UiR.string.bring_remaining, remaining)
 }
 
 @Composable
@@ -142,7 +202,7 @@ private fun RingingLine(name: String, onCancel: () -> Unit) {
     val haptics = rememberMeeshyHaptics()
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.md)) {
         Text(
-            text = "🔔 " + stringResource(R.string.profile_bring_ringing, name),
+            text = "🔔 " + stringResource(UiR.string.bring_ringing, name),
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.SemiBold,
             color = MeeshyTheme.tokens.textPrimary,
@@ -151,7 +211,7 @@ private fun RingingLine(name: String, onCancel: () -> Unit) {
                 .semantics { liveRegion = LiveRegionMode.Polite },
         )
         Text(
-            text = stringResource(R.string.profile_bring_cancel),
+            text = stringResource(UiR.string.bring_cancel),
             style = MaterialTheme.typography.bodySmall,
             fontWeight = FontWeight.SemiBold,
             color = MeeshyPalette.Error,
@@ -174,36 +234,14 @@ private fun NoticeLine(notice: BringNotice, name: String, onShown: () -> Unit) {
         onShown()
     }
     val text = when (notice) {
-        BringNotice.QUOTA -> stringResource(R.string.profile_bring_quota, name)
-        BringNotice.OFFLINE -> stringResource(R.string.profile_bring_offline)
-        BringNotice.FAILED -> stringResource(R.string.profile_bring_failed)
+        BringNotice.QUOTA -> stringResource(UiR.string.bring_quota, name)
+        BringNotice.OFFLINE -> stringResource(UiR.string.bring_offline)
+        BringNotice.FAILED -> stringResource(UiR.string.bring_failed)
     }
     Text(
         text = text,
         style = MaterialTheme.typography.bodySmall,
         color = MeeshyPalette.Error,
         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive },
-    )
-}
-
-/** La confirmation qui dit l'usage et ses limites : « Meeshy n'est pas un service d'urgence ». */
-@Composable
-private fun BringConfirmDialog(name: String, onConfirm: () -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.profile_bring_confirm_title, name)) },
-        text = { Text(stringResource(R.string.profile_bring_confirm_body, name)) },
-        confirmButton = {
-            TextButton(onClick = onConfirm) {
-                Text(
-                    stringResource(R.string.profile_bring_confirm_send),
-                    color = MeeshyPalette.Error,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(UiR.string.common_cancel)) }
-        },
     )
 }

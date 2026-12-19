@@ -1,0 +1,524 @@
+[
+  {
+    "_label": "sans profil ni histogramme, tiré à 5 h : un des douze débuts, 3 h, calibrage du jour",
+    "input": {
+      "userId": "vector-user",
+      "dayKey": "2026-12-01",
+      "level": 12,
+      "flameDays": 3,
+      "nowMinute": 300,
+      "activeHours": null,
+      "usage": {},
+      "multilingual": false
+    },
+    "expected": {
+      "mission": {
+        "difficulty": "medium",
+        "templateKey": "reply-conversations",
+        "signal": "reply-distinct-conversations",
+        "prism": false,
+        "target": 4,
+        "reward": 171,
+        "glory": 0
+      },
+      "startMinute": 540,
+      "endMinute": 720
+    }
+  },
+  {
+    "_label": "sans profil, autre compte",
+    "input": {
+      "userId": "vector-other",
+      "dayKey": "2026-12-01",
+      "level": 12,
+      "flameDays": 3,
+      "nowMinute": 300,
+      "activeHours": null,
+      "usage": {},
+      "multilingual": false
+    },
+    "expected": {
+      "mission": {
+        "difficulty": "medium",
+        "templateKey": "publish-story",
+        "signal": "axis:content.story",
+        "prism": false,
+        "target": 2,
+        "reward": 1463,
+        "glory": 0
+      },
+      "startMinute": 780,
+      "endMinute": 960
+    }
+  },
+  {
+    "_label": "sans profil, autre jour",
+    "input": {
+      "userId": "vector-user",
+      "dayKey": "2026-12-02",
+      "level": 12,
+      "flameDays": 3,
+      "nowMinute": 300,
+      "activeHours": null,
+      "usage": {},
+      "multilingual": false
+    },
+    "expected": {
+      "mission": {
+        "difficulty": "medium",
+        "templateKey": "publish-post",
+        "signal": "axis:content.post",
+        "prism": false,
+        "target": 1,
+        "reward": 1219,
+        "glory": 0
+      },
+      "startMinute": 1080,
+      "endMinute": 1260
+    }
+  },
+  {
+    "_label": "noctambule tiré à 20 h 30 : 20 h ⇒ 23 h",
+    "input": {
+      "userId": "vector-user",
+      "dayKey": "2026-12-01",
+      "level": 12,
+      "flameDays": 3,
+      "nowMinute": 1230,
+      "activeHours": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        80,
+        0
+      ],
+      "usage": {},
+      "multilingual": false
+    },
+    "expected": {
+      "mission": {
+        "difficulty": "medium",
+        "templateKey": "reply-conversations",
+        "signal": "reply-distinct-conversations",
+        "prism": false,
+        "target": 4,
+        "reward": 171,
+        "glory": 0
+      },
+      "startMinute": 1200,
+      "endMinute": 1380
+    }
+  },
+  {
+    "_label": "tiré à 19 h 30 : seul le soir reste",
+    "input": {
+      "userId": "vector-user",
+      "dayKey": "2026-12-01",
+      "level": 12,
+      "flameDays": 3,
+      "nowMinute": 1170,
+      "activeHours": null,
+      "usage": {},
+      "multilingual": false
+    },
+    "expected": {
+      "mission": {
+        "difficulty": "medium",
+        "templateKey": "reply-conversations",
+        "signal": "reply-distinct-conversations",
+        "prism": false,
+        "target": 4,
+        "reward": 171,
+        "glory": 0
+      },
+      "startMinute": 1080,
+      "endMinute": 1260
+    }
+  },
+  {
+    "_label": "tiré à 22 h pile : la plage de 20 h tient encore une heure",
+    "input": {
+      "userId": "vector-user",
+      "dayKey": "2026-12-01",
+      "level": 12,
+      "flameDays": 3,
+      "nowMinute": 1320,
+      "activeHours": null,
+      "usage": {},
+      "multilingual": false
+    },
+    "expected": {
+      "mission": {
+        "difficulty": "medium",
+        "templateKey": "reply-conversations",
+        "signal": "reply-distinct-conversations",
+        "prism": false,
+        "target": 4,
+        "reward": 171,
+        "glory": 0
+      },
+      "startMinute": 1200,
+      "endMinute": 1380
+    }
+  },
+  {
+    "_label": "tiré à 22 h 01 : plus rien ne tient",
+    "input": {
+      "userId": "vector-user",
+      "dayKey": "2026-12-01",
+      "level": 12,
+      "flameDays": 3,
+      "nowMinute": 1321,
+      "activeHours": null,
+      "usage": {},
+      "multilingual": false
+    },
+    "expected": null
+  },
+  {
+    "_label": "tiré à 22 h 30 : rien",
+    "input": {
+      "userId": "vector-user",
+      "dayKey": "2026-12-01",
+      "level": 12,
+      "flameDays": 3,
+      "nowMinute": 1350,
+      "activeHours": null,
+      "usage": {},
+      "multilingual": false
+    },
+    "expected": null
+  },
+  {
+    "_label": "un geste par jour, difficile : un plancher de 1, objectif 1",
+    "input": {
+      "userId": "vector-user",
+      "dayKey": "2026-12-01",
+      "level": 45,
+      "flameDays": 3,
+      "nowMinute": 300,
+      "activeHours": null,
+      "usage": {},
+      "multilingual": true,
+      "profile": {
+        "capabilities": [
+          "contacts",
+          "active-conversations",
+          "communities",
+          "multilingual"
+        ],
+        "habits": {
+          "content.text_message": 1,
+          "content.audio_message": 1,
+          "content.post": 1,
+          "content.story": 1,
+          "comment.text": 1,
+          "comment.audio": 1,
+          "tool.reaction": 1,
+          "tool.sticker": 1,
+          "tool.attachment": 1
+        }
+      }
+    },
+    "expected": {
+      "mission": {
+        "difficulty": "hard",
+        "templateKey": "voice-comments",
+        "signal": "axis:comment.audio",
+        "prism": false,
+        "target": 1,
+        "reward": 526,
+        "glory": 0
+      },
+      "startMinute": 540,
+      "endMinute": 720
+    }
+  },
+  {
+    "_label": "un geste par jour, facile",
+    "input": {
+      "userId": "vector-user",
+      "dayKey": "2026-12-01",
+      "level": 6,
+      "flameDays": 3,
+      "nowMinute": 300,
+      "activeHours": null,
+      "usage": {},
+      "multilingual": false,
+      "profile": {
+        "capabilities": [
+          "contacts",
+          "active-conversations",
+          "communities",
+          "multilingual"
+        ],
+        "habits": {
+          "content.text_message": 1,
+          "content.audio_message": 1,
+          "content.post": 1,
+          "content.story": 1,
+          "comment.text": 1,
+          "comment.audio": 1,
+          "tool.reaction": 1,
+          "tool.sticker": 1,
+          "tool.attachment": 1
+        }
+      }
+    },
+    "expected": {
+      "mission": {
+        "difficulty": "easy",
+        "templateKey": "send-voice",
+        "signal": "axis:content.audio_message",
+        "prism": false,
+        "target": 1,
+        "reward": 64,
+        "glory": 0
+      },
+      "startMinute": 540,
+      "endMinute": 720
+    }
+  },
+  {
+    "_label": "très actif à 18 h, difficile : objectif tenu par la plage",
+    "input": {
+      "userId": "vector-user",
+      "dayKey": "2026-12-01",
+      "level": 45,
+      "flameDays": 3,
+      "nowMinute": 300,
+      "activeHours": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        50,
+        4,
+        0,
+        0,
+        0,
+        0
+      ],
+      "usage": {},
+      "multilingual": true,
+      "profile": {
+        "capabilities": [
+          "contacts",
+          "active-conversations",
+          "communities",
+          "multilingual"
+        ],
+        "habits": {
+          "content.text_message": 60,
+          "content.audio_message": 60,
+          "content.post": 60,
+          "content.story": 60,
+          "comment.text": 60,
+          "comment.audio": 60,
+          "tool.reaction": 60,
+          "tool.sticker": 60,
+          "tool.attachment": 60
+        }
+      }
+    },
+    "expected": {
+      "mission": {
+        "difficulty": "hard",
+        "templateKey": "reply-conversations-wide",
+        "signal": "reply-distinct-conversations",
+        "prism": false,
+        "target": 8,
+        "reward": 475,
+        "glory": 0
+      },
+      "startMinute": 1020,
+      "endMinute": 1200
+    }
+  },
+  {
+    "_label": "très actif à 18 h, moyen",
+    "input": {
+      "userId": "vector-user",
+      "dayKey": "2026-12-01",
+      "level": 20,
+      "flameDays": 3,
+      "nowMinute": 300,
+      "activeHours": [
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        50,
+        4,
+        0,
+        0,
+        0,
+        0
+      ],
+      "usage": {
+        "axis:content.story": 30
+      },
+      "multilingual": false,
+      "profile": {
+        "capabilities": [
+          "contacts",
+          "active-conversations",
+          "communities",
+          "multilingual"
+        ],
+        "habits": {
+          "content.text_message": 60,
+          "content.audio_message": 60,
+          "content.post": 60,
+          "content.story": 60,
+          "comment.text": 60,
+          "comment.audio": 60,
+          "tool.reaction": 60,
+          "tool.sticker": 60,
+          "tool.attachment": 60
+        }
+      }
+    },
+    "expected": {
+      "mission": {
+        "difficulty": "medium",
+        "templateKey": "comment-text",
+        "signal": "comment-others-post",
+        "prism": false,
+        "target": 6,
+        "reward": 1681,
+        "glory": 0
+      },
+      "startMinute": 1020,
+      "endMinute": 1200
+    }
+  },
+  {
+    "_label": "profil sans histogramme : 3 h sur 15 de la journée",
+    "input": {
+      "userId": "vector-user",
+      "dayKey": "2026-12-01",
+      "level": 45,
+      "flameDays": 3,
+      "nowMinute": 300,
+      "activeHours": null,
+      "usage": {},
+      "multilingual": false,
+      "profile": {
+        "capabilities": [
+          "contacts",
+          "active-conversations",
+          "communities",
+          "multilingual"
+        ],
+        "habits": {
+          "content.text_message": 20,
+          "content.audio_message": 20,
+          "content.post": 20,
+          "content.story": 20,
+          "comment.text": 20,
+          "comment.audio": 20,
+          "tool.reaction": 20,
+          "tool.sticker": 20,
+          "tool.attachment": 20
+        }
+      }
+    },
+    "expected": {
+      "mission": {
+        "difficulty": "hard",
+        "templateKey": "publish-posts",
+        "signal": "axis:content.post",
+        "prism": false,
+        "target": 3,
+        "reward": 5105,
+        "glory": 0
+      },
+      "startMinute": 540,
+      "endMinute": 720
+    }
+  },
+  {
+    "_label": "rien ne tient : le plus facile du tirage, à son plancher",
+    "input": {
+      "userId": "vector-user",
+      "dayKey": "2026-12-01",
+      "level": 45,
+      "flameDays": 3,
+      "nowMinute": 300,
+      "activeHours": null,
+      "usage": {},
+      "multilingual": false,
+      "profile": {
+        "capabilities": [
+          "contacts",
+          "active-conversations"
+        ],
+        "habits": {}
+      },
+      "excludedSignals": [
+        "axis:comment.audio"
+      ]
+    },
+    "expected": {
+      "mission": {
+        "difficulty": "hard",
+        "templateKey": "publish-posts",
+        "signal": "axis:content.post",
+        "prism": false,
+        "target": 2,
+        "reward": 3494,
+        "glory": 0
+      },
+      "startMinute": 540,
+      "endMinute": 720
+    }
+  }
+]

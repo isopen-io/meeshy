@@ -4,10 +4,11 @@ import MeeshySDK
 // MARK: - La bannière du joueur (#9494, conception XIII.1)
 //
 // MIROIR de `apps/web/src/components/player-banner.tsx` : le bandeau du haut, quand ni un appel ni un audio ne
-// l'occupe, montre la progression du joueur en grand. Ordre FIXE, de gauche à droite : l'anneau de niveau (avec
-// l'emblème du palier et son chiffre romain, #9481), la jauge vers le niveau suivant, les Meeshes, le blason du
-// rang, la gemme de ligue et la place, la Flamme. SEULEMENT ce qui existe (`GamePlayerBanner`) : un élément sans
-// donnée ne se dessine pas.
+// l'occupe, montre la progression du joueur en grand. Ordre FIXE, du début à la fin : EN TÊTE le blason du rang et
+// sa jauge de Gloire — devenir Légende est l'objet du jeu (#17394, #19705) —, puis l'anneau de niveau (avec l'emblème
+// du palier et son chiffre romain, #9481), la jauge vers le niveau suivant, les Meeshes, la gemme de ligue et la
+// place, la Flamme ; au milieu, sous la Flamme, le Rêve du jour puis le contenant de l'Héritage (#17437).
+// SEULEMENT ce qui existe (`GamePlayerBanner`) : un élément sans donnée ne se dessine pas.
 //
 // Décor : la Signature en filigrane, teintée par la couleur du palier ; aucune bulle. Le fond est un APLAT
 // (`Palette.surface`) : la bande du haut de l'app le reprend à l'identique, la couture ne peut pas dériver. Sur
@@ -20,8 +21,8 @@ import MeeshySDK
 // n'observe aucun singleton, ne navigue nulle part : l'hôte la pose dans un bouton qui ouvre Progression, lui
 // donne sa phrase de lecteur d'écran, et joue l'entrée, la sortie et le reflet (`sheen`).
 //
-// Accessibilité : UN seul élément (`accessibilityLabel`, la phrase localisée de l'hôte — « Niveau 34, Éclat, 78 %
-// vers le 35, 12 Meeshes, Conteur III, ligue Jade 4e, Flamme 23 jours ») ; ses dessins sont ignorés. Hauteur
+// Accessibilité : UN seul élément (`accessibilityLabel`, la phrase localisée de l'hôte — « Conteur III, Niveau 34,
+// Éclat, 78 % vers le 35, 12 Meeshes, ligue Jade 4e, Flamme 23 jours ») ; ses dessins sont ignorés. Hauteur
 // d'au moins 48 pt (#11125). Dynamic Type : au-delà de XXL, la jauge passe SOUS l'anneau et les pièces se rangent en grille.
 
 public struct PlayerBannerView: View {
@@ -50,10 +51,18 @@ public struct PlayerBannerView: View {
         public let gloryMissing: String?
         /// La phrase de lecteur d'écran de CHAQUE pièce quand elles sont des boutons (`onSelect`).
         public let pieceLabels: [GamePlayerBanner.Piece: String]
+        /// « +40 » : le gain d'une Offrande que l'hôte vient d'ouvrir sur place (#18199), dit quelques secondes à la
+        /// place de la pièce ; `nil` le reste du temps.
+        public let offeringReward: String?
+        /// « Offrande ouverte : +40 étincelles », ce que lit VoiceOver de ce gain.
+        public let offeringRewardLabel: String?
 
         public init(points: String, missing: String? = nil, meeshes: String? = nil, place: String? = nil, flameDays: String? = nil,
                     trophies: String? = nil, mission: String? = nil, season: String? = nil, rank: String? = nil,
-                    gloryMissing: String? = nil, pieceLabels: [GamePlayerBanner.Piece: String] = [:]) {
+                    gloryMissing: String? = nil, pieceLabels: [GamePlayerBanner.Piece: String] = [:],
+                    offeringReward: String? = nil, offeringRewardLabel: String? = nil) {
+            self.offeringReward = offeringReward
+            self.offeringRewardLabel = offeringRewardLabel
             self.rank = rank
             self.gloryMissing = gloryMissing
             self.points = points
@@ -102,13 +111,13 @@ public struct PlayerBannerView: View {
     /// La cible tactile minimale d'une pièce.
     public static let pieceTarget: CGFloat = 44
 
-    /// Le MILIEU du bandeau (#11125, décision porteur 2026-10-20) : la Flamme et les Meeshes en haut, la mission et
-    /// la ligue dessous, entre les étincelles (à gauche) et la Gloire (à droite). Deux lignes de 24 pt — compromis
+    /// Le MILIEU du bandeau (#11125) : la Flamme et les Meeshes en haut, la mission, le contenant de l'Héritage
+    /// (#17437) et la ligue dessous, entre les étincelles (à gauche) et la Gloire (à droite). Deux lignes de 24 pt — compromis
     /// demandé par le porteur pour que le bandeau tienne en 48 pt, ces pièces sortent de la cible de 44.
-    public static let middlePieces: [GamePlayerBanner.Piece] = [.flame, .meesh, .mission, .league]
+    public static let middlePieces: [GamePlayerBanner.Piece] = [.flame, .meesh, .mission, .offering, .treasury, .league]
     public static let cornerTarget: CGFloat = 24
     /// Ce que la rangée compacte montre ; trophées et saison n'y tiennent pas et restent à la disposition empilée.
-    public static let compactPieces: [GamePlayerBanner.Piece] = [.level, .sparks, .flame, .meesh, .mission, .league, .rank]
+    public static let compactPieces: [GamePlayerBanner.Piece] = [.level, .sparks, .flame, .meesh, .mission, .offering, .treasury, .league, .rank]
 
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -187,10 +196,14 @@ public struct PlayerBannerView: View {
 
     // MARK: Le bandeau compact (#11125)
 
-    /// UNE rangée : à gauche l'anneau et la jauge des étincelles, au milieu la Flamme, les Meeshes, la mission et la
-    /// ligue, à droite le rang et sa jauge de Gloire. Aucune pièce ne passe sous les jauges.
+    /// UNE rangée : en tête le rang et sa jauge de Gloire (#19705), puis l'anneau et la jauge des étincelles, au milieu
+    /// la Flamme, les Meeshes, la mission et la ligue. Aucune pièce ne passe sous les jauges.
     private var compactRow: some View {
         HStack(spacing: 6) {
+            if let rank = model.rank {
+                select(.rank) { gloryGauge(rank) }
+                    .frame(minWidth: 56, maxWidth: .infinity, alignment: .leading)
+            }
             if model.showsLevel { select(.level) { ring(side: compactRingSide) } }
             if model.showsScore {
                 select(.sparks) { if model.showsLevel { gauge } else { scoreOnly } }
@@ -199,23 +212,21 @@ public struct PlayerBannerView: View {
                 Spacer(minLength: 0)
             }
             middle
-            if let rank = model.rank {
-                select(.rank) { gloryGauge(rank) }
-                    .frame(minWidth: 56, maxWidth: .infinity, alignment: .leading)
-            }
         }
     }
 
     @ViewBuilder
     private var middle: some View {
         let shown = model.pieces.filter(Self.middlePieces.contains)
-        if !shown.isEmpty {
+        if !shown.isEmpty || texts.offeringReward != nil {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 4) {
                     ForEach(shown.filter { $0 == .flame || $0 == .meesh }, id: \.self) { middlePiece($0) }
                 }
                 HStack(spacing: 4) {
-                    ForEach(shown.filter { $0 == .mission || $0 == .league }, id: \.self) { middlePiece($0) }
+                    ForEach(shown.filter { $0 == .mission || $0 == .offering }, id: \.self) { middlePiece($0) }
+                    offeringRewardPiece
+                    ForEach(shown.filter { $0 == .treasury || $0 == .league }, id: \.self) { middlePiece($0) }
                 }
             }
             .fixedSize()
@@ -231,7 +242,11 @@ public struct PlayerBannerView: View {
             case .meesh:
                 piece(text: texts.meeshes) { MeeshCoinView(face: .obverse, edition: .silver, figures: nil).frame(width: 18, height: 18) }
             case .mission:
-                piece(text: texts.mission) { symbol("target", side: 16) }
+                if let mission = model.dailyMission { ActDots(done: mission.done, total: mission.total, ink: palette.ink, side: 7) }
+            case .offering:
+                ChestView(isOpen: false).frame(width: 22, height: 18)
+            case .treasury:
+                if let tier = model.treasury { TreasuryTierEmblem(tier: tier, side: 18, color: palette.ink) }
             case .league:
                 if let league = model.league { piece(text: texts.place) { LeagueGemView(league: league.league).frame(width: 18, height: 18) } }
             default:
@@ -248,7 +263,7 @@ public struct PlayerBannerView: View {
                 if let name = texts.rank {
                     Text(name)
                         .font(.system(.footnote, design: .rounded).weight(.bold))
-                        .foregroundColor(palette.ink)
+                        .foregroundStyle(palette.ink)
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
                 }
@@ -269,10 +284,13 @@ public struct PlayerBannerView: View {
 
     // MARK: Les pièces-boutons (#10846)
 
-    /// Au-delà de XXL : l'anneau et la jauge en haut — chacun son bouton —, puis les autres pièces qui passent à la
-    /// ligne ; aucune cible ne descend sous 44 pt, le bandeau prend la hauteur qu'il faut.
+    /// Au-delà de XXL : le rang en tête (#19705), puis l'anneau et la jauge — chacun son bouton —, puis les autres
+    /// pièces qui passent à la ligne ; aucune cible ne descend sous 44 pt, le bandeau prend la hauteur qu'il faut.
     private var selectableLayout: some View {
         VStack(alignment: .leading, spacing: 6) {
+            if let rank = model.rank {
+                select(.rank) { gloryGauge(rank) }
+            }
             if model.showsLevel || model.showsScore {
                 HStack(spacing: 10) {
                     if model.showsLevel { select(.level) { ring(side: ringWidth) } }
@@ -281,12 +299,13 @@ public struct PlayerBannerView: View {
                     }
                 }
             }
-            let rest = model.pieces.filter { $0 != .level && $0 != .sparks }
-            if !rest.isEmpty {
+            let rest = model.pieces.filter { $0 != .rank && $0 != .level && $0 != .sparks }
+            if !rest.isEmpty || texts.offeringReward != nil {
                 FlowLayout(itemSpacing: 0, lineSpacing: 8) {
                     ForEach(rest, id: \.self) { kind in
                         select(kind) { pieceContent(kind) }
                     }
+                    offeringRewardPiece
                 }
             }
         }
@@ -329,7 +348,11 @@ public struct PlayerBannerView: View {
         case .trophies:
             piece(text: texts.trophies) { symbol("trophy.fill") }
         case .mission:
-            piece(text: texts.mission) { symbol("target") }
+            if let mission = model.dailyMission { ActDots(done: mission.done, total: mission.total, ink: palette.ink, side: 9) }
+        case .offering:
+            ChestView(isOpen: false).frame(width: 28, height: 22)
+        case .treasury:
+            if let tier = model.treasury { TreasuryTierEmblem(tier: tier, side: 22, color: palette.ink) }
         case .season:
             piece(text: texts.season) { symbol("calendar") }
         case .level, .sparks:
@@ -337,10 +360,23 @@ public struct PlayerBannerView: View {
         }
     }
 
+    /// Le gain d'une Offrande ouverte sur place (#18199) : le coffre ouvert et « +40 », dits en UNE phrase.
+    @ViewBuilder
+    private var offeringRewardPiece: some View {
+        if let reward = texts.offeringReward {
+            piece(text: reward) { ChestView(isOpen: true).frame(width: 22, height: 18) }
+                .frame(minHeight: Self.cornerTarget)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(texts.offeringRewardLabel ?? reward)
+                .accessibilityAddTraits(.updatesFrequently)
+                .accessibilityIdentifier("game.player_banner.offering_reward")
+        }
+    }
+
     private func symbol(_ name: String, side: CGFloat = 22) -> some View {
         Image(systemName: name)
             .font(.system(size: side * 16 / 22, weight: .semibold))
-            .foregroundColor(palette.ink)
+            .foregroundStyle(palette.ink)
             .frame(width: side, height: side)
             .accessibilityHidden(true)
     }
@@ -362,9 +398,11 @@ public struct PlayerBannerView: View {
 
     // MARK: Les deux dispositions
 
-    /// Sur une ligne : anneau, jauge qui prend la place restante, puis les pièces — chacun seulement s'il a du sens.
+    /// Sur une ligne : le blason du rang (#19705), l'anneau, la jauge qui prend la place restante, puis les pièces —
+    /// chacun seulement s'il a du sens.
     private var singleRow: some View {
         HStack(spacing: 10) {
+            rankBlason
             if model.showsLevel {
                 ring(side: ringWidth)
                 gauge
@@ -380,17 +418,23 @@ public struct PlayerBannerView: View {
         }
     }
 
-    /// Au-delà de XXL : l'anneau et les pièces en haut, la jauge SOUS l'anneau.
+    /// Au-delà de XXL : le blason du rang et l'anneau en haut (#19705), la jauge SOUS l'anneau, puis les pièces.
     private var stackedLayout: some View {
         VStack(alignment: .leading, spacing: 6) {
             if model.showsLevel {
                 HStack(alignment: .center, spacing: 10) {
+                    rankBlason
                     ring(side: ringWidth)
                     Spacer(minLength: 0)
                 }
                 gauge
             } else if model.showsScore {
-                scoreOnly
+                HStack(alignment: .center, spacing: 10) {
+                    rankBlason
+                    scoreOnly
+                }
+            } else {
+                rankBlason
             }
             if hasPieces {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 72), spacing: 10, alignment: .leading)], alignment: .leading, spacing: 6) {
@@ -424,7 +468,7 @@ public struct PlayerBannerView: View {
         Text(texts.points)
             .font(.system(.footnote, design: .rounded).weight(.bold))
             .monospacedDigit()
-            .foregroundColor(palette.ink)
+            .foregroundStyle(palette.ink)
             .lineLimit(1)
             .minimumScaleFactor(0.8)
             .modifier(BannerNumericRoll())
@@ -452,7 +496,16 @@ public struct PlayerBannerView: View {
     // MARK: Les pièces — seulement ce qui existe
 
     private var hasPieces: Bool {
-        model.meeshes != nil || model.rank != nil || model.league != nil || model.flame != nil
+        model.meeshes != nil || model.league != nil || model.flame != nil
+    }
+
+    /// Le blason du rang, en tête des dispositions sans boutons (#19705) ; rien sans Gloire.
+    @ViewBuilder
+    private var rankBlason: some View {
+        if let rank = model.rank {
+            RankBlasonView(rank: rank.rank, division5: rank.division, mythic: rank.mythic, figures: nil)
+                .frame(width: 34)
+        }
     }
 
     private var pieces: some View {
@@ -463,10 +516,6 @@ public struct PlayerBannerView: View {
     private var pieceViews: some View {
         if model.meeshes != nil, let meeshes = texts.meeshes {
             piece(text: meeshes) { MeeshCoinView(face: .obverse, edition: .silver, figures: nil).frame(width: 22, height: 22) }
-        }
-        if let rank = model.rank {
-            RankBlasonView(rank: rank.rank, division5: rank.division, mythic: rank.mythic, figures: nil)
-                .frame(width: 34)
         }
         if let league = model.league {
             piece(text: texts.place) { LeagueGemView(league: league.league).frame(width: 22, height: 22) }
@@ -483,11 +532,36 @@ public struct PlayerBannerView: View {
                 Text(text)
                     .font(.system(.footnote, design: .rounded).weight(.bold))
                     .monospacedDigit()
-                    .foregroundColor(palette.ink)
+                    .foregroundStyle(palette.ink)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
             }
         }
+    }
+}
+
+// MARK: - Le Rêve en points
+
+/// Le Rêve du jour en points (#18199, miroir d'`ActDots` du web) : un plein par acte réalisé, un creux par acte à
+/// faire. Décoratif : le bouton qui le porte dit « Rêve : 1 sur 3 ».
+private struct ActDots: View {
+    let done: Int
+    let total: Int
+    let ink: Color
+    let side: CGFloat
+
+    var body: some View {
+        HStack(spacing: side * 0.6) {
+            ForEach(0..<max(total, 0), id: \.self) { index in
+                if index < done {
+                    Circle().fill(ink).frame(width: side, height: side)
+                } else {
+                    Circle().strokeBorder(ink.opacity(0.45), lineWidth: 1.5).frame(width: side, height: side)
+                }
+            }
+        }
+        .padding(.horizontal, 2)
+        .accessibilityHidden(true)
     }
 }
 

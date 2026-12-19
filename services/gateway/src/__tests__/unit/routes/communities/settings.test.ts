@@ -21,12 +21,14 @@ jest.mock('../../../../utils/logger-enhanced', () => ({
 jest.mock('../../../../utils/sanitize', () => ({
   SecuritySanitizer: {
     sanitizeText: jest.fn((text: string) => text),
+    sanitizePlainText: jest.fn((text: string) => text),
   },
 }));
 
 // ─── Import after mocks ───────────────────────────────────────────────────────
 
 import { communityRoutes } from '../../../../routes/communities/index';
+import { findFirstIn } from '../../../helpers/mongo-where';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -72,6 +74,9 @@ function makePrisma(overrides: Record<string, any> = {}) {
     },
     conversationShare: {
       deleteMany: jest.fn<any>().mockResolvedValue({ count: 0 }),
+    },
+    messageAttachment: {
+      findFirst: jest.fn<any>().mockResolvedValue(null),
     },
     $transaction: jest.fn<any>().mockImplementation((ops: Promise<unknown>[]) => Promise.all(ops)),
     user: {
@@ -269,6 +274,7 @@ describe('PUT /communities/:id — avatar et bannière (#16788)', () => {
     ["un chemin d'API", '/api/v1/attachments/file/2026/11/a.webp'],
   ])('accepte %s et l\'écrit', async (_label, url) => {
     const prisma = creatorPrisma();
+    prisma.messageAttachment.findFirst = jest.fn<any>().mockResolvedValue({ id: 'att-own' });
     const { app } = await buildApp({ prisma });
     const res = await app.inject({
       method: 'PUT', url: `/communities/${COMMUNITY_ID}`,
@@ -287,6 +293,9 @@ describe('PUT /communities/:id — avatar et bannière (#16788)', () => {
     ['un autre schéma', 'ftp://exemple.org/a.png'],
     ['un chemin protocole-relatif', '//evil.example/a.png'],
     ['une remontée de dossier', '2026/../../etc/passwd'],
+    ["une remontée de dossier derrière /api/ (#16810)", '/api/../../etc/passwd'],
+    ['une remontée encodée dans la clé du flux (#16810)', '/api/v1/attachments/file/2026%2F..%2F..%2Fetc%2Fpasswd'],
+    ["une autre route de l'API (#16810)", '/api/v1/auth/logout'],
   ])('refuse %s en 400 INVALID_COMMUNITY sans rien écrire', async (_label, url) => {
     for (const field of ['avatar', 'banner'] as const) {
       const prisma = creatorPrisma();
@@ -300,5 +309,108 @@ describe('PUT /communities/:id — avatar et bannière (#16788)', () => {
       expect(prisma.community.update).not.toHaveBeenCalled();
       await app.close();
     }
+  });
+});
+
+// ─── #16811 — une image d'identité ne désigne qu'un fichier de l'appelant ─────
+
+describe("PUT /communities/:id — l'image désigne un fichier du créateur (#16811)", () => {
+  const OWN = '2026/11/usr-settings-test-001/community_avatar.webp';
+  const FOREIGN = '2026/11/usr-autre/photo_privee.jpg';
+
+  const creatorPrisma = (stored: { avatar?: string | null; banner?: string | null } = {}) => {
+    const prisma = makePrisma();
+    prisma.community.findFirst = jest.fn<any>().mockResolvedValue({
+      id: COMMUNITY_ID, createdBy: USER_ID, identifier: 'mshy_test', isPrivate: false,
+      avatar: stored.avatar ?? null, banner: stored.banner ?? null,
+    });
+    // #20113 — le double APPLIQUE le `where` à des LIGNES. Il affirmait
+    // `where.uploadedBy === USER_ID && where.OR.some(…)`, donc il encodait la
+    // forme de la requête et sa propre copie de la condition : il rendait vrai
+    // ce que l'appelant lui demandait, et un changement d'espace de clés ne
+    // pouvait pas s'y voir.
+    prisma.messageAttachment.findFirst = jest.fn<any>(findFirstIn([
+      { id: 'att-own', uploadedBy: USER_ID, mimeType: 'image/webp', filePath: OWN, fileUrl: OWN },
+    ]));
+    return prisma;
+  };
+
+  it.each([
+    ['le chemin de stockage', FOREIGN],
+    ['la route de flux', `/api/v1/attachments/file/${encodeURIComponent(FOREIGN)}`],
+    ['une adresse absolue de la route de flux', `https://gate.meeshy.me/api/v1/attachments/file/${FOREIGN}`],
+  ])("refuse le fichier d'un autre (%s) en 400 IDENTITY_IMAGE_NOT_OWNED sans rien écrire", async (_label, url) => {
+    for (const field of ['avatar', 'banner'] as const) {
+      const prisma = creatorPrisma();
+      const { app } = await buildApp({ prisma });
+      const res = await app.inject({ method: 'PUT', url: `/communities/${COMMUNITY_ID}`, payload: { [field]: url } });
+      expect(res.statusCode).toBe(400);
+      expect(res.json().code).toBe('IDENTITY_IMAGE_NOT_OWNED');
+      expect(prisma.community.update).not.toHaveBeenCalled();
+      await app.close();
+    }
+  });
+
+  it("cherche le fichier parmi les images TÉLÉVERSÉES PAR L'APPELANT", async () => {
+    const prisma = creatorPrisma();
+    const { app } = await buildApp({ prisma });
+    const res = await app.inject({ method: 'PUT', url: `/communities/${COMMUNITY_ID}`, payload: { avatar: OWN } });
+    expect(res.statusCode).toBe(200);
+    expect(prisma.messageAttachment.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ uploadedBy: USER_ID, mimeType: { startsWith: 'image/' } }),
+      }),
+    );
+    expect(prisma.community.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ avatar: OWN }) }),
+    );
+    await app.close();
+  });
+
+  it('accepte la valeur DÉJÀ posée, même venue de qui que ce soit (rétrocompatible)', async () => {
+    const prisma = creatorPrisma({ avatar: FOREIGN, banner: FOREIGN });
+    const { app } = await buildApp({ prisma });
+    const res = await app.inject({
+      method: 'PUT', url: `/communities/${COMMUNITY_ID}`, payload: { name: 'Nouveau nom', avatar: FOREIGN, banner: FOREIGN },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(prisma.messageAttachment.findFirst).not.toHaveBeenCalled();
+    await app.close();
+  });
+
+  it.each([
+    ['un hôte tiers', 'https://cdn.example.com/a.png'],
+    ['son propre fichier servi par un hôte tiers', `https://evil.test/api/v1/attachments/file/${encodeURIComponent(OWN)}`],
+  ])("refuse %s (#16809) en 400 IDENTITY_IMAGE_NOT_OWNED sans rien écrire", async (_label, url) => {
+    for (const field of ['avatar', 'banner'] as const) {
+      const prisma = creatorPrisma();
+      const { app } = await buildApp({ prisma });
+      const res = await app.inject({ method: 'PUT', url: `/communities/${COMMUNITY_ID}`, payload: { [field]: url } });
+      expect(res.statusCode).toBe(400);
+      expect(res.json().code).toBe('IDENTITY_IMAGE_NOT_OWNED');
+      expect(prisma.messageAttachment.findFirst).not.toHaveBeenCalled();
+      expect(prisma.community.update).not.toHaveBeenCalled();
+      await app.close();
+    }
+  });
+
+  it("garde une bannière tierce DÉJÀ posée quand on change le nom (lecture tolérante, #16809)", async () => {
+    const prisma = creatorPrisma({ banner: 'https://cdn.example.com/b.png' });
+    const { app } = await buildApp({ prisma });
+    const res = await app.inject({
+      method: 'PUT', url: `/communities/${COMMUNITY_ID}`, payload: { name: 'Nouveau nom', banner: 'https://cdn.example.com/b.png' },
+    });
+    expect(res.statusCode).toBe(200);
+    await app.close();
+  });
+
+  it('répond 500 sans rien écrire quand la lecture du fichier échoue', async () => {
+    const prisma = creatorPrisma();
+    prisma.messageAttachment.findFirst = jest.fn<any>().mockRejectedValue(new Error('db down'));
+    const { app } = await buildApp({ prisma });
+    const res = await app.inject({ method: 'PUT', url: `/communities/${COMMUNITY_ID}`, payload: { avatar: OWN } });
+    expect(res.statusCode).toBe(500);
+    expect(prisma.community.update).not.toHaveBeenCalled();
+    await app.close();
   });
 });

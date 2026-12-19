@@ -54,11 +54,11 @@ internal fun LocalizedContent(
     val baseConfiguration = LocalConfiguration.current
     val locale = remember(tag) { tag?.let(Locale::forLanguageTag) }
     if (locale != null) SideEffect { Locale.setDefault(locale) }
-    val context = remember(tag, baseContext, baseConfiguration) {
-        tag?.let { localizedContext(baseContext, it, baseConfiguration) } ?: baseContext
-    }
-    val localizedConfiguration = remember(locale, baseConfiguration) {
-        locale?.let { Configuration(baseConfiguration).apply { setLocale(it) } } ?: baseConfiguration
+    val localizedConfiguration = rememberSameReading(
+        locale?.let { Configuration(baseConfiguration).apply { setLocale(it) } } ?: baseConfiguration,
+    )
+    val context = remember(tag, baseContext, localizedConfiguration) {
+        tag?.let { localizedContext(baseContext, it, localizedConfiguration) } ?: baseContext
     }
 
     val activityResources = baseContext.resources
@@ -83,4 +83,24 @@ internal fun LocalizedContent(
 internal fun Resources.followLocales(target: Configuration) {
     if (configuration.locales == target.locales) return
     updateConfiguration(Configuration(configuration).apply { setLocales(target.locales) }, displayMetrics)
+}
+
+/** Les bits de [Configuration.diff] qu'aucune ressource ne lit : la géométrie de la fenêtre et la séquence des assets. */
+private const val CONFIG_UNREAD_BY_RESOURCES = 0x20000000 or 0x80000000.toInt()
+
+/** Deux configurations qui servent les mêmes ressources, au même endroit. */
+internal fun Configuration.readsLike(other: Configuration): Boolean =
+    diff(other) and CONFIG_UNREAD_BY_RESOURCES.inv() == 0
+
+/**
+ * La configuration déjà servie tant que [current] se lit comme elle. La fenêtre réédite sa configuration au démarrage,
+ * à l'identique : une instance neuve aurait refait le contexte, et `LocalContext`, statique, aurait recomposé tout
+ * l'arbre sans qu'aucun écran ne puisse sauter (#22232).
+ */
+@Composable
+private fun rememberSameReading(current: Configuration): Configuration {
+    val served = remember { arrayOfNulls<Configuration>(1) }
+    val kept = served[0]?.takeIf { it.readsLike(current) } ?: current
+    served[0] = kept
+    return kept
 }

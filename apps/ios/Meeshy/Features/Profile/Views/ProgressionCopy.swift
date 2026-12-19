@@ -131,7 +131,7 @@ enum ProgressionCopy {
     }
 
     /// SF Symbol — le même vocabulaire iconographique que le reste de l'app
-    /// (`NotificationModels.systemIcon`, `UserStatsView`).
+    /// (`NotificationModels.systemIcon`).
     static func symbol(for axis: EngagementAxisKey) -> String {
         axis.symbolName
     }
@@ -370,7 +370,7 @@ enum ProgressionCopy {
     /// monnaie dont il parlait.
     static let meeshEntryTitle = String(localized: "progression.meesh.title", defaultValue: "Meesh", bundle: .main)
 
-    /// L'en-tête du hero de la FLAMME (directive porteur 2026-09-09). Il en
+    /// L'en-tête du hero de la FLAMME. Il en
     /// manquait un : le hero s'ouvrait sur « 9 jours d'affilée », un chiffre
     /// sans nom. Ses deux voisins — DERNIER SUCCÈS, VOS ÉLANS — se présentent ;
     /// celui-ci laissait le lecteur deviner de quoi on lui parle.
@@ -401,7 +401,7 @@ enum ProgressionCopy {
 
     static let elansEmpty = String(
         localized: "progression.elans.empty",
-        defaultValue: "Publie une story, un post, un réel ou lance une conversation : chaque famille tenue en même temps multiplie tes étincelles.",
+        defaultValue: "Publie, commente et écris en même temps pour multiplier tes étincelles.",
         bundle: .main
     )
 

@@ -233,11 +233,14 @@ type Draft = {
 };
 
 const CARD_OFFERS: Record<'post' | 'story' | 'reel' | 'profile' | 'invitation', Offer> = {
-  post: plain('send', 'caption', 'publish-post', 'publish-story', 'copy-link', 'share-out'),
+  // #21306 : « Enregistrer » la vidéo ou le son du contenu, quand l'hôte sait
+  // le faire (la vue d'envoi ne montre que ce que l'hôte exécute) — miroir de
+  // `SharePlanner.cardOffer` (SharePlan.swift).
+  post: plain('send', 'caption', 'publish-post', 'publish-story', 'save', 'copy-link', 'share-out'),
   // D14, revue par le porteur le 2026-10-24 (#12644) : une story se republie en
   // story, post ou réel, et se recompose au studio.
-  story: plain('send', 'caption', 'publish-post', 'publish-story', 'publish-reel', 'studio', 'copy-link', 'share-out'),
-  reel: plain('send', 'caption', 'publish-post', 'publish-story', 'copy-link', 'share-out'),
+  story: plain('send', 'caption', 'publish-post', 'publish-story', 'publish-reel', 'studio', 'save', 'copy-link', 'share-out'),
+  reel: plain('send', 'caption', 'publish-post', 'publish-story', 'save', 'copy-link', 'share-out'),
   profile: plain('send', 'caption', 'copy-link', 'share-out'),
   invitation: plain('send', 'caption', 'copy-link', 'share-out'),
 };
@@ -299,8 +302,21 @@ const messagesDraft = (messages: readonly ShareMessage[]): Draft => {
   return { title: 'forward', kept: kept.map((message) => message.id), withdrawn, blocked: null, offer, nature, media: [], captionPlacement: 'separate-message' };
 };
 
+/** Une pièce venue d'une autre app s'enregistre quand elle ne porte que des images et des vidéos (#22723). */
+const savableToPhotos = (media: readonly ShareMedia[]): boolean =>
+  media.length > 0 && media.every((item) => familyOf(item) === 'image' || familyOf(item) === 'video');
+
 const mediaDraft = (media: readonly ShareMedia[]): Draft =>
-  sendDraft(merge(plain('send', 'caption'), media.length > 1 ? plain('reorder', 'grouping') : NO_OFFER, publicationOffer(media)), 'message-text', media);
+  sendDraft(
+    merge(
+      plain('send', 'caption'),
+      media.length > 1 ? plain('reorder', 'grouping') : NO_OFFER,
+      publicationOffer(media),
+      savableToPhotos(media) ? plain('save') : NO_OFFER,
+    ),
+    'message-text',
+    media,
+  );
 
 const draftOf = (entry: ShareEntry): Draft => {
   switch (entry.kind) {

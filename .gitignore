@@ -46,11 +46,19 @@ backend/node_modules/
 !apps/web/src/lib/*.d.ts
 !apps/web/scripts/*.d.mts
 !apps/web/scripts/lib/*.d.mts
+# La déclaration de la colle du pont libsignal (#17114), écrite par
+# `packages/libsignal-wasm/build.sh` avec le binaire : sans elle, un clone
+# frais rend TS7016 sur `libsignal-bridge.ts`.
+!apps/web/src/lib/e2ee/libsignal/libsignal_wasm.d.ts
 # Même classe côté gateway (#6160) : `bun-test-shim.d.ts` déclare le module
 # `bun:test` qu'importe `bun-preload.ts` (chargé par `bunfig.toml`, jamais
 # par ts-jest) — sans lui, `tsc -p tsconfig.test.json` lève TS2307 sur un
 # fichier présent dans l'arbre de travail et absent d'un clone frais.
 !services/gateway/src/__tests__/bun-test-shim.d.ts
+# Même classe hors apps/web (#24031) : `index.d.mts` type le module ESM que
+# `apps/web/scripts/stickers-cadre.test.ts` importe — sans lui, un clone frais
+# lève TS7016/TS7006 sur `@meeshy/web#type-check`.
+!tools/stickers-generateurs/cadre/*.d.mts
 **/*/build/
 **/*/dist/
 **/*/*.*.map
@@ -104,6 +112,9 @@ next-env.d.ts
 !packages/MeeshySDK/Tests/MeeshySDKTests/Models/
 !apps/ios/Meeshy/Features/Main/Models/
 !apps/ios/MeeshyTests/Unit/Models/
+# Toute source Swift sous un dossier Models d'apps/ios : le motif `*/**/models/` les
+# masquait sans bruit (CallReducedForm.swift jamais commité, dev ne compilait plus).
+!apps/ios/**/Models/
 # Exception: pyannote diarization models (~31MB, bundled in Docker image)
 !services/translator/models/
 services/translator/models/*
@@ -202,12 +213,30 @@ translator/scripts/images
 frontend/shared/version.txt
 gateway/shared/version.txt
 translator/shared/version.txt
-post-*
-# `post-*` above is unqualified and matches by BASENAME at any depth — it silently
-# swallows real source files named `post-<word>.ts` (lived masked until caught here,
-# 2026-08-19: packages/shared/types/post-reference.ts). Un-ignore known source files
-# individually rather than narrowing the pattern blind, since its original intent
-# (likely a stray root-level artifact) is undocumented.
+# ANCRÉ À LA RACINE le 2026-11-23 (#20430). Non ancré, ce motif matchait par
+# BASENAME À TOUTE PROFONDEUR et avalait en silence des sources réelles nommées
+# `post-<mot>.ts`. Il avait déjà frappé une fois (2026-08-19,
+# `packages/shared/types/post-reference.ts`), et la note laissée alors demandait
+# de ne pas le resserrer À L'AVEUGLE, son intention d'origine n'étant pas
+# documentée. La MESURE qu'elle réclamait, faite le 2026-11-23 :
+#
+#   - AUCUN fichier `post-*` à la racine du dépôt — l'intention supposée (un
+#     artefact racine égaré) n'a aujourd'hui aucun sujet ;
+#   - les SEULS fichiers que le motif ignorait alors étaient les trois témoins
+#     neufs de #20430, qu'il a bien fait disparaître de `git status` ;
+#   - des dizaines de sources SUIVIES portent déjà un basename `post-…`
+#     (`apps/web/src/components/post-repost-confirm.tsx`,
+#     `apps/web/src/lib/admin/post-entities.ts`, …) : elles survivent parce
+#     qu'elles sont déjà dans l'index, mais tout fichier NEUF à côté d'elles
+#     était masqué.
+#
+# L'ancre `/` garde l'intention racine et désarme le piège de profondeur. Le
+# coût mesuré du piège : un lot de sécurité a failli livrer son correctif SANS
+# ses témoins ni son cliquet, avec une CI verte — parce que des témoins absents
+# ne rougissent pas.
+/post-*
+# Conservée bien que redondante sous l'ancre : elle redeviendrait la seule garde
+# si quelqu'un désancrait le motif.
 !packages/shared/types/post-reference.ts
 !services/gateway/src/__tests__/unit/post-service-mocks.ts
 !services/gateway/src/__tests__/unit/post-service-geo-discoverability.test.ts

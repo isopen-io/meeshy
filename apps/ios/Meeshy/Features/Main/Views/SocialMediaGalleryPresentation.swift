@@ -20,7 +20,7 @@ import MeeshyUI
 ///
 /// ## UN plein écran, scènes comprises (#6709)
 ///
-/// Directive porteur du 2026-09-15 : « lorsqu'on ouvre les scènes de poste, on
+/// « lorsqu'on ouvre les scènes de poste, on
 /// doit utiliser LE même composant qu'on utilise pour afficher les attachements
 /// de conversation ! Et afficher en bas la liste des images du poste et des
 /// médias en commentaire ! »
@@ -116,7 +116,7 @@ private struct SocialMediaGalleryLayer: ViewModifier {
     @State private var pendingCompose: ComposerSeedTarget?
     @State private var composeTarget: ComposerSeedTarget?
 
-    /// **« Composer » s'arme sur la PIÈCE ouverte** (#6709, recette du 2026-09-16).
+    /// **« Composer » s'arme sur la PIÈCE ouverte** (#6709).
     ///
     /// La couche résolvait la règle d'offre pour le POST entier (critère 2 de
     /// #6085) : un post à plusieurs scènes n'offrait donc aucune pièce, et la
@@ -135,7 +135,7 @@ private struct SocialMediaGalleryLayer: ViewModifier {
     func body(content: Content) -> some View {
         content
             .fullScreenCover(isPresented: $isPresented, onDismiss: promote) {
-                galerie.closesForConversationOpening(.mediaGallery)
+                galerie.closesForConversationOpening(.mediaGallery).environment(\.kernelKeep, .publication())
             }
             // **La porte vit sur un HÔTE À ELLE** — SwiftUI ne présente qu'UNE
             // modale par vue, et celle du dessus occupe déjà la place de cet
@@ -185,8 +185,7 @@ private struct SocialMediaGalleryLayer: ViewModifier {
                     accentColor: accentColor,
                     playerLanguages: preferredContentLanguages,
                     thread: thread,
-                    // **Le même item, dans le menu de la PIÈCE** (arbitrage
-                    // porteur 2026-09-11). C'est la rangée d'actions du plein
+                    // **Le même item, dans le menu de la PIÈCE**. C'est la rangée d'actions du plein
                     // écran — celle qui porte déjà « Créer avec ce média » en
                     // conversation — et non un bouton inventé pour le fil :
                     // même libellé, même glyphe, même rang.
@@ -342,6 +341,13 @@ struct SocialMediaGalleryContent: View {
                 guard let citation = lot.quotation(for: piece.id, in: affiche) else { return }
                 quote(citation)
             } },
+            // **La baguette du rail** (#16332) : la carte de la page ouverte,
+            // scène ou post ; un média de commentaire n'en a pas.
+            onImagerMedia: { piece in
+                guard let carte = lot.imagerRequest(for: piece.id, in: affiche, accentColor: accentColor) else { return }
+                MessageCardExportPresenter.present(carte)
+            },
+            imageableMedia: { lot.imagerRequest(for: $0.id, in: affiche, accentColor: accentColor) != nil },
             replyableMedia: { lot.quotation(for: $0.id, in: affiche) != nil },
             composableMedia: { lot.composeTarget(for: $0.id, in: affiche) != nil },
             sceneContext: lot.scenes.isEmpty ? nil : GallerySceneContext(
@@ -355,7 +361,7 @@ struct SocialMediaGalleryContent: View {
         // Une pièce de publication n'est pas un contenu de conversation qui
         // disparaît : ses sorties sont offertes. Le portillon est FERMÉ par
         // défaut (#9573) ; l'hôte l'ouvre, et le dit.
-        .contentExitGate(.open)
+        .modifier(PublicationExits(kernelWithheld: lot.kernelWithheld(in: affiche, viewerId: AuthManager.shared.currentUser?.id)))
         .task(id: post.id) { await refreshComments() }
         .onReceive(SocialSocketManager.shared.commentAdded.receive(on: DispatchQueue.main)) { recu in
             guard recu.postId == post.id else { return }
@@ -441,7 +447,7 @@ nonisolated enum SocialFullscreenRoute {
     }
 
     /// **Un canvas qui ne montre pas TOUT ce que le post porte n'a pas le
-    /// dernier mot** (régression mesurée puis corrigée le 2026-09-06).
+    /// dernier mot**.
     ///
     /// Mesuré au simulateur : un post composé de DEUX photos part avec ses deux
     /// médias et leurs deux légendes — et un canvas d'UNE seule scène, portant
@@ -471,5 +477,16 @@ nonisolated enum SocialFullscreenRoute {
             .filter { $0.kind == .media }
             .count
         return visuelsDuCanvas >= visuelsDuPost
+    }
+}
+
+/// Les sorties d'une pièce de publication : le portillon ouvert, sauf vers le
+/// Kernel pour les pages dont les fichiers bruts n'y vont pas (la scène d'un
+/// autre, `PostGalleryLot.kernelWithheld`).
+private struct PublicationExits: ViewModifier {
+    let kernelWithheld: Set<String>
+
+    func body(content: Content) -> some View {
+        content.contentExitGate(.open).transformEnvironment(\.kernelKeep) { $0.withheld = kernelWithheld }
     }
 }

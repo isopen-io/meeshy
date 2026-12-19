@@ -18,6 +18,16 @@ data class CallHeaderSnapshot(
         return hosting == conversationId
     }
 
+    /**
+     * L'appel en cours se tient DANS cette conversation : l'en-tête retire alors l'appel, Bring et le talkie,
+     * et ne garde que retour, recherche et avatar (#24155). Un identifiant inconnu garde les actions.
+     */
+    fun hostsCall(conversationId: String): Boolean {
+        if (!isActive) return false
+        val hosting = this.conversationId?.takeIf { it.isNotBlank() } ?: return false
+        return hosting == conversationId
+    }
+
     companion object {
         val IDLE = CallHeaderSnapshot(isActive = false, conversationId = null)
     }

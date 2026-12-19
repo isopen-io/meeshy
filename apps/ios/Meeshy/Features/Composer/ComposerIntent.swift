@@ -45,9 +45,28 @@ nonisolated struct ComposerIntent: Equatable {
     /// site unique de cette borne.
     let opening: ComposerFormat?
 
-    init(origin: ComposerOrigin, opening: ComposerFormat? = nil) {
+    /// **La communauté où la publication sera posée** (#21455) — `nil` pour
+    /// toute porte qui n'est pas l'onglet Publications d'une communauté. Ce
+    /// n'est pas une porte de plus : le profil reste celui du fil, seule la
+    /// DESTINATION change, et avec elle l'audience d'ouverture
+    /// (`ComposerDocumentOpening.of(inCommunity:)`).
+    let communityId: String?
+
+    /// **Le studio s'ouvre caméra armée** (#23013) — « Composer » y a posé une
+    /// carte Imager, et c'est la photo prise qui deviendra le fond.
+    let armsCameraOnOpen: Bool
+
+    init(origin: ComposerOrigin, opening: ComposerFormat? = nil, communityId: String? = nil, armsCameraOnOpen: Bool = false) {
         self.origin = origin
         self.opening = opening
+        self.communityId = communityId
+        self.armsCameraOnOpen = armsCameraOnOpen
+    }
+
+    /// La porte de l'onglet Publications d'une communauté (#21455) : le composer
+    /// du fil, posé dans la communauté.
+    static func community(_ communityId: String) -> ComposerIntent {
+        ComposerIntent(origin: .feedComposer, communityId: communityId)
     }
 
     /// Le format que le meuble MONTE à l'ouverture — la table, sauf si un geste
@@ -294,9 +313,8 @@ nonisolated enum ComposerOpening: Equatable, CaseIterable {
 /// silencieuse propre aux gardes négatives.
 ///
 /// **`editPostSheet` désigne l'édition d'un POST ou d'un RÉEL.** `.storyEdit`
-/// désigne `storyEditComposerCover` (`StoryTrayView`, quatre montages), qui
-/// monte `StoryComposerView` sur une `StoryEditSession` : c'est l'atelier d'une
-/// STORY. Éditer un POST ou un RÉEL — ce que font les CINQ montages
+/// désigne `storyEditComposerCover`, qui monte `StoryEditComposer` sur une
+/// `StoryEditSession` : c'est l'édition d'une STORY. Éditer un POST ou un RÉEL — ce que font les CINQ montages
 /// d'`EditPostSheet` (`PostDetailView`, `ProfileUserPostsList`,
 /// `ReelsPlayerView`, `RootViewComponents`, `FeedView`) — a sa propre
 /// représentation : une valeur manquante se voit ; une valeur voisine qui tient

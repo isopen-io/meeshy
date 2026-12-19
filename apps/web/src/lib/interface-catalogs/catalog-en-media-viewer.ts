@@ -27,6 +27,7 @@ const enMediaViewer = {
   'media.audio.languages': 'Listen in another language',
   'media.audio.transcribe': 'Transcribe',
   'media.audio.transcribing': 'Transcribing…',
+  'media.audio.retranscribe': 'Retranscribe',
   'media.audio.transcribe_failed': 'Couldn’t transcribe',
   'media.audio.translate': 'Translate',
   'media.audio.translate_to': 'Translate to {language}',

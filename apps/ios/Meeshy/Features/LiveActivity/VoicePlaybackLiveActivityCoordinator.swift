@@ -22,6 +22,11 @@ final class VoicePlaybackLiveActivityCoordinator {
     private var running: VoicePlaybackSnapshot?
     private var host: (any LiveActivityHostProviding<VoicePlaybackSnapshot>)?
     private var cancellables = Set<AnyCancellable>()
+    private let avatars: VoicePlaybackActivityAvatarPublisher
+
+    init(avatars: VoicePlaybackActivityAvatarPublisher = VoicePlaybackActivityAvatarPublisher()) {
+        self.avatars = avatars
+    }
 
     func bind(_ player: ConversationAudioCoordinator) {
         guard self.player !== player else { return }
@@ -30,6 +35,7 @@ final class VoicePlaybackLiveActivityCoordinator {
         guard let host = makeHost() else { return }
         self.host = host
         host.endOrphans()
+        avatars.purge()
         LiveActivityCommandBinding.shared.install()
 
         let changes = player.objectWillChange
@@ -69,8 +75,10 @@ final class VoicePlaybackLiveActivityCoordinator {
 
     private func apply() {
         guard let player, let host else { return }
-        let step = VoicePlaybackActivityLaw.step(running: running, input: input(from: player), wording: Self.wording)
+        let input = input(from: player)
+        let step = VoicePlaybackActivityLaw.step(running: running, input: input, wording: Self.wording)
         running = step.running
+        showAvatar(of: step.running == nil ? nil : input.track)
         switch step.action {
         case .none:
             guard let running, !host.isRunning, UIApplication.shared.applicationState == .active else { return }
@@ -81,6 +89,15 @@ final class VoicePlaybackLiveActivityCoordinator {
             host.isRunning ? host.update(snapshot) : host.start(snapshot)
         case .end(let snapshot):
             host.end(snapshot, dismissAfter: 0)
+        }
+    }
+
+    /// La photo arrive après l'ouverture : l'activité se repeint une fois
+    /// quand elle est déposée, les initiales tenant la place d'ici là.
+    private func showAvatar(of track: VoicePlaybackActivityLaw.Track?) {
+        avatars.show(track.flatMap(VoicePlaybackActivityLaw.avatar(for:))) { [weak self] in
+            guard let self, let running = self.running, let host = self.host, host.isRunning else { return }
+            host.update(running)
         }
     }
 
@@ -109,7 +126,82 @@ final class VoicePlaybackLiveActivityCoordinator {
             isProtected: head?.isProtected ?? true,
             trackLanguage: head?.trackLanguage,
             isTranslatedTrack: head?.isTranslatedTrack ?? false,
-            durationHint: Double(context.durationMs) / 1000
+            durationHint: Double(context.durationMs) / 1000,
+            senderAvatarURL: context.senderAvatarURL
         )
+    }
+}
+
+protocol VoicePlaybackAvatarSourcing: Sendable {
+    func avatarImageData(forURL url: String) async -> Data?
+}
+
+/// La photo vient du cache d'images de l'app, jamais d'un nouvel appel réseau
+/// propre à l'îlot : l'avatar déjà vu dans la bulle est celui qui s'affiche.
+struct LiveVoicePlaybackAvatarSource: VoicePlaybackAvatarSourcing {
+    static let requestedPixelSize = CGFloat(LiveActivityAvatarStore.maxPixelSize * 2)
+
+    func avatarImageData(forURL url: String) async -> Data? {
+        let image = await CacheCoordinator.shared.images.image(for: url, maxPixelSize: Self.requestedPixelSize)
+        return image?.pngData()
+    }
+}
+
+/// **Dépose la photo de l'expéditeur de la piste jouée** dans l'étagère
+/// `.voicePlayback` du conteneur App Group, la remplace quand la piste change
+/// et purge tout quand l'activité se ferme ou qu'un message protégé joue
+/// (#9816). Une seule photo à la fois : celle de la piste affichée.
+@MainActor
+final class VoicePlaybackActivityAvatarPublisher {
+    nonisolated deinit {}
+
+    private let source: any VoicePlaybackAvatarSourcing
+    private let store: LiveActivityAvatarStore?
+    private var shownKey: String?
+    private var task: Task<Void, Never>?
+
+    init(
+        source: any VoicePlaybackAvatarSourcing = LiveVoicePlaybackAvatarSource(),
+        store: LiveActivityAvatarStore? = LiveActivityAvatarStore.appGroup(.voicePlayback)
+    ) {
+        self.source = source
+        self.store = store
+    }
+
+    @discardableResult
+    func show(
+        _ avatar: VoicePlaybackActivityLaw.Avatar?,
+        onPublished: @escaping @MainActor () -> Void
+    ) -> Task<Void, Never>? {
+        guard avatar?.key != shownKey else { return task }
+        task?.cancel()
+        task = nil
+        shownKey = avatar?.key
+        store?.removeAll(keeping: Set([avatar?.key].compactMap { $0 }))
+        guard let avatar, let store else { return nil }
+        let source = source
+        let next = Task { @MainActor in
+            guard let data = await source.avatarImageData(forURL: avatar.url), !Task.isCancelled else { return }
+            let written = await Self.persist(data, forKey: avatar.key, in: store)
+            guard !Task.isCancelled else {
+                store.remove(forActivityID: avatar.key)
+                return
+            }
+            if written { onPublished() }
+        }
+        task = next
+        return next
+    }
+
+    func purge() {
+        task?.cancel()
+        task = nil
+        shownKey = nil
+        store?.removeAll(keeping: [])
+    }
+
+    @concurrent
+    private static func persist(_ data: Data, forKey key: String, in store: LiveActivityAvatarStore) async -> Bool {
+        (try? store.write(imageData: data, forActivityID: key)) != nil
     }
 }

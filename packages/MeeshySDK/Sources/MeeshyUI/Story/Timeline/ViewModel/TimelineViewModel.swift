@@ -80,7 +80,7 @@ public final class TimelineViewModel: ObservableObject {
     /// début : l'abonné (canvas du composer) reçoit d'abord le scrub(0) du
     /// `didSet`, puis peut rendre l'état STATIQUE sans ré-armement de preview.
     public var onPlaybackEnded: (() -> Void)?
-    /// Mirror of `engine.isMuted` so SwiftUI views (TransportBar mute button)
+    /// Mirror of `engine.isMuted` so SwiftUI views (any mute control)
     /// re-render on toggle. The engine remains the audio-routing source of
     /// truth — this stored property is the @Published view-state seam that
     /// tracks it. Keep them in lock-step inside `toggleMute()`.
@@ -116,7 +116,7 @@ public final class TimelineViewModel: ObservableObject {
     /// écrivait directement `project.slideDuration`, que le premier
     /// `recomputeSlideDuration()` venu écrasait — rien ne distinguait une
     /// valeur posée par l'auteur d'un reste de calcul. C'est ce défaut, et non
-    /// le bouton, qui avait motivé son retrait le 2026-07-27.
+    /// le bouton, qui avait motivé son retrait.
     ///
     /// Traité comme un PLANCHER, pas comme une autorité : un contenu plus long
     /// que la demande l'emporte toujours. « +10 s » n'a jamais servi à rogner.
@@ -264,7 +264,7 @@ public final class TimelineViewModel: ObservableObject {
             // Fin de lecture = retour au début (convention transport). La
             // tête laissée à `slideDuration` figeait le canvas du composer
             // sur le dernier instant — éléments hors fenêtre masqués — au
-            // lieu de l'état statique du design (capture user 2026-07-20).
+            // lieu de l'état statique du design.
             self.scrub(to: 0, precise: true)
             self.onPlaybackEnded?()
         }
@@ -485,7 +485,7 @@ public final class TimelineViewModel: ObservableObject {
     /// same "longest data wins" rule as `StorySlide.computedTotalDuration()`
     /// (via `StoryEffects.contentDerivedDuration`), so the ruler/track length
     /// always matches what will actually play — never left stale after a
-    /// trim/split/delete/add/move (design doc 2026-07-18). Fires
+    /// trim/split/delete/add/move. Fires
     /// `durationDidAutoAdjust` only when the value actually changes, so a
     /// no-op edit doesn't spam a toast.
     ///
@@ -679,8 +679,8 @@ public final class TimelineViewModel: ObservableObject {
 
     // MARK: - Transitions
 
-    /// Returns the created transition's id (for routing the selection to the
-    /// TransitionInspector right after creation), or nil when rejected.
+    /// Returns the created transition's id (so the caller can select it
+    /// right after creation), or nil when rejected.
     @discardableResult
     public func addTransition(fromClipId: String, toClipId: String, kind: StoryTransitionKind, duration: Float) -> String? {
         guard fromClipId != toClipId else { return nil }

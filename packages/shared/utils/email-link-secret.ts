@@ -36,6 +36,7 @@ export const EMAIL_LINK_PATHS: ReadonlySet<string> = new Set([
   '/reset-password',
   '/account/deletion',
   '/settings/verify-email-change',
+  '/kernel/destroy',
 ]);
 
 const MAX_DECODE_ROUNDS = 4;

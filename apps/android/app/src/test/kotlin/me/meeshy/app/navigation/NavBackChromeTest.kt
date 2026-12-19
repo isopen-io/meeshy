@@ -183,13 +183,24 @@ class NavBackChromeTest {
     }
 
     @Test
+    fun `a screen iOS pushes behind a cross is pushed, yet keeps the edge swipe closed`() {
+        assertThat(NavBackChrome.isPushed(Routes.MOOD_SPOTLIGHT)).isTrue()
+        assertThat(NavBackChrome.edgeSwipeBackEnabled(Routes.MOOD_SPOTLIGHT)).isFalse()
+        assertThat(NavBackChrome.isPushed(Routes.SETTINGS)).isTrue()
+        assertThat(NavBackChrome.isPushed(Routes.POST_DETAIL)).isFalse()
+        assertThat(NavBackChrome.isPushed(Routes.CONVERSATIONS)).isFalse()
+        assertThat(NavBackChrome.isPushed(Routes.REELS)).isFalse()
+        assertThat(NavBackChrome.isPushed(null)).isFalse()
+    }
+
+    @Test
     fun `roots and immersive screens follow iOS and carry no edge swipe`() {
         assertThat(NavBackChrome.entries.filter { it.chrome == BackChrome.ROOT }.map { it.source }).containsExactly(
             "Routes.LOGIN", "Routes.MAGIC_LINK_VALIDATE", "Routes.VERIFY_EMAIL_LINK", "Routes.CONVERSATIONS", "Routes.FEED",
         )
         assertThat(NavBackChrome.entries.filter { it.chrome == BackChrome.MODAL && !it.viaSheetHost }.map { it.source }).containsExactly(
             "Routes.MOOD_SPOTLIGHT", "Routes.REELS", "Routes.STORY_VIEWER", "StoryRoutes.STORY_POST", "Routes.COMPOSER", "Routes.STORY_COMPOSER_ROUTE",
-            "Routes.PROFILE_USER", "Routes.CALL",
+            "Routes.PROFILE_USER", "Routes.CALL", "PersonMapDestinations.ROUTE",
         )
         assertThat(NavBackChrome.edgeSwipeBackEnabled(CommunityRoutes.SETTINGS)).isTrue()
         assertThat(NavBackChrome.edgeSwipeBackEnabled(CommunityRoutes.INVITE)).isTrue()

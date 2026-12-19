@@ -78,7 +78,7 @@ final class PublishChainCensusTests: XCTestCase {
             location: nil, mentions: nil, discoverabilityPrecision: nil,
             repostOfId: nil, mobileTranscription: nil, storyEffects: nil,
             mediaCaption: nil, mediaAlt: nil, allowSoundExtraction: nil,
-            commentsDisabled: nil
+            commentsDisabled: nil, communityId: nil
         )
     }
 
@@ -113,7 +113,7 @@ final class PublishChainCensusTests: XCTestCase {
     /// **`allowSoundExtraction` a QUITTÉ cette liste à son tour (#3996).** Il y
     /// était entré pour la raison inverse de `mediaAlt` — non pas « perdu en
     /// route » mais « aucune porte ne l'écrit sur cette voie »
-    /// (`SoundExtractionToggle` ne vit que dans l'atelier). La voie durable le
+    /// (la bascule ne vivait que dans l'atelier). La voie durable le
     /// porte désormais de bout en bout, elle aussi — `ComposerDocumentDraft
     /// .allowSoundExtraction` → `PublishIntent.document` →
     /// `enqueuePostMedia` → `CreatePostPayload.allowSoundExtraction` →
@@ -242,7 +242,16 @@ final class PublishChainCensusTests: XCTestCase {
         // la feuille du fil et le son emprunté, qui n'offrent pas le choix. Il
         // ne s'offre qu'au meuble, qui part par la voie durable. `nil` omet la
         // clé, et l'absence vaut « ouvert ».
-        XCTAssertEqual(champs(voieEnLigne()).count, 19,
+        // **20 depuis #21455 : `communityId`.** Il traverse aussi la voie
+        // DURABLE, et il y naît en amont : `ComposerIntent.communityId` (la porte
+        // de l'onglet Publications) → `PublishIntent.document` →
+        // `enqueuePostMedia` → `CreatePostPayload.communityId`, recopié par
+        // `withUploadedMedia`.
+        // **21 depuis le 2026-12-06 : `originPosition`** (la ville d'origine, #22373). Il traverse la voie
+        // DURABLE : `PublicationOriginLocator.cachedOrigin()` le relève sans attente à la mise en file, le
+        // dispatcher le recopie (`OutboxDispatcher+Publications`, `PublicationOriginRule.resolved`) et, si la
+        // ligne n'en portait pas (médias, lignes anciennes), le relève au départ. `CreatePostBody.originPosition`.
+        XCTAssertEqual(champs(voieEnLigne()).count, 21,
                        "`CreatePostRequest` (voie EN LIGNE) a changé de taille — ce champ neuf "
                        + "traverse-t-il la voie DURABLE ?")
         // 17 depuis le 2026-09-05 : `mediaAlt`. Il ne NAÎT pas ici — il vient
@@ -277,7 +286,9 @@ final class PublishChainCensusTests: XCTestCase {
         // l'envoi. Et en amont de la file, le brouillon rouvert le relit de
         // `ComposerAutosaveSnapshot` : sans lui, « Rouvrir en brouillon »
         // republiait ouvert sous un nouvel identifiant.
-        XCTAssertEqual(champs(voieDurable()).count, 19,
+        // **21 depuis le 2026-12-06 : `originPosition`** — la réponse est la même que celle de la voie en ligne
+        // juste au-dessus : il vient de la mise en file (`cachedOrigin`) ou du départ (dispatcher), jamais d'ici.
+        XCTAssertEqual(champs(voieDurable()).count, 21,
                        "`CreatePostBody` (voie DURABLE) a changé de taille — ce champ neuf "
                        + "vient-il des quatre maillons amont, ou naît-il ici ?")
     }

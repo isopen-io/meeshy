@@ -11,23 +11,18 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BarChart
-import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Circle
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Group
-import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.HourglassEmpty
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.MoreHoriz
-import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Photo
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -40,13 +35,9 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.text.font.FontWeight
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.meeshy.feature.settings.R
@@ -59,7 +50,6 @@ import me.meeshy.ui.component.chrome.MeeshyBackground
 import me.meeshy.ui.component.settings.SettingsCard
 import me.meeshy.ui.component.settings.SettingsInfo
 import me.meeshy.ui.component.settings.SettingsInfoOverlay
-import me.meeshy.ui.component.settings.SettingsRow
 import me.meeshy.ui.component.settings.SettingsSectionHeader
 import me.meeshy.ui.component.settings.SettingsSeparator
 import me.meeshy.ui.component.settings.SettingsSwitchRow
@@ -69,18 +59,23 @@ import me.meeshy.ui.theme.MeeshyTheme
 
 /**
  * Privacy & visibility settings screen — port of iOS `PrivacySettingsView`. Tinted cards, one per
- * [PrivacyCategory], each row a coloured icon tile with an optional "(i)" explanation; the five
- * toggles without any effect yet are greyed out ("coming soon", 0.55, inert). The Location section
- * is a composable slot inserted between Contacts and Media; Encryption closes the page, dimmed.
+ * [PrivacyCategory], each row a coloured icon tile with an optional "(i)" explanation; the toggles
+ * without any effect yet are not drawn. The Location section
+ * is a composable slot inserted between Contacts and Media; Calls follows the data, as on iOS, and Encryption closes
+ * the page, actionable.
  * Pure projection of [PrivacySettingsViewModel]; the rules live in `PrivacyCatalog`.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PrivacySettingsScreen(
     onBack: () -> Unit,
+    onOpenEncryptedDevices: (() -> Unit)? = null,
     viewModel: PrivacySettingsViewModel = hiltViewModel(),
     locationSection: @Composable (PrivacyUiState) -> Unit = { state ->
         PrivacyLocationSection(state, viewModel)
+    },
+    callAddressSection: @Composable (PrivacyUiState) -> Unit = { state ->
+        PrivacyCallAddressSection(state.hidesCallAddress, viewModel::setHidesCallAddress)
     },
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -103,7 +98,8 @@ fun PrivacySettingsScreen(
                     PrivacyCategoryCard(category, state, viewModel)
                     if (category == PrivacyCategory.CONTACTS_GROUPS) locationSection(state)
                 }
-                EncryptionComingSoonSection()
+                callAddressSection(state)
+                PrivacyEncryptionSection(onOpenEncryptedDevices)
                 Spacer(Modifier.height(MeeshySpacing.xl))
             }
         }
@@ -140,7 +136,7 @@ private fun PrivacyCategoryCard(
     viewModel: PrivacySettingsViewModel,
 ) {
     val tint = categoryColor(category)
-    val toggles = PrivacyCatalog.descriptors.filter { it.category == category }.map { it.toggle }
+    val toggles = PrivacyCatalog.visibleToggles(category)
     Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(MeeshySpacing.md)) {
         SettingsSectionHeader(
             title = stringResource(categoryTitle(category)),
@@ -161,31 +157,12 @@ private fun PrivacyToggleRow(toggle: PrivacyToggle, checked: Boolean, viewModel:
     val title = stringResource(toggleLabel(toggle))
     val icon = toggleIcon(toggle)
     val color = toggleColor(toggle)
-    if (PrivacyCatalog.isComingSoon(toggle)) {
-        val spoken = "$title — ${stringResource(R.string.settings_privacy_coming_soon_a11y)}"
-        SettingsRow(
-            icon = icon,
-            title = title,
-            color = color,
-            modifier = Modifier
-                .alpha(COMING_SOON_ALPHA)
-                .clearAndSetSemantics { contentDescription = spoken },
-            trailing = {
-                Text(
-                    text = stringResource(R.string.settings_privacy_coming_soon),
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MeeshyTheme.tokens.textSecondary,
-                )
-            },
-        )
-        return
-    }
     val topic = PrivacyCatalog.infoTopic(toggle)
     SettingsSwitchRow(
         icon = icon,
         title = title,
         color = color,
+        subtitle = toggleSubtitle(toggle)?.let { stringResource(it) },
         checked = checked,
         onCheckedChange = { viewModel.setToggle(toggle, it) },
         info = topic?.let { settingsInfo(it, title) },
@@ -193,39 +170,21 @@ private fun PrivacyToggleRow(toggle: PrivacyToggle, checked: Boolean, viewModel:
     )
 }
 
+/**
+ * Chiffrement (iOS `PrivacySettingsView` section chiffrement) : la phrase qui dit ce que protège le chiffrement de bout
+ * en bout, puis « Mes appareils chiffrés », actionnable. Sans destination, la section est absente : jamais grisée.
+ */
 @Composable
-private fun EncryptionComingSoonSection() {
-    // Mirrors iOS: E2EE is not yet operational, so the section is shown dimmed (0.55) and
-    // non-interactive with a "coming soon / disabled" status — never editable.
+internal fun PrivacyEncryptionSection(onOpenEncryptedDevices: (() -> Unit)?) {
+    val open = onOpenEncryptedDevices ?: return
     val tint = MeeshyPalette.TileBlue
-    val spoken = stringResource(R.string.settings_privacy_encryption_coming_soon_a11y)
-    Column(
-        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(MeeshySpacing.md),
-        modifier = Modifier
-            .fillMaxWidth()
-            .alpha(COMING_SOON_ALPHA)
-            .clearAndSetSemantics { contentDescription = spoken },
+    SettingsGroup(
+        stringResource(R.string.privacy_section_encryption),
+        Icons.Filled.Security,
+        tint,
+        orientation = stringResource(R.string.privacy_encryption_summary),
     ) {
-        SettingsSectionHeader(
-            title = stringResource(R.string.privacy_section_encryption),
-            icon = Icons.Filled.Security,
-            color = tint,
-        )
-        SettingsCard(tint = tint) {
-            SettingsRow(
-                icon = Icons.Filled.HourglassEmpty,
-                title = stringResource(R.string.privacy_encryption_coming_soon),
-                color = tint,
-                trailing = {
-                    Text(
-                        text = stringResource(R.string.privacy_encryption_disabled),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MeeshyTheme.tokens.textSecondary,
-                    )
-                },
-            )
-        }
+        SettingsChevronRow(Icons.Filled.Security, stringResource(R.string.encrypted_devices_title), tint, open)
     }
 }
 
@@ -236,6 +195,7 @@ private fun settingsInfo(topic: PrivacyInfoTopic, title: String? = null): Settin
         id = "privacy.${topic.name.lowercase()}",
         title = title ?: stringResource(titleRes),
         message = stringResource(messageRes),
+        question = stringResource(infoQuestion(topic)),
     )
 }
 
@@ -244,8 +204,6 @@ private fun infoStrings(topic: PrivacyInfoTopic): Pair<Int, Int> = when (topic) 
         R.string.privacy_online_status to R.string.settings_privacy_online_status_info
     PrivacyInfoTopic.NOTIFY_CONTACTS_ON_RETURN ->
         R.string.settings_privacy_notify_contacts_on_return to R.string.settings_privacy_notify_contacts_on_return_info
-    PrivacyInfoTopic.READ_RECEIPTS ->
-        R.string.privacy_read_receipts to R.string.settings_privacy_read_receipts_info
     PrivacyInfoTopic.HIDE_FROM_CONTACT_SEARCH ->
         R.string.settings_privacy_hide_from_contact_search to R.string.settings_privacy_hide_from_contact_search_info
     PrivacyInfoTopic.CALLS_NON_CONTACTS ->
@@ -254,7 +212,27 @@ private fun infoStrings(topic: PrivacyInfoTopic): Pair<Int, Int> = when (topic) 
         R.string.privacy_analytics to R.string.settings_privacy_analytics_info
 }
 
-private const val COMING_SOON_ALPHA = 0.55f
+private fun infoQuestion(topic: PrivacyInfoTopic): Int = when (topic) {
+    PrivacyInfoTopic.ONLINE_STATUS -> R.string.settings_privacy_online_status_question
+    PrivacyInfoTopic.NOTIFY_CONTACTS_ON_RETURN -> R.string.settings_privacy_notify_contacts_on_return_question
+    PrivacyInfoTopic.HIDE_FROM_CONTACT_SEARCH -> R.string.settings_privacy_hide_from_contact_search_question
+    PrivacyInfoTopic.CALLS_NON_CONTACTS -> R.string.settings_privacy_calls_non_contacts_question
+    PrivacyInfoTopic.ANALYTICS -> R.string.settings_privacy_analytics_question
+}
+
+/** La phrase d'orientation visible au repos des réglages propres à Meeshy (règle 7) ; l'usuel n'en reçoit pas. */
+private fun toggleSubtitle(toggle: PrivacyToggle): Int? = when (toggle) {
+    PrivacyToggle.SHOW_ONLINE_STATUS -> R.string.settings_privacy_online_status_subtitle
+    PrivacyToggle.NOTIFY_CONTACTS_ON_RETURN -> R.string.settings_privacy_notify_contacts_on_return_subtitle
+    PrivacyToggle.SHOW_READ_RECEIPTS -> R.string.privacy_read_receipts_subtitle
+    PrivacyToggle.HIDE_PROFILE_FROM_SEARCH -> R.string.settings_privacy_hide_from_contact_search_subtitle
+    PrivacyToggle.ATTACH_CITY_TO_PUBLICATIONS -> R.string.settings_privacy_attach_city_to_publications_summary
+    PrivacyToggle.ALLOW_CALLS_FROM_NON_CONTACTS -> R.string.settings_privacy_calls_non_contacts_subtitle
+    else -> null
+}
+
+private fun notDrawn(toggle: PrivacyToggle): Nothing =
+    error("$toggle writes nothing yet: PrivacyCatalog.visibleToggles leaves it out")
 
 private fun categoryTitle(category: PrivacyCategory): Int = when (category) {
     PrivacyCategory.VISIBILITY -> R.string.privacy_section_visibility
@@ -281,13 +259,11 @@ private fun toggleLabel(toggle: PrivacyToggle): Int = when (toggle) {
     PrivacyToggle.SHOW_READ_RECEIPTS -> R.string.privacy_read_receipts
     PrivacyToggle.SHOW_TYPING_INDICATOR -> R.string.privacy_typing_indicator
     PrivacyToggle.HIDE_PROFILE_FROM_SEARCH -> R.string.settings_privacy_hide_from_contact_search
-    PrivacyToggle.ALLOW_CONTACT_REQUESTS -> R.string.privacy_contact_requests
-    PrivacyToggle.ALLOW_GROUP_INVITES -> R.string.privacy_group_invites
+    PrivacyToggle.ATTACH_CITY_TO_PUBLICATIONS -> R.string.settings_privacy_attach_city_to_publications
     PrivacyToggle.ALLOW_CALLS_FROM_NON_CONTACTS -> R.string.privacy_calls_non_contacts
     PrivacyToggle.SAVE_MEDIA_TO_GALLERY -> R.string.privacy_save_media
     PrivacyToggle.ALLOW_ANALYTICS -> R.string.privacy_analytics
-    PrivacyToggle.SHARE_USAGE_DATA -> R.string.privacy_share_data
-    PrivacyToggle.BLOCK_SCREENSHOTS -> R.string.privacy_block_screenshots
+    else -> notDrawn(toggle)
 }
 
 private fun toggleIcon(toggle: PrivacyToggle): ImageVector = when (toggle) {
@@ -297,23 +273,19 @@ private fun toggleIcon(toggle: PrivacyToggle): ImageVector = when (toggle) {
     PrivacyToggle.SHOW_READ_RECEIPTS -> Icons.Filled.DoneAll
     PrivacyToggle.SHOW_TYPING_INDICATOR -> Icons.Filled.MoreHoriz
     PrivacyToggle.HIDE_PROFILE_FROM_SEARCH -> Icons.Filled.Search
-    PrivacyToggle.ALLOW_CONTACT_REQUESTS -> Icons.Filled.PersonAdd
-    PrivacyToggle.ALLOW_GROUP_INVITES -> Icons.Filled.Groups
+    PrivacyToggle.ATTACH_CITY_TO_PUBLICATIONS -> Icons.Filled.LocationOn
     PrivacyToggle.ALLOW_CALLS_FROM_NON_CONTACTS -> Icons.Filled.Phone
     PrivacyToggle.SAVE_MEDIA_TO_GALLERY -> Icons.Filled.Download
     PrivacyToggle.ALLOW_ANALYTICS -> Icons.Filled.BarChart
-    PrivacyToggle.SHARE_USAGE_DATA -> Icons.Filled.Share
-    PrivacyToggle.BLOCK_SCREENSHOTS -> Icons.Filled.CameraAlt
+    else -> notDrawn(toggle)
 }
 
 private fun toggleColor(toggle: PrivacyToggle): Color = when (toggle) {
     PrivacyToggle.SHOW_ONLINE_STATUS, PrivacyToggle.SAVE_MEDIA_TO_GALLERY -> MeeshyPalette.Success
-    PrivacyToggle.NOTIFY_CONTACTS_ON_RETURN -> MeeshyPalette.TileTeal
-    PrivacyToggle.SHOW_LAST_SEEN, PrivacyToggle.ALLOW_GROUP_INVITES, PrivacyToggle.ALLOW_ANALYTICS -> MeeshyPalette.Info
+    PrivacyToggle.NOTIFY_CONTACTS_ON_RETURN, PrivacyToggle.ATTACH_CITY_TO_PUBLICATIONS -> MeeshyPalette.TileTeal
+    PrivacyToggle.SHOW_LAST_SEEN, PrivacyToggle.ALLOW_ANALYTICS -> MeeshyPalette.Info
     PrivacyToggle.SHOW_READ_RECEIPTS -> MeeshyPalette.TileBlue
     PrivacyToggle.SHOW_TYPING_INDICATOR -> MeeshyPalette.TileSaffron
-    PrivacyToggle.HIDE_PROFILE_FROM_SEARCH, PrivacyToggle.ALLOW_CALLS_FROM_NON_CONTACTS,
-    PrivacyToggle.BLOCK_SCREENSHOTS -> MeeshyPalette.TileCoral
-    PrivacyToggle.ALLOW_CONTACT_REQUESTS -> MeeshyPalette.Indigo500
-    PrivacyToggle.SHARE_USAGE_DATA -> MeeshyPalette.TileAmethyst
+    PrivacyToggle.HIDE_PROFILE_FROM_SEARCH, PrivacyToggle.ALLOW_CALLS_FROM_NON_CONTACTS -> MeeshyPalette.TileCoral
+    else -> notDrawn(toggle)
 }

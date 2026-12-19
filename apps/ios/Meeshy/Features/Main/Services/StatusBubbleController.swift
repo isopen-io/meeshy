@@ -39,6 +39,15 @@ final class StatusBubbleController: ObservableObject {
     /// Ouvre la page plein écran de l'humeur (`Route.moodSpotlight`, #10814).
     /// Branchée une fois au niveau racine (RootView / iPadRootView).
     var onOpenSpotlight: ((StatusEntry) -> Void)?
+    /// Réaction à une humeur (`StatusViewModel.reactionHandler`, #18110).
+    /// Branchée une fois au niveau racine (RootView / iPadRootView).
+    var reactionHandler: MoodReactionHandler?
+
+    /// On ne réagit qu'à l'humeur d'un autre.
+    func reactions(for entry: StatusEntry) -> MoodReactionHandler? {
+        guard entry.userId != currentUserId() else { return nil }
+        return reactionHandler
+    }
 
     func show(entry: StatusEntry, anchor: CGPoint) {
         currentEntry = entry
@@ -140,8 +149,7 @@ struct StatusBubbleOverlayModifier: ViewModifier {
     /// les présentations modales (sheet / fullScreenCover) posent le leur.
     /// Poser le modificateur sur des vues sœurs (une carte de feed, une colonne
     /// iPad, un écran poussé) rendait une bulle PAR hôte, chacune convertissant
-    /// l'ancre globale dans son propre repère (bulles dupliquées et flottantes,
-    /// bug 2026-07-30).
+    /// l'ancre globale dans son propre repère (bulles dupliquées et flottantes).
     ///
     /// La frontière est la PRÉSENTATION, pas la hiérarchie de vues : une
     /// `.sheet` a son propre `PresentationHostingController` et l'overlay du
@@ -170,7 +178,8 @@ struct StatusBubbleOverlayModifier: ViewModifier {
                         : nil,
                     onReplyTapped: entry.userId != AuthManager.shared.currentUser?.id
                         ? { controller.requestReply() }
-                        : nil
+                        : nil,
+                    reactionHandler: controller.reactions(for: entry)
                 )
                 .zIndex(200)
             }
@@ -221,16 +230,19 @@ private struct MoodReplyConfirmationOverlay: View {
                 .ignoresSafeArea()
                 .contentShape(Rectangle())
                 .onTapGesture { onCancel() }
+                .accessibilityAddTraits(.isButton)
+                .accessibilityLabel(String(localized: "common.cancel", bundle: .main))
+                .accessibilityAction { onCancel() }
 
             VStack(spacing: MeeshySpacing.mdPlus) {
                 Text(String(localized: "mood.reply.confirm.title", defaultValue: "Répondre à cette humeur ?", bundle: .main))
                     .font(MeeshyFont.relative(MeeshyFont.calloutSize, weight: .semibold))
-                    .foregroundColor(theme.textPrimary)
+                    .foregroundStyle(theme.textPrimary)
                     .multilineTextAlignment(.center)
 
                 Text(moodSummary)
                     .font(MeeshyFont.relative(MeeshyFont.labelSize))
-                    .foregroundColor(theme.textSecondary)
+                    .foregroundStyle(theme.textSecondary)
                     .multilineTextAlignment(.center)
                     .lineLimit(3)
 
@@ -238,7 +250,7 @@ private struct MoodReplyConfirmationOverlay: View {
                     Button(action: onCancel) {
                         Text(String(localized: "mood.reply.confirm.cancel", defaultValue: "Quitter", bundle: .main))
                             .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .medium))
-                            .foregroundColor(theme.textSecondary)
+                            .foregroundStyle(theme.textSecondary)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 11)
                             .background(
@@ -250,7 +262,7 @@ private struct MoodReplyConfirmationOverlay: View {
                     Button(action: onReply) {
                         Text(String(localized: "mood.reply.confirm.reply", defaultValue: "Répondre", bundle: .main))
                             .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .semibold))
-                            .foregroundColor(.white)
+                            .foregroundStyle(Color.white)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 11)
                             .background(

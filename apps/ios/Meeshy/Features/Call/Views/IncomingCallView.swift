@@ -26,54 +26,15 @@ struct IncomingCallView: View {
     /// état local de l'écran, rien n'en part au pair avant la réponse.
     @State private var preAnswer = IncomingPreAnswer()
 
-    /// Le micro coupé dans la barre d'avant le décroché se pose juste après la
-    /// réponse, par le même chemin que la pilule : la piste qui naît pendant la
-    /// connexion respecte la coupure (#8434). Sans effet si la réponse n'est
-    /// pas partie (micro refusé, appel déjà fini).
-    private func applyMicrophoneChoice() {
-        guard preAnswer.answersMuted, !callManager.isMuted, callManager.callState == .connecting else { return }
-        callManager.toggleMute()
-    }
-
-    /// Tranche les permissions AVANT de laisser `CallManager` répondre.
-    ///
-    /// Ce chemin (bannière in-app, app au premier plan) est le seul où l'on
-    /// peut demander avant l'acceptation — sur le chemin CallKit l'UI système
-    /// répond pour nous et `CallManager.answerCall()` porte la garde de repli.
-    /// Micro refusé ⇒ on ne répond pas et on raccroche : un appel accepté sans
-    /// micro se connecte muet, l'appelant parlant dans le vide.
-    /// Caméra refusée ⇒ on répond quand même, en audio (dégradation gérée en aval).
+    /// Décrocher passe par le site unique partagé avec la bannière d'appel (#23183).
     private func acceptCall() {
-        Task { @MainActor in
-            guard await MediaPermissionCoordinator.ensureMicrophone() else {
-                callManager.endCall()
-                return
-            }
-            switch preAnswer.route(isVideoCall: callManager.isVideoEnabled) {
-            case .asOffered:
-                if callManager.isVideoEnabled {
-                    await MediaPermissionCoordinator.ensureCamera(announcesRefusal: false)
-                }
-                callManager.answerCall()
-            case .withoutVideo:
-                CallAnswerWithoutVideo(call: callManager).answer()
-            }
-            applyMicrophoneChoice()
-        }
+        IncomingCallAnswer.answer(callManager, choice: preAnswer)
     }
 
-    /// « Répondre sans vidéo » (OPUS-5) : même garde micro qu'Accepter, mais
-    /// la caméra n'est pas demandée et `CallManager` la retire avant de
-    /// répondre — aucune image ne part au pair.
+    /// « Répondre sans vidéo » (OPUS-5) : la caméra n'est pas demandée et `CallManager` la
+    /// retire avant de répondre — aucune image ne part au pair.
     private func acceptCallWithoutVideo() {
-        Task { @MainActor in
-            guard await MediaPermissionCoordinator.ensureMicrophone() else {
-                callManager.endCall()
-                return
-            }
-            CallAnswerWithoutVideo(call: callManager).answer()
-            applyMicrophoneChoice()
-        }
+        IncomingCallAnswer.answer(callManager, choice: preAnswer, withoutVideo: true)
     }
 
     private var layout: IncomingCallLayout {
@@ -114,7 +75,7 @@ struct IncomingCallView: View {
         // L'écran ENTIER, avant d'y poser l'aperçu : sans ce cadre, le
         // `VStack` ne prenait que la largeur de ses boutons, et la vidéo de
         // l'appelant n'était peinte que dans cette colonne — les côtés
-        // montraient un autre fond (2026-09-30, appel réel iPhone → simulateur).
+        // montraient un autre fond (appel réel iPhone → simulateur).
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         // #8480 — l'appelant, vu avant de décrocher
         .background { CallPreviewBackdrop(preview: .shared) }
@@ -217,7 +178,7 @@ struct IncomingCallView: View {
             .foregroundStyle(Color.white)
             .padding(.horizontal, MeeshySpacing.lg)
             .padding(.vertical, MeeshySpacing.xsPlus)
-            .adaptiveGlass(in: Capsule())
+            .adaptiveLiquidGlass(in: Capsule())
             .accessibilityElement(children: .combine)
     }
 
@@ -288,7 +249,7 @@ struct IncomingCallView: View {
             size: 110,
             accentColor: MeeshyColors.brandPrimaryHex
         )
-        .avatarRingWithin(ProfileDecorResolver.ring(peerProfile?.profileDecor?.avatarRing), footprint: 110)
+        .avatarRing(ProfileDecorResolver.ring(peerProfile?.profileDecor?.avatarRing), avatarSize: 110)
         .shadow(color: MeeshyColors.indigo500.opacity(0.4), radius: 16, y: 6)
     }
 
@@ -317,7 +278,7 @@ struct IncomingCallView: View {
             .foregroundStyle(Color.white)
             .padding(.horizontal, MeeshySpacing.xl)
             .frame(minHeight: 44)
-            .adaptiveGlass(in: Capsule())
+            .adaptiveLiquidGlass(in: Capsule())
         }
         .pressable()
         .accessibilityLabel(String(localized: "call.decline.open.label", defaultValue: "Refuser avec un message", bundle: .main))
@@ -373,26 +334,17 @@ struct IncomingCallView: View {
                 )
                 .frame(width: size.width, height: size.height)
                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                // Loi 4 — le liseré de MA vignette porte MA couleur, la même
-                // que ma tuile de groupe et mes sous-titres ; la plaque dit
-                // « Vous » comme ma tuile de groupe.
-                .overlay(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .stroke(selfTileStroke, lineWidth: CallSelfTileStroke.lineWidth)
-                )
+                // #24304 — aucun contour : l'ombre de sa bordure la détache ; la
+                // plaque dit « Vous » comme ma tuile de groupe.
                 .overlay(alignment: .bottom) { selfTileNameplate }
-                .shadow(color: Color.black.opacity(0.35), radius: 10, y: 4)
+                .modifier(CallFrameEdgeShadow())
                 .padding(.trailing, MeeshySpacing.md)
                 .accessibilityElement()
                 .accessibilityLabel(String(localized: "call.incoming.selfPreview.label", defaultValue: "Votre caméra, non envoyée avant de décrocher", bundle: .main))
                 .transition(.opacity)
             }
         }
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: shows)
-    }
-
-    private var selfTileStroke: Color {
-        CallSelfTileStroke.color(forKey: IncomingCallChoices.selfColorKey(userId: AuthManager.shared.currentUser?.id))
+        .animation(.easeInOut(duration: IncomingCallChoices.selfPreviewFadeDuration(reduceMotion: reduceMotion)), value: shows)
     }
 
     private var selfTileNameplate: some View {
@@ -498,17 +450,17 @@ struct IncomingCallView: View {
                         Image(systemName: systemImage)
                             // doctrine 82i — glyphe borné par le cercle de bouton fixe 70×70 ;
                             // le `Button` porte déjà son `.accessibilityLabel`/`.accessibilityHint`
-                            .font(.system(size: 28, weight: .medium))
+                            .font(MeeshyFont.fixedGlyph(28, weight: .medium))
                             .foregroundStyle(Color.white)
                             .frame(width: 70, height: 70)
                             .adaptiveGlassProminent(in: Circle(), tint: tint)
                     } else {
                         Image(systemName: systemImage)
                             // doctrine 82i — même cercle fixe 70×70
-                            .font(.system(size: 26, weight: .medium))
+                            .font(MeeshyFont.fixedGlyph(26, weight: .medium))
                             .foregroundStyle(tint)
                             .frame(width: 70, height: 70)
-                            .adaptiveGlass(in: Circle())
+                            .adaptiveLiquidGlass(in: Circle(), interactive: true)
                     }
                 }
 

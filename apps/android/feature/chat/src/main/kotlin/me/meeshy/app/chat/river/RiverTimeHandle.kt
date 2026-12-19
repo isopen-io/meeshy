@@ -1,7 +1,6 @@
 package me.meeshy.app.chat.river
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -28,7 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -44,7 +43,13 @@ import me.meeshy.feature.chat.R
 import me.meeshy.sdk.model.reading.river.RiverMetrics
 import me.meeshy.sdk.model.reading.river.RiverTimeScale
 import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.component.kit.MeeshyGlass
 import me.meeshy.ui.icons.MeeshyIcons
+import me.meeshy.ui.motion.MeeshyAnimatedVisibility
+import me.meeshy.ui.motion.meeshyPopIn
+import me.meeshy.ui.motion.meeshyPopOut
+import me.meeshy.ui.theme.MeeshyMotion
+import me.meeshy.ui.theme.MeeshyMotionToken
 import me.meeshy.ui.theme.MeeshyFontSize
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
@@ -73,7 +78,7 @@ internal fun RiverTimeHandle(
     val targetAlpha = if (isVisible || dragFraction != null) 1f else 0f
     val alpha by animateFloatAsState(
         targetValue = targetAlpha,
-        animationSpec = tween(if (reduceMotion) 0 else (RiverMetrics.Motion.HANDLE_FADE_DURATION_SECONDS * 1000).toInt()),
+        animationSpec = MeeshyMotion.spec(MeeshyMotionToken.Rise, reduceMotion),
         label = "river-time-handle",
     )
     val density = LocalDensity.current
@@ -105,27 +110,33 @@ internal fun RiverTimeHandle(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.sm),
         ) {
-            if (dragFraction != null) {
-                Text(
-                    text = value,
-                    color = MeeshyTheme.tokens.textPrimary,
-                    fontSize = MeeshyFontSize.small,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(MeeshyTheme.tokens.backgroundSecondary.copy(alpha = 0.96f))
-                        .padding(horizontal = MeeshySpacing.smPlus, vertical = MeeshySpacing.xsPlus),
-                )
-            }
-            Box(
-                Modifier
-                    .size(handleWidth, handleHeight)
-                    .shadow(4.dp, CircleShape)
-                    .clip(CircleShape)
-                    .background(MeeshyTheme.tokens.backgroundSecondary),
-                contentAlignment = Alignment.Center,
+            MeeshyAnimatedVisibility(
+                value = dragFraction,
+                enter = meeshyPopIn(reduceMotion, transformOrigin = BubbleOrigin),
+                exit = meeshyPopOut(reduceMotion, transformOrigin = BubbleOrigin),
+                label = "river-time-bubble",
             ) {
-                Icon(MeeshyIcons.Menu, contentDescription = null, tint = MeeshyTheme.tokens.textMuted, modifier = Modifier.size(14.dp))
+                MeeshyGlass(shape = CircleShape) {
+                    Text(
+                        text = value,
+                        color = MeeshyTheme.tokens.textPrimary,
+                        fontSize = MeeshyFontSize.small,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = MeeshySpacing.smPlus, vertical = MeeshySpacing.xsPlus),
+                    )
+                }
+            }
+            MeeshyGlass(
+                shape = CircleShape,
+                pressed = dragFraction != null,
+                modifier = Modifier.size(handleWidth, handleHeight),
+            ) {
+                Icon(
+                    MeeshyIcons.Menu,
+                    contentDescription = null,
+                    tint = MeeshyTheme.tokens.textMuted,
+                    modifier = Modifier.align(Alignment.Center).size(14.dp),
+                )
             }
         }
         // La colonne de la poignée : la seule surface qui capte le doigt, et qui le garde.
@@ -191,3 +202,5 @@ private fun Track(
 }
 
 private val TICK_LABEL_ROOM = 90.dp
+
+private val BubbleOrigin = TransformOrigin(1f, 0.5f)

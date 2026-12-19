@@ -28,6 +28,14 @@ final class ProgressionConceptModelTests: XCTestCase {
         XCTAssertEqual(cards.map(\.concept), ProgressionConcept.allCases, "les quinze concepts, dans l'ordre du partagé")
     }
 
+    func test_cards_gameServed_opensOnTheRank_thenTheLevel() {
+        let game = GameFixture.game()
+        let cards = ProgressionConceptModel.cards(progress: progress(game), game: game)
+
+        XCTAssertEqual(cards.prefix(2).map(\.concept), [.glory, .level],
+                       "la première page ouvre sur le rang, le niveau se lit ensuite (#17394)")
+    }
+
     func test_cards_oldServer_keepsTheLinesOfBefore_andNoneOfTheGame() {
         let cards = ProgressionConceptModel.cards(progress: progress(nil), game: nil)
 
@@ -130,8 +138,8 @@ final class ProgressionConceptModelTests: XCTestCase {
 
     func test_theSheetDevelopsTheCard_itNeverRephrasesIt() {
         for concept in ProgressionConcept.allCases {
-            let texts = [ConceptText.why(concept), ConceptText.how(concept), ConceptText.tip1(concept), ConceptText.tip2(concept)]
-            XCTAssertEqual(Set(texts).count, 4, "\(concept.rawValue) : la fiche redit une phrase de la carte au lieu de la développer")
+            let texts = [ConceptText.why(concept), ConceptText.how(concept), ConceptText.tip1(concept), ConceptText.tip2(concept)].compactMap { $0 }
+            XCTAssertEqual(Set(texts).count, texts.count, "\(concept.rawValue) : la fiche redit une phrase de la carte au lieu de la développer")
             XCTAssertFalse(texts.contains(""), "\(concept.rawValue) : une phrase vide")
         }
     }
@@ -163,14 +171,34 @@ final class ProgressionConceptModelTests: XCTestCase {
         XCTAssertEqual(card.valueFact, .tier)
     }
 
-    func test_missions_lockedBelowLevelFive_sayTheLevel_notZeroOutOfThree() {
-        let low = GameFixture.game(score: 0)
+    func test_missions_lockedBelowLevelFive_beforeAnOldServer_sayTheLevel_notZeroOutOfThree() {
+        let low = GameFixture.game(score: 0, missions: [])
         XCTAssertFalse(low.missions.unlocked, "le témoin veut un jeu d'avant le niveau 5")
 
         let card = ProgressionConceptModel.card(.missions, progress: progress(low), game: low)
 
         XCTAssertEqual(card.value, GameText.doorLeagueLocked(level: GameCopy.formatCount(GameMissions.minLevel)))
         XCTAssertNil(card.line, "une porte fermée se dit par son seuil, sans ligne")
+        XCTAssertNil(card.gauge, "une porte fermée n'a pas de jauge")
+    }
+
+    func test_missions_belowLevelFive_withTheFirstDreamServed_sayZeroOutOfOne_likeTheState() {
+        let low = GameFixture.game(score: 0, missions: [GameFixture.mission(id: "m0")])
+        XCTAssertFalse(low.missions.unlocked, "le témoin veut un jeu d'avant le niveau 5")
+
+        let card = ProgressionConceptModel.card(.missions, progress: progress(low), game: low)
+
+        XCTAssertEqual(card.value, ConceptText.ratio("0", "1"), "la tête dit le premier Rêve, comme l'état de la fiche")
+        XCTAssertEqual(card.gauge, 0, "et sa jauge")
+    }
+
+    func test_missions_belowLevelFive_theFirstDreamDone_fillsItsGauge() {
+        let low = GameFixture.game(score: 0, missions: [GameFixture.mission(id: "m0", progress: 5, completed: true)])
+
+        let card = ProgressionConceptModel.card(.missions, progress: progress(low), game: low)
+
+        XCTAssertEqual(card.value, ConceptText.ratio("1", "1"))
+        XCTAssertEqual(card.gauge, 1)
     }
 
     func test_missions_aReadyOffering_takesTheLine() {
@@ -383,9 +411,8 @@ final class ProgressionConceptModelTests: XCTestCase {
     }
 
     func test_state_points_nameTheTwoBalances_andTheMissingAmountAimsAtTheCoin() {
-        XCTAssertEqual(state(.points, jcnm, meesh: jcnmWallet), ConceptText.statePointsMissing(
-            held: GameCopy.points(77_099), convertible: GameCopy.convertiblePoints(5_823), number: n(79),
-            price: GameCopy.points(7_662), missing: GameCopy.convertiblePoints(1_839)
+        XCTAssertEqual(state(.points, jcnm, meesh: jcnmWallet), ConceptText.statePointsMissingPlain(
+            held: GameCopy.points(77_099), missing: GameCopy.convertiblePoints(1_839), number: n(79)
         ))
     }
 
@@ -401,7 +428,7 @@ final class ProgressionConceptModelTests: XCTestCase {
                                 chest: base.chest, flame: base.flame, boosts: base.boosts, guideSeen: base.guideSeen,
                                 wave2: base.wave2)
         XCTAssertEqual(state(.points, sparked, meesh: jcnmWallet), ConceptText.statePointsMissingPlain(
-            held: GameCopy.points(5_823), number: n(79), price: GameCopy.points(7_662), missing: GameCopy.points(1_839)
+            held: GameCopy.points(5_823), missing: GameCopy.points(1_839), number: n(79)
         ))
     }
 
@@ -449,21 +476,22 @@ final class ProgressionConceptModelTests: XCTestCase {
     func test_state_points_enoughToMint_saySo_withoutAnyMissing() {
         let rich = GameFixture.game()
         XCTAssertTrue(rich.mint.canMint, "le témoin veut une frappe possible")
-        XCTAssertEqual(state(.points, rich), ConceptText.statePointsReady(
-            held: GameCopy.points(rich.level.score), convertible: GameCopy.convertiblePoints(121_800),
-            number: n(rich.mint.number), price: GameCopy.points(rich.mint.price)
+        XCTAssertEqual(state(.points, rich), ConceptText.statePointsReadyPlain(
+            held: GameCopy.points(rich.level.score), number: n(rich.mint.number)
         ))
         // Sans porte-monnaie servi et frappe possible : le solde à convertir reste inconnu, jamais déduit du score.
         XCTAssertNil(ProgressionConceptModel.convertiblePoints(progress: progress(rich, meesh: nil), game: rich))
         XCTAssertEqual(state(.points, rich, meesh: nil), ConceptText.statePointsReadyPlain(
-            held: GameCopy.points(rich.level.score), number: n(rich.mint.number), price: GameCopy.points(rich.mint.price)
+            held: GameCopy.points(rich.level.score), number: n(rich.mint.number)
         ))
     }
 
     func test_state_withoutAServedWallet_theConvertibleBalanceComesFromThePriceAndTheMissing_neverFromTheScore() {
         XCTAssertEqual(ProgressionConceptModel.convertiblePoints(progress: progress(jcnm, meesh: nil), game: jcnm), 5_823)
         XCTAssertEqual(ProgressionConceptModel.convertiblePoints(progress: progress(jcnm, meesh: jcnmWallet), game: jcnm), 5_823)
-        XCTAssertTrue(state(.points, jcnm, meesh: nil)?.contains(GameCopy.convertiblePoints(5_823)) ?? false)
+        XCTAssertEqual(state(.points, jcnm, meesh: nil), ConceptText.statePointsMissingPlain(
+            held: GameCopy.points(77_099), missing: GameCopy.convertiblePoints(1_839), number: n(79)
+        ))
     }
 
     func test_state_flame_saysTheStepItIsAt() {
@@ -486,9 +514,19 @@ final class ProgressionConceptModelTests: XCTestCase {
         XCTAssertEqual(state(.missions, GameFixture.game(missions: all, chestStatus: .ready)), ConceptText.stateMissionsReady(done: n(3), total: n(3)))
         XCTAssertEqual(state(.missions, GameFixture.game(missions: all, chestStatus: .claimed)), ConceptText.stateMissionsClaimed(done: n(3), total: n(3)))
 
-        let early = GameFixture.game(score: 400)
+        let early = GameFixture.game(score: 400, missions: [])
         XCTAssertFalse(early.missions.unlocked, "le témoin veut un jeu d'avant le niveau 5")
-        XCTAssertEqual(state(.missions, early), GameCopy.missionsLocked(level: n(early.level.shown.level)))
+        XCTAssertEqual(state(.missions, early), GameCopy.missionsLocked,
+                       "devant un serveur antérieur (aucun acte servi), le rêve dit encore où il s'ouvre")
+        XCTAssertFalse(state(.missions, early)?.contains(n(early.level.shown.level)) ?? true,
+                       "le niveau du joueur se lit dans le fait touchable, la phrase ne le redit pas (#18179)")
+    }
+
+    func test_state_missions_theFirstDream_saysWhereItIs_beforeLevelFive() {
+        let first = GameFixture.game(score: 400, missions: [GameFixture.mission(id: "m0")], fullDreamIn: 200, rerollAvailable: false)
+        XCTAssertFalse(first.missions.unlocked, "le témoin veut un jeu d'avant le niveau 5")
+        XCTAssertEqual(state(.missions, first), ConceptText.stateMissionsProgress(done: n(0), total: n(1), left: n(1)),
+                       "le premier Rêve (#17370) se joue : il dit son acte unique, jamais le niveau 5")
     }
 
     func test_state_league_saysThePlace_theWeekPoints_andTheZoneWithItsTarget() {
@@ -506,24 +544,33 @@ final class ProgressionConceptModelTests: XCTestCase {
         XCTAssertEqual(state(.league, placed(.safe, missing: nil)), place, "sans manque servi, la zone ne s'invente pas")
 
         let locked = GameWave2Fixture.game(league: GameWave2Fixture.league(access: .locked, current: nil))
-        XCTAssertEqual(state(.league, locked), GameText.leagueLocked(level: n(GameLeague.minLevel), current: n(locked.level.shown.level)))
+        XCTAssertEqual(state(.league, locked), GameText.doorLeagueLocked(level: n(GameLeague.minLevel)))
         let unplaced = GameWave2Fixture.game(league: GameWave2Fixture.league(current: nil))
         XCTAssertEqual(state(.league, unplaced), ConceptText.stateLeagueUnplaced)
+    }
+
+    /// Épure (#17687) : la phrase ne garde que la valeur que la tête ne montre pas ; la semaine, l'étoile suivante et le
+    /// prix de la frappe restent des FAITS tapables, dont le (i) porte la phrase.
+    func test_state_shortLines_keepTheDroppedValuesAsTappableFacts() throws {
+        let season = ProgressionConceptModel.stateLine(.season, progress: progress(GameWave2Fixture.game()), game: GameWave2Fixture.game())
+        XCTAssertEqual(season?.facts, [.season, .seasonWeek, .seasonSteps, .seasonNext])
+        XCTAssertLessThanOrEqual(try XCTUnwrap(season?.text).count, 60, "une ligne, pas une phrase à six valeurs")
+        let points = ProgressionConceptModel.stateLine(.points, progress: progress(jcnm, meesh: jcnmWallet), game: jcnm)
+        XCTAssertEqual(points?.facts, [.sparksPocket, .mintNext, .mintPrice, .mintMissing])
     }
 
     func test_state_season_saysTheWeek_theStep_andWhatIsMissingForTheNext() throws {
         let game = GameWave2Fixture.game()
         let season = try XCTUnwrap(game.season)
         XCTAssertEqual(state(.season, game), ConceptText.stateSeasonProgress(
-            number: n(season.number), week: n(season.week), weeks: n(GameSeason.weeks), steps: n(season.steps),
-            total: n(season.stepsTotal), stars: GameText.seasonStars(count: season.starsToNext)
+            number: n(season.number), steps: n(season.steps), total: n(season.stepsTotal)
         ))
         XCTAssertEqual(state(.season, GameWave2Fixture.game(season: nil)), GameText.seasonNone)
     }
 
     func test_state_prestige_saysWhereItOpens_andWhereYouAre() {
         let game = GameWave2Fixture.game()
-        XCTAssertEqual(state(.prestige, game), GameText.prestigeLocked(level: n(game.level.shown.level)))
+        XCTAssertEqual(state(.prestige, game), GameText.prestigeLocked)
         XCTAssertEqual(state(.prestige, GameWave2Fixture.atLevel100()), GameText.prestigeMee)
     }
 
@@ -579,12 +626,12 @@ final class ProgressionConceptModelTests: XCTestCase {
             : ConceptText.stateElansIdle(families: families))
     }
 
-    /// Quatre questions par concept : ce que c'est, à quoi ça sert, comment ça marche, comment s'en servir — quatre
+    /// Jusqu'à quatre questions par concept : ce que c'est, à quoi ça sert, comment ça marche (sauf quand `what` le dit), comment s'en servir — autant de
     /// phrases, jamais une répétée.
     func test_everyConcept_answersFourQuestions() {
         for concept in ProgressionConcept.allCases {
-            let texts = [ConceptText.what(concept), ConceptText.why(concept), ConceptText.how(concept), ConceptText.use(concept)]
-            XCTAssertEqual(Set(texts).count, 4, "\(concept.rawValue) : une question reçoit la réponse d'une autre")
+            let texts = [ConceptText.what(concept), ConceptText.why(concept), ConceptText.how(concept), ConceptText.use(concept)].compactMap { $0 }
+            XCTAssertEqual(Set(texts).count, texts.count, "\(concept.rawValue) : une question reçoit la réponse d'une autre")
             XCTAssertFalse(texts.contains(""), "\(concept.rawValue) : une question sans réponse")
         }
     }

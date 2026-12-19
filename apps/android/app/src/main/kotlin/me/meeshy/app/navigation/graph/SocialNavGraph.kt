@@ -1,5 +1,8 @@
 package me.meeshy.app.navigation.graph
 
+import me.meeshy.app.navigation.popFrom
+import me.meeshy.app.navigation.pushFrom
+import me.meeshy.app.navigation.rememberConversationOpener
 import androidx.compose.runtime.remember
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavGraphBuilder
@@ -7,7 +10,8 @@ import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
-import me.meeshy.app.contacts.ContactsScreen
+import me.meeshy.app.contacts.BlockedScreen
+import me.meeshy.app.contacts.MyFriendsScreen
 import me.meeshy.app.feed.UserPostsScreen
 import me.meeshy.app.navigation.ProfileRoutes
 import me.meeshy.app.navigation.Routes
@@ -25,46 +29,48 @@ import me.meeshy.app.profile.ReportUserViewModel
 internal fun NavGraphBuilder.socialNavGraph(
     navController: NavHostController,
 ) {
-    composable(Routes.CONTACTS) {
-        ContactsScreen(onBack = { navController.popBackStack() }, onOpenProfile = rememberProfileOpenerOverSheet(navController))
-    }
-    composable(Routes.CONTACTS_DISCOVER) {
-        ContactsScreen(
-            onBack = { navController.popBackStack() },
-            initialTab = me.meeshy.app.contacts.ContactsTab.Discover,
+    // « Mes amis » (#21588) : la route d'hier du carnet, toujours servie (menu, tableau de bord, bouton Carnet de la vue Amis).
+    composable(Routes.CONTACTS) { entry ->
+        val openConversation = rememberConversationOpener(navController, entry)
+        MyFriendsScreen(
+            onBack = { navController.popFrom(entry) },
             onOpenProfile = rememberProfileOpenerOverSheet(navController),
+            onOpenAffiliates = { navController.pushFrom(entry, LinksRoutes.affiliate()) },
+            onOpenConversation = { openConversation(it, null) },
         )
     }
+    composable(Routes.CONTACTS_DISCOVER) { entry -> FriendsDestination(navController, entry) }
     sheetComposable(Routes.BLOCKED_USERS, navController) { _, dismiss ->
-        ContactsScreen(
-            onBack = dismiss,
-            initialTab = me.meeshy.app.contacts.ContactsTab.Blocked,
-            onOpenProfile = rememberProfileOpenerOverSheet(navController),
-        )
+        BlockedScreen(onBack = dismiss, onOpenProfile = rememberProfileOpenerOverSheet(navController))
     }
-    composable(Routes.NOTIFICATIONS) {
+    composable(Routes.NOTIFICATIONS) { entry ->
+        val openConversation = rememberConversationOpener(navController, entry)
         NotificationsScreen(
-            onBack = { navController.popBackStack() },
-            onOpenConversation = { navController.navigate(Routes.chat(it)) },
-            onOpenPost = { navController.navigate(Routes.postDetail(it)) },
-            onOpenReel = { navController.navigate(Routes.reels(seed = it)) },
-            onOpenStory = { navController.navigate(Routes.story(it)) },
-            onOpenMood = { navController.navigate(Routes.moodSpotlight(it)) },
+            onBack = { navController.popFrom(entry) },
+            onOpenConversation = { openConversation(it, null) },
+            onOpenPost = { navController.pushFrom(entry, Routes.postDetail(it)) },
+            onOpenReel = { navController.pushFrom(entry, Routes.reels(seed = it)) },
+            onOpenStory = { navController.pushFrom(entry, Routes.story(it)) },
+            onOpenMood = { navController.pushFrom(entry, Routes.moodSpotlight(it)) },
             onOpenProfile = rememberProfileOpenerOverSheet(navController),
-            onOpenGame = { navController.navigate(GameRoutes.route(it)) },
+            onOpenGame = { navController.pushFrom(entry, GameRoutes.route(it)) },
+            onOpenCommunity = { navController.pushFrom(entry, CommunityRoutes.detail(it)) },
+            onOpenPersonMap = { navController.pushFrom(entry, PersonMapDestinations.route(it)) },
             onOpenStoryContent = { target, context ->
-                navController.navigate(StoryRoutes.storyTarget(target.postId, target.action, target.commentId, target.parentCommentId, context))
+                navController.pushFrom(entry, StoryRoutes.storyTarget(target.postId, target.action, target.commentId, target.parentCommentId, context))
             },
         )
     }
-    composable(ProfileRoutes.OWN) {
+    composable(ProfileRoutes.OWN) { entry ->
         OwnProfileScreen(
-            onBack = { navController.popBackStack() },
-            onViewPosts = { userId -> navController.navigate(Routes.userPosts(userId)) },
-            onOpenFriendRequests = { navController.navigate(FriendRequestsDestinations.ROUTE) },
-            onOpenProgression = { navController.navigate(GameRoutes.PROGRESSION) },
-            onOpenStats = { navController.navigate(ProfileRoutes.STATS) },
-            onOpenDecor = { navController.navigate(ProfileRoutes.DECOR) },
+            onBack = { navController.popFrom(entry) },
+            onViewPosts = { userId -> navController.pushFrom(entry, Routes.userPosts(userId)) },
+            onOpenFriendRequests = { navController.pushFrom(entry, FriendRequestsDestinations.ROUTE) },
+            onOpenProgression = { navController.pushFrom(entry, GameRoutes.PROGRESSION) },
+            onOpenStats = { navController.pushFrom(entry, ProfileRoutes.STATS) },
+            onOpenDecor = { navController.pushFrom(entry, ProfileRoutes.DECOR) },
+            onOpenStarred = { navController.pushFrom(entry, Routes.STARRED) },
+            onOpenSaved = { navController.pushFrom(entry, Routes.SAVED_POSTS) },
         )
     }
     // iOS présente `ProfileDecorSheet` en `.sheet` depuis ma page : « Terminé » + glissé vers le bas (#13364).
@@ -75,7 +81,7 @@ internal fun NavGraphBuilder.socialNavGraph(
         ProfileDecorSheet(
             onDone = dismiss,
             uploadViewModel = if (page != null) hiltViewModel(page) else hiltViewModel(),
-            onOpenShop = { domain -> navController.navigate(Routes.packShop(domain = domain.wire)) },
+            onOpenShop = { domain -> navController.pushFrom(entry, Routes.packShop(domain = domain.wire)) },
         )
     }
     // iOS présente `UserStatsView` en `.sheet` depuis ma page et les Réglages : croix + glissé vers le bas (#13364).
@@ -86,13 +92,13 @@ internal fun NavGraphBuilder.socialNavGraph(
         route = Routes.USER_POSTS,
         navController = navController,
         arguments = listOf(navArgument("userId") { type = NavType.StringType }),
-    ) { _, dismiss ->
+    ) { entry, dismiss ->
         UserPostsScreen(
             onBack = dismiss,
-            onPostClick = { postId -> navController.navigateKeepingSheet(Routes.reels(seed = postId)) },
-            onOpenPost = { postId -> navController.navigateKeepingSheet(Routes.postDetail(postId)) },
-            onOpenProfile = { userId -> navController.navigateKeepingSheet(Routes.profile(userId)) },
-            onOpenHashtag = { tag -> navController.navigateKeepingSheet(Routes.hashtag(tag)) },
+            onPostClick = { postId -> navController.navigateKeepingSheet(entry, Routes.reels(seed = postId)) },
+            onOpenPost = { postId -> navController.navigateKeepingSheet(entry, Routes.postDetail(postId)) },
+            onOpenProfile = { userId -> navController.navigateKeepingSheet(entry, Routes.profile(userId)) },
+            onOpenHashtag = { tag -> navController.navigateKeepingSheet(entry, Routes.hashtag(tag)) },
         )
     }
     sheetComposable(

@@ -4,12 +4,13 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import type { FriendRequestRecord } from '@/lib/api/friend-requests';
 import type { PublicProfileStats } from '@/lib/api/public-profile';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
-import type { ProfileRelation } from '@/lib/profile/relation';
+import type { ProfileActionKind, ProfileRelation } from '@/lib/profile/relation';
 import { actionsFor } from '@/lib/profile/relation';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { ProfileRelationSection, ProfileStatsBand, ProfileStatsSection } from './user-profile-sections';
 import { ProfilePostsEmpty } from './user-profile-states';
+import { ProfileSignInButton } from './user-profile-talk';
 
 /**
  * **LES PIÈCES DU PROFIL PUBLIC, DESSINÉES** (#7083) — ce qu'aucune capture ne
@@ -55,7 +56,7 @@ const band = (stats: PublicProfileStats | null, filter: 'all' | 'posts' | 'reels
   parse(renderToStaticMarkup(<ProfileStatsBand language="fr" stats={stats} filter={filter} onFilter={noop} />));
 
 const statsSection = (stats: PublicProfileStats | null) =>
-  parse(renderToStaticMarkup(<ProfileStatsSection language="fr" stats={stats} createdAt="2024-03-08T09:00:00.000Z" loading={false} />));
+  parse(renderToStaticMarkup(<ProfileStatsSection language="fr" stats={stats} loading={false} />));
 
 describe('ProfileStatsBand — ce qui est servi, et rien de plus', () => {
   test('les trois tuiles portent les comptes SERVIS', () => {
@@ -78,7 +79,7 @@ describe('ProfileStatsBand — ce qui est servi, et rien de plus', () => {
     expect(el.querySelector('[data-profile-tile="postsCount"]')).not.toBeNull();
   });
 
-  test('« Postes » et « Réels » sont des BOUTONS ; « Stories » n’en est PAS un', () => {
+  test('« Publications » et « Réels » sont des BOUTONS ; « Stories » n’en est PAS un', () => {
     const el = band(THIRD_PARTY);
     expect(el.querySelector('[data-profile-tile="postsCount"] button')).not.toBeNull();
     expect(el.querySelector('[data-profile-tile="reelsCount"] button')).not.toBeNull();
@@ -121,24 +122,51 @@ describe('ProfileStatsSection — le défaut d’iOS qu’on ne copie pas', () =
 
   test('sur SA PROPRE fiche, les deux compteurs intimes se peignent', () => {
     const el = statsSection(SELF);
-    expect(el.querySelector('[data-profile-stat="totalMessages"]')?.textContent).toContain('1204');
+    expect(el.querySelector('[data-profile-stat="totalMessages"]')?.textContent?.replace(/\s/gu, '')).toContain('1204');
     expect(el.querySelector('[data-profile-stat="totalTranslations"]')?.textContent).toContain('340');
   });
 
-  test('« Membre depuis » porte une date, formatée dans la langue du lecteur', () => {
-    expect(statsSection(THIRD_PARTY).querySelector('[data-profile-member-since]')?.textContent).toContain('2024');
+  test('« En chiffres » est la bande du kit : messages, traductions, langues, jours', () => {
+    const el = statsSection(SELF);
+    expect(el.querySelector('[role="heading"]')?.textContent).toBe('En chiffres');
+    const band = el.querySelector('[data-profile-stats] [data-kit-figure-band]');
+    expect(band?.getAttribute('data-size')).toBe('compact');
+    expect([...el.querySelectorAll('[data-profile-stat]')].map((node) => node.getAttribute('data-profile-stat'))).toEqual(['totalMessages', 'totalTranslations', 'languagesUsed', 'memberDays']);
+    expect(el.querySelector('[data-profile-stat="languagesUsed"] [data-kit-figure-value]')?.textContent).toBe('4');
+  });
+
+  test('en chargement, les chiffres attendent dans la bande, pas dans quatre cartes à part', () => {
+    const el = parse(renderToStaticMarkup(<ProfileStatsSection language="fr" stats={null} loading />));
+    expect(el.querySelector('[data-profile-stats] [data-kit-figure-band]')).not.toBeNull();
+    expect(el.querySelectorAll('[data-kit-figure][data-state="loading"]').length).toBe(4);
+  });
+
+  test('chiffres en échec, chargement fini : « En chiffres » ne reste pas seul au-dessus de rien (#21806)', () => {
+    expect(statsSection(null).querySelector('[data-profile-stats]')).toBeNull();
+  });
+
+  test('aucun compteur servi : la section se retire', () => {
+    const empty: PublicProfileStats = { ...THIRD_PARTY, languagesUsed: null, memberDays: null };
+    expect(statsSection(empty).querySelector('[data-profile-stats]')).toBeNull();
+  });
+
+  test('l’ancienneté quitte les statistiques pour la ligne du pseudo ; la tuile « Jours » reste, comme iOS', () => {
+    const el = statsSection(THIRD_PARTY);
+    expect(el.querySelector('[data-profile-member-since]')).toBeNull();
+    expect(el.querySelector('[data-profile-stat="memberDays"]')).not.toBeNull();
   });
 });
 
 describe('ProfilePostsEmpty — le vide d’un FILTRE n’est pas le vide d’un COMPTE', () => {
   const empty = (filter: 'all' | 'posts' | 'reels') =>
-    parse(renderToStaticMarkup(<ProfilePostsEmpty language="fr" filter={filter} />));
+    parse(renderToStaticMarkup(<ProfilePostsEmpty language="fr" filter={filter} onClear={() => undefined} />));
 
   test('sans filtre, c’est le compte qui ne publie rien', () => {
     const el = empty('all');
     expect(el.querySelector('[data-profile-posts-empty]')?.getAttribute('data-profile-posts-empty')).toBe('all');
     expect(el.textContent).toContain('Aucune publication');
-    expect(el.textContent).toContain('Rien de public à lire');
+    expect(el.textContent).not.toContain('Rien de public à lire');
+    expect(el.querySelectorAll('p').length).toBe(1);
   });
 
   /* Le bandeau annonce « 2 Réels » au-dessus : lui répondre « Aucune
@@ -148,8 +176,20 @@ describe('ProfilePostsEmpty — le vide d’un FILTRE n’est pas le vide d’un
     const reels = empty('reels');
     expect(reels.textContent).toContain('Aucun réel');
     expect(reels.textContent).not.toContain('Aucune publication');
-    expect(reels.textContent).toContain('Touchez à nouveau la tuile');
+    expect(reels.textContent).not.toContain('Touchez à nouveau');
+    expect(reels.querySelectorAll('p').length).toBe(1);
+    expect(reels.querySelector('[data-profile-posts-clear]')?.textContent).toBe('Tout afficher');
+    expect(empty('all').querySelector('[data-profile-posts-clear]')).toBeNull();
     expect(empty('posts').textContent).toContain('Aucun poste');
+  });
+
+  test('sur son propre profil, le vide mène au studio : « Nouvelle publication » (#21806)', () => {
+    const own = parse(renderToStaticMarkup(<ProfilePostsEmpty language="fr" filter="all" own onClear={() => undefined} />));
+    const publish = own.querySelector('a[data-profile-posts-publish]');
+    expect(publish?.getAttribute('href')).toBe('/posts/new');
+    expect(publish?.textContent).toBe('Nouvelle publication');
+    expect(empty('all').querySelector('[data-profile-posts-publish]')).toBeNull();
+    expect(parse(renderToStaticMarkup(<ProfilePostsEmpty language="fr" filter="reels" own onClear={() => undefined} />)).querySelector('[data-profile-posts-publish]')).toBeNull();
   });
 });
 
@@ -170,6 +210,7 @@ const relationSection = (params: {
   readonly relation: ProfileRelation;
   readonly signedIn?: boolean;
   readonly online?: boolean;
+  readonly pending?: ProfileActionKind | null;
 }) =>
   parse(
     renderToStaticMarkup(
@@ -180,24 +221,42 @@ const relationSection = (params: {
         name="Kwame Mensah"
         signedIn={params.signedIn ?? true}
         online={params.online ?? true}
-        busy={false}
+        busy={(params.pending ?? null) !== null}
+        pending={params.pending ?? null}
         onAction={noop}
-        onSignIn={noop}
       />,
     ),
   );
 
+describe('ProfileRelationSection — le geste touché dit qu’il attend', () => {
+  test('« Ajouter » en vol : ce bouton seul est en attente, les autres sont seulement désactivés', () => {
+    const el = relationSection({ relation: { kind: 'none' }, pending: 'add' });
+    expect(el.querySelector('[data-profile-action="add"]')?.getAttribute('aria-busy')).toBe('true');
+    expect(el.querySelector('[data-profile-action="write"]')?.hasAttribute('aria-busy')).toBe(false);
+    expect(el.querySelector('[data-profile-action="write"]')?.hasAttribute('disabled')).toBe(true);
+  });
+});
+
 describe('ProfileRelationSection — un contrôle existe s’il a un effet', () => {
-  test('un lecteur SANS session reçoit une invitation à se connecter, jamais un bouton désactivé', () => {
+  test('un lecteur SANS session : la section se retire, « Se connecter » vit dans la barre des faces (#21806)', () => {
     const el = relationSection({ relation: { kind: 'none' }, signedIn: false });
-    expect(el.querySelector('[data-profile-signin]')).not.toBeNull();
+    expect(el.querySelector('[data-profile-signin]')).toBeNull();
+    expect(el.querySelector('[data-profile-relation]')).toBeNull();
     expect(el.querySelector('[data-profile-action="add"]')).toBeNull();
-    expect(el.querySelector('[data-profile-signin-cta]')?.hasAttribute('disabled')).toBe(false);
   });
 
-  test('sans relation : ajouter, écrire, bloquer', () => {
+  test('« Se connecter » est le bouton de verre du kit, nommé, jamais désactivé', () => {
+    const el = parse(renderToStaticMarkup(<ProfileSignInButton language="fr" onSignIn={noop} />));
+    const button = el.querySelector('button[data-profile-signin-cta]');
+    expect(button?.getAttribute('aria-label')).toBe('Se connecter');
+    expect(button?.className).toContain('kit-btn');
+    expect(button?.hasAttribute('disabled')).toBe(false);
+  });
+
+  test('sans relation : ajouter et écrire au repos ; bloquer et signaler vivent dans la sécurité, pas derrière ⋯', () => {
     const el = relationSection({ relation: { kind: 'none' } });
-    expect([...el.querySelectorAll('[data-profile-action]')].map((n) => n.getAttribute('data-profile-action'))).toEqual(['add', 'write', 'block', 'report']);
+    expect([...el.querySelectorAll('[data-profile-action]')].map((n) => n.getAttribute('data-profile-action'))).toEqual(['add', 'write']);
+    expect(el.querySelector('[data-profile-more]')).toBeNull();
   });
 
   /* AMENDÉ PAR #7122 — la ligne de la demande arrive AVEC l'identité, et ce
@@ -209,6 +268,35 @@ describe('ProfileRelationSection — un contrôle existe s’il a un effet', () 
     expect(el.querySelector('[data-profile-action="accept"]')?.hasAttribute('disabled')).toBe(false);
     expect(el.querySelector('[data-profile-action="reject"]')?.hasAttribute('disabled')).toBe(false);
     expect(el.querySelector('[data-profile-action="write"]')?.hasAttribute('disabled')).toBe(false);
+  });
+
+  const seenText = (node: Element | null | undefined): string => {
+    const copy = node?.cloneNode(true) as HTMLElement | undefined;
+    copy?.querySelectorAll('.sr-only').forEach((hidden) => hidden.remove());
+    return (copy?.textContent ?? '').replace(/\s+/g, ' ').trim();
+  };
+
+  test('une demande reçue se lit en deux mots et deux verbes ; la phrase entière et le nom restent dits (#24048)', () => {
+    const el = relationSection({ relation: { kind: 'pendingReceived', request: PENDING_ROW } });
+    const banner = el.querySelector('[data-profile-context]');
+    expect(seenText(banner)).toBe('À répondre');
+    expect(banner?.querySelector('.sr-only')?.textContent).toBe('Kwame Mensah souhaite entrer en contact avec vous. Acceptez pour échanger des messages.');
+    const accept = el.querySelector('[data-profile-action="accept"]');
+    const reject = el.querySelector('[data-profile-action="reject"]');
+    expect(seenText(accept)).toBe('Accepter');
+    expect(seenText(reject)).toBe('Refuser');
+    expect(accept?.getAttribute('aria-label')).toBe('Accepter la demande de Kwame Mensah');
+    expect(reject?.getAttribute('aria-label')).toBe('Refuser la demande de Kwame Mensah');
+  });
+
+  test('une demande envoyée : « Demande envoyée » et « Annuler », le nom dit et non redit', () => {
+    const el = relationSection({ relation: { kind: 'pendingSent', request: PENDING_ROW } });
+    const banner = el.querySelector('[data-profile-context]');
+    expect(seenText(banner)).toBe('Demande envoyée');
+    expect(banner?.querySelector('.sr-only')?.textContent).toBe('Demande envoyée à Kwame Mensah.');
+    const cancel = el.querySelector('[data-profile-action="cancel"]');
+    expect(seenText(cancel)).toBe('Annuler');
+    expect(cancel?.getAttribute('aria-label')).toBe('Annuler la demande envoyée à Kwame Mensah');
   });
 
   /* SANS SA LIGNE, LE GESTE N'EXISTE PAS — il n'est plus grisé (#7122) :
@@ -226,9 +314,22 @@ describe('ProfileRelationSection — un contrôle existe s’il a un effet', () 
     expect([...el.querySelectorAll('[data-profile-action]')].every((n) => n.hasAttribute('disabled'))).toBe(true);
   });
 
-  test('un CONTACT ne se redemande pas : écrire et bloquer, rien d’autre', () => {
+  test('un ami : la section n’a ni titre ni icône — les outils ne se rangent sous aucun « Connexion »', () => {
     const el = relationSection({ relation: { kind: 'friend' } });
-    expect([...el.querySelectorAll('[data-profile-action]')].map((n) => n.getAttribute('data-profile-action'))).toEqual(['write', 'block', 'report']);
+    expect(el.querySelector('h2, [role="heading"]')).toBeNull();
+    expect(el.textContent).not.toContain('Connexion');
+  });
+
+  test('sans lien servi, la section se titre « Notre cercle », sans icône', () => {
+    const el = relationSection({ relation: { kind: 'none' } });
+    const heading = el.querySelector('h2, [role="heading"]');
+    expect(heading?.textContent).toBe('Notre cercle');
+    expect(heading?.querySelector('svg')).toBeNull();
+  });
+
+  test('un CONTACT ne se redemande pas : écrire au repos, bloquer et signaler hors de la section', () => {
+    const el = relationSection({ relation: { kind: 'friend' } });
+    expect([...el.querySelectorAll('[data-profile-action]')].map((n) => n.getAttribute('data-profile-action'))).toEqual(['write']);
     expect(el.querySelector('[data-profile-context]')).toBeNull();
   });
 });

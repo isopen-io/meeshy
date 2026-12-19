@@ -48,15 +48,25 @@ const TRANSLATED: readonly { readonly web: InterfaceLanguage; readonly ios: stri
  * pour sa place : un plafond, jamais une cible. Il ne monte pas ; chaque phrase
  * réalignée sur le web le fait descendre (#11334).
  */
-const IOS_OWN_FRENCH_CEILING = 32;
+const IOS_OWN_FRENCH_CEILING = 42;
+/**
+ * RELÈVEMENT MOTIVÉ (épure #17584, lot web « le jeu », #18148) : 30 → 42. Douze phrases du jeu web ont été
+ * raccourcies (`game.rules.1.body`, `game.rules.2.body`, `game.league.locked`, `game.duo.locked`, `game.prestige.locked`, `game2.settings.hidden.body`, `.visibility.body`, `.notifications.title/switch/body`,
+ * `game2.atlas.privacy`, `game2.season.how`) ; le lot iOS du jeu les réaligne mot pour mot sur le web, et le plafond
+ * redescend à 32 à ce moment-là — la parité des trois plateformes est la cible, ce relèvement n'en est que le délai.
+ */
 
 /**
- * Les deux seules clés communes dont une langue, sur iOS, ne peut pas dire le
- * texte du web : l'arabe du web tait le nombre à la forme `.one` (« خطوة واحدة »),
- * et iOS, qui choisit la clé `.one` à la main et non par une règle de pluriel,
- * exige la substitution du français (`LocalizationCatalogGuardTests`).
+ * Les trois seules clés communes dont une langue, sur iOS, ne peut pas dire le
+ * texte du web : l'arabe du web tait le nombre à la forme `.one` (« خطوة واحدة »,
+ * « حلم كامل واحد »), et iOS, qui choisit la clé `.one` à la main et non par une
+ * règle de pluriel, exige la substitution du français (`LocalizationCatalogGuardTests`).
  */
-const IOS_KEEPS_THE_COUNT: ReadonlySet<string> = new Set(['ar:game2.season.stars.one', 'ar:game2.door.showcase.count.one']);
+const IOS_KEEPS_THE_COUNT: ReadonlySet<string> = new Set([
+  'ar:game2.season.stars.one',
+  'ar:game2.door.showcase.count.one',
+  'ar:game.flame_panel.effort_dreams.one',
+]);
 
 const unitSchema = z.object({ stringUnit: z.object({ value: z.string() }) });
 const xcstringsSchema = z.object({

@@ -8,6 +8,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import me.meeshy.ui.appearance.LocalPackShopOpener
 import me.meeshy.ui.appearance.PackShopOpener
+import me.meeshy.ui.component.focal.LocalCallJournal
 import me.meeshy.ui.settings.LocalSettingsInviteOpener
 import me.meeshy.ui.settings.SettingsInviteOpener
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -34,6 +35,7 @@ import me.meeshy.app.navigation.ChatRouteArgs
 import me.meeshy.app.navigation.ProvideConversationMoods
 import me.meeshy.app.navigation.ReportsConversationViewing
 import me.meeshy.app.navigation.Routes
+import me.meeshy.app.navigation.graph.GameRoutes
 import me.meeshy.app.settings.LocationSharingSettingsSheet
 
 /**
@@ -62,51 +64,39 @@ internal fun NavGraphBuilder.chatDestination(
         val conversationId = entry.arguments
             ?.getString(ChatViewModel.CONVERSATION_ID_ARG)
             .orEmpty()
-        ChatLockGate(conversationId = conversationId, onBack = { navController.popBackStack() }) {
+        ChatLockGate(conversationId = conversationId, onBack = { navController.popFrom(entry) }) {
             ReportsConversationViewing(conversationId)
             ProvideConversationMoods(navController, entry) {
                 ProvideConversationLinkCards {
                     val localCall = rememberChatLocalCall(navController, callStatus)
-                    val packShopOpener = remember(navController) {
-                        PackShopOpener { domain -> navController.navigate(Routes.packShop(domain = domain.wire)) }
+                    val openConversation = rememberConversationOpener(navController, entry)
+                    val packShopOpener = remember(navController, entry) {
+                        PackShopOpener { domain -> navController.pushFrom(entry, Routes.packShop(domain = domain.wire)) }
                     }
-                    val settingsInviteOpener = remember(navController) {
-                        SettingsInviteOpener { invite -> navController.navigate(Routes.settingsFocus(invite)) }
+                    val settingsInviteOpener = remember(navController, entry) {
+                        SettingsInviteOpener { invite -> navController.pushFrom(entry, Routes.settingsFocus(invite)) }
                     }
+                    val callJournal = rememberCallJournalSlot(conversationId)
                     CompositionLocalProvider(
+                        LocalCallJournal provides callJournal,
                         LocalPackShopOpener provides packShopOpener,
                         LocalSettingsInviteOpener provides settingsInviteOpener,
                     ) {
                     ChatScreen(
-                        onBack = { navController.popBackStack() },
-                        onStartCall = { peerName, isVideo ->
-                            navController.navigate(Routes.call(conversationId, peerName, isVideo))
-                        },
-                        onRejoinCall = { call, peerName ->
-                            // Rejoin an existing, still-live call: reuse the incoming
-                            // deep-link with autoAnswer so the shared join path adopts
-                            // the server callId and connects straight away — never a
-                            // new outgoing call.
-                            navController.navigate(
-                                CallRoute.incoming(
-                                    callId = call.id,
-                                    conversationId = conversationId,
-                                    callerName = peerName,
-                                    isVideo = call.isVideo,
-                                    autoAnswer = true,
-                                ),
-                            )
-                        },
+                        onBack = { navController.popFrom(entry) },
+                        onStartCall = { request -> navController.pushFrom(entry, CallRoute.forChat(conversationId, request)) },
+                        onRejoinCall = { request -> navController.pushFrom(entry, CallRoute.rejoinFromChat(conversationId, request)) },
                         onCreateShareLink = {
-                            navController.navigate(Routes.createShareLink(conversationId))
+                            navController.pushFrom(entry, Routes.createShareLink(conversationId))
                         },
                         // A live local call (minimised/floating) suppresses the rejoin
                         // pill — don't offer to rejoin the call this device is in.
                         hasLocalLiveCall = CallPillPresenter.isMinimizable(callStatus),
                         localCall = localCall,
                         locationSettingsSheet = { accent, onDismiss -> LocationSharingSettingsSheet(accent = accent, onDismiss = onDismiss) },
-                        onOpenCitedPost = { postId -> navController.navigate(Routes.postDetail(postId)) },
-                        onOpenConversation = { id -> navController.navigate(Routes.chat(id)) },
+                        onOpenCitedPost = { postId -> navController.pushFrom(entry, Routes.postDetail(postId)) },
+                        onOpenConversation = { id -> openConversation(id, null) },
+                        onOpenProgression = { navController.pushFrom(entry, GameRoutes.PROGRESSION) { launchSingleTop = true } },
                     )
                     }
                 }
@@ -137,7 +127,7 @@ private fun rememberChatLocalCall(navController: NavHostController, callStatus: 
     }
 }
 
-private tailrec fun Context.findViewModelOwner(): ViewModelStoreOwner? = when (this) {
+internal tailrec fun Context.findViewModelOwner(): ViewModelStoreOwner? = when (this) {
     is ViewModelStoreOwner -> this
     is ContextWrapper -> baseContext.findViewModelOwner()
     else -> null

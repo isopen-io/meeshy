@@ -15,8 +15,14 @@ import { UnifiedAuthRequest } from '../../middleware/auth';
 import { enhancedLogger } from '../../utils/logger-enhanced.js';
 import { sendSuccess, sendBadRequest, sendUnauthorized, sendNotFound, sendForbidden, sendConflict, sendInternalError } from '../../utils/response.js';
 import { SecuritySanitizer } from '../../utils/sanitize.js';
-import { COMMUNITY_ACTIVE_COUNTS, flattenCommunityCounts } from './serialization';
-import { admitSalonOccupants, closeSalonsAfterSwitch, isBecomingPrivate } from '../../services/conversations/communitySalonAdoption';
+import { identityImagesAreCallers, IDENTITY_IMAGE_NOT_OWNED } from '../../services/attachments/identityImageOwnership';
+import { activeMembershipOf, COMMUNITY_ACTIVE_COUNTS, COMMUNITY_NOT_FOUND, flattenCommunityCounts, hiddenFromViewer } from './serialization';
+import { admitSalonOccupantsUnderBudget, closeSalonsAfterSwitch, isBecomingPrivate } from '../../services/conversations/communitySalonAdoption';
+import { spendCommunityEntrantsSparingSaturated } from '../../services/conversations/communitySalonAdmissionBudget';
+import { communityAdditionTooManySchema, refuseCommunityAddition } from '../../utils/community-addition-budget';
+import { scheduleCommunityUpdatedBroadcastFrom } from '../../services/community-updated-broadcast';
+import { communityMemberAnnouncerFrom } from '../../services/community-member-broadcast';
+import { readCommunityDeletedAudience, scheduleCommunityDeletedBroadcastFrom, servedCommunityDeletedAudience } from '../../services/community-deleted-broadcast';
 
 const logger = enhancedLogger.child({ module: 'CommunitySettingsRoutes' });
 
@@ -65,7 +71,11 @@ export async function registerSettingsRoutes(fastify: FastifyInstance) {
           ...errorResponseSchema
         },
         409: {
-          description: 'New identifier already exists',
+          description: 'New identifier already exists, or more salon occupants than one gesture may add (COMMUNITY_ADDITION_TOO_MANY_ENTRANTS, #20704)',
+          ...communityAdditionTooManySchema
+        },
+        429: {
+          description: 'Too many people added to communities without their consent (becoming private admits the salon occupants)',
           ...errorResponseSchema
         },
         500: {
@@ -95,24 +105,48 @@ export async function registerSettingsRoutes(fastify: FastifyInstance) {
       // #8876 — communauté désactivée par l'administration : 404, comme pour les lecteurs publics.
       const community = await fastify.prisma.community.findFirst({
         where: { id, isActive: true },
-        select: { createdBy: true, identifier: true, isPrivate: true }
+        select: {
+          createdBy: true,
+          identifier: true,
+          isPrivate: true,
+          avatar: true,
+          banner: true,
+          members: { where: activeMembershipOf(userId), select: { role: true }, take: 1 }
+        }
       });
 
       if (!community) {
-        return sendNotFound(reply, 'Community not found');
+        return sendNotFound(reply, COMMUNITY_NOT_FOUND);
+      }
+
+      // #21978 — une communauté privée n'existe pas pour un étranger : même réponse qu'un identifiant inventé.
+      if (hiddenFromViewer(community, userId)) {
+        return sendNotFound(reply, COMMUNITY_NOT_FOUND);
       }
 
       if (community.createdBy !== userId) {
         return sendForbidden(reply, 'Only community creator can update community', { code: 'COMMUNITY_CREATOR_ONLY' });
       }
 
+      const ownsImages = await identityImagesAreCallers(fastify.prisma, {
+        userId,
+        images: [
+          { reference: validatedData.avatar, current: community.avatar },
+          { reference: validatedData.banner, current: community.banner },
+        ],
+      });
+      if (!ownsImages) {
+        return sendBadRequest(reply, 'Invalid community', { code: IDENTITY_IMAGE_NOT_OWNED });
+      }
+
       // Preparer les donnees de mise a jour
       const updateData: any = {
-        name: validatedData.name !== undefined ? SecuritySanitizer.sanitizeText(validatedData.name) : undefined,
-        description: validatedData.description !== undefined ? SecuritySanitizer.sanitizeText(validatedData.description) : undefined,
+        name: validatedData.name !== undefined ? SecuritySanitizer.sanitizePlainText(validatedData.name) : undefined,
+        description: validatedData.description !== undefined ? SecuritySanitizer.sanitizePlainText(validatedData.description) : undefined,
         avatar: validatedData.avatar,
         banner: validatedData.banner,
-        isPrivate: validatedData.isPrivate
+        isPrivate: validatedData.isPrivate,
+        requiresJoinApproval: validatedData.requiresJoinApproval
       };
 
       // Gerer l'identifier si fourni
@@ -136,9 +170,19 @@ export async function registerSettingsRoutes(fastify: FastifyInstance) {
       // #16723 — passer en privée fait entrer les occupants des salons AVANT la
       // bascule ; ceux qui ne peuvent pas entrer en sortent APRÈS.
       const closesSalons = isBecomingPrivate({ before: community.isPrivate, requested: validatedData.isPrivate });
-      const outsiders = closesSalons
-        ? await admitSalonOccupants(fastify.prisma, { communityId: id, createdBy: community.createdBy })
-        : [];
+      // #20694 — les faire entrer, c'est les ajouter sans leur accord : le créateur paie le budget de #19812.
+      // #20705 — une cible au quota plein n'entre pas (et sort des salons) ; elle ne bloque plus la bascule.
+      const spend = (entrants: readonly string[]) => spendCommunityEntrantsSparingSaturated(fastify, userId, entrants);
+      const occupants = closesSalons
+        ? await admitSalonOccupantsUnderBudget(
+            fastify.prisma,
+            { communityId: id, createdBy: community.createdBy },
+            communityMemberAnnouncerFrom(fastify),
+            spend,
+          )
+        : null;
+      if (occupants?.kind === 'refused') return refuseCommunityAddition(reply, occupants.verdict);
+      const outsiders = occupants?.outsiders ?? [];
 
       const updatedCommunity = await fastify.prisma.community.update({
         where: { id },
@@ -157,10 +201,11 @@ export async function registerSettingsRoutes(fastify: FastifyInstance) {
       });
       if (closesSalons) {
         await closeSalonsAfterSwitch(
-          { prisma: fastify.prisma, socketIOHandler: fastify.socketIOHandler },
-          { communityId: id, createdBy: community.createdBy, outsiders, now: new Date() },
+          { prisma: fastify.prisma, socketIOHandler: fastify.socketIOHandler, announce: communityMemberAnnouncerFrom(fastify) },
+          { communityId: id, createdBy: community.createdBy, outsiders, now: new Date(), spend },
         );
       }
+      scheduleCommunityUpdatedBroadcastFrom(fastify, { communityId: id });
 
       return sendSuccess(reply, flattenCommunityCounts(updatedCommunity));
     } catch (error) {
@@ -234,16 +279,37 @@ export async function registerSettingsRoutes(fastify: FastifyInstance) {
       // pour son créateur (#8876) : la supprimer effacerait ce que l'équipe a retenu.
       const community = await fastify.prisma.community.findFirst({
         where: { id, isActive: true },
-        select: { createdBy: true }
+        select: {
+          createdBy: true,
+          isPrivate: true,
+          members: { where: activeMembershipOf(userId), select: { role: true }, take: 1 }
+        }
       });
 
       if (!community) {
-        return sendNotFound(reply, 'Community not found');
+        return sendNotFound(reply, COMMUNITY_NOT_FOUND);
+      }
+
+      // #21978 — une communauté privée n'existe pas pour un étranger : même réponse qu'un identifiant inventé.
+      if (hiddenFromViewer(community, userId)) {
+        return sendNotFound(reply, COMMUNITY_NOT_FOUND);
       }
 
       if (community.createdBy !== userId) {
         return sendForbidden(reply, 'Only community creator can delete community', { code: 'COMMUNITY_CREATOR_ONLY' });
       }
+
+      // #19590 — l'audience se lit AVANT : la transaction efface les appartenances.
+      // #23643 — et quand la lecture ÉCHOUE, elle le dit : un `[]` se confondait
+      // avec celui d'une communauté déjà inactive, et la diffusion n'atteignait
+      // alors PERSONNE. La suppression n'est pas refusée pour autant (l'annonce
+      // est une commodité de vivacité, la lecture suivante d'un membre est
+      // autoritative) ; on sert le créateur, le seul destinataire qu'on nomme
+      // sans lecture, et ses autres appareils cessent de garder le fantôme.
+      const audience = servedCommunityDeletedAudience(
+        await readCommunityDeletedAudience(fastify.prisma, id),
+        community.createdBy,
+      );
 
       await fastify.prisma.$transaction([
         fastify.prisma.conversation.updateMany({ where: { communityId: id }, data: { communityId: null } }),
@@ -252,6 +318,8 @@ export async function registerSettingsRoutes(fastify: FastifyInstance) {
         fastify.prisma.conversationShare.deleteMany({ where: { communityId: id } }),
         fastify.prisma.community.delete({ where: { id } })
       ]);
+
+      scheduleCommunityDeletedBroadcastFrom(fastify, { communityId: id, reason: 'deleted', audience });
 
       return sendSuccess(reply, { message: 'Community deleted successfully' });
     } catch (error) {

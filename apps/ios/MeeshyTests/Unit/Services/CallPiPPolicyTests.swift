@@ -149,29 +149,23 @@ final class CallPiPPolicyTests: XCTestCase {
 
     // MARK: - #8435 · le glissé vers le bas
 
-    func test_swipeDownOutcome_duoPastThreeQuartersWithPiP_returnsSystemPiP() {
+    /// #24156 — au premier plan, le glissé RÉDUIT dans l'app (vidéo ⇒ vignette, audio ⇒
+    /// bandeau, `CallReducedForm`) ; le PiP système est celui de l'arrière-plan.
+    func test_swipeDownOutcome_duoPastThreeQuarters_reduces() {
         XCTAssertEqual(
-            CallPiPPolicy.swipeDownOutcome(translation: 240, predictedTranslation: 240, isGroup: false, isEffectsOpen: false, canSystemPiP: true),
-            .systemPiP
-        )
-    }
-
-    /// Audio seul, ou appareil sans PiP : la pastille.
-    func test_swipeDownOutcome_duoPastThreeQuartersWithoutPiP_returnsPill() {
-        XCTAssertEqual(
-            CallPiPPolicy.swipeDownOutcome(translation: 240, predictedTranslation: 240, isGroup: false, isEffectsOpen: false, canSystemPiP: false),
-            .pill
+            CallPiPPolicy.swipeDownOutcome(translation: 240, predictedTranslation: 240, isGroup: false, isEffectsOpen: false),
+            .reduce
         )
     }
 
     /// Annulable : relâché avant 75 % de la course, sans élan, rien ne part.
     func test_swipeDownOutcome_releasedBeforeThreeQuarters_returnsNone() {
         XCTAssertEqual(
-            CallPiPPolicy.swipeDownOutcome(translation: 200, predictedTranslation: 210, isGroup: false, isEffectsOpen: false, canSystemPiP: true),
+            CallPiPPolicy.swipeDownOutcome(translation: 200, predictedTranslation: 210, isGroup: false, isEffectsOpen: false),
             .none
         )
         XCTAssertEqual(
-            CallPiPPolicy.swipeDownOutcome(translation: -300, predictedTranslation: -400, isGroup: false, isEffectsOpen: false, canSystemPiP: true),
+            CallPiPPolicy.swipeDownOutcome(translation: -300, predictedTranslation: -400, isGroup: false, isEffectsOpen: false),
             .none
         )
     }
@@ -179,15 +173,15 @@ final class CallPiPPolicyTests: XCTestCase {
     /// Un lancer franc vers le bas dit l'intention avant la course entière.
     func test_swipeDownOutcome_flungPastTheCourse_commits() {
         XCTAssertEqual(
-            CallPiPPolicy.swipeDownOutcome(translation: 90, predictedTranslation: 420, isGroup: false, isEffectsOpen: false, canSystemPiP: false),
-            .pill
+            CallPiPPolicy.swipeDownOutcome(translation: 90, predictedTranslation: 420, isGroup: false, isEffectsOpen: false),
+            .reduce
         )
     }
 
     /// La barre d'effets a ses propres glissés (curseurs, carrousel).
     func test_swipeDownOutcome_effectsOpen_returnsNone() {
         XCTAssertEqual(
-            CallPiPPolicy.swipeDownOutcome(translation: 280, predictedTranslation: 500, isGroup: false, isEffectsOpen: true, canSystemPiP: true),
+            CallPiPPolicy.swipeDownOutcome(translation: 280, predictedTranslation: 500, isGroup: false, isEffectsOpen: true),
             .none
         )
     }
@@ -195,7 +189,7 @@ final class CallPiPPolicyTests: XCTestCase {
     /// En groupe, la scène a ses propres gestes (vignette à la une, plein écran).
     func test_swipeDownOutcome_group_returnsNone() {
         XCTAssertEqual(
-            CallPiPPolicy.swipeDownOutcome(translation: 280, predictedTranslation: 500, isGroup: true, isEffectsOpen: false, canSystemPiP: true),
+            CallPiPPolicy.swipeDownOutcome(translation: 280, predictedTranslation: 500, isGroup: true, isEffectsOpen: false),
             .none
         )
     }
@@ -287,5 +281,23 @@ final class CallPiPPolicyTests: XCTestCase {
             CallAudioSessionPolicy.mode(videoUIActive: false, isiOSAppOnMac: true),
             .default
         )
+    }
+
+    // MARK: - #24156 · le PiP d'un appel audio porte la carte de la personne
+
+    func test_content_remoteCameraOn_isTheRemoteVideo() {
+        XCTAssertEqual(CallPiPPolicy.content(hasRemoteVideoTrack: true, isRemoteVideoEnabled: true), .remoteVideo)
+    }
+
+    func test_content_audioOrRemoteCameraOff_isTheCard() {
+        XCTAssertEqual(CallPiPPolicy.content(hasRemoteVideoTrack: false, isRemoteVideoEnabled: false), .card)
+        XCTAssertEqual(CallPiPPolicy.content(hasRemoteVideoTrack: true, isRemoteVideoEnabled: false), .card)
+        XCTAssertEqual(CallPiPPolicy.content(hasRemoteVideoTrack: false, isRemoteVideoEnabled: true), .card)
+    }
+
+    func test_canActivate_anyLiveCallOnASupportedDevice() {
+        XCTAssertTrue(CallPiPPolicy.canActivate(isSupported: true, callIsActive: true))
+        XCTAssertFalse(CallPiPPolicy.canActivate(isSupported: false, callIsActive: true))
+        XCTAssertFalse(CallPiPPolicy.canActivate(isSupported: true, callIsActive: false))
     }
 }

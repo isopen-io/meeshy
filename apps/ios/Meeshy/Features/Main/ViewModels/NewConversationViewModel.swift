@@ -65,8 +65,7 @@ final class NewConversationViewModel: ObservableObject {
     @Published private(set) var isSearching = false
     /// `true` when the LAST `performSearch` call failed on a network/server
     /// error — distinguishes "zero results" from "the search itself broke"
-    /// (audit 2026-07-20: `performSearch`'s catch cleared `searchResults`
-    /// with no log and no distinct state, so a failed search looked
+    /// (so a failed search looked
     /// identical to a genuine empty result set). Cleared at the start of
     /// every new search attempt.
     @Published private(set) var searchFailed = false
@@ -211,8 +210,7 @@ final class NewConversationViewModel: ObservableObject {
             searchFailed = true
             // `query` is free-text the user typed to look up a contact (name,
             // email fragment, phone number…) — logged `.private` so it isn't
-            // persisted in cleartext by the unified logging system (fix
-            // 2026-07-21; matches the existing `.private` convention for
+            // persisted in cleartext by the unified logging system (matches the existing `.private` convention for
             // user-entered PII, e.g. `MagicLinkView`'s email log).
             Logger.network.warning("[NewConversationViewModel] user search failed for query=\(query, privacy: .private): \(error.localizedDescription, privacy: .public)")
         }
@@ -294,8 +292,7 @@ final class NewConversationViewModel: ObservableObject {
     ///
     /// Deliberately NOT routed through the `.createConversation` outbox kind
     /// (`OutboxDispatcher.dispatchCreateConversation`) despite that kind
-    /// existing and never being enqueued anywhere (audit 2026-07-20,
-    /// "OutboxKinds morts"): the outbox is fire-and-forget/eventually
+    /// existing and never being enqueued anywhere ("OutboxKinds morts"): the outbox is fire-and-forget/eventually
     /// consistent — its dispatcher discards the POST response body — while
     /// this call site needs the created `MeeshyConversation` SYNCHRONOUSLY
     /// to navigate the user into it. Reconciling/removing the dead kind
@@ -320,7 +317,7 @@ final class NewConversationViewModel: ObservableObject {
             participantIds: selectedUsers.map(\.id),
             encryptionMode: encryptionMode(isGroup: isGroup)
         )
-        await submit(body)
+        await submit(body, invitee: isGroup ? nil : selectedUsers.first)
     }
 
     func openDirect(with user: SearchedUser) async {
@@ -333,10 +330,13 @@ final class NewConversationViewModel: ObservableObject {
             title: nil,
             participantIds: [user.id],
             encryptionMode: encryptionMode(isGroup: false)
-        ))
+        ), invitee: user)
     }
 
-    private func submit(_ body: CreateConversationRequest) async {
+    /// `invitee` : l'unique invité d'un tête-à-tête, que le refus
+    /// `E2EE_PARTICIPANT_WITHOUT_DEVICE` nomme (#20073 : la passerelle ne le
+    /// nomme pas à la création).
+    private func submit(_ body: CreateConversationRequest, invitee: SearchedUser? = nil) async {
         defer { openingUserId = nil }
         do {
             let response: APIResponse<APIConversation> = try await api.post(
@@ -348,7 +348,12 @@ final class NewConversationViewModel: ObservableObject {
             isCreating = false
         } catch {
             isCreating = false
-            if error.isUserBlockedError {
+            if EndToEndParticipantWithoutDeviceRefusal.matches(error) {
+                errorMessage = EndToEndParticipantWithoutDeviceRefusal.message(
+                    peerUserId: invitee?.id, peerName: invitee.map(Self.inviteeName),
+                    withoutDeviceUserIds: EndToEndParticipantWithoutDeviceRefusal.withoutDeviceUserIds(in: error)
+                )
+            } else if error.isUserBlockedError {
                 errorMessage = String(
                     localized: "new_conversation.error.blocked",
                     defaultValue: "Vous ne pouvez pas démarrer de conversation avec cet utilisateur.",
@@ -360,6 +365,13 @@ final class NewConversationViewModel: ObservableObject {
                 )
             }
         }
+    }
+
+    /// Le nom qu'une phrase adresse à l'invité : prénom, nom affiché, pseudo.
+    static func inviteeName(_ user: SearchedUser) -> String {
+        [user.firstName, user.displayName, user.username]
+            .compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .first { !$0.isEmpty } ?? ""
     }
 
     /// Acknowledge the navigation hand-off so a second consumer (e.g. a

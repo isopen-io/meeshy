@@ -57,7 +57,7 @@ final class EndToEndUnsentPlaintextRescueTests: XCTestCase {
 
     /// La ligne qu'une version antérieure posait : le clair, sans chiffrement, en échec.
     private func legacyReply(_ text: String, localId: String, in conversationId: String, from senderId: String? = nil) -> MessageRecord {
-        let item = OfflineQueueItem(conversationId: conversationId, content: text, originalLanguage: "fr", replyToId: notified)
+        let item = OfflineQueueItem(conversationId: conversationId, content: text, clientMessageId: ClientMessageId.generate(), originalLanguage: "fr", replyToId: notified)
         var record = MessageRecord.optimisticText(item: item, senderId: senderId ?? me, replyToId: notified)
         record.localId = localId
         record.state = .failed

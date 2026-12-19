@@ -5,11 +5,13 @@
  * #4284. Point d'entrée : messages.ts.
  */
 import { FastifyInstance } from 'fastify';
+import { normalizeLanguageCode } from '@meeshy/shared/utils/language-normalize';
 import { UnifiedAuthRequest } from '../middleware/auth.js';
 import { attachmentMediaSelect, attachmentProtectionSelect, MESSAGE_ATTACHMENT_ORDER } from '../services/attachments/attachmentIncludes';
 import { emitMentionCreated } from '../socketio/emitMentionCreated';
-import { editReadership } from '../socketio/editedAudience';
+import { messageReadership } from '../socketio/editedAudience';
 import { reconcileEditedMentions } from '../services/messaging/messageMentions';
+import { mentionsResolutionField } from '../services/messaging/mentionsResolutionField';
 import { mergeTrackingLinksIntoMetadata } from '../services/messaging/messageLinks';
 import {
   admitMessageEdit,
@@ -26,6 +28,7 @@ import { GLOBAL_ADULTS_ONLY_CODE, MINOR_GLOBAL_REFUSAL_MESSAGE } from '../servic
 import { admitMessageDelete } from '../services/messaging/messageDeleteAdmission';
 import { completeModeratedMessageRemoval, moderationReasonOf, MODERATION_REASON_MESSAGE, MODERATION_REASON_REQUIRED } from '../services/moderation/contentRemoval';
 import { applyMessageRemovalEffects } from '../services/messaging/messageRemovalEffects';
+import { softDeleteMessage } from '../services/messaging/softDeleteMessage';
 import { applyMessageEditEffects } from '../services/messaging/messageEditEffects';
 import {
   admitEditedContent,
@@ -62,6 +65,7 @@ import { messageRefusesPlainErasure, SIGNAL_CHANNEL_REFUSAL } from '../services/
 
 interface UpdateMessageBody {
   content?: string;
+  originalLanguage?: string;
   isEdited?: boolean;
 }
 
@@ -144,7 +148,13 @@ export function registerMessagesWriteRoutes(fastify: FastifyInstance, deps: Mess
   }, async (request, reply) => {
     try {
       const { messageId } = request.params;
-      const { content } = request.body;
+      const { content, originalLanguage: claimedLanguage } = request.body;
+      // #24359 (H2) — la langue DÉCLARÉE à l'édition, canonicalisée comme sur la
+      // jumelle `PUT /conversations/:id/messages/:messageId` ; absente, la
+      // colonne n'est pas réécrite.
+      const declaredLanguage = claimedLanguage === undefined
+        ? undefined
+        : normalizeLanguageCode(claimedLanguage) ?? claimedLanguage;
       const authRequest = request as UnifiedAuthRequest;
       const userId = authRequest.authContext.userId;
 
@@ -174,7 +184,7 @@ export function registerMessagesWriteRoutes(fastify: FastifyInstance, deps: Mess
       );
 
       if (!message) {
-        return sendNotFound(reply, 'Message not found or you are not authorized to modify it');
+        return sendNotFound(reply, 'Message not found or you are not authorized to modify it', { code: 'MESSAGE_NOT_FOUND' });
       }
 
       // L'unique énoncé de « qui peut éditer, et jusqu'à quand »
@@ -213,7 +223,7 @@ export function registerMessagesWriteRoutes(fastify: FastifyInstance, deps: Mess
         // déjà prouvé son droit d'éditer, et n'apprend rien qu'il ne pouvait
         // apprendre autrement. Lui rendre un 404 le ferait réessayer sans fin.
         if (admission.reason === 'conversation-closed') {
-          return sendError(reply, 410, CONVERSATION_CLOSED_EDIT_MESSAGE);
+          return sendError(reply, 410, CONVERSATION_CLOSED_EDIT_MESSAGE, { code: 'CONVERSATION_CLOSED' });
         }
         if (editRefusalCode(admission.reason) !== undefined) {
           return sendBadRequest(reply, describeEditRefusalForSocket(admission.reason), { code: editRefusalCode(admission.reason) });
@@ -226,7 +236,7 @@ export function registerMessagesWriteRoutes(fastify: FastifyInstance, deps: Mess
         }
         return admission.reason === 'edit-window-expired'
           ? sendForbidden(reply, 'You can no longer edit this message (24-hour limit exceeded)')
-          : sendNotFound(reply, 'Message not found or you are not authorized to modify it');
+          : sendNotFound(reply, 'Message not found or you are not authorized to modify it', { code: 'MESSAGE_NOT_FOUND' });
       }
 
       // Ce qu'une édition a le droit d'ÉCRIRE (`admitEditedContent`) : un
@@ -301,6 +311,7 @@ export function registerMessagesWriteRoutes(fastify: FastifyInstance, deps: Mess
         where: { id: messageId, deletedAt: null },
         data: {
           ...preparedText.columns,
+          ...(declaredLanguage === undefined ? {} : { originalLanguage: declaredLanguage }),
           isEdited: true,
           editedAt,
           // #11375 — le tiers modérateur est enregistré ; l'auteur efface la mention.
@@ -311,7 +322,7 @@ export function registerMessagesWriteRoutes(fastify: FastifyInstance, deps: Mess
       });
 
       if (editResult.count === 0) {
-        return sendNotFound(reply, 'Message not found or you are not authorized to modify it');
+        return sendNotFound(reply, 'Message not found or you are not authorized to modify it', { code: 'MESSAGE_NOT_FOUND' });
       }
 
       // Les effets DURABLES de l'édition — l'écart de mots et de caractères sur
@@ -365,11 +376,12 @@ export function registerMessagesWriteRoutes(fastify: FastifyInstance, deps: Mess
       // `broadcastMessageMutation({ eventType: 'edited' })` dans le MÊME
       // gestionnaire, si bien qu'elle avait son `message:edited` gardé et son
       // `mention:created` nu.
-      emitMentionCreated({
-        readership: await editReadership(prisma, message.conversationId, messageId, (err) =>
+      await emitMentionCreated({
+        readership: await messageReadership(prisma, message.conversationId, messageId, (err) =>
           logger.error('Edit - edit readership unresolvable, mention withheld', err as Error),
         ),
         io: socketIOHandler?.getManager()?.getIO(),
+        prisma,
         newlyMentionedUserIds: editedMentions.newlyMentionedUserIds,
         messageId,
         conversationId: message.conversationId,
@@ -404,7 +416,7 @@ export function registerMessagesWriteRoutes(fastify: FastifyInstance, deps: Mess
         const messageForRetranslation = {
           id: messageId,
           content: editedContent,
-          originalLanguage: message.originalLanguage,
+          originalLanguage: declaredLanguage ?? message.originalLanguage,
           conversationId: message.conversationId,
           senderId: message.senderId
         };
@@ -473,8 +485,20 @@ export function registerMessagesWriteRoutes(fastify: FastifyInstance, deps: Mess
         onError: (err) => logger.error('Erreur lors de la diffusion Socket.IO', err as Error),
       });
 
+      // L'AUTEUR APPREND QUE SES MENTIONS N'ONT PAS PU ÊTRE ÉTABLIES (#23639).
+      //
+      // C'est le chemin que le WEB emprunte pour éditer (`edit-message.ts`,
+      // `PUT /messages/:id`), et il n'a AUCUN schéma de réponse : le champ
+      // traverse donc tel quel, sans déclaration à ajouter — contrairement aux
+      // routes qui en portent un, où `fast-json-stringify` supprimerait une clé
+      // non déclarée (§ « Un schéma de réponse sans `properties` EFFACE »).
+      //
+      // Le marqueur ne part que vers l'AUTEUR : la diffusion `message:edited`
+      // ci-dessus ne le porte pas, un lecteur tiers n'ayant rien à faire d'une
+      // mention non résolue.
       return sendSuccess(reply, {
         ...transformedMessage,
+        ...mentionsResolutionField(editedMentions),
         message: 'Message modifié avec succès'
       });
 
@@ -538,7 +562,7 @@ export function registerMessagesWriteRoutes(fastify: FastifyInstance, deps: Mess
       );
 
       if (!message) {
-        return sendNotFound(reply, 'Message non trouvé');
+        return sendNotFound(reply, 'Message non trouvé', { code: 'MESSAGE_NOT_FOUND' });
       }
 
       // Qui peut supprimer : `admitMessageDelete`, l'unique énoncé de la règle.
@@ -577,18 +601,6 @@ export function registerMessagesWriteRoutes(fastify: FastifyInstance, deps: Mess
         return sendBadRequest(reply, MODERATION_REASON_MESSAGE, { code: MODERATION_REASON_REQUIRED });
       }
 
-      // Supprimer les attachments et leurs fichiers physiques
-      if (message.attachments && message.attachments.length > 0) {
-        for (const attachment of message.attachments) {
-          try {
-            await attachmentService.deleteAttachment(attachment.id);
-          } catch (error) {
-            logger.error('Erreur suppression attachment', error as Error);
-            // Continuer même en cas d'erreur pour supprimer les autres
-          }
-        }
-      }
-
       // UNE écriture — jumelle exacte de celle de `messages-advanced.ts`, et
       // même argument que la route d'ÉDITION de CE fichier deux cents lignes
       // plus haut : « `translations: null` appartient à CETTE écriture, pas à
@@ -605,16 +617,55 @@ export function registerMessagesWriteRoutes(fastify: FastifyInstance, deps: Mess
       // rend inoffensive en second : l'échec tombait du mauvais côté.
       //
       // Elle ferme aussi la course avec l'édition, dont la garde optimiste
-      // (`where: { id, deletedAt: null }`, décrite plus haut) lisait `deletedAt`
-      // encore nul pendant la fenêtre : l'édition était acceptée et diffusée
-      // pour une ligne que l'écriture suivante effaçait.
+      // (`where: { id, deletedAt: null }`) lisait `deletedAt` encore nul pendant
+      // la fenêtre : l'édition était acceptée et diffusée pour une ligne que
+      // l'écriture suivante effaçait.
       //
-      // Forme reprise du handler socket, seul des quatre écrivains à la porter
-      // avec les deux champs dans le même `update`.
-      await prisma.message.update({
-        where: { id: messageId },
-        data: { translations: null, deletedAt: new Date() }
-      });
+      // Une seule heure pour le retrait : celle qui est écrite est celle qui
+      // part sur le fil (#18159).
+      //
+      // ─── La garde optimiste, et pourquoi elle est ICI (#19404) ──────────────
+      //
+      // Ce site CITAIT la garde qu'il n'avait pas. `softDeleteMessage` est le
+      // site unique créé par #17079 pour cette course ; des TROIS transports de
+      // suppression que `atRestTranslationSource.ts` énumère, celui-ci — la
+      // route qu'ANDROID appelle, alimentée par `OutboxKind.DELETE_MESSAGE` —
+      // était le seul à ne pas l'appeler, et le cliquet n'en gardait que deux.
+      //
+      // La fenêtre est la plus large des trois : entre la lecture sous
+      // `deletedAt: null` et cette écriture, le handler fait `admitMessageDelete`
+      // (2 lectures) et `messageRefusesPlainErasure` (1 lecture). Deux retraits
+      // concurrents (double tap, vidange d'outbox qui double une requête en vol,
+      // auteur + modérateur) la franchissaient tous les deux et appliquaient tous
+      // deux `applyMessageRemovalEffects` → `onMessageDeleted`, un `$inc`
+      // atomique que `ConversationMessageStatsService` documente comme NON
+      // idempotent : les compteurs de `GET …/stats` sous-comptaient la valeur
+      // d'un message DÉFINITIVEMENT, `deletedAt` avançait — ce qui déplace la
+      // borne des flux de pierres tombales — et `message:deleted` partait deux
+      // fois, avec deux horodatages différents.
+      //
+      // L'écriture est HISSÉE au-dessus de la boucle de suppression des pièces
+      // jointes, qui fait des E/S fichier et objet : sans ce hissage, le perdant
+      // de la course détruirait les octets du gagnant avant d'apprendre qu'il a
+      // perdu. Les `mimeType` dont `applyMessageRemovalEffects` a besoin sont
+      // déjà en mémoire — le `select` les capture avec l'admission, et son
+      // commentaire le dit.
+      const deletedAt = new Date();
+      if (await softDeleteMessage(prisma, messageId, { translations: null, deletedAt }) === 'already-deleted') {
+        return sendNotFound(reply, 'Message non trouvé', { code: 'MESSAGE_NOT_FOUND' });
+      }
+
+      // Supprimer les attachments et leurs fichiers physiques
+      if (message.attachments && message.attachments.length > 0) {
+        for (const attachment of message.attachments) {
+          try {
+            await attachmentService.deleteAttachment(attachment.id);
+          } catch (error) {
+            logger.error('Erreur suppression attachment', error as Error);
+            // Continuer même en cas d'erreur pour supprimer les autres
+          }
+        }
+      }
 
       // Les effets DURABLES du retrait — recalcul de `lastMessageAt` et
       // désactivation des `/l/<token>` que ce message emporte. La liste vit
@@ -652,7 +703,7 @@ export function registerMessagesWriteRoutes(fastify: FastifyInstance, deps: Mess
         // modérateur retire le message de quelqu'un d'autre.
         authorId: message.senderId,
         messageId,
-        payload: { messageId, conversationId: message.conversationId },
+        payload: { messageId, conversationId: message.conversationId, deletedAt: deletedAt.toISOString() },
         onError: (err) => logger.error('Erreur lors de la diffusion Socket.IO', err as Error),
       });
 
@@ -779,12 +830,32 @@ export function registerMessagesWriteRoutes(fastify: FastifyInstance, deps: Mess
           // #3907 — la réciprocité `showReadReceipts` gouverne AUSSI ce flux.
           //
           // Cet événement pousse `userId`, `playPositionMs`, `durationMs` et
-          // `percentage` à TOUTE la room, et le web les persiste en cache
-          // (`use-socket-cache-sync.ts`). Un participant qui a désactivé ses
+          // `percentage` à TOUTE la room. Un participant qui a désactivé ses
           // accusés y annonçait donc en direct où il en est dans un vocal —
-          // plus intime que l'accusé texte qu'il a refusé, et sans qu'aucune
-          // porte de lecture ne puisse le rattraper : le cache du destinataire
-          // le tient déjà.
+          // plus intime que l'accusé texte qu'il a refusé.
+          //
+          // La raison tient à une ASYMÉTRIE, et à elle seule : la lecture REST
+          // qui sert ces mêmes positions (`getAttachmentStatuses`) applique
+          // `_attachmentReadReceiptOptOuts`, ce flux direct est le seul qui ne
+          // repasse pas par elle. Sans la garde ci-dessous, il n'y a aucune
+          // porte de lecture pour rattraper ce qu'il a dit.
+          //
+          // La raison écrite ici jusqu'au 2026-11-20 était « le web les
+          // persiste en cache (`use-socket-cache-sync.ts`) » : ce fichier
+          // n'existe plus, et le web n'enregistre rien de cet événement — il
+          // INVALIDE `attachmentStatusDetailsQueryKey`. La garde était juste et
+          // sa raison morte, ce qui est pire qu'une raison absente : qui la
+          // relisait pouvait conclure que la garde avait cessé de servir.
+          //
+          // ─── Et pourquoi cette famille n'a PAS d'entrée de file (#20045) ──
+          //
+          // Parce qu'une relecture sert la vérité : `getAttachmentStatuses`
+          // sert `lastPlayPositionMs` par participant, et les deux requêtes de
+          // la feuille web (`message-receipts-sheet.tsx`) sont en
+          // `staleTime: 0` — toute ouverture refait la requête. Le direct
+          // n'économise qu'un aller-retour sur une feuille déjà ouverte.
+          // Le verdict est déclaré, et tenu, par `UNQUEUED_FAMILY_VERDICT`
+          // (`socketio/unqueuedFamilyVerdict.ts`).
           //
           // Il n'est pas SILENCIÉ pour autant : la diffusion se replie sur SA
           // room à lui, pour que ses propres appareils restent synchronisés.

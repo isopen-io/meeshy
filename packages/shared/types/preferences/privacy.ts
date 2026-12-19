@@ -69,12 +69,22 @@ export const PrivacyPreferenceSchema = z.object({
   // (défaut `true`, décision porteur 2026-09-27). Coupé, ou `showOnlineStatus`
   // coupé, rien ne part. Lue par `services/gateway/…/contact-recently-active.ts`.
   notifyContactsOnReturn: z.boolean().default(true),
+  // « Joindre ma ville à mes publications » — OPT-OUT (défaut `true`, annoncé par
+  // les CGU § « Localisation des publications »). La ville d'origine (grille
+  // ~10 km, jamais la position précise) accompagne chaque publication et la place
+  // sur la carte quand l'auteur ne nomme aucun lieu. Lue par
+  // `services/gateway/…/location/postOriginPosition.ts`.
+  attachCityToPublications: z.boolean().default(true),
   // « Laisser Meeshy créer des Connaissances automatiquement » (#14406, RGPD
   // art. 21). SANS défaut : il dépend de l'âge déclaré (activé pour un majeur
   // ou un âge inconnu, désactivé pour un mineur déclaré) et se résout à la
   // lecture par `autoAcquaintanceEnabled` (`utils/auto-acquaintance-preference.ts`).
   // Un client ne l'envoie que si l'utilisateur l'a réglé.
   autoAcquaintance: z.boolean().optional(),
+  // « Montrer mes chiffres à mes Proches » (#19371) — messages et traductions sur
+  // ma fiche, vus du Proche et au-dessus. SANS défaut stocké : l'absence de choix
+  // se lit par `profileFiguresShared` (`utils/profile-figures.ts`).
+  showProfileFigures: z.boolean().optional(),
 
   // Encryption et sécurité
   encryptionPreference: z.enum(['disabled', 'optional', 'always']).default('optional'),
@@ -122,6 +132,7 @@ export const PRIVACY_PREFERENCE_DEFAULTS: PrivacyPreference = {
   blockScreenshots: false,
   hideProfileFromSearch: false,
   notifyContactsOnReturn: true,
+  attachCityToPublications: true,
   encryptionPreference: 'optional',
   autoEncryptNewConversations: false,
   showEncryptionStatus: true,

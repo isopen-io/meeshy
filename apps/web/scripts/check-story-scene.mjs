@@ -23,6 +23,10 @@
  *     `currentTime` AVANCE. L'appui long met en pause la piste ET la barre
  *     (deux lectures égales) et passe la scène en plein bord ; un tap latéral
  *     reprend sans naviguer, et le temps avance de nouveau.
+ *  3 bis. LA SESSION PLEIN ÉCRAN (#21966) — glisser vers le haut masque le
+ *     chrome et fait boucler la story, la scène 9:16 AJUSTÉE au viewport ;
+ *     un appui long y fige sans révéler le chrome ni recarder la scène, un
+ *     second relance la boucle ; glisser vers le bas en sort, lecteur ouvert.
  *  4. `/story/st-scene-image-text` (verdict `imageOnly`, texte DANS l'image) —
  *     le moteur reste monté, rogné au rectangle de l'image : le texte se LIT
  *     (rang 2, `lang`). Épinglée à 3 s : à 2 s la barre dépasse 55 % — la loi
@@ -47,17 +51,15 @@
  *  8. Aucune erreur de page ; clair et sombre rendent les MÊMES mesures (le
  *     lecteur force son canevas sombre, `story.tsx`).
  *  9. LE RAIL AUTEUR COMPLET (#7116) — sur MA story (`/story/st-mienne`,
- *     session semée) : le rail porte EXACTEMENT Envoyer, Vues, Partager,
- *     Enregistrer, Commentaires, dans cet ordre, sans rien de ce qu'un lecteur ferait à la
+ *     session semée) : le rail porte EXACTEMENT Marque-page, Envoyer, Vues, Imager,
+ *     Enregistrer, Commentaires, Traductions, dans cet ordre, sans rien de ce qu'un lecteur ferait à la
  *     story d'autrui ; « Vues » ouvre la feuille (en-tête « 8 vues », trois
  *     lecteurs, story EN PAUSE, rail hors d'atteinte), Échap ferme LA FEUILLE
  *     — pas le lecteur, défaut mesuré sur le premier jet — et rend le focus
  *     à « Vues » ; « Envoyer » ouvre la feuille d'envoi commune (#8884), dont
- *     « Partager hors de Meeshy » appelle la feuille du système SYNCHRONEMENT au clic
- *     (la seule preuve qu'elle s'ouvrirait sur Safari, D-48) avec l'adresse
- *     canonique ; « Partager » remet le FICHIER composé (#13881) sans ouvrir
- *     cette feuille ; « Enregistrer » pose l'anneau à SA place pendant
- *     que « Partager » reste un bouton, puis LIVRE `meeshy-m4.svg` et le dit
+ *     « Partager » vient en tête (#21307) et remet le FICHIER composé
+ *     (#13881) ; « Enregistrer » pose l'anneau à SA place, puis LIVRE
+ *     `meeshy-m4.svg` et le dit
  *     — premier jet mesuré : aucun téléchargement, aucun anneau, aucun mot.
  *     Aucun de ces gestes ne fait avancer la story.
  *
@@ -68,6 +70,7 @@ import { join } from 'node:path';
 
 import { launchChromium } from './lib/browser.mjs';
 import { startDistServer } from './lib/gate-server.mjs';
+import { auRepos } from './lib/reach-at-rest.mjs';
 import { confinementDe } from './lib/chrome-confinement.mjs';
 
 const DIST = new URL('../dist/', import.meta.url).pathname;
@@ -147,13 +150,15 @@ const twoFrames = (page) =>
       }),
   );
 
-const readBox = (page, selector) =>
-  page.evaluate((sel) => {
+const readBox = async (page, selector) => {
+  await auRepos(page);
+  return page.evaluate((sel) => {
     const el = document.querySelector(sel);
     if (el === null) return null;
     const r = el.getBoundingClientRect();
     return { x: r.x, y: r.y, width: r.width, height: r.height };
   }, selector);
+};
 
 const round = (v) => Math.round(v * 100) / 100;
 
@@ -381,6 +386,90 @@ async function runScheme(colorScheme) {
       `${tag} st-scene : chrome RENDU, la croix doit redevenir ATTEIGNABLE — un \`inert\` permanent passerait la moitié précédente (D-90) — ${JSON.stringify(shownChrome)}`,
     );
 
+    /* ── 3 bis. LA SESSION PLEIN ÉCRAN (#21966) ─────────────────────────
+     * Directive porteur du 2026-12-05 (`docs/product/meeshy-reader-modele.md`
+     * § « Les deux gestes du lecteur de stories ») : glisser vers le haut
+     * masque le chrome et fait BOUCLER la story ; la scène 9:16 y est
+     * AJUSTÉE au viewport, entière ; un appui long y fige SANS révéler le
+     * chrome ni recarder la scène ; glisser vers le bas en sort, lecteur
+     * ouvert. Mesuré sur l'EFFET : la boîte peinte, et la croix atteignable.
+     */
+    const glisser = async (deY, aY) => {
+      await page.mouse.move(centre.x, deY);
+      await page.mouse.down();
+      for (let pas = 1; pas <= 6; pas += 1) await page.mouse.move(centre.x, deY + ((aY - deY) * pas) / 6);
+      await page.mouse.up();
+      await twoFrames(page);
+    };
+    const session = async () => ({
+      ...(await page.evaluate(() => {
+        const scene = document.querySelector('[data-story-scene]');
+        return {
+          scene: scene?.getAttribute('data-story-scene') ?? null,
+          pleinEcran: scene?.getAttribute('data-story-fullscreen') ?? null,
+          hold: scene?.getAttribute('data-story-hold') ?? null,
+        };
+      })),
+      boite: await readBox(page, '[data-story-scene-box]'),
+      croix: (await reachableCloseButton()).reachable,
+    });
+    const ajustee = (boite) =>
+      boite !== null &&
+      Math.abs(boite.width / boite.height - 9 / 16) <= 0.01 &&
+      boite.x >= -1 &&
+      boite.y >= -1 &&
+      boite.x + boite.width <= viewport.width + 1 &&
+      boite.y + boite.height <= viewport.height + 1 &&
+      (Math.abs(boite.width - viewport.width) <= 1 || Math.abs(boite.height - viewport.height) <= 1);
+
+    const cardee = await session();
+    check(
+      cardee.pleinEcran === null && cardee.hold === null && cardee.croix === true && cardee.boite !== null && cardee.boite.width < viewport.width - 1,
+      `${tag} st-scene : avant le plein écran, la scène doit être cardée et le chrome rendu — ${JSON.stringify(cardee)}`,
+    );
+    await glisser(viewport.height * 0.7, viewport.height * 0.7 - 240);
+    await page.waitForTimeout(450);
+    const immersive = await session();
+    check(
+      immersive.scene === 'st-scene' && immersive.pleinEcran === 'true' && immersive.hold === 'loop' && immersive.croix === false,
+      `${tag} st-scene : glisser vers le haut doit ouvrir le plein écran, chrome masqué, story en boucle — ${JSON.stringify(immersive)}`,
+    );
+    check(ajustee(immersive.boite), `${tag} st-scene : en plein écran, la scène 9:16 doit être AJUSTÉE au viewport, entière — ${JSON.stringify(immersive.boite)}`);
+
+    await page.mouse.move(centre.x, centre.y);
+    await page.mouse.down();
+    await page.waitForTimeout(700);
+    const figee = await session();
+    await page.mouse.up();
+    check(
+      figee.pleinEcran === 'true' && figee.hold === 'pause' && figee.croix === false,
+      `${tag} st-scene : un appui long en plein écran doit FIGER sans révéler le chrome — ${JSON.stringify(figee)}`,
+    );
+    check(
+      ajustee(figee.boite) && immersive.boite !== null && figee.boite !== null && Math.abs(figee.boite.width - immersive.boite.width) <= 1,
+      `${tag} st-scene : un appui long en plein écran ne doit pas recarder la scène — ${JSON.stringify(figee.boite)} contre ${JSON.stringify(immersive.boite)}`,
+    );
+    await page.mouse.down();
+    await page.waitForTimeout(700);
+    await page.mouse.up();
+    const relancee = await session();
+    check(
+      relancee.pleinEcran === 'true' && relancee.hold === 'loop' && relancee.croix === false,
+      `${tag} st-scene : un second appui long doit relancer la boucle, chrome toujours masqué — ${JSON.stringify(relancee)}`,
+    );
+
+    await glisser(viewport.height * 0.25, viewport.height * 0.25 + 240);
+    await page.waitForTimeout(450);
+    const sortie = await session();
+    check(
+      sortie.scene === 'st-scene' && sortie.pleinEcran === null && sortie.hold === null && sortie.croix === true,
+      `${tag} st-scene : glisser vers le bas doit sortir du plein écran, lecteur ouvert et chrome rendu — ${JSON.stringify(sortie)}`,
+    );
+    check(
+      sortie.boite !== null && cardee.boite !== null && Math.abs(sortie.boite.width - cardee.boite.width) <= 1,
+      `${tag} st-scene : sortie du plein écran, la scène doit retrouver sa carte — ${JSON.stringify(sortie.boite)} contre ${JSON.stringify(cardee.boite)}`,
+    );
+
     /* ── 4. l'image seule AVEC un texte dedans : le texte se lit ────────── */
     await page.goto(`${BASE}/story/st-scene-image-text`, { waitUntil: 'load' });
     await page.waitForSelector('[data-story-scene-box][data-story-ready] [data-scene-text]', { timeout: 8000 }).catch(() => {});
@@ -486,6 +575,7 @@ async function runScheme(colorScheme) {
     check(typed === 'a b c', `${tag} st-amie-2 : « a b c » tapé dans le composeur doit rester « a b c » — obtenu ${JSON.stringify(typed)}`);
     await page.keyboard.press('ArrowRight');
     await page.waitForTimeout(350);
+    await auRepos(page);
     const afterArrow = await page.evaluate(() => ({
       sheet: document.querySelector('[data-story-comments-sheet]') !== null,
       text: document.querySelector('[data-comment-field]')?.value ?? null,
@@ -675,6 +765,7 @@ async function runScheme(colorScheme) {
     if (declencheurPresent) {
     await page.click(plus);
     await page.waitForSelector('[data-comment-menu]', { timeout: 3000 }).catch(() => undefined);
+    await auRepos(page);
     const menu = await page.evaluate((selecteur) => {
       const panneau = document.querySelector('[data-comment-menu]');
       const declencheur = document.querySelector(selecteur)?.getBoundingClientRect();
@@ -861,13 +952,15 @@ async function runAuthorRail(colorScheme) {
      bouton « Traductions » rejoint le rail RÉDUIT, sans gate `isOwnStory`
      (« le Prisme est un outil de lecture, pas une permission »). Un gate qui
      ASSERTAIT l'absence d'un bouton que le produit sert désormais se met à
-     jour, jamais l'inverse. */
+     jour, jamais l'inverse. #22636 : le MARQUE-PAGE est offert à tout lecteur,
+     l'auteur compris (`action-rail.test.ts`), et ouvre le rail avant Envoyer. */
   check(
-    JSON.stringify(rail) === JSON.stringify(['forward', 'views', 'imager', 'share', 'save', 'comments', 'translations']),
-    `${tag} : le rail de MA story doit porter EXACTEMENT Envoyer, Vues, Imager, Partager, Enregistrer, Commentaires, Traductions — reçu ${JSON.stringify(rail)}`,
+    JSON.stringify(rail) === JSON.stringify(['bookmark', 'forward', 'views', 'imager', 'save', 'comments', 'translations']),
+    `${tag} : le rail de MA story doit porter EXACTEMENT Marque-page, Envoyer, Vues, Imager, Enregistrer, Commentaires, Traductions — « Partager » vit dans la feuille d'envoi (#21307) — reçu ${JSON.stringify(rail)}`,
   );
   const vuesCompte = await page.$eval('[data-story-action="views"] [data-viewer-count]', (el) => el.textContent?.trim() ?? '').catch(() => '');
   check(vuesCompte === '8', `${tag} : « Vues » doit porter le compte SERVI (8) — reçu « ${vuesCompte} »`);
+  await auRepos(page);
   const cibles = await page.$$eval('[data-story-action-rail] [data-story-action]', (els) =>
     els.map((e) => {
       const r = e.getBoundingClientRect();
@@ -958,69 +1051,37 @@ async function runAuthorRail(colorScheme) {
     await page.waitForSelector('[data-story-action-rail] [data-story-action]', { timeout: 8000 });
   }
 
-  /* ── « Envoyer » : la feuille d'envoi commune (#8884), puis, par « Plus
-        d'options… » (« Partager hors de Meeshy » depuis #10948), la feuille du
-        système DANS le geste (D-48). Le lien vit ici depuis #13881 :
-        « Partager » remet désormais le FICHIER composé (ci-dessous). ── */
+  /* ── « Envoyer » : la feuille d'envoi commune (#8884), et DEDANS
+        « Partager » (#21307, directive porteur du 2026-12-02 : plus aucun
+        « Partager » de premier niveau). Sur MA story, « Partager » remet le
+        FICHIER composé (#13881) — la story rendue par le moteur d'export.
+        `canShare` étant absent (Chromium de bureau), la feuille du système
+        refuse le fichier et la livraison retombe sur l'ancre de
+        téléchargement : le fichier reçu est la COMPOSITION, toujours une
+        vidéo depuis #13997 (`meeshy-story-<id>.mp4` ou `.webm`). ── */
   await figer();
+  check((await page.$('[data-story-action="share"]')) === null, `${tag} : le rail ne porte plus « Partager » (#21307)`);
   await page.evaluate(() => document.querySelector('[data-story-action="forward"]')?.click());
   const feuilleEnvoi = await page
     .waitForSelector('[data-send-sheet-frame]', { timeout: 4000 })
     .then(() => true)
     .catch(() => false);
   check(feuilleEnvoi, `${tag} : « Envoyer » doit ouvrir la feuille d'envoi commune`);
-  const partage = await page.evaluate(() => {
-    /* Visé par son IDENTIFIANT (`data-send-action="share-out"`), jamais par
-       son libellé : l'écran de partage unique (#10948, planche validée #10949)
-       l'a renommé « Partager hors de Meeshy », et un libellé recopié ici
-       rougissait sur un renommage sans rien dire du geste mesuré. */
-    const plus = document.querySelector('[data-send-sheet-frame] [data-send-action="share-out"]');
-    plus?.click();
-    return window.__shareCalls.slice();
+  const premiere = await page.evaluate(() => {
+    const bouton = document.querySelector('[data-send-sheet-frame] [data-send-action]');
+    return { id: bouton?.getAttribute('data-send-action') ?? null, texte: bouton?.textContent?.trim() ?? null };
   });
-  check(
-    JSON.stringify(partage) === JSON.stringify(['https://meeshy.me/feeds/post/st-mienne']),
-    `${tag} : « Partager hors de Meeshy » doit ouvrir la feuille du système PENDANT le clic, sur l'adresse canonique (D-48) — ${JSON.stringify(partage)}`,
-  );
-  await page.keyboard.press('Escape');
-  await page.waitForSelector('[data-send-sheet-frame]', { state: 'detached', timeout: 4000 }).catch(() => {});
-
-  /* ── « Partager » : le FICHIER composé (#13881) — la story rendue par le
-        moteur d'export, jamais la feuille d'envoi. `canShare` étant absent
-        (Chromium de bureau), la feuille du système refuse le fichier et la
-        livraison retombe sur l'ancre de téléchargement : le fichier reçu est
-        la COMPOSITION, pas le média brut qu'« Enregistrer » télécharge
-        (`meeshy-m4.svg`). Depuis #13997/#14018, TOUTE story exportée porte au
-        moins la carte de fin Meeshy (due même sans identité d'auteur résolue,
-        `scene-export-branding.ts` : « jamais une image fixe ») : la
-        composition n'est donc plus jamais une image, toujours une vidéo —
-        `meeshy-story-<id>.mp4` ou `.webm` selon ce que le navigateur négocie. ── */
-  await figer();
+  check(premiere.id === 'share-out' && premiere.texte === 'Partager', `${tag} : « Partager » vient en tête de la feuille d'envoi, sous ce mot exact (#21307) — ${JSON.stringify(premiere)}`);
   const fichierPartage = page.waitForEvent('download', { timeout: 15000 }).catch(() => null);
-  const partageOffert = await page.evaluate(() => {
-    const bouton = document.querySelector('[data-story-action="share"]');
-    bouton?.click();
-    return bouton !== null;
-  });
-  const feuilleSurPartage = await page
-    .waitForSelector('[data-send-sheet-frame]', { timeout: 1500 })
-    .then(() => true)
-    .catch(() => false);
-  check(
-    partageOffert && !feuilleSurPartage,
-    `${tag} : « Partager » remet le FICHIER composé, sans ouvrir la feuille d'envoi (#13881) — ${JSON.stringify({ partageOffert, feuilleSurPartage })}`,
-  );
+  await page.evaluate(() => document.querySelector('[data-send-sheet-frame] [data-send-action="share-out"]')?.click());
   const livrePartage = await fichierPartage;
   const nomPartage = livrePartage === null ? null : livrePartage.suggestedFilename();
   check(
     nomPartage !== null && /^meeshy-story-st-mienne\.(mp4|webm)$/.test(nomPartage),
     `${tag} : « Partager » doit LIVRER la story COMPOSÉE EN VIDÉO (la carte de fin est due même sans auteur résolu, #13997) — reçu ${JSON.stringify(nomPartage)}`,
   );
+  await page.waitForSelector('[data-send-sheet-frame]', { state: 'detached', timeout: 4000 }).catch(() => {});
   await page.waitForFunction(() => document.querySelector('[data-scene-export-tray] [data-scene-export-ready], [data-scene-export-tray] [role="progressbar"]') === null, undefined, { timeout: 4000 }).catch(() => {});
-  if (feuilleSurPartage) {
-    await page.keyboard.press('Escape');
-    await page.waitForSelector('[data-send-sheet-frame]', { state: 'detached', timeout: 4000 }).catch(() => {});
-  }
 
   /* ── « Enregistrer » : l'anneau à SA place, puis le fichier livré et dit ── */
   await figer();
@@ -1038,12 +1099,11 @@ async function runAuthorRail(colorScheme) {
   const pendantExport = await page.evaluate(() => ({
     anneau: document.querySelector('[data-story-save-ring]') !== null,
     enregistrer: document.querySelector('[data-story-action="save"]') !== null,
-    partager: document.querySelector('[data-story-action="share"]')?.tagName ?? null,
   }));
   const annuler = await readBox(page, '[data-story-save-cancel]');
   check(
-    pendantExport.anneau && !pendantExport.enregistrer && pendantExport.partager === 'BUTTON',
-    `${tag} : pendant l'export, l'anneau REMPLACE « Enregistrer » et « Partager » reste un bouton — ${JSON.stringify(pendantExport)}`,
+    pendantExport.anneau && !pendantExport.enregistrer,
+    `${tag} : pendant l'export, l'anneau REMPLACE « Enregistrer » — ${JSON.stringify(pendantExport)}`,
   );
   check(
     annuler !== null && annuler.width >= 44 && annuler.height >= 44,
@@ -1068,7 +1128,7 @@ async function runAuthorRail(colorScheme) {
   check(fin.scene === 'st-mienne', `${tag} : aucun geste du rail ne doit faire avancer la story — ${JSON.stringify(fin)}`);
   check(pageErrors.length === 0, `${tag} erreurs de page : ${pageErrors.join(' | ')}`);
   await context.close();
-  return { rail, vuesCompte, titre: feuille.titre, lignes: feuille.lignes, partage, nomPartage, nom };
+  return { rail, vuesCompte, titre: feuille.titre, lignes: feuille.lignes, partage: premiere, nomPartage, nom };
 }
 
 /**
@@ -1087,6 +1147,9 @@ async function runAuthorRail(colorScheme) {
  * d'un iPhone à encoche (47 / 34 pt).
  *
  * Les deux états partagent le MÊME nœud : une mesure les couvre tous les deux.
+ * Un refus de la passerelle (cas de cette adresse sous fixtures) n'a plus de
+ * croix depuis #21764 : sa notice garde « Retour » pour seule sortie, et c'est
+ * elle que la mesure confine alors.
  */
 {
   const context = await browser.newContext({ viewport: { width: 390, height: 844 }, locale: 'fr-FR' });
@@ -1095,7 +1158,7 @@ async function runAuthorRail(colorScheme) {
   await page.addStyleTag({ content: ':root{--safe-top:47px;--safe-bottom:34px}' });
   await page.waitForSelector('[role="alert"]', { timeout: 8000 });
 
-  const porte = await confinementDe(page, 'button[data-viewer-exit="close"]', { nom: "la croix de l'état « Story introuvable »" });
+  const porte = await confinementDe(page, 'button[data-viewer-exit="close"], [data-refused-notice] button', { nom: "la porte de sortie de l'état « Story introuvable »" });
   check(porte.ok, `#7040 : sous une encoche de 47, ${porte.message}`);
   await context.close();
 }

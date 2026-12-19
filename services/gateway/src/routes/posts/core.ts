@@ -42,10 +42,8 @@ import { canAccessConversation } from '../conversations/utils/access-control';
 import { mayServePostToAnonymous } from './anonymousPostGate';
 import { noteRepostInteraction, notifyRepostedAuthor, readRepostedSource, repostedAuthorToNotify } from './repostedAuthorNotification';
 import { audienceChangeVerdict, mayRepostSource } from '../../services/posts/moderationHold';
-import { sendSuccess, sendUnauthorized, sendBadRequest, sendNotFound, sendForbidden, sendInternalError, sendError, sendUpgradeRequired, sendGone, sendConflict } from '../../utils/response';
-import { getAppVersionFloor, getAppStoreUrl } from '../../utils/appVersion';
+import { sendSuccess, sendUnauthorized, sendBadRequest, sendNotFound, sendForbidden, sendInternalError, sendError, sendGone, sendConflict } from '../../utils/response';
 import { rejectBelowAppVersionFloor as rejectBelowFloor } from '../../middleware/app-version-floor';
-import { CanvasV3Schema } from '@meeshy/shared/types/canvas-v3';
 import { issuesServies } from '../../utils/zod-issue-schema';
 import { MentionService } from '../../services/MentionService';
 import { reconcilePostMentions } from '../../services/posts/postMentions';
@@ -64,12 +62,15 @@ import { withMutationVerdict, MutationResultGone } from '../../utils/withMutatio
 import { MutationInFlight } from '../../services/MutationLogService';
 import { SecuritySanitizer } from '../../utils/sanitize.js';
 import { parseSharedPlace, type SharedPlace } from '../../services/location/sharedPlace';
-import { WIRE_BROADCAST, isCanvasV3, unclaimedCanvasMediaIds } from '../../services/posts/storyEffectsV3';
+import { WIRE_BROADCAST } from '../../services/posts/storyEffectsV3';
+import { admitCanvasStickerRefsOrRefuse, rejectNonV3StoryEffects, rejectUnclaimedCanvasMedia } from './canvasWriteGuards';
 import { broadcastPostRemoval } from '../../socketio/broadcastPostRemoval';
 import { announceCitedPostWithdrawal } from '../../socketio/announceCitedPostWithdrawal';
+import { reevaluatePostRoomsAfterEdit } from '../../socketio/postRoomAccess';
 import { logError, logWarn } from '../../utils/logger.js';
 import { isBlockedWithAny } from '../../utils/blocking';
 import { mayPublishInCommunity } from '../../services/posts/communityFeed';
+import { MEDIA_NOT_CLAIMED, MediaNotClaimedError } from '../../services/posts/unpublishableMedia';
 import { OnlyUnlinkedBudgetRefused, refuseOnlyUnlinkedBudget, releaseOnlyUnlinkedBudget, spendOnlyUnlinkedBudget } from './onlyUnlinkedBudget';
 import { spendOnlyUnlinkedBudgetOnEdit } from './onlyUnlinkedBudgetOnEdit';
 
@@ -111,62 +112,6 @@ function rejectBelowAppVersionFloor(
 ): boolean {
   if (data.storyEffects == null && data.type !== 'STORY') return false;
   return rejectBelowFloor(request, reply);
-}
-
-function rejectNonV3StoryEffects(
-  request: FastifyRequest,
-  reply: FastifyReply,
-  storyEffects: unknown
-): boolean {
-  if (process.env.CANVAS_V3_WRITE_STRICT !== '1') return false;
-  if (storyEffects == null) return false;
-  if (!isCanvasV3(storyEffects)) {
-    const platformHeader = request.headers['x-app-platform'];
-    sendUpgradeRequired(reply, 'Story format outdated - update the app', {
-      details: {
-        minVersion: getAppVersionFloor(),
-        storeUrl: getAppStoreUrl(typeof platformHeader === 'string' ? platformHeader : undefined),
-      },
-    });
-    return true;
-  }
-  const parsedCanvas = CanvasV3Schema.safeParse(storyEffects);
-  if (!parsedCanvas.success) {
-    // La borne est ICI : `issuesServies` ne tronque pas — elle NORMALISE la
-    // forme (site unique #4487). Cinq issues suffisent à se corriger, et un
-    // canvas cassé peut en rendre des dizaines sur un écran verrouillé.
-    sendBadRequest(reply, 'Invalid canvas', {
-      code: 'CANVAS_INVALID',
-      details: { issues: issuesServies(parsedCanvas.error.issues.slice(0, 5)) },
-    });
-    return true;
-  }
-  return false;
-}
-
-/**
- * Claim des stickers posés (spec O8, tâche A7) — même drapeau que l'écriture
- * stricte. Un objet `sticker`/`media` du canvas v3 qui référence un média par
- * id (`payload.mediaId`/`payload.postMediaId`) doit appartenir à
- * `body.mediaIds` : c'est ce qui l'expose au claim de propriété réel —
- * `claimableMediaWhere` dans PostService, jamais dupliqué ici. Création
- * uniquement : à l'édition, le canvas référence légitimement des médias déjà
- * attachés au post (hors de `body.mediaIds` par contrat tri-état).
- * Rend `true` si le 400 est parti (l'appelant sort).
- */
-function rejectUnclaimedCanvasMedia(
-  reply: FastifyReply,
-  storyEffects: unknown,
-  mediaIds: readonly string[] | undefined
-): boolean {
-  if (process.env.CANVAS_V3_WRITE_STRICT !== '1') return false;
-  const unclaimed = unclaimedCanvasMediaIds(storyEffects, mediaIds ?? []);
-  if (unclaimed.length === 0) return false;
-  sendBadRequest(reply, 'Canvas references media outside the claimed set', {
-    code: 'MEDIA_NOT_CLAIMED',
-    details: { mediaIds: unclaimed },
-  });
-  return true;
 }
 
 /*
@@ -439,11 +384,14 @@ export function registerCoreRoutes(
       if (rejectUnclaimedCanvasMedia(reply, parsed.data.storyEffects, parsed.data.mediaIds)) {
         return;
       }
+      // #23142 — les stickers par référence de la scène, prouvés avant toute écriture.
+      const canvasStickers = await admitCanvasStickerRefsOrRefuse(reply, prisma, { storyEffects: parsed.data.storyEffects, authorId: authContext.registeredUser.id });
+      if (!canvasStickers) return;
 
       // « Aussi en réel » (#9476) : une STORY originale seulement — une
       // republication désigne les médias de sa SOURCE, et aucun autre type n'a
       // de second format à porter.
-      const { alsoAsReel, ...creation } = parsed.data;
+      const { alsoAsReel, ...creation } = { ...parsed.data, ...canvasStickers.fields };
       if (alsoAsReel === true && (creation.type !== 'STORY' || creation.repostOfId)) {
         return sendBadRequest(reply, 'alsoAsReel requires an original story', { code: ALSO_AS_REEL_REQUIRES_STORY });
       }
@@ -518,11 +466,12 @@ export function registerCoreRoutes(
         });
       }
 
+      // La scène voyage aussi dans le réel compagnon : ses lecteurs citent le sticker au nom de SA publication.
+      if (!replayed) await Promise.all([post.id, companionReel?.id].filter((id): id is string => !!id).map((id) => canvasStickers.record(id)));
       if (replayed) {
-        return sendSuccess(reply, servePublishedPost({
+        return sendSuccess(reply, await servePublishedPost({
           post: post as unknown as Record<string, unknown>,
-          references: undefined,
-          request,
+          references: undefined, request, prisma,
         }), { statusCode: 201 });
       }
 
@@ -610,6 +559,7 @@ export function registerCoreRoutes(
         return sendError(reply, 422, 'The composition does not qualify as a reel', { code: REEL_NOT_QUALIFIED });
       }
       if (error instanceof OnlyUnlinkedBudgetRefused) return refuseOnlyUnlinkedBudget(reply, error.verdict);
+      if (error instanceof MediaNotClaimedError) return sendBadRequest(reply, 'A requested media is gone - upload it again', { code: MEDIA_NOT_CLAIMED, details: { mediaIds: error.mediaIds } });
       // Le cmid a bien été appliqué, mais son résultat n'est plus relisible
       // (contenu supprimé, expiré, ou hors de la tranche ACL du lecteur) et
       // l'op DIVERGE — la rejouer recréerait une ligne que l'auteur a fait
@@ -666,10 +616,9 @@ export function registerCoreRoutes(
       // post ORIGINAL d'une republication porte, lui, la relation sous son nom
       // de schéma (`repostOfInclude`), et un client ne décode pas
       // `repostOf.postMentions`.
-      return sendSuccess(reply, servePublishedPost({
+      return sendSuccess(reply, await servePublishedPost({
         post: served as unknown as Record<string, unknown>,
-        references: undefined,
-        request,
+        references: undefined, request, prisma,
       }));
     } catch (error) {
       logError(fastify.log, '[GET /posts/:postId] Error', error);
@@ -699,6 +648,8 @@ export function registerCoreRoutes(
       if (rejectNonV3StoryEffects(request, reply, parsed.data.storyEffects)) {
         return;
       }
+      const canvasStickers = await admitCanvasStickerRefsOrRefuse(reply, prisma, { storyEffects: parsed.data.storyEffects, authorId: authContext.registeredUser.id });
+      if (!canvasStickers) return;
 
       // Au-delà de dix médias, seul un post STORY est admis : le type est celui du post STOCKÉ, le corps ne le porte pas.
       if ((parsed.data.mediaIds?.length ?? 0) > mediaIdsMaxFor(undefined)) {
@@ -739,7 +690,7 @@ export function registerCoreRoutes(
       const baseUpdateData = parsed.data.content !== undefined
         ? { ...parsed.data, content: SecuritySanitizer.sanitizeText(parsed.data.content) }
         : parsed.data;
-      const sanitizedUpdateData = { ...baseUpdateData, location: locationUpdate };
+      const sanitizedUpdateData = { ...baseUpdateData, ...canvasStickers.fields, location: locationUpdate };
       // L'écriture porte la condition « pas hors ligne » (`updatePost`) : un retrait posé
       // pendant la requête la fait échouer (P2025), et ce refus se dit comme le verdict.
       const releaseOnlyBudget = () => releaseOnlyUnlinkedBudget({ fastify, authorId: authContext.registeredUser.id, unlinked: onlyBudget.unlinked });
@@ -753,6 +704,7 @@ export function registerCoreRoutes(
       if (!post) {
         return sendNotFound(reply, 'Post not found', { code: 'POST_NOT_FOUND' });
       }
+      await canvasStickers.record(postId);
       if (audience.clearsPriorVisibility) {
         await prisma.post.updateMany({
           where: { id: postId, authorId: authContext.registeredUser.id, OR: [{ moderationHiddenAt: null }, { moderationHiddenAt: { isSet: false } }] },
@@ -792,6 +744,7 @@ export function registerCoreRoutes(
         },
       });
 
+      reevaluatePostRoomsAfterEdit({ io: fastify.socketIOHandler?.getManager?.()?.getIO(), prisma, report: (err: unknown) => logWarn(fastify.log, '[PUT /posts/:postId]: post room not re-evaluated', err) }, postId, parsed.data);
       // Le jeu FINAL, relu APRÈS la réconciliation. `updatePost` rend son
       // document DANS sa transaction, donc d'avant : servir sa relation
       // laissait une référence révoquée affichée chez tous les lecteurs, que
@@ -857,10 +810,9 @@ export function registerCoreRoutes(
       // La réponse va à l'AUTEUR — seul autorisé à éditer — et lui voit tout.
       // Même composition que les portes de création (`servePublishedPost`,
       // #4151) : une édition rend le même post que la publication.
-      return sendSuccess(reply, servePublishedPost({
+      return sendSuccess(reply, await servePublishedPost({
         post: post as unknown as Record<string, unknown>,
-        references,
-        request,
+        references, request, prisma,
       }));
     } catch (error) {
       if (error instanceof Error && error.message === 'FORBIDDEN') {

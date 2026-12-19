@@ -93,14 +93,12 @@ extension ComposerSceneSelectionRelay {
             setBackgroundModifyPath(ComposerBackgroundModify.tapped(entree, in: backgroundModifyPath))
             host.comparingLookObjectId = nil
         }
-        HapticFeedback.light()
     }
 
     func performBackgroundAdjustment(_ kind: AdjustmentKind, on id: String) {
         holdModifyPath(on: id)
         setBackgroundModifyPath(ComposerBackgroundModify.tapped(adjustment: kind, in: backgroundModifyPath))
         host.comparingLookObjectId = nil
-        HapticFeedback.light()
     }
 
     /// Volume, dans N2 « Son » : son curseur seul s'ouvre en bas.
@@ -108,7 +106,6 @@ extension ComposerSceneSelectionRelay {
         holdModifyPath(on: id)
         setBackgroundModifyPath(ComposerBackgroundModify.tappedVolume(in: backgroundModifyPath))
         host.comparingLookObjectId = nil
-        HapticFeedback.light()
     }
 
     /// Le ‹ de N2 : le niveau part, son curseur avec lui.
@@ -123,7 +120,6 @@ extension ComposerSceneSelectionRelay {
         guard ComposerBackgroundModify.propertiesAreOpen(chemin) else { return false }
         setBackgroundModifyPath(ComposerBackgroundModify.back(chemin))
         host.comparingLookObjectId = nil
-        HapticFeedback.light()
         return true
     }
 

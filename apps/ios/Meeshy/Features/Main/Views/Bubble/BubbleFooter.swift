@@ -55,14 +55,15 @@ struct BubbleFooter: View, Equatable {
         // visuellement attache a l'emoji.
         HStack(spacing: MeeshySpacing.xxs) {
             editMark
+            externalMark(tint: compactMetaColor)
             if let timestamp = model.timestamp {
                 Text(timestamp)
                     .font(.caption.weight(.medium))
-                    .foregroundColor(compactMetaColor)
+                    .foregroundStyle(compactMetaColor)
             }
             if model.delivery != nil {
                 if model.isFailed, let onRetry = actions.onRetry {
-                    Button(action: { onRetry(); HapticFeedback.light() }) {
+                    Button(action: { onRetry() }) {
                         HStack(spacing: MeeshySpacing.xxs) {
                             deliveryView(tint: compactMetaColor, readTint: readColor)
                             Image(systemName: "arrow.clockwise")
@@ -103,9 +104,9 @@ struct BubbleFooter: View, Equatable {
                     presenceState: sender.presence,
                     isHere: sender.isHere,
                     ring: sender.ring,
+                    circleUserId: sender.userId,
                     enablePulse: false,
                     onTap: actions.onSenderTap,
-                    onViewProfile: actions.onSenderTap,
                     onViewStory: actions.onViewStory,
                     onMoodTap: senderMoodTap,
                     contextMenuItems: avatarMenu(sender: sender)
@@ -113,7 +114,7 @@ struct BubbleFooter: View, Equatable {
                 .modifier(MessageAvatarPressClaim(hasMenu: avatarMenu(sender: sender) != nil))
                 VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
                     HStack(spacing: MeeshySpacing.xs) {
-                        // Nom borné à 16 caractères (directive user 2026-07-30) :
+                        // Nom borné à 16 caractères:
                         // au-delà, le pseudo mangeait la rangée et repoussait
                         // l'heure + l'accusé de lecture contre le bord. Le
                         // `lineLimit(1)` reste comme filet pour les très grandes
@@ -129,7 +130,7 @@ struct BubbleFooter: View, Equatable {
                     if let username = sender.username {
                         Text(username)
                             .font(.caption2)
-                            .foregroundColor(metaColor.opacity(MeeshyOpacity.intense))
+                            .foregroundStyle(metaColor.opacity(MeeshyOpacity.intense))
                             .lineLimit(1)
                     }
                 }
@@ -149,6 +150,7 @@ struct BubbleFooter: View, Equatable {
     private var overlayFooter: some View {
         if model.timestamp != nil || model.delivery != nil {
             HStack(spacing: MeeshySpacing.xxs) {
+                externalMark(tint: .white.opacity(MeeshyOpacity.intense))
                 if let timestamp = model.timestamp {
                     Text(timestamp)
                         .font(.caption2.weight(.semibold))
@@ -180,7 +182,7 @@ struct BubbleFooter: View, Equatable {
         // AUCUN drapeau ne dit déjà la traduction. La règle est celle du
         // MODÈLE : la vue ne la redécide pas à partir du seul rappel.
         if model.showsTranslateGlyph, let onTranslate = actions.onTranslate {
-            Button(action: { onTranslate(); HapticFeedback.light() }) {
+            Button(action: { onTranslate() }) {
                 Image(systemName: "translate")
                     .font(.caption2.weight(.medium))
                     .foregroundStyle(MeeshyColors.indigo400)
@@ -202,14 +204,15 @@ struct BubbleFooter: View, Equatable {
     private var metaTrailing: some View {
         integrityMark
         editMark
+        externalMark(tint: metaColor)
         if let timestamp = model.timestamp {
             Text(timestamp)
                 .font(.caption.weight(.medium))
-                .foregroundColor(metaColor)
+                .foregroundStyle(metaColor)
         }
         if model.delivery != nil {
             if model.isFailed, let onRetry = actions.onRetry {
-                Button(action: { onRetry(); HapticFeedback.light() }) {
+                Button(action: { onRetry() }) {
                     HStack(spacing: MeeshySpacing.xxs) {
                         deliveryView(tint: metaColor, readTint: readColor)
                         Image(systemName: "arrow.clockwise")
@@ -238,6 +241,17 @@ struct BubbleFooter: View, Equatable {
     }
 
     @ViewBuilder
+    private func externalMark(tint: Color) -> some View {
+        if model.isExternal {
+            Text(ExternalOriginMark.glyph)
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(tint)
+                .flipsForRightToLeftLayoutDirection(true)
+                .accessibilityLabel(ExternalOriginMark.spokenLabel)
+        }
+    }
+
+    @ViewBuilder
     private var editMark: some View {
         if let edit = model.edit {
             BubbleEditedIndicator(isMe: model.isMe, isSaving: edit == .saving, hasEditHistory: false, isDark: isDark,
@@ -261,7 +275,6 @@ struct BubbleFooter: View, Equatable {
                 // englobe une hit-area 22pt pour rester confortable au
                 // pouce sans elargir visuellement la coche.
                 Button(action: {
-                    HapticFeedback.light()
                     onShowReadStatus()
                 }) {
                     check
@@ -305,22 +318,14 @@ struct BubbleFooter: View, Equatable {
         }
     }
 
+    /// Le menu de la personne, le même dans tous les modes du fil (#24679) : la
+    /// photo, la story, le profil. La story est l'entrée que l'avatar pose lui-même.
     private func avatarMenu(sender: SenderIdentity) -> [AvatarContextMenuItem]? {
-        var items: [AvatarContextMenuItem] = []
-        if let onViewStory = actions.onViewStory, sender.storyRing != .none {
-            items.append(AvatarContextMenuItem(
-                label: String(localized: "bubble.avatar.viewStory", defaultValue: "Voir la story", bundle: .main),
-                icon: "play.circle.fill",
-                action: onViewStory
-            ))
-        }
-        if let onSenderTap = actions.onSenderTap {
-            items.append(AvatarContextMenuItem(
-                label: String(localized: "bubble.avatar.viewProfile", defaultValue: "Voir le profil", bundle: .main),
-                icon: "person.circle",
-                action: onSenderTap
-            ))
-        }
+        let items = PersonAvatarMenu.items(
+            viewPhoto: PersonAvatarMenu.photoOpener(url: sender.avatarURL, name: sender.name, accentHex: sender.accentColor),
+            viewStory: sender.storyRing == .none ? nil : actions.onViewStory,
+            viewProfile: actions.onSenderTap
+        )
         return items.isEmpty ? nil : items
     }
 

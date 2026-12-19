@@ -11,6 +11,7 @@ import MeeshyUI
 /// haptique + toast. La section « Sur Meeshy » montre le profil PUBLIC du
 /// compte associé (bannière, avatar, nom, @username, bio) avec ses actions.
 struct ContactCardDetailSheet: View {
+    @State private var delayed = DelayedActions()
     @ObservedObject var model: ContactCardViewModel
     let accentHex: String
 
@@ -34,6 +35,7 @@ struct ContactCardDetailSheet: View {
                 .onTapGesture { close() }
                 .accessibilityLabel(String(localized: "contact-card.detail.close", defaultValue: "Fermer la fiche", bundle: .main))
                 .accessibilityAddTraits(.isButton)
+                .accessibilityAction { close() }
 
             if isVisible {
                 card
@@ -42,7 +44,9 @@ struct ContactCardDetailSheet: View {
             }
         }
         .onAppear {
-            withAnimation(reduceMotion ? .easeOut(duration: 0.15) : .spring(response: 0.38, dampingFraction: 0.86)) {
+            meeshyWithAnimation(.spring(response: 0.38, dampingFraction: 0.86),
+                                reduced: .easeOut(duration: 0.15),
+                                reduceMotion: reduceMotion) {
                 isVisible = true
             }
         }
@@ -109,20 +113,20 @@ struct ContactCardDetailSheet: View {
             VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
                 Text(model.card?.displayName ?? "")
                     .font(.title3.weight(.bold))
-                    .foregroundColor(.primary)
+                    .foregroundStyle(Color.primary)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
                 if let subtitle = subtitle {
                     Text(subtitle)
                         .font(.subheadline)
-                        .foregroundColor(.secondary)
+                        .foregroundStyle(Color.secondary)
                 }
             }
             Spacer(minLength: 8)
             Button(action: close) {
                 Image(systemName: "xmark")
                     .font(.body.weight(.semibold))
-                    .foregroundColor(.primary)
+                    .foregroundStyle(Color.primary)
                     .frame(width: MeeshyControlSize.tapTarget, height: MeeshyControlSize.tapTarget)
                     .contentShape(Circle())
             }
@@ -150,7 +154,7 @@ struct ContactCardDetailSheet: View {
                     face(of: account, context: .storyViewer)
                         .padding(MeeshySpacing.xxs)
                         .background(Circle().fill(.ultraThinMaterial))
-                        .offset(x: 12, y: 22)
+                        .offset(x: 12, y: EntityBannerLayout.avatarOverlap(footprint: AvatarContext.storyViewer.size))
                         .accessibilityHidden(true)
                 }
             }
@@ -162,14 +166,14 @@ struct ContactCardDetailSheet: View {
                     .accessibilityAddTraits(.isHeader)
                 Text(account.displayName)
                     .font(.headline)
-                    .foregroundColor(.primary)
+                    .foregroundStyle(Color.primary)
                 Text("@" + account.username)
                     .font(.subheadline)
                     .foregroundColor(.secondary)
                 if let bio = account.bio, !bio.isEmpty {
                     Text(bio)
                         .font(.subheadline)
-                        .foregroundColor(.primary)
+                        .foregroundStyle(Color.primary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 // #9481 — trois coupes au plus, ce que SA visibilité autorise ; rien quand elle est fermée.
@@ -190,15 +194,14 @@ struct ContactCardDetailSheet: View {
     private func banner(_ account: PublicContactAccount) -> some View {
         let gradient = LinearGradient(colors: [accent.opacity(MeeshyOpacity.strong), accent.opacity(MeeshyOpacity.light)], startPoint: .topLeading, endPoint: .bottomTrailing)
         if let bannerUrl = account.bannerUrl {
-            CachedAsyncImage(url: bannerUrl, targetSize: CGSize(width: 480, height: 96), thumbHash: nil, showsStatusOverlays: false) {
+            CachedAsyncImage(url: bannerUrl, targetSize: CGSize(width: 480, height: EntityBannerLayout.maxHeight(.link)), thumbHash: nil, showsStatusOverlays: false) {
                 gradient
             }
-            .frame(height: 84)
-            .frame(maxWidth: .infinity)
+            .entityBanner(.link)
             .clipped()
             .accessibilityHidden(true)
         } else {
-            gradient.frame(height: 84).accessibilityHidden(true)
+            gradient.entityBanner(.link).accessibilityHidden(true)
         }
     }
 
@@ -214,7 +217,10 @@ struct ContactCardDetailSheet: View {
             }
             if model.accounts.isEmpty, let phone = model.card?.primaryPhone?.value, MFMessageComposeViewController.canSendText() {
                 footerButton(String(localized: "contact-card.action.invite", defaultValue: "Inviter sur Meeshy", bundle: .main), icon: "paperplane") {
-                    invitation = PhonebookInvitation(phoneNumber: phone, message: PhonebookViewModel.invitationMessage(name: model.card?.displayName ?? ""))
+                    Task {
+                        let message = await PhonebookViewModel.invitationMessage(name: model.card?.displayName ?? "", referralLinks: ReferralLinkService.shared)
+                        invitation = PhonebookInvitation(phoneNumber: phone, message: message)
+                    }
                 }
             }
         }
@@ -234,10 +240,10 @@ struct ContactCardDetailSheet: View {
     // MARK: - Fermeture
 
     private func close() {
-        withAnimation(reduceMotion ? .easeOut(duration: 0.12) : .easeOut(duration: 0.2)) {
+        meeshyWithAnimation(.easeOut(duration: 0.2), reduced: .easeOut(duration: 0.12), reduceMotion: reduceMotion) {
             isVisible = false
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+        delayed.run(after: .milliseconds(200)) {
             withoutCoverAnimation { dismiss() }
         }
     }
@@ -246,7 +252,10 @@ struct ContactCardDetailSheet: View {
     /// sans compte associé, les initiales du nom de la carte. Site unique de
     /// l'en-tête et des sections.
     private func face(of account: PublicContactAccount?, context: AvatarContext) -> some View {
-        MeeshyAvatar(name: account?.displayName ?? model.card?.displayName ?? "", context: context, accentColor: accentHex, avatarURL: account?.avatarUrl, isDark: colorScheme == .dark)
+        MeeshyKnownIdentity(account?.userId) { ring in
+            MeeshyAvatar(name: account?.displayName ?? model.card?.displayName ?? "", context: context, accentColor: accentHex,
+                         avatarURL: account?.avatarUrl, ring: ring, isDark: colorScheme == .dark)
+        }
     }
 }
 
@@ -260,7 +269,7 @@ struct ContactCardFieldRow: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: MeeshySpacing.md) {
-            Image(systemName: field.kind.systemImage)
+            Image(meeshySymbol: field.kind.systemImage)
                 .font(.body.weight(.medium))
                 .foregroundColor(accent)
                 .frame(width: 24, height: 24)
@@ -268,10 +277,10 @@ struct ContactCardFieldRow: View {
             VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
                 Text(field.label)
                     .font(.caption)
-                    .foregroundColor(.secondary)
+                    .foregroundStyle(Color.secondary)
                 Text(field.value)
                     .font(.body)
-                    .foregroundColor(.primary)
+                    .foregroundStyle(Color.primary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
@@ -289,7 +298,6 @@ struct ContactCardFieldRow: View {
 
     private func copy() {
         UIPasteboard.general.string = field.value
-        HapticFeedback.success()
         FeedbackToastManager.shared.showSuccess(
             String(format: String(localized: "contact-card.toast.copied", defaultValue: "%@ copié", bundle: .main), field.label)
         )

@@ -25,9 +25,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.meeshy.app.feed.PostCommentsViewModel
 import me.meeshy.feature.stories.R
-import me.meeshy.sdk.model.EmojiCatalog
 import me.meeshy.sdk.model.StoryItem
 import me.meeshy.ui.component.FeedbackToastHost
 import me.meeshy.sdk.model.scene.export.StoryExportMode
@@ -86,6 +86,7 @@ internal fun StoryViewerShell(
     val focusManager = LocalFocusManager.current
     val nextLabel = stringResource(R.string.stories_viewer_next)
     val previousLabel = stringResource(R.string.stories_viewer_previous)
+    val exitFullscreenLabel = stringResource(R.string.stories_viewer_fullscreen_exit).takeIf { cardMotion.fullscreen.enabled }
     val hasNextGroupState = rememberUpdatedState(state.hasNextGroup)
     val hasPreviousGroupState = rememberUpdatedState(state.hasPreviousGroup)
     val dragFrames = remember { StoryDragFrameSource() }
@@ -95,7 +96,9 @@ internal fun StoryViewerShell(
         chrome.showComments = false
         viewModel.closeLanguageExplorer()
     }
-    val chromeVisible = StoryFullscreenChrome.chromeVisible(isFullscreen = cardMotion.fullscreen.enabled, isHeld = state.isPaused)
+    val holdPaused by viewModel.isHoldPaused.collectAsStateWithLifecycle()
+    val bookmark by viewModel.bookmark.collectAsStateWithLifecycle()
+    val chromeVisible = StoryFullscreenChrome.chromeVisible(isFullscreen = cardMotion.fullscreen.enabled, isHeld = holdPaused)
     // Écrire un commentaire fait le silence (iOS StoryComposingFocus) : clavier ouvert sur le composeur épinglé.
     val isComposingFocus = keyboardVisible && commentThread != null && railPlan.pinsCommentComposer && slide != null && !state.isDismissed
     val chromeShown = StoryComposingFocus.showsChrome(chromeVisible = chromeVisible, isComposing = isComposingFocus)
@@ -113,7 +116,10 @@ internal fun StoryViewerShell(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black)
-            .storyNavigationActions(nextLabel, previousLabel, onNext = viewModel::advance, onPrevious = viewModel::back)
+            .storyNavigationActions(
+                nextLabel, previousLabel, onNext = viewModel::advance, onPrevious = viewModel::back,
+                exitFullscreenLabel = exitFullscreenLabel, onExitFullscreen = { cardMotion.fullscreen.set(false) },
+            )
             .storyCanvasGestures(
                 groupIndex = state.groupIndex,
                 index = state.index,
@@ -187,7 +193,7 @@ internal fun StoryViewerShell(
             StoryStallIndicator(waiting = waiting, modifier = Modifier.align(Alignment.Center))
 
             val composerPinned = commentThread != null && railPlan.pinsCommentComposer && slide != null &&
-                !state.isDismissed && (!state.isPaused || composing)
+                !state.isDismissed && (chromeVisible || composing)
             StoryCommentsOverlayHost(
                 slide = slide,
                 commentThread = commentThread,
@@ -240,6 +246,8 @@ internal fun StoryViewerShell(
                         reposts = state.repostCount,
                         reposted = state.hasReposted,
                         views = currentItem?.viewCount ?: 0,
+                        bookmarks = bookmark.count,
+                        bookmarked = bookmark.isBookmarked,
                     ),
                     taps = StoryRailTaps(
                         onSend = { rail.closeBars(); haptics.light(); actions.openSendTo() },
@@ -250,13 +258,14 @@ internal fun StoryViewerShell(
                         onComments = { rail.closeBars(); haptics.light(); chrome.showComments = true },
                         onToggleSound = { haptics.light(); viewModel.toggleMute() },
                         onSave = { rail.closeBars(); haptics.light(); videoExport.start(StoryExportMode.SAVE) },
+                        onBookmark = { rail.closeBars(); haptics.light(); viewModel.toggleBookmark() },
                     ),
                     emphasis = rememberStoryRailEmphasis(state, rail, chrome, commentThread, videoExport.busy),
                     reactionCount = state.reactionCount,
                     hasReacted = state.myReactions.isNotEmpty(),
                     languageBadgeCode = state.activeLanguageCode,
                     heartBouncePulse = rail.heartBouncePulse,
-                    onTapHeart = { rail.sendReaction(EmojiCatalog.DOUBLE_TAP_EMOJI, from = rail.heartBounds) },
+                    onTapHeart = rail::toggleReactionBar,
                     onTapLanguage = rail::toggleLanguageBar,
                     onTapReply = {
                         rail.closeBars()

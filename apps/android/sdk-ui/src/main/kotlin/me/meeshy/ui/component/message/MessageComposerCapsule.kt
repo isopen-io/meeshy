@@ -3,10 +3,6 @@ package me.meeshy.ui.component.message
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -37,13 +33,16 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import me.meeshy.sdk.model.composer.ComposerFocusBorderPolicy
 import me.meeshy.sdk.model.composer.ComposerPlaceholderFit
 import me.meeshy.sdk.model.composer.ComposerLineBounds
-import me.meeshy.sdk.model.composer.ComposerReturnKey
+import me.meeshy.sdk.model.composer.ComposerOneLineGeometry
 import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.motion.meeshyPopIn
+import me.meeshy.ui.motion.meeshyPopOut
 import me.meeshy.ui.theme.MeeshyGradients
 import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.theme.MeeshyRadius
@@ -54,8 +53,8 @@ import me.meeshy.ui.theme.boundedScale
 /**
  * Le champ de saisie du composer, capsule de VERRE (iOS `textInputField`) : rayon 22, 44 dp au
  * minimum, 1 à 5 lignes en police 16. Au repos le liseré liquide, au focus la bordure 1,5 en
- * dégradé accent -> indigo 600 et une échelle 1,02. La touche Retour envoie jusqu'à sept mots, puis
- * redevient un retour à la ligne. [leading] (le micro du fil) s'efface au focus quand
+ * dégradé accent -> indigo 600 et une échelle 1,02. La touche Retour envoie toujours (décision 16) ; un texte
+ * multi-lignes vient d'un collage ou de Maj/Alt+Entrée. [leading] (le micro du fil) s'efface au focus quand
  * [hidesLeadingOnFocus] ; [trailing] (l'emoji d'un commentaire) reste. Site UNIQUE, partagé par le
  * composer du fil et la barre de commentaire (#13988).
  */
@@ -87,7 +86,6 @@ public fun MessageComposerCapsule(
         label = "composer-field-scale",
     )
     val leadingVisible = leading != null && !(hidesLeadingOnFocus && focused)
-    val returnSends = ComposerReturnKey.imeSends(value.text)
     Row(
         modifier = modifier
             .graphicsLayer {
@@ -107,8 +105,8 @@ public fun MessageComposerCapsule(
     ) {
         AnimatedVisibility(
             visible = leadingVisible,
-            enter = fadeIn() + scaleIn(initialScale = 0.6f),
-            exit = fadeOut() + scaleOut(targetScale = 0.6f),
+            enter = meeshyPopIn(reduceMotion, initialScale = MIC_FROM_SCALE),
+            exit = meeshyPopOut(reduceMotion, targetScale = MIC_FROM_SCALE),
         ) {
             leading?.invoke()
         }
@@ -129,7 +127,7 @@ public fun MessageComposerCapsule(
             maxLines = ComposerLineBounds.MAX_LINES,
             keyboardOptions = KeyboardOptions(
                 capitalization = KeyboardCapitalization.Sentences,
-                imeAction = if (returnSends) ImeAction.Send else ImeAction.Default,
+                imeAction = ImeAction.Send,
             ),
             keyboardActions = KeyboardActions(onSend = { onSend() }),
             decorationBox = { inner ->
@@ -137,8 +135,8 @@ public fun MessageComposerCapsule(
                     modifier = Modifier
                         .heightIn(min = ComposerLineBounds.MIN_HEIGHT_DP.dp)
                         .padding(
-                            start = if (leadingVisible) MeeshySpacing.xxs else MeeshySpacing.lg,
-                            end = if (trailing != null) MeeshySpacing.xxs else MeeshySpacing.lg,
+                            start = textInset(besideDoor = leadingVisible),
+                            end = textInset(besideDoor = trailing != null),
                             top = MeeshySpacing.smPlus,
                             bottom = MeeshySpacing.smPlus,
                         ),
@@ -152,6 +150,13 @@ public fun MessageComposerCapsule(
         trailing?.invoke()
     }
 }
+
+/** Le retrait du texte, contre une porte ou contre le bord nu : celui que la loi de la ligne compte ([ComposerOneLineGeometry]). */
+private fun textInset(besideDoor: Boolean): Dp =
+    (if (besideDoor) ComposerOneLineGeometry.DOOR_TEXT_INSET_DP else ComposerOneLineGeometry.BARE_TEXT_INSET_DP).dp
+
+/** L'echelle d'ou entre le micro (aucune sous « Reduire les animations », un fondu court). */
+private const val MIC_FROM_SCALE = 0.6f
 
 /** L'invite, rétrécie juste assez pour tenir dans la capsule (#14394, [ComposerPlaceholderFit]). */
 @Composable

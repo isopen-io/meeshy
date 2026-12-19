@@ -1,5 +1,6 @@
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { isEndToEndMode } from './e2eePlaintextAdmission';
+import { isAdmittedVoicemail } from '@meeshy/shared/utils/voicemail';
 import { MESSAGE_ATTACHMENT_ORDER } from '../attachments/attachmentIncludes';
 import {
   maskedAttachment,
@@ -9,6 +10,7 @@ import {
   type PreviewPrismBasis,
 } from '../notifications/notification-preview';
 import { contactCardNameFromFileName, isContactCardAttachment } from '@meeshy/shared/utils/vcard';
+import { deviceEnvelopeForPush } from '../messages/push-envelope-protection';
 import {
   transcriptTranslationTexts,
   transcriptTranslationTracks,
@@ -27,6 +29,9 @@ import { settleWithConcurrency } from '../../utils/settle-with-concurrency';
 // double qui énumère ses clés à la main, et ce module est doublé partout.
 import { NOTIFICATION_FANOUT_CONCURRENCY } from '../notifications/notificationFanOutBudget';
 import { pendingRequestUserIds } from './pendingMessageRequests';
+import { departedAccountUserIds } from './departedAccounts';
+import { PARTICIPATION_VIVANTE } from '../../routes/conversations/utils/access-control';
+import { LINKED_READER_SELECT, withoutDeadShareLinks } from '../attachments/fileReaderAdmission';
 
 
 export type { NotificationActorProfile };
@@ -235,6 +240,7 @@ type BannerAttachmentRow = {
   readonly originalName?: string | null;
   readonly pageCount?: number | null;
   readonly lineCount?: number | null;
+  readonly audioKind?: string | null;
 };
 
 /**
@@ -252,6 +258,7 @@ function bannerAttachmentOf(att: BannerAttachmentRow): NotificationAttachmentSum
       originalName: att.originalName,
       pageCount: att.pageCount,
       lineCount: att.lineCount,
+      ...(att.audioKind ? { audioKind: att.audioKind } : {}),
     };
   }
   const contactName = contactCardNameFromFileName(att.originalName);
@@ -357,21 +364,6 @@ async function listeningRegularRecipients(
  * envoi réussi en 500. `onError` laisse l'appelant journaliser dans le contexte
  * de sa requête.
  */
-/**
- * #13114 — le seul chiffré qui voyage sur le fil push est l'enveloppe qu'un
- * APPAREIL a scellée (`e2ee`), que la NSE ouvre avec ses propres clés. En
- * `server` et `hybrid`, `encryptedContent` est le chiffré AU REPOS, sous la clé
- * de conversation que seule la passerelle détient : il ne quitte pas le
- * serveur. Le mode de la LIGNE décide, celui de la conversation ne supplée
- * qu'une ligne héritée qui n'en porte aucun.
- */
-export function deviceEnvelopeForPush(
-  message: Pick<FanOutMessage, 'encryptedContent' | 'encryptionMode'>,
-  conversationMode: string | null | undefined,
-): string | undefined {
-  if (!message.encryptedContent) return undefined;
-  return isEndToEndMode(message.encryptionMode ?? conversationMode) ? message.encryptedContent : undefined;
-}
 
 export async function notifyMessageRecipients(params: {
   prisma: FanOutPrisma;
@@ -422,8 +414,63 @@ export async function notifyMessageRecipients(params: {
         type: true,
         encryptionMode: true,
         participants: {
-          where: { isActive: true, type: 'user' },
-          select: { userId: true, messageRequestAt: true },
+          // #20100 — la LOI, pas `isActive` nu. Cette lecture est l'AUDIENCE de
+          // la bannière : `memberIds` en sort, et avec lui le lot `regular`, le
+          // gate de la réponse (`memberIds.includes`) et le dénominateur du
+          // compte rendu. Un membre actif-et-banni est exclu de
+          // `conversation:<id>` (`AuthHandler`) et du REST
+          // (`canAccessConversation`) — l'écran verrouillé était le SEUL canal
+          // qui lui restait, et il portait le TEXTE du message. Dans une
+          // conversation chiffrée, le § #17194 ci-dessous dit ce que ça coûte :
+          // sa clé de session est par PAIR, rien ne la rote, donc l'ENVELOPPE
+          // s'ouvre.
+          //
+          // Resserrer n'ouvre RIEN — et la raison écrite ici au premier jet
+          // était FAUSSE, mesurée par l'audit adversarial du lot. Elle disait
+          // que `validatedMentionUserIds` est borné en amont par
+          // `MentionService.validateMentionPermissions`, « qui épelle
+          // `PARTICIPATION_VIVANTE` depuis #14066 ». Il l'épelle en portées
+          // `interlocutor` et `members` SEULEMENT : en portée `directory`
+          // (conversation `public`, `global`, `broadcast`) il valide « tout
+          // compte existant », sans filtre d'appartenance. Un banni-mais-actif
+          // PEUT donc être un mentionné validé.
+          //
+          // Ce qui le retient est ce `where`, et rien d'autre : les TROIS lots
+          // passent par lui. `regular` ne lit que `memberIds` ; le gate de
+          // réponse exige `memberIds.includes(...)` ; et le lot de MENTIONS
+          // reçoit `memberIds` en 3e argument de
+          // `createMentionNotificationsBatch`, dont le filtre interne
+          // (`if (!memberIds.includes(userId)) return false`) est sa porte
+          // d'admission. `silenced` n'est donc pas la garde portante : c'est un
+          // raffinement par-dessus une admission déjà bornée.
+          //
+          // > **Une raison qui nomme la mauvaise garde est pire qu'une absence
+          // > de raison** : elle autorise le prochain lot à retirer celle qui
+          // > porte. La jumelle de cette lecture sur le chemin d'ÉDITION
+          // > (`messageMentions.ts`) portait la même phrase en DÉCISION
+          // > d'inventaire, et là le trou était VIVANT.
+          where: { ...PARTICIPATION_VIVANTE, type: 'user' },
+          // #18910 — l'état du compte suit la lecture : un compte supprimé reste membre après la purge.
+          //
+          // #20897 (constat C6 de l'audit de #20906) — et `LINKED_READER_SELECT`,
+          // la projection que la porte du LIEN exige, exportée PAR elle. Cette
+          // lecture est l'AUDIENCE de la bannière et elle ne lisait AUCUN lien :
+          // l'éventail ne franchissait donc aucune des portes que #20906 et
+          // #20868 ont posées sur les autres canaux du même lecteur. Pour un
+          // membre entré par un lien ÉCHU : plus de socket, plus d'octets,
+          // aucune entrée de file… et le TEXTE du message sur son écran
+          // verrouillé, plus la ligne `Notification` que le SDK iOS décode.
+          //
+          // C'est une PROJECTION sur une lecture qui a déjà lieu, pas une
+          // requête : quatre colonnes d'un document déjà lu. Et la loi
+          // court-circuite à ZÉRO requête de lien quand aucun membre n'est
+          // entré par un lien, ce qui est le cas de presque toute conversation.
+          select: {
+            userId: true,
+            messageRequestAt: true,
+            user: { select: { isActive: true, deletedAt: true } },
+            ...LINKED_READER_SELECT,
+          },
         },
       },
     });
@@ -438,6 +485,7 @@ export async function notifyMessageRecipients(params: {
     const silenced = new Set<string>([
       ...deadFor.keys(),
       ...pendingRequestUserIds(conversation.participants),
+      ...departedAccountUserIds(conversation.participants),
     ]);
     const validatedMentionUserIds = (params.validatedMentionUserIds ?? []).filter((id) => !silenced.has(id));
 
@@ -471,7 +519,19 @@ export async function notifyMessageRecipients(params: {
     const sender = await resolveNotificationSender({ prisma, senderParticipantId });
     if (!sender) return;
 
-    const memberIds = conversation.participants
+    // #20897 — l'admission par le LIEN, appliquée ICI parce que c'est le site
+    // UNIQUE dont les TROIS lots dépendent : `regular` ne lit que `memberIds`,
+    // le gate de la réponse exige `memberIds.includes(...)`, et le lot de
+    // MENTIONS reçoit `memberIds` en 3e argument de
+    // `createMentionNotificationsBatch`, dont le filtre interne est sa porte
+    // d'admission. Une garde posée sur l'un des trois se lirait comme posée sur
+    // le SUJET et ne le serait que sur son CHEMIN (cycle 127).
+    //
+    // `silenced` reste calculé sur la liste ENTIÈRE : c'est une liste de REFUS,
+    // donc la plus LARGE est la juste (§ « Une audience de diffusion lit la
+    // participation VIVANTE », table des trois questions).
+    const admittedParticipants = await withoutDeadShareLinks(prisma, conversation.participants, new Date());
+    const memberIds = admittedParticipants
       .map(p => p.userId)
       .filter((id): id is string => id !== null && !silenced.has(id));
 
@@ -513,8 +573,11 @@ export async function notifyMessageRecipients(params: {
         thumbnailUrl: true,
         // #14309 — ce que la synthèse du corps compte : pages d'un document, lignes d'un texte.
         pageCount: true, lineCount: true,
+        // #21180 — une messagerie ADMISE (nature et appel posés à la liaison) s'annonce comme telle.
+        audioKind: true, voicemailCallId: true,
       },
     });
+    const voicemailType = attachments.some(isAdmittedVoicemail) ? { notificationType: 'voicemail' as const } : {};
 
     const first = attachments[0];
 
@@ -676,6 +739,42 @@ export async function notifyMessageRecipients(params: {
         }
       : previewBasis;
 
+    // #17080 — l'ENVELOPPE de l'appareil, élue UNE fois pour les trois lots.
+    //
+    // Elle ne partait que sur `regular`, et pour la raison exacte du cycle 126 :
+    // **elle ne compose aucune chaîne.** Ce n'est ni un texte, ni un
+    // qualificatif de texte — c'est la charge que le LECTEUR déchiffre. On ne la
+    // trouve donc pas en cherchant « qui compose ce corps ? », la question qui a
+    // guidé les cycles 125 bis à 128.
+    //
+    // Conséquence mesurée : la NSE ne remplace le corps que si
+    // `userInfo["encryptedContent"]` est non vide, et sa branche de repli
+    // (`locKey`) exige `isEncryptedPush`, dérivé du MÊME champ. Avec `''`,
+    // aucune des deux ne tire — une RÉPONSE ou une MENTION en conversation
+    // chiffrée restait « 🔒 💬 » à vie, pendant qu'un message simple du même
+    // fil arrivait déchiffré.
+    //
+    // Aucune audience n'est élargie : les destinataires de ces deux lots sortent
+    // de `memberIds`, et ce sont exactement ceux que `regular` aurait servis si
+    // `alreadyNotified` ne les en avait pas retirés.
+    // Les cinq champs de protection sont ÉNUMÉRÉS ici parce que la garde les
+    // exige : un appelant qui n'en dit rien ne compile pas (cf. le doc-comment
+    // de `deviceEnvelopeForPush`). `FanOutMessage` les déclare optionnels, donc
+    // la coercition vers `null` se fait AU SITE, visible, et non en silence
+    // dans la garde.
+    const deviceEnvelope = deviceEnvelopeForPush(
+      {
+        encryptedContent: message.encryptedContent,
+        encryptionMode: message.encryptionMode,
+        isViewOnce: message.isViewOnce ?? null,
+        isBlurred: message.isBlurred ?? null,
+        effectFlags: message.effectFlags ?? null,
+        expiresAt: message.expiresAt ?? null,
+        ephemeralDuration: message.ephemeralDuration ?? null,
+      },
+      conversation.encryptionMode,
+    );
+
     // Les trois valeurs ci-dessous disent ce qui est réellement PARTI, pas ce
     // qui était visé — même règle de compte rendu que
     // `createMemberJoinedNotificationsBatch`. Une préférence, un DND ou une
@@ -683,8 +782,31 @@ export async function notifyMessageRecipients(params: {
     // sans cela, un éventail entièrement tombé continuerait d'annoncer son
     // audience comme si elle avait été servie.
 
+    // #17194 — l'auteur du message CITÉ est-il encore membre ?
+    //
+    // Les deux lectures qui décident de cette audience étaient ASYMÉTRIQUES, et
+    // c'est l'asymétrie qui portait le défaut : `memberIds` vient de
+    // `conversation.participants` sous `where: { isActive: true, type: 'user' }`,
+    // quand le destinataire de la réponse vient d'un
+    // `participant.findUnique({ where: { id: … } })` SANS aucun filtre. Un
+    // auteur qui a quitté la conversation, en a été retiré, banni, ou dont la
+    // participation a été désactivée par une action souveraine admin reste donc
+    // résolu — et le lot `reply` le servait, seul des trois : le lot de mentions
+    // pose la question (`NotificationService.createMentionNotificationsBatch`),
+    // et `regular` ne lit que `memberIds`.
+    //
+    // Ce que ça coûtait AVANT ce cycle : une bannière `🔒 💬` et des métadonnées
+    // (le défaut de métadonnées est HÉRITÉ, et il a son issue). Ce que ça
+    // coûterait APRÈS : l'ENVELOPPE, que la clé de session de l'ex-membre ouvre
+    // — elle est par PAIR, indépendante de la conversation, et rien ne la rote
+    // quand quelqu'un part. Le texte entier d'un message écrit après son départ
+    // s'afficherait sur son écran verrouillé.
+    //
+    // C'est pourquoi la garde part dans le MÊME lot que #17080 : l'audience
+    // d'un éventail se vérifie AVANT de lui confier du contenu déchiffrable.
     const owesReplyNotification =
       !!originalMessageAuthorUserId &&
+      memberIds.includes(originalMessageAuthorUserId) &&
       !silenced.has(originalMessageAuthorUserId) &&
       originalMessageAuthorUserId !== sender.actorId &&
       !validatedMentionUserIds.includes(originalMessageAuthorUserId);
@@ -716,6 +838,8 @@ export async function notifyMessageRecipients(params: {
             // localisation cliente du placeholder et le second verrou de
             // `createNotification`.
             notificationLocKey,
+            // #17080 — cf. `deviceEnvelope` : la charge que le LECTEUR ouvre.
+            encryptedContent: deviceEnvelope,
           });
           return created != null;
         })
@@ -738,15 +862,25 @@ export async function notifyMessageRecipients(params: {
               conversationId,
               messageId: message.id,
               // L'éventail tient déjà l'échéance du message : la transmettre
-              // évite une relecture PAR MENTIONNÉ, et `Message.expiresAt` étant
-              // écrit à l'insertion et jamais modifié, cette copie ne dérive
-              // pas. Le chemin `new_message`, lui, la prend de sa propre
-              // relecture vivante — il en fait une de toute façon.
+              // évite une relecture PAR MENTIONNÉ.
+              //
+              // #18030 — ce commentaire affirmait de plus que « `Message.
+              // expiresAt` étant écrit à l'insertion et jamais modifié, cette
+              // copie ne dérive pas ». C'est FAUX : quatre écrivains la
+              // réécrivent après l'insertion, dont trois ne font que la
+              // RAPPROCHER (`ephemeralCountdown`, `consumeAfterReadMessages`,
+              // `captureNoticeRetention`). Ce qu'on passe ici est donc une
+              // OBSERVATION, pas un fait : le lot la confronte à sa propre
+              // relecture vivante (`servedMessageDeadline`), et sert la plus
+              // proche des deux.
               messageExpiresAt: message.expiresAt ?? null,
               previewBasis: pushPreviewBasis,
               // Cycle 126 — cf. `createReplyNotification` : la clé de protection
               // qualifie l'aperçu que ce lot vient de recevoir.
               notificationLocKey,
+              // #17080 — cf. `deviceEnvelope`. Le relais la RÉPAND
+              // (`...banner`) : rien à recopier par mentionné.
+              encryptedContent: deviceEnvelope,
             },
             memberIds
           )
@@ -783,7 +917,7 @@ export async function notifyMessageRecipients(params: {
           messageId: message.id,
           conversationId,
           messagePreview: notificationPreviewForPush,
-          encryptedContent: deviceEnvelopeForPush(message, conversation.encryptionMode),
+          encryptedContent: deviceEnvelope,
           notificationLocKey,
           // La transcription d'un vocal n'est PAS `Message.content` : ses
           // traductions vivent sur `MessageAttachment.translations`. Le cycle 122
@@ -795,6 +929,7 @@ export async function notifyMessageRecipients(params: {
           // Cycle 128 — les candidates de PISTE. L'élection est par lecteur, et
           // elle suit la langue du texte SERVI : cf. `servedAttachmentMedia`.
           attachmentTracks,
+          ...voicemailType,
         })
       );
 

@@ -30,6 +30,7 @@ extension MessageListViewController: ContentCaptureSource {
             // La vue unique texte RÉVÉLÉE vit à la visite, pas en base : la
             // même pose que la cellule (`applyVisitState`).
             applyVisitState(to: &message)
+            stickerFusions.pose(on: &message, localId: localId, prep: lastSnapshotPrep, store: store, viewerId: currentUserId)
             return ContentCaptureVisibility.candidates(for: message, serverId: store.message(for: localId)?.serverId)
         }
     }

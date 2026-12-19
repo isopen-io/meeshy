@@ -35,8 +35,31 @@ final class TrackedShareLinkTests: XCTestCase {
     func test_publication_pointsAtThePostDetail_withItsKind() {
         let reel = card(.publication(id: "p9", isReel: true, authorName: "a"))
         XCTAssertEqual(reel.kind, .reel)
-        XCTAssertEqual(reel.url?.absoluteString, "https://meeshy.me/feeds/post/p9")
-        XCTAssertEqual(card(.publication(id: "p9", isReel: false, authorName: "a")).kind, .post)
+        XCTAssertEqual(reel.url?.absoluteString, "https://meeshy.me/reel/p9")
+        let post = card(.publication(id: "p9", isReel: false, authorName: "a"))
+        XCTAssertEqual(post.kind, .post)
+        XCTAssertEqual(post.url?.absoluteString, "https://meeshy.me/post/p9")
+        let mood = card(.publication(id: "p9", isReel: false, authorName: "a", type: .status))
+        XCTAssertEqual(mood.kind, .post)
+        XCTAssertEqual(mood.url?.absoluteString, "https://meeshy.me/mood/p9", "une humeur part à son adresse (#22422)")
+    }
+
+    func test_directAddress_isCanonicalByNature_andAnUnknownNatureReadsAsAPost() {
+        func post(_ type: String?) -> FeedPost {
+            FeedPost(id: "c1", author: "Aïssa", authorId: "u1", type: type, content: "")
+        }
+
+        XCTAssertEqual(ShareableLink.directAddress(of: post("POST")), "https://meeshy.me/post/c1")
+        XCTAssertEqual(ShareableLink.directAddress(of: post("REEL")), "https://meeshy.me/reel/c1")
+        XCTAssertEqual(ShareableLink.directAddress(of: post("STORY")), "https://meeshy.me/story/c1")
+        XCTAssertEqual(ShareableLink.directAddress(of: post("STATUS")), "https://meeshy.me/mood/c1")
+        XCTAssertEqual(ShareableLink.directAddress(of: post(nil)), "https://meeshy.me/post/c1")
+        XCTAssertEqual(ShareableLink.fallback(for: post("REEL"))?.url.absoluteString, "https://meeshy.me/reel/c1")
+    }
+
+    func test_theOldAddress_isStillRead() {
+        XCTAssertEqual(ContentLinkTarget.parse("https://meeshy.me/feeds/post/0123456789abcdef01234567"),
+                       .content(ContentPathTarget(postId: "0123456789abcdef01234567", type: nil)))
     }
 
     // MARK: - La frappe
@@ -73,7 +96,7 @@ final class TrackedShareLinkTests: XCTestCase {
         let url = await TrackedShareLink.outgoingURL(for: card(.publication(id: "p1", isReel: false, authorName: "a")),
                                                      service: service, isOnline: true)
 
-        XCTAssertEqual(url?.absoluteString, "https://meeshy.me/feeds/post/p1")
+        XCTAssertEqual(url?.absoluteString, "https://meeshy.me/post/p1")
     }
 
     // MARK: - « Partager » d'une story (menu ⋯)
@@ -122,20 +145,46 @@ final class ReelRailSendWiringGuardTests: XCTestCase {
 }
 
 /// Le bouton de la barre d'actions d'un post dit « Envoyer » et ouvre la
-/// feuille Meeshy ; « Partager » hors Meeshy reste dans ⋯ (porteur 2026-11-01).
+/// feuille Meeshy. Depuis #21306 (porteur 2026-12-02), « Partager » hors de
+/// Meeshy vit DANS la vue d'envoi, avec « Enregistrer » le média ; le ⋯ n'a
+/// plus de « Partager » de premier niveau : son entrée est « Envoyer » aussi.
 final class FeedPostSendWiringGuardTests: XCTestCase {
 
-    func test_thePostActionBar_sendsIntoMeeshy_andTheMenuStillSharesOut() throws {
+    func test_thePostActionBar_sendsIntoMeeshy_andTheMenuSendsToo() throws {
         let bar = try MyStoriesSourceCorpus.text(of: "Meeshy/Features/Main/Views/FeedPostActionsBar.swift")
         XCTAssertTrue(bar.contains("\"feed.post.send\""))
         XCTAssertTrue(bar.contains("sent = SharedContentWrapper(subject: sendSubject)"))
-        XCTAssertTrue(bar.contains(".modifier(MeeshySendSheet(sent: $sent))"))
+        XCTAssertTrue(bar.contains(".modifier(MeeshySendSheet(sent: $sent, onSave: onSaveMedia))"),
+                      "La vue d'envoi de la barre porte « Enregistrer » le média du post (#21306).")
         XCTAssertFalse(bar.contains("onShare"), "La barre n'ouvre plus la feuille système.")
 
         let card = try MyStoriesSourceCorpus.text(of: "Meeshy/Features/Main/Views/FeedPostCard.swift")
         XCTAssertTrue(card.contains("sendSubject: .publication(post)"))
         let header = try MyStoriesSourceCorpus.text(of: "Meeshy/Features/Main/Views/FeedPostCard+Header.swift")
-        XCTAssertTrue(header.contains("onShare?(post.id)"), "« Partager » (feuille système) reste dans ⋯.")
+        XCTAssertTrue(header.contains("onShare?(post.id)"), "L'entrée « Envoyer » du ⋯ délègue à son hôte.")
+        XCTAssertTrue(header.contains("\"feed.post.send\""), "Le ⋯ dit « Envoyer ».")
+        XCTAssertFalse(header.contains("\"feed.post.share\""), "Plus de « Partager » de premier niveau dans le ⋯ (#21306).")
+    }
+
+    /// L'entrée « Envoyer » du ⋯ ment si son hôte présente la feuille SYSTÈME :
+    /// le mot et l'avion en papier promettent la vue d'envoi Meeshy, et le
+    /// toucher sortait de Meeshy sans passer par elle (profil, communauté,
+    /// hashtag, favoris, après #21306). Chaque hôte ouvre la vue d'envoi, où
+    /// « Partager » mène hors de Meeshy.
+    func test_everyPostCardHost_sendsItsMenuEntryIntoMeeshy_neverToTheSystemSheet() throws {
+        let hosts = [
+            "Meeshy/Features/Main/Views/RootViewComponents.swift",
+            "Meeshy/Features/Profile/Views/ProfileUserPostsList.swift",
+            "Meeshy/Features/Community/CommunityPostsTab.swift",
+            "Meeshy/Features/Main/Views/HashtagResultsView.swift",
+            "Meeshy/Features/Main/Views/BookmarksView.swift",
+        ]
+        for host in hosts {
+            let source = try MyStoriesSourceCorpus.text(of: host)
+            XCTAssertTrue(source.contains("FeedPostCard("), "\(host) ne monte plus la carte du fil : liste à revoir.")
+            XCTAssertTrue(source.contains("MeeshySendSheet(sent:"), "\(host) : « Envoyer » du ⋯ doit ouvrir la vue d'envoi Meeshy.")
+            XCTAssertFalse(source.contains("ShareSheet(activityItems:"), "\(host) : « Envoyer » du ⋯ ouvre la feuille système.")
+        }
     }
 }
 

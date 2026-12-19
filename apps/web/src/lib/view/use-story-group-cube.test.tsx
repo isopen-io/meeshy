@@ -4,6 +4,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 
 import { useViewerSwipe } from '@/components/viewer-chrome-gestures';
 import { CUBE_EDGE_RESISTANCE_IN_WIDTHS, projectPoint } from '@/lib/stories/group-cube';
+import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { useStoryGroupCube, type StoryCubeNeighbours } from './use-story-group-cube';
@@ -68,6 +69,8 @@ function Stage({ setup, journal }: { readonly setup: Setup; readonly journal: Jo
   return (
     <div>
       <div data-face="" ref={measured} {...swipe.handlers} />
+      <button type="button" data-commit="next" onClick={() => journal.events.push(`commit:${String(cube.commit('next'))}`)} />
+      <button type="button" data-commit="previous" onClick={() => journal.events.push(`commit:${String(cube.commit('previous'))}`)} />
       {cube.sides.left === null ? null : <div data-side="left" ref={cube.sideRef('left')} style={{ visibility: 'hidden' }} />}
       {cube.sides.right === null ? null : <div data-side="right" ref={cube.sideRef('right')} style={{ visibility: 'hidden' }} />}
     </div>
@@ -188,5 +191,47 @@ describe('useStoryGroupCube — la scène tourne au doigt', () => {
     await release(face, 250);
     await frames(400);
     expect(journal.events).toEqual([]);
+  });
+});
+
+describe('useStoryGroupCube — le tap de bord qui change d’auteur tourne le cube, comme iOS', () => {
+  const tap = async (which: 'next' | 'previous') =>
+    act(async () => container?.querySelector<HTMLButtonElement>(`[data-commit="${which}"]`)?.click());
+
+  test('commit vers l’auteur suivant : la scène tourne, atterrit sur son entrée, avec un retour léger', async () => {
+    const cues: HapticCue[] = [];
+    installHapticsDriver({ cue: (name) => (cues.push(name), true), pattern: () => true });
+    try {
+      const { face, journal } = await mount({ neighbours: both });
+      await tap('next');
+      await frames(30);
+      expect(face.style.transform.startsWith('matrix3d(')).toBe(true);
+      await frames(450);
+      expect(journal.events).toEqual(['pause', 'commit:true', 'land:next-entry', 'resume']);
+      expect(face.style.transform).toBe('');
+      expect(cues).toEqual(['light']);
+    } finally {
+      installHapticsDriver(null);
+    }
+  });
+
+  test('sans voisin de ce côté, rien ne tourne : l’hôte garde son saut', async () => {
+    const { journal } = await mount({ neighbours: { next: null, previous: null } });
+    await tap('previous');
+    expect(journal.events).toEqual(['commit:false']);
+  });
+
+  test('le glissé qui change d’auteur joue aussi le retour léger', async () => {
+    const cues: HapticCue[] = [];
+    installHapticsDriver({ cue: (name) => (cues.push(name), true), pattern: () => true });
+    try {
+      const { face } = await mount({ neighbours: both });
+      await press(face, 350, [330, 250, 150, 100]);
+      await release(face, 100);
+      await frames(450);
+      expect(cues).toEqual(['light']);
+    } finally {
+      installHapticsDriver(null);
+    }
   });
 });

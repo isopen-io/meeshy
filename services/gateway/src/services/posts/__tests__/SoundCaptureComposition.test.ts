@@ -2,6 +2,14 @@ import { describe, it, expect, jest } from '@jest/globals';
 import { PostService } from '../../PostService';
 import type { SoundCaptureService, CaptureContext } from '../SoundCaptureService';
 
+// #13422 — ces bouchons ne modélisent pas l'existence des PostMedia : la garde
+// des médias disparus a ses propres témoins (unpublishableMedia.test.ts,
+// PostService.vanishedMedia.test.ts) et passe ici les ids tels quels.
+jest.mock('../unpublishableMedia', () => ({
+  ...(jest.requireActual('../unpublishableMedia') as object),
+  requirePublishableMedia: async (_prisma: unknown, ids: unknown) => ids,
+}));
+
 /**
  * La COMPOSITION `PostService` → `SoundCaptureService`, exécutée pour de vrai.
  *
@@ -35,6 +43,7 @@ function buildPrisma() {
       updateMany: jest.fn<() => Promise<unknown>>().mockResolvedValue({ count: 0 }),
       findFirst: jest.fn<() => Promise<unknown>>().mockResolvedValue(null),
     },
+    sound: { findMany: jest.fn<() => Promise<unknown[]>>().mockResolvedValue([]) },
   } as unknown as import('@meeshy/shared/prisma/client').PrismaClient;
 }
 

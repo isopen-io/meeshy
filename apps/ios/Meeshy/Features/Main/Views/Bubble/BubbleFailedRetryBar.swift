@@ -7,7 +7,7 @@ import MeeshyUI
 /// state stay visible and the bubble right-aligns like every other bubble.
 /// Tapping it re-triggers the send.
 ///
-/// Interaction (2026-06-11):
+/// Interaction:
 /// - **At rest** the band is steady (no animation): a calm orange strip with a
 ///   centred `arrow.clockwise` glyph. It does NOT blink while merely displayed.
 /// - **On tap** it commits to a resend: the glyph swaps to a spinner and the
@@ -24,7 +24,9 @@ import MeeshyUI
 struct BubbleFailedRetryBar: View {
     let onRetry: () -> Void
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
     @State private var isRetrying = false
     @State private var blink = false
 
@@ -34,6 +36,7 @@ struct BubbleFailedRetryBar: View {
                 .fill(MeeshyColors.stateFailed)
                 // Steady at rest; only the active-resend blink modulates it.
                 .opacity(isRetrying && blink ? 1.0 : 0.92)
+                .animation(MeeshyMotion.loopAnimation(.pulse, isRunning: isRetrying, reduce: reduceMotion), value: blink)
 
             if isRetrying {
                 // Resend in flight — the glyph becomes a spinner.
@@ -44,7 +47,7 @@ struct BubbleFailedRetryBar: View {
             } else {
                 Image(systemName: "arrow.clockwise")
                     .font(.system(size: MeeshyIconSize.sm, weight: .bold))
-                    .foregroundColor(.white)
+                    .foregroundStyle(Color.white)
             }
         }
         .frame(maxHeight: .infinity)
@@ -53,13 +56,8 @@ struct BubbleFailedRetryBar: View {
             TapGesture().onEnded {
                 guard !isRetrying else { return }
                 isRetrying = true
-                HapticFeedback.light()
                 // Blink ONLY once the user has committed to a resend.
-                if !reduceMotion {
-                    withAnimation(.easeInOut(duration: 0.6).repeatForever(autoreverses: true)) {
-                        blink = true
-                    }
-                }
+                blink = !reduceMotion
                 onRetry()
             }
         )

@@ -417,7 +417,11 @@ async def test_unified_tts_synthesize_pending_mode(reset_singleton, output_dir):
     # Mock backend that becomes ready after a delay
     mock_backend = MagicMock()
     mock_backend.is_initialized = True
-    mock_backend.synthesize = AsyncMock(return_value=str(output_dir / "test.wav"))
+    async def backend_writes_its_output(text, language, output_path, **kwargs):
+        Path(output_path).write_bytes(b"RIFF----WAVEfmt ")
+        return output_path
+
+    mock_backend.synthesize = AsyncMock(side_effect=backend_writes_its_output)
 
     async def make_ready():
         await asyncio.sleep(0.5)
@@ -429,8 +433,13 @@ async def test_unified_tts_synthesize_pending_mode(reset_singleton, output_dir):
     ready_task = asyncio.create_task(make_ready())
 
     # Mock additional methods
+    async def convert_writes_its_output(input_path, target_format):
+        converted = input_path.rsplit(".", 1)[0] + f".{target_format}"
+        os.replace(input_path, converted)
+        return converted
+
     with patch.object(service.synthesizer, '_convert_format', new_callable=AsyncMock) as mock_convert:
-        mock_convert.return_value = str(output_dir / "test.mp3")
+        mock_convert.side_effect = convert_writes_its_output
         with patch.object(service.synthesizer, '_get_duration_ms', new_callable=AsyncMock) as mock_duration:
             mock_duration.return_value = 2000
 

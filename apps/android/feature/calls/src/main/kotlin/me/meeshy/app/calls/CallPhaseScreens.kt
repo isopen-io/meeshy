@@ -205,7 +205,7 @@ internal fun CallConnectingScreen(
 /**
  * Le panneau de fin : avatar à 60 %, nom, motif parmi les six, durée finale PARLÉE par TalkBack,
  * et « Réessayer » en capsule verte libellée — seulement pour un échec transitoire ([CallUiState.canRetry]).
- * Sans réessai, l'hôte ferme le panneau de lui-même après 1,5 s.
+ * Sans réessai, l'hôte ferme le panneau de lui-même après 1,5 s ; avec l'offre « Laisser un message » (#21180), après 10 s.
  */
 @Composable
 internal fun CallEndedPanel(
@@ -214,6 +214,8 @@ internal fun CallEndedPanel(
     onRetry: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    voicemailOffer: me.meeshy.sdk.model.call.CallVoicemailOffer? = null,
+    onLeaveVoicemail: () -> Unit = {},
 ) {
     val resources = LocalContext.current.resources
     Column(
@@ -258,7 +260,15 @@ internal fun CallEndedPanel(
             )
         }
         if (state.canRetry) {
-            CallRetryCapsule(onClick = onRetry)
+            CallEndedGlassCapsule(
+                label = stringResource(R.string.call_action_retry),
+                icon = Icons.Filled.Refresh,
+                tint = CallPalette.Accept,
+                onClick = onRetry,
+            )
+        }
+        if (voicemailOffer != null) CallVoicemailOfferRow(onLeave = onLeaveVoicemail, onHangUp = onClose)
+        if (state.canRetry && voicemailOffer == null) {
             Text(
                 text = stringResource(R.string.call_action_close),
                 style = MaterialTheme.typography.bodyMedium,
@@ -269,29 +279,5 @@ internal fun CallEndedPanel(
                     .padding(horizontal = MeeshySpacing.lg, vertical = MeeshySpacing.md),
             )
         }
-    }
-}
-
-@Composable
-private fun CallRetryCapsule(onClick: () -> Unit) {
-    val label = stringResource(R.string.call_action_retry)
-    Row(
-        modifier = Modifier
-            .defaultMinSize(minHeight = 48.dp)
-            .clip(CircleShape)
-            .background(CallPalette.Accept)
-            .clickable(onClickLabel = label, role = Role.Button, onClick = onClick)
-            .padding(horizontal = MeeshySpacing.xxl, vertical = MeeshySpacing.md)
-            .semantics { role = Role.Button },
-        horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.sm),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(Icons.Filled.Refresh, contentDescription = null, tint = CallPalette.Ink)
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyLarge,
-            fontWeight = FontWeight.SemiBold,
-            color = CallPalette.Ink,
-        )
     }
 }

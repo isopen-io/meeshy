@@ -1,4 +1,4 @@
-import { lazy, useEffect, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
+import { lazy, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
 import { useStore } from 'zustand/react';
 
 import { useEmailGatePresenter } from '@/lib/activation/email-gate-presenter';
@@ -13,6 +13,7 @@ import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { conversationPreviewStore } from '@/lib/notifications/conversation-preview';
 import { inAppBannerStore } from '@/lib/notifications/in-app-banner';
 import { skipLinkLabel } from '@/lib/skip-link';
+import { contentFlowReturnArmed } from '@/lib/view/content-flow-armed';
 import { floatingMenusHost, floatingMenusRouteKey } from '@/lib/view/floating-gate';
 import { isWide, subscribeWide } from '@/lib/view/split-query';
 import { useSyncPillArmed } from '@/lib/view/sync-pill-gate';
@@ -197,6 +198,13 @@ const ConversationDepartureHost = lazy(() =>
   })),
 );
 
+/**
+ * ...ET LE GLISSÉ DU BORD QUI RAMÈNE À LA CONVERSATION (#21339) : un flux ouvert
+ * depuis la carte d'une conversation s'y referme sur téléphone par un glissé du
+ * bord de début. Seule la question « est-il armé ? » reste en statique.
+ */
+const ContentFlowEdgeReturn = lazy(() => import('./content-flow-edge-return').then((m) => ({ default: m.ContentFlowEdgeReturn })));
+
 export default function Shell({ children }: { children: ReactNode }) {
   const connecte = useStore(sessionStore, (state) => state.session.status === 'authenticated') || apiDeps.source === 'fixtures';
   const [bandeau, setBandeau] = useState(0);
@@ -215,6 +223,9 @@ export default function Shell({ children }: { children: ReactNode }) {
   const large = useSyncExternalStore(subscribeWide, isWide, () => false);
   const invite = useStore(sessionStore, (state) => state.session.status === 'guest');
   const menusArmes = floatingMenusHost({ routeKey: floatingMenusRouteKey(route), wide: large, guest: invite }) === 'screen';
+  const racine = useRef<HTMLDivElement | null>(null);
+  const [retourParLeBord, setRetourParLeBord] = useState(false);
+  useEffect(() => setRetourParLeBord(contentFlowReturnArmed(routeKey)), [routeKey]);
 
   /* APRÈS le premier pixel, pendant qu'on est encore en ligne. L'effet ne
      s'exécute pas au rendu serveur, donc le préchauffage institutionnel n'en
@@ -226,7 +237,7 @@ export default function Shell({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <div className="min-h-dvh" {...(bandeau > 0 ? { 'data-top-band-host': '', style: { '--top-band': `${bandeau}px` } as CSSProperties } : {})}>
+    <div ref={racine} className="min-h-dvh" {...(bandeau > 0 ? { 'data-top-band-host': '', style: { '--top-band': `${bandeau}px` } as CSSProperties } : {})}>
       <a
         href="#contenu"
         className="skip-link"
@@ -308,6 +319,11 @@ export default function Shell({ children }: { children: ReactNode }) {
           entrée l'ouvre par `openSendSheet`. L'hôte ne porte que l'abonnement ;
           la feuille est chargée au premier appel. */}
       <SendSheetHost />
+      {retourParLeBord && !large ? (
+        <OptionalChunk>
+          <ContentFlowEdgeReturn target={racine} />
+        </OptionalChunk>
+      ) : null}
     </div>
   );
 }

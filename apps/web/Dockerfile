@@ -122,6 +122,12 @@ ENV VITE_READING_MODES=${VITE_READING_MODES}
 ARG VITE_DEVICE_TRANSLATION_RUNTIME=""
 ENV VITE_DEVICE_TRANSLATION_RUNTIME=${VITE_DEVICE_TRANSLATION_RUNTIME}
 
+# **LA CAPACITÉ `identity-ref` (#23274)** : absente ou `on`, le web reçoit les
+# personnes de `GET /conversations` réduites à leur identifiant et à leur version
+# et les résout dans son cache ; `off` la coupe sans nouvelle version du code.
+ARG VITE_IDENTITY_REF=""
+ENV VITE_IDENTITY_REF=${VITE_IDENTITY_REF}
+
 # **LA RÉVISION SERVIE DOIT ÊTRE LISIBLE DE L'EXTÉRIEUR, comme pour le gateway
 # (#6551).** `VCS_REF`/`BUILD_DATE` sont déjà poussés à CHAQUE image du
 # workflow (`docker.yml`, § build-args de `Build and push` — le bloc n'est
@@ -156,12 +162,12 @@ RUN bun -e "\
   fs.writeFileSync('dist/build-info.json', JSON.stringify(info)); \
 "
 
-# La preuve que les huit documents ET la révision sont là — ici, pas en
+# La preuve que les neuf documents ET la révision sont là — ici, pas en
 # production. Sans elle, une régression du greffon donnerait une image qui
 # démarre, sert l'application, et rend une page blanche sur /about au
 # deuxième passage ; sans la seconde, le gate de dérive rougirait sur CHAQUE
 # image plutôt que sur une seule périmée.
-RUN set -eu; for p in about child-safety contact faq help partners privacy terms; do \
+RUN set -eu; for p in about child-safety contact faq help minors partners privacy terms; do \
       test -s "/app/dist/$p.html" || { echo "MANQUE dist/$p.html"; exit 1; }; \
       test -s "/app/dist/$p/index.html" || { echo "MANQUE dist/$p/index.html"; exit 1; }; \
     done; \
@@ -169,8 +175,17 @@ RUN set -eu; for p in about child-safety contact faq help partners privacy terms
     test -s /app/dist/build-info.json \
       || { echo "MANQUE dist/build-info.json"; exit 1; }; \
     test -s /app/dist/config.js || { echo "MANQUE dist/config.js"; exit 1; }; \
-    if grep -q '"url":"config.js"\|url:"config.js"' /app/dist/sw.js; then echo "sw.js precache config.js"; exit 1; fi; \
+    test -s /app/dist/config.json || { echo "MANQUE dist/config.json"; exit 1; }; \
+    if grep -q '"url":"config.js\(on\)\{0,1\}"\|url:"config.js\(on\)\{0,1\}"' /app/dist/sw.js; then echo "sw.js precache la configuration"; exit 1; fi; \
+    if grep -q 'src="/config.js"' /app/dist/index.html; then echo "index.html charge encore config.js"; exit 1; fi; \
     echo "les huit pages sont presentes et precachees, build-info.json ecrit"
+
+# LES CONDENSATS DE LA CSP SONT CEUX DE CE `dist/` (#18986). `nginx.conf`
+# n'autorise que les scripts en ligne dont il porte le condensat, calculé sur
+# le `dist/` de la CI. Celui-ci est construit ICI, par la bun de l'image : un
+# écart bloquerait les amorces en silence sur staging. Il fait échouer la
+# construction (`scripts/check-csp-hashes.mjs`, `scripts/lib/csp.test.ts`).
+RUN bun scripts/check-csp-hashes.mjs
 
 # ===== SERVICE =====
 FROM docker.io/nginx:1.31-alpine AS runner
@@ -180,6 +195,17 @@ RUN apk add --no-cache tini curl
 COPY apps/web/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=builder /app/dist/ /usr/share/nginx/html/
 
+# LE RELAIS DES APERÇUS (`nginx.conf` § `$meeshy_unfurl_path`) lit
+# `/etc/nginx/meeshy-unfurl.conf`, que le script de démarrage réécrit à chaque
+# lancement ; écrit ICI une première fois pour que nginx démarre dans les
+# vérifications qui suivent (sans passerelle, le robot y reçoit la copie
+# préconstruite de la famille).
+COPY apps/web/docker/runtime-config.sh /usr/local/bin/meeshy-runtime-config
+RUN chmod 0755 /usr/local/bin/meeshy-runtime-config \
+ && MEESHY_CONFIG_FILE=/tmp/c.js MEESHY_CONFIG_JSON_FILE=/tmp/c.json meeshy-runtime-config true \
+ && rm -f /tmp/c.js /tmp/c.json \
+ && nginx -t
+
 # LES ADRESSES PUBLIQUES DU DOMAINE (#6713) — le legacy est décommissionné
 # (#6702) : liens universels, robots, logo des e-mails, anciens formats de lien
 # et redirections relatives. Prouvées ICI, sur le serveur construit : une image
@@ -188,16 +214,19 @@ COPY apps/web/scripts/check-nginx-public.sh /tmp/check-nginx-public.sh
 RUN sh /tmp/check-nginx-public.sh && rm /tmp/check-nginx-public.sh
 
 # LA CONFIGURATION DE DÉMARRAGE (#10208), prouvée ICI : une origine déclarée
-# s'écrit dans `config.js`, une origine invalide refuse de démarrer.
-COPY apps/web/docker/runtime-config.sh /usr/local/bin/meeshy-runtime-config
-RUN set -eu; chmod 0755 /usr/local/bin/meeshy-runtime-config; \
-    MEESHY_CONFIG_FILE=/tmp/c.js MEESHY_API_URL=http://10.0.0.5:3000 MEESHY_WEB_URL=https://chat.acme.fr \
+# s'écrit dans `config.json` (la donnée que lit l'application, #18988) et dans
+# `config.js` (les bundles d'avant, #9223), une origine invalide refuse de
+# démarrer.
+RUN set -eu; \
+    MEESHY_CONFIG_FILE=/tmp/c.js MEESHY_CONFIG_JSON_FILE=/tmp/c.json MEESHY_API_URL=http://10.0.0.5:3000 MEESHY_WEB_URL=https://chat.acme.fr \
       meeshy-runtime-config true; \
     grep -q '"apiUrl": "http://10.0.0.5:3000"' /tmp/c.js && grep -q '"webUrl": "https://chat.acme.fr"' /tmp/c.js \
       || { echo "config.js ne porte pas les origines declarees"; exit 1; }; \
-    if MEESHY_CONFIG_FILE=/tmp/c.js MEESHY_API_URL='https://x";alert(1)//' meeshy-runtime-config true 2>/dev/null; then \
+    grep -q '^{"apiUrl": "http://10.0.0.5:3000", "webUrl": "https://chat.acme.fr"}$' /tmp/c.json \
+      || { echo "config.json ne porte pas les origines declarees"; exit 1; }; \
+    if MEESHY_CONFIG_FILE=/tmp/c.js MEESHY_CONFIG_JSON_FILE=/tmp/c.json MEESHY_API_URL='https://x";alert(1)//' meeshy-runtime-config true 2>/dev/null; then \
       echo "une origine invalide a ete acceptee"; exit 1; fi; \
-    rm -f /tmp/c.js
+    rm -f /tmp/c.js /tmp/c.json
 
 # 3400 : 3100 est au legacy, 3300 à l'ancienne refonte. Les trois peuvent
 # tourner côte à côte pendant la bascule.

@@ -91,7 +91,7 @@ private fun StoryOptionsMenuItem(
     val handler = actions.entryHandlers[entry]
     when (entry) {
         StoryOptionsMenuEntry.Share -> {
-            StoryMenuRow(R.string.stories_action_share, MeeshyIcons.Share) { act(actions.share) }
+            StoryMenuRow(R.string.stories_action_send, MeeshyIcons.Send) { act(actions.openSendTo) }
             actions.repostTo?.let { repostTo ->
                 StoryMenuRow(R.string.story_repost_menu_feed, MeeshyIcons.Repeat) { act { repostTo(StoryRepostDestination.POST) } }
                 StoryMenuRow(R.string.story_repost_menu_reel, MeeshyIcons.Repeat) { act { repostTo(StoryRepostDestination.REEL) } }

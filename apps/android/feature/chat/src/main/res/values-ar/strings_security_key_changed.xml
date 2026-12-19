@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- La clé de sécurité d'un contact a changé (#18982). -->
+    <string name="chat_security_key_changed">تغيّر مفتاح أمان %1$s</string>
+    <string name="chat_security_key_changed_anonymous">تغيّر مفتاح أمان جهة اتصالك</string>
+    <string name="chat_security_key_changed_detail">هاتف جديد أو تطبيق أُعيد تثبيته. عند الشك، اسأله بوسيلة أخرى.</string>
+    <string name="chat_security_key_changed_read">فهمت</string>
+    <!-- Un appareil s'est ajouté au compte d'un contact (#24342). -->
+    <string name="chat_security_device_added">أضاف %1$s جهازًا جديدًا</string>
+    <string name="chat_security_device_added_anonymous">أضافت جهة اتصالك جهازًا جديدًا</string>
+</resources>

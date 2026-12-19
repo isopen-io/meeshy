@@ -83,12 +83,11 @@ struct ParticipantsView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button {
-                        HapticFeedback.light()
                         dismiss()
                     } label: {
                         Image(systemName: "chevron.backward")
                             .font(MeeshyFont.relative(MeeshyIconSize.sm, weight: .semibold))
-                            .foregroundColor(theme.textPrimary)
+                            .foregroundStyle(theme.textPrimary)
                     }
                     .accessibilityLabel(String(localized: "common.back", defaultValue: "Retour", bundle: .main))
                 }
@@ -96,7 +95,6 @@ struct ParticipantsView: View {
                 if canManageMembers {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button {
-                            HapticFeedback.light()
                             showAddSheet = true
                         } label: {
                             HStack(spacing: MeeshySpacing.xs) {
@@ -135,14 +133,11 @@ struct ParticipantsView: View {
                 }
             }
             .onReceive(
-                MessageSocketManager.shared.conversationJoined
+                MessageSocketManager.shared.participantJoined
                     .filter { $0.conversationId == conversationId }
                     .receive(on: DispatchQueue.main)
             ) { _ in
-                Task {
-                    await ParticipantService.shared.invalidate(conversationId: conversationId)
-                    await loadParticipants()
-                }
+                Task { await refreshParticipantsFromAPI(forceRefresh: true) }
             }
             .onReceive(
                 MessageSocketManager.shared.conversationLeft
@@ -150,11 +145,8 @@ struct ParticipantsView: View {
                     .receive(on: DispatchQueue.main)
             ) { event in
                 participants.removeAll { $0.userId == event.userId }
-                Task {
-                    await ParticipantService.shared.invalidate(conversationId: conversationId)
-                }
             }
-            .sheet(item: Binding(
+            .profileCover(item: Binding(
                 get: { profileParticipantId.map(IdentifiedString.init) },
                 set: { profileParticipantId = $0?.value }
             )) { target in
@@ -234,7 +226,7 @@ struct ParticipantsView: View {
 
             Text("\(participants.count) \(participants.count > 1 ? String(localized: "participants.members_plural", defaultValue: "membres", bundle: .main) : String(localized: "participants.members_singular", defaultValue: "membre", bundle: .main))")
                 .font(MeeshyFont.relative(MeeshyFont.labelSize, weight: .semibold))
-                .foregroundColor(theme.textPrimary)
+                .foregroundStyle(theme.textPrimary)
 
             Spacer()
         }
@@ -326,7 +318,7 @@ struct ParticipantsView: View {
                     if participant.isAnonymous {
                         Image(systemName: "theatermasks.fill")
                             .font(MeeshyFont.relative(MeeshyIconSize.xs, weight: .semibold))
-                            .foregroundColor(.purple)
+                            .foregroundStyle(Color.purple)
                             .accessibilityLabel(String(
                                 localized: "participants.anonymous",
                                 defaultValue: "Sans compte",
@@ -337,7 +329,7 @@ struct ParticipantsView: View {
 
                     Text(isCurrentUser ? "\(participant.name) (\(String(localized: "participants.you", defaultValue: "vous", bundle: .main)))" : participant.name)
                         .font(MeeshyFont.relative(MeeshyFont.labelSize, weight: .semibold))
-                        .foregroundColor(theme.textPrimary)
+                        .foregroundStyle(theme.textPrimary)
                         .lineLimit(1)
 
                     if let role = participant.conversationRole,
@@ -350,7 +342,7 @@ struct ParticipantsView: View {
                 if let username = participant.username {
                     Text("@\(username)")
                         .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .medium))
-                        .foregroundColor(theme.textMuted)
+                        .foregroundStyle(theme.textMuted)
                         .lineLimit(1)
                 }
             }
@@ -361,10 +353,10 @@ struct ParticipantsView: View {
                 VStack(alignment: .trailing, spacing: 1) {
                     Text(String(localized: "participants.since", defaultValue: "Depuis", bundle: .main))
                         .font(MeeshyFont.relative(MeeshyFont.microSize, weight: .medium))
-                        .foregroundColor(theme.textMuted)
+                        .foregroundStyle(theme.textMuted)
                     Text(shortDate(joinedAt))
                         .font(MeeshyFont.relative(MeeshyFont.captionSize, weight: .semibold))
-                        .foregroundColor(theme.textMuted)
+                        .foregroundStyle(theme.textMuted)
                 }
             }
         }
@@ -391,7 +383,7 @@ struct ParticipantsView: View {
     private func roleBadge(_ role: String) -> some View {
         Text(roleDisplayLabel(role))
             .font(MeeshyFont.relative(MeeshyFont.microSize, weight: .bold))
-            .foregroundColor(.white)
+            .foregroundStyle(Color.white)
             .padding(.horizontal, MeeshySpacing.xsPlus)
             .padding(.vertical, MeeshySpacing.xxs)
             .background(Capsule().fill(roleBadgeColor(role)))
@@ -418,7 +410,7 @@ struct ParticipantsView: View {
                     Button {
                         roleChangeTarget = (userId: participant.userId ?? participant.id, newRole: "ADMIN")
                     } label: {
-                        Label(String(localized: "participants.promote.admin", defaultValue: "Promouvoir administrateur", bundle: .main), systemImage: "crown.fill")
+                        Label(String(localized: "participants.promote.admin", defaultValue: "Promouvoir admin", bundle: .main), systemImage: "crown.fill")
                     }
                 }
                 if targetRole == .admin {
@@ -448,7 +440,7 @@ struct ParticipantsView: View {
                 Button {
                     roleChangeTarget = (userId: participant.userId ?? participant.id, newRole: "ADMIN")
                 } label: {
-                    Label(String(localized: "participants.promote.admin", defaultValue: "Promouvoir administrateur", bundle: .main), systemImage: "crown.fill")
+                    Label(String(localized: "participants.promote.admin", defaultValue: "Promouvoir admin", bundle: .main), systemImage: "crown.fill")
                 }
                 if targetRole == .moderator {
                     Button {
@@ -474,7 +466,6 @@ struct ParticipantsView: View {
 
     private var leaveGroupButton: some View {
         Button {
-            HapticFeedback.medium()
             confirmLeave = true
         } label: {
             HStack(spacing: MeeshySpacing.sm) {
@@ -617,12 +608,17 @@ struct ParticipantsView: View {
         }
     }
 
-    private func refreshParticipantsFromAPI() async {
+    /// Une page `.stale` est déjà peinte : le service la revalide en arrière-plan,
+    /// et la page relue la remplace sans indicateur (#18916).
+    private func refreshParticipantsFromAPI(forceRefresh: Bool = false) async {
         defer { isLoading = false }
         do {
-            let fetched = try await ParticipantService.shared.loadFirstPage(
-                for: conversationId
+            let served = try await ParticipantService.shared.loadFirstPage(
+                for: conversationId,
+                forceRefresh: forceRefresh
             )
+            let fetched = await ParticipantService.shared.pageToPaint(
+                afterLoading: served, for: conversationId, forceRefresh: forceRefresh)
             participants = fetched
             hasMore = await ParticipantService.shared.hasMore(for: conversationId)
             // Pas de `save()` ici : `ParticipantService.fetchNextPage` vient de

@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 
 import type { PublishFormat } from '@/lib/send/send-sheet-plan';
+import { layerMotion, LAYER_MOTION_MS } from '@/lib/view/dialog-exit';
 
 import { Glyph, GlyphSvg } from './glyph';
 import { SEND_SHEET_GLYPHS } from './glyphs-send-sheet';
@@ -140,12 +141,20 @@ export function OverLimitBanner({ text, trimLabel, onTrim }: { readonly text: st
 
 /* ─── 2. CE QU'ON PEUT EN FAIRE ──────────────────────────────────────────── */
 
-export type ActionButton = { readonly id: string; readonly label: string; readonly glyph: 'copy' | 'share' | 'studio'; readonly onPress: () => void };
+export type ActionButton = {
+  readonly id: string;
+  readonly label: string;
+  readonly glyph: 'copy' | 'share' | 'studio' | 'save';
+  readonly onPress: () => void;
+  /** « Partager » hors Meeshy (#21307) : un bouton PLEIN, bien visible, en tête. */
+  readonly prominent?: boolean;
+};
 
 const ACTION_GLYPH = {
   copy: SEND_SHEET_GLYPHS.copy,
   share: SEND_SHEET_GLYPHS.shareNetwork,
   studio: SEND_SHEET_GLYPHS.article,
+  save: SEND_SHEET_GLYPHS.downloadSimple,
 } as const;
 
 /**
@@ -199,7 +208,7 @@ export function ActionsZone({
             );
           })}
           {actions.map((action) => (
-            <button key={action.id} type="button" disabled={disabled} data-send-action={action.id} onClick={action.onPress} className={BUTTON.secondary}>
+            <button key={action.id} type="button" disabled={disabled} data-send-action={action.id} onClick={action.onPress} className={action.prominent === true ? BUTTON.primary : BUTTON.secondary}>
               <GlyphSvg glyph={ACTION_GLYPH[action.glyph]} size={GLYPH_SIZE.md} />
               {action.label}
             </button>
@@ -270,10 +279,14 @@ function CommunityGroup({
             {labels.channels(community.channels.length)}
           </span>
         </span>
-        <Glyph name="caretDown" size={GLYPH_SIZE.sm} style={{ transform: open ? 'rotate(180deg)' : undefined, color: 'var(--color-ios-ink-3)' }} />
+        <Glyph
+          name="caretDown"
+          size={GLYPH_SIZE.sm}
+          style={{ transform: open ? 'rotate(180deg)' : undefined, transition: `transform ${LAYER_MOTION_MS}ms ease`, color: 'var(--color-ios-ink-3)' }}
+        />
       </button>
       {open ? (
-        <ul id={listId} className="ps-6">
+        <ul id={listId} className="ps-6" {...layerMotion(false)}>
           {community.channels.map((row) => {
             const detail = labels.detail(row);
             return <RecipientLine key={row.key} row={row} on={selectedKeys.has(row.key)} inert={inert(row)} {...(detail === undefined ? {} : { detail })} onToggle={() => onToggle(row)} />;

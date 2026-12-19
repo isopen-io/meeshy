@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="media_summary_talkie">📻 Walkie-talkie</string>
+    <string name="media_summary_voicemail">☎ Mensagem após uma chamada perdida</string>
+    <string name="media_summary_audio_file">♫ %1$s</string>
+    <string name="media_summary_audio_file_unnamed">♫ Arquivo de áudio</string>
+    <string name="audio_player_kind_file">Arquivo de áudio</string>
+    <string name="audio_player_kind_talkie">Walkie-talkie · não ouvido ao vivo</string>
+    <string name="audio_player_kind_voicemail">Mensagem após uma chamada perdida</string>
+</resources>

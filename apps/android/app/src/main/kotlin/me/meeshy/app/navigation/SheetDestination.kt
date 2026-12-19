@@ -13,15 +13,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.SheetState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.snapshotFlow
@@ -35,6 +33,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.SecureFlagPolicy
 import androidx.navigation.NamedNavArgument
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavDeepLink
@@ -42,7 +41,10 @@ import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.dialog
 import kotlinx.coroutines.launch
+import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.component.chrome.LocalPresentedAsSheet
+import me.meeshy.ui.component.presentation.meeshyCoverEnter
+import me.meeshy.ui.component.presentation.meeshyCoverExit
 import me.meeshy.ui.theme.MeeshyTheme
 
 /**
@@ -67,11 +69,16 @@ private const val PAGE_CORNER_DP = 20
  * [content] reçoit `dismiss`, à brancher sur la croix / le bouton de fin : il redescend la feuille avec son
  * animation PUIS dépile la destination. Un écran qui part ailleurs (`navigate { popUpTo }`) retire la feuille
  * sans animation de sortie, la navigation qui suit étant la transition.
+ *
+ * [secure] exclut la feuille des captures, de l'enregistrement et de l'aperçu multitâche (`FLAG_SECURE`). Une
+ * destination `dialog` est une fenêtre à part, et la feuille de Material une autre encore : chacune doit DEMANDER la
+ * protection, qu'elle n'hérite pas de l'activité, et qu'une recomposition de la feuille réécrit sinon (#23850).
  */
 internal fun NavGraphBuilder.sheetComposable(
     route: String,
     navController: NavHostController,
     style: SheetStyle = SheetStyle.PAGE,
+    secure: Boolean = false,
     arguments: List<NamedNavArgument> = emptyList(),
     deepLinks: List<NavDeepLink> = emptyList(),
     content: @Composable (entry: NavBackStackEntry, dismiss: () -> Unit) -> Unit,
@@ -79,15 +86,26 @@ internal fun NavGraphBuilder.sheetComposable(
     route = route,
     arguments = arguments,
     deepLinks = deepLinks,
-    dialogProperties = DialogProperties(
-        dismissOnBackPress = false,
-        dismissOnClickOutside = false,
-        usePlatformDefaultWidth = false,
-        decorFitsSystemWindows = false,
-    ),
+    dialogProperties = sheetDialogProperties(secure),
 ) { entry ->
-    PresentedSheet(style = style, onClosed = { navController.closeSheet(entry) }) { dismiss -> content(entry, dismiss) }
+    PresentedSheet(style = style, secure = secure, onClosed = { navController.closeSheet(entry) }) { dismiss -> content(entry, dismiss) }
 }
+
+/** La fenêtre de la destination : la feuille gère seule le retour et le toucher dehors. */
+internal fun sheetDialogProperties(secure: Boolean): DialogProperties = DialogProperties(
+    dismissOnBackPress = false,
+    dismissOnClickOutside = false,
+    securePolicy = securePolicy(secure),
+    usePlatformDefaultWidth = false,
+    decorFitsSystemWindows = false,
+)
+
+/** La fenêtre de la feuille de Material, qui applique sa politique à chaque recomposition. */
+@OptIn(ExperimentalMaterial3Api::class)
+internal fun sheetWindowProperties(secure: Boolean): ModalBottomSheetProperties =
+    ModalBottomSheetProperties(securePolicy = securePolicy(secure), shouldDismissOnBackPress = true)
+
+private fun securePolicy(secure: Boolean): SecureFlagPolicy = if (secure) SecureFlagPolicy.SecureOn else SecureFlagPolicy.Inherit
 
 /**
  * Retire la feuille [entry] — elle seule. Une croix touchée deux fois, ou une croix touchée pendant que le glissé
@@ -102,11 +120,12 @@ internal fun NavHostController.closeSheet(entry: NavBackStackEntry) {
 internal fun PresentedSheet(
     style: SheetStyle,
     onClosed: () -> Unit,
+    secure: Boolean = false,
     content: @Composable (dismiss: () -> Unit) -> Unit,
 ) {
     val surface = MeeshyTheme.tokens.backgroundPrimary
     when (style) {
-        SheetStyle.PAGE -> PageSheet(surface, onClosed, content)
+        SheetStyle.PAGE -> PageSheet(surface, secure, onClosed, content)
         SheetStyle.COVER -> CoverSheet(surface, onClosed, content)
     }
 }
@@ -118,7 +137,7 @@ internal fun PresentedSheet(
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PageSheet(surface: Color, onClosed: () -> Unit, content: @Composable (dismiss: () -> Unit) -> Unit) {
+private fun PageSheet(surface: Color, secure: Boolean, onClosed: () -> Unit, content: @Composable (dismiss: () -> Unit) -> Unit) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     val dismiss = remember(sheetState, onClosed) { { scope.launchHide(sheetState, onClosed) } }
@@ -129,6 +148,7 @@ private fun PageSheet(surface: Color, onClosed: () -> Unit, content: @Composable
         containerColor = Color.Transparent,
         dragHandle = null,
         contentWindowInsets = { WindowInsets(0, 0, 0, 0) },
+        properties = sheetWindowProperties(secure),
     ) {
         CompositionLocalProvider(LocalPresentedAsSheet provides true) {
             Column(Modifier.fillMaxSize()) {
@@ -148,7 +168,8 @@ private fun PageSheet(surface: Color, onClosed: () -> Unit, content: @Composable
 
 /**
  * `.fullScreenCover` : plein écran qui monte du bas et redescend, sans glissé (iOS n'en offre pas), fermé par la
- * croix ou le retour système. La destination est déjà une fenêtre plein écran : aucune feuille Material dessus.
+ * croix ou le retour système ; fondu court sous « Réduire les animations ». La destination est déjà une fenêtre plein
+ * écran : aucune feuille Material dessus.
  */
 @Composable
 private fun CoverSheet(surface: Color, onClosed: () -> Unit, content: @Composable (dismiss: () -> Unit) -> Unit) {
@@ -159,18 +180,17 @@ private fun CoverSheet(surface: Color, onClosed: () -> Unit, content: @Composabl
         onClosed()
     }
     BackHandler(onBack = dismiss)
+    val reduce = LocalReduceMotion.current
     AnimatedVisibility(
         visibleState = visibility,
-        enter = slideInVertically(tween(COVER_MILLIS)) { it },
-        exit = slideOutVertically(tween(COVER_MILLIS)) { it },
+        enter = meeshyCoverEnter(reduce),
+        exit = meeshyCoverExit(reduce),
     ) {
         CompositionLocalProvider(LocalPresentedAsSheet provides true) {
             Box(Modifier.fillMaxSize().background(surface)) { content(dismiss) }
         }
     }
 }
-
-private const val COVER_MILLIS = 300
 
 @OptIn(ExperimentalMaterial3Api::class)
 private fun CoroutineScope.launchHide(state: SheetState, onClosed: () -> Unit) {

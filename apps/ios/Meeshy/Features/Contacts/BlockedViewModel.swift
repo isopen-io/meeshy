@@ -48,13 +48,13 @@ final class BlockedViewModel: ObservableObject {
     /// l'appel REST direct online-only. Retrait optimiste de la liste + flip de
     /// la blocklist canonique (`setBlockedOptimistic`, lue par les swipe labels
     /// ailleurs) ; le dispatcher outbox possède le DELETE réseau. Rollback des
-    /// deux sur enqueue-fail ET sur `.exhausted` (miroir UserProfileViewModel).
+    /// deux sur enqueue-fail ET sur `.exhausted` (même patron que
+    /// `BlockActionCoordinator`).
     func unblock(userId: String) async {
         let snapshot = blockedUsers
         let cmid = ClientMutationId.generate()
         blockedUsers.removeAll { $0.id == userId }
         blockService.setBlockedOptimistic(userId: userId, blocked: false)
-        HapticFeedback.medium()
         observeUnblockOutcome(cmid: cmid, userId: userId, snapshot: snapshot)
         let payload = UnblockUserPayload(clientMutationId: cmid, targetUserId: userId)
         do {
@@ -63,7 +63,6 @@ final class BlockedViewModel: ObservableObject {
         } catch {
             blockedUsers = snapshot
             blockService.setBlockedOptimistic(userId: userId, blocked: true)
-            HapticFeedback.error()
             FeedbackToastManager.shared.showError(String(localized: "contacts.blocked.unblock.error", defaultValue: "Impossible de débloquer", bundle: .main))
         }
     }
@@ -77,7 +76,6 @@ final class BlockedViewModel: ObservableObject {
                     self.blockedUsers = snapshot
                     self.blockService.setBlockedOptimistic(userId: userId, blocked: true)
                     FeedbackToastManager.shared.showError(String(localized: "contacts.blocked.unblock.error", defaultValue: "Impossible de débloquer", bundle: .main))
-                    HapticFeedback.error()
                 }
             }
         }

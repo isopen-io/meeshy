@@ -12,13 +12,14 @@ const arCallsErase = {
   'calls.clearAll.cancel': 'إلغاء',
   'calls.erase.failed': 'تعذّر المسح. حاول مرة أخرى.',
   'calls.search': 'ابحث عن اسم',
+  'calls.search.placeholder': 'بحث',
   'calls.search.clear': 'مسح البحث',
   'calls.search.empty': 'لا توجد مكالمة تطابق «{query}»',
   'calls.participants.more': '{names} +{count}',
   'calls.participants.a11y': 'مع {names}',
   'callJoin.detail.participants': 'المشاركون',
   'callJoin.detail.reactions': 'التفاعلات',
-  'calls.filter.videoOnly': 'مكالمات الفيديو فقط',
+  'calls.filter.video': 'فيديو',
 } as const;
 
 export default arCallsErase;

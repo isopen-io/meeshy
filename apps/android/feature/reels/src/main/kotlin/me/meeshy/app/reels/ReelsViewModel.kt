@@ -197,9 +197,28 @@ class ReelsViewModel @Inject constructor(
 
         viewModelScope.launch {
             val firstPage = async { postRepository.getReelsPage(seed = seed) }
+            seed?.takeIf { seedInCache }?.let { launch { revalidateCachedSeed(it) } }
             heldSeed?.let { resolveSeed(it, held = cached) }
             applyFirstPage(firstPage.await(), seed)
         }
+    }
+
+    /**
+     * Le réel touché était dans le cache du fil : il s'est ouvert tout de suite, et sa relecture par id lui rend en
+     * silence ses comptes, mon j'aime et mon marque-page ([ReelServedEngagement], #22630) — sans spinner. Un geste posé
+     * pendant la relecture, ou encore dans la file d'envoi ([PostRepository.revalidatedPost]), garde l'état local ;
+     * hors ligne, le cache reste ce qu'on montre.
+     */
+    private suspend fun revalidateCachedSeed(seedId: String) {
+        val opened = _state.value.reels.firstOrNull { it.id == seedId } ?: return
+        val served = try {
+            (postRepository.revalidatedPost(seedId) as? NetworkResult.Success)?.data
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        } ?: return
+        updateReel(seedId) { shown -> if (shown == opened) ReelServedEngagement.refreshed(shown, served) else shown }
     }
 
     private fun applyFirstPage(result: NetworkResult<PostPage>, seed: String?) {
@@ -410,8 +429,9 @@ class ReelsViewModel @Inject constructor(
      * Like optimiste : bascule locale immediate sur la projection [ReelPresentation], puis
      * routee vers [PostRepository.toggleLike] pour que le geste soit durable (outbox
      * [me.meeshy.sdk.outbox.OutboxLanes.SOCIAL], rejoue a la reconnexion) et que le cache du
-     * feed reste la seule source de l'etat. Repli sur l'appel direct + rollback local
-     * uniquement quand le reel n'est pas dans le cache du feed (thread d'affinite pur).
+     * feed reste la seule source de l'etat. Un reel absent du cache du feed (thread d'affinite pur) part par
+     * l'etat explicite [PostRepository.setLiked] : la meme file durable, jamais un appel direct qu'une coupure perdrait
+     * et qu'une relecture ne verrait pas en file (#22635).
      */
     fun toggleLike(reelId: String) {
         val before = _state.value.reels.firstOrNull { it.id == reelId } ?: return
@@ -422,12 +442,8 @@ class ReelsViewModel @Inject constructor(
             )
         }
         viewModelScope.launch {
-            val queued = postRepository.toggleLike(reelId)
-            if (queued) return@launch
-            val result = if (before.isLiked) postRepository.unlike(reelId) else postRepository.like(reelId)
-            if (result is NetworkResult.Failure) {
-                updateReel(reelId) { it.copy(isLiked = before.isLiked, likeCount = before.likeCount) }
-            }
+            if (postRepository.toggleLike(reelId)) return@launch
+            postRepository.setLiked(reelId, !before.isLiked)
         }
     }
 

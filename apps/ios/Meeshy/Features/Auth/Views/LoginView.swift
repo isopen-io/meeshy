@@ -17,29 +17,38 @@ enum LoginServerPicker {
 }
 
 struct LoginView: View {
+    @State var delayed = DelayedActions()
     @EnvironmentObject var authManager: AuthManager
     @Environment(\.colorScheme) private var colorScheme
-    private var theme: ThemePalette { ThemePalette(colorScheme: colorScheme) }
+    var theme: ThemePalette { ThemePalette(colorScheme: colorScheme) }
 
     // Normal login form state
-    @State private var username = ""
+    @State var username = ""
     @State private var password = ""
 
     // Account picker state
-    @State private var selectedAccount: SavedAccount? = nil
-    @State private var accountPassword = ""
-    @State private var showNormalLogin = false
+    @State var selectedAccount: SavedAccount? = nil
+    @State var accountPassword = ""
+    @State var showNormalLogin = false
     /// #8286 — « Rester connecté sur cet appareil », proposée au compte
     /// SUPPLÉMENTAIRE seulement (`AuthManager.offersKeepSignedIn`).
-    @State private var keepSignedIn = true
+    @State var keepSignedIn = true
 
     // UI state
     @State private var glowPulse = false
-    @State private var showFields = false
+    @State var showFields = false
     @State private var showError = false
     @State private var showRegister = false
     @State private var showForgotPassword = false
-    @State private var showMagicLink = false
+    /// Le code et le lien PARTIS vers l'adresse saisie (#23997) : l'attente de
+    /// la connexion par e-mail s'ouvre sur eux, sans écran de saisie de plus.
+    @State private var sentEmailCode: SentEmailCode?
+    @State private var isRequestingEmailCode = false
+    /// Le refus d'une porte — identifiant sans mot de passe qui n'est pas une
+    /// adresse, ou envoi du code impossible — dit SOUS les champs.
+    @State private var doorError: String?
+    /// « Mot de passe oublié ? » ne paraît qu'après un mot de passe refusé.
+    @State private var passwordWasRefused = false
     @State private var twoFactorCode = ""
     /// Adresse inconnue à la connexion (#8035) : l'écran du code, avec le mot
     /// de passe tapé tenu en mémoire jusqu'à sa fermeture — jamais persisté.
@@ -50,10 +59,11 @@ struct LoginView: View {
     /// Code, lien reçu par e-mail, inscription : la session attend le
     /// `onDismiss` de la présentation.
     private let sessionGate = SessionOpeningGate.shared
+    private let linkRequester: any SignInLinkRequesting = AuthServiceSignInLinkRequester.shared
 
     /// Une porte d'accès est-elle présentée par cet écran ?
     private var hasAccessPresentation: Bool {
-        codeEntry != nil || showMagicLink || showRegister || showForgotPassword
+        codeEntry != nil || sentEmailCode != nil || showRegister || showForgotPassword
     }
 
     private struct CodeEntryContext: Identifiable {
@@ -67,7 +77,7 @@ struct LoginView: View {
     @State private var customHost: String = MeeshyConfig.shared.customHost
     @State private var showCustomInput = false
 
-    @FocusState private var focusedField: Field?
+    @FocusState var focusedField: Field?
 
     @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
     @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
@@ -75,13 +85,13 @@ struct LoginView: View {
         MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)
     }
 
-    private enum Field { case username, password, accountPassword, customHost, twoFactorCode }
+    enum Field { case username, password, accountPassword, customHost, twoFactorCode }
 
     private var isDark: Bool { theme.mode.isDark }
     private var showPicker: Bool { !authManager.savedAccounts.isEmpty && !showNormalLogin }
 
     // On simulator only: prefill test credentials
-    private static let isSimulator = ProcessInfo.processInfo.environment["SIMULATOR_DEVICE_NAME"] != nil
+    static let isSimulator = ProcessInfo.processInfo.environment["SIMULATOR_DEVICE_NAME"] != nil
 
     /// Optional DX hook: when running Debug builds, the dev can populate the
     /// Xcode scheme env with `DEBUG_AUTOFILL_USERNAME` / `DEBUG_AUTOFILL_PASSWORD`
@@ -95,7 +105,7 @@ struct LoginView: View {
         return nil
         #endif
     }
-    private static var debugAutofillPassword: String? {
+    static var debugAutofillPassword: String? {
         #if DEBUG
         return ProcessInfo.processInfo.environment["DEBUG_AUTOFILL_PASSWORD"]
         #else
@@ -130,27 +140,8 @@ struct LoginView: View {
             VStack(spacing: 0) {
                 Spacer()
 
-                AnimatedLogoView(
-                    color: isDark ? .white : MeeshyColors.indigo950,
-                    lineWidth: 10,
-                    continuous: false
-                )
-                .frame(width: 100, height: 100)
-                .padding(.bottom, MeeshySpacing.xxl)
-                .accessibilityHidden(true)
-
-                Text(verbatim: "Meeshy")
-                    .font(MeeshyFont.relative(MeeshyFont.largeTitleSize + 6, weight: .bold, design: .rounded))
-                    .foregroundStyle(
-                        LinearGradient(
-                            colors: [MeeshyColors.purple700, MeeshyColors.purple600, MeeshyColors.purple500],
-                            startPoint: .leading,
-                            endPoint: .trailing
-                        )
-                    )
-                    .shadow(color: MeeshyColors.purple700.opacity(isDark ? 0.5 : 0.25), radius: MeeshyShadow.strong.radius, x: 0, y: MeeshyShadow.medium.y)
+                brandHeader
                     .padding(.bottom, MeeshySpacing.xxxl + MeeshySpacing.lg)
-                    .accessibilityAddTraits(.isHeader)
 
                 if authManager.requires2FA {
                     twoFactorSection
@@ -163,24 +154,21 @@ struct LoginView: View {
                 Spacer()
 
                 Button { showRegister = true } label: {
-                    HStack(spacing: MeeshySpacing.xs) {
-                        Text(String(localized: "auth.login.no_account", bundle: .main))
-                            .foregroundColor(theme.textMuted)
-                        Text(String(localized: "auth.login.create_account", bundle: .main))
-                            .foregroundStyle(
-                                LinearGradient(
-                                    colors: [MeeshyColors.purple700, MeeshyColors.purple600],
-                                    startPoint: .leading,
-                                    endPoint: .trailing
-                                )
+                    Text(String(localized: "auth.login.create_account", bundle: .main))
+                        .foregroundStyle(
+                            LinearGradient(
+                                colors: [MeeshyColors.purple700, MeeshyColors.purple600],
+                                startPoint: .leading,
+                                endPoint: .trailing
                             )
-                    }
-                    .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .semibold))
+                        )
+                        .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .semibold))
+                        .frame(minHeight: MeeshyControlSize.tapTarget)
                 }
                 .bounceOnTap(scale: 0.94)
                 .accessibilityLabel(String(localized: "auth.login.create_account", bundle: .main))
-                .accessibilityHint(String(localized: "auth.login.create_account.hint", bundle: .main))
-                .padding(.bottom, MeeshySpacing.md)
+                .padding(.top, MeeshySpacing.xl)
+                .padding(.bottom, MeeshySpacing.lg)
                 .opacity(showFields ? 1 : 0)
 
                 // Sélecteur d'environnement (Production/Staging/Localhost/Custom +
@@ -223,8 +211,8 @@ struct LoginView: View {
             )
             .feedbackToastOverlay()
         }
-        .sheet(isPresented: $showMagicLink, onDismiss: accessPresentationDismissed) {
-            MagicLinkView(onVerified: { sessionGate.openWhenDismissed($0) }, prefilledEmail: prefillableEmail)
+        .sheet(item: $sentEmailCode, onDismiss: accessPresentationDismissed) { sent in
+            MagicLinkView(onVerified: { sessionGate.openWhenDismissed($0) }, alreadySent: sent)
                 .environmentObject(authManager)
                 .feedbackToastOverlay()
         }
@@ -254,7 +242,7 @@ struct LoginView: View {
         // dans son `onDismiss`.
         .onReceive(sessionGate.$dismissalRequested.filter { $0 }) { _ in
             codeEntry = nil
-            showMagicLink = false
+            sentEmailCode = nil
             showRegister = false
             showForgotPassword = false
         }
@@ -303,8 +291,8 @@ struct LoginView: View {
 
     // MARK: - Adresse venue de l'inscription (#8216)
 
-    /// L'identifiant tapé, quand c'est une ADRESSE : la connexion par e-mail
-    /// et le mot de passe oublié la reçoivent au lieu d'un champ vide.
+    /// L'identifiant tapé, quand c'est une ADRESSE : le mot de passe oublié
+    /// la reçoit au lieu d'un champ vide.
     private var prefillableEmail: String {
         SignupForm.isEmailValid(username) ? username.trimmingCharacters(in: .whitespacesAndNewlines) : ""
     }
@@ -330,200 +318,42 @@ struct LoginView: View {
         }
     }
 
-    // MARK: - Account Picker Section
+    // MARK: - Brand Header
 
-    private var accountPickerSection: some View {
-        VStack(spacing: MeeshySpacing.lg) {
-            if let account = selectedAccount {
-                selectedAccountView(account)
-            } else {
-                savedAccountsList
-            }
-        }
-        .padding(.horizontal, MeeshySpacing.xxxl)
-        .opacity(showFields ? 1 : 0)
-        .offset(y: showFields ? 0 : MeeshySpacing.xxxl)
-    }
-
-    private var savedAccountsList: some View {
-        VStack(spacing: MeeshySpacing.md) {
-            ForEach(authManager.savedAccounts) { account in
-                savedAccountRow(account)
-                    .contextMenu {
-                        Button(role: .destructive) {
-                            withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) {
-                                authManager.removeSavedAccount(userId: account.id)
-                            }
-                        } label: {
-                        Label(String(localized: "auth.login.remove_account", bundle: .main), systemImage: "trash")
-                        }
-                    }
-            }
-
-            errorRow
-
-            Button {
-                withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) {
-                    showNormalLogin = true
-                }
-            } label: {
-                Text(String(localized: "auth.login.other_account", bundle: .main))
-                    .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .semibold))
-                    .foregroundColor(theme.textMuted)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, MeeshySpacing.md)
-            }
-            .bounceOnTap(scale: 0.94)
-            .padding(.top, MeeshySpacing.xs)
-        }
-    }
-
-    private func savedAccountRow(_ account: SavedAccount) -> some View {
-        let status = SavedAccountStatus.of(
-            account,
-            activeId: nil,
-            isPreserved: authManager.hasPreservedSession(for: account.id)
-        )
-        return Button {
-            HapticFeedback.light()
-            // #8286 — un compte GARDÉ s'ouvre sans mot de passe.
-            if status.opensWithoutPassword {
-                Task { await authManager.switchAccount(to: account.id) }
-                return
-            }
-            select(account)
-        } label: {
-            SavedAccountRow(
-                account: account,
-                status: status,
-                textPrimary: theme.textPrimary,
-                textMuted: theme.textMuted,
-                fill: theme.inputBackground,
-                stroke: theme.inputBorder.opacity(0.3)
+    private var brandHeader: some View {
+        HStack(spacing: MeeshySpacing.md) {
+            AnimatedLogoView(
+                color: isDark ? .white : MeeshyColors.indigo950,
+                lineWidth: 6,
+                continuous: false
             )
-        }
-        .buttonStyle(.plain)
-        .bounceOnTap()
-        .accessibilityIdentifier("auth.login.account.\(account.username)")
-    }
+            .frame(width: 56, height: 56)
+            .accessibilityHidden(true)
 
-    private func select(_ account: SavedAccount) {
-        withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) {
-            selectedAccount = account
-            username = account.username
-            accountPassword = Self.isSimulator ? (Self.debugAutofillPassword ?? "") : ""
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) {
-            focusedField = .accountPassword
-        }
-    }
-
-    /// #8286 — proposée dès qu'un AUTRE compte garde sa session ; le premier
-    /// compte de l'appareil est gardé sans question.
-    @ViewBuilder
-    private var keepSignedInToggle: some View {
-        if authManager.offersKeepSignedIn {
-            Toggle(isOn: $keepSignedIn) {
-                Text(String(localized: "accounts.keep_signed_in", defaultValue: "Rester connecté sur cet appareil", bundle: .main))
-                    .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .medium))
-                    .foregroundColor(theme.textPrimary)
-            }
-            .tint(MeeshyColors.indigo500)
-            .accessibilityIdentifier("auth.login.keep_signed_in")
-        }
-    }
-
-    private func selectedAccountView(_ account: SavedAccount) -> some View {
-        VStack(spacing: MeeshySpacing.lg) {
-            // Back + selected account header
-            HStack(spacing: MeeshySpacing.md) {
-                Button {
-                    HapticFeedback.light()
-                    withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) {
-                        selectedAccount = nil
-                        accountPassword = ""
-                    }
-                } label: {
-                    // Chrome de retour : glyphe centré dans un cadre de tap fixe 36×36
-                    // (doctrine 82i) — gardé figé pour ne pas déborder le cercle.
-                    Image(systemName: "chevron.backward")
-                        .font(MeeshyFont.relative(MeeshyFont.headlineSize - 1, weight: .semibold))
-                        .foregroundColor(theme.textMuted)
-                        .meeshyTapTarget() // HIG minimum 44pt
-                        .background(
-                            Circle().fill(theme.inputBackground)
-                        )
-                }
-                .bounceOnTap(scale: 0.90)
-                .accessibilityLabel(String(localized: "a11y.back", bundle: .main))
-
-                accountAvatar(account, size: 40)
-
-                VStack(alignment: .leading, spacing: 1) { // Tight typography
-                    Text(account.shortName)
-                        .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .semibold))
-                        .foregroundColor(theme.textPrimary)
-                    Text("@\(account.username)")
-                        .font(MeeshyFont.relative(MeeshyFont.captionSize))
-                        .foregroundColor(theme.textMuted)
-                }
-
-                Spacer()
-            }
-
-            // Password field
-            HStack(spacing: MeeshySpacing.md) {
-                Image(systemName: "lock.fill")
-                    .foregroundColor(MeeshyColors.purple600.opacity(0.7))
-                    .frame(width: MeeshySpacing.xl)
-                    .accessibilityHidden(true)
-                MeeshyPasswordField(
-                    String(localized: "auth.password.placeholder", bundle: .main),
-                    text: $accountPassword,
-                    role: .current,
-                    focus: $focusedField,
-                    equals: .accountPassword,
-                    eyeColor: theme.textMuted
-                )
-                .foregroundColor(theme.textPrimary)
-                .submitLabel(.go)
-                .onSubmit { attemptAccountLogin() }
-            }
-            .padding(.horizontal, MeeshySpacing.lg)
-            .padding(.vertical, MeeshySpacing.mdPlus)
-            .background(
-                RoundedRectangle(cornerRadius: MeeshyRadius.md)
-                    .fill(theme.inputBackground)
-                    .overlay(
-                        RoundedRectangle(cornerRadius: MeeshyRadius.md)
-                            .stroke(
-                                focusedField == .accountPassword
-                                    ? MeeshyColors.purple600.opacity(0.6)
-                                    : theme.inputBorder.opacity(0.3),
-                                lineWidth: 1
-                            )
+            Text(verbatim: "Meeshy")
+                .font(MeeshyFont.relative(MeeshyFont.largeTitleSize + 6, weight: .bold, design: .rounded))
+                .foregroundStyle(
+                    LinearGradient(
+                        colors: [MeeshyColors.purple700, MeeshyColors.purple600, MeeshyColors.purple500],
+                        startPoint: .leading,
+                        endPoint: .trailing
                     )
-            )
-            .bounceOnFocus(focusedField == .accountPassword)
-
-            keepSignedInToggle
-
-            errorRow
-
-            // Login button
-            loginButton(action: attemptAccountLogin, disabled: accountPassword.isEmpty)
+                )
+                .shadow(color: MeeshyColors.purple700.opacity(isDark ? 0.5 : 0.25), radius: MeeshyShadow.strong.radius, x: 0, y: MeeshyShadow.medium.y)
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .accessibilityAddTraits(.isHeader)
         }
     }
 
     // MARK: - Normal Login Section
 
     private var normalLoginSection: some View {
-        VStack(spacing: MeeshySpacing.lg) {
+        VStack(spacing: MeeshySpacing.xl) {
             if showNormalLogin && !authManager.savedAccounts.isEmpty {
                 // Back to picker button
                 HStack {
                     Button {
-                        HapticFeedback.light()
                         withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) {
                             showNormalLogin = false
                         }
@@ -541,21 +371,23 @@ struct LoginView: View {
                 }
             }
 
-            // Username
+            // Identifiant : e-mail, téléphone ou pseudo (#23997)
             HStack(spacing: MeeshySpacing.md) {
                 Image(systemName: "person.fill")
-                    .foregroundColor(MeeshyColors.purple600.opacity(0.7))
+                    .foregroundStyle(MeeshyColors.purple600.opacity(0.7))
                     .frame(width: MeeshySpacing.xl)
                     .accessibilityHidden(true)
-                TextField(String(localized: "auth.username.placeholder", bundle: .main), text: $username)
+                TextField(identifierPlaceholder, text: $username)
                     .textContentType(.username)
+                    .keyboardType(.emailAddress)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
                     .focused($focusedField, equals: .username)
-                    .foregroundColor(theme.textPrimary)
+                    .foregroundStyle(theme.textPrimary)
                     .submitLabel(.next)
                     .onSubmit { focusedField = .password }
-                    .accessibilityLabel(String(localized: "auth.username.placeholder", bundle: .main))
+                    .accessibilityLabel(identifierPlaceholder)
+                    .accessibilityIdentifier("auth.login.identifier")
             }
             .padding(.horizontal, MeeshySpacing.lg)
             .padding(.vertical, MeeshySpacing.mdPlus)
@@ -574,10 +406,10 @@ struct LoginView: View {
             )
             .bounceOnFocus(focusedField == .username)
 
-            // Password
+            // Mot de passe — FACULTATIF : vide, une adresse reçoit un code.
             HStack(spacing: MeeshySpacing.md) {
                 Image(systemName: "lock.fill")
-                    .foregroundColor(MeeshyColors.purple600.opacity(0.7))
+                    .foregroundStyle(MeeshyColors.purple600.opacity(0.7))
                     .frame(width: MeeshySpacing.xl)
                     .accessibilityHidden(true)
                 MeeshyPasswordField(
@@ -590,7 +422,7 @@ struct LoginView: View {
                 )
                 .foregroundColor(theme.textPrimary)
                 .submitLabel(.go)
-                .onSubmit { attemptLogin() }
+                .onSubmit { attemptContinue() }
             }
             .padding(.horizontal, MeeshySpacing.lg)
             .padding(.vertical, MeeshySpacing.mdPlus)
@@ -613,61 +445,75 @@ struct LoginView: View {
 
             errorRow
 
-            loginButton(action: attemptLogin, disabled: username.isEmpty || password.isEmpty)
+            doorErrorRow
 
-            VStack(spacing: MeeshySpacing.sm) {
-                // « Se connecter par e-mail » en premier (action mise en avant),
-                // « Mot de passe oublié » en dessous — empilés, plus côte à côte.
-                // Le libellé dit CE QU'ON FAIT, jamais la technique : la baguette
-                // reste le signe, le mot « magique » est parti (#6626).
-                Button { showMagicLink = true } label: {
-                    HStack(spacing: MeeshySpacing.xs) {
-                        Image(systemName: "wand.and.stars")
-                            .accessibilityHidden(true)
-                        Text(String(localized: "auth.login.passwordless", bundle: .main))
-                    }
-                    .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .semibold))
-                    .foregroundStyle(
-                        LinearGradient(
-                            colors: [MeeshyColors.purple500, MeeshyColors.indigo400],
-                            startPoint: .leading,
-                            endPoint: .trailing
-                        )
-                    )
-                }
-                .bounceOnTap(scale: 0.94)
-                .accessibilityLabel(String(localized: "auth.login.passwordless", bundle: .main))
+            loginButton(
+                title: String(localized: "auth.login.continue", defaultValue: "Me connecter", bundle: .main),
+                isBusy: isRequestingEmailCode,
+                action: attemptContinue,
+                disabled: !LoginDoor.canContinue(identifier: username)
+            )
 
+            // « Mot de passe oublié ? » ne paraît qu'APRÈS un mot de passe
+            // refusé (#23997) : au repos, l'écran tient en deux champs et un
+            // bouton.
+            if passwordWasRefused {
                 Button { showForgotPassword = true } label: {
                     Text(String(localized: "auth.login.forgot_password", bundle: .main))
                         .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .medium))
-                        .foregroundColor(theme.textMuted)
+                        .foregroundStyle(theme.textMuted)
+                        .frame(minHeight: MeeshyControlSize.tapTarget)
                 }
                 .bounceOnTap(scale: 0.94)
                 .accessibilityLabel(String(localized: "auth.login.forgot_password.label", bundle: .main))
+                .accessibilityIdentifier("auth.login.forgot_password")
+                .transition(.opacity.combined(with: .move(edge: .top)))
             }
-            .padding(.top, MeeshySpacing.xs)
         }
         .padding(.horizontal, MeeshySpacing.xxxl)
         .opacity(showFields ? 1 : 0)
         .offset(y: showFields ? 0 : MeeshySpacing.xxxl)
     }
 
+    private var identifierPlaceholder: String {
+        String(localized: "auth.login.identifier.placeholder", defaultValue: "E-mail, téléphone ou pseudo", bundle: .main)
+    }
+
+    /// Le refus de la porte, sous les champs — annoncé à VoiceOver quand il
+    /// paraît (`refuseDoor`).
+    @ViewBuilder
+    private var doorErrorRow: some View {
+        if let doorError {
+            Text(doorError)
+                .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .medium))
+                .foregroundStyle(MeeshyColors.error)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .transition(.opacity.combined(with: .move(edge: .top)))
+                .accessibilityIdentifier("auth.login.door.error")
+        }
+    }
+
     // MARK: - Reusable subviews
 
-    private var errorRow: some View {
+    var errorRow: some View {
         Group {
             if let error = authManager.errorMessage, showError {
                 Text(error)
                     .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .medium))
-                    .foregroundColor(MeeshyColors.error)
+                    .foregroundStyle(MeeshyColors.error)
                     .multilineTextAlignment(.center)
                     .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
     }
 
-    private func loginButton(action: @escaping () -> Void, disabled: Bool) -> some View {
+    func loginButton(
+        title: String = String(localized: "auth.login.submit", bundle: .main),
+        isBusy: Bool = false,
+        action: @escaping () -> Void,
+        disabled: Bool
+    ) -> some View {
         Button(action: action) {
             ZStack {
                 RoundedRectangle(cornerRadius: MeeshyRadius.md)
@@ -681,24 +527,24 @@ struct LoginView: View {
                     .frame(height: 52) // Standard action height
                     .shadow(color: MeeshyColors.error.opacity(isDark ? 0.4 : 0.2), radius: MeeshyShadow.strong.radius, y: MeeshyShadow.strong.y)
 
-                if authManager.isLoading {
+                if authManager.isLoading || isBusy {
                     ProgressView().tint(.white)
                 } else {
-                    Text(String(localized: "auth.login.submit", bundle: .main))
+                    Text(title)
                         .font(MeeshyFont.relative(MeeshyFont.headlineSize, weight: .bold))
-                        .foregroundColor(.white)
+                        .foregroundStyle(Color.white)
                 }
             }
         }
-        .disabled(authManager.isLoading || disabled)
+        .disabled(authManager.isLoading || isBusy || disabled)
         .opacity(disabled ? 0.6 : 1)
         .bounceOnTap()
-        .padding(.top, MeeshySpacing.sm)
-        .accessibilityLabel(String(localized: "auth.login.submit", bundle: .main))
+        .padding(.top, MeeshySpacing.lg)
+        .accessibilityLabel(title)
         .accessibilityIdentifier("auth.login.submit")
     }
 
-    private func accountAvatar(_ account: SavedAccount, size: CGFloat) -> some View {
+    func accountAvatar(_ account: SavedAccount, size: CGFloat) -> some View {
         MeeshyAvatar(
             name: account.shortName,
             context: .custom(size),
@@ -715,7 +561,6 @@ struct LoginView: View {
             HStack(spacing: MeeshySpacing.sm) {
                 ForEach(MeeshyConfig.ServerEnvironment.allCases, id: \.rawValue) { env in
                     Button {
-                        HapticFeedback.light()
                         withAnimation(MeeshyAnimation.springFast) {
                             selectedEnv = env
                             showCustomInput = env == .custom
@@ -748,7 +593,7 @@ struct LoginView: View {
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                         .focused($focusedField, equals: .customHost)
-                        .foregroundColor(theme.textPrimary)
+                        .foregroundStyle(theme.textPrimary)
                         .submitLabel(.done)
                         .onSubmit { applyCustomHost() }
 
@@ -780,8 +625,17 @@ struct LoginView: View {
 
             Text(String(format: String(localized: "auth.login.server_origin", defaultValue: "Connecté à : %@", bundle: .main), MeeshyConfig.shared.serverOrigin))
                 .font(MeeshyFont.relative(MeeshyFont.captionSize, weight: .regular, design: .monospaced))
-                .foregroundColor(theme.textMuted.opacity(0.5))
+                .foregroundStyle(theme.textMuted.opacity(0.5))
         }
+    }
+
+    /// #21244 — le mot de passe d'un compte part vers le serveur de SON
+    /// environnement, et le sélecteur le montre.
+    func adoptEnvironment(of account: SavedAccount) {
+        MeeshyConfig.shared.applyServerOrigin(account.serverOrigin)
+        selectedEnv = MeeshyConfig.shared.selectedEnvironment
+        customHost = MeeshyConfig.shared.customHost
+        showCustomInput = selectedEnv == .custom
     }
 
     private func applyCustomHost() {
@@ -798,13 +652,63 @@ struct LoginView: View {
         authManager.offersKeepSignedIn ? keepSignedIn : true
     }
 
-    private func attemptLogin() {
+    /// « Me connecter » (#23997) : la porte se lit dans ce qui est saisi
+    /// (`LoginDoor`) — mot de passe rempli, la connexion ; vide avec une
+    /// adresse, le code et le lien partent ; vide sans adresse, le refus se
+    /// dit sous les champs.
+    private func attemptContinue() {
+        guard LoginDoor.canContinue(identifier: username) else { return }
         focusedField = nil
         showError = false
+        doorError = nil
+        switch LoginDoor.resolve(identifier: username, password: password) {
+        case .password:
+            attemptLogin()
+        case .emailCode:
+            requestEmailCode()
+        case .needsPasswordOrEmail:
+            refuseDoor(String(
+                localized: "auth.login.door.needsPasswordOrEmail",
+                defaultValue: "Saisissez votre mot de passe, ou votre e-mail pour recevoir un code.",
+                bundle: .main
+            ))
+            focusedField = .password
+        }
+    }
+
+    private func attemptLogin() {
         Task {
             let outcome = await authManager.login(username: username, password: password, keepSignedIn: keepsNewSession)
+            if outcome == .failed {
+                withAnimation(MeeshyAnimation.springDefault) { passwordWasRefused = true }
+            }
             presentCodeEntryIfNeeded(outcome, password: password)
         }
+    }
+
+    /// Le chemin de `MagicLinkView` (`AuthService.requestEmailCode`, lié à
+    /// cet appareil par `linkDeviceHash`), jamais une seconde machine : le
+    /// code et le lien partent, puis SON attente s'ouvre, déjà envoyée.
+    private func requestEmailCode() {
+        guard !isRequestingEmailCode else { return }
+        let email = LoginDoor.normalizedEmail(username)
+        isRequestingEmailCode = true
+        Task {
+            do {
+                let dispatch = try await linkRequester.requestEmailCode(email: email)
+                isRequestingEmailCode = false
+                sentEmailCode = SentEmailCode(email: email, dispatch: dispatch)
+            } catch {
+                isRequestingEmailCode = false
+                refuseDoor(EmailProofErrorText.sendMessage(for: error))
+            }
+        }
+    }
+
+    private func refuseDoor(_ message: String) {
+        HapticFeedback.error()
+        withAnimation(MeeshyAnimation.springDefault) { doorError = message }
+        UIAccessibility.post(notification: .announcement, argument: message)
     }
 
 
@@ -820,7 +724,7 @@ struct LoginView: View {
         codeEntry = CodeEntryContext(pending: pending, password: password)
     }
 
-    private func attemptAccountLogin() {
+    func attemptAccountLogin() {
         focusedField = nil
         showError = false
         guard let account = selectedAccount else { return }
@@ -839,7 +743,7 @@ struct LoginView: View {
 
             Text(String(localized: "auth.login.two_factor.description", bundle: .main))
                 .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .medium))
-                .foregroundColor(theme.textMuted)
+                .foregroundStyle(theme.textMuted)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, MeeshySpacing.md)
                 .padding(.bottom, MeeshySpacing.md)
@@ -847,13 +751,14 @@ struct LoginView: View {
             // Code Input
             HStack(spacing: MeeshySpacing.md) {
                 Image(systemName: "key.fill")
-                    .foregroundColor(MeeshyColors.purple600.opacity(0.7))
+                    .foregroundStyle(MeeshyColors.purple600.opacity(0.7))
                     .frame(width: MeeshySpacing.xl)
                     .accessibilityHidden(true)
                 TextField(String(localized: "auth.login.two_factor.placeholder", bundle: .main), text: $twoFactorCode)
                     .keyboardType(.numberPad)
+                    .textContentType(.oneTimeCode)
                     .focused($focusedField, equals: .twoFactorCode)
-                    .foregroundColor(theme.textPrimary)
+                    .foregroundStyle(theme.textPrimary)
                     .submitLabel(.go)
                     .onSubmit { attempt2FALogin() }
                     .accessibilityLabel(String(localized: "auth.login.two_factor.label", bundle: .main))
@@ -882,7 +787,6 @@ struct LoginView: View {
                 loginButton(action: attempt2FALogin, disabled: twoFactorCode.count < 6)
                 
                 Button {
-                    HapticFeedback.light()
                     withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) {
                         authManager.requires2FA = false
                         authManager.twoFactorToken = nil
@@ -891,7 +795,7 @@ struct LoginView: View {
                 } label: {
                     Text(String(localized: "common.cancel", bundle: .main))
                         .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .semibold))
-                        .foregroundColor(theme.textMuted)
+                        .foregroundStyle(theme.textMuted)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, MeeshySpacing.md)
                 }

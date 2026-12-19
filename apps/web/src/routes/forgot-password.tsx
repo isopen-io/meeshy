@@ -111,9 +111,11 @@ export default function ForgotPasswordScreen({
   const banner =
     outcome?.kind === 'offline'
       ? translate(language, 'verifyEmail.error.offline')
-      : outcome?.kind === 'failed'
-        ? outcome.message
-        : null;
+      : outcome?.kind === 'rate-limited'
+        ? translate(language, 'forgotPassword.error.rateLimited')
+        : outcome?.kind === 'failed'
+          ? translate(language, 'forgotPassword.error.generic', { code: outcome.code })
+          : null;
 
   return (
     <AuthColumn>
@@ -144,6 +146,9 @@ export default function ForgotPasswordScreen({
             </span>
 
             <div className="grid justify-items-center gap-1 text-center">
+              <h2 className="text-screen font-bold" style={{ color: 'var(--color-ios-ink)' }}>
+                {translate(language, 'login.forgotPassword.label')}
+              </h2>
               <p className="text-title" style={{ color: 'var(--color-ios-ink-2)' }}>
                 {translateRecovery(language, 'recovery.forgot.lead')}
               </p>

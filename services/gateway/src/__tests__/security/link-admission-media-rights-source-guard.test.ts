@@ -40,11 +40,12 @@ import { PARTICIPANT_RIGHT_NAMES, type ParticipantRightName } from '../../servic
 // #6091 garde DEUX blocs de permissions, et #16837 les a séparés en deux
 // fichiers : celui de l'INVITÉ est parti vers `link-admission-guest.ts` (avec
 // la création de sa ligne), celui de l'INSCRIT est resté dans
-// `link-admission.ts` (avec la décision). La garde lit les DEUX — elle suit le
+// `link-admission.ts` (avec la décision), puis en est sorti à son tour vers
+// `link-admission-registered.ts` (#20933). La garde lit les DEUX — elle suit le
 // code, elle ne garde pas un chemin ; et lire un seul des deux la rendrait
 // aveugle à la moitié de ce qu'elle a été écrite pour tenir.
 const GUEST_PATH = join(__dirname, '../../routes/conversations/link-admission-guest.ts');
-const REGISTERED_PATH = join(__dirname, '../../routes/conversations/link-admission.ts');
+const REGISTERED_PATH = join(__dirname, '../../routes/conversations/link-admission-registered.ts');
 const ADMISSION_PATHS = [GUEST_PATH, REGISTERED_PATH] as const;
 
 /**

@@ -1,9 +1,5 @@
 package me.meeshy.app.contacts
 
-import androidx.annotation.StringRes
-import androidx.compose.foundation.clickable
-import androidx.compose.ui.semantics.Role
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,10 +13,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -31,9 +27,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.People
@@ -42,20 +38,21 @@ import androidx.compose.material3.IconButton
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import kotlinx.coroutines.delay
-import me.meeshy.sdk.model.PresenceLastSeen
-import me.meeshy.sdk.model.avatar.AvatarContext
-import me.meeshy.sdk.model.friend.ContactList
-import me.meeshy.sdk.model.friend.ContactPresenceCaption
+import kotlinx.coroutines.launch
+import me.meeshy.sdk.model.composer.ComposerLaunch
 import me.meeshy.ui.component.MeeshySkeletonBox
-import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.flow.map
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -63,28 +60,27 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.meeshy.feature.contacts.R
 import me.meeshy.sdk.model.FriendRequestUser
-import me.meeshy.sdk.model.friend.ContactFilter
-import me.meeshy.sdk.model.friend.ContactFilterCounts
-import me.meeshy.sdk.model.friend.servedPresence
-import me.meeshy.sdk.model.friend.resolvedName
-import me.meeshy.sdk.theme.DynamicColorGenerator
 import me.meeshy.sdk.model.friend.ConnectionActionRender
 import me.meeshy.ui.component.ConnectionActionChip
 import me.meeshy.ui.component.ConnectionFeedbackHost
-import me.meeshy.ui.component.MeeshyAvatar
-import me.meeshy.ui.component.rememberPresence
-import me.meeshy.ui.theme.hexColor
+import me.meeshy.ui.component.FeedbackKind
+import me.meeshy.ui.component.FeedbackToastHost
+import me.meeshy.ui.component.FeedbackToastRequest
+import me.meeshy.ui.component.people.AlphabetIndexRail
+import me.meeshy.ui.component.people.AlphabetIndexRailListInset
+import me.meeshy.ui.component.people.AlphabetLetterHeader
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyTheme
 
 /**
- * The Contacts (all-friends) tab — the online-first friend list with a scrolling filter
- * row and search, driven by [ContactsListViewModel]. Cache-first: a skeleton shows only on
- * a cold empty load; a populated roster paints immediately.
+ * « Mes amis » (V2 de la planche des vues complexes) — the online-first friend list with search, driven by
+ * [ContactsListViewModel]. Cache-first: a skeleton shows only on a cold empty load; a populated roster paints
+ * immediately.
  *
- * The hub supplies what the roster cannot know: [phonebookContent] / [affiliatesContent]
- * (the two other filters' views), their chip counts, [onOpenStatus] (the mood status viewer;
- * the profile opens when absent) and the collapse report for its header.
+ * No local filter rail any more (#21588) : the Online / Offline filters left the screen (presence stays on each
+ * row), and the list holds ONE section (« Sur Meeshy ») — under the three sections a view needs, no section rail
+ * is posed (law 15). The host supplies [onOpenStatus] (the mood status viewer; the profile opens when absent) and
+ * the collapse report for its header.
  */
 @Composable
 fun ContactsListTab(
@@ -92,31 +88,57 @@ fun ContactsListTab(
     onOpenStatus: ((String) -> Unit)? = null,
     isActive: Boolean = true,
     onCollapseProgressChange: (Float) -> Unit = {},
-    phonebookCount: Int = 0,
-    affiliatesCount: Int = 0,
-    phonebookContent: (@Composable () -> Unit)? = null,
-    affiliatesContent: (@Composable () -> Unit)? = null,
+    onOpenConversation: ((conversationId: String) -> Unit)? = null,
     viewModel: ContactsListViewModel = hiltViewModel(),
     connectionViewModel: ConnectionActionViewModel = hiltViewModel(),
+    writeViewModel: SuggestionWriteViewModel = hiltViewModel(),
+    signalsViewModel: FriendRowSignalsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val signals by signalsViewModel.signals.collectAsStateWithLifecycle()
+    val openConversation by rememberUpdatedState(onOpenConversation)
+    LaunchedEffect(writeViewModel) { writeViewModel.opened.collect { openConversation?.invoke(it) } }
+    var renamingId by rememberSaveable { mutableStateOf<String?>(null) }
+    var previewing by remember { mutableStateOf<FriendRequestUser?>(null) }
+    val renameToasts = remember(viewModel) {
+        viewModel.renameFailures.map { FeedbackToastRequest(R.string.contacts_rename_failed, FeedbackKind.Error) }
+    }
     Box(modifier = Modifier.fillMaxSize()) {
-        ContactsListContent(
-            state = state,
-            onSearch = viewModel::search,
-            onFilter = viewModel::setFilter,
-            onRefresh = viewModel::refresh,
-            onRetry = viewModel::load,
-            onOpenProfile = onOpenProfile,
-            onOpenStatus = onOpenStatus ?: onOpenProfile,
-            isActive = isActive,
-            onCollapseProgressChange = onCollapseProgressChange,
-            phonebookCount = phonebookCount,
-            affiliatesCount = affiliatesCount,
-            phonebookContent = phonebookContent,
-            affiliatesContent = affiliatesContent,
-        )
+        CompositionLocalProvider(LocalFriendRowSignals provides signals) {
+            ContactsListContent(
+                state = state,
+                onSearch = viewModel::search,
+                onRefresh = viewModel::refresh,
+                onRetry = viewModel::load,
+                onOpenProfile = onOpenProfile,
+                onOpenStatus = onOpenStatus ?: onOpenProfile,
+                isActive = isActive,
+                onCollapseProgressChange = onCollapseProgressChange,
+                onPreview = { previewing = it },
+                onWrite = if (onOpenConversation != null) writeViewModel::write else null,
+            )
+            FriendPreviewHost(
+                friend = previewing,
+                gestures = FriendPreviewGestures(
+                    onOpenProfile = onOpenProfile,
+                    onWrite = if (onOpenConversation != null) ({ id: String -> writeViewModel.write(id) }) else null,
+                    onRename = { renamingId = it },
+                ),
+                onDismiss = { previewing = null },
+            )
+        }
         ConnectionFeedbackHost(feedback = connectionViewModel.feedback)
+        FeedbackToastHost(toasts = renameToasts)
+    }
+    state.friends.firstOrNull { it.id == renamingId }?.let { friend ->
+        ContactNameDialog(
+            friend = friend,
+            onSave = { name ->
+                viewModel.rename(friend.id, name)
+                renamingId = null
+            },
+            onDismiss = { renamingId = null },
+        )
     }
 }
 
@@ -125,22 +147,15 @@ fun ContactsListTab(
 internal fun ContactsListContent(
     state: ContactsListUiState,
     onSearch: (String) -> Unit,
-    onFilter: (ContactFilter) -> Unit,
     onRefresh: () -> Unit,
     onRetry: () -> Unit,
     onOpenProfile: (String) -> Unit,
     onOpenStatus: (String) -> Unit,
     isActive: Boolean = true,
     onCollapseProgressChange: (Float) -> Unit = {},
-    phonebookCount: Int = 0,
-    affiliatesCount: Int = 0,
-    phonebookContent: (@Composable () -> Unit)? = null,
-    affiliatesContent: (@Composable () -> Unit)? = null,
+    onPreview: ((FriendRequestUser) -> Unit)? = null,
+    onWrite: ((userId: String, launch: ComposerLaunch?) -> Unit)? = null,
 ) {
-    val haptics = rememberMeeshyHaptics()
-    val counts = remember(state.friends, state.query, phonebookCount, affiliatesCount) {
-        ContactList.counts(state.friends, state.query, phonebookCount, affiliatesCount)
-    }
     val listState = rememberLazyListState()
     LaunchedEffect(isActive, listState) {
         if (!isActive) return@LaunchedEffect
@@ -148,27 +163,10 @@ internal fun ContactsListContent(
             .collect(onCollapseProgressChange)
     }
     val now by rememberClockMillis(isActive)
-    val slot = when (state.filter) {
-        ContactFilter.Phonebook -> phonebookContent
-        ContactFilter.Affiliates -> affiliatesContent
-        else -> null
-    }
 
     Column(modifier = Modifier.fillMaxSize()) {
         if (state.friends.isNotEmpty() || state.query.isNotEmpty()) {
             SearchField(query = state.query, onChange = onSearch)
-        }
-        FilterRow(
-            selected = state.filter,
-            counts = counts,
-            onSelect = { filter ->
-                if (filter != state.filter) haptics.selection()
-                onFilter(filter)
-            },
-        )
-        if (slot != null) {
-            Box(modifier = Modifier.fillMaxSize()) { slot() }
-            return@Column
         }
         PullToRefreshBox(
             isRefreshing = state.isRefreshing,
@@ -183,11 +181,14 @@ internal fun ContactsListContent(
                     EmptyMessage(Icons.Filled.SearchOff, stringResource(R.string.contacts_list_filtered_empty))
                 else -> FriendList(
                     friends = state.visibleFriends,
+                    isSearching = state.query.isNotBlank(),
                     listState = listState,
                     nowMillis = now,
                     moodEmojiFor = state::moodEmojiFor,
                     onOpenProfile = onOpenProfile,
                     onOpenStatus = onOpenStatus,
+                    onPreview = onPreview,
+                    onWrite = onWrite,
                 )
             }
         }
@@ -233,34 +234,6 @@ private fun SearchField(query: String, onChange: (String) -> Unit) {
 }
 
 @Composable
-private fun FilterRow(
-    selected: ContactFilter,
-    counts: ContactFilterCounts,
-    onSelect: (ContactFilter) -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        ContactFilter.entries.forEach { filter ->
-            val title = stringResource(filter.labelRes)
-            val badge = counts.badgeFor(filter)
-            val text = if (badge == null) title else "$title ($badge)"
-            val description = stringResource(R.string.contacts_filter_a11y, text)
-            FilterChip(
-                selected = selected == filter,
-                onClick = { onSelect(filter) },
-                label = { Text(text, maxLines = 1, softWrap = false) },
-                modifier = Modifier.semantics { contentDescription = description },
-            )
-        }
-    }
-}
-
-@Composable
 private fun RosterSkeleton() {
     Column(modifier = Modifier.fillMaxSize().padding(vertical = 8.dp)) {
         repeat(SKELETON_ROWS) {
@@ -281,118 +254,72 @@ private fun RosterSkeleton() {
 
 private const val SKELETON_ROWS = 8
 
+/**
+ * « Sur Meeshy », rangés par lettre sous leurs en-têtes (vue Amis v2, C3 et E2), l'index alphabétique à droite quand la
+ * liste est assez longue pour défiler et qu'aucune recherche ne court ; pendant une recherche, l'ordre servi.
+ */
 @Composable
 private fun FriendList(
     friends: List<FriendRequestUser>,
+    isSearching: Boolean,
     listState: androidx.compose.foundation.lazy.LazyListState,
     nowMillis: Long,
     moodEmojiFor: (String) -> String?,
     onOpenProfile: (String) -> Unit,
     onOpenStatus: (String) -> Unit,
+    onPreview: ((FriendRequestUser) -> Unit)? = null,
+    onWrite: ((userId: String, launch: ComposerLaunch?) -> Unit)? = null,
 ) {
-    LazyColumn(
-        state = listState,
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(vertical = 8.dp),
-    ) {
-        items(friends, key = { it.id }, contentType = { "friend" }) { friend ->
-            FriendRow(
-                friend,
-                moodEmoji = moodEmojiFor(friend.id),
-                onClick = { onOpenProfile(friend.id) },
-                onMoodClick = { onOpenStatus(friend.id) },
-                nowMillis = nowMillis,
-                modifier = Modifier.animateItem(),
-            )
-        }
+    val locale = LocalConfiguration.current.locales[0]
+    val index = remember(friends, isSearching, locale) {
+        if (isSearching) LetterIndex.none<FriendRequestUser>() else LetterIndex.of(friends, locale, leading = 0, isSearching = false) { it.shownName }
     }
-}
-
-/**
- * A contact row — iOS `ContactRow`: the row opens the profile, the mood emoji opens the
- * status, the caption says « En ligne » (green) or « Vu il y a… » (muted), a chevron ends it.
- * A presence the server did not serve draws no dot and no caption.
- */
-@Composable
-internal fun FriendRow(
-    friend: FriendRequestUser,
-    moodEmoji: String?,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    onMoodClick: (() -> Unit)? = null,
-    nowMillis: Long = System.currentTimeMillis(),
-) {
-    val name = friend.resolvedName.ifBlank { friend.username.ifBlank { "?" } }
-    val presence = rememberPresence(friend.id, friend.servedPresence())
-    val caption = ContactList.caption(presence, friend.lastActiveAt, nowMillis)
-    val statusText = captionText(caption)
-    val a11y = stringResource(
-        R.string.contacts_list_row_a11y,
-        name,
-        friend.username,
-        statusText ?: stringResource(R.string.contacts_list_offline_lower),
-    )
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .clickable(enabled = friend.id.isNotBlank(), role = Role.Button, onClick = onClick)
-            .semantics(mergeDescendants = true) { contentDescription = a11y }
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        MeeshyAvatar(
-            name = name,
-            context = AvatarContext.UserListItem,
-            containerColor = hexColor(DynamicColorGenerator.colorForName(friend.id.ifBlank { name })),
-            presence = presence,
-            moodEmoji = moodEmoji,
-            onMoodTap = onMoodClick,
-            imageUrl = friend.avatar,
-        )
-        Spacer(Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = name,
-                style = MaterialTheme.typography.bodyLarge,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            friend.username.takeIf { it.isNotBlank() }?.let {
-                Text(
-                    text = "@$it",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MeeshyTheme.tokens.textSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            statusText?.let {
-                Text(
-                    text = it,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (caption == ContactPresenceCaption.Online) MeeshyTheme.tokens.success
-                    else MeeshyTheme.tokens.textMuted,
-                    maxLines = 1,
-                )
-            }
-        }
-        Icon(
-            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-            contentDescription = null,
-            tint = MeeshyTheme.tokens.textSecondary,
+    val scope = rememberCoroutineScope()
+    val row: @Composable LazyItemScope.(FriendRequestUser) -> Unit = { friend ->
+        FriendRow(
+            friend,
+            moodEmoji = moodEmojiFor(friend.id),
+            onClick = { onOpenProfile(friend.id) },
+            onMoodClick = { onOpenStatus(friend.id) },
+            nowMillis = nowMillis,
+            modifier = Modifier.animateItem(),
+            onPreview = onPreview?.let { preview -> { preview(friend) } },
+            trailing = onWrite?.let { write ->
+                @Composable {
+                    FriendRowActions(
+                        name = friend.shownName,
+                        enabled = friend.id.isNotBlank(),
+                        onWrite = { launch -> write(friend.id, launch) },
+                    )
+                }
+            },
         )
     }
-}
-
-@Composable
-private fun captionText(caption: ContactPresenceCaption): String? = when (caption) {
-    ContactPresenceCaption.None -> null
-    ContactPresenceCaption.Online -> stringResource(R.string.contacts_list_online)
-    is ContactPresenceCaption.LastSeen -> when (val since = caption.since) {
-        PresenceLastSeen.Online -> stringResource(R.string.contacts_list_online)
-        is PresenceLastSeen.MinutesAgo -> stringResource(R.string.contacts_list_last_seen_minutes, since.value)
-        is PresenceLastSeen.HoursAgo -> stringResource(R.string.contacts_list_last_seen_hours, since.value)
-        is PresenceLastSeen.DaysAgo -> stringResource(R.string.contacts_list_last_seen_days, since.value)
+    Box(modifier = Modifier.fillMaxSize()) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(top = 8.dp, bottom = 8.dp, end = if (index.showsRail) AlphabetIndexRailListInset else 0.dp),
+        ) {
+            val groups = index.groups
+            if (groups == null) {
+                items(friends, key = { it.id }, contentType = { "friend" }) { row(it) }
+            } else {
+                groups.forEach { group ->
+                    item(key = "letter-${group.letter}", contentType = "letter") {
+                        AlphabetLetterHeader(letter = group.letter, modifier = Modifier.animateItem())
+                    }
+                    items(group.items, key = { it.id }, contentType = { "friend" }) { row(it) }
+                }
+            }
+        }
+        if (index.showsRail) {
+            AlphabetIndexRail(
+                filled = index.filled,
+                onSelect = { letter -> index.headers[letter]?.let { scope.launch { listState.scrollToItem(it) } } },
+                modifier = Modifier.align(Alignment.CenterEnd),
+            )
+        }
     }
 }
 
@@ -430,13 +357,3 @@ private fun EmptyMessage(icon: androidx.compose.ui.graphics.vector.ImageVector, 
 private fun Centered(content: @Composable () -> Unit) {
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { content() }
 }
-
-@get:StringRes
-private val ContactFilter.labelRes: Int
-    get() = when (this) {
-        ContactFilter.All -> R.string.contacts_filter_all
-        ContactFilter.Online -> R.string.contacts_filter_online
-        ContactFilter.Offline -> R.string.contacts_filter_offline
-        ContactFilter.Phonebook -> R.string.contacts_filter_phonebook
-        ContactFilter.Affiliates -> R.string.contacts_filter_affiliates
-    }

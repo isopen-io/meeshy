@@ -21,6 +21,47 @@ nonisolated enum ConversationPreviewCatalog {
         ConversationPreviewStrings(language: language) { template($0) }
     }
 
+    /// Les natures d'un audio (#21179) : le vocal, le talkie et la messagerie, au singulier et au pluriel.
+    private static func audioTemplate(_ key: ConversationPreviewStringKey) -> String {
+        switch key {
+        case .attachmentTalkie: return String(localized: "attachment.talkie", bundle: .main)
+        case .attachmentTalkieMany: return String(localized: "attachment.talkie.many", bundle: .main)
+        case .attachmentVoicemail: return String(localized: "attachment.voicemail", bundle: .main)
+        case .attachmentVoicemailMany: return String(localized: "attachment.voicemail.many", bundle: .main)
+        case .attachmentVoiceMany: return String(localized: "attachment.voice.many", bundle: .main)
+        default: return String(localized: "attachment.voice", bundle: .main)
+        }
+    }
+
+    /// Un contenu partagé (#21958) : son nom au singulier et au pluriel, par type.
+    private static func sharedTemplate(_ key: ConversationPreviewStringKey) -> String {
+        switch key {
+        case .sharedPost: return String(localized: "shared.post", bundle: .main)
+        case .sharedPostMany: return String(localized: "shared.post.many", bundle: .main)
+        case .sharedReel: return String(localized: "shared.reel", bundle: .main)
+        case .sharedReelMany: return String(localized: "shared.reel.many", bundle: .main)
+        case .sharedStory: return String(localized: "shared.story", bundle: .main)
+        case .sharedStoryMany: return String(localized: "shared.story.many", bundle: .main)
+        case .sharedMood: return String(localized: "shared.mood", bundle: .main)
+        case .sharedMoodMany: return String(localized: "shared.mood.many", bundle: .main)
+        case .sharedOne: return String(localized: "shared.one", bundle: .main)
+        default: return String(localized: "shared.mixed.many", bundle: .main)
+        }
+    }
+
+    /// Ce qu'un message protégé dit à la place de son contenu.
+    private static func protectionTemplate(_ key: ConversationPreviewStringKey) -> String {
+        switch key {
+        case .protectionViewOnce: return String(localized: "protection.viewOnce", bundle: .main)
+        case .protectionViewOnceOpened: return String(localized: "protection.viewOnce.opened", bundle: .main)
+        case .protectionExpired: return String(localized: "protection.expired", bundle: .main)
+        case .protectionHidden: return String(localized: "protection.hidden", bundle: .main)
+        case .protectionHiddenHint: return String(localized: "protection.hidden.hint", bundle: .main)
+        case .protectionEncrypted: return String(localized: "protection.encrypted", bundle: .main)
+        default: return String(localized: "protection.afterRead", bundle: .main)
+        }
+    }
+
     static func template(_ key: ConversationPreviewStringKey) -> String {
         switch key {
         case .lineAuthor: return String(localized: "line.author", bundle: .main)
@@ -38,6 +79,8 @@ nonisolated enum ConversationPreviewCatalog {
         case .reactionSelf: return String(localized: "reaction.self", bundle: .main)
         case .reactionSelfBare: return String(localized: "reaction.self.bare", bundle: .main)
         case .callActive: return String(localized: "call.active", bundle: .main)
+        case .callLiveAudio: return String(localized: "call.live.audio", bundle: .main)
+        case .callLiveVideo: return String(localized: "call.live.video", bundle: .main)
         case .callParticipantsOne: return String(localized: "call.participants.one", bundle: .main)
         case .callParticipantsOther: return String(localized: "call.participants.other", bundle: .main)
         case .callAudio: return String(localized: "call.audio", bundle: .main)
@@ -47,7 +90,8 @@ nonisolated enum ConversationPreviewCatalog {
         case .callCancelled: return String(localized: "call.cancelled", bundle: .main)
         case .callUnanswered: return String(localized: "call.unanswered", bundle: .main)
         case .callFailed: return String(localized: "call.failed", bundle: .main)
-        case .attachmentVoice: return String(localized: "attachment.voice", bundle: .main)
+        case .attachmentVoice, .attachmentVoiceMany, .attachmentTalkie, .attachmentTalkieMany,
+             .attachmentVoicemail, .attachmentVoicemailMany: return audioTemplate(key)
         case .attachmentAudio: return String(localized: "attachment.audio", bundle: .main)
         case .attachmentVideo: return String(localized: "attachment.video", bundle: .main)
         case .attachmentPhoto: return String(localized: "attachment.photo", bundle: .main)
@@ -55,21 +99,17 @@ nonisolated enum ConversationPreviewCatalog {
         case .attachmentContact: return String(localized: "attachment.contact", bundle: .main)
         case .attachmentLocation: return String(localized: "attachment.location", bundle: .main)
         case .attachmentSticker: return String(localized: "attachment.sticker", bundle: .main)
-        case .attachmentVoiceMany: return String(localized: "attachment.voice.many", bundle: .main)
         case .attachmentAudioMany: return String(localized: "attachment.audio.many", bundle: .main)
         case .attachmentVideoMany: return String(localized: "attachment.video.many", bundle: .main)
         case .attachmentPhotoMany: return String(localized: "attachment.photo.many", bundle: .main)
         case .attachmentFileMany: return String(localized: "attachment.file.many", bundle: .main)
         case .attachmentMixedMany: return String(localized: "attachment.mixed.many", bundle: .main)
+        case .sharedPost, .sharedPostMany, .sharedReel, .sharedReelMany, .sharedStory, .sharedStoryMany,
+             .sharedMood, .sharedMoodMany, .sharedOne, .sharedMixedMany: return sharedTemplate(key)
+        case .protectionViewOnce, .protectionViewOnceOpened, .protectionExpired, .protectionHidden,
+             .protectionHiddenHint, .protectionEncrypted, .protectionAfterRead: return protectionTemplate(key)
         case .detailPagesOne: return String(localized: "detail.pages.one", bundle: .main)
         case .detailPagesOther: return String(localized: "detail.pages.other", bundle: .main)
-        case .protectionViewOnce: return String(localized: "protection.viewOnce", bundle: .main)
-        case .protectionViewOnceOpened: return String(localized: "protection.viewOnce.opened", bundle: .main)
-        case .protectionExpired: return String(localized: "protection.expired", bundle: .main)
-        case .protectionHidden: return String(localized: "protection.hidden", bundle: .main)
-        case .protectionHiddenHint: return String(localized: "protection.hidden.hint", bundle: .main)
-        case .protectionEncrypted: return String(localized: "protection.encrypted", bundle: .main)
-        case .protectionAfterRead: return String(localized: "protection.afterRead", bundle: .main)
         case .effectCount: return String(localized: "effect.count", bundle: .main)
         case .effectShake: return String(localized: "effect.shake", bundle: .main)
         case .effectZoom: return String(localized: "effect.zoom", bundle: .main)

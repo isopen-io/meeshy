@@ -57,9 +57,9 @@ import me.meeshy.ui.theme.MeeshyTheme
  * d'idempotence) ; le niveau et les étincelles affichés ensuite sont ceux qu'elle sert, jamais un calcul d'ici.
  */
 @Composable
-fun PrestigeScreen(onBack: () -> Unit, gestures: GameGesturesViewModel = hiltViewModel()) {
+fun PrestigeScreen(onBack: () -> Unit, onOpenRules: (() -> Unit)? = null, gestures: GameGesturesViewModel = hiltViewModel()) {
     val state by gestures.state.collectAsStateWithLifecycle()
-    GamePageHost(title = stringResource(R.string.game2_prestige_title), onBack = onBack) { game ->
+    GamePageHost(title = stringResource(R.string.game2_prestige_title), onBack = onBack, onOpenRules = onOpenRules) { game ->
         PrestigeContent(game, state, onPass = gestures::passPrestige)
     }
 }
@@ -74,9 +74,9 @@ private fun PrestigeContent(game: GameBlock, gestures: GameGesturesUiState, onPa
     PrestigeSummary(prestige, level = game.level.shown.level, passed = gestures.prestigePassed)
     if (prestige.canPrestige && prestige.stars < prestige.max) {
         var confirming by rememberSaveable { mutableStateOf(false) }
-        GameCard(title = stringResource(R.string.game2_door_prestige)) {
+        GameCard {
             GameNote(stringResource(R.string.game2_prestige_mee), tone = MeeshyTheme.tokens.textPrimary)
-            GameNote(stringResource(R.string.game2_prestige_meo, count(prestige.gloryOnPass)))
+            if (!confirming) GameNote(stringResource(R.string.game2_prestige_meo, count(prestige.gloryOnPass)))
             if (confirming) {
                 PrestigeConfirmation(
                     next = prestige.stars + 1,
@@ -95,7 +95,6 @@ private fun PrestigeContent(game: GameBlock, gestures: GameGesturesUiState, onPa
                     busy = gestures.passingPrestige,
                     enabled = gestures.online,
                 )
-                GameNote(stringResource(R.string.game2_prestige_confirm_keeps))
             }
             GameErrorLine(gestureMessage(gestures.failures[GameGesture.Prestige]))
             GameOfflineNote(online = gestures.online)
@@ -150,7 +149,7 @@ private fun PrestigeSummary(prestige: GamePrestigeBlock, level: Int, passed: Int
         pulse.animateTo(1f, spring(dampingRatio = PULSE_DAMPING, stiffness = PULSE_STIFFNESS))
     }
     val line = stringResource(R.string.game2_prestige_stars, count(prestige.stars), count(prestige.max))
-    GameCard(title = stringResource(R.string.game2_prestige_title), tint = MeeshyPalette.Indigo500) {
+    GameCard(tint = MeeshyPalette.Indigo500) {
         Row(
             Modifier.fillMaxWidth().clearAndSetSemantics { },
             horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.sm, Alignment.CenterHorizontally),

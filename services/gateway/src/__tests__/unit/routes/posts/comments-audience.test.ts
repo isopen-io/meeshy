@@ -80,6 +80,7 @@ jest.mock('../../../../utils/sanitize.js', () => ({
 }));
 
 import { registerCommentRoutes } from '../../../../routes/posts/comments';
+import { usableAccountsFindMany } from '../../../helpers/usable-accounts';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -130,7 +131,7 @@ function makePrisma(opts: {
   const post = opts.post === undefined ? acl('PUBLIC') : opts.post;
   const commentPost = opts.commentPost === undefined ? post : opts.commentPost;
   return {
-    user: { findFirst: jest.fn<any>().mockResolvedValue(opts.blockedWith ? { id: opts.blockedWith } : null) },
+    user: { findFirst: jest.fn<any>().mockResolvedValue(opts.blockedWith ? { id: opts.blockedWith } : null), findMany: usableAccountsFindMany() },
     post: {
       findFirst: jest.fn<any>().mockResolvedValue(post),
       findUnique: jest.fn<any>().mockResolvedValue(
@@ -529,6 +530,7 @@ function makeRepostPrisma(
     user: {
       findFirst: jest.fn<any>().mockImplementation(({ where }: { where: { OR: Array<{ id: string; blockedUserIds: { has: string } }> } }) =>
         Promise.resolve(where.OR.some((side) => side.id === opts.blockedWith || side.blockedUserIds.has === opts.blockedWith) ? { id: 'x' } : null)),
+      findMany: usableAccountsFindMany(),
     },
     post: {
       findFirst: jest.fn<any>().mockImplementation(({ where }: { where: { id: string } }) =>
@@ -537,6 +539,16 @@ function makeRepostPrisma(
         const p = byId[where.id];
         return Promise.resolve(p ? { ...p, commentCount: 1, type: 'POST', content: 'c', createdAt: new Date(), expiresAt: null } : null);
       }),
+      /**
+       * Les SOURCES d'une republication, lues par `isBlockedWithContentAuthors`
+       * (#20721 bis) — que `GET …/replies` atteint depuis #21498. Sans ce
+       * sélecteur, cette loi lève et son fail-CLOSED répond « séparé » : le
+       * contrôle positif de ce fichier rendait 404 pour une incomplétude du
+       * DOUBLE, pas pour une règle. Un double partiel perd en silence tout ce
+       * que le module gagne.
+       */
+      findMany: jest.fn<any>().mockImplementation(({ where }: { where: { id: { in: readonly string[] } } }) =>
+        Promise.resolve(where.id.in.map((id) => byId[id]).filter((p): p is PostAcl => Boolean(p)))),
     },
     postComment: {
       findFirst: jest.fn<any>().mockImplementation(({ where }: { where: { id: string } }) =>

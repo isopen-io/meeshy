@@ -2,13 +2,16 @@ package me.meeshy.sdk.model.share
 
 import me.meeshy.sdk.model.PublicationTarget
 
-/** Les outils de la zone « ce qu'on peut en faire » — dans l'ordre où la feuille les montre. */
+/**
+ * Les outils de la zone « ce qu'on peut en faire » — dans l'ordre où la feuille les montre : « Partager » (hors de
+ * Meeshy) en tête, bien visible, puis Enregistrer et les copies (#21338, iOS #21306).
+ */
 enum class ShareTool(val action: ShareAction) {
+    SHARE_OUT(ShareAction.SHARE_OUT),
     SAVE(ShareAction.SAVE),
     COPY_LINK(ShareAction.COPY_LINK),
     COPY_TEXT(ShareAction.COPY_TEXT),
     IMAGER(ShareAction.IMAGER),
-    SHARE_OUT(ShareAction.SHARE_OUT),
 }
 
 /** Ce que l'hôte sait exécuter : un outil que le plan offre mais que l'hôte ignore n'est pas rendu. */

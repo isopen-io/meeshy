@@ -40,8 +40,7 @@ final class FeedbackToastManager: ObservableObject {
             .store(in: &cancellables)
     }
 
-    /// Q1 — purge tout toast pending + son tap handler. Plus large que
-    /// `dismiss()` qui ne touche pas `onTapAction`.
+    /// Q1 — purge tout toast pending + son tap handler.
     func clearAll() {
         dismissTask?.cancel()
         currentToast = nil
@@ -49,12 +48,10 @@ final class FeedbackToastManager: ObservableObject {
     }
 
     func show(_ message: String, type: FeedbackToastType = .success) {
-        HapticFeedback.light()
         present(FeedbackToast(message: message, type: type))
     }
 
     func show(_ message: String, type: FeedbackToastType = .success, tapAction: @escaping () -> Void) {
-        HapticFeedback.light()
         present(FeedbackToast(message: message, type: type, isTappable: true), tapAction: tapAction)
     }
 
@@ -66,6 +63,12 @@ final class FeedbackToastManager: ObservableObject {
     func showError(_ message: String, tapAction: @escaping () -> Void) {
         HapticFeedback.error()
         present(FeedbackToast(message: message, type: .error, isTappable: true), tapAction: tapAction)
+    }
+
+    /// Un échec qui se reprend : le toast porte son verbe (« Réessayer »).
+    func showError(_ toast: FeedbackToast, tapAction: @escaping () -> Void) {
+        HapticFeedback.error()
+        present(toast, tapAction: tapAction)
     }
 
     /// Un AVERTISSEMENT bref — une limite atteinte n'est pas une erreur : la
@@ -80,9 +83,17 @@ final class FeedbackToastManager: ObservableObject {
         present(FeedbackToast(message: message, type: .success))
     }
 
+    /// Un succès qui mène quelque part : le toast porte son verbe (« Ouvrir »).
+    func showSuccess(_ toast: FeedbackToast, tapAction: @escaping () -> Void) {
+        HapticFeedback.success()
+        present(toast, tapAction: tapAction)
+    }
+
+    /// Le toast parti emporte son geste : une fermeture capturée (des médias en clair, #23671) ne lui survit pas.
     func dismiss() {
         dismissTask?.cancel()
         currentToast = nil
+        onTapAction = nil
     }
 
     /// Single funnel for surfacing a toast: cancels any pending dismiss, stores
@@ -94,7 +105,7 @@ final class FeedbackToastManager: ObservableObject {
         onTapAction = tapAction
         currentToast = toast
         let priority: AdaptiveAccessibility.AnnouncementPriority = toast.type == .error ? .high : .normal
-        AdaptiveAccessibility.announce(toast.message, priority: priority)
+        AdaptiveAccessibility.announce(toast.spokenLabel, priority: priority)
         scheduleDismiss(duration: Self.dismissDelay(
             isTappable: toast.isTappable,
             voiceOverRunning: UIAccessibility.isVoiceOverRunning
@@ -153,10 +164,10 @@ enum DailyGestureLimitNotice {
             switch limit.gesture {
             case .comment:
                 return String(localized: "post.daily_limit.comment.untimed",
-                              defaultValue: "Vous avez fait tous les commentaires permis aujourd'hui. La limite compte vos gestes, jamais vos points.", bundle: .main)
+                              defaultValue: "Limite de commentaires du jour atteinte — vos étincelles ne bougent pas.", bundle: .main)
             case .reaction:
                 return String(localized: "post.daily_limit.reaction.untimed",
-                              defaultValue: "Vous avez fait toutes les réactions permises aujourd'hui. La limite compte vos gestes, jamais vos points.", bundle: .main)
+                              defaultValue: "Limite de réactions du jour atteinte — vos étincelles ne bougent pas.", bundle: .main)
             case .unlinkedRecipients:
                 return onlyUnlinkedRecipientsText
             }
@@ -165,13 +176,13 @@ enum DailyGestureLimitNotice {
         switch limit.gesture {
         case .comment:
             return String(localized: "post.daily_limit.comment",
-                          defaultValue: "Vous avez fait tous les commentaires permis aujourd'hui. La limite compte vos gestes, jamais vos points : vous pourrez recommenter à \(time).",
+                          defaultValue: "Limite de commentaires atteinte — vos étincelles ne bougent pas. Reprise à \(time).",
                           bundle: .main)
         case .unlinkedRecipients:
             return onlyUnlinkedRecipientsText
         case .reaction:
             return String(localized: "post.daily_limit.reaction",
-                          defaultValue: "Vous avez fait toutes les réactions permises aujourd'hui. La limite compte vos gestes, jamais vos points : vous pourrez réagir de nouveau à \(time).",
+                          defaultValue: "Limite de réactions atteinte — vos étincelles ne bougent pas. Reprise à \(time).",
                           bundle: .main)
         }
     }
@@ -180,7 +191,7 @@ enum DailyGestureLimitNotice {
     /// cadence ni une heure — l'auteur retire ces personnes, ou revient demain.
     static var onlyUnlinkedRecipientsText: String {
         String(localized: "post.audience.only_unlinked_limit",
-               defaultValue: "Trop de personnes choisies n’ont encore aucun lien avec vous aujourd’hui. Retirez-les de la liste, ou réessayez demain.",
+               defaultValue: "Trop de personnes sans lien avec vous aujourd’hui. Retirez-en, ou réessayez demain.",
                bundle: .main)
     }
 
@@ -215,5 +226,47 @@ enum DailyGestureLimitNotice {
         guard let limit = DailyGestureLimit.from(error) else { return false }
         toasts.showError(text(for: limit))
         return true
+    }
+}
+
+// MARK: - Une publication que la modération retient (#10325)
+
+/// Le motif d'un refus de rouvrir ou de republier une publication, dans la
+/// langue de l'app : tenue hors ligne par la modération, republication plus
+/// large que sa source, ou source qui n'est plus servie. Le texte de la
+/// passerelle n'est jamais montré.
+enum PostAvailabilityNotice {
+
+    static func text(for refusal: PostAvailabilityRefusal) -> String {
+        switch refusal {
+        case .moderationHeld:
+            return String(localized: "post.availability.moderation_held",
+                          defaultValue: "Mise hors ligne par la modération : son audience ne peut plus être élargie.",
+                          bundle: .main)
+        case .repostAudienceBroader:
+            return String(localized: "post.availability.repost_broader",
+                          defaultValue: "Une republication ne peut pas être vue par plus de monde que l’original.",
+                          bundle: .main)
+        case .sourceUnavailable:
+            return String(localized: "post.availability.source_unavailable",
+                          defaultValue: "Cette publication n’est plus disponible.",
+                          bundle: .main)
+        }
+    }
+
+    /// Le motif quand `error` est un refus de disponibilité ; `nil` sinon.
+    static func refusalText(_ error: Error) -> String? {
+        PostAvailabilityRefusal.from(error).map { text(for: $0) }
+    }
+
+    /// Le message à montrer pour un échec d'édition ou de republication : la
+    /// limite du jour, puis le motif de disponibilité, puis `fallback`.
+    static func message(for error: Error, otherwise fallback: String) -> String {
+        DailyGestureLimitNotice.refusalText(error) ?? refusalText(error) ?? fallback
+    }
+
+    /// Montre `message(for:otherwise:)` : un seul toast.
+    static func showError(_ error: Error, otherwise fallback: String, toasts: FeedbackToastSurfacing = FeedbackToastManager.shared) {
+        toasts.showError(message(for: error, otherwise: fallback))
     }
 }

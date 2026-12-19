@@ -4,7 +4,7 @@ Endpoints REST pour transcription, TTS et clonage vocal
 Compatible avec le format OpenAI API
 """
 
-from fastapi import APIRouter, File, UploadFile, Form, HTTPException
+from fastapi import APIRouter, Depends, File, UploadFile, Form, HTTPException
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, Field
 from typing import Optional, List, Dict, Any
@@ -17,7 +17,21 @@ import base64
 import tempfile
 import shutil
 
+from api.service_auth import require_service_token
+from utils.audio_file_guard import find_served_audio_file
+from utils.served_audio_response import ServedAudioResponse
+from utils.served_audio_root import SERVED_AUDIO_SUBDIRS, served_audio_root
+from utils.voice_cache_guard import INVALID_USER_ID_DETAIL, VoiceCacheIdRejected, guard_voice_cache_id
+
 logger = logging.getLogger(__name__)
+
+
+def _admitted_id(raw: str) -> str:
+    try:
+        return guard_voice_cache_id(raw)
+    except VoiceCacheIdRejected:
+        raise HTTPException(status_code=400, detail=INVALID_USER_ID_DETAIL) from None
+
 
 # ===== MODÈLES PYDANTIC =====
 
@@ -72,7 +86,7 @@ class VoiceMessageResponse(BaseModel):
     original_language: str
     translated_text: str
     target_language: str
-    audio_url: str
+    audio_url: Optional[str] = None
     processing_time_ms: int
 
 
@@ -95,15 +109,14 @@ def create_audio_router(
         translation_service: Service de traduction ML
         audio_pipeline: Pipeline audio complet
     """
-    router = APIRouter(prefix="/v1", tags=["Audio"])
+    router = APIRouter(prefix="/v1", tags=["Audio"], dependencies=[Depends(require_service_token)])
 
     # Répertoires temporaires
     # Use relative paths for local dev, /app for Docker
     base_dir = Path(__file__).parent.parent.parent  # services/translator/
     default_upload_dir = str(base_dir / 'uploads')
-    default_output_dir = str(base_dir / 'outputs' / 'audio')
     UPLOAD_DIR = Path(os.getenv('UPLOAD_DIR', default_upload_dir))
-    OUTPUT_DIR = Path(os.getenv('OUTPUT_DIR', default_output_dir))
+    OUTPUT_DIR = served_audio_root()
     UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -256,6 +269,8 @@ def create_audio_router(
         """
         if not tts_service:
             raise HTTPException(status_code=503, detail="TTS service not available")
+        if voice_id:
+            voice_id = _admitted_id(voice_id)
 
         try:
             voice_model = None
@@ -309,6 +324,7 @@ def create_audio_router(
         """
         if not voice_clone_service:
             raise HTTPException(status_code=503, detail="Voice clone service not available")
+        user_id = _admitted_id(user_id)
 
         temp_path = None
         try:
@@ -387,6 +403,7 @@ def create_audio_router(
         """
         if not audio_pipeline:
             raise HTTPException(status_code=503, detail="Audio pipeline not available")
+        user_id = _admitted_id(user_id)
 
         temp_path = None
         try:
@@ -442,28 +459,6 @@ def create_audio_router(
             pass
 
     # ─────────────────────────────────────────────────────
-    # ENDPOINT: Récupérer un fichier audio généré
-    # ─────────────────────────────────────────────────────
-    @router.get("/audio/{filename}")
-    async def get_audio_file(filename: str):
-        """
-        Retrieve a generated audio file.
-        """
-        audio_path = OUTPUT_DIR / "translated" / filename
-
-        if not audio_path.exists():
-            audio_path = OUTPUT_DIR / filename
-
-        if not audio_path.exists():
-            raise HTTPException(status_code=404, detail="Audio file not found")
-
-        return FileResponse(
-            audio_path,
-            media_type="audio/mpeg",
-            filename=filename
-        )
-
-    # ─────────────────────────────────────────────────────
     # ENDPOINT: Statistiques du service audio
     # ─────────────────────────────────────────────────────
     @router.get("/audio/stats")
@@ -488,5 +483,20 @@ def create_audio_router(
             stats["pipeline"] = await audio_pipeline.get_stats()
 
         return stats
+
+    # ─────────────────────────────────────────────────────
+    # ENDPOINT: Récupérer un fichier audio généré
+    # ─────────────────────────────────────────────────────
+    @router.get("/audio/{filename}")
+    async def get_audio_file(filename: str):
+        """
+        Retrieve a generated audio file.
+        """
+        served = find_served_audio_file(OUTPUT_DIR, SERVED_AUDIO_SUBDIRS, filename)
+
+        if served is None:
+            raise HTTPException(status_code=404, detail="Audio file not found")
+
+        return ServedAudioResponse(served, filename=filename, media_type="audio/mpeg")
 
     return router

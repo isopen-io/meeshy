@@ -69,7 +69,7 @@ struct ConversationMediaHubView: View {
         HStack(spacing: MeeshySpacing.sm) {
             Image(systemName: "magnifyingglass")
                 .font(.subheadline.weight(.medium))
-                .foregroundColor(mutedText)
+                .foregroundStyle(mutedText)
                 .accessibilityHidden(true)
             TextField(ConversationMediaHubCopy.searchPlaceholder, text: $query)
                 .font(.body)
@@ -80,7 +80,7 @@ struct ConversationMediaHubView: View {
             if !query.isEmpty {
                 Button { query = "" } label: {
                     Image(systemName: "xmark.circle.fill")
-                        .foregroundColor(mutedText)
+                        .foregroundStyle(mutedText)
                         .frame(width: MeeshyControlSize.tapTarget, height: MeeshyControlSize.tapTarget)
                 }
                 .buttonStyle(.plain)
@@ -110,7 +110,6 @@ struct ConversationMediaHubView: View {
                     let selected = model.selectedKind == kind
                     Button {
                         guard !selected else { return }
-                        HapticFeedback.light()
                         model.select(kind)
                     } label: {
                         MediaHubSegmentChip(kind: kind, isSelected: selected, accentHex: accentColor, isDark: isDark)
@@ -217,14 +216,14 @@ struct ConversationMediaHubView: View {
             HStack(spacing: MeeshySpacing.xsPlus) {
                 Text("\(senderName(item)) · \(dateLabel(item.sentAt))")
                     .font(.caption)
-                    .foregroundColor(mutedText)
+                    .foregroundStyle(mutedText)
                     .lineLimit(1)
                 Spacer(minLength: 0)
                 if let goToMessage = actions.goToMessage {
                     Button { goToMessage(item.messageId) } label: {
                         Image(systemName: "arrow.turn.up.left")
                             .font(.footnote.weight(.semibold))
-                            .foregroundColor(Color(hex: accentColor))
+                            .foregroundStyle(Color(hex: accentColor))
                             .frame(width: MeeshyControlSize.tapTarget, height: MeeshyControlSize.tapTarget)
                     }
                     .buttonStyle(.plain)
@@ -280,7 +279,6 @@ struct ConversationMediaHubView: View {
 
     private func open(_ item: ConversationMediaHubItem) {
         guard let attachment = item.attachment else { return }
-        HapticFeedback.light()
         if let openVisual = actions.openVisual {
             openVisual(attachment)
         } else {
@@ -351,6 +349,7 @@ private struct MediaHubGalleryCover: View {
             captionMap: catalog.snapshot.captions,
             senderInfoMap: catalog.snapshot.senderInfo
         )
+        .environment(\.kernelKeep, KernelKeepContext(isRegistered: KernelEntryAvailability.accountIsRegistered, source: .conversation))
         // Seules les pièces d'un porteur que la loi de sortie laisse
         // enregistrer ont leur menu ⋯ (#9573).
         .contentExitGate(MessageExitOffer.mediaExitGate(

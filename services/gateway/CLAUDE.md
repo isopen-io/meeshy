@@ -156,6 +156,52 @@ la foi d'une panne.
 Corollaire de lot : **quand on rend un champ autoritatif côté client, on énumère TOUS les émetteurs
 serveur du même événement dans le même lot.**
 
+## Tout ce qu'une socket porte VOYAGE sur le pub/sub à chaque lecture de grappe
+
+`@socket.io/redis-adapter` répond à `FETCH_SOCKETS` en sérialisant, pour chaque
+socket de la room lue, **le `handshake` complet moins le seul `sessionStore`,
+plus `rooms` et `socket.data`**. Donc : tout `fetchSockets()` inter-nœuds publie
+ces trois choses, en clair, sur le canal Redis — et `clusterViewersOf` (#23599)
+lit délibérément la room de CONVERSATION, celle dont le dépôt dit qu'elle
+contient à peu près toutes les sockets de la grappe dans le salon global
+(#21124).
+
+**Les créances ne sont plus dedans depuis #23701.** `handshake.auth` est
+exactement là où les trois clients posent `token` / `sessionToken`, et
+`handshake.headers` portait `authorization`, `cookie` et `x-session-token` :
+`scrubHandshakeCredentials` (`socketio/utils/handshake-credentials.ts`, site
+unique) assainit le handshake en sortant de la porte d'authentification, par le
+`finally` de `handleTokenAuthentication` — le seul endroit qui couvre 100 % des
+sockets, puisque `_setupSocketEvents` l'appelle à chaque `connection` et qu'il en
+est l'unique appelant de production.
+
+Trois règles pour qui touche à ce chemin :
+
+- **La liste est BLANCHE, et elle énumère ce qui est LU.** Une liste NOIRE de
+  créances porterait la seconde affirmation que personne ne vérifie — « ce sont
+  LES créances » — fausse le jour où un client en annonce une septième. Ce qui
+  reste est `auth.client`, `auth.capabilities` et `headers['x-forwarded-for']`,
+  et les deux dernières sont lues **APRÈS** la porte : `auth.capabilities` par
+  `callRoomRecipients` sur le RÉSULTAT d'un `fetchSockets()` — donc sur une
+  socket DISTANTE — et `x-forwarded-for` par l'authentification MANUELLE. Le
+  cliquet `__tests__/security/handshake-served-keys-sweep.test.ts` exige que tout
+  lecteur du handshake déclare ses CLÉS et QUAND il lit ; **sa polarité est
+  l'inverse de celle d'un témoin de fuite** — une liste trop large se voit, une
+  liste trop ÉTROITE rend `undefined`, donc un ensemble de capacités VIDE et une
+  émission qui cesse **sans une ligne de journal**.
+- **Avant d'ajouter un champ à `socket.data`, se demander ce qu'il coûte de le
+  publier.** C'est le même canal : #23700 a plafonné le registre des regards pour
+  cette raison, et #23600 y a fait voyager une COORDONNÉE en le disant.
+- **Rien de ce qui vit dans l'état privé de l'adaptateur n'est réparable ici.**
+  La fenêtre de l'AUTHENTIFICATION reste ouverte et aucune écriture ne la ferme :
+  les créances doivent être là pour être lues, et les déplacer dans `socket.data`
+  serait pire. Elle est bornée par la durée d'une porte.
+
+À N = 1 l'adaptateur s'arrête à `numSub <= 1` et **ne publie jamais** : toute
+cette famille est LATENTE aujourd'hui et s'ouvre avec #9232.
+
+Décision : `decisions/2026-12-13-les-creances-d-une-socket-ne-survivent-pas-a-son-authentification-23701.md`.
+
 ### Connection Maps
 ```typescript
 connectedUsers: Map<string, SocketUser>   // userId → user info
@@ -340,11 +386,50 @@ P2002 → DuplicateEmailError / DuplicateUsernameError
 P2025 → NotFoundError
 ```
 
+## Les clés des services tiers appelés par le CLIENT se DISTRIBUENT par `GET /integrations` (#22989)
+
+Décision du porteur du 2026-12-08 : la passerelle sert les clés pour qu'elles ne soient sur aucune livraison et qu'une rotation atteigne tous les clients livrés. **Elle ne relaie pas le service** quand le fournisseur veut être appelé depuis l'appareil (KLIPY : https://docs.klipy.com/integration-requirements).
+
+- `routes/integrations.ts` : `CLIENT_INTEGRATIONS` est la table UNIQUE, avec un service par ligne et une variable d'environnement par plateforme (`ios`, `web`, `android`). La réponse ET son schéma se dérivent de la table : chaque service y figure toujours, à `null` quand il n'est pas configuré. **Ajouter un service = une ligne + son témoin**, jamais une nouvelle route.
+- La plateforme se lit sur `X-Meeshy-Platform`, puis `X-App-Platform`. Une plateforme inconnue, ou une clé hors de `^[A-Za-z0-9_-]{16,128}$`, donnent `null`. La réponse est `private, no-store`, avec `Vary` sur les deux en-têtes. Jamais la clé d'une autre plateforme.
+- Une variable ajoutée se déclare dans `docker-compose.{prod,staging,local}.yml` (service passerelle) et dans `.env.staging.template`, puis se pose dans les `.env` des serveurs. Ensuite, régénérer `route-manifest.json` si la table des routes bouge, et les catalogues (`api-endpoints:generate`, `ios-endpoints:generate`, `android-endpoints:generate`).
+- Le relais `routes/gifs.ts` (#22996) est DÉPRÉCIÉ : il ne reçoit plus rien, et il se retire à usage nul (#23011). Il n'a pas de clé à lui : il lit `KLIPY_WEB_API_KEY` dans `CLIENT_INTEGRATIONS`, le web étant son seul client. **Il n'existe aucune variable `KLIPY_API_KEY`** : une clé de service tiers a toujours une plateforme (décision porteur du 2026-12-09).
+- Décision : `decisions/2026-12-08-la-passerelle-distribue-les-cles-des-services-tiers-elle-ne-relaie-pas-22989.md`.
+
 ## Rate Limiting
 - Global: 300 req/min per IP
-- Mentions: max 50 per message, 5/min per recipient
+- Mentions (#21033 — mesuré, l'annonce précédente « max 50 per message, 5/min per recipient » était vraie sur les chiffres et muette sur l'essentiel) :
+  - **50 par message, comptés en PERSONNES distinctes, et la règle TRONQUE — elle ne refuse jamais un envoi.** `MAX_MENTIONS_PER_MESSAGE` (`validation/mention-list.ts`) s'applique au point où les deux sources de la liste convergent (`computeValidatedMentions`, `services/messaging/messageMentions.ts`), donc pour l'extraction depuis le contenu comme pour la liste explicite du compositeur, et sur les DEUX transports. La liste explicite est DÉDOUBLONNÉE avant la troncature (#17073) : le plafond compte des personnes, pas des occurrences, et `[victime ×50]` ne consomme pas cinquante créneaux.
+  - **5 par minute et par PAIRE (expéditeur → destinataire), sur la NOTIFICATION, jamais sur le message.** `consumePairNotificationBudget('mention', …)` (`services/notifications/pair-notification-budget.ts`) ; au-delà, la ligne `Mention` et le surlignage restent, seule la notification n'est pas créée. Un seul site CONSOMME (#17073 : le prédicat qui mutait était interrogé deux fois, donc le budget réel était 2) ; `pairNotificationBudgetAllows` est la question PURE que les éventails posent en filtre — elle lit `remaining` par `RateLimiter.peek`, jamais `retryAfter`, qui ne se pose qu'AU-DESSUS du plafond et dirait « ça passe » sur un seau exactement plein. Les trois familles de mention le partagent — message, publication, commentaire.
+  - **La fenêtre vit dans REDIS, donc le plafond est celui de la GRAPPE** (#21078) — `pair-notification-budget.ts`, un seau par famille, mêmes clés pour toutes les passerelles. Elle vivait dans deux `Map` d'INSTANCE (`recentMentions` et sa jumelle `recentReactions`) : « 5 par minute » valait alors 5·N avec N passerelles — et le défaut était DOUBLE dans un seul processus, le repli `getSharedNotificationService() ?? new NotificationService(prisma)` donnant un seau neuf à chacune des quatre instances de repli de production. Un redémarrage remettait tout à zéro, et l'éviction par ordre d'INSERTION rendait son budget à un seau saturé dès que son expéditeur faisait entrer assez de paires nouvelles ; ce dernier point disparaît par CONSTRUCTION, une fenêtre Redis s'effaçant par sa durée de vie.
+  - **La RÉACTION partage exactement cette règle et ce module**, avec son seau propre : 5 par minute et par paire, sur la notification (`consumePairNotificationBudget('reaction', …)`, trois familles — message, publication, commentaire). Saturer les mentions d'une paire ne ferme pas ses réactions. **Une QUATRIÈME famille de réaction existe et n'est PAS dans ce seau** : `friend_content_reaction`, l'éventail d'entourage (`services/notifications/fanout/activity-relay.ts`), qui a son propre seau Redis (`notif:relay-burst:…`) — elle n'est pas sans garde, elle est sous une AUTRE garde, et l'énumération ci-dessus ne la couvre pas (leçon 261 : une énumération porte deux affirmations).
+  - **La fenêtre est FIXE, pas glissante, et c'est une relaxation assumée.** Les `Map` retirées gardaient un horodatage par jeton et refiltraient à chaque question ; le magasin du dépôt pose la durée de vie une fois et ne la repousse pas. Le discriminant n'est pas la frontière nue (où les deux sémantiques s'accordent) mais le jeton pris TARD : en consommant son quota à la fin d'une fenêtre puis au début de la suivante, une paire obtient 2× le plafond dans un intervalle bien plus court que la minute. Reproduire une fenêtre glissante exigerait un ensemble ordonné Redis pour ce seul budget, donc une seconde sémantique de débit dans le paquet ; le choix est gelé par un témoin, et l'en-tête de `utils/rate-limiter.ts`, qui annonçait « Sliding window algorithm » depuis l'origine, est corrigé.
+  - **`RATE_LIMIT_DISABLED=true` annule désormais cet anti-spam** (les `Map` d'instance y étaient immunes) : `consume` et `peek` rendent `null` et tout passe. Sans portée en production ni en staging — `rateLimitDisabled()` court-circuite sur `NODE_ENV=production` — mais c'est une surface que le portage crée.
+  - **Redis absent ou en panne : FAIL-OPEN** — `consume`/`peek` rendent `null`, le geste passe, et rien n'a été compté donc rien n'est à rendre. Même arbitrage que les deux budgets ci-dessous : un débit est une borne d'ABUS, pas une garde d'autorisation, et les refus d'accès (sourdine, blocage, appartenance, protection du contenu) restent en amont. Hors hôte posé (tests, scripts) le repli est le magasin mémoire, partagé par le processus : un témoin le réarme par `resetPairNotificationBudgets()` — une ressource de processus ne repart pas à zéro en reconstruisant le service, et neuf suites l'ont appris en rougissant.
+  - **Il n'y a PAS de refus en amont sur un compte textuel de `@mot`** — `validateMentionCount` / `messageValidationHook` l'opposaient à trois routes REST, et le retrait (#21033) dit pourquoi à la place qu'ils occupaient : ils comptaient une propriété du TEXTE (une adresse e-mail comprise) pour décider d'une règle sur des PERSONNES, et refusaient là où la loi tronque.
 - Contact identifiers (#8104): `POST /users/me/contacts/match`, `POST /users/me/contacts/sync` and `PUT`/`PATCH /directory/contacts` share ONE bucket per account counted in submitted IDENTIFIERS (phones + emails + usernames), not requests — 20 000/hour and 50 000/day (`utils/contact-identifier-budget.ts`). A 5 000-contact book at 3 identifiers each passes in 2 000-contact batches; a repeated sweep gets `429 CONTACT_IDENTIFIER_BUDGET_EXCEEDED`
 - Discoverability (#8104): `hideProfileFromSearch` is honoured by EVERY identifier → account resolution (contacts match/sync/directory read, `/users/email/:email`, `/users/phone/:phone`, `/users/search`, `/directory/people`, mention directory) through ONE law, `services/profile-discoverability.ts` — hidden unless self or accepted friend, fail-closed
+- Community additions without consent (#19812): `POST /communities/:id/invite` and `POST /communities/:id/members` share ONE budget (`utils/community-addition-budget.ts`) — 30/hour and 100/day per ACTOR (debited before `isAddableUser`, so probing non-addable accounts costs), 10/day per ADDED person across all actors (debited only for a write, never when the actor is already refused), of which at most 3/day from the SAME actor (#20464 — an add/remove cycle cannot drain a person's bucket); `429 COMMUNITY_ADDITION_BUDGET_EXCEEDED` + `Retry-After`. Creating a salon in a community (`POST /conversations` with `communityId`) spends the same buckets, at the number of ENTRANTS (#20464); so do attaching a conversation to a PRIVATE community and switching a community to private, which admits its salon occupants (#20694 — the platform team's admin switch is dispensed: admin rank + written reason + audit log); in the creator's switch, an occupant whose own bucket is full no longer refuses the whole switch: they don't enter, aren't notified, leave the salons like a non-addable account, and the creator doesn't pay for them — `spendCommunityEntrantsSparingSaturated`, #20705 — while attaching stays all-or-nothing); adding ONE person to a salon of a private community (`POST /conversations/:id/participants`, `POST /conversations/:id/invite`) spends them too (#20703 — a batch answers `throttled` per refused person, the legacy `userId` form a 429), and so does ringing someone into a call of such a salon (`call:invite-participant`, #20740 — same buckets, reached through the server posed by `setCommunityAdmissionBudgetHost` at Socket.IO mount; refused ⇒ ack `RATE_LIMITED` + `retryAfter`, #20795; a refused invitation toward a blocked, deactivated or banned person in such a salon costs one unit too, unless the inviter may admit nobody; the `legacy-guest` of a single call enters nothing and pays nothing). An accepted debit whose write does not happen (ban race, vanished row, write that throws) is GIVEN BACK (`spendCommunitySalonAdmissionUndoable` + `givenBackOnFailure`); an attempt toward a non-addable account is not, and a debit Redis did not count (outage ⇒ `consume` null, fail-open) is never given back (#20795). Joining by link is dispensed (voluntary); unbanning pays only when it brings the person BACK into the community, and a refusal lifts the ban without restoring membership (`decisions/2026-11-28-l-entree-par-lien-ne-paie-pas-le-budget-des-ajouts-le-debannissement-si-20740.md`)
+- **Un rejeu au même `clientMessageId` ne consomme pas de budget d'envoi (#21945).** Les deux budgets socket — `MESSAGE_SEND` (20/min par compte) et `MESSAGE_SEND_PER_CONVERSATION` (10/10 s) — sont débités DEUX CRANS au-dessus de la garde d'idempotence : sur un rejeu, la ligne existe déjà, le serveur n'écrit RIEN, et le jeton restait consommé. Le contrat des clients PRESCRIT ce rejeu (ack perdu ⇒ repli REST ⇒ réémission socket au même cid ⇒ drain de l'outbox), si bien qu'un seul message payait trois ou quatre jetons et que le message SUIVANT — neuf — était refusé. Le jeton se REND (`socketio/utils/message-send-budget.ts`, site unique des deux transports ; `SocketRateLimiter.spend` / `giveBack`), **borné par `MESSAGE_SEND_REPLAY`** (60/min par compte) — sans cette borne, un rejeu deviendrait une lecture de base gratuite et sans plafond. La dégradation est MONOTONE (allocation épuisée ⇒ comportement d'avant le lot) et l'allocation décide du RENDU, jamais de ce qui est SERVI. Ne se rendent PAS : le jeton de compte d'un envoi refusé par le seau de conversation, un envoi refusé plus bas, et un jeton dont la fenêtre a ROULÉ (#20795 — un débit que le magasin n'a pas compté ne se rend jamais). `giveBack` est `async` par contrat, et depuis #21946 il l'est aussi par besoin — le magasin est dans Redis (voir ci-dessous). Décision : `decisions/2026-12-05-un-rejeu-au-meme-clientmessageid-ne-consomme-pas-de-budget-d-envoi-21945.md`
+- **Un geste idempotent de RÉACTION ne consomme pas son budget (#22036).** Les quatre handlers de réaction — message, pièce jointe, publication, commentaire — débitaient leur seau (30/min chacun) AU-DESSUS de leur garde d'idempotence : huit branches déclarent « rien n'a changé dans la base » et rendent `success`, et dans les huit le jeton restait consommé. Même forme que #21945 pour l'envoi, trouvée en posant la question qui le généralise ; la garde d'idempotence avait été écrite EN CONNAISSANCE du rejeu (son commentaire l'énumère : « a socket retry after a lost ACK », et l'outbox iOS porte une sorte `.sendReaction` avec sa politique de réessai), c'est le budget dix lignes plus haut qui l'ignorait. Le jeton se REND (`socketio/utils/reaction-budget.ts`, site unique des quatre handlers), **borné par une allocation par SENS** (`REACTION_ADD_REPLAY` / `REACTION_REMOVE_REPLAY` à 90/min, plus deux locales pour la publication et le commentaire) — sans quoi un no-op deviendrait une suite de lectures gratuite et sans plafond. Le plafond du chemin passe de **30 à 120** par compte et par minute (30 écrivants + 90 no-op dispensés) ; la dégradation est MONOTONE et l'allocation décide du RENDU, jamais de ce qui est SERVI. **Ne se rend PAS** : un geste REFUSÉ (la structure l'interdit — le refus rend un budget dont `rendre` est un no-op, #20795) et un jeton dont la fenêtre a ROULÉ. Sévérité plus basse que #21945 (30/min contre 10/10 s) : **piège armé, pas panne mesurée**. Les trois gestes voisins cités ici — `MESSAGE_DELETE` REFUSE un rejeu (`deletedAt: null` ⇒ « Message not found ») au lieu de le satisfaire, `CONVERSATION_JOIN` lit et sert à chaque fois, `LOCATION_LIVE_START` REMPLACE sa session donc écrit toujours — sont justes, et **l'énumération était incomplète** : voir le § suivant. Décision : `decisions/2026-12-05-un-geste-idempotent-de-reaction-ne-consomme-pas-son-budget-22036.md`
+- **La CLASSE entière est balayée depuis #23402, et « trois gestes voisins » en recensait trois sur trente-deux.** Le relevé part de la TABLE des budgets (48 entrées plus 8 déclarées ailleurs), jamais d'un `grep` de `giveBack` — qui ne rend que les sites déjà corrigés. Verdict : **vingt-huit budgets** sont clos pour l'une de quatre raisons (écrit ou diffuse TOUJOURS sur la branche admise · REFUSE un rejeu · LIT ET SERT à chaque fois, la réponse étant la valeur du geste · rendu déjà posé), et **quatre** relèvent du défaut.
+  - **`MESSAGE_CAPTURE` est fermé ici** (#23402) — et c'est le plus grave de la famille, parce qu'un budget épuisé n'y coûte pas une imprécision : il **perd l'avis de capture**, la seule chose qui apprend à la victime que son contenu éphémère a été capturé (#9617). Le seau est le plus serré du dépôt (**6/min**), et le rejeu est PRESCRIT par le contrat des deux clients qui l'implémentent (socket puis repli REST au même `captureId`, `ContentCaptureService` iOS et `ContentCaptureReporter` Android). **Ceci décrit la couche d'ENVOI seule : le contrat en a une AU-DESSUS**, la file, qui rejoue aussi un SUCCÈS dont la liste est incomplète — voir #23409 deux points plus bas, où s'être arrêté ici a coûté trois lectures et un mécanisme inutile. **Le lot a dû se corriger lui-même** : son premier jet ne rendait que le jeton de la déclaration, et affirmait du budget horaire des avis qu'il « n'a rien à rendre » — vrai de `noticeOne`, faux de `tallyOnExistingNotice`, son SECOND site de débit, que le même rejeu atteint et qui vaut **30 par HEURE**. Une phrase pour deux sites, dans le lot qui invoquait la leçon 261.
+  - **L'audit adversarial du lot a cassé son discriminant, et corrigé son arithmétique.** Le discriminant `attempts.every(=== 'already-noticed')` ferme la déclaration HOMOGÈNE et laissait ouverte la **MIXTE** — une sentinelle déjà annoncée plus quarante-neuf sondes jamais lues : les sondes paient leur `judge` (quatre lectures chacune) puis `continue` **sans pousser d'attempt**, donc le rendu partait. Trois faits en donnent la taille : `messageIds` est plafonné à **50** (`CONTENT_CAPTURE_MAX_MESSAGES`), `MAX_NOTICES_PER_REPORT` ne borne que les avis ÉCRITS (sur un rejeu pur la boucle parcourt les 50), et `judge` appelle la forme UNITAIRE `readerMayReadMessage`. D'où la seconde moitié du discriminant, `!probed`. **Et deux affirmations du dimensionnement étaient fausses** : « sous le limiteur global de 300 req/min par IP » (`registerGlobalRateLimiter` est un plugin **Fastify** — il n'existe AUCUN throttle global au niveau socket, mesuré : pas un `io.use`, pas un `socket.use`, pas un `onAny`) et « même forme que #21945 / #22036 » (même forme, pas même coût : *requêtes × lectures par requête* vaut ~240, ~360, et **~4 800** ici). L'allocation est descendue de 18 à **6**, le besoin ÉNONCÉ. **Une justification fausse coûte plus cher que l'absence de justification**, et les deux étaient vérifiables en une commande.
+  - **`already-noticed` ne signifie pas « rejeu »** : cinq situations sous un nom, dont trois n'en sont pas — l'avis MORT (atteignable sans montage : rétention d'un avis 24 h, vie de sa clé « déjà annoncé » ~48 h), le compte à `MAX_CAPTURE_COUNT` (une capture NEUVE), le `catch`. Leçon 261 appliquée non à une liste de sites mais à **la valeur d'un type somme**. Suivi restant : #23408 (qualifier le verdict).
+  - **#23409 EST LIVRÉ, et il a DEUX moitiés.** (a) Le jeton horaire se rend désormais **au MESSAGE**, plus à la déclaration : la portée déclaration jetait le jeton d'un no-op dès qu'un VOISIN avait écrit, et — pire — à seau horaire à 29 un seul rejeu ÉPINGLAIT le plafond (second `spend` refusé, `break`, aucun rendu), si bien que **la capture suivante, neuve et légitime, n'écrivait plus aucun avis**. Le rendu sur place n'exige aucune allocation, mais **pas pour la raison que le lot a d'abord écrite** : « le seau horaire borne les écritures, donc son rendu n'ouvre aucune lecture » est FAUX — mesuré par l'audit adversarial, le seau horaire était aussi ce qui ARRÊTAIT la boucle, et chaque no-op y coûte une lecture (`dedup.get` + `message.findUnique`), si bien que le rendu ouvre bien des lectures. Ce qui tient est qu'elles sont **BORNÉES et que le plafond ne bouge pas** : au plus 50 par déclaration (`CONTENT_CAPTURE_MAX_MESSAGES`), les déclarations bornées par `MESSAGE_CAPTURE` (6/min) plus `MESSAGE_CAPTURE_REPLAY` (6/min) ⇒ **600 `message.findUnique`/min par (acteur, conversation)**, le chiffre d'AVANT le lot (l'ancien canal `extras` rendait déjà ces jetons sur le chemin dominant). Ce que le seau borne vraiment, ce sont les ÉCRITURES — un avis écrit ou un compte réécrit GARDE son jeton — et c'est cela qui rend le rendu sûr. Le canal `extras` de `capture-budget.ts` est retiré. (b) **La preuve du jugement est relevée UNE fois** : `judge` employait la forme UNITAIRE `readerMayReadMessage` par message plus un `findFirst` d'entrée d'écran, soit **~250 lectures de base pour une déclaration de cinquante** — le coût qui faisait de ce chemin le plus cher de la famille, donc la raison d'être de toute l'arithmétique de rendu. Il emploie `readerMayReadMessages` (même loi, témoin d'équivalence ligne à ligne) et un `findMany` : **DEUX interrogations, soit ~5 lectures de base pour la déclaration entière, quel que soit le nombre de messages**. Attention au compte : la loi vaut **4** lectures pour un inscrit sans lien, **5** derrière un lien de partage et 2 à 3 pour un invité anonyme (figées par `messageReadAccess.batch.test.ts`) — « deux » ou « trois » sont faux, et les témoins portent sur l'INVARIANCE, jamais sur un chiffre. Trois conséquences assumées et écrites sur place : une levée refuse désormais TOUS les candidats (fail-closed sur la portée du relevé ; **l'espérance de perte est IDENTIQUE**, 50·q des deux côtés puisque le compte de lectures est le même — le premier jet écrivait « ~150p contre ~200p », faux) — **et les DEUX clients la rattrapent, par conception.** Il a fallu deux passages d'audit pour l'établir : il est vrai qu'iOS ne se replie sur REST que dans son `catch` et Android seulement sur un échec, mais `sendContentCapture` n'a qu'UN appelant de production, et c'est une FILE dont la règle (`ContentCaptureDispatchOutcome.of`, miroir exact entre `ContentCapture.swift` et `ContentCaptureDispatchOutcome.kt`) rejoue un **SUCCÈS dont la liste est incomplète**, deux fois (`unnoticedRetries`), avec recul exponentiel, en survivant au relancement — son doc-comment nommant le cas, « un message JUGÉ mais non annoncé ». **Il n'y a donc PAS de réessai serveur** : un premier jet en avait ajouté un, justifié par « rien ne rattrape » (faux) et chiffré `50·q²`, ce qui suppose une INDÉPENDANCE que son absence de délai rend fausse — pour les pannes qui comptent, `P(2ᵉ | 1ᵉʳ) ≈ 1`, donc l'espérance restait ≈ 50·q, et il doublait les lectures du chemin d'échec pour rien. **Un mécanisme redondant avec un mécanisme meilleur se retire.** Enfin **une erreur de CODE remonte** (`TypeError`/`ReferenceError` seulement : `SyntaxError` est celle de `JSON.parse`, donc de la DONNÉE, et la nommer inverserait l'intention ; `RangeError` couplerait un refus fail-closed à toute récursion future) au lieu de se déguiser en « rien à annoncer » (c'est ce déguisement qui a caché quatre rouges du lot) ; et le discriminant `probed` RESTE — le batching retire la raison de COÛT, pas la raison de FOND, rendre un SONDAGE étant une surface d'énumération quel que soit son prix.
+  - **LA CLASSE EST CLOSE depuis #23404 et #23405** (2026-12-12), et les deux derniers sont des verbes d'APPEL. `call:force-leave` était le plus sévère du relevé : iOS l'émet **avant chaque appel sortant** en pré-vol de nettoyage de zombie, et son propre commentaire dit « idempotent, no-op si pas de zombie » — **le cas nominal est donc le no-op**, et il payait un jeton sur le seau de 20 PARTAGÉ avec le `call:end` qui terminera l'appel (mesuré : vingt pré-vols le remplissaient et fermaient la terminaison suivante). `call:leave` est de la même forme sur sa branche « participant déjà parti ». Site unique : `socketio/utils/call-leave-budget.ts`, allocation `CALL_LEAVE_NOOP` **dérivée du besoin** — `CALL_INITIATE` borne les sortants à 5/min donc les pré-vols à 5, et chaque appel commencé peut rendre un `call:leave` no-op : 5 + 5. Le seau reste PARTAGÉ, parce que « même intention » est juste des gestes qui FONT quelque chose ; le rendu ne dispense que ceux qui n'ont rien fait. Ni retirer le pré-vol (il répare une panne réelle du serveur, et la rétrocompatibilité impose que les versions livrées continuent de l'émettre), ni lui donner son propre seau (la surface d'abus de la famille passerait à 40/min sans fermer le défaut de classe) — instruction écrite dans #23404 avant la première ligne.
+  - **`CALL_RECORDING` est fermé par #23405**, et sa décision de structure vaut d'être retenue : deux branches rendaient `success` sans rien écrire (arrêt d'un enregistrement DÉJÀ arrêté, consentement DÉJÀ donné), **mais elles ne se RECONNAISSENT pas pareil**. Un éventail VIDE est l'issue nominale d'un PREMIER consentement — qui a bien écrit, les autres n'ayant pas encore consenti — autant que celle d'un consentement répété. Un handler qui aurait déduit l'inertie de `broadcasts.length === 0` aurait rendu le jeton de chaque premier consentement, sur la branche la plus fréquente. C'est donc l'autorité qui **DÉCLARE** (`RecordingOutcome.sansEffet`, lu sur la ligne avant l'écriture idempotente) et le handler qui **APPLIQUE** — deux moitiés, un témoin chacune. Sévérité : piège armé, pas panne mesurée (aucun rejeu automatique côté client, le SDK iOS traite l'échéance comme un refus et ne réémet pas). Allocation `CALL_RECORDING_NOOP` à **4** : la fenêtre de consentement vaut 30 s, donc au plus deux fils aboutissent dans la minute du seau, et un participant n'y émet que deux gestes duplicables par fil. **Et le lot a trouvé un double PARTIEL que `tsc` ne peut pas voir** (le `tsconfig` exclut les tests) : le harnais passait `{ checkLimit }` seul, et les trois verbes rendaient `INTERNAL_ERROR` dès que le handler a dépensé par `spend`.
+  - **Le MÉCANISME a désormais un cœur** : `socketio/utils/undoable-socket-budget.ts` (#23405), extrait par la famille qui en aurait écrit la cinquième copie. Ce qui N'y déménage pas est délibéré — le discriminant de chaque famille, son allocation et son arbitrage de sévérité restent dans son module, parce que c'est là qu'un futur lot de cette famille les cherchera. Les trois familles aînées (`message-send-budget`, `reaction-budget`, `capture-budget`) restent à migrer : **#23447**.
+  - **Une famille VOISINE est relevée et n'est pas de cette classe** : `noticeOne` consomme son jeton horaire puis, si l'écriture de l'avis rend `null`, laisse le jeton consommé — famille `givenBackOnFailure` (#20795), pas famille idempotence, et l'allocation de REJEU n'a aucun sens pour un échec de base. Lot séparé : **#23406**.
+  - **Un bord de METHODE en est sorti** : pour les verbes SANS ack — toute la famille « fire-and-forget » des appels — « une branche qui rend `success` » n'a aucune forme littérale. Le discriminant utile est **« se tait SANS ERREUR après le débit, sans rien écrire ni diffuser »**, et c'est lui, pas le premier, qui fait sortir `call:force-leave`.
+- **La fenêtre des 56 budgets Socket.IO vit dans REDIS, et dégrade vers le PROCESSUS (#21946).** `SocketRateLimiter` comptait dans une `Map` d'INSTANCE. Le défaut a DEUX moitiés : le **redéploiement** remettait tous les seaux à zéro (réel dès maintenant) et le **multi-instance** faisait valoir « 20 envois/minute » 20·N (LATENT — `docker-compose.{prod,staging}.yml` déclarent la passerelle sous un `container_name` fixe, qui interdit `--scale`, et aucun `replicas` n'existe : **N = 1**). L'adaptateur Redis de Socket.IO est câblé, mais **un adaptateur câblé prouve que le code SUPPORTE une topologie, pas que le dépôt la DÉPLOIE** — la première rédaction de ce § déduisait l'une de l'autre. Le compte est 56 et non 48 : huit budgets sont déclarés hors de `SOCKET_RATE_LIMITS` et passés au même limiteur (réactions de publication et de commentaire, et les DEUX budgets E2EE). L'en-tête du fichier annonçait pourtant un Redis qu'AUCUN chemin n'empruntait, et deux autres commentaires le redisaient : l'affirmation se relisait comme une garde de grappe déjà posée, donc comme une raison de ne pas regarder. Site unique du magasin partagé : `utils/socket-rate-limit-cluster.ts`, posé au montage Socket.IO (`MeeshySocketIOHandler`) avec le MÊME client Redis que les autres budgets.
+  - **La divergence avec #21078 est la décision du lot : Redis muet ne laisse PAS passer.** Les deux couches comptent toujours, et un geste est refusé dès que l'une est pleine. Quand Redis répond, son compte majore toujours le local (il compte ce processus plus les autres), donc c'est lui qui décide ; quand il se tait — panne, pas d'hôte, `RATE_LIMIT_DISABLED` — le plafond du PROCESSUS tient la garde au lieu de disparaître. **Un seau qui borne l'ÉPUISEMENT DE RESSOURCE ne peut pas être fail-open comme celui qui borne le SPAM d'une notification** : là-bas laisser passer coûte une bannière, ici un processus, et un fail-open pur échangerait « 20·N » contre « aucun plafond » au moment précis où la passerelle est déjà fragile. La dégradation n'ouvre aucune fenêtre de grâce (le compteur local est déjà chaud), et le portage ne crée donc PAS la surface `RATE_LIMIT_DISABLED` que l'issue anticipait.
+  - **La fenêtre est alignée sur l'ÉPOQUE, et c'est structurel.** Deux processus ne peuvent s'accorder sur une fenêtre qui démarre au PREMIER geste : chacun en ouvrirait une à la sienne, soit N clés pour une fenêtre logique. Ce n'est pas la relaxation de #21078 (glissante → fixe) : la fenêtre était DÉJÀ fixe, seule son ORIGINE change, et la propriété de bordure (2·plafond sur un intervalle court) existait dans les deux régimes — une fenêtre qui démarre au premier geste de l'abuseur lui est parfaitement connue. L'alignement rend en prime GRATUITE l'identité de fenêtre que `giveBack` exige (#21945) : la clé porte le début de fenêtre, donc une fenêtre qui a roulé n'a plus de clé à créditer.
+  - **Le magasin partagé est BORNÉ DANS LE TEMPS** (50 ms, `Promise.race`, la promesse perdante gardée par un `.catch`) : la dégradation ne couvrait que les ERREURS, et un Redis vivant mais non réactif (fsync d'AOF, réécriture, swap) ne rejette rien — mesuré **2 852 ms sur un seul `spend`**, sur des chemins qui en font quinze à vingt-cinq d'affilée (`CALL_ICE_CANDIDATE`, 150/5 s). Le délai est à plus de 400× le p95 mesuré (0,115 ms), donc il ne peut pas se déclencher sur un magasin sain.
+  - **Un débit que la grappe n'a pas compté ne se rend pas à la grappe** : `RateLimitSpend.clusterCounted` le déclare, et `giveBack` prend le DÉBIT au lieu de sa seule fenêtre — un numéro de fenêtre ne dit pas ce que le magasin partagé a fait. Sans ce bit, un rendu après un accroc Redis créditait le jeton d'une AUTRE passerelle, au-dessus du plafond annoncé (doctrine #20795, que le fichier citait déjà sans pouvoir la respecter).
+  - **Le partage SUPPOSE des horloges synchronisées** : deux passerelles décalées de δ ≥ `windowMs` ne partagent plus RIEN, et le plafond redevient celui du processus, silencieusement. Prémisse d'exploitation (NTP), écrite parce qu'une prémisse non écrite est ce que ce lot corrige par ailleurs.
+  - **`getRateLimitInfo` et `reset` sont `async`** (elles lisent le magasin partagé) ; `checkLimit`, `spend` et `giveBack` l'étaient déjà depuis #21945 — l'avertissement de l'issue (« le portage rend `checkLimit` asynchrone, ce qui touche une douzaine de handlers ») était soldé par un lot antérieur. **Et il ne reste AUCUN appelant de production de `getRateLimitInfo`** : ses trois sites sont passés à `spend`, parce que `checkLimit` puis `getRateLimitInfo` sont DEUX lectures et que la seconde ne peut pas dire si elle regarde la fenêtre qui a refusé — sur une frontière, elle annonçait un délai pris dans la fenêtre SUIVANTE. `ReactionHandler` avait retiré ce motif pour cette raison exacte ; `checkSocketRateLimit` le portait encore pour ses sept appelants. La méthode est gardée comme la lecture NON consommante de la fenêtre : sonder un seau plein par un `checkLimit` consomme un jeton et falsifie l'arithmétique d'un rendu.
+  - Preuve : `utils/__tests__/socket-rate-limiter-cross-instance-21946.test.ts` (deux instances INDÉPENDANTES sur un `redis-server` réel, sous `describeWithRedisServer`) et `…-degradation-21946.test.ts` (sous un magasin qui JETTE, le dépassement est refusé quand même). Décision : `decisions/2026-12-06-la-fenetre-des-budgets-socket-vit-dans-redis-et-degrade-vers-le-processus-21946.md`
 - Status updates: throttled to once per 5 seconds
 - No per-account cap on message sending: `registerMessageRateLimiter` (20/min) had no production caller and was removed by #4687 — the global 300 req/min limiter is the only guard on `POST /messages`
 
@@ -472,6 +557,32 @@ l'appelant résout `undefined` qu'elle soit gardée ou non. Écouter
 `process.on('unhandledRejection')` autour de l'appel, puis franchir la phase
 « check » (`setImmediate`) — cf. `captureUnhandledRejections` dans le harnais.
 
+### Et une suite SAUTÉE est verte, donc son silence ne prouve rien (#21126)
+
+La règle de ce § porte sur un témoin qui ne peut pas TOMBER. Il en existe une
+forme plus discrète : un témoin qui ne peut pas être LANCÉ. Deux suites exigent
+un `redis-server` RÉEL — la fan-out inter-instances (#3723) et l'**EXCLUSION à
+travers les nœuds** (#21081, #16800), qui est une propriété de SÉCURITÉ qu'aucun
+double ne peut prouver. Les deux décidaient CHEZ ELLES de se sauter quand le
+binaire manquait du PATH ; la CI ne l'installait pas. Mesuré sur le run
+47342959710 : deux tranches rendaient « Test Suites: 1 skipped », et la propriété
+n'était gardée en CI par personne.
+
+**Le discriminant d'un saut est l'ENVIRONNEMENT, pas la disponibilité du
+binaire** : hors CI on saute en le disant, sous CI on ROUGIT en nommant l'étape
+qui l'installe. Site unique du verdict :
+`src/__tests__/helpers/redis-server-suite.ts`, à appeler par
+`describeWithRedisServer` — une suite ne refait pas sa sonde (cliquet
+`src/__tests__/redis-server-skip-single-site-guard.test.ts`, inventaire VIDE),
+et la ligne `apt` ne disparaît pas en silence (cliquet côté `shared` :
+`packages/shared/__tests__/ci/redis-server-installed-where-the-gateway-suite-runs.test.ts`).
+
+Les deux moitiés sont nécessaires et aucune ne subsume l'autre : installer le
+binaire sans faire rougir son absence répare l'INSTANT ; faire rougir sans
+l'installer casse le gate. Et il n'y a **pas d'échappatoire** par variable
+d'environnement — c'est ce que quelqu'un posera le jour où le rouge dérange.
+Détail : `tasks/lessons/le-discriminant-d-un-saut-de-suite-est-l-environnement-pas-la-disponibilite-du-binaire.md`.
+
 ## Caching Patterns (Obligatoire)
 
 Reference: `docs/superpowers/specs/2026-03-17-architecture-bible-design.md` Patterns G1-G7
@@ -479,6 +590,37 @@ Reference: `docs/superpowers/specs/2026-03-17-architecture-bible-design.md` Patt
 ### Auth User Cache
 Auth middleware Prisma query should be cached in Redis (5min TTL).
 Invalidate on: profile update, role change, language change.
+
+### Un cache invalidable a TROIS états, et le troisième n'existe que si on le nomme
+
+Chaud, froid, **en vol**. Sans carte de lectures en vol, un cache mémoire qui lit
+la base sur un miss porte deux défauts, et le second annule sa raison d'être :
+
+- K appels concurrents pour la MÊME clé paient K allers-retours (*stampede*) —
+  invisible aux témoins de valeur, chacun rendant la bonne réponse ;
+- **une invalidation ne peut pas gagner contre une lecture déjà partie.** La
+  purge vide le cache ; la lecture d'AVANT y remet sa valeur périmée APRÈS, pour
+  tout le TTL. C'est exactement le symptôme qu'un cache invalidable existe pour
+  supprimer.
+
+> La question n'est pas « la purge atteint-elle toutes les copies ? » — une
+> question d'INVENTAIRE — mais **« que fait la purge d'une lecture PARTIE AVANT
+> elle ? »**, une question d'ORDRE, qu'aucun inventaire ne rend.
+
+Référence : `services/preferences/privacy-cache.ts` (#21008) — carte de promesses
+par clé, bornée et SANS TTL (l'entrée se retire dans les deux issues, synchronement
+dans le premier gestionnaire attaché à la lecture ; une expiration créerait un état
+« en vol mais expiré » indiscernable d'une entrée NEUVE), retrait comparant
+l'IDENTITÉ de la promesse, et un compteur d'invalidations capturé au départ qui
+décide du RANGEMENT — jamais de ce qui est rendu à l'appelant. Décision :
+`decisions/2026-11-29-le-cache-des-preferences-dedouble-ses-lectures-en-vol-21008.md`.
+
+**Et une défense posée chez un APPELANT ne protège que cet appelant.** Le drain de
+reconnexion sérialisait ses K lectures derrière une lecture jetée (#20978) ; la
+déduplication dans l'unité partagée couvre TOUS les sites d'appel du cache, et
+l'atténuation est partie avec le lot. Le compte n'est pas écrit ici — le lot
+l'avait estimé à sept et mesuré à plus de vingt ; il se relève par
+`grep -rn 'loadPrivacyPreferencesCached(' src | grep -v __tests__`.
 
 ### ConversationId Cache
 `normalizeConversationId` MUST cache identifier→ObjectId mapping in memory (immutable data).
@@ -531,6 +673,96 @@ Le **repli terminal est un PARAMÈTRE**, pas un défaut partagé : `resolveUserL
 retombe sur `'fr'`, plusieurs sites sur `'en'`. Le garder au site rend visible la
 question produit — « quelle langue pour un compte sans AUCUNE préférence ? » — sans
 la mêler à un correctif de Prisme.
+
+## Toute porte qui sert les DROITS d'un participant sert l'ensemble RÉSOLU
+
+`Participant.permissions` est l'INSTANTANÉ pris au join ;
+`anonymousSession.rights` est le DELTA qu'un hôte pose sur CE participant, et il
+passe DEVANT. La loi est `services/participantRights.ts`
+(`resolveParticipantRights` → `resolveEntryRights` → `servedParticipantSendRights`),
+et `middleware/auth.ts` la fait respecter à chaque envoi.
+
+**Les deux colonnes DIVERGENT, par décision.** `PATCH …/participants/:id/rights`
+n'écrit QUE la surcharge : un droit ramené à sa valeur du join voit son entrée
+EFFACÉE, pour qu'une surcharge retirée fasse retomber le droit sur sa valeur
+d'origine (`participant-rights-core.ts`). Il n'y a donc **aucune écriture à
+aligner** — devant une lecture qui sert l'instantané, la seule réparation
+possible est de RÉSOUDRE. C'est le constat de #20277, où `GET /conversations/:id`
+— la lecture d'AMORCE que les trois clients montent à chaque ouverture de fil —
+servait l'instantané nu, pendant que `participant:rights-updated` servait le
+résolu : un tiroir de composeur qui s'ouvre puis se ferme à la première socket.
+
+**Et la divergence ment dans les DEUX sens.** Un droit RETIRÉ laissé à `true`
+offre une tuile pour un geste refusé en 403 ; un droit ACCORDÉ laissé à `false`
+cache une tuile pour un geste que le serveur accepte. Le second sens n'apparaît
+qu'une fois le premier corrigé — tant qu'aucun client ne lit les droits, le
+tiroir reste ouvert et le cas « accordé » marche par accident.
+
+> **Un lot qui met un client à lire une donnée hérite de la question de sa
+> JUSTESSE, et aussi de celle de son SENS D'ERREUR.**
+
+Deux pièges de mise en œuvre, tous deux mesurés :
+
+- **La projection ne coûte pas ce qu'on croit.** Charger `anonymousSession`
+  ENTIER rehydrate `sessionTokenHash` et l'identité de l'invité pour 100
+  participants par ouverture — ce qu'iter 35 (F8) avait retiré exprès. Mais
+  `anonymousSession: { select: { rights: true } }` ne ramène que huit booléens
+  d'un document **déjà lu** : une projection, pas une requête, pas une jointure.
+  **Avant d'arbitrer un périmètre sur un coût supposé, mesurer la projection
+  étroite** — ici l'arbitrage « la ligne de l'appelant ou toutes ? » a disparu.
+- **Le `select` est invisible à tout témoin de valeur** (§ Language Resolution,
+  troisième piège) : un double Prisma rend ce qu'on lui dit. Une lecture résolue
+  se garde par DEUX témoins — un de PROJECTION sur la requête, un de VALEUR sur
+  la réponse sérialisée — et aucun ne subsume l'autre.
+
+**`canViewHistory` n'est PAS un droit d'émission** : c'est un fait de MODÉRATION
+(#4056), retiré du push par #4009 et de la fiche par `disclosableEntryRights`.
+Il ne sort d'aucune ligne servie, et le retrait se fait À LA SOURCE —
+`servedParticipantSendRights` dérive son énumération de
+`PARTICIPANT_SEND_RIGHT_NAMES`, et `participantRowWithServedRights` retire la
+source de la surcharge, qui le porte. S'en remettre à l'omission de
+`conversationParticipantSchema` serait un piège armé, pas une protection.
+
+**Les lecteurs de cette loi ne se comptent pas sur le nom du champ.** #20277 a
+demandé « qui sert `permissions` ? » et a trouvé cinq lecteurs ; la question
+juste est « qui dit à un client ce qu'il a le droit d'envoyer ? », et elle en
+rend six — `serializeConversationParticipant` sert `canSendMessages` /
+`canSendFiles` / `canSendImages` **aplatis** depuis l'instantané, sur cinq sites
+dont la collection de SYNCHRONISATION et la diffusion `participant:role-updated`
+(dette mesurée : **#20292**).
+
+> **Une énumération de lecteurs d'une loi se fait sur ce que la loi DÉCIDE, pas
+> sur le nom du champ qui la porte.** Même famille que la leçon 261.
+
+### Un témoin de RETRAIT ne peut pas vivre derrière le sérialiseur
+
+La règle « un témoin de confidentialité assert sur la VALEUR SERVIE » (cycle 83)
+garde une **FUITE** : le sérialiseur y est en aval du défaut, donc si la clé sort
+c'est qu'elle a traversé, et le témoin tombe.
+
+Elle ne garde pas un **RETRAIT**. Quand le schéma ne déclare pas la clé,
+fast-json-stringify la supprime quoi que le code remette : un témoin de route ne
+distingue plus « le code a retiré » de « le schéma a supprimé », et c'est la
+seconde qui répond, parce qu'elle répond toujours. Mesuré en livrant #20277 — le
+témoin de route posé sur le retrait de `anonymousSession` est resté **VERT** sous
+la mutation qui rendait la fabrique bavarde.
+
+Le témoin d'un retrait vit donc au niveau de **l'objet, avant sérialisation** —
+la loi, la fabrique, le helper. Le témoin de route se garde quand même, comme le
+piège armé du cycle 84 (le jour où quelqu'un déclare la clé, c'est lui qui
+l'obligera à voir ce qu'il ouvre), **et son doc-comment ÉCRIT ce qu'il ne prouve
+pas** : un témoin dont la limite n'est pas écrite se lit comme une garde
+complète. Détail :
+`tasks/lessons/2026-11-22-un-temoin-de-non-fuite-derriere-un-serialiseur-qui-supprime-deja-la-cle.md`.
+
+### Et un `any` au site d'appel annule les lois de type qu'il traverse
+
+`participantRowWithServedRights` rend `Omit<T, 'anonymousSession'>`. Appelé sur
+un `any[]`, `Omit<any, …>` ne veut rien dire : le compilateur a perdu jusqu'à
+l'`id` de la ligne, et `membersServedToViewer<T extends { readonly id: string }>`
+l'a refusé (`TS2345`). La réparation n'est pas un cast mais un TYPE NOMMÉ dérivé
+du `select` qui produit la ligne — `ConversationDetailParticipantRow =
+Prisma.ParticipantGetPayload<…>`, la même forme que `ConversationListRow`.
 
 ## Toute porte qui sort un profil de TIERS filtre sa présence
 
@@ -737,6 +969,255 @@ co-appartenance ne vaut rien : la route passe TOUTES ses lignes par
 `resolveForTargets(viewer, ids)`, et `hasAccess` ne gouverne plus que la liste.
 Le seul régime est le strict ; la seule variable est le viewer.
 
+## Une audience de diffusion lit la participation VIVANTE — et le cliquet qui le garde balaie DEUX paquets
+
+**La loi vit dans `@meeshy/shared/utils/participation-vivante` depuis #20111**,
+et `routes/conversations/utils/access-control.ts` la RÉ-EXPORTE sous le même nom
+— le cliquet la reconnaît à cette orthographe, et la renommer reclasserait son
+inventaire entier. Ce qui a forcé le déménagement : **`services/agent` lit
+`Participant` lui aussi et ne pouvait rien importer de la passerelle.** Ses
+trois lectures — les deux sélecteurs de membres DORMANTS, qui décident à la
+place de QUI l'agent va parler, et la MESURE qui élit les conversations à
+scanner — portaient `isActive` NU. Un membre actif-et-banni y était éligible :
+l'agent publiait un message signé de quelqu'un d'EXCLU dans le fil dont il est
+exclu — pas une fuite de lecture, une **INJECTION de contenu attribuée à une
+personne bannie**. `unsetOrNull` / `differsOrUnset` ont déménagé avec elle
+(`@meeshy/shared/utils/prisma-unset`) ; `src/utils/prisma-unset.ts` est une
+coquille de ré-export, et les **53 fichiers** de la passerelle qui importent
+ce chemin sont inchangés (mesuré ; `tsc` le prouve).
+
+**La portée du balayage est une LISTE DE RACINES, plus un `path.resolve`**, et
+elle NOMME ce qu'elle laisse dehors (`AUDIENCE_ROOTS` /
+`AUDIENCE_SCOPE`) : `services/gateway/src` (préfixe vide, l'orthographe
+historique) et `services/agent/src` (préfixe `@meeshy/agent/`).
+`services/translator` (Python, aucun client Prisma), `packages/shared` (qui
+DÉCLARE la loi et n'interroge rien) et `apps/*` (aucun client Prisma instancié)
+sont dehors parce qu'ils n'ont **aucune lecture à garder**.
+
+**`scripts/` en a, lui, et sa ligne a dû être réécrite** — 6 lectures de
+`Participant` dans 4 fichiers, dont `mesure-succession-plafonds.ts` qui porte une
+portée écrite sur `isActive` NU, c'est-à-dire exactement le discriminant du
+balayage. Sa raison de sortie n'est donc PAS « aucune lecture à garder » mais
+**« hors CI, aucune surface servie, aucune de ces lectures ne décide d'une
+autorisation »** : des outils de migration et de mesure qu'un humain lance à la
+main. C'est écrit dans une table, pas déduit d'un chemin, et une racine déclarée
+absente du disque JETTE.
+
+> **Une racine EXCLUE porte une raison, et la raison est une affirmation comme
+> les autres.** Le premier jet de cette table a écrit « aucun accès base » de
+> `scripts/` — faux, et faux précisément là où la leçon du lot demande que
+> l'exclusion soit « vérifiable ». Le remède n'est pas d'entrer la racine : la
+> bonne raison existait, elle n'avait pas été cherchée.
+
+> **#20091 avait déplacé la portée de `src/socketio/` à `src/` — d'un
+> RÉPERTOIRE, pas d'un PAQUET.** La leçon qu'il écrivait (« une portée est une
+> affirmation, et c'est celle que personne ne relit, parce qu'elle ne ressemble
+> pas à un inventaire ») valait d'un cran de plus que celui où il l'a appliquée.
+> Devant une portée corrigée, demander : **de quel cran l'a-t-on bougée, et
+> y a-t-il un cran au-dessus ?** Un `path.resolve` ne dit jamais où il s'arrête.
+
+`PARTICIPATION_VIVANTE` (`isActive: true` **et** `bannedAt` nul ou absent) est
+la loi que les portes d'accès DEVRAIENT épeler — et **elle n'est pas tenue
+partout.** Le compte vit dans les témoins du cliquet
+(`audience-law-scope.test.ts` § « la distribution mesurée »,
+`audience-law-nested-scope.test.ts`), jamais dans cette phrase : il a déjà été
+écrit ici deux fois, et le cycle 195 l'a déplacé de ~100/~22 à 87/43 **sans que
+le dépôt change** — c'est le DISCRIMINANT qui avait changé. Un compte recopié
+dans un document dérive au premier élargissement de l'instrument qui le produit.
+
+> **Ne pas lire la phrase « c'est la loi de toute porte » comme une mesure.**
+> C'est une cible. Le cycle 194 a écrit l'absolu ici, et son audit adversarial
+> l'a mesuré faux le jour même — un document qui dit vrai sur le principe et
+> faux sur l'état est plus coûteux qu'un document absent (§ cliquet de la table
+> des routes).
+
+**Et ce paragraphe l'a lui-même payé une seconde fois.** Il affirmait, jusqu'au
+cycle 202, que `POST /conversations/:id/messages` (`messages-send.ts`) « admet
+sur `isActive` nu — un banni-mais-actif peut encore ENVOYER ». **Mesuré FAUX**
+(#20183) : la clause nue de ce fichier est un RÉSOLVEUR d'identifiant, et
+l'autorisation vit en aval — `MessagingService.handleMessage` relit la ligne
+(`findUnique`, `bannedAt` PROJETÉ) et refuse (#10440) ; le cache de lecture
+porte `bannedAt` et les deux sites de bannissement l'invalident
+(`participant-ban-core.ts`) ; la branche ANONYME, qui ne lit rien du tout, tombe
+sur la même garde plus le contrôle `p.conversationId !== conversationId` et les
+refus de `ensureParticipantFromMember` (#10443, #16724). La même phrase vit dans
+#20093, qui en est la source.
+
+> **Une clause nue n'est pas une fuite — « un audit qui liste des `select:` ne
+> liste pas des fuites » vaut aussi des `where:`.** La question n'est pas
+> « cette clause est-elle la bonne ? » mais **« qui AUTORISE ce que cette clause
+> rend ? »**, et il faut suivre la valeur jusqu'au site qui refuse. Une porte
+> que deux documents déclarent ouverte envoie réparer ce qui tient, et détourne
+> des six qui ne tenaient pas (voir le § suivant).
+
+**CINQ portes de la famille des LIENS DE PARTAGE étaient bien nues, et elles
+sont fermées** (#20183, cycle 202) : la FABRICATION d'un lien
+(`share-link-mint.ts`, les deux routes), les deux LISTES **avec
+`?conversationId=`** (`GET /conversations/:id/links`,
+`GET /links?conversationId=`), la FICHE d'un lien
+(`findActiveUserParticipant`) et ses MESSAGES (`messages-retrieval.ts`).
+#20135 n'avait fermé que l'ADMINISTRATION d'un lien ; la fabrication est la plus
+grave des cinq — un lien fabriqué par un banni n'a aucun passé, donc rien à
+refuser à l'inconnu qui l'emprunte : **le bannissement se contourne par
+procuration.** (Au présent : voir la dette ci-dessous.)
+
+**La famille n'est PAS fermée, et le dire au passé serait la troisième fois que
+ce paragraphe se trompe sur l'état.** Ce que l'audit adversarial du lot a
+mesuré, et qui reste OUVERT :
+
+- **Le CRÉATEUR d'un lien garde ses droits même banni** — `isCreator` de
+  `loadShareLinkForManagement` nomme l'appelant par une colonne de PROPRIÉTÉ
+  (`ConversationShareLink.createdBy`), sans lire aucune participation. C'est une
+  DÉCISION du cycle 200, gelée par un témoin
+  (`links-admin-host-not-creator.test.ts` § « sert le CRÉATEUR du lien même
+  banni »), et ce lot ne la retourne PAS. Mais l'audit a mesuré qu'elle couvre
+  plus que sa propre justification (« le droit sur son PROPRE lien ») : elle
+  porte `/toggle` — **réactiver un lien qu'un admin vient de désactiver** — et
+  `/arrivals` — le nom, le pays, la langue et la date de CHAQUE arrivée, y
+  compris après son bannissement — et le bannissement **ne désactive pas les
+  liens que la cible a créés** (`participant-ban-core.ts` ne ferme que le lien
+  par lequel elle est ENTRÉE). Avec `GET /links` **sans** `?conversationId=`,
+  qui sert au banni le `linkId` de ses propres liens sans aucun contrôle
+  d'appartenance, la chaîne est complète. **Issue de décision produit : #20189.**
+- **La fiche d'un lien reste lisible par l'aperçu public** (`canPreview`), et le
+  salon GLOBAL « meeshy » est admis inconditionnellement pour tout compte
+  authentifié. Le resserrement de la porte 4 retire le grant de MEMBRE, pas ces
+  deux-là — c'est écrit sur le site.
+- **La porte de l'INVITÉ anonyme n'était pas nue au sens utile** : son
+  autorisation vit en aval (`guestAccessEnd`, #10470). Le lot l'avait comptée
+  parmi ses portes et resserrée ; mesuré, c'était un no-op de sécurité ET une
+  régression de l'ORDRE UNIQUE des causes (#10457). **Reverti**, avec un témoin
+  qui tombe si quelqu'un le rejoue.
+
+> **Et le lot a commis, dans le même commit, l'erreur qu'il venait de
+> documenter deux paragraphes plus haut.** Il a corrigé l'affirmation fausse sur
+> `messages-send.ts` — « qui AUTORISE ce que cette clause rend ? » — puis compté
+> une sixième porte dont l'autorisation vivait en aval, dans le même fichier,
+> soixante-dix lignes plus bas. **Écrire une règle ne l'applique pas au lot qui
+> l'écrit** : la relire contre son propre diff est une étape, pas une évidence.
+
+Les DIFFUSEURS la doivent aussi, et la distinction qui décide du sens d'un
+correctif est celle-ci (#16690) :
+
+| la liste répond à | l'appliquer veut dire | la loi |
+|---|---|---|
+| **qui REÇOIT** (audience) | servir | la plus ÉTROITE — `PARTICIPATION_VIVANTE` |
+| **qui ne doit RIEN recevoir** (exclusion, liste de refus) | taire | la plus LARGE — `isActive` nu, **délibérément** |
+| **COMBIEN ils sont** (mesure) | afficher un nombre | dire ce que le nombre alimente ; la troncature et le sur-comptage y sont des nombres FAUX, pas des fuites |
+
+Une ligne `isActive: true, bannedAt ≠ null` **existe en base** : son producteur
+est fermé (#19688, #10436), la migration qui reprendrait les lignes existantes
+EXISTE (#16690,
+`packages/shared/prisma/migrations/2026-11-07-participant-active-and-banned.mongodb.js`)
+et n'a été exécutée NULLE PART, et sa room `user:<id>` est rejointe
+INCONDITIONNELLEMENT. **La population n'est donc pas mesurée** : ce que ce §
+décrit est un risque instruit, jamais un incident constaté.
+
+**Le cliquet voit DEUX formes d'audience depuis #20100**, et la seconde n'a pas de
+portée à lire :
+
+| forme | ce qui la nomme | sa portée |
+|---|---|---|
+| APPELÉE — `participant.findMany\|count\|groupBy\|aggregate\|findFirst` | la TABLE | écrite (`conversationId`) |
+| IMBRIQUÉE — `conversation.find…({ select: { participants: { where } } })` | une RELATION, que `CallSession` partage | **implicite**, portée par le parent |
+
+Une trentaine d'audiences imbriquées vivaient hors de tout relevé, dont
+l'éventail de notifications push — par où le TEXTE d'un message atteignait
+l'écran verrouillé d'un membre actif-et-banni. **« Aucune n'épelait la loi » est
+FAUX**, et l'audit du lot l'a mesuré : `MentionService.validateMentionPermissions`
+porte `where: PARTICIPATION_VIVANTE` sur une clause imbriquée depuis #14066 — le
+relevé ne la voit pas parce que ce `where` est une CONSTANTE et non un littéral,
+donc il la PUBLIE comme illisible. Une affirmation d'exhaustivité sur un relevé
+qui publie ce qu'il n'a pas jugé doit compter les DEUX colonnes.
+
+> **Un balayage qui change de forme d'appel change aussi de PREUVE DE MODÈLE.**
+> La forme appelée la portait gratuitement. La question à poser à tout
+> élargissement de discriminant n'est pas « que vois-je en plus ? » mais
+> **« qu'est-ce qui me prouvait, dans la forme d'avant, que je regardais la bonne
+> chose ? »**.
+
+Il PUBLIE donc, au lieu de les juger : `portée-indirecte` (#20091),
+`clé-indirecte` (la clé du membre vient d'un APPEL étalé — une PORTE qui a
+l'apparence d'une audience), `modèle-indécidable` (une clause imbriquée muette sur
+l'activité et le bannissement, donc peut-être des participants d'APPEL), et les
+trois formes de `where` non littéral. Et il sait que **ni `{ not: … }` ni
+`unsetOrNull`/`differsOrUnset` ne nomment personne** — aucune forme négative ne
+SÉLECTIONNE, et cela vaut de `{ notIn: … }`, de `NOT: { userId }` et d'un curseur
+de pagination `{ gt: … }` autant que de `{ not: null }`. Les combinateurs `AND`
+et `OR` sont TRAVERSÉS (l'idiome `OR: [{ id: clé }, { userId: clé }]` que ce
+document prescrit désigne UN lecteur, donc une porte), `NOT` ne l'est pas, et la
+traversée s'arrête avant les filtres de RELATION.
+
+**La garde de bannissement se reconnaît par une LISTE BLANCHE de formes, jamais
+par le mot `bannedAt`.** `NOT: { bannedAt: null }` et
+`OR: [{ bannedAt: null }, { role: 'creator' }]` étaient certifiés CONFORMES par
+le discriminant d'avant — le mot y est, la polarité et la portée n'y sont pas.
+Une orthographe valide non prévue est donc comptée NUE : une relecture de trop
+coûte moins qu'une fausse certification.
+
+**Une projection imbriquée SANS `where`** (strictement plus large qu'`isActive`
+nu : elle rend les partis, les retirés et les bannis) est écartée du relevé
+EXPLICITEMENT, pas en silence — plusieurs de ces sites jugent la loi en CODE, ce
+qu'aucun discriminant de `where` ne peut voir, et deviner y fabriquerait des
+verdicts. Elles sont mesurées et suivies par #20103.
+
+**Une loi peut se juger en CODE, et c'est alors une DÉCISION, pas une dette.**
+Quand une lecture porte deux questions dont l'une exige le sur-ensemble, le
+`where` reste large et la loi s'applique sur l'audience seule
+(`participationEstVivante` après lecture) — `announceStartedGroup` le fait parce
+que son créateur ne se reconnaît qu'au `role` de sa ligne de participation. Deux
+conséquences : le site est NU pour le cliquet (apprendre au cliquet à inférer une
+garde de code reviendrait à rendre des verts sur une intuition), et **la lecture
+doit PROJETER les deux colonnes de la loi** — un champ non projeté vaut
+`undefined`, donc `participationEstVivante` rendrait `false` pour tout le monde,
+et le compilateur ne le voit pas.
+
+**Il porte DEUX inventaires
+qu'il ne faut jamais fondre en un :
+
+- `DELIBERATELY_WIDE` — « ce site DOIT être large », avec sa raison instruite ;
+- `MEASURED_NOT_INSTRUCTED` — « on ne sait pas encore ce que ce site décide »,
+  avec sa famille et son issue.
+
+> **« Décidé large » et « pas encore instruit » ne sont pas la même phrase, et
+> les confondre transforme une dette en autorisation** — dans un inventaire
+> unique, on lira toujours « décidé ».
+
+Trois choses à savoir avant d'y toucher :
+
+- **Il PUBLIE ce qu'il ne sait pas juger** (`sweepUnjudgeableParticipantReads`) :
+  un `where` qui est un appel, un ternaire ou un paramètre n'a pas de littéral à
+  lire. Une variable déclarée par un `const` du même fichier est résolue ; rien
+  d'autre. Un site resserré dont le `where` reste illisible n'a AUCUN témoin —
+  mesuré : la mutation inverse laissait le cliquet vert.
+- **Sa clé est `fichier#rang-de-la-requête`**, stable à l'édition et PAS à
+  l'élargissement du discriminant : un lot qui touche le discriminant reclasse
+  l'inventaire entier, il ne fait pas que l'étendre.
+- **Une audience derrière une égalité EXACTE n'a pas de dégradation d'un cran —
+  et c'est pourquoi l'annuaire d'appareils E2EE reste LARGE.** `directoryOf` est
+  comparé par `isDeviceSetExact` : le resserrer ferait DIVERGER l'annuaire de ce
+  que l'émetteur adresse, puisque les trois lectures qui servent la liste de
+  membres au client (et `mayReadKeysOf`) sont nues — donc `409 DEVICES_MISMATCH`
+  sur chaque envoi. Et l'E2EE étant réservé aux PAIRES, le banni-mais-actif y
+  est le SEUL pair : la panne frappe le membre légitime, définitivement, dans
+  une conversation que rien ne ramène en clair. **Resserrer ce site seul est
+  net-NÉGATIF**, et un témoin l'a gelé ; la convergence des quatre lectures est
+  #20093.
+
+  > Devant une liste qui alimente une comparaison exacte, la question n'est pas
+  > « est-elle trop large ? » mais **« que fait le site d'en face quand elle ne
+  > correspond pas, et qui paie ? »** — puis *qui compose la liste d'en face, et
+  > sous quelle clause ?*. La seconde question est celle que le cycle 194 avait
+  > sautée : il avait vérifié la FONCTION de garde, pas le `select` qui SERT la
+  > liste.
+
+Et avant de qualifier une clause nue de fuite : **« un audit qui liste des
+`select:` ne liste pas des fuites » vaut aussi des `where:`.**
+`messageMentions.loadMentionParticipants` lit la clause nue et c'est un
+RÉSOLVEUR — l'autorisation vit en aval, dans `validateMentionPermissions`, qui
+épelle la loi. La question n'est pas « cette clause est-elle la bonne ? » mais
+**« qui AUTORISE ce que cette clause rend ? »**.
+
 ## Un fichier `X.ts` à côté d'un répertoire `X/` : lequel est chargé ?
 
 Le fichier. Node résout **LOAD_AS_FILE avant LOAD_AS_DIRECTORY**, donc un import
@@ -832,6 +1313,163 @@ Et quand le module doublé n'expose que des CONSTANTES pures (`SERVER_EVENTS`,
 `ROOMS`), la bonne réponse n'est même pas `jest.requireActual` : c'est **pas de
 double du tout**.
 
+**QUATRIÈME exemplaire au cycle 239, et le premier mis en CLIQUET : les 90
+fabriques qui doublaient `socket-rate-limiter` (#22029).** Le module expose une
+TABLE de 48 budgets et une CLASSE à sept méthodes publiques ; 218 entrées de
+budget étaient écrites à la main dans 78 fichiers — **trois budgets sur
+quarante-huit par harnais**, les quarante-cinq autres arrivant `undefined`. Les
+sept harnais de `LocationHandler` déclaraient même des budgets CREUX
+(`LOCATION_LIVE_START: {}`) sous un `checkLimit: async () => true` : la garde de
+débit n'était pas mal testée, elle n'était pas testable.
+
+La perte avait **deux niveaux**, et #21945 puis #22036 ont buté sur un chacun :
+la TABLE au module, une MÉTHODE à l'instance — ce second cas dans une suite qui
+portait DÉJÀ la forme prescrite (`requireActual` + surcharge ciblée). *Une règle
+qui garde un niveau ne garde pas le niveau d'en dessous.*
+
+Site unique : `limiterModuleDouble` (`__tests__/helpers/socket-rate-limiter-double.ts`),
+qui DÉRIVE la table de `requireActual` et la surface de l'instance de la classe,
+avec deux points d'extension — `instance:` (un membre espionné) et `module:`
+(un export du module, `checkSocketRateLimit` pour les 49 harnais d'appel).
+Cliquet à inventaire VIDE : `__tests__/security/socket-limiter-partial-double-ratchet.test.ts`.
+
+Quatre choses apprises en le posant, chacune mesurée :
+
+- **Un port « complet » est complet à la DATE où on l'écrit.** Le port de #22036
+  en portait six méthodes sur sept — `getTrackedCount` manquait. Sans appelant de
+  production, donc piège armé et non panne ; trouvé parce que le cliquet DÉRIVE
+  la surface attendue de la source de la classe au lieu de la fixer.
+- **Un double complet n'est pas neutre : il REMPLACE ce que la suite
+  observait.** Fournir `giveBack` a rendu INERTE l'espion de
+  `MessageHandler.replayBudget-21945`, dont c'était tout l'objet. La question à
+  toute généralisation de harnais n'est pas « ma surface est-elle complète ? »
+  mais **« qu'est-ce que cette suite OBSERVAIT, que ma complétude vient de
+  fournir à sa place ? »** — et le symptôme n'est pas un rouge, c'est un vert.
+- **Un cliquet qui prescrit une FORME au lieu d'interdire un DÉFAUT finit par
+  interdire mieux que ce qu'il prescrit.** Le premier jet n'admettait que
+  `limiterModuleDouble` et condamnait `reaction-replay-budget-22036`, qui monte
+  le VRAI limiteur — la forme la plus fidèle qui existe.
+- **L'ordre des tests d'un discriminant est une propriété.** Reconnaître la forme
+  conforme AVANT de chercher le défaut laissait passer une réénumération faite
+  par le point d'extension `module:` — le cliquet se contournait par
+  l'échappatoire qu'il venait d'ouvrir. Trouvé par une mutation qui devait le
+  faire rougir et ne l'a pas fait, puis gelé par un témoin.
+
+Sa limite est écrite : il juge la FABRIQUE, pas le fichier. Une instance écrite
+dans la portée du dessus n'est pas décidable statiquement, et deviner y
+fabriquerait des verdicts. **Les quatre autres modules de constantes pures
+doublés partiellement sont relevés et chiffrés — 118 fabriques : #22130.**
+
+**Et la limite est tombée du côté où personne ne l'attendait : un double se juge
+contre le TYPE que la production DÉCLARE — mais ce qui compte dans ce type est
+ce qu'il INTERDIT, pas le nombre de méthodes qu'il nomme (#22161).**
+
+Le lot a payé DEUX prémisses fausses, et la seconde était la sienne.
+
+**Première — celle de l'issue.** #22161 avait relevé douze suites passant
+`rateLimiter: { checkLimit: async () => true }` dans un objet de dépendances —
+« deux méthodes sur sept, les cinq autres `undefined` » — et prescrit leur
+conversion à `limiterInstanceDouble`. **Mesuré FAUX pour onze d'entre elles** :
+leur production déclare un port STRUCTUREL (`Pick<SocketRateLimiter,
+'checkLimit'>` sur les dix surfaces d'appel, `CaptureRateLimiter` à une méthode
+sur la capture), contre lequel `{ checkLimit }` est COMPLET. Les convertir
+aurait élargi onze doubles au-delà de ce que leur production peut toucher, ET
+rendu INERTES leurs témoins de refus, qui pilotent `checkLimit` par
+`mockResolvedValueOnce(false)`.
+
+**Seconde — celle du lot.** Il en a déduit la règle inverse (« aucun champ ne
+déclare la surface complète ») et a narrowé les trois sites qui la déclaraient.
+**Faux aussi, et dans le sens qui OUVRE une porte.** `SocketRateLimiter` porte
+quatre membres PRIVÉS (`limits`, `cleanupInterval`, `localKey`, `cleanup`) :
+son type est NOMINAL, donc **aucun objet littéral ne le satisfait, même complet
+sur les sept méthodes publiques** —
+
+```
+TS2739: Type '{ checkLimit; spend; giveBack; getRateLimitInfo; reset; destroy;
+  getTrackedCount; }' is missing the following properties from type
+  'SocketRateLimiter': limits, cleanupInterval, localKey, cleanup
+```
+
+Déclarer la classe EXIGE la vraie instance. Un `Pick<…>` est STRUCTUREL, et la
+bivariance des méthodes autorise son habitant à ignorer `config` : après le
+narrowing, `{ spend: async () => ({ allowed: true, … }) }` — un limiteur MUET
+qui autorise TOUT SEAU — passait `tsc` **sans aucun cast**.
+
+> **Un port étroit n'est pas toujours plus fort qu'une surface large.** Quand le
+> type large est NOMINAL, le déclarer INTERDIT tout double écrit à la main ; le
+> narrower échange cette interdiction contre une liste de méthodes. **Le
+> narrowing est un resserrement de CONTRAT et un relâchement de GARDE, et seul
+> le second compte sur un seau de débit.** La question à poser à un type de
+> dépendance n'est donc pas « nomme-t-il ce qu'il emploie ? » mais **« qu'est-ce
+> qu'il INTERDIT, et à qui ? »**.
+
+Pire : le narrowing a supprimé le FIL DE DÉCLENCHEMENT que la seconde moitié du
+cliquet existait pour être. Elle refuse un cast ; sans cast à poser, elle
+passait trivialement aux trois sites qu'elle devait garder. **Les deux moitiés,
+ensemble, autorisaient la forme qu'elles déclaraient impossible.**
+
+Les deux régimes du dépôt coexistent donc PAR DÉCISION, et le cliquet gèle
+lequel s'applique où :
+
+| régime | qui | ce qu'il permet | pourquoi |
+|---|---|---|---|
+| **NOMINAL** — la classe | `checkSocketRateLimit` et ses deux relais de passage (`call-media-toggle`, `call-client-reports`) | la vraie instance SEULE | ces sites ne pilotent aucun refus : ils PASSENT le limiteur |
+| **STRUCTUREL** — `Pick<…,'checkLimit'>`, `CaptureRateLimiter` | les dix surfaces d'appel, la capture | un double écrit à la main | leurs suites PILOTENT le refus, ce que la classe nominale interdirait |
+
+**Et « `tsc` le prouve » était faux sur le mécanisme.** Le lot appuyait sa
+prémisse sur un typecheck qui **ne lit aucun des onze fichiers** :
+`tsconfig.json` exclut `src/**/__tests__/**/*` et `src/**/*.test.ts`, et
+`tsconfig.jest.json` pose `isolatedModules: true`, donc ts-jest ne typecheque
+plus rien depuis #10203. Le seul typecheck des tests est le cliquet #6160
+(`tsc-never-loaded-tests-ratchet`), qui **musèle `TS2322`, `TS2339`, `TS2345` et
+`TS2740`** et plafonne le reste. Conséquence mesurée : `rateLimiter: {}`
+(`TS2741`) et `{ checkLimit }` contre un port `spend` (`TS2353`) rougissent,
+mais une divergence de SIGNATURE (`checkLimit: () => true` synchrone, `TS2322`)
+est MUETTE, et le limiteur muet ci-dessus ne produit aucun diagnostic.
+
+> **Avant d'écrire « `tsc` le prouve » d'un fichier de test, vérifier que le
+> `tsconfig` invoqué le LIT.** Trois couches se succèdent ici et deux ne
+> couvrent rien ; la troisième couvre avec quatre codes muets. Une preuve dont
+> le périmètre n'a pas été ouvert est une affirmation.
+
+Cliquet, TROIS règles dont aucune ne subsume les autres
+(`__tests__/security/socket-limiter-dependency-port-ratchet.test.ts`) :
+*le gel des NOMINAUX* (affaiblir un site en port structurel rougit), *aucun
+`indécidable`* (les sept formes d'élargissement que le balayage ne sait pas
+résoudre — `& {…}`, `interface … extends`, union, intersection, alias ambigu,
+`Pick` à `keyof` — rougissent au lieu de passer en silence), et *un double non
+TYPÉ vient d'un helper dérivé* (un cast, du champ OU de l'objet de deps entier,
+annule la vérification ; c'est le cas DOMINANT de ces suites, posé six lignes
+sous le champ). Les trois sont prouvées rouges sous la mutation qu'elles
+nomment.
+
+Trois pièges du balayage, tous mesurés en le corrigeant :
+
+- **Un discriminant qui COUPE son entrée juge une autre entrée que la sienne.**
+  Lire le type par `[^;,}]+` tronquait `Pick<SocketRateLimiter, 'checkLimit'>` à
+  sa virgule, donc publiait `indécidable` les dix sites les plus conformes du
+  dépôt. Le type se lit par ÉQUILIBRAGE des chevrons.
+- **Une PORTÉE est une affirmation.** Le dépôt porte DEUX classes de limiteur ;
+  cinq handlers déclarent `limiter: RateLimiter` (le REST), sans rapport. Les
+  publier `indécidable` les faisait rougir une règle qui ne les concerne pas.
+- **Une carte d'alias PLATE rend un verdict non déterministe.** Clé = nom nu,
+  dernier fichier gagnant, tests compris : un `export type …RateLimiter` déclaré
+  dans un harnais certifiait `structurel` une déclaration de production, et le
+  verdict dépendait de l'ordre de `readdirSync`. Un nom vu deux fois avec des
+  corps différents est AMBIGU, donc `indécidable`.
+
+> **La racine d'une largeur de surface n'est pas forcément un champ.** Le relevé
+> de #22161 cherchait des champs `readonly x: T;` et le site le plus large du
+> dépôt finissait par une VIRGULE, dans une liste de paramètres.
+
+> **Et un lot qui corrige la surgénéralisation d'une issue peut surgénéraliser
+> dans l'autre sens, dans le même commit.** C'est ce qui est arrivé ici : la
+> règle juste (« onze doubles sont complets contre leur port ») a été étendue en
+> « donc aucun champ ne doit déclarer la classe », ce qui était faux des trois
+> sites restants et ouvrait la porte que le lot prétendait fermer. Seul un audit
+> adversarial l'a vu — parce que la preuve invoquée ne lisait pas les fichiers
+> qu'elle prétendait prouver.
+
 Et **poser au moins un témoin de SURFACE** : « cette route est-elle
 enregistrée ? ». Aucun ne le demandait, et un `404` sur une route qu'un client
 appelle depuis toujours n'était vu par personne.
@@ -879,6 +1517,33 @@ Trois corollaires, tous mesurés dans ce lot :
   réplicas rend `null` pour un message parfaitement vivant. Source unique :
   `NotificationService.messageLiveness`.
 
+- **Et un verdict à trois états exige une LECTURE à trois réponses (#21083).**
+  La forme est juste et ne suffit pas : `_getBlockedSocketIdsInRoom` décidait
+  laquelle des deux lois gouverne une frappe sur
+  `participants.some((p) => p.userId === userId)`, où « invité de lien, donc sans
+  cercle » et « on ne sait pas » s'écrasaient sur un même `false` — l'ignorance
+  héritant du régime le plus PERMISSIF. Mais la troisième réponse était
+  **inatteignable** : la borne nommait les lignes par
+  `{ userId: { in: boundedKeys } }` et `Participant.userId` est NUL pour un
+  invité, donc sa ligne ne pouvait pas revenir, et la projection ne ramenait pas
+  `id`. Poser le verdict enrichi sur cette lecture aurait classé TOUT invité de
+  lien en `unproven`, donc sous une loi qui ne nomme personne pour un
+  `Participant.id` : une fuite bornée échangée contre une panne générale.
+  **La question n'est pas « mes trois cas sont-ils justes ? » mais « la lecture
+  qui m'alimente peut-elle PRODUIRE mes trois cas ? »**, et elle se répond sur
+  le `where` et le `select`. **Un témoin de VALEUR n'atteste une clause que si
+  son double la LIT** — mesuré dans les deux harnais : sous un
+  `jest.fn().mockResolvedValue(rows)` le cas « invité de lien » reste VERT même
+  si la clause ne peut pas nommer sa ligne ; devant le monde qui évalue le
+  `where` (`__tests__/helpers/messaging-circle-world.ts` +
+  `mongo-where.ts`) il ROUGIT. C'est la précision qui manquait à « une lecture
+  résolue se garde par DEUX témoins, un de PROJECTION et un de VALEUR » : le
+  premier est le seul instrument là où le double ne juge rien, et le témoin de
+  LOI appartient au monde qui évalue. Et la polarité se rend STRUCTURELLE, jamais conditionnelle :
+  seul un invité PROUVÉ obtient la loi faible, toute autre réponse passe par les
+  cercles. Détail :
+  `tasks/lessons/2026-11-30-un-verdict-a-trois-etats-exige-une-lecture-a-trois-reponses.md`.
+
 - **Un doc-comment qui EXEMPTE une unité d'une règle que sa voisine applique se
   vérifie comme une affirmation.** Celui de `loadMessagePrismSource` disait « pour
   les éventails dont la lecture n'est PAS un gate d'éligibilité » : vrai du code,
@@ -890,6 +1555,45 @@ Trois corollaires, tous mesurés dans ce lot :
 Et la garde était GRATUITE : les trois éventails relisent la MÊME ligne dans la
 MÊME fenêtre — deux colonnes de plus sur une lecture existante. **Avant de
 conclure qu'une garde coûterait une requête, regarder ce que le site lit déjà.**
+
+## Une loi peut être complète par un invariant qu'elle ne NOMME pas (#23469)
+
+`isConversationClosed` (`services/messaging/conversationWriteAdmission.ts`) est
+la loi d'admission en écriture d'une conversation. Elle rend
+`isActive === false || closedAt != null` et **ne cite nulle part `deletedAt`** —
+et pourtant elle refuse bien toute conversation OBSOLÈTE (#14643), parce
+qu'aucune ligne ne porte `deletedAt` sans porter aussi les deux autres.
+
+Elle est donc complète par un invariant d'**ÉCRITURE**, et cet invariant a
+**deux moitiés** dans deux fichiers :
+
+| moitié | le geste qui la casserait | qui la tient |
+|---|---|---|
+| écriture | poser `deletedAt` sans `isActive: false` ni `closedAt` | `services/conversations/obsoleteConversation.ts` — **unique** écrivain de `deletedAt`, qui pose les trois dans le MÊME `data` |
+| réouverture | remettre `isActive` vrai ou `closedAt` à `null` sur une ligne qui porte DÉJÀ `deletedAt` | `routes/admin/conversation-settings-sovereign.ts` — `409 CONVERSATION_OBSOLETE`, dont ce site est l'unique producteur |
+
+Le jour où l'une cède, la porte s'ouvre pour **tous** les appelants de la loi à
+la fois : l'admission d'écriture de chaque transport de message, et la garde
+d'entrée des déclarations de capture (#23402, #23406) — dont le `select` ne lit,
+précisément, que `isActive` et `closedAt`.
+
+Cliquet : `__tests__/security/conversation-obsolescence-invariant-sweep.test.ts`
+(13 sites, 9 fichiers ; **aucune dette** — l'inventaire déclare un RÔLE par
+site, pas un report). Les quatre sites dont le `data` n'est pas un littéral y
+portent leur résolution ÉCRITE : le balayage juge le site d'APPEL, jamais la
+fonction appelée, donc un composeur partagé qui gagnerait une colonne ailleurs
+ne le ferait pas tomber.
+
+> **Comment on arrive à croire une telle loi incomplète.** Le `select` dit
+> littéralement `{ isActive: true, closedAt: true }` : la lecture est exacte, et
+> la conclusion « donc un `deletedAt` passe » est fausse. Le dépôt portait déjà
+> la question en AVAL — « qui AUTORISE ce que cette clause rend ? » (§ audience
+> de diffusion) — il lui manquait la question en **AMONT** : **« qui ÉCRIT ce
+> champ, et avec quoi ? »**. Les deux produisent le même symptôme, une porte
+> déclarée ouverte qui tient, donc un lot envoyé réparer ce qui n'est pas cassé.
+> C'est ce qui est arrivé à #23468, ouverte puis fermée comme non fondée le même
+> jour, et c'était la justification — fausse — du verdict de #23406. Détail :
+> `tasks/lessons/2026-12-12-une-garde-qui-ne-nomme-pas-un-champ-ne-prouve-pas-qu-elle-l-ignore.md`.
 
 ## Un nom de champ annonce l'unité de sa DESTINATION, jamais celle de sa SOURCE
 
@@ -2167,6 +2871,123 @@ l'inventaire à VIDE. Son discriminant est ÉTROIT par décision — `import typ
 `ServerEmitIOWithRooms` si le porteur lit aussi ses rooms), jamais d'ajouter une
 ligne à un inventaire — il n'y a pas de `Server` nu légitime pour émettre.
 
+### La QUATRIÈME forme : la porte est juste, et c'est l'ARGUMENT qu'on caste
+
+Les trois formes ci-dessus décrivent une porte MAL OBTENUE — une signature
+réécrite, un cast du porteur, le `Server` NU pris chez la dépendance. **Leurs
+trois discriminants portent sur le RECEVEUR de `.emit(`.** Aucun ne regarde ce
+qu'on lui PASSE, et c'est par là que deux sites sont passés (#18649, cycle 163) :
+
+```ts
+io?.to(ROOMS.user(userId)).emit(event as never, data as never);   // togetherRelay — porteur `ServerEmitIO`
+emitter.emit(event as keyof ServerToClientEvents, data as any);   // MeeshySocketIOManager
+```
+
+Les deux importent la BONNE porte. `as never` étant assignable à tout, le couple
+`(événement, charge)` n'est confronté **ni sur le nom ni sur la forme** — c'est
+exactement la liberté du `Server` nu du cycle 108, obtenue autrement, donc
+invisible aux deux cliquets, **qui étaient verts**. Les quatre émissions
+d'« Ensemble » voyageaient ainsi hors de tout contrat, sur un canal qui n'a
+aucun sérialiseur pour rattraper l'écart.
+
+> **La règle du cycle 105 vaut de l'ARGUMENT comme elle valait du PORTEUR** :
+> chercher une forme fautive par son NOM de déclaration, c'est manquer tous les
+> sites qui l'obtiennent autrement. Un cliquet qui garde un RECEVEUR ne dit rien
+> de ce qu'on lui remet.
+
+**Et le second site portait un commentaire qui ÉNONÇAIT la contrainte** —
+« event is always SERVER_EVENTS.TYPING_STOP » — sous un cast qui l'empêchait
+d'être vérifiée. C'est une AFFIRMATION (cycle 94) : mesurée vraie, elle devient
+un TYPE (`broadcastFn` déclare `typeof SERVER_EVENTS.TYPING_STOP` et
+`TypingEvent`) et le cast disparaît. Une contrainte qu'on écrit en prose à côté
+du code qui l'annule est le symptôme, pas la documentation.
+
+**Réparer, c'est NARROWER jusqu'au site d'appel, jamais déplacer le cast** : un
+paramètre générique `E extends ServerEventName` porte la corrélation jusqu'où un
+nom CONCRET la vérifie (`emitTo` dans `togetherRelay.ts`), et l'unique effacement
+sanctionné du dépôt reste dans `emitServerEvent`, une fois, documenté sur place.
+
+Cliquet : `sweepErasingEmitArgumentCasts` (`socketio/__tests__/server-emit-door-sweep.ts`),
+inventaire **VIDE**. Son discriminant ne retient que les cibles qui EFFACENT —
+`never`, `any`, `unknown`, `keyof ServerToClientEvents` — **ancrées en fin
+d'argument de premier niveau** :
+
+| forme | compté ? | pourquoi |
+|---|---|---|
+| `event as never` / `data as any` | **oui** | plus aucune confrontation au contrat |
+| `event as keyof ServerToClientEvents` | **oui** | la corrélation s'effondre (cycle 104) |
+| `{ code, message } as CallError` | non | cast vers le type que le canal DÉCLARE — la porte vérifie ensuite |
+| `{ id: id as any }` | non | cast de CHAMP, pas de canal — autre question |
+| un `as any` sur le 3e argument (ack) | non | ni le canal ni la charge |
+
+Le premier relevé, sur « un `as` au premier niveau », rendait **44 sites dont 40
+`as CallError`** : il mesurait la POPULARITÉ d'un idiome, pas une propriété —
+l'erreur du cycle 107, dont le balayage fut JETÉ plutôt que gelé. Narrower le
+discriminant l'a ramené à **4** (deux sites, leurs deux arguments chacun).
+
+**Mesure du lot** : les quatre charges d'« Ensemble » étaient JUSTES contre leurs
+types déclarés — la discipline tenait. Ce lot ne répare donc aucune panne : il
+rend vérifiable ce qui ne l'était pas, et le `tsc` vert APRÈS retrait des casts
+est le résultat, pas l'absence de résultat. Le ROUGE est prouvé dans les trois
+sens (champ inconnu `TS2561`, couple décorrélé `TS2353`, canal étranger `TS2345`).
+
+### La CINQUIÈME forme : le `Socket` NU, jumeau du `Server` NU
+
+Le cycle 108 a fermé le `Server` nu. Son jumeau a la même cause et le même
+effet — sans paramètres de type, socket.io retombe sur `DefaultEventsMap`, donc
+`emit(ev: string, ...args: any[])` — et `sweepRawServerEmitters` ne cherche que
+`Server`. Mesuré le 2026-11-15 (#18655, cycle 164), **un fichier de production**
+tenait le `Socket` nu pour émettre :
+
+```ts
+import { Socket } from 'socket.io';                       // ← nu
+export async function checkSocketRateLimit(socket: Socket, …, errorEvent: string = 'call:error') {
+  socket.emit(errorEvent, { code, message, retryAfter });  // ← `retryAfter` : AUCUN contrat
+}
+```
+
+`CallError` déclare `code`, `message`, `details?`, `callId?`. `retryAfter`
+voyageait à la RACINE, et **aucun des trois clients ne le lit** (toutes les
+occurrences du dépôt sont des chemins HTTP 429). Il vit désormais dans `details`,
+le champ que le contrat porte pour cela — rétrocompatible, personne ne le lisant
+d'un côté comme de l'autre.
+
+> **Le discriminant du jumeau ne se RECOPIE pas.** Celui de `Server` exige un
+> `import type`, parce que `MeeshySocketIOManager` importe `Server` en VALEUR
+> pour le CONSTRUIRE. **Personne ne construit un `Socket`** — socket.io le remet
+> à un handler — donc les deux formes d'import comptent, et ce n'est pas une
+> généralisation gratuite : le site fautif écrivait `import { Socket }` (valeur),
+> et le discriminant de `Server` recopié tel quel **l'aurait manqué**. C'est la
+> règle du cycle 91, une fois de plus : la forme juste d'à côté s'ouvre contre le
+> cas présent, elle ne se copie pas.
+
+La seconde condition est REPRISE sans changement : **détenir n'est pas ÉMETTRE.**
+`typed-socket.ts` importe `Socket` pour en DÉRIVER `MeeshySocket` ;
+`midSessionRoomAdmission`, `join-user-conversations` et `socket-helpers` le
+déclarent pour lire des rooms ou résoudre un utilisateur. Aucun n'émet, et tous
+sortent par CONSTRUCTION — pas par exemption.
+
+**Le grain est le FICHIER, et c'est une décision** : dans un fichier qui ÉMET,
+toute déclaration `: Socket` nue est relevée, même d'une fonction qui n'émet pas
+— c'est le même socket, et le gouverner de bout en bout est strictement meilleur.
+Trouvé en écrivant la fixture NÉGATIVE, qui mélangeait les deux motifs et
+rougissait : une erreur commise en écrivant un cliquet est le meilleur cas de
+test qu'il aura jamais.
+
+Cliquet : `sweepRawSocketEmitters` (`socketio/__tests__/server-emit-door-sweep.ts`),
+inventaire **VIDE**. Réparation : `MeeshySocket`, jamais une ligne d'inventaire.
+
+**Et ce site était INVISIBLE au balayage du cycle 163**, qui a conclu « 262 sites
+réels, zéro champ non déclaré » : celui-ci exigeait un nom d'événement LITTÉRAL
+pour résoudre le type, et a écarté 9 sites « nom non résolu » sans les ouvrir —
+le nom est ici une variable `string`.
+
+> **« Zéro trouvé » et « zéro existe » ne sont pas la même affirmation.** Un
+> balayage qui écarte ce qu'il ne sait pas résoudre doit PUBLIER ce qu'il écarte,
+> et quelqu'un doit l'ouvrir — sans quoi le chiffre qu'il publie se lit comme une
+> propriété du dépôt alors qu'il n'est qu'une propriété de l'instrument. Même
+> famille que la leçon 261.
+
 ### Un lot peut rendre un contournement INUTILE sans le faire disparaître
 
 Variante douce de « le lot qui rend une chose possible doit relire les
@@ -2337,9 +3158,22 @@ INCONDITIONNELLEMENT avant de regarder ce qu'elle contient. **Il ne pouvait pas
 rendre `[]`.** Le refus du message dérivé, ancien et gardé par ses propres
 témoins, retirait donc la seule émission qui compte et laissait la liste à 1.
 
-Ce que l'enveloppe seule livre : rien — son unique auditeur (le web) lit
-`data.message` ; iOS et Android n'écoutent que le `message:new` dérivé, celui
-qu'on vient de refuser. Ce que la liste non vide AFFIRME, en revanche, coûte
+Ce que l'enveloppe seule livre : rien — et pour une raison PLUS FORTE que celle
+écrite ici jusqu'au cycle 161. Ce paragraphe lui prêtait « son unique auditeur
+(le web) lit `data.message` » : mesuré, **aucun client ne cite `link:message:new`
+ni sa constante** — ni le web, ni iOS, ni Android (#18342, et le cliquet
+`socket-event-orphan-gate` le tient désormais). L'enveloppe ne livre donc rien à
+PERSONNE ; iOS et Android n'écoutent que le `message:new` dérivé, celui qu'on
+vient de refuser, et le web non plus.
+
+> **Un commentaire qui nomme un CONSOMMATEUR est une affirmation**, au même
+> titre qu'un tri (cycle 86 bis), un compte (cycle 93) ou une contrainte de
+> schéma (cycle 94) — et celle-ci a survécu à la disparition de ce qu'elle
+> décrivait. La conclusion du cycle 114 ne bouge pas (l'enveloppe seule ne
+> livre rien) ; sa PRÉMISSE était fausse, et c'est elle qu'on aurait relue pour
+> décider si l'enveloppe mérite encore d'être émise.
+
+Ce que la liste non vide AFFIRME, en revanche, coûte
 trois signaux (cycle 114) : `count` comptait la remise, `conversationIds` ne
 nommait PAS la conversation (donc rien n'envoyait le client rechercher un
 message qui est pourtant toujours en base), et — `announcesMessageArrival('link-message')`

@@ -115,7 +115,7 @@ public nonisolated struct FloatingButtonGeometry: Equatable, Sendable {
     /// bannière du joueur (#9494) le pousse vers le bas, de sa hauteur, et cette
     /// hauteur change quand elle se replie. Mesurée dans le repère du conteneur,
     /// une position écrite bannière repliée revenait 69 à 80 pt plus bas
-    /// bannière dépliée (recette 2026-10-08). L'écran, lui, ne bouge pas : il va
+    /// bannière dépliée. L'écran, lui, ne bouge pas : il va
     /// du haut de la fenêtre (y = 0) au bas du conteneur, qui touche le bas de
     /// l'écran. Quand le conteneur ne touche pas le haut, l'encoche n'y est pas
     /// mesurable : on la majore (`FloatingButtonSafeZone.maxTopInset`), et le
@@ -221,6 +221,15 @@ public nonisolated struct FloatingButtonGeometry: Equatable, Sendable {
         let feed = center(forStorage: feedStorage, default: Self.defaultFeedStorage)
         let menu = center(forStorage: menuStorage, default: Self.defaultMenuStorage)
         return FloatingButtonsLayout(feed: feed, menu: resolved(menu, awayFrom: feed))
+    }
+
+    /// Les deux disques au repos, en coordonnées globales : le Flux, puis le Menu.
+    /// Ce que les listes posées dessous lisent pour commencer sous eux (#22115).
+    public func discFrames(feedStorage: String, menuStorage: String) -> [CGRect] {
+        let centers = layout(feedStorage: feedStorage, menuStorage: menuStorage)
+        return [centers.feed, centers.menu].map { center in
+            CGRect(x: center.x - half, y: center.y - half, width: Self.buttonSize, height: Self.buttonSize)
+        }
     }
 
     /// La place d'un bouton lâché en `point` quand l'autre est en `other` : le

@@ -87,16 +87,14 @@ struct StoryCardView: View {
     let isStoryCommentsEmpty: Bool
     let storyHasAudibleSound: Bool
     let storyHasTranslatableContent: Bool
-    /// Annonce du fond (B3.3-5) — résolveur unique partagé avec la carte de
-    /// post et le plein écran réel (E1). Remplace `storyHasBackgroundAudio` +
-    /// `headerBackgroundAudioDisplay` : primitive Equatable descendue en
-    /// `let` depuis `StoryViewerView.backgroundSoundAnnouncement`, même
-    /// règle que `storyHasAudibleSound` juste au-dessus.
+    /// Annonce du fond (B3.3-5), résolveur unique partagé avec la carte de post
+    /// et le plein écran réel (E1), descendue en primitive Equatable.
     let backgroundSoundAnnouncement: BackgroundAudioAnnouncement
     /// Présence d'une transcription affichable — pilote l'entrée « Transcription »
     /// du menu « … ». Même règle de descente en primitive que ci-dessus.
     let storyHasAudioTranscript: Bool
     let isGlobalMuted: Bool
+    let isSoundVeiledByIdentity: Bool // voile d'un nouvel auteur, story muette dessous (#18516)
     let availableTranslationLanguages: [TranslationLanguage]
     /// Langue d'exploration active (`nil` = chaine préférée). Descendue en `let`
     /// jusqu'au strip pour y marquer le drapeau lu.
@@ -131,9 +129,8 @@ struct StoryCardView: View {
     @Binding var showLanguageOptions: Bool
     @Binding var showFullLanguagePicker: Bool
     @Binding var showViewersSheet: Bool
-    @Binding var showExportShareSheet: Bool
+    @Binding var storySaveRequested: Bool
     @Binding var isGlobalMutedBinding: Bool
-    @Binding var showTextEmojiPicker: Bool
     @Binding var isComposerEngaged: Bool
     @Binding var hasComposerContent: Bool
     @Binding var sharedContentWrapper: SharedContentWrapper?
@@ -149,16 +146,14 @@ struct StoryCardView: View {
     @Binding var emojiToInject: String
     @Binding var composerFocusTrigger: Bool
     @Binding var storyDrafts: [String: StoryDraft]
-    /// Visibilité du chrome (header + sidebar + composer). Drivé par le parent
-    /// `StoryViewerView` selon les gestes (touch-and-hold) et l'état session
-    /// (mode plein écran via hamburger). Le `Binding` est nécessaire car le
-    /// touch-and-hold interne au canvas mute la valeur en temps réel.
+    /// Visibilité du chrome (header + sidebar + composer). ÉCRITE par le seul
+    /// parent `StoryViewerView`, depuis `StoryReaderChromeLaw` (#21966) : la
+    /// carte la LIT, aucun geste d'ici ne la pose.
     @Binding var chromeVisible: Bool
-    /// Mode session « plein écran » toggleable depuis le menu hamburger « … »
-    /// du header. Quand actif, le chrome est caché par défaut pour TOUTE la
-    /// session story ; un touch-and-hold le révèle temporairement (sémantique
-    /// inversée par rapport au mode normal). Binding car le toggle vit dans
-    /// le hamburger menu, qui est rendu par le header — qui le mute donc.
+    /// Mode session « plein écran » (glisser vers le haut, ou menu « … » du
+    /// header). Quand actif, le chrome est masqué pour TOUTE la session et
+    /// aucun geste ne le révèle (#21966) ; la story boucle. Binding car le
+    /// toggle vit aussi dans le menu, rendu par le header — qui le mute donc.
     @Binding var isFullscreenStorySession: Bool
     /// État de pause **long-press uniquement**. Bascule à `true` quand le
     /// hold ≥ 200 ms est confirmé, à `false` au prochain tap. Distinct de
@@ -167,6 +162,10 @@ struct StoryCardView: View {
     /// notifications canvas (`.storyPlayerPause` / `.storyPlayerResume`)
     /// uniquement sur ses transitions — pas sur celles de `isPaused`.
     @Binding var isLongPressPaused: Bool
+    /// L'appui long vient de figer la story (une fois par pause) : le parent
+    /// marque la pause d'appui long — donc masque le chrome — et émet
+    /// `hold_pause` (#21966).
+    let onLongPressFreeze: () -> Void
 
     /// `shouldPauseTimer` du parent : le canvas gèle EN PHASE avec la barre, et
     /// joue pendant une boucle.
@@ -247,7 +246,7 @@ struct StoryCardView: View {
     let dismissComposer: () -> Void
     let goToPrevious: () -> Void
     let goToNext: () -> Void
-    let sendComment: (_ text: String, _ effectFlags: Int?, _ parentId: String?, _ pendingMedia: PendingCommentMedia?, _ place: SharedPlace?) -> Void
+    let sendComment: (_ text: String, _ effectFlags: Int?, _ parentId: String?, _ pendingMedia: PendingCommentMedia?, _ place: SharedPlace?, _ sticker: MessageSticker?) -> Void
     let makeStoryCommentRow: (FeedComment, [String]) -> StoryCommentRowView
     let toggleStoryCommentThread: @MainActor (String) async -> Void
     let storyWithdrawal: StoryWithdrawalActions
@@ -423,7 +422,7 @@ struct StoryCardView: View {
                               accentColorHex: composerAccentColor,
                               carrier: story, sceneFloorHex: composerAccentColor,
                               preferredContentLanguages: resolvedViewerLanguageChain,
-                              isMuted: isGlobalMuted,
+                              isMuted: StoryIdentityVeilSound.canvasMuted(userMuted: isGlobalMuted, veiled: isSoundVeiledByIdentity),
                               servesLetterboxFill: false,
                               scrubber: sceneScrubber, stagesSoundChips: false,
                               preloadedImages: preloadedImages,
@@ -442,7 +441,7 @@ struct StoryCardView: View {
                                      preloadedImages: preloadedImages,
                                      preloadedVideoURLs: preloadedVideoURLs,
                                      preloadedAudioURLs: preloadedAudioURLs,
-                                     mute: isGlobalMuted,
+                                     mute: StoryIdentityVeilSound.canvasMuted(userMuted: isGlobalMuted, veiled: isSoundVeiledByIdentity),
                                      isPaused: isCanvasPlaybackPaused,
                                      servesLetterboxFill: false,
                                      scrubber: sceneScrubber,
@@ -603,20 +602,18 @@ struct StoryCardView: View {
                         localized: "story.viewer.a11y.next",
                         defaultValue: "Story suivante"
                     )) {
-                        // Rotor VoiceOver = navigation MANUELLE au même titre
-                        // qu'un tap — sans ce tick, un utilisateur VoiceOver
-                        // perdrait tout retour haptique de navigation (seuls les deux gestes
-                        // tactiles seraient raccordés au tick unique).
-                        HapticFeedback.light()
                         goToNext()
                     }
                     .accessibilityAction(named: String(
                         localized: "story.viewer.a11y.previous",
                         defaultValue: "Story précédente"
                     )) {
-                        HapticFeedback.light()
                         goToPrevious()
                     }
+                    // Même effet que le glisser vers le bas (`setFullscreenSession(false)`).
+                    .modifier(StoryFullscreenExitAction(isFullscreenSession: isFullscreenStorySession) {
+                        isFullscreenStorySession = false
+                    })
                     // Strict 9:16-fit (parité avec UnifiedPostComposer:324).
                     // Sans contrainte, `geometry.size.height` étirait le canvas
                     // hors ratio design et décalait visuellement le contenu.
@@ -759,22 +756,7 @@ struct StoryCardView: View {
                 onDismissComposer: dismissComposer,
                 onPrevious: goToPrevious,
                 onNext: goToNext,
-                onChromeVisibilityChange: { newValue in
-                    // Animation spring rapide (lecture immersive) avec un
-                    // léger overshoot pour donner du caractère au reveal et au
-                    // hide. Sortie clavier en parallèle si le composer était
-                    // engagé — le keyboard.hide() ne déclenche pas re-render
-                    // du composer s'il est déjà non-focused.
-                    withAnimation(.spring(response: 0.32, dampingFraction: 0.78)) {
-                        chromeVisible = newValue
-                    }
-                    if !newValue {
-                        UIApplication.shared.sendAction(
-                            #selector(UIResponder.resignFirstResponder),
-                            to: nil, from: nil, for: nil
-                        )
-                    }
-                },
+                onLongPressFreeze: onLongPressFreeze,
                 onTogglePause: {
                     // `isLongPressPaused` est la source de vérité unique de la
                     // pause : le double tap la bascule, donc timer, vidéo de
@@ -782,13 +764,12 @@ struct StoryCardView: View {
                     //
                     // Le double tap NE TOUCHE PAS au chrome : c'est une pause, pas une
                     // mise en immersion.
-                    // Seuls le long-press (immersion pendant le maintien) et le
-                    // swipe vertical (plein écran) changent le cadrage.
+                    // Seuls l'appui long (pause, chrome masqué) et le glisser
+                    // vertical (plein écran) changent le cadrage (#21966).
                     isLongPressPaused.toggle()
                 },
                 hasActiveFeature: hasActiveReaderFeature,
                 onDismissActiveFeature: onDismissActiveReaderFeature,
-                isFullscreenStorySession: isFullscreenStorySession,
                 gestureResetToken: gestureResetToken,
                 readerFeatureConsumedByTouch: $readerFeatureConsumedByTouch
             )
@@ -858,8 +839,7 @@ struct StoryCardView: View {
             stallIndicatorGraceTask?.cancel()
             stallIndicatorGraceTask = nil
             showStallIndicator = false
-            try? await Task.sleep(for: .milliseconds(200))
-            guard !Task.isCancelled else { return }
+            guard await cancellableSleep(for: .milliseconds(200)) else { return }
             if slideContentProgress < 0.20 {
                 withAnimation(.easeIn(duration: 0.2)) {
                     showProgressOverlay = true
@@ -881,8 +861,7 @@ struct StoryCardView: View {
             return
         }
         stallIndicatorGraceTask = Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(350))
-            guard !Task.isCancelled else { return }
+            guard await cancellableSleep(for: .milliseconds(350)) else { return }
             // Signal VISUEL uniquement : les haptics de stall/reprise
             // s'empileraient sur celle de navigation et hacheraient la lecture —
             // le spinner suffit.

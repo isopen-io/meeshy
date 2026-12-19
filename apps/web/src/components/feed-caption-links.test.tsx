@@ -6,6 +6,7 @@ import { resolveFeedCardModel } from '@/lib/feed/card-model';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { FeedMediaMosaic } from './feed-media-mosaic';
+import { feedMediaOwnerOf } from './feed-media-viewer';
 import { FeedPostCard } from './feed-post-card';
 
 /**
@@ -90,7 +91,7 @@ describe('la mosaïque rend sa légende par RichText', () => {
     const model = modelOf(
       post({ media: [media('a', 'https://exemple.org/plage'), media('b'), media('c')], storyEffects: { layout: 'hero' } }),
     );
-    const html = renderToStaticMarkup(<FeedMediaMosaic media={model.media} layout="hero" />);
+    const html = renderToStaticMarkup(<FeedMediaMosaic media={model.media} layout="hero" owner={feedMediaOwnerOf(model)} />);
     expect(html).toContain('data-feed-mosaic-caption');
     expect(html).toContain('href="/l/Plage1"');
   });

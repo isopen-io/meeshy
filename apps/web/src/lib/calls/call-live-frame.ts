@@ -2,7 +2,7 @@ import { CALL_LIVE_FRAME_ID_MAX, CALL_LIVE_FRAME_ID_PATTERN, CALL_LIVE_FRAME_REP
 import { CLIENT_EVENTS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events/event-names';
 
 import { decodeControlAck } from './call-decode';
-import { NO_LIVE_FRAME, type CallLiveFrameState, type CallLiveFrameStoreApi } from './call-live-frame-store';
+import { NO_LIVE_FRAME, type CallLiveFrameState, type CallLiveFrameStoreApi, type LiveFrameProposal } from './call-live-frame-store';
 import type { ActiveCall, CallStoreApi } from './call-store';
 import type { CallTransport } from './call-transport';
 import { callLayout } from './call-view';
@@ -18,7 +18,10 @@ import { callLayout } from './call-view';
  * Chacun reste libre de son cadre : le mien s'applique tout de suite CHEZ MOI
  * et part à l'autre comme une PROPOSITION, avec le prénom que je partage. Une
  * proposition reçue ne touche jamais à mon cadre — je l'applique ou je la
- * refuse, et l'autre l'apprend. Le cadre tombe localement quand l'appel n'est
+ * refuse, et l'autre l'apprend. Un cadre PARTAGÉ (appliqué chez les deux) que
+ * l'un relâche tombe chez les deux (C1.10, #18183) : le retrait est le même
+ * `frameId: null` que celui d'une proposition retirée, donc un ancien client
+ * le lit comme avant et garde son cadre. Le cadre tombe localement quand l'appel n'est
  * plus à deux. Ce client n'annonce pas `call-live-frame-group` : le groupe est #12313.
  */
 
@@ -33,6 +36,22 @@ export function toggledHold(current: string | null, tapped: string): string | nu
   return current === tapped ? null : tapped;
 }
 
+export type LiveFrameRelease = Pick<CallLiveFrameState, 'frameId' | 'sentProposal' | 'peerFrameId'>;
+
+/**
+ * Relâcher « Cadre » prévient l'autre (C1.10, #18183) quand ma proposition attend sa réponse, ou
+ * quand il montre le même cadre que moi — le cadre PARTAGÉ tombe chez les deux. Un cadre refusé, ou
+ * que l'autre ne montre pas, se relâche en silence.
+ */
+export function liveFrameReleaseReachesPeer({ frameId, sentProposal, peerFrameId }: LiveFrameRelease): boolean {
+  return sentProposal !== null || (frameId !== null && frameId === peerFrameId);
+}
+
+/** Le retrait de l'autre fait tomber mon cadre quand c'était celui qu'il montrait — jamais un autre que j'ai gardé depuis. */
+export function liveFramePeerReleaseDropsMine({ frameId, peerFrameId }: Pick<CallLiveFrameState, 'frameId' | 'peerFrameId'>): boolean {
+  return frameId !== null && frameId === peerFrameId;
+}
+
 const joined = (call: ActiveCall): boolean => call.phase.kind === 'connected' || call.phase.kind === 'reconnecting';
 
 /** L'appel est à deux, moi compris : la session y vit. */
@@ -44,6 +63,9 @@ export function liveFramePair(call: ActiveCall | null): call is ActiveCall {
 export function liveFrameDuo(call: ActiveCall | null): boolean {
   return liveFramePair(call) && callLayout(call) === 'video-duo';
 }
+
+/** La proposition d'un cadre ne se montre qu'en duo vidéo : ni en audio, ni en groupe (iOS `CallLiveFrameRule.mayShowProposal`, #17816). */
+export const liveFrameMayShowProposal = (call: ActiveCall | null): boolean => liveFrameDuo(call);
 
 export type DecodedLiveFrame = {
   readonly callId: string;
@@ -90,11 +112,19 @@ type LiveFrameContext = {
   readonly pairCallId: () => string | null;
   /** Un autre appel, ou plus d'appel à deux : tout s'efface, sans rien envoyer. */
   readonly follow: (callId: string | null) => void;
+  /** Le duo vidéo montre la proposition ; hors de lui elle est gardée à l'écart, et revient avec lui. */
+  readonly place: (proposal: LiveFrameProposal | null) => void;
 };
 
 function liveFrameContext(deps: LiveFrameDeps): LiveFrameContext {
   const state = (): CallLiveFrameState => deps.store.getState();
+  const place = (proposal: LiveFrameProposal | null): void => {
+    const next = liveFrameMayShowProposal(deps.calls.getState().call) ? { proposal, withheld: null } : { proposal: null, withheld: proposal };
+    if (next.proposal === state().proposal && next.withheld === state().withheld) return;
+    deps.store.setState(next);
+  };
   return {
+    place,
     deps,
     state,
     patch: (next) => deps.store.setState(next),
@@ -103,8 +133,11 @@ function liveFrameContext(deps: LiveFrameDeps): LiveFrameContext {
       return liveFramePair(call) ? call.callId : null;
     },
     follow: (callId) => {
-      if (callId === state().callId) return;
-      deps.store.setState({ ...NO_LIVE_FRAME, callId }, true);
+      if (callId !== state().callId) {
+        deps.store.setState({ ...NO_LIVE_FRAME, callId }, true);
+        return;
+      }
+      place(state().proposal ?? state().withheld);
     },
   };
 }
@@ -132,11 +165,12 @@ async function applyFrame(ctx: LiveFrameContext, id: string | null): Promise<voi
   const callId = ctx.pairCallId();
   if (callId === null || (id !== null && !isLiveFrameId(id))) return;
   ctx.follow(callId);
-  const { sentProposal, peerFrameId } = state();
-  patch({ frameId: id, answer: null, notice: null });
+  const held = state();
+  const { peerFrameId } = held;
+  patch({ frameId: id, answer: null, notice: null, peerReleased: null });
   if (id === null) {
-    if (sentProposal === null) return;
-    patch({ sentProposal: null });
+    if (!liveFrameReleaseReachesPeer(held)) return;
+    patch({ sentProposal: null, ...(held.frameId === peerFrameId ? { peerFrameId: null } : {}) });
     await sendFrameSelect(deps, { callId, frameId: null });
     return;
   }
@@ -150,7 +184,7 @@ async function applyFrame(ctx: LiveFrameContext, id: string | null): Promise<voi
 async function answerProposal(ctx: LiveFrameContext, reply: CallLiveFrameReply): Promise<void> {
   const { proposal, callId } = ctx.state();
   if (proposal === null || callId === null) return;
-  ctx.patch(reply === 'accepted' ? { proposal: null, frameId: proposal.frameId, peerFrameId: proposal.frameId } : { proposal: null });
+  ctx.patch(reply === 'accepted' ? { proposal: null, frameId: proposal.frameId, peerFrameId: proposal.frameId, peerReleased: null } : { proposal: null, peerReleased: null });
   await sendReply(ctx.deps, callId, proposal.frameId, reply);
 }
 
@@ -160,18 +194,22 @@ function receiveReply(ctx: LiveFrameContext, reply: CallLiveFrameReply, answered
   ctx.patch({ sentProposal: null, answer: { frameId: answered, reply, from: remoteSharedName }, ...(reply === 'accepted' ? { peerFrameId: answered } : {}) });
 }
 
-/** Le cadre que l'autre montre : une proposition, sauf s'il est déjà le mien (acceptée d'office, la réponse est rendue). */
+/**
+ * Le cadre que l'autre montre : une proposition, sauf s'il est déjà le mien (acceptée d'office, la réponse est rendue).
+ * Son retrait fait tomber le cadre que nous partagions, et le lecteur d'écran le dit (#18367).
+ */
 function receivePeerFrame(ctx: LiveFrameContext, callId: string, id: string | null): Promise<void> | null {
-  ctx.patch({ peerFrameId: id });
+  const dropsMine = id === null && liveFramePeerReleaseDropsMine(ctx.state());
+  ctx.patch({ peerFrameId: id, peerReleased: dropsMine ? { from: ctx.state().remoteSharedName } : null, ...(dropsMine ? { frameId: null } : {}) });
   if (id === null) {
-    ctx.patch({ proposal: null });
+    ctx.place(null);
     return null;
   }
   if (id === ctx.state().frameId) {
-    ctx.patch({ proposal: null });
+    ctx.place(null);
     return sendReply(ctx.deps, callId, id, 'accepted');
   }
-  ctx.patch({ proposal: { frameId: id, from: ctx.state().remoteSharedName } });
+  ctx.place({ frameId: id, from: ctx.state().remoteSharedName });
   return null;
 }
 
@@ -214,5 +252,3 @@ export function createCallLiveFrame(deps: LiveFrameDeps) {
     },
   };
 }
-
-export type CallLiveFrame = ReturnType<typeof createCallLiveFrame>;

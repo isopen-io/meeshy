@@ -151,6 +151,19 @@ public nonisolated struct MeeshyColors {
     public static let orange500Hex = "F97316"
     public static let amber500Hex = "F59E0B"
 
+    // MARK: - Teintes des publications sur la carte (#21324)
+
+    /// Post, réel, story : choisies hors du vert, de l'ambre et du rouge, qui disent déjà Ami, Proche et Sang.
+    public static let publicationPostHex = "6366F1"
+    public static let publicationReelHex = "EC4899"
+    public static let publicationStoryHex = "22D3EE"
+    /// Une zone sous l'effectif minimal : ni type ni compte, donc aucune teinte de type.
+    public static let publicationNeutralHex = "9CA3AF"
+
+    public static let publicationPost = Color(hex: publicationPostHex)
+    public static let publicationReel = Color(hex: publicationReelHex)
+    public static let publicationStory = Color(hex: publicationStoryHex)
+
     // MARK: - Teintes de tuile (#8877)
 
     public static let tileCoral = Color(hex: "FF6B6B")
@@ -231,6 +244,14 @@ public nonisolated struct MeeshyColors {
     public static let mediaHairline = onMedia.opacity(0.2)
     /// Le fond d'une visionneuse plein écran.
     public static let mediaBackdrop = Color(hex: "000000")
+    /// Le jaune de la piste de coupe : ses poignées, son liseré, la durée gardée.
+    /// ALIAS de `warning` — une seule valeur ; le miroir CSS (`--ios-media-trim`)
+    /// et son jumeau Android (`MediaTrim`) arrivent avec les lots Android et web du kit.
+    public static let mediaTrim = warning
+    /// Le jaune de la ligne d'aimantation engagée (K23) : ALIAS de `warning`, la
+    /// même valeur que `mediaTrim` — la frise (K22) le lira aussi. Les miroirs
+    /// (`--ios-media-snap`, `MediaSnap`) arrivent avec les lots Android et web.
+    public static let mediaSnap = warning
     /// Voile léger : dégradé sous le chrome, disque derrière une icône.
     public static let scrimSoft = mediaBackdrop.opacity(0.3)
     /// Voile régulier : sous un texte posé sur un média.
@@ -260,7 +281,7 @@ public nonisolated struct MeeshyColors {
         isDark ? indigo50 : indigo950
     }
 
-    /// D-18 bis (2026-09-08, #5625) — la variante CLAIRE, `indigo700
+    /// D-18 bis (#5625) — la variante CLAIRE, `indigo700
     /// .opacity(0.6)`, mesurait **2,70–3,12:1** selon le fond (composition
     /// alpha PUIS luminance WCAG, même loi que `textMuted` ci-dessous) : sous
     /// AA texte normal (4,5:1) sur CHAQUE fond clair déclaré, y compris le
@@ -280,7 +301,7 @@ public nonisolated struct MeeshyColors {
         isDark ? indigo300 : indigo700.opacity(0.8)
     }
 
-    /// D-18 (2026-08-18, soldée) — `indigo500.opacity(0.4)`/`indigo400.opacity(0.5)`
+    /// D-18 — `indigo500.opacity(0.4)`/`indigo400.opacity(0.5)`
     /// (valeurs d'origine) mesuraient **1,67:1 en clair et 2,46:1 en sombre**
     /// contre `backgroundSecondary`/le fond ambiant (composition alpha PUIS
     /// luminance WCAG, même loi que Q142-a) — les DEUX thèmes étaient sous

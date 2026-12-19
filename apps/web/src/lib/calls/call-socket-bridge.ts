@@ -1,9 +1,13 @@
+import type { QueryClient } from '@tanstack/react-query';
+
 import { CLIENT_EVENTS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events/event-names';
 
+import { CALL_HISTORY_QUERY_PREFIX } from '@/lib/api/me-keys';
 import type { SocketClient } from '@/lib/net/socket';
 
 import { CALL_RECORDING_SERVER_EVENT_NAMES } from './call-recording';
 import { callRecording } from './call-recording-live';
+import { watchCallSignaling } from './call-signaling';
 import { bindCallTransport } from './call-transport';
 
 /**
@@ -33,6 +37,8 @@ export const CALL_SERVER_EVENTS: readonly string[] = [
   SERVER_EVENTS.CALL_FORCE_LEAVE,
   SERVER_EVENTS.CALL_ICE_SERVERS_REFRESHED,
   SERVER_EVENTS.CALL_PARTICIPANT_INVITED,
+  /* Le tête-à-tête qui invite vit désormais dans le groupe des présents (#19650). */
+  SERVER_EVENTS.CALL_CONVERSATION_CHANGED,
   SERVER_EVENTS.CALL_INVITE_DECLINED,
   SERVER_EVENTS.CALL_INVITE_EXPIRED,
   SERVER_EVENTS.CALL_MUTED_BY_MODERATOR,
@@ -46,11 +52,20 @@ type LiveFrameModule = { readonly attachCallLiveFrame: (socket: SocketClient) =>
 type BridgeOptions = {
   /** Le chunk du cadre en direct (#16943) ; imposé par les témoins. */
   readonly loadLiveFrame?: () => Promise<LiveFrameModule>;
+  /** Le cache dont le journal d'appels se relit quand un appel finit (#18922). */
+  readonly queryClient?: QueryClient;
 };
+
+/**
+ * UN APPEL QUI FINIT ENTRE AU JOURNAL (#18922) — terminé, manqué ou refusé
+ * (`call:ended` porte la raison, `call:missed` le complète). La passerelle a
+ * écrit la ligne avant de diffuser : le journal que l'écran regarde se relit.
+ */
+const CALL_HISTORY_EVENTS: ReadonlySet<string> = new Set([SERVER_EVENTS.CALL_ENDED, SERVER_EVENTS.CALL_MISSED]);
 
 const noDetach = (): void => undefined;
 
-export function bridgeCallEvents(socket: SocketClient, { loadLiveFrame = () => import('./call-live-frame-live') }: BridgeOptions = {}): () => void {
+export function bridgeCallEvents(socket: SocketClient, { loadLiveFrame = () => import('./call-live-frame-live'), queryClient }: BridgeOptions = {}): () => void {
   if (__SHELL__) void import('./shell-call-runtime').then(({ startShellCall }) => startShellCall());
   void import('./call-wake-lock').then(({ startCallWakeLock }) => startCallWakeLock());
   const binding = bindCallTransport({
@@ -60,9 +75,17 @@ export function bridgeCallEvents(socket: SocketClient, { loadLiveFrame = () => i
       socket.emitWithAck === undefined
         ? Promise.reject(new Error('ack-unsupported'))
         : socket.emitWithAck(event, payload, timeoutMs),
+    reconnect: () => socket.recycle?.(),
   });
+  const unwatchSignaling = watchCallSignaling(socket);
+  /* L'onglet caché le dit à la passerelle (#24474) — module hors chunk du moteur. */
+  const appState = import('./call-app-state-live').then(({ attachCallAppState }) => attachCallAppState(socket), () => noDetach);
   const handlers = CALL_SERVER_EVENTS.map((event) => {
-    const handler = (payload: unknown): void => binding.dispatch(event, payload);
+    const history = CALL_HISTORY_EVENTS.has(event) ? queryClient : undefined;
+    const handler = (payload: unknown): void => {
+      binding.dispatch(event, payload);
+      if (history !== undefined) void history.invalidateQueries({ queryKey: CALL_HISTORY_QUERY_PREFIX });
+    };
     socket.on(event, handler);
     return [event, handler] as const;
   });
@@ -103,6 +126,8 @@ export function bridgeCallEvents(socket: SocketClient, { loadLiveFrame = () => i
     for (const [event, handler] of [...handlers, ...recordingHandlers]) socket.off(event, handler);
     socket.off(SERVER_EVENTS.AUTHENTICATED, onAuthenticated);
     void liveFrame?.then((detach) => detach());
+    void appState.then((detach) => detach());
+    unwatchSignaling();
     binding.detach();
   };
 }

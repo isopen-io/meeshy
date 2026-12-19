@@ -20,6 +20,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Modifier
+import me.meeshy.ui.component.chrome.FloatingRestingHead
+import me.meeshy.ui.component.chrome.floatingRestingHead
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -56,6 +58,7 @@ internal fun ConversationListBody(
     header: @Composable () -> Unit = {},
     messageSearch: ListMessageSearchState = ListMessageSearchState.Idle,
     onOpenMessage: (ListMessageHit) -> Unit = {},
+    suggestionBand: (@Composable () -> Unit)? = null,
 ) {
     val signals by viewModel.rowSignals.collectAsStateWithLifecycle()
     MeeshyRefreshableBox(
@@ -115,10 +118,17 @@ internal fun ConversationListBody(
                     },
                 ) {
                     messageSearchItems(messageSearch, state.currentUserId, viewModel::conversationFor, onOpenMessage)
+                    friendSuggestionBandItem(suggestionBand)
                 }
             }
+            if (content == ConversationListContent.ColdEmpty) friendSuggestionBandItem(suggestionBand)
         }
     }
+}
+
+/** La bande de suggestions du nouvel arrivant (#21316) : sous les lignes d'une liste peuplée, sous la carte d'une liste vide. */
+private fun LazyListScope.friendSuggestionBandItem(band: (@Composable () -> Unit)?) {
+    if (band != null) item(key = "list-friend-suggestions", contentType = "friend-suggestions") { band() }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -140,6 +150,7 @@ private fun LazyListScope.populatedItems(
     messages: LazyListScope.() -> Unit,
 ) {
     val showsHeaders = ConversationSections.showsHeaders(sections)
+    val firstShownId = ConversationRowMetrics.firstShownRowId(sections, expandedSections)
     sections.forEachIndexed { index, section ->
         val key = section.categoryId?.let { "section-cat-$it" } ?: "section-${section.kind}"
         val expanded = !showsHeaders || section.sectionId in expandedSections
@@ -170,7 +181,8 @@ private fun LazyListScope.populatedItems(
                     Modifier
                         .animateItem(placementSpec = placementSpec)
                         .sectionRowEntry(animate = section.sectionId == enteringSection)
-                        .conversationDragSource(drag, conversation.id, section.sectionId),
+                        .conversationDragSource(drag, conversation.id, section.sectionId)
+                        .then(if (conversation.id == firstShownId) Modifier.floatingRestingHead(FloatingRestingHead.FIRST_ROW + conversation.id) else Modifier),
                 ) {
                     ConversationListRow(
                         state, conversation, viewModel, nowMillis, signals, rowNavigation,

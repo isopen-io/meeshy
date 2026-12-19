@@ -19,12 +19,13 @@ jest.mock('../../utils/socket-helpers', () => ({
   normalizeConversationId: (...args: unknown[]) => mockNormalizeConversationId(...args),
 }));
 
-jest.mock('../../../utils/socket-rate-limiter.js', () => ({
-  getSocketRateLimiter: () => ({ checkLimit: (...a: unknown[]) => mockCheckLimit(...a) }),
-  SOCKET_RATE_LIMITS: {
-    CONVERSATION_JOIN: { maxRequests: 5, windowMs: 60000, keyPrefix: 'socket:conv:join' },
-  },
-}));
+jest.mock('../../../utils/socket-rate-limiter.js', () => {
+  const { limiterModuleDouble } = require('../../../__tests__/helpers/socket-rate-limiter-double');
+  return limiterModuleDouble({
+    actual: jest.requireActual('../../../utils/socket-rate-limiter.js'),
+    probes: { allowed: (...a: unknown[]) => mockCheckLimit(...a) },
+  });
+});
 
 jest.mock('../../../middleware/validation.js', () => ({
   validateSocketEvent: (...args: unknown[]) => mockValidateSocketEvent(...args),
@@ -95,7 +96,7 @@ function makeConnectedUsers() {
 }
 
 function makeReadStatusService() {
-  return { getUnreadCount: jest.fn().mockResolvedValue(0) };
+  return { measureUnreadCount: jest.fn().mockResolvedValue({ count: 0, complete: true }) };
 }
 
 function makeRetractTyping() {
@@ -141,6 +142,7 @@ function makeHandler({
   prisma = makePrisma(),
   connectedUsers = makeConnectedUsers(),
   socketToUser = new Map([[SOCKET_ID, USER_ID]]),
+  userSockets = new Map([[USER_ID, new Set([SOCKET_ID])]]),
   readStatusService = makeReadStatusService(),
   retractTyping = undefined as undefined | ((socket: any, conversationId: string) => Promise<void>),
   replayLiveLocations = undefined as undefined | ((socket: any, conversationId: string) => void),
@@ -151,6 +153,11 @@ function makeHandler({
     prisma,
     connectedUsers,
     socketToUser,
+    // #23892 — la carte des sockets par compte, requise depuis que l'entrée
+    // `connectedUsers` se DÉRIVE après une entrée ou une sortie de salon. Un
+    // double qui l'omet ne garde plus la moitié du contrat (leçon « double
+    // partiel » du `CLAUDE.md` de la passerelle).
+    userSockets,
     readStatusService: readStatusService as any,
     retractTyping,
     replayLiveLocations,
@@ -326,7 +333,7 @@ describe('ConversationHandler', () => {
 
     it('pushes the unread counter to an anonymous member, keyed on their Participant.id', async () => {
       // Un invité de lien partagé a un badge de non-lus comme tout le monde :
-      // `getUnreadCount` accepte un `Participant.id` autant qu'un `User.id`
+      // `measureUnreadCount` accepte un `Participant.id` autant qu'un `User.id`
       // (contrat documenté dans MessageReadStatusService). Le compteur ne doit
       // donc PAS être gaté sur `userId`, absent d'un SocketUser anonyme.
       const SESSION_TOKEN = 'anon-session-token';
@@ -337,7 +344,7 @@ describe('ConversationHandler', () => {
         id: SESSION_TOKEN, isAnonymous: true, participantId: ANON_PARTICIPANT_ID, language: 'fr', resolvedLanguages: [],
       });
       const prisma = makePrisma({ id: ANON_PARTICIPANT_ID });
-      const readStatusService = { getUnreadCount: jest.fn<any>().mockResolvedValue(4) };
+      const readStatusService = { measureUnreadCount: jest.fn<any>().mockResolvedValue({ count: 4, complete: true }) };
       const socket = makeSocket();
       const handler = makeHandler({ prisma, connectedUsers, socketToUser, readStatusService });
 
@@ -345,7 +352,7 @@ describe('ConversationHandler', () => {
 
       // L'identité passée est le Participant.id — PAS le jeton de session, qui
       // ne résout aucune ligne Participant et rendrait 0 en silence.
-      expect(readStatusService.getUnreadCount).toHaveBeenCalledWith(ANON_PARTICIPANT_ID, CONV_ID);
+      expect(readStatusService.measureUnreadCount).toHaveBeenCalledWith(ANON_PARTICIPANT_ID, CONV_ID);
       expect(socket.emit).toHaveBeenCalledWith(
         SERVER_EVENTS.CONVERSATION_UNREAD_UPDATED,
         // `bridge: null` — ouvrir une conversation CONSOMME son pont ✦, et le
@@ -353,6 +360,34 @@ describe('ConversationHandler', () => {
         // signifie désormais « je n'ai pas calculé », ce qui laisserait ici un
         // pont en place sur la conversation qu'on vient d'ouvrir.
         { conversationId: CONV_ID, unreadCount: 4, bridge: null }
+      );
+    });
+
+    it('n\'émet AUCUN compteur quand la mesure n\'a rien prouvé, et poursuit la jonction (#20825)', async () => {
+      // Ce site avait déjà la bonne posture pour une lecture qui LÈVE (le
+      // témoin suivant) et la mauvaise pour une lecture qui AVALE : le repli de
+      // zéros partait avec un `bridge: null`, donc éteignait la pastille et
+      // décrémentait la pastille d'icône d'app, sur un accroc base.
+      const prisma = makePrisma({ id: 'part-1', bannedAt: null, leftAt: null, isActive: true });
+      const readStatusService = {
+        measureUnreadCount: jest.fn<any>().mockResolvedValue({ count: 0, complete: false }),
+      };
+      const socket = makeSocket();
+      const handler = makeHandler({ prisma, readStatusService });
+
+      await handler.handleConversationJoin(socket, { conversationId: CONV_ID });
+
+      expect(socket.emit).not.toHaveBeenCalledWith(
+        SERVER_EVENTS.CONVERSATION_UNREAD_UPDATED,
+        expect.anything()
+      );
+      // Et la jonction elle-même n'est PAS perdue : l'accusé part, ce qui
+      // prouve que le silence porte sur la pastille et non sur le handler. La
+      // première rédaction du correctif sortait par un `return` et emportait
+      // la resynchronisation des accusés avec lui.
+      expect(socket.emit).toHaveBeenCalledWith(
+        SERVER_EVENTS.CONVERSATION_JOINED,
+        expect.objectContaining({ conversationId: CONV_ID })
       );
     });
 
@@ -365,7 +400,7 @@ describe('ConversationHandler', () => {
         id: SESSION_TOKEN, isAnonymous: true, participantId: ANON_PARTICIPANT_ID, language: 'fr', resolvedLanguages: [],
       });
       const prisma = makePrisma({ id: ANON_PARTICIPANT_ID });
-      const readStatusService = { getUnreadCount: jest.fn<any>().mockRejectedValue(new Error('db down')) };
+      const readStatusService = { measureUnreadCount: jest.fn<any>().mockRejectedValue(new Error('db down')) };
       const socket = makeSocket();
       const handler = makeHandler({ prisma, connectedUsers, socketToUser, readStatusService });
 
@@ -482,7 +517,7 @@ describe('ConversationHandler', () => {
     it('emits CONVERSATION_UNREAD_UPDATED with unread count after successful join', async () => {
       const participant = { id: 'part-1', bannedAt: null, leftAt: null, isActive: true };
       const prisma = makePrisma(participant);
-      const readStatusService = { getUnreadCount: jest.fn<any>().mockResolvedValue(7) };
+      const readStatusService = { measureUnreadCount: jest.fn<any>().mockResolvedValue({ count: 7, complete: true }) };
       const socket = makeSocket();
       const handler = makeHandler({ prisma, readStatusService: readStatusService as any });
       jest.spyOn(handler, 'sendConversationStatsToSocket').mockResolvedValue(undefined);
@@ -499,10 +534,10 @@ describe('ConversationHandler', () => {
       );
     });
 
-    it('does not crash when getUnreadCount rejects (non-blocking path)', async () => {
+    it('does not crash when measureUnreadCount rejects (non-blocking path)', async () => {
       const participant = { id: 'part-1', bannedAt: null, leftAt: null, isActive: true };
       const prisma = makePrisma(participant);
-      const readStatusService = { getUnreadCount: jest.fn<any>().mockRejectedValue(new Error('Redis down')) };
+      const readStatusService = { measureUnreadCount: jest.fn<any>().mockRejectedValue(new Error('Redis down')) };
       const socket = makeSocket();
       const handler = makeHandler({ prisma, readStatusService: readStatusService as any });
       jest.spyOn(handler, 'sendConversationStatsToSocket').mockResolvedValue(undefined);

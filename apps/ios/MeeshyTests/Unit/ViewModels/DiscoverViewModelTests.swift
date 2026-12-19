@@ -9,17 +9,11 @@ final class DiscoverViewModelTests: XCTestCase {
 
     override func setUp() async throws {
         try await super.setUp()
-        // Suggestions list goes through `CacheCoordinator.shared.userSearch`.
-        // Reset between tests so state from a previous run never bleeds in.
-        await CacheCoordinator.shared.userSearch.invalidate(for: "discover:suggestions")
-        // `sendRequest` flips this singleton — reset so a prior test's
-        // `.pendingSent` entry never bleeds into the next (mirrors
-        // RequestsViewModelTests' setUp/tearDown for the same cache).
+        // Un test voisin peut laisser une demande en attente dans ce singleton.
         FriendshipCache.shared.clear()
     }
 
     override func tearDown() async throws {
-        await CacheCoordinator.shared.userSearch.invalidate(for: "discover:suggestions")
         FriendshipCache.shared.clear()
         try await super.tearDown()
     }
@@ -29,16 +23,14 @@ final class DiscoverViewModelTests: XCTestCase {
     private func makeSUT(
         friendService: MockFriendService = MockFriendService(),
         userService: MockUserService = MockUserService(),
-        contactSync: MockContactSyncService = MockContactSyncService(),
-        directoryService: MockContactDirectoryService = MockContactDirectoryService()
+        accountEmail: String? = "me@example.com"
     ) -> (sut: DiscoverViewModel, friendService: MockFriendService, userService: MockUserService) {
-        let sut = DiscoverViewModel(
-            friendService: friendService,
-            userService: userService,
-            contactSync: contactSync,
-            directoryService: directoryService
-        )
+        let sut = DiscoverViewModel(friendService: friendService, userService: userService, accountEmail: accountEmail)
         return (sut, friendService, userService)
+    }
+
+    private static func gatewayRefusal(_ statusCode: Int, code: String) -> MeeshyError {
+        .rejected(APIRejection(statusCode: statusCode, code: code, message: "refus", isGatewayEnvelope: true))
     }
 
     private static let stubSearchResults: [UserSearchResult] = {
@@ -131,151 +123,206 @@ final class DiscoverViewModelTests: XCTestCase {
         XCTAssertEqual(friendService.sendEmailInvitationCallCount, 0)
     }
 
-    // MARK: - importContacts
+    func test_sendEmailInvitation_trimsTheAddress() async {
+        let (sut, friendService, _) = makeSUT()
+        sut.emailText = "  friend@example.com \n"
 
-    private static func stubDirectoryContact(
-        id: String = "c9",
-        userId: String = "u9",
-        displayName: String? = "Awa du bureau"
-    ) -> DirectoryContact {
-        DirectoryContact(
-            id: id,
-            contactKey: "key-\(id)",
-            displayName: displayName,
-            phoneNumbers: ["+221771234567"],
-            emails: [],
-            usernames: [],
-            isOnMeeshy: true,
-            matchedBy: "phone",
-            matchedUser: MatchedContactUser(
-                id: userId, username: "awa", firstName: "Awa", lastName: "Diallo", displayName: "Awa D."
-            )
-        )
+        await sut.sendEmailInvitation()
+
+        XCTAssertEqual(friendService.lastInvitationEmail, "friend@example.com")
     }
 
-    func test_importContacts_success_populatesMatchesFromTheSavedDirectory() async {
-        let contactSync = MockContactSyncService()
-        let directory = MockContactDirectoryService()
-        directory.listResult = .success([Self.stubDirectoryContact()])
-        let (sut, _, _) = makeSUT(contactSync: contactSync, directoryService: directory)
+    func test_sendEmailInvitation_incompleteAddress_neverLeaves() async {
+        let (sut, friendService, _) = makeSUT()
+        for typed in ["friend", "friend@", "friend@example", "@example.com", "fr iend@example.com"] {
+            sut.emailText = typed
 
-        await sut.importContacts()
+            await sut.sendEmailInvitation()
 
-        XCTAssertEqual(sut.contactMatches.map(\.id), ["u9"])
-        XCTAssertEqual(sut.contactMatches.first?.contactDisplayName, "Awa du bureau")
-        XCTAssertTrue(sut.hasImportedContacts)
-        XCTAssertFalse(sut.isImportingContacts)
+            XCTAssertFalse(sut.canSendInvitation, typed)
+        }
+        XCTAssertEqual(friendService.sendEmailInvitationCallCount, 0)
     }
 
-    func test_importContacts_persistsTheAddressBookAsAFullSync() async {
-        let contactSync = MockContactSyncService()
-        let (sut, _, _) = makeSUT(contactSync: contactSync)
+    func test_sendEmailInvitation_ownAddress_neverLeaves() async {
+        let (sut, friendService, _) = makeSUT(accountEmail: "Me@Example.com")
+        sut.emailText = " me@example.com"
 
-        await sut.importContacts()
+        await sut.sendEmailInvitation()
 
-        // « Retrouver mes contacts » CONSERVE désormais le répertoire : c'est
-        // ce qui alimente l'onglet Répertoire sans re-scanner l'appareil.
-        XCTAssertEqual(contactSync.syncDirectoryCallCount, 1)
-        XCTAssertEqual(contactSync.lastSyncDirectoryMode, .replace)
+        XCTAssertEqual(sut.emailVerdict, .ownAddress)
+        XCTAssertEqual(friendService.sendEmailInvitationCallCount, 0)
+        XCTAssertEqual(sut.emailHint, EmailInvitationAddressRule.hintText(for: .ownAddress))
     }
 
-    func test_importContacts_asksTheDirectoryForMeeshyContactsOnly() async {
-        let directory = MockContactDirectoryService()
-        let (sut, _, _) = makeSUT(directoryService: directory)
+    func test_sendEmailInvitation_refused_keepsTheAddressAndSaysWhy() async {
+        let (sut, friendService, _) = makeSUT()
+        friendService.sendEmailInvitationResult = .failure(Self.gatewayRefusal(409, code: "USER_ALREADY_EXISTS"))
+        sut.emailText = "friend@example.com"
 
-        await sut.importContacts()
+        await sut.sendEmailInvitation()
 
-        XCTAssertEqual(directory.lastListFilter, .meeshy)
+        XCTAssertEqual(sut.emailText, "friend@example.com")
+        XCTAssertEqual(sut.lastInvitationRefusal, .alreadyOnMeeshy)
+        XCTAssertFalse(sut.isSendingInvite)
+        XCTAssertTrue(sut.canSendInvitation)
     }
 
-    func test_importContacts_accessDenied_leavesMatchesEmpty() async {
-        let contactSync = MockContactSyncService()
-        contactSync.syncDirectoryResult = .failure(ContactSyncError.accessDenied)
-        let (sut, _, _) = makeSUT(contactSync: contactSync)
+    func test_sendEmailInvitation_whileSending_neverSendsTwice() async {
+        let (sut, friendService, _) = makeSUT()
+        friendService.sendEmailInvitationDelay = 50_000_000
+        sut.emailText = "friend@example.com"
 
-        await sut.importContacts()
+        let first = Task { await sut.sendEmailInvitation() }
+        for _ in 0..<1_000 where !sut.isSendingInvite { await Task.yield() }
+        XCTAssertTrue(sut.isSendingInvite)
+        XCTAssertFalse(sut.canSendInvitation)
+        await sut.sendEmailInvitation()
+        await first.value
 
-        XCTAssertTrue(sut.contactMatches.isEmpty)
-        XCTAssertFalse(sut.hasImportedContacts)
-        XCTAssertFalse(sut.isImportingContacts)
+        XCTAssertEqual(friendService.sendEmailInvitationCallCount, 1)
     }
 
-    func test_importContacts_networkError_leavesMatchesEmpty() async {
-        let contactSync = MockContactSyncService()
-        contactSync.syncDirectoryResult = .failure(NSError(domain: "test", code: 500))
-        let (sut, _, _) = makeSUT(contactSync: contactSync)
+    // MARK: - Pourquoi l'invitation échoue
 
-        await sut.importContacts()
-
-        XCTAssertTrue(sut.contactMatches.isEmpty)
-        XCTAssertFalse(sut.hasImportedContacts)
+    func test_invitationRefusal_readsTheGatewayCode() {
+        let cases: [(MeeshyError, EmailInvitationRefusal)] = [
+            (Self.gatewayRefusal(400, code: "VALIDATION_ERROR"), .invalidAddress),
+            (Self.gatewayRefusal(409, code: "USER_ALREADY_EXISTS"), .alreadyOnMeeshy),
+            (Self.gatewayRefusal(409, code: "INVITATION_OPTED_OUT"), .optedOut),
+            (Self.gatewayRefusal(409, code: "SOMETHING_NEW"), .unexpected),
+            (.server(statusCode: 429, message: "Trop de requetes"), .tooManyInvitations),
+            (.server(statusCode: 503, message: "Envoi d'e-mail indisponible"), .emailServiceUnavailable),
+            (.server(statusCode: 500, message: "Erreur serveur"), .unexpected),
+            (EmailVerificationGate.localRefusal(), .emailNotVerified),
+            (.forbidden(reason: "Acces refuse", body: nil), .unexpected),
+            (.network(.noConnection), .offline),
+            (.network(.timeout), .offline),
+        ]
+        for (error, expected) in cases {
+            XCTAssertEqual(EmailInvitationRefusal.classify(error), expected, "\(error)")
+        }
+        XCTAssertEqual(EmailInvitationRefusal.classify(URLError(.notConnectedToInternet)), .offline)
+        XCTAssertEqual(EmailInvitationRefusal.classify(NSError(domain: "x", code: 1)), .unexpected)
     }
 
-    // MARK: - smsMessage
+    func test_invitationRefusal_codeWinsOverStatus() {
+        XCTAssertEqual(EmailInvitationRefusal.classify(code: "RATE_LIMIT_EXCEEDED", statusCode: 400), .tooManyInvitations)
+        XCTAssertEqual(EmailInvitationRefusal.classify(code: "EMAIL_SERVICE_UNAVAILABLE", statusCode: 500), .emailServiceUnavailable)
+        XCTAssertEqual(EmailInvitationRefusal.classify(code: "EMAIL_NOT_VERIFIED", statusCode: 403), .emailNotVerified)
+        XCTAssertEqual(EmailInvitationRefusal.classify(code: nil, statusCode: 400), .unexpected)
+        XCTAssertEqual(EmailInvitationRefusal.classify(code: nil, statusCode: 429), .tooManyInvitations)
+    }
 
-    func test_smsMessage_containsDownloadLink() {
+    /// Chaque cause a SA phrase : aucune ne retombe sur le générique.
+    func test_invitationRefusal_eachCauseHasItsOwnSentence() {
+        let all: [EmailInvitationRefusal] = [
+            .invalidAddress, .alreadyOnMeeshy, .optedOut, .tooManyInvitations,
+            .emailServiceUnavailable, .emailNotVerified, .offline, .unexpected,
+        ]
+        let sentences = all.map { $0.message() }
+        XCTAssertEqual(Set(sentences).count, all.count)
+        XCTAssertFalse(sentences.contains(where: \.isEmpty))
+    }
+
+    // MARK: - Avant l'envoi
+
+    func test_addressRule_verdicts() {
+        XCTAssertEqual(EmailInvitationAddressRule.verdict(for: "   ", ownEmail: nil), .empty)
+        XCTAssertEqual(EmailInvitationAddressRule.verdict(for: "awa@", ownEmail: nil), .incomplete)
+        XCTAssertEqual(EmailInvitationAddressRule.verdict(for: "awa@meeshy", ownEmail: nil), .incomplete)
+        XCTAssertEqual(EmailInvitationAddressRule.verdict(for: "awa@meeshy.", ownEmail: nil), .incomplete)
+        XCTAssertEqual(EmailInvitationAddressRule.verdict(for: "a wa@meeshy.me", ownEmail: nil), .incomplete)
+        XCTAssertEqual(EmailInvitationAddressRule.verdict(for: "a\twa@meeshy.me", ownEmail: nil), .incomplete)
+        XCTAssertEqual(EmailInvitationAddressRule.verdict(for: " awa@meeshy.me ", ownEmail: nil), .valid)
+        XCTAssertEqual(EmailInvitationAddressRule.verdict(for: "awa@meeshy.me", ownEmail: ""), .valid)
+        XCTAssertEqual(EmailInvitationAddressRule.verdict(for: "AWA@meeshy.me", ownEmail: "awa@meeshy.me"), .ownAddress)
+    }
+
+    /// Pas de reproche à la première lettre : l'aide attend un @, ou que la personne quitte le champ.
+    func test_addressRule_hintWaitsForTheAtSignOrLeavingTheField() {
+        XCTAssertFalse(EmailInvitationAddressRule.showsHint(for: .incomplete, text: "a", hasLeftField: false))
+        XCTAssertTrue(EmailInvitationAddressRule.showsHint(for: .incomplete, text: "awa@", hasLeftField: false))
+        XCTAssertTrue(EmailInvitationAddressRule.showsHint(for: .incomplete, text: "awa", hasLeftField: true))
+        XCTAssertTrue(EmailInvitationAddressRule.showsHint(for: .ownAddress, text: "me@example.com", hasLeftField: false))
+        XCTAssertFalse(EmailInvitationAddressRule.showsHint(for: .valid, text: "awa@meeshy.me", hasLeftField: true))
+        XCTAssertFalse(EmailInvitationAddressRule.showsHint(for: .empty, text: "", hasLeftField: true))
+    }
+
+    func test_emailHint_followsTheTyping() {
         let (sut, _, _) = makeSUT()
-        XCTAssertTrue(sut.smsMessage.contains("meeshy.me/download"))
+
+        sut.emailText = "awa"
+        XCTAssertNil(sut.emailHint)
+
+        sut.emailText = "awa@"
+        XCTAssertEqual(sut.emailHint, EmailInvitationAddressRule.hintText(for: .incomplete))
+
+        sut.emailText = "awa@meeshy.me"
+        XCTAssertNil(sut.emailHint)
+        XCTAssertNil(sut.sendUnavailableReason)
     }
 
-    // MARK: - Cache-First Suggestions
+    /// VoiceOver dit pourquoi « Envoyer » est grisé.
+    func test_sendUnavailableReason_explainsTheDisabledButton() {
+        let (sut, _, _) = makeSUT()
 
-    /// Empty-query suggestions: when the cache has fresh data, surface it
-    /// immediately and skip the network call.
-    func test_loadSuggestions_withCachedFreshData_skipsNetworkAndAppliesCache() async {
-        let cached = [
-            UserSearchResult(id: "cached-1", username: "alice", displayName: "Alice", avatar: nil, isOnline: true)
-        ]
-        try? await CacheCoordinator.shared.userSearch.save(cached, for: "discover:suggestions")
-
-        let (sut, _, userService) = makeSUT()
-        userService.searchUsersResult = .success([
-            UserSearchResult(id: "fresh-1", username: "bob", displayName: "Bob", avatar: nil, isOnline: false)
-        ])
-
-        await sut.loadSuggestions()
-
-        XCTAssertEqual(sut.searchResults.map(\.id), ["cached-1"])
-        XCTAssertEqual(userService.searchUsersCallCount, 0, "Fresh cache must skip network")
-        XCTAssertEqual(sut.loadState, .cachedFresh)
+        XCTAssertEqual(sut.sendUnavailableReason, EmailInvitationAddressRule.unavailableReason(for: .empty))
+        sut.emailText = "awa"
+        XCTAssertEqual(sut.sendUnavailableReason, EmailInvitationAddressRule.unavailableReason(for: .incomplete))
+        sut.emailText = "me@example.com"
+        XCTAssertEqual(sut.sendUnavailableReason, EmailInvitationAddressRule.unavailableReason(for: .ownAddress))
     }
 
-    /// Cold start with empty cache: spinner shown, suggestions fetched,
-    /// cache populated for the next visit.
-    func test_loadSuggestions_withEmptyCache_callsNetworkAndPersistsToCache() async {
-        let fresh = [
-            UserSearchResult(id: "n1", username: "alice", displayName: "Alice", avatar: nil, isOnline: true)
-        ]
+    // MARK: - Aucune requête sous deux caractères (#21317)
 
+    /// La passerelle refuse une recherche vide : la liste « à requête vide » d'autrefois n'existe plus,
+    /// et rien ne part tant que la saisie ne fait pas deux caractères.
+    func test_performSearch_emptyOrBlankQuery_neverCallsTheNetwork() async {
         let (sut, _, userService) = makeSUT()
-        userService.searchUsersResult = .success(fresh)
+        for query in ["", "   ", " a "] {
+            sut.searchQuery = query
 
-        await sut.loadSuggestions()
+            await sut.performSearch()
+        }
 
-        XCTAssertEqual(sut.searchResults.map(\.id), ["n1"])
-        XCTAssertEqual(userService.searchUsersCallCount, 1)
-
-        let cacheValue = await CacheCoordinator.shared.userSearch.load(for: "discover:suggestions").snapshot()
-        XCTAssertEqual(cacheValue?.map(\.id), ["n1"])
+        XCTAssertEqual(userService.searchUsersCallCount, 0)
+        XCTAssertTrue(sut.searchResults.isEmpty)
+        XCTAssertFalse(sut.isSearching)
     }
 
-    /// `performSearch` for non-empty queries deliberately bypasses the
-    /// cache (the query space is unbounded). This test pins that contract:
-    /// adding suggestions to the cache must not affect a typed search.
-    func test_performSearch_doesNotUseSuggestionsCache() async {
-        let cached = [UserSearchResult(id: "cached-1", username: "alice")]
-        try? await CacheCoordinator.shared.userSearch.save(cached, for: "discover:suggestions")
-
+    func test_performSearch_queryShortenedBelowTwoCharacters_clearsThePreviousResults() async {
         let (sut, _, userService) = makeSUT()
-        userService.searchUsersResult = .success([
-            UserSearchResult(id: "search-result", username: "bob", displayName: "Bob")
-        ])
-        sut.searchQuery = "bob"
-
+        userService.searchUsersResult = .success(Self.stubSearchResults)
+        sut.searchQuery = "ali"
         await sut.performSearch()
 
-        XCTAssertEqual(sut.searchResults.map(\.id), ["search-result"])
+        sut.searchQuery = "a"
+        await sut.performSearch()
+
+        XCTAssertTrue(sut.searchResults.isEmpty)
         XCTAssertEqual(userService.searchUsersCallCount, 1)
+    }
+
+    func test_isQueryActive_followsTheTwoCharacterThreshold() {
+        let (sut, _, _) = makeSUT()
+        let expectations = ["": false, " a ": false, "ab": true, "  ab  ": true]
+        for (query, isActive) in expectations {
+            sut.searchQuery = query
+
+            XCTAssertEqual(sut.isQueryActive, isActive, "« \(query) »")
+        }
+    }
+
+    func test_source_noEmptyQuerySearchSurvives() throws {
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Meeshy/Features/Contacts/DiscoverViewModel.swift")
+        let source = AppSourceGuard.stripComments(try String(contentsOf: url, encoding: .utf8))
+
+        XCTAssertFalse(source.contains("searchUsers(query: \"\""))
+        XCTAssertFalse(source.contains("loadSuggestions"))
     }
 
     // MARK: - Réponses dans le désordre

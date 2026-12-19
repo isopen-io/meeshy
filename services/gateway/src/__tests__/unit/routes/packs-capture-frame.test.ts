@@ -27,7 +27,11 @@ const ALICE = '68b0000000000000000000a1';
 
 type Emitted = { readonly room: string; readonly event: string; readonly payload: unknown };
 
-const repositoryIndex = () => loadPackIndex(packDesignDirCandidates(), {}, resolvePackAssetsDir());
+/**
+ * L'index des packs du dépôt se lit UNE fois par fichier : il est rendu par le disque et ne change pas d'un témoin à
+ * l'autre. Relu par chaque témoin, il coûtait près de cinq secondes chacun, et un runner chargé dépassait le délai de dix.
+ */
+const REPOSITORY_INDEX = loadPackIndex(packDesignDirCandidates(), {}, resolvePackAssetsDir());
 
 async function captureApp() {
   const db = memoryPrisma();
@@ -38,7 +42,7 @@ async function captureApp() {
   app.decorate('authenticate', async (request: FastifyRequest) => {
     (request as unknown as Record<string, unknown>).authContext = { type: 'user', isAuthenticated: true, isAnonymous: false, userId: ALICE, registeredUser: { id: ALICE, role: 'USER' } };
   });
-  await app.register(captureFramePacksRoutes, { index: repositoryIndex() });
+  await app.register(captureFramePacksRoutes, { index: REPOSITORY_INDEX });
   await app.ready();
   return { app, db, emitted };
 }

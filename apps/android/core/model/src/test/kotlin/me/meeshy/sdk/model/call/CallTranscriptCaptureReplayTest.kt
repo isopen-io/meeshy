@@ -43,7 +43,7 @@ class CallTranscriptCaptureReplayTest {
         captures: List<PersistedTranscriptCapture>,
     ) = CallTranscriptReplay.lines(
         page = CallTranscriptPage(callId = "call-1", conversationId = "conv-1", callStartedAt = startIso, segments = segments, captures = captures),
-        reader = CallTranscriptReader(userId = "me", name = "Ada", prism = listOf("fr")),
+        reader = CallTranscriptReader(userId = "me", prism = listOf("fr")),
         recordStartedAt = startIso,
         youLabel = "Vous",
         participantLabel = "Participant",
@@ -69,10 +69,10 @@ class CallTranscriptCaptureReplayTest {
     }
 
     @Test
-    fun `the reader's own capture carries the reader's name`() {
-        val result = lines(captures = listOf(capture(userId = "me", displayName = null))).single()
+    fun `the reader's own capture reads Vous whatever the name`() {
+        val result = lines(captures = listOf(capture(userId = "me", displayName = "Ada"))).single()
 
-        assertThat(result.speakerName).isEqualTo("Ada")
+        assertThat(result.speakerName).isEqualTo("Vous")
         assertThat(result.isLocal).isTrue()
     }
 
@@ -82,6 +82,24 @@ class CallTranscriptCaptureReplayTest {
 
         assertThat(result.captureKind).isEqualTo(CallCaptureKind.CALL_RECORDING_STARTED)
         assertThat(result.speakerName).isEmpty()
+    }
+
+    @Test
+    fun `a gesture of the call names its author, the reader reading Vous`() {
+        val result = lines(
+            captures = listOf(
+                capture(kind = "audio-off", offsetMs = 1_000),
+                capture(kind = "screen-share-started", offsetMs = 2_000),
+                capture(kind = "recording-stopped", userId = "me", displayName = "Ada", offsetMs = 3_000),
+            ),
+        )
+
+        assertThat(result.map { it.captureKind }).containsExactly(
+            CallCaptureKind.AUDIO_OFF,
+            CallCaptureKind.SCREEN_SHARE_STARTED,
+            CallCaptureKind.RECORDING_STOPPED,
+        ).inOrder()
+        assertThat(result.map { it.speakerName }).containsExactly("Awa", "Awa", "Vous").inOrder()
     }
 
     @Test

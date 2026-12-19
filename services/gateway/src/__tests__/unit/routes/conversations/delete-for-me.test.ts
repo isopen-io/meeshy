@@ -21,18 +21,6 @@ jest.mock('../../../../utils/participant-lookup-cache', () => ({
   invalidateParticipantLookup: (...args: any[]) => mockInvalidateParticipantLookup(...args),
 }));
 
-jest.mock('@meeshy/shared/types/socketio-events', () => ({
-  SERVER_EVENTS: {
-    PARTICIPANT_ROLE_UPDATED: 'participant:role-updated',
-    CONVERSATION_DELETED: 'conversation:deleted',
-    CONVERSATION_CLOSED: 'conversation:closed',
-  },
-  ROOMS: {
-    conversation: (id: string) => `conversation:${id}`,
-    user: (id: string) => `user:${id}`,
-  },
-}));
-
 // ─── Import after mocks ───────────────────────────────────────────────────────
 
 import { registerDeleteForMeRoutes } from '../../../../routes/conversations/delete-for-me';

@@ -5,8 +5,7 @@ import MeeshySDK
 ///
 /// Rend le canvas de story ÉDITABLE (`StoryCanvasUIView`, via
 /// `StoryComposerCanvasView`) à l'intérieur d'un **cadre BORNÉ arrondi**
-/// fourni par le parent — SANS le shell plein écran de `StoryComposerView`
-/// (pas de `.ignoresSafeArea()`, pas de `.statusBarHidden()`, pas de
+/// fourni par le parent — SANS shell plein écran (pas de `.ignoresSafeArea()`, pas de `.statusBarHidden()`, pas de
 /// revendication de la safe-area). C'est le building block qui permettra à la
 /// scène 9:16 de vivre EN HAUT de l'écran document, à taille variable, au lieu
 /// d'un atelier plein écran distinct.
@@ -50,7 +49,7 @@ public struct EmbeddedSceneCanvas: View {
     /// pas la CARTE — et sur un fond paysage dans une zone haute, l'écart est
     /// énorme.
     ///
-    /// Mesuré au simulateur le 2026-08-31 : un trait de l'outil dessin
+    /// Mesuré au simulateur : un trait de l'outil dessin
     /// descendait bien SOUS la carte, sur le plateau. Tracé hors du canvas, il
     /// est perdu à la publication — le rendu final ne connaît que la carte.
     ///
@@ -123,10 +122,10 @@ public struct EmbeddedSceneCanvas: View {
     /// sans le cookie laisserait le canvas sur sa version périmée.
     public var loadedImagesVersion: UInt64
     /// Les médias adoptés rendus à leur fichier local (retour porteur
-    /// 2026-09-28 — l'adoption doit être imperceptible).
+    /// L'adoption doit être imperceptible).
     public var localMediaAliases: [String: URL]
     /// L'éditeur d'objet l'opte : le texte en saisie se déplace, se zoome et
-    /// se tourne au doigt (retour porteur 2026-09-28).
+    /// se tourne au doigt.
     public var inlineEditYieldsToManipulation: Bool
     /// La barre collée au clavier et le panneau d'options de l'hôte (#13839, L4).
     public var inlineEditInputLink: StoryInlineEditInputLink?
@@ -181,6 +180,15 @@ public struct EmbeddedSceneCanvas: View {
     /// Le menu d'appui long peint par l'hôte (#8717).
     public var onItemMenuRequested: ((String, StoryCanvasUIView.CanvasItemKind, CGPoint) -> Void)?
     public var editableKinds: Set<StoryCanvasUIView.CanvasItemKind>
+    /// `false` : la scène se peint sans son fond — posée sur l'aperçu de l'objectif (#17432).
+    public var paintsSceneBackground: Bool
+    /// Seuls les touchers qui tombent sur un objet restent au canvas (#17432).
+    public var passesThroughEmptyTouches: Bool
+    /// Y (écran) sous lequel la saisie en place ne descend pas — le haut du clavier quand l'hôte
+    /// ne réduit pas sa scène (#18638). `.greatestFiniteMagnitude` : aucun plancher.
+    public var inlineEditFloorGlobalY: CGFloat
+    /// Le glisser d'un objet de premier plan, pour les cibles de l'hôte (#18712).
+    public var onItemDragged: ((StoryCanvasItemDrag) -> Void)?
 
     public init(
         slide: Binding<StorySlide>,
@@ -211,9 +219,17 @@ public struct EmbeddedSceneCanvas: View {
         onItemMenuRequested: ((String, StoryCanvasUIView.CanvasItemKind, CGPoint) -> Void)? = nil,
         localMediaAliases: [String: URL] = [:],
         inlineEditYieldsToManipulation: Bool = false,
-        inlineEditInputLink: StoryInlineEditInputLink? = nil
+        inlineEditInputLink: StoryInlineEditInputLink? = nil,
+        paintsSceneBackground: Bool = true,
+        passesThroughEmptyTouches: Bool = false,
+        inlineEditFloorGlobalY: CGFloat = .greatestFiniteMagnitude,
+        onItemDragged: ((StoryCanvasItemDrag) -> Void)? = nil
     ) {
+        self.inlineEditFloorGlobalY = inlineEditFloorGlobalY
+        self.onItemDragged = onItemDragged
         self.inlineEditInputLink = inlineEditInputLink
+        self.paintsSceneBackground = paintsSceneBackground
+        self.passesThroughEmptyTouches = passesThroughEmptyTouches
         self.localMediaAliases = localMediaAliases
         self.inlineEditYieldsToManipulation = inlineEditYieldsToManipulation
         self.timelineBridge = timelineBridge
@@ -285,7 +301,7 @@ public struct EmbeddedSceneCanvas: View {
                 onInlineTextChanged: onInlineTextChanged,
                 onInlineTextEditEnded: onInlineTextEditEnded,
                 selectedItemId: selectedItemId,
-                selectionBadge: selectionBadge,
+                selectionBadge: selectionBadge, inlineEditFloorGlobalY: inlineEditFloorGlobalY,
                 onBackgroundTapped: onBackgroundTapped,
                 onBackgroundLongPressed: onBackgroundLongPressed,
                 onBackgroundMediaLongPressed: onBackgroundMediaLongPressed,
@@ -295,13 +311,13 @@ public struct EmbeddedSceneCanvas: View {
                 loadedImages: loadedImages,
                 loadedStickerAnimations: loadedStickerAnimations,
                 loadedImagesVersion: loadedImagesVersion,
-                // Rayon compensé : la carte est rendue à sa taille de référence PUIS
-                // réduite (même compensation que `canvasComposerLayer`).
+                // Rayon compensé : rendue à sa taille de référence PUIS réduite (comme `canvasComposerLayer`).
                 canvasCornerRadius: scale > 0 ? cornerRadius / scale : 0,
                 timelineBridge: timelineBridge,
                 localMediaAliases: localMediaAliases,
                 inlineEditYieldsToManipulation: inlineEditYieldsToManipulation,
-                inlineEditInputLink: inlineEditInputLink
+                paintsSceneBackground: paintsSceneBackground, passesThroughEmptyTouches: passesThroughEmptyTouches,
+                inlineEditInputLink: inlineEditInputLink, onItemDragged: onItemDragged
             )
             // **Le canvas cesse de recevoir les touches pendant qu'un calque
             // les capture** — sinon le doigt qui trace déplacerait aussi
@@ -312,7 +328,7 @@ public struct EmbeddedSceneCanvas: View {
             // borné à la carte, et le dessin ne recevait plus rien. Mesuré à
             // l'écran — aucun trait, sur une surface pourtant active.
             .allowsHitTesting(canvasOverlay == nil)
-            // **Le badge de sélection se DIT** (2026-09-02).
+            // **Le badge de sélection se DIT**.
             //
             // Il est peint DANS le canvas UIKit — `StoryComposerCanvasView` le
             // rend en couche, au-dessus de l'objet encadré. Mesuré à l'écran :

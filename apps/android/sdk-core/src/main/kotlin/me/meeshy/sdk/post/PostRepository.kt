@@ -49,6 +49,7 @@ import me.meeshy.sdk.net.api.UpdatePostRequest
 import me.meeshy.sdk.net.api.toUpdateRequest
 import me.meeshy.sdk.model.PostTranslationMerge
 import me.meeshy.sdk.model.MediaCaptionTranslationMerge
+import me.meeshy.sdk.model.MessageSticker
 import me.meeshy.sdk.model.ApiMediaCaptionTranslationEntry
 import me.meeshy.sdk.model.PostUpdateMerge
 import me.meeshy.sdk.net.apiCall
@@ -57,6 +58,7 @@ import me.meeshy.sdk.net.api.CommentTranslationRequest
 import me.meeshy.sdk.net.api.PublishAttachmentRequest
 import me.meeshy.sdk.net.api.UpdateCommentRequest
 import me.meeshy.sdk.model.NearbyDensityCell
+import me.meeshy.sdk.model.relation.MapPublication
 import me.meeshy.sdk.model.NearbyDensityCellSize
 import me.meeshy.sdk.model.PublicationTarget
 import me.meeshy.sdk.net.rawApiCall
@@ -497,6 +499,7 @@ class PostRepository @Inject constructor(
         const val BOOKMARKS_PAGE_SIZE = 20
         const val USER_POSTS_PAGE_SIZE = 20
         const val NEARBY_PAGE_SIZE = 20
+        const val NEARBY_MAP_PAGE_SIZE = 50
         const val REELS_PAGE_SIZE = 10
     }
 
@@ -595,6 +598,15 @@ class PostRepository @Inject constructor(
     }
 
     /**
+     * La relecture d'un post qu'un lecteur montre déjà depuis son cache (#22630) : la version servie, sous les gestes
+     * de ce post encore dans la file d'envoi — tant qu'un j'aime ou un marque-page attend, l'état local gagne.
+     */
+    suspend fun revalidatedPost(postId: String): NetworkResult<ApiPost> = when (val result = getPost(postId)) {
+        is NetworkResult.Success -> NetworkResult.Success(outboxRepository.pendingGestures(postId).overlaid(result.data))
+        else -> result
+    }
+
+    /**
      * **Non-durable.** Hits the network directly with no outbox row — unlike
      * [toggleLike], an offline call is simply lost (no replay on reconnect, no
      * rollback UI). Reels (`ReelsViewModel`) and `BookmarksViewModel` call this
@@ -665,6 +677,17 @@ class PostRepository @Inject constructor(
         limit: Int = USER_POSTS_PAGE_SIZE,
     ): NetworkResult<PostPage> =
         foldPostPage(rawApiCall { postApi.getUserPosts(userId, cursor, limit) })
+
+    /**
+     * #16879 — une page des publications d'une communauté, avec son curseur, par la portée canonique
+     * `scope=community`. Le détail de la communauté tient l'accumulation et son cache.
+     */
+    suspend fun getCommunityPostsPage(
+        communityId: String,
+        cursor: String? = null,
+        limit: Int = USER_POSTS_PAGE_SIZE,
+    ): NetworkResult<PostPage> =
+        foldPostPage(rawApiCall { postApi.getCommunityFeed(communityId = communityId, cursor = cursor, limit = limit) })
 
     /**
      * A single cursor page of posts near ([lat], [lng]) within [radiusKm]
@@ -852,6 +875,28 @@ class PostRepository @Inject constructor(
     suspend fun applyPostUpdate(updated: ApiPost): Boolean =
         fence.commitOrWrite(fence?.currentTicket()) { foldIntoCache(updated.id) { PostUpdateMerge.merge(it, updated) } } ?: false
 
+    /**
+     * #18931 — un geste vivant sur [postId] (j'aime, commentaire : [patch], comptes ABSOLUS de la passerelle) atteint la
+     * ligne du fil ET la copie du détail ; `false` : rien n'a changé dans le fil.
+     */
+    suspend fun applyEngagement(postId: String, patch: (ApiPost) -> ApiPost?): Boolean =
+        fence.commitOrWrite(fence?.currentTicket()) {
+            detailMemo.get(postId)?.let(patch)?.let(detailMemo::keep)
+            foldIntoCache(postId, patch)
+        } ?: false
+
+    /** #18931 — un post supprimé ailleurs (`post:deleted`) quitte le fil et la copie du détail ; `false` : il n'y était pas. */
+    suspend fun applyDeletion(postId: String): Boolean =
+        fence.commitOrWrite(fence?.currentTicket()) {
+            detailMemo.forget(postId)
+            var removed = false
+            _feedCache.update { rows ->
+                removed = rows?.any { it.id == postId } == true
+                if (removed) rows?.filterNot { it.id == postId } else rows
+            }
+            removed
+        } ?: false
+
     /** Le compte absolu de [emoji] (`post:reaction-*`) sur la ligne du fil ; `false` : ligne absente ou compte deja a jour. */
     suspend fun applyReactionCount(postId: String, emoji: String, count: Int): Boolean =
         fence.commitOrWrite(fence?.currentTicket()) { foldIntoCache(postId) { PostReactionSummaryLaw.applying(it, emoji, count) } } ?: false
@@ -932,11 +977,12 @@ class PostRepository @Inject constructor(
         attachmentIds: List<String>? = null,
         location: SharedPlace? = null,
         quotedPostMediaId: String? = null,
+        sticker: MessageSticker? = null,
     ): NetworkResult<ApiPostComment> =
         apiCall {
             postApi.addComment(
                 postId,
-                CreateCommentRequest(content, parentId, effectFlags, originalLanguage, attachmentIds?.takeIf { it.isNotEmpty() }, location, quotedPostMedia = quotedPostMediaId?.takeIf { it.isNotBlank() }?.let(::QuotedPostMediaAnchor)),
+                CreateCommentRequest(content, parentId, effectFlags, originalLanguage, attachmentIds?.takeIf { it.isNotEmpty() }, location, quotedPostMedia = quotedPostMediaId?.takeIf { it.isNotBlank() }?.let(::QuotedPostMediaAnchor), sticker = sticker?.ifWireWorthy),
                 clientMutationId,
             )
         }
@@ -1015,6 +1061,24 @@ class PostRepository @Inject constructor(
             postApi.publishAttachment(
                 PublishAttachmentRequest(attachmentId, target?.wire, content, capturedInApp.takeIf { it }),
             )
+        }
+
+    /**
+     * Les publications du cadre de la carte (#21570), chacune à son point consenti, avec le post servi pour la liste. Une
+     * publication sans point lisible n'a pas de place sur la carte ; un post illisible garde son épingle.
+     */
+    suspend fun nearbyMapPosts(
+        lat: Double,
+        lng: Double,
+        radiusKm: Double,
+        limit: Int = NEARBY_MAP_PAGE_SIZE,
+    ): NetworkResult<List<NearbyMapPost>> =
+        apiCall { postApi.getNearbyServed(lat = lat, lng = lng, radiusKm = radiusKm, limit = limit) }.map { served ->
+            served.mapNotNull { raw ->
+                MapPublication.from(raw)?.let { publication ->
+                    NearbyMapPost(publication, runCatching { MeeshyApi.json.decodeFromJsonElement(ApiPost.serializer(), raw) }.getOrNull())
+                }
+            }
         }
 
     /** Carte de densité « À proximité » : le pas est calé sur ceux que la passerelle sait rendre. */

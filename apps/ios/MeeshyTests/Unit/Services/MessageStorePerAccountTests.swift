@@ -350,10 +350,28 @@ final class MessageStorePerAccountTests: XCTestCase {
         XCTAssertEqual(router.openAccountFileNames, [key("bob").databaseFileName, key("carol").databaseFileName])
     }
 
+    private func savedAccount(_ id: String, origin: String) -> SavedAccount {
+        SavedAccount(id: id, username: id, displayName: nil, avatarURL: nil, lastActiveAt: Date(), serverOrigin: origin)
+    }
+
+    /// #21244 — l'appareil en production ne balaie pas la base d'un compte de staging du sélecteur.
+    func test_retainedKeys_aStagingAccountOfTheSelector_survivesASweepMadeInProduction() {
+        let staging = MeeshyConfig.ServerEnvironment.staging.origin
+        let retained = AccountDataRetention.retainedKeys(
+            savedAccounts: [savedAccount("alice", origin: Self.production), savedAccount("sam", origin: staging)],
+            activeUserId: "alice", serverOrigin: Self.production
+        )
+
+        XCTAssertTrue(retained.contains(MessageStoreAccountKey(userId: "sam", serverOrigin: staging)!),
+                      "la base de staging de Sam est gardée")
+        XCTAssertFalse(retained.contains(MessageStoreAccountKey(userId: "sam", serverOrigin: Self.production)!))
+    }
+
     func test_orphanSweep_keepsTheSelectorAccountsAndRemovesTheOthers() throws {
         let dir = try makeDirectory()
         let retained = AccountDataRetention.retainedKeys(
-            savedAccountIds: ["alice", "bob"], activeUserId: "carol", serverOrigin: Self.production
+            savedAccounts: ["alice", "bob"].map { savedAccount($0, origin: Self.production) },
+            activeUserId: "carol", serverOrigin: Self.production
         )
         let names = ["alice", "bob", "carol", "dave"].map { key($0).databaseFileName }
         names.forEach { FileManager.default.createFile(atPath: dir.appendingPathComponent($0).path, contents: Data()) }

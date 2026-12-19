@@ -1,6 +1,5 @@
 package me.meeshy.app.chat
 
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -10,12 +9,13 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import me.meeshy.sdk.model.reading.focal.FocalMetrics
 import me.meeshy.ui.component.focal.ScrollTimePill
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -23,15 +23,15 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.animation.core.FiniteAnimationSpec
-import androidx.compose.animation.core.LinearOutSlowInEasing
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.Color
+import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.motion.meeshySpec
+import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.theme.MeeshySpacing
 
 /**
@@ -61,6 +61,7 @@ internal fun ChatMessageList(
 ) {
     val statusBarHeight = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val rowKeys = remember(renderedItems) { layoutKeys(renderedItems) }
+    val reduce = LocalReduceMotion.current
     Box(modifier = modifier) {
         LazyColumn(
             state = listState,
@@ -76,7 +77,11 @@ internal fun ChatMessageList(
             // goes AFTER `items(renderedItems)` (not before, as it did
             // pre-flip) to land above the oldest currently-loaded message.
             itemsIndexed(renderedItems, key = { index, _ -> rowKeys[index] }, contentType = { _, item -> item.contentType }) { _, item ->
-                Box(Modifier.fillMaxWidth().animateItem(fadeInSpec = ARRIVAL_SPEC, placementSpec = PLACEMENT_SPEC, fadeOutSpec = ARRIVAL_SPEC)) {
+                Box(Modifier.fillMaxWidth().animateItem(
+                    fadeInSpec = meeshySpec(reduce, MeeshyMotion.springDefault()),
+                    placementSpec = meeshySpec(reduce, MeeshyMotion.springDefault()),
+                    fadeOutSpec = meeshySpec(reduce, MeeshyMotion.springDefault()),
+                )) {
                     itemContent(item)
                 }
             }
@@ -106,39 +111,35 @@ internal fun ChatMessageList(
     }
 }
 
-/** Le fondu de la pastille de jour flottante (iOS `MessageDayStickyOverlay`, 0,18 s). */
-private const val PINNED_DAY_FADE_MS = 180
-
 /**
  * Le fondu du haut du fil, sous la barre d'état et la bande d'en-tête flottante : le contenu qui
  * remonte s'efface en douceur au lieu de passer net sous le retour et les icônes du système
  * (l'effet de bord de défilement d'iOS 26 sous la bande de verre). Transparent sur la barre
  * d'état, il revient à l'opaque au bas de la bande ; au repos le premier message, posé sous la
  * bande par la marge du fil, n'est jamais voilé. Sans bande (fil sous des bandeaux), rien.
+ *
+ * #22542 — seule la BANDE passe par un calque hors écran : le fil entier y était rendu à chaque
+ * image (`CompositingStrategy.Offscreen`), ce que le S8 payait sur son fil de rendu. Sous la bande,
+ * le fil se dessine tel quel.
  */
 private fun Modifier.topEdgeVeil(statusBarHeight: Dp, bandHeight: Dp): Modifier =
     if (bandHeight <= 0.dp) this
-    else this
-        .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-        .drawWithContent {
-            drawContent()
-            val band = bandHeight.toPx()
-            val bar = statusBarHeight.toPx().coerceAtMost(band)
-            drawRect(
-                brush = Brush.verticalGradient(
-                    0f to Color.Transparent,
-                    (bar / band) to Color.Black.copy(alpha = 0.15f),
-                    1f to Color.Black,
-                    startY = 0f,
-                    endY = band,
-                ),
-                size = Size(size.width, band),
-                blendMode = BlendMode.DstIn,
-            )
+    else this.drawWithCache {
+        val band = bandHeight.toPx().coerceAtMost(size.height)
+        val bar = statusBarHeight.toPx().coerceAtMost(band)
+        val mask = Brush.verticalGradient(
+            0f to Color.Transparent,
+            (bar / band) to Color.Black.copy(alpha = 0.15f),
+            1f to Color.Black,
+            startY = 0f,
+            endY = band,
+        )
+        val bandLayer = Paint()
+        onDrawWithContent {
+            clipRect(top = band) { this@onDrawWithContent.drawContent() }
+            drawContext.canvas.saveLayer(Rect(0f, 0f, size.width, band), bandLayer)
+            clipRect(bottom = band) { this@onDrawWithContent.drawContent() }
+            drawRect(brush = mask, size = Size(size.width, band), blendMode = BlendMode.DstIn)
+            drawContext.canvas.restore()
         }
-
-/** L'arrivée d'une bulle : le fondu de 0,18 s des animations non modales d'iOS (`easeOut(0.18)`). */
-private val ARRIVAL_SPEC: FiniteAnimationSpec<Float> = tween(PINNED_DAY_FADE_MS, easing = LinearOutSlowInEasing)
-
-/** Les bulles voisines glissent à leur place avec la même durée, jamais d'un saut. */
-private val PLACEMENT_SPEC: FiniteAnimationSpec<IntOffset> = tween(PINNED_DAY_FADE_MS, easing = LinearOutSlowInEasing)
+    }

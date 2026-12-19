@@ -52,7 +52,6 @@ struct ComposerFrameBand: View {
     private func fitChoice(_ mode: String, label: String, symbol: String) -> some View {
         let choisi = fitMode == mode
         return Button {
-            HapticFeedback.light()
             onPickFitMode(mode)
         } label: {
             Image(systemName: symbol)
@@ -69,7 +68,6 @@ struct ComposerFrameBand: View {
     private func backdropChoice(_ fond: StoryBackdrop) -> some View {
         let choisi = backdrop == fond && fitMode == StoryBackgroundFraming.fit
         return Button {
-            HapticFeedback.light()
             onPickBackdrop(fond)
         } label: {
             Circle()
@@ -79,6 +77,8 @@ struct ComposerFrameBand: View {
                                                lineWidth: choisi ? 3 : 1))
                 .frame(width: 36, height: 44)
                 .contentShape(Rectangle())
+                .meeshyTapTarget()
+                .padding(.horizontal, -MeeshyTapTarget.inset(forVisualSide: 36))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text(ComposerFrameCopy.label(fond)))

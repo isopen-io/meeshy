@@ -1,145 +1,6 @@
 import SwiftUI
 import MeeshySDK
-
-/// **L'aperçu du viseur — un seul montage de `CameraPreviewLayer` pour les deux
-/// présentations** (#9134). La carte en scène et le plein écran le posent à la
-/// taille qu'ils choisissent, et il la REMPLIT (#9557) : le plein écran est le
-/// plein écran, la toile peinte prend les proportions de ce rectangle, et ce
-/// qui part les garde. Il n'en prend aucun doigt : l'appui long qui a
-/// armé le viseur est toujours en cours SOUS lui, et c'est sa levée qui décide.
-///
-/// **En édition, la même toile montre la source retouchée** (#9352, spec § 3.3) :
-/// la vue Metal lit la photo figée ou la boucle, avec le cadrage réglé au doigt,
-/// à la cadence du palier. La couche système reste montée dessous — l'objectif
-/// se repose, il n'est pas démonté — et rien de l'objectif (couverture de
-/// bascule, mention thermique) ne se pose sur un média qui ne vient plus de lui.
-struct ComposerCapturePreview: View {
-    @ObservedObject var session: ComposerCaptureSession
-    let size: ComposerSceneCameraSize
-    /// La vue Metal a présenté sa première image : la couche système peut se
-    /// détacher sans laisser un écran noir (#9349).
-    @State private var metalHasFrame = false
-
-    private var showsThermalNotice: Bool {
-        !session.phase.isEditing
-            && ComposerCaptureSurfaceRule.showsThermalNotice(look: session.look, budget: session.thermalBudget)
-    }
-
-    /// La couche système montre-t-elle l'objectif ? Le vœu suit aussi la bascule,
-    /// qui règle la connexion neuve dans sa transaction (#10308).
-    private var mirrorsSystemLayer: Bool {
-        ComposerCaptureSurfaceRule.mirrorsSystemLayer(paintsWithMetal: session.paintsWithMetal,
-                                                      metalHasFrame: metalHasFrame)
-    }
-
-    /// Une retouche n'a pas besoin de l'objectif (#11133).
-    private var surface: ComposerSceneCameraSurface.Shown {
-        guard !session.phase.isEditing else { return .viewfinder }
-        return ComposerSceneCameraSurface.shown(stage: session.stage, permission: session.camera.permission)
-    }
-
-    /// La retouche peinte : la prise, son look, et la prise floutée sous les vitres des textes (#12602).
-    private func editSurface(_ source: any ComposerFrameSourcing, canvas: CGSize) -> some View {
-        ComposerLiveLookSurface(look: session.look, person: session.lookPerson,
-                                date: session.lookDate, framing: session.framing,
-                                source: source, canvas: canvas,
-                                fps: ComposerCaptureSurfaceRule.editFPS(session.thermalBudget),
-                                overlay: session.retouchTexts.previewGlass(canvas: canvas))
-            .id(session.phase)
-    }
-
-    /// Ce que le peintre lit en édition : la photo figée, ou la boucle.
-    private var editedSource: (any ComposerFrameSourcing)? {
-        session.phase.isEditing ? session.editSource : nil
-    }
-
-    var body: some View {
-        ZStack {
-            Color.black
-            switch surface {
-            case .scene:
-                EmptyView()
-            case .viewfinder:
-                GeometryReader { exterieur in
-                    let toile = CGRect(origin: .zero, size: exterieur.size)
-                    let proportions = ComposerLookPainter.aspect(of: exterieur.size)
-                    let canevas = ComposerLookPainter.previewCanvas(aspect: proportions)
-                    ZStack {
-                        CameraPreviewLayer(session: session.camera.session, focusPoints: session.focusPoints,
-                                           mirrorsFrames: mirrorsSystemLayer,
-                                           connectionEpoch: session.camera.inputEpoch)
-                            .background(GeometryReader { proxy in
-                                Color.clear.adaptiveOnChange(of: proxy.frame(in: .global), initial: true) { _, cadre in
-                                    session.focusPoints.previewFrame = cadre
-                                }
-                            })
-                        if let source = editedSource {
-                            editSurface(source, canvas: canevas)
-                        } else {
-                            if session.paintsWithMetal {
-                                ComposerLiveLookSurface(look: session.look, person: session.lookPerson,
-                                                        date: session.lookDate, framing: .identity,
-                                                        source: session.camera.liveFeed, canvas: canevas,
-                                                        fps: session.thermalBudget.previewFPS,
-                                                        surfaceScale: session.thermalBudget.surfaceScale,
-                                                        onFirstFrame: { metalHasFrame = true })
-                            }
-                            if let couverture = session.camera.switchCover {
-                                Image(decorative: couverture, scale: 1)
-                                    .resizable()
-                                    .scaledToFill()
-                                    .frame(width: toile.width, height: toile.height)
-                                    .clipped()
-                                    .transition(.opacity)
-                            }
-                            if showsThermalNotice {
-                                VStack {
-                                    Text(ComposerCaptureCopy.thermalNotice)
-                                        .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .semibold))
-                                        .foregroundStyle(.white)
-                                        .padding(.horizontal, MeeshySpacing.md)
-                                        .padding(.vertical, MeeshySpacing.sm)
-                                        .adaptiveLiquidGlass(in: Capsule())
-                                        .padding(.top, MeeshySpacing.xl * 2)
-                                    Spacer()
-                                }
-                            }
-                        }
-                    }
-                    .frame(width: toile.width, height: toile.height)
-                    .modifier(ComposerCameraSwitchVeilStyle(switching: editedSource == nil
-                                                            && session.camera.isSwitchingCamera))
-                    .animation(.easeOut(duration: 0.15), value: session.camera.switchCover != nil)
-                    .position(x: toile.midX, y: toile.midY)
-                    .adaptiveOnChange(of: proportions, initial: true) { _, vues in
-                        session.canvasAspect = vues
-                    }
-                }
-            case .permissionRefused:
-                CameraPermissionPanel()
-            }
-        }
-        .adaptiveOnChange(of: mirrorsSystemLayer, initial: true) { _, montre in
-            session.camera.previewMirroring.isWanted = montre
-        }
-        .adaptiveOnChange(of: session.paintsWithMetal) { _, peint in
-            if !peint { metalHasFrame = false }
-        }
-        .adaptiveOnChange(of: session.phase.isEditing) { _, _ in
-            metalHasFrame = false
-        }
-        .adaptiveOnChange(of: showsThermalNotice) { _, montree in
-            if montree { UIAccessibility.post(notification: .announcement, argument: ComposerCaptureCopy.thermalNotice) }
-        }
-        .clipShape(RoundedRectangle(
-            cornerRadius: ComposerCapturePlacement.radius(for: size, editing: session.phase.isEditing,
-                                                           framed: session.editFramesScene),
-            style: .continuous))
-        .allowsHitTesting(false)
-        .offset(y: ComposerSceneCameraFrame.dismissOffset(translationY: session.dismissDrag))
-        .opacity(ComposerSceneCameraFrame.dismissOpacity(translationY: session.dismissDrag))
-    }
-}
+import MeeshyUI
 
 /// **Le chrome du viseur — la nappe de gestes, la rangée haute et le bas de la
 /// capture, câblés une fois** (#9134, #9351).
@@ -173,6 +34,9 @@ struct ComposerCaptureChrome: View {
     var onToggleSize: () -> Void = {}
     let onDisarm: () -> Void
     let onValidateSegments: () -> Void
+    /// Les objets de la scène, posés sur l'aperçu à la place de la carte (#17432) — `nil` hors du composer.
+    var sceneObjects: ComposerViewfinderSceneCanvas?
+    var sceneObjectsFrame: CGRect?
 
     /// L'anneau de la dernière mise au point — un état de VUE, pas de la machine.
     @State private var focusMark: ComposerCaptureFocusMark?
@@ -195,6 +59,9 @@ struct ComposerCaptureChrome: View {
     @State private var holdEndedAt: Date?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(ComposerCaptureGrid.storageKey) private var gridEnabled = false
+    @Environment(\.composerViewfinderClosesLibrary) private var closesLibrary
+    /// Le glisser d'un objet posé : ses cibles, la copie en haut, la poubelle en bas (#18712).
+    @StateObject private var sceneDrag = ComposerSceneDragDrop()
 
     /// Le pas d'un balayage VoiceOver sur le média : un quart de plus, ou de moins.
     private static let accessibleZoomStep: CGFloat = 1.25
@@ -203,20 +70,20 @@ struct ComposerCaptureChrome: View {
         session.gestureContext(allowsPhoto: allowsPhoto, allowsVideo: allowsVideo)
     }
 
-    /// Sous un cadre, le chrome blanc se pose sur un voile qui lui garde 4,5:1 (#9777),
-    /// réglé sur la luminance mesurée de la bande du cadre qu'il couvre.
+    /// Sous un cadre, la rangée haute se pose sur un voile qui lui garde 4,5:1 (#9777),
+    /// réglé sur la luminance mesurée de la bande du cadre qu'elle couvre ; le bas
+    /// n'en a plus (#18639) — ses mots se tiennent par leur ombre portée.
     @State private var chromeBands: ComposerCaptureChromeBands?
     /// Le chrome au repos retombe à 35 % (CAM-8).
     @State private var chromeRest: Double = 1
 
     private var framed: Bool { session.look.frame != ComposerPhotoFrame.none }
 
+    /// On écrit sur l'aperçu (#18638) : le bas du viseur et la phrase du geste cèdent au clavier.
+    private var typing: Bool { sceneObjects?.typing != nil }
+
     private var chromeVeilTop: Double {
         ComposerCaptureChromeLegibility.veilOpacity(framed: framed, bandLuminance: chromeBands?.measuring(session.look.frame)?.top)
-    }
-
-    private var chromeVeilBottom: Double {
-        ComposerCaptureChromeLegibility.veilOpacity(framed: framed, bandLuminance: chromeBands?.measuring(session.look.frame)?.bottom)
     }
 
     /// Le cadre de l'aperçu, à sa toile : la scène que la vue Metal peint déjà.
@@ -224,6 +91,11 @@ struct ComposerCaptureChrome: View {
         guard framed else { return nil }
         return ComposerLookSceneKey(look: session.look, canvas: ComposerLookPainter.previewCanvas(aspect: session.canvasAspect),
                                     date: session.lookDate, person: session.lookPerson)
+    }
+
+    /// Un objet sous le doigt : seuls l'objet et ses cibles restent (#18787).
+    private var showsChrome: Bool {
+        ComposerViewfinderScene.showsChrome(dragging: sceneDrag.isDragging)
     }
 
     /// « Terminé » rend : seule la croix répond encore.
@@ -250,8 +122,7 @@ struct ComposerCaptureChrome: View {
                     .accessibilityLabel(session.phase.isEditing
                         ? ComposerCaptureCopy.reframe
                         : ComposerSceneCameraCopy.shutterLabel(mode: session.mode ?? .photo, stage: session.stage))
-                    .accessibilityValue(session.phase.isEditing
-                        ? ComposerSceneCameraCopy.zoomValue(session.framing.scale) : "")
+                    .accessibilityValue(session.phase.isEditing ? ComposerSceneCameraCopy.zoomValue(session.framing.scale) : "")
                     .composerCaptureAccessibilityActions(zone: .scene, context: context) { action in
                         performAccessible(action, origin: origine)
                     }
@@ -265,40 +136,33 @@ struct ComposerCaptureChrome: View {
                     .overlay(alignment: .topLeading) { exposureLayer(width: proxy.size.width) }
                     .allowsHitTesting(!finishing)
             }
+            typingTouchCatcher
+            sceneObjectsLayer
             cropBrackets
             if !finishing, session.offersEditPlayback { editPlayback }
-            cropPresets
+            if showsChrome { cropPresets }
             ComposerEditTextLayer(session: session, board: session.retouchTexts)
-            ComposerCaptureGestureHint(session: session)
+            libraryTouchCatcher
             VStack(spacing: 0) {
                 // Toujours montée : une rangée retirée peut rester peinte le temps
                 // d'une transition, et porte la croix qui présente l'alerte.
                 topRow.opacity(showsTopRow ? chromeRest : 0)
                     .allowsHitTesting(showsTopRow)
                     .accessibilityHidden(!showsTopRow)
+                    .overlay(alignment: .topTrailing) { ComposerCropCancelButton(session: session) }
+                // Une seule ligne d'état, sous la rangée haute (OPUS-19).
+                if showsChrome { ComposerCaptureStatusCapsule(session: session, timer: session.selfTimer, typing: typing) }
                 Spacer(minLength: 0)
-                // En retouche, le bas suit le chrome (#10930) : la prise garde
-                // tout l'écran, les outils se posent par-dessus.
-                if !session.phase.isEditing || session.editChromeShown {
-                    ComposerCaptureBottomRow(session: session, context: context, railOpacity: chromeRest)
-                        .allowsHitTesting(!finishing)
-                        .background(ComposerCaptureChromeVeil(edge: .bottom, opacity: chromeVeilBottom))
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                }
+                if showsChrome { bottomRow }
             }
-            .modifier(ComposerCaptureChromeBandWatch(key: chromeBandKey, bands: $chromeBands, veils: [chromeVeilTop, chromeVeilBottom], animation: reduceMotion ? nil : .easeOut(duration: 0.2)))
-            if session.isRenderingLook {
-                ProgressView()
-                    .progressViewStyle(.circular)
-                    .tint(.white)
-                    .controlSize(.large)
-                    .padding(MeeshySpacing.lg)
-                    .adaptiveLiquidGlass(in: Circle())
-                    .accessibilityLabel(ComposerCaptureCopy.rendering)
-            }
+            .modifier(ComposerCaptureChromeBandWatch(key: chromeBandKey, bands: $chromeBands, veils: [chromeVeilTop], animation: reduceMotion ? nil : .easeOut(duration: 0.2)))
+            sceneDragTargets
+            if session.isRenderingLook { renderingSpinner }
         }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: session.showsCropBrackets)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: showsTopRow)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: typing)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: showsChrome)
         .modifier(ComposerCaptureChromeRestWatch(session: session, timer: session.selfTimer, opacity: $chromeRest))
         .animation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.85), value: session.editChromeShown)
         .modifier(ComposerCaptureDismissAndBudget(session: session))
@@ -314,6 +178,78 @@ struct ComposerCaptureChrome: View {
                 if ComposerCaptureDiscardFlow.confirm(session) { onDisarm() }
             }
             Button(ComposerSceneCameraCopy.discardKeep, role: .cancel) { ComposerCaptureDiscardFlow.keep(session) }
+        }
+    }
+
+    /// En retouche, le bas suit le chrome (#10930) : la prise garde tout l'écran, les outils se
+    /// posent par-dessus. Pendant la frappe sur l'aperçu, il cède au clavier (#18638).
+    @ViewBuilder
+    private var bottomRow: some View {
+        if ComposerViewfinderScene.servesCaptureControls(typing: typing),
+           !session.phase.isEditing || session.editChromeShown {
+            ComposerCaptureBottomRow(session: session, context: context, railOpacity: chromeRest)
+                .allowsHitTesting(!finishing)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+        }
+    }
+
+    /// **Pendant la frappe sur l'aperçu, un toucher à vide termine la saisie** (#18638) : posée
+    /// sur la nappe de capture, sous les objets, elle ne laisse partir ni photo ni vidéo.
+    @ViewBuilder
+    private var typingTouchCatcher: some View {
+        if let saisie = sceneObjects?.typing {
+            Color.black.opacity(ComposerViewfinderScene.typingVeilOpacity)
+                .ignoresSafeArea()
+                .contentShape(Rectangle())
+                .onTapGesture { saisie.onDismiss() }
+                .transition(.opacity)
+                .accessibilityHidden(true)
+        }
+    }
+
+    /// **La galerie ouverte par-dessus, un toucher sur le viseur la referme** (#18709) : posé
+    /// au-dessus des objets et sous le chrome, le voile ne laisse partir ni photo, ni vidéo, ni zoom.
+    @ViewBuilder
+    private var libraryTouchCatcher: some View {
+        if let refermer = closesLibrary,
+           ComposerViewfinderScene.route(onChrome: false, onSceneObject: false, objectsTakeTouches: false, libraryOpen: true) == .closeLibrary {
+            Color.clear
+                .ignoresSafeArea()
+                .contentShape(Rectangle())
+                .gesture(DragGesture(minimumDistance: 0).onEnded { _ in refermer() })
+                .accessibilityElement()
+                .accessibilityLabel(ComposerCameraCopy.closeLibrary)
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { refermer() }
+        }
+    }
+
+    /// **Les cibles du glisser d'un objet posé** (#18712) : au-dessus de tout, sans prendre aucun
+    /// toucher ; elles ne paraissent que pendant le glisser.
+    @ViewBuilder
+    private var sceneDragTargets: some View {
+        if let actions = sceneObjects?.dropActions {
+            GeometryReader { proxy in
+                let emplacements = sceneObjectsFrame.map {
+                    ComposerSceneDragTargetSlots(scene: $0, container: proxy.size)
+                }
+                MeeshyDragTargets(state: sceneDrag.targets,
+                                  topSlot: emplacements?.top, bottomSlot: emplacements?.bottom,
+                                  labels: ComposerCameraCopy.dragTargets,
+                                  onDuplicate: { sceneDrag.drop(.duplicate, actions: actions) },
+                                  onRemove: { sceneDrag.drop(.remove, actions: actions) })
+            }
+        }
+    }
+
+    /// **La scène sur le viseur** (#17432) : ses objets, sans son fond, à la place de la carte —
+    /// au-dessus de la nappe, sous le chrome. Un toucher sur un objet le prend, une zone vide
+    /// traverse vers la capture.
+    @ViewBuilder
+    private var sceneObjectsLayer: some View {
+        if let sceneObjects, let cadre = sceneObjectsFrame, !session.editFramesScene {
+            ComposerViewfinderObjectsLayer(canvas: sceneObjects.feeding(sceneDrag), frame: cadre)
+                .transition(.opacity)
         }
     }
 
@@ -336,7 +272,7 @@ struct ComposerCaptureChrome: View {
     }
 
     /// **Les formats, PAR-DESSUS le cadre** (#15193), au-dessus de ses crochets
-    /// du bas, et « Annuler » en tête (#15355).
+    /// du bas, en puces et sans « Annuler » (#18639).
     @ViewBuilder
     private var cropPresets: some View {
         if !finishing, session.showsCropBrackets, let aspect = session.editAspect {
@@ -344,13 +280,9 @@ struct ComposerCaptureChrome: View {
                 let zone = ComposerEditScene.area(container: proxy.size, top: 0, bottom: 0, panels: session.editPanels,
                                                   framed: session.editFramesScene, playback: session.offersEditPlayback)
                 let rangee = ComposerEditPresetsLayout.frame(scene: ComposerEditScene.rect(aspect: aspect, in: zone))
-                HStack(spacing: 0) {
-                    ComposerCropCancelButton { ComposerCropFlow.cancel(session) }
-                        .padding(.leading, ComposerEditPresetsLayout.leadingInset)
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        ComposerCropPresetBar(selected: ComposerCropFlow.preset(of: session)) {
-                            ComposerCropFlow.apply($0, to: session)
-                        }
+                ScrollView(.horizontal, showsIndicators: false) {
+                    ComposerCropPresetBar(selected: ComposerCropFlow.preset(of: session)) {
+                        ComposerCropFlow.apply($0, to: session)
                     }
                 }
                 .frame(width: rangee.width, height: rangee.height)
@@ -361,10 +293,23 @@ struct ComposerCaptureChrome: View {
         }
     }
 
+    /// Le rendu du look est en cours : la prise attend, et le dit.
+    private var renderingSpinner: some View {
+        ProgressView()
+            .progressViewStyle(.circular)
+            .tint(.white)
+            .controlSize(.large)
+            .padding(MeeshySpacing.lg)
+            .adaptiveLiquidGlass(in: Circle())
+            .accessibilityLabel(ComposerCaptureCopy.rendering)
+    }
+
     /// **(x) et « Terminé » cèdent la place aux éléments d'édition** (porteur
-    /// 2026-10-20) : une famille ouverte ou un outil montré les cache.
+    /// 2026-10-20) : une famille ouverte ou un outil montré les cache. Pendant le
+    /// glisser d'un objet, ils se retirent avec tout le chrome (#18787).
     private var showsTopRow: Bool {
-        !session.phase.isEditing
+        guard showsChrome else { return false }
+        return !session.phase.isEditing
             || ComposerEditTools.showsTopRow(familyOpen: session.openFamily != nil, shownTools: session.shownEditTools)
     }
 
@@ -383,15 +328,17 @@ struct ComposerCaptureChrome: View {
             onValidateSegments: { validate() },
             liveDuration: session.camera.recordingDuration,
             recordingBudget: session.recordingBudget,
+            holding: session.barCapture.holding,
             flashIntensity: session.barCapture.flashIntensity,
             onFlashIntensity: { session.setFlashIntensity($0) },
+            cameraPosition: session.barCapture.cameraPosition,
             flipping: session.barCapture.flipping,
             editing: session.phase.isEditing,
             rendering: session.isRenderingLook || session.takeSaveState == .saving,
             onDone: { session.finishEditing() },
             saveState: session.takeSaveState,
             onSave: { session.saveTakeToPhotos() })
-        .background(ComposerCaptureChromeVeil(edge: .top, opacity: chromeVeilTop))
+        .background(ComposerCaptureChromeVeil(opacity: chromeVeilTop))
     }
 
     /// **Lecture et volume d'une vidéo, en haut à droite sous « Terminé »,
@@ -408,6 +355,11 @@ struct ComposerCaptureChrome: View {
                 .frame(width: rangee.width, height: rangee.height)
                 .position(x: rangee.midX, y: rangee.midY)
         }
+        // Toujours montée pour une vidéo ; pendant le glisser d'un objet, elle
+        // s'efface avec le chrome sans quitter l'arbre (#18787).
+        .opacity(showsChrome ? 1 : 0)
+        .allowsHitTesting(showsChrome)
+        .accessibilityHidden(!showsChrome)
         .transition(.opacity)
     }
 
@@ -593,11 +545,14 @@ struct ComposerCaptureChrome: View {
         ZStack(alignment: .topLeading) {
             if ComposerCaptureGrid.shows(enabled: gridEnabled, editing: session.phase.isEditing) {
                 ComposerCaptureGridOverlay()
+                ComposerCaptureLevelLine()
             }
             focusRing
             ComposerCaptureCountdown(timer: session.selfTimer)
         }
         .onDisappear { session.selfTimer.cancel() }
+        .modifier(ComposerCaptureAnnouncer(camera: session.camera, stage: session.stage))
+        .modifier(ComposerFaceUprightFeed(feed: session.camera.liveFeed))
     }
 
     @ViewBuilder private var focusRing: some View {

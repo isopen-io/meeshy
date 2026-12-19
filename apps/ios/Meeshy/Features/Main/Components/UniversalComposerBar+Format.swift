@@ -35,10 +35,9 @@ extension UniversalComposerBar {
     /// **Ce qu'on colle part toujours** (#9037) : l'objet collé devient pièce
     /// jointe, un texte trop long un `.txt`. Seulement chez un hôte qui reçoit
     /// les pièces (`onIngest`) — sinon le collage reste celui du système.
-    @ViewBuilder
-    var composerPasteInterceptor: some View {
-        if let onIngest {
-            ComposerPasteInterceptor(limit: pasteLimit, onIngest: onIngest)
+    @ViewBuilder var composerPasteInterceptor: some View {
+        if let ingest = pasteSink?.ingest ?? onIngest {
+            ComposerPasteInterceptor(limit: pasteLimit, onIngest: ingest, onTextPasted: pasteSink?.textAccepted ?? {})
         }
     }
 
@@ -82,6 +81,14 @@ extension UniversalComposerBar {
             text.distance(from: text.startIndex, to: range.lowerBound),
             text.distance(from: text.startIndex, to: range.upperBound)
         )
+    }
+
+    /// Un emoji de la bande s'insère au curseur, ou remplace la sélection (#22483).
+    func insertAtCaret(_ inserted: String) {
+        let caret = ComposerCaretInsertion.caret(in: text, selection: formatSelectionStorage, selectedText: selectionText)
+        let result = ComposerCaretInsertion.insert(inserted, into: text, replacing: caret)
+        (text, selectionText) = (result.text, result.text)
+        formatSelectionStorage = ComposerCaretInsertion.selection(at: result.caret, in: result.text)
     }
 
     var showsFormatBar: Bool {

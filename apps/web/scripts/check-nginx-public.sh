@@ -76,6 +76,35 @@ expect_status() {
 }
 expect_status /n-existe-pas-recette '404 text/html'
 expect_status /chats '200 text/html'
+
+# LA PAGE QUE GOOGLE PLAY DÉCLARE (#21170) — toujours 200 : le guide statique
+# sans jeton ni compte, dans la langue demandée ; la coquille pour le lien
+# d'un e-mail et pour le marqueur `app=1`. `/account/delete` s'y ramène.
+expect_guide() {
+  body=$(curl -s -H "Accept-Language: $3" "$base$1")
+  got=$(curl -s -o /dev/null -w '%{http_code}' -H "Accept-Language: $3" "$base$1")
+  case "$got $body" in
+    "200 "*"data-deletion-guide=\"$2\""*) echo "ok    $1 [$3] -> 200 guide $2" ;;
+    *) echo "FAUX  $1 [$3] -> $got, guide $2 attendu"; fail=1 ;;
+  esac
+}
+expect_shell() {
+  body=$(curl -s "$base$1")
+  got=$(curl -s -o /dev/null -w '%{http_code}' "$base$1")
+  case "$got $body" in
+    "200 "*"data-deletion-guide"*) echo "FAUX  $1 -> le guide statique au lieu de l'application"; fail=1 ;;
+    "200 "*) echo "ok    $1 -> 200 coquille" ;;
+    *) echo "FAUX  $1 -> $got (attendu 200 coquille)"; fail=1 ;;
+  esac
+}
+expect_guide /account/deletion fr ''
+expect_guide /account/deletion en 'en-US,en;q=0.9'
+expect_guide '/account/deletion?lang=ar' ar 'en-US'
+expect_shell '/account/deletion?action=confirm&via=email&token='
+expect_shell '/account/deletion?token=abc&action=cancel'
+expect_shell '/account/deletion?app=1'
+expect_redirect '/account/delete' 301 /account/deletion
+expect_type /account-deletion-boot.js application/javascript
 expect_status /c/64f0c0ffee0000000000abcd '200 text/html'
 expect_status /chat/mshy_world '200 text/html'
 expect_status /world '200 text/html'
@@ -101,6 +130,9 @@ expect_og /c/64f0c0ffee0000000000abcd ar 'محادثة على Meeshy' 64f0c0ffee
 expect_og /chat/mshy_world es 'Una invitación en Meeshy' mshy_world
 expect_og /l/Ab3xYz it 'Un link condiviso su Meeshy' Ab3xYz
 expect_og /about fr 'À propos de Meeshy'
+# Le relais des aperçus (#10196) : sans passerelle joignable (la construction),
+# le robot d'une publication retombe sur la copie de sa famille, jamais une erreur.
+expect_og /reel/0123456789abcdef01234567 pt-BR 'Meeshy — o mensageiro que traduz' 0123456789abcdef01234567
 expect_status /shell-og/app/fr.html '404 text/html'
 # Un NAVIGATEUR reçoit la coquille d'avant, octet pour octet.
 if [ "$(curl -s -A 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) Safari/604.1' "$base/c/64f0c0ffee0000000000abcd")" = "$(cat /usr/share/nginx/html/index.html)" ]; then

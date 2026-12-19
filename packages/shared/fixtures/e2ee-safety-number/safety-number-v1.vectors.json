@@ -1,0 +1,325 @@
+{
+  "_doc": "Numéro de sécurité d’un appareil de contact, v1 (#12520). Produit par @signalapp/libsignal-client 0.106.2 (NumericFingerprintGenerator) : voir README.md. Clés de TEST : aucune ne sert ailleurs.",
+  "libsignal": "0.106.2",
+  "parameters": {
+    "fingerprintVersion": 2,
+    "iterations": 5200,
+    "identifier": "meeshy-safety-number:v1:<userId en minuscules>.<deviceId décimal>",
+    "identifierEncoding": "utf-8",
+    "qrPayload": "meeshy-safety-number:v1:<base64url sans remplissage de l’encodage scannable>",
+    "displayable": "60 chiffres décimaux (libsignal), montrés en 12 groupes de 5"
+  },
+  "officialLibsignalVector": {
+    "source": "libsignal PublicAPITests.testFingerprint, version 2",
+    "localIdentifier": "+14152222222",
+    "localKeyHex": "0506863bc66d02b40d27b8d49ca7c09e9239236f9d7d25d6fcca5ce13c7064d868",
+    "remoteIdentifier": "+14153333333",
+    "remoteKeyHex": "05f781b6fb32fed9ba1cf2de978d4d5da28dc34046ae814402b5c0dbd96fda907b",
+    "displayable": "300354477692869396892869876765458257569162576843440918079131",
+    "scannableHex": "080212220a201e301a0353dce3dbe7684cb8336e85136cdc0ee96219494ada305d62a7bd61df1a220a20d62cbf73a11592015b6b9f1682ac306fea3aaf3885b84d12bca631e9d4fb3a4d"
+  },
+  "devices": {
+    "alice.1": {
+      "userId": "a1a1a1a1a1a1a1a1a1a1a1a1",
+      "deviceId": 1,
+      "privateKeySeedLabel": "meeshy-safety-number-test:alice.1",
+      "identityKey": "BXeTzpTXkWFAG9AEBZvGgl7EdXUDZKcumzn/QbXcL4sw"
+    },
+    "alice.2": {
+      "userId": "a1a1a1a1a1a1a1a1a1a1a1a1",
+      "deviceId": 2,
+      "privateKeySeedLabel": "meeshy-safety-number-test:alice.2",
+      "identityKey": "BSy5Ld7Qc2CIEckLOy/tvj/TkamW/02QXmx4i6MHPq5l"
+    },
+    "bob.1": {
+      "userId": "b2b2b2b2b2b2b2b2b2b2b2b2",
+      "deviceId": 1,
+      "privateKeySeedLabel": "meeshy-safety-number-test:bob.1",
+      "identityKey": "BUDt5hopv+MoxY4T9EfQmcxhxdXNe3KOiJUeTeiTEgsZ"
+    },
+    "bob.2": {
+      "userId": "b2b2b2b2b2b2b2b2b2b2b2b2",
+      "deviceId": 2,
+      "privateKeySeedLabel": "meeshy-safety-number-test:bob.2",
+      "identityKey": "Bb/fPMATKchg3B2FDXO4aQOD+6mbzsDrTSMli4zSfowF"
+    },
+    "bob.1-replaced": {
+      "userId": "b2b2b2b2b2b2b2b2b2b2b2b2",
+      "deviceId": 1,
+      "privateKeySeedLabel": "meeshy-safety-number-test:bob.1-replaced",
+      "identityKey": "BR/N7xhq5KxGbboqKAOE3WspHV9VaAdQS/f+HIl4Ma4Z"
+    },
+    "carol.1": {
+      "userId": "c3c3c3c3c3c3c3c3c3c3c3c3",
+      "deviceId": 1,
+      "privateKeySeedLabel": "meeshy-safety-number-test:carol.1",
+      "identityKey": "BbEzEnAj9sox+siMLn1UHIM/TZzqbr78fSp/sbqbPTIe"
+    },
+    "BOB.1-uppercase": {
+      "userId": "B2B2B2B2B2B2B2B2B2B2B2B2",
+      "deviceId": 1,
+      "privateKeySeedLabel": "meeshy-safety-number-test:bob.1",
+      "identityKey": "BUDt5hopv+MoxY4T9EfQmcxhxdXNe3KOiJUeTeiTEgsZ"
+    }
+  },
+  "pairs": [
+    {
+      "name": "alice.1-bob.1",
+      "note": "le cas nominal : les deux écrans montrent les mêmes 60 chiffres, et deux QR différents",
+      "local": "alice.1",
+      "remote": "bob.1",
+      "displayable": "320339408303408553462701580048366673340250669735067709392303",
+      "localSide": {
+        "identifier": "meeshy-safety-number:v1:a1a1a1a1a1a1a1a1a1a1a1a1.1",
+        "scannableBase64": "CAISIgogXXC2CVvIXbPy2s5VPu6tE91LOmK3WZJTxY/J7UCPeK0aIgogNdywqeFAy51aY0EgZx9wts/lPpJ3PMYl5yWG1MFwI/M=",
+        "qrPayload": "meeshy-safety-number:v1:CAISIgogXXC2CVvIXbPy2s5VPu6tE91LOmK3WZJTxY_J7UCPeK0aIgogNdywqeFAy51aY0EgZx9wts_lPpJ3PMYl5yWG1MFwI_M"
+      },
+      "remoteSide": {
+        "identifier": "meeshy-safety-number:v1:b2b2b2b2b2b2b2b2b2b2b2b2.1",
+        "scannableBase64": "CAISIgogNdywqeFAy51aY0EgZx9wts/lPpJ3PMYl5yWG1MFwI/MaIgogXXC2CVvIXbPy2s5VPu6tE91LOmK3WZJTxY/J7UCPeK0=",
+        "qrPayload": "meeshy-safety-number:v1:CAISIgogNdywqeFAy51aY0EgZx9wts_lPpJ3PMYl5yWG1MFwI_MaIgogXXC2CVvIXbPy2s5VPu6tE91LOmK3WZJTxY_J7UCPeK0"
+      }
+    },
+    {
+      "name": "alice.1-bob.2",
+      "note": "un autre appareil du même contact : un autre numéro",
+      "local": "alice.1",
+      "remote": "bob.2",
+      "displayable": "051380980895414119038519024606366673340250669735067709392303",
+      "localSide": {
+        "identifier": "meeshy-safety-number:v1:a1a1a1a1a1a1a1a1a1a1a1a1.1",
+        "scannableBase64": "CAISIgogXXC2CVvIXbPy2s5VPu6tE91LOmK3WZJTxY/J7UCPeK0aIgogQRxkO5IhMOkx8Ph3R/r2W3Mw87/mwfjJJlTW6KieEy0=",
+        "qrPayload": "meeshy-safety-number:v1:CAISIgogXXC2CVvIXbPy2s5VPu6tE91LOmK3WZJTxY_J7UCPeK0aIgogQRxkO5IhMOkx8Ph3R_r2W3Mw87_mwfjJJlTW6KieEy0"
+      },
+      "remoteSide": {
+        "identifier": "meeshy-safety-number:v1:b2b2b2b2b2b2b2b2b2b2b2b2.2",
+        "scannableBase64": "CAISIgogQRxkO5IhMOkx8Ph3R/r2W3Mw87/mwfjJJlTW6KieEy0aIgogXXC2CVvIXbPy2s5VPu6tE91LOmK3WZJTxY/J7UCPeK0=",
+        "qrPayload": "meeshy-safety-number:v1:CAISIgogQRxkO5IhMOkx8Ph3R_r2W3Mw87_mwfjJJlTW6KieEy0aIgogXXC2CVvIXbPy2s5VPu6tE91LOmK3WZJTxY_J7UCPeK0"
+      }
+    },
+    {
+      "name": "alice.2-bob.1",
+      "note": "un autre de MES appareils devant le même appareil du contact : un autre numéro",
+      "local": "alice.2",
+      "remote": "bob.1",
+      "displayable": "320339408303408553462701580048811343701904263299642898907782",
+      "localSide": {
+        "identifier": "meeshy-safety-number:v1:a1a1a1a1a1a1a1a1a1a1a1a1.2",
+        "scannableBase64": "CAISIgogNhWuV04EcpaH+4O2a1knOFK3juz8PDFmPdCa0txGidAaIgogNdywqeFAy51aY0EgZx9wts/lPpJ3PMYl5yWG1MFwI/M=",
+        "qrPayload": "meeshy-safety-number:v1:CAISIgogNhWuV04EcpaH-4O2a1knOFK3juz8PDFmPdCa0txGidAaIgogNdywqeFAy51aY0EgZx9wts_lPpJ3PMYl5yWG1MFwI_M"
+      },
+      "remoteSide": {
+        "identifier": "meeshy-safety-number:v1:b2b2b2b2b2b2b2b2b2b2b2b2.1",
+        "scannableBase64": "CAISIgogNdywqeFAy51aY0EgZx9wts/lPpJ3PMYl5yWG1MFwI/MaIgogNhWuV04EcpaH+4O2a1knOFK3juz8PDFmPdCa0txGidA=",
+        "qrPayload": "meeshy-safety-number:v1:CAISIgogNdywqeFAy51aY0EgZx9wts_lPpJ3PMYl5yWG1MFwI_MaIgogNhWuV04EcpaH-4O2a1knOFK3juz8PDFmPdCa0txGidA"
+      }
+    },
+    {
+      "name": "alice.1-bob.1-replaced",
+      "note": "la clé de bob.1 remplacée sous le même numéro : le numéro change",
+      "local": "alice.1",
+      "remote": "bob.1-replaced",
+      "displayable": "007979272209057276959677459083366673340250669735067709392303",
+      "localSide": {
+        "identifier": "meeshy-safety-number:v1:a1a1a1a1a1a1a1a1a1a1a1a1.1",
+        "scannableBase64": "CAISIgogXXC2CVvIXbPy2s5VPu6tE91LOmK3WZJTxY/J7UCPeK0aIgogwebeD53KHvuAkpAhZcfhhYda1o9cvayaZrJZYcfrPI0=",
+        "qrPayload": "meeshy-safety-number:v1:CAISIgogXXC2CVvIXbPy2s5VPu6tE91LOmK3WZJTxY_J7UCPeK0aIgogwebeD53KHvuAkpAhZcfhhYda1o9cvayaZrJZYcfrPI0"
+      },
+      "remoteSide": {
+        "identifier": "meeshy-safety-number:v1:b2b2b2b2b2b2b2b2b2b2b2b2.1",
+        "scannableBase64": "CAISIgogwebeD53KHvuAkpAhZcfhhYda1o9cvayaZrJZYcfrPI0aIgogXXC2CVvIXbPy2s5VPu6tE91LOmK3WZJTxY/J7UCPeK0=",
+        "qrPayload": "meeshy-safety-number:v1:CAISIgogwebeD53KHvuAkpAhZcfhhYda1o9cvayaZrJZYcfrPI0aIgogXXC2CVvIXbPy2s5VPu6tE91LOmK3WZJTxY_J7UCPeK0"
+      }
+    },
+    {
+      "name": "alice.1-BOB.1-uppercase",
+      "note": "le compte servi en MAJUSCULES : identifiant replié en minuscules, mêmes octets que alice.1-bob.1",
+      "local": "alice.1",
+      "remote": "BOB.1-uppercase",
+      "displayable": "320339408303408553462701580048366673340250669735067709392303",
+      "localSide": {
+        "identifier": "meeshy-safety-number:v1:a1a1a1a1a1a1a1a1a1a1a1a1.1",
+        "scannableBase64": "CAISIgogXXC2CVvIXbPy2s5VPu6tE91LOmK3WZJTxY/J7UCPeK0aIgogNdywqeFAy51aY0EgZx9wts/lPpJ3PMYl5yWG1MFwI/M=",
+        "qrPayload": "meeshy-safety-number:v1:CAISIgogXXC2CVvIXbPy2s5VPu6tE91LOmK3WZJTxY_J7UCPeK0aIgogNdywqeFAy51aY0EgZx9wts_lPpJ3PMYl5yWG1MFwI_M"
+      },
+      "remoteSide": {
+        "identifier": "meeshy-safety-number:v1:b2b2b2b2b2b2b2b2b2b2b2b2.1",
+        "scannableBase64": "CAISIgogNdywqeFAy51aY0EgZx9wts/lPpJ3PMYl5yWG1MFwI/MaIgogXXC2CVvIXbPy2s5VPu6tE91LOmK3WZJTxY/J7UCPeK0=",
+        "qrPayload": "meeshy-safety-number:v1:CAISIgogNdywqeFAy51aY0EgZx9wts_lPpJ3PMYl5yWG1MFwI_MaIgogXXC2CVvIXbPy2s5VPu6tE91LOmK3WZJTxY_J7UCPeK0"
+      }
+    },
+    {
+      "name": "alice.1-carol.1",
+      "note": "un autre contact",
+      "local": "alice.1",
+      "remote": "carol.1",
+      "displayable": "189393880781013589634756713308366673340250669735067709392303",
+      "localSide": {
+        "identifier": "meeshy-safety-number:v1:a1a1a1a1a1a1a1a1a1a1a1a1.1",
+        "scannableBase64": "CAISIgogXXC2CVvIXbPy2s5VPu6tE91LOmK3WZJTxY/J7UCPeK0aIgogAn9SD3tj+xtk1/tBn8UVoOz2trNgxdzhT2XpONccBHU=",
+        "qrPayload": "meeshy-safety-number:v1:CAISIgogXXC2CVvIXbPy2s5VPu6tE91LOmK3WZJTxY_J7UCPeK0aIgogAn9SD3tj-xtk1_tBn8UVoOz2trNgxdzhT2XpONccBHU"
+      },
+      "remoteSide": {
+        "identifier": "meeshy-safety-number:v1:c3c3c3c3c3c3c3c3c3c3c3c3.1",
+        "scannableBase64": "CAISIgogAn9SD3tj+xtk1/tBn8UVoOz2trNgxdzhT2XpONccBHUaIgogXXC2CVvIXbPy2s5VPu6tE91LOmK3WZJTxY/J7UCPeK0=",
+        "qrPayload": "meeshy-safety-number:v1:CAISIgogAn9SD3tj-xtk1_tBn8UVoOz2trNgxdzhT2XpONccBHUaIgogXXC2CVvIXbPy2s5VPu6tE91LOmK3WZJTxY_J7UCPeK0"
+      }
+    }
+  ],
+  "properties": {
+    "sameNumber": [
+      [
+        "alice.1-bob.1",
+        "alice.1-BOB.1-uppercase"
+      ]
+    ],
+    "distinctNumbers": [
+      "alice.1-bob.1",
+      "alice.1-bob.2",
+      "alice.2-bob.1",
+      "alice.1-bob.1-replaced",
+      "alice.1-carol.1"
+    ]
+  },
+  "verdicts": [
+    "match",
+    "mismatch",
+    "unsupported-version",
+    "unreadable"
+  ],
+  "scans": [
+    {
+      "name": "le-qr-du-contact",
+      "note": "ce que bob.1 montre à alice.1",
+      "scanner": "alice.1",
+      "contactDevice": "bob.1",
+      "scanned": "meeshy-safety-number:v1:CAISIgogNdywqeFAy51aY0EgZx9wts_lPpJ3PMYl5yWG1MFwI_MaIgogXXC2CVvIXbPy2s5VPu6tE91LOmK3WZJTxY_J7UCPeK0",
+      "expected": "match"
+    },
+    {
+      "name": "mon-propre-qr",
+      "note": "alice.1 lit son propre code : jamais « identique »",
+      "scanner": "alice.1",
+      "contactDevice": "bob.1",
+      "scanned": "meeshy-safety-number:v1:CAISIgogXXC2CVvIXbPy2s5VPu6tE91LOmK3WZJTxY_J7UCPeK0aIgogNdywqeFAy51aY0EgZx9wts_lPpJ3PMYl5yWG1MFwI_M",
+      "expected": "mismatch"
+    },
+    {
+      "name": "le-qr-d-un-autre-contact",
+      "note": "ce que carol.1 montre à alice.1",
+      "scanner": "alice.1",
+      "contactDevice": "bob.1",
+      "scanned": "meeshy-safety-number:v1:CAISIgogAn9SD3tj-xtk1_tBn8UVoOz2trNgxdzhT2XpONccBHUaIgogXXC2CVvIXbPy2s5VPu6tE91LOmK3WZJTxY_J7UCPeK0",
+      "expected": "mismatch"
+    },
+    {
+      "name": "le-qr-du-contact-pour-mon-autre-appareil",
+      "note": "ce que bob.1 montre à alice.2, lu par alice.1",
+      "scanner": "alice.1",
+      "contactDevice": "bob.1",
+      "scanned": "meeshy-safety-number:v1:CAISIgogNdywqeFAy51aY0EgZx9wts_lPpJ3PMYl5yWG1MFwI_MaIgogNhWuV04EcpaH-4O2a1knOFK3juz8PDFmPdCa0txGidA",
+      "expected": "mismatch"
+    },
+    {
+      "name": "le-qr-d-apres-le-remplacement-de-cle",
+      "note": "ce que montre l’occupant de bob.1 après remplacement, comparé à l’ancienne clé",
+      "scanner": "alice.1",
+      "contactDevice": "bob.1",
+      "scanned": "meeshy-safety-number:v1:CAISIgogwebeD53KHvuAkpAhZcfhhYda1o9cvayaZrJZYcfrPI0aIgogXXC2CVvIXbPy2s5VPu6tE91LOmK3WZJTxY_J7UCPeK0",
+      "expected": "mismatch"
+    },
+    {
+      "name": "un-code-d-appairage-de-mes-appareils",
+      "note": "le domaine de #12976 : pas un numéro de sécurité",
+      "scanner": "alice.1",
+      "contactDevice": "bob.1",
+      "scanned": "meeshy-device-link:v1:CAISIgoggkNMAE8Q6a9ohIN7uNSZbYTAverXE_CbtZUWUm0yx54aIgog8Qx9hKZveuCk5c1vWwD0cNq5QmjE42zav1r_B27wJzI",
+      "expected": "unreadable"
+    },
+    {
+      "name": "le-domaine-d-appairage-sous-le-prefixe-du-numero",
+      "note": "mêmes clés, identifiants meeshy-own-device : les empreintes diffèrent",
+      "scanner": "alice.1",
+      "contactDevice": "bob.1",
+      "scanned": "meeshy-safety-number:v1:CAISIgoggkNMAE8Q6a9ohIN7uNSZbYTAverXE_CbtZUWUm0yx54aIgog8Qx9hKZveuCk5c1vWwD0cNq5QmjE42zav1r_B27wJzI",
+      "expected": "mismatch"
+    },
+    {
+      "name": "une-version-de-texte-inconnue",
+      "note": "préfixe d’une version future",
+      "scanner": "alice.1",
+      "contactDevice": "bob.1",
+      "scanned": "meeshy-safety-number:v2:CAISIgogNdywqeFAy51aY0EgZx9wts_lPpJ3PMYl5yWG1MFwI_MaIgogXXC2CVvIXbPy2s5VPu6tE91LOmK3WZJTxY_J7UCPeK0",
+      "expected": "unsupported-version"
+    },
+    {
+      "name": "une-version-libsignal-inconnue",
+      "note": "encodage scannable libsignal de version 1 sous le texte v1",
+      "scanner": "alice.1",
+      "contactDevice": "bob.1",
+      "scanned": "meeshy-safety-number:v1:CAESIgogNdywqeFAy51aY0EgZx9wts_lPpJ3PMYl5yWG1MFwI_MaIgogXXC2CVvIXbPy2s5VPu6tE91LOmK3WZJTxY_J7UCPeK0",
+      "expected": "unsupported-version"
+    },
+    {
+      "name": "un-lien",
+      "scanner": "alice.1",
+      "contactDevice": "bob.1",
+      "scanned": "https://meeshy.me/world",
+      "expected": "unreadable"
+    },
+    {
+      "name": "vide",
+      "scanner": "alice.1",
+      "contactDevice": "bob.1",
+      "scanned": "",
+      "expected": "unreadable"
+    },
+    {
+      "name": "base64-invalide",
+      "scanner": "alice.1",
+      "contactDevice": "bob.1",
+      "scanned": "meeshy-safety-number:v1:!!!pas du base64!!!",
+      "expected": "unreadable"
+    },
+    {
+      "name": "octets-quelconques",
+      "note": "des octets que libsignal ne sait pas lire",
+      "scanner": "alice.1",
+      "contactDevice": "bob.1",
+      "scanned": "meeshy-safety-number:v1:Y2VjaSBu4oCZZXN0IHBhcyB1bmUgZW1wcmVpbnRl",
+      "expected": "unreadable"
+    },
+    {
+      "name": "corps-vide",
+      "note": "aucun octet : illisible, décidé AVANT libsignal (qui y lirait une version 0)",
+      "scanner": "alice.1",
+      "contactDevice": "bob.1",
+      "scanned": "meeshy-safety-number:v1:",
+      "expected": "unreadable"
+    },
+    {
+      "name": "base64-standard-avec-remplissage",
+      "note": "l’alphabet du fil (+ / =) n’est pas celui du QR : refusé, même si les octets seraient les bons",
+      "scanner": "alice.1",
+      "contactDevice": "bob.1",
+      "scanned": "meeshy-safety-number:v1:CAISIgogNdywqeFAy51aY0EgZx9wts/lPpJ3PMYl5yWG1MFwI/MaIgogXXC2CVvIXbPy2s5VPu6tE91LOmK3WZJTxY/J7UCPeK0=",
+      "expected": "unreadable"
+    },
+    {
+      "name": "tronque",
+      "note": "l’encodage coupé",
+      "scanner": "alice.1",
+      "contactDevice": "bob.1",
+      "scanned": "meeshy-safety-number:v1:CAISIgogNdywqeFAy51aY0EgZx8",
+      "expected": "unreadable"
+    },
+    {
+      "name": "l-autre-sens",
+      "note": "bob.1 lit ce que alice.1 lui montre",
+      "scanner": "bob.1",
+      "contactDevice": "alice.1",
+      "scanned": "meeshy-safety-number:v1:CAISIgogXXC2CVvIXbPy2s5VPu6tE91LOmK3WZJTxY_J7UCPeK0aIgogNdywqeFAy51aY0EgZx9wts_lPpJ3PMYl5yWG1MFwI_M",
+      "expected": "match"
+    }
+  ]
+}

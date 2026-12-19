@@ -20,6 +20,7 @@ import type { ListPaginationState } from '@/lib/lens/pagination';
 import type { Conversation, Message } from '@/lib/api/types';
 import type { TypingEntry } from '@/lib/api/typing-store';
 import type { Viewer } from '@/lib/api/viewer';
+import type { ConsumeViewOnceHandler } from '@/lib/api/view-once';
 import { dayLabel, type PlacedMessage } from '@/lib/grouping';
 import type { ConversationEpisode, FaceRampEntry } from '@/lib/summary/types';
 import type { SummaryEntryMenu } from '@/lib/view/summary-exits';
@@ -32,7 +33,7 @@ import { unreadSeparatorLabel } from '@/lib/view/unread-separator';
 import { UnfoldStoreContext, createUnfoldStore } from '@/lib/view/unfold-store';
 import { keepReadingInPlaceExceptUnfolding } from '@/lib/view/thread-resize-compensation';
 import { composeMessageLabel } from '@/lib/view/message-a11y-label';
-import { isSystemMessage } from '@/lib/view/message-badges';
+import { isSystemMessage, takesMessageGestures } from '@/lib/view/message-badges';
 import { reactionCapsuleInset, reactionCapsuleTargetId } from '@/lib/view/reaction-capsule';
 import { served } from '@/lib/api/prism';
 import type { SelectionState } from '@/lib/view/selection';
@@ -40,6 +41,7 @@ import { HighlightedPieceContext } from '@/lib/view/highlighted-piece';
 import { usesFlatRow } from '@/lib/reading-mode/decision';
 import { protectionOf } from '@/lib/reading-mode/protection';
 import { isAfterReadMessage } from '@/lib/view/after-read';
+import { burnFrontOf } from '@/lib/view/ephemeral-burn-front';
 import { destructionPhaseOf } from '@/lib/view/ephemeral-destruction';
 import { resolveEphemeralDeadline } from '@/lib/view/ephemeral-reception';
 import type { ThreadScene } from '@/lib/reading-mode/scene';
@@ -60,6 +62,24 @@ import { useThreadRowExit } from '@/lib/view/use-thread-row-exit';
  * rendu en mode Résumé, exactement comme avant l'extraction.
  */
 const SummaryHost = lazy(() => import('@/components/summary/summary-host'));
+
+/**
+ * LA COMBUSTION WEBGL2 (#17941) — module À LA DEMANDE, hors du morceau du fil :
+ * seul un fil qui porte un éphémère le paie. Il se PRÉCHARGE dès qu'une rangée
+ * a une échéance, pour que le moteur soit prêt quand elle brûle ; d'ici là, et
+ * s'il manque (hors ligne, chargement raté), le repli CSS de
+ * `thread-protection.css` joue : un échec ne remonte jamais au fil.
+ */
+let burnLayerModule: Promise<typeof import('@/lib/view/ephemeral-burn/layer') | null> | null = null;
+const preloadBurnLayer = () => {
+  burnLayerModule ??= import('@/lib/view/ephemeral-burn/layer').catch(() => {
+    burnLayerModule = null;
+    return null;
+  });
+  return burnLayerModule;
+};
+const NoBurnLayer = (_: { readonly isMine: boolean }) => null;
+const EphemeralBurnLayer = lazy(() => preloadBurnLayer().then((m) => ({ default: m?.EphemeralBurnLayer ?? NoBurnLayer })));
 
 /** Aucune annonce de destruction — identité STABLE, pour ne pas refaire un
  *  ensemble à chaque rendu de la liste. */
@@ -156,8 +176,10 @@ export type ThreadSummaryCapability = {
  * l'arrivée (#11223). La SORTIE ne se pose pas ici : elle se joue sur le `<li>`
  * entier (`rowLeavingProps`), qui emporte séparateurs, capsule et note.
  */
-function rowMotionProps(row: { readonly destroying: boolean; readonly id: string; readonly arriving: boolean; readonly exit: RowExitState }) {
-  if (row.destroying) return { 'data-destroying': '', className: 'ephemeral-destroying' };
+const documentIsRtl = (): boolean => typeof document !== 'undefined' && document.documentElement.dir === 'rtl';
+
+function rowMotionProps(row: { readonly destroying: boolean; readonly isMine: boolean; readonly id: string; readonly arriving: boolean; readonly exit: RowExitState }) {
+  if (row.destroying) return { 'data-destroying': '', 'data-burn-front': burnFrontOf({ isMine: row.isMine, rtl: documentIsRtl() }), className: 'ephemeral-destroying' };
   if (row.exit.returning.has(row.id)) return { 'data-returning': '', className: 'thread-row-returning' };
   return row.arriving ? { 'data-arriving': '', className: 'thread-row-arrival' } : {};
 }
@@ -267,7 +289,7 @@ export function ThreadModes({
    * rendu : pas de `tabIndex` sans appui long, pas de `onClick` sans
    * sélection, pas de bande de reprise sans accusé local.
    */
-  readonly consume?: (messageId: string) => Promise<boolean>;
+  readonly consume?: ConsumeViewOnceHandler;
   readonly onEphemeralExpired?: (messageId: string) => void;
   readonly deliveryOf?: (messageId: string) => LocalDelivery | undefined;
   readonly startedAtOf?: (messageId: string) => number | undefined;
@@ -304,7 +326,7 @@ export function ThreadModes({
    * fin (#7559, #8899) — l'offre et l'effet du MENU (`useMessageMenu`). */
   readonly swipeActionsOf?: (message: Message) => { readonly canReply: boolean; readonly canForward: boolean } | undefined;
   readonly onSwipeAction?: (messageId: string, outcome: SwipeOutcome) => void;
-  readonly onPickLanguage?: (messageId: string, code: string) => void;
+  readonly onPickLanguage?: (messageId: string, code: string, members?: readonly string[]) => void;
   /** Bascule MA réaction (#5865, #10583) — même geste que `onPickLanguage`,
    * une seule loi vers `useMessageMenu.onMenuReact`. */
   readonly onReact?: (messageId: string, emoji: string) => void;
@@ -641,6 +663,7 @@ export function ThreadModes({
              */
             const rowIsMine = isMineOf(p.message, viewerId);
             const rowDeadline = resolveEphemeralDeadline({ message: p.message, isMine: rowIsMine, now: renderNow });
+            if (rowDeadline !== null) void preloadBurnLayer();
             /* CE QUE LA RANGÉE MONTRE À UNE CAPTURE (#9617, #9574) — `captureOf`. */
             const rowCapture = isSystemMessage(p.message) ? {} : captureProps(p.message, renderNow, { isMine: rowIsMine });
             /**
@@ -693,7 +716,7 @@ export function ThreadModes({
               rowProtection !== 'deleted' &&
               rowProtection !== 'expired';
             const rowSwipeOffer =
-              rowSelected !== undefined || isSystemMessage(p.message) || onSwipeAction === undefined
+              rowSelected !== undefined || !takesMessageGestures(p.message) || onSwipeAction === undefined
                 ? undefined
                 : swipeActionsOf?.(p.message);
             const rowSwipeActions =
@@ -779,9 +802,10 @@ export function ThreadModes({
                     contrôle existe s'il a un EFFET »). Le geste propre à un
                     résumé d'appel (détail d'appel, iOS) reste HORS tranche —
                     ce lot fait seulement SORTIR les rangées système de la
-                    surface de gestes du message. `isSystemMessage` est le
-                    SITE UNIQUE de cette loi (`lib/view/message-badges.ts`),
-                    déjà consommé par `systemRowOf`/`composeMessageLabel`. */}
+                    surface de gestes du message. `takesMessageGestures` est le
+                    SITE UNIQUE de cette loi (`lib/view/message-badges.ts`) :
+                    depuis #17441, un avis CITABLE (appel, arrivée, départ
+                    annoncé) y rentre, et son menu n'offre que « Répondre ». */}
                 {/* `tabIndex` ET les gestionnaires d'appui long vont ENSEMBLE
                     (#6862) : un `tabIndex={0}` sans geste est une halte de
                     tabulation qui n'ouvre rien — le clavier s'arrêterait sur
@@ -797,12 +821,12 @@ export function ThreadModes({
                     voisins se resserrent à mesure, sans saut de liste. Avec
                     `prefers-reduced-motion`, la feuille retombe sur un fondu. */}
                 <div
-                  {...rowMotionProps({ destroying: rowPhase === 'destroying', id: p.message.id, arriving: threadRowKeyOf(p.message) === arrivingKey, exit: rowExit })}
+                  {...rowMotionProps({ destroying: rowPhase === 'destroying', isMine: rowIsMine, id: p.message.id, arriving: threadRowKeyOf(p.message) === arrivingKey, exit: rowExit })}
                   {...(rowAfterRead ? { style: { position: 'relative', isolation: 'isolate' } } : {})}
-                  {...(isSystemMessage(p.message) ? {} : { 'data-row': p.message.id })}
+                  {...(takesMessageGestures(p.message) ? { 'data-row': p.message.id } : {})}
                   {...sealedProps(p.message, Date.now())}
                   {...rowCapture}
-                  {...(isSystemMessage(p.message) || longPress === undefined || rowLeaving ? {} : { tabIndex: 0, ...longPress })}
+                  {...(!takesMessageGestures(p.message) || longPress === undefined || rowLeaving ? {} : { tabIndex: 0, ...longPress })}
                   role="article"
                   aria-label={rowLabel}
                   {...(rowServed.language === '' ? {} : { lang: rowServed.language })}
@@ -825,6 +849,7 @@ export function ThreadModes({
                   {/* LE FILIGRANE DE LA FLAMME-ŒIL (#8304) — sur le nœud des
                       DEUX peaux, comme la destruction : tous les modes le
                       reçoivent, et il remplace la pastille de décompte. */}
+                  {rowPhase === 'destroying' ? <Suspense fallback={null}><EphemeralBurnLayer isMine={rowIsMine} /></Suspense> : null}
                   {rowAfterRead && !rowIsMine ? <AfterReadSeenProbe messageId={p.message.id} /> : null}
                   {rowCapture['data-capture'] === undefined ? null : (
                     <CaptureShieldHold
@@ -869,7 +894,7 @@ export function ThreadModes({
                           {...(rowDisplayLanguage === undefined ? {} : { displayLanguage: rowDisplayLanguage })}
                           {...(onPickLanguage === undefined
                             ? {}
-                            : { onPickLanguage: (code: string) => onPickLanguage(p.message.id, code) })}
+                            : { onPickLanguage: (code: string) => onPickLanguage(p.message.id, code), onPickGroupLanguage: (code: string) => onPickLanguage(p.message.id, code, p.flagGroup ?? undefined) })}
                           {...(rowMyReactions === undefined ? {} : { myReactions: rowMyReactions })}
                           {...(rowStoryRing === undefined ? {} : { senderStoryRing: rowStoryRing })}
                           {...(rowReact === undefined ? {} : { onReact: (emoji: string) => rowReact(p.message.id, emoji) })}
@@ -895,7 +920,7 @@ export function ThreadModes({
                           {...(rowDisplayLanguage === undefined ? {} : { displayLanguage: rowDisplayLanguage })}
                           {...(onPickLanguage === undefined
                             ? {}
-                            : { onPickLanguage: (code: string) => onPickLanguage(p.message.id, code) })}
+                            : { onPickLanguage: (code: string) => onPickLanguage(p.message.id, code), onPickGroupLanguage: (code: string) => onPickLanguage(p.message.id, code, p.flagGroup ?? undefined) })}
                           {...(rowMyReactions === undefined ? {} : { myReactions: rowMyReactions })}
                           {...(rowStoryRing === undefined ? {} : { senderStoryRing: rowStoryRing })}
                           {...(rowReact === undefined ? {} : { onReact: (emoji: string) => rowReact(p.message.id, emoji) })}

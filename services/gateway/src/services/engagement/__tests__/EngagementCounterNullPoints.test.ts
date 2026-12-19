@@ -81,8 +81,8 @@ const score = (db: FakeGameDb): number => (db.user.rows.find((row) => row.id ===
 const missionsAwaitOtherGestures = (db: FakeGameDb) =>
   db.dailyMission.rows.push(
     ...[0, 1, 2].map((slot) => ({
-      id: `m-other-${slot}`, userId: USER, dayKey: dayKey(), slot, templateKey: 'publish-posts', difficulty: 'easy',
-      signal: 'axis:content.post', prism: false, target: 2, progress: 0, reward: 60, glory: 0, seen: [],
+      id: `m-other-${slot}`, userId: USER, dayKey: dayKey(), slot, templateKey: 'send-texts', difficulty: 'easy',
+      signal: 'axis:content.text_message', prism: false, target: 2, progress: 0, reward: 60, glory: 0, seen: [],
       completedAt: null, paidPoints: null, rerolledAt: null,
     })),
   );

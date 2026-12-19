@@ -15,7 +15,7 @@
  * LA SCÈNE DU FIL (#5648) — Focal se distingue de Script par l'ÉLECTION
  * d'une rangée au défilement soutenu (carte teintée, chip d'identité
  * agrandi, tampon de date), plus par la courbe continue qu'iOS a retirée
- * (`reading-mode/perspective.ts`, gelée) ; heure et coches se révèlent
+ * (et le web avec elle) ; heure et coches se révèlent
  * pendant le geste, en Focal ET en Script.
  *
  * AUCUNE VALEUR NUMÉRIQUE ICI : chaque cote arrive par
@@ -200,9 +200,17 @@ ol > li:has([data-elected='true']) ~ li {
     transform: none;
   }
 }
+@keyframes thread-row-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .thread-row-arrival {
-    animation: none;
+    animation-name: thread-row-fade;
   }
 }
 
@@ -264,7 +272,7 @@ ol > li:has([data-elected='true']) ~ li {
     opacity: 0;
   }
   .thread-row-returning {
-    animation: none;
+    animation-name: thread-row-fade;
   }
 }
 
@@ -413,10 +421,37 @@ button.focus-stamp::after {
 .thread-day-pill {
   top: var(--day-pill-top);
   opacity: 0;
-  transition: opacity var(--day-pill-fade-ms, 180ms) ease-in-out;
+  transition: opacity var(--day-pill-fade-ms, 360ms) ease-in-out;
 }
 [data-day-pill='revealed'] .thread-day-pill {
   opacity: 1;
+}
+[data-day-pill='revealed'] .thread-day-pill[data-hidden],
+.thread-day-pill[data-hidden] {
+  opacity: 0;
+}
+
+/* L'ACTE QUI AVANCE (#17367) — sous la pilule de jour, jamais sur elle ni sur le
+   composeur ; entrée en `opacity`/`transform` seulement (aucune image perdue
+   pendant la frappe), immobile sous « réduire les animations ». */
+.thread-act-pill {
+  top: calc(var(--day-pill-top) + 2.5rem);
+  animation: thread-act-pill-in 220ms ease-out both;
+}
+@keyframes thread-act-pill-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .thread-act-pill {
+    animation: none;
+  }
 }
 
 /* LE BOUTON « DÉFILER VERS LE BAS » — cible tactile ≥ 44 px
@@ -427,6 +462,33 @@ button.focus-stamp::after {
   transition:
     transform var(--chrome-ease-out-ms, 250ms) ease-out,
     opacity var(--chrome-ease-out-ms, 250ms) ease-out;
+  animation: thread-scroll-to-bottom-in var(--motion-morph-duration) var(--motion-morph) backwards;
+}
+
+@keyframes thread-scroll-to-bottom-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes thread-scroll-to-bottom-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .thread-scroll-to-bottom {
+    animation: thread-scroll-to-bottom-fade var(--motion-reduced-duration) var(--motion-reduced) backwards;
+  }
 }
 .thread-scroll-to-bottom:active {
   transform: scale(0.96);
@@ -512,4 +574,167 @@ button.focus-stamp::after {
   .thread-backdrop[data-appearance] {
     animation: none;
   }
+}
+/* LA PROFONDEUR DU FOND (#24363, prototype `docs/product/fonds-signature`) — une
+   tuile droite (`data-drift`) défile à ×0,25 du fil : une période de tuile
+   toutes les quatre défilées, et la boucle reprend sur la même image, la tuile
+   se répétant. La couche dépasse le cadre d'une période vers le bas (la racine
+   coupe) et glisse par `translate`, sur le compositeur : ni repeint ni script.
+   Le défileur du fil nomme sa frise (`scroll-timeline`), la racine la rend
+   visible à la couche sœur (`timeline-scope`). Décoratif, donc amélioration
+   progressive : sans frise de défilement, ou sous « Réduire les animations »,
+   le fond reste fixe, comme avant. */
+@supports ((animation-timeline: scroll()) and (animation-range: 0% 100%)) {
+  @media (prefers-reduced-motion: no-preference) {
+    .thread-root {
+      timeline-scope: --thread-scroll;
+    }
+    main.thread-column {
+      scroll-timeline: --thread-scroll block;
+    }
+    .thread-root > .thread-backdrop[data-drift] {
+      bottom: calc(-1 * var(--drift-period));
+      animation:
+        thread-backdrop-in 180ms ease-out,
+        thread-backdrop-drift linear 1000 both;
+      animation-timeline: auto, --thread-scroll;
+      animation-range: normal, 0px calc(var(--drift-period) * 4000);
+    }
+  }
+}
+@keyframes thread-backdrop-drift {
+  from {
+    translate: 0 0;
+  }
+  to {
+    translate: 0 calc(-1 * var(--drift-period));
+  }
+}
+/*
+ * LE TALKIE PREND TOUTE LA BARRE (#17338, iOS #17337) — une voix qui part ou
+ * arrive : retour, identité et actions s'effacent SANS libérer leur place (la
+ * mise en page ne bouge pas), et ne prennent plus de geste ; le bouton talkie,
+ * dessous, garde le pointeur qui le tient. La barre élargie (`data-talkie-band`)
+ * se pose par-dessus (`talkie-header-band.tsx`).
+ */
+:where(.thread-header > .thread-column > *) {
+  transition: opacity 150ms ease-out;
+}
+.thread-header > .thread-column[data-talkie-spans] > :not([data-talkie-band]) {
+  opacity: 0;
+  pointer-events: none;
+}
+.thread-header > .thread-column[data-talkie-spans] [data-thread-talkie] {
+  pointer-events: auto;
+}
+@media (prefers-reduced-motion: reduce) {
+  :where(.thread-header > .thread-column > *) {
+    transition: none;
+  }
+}
+
+[data-effects-surface]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: 0 0 0 2.5px var(--accent);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity var(--motion-reduced-duration) var(--motion-reduced);
+}
+
+[data-effects-surface][data-highlighted]::after {
+  opacity: 1;
+}
+
+[data-thread-bring] {
+  animation: thread-chrome-pop var(--motion-morph-duration) var(--motion-morph) backwards;
+}
+
+[data-thread-header-returning] {
+  animation: thread-chrome-fade var(--motion-rise-duration) var(--motion-rise) backwards;
+}
+
+[data-thread-expanded] {
+  animation: thread-header-drop var(--motion-rise-duration) var(--motion-rise) backwards;
+}
+
+@keyframes thread-header-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes thread-chrome-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes thread-chrome-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-thread-bring],
+  [data-thread-expanded] {
+    animation-name: thread-chrome-fade;
+  }
+}
+
+[data-reaction-new] {
+  animation: reaction-land var(--motion-morph-duration) var(--motion-morph) backwards;
+}
+
+@keyframes reaction-land {
+  from {
+    opacity: 0;
+    transform: scale(2.6) translateY(-18px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-reaction-new] {
+    animation: none;
+  }
+}
+
+/*
+ * LA BARRIÈRE DES RÉSERVES BASSES (#22488) — `useThreadInsets` pose les réserves
+ * du bord bas sur la racine de l'écran (`.thread-root`), et elles changent à
+ * chaque passage du texte à la ligne. Une variable CSS est HÉRITÉE : sans
+ * barrière, Chromium recalculait le style de chaque rangée du fil (264 éléments
+ * sur 378, mesuré le 2026-12-07) pour trois valeurs que lisent seulement les
+ * ENFANTS DIRECTS de la racine — le défileur (`padding-bottom`), le bouton
+ * « revenir en bas » et la pastille d'avis (`bottom`).
+ *
+ * Les petits-enfants les remettent donc à leur valeur initiale : leur style
+ * calculé ne bouge plus quand la racine change, et le recalcul s'arrête là.
+ * Une valeur lue plus bas que les enfants directs doit être reposée sur son
+ * lecteur, jamais lue à travers cette barrière (`check-typing-frames.mjs`).
+ */
+.thread-root > * > * {
+  --thread-pad-bottom: initial;
+  --thread-notice-bottom: initial;
+  --thread-scroll-button-bottom: initial;
 }

@@ -1,9 +1,12 @@
 package me.meeshy.sdk.session
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
 import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.ProfileEditApply
 import me.meeshy.sdk.model.ProfileGuard
@@ -11,6 +14,8 @@ import me.meeshy.sdk.model.ProfileSnapshot
 import me.meeshy.sdk.model.ServedProfileDecor
 import me.meeshy.sdk.model.UpdateProfileRequest
 import me.meeshy.sdk.model.auth.SessionOrigin
+import me.meeshy.sdk.model.profile.OwnProfileSync
+import me.meeshy.sdk.model.profile.ProfileUpdatedEvent
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.net.SessionTransitionFlags
 import me.meeshy.sdk.net.TokenStore
@@ -39,6 +44,15 @@ class SessionRepository @Inject constructor(
 
     /** Horloge de la limite d'une relecture par minute ; remplaçable par les tests. */
     internal var nowMillis: () -> Long = System::currentTimeMillis
+
+    /**
+     * #22174 — où l'identité gardée se relit ET se publie. Hors du fil appelant : au démarrage à froid, le fil principal
+     * est pris des secondes par la composition, et la liste attendait le lecteur derrière elle. Remplaçable par les tests.
+     */
+    internal var restoreOn: CoroutineDispatcher = Dispatchers.IO
+
+    /** Changer de génération et écrire l'identité, ou vérifier la génération et publier l'identité gardée : jamais entrelacés. */
+    private val identityTransition = Any()
 
     private var lastRevalidatedAtMillis: Long? = null
 
@@ -71,8 +85,10 @@ class SessionRepository @Inject constructor(
      * startup flow) reads back.
      */
     fun adopt(user: MeeshyUser, origin: SessionOrigin = SessionOrigin.LOGIN) {
-        if (tokenStore.userId != user.id) transition.bumpGeneration()
-        _currentUser.value = user
+        synchronized(identityTransition) {
+            if (tokenStore.userId != user.id) transition.bumpGeneration()
+            _currentUser.value = user
+        }
         tokenStore.userId = user.id
         identities.remember(user)
         _sessionOrigin.value = origin
@@ -123,6 +139,24 @@ class SessionRepository @Inject constructor(
         throw e
     } catch (_: Exception) {
         emptyList()
+    }
+
+    /**
+     * #18924 — `profile:updated` : MON profil, tel que la ligne le porte après une écriture faite sur un autre de mes
+     * appareils (langues, nom, photo, bannière). L'instantané s'applique sur l'identité tenue ([OwnProfileSync.applied]) —
+     * jamais celui d'un autre compte, ni un instantané PROUVÉ plus ancien que le `updatedAt` tenu — puis les éditions de
+     * CET appareil encore en file se réappliquent par-dessus, comme pour une réponse du serveur. `true` : publié.
+     */
+    suspend fun applyOwnProfile(event: ProfileUpdatedEvent): Boolean {
+        val generation = transition.generation
+        val held = _currentUser.value ?: return false
+        if (OwnProfileSync.applied(held, event) == null) return false
+        val pending = pendingEditsFor(held.id)
+        if (generation != transition.generation) return false
+        val current = _currentUser.value ?: return false
+        val applied = OwnProfileSync.applied(current, event) ?: return false
+        publish(ProfileGuard.fold(applied, pending))
+        return true
     }
 
     /**
@@ -189,12 +223,20 @@ class SessionRepository @Inject constructor(
      * si elle aboutit — hors ligne, l'app garde le nom, l'avatar et les langues du compte au lieu d'un compte sans nom.
      */
     private suspend fun restoreRemembered(generation: Long) {
+        if (identities === SignedInIdentityStore.NONE) return
+        withContext(restoreOn) { publishRemembered(generation) }
+    }
+
+    private suspend fun publishRemembered(generation: Long) {
         if (_currentUser.value != null) return
         val userId = tokenStore.userId?.takeIf { it.isNotBlank() } ?: return
         val remembered = identities.recall(userId) ?: return
-        if (generation != transition.generation || _currentUser.value != null || remembered.id != userId) return
-        _currentUser.value = remembered
-        _hasResolvedStoredSession.value = true
+        val published = synchronized(identityTransition) {
+            val current = generation == transition.generation && _currentUser.value == null && remembered.id == userId
+            if (current) _currentUser.value = remembered
+            current
+        }
+        if (published) _hasResolvedStoredSession.value = true
     }
 
     /** Efface du coffre le profil gardé pour [userId], le compte qui quitte l'appareil ; les autres comptes gardent le leur. */
@@ -202,8 +244,10 @@ class SessionRepository @Inject constructor(
 
     /** Drop the identity on logout / account switch. */
     fun clear() {
-        transition.bumpGeneration()
-        _currentUser.value = null
+        synchronized(identityTransition) {
+            transition.bumpGeneration()
+            _currentUser.value = null
+        }
         _sessionOrigin.value = null
         tokenStore.userId = null
     }

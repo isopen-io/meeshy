@@ -50,9 +50,9 @@ import { join } from 'node:path';
 
 import { launchChromium } from './lib/browser.mjs';
 import { startDistServer } from './lib/gate-server.mjs';
-import { contrastOf } from './lib/contrast.mjs';
+import { chipContrastOf, contrastOf } from './lib/contrast.mjs';
 import { syncPillOverlap } from './lib/sync-pill-clearance.mjs';
-import { reachAtRest, resumeExclusions } from './lib/reach-at-rest.mjs';
+import { ciblesAuRepos, reachAtRest, resumeCibles, resumeExclusions } from './lib/reach-at-rest.mjs';
 
 const DIST = new URL('../dist/', import.meta.url).pathname;
 /* Le serveur vit dans `lib/` depuis #6988 : celui qui était écrit ici
@@ -106,6 +106,17 @@ const settle = (page) => page.evaluate(() => new Promise((resolve) => requestAni
 const REACH = {
   controls: 'header a, header button, [data-community-back], [data-community-search], #contenu a, #contenu button',
   texts: '#contenu h1, [data-community-name], [data-community-counts], #contenu p, #contenu h2',
+};
+
+/**
+ * Le détail porte le segmenté du kit (K03, #21932) : sa CIBLE est la piste de
+ * 44, chaque segment de 36 y étant posé à 4 de marge (fiche K03 § 6). Ses
+ * segments se mesurent donc par la piste, plus bas, et pas au plancher d'un
+ * bouton isolé.
+ */
+const DETAIL_REACH = {
+  ...REACH,
+  controls: 'header a, header button, [data-community-back], #contenu a, #contenu button:not(.kit-seg__face)',
 };
 
 /** Chaque carte, amenée au milieu de l'écran puis mesurée. */
@@ -295,8 +306,9 @@ try {
       for (const id of ['m-polyglottes', 'm-deploiement', 'm-lecture']) {
         inks[`${id} nom`] = await worstContrastUnderWhite(page, `[data-community-card="${id}"] [data-community-name]`);
         inks[`${id} compteurs`] = await worstContrastUnderWhite(page, `[data-community-card="${id}"] [data-community-counts]`);
+        if ((await page.$(`[data-community-card="${id}"] [data-community-description]`)) !== null)
+          inks[`${id} description`] = await worstContrastUnderWhite(page, `[data-community-card="${id}"] [data-community-description]`);
       }
-      inks['m-polyglottes description'] = await worstContrastUnderWhite(page, '[data-community-card="m-polyglottes"] [data-community-description]');
       await page.evaluate(() => document.getElementById('contenu')?.scrollTo({ top: 0 }));
       /* Le texte d'une carte ne monte jamais dans la bande de l'avatar : un nom de
          deux lignes sur une description de deux lignes, au gabarit étroit, est le
@@ -341,17 +353,17 @@ try {
       await page.waitForSelector('[data-community-conversation]');
       await page.waitForTimeout(250);
       check((await textOf(page, '[data-community-title]')) === 'Équipe déploiement', `${label} : la carte ouvre SON détail`);
-      check((await textOf(page, '[data-community-stat="members"] strong')) === '9', `${label} : les compteurs du détail`);
+      check((await textOf(page, '[data-community-members-count]')) === '9', `${label} : les compteurs du détail`);
       const rows = await page.$$eval('[data-community-conversation]', (els) => els.map((el) => el.getAttribute('href')));
       check(JSON.stringify(rows) === JSON.stringify(['/c/c-deploiement', '/c/c-annonces']), `${label} : ses conversations mènent à leurs fils (${JSON.stringify(rows)})`);
       check((await page.$('.floating-menus')) === null, `${label} : le détail, route profonde, ne porte pas les disques (miroir isDeepRoute)`);
-      const detailRest = await reachAtRest(page, REACH);
+      const detailRest = await reachAtRest(page, DETAIL_REACH);
       const detailBlocked = detailRest.controls.filter((c) => !c.ok || c.hauteur < TAP_FLOOR);
       check(detailRest.controls.length >= 2 && detailBlocked.length === 0, `${label} : le retour et les conversations visibles s'atteignent — ${JSON.stringify(detailBlocked)}`);
       const detailInks = {
         titre: await contrastOf(page, '[data-community-title]'),
         confidentialite: await contrastOf(page, '[data-community-hero] [data-community-privacy]'),
-        libelle: await contrastOf(page, '[data-community-stat="members"] .text-chip'),
+        libelle: await contrastOf(page, '[data-community-members-link] .font-semibold'),
         section: await contrastOf(page, '#community-conversations'),
         ligne: await contrastOf(page, '[data-community-conversation] .text-body'),
         membres: await contrastOf(page, '[data-community-conversation] .text-caption'),
@@ -374,14 +386,22 @@ try {
       await page.waitForSelector('[data-community-posts] [data-feed-card-id]');
       const communityCards = await page.$$eval('[data-community-posts] [data-feed-card-id]', (els) => els.map((el) => el.getAttribute('data-feed-card-id')));
       check(communityCards.length === 2, `${label} : l'onglet Publications peint les deux publications de la communauté (${JSON.stringify(communityCards)})`);
-      check((await page.$('[data-community-conversation]')) === null, `${label} : un seul panneau à la fois`);
+      await page.waitForFunction(() => document.querySelector('[data-community-conversation]') === null, null, { timeout: 2000 }).catch(() => undefined);
+      check((await page.$('[data-community-conversation]')) === null, `${label} : un seul panneau à la fois, une fois la page du kit passée`);
       const tabInks = {
-        choisi: await contrastOf(page, '[data-community-tab="posts"]'),
-        autre: await contrastOf(page, '[data-community-tab="channels"]'),
+        choisi: await chipContrastOf(page, '[data-community-tab="posts"]'),
+        autre: await chipContrastOf(page, '[data-community-tab="channels"]'),
       };
       check(Object.values(tabInks).every((ratio) => ratio !== null && ratio >= WCAG_AA), `${label} : les deux onglets tiennent AA — ${JSON.stringify(tabInks)}`);
-      const tabHeights = await page.$$eval('[data-community-tab]', (els) => els.map((el) => el.getBoundingClientRect().height));
-      check(tabHeights.every((h) => h >= TAP_FLOOR), `${label} : chaque onglet fait au moins ${TAP_FLOOR} de haut (${JSON.stringify(tabHeights)})`);
+      const tabTrack = await page.$eval('.kit-seg:has([data-community-tab])', (el) => el.getBoundingClientRect().height);
+      const tabsReached = await page.$$eval('[data-community-tab]', (els) =>
+        els.map((el) => {
+          const r = el.getBoundingClientRect();
+          const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+          return hit !== null && el.contains(hit);
+        }),
+      );
+      check(tabTrack >= TAP_FLOOR && tabsReached.every(Boolean), `${label} : la piste des onglets fait au moins ${TAP_FLOOR} de haut et chaque onglet s'atteint (${tabTrack}, ${JSON.stringify(tabsReached)})`);
       await capture(page, `communaute-publications-${slug}`);
       await page.focus('[data-community-tab="posts"]');
       await page.keyboard.press('ArrowLeft');
@@ -396,7 +416,7 @@ try {
       await page.waitForURL('**/communities/m-deploiement/members');
       await page.waitForSelector('[data-community-member]');
       const sections = await page.$$eval('[data-community-member-section]', (els) => els.map((el) => el.getAttribute('data-community-member-section')));
-      check(JSON.stringify(sections) === JSON.stringify(['admin', 'moderator', 'member']), `${label} : les membres se rangent par rôle (${JSON.stringify(sections)})`);
+      check(JSON.stringify(sections) === JSON.stringify(['creator', 'admin', 'moderator', 'member']), `${label} : le créateur ouvre la liste, puis les membres se rangent par rôle (${JSON.stringify(sections)})`);
       const managed = await page.$$eval('[data-community-member]', (els) =>
         els.filter((el) => el.querySelector('[data-community-member-manage]') !== null).map((el) => el.getAttribute('data-community-member')),
       );
@@ -452,9 +472,29 @@ try {
       check((await textOf(page, '[data-community-invite-submit]')) === 'Inviter 1 personne', `${label} : le choix se dit sur le bouton`);
       await capture(page, `communaute-inviter-${slug}`);
       await page.click('[data-community-invite-submit]');
-      await page.waitForSelector('[data-community-invite-status]');
-      check((await textOf(page, '[data-community-invite-status]')) === '1 personne a rejoint la communauté.', `${label} : l'invitation se dit, la feuille se ferme`);
+      const invitedSaid = await page
+        .waitForFunction(() => document.querySelector('[data-community-detail-announce]')?.textContent === '1 personne a rejoint la communauté.', null, { timeout: 5000 })
+        .then(() => true, () => false);
+      check(invitedSaid, `${label} : l'invitation se dit dans la pastille, la feuille se ferme`);
       check((await page.$('[data-community-invite]')) === null, `${label} : la feuille est fermée après l'envoi`);
+      // AJOUTER UNE CONVERSATION (#21932) : le créateur l'ouvre par sa tuile, la feuille liste les
+      // conversations qu'il administre, s'atteint à 44 px, tient AA, et le bilan se dit au détail.
+      const addTile = await reachAtRest(page, { controls: '[data-community-tile]', texts: '[data-community-tile] .font-semibold' });
+      const addTileBlocked = addTile.controls.filter((c) => !c.ok || c.hauteur < TAP_FLOOR);
+      check(addTile.controls.length >= 3 && addTileBlocked.length === 0, `${label} : chaque tuile du détail s'atteint, 44 au moins — ${JSON.stringify(addTileBlocked)}`);
+      const tileInk = await contrastOf(page, '[data-community-tile="add-conversation"] .font-semibold');
+      check(tileInk !== null && tileInk >= WCAG_AA, `${label} : la tuile « Ajouter une conversation » tient AA — ${tileInk}`);
+      await page.click('[data-community-add-conversation-open]');
+      await page.waitForSelector('[data-community-add-conversation-candidate]');
+      const addRest = await reachAtRest(page, { controls: '[data-community-add-conversation] button', texts: '[data-community-add-conversation] .text-body' });
+      const addBlocked = addRest.controls.filter((c) => !c.ok || c.hauteur < TAP_FLOOR);
+      check(addRest.controls.length >= 2 && addBlocked.length === 0, `${label} : chaque contrôle de la feuille « Ajouter une conversation » s'atteint, 44 au moins — ${JSON.stringify(addBlocked)}`);
+      const addInk = await contrastOf(page, '[data-community-add-conversation-candidate] .text-body');
+      check(addInk !== null && addInk >= WCAG_AA, `${label} : chaque conversation proposée tient AA — ${addInk}`);
+      await capture(page, `communaute-ajouter-conversation-${slug}`);
+      await page.click('[data-community-add-conversation-candidate]');
+      await page.waitForFunction(() => document.querySelector('[data-community-detail-announce]')?.textContent === 'Conversation ajoutée.');
+      check((await page.$('[data-community-add-conversation]')) === null, `${label} : la feuille se ferme au geste, l'ajout se dit au détail`);
       // LES RÉGLAGES (#6377) : le créateur y entre depuis le détail, le formulaire est rempli
       // depuis le cache, « Enregistrer » n'agit qu'une fois quelque chose changé, le nouveau nom
       // se lit au retour ; supprimer se confirme en nommant la communauté et ramène à la liste,
@@ -486,8 +526,33 @@ try {
       );
       const picks = await page.$$eval('[data-community-settings-pick]', (els) => els.map((el) => { const r = el.getBoundingClientRect(); return Math.min(Math.round(r.width), Math.round(r.height)); }));
       check(picks.length === 2 && picks.every((side) => side >= TAP_FLOOR), `${label} : chaque bouton d'image fait au moins 44 — ${JSON.stringify(picks)}`);
+      // #17256 — l'image choisie passe d'abord par la retouche de la capture, au format de sa
+      // cible : rond 1:1 pour l'avatar, bandeau 3:1 pour la bannière. Rien ne part avant
+      // « Terminé » ; ✕ n'envoie rien.
+      const retouchRatio = () =>
+        page.$eval('[data-entity-image-retouch] [data-scene-stage]', (el) => {
+          const box = el.getBoundingClientRect();
+          return box.height > 0 ? box.width / box.height : 0;
+        });
+      const noticeShown = async () => ((await page.getAttribute('[data-community-settings-notice]', 'data-community-settings-notice')) ?? '') !== '';
+      await page.setInputFiles('[data-community-settings-file="avatar"]', { name: 'avatar.png', mimeType: 'image/png', buffer: Buffer.from(TINY_PNG, 'base64') });
+      await page.waitForSelector('[data-entity-image-retouch="avatar"] [data-scene-stage][data-scene-format="avatar"]', { timeout: 20_000 });
+      const avatarRatio = await retouchRatio();
+      check(Math.abs(avatarRatio - 1) < 0.01, `${label} : l'avatar se retouche en scène carrée (${avatarRatio.toFixed(3)})`);
+      check((await page.$('[data-entity-image-veil="round"]')) !== null, `${label} : la retouche de l'avatar voile ce qui tombe hors du cercle`);
+      check(!(await noticeShown()), `${label} : rien ne part avant « Terminé »`);
+      await page.click('[data-entity-image-retouch] [data-story-retouch-cancel]');
+      await page.waitForFunction(() => document.querySelector('[data-entity-image-retouch]') === null);
+      await page.waitForTimeout(300);
+      check(!(await noticeShown()), `${label} : ✕ referme la retouche sans rien envoyer`);
       await page.setInputFiles('[data-community-settings-file="banner"]', { name: 'banniere.png', mimeType: 'image/png', buffer: Buffer.from(TINY_PNG, 'base64') });
-      await page.waitForSelector('[data-community-settings-notice="community.settings.banner.uploaded"]');
+      await page.waitForSelector('[data-entity-image-retouch="banner"] [data-scene-stage][data-scene-format="banner"]', { timeout: 20_000 });
+      const bannerRatio = await retouchRatio();
+      check(Math.abs(bannerRatio - 3) < 0.03, `${label} : la bannière se retouche en bandeau 3:1 (${bannerRatio.toFixed(3)})`);
+      check((await page.$('[data-entity-image-veil]')) === null, `${label} : la bannière n'a pas de voile rond`);
+      check(!(await noticeShown()), `${label} : la bannière ne part pas avant « Terminé »`);
+      await page.click('[data-entity-image-retouch] [data-story-retouch-done]');
+      await page.waitForSelector('[data-community-settings-notice="community.settings.banner.uploaded"]', { timeout: 20_000 });
       check((await textOf(page, '[data-community-settings-notice]')) === 'Bannière prête : enregistrez pour la publier.', `${label} : la bannière choisie se dit prête`);
       check((await page.getAttribute('[data-community-settings-save]', 'aria-disabled')) === 'false', `${label} : une image posée rend « Enregistrer » actif`);
       check((await page.$('[data-community-settings-images] img')) !== null, `${label} : la bannière choisie s'affiche dans les réglages`);
@@ -503,6 +568,25 @@ try {
       check((await page.$('[data-community-hero] img')) !== null, `${label} : et la nouvelle bannière`);
       await page.click('[data-community-settings-link]');
       await page.waitForSelector('[data-community-settings-delete]');
+      // RENDRE PRIVÉE SE CONFIRME (#16787) : rouvrir part sans détour ; repasser en privée
+      // ouvre une confirmation qui dit qui sort ; « Annuler » n'envoie rien.
+      await page.click('[data-community-privacy-toggle]');
+      await page.click('[data-community-settings-save]');
+      await page.waitForSelector('[data-community-settings-notice="community.settings.saved"]');
+      check((await page.$('[data-confirm-dialog="community-private"]')) === null, `${label} : rouvrir une communauté part sans confirmation`);
+      await page.click('[data-community-privacy-toggle]');
+      await page.click('[data-community-settings-save]');
+      await page.waitForSelector('[data-confirm-dialog="community-private"]');
+      check(((await textOf(page, '[data-confirm-dialog="community-private"]')) ?? '').includes('Anciens membres et comptes bloqués quitteront ses conversations'), `${label} : rendre privée se confirme en disant qui sort`);
+      check((await page.getAttribute('[data-community-settings-notice]', 'data-community-settings-notice')) === '', `${label} : rien n'est parti avant la confirmation`);
+      await page.click('[data-confirm-dialog="community-private"] [data-confirm="cancel"]');
+      await page.waitForFunction(() => document.querySelector('[data-confirm-dialog="community-private"]') === null);
+      check((await page.getAttribute('[data-community-settings-save]', 'aria-disabled')) === 'false', `${label} : « Annuler » garde le brouillon, rien n'est parti`);
+      await page.click('[data-community-settings-save]');
+      await page.waitForSelector('[data-confirm-dialog="community-private"]');
+      await page.click('[data-confirm-dialog="community-private"] [data-confirm="confirm"]');
+      await page.waitForSelector('[data-community-settings-notice="community.settings.saved"]');
+      check((await page.getAttribute('[data-community-privacy-toggle]', 'aria-checked')) === 'true', `${label} : confirmée, la communauté est privée`);
       await page.click('[data-community-settings-delete]');
       await page.waitForSelector('[data-confirm-dialog="community-delete"]');
       check(((await textOf(page, '[data-confirm-dialog="community-delete"]')) ?? '').includes('Équipe mise en ligne'), `${label} : la suppression se confirme, en nommant la communauté`);
@@ -554,18 +638,38 @@ try {
         (await page.getAttribute('[data-community-new-members-chosen="u-bruno"]', 'aria-label')) === 'Retirer Bruno Laurent',
         `${label} : et sa pastille dit comment la retirer`,
       );
-      const memberTargets = await page.$$eval('[data-community-new-members] button', (els) => els.map((el) => Math.round(el.getBoundingClientRect().height)));
-      check(memberTargets.every((h) => h >= 44), `${label} : chaque cible d'« Ajouter des membres » fait au moins 44 — ${JSON.stringify(memberTargets)}`);
+      // #24558 puis #24563 — LA CIBLE SE MESURE AU REPOS, ET SUR LA BOÎTE RENDUE.
+      //
+      // La pastille qui vient de naître du clic ci-dessus entre en `pop`
+      // (`--layer-scale: 0.85`, #18318) : mesurer tout de suite rend la boîte
+      // TRANSFORMÉE — 44 × 0,85 = 37 — et faisait rougir quatre invariants sur
+      // une cible qui est bien à 44 au repos.
+      //
+      // #24558 a d'abord répondu par `offsetHeight`, la taille de MISE EN PAGE,
+      // qu'aucune transformation ne fait varier. Juste pour ce défaut-là, mais
+      // aveugle à l'autre moitié de la classe : une cible DURABLEMENT réduite
+      // (un `scale` posé en CSS, pas en entrée) y passe à 44 en mesurant 35 sous
+      // le doigt. La loi des 44 pt porte sur ce que le DOIGT atteint, donc sur la
+      // boîte RENDUE — relevé en #24563, et tranché là-bas.
+      //
+      // `ciblesAuRepos` compose les trois choses qu'un gate oublie : l'attente du
+      // repos, la boîte rendue, et la tolérance sous-pixel sans laquelle une
+      // cible à `min-h-11` rougit une passe sur deux (#18607).
+      const memberTargets = await ciblesAuRepos(page, '[data-community-new-members] button');
+      check(
+        memberTargets.length >= 2 && memberTargets.every((c) => c.ok),
+        `${label} : chaque cible d'« Ajouter des membres » fait au moins 44 — ${resumeCibles(memberTargets)}`,
+      );
       await capture(page, `communaute-creation-membres-${slug}`);
       await page.click('[data-community-submit]');
       await page.waitForURL(/\/communities\/m-[^/]+$/);
       await page.waitForSelector('[data-community-title]');
       check((await textOf(page, '[data-community-title]')) === 'Atelier web', `${label} : créée, l'écran devient son détail`);
       check(((await textOf(page, '[data-community-hero] [data-community-privacy]')) ?? '') === 'Publique', `${label} : publique, comme choisi`);
-      check(
-        (await textOf(page, '[data-community-invite-status]')) === '1 personne a rejoint la communauté.',
-        `${label} : le détail dit que la personne choisie à la création y est entrée`,
-      );
+      const handedSaid = await page
+        .waitForFunction(() => document.querySelector('[data-community-detail-announce]')?.textContent === '1 personne a rejoint la communauté.', null, { timeout: 5000 })
+        .then(() => true, () => false);
+      check(handedSaid, `${label} : le détail dit que la personne choisie à la création y est entrée`);
       await page.goBack();
       await page.waitForURL('**/communities');
       await page.waitForSelector('[data-community-card]');
@@ -595,6 +699,43 @@ try {
       check(errors.length === 0, `${label} : aucune erreur de page — ${JSON.stringify(errors)}`);
       await context.close();
     }
+  }
+  for (const language of ['fr', 'de']) {
+    const context = await browser.newContext({ viewport: { width: 320, height: 568 }, colorScheme: 'light', locale: language === 'de' ? 'de-DE' : 'fr-FR' });
+    await context.addInitScript((session) => window.localStorage.setItem('meeshy.session', JSON.stringify(session)), SESSION);
+    await context.addInitScript((value) => window.localStorage.setItem('meeshy.interface-language', value), language);
+    const page = await context.newPage();
+    page.setDefaultTimeout(10_000);
+    await page.goto(`${BASE}/communities/m-deploiement`, { waitUntil: 'load' });
+    await page.waitForSelector('[data-community-tile="settings"]');
+    await settle(page);
+    const labels = await page.$$eval('[data-community-tile] > span:last-child', (els) =>
+      els.map((el) => {
+        const lineHeight = Number.parseFloat(getComputedStyle(el).lineHeight) || Number.parseFloat(getComputedStyle(el).fontSize) * 1.25;
+        const tile = el.closest('[data-community-tile]');
+        const box = el.getBoundingClientRect();
+        const frame = tile.getBoundingClientRect();
+        return {
+          texte: (el.textContent ?? '').trim(),
+          taille: getComputedStyle(el).fontSize,
+          deborde: el.scrollWidth > el.clientWidth || tile.scrollWidth > tile.clientWidth || box.left < frame.left || box.right > frame.right,
+          uneLigne: box.height <= lineHeight * 1.4,
+        };
+      }),
+    );
+    const broken = labels.filter((l) => l.deborde || !l.uneLigne);
+    check(labels.length === 4 && broken.length === 0, `tuiles du détail à 320 en ${language} : chaque libellé tient entier sur une ligne — ${JSON.stringify(labels)}`);
+    const rows = await page.$$eval('[data-community-tile]', (tiles) =>
+      tiles.map((tile) => ({
+        tuile: tile.getAttribute('data-community-tile'),
+        glyphe: Math.round(tile.querySelector(':scope > span:first-child')?.getBoundingClientRect().top ?? -1),
+        libelle: Math.round(tile.querySelector(':scope > span:last-child')?.getBoundingClientRect().top ?? -1),
+      })),
+    );
+    const aligned = (key) => Math.max(...rows.map((r) => r[key])) - Math.min(...rows.map((r) => r[key])) <= 1;
+    check(rows.length === 4 && aligned('glyphe') && aligned('libelle'), `tuiles du détail à 320 en ${language} : glyphes et libellés sur une même ligne — ${JSON.stringify(rows)}`);
+    await capture(page, `communaute-tuiles-${language}-320`);
+    await context.close();
   }
 } finally {
   await browser.close();

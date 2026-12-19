@@ -31,12 +31,21 @@ data class MessageMergeGuards(
     val pendingDelete: Boolean = false,
     val pendingReaction: Boolean = false,
     val pendingPin: Boolean = false,
+    /**
+     * La conversation est apprise chiffrée de bout en bout : les réactions et l'épingle de TOUTES ses lignes, celles écrites
+     * avant l'activation comprises, voyagent en signaux (#24343, iso iOS `MergeGuards.signalsAreLocal`).
+     */
+    val signalsAreLocal: Boolean = false,
 )
 
-/** Le message fusionné et le fait qu'il diffère de la copie locale : `false` ⇒ aucune écriture. */
+/**
+ * Le message fusionné et le fait qu'il diffère de la copie locale : `false` ⇒ aucune écriture. [disavowed] : la fusion a
+ * tenu à l'écart des réactions ou un épinglage que la charge servait ([MessageMergePolicy.mergeOverFlightWrite]).
+ */
 data class MessageMergeOutcome(
     val message: ApiMessage,
     val changed: Boolean,
+    val disavowed: Boolean = false,
 )
 
 /**
@@ -59,7 +68,8 @@ data class MessageMergeOutcome(
  *     ne survit pas à la page qui la sert (iso iOS `APIMessageUpsert+Merge`, #15897).
  *
  * Restent faisant autorité dans la charge servie, parce qu'ils se vident légitimement : le
- * résumé des réactions et l'épinglage (hors garde).
+ * résumé des réactions et l'épinglage (hors garde). La garde vaut aussi pour une ligne qu'une autre
+ * écriture a touchée pendant le vol d'une page ([mergeOverFlightWrite], #18915).
  */
 object MessageMergePolicy {
 
@@ -69,16 +79,40 @@ object MessageMergePolicy {
         incoming: ApiMessage,
         guards: MessageMergeGuards = MessageMergeGuards(),
     ): MessageMergeOutcome {
+        val kept = if (guards.signalsAreLocal || signalsAreLocal(existing, incoming)) guards.copy(pendingReaction = true, pendingPin = true) else guards
         var next = incoming
         next = mergedEdit(next, existing, incoming, guards)
         next = mergedDeletion(next, existing, incoming, guards)
         next = mergedReceipts(next, existing, incoming)
-        next = mergedReactions(next, existing, guards)
-        next = mergedPin(next, existing, guards)
+        next = mergedReactions(next, existing, kept)
+        next = mergedPin(next, existing, kept)
         next = mergedLightFields(next, existing, incoming)
         next = next.copy(attachments = mergedAttachments(existing.attachments, incoming.attachments))
         next = ConversationEventDeltas.sealedIfOpened(next, openedHere = false)
         return MessageMergeOutcome(message = next, changed = next != existing)
+    }
+
+    /**
+     * Un message chiffré de bout en bout : ses réactions et son épinglage voyagent en signaux chiffrés (#13142), la passerelle
+     * n'en sait rien. Une page servie ne les efface donc jamais (iso iOS `MergeGuards.signalsAreLocal`).
+     */
+    private fun signalsAreLocal(existing: ApiMessage, incoming: ApiMessage): Boolean =
+        EndToEndRegime.sealsRow(existing) || EndToEndRegime.sealsRow(incoming)
+
+    /**
+     * #18915 — [merge] d'une page servie dans une ligne qu'une AUTRE écriture a touchée pendant le vol de cette page (une
+     * réaction, un épinglage arrivés par la socket) : la page a été bâtie avant, la ligne garde donc ses réactions et son
+     * épinglage, les deux champs que la charge servie a sinon autorité à vider. [MessageMergeOutcome.disavowed] dit si
+     * la page en servait d'autres : elle ne décrit alors plus la ligne, et son validateur ne doit pas la confirmer (un 304
+     * figerait pour de bon les valeurs gardées).
+     */
+    fun mergeOverFlightWrite(
+        existing: ApiMessage,
+        incoming: ApiMessage,
+        guards: MessageMergeGuards = MessageMergeGuards(),
+    ): MessageMergeOutcome {
+        val kept = merge(existing, incoming, guards.copy(pendingReaction = true, pendingPin = true))
+        return kept.copy(disavowed = kept.message != merge(existing, incoming, guards).message)
     }
 
     /**

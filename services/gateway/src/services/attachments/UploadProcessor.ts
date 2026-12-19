@@ -34,6 +34,7 @@ import { audioOnlyContainerMimeType, mayBeAudioOnlyContainer } from './uploadMim
 import { UnsupportedMediaTypeError, PayloadTooLargeError } from '../../errors/custom-errors.js';
 import { runFfmpeg } from './ffmpeg-run.js';
 import { mediaDescriptionFields } from './mediaDescriptionInput.js';
+import { declaredProvenanceFields } from './declaredProvenance.js';
 import { lensAttributionFields } from '../packs/lensAttribution.js';
 import { triggerMessageAttachmentAltTranslation } from './MessageAttachmentAltTranslationService.js';
 
@@ -84,6 +85,12 @@ export interface UploadResult {
   uploadedBy: string;
   isAnonymous: boolean;
   createdAt: Date;
+  /** #21177 — origine retenue à l'upload ; absente = inconnue. */
+  origin?: string;
+  /** #21184 — nature d'un audio retenue à l'upload ; absente = repli client. */
+  audioKind?: string;
+  /** #21180 — l'appel que suit une messagerie, demandé à l'upload, jugé à la liaison. */
+  voicemailCallId?: string;
 }
 
 export interface EncryptedUploadResult extends UploadResult {
@@ -464,7 +471,14 @@ export class UploadProcessor {
         metadata: metadataJson,
         uploadedBy: userId,
         isAnonymous: isAnonymous,
-        capturedInApp: declaredCaptureInApp(providedMetadata),
+        // #21177, #21184 — origine et nature déclarées (invalide ⇒ ignorée, jamais refusée).
+        ...declaredProvenanceFields({
+          declaredOrigin: providedMetadata?.origin,
+          legacyCapturedInApp: declaredCaptureInApp(providedMetadata),
+          declaredAudioKind: providedMetadata?.audioKind,
+          declaredVoicemailCallId: providedMetadata?.voicemailCallId,
+          attachmentType,
+        }),
         // #11327 — la lens qui a produit ce média, retenue si publiée ET installée par l'expéditeur.
         ...(await lensAttributionFields(this.prisma, isAnonymous ? null : userId, providedMetadata?.lensSlug)),
         ...mediaDescriptionFields(providedMetadata?.alt),
@@ -501,6 +515,9 @@ export class UploadProcessor {
       uploadedBy: attachment.uploadedBy,
       isAnonymous: attachment.isAnonymous,
       createdAt: attachment.createdAt,
+      origin: attachment.origin ?? undefined,
+      audioKind: attachment.audioKind ?? undefined,
+      voicemailCallId: attachment.voicemailCallId ?? undefined,
     };
   }
 
@@ -633,7 +650,14 @@ export class UploadProcessor {
         metadata: metadataJson,
         uploadedBy: userId,
         isAnonymous: isAnonymous,
-        capturedInApp: declaredCaptureInApp(providedMetadata),
+        // #21177, #21184 — origine et nature déclarées (invalide ⇒ ignorée, jamais refusée).
+        ...declaredProvenanceFields({
+          declaredOrigin: providedMetadata?.origin,
+          legacyCapturedInApp: declaredCaptureInApp(providedMetadata),
+          declaredAudioKind: providedMetadata?.audioKind,
+          declaredVoicemailCallId: providedMetadata?.voicemailCallId,
+          attachmentType,
+        }),
         // #11327 — EN CLAIR à côté d'une pièce chiffrée : métadonnée assumée par le porteur (#11251).
         ...(await lensAttributionFields(this.prisma, isAnonymous ? null : userId, providedMetadata?.lensSlug)),
         isEncrypted: true,
@@ -671,6 +695,9 @@ export class UploadProcessor {
       uploadedBy: attachment.uploadedBy,
       isAnonymous: attachment.isAnonymous,
       createdAt: attachment.createdAt,
+      origin: attachment.origin ?? undefined,
+      audioKind: attachment.audioKind ?? undefined,
+      voicemailCallId: attachment.voicemailCallId ?? undefined,
       encryptionMetadata: {
         encryptionKey: encryptionResult.metadata.encryptionKey,
         iv: encryptionResult.metadata.iv,

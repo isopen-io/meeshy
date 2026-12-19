@@ -97,6 +97,9 @@ public struct OutgoingImagePolicy: Sendable, Equatable {
     public let compresses: Bool
     public let quality: CGFloat
     public let keepsLocation: Bool
+    /// Le grain du lieu qui part quand `keepsLocation` (OPUS-13) : les décimales
+    /// de `LocationPrecision`, `nil` pour la position exacte.
+    public let locationDecimalPlaces: Int?
     public let hdPixelCeiling: CGFloat
     public let byteCeiling: Int
     /// Ce que devient un HEIC (#11291) : tel quel, ou un JPEG de compatibilité.
@@ -107,14 +110,20 @@ public struct OutgoingImagePolicy: Sendable, Equatable {
     public init(maxPixelDimension: CGFloat, compresses: Bool, quality: CGFloat, keepsLocation: Bool,
                 hdPixelCeiling: CGFloat = OutgoingImagePolicy.defaultHDPixelCeiling,
                 byteCeiling: Int = OutgoingImagePolicy.defaultByteCeiling,
-                heicDelivery: HEICDelivery = .jpegCompatibility) {
+                heicDelivery: HEICDelivery = .jpegCompatibility, locationDecimalPlaces: Int? = nil) {
         self.maxPixelDimension = max(maxPixelDimension, 1)
         self.compresses = compresses
         self.quality = min(max(quality, 0.5), 1)
         self.keepsLocation = keepsLocation
+        self.locationDecimalPlaces = locationDecimalPlaces
         self.hdPixelCeiling = max(hdPixelCeiling, self.maxPixelDimension)
         self.byteCeiling = byteCeiling
         self.heicDelivery = heicDelivery
+    }
+
+    /// Ce que devient le lieu de la photo à l'envoi.
+    public var locationTreatment: OutgoingImageLocationTreatment {
+        .resolve(keepsLocation: keepsLocation, decimalPlaces: locationDecimalPlaces)
     }
 
     /// `imageCompressionQuality` (0–100) ramené à une qualité d'encodeur bornée.
@@ -150,23 +159,45 @@ public enum OutgoingImagePlan: Sendable, Equatable {
 
 public enum OutgoingImagePlanner {
     public static func plan(format: OutgoingImageFormat, pixelSize: CGSize, byteCount: Int,
-                            carriesLocation: Bool, policy: OutgoingImagePolicy) -> OutgoingImagePlan {
+                            carriesLocation: Bool, policy: OutgoingImagePolicy,
+                            isAnimated: Bool = false, hasAlpha: Bool = false) -> OutgoingImagePlan {
+        if isAnimated, format == .png {
+            return asIs(carriesLocation: carriesLocation, policy: policy, rounding: .stripLocation)
+        }
         let budget = policy.pixelBudget
         let resize: CGFloat? = max(pixelSize.width, pixelSize.height) > budget ? budget : nil
+        // Une image transparente (sticker du clavier) ne part jamais dans un format qui perd son alpha : ni le JPEG
+        // de compatibilité, ni le HEIC que le serveur aplatit en JPEG pour ses lecteurs (#23235).
+        if hasAlpha, format == .heic || format == .unknown {
+            return .reencode(.png, maxPixelDimension: resize)
+        }
         switch format {
         case .gif, .webp:
             return .passthrough
         case .heic where policy.heicDelivery == .native:
             if let resize { return .reencode(.heic, maxPixelDimension: resize) }
-            return carriesLocation && !policy.keepsLocation ? .stripLocation : .passthrough
+            return asIs(carriesLocation: carriesLocation, policy: policy, rounding: .reencode(.heic, maxPixelDimension: nil))
         case .heic, .unknown:
             return .reencode(.jpeg, maxPixelDimension: resize)
         case .png:
             if let resize { return .reencode(.png, maxPixelDimension: resize) }
-            return carriesLocation && !policy.keepsLocation ? .stripLocation : .passthrough
+            return asIs(carriesLocation: carriesLocation, policy: policy, rounding: .reencode(.png, maxPixelDimension: nil))
         case .jpeg:
             if let resize { return .reencode(.jpeg, maxPixelDimension: resize) }
+            if carriesLocation, case .rounded = policy.locationTreatment { return .reencode(.jpeg, maxPixelDimension: nil) }
             return .reencodeUnlessAlreadyEfficient(.jpeg, maxPixelDimension: nil)
+        }
+    }
+
+    /// Une image qu'on n'a pas à réduire part telle quelle, SAUF son lieu : retiré
+    /// sans ré-encoder, ou arrondi par `rounding` — la seule écriture qui sache
+    /// poser un GPS réduit (OPUS-13).
+    static func asIs(carriesLocation: Bool, policy: OutgoingImagePolicy, rounding: OutgoingImagePlan) -> OutgoingImagePlan {
+        guard carriesLocation else { return .passthrough }
+        switch policy.locationTreatment {
+        case .exact: return .passthrough
+        case .removed: return .stripLocation
+        case .rounded: return rounding
         }
     }
 
@@ -206,7 +237,9 @@ public struct OutgoingImagePreparer: OutgoingImagePreparing {
                                      upright: OutgoingImageGeometry.upright(stored, properties: properties),
                                      carriesLocation: OutgoingImageLocation.isCarried(by: source))
         switch OutgoingImagePlanner.plan(format: format, pixelSize: original.upright, byteCount: data.count,
-                                         carriesLocation: original.carriesLocation, policy: policy) {
+                                         carriesLocation: original.carriesLocation, policy: policy,
+                                         isAnimated: CGImageSourceGetCount(source) > 1,
+                                         hasAlpha: (properties[kCGImagePropertyHasAlpha] as? Bool) ?? false) {
         case .passthrough:
             return original.asIs
         case .stripLocation:
@@ -245,14 +278,14 @@ struct OriginalImage {
 
     /// Les octets d'origine, lieu retiré s'il le faut ; `nil` si le retrait échoue.
     func withoutLocation(policy: OutgoingImagePolicy) -> OutgoingImage? {
-        guard carriesLocation, !policy.keepsLocation else { return asIs }
+        guard carriesLocation, policy.locationTreatment != .exact else { return asIs }
         return OutgoingImageWriter.withoutLocation(source)
             .map { OutgoingImage(data: $0, format: format, pixelSize: upright, encodedGenerations: 0) }
     }
 
     /// Un encodage a échoué : l'original part s'il n'emporte aucun lieu interdit.
     func fallback(policy: OutgoingImagePolicy) -> OutgoingImage? {
-        !carriesLocation || policy.keepsLocation ? asIs : nil
+        !carriesLocation || policy.locationTreatment == .exact ? asIs : nil
     }
 }
 
@@ -303,14 +336,23 @@ enum OutgoingImageWriter {
         return encode(original, as: format, maxPixelDimension: palier, policy: policy) ?? essai
     }
 
+    /// Une photo HDR que le runtime ne sait pas écrire avec sa carte de gain
+    /// part en SDR, pixels redressés, plutôt que d'être refusée (#12498) : le
+    /// repli sur l'original la retiendrait dès qu'elle porte un lieu interdit.
+    private static func encodeOnce(_ original: OriginalImage, as format: OutgoingImageFormat, limit: CGFloat,
+                                   policy: OutgoingImagePolicy) -> OutgoingImage? {
+        let carriesGainMap = format.isLossy && OutgoingImageGainMap.isPresent(in: original.source)
+        return (carriesGainMap ? write(original, as: format, limit: limit, policy: policy, carriesGainMap: true) : nil)
+            ?? write(original, as: format, limit: limit, policy: policy, carriesGainMap: false)
+    }
+
     /// Décodage réduit par ImageIO ; le profil couleur suit l'image ; les
     /// métadonnées de la prise suivent, sans le lieu sauf choix contraire.
     /// Les pixels sont redressés, SAUF ceux d'une photo HDR (#11847) : ils
     /// restent couchés, l'orientation voyage avec eux, et la carte de gain les suit.
-    private static func encodeOnce(_ original: OriginalImage, as format: OutgoingImageFormat, limit: CGFloat,
-                                   policy: OutgoingImagePolicy) -> OutgoingImage? {
+    private static func write(_ original: OriginalImage, as format: OutgoingImageFormat, limit: CGFloat,
+                              policy: OutgoingImagePolicy, carriesGainMap: Bool) -> OutgoingImage? {
         guard let type = format.typeIdentifier else { return nil }
-        let carriesGainMap = format.isLossy && OutgoingImageGainMap.isPresent(in: original.source)
         let redresses = !carriesGainMap || OutgoingImageGeometry.isUpright(original.properties)
         let decoded = carriesGainMap
             ? OutgoingImageGainMap.decoded(original, maxPixelSize: limit, upright: redresses)
@@ -322,7 +364,7 @@ enum OutgoingImageWriter {
         let written = CGSize(width: image.width, height: image.height)
         let orientation = redresses ? 1 : OutgoingImageGeometry.orientation(original.properties)
         let metadata = PhotoCaptureMetadata.carried(from: original.properties, orientation: orientation)
-        let carried = policy.keepsLocation ? metadata : OutgoingImageLocation.removed(from: metadata)
+        let carried = OutgoingImageLocation.carried(metadata, under: policy.locationTreatment)
         let quality: [CFString: Any] = format.isLossy ? [kCGImageDestinationLossyCompressionQuality: policy.quality] : [:]
         let options = carried
             .merging(quality) { _, requested in requested }

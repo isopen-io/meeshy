@@ -16,6 +16,9 @@ public interface MediaKindStrings {
 
     /** « Message vocal (0:12) » à partir de la durée déjà formatée. */
     public fun voiceRecording(formattedDuration: String): String
+
+    /** Registre aperçu d'un audio selon sa nature (#21179) ; une table qui ne la connaît pas dit « Message vocal ». */
+    public fun audioSummary(presentation: AudioPresentation, fileName: String?): String = summary(MediaKindLabel.Kind.AUDIO)
 }
 
 /**
@@ -28,6 +31,10 @@ public object MediaKindLabel {
     public fun name(kind: Kind, strings: MediaKindStrings): String = strings.name(kind)
 
     public fun summary(kind: Kind, strings: MediaKindStrings): String = strings.summary(kind)
+
+    /** L'aperçu d'un audio : sa nature déclarée le dit (talkie, messagerie, fichier nommé), sans nature c'est un vocal. */
+    public fun audioSummary(audioKind: String?, originalName: String?, strings: MediaKindStrings): String =
+        strings.audioSummary(AudioPresentation.of(audioKind), originalName?.trim()?.takeIf { it.isNotEmpty() })
 
     /** « Message vocal (0:12) » ; durée inconnue ou invalide = « 0:00 ». */
     public fun voiceRecording(durationSeconds: Double?, strings: MediaKindStrings): String =

@@ -54,6 +54,7 @@ internal fun FeedNotice.messageRes(): Int = when (this) {
     FeedNotice.TRANSLATION_FAILED -> R.string.feed_notice_translation_failed
     FeedNotice.UNBOOKMARKED -> R.string.post_bookmark_removed
     FeedNotice.COMMENT_SETTINGS_FAILED -> R.string.feed_comment_settings_failed
+    FeedNotice.CONTENT_UNAVAILABLE -> me.meeshy.ui.R.string.content_failure_unavailable_title
 }
 
 /**
@@ -74,13 +75,13 @@ internal fun FeedErrorState(onRetry: () -> Unit, modifier: Modifier = Modifier) 
     )
 }
 
-/** Hors ligne, rien de gardé : un seul état, qui dit pourquoi le fil est vide et quand il se remplira (#14263). */
+/** Hors ligne, rien de gardé : une seule ligne, qui nomme le réseau absent et dit quand le fil se remplira — le bandeau ne se pose pas sur cet état (#14263). */
 @Composable
 internal fun FeedOfflineEmptyState(onRetry: () -> Unit, modifier: Modifier = Modifier) {
     FeedStatePane(
         icon = { Icon(Icons.Outlined.WifiOff, contentDescription = null, tint = MeeshyTheme.tokens.textSecondary, modifier = Modifier.size(48.dp)) },
-        title = stringResource(R.string.feed_offline_empty_title),
-        subtitle = stringResource(R.string.feed_offline_empty_detail),
+        title = stringResource(R.string.feed_offline_empty_detail),
+        subtitle = null,
         action = {
             OutlinedButton(onClick = onRetry) { Text(stringResource(R.string.feed_retry)) }
         },

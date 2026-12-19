@@ -7,8 +7,9 @@ import me.meeshy.sdk.model.call.group.GroupCallRoster
 
 /**
  * #16665 — a capture of the call in progress, as the live journal and the captions band show it
- * (`docs/product/appels-vue-finale.md` loi 13): a peer's screenshot or screen recording, or a
- * bound of the consented call recording. [elapsedLabel] is the call clock when it arrived;
+ * (`docs/product/appels-vue-finale.md` loi 13): a peer's screenshot or screen recording (or mine,
+ * [isLocal]), a bound of the consented call recording, or (#24130) a gesture of the call — a recording or a share
+ * that stops, a share that starts, a mic or a camera cut or back. [elapsedLabel] is the call clock when it arrived;
  * [atMs] its arrival, never before what the band already shows.
  */
 data class CallLiveCapture(
@@ -20,6 +21,8 @@ data class CallLiveCapture(
     val elapsedLabel: String,
     /** Who captured, as the call names them ([CallCapturerName]) — blank until the screen resolves it. */
     val name: String = "",
+    /** R1.8 — my own capture (iOS `CallCaptureSignal.isLocal`): it enters my journal, named « You », never my chip. */
+    val isLocal: Boolean = false,
 )
 
 /** In a group, a capture is named by its author in the roster; the call's name only stands in (duo, unknown member). */
@@ -28,7 +31,10 @@ object CallCapturerName {
         roster.member(userId)?.displayName?.takeIf { it.isNotBlank() } ?: peerName
 }
 
-/** The live journal's law: one line per person, per kind and per 5 s window, bounded. */
+/**
+ * The live journal's law: one screen capture line per person, per kind and per 5 s window, bounded. A gesture of the
+ * call is already filtered to its real transitions ([me.meeshy.sdk.model.call.CallMediaJournalLedger]).
+ */
 object CallLiveCaptureJournal {
     const val DEDUPE_MS = 5_000L
     private const val MAX = 200
@@ -36,7 +42,7 @@ object CallLiveCaptureJournal {
     fun adding(journal: List<CallLiveCapture>, capture: CallLiveCapture): List<CallLiveCapture> {
         val repeats = journal.any {
             it.id == capture.id ||
-                (capture.kind.namesCapturer && it.kind == capture.kind && it.userId == capture.userId && kotlin.math.abs(capture.atMs - it.atMs) < DEDUPE_MS)
+                (capture.kind.raisesCaptureAlert && it.kind == capture.kind && it.userId == capture.userId && kotlin.math.abs(capture.atMs - it.atMs) < DEDUPE_MS)
         }
         return if (repeats) journal else (journal + capture).takeLast(MAX)
     }

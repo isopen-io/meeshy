@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 
 import { ChromeActionDisc, CHROME_ACTION_HIT_CLASS } from './chrome-action';
+import { HeaderNoticeGlass } from './thread-header-notice';
+import { success } from '@/lib/view/haptics';
 import { GlyphSvg } from './glyph';
 import { THREAD_IDENTITY_GLYPHS } from './glyphs-thread-identity';
 import { publicWebOrigin } from '@/lib/links/public-origin';
@@ -49,7 +51,10 @@ export function ThreadShareControl({
 
   const share = () => {
     void partagerLien({ title, text: title, url }, portail).then((issue) => {
-      if (issue === 'copie') setNotice(translate(language, 'conversation.details.share.copied'));
+      if (issue === 'copie') {
+        success();
+        setNotice(translate(language, 'conversation.details.share.copied'));
+      }
       if (issue === 'indisponible') setNotice(translate(language, 'conversation.details.share.unavailable', { url }));
     });
   };
@@ -72,10 +77,9 @@ export function ThreadShareControl({
         role="status"
         aria-live="polite"
         data-thread-share-notice
-        className={notice === null ? 'sr-only' : 'absolute end-0 top-full z-10 mt-1 w-max max-w-64 rounded-chip px-3 py-1.5 text-mini font-semibold'}
-        style={notice === null ? undefined : { color: 'var(--color-ios-card)', backgroundColor: 'var(--color-ios-ink)' }}
+        className={notice === null ? 'sr-only' : 'pointer-events-none absolute end-0 top-full z-10 mt-1 w-max max-w-64'}
       >
-        {notice ?? ''}
+        {notice === null ? '' : <HeaderNoticeGlass text={notice} />}
       </p>
     </div>
   );

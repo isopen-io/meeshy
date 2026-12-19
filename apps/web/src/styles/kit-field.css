@@ -1,0 +1,257 @@
+@layer components {
+  .kit-field[data-kit-ink='onMedia'],
+  .kit-field-counter[data-kit-ink='onMedia'] {
+    --kit-field-ink: var(--ios-on-media);
+    --kit-field-alert: var(--ios-error);
+  }
+
+  .kit-field[data-kit-ink='onLight'],
+  .kit-field-counter[data-kit-ink='onLight'] {
+    --kit-field-ink: var(--ios-indigo-950);
+    --kit-field-alert: var(--ios-error-strong);
+  }
+
+  .kit-field[data-kit-ink='themeInk'],
+  .kit-field-counter[data-kit-ink='themeInk'] {
+    --kit-field-ink: var(--ios-ink);
+    --kit-field-alert: var(--ios-error);
+  }
+
+  :root.light .kit-field[data-kit-ink='themeInk'],
+  :root.light .kit-field-counter[data-kit-ink='themeInk'] {
+    --kit-field-alert: var(--ios-error-strong);
+  }
+
+  .kit-field {
+    --kit-field-hairline-opacity: 0;
+    --kit-field-muted: color-mix(in srgb, var(--kit-field-ink) calc(var(--kit-field-muted-opacity) * 100%), transparent);
+    position: relative;
+    display: grid;
+    box-sizing: border-box;
+    inline-size: 100%;
+    container-type: inline-size;
+    font-size: var(--text-body);
+    line-height: 1.4;
+    color: var(--kit-field-ink);
+    opacity: var(--kit-field-content-opacity);
+  }
+
+  @media (prefers-contrast: more) {
+    .kit-field {
+      --kit-field-hairline-opacity: var(--kit-field-hairline-emphasis);
+    }
+  }
+
+  .kit-field-box {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: var(--kit-field-gap);
+    box-sizing: border-box;
+    min-block-size: var(--kit-field-min-block);
+    padding: var(--kit-field-padding-block) var(--kit-field-padding-inline);
+    border-radius: var(--kit-field-radius);
+    background-color: color-mix(in srgb, var(--kit-field-ink) calc(var(--kit-field-fill-opacity) * 100%), transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--kit-field-ink) calc(var(--kit-field-hairline-opacity) * 100%), transparent);
+  }
+
+  .kit-field[data-kit-input='paragraph'] .kit-field-box {
+    align-items: flex-start;
+  }
+
+  .kit-field-box:has(.kit-field-control:focus-visible) {
+    outline: 2px solid var(--glass-focus-ring, var(--kit-field-ink));
+    outline-offset: 2px;
+  }
+
+  .kit-field-body {
+    display: grid;
+    flex: 1 1 0;
+    min-inline-size: 0;
+    gap: var(--kit-field-caption-gap);
+  }
+
+  .kit-field-lead {
+    display: inline-flex;
+    flex: none;
+    color: var(--kit-field-muted);
+  }
+
+  .kit-field-icon {
+    inline-size: 1.125em;
+    block-size: 1.125em;
+  }
+
+  .kit-field-caption {
+    font-size: var(--text-caption);
+    font-weight: 500;
+    color: var(--kit-field-muted);
+  }
+
+  .kit-field-control {
+    inline-size: 100%;
+    min-inline-size: 0;
+    border: 0;
+    outline: none;
+    background: transparent;
+    color: inherit;
+    caret-color: var(--ios-indigo-400);
+    font: inherit;
+    font-weight: var(--kit-field-value-weight);
+    line-height: inherit;
+    padding: 0;
+  }
+
+  .kit-field[data-kit-input='paragraph'] .kit-field-control {
+    min-block-size: calc(var(--kit-field-min-lines) * 1lh);
+    max-block-size: calc(var(--kit-field-max-lines) * 1lh);
+    resize: none;
+    overflow-y: auto;
+    field-sizing: content;
+  }
+
+  .kit-field[data-kit-value-role='numeric'] .kit-field-control {
+    font-size: var(--ios-font-title3);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .kit-field-control::placeholder {
+    color: var(--kit-field-muted);
+    opacity: 1;
+  }
+
+  .kit-field-counter {
+    flex: none;
+    margin-inline-start: auto;
+    font-size: var(--text-caption);
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    color: color-mix(in srgb, var(--kit-field-ink) calc(var(--kit-field-muted-opacity) * 100%), transparent);
+    transition: opacity var(--kit-field-fade) ease;
+  }
+
+  @container (max-width: 14em) {
+    .kit-field-box {
+      flex-wrap: wrap;
+    }
+
+    .kit-field-box > .kit-field-counter {
+      order: 1;
+      flex-basis: 100%;
+      text-align: end;
+    }
+  }
+
+  .kit-field-counter[data-shown='false'] {
+    opacity: 0;
+  }
+
+  .kit-field-counter[data-near='true'] {
+    color: var(--kit-field-alert);
+    font-weight: 700;
+  }
+
+  .kit-field-cell {
+    display: inline-grid;
+    flex: none;
+    place-items: center;
+    min-inline-size: var(--target-min);
+    min-block-size: var(--target-min);
+    margin-block: calc(-1 * var(--kit-field-padding-block));
+    margin-inline-end: calc(-1 * var(--kit-field-padding-inline) / 2);
+  }
+
+  .kit-field-cell > * {
+    grid-area: 1 / 1;
+  }
+
+  .kit-field-clear,
+  .kit-field-busy {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-inline-size: var(--target-min);
+    min-block-size: var(--target-min);
+    border: 0;
+    border-radius: var(--radius-pill);
+    padding: 0;
+    background: transparent;
+    color: var(--kit-field-muted);
+    transition: opacity var(--kit-field-fade) ease;
+  }
+
+  .kit-field-clear {
+    cursor: pointer;
+  }
+
+  .kit-field-clear[data-shown='false'] {
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .kit-field-clear[data-shown='true']:active {
+    opacity: 0.6;
+  }
+
+  .kit-field-clear:focus-visible {
+    outline: 2px solid var(--glass-focus-ring, var(--kit-field-ink));
+    outline-offset: -2px;
+  }
+
+  .kit-field-busy {
+    animation: kit-field-fade-in var(--kit-field-fade) ease both;
+  }
+
+  .kit-field-spinner {
+    inline-size: 1em;
+    block-size: 1em;
+    border-radius: var(--radius-pill);
+    border: 2px solid color-mix(in srgb, var(--kit-field-ink) 30%, transparent);
+    border-block-start-color: var(--kit-field-ink);
+    animation: kit-field-spin 900ms linear infinite;
+  }
+
+  .kit-field-trailing {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    min-inline-size: var(--target-min);
+    min-block-size: var(--target-min);
+    margin-block: calc(-1 * var(--kit-field-padding-block));
+  }
+
+  .kit-field-sr {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .kit-field[data-disabled='true'] .kit-field-control {
+    cursor: default;
+  }
+
+  @keyframes kit-field-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  @keyframes kit-field-fade-in {
+    from {
+      opacity: 0;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .kit-field-counter,
+    .kit-field-clear,
+    .kit-field-busy {
+      transition: none;
+      animation: none;
+    }
+  }
+}

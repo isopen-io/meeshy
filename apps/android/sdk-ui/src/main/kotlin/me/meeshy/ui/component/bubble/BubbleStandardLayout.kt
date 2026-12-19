@@ -140,7 +140,7 @@ internal fun BubbleStandardLayout(
                         BubbleStickerBody(content = content, sticker = sticker, onLongPress = callbacks.onLongPress)
                     }
                 } else if (isVisualMediaOnly(content)) {
-                    VisualMediaBody(content = content, callbacks = callbacks)
+                    VisualMediaBody(content = content, callbacks = callbacks, accent = options.accentColor)
                 } else if (isFreeEmoji && content.blurReveal == null) {
                     // La story citée reste au-dessus de l'emoji, hors de tout fond (iOS
                     // `detachedStoryCitation`) ; l'emoji flotte dessous.
@@ -233,7 +233,14 @@ private fun BubbleBody(
                 Column(
                     modifier = Modifier.padding(horizontal = MeeshySpacing.mdPlus, vertical = MeeshySpacing.smPlus),
                 ) {
-                    BubbleReplySection(content, onColor, callbacks.onReplyPreviewClick, callbacks.onQuotedAudioClick)
+                    BubbleReplySection(
+                        content = content,
+                        onColor = onColor,
+                        onReplyPreviewClick = callbacks.onReplyPreviewClick,
+                        onQuotedAudioClick = callbacks.onQuotedAudioClick,
+                        quotedPlayback = audioPlayback,
+                        onQuotedAudioFullscreen = callbacks.onQuotedMediaTap,
+                    )
                     if (content.storyReply?.isMood == true) {
                         StoryReplyPreview(
                             story = content.storyReply,
@@ -242,7 +249,7 @@ private fun BubbleBody(
                         )
                     }
                     BubbleAttachmentSections(content, onColor, callbacks, audioPlayback, accent = options.accentColor)
-                    BubbleTextBody(content, onColor, options.decor)
+                    BubbleTextBody(content, onColor, options.decor, hasBodyAccessory = options.bodyAccessory != null)
                     if (!content.isDeleted) {
                         BubbleSecondaryContent(
                             panel = remember(content.openSecondaryCode, content.secondaryTexts, content.languageStrip) {
@@ -361,7 +368,9 @@ private fun BubbleReactionsAnchor(
                 .align(if (content.isOutgoing) Alignment.BottomStart else Alignment.BottomEnd)
                 .offset(
                     x = if (content.isOutgoing) (-4).dp else 4.dp,
-                    y = if (showsAdd) ReactionsRestingOffset - AddHitOverflow else ReactionsRestingOffset,
+                    // La cible de 40 dp du smiley grandit la bande d'autant au-dessus ET au-dessous : la descendre de
+                    // ce surplus garde son centre là où iOS le pose (7 dp sous le bord), sous l'heure (#21927).
+                    y = if (showsAdd) ReactionsRestingOffset + AddHitOverflow else ReactionsRestingOffset,
                 ),
         )
     }
@@ -380,7 +389,7 @@ private fun isVisualMediaOnly(content: BubbleContent): Boolean =
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun VisualMediaBody(content: BubbleContent, callbacks: BubbleCallbacks) {
+private fun VisualMediaBody(content: BubbleContent, callbacks: BubbleCallbacks, accent: Color) {
     val onLongPress = callbacks.onLongPress
     Box(
         modifier = Modifier
@@ -389,7 +398,7 @@ private fun VisualMediaBody(content: BubbleContent, callbacks: BubbleCallbacks) 
                 if (onLongPress == null) base else base.combinedClickable(onClick = {}, onLongClick = onLongPress)
             },
     ) {
-        BubbleImageGrid(images = content.images, onImageClick = callbacks.onImageClick)
+        BubbleImageGrid(images = content.images, onImageClick = callbacks.onImageClick, accent = accent)
         BubbleMetaTrailing(
             content = content,
             metaColor = MeeshyMediaChromeColors.OnMedia,

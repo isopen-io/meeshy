@@ -56,10 +56,13 @@ nonisolated struct CreateCommentBody: Encodable {
     /// porte aucun : la clé ne part pas, comme avant le champ.
     var attachmentIds: [String]? = nil
     var mobileTranscription: MobileTranscriptionPayload? = nil
+    /// Le sticker du commentaire (#23513) — sa référence seule, ou son
+    /// descripteur hérité à côté de son image (`attachmentIds`).
+    var sticker: MessageSticker? = nil
 
     enum CodingKeys: String, CodingKey {
         case content, parentId, location, effectFlags, originalLanguage, quotedPostMedia
-        case attachmentIds, mobileTranscription
+        case attachmentIds, mobileTranscription, sticker
     }
 
     func encode(to encoder: Encoder) throws {
@@ -77,6 +80,7 @@ nonisolated struct CreateCommentBody: Encodable {
         )
         try container.encodeIfPresent(attachmentIds, forKey: .attachmentIds)
         try container.encodeIfPresent(mobileTranscription, forKey: .mobileTranscription)
+        try container.encodeIfPresent(sticker, forKey: .sticker)
     }
 
     /// SEUL site qui traduit un `CreateCommentPayload` persisté en octets HTTP.
@@ -89,7 +93,8 @@ nonisolated struct CreateCommentBody: Encodable {
             originalLanguage: payload.originalLanguage,
             quotedPostMediaId: payload.quotedPostMediaId,
             attachmentIds: attachmentIds.isEmpty ? nil : attachmentIds,
-            mobileTranscription: attachmentIds.isEmpty ? nil : payload.mobileTranscription
+            mobileTranscription: attachmentIds.isEmpty ? nil : payload.mobileTranscription,
+            sticker: payload.sticker
         ))
     }
 }
@@ -249,6 +254,17 @@ nonisolated struct CreatePostBody: Encodable {
     /// composer, relu sur la ligne (`CreatePostPayload`). `nil` omet la clé.
     let commentsDisabled: Bool?
 
+    /// **La communauté où la publication est posée** (#21455) — même clé
+    /// top-level `communityId` que le chemin direct (`CreatePostRequest`).
+    /// Relue sur la ligne (`CreatePostPayload`) ; `nil` omet la clé.
+    let communityId: String?
+
+    /// **La VILLE d'origine** (spec « ville des publications » § 1) — même clé top-level que le chemin direct
+    /// (`CreatePostRequest.originPosition`), déjà ramenée à la grille CITY. Seul champ À DÉFAUT de ce corps : il
+    /// vient en dernier, et un site qui ne la connaît pas (rejeu d'une ligne d'avant) publie sans ville, le sens
+    /// protecteur. `OutboxDispatcher.dispatchCreatePost` le pose toujours explicitement.
+    var originPosition: PostOriginPosition? = nil
+
     func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         if let content, !content.isEmpty { try container.encode(content, forKey: .content) }
@@ -299,6 +315,12 @@ nonisolated struct CreatePostBody: Encodable {
         if let commentsDisabled {
             try container.encode(commentsDisabled, forKey: .commentsDisabled)
         }
+        if let communityId, !communityId.isEmpty {
+            try container.encode(communityId, forKey: .communityId)
+        }
+        if let originPosition {
+            try container.encode(originPosition, forKey: .originPosition)
+        }
     }
 
     enum CodingKeys: String, CodingKey {
@@ -309,5 +331,7 @@ nonisolated struct CreatePostBody: Encodable {
         case mediaAlt
         case allowSoundExtraction
         case commentsDisabled
+        case communityId
+        case originPosition
     }
 }

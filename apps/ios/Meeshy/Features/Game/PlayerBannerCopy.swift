@@ -14,7 +14,8 @@ import MeeshyUI
 enum PlayerBannerCopy {
 
     /// Les phrases courtes que la brique pose : les points, ce qu'il manque, les Meeshes, la place, les jours de Flamme.
-    static func texts(for banner: GamePlayerBanner) -> PlayerBannerView.Texts {
+    /// `offeringReward` : le gain d'une Offrande que l'hôte vient d'ouvrir sur place (#18199), dit quelques secondes.
+    static func texts(for banner: GamePlayerBanner, offeringReward: Int? = nil) -> PlayerBannerView.Texts {
         PlayerBannerView.Texts(
             points: GameText.bannerPoints(points: GameCopy.formatCount(banner.score)),
             missing: banner.pointsToNext.map {
@@ -28,8 +29,20 @@ enum PlayerBannerCopy {
             season: banner.season.map { seasonShort($0.number) },
             rank: banner.rank.map { GameCopy.rankLabel($0.rank, division5: $0.division, mythic: $0.mythic) },
             gloryMissing: banner.rank.map(gloryMissing),
-            pieceLabels: Dictionary(uniqueKeysWithValues: banner.pieces.map { ($0, pieceLabel($0, banner)) })
+            pieceLabels: Dictionary(uniqueKeysWithValues: banner.pieces.map { ($0, pieceLabel($0, banner)) }),
+            offeringReward: offeringReward.map { "+\(GameCopy.formatCount($0))" },
+            offeringRewardLabel: offeringReward.map(offeringOpenedLabel)
         )
+    }
+
+    /// « Offrande ouverte : +40 étincelles » — ce que VoiceOver lit du gain posé à la place de la pièce (#18199).
+    static func offeringOpenedLabel(_ points: Int) -> String {
+        String(localized: "game2.banner.offering.opened.a11y", defaultValue: "Offrande ouverte : +\(GameCopy.points(points))", bundle: .main)
+    }
+
+    /// « Offrande prête », dans la phrase entière du bandeau.
+    static var offeringReady: String {
+        String(localized: "game2.banner.offering.ready", defaultValue: "Offrande prête", bundle: .main)
     }
 
     /// « 5 543 vers Passeur II », ou « Gloire 990 k » quand il n'y a plus de marche.
@@ -53,7 +66,7 @@ enum PlayerBannerCopy {
             let toNext = banner.nextLevel.map {
                 GameText.bannerToNext(percent: GameCopy.formatCount(banner.percent), level: GameCopy.formatCount($0))
             } ?? GameCopy.levelTopShort(cap: banner.levelCap)
-            return [GameText.bannerLevel(level: GameCopy.formatCount(banner.level)), GameCopy.tierName(banner.tier), toNext]
+            return [GameText.bannerLight(level: GameCopy.formatCount(banner.level)), GameCopy.tierName(banner.tier), toNext]
                 .joined(separator: GameText.bannerSeparator)
         case .sparks:
             return GameSparksCopy.sparks(banner.score)
@@ -77,29 +90,35 @@ enum PlayerBannerCopy {
             return String(localized: "game2.banner.mission.a11y",
                           defaultValue: "Rêve : \(GameCopy.formatCount(mission.done)) sur \(GameCopy.formatCount(mission.total))",
                           bundle: .main)
+        case .offering:
+            return String(localized: "game2.banner.offering.open", defaultValue: "Offrande prête : l’ouvrir", bundle: .main)
+        case .treasury:
+            return banner.treasury.map { GameText.visitorTreasury(tier: GameCopy.treasuryName($0)) } ?? ""
         case .season:
             return String(localized: "game2.banner.season.a11y",
                           defaultValue: "Voyage \(GameCopy.formatCount(banner.season?.number ?? 0))", bundle: .main)
         }
     }
 
-    /// Ce que lit VoiceOver, en UNE phrase et dans l'ordre de la bannière : « Niveau 34, Éclat, 78 % vers le 35,
-    /// 12 Meeshes, Conteur III, ligue Jade 4e, Flamme 23 jours ». Ce qui n'existe pas ne se dit pas.
+    /// Ce que lit VoiceOver, en UNE phrase et dans l'ordre de la bannière — le rang en tête (#19705) : « Conteur III,
+    /// Niveau 34, Éclat, 78 % vers le 35, 12 Meeshes, ligue Jade 4e, Flamme 23 jours ». Ce qui n'existe pas ne se dit pas.
     static func accessibilityLabel(for banner: GamePlayerBanner) -> String {
         let toNext = banner.nextLevel.map {
             GameText.bannerToNext(percent: GameCopy.formatCount(banner.percent), level: GameCopy.formatCount($0))
         } ?? GameCopy.levelTopShort(cap: banner.levelCap)
         // Le détail du niveau ne se dit qu'au-delà du niveau 1 (#9536) ; au niveau 1, ce sont les points gagnés qui parlent.
         let levelParts: [String?] = banner.showsLevel
-            ? [GameText.bannerLevel(level: GameCopy.formatCount(banner.level)), GameCopy.tierName(banner.tier), toNext]
+            ? [GameText.bannerLight(level: GameCopy.formatCount(banner.level)), GameCopy.tierName(banner.tier), toNext]
             : [banner.showsScore ? GameText.bannerPoints(points: GameCopy.formatCount(banner.score)) : nil]
-        let parts: [String?] = levelParts + [
+        let rankPart: [String?] = [banner.rank.map { GameCopy.rankLabel($0.rank, division5: $0.division, mythic: $0.mythic) }]
+        let parts: [String?] = rankPart + levelParts + [
             banner.meeshes.map { GameCopy.meeshes($0) },
-            banner.rank.map { GameCopy.rankLabel($0.rank, division5: $0.division, mythic: $0.mythic) },
             banner.league.map {
                 GameText.bannerLeague(league: GameText.leagueName($0.league), place: GameText.bannerPlace(count: $0.place))
             },
             banner.flame.map { GameText.bannerFlame(days: GameCopy.days($0.days)) },
+            banner.attention.chestReady ? offeringReady : nil,
+            banner.treasury.map { GameText.visitorTreasury(tier: GameCopy.treasuryName($0)) },
         ]
         return parts.compactMap { $0 }.joined(separator: GameText.bannerSeparator)
     }
@@ -112,9 +131,10 @@ enum PlayerBannerCopy {
 nonisolated enum PlayerBannerPlacement {
 
     /// L'écran courant porte la bannière : ni un écran profond (un fil, un détail, Progression elle-même — son
-    /// héros dit déjà tout), ni le lecteur de réels immersif.
-    static func hosts(routeIsDeep: Bool, reelsAreOpen: Bool) -> Bool {
-        !routeIsDeep && !reelsAreOpen
+    /// héros dit déjà tout), ni le lecteur de réels immersif, ni pendant l'aperçu d'appui long d'une conversation,
+    /// au-dessus duquel rien ne passe (#17260) — elle lui cède la place comme à un appel, et revient après.
+    static func hosts(routeIsDeep: Bool, reelsAreOpen: Bool, peekIsOpen: Bool = false) -> Bool {
+        !routeIsDeep && !reelsAreOpen && !peekIsOpen
     }
 
     /// iPad : la colonne des conversations reste là, le fil ouvert dans l'autre prend toute sa hauteur. Les routes

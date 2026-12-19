@@ -22,6 +22,7 @@ class NotificationService: UNNotificationServiceExtension {
     private var delivery: NSEDelivery<UNNotificationContent>?
     private var bestAttemptContent: UNMutableNotificationContent?
     private var enrichment: Task<Void, Never>?
+    private var bringAlarm: Task<Bool, Never>?
 
     override func didReceive(
         _ request: UNNotificationRequest,
@@ -30,6 +31,12 @@ class NotificationService: UNNotificationServiceExtension {
         let budget = NSEBudget(start: Date())
         let delivery = NSEDelivery(handler: contentHandler)
         self.delivery = delivery
+        // #18942 — sans compte actif (déconnexion dont la fermeture serveur n'est pas encore
+        // partie), rien du compte quitté ne se montre ni ne se dépose : libellé neutre, aussitôt.
+        guard NSEAttachmentPolicy.hasActiveAccount(Self.activeAccountId()) else {
+            delivery.deliver(Self.signedOutContent(from: request.content))
+            return
+        }
         // #10507 — « reçue » : déposée dans la boîte du groupe d'app, sans réseau.
         if let received = SocialNotificationEvents.event(.received, userInfo: request.content.userInfo) {
             SocialNotificationInbox.shared.append(received)
@@ -39,6 +46,7 @@ class NotificationService: UNNotificationServiceExtension {
             return
         }
         bestAttemptContent = content
+        ringBringAlarm(request.content.userInfo)
         prepareBestAttempt(content)
         startEnrichment(
             request: request,
@@ -48,10 +56,36 @@ class NotificationService: UNNotificationServiceExtension {
         )
     }
 
+    /// #17442 (essai AlarmKit) — un push `bring` programme l'alarme système avant même que la bannière soit livrée ;
+    /// un push `bring_stopped` la retire. Derrière le drapeau et iOS 26 : ailleurs, la ligne est sans effet. L'extension
+    /// ne montre jamais la demande d'autorisation — l'app la fait au premier Bring reçu ouverte.
+    private func ringBringAlarm(_ userInfo: [AnyHashable: Any]) {
+        let now = Date()
+        let action = BringAlarmPlan.action(push: userInfo, now: now)
+        guard action != .none else { return }
+        let store = BringAlarmTombstoneStore.appGroup
+        let tombstones = store.load()
+        let decision = BringAlarmPlan.settle(action, tombstones: tombstones, now: now)
+        if decision.tombstones != tombstones { store.save(decision.tombstones) }
+        BringAlarmLog.note("NSE : push du Bring reçu — \(Self.bringTrace(action)) → \(Self.bringTrace(decision.action))")
+        bringAlarm = Task { await BringAlarmCoordinator.system.apply(decision.action, mayAsk: false) }
+    }
+
+    /// Ce que le journal dit d'une action : son genre et l'identifiant du Bring, jamais le titre (le nom de l'expéditeur).
+    private static func bringTrace(_ action: BringAlarmPlan.Action) -> String {
+        switch action {
+        case .ring(let request): "sonner \(request.bringId)"
+        case .silence(let bringId): "taire \(bringId)"
+        case .none: "rien"
+        }
+    }
+
     override func serviceExtensionTimeWillExpire() {
         enrichment?.cancel()
         guard let bestAttemptContent else { return }
-        delivery?.deliver(bestAttemptContent)
+        delivery?.deliver(Self.isRevokedWhilePreparing(bestAttemptContent.userInfo)
+            ? Self.withdrawnContent(from: bestAttemptContent)
+            : bestAttemptContent)
     }
 
     // MARK: - Pipeline
@@ -72,7 +106,13 @@ class NotificationService: UNNotificationServiceExtension {
         case .sealLockedConversation:
             content.userInfo = NSEAttachmentPolicy.sealingLockedConversation(content.userInfo, isLocked: true)
         case .applyCategory:
-            applyCategory(to: content)
+            // #17143 — le réveil d'un talkie : sa catégorie dédiée, la seule dont la voix se joue sur place.
+            if let talkie = NotificationDetailPolicy.talkieCategory(forType: content.userInfo["type"] as? String ?? "") {
+                content.userInfo = NotificationDetailPolicy.sealingUntrustedTalkieVoice(content.userInfo, apiBaseURL: NSEDataSync.trustedApiBaseURL)
+                content.categoryIdentifier = talkie
+            } else {
+                applyCategory(to: content)
+            }
             // #12655 — verrouillée, scellée ou inconnue : aucune action rapide.
             content.categoryIdentifier = NSEAttachmentPolicy.category(
                 content.categoryIdentifier, under: lock, userInfo: content.userInfo
@@ -192,7 +232,9 @@ class NotificationService: UNNotificationServiceExtension {
         let isCommunicationType = Self.communicationTypes.contains(userInfo["type"] as? String ?? "")
         let identifier = request.identifier
         let owned = NSEOwnedContent(content: working)
+        let alarm = bringAlarm
         enrichment = Task {
+            _ = await alarm?.value
             await NotificationService.deliverEnriched(
                 owned.content,
                 plan: plan,
@@ -217,7 +259,43 @@ class NotificationService: UNNotificationServiceExtension {
             discard(result)
             return
         }
+        guard !isRevokedWhilePreparing(working.userInfo) else {
+            discard(result)
+            delivery.deliver(withdrawnContent(from: working))
+            return
+        }
         delivery.deliver(finalContent(from: working, result: result, isCommunicationType: isCommunicationType))
+    }
+
+    /// ios-systeme-7 (#19104) — le push silencieux `notification_revoked` peut arriver dans l'app
+    /// PENDANT que cette extension télécharge la pièce jointe : il n'y avait alors aucune bannière
+    /// à retirer. L'app inscrit la révocation dans le groupe d'apps ; on la relit au dernier
+    /// instant, juste avant de livrer.
+    private static func isRevokedWhilePreparing(_ userInfo: [AnyHashable: Any]) -> Bool {
+        PendingBannerRevocations.inAppGroup().isRevoked(userInfo, now: Date())
+    }
+
+    private static func withdrawnContent(from content: UNMutableNotificationContent) -> UNNotificationContent {
+        let neutralBody = NSLocalizedString(
+            NSEAttachmentPolicy.withdrawnBannerLocKey,
+            bundle: InterfaceLanguageResolver.bundle(),
+            comment: ""
+        )
+        return NSEAttachmentPolicy.withdrawing(content, neutralBody: neutralBody)
+    }
+
+    private static func activeAccountId() -> String? {
+        UserDefaults(suiteName: "group.me.meeshy.apps")?.string(forKey: "meeshy_active_user_id")
+    }
+
+    private static func signedOutContent(from original: UNNotificationContent) -> UNNotificationContent {
+        let neutralBody = NSLocalizedString(
+            NSEAttachmentPolicy.signedOutBannerLocKey,
+            bundle: InterfaceLanguageResolver.bundle(),
+            comment: ""
+        )
+        let content = (original.mutableCopy() as? UNMutableNotificationContent) ?? UNMutableNotificationContent()
+        return NSEAttachmentPolicy.signedOut(content, neutralBody: neutralBody)
     }
 
     private static func finalContent(
@@ -249,15 +327,13 @@ class NotificationService: UNNotificationServiceExtension {
         switch rawType {
         // Messaging — quick reply + mark as read
         case "new_message",
+             "voicemail",
              "message_reply",
              "reply",
              "message_forwarded",
              "message_reaction",
-             // First-message notification for a freshly created conversation
-             // (direct or group) — same actions as a new message: tap opens
-             // the conversation, quick reply + mark-as-read are useful from
-             // the lock screen. The gateway emits these from
-             // `NotificationService.createConversationInviteNotification`.
+             // First message of a fresh conversation (direct or group, `createConversationInviteNotification`):
+             // same actions as a new message — tap opens it, reply + mark-as-read from the lock screen.
              "new_conversation",
              "new_conversation_direct",
              "new_conversation_group",
@@ -271,6 +347,9 @@ class NotificationService: UNNotificationServiceExtension {
         // Social graph — accept / decline
         case "friend_request", "contact_request":
             category = "MEESHY_FRIEND_REQUEST"
+        case "wellness_check": category = "MEESHY_WELLNESS_CHECK" // « Tout va bien ? » (#18738) : « Je vais bien » sans ouvrir l'app
+        case "device_battery_ask": category = "MEESHY_BATTERY_ASK" // « Tu as la charge ? » : Oui / Non sans ouvrir l'app
+        case "location_ask": category = "MEESHY_LOCATION_ASK" // « Tu es où ? » : Non sans ouvrir l'app, Oui l'ouvre
 
         // Social feed — view + mark as read ; commentable types WITH a postId
         // additionally expose the inline « Commenter » text action (R3).
@@ -286,10 +365,9 @@ class NotificationService: UNNotificationServiceExtension {
              "story_new_comment",
              "story_thread_reply",
              "friend_story_comment",
-             // Friend content fan-out (Phase 4F)
-             "friend_new_story",
-             "friend_new_post",
-             "friend_new_mood":
+             // Friend content fan-out (Phase 4F), and a friend's relayed activity (#14068-#14072)
+             "friend_new_story", "friend_new_post", "friend_new_mood",
+             "friend_content_reaction", "friend_content_share", "friend_content_repost", "friend_content_quote":
             category = NotificationPayloadHelpers.socialCategoryIdentifier(
                 type: rawType,
                 postId: content.userInfo["postId"] as? String
@@ -385,6 +463,7 @@ class NotificationService: UNNotificationServiceExtension {
         "comment_like", "comment_reply", "comment_reaction",
         "story_new_comment", "story_thread_reply", "friend_story_comment",
         "friend_new_story", "friend_new_post", "friend_new_mood",
+        "friend_content_reaction", "friend_content_share", "friend_content_repost", "friend_content_quote",
     ]
 
     /// Fire-and-forget prefetch of the post referenced by a SOCIAL notification.
@@ -444,9 +523,12 @@ class NotificationService: UNNotificationServiceExtension {
             let entries = delivered.map {
                 (id: $0.request.identifier, userInfo: $0.request.content.userInfo)
             }
+            // ios-systeme-7 — aussi les bannières livrées APRÈS une révocation que l'app avait déjà
+            // traitée : l'inscription du groupe d'apps est ce qui les désigne.
             let expired = EphemeralBannerDeadline.expiredIdentifiers(from: entries, now: now)
+                + PendingBannerRevocations.inAppGroup().revokedIdentifiers(from: entries, now: now)
             guard !expired.isEmpty else { return }
-            UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: expired)
+            UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: Array(Set(expired)))
         }
     }
 
@@ -470,10 +552,13 @@ class NotificationService: UNNotificationServiceExtension {
 
         let type = userInfo["type"] as? String ?? ""
         guard NotificationPayloadHelpers.isDeliveryReceiptType(type) else { return }
+        // #21308 — l'accusé part au nom du compte que le push vise, ou ne part pas.
+        guard let owner = NSEDataSync.pushOwner(for: userInfo) else { return }
 
         NSEDataSync.postDeliveryReceipt(
             conversationId: conversationId,
-            messageId: messageId
+            messageId: messageId,
+            as: owner
         )
     }
 
@@ -489,7 +574,7 @@ class NotificationService: UNNotificationServiceExtension {
     /// and friend requests all carry the actor's avatar in `imageURL`, so the
     /// Communication path renders them with the same WhatsApp/Telegram style.
     private static let communicationTypes: Set<String> = [
-        "new_message", "message_reply", "reply", "message_forwarded",
+        "new_message", "voicemail", "message_reply", "reply", "message_forwarded",
         "new_conversation", "new_conversation_direct", "new_conversation_group", "added_to_conversation",
         "message_reaction", "mention", "user_mentioned",
         "missed_call", "call_ended", "call_declined", "call_recording_ready",
@@ -497,7 +582,8 @@ class NotificationService: UNNotificationServiceExtension {
         "comment_like", "comment_reply", "comment_reaction",
         "story_new_comment", "story_thread_reply", "friend_story_comment",
         "friend_new_story", "friend_new_post", "friend_new_mood",
-        "friend_request", "contact_request", "contact_joined", "contact_recently_active",
+        "friend_content_reaction", "friend_content_share", "friend_content_repost", "friend_content_quote",
+        "friend_request", "contact_request", "contact_joined", "contact_recently_active", "relation_acquaintance",
         // Le jeu (#9490) : un duo vient d'un ami, dont l'avatar dit QUI. La ligue et la saison n'ont pas d'acteur.
         "game_duo_invited", "game_duo_accepted"
     ]

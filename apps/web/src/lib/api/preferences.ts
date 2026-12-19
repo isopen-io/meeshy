@@ -44,7 +44,7 @@ const NO_FLAGS: ConversationFlags = { isPinned: false, isMuted: false, isArchive
 
 /** L'entrée UNIQUE du tableau `userPreferences`, ou `undefined` si la forme
  * n'y correspond pas — le narrowing s'arrête ici, jamais plus loin. */
-const preferenceEntryOf = (conversation: Conversation): Record<string, unknown> | undefined => {
+export const preferenceEntryOf = (conversation: Conversation): Record<string, unknown> | undefined => {
   const raw = conversation.userPreferences;
   if (!Array.isArray(raw)) return undefined;
   const [entry] = raw;
@@ -84,6 +84,11 @@ export function customNameOf(conversation: Conversation): string | undefined {
 export function reactionOf(conversation: Conversation): string | undefined {
   const value = preferenceEntryOf(conversation)?.['reaction'];
   return typeof value === 'string' && value.length > 0 ? value : undefined;
+}
+
+export function tagsOf(conversation: Conversation): readonly string[] {
+  const value = preferenceEntryOf(conversation)?.['tags'];
+  return Array.isArray(value) ? value.filter((tag): tag is string => typeof tag === 'string' && tag.length > 0) : [];
 }
 
 /**

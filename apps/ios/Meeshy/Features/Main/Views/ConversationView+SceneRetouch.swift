@@ -7,12 +7,9 @@ import MeeshyUI
 // `ConversationView+Composer.swift`, qui montait quatre fermetures jumelles.
 extension ConversationView {
 
-    /// **Toucher une pièce en attente ouvre la retouche de la caméra** (#11133,
-    /// porteur 2026-10-20 : « brancher cette édition sur les images et vidéos
-    /// qu'on veut envoyer ») : mêmes outils, même chrome. Rien n'y oblige —
+    /// **Toucher une pièce en attente ouvre la retouche de la caméra** (#11133): mêmes outils, même chrome. Rien n'y oblige —
     /// une pièce non touchée part telle quelle. La série de scènes du composer
-    /// (#9126) n'est plus une porte de la conversation (décision porteur
-    /// 2026-10-20).
+    /// (#9126) n'est plus une porte de la conversation.
     func openPieceRetouch(_ id: String) {
         scrollState.pieceToRetouch = ComposerRetouchSeries.candidates(attachments: composerState.pendingAttachments,
                                                                       files: composerState.pendingMediaFiles)
@@ -33,7 +30,7 @@ extension ConversationView {
             // **Écriture SÛRE** (#8524) : l'ancien fichier ne part qu'une fois
             // le nouveau écrit et vérifié ; sinon la pièce d'origine reste
             // celle qui partira.
-            guard let ecrit = await ConversationImageRetouche.writeEdited(image) else {
+            guard let ecrit = await ConversationImageRetouche.writeEdited(image, options: composerState.retouchWritingOptions(for: id)) else {
                 FeedbackToastManager.shared.showError(ComposerDocumentCopy.publishError)
                 return
             }
@@ -43,7 +40,7 @@ extension ConversationView {
             }
             let ancien = composerState.pendingMediaFiles[id]
             // Retouchée, une prise reste une prise : personne ne l'a vue (#9775).
-            let captured = composerState.pendingAttachments[idx].capturedInApp
+            let (captured, origin) = (composerState.pendingAttachments[idx].capturedInApp, composerState.pendingAttachments[idx].origin)
             composerState.pendingThumbnails[id] = image
             composerState.pendingMediaFiles[id] = ecrit.url
             composerState.pendingAttachments[idx] = MessageAttachment(
@@ -52,12 +49,13 @@ extension ConversationView {
                 fileUrl: ecrit.url.absoluteString, capturedInApp: captured,
                 width: Int(image.size.width * image.scale),
                 height: Int(image.size.height * image.scale),
-                thumbnailColor: accentColor
+                thumbnailColor: accentColor, origin: origin
             )
             if let ancien, ancien != ecrit.url { try? FileManager.default.removeItem(at: ancien) }
         case .video(let url):
             // La vidéo bakée remplace la pièce (#8443, #9124), par la même
             // règle que l'ancien éditeur vidéo.
+            composerState.protectRetouchedFile(url, of: id)
             let rendu = VideoEditResult(url: url, didEdit: true, duration: 0, transcriptionText: nil,
                                         captions: [], captionLanguageCode: nil)
             if let staleURL = composerState.applyEditedVideo(attachmentId: id, result: rendu) {

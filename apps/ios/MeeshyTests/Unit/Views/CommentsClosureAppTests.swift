@@ -229,7 +229,7 @@ final class CommentsClosureAppTests: XCTestCase {
             location: nil, mentions: nil, discoverabilityPrecision: nil,
             repostOfId: nil, mobileTranscription: nil, storyEffects: nil,
             mediaCaption: nil, mediaAlt: nil, allowSoundExtraction: nil,
-            commentsDisabled: commentsDisabled
+            commentsDisabled: commentsDisabled, communityId: nil
         )
     }
 

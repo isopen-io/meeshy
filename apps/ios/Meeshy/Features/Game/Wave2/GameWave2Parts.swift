@@ -63,23 +63,28 @@ extension EnvironmentValues {
 /// disponible plutôt que de se peindre à moitié.
 struct GameWave2Host<Content: View>: View {
     @StateObject private var model = GameWave2Model()
+    /// La place de la page dans le carnet des règles (#18426) : « Comment ça marche », après le contenu.
+    private let rules: Route?
     private let content: (GameWave2Model, GameBlock) -> Content
 
-    init(@ViewBuilder content: @escaping (GameWave2Model, GameBlock) -> Content) {
+    init(rules: Route? = nil, @ViewBuilder content: @escaping (GameWave2Model, GameBlock) -> Content) {
+        self.rules = rules
         self.content = content
     }
 
     var body: some View {
-        GameWave2Frame(model: model, progression: model.progression, content: content)
+        GameWave2Frame(model: model, progression: model.progression, rules: rules, content: content)
     }
 }
 
 private struct GameWave2Frame<Content: View>: View {
     @ObservedObject var model: GameWave2Model
     @ObservedObject var progression: ProgressionViewModel
+    let rules: Route?
     let content: (GameWave2Model, GameBlock) -> Content
 
     @Environment(\.gameRefreshRelay) private var refresh
+    @Environment(\.routerCommands) private var router
     private var theme: ThemeManager { ThemeManager.shared }
 
     var body: some View {
@@ -101,8 +106,12 @@ private struct GameWave2Frame<Content: View>: View {
                     .padding(MeeshySpacing.lg)
                     .background(RoundedRectangle(cornerRadius: MeeshyRadius.md).fill(theme.backgroundSecondary))
             }
+            // Jamais sous un squelette : la porte suit un contenu, comme sur le web.
+            if let rules, progression.progress != nil {
+                GameRulesDoor(identifier: "game.page.rules", action: { router.push(rules) })
+            }
         }
-        .onAppear { refresh?.action = { [weak model] in await model?.refresh() } }
+        .onAppear { [weak model] in refresh?.action = { await model?.refresh() } }
         .task { await progression.appear() }
         .task { await model.loadSettings() }
         // Le calendrier des saisons servi (#10232) : chargé à l'ouverture du Jeu, sans rien bloquer.
@@ -133,7 +142,7 @@ struct GameVisibilityPickerView: View {
         VStack(alignment: .leading, spacing: MeeshySpacing.xsPlus) {
             Text(legend)
                 .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold))
-                .foregroundColor(theme.textPrimary)
+                .foregroundStyle(theme.textPrimary)
             // Trois pastilles côte à côte ; aux grandes tailles de texte (au-delà de XL), elles passent l'une sous
             // l'autre plutôt que de tronquer leur nom. Le choix se fait sur la TAILLE DU TEXTE, pas par `ViewThatFits` :
             // sous iOS 26 il mesure ses candidats sur le rendu asynchrone, où la fermeture d'un `ForEach` trappe à
@@ -157,12 +166,11 @@ struct GameVisibilityPickerView: View {
         let selected = level == value
         return Button {
             guard !busy, !selected else { return }
-            HapticFeedback.light()
             onChange(level)
         } label: {
             Text(GameText.visibilityLabel(level))
                 .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold))
-                .foregroundColor(selected ? MeeshyColors.brandPrimary : theme.textPrimary)
+                .foregroundStyle(selected ? MeeshyColors.brandPrimary : theme.textPrimary)
                 .padding(.horizontal, MeeshySpacing.md)
                 .frame(minWidth: MeeshyControlSize.tapTarget, minHeight: MeeshyControlSize.tapTarget)
                 .background(
@@ -213,12 +221,11 @@ struct GameQuietButton: View {
 
     var body: some View {
         Button {
-            HapticFeedback.light()
             action()
         } label: {
             Text(title)
                 .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .semibold))
-                .foregroundColor(destructive ? MeeshyColors.error : MeeshyColors.brandPrimary)
+                .foregroundStyle(destructive ? MeeshyColors.error : MeeshyColors.brandPrimary)
                 .frame(maxWidth: .infinity, minHeight: MeeshyControlSize.tapTarget, alignment: .leading)
         }
         .buttonStyle(.plain)
@@ -233,6 +240,8 @@ struct GameSwitchRow: View {
     let label: String
     let isOn: Bool
     var disabled = false
+    /// Ce que lit le lecteur d'écran quand le libellé court ne se comprend pas hors de sa carte (« Me retirer »).
+    var spokenLabel: String?
     let identifier: String
     let onChange: (Bool) -> Void
 
@@ -242,7 +251,8 @@ struct GameSwitchRow: View {
         Toggle(isOn: Binding(get: { isOn }, set: { onChange($0) })) {
             Text(label)
                 .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .semibold))
-                .foregroundColor(theme.textPrimary)
+                .foregroundStyle(theme.textPrimary)
+                .accessibilityLabel(spokenLabel ?? label)
         }
         .tint(MeeshyColors.brandPrimary)
         .frame(minHeight: MeeshyControlSize.tapTarget)

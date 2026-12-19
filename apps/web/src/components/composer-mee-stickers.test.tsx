@@ -58,7 +58,14 @@ describe('MeeStickerPanel', () => {
 
     const hello = mee.querySelector('[data-mee-section="bonjour"]');
     expect(hello?.querySelector('h3')?.textContent).toBe('Bonjour, merci');
-    expect(hello?.querySelector('[data-mee-hint]')?.textContent).toContain('Pour saluer');
+    expect(hello?.querySelector('[data-mee-hint]')).toBe(null);
+    const question = hello?.querySelector('button[aria-label="Que contient cette famille ?"]');
+    expect(question).not.toBe(null);
+    const note = hello?.querySelector(`#${question?.getAttribute('aria-controls')}`);
+    expect(note?.textContent).toContain('Pour saluer');
+    expect(note?.className).toContain('sr-only');
+    await mounter.click((question as HTMLElement | null) ?? null);
+    expect(note?.className).not.toContain('sr-only');
     expect(hello?.querySelector('[data-mee-sticker="mee-coucou"] svg')?.innerHTML).toContain('<style>');
 
     const duo = await mount('mee-et-meo', () => {});
@@ -100,6 +107,25 @@ describe('MeeStickerPanel', () => {
     await mounter.click(host.querySelector('[data-mee-sticker="instant-bonjour"]'));
     await act(settle);
     expect(picked[1]?.sticker.slots).toEqual({ time: '08:05' });
+  });
+
+  test('la section des scènes de Mee s’appelle « Moments » dans les sept langues, sans titre de rubrique qui la répète (#24042)', async () => {
+    const moments = { fr: 'Moments', en: 'Moments', es: 'Momentos', pt: 'Momentos', it: 'Momenti', de: 'Momente', ar: 'لحظات' } as const;
+    const read = async (language: keyof typeof moments) => {
+      await loadInterfaceCatalog(language);
+      const host = await mounter.mount(<MeeStickerPanel mode="mee" language={language} onPick={() => {}} rasterize={fakeRasterize} now={now} />);
+      const scenes = host.querySelector('[data-mee-instants]');
+      return {
+        title: scenes?.querySelector(':scope > header h3')?.textContent ?? '',
+        rubrics: Array.from(scenes?.querySelectorAll('[data-mee-section] h3') ?? []).map((h) => h.textContent ?? ''),
+      };
+    };
+    const seen = await Object.keys(moments).reduce<Promise<Record<string, Awaited<ReturnType<typeof read>>>>>(
+      async (acc, language) => ({ ...(await acc), [language]: await read(language as keyof typeof moments) }),
+      Promise.resolve({}),
+    );
+    expect(Object.fromEntries(Object.entries(seen).map(([language, { title }]) => [language, title]))).toEqual(moments);
+    expect(Object.entries(seen).filter(([, { title, rubrics }]) => rubrics.length === 0 || rubrics.includes(title))).toEqual([]);
   });
 
   test('une image qui ne se rend pas est DITE, et rien ne part', async () => {

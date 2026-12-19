@@ -1,6 +1,7 @@
 package me.meeshy.sdk.friend
 
 import me.meeshy.sdk.model.ApiResponse
+import me.meeshy.sdk.model.ContactNameResult
 import me.meeshy.sdk.model.EmailInvitationRequest
 import me.meeshy.sdk.model.EmailInvitationResponse
 import me.meeshy.sdk.model.FriendRequest
@@ -10,6 +11,8 @@ import me.meeshy.sdk.model.FriendRequestDirection
 import me.meeshy.sdk.model.FriendRequestPage
 import me.meeshy.sdk.model.RespondFriendRequest
 import me.meeshy.sdk.model.SendFriendRequest
+import me.meeshy.sdk.model.friend.ContactName
+import me.meeshy.sdk.model.friend.FriendSuggestionsPayload
 import me.meeshy.sdk.net.MeeshyApi
 import me.meeshy.sdk.net.NetworkResult
 import me.meeshy.sdk.net.api.FriendApi
@@ -48,6 +51,29 @@ class FriendRepository @Inject constructor(
         targetLevel: String? = null,
     ): NetworkResult<FriendRequest> =
         apiCall { friendApi.sendFriendRequest(SendFriendRequest(receiverId, message, targetLevel)) }
+
+    /** Les suggestions d'amis du jour (#21314), dans l'ordre servi. */
+    suspend fun suggestions(): NetworkResult<FriendSuggestionsPayload> = apiCall { friendApi.suggestions() }
+
+    /** Écarte une personne proposée ; seul le succès de l'enveloppe compte, la charge n'est pas lue. */
+    suspend fun dismissSuggestion(userId: String): NetworkResult<Unit> =
+        apiCallUnit {
+            val response = friendApi.dismissSuggestion(userId)
+            ApiResponse<Unit>(
+                success = response.success,
+                data = null,
+                error = response.error,
+                message = response.message,
+                code = response.code,
+            )
+        }
+
+    /**
+     * Le nom personnel que le lecteur donne à [userId] (#21419) : un texte le change, `null` ou
+     * un texte vide le retire (le nom de profil revient). Rend le nom que la passerelle a gardé.
+     */
+    suspend fun setContactName(userId: String, name: String?): NetworkResult<ContactNameResult> =
+        apiCall { friendApi.setContactName(userId, ContactName.body(name)) }
 
     /**
      * Queues a friend-request send durably (ARCHITECTURE.md §5; ADR-006) instead

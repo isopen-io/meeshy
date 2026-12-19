@@ -18,15 +18,19 @@ final class ComposerRetouchTextWiringTests: XCTestCase {
     func test_theLayer_mountsTheComposerCanvasAndToolbar_withTheBakedProfile() throws {
         let code = try source("ComposerEditTextLayer.swift")
         XCTAssertTrue(code.contains("StoryComposerCanvasView("))
-        XCTAssertTrue(code.contains("StoryTextEditToolbar(viewModel:board.scene"))
+        XCTAssertFalse(code.contains("StoryTextEditToolbar("), "plus de barre flottante : celle du composer, collée au clavier (#18640)")
+        XCTAssertTrue(code.contains("ComposerKeyboardDock.live()"))
+        XCTAssertTrue(code.contains("inlineEditInputLink:dock.link"), "la barre monte avec le clavier du canvas")
         XCTAssertTrue(code.contains("profile:.bakedIntoMedia"), "pas de « Langue » sur un texte cuit")
+        XCTAssertTrue(code.contains("Color.black.opacity(ComposerViewfinderScene.typingVeilOpacity).ignoresSafeArea()"),
+                      "le voile couvre la prise entière, jamais le rectangle de la scène")
         XCTAssertTrue(code.contains("paintsSceneBackground:false"), "le canvas est transparent : le média se voit à travers")
         XCTAssertFalse(code.contains(".language"))
     }
 
     func test_noSecondTextEditor_isMountedByTheRetouche() throws {
         let code = try source("ComposerEditTextLayer.swift") + (try source("ComposerRetouchTextBoard.swift"))
-        for interdit in ["TextEditor(", "TextField(", "UITextView", "MeeshyImageEditorView"] {
+        for interdit in ["TextEditor(", "TextField(", "UITextView"] {
             XCTAssertFalse(code.contains(interdit), "\(interdit) : la saisie est celle du canvas du composer")
         }
     }
@@ -41,10 +45,10 @@ final class ComposerRetouchTextWiringTests: XCTestCase {
 
     /// #12602 — l'aperçu de la retouche floute la prise sous les vitres, par le même peintre.
     func test_thePreview_paintsTheGlassPanesOfTheRetouche() throws {
-        let code = try source("ComposerCaptureViews.swift")
+        let code = try source("ComposerCapturePreview.swift")
         XCTAssertTrue(code.contains("overlay:session.retouchTexts.previewGlass(canvas:canvas)"))
         let surface = try source("ComposerLiveLookSurface.swift")
-        XCTAssertTrue(surface.contains("still:sourceisComposerStillSource,overlay:overlay)"), "le peintre de l'aperçu reçoit les vitres")
+        XCTAssertTrue(surface.contains("still:sourceisComposerStillSource,overlay:overlay,"), "le peintre de l'aperçu reçoit les vitres")
     }
 
     func test_bothRenders_bakeTheOverlayAtTheOutputCanvas() throws {

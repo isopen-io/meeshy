@@ -104,17 +104,19 @@ public enum ComposerMode: Equatable {
         }
     }
 
-    public var showPermanentEffects: Bool {
+    /// Le geste de taille du texte sur Envoyer (#23152) : un message, et un
+    /// commentaire, qui le lit à demi-écart (#24745).
+    public var scalesText: Bool {
         switch self {
-        case .comment: return true
+        case .message, .comment: return true
         default: return false
         }
     }
 
-    public var sendIcon: String {
+    public var showPermanentEffects: Bool {
         switch self {
-        case .post: return "arrow.up.circle.fill"
-        default: return "paperplane.fill"
+        case .comment: return true
+        default: return false
         }
     }
 }
@@ -383,43 +385,6 @@ public enum CodeLanguage: String, CaseIterable, Sendable {
         }
     }
 
-    public var highlightJsName: String {
-        switch self {
-        case .python: return "python"
-        case .javascript: return "javascript"
-        case .typescript: return "typescript"
-        case .swift: return "swift"
-        case .c: return "c"
-        case .cpp: return "cpp"
-        case .java: return "java"
-        case .go: return "go"
-        case .rust: return "rust"
-        case .ruby: return "ruby"
-        case .php: return "php"
-        case .shell: return "bash"
-        case .css: return "css"
-        case .html: return "xml"
-        case .json: return "json"
-        case .yaml: return "yaml"
-        case .xml: return "xml"
-        case .sql: return "sql"
-        case .markdown: return "markdown"
-        case .kotlin: return "kotlin"
-        case .scala: return "scala"
-        case .dart: return "dart"
-        case .lua: return "lua"
-        case .perl: return "perl"
-        case .r: return "r"
-        case .objectiveC: return "objectivec"
-        case .dockerfile: return "dockerfile"
-        case .makefile: return "makefile"
-        case .toml: return "ini"
-        case .ini: return "ini"
-        case .graphql: return "graphql"
-        case .protobuf: return "protobuf"
-        }
-    }
-
     private static let extensionMap: [String: CodeLanguage] = {
         var map: [String: CodeLanguage] = [:]
         let pairs: [(CodeLanguage, [String])] = [
@@ -515,90 +480,6 @@ public enum CodeLanguage: String, CaseIterable, Sendable {
         }
 
         return nil
-    }
-}
-
-// MARK: - Crop Ratio
-
-public enum CropRatio: Equatable, Hashable {
-    case square
-    case ratio4x3
-    case ratio16x9
-    case ratio9x16
-    case free
-
-    public var aspectRatio: Double? {
-        switch self {
-        case .square: return 1.0
-        case .ratio4x3: return 4.0 / 3.0
-        case .ratio16x9: return 16.0 / 9.0
-        case .ratio9x16: return 9.0 / 16.0
-        case .free: return nil
-        }
-    }
-
-    public var label: String {
-        switch self {
-        case .square: return "1:1"
-        case .ratio4x3: return "4:3"
-        case .ratio16x9: return "16:9"
-        case .ratio9x16: return "9:16"
-        case .free: return "Libre"
-        }
-    }
-}
-
-// MARK: - Media Preview Context
-
-public enum MediaPreviewContext: Equatable {
-    case story
-    case post
-    case message
-    case avatar
-    case banner
-
-    public var cornerRadius: CGFloat {
-        switch self {
-        case .story: return 0
-        case .post: return 16
-        case .message: return 14
-        case .avatar: return .infinity
-        case .banner: return 0
-        }
-    }
-
-    public var isImmersive: Bool {
-        self == .story
-    }
-
-    public var preferredCropRatio: CropRatio? {
-        switch self {
-        case .story: return .ratio9x16
-        case .post: return nil
-        case .message: return nil
-        case .avatar: return .square
-        case .banner: return .ratio16x9
-        }
-    }
-
-    public var contextLabel: String {
-        switch self {
-        case .story: return "Story"
-        case .post: return "Post"
-        case .message: return "Message"
-        case .avatar: return "Avatar"
-        case .banner: return "Banni\u{00E8}re"
-        }
-    }
-
-    public var contextIcon: String {
-        switch self {
-        case .story: return "bolt.circle.fill"
-        case .post: return "square.text.square.fill"
-        case .message: return "bubble.left.fill"
-        case .avatar: return "person.circle.fill"
-        case .banner: return "rectangle.fill"
-        }
     }
 }
 

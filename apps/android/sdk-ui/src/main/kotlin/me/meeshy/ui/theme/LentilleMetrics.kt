@@ -4,6 +4,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.TextUnit
+import me.meeshy.sdk.model.chrome.CollapsibleHeaderMetrics
 
 /**
  * Cotes normatives du rang de la Lentille — miroir Kotlin de `LentilleMetrics.swift`
@@ -102,16 +103,16 @@ public object LentilleMetrics {
     }
 
     /**
-     * iOS `Rail` : pastille 48, anneau 3.5, au plus 6 entrées. [pinnedAccessoryHeight] est
-     * `accessoryCollapsedHeight` (60) de `ConversationListView+ScrollChrome.swift`, la hauteur de
-     * la bande épinglée repliée.
+     * iOS `Rail` : pastille 48, anneau 3.5, au plus 6 entrées. [pinnedChromeHeight] est le
+     * `pinnedChromeHeight` d'iOS : la barre repliée puis la rangée de la bande épinglée, lu dans la
+     * loi et jamais recopié (#24573).
      */
     public object Rail {
         public val size: Dp = 48.dp
         public val ringWidth: Dp = 3.5.dp
         public val paddingVertical: Dp = 8.dp
         public const val maxEntries: Int = 6
-        public val pinnedAccessoryHeight: Dp = 60.dp
+        public val pinnedChromeHeight: Dp = CollapsibleHeaderMetrics.PINNED_CHROME_HEIGHT.dp
     }
 
     /** iOS `Tags` : pastilles 6 (3 au plus), émoji favori 11, puces 8. */

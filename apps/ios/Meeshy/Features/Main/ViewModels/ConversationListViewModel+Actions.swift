@@ -151,7 +151,7 @@ extension ConversationListViewModel {
         // optimistically + dispatches deleteForMe via the outbox. The row
         // disappears because `filterConversations` hides deletedForUserAt != nil;
         // on a 4xx the store clears deletedForUserAt and the row reappears.
-        do { try await store.apply(.deleteForUser, for: conversationId); conversationLeavesDetail.send(conversationId) } catch {}
+        await LocalConversationRemoval.perform(of: conversationId) { try await store.apply(.deleteForUser, for: conversationId); conversationLeavesDetail.send(conversationId) }
         await sweepLocalCallTranscripts(forConversation: conversationId)
     }
 

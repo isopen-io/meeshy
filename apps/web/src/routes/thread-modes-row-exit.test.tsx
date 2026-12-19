@@ -242,6 +242,6 @@ describe('la feuille qui joue la sortie et le retour', () => {
   test('« Réduire les animations » : ni repli, ni dépliage dans la feuille non plus', () => {
     const reduced = sheet.slice(sheet.indexOf('@media (prefers-reduced-motion: reduce)', sheet.indexOf('@keyframes thread-row-return')));
     expect(reduced.slice(0, reduced.indexOf('}'))).toContain('animation: none');
-    expect(ruleOf('.thread-row-returning', reduced)).toContain('animation: none');
+    expect(ruleOf('.thread-row-returning', reduced)).toContain('animation-name: thread-row-fade');
   });
 });

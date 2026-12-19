@@ -35,6 +35,7 @@ import { jest } from '@jest/globals';
 import Fastify, { FastifyInstance, FastifyRequest } from 'fastify';
 
 import { registerInteractionRoutes } from '../../../../routes/posts/interactions';
+import { noBlockUserDelegate } from '../../../helpers/separation-double';
 
 // ─── Doubles de `PostService` ─────────────────────────────────────────────────
 
@@ -221,6 +222,14 @@ export async function buildApp(opts: {
   // ici, pour que chaque témoin puisse relire ce qui a été écrit.
   prisma.$runCommandRaw ??= jest.fn<any>().mockResolvedValue({ ok: 1 });
 
+  // #20717 — la porte de consommation lit la séparation par blocage par TROIS
+  // méthodes (`findFirst` au verdict unitaire, `findMany` + `findUnique` au
+  // lot), et elle est FERMÉE sur l'échec : un double qui n'en porte qu'une
+  // rendrait 404 ou `recorded: 0` au lieu de lever. Les méthodes qu'un témoin a
+  // déclarées GAGNENT — celui qui mesure le blocage garde la sienne ; les
+  // autres reçoivent « personne n'est bloqué ».
+  prisma.user = { ...noBlockUserDelegate(), ...(prisma.user ?? {}) };
+
   const app = Fastify({ logger: false });
   app.decorate('prisma', prisma);
 
@@ -243,8 +252,14 @@ export async function buildApp(opts: {
       broadcastStatusReacted: jest.fn<any>().mockResolvedValue(undefined),
       broadcastStatusUnreacted: jest.fn<any>().mockResolvedValue(undefined),
       broadcastPostBookmarked: jest.fn<any>().mockResolvedValue(undefined),
-      broadcastStoryViewed: jest.fn<any>().mockResolvedValue(undefined),
+      separationAroundActor: jest.fn<any>().mockResolvedValue([]), broadcastStoryViewed: jest.fn<any>().mockResolvedValue(undefined),
       broadcastPostReposted: jest.fn<any>().mockResolvedValue(undefined),
+      /* La loi de séparation (#20338), résolue par la ROUTE avant sa mutation.
+         `[]` = personne à taire : ces suites portent sur le routage et les
+         compteurs, et le filtrage a sa propre suite
+         (`activite-post-story-statut-20338.test.ts`). Un double qui l'omet fait
+         répondre 500 à la route, pas échouer une assertion. */
+      activitySeparation: jest.fn<any>().mockResolvedValue([]),
     });
   }
 

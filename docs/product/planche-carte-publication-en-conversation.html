@@ -1,0 +1,616 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Carte de publication</title>
+<meta name="description" content="Planche de design — la carte d'une publication Meeshy dans une conversation (#21165) et ses images d'aperçu hors Meeshy (#21169). Brouillon à valider par le porteur avant tout code.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Caveat:wght@700&family=Cutive&family=Fredoka:wght@600&family=Patrick+Hand&family=Permanent+Marker&family=Prata&family=Saira+Condensed:wght@800&display=swap" rel="stylesheet">
+<style>
+/* ───────────── Jetons — dérivés de packages/design-tokens/ios.css (MeeshyColors.swift) ───────────── */
+:root {
+  --indigo-50:#eef2ff; --indigo-100:#e0e7ff; --indigo-200:#c7d2fe; --indigo-300:#a5b4fc; --indigo-400:#818cf8;
+  --indigo-500:#6366f1; --indigo-600:#4f46e5; --indigo-700:#4338ca; --indigo-800:#3730a3; --indigo-900:#312e81; --indigo-950:#1e1b4b;
+  --neutral-400:#9ca3af; --neutral-500:#6b7280; --neutral-600:#4b5563;
+  --warning:#fbbf24; --error:#f87171; --success:#34d399;
+  --on-media:#ffffff;
+  --veil-top: linear-gradient(to bottom, rgba(0,0,0,.60) 0, rgba(0,0,0,.60) 44px, rgba(0,0,0,0) 92px);
+  --veil-bottom: linear-gradient(to top, rgba(0,0,0,.64) 0, rgba(0,0,0,.64) 44px, rgba(0,0,0,0) 100px);
+  --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  /* Page — clair par défaut */
+  --page-bg:#f5f6fb; --page-ink:#1e1b4b; --page-ink-2:#4b5563; --page-line:#e0e7ff; --page-panel:#ffffff; --page-code:#eef2ff;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --page-bg:#0b0a1f; --page-ink:#eef2ff; --page-ink-2:#a5b4fc; --page-line:#312e81; --page-panel:#14123a; --page-code:#1e1b4b;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --page-bg:#0b0a1f; --page-ink:#eef2ff; --page-ink-2:#a5b4fc; --page-line:#312e81; --page-panel:#14123a; --page-code:#1e1b4b;
+  color-scheme: dark;
+}
+
+/* Les deux scènes de conversation montrées côte à côte, indépendamment du thème de la page */
+.th-dark {
+  color-scheme: dark;
+  --conv-bg:#0f0d2b; --bubble-other:#1e1b4b; --bubble-other-ink:#eef2ff; --bubble-mine:#6366f1; --bubble-mine-ink:#ffffff;
+  --card-surface: rgba(30,27,75,.92); --card-stroke: rgba(55,48,163,.85); --card-ink:#e0e7ff; --card-ink-2:#a5b4fc;
+  --skel:#2a2766; --skel-hi:#3a3690; --meta:#a5b4fc;
+  background: var(--conv-bg); color: var(--card-ink);
+}
+.th-light {
+  color-scheme: light;
+  --conv-bg:#f3f4fb; --bubble-other:#ffffff; --bubble-other-ink:#1e1b4b; --bubble-mine:#6366f1; --bubble-mine-ink:#ffffff;
+  --card-surface: rgba(255,255,255,.97); --card-stroke:#e0e7ff; --card-ink:#1e1b4b; --card-ink-2:#6b7280;
+  --skel:#e5e7f5; --skel-hi:#f4f5fd; --meta:#6b7280;
+  background: var(--conv-bg); color: var(--card-ink);
+}
+
+*,*::before,*::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin:0; background: var(--page-bg); color: var(--page-ink); font: 15px/1.5 var(--font-ui); }
+.wrap { max-width: 1240px; margin: 0 auto; padding: 24px 16px 96px; }
+h1 { font-size: clamp(26px, 5vw, 40px); line-height: 1.1; margin: 8px 0 8px; letter-spacing: -.02em; }
+h2 { font-size: 22px; margin: 56px 0 6px; letter-spacing: -.01em; }
+h3 { font-size: 16px; margin: 28px 0 8px; }
+p.lede, .sub { color: var(--page-ink-2); max-width: 72ch; }
+code, .mono { font-family: var(--font-mono); font-size: .88em; background: var(--page-code); padding: 1px 5px; border-radius: 6px; }
+.tag { display:inline-block; font-size:12px; font-weight:600; padding: 2px 8px; border-radius: 99px; background: var(--page-code); color: var(--page-ink-2); margin-right: 6px; }
+.tag.warn { background:#fef3c7; color:#92400e; }
+.toolbar { display:flex; gap:8px; flex-wrap:wrap; margin: 16px 0 0; }
+.toolbar button { font: inherit; font-size: 13px; padding: 6px 12px; border-radius: 99px; border: 1px solid var(--page-line); background: var(--page-panel); color: var(--page-ink); cursor: pointer; min-height: 36px; }
+nav.toc { display:flex; flex-wrap:wrap; gap:6px 14px; margin-top:16px; font-size:14px; }
+nav.toc a { color: var(--page-ink-2); }
+.panel { background: var(--page-panel); border:1px solid var(--page-line); border-radius: 18px; padding: 16px; }
+.grid { display:grid; gap: 20px; grid-template-columns: repeat(auto-fill, minmax(296px, 1fr)); align-items: start; }
+.cell { display:flex; flex-direction:column; gap:8px; }
+.cell > .lbl { font-size: 12px; font-weight: 600; color: var(--page-ink-2); text-transform: uppercase; letter-spacing: .04em; }
+.cell > .note { font-size: 12.5px; color: var(--page-ink-2); }
+.stage { border-radius: 16px; padding: 14px 8px; display:flex; justify-content:center; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--page-line); vertical-align: top; }
+th { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--page-ink-2); }
+.tablewrap { overflow-x: auto; }
+ol.callouts li, ul.rules li { margin-bottom: 6px; }
+.two { display:grid; gap:20px; grid-template-columns: repeat(auto-fit, minmax(300px,1fr)); }
+
+/* ───────────── La carte ───────────── */
+.card {
+  --accent:#6366f1;
+  width: 280px; max-width: 100%;
+  border-radius: 16px; overflow: hidden;
+  background: var(--card-surface); outline: 1px solid var(--card-stroke); outline-offset: -1px;
+  font-family: var(--font-ui); color: var(--card-ink);
+  position: relative;
+}
+.face { position: relative; width: 100%; overflow: hidden; isolation: isolate; color: var(--on-media); }
+.face::before { content:""; position:absolute; inset:0 0 auto 0; height: 92px; background: var(--veil-top); z-index: 2; pointer-events:none; }
+.face::after  { content:""; position:absolute; inset:auto 0 0 0; height: 100px; background: var(--veil-bottom); z-index: 2; pointer-events:none; }
+.face.no-chrome::before, .face.no-chrome::after { display:none; }
+.bg { position:absolute; inset:0; z-index: 0; }
+
+.author { position:absolute; z-index:3; inset: 0 0 auto 0; height: 44px; display:flex; align-items:center; gap:6px; padding: 0 10px; font-size: 12.5px; text-shadow: 0 1px 2px rgba(0,0,0,.45); }
+.av { width:20px; height:20px; border-radius:50%; flex:none; display:grid; place-items:center; font-size:9px; font-weight:700; color:#fff; background: linear-gradient(135deg,#f472b6,#6366f1); box-shadow: 0 0 0 1.5px rgba(255,255,255,.85); text-shadow:none; }
+.author .name { font-weight: 650; white-space: nowrap; overflow:hidden; text-overflow: ellipsis; min-width: 0; }
+.author .when { opacity: .9; white-space: nowrap; }
+.author .sp { flex:1; }
+.pill { display:inline-flex; align-items:center; gap:4px; font-size: 11px; font-weight: 650; padding: 3px 8px; border-radius: 99px; background: rgba(0,0,0,.45); color:#fff; white-space:nowrap; text-shadow:none; }
+.pill svg { width:12px; height:12px; }
+.lang-face { display:inline-flex; align-items:center; gap:3px; font-size:10.5px; font-weight:700; padding: 3px 7px; border-radius:99px; background: rgba(255,255,255,.18); color:#fff; border:0; font-family: inherit; min-height: 22px; }
+.lang-face svg { width: 11px; height: 11px; }
+
+.stats { position:absolute; z-index:3; inset: auto 0 0 0; height: 44px; display:flex; align-items:center; padding: 0 2px; }
+.stat { min-width: 44px; height: 44px; display:inline-flex; align-items:center; justify-content:center; gap: 5px; padding: 0 8px; font: 600 12.5px/1 var(--font-ui); color:#fff; background: none; border: 0; text-shadow: 0 1px 2px rgba(0,0,0,.45); font-variant-numeric: tabular-nums; }
+.stat svg { width: 17px; height: 17px; overflow: visible; filter: drop-shadow(0 1px 1.5px rgba(0,0,0,.5)); }
+.stat svg path { fill:#fff; }
+.stat.on svg path { stroke: var(--accent-c, var(--accent)); stroke-width: 3.4px; paint-order: stroke fill; stroke-linejoin: round; }
+.stat.views { cursor: default; }
+button.stat { cursor: pointer; border-radius: 12px; }
+button.stat:focus-visible { outline: 2px solid #fff; outline-offset: -4px; }
+.stats .sp { flex:1; }
+.hit-debug .stat { box-shadow: inset 0 0 0 1px rgba(250,204,21,.95); }
+.hit-debug .lang-face, .hit-debug .playbtn, .hit-debug .lang { box-shadow: 0 0 0 1px rgba(250,204,21,.95); }
+
+.caption { font-size: 14px; line-height: 1.35; color: var(--card-ink); }
+.actions { display:flex; align-items:center; gap:2px; padding-block: 6px; padding-inline: 12px 4px; color: var(--card-ink); }
+.actions .sum { display:grid; gap:2px; min-width:0; flex: 1 1 auto; }
+.actions .title { font: 650 13px/1.3 var(--font-ui); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.actions .act { display:inline-grid; place-items:center; flex:none; width:44px; height:44px; border:0; border-radius:12px; background:none; color: var(--accent); }
+.actions .act svg { width:20px; height:20px; }
+.hit-debug .actions .act { box-shadow: inset 0 0 0 1px rgba(250,204,21,.95); }
+.caption .txt { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient: vertical; overflow:hidden; }
+.lang { display:inline-flex; align-items:center; gap:3px; vertical-align: 1px; font: 700 10.5px/1 var(--font-ui); padding: 3px 6px; margin-right: 6px; border-radius: 99px; color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, transparent); border: 0; }
+.lang svg { width: 11px; height: 11px; }
+
+/* Faces : photos simulées (aucune image externe) */
+.ph-sunset { background: radial-gradient(circle at 70% 62%, #fde68a 0 9%, rgba(253,230,138,0) 10%), linear-gradient(#fb923c 0%, #f43f5e 45%, #7c3aed 72%, #1e1b4b 100%); }
+.ph-sunset::after { content:""; position:absolute; inset: 64% 0 0 0; background: linear-gradient(170deg, #111827 0 30%, #0b0f1d 30% 100%); clip-path: polygon(0 40%, 14% 18%, 26% 34%, 42% 8%, 58% 30%, 72% 14%, 86% 32%, 100% 20%, 100% 100%, 0 100%); }
+.ph-sea { background: linear-gradient(#bae6fd 0%, #e0f2fe 38%, #0ea5e9 39%, #0369a1 100%); }
+.ph-sea::after { content:""; position:absolute; left:58%; top:24%; width: 22%; aspect-ratio:1; border-radius:50%; background:#fff7ed; }
+.ph-city { background: linear-gradient(#0f172a, #312e81 60%, #1e1b4b); }
+.ph-city::after { content:""; position:absolute; inset: 40% 0 0 0; background:
+  linear-gradient(90deg, transparent 0 6%, #0b1020 6% 18%, transparent 18% 22%, #111833 22% 36%, transparent 36% 40%, #0b1020 40% 58%, transparent 58% 62%, #111833 62% 80%, transparent 80% 84%, #0b1020 84% 96%, transparent 96%);
+  -webkit-mask: linear-gradient(#000,#000); }
+.ph-city::before { content:""; position:absolute; inset: 46% 4% 10% 4%; z-index:1; background-image: radial-gradient(#fde68a 1.2px, transparent 1.6px); background-size: 11px 13px; opacity:.75; }
+.ph-portrait { background: radial-gradient(ellipse 22% 16% at 50% 38%, #fcd9b8 0 98%, transparent 100%), radial-gradient(ellipse 40% 34% at 50% 86%, #db2777 0 98%, transparent 100%), linear-gradient(160deg, #a78bfa, #f472b6 55%, #fb923c); }
+.ph-wedding { background: radial-gradient(circle at 30% 40%, rgba(255,255,255,.9) 0 4%, transparent 5%), radial-gradient(circle at 64% 30%, rgba(255,255,255,.7) 0 3%, transparent 4%), linear-gradient(135deg, #fde68a, #f9a8d4 50%, #c4b5fd); }
+.ph-green { background: linear-gradient(#a7f3d0, #34d399 50%, #065f46); }
+.ph-market { background: repeating-linear-gradient(90deg, #f59e0b 0 22px, #dc2626 22px 44px, #16a34a 44px 66px, #2563eb 66px 88px), #f59e0b; }
+.ph-market::after { content:""; position:absolute; inset:0; background: linear-gradient(transparent 30%, rgba(0,0,0,.35)); }
+
+.centerplay { position:absolute; z-index:3; left:50%; top:50%; transform: translate(-50%,-50%); display:inline-flex; align-items:center; gap:6px; padding: 0 14px 0 10px; height: 40px; border-radius: 99px; background: rgba(0,0,0,.55); color:#fff; font: 600 13px/1 var(--font-mono); }
+.centerplay svg { width: 18px; height: 18px; fill:#fff; }
+
+.dots { position:absolute; z-index:3; left:50%; bottom: 50px; transform: translateX(-50%); display:flex; align-items:center; gap:4px; padding: 4px 8px; border-radius:99px; background: rgba(0,0,0,.5); font: 600 11px/1 var(--font-mono); color:#fff; }
+.dots i { width:6px; height:6px; border-radius:50%; background: rgba(255,255,255,.5); display:block; }
+.dots i.cur { background:#fff; }
+.dots b { margin-right: 4px; font-weight: 600; }
+
+.audio-row { position:absolute; z-index:3; left: 10px; right: 10px; top: 50%; transform: translateY(-50%); display:flex; align-items:center; gap: 10px; }
+.playbtn { width:44px; height:44px; flex:none; border-radius:50%; border:0; display:grid; place-items:center; background:#fff; cursor:pointer; box-shadow: 0 2px 10px rgba(0,0,0,.25); }
+.playbtn svg { width: 20px; height: 20px; fill: #1e1b4b; margin-left: 2px; }
+.wave { flex:1; height: 40px; display:flex; align-items:center; gap: 2px; }
+.wave i { flex:1; border-radius: 2px; background: rgba(255,255,255,.92); display:block; }
+.audio-dur { font: 600 12px/1 var(--font-mono); color:#fff; text-shadow: 0 1px 2px rgba(0,0,0,.4); }
+
+/* Imager — visuel d'une publication sans média */
+.imager { position:absolute; inset:0; z-index:1; display:flex; align-items:center; padding: 50px 22px 50px; }
+.imager .block { position: relative; width: 100%; }
+.imager .txt { display:-webkit-box; -webkit-box-orient: vertical; overflow:hidden; }
+.imager .rule { width: 46px; height: 4px; border-radius: 2px; margin-bottom: 10px; }
+.imager .qm { position:absolute; font-family: Prata, serif; font-size: 86px; line-height: 1; top: -34px; left: -8px; opacity: .3; }
+.imager.center .block { text-align:center; }
+.imager.center .rule { margin-left:auto; margin-right:auto; }
+.imager.center .qm { left: 50%; transform: translateX(-50%); }
+.imager .panel-d { padding: 14px 14px; border-radius: 14px; }
+.imager .frame-d { position:absolute; inset: 12px; border: 1.5px solid; border-radius: 4px; pointer-events:none; }
+.imager .emoji { font-size: 54px; line-height: 1; display:block; margin-bottom: 6px; }
+.glow { position:absolute; inset:-20%; z-index:0; }
+
+/* Squelette / indisponible */
+.skel { position:relative; overflow:hidden; background: var(--skel); }
+.skel::after { content:""; position:absolute; inset:0; transform: translateX(-100%); background: linear-gradient(90deg, transparent, var(--skel-hi), transparent); animation: shimmer 1.4s infinite; }
+@keyframes shimmer { to { transform: translateX(100%); } }
+@media (prefers-reduced-motion: reduce) { .skel::after { animation: none; display:none; } }
+.skel-line { height: 10px; border-radius: 5px; background: var(--skel); }
+.unavail { display:flex; align-items:center; gap:8px; min-height: 44px; padding: 10px 14px; font-size: 14px; color: var(--card-ink-2); }
+.unavail svg { width: 16px; height: 16px; flex:none; fill: none; stroke: currentColor; stroke-width: 2; }
+
+/* Bulles */
+.conv { border-radius: 16px; padding: 14px 12px; display:flex; flex-direction:column; gap: 14px; }
+.conv .hdr { font-size: 12px; font-weight: 600; color: var(--meta); text-transform: uppercase; letter-spacing: .05em; }
+.msg { display:flex; flex-direction:column; max-width: 304px; }
+.msg.mine { align-self: flex-end; align-items: flex-end; }
+.bubble { border-radius: 20px; padding: 4px; }
+.mine .bubble { background: var(--bubble-mine); color: var(--bubble-mine-ink); border-bottom-right-radius: 6px; }
+.other .bubble { background: var(--bubble-other); color: var(--bubble-other-ink); border-bottom-left-radius: 6px; }
+.bubble .said { padding: 6px 10px 6px; font-size: 15px; }
+.bubble .time { font-size: 11px; opacity: .75; padding: 2px 10px 4px; text-align: right; }
+
+/* OG */
+.og { container-type: inline-size; width: 100%; border-radius: 12px; overflow: hidden; position: relative; background:#000; color:#fff; font-family: var(--font-ui); }
+.og.wide { aspect-ratio: 1200 / 630; }
+.og.square { aspect-ratio: 1; }
+.og .bg { position:absolute; inset:0; }
+.og .ogveil-t { position:absolute; inset:0 0 auto 0; height: 22%; background: linear-gradient(rgba(0,0,0,.6), rgba(0,0,0,0)); z-index:2; }
+.og .ogveil-b { position:absolute; inset:auto 0 0 0; height: 20%; background: linear-gradient(to top, rgba(0,0,0,.55), rgba(0,0,0,0)); z-index:2; }
+.og .oga { position:absolute; z-index:3; left: 3.3cqi; top: 2.8cqi; display:flex; align-items:center; gap: 1.2cqi; font-size: 2.6cqi; font-weight: 650; text-shadow: 0 .15cqi .3cqi rgba(0,0,0,.45); }
+.og .oga .av { width: 4.4cqi; height: 4.4cqi; font-size: 1.7cqi; box-shadow: 0 0 0 .3cqi rgba(255,255,255,.85); }
+.og .ogk { position:absolute; z-index:3; right: 3.3cqi; top: 2.8cqi; font-size: 2.1cqi; padding: .7cqi 1.6cqi; border-radius: 99px; background: rgba(0,0,0,.45); font-weight: 650; display:flex; align-items:center; gap:.6cqi; }
+.og .ogk svg { width: 2.2cqi; height: 2.2cqi; }
+.og .ogmark { position:absolute; z-index:3; right: 3.3cqi; bottom: 2.6cqi; font-size: 2.3cqi; font-weight: 800; letter-spacing: -.02em; opacity: .92; }
+.og .ogplay { position:absolute; z-index:3; left:50%; top:50%; transform: translate(-50%,-50%); display:flex; align-items:center; gap: 1.4cqi; padding: 0 3cqi 0 2.2cqi; height: 9cqi; border-radius: 99px; background: rgba(0,0,0,.55); font: 600 3.2cqi/1 var(--font-mono); }
+.og .ogplay svg { width: 4.4cqi; height: 4.4cqi; fill:#fff; }
+.og .ogwave { position:absolute; z-index:3; left: 8cqi; right: 8cqi; top: 50%; transform: translateY(-50%); display:flex; align-items:center; gap: 1.6cqi; }
+.og .ogwave .pb { width: 10cqi; height: 10cqi; border-radius: 50%; background:#fff; display:grid; place-items:center; flex:none; }
+.og .ogwave .pb svg { width: 4.4cqi; height: 4.4cqi; fill:#1e1b4b; margin-left: .5cqi; }
+.og .ogwave .w { flex:1; height: 14cqi; display:flex; align-items:center; gap: .45cqi; }
+.og .ogwave .w i { flex:1; border-radius: .4cqi; background: rgba(255,255,255,.92); display:block; }
+.og .ogwave .d { font: 600 3cqi/1 var(--font-mono); }
+.og .mosaic { position:absolute; inset:0; display:grid; grid-template-columns: 2fr 1fr; grid-template-rows: 1fr 1fr; gap: .5cqi; }
+.og .mosaic > div { position:relative; }
+.og .mosaic > div:first-child { grid-row: 1 / 3; }
+.og .more { position:absolute; inset:0; display:grid; place-items:center; font-size: 5cqi; font-weight: 800; background: rgba(0,0,0,.45); }
+.og .ogimager { position:absolute; inset:0; z-index:1; display:flex; align-items:center; padding: 12cqi 9cqi; }
+.og .ogimager .block { position:relative; width:100%; }
+.og .ogimager.center .block { text-align:center; }
+.og .ogimager .emoji { font-size: 12cqi; line-height:1; display:block; margin-bottom: 1.5cqi; }
+.og .ogimager .rule { width: 9cqi; height: .8cqi; border-radius: .4cqi; margin-bottom: 2cqi; }
+.og .ogimager.center .rule { margin-inline:auto; }
+.og .ogimager .qm { position:absolute; font-family: Prata, serif; font-size: 18cqi; top: -8cqi; left: -2cqi; opacity:.3; line-height:1; }
+.og .ogimager.center .qm { left:50%; transform: translateX(-50%); }
+.og .ogimager .frame-d { position:absolute; inset: 2.4cqi; border: .3cqi solid; border-radius: .6cqi; }
+.og .ogimager .panel-d { padding: 3cqi; border-radius: 2.6cqi; }
+
+.legend { display:flex; flex-wrap:wrap; gap: 4px 14px; font-size: 12.5px; color: var(--page-ink-2); }
+.swatch { display:inline-block; width: 14px; height: 14px; border-radius: 4px; vertical-align: -2px; margin-right: 4px; outline: 1px solid rgba(0,0,0,.1); }
+.seed-meta { font: 12px/1.5 var(--font-mono); color: var(--page-ink-2); }
+.seed-meta b { color: var(--page-ink); font-weight: 600; }
+.anat { display:grid; gap: 24px; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); align-items:start; }
+.anat .stage { position: relative; }
+.mk { position:absolute; z-index:9; width:20px; height:20px; border-radius:50%; background: #facc15; color:#1e1b4b; font: 800 11px/20px var(--font-ui); text-align:center; box-shadow: 0 1px 4px rgba(0,0,0,.4); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <span class="tag warn">Brouillon à valider — 2026-11-30</span><span class="tag">#21165</span><span class="tag">#21169</span><span class="tag">réf. iOS</span>
+  <h1>La carte d'une publication dans une conversation</h1>
+  <p class="lede">Quand on envoie dans une conversation un lien vers un post, un réel, une story ou une humeur Meeshy, la bulle montre une carte : sa face est le média (ou, sans média, un visuel composé à la manière d'« Imager »), l'auteur est posé dessus en haut et les compteurs en bas, et ces compteurs servent de commandes. Cette planche montre aussi les images d'aperçu servies HORS Meeshy, tirées de la même face et de la même graine. Rien n'est codé avant la validation du porteur.</p>
+  <p class="sub">Point de départ, mesuré dans le dépôt : <code>ContentLinkCard*.swift</code> (iOS, la référence) met aujourd'hui l'auteur, le texte et les statistiques <em>sous</em> le média, avec des statistiques en lecture seule. Le web (<code>content-link-card.tsx</code>) et Android (<code>ContentLinkCardView.kt</code>) le reproduisent. La planche passe auteur et compteurs <em>sur</em> la face et rend les compteurs actionnables.</p>
+  <div class="toolbar">
+    <button type="button" data-set-theme="light">Page claire</button>
+    <button type="button" data-set-theme="dark">Page sombre</button>
+    <button type="button" data-set-theme="">Suivre le système</button>
+    <button type="button" id="hitToggle" aria-pressed="false">Montrer les cibles de 44 pt</button>
+  </div>
+  <nav class="toc" aria-label="Sommaire">
+    <a href="#anatomie">1. Anatomie</a><a href="#faces">2. Les sept faces</a><a href="#etats">3. États</a><a href="#bulles">4. Dans les bulles</a><a href="#graine">5. La graine stable</a><a href="#og">6. Images d'aperçu</a><a href="#regles">7. Règles</a><a href="#questions">8. Questions au porteur</a>
+  </nav>
+
+  <h2 id="anatomie">1. Anatomie</h2>
+  <p class="sub">Largeur fixe de 280 pt (<code>ContentLinkCardLayout.maxWidth</code>). La hauteur de la face reste celle d'aujourd'hui : 220 pt au plus, 260 pt pour le portrait d'un réel ou d'une story, et la hauteur de la première page pour un diaporama. Le dégradé et la mise en page sont les mêmes sur toutes les faces.</p>
+  <div class="anat">
+    <div class="stage th-dark" id="anatStage"></div>
+    <div>
+      <ol class="callouts">
+        <li><b>Voile haut</b> : noir à 60 % sur 44 pt, qui s'efface jusqu'à 92 pt. Il garantit au texte blanc un contraste d'au moins 5,7:1, même sur un pixel blanc.</li>
+        <li><b>Ligne d'auteur</b> : avatar de 20 pt, nom affiché (sinon <code>@pseudo</code>), date relative (« 2 h »).</li>
+        <li><b>Pastille du type</b> : Publication, Réel, Story ou Humeur, avec l'icône utilisée ailleurs dans l'app (<code>PostType.icon</code>).</li>
+        <li><b>Voile bas</b> : noir à 64 % sur 44 pt, qui s'efface jusqu'à 100 pt.</li>
+        <li><b>Compteurs</b> : 👁 vues, ♥ j'aime, 🔖 favori. Chaque cible mesure 44 × 44 pt. Les j'aime et le favori sont des commandes. Mon état se lit au <b>contour d'accent</b> de l'icône.</li>
+        <li><b>Titre et légende</b>, dans la rangée d'action : le titre sur une ligne (« Publication d'Amani Diallo »), puis le texte traduit par le Prisme sous un média, 2 lignes au plus, précédé de sa pastille de langue. Sans média, le texte est sur la face et la rangée ne porte que le titre.</li>
+        <li><b>Rangée d'action</b> (#21175) : « Copier le lien » ⧉ copie l'adresse publique du contenu (« Lien copié », retour haptique), « Ouvrir » ↗ ouvre la feuille de détail. Deux cibles de 44 × 44 pt.</li>
+      </ol>
+      <p class="sub">Toucher le <b>média</b> ouvre la <b>feuille de détail</b>, sur les trois plateformes, mais seulement sur un toucher franc : un balayage part à la bulle (répondre, transférer), un appui long ouvre le menu du message (réagir…). Le titre et la légende ne naviguent pas (#21175). Sur le web, la feuille s'ouvre au-dessus de la conversation (#21167).</p>
+    </div>
+  </div>
+
+  <h2 id="faces">2. Les sept faces</h2>
+  <p class="sub">État de repos : j'ai vu la publication, je ne l'ai pas aimée et elle n'est pas dans mes favoris. Bulle de l'autre, thème sombre. L'accent est celui de la conversation (<code>conversation.accentColor</code>).</p>
+  <div class="grid" id="facesGrid"></div>
+
+  <h2 id="etats">3. États</h2>
+  <p class="sub">Chaque face est montrée dans chaque état. Le contour d'accent est le <em>seul</em> signe d'état, et il change la forme de l'icône (un liseré apparaît) en plus de sa couleur : on le distingue sans voir les couleurs. Le chiffre change avec l'état (+1 / −1) et ne prend aucune couleur.</p>
+  <div id="statesWrap"></div>
+
+  <h2 id="bulles">4. Dans les bulles — moi et l'autre, sombre et clair</h2>
+  <p class="sub">La face ne change pas avec le thème : c'est le média, ou le visuel de la publication. Seule la surface sous la face (la légende) suit le thème. Dans « ma » bulle (indigo 500), la carte garde sa surface, posée avec un retrait de 4 pt, pour que la légende reste lisible.</p>
+  <div class="two" id="bubblesWrap"></div>
+
+  <h2 id="graine">5. La loi de la graine stable</h2>
+  <div class="panel">
+    <p style="margin-top:0">Une publication <b>sans média</b> (post texte, humeur) reçoit un visuel <b>tiré au hasard, mais toujours le même</b>. On le calcule à partir de son <b>identifiant</b> (ObjectId de 24 caractères), jamais de son texte : modifier la publication ou la traduire ne change pas son fond. Les trois plateformes et l'image d'aperçu tirent le même visuel.</p>
+    <ol>
+      <li><code>h = FNV-1a 32 bits(id)</code>, calculé sur les octets ASCII de l'identifiant, sans signe.</li>
+      <li><b>Palette</b> = <code>h mod 14</code>, prise dans les 14 palettes d'Imager (<code>CARD_PALETTES</code> / <code>MessageCardExport</code>, dans l'ordre du catalogue) : le dégradé, la lueur, l'encre et l'accent.</li>
+      <li><b>Typographie</b> = <code>(h ≫ 4) mod 8</code>, prise dans les 8 typographies d'Imager (Fredoka, Prata, Caveat, Anton, Saira Condensed, Cutive, Permanent Marker, système).</li>
+      <li><b>Orientation</b> = inclinaison <code>(h ≫ 8) mod 3</code> (droite, −3°, +3° : les <code>CARD_TILTS</code>), combinée à l'alignement <code>(h ≫ 11) mod 2</code> (à gauche, centré).</li>
+      <li><b>Motif</b> = <code>(h ≫ 13) mod 5</code> : silence, filet d'accent, grands guillemets, panneau, cadre (le décor d'Imager).</li>
+    </ol>
+    <p class="sub" style="margin-bottom:0">Cela donne 14 × 8 × 6 × 5 = <b>3 360 visuels</b>. La graine est une <b>fonction pure</b>, testée avec un même jeu de 6 identifiants sur les trois plateformes et dans la passerelle. Le texte posé sur le visuel est celui que le Prisme sert au lecteur. La taille du corps dépend de la longueur : 26 pt jusqu'à 40 caractères, 20 pt jusqu'à 90, 16 pt au-delà, avec un extrait de 5 lignes au plus coupé à un mot, suivi de « … ».</p>
+  </div>
+  <div class="grid" id="seedGrid" style="margin-top:20px"></div>
+
+  <h2 id="og">6. Images d'aperçu hors Meeshy (Open Graph)</h2>
+  <p class="sub">Il y a <b>toujours</b> une image : l'avatar de l'auteur ne sert plus de repli (aujourd'hui c'est le cas d'un son ou d'un texte, dans <code>linkUnfurl/content.ts</code>). Deux formats : <b>1200 × 630</b> (<code>summary_large_image</code>, Facebook, LinkedIn, X, Slack, Discord) et <b>1200 × 1200</b> (carré : WhatsApp, iMessage, Telegram). Le contenu est celui de la face de la carte, <b>sans aucun compteur</b>, puisque l'image vieillit dans les caches des robots. On y ajoute la marque « meeshy » en bas à droite. La date n'y figure pas non plus.</p>
+  <div id="ogWrap"></div>
+
+  <h2 id="regles">7. Règles</h2>
+  <h3>7.1 Contraste du dégradé</h3>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Zone</th><th>Voile</th><th>Pire cas (pixel blanc sous le voile)</th><th>Contraste du blanc</th><th>Seuil</th></tr></thead>
+    <tbody>
+      <tr><td>Bande d'auteur (0–44 pt)</td><td>noir 60 %</td><td>#666666 (L = 0,133)</td><td><b>5,74:1</b></td><td>4,5:1 ✔</td></tr>
+      <tr><td>Bande des compteurs (0–44 pt du bas)</td><td>noir 64 %</td><td>#5C5C5C (L = 0,107)</td><td><b>6,7:1</b></td><td>4,5:1 ✔</td></tr>
+      <tr><td>Contre-exemple</td><td>noir 50 %</td><td>#808080 (L = 0,216)</td><td>3,95:1</td><td>4,5:1 ✘</td></tr>
+      <tr><td>Contour d'accent sur l'icône blanche</td><td>—</td><td>accent contre #FFFFFF</td><td>≥ 3:1 exigé</td><td>1.4.11 ✔ si l'accent est assombri</td></tr>
+    </tbody>
+  </table></div>
+  <ul class="rules">
+    <li>Les zones de transition (44 → 92 et 44 → 100 pt) ne portent <b>aucun texte</b>. Une ombre portée (0 1 2 noir 45 %) double le voile sans le remplacer.</li>
+    <li><b>Accent du contour</b> : celui de la conversation. Si son contraste avec le blanc est inférieur à 3:1 (un accent jaune ou vert clair, par exemple), on le mélange au noir jusqu'à 3:1. Pour qu'il se détache aussi du voile, il reçoit un halo noir de 1 pt (<code>drop-shadow</code>). Une seule fonction fait ce calcul, <code>accentOnMedia(hex)</code>, dans le SDK et dans <code>@meeshy/shared</code>.</li>
+    <li>Le blanc pur sur le voile est la seule encre de la face. Les palettes claires d'Imager (Neige, Citron…) gardent leur encre sombre <em>pour le texte du visuel</em>, mais l'auteur et les compteurs restent blancs sur le voile.</li>
+  </ul>
+
+  <h3>7.2 Ce que fait chaque zone au toucher</h3>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Zone</th><th>Toucher</th><th>Appui long</th><th>Cible</th></tr></thead>
+    <tbody>
+      <tr><td>Compteur ♥</td><td>Ajoute ou retire mon j'aime, de façon optimiste, avec un retour haptique léger (voir 7.4)</td><td>Celui de la bulle</td><td>44 × 44</td></tr>
+      <tr><td>Compteur 🔖</td><td>Ajoute ou retire la publication de mes favoris, de façon optimiste, avec la même mécanique</td><td>Celui de la bulle</td><td>44 × 44</td></tr>
+      <tr><td>Compteur 👁</td><td><b>Pas une commande</b> : « avoir vu » ne se bascule pas. Un toucher ouvre la feuille, comme le reste (voir Q2)</td><td>Celui de la bulle</td><td>44 × 44 (le geste n'est pas absorbé)</td></tr>
+      <tr><td>▶ d'un son</td><td>Lit le son sur place, avec le lecteur du kit (<code>AudioPlayerView</code>), sans ouvrir la feuille</td><td>—</td><td>44 × 44</td></tr>
+      <tr><td>▶ d'une vidéo</td><td>Ouvre la feuille, qui lit la vidéo (une bulle ne lit pas de vidéo : voir Q4)</td><td>Celui de la bulle</td><td>40 pt de haut, élargi à 44</td></tr>
+      <tr><td>Diaporama</td><td>Un glissement horizontal change de page. Un toucher ouvre la feuille sur la page affichée</td><td>Celui de la bulle</td><td>Face entière</td></tr>
+      <tr><td>Pastille de langue</td><td>Affiche l'original à la place de la traduction, sur place (exploration du Prisme). Un second toucher revient à la traduction</td><td>Choisir une autre langue</td><td>Élargie à 44 × 44</td></tr>
+      <tr><td>Média (face, hors commandes)</td><td><b>Ouvre la feuille de détail</b> sur un toucher franc seulement (iOS : sheet ; Android : bottom sheet ; web : feuille, #21167). Un balayage part à la bulle (#21175)</td><td>Celui de la bulle</td><td>Face entière</td></tr>
+      <tr><td>Auteur</td><td>Ouvre son profil</td><td>Celui de la bulle</td><td>44 pt de haut</td></tr>
+      <tr><td>Titre, légende</td><td><b>Rien</b> : le geste reste à la bulle (#21175)</td><td>Celui de la bulle</td><td>—</td></tr>
+      <tr><td>⧉ Copier le lien</td><td>Copie l'adresse publique du contenu, dit « Lien copié », retour haptique léger</td><td>Celui de la bulle</td><td>44 × 44</td></tr>
+      <tr><td>↗ Ouvrir</td><td>Ouvre la feuille de détail ; Cmd/Ctrl+clic, un nouvel onglet (web)</td><td>Celui de la bulle</td><td>44 × 44</td></tr>
+      <tr><td>Indisponible, chargement</td><td>Rien : ce ne sont pas des cibles</td><td>Celui de la bulle</td><td>—</td></tr>
+    </tbody>
+  </table></div>
+
+  <h3>7.3 Libellés d'accessibilité (VoiceOver, TalkBack, lecteur d'écran)</h3>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Élément</th><th>Rôle</th><th>Libellé (fr)</th><th>Valeur / état</th></tr></thead>
+    <tbody>
+      <tr><td>Carte</td><td>groupe nommé (article)</td><td>« Publication d'Amani Diallo, il y a 2 heures. On ne traduit pas une langue… 1 234 vues, vue par vous. »</td><td>—</td></tr>
+      <tr><td>⧉</td><td>bouton</td><td>« Copier le lien »</td><td>« Lien copié » annoncé</td></tr>
+      <tr><td>↗</td><td>lien (web) / bouton</td><td>« Ouvrir »</td><td>—</td></tr>
+      <tr><td>♥</td><td>bouton bascule</td><td>« J'aime »</td><td>« 56 » ; <code>aria-pressed</code> / <code>.isSelected</code> / <code>stateDescription</code> = « activé »</td></tr>
+      <tr><td>🔖</td><td>bouton bascule</td><td>« Favori »</td><td>« 12 » ; activé / désactivé</td></tr>
+      <tr><td>👁</td><td>caché (déjà dit dans la carte)</td><td>—</td><td>—</td></tr>
+      <tr><td>▶ son</td><td>bouton</td><td>« Écouter, 1 minute 12 »</td><td>« En lecture » pendant la lecture</td></tr>
+      <tr><td>Diaporama</td><td>ajustable</td><td>« Média 2 sur 5 »</td><td>balayage haut / bas pour changer de page</td></tr>
+      <tr><td>Pastille de langue</td><td>bouton</td><td>« Traduit de l'anglais »</td><td>indice : « Affiche l'original »</td></tr>
+    </tbody>
+  </table></div>
+  <p class="sub">On garde au plus <b>six</b> arrêts VoiceOver par carte : la carte, ♥, 🔖, le ▶ ou le diaporama s'il y en a un, « Copier le lien » et « Ouvrir » (#21175). Les actions du message (Répondre, Réagir) restent celles de la bulle. Tous les mots viennent du catalogue, dans les 7 langues, et reprennent les clés existantes (<code>content.kind.*</code>, <code>share.preview.*</code>, <code>feed.carousel.a11y.position</code>, <code>bubble.media.a11y.viewCount</code>).</p>
+
+  <h3>7.4 Le j'aime optimiste (et le favori, à l'identique)</h3>
+  <ol>
+    <li><b>Photographie</b> de l'état : <code>{ isLikedByMe, likes }</code>.</li>
+    <li><b>Application locale</b>, à l'image même : le contour s'allume ou s'éteint, le chiffre passe à +1 ou −1, avec un haptique léger. Pour lever le doute, une impulsion d'échelle 1 → 1,18 → 1 dure 180 ms. Elle est coupée si l'utilisateur a demandé moins d'animations.</li>
+    <li><b>Une seule source</b> : l'état passe par le <em>même</em> magasin de j'aime que le fil et le détail (iOS <code>ContentCardStore</code> + le registre des posts ; web : registre des caisses <code>['posts', id]</code>). Le fil, la feuille et toutes les autres cartes du même post changent ensemble.</li>
+    <li><b>Réseau</b> : <code>POST</code> ou <code>DELETE</code> du j'aime, avec une seule requête en vol par publication. Des touchers rapides se regroupent, et seul le dernier état voulu part.</li>
+    <li><b>En cas d'échec</b>, on revient à la photographie, avec un toast discret (« Impossible d'aimer pour le moment »), jamais une alerte. <b>Hors ligne</b>, l'action entre dans l'<code>OfflineQueue</code> (premier entré, premier sorti, au retour du réseau) et l'état local reste affiché.</li>
+    <li>La réponse du serveur (<code>likes</code>, <code>isLikedByMe</code>) fait foi. Elle ne déclenche aucun rendu si elle confirme l'état local.</li>
+  </ol>
+
+  <h3>7.5 Chargement, indisponible, cache</h3>
+  <ul class="rules">
+    <li><b>Cache d'abord</b> : une carte déjà vue s'affiche dès la première image. Les compteurs et mon état se rafraîchissent ensuite en silence (périmés après 60 s, comme aujourd'hui).</li>
+    <li>Le <b>squelette</b> ne paraît que sur un cache vide. Sa hauteur est celle de la face attendue, devinée d'après le lien (<code>/r/</code> ou <code>/s/</code> → 260, sinon 160), pour que la bulle ne saute pas. Il ne scintille pas si l'utilisateur a demandé moins d'animations.</li>
+    <li><b>Indisponible</b> (403, 404 ou 410 : supprimée, expirée ou hors de mon audience) : une ligne atténuée, non touchable, « Ce contenu n'est plus disponible », avec l'icône du type. Elle n'affiche ni « Réessayer » ni le texte du lien.</li>
+  </ul>
+
+  <h2 id="questions">8. Questions au porteur</h2>
+  <ol>
+    <li><b>Le contour d'accent</b> : un liseré autour du glyphe blanc (comme montré ici), ou un anneau autour de la pastille du compteur ? Le liseré est plus discret ; l'anneau se lit mieux sur une photo chargée.</li>
+    <li><b>Le compteur de vues</b> est montré comme un indicateur, pas comme une commande. Doit-il ouvrir la liste des spectateurs quand c'est <em>ma</em> publication ?</li>
+    <li><b>Les commentaires</b> : la carte d'aujourd'hui montre 💬 quand il y en a. La décision ne cite que vues · j'aime · favori, alors la planche le retire. Faut-il le garder, au toucher ouvrant la feuille sur ses commentaires ?</li>
+    <li><b>Le ▶ d'une vidéo</b> ouvre la feuille (lecture plein cadre). Faut-il plutôt lire la vidéo sans son, dans la bulle ?</li>
+    <li><b>L'avatar et le nom</b> ouvrent la feuille, comme le reste. Faut-il qu'ils ouvrent plutôt le profil de l'auteur (une troisième cible) ?</li>
+    <li><b>Le favori</b> passe du jaune (<code>MeeshyColors.warning</code>, aujourd'hui) au contour d'accent, pour que les trois compteurs suivent une seule loi. D'accord ?</li>
+    <li><b>« Orientation »</b> est lue ici comme l'inclinaison ± l'alignement d'Imager. Fallait-il comprendre aussi le format du visuel (portrait, carré, paysage) tiré par la graine ? Cela ferait varier la hauteur de la bulle.</li>
+    <li><b>Aperçu d'un diaporama</b> : une mosaïque de trois (une grande, deux petites, « +N »), ou seulement la première image en grand ?</li>
+    <li><b>Où se compose l'image d'aperçu</b> d'un texte ou d'un son : à la passerelle, au premier robot (rendu serveur mis en cache), ou dans l'app, à la publication (téléversé avec le post) ? Le second chemin ne marche ni pour les anciens posts ni dans une conversation chiffrée.</li>
+  </ol>
+</div>
+
+<script>
+(() => {
+  const root = document.documentElement;
+  document.querySelectorAll('[data-set-theme]').forEach((b) => b.addEventListener('click', () => {
+    const v = b.getAttribute('data-set-theme');
+    if (v) root.setAttribute('data-theme', v); else root.removeAttribute('data-theme');
+  }));
+  const hit = document.getElementById('hitToggle');
+  hit.addEventListener('click', () => {
+    const on = document.body.classList.toggle('hit-debug');
+    hit.setAttribute('aria-pressed', String(on));
+  });
+
+  /* ── Icônes ── */
+  const I = {
+    eye: '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M12 4.8C6.6 4.8 2.7 8.7 1.3 12c1.4 3.3 5.3 7.2 10.7 7.2s9.3-3.9 10.7-7.2C21.3 8.7 17.4 4.8 12 4.8zm0 11.6a4.4 4.4 0 1 1 0-8.8 4.4 4.4 0 0 1 0 8.8zm0-2.2a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4z"/></svg>',
+    heart: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.6s-7.6-4.5-9.6-9.1C.9 8.1 3 4.4 6.8 4.4c2.1 0 3.6 1.2 5.2 3 1.6-1.8 3.1-3 5.2-3 3.8 0 5.9 3.7 4.4 7.1-2 4.6-9.6 9.1-9.6 9.1z"/></svg>',
+    bookmark: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 3h11a1.5 1.5 0 0 1 1.5 1.5V21l-7-4.6L5 21V4.5A1.5 1.5 0 0 1 6.5 3z"/></svg>',
+    play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 4.8v14.4L19.5 12z"/></svg>',
+    tr: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h10M8 3v2M5 5c1 4 4 7 7 8M11 5c-1 4-4 7-8 8M13 21l4-10 4 10M14.5 17.5h5"/></svg>',
+    copy: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg>',
+    open: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>',
+    post: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>',
+    reel: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3.5" y="5" width="17" height="14" rx="3"/><path d="M10.5 9.5v5l4-2.5z" fill="currentColor"/></svg>',
+    story: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-dasharray="3.2 2.4"><circle cx="12" cy="12" r="8.5"/></svg>',
+    status: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M8.5 14.5c1.8 2 5.2 2 7 0M9 9.5h.01M15 9.5h.01"/></svg>',
+    link: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>',
+  };
+  const KIND = { post: 'Publication', reel: 'Réel', story: 'Story', status: 'Humeur' };
+
+  /* ── Imager : les 14 palettes et 8 typographies (message-card-templates.ts, miroir iOS) ── */
+  const PALETTES = [
+    ['Aurore', ['#1B1340','#2A1B5C','#0E0A24'], 'rgba(236,72,153,.28)', '#FFFFFF', '#A78BFA'],
+    ['Minuit', ['#0B1020','#111827'], 'rgba(59,130,246,.22)', '#FFFFFF', '#60A5FA'],
+    ['Lagon', ['#042F2E','#0F766E'], 'rgba(45,212,191,.25)', '#FFFFFF', '#5EEAD4'],
+    ['Braise', ['#1C0A05','#431407','#7C2D12'], 'rgba(251,146,60,.3)', '#FFFFFF', '#FB923C'],
+    ['Forêt', ['#052E16','#14532D'], 'rgba(132,204,22,.2)', '#FFFFFF', '#A3E635'],
+    ['Velours', ['#3B0764','#701A75'], 'rgba(244,114,182,.3)', '#FFFFFF', '#F0ABFC'],
+    ['Ardoise', ['#18181B','#27272A'], null, '#FFFFFF', '#E4E4E7'],
+    ['Éditorial', ['#FBF8F1','#F1EADB'], null, '#1C1917', '#1C1917'],
+    ['Manuscrit', ['#FFF4E0','#FDE2C3'], 'rgba(251,146,60,.22)', '#3B2314', '#EA580C'],
+    ['Neige', ['#FFFFFF','#F1F5F9'], null, '#0F172A', '#6366F1'],
+    ['Pêche', ['#FFE4E6','#FECDD3'], 'rgba(255,255,255,.5)', '#4C0519', '#E11D48'],
+    ['Menthe', ['#ECFDF5','#D1FAE5'], null, '#064E3B', '#10B981'],
+    ['Citron', ['#FEFCE8','#FEF08A'], null, '#422006', '#CA8A04'],
+    ['Lavande', ['#F5F3FF','#DDD6FE'], 'rgba(255,255,255,.45)', '#2E1065', '#7C3AED'],
+  ];
+  const TYPEFACES = [
+    ['rond', '"Fredoka", sans-serif', 600, 1],
+    ['didone', '"Prata", serif', 400, 1],
+    ['plume', '"Caveat", cursive', 700, 1.12],
+    ['affiche', '"Anton", sans-serif', 400, 1],
+    ['futur', '"Saira Condensed", sans-serif', 800, 1.04],
+    ['machine', '"Cutive", serif', 400, .9],
+    ['marqueur', '"Permanent Marker", cursive', 400, .9],
+    ['système', 'var(--font-ui)', 700, 1],
+  ];
+  const TILTS = [['droite', 0], ['−3°', -3], ['+3°', 3]];
+  const ALIGNS = ['gauche', 'centré'];
+  const MOTIFS = ['silence', 'filet', 'guillemets', 'panneau', 'cadre'];
+
+  function fnv1a(str) {
+    let h = 0x811c9dc5;
+    for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+    return h >>> 0;
+  }
+  function seedOf(id) {
+    const h = fnv1a(id);
+    return { h, palette: h % 14, typeface: (h >>> 4) % 8, tilt: (h >>> 8) % 3, align: (h >>> 11) % 2, motif: (h >>> 13) % 5 };
+  }
+  const gradOf = (stops) => `linear-gradient(160deg, ${stops.map((c, i) => `${c} ${Math.round(i / Math.max(1, stops.length - 1) * 100)}%`).join(', ')})`;
+  function extract(text) {
+    const t = text.trim();
+    if (t.length <= 140) return t;
+    const cut = t.slice(0, 140); return cut.slice(0, cut.lastIndexOf(' ')) + '…';
+  }
+  const sizeFor = (t) => (t.length <= 40 ? 26 : t.length <= 90 ? 20 : 16);
+
+  function imagerFace(id, text, emoji, scale) {
+    const s = seedOf(id);
+    const [, stops, glow, ink, accent] = PALETTES[s.palette];
+    const [, fam, wt, k] = TYPEFACES[s.typeface];
+    const body = emoji ? text : extract(text);
+    const px = (emoji ? 18 : sizeFor(body)) * k;
+    const center = s.align === 1;
+    const motif = MOTIFS[s.motif];
+    const inner = `${motif === 'filet' ? `<div class="rule" style="background:${accent}"></div>` : ''}${motif === 'guillemets' ? `<div class="qm" style="color:${accent}">“</div>` : ''}${emoji ? `<span class="emoji">${emoji}</span>` : ''}<div class="txt" style="font-family:${fam};font-weight:${wt};font-size:${px}px;line-height:1.2;color:${ink};-webkit-line-clamp:5">${body}</div>`;
+    const panelBg = ink === '#FFFFFF' ? 'rgba(255,255,255,.08)' : 'rgba(255,255,255,.62)';
+    const block = motif === 'panneau' ? `<div class="block panel-d" style="background:${panelBg}">${inner}</div>` : `<div class="block">${inner}</div>`;
+    return {
+      bg: `<div class="bg" style="background:${gradOf(stops)}"></div>${glow ? `<div class="glow" style="background:radial-gradient(circle at 75% 25%, ${glow}, transparent 55%)"></div>` : ''}`,
+      content: `<div class="imager ${center ? 'center' : ''}" style="transform:rotate(${TILTS[s.tilt][1]}deg)">${motif === 'cadre' ? `<div class="frame-d" style="border-color:${accent}8C"></div>` : ''}${block}</div>`,
+      seed: s,
+    };
+  }
+
+  function wave(n, seed) {
+    let x = seed || 7; const bars = [];
+    for (let i = 0; i < n; i++) { x = (Math.imul(x, 1103515245) + 12345) >>> 0; const v = 0.25 + ((x >>> 16) % 1000) / 1000 * 0.75; const env = Math.sin(Math.PI * (i + .5) / n) * .5 + .5; bars.push(`<i style="height:${Math.round(v * env * 100)}%"></i>`); }
+    return bars.join('');
+  }
+
+  /* ── Les faces ── */
+  const TEXT_ID = '674b1f0e9c3a2d0012ab34cd';
+  const MOOD_ID = '674b23c45b62de00150a1b2c';
+  const AUDIO_ID = '674b2555c9d3f000162c3d4e';
+  const FACES = {
+    image: { name: 'Image', kind: 'post', h: 210, who: ['AD', 'Amani Diallo', '2 h'], caption: 'Le marché de Sandaga au lever du soleil — les couleurs avant la foule, et ce silence qu\'on n\'entend qu\'à cette heure-là.', lang: 'FR', note: 'Photo 4:3 → 280 × 210. Légende traduite de l\'anglais.', face: () => ({ bg: '<div class="bg ph-market"></div>', content: '' }) },
+    video: { name: 'Vidéo', kind: 'reel', h: 260, who: ['KO', 'Kofi Owusu', 'hier'], caption: 'Trois heures de route pour ce coucher de soleil. Ça valait chaque minute.', lang: 'FR', note: 'Réel portrait → 260. La vignette porte ▶ et la durée au centre, pour laisser la bande du bas aux compteurs.', face: () => ({ bg: '<div class="bg ph-sunset"></div>', content: `<div class="centerplay">${I.play}0:42</div>` }) },
+    audio: { name: 'Son', kind: 'post', h: 180, who: ['MN', 'Mama Ndiaye', '3 j'], caption: 'Ma grand-mère raconte l\'histoire du baobab, en wolof.', lang: 'FR', note: 'Le fond est le dégradé tiré par la graine (comme un texte). ▶ lit le son sur place.', face: () => { const f = imagerFace(AUDIO_ID, '', null); return { bg: f.bg, content: `<div class="audio-row"><button class="playbtn" type="button" aria-label="Écouter, 1 minute 12">${I.play}</button><div class="wave">${wave(34, 11)}</div><span class="audio-dur">1:12</span></div>` }; } },
+    slideshow: { name: 'Diaporama', kind: 'post', h: 220, who: ['FS', 'Fatou Sow', '5 h'], caption: 'Mariage de Fatou ✨ cinq photos, cinq moments.', lang: 'FR', note: 'La hauteur suit la 1re page. « 2/5 » et les points sont regroupés dans une seule capsule, au-dessus des compteurs.', face: () => ({ bg: '<div class="bg ph-wedding"></div>', content: '<div class="dots"><b>2/5</b><i></i><i class="cur"></i><i></i><i></i><i></i></div>' }) },
+    text: { name: 'Post texte (Imager)', kind: 'post', h: 220, who: ['AD', 'Amani Diallo', '2 h'], caption: null, faceLang: 'FR', note: 'Sans média : visuel Imager tiré par la graine de l\'id. Rien sous la face. La pastille de langue passe sur la face.', face: () => imagerFace(TEXT_ID, 'On ne traduit pas une langue, on traduit un monde. Merci à toutes celles et ceux qui écrivent ici dans la leur.', null) },
+    mood: { name: 'Humeur', kind: 'status', h: 220, who: ['YB', 'Yaw Boateng', '20 min'], caption: null, note: 'L\'émoji en grand et le texte court, sur le visuel tiré par la graine.', face: () => imagerFace(MOOD_ID, 'Journée parfaite.', '🌞') },
+    story: { name: 'Story texte', kind: 'story', h: 260, who: ['LM', 'Lina Mensah', '6 h'], caption: null, note: 'Une story a toujours sa scène, avec le fond choisi par l\'auteur : on la montre telle quelle (player arrêté), sans Imager.', face: () => ({ bg: '<div class="bg" style="background:radial-gradient(circle at 30% 20%, #f0abfc, transparent 45%), linear-gradient(200deg,#7c3aed,#db2777 60%,#f59e0b)"></div>', content: '<div class="imager center"><div class="block"><div class="txt" style="font-family:\'Prata\',serif;font-size:28px;line-height:1.15;color:#fff;-webkit-line-clamp:4;text-shadow:0 2px 8px rgba(0,0,0,.25)">Nouveau chapitre.</div></div></div>' }) },
+  };
+
+  function statsHTML(st, counts) {
+    const [v, l, f] = counts || ['1,2 k', st.liked ? '57' : '56', st.fav ? '13' : '12'];
+    return `<div class="stats">
+      <span class="stat views ${st.viewed ? 'on' : ''}" aria-hidden="true">${I.eye}${v}</span>
+      <button type="button" class="stat like ${st.liked ? 'on' : ''}" aria-pressed="${!!st.liked}" aria-label="J'aime, ${l}">${I.heart}${l}</button>
+      <span class="sp"></span>
+      <button type="button" class="stat fav ${st.fav ? 'on' : ''}" aria-pressed="${!!st.fav}" aria-label="Favori, ${f}">${I.bookmark}${f}</button>
+    </div>`;
+  }
+
+  function cardHTML(key, opts = {}) {
+    const F = FACES[key];
+    const st = Object.assign({ viewed: true, liked: false, fav: false }, opts.state || {});
+    const accent = opts.accent || '#6366F1';
+    if (opts.loading) {
+      const h = F.kind === 'reel' || F.kind === 'story' ? 260 : 160;
+      return `<div class="card" role="img" aria-label="Chargement d'un lien"><div class="skel" style="height:${h}px"></div><div style="padding:10px 12px;display:grid;gap:8px"><div class="skel-line" style="width:70%"></div><div class="skel-line" style="width:45%"></div></div></div>`;
+    }
+    if (opts.unavailable) {
+      return `<div class="card"><div class="unavail">${I[F.kind].replace('aria-hidden="true"', 'aria-hidden="true"')}<span>Ce contenu n'est plus disponible</span></div></div>`;
+    }
+    const f = F.face();
+    const [ini, name, when] = F.who;
+    const langFace = F.faceLang ? `<button type="button" class="lang-face" aria-label="Traduit de l'anglais">${I.tr}${F.faceLang}</button>` : '';
+    const cap = F.caption ? `<div class="caption"><div class="txt"><button type="button" class="lang" aria-label="Traduit de l'anglais">${I.tr}${F.lang}</button>${F.caption}</div></div>` : '';
+    const row = `<div class="actions" data-actions><div class="sum"><span class="title" aria-hidden="true">${KIND[F.kind]} de ${name}</span>${cap}</div><button type="button" class="act" aria-label="Copier le lien">${I.copy}</button><button type="button" class="act" aria-label="Ouvrir">${I.open}</button></div>`;
+    return `<article class="card" style="--accent:${accent}" aria-label="${KIND[F.kind]} de ${name}, il y a ${when}">
+      <div class="face" style="height:${F.h}px">${f.bg}${f.content}
+        <div class="author"><span class="av">${ini}</span><span class="name">${name}</span><span class="when">· ${when}</span><span class="sp"></span>${langFace}<span class="pill">${I[F.kind]}${KIND[F.kind]}</span></div>
+        ${statsHTML(st)}
+      </div>${row}</article>`;
+  }
+
+  /* Anatomie */
+  const anat = document.getElementById('anatStage');
+  anat.innerHTML = `<div style="position:relative">${cardHTML('image', { state: { viewed: true, liked: true } })}
+    <span class="mk" style="left:-10px;top:12px">1</span><span class="mk" style="left:60px;top:-10px">2</span><span class="mk" style="right:-10px;top:-10px">3</span>
+    <span class="mk" style="left:-10px;top:150px">4</span><span class="mk" style="left:96px;top:186px">5</span><span class="mk" style="left:-10px;top:230px">6</span><span class="mk" style="right:-10px;top:230px">7</span></div>`;
+
+  /* Faces */
+  document.getElementById('facesGrid').innerHTML = Object.keys(FACES).map((k) =>
+    `<div class="cell"><span class="lbl">${FACES[k].name}</span><div class="stage th-dark">${cardHTML(k)}</div><span class="note">${FACES[k].note}</span></div>`).join('');
+
+  /* États */
+  const STATES = [
+    ['Repos (non vu)', { viewed: false }],
+    ['Vu', { viewed: true }],
+    ['Liké', { viewed: true, liked: true }],
+    ['Favori', { viewed: true, fav: true }],
+    ['Vu + liké + favori', { viewed: true, liked: true, fav: true }],
+    ['Chargement', null, 'loading'],
+    ['Indisponible', null, 'unavailable'],
+  ];
+  document.getElementById('statesWrap').innerHTML = Object.keys(FACES).map((k, i) =>
+    `<h3>${FACES[k].name}</h3><div class="grid">${STATES.map(([lbl, st, special]) =>
+      `<div class="cell"><span class="lbl">${lbl}</span><div class="stage ${i % 2 ? 'th-light' : 'th-dark'}">${cardHTML(k, { state: st || {}, loading: special === 'loading', unavailable: special === 'unavailable', accent: i % 2 ? '#E11D48' : '#6366F1' })}</div></div>`).join('')}</div>`).join('') +
+    '<p class="sub">Les faces alternent entre le thème sombre (accent indigo) et le thème clair (accent rose, #E11D48) pour montrer que le contour suit l\'accent de la conversation.</p>';
+
+  /* Bulles */
+  function conv(theme, title, accent) {
+    return `<div class="conv ${theme}"><span class="hdr">${title}</span>
+      <div class="msg other"><div class="bubble"><div class="said">Regarde ça 👀</div>${cardHTML('image', { accent, state: { viewed: true } })}<div class="time">14:02</div></div></div>
+      <div class="msg mine"><div class="bubble"><div class="said">Et celle-ci, je l'adore</div>${cardHTML('text', { accent, state: { viewed: true, liked: true } })}<div class="time">14:03 ✓✓</div></div></div>
+      <div class="msg other"><div class="bubble">${cardHTML('video', { accent, state: { viewed: false, fav: true } })}<div class="time">14:05</div></div></div>
+    </div>`;
+  }
+  document.getElementById('bubblesWrap').innerHTML = conv('th-dark', 'Thème sombre', '#6366F1') + conv('th-light', 'Thème clair', '#0D9488');
+
+  /* Graine */
+  const IDS = ['674b1f0e9c3a2d0012ab34cd', '674b20a17e5f8c0013cd56ef', '674b2233aa01bc0014ef7890', '674b23c45b62de00150a1b2c', '674b2555c9d3f000162c3d4e', '674b26e6e0a41200174e5f60'];
+  const SAMPLE = ['On ne traduit pas une langue, on traduit un monde.', 'Qui vient au concert samedi ?', 'Première neige à Montréal. Je n\'ai jamais eu aussi froid, ni été aussi heureux.', 'Journée parfaite.', 'Nouveau départ.', 'Le meilleur thiéboudienne de la ville est rue 10. Je ne dirai rien de plus.'];
+  document.getElementById('seedGrid').innerHTML = IDS.map((id, i) => {
+    const f = imagerFace(id, SAMPLE[i], i === 3 ? '🌞' : null);
+    const s = f.seed;
+    const pal = PALETTES[s.palette];
+    return `<div class="cell"><div class="seed-meta">id <b>${id}</b><br>h = <b>0x${s.h.toString(16).padStart(8, '0')}</b><br>
+      palette <b>${s.palette} · ${pal[0]}</b> <span class="swatch" style="background:${gradOf(pal[1])}"></span><br>
+      typo <b>${s.typeface} · ${TYPEFACES[s.typeface][0]}</b> · orientation <b>${TILTS[s.tilt][0]}, ${ALIGNS[s.align]}</b> · motif <b>${MOTIFS[s.motif]}</b></div>
+      <div class="stage th-dark"><article class="card"><div class="face" style="height:220px">${f.bg}${f.content}
+        <div class="author"><span class="av">AD</span><span class="name">Amani Diallo</span><span class="when">· 2 h</span><span class="sp"></span><span class="pill">${I[i === 3 ? 'status' : 'post']}${i === 3 ? 'Humeur' : 'Publication'}</span></div>${statsHTML({ viewed: true })}</div></article></div></div>`;
+  }).join('');
+
+  /* OG */
+  const ogAuthor = (ini, name) => `<div class="oga"><span class="av">${ini}</span>${name}</div>`;
+  const ogKind = (k) => `<div class="ogk">${I[k]}${KIND[k]}</div>`;
+  const ogChrome = (ini, name, k) => `<div class="ogveil-t"></div><div class="ogveil-b"></div>${ogAuthor(ini, name)}${ogKind(k)}<div class="ogmark">meeshy</div>`;
+  function ogImager(id, text, emoji) {
+    const s = seedOf(id);
+    const [, stops, glow, ink, accent] = PALETTES[s.palette];
+    const [, fam, wt, k] = TYPEFACES[s.typeface];
+    const center = s.align === 1; const motif = MOTIFS[s.motif];
+    const cq = (emoji ? 4.2 : text.length <= 40 ? 6.4 : text.length <= 90 ? 5 : 4) * k;
+    const inner = `${motif === 'filet' ? `<div class="rule" style="background:${accent}"></div>` : ''}${motif === 'guillemets' ? `<div class="qm" style="color:${accent}">“</div>` : ''}${emoji ? `<span class="emoji">${emoji}</span>` : ''}<div style="font-family:${fam};font-weight:${wt};font-size:${cq}cqi;line-height:1.2;color:${ink}">${text}</div>`;
+    const block = motif === 'panneau' ? `<div class="block panel-d" style="background:${ink === '#FFFFFF' ? 'rgba(255,255,255,.08)' : 'rgba(255,255,255,.62)'}">${inner}</div>` : `<div class="block">${inner}</div>`;
+    return `<div class="bg" style="background:${gradOf(stops)}"></div>${glow ? `<div class="bg" style="background:radial-gradient(circle at 75% 25%, ${glow}, transparent 55%)"></div>` : ''}<div class="ogimager ${center ? 'center' : ''}" style="transform:rotate(${TILTS[s.tilt][1]}deg)">${motif === 'cadre' ? `<div class="frame-d" style="border-color:${accent}8C"></div>` : ''}${block}</div>`;
+  }
+  const OG = [
+    ['Vidéo', 'Vignette extraite (le <code>thumbnailUrl</code> du rendu vidéo), ▶ et durée au centre. Garder <code>og:video</code> quand un rendu H.264 existe.', () => `<div class="bg ph-sunset"></div>${ogChrome('KO', 'Kofi Owusu', 'reel')}<div class="ogplay">${I.play}0:42</div>`],
+    ['Son', 'Le dégradé tiré par la graine, une forme d\'onde (calculée depuis le son, sinon pseudo-aléatoire à partir de la graine), ▶ et durée.', () => `${ogImager(AUDIO_ID, '', null)}${ogChrome('MN', 'Mama Ndiaye', 'post')}<div class="ogwave"><span class="pb">${I.play}</span><div class="w">${wave(48, 11)}</div><span class="d">1:12</span></div>`],
+    ['Image', 'L\'image en grand et nette : la variante ≤ 1200 px, recadrée au centre (son point focal s\'il existe). Si son format s\'écarte de plus de 25 % du cadre, on la pose entière sur son propre flou.', () => `<div class="bg ph-market"></div>${ogChrome('AD', 'Amani Diallo', 'post')}`],
+    ['Diaporama', 'Une mosaïque (la 1re en grand, les deux suivantes, puis « +N ») : voir Q8.', () => `<div class="mosaic"><div class="ph-wedding"></div><div class="ph-sea"></div><div class="ph-green"><div class="more">+2</div></div></div>${ogChrome('FS', 'Fatou Sow', 'post')}`],
+    ['Texte', 'Composé par Imager avec la MÊME graine que la carte, et le texte servi par le Prisme dans la langue du robot (<code>unfurlLanguageOf</code>).', () => `${ogImager(TEXT_ID, 'On ne traduit pas une langue, on traduit un monde. Merci à toutes celles et ceux qui écrivent ici dans la leur.', null)}${ogChrome('AD', 'Amani Diallo', 'post')}`],
+    ['Humeur', 'L\'émoji en grand et le texte court, avec la même graine.', () => `${ogImager(MOOD_ID, 'Journée parfaite.', '🌞')}${ogChrome('YB', 'Yaw Boateng', 'status')}`],
+  ];
+  document.getElementById('ogWrap').innerHTML = OG.map(([name, note, render]) =>
+    `<h3>${name}</h3><p class="sub" style="margin-top:0">${note}</p><div class="two" style="grid-template-columns: repeat(auto-fit, minmax(260px, 1fr))">
+      <div class="cell"><span class="lbl">1200 × 630</span><div class="og wide" role="img" aria-label="Aperçu ${name} 1200 par 630">${render()}</div></div>
+      <div class="cell" style="max-width:420px"><span class="lbl">1200 × 1200</span><div class="og square" role="img" aria-label="Aperçu ${name} carré">${render()}</div></div></div>`).join('');
+})();
+</script>
+</body>
+</html>

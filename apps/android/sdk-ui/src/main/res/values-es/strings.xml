@@ -8,11 +8,6 @@
     <string name="bubble_reply_attachment">Adjunto</string>
     <string name="bubble_file_open">Abrir archivo</string>
     <string name="live_location_remaining">%1$s restantes</string>
-    <string name="live_location_duration_15m">15 min</string>
-    <string name="live_location_duration_30m">30 min</string>
-    <string name="live_location_duration_1h">1 hora</string>
-    <string name="live_location_duration_2h">2 horas</string>
-    <string name="live_location_duration_8h">8 horas</string>
     <string name="bubble_audio_play">Reproducir mensaje de voz</string>
     <string name="bubble_file_size_bytes">%1$s B</string>
     <string name="bubble_file_size_kb">%1$s KB</string>
@@ -23,13 +18,14 @@
     <string name="bubble_burned_a11y">Mensaje visto y eliminado</string>
     <string name="emoji_react_with">Reaccionar con %1$s</string>
     <string name="language_strip_select">Leer en %1$s</string>
-    <string name="time_relative_now">ahora</string>
-    <string name="time_relative_seconds">%1$d s</string>
-    <string name="time_relative_minutes">%1$d min</string>
-    <string name="time_relative_hours">%1$d h</string>
-    <string name="time_relative_days">%1$d d</string>
-    <string name="time_relative_weeks">%1$d sem</string>
-    <string name="time_relative_months">%1$d meses</string>
+    <string name="time_relative_seconds">%1$dseg</string>
+    <string name="time_relative_minutes">%1$dmin</string>
+    <string name="time_relative_hours">%1$dh</string>
+    <string name="time_relative_days">%1$dd</string>
+    <string name="time_relative_weeks">%1$dsem</string>
+    <string name="time_relative_months">%1$dm</string>
+    <string name="time_relative_year">%1$da</string>
+    <string name="time_relative_years">%1$da</string>
     <string name="time_relative_long_now">ahora mismo</string>
     <string name="time_relative_long_yesterday">ayer</string>
     <string name="time_relative_long_seconds">hace %1$d s</string>
@@ -43,4 +39,8 @@
     <string name="bubble_a11y_file">Archivo %1$s</string>
     <string name="bubble_a11y_pinned">Fijado</string>
     <string name="bubble_a11y_ephemeral">Mensaje autodestructivo</string>
+    <string name="skeleton_link_row_loading">Cargando un enlace</string>
+    <string name="talkie_send_voice">El walkie-talkie no pasa ahora mismo: envía un mensaje de voz.</string>
+    <string name="use_this_phone_number">Usar el número de este teléfono</string>
+    <string name="viewer_keep_in_kernel_audio_hint">Guarda una copia cifrada de este audio en tu Kernel, sin su transcripción.</string>
 </resources>

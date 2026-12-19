@@ -3,24 +3,30 @@ import Combine
 import MeeshySDK
 import MeeshyUI
 
-/// L'inscription, en phases vivantes (#8288).
+/// L'inscription épurée (#23998) : téléphone, e-mail, « Créer mon compte ».
 ///
-/// Elle remplace un assistant de huit étapes (#5218), puis un écran d'un seul
-/// tenant ; la directive porteur du 2026-09-27 la réagence en quatre temps :
+/// Elle remplace un assistant de huit étapes (#5218), puis les phases vivantes
+/// (#8288) ; la directive porteur du 2026-12-15 la réduit à ce qu'il faut
+/// SAISIR, les détails vivant dans les conditions d'utilisation :
 ///
 /// 1. le téléphone, dans un verre liquide qui ondule à la frappe
 ///    (`SignupView+Phone.swift`) — REQUIS (#9343) : rien ne le passe, son
 ///    refus se dit sous le champ ;
 /// 2. l'adresse, qui paraît à un numéro plausible ;
-/// 3. la carte d'identité en verre : nom affiché et @pseudo pré-dérivés et
-///    modifiables, refus, « Valider mon compte maintenant »
-///    (`SignupView+Card.swift`) ;
-/// 4. le code à 6 chiffres DANS la carte ; le code juste — ou le lien ouvert —
-///    lance le feu d'artifice, et « S'inscrire » devient « Parler aux autres ».
+/// 3. deux puces : `@pseudo` (l'identité déduite de l'adresse) et la langue de
+///    lecture. On les touche pour modifier ; rien d'autre ne se lit au repos.
+///    La puce d'identité déplie le nom affiché, le pseudo et le mot de passe
+///    facultatif (`SignupView+Card.swift`), et s'ouvre d'elle-même quand un
+///    refus les vise (pseudo pris) ;
+/// 4. « Créer mon compte » crée le compte et ouvre la session. La preuve de
+///    l'adresse se fait APRÈS, par la carte e-mail de l'accueil et
+///    l'invitation à valider (délai de grâce #8238).
 ///
-/// La loi des phases est `SignupPhases` ; aucune seconde machine : l'inscription
-/// (`SignupRegistering`), le code (`EmailVerificationViewModel`), « Est-ce vous ? »,
-/// le feu d'artifice (`ArrivalFireworksCanvas`) et l'onboarding existent déjà.
+/// AUCUNE note permanente sous un champ : seuls les refus s'y posent.
+///
+/// Le code à 6 chiffres ne paraît plus que pour le compte SANS session — la
+/// revendication d'une adresse déjà utilisée (« Ce n'est pas moi », #8214) —,
+/// qui n'entre que par lui. La loi des phases reste `SignupPhases`.
 ///
 /// **Aucune attente ne précède la saisie ni ne la suit** : pas d'`asyncAfter`,
 /// pas de `debounce`, pas de délai d'auto-focus.
@@ -41,7 +47,7 @@ struct SignupView: View {
     /// quand elle est complète (#8216) — l'hôte la préremplit.
     var onSwitchToLogin: ((_ email: String?) -> Void)?
     /// Une session TENUE est à ouvrir (#8059, #8288) — la carte l'a validée, ou
-    /// « S'inscrire » entre sans code. L'hôte referme l'inscription et ouvre la
+    /// « Créer mon compte » entre sans code. L'hôte referme l'inscription et ouvre la
     /// session dans SON `onDismiss` : l'ouvrir plus tôt démonte l'écran qui
     /// présente l'inscription et la laisse orpheline. `nil` ⇒ ouverte aussitôt.
     var onVerified: ((@escaping ProvenSessionOpener) -> Void)?
@@ -49,10 +55,10 @@ struct SignupView: View {
     @FocusState var focusedField: SignupField?
     @State var isShowingLanguageSheet = false
     @State var isShowingCountryPicker = false
-    /// Le champ dont le (i) est DÉPLIÉ — un seul à la fois (#6441).
-    @State var expandedHint: SignupField?
-    @State var isPasswordWhyExpanded = false
-    @State var isPasswordRevealed = false
+    /// La puce d'identité a été touchée : nom affiché, pseudo et mot de passe
+    /// se déplient. Un refus qui les vise les déplie aussi, sans ce geste
+    /// (`showsIdentityEditor`).
+    @State var isIdentityEditorOpen = false
     @State var isShowingTerms = false
     @State var isShowingPrivacy = false
     @State var isShowingForgotPassword = false
@@ -98,7 +104,7 @@ struct SignupView: View {
             VStack(spacing: 0) {
                 closeBar
                 ScrollView {
-                    VStack(alignment: .leading, spacing: MeeshySpacing.xl) {
+                    VStack(alignment: .leading, spacing: MeeshySpacing.xxl) {
                         header
                         phoneField
                         if viewModel.progress.emailShown {
@@ -106,11 +112,8 @@ struct SignupView: View {
                                 .transition(phaseTransition)
                         }
                         if viewModel.progress.cardShown {
-                            identityCard
+                            accountSection
                                 .transition(phaseTransition)
-                            if case .editing = viewModel.card {
-                                languageChip
-                            }
                         }
                         submitSection
                         switchToLoginRow
@@ -133,19 +136,12 @@ struct SignupView: View {
                 }
                 // Le clavier suit le doigt et remonte si on relâche avant la fin —
                 // le mécanisme système, jamais un `DragGesture.onEnded` maison
-                // (directive porteur 2026-08-30).
                 .scrollDismissesKeyboard(.interactively)
             }
         }
-        // Le mot de passe paraît quand l'identité est DÉFINIE (#7897) et ne se
-        // referme plus : corriger son adresse ne fait pas disparaître ce
-        // qu'on y a tapé.
-        .adaptiveOnChange(of: viewModel.form.isIdentityDefined, initial: true) { _, defini in
-            guard defini, !isPasswordRevealed else { return }
-            withAnimation(phaseAnimation) { isPasswordRevealed = true }
-        }
-        // LE COMPTE VALIDÉ (#8288) — le code juste ou le lien ouvert : le feu
-        // d'artifice part de maintenant, et la réussite se sent et s'entend.
+        // LE COMPTE VALIDÉ (#8288) — le code juste d'une adresse revendiquée :
+        // le feu d'artifice part de maintenant, et la réussite se sent et
+        // s'entend.
         .adaptiveOnChange(of: viewModel.phase) { _, phase in
             guard phase == .verified else { return }
             celebrationStart = Date()
@@ -182,12 +178,11 @@ struct SignupView: View {
     private var closeBar: some View {
         HStack {
             Button {
-                HapticFeedback.light()
                 dismiss()
             } label: {
                 Image(systemName: "xmark")
                     .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .semibold))
-                    .foregroundColor(theme.textMuted)
+                    .foregroundStyle(theme.textMuted)
                     .meeshyTapTarget()
             }
             .accessibilityLabel(String(localized: "common.close", defaultValue: "Fermer", bundle: .main))
@@ -203,38 +198,16 @@ struct SignupView: View {
                 .font(MeeshyFont.relative(MeeshyFont.titleSize + 4, weight: .bold, design: .rounded))
                 .foregroundColor(theme.textPrimary)
                 .accessibilityAddTraits(.isHeader)
-
-            Text(String(localized: "auth.signup.subtitle", defaultValue: "Vous lirez tout le monde dans votre langue.", bundle: .main))
-                .font(MeeshyFont.relative(MeeshyFont.bodySize))
-                .foregroundColor(theme.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
     // MARK: - Phase 2 — l'adresse
 
-    /// L'AVERTISSEMENT DE VALIDATION, derrière un (i) (#6626). Replié n'est
-    /// pas perdu : le champ le porte en `accessibilityHint`, et le (i) le déplie.
-    private var emailHint: AuthInfoHint {
-        AuthInfoHint(
-            text: String(
-                localized: "auth.signup.email.verificationNotice",
-                defaultValue: "Nous vous enverrons un lien à cette adresse : il faudra l’ouvrir pour valider votre compte.",
-                bundle: .main
-            ),
-            buttonLabel: String(
-                localized: "auth.signup.email.hintLabel",
-                defaultValue: "Pourquoi un lien",
-                bundle: .main
-            )
-        )
-    }
-
+    /// Rien sous le champ au repos (#23998) : seul son refus s'y pose.
     private var emailField: some View {
         fieldBlock(
             field: .email,
-            label: String(localized: "auth.signup.email.label", defaultValue: "Adresse e-mail", bundle: .main),
-            hint: emailHint
+            label: String(localized: "auth.signup.email.label", defaultValue: "Adresse e-mail", bundle: .main)
         ) {
             // `.emailAddress` fait aussi office d'IDENTIFIANT pour le trousseau.
             TextField(
@@ -251,37 +224,111 @@ struct SignupView: View {
         }
     }
 
-    // MARK: - Pastille de langue
+    // MARK: - Phase 3 — les deux puces du compte (#23998)
 
-    private var languageChip: some View {
+    /// Ce qui suit l'adresse : au repos, deux puces et rien d'autre. Le compte
+    /// SANS session (adresse revendiquée) y attend son code, dans la carte.
+    @ViewBuilder
+    private var accountSection: some View {
+        switch viewModel.card {
+        case .editing:
+            VStack(alignment: .leading, spacing: MeeshySpacing.md) {
+                if viewModel.showsEmailTakenActions {
+                    emailTakenActions
+                }
+                accountChips
+                if showsIdentityEditor {
+                    identityEditor
+                        .transition(phaseTransition)
+                }
+            }
+        case .awaitingCode, .verified:
+            identityCard
+        }
+    }
+
+    /// L'édition de l'identité est dépliée : par le toucher de sa puce, ou
+    /// parce qu'un refus la vise — elle ne se referme pas sur lui.
+    var showsIdentityEditor: Bool {
+        isIdentityEditorOpen || viewModel.identityNeedsAttention
+    }
+
+    private var accountChips: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: MeeshySpacing.sm) { identityChip; languageChip }
+            VStack(alignment: .leading, spacing: MeeshySpacing.sm) { identityChip; languageChip }
+        }
+    }
+
+    /// `@pseudo` — l'identité DÉDUITE de l'adresse, montrée telle qu'elle
+    /// partira. La toucher déplie le nom affiché, le pseudo et le mot de passe.
+    private var identityChip: some View {
         Button {
-            HapticFeedback.light()
-            isShowingLanguageSheet = true
+            withAnimation(phaseAnimation) { isIdentityEditorOpen.toggle() }
         } label: {
-            HStack(spacing: MeeshySpacing.sm) {
-                Text(viewModel.form.systemLanguageFlag)
-                    .accessibilityHidden(true)
-                Text(languageChipTitle)
-                    .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .medium))
-                    .foregroundColor(theme.textSecondary)
-                Text(String(localized: "auth.signup.language.change", defaultValue: "Changer", bundle: .main))
+            HStack(spacing: MeeshySpacing.xs) {
+                Text(verbatim: identityChipTitle)
                     .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .semibold))
-                    .foregroundColor(MeeshyColors.indigo500)
-                Spacer(minLength: 0)
+                    .foregroundStyle(theme.textPrimary)
+                    .lineLimit(1)
+                Image(systemName: showsIdentityEditor ? "chevron.up" : "chevron.down")
+                    .font(MeeshyFont.relative(MeeshyFont.captionSize, weight: .semibold))
+                    .foregroundStyle(theme.textMuted)
+                    .accessibilityHidden(true)
             }
             .padding(.horizontal, MeeshySpacing.lg)
-            .frame(minHeight: 48)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: MeeshyRadius.md)
-                    .fill(theme.inputBackground)
-            )
+            .frame(minHeight: MeeshyControlSize.tapTarget)
+            .background(Capsule().fill(theme.inputBackground))
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(identityChipAccessibilityLabel)
+        .accessibilityHint(String(localized: "auth.signup.identity.chip.hint", defaultValue: "Modifier le nom affiché, le pseudo et le mot de passe", bundle: .main))
+        .accessibilityIdentifier("auth.signup.identity.chip")
+    }
+
+    private var identityChipTitle: String {
+        let pseudo = viewModel.form.effectiveUsername
+        return pseudo.isEmpty ? identityChipName : "@\(pseudo)"
+    }
+
+    private var identityChipName: String {
+        String(localized: "auth.signup.identity.username", defaultValue: "Pseudo", bundle: .main)
+    }
+
+    private var identityChipAccessibilityLabel: String {
+        let pseudo = viewModel.form.effectiveUsername
+        return pseudo.isEmpty ? identityChipName : "\(identityChipName) @\(pseudo)"
+    }
+
+    /// La langue de lecture — le Prisme, en une puce : le drapeau et le nom de
+    /// la langue. VoiceOver lit la phrase entière et l'état sélectionné.
+    private var languageChip: some View {
+        Button {
+            isShowingLanguageSheet = true
+        } label: {
+            HStack(spacing: MeeshySpacing.xs) {
+                Text(viewModel.form.systemLanguageFlag)
+                    .accessibilityHidden(true)
+                Text(verbatim: viewModel.form.systemLanguageNativeName)
+                    .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .semibold))
+                    .foregroundStyle(theme.textPrimary)
+                    .lineLimit(1)
+                Image(systemName: "chevron.down")
+                    .font(MeeshyFont.relative(MeeshyFont.captionSize, weight: .semibold))
+                    .foregroundStyle(theme.textMuted)
+                    .accessibilityHidden(true)
+            }
+            .padding(.horizontal, MeeshySpacing.lg)
+            .frame(minHeight: MeeshyControlSize.tapTarget)
+            .background(Capsule().fill(theme.inputBackground))
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(languageChipTitle)
         .accessibilityHint(String(localized: "auth.signup.language.hint", defaultValue: "Changer la langue de lecture", bundle: .main))
         .accessibilityAddTraits(.isSelected)
+        .accessibilityIdentifier("auth.signup.language.chip")
     }
 
     private var languageChipTitle: String {
@@ -313,18 +360,18 @@ struct SignupView: View {
         }
     }
 
-    // MARK: - « S'inscrire », puis « Parler aux autres »
+    // MARK: - « Créer mon compte », puis « Parler aux autres »
 
     private var submitSection: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.md) {
             if let banner = viewModel.bannerError {
                 HStack(alignment: .top, spacing: MeeshySpacing.sm) {
                     Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundColor(MeeshyColors.error)
+                        .foregroundStyle(MeeshyColors.error)
                         .accessibilityHidden(true)
                     Text(banner)
                         .font(MeeshyFont.relative(MeeshyFont.footnoteSize))
-                        .foregroundColor(MeeshyColors.error)
+                        .foregroundStyle(MeeshyColors.error)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(MeeshySpacing.md)
@@ -347,7 +394,7 @@ struct SignupView: View {
                     } else {
                         Text(primaryTitle)
                             .font(MeeshyFont.relative(MeeshyFont.headlineSize, weight: .bold))
-                            .foregroundColor(.white)
+                            .foregroundStyle(Color.white)
                     }
                 }
             }
@@ -378,60 +425,61 @@ struct SignupView: View {
         case .talk:
             return String(localized: "auth.signup.talk", defaultValue: "Parler aux autres", bundle: .main)
         case .signUp:
-            return String(localized: "auth.signup.submit", defaultValue: "S’inscrire", bundle: .main)
+            return String(localized: "auth.signup.submit", defaultValue: "Créer mon compte", bundle: .main)
         }
     }
 
     private var legalNotice: some View {
-        VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
-            Text(String(localized: "auth.signup.legal", defaultValue: "En continuant, vous acceptez les conditions d'utilisation et la politique de confidentialité.", bundle: .main))
-                .font(MeeshyFont.relative(MeeshyFont.footnoteSize))
-                .foregroundColor(theme.textMuted)
-                .fixedSize(horizontal: false, vertical: true)
+        Text(legalSentence)
+            .font(MeeshyFont.relative(MeeshyFont.footnoteSize))
+            .foregroundStyle(theme.textMuted)
+            .tint(MeeshyColors.indigo500)
+            .fixedSize(horizontal: false, vertical: true)
+            .environment(\.openURL, OpenURLAction { url in
+                guard let link = SignupLegalLink(url: url) else { return .systemAction }
+                switch link {
+                case .terms: isShowingTerms = true
+                case .privacy: isShowingPrivacy = true
+                }
+                return .handled
+            })
+            .accessibilityAction(named: Text(legalTerms)) { isShowingTerms = true }
+            .accessibilityAction(named: Text(legalPrivacy)) { isShowingPrivacy = true }
+    }
 
-            HStack(spacing: MeeshySpacing.lg) {
-                Button {
-                    isShowingTerms = true
-                } label: {
-                    Text(String(localized: "settings.terms", defaultValue: "Conditions d'utilisation", bundle: .main))
-                        .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .semibold))
-                        .foregroundColor(MeeshyColors.indigo500)
-                        .frame(minHeight: MeeshyControlSize.tapTarget)
-                }
-                Button {
-                    isShowingPrivacy = true
-                } label: {
-                    Text(String(localized: "settings.privacy_policy", defaultValue: "Politique de confidentialité", bundle: .main))
-                        .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .semibold))
-                        .foregroundColor(MeeshyColors.indigo500)
-                        .frame(minHeight: MeeshyControlSize.tapTarget)
-                }
-            }
-        }
+    private var legalTerms: String {
+        String(localized: "auth.signup.legal.terms", defaultValue: "conditions d'utilisation", bundle: .main)
+    }
+
+    private var legalPrivacy: String {
+        String(localized: "auth.signup.legal.privacy", defaultValue: "politique de confidentialité", bundle: .main)
+    }
+
+    private var legalSentence: AttributedString {
+        SignupLegalNotice.attributed(
+            format: String(localized: "auth.signup.legal.consent", defaultValue: "En continuant, vous acceptez les %1$@ et la %2$@.", bundle: .main),
+            terms: legalTerms,
+            privacy: legalPrivacy
+        )
     }
 
     private var switchToLoginRow: some View {
         Button {
-            HapticFeedback.light()
             onSwitchToLogin?(viewModel.loginEmail)
         } label: {
-            HStack(spacing: MeeshySpacing.xs) {
-                Text(String(localized: "auth.signup.haveAccount", defaultValue: "Déjà un compte ?", bundle: .main))
-                    .foregroundColor(theme.textMuted)
-                Text(String(localized: "auth.signup.signIn", defaultValue: "Se connecter", bundle: .main))
-                    .foregroundColor(MeeshyColors.indigo500)
-            }
-            .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .semibold))
-            .frame(maxWidth: .infinity, minHeight: 44)
+            Text(String(localized: "auth.signup.haveAccount", defaultValue: "J’ai déjà un compte", bundle: .main))
+                .foregroundStyle(MeeshyColors.indigo500)
+                .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .semibold))
+                .frame(maxWidth: .infinity, minHeight: 44)
         }
-        .accessibilityLabel(String(localized: "auth.signup.signIn", defaultValue: "Se connecter", bundle: .main))
+        .accessibilityLabel(String(localized: "auth.signup.haveAccount", defaultValue: "J’ai déjà un compte", bundle: .main))
     }
 
     // MARK: - Action
 
-    /// Le bouton principal : « Parler aux autres » ouvre la session validée ;
-    /// « S'inscrire » entre avec le compte déjà créé par la carte, ou crée le
-    /// compte — l'inscription sans code est permise (#8238).
+    /// Le bouton principal : « Créer mon compte » crée le compte et ouvre la session
+    /// — sans code, le délai de grâce le permet (#8238). « Parler aux autres »
+    /// ne paraît qu'au compte SANS session dont le code vient d'être validé.
     func attemptPrimary() {
         switch viewModel.primaryAction {
         case .talk:
@@ -497,41 +545,26 @@ struct SignupView: View {
     func fieldBlock<Content: View>(
         field: SignupField,
         label: String,
-        hint: AuthInfoHint? = nil,
         labelsContent: Bool = true,
         @ViewBuilder content: () -> Content
     ) -> some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
             Text(label)
                 .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .medium))
-                .foregroundColor(theme.textMuted)
+                .foregroundStyle(theme.textMuted)
 
             HStack(spacing: 0) {
                 // Un contenu qui porte plusieurs éléments (le champ de mot de
                 // passe et son œil, #8054) se libelle lui-même.
                 content()
-                    .modifier(FieldBlockAccessibility(label: label, hint: hint?.text ?? "", applies: labelsContent))
-                if let hint {
-                    AuthInfoHintButton(hint: hint, isExpanded: hintExpansion(for: field), tint: theme.textMuted)
-                }
+                    .modifier(FieldBlockAccessibility(label: label, applies: labelsContent))
             }
             .padding(.horizontal, MeeshySpacing.lg)
             .frame(minHeight: 48)
             .background(inputSurface(isFocused: focusedField == field))
 
             errorRow(for: field)
-            if let hint {
-                AuthInfoHintText(hint: hint, isExpanded: expandedHint == field, color: theme.textSecondary)
-            }
         }
-    }
-
-    /// LE DÉTAIL DERRIÈRE UN (i) (#6441) — un seul (i) déplié à la fois.
-    func hintExpansion(for field: SignupField) -> Binding<Bool> {
-        Binding(
-            get: { expandedHint == field },
-            set: { expandedHint = $0 ? field : nil }
-        )
     }
 
     /// Le refus se pose SOUS son champ, en `.footnote`, et VoiceOver le lit
@@ -562,13 +595,12 @@ struct SignupView: View {
 
 private struct FieldBlockAccessibility: ViewModifier {
     let label: String
-    let hint: String
     let applies: Bool
 
     @ViewBuilder
     func body(content: Content) -> some View {
         if applies {
-            content.accessibilityLabel(label).accessibilityHint(hint)
+            content.accessibilityLabel(label)
         } else {
             content
         }

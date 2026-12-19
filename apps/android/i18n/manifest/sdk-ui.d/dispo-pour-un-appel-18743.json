@@ -1,0 +1,66 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":sdk-ui": {
+      "resDir": "sdk-ui/src/main/res",
+      "entries": [
+        {
+          "androidName": "call_availability_a11y",
+          "status": "android-only"
+        },
+        {
+          "androidName": "call_availability_busy",
+          "status": "android-only"
+        },
+        {
+          "androidName": "call_availability_end",
+          "status": "android-only"
+        },
+        {
+          "androidName": "call_availability_evening",
+          "status": "android-only"
+        },
+        {
+          "androidName": "call_availability_failed",
+          "status": "android-only"
+        },
+        {
+          "androidName": "call_availability_who",
+          "status": "android-only"
+        },
+        {
+          "androidName": "call_availability_hour",
+          "status": "android-only"
+        },
+        {
+          "androidName": "call_availability_own_until",
+          "status": "android-only"
+        },
+        {
+          "androidName": "call_availability_pill",
+          "status": "android-only"
+        },
+        {
+          "androidName": "call_availability_share_person",
+          "status": "android-only"
+        },
+        {
+          "androidName": "call_availability_share_person_scope",
+          "status": "android-only"
+        },
+        {
+          "androidName": "call_availability_someone",
+          "status": "android-only"
+        },
+        {
+          "androidName": "call_availability_title",
+          "status": "android-only"
+        },
+        {
+          "androidName": "call_availability_until",
+          "status": "android-only"
+        }
+      ]
+    }
+  }
+}

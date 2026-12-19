@@ -67,8 +67,8 @@ export function SearchStatus({
         <button
           type="button"
           onClick={onRetry}
-          className="grid min-h-11 place-items-center rounded-chip px-4 text-caption font-semibold"
-          style={{ color: 'var(--color-ios-brand)' }}
+          className="btn-press grid min-h-11 place-items-center rounded-chip px-4 text-caption font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
+          style={{ color: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}
         >
           {text(language, 'search.retry')}
         </button>
@@ -92,8 +92,8 @@ export function LoadMore({ language, busy, onMore }: { readonly language: Interf
       data-search-more
       onClick={onMore}
       disabled={busy}
-      className="mx-auto grid min-h-11 place-items-center rounded-chip px-5 text-caption font-semibold"
-      style={{ color: 'var(--color-ios-brand)' }}
+      className="btn-press mx-auto grid min-h-11 place-items-center rounded-chip px-5 text-caption font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
+      style={{ color: 'var(--color-ios-brand)', outlineColor: 'var(--color-ios-brand)' }}
     >
       {text(language, busy ? 'search.loading' : 'search.loadMore')}
     </button>

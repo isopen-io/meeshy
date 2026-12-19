@@ -49,11 +49,12 @@ struct SharePlanTests {
         Row(label: "texte venu d’une autre app", entry: .text("Hello"), expected: [.send, .publishPost, .publishStory, .studio]),
         Row(label: "lien", entry: .link(url: "https://festival-lumiere.org", text: nil),
             expected: [.send, .caption, .publishPost, .publishStory, .studio, .copyLink, .shareOut]),
-        Row(label: "1 image", entry: .media([image()], text: nil), expected: [.send, .caption, .publishPost, .publishStory, .studio]),
+        Row(label: "1 image — s'enregistre dans Photos (#22723)", entry: .media([image()], text: nil),
+            expected: [.send, .caption, .publishPost, .publishStory, .studio, .save]),
         Row(label: "1 vidéo qui qualifie", entry: .media([video()], text: nil),
-            expected: [.send, .caption, .publishPost, .publishStory, .publishReel, .studio]),
+            expected: [.send, .caption, .publishPost, .publishStory, .publishReel, .studio, .save]),
         Row(label: "2 à 20 médias", entry: .media([image("a"), image("b"), video("c")], text: nil),
-            expected: [.send, .caption, .reorder, .grouping, .publishPost, .publishStory, .publishReel, .studio]),
+            expected: [.send, .caption, .reorder, .grouping, .publishPost, .publishStory, .publishReel, .studio, .save]),
         Row(label: "un audio : story sur fond uni et post audio, jamais un réel (D13)", entry: .media([audio()], text: nil),
             expected: [.send, .caption, .publishPost, .publishStory, .studio]),
         Row(label: "un fichier", entry: .media([file()], text: nil), expected: [.send, .caption]),
@@ -69,12 +70,12 @@ struct SharePlanTests {
         Row(label: "un message texte", entry: .messages([message()]), expected: [.send, .caption, .imager, .copyText]),
         Row(label: "plusieurs messages", entry: .messages([message(id: "a"), message(id: "b")]),
             expected: [.send, .caption, .reorder, .imager, .copyText]),
-        Row(label: "une publication", entry: .card(.post, url: "https://meeshy.me/p/1"),
-            expected: [.send, .caption, .publishPost, .publishStory, .copyLink, .shareOut]),
+        Row(label: "une publication — s'enregistre (#21306)", entry: .card(.post, url: "https://meeshy.me/p/1"),
+            expected: [.send, .caption, .publishPost, .publishStory, .save, .copyLink, .shareOut]),
         Row(label: "une story — republiable et recomposable (D14, #12644)", entry: .card(.story, url: "https://meeshy.me/s/1"),
-            expected: [.send, .caption, .publishPost, .publishStory, .publishReel, .studio, .copyLink, .shareOut]),
-        Row(label: "un réel", entry: .card(.reel, url: "https://meeshy.me/r/1"),
-            expected: [.send, .caption, .publishPost, .publishStory, .copyLink, .shareOut]),
+            expected: [.send, .caption, .publishPost, .publishStory, .publishReel, .studio, .save, .copyLink, .shareOut]),
+        Row(label: "un réel — s'enregistre (#21306)", entry: .card(.reel, url: "https://meeshy.me/r/1"),
+            expected: [.send, .caption, .publishPost, .publishStory, .save, .copyLink, .shareOut]),
         Row(label: "un profil (D15)", entry: .card(.profile, url: "https://meeshy.me/u/lea"), expected: [.send, .caption, .copyLink, .shareOut]),
         Row(label: "une invitation", entry: .card(.invitation, url: "https://meeshy.me/join/x"), expected: [.send, .caption, .copyLink, .shareOut]),
     ]
@@ -93,6 +94,16 @@ struct SharePlanTests {
         let plan = SharePlanner.plan(entry: .media([Self.video("v", durationMs: 1_000)], text: nil))
         #expect(!plan.actions.contains(.publishReel))
         #expect(plan.withheld.contains(ShareWithheld(action: .publishReel, reason: .notAReel)))
+    }
+
+    @Test func onlyVisualsSaveToPhotos() {
+        #expect(!Self.actions(.media([Self.image(), Self.file()], text: nil)).contains(.save))
+        #expect(!Self.actions(.media([Self.audio()], text: nil)).contains(.save))
+    }
+
+    @Test func overTheCapVisualsStillSave() {
+        let many = (0..<12).map { Self.image("i\($0)") }
+        #expect(Self.actions(.media(many, text: nil)).contains(.save))
     }
 
     @Test func mixOfFilesAndMediaDoesNotPublish() {

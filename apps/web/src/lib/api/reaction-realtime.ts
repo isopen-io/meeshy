@@ -1,6 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query';
 
-import type { StoryReactionPlan, StoryReactionSubject } from '@/lib/stories/reaction';
+import { withStoryBookmarkCount, withStoryBookmarked } from '@/lib/stories/bookmark';
+import { STORY_DEFAULT_REACTION, toggleStoryReaction, type StoryReactionPlan, type StoryReactionSubject } from '@/lib/stories/reaction';
 
 import { STORY_FEED_QUERY_KEY, storyPostQueryKey, type StoryFeedPost } from './stories';
 
@@ -120,10 +121,72 @@ export function applyStoryReactionEvent(
     plan: params.plan,
     byViewer: payload.userId === params.viewerId,
   };
-  queryClient.setQueryData<readonly StoryFeedPost[]>(STORY_FEED_QUERY_KEY, (stories) =>
-    stories === undefined ? stories : stories.map((s) => applyServedStoryReaction(s, change)),
-  );
-  queryClient.setQueryData<StoryFeedPost>(storyPostQueryKey(change.storyId), (story) =>
-    story === undefined ? story : applyServedStoryReaction(story, change),
-  );
+  writeReaderStory(queryClient, change.storyId, (story) => applyServedStoryReaction(story, change));
+}
+
+/**
+ * **`post:liked` / `post:unliked` ATTEIGNENT LE LECTEUR (#22635)** — le cœur
+ * posé ou retiré depuis un AUTRE appareil arrivait aux caisses de CARTES
+ * (`feed-realtime.ts#applyServedLike`) et jamais au corpus ni à la fiche du
+ * lecteur, qui gardaient « pas aimée » au compte d'avant. Même loi que
+ * `story:reacted` : compte ABSOLU, et mes réactions ne bougent que pour MON
+ * geste.
+ */
+export function applyServedStoryLike(
+  queryClient: QueryClient,
+  change: { readonly storyId: string; readonly emoji: string | undefined; readonly on: boolean; readonly byViewer: boolean; readonly likeCount: number },
+): void {
+  /* Sans emoji, le défaut de `LikeSchema` — celui que la passerelle a posé. */
+  const served = { storyId: change.storyId, emoji: change.emoji ?? STORY_DEFAULT_REACTION, likeCount: change.likeCount, byViewer: change.byViewer, plan: change.on ? 'add' : 'remove' } as const;
+  writeReaderStory(queryClient, change.storyId, (story) => applyServedStoryReaction(story, served));
+}
+
+/**
+ * **`post:reaction-added` / `post:reaction-removed` ATTEIGNENT LE LECTEUR
+ * (#22635)** — la jumelle par emoji. Son `aggregation.count` compte UN emoji,
+ * jamais le total que le lecteur affiche (`reactionCount`) : le poser
+ * fausserait le compteur dès qu'une story porte deux emojis. Seul MON geste
+ * (un autre de mes appareils) entre donc, par la bascule idempotente de
+ * l'optimiste — un rejeu ne recompte pas.
+ */
+export function applyViewerStoryReaction(
+  queryClient: QueryClient,
+  change: { readonly storyId: string; readonly emoji: string; readonly plan: StoryReactionPlan; readonly byViewer: boolean },
+): void {
+  if (!change.byViewer) return;
+  writeReaderStory(queryClient, change.storyId, (story) => toggleStoryReaction(story, change));
+}
+
+/**
+ * **`post:bookmarked` ATTEINT LE LECTEUR (#22636)** — le signet posé ou
+ * retiré depuis un AUTRE de mes appareils n'écrivait que les caisses de
+ * CARTES (`feed-realtime.ts#applyServedBookmark`) : le lecteur gardait son
+ * marque-page d'avant. L'événement est PERSONNEL (émis aux seuls sockets de
+ * l'auteur du geste), donc il décrit toujours le lecteur ; le compte, quand il
+ * est servi, est ABSOLU (miroir iOS `StoryViewerParticipation.applyServer`).
+ */
+export function applyServedStoryBookmark(
+  queryClient: QueryClient,
+  change: { readonly storyId: string; readonly on: boolean; readonly bookmarkCount: number | undefined },
+): void {
+  const { storyId, bookmarkCount } = change;
+  writeReaderStory(queryClient, storyId, (story) => {
+    const toggled = withStoryBookmarked(story, { storyId, on: change.on });
+    return bookmarkCount === undefined ? toggled : withStoryBookmarkCount(toggled, { storyId, count: bookmarkCount });
+  });
+}
+
+/**
+ * Le corpus et la fiche du lecteur — le parcours de
+ * `story-card-sync.ts#writeReaderStories`, tenu ici sans importer le pont : un
+ * écouteur temps réel qui tire le pont en fait un chunk partagé que le lecteur
+ * paie (mesuré par `feed-realtime.ts` : `story_reader` 18,99 → 23,61 Ko).
+ */
+function writeReaderStory(queryClient: QueryClient, storyId: string, update: (story: StoryFeedPost) => StoryFeedPost): void {
+  queryClient.setQueryData<readonly StoryFeedPost[]>(STORY_FEED_QUERY_KEY, (stories) => {
+    if (stories === undefined) return stories;
+    const next = stories.map(update);
+    return next.some((story, at) => story !== stories[at]) ? next : stories;
+  });
+  queryClient.setQueryData<StoryFeedPost>(storyPostQueryKey(storyId), (story) => (story === undefined ? story : update(story)));
 }

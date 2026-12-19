@@ -37,19 +37,22 @@ public struct APIConversationUserNested: Decodable, Sendable {
 public struct APIConversationUser: Decodable, Sendable, ProfileDecorWearer {
     public let id: String
     public let userId: String?
-    public let username: String?
-    public let displayName: String?
+    public var username: String?
+    public var displayName: String?
     public let firstName: String?
     public let lastName: String?
-    public let avatar: String?
+    public var avatar: String?
     public let banner: String?
     public let isOnline: Bool?
     public let lastActiveAt: Date?
     public let type: String?
-    public let user: APIConversationUserNested?
+    public var user: APIConversationUserNested?
     /// Le contour d'avatar équipé (#10945), servi avec la personne. Additif et tolérant : absent
     /// (ancien serveur, aucun contour) ⇒ `nil` ; illisible ⇒ aucun contour (`avatarRing == nil`).
     public var profileDecor: ServedProfileDecor? = nil
+    /// La version de l'identité du compte (#23242). Seule, sans pseudo, nom ni avatar, elle désigne une personne
+    /// RÉDUITE (`identity-ref`), que `ConversationIdentityHydrator` complète depuis `KnownPeopleCache`.
+    public var identityVersion: String? = nil
 
     public var name: String {
         nonEmpty(displayName) ?? nonEmpty(user?.displayName) ?? nonEmpty(username) ?? nonEmpty(user?.username) ?? id
@@ -83,7 +86,7 @@ public struct APIConversationLastMessage: Decodable, Sendable {
     public let senderId: String?
     public let createdAt: Date
     public let messageType: String?
-    public let sender: APIConversationUser?
+    public var sender: APIConversationUser?
     public let attachments: [APIMessageAttachment]?
     public let _count: APIMessageCount?
     public let isBlurred: Bool?
@@ -152,6 +155,16 @@ public struct APIConversationPreferences: Codable, Sendable {
     /// compatibility with pre-Phase-1 server responses and old cache
     /// rows; the Store treats `nil` as version 0.
     public var version: Int?
+    /// Additifs (#18916) : la route `GET /user-preferences/conversations` les
+    /// sert déjà. `conversationId` dit à quelle ligne une préférence revient,
+    /// `updatedAt` est le filigrane SERVEUR du rattrapage, `orderInCategory`
+    /// l'ordre manuel que la route riche ne sert pas.
+    public var conversationId: String?
+    public var orderInCategory: Int?
+    public var updatedAt: Date?
+    /// Additif (#18925) : la ligne de conversation et la route des préférences
+    /// servent l'effacement d'historique du lecteur ; `nil` = jamais effacé.
+    public var clearHistoryBefore: Date?
 
     public init(
         isPinned: Bool? = nil,
@@ -164,7 +177,11 @@ public struct APIConversationPreferences: Codable, Sendable {
         customName: String? = nil,
         mentionsOnly: Bool? = nil,
         version: Int? = nil,
-        appearance: ConversationAppearance? = nil
+        appearance: ConversationAppearance? = nil,
+        conversationId: String? = nil,
+        orderInCategory: Int? = nil,
+        updatedAt: Date? = nil,
+        clearHistoryBefore: Date? = nil
     ) {
         self.isPinned = isPinned
         self.isMuted = isMuted
@@ -177,6 +194,10 @@ public struct APIConversationPreferences: Codable, Sendable {
         self.mentionsOnly = mentionsOnly
         self.version = version
         self.appearance = appearance
+        self.conversationId = conversationId
+        self.orderInCategory = orderInCategory
+        self.updatedAt = updatedAt
+        self.clearHistoryBefore = clearHistoryBefore
     }
 }
 
@@ -199,17 +220,17 @@ public struct APIConversation: Decodable, Sendable {
     public let slowModeSeconds: Int?
     public let autoTranslateEnabled: Bool?
     public let lastMessageAt: Date?
-    public let participants: [APIParticipant]?
+    public var participants: [APIParticipant]?
     /// Le LECTEUR est-il un participant actif de cette conversation ? Calculé
     /// serveur, seule autorité sur la question : `GET /conversations/search`
     /// rend aussi les salons `public`/`global` dont il n'est pas membre, et
-    /// n'y émet plus AUCUN participant (décision du user, 2026-08-19).
+    /// n'y émet plus AUCUN participant.
     ///
     /// `nil` = le serveur ne l'a pas dit (route qui ne le calcule pas, ou
     /// gateway antérieur) — le lecteur retombe alors sur son comportement
     /// d'avant, jamais sur « pas membre ».
     public let isMember: Bool?
-    public let lastMessage: APIConversationLastMessage?
+    public var lastMessage: APIConversationLastMessage?
     /// Ce qui s'est passé DEPUIS le dernier message (#7545) : sa dernière
     /// réaction et l'appel en cours. `var` : décodés sans élargir l'init.
     public var lastReaction: ConversationLastReaction? = nil
@@ -226,6 +247,10 @@ public struct APIConversation: Decodable, Sendable {
     /// Ce que la passerelle accorde au LECTEUR ici (#14690) — `nil` : non servi,
     /// la règle locale décide. `var` : décodé sans élargir l'init.
     public var viewerCapabilities: ConversationViewerCapabilities? = nil
+    /// Le salon appartient-il à une communauté OUVERTE — non privée et active
+    /// (#24377, #24604) ? Servi par `GET /conversations/:id` seul ; `nil` ailleurs,
+    /// et la portée `@` reste celle des membres. `var` : décodé sans élargir l'init.
+    public var openCommunity: Bool? = nil
     /// Prisme Linguistique de la ligne de liste — `{ langue: aperçu traduit }`,
     /// déjà restreint par le gateway aux langues du prisme du LECTEUR et tronqué
     /// au même plafond que `lastMessage.content`.
@@ -421,7 +446,7 @@ extension APIConversation {
                 duration: apiAtt.duration,
                 imageVariants: apiAtt.imageVariants,
                 reactionSummary: apiAtt.reactionSummary,
-                currentUserReactions: apiAtt.currentUserReactions
+                currentUserReactions: apiAtt.currentUserReactions, origin: apiAtt.origin, audioKind: apiAtt.audioKind
             )
         }
         // Use the MAX of payload size and backend `_count` : a payload that
@@ -528,9 +553,9 @@ extension APIConversation {
         // ne pas élargir CHAQUE appelant. `lastReadAt` (l'horloge de l'ACTION,
         // locale) N'EST PAS écrasé ici : voir `ConversationSyncEngine+Ecritures
         // .reconcileUnread`, qui en reste l'UNIQUE loi de fusion.
-        conversation.userState.lastReadMessageId = lastReadMessageId
-        conversation.userState.lastReadMessageCreatedAt = lastReadMessageCreatedAt
-        conversation.userState.appearance = prefs?.appearance
+        conversation.userState = conversation.userState.servingRow(
+            lastReadMessageId: lastReadMessageId, lastReadMessageCreatedAt: lastReadMessageCreatedAt, preferences: prefs
+        )
         conversation = conversation.wearingInterlocutor(otherParticipant)
 
         return conversation
@@ -557,6 +582,7 @@ extension MeeshyConversation {
         conversation.viewerEngagement = served.viewerEngagement
         conversation.viewerWriteRestriction = served.viewerWriteRestriction
         conversation.viewerCapabilities = served.viewerCapabilities
+        conversation.openCommunity = served.openCommunity
         return conversation.imposingServedArchive()
     }
 }

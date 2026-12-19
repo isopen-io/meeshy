@@ -103,6 +103,10 @@ public enum GameMintCeremony {
     public static let strikeReadyMs = 4800
     /// Au plus autant de particules à l'écran en même temps (tissage et poussières ; les gerbes viennent après).
     public static let particleBudget = 4500
+
+    /// Le temps de lire la gloire et le pas vers le rang suivant, fondus compris : la gloire monte quand la pièce
+    /// arrive dans l'Héritage et reste ce temps-là ; sous « réduire les animations », elle paraît avec la pièce.
+    public static let gloryReadMs = 2400
     /// Le code qu'un client donne à une frappe que le réseau n'a pas portée.
     public static let networkRefusalCode = "NETWORK"
 
@@ -136,7 +140,7 @@ public enum GameMintCeremony {
     private static let refusalEarliestMs = 1500
     private static let rewindMaxMs = 1200
     private static let reducedFadeMs = 260
-    private static let reducedHoldMs = 2600
+    private static let reducedHoldMs = reducedFadeMs + gloryReadMs
 
     private static let refusalReasons: [String: MintRefusalReason] = [
         "MINT_BLOCKED_BY_DEBT": .shadow,
@@ -190,7 +194,7 @@ public enum GameMintCeremony {
         let reveal = span(last + 250, last + (grand ? 1500 : 1050))
         let flightFrom = reveal.toMs + (grand ? 1200 : 650)
         let flight = span(flightFrom, flightFrom + 650)
-        let glory = span(flight.toMs - 200, flight.toMs + 650)
+        let glory = span(flight.toMs - 200, flight.toMs - 200 + gloryReadMs)
         var phases: [MintCeremonyPhase: MintCeremonySpan] = [
             .open: open, .emit: emit, .braid: braid, .tighten: tighten, .dust: dust, .blank: blank, .descent: descent,
             .places: places, .die: die, .windup: windup,
@@ -233,7 +237,7 @@ public enum GameMintCeremony {
         return MintCeremonyPlan(
             edition: edition, mode: .reduced, grand: isGrand(edition),
             particles: MintCeremonyParticles(weave: 0, dust: [], bursts: [], puff: 0),
-            phases: [.open: span(0, reducedFadeMs), .reveal: reveal, .celebrate: span(reveal.toMs, endMs)],
+            phases: [.open: span(0, reducedFadeMs), .reveal: reveal, .celebrate: span(reveal.toMs, endMs), .glory: span(reveal.fromMs, endMs)],
             strikes: [MintCeremonyStrike(atMs: reveal.fromMs, impactMs: reveal.fromMs,
                                          hitters: edition == .prism ? [.mee, .meo] : [.meo], isFinal: true)],
             refusal: nil, endMs: endMs

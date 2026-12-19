@@ -17,9 +17,17 @@ const ACTIVE_SENDER = { userId: 'u-sender', isActive: true, conversationId: 'con
 function makePrisma(overrides: Record<string, any> = {}) {
   return {
     participant: {
-      findMany: jest.fn<any>().mockResolvedValue([
-        { userId: 'u-alice', displayName: 'Alice', user: { id: 'u-alice', username: 'alice', displayName: 'Alice' } },
-      ]),
+      // #20897 — `participant.findMany` sert DEUX lectures depuis ce lot : les
+      // participations, et les porteurs d'une DEMANDE EN ATTENTE
+      // (`messageRequestAt` dans le `where`, sans clause d'activité). Rendre les
+      // mêmes lignes aux deux ferait passer Alice pour une demande en attente,
+      // donc la retiendrait — un rouge qui n'a rien à voir avec ce que ces
+      // témoins mesurent.
+      findMany: jest.fn<any>(async (args: any) =>
+        'messageRequestAt' in (args?.where ?? {})
+          ? []
+          : [{ userId: 'u-alice', displayName: 'Alice', user: { id: 'u-alice', username: 'alice', displayName: 'Alice' } }],
+      ),
       findUnique: jest.fn<any>().mockResolvedValue(ACTIVE_SENDER),
     },
     user: { findMany: jest.fn<any>().mockResolvedValue([]) },
@@ -297,9 +305,22 @@ describe('resolveMessageMentions — chemin nominal', () => {
 });
 
 describe('resolveMessageMentions — dégradations', () => {
-  // Perdre les mentions par nom d'affichage vaut mieux que perdre le message :
-  // le parseur reste appelé, avec la seule liste vide.
-  it('dégrade vers une liste de participants vide quand leur lecture échoue', async () => {
+  // CE TÉMOIN DISAIT L'INVERSE JUSQU'À #23587, et il gelait un défaut.
+  //
+  // Il attestait « dégrade vers une liste de participants vide quand leur
+  // lecture échoue » : le parseur appelé avec `[]`, et `u-alice` validé. La
+  // raison écrite sur le site était « perdre les mentions par nom d'affichage
+  // vaut mieux que perdre le message » — mais le code ne perdait pas, il se
+  // TROMPAIT DE PERSONNE. Mesuré sur la chaîne réelle : sans participants,
+  // `@Alice Dupont` devient `['alice']`, donc le membre dont le username EST
+  // `alice`, qui reçoit la ligne `Mention`, le surlignage servi à tout le fil
+  // et la notification qui perce la sourdine. Et à l'ÉDITION, le même vide
+  // faisait de TOUS les mentionnés des partants : leurs lignes étaient
+  // SUPPRIMÉES.
+  //
+  // Une lecture illisible n'établit donc plus rien (`reconciled: false`), et
+  // l'appelant garde ce que la base porte.
+  it('n’établit rien, et n’appelle pas le parseur, quand la lecture des mentionnables échoue', async () => {
     const prisma = makePrisma({
       participant: {
         findMany: jest.fn<any>().mockRejectedValue(new Error('mongo down')),
@@ -313,8 +334,11 @@ describe('resolveMessageMentions — dégradations', () => {
       prisma, mentionService, message: MESSAGE, content: 'salut @alice', onError,
     });
 
-    expect(mentionService.extractMentionsWithParticipants).toHaveBeenCalledWith('salut @alice', []);
-    expect(result.validatedUserIds).toEqual(['u-alice']);
+    expect(mentionService.extractMentionsWithParticipants).not.toHaveBeenCalled();
+    expect(result.validatedUserIds).toEqual([]);
+    expect(result.reconciled).toBe(false);
+    expect(mentionService.createMentions).not.toHaveBeenCalled();
+    expect(prisma.message.update).not.toHaveBeenCalled();
     expect(onError).toHaveBeenCalled();
   });
 
@@ -641,6 +665,18 @@ describe('reconcileEditedMentions', () => {
           ],
         }),
       },
+      // #20897 — la demande en attente ne se lit PLUS sur les participations
+      // déjà relues : elle a sa propre lecture, SANS clause d'activité, parce
+      // qu'une ligne `isActive: false` en porte une pour toujours (constat 1 de
+      // l'audit). Le double la sert donc ici, sur le `where` qui la distingue.
+      participant: {
+        findMany: jest.fn<any>(async (args: any) =>
+          'messageRequestAt' in (args?.where ?? {})
+            ? [{ userId: 'u-alice' }]
+            : [{ userId: 'u-alice', displayName: 'Alice', user: { id: 'u-alice', username: 'alice', displayName: 'Alice' } }],
+        ),
+        findUnique: jest.fn<any>().mockResolvedValue(ACTIVE_SENDER),
+      },
     });
     const notificationService = makeNotifier();
 
@@ -653,6 +689,38 @@ describe('reconcileEditedMentions', () => {
     expect(result.reconciled).toBe(true);
     expect(result.newlyMentionedUserIds).toEqual(['u-alice']);
     expect(notificationService.createMentionNotificationsBatch).not.toHaveBeenCalled();
+  });
+
+  it("n'annonce pas une mention ajoutée par édition à un compte supprimé qui reste membre (#18910)", async () => {
+    const prisma = makeEditPrisma({
+      conversation: {
+        findUnique: jest.fn<any>().mockResolvedValue({
+          participants: [
+            { userId: 'u-alice', user: { isActive: false, deletedAt: new Date('2026-11-10T00:00:00Z') } },
+            { userId: 'u-sender', user: { isActive: true, deletedAt: null } },
+          ],
+        }),
+      },
+    });
+    const notificationService = makeNotifier();
+
+    await reconcileEditedMentions({
+      prisma, mentionService: makeMentionService(), notificationService,
+      message: MESSAGE, content: 'salut @alice', editorUserId: 'u-sender',
+    });
+
+    expect(notificationService.createMentionNotificationsBatch).not.toHaveBeenCalled();
+  });
+
+  it("la lecture des participants demande l'état du compte — sans lui, la garde ne peut pas tomber (#18910)", async () => {
+    const prisma = makeEditPrisma();
+    await reconcileEditedMentions({
+      prisma, mentionService: makeMentionService(), notificationService: makeNotifier(),
+      message: MESSAGE, content: 'salut @alice', editorUserId: 'u-sender',
+    });
+
+    const [args] = prisma.conversation.findUnique.mock.calls[0] as [{ select: { participants: { select: Record<string, unknown> } } }];
+    expect(args.select.participants.select.user).toEqual({ select: { isActive: true, deletedAt: true } });
   });
 
   it('la lecture des participants demande bien `messageRequestAt` — sans la colonne, la garde ne peut pas tomber', async () => {

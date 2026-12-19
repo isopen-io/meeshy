@@ -26,7 +26,7 @@ class ConversationEncryptionExplanationTest {
         assertThat(explain("server").facts(Topic.WHO_READS))
             .containsExactly(Fact.TRANSIT_PROTECTED, Fact.ENCRYPTED_ON_SERVER_SERVER_READS).inOrder()
         assertThat(explain("hybrid").facts(Topic.WHO_READS))
-            .containsExactly(Fact.TRANSIT_PROTECTED, Fact.ENCRYPTED_ON_SERVER_SERVER_READS, Fact.HYBRID_IS_SERVER_TODAY).inOrder()
+            .containsExactly(Fact.TRANSIT_PROTECTED, Fact.ENCRYPTED_ON_SERVER_SERVER_READS, Fact.HYBRID_IS_SERVER_TODAY, Fact.HYBRID_SECOND_LAYER).inOrder()
     }
 
     @Test
@@ -41,7 +41,8 @@ class ConversationEncryptionExplanationTest {
         val e2ee = explain("e2ee")
 
         assertThat(e2ee.facts(Topic.WHO_READS)).containsExactly(Fact.ONLY_PARTICIPANTS_READ)
-        assertThat(e2ee.facts(Topic.AVAILABLE)).containsExactly(Fact.TRANSLATED_ON_DEVICE)
+        assertThat(e2ee.sections.map { it.topic }).doesNotContain(Topic.AVAILABLE)
+        assertThat(e2ee.sections.flatMap { it.facts }).doesNotContain(Fact.TRANSLATED_ON_DEVICE)
         assertThat(e2ee.facts(Topic.ABSENT)).containsExactly(
             Fact.NO_SERVER_TRANSCRIPTION, Fact.NO_NOTIFICATION_PREVIEW, Fact.NO_SEARCH,
             Fact.NO_EDIT, Fact.NO_FORWARD, Fact.NO_OFFLINE_SENDING,

@@ -403,6 +403,11 @@ export interface CallInitiatedEvent {
  */
 export interface CallJoinEvent {
   readonly callId: string;
+  /**
+   * Marqueur ADDITIF (#24453) : le client rejoint la room pendant la SONNERIE,
+   * avant d'avoir décroché. Absent = sens d'avant (la jointure prouve le décroché).
+   */
+  readonly onRing?: boolean;
   readonly settings?: {
     audioEnabled?: boolean;
     videoEnabled?: boolean;
@@ -662,6 +667,29 @@ export interface CallReconnectedEvent {
 }
 
 /**
+ * Event: call:peer-reconnecting (Server → Client, #24471)
+ * Relayé aux AUTRES participants de la room de l'appel quand l'un d'eux émet
+ * `call:reconnecting`. `participantId` / `userId` sont ceux que le serveur a
+ * résolus pour l'émetteur — jamais ceux de la charge du client.
+ */
+export interface CallPeerReconnectingEvent {
+  readonly callId: string;
+  readonly participantId: string;
+  readonly userId: string;
+  readonly attempt: number;
+}
+
+/**
+ * Event: call:peer-reconnected (Server → Client, #24471)
+ * Fin de `call:peer-reconnecting` : même estampille serveur.
+ */
+export interface CallPeerReconnectedEvent {
+  readonly callId: string;
+  readonly participantId: string;
+  readonly userId: string;
+}
+
+/**
  * Event: call:missed (Server → Client)
  */
 export interface CallMissedEvent {
@@ -700,6 +728,30 @@ export interface CallInitiateAck {
    * en cours dans la conversation, que le client REJOINT au lieu d'échouer.
    */
   readonly error?: { code: string; message: string; activeCallId?: string };
+}
+
+/**
+ * ACK pour call:signal
+ *
+ * **La forme de refus n'est pas décorative : c'est ce qui distingue un refus
+ * d'une panne de réseau.** `SocketAck.parse` (SDK iOS) rend `.timedOut` quand
+ * rien n'arrive et `.refused(…)` quand un `{ success: false }` arrive — et
+ * `CallSdpSignaler` REJOUE en backoff exponentiel sur le premier. Tant que les
+ * refus de `call:signal` ne rendaient rien, un refus DÉFINITIF
+ * (`NOT_A_PARTICIPANT`, `SIGNAL_SENDER_MISMATCH`, `INVALID_SIGNAL`) était rejoué
+ * à l'identique, 3 s par tentative, en consommant le budget de débit (#18632).
+ *
+ * `error` suit la forme de `CallInitiateAck` / `CallJoinAck` — `SocketAckRefusal`
+ * (SDK) décode déjà `code` et `error.code`/`error.message`, tous optionnels :
+ * l'élargissement est ADDITIF sur le fil et ne demande rien aux clients. Relevé
+ * des trois consommateurs avant de l'écrire (règle du cycle 105) : iOS
+ * (`emitCallSignalWithAck`) le décode, le web fabrique un rappel VIDE
+ * (`use-webrtc-p2p.ts`), Android n'envoie pas d'acquittement
+ * (`CallSignalManager.emitSignal`).
+ */
+export interface CallSignalAck {
+  readonly success: boolean;
+  readonly error?: { code: string; message: string };
 }
 
 /**

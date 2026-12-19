@@ -23,6 +23,10 @@ import me.meeshy.sdk.auth.AuthRepository
 import me.meeshy.sdk.media.MediaIntake
 import me.meeshy.sdk.media.MediaUploadItem
 import me.meeshy.sdk.model.ClientIdFormat
+import me.meeshy.sdk.model.guest.GuestAttachmentAllowance
+import me.meeshy.sdk.model.guest.GuestAttachmentKind
+import me.meeshy.sdk.model.guest.GuestAttachmentScreening
+import me.meeshy.sdk.session.AnonymousSessionStore
 import me.meeshy.sdk.model.share.ShareIntake
 import me.meeshy.sdk.model.share.ShareLimits
 import me.meeshy.sdk.model.share.ShareShortfall
@@ -44,6 +48,9 @@ sealed interface ShareIntakeUiState {
         val signedIn: Boolean,
         /** Les pièces trop lourdes pour partir ([ShareStagingPolicy.MAX_FILE_BYTES]), par leur nom assaini. */
         val tooLarge: List<String> = emptyList(),
+        /** Les pièces qu'un invité restreint ne peut joindre (#13531), nommées, et les familles que son lien ouvre. */
+        val guestRefusals: List<GuestAttachmentScreening.Refusal> = emptyList(),
+        val guestKinds: List<GuestAttachmentKind> = emptyList(),
     ) : ShareIntakeUiState
 
     /** Rien d'envoyable, rien à dire : l'activité se ferme. */
@@ -67,6 +74,7 @@ class ShareIntakeViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val inboundIntake: InboundShareIntake,
     private val auth: AuthRepository,
+    private val guestSessions: AnonymousSessionStore,
 ) : ViewModel() {
     private val _state = MutableStateFlow<ShareIntakeUiState>(ShareIntakeUiState.Preparing)
     val state: StateFlow<ShareIntakeUiState> = _state.asStateFlow()
@@ -134,7 +142,11 @@ class ShareIntakeViewModel @Inject constructor(
         }
         val (media, failures) = ShareIntake.staging(results)
         val (tooLarge, copyFailures) = failures.partition { it is ShareStagingError.TooLarge }
-        val items = media.map { MediaUploadItem.onDisk(File(directory, it.relPath.substringAfterLast('/')), it.uploadFileName, it.mime) }
+        val files = media.map { File(directory, it.relPath.substringAfterLast('/')) to MediaUploadItem.onDisk(File(directory, it.relPath.substringAfterLast('/')), it.uploadFileName, it.mime) }
+        val allowance = guestAllowance()
+        val screened = GuestShareScreening.screen(files.map { it.second }, allowance)
+        files.filterNot { (_, item) -> item in screened.items }.forEach { (file, _) -> file.delete() }
+        val items = screened.items
         val shortfalls = ShareIntake.shortfalls(copyFailures + dropped(batch.refused, batch.overflow))
         ShareIntakeUiState.Ready(
             text = batch.text,
@@ -142,7 +154,16 @@ class ShareIntakeViewModel @Inject constructor(
             shortfalls = shortfalls,
             signedIn = true,
             tooLarge = tooLarge.filterIsInstance<ShareStagingError.TooLarge>().map { it.fileName },
+            guestRefusals = screened.refusals,
+            guestKinds = allowance?.kinds.orEmpty(),
         )
+    }
+
+    /** Une session d'invité sans compte joint selon SON lien ; un contexte illisible ferme toutes les familles (fail-closed). */
+    private suspend fun guestAllowance(): GuestAttachmentAllowance? {
+        if (auth.hasAccountSession) return null
+        val context = runCatching { guestSessions.load() }.getOrNull()
+        return context?.attachmentAllowance ?: GuestAttachmentAllowance.CLOSED
     }
 
     private fun dropped(refused: Int, overflow: Int): List<ShareStagingError> =

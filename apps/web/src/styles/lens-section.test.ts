@@ -22,4 +22,10 @@ describe('lens-section.css — le DOM de la liste reste borné', () => {
     expect(reduced).toContain('.lens-row-entering');
     expect(reduced).toContain('animation: none');
   });
+
+  test('le dépliage et l’entrée d’une ligne lisent les jetons du kit, jamais une courbe écrite à la main (#21704)', () => {
+    expect(blockOf('[data-section-unfolding]')).toMatch(/animation: lens-section-unfold var\(--motion-[a-z-]+-duration\) var\(--motion-rise\) backwards/);
+    expect(blockOf('.lens-row-entering')).toContain('animation: lens-row-enter var(--motion-rise-duration) var(--motion-rise) backwards');
+    expect(CSS).not.toMatch(/cubic-bezier\(|ease-out\b/);
+  });
 });

@@ -166,4 +166,68 @@ class IncomingCallPushParserTest {
         assertThat(call("title" to " ", "body" to "").title).isNull()
         assertThat(call("title" to " ", "body" to "").body).isNull()
     }
+
+    // --- Appel de groupe et invitation (#19238) -----------------------------
+
+    @Test
+    fun `an invitation into a call under way is a group call whose principal is the inviter`() {
+        val push = call("callerUserId" to "inviter", "conversationType" to "direct", "isGroup" to "true", "invitedBy" to "inviter")
+        assertThat(push.isGroupCall).isTrue()
+        assertThat(push.conversationType).isEqualTo("direct")
+        assertThat(push.invitedBy).isEqualTo("inviter")
+        assertThat(push.principalUserId).isEqualTo("inviter")
+    }
+
+    @Test
+    fun `#23632 a pushed ring in a one-to-one conversation, direct or legacy dm, declares no group conversation`() {
+        assertThat(call("conversationType" to "dm", "isGroup" to "true").isGroupConversation).isFalse()
+        assertThat(call("conversationType" to "direct", "isGroup" to "true").isGroupConversation).isFalse()
+    }
+
+    @Test
+    fun `#23632 a pushed ring declares its group conversation by its type, or by the flag only when the type is absent`() {
+        assertThat(call("conversationType" to "group").isGroupConversation).isTrue()
+        assertThat(call("isGroup" to "true").isGroupConversation).isTrue()
+        assertThat(call().isGroupConversation).isFalse()
+    }
+
+    @Test
+    fun `a group conversation is a group call even without the flag`() {
+        assertThat(call("conversationType" to "group").isGroupCall).isTrue()
+    }
+
+    @Test
+    fun `a direct call, or a push from an older gateway, is not a group call and its principal is the caller`() {
+        val direct = call("callerUserId" to "caller", "conversationType" to "direct", "isGroup" to "false")
+        assertThat(direct.isGroupCall).isFalse()
+        assertThat(direct.principalUserId).isEqualTo("caller")
+        val older = call("callerUserId" to "caller")
+        assertThat(older.isGroupCall).isFalse()
+        assertThat(older.conversationType).isNull()
+        assertThat(older.invitedBy).isNull()
+        assertThat(older.principalUserId).isEqualTo("caller")
+    }
+
+    // --- #13815 : le garde-fou des identifiants TURN (iOS VoIPPushManager.parseIceServers) ---
+
+    @Test
+    fun `a push drops a relay whose credentials exceed 1024 characters and keeps the others`() {
+        val tooLong = "x".repeat(1_025)
+        val body = """[{"urls":"turn:bad","username":"u","credential":"$tooLong"},""" +
+            """{"urls":["turn:ok"],"username":"u","credential":"p"}]"""
+
+        val push = call("iceServers" to body)
+
+        assertThat(push.iceServers.map { it.urls.single() }).containsExactly("turn:ok")
+    }
+
+    @Test
+    fun `a push whose every relay is too long degrades to an empty set, the ring stays`() {
+        val tooLong = "x".repeat(1_025)
+
+        val push = call("iceServers" to """[{"urls":"turn:bad","username":"$tooLong","credential":"p"}]""")
+
+        assertThat(push.iceServers).isEmpty()
+        assertThat(push.callId).isEqualTo("call-1")
+    }
 }

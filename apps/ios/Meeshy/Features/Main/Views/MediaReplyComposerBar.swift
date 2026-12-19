@@ -78,15 +78,6 @@ struct MediaReplyComposerBar: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            MentionSuggestionOverlay(controller: mentionController, accentColor: accentColor) { candidate in
-                draft = mentionController.insertMention(candidate, into: draft)
-            }
-            composerBar
-        }
-    }
-
-    private var composerBar: some View {
         UniversalComposerBar(
             style: .dark,
             // **Pas de `mode:`, et c'est une décision.** `.message` allumerait
@@ -127,15 +118,17 @@ struct MediaReplyComposerBar: View {
             onCancelRecording: {},
             externalIsRecording: false,
             externalRecordingDuration: 0,
-            onRequestTextEmoji: nil,
+            addPanelSeed: .mediaReply,
+            emojiBandAtRest: false,
             injectedEmoji: $emojiToInject,
             isBlurEnabled: $composerBlurEnabled,
             pendingEffects: $composerEffects,
             storyId: pieceId,
             onSaveDraft: { _, text, _ in draft = text },
             getDraft: { _ in draft.isEmpty ? nil : (text: draft, attachments: []) },
-            focusTrigger: $focusTrigger
-        )
+            focusTrigger: $focusTrigger,
+            mentionSource: ComposerMentionHost.mediaReply.source { .writing(into: $draft, controller: mentionController) }
+        ).modifier(ComposerBarHostDeclaration(host: .mediaReply))
         .onAppear {
             // La barre monte PARCE QU'on a touché « répondre » : le clavier
             // suit, sans second geste. Chemin nominal ≤ 2 gestes (dimension 7).
@@ -187,10 +180,10 @@ struct MediaReplyComposerBar: View {
                 HStack(spacing: MeeshySpacing.xs) {
                     Image(systemName: "arrowshape.turn.up.left.fill")
                         .font(MeeshyFont.relative(9, weight: .semibold))
-                        .foregroundColor(Color(hex: accentColor))
+                        .foregroundStyle(Color(hex: accentColor))
                     Text(QuotedReplyPresentation.title(author: bannerAuthor))
                         .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .semibold))
-                        .foregroundColor(Color(hex: accentColor))
+                        .foregroundStyle(Color(hex: accentColor))
                         .lineLimit(QuotedReplyPresentation.titleLineLimit)
                 }
                 Text(citation.previewText)
@@ -207,6 +200,8 @@ struct MediaReplyComposerBar: View {
                     .foregroundStyle(Color.white.opacity(0.6))
                     .frame(width: 22, height: 22)
                     .background(Circle().fill(Color.white.opacity(0.12)))
+                    .meeshyTapTarget()
+                    .padding(-MeeshyTapTarget.inset(forVisualSide: 22))
             }
             .accessibilityLabel(String(localized: "media.reply.cancel",
                                        defaultValue: "Annuler la réponse", bundle: .main))

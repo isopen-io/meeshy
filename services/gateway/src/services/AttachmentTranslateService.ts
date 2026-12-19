@@ -9,6 +9,7 @@
  */
 
 import { readStoredFileBytes } from './attachments/atRest/atRestFiles';
+import { gatedVoiceClone, userIdOfParticipant } from './voice-cloning-gate';
 import { PrismaClient, type Prisma } from '@meeshy/shared/prisma/client';
 import path from 'path';
 import { AudioTranslateService } from './AudioTranslateService';
@@ -22,6 +23,7 @@ import {
 } from './attachments/attachmentIncludes';
 import { enhancedLogger } from '../utils/logger-enhanced.js';
 import { diffTranslationTargets } from '../utils/translation-targets';
+import { callerMayUseAttachment } from './attachments/attachmentUseAdmission';
 
 const logger = enhancedLogger.child({ module: 'AttachmentTranslateService' });
 
@@ -245,25 +247,17 @@ export class AttachmentTranslateService {
     return 'unknown';
   }
 
+  /**
+   * #20113 F5 — porte PARTAGÉE : `callerMayUseAttachment`.
+   *
+   * Ce fichier en portait un exemplaire, jumeau ligne pour ligne de celui de
+   * l'autre service, et tous deux demandaient « l'ai-je déposée ? » AVANT
+   * l'appartenance — un court-circuit qui survivait au départ de la
+   * conversation et à un bannissement. La règle, son ordre et sa raison vivent
+   * désormais à un seul endroit.
+   */
   private async verifyUserAccess(userId: string, attachment: AttachmentTranslateRowPayload): Promise<boolean> {
-    // User uploaded the attachment
-    if (attachment.uploadedBy === userId) {
-      return true;
-    }
-
-    // User is part of the conversation
-    if (attachment.message?.conversationId) {
-      const member = await this.prisma.participant.findFirst({
-        where: {
-          conversationId: attachment.message.conversationId,
-          userId: userId,
-          isActive: true
-        }
-      });
-      return !!member;
-    }
-
-    return false;
+    return callerMayUseAttachment(this.prisma, userId, attachment);
   }
 
   /** #13100 — le clair, que le fichier soit scellé au repos ou non. */
@@ -404,6 +398,14 @@ export class AttachmentTranslateService {
 
     logger.debug('Envoi au Translator', { languageCount: languagesToTranslate.length });
 
+    // #17309 — la voix de l'audio est celle de l'émetteur ORIGINAL (un `Participant`) ;
+    // sans voix originale, celle du demandeur. Aucune n'est clonée sans 18 ans révolus.
+    const originalSenderUserId = await userIdOfParticipant(this.prisma, originalSenderId);
+    const generateVoiceClone = await gatedVoiceClone(this.prisma, {
+      requested: options.generateVoiceClone,
+      voiceOwnerUserIds: useOriginalVoice ? [originalSenderUserId] : [originalSenderUserId, userId],
+    });
+
     // Read audio file
     const audioBuffer = await this.readAttachmentFile(attachment.filePath);
     const audioBase64 = audioBuffer.toString('base64');
@@ -418,7 +420,7 @@ export class AttachmentTranslateService {
           audioBase64,
           targetLanguages: languagesToTranslate,
           sourceLanguage: options.sourceLanguage,
-          generateVoiceClone: options.generateVoiceClone,
+          generateVoiceClone,
           webhookUrl: options.webhookUrl,
           priority: options.priority,
           originalSenderId: originalSenderId || undefined,
@@ -460,7 +462,7 @@ export class AttachmentTranslateService {
         audioBase64,
         targetLanguages: languagesToTranslate,
         sourceLanguage: options.sourceLanguage,
-        generateVoiceClone: options.generateVoiceClone,
+        generateVoiceClone,
         originalSenderId: originalSenderId || undefined,
         existingVoiceProfile: voiceProfile || undefined,
         useOriginalVoice,

@@ -42,9 +42,10 @@ class PinnedBandSelfViewModel @Inject constructor(
 }
 
 /**
- * La bande compacte qui prend la place du titre (iOS `PinnedStoryTrailBand`), montée par le fil ET la liste des
- * conversations à travers le slot d'une ligne `pinnedBand = { MeeshyPinnedStoryBand(...) }` de leurs écrans :
- * mêmes données que le grand plateau, mêmes portes (lecteur, « Mes stories », composeur).
+ * Le rail de stories réduit (iOS `PinnedStoryTrailBand`), posé dans sa rangée SOUS l'en-tête du fil ET de la liste des
+ * conversations — leur titre et leurs boutons restent à l'écran (#24573) — à travers le slot d'une ligne
+ * `pinnedBand = { MeeshyPinnedStoryBand(...) }` de leurs écrans : mêmes données que le grand plateau, mêmes portes
+ * (lecteur, « Mes stories », composeur).
  */
 @Composable
 internal fun MeeshyPinnedStoryBand(
@@ -62,9 +63,9 @@ internal fun MeeshyPinnedStoryBand(
         reveal = reveal,
         modifier = modifier,
         self = self,
-        onOpenStory = { userId -> navController.navigate(Routes.story(userId)) },
-        onAddStory = { navController.navigate(storyDoor) },
-        onManageStories = { navController.navigate(Routes.MY_STORIES) },
+        onOpenStory = { userId -> navController.navigateSingleTop(Routes.story(userId)) },
+        onAddStory = { navController.navigateSingleTop(storyDoor) },
+        onManageStories = { navController.navigateSingleTop(Routes.MY_STORIES) },
         moodEmojiOf = moods::emojiOf,
         viewModel = storiesViewModel,
     )

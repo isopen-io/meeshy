@@ -32,13 +32,18 @@ public sealed interface PushTapDestination {
 
     public data class Mood(val statusId: String) : PushTapDestination
     public data class Profile(val userId: String) : PushTapDestination
+
+    /** Le détail d'une communauté (iOS `.communityDetail`, #18061). */
+    public data class Community(val communityId: String) : PushTapDestination
+    /** La carte d'une personne, centrée sur elle et sur moi (iOS `PersonLocationMapScreen`) : un Sang s'approche (#20540). */
+    public data class PersonMap(val userId: String) : PushTapDestination
     public data object Notifications : PushTapDestination
     public data class Game(val target: GameTarget) : PushTapDestination
     public data object None : PushTapDestination
 
     public companion object {
         private val CONVERSATION_TYPES = setOf(
-            "new_message", "message_reply", "reply", "story_reply",
+            "new_message", "message_reply", "reply", "story_reply", "voicemail",
             "message_edited", "message_deleted", "message_pinned", "message_forwarded",
             "user_mentioned", "mention", "message_reaction", "reaction",
             "translation_completed", "translation_ready", "transcription_completed",
@@ -50,9 +55,26 @@ public sealed interface PushTapDestination {
             "member_role_changed",
         )
 
+        /**
+         * La famille communauté / membres d'iOS (`RootNotificationNavigator`) : la communauté qu'elle NOMME passe avant la
+         * conversation (#18052) ; sans elle, le chemin d'avant (la conversation, sinon rien).
+         */
+        private val COMMUNITY_TYPES = setOf(
+            "community_invite", "community_joined", "community_left",
+            "member_joined", "member_left", "member_removed", "member_promoted", "member_demoted", "member_role_changed",
+            "added_to_conversation", "new_conversation", "new_conversation_direct", "new_conversation_group",
+            "removed_from_conversation",
+        )
+
         private val RELATION_TYPES = setOf(
             "friend_request", "contact_request", "friend_accepted", "contact_accepted", "status_update",
             "contact_joined", "contact_recently_active",
+            // #18737 : le téléphone injoignable d'un Proche ouvre le profil de l'émetteur.
+            "device_unreachable",
+            // #18738 : l'alerte d'inactivité d'un Sang ouvre le profil de la personne (l'acteur, `senderId`).
+            "inactivity_alert",
+            // #24087 : une demande de position ouvre la fiche du demandeur, où la feuille de partage répond.
+            "location_ask", "location_share_requested",
         )
 
         private val ACCOUNT_TYPES = setOf(
@@ -67,6 +89,23 @@ public sealed interface PushTapDestination {
         )
         private val REACTION_TYPES = setOf("story_reaction", "status_reaction", "post_like")
 
+        /**
+         * Le signal NEUTRE d'un Sang (« {nom} a besoin de toi », #18749) : sa fiche quand aucune conversation directe n'est
+         * connue (l'hôte du toucher préfère le direct, `CircleSignalTapRoute`) ; sa levée n'ouvre rien.
+         */
+        private const val CIRCLE_SIGNAL = "circle_signal"
+        private const val CIRCLE_SIGNAL_CLEARED = "circle_signal_cleared"
+
+        /**
+         * « Dispo pour un appel » (#18743) : sa fiche quand aucune conversation directe n'est connue (l'hôte du toucher
+         * préfère le direct, `CallAvailabilityTapRoute`) ; sa fin n'ouvre rien.
+         */
+        private const val CALL_AVAILABILITY = "call_availability"
+        private const val CALL_AVAILABILITY_ENDED = "call_availability_ended"
+
+        /** `BLOOD_PROXIMITY_NOTIFICATION_TYPE` de `packages/shared/types/blood-location.ts`. */
+        private const val BLOOD_PROXIMITY = "blood_proximity"
+
         private const val PROGRESSION_ROUTE = "progression"
         private val EPHEMERAL_ENTITIES = setOf("STORY", "STATUS", "MOOD")
 
@@ -78,6 +117,12 @@ public sealed interface PushTapDestination {
 
             return when {
                 type == null -> conversation ?: None
+                type == BLOOD_PROXIMITY -> (payload.userId ?: payload.senderId)?.let(::PersonMap) ?: Notifications
+                type == CIRCLE_SIGNAL -> payload.userId?.trim()?.takeIf { it.isNotEmpty() }?.let(::Profile) ?: Notifications
+                type == CIRCLE_SIGNAL_CLEARED -> None
+                type == CALL_AVAILABILITY -> payload.userId?.trim()?.takeIf { it.isNotEmpty() }?.let(::Profile) ?: Notifications
+                type == CALL_AVAILABILITY_ENDED -> None
+                type in COMMUNITY_TYPES && payload.communityId != null -> Community(payload.communityId)
                 type in CONVERSATION_TYPES -> conversation ?: postId?.let { content(payload, type, it) } ?: None
                 type in RELATION_TYPES -> payload.senderId?.let(::Profile) ?: Notifications
                 type in GameTarget.NOTIFICATION_TYPES -> Game(GameTarget.forNotification(type) ?: GameTarget.Home)

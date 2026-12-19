@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import type { ConversationFlags } from '@/lib/api/preferences';
 import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
+import { LAYER_MOTION_MS } from '@/lib/view/layer-presence';
 
 import { RowActions } from './row-actions';
 
@@ -49,7 +50,7 @@ const flagsOf = (overrides: Partial<ConversationFlags> = {}): ConversationFlags 
   ...overrides,
 });
 
-function mountRowActions(options: { readonly canCall?: boolean } = {}): { readonly actions: string[] } {
+function mountRowActions(): { readonly actions: string[] } {
   const actions: string[] = [];
   container = document.createElement('div');
   document.body.appendChild(container);
@@ -63,7 +64,6 @@ function mountRowActions(options: { readonly canCall?: boolean } = {}): { readon
             unread
             magnified
             language="fr"
-            canCall={options.canCall === true}
             onAction={(id) => actions.push(id)}
           />
         </li>
@@ -75,8 +75,9 @@ function mountRowActions(options: { readonly canCall?: boolean } = {}): { readon
 
 /** Un BOOLÉEN, jamais le nœud : un `expect(node).toBeNull()` en échec imprime
  * tout l'objet global de happy-dom (mesuré : 20 s, test tué à 5 s). */
+/* Le menu OUVERT : celui qui SORT (`data-leaving`, le temps du fondu — #18327) n'en est plus un. */
 const menuIsOpen = (): boolean =>
-  document.body.querySelector('[role="menu"][aria-label="Actions de conversation"]') !== null;
+  document.body.querySelector('[role="menu"][aria-label="Actions de conversation"]:not([data-leaving])') !== null;
 
 function openMenu(): void {
   const button = container.querySelector<HTMLButtonElement>('button[aria-label="Actions de conversation"]');
@@ -113,6 +114,21 @@ describe('RowActions — le retour matériel consomme le menu, jamais la liste (
     expect(menuIsOpen()).toBe(false);
   });
 
+  test('refermé, le panneau SORT en fondu : encore peint, inerte, hors de la pile du retour, puis retiré (#18327)', async () => {
+    mountRowActions();
+    openMenu();
+    act(() => {
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    const leaving = document.body.querySelector('[role="menu"][aria-label="Actions de conversation"]');
+    expect(leaving?.hasAttribute('data-leaving')).toBe(true);
+    expect(leaving?.hasAttribute('inert')).toBe(true);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, LAYER_MOTION_MS + 30));
+    });
+    expect(document.body.querySelector('[role="menu"][aria-label="Actions de conversation"]')).toBeNull();
+  });
+
   test('menu fermé, un popstate ne touche à rien : aucune entrée n’est posée tant que le menu n’est pas ouvert', () => {
     mountRowActions();
     const before = window.history.length;
@@ -126,25 +142,30 @@ describe('RowActions — le retour matériel consomme le menu, jamais la liste (
   });
 });
 
-describe('RowActions — appeler depuis la ligne, au clic droit comme à l’appui long (#8109)', () => {
+describe('RowActions — #17243 : le panneau passe AU-DESSUS du chrome fixe du haut', () => {
+  test('ouvert près du haut, le panneau couvre la bannière du joueur (z-index 40) au lieu de passer dessous', () => {
+    mountRowActions();
+    openMenu();
+    const panel = document.body.querySelector<HTMLElement>('[role="menu"]');
+    expect(Number(panel?.style.zIndex)).toBeGreaterThan(40);
+    expect(panel?.className ?? '').not.toContain('z-30');
+  });
+});
+
+describe('RowActions — le menu de la ligne, au clic droit comme à l’appui long (#8109)', () => {
   const menuItem = (label: string): HTMLButtonElement | null =>
     [...document.body.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find((b) => b.textContent === label) ?? null;
 
-  test('« Appel vocal » et « Appel vidéo » routent leur action', () => {
-    const { actions } = mountRowActions({ canCall: true });
+  test('#17243 — ni « Appel vocal » ni « Appel vidéo » : l’appel se passe depuis la conversation', () => {
+    mountRowActions();
     openMenu();
-    act(() => {
-      menuItem('Appel vocal')?.click();
-    });
-    openMenu();
-    act(() => {
-      menuItem('Appel vidéo')?.click();
-    });
-    expect(actions).toEqual(['callAudio', 'callVideo']);
+    expect(menuItem('Appel vocal')).toBeNull();
+    expect(menuItem('Appel vidéo')).toBeNull();
+    expect(menuItem('Désépingler')).not.toBeNull();
   });
 
   test('le menu contextuel de la ligne (clic droit, appui long) ouvre le même menu, sans le menu du navigateur', () => {
-    mountRowActions({ canCall: true });
+    mountRowActions();
     const row = container.querySelector('li[data-row]');
     if (row === null) throw new Error('ligne introuvable');
     const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
@@ -153,7 +174,7 @@ describe('RowActions — appeler depuis la ligne, au clic droit comme à l’app
     });
     expect(menuIsOpen()).toBe(true);
     expect(event.defaultPrevented).toBe(true);
-    expect(menuItem('Appel vocal') !== null).toBe(true);
+    expect(menuItem('Désépingler') !== null).toBe(true);
   });
 
   /**

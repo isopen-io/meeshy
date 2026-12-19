@@ -230,7 +230,6 @@ public struct MediaTrimStrip: View {
                 .contentShape(Rectangle())
                 .gesture(SpatialTapGesture(count: 1, coordinateSpace: .local).onEnded { toucher in
                     guard let chercher = controls.onSeek else { return }
-                    HapticFeedback.light()
                     chercher(MediaTrimPlayhead.time(atX: toucher.location.x, width: largeur,
                                                     sourceDuration: sourceDuration))
                 })
@@ -307,7 +306,6 @@ public struct MediaTrimStrip: View {
     private func boutonLecture(_ basculer: @escaping () -> Void) -> some View {
         Button {
             basculer()
-            HapticFeedback.light()
         } label: {
             Image(systemName: controls.isPlaying ? "pause.fill" : "play.fill")
                 .font(.system(size: MeeshyIconSize.md, weight: .bold))
@@ -612,7 +610,6 @@ public struct MediaVolumeSlider: View {
 
     private func reset() {
         value = neutral
-        HapticFeedback.light()
     }
 
     /// « 140 % » — arrondi au pour-cent, comme partout où un volume s'écrit.
@@ -632,7 +629,6 @@ struct MediaTrimChip: View {
     var body: some View {
         Button {
             action()
-            HapticFeedback.light()
         } label: {
             HStack(spacing: MeeshySpacing.xsPlus) {
                 Image(systemName: symbol).font(MeeshyFont.relative(13, weight: .semibold))
@@ -660,31 +656,31 @@ enum MediaTrimCopy {
     }
     static func kept(_ duree: String) -> String {
         String(format: String(localized: "media.trim.kept", defaultValue: "Gardé %@",
-                              table: "MediaTrim", bundle: .module), duree)
+                              bundle: .module), duree)
     }
     static var volume: String {
-        String(localized: "media.trim.volume", defaultValue: "Volume", table: "MediaTrim", bundle: .module)
+        String(localized: "media.trim.volume", defaultValue: "Volume", bundle: .module)
     }
     static var mute: String {
-        String(localized: "media.trim.mute", defaultValue: "Muet", table: "MediaTrim", bundle: .module)
+        String(localized: "media.trim.mute", defaultValue: "Muet", bundle: .module)
     }
     static var loop: String {
-        String(localized: "media.trim.loop", defaultValue: "Boucle", table: "MediaTrim", bundle: .module)
+        String(localized: "media.trim.loop", defaultValue: "Boucle", bundle: .module)
     }
     static var ducking: String {
         String(localized: "media.trim.ducking", defaultValue: "Atténuer sous les voix",
-               table: "MediaTrim", bundle: .module)
+               bundle: .module)
     }
     static var language: String {
-        String(localized: "media.trim.language", defaultValue: "Langue du son", table: "MediaTrim", bundle: .module)
+        String(localized: "media.trim.language", defaultValue: "Langue du son", bundle: .module)
     }
     static var transcribe: String {
-        String(localized: "media.trim.transcribe", defaultValue: "Transcrire", table: "MediaTrim", bundle: .module)
+        String(localized: "media.trim.transcribe", defaultValue: "Transcrire", bundle: .module)
     }
     static var play: String {
-        String(localized: "media.trim.play", defaultValue: "Écouter la sélection", table: "MediaTrim", bundle: .module)
+        String(localized: "media.trim.play", defaultValue: "Écouter la sélection", bundle: .module)
     }
     static var pause: String {
-        String(localized: "media.trim.pause", defaultValue: "Arrêter", table: "MediaTrim", bundle: .module)
+        String(localized: "media.trim.pause", defaultValue: "Arrêter", bundle: .module)
     }
 }

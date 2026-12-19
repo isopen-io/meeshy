@@ -41,7 +41,7 @@ describe('yieldingChrome — comment il cède : en fondu, aux yeux ET au doigt',
   });
 
   test('le fondu dure le temps d’un regard ; sous `prefers-reduced-motion`, il n’y a pas de fondu', () => {
-    expect(yieldingChrome({ hidden: true, reducedMotion: false }).style.transition).toBe('opacity 180ms ease');
+    expect(yieldingChrome({ hidden: true, reducedMotion: false }).style.transition).toBe('opacity var(--motion-reduced-duration) var(--motion-reduced)');
     expect(yieldingChrome({ hidden: true, reducedMotion: true }).style.transition).toBe('none');
   });
 });

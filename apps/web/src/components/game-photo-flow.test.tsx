@@ -9,6 +9,9 @@ import { loadGameCatalog } from '@/lib/i18n-game-catalog';
 import { by, choose, env, rank, scene, settle, setupGamePhotoFlowTests, takeFrame, type FlowLog } from '@/test-support/game-photo-flow-harness';
 
 import { GamePhotoFlow } from './game-photo-flow';
+import { isolateInterfaceLanguage } from '@/test-support/interface-language-isolation';
+
+isolateInterfaceLanguage();
 
 const { mount, unmountAll, click, open } = setupGamePhotoFlowTests();
 type Log = FlowLog;
@@ -184,7 +187,7 @@ describe('une caméra refusée n’est pas une impasse', () => {
     const host = await open(rank, e, log);
     await click(choose(host, 'selfie'));
     await settle();
-    expect(host.querySelector('[role="alert"]')?.textContent).toContain('Autorise');
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('autorise-la dans les réglages');
   });
 
   /* #10833 — dans la coque Android, deux refus et Android ne redemande plus :

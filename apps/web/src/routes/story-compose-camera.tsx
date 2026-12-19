@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState, type PointerEvent as React
 
 import { GlyphSvg } from '@/components/glyph';
 import { CALL_SCREEN_GLYPHS } from '@/components/glyphs-call-screen';
+import { CALLS_GLYPHS } from '@/components/glyphs-calls';
 import { COMPOSER_GLYPHS } from '@/components/glyphs-composer';
 import { GLYPHS } from '@/components/glyphs';
 import { translate } from '@/lib/i18n-catalog';
@@ -10,7 +11,9 @@ import { cameraMirrored } from '@/lib/media/camera-mirror';
 import type { PublicationKind } from '@/lib/stories/publication-kind';
 import { captureLock, flashFloorColor, flashSliderShown, zoomAfterDrag, type CameraZoomRange, type LayoutDirection } from '@/lib/stories/studio-capture-gestures';
 import { createBrowserCameraEngine, type CameraEngine, type CameraOpenResult } from '@/lib/stories/studio-camera-engine';
+import { dropLastTake, segmentBadge, segmentCount, segmentCountLabel, takeToPlace } from '@/lib/stories/studio-capture-segments';
 import { cameraFlashPlan, quickCaptureArmedHold, quickCaptureArmedTap, quickCaptureRelease, type CameraFacing } from '@/lib/stories/studio-quick-capture';
+import { browserCaptureClock, useCaptureLimitWatch, useElapsedWhile, type CaptureClock } from '@/lib/view/capture-countdown';
 import { appSettingsOpener } from '@/lib/view/settings-recovery';
 import { useBackDismiss } from '@/lib/view/use-back-dismiss';
 import { StudioCameraFlash } from '@/routes/story-compose-camera-flash';
@@ -42,6 +45,10 @@ type ScreenFlash = 'off' | 'full' | 'ring';
 export type StudioHoldDrag = { current: ((dx: number, dy: number) => void) | null };
 
 const NO_ZOOM: CameraZoomRange = { mode: 'preview', min: 1, max: 1, step: 0 };
+
+/** L'assemblage RÉEL des segments, chargé au premier « Poser » de plusieurs prises. */
+const assembleInBrowser = (files: readonly File[]): Promise<File | null> =>
+  import('@/lib/stories/studio-camera-assemble').then((m) => m.assembleTakes(files));
 
 /** La fenêtre du flux : en retrait du bord, aux coins arrondis — le liseré
  * se pose dans ce retrait. Sol blanc en anneau : plus en retrait encore. */
@@ -101,6 +108,11 @@ function directionOf(element: Element | null): LayoutDirection {
  *  - LES CADRES (#10190) : « Cadres », du côté de début du déclencheur,
  *    ouvre la bande des cadres de capture (`story-compose-camera-frames`) ;
  *    un cadre choisi, l'aperçu, la photo et la vidéo passent par son peintre.
+ *  - LES SEGMENTS (#10312, jumelle de #10310) : chaque film arrêté
+ *    s'ACCUMULE — la puce dit « 3 », le lecteur d'écran « 3 segments » ;
+ *    « Poser dans la scène » les assemble en un fichier, « Retirer le dernier
+ *    segment » le jette. Segments en attente, le déclencheur ne photographie
+ *    plus : il filme le suivant.
  *
  * Ce qu'elle rend est POSÉ dans la scène par l'hôte (`onTake`) : la caméra
  * est une ENTRÉE, pas un mode.
@@ -118,6 +130,9 @@ export function StudioCamera({
   engine: injected,
   preopened,
   frames,
+  assemble = assembleInBrowser,
+  maxFilmMs,
+  clock = browserCaptureClock,
   onTake,
   onClose,
 }: {
@@ -142,6 +157,12 @@ export function StudioCamera({
   readonly preopened?: () => Promise<CameraOpenResult> | null;
   /** Injectable pour les témoins : l'atelier, la toile et le développement des cadres. */
   readonly frames?: StudioCameraFramesDeps;
+  /** Injectable pour les témoins : l'assemblage de plusieurs segments en un film. */
+  readonly assemble?: (files: readonly File[]) => Promise<File | null>;
+  /** Le plafond d'un film capturé pour le fil (#21184), segments cumulés ; absent, le film n'a pas de durée maximale. */
+  readonly maxFilmMs?: number | undefined;
+  /** Injectable pour les témoins ; la production prend l'horloge du navigateur. */
+  readonly clock?: CaptureClock;
   readonly onTake: (file: File) => void;
   readonly onClose: () => void;
 }) {
@@ -193,8 +214,15 @@ export function StudioCamera({
   const [windowHost, setWindowHost] = useState<HTMLDivElement | null>(null);
   const framed = useRef<StudioCameraFramesHandle | null>(null);
   const filmRef = useRef<(() => void) | null>(null);
+  const [takes, setTakes] = useState<readonly File[]>([]);
+  const takesRef = useRef<readonly File[]>(takes);
+  takesRef.current = takes;
+  const [takeMs, setTakeMs] = useState<readonly number[]>([]);
+  const segmentStartRef = useRef(0);
+  const [placing, setPlacing] = useState(false);
+  const placingRef = useRef(false);
   const digitalZoom = () => (zoomRangeRef.current.mode === 'hardware' ? 1 : zoomRef.current);
-  const photoFirst = kind !== 'REEL' && intent !== 'film';
+  const photoFirst = kind !== 'REEL' && intent !== 'film' && takes.length === 0;
 
   const releaseStream = () => {
     const stream = streamRef.current;
@@ -359,6 +387,31 @@ export function StudioCamera({
     onTake(file);
   };
 
+  /** Un film arrêté est un SEGMENT : il attend « Poser », le viseur reste. */
+  const collect = (file: File | null, filmedMs: number) => {
+    if (file === null || closedRef.current) return;
+    const next = [...takesRef.current, file];
+    takesRef.current = next;
+    setTakes(next);
+    setTakeMs((current) => [...current, filmedMs]);
+  };
+
+  const dropLast = () => {
+    setTakes((current) => dropLastTake(current));
+    setTakeMs((current) => current.slice(0, -1));
+  };
+
+  const place = async () => {
+    const plan = takeToPlace(takesRef.current);
+    if (plan === null || placingRef.current || recordingRef.current !== null) return;
+    placingRef.current = true;
+    setPlacing(true);
+    const file = plan.kind === 'single' ? plan.file : ((await assemble(plan.files).catch(() => null)) ?? plan.fallback);
+    placingRef.current = false;
+    setPlacing(false);
+    finish(file);
+  };
+
   const takePhoto = async () => {
     const video = videoRef.current;
     if (busyRef.current || video === null || streamRef.current === null) return;
@@ -379,6 +432,7 @@ export function StudioCamera({
     if (busyRef.current || stream === null || recordingRef.current !== null) return;
     recordingRef.current = mode;
     setRecording(mode);
+    segmentStartRef.current = clock.now();
     dragFromRef.current = zoomRef.current;
     await lightOn('ring');
     // Relâché (ou quittée) pendant que la lumière montait : rien ne tourne.
@@ -405,12 +459,13 @@ export function StudioCamera({
     // et éteint la lumière lui-même — il n'y a rien à clore.
     if (!startedRef.current) return;
     startedRef.current = false;
+    const filmedMs = clock.now() - segmentStartRef.current;
     const file = await engine.stopRecording();
     filmRef.current?.();
     filmRef.current = null;
     await lightOff();
     resetZoom();
-    finish(file);
+    collect(file, filmedMs);
   };
 
   /* LA CAPTURE RAPIDE — une fois l'image vivante, l'appui long qui a ouvert
@@ -447,6 +502,15 @@ export function StudioCamera({
   );
   useBackDismiss(close, { escape: true });
 
+  const filmedBeforeMs = takeMs.reduce((total, ms) => total + ms, 0);
+  const filmElapsedMs = useElapsedWhile(recording !== null, clock);
+  const filmRemaining = useCaptureLimitWatch({
+    active: recording !== null,
+    elapsedMs: filmedBeforeMs + filmElapsedMs,
+    limitMs: maxFilmMs,
+    onReached: () => void stopRecording().then(place),
+  });
+
   const tap = () => {
     if (recordingRef.current !== null) {
       void stopRecording();
@@ -461,6 +525,8 @@ export function StudioCamera({
   const sliderShown = flashSliderShown({ flash, plan: plan() });
   const floor: ScreenFlash = screenFlash !== 'off' ? screenFlash : previewingFloor && sliderShown ? 'ring' : 'off';
   const handsFree = recording === 'locked' || recording === 'toggle';
+  const segments = segmentCount({ pending: takes.length, recording: recording !== null });
+  const takesPending = takes.length > 0 && recording === null;
   const hintKey =
     recording === 'hold'
       ? 'story.studio.camera.hint.holding'
@@ -638,6 +704,46 @@ export function StudioCamera({
           onIntensity={onIntensity}
           onPreview={setPreviewingFloor}
         />
+        {segments > 0 ? (
+          <div className="ms-auto mt-1.5 flex items-center gap-2">
+            <span
+              data-story-camera-segments
+              role="status"
+              aria-label={segmentCountLabel(segments, lang)}
+              className="glass grid h-8 min-w-8 place-items-center rounded-full px-2.5 text-caption font-bold tabular-nums"
+              style={{ color: 'var(--color-ios-ink)' }}
+            >
+              {segmentBadge(segments, lang)}
+            </span>
+            {takesPending ? (
+              <>
+                <button
+                  type="button"
+                  data-story-camera-drop-segment
+                  aria-label={translate(lang, 'story.studio.camera.dropSegment')}
+                  disabled={placing}
+                  onClick={dropLast}
+                  className={`${ROUND_GLASS} transition-transform active:scale-[0.98] motion-reduce:transition-none`}
+                  style={{ outlineColor: 'var(--color-ios-brand)', color: 'var(--color-ios-ink)' }}
+                >
+                  <GlyphSvg glyph={CALLS_GLYPHS.backspace} size={18} />
+                </button>
+                <button
+                  type="button"
+                  data-story-camera-validate
+                  aria-label={translate(lang, 'story.studio.camera.validate')}
+                  aria-busy={placing || undefined}
+                  disabled={placing}
+                  onClick={() => void place()}
+                  className="grid size-11 place-items-center rounded-full transition-transform active:scale-[0.98] motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2"
+                  style={{ backgroundColor: 'var(--color-ios-brand)', color: '#fff', outlineColor: 'var(--color-ios-brand)', opacity: placing ? 0.6 : 1 }}
+                >
+                  <GlyphSvg glyph={GLYPHS.check} size={18} />
+                </button>
+              </>
+            ) : null}
+          </div>
+        ) : null}
       </div>
 
       <div className="absolute inset-x-0 bottom-0 z-10 flex flex-col items-center gap-3 px-3 pb-safe">
@@ -654,6 +760,16 @@ export function StudioCamera({
               {recording === 'locked' ? <GlyphSvg glyph={GLYPHS.lock} size={14} /> : null}
               {translate(lang, recording === 'locked' ? 'story.studio.camera.locked' : 'story.studio.camera.recording')}
             </span>
+            {filmRemaining === null ? null : (
+              <span
+                data-story-camera-countdown
+                role="timer"
+                className="whitespace-nowrap rounded-full px-3 py-1 text-caption font-bold tabular-nums"
+                style={{ backgroundColor: 'var(--ios-warning)', color: '#111' }}
+              >
+                {translate(lang, 'composer.recording.remaining', { seconds: String(filmRemaining) })}
+              </span>
+            )}
             {zoomRangeRef.current.max > zoomRangeRef.current.min ? (
               <span data-story-camera-zoom={zoom.toFixed(1)} aria-hidden="true" dir="ltr" className="glass rounded-full px-2.5 py-1 text-caption font-bold tabular-nums" style={{ color: 'var(--color-ios-ink)' }}>
                 {`${zoom.toFixed(1)}×`}

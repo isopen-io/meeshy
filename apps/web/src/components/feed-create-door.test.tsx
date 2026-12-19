@@ -71,12 +71,17 @@ describe('FeedCreateDoor — deux formats, deux adresses', () => {
     expect(items.every((a) => a.getAttribute('role') === 'menuitem')).toBe(true);
   });
 
-  test('un second appui referme — et le menu quitte le document', () => {
+  test('un second appui referme — le menu sort en mouvement, puis quitte le document', async () => {
     const bouton = monte();
     act(() => bouton?.click());
     expect(lignes().length).toBe(2);
+    expect(document.querySelector('[data-feed-create-menu]')?.hasAttribute('data-layer-motion')).toBe(true);
     act(() => bouton?.click());
-    expect(lignes().length).toBe(0);
     expect(bouton?.getAttribute('aria-expanded')).toBe('false');
+    expect(document.querySelector('[data-feed-create-menu]')?.hasAttribute('data-leaving')).toBe(true);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 260));
+    });
+    expect(lignes().length).toBe(0);
   });
 });

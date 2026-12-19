@@ -62,6 +62,9 @@ object NotificationChannelIds {
      */
     const val CHANNEL_BRING: String = "meeshy_bring"
 
+    /** Le réveil du talkie d'urgence (#17144) : « X vous parle », visible, muet (la voix est le son). */
+    const val CHANNEL_TALKIE: String = "meeshy_talkie"
+
     /** Les notifications en cours (envoi long, vocal en cours d'enregistrement) : discrètes, sans son. */
     const val CHANNEL_ONGOING: String = "meeshy_ongoing"
 
@@ -87,7 +90,6 @@ object NotificationChannelIds {
     const val CHANNEL_EPHEMERAL: String = NotificationChannelPlan.EPHEMERAL
     const val CHANNEL_FRIENDS: String = NotificationChannelPlan.FRIENDS
     const val CHANNEL_CALLS_MISSED: String = NotificationChannelPlan.CALLS_MISSED
-    const val CHANNEL_INVITATIONS: String = NotificationChannelPlan.INVITATIONS
 
     /**
      * Le canal d'un push : sa catégorie `MEESHY_*` (dérivée du type de la passerelle ; un message à

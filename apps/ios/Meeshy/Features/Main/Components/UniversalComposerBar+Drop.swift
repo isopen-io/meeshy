@@ -65,7 +65,7 @@ struct ComposerDropTargetModifier: ViewModifier {
                         .transition(.opacity)
                 }
             }
-            .animation(.easeInOut(duration: 0.15), value: isDropTargeted)
+            .meeshyMotion(.rise, value: isDropTargeted)
     }
 
     // MARK: - Affordance
@@ -208,7 +208,7 @@ extension UniversalComposerBar {
                 ComposerIngestFeedback.showFailure(names: failedNames)
             }
             if !ingests.isEmpty {
-                onIngest?(ingests)
+                (pasteSink?.ingest ?? onIngest)?(ingests)
             }
         }
     }

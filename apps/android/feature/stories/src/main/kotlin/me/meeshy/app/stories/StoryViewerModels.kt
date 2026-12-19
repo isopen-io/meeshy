@@ -350,9 +350,9 @@ data class StoryViewerUiState(
      */
     val missingStoryId: String? = null,
     /**
-     * Pause demandée par l'appui long (iOS `StoryGestureOverlayView`, ≥ 200 ms) : la
-     * lecture se fige et l'interface s'efface ; le relâchement ne reprend PAS, le tap
-     * suivant reprend sans naviguer.
+     * La lecture est figée : appui long (≥ 450 ms), double toucher, interruption ou moment de jeu.
+     * Le relâchement ne reprend PAS, le toucher de bord suivant reprend sans naviguer. Seule la pause
+     * d'appui long efface l'interface, et elle se lit sur `StoryViewerViewModel.isHoldPaused` (#21966).
      */
     val isPaused: Boolean = false,
     /** Coupure du son pour toute la session de lecture (iOS `isGlobalMuted`). */

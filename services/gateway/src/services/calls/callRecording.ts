@@ -89,6 +89,17 @@ export type RecordingBroadcast =
 export type RecordingOutcome = {
   readonly ack: CallRecordingAck;
   readonly broadcasts: readonly RecordingBroadcast[];
+  /**
+   * **CE GESTE ADMIS N'A RIEN ÉCRIT NI RIEN DIFFUSÉ** (#23405) — déclaré par
+   * l'unité qui le SAIT, parce que le handler ne peut pas le deviner : un
+   * éventail vide est l'issue nominale d'un premier consentement qui a bien
+   * écrit (les autres n'ont pas encore consenti) ET l'issue d'un consentement
+   * déjà donné qui n'a rien fait. Les deux rendent `success` avec `[]`.
+   *
+   * **Son ABSENCE est le défaut SÛR** : un geste dont personne ne déclare
+   * l'inertie paie son jeton, comme avant #23405.
+   */
+  readonly sansEffet?: true;
 };
 
 export const RECORDABLE_CALL_STATUSES: readonly string[] = ['connecting', 'active', 'reconnecting'];
@@ -101,6 +112,16 @@ const refuse = (code: CallRecordingErrorCode, broadcasts: readonly RecordingBroa
 const accept = (recordingId: string, broadcasts: readonly RecordingBroadcast[] = []): RecordingOutcome => ({
   ack: { success: true, recordingId },
   broadcasts,
+});
+
+/**
+ * Un geste ADMIS qui n'a rien écrit ni rien diffusé (#23405) — l'arrêt d'un
+ * enregistrement déjà arrêté, un consentement déjà donné. Son jeton se rend.
+ */
+const accepteSansEffet = (recordingId: string): RecordingOutcome => ({
+  ack: { success: true, recordingId },
+  broadcasts: [],
+  sansEffet: true,
 });
 
 export const toConsentState = (row: CallRecordingRow): CallRecordingState => ({
@@ -169,11 +190,22 @@ export class CallRecordingService {
         return outcome.code === 'RECORDING_EXPIRED'
           ? refuse(outcome.code, await this.stopRow(row, { reason: 'timeout', byUserId: null, at: now }))
           : refuse(outcome.code);
-      case 'refused':
-        return accept(row.id, await this.stopRow(row, { reason: 'refused', byUserId: userId, at: now }));
-      case 'accepted':
+      case 'refused': {
+        /* `stopRow` rend `[]` quand `markStopped` a PERDU : la ligne était déjà
+           arrêtée, rien n'a été écrit ni diffusé (#23405). */
+        const arret = await this.stopRow(row, { reason: 'refused', byUserId: userId, at: now });
+        return arret.length === 0 ? accepteSansEffet(row.id) : accept(row.id, arret);
+      }
+      case 'accepted': {
+        /* Le discriminant se lit sur la ligne DÉJÀ lue, avant l'écriture
+           idempotente : un éventail vide ne distingue pas un premier
+           consentement (qui a écrit) d'un consentement répété (qui n'a rien
+           fait). C'est la ligne, et elle seule, qui le dit (#23405). */
+        const dejaConsenti = row.consentedUserIds.includes(userId);
         await this.deps.repository.addConsent(row.id, userId);
-        return accept(row.id, outcome.allConsented ? await this.tryStart(row.id, now) : []);
+        const demarrage = outcome.allConsented ? await this.tryStart(row.id, now) : [];
+        return dejaConsenti && demarrage.length === 0 ? accepteSansEffet(row.id) : accept(row.id, demarrage);
+      }
     }
   }
 
@@ -183,7 +215,10 @@ export class CallRecordingService {
     const roster = await this.deps.roster(input.callId);
     const isParticipant = roster?.activeUserIds.includes(userId) ?? false;
     if (!isParticipant && row.requesterId !== userId) return refuse('NOT_A_PARTICIPANT');
-    return accept(row.id, await this.stopRow(row, { reason: 'stopped', byUserId: userId, at: this.deps.now() }));
+    /* Arrêter un enregistrement DÉJÀ arrêté : `markStopped` perd, `stopRow`
+       rend `[]`, rien n'a été écrit ni diffusé (#23405). */
+    const arret = await this.stopRow(row, { reason: 'stopped', byUserId: userId, at: this.deps.now() });
+    return arret.length === 0 ? accepteSansEffet(row.id) : accept(row.id, arret);
   }
 
   async arrival(callId: string, userId: string): Promise<readonly RecordingBroadcast[]> {

@@ -176,10 +176,11 @@ export const PAGE_CHILD_SAFETY: ContentPage = {
     },
   ],
   run: {
-    title: 'Liens Utiles',
+    title: 'Liens utiles',
     links: [
       { label: "Conditions d'utilisation", href: '/terms' },
       { label: 'Politique de confidentialité', href: '/privacy' },
+      { label: 'Mineurs', href: '/minors' },
       { label: "Centre d'aide", href: '/help' },
       { label: 'Contact', href: '/contact' },
     ],

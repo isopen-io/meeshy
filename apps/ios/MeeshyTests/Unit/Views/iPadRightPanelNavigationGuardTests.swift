@@ -153,7 +153,8 @@ final class iPadRightPanelNavigationGuardTests: XCTestCase {
         let cover = try source(of: "StoryViewerContainer.swift")
         XCTAssertTrue(cover.contains("targetCommentId: presented.targetCommentId"))
         XCTAssertTrue(cover.contains("targetParentCommentId: presented.targetParentCommentId"))
-        XCTAssertTrue(layer.contains("onOpenReel: { reel, reels in"), "un réel de profil s'ouvre dans le lecteur")
+        XCTAssertTrue(layer.contains("leavingHost: { router.deepLinkProfileUser = nil }"),
+                      "la liste du profil ouvre elle-même le réel dans le lecteur, au départ de la feuille que l'iPad lui remet (#18690)")
     }
 
     /// Parité iPhone : un seul hôte de toasts (MeeshyApp), les bandeaux d'attente montés, le titre de la fenêtre
@@ -174,6 +175,38 @@ final class iPadRightPanelNavigationGuardTests: XCTestCase {
         XCTAssertFalse(banners.contains("StoryPublishService"), "la racine ne lit plus la file des stories")
         XCTAssertFalse(banners.contains("root.pending_stories"), "aucun libellé « Stories en attente »")
         XCTAssertTrue(banners.contains("PendingSettingsBannerInline()"))
+    }
+
+    /// #21692 — les panneaux iPad glissent au jeton `travel` de MeeshyMotion,
+    /// et « Réduire les animations » remplace le ressort par son fondu court.
+    @MainActor
+    func test_iPadPanelMotion_isTheTravelToken_andHonoursReduceMotion() {
+        XCTAssertEqual(iPadPanelMotion.token, .travel)
+        XCTAssertEqual(iPadPanelMotion.animation(reduce: false), MeeshyMotion.animation(.travel, reduce: false))
+        XCTAssertEqual(iPadPanelMotion.animation(reduce: true), MeeshyMotion.animation(.travel, reduce: true))
+        XCTAssertNotEqual(iPadPanelMotion.animation(reduce: true), iPadPanelMotion.animation(reduce: false))
+    }
+
+    func test_feedChip_reaches44Tall_withoutGrowingTheHeader() {
+        let margin = MeeshyTapTarget.margin(forVisualSide: FeedChipMetrics.drawnHeight)
+        XCTAssertEqual(FeedChipMetrics.drawnHeight + 2 * margin, 44, accuracy: 0.001)
+        XCTAssertLessThan(FeedChipMetrics.drawnHeight, 44)
+    }
+
+    func test_feedChip_isKitGlass_notAHandmadeCapsule() throws {
+        let header = try source(of: "ConversationListView+HeaderOverlay.swift")
+        XCTAssertTrue(header.contains(".meeshyGlass(in: Capsule(), isInteractive: true)"))
+        XCTAssertTrue(header.contains(".meeshyTouchMargin(vertical: MeeshyTapTarget.margin(forVisualSide: FeedChipMetrics.drawnHeight))"))
+        XCTAssertFalse(header.contains(".fill(MeeshyColors.indigo100"))
+    }
+
+    func test_iPadPanelSites_passTheReduceMotionOfTheRoot() throws {
+        let root = try source(of: "iPadRootView.swift")
+        let navigation = try source(of: "iPadRootView+Navigation.swift")
+        XCTAssertFalse((root + navigation).contains("iPadPanelMotion.spring"), "plus aucun ressort local qui ignore la réduction")
+        XCTAssertTrue(root.contains("MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)"))
+        let sites = (root + navigation).components(separatedBy: "meeshyWithMotion(iPadPanelMotion.token, reduceMotion: reduceMotion)").count - 1
+        XCTAssertEqual(sites, 5, "les cinq transitions de panneau passent la réduction")
     }
 
     /// La fenêtre DÉTACHÉE (conversation ou réels à côté de la principale) :
@@ -232,12 +265,17 @@ final class iPadRightPanelNavigationGuardTests: XCTestCase {
         // L'en-tête a son fichier (`+HeaderOverlay`) : le négatif balaie les deux.
         let header = try source(of: "ConversationListView+HeaderOverlay.swift")
         let movedOut = try ["ConversationListView+BottomBar.swift", "ConversationListView+ChipDrag.swift",
-                            "ConversationListView+MoveToSectionMenuItems.swift"]
+                            "ConversationListView+MoveToSectionMenuItems.swift", "ConversationListView+PreviewMotion.swift"]
             .map { try source(of: $0) }.joined(separator: "\n")
         XCTAssertFalse((overlays + header + movedOut).contains(".frame(width: 340)"))
-        XCTAssertTrue(overlays.contains(".frame(maxWidth: .infinity).frame(maxWidth: ConversationPreviewWidthLaw.maximum)"))
+        // Depuis #17242 la carte suit la largeur de la colonne, marges comprises,
+        // par la loi de l'aperçu (`ConversationPeekLayout.cardWidth`).
+        XCTAssertTrue(overlays.contains("ConversationLongPressPeek("))
+        XCTAssertEqual(ConversationPeekLayout(availableHeight: 800, availableWidth: 200, compactMenuHeight: 100, naturalMenuHeight: 400).cardWidth,
+                       (200 - 2 * ConversationPeekLayout.sideMargin) * ConversationPeekLayout.footprint,
+                       "la carte tient dans un volet de 200 pt")
         XCTAssertTrue(header.contains("ViewThatFits(in: .horizontal) {"))
-        XCTAssertTrue(header.contains("headerActions(spacing: MeeshySpacing.xs)"))
+        XCTAssertTrue(header.contains("headerActions(spacing: MeeshySpacing.xs, onFriendsMap: openFriendsMap)"))
     }
 
     func test_storyNotificationScreens_closeThePanelOnIPad() throws {

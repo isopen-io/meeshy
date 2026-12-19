@@ -53,11 +53,6 @@ extension ConversationView {
         scrollState.unreadBadgeCount > 0 || hasTypingIndicator(typing)
     }
 
-    var isOffline: Bool {
-        // You can link this to the actual offline state (e.g. from viewModel or presenceManager)
-        return false // Defaults to false if not connected to a reachability manager here
-    }
-
     func scrollToBottomButton(typing: [TypingParticipant]) -> some View {
         let preview = unreadPreview
         let piece = preview.attachment
@@ -76,7 +71,9 @@ extension ConversationView {
             unreadAttachmentDetail: UnreadPillAttachment.detail(piece),
             unreadAttachmentSymbol: UnreadPillAttachment.symbol(piece),
             isAudioPlaying: scrollButtonAudioIsPlaying,
-            isOffline: isOffline,
+            // « Hors ligne » est dit UNE fois, par le `ConnectionBanner` du fil :
+            // la capsule de retour au bas ne le répète pas.
+            isOffline: false,
             isSearchingQuotedMessage: viewModel.isSearchingQuotedMessage,
             isLoadingNewer: viewModel.isLoadingNewer,
             accentColor: accentColor,
@@ -84,7 +81,6 @@ extension ConversationView {
             unreadCallSymbol: unreadCallSymbol,
             unreadCallTint: unreadCallTint,
             onScrollToBottom: {
-                HapticFeedback.light()
                 if viewModel.isInJumpedState {
                     Task {
                         await viewModel.returnToLatest()
@@ -100,7 +96,6 @@ extension ConversationView {
                 viewModel.lastUnreadMessage = nil
             },
             onPlayAudio: {
-                HapticFeedback.light()
                 guard let att = piece, att.type == .audio else { return }
                 let coordinator = ConversationAudioCoordinator.sharedForTesting
                 if coordinator.isActive(attachmentId: att.id) {
@@ -307,7 +302,7 @@ enum UnreadPillAttachment {
         case .video: return "video.fill"
         case .audio: return "waveform"
         case .file: return "doc.fill"
-        case .location: return "mappin.circle.fill"
+        case .location: return MeeshySymbol.pin
         }
     }
 

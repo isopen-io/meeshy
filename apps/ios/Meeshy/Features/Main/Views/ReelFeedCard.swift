@@ -113,7 +113,10 @@ struct ReelFeedCard: View, Equatable {
     var onQuote: ((String) -> Void)? = nil
     let onBookmark: (String) -> Void
     let onShare: (String) -> Void
-    let onTapAuthor: (String) -> Void
+    /// L'auteur touché — `nil` quand il ne mène nulle part : la rangée n'est alors pas un bouton (#18690).
+    var onTapAuthor: ((String) -> Void)? = nil
+    /// Un spectateur touché dans « Vues » — `nil` ⇒ `onTapAuthor` le reçoit.
+    var onOpenViewer: ((StoryViewerItem) -> Void)? = nil
     /// Menu « … » (parité avec `FeedPostCard`) — `nil` = action indisponible.
     var onEdit: ((FeedPost) -> Void)? = nil
     var onDelete: ((String) -> Void)? = nil
@@ -139,6 +142,7 @@ struct ReelFeedCard: View, Equatable {
             && lhs.post.translatedContent == rhs.post.translatedContent
             && lhs.post.commentsDisabled == rhs.post.commentsDisabled
             && (lhs.onToggleComments == nil) == (rhs.onToggleComments == nil)
+            && (lhs.onTapAuthor == nil) == (rhs.onTapAuthor == nil)
     }
 
     // Repost-aware: a republished reel has no media on the outer post — resolve
@@ -183,10 +187,7 @@ struct ReelFeedCard: View, Equatable {
     /// Non-nil when this card displays a REPUBLISHED reel: the outer post has no
     /// media (content sourced from the reposted reel). Drives author attribution
     /// + caption so the card shows the ORIGINAL author, not just the re-poster.
-    private var repostedReel: RepostContent? {
-        guard post.media.isEmpty, let reposted = post.repost, !reposted.media.isEmpty else { return nil }
-        return reposted
-    }
+    private var repostedReel: RepostContent? { ReelAuthorAttribution.reposted(in: post) }
     private var displayAuthor: String { repostedReel?.author ?? post.author }
     private var displayAuthorColor: String { repostedReel?.authorColor ?? accentHex }
     private var displayAvatarURL: String? { repostedReel?.authorAvatarURL ?? post.authorAvatarURL }
@@ -248,13 +249,14 @@ struct ReelFeedCard: View, Equatable {
             .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.lgPlus, style: .continuous))
             .contentShape(RoundedRectangle(cornerRadius: MeeshyRadius.lgPlus, style: .continuous))
             .onTapGesture { onTapMedia() }
+            .accessibilityAction(named: Text(String(localized: "a11y.post.media.open.hint", bundle: .main))) { onTapMedia() }
         }
         .aspectRatio(reelCardAspectRatio(mediaWidth: media?.width, mediaHeight: media?.height), contentMode: .fit)
         .reportReelFrame(id: post.id, kind: kind)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(String(localized: "feed.reel.card.a11y", defaultValue: "Réel de \(displayAuthor)", bundle: .main))
         .onReceive(ReelFeedSoundIntent.shared.$audioTrackPresence) { soundTrackPresence = $0 }
-        .publicationViewersSheet(isPresented: $showViewersSheet, post: post) { onTapAuthor($0.id) }
+        .publicationViewersSheet(isPresented: $showViewersSheet, post: post) { viewer in openViewer(viewer) }
         .fullScreenCover(item: $reelCardFullscreenPlace) { item in
             LocationFullscreenView(
                 latitude: item.place.latitude,
@@ -321,16 +323,7 @@ struct ReelFeedCard: View, Equatable {
             }
         case .imageOnly:
             if let media, media.thumbnailUrl != nil || media.url != nil || media.thumbHash != nil {
-                ProgressiveCachedImage(
-                    thumbHash: media.thumbHash,
-                    thumbnailUrl: media.thumbnailUrl,
-                    fullUrl: media.url,
-                    autoLoad: true
-                ) {
-                    Color(hex: media.thumbnailColor)
-                        .shimmer()
-                }
-                .aspectRatio(contentMode: .fill)
+                FeedMediaImage(media: media, pointSize: max(width, height))
                 .frame(width: width, height: height)
                 .clipped()
             } else {
@@ -388,7 +381,6 @@ struct ReelFeedCard: View, Equatable {
                 HStack {
                     ReelFeedSoundButton(isSoundAudible: isSoundAudible) {
                         ReelFeedSoundIntent.shared.toggleSound()
-                        HapticFeedback.light()
                     }
                     .padding(MeeshySpacing.smPlus)
                     Spacer()
@@ -438,7 +430,7 @@ struct ReelFeedCard: View, Equatable {
                     .lineLimit(2)
                     .shadow(color: .black.opacity(0.4), radius: 2, y: 1)
             }
-            // Indicateur de position type sticker (constat user 2026-07-30) —
+            // Indicateur de position type sticker —
             // cliquable, il gagne sur le tap-média de la carte (Button >
             // onTapGesture). Même pill que story/feed/player.
             if let place = post.location {
@@ -467,33 +459,49 @@ struct ReelFeedCard: View, Equatable {
 
     private var displayUsername: String? { repostedReel?.authorUsername ?? post.authorUsername }
 
-    private var authorRow: some View {
-        Button { onTapAuthor(repostedReel?.authorId ?? post.authorId) } label: {
-            HStack(spacing: MeeshySpacing.sm) {
-                LivePresence { MeeshyAvatar(
-                    name: displayAuthor,
-                    context: .custom(34),
-                    accentColor: displayAuthorColor,
-                    avatarURL: displayAvatarURL,
-                    presenceState: PresenceManager.shared.knownPresenceState(for: repostedReel?.authorId ?? post.authorId),
-                    ring: repostedReel == nil ? post.authorRing : repostedReel?.authorRing
-                ) }
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(displayAuthor)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(Color.white)
-                    authorMetaLine
-                }
-                // Une ombre pour le BLOC, pas une par texte et par icône (#9702) :
-                // posée sur un conteneur, `.shadow` se répète sur chaque feuille,
-                // et chaque passe se recompose au-dessus de la vidéo qui joue.
-                // Les feuilles ne se chevauchent pas : le rendu est le même.
-                .compositingGroup()
-                .shadow(color: .black.opacity(0.4), radius: 2, y: 1)
-            }
+    private func openViewer(_ viewer: StoryViewerItem) {
+        guard let onOpenViewer else {
+            onTapAuthor?(viewer.id)
+            return
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(String(localized: "feed.reel.author.a11y", defaultValue: "Profil de \(displayAuthor)", bundle: .main))
+        onOpenViewer(viewer)
+    }
+
+    /// L'auteur : un bouton s'il mène à une fiche, sinon une simple identité (loi 4).
+    @ViewBuilder
+    private var authorRow: some View {
+        if let onTapAuthor {
+            Button { onTapAuthor(ReelAuthorAttribution.authorId(of: post)) } label: { authorIdentity }
+                .buttonStyle(.plain)
+                .accessibilityLabel(String(localized: "feed.reel.author.a11y", defaultValue: "Profil de \(displayAuthor)", bundle: .main))
+        } else {
+            authorIdentity.accessibilityElement(children: .combine)
+        }
+    }
+
+    private var authorIdentity: some View {
+        HStack(spacing: MeeshySpacing.sm) {
+            LivePresence { MeeshyAvatar(
+                name: displayAuthor,
+                context: .custom(34),
+                accentColor: displayAuthorColor,
+                avatarURL: displayAvatarURL,
+                presenceState: PresenceManager.shared.knownPresenceState(for: repostedReel?.authorId ?? post.authorId),
+                ring: repostedReel == nil ? post.authorRing : repostedReel?.authorRing
+            ) }
+            VStack(alignment: .leading, spacing: 1) {
+                Text(displayAuthor)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(Color.white)
+                authorMetaLine
+            }
+            // Une ombre pour le BLOC, pas une par texte et par icône (#9702) :
+            // posée sur un conteneur, `.shadow` se répète sur chaque feuille,
+            // et chaque passe se recompose au-dessus de la vidéo qui joue.
+            // Les feuilles ne se chevauchent pas : le rendu est le même.
+            .compositingGroup()
+            .shadow(color: .black.opacity(0.4), radius: 2, y: 1)
+        }
     }
 
     /// Username, then (AUTHOR ONLY) the reach analytics — impressions then views,
@@ -502,7 +510,7 @@ struct ReelFeedCard: View, Equatable {
     private var authorMetaLine: some View {
         HStack(spacing: MeeshySpacing.xs) {
             if let u = displayUsername, !u.isEmpty {
-                Text("@\(u)").font(.caption).foregroundColor(.white.opacity(MeeshyOpacity.heavy))
+                Text("@\(u)").font(.caption).foregroundStyle(Color.white.opacity(MeeshyOpacity.heavy))
             }
             if isAuthor {
                 if displayUsername?.isEmpty == false { metaDot }
@@ -516,7 +524,7 @@ struct ReelFeedCard: View, Equatable {
     }
 
     private var metaDot: some View {
-        MetaSeparator().font(.caption).foregroundColor(.white.opacity(MeeshyOpacity.strong))
+        MetaSeparator().font(.caption).foregroundStyle(Color.white.opacity(MeeshyOpacity.strong))
     }
 
     private func metricInline(icon: String, count: Int, a11yLabel: String) -> some View {
@@ -593,7 +601,6 @@ struct ReelFeedCard: View, Equatable {
     private var moreOptionsMenuContent: some View {
         Button {
             onTapGlyph()
-            HapticFeedback.light()
         } label: {
             Label(String(localized: "feed.post.open", defaultValue: "Ouvrir", bundle: .main), systemImage: "arrow.up.right.square")
         }
@@ -608,9 +615,8 @@ struct ReelFeedCard: View, Equatable {
         if !PendingPublicationMarker.isPending(postId: post.id) {
             Button {
                 onShare(post.id)
-                HapticFeedback.light()
             } label: {
-                Label(String(localized: "feed.post.share", defaultValue: "Partager", bundle: .main), systemImage: "square.and.arrow.up")
+                Label(String(localized: "feed.post.send", defaultValue: "Envoyer", bundle: .main), systemImage: "paperplane")
             }
             if canSaveMedia {
                 Button {
@@ -619,6 +625,7 @@ struct ReelFeedCard: View, Equatable {
                     Label(String(localized: "feed.reel.save_media", defaultValue: "Sauvegarder", bundle: .main), systemImage: "arrow.down.to.line")
                 }
             }
+            KernelKeepMenuButton(action: PostSaveAction.keepInKernelAction(for: post, coordinator: mediaSaveCoordinator))
             ImagerMenuButton(action: PostSaveAction.imagerAction(for: post, coordinator: mediaSaveCoordinator))
             if PublicationViewersAccess.mayList(postType: post.type, isAuthor: isAuthor, viewerRole: AuthManager.shared.currentUser?.role) {
                 PublicationViewersMenuButton { showViewersSheet = true }
@@ -626,7 +633,6 @@ struct ReelFeedCard: View, Equatable {
             if let onPin {
                 Button {
                     onPin(post.id)
-                    HapticFeedback.light()
                 } label: {
                     Label(String(localized: "feed.post.pin", defaultValue: "Épingler", bundle: .main), systemImage: "pin")
                 }
@@ -634,7 +640,6 @@ struct ReelFeedCard: View, Equatable {
             if let onEdit {
                 Button {
                     onEdit(post)
-                    HapticFeedback.light()
                 } label: {
                     Label(String(localized: "feed.post.edit", defaultValue: "Modifier", bundle: .main), systemImage: "pencil")
                 }
@@ -648,7 +653,6 @@ struct ReelFeedCard: View, Equatable {
             Divider()
             Button(role: .destructive) {
                 onReport(post.id)
-                HapticFeedback.medium()
             } label: {
                 Label(String(localized: "feed.post.report", defaultValue: "Signaler", bundle: .main), systemImage: "exclamationmark.triangle")
             }
@@ -693,7 +697,6 @@ struct ReelFeedCard: View, Equatable {
     private var likeButton: some View {
         Button {
             onLike(post.id)
-            HapticFeedback.light()
         } label: {
             HStack(spacing: MeeshySpacing.xs) {
                 actionGlyph(outline: "heart", filled: "heart.fill", tint: MeeshyColors.error, participated: isLiked)
@@ -721,7 +724,6 @@ struct ReelFeedCard: View, Equatable {
     private func reelButton(outline: String, filled: String, tint: Color, count: Int, label: String, hint: String? = nil, participated: Bool = false, action: @escaping () -> Void) -> some View {
         Button {
             action()
-            HapticFeedback.light()
         } label: {
             HStack(spacing: MeeshySpacing.xs) {
                 actionGlyph(outline: outline, filled: filled, tint: tint, participated: participated)
@@ -740,5 +742,18 @@ struct ReelFeedCard: View, Equatable {
         .accessibilityLabel(label)
         .accessibilityHint(hint ?? "")
         .accessibilityAddTraits(participated ? .isSelected : [])
+    }
+}
+
+/// **À qui revient un réel affiché** (#18690) : un réel republié sans média propre montre
+/// celui qu'il reprend — sa légende, son auteur. Une seule règle pour la carte et ses hôtes.
+enum ReelAuthorAttribution {
+    static func reposted(in post: FeedPost) -> RepostContent? {
+        guard post.media.isEmpty, let reposted = post.repost, !reposted.media.isEmpty else { return nil }
+        return reposted
+    }
+
+    static func authorId(of post: FeedPost) -> String {
+        reposted(in: post)?.authorId ?? post.authorId
     }
 }

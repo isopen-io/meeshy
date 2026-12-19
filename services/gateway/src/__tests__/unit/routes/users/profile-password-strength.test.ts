@@ -56,6 +56,7 @@ jest.mock('../../../../socketio/disconnectSession', () => ({
 }));
 
 import { updateUserPassword } from '../../../../routes/users/profile';
+import { SEASONED_SID, seasonedSessions } from './seasoned-caller-session';
 
 const USER_ID = '507f1f77bcf86cd799439011';
 const mockUser = { id: USER_ID, password: '$2b$12$hashedpassword' };
@@ -63,6 +64,7 @@ const mockUser = { id: USER_ID, password: '$2b$12$hashedpassword' };
 async function buildApp(compte: { id: string; password: string | null } = mockUser): Promise<FastifyInstance> {
   const app = Fastify({ logger: false });
   app.decorate('prisma', {
+    userSession: seasonedSessions(USER_ID),
     user: {
       findUnique: jest.fn<any>().mockResolvedValue(compte),
       update: jest.fn<any>().mockResolvedValue(compte),
@@ -73,6 +75,7 @@ async function buildApp(compte: { id: string; password: string | null } = mockUs
       isAuthenticated: true,
       userId: USER_ID,
       registeredUser: { id: USER_ID, role: 'USER', username: 'alice' },
+      sessionId: SEASONED_SID,
     };
     (req as any).user = { userId: USER_ID };
   });

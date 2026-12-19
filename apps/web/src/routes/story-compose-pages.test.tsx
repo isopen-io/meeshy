@@ -16,6 +16,9 @@ import {
   unmountAll,
   type Harness,
 } from '@/test-support/story-studio-bench';
+import { isolateInterfaceLanguage } from '@/test-support/interface-language-isolation';
+
+isolateInterfaceLanguage();
 
 /**
  * `StoryComposeScreen` — PLUSIEURS PAGES DE MÉDIAS, ET LEUR AGENCEMENT
@@ -37,7 +40,8 @@ describe('StoryComposeScreen — PLUSIEURS PAGES DE MÉDIAS, ET LEUR AGENCEMENT 
   const pageDelete = (host: ParentNode) => host.querySelector<HTMLButtonElement>('[data-story-studio-page-delete]');
   const kindChoice = (kind: string) => document.querySelector<HTMLButtonElement>(`[data-publish-kind-choice="${kind}"]`);
   const layoutChoices = () => Array.from(document.querySelectorAll<HTMLButtonElement>('[data-publish-layout-choice]'));
-  const layoutChoice = (mode: string) => document.querySelector<HTMLButtonElement>(`[data-publish-layout-choice="${mode}"]`);
+  /* Les choix du menu OUVERT : celui qui SORT (`data-leaving`, le temps du fondu — #18327) n'en offre plus. */
+  const layoutChoice = (mode: string) => document.querySelector<HTMLButtonElement>(`[data-publish-kind-menu]:not([data-leaving]) [data-publish-layout-choice="${mode}"]`);
   const kindToggle = (host: ParentNode) => host.querySelector<HTMLButtonElement>('[data-publish-kind-toggle]');
   const kindMenu = () => document.querySelector<HTMLDivElement>('[data-publish-kind-menu]');
   const stage = (host: ParentNode) => host.querySelector<HTMLElement>('[data-scene-stage]');
@@ -154,6 +158,20 @@ describe('StoryComposeScreen — PLUSIEURS PAGES DE MÉDIAS, ET LEUR AGENCEMENT 
     expect(bench.posts).toHaveLength(0);
   });
 
+  test('refermé puis rouvert pendant sa sortie, le menu repart REPLIÉ : aucun agencement de la fois d’avant (#18327)', async () => {
+    const el = await twoTypedPages(harness({}));
+    act(() => kindToggle(el)!.click());
+    act(() => kindChoice('POST')!.click());
+    await flush();
+    expect(layoutChoice('carousel')).not.toBeNull();
+    act(() => kindToggle(el)!.click());
+    expect(kindMenu()?.hasAttribute('data-leaving')).toBe(true);
+    act(() => kindToggle(el)!.click());
+    expect(kindMenu()?.hasAttribute('data-leaving')).toBe(false);
+    expect(kindChoice('POST')?.getAttribute('aria-expanded')).toBe('false');
+    expect(layoutChoice('carousel')).toBeNull();
+  });
+
   test('une seconde page VIDE ne déplie rien — une disposition sans seconde scène serait un contrôle sans effet', async () => {
     const el = mount(harness({}).deps, 'POST');
     typeText(el, 'Page une');
@@ -172,6 +190,7 @@ describe('StoryComposeScreen — PLUSIEURS PAGES DE MÉDIAS, ET LEUR AGENCEMENT 
     act(() => layoutChoice('hero')!.click());
     await flush();
     expect(bench.posts).toHaveLength(0);
+    expect(kindMenu()?.hasAttribute('data-leaving')).toBe(true);
     expect(layoutChoice('hero')).toBeNull();
     expect(publishButton(el)?.textContent).toBe('Publier le post');
     act(() => publishButton(el)!.click());
@@ -353,7 +372,7 @@ describe('StoryComposeScreen — PLUSIEURS PAGES DE MÉDIAS, ET LEUR AGENCEMENT 
     const el = await threeTypedPages(bench, 'STORY');
     const audience = () => el.querySelector<HTMLButtonElement>('[data-story-audience]');
     const addText = () => el.querySelector<HTMLButtonElement>('[data-story-option="add-text"]');
-    const door = (name: string) => el.querySelector<HTMLInputElement>(`input[data-door="${name}"]`);
+    const door = (name: 'add' | 'sound') => el.querySelector<HTMLInputElement | HTMLButtonElement>(name === 'add' ? '[data-story-option="add"]' : `input[data-door="${name}"]`);
     const stage = () => el.querySelector('[data-scene-stage]');
 
     // AVANT l'envoi : tout répond.
@@ -361,7 +380,7 @@ describe('StoryComposeScreen — PLUSIEURS PAGES DE MÉDIAS, ET LEUR AGENCEMENT 
     expect(addText()?.disabled).toBe(false);
     expect(textField(el)?.disabled).toBe(false);
     expect(audience()?.disabled).toBe(false);
-    expect(door('visual')?.disabled).toBe(false);
+    expect(door('add')?.disabled).toBe(false);
     expect(pageDelete(el)).not.toBeNull();
     expect(pageRail(el)?.hasAttribute('inert')).toBe(false);
     expect(stage()?.hasAttribute('inert')).toBe(false);
@@ -374,8 +393,7 @@ describe('StoryComposeScreen — PLUSIEURS PAGES DE MÉDIAS, ET LEUR AGENCEMENT 
     expect(addText()?.disabled).toBe(true);
     expect(textField(el)?.disabled).toBe(true);
     expect(audience()?.disabled).toBe(true);
-    expect(door('visual')?.disabled).toBe(true);
-    expect(door('overlay')?.disabled).toBe(true);
+    expect(door('add')?.disabled).toBe(true);
     expect(door('sound')?.disabled).toBe(true);
     // La corbeille est RETIRÉE, jamais grisée (loi 4) — elle n'a plus d'effet
     // honnête sur un plan déjà envoyé page par page.

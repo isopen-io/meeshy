@@ -2,6 +2,7 @@ package me.meeshy.core.e2ee.session
 
 import me.meeshy.core.e2ee.E2eeWire
 import me.meeshy.core.e2ee.store.E2eeDeviceAddress
+import me.meeshy.core.e2ee.store.E2eeIdentityLearning
 import me.meeshy.core.e2ee.store.E2eeLocalIdentity
 import me.meeshy.core.e2ee.store.MeeshySignalProtocolStore
 import me.meeshy.core.e2ee.store.unbase64
@@ -35,19 +36,24 @@ public class E2eeSessionCipher(
     private val identity: E2eeLocalIdentity,
     private val vault: RecordVault,
 ) {
-    private fun store(transaction: RecordTransaction): MeeshySignalProtocolStore =
-        MeeshySignalProtocolStore(identity, transaction, ownUserId = local.userId)
+    private fun store(transaction: RecordTransaction, learning: E2eeIdentityLearning = E2eeIdentityLearning.RECEIVING): MeeshySignalProtocolStore =
+        MeeshySignalProtocolStore(identity, transaction, ownUserId = local.userId, learning = learning)
 
     private val ours: SignalProtocolAddress get() = local.protocolAddress()
 
-    // L'ordre des adresses DIFFÈRE entre les deux constructeurs Java de libsignal 0.105 (lu au bytecode) :
+    // L'ordre des adresses DIFFÈRE entre les deux constructeurs Java de libsignal (lu au bytecode en 0.105, inchangé en 0.106.2) :
     // `SessionBuilder(store, distante, locale)` mais `SessionCipher(store, locale, distante)`.
 
-    /** PQXDH (spec § 4.1) : libsignal vérifie les signatures XEdDSA de la pré-clé signée et de la Kyber avant d'ouvrir. */
+    /**
+     * PQXDH (spec § 4.1) : libsignal vérifie les signatures XEdDSA de la pré-clé signée et de la Kyber avant d'ouvrir. La
+     * session courante, s'il y en a une, est ARCHIVÉE par libsignal, jamais effacée (#18979) : un message encore en vol sous
+     * elle s'ouvre sur cet état archivé. L'identité du bundle s'apprend à l'ENVOI (#24342) : sans trace tant qu'aucun envoi
+     * vers ce contact n'a été accepté.
+     */
     public fun startSession(bundle: E2eeDeviceBundle, userId: String) {
         val preKeyBundle = preKeyBundle(bundle)
         val remote = E2eeDeviceAddress(userId, bundle.deviceId).protocolAddress()
-        vault.write { transaction -> SessionBuilder(store(transaction), remote, ours).process(preKeyBundle) }
+        vault.write { transaction -> unwrapped { SessionBuilder(store(transaction, E2eeIdentityLearning.SENDING), remote, ours).process(preKeyBundle) } }
     }
 
     /** La `registrationId` avec laquelle la session courante a été ouverte ; `null` sans session (Sesame § 3). */
@@ -61,12 +67,30 @@ public class E2eeSessionCipher(
         reader.load(RecordKind.REMOTE_IDENTITY, address.recordKey)
     }
 
+    /** Cet appareil a-t-il déjà connu [userId] chiffré — une session (même archivée) ou une identité épinglée (#20181) ? */
+    public fun hasKnown(userId: String): Boolean = vault.read { reader ->
+        KNOWN_KINDS.any { kind -> reader.keys(kind).any { it.substringBeforeLast('.') == userId } }
+    }
+
     public fun deleteSession(address: E2eeDeviceAddress) {
         vault.write { transaction -> store(transaction).deleteSession(address.protocolAddress()) }
     }
 
+    /**
+     * N'envoie plus sur la session courante de l'appareil, sans rien perdre de ce qu'elle sait lire (#18979) : l'état
+     * courant rejoint les états archivés (libsignal en garde trois), où un message encore en vol s'ouvre toujours.
+     */
+    public fun archiveSession(address: E2eeDeviceAddress) {
+        vault.write { transaction ->
+            val signalStore = store(transaction)
+            val record = signalStore.loadSession(address.protocolAddress()) ?: return@write
+            record.archiveCurrentState()
+            signalStore.storeSession(address.protocolAddress(), record)
+        }
+    }
+
     public fun encrypt(plaintext: ByteArray, address: E2eeDeviceAddress): E2eeCiphertext = vault.write { transaction ->
-        val message = SessionCipher(store(transaction), ours, address.protocolAddress()).encrypt(plaintext)
+        val message = unwrapped { SessionCipher(store(transaction, E2eeIdentityLearning.SENDING), ours, address.protocolAddress()).encrypt(plaintext) }
         E2eeCiphertext(message.type, message.serialize())
     }
 
@@ -74,15 +98,19 @@ public class E2eeSessionCipher(
     public fun <T> decrypt(ciphertext: E2eeCiphertext, from: E2eeDeviceAddress, persist: (ByteArray, RecordTransaction) -> T): T =
         vault.write { transaction ->
             val cipher = SessionCipher(store(transaction), ours, from.protocolAddress())
-            val plaintext = when (ciphertext.type) {
-                E2eeWire.PRE_KEY_TYPE -> cipher.decrypt(PreKeySignalMessage(ciphertext.body))
-                E2eeWire.WHISPER_TYPE -> cipher.decrypt(SignalMessage(ciphertext.body))
-                else -> throw E2eeCipherFormatException("unknown message type ${ciphertext.type}")
+            val plaintext = unwrapped {
+                when (ciphertext.type) {
+                    E2eeWire.PRE_KEY_TYPE -> cipher.decrypt(PreKeySignalMessage(ciphertext.body))
+                    E2eeWire.WHISPER_TYPE -> cipher.decrypt(SignalMessage(ciphertext.body))
+                    else -> throw E2eeCipherFormatException("unknown message type ${ciphertext.type}")
+                }
             }
             persist(plaintext, transaction)
         }
 
     public companion object {
+        private val KNOWN_KINDS = listOf(RecordKind.SESSION, RecordKind.REMOTE_IDENTITY)
+
         /** Le bundle servi par la passerelle, en `PreKeyBundle` libsignal ; une clé illisible lève [E2eeCipherFormatException]. */
         public fun preKeyBundle(bundle: E2eeDeviceBundle): PreKeyBundle {
             fun bytes(base64: String): ByteArray = unbase64(base64) ?: throw E2eeCipherFormatException("malformed bundle")
@@ -105,3 +133,14 @@ public class E2eeSessionCipher(
 }
 
 internal fun E2eeDeviceAddress.protocolAddress(): SignalProtocolAddress = SignalProtocolAddress(userId, deviceId)
+
+/**
+ * libsignal Java réemballe en `AssertionError` toute exception VÉRIFIÉE qu'un rappel de store lève sans que l'opération la
+ * déclare (`FilterExceptions.reportUnexpectedException`, 0.106.2) : elle redevient ici sa cause, un refus du COFFRE que
+ * l'appelant juge comme tel (#18970), jamais une `Error` qui tuerait la file de réception.
+ */
+private inline fun <T> unwrapped(block: () -> T): T = try {
+    block()
+} catch (wrapped: AssertionError) {
+    throw (wrapped.cause as? Exception) ?: wrapped
+}

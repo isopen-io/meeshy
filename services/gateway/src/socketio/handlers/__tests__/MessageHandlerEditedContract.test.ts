@@ -72,25 +72,20 @@ jest.mock('../../../middleware/validation', () => ({
 }));
 
 const mockValidateMessageLength = jest.fn() as jest.Mock<any>;
-jest.mock('../../../config/message-limits', () => ({
+jest.mock('../../../config/message-limits', () => ({ ...(jest.requireActual('../../../config/message-limits') as object),
   validateMessageLength: (...a: any[]) => mockValidateMessageLength(...a),
   MESSAGE_LIMITS: { MAX_MESSAGE_LENGTH: 5000 },
 }));
 
 const mockCheckLimit = jest.fn() as jest.Mock<any>;
 const mockGetRateLimitInfo = jest.fn() as jest.Mock<any>;
-jest.mock('../../../utils/socket-rate-limiter', () => ({
-  getSocketRateLimiter: () => ({
-    checkLimit: (...a: any[]) => mockCheckLimit(...a),
-    getRateLimitInfo: (...a: any[]) => mockGetRateLimitInfo(...a),
-  }),
-  SOCKET_RATE_LIMITS: {
-    MESSAGE_SEND: { maxRequests: 20, windowMs: 60000, keyPrefix: 'socket:message:send' },
-    MESSAGE_SEND_PER_CONVERSATION: { maxRequests: 10, windowMs: 10000, keyPrefix: 'socket:message:send-conv' },
-    MESSAGE_EDIT: { maxRequests: 20, windowMs: 60000, keyPrefix: 'socket:message:edit' },
-    MESSAGE_DELETE: { maxRequests: 20, windowMs: 60000, keyPrefix: 'socket:message:delete' },
-  },
-}));
+jest.mock('../../../utils/socket-rate-limiter', () => {
+  const { limiterModuleDouble } = require('../../../__tests__/helpers/socket-rate-limiter-double');
+  return limiterModuleDouble({
+    actual: jest.requireActual('../../../utils/socket-rate-limiter'),
+    probes: { allowed: (...a: any[]) => mockCheckLimit(...a), resetIn: (...a: any[]) => mockGetRateLimitInfo(...a) },
+  });
+});
 
 const mockIsBlockedBetween = jest.fn() as jest.Mock<any>;
 jest.mock('../../../utils/blocking', () => ({
@@ -181,7 +176,13 @@ function makeIO(): jest.Mocked<SocketIOServer> {
   // y compris les lecteurs qu'elle venait d'exclure : aucun témoin d'exclusion
   // ne pouvait s'y écrire — un double mente aussi par ce qu'il ACCEPTE.
   const chain = (rooms: readonly string[], excepts: readonly string[]): any => ({
-    to: jest.fn((room: string) => chain([...rooms, room], excepts)),
+    // `to()` accepte une CHAÎNE ou un TABLEAU, et depuis #20824 la branche de
+    // room en reçoit un tableau (room de conversation + rooms personnelles des
+    // lecteurs vivants). On APLATIT, comme `except` juste en dessous : sans
+    // cela le tableau entrait comme UN élément, `rooms.includes(…)` rendait
+    // faux, et `reaching` ne voyait plus aucune émission — un double mente
+    // aussi par la FORME qu'il accepte.
+    to: jest.fn((room: string | string[]) => chain([...rooms, ...(Array.isArray(room) ? room : [room])], excepts)),
     except: jest.fn((room: string | string[]) =>
       chain(rooms, [...excepts, ...(Array.isArray(room) ? room : [room])]),
     ),
@@ -192,7 +193,7 @@ function makeIO(): jest.Mocked<SocketIOServer> {
     }),
   });
   return {
-    to: jest.fn((room: string) => chain([room], [])),
+    to: jest.fn((room: string | string[]) => chain(Array.isArray(room) ? [...room] : [room], [])),
     sockets: { adapter: { rooms: new Map() } },
     __emitsByRoom: emitsByRoom,
     __sent: sent,
@@ -242,7 +243,7 @@ function makeDeps(): MessageHandlerDependencies {
       deleteAttachment: jest.fn(() => Promise.resolve()),
     } as any,
     readStatusService: {
-      getUnreadCountsForParticipants: jest.fn(),
+      measureUnreadCountsForParticipants: jest.fn(),
       markMessagesAsReceived: jest.fn(),
       getLatestMessageSummary: jest.fn(),
     } as any,
@@ -612,5 +613,112 @@ describe('#17026 — l’émission de `message:edited` n’emporte pas l’enfil
     await handler.handleMessageEdit(socket, { messageId: VALID_MSG_ID, content: 'Edited content' }, callback);
 
     expect(callback).not.toHaveBeenCalledWith(expect.objectContaining({ success: false }));
+  });
+});
+
+/**
+ * #23639 — L'AUTEUR APPREND QUE SES MENTIONS N'ONT PAS PU ÊTRE ÉTABLIES.
+ *
+ * #23587 a fermé le côté serveur : une résolution en échec n'établit plus rien
+ * et `editedPayload` s'abstient de recopier `validatedMentions`, donc plus rien
+ * n'efface le surlignage d'un message édité. **Mais l'abstention est
+ * SILENCIEUSE** — l'auteur voit son édition partir, et rien ne lui dit que son
+ * `@Alice Dupont` n'a atteint personne.
+ *
+ * Le champ vit sur l'ACCUSÉ et nulle part ailleurs : le destinataire du signal
+ * est l'AUTEUR seul, et la diffusion l'apprendrait à des lecteurs tiers que
+ * cela ne regarde pas.
+ *
+ * **Les deux cas se mesurent sur la MÊME édition, et la seule différence est le
+ * service de mentions** : sans lui, `reconcileEditedMentions` rend `UNRESOLVED`.
+ * Un témoin qui n'exercerait que le cas sans service ne pourrait pas distinguer
+ * « le marqueur part quand il faut » de « le marqueur part toujours ».
+ */
+describe('#23639 — l’accusé d’édition porte le fait « rien n’a pu être établi »', () => {
+  let handler: MessageHandler;
+  let deps: ReturnType<typeof makeDeps>;
+  let socket: jest.Mocked<Socket>;
+  let callback: jest.Mock<any>;
+
+  const resolvingMentionService = () => ({
+    extractMentionsWithParticipants: jest.fn(() => [] as string[]),
+    resolveUsernames: jest.fn(async () => new Map<string, { id: string; username: string }>()),
+    validateMentionPermissions: jest.fn(async () => ({ validUserIds: [] as string[] })),
+    createMentions: jest.fn(async () => undefined),
+  });
+
+  const arrange = (withMentionService: boolean) => {
+    jest.clearAllMocks();
+    mockCheckLimit.mockResolvedValue(true);
+    mockGetRateLimitInfo.mockReturnValue({ resetIn: 30000 });
+    mockValidateSocketEvent.mockReturnValue({
+      success: true,
+      data: { messageId: VALID_MSG_ID, content: 'Edited content' },
+    });
+    mockGetCacheStore.mockReturnValue({ get: mockCacheGet, set: mockCacheSet });
+    mockCacheGet.mockResolvedValue(null);
+    mockCacheSet.mockResolvedValue(undefined);
+    mockNormalizeConversationId.mockResolvedValue(VALID_CONV_ID);
+    mockResolveMentionedUsers.mockResolvedValue([]);
+
+    deps = makeDeps();
+    if (withMentionService) {
+      (deps as unknown as Record<string, unknown>).mentionService = resolvingMentionService();
+    }
+    handler = new MessageHandler(deps);
+    socket = makeSocket();
+    callback = jest.fn();
+
+    deps.socketToUser.set('socket-1', USER_ID);
+    deps.connectedUsers.set(USER_ID, {
+      id: USER_ID, socketId: 'socket-1', isAnonymous: false,
+      language: 'fr', resolvedLanguages: ['fr'], userId: USER_ID, participantId: PARTICIPANT_ID,
+    });
+    mockGetConnectedUser.mockImplementation((id: string, map: Map<string, any>) => {
+      const u = map.get(id);
+      return u ? { user: u, realUserId: u.id } : null;
+    });
+
+    (deps.prisma.message.findFirst as jest.Mock<any>).mockResolvedValue(makeMessageRecord());
+    (deps.prisma.message.updateMany as jest.Mock<any>).mockResolvedValue({ count: 1 });
+    (deps.prisma.participant.findMany as jest.Mock<any>).mockResolvedValue([]);
+    (deps.prisma.mention.findMany as jest.Mock<any>).mockResolvedValue([]);
+  };
+
+  const ackData = (): Record<string, unknown> => {
+    const call = callback.mock.calls.find(([arg]) => (arg as { success?: boolean })?.success === true);
+    return ((call?.[0] as { data?: Record<string, unknown> })?.data) ?? {};
+  };
+
+  it('sans service de mentions — rien n’a pu être établi — l’accusé le DIT', async () => {
+    arrange(false);
+
+    await handler.handleMessageEdit(socket, { messageId: VALID_MSG_ID, content: 'Edited content' }, callback);
+
+    expect(ackData()).toMatchObject({ messageId: VALID_MSG_ID, mentionsUnresolved: true });
+  });
+
+  it('avec un service qui RÉSOUT, l’accusé est exactement celui d’avant ce lot', async () => {
+    arrange(true);
+
+    await handler.handleMessageEdit(socket, { messageId: VALID_MSG_ID, content: 'Edited content' }, callback);
+
+    expect(ackData()).toEqual({ messageId: VALID_MSG_ID });
+  });
+
+  it('le marqueur ne part QUE sur l’accusé : la diffusion `message:edited` ne le porte pas', async () => {
+    arrange(false);
+
+    await handler.handleMessageEdit(socket, { messageId: VALID_MSG_ID, content: 'Edited content' }, callback);
+
+    const emitted = (deps.io.to as unknown as jest.Mock<any>).mock.results
+      .flatMap((r) => ((r.value as { emit?: jest.Mock<any> })?.emit?.mock.calls ?? []))
+      .filter(([event]) => event === SERVER_EVENTS.MESSAGE_EDITED)
+      .map(([, payload]) => payload as Record<string, unknown>);
+
+    expect(emitted.length).toBeGreaterThan(0);
+    for (const payload of emitted) {
+      expect(Object.prototype.hasOwnProperty.call(payload, 'mentionsUnresolved')).toBe(false);
+    }
   });
 });

@@ -31,6 +31,12 @@ import { describe, it, expect, jest } from '@jest/globals';
 import { emitUnreadCountsToRecipients } from '../../../socketio/emitUnreadCountsToRecipients';
 import { broadcastReadStatus } from '../../../socketio/broadcastReadStatus';
 
+// #20873 — le verdict se construit par ses FABRIQUES, jamais à la main :
+// elles seules tiennent `unproven`, que l'éventail LIT pour taire un
+// destinataire sans taire les autres. Un double qui écrit l'objet décrit un
+// collaborateur que la production ne peut pas produire.
+import { unreadCountsMeasured, unreadCountMeasured } from '../../../services/unreadVerdict';
+
 const CONV_ID = '507f1f77bcf86cd799439022';
 const SENDER_PART_ID = '507f1f77bcf86cd799439031';
 const SENDER_USER_ID = '507f1f77bcf86cd799439041';
@@ -58,9 +64,9 @@ function makePrisma(participants: Participant[]) {
 
 function makeReadStatusService(counts: Record<string, number>) {
   return {
-    getUnreadCountsForParticipants: jest
+    measureUnreadCountsForParticipants: jest
       .fn<any>()
-      .mockResolvedValue(new Map(Object.entries(counts))),
+      .mockResolvedValue(unreadCountsMeasured(new Map(Object.entries(counts)))),
   };
 }
 
@@ -247,7 +253,7 @@ describe('conversation:unread-updated — le troisième état du pont ✦', () =
           } as any,
           readStatusService: {
             getLatestMessageSummary: jest.fn<any>().mockResolvedValue({}),
-            getUnreadCount: jest.fn<any>().mockResolvedValue(unreadCount),
+            measureUnreadCount: jest.fn<any>().mockResolvedValue(unreadCountMeasured(unreadCount)),
           },
           privacyPreferencesService: {
             shouldShowReadReceipts: jest.fn<any>().mockResolvedValue(false),

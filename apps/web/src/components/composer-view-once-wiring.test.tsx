@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
+import { openComposerTools, preloadComposerWandMenu } from '@/test-support/composer-tools';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { Composer } from './composer';
 
@@ -26,6 +27,7 @@ describe('Composer — la bascule « vue unique » (#7354)', () => {
     ensureHappyDomRegistered();
     await loadInterfaceCatalog('fr');
     globals.IS_REACT_ACT_ENVIRONMENT = true;
+    await preloadComposerWandMenu();
   });
 
   afterAll(async () => {
@@ -51,6 +53,7 @@ describe('Composer — la bascule « vue unique » (#7354)', () => {
     act(() => {
       root.render(<Composer onSend={onSend} preferred={['fr']} />);
     });
+    openComposerTools(container);
     return container;
   };
 
@@ -70,9 +73,12 @@ describe('Composer — la bascule « vue unique » (#7354)', () => {
     el.querySelector('[role="group"][aria-label="Types de pièces jointes"]') !== null;
 
   const attachImage = async (el: HTMLElement, name = 'plage.jpg'): Promise<void> => {
-    act(() => {
-      el.querySelector<HTMLButtonElement>('[aria-label="Ouvrir le menu des pièces jointes"]')!.click();
-    });
+    // Le menu est déjà ouvert : `mount` l'ouvre pour atteindre les outils rangés derrière lui (#18361).
+    if (el.querySelector('[aria-label="Ouvrir le menu des pièces jointes"]') !== null) {
+      act(() => {
+        el.querySelector<HTMLButtonElement>('[aria-label="Ouvrir le menu des pièces jointes"]')!.click();
+      });
+    }
     await flush(tiroirMonte(el));
     const input = el.querySelector<HTMLInputElement>('[aria-label="Choisir des photos"]')!;
     const file = new File([new Uint8Array([1, 2, 3])], name, { type: 'image/jpeg' });
@@ -96,31 +102,32 @@ describe('Composer — la bascule « vue unique » (#7354)', () => {
     });
   };
 
-  test('état par défaut, sans rien en attente : la capsule « vue unique » EST là, désarmée', () => {
+  test('état par défaut, sans rien en attente : l’entrée « vue unique » du menu EST là, décochée', () => {
     const el = mount(() => {});
     const toggle = toggleOf(el);
     expect(toggle).not.toBeNull();
-    expect(toggle?.getAttribute('aria-pressed')).toBe('false');
-    expect(toggle?.getAttribute('aria-label')).toBe('Activer le mode vue unique');
+    expect(toggle?.getAttribute('aria-checked')).toBe('false');
+    expect(toggle?.getAttribute('role')).toBe('menuitemcheckbox');
+    expect(toggle?.textContent).toContain('Vue unique');
   });
 
-  test('elle se tient JUSTE APRÈS le flou, avec le « 1 » cerclé (contour désarmé, plein armé)', () => {
+  test('elle se tient JUSTE APRÈS le flou dans le menu de la baguette, et coche son état', () => {
     const el = mount(() => {});
     const blur = el.querySelector('[data-composer-blur]');
     expect(blur?.nextElementSibling).toBe(toggleOf(el));
-    expect(toggleOf(el)?.getAttribute('data-glyph')).toBe('numberCircleOne');
+    expect(toggleOf(el)?.getAttribute('aria-checked')).toBe('false');
     act(() => {
       toggleOf(el)!.click();
     });
-    expect(toggleOf(el)?.getAttribute('data-glyph')).toBe('numberCircleOneFill');
+    expect(toggleOf(el)?.getAttribute('aria-checked')).toBe('true');
   });
 
-  test('un seul tap arme la bascule (aria-pressed + libellé « Vue unique » visibles)', () => {
+  test('un seul tap arme la bascule (aria-checked + libellé « Vue unique » visibles)', () => {
     const el = mount(() => {});
     act(() => {
       toggleOf(el)!.click();
     });
-    expect(toggleOf(el)?.getAttribute('aria-pressed')).toBe('true');
+    expect(toggleOf(el)?.getAttribute('aria-checked')).toBe('true');
     expect(toggleOf(el)?.textContent).toContain('Vue unique');
   });
 
@@ -147,6 +154,7 @@ describe('Composer — la bascule « vue unique » (#7354)', () => {
       sent = p as { protection: { viewOnce?: boolean } };
     });
     await attachImage(el);
+    openComposerTools(el);
     act(() => {
       toggleOf(el)!.click();
     });
@@ -168,7 +176,8 @@ describe('Composer — la bascule « vue unique » (#7354)', () => {
     act(() => {
       el.querySelector<HTMLButtonElement>('[aria-label="Envoyer"]')!.click();
     });
-    expect(toggleOf(el)?.getAttribute('aria-pressed')).toBe('true');
+    openComposerTools(el);
+    expect(toggleOf(el)?.getAttribute('aria-checked')).toBe('true');
     typeText(el, 'deux');
     act(() => {
       el.querySelector<HTMLButtonElement>('[aria-label="Envoyer"]')!.click();
@@ -180,6 +189,7 @@ describe('Composer — la bascule « vue unique » (#7354)', () => {
   test('retirer la dernière image ne DÉSARME plus la bascule : elle vaut pour tout ce qui part', async () => {
     const el = mount(() => {});
     await attachImage(el, 'seule.jpg');
+    openComposerTools(el);
     act(() => {
       toggleOf(el)!.click();
     });
@@ -187,6 +197,6 @@ describe('Composer — la bascule « vue unique » (#7354)', () => {
       el.querySelector<HTMLButtonElement>('[aria-label="Supprimer seule.jpg"]')!.click();
     });
     await flush();
-    expect(toggleOf(el)?.getAttribute('aria-pressed')).toBe('true');
+    expect(toggleOf(el)?.getAttribute('aria-checked')).toBe('true');
   });
 });

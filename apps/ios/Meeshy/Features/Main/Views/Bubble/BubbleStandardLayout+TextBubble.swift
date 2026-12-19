@@ -69,17 +69,17 @@ extension BubbleStandardLayout {
             quotedReplyView(reply.reference)
                 .padding(.bottom, MeeshySpacing.xs)
                 .onTapGesture { openQuotedTarget(reply) }
+                .accessibilityAction(named: Text(String(localized: "a11y.main.quotedReply.open", bundle: .main))) { openQuotedTarget(reply) }
         }
 
         // « modifié » se dit dans le PIED, à côté de l'heure (#7620) — posé
         // ici, le crayon tombait dans le coin arrondi que le clip rogne.
         if hasBubbleBodyContent {
             VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
-                // Lieu porté par `message.location` (voie serveur actuelle).
-                // Rendu UNE seule fois : le builder exclut la pièce jointe
-                // `.location` de `content.attachments` quand le message porte
-                // les deux (cf. BubbleContentBuilder), donc cette branche et
-                // la branche par pièce jointe ci-dessous sont exclusives.
+                // Lieu porté par `message.location` (voie serveur actuelle), rendu UNE seule fois :
+                // le builder exclut la pièce jointe `.location` de `content.attachments` quand le
+                // message porte les deux (cf. BubbleContentBuilder), donc cette branche et la
+                // branche par pièce jointe ci-dessous sont exclusives.
                 if let place = content.location {
                     LocationMessageView(
                         place: place,
@@ -94,12 +94,13 @@ extension BubbleStandardLayout {
                     attachmentView(attachment)
                 }
 
-                if let text = content.text, !text.raw.isEmpty {
+                if let text = content.text, !text.displayRaw.isEmpty {
                     // No `.onLongPressGesture` — see comment in `emojiOnlyContent`.
                     // The container's long-press opens the options overlay; the
                     // translate icon in the identity bar opens translation detail.
                     expandableTextView
                 }
+                if let poll = content.poll { BubblePollCard(poll: poll, accentColor: contactColor, isDark: isDark, onSentBubble: content.isMe) }
 
                 if let text = content.text {
                     BubbleLinkEmbed(text: text, accentColor: contactColor, isDark: isDark)

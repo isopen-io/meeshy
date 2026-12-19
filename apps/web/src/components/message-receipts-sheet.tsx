@@ -338,6 +338,8 @@ function PlaybackRow({
   const fraction = positionFraction({ positionMs, complete, ...(durationMs !== undefined ? { durationMs } : {}) });
   const playCount = playCountLabel(count);
   const positionLabel = positionMs !== null && positionMs > 0 ? formatMediaTime(positionMs / 1000) : null;
+  const percent = Math.round(fraction * 100);
+  const percentLabel = new Intl.NumberFormat(lang, { style: 'percent', maximumFractionDigits: 0 }).format(percent / 100);
 
   return (
     <div className="flex items-center gap-2 pt-2" data-message-receipts-playback={row.participantId}>
@@ -360,7 +362,7 @@ function PlaybackRow({
               role="progressbar"
               aria-valuemin={0}
               aria-valuemax={100}
-              aria-valuenow={Math.round(fraction * 100)}
+              aria-valuenow={percent}
               aria-label={row.username}
               {...(positionLabel === null
                 ? {}
@@ -380,7 +382,7 @@ function PlaybackRow({
               aria-hidden="true"
               data-message-receipts-percent
             >
-              {Math.round(fraction * 100)}%
+              {percentLabel}
             </span>
           </div>
         ) : null}

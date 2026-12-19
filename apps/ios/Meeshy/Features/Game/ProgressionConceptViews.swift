@@ -206,6 +206,20 @@ struct GameStaggeredEntrance: ViewModifier {
     }
 }
 
+// MARK: - « Comment ça marche »
+
+/// LA PORTE VERS LE CARNET DES RÈGLES (#18422, #18426) — la même ligne partout où le Jeu renvoie à son explication :
+/// la première page, la fiche d'un concept et chaque page dédiée. Une vue montre l'instant ; son explication se lit
+/// dans le carnet, ouvert à la place que la vue désigne. Même mot, même pictogramme, même cible de 44 pt.
+struct GameRulesDoor: View {
+    let identifier: String
+    let action: () -> Void
+
+    var body: some View {
+        ProgressionConceptRow(title: GameText.doorRules, symbol: "questionmark.circle", identifier: identifier, action: action)
+    }
+}
+
 // MARK: - Une ligne simple
 
 /// Une entrée qui n'est pas un concept — carnet, règles, réglages, sous-page d'une fiche : un
@@ -216,6 +230,8 @@ struct ProgressionConceptRow: View {
     /// Le pictogramme système de la ligne.
     let symbol: String
     let identifier: String
+    /// La pastille de la ligne et ce que VoiceOver en lit (`nil` ⇒ aucune), miroir de `data-progression-badge` du web.
+    var badge: String?
     let action: () -> Void
 
     private var theme: ThemeManager { ThemeManager.shared }
@@ -251,9 +267,19 @@ struct ProgressionConceptRow: View {
             .padding(.vertical, MeeshySpacing.sm)
             .frame(minHeight: MeeshyControlSize.tapTarget)
             .background(RoundedRectangle(cornerRadius: MeeshyRadius.md, style: .continuous).fill(theme.backgroundSecondary))
+            .overlay(alignment: .topTrailing) {
+                if badge != nil {
+                    Circle()
+                        .fill(MeeshyColors.brandPrimary)
+                        .frame(width: 8, height: 8)
+                        .padding(MeeshySpacing.sm)
+                        .accessibilityHidden(true)
+                }
+            }
             .contentShape(Rectangle())
         }
         .accessibilityElement(children: .combine)
+        .accessibilityValue(badge ?? "")
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier(identifier)
     }
@@ -316,7 +342,7 @@ struct ProgressionConceptSectionTitle: View {
         Text(text)
             .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .semibold))
             .textCase(.uppercase)
-            .foregroundColor(ThemeManager.shared.textMuted)
+            .foregroundStyle(ThemeManager.shared.textMuted)
             .accessibilityAddTraits(.isHeader)
     }
 }

@@ -256,7 +256,7 @@ struct BubbleQuotedReply: View, Equatable {
         if let details = quotedDetails {
             Text(details)
                 .font(.caption2)
-                .foregroundColor(previewColor.opacity(MeeshyOpacity.intense))
+                .foregroundStyle(previewColor.opacity(MeeshyOpacity.intense))
                 .lineLimit(QuotedReplyPresentation.titleLineLimit)
         }
     }
@@ -269,7 +269,7 @@ struct BubbleQuotedReply: View, Equatable {
         if reply.moodEmoji != nil, let date = reply.storyPublishedAt {
             Text(date, style: .relative)
                 .font(.caption2)
-                .foregroundColor(previewColor.opacity(MeeshyOpacity.intense))
+                .foregroundStyle(previewColor.opacity(MeeshyOpacity.intense))
                 .lineLimit(QuotedReplyPresentation.titleLineLimit)
                 .layoutPriority(-1)
         }
@@ -351,6 +351,23 @@ struct BubbleQuotedReply: View, Equatable {
         QuotedReplyPresentation.mediaFace(for: reply)
     }
 
+    /// ZONE 2 et la carte du contenu cité, sous l'auteur.
+    @ViewBuilder
+    private var quotedFaces: some View {
+        quotedThumbnail
+            .quotedExtraPieces(reply)
+
+        if let card = quotedContentCard {
+            QuotedContentLinkCard(match: card, accentColor: accentHex, isDark: isDark)
+        }
+    }
+
+    /// La carte du contenu Meeshy que porte le message cité : répondre à un
+    /// message-carte montre la carte, la réponse dessous, comme une image citée.
+    private var quotedContentCard: ContentLinkMatch? {
+        QuotedReplyPresentation.contentCard(for: reply)
+    }
+
     /// La teinte des textes secondaires de la citation — celle de l'aperçu,
     /// que l'aperçu d'un vocal cité reprend.
     private var quotePreviewColor: Color {
@@ -396,7 +413,7 @@ struct BubbleQuotedReply: View, Equatable {
     }
 
     /// Meme regle pour l'indice. La cle est celle que la rangee plate a
-    /// DEPLACEE du nom vers l'avatar le 2026-08-24 : elle vit desormais aux
+    /// DEPLACEE du nom vers l'avatar: elle vit desormais aux
     /// deux endroits ou la ZONE 1 existe, et n'est donc morte nulle part.
     private var authorGateHint: String {
         guard authorGateTap != nil else { return "" }
@@ -429,6 +446,8 @@ struct BubbleQuotedReply: View, Equatable {
                     .contentShape(Rectangle())
                     .onTapGesture(perform: mediaGateTap)
                     .accessibilityLabel(QuotedZoneAccessibility.mediaActionLabel(for: reply))
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityAction { mediaGateTap() }
             } else {
                 mediaFaceSurface(face)
             }
@@ -521,7 +540,8 @@ struct BubbleQuotedReply: View, Equatable {
         // « Vidéo »), jamais le « Media » en dur d'avant le câblage d'AttachmentKind.
         let fallback = attachmentKind?.shortLabel
             ?? String(localized: "bubble.reply.media", defaultValue: "Médias", bundle: .main)
-        let brut = reply.previewText.isEmpty ? fallback : reply.previewText
+        let shown = QuotedReplyPresentation.displayedPreviewText(for: reply)
+        let brut = shown.isEmpty && quotedContentCard == nil ? fallback : shown
         let coupe = QuotedReplyPresentation.wordTruncated(
             brut,
             maxCharacters: QuotedReplyPresentation.previewCharacterBudget(
@@ -554,14 +574,14 @@ struct BubbleQuotedReply: View, Equatable {
             if let mediaGateTap, glyphOpensTheMedia {
                 Image(systemName: kind.hasTimebasedTrack ? "play.circle.fill" : kind.sfSymbolName)
                     .font(.caption2.weight(.medium))
-                    .foregroundColor(previewColor)
+                    .foregroundStyle(previewColor)
                     .contentShape(Rectangle())
                     .onTapGesture(perform: mediaGateTap)
                     .accessibilityLabel(QuotedZoneAccessibility.mediaActionLabel(for: reply))
             } else {
                 Image(systemName: kind.sfSymbolName)
                     .font(.caption2.weight(.medium))
-                    .foregroundColor(previewColor)
+                    .foregroundStyle(previewColor)
                     .accessibilityHidden(true)
             }
         }
@@ -592,8 +612,7 @@ struct BubbleQuotedReply: View, Equatable {
 
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
-                    // **Le texte part du deux-points de l'auteur** (#5103,
-                    // directive porteur du 2026-09-04). Le nom occupait sa
+                    // **Le texte part du deux-points de l'auteur** (#5103). Le nom occupait sa
                     // propre rangée et le texte commençait à la suivante :
                     // une citation de trois mots coûtait deux lignes, dont
                     // une ne portait qu'un nom.
@@ -612,7 +631,7 @@ struct BubbleQuotedReply: View, Equatable {
                         if reply.moodEmoji != nil || reply.isStoryReply {
                             Text(quotedTitle)
                                 .font(.caption.weight(.bold))
-                                .foregroundColor(nameColor)
+                                .foregroundStyle(nameColor)
                                 .lineLimit(QuotedReplyPresentation.titleLineLimit)
                         } else {
                             quotedFlow(previewColor: previewColor, nameColor: nameColor)
@@ -635,8 +654,7 @@ struct BubbleQuotedReply: View, Equatable {
                         // l'invariance de géographie entre les trois peaux
                         // (#4946) ; la directive déplace cette géographie, elle
                         // ne l'abandonne pas — les trois peaux la suivent.
-                        quotedThumbnail
-                            .quotedExtraPieces(reply)
+                        quotedFaces
 
                         HStack(spacing: MeeshySpacing.xs) {
                             // Le glyphe reste la SEULE affordance du média quand
@@ -706,142 +724,3 @@ struct BubbleQuotedReply: View, Equatable {
     }
 }
 
-// MARK: - Mood reply preview
-
-/// Citation d'une réponse à un mood/statut : emoji + contenu entier + date.
-/// Le contenu du mood vit dans `reply.previewText`, l'emoji dans
-/// `reply.moodEmoji`, la date dans `reply.storyPublishedAt`.
-struct BubbleMoodReplyPreview: View, Equatable {
-    let reply: ReplyReference
-    let previewColor: Color
-
-    static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.previewColor == rhs.previewColor &&
-        lhs.reply.moodEmoji == rhs.reply.moodEmoji &&
-        lhs.reply.previewText == rhs.reply.previewText &&
-        lhs.reply.storyPublishedAt == rhs.reply.storyPublishedAt
-    }
-
-    var body: some View {
-        // La date est rendue par la ligne de titre de `BubbleQuotedReply` : ici
-        // elle consommait la largeur du contenu, qui se coupait à mi-phrase.
-        HStack(alignment: .top, spacing: MeeshySpacing.xs) {
-            if let emoji = reply.moodEmoji {
-                Text(emoji)
-                    .font(.footnote)
-            }
-
-            if !reply.previewText.isEmpty {
-                Text(reply.previewText)
-                    .font(.caption)
-                    .foregroundColor(previewColor)
-                    .lineLimit(QuotedReplyPresentation.previewLineLimit(for: .bubble))
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-        }
-    }
-}
-
-// MARK: - Story reply preview
-
-/// Was: ThemedMessageBubble.storyReplyPreview(_:previewColor:) (lines 1034-1086).
-///
-/// `previewColor` est derive du contexte parent (white.opacity(0.65) si
-/// `parentIsMe`, sinon `theme.textMuted`) — il n'est pas reductible a un
-/// hex de la couleur de contact, donc on garde `Color` directement.
-/// SwiftUI.Color est Hashable depuis iOS 13+ (synthese Equatable OK).
-struct BubbleStoryReplyPreview: View, Equatable {
-    let reply: ReplyReference
-    let previewColor: Color
-
-    static func == (lhs: Self, rhs: Self) -> Bool {
-        lhs.previewColor == rhs.previewColor &&
-        Self.previewSlice(lhs.reply) == Self.previewSlice(rhs.reply)
-    }
-
-    private static func previewSlice(_ reply: ReplyReference) -> PreviewSlice {
-        PreviewSlice(
-            isUnavailable: reply.isUnavailableStory,
-            storyPublishedAt: reply.storyPublishedAt,
-            storyReactionCount: reply.storyReactionCount,
-            storyCommentCount: reply.storyCommentCount,
-            storyShareCount: reply.storyShareCount
-        )
-    }
-
-    fileprivate struct PreviewSlice: Equatable {
-        let isUnavailable: Bool
-        let storyPublishedAt: Date?
-        let storyReactionCount: Int?
-        let storyCommentCount: Int?
-        let storyShareCount: Int?
-    }
-
-    @ViewBuilder
-    var body: some View {
-        HStack(spacing: MeeshySpacing.xs) {
-            Image(systemName: "camera.fill")
-                .font(.caption2.weight(.medium))
-                .foregroundColor(previewColor)
-                // Decorative glyph — the adjacent "Story" label conveys the
-                // reply kind, so hide the symbol from VoiceOver.
-                .accessibilityHidden(true)
-            Text(QuotedStoryLabel.text(for: reply))
-                .font(.caption.weight(.medium))
-                .foregroundColor(previewColor)
-
-            if let date = reply.storyPublishedAt {
-                Text("\u{2022}")
-                    .font(.caption2)
-                    .foregroundColor(previewColor.opacity(0.6))
-                Text(date, style: .relative)
-                    .font(.caption2)
-                    .foregroundColor(previewColor.opacity(MeeshyOpacity.intense))
-            }
-
-            let reactions = reply.storyReactionCount ?? 0
-            let comments = reply.storyCommentCount ?? 0
-            let shares = reply.storyShareCount ?? 0
-            if reactions > 0 || comments > 0 || shares > 0 {
-                Text("(")
-                    .font(.caption2)
-                    .foregroundColor(previewColor.opacity(0.6))
-                if reactions > 0 {
-                    storyMetric(icon: "heart.fill", value: reactions)
-                }
-                if reactions > 0 && (comments > 0 || shares > 0) {
-                    storyMetricSeparator
-                }
-                if comments > 0 {
-                    storyMetric(icon: "bubble.right.fill", value: comments)
-                }
-                if comments > 0 && shares > 0 {
-                    storyMetricSeparator
-                }
-                if shares > 0 {
-                    storyMetric(icon: "arrowshape.turn.up.right.fill", value: shares)
-                }
-                Text(")")
-                    .font(.caption2)
-                    .foregroundColor(previewColor.opacity(0.6))
-            }
-        }
-    }
-
-    private func storyMetric(icon: String, value: Int) -> some View {
-        HStack(spacing: 2) {
-            Image(systemName: icon)
-                .font(.caption2)
-            Text("\(value)")
-                .font(.caption2.weight(.medium))
-        }
-        .foregroundColor(previewColor.opacity(MeeshyOpacity.intense))
-    }
-
-    private var storyMetricSeparator: some View {
-        Text("\u{2022}")
-            .font(.caption2)
-            .foregroundColor(previewColor.opacity(MeeshyOpacity.strong))
-    }
-}

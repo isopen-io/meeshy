@@ -1,5 +1,9 @@
 package me.meeshy.app.chat.piece
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -25,13 +29,16 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
@@ -44,11 +51,19 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import me.meeshy.app.chat.reactionSettleMillis
 import me.meeshy.feature.chat.R
 import me.meeshy.sdk.model.piece.MessagePieceTarget
 import me.meeshy.ui.component.EmojiQuickStrip
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
+import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.icons.MeeshyIcons
+import me.meeshy.ui.motion.meeshyPopIn
+import me.meeshy.ui.motion.staggeredAppear
+import me.meeshy.ui.theme.MeeshyMotion
+import me.meeshy.ui.theme.MeeshyMotionToken
 import me.meeshy.ui.theme.MeeshyFontSize
 import me.meeshy.ui.theme.MeeshyMediaChromeColors
 import me.meeshy.ui.theme.MeeshyRadius
@@ -70,6 +85,9 @@ internal fun MessagePieceOverlay(
     onWholeMessage: () -> Unit,
     onDismiss: () -> Unit,
     onSave: (attachmentId: String) -> Unit = {},
+    /** #24445 — le Kernel est là pour garder ; la page affichée doit encore avoir une adresse en clair. */
+    kernelOffered: Boolean = false,
+    onKeepInKernel: (attachmentId: String) -> Unit = {},
     onForward: (attachmentId: String) -> Unit = {},
     onCopy: (attachmentId: String) -> Unit = {},
     onDelete: (attachmentId: String) -> Unit = {},
@@ -80,12 +98,20 @@ internal fun MessagePieceOverlay(
     var pendingDelete by remember { mutableStateOf<String?>(null) }
     val pager = rememberPagerState(initialPage = model.startIndex) { model.pages.size }
     val index = pager.currentPage.coerceIn(0, model.pages.lastIndex)
-    val actions = remember(model, index) { model.actionsFor(index) }
+    val actions = remember(model, index, kernelOffered) { model.actionsFor(index, kernelOffered) }
+    val reduce = LocalReduceMotion.current
+    val scope = rememberCoroutineScope()
+    val veil = remember { Animatable(if (reduce) 1f else 0f) }
+    LaunchedEffect(Unit) { veil.animateTo(1f, MeeshyMotion.spec(MeeshyMotionToken.Rise, reduce)) }
+    val pieceShown = remember { MutableTransitionState(false).apply { targetState = true } }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(MeeshyMediaChromeColors.ScrimStrong)
+                .drawBehind {
+                    val scrim = MeeshyMediaChromeColors.ScrimStrong
+                    drawRect(scrim.copy(alpha = scrim.alpha * veil.value))
+                }
                 .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }, onClick = onDismiss)
                 .statusBarsPadding()
                 .navigationBarsPadding()
@@ -100,19 +126,29 @@ internal fun MessagePieceOverlay(
                     accentColor = accent,
                     onReact = { emoji ->
                         onReact(model.pages[index].attachmentId, emoji)
-                        onDismiss()
+                        scope.launch {
+                            delay(reactionSettleMillis(reduce))
+                            onDismiss()
+                        }
                     },
                     modifier = Modifier.clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) {},
                 )
             }
-            BoxWithConstraints(Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(min = 160.dp)) {
-                val stageWidth = maxWidth.coerceAtMost(440.dp)
-                val stageHeight = maxHeight
-                HorizontalPager(state = pager, modifier = Modifier.fillMaxWidth(), pageSpacing = MeeshySpacing.md) { page ->
-                    val piece = model.pages[page]
-                    val fitted = MessagePieceTarget.fittedSize(piece.ratio, stageWidth.value, stageHeight.value)
-                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        PiecePageView(piece, page, model.pages.size, accent, Modifier.size(fitted.width.dp, fitted.height.dp))
+            AnimatedVisibility(
+                visibleState = pieceShown,
+                modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
+                enter = meeshyPopIn(reduce),
+                label = "piece",
+            ) {
+                BoxWithConstraints(Modifier.fillMaxWidth().heightIn(min = 160.dp)) {
+                    val stageWidth = maxWidth.coerceAtMost(440.dp)
+                    val stageHeight = maxHeight
+                    HorizontalPager(state = pager, modifier = Modifier.fillMaxWidth(), pageSpacing = MeeshySpacing.md) { page ->
+                        val piece = model.pages[page]
+                        val fitted = MessagePieceTarget.fittedSize(piece.ratio, stageWidth.value, stageHeight.value)
+                        Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                            PiecePageView(piece, page, model.pages.size, accent, Modifier.size(fitted.width.dp, fitted.height.dp))
+                        }
                     }
                 }
             }
@@ -122,14 +158,16 @@ internal fun MessagePieceOverlay(
                     .fillMaxWidth(0.8f)
                     .clip(RoundedCornerShape(MeeshyRadius.lg))
                     .background(MeeshyTheme.tokens.backgroundPrimary)
-                    .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) {},
+                    .clickable(indication = null, interactionSource = remember { MutableInteractionSource() }) {}
+                    .then(if (reduce) Modifier else Modifier.animateContentSize(MeeshyMotion.springDefault())),
             ) {
-                actions.forEach { action ->
-                    PieceActionRow(action, accent) {
+                actions.forEachIndexed { row, action ->
+                    PieceActionRow(action, accent, Modifier.staggeredAppear(row)) {
                         haptics.light()
                         when (action) {
                             MessagePieceTarget.Action.REPLY -> { onReply(); onDismiss() }
                             MessagePieceTarget.Action.SAVE -> { onSave(model.pages[index].attachmentId); onDismiss() }
+                            MessagePieceTarget.Action.KEEP_IN_KERNEL -> { onKeepInKernel(model.pages[index].attachmentId); onDismiss() }
                             MessagePieceTarget.Action.FORWARD -> { onForward(model.pages[index].attachmentId); onDismiss() }
                             MessagePieceTarget.Action.COPY -> { onCopy(model.pages[index].attachmentId); onDismiss() }
                             MessagePieceTarget.Action.DELETE -> pendingDelete = model.pages[index].attachmentId
@@ -193,18 +231,19 @@ private fun PositionChip(text: String) {
 }
 
 @Composable
-private fun PieceActionRow(action: MessagePieceTarget.Action, accent: Color, onClick: () -> Unit) {
+private fun PieceActionRow(action: MessagePieceTarget.Action, accent: Color, modifier: Modifier, onClick: () -> Unit) {
     val label = when (action) {
         MessagePieceTarget.Action.REPLY -> stringResource(R.string.chat_action_reply)
         MessagePieceTarget.Action.FORWARD -> stringResource(R.string.chat_action_forward)
         MessagePieceTarget.Action.SAVE -> stringResource(R.string.piece_action_save)
+        MessagePieceTarget.Action.KEEP_IN_KERNEL -> stringResource(R.string.chat_action_keep_in_kernel)
         MessagePieceTarget.Action.COPY -> stringResource(R.string.chat_action_copy)
         MessagePieceTarget.Action.DELETE -> stringResource(R.string.piece_action_delete)
         MessagePieceTarget.Action.WHOLE_MESSAGE -> stringResource(R.string.piece_whole_message)
     }
     val tint = if (action == MessagePieceTarget.Action.DELETE) MeeshyTheme.tokens.error else accent
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
             .clickable(role = Role.Button, onClick = onClick)
@@ -221,6 +260,7 @@ private fun pieceActionIcon(action: MessagePieceTarget.Action) = when (action) {
     MessagePieceTarget.Action.REPLY -> MeeshyIcons.Reply
     MessagePieceTarget.Action.FORWARD -> MeeshyIcons.ForwardMessage
     MessagePieceTarget.Action.SAVE -> MeeshyIcons.Download
+    MessagePieceTarget.Action.KEEP_IN_KERNEL -> MeeshyIcons.Lock
     MessagePieceTarget.Action.COPY -> MeeshyIcons.Copy
     MessagePieceTarget.Action.DELETE -> MeeshyIcons.Delete
     MessagePieceTarget.Action.WHOLE_MESSAGE -> MeeshyIcons.Article

@@ -127,7 +127,7 @@ const isPending = (request: FriendRequestRecord): boolean => request.status === 
 /**
  * Les demandes de MONTÉE : celles, en attente, d'une personne déjà dans mes
  * cercles. Une PROJECTION des paniers `received` / `sent` — la même source que
- * l'onglet « Demandes » et la pastille, jamais un second cache.
+ * la section « À répondre » et la pastille, jamais un second cache.
  */
 export function raiseRequests(params: {
   readonly links: readonly RelationLink[];

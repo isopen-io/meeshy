@@ -25,7 +25,10 @@ import me.meeshy.sdk.model.reading.mode.LentilleFeatureFlags
 import me.meeshy.sdk.reading.LentilleFeatureFlagsStore
 import me.meeshy.ui.component.CollapsibleSectionHeader
 import me.meeshy.ui.component.StickerSectionHeader
+import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.icons.MeeshyIcons
+import me.meeshy.ui.theme.MeeshyMotion
+import me.meeshy.ui.theme.MeeshyMotionToken
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.hexColor
 
@@ -70,7 +73,11 @@ internal fun ConversationSectionHeader(
         modifier = modifier,
         icon = {
             // Survolé par une conversation glissée : le disque grossit de 15 % et l'icône devient un plus-cercle.
-            val dropScale by animateFloatAsState(if (isDropTarget) DROP_DISC_SCALE else 1f, label = "drop-disc")
+            val dropScale by animateFloatAsState(
+                if (isDropTarget) DROP_DISC_SCALE else 1f,
+                MeeshyMotion.spec(MeeshyMotionToken.Morph, LocalReduceMotion.current),
+                label = "drop-disc",
+            )
             Icon(
                 if (isDropTarget) MeeshyIcons.AddCircleFilled else section.glyph(),
                 contentDescription = null,

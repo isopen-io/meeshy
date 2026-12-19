@@ -3,24 +3,27 @@ import { renderToStaticMarkup } from 'react-dom/server';
 
 import type { RelationRequestLevel } from '@meeshy/shared/types/relation';
 
+import type { FriendActionOutcome } from '@/lib/api/friend-actions';
 import type { FriendRequestRecord, PersonSummary } from '@/lib/api/friend-requests';
 import type { ApiResult, HttpRequest, HttpTransport } from '@/lib/api/http';
 import { appQueryClient } from '@/lib/api/query-client';
 import { RELATION_LINKS_QUERY_KEY, type RelationLink } from '@/lib/api/relations';
 import { loadCirclesCatalog } from '@/lib/i18n-circles-catalog';
 import { INITIAL_RITUAL, reduceRitual, type RitualEvent, type RitualState } from '@/lib/relations/blood-ritual';
-import { createActMounter } from '@/test-support/act-mount';
+import { createActMounter, typeInto } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { BloodRitualBody, BloodRitualDialog, ritualEventOf } from './blood-ritual-dialog';
 import { CirclesPanel } from './discover-circles';
 import { progressText } from '@/lib/relations/progress-text';
 
-import { CircleLinkRow, CircleLinkSheet, CircleRequestRow, CircleSectionHeader, type CircleRequestHandlers } from './discover-circles-parts';
+import { CircleLinkRow, CircleLinkSheet, CircleSectionHeader } from './discover-circles-parts';
+import { raiseCaption } from './discover-raise-caption';
+import { FriendRequestRow, type RequestRowHandlers } from './friend-request-row';
 
 /**
  * « MES CERCLES » DESSINÉ (#13938) — iso `CirclesTab`, `CircleRowView`,
- * `CircleRequestRow`, `CircleLinkSheet` et `BloodRitualView` : ce que chaque
+ * `FriendRequestRow`, `CircleLinkSheet` et `BloodRitualView` : ce que chaque
  * ligne DIT de sa progression, le geste qu'elle offre selon la loi de demande,
  * la demande de Sang qui ouvre le rituel au lieu d'« accepter », les réglages
  * du jalon 2 montrés désactivés et dits, et le rituel qui part des
@@ -28,7 +31,7 @@ import { CircleLinkRow, CircleLinkSheet, CircleRequestRow, CircleSectionHeader, 
  */
 
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
-const { mount, unmountAll, click, settle } = createActMounter();
+const { mount, rerender, unmountAll, click, settle, submit } = createActMounter();
 
 beforeAll(async () => {
   ensureHappyDomRegistered();
@@ -72,7 +75,8 @@ const request = (overrides: Partial<FriendRequestRecord> = {}): FriendRequestRec
   ...overrides,
 });
 
-const handlers: CircleRequestHandlers = { onAccept: noop, onDecline: noop, onCancel: noop, onRitual: noop };
+const handlers: RequestRowHandlers = { onAccept: noop, onReject: noop, onCancel: noop, onRitual: noop };
+const noRename = (): Promise<FriendActionOutcome> => Promise.resolve('done');
 
 const row = (props: { readonly link?: RelationLink; readonly pendingLevel?: RelationRequestLevel | null }) =>
   renderToStaticMarkup(
@@ -116,35 +120,37 @@ describe('la ligne d’un lien', () => {
 
 describe('les demandes de montée', () => {
   const rowOf = (r: FriendRequestRecord, direction: 'incoming' | 'outgoing') =>
-    renderToStaticMarkup(<CircleRequestRow language="fr" request={r} direction={direction} person={ada} handlers={handlers} />);
+    renderToStaticMarkup(
+      <FriendRequestRow language="fr" request={r} person={ada} bucket={direction === 'incoming' ? 'received' : 'sent'} now={NOW} caption={raiseCaption('fr', r, direction)} handlers={handlers} />,
+    );
 
   test('reçue pour Proche : refuser et accepter, chacun nommé', () => {
     const html = rowOf(request({ targetLevel: 'CLOSE' }), 'incoming');
     expect(html).toContain('Demande le niveau Proche');
-    expect(html).toContain('data-circle-request-action="decline"');
-    expect(html).toContain('data-circle-request-action="accept"');
+    expect(html).toContain('data-request-reject');
+    expect(html).toContain('data-request-accept');
     expect(html).toContain('aria-label="Accepter la demande de Ada Lovelace"');
   });
 
   test('reçue pour Sang : pas d’« accepter » — c’est le rituel qui la scelle', () => {
     const html = rowOf(request({ targetLevel: 'BLOOD' }), 'incoming');
-    expect(html).not.toContain('data-circle-request-action="accept"');
-    expect(html).toContain('data-circle-request-action="ritual"');
+    expect(html).not.toContain('data-request-accept');
+    expect(html).toContain('data-request-ritual');
     expect(html).toContain('aria-label="Ouvrir le rituel du Sang avec Ada Lovelace"');
   });
 
   test('envoyée pour Sang : le rituel et l’annulation ; envoyée pour Proche : l’annulation seule', () => {
     const blood = rowOf(request({ senderId: 'u-me', receiverId: 'u-ada', targetLevel: 'BLOOD' }), 'outgoing');
     expect(blood).toContain('En attente · Sang');
-    expect(blood).toContain('data-circle-request-action="ritual"');
-    expect(blood).toContain('data-circle-request-action="cancel"');
-    expect(rowOf(request({ senderId: 'u-me', receiverId: 'u-ada', targetLevel: 'CLOSE' }), 'outgoing')).not.toContain('data-circle-request-action="ritual"');
+    expect(blood).toContain('data-request-ritual');
+    expect(blood).toContain('data-request-cancel');
+    expect(rowOf(request({ senderId: 'u-me', receiverId: 'u-ada', targetLevel: 'CLOSE' }), 'outgoing')).not.toContain('data-request-ritual');
   });
 });
 
 describe('la fiche d’un lien', () => {
   test('« Bloquer ses Bring » est ACTIF ; les réglages encore à venir sont MONTRÉS, désactivés, et l’écran dit pourquoi', async () => {
-    await mount(<CircleLinkSheet language="fr" link={link()} person={ada} now={NOW} onClose={noop} />);
+    await mount(<CircleLinkSheet language="fr" link={link()} person={ada} now={NOW} onClose={noop} onRename={null} renameNotice={null} />);
     const switches = [...document.querySelectorAll<HTMLInputElement>('[data-circle-setting]')];
     expect(switches.map((s) => s.getAttribute('data-circle-setting'))).toEqual([
       'circles.settings.blockBring',
@@ -158,9 +164,9 @@ describe('la fiche d’un lien', () => {
   });
 
   test('dès Proche, « Couper son talkie » (#16638) et « Ce que j’écoute » (#16831) sont ACTIFS à côté du Bring', async () => {
-    await mount(<CircleLinkSheet language="fr" link={link({ effectiveLevel: 'CLOSE' })} person={ada} now={NOW} onClose={noop} />);
+    await mount(<CircleLinkSheet language="fr" link={link({ effectiveLevel: 'CLOSE' })} person={ada} now={NOW} onClose={noop} onRename={null} renameNotice={null} />);
     const active = [...document.querySelectorAll<HTMLInputElement>('[data-circle-setting]')].filter((s) => !s.disabled);
-    expect(active.map((s) => s.getAttribute('data-circle-setting'))).toEqual(['circles.settings.blockBring', 'circles.settings.blockTalkie', 'circles.settings.listening']);
+    expect(active.map((s) => s.getAttribute('data-circle-setting'))).toEqual(['circles.settings.blockBring', 'circles.settings.blockTalkie', 'circles.settings.blockTogether', 'circles.settings.listening']);
     const upcoming = [...document.querySelectorAll<HTMLInputElement>('[data-circle-setting]')].filter((s) => s.disabled);
     expect(upcoming.map((s) => s.getAttribute('data-circle-setting'))).toEqual(['circles.settings.location']);
   });
@@ -181,6 +187,7 @@ describe('l’onglet « Cercles », câblé', () => {
       requestHandlers={handlers}
       onRaise={(person, target) => raised.push([person.id, target])}
       onFindContacts={() => found.push('find')}
+      onRename={noRename}
     />
   );
 
@@ -196,6 +203,42 @@ describe('l’onglet « Cercles », câblé', () => {
     expect(raised).toEqual([['u-ada', 'CLOSE']]);
   });
 
+  test('une demande acceptée ou refusée quitte la liste en se repliant, et la section « Demandes » part avec la dernière', async () => {
+    appQueryClient.setQueryData(RELATION_LINKS_QUERY_KEY, [link(), link({ userId: 'u-bob' })]);
+    const first = request({ id: 'r-1', targetLevel: 'CLOSE' });
+    const second = request({ id: 'r-2', senderId: 'u-bob', sender: { ...ada, id: 'u-bob', displayName: 'Bob' }, targetLevel: 'CLOSE' });
+    const withReceived = (received: FriendRequestRecord[]) => (
+      <CirclesPanel language="fr" enabled={false} online now={NOW} received={received} sent={[]} accepted={accepted} requestHandlers={handlers} onRaise={noop} onFindContacts={noop} onRename={noRename} />
+    );
+    const realMatchMedia = window.matchMedia;
+    const proto = HTMLElement.prototype;
+    const ownAnimate = Object.getOwnPropertyDescriptor(proto, 'animate');
+    window.matchMedia = ((query: string) => ({
+      matches: query.includes('no-preference'),
+      media: query,
+      addEventListener: noop,
+      removeEventListener: noop,
+    })) as unknown as typeof window.matchMedia;
+    proto.animate = function () {
+      return { finished: new Promise<void>(noop), cancel: noop } as unknown as Animation;
+    } as typeof proto.animate;
+    try {
+      const host = await mount(withReceived([first, second]));
+      expect(host.querySelector('[data-request="r-1"]')).not.toBeNull();
+      await rerender(host, withReceived([second]));
+      expect(host.querySelector('[data-request="r-1"]')?.hasAttribute('data-row-exiting')).toBe(true);
+      expect(host.querySelector('[data-request="r-1"]')?.hasAttribute('inert')).toBe(true);
+      expect(host.querySelector('[data-request="r-2"]')?.hasAttribute('data-row-exiting')).toBe(false);
+      await rerender(host, withReceived([]));
+      expect(host.querySelector('[data-circle-requests-section]')?.hasAttribute('data-row-exiting')).toBe(true);
+      expect(host.querySelector('[data-circle-requests-section]')?.textContent).toContain('Bob');
+    } finally {
+      window.matchMedia = realMatchMedia;
+      if (ownAnimate === undefined) Reflect.deleteProperty(proto, 'animate');
+      else Object.defineProperty(proto, 'animate', ownAnimate);
+    }
+  });
+
   test('aucun lien : l’état vide dit pourquoi et mène à la découverte', async () => {
     appQueryClient.setQueryData(RELATION_LINKS_QUERY_KEY, []);
     const found: string[] = [];
@@ -205,11 +248,151 @@ describe('l’onglet « Cercles », câblé', () => {
     expect(found).toEqual(['find']);
   });
 
+  test('l’état vide dit CE QU’EST un cercle au repos ; « comment on y entre » passe derrière un (i) en forme de question (épure #17584, règle 7)', async () => {
+    appQueryClient.setQueryData(RELATION_LINKS_QUERY_KEY, []);
+    const host = await mount(panel([]));
+    const empty = host.querySelector('[data-circles-empty]');
+    const intro = empty?.querySelector('[data-circles-empty-intro]');
+    expect(intro?.textContent).toBe('Chaque cercle dit ce que la personne voit de vous : plus il est proche, plus vous partagez.');
+    expect(intro?.className).not.toContain('sr-only');
+    expect(empty?.textContent).toContain('Vos liens apparaîtront ici');
+    const info = empty?.querySelector<HTMLButtonElement>('button[aria-expanded]');
+    expect(info?.getAttribute('aria-label')).toBe('Comment les personnes rejoignent-elles mes cercles ?');
+    const noteId = info?.getAttribute('aria-controls') ?? '';
+    const note = document.getElementById(noteId);
+    expect(note?.textContent).toBe('À mesure que vous échangez avec des personnes, elles rejoignent vos cercles.');
+    expect(note?.className).toContain('sr-only');
+    await click(info ?? null);
+    expect(document.getElementById(noteId)?.className).not.toContain('sr-only');
+    expect(host.querySelector('[data-circles-find]')).not.toBeNull();
+  });
+
+  test('l’état vide se lit d’un bloc : la phrase du cercle et son (i) sont sous le titre, pas reléguées près du bouton (épure #18196)', async () => {
+    appQueryClient.setQueryData(RELATION_LINKS_QUERY_KEY, []);
+    const host = await mount(panel([]));
+    const block = host.querySelector('[data-circles-empty] [data-discover-empty]');
+    expect(block?.textContent).toContain('Vos liens apparaîtront ici');
+    expect(block?.querySelector('[data-circles-empty-intro]')).not.toBeNull();
+    expect(block?.querySelector('button[aria-expanded]')).not.toBeNull();
+  });
+
+  test('la phrase d’orientation est lisible au repos, une ligne au-dessus de la liste, sans clic (épure #17584, règle 7)', async () => {
+    appQueryClient.setQueryData(RELATION_LINKS_QUERY_KEY, [link()]);
+    const host = await mount(panel([]));
+    const intro = host.querySelector('[data-circles-intro]');
+    expect(intro?.textContent).toBe('Chaque cercle dit ce que la personne voit de vous : plus il est proche, plus vous partagez.');
+    expect(intro?.className).not.toContain('sr-only');
+    const list = host.querySelector('[data-circle-list]');
+    expect(intro !== null && list !== null && intro.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  test('« Positions partagées » mène à la carte de ce que mes liens me partagent (#16984)', async () => {
+    appQueryClient.setQueryData(RELATION_LINKS_QUERY_KEY, [link()]);
+    const host = await mount(panel([]));
+    const entry = host.querySelector<HTMLAnchorElement>('[data-circles-positions]');
+    expect(entry?.getAttribute('href')).toBe('/positions');
+    expect(entry?.textContent).toContain('Positions partagées');
+  });
+
   test('toucher la ligne ouvre la fiche du lien', async () => {
     appQueryClient.setQueryData(RELATION_LINKS_QUERY_KEY, [link()]);
     const host = await mount(panel([]));
     await click(host.querySelector<HTMLButtonElement>('[data-circle-open]'));
     expect(document.querySelector('[data-circle-sheet="u-ada"]')).not.toBeNull();
+  });
+});
+
+describe('le nom que mon carnet donne à un ami (#21417)', () => {
+  const named = (contactName: string | null, overrides: Partial<PersonSummary> = {}): PersonSummary => ({ ...ada, contactName, ...overrides });
+  const acceptedWith = (...people: PersonSummary[]): FriendRequestRecord[] =>
+    people.map((person) => request({ id: `a-${person.id}`, status: 'accepted', senderId: person.id, receiverId: 'u-me', sender: person }));
+  type Renames = Array<readonly [string, string | null]>;
+  const panel = (accepted: FriendRequestRecord[], renames: Renames, outcome: FriendActionOutcome = 'done') => (
+    <CirclesPanel
+      language="fr"
+      enabled={false}
+      online
+      now={NOW}
+      received={[]}
+      sent={[]}
+      accepted={accepted}
+      requestHandlers={handlers}
+      onRaise={noop}
+      onFindContacts={noop}
+      onRename={(userId, name) => {
+        renames.push([userId, name]);
+        return Promise.resolve(outcome);
+      }}
+    />
+  );
+  const openRename = async (host: HTMLElement) => {
+    await click(host.querySelector<HTMLButtonElement>('[data-circle-open]'));
+    await click(document.querySelector<HTMLButtonElement>('[data-circle-rename]'));
+    return document.querySelector<HTMLInputElement>('[data-contact-rename-dialog] input');
+  };
+
+  test('la ligne et la fiche portent le nom du carnet ; l’identifiant reste', async () => {
+    const row = renderToStaticMarkup(<CircleLinkRow language="fr" link={link()} person={named('Tata Ada')} pendingLevel={null} now={NOW} onOpen={noop} onRaise={noop} />);
+    expect(row).toContain('Tata Ada');
+    expect(row).not.toContain('Ada Lovelace');
+    expect(row).toContain('@ada');
+    await mount(<CircleLinkSheet language="fr" link={link()} person={named('Tata Ada')} now={NOW} onClose={noop} onRename={noop} renameNotice={null} />);
+    expect(document.querySelector('[data-circle-sheet="u-ada"]')?.textContent).toContain('Tata Ada');
+  });
+
+  test('« Renommer » n’est offert que là où le nom est servi', async () => {
+    await mount(<CircleLinkSheet language="fr" link={link()} person={named(null)} now={NOW} onClose={noop} onRename={noop} renameNotice={null} />);
+    expect(document.querySelector('[data-circle-rename]')?.textContent).toBe('Renommer');
+    unmountAll();
+    await mount(<CircleLinkSheet language="fr" link={link()} person={ada} now={NOW} onClose={noop} onRename={null} renameNotice={null} />);
+    expect(document.querySelector('[data-circle-rename]')).toBeNull();
+  });
+
+  test('les liens d’une section se rangent par le nom AFFICHÉ', async () => {
+    appQueryClient.setQueryData(RELATION_LINKS_QUERY_KEY, [link(), link({ userId: 'u-bob' })]);
+    const bob = named('Aaron', { id: 'u-bob', username: 'bob', displayName: 'Zed' });
+    const host = await mount(panel(acceptedWith(named(null), bob), []));
+    expect([...host.querySelectorAll('[data-circle-link]')].map((row) => row.getAttribute('data-circle-link'))).toEqual(['u-bob', 'u-ada']);
+  });
+
+  test('le champ s’ouvre prérempli du nom affiché ; un texte le CHANGE', async () => {
+    appQueryClient.setQueryData(RELATION_LINKS_QUERY_KEY, [link()]);
+    const renames: Renames = [];
+    const host = await mount(panel(acceptedWith(named(null)), renames));
+    const input = await openRename(host);
+    expect(input?.value).toBe('Ada Lovelace');
+    typeInto(input, '  Tata Ada ');
+    await submit(document.body);
+    expect(renames).toEqual([['u-ada', 'Tata Ada']]);
+    expect(document.querySelector('[data-contact-rename-dialog]')).toBeNull();
+  });
+
+  test('valider vide le VIDE ; valider sans rien changer n’écrit rien', async () => {
+    appQueryClient.setQueryData(RELATION_LINKS_QUERY_KEY, [link()]);
+    const renames: Renames = [];
+    const host = await mount(panel(acceptedWith(named('Tata Ada')), renames));
+    const input = await openRename(host);
+    expect(input?.value).toBe('Tata Ada');
+    expect(input?.placeholder).toBe('Ada Lovelace');
+    await submit(document.body);
+    expect(renames).toEqual([]);
+    await click(document.querySelector<HTMLButtonElement>('[data-circle-rename]'));
+    typeInto(document.querySelector<HTMLInputElement>('[data-contact-rename-dialog] input'), '');
+    await submit(document.body);
+    expect(renames).toEqual([['u-ada', null]]);
+  });
+
+  test('un échec et un hors-ligne se disent dans la fiche', async () => {
+    appQueryClient.setQueryData(RELATION_LINKS_QUERY_KEY, [link()]);
+    const failing = await mount(panel(acceptedWith(named(null)), [], 'failed'));
+    typeInto(await openRename(failing), 'Tata Ada');
+    await submit(document.body);
+    expect(document.querySelector('[data-circle-rename-notice]')?.textContent).toBe('Le nom n’a pas pu être changé. Réessaie.');
+    unmountAll();
+    const offline = await mount(panel(acceptedWith(named(null)), [], 'offline'));
+    typeInto(await openRename(offline), 'Tata Ada');
+    await submit(document.body);
+    expect(document.querySelector('[data-circle-rename-notice]')?.textContent).toBe('Tu es hors ligne. Le nom n’a pas changé.');
   });
 });
 

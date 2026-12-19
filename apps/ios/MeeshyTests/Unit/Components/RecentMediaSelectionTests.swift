@@ -1,5 +1,7 @@
 import XCTest
+import SwiftUI
 import MeeshySDK
+import MeeshyUI
 @testable import Meeshy
 
 /// Pins the multi-selection semantics of the composer's recent-media strip:
@@ -72,6 +74,20 @@ final class RecentMediaSelectionTests: XCTestCase {
         selection.clear()
         XCTAssertFalse(selection.isActive)
         XCTAssertTrue(selection.isEmpty)
+    }
+
+    /// Le basculement de la bande EST celui du panneau d'ajout (K56,
+    /// `MeeshyAddPanelSelection.toggled`) : une loi pour tout onglet qui
+    /// choisit, que la bande lit au lieu de la réécrire (revue de #22444).
+    func test_toggle_isThePanelToggle() {
+        let cases: [([String], String)] = [(["a"], "b"), (["a", "b"], "a"), (["a", "b", "c"], "b"), (["a"], "a")]
+        for (picked, id) in cases {
+            var selection = RecentMediaSelection()
+            picked.forEach { selection.begin(with: $0) }
+            selection.toggle(id)
+            let panel = MeeshyAddPanelSelection(picked: picked).toggled(id).selection?.picked
+            XCTAssertEqual(selection.ids, panel, "\(picked) puis \(id)")
+        }
     }
 }
 
@@ -171,6 +187,59 @@ final class RecentMediaAttachmentLinkTests: XCTestCase {
         )
     }
 
+    // MARK: - En-tête de la grille (#23181 : plus de « Sélectionner » en haut, la barre reste pendant une sélection)
+
+    func test_header_notSelecting_showsNothingAboveTheGrid() {
+        XCTAssertEqual(RecentMediaStripHeader.of(confirmsWithHostVerb: false, selectionActive: false), .none)
+    }
+
+    func test_header_selecting_showsTheSelectionBar() {
+        XCTAssertEqual(RecentMediaStripHeader.of(confirmsWithHostVerb: false, selectionActive: true), .selectionBar)
+    }
+
+    func test_header_sheetConfirmedByHostVerb_showsNothing() {
+        XCTAssertEqual(RecentMediaStripHeader.of(confirmsWithHostVerb: true, selectionActive: true), .none)
+        XCTAssertEqual(RecentMediaStripHeader.of(confirmsWithHostVerb: true, selectionActive: false), .none)
+    }
+
+    // MARK: - Croix de la zone d'attachement (cible 44 pt, hors de la face)
+
+    func test_removeTarget_touchOnTheThumbnailCornerOutsideTheDisk_staysWithTheTile() {
+        let face = ComposerAttachmentRemoveTarget.face
+        let disk = ComposerAttachmentRemoveTarget.glyphRect
+        let corner = [
+            CGPoint(x: disk.minX - 1, y: 2),
+            CGPoint(x: face.maxX - 2, y: disk.maxY + 1),
+            CGPoint(x: face.maxX - 14, y: 20),
+            CGPoint(x: face.midX, y: face.midY),
+        ]
+        for point in corner {
+            XCTAssertFalse(ComposerAttachmentRemoveTarget.removes(at: point), "\(point) est sur la vignette")
+        }
+    }
+
+    func test_removeTarget_theDiskAndItsOutsideMargin_remove() {
+        let disk = ComposerAttachmentRemoveTarget.glyphRect
+        let box = ComposerAttachmentRemoveTarget.box
+        XCTAssertTrue(ComposerAttachmentRemoveTarget.removes(at: CGPoint(x: disk.midX, y: disk.midY)))
+        XCTAssertTrue(ComposerAttachmentRemoveTarget.removes(at: CGPoint(x: box.maxX - 1, y: box.maxY - 1)))
+        XCTAssertTrue(ComposerAttachmentRemoveTarget.removes(at: CGPoint(x: box.minX + 1, y: box.minY + 1)))
+    }
+
+    func test_removeTarget_touchableRects_coverTheFaceOnlyUnderTheDisk() {
+        let underDisk = ComposerAttachmentRemoveTarget.glyphRect.intersection(ComposerAttachmentRemoveTarget.face)
+        for rect in ComposerAttachmentRemoveTarget.touchableRects {
+            let overFace = rect.intersection(ComposerAttachmentRemoveTarget.face)
+            XCTAssertTrue(overFace.isNull || overFace.isEmpty || underDisk.contains(overFace), "\(rect) mord sur la vignette")
+        }
+    }
+
+    func test_removeTarget_neverReachesTheNextTile() {
+        let box = ComposerAttachmentRemoveTarget.box
+        let nextFaceMinX = ComposerAttachmentRemoveTarget.labelWidth + ComposerAttachmentRemoveTarget.rowSpacing
+        XCTAssertLessThanOrEqual(box.maxX, nextFaceMinX, "la cible volerait les touchers de la tuile suivante")
+    }
+
     // MARK: - Sélection de la grille
 
     func test_selection_activate_entersSelectionWithoutPickingAnything() {
@@ -250,5 +319,108 @@ final class ConversationComposerLibraryLinkTests: XCTestCase {
         state.linkLibraryAsset("ASSET-1", to: "p1")
         state.pendingAttachments.removeAll()
         XCTAssertEqual(state.attachedLibraryAssetIds, [])
+    }
+}
+
+/// **La grille du tiroir montre toujours ses cercles** (vue cible
+/// `Tiroir.png`, recette du 2026-12-06) : un cercle vide invite à choisir,
+/// et ce qui a rejoint la zone porte son rang dans la zone — plus seulement
+/// après « Sélectionner ».
+final class RecentMediaBadgeTests: XCTestCase {
+
+    func test_anUntouchedTile_showsAnOpenCircle_evenOutsideSelection() {
+        XCTAssertEqual(RecentMediaBadge.of("a", attached: [], selection: []), .open)
+    }
+
+    func test_anAttachedTile_carriesItsRankInTheZone() {
+        XCTAssertEqual(RecentMediaBadge.of("b", attached: ["c", "b"], selection: []), .numbered(2))
+        XCTAssertEqual(RecentMediaBadge.of("c", attached: ["c", "b"], selection: []), .numbered(1))
+    }
+
+    func test_aSelectedTile_isNumberedAfterThePiecesAlreadyInTheZone() {
+        XCTAssertEqual(RecentMediaBadge.of("x", attached: ["c", "b"], selection: ["y", "x"]), .numbered(4),
+                       "« Ajouter » la pose après les pièces déjà jointes : le numéro le dit d'avance")
+    }
+
+    func test_numbersAreAlwaysOneBased() {
+        XCTAssertEqual(RecentMediaBadge.of("y", attached: [], selection: ["y"]), .numbered(1))
+    }
+
+    /// Le numéro de la grille EST celui du panneau d'ajout (K56) : une loi,
+    /// lue par la bande des récents comme par tout onglet qui choisit.
+    func test_theBadge_readsThePanelNumbering() {
+        let cases: [(String, [String], [String])] = [
+            ("a", [], []), ("b", ["c", "b"], []), ("x", ["c", "b"], ["y", "x"]), ("y", [], ["y"]), ("z", ["a"], ["b"])
+        ]
+        for (id, attached, selection) in cases {
+            let panel = MeeshyAddPanelSelection(committed: attached, picked: selection).number(of: id)
+            XCTAssertEqual(RecentMediaBadge.of(id, attached: attached, selection: selection).number, panel, id)
+        }
+    }
+}
+
+// MARK: - Ce que l'écran REND (l'en-tête, la croix)
+
+@MainActor
+final class RecentMediaHeaderAndRemoveTargetRenderTests: XCTestCase {
+
+    /// #23181 : hors sélection, la grille n'a plus rien au-dessus d'elle — ni « Sélectionner », ni barre.
+    func test_headerBar_conversationGalleryWithMedia_rendersNothingAboveTheGrid() throws {
+        let header = RecentMediaStripHeader.of(confirmsWithHostVerb: false, selectionActive: false)
+        let screen = RenderedScreen(
+            VStack {
+                RecentMediaStripHeaderBar(header: header, selectionBar: { Text("barre de sélection") })
+                Text("grille")
+                Spacer()
+            },
+            size: CGSize(width: 402, height: 200), hostSafeArea: false)
+        defer { screen.dismount() }
+
+        XCTAssertTrue(screen.says("grille"))
+        XCTAssertFalse(screen.says("barre de sélection"))
+        XCTAssertFalse(screen.says("Sélectionner"), "« Sélectionner » ne coiffe plus la grille : \(screen.identifiers)")
+    }
+
+    func test_headerBar_selecting_rendersTheSelectionBarInstead() throws {
+        let header = RecentMediaStripHeader.of(confirmsWithHostVerb: false, selectionActive: true)
+        let screen = RenderedScreen(
+            VStack {
+                RecentMediaStripHeaderBar(header: header, selectionBar: { Text("barre de sélection") })
+                Spacer()
+            },
+            size: CGSize(width: 402, height: 200), hostSafeArea: false)
+        defer { screen.dismount() }
+
+        XCTAssertTrue(screen.says("barre de sélection"), "une sélection garde sa barre (Annuler · Kernel · Ajouter)")
+        XCTAssertFalse(screen.says("Sélectionner"))
+    }
+
+    func test_removeBadge_rendered_sitsExactlyOnItsTargetBox() throws {
+        let screen = RenderedScreen(
+            VStack {
+                ComposerAttachmentZone(accentColor: "6366F1") {
+                    ComposerAttachmentTile(
+                        thumbnail: nil, tint: "6366F1", typeGlyph: "photo", centerGlyph: "pencil",
+                        label: "photo.jpg", tapAccessibilityLabel: "Éditer", removeAccessibilityLabel: "Supprimer",
+                        onTap: {}, onRemove: {})
+                }
+                Spacer()
+            },
+            size: CGSize(width: 402, height: 300), hostSafeArea: false)
+        defer { screen.dismount() }
+
+        let tile = try XCTUnwrap(screen.frame(of: ComposerAttachmentRemoveTarget.tileIdentifier, borne: 5))
+        let remove = try XCTUnwrap(screen.frame(of: ComposerAttachmentRemoveTarget.removeIdentifier, borne: 5))
+        let expected = ComposerAttachmentRemoveTarget.box.offsetBy(dx: tile.minX, dy: tile.minY)
+
+        XCTAssertEqual(tile.width, ComposerAttachmentRemoveTarget.tileSide, accuracy: 0.5)
+        XCTAssertEqual(remove.minX, expected.minX, accuracy: 0.5, "croix \(remove), attendu \(expected)")
+        XCTAssertEqual(remove.minY, expected.minY, accuracy: 0.5, "croix \(remove), attendu \(expected)")
+        XCTAssertEqual(remove.width, expected.width, accuracy: 0.5)
+        XCTAssertEqual(remove.height, expected.height, accuracy: 0.5)
+        XCTAssertGreaterThanOrEqual(remove.width, 44)
+        XCTAssertGreaterThanOrEqual(remove.height, 44)
+        let zone = try XCTUnwrap(screen.frame(of: ComposerAttachmentRemoveTarget.zoneIdentifier, borne: 5))
+        XCTAssertGreaterThanOrEqual(remove.minY, zone.minY - 0.5, "le haut de la cible \(remove) sort de la zone \(zone)")
     }
 }

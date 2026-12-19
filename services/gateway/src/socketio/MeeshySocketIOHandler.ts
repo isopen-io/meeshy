@@ -13,6 +13,11 @@ import type { GameBlock } from '@meeshy/shared/types/game';
 import { logger } from '../utils/logger';
 import { socketIOAdminRoutes } from './socketio-admin-routes';
 import { setEngagementEmitIOProvider } from '../services/engagement/engagement-emit-registry';
+import { setCommunityAdmissionBudgetHost } from '../services/conversations/communitySalonAdmissionBudget';
+import { setPairNotificationBudgetRedis } from '../services/notifications/pair-notification-budget';
+import { setSocketRateLimitRedis } from '../utils/socket-rate-limit-cluster';
+import { setPostRoomAccessProvider } from './postRoomAccess';
+import { shareTogetherCuts } from '../services/together/togetherDeps';
 import { GameStateBroadcast, setGameStateBroadcast } from '../services/game/GameStateBroadcast';
 import { gravedGameRevision } from '../services/game/GameRevision';
 import { GameBlockService } from '../services/game/GameBlockService';
@@ -24,9 +29,10 @@ import type { LocalMediaRenderer } from '../services/attachments/media-processin
 import { mediaReadyPorts } from '../services/attachments/media-processing/ready-listener';
 import { MessageAttachmentAltTranslationService } from '../services/attachments/MessageAttachmentAltTranslationService';
 import { startMediaReadyListener } from '../services/attachments/media-processing/ready-listener';
-import { RedisDeliveryQueue } from '../services/RedisDeliveryQueue';
-import { gatewayDeliveryQueueSealer } from '../services/deliveryQueueSealing';
+import { getSharedOfflineEnqueuer } from '../services/delivery-queue-registry';
 import { getCacheStore } from '../services/CacheStore';
+import { setSessionConnectionsReader } from '../services/SessionService';
+import { connectedSessionsOf } from './connectedSessions';
 
 /** Le bloc `game` tel que `GET /me/engagement` le compose : la lecture ne crédite rien (`READ_ONLY_CREDIT`). */
 function gameBlockBuilder(prisma: PrismaClient): (userId: string) => Promise<GameBlock | null> {
@@ -61,8 +67,40 @@ export class MeeshySocketIOHandler {
     await this.socketIOManager.initialize();
     // Les crédits d'engagement annoncent « N (M) 🔥 » au crédité (#8906).
     setEngagementEmitIOProvider(() => this.socketIOManager?.getIO());
+    // L'invitation dans un appel paie les seaux des ajouts de CE serveur (#20740).
+    setCommunityAdmissionBudgetHost(fastify);
+    // Les budgets de mention et de réaction par PAIRE sont ceux de la grappe,
+    // pas ceux d'un processus (#21078) : sans ce Redis, chaque passerelle
+    // rouvrirait son propre « 5 par minute ». Posé ici parce que
+    // `NotificationService` n'est pas servi par une route Fastify — même
+    // raison, et même endroit, que le seau des ajouts juste au-dessus.
+    setPairNotificationBudgetRedis(fastify.redis ?? null);
+    // Les 48 budgets Socket.IO suivent la même règle (#21946) : leur fenêtre
+    // vivait dans une `Map` d'instance, donc « 20 envois par minute » valait
+    // 20·N — et un redéploiement remettait tous les seaux à zéro. Même client,
+    // donc les mêmes clés pour toutes les passerelles. Sans hôte, la fenêtre
+    // LOCALE tient la garde : la dégradation est le plafond d'avant le lot, pas
+    // l'absence de plafond (cf. `socket-rate-limit-cluster.ts`).
+    setSocketRateLimitRedis(fastify.redis ?? null);
+    // Un hôte NUL retombe sur le repli mémoire, donc sur le plafond par
+    // PROCESSUS que #21078 vient de retirer — et il le ferait en silence, la
+    // prémisse du lot disparaissant sans une ligne de journal. On le DIT, et
+    // plus fort en production, où c'est une anomalie de déploiement.
+    if (!fastify.redis) {
+      const message =
+        'Budgets de notification par paire ET de débit Socket.IO SANS Redis : les plafonds redeviennent par processus (#21078, #21946)';
+      if (process.env.NODE_ENV === 'production') logger.error(message);
+      else logger.warn(message);
+    }
+    // Les salles de publication se rejugent quand une Connaissance automatique tombe (#7416).
+    setPostRoomAccessProvider(() => ({ io: this.socketIOManager?.getIO(), prisma: this.prisma }));
     // Les enveloppes libsignal partent vers la room de LEUR appareil (#3706).
     setE2EEEnvelopeIOProvider(() => this.socketIOManager?.getIO());
+    setSessionConnectionsReader((userId) => connectedSessionsOf(this.socketIOManager?.getIO(), userId), {
+      in: (room) => ({ fetchSockets: async () => (await this.socketIOManager?.getIO().in(room).fetchSockets()) ?? [] }),
+    });
+    // Une séance « ensemble » s'arrête dans le geste qui ferme sa porte, dès le démarrage (#17022).
+    shareTogetherCuts({ prisma: this.prisma, io: () => this.socketIOManager?.getIO() });
     // L'état du jeu se propage aux appareils du compte après chaque écriture (#10900).
     setGameStateBroadcast(
       new GameStateBroadcast({
@@ -118,7 +156,23 @@ export class MeeshySocketIOHandler {
     const mediaDeps = {
       prisma: this.prisma,
       io: manager.getIO() as never,
-      deliveryQueue: new RedisDeliveryQueue(getCacheStore(), gatewayDeliveryQueueSealer(this.prisma)),
+      // #18616 — la file se RÉSOUT, elle ne se construit pas. Une seconde
+      // instance partage la tranche Redis (donc le cas nominal marche) et
+      // possède sa PROPRE tranche mémoire — celle qu'emprunte toute entrée
+      // écrite pendant un hoquet Redis. Sur cette tranche-là, ni le drain
+      // (`this.deliveryQueue` du manager), ni la purge d'un message détruit
+      // (`getSharedDeliveryQueue`), ni le balayage de TTL n'arrivaient jamais :
+      // la transcription d'un message brûlé y survivait, et l'enrichissement
+      // d'un vocal pour un destinataire hors ligne n'en sortait jamais.
+      //
+      // Résolue par un ACCESSEUR et non une fois pour toutes : l'enregistrement
+      // (`setSharedDeliveryQueue`, constructeur de `server.ts`) précède bien ce
+      // câblage, mais un ordre d'initialisation n'est pas une garantie qu'on
+      // puisse relire ici — et un `undefined` capturé figerait le pipeline
+      // média hors de la file pour toute la vie du processus.
+      get deliveryQueue() {
+        return getSharedOfflineEnqueuer() ?? null;
+      },
       connectedUsers: () => manager.getReachability(),
       socialEvents: () => manager.getSocialEventsHandler(),
       leaseStore: getCacheStore(),

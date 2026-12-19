@@ -55,7 +55,7 @@ public actor MediaSessionCoordinator {
         case callEndedShouldResume
     }
 
-    private var activationCount = 0
+    var activationCount = 0
 
     /// Backing lock for `callActive`, mirroring `CallManager.isCallActiveFlag`
     /// (`CallManager.swift`, `_isCallActiveLock`) — the same read-from-any-
@@ -79,7 +79,7 @@ public actor MediaSessionCoordinator {
     /// `true` (→ session never reconfigured again → post-call audio broken) —
     /// while concurrent reads from the actor's own executor never observe a
     /// torn write. Default `false` ⇒ behavior identical to before this seam.
-    private nonisolated var callActive: Bool {
+    nonisolated var callActive: Bool {
         get { _callActiveLock.withLock { $0 } }
         set { _callActiveLock.withLock { $0 = newValue } }
     }
@@ -88,8 +88,9 @@ public actor MediaSessionCoordinator {
     /// posés que par `request(role:)` : un lecteur qui n'active la session
     /// que par `activatePlaybackSync` (vidéo, story) ne recevait jamais
     /// d'interruption (#11040).
-    private nonisolated let _systemObserversLock = OSAllocatedUnfairLock(initialState: false)
-    nonisolated(unsafe) private var observerTokens: [any NSObjectProtocol] = []
+    nonisolated let _systemObserversLock = OSAllocatedUnfairLock(initialState: false)
+    // unchecked: jetons d'observateurs, écrits sous _systemObserversLock et lus par deinit
+    nonisolated let observerTokens = Locked<[any NSObjectProtocol]>(uncheckedState: [])
 
     /// `true` tant qu'un contenu AUDIBLE de Meeshy a activé la session
     /// `.playback` et que rien ne l'a rendue depuis. Une vidéo muette lit ce
@@ -129,14 +130,14 @@ public actor MediaSessionCoordinator {
         get { _recordingHoldLock.withLock { $0 } }
         set { _recordingHoldLock.withLock { $0 = newValue } }
     }
-    private nonisolated var contentMayReconfigureSession: Bool {
+    nonisolated var contentMayReconfigureSession: Bool {
         RecordingSessionLaw.contentMayReconfigureSession(recordingHoldsSession: recordingHoldsSession)
     }
     /// Compte les prises de session (lecture, enregistrement, rôle) : une
     /// désactivation différée ne s'exécute que si aucune prise n'est survenue
     /// depuis qu'elle a été demandée.
-    private nonisolated let _activationGeneration = OSAllocatedUnfairLock(initialState: 0)
-    private nonisolated func bumpActivationGeneration() {
+    nonisolated let _activationGeneration = OSAllocatedUnfairLock(initialState: 0)
+    nonisolated func bumpActivationGeneration() {
         _activationGeneration.withLock { $0 &+= 1 }
     }
 
@@ -158,21 +159,21 @@ public actor MediaSessionCoordinator {
 
     /// Single, lock-serialized entry point for publishing on `events`. See
     /// `_eventsLock`.
-    private nonisolated func emit(_ event: Event) {
+    nonisolated func emit(_ event: Event) {
         _eventsLock.withLock { _ in events.send(event) }
     }
 
     #if DEBUG
-    /// Test seam: increments `deactivateCount` from callers that want to
-    /// assert whether `deactivateForBackground()` was reached via the
-    /// background transition path. `nonisolated(unsafe)` so a synchronous
-    /// `MediaSessionCoordinator.shared.testProbe = probe` assignment from a
-    /// test running on `@MainActor` does not require an `await` hop. The
-    /// probe is only read/written from `@MainActor` callers in this codebase.
-    public nonisolated(unsafe) var testProbe: MediaSessionCoordinatorTestProbe?
+    /// Test seam: lets a synchronous `MediaSessionCoordinator.shared.testProbe = probe`
+    /// assignment from a `@MainActor` test land without an `await` hop.
+    private nonisolated let probeSlot = Locked<MediaSessionCoordinatorTestProbe?>(nil)
+    public nonisolated var testProbe: MediaSessionCoordinatorTestProbe? {
+        get { probeSlot.read { $0 } }
+        set { probeSlot.mutate { $0 = newValue } }
+    }
     #endif
 
-    private nonisolated let scheduleAfter: DelayedScheduler
+    nonisolated let scheduleAfter: DelayedScheduler
 
     /// **La file série UNIQUE de la session audio** (#17038). Chaque
     /// `setCategory` / `setActive` est un aller-retour SYNCHRONE vers le
@@ -185,7 +186,9 @@ public actor MediaSessionCoordinator {
     /// l'exécution, sur la file. La couche appel y pose aussi sa session
     /// (`CallAudioSessionController.audioSessionQueue`).
     public nonisolated let sessionQueue = DispatchQueue(label: "me.meeshy.media-session", qos: .userInitiated)
-    nonisolated let audioSession: any AudioSessionProviding
+    nonisolated let audioSession: MemoizingAudioSession
+    /// Ce que l'appelant lit à la place de la session (#18511).
+    nonisolated var sessionMemo: AudioSessionConfigurationMemo { audioSession.memo }
     private nonisolated let _pendingSessionWork = OSAllocatedUnfairLock(initialState: 0)
 
     /// `true` tant qu'une écriture de session attend ou s'exécute sur la file.
@@ -195,7 +198,7 @@ public actor MediaSessionCoordinator {
     /// ne garantit aucun ordre entre une libération et la requête qui la suit.
     /// `enqueue` est synchrone, `AsyncStream` est FIFO et un seul consommateur
     /// l'exécute dans l'acteur — l'ordre des appels EST l'ordre des effets.
-    private nonisolated let _opsLock = OSAllocatedUnfairLock<AsyncStream<PlaybackSessionOp>.Continuation?>(initialState: nil)
+    nonisolated let _opsLock = OSAllocatedUnfairLock<AsyncStream<PlaybackSessionOp>.Continuation?>(initialState: nil)
 
     enum PlaybackSessionOp: Sendable {
         case request
@@ -215,7 +218,7 @@ public actor MediaSessionCoordinator {
         leaseNotificationCenter: NotificationCenter = .default
     ) {
         self.scheduleAfter = scheduleAfter
-        self.audioSession = session
+        self.audioSession = MemoizingAudioSession(base: session, memo: AudioSessionConfigurationMemo())
         self.leaseNotificationCenter = leaseNotificationCenter
     }
 
@@ -273,7 +276,7 @@ public actor MediaSessionCoordinator {
 
     deinit {
         let center = NotificationCenter.default
-        for token in observerTokens {
+        for token in observerTokens.mutateUnchecked({ $0 }) {
             center.removeObserver(token)
         }
     }
@@ -295,8 +298,9 @@ public actor MediaSessionCoordinator {
             return old
         }
         // L'appel prend ou rend la session (RTCAudioSession) : ce que ce
-        // coordinateur y avait activé ne tient plus.
+        // coordinateur y avait activé ne tient plus, ni ce qu'il en savait.
         playbackLeaseHeld = false
+        sessionMemo.invalidate()
         audibleContentHoldsSession = false
         // L'appel arrête la capture d'un vocal (`stopForCall`) : la session
         // n'appartient plus à l'enregistrement.
@@ -341,7 +345,7 @@ public actor MediaSessionCoordinator {
         bumpActivationGeneration()
         // Sous bail identique et file vide, rien à écrire ni à attendre : un
         // balayage de réel ne paie aucun saut de fil.
-        guard hasPendingSessionWork || playbackActivationNeeded(mode: mode, options: options) else { return }
+        guard hasPendingSessionWork || playbackActivationNeeded(mode: mode, options: options, knownOnly: true) else { return }
         onSessionQueue { [self] in performPlaybackActivation(mode: mode, options: options) }
     }
 
@@ -373,18 +377,27 @@ public actor MediaSessionCoordinator {
     /// Faut-il écrire la session pour cette lecture ? Jamais pendant un appel
     /// ni sous un enregistrement ; sinon dès que la configuration diffère ou
     /// que ce coordinateur ne tient pas le bail (#9702).
-    private nonisolated func playbackActivationNeeded(mode: AVAudioSession.Mode, options: AVAudioSession.CategoryOptions) -> Bool {
+    /// `knownOnly` : l'appelant ne lit que la configuration connue — inconnue,
+    /// le travail part sur la file, qui relit la session (#18511).
+    nonisolated func playbackActivationNeeded(mode: AVAudioSession.Mode, options: AVAudioSession.CategoryOptions,
+                                                      knownOnly: Bool = false) -> Bool {
         guard Self.shouldManageSession(callActive: callActive), contentMayReconfigureSession else { return false }
+        let configuration = knownOnly ? sessionMemo.known : audioSession.readConfiguration()
         return Self.shouldActivatePlayback(
-            configurationDiffers: currentPlaybackConfigurationDiffers(mode: mode, options: options),
+            configurationDiffers: configuration.map { configurationDiffers($0, mode: mode, options: options) } ?? true,
             leaseHeld: playbackLeaseHeld
         )
     }
 
     private nonisolated func currentPlaybackConfigurationDiffers(mode: AVAudioSession.Mode, options: AVAudioSession.CategoryOptions) -> Bool {
+        configurationDiffers(audioSession.readConfiguration(), mode: mode, options: options)
+    }
+
+    private nonisolated func configurationDiffers(_ current: AudioSessionConfiguration, mode: AVAudioSession.Mode,
+                                                  options: AVAudioSession.CategoryOptions) -> Bool {
         Self.playbackConfigurationDiffers(
-            currentCategory: audioSession.category, currentMode: audioSession.mode,
-            currentOptions: audioSession.categoryOptions, mode: mode, options: options
+            currentCategory: current.category, currentMode: current.mode,
+            currentOptions: current.options, mode: mode, options: options
         )
     }
 
@@ -551,68 +564,6 @@ public actor MediaSessionCoordinator {
         onSessionQueue(work)
     }
 
-    /// **Le point d'entrée des lecteurs de CONTENU** (#11039) : la session
-    /// devient ce que dit `ContentPlaybackSessionLaw` pour ce contenu. Un son
-    /// met la musique des autres apps en pause ; une vidéo muette n'y touche
-    /// pas. Call-aware, rend la main tout de suite : la loi se lit sur l'état
-    /// du moment, sur `sessionQueue` — un son mis en file avant une vidéo
-    /// muette n'est pas rétrogradé par elle (#17038).
-    public nonisolated func activateContentPlayback(
-        _ audibility: ContentPlaybackAudibility = .audible,
-        mode: AVAudioSession.Mode = .default
-    ) {
-        installLeaseObserversIfNeeded()
-        observeSystemEvents()
-        guard Self.shouldManageSession(callActive: callActive) else { return }
-        bumpActivationGeneration()
-        guard hasPendingSessionWork || contentSessionWorkNeeded(audibility, mode: mode) else { return }
-        onSessionQueue { [self] in performContentPlayback(audibility, mode: mode) }
-    }
-
-    private nonisolated func contentDirective(_ audibility: ContentPlaybackAudibility) -> ContentPlaybackSessionDirective {
-        ContentPlaybackSessionLaw.directive(for: audibility, audibleContentHoldsSession: audibleContentHoldsSession)
-    }
-
-    private nonisolated func contentSessionWorkNeeded(_ audibility: ContentPlaybackAudibility, mode: AVAudioSession.Mode) -> Bool {
-        switch contentDirective(audibility) {
-        case .activatePlayback:
-            return playbackActivationNeeded(mode: mode, options: ContentPlaybackSessionLaw.audibleOptions)
-        case .configureAmbientWithoutActivating:
-            return Self.shouldManageSession(callActive: callActive)
-                && contentMayReconfigureSession
-                && audioSession.category != .ambient
-        case .leaveSessionAlone:
-            return false
-        }
-    }
-
-    private nonisolated func performContentPlayback(_ audibility: ContentPlaybackAudibility, mode: AVAudioSession.Mode) {
-        switch contentDirective(audibility) {
-        case .activatePlayback:
-            performPlaybackActivation(mode: mode, options: ContentPlaybackSessionLaw.audibleOptions)
-        case .configureAmbientWithoutActivating:
-            configureAmbientForMutedPlayback()
-        case .leaveSessionAlone:
-            return
-        }
-    }
-
-    /// Une lecture muette compte comme une prise (une libération différée ne
-    /// la coupe pas), mais ne s'approprie pas la session : `.ambient` est
-    /// mélangeable, et l'activation implicite d'`AVPlayer` ne coupera rien.
-    /// Sur `sessionQueue`.
-    private nonisolated func configureAmbientForMutedPlayback() {
-        observeSystemEvents()
-        guard Self.shouldManageSession(callActive: callActive), contentMayReconfigureSession else { return }
-        playbackLeaseHeld = false
-        guard audioSession.category != .ambient else { return }
-        do {
-            try audioSession.setCategory(.ambient, mode: .default, options: [])
-        } catch {
-            logger.error("configureAmbientForMutedPlayback: setCategory failed — \(error.localizedDescription, privacy: .public)")
-        }
-    }
-
     #if DEBUG
     /// Une prise de session, sans toucher la session réelle (tests : les
     /// suites voisines changent `callActive` en parallèle).
@@ -652,7 +603,7 @@ public actor MediaSessionCoordinator {
     /// coordinateur — interruption (appel cellulaire, Siri, alarme),
     /// réinitialisation des services média, arrière-plan — révoquent le bail. Installés une
     /// fois, au premier `activatePlaybackSync`, sans saut sur l'acteur.
-    private nonisolated func installLeaseObserversIfNeeded() {
+    nonisolated func installLeaseObserversIfNeeded() {
         let firstCall = _leaseObserversLock.withLock { installed -> Bool in
             guard !installed else { return false }
             installed = true
@@ -662,6 +613,10 @@ public actor MediaSessionCoordinator {
         let lease = _playbackLeaseLock
         let audibleHold = _audibleHoldLock
         let center = leaseNotificationCenter
+        let memo = sessionMemo
+        _ = center.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: nil) { _ in
+            memo.invalidate()
+        }
         // Le passage en arrière-plan aussi : une app suspendue perd sa session
         // sans interruption notifiée (iOS 14.5+), et le premier balayage au
         // retour doit la réactiver.
@@ -674,6 +629,7 @@ public actor MediaSessionCoordinator {
             _ = center.addObserver(forName: name, object: nil, queue: nil) { _ in
                 lease.withLock { $0 = false }
                 audibleHold.withLock { $0 = false }
+                memo.invalidate()
             }
         }
     }
@@ -738,7 +694,7 @@ public actor MediaSessionCoordinator {
         if activationCount == 0 { deactivateSession() }
     }
 
-    private func deactivateSession() {
+    func deactivateSession() {
         guard Self.shouldManageSession(callActive: callActive), contentMayReconfigureSession else { return }
         playbackLeaseHeld = false
         audibleContentHoldsSession = false
@@ -752,176 +708,6 @@ public actor MediaSessionCoordinator {
             } catch {
                 logger.error("release: setActive(false) failed — \(error.localizedDescription, privacy: .public)")
             }
-        }
-    }
-
-    // MARK: - File ordonnée (#9879)
-
-    /// Prend la session `.playback` à son rang dans la file.
-    public nonisolated func requestPlaybackInOrder() { enqueue(.request) }
-
-    /// Rend la prise à son rang dans la file. Le dernier détenteur ne désactive
-    /// qu'au bout de `ContentSessionReleaseLaw.swipeHandoverGrace` : la requête
-    /// du canvas suivant, au balayage, annule la désactivation (la musique des
-    /// autres apps ne baisse plus puis ne remonte plus).
-    public nonisolated func releasePlaybackInOrder() { enqueue(.release) }
-
-    nonisolated func enqueue(_ op: PlaybackSessionOp) {
-        let continuation = _opsLock.withLock { state -> AsyncStream<PlaybackSessionOp>.Continuation in
-            if let existing = state { return existing }
-            let (stream, continuation) = AsyncStream.makeStream(of: PlaybackSessionOp.self)
-            state = continuation
-            Task { [weak self] in
-                for await next in stream {
-                    guard let self else { return }
-                    await self.perform(next)
-                }
-            }
-            return continuation
-        }
-        continuation.yield(op)
-    }
-
-    /// Rend quand tout ce qui a été mis en file avant l'appel est exécuté.
-    func settled() async {
-        await withCheckedContinuation { enqueue(.barrier($0)) }
-    }
-
-    private func perform(_ op: PlaybackSessionOp) async {
-        switch op {
-        case .request:
-            do {
-                try await request(role: .playback)
-            } catch {
-                logger.error("ordered request failed — \(error.localizedDescription, privacy: .public)")
-            }
-        case .release:
-            releaseHandingOver()
-        case .deactivateIfIdle(let generation):
-            guard activationCount == 0, _activationGeneration.withLock({ $0 }) == generation else { return }
-            deactivateSession()
-        case .barrier(let continuation):
-            continuation.resume()
-        }
-    }
-
-    private func releaseHandingOver() {
-        guard activationCount > 0 else { return }
-        activationCount -= 1
-        guard activationCount == 0 else { return }
-        let generation = _activationGeneration.withLock { $0 }
-        scheduleAfter(ContentSessionReleaseLaw.swipeHandoverGrace, .main) { [weak self] in
-            self?.enqueue(.deactivateIfIdle(generation: generation))
-        }
-    }
-
-    /// Called during the `.background` scene transition. Forces the session
-    /// to release even if the refcount is still > 0 — individual players are
-    /// expected to have been stopped by `PlaybackCoordinator.stopAll()`
-    /// beforehand. Fails quietly if the session is already inactive.
-    ///
-    /// During an active call the audio session is owned by RTCAudioSession /
-    /// CallKit, NOT by this coordinator — tearing it down here would mute a
-    /// live VoIP call the moment the user locks the screen. Mirror the
-    /// `callActive` guard every other method in this class already applies.
-    public func deactivateForBackground() async {
-        playbackLeaseHeld = false
-        audibleContentHoldsSession = false
-        guard Self.shouldManageSession(callActive: callActive), contentMayReconfigureSession else { return }
-        activationCount = 0
-        #if DEBUG
-        testProbe?.deactivateCount += 1
-        #endif
-        await sessionSettled(after: { [self] in
-            guard Self.shouldManageSession(callActive: callActive), contentMayReconfigureSession else { return }
-            do {
-                try audioSession.setActive(false, options: .notifyOthersOnDeactivation)
-            } catch {
-                logger.error("deactivateForBackground failed: \(error.localizedDescription, privacy: .public)")
-            }
-        })
-    }
-
-    /// Exécute `work` sur `sessionQueue` et rend quand il est fait.
-    private nonisolated func sessionSettled(after work: @escaping @Sendable () -> Void) async {
-        await withCheckedContinuation { continuation in
-            onSessionQueue {
-                work()
-                continuation.resume()
-            }
-        }
-    }
-
-    // MARK: - System observers
-
-    /// Pose les observateurs d'interruption et de route s'ils ne le sont pas
-    /// encore. Appelé par chaque chemin qui touche la session, et par tout
-    /// abonné à `events` qui veut les recevoir avant sa première activation.
-    /// `nonisolated` et synchrone : aucun saut d'acteur sur le fil principal,
-    /// et l'événement est publié dès sa réception.
-    public nonisolated func observeSystemEvents() {
-        _systemObserversLock.withLock { installed in
-            guard !installed else { return }
-            installed = true
-            let center = NotificationCenter.default
-            observerTokens.append(center.addObserver(
-                forName: AVAudioSession.interruptionNotification, object: nil, queue: .main
-            ) { [weak self] notification in
-                self?.forward(Self.parseInterruption(notification))
-            })
-            observerTokens.append(center.addObserver(
-                forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main
-            ) { [weak self] notification in
-                self?.forward(Self.parseRouteChange(notification))
-            })
-        }
-    }
-
-    nonisolated private func forward(_ event: Event?) {
-        guard let event else { return }
-        logger.info("Audio session event: \(String(describing: event))")
-        emit(event)
-        // Meeshy rend la main si rien ne reprend (#11040, j).
-        if ContentSessionReleaseLaw.endsAnInterruption(event) {
-            releaseAfterUnresumedInterruption()
-        }
-    }
-
-    private nonisolated static func parseInterruption(_ notification: Notification) -> Event? {
-        guard let info = notification.userInfo,
-              let rawType = info[AVAudioSessionInterruptionTypeKey] as? UInt,
-              let type = AVAudioSession.InterruptionType(rawValue: rawType) else {
-            return nil
-        }
-        switch type {
-        case .began:
-            return .interruptionBegan
-        case .ended:
-            let optionsRaw = info[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
-            let options = AVAudioSession.InterruptionOptions(rawValue: optionsRaw)
-            return options.contains(.shouldResume)
-                ? .interruptionEndedShouldResume
-                : .interruptionEndedShouldNotResume
-        @unknown default:
-            return nil
-        }
-    }
-
-    private nonisolated static func parseRouteChange(_ notification: Notification) -> Event? {
-        guard let info = notification.userInfo,
-              let rawReason = info[AVAudioSessionRouteChangeReasonKey] as? UInt,
-              let reason = AVAudioSession.RouteChangeReason(rawValue: rawReason) else {
-            return nil
-        }
-        switch reason {
-        case .oldDeviceUnavailable:
-            if let previousRoute = info[AVAudioSessionRouteChangePreviousRouteKey] as? AVAudioSessionRouteDescription,
-               !previousRoute.outputs.isEmpty {
-                return .routeChangedOldDeviceUnavailable
-            }
-            return .routeChangedOther
-        default:
-            return .routeChangedOther
         }
     }
 }

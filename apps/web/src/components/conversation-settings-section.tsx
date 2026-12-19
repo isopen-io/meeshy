@@ -4,10 +4,12 @@ import { useId, useRef, useState, type ReactNode } from 'react';
 import type { ConversationWriteRole } from '@meeshy/shared/types/conversation';
 
 import type { ConversationsDeps } from '@/lib/api/conversations';
-import { updateConversationSettings, type ConversationSettingsPatch } from '@/lib/api/conversation-settings';
+import type { MemberActionOutcome } from '@/lib/api/conversation-member-actions';
+import { performGroupPhotoUpdate, updateConversationSettings, type ConversationSettingsPatch } from '@/lib/api/conversation-settings';
 import type { Conversation } from '@/lib/api/types';
 import { manageText, type ConversationManageCatalogKey } from '@/lib/i18n-conversation-manage-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
+import { useEntityImageEdit } from '@/lib/profile/use-entity-image-edit';
 import { initialsOf } from '@/lib/view/conversation';
 import type { ConversationManagement } from '@/lib/view/conversation-management';
 
@@ -67,10 +69,13 @@ export function ConversationSettingsSection({
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
 
+  const statusOf = (outcome: MemberActionOutcome, done?: ConversationManageCatalogKey): string => {
+    if (outcome.ok) return done === undefined ? '' : t(done);
+    return t(outcome.reason === 'refused' ? 'conversationManage.error.refused' : 'conversationManage.error.failed');
+  };
   const apply = async (patch: ConversationSettingsPatch, done?: ConversationManageCatalogKey) => {
     const outcome = await updateConversationSettings({ deps: { ...deps, queryClient }, conversationId: conversation.id, patch });
-    if (outcome.ok) setStatus(done === undefined ? '' : t(done));
-    else setStatus(t(outcome.reason === 'refused' ? 'conversationManage.error.refused' : 'conversationManage.error.failed'));
+    setStatus(statusOf(outcome, done));
     return outcome.ok;
   };
 
@@ -93,19 +98,17 @@ export function ConversationSettingsSection({
     setSaving(false);
   };
 
-  const onPhoto = async (file: File | undefined) => {
-    if (file === undefined) return;
+  const onPhoto = async (file: File) => {
     setUploading(true);
     setStatus(t('conversationManage.settings.photo.uploading'));
-    const { uploadProfileImage } = await import('@/lib/profile/image-upload');
-    const upload = await uploadProfileImage({ kind: 'avatar', file, deps: { source: deps.source, transport: deps.transport, isOnline: () => navigator.onLine } });
+    const result = await performGroupPhotoUpdate({ deps: { ...deps, queryClient }, conversationId: conversation.id, file, isOnline: () => navigator.onLine });
     setUploading(false);
-    if (upload.status !== 'uploaded') {
-      setStatus(upload.status === 'cancelled' ? '' : t('conversationManage.settings.photo.failed'));
-      return;
-    }
-    await apply({ avatar: upload.url }, 'conversationManage.settings.saved');
+    if (result.status === 'applied') setStatus(statusOf(result.outcome, 'conversationManage.settings.saved'));
+    else setStatus(result.status === 'cancelled' ? '' : t('conversationManage.settings.photo.failed'));
   };
+  /* #17256 — la photo du groupe passe par la retouche de la capture, en rond
+     1:1 ; seule l'image retouchée part, Annuler ne pose rien. */
+  const retouch = useEntityImageEdit<'avatar'>({ deliver: (_format, file) => void onPhoto(file) });
 
   const writeRole = conversation.defaultWriteRole === 'creator' ? 'admin' : (conversation.defaultWriteRole ?? 'everyone');
   const announcement = conversation.isAnnouncementChannel === true;
@@ -122,7 +125,8 @@ export function ConversationSettingsSection({
         <div className="flex items-center gap-3 p-3">
           <Avatar initials={initialsOf(title)} color={accent} size={56} name={title} {...(conversation.avatar === undefined ? {} : { src: conversation.avatar })} />
           <div className="flex min-w-0 flex-1 flex-wrap gap-2">
-            <input ref={fileRef} type="file" accept="image/*" className="offscreen" tabIndex={-1} aria-hidden onChange={(event) => void onPhoto(event.currentTarget.files?.[0])} data-conversation-photo-input />
+            <input ref={fileRef} type="file" accept="image/*" className="offscreen" tabIndex={-1} aria-hidden onChange={(event) => retouch.pick('avatar', event)} data-conversation-photo-input />
+            {retouch.layer}
             <ChipButton disabled={uploading} onClick={() => fileRef.current?.click()} data="data-conversation-photo-change">
               {uploading ? t('conversationManage.settings.photo.uploading') : t('conversationManage.settings.photo.change')}
             </ChipButton>
@@ -276,12 +280,14 @@ export function SwitchRow({
   checked,
   onChange,
   marker,
+  disabled = false,
 }: {
   readonly label: string;
   readonly hint?: string;
   readonly checked: boolean;
   readonly onChange: (on: boolean) => void;
   readonly marker: `data-${string}`;
+  readonly disabled?: boolean;
 }) {
   const hintId = useId();
   return (
@@ -303,8 +309,9 @@ export function SwitchRow({
         aria-label={label}
         {...(hint === undefined ? {} : { 'aria-describedby': hintId })}
         {...{ [marker]: '' }}
+        disabled={disabled}
         onClick={() => onChange(!checked)}
-        className="grid shrink-0 place-items-center rounded-chip focus-visible:outline-2"
+        className="grid shrink-0 place-items-center rounded-chip focus-visible:outline-2 disabled:opacity-50"
         style={{ minWidth: 56, minHeight: 44, outlineColor: 'var(--accent)' }}
       >
         <IosSwitch checked={checked} tint="var(--accent)" />

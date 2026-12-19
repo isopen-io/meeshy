@@ -157,6 +157,7 @@ struct ReelPageView: View {
                 .clipped()
                 .contentShape(Rectangle())
                 .onTapGesture { handleContentTap() }
+                .accessibilityAction(named: Text(String(localized: "a11y.main.reel.playPause", bundle: .main))) { handleContentTap() }
                 .onLongPressGesture(minimumDuration: 0.3) { enterImmersive() }
 
             MediaChromeVeil.reelPlayer.gradient
@@ -171,7 +172,6 @@ struct ReelPageView: View {
                     HStack {
                         Spacer()
                         ReelMediaGalleryDots(total: total, currentIndex: currentIndex) {
-                            HapticFeedback.light()
                             showMediaGallery = true
                         }
                     }
@@ -214,7 +214,6 @@ struct ReelPageView: View {
                     actionRail
                 }
                 .padding(.horizontal, MeeshySpacing.lg)
-
                 // Draggable scrub bar — only for the active video reel. Sits
                 // just below the description / action rail. Drag to seek.
                 if isVideoReel && isEngaged {
@@ -430,7 +429,6 @@ struct ReelPageView: View {
     /// Long-press confirmed → hide all chrome for distraction-free viewing.
     private func enterImmersive() {
         guard !chromeHidden else { return }
-        HapticFeedback.medium()
         withAnimation(.easeInOut(duration: 0.25)) { setChromeHidden(true) }
     }
 

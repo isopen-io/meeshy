@@ -70,6 +70,8 @@ nonisolated struct GallerySceneItem: Equatable {
     var timeline: TimeInterval? = nil
     /// L'auteur du post, que le filigrane d'un enregistrement nomme.
     var authorUsername: String? = nil
+    /// L'auteur que la carte de fin d'un enregistrement peint (#22721).
+    var author: StoryExportAuthor? = nil
     /// La couleur d'auteur sur laquelle une scène sans fond se lit (#14258).
     var sceneFloorHex: String? = nil
 
@@ -273,6 +275,16 @@ nonisolated struct PostGalleryLot {
         return publication.followed(by: commentMedia(comments, preferredLanguages: preferredLanguages))
     }
 
+    /// **Les pages dont les fichiers bruts ne vont pas au Kernel de ce
+    /// spectateur** — celles de la PUBLICATION quand elle est la scène d'un
+    /// autre, même rendue en pages de médias (une scène qui ne couvre pas tous
+    /// les visuels, un ancien format sans canvas). Les médias joints aux
+    /// commentaires suivent la règle de leur porteur, pas celle du post.
+    func kernelWithheld(in post: FeedPost, viewerId: String?) -> Set<String> {
+        guard !post.mayLeaveRawToKernel(viewerId: viewerId) else { return [] }
+        return Set(attachments.map(\.id).filter { attributions[$0]?.commentId == nil })
+    }
+
     /// **La page par laquelle on ENTRE.**
     ///
     /// 1. Une page dont l'identité est celle demandée — un média du post, ou un
@@ -326,6 +338,17 @@ nonisolated struct PostGalleryLot {
     @MainActor
     func composeTarget(for pieceId: String, in post: FeedPost) -> ComposerSeedTarget? {
         postMediaId(for: pieceId, in: post).flatMap { ComposerSeedTarget(post: post, mediaId: $0) }
+    }
+
+    /// **« Imager » sur cette page** (#16332) — la carte que la baguette du rail
+    /// remet. Une page scène s'image en carte de SA scène, la page d'un média du
+    /// post en carte du post ; un média joint à un commentaire n'est pas le post
+    /// qu'on regarde, donc aucune baguette (loi 4).
+    @MainActor
+    func imagerRequest(for pieceId: String, in post: FeedPost, accentColor: String) -> MessageCardExportRequest? {
+        if let scene = scenes[pieceId] { return ImagerCardRequest.scene(scene, accentColor: accentColor) }
+        guard postMediaId(for: pieceId, in: post) != nil else { return nil }
+        return ImagerCardRequest.post(post)
     }
 
     /// L'identité d'une page scène. L'INDEX et non l'id de scène :
@@ -404,6 +427,7 @@ nonisolated struct PostGalleryLot {
             thumbnailURL: media.flatMap(thumbnailURL(of:))
         )
         item.authorUsername = post.authorUsername
+        item.author = post.savedWorkAuthor
         item.sceneFloorHex = post.storyAccentHex
         item.timeline = GallerySceneTimeline.duration(moves: item.moves) { [item] in
             item.renderableSlide(preferredLanguages: []).computedTotalDuration()

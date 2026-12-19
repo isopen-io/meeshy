@@ -11,7 +11,7 @@
 
 import { messageMinimalSchema } from './message.js';
 import { activeCallSchema, lastReactionSchema } from './conversation-preview.js';
-import { participantProfileDecorSchema, userMinimalSchema } from './user.js';
+import { identityVersionSchema, participantProfileDecorSchema, userMinimalSchema } from './user.js';
 
 // =============================================================================
 // CONVERSATION SCHEMAS
@@ -276,6 +276,9 @@ export const conversationSchema = {
 
     // Community
     communityId: { type: 'string', nullable: true, description: 'Parent community ID' },
+    // #24603 — l'option `openCommunity` de `mentionableScope` (#24377), composée
+    // par `GET /conversations/:id`. Non déclarée, `fast-json-stringify` la retirerait.
+    openCommunity: { type: 'boolean', description: 'Le salon appartient à une communauté non privée et vivante : sa portée de mention est l\'annuaire. Absent = serveur antérieur.' },
     isActive: { type: 'boolean', description: 'Conversation is active' },
     memberCount: { type: 'number', description: 'Number of members (capped at 199 for non platform admins)' },
     memberCountCapped: { type: 'boolean', nullable: true, description: 'True when memberCount is capped at 199 — display "199+"' },
@@ -482,7 +485,9 @@ export const conversationParticipantMinimalSchema = {
         avatar: { type: 'string', nullable: true, description: 'Avatar URL' },
         banner: { type: 'string', nullable: true, description: 'Profile banner URL' },
         isOnline: { type: 'boolean', description: 'Online status' },
-        lastActiveAt: { type: 'string', format: 'date-time', nullable: true, description: 'Last active timestamp' }
+        lastActiveAt: { type: 'string', format: 'date-time', nullable: true, description: 'Last active timestamp' },
+        // #23242 — la version de l'identité du compte ; son contour est le `profileDecor` du participant.
+        identityVersion: identityVersionSchema
       }
     }
   }
@@ -697,7 +702,28 @@ export const conversationMinimalSchema = {
           categoryId: { type: 'string', nullable: true, description: 'Category ID for organization' },
           customName: { type: 'string', nullable: true, description: 'User-defined custom conversation name (drives DM display name)' },
           reaction: { type: 'string', nullable: true, description: 'User reaction/emoji for conversation' },
-          appearance: { type: 'object', nullable: true, additionalProperties: true, description: 'Personal conversation background and accent (ConversationAppearance); the reader only' }
+          appearance: { type: 'object', nullable: true, additionalProperties: true, description: 'Personal conversation background and accent (ConversationAppearance); the reader only' },
+          // #18925 — ce que `user:preferences-updated` diffuse et que la ligne
+          // ne servait pas. ADDITIFS et OPTIONNELS : une ligne d'un serveur
+          // antérieur ne les porte pas, et un client qui ne les lit pas les ignore.
+          // `version` est le compteur sur lequel les trois clients arbitrent le
+          // temps réel (`incoming.version <= local -> drop`) — sans lui, une
+          // relecture REST ne se départage pas d'une diffusion.
+          //
+          // Il n'arbitre PAS toute la ligne : deux champs lui échappent, et pour
+          // eux la relecture REST fait foi, quelle que soit la version servie.
+          //  - `orderInCategory` : le réordonnancement (`POST
+          //    /user-preferences/reorder`, `reorderConversationPreferences`) le
+          //    change SANS faire monter la version, et sa diffusion
+          //    (`user:preferences-reordered`) n'en porte aucune ;
+          //  - `isArchived` de la conversation `global` servie à un mineur : la
+          //    liste le RECOUVRE à `true` à la lecture (`servedListRowRestriction`,
+          //    #9927) sans rien écrire, donc sous la version de la préférence
+          //    stockée — qu'une diffusion plus récente peut porter à `false`.
+          version: { type: 'number', description: 'Monotonic version of the reader preferences (optimistic-concurrency arbiter for user:preferences-updated). Does NOT cover orderInCategory (a reorder never bumps it) nor isArchived of a Global conversation served to a minor (overlaid at read time): for those two, the REST row is authoritative' },
+          mentionsOnly: { type: 'boolean', description: 'Only notify for mentions and @everyone' },
+          orderInCategory: { type: 'number', nullable: true, description: 'Manual order within the category (null = no manual order)' },
+          clearHistoryBefore: { type: 'string', format: 'date-time', nullable: true, description: 'Messages before this instant are hidden for the reader (clear history); null = nothing hidden' }
         }
       },
       description: 'User preferences for this conversation'

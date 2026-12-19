@@ -72,8 +72,9 @@ describe('createLoginNewDeviceNotification — un fuseau forgé ne tait pas l’
     })).resolves.toBeDefined();
 
     expect(createNotification).toHaveBeenCalledTimes(1);
-    const sent = createNotification.mock.calls[0][0] as { content: string; _loginAlertData: { timezone: string | null } };
+    // #21220 — l'e-mail ne part plus de la notification : son fuseau forgé est
+    // gardé par `services/auth/__tests__/new-session-email.test.ts`.
+    const sent = createNotification.mock.calls[0][0] as { content: string };
     expect(sent.content).toMatch(/\d/);
-    expect(sent._loginAlertData.timezone).toBe('UTC');
   });
 });

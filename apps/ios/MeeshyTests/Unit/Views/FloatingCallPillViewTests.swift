@@ -163,12 +163,17 @@ final class FloatingCallPillViewTests: XCTestCase {
         )
     }
 
+    /// P18.4 — la bannière et la bulle partagent LE déploiement (`CallPipMorph.expand`) :
+    /// c'est lui qui saute le morphisme sous « Réduire les animations ».
     func test_expandToFullScreen_respectsReduceMotion() throws {
         let source = try pillSource()
-        let fn = try XCTUnwrap(source.range(of: "private func expandToFullScreen()"), "expandToFullScreen not found")
+        let fn = try XCTUnwrap(DeclarationBodyScanner.body(containing: "private func expandToFullScreen()", in: source), "expandToFullScreen not found")
+        XCTAssertTrue(fn.contains("reduceMotion: reduceMotion)"), "the pill hands its Reduce Motion preference to the shared expansion")
+        let morph = try AppSourceGuard.unit("Meeshy/Features/Call/Models/CallPipMorph.swift")
+        let expand = try XCTUnwrap(DeclarationBodyScanner.body(containing: "static func expand(", in: morph))
         XCTAssertTrue(
-            source[fn.lowerBound...].prefix(400).contains("guard !reduceMotion else"),
-            "expandToFullScreen() must skip the expansion morph when reduceMotion is enabled — " +
+            expand.contains("guard !reduceMotion else"),
+            "The shared expansion must skip the morph when reduceMotion is enabled — " +
             "the morph is a large movement that can cause vestibular discomfort."
         )
     }
@@ -178,24 +183,23 @@ final class FloatingCallPillViewTests: XCTestCase {
     // La réduction/expansion entre le plein écran et la bannière est un MORPH
     // interne (contraction/étirement vers le haut), pas l'animation système du
     // fullScreenCover : les deux bascules de displayMode passent par
-    // withTransaction(disablesAnimations) et CallView porte le trio
-    // scale/opacité/coins (pipMorphProgress).
+    // withTransaction(disablesAnimations) et CallView porte l'échelle et
+    // l'opacité (pipMorphProgress, `CallPipMorphEffect`).
 
     func test_expandToFullScreen_usesMorphNotSystemCoverAnimation() throws {
         let source = try pillSource()
         XCTAssertTrue(
-            source.contains("callManager.requestPipExpansionMorph()"),
-            "expandToFullScreen() must arm the one-shot expansion hint so " +
-            "CallView plays the grow-from-banner morph on appear."
+            source.contains("CallPipMorph.expand(callManager, from:"),
+            "expandToFullScreen() must go through the shared expansion, which arms the " +
+            "one-shot expansion hint so CallView plays the grow-from-banner morph on appear."
         )
-        guard let fnRange = source.range(of: "private func expandToFullScreen()") else {
-            XCTFail("expandToFullScreen not found"); return
-        }
-        let body = String(source[fnRange.lowerBound...].prefix(900))
+        let morph = try AppSourceGuard.unit("Meeshy/Features/Call/Models/CallPipMorph.swift")
+        let body = try XCTUnwrap(DeclarationBodyScanner.body(containing: "static func expand(", in: morph))
+        XCTAssertTrue(body.contains("manager.requestPipExpansionMorph(from: origin)"))
         XCTAssertTrue(
             body.contains("disablesAnimations = true"),
-            "expandToFullScreen() must present the fullScreenCover without the " +
-            "system slide animation — the CallView morph IS the transition."
+            "The expansion must present the call without the system animation — " +
+            "the CallView morph IS the transition."
         )
     }
 
@@ -204,10 +208,9 @@ final class FloatingCallPillViewTests: XCTestCase {
         // `CallView+Header.swift` depuis le découpage.
         let source = try AppSourceGuard.callViewSource()
         XCTAssertTrue(
-            source.contains("pipMorphProgress, anchor: .top") ||
-            source.contains("scaleEffect(1 - 0.9 * pipMorphProgress, anchor: .top)"),
-            "CallView must scale its root content toward .top during the PiP " +
-            "morph — the banner lives at the top of the viewport."
+            source.contains(".modifier(CallPipMorphEffect(target: pipMorphTarget, progress: $pipMorphProgress))"),
+            "CallView must scale its root content toward the reduced call during the PiP " +
+            "morph — the banner at the top, the bubble where it floats (P18.4)."
         )
         XCTAssertTrue(
             source.contains("func collapseIntoPip()"),
@@ -251,6 +254,20 @@ final class FloatingCallPillViewTests: XCTestCase {
         )
     }
 
+    /// L1.3 — même règle, deux surfaces : la bannière réduite d'un appel vidéo
+    /// n'allume pas sa sortie quand le haut-parleur est celui d'office ; elle
+    /// demande son état à `CallOutputButtonRule`, comme la pilule de l'écran.
+    func test_speakerButton_takesItsLitStateFromTheOutputRule_withTheCallKind() throws {
+        let source = AppSourceGuard.stripComments(try pillSource())
+        let body = try XCTUnwrap(DeclarationBodyScanner.body(containing: "private var speakerButton", in: source))
+        XCTAssertEqual(body.components(separatedBy: "isOutputLit(route)").count - 1, 2, "la teinte ET le disque suivent la loi")
+        XCTAssertFalse(body.contains("callManager.isSpeaker || route.routesExternally"),
+                       "la bannière ne recompose pas l'état allumé à côté de la loi")
+        let lit = try XCTUnwrap(DeclarationBodyScanner.body(containing: "private func isOutputLit(", in: source))
+        XCTAssertTrue(lit.contains("CallOutputButtonRule.kind("))
+        XCTAssertTrue(lit.contains("isVideoCall: callManager.isVideoUIActive"))
+    }
+
     func test_pill_neverReimplementsTheRoutePickerOrTheQualitySheet() throws {
         let source = AppSourceGuard.stripComments(try pillSource())
         XCTAssertFalse(source.contains("AVRoutePickerView"),
@@ -261,22 +278,21 @@ final class FloatingCallPillViewTests: XCTestCase {
                        "la route audio est lue par CallOutputMenu, pas par un second modèle dans la pastille")
     }
 
-    func test_pill_presentsTheSharedQualitySheet() throws {
+    /// #24156 — directive porteur : toucher le bandeau ouvrait la feuille Qualité,
+    /// « ce qui n'est pas une UX intéressante ». Tout toucher rend le plein écran,
+    /// où vivent les mesures de l'appel.
+    func test_pill_touch_returnsToTheCall_neverOpensTheQualitySheet() throws {
         let source = AppSourceGuard.stripComments(try pillSource())
-        XCTAssertTrue(source.contains(".callQualityDetailSheet(isPresented: $showQualityDetail)"),
-                      "#8208 — la pastille présente la feuille « Qualité » de l'écran d'appel")
-        XCTAssertEqual(AppSourceGuard.occurrences(ofIdentifier: "callQualityDetailTrigger", in: source), 1,
-                       "un seul déclencheur, sur la ligne d'état : la durée et le glyphe signal")
+        XCTAssertFalse(source.contains("callQualityDetailSheet"))
+        XCTAssertFalse(source.contains("callQualityDetailTrigger"))
+        XCTAssertTrue(source.contains(".onTapGesture {\n            expandToFullScreen()\n        }"))
     }
 
-    func test_qualityTrigger_isOfferedOnlyOnceConnected() throws {
+    /// #24156 — le bandeau tiré vers le bas redevient la vignette, par la loi élastique.
+    func test_pill_pulledDown_undocksThroughTheElasticLaw() throws {
         let source = AppSourceGuard.stripComments(try pillSource())
-        guard let body = DeclarationBodyScanner.body(containing: "private var statusEntry", in: source) else {
-            return XCTFail("FloatingCallPillView must define statusEntry")
-        }
-        XCTAssertTrue(body.contains("if pillStatus.isConnected"),
-                      "avant la connexion, rien à mesurer : toucher la ligne d'état revient au plein écran")
-        XCTAssertTrue(body.contains("callQualityDetailTrigger(isPresented: $showQualityDetail)"))
+        XCTAssertTrue(source.contains("CallReducedForm.pillPullOffset("))
+        XCTAssertTrue(source.contains("CallReducedForm.pillRelease("))
     }
 
     func test_hangupButton_hasAccessibilityLabel() throws {
@@ -371,14 +387,18 @@ final class FloatingCallPillViewTests: XCTestCase {
     // construction. Mesure de pixels de part et d'autre du joint :
     // `TopChromeBandRenderTests`. Cette garde-ci empêche seulement qu'un lot
     // futur repose un dégradé ou un voile : elle ne prouve rien à elle seule.
+    //
+    // fb17108e8c — le fond de la bannière vit dans `bandFace`, la face que
+    // `pillContent` déplace et que la forme du tirage recopie : la garde lit ce
+    // bloc-là. Une ancre qui précède l'autre rend un échec, jamais un piège.
     func test_banner_isFullIndigo_noScrimNoFade() throws {
         let source = try pillSource()
-        guard let backgroundRange = source.range(of: ".background("),
-              let offsetRange = source.range(of: ".offset(x: pillDragOffset)") else {
-            XCTFail("expected pillContent to keep its .background + .offset chain")
+        guard let faceRange = source.range(of: "private var bandFace: some View {"),
+              let endRange = source.range(of: "// MARK: - User Info", range: faceRange.upperBound..<source.endIndex) else {
+            XCTFail("expected the banner's background chain to live in bandFace, before « User Info »")
             return
         }
-        let backgroundBlock = String(source[backgroundRange.lowerBound..<offsetRange.lowerBound])
+        let backgroundBlock = String(source[faceRange.upperBound..<endRange.lowerBound])
         XCTAssertFalse(
             backgroundBlock.contains("TopBarBottomFade"),
             "No bottom fade on the call banner — the bar must end in a clean " +
@@ -504,7 +524,7 @@ final class FloatingCallPillViewTests: XCTestCase {
         )
     }
 
-    func test_collapseToBubble_resetsSizeTierToCircle() throws {
+    func test_collapseToBubble_resetsSizeTierToSmall() throws {
         let source = try pillSource()
         guard let range = source.range(of: "private func collapseToBubble(exitTranslation: CGFloat) {") else {
             XCTFail("collapseToBubble not found in FloatingCallPillView.swift"); return
@@ -513,8 +533,8 @@ final class FloatingCallPillViewTests: XCTestCase {
             ?? source.endIndex
         let body = String(source[range.lowerBound..<end])
         XCTAssertTrue(
-            body.contains("callManager.bubbleSizeTier = .circle"),
-            "collapseToBubble must reset bubbleSizeTier to .circle — the only entry point " +
+            body.contains("callManager.bubbleSizeTier = .small"),
+            "collapseToBubble must reset bubbleSizeTier to .small (#19701: the vignette is the only reduced form) — the only entry point " +
             "into .bubble mode, so a PiP left enlarged in a previous session must not " +
             "reappear already expanded."
         )
@@ -789,5 +809,110 @@ final class CallParticipantVisualTests: XCTestCase {
             "The avatar fallback must size itself from the smaller dimension so it never " +
             "stretches out of its circular aspect at a rectangle PiP tier."
         )
+    }
+}
+
+// Libellés d'accessibilité de la pilule d'appel, nommés comme la planche
+// `docs/product/appels-vue-finale.md` (P1.13, P2.5, P2.6, #17417).
+
+// MARK: - CallPillLabelsTests (#17417, planche appels-vue-finale P1.13 P2.5 P2.6)
+
+@MainActor
+final class CallPillLabelsTests: XCTestCase {
+
+    private static let langues = ["ar", "de", "en", "es", "fr", "it", "pt-BR"]
+
+    private static let clesDuCatalogue = [
+        "call.control.more.show",
+        "call.control.more.hide",
+        "call.control.camera.on",
+        "call.control.camera.off",
+        "call.control.output.a11y",
+        "call.minimize",
+    ]
+
+    private static func catalogue() throws -> [String: [String: Any]] {
+        let racine = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let url = racine.appendingPathComponent("apps/ios/Meeshy/Localizable.xcstrings")
+        let racineJSON = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any])
+        return try XCTUnwrap(racineJSON["strings"] as? [String: [String: Any]])
+    }
+
+    private static func valeur(_ chaines: [String: [String: Any]], cle: String, langue: String) throws -> String {
+        let entree = try XCTUnwrap(chaines[cle], "clé absente du catalogue : \(cle)")
+        let localisations = try XCTUnwrap(entree["localizations"] as? [String: Any], "aucune localisation : \(cle)")
+        let loc = try XCTUnwrap(localisations[langue] as? [String: Any], "\(cle) sans \(langue)")
+        let unite = try XCTUnwrap(loc["stringUnit"] as? [String: Any], "\(cle) sans stringUnit \(langue)")
+        return try XCTUnwrap(unite["value"] as? String)
+    }
+
+    // Les tests d'exécution tournent dans la langue du simulateur (en en CI) :
+    // on compare au catalogue dans cette langue, la langue française est gardée
+    // par le test de catalogue ci-dessous.
+    func test_moreLabel_whenExpanded_isTheHideAction() throws {
+        let chaines = try Self.catalogue()
+        XCTAssertEqual(CallControlsCopy.moreLabel(isExpanded: true), try Self.valeur(chaines, cle: "call.control.more.hide", langue: "en"))
+    }
+
+    func test_moreLabel_whenCollapsed_isTheShowAction() throws {
+        let chaines = try Self.catalogue()
+        XCTAssertEqual(CallControlsCopy.moreLabel(isExpanded: false), try Self.valeur(chaines, cle: "call.control.more.show", langue: "en"))
+    }
+
+    func test_cameraLabel_whenEnabled_isTurnOff() throws {
+        let chaines = try Self.catalogue()
+        XCTAssertEqual(CallControlsCopy.cameraLabel(isEnabled: true), try Self.valeur(chaines, cle: "call.control.camera.off", langue: "en"))
+    }
+
+    func test_cameraLabel_whenDisabled_isTurnOn() throws {
+        let chaines = try Self.catalogue()
+        XCTAssertEqual(CallControlsCopy.cameraLabel(isEnabled: false), try Self.valeur(chaines, cle: "call.control.camera.on", langue: "en"))
+    }
+
+    // Le bouton Caméra autour de ma vignette est le même bouton que celui de la
+    // pilule (planche, loi 2 : « Gauche = mon image : Caméra… ») : même mot.
+    func test_myImageCameraLabel_isThePillCameraLabel() throws {
+        let racine = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let rail = try String(
+            contentsOf: racine.appendingPathComponent("Meeshy/Features/Call/Views/CallView+Pill.swift"),
+            encoding: .utf8
+        )
+        XCTAssertTrue(rail.contains("CallControlsCopy.cameraLabel(isEnabled:"), "le rail de ma caméra doit lire le libellé de la pilule")
+        XCTAssertFalse(rail.contains("\"call.control.videoOff\""), "« Désactiver la vidéo » n'est pas le mot de la planche")
+        XCTAssertFalse(rail.contains("\"call.control.videoOn\""), "« Activer la vidéo » n'est pas le mot de la planche")
+    }
+
+    func test_outputLabel_isTheAudioOutput() throws {
+        let chaines = try Self.catalogue()
+        XCTAssertEqual(CallControlsCopy.outputAudioLabel, try Self.valeur(chaines, cle: "call.control.output.a11y", langue: "en"))
+    }
+
+    func test_catalogue_francais_portLesMotsDeLaPlanche() throws {
+        let chaines = try Self.catalogue()
+        let attendu = [
+            "call.control.more.show": "Afficher les actions",
+            "call.control.more.hide": "Masquer les actions",
+            "call.control.camera.on": "Activer la caméra",
+            "call.control.camera.off": "Couper la caméra",
+            "call.control.output.a11y": "Sortie audio",
+            "call.minimize": "Réduire",
+        ]
+        for (cle, mot) in attendu {
+            XCTAssertEqual(try Self.valeur(chaines, cle: cle, langue: "fr"), mot, cle)
+        }
+    }
+
+    func test_catalogue_libellesDesCommandes_existentDansLesSeptLangues() throws {
+        let chaines = try Self.catalogue()
+        for cle in Self.clesDuCatalogue {
+            for langue in Self.langues {
+                XCTAssertFalse(try Self.valeur(chaines, cle: cle, langue: langue).isEmpty, "\(cle) vide en \(langue)")
+            }
+        }
     }
 }

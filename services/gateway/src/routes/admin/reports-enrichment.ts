@@ -19,6 +19,14 @@
  * (`deletedAt`) n'a pas d'extrait non plus : le retrait est une décision de
  * modération qu'on ne contourne pas en relisant le texte.
  *
+ * Une exception, et une seule (#14689) : le message masqué par l'OBSOLESCENCE de
+ * sa conversation. Rendre une conversation obsolète pose sur chaque message vivant
+ * le MÊME instant que `Conversation.deletedAt` (et programme `purgeAfter`) ; ces
+ * 48 h sont la fenêtre de modération (#14691). Tant que le signalement est ouvert
+ * (`pending`, `under_review` ; tout autre statut ferme), son extrait reste servi.
+ * Un message retiré à un autre instant — par son auteur ou par la modération —
+ * garde son masque, et les protections de contenu s'appliquent inchangées.
+ *
  * Le masque DIT qu'il masque : `isProtected: true` et `excerpt: null` — la
  * console écrit « Contenu protégé », jamais un vide qui se lirait comme « pas de
  * texte ».
@@ -43,9 +51,13 @@ import {
   toAdminPerson,
   type AdminPersonRef,
 } from './oversight-people';
+import { OPEN_REPORT_STATUSES } from '../../services/reports/priorityQueue';
+import { stickerFromMetadata } from '../../services/stickers/messageSticker';
+import type { StickerRef } from '@meeshy/shared/types/sticker-ref';
 
 const EXCERPT_LENGTH = 120;
 const POST_KINDS: ReadonlySet<string> = new Set(['post', 'story', 'reel', 'status']);
+const OPEN_STATUSES: ReadonlySet<string> = new Set(OPEN_REPORT_STATUSES);
 const RESTRICTED_AUDIENCES: ReadonlySet<string> = new Set(['PRIVATE', 'ONLY', 'EXCEPT', 'CLOSE', 'BLOOD']);
 
 export type ReportedEntity = {
@@ -54,6 +66,11 @@ export type ReportedEntity = {
   readonly label: string | null;
   readonly owner: AdminPersonRef | null;
   readonly excerpt: string | null;
+  /**
+   * #23142 — la référence du sticker que porte le message ou le commentaire signalé, sous la MÊME porte
+   * que l'extrait ; son texte est l'extrait. Un sticker hérité n'en a pas.
+   */
+  readonly sticker: StickerRef | null;
   readonly isProtected: boolean;
   readonly deleted: boolean;
   readonly conversation: { readonly id: string; readonly title: string | null } | null;
@@ -68,6 +85,7 @@ export type ReportedEntity = {
 };
 
 type RawReport = {
+  readonly status?: string | null;
   readonly reportedType?: string | null;
   readonly reportedEntityId?: string | null;
   readonly reporterId?: string | null;
@@ -86,6 +104,7 @@ const UNKNOWN: Resolved = {
   label: null,
   owner: null,
   excerpt: null,
+  sticker: null,
   isProtected: false,
   deleted: false,
   conversation: null,
@@ -138,6 +157,23 @@ function messageOwner(sender: {
   );
 }
 
+const CONVERSATION_SELECT = { id: true, title: true, deletedAt: true, purgeAfter: true } as const;
+
+type ConversationObsolescence = {
+  readonly deletedAt?: Date | null;
+  readonly purgeAfter?: Date | null;
+};
+
+/** Le message n'a été masqué QUE par l'obsolescence de sa conversation : même instant, purge programmée. */
+const maskedByObsolescence = (
+  messageDeletedAt: Date | null,
+  conversation: ConversationObsolescence | undefined
+): boolean =>
+  messageDeletedAt !== null &&
+  conversation?.deletedAt != null &&
+  conversation.purgeAfter != null &&
+  conversation.deletedAt.getTime() === messageDeletedAt.getTime();
+
 export type EnrichmentOptions = {
   readonly canSeeExcerpt: boolean;
   readonly canSeeConversationMembers: boolean;
@@ -181,6 +217,7 @@ export async function enrichReports<Row extends RawReport>(
             select: {
               id: true,
               content: true,
+              metadata: true,
               conversationId: true,
               deletedAt: true,
               ...messageContentProtectionSelect,
@@ -200,7 +237,7 @@ export async function enrichReports<Row extends RawReport>(
     lookup(conversationIds, (ids) =>
       prisma.conversation.findMany({
         where: { id: { in: ids } },
-        select: { id: true, title: true },
+        select: CONVERSATION_SELECT,
         take: ids.length,
       })
     ),
@@ -227,7 +264,7 @@ export async function enrichReports<Row extends RawReport>(
     lookup(commentIds, (ids) =>
       prisma.postComment.findMany({
         where: { id: { in: ids } },
-        select: { id: true, content: true, deletedAt: true, author: { select: ADMIN_PERSON_SELECT } },
+        select: { id: true, content: true, metadata: true, deletedAt: true, author: { select: ADMIN_PERSON_SELECT } },
         take: ids.length,
       })
     ),
@@ -246,17 +283,20 @@ export async function enrichReports<Row extends RawReport>(
   const messageConversations = await lookup(missingTitles, (ids) =>
     prisma.conversation.findMany({
       where: { id: { in: ids } },
-      select: { id: true, title: true },
+      select: CONVERSATION_SELECT,
       take: ids.length,
     })
   );
-  const titleOf = (conversationId: string): string | null =>
-    clean((conversations.get(conversationId) ?? messageConversations.get(conversationId))?.title);
+  const conversationOf = (conversationId: string) =>
+    conversations.get(conversationId) ?? messageConversations.get(conversationId);
+  const titleOf = (conversationId: string): string | null => clean(conversationOf(conversationId)?.title);
 
   const excerptIf = (allowed: boolean, text: string | null | undefined): string | null =>
     options.canSeeExcerpt && allowed ? clip(text) : null;
+  const stickerIf = (allowed: boolean, metadata: unknown): StickerRef | null =>
+    options.canSeeExcerpt && allowed ? stickerFromMetadata(metadata)?.ref ?? null : null;
 
-  const resolve = (type: string, id: string): Resolved => {
+  const resolve = (type: string, id: string, reportIsOpen: boolean): Resolved => {
     if (type === 'user') {
       const person = people.get(id);
       return person ? { ...UNKNOWN, label: personLabel(person).label } : GONE;
@@ -266,10 +306,13 @@ export async function enrichReports<Row extends RawReport>(
       if (!row) return GONE;
       const isProtected = messageContentIsProtected(row);
       const deleted = row.deletedAt !== null;
+      const readable =
+        !deleted || (reportIsOpen && maskedByObsolescence(row.deletedAt, conversationOf(row.conversationId)));
       return {
         label: null,
         owner: messageOwner({ ...row.sender, user: toAdminPerson(row.sender.user) }),
-        excerpt: excerptIf(!isProtected && !deleted, row.content),
+        excerpt: excerptIf(!isProtected && readable, row.content),
+        sticker: stickerIf(!isProtected && readable, row.metadata),
         isProtected,
         deleted,
         conversation: { id: row.conversationId, title: titleOf(row.conversationId) },
@@ -303,7 +346,13 @@ export async function enrichReports<Row extends RawReport>(
       const row = comments.get(id);
       if (!row) return GONE;
       const deleted = row.deletedAt !== null;
-      return { ...UNKNOWN, owner: toAdminPerson(row.author), excerpt: excerptIf(!deleted, row.content), deleted };
+      return {
+        ...UNKNOWN,
+        owner: toAdminPerson(row.author),
+        excerpt: excerptIf(!deleted, row.content),
+        sticker: stickerIf(!deleted, row.metadata),
+        deleted,
+      };
     }
     if (type === 'sound') {
       const row = sounds.get(id);
@@ -313,7 +362,9 @@ export async function enrichReports<Row extends RawReport>(
   };
 
   const resolvedByReport = reports.map((report) =>
-    report.reportedType && report.reportedEntityId ? resolve(report.reportedType, report.reportedEntityId) : null
+    report.reportedType && report.reportedEntityId
+      ? resolve(report.reportedType, report.reportedEntityId, OPEN_STATUSES.has(report.status ?? ''))
+      : null
   );
 
   const previews = await loadConversationNamePreviews(

@@ -1,5 +1,6 @@
 import SwiftUI
 import MeeshySDK
+import MeeshyUI
 import os
 
 // MARK: - Sélection de la colonne de détail
@@ -34,14 +35,14 @@ extension iPadRootView {
     /// Pose la conversation dans la colonne de détail, SANS repasser la porte :
     /// réservé à ce que le routeur a déjà admis (`onRouteRequested`).
     func placeConversation(_ conversation: Conversation) {
-        withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+        meeshyWithMotion(iPadPanelMotion.token, reduceMotion: reduceMotion) {
             activeConversation = conversation
             rightPanelRoute = nil
         }
     }
 
     func closePanels() {
-        withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
+        meeshyWithMotion(iPadPanelMotion.token, reduceMotion: reduceMotion) {
             activeConversation = nil
             rightPanelRoute = nil
             router.pendingReplyContext = nil
@@ -132,6 +133,28 @@ extension iPadRootView {
         router.clearPresentedSurfaces { _ in showDeepLink(deepLink) }
     }
 
+    /// Un contenu s'ouvre par la même porte que sur iPhone : le détail du
+    /// post dans la colonne de droite, l'humeur en plein écran (#20211), le
+    /// réel dans son lecteur (#7805, #7806), la story dans le sien — son
+    /// détail n'étant que le repli d'une story expirée ou supprimée (#7807).
+    private func showContent(_ deepLink: DeepLink) {
+        switch deepLink {
+        case .postDetail(let postId):
+            rightPanelRoute = .postDetail(postId)
+        case .mood(let postId):
+            rightPanelRoute = .moodSpotlight(statusId: postId)
+        case .reel(let postId):
+            openReel(postId: postId)
+        case .storyDetail(let postId):
+            Task { @MainActor in
+                await StoryDoor(tray: storyViewModel, viewer: storyViewerCoordinator)
+                    .open(postId: postId) { rightPanelRoute = .postDetail(postId) }
+            }
+        default:
+            break
+        }
+    }
+
     private func showDeepLink(_ deepLink: DeepLink) {
         switch deepLink {
         case .callRequest(let conversationId, let isVideo):
@@ -162,28 +185,15 @@ extension iPadRootView {
             // recreating the same empty view — perceived as an infinite
             // loop.
             navigateToConversationById(id)
-        case .postDetail(let postId):
-            // iPad surfaces the post detail in the right column, matching
-            // the existing post-notification handling above.
-            rightPanelRoute = .postDetail(postId)
-        case .reel(let postId):
-            // Même porte que l'iPhone : le lecteur de réels (#7805, #7806).
-            openReel(postId: postId)
-        case .storyDetail(let postId):
-            // La même porte que l'iPhone (#7807) : le lecteur s'ouvre sur
-            // CETTE story, chargée si le tray l'ignore ; le détail du post
-            // n'est que le repli d'une story expirée ou supprimée.
-            Task { @MainActor in
-                await StoryDoor(tray: storyViewModel, viewer: storyViewerCoordinator)
-                    .open(postId: postId) { rightPanelRoute = .postDetail(postId) }
-            }
-        case .userProfile(let username):
+        case .postDetail, .mood, .reel, .storyDetail:
+            showContent(deepLink)
+        case .userProfile(let username, let face):
             // Opens the profile sheet over the two-pane layout. Same
             // surface as friend-request notification taps above
             // (handleNotificationTap → router.deepLinkProfileUser). Même
             // fabrique que `RootView` : un `/l/<token>` de type PROFILE porte
             // un userId, pas un pseudo.
-            router.deepLinkProfileUser = ProfileSheetUser.from(idOrUsername: username)
+            router.deepLinkProfileUser = ProfileSheetUser.from(idOrUsername: username).opening(on: face)
         case .ownProfile:
             // iPad surfaces own profile + user links in the right column,
             // matching the existing achievement / affiliate notification
@@ -193,8 +203,8 @@ extension iPadRootView {
             rightPanelRoute = .links
         case .hashtag(let tag):
             rightPanelRoute = .hashtagResults(tag: tag)
-        case .community(let id):
-            rightPanelRoute = .communityDetail(id)
+        case .community(let id, let viaLink):
+            rightPanelRoute = .communityDetail(id, viaLink: viaLink)
         case .unreadConversations:
             // Widgets « Non lus » (#7811) : la liste sur le filtre de la puce. Le panneau ouvert la cachait —
             // l'iPhone revient à la racine, l'iPad referme le panneau.
@@ -284,15 +294,9 @@ extension iPadRootView {
             rightPanelRoute = .postDetail(postId)
         } else if routeName.hasPrefix("storyDetail:") {
             let postId = String(routeName.dropFirst("storyDetail:".count))
-            if let groupIdx = storyViewModel.groupIndex(forStoryId: postId) {
-                // Le coordinateur, comme l'iPhone : la requête porte son uid. Le couple @State de l'ancien
-                // chemin pouvait présenter le lecteur avant que l'uid ne soit posé — « Story introuvable ».
-                storyViewerCoordinator.present(StoryViewerRequest(
-                    id: storyViewModel.storyGroups[groupIdx].id,
-                    postId: postId
-                ))
-            } else {
-                rightPanelRoute = .postDetail(postId)
+            Task { @MainActor in
+                await StoryDoor(tray: storyViewModel, viewer: storyViewerCoordinator)
+                    .open(postId: postId) { rightPanelRoute = .postDetail(postId) }
             }
         } else {
             switch routeName {
@@ -331,6 +335,10 @@ extension iPadRootView {
     }
 
     func handlePushNotificationTap(_ payload: NotificationPayload) {
+        if CircleSignalPushTap.open(payload, conversations: conversationViewModel.conversations, router: router,
+                                    openConversation: { openConversation($0) }) { return }
+        if CallAvailabilityPushTap.open(payload, conversations: conversationViewModel.conversations, router: router,
+                                        openConversation: { openConversation($0) }) { return }
         navigateFromNotification(RootView.NotificationNavContext(from: payload))
     }
 
@@ -346,9 +354,35 @@ extension iPadRootView {
         )
     }
 
+    /// Certaines anciennes notifications sociales ne portent que la conversation : jamais un tap muet.
+    private func openSocialNotification(_ ctx: RootView.NotificationNavContext) {
+        guard let postId = ctx.postId, !postId.isEmpty else {
+            if let conversationId = ctx.conversationId, !conversationId.isEmpty {
+                navigateToConversationById(conversationId)
+            }
+            return
+        }
+        openSocialContent(ctx, postId: postId)
+    }
+
+    /// Une demande de position (#24087) : la fiche du demandeur, où la feuille de partage s'ouvre sur la position exacte.
+    private func openPositionRequest(_ ctx: RootView.NotificationNavContext) -> Bool {
+        guard let requester = ctx.positionRequester else { return false }
+        SharedLocationRequestInbox.shared.note(requester)
+        router.presentProfileSheet(ProfileSheetUser(userId: requester, username: ctx.senderUsername ?? requester))
+        return true
+    }
+
+    private func openPersonNotification(_ ctx: RootView.NotificationNavContext) {
+        if let ask = ctx.batteryAsk { RootNotificationNavigator.openLiveBatteryAsk(ask) } else if let senderId = ctx.senderId {
+            router.deepLinkProfileUser = ProfileSheetUser(userId: senderId, username: ctx.senderUsername ?? senderId)
+        }
+    }
+
     func navigateFromNotification(_ ctx: RootView.NotificationNavContext) {
+        if openPositionRequest(ctx) { return }
         switch ctx.type {
-        case .newMessage, .legacyNewMessage, .messageReply, .reply, .legacyStoryReply,
+        case .newMessage, .legacyNewMessage, .voicemail, .messageReply, .reply, .legacyStoryReply,
              .messageReaction, .reaction, .legacyMessageReaction,
              .userMentioned, .mention, .legacyMention,
              .translationCompleted, .translationReady, .legacyTranslationReady, .transcriptionCompleted,
@@ -364,19 +398,19 @@ extension iPadRootView {
 
         case .friendRequest, .contactRequest, .legacyFriendRequest,
              .friendAccepted, .contactAccepted, .legacyFriendAccepted,
-             .contactJoined, .contactRecentlyActive, .legacyStatusUpdate:
-            if let senderId = ctx.senderId {
-                router.deepLinkProfileUser = ProfileSheetUser(
-                    userId: senderId,
-                    username: ctx.senderUsername ?? senderId
-                )
-            }
+             .contactJoined, .contactRecentlyActive, .relationAcquaintance, .deviceBattery, .deviceBatteryAsk, .deviceUnreachable,
+             .inactivityAlert, .legacyStatusUpdate:
+            openPersonNotification(ctx)
 
+        case .bloodProximity: if let personMap = ctx.personMap { router.presentPersonMap(personMap) } // Sa carte (#20540)
         case .communityInvite, .communityJoined, .communityLeft,
              .legacyGroupInvite, .legacyGroupJoined, .legacyGroupLeft,
              .memberJoined, .memberLeft, .memberRemoved, .memberPromoted, .memberDemoted, .memberRoleChanged,
              .addedToConversation, .newConversation, .newConversationDirect, .newConversationGroup, .removedFromConversation:
-            if let conversationId = ctx.conversationId, !conversationId.isEmpty {
+            // #18052 — « Ajouté à la communauté Y » nomme la communauté : son détail s'ouvre.
+            if let communityId = ctx.communityId, !communityId.isEmpty {
+                rightPanelRoute = .communityDetail(communityId)
+            } else if let conversationId = ctx.conversationId, !conversationId.isEmpty {
                 navigateToConversationById(conversationId)
             }
 
@@ -409,23 +443,15 @@ extension iPadRootView {
              .postComment, .legacyPostComment, .commentLike, .commentReply, .commentReaction,
              .storyReaction, .statusReaction, .contentRemoved,
              .storyNewComment, .friendStoryComment, .storyThreadReply,
-             .friendNewStory, .friendNewMood:
-            guard let postId = ctx.postId, !postId.isEmpty else {
-                // Certaines anciennes notifications sociales ne portent que la conversation : jamais un tap muet.
-                if let conversationId = ctx.conversationId, !conversationId.isEmpty {
-                    navigateToConversationById(conversationId)
-                }
-                return
-            }
-            openSocialContent(ctx, postId: postId)
+             .friendNewStory, .friendNewMood, .friendContentReaction, .friendContentShare, .friendContentRepost, .friendContentQuote:
+            openSocialNotification(ctx)
 
         case .achievementUnlocked, .legacyAchievementUnlocked, .streakMilestone, .levelUp, .badgeEarned:
-            // Le palier se CÉLÈBRE d'abord (#5809) — `nil` quand la charge ne dit pas lequel (push) — puis la fiche
-            // de son concept s'ouvre sur son chemin complet (#9564).
+            // Le palier se CÉLÈBRE d'abord (#5809, `nil` sur un push), puis la fiche de son concept s'ouvre (#9564).
             router.pendingEngagementReveal = ctx.reveal
             router.openGame(at: GameNavigationMap.entry(for: ctx.type) ?? .progression)
 
-        case .gameDuoInvited, .gameDuoAccepted, .gameLeagueResult, .gameSeasonStep, .gameMissionWindow:
+        case .gameDuoInvited, .gameDuoAccepted, .gameLeagueResult, .gameSeasonStep, .gameMissionWindow, .gameFlameEvening:
             // Une notification du jeu (#9490, #9539) ouvre l'écran que la carte de navigation nomme (#9564).
             router.openGame(at: GameNavigationMap.entry(for: ctx.type) ?? .progression)
 
@@ -437,6 +463,8 @@ extension iPadRootView {
              .system, .maintenance, .updateAvailable, .voiceCloneReady, .reportResolved:
             // Pas d'entité cible : le panneau des notifications plutôt qu'un tap muet.
             rightPanelRoute = .notifications
+
+        case .wellnessCheck: Task { await InactivityCheckCenter.shared.answerWellness() } // « Je vais bien » (#18738)
         }
     }
 
@@ -516,8 +544,7 @@ extension iPadRootView {
             return
         }
         suppressToastTap = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { suppressToastTap = false }
-        HapticFeedback.medium()
+        delayed.run(after: .milliseconds(600)) { suppressToastTap = false }
         notifications.manager.dismissToast()
 
         if let existing = conversationViewModel.conversations.first(where: { $0.id == conversationId }) {

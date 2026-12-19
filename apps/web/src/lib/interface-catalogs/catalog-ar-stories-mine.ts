@@ -4,7 +4,6 @@ const arStoriesMine = {
   'storiesMine.title': 'قصصي',
   'storiesMine.manage': 'إدارة قصصي',
   'storiesMine.empty.title': 'لا توجد قصص مرسلة',
-  'storiesMine.empty.subtitle': 'ستظهر هنا قصصك المنشورة طالما أنها نشطة.',
   'storiesMine.action.open': 'فتح',
   'storiesMine.action.edit': 'تعديل',
   'storiesMine.action.delete': 'حذف',
@@ -13,6 +12,7 @@ const arStoriesMine = {
   'storiesMine.delete.success': 'تم حذف القصة',
   'storiesMine.delete.failure': 'فشل الحذف',
   'storiesMine.offline': 'غير متصل — سيصبح الحذف ممكنًا عند عودة الشبكة.',
+  'storiesMine.action.openDated': 'فتح، {date}',
 };
 
 export default arStoriesMine;

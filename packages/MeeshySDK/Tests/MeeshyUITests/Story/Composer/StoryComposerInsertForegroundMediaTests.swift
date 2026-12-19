@@ -5,8 +5,8 @@ import MeeshySDK
 /// S5 — l'insertion d'un média en premier plan devient une opération du
 /// ViewModel, testable, et donc UNIQUE.
 ///
-/// Elle vivait enfermée dans deux blocs `await MainActor.run { … }` de la View
-/// (`StoryComposerView+Media.swift`), ce qui obligeait tout nouveau chemin
+/// Elle vivait enfermée dans deux blocs `await MainActor.run { … }` de la vue
+/// de l'ancien atelier, ce qui obligeait tout nouveau chemin
 /// d'entrée (caméra, pellicule) à en écrire un JUMEAU. Chaque test ci-dessous
 /// épingle un des cinq points fragiles documentés du chemin historique :
 /// bump de `loadedImagesVersion` (sans lui : canvas noir, bug 2026-07-20),
@@ -137,5 +137,31 @@ final class StoryComposerInsertForegroundMediaTests: XCTestCase {
             "Un refus ne doit laisser AUCUNE entrée provisoire derrière lui."
         )
         XCTAssertNil(sut.loadedImages["refused"])
+    }
+
+    // MARK: - Un fond naît centré, hors de la cascade (#18652)
+
+    func test_insertForegroundImage_asBackgroundOnASceneWithPosedObjects_isCentered() throws {
+        let sut = makeSUT()
+        _ = sut.addText()
+        _ = sut.addText()
+        let obj = try XCTUnwrap(sut.insertForegroundImage(
+            makeImage(), fileURL: nil, intoSlideId: sut.currentSlide.id, objectId: "bg-1"))
+        let fond = try XCTUnwrap(sut.currentSlide.effects.mediaObjects?.first { $0.id == obj.id })
+        XCTAssertTrue(fond.isBackground)
+        XCTAssertEqual(fond.x, 0.5, accuracy: 1e-9, "un fond couvre la scène : il n'entre pas dans la cascade")
+        XCTAssertEqual(fond.y, 0.5, accuracy: 1e-9)
+        XCTAssertEqual(fond.scale, 1)
+    }
+
+    func test_insertForegroundImage_overAnExistingBackground_isPosedAtTheCentre() throws {
+        let sut = makeSUT()
+        _ = sut.insertForegroundImage(makeImage(), fileURL: nil, intoSlideId: sut.currentSlide.id, objectId: "bg")
+        _ = sut.addText()
+        let obj = try XCTUnwrap(sut.insertForegroundImage(
+            makeImage(), fileURL: nil, intoSlideId: sut.currentSlide.id, objectId: "pose"))
+        let pose = try XCTUnwrap(sut.currentSlide.effects.mediaObjects?.first { $0.id == obj.id })
+        XCTAssertFalse(pose.isBackground)
+        XCTAssertEqual(pose.x, 0.5, accuracy: 0.0001, "un objet posé arrive au centre, sans cascade (#18719)")
     }
 }

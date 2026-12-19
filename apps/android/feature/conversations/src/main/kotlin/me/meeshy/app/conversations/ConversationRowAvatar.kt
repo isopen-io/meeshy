@@ -28,10 +28,14 @@ import me.meeshy.sdk.model.conversationlist.AvatarMenuRole
 import me.meeshy.sdk.model.conversationlist.ConversationAvatarA11yAction
 import me.meeshy.sdk.model.conversationlist.ConversationAvatarLabelKind
 import me.meeshy.sdk.model.conversationlist.ConversationAvatarSpeech
+import me.meeshy.sdk.model.relation.RelationLevel
 import me.meeshy.ui.component.MeeshyAvatar
 import me.meeshy.ui.component.StoryRingState
 import me.meeshy.ui.component.avatar.AvatarContextMenuItem
 import me.meeshy.ui.component.avatar.AvatarGestures
+import me.meeshy.ui.component.avatar.avatarCircleSpoken
+import me.meeshy.ui.component.avatar.rememberAvatarCircle
+import me.meeshy.ui.component.phonereachability.AvatarDeviceCorner
 import me.meeshy.ui.component.rememberPresence
 import me.meeshy.ui.theme.LentilleMetrics
 import me.meeshy.ui.R as UiR
@@ -57,6 +61,11 @@ internal val ROW_AVATAR_MIN_TARGET = 48.dp
  *
  * [decorRing] est le contour que le PAIR a équipé (#15984, direct seulement, `null` pour un groupe) : décoratif, posé
  * par l'atome sous l'anneau de story, figé sous « Réduire les animations », muet pour TalkBack.
+ *
+ * Le coin haut côté début porte le téléphone injoignable du pair (#18737) ou, quand il répond, sa batterie pendant un
+ * épisode servi (#14147) : l'un OU l'autre, posé dans la couche de badges de l'atome, à la taille et au débord que la
+ * loi des ornements donne à l'empreinte de 44 dp. Le bas côté début est au niveau de cercle (#20178), le bas côté fin à
+ * la présence.
  */
 @Composable
 internal fun ConversationRowAvatar(
@@ -74,6 +83,7 @@ internal fun ConversationRowAvatar(
     gestures: ConversationRowAvatarGestures? = null,
 ) {
     val presence = ConversationRowPrecedence.presence(rememberPresence(peerUserId), isTyping)
+    val circle = rememberAvatarCircle(peerUserId)
     val lastSeen = rememberLastSeenTip(peerUserId)
     val ring = LentilleMetrics.Avatar.ringWidth
     val touchable = peerUserId != null && ConversationRowLastSeen.dotIsTouchable(presence, here, moodEmoji)
@@ -108,7 +118,9 @@ internal fun ConversationRowAvatar(
                 imageUrl = imageUrl,
                 decorRing = decorRing,
                 gestures = gestures?.let { rememberAvatarGestures(it, storyRing) },
-                modifier = gestures?.let { avatarSpeech(it, name, moodEmoji, here, storyRing) } ?: Modifier,
+                circleUserId = peerUserId,
+                modifier = gestures?.let { avatarSpeech(it, name, moodEmoji, here, storyRing, circle) } ?: Modifier,
+                badges = { AvatarDeviceCorner(userId = peerUserId, name = name) },
             )
             LastSeenTooltip(lastSeen.tip)
         }
@@ -142,6 +154,7 @@ private fun avatarSpeech(
     moodEmoji: String?,
     here: ConversationHere,
     storyRing: StoryRingState,
+    circle: RelationLevel?,
 ): Modifier {
     val resources = LocalContext.current.resources
     val spoken = AvatarAccessibilityLabel.spokenName(
@@ -151,6 +164,7 @@ private fun avatarSpeech(
         moodLabel = { resources.getString(UiR.string.avatar_a11y_mood, it) },
         hereLabel = stringResource(UiR.string.presence_here),
         fallbackName = stringResource(UiR.string.avatar_fallback),
+        circleLabel = circle?.let { avatarCircleSpoken(it) },
     )
     val label = when (gestures.labelKind) {
         ConversationAvatarLabelKind.PROFILE -> stringResource(R.string.conversation_row_avatar_a11y_profile, spoken)

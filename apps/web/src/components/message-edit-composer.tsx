@@ -3,7 +3,9 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { translateMessagePieces } from '@/lib/i18n-message-pieces-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import type { MessageEditState } from '@/lib/view/use-message-edit';
+import { enterKeyIntent } from '@/lib/view/ime-enter';
 
+import { confirmSendGesture } from './composer-send-rebound';
 import { Glyph } from './glyph';
 
 /**
@@ -62,6 +64,7 @@ function MessageEditComposer({
 }) {
   const [text, setText] = useState(original);
   const field = useRef<HTMLTextAreaElement>(null);
+  const slot = useRef<HTMLDivElement>(null);
   const language = currentInterfaceLanguage();
   const trimmed = text.trim();
   const sendable = trimmed !== '' && trimmed !== original.trim();
@@ -97,7 +100,7 @@ function MessageEditComposer({
       </div>
       <div className="flex items-end gap-3 px-3 py-2.5">
         <div
-          className="flex min-w-0 flex-1 items-end"
+          className="field-box composer-capsule flex min-w-0 flex-1 items-end"
           style={{
             minHeight: 44,
             borderRadius: 22,
@@ -123,28 +126,31 @@ function MessageEditComposer({
                 onCancel();
                 return;
               }
-              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-                e.preventDefault();
-                onSubmit(text);
-              }
+              const enter = enterKeyIntent(e.nativeEvent, { multiline: true });
+              if (enter === 'none') return;
+              e.preventDefault();
+              if (enter === 'submit') onSubmit(text);
             }}
             aria-label={translateMessagePieces(language, 'message.edit.field')}
             className="min-w-0 flex-1 resize-none bg-transparent py-3 text-input leading-[22px] outline-none"
             style={{ paddingInline: 16 }}
           />
         </div>
-        <div className="flex shrink-0 items-end justify-end" style={{ width: 44, height: 44 }}>
+        <div ref={slot} data-composer-edit-slot className="flex shrink-0 items-end justify-end" style={{ width: 44, height: 44 }}>
           {sendable ? (
             <button
               type="button"
               data-composer-edit-submit
               onPointerDown={(e) => e.preventDefault()}
-              onClick={() => onSubmit(text)}
-              className="grid size-11 place-items-center rounded-chip"
-              style={{ background: 'linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 65%, white))' }}
+              onClick={() => {
+                confirmSendGesture(slot.current);
+                onSubmit(text);
+              }}
+              className="send-accent-fill composer-slot-in grid size-11 place-items-center rounded-chip"
+              style={{ background: 'var(--send-accent-fill)' }}
               aria-label={translateMessagePieces(language, 'message.edit.submit')}
             >
-              <Glyph name="check" size={20} className="text-white" />
+              <Glyph name="check" size={20} className="text-ios-on-brand" />
             </button>
           ) : null}
         </div>

@@ -197,7 +197,7 @@ extension View {
 
 // MARK: - Ce qui SOULÈVE le composeur d'une story (#10544)
 
-// Constat porteur du 2026-10-13 (iPhone 15 Pro Max, iOS 17.5) : toucher le
+// (iPhone 15 Pro Max, iOS 17.5): toucher le
 // champ de commentaire remontait la scène alors qu'aucun clavier ne montait.
 // La réduction de la scène (#8642) se lisait sur le FOCUS : avec un clavier
 // matériel, la scène se réduisait et s'ancrait 64 pt plus haut pour rien.
@@ -210,11 +210,11 @@ extension View {
 /// **Ce qui soulève le composeur d'une story — la règle, sans vue.**
 nonisolated enum StoryKeyboardLift {
 
-    /// La hauteur qui soulève la plaque depuis le bas de l'écran : le panneau
-    /// d'émojis (plus le retrait sous lui), sinon le clavier. 0 quand rien ne
-    /// la soulève — clavier matériel compris.
-    static func lift(keyboardHeight: CGFloat, emojiPanelHeight: CGFloat, restingPadding: CGFloat) -> CGFloat {
-        emojiPanelHeight > 0 ? restingPadding + emojiPanelHeight : max(0, keyboardHeight)
+    /// La hauteur qui soulève la plaque depuis le bas de l'écran : le clavier.
+    /// 0 quand rien ne la soulève — clavier matériel compris. Les emojis
+    /// vivent dans le tiroir du (+), dans la plaque (#22112, #22193).
+    static func lift(keyboardHeight: CGFloat) -> CGFloat {
+        max(0, keyboardHeight)
     }
 
     /// Ce que la scène réserve en bas pour tenir entière au-dessus de la

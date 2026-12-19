@@ -1,6 +1,6 @@
 import { useQuery, type QueryClient } from '@tanstack/react-query';
 import type { OnboardingStepOutcome, OnboardingSuggestion } from '@meeshy/shared/types/onboarding';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useStore } from 'zustand/react';
 
 import '@/styles/onboarding.css';
@@ -16,6 +16,7 @@ import {
   type OnboardingState,
   type OnboardingStepId,
 } from '@/lib/api/onboarding';
+import { MY_PROFILE_QUERY_KEY, type MyProfile, type ProfileImageKind } from '@/lib/api/profile';
 import { appProfileActionDeps } from '@/lib/api/profile-action-deps';
 import { performProfileEdit } from '@/lib/api/profile-actions';
 import { retrySendAction, sendAction } from '@/lib/api/query';
@@ -48,6 +49,7 @@ import {
   type JourneyStep,
 } from '@/lib/onboarding/journey';
 import { journeyProgressStore, type JourneyProgressStore } from '@/lib/onboarding/progress-store';
+import type { EntityImageEditor } from '@/lib/profile/use-entity-image-edit';
 import { storyReturn } from '@/lib/onboarding/story-return';
 import { useSearch } from '@/lib/router';
 import { outboxStore } from '@/lib/send/outbox-store';
@@ -67,9 +69,14 @@ import {
   type ResendLink,
 } from './onboarding-cards';
 import { AgeCard, type AgeSubmit } from './onboarding-age';
+import type { ProfileImageUpload } from './onboarding-profile';
 import { RecapCard, type RecapNumbers } from './onboarding-recap';
+import { useLeavesAsGhost } from './onboarding-stage-exit';
 import { PointsPill, ProgressSegments } from './onboarding-visuals';
 import { href, navigate } from './route-table';
+
+/** Les cartes qui portent toujours la jauge « n / 10 étincelles » : la pastille du haut n'y redit pas le chiffre (épure #17584, règle 2). */
+const GAUGE_STEPS: ReadonlySet<string> = new Set(['languages', 'story']);
 
 /**
  * **L'ACCUEIL POST-INSCRIPTION** (#7729) — `/onboarding`, les cinq cartes
@@ -107,6 +114,10 @@ export type OnboardingScreenDeps = {
   }) => Promise<GreetingSend>;
   readonly addFriend: (suggestion: OnboardingSuggestion, viewerId: string | null) => Promise<FriendActionOutcome>;
   readonly saveLanguages: (patch: { readonly systemLanguage: string; readonly regionalLanguage: string }) => Promise<LanguagesSave>;
+  /** « Montre-toi » (#17237) — le chemin de l'écran Profil, la session et le cache du profil suivent la valeur servie. */
+  readonly uploadProfileImage: (kind: ProfileImageKind, file: Blob) => Promise<ProfileImageUpload>;
+  /** La retouche de la capture (#17256) — injectable pour les témoins ; la production la charge à la demande. */
+  readonly profileImageEditor?: EntityImageEditor;
   readonly notificationsAskable: () => boolean;
   readonly askNotifications: () => Promise<void>;
   readonly loadRecap: () => Promise<RecapNumbers | null>;
@@ -153,6 +164,8 @@ export const defaultOnboardingScreenDeps: OnboardingScreenDeps = {
     });
     return outcome.status === 'saved' ? 'saved' : outcome.status === 'offline' ? 'offline' : 'failed';
   },
+  /* Le chemin de l'écran Profil voyage avec la carte, dans son chunk. */
+  uploadProfileImage: async (kind, file) => (await import('./onboarding-profile')).uploadWithProfilePath(kind, file),
   /* La carte 5 ne s'ouvre que là où un ABONNEMENT push peut suivre le
      « Oui » (`notifications-offer.ts`) — aujourd'hui nulle part : l'abonné
      web est #7306, la coque Android #7307. */
@@ -186,6 +199,35 @@ export const defaultOnboardingScreenDeps: OnboardingScreenDeps = {
   random: Math.random,
   navigate,
 };
+
+/**
+ * « MONTRE-TOI » (#17237) arrive dans SON chunk, avec son catalogue : le
+ * parcours n'en paie les octets que s'il la propose (`budgets.json` ›
+ * `onboarding_profile`). Une seule promesse, partagée par le préchargement et
+ * le rendu — la carte est en général prête avant qu'on y arrive.
+ */
+type ProfileCardProps = Parameters<typeof import('./onboarding-profile').ProfileCard>[0];
+type ProfileCardComponent = (props: ProfileCardProps) => ReturnType<typeof import('./onboarding-profile').ProfileCard> | null;
+
+/* Le chunk injoignable ne bloque pas le parcours : la carte facultative se
+   passe d'elle-même, comme « Plus tard ». */
+const ProfileCardUnavailable: ProfileCardComponent = ({ onLater }) => {
+  useEffect(() => onLater(), [onLater]);
+  return null;
+};
+
+let profileCardModule: Promise<{ readonly default: ProfileCardComponent }> | null = null;
+const loadProfileCard = () =>
+  (profileCardModule ??= import('./onboarding-profile')
+    .then(async (module) => {
+      await module.prepareProfileCard(currentInterfaceLanguage());
+      return { default: module.ProfileCard };
+    })
+    .catch(() => {
+      profileCardModule = null;
+      return { default: ProfileCardUnavailable };
+    }));
+const ProfileCard = lazy(loadProfileCard);
 
 const isStepId = (value: string | null): value is OnboardingStepId =>
   value !== null && (ONBOARDING_STEPS as readonly string[]).includes(value);
@@ -333,10 +375,25 @@ export function OnboardingJourney({
     });
   }, [deps.readScore, setProgress]);
 
+  /* « Montre-toi » (#17237) ne se propose pas à un compte qui a DÉJÀ photo ET
+     bannière — miroir d'iOS (`hasProfileImages`), filet face à une passerelle
+     qui ne pré-coche pas l'étape. Lu au montage : une image posée PAR la carte
+     ne la retire pas sous les doigts. */
+  const [profileComplete] = useState(() => {
+    const avatarHeld = session.status === 'authenticated' ? session.user.avatar : undefined;
+    const banner = deps.queryClient.getQueryData<MyProfile>(MY_PROFILE_QUERY_KEY)?.banner;
+    return (avatarHeld ?? '') !== '' && (banner ?? '') !== '';
+  });
   const context = useMemo<JourneyContext | null>(
-    () => (state === undefined ? null : { state, progress, notificationsAskable: askable }),
-    [state, progress, askable],
+    () => (state === undefined ? null : { state, progress, notificationsAskable: askable, profileComplete }),
+    [state, progress, askable, profileComplete],
   );
+
+  const profileAhead =
+    context !== null && isOffered('profile', context) && !context.state.seenSteps.includes('profile') && !context.state.prefilledSteps.includes('profile');
+  useEffect(() => {
+    if (profileAhead) void loadProfileCard();
+  }, [profileAhead]);
 
   /* L'ENTRÉE — une fois l'état connu (cache d'abord) : `?story=<id>` au
      retour du studio, crédité seulement avec sa preuve (`story-return.ts`),
@@ -497,31 +554,31 @@ export function OnboardingJourney({
           {step === 'recap' ? (
             <span />
           ) : (
-            <span className="onb-pill-anchor">
-              <PointsPill points={Math.max(0, sessionPoints - travelling)} bump={bump} label={translateOnboarding(lang, 'onboarding.points.announce', { points: String(sessionPoints) })} />
+            <LeavingSpan className="onb-pill-anchor">
+              <PointsPill points={Math.max(0, sessionPoints - travelling)} bump={bump} showsCount={!GAUGE_STEPS.has(step)} label={translateOnboarding(lang, 'onboarding.points.announce', { points: String(sessionPoints) })} />
               {flight === null ? null : (
                 <span key={flight.key} data-onb-flight className="onb-flight" dir="ltr" aria-hidden="true">
                   {translateOnboarding(lang, 'onboarding.points.gained', { points: String(flight.points) })}
                 </span>
               )}
-            </span>
+            </LeavingSpan>
           )}
           {step === 'recap' ? null : (
-            <button type="button" data-onb-action="skipAll" className="onb-skip" onClick={() => leave(href('list'))}>
-              {translateOnboarding(lang, 'onboarding.skipAll')}
-            </button>
+            <SkipAllButton label={translateOnboarding(lang, 'onboarding.skipAll')} onSkip={() => leave(href('list'))} />
           )}
         </div>
         {step === 'recap' ? null : (
-          <ProgressSegments
-            position={position}
-            count={count}
-            label={translateOnboarding(lang, 'onboarding.progress', { current: String(position), total: String(count) })}
-          />
+          <LeavingDiv>
+            <ProgressSegments
+              position={position}
+              count={count}
+              label={translateOnboarding(lang, 'onboarding.progress', { current: String(position), total: String(count) })}
+            />
+          </LeavingDiv>
         )}
       </header>
 
-      <div key={step} className="onb-stage">
+      <LeavingStage key={step}>
         {step === 'languages' ? (
           <LanguagesCard
             host={host}
@@ -535,6 +592,21 @@ export function OnboardingJourney({
           <EmailCard host={host} resend={resend} onLater={() => advance('email', 'skipped')} />
         ) : step === 'age' ? (
           <AgeCard host={host} today={today} submit={submitAge} onSkip={() => advance('age', 'skipped')} />
+        ) : step === 'profile' ? (
+          <Suspense fallback={null}>
+            <ProfileCard
+              host={host}
+              userId={viewer.id}
+              name={displayName}
+              handle={account?.username ?? viewer.handle ?? null}
+              avatar={avatar ?? null}
+              banner={deps.queryClient.getQueryData<MyProfile>(MY_PROFILE_QUERY_KEY)?.banner ?? null}
+              upload={deps.uploadProfileImage}
+              {...(deps.profileImageEditor !== undefined ? { editor: deps.profileImageEditor } : {})}
+              onDone={() => advance('profile', 'done')}
+              onLater={() => advance('profile', 'skipped')}
+            />
+          </Suspense>
         ) : step === 'global' ? (
           <GlobalCard
             host={host}
@@ -594,12 +666,46 @@ export function OnboardingJourney({
             onGame={() => leave(href('progression'))}
           />
         )}
-      </div>
+      </LeavingStage>
 
       <p className="offscreen" aria-live="polite" data-onb-announce>
         {announcement}
       </p>
     </main>
+  );
+}
+
+/** La scène d'une étape : remontée par `key={step}`, elle sort en mouvement (#18322). */
+function LeavingStage({ children }: { readonly children: ReactNode }) {
+  const ref = useLeavesAsGhost<HTMLDivElement>();
+  return (
+    <div ref={ref} className="onb-stage">
+      {children}
+    </div>
+  );
+}
+
+/** Ce que l'en-tête retire à l'arrivée du récapitulatif sort en mouvement, lui aussi (#18322). */
+function LeavingSpan({ className, children }: { readonly className: string; readonly children: ReactNode }) {
+  const ref = useLeavesAsGhost<HTMLSpanElement>();
+  return (
+    <span ref={ref} className={className}>
+      {children}
+    </span>
+  );
+}
+
+function LeavingDiv({ children }: { readonly children: ReactNode }) {
+  const ref = useLeavesAsGhost<HTMLDivElement>();
+  return <div ref={ref}>{children}</div>;
+}
+
+function SkipAllButton({ label, onSkip }: { readonly label: string; readonly onSkip: () => void }) {
+  const ref = useLeavesAsGhost<HTMLButtonElement>();
+  return (
+    <button ref={ref} type="button" data-onb-action="skipAll" className="onb-skip" onClick={onSkip}>
+      {label}
+    </button>
   );
 }
 

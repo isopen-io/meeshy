@@ -69,8 +69,11 @@ const CHEMIN_CITE = /([A-Za-z0-9_@.-]+(?:\/[A-Za-z0-9_@.-]+)+\.(?:tsx|ts|mjs|jso
  */
 const DETTE: ReadonlyArray<{ fichier: string; introuvables: number }> = [
   { fichier: 'CLAUDE.md', introuvables: 7 },
-  { fichier: 'apps/ios/CLAUDE.md', introuvables: 4 },
-  { fichier: 'packages/MeeshySDK/CLAUDE.md', introuvables: 5 },
+  // #22084 — 4 → 1 : les quatre chemins qui restaient sont résolus par les
+  // racines du document (voir `BASES_PAR_DOCUMENT`). Le résidu UNIQUE est
+  // `packages/MeeshySDK/.../Models/MessageEffects.swift`, une ABRÉVIATION à
+  // points de suspension — pas une adresse, donc rien à trouver.
+  { fichier: 'apps/ios/CLAUDE.md', introuvables: 1 },
   { fichier: 'packages/shared/CLAUDE.md', introuvables: 1 },
 ];
 
@@ -143,6 +146,14 @@ const CITATIONS_VOLONTAIREMENT_ABSENTES: ReadonlyArray<{
       'peut pas exister ici.',
   },
   {
+    chemin: 'repos/isopen-io/meeshy/actions/workflows/pilotage-projet.yml',
+    raison:
+      "ROUTE DE L'API GITHUB, jamais un fichier du dépôt : la ligne citée est la commande " +
+      '« `gh api -X POST repos/isopen-io/meeshy/actions/workflows/pilotage-projet.yml/dispatches` » ' +
+      "du CLAUDE.md racine, qui déclenche le workflow du pilotage (#24158). Le fichier qu'elle " +
+      'nomme vit sous `.github/workflows/` ; la route, elle, ne peut exister ici sous aucune racine.',
+  },
+  {
     chemin: 'dist/src/server.js',
     sortieDeBuild: true,
     raison:
@@ -162,20 +173,56 @@ const CITATIONS_VOLONTAIREMENT_ABSENTES: ReadonlyArray<{
  * supposées : une adresse relative au répertoire du document, à son `src/`, à
  * son `src/routes/` (le raccourci le plus fréquent du gateway) ou à son
  * `src/__tests__/`.
+ *
+ * **Elles sont PAR DOCUMENT depuis #19285, et c'est un défaut de mesure qu'on
+ * répare, pas une permissivité qu'on ajoute.** La liste ci-dessus est façonnée
+ * pour le gateway ; appliquée au document du SDK, elle déclarait introuvables
+ * SIX fichiers qui existent tous — sous `Sources/MeeshySDK/` et
+ * `Sources/MeeshyUI/`, les racines qu'un paquet Swift emploie. La « dette » de
+ * 5 portée par ce fichier depuis le 2026-08-31 n'a donc jamais été une dette de
+ * DOCUMENT : c'était la base de l'instrument qui manquait.
+ *
+ * Les bases restent SÉPARÉES par document plutôt qu'unies en un seul jeu : une
+ * union rendrait le document du gateway plus permissif pour résoudre celui du
+ * SDK, et masquerait là-bas les citations périmées que cette garde existe pour
+ * trouver. Un instrument qui s'élargit pour cesser de rougir ne mesure plus
+ * rien.
  */
-const BASES = ['', 'src', 'src/routes', 'src/__tests__', 'src/__tests__/unit/routes'] as const;
+const BASES_PAR_DEFAUT = ['', 'src', 'src/routes', 'src/__tests__', 'src/__tests__/unit/routes'] as const;
+
+/** Les racines propres à un document, quand les siennes ne sont pas celles du gateway. */
+const BASES_PAR_DOCUMENT: Readonly<Record<string, readonly string[]>> = {
+  // Un paquet Swift cite relativement à ses cibles, pas à un `src/`.
+  'packages/MeeshySDK/CLAUDE.md': ['', 'Sources', 'Sources/MeeshySDK', 'Sources/MeeshyUI'],
+  /**
+   * L'APP iOS cite relativement à sa cible `Meeshy/`, et le SDK par ses CIBLES
+   * (#22084). Faute de cette entrée, le document iOS était jugé avec les
+   * racines de la PASSERELLE — `apps/ios/src/routes/Features/Navigation/Router.swift`,
+   * une adresse qui n'a jamais existé — si bien que QUATRE fichiers qui existent
+   * bel et bien comptaient pour introuvables. Sa « dette » de 4 n'était donc pas
+   * une dette de documentation : c'était la mesure d'un instrument qui regardait
+   * au mauvais endroit, et le cinquième fichier correctement cité (le toast d'un
+   * proche, `130a4a4224` / `bea8cefea3`) l'a fait franchir son plafond.
+   *
+   * L'instrument en sort PLUS FORT, pas plus permissif : 31 des 32 citations du
+   * document sont désormais vérifiées au lieu de 27, et un déplacement de l'un
+   * de ces quatre fichiers se voit enfin.
+   */
+  'apps/ios/CLAUDE.md': ['', 'Meeshy', '../../packages/MeeshySDK/Sources', '../../packages/MeeshySDK/Tests'],
+};
 
 /** Les chemins cités par un document, et ceux qui ne résolvent nulle part. */
 function introuvables(relatif: string): string[] {
   const absolu = join(RACINE, relatif);
   if (!existsSync(absolu)) return [];
   const base = dirname(absolu);
+  const bases = BASES_PAR_DOCUMENT[relatif] ?? BASES_PAR_DEFAUT;
   const source = readFileSync(absolu, 'utf8');
   const exemptes = new Set(CITATIONS_VOLONTAIREMENT_ABSENTES.map((e) => e.chemin));
   const cites = new Set<string>();
   for (const m of source.matchAll(CHEMIN_CITE)) if (!exemptes.has(m[1])) cites.add(m[1]);
   return [...cites].filter(
-    (c) => !existsSync(join(RACINE, c)) && !BASES.some((b) => existsSync(join(base, b, c))),
+    (c) => !existsSync(join(RACINE, c)) && !bases.some((b) => existsSync(join(base, b, c))),
   );
 }
 

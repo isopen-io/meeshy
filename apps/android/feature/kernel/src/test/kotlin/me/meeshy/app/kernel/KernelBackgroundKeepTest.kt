@@ -1,0 +1,175 @@
+package me.meeshy.app.kernel
+
+import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.withTimeout
+import me.meeshy.core.kernel.service.KernelCategory
+import me.meeshy.core.kernel.vault.KernelCreateOutcome
+import me.meeshy.core.kernel.vault.KernelIncoming
+import me.meeshy.core.kernel.vault.KernelProblem
+import me.meeshy.core.kernel.vault.KernelVault
+import org.junit.After
+import org.junit.Test
+
+/**
+ * G7 (#24445, miroir de `KernelBackgroundKeepTests` d'iOS) : la garde continue sans écran sous le coffre que la feuille
+ * lui remet, puis SORT du Kernel ; elle dit sa fin — vert, ou l'échec et de quoi reprendre les MÊMES éléments — et se
+ * tait quand le compte change.
+ */
+class KernelBackgroundKeepTest {
+
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    @After
+    fun tearDown() {
+        appScope.cancel()
+    }
+
+    private suspend fun openVault(gateway: KeepGateway): KernelVault {
+        val vault = KernelVault(gateway, HostOpaque(), appScope)
+        vault.refresh()
+        assertThat(vault.create(KEEP_CODE)).isEqualTo(KernelCreateOutcome.CREATED)
+        return vault
+    }
+
+    private suspend fun until(condition: () -> Boolean) {
+        withTimeout(5_000) { while (!condition()) delay(10) }
+    }
+
+    @Test
+    fun `the batch is kept without a screen, then the Kernel is left and the green toast says where`() = runBlocking {
+        val gateway = KeepGateway()
+        val parts = KeepParts(gateway, appScope)
+        val vault = openVault(gateway)
+        val items = listOf(keptMedia("a.jpg"), keptMedia("b.mp4", mimeType = "video/mp4"))
+
+        parts.background.keep(items, from = 0, vault = vault) {}.join()
+
+        assertThat(gateway.created).containsExactly(items[0].clientItemId, items[1].clientItemId).inOrder()
+        assertThat(parts.announcer.kept.single()).containsExactlyElementsIn(items).inOrder()
+        assertThat(parts.announcer.stops).isEmpty()
+        until { gateway.inner.revoked.isNotEmpty() }
+        assertThat(vault.isReadable(KernelCategory.IMAGE)).isFalse()
+        assertThat(parts.background.holds(vault)).isFalse()
+    }
+
+    @Test
+    fun `the keep holds only the keys of the folders it fills`() = runBlocking {
+        val gateway = KeepGateway().apply { hold = CompletableDeferred() }
+        val parts = KeepParts(gateway, appScope)
+        val vault = openVault(gateway)
+
+        val job = parts.background.keep(listOf(keptMedia("a.jpg")), from = 0, vault = vault) {}
+
+        assertThat(vault.isReadable(KernelCategory.IMAGE)).isTrue()
+        assertThat(vault.isReadable(KernelCategory.VIDEO)).isFalse()
+        assertThat(vault.isReadable(KernelCategory.DOCUMENT)).isFalse()
+        assertThat(parts.background.holds(vault)).isTrue()
+        gateway.hold?.complete(Unit)
+        job.join()
+    }
+
+    @Test
+    fun `a refusal stops the keep, says what is already kept, and the retry reopens the rest under the same items`() = runBlocking {
+        val gateway = KeepGateway(failFrom = 2)
+        val parts = KeepParts(gateway, appScope)
+        val vault = openVault(gateway)
+        val items = listOf(keptMedia("a.jpg"), keptMedia("b.jpg"), keptMedia("c.jpg"))
+        val retried = mutableListOf<List<KernelIncoming>>()
+
+        parts.background.keep(items, from = 0, vault = vault) { retried += it }.join()
+
+        val stop = parts.announcer.stops.single()
+        assertThat(stop.problem).isEqualTo(KernelProblem.UNAVAILABLE)
+        assertThat(stop.kept).isEqualTo(1)
+        assertThat(stop.total).isEqualTo(3)
+        assertThat(parts.announcer.kept).isEmpty()
+        stop.retry()
+        assertThat(retried.single()).containsExactly(items[1], items[2]).inOrder()
+        assertThat(retried.single()[0]).isSameInstanceAs(items[1])
+        until { gateway.inner.revoked.isNotEmpty() }
+    }
+
+    @Test
+    fun `the app going to the background leaves the Kernel and says the keep was interrupted`() = runBlocking {
+        val gateway = KeepGateway().apply { hold = CompletableDeferred() }
+        val parts = KeepParts(gateway, appScope)
+        val vault = openVault(gateway)
+        val items = listOf(keptMedia("a.jpg"), keptMedia("b.jpg"))
+        val job = parts.background.keep(items, from = 0, vault = vault) {}
+
+        parts.background.leaveAll()
+        job.join()
+
+        val stop = parts.announcer.stops.single()
+        assertThat(stop.problem).isNull()
+        assertThat(stop.kept).isEqualTo(0)
+        assertThat(stop.total).isEqualTo(2)
+        until { gateway.inner.revoked.isNotEmpty() }
+        assertThat(vault.isReadable(KernelCategory.IMAGE)).isFalse()
+    }
+
+    /**
+     * Run 50413236329 : l'arrière-plan arrivé avant que la coroutine de la garde ne démarre l'annulait sans qu'elle passe
+     * par son `finally` — la garde ne sortait pas du Kernel, ne disait rien, et le coffre restait tenu.
+     */
+    @Test
+    fun `a keep cut before its work even starts still leaves the Kernel and says so`() = runBlocking {
+        val gateway = KeepGateway().apply { hold = CompletableDeferred() }
+        val parts = KeepParts(gateway, appScope)
+        val vault = openVault(gateway)
+        val paused = StandardTestDispatcher()
+        val keepScope = CoroutineScope(SupervisorJob() + paused)
+        val background = KernelBackgroundKeep(parts.account, parts.announcer, SilentStateEvents, StillForeground, keepScope)
+        val items = listOf(keptMedia("a.jpg"), keptMedia("b.jpg"))
+        background.keep(items, from = 0, vault = vault) {}
+
+        background.leaveAll()
+        paused.scheduler.runCurrent()
+
+        val stop = parts.announcer.stops.single()
+        assertThat(stop.kept).isEqualTo(0)
+        assertThat(stop.total).isEqualTo(2)
+        assertThat(background.holds(vault)).isFalse()
+        keepScope.cancel()
+    }
+
+    @Test
+    fun `a keep cut by the account changing says nothing and offers nothing`() = runBlocking {
+        val gateway = KeepGateway().apply { hold = CompletableDeferred() }
+        val parts = KeepParts(gateway, appScope)
+        val vault = openVault(gateway)
+        val retried = mutableListOf<List<KernelIncoming>>()
+        val job = parts.background.keep(listOf(keptMedia("a.jpg")), from = 0, vault = vault) { retried += it }
+
+        parts.account.state.value = "someone-else"
+        job.join()
+
+        assertThat(parts.announcer.anything).isFalse()
+        assertThat(retried).isEmpty()
+        until { gateway.inner.revoked.isNotEmpty() }
+        assertThat(parts.background.isKeeping).isFalse()
+    }
+
+    @Test
+    fun `a vault already in a keep is not given a second one`() = runBlocking {
+        val gateway = KeepGateway().apply { hold = CompletableDeferred() }
+        val parts = KeepParts(gateway, appScope)
+        val vault = openVault(gateway)
+
+        val first = parts.background.keep(listOf(keptMedia("a.jpg")), from = 0, vault = vault) {}
+        val second = parts.background.keep(listOf(keptMedia("b.jpg")), from = 0, vault = vault) {}
+
+        assertThat(second).isSameInstanceAs(first)
+        gateway.hold?.complete(Unit)
+        first.join()
+        assertThat(gateway.created).hasSize(1)
+    }
+}

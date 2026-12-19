@@ -1,6 +1,7 @@
 import XCTest
 import Combine
 @testable import Meeshy
+@testable import MeeshySDK
 
 /// **Les effets du rail de la story** (directive porteur 2026-10-01) : « remettre
 /// dans la lecture des story les effets qu'il y avait sur l'icône son, le cœur […]
@@ -117,5 +118,184 @@ final class StoryRailContourTests: XCTestCase {
         let store = StoryViewerParticipationStore()
         store.note(.reposted, storyId: "")
         XCTAssertTrue(store.marks.isEmpty)
+    }
+}
+
+/// **Le marque-page du lecteur de stories** (#22636) — comme au fil et aux réels :
+/// état servi, bascule optimiste, file durable de l'écrivain du fil, retour arrière.
+@MainActor
+final class StoryBookmarkStoreTests: XCTestCase {
+
+    @MainActor
+    private final class SpyWriter: StoryBookmarkWriting {
+        var writes: [(bookmarked: Bool, postId: String)] = []
+        var rejections: [@MainActor () -> Void] = []
+        var rejectsImmediately = false
+
+        func write(bookmarked: Bool, postId: String, post: FeedPost?, onRejected: @escaping @MainActor () -> Void) async {
+            writes.append((bookmarked, postId))
+            if rejectsImmediately { onRejected() } else { rejections.append(onRejected) }
+        }
+    }
+
+    private func makeSUT(pending: [String: Bool] = [:]) -> (StoryBookmarkStore, SpyWriter) {
+        let writer = SpyWriter()
+        let store = StoryBookmarkStore(writer: writer, pendingFlags: { pending },
+                                       serverEvents: Empty<SocketPostBookmarkedData, Never>().eraseToAnyPublisher())
+        return (store, writer)
+    }
+
+    private func makeStory(id: String = "6aa868a7d5f0ce06898b8401", bookmarked: Bool? = nil, count: Int? = nil) -> StoryItem {
+        var story = StoryItem(id: id)
+        story.isBookmarkedByMe = bookmarked
+        story.bookmarkCount = count
+        return story
+    }
+
+    private func settle() async {
+        for _ in 0..<5 { await Task.yield() }
+    }
+
+    // MARK: - La loi
+
+    func test_resolve_olderPayload_isNotBookmarked_zero() {
+        XCTAssertEqual(StoryBookmarkState.resolve(servedBookmarked: nil, servedCount: nil, intent: nil),
+                       StoryBookmarkState(isBookmarked: false, count: 0))
+    }
+
+    func test_resolve_intentDiffersFromServed_movesTheCountOnce() {
+        XCTAssertEqual(StoryBookmarkState.resolve(servedBookmarked: false, servedCount: 2, intent: true),
+                       StoryBookmarkState(isBookmarked: true, count: 3))
+        XCTAssertEqual(StoryBookmarkState.resolve(servedBookmarked: true, servedCount: 0, intent: false),
+                       StoryBookmarkState(isBookmarked: false, count: 0))
+    }
+
+    func test_resolve_intentAlreadyServed_isNotCountedTwice() {
+        XCTAssertEqual(StoryBookmarkState.resolve(servedBookmarked: true, servedCount: 4, intent: true),
+                       StoryBookmarkState(isBookmarked: true, count: 4))
+    }
+
+    func test_resolve_liveCount_isAuthoritative() {
+        XCTAssertEqual(StoryBookmarkState.resolve(servedBookmarked: false, servedCount: 2, intent: true, liveCount: 9),
+                       StoryBookmarkState(isBookmarked: true, count: 9))
+    }
+
+    // MARK: - La bascule
+
+    func test_toggle_showsTheBookmarkAtOnce_andWritesThroughTheQueue() async {
+        let (store, writer) = makeSUT()
+        let story = makeStory(bookmarked: false, count: 1)
+
+        store.toggle(story)
+
+        XCTAssertEqual(store.state(for: story), StoryBookmarkState(isBookmarked: true, count: 2))
+        await settle()
+        XCTAssertEqual(writer.writes.map(\.bookmarked), [true])
+        XCTAssertEqual(writer.writes.map(\.postId), [story.id])
+    }
+
+    func test_toggle_servedBookmark_removesIt() async {
+        let (store, writer) = makeSUT()
+        let story = makeStory(bookmarked: true, count: 3)
+
+        store.toggle(story)
+
+        XCTAssertEqual(store.state(for: story), StoryBookmarkState(isBookmarked: false, count: 2))
+        await settle()
+        XCTAssertEqual(writer.writes.map(\.bookmarked), [false])
+    }
+
+    func test_toggle_rejected_rollsBack() async {
+        let (store, writer) = makeSUT()
+        writer.rejectsImmediately = true
+        let story = makeStory(bookmarked: false, count: 1)
+
+        store.toggle(story)
+        await settle()
+
+        XCTAssertEqual(store.state(for: story), StoryBookmarkState(isBookmarked: false, count: 1))
+    }
+
+    func test_toggle_pendingStory_writesNothing() async {
+        let (store, writer) = makeSUT()
+        let story = makeStory(id: "pending_abc#0")
+
+        store.toggle(story)
+        await settle()
+
+        XCTAssertTrue(writer.writes.isEmpty)
+        XCTAssertFalse(store.state(for: story).isBookmarked)
+    }
+
+    // MARK: - La file en route et le temps réel
+
+    func test_absorbPending_reappliesAQueuedBookmark_overAStaleServedState() async {
+        let story = makeStory(bookmarked: false, count: 0)
+        let (store, _) = makeSUT(pending: [story.id: true])
+
+        await store.absorbPendingBookmarks()
+
+        XCTAssertEqual(store.state(for: story), StoryBookmarkState(isBookmarked: true, count: 1))
+    }
+
+    func test_absorbPending_doesNotOverrideAGestureTakenHere() async {
+        let story = makeStory(bookmarked: false, count: 0)
+        let (store, _) = makeSUT(pending: [story.id: false])
+        store.toggle(story)
+
+        await store.absorbPendingBookmarks()
+
+        XCTAssertTrue(store.state(for: story).isBookmarked)
+    }
+
+    func test_applyServer_absoluteCount_thenToggle_movesFromIt() async {
+        let (store, _) = makeSUT()
+        let story = makeStory(bookmarked: false, count: 0)
+
+        store.applyServer(postId: story.id, bookmarked: true, bookmarkCount: 5)
+        XCTAssertEqual(store.state(for: story), StoryBookmarkState(isBookmarked: true, count: 5))
+
+        store.toggle(story)
+        XCTAssertEqual(store.state(for: story), StoryBookmarkState(isBookmarked: false, count: 4))
+    }
+
+    func test_resetForLogout_forgetsIntents() {
+        let (store, _) = makeSUT()
+        let story = makeStory(bookmarked: false, count: 0)
+        store.applyServer(postId: story.id, bookmarked: true, bookmarkCount: 1)
+
+        store.resetForLogout()
+
+        XCTAssertEqual(store.state(for: story), StoryBookmarkState(isBookmarked: false, count: 0))
+    }
+
+    func test_logoutTeardown_resetsStoryBookmarks() throws {
+        let source = try AppSourceGuard.unit("Meeshy/Core/DependencyContainer.swift")
+        XCTAssertTrue(source.contains("StoryBookmarkStore.shared.resetForLogout()"))
+    }
+
+    // MARK: - Le rail
+
+    func test_railPlan_offersTheBookmark_toEveryReader_butNotToAPendingStory() {
+        let reader = StoryActionRailPlan.resolve(isOwnStory: false, canReply: true, isPublicStory: true,
+                                                 hasAudibleSound: false, commentCount: 0, hasTranslatableContent: false)
+        let author = StoryActionRailPlan.resolve(isOwnStory: true, canReply: false, isPublicStory: true,
+                                                 hasAudibleSound: false, commentCount: 0, hasTranslatableContent: false)
+        let pending = StoryActionRailPlan.resolve(isOwnStory: true, canReply: false, isPublicStory: true,
+                                                  hasAudibleSound: false, commentCount: 0, hasTranslatableContent: false,
+                                                  isPending: true)
+        XCTAssertTrue(reader.showsBookmark)
+        XCTAssertTrue(author.showsBookmark)
+        XCTAssertFalse(pending.showsBookmark)
+    }
+
+    func test_sidebar_mountsTheBookmark_afterReply_beforeForward() throws {
+        let source = try AppSourceGuard.unit("Meeshy/Features/Stories/Views/StoryViewerView+Sidebar.swift")
+        let reply = try XCTUnwrap(source.range(of: "            replyButton\n"))
+        let bookmark = try XCTUnwrap(source.range(of: "            bookmarkButton\n"))
+        let forward = try XCTUnwrap(source.range(of: "            forwardButton\n"))
+        XCTAssertLessThan(reply.lowerBound, bookmark.lowerBound)
+        XCTAssertLessThan(bookmark.lowerBound, forward.lowerBound)
+        XCTAssertTrue(source.contains("bookmarkStore.toggle(story)"))
     }
 }

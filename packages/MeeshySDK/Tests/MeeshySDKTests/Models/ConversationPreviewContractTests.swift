@@ -76,6 +76,23 @@ final class ConversationPreviewContractTests: XCTestCase {
         XCTAssertEqual(merged.lastMessageNature?.attachmentSummary?.kinds["audio"], 1)
     }
 
+    func test_conversationUpdated_carriesTheDeclaredAudioKind_andAnUnknownOneReadsAsAbsent() throws {
+        let attachment: (String, String) -> [String: Any] = { id, kind in
+            ["id": id, "mimeType": "audio/mp4", "originalName": "talkie.m4a", "duration": 9000, "audioKind": kind]
+        }
+        let event = try decodeEvent([
+            "lastMessageId": "m-1",
+            "lastMessageAt": "2026-09-23T10:00:00.000Z",
+            "lastMessageAttachments": [attachment("att-1", "talkie"), attachment("att-2", "podcast")],
+        ])
+
+        let merged = try XCTUnwrap(ConversationStore.merging(
+            row(lastMessageAt: Date(timeIntervalSince1970: 0)),
+            with: ConversationStoreSocketBridge.mapConversationUpdated(event, readerId: "u-me")))
+
+        XCTAssertEqual(merged.lastMessageAttachments.map(\.audioKind), [.talkie, nil])
+    }
+
     func test_conversationUpdated_protectedMessage_keepsItsFlags_withoutAnyAttachment() throws {
         let event = try decodeEvent([
             "lastMessageId": "m-1",

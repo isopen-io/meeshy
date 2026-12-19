@@ -25,9 +25,9 @@ struct ListedPostSharer {
         let fileSource = ShareFileSource.post(post)
         let result = try? await service.share(postId: post.id, platform: "system", generateLink: true)
         guard let result else {
-            return Outcome(link: ShareableLink.fallback(forPostId: post.id, fileSource: fileSource), recorded: false)
+            return Outcome(link: ShareableLink.fallback(for: post, fileSource: fileSource), recorded: false)
         }
         let tracked = result.shortUrl.flatMap(URL.init(string:)).map { ShareableLink(url: $0, fileSource: fileSource) }
-        return Outcome(link: tracked ?? ShareableLink.fallback(forPostId: post.id, fileSource: fileSource), recorded: true)
+        return Outcome(link: tracked ?? ShareableLink.fallback(for: post, fileSource: fileSource), recorded: true)
     }
 }

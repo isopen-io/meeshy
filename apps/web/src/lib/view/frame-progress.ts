@@ -1,4 +1,4 @@
-import { useEffect, type RefObject } from 'react';
+import { useEffect, useRef, type RefObject } from 'react';
 
 /**
  * LA PROGRESSION D'UN MÉDIA ÉCRITE À CHAQUE IMAGE (#9702) — la jumelle, pour
@@ -64,4 +64,56 @@ export function useFrameProgress(params: {
       el.style.willChange = '';
     };
   }, [media, playing, bar]);
+}
+
+export type FrameDrive = 'still' | 'frames' | 'events';
+
+export const frameDrive = (params: { readonly playing: boolean; readonly reducedMotion: boolean; readonly hasFrames: boolean }): FrameDrive => {
+  if (!params.playing) return 'still';
+  return params.reducedMotion || !params.hasFrames ? 'events' : 'frames';
+};
+
+const listensTo = (media: MediaClock): media is MediaClock & EventTarget => typeof (media as Partial<EventTarget>).addEventListener === 'function';
+
+export function driveMediaFrames(params: {
+  readonly media: MediaClock;
+  readonly drive: FrameDrive;
+  readonly write: (fraction: number) => void;
+  readonly schedule: (callback: (time: number) => void) => number;
+  readonly cancel: (handle: number) => void;
+}): () => void {
+  const { media, drive, write, schedule, cancel } = params;
+  if (drive === 'frames') return startFrameProgress({ media, write, schedule, cancel });
+  write(mediaFraction(media));
+  if (drive === 'still' || !listensTo(media)) return () => undefined;
+  const onTime = (): void => write(mediaFraction(media));
+  media.addEventListener('timeupdate', onTime);
+  return () => media.removeEventListener('timeupdate', onTime);
+}
+
+const reducedMotion = (): boolean => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+export function useMediaFrames(params: {
+  readonly media: MediaClock | null;
+  readonly playing: boolean;
+  readonly write: (fraction: number) => void;
+  readonly revision?: string | number;
+}): void {
+  const { media, playing, revision } = params;
+  const latest = useRef(params.write);
+  latest.current = params.write;
+  useEffect(() => {
+    if (media === null) {
+      latest.current(0);
+      return undefined;
+    }
+    const hasFrames = typeof requestAnimationFrame === 'function';
+    return driveMediaFrames({
+      media,
+      drive: frameDrive({ playing, reducedMotion: reducedMotion(), hasFrames }),
+      write: (fraction) => latest.current(fraction),
+      schedule: hasFrames ? requestAnimationFrame : () => 0,
+      cancel: hasFrames ? cancelAnimationFrame : () => undefined,
+    });
+  }, [media, playing, revision]);
 }

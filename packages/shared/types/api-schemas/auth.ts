@@ -11,6 +11,7 @@
 
 import { geolocationAttributionSchema, sessionMinimalSchema, sessionSchema } from './session.js';
 import { userSchema } from './user.js';
+import { deviceSeniorityDatesSchema } from '../device-seniority.js';
 import { nameMinLength, usernameMaxLength, usernameMinLength } from './identity-bounds.js';
 
 // =============================================================================
@@ -70,7 +71,8 @@ export const sessionsListResponseSchema = {
           items: sessionSchema
         },
         totalCount: { type: 'number', description: 'Total number of active sessions' },
-        geolocation: geolocationAttributionSchema
+        geolocation: geolocationAttributionSchema,
+        ...deviceSeniorityDatesSchema
       }
     }
   }

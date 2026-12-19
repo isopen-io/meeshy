@@ -63,6 +63,7 @@ struct MediaSaveFlowModifier: ViewModifier {
                 ShareSheet(activityItems: [staged.url])
                     .ignoresSafeArea()
             }
+            .modifier(KernelKeepFlowModifier(coordinator: coordinator))
             .overlay(alignment: .center) {
                 // Préparer un média marqué n'est pas instantané : graver le
                 // filigrane dans une vidéo la ré-encode. Sans cet indicateur,
@@ -77,14 +78,11 @@ struct MediaSaveFlowModifier: ViewModifier {
             .adaptiveOnChange(of: coordinator.lastOutcome) { _, outcome in
                 switch outcome {
                 case .saved(let destination):
-                    HapticFeedback.success()
                     FeedbackToastManager.shared.showSuccess(savedMessage(for: destination))
                 case .alreadyInPhotoLibrary:
-                    HapticFeedback.light()
                     FeedbackToastManager.shared.showSuccess(
                         NSLocalizedString("media.save.alreadyInPhotos", value: "Déjà dans la photothèque", comment: ""))
                 case .failed(let message):
-                    HapticFeedback.error()
                     FeedbackToastManager.shared.showError(message)
                 case nil:
                     break
@@ -101,6 +99,47 @@ struct MediaSaveFlowModifier: ViewModifier {
         case .share:
             return NSLocalizedString("media.save.done.share", value: "Partagé", comment: "")
         }
+    }
+}
+
+// MARK: - « Ajouter au Kernel »
+
+/// « Ajouter au Kernel » (#22453, #22451) : la feuille G6 tient son propre
+/// modèle du coffre — la fermer verrouille le Kernel —, et une publication à
+/// plusieurs médias demande d'abord ce qu'on garde.
+private struct KernelKeepFlowModifier: ViewModifier {
+    @ObservedObject var coordinator: MediaSaveCoordinator
+    @Environment(\.colorScheme) private var colorScheme
+
+    func body(content: Content) -> some View {
+        content
+            .sheet(item: $coordinator.kernelBatch) { batch in
+                KernelKeepSheet(batch: batch)
+                    .preferredColorScheme(colorScheme)
+            }
+            // G4 (#22451) : une publication à plusieurs médias demande d'abord
+            // ce qu'on garde — toute la publication, ou le média affiché.
+            .confirmationDialog(
+                Text(KernelKeepCopy.choiceTitle),
+                isPresented: Binding(
+                    get: { coordinator.pendingKernelChoice != nil },
+                    set: { presented in if !presented { coordinator.pendingKernelChoice = nil } }
+                ),
+                titleVisibility: .visible,
+                presenting: coordinator.pendingKernelChoice
+            ) { keep in
+                Button(KernelKeepCopy.wholePublication(count: keep.whole.count)) {
+                    Task { await coordinator.keepInKernel(choice: .whole, of: keep) }
+                }
+                if let position = keep.shownPosition {
+                    Button(KernelKeepCopy.shownMedia(position: position, of: keep.whole.count)) {
+                        Task { await coordinator.keepInKernel(choice: .shown, of: keep) }
+                    }
+                }
+                Button(NSLocalizedString("common.cancel", value: "Annuler", comment: ""), role: .cancel) {
+                    coordinator.pendingKernelChoice = nil
+                }
+            }
     }
 }
 
@@ -179,7 +218,6 @@ struct SavableMediaFullscreen<Content: View>: View {
     private func requestSave() {
         saveCoordinator.exitGate = exitGate
         guard exitGate.mayLeave(attachment.id) else { return }
-        HapticFeedback.light()
         saveCoordinator.save(MediaSaveRequest(
             kind: attachment.kind,
             origin: .transmitted,

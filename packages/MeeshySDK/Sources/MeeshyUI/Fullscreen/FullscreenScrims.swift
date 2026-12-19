@@ -32,7 +32,7 @@ public struct FullscreenScrims: View {
                 .frame(height: FullscreenScrimMetrics.bottomHeight)
         }
         .opacity(Self.opacity(chromeVisible: chromeVisible))
-        .animation(.spring(response: 0.32, dampingFraction: 0.78), value: chromeVisible)
+        .meeshyMotion(.rise, value: chromeVisible)
         .ignoresSafeArea()
         .allowsHitTesting(false)
         .accessibilityHidden(true)
@@ -52,6 +52,6 @@ public extension View {
         opacity(visible ? 1 : 0)
             .allowsHitTesting(visible)
             .accessibilityHidden(!visible)
-            .animation(.easeInOut(duration: 0.2), value: visible)
+            .meeshyMotion(.rise, value: visible)
     }
 }

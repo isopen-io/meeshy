@@ -26,11 +26,19 @@ import {
   attachmentIsReaderBound,
   signReaderAttachmentUrls,
   type ReaderBoundMessage,
+  type ReaderSigningContext,
   type SignableAttachment,
 } from '../services/attachments/signedAttachmentUrls';
 import { readerFileUrlSignerFromEnv, type ReaderFileUrlSigner } from '../services/attachments/readerFileSignature';
-import { ADMITTED_FILE_READER_WHERE, withoutExpiredShareLinks } from '../services/attachments/fileReaderAdmission';
+import {
+  LINKED_READER_SELECT,
+  withoutDeadShareLinks,
+  type ShareLinkBoundParticipant,
+} from '../services/attachments/fileReaderAdmission';
 import { participantUserRoomTargets } from './emitToConversationParticipants';
+import { scanLiveParticipants } from './conversationAudienceRooms';
+import { boundedParticipantRead } from './participantScanBound';
+import { servedQuotedAttachments, type QuotedMessageRow } from '../services/messaging/servedQuotedMessage';
 import { enhancedLogger } from '../utils/logger-enhanced.js';
 
 const logger = enhancedLogger.child({ module: 'ReaderSignedDelivery' });
@@ -75,6 +83,99 @@ export function carriesReaderBoundAttachment(input: {
   return input.signer !== null && asAttachments(input.attachments).some((piece) => attachmentIsReaderBound(input.message, piece));
 }
 
+/** Le tableau `attachments` d'un porteur (charge, citation), signé ; un porteur sans tableau traverse tel quel. */
+function withAttachmentsSigned<H extends object>(holder: H, context: ReaderSigningContext): H {
+  const attachments = (holder as { readonly attachments?: unknown }).attachments;
+  if (!Array.isArray(attachments)) return holder;
+  return {
+    ...holder,
+    attachments: attachments.map((entry: unknown) =>
+      typeof entry === 'object' && entry !== null ? signReaderAttachmentUrls(entry as SignableAttachment, context) : entry
+    ),
+  };
+}
+
+/**
+ * La ligne citée que porte une ligne `Message` relue avec sa citation, ou
+ * `null` — `null` aussi pour une citation d'une AUTRE conversation que la ligne
+ * porteuse (ou dont l'une des deux conversations est illisible) : ses pièces ne
+ * se signent pas pour les lecteurs de celle-ci (calque `quotedContentMayNotTravel`).
+ */
+export function quotedRowOf(message: object): QuotedMessageRow | null {
+  const { replyTo: quoted, conversationId } = message as { readonly replyTo?: unknown; readonly conversationId?: unknown };
+  if (typeof quoted !== 'object' || quoted === null) return null;
+  const quotedConversationId = (quoted as { readonly conversationId?: unknown }).conversationId;
+  return typeof conversationId === 'string' && quotedConversationId === conversationId ? (quoted as QuotedMessageRow) : null;
+}
+
+const carriesUrl = (piece: SignableAttachment): boolean =>
+  typeof piece.fileUrl === 'string' || typeof piece.thumbnailUrl === 'string';
+
+/** Les pièces que la citation SERT (masquées retirées, supprimée vide), celles qui portent une adresse. */
+function servedQuotedPieces(quoted: object | null | undefined): readonly SignableAttachment[] {
+  const row = quoted as QuotedMessageRow | null | undefined;
+  if (!row || row.deletedAt || !Array.isArray(row.attachments)) return [];
+  return asAttachments(servedQuotedAttachments(row, row.attachments)).filter(carriesUrl);
+}
+
+/**
+ * #18470 — une pièce que la CITATION sert se lit-elle par lecteur ? Une réponse
+ * texte qui cite une photo scellée au repos (#13100) n'a aucune pièce à elle,
+ * mais sa citation porte une adresse que la route nue refuse.
+ */
+export function quoteCarriesReaderBoundAttachment(input: {
+  readonly quoted?: object | null;
+  readonly signer: ReaderFileUrlSigner | null;
+}): boolean {
+  if (input.signer === null || !input.quoted) return false;
+  const protection = protectionOfFullMessageRow(input.quoted);
+  return servedQuotedPieces(input.quoted).some((piece) => attachmentIsReaderBound(protection, piece));
+}
+
+/**
+ * La citation SERVIE d'une charge, ses pièces signées pour UN lecteur. La
+ * protection se lit sur la ligne citée BRUTE (`quoted`), jamais sur la
+ * citation servie dont les colonnes sont réécrites pour le lecteur.
+ */
+export function signedQuotedReply<R extends object>(
+  reply: R,
+  input: { readonly quoted: object | null | undefined; readonly participantId: string | undefined; readonly signer: ReaderFileUrlSigner | null }
+): R {
+  if (!input.quoted || !input.signer || !input.participantId) return reply;
+  return withAttachmentsSigned(reply, {
+    message: protectionOfFullMessageRow(input.quoted),
+    readerParticipantId: input.participantId,
+    signer: input.signer,
+  });
+}
+
+const withQuoteSigned = <P extends object>(
+  payload: P,
+  input: { readonly quoted?: object | null; readonly participantId: string; readonly signer: ReaderFileUrlSigner | null }
+): P => {
+  const reply = (payload as { readonly replyTo?: unknown }).replyTo;
+  if (typeof reply !== 'object' || reply === null || !input.quoted) return payload;
+  return { ...payload, replyTo: signedQuotedReply(reply, { ...input, quoted: input.quoted }) };
+};
+
+/**
+ * Les destinataires d'une remise par lecteur, ET si ce sont TOUS les
+ * destinataires.
+ *
+ * Le second champ n'est pas une décoration : en régime par lecteur il n'y a
+ * AUCUNE diffusion de room (`emitPerReader` n'itère que `targets`), donc cette
+ * liste EST l'audience entière. Une liste tronquée ne sert pas une audience
+ * appauvrie — elle perd pour de bon, en direct, les lecteurs qu'elle n'a pas
+ * nommés, l'EXPÉDITEUR compris, dont la charge est la seule à porter
+ * `clientMessageId`. La taire dans un tableau court serait l'ignorance rendue
+ * comme une affirmation.
+ */
+export type ReaderSignedTargets = {
+  readonly targets: ReadonlyArray<ReaderSignedTarget>;
+  /** `false` ⇒ la borne a été atteinte : des lecteurs ADMIS ne sont pas nommés. */
+  readonly complete: boolean;
+};
+
 /**
  * Les destinataires d'une remise par lecteur, ou `null` quand la diffusion de
  * room suffit (sans aucune requête). Les destinataires sont TOUJOURS relus ici,
@@ -82,6 +183,23 @@ export function carriesReaderBoundAttachment(input: {
  * (`fileReaderAdmission.ts` : actif, jamais banni, lien d'entrée non échu) —
  * jamais pris d'une liste de l'appelant, chargée pour une autre question : une
  * adresse signée ne part qu'à qui la route servirait.
+ *
+ * ─── La lecture est BORNÉE (#20918) ─────────────────────────────────────────
+ *
+ * Elle ne l'était pas : un `findMany` sans `take`, donc la table ENTIÈRE à
+ * chaque message porteur d'une pièce protégée. Toutes ses pairs passent par
+ * `scanLiveParticipants`, le site unique de la borne, de la sonde `cap + 1`, du
+ * journal de troncature et du verdict de complétude — et sa clause est
+ * EXACTEMENT celle de ce site (`ADMITTED_FILE_READER_WHERE` est une affectation
+ * directe de `PARTICIPATION_VIVANTE`, ce qu'un témoin de ce lot garde : le jour
+ * où les deux divergent, ce site doit être relu, pas suivre en silence).
+ *
+ * **La panne LÈVE encore**, et c'est tout l'objet de `boundedParticipantRead` :
+ * `scanLiveParticipants` rend une panne et une troncature par la même valeur,
+ * et les deux ne s'arbitrent pas pareil ici. L'arbitrage de la panne est écrit
+ * depuis #16965 sur {@link readerSignedPlanForMessageId} — les destinataires
+ * n'ont AUCUNE valeur de repli, retomber sur la room servirait l'adresse nue
+ * d'une pièce établie comme protégée — et ce lot ne le retourne pas.
  */
 export async function readerSignedTargets(
   prisma: Pick<PrismaClient, 'participant' | 'conversationShareLink'>,
@@ -91,39 +209,64 @@ export async function readerSignedTargets(
     readonly attachments: unknown;
     readonly signer: ReaderFileUrlSigner | null;
     readonly now: Date;
+    readonly quoted?: object | null;
+    /**
+     * Le plafond, paramétrable pour qu'un témoin puisse l'ATTEINDRE sans
+     * fabriquer 50 001 lignes. La production ne le passe jamais.
+     */
+    readonly cap?: number;
   }
-): Promise<ReadonlyArray<ReaderSignedTarget> | null> {
-  if (!carriesReaderBoundAttachment(input)) return null;
-  const rows = await prisma.participant.findMany({
-    where: { conversationId: input.conversationId, ...ADMITTED_FILE_READER_WHERE },
-    select: { id: true, userId: true, shareLinkId: true },
-  });
-  const admitted = await withoutExpiredShareLinks(prisma, rows, input.now);
-  return participantUserRoomTargets(admitted).map(({ room, participant }) => ({
-    room,
-    key: participant.userId ?? participant.id,
-    participantId: participant.id,
-  }));
+): Promise<ReaderSignedTargets | null> {
+  if (!carriesReaderBoundAttachment(input) && !quoteCarriesReaderBoundAttachment(input)) return null;
+  const scan = await boundedParticipantRead<ShareLinkBoundParticipant & { readonly id: string }>(
+    (scanOptions) =>
+      scanLiveParticipants(
+        prisma,
+        input.conversationId,
+        { id: true, userId: true, ...LINKED_READER_SELECT },
+        scanOptions,
+      ),
+    'reader-signed-targets',
+    input.cap,
+  );
+  const admitted = await withoutDeadShareLinks(prisma, scan.rows, input.now);
+  return {
+    targets: participantUserRoomTargets(admitted).map(({ room, participant }) => ({
+      room,
+      key: participant.userId ?? participant.id,
+      participantId: participant.id,
+    })),
+    complete: scan.complete,
+  };
 }
 
 /** La charge d'UN lecteur : la même, ses adresses de pièces signées pour lui. */
 export function signedForReader<P extends object>(
   payload: P,
-  input: { readonly message: ReaderBoundMessage; readonly participantId: string; readonly signer: ReaderFileUrlSigner | null }
+  input: {
+    readonly message: ReaderBoundMessage;
+    readonly participantId: string;
+    readonly signer: ReaderFileUrlSigner | null;
+    readonly quoted?: object | null;
+  }
 ): P {
-  const attachments = (payload as { readonly attachments?: unknown }).attachments;
-  if (!Array.isArray(attachments)) return payload;
-  const context = { message: input.message, readerParticipantId: input.participantId, signer: input.signer };
-  return {
-    ...payload,
-    attachments: attachments.map((entry: unknown) =>
-      typeof entry === 'object' && entry !== null ? signReaderAttachmentUrls(entry as SignableAttachment, context) : entry
-    ),
-  };
+  return withAttachmentsSigned(withQuoteSigned(payload, input), {
+    message: input.message,
+    readerParticipantId: input.participantId,
+    signer: input.signer,
+  });
 }
 
 export type ReaderSignedPlan = {
   readonly targets: ReadonlyArray<ReaderSignedTarget>;
+  /**
+   * `false` ⇒ la borne de la lecture d'audience a été atteinte, donc des
+   * lecteurs ADMIS ne sont PAS dans `targets` et ne recevront rien en direct
+   * (#20918). Le plan le PORTE au lieu de le taire : en régime par lecteur il
+   * n'y a aucune diffusion de room derrière, donc un tableau court est une
+   * perte, pas une audience plus étroite.
+   */
+  readonly complete: boolean;
   /** La charge d'un lecteur : son tableau `attachments` signé pour lui. */
   readonly signFor: <P extends object>(payload: P, participantId: string) => P;
   /** Une pièce seule (`message:attachment-updated`), signée pour un lecteur. */
@@ -138,14 +281,26 @@ async function planFor(
     readonly attachments: unknown;
     readonly signer: ReaderFileUrlSigner | null;
     readonly now: Date;
+    readonly quoted?: object | null;
   }
 ): Promise<ReaderSignedPlan | null> {
-  const { protection, signer } = input;
-  const targets = await readerSignedTargets(prisma, { ...input, message: protection });
-  if (!targets) return null;
+  const { protection, signer, quoted } = input;
+  const scan = await readerSignedTargets(prisma, { ...input, message: protection });
+  if (!scan) return null;
+  // Le second lecteur du verdict, et il dit ce que le journal de la borne ne
+  // peut pas dire : `scanLiveParticipants` nomme la troncature d'une LECTURE,
+  // ici on nomme sa CONSÉQUENCE — une remise par lecteur dont l'audience est
+  // l'unique sortie directe, donc des lecteurs perdus pour de bon.
+  if (!scan.complete) {
+    logger.warn('reader-signed plan: audience truncated by cap — these readers get nothing live', {
+      conversationId: input.conversationId,
+      named: scan.targets.length,
+    });
+  }
   return {
-    targets,
-    signFor: (payload, participantId) => signedForReader(payload, { message: protection, participantId, signer }),
+    targets: scan.targets,
+    complete: scan.complete,
+    signFor: (payload, participantId) => signedForReader(payload, { message: protection, participantId, signer, quoted }),
     signAttachment: (attachment, participantId) =>
       signReaderAttachmentUrls(attachment, { message: protection, readerParticipantId: participantId, signer }),
   };
@@ -168,6 +323,7 @@ export async function readerSignedPlan(
     attachments: input.attachments,
     signer: readerFileUrlSignerFromEnv(now),
     now,
+    quoted: quotedRowOf(input.message),
   });
 }
 

@@ -185,12 +185,12 @@ final class LentilleRowBehaviourAnchorTests: XCTestCase {
 
     // behaviour-matrix:L05
     /// Un message position-seule dit « Position » et le nom du lieu, sous
-    /// `mappin.and.ellipse`.
+    /// `meeshy.pin`, la goutte Meeshy.
     func test_L05_locationOnlyMessage_saysThePlaceName() {
         let preview = composed {
             $0.lastMessageLocation = SharedPlace(latitude: 48.8, longitude: 2.3, name: "Gare de Lyon")
         }
-        XCTAssertEqual(ConversationPreviewLine.symbol(for: preview.icon), "mappin.and.ellipse")
+        XCTAssertEqual(ConversationPreviewLine.symbol(for: preview.icon), "meeshy.pin")
         XCTAssertTrue(preview.segments.contains(.label("Gare de Lyon")), "\(preview.segments)")
     }
 
@@ -502,4 +502,31 @@ final class LentilleRowBehaviourAnchorTests: XCTestCase {
             "(LentilleSkeletonGeometryTests)."
         )
     }
+
+    // MARK: - #21692 (M1) — « Rejoindre » n'est plus sous la couche de gestes
+
+    func test_joinHitRect_shortButton_growsTo44Tall_aroundItsCentre() {
+        let row = CGRect(x: 0, y: 0, width: 390, height: 80)
+        let rect = LiveCallJoinHitRule.hitRect(for: CGRect(x: 300, y: 30, width: 70, height: 20), in: row)
+        XCTAssertEqual(rect.height, MeeshyControlSize.tapTarget)
+        XCTAssertEqual(rect.midY, 40)
+        XCTAssertEqual(rect.width, 70 + 2 * LiveCallJoinHitRule.sideSlack)
+    }
+
+    func test_joinHitRect_nearTheRowEdge_neverLeavesTheRow() {
+        let row = CGRect(x: 0, y: 0, width: 390, height: 80)
+        let rect = LiveCallJoinHitRule.hitRect(for: CGRect(x: 330, y: 2, width: 58, height: 20), in: row)
+        XCTAssertGreaterThanOrEqual(rect.minY, 0)
+        XCTAssertLessThanOrEqual(rect.maxX, 390)
+    }
+
+    func test_customRowBranch_placesTheJoinTargetAboveItsGestureLayer() throws {
+        let rows = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/ConversationListView.swift"))
+        let layer = try XCTUnwrap(rows.range(of: ".modifier(RowPressBounceModifier("))
+        let join = try XCTUnwrap(rows.range(of: ".overlayPreferenceValue(LiveCallJoinBoundsKey.self)"))
+        XCTAssertLessThan(layer.lowerBound, join.lowerBound, "la cible se pose APRÈS (au-dessus de) la couche de gestes")
+        let preview = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/ConversationPreviewLine.swift"))
+        XCTAssertTrue(preview.contains(".anchorPreference(key: LiveCallJoinBoundsKey.self, value: .bounds)"))
+    }
 }
+

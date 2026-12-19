@@ -1,0 +1,47 @@
+.thread-notice-pill,
+.thread-older-pill {
+  animation: thread-notice-in var(--motion-rise-duration) var(--motion-rise) both;
+}
+
+@keyframes thread-notice-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes thread-notice-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.thread-notice-drop {
+  animation: thread-notice-drop var(--motion-rise-duration) var(--motion-rise) both;
+}
+
+@keyframes thread-notice-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .thread-notice-pill,
+  .thread-older-pill,
+  .thread-notice-drop {
+    animation-name: thread-notice-fade;
+  }
+}

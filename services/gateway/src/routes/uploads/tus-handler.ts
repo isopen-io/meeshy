@@ -57,6 +57,8 @@ import {
   uploadLimitPolicyFromEnv,
   uploadSizeRefusal,
 } from '../../services/attachments/upload-admission';
+import { declaredProvenanceFields } from '../../services/attachments/declaredProvenance.js';
+import { captureClientFacts, traceCaptureOverLimit } from '../../services/attachments/captureOverLimit.js';
 
 const logger = enhancedLogger.child({ module: 'TusHandler' });
 
@@ -720,8 +722,38 @@ export async function registerTusRoutes(fastify: FastifyInstance, opts: TusRoute
           ? clientDeclaredTranscription(upload.metadata?.transcription)
           : undefined;
 
+        // #21177, #21184 — `origin` et `audiokind` en chaînes ; l'origine
+        // déclarée prime sur l'ancien booléen, une valeur invalide est ignorée.
+        const provenance = declaredProvenanceFields({
+          declaredOrigin: upload.metadata?.origin,
+          legacyCapturedInApp: upload.metadata?.capturedinapp === 'true',
+          declaredAudioKind: upload.metadata?.audiokind,
+          declaredVoicemailCallId: upload.metadata?.voicemailcallid,
+          attachmentType,
+        });
         const attachment = await prisma.messageAttachment.create({
           data: {
+            // #19801 — LA CLÉ D'ATTENTE SE POSE, elle ne se déduit pas. Prisma
+            // n'écrit pas un champ optionnel qu'on ne lui donne pas : sans cette
+            // ligne le document n'a AUCUNE clé `messageId`, et
+            // `{ messageId: null }` — une ÉGALITÉ sous MongoDB — ne l'apparie
+            // jamais (`utils/prisma-unset.ts`). TROIS lecteurs de cette colonne
+            // cherchent une pièce « encore libre », et ils ne la cherchent pas
+            // de la même façon :
+            //   - `MaintenanceService.cleanupOrphanedAttachments` — égalité
+            //     NUE, donc il ne voyait aucun média poussé ici puis jamais
+            //     envoyé : fuite de stockage silencieuse, le défaut de #19801 ;
+            //   - `FREE_ATTACHMENT` (`services/calls/callRecordingLink.ts`) —
+            //     dit déjà les deux états d'absence ;
+            //   - `AttachmentService.associateAttachmentsToMessage` —
+            //     l'ATTACHEMENT lui-même, par `unsetOrNull('messageId')`. C'est
+            //     lui qui rend l'ARRIÉRÉ d'avant #19801 encore attachable : une
+            //     pièce sans la clé peut toujours rejoindre un message, elle ne
+            //     peut simplement pas être balayée.
+            // La branche `PostMedia` du MÊME `else` — même fonction, même
+            // `if/else`, 87 lignes plus haut — pose `postId: null` pour
+            // exactement cette raison.
+            messageId: null,
             originalName: filename,
             ...persistedRenditionFields(rendered),
             ...processingFields,
@@ -751,13 +783,15 @@ export async function registerTusRoutes(fastify: FastifyInstance, opts: TusRoute
             // capture », et une garde de confidentialité qu'une coercition
             // ouvre ne garde rien.
             // @see packages/shared/utils/forward-to-publication.ts
-            capturedInApp: upload.metadata?.capturedinapp === 'true',
+            ...provenance,
             ...description,
             ...lensAttribution,
             ...(clientTranscription ? { metadata: { transcription: clientTranscription } } : {}),
           },
         });
         recordId = attachment.id;
+        // #21184 — tracé, jamais refusé ; les en-têtes sont ceux de la requête qui finalise.
+        traceCaptureOverLimit({ mimeType: rendered.storedMimeType, ...provenance, duration: metadata.duration }, captureClientFacts(_req.headers));
         await scheduleDeferred('messageAttachment', attachment.id);
         if ('alt' in description) triggerMessageAttachmentAltTranslation(attachment.id);
         logger.info(`[TUS] MessageAttachment created: ${path.basename(rendered.storedPath)} (${rendered.storedSize} bytes)`);

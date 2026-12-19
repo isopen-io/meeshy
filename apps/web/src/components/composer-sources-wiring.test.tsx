@@ -133,7 +133,7 @@ describe('Emoji — la tuile INSÈRE dans le texte en cours (#7280)', () => {
     expect(fieldOf(el).value).toBe('🔥');
   });
 
-  test('la palette se referme après le choix — jamais deux surfaces empilées', async () => {
+  test('la palette reste ouverte après le choix (#23058), et le tiroir s’est effacé devant elle — jamais deux surfaces empilées', async () => {
     const el = await mountComposer();
     await openPanel(el);
     await act(async () => {
@@ -143,7 +143,8 @@ describe('Emoji — la tuile INSÈRE dans le texte en cours (#7280)', () => {
     await act(async () => {
       el.querySelector<HTMLButtonElement>('button[aria-label="🔥"]')?.click();
     });
-    expect(el.querySelector('button[aria-label="🔥"]')).toBeNull();
+    expect(el.querySelector('button[aria-label="🔥"]')).not.toBeNull();
+    expect(el.querySelector('[data-composer-source="emoji"]')).toBeNull();
   });
 });
 

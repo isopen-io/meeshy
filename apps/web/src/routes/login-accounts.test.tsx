@@ -5,21 +5,22 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test
 import { createAccountSwitcher, createAccountVault } from '@/lib/api/accounts';
 import type { LoginRequest, LoginResponseData } from '@/lib/api/auth';
 import type { ApiResult } from '@/lib/api/http';
+import { PRODUCTION_ORIGIN } from '@/lib/api/production-origin';
 import { sessionStore, type SessionStorage, type SessionUser } from '@/lib/api/session';
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
-import { LoginDoors } from '@/routes/login';
+import { LoginForm } from '@/routes/login';
 import { typeInto } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 /**
  * LES COMPTES DE L'APPAREIL À L'ÉCRAN DE CONNEXION (#8286) — la liste (avatar,
  * nom, @pseudo), la bascule SANS mot de passe vers un compte gardé, et la case
- * « Rester connecté sur cet appareil » proposée au compte SUPPLÉMENTAIRE.
+ * « Rester connecté », proposée à chaque compte (#24012).
  */
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 
 beforeAll(async () => {
-  ensureHappyDomRegistered({ url: 'http://localhost/login?methode=password' });
+  ensureHappyDomRegistered({ url: 'http://localhost/login' });
   globals.IS_REACT_ACT_ENVIRONMENT = true;
   await loadInterfaceCatalog('fr');
 });
@@ -38,7 +39,7 @@ afterEach(() => {
   });
   container.remove();
   sessionStore.getState().clearSession();
-  window.history.replaceState({}, '', '/login?methode=password');
+  window.history.replaceState({}, '', '/login');
 });
 
 function memoryStorage(): SessionStorage {
@@ -76,7 +77,7 @@ function mount(accounts: ReturnType<typeof makeAccounts>, login = loginStub().lo
   document.body.appendChild(container);
   root = createRoot(container);
   act(() => {
-    root.render(<LoginDoors method="password" passwordLogin={login} accounts={accounts} />);
+    root.render(<LoginForm passwordLogin={login} accounts={accounts} />);
   });
   return container;
 }
@@ -156,15 +157,15 @@ describe('la liste des comptes de l’appareil', () => {
   });
 });
 
-describe('« Rester connecté sur cet appareil »', () => {
-  test('n’est pas proposée au premier compte, qui est gardé sans question', async () => {
+describe('« Rester connecté »', () => {
+  test('est proposée, cochée, au premier compte du navigateur aussi (#24012)', async () => {
     const accounts = makeAccounts();
     const stub = loginStub();
     const el = mount(accounts, stub.login);
 
-    expect(el.querySelector('[data-keep-signed-in]')).toBeNull();
+    expect(el.querySelector<HTMLInputElement>('[data-keep-signed-in] input[type="checkbox"]')?.checked).toBe(true);
     await submit(el);
-    expect(stub.calls[0]).toEqual({ username: 'carol', password: 'secret-1' });
+    expect(stub.calls[0]).toEqual({ username: 'carol', password: 'secret-1', rememberDevice: true });
   });
 
   test('est proposée, cochée, dès qu’un autre compte garde sa session', async () => {
@@ -205,5 +206,31 @@ describe('« Rester connecté sur cet appareil »', () => {
     });
 
     expect(accounts.vault.list().find((account) => account.user.id === 'b2')?.keepsSession).toBe(false);
+  });
+});
+
+describe('sept sessions gardées en production (#21245)', () => {
+  test('la 8e connexion ferme côté serveur la session gardée la moins récemment utilisée, son compte reste listé', () => {
+    const clock = { now: Date.now() };
+    const now = () => clock.now;
+    const ended: string[] = [];
+    const vault = createAccountVault({ storage: memoryStorage(), now, origin: PRODUCTION_ORIGIN });
+    const switcher = createAccountSwitcher({ vault, store: sessionStore, now, endServerSession: (session) => void ended.push(session.token) });
+    const accounts = { vault, switcher };
+    Array.from({ length: 7 }, (_, index) => {
+      clock.now += 1000;
+      withSuspended(accounts, { id: `u${index + 1}`, username: `user${index + 1}` }, `t${index + 1}`);
+    });
+    mount(accounts);
+
+    clock.now += 1000;
+    act(() => {
+      sessionStore.getState().establish({ user: bob, token: 'tB', sessionToken: 's-tB', expiresIn: 3600 });
+    });
+
+    expect(ended).toEqual(['t1']);
+    expect(vault.list()).toHaveLength(8);
+    expect(vault.hasPreservedSession('u1')).toBe(false);
+    expect(vault.hasPreservedSession('u2')).toBe(true);
   });
 });

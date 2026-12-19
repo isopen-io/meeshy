@@ -55,6 +55,8 @@ import me.meeshy.sdk.model.playback.AudioPlaybackState
 import me.meeshy.ui.component.rememberPresence
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyTheme
+import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.theme.MeeshyMotion
 
 /**
  * **Ce que le plein écran audio demande au lecteur partagé** — une couture mince, pour que l'écran ignore le coordinateur,
@@ -220,6 +222,7 @@ public fun AudioFullscreenScreen(
     BackHandler { if (chrome.overlay != null) chrome = chrome.closingOverlay() else dismiss() }
 
     val density = LocalDensity.current
+    val reduceMotion = LocalReduceMotion.current
     val dragOffset = remember { Animatable(0f) }
     var translation by remember { mutableStateOf(0f) }
 
@@ -241,7 +244,7 @@ public fun AudioFullscreenScreen(
                     onDragStopped = { velocity ->
                         val closes = AudioFullscreenDismissDrag.dismisses(translation, velocity / density.density, heightDp)
                         translation = 0f
-                        if (closes) dismiss() else dragOffset.animateTo(0f)
+                        if (closes) dismiss() else if (reduceMotion) dragOffset.snapTo(0f) else dragOffset.animateTo(0f, MeeshyMotion.springDefault())
                     },
                 ),
         ) { index ->

@@ -186,6 +186,8 @@ export const PREVIEW_MEDIA_ATTACHMENT_SELECT = {
   width: true,
   height: true,
   pageCount: true,
+  // #21184 — la nature d'un audio : « Talkie », « Message après un appel manqué ».
+  audioKind: true,
   // #7594 — le texte alternatif et la protection propre de la pièce.
   alt: true,
   isViewOnce: true,
@@ -221,6 +223,7 @@ export interface PreviewMediaAttachmentInput {
   readonly width?: number | null;
   readonly height?: number | null;
   readonly pageCount?: number | null;
+  readonly audioKind?: string | null;
   readonly alt?: string | null;
   readonly isViewOnce?: boolean | null;
   readonly isBlurred?: boolean | null;
@@ -307,6 +310,7 @@ function normalizePreviewAttachment(
     width: attachment.width ?? null,
     height: attachment.height ?? null,
     pageCount: attachment.pageCount ?? null,
+    audioKind: attachment.audioKind ?? null,
     // #7594 — le texte alternatif est du CONTENU, retenu sous protection du
     // message ou de la pièce ; la protection de la pièce part toujours.
     alt: previewAltOf(attachment, isPreviewWithheld(messageProtection)),

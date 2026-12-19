@@ -120,7 +120,7 @@ public class TusUploadRepository @Inject constructor(
             is MediaUploadSource.OnDisk -> digests.digest(source.file) { ContentHash.sha256Hex(source) }
             else -> ContentHash.sha256Hex(source)
         }
-        return TusCheckpointKey.ofContent(digest, context, extras.thumbHash, extras.transcription, extras.capturedInApp)
+        return TusCheckpointKey.ofContent(digest, context, extras.thumbHash, extras.transcription, extras.capturedInApp, extras.provenance)
     }
 
     /**
@@ -178,6 +178,7 @@ public class TusUploadRepository @Inject constructor(
                     uploadLength = totalBytes,
                     uploadMetadata = TusUploadMetadata.headerValue(
                         fileName, mimeType, context, extras.thumbHash, extras.transcription, extras.capturedInApp,
+                        extras.provenance,
                     ),
                     tusResumable = TusUploadMetadata.TUS_RESUMABLE_VERSION,
                     bearer = extras.authorization,

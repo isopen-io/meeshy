@@ -25,7 +25,8 @@ final class OnboardingViewModelTests: XCTestCase {
             eligible: eligible,
             completedAt: nil,
             seenSteps: seen,
-            prefilledSteps: prefilled,
+            // « Montre-toi » (#17236) est réglée : ces témoins suivent les autres cartes.
+            prefilledSteps: prefilled + [.profile],
             globalConversationId: globalId,
             protectedRegime: protectedRegime,
             storyDefaultVisibility: protectedRegime ? .friends : .public,
@@ -418,6 +419,34 @@ final class OnboardingViewModelTests: XCTestCase {
         await sut.model.sendGreeting()
 
         XCTAssertEqual(sut.messages.sendCallCount, 1)
+    }
+
+    /// #6915 — « Réessayer » renvoie le salut COMPOSÉ, que le serveur a peut-être
+    /// déjà reçu : la même clé, que la déduplication reconnaît.
+    func test_sendGreeting_retryAfterFailure_carriesTheComposedKey() async {
+        let sut = makeSUT(state: makeState(seen: [.languages]))
+        sut.messages.sendResults = [.failure(URLError(.timedOut))]
+        await sut.model.start(user: makeUser())
+
+        await sut.model.sendGreeting()
+        await sut.model.sendGreeting()
+
+        XCTAssertEqual(sut.messages.sentRequests.count, 2)
+        XCTAssertEqual(sut.messages.sentRequests[0].clientMessageId, sut.messages.sentRequests[1].clientMessageId)
+        XCTAssertEqual(sut.model.greetingState, .sent)
+    }
+
+    func test_sendGreeting_editedAfterFailure_isANewMessage() async {
+        let sut = makeSUT(state: makeState(seen: [.languages]))
+        sut.messages.sendResults = [.failure(URLError(.timedOut))]
+        await sut.model.start(user: makeUser())
+
+        await sut.model.sendGreeting()
+        sut.model.greetingDraft = "Salut tout le monde !"
+        await sut.model.sendGreeting()
+
+        XCTAssertEqual(sut.messages.sentRequests.count, 2)
+        XCTAssertNotEqual(sut.messages.sentRequests[0].clientMessageId, sut.messages.sentRequests[1].clientMessageId)
     }
 
     // MARK: - Carte 3 — première story

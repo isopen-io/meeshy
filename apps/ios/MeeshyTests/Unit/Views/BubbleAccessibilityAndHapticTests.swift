@@ -141,6 +141,51 @@ final class MessageRowOfferLawTests: XCTestCase {
         XCTAssertEqual(offer.accessibilityActions, [])
     }
 
+    // MARK: - #17441 : un avis AFFICHÉ se cite
+
+    private func notice(call: CallSummaryMetadata? = nil, join: JoinNoticeMetadata? = nil, arrivals: ArrivalsNoticeMetadata? = nil) -> Message {
+        Message(
+            id: "6a0ad86a6e21a483b4443d21",
+            conversationId: "6a0ad86a6e21a483b4443d99",
+            senderId: "6a0ad86a6e21a483b4443da2",
+            content: "Appel manqué",
+            messageSource: .system,
+            createdAt: now.addingTimeInterval(-3600),
+            updatedAt: now.addingTimeInterval(-3600),
+            senderUserId: otherId,
+            callSummary: call,
+            joinNotice: join,
+            arrivalsNotice: arrivals
+        )
+    }
+
+    func test_offer_aMissedCallAnArrivalAndGroupedArrivals_offerReplyOnly() {
+        let call = CallSummaryMetadata(
+            callId: "c-1", initiatorId: otherId, callType: .audio, outcome: .missed,
+            durationSeconds: 0, bytesTotal: nil, bytesEstimated: false, networkQuality: nil
+        )
+        let join = JoinNoticeMetadata(participantId: "p-1", displayName: "Bruno", isAnonymous: false, viaShareLink: false)
+        let arrivals = ArrivalsNoticeMetadata(
+            arrivals: [ArrivalsNoticeMetadata.Arrival(participantId: "p-1", displayName: "Aïcha")],
+            count: 1, windowStartedAt: "2026-11-10T08:00:00.000Z"
+        )
+        for subject in [notice(call: call), notice(join: join), notice(arrivals: arrivals)] {
+            let offer = lawOffer(subject, authority())
+            XCTAssertTrue(offer.canReply, "un avis affiché se cite")
+            XCTAssertFalse(offer.canForward, "un avis ne se transfère pas")
+            XCTAssertFalse(offer.canEdit)
+            XCTAssertEqual(offer.accessibilityActions, [.reply])
+        }
+    }
+
+    func test_offer_aNoticeInAnAnnouncementChannelWithoutTheWritingRank_offersNoReply() {
+        let call = CallSummaryMetadata(
+            callId: "c-1", initiatorId: otherId, callType: .audio, outcome: .missed,
+            durationSeconds: 0, bytesTotal: nil, bytesEstimated: false, networkQuality: nil
+        )
+        XCTAssertFalse(lawOffer(notice(call: call), authority(isAnnouncementChannel: true)).canReply)
+    }
+
     func test_offer_anAnnouncementChannelWithoutTheWritingRank_offersNoReply() {
         let offer = lawOffer(message(), authority(isAnnouncementChannel: true))
         XCTAssertFalse(offer.canReply, "un membre sans rang d'écriture ne répond pas dans un canal d'annonce")
@@ -271,18 +316,21 @@ final class MessageRowOfferLawTests: XCTestCase {
         let rows = try AppSourceGuard.unit("Meeshy/Features/Main/Views/MessageListViewController+Rows.swift")
         XCTAssertTrue(rows.contains("onSwipeReply: offer.canReply ?"), "sans verdict, le glissé vers « Répondre » ne s'arme pas")
         XCTAssertTrue(rows.contains("onSwipeForward: offer.canForward ?"), "sans verdict, le glissé vers « Transférer » ne s'arme pas")
-        XCTAssertTrue(rows.contains("repondre: offer.canReply ? callbacks.swipeReply : nil"), "le double toucher suit le même verdict")
-        XCTAssertTrue(rows.contains("transferer: offer.canForward ? callbacks.swipeForward : nil"))
+        let doubleTap = try AppSourceGuard.unit("Meeshy/Features/Main/Views/NativeMessageEditMenu.swift")
+        XCTAssertTrue(doubleTap.contains("repondre: offer.canReply ? callbacks.swipeReply : nil"), "le double toucher suit le même verdict")
+        XCTAssertTrue(doubleTap.contains("transferer: offer.canForward ? callbacks.swipeForward : nil"))
     }
 
-    /// La barre de réaction rapide est une porte de plus : « Répondre » n'y est
-    /// rendu que si la loi l'offre (un bouton sans effet n'existe pas), et
-    /// « Transférer » lit le verdict de la loi, pas la seule loi de sortie.
-    func test_quickReactionBar_readsTheSameOffer() throws {
+    /// La barre de réaction rapide ne porte que ses emojis (#21691) : sa
+    /// rangée d'actions n'était jamais rendue et a quitté le fil. « Répondre »
+    /// et « Transférer » restent aux portes qui lisent le verdict de la loi —
+    /// le glissé, le double toucher et le menu d'appui long (témoin ci-dessus).
+    func test_quickReactionBar_carriesNoActionDoor_theRowDoorsReadTheOffer() throws {
         let row = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Views/ConversationView+MessageRow.swift"))
-        XCTAssertTrue(row.contains("let offer = viewModel.messageIndex(for: messageId).map { MessageRowOffer.of(viewModel.messages[$0], authority: menuAuthority) } ?? .closed"))
-        XCTAssertTrue(row.contains("if offer.canReply {"), "« Répondre » n'est rendu que si la loi l'offre")
-        XCTAssertTrue(row.contains("if offer.canForward {"), "« Transférer » lit le verdict de la loi")
-        XCTAssertFalse(row.contains("viewModel.messages[$0].isForwardable"), "la barre ne relit plus la seule loi de sortie")
+        XCTAssertFalse(row.contains("QuickReactionActionsRow"), "la barre ne redouble pas les portes du message")
+        XCTAssertTrue(row.contains("return quickReactionEmojiStrip(messageId: messageId, emojis: topReactions)"))
+        XCTAssertTrue(row.contains("guard MessageRowOffer.of(msg, authority: menuAuthority).canReply else { return }"),
+                      "« Répondre » lit toujours le verdict de la loi")
+        XCTAssertFalse(row.contains("viewModel.messages[$0].isForwardable"), "aucune porte ne relit la seule loi de sortie")
     }
 }

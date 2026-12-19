@@ -1,11 +1,16 @@
 package me.meeshy.app.game.progression
 
 import android.content.Context
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
+import me.meeshy.app.game.pages.GAME_DOOR_BADGE_TAG
 import me.meeshy.feature.game.R
 import me.meeshy.ui.theme.MeeshyTheme
 import org.junit.Rule
@@ -53,6 +58,28 @@ class ProgressionDoorsComposeTest {
         compose.onNodeWithText(context.getString(R.string.game2_door_settings)).performClick()
 
         compose.runOnIdle { check(settings == 1) { "« Réglages » n'a rien ouvert" } }
+    }
+
+    @Test
+    fun `la chronique porte une pastille que talkback lit comme son etat`() {
+        compose.setContent {
+            MeeshyTheme {
+                ProgressionDoors(hasGame = true, chronicleNotice = true, onOpenNotebook = {}, onOpenRules = {}, onOpenSettings = {})
+            }
+        }
+
+        compose.onNodeWithTag(GAME_DOOR_BADGE_TAG, useUnmergedTree = true).assertExists()
+        compose.onNodeWithText(context.getString(R.string.game_door_notebook))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, context.getString(R.string.game_photo_alert_badge_a11y)))
+    }
+
+    @Test
+    fun `sans moment a revoir la chronique ne porte aucune pastille`() {
+        compose.setContent {
+            MeeshyTheme { ProgressionDoors(hasGame = true, onOpenNotebook = {}, onOpenRules = {}, onOpenSettings = {}) }
+        }
+
+        compose.onNodeWithTag(GAME_DOOR_BADGE_TAG, useUnmergedTree = true).assertDoesNotExist()
     }
 
     @Test

@@ -1,7 +1,7 @@
 import type { ContentPage } from './type';
 
 /**
- * « Partenaires » — le contenu de `apps/web/locales/fr/partners.json`, mot pour
+ * « Partenaires » — le contenu de `legacy-web-final:apps/web/locales/fr/partners.json`, mot pour
  * mot, dans l'ordre où la page legacy le rend.
  *
  * `become.api` (« Documentation API ») n'entre PAS dans la rangée de suite :
@@ -10,13 +10,13 @@ import type { ContentPage } from './type';
  * ment. Il reviendra le jour où la page qu'il annonce existera.
  */
 export const PAGE_PARTNERS: ContentPage = {
-  title: 'Devenez Partenaire',
+  title: 'Devenez partenaire',
   hero: 'Rejoignez notre écosystème et développez votre activité avec Meeshy',
   description: 'Rejoignez notre écosystème et développez votre activité avec Meeshy',
   mee: { sticker: 'duo-meo-tope-la', caption: 'Tope là : Meo et Mee scellent chaque partenariat d’une seule tape.' },
   sections: [
     {
-      title: 'Solutions Entreprise',
+      title: 'Solutions entreprise',
       blocks: [
         {
           kind: 'paragraphes',
@@ -36,7 +36,7 @@ export const PAGE_PARTNERS: ContentPage = {
       ],
     },
     {
-      title: 'Solutions Éducation',
+      title: 'Solutions éducation',
       blocks: [
         {
           kind: 'paragraphes',
@@ -58,7 +58,7 @@ export const PAGE_PARTNERS: ContentPage = {
       ],
     },
     {
-      title: 'Partenaires Technologiques',
+      title: 'Partenaires technologiques',
       blocks: [
         { kind: 'paragraphes', body: ['Intégrez Meeshy dans vos solutions'] },
         {
@@ -73,13 +73,13 @@ export const PAGE_PARTNERS: ContentPage = {
       ],
     },
     {
-      title: 'Options de Déploiement',
+      title: 'Options de déploiement',
       blocks: [
         {
           kind: 'cartes',
           cards: [
             {
-              title: 'Sur Site',
+              title: 'Sur site',
               body: 'Contrôle total avec un déploiement sur votre infrastructure',
               items: [
                 'Sécurité maximale',
@@ -103,7 +103,7 @@ export const PAGE_PARTNERS: ContentPage = {
       ],
     },
     {
-      title: "Cas d'Usage",
+      title: "Cas d'usage",
       blocks: [
         {
           kind: 'cartes',
@@ -140,13 +140,13 @@ export const PAGE_PARTNERS: ContentPage = {
       ],
     },
     {
-      title: 'Avantages Partenaires',
+      title: 'Avantages partenaires',
       blocks: [
         {
           kind: 'cartes',
           cards: [
-            { title: 'Accès Prioritaire', body: 'Accès anticipé aux nouvelles fonctionnalités' },
-            { title: 'Support Prioritaire', body: 'Accès à notre équipe de support dédiée 24/7' },
+            { title: 'Accès prioritaire', body: 'Accès anticipé aux nouvelles fonctionnalités' },
+            { title: 'Support prioritaire', body: 'Accès à notre équipe de support dédiée 24/7' },
             {
               title: 'Visibilité',
               body: 'Mise en avant sur notre site et dans nos communications',
@@ -157,7 +157,7 @@ export const PAGE_PARTNERS: ContentPage = {
     },
   ],
   run: {
-    title: 'Devenir Partenaire',
+    title: 'Devenir partenaire',
     hero: 'Rejoignez notre programme de partenariat et développez votre activité',
     links: [{ label: 'Contactez-nous', href: '/contact' }, { label: 'En savoir plus', href: '/about' }],
   },

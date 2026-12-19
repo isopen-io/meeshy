@@ -4,6 +4,7 @@ import { useRef, useState } from 'react';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from 'bun:test';
 
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
+import { stubPrototype } from '@/test-support/prototype-patch';
 import { useOutOfView } from './use-out-of-view';
 
 /**
@@ -158,16 +159,19 @@ describe('useOutOfView — un IntersectionObserver, la loi, rien d’autre', () 
   /**
    * LE DÉFAUT DU `RefObject` (revue #6103). Le premier témoin est celui qui
    * l'attrape : MESURÉ sur la forme livrée, `pinned` restait `true` après la
-   * disparition de la cible — titre effacé au-dessus d'une bande qui ne peint
-   * rien. Falsifié sur la forme corrigée : retirer le `setPinned(false)` de
-   * la branche « aucune cible » le fait rougir seul.
+   * disparition de la cible — à l'époque, un titre effacé au-dessus d'une
+   * bande qui ne peint rien. Depuis #24573 le titre ne cède plus ; ce qui
+   * resterait est la rangée de la bande, vide et opaque, posée sur le haut du
+   * contenu, et les en-têtes de section décalés d'autant. Falsifié sur la
+   * forme corrigée : retirer le `setPinned(false)` de la branche « aucune
+   * cible » le fait rougir seul.
    *
    * Le second garde le RETOUR de la cible. Il passait déjà sur la forme
    * livrée — par l'ordre des commits, non par la règle (voir le doc-comment
    * du module) : il est ici pour que ce rattrapage cesse d'être un accident.
    * Falsifié en retirant `target` des dépendances de l'effet.
    */
-  test('la cible qui DISPARAÎT relâche la bande — jamais un titre effacé au-dessus de rien', () => {
+  test('la cible qui DISPARAÎT relâche la bande — jamais une rangée vide posée sur le contenu', () => {
     const el = mount();
     fireEntry(0);
     expect(el.querySelector('[data-testid="pinned"]')?.textContent).toBe('true');
@@ -206,18 +210,18 @@ describe('useOutOfView — un IntersectionObserver, la loi, rien d’autre', () 
     // continue, pas un seuil binaire — voir le doc-comment du module).
     const scrollCallsOnObservedNodes: string[] = [];
     const original = Element.prototype.addEventListener;
-    Element.prototype.addEventListener = function patched(this: Element, type: string, ...rest: unknown[]) {
+    const rendre = stubPrototype(Element.prototype, 'addEventListener', function patched(this: Element, type: string, ...rest: unknown[]) {
       const testid = (this as unknown as HTMLElement).dataset?.testid;
       if (type === 'scroll' && (testid === 'target' || testid === 'root')) {
         scrollCallsOnObservedNodes.push(type);
       }
       return (original as (...a: unknown[]) => void).call(this, type, ...rest);
-    } as typeof Element.prototype.addEventListener;
+    });
     try {
       mount();
       fireEntry(0);
     } finally {
-      Element.prototype.addEventListener = original;
+      rendre();
     }
     expect(scrollCallsOnObservedNodes).toEqual([]);
   });

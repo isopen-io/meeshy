@@ -11,7 +11,9 @@ import UniformTypeIdentifiers
 /// une orientation EXIF), borne la plus grande dimension (des Mo en moins par
 /// envoi), applique une amélioration légère — ombres relevées, bruit doux,
 /// netteté fine — puis ré-encode en JPEG ou HEIC en gardant les métadonnées
-/// de la prise (EXIF, TIFF, GPS quand l'app y a droit).
+/// de la prise (EXIF, TIFF, et le GPS s'il y est : `AVCapturePhotoOutput` n'en
+/// écrit jamais, l'hôte le pose dans les réglages de la prise — OPUS-13,
+/// `PhotoLocationMetadata`). L'envoi le retire ou l'arrondit (`OutgoingImagePreparer`).
 ///
 /// Paramètres opaques, aucun singleton nommé : l'hôte choisit ses réglages,
 /// le SDK ne décide ni quand ni pour qui (SDK Purity).

@@ -43,6 +43,17 @@ describe('publishStatusMood', () => {
     expect(bodyOf(calls[0]?.init ?? {})).toEqual({ type: 'STATUS', moodEmoji: '🎉' });
   });
 
+  test('une humeur part aussi avec sa ville d’origine, arrondie (spec 2026-12-06)', async () => {
+    const { impl, calls } = fakeFetch({ status: 200, body: { success: true, data: { id: 'st-1' } } });
+    await publishStatusMood({
+      source: 'gateway',
+      transport: createHttpTransport({ base: '', fetchImpl: impl }),
+      moodEmoji: '🎉',
+      origin: async () => ({ originPosition: { latitude: 48.9, longitude: 2.3 } }),
+    });
+    expect(bodyOf(calls[0]?.init ?? {})).toEqual({ type: 'STATUS', moodEmoji: '🎉', originPosition: { latitude: 48.9, longitude: 2.3 } });
+  });
+
   /**
    * `hasAnyContent` (`types.ts:342-349`) EXIGE qu'au moins un champ porte
    * quelque chose — son commentaire dit pourquoi : « `POST /posts

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- « Pour toi » se voit (#21268) : la plage, et le geste arrivé hors plage. Miroir des clés web game.mission.personal.window / .outside. -->
+<resources>
+    <string name="game_mission_personal_window">Von %1$s bis %2$s</string>
+    <string name="game_mission_personal_outside">Außerhalb deines Zeitfensters: Das zählt nur zwischen %1$s und %2$s.</string>
+</resources>

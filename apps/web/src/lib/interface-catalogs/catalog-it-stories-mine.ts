@@ -4,7 +4,6 @@ const itStoriesMine = {
   'storiesMine.title': 'Le mie storie',
   'storiesMine.manage': 'Gestisci le mie storie',
   'storiesMine.empty.title': 'Nessuna storia inviata',
-  'storiesMine.empty.subtitle': 'Le tue storie pubblicate appariranno qui finché sono attive.',
   'storiesMine.action.open': 'Apri',
   'storiesMine.action.edit': 'Modifica',
   'storiesMine.action.delete': 'Elimina',
@@ -13,6 +12,7 @@ const itStoriesMine = {
   'storiesMine.delete.success': 'Storia eliminata',
   'storiesMine.delete.failure': 'Eliminazione non riuscita',
   'storiesMine.offline': 'Offline — potrai eliminare quando la rete tornerà disponibile.',
+  'storiesMine.action.openDated': 'Apri, {date}',
 };
 
 export default itStoriesMine;

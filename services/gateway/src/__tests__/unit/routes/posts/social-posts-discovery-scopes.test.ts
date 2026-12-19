@@ -130,6 +130,8 @@ function makePrismaDouble(opts: {
         return typeof take === 'number' ? tous.slice(depuis, depuis + take) : tous.slice(depuis);
       }),
     },
+    // #16894 — les deux lectures du blocage (`getBlockRelatedUserIds`) : personne ici.
+    user: { findMany: jest.fn(async () => []), findUnique: jest.fn(async () => ({ blockedUserIds: [] })) },
     communityMember: {
       // Aucun scénario de ce fichier n'exige de co-membre de communauté —
       // l'audience PUBLIC + auteur suffit à prouver le gate.
@@ -558,6 +560,40 @@ describe('scope=nearby — #4346', () => {
   });
 });
 
+describe('scope=nearby — la recherche `q` est celle de GET /posts/nearby (#24047)', () => {
+  const geoNearQueries = (prisma: { $runCommandRaw: { mock: { calls: unknown[][] } } }) =>
+    prisma.$runCommandRaw.mock.calls
+      .map(([command]) => (command as { pipeline: Array<Record<string, unknown>> }).pipeline[0])
+      .filter((stage) => '$geoNear' in stage)
+      .map((stage) => (stage.$geoNear as { query: Record<string, unknown> }).query);
+
+  it('les DEUX adresses envoient la même restriction, et gardent PUBLIC à côté', async () => {
+    const { app, prisma } = await buildApp();
+
+    await app.inject({ method: 'GET', url: '/posts/nearby?lat=48.85&lng=2.35&radiusKm=5&q=march%C3%A9' });
+    await app.inject({ method: 'GET', url: '/social/posts?scope=nearby&lat=48.85&lng=2.35&radiusKm=5&q=march%C3%A9' });
+
+    const [historique, scope] = geoNearQueries(prisma as never);
+    expect(historique.$and).toEqual([{ $or: [
+      { content: { $regex: 'marché', $options: 'i' } },
+      { 'metadata.location.name': { $regex: 'marché', $options: 'i' } },
+      { originCity: { $regex: 'marché', $options: 'i' } },
+    ] }]);
+    expect(scope.$and).toEqual(historique.$and);
+    expect(scope.visibility).toBe('PUBLIC');
+    await app.close();
+  });
+
+  it('un `q` trop long est refusé sur `scope=nearby` comme sur l\'alias', async () => {
+    const { app, prisma } = await buildApp();
+    const res = await app.inject({ method: 'GET', url: `/social/posts?scope=nearby&lat=48.85&lng=2.35&radiusKm=5&q=${'a'.repeat(81)}` });
+
+    expect(res.statusCode).toBe(400);
+    expect(prisma.$runCommandRaw).not.toHaveBeenCalled();
+    await app.close();
+  });
+});
+
 describe('scope=nearby — #4346 plafond de débit indépendant (piège 1, #4147)', () => {
   it('accepte les 30 premiers appels, refuse le 31e en 429 avec Retry-After, et ne touche JAMAIS Mongo au 31e', async () => {
     const { app, prisma } = await buildApp({ runCommandRawResult: { cursor: { firstBatch: [] } } });
@@ -568,13 +604,15 @@ describe('scope=nearby — #4346 plafond de débit indépendant (piège 1, #4147
       const res = await call();
       expect(res.statusCode).not.toBe(429);
     }
-    expect(prisma.$runCommandRaw).toHaveBeenCalledTimes(30);
+    // Chaque appel lit la découverte ET les publications du lecteur (#21576).
+    const servedReads = prisma.$runCommandRaw.mock.calls.length;
+    expect(servedReads).toBeGreaterThanOrEqual(30);
 
     const blocked = await call();
     expect(blocked.statusCode).toBe(429);
     expect(blocked.headers['retry-after']).toBeDefined();
     // Bloqué AVANT toute lecture Mongo — pas un 31e appel qui échoue après coup.
-    expect(prisma.$runCommandRaw).toHaveBeenCalledTimes(30);
+    expect(prisma.$runCommandRaw).toHaveBeenCalledTimes(servedReads);
 
     await app.close();
   });

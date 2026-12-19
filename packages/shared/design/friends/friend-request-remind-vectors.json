@@ -1,0 +1,184 @@
+{
+  "$format": "friend-request-remind/1",
+  "$comment": "La relance d’une demande d’ami (#22743) — produit par packages/shared/utils/friend-request-remind.ts, rejoué tel quel par iOS, Android et le web, jamais copié. input : sentAt (création de la demande), remindedAt (dernière relance ou null), remindCount (relances faites ; null = ligne d’avant la relance, se lit zéro), now. expected : canRemind, remindsLeft, nextRemindAt (null au plafond ; déjà passée quand la relance est possible), refusal (too-soon | exhausted | null), surfacedAt (la date à laquelle la demande se range dans « À répondre », la plus récente d’abord). Dates ISO 8601 UTC à la milliseconde.",
+  "intervalHours": 24,
+  "maxReminds": 3,
+  "cases": [
+    {
+      "name": "jamais relancée, une heure après l’envoi : trop tôt",
+      "input": {
+        "sentAt": "2026-12-01T09:00:00.000Z",
+        "remindedAt": null,
+        "remindCount": 0,
+        "now": "2026-12-01T10:00:00.000Z"
+      },
+      "expected": {
+        "canRemind": false,
+        "remindsLeft": 3,
+        "nextRemindAt": "2026-12-02T09:00:00.000Z",
+        "refusal": "too-soon",
+        "surfacedAt": "2026-12-01T09:00:00.000Z"
+      }
+    },
+    {
+      "name": "jamais relancée, une milliseconde avant les 24 h : trop tôt",
+      "input": {
+        "sentAt": "2026-12-01T09:00:00.000Z",
+        "remindedAt": null,
+        "remindCount": 0,
+        "now": "2026-12-02T08:59:59.999Z"
+      },
+      "expected": {
+        "canRemind": false,
+        "remindsLeft": 3,
+        "nextRemindAt": "2026-12-02T09:00:00.000Z",
+        "refusal": "too-soon",
+        "surfacedAt": "2026-12-01T09:00:00.000Z"
+      }
+    },
+    {
+      "name": "jamais relancée, 24 h pile après l’envoi : possible",
+      "input": {
+        "sentAt": "2026-12-01T09:00:00.000Z",
+        "remindedAt": null,
+        "remindCount": 0,
+        "now": "2026-12-02T09:00:00.000Z"
+      },
+      "expected": {
+        "canRemind": true,
+        "remindsLeft": 3,
+        "nextRemindAt": "2026-12-02T09:00:00.000Z",
+        "refusal": null,
+        "surfacedAt": "2026-12-01T09:00:00.000Z"
+      }
+    },
+    {
+      "name": "ligne d’avant la relance (compte absent), trois jours après : possible",
+      "input": {
+        "sentAt": "2026-12-01T09:00:00.000Z",
+        "remindedAt": null,
+        "remindCount": null,
+        "now": "2026-12-04T09:00:00.000Z"
+      },
+      "expected": {
+        "canRemind": true,
+        "remindsLeft": 3,
+        "nextRemindAt": "2026-12-02T09:00:00.000Z",
+        "refusal": null,
+        "surfacedAt": "2026-12-01T09:00:00.000Z"
+      }
+    },
+    {
+      "name": "relancée une fois il y a deux heures : trop tôt, deux relances restent",
+      "input": {
+        "sentAt": "2026-12-01T09:00:00.000Z",
+        "remindedAt": "2026-12-03T12:00:00.000Z",
+        "remindCount": 1,
+        "now": "2026-12-03T14:00:00.000Z"
+      },
+      "expected": {
+        "canRemind": false,
+        "remindsLeft": 2,
+        "nextRemindAt": "2026-12-04T12:00:00.000Z",
+        "refusal": "too-soon",
+        "surfacedAt": "2026-12-03T12:00:00.000Z"
+      }
+    },
+    {
+      "name": "relancée une fois il y a 24 h : possible",
+      "input": {
+        "sentAt": "2026-12-01T09:00:00.000Z",
+        "remindedAt": "2026-12-03T12:00:00.000Z",
+        "remindCount": 1,
+        "now": "2026-12-04T12:00:00.000Z"
+      },
+      "expected": {
+        "canRemind": true,
+        "remindsLeft": 2,
+        "nextRemindAt": "2026-12-04T12:00:00.000Z",
+        "refusal": null,
+        "surfacedAt": "2026-12-03T12:00:00.000Z"
+      }
+    },
+    {
+      "name": "relancée deux fois, 25 h après la dernière : possible, une relance reste",
+      "input": {
+        "sentAt": "2026-12-01T09:00:00.000Z",
+        "remindedAt": "2026-12-05T08:00:00.000Z",
+        "remindCount": 2,
+        "now": "2026-12-06T09:00:00.000Z"
+      },
+      "expected": {
+        "canRemind": true,
+        "remindsLeft": 1,
+        "nextRemindAt": "2026-12-06T08:00:00.000Z",
+        "refusal": null,
+        "surfacedAt": "2026-12-05T08:00:00.000Z"
+      }
+    },
+    {
+      "name": "relancée trois fois : plafond, plus de prochaine fois",
+      "input": {
+        "sentAt": "2026-12-01T09:00:00.000Z",
+        "remindedAt": "2026-12-06T09:00:00.000Z",
+        "remindCount": 3,
+        "now": "2026-12-20T09:00:00.000Z"
+      },
+      "expected": {
+        "canRemind": false,
+        "remindsLeft": 0,
+        "nextRemindAt": null,
+        "refusal": "exhausted",
+        "surfacedAt": "2026-12-06T09:00:00.000Z"
+      }
+    },
+    {
+      "name": "compte au-delà du plafond : plafond",
+      "input": {
+        "sentAt": "2026-12-01T09:00:00.000Z",
+        "remindedAt": "2026-12-06T09:00:00.000Z",
+        "remindCount": 7,
+        "now": "2026-12-20T09:00:00.000Z"
+      },
+      "expected": {
+        "canRemind": false,
+        "remindsLeft": 0,
+        "nextRemindAt": null,
+        "refusal": "exhausted",
+        "surfacedAt": "2026-12-06T09:00:00.000Z"
+      }
+    },
+    {
+      "name": "compte négatif : se lit zéro",
+      "input": {
+        "sentAt": "2026-12-01T09:00:00.000Z",
+        "remindedAt": null,
+        "remindCount": -1,
+        "now": "2026-12-02T09:00:00.000Z"
+      },
+      "expected": {
+        "canRemind": true,
+        "remindsLeft": 3,
+        "nextRemindAt": "2026-12-02T09:00:00.000Z",
+        "refusal": null,
+        "surfacedAt": "2026-12-01T09:00:00.000Z"
+      }
+    },
+    {
+      "name": "relance datée d’avant la création : ignorée, la création fait foi",
+      "input": {
+        "sentAt": "2026-12-01T09:00:00.000Z",
+        "remindedAt": "2026-11-28T09:00:00.000Z",
+        "remindCount": 1,
+        "now": "2026-12-02T08:00:00.000Z"
+      },
+      "expected": {
+        "canRemind": false,
+        "remindsLeft": 2,
+        "nextRemindAt": "2026-12-02T09:00:00.000Z",
+        "refusal": "too-soon",
+        "surfacedAt": "2026-12-01T09:00:00.000Z"
+      }
+    }
+  ]
+}

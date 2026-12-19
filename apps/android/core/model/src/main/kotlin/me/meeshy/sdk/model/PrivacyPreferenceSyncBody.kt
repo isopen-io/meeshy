@@ -7,7 +7,7 @@ import kotlinx.serialization.Serializable
  *
  * Projected from the device-local [PrivacyPreferences] block by [from], this carries the
  * **twelve editable privacy booleans** the user can change on Android — the set catalogued by
- * [PrivacyCatalog] — plus [notifyContactsOnReturn] (#8285), all under the CANONICAL gateway keys
+ * [PrivacyCatalog] — plus [notifyContactsOnReturn] (#8285) and [attachCityToPublications], all under the CANONICAL gateway keys
  * (`acceptCallsFromNonContacts`, #8073 — never the dead alias `allowCallsFromNonContacts` the
  * gateway no longer reads). It deliberately **omits the encryption leg** (`encryptionPreference`,
  * `autoEncryptNewConversations`, `showEncryptionStatus`, `warnOnUnencrypted`) and the local-only
@@ -24,7 +24,8 @@ import kotlinx.serialization.Serializable
  * Serialised with `encodeDefaults`, it is both the durable outbox payload and the request body, so
  * the enqueued snapshot and the delivered PATCH are byte-identical.
  *
- * The two keys this lot introduced ([acceptCallsFromNonContacts], [notifyContactsOnReturn]) are
+ * The keys introduced after the first lot ([acceptCallsFromNonContacts], [notifyContactsOnReturn],
+ * [attachCityToPublications]) are
  * nullable and `null` means "say nothing", because the same class decodes two things that predate
  * them: an outbox row queued by an earlier build (which carries the dead alias and neither key) and
  * a gateway response that does not hold them yet. Replaying the row must not invent a `true` over
@@ -40,6 +41,7 @@ public data class PrivacyPreferenceSyncBody(
     val showTypingIndicator: Boolean,
     val hideProfileFromSearch: Boolean,
     val notifyContactsOnReturn: Boolean? = null,
+    val attachCityToPublications: Boolean? = null,
     val allowContactRequests: Boolean,
     val allowGroupInvites: Boolean,
     val acceptCallsFromNonContacts: Boolean? = null,
@@ -69,6 +71,7 @@ public data class PrivacyPreferenceSyncBody(
             showTypingIndicator = showTypingIndicator,
             hideProfileFromSearch = hideProfileFromSearch,
             notifyContactsOnReturn = notifyContactsOnReturn ?: current.notifyContactsOnReturn,
+            attachCityToPublications = attachCityToPublications ?: current.attachCityToPublications,
             allowContactRequests = allowContactRequests,
             allowGroupInvites = allowGroupInvites,
             acceptCallsFromNonContacts = acceptCallsFromNonContacts ?: current.acceptCallsFromNonContacts,
@@ -91,6 +94,7 @@ public data class PrivacyPreferenceSyncBody(
                 showTypingIndicator = prefs.showTypingIndicator,
                 hideProfileFromSearch = prefs.hideProfileFromSearch,
                 notifyContactsOnReturn = prefs.notifyContactsOnReturn,
+                attachCityToPublications = prefs.attachCityToPublications,
                 allowContactRequests = prefs.allowContactRequests,
                 allowGroupInvites = prefs.allowGroupInvites,
                 acceptCallsFromNonContacts = prefs.acceptCallsFromNonContacts,

@@ -175,8 +175,41 @@ final class ClientInfoProviderTests: XCTestCase {
         XCTAssertTrue(declared.contains("link-device-binding"))
     }
 
+    /// #17236 — la passerelle ne sert l'étape `profile` qu'au client qui sait
+    /// dessiner la carte « Montre-toi ».
+    func test_buildHeaders_declaresTheOnboardingProfileCapability() async {
+        let headers = await ClientInfoProvider.shared.buildHeaders()
+        let declared = headers["X-Meeshy-Capabilities"]?.split(separator: ",").map(String.init) ?? []
+        XCTAssertTrue(declared.contains("onboarding-profile"))
+    }
+
     func test_identityHeaders_declareTheSameCapabilitiesForExtensions() {
         XCTAssertEqual(ClientInfoProvider.identityHeaders()["X-Meeshy-Capabilities"], ClientCapabilities.headerValue())
+    }
+
+    /// #23276 — `identity-ref` est une capacité du PROCESSUS : une extension qui ne la lève pas (NSE) ne la déclare
+    /// pas, et l'app ne l'annonce qu'après l'avoir levée.
+    func test_identityHeaders_identityRefNotEnabled_doesNotAnnounceIt() {
+        ClientCapabilities.setEnabled(.identityRef, false)
+        let declared = ClientInfoProvider.identityHeaders()["X-Meeshy-Capabilities"]?.split(separator: ",").map(String.init) ?? []
+        XCTAssertFalse(declared.contains("identity-ref"))
+        XCTAssertTrue(declared.contains("onboarding-age"))
+    }
+
+    func test_buildHeaders_identityRefEnabledAfterFirstRequest_announcesItOnTheNextOne() async {
+        ClientCapabilities.setEnabled(.identityRef, false)
+        _ = await ClientInfoProvider.shared.buildHeaders()
+        ClientCapabilities.setEnabled(.identityRef, true)
+        defer { ClientCapabilities.setEnabled(.identityRef, false) }
+
+        let headers = await ClientInfoProvider.shared.buildHeaders()
+
+        XCTAssertEqual(headers["X-Meeshy-Capabilities"]?.split(separator: ",").filter { $0 == "identity-ref" }.count, 1)
+    }
+
+    func test_setEnabled_binaryCapability_isIgnored() {
+        ClientCapabilities.setEnabled(.onboardingAge, false)
+        XCTAssertTrue(ClientCapabilities.announced.contains(.onboardingAge))
     }
 
     func test_headerValue_joinsCapabilitiesWithCommas() {

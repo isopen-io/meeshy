@@ -11,6 +11,8 @@ import XCTest
 final class ComposerLiquidGlassPanelSourceGuardTests: XCTestCase {
 
     private static let composerPath = "Meeshy/Features/Main/Components/UniversalComposerBar.swift"
+    private static let languageMenuPath = "Meeshy/Features/Main/Components/ComposerLanguageMenu.swift"
+    private static let voiceBandPath = "Meeshy/Features/Main/Components/ComposerVoiceBand.swift"
 
     func test_panel_isOneLiquidGlassSurface_tintedByTheDominantProtection() throws {
         let source = try Self.source()
@@ -32,20 +34,33 @@ final class ComposerLiquidGlassPanelSourceGuardTests: XCTestCase {
         let source = try Self.source()
         let expectations: [(anchor: String, shape: String)] = [
             ("var textInputField: some View {", "adaptiveLiquidGlass(in: Self.fieldShape"),
-            ("var attachButton: some View {", "adaptiveLiquidGlass(in: Circle()"),
-            ("var recordingBar: some View {", "adaptiveLiquidGlass(in: Self.fieldShape"),
-            ("var quickEmojiButtons: some View {", "adaptiveLiquidGlass(in: RoundedRectangle("),
         ]
         for expectation in expectations {
             let block = try Self.block(named: expectation.anchor, in: source)
             XCTAssertTrue(block.contains(expectation.shape),
                           "« \(expectation.anchor) » doit porter du verre liquide (#7884)")
         }
+        let attach = try Self.block(named: "var attachButton: some View {", in: source)
+        XCTAssertTrue(attach.contains("ComposerPlusButton("), "le (+) est le bouton du panneau d'ajout")
+        let plus = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Components/ComposerDrawerLaws.swift"))
+        XCTAssertTrue(plus.contains("adaptiveLiquidGlass(in: Circle()"), "le (+) porte du verre liquide (#7884)")
+    }
+
+    /// #24360 — la plaque d'enregistrement a disparu (I10) : l'onde vit dans la bande, et le × qui
+    /// remplace (+) pendant la prise porte le verre du KIT, sans appel de verre brut.
+    func test_recordingCancelDoor_isKitGlass_andNoPlateRemains() throws {
+        let band = AppSourceGuard.stripComments(try AppSourceGuard.unit(Self.voiceBandPath))
+        let door = try Self.block(named: "struct ComposerRecordingCancelDoor: View {", in: band)
+        XCTAssertTrue(door.contains("meeshyGlass(in: Circle())"), "le × est du verre du kit (#7884)")
+        XCTAssertFalse(band.contains("struct ComposerRecordingPlate"), "l'ancien bloc « Garder · corbeille » ne revient pas")
+        XCTAssertFalse(band.contains(".disabled("), "sous la durée minimale, l'haptique d'erreur dit pourquoi rien ne part")
+        XCTAssertFalse(band.contains(".easeInOut("))
     }
 
     func test_languageChip_isGlass() throws {
-        let source = try Self.source()
-        XCTAssertTrue(source.contains("adaptiveLiquidGlass(in: Capsule()"),
+        let menu = AppSourceGuard.stripComments(try AppSourceGuard.unit(Self.languageMenuPath))
+        let block = try Self.block(named: "struct ComposerLanguageMenu: View {", in: menu)
+        XCTAssertTrue(block.contains("adaptiveLiquidGlass(in: Capsule()"),
                       "la pastille de langue de la barre d'outils est une capsule de verre (#7884)")
     }
 
@@ -55,14 +70,21 @@ final class ComposerLiquidGlassPanelSourceGuardTests: XCTestCase {
                        "le verre passe par l'atome adaptatif du SDK, jamais par `glassEffect` en direct")
     }
 
-    /// Directive porteur 2026-09-25 : le bouton d'envoi revient dès qu'il y a
-    /// du texte. Les cadres à mots ne disparaissent pas pour autant : un appui
-    /// long sur ce bouton les ouvre, et VoiceOver reçoit une action nommée.
-    func test_sendButton_opensTheTextStickersOnLongPress() throws {
-        let block = try Self.block(named: "var sendButton: some View {", in: try Self.source())
-        XCTAssertTrue(block.contains("LongPressGesture"), "l'appui long sur le bouton d'envoi ouvre les cadres à mots")
-        XCTAssertTrue(block.contains("showTextStickerSheet = true"), "l'appui long ouvre la feuille des cadres à mots")
-        XCTAssertTrue(block.contains("accessibilityAction(named:"), "VoiceOver atteint les cadres à mots par une action nommée")
+    /// L'appui long sur le sticker de la barre, suggéré ou générique, ouvre la
+    /// feuille des stickers vivants (#24574), et VoiceOver garde son action
+    /// nommée ; Envoyer ne porte plus les cadres à mots.
+    func test_barSticker_opensTheLiveStickerSheetOnLongPress() throws {
+        let button = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Components/ComposerSuggestedStickerButton.swift"))
+        XCTAssertTrue(button.contains("LongPressGesture"), "l'appui long sur le sticker ouvre la feuille")
+        XCTAssertTrue(button.contains("onLiveStickers"), "l'appui long ouvre les stickers vivants")
+        XCTAssertTrue(button.contains("ComposerNamedHoldAction(name: Self.liveStickersActionName"),
+                      "VoiceOver atteint la feuille par une action nommée")
+        let trailing = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Components/ComposerSendButton.swift"))
+        XCTAssertTrue(trailing.contains("onHold: onLiveStickers ?? onOpenSticker"),
+                      "le sticker générique ouvre aussi la feuille à l'appui long")
+        let layout = try Self.source()
+        XCTAssertTrue(layout.contains("onLiveStickers: liveStickerOpener"), "la barre mène l'appui long à la feuille")
+        XCTAssertFalse(layout.contains("onTextStickers:"), "Envoyer n'ouvre plus les cadres à mots")
     }
 
     func test_textStickerPastille_isGone() throws {

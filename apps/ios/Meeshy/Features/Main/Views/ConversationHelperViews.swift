@@ -7,6 +7,7 @@ import MeeshyUI
 // MARK: - Themed Back Button
 struct ThemedBackButton: View {
     let color: String
+    let secondaryColor: String
     var compactMode: Bool = false
     /// Total unread messages across every OTHER conversation. Rendered as
     /// a red iOS-style notification badge sitting to the right of the
@@ -38,7 +39,7 @@ struct ThemedBackButton: View {
 
     private var gradientStroke: LinearGradient {
         LinearGradient(
-            colors: [Color(hex: color).opacity(MeeshyOpacity.strong), MeeshyColors.indigo300.opacity(MeeshyOpacity.strong)],
+            colors: [Color(hex: color).opacity(MeeshyOpacity.strong), Color(hex: secondaryColor).opacity(MeeshyOpacity.strong)],
             startPoint: .topLeading,
             endPoint: .bottomTrailing
         )
@@ -46,7 +47,7 @@ struct ThemedBackButton: View {
 
     private var gradientFill: LinearGradient {
         LinearGradient(
-            colors: [Color(hex: color), MeeshyColors.indigo300],
+            colors: [Color(hex: color), Color(hex: secondaryColor)],
             startPoint: .topLeading,
             endPoint: .bottomTrailing
         )
@@ -95,7 +96,7 @@ struct ThemedBackButton: View {
                         // VoiceOver reads the count from the button label
                         // (`a11y.back.with_unread`), so the glyph is hidden.
                         .font(.system(size: 12, weight: NotificationBadge.fontWeight, design: .rounded))
-                        .foregroundColor(.white)
+                        .foregroundStyle(Color.white)
                         .lineLimit(1)
                         .fixedSize(horizontal: true, vertical: false)
                         .padding(.horizontal, MeeshySpacing.sm)
@@ -107,14 +108,14 @@ struct ThemedBackButton: View {
                         )
                         .padding(.trailing, MeeshySpacing.xsPlus)
                         .accessibilityHidden(true)
-                        .transition(.scale.combined(with: .opacity))
+                        .meeshyPopTransition()
                 }
             }
             .frame(minWidth: compactMode ? 24 : 40, minHeight: 40)
             .modifier(HeaderBackCapsule(color: color, stroke: gradientStroke, isCompact: compactMode))
             .meeshyTapTarget()
-            .animation(.spring(response: 0.35, dampingFraction: 0.8), value: compactMode)
-            .animation(.spring(response: 0.35, dampingFraction: 0.8), value: showsPill)
+            .meeshyMotion(.rise, value: compactMode)
+            .meeshyMotion(.rise, value: showsPill)
         }
         .accessibilityLabel(showsPill ? String(format: String(localized: "a11y.back.with_unread", bundle: .main), unreadCount) : String(localized: "a11y.back", bundle: .main))
     }
@@ -133,7 +134,7 @@ private struct HeaderBackCapsule: ViewModifier {
         } else {
             content
                 .overlay(Capsule().stroke(stroke, lineWidth: 1))
-                .adaptiveGlass(in: Capsule(), tint: Color(hex: color).opacity(ConversationHeaderGlassGlyph.glassTintOpacity), interactive: ConversationHeaderGlassGlyph.isGlassInteractive)
+                .modifier(ConversationHeaderGlassSurface(shape: Capsule(), accentHex: color))
         }
     }
 }
@@ -153,13 +154,9 @@ struct ThemedAvatarButton: View {
     /// Le contour équipé du pair, la référence servie (#10946).
     var ring: ServedProfileDecorItem? = nil
     let action: () -> Void
-    @State private var isPressed = false
 
     var body: some View {
-        Button(action: {
-            withAnimation(.spring(response: 0.2, dampingFraction: 0.6)) { isPressed = true }
-            action()
-        }) {
+        Button(action: action) {
             MeeshyAvatar(
                 name: name,
                 context: .conversationHeaderCollapsed,
@@ -172,12 +169,12 @@ struct ThemedAvatarButton: View {
                 isHere: isHere,
                 ring: ring
             )
-            .shadow(color: Color(hex: color).opacity(isExpanded ? 0.6 : 0.4), radius: isExpanded ? 12 : 8, y: 3)
-            .scaleEffect(isPressed ? 0.9 : (isExpanded ? 1.1 : 1))
+            .shadow(color: Color(hex: color).opacity(0.4), radius: 8, y: 3)
+            .scaleEffect(isExpanded ? 1.1 : 1)
         }
+        .buttonStyle(PressableButtonStyle())
         .accessibilityLabel(String(format: String(localized: "accessibility.user_profile_of", defaultValue: "Profil de %@", bundle: .main), name))
         .accessibilityHint(String(localized: "accessibility.user_profile.hint", defaultValue: "Ouvre les détails du profil", bundle: .main))
-        .settling($isPressed, to: false, after: .milliseconds(100), animation: .spring(response: 0.2, dampingFraction: 0.6))
     }
 }
 

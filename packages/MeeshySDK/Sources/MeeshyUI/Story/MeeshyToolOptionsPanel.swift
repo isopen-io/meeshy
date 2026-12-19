@@ -1,8 +1,7 @@
 import SwiftUI
 import MeeshySDK
 
-/// **Le panneau d'options de l'outil DÉPLIÉ, sans ses bulles** (directive
-/// porteur 2026-08-30).
+/// **Le panneau d'options de l'outil DÉPLIÉ, sans ses bulles**.
 ///
 /// ## Pourquoi il existe
 ///
@@ -18,10 +17,10 @@ import MeeshySDK
 ///
 /// ## Ce qu'elle N'est pas
 ///
-/// Ni `StoryDrawingToolbar` ni `StoryTextEditToolbar` : celles-là portent
-/// bulles ET options, et FLOTTENT. Les monter en plus du rail peindrait les
-/// bulles deux fois. Cette vue est leur moitié BASSE, extraite pour un hôte qui
-/// possède déjà l'autre moitié.
+/// Ni une barre d'outils flottante : celles de l'ancien atelier portaient
+/// bulles ET options, et les monter en plus du rail aurait peint les bulles
+/// deux fois. Cette vue est leur moitié BASSE, pour un hôte qui possède déjà
+/// l'autre moitié.
 ///
 /// ## Une seule vue pour les deux familles, et c'est délibéré
 ///
@@ -50,7 +49,7 @@ public struct MeeshyToolOptionsPanel: View {
         }
     }
 
-    /// Le binding vit sur le VIEWMODEL depuis le 2026-08-31 (#4634) : un
+    /// Le binding vit sur le VIEWMODEL (#4634) : un
     /// troisième hôte en avait besoin — l'éditeur d'objet plein écran — et le
     /// recopier une troisième fois aurait divergé au premier champ ajouté à
     /// `StoryTextObject`, exactement ce que sa remontée ici avait déjà évité une

@@ -1,8 +1,11 @@
+import type { CSSProperties } from 'react';
+
 import { translate } from '@/lib/i18n-catalog';
 import { BLUR_RADIUS_PX, surrogateOf } from '@/lib/reading-mode/protection';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
 import { searchStatusKey, type ThreadSearchHit } from '@/lib/view/thread-search';
 import { useBackDismiss } from '@/lib/view/use-back-dismiss';
+import { layerMotion } from '@/lib/view/dialog-exit';
 import type { ThreadSearch } from '@/lib/view/use-thread-search';
 
 import { Glyph } from './glyph';
@@ -34,15 +37,19 @@ import { Glyph } from './glyph';
  * focus à l'ouverture (le clavier monte sans second toucher) et sa touche
  * d'action dit « rechercher » (`enterKeyHint`).
  */
+const SEARCH_LAYER_STYLE = { '--layer-shift': '0 -6px', '--layer-scale': '1' } as CSSProperties;
+
 export function ThreadSearchPanel({
   search,
   onPick,
+  leaving = false,
 }: {
   readonly search: ThreadSearch;
   /** Le message touché — l'hôte ferme la recherche et y saute. */
   readonly onPick: (messageId: string) => void;
+  readonly leaving?: boolean;
 }) {
-  useBackDismiss(search.close, { escape: true });
+  useBackDismiss(search.close, { escape: true, active: !leaving });
   const language = currentInterfaceLanguage();
   const statusKey = searchStatusKey({ ready: search.ready, phase: search.phase, count: search.count });
   const status =
@@ -52,7 +59,7 @@ export function ThreadSearchPanel({
   const dateOf = new Intl.DateTimeFormat(language, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
   return (
-    <div className="thread-column px-4 pb-2" data-thread-search="">
+    <div className="thread-column px-4 pb-2" data-thread-search="" {...layerMotion(leaving, SEARCH_LAYER_STYLE)}>
       <div className="flex items-center gap-2">
         <label className="flex min-w-0 flex-1 items-center gap-2 rounded-field px-3" style={{ minHeight: 44, backgroundColor: 'var(--color-ios-card)' }}>
           <Glyph name="magnifyingGlass" size={16} style={{ color: 'var(--color-ios-ink)' }} />

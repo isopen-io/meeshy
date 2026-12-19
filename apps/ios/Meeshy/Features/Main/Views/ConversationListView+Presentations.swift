@@ -31,7 +31,11 @@ struct ConversationListCreationSheets: ViewModifier {
                     conversation: conversation,
                     currentUserRole: ConversationRowMenuCapabilities.settingsRole(of: conversation, currentUser: AuthManager.shared.currentUser),
                     onUpdated: { _ in sheetTargets.settings = nil },
-                    onLeft: { sheetTargets.settings = nil }
+                    onLeft: { sheetTargets.settings = nil },
+                    onOpenConversation: { id in
+                        sheetTargets.settings = nil
+                        NotificationCenter.default.post(name: .meeshyNavigateToConversation, object: id)
+                    }
                 )
                 .presentationDragIndicator(.visible)
             }
@@ -79,7 +83,8 @@ struct ConversationListModalPresentations: ViewModifier {
     let onSelect: (Conversation) -> Void
     let onNewConversation: (() -> Void)?
     @EnvironmentObject private var conversationViewModel: ConversationListViewModel
-    @EnvironmentObject private var router: Router
+    @Environment(\.routerCommands) private var routerCommands
+    @Environment(\.meeshyRouter) private var meeshyRouter
 
     private var theme: ThemeManager { ThemeManager.shared }
 
@@ -93,7 +98,7 @@ struct ConversationListModalPresentations: ViewModifier {
                     onSuccess: {
                         guard case .openConversation = lockSheetMode else { return }
                         if sheetTargets.infoAfterUnlock { return admitInfo(of: conversation) }
-                        if sheetTargets.searchAfterUnlock { router.pendingOpenSearch = true }
+                        if sheetTargets.searchAfterUnlock { routerCommands.armSearch() }
                         sheetTargets.searchAfterUnlock = false
                         onSelect(conversation)
                     }
@@ -101,7 +106,7 @@ struct ConversationListModalPresentations: ViewModifier {
                 .environmentObject(theme)
             }
             .alert(String(localized: "conversation.list.master_pin_required.title", bundle: .main), isPresented: $showNoMasterPinAlert) {
-                Button(String(localized: "conversation.list.master_pin_required.configure", bundle: .main), role: .none) { SettingsFocusRequest.shared.request(.masterPin); router.push(.settings) }
+                Button(String(localized: "conversation.list.master_pin_required.configure", bundle: .main), role: .none) { SettingsFocusRequest.shared.request(.masterPin); routerCommands.push(.settings) }
                 Button(String(localized: "common.cancel", bundle: .main), role: .cancel) {}
             } message: {
                 Text(String(localized: "conversation.list.master_pin_required.message", bundle: .main))
@@ -140,7 +145,7 @@ struct ConversationListModalPresentations: ViewModifier {
                 }
                 Button(String(localized: "common.cancel", defaultValue: "Annuler", bundle: .main), role: .cancel) {}
             } message: { _ in
-                Text(String(localized: "conversation.info.leave.message", defaultValue: "Vous ne recevrez plus de messages. Votre historique restera lisible.", bundle: .main))
+                Text(String(localized: "conversation.info.leave.message", defaultValue: "Vous ne recevrez plus de messages ; votre historique reste lisible.", bundle: .main))
             }
             .modifier(ConversationObsoleteConfirmation(target: $sheetTargets.obsoleteTarget, list: conversationViewModel))
             .sheet(item: $sheetTargets.reportTarget) { conversation in
@@ -153,14 +158,14 @@ struct ConversationListModalPresentations: ViewModifier {
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
             }
-            .sheet(isPresented: $showWidgetPreview) {
+            .relayingMeeshyRouter(meeshyRouter) { content, router in content.sheet(isPresented: $showWidgetPreview) {
                 WidgetPreviewView(onNewConversation: onNewConversation)
                     .environmentObject(conversationViewModel)
                     .modifier(MeeshyRouterInjection(router: router))
                     .presentationDetents([.large])
                     .presentationDragIndicator(.visible)
             }
-            .modifier(GlobalSearchCoverHost(isPresented: $showGlobalSearch, conversationViewModel: conversationViewModel, router: router))
+            .modifier(GlobalSearchCoverHost(isPresented: $showGlobalSearch, conversationViewModel: conversationViewModel, router: router)) }
     }
 
     /// Le PIN accordé vaut UNE ouverture (#11386) : les détails la consomment,
@@ -196,10 +201,8 @@ struct ConversationListModalPresentations: ViewModifier {
         Task { @MainActor in
             do {
                 try await ReportService.shared.reportConversation(conversationId: conversation.id, reportType: type, reason: reason)
-                HapticFeedback.success()
                 FeedbackToastManager.shared.showSuccess(String(localized: "conversation.report.success", defaultValue: "Conversation signalée", bundle: .main))
             } catch {
-                HapticFeedback.error()
                 FeedbackToastManager.shared.showError(String(localized: "conversation.report.error", defaultValue: "Erreur lors du signalement", bundle: .main))
             }
             sheetTargets.reportTarget = nil

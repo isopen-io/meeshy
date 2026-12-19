@@ -2,6 +2,8 @@ package me.meeshy.ui.component.skeleton
 
 import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertThat
+import me.meeshy.sdk.model.banner.EntityBannerLayout
+import me.meeshy.sdk.model.banner.EntityBannerSurface
 import org.junit.Test
 
 class SkeletonGeometryTest {
@@ -19,7 +21,8 @@ class SkeletonGeometryTest {
     @Test
     fun `l'en-tete de profil a les dimensions d'iOS`() {
         val h = SkeletonGeometry.ProfileHeader
-        assertThat(h.banner).isEqualTo(120.dp)
+        assertThat(h.bannerSurface).isEqualTo(EntityBannerSurface.CARD)
+        assertThat(EntityBannerLayout.height(h.bannerSurface, 360f)).isEqualTo(120f)
         assertThat(h.avatar).isEqualTo(90.dp)
         assertThat(h.statCount).isEqualTo(3)
         assertThat(h.bioLastLineMaxWidth).isEqualTo(200.dp)

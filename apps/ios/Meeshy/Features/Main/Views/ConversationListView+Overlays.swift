@@ -6,15 +6,16 @@ import MeeshyUI
 
 extension ConversationListView {
 
-    // MARK: - Menu d'appui long — deux chemins par version d'OS
+    // MARK: - Menu d'appui long — deux chemins
     //
-    // iOS 26+ : menu contextuel NATIF `.contextMenu(menuItems:preview:)`
-    // (rendu Liquid Glass système) — builder ci-dessous, attaché par
-    // `ConversationRowItem`. < iOS 26 : overlay custom
-    // (`ConversationContextMenuView`, déclenché par `RowPressBounceModifier`
-    // → `onLongPress`). Les DEUX chemins parcourent le MÊME catalogue
-    // (`rowMenuCatalog(for:)`, #11230) et appellent les MÊMES gestes ; la
-    // suppression arme toujours `sheetTargets.deleteTarget` (confirmation
+    // iPhone, toutes versions d'iOS (#17242) : l'aperçu personnalisé
+    // `ConversationLongPressPeek` — grande carte, menu compact qu'on tire vers
+    // le haut — déclenché par `RowPressBounceModifier` → `onLongPress`. iPad
+    // sous iOS 26 : le menu contextuel NATIF `.contextMenu(menuItems:preview:)`
+    // (builder ci-dessous), le seul qui coexiste avec le glisser système.
+    // `ConversationRowMenuRoute` tranche. Les DEUX chemins parcourent le MÊME
+    // catalogue (`rowMenuCatalog(for:)`, #11230) et appellent les MÊMES gestes ;
+    // la suppression arme toujours `sheetTargets.deleteTarget` (confirmation
     // système — invariants `ConversationMenuSystemDesignGuardTests`).
 
     // MARK: - Le catalogue de la rangée (#11230)
@@ -61,7 +62,7 @@ extension ConversationListView {
         sheetTargets.settings = conversation
     }
 
-    // MARK: - Native Context Menu (iOS 26 Liquid Glass)
+    // MARK: - Native Context Menu (iPad sous iOS 26, Liquid Glass)
 
     /// Box stable pour `ConversationRowItem.nativeContextMenu` : le menu est
     /// construit UNE fois par évaluation de `conversationRow` (pas à chaque
@@ -140,7 +141,6 @@ extension ConversationListView {
                     categories: conversationViewModel.userCategories,
                     currentSectionId: conversation.userState.sectionId,
                     onMove: { sectionId in
-                        HapticFeedback.light()
                         actions.onMove(sectionId)
                     }
                 )
@@ -162,7 +162,6 @@ extension ConversationListView {
     private func nativeFavoriteItems(of conversation: Conversation, actions: ConversationRowMenuActions) -> some View {
         ForEach(["⭐️", "❤️", "🔥", "💎", "🎯", "✨", "🏆", "💡"], id: \.self) { emoji in
             Button {
-                HapticFeedback.light()
                 actions.onSetFavorite(emoji)
             } label: {
                 Text(emoji)
@@ -171,7 +170,6 @@ extension ConversationListView {
         if conversation.userState.reaction != nil {
             Divider()
             Button(role: .destructive) {
-                HapticFeedback.light()
                 actions.onRemoveFavorite()
             } label: {
                 Label(
@@ -182,37 +180,28 @@ extension ConversationListView {
         }
     }
 
-    // MARK: - Custom Context Menu Overlay (fallback < iOS 26)
+    // MARK: - Aperçu d'appui long personnalisé (iPhone, toutes versions — #17242)
 
-    func dismissContextMenu() {
-        // Zoom-out : anime la sortie (aperçu rétrécit, menu redescend) puis
-        // retire réellement l'overlay après la durée du spring. Purge annulable :
-        // si l'utilisateur rouvre un menu avant la fin du zoom-out, `onLongPress`
-        // annule ce work item, sinon il effacerait le menu fraîchement rouvert.
+    func dismissContextMenu(chipReturnsToSlot: Bool = false) {
+        // La carte redevient la ligne ou fond sur place, puis l'overlay part et
+        // la rangée revient dans la même image. Purge annulable : une réouverture
+        // l'annule (`onLongPress`), sinon elle effacerait le menu rouvert.
         chipAutoScrollDriver.stop()
         contextMenuDismissSettle.cancel()
-        // min() : ne jamais RE-déplier une carte repliée par le drag vers le
-        // haut (0.0 → 0.7 ferait flasher l'aperçu pendant le fondu de sortie).
-        // Le shrink est ANIMÉ dans la même transaction que le fondu : la carte
-        // se résorbe (zoom-out + blur progressif lié au scale) pendant que le
-        // menu redescend et se dissout — miroir du zoom d'ouverture.
         let reduceMotion = ConversationPreviewEntranceMotion.isReducedNow
-        withAnimation(ConversationPreviewEntranceMotion.exit(reduceMotion: reduceMotion)) {
-            previewScale = reduceMotion ? previewScale : min(previewScale, 0.7)
-            if !chipModeLatched && dragOffsetY <= 110 {
-                // Fermeture normale : la carte revient en place en fondant.
-                // Fermeture depuis le morph drag (chip relâchée) : la carte
-                // fond SUR PLACE sous le doigt — la faire remonter au centre
-                // pendant le fondu serait un aller-retour parasite.
-                dragOffsetY = 0
-                dragOffsetX = 0
-            }
+        let pastDismiss = dragOffsetY > ConversationPeekPullDown.dismissDistance
+        let exit = ConversationPreviewMorph.exit(hasSource: contextMenuSourceFrame != nil, reduceMotion: reduceMotion, chipLatched: chipModeLatched,
+                                                 pulledPastDismiss: pastDismiss, chipReturnsToSlot: chipReturnsToSlot)
+        let returnsHome = ConversationPreviewMorph.returnsHome(after: exit, chipLatched: chipModeLatched, pulledPastDismiss: pastDismiss)
+        ConversationPreviewEntranceMotion.animateExit(reduceMotion: reduceMotion) {
+            if exit == .morphToRow { (previewMorphProgress, chipModeLatched) = (0, false) }
+            if returnsHome { (dragOffsetY, dragOffsetX) = (0, 0) }
             contextMenuAppeared = false
         }
-        contextMenuDismissSettle.arm(after: 0.26) {
+        contextMenuDismissSettle.arm(after: ConversationPreviewEntranceMotion.exitSettle) {
             sheetTargets.contextMenu = nil
-            previewScale = 1.0
-            previewEmergeOffset = 0
+            ConversationPreviewSourceRow.shared.conceal(nil)
+            previewMorphProgress = 1
             dragOffsetY = 0
             dragOffsetX = 0
             chipModeLatched = false
@@ -220,60 +209,35 @@ extension ConversationListView {
         }
     }
 
-    /// Progression du morph drag-n-drop pendant le drag vers le bas sur la
-    /// carte (0 = menu ouvert, 1 = carte devenue chip draggable) : le blur du
-    /// fond s'efface, le menu se dissout, la carte rétrécit et suit le doigt.
-    /// Tout dérive de `dragOffsetY` — le snap-back du geste restaure tout.
-    /// Une fois LATCHÉE (`chipModeLatched`), la chip reste chip même si le
-    /// doigt remonte (pour viser un header de section au-dessus).
+    /// Progression de la traction (0 = aperçu, 1 = ligne déplaçable, #18724) :
+    /// voile et menu s'effacent, la carte se comprime en résistant. Décrochée
+    /// (`chipModeLatched`), la ligne le reste même si le doigt remonte.
     var dragMorphProgress: CGFloat {
-        chipModeLatched ? 1 : min(1, max(0, dragOffsetY / 140))
+        ConversationPeekPullDown.stage(translation: dragOffsetY, velocity: 0, isLatched: chipModeLatched).progress
     }
 
-    /// Émergence de l'aperçu depuis la ligne pressée — tick 1 : la carte se
-    /// pose, invisible, d'où elle part ; tick 2 : elle rejoint sa place, menu
-    /// et flou du fond dans la même transaction (`ConversationPreviewEntranceMotion`).
+    /// L'aperçu naît de la ligne pressée (#18722) — tick 1 : la carte se pose
+    /// SUR la ligne, qui se vide dans la même image ; tick 2 : une seule
+    /// progression animée l'étend jusqu'à sa place, voile et menu dans la même
+    /// transaction. Sans ligne connue ou sous Réduire les animations, elle
+    /// apparaît en fondu à sa place et la rangée reste visible.
     func runContextMenuEmergence(reduceMotion: Bool = ConversationPreviewEntranceMotion.isReducedNow) {
         DispatchQueue.main.async {
+            let hasSource = contextMenuSourceFrame != nil
             var placement = Transaction()
             placement.disablesAnimations = true
             withTransaction(placement) {
-                let start = ConversationPreviewEntranceMotion.placement(
-                    source: contextMenuSourceFrame, rest: previewRestFrame, reduceMotion: reduceMotion
-                )
-                previewScale = start.scale
-                previewEmergeOffset = start.offset
+                previewMorphProgress = ConversationPreviewMorph.startProgress(hasSource: hasSource, reduceMotion: reduceMotion)
             }
+            let morphs = ConversationPreviewMorph.morphsFromRow(hasSource: hasSource, reduceMotion: reduceMotion)
+            ConversationPreviewSourceRow.shared.conceal(morphs ? sheetTargets.contextMenu?.id : nil)
             DispatchQueue.main.async {
-                withAnimation(ConversationPreviewEntranceMotion.entrance(reduceMotion: reduceMotion)) {
+                ConversationPreviewEntranceMotion.animateEntrance(reduceMotion: reduceMotion) {
                     contextMenuAppeared = true
-                    previewScale = 1.0
-                    previewEmergeOffset = 0
+                    previewMorphProgress = 1
                 }
             }
         }
-    }
-
-    /// L'appel de l'en-tête de l'aperçu : le verdict ET le chemin de l'entrée
-    /// « Appeler » (ni soi-même, ni conversation terminée, ni invité).
-    func previewCallAction(for conversation: Conversation) -> (() -> Void)? {
-        guard rowMenuCatalog(for: conversation).reach.contains(.call) else { return nil }
-        return {
-            dismissContextMenu()
-            ConversationRowMenuActions.startCall(to: conversation, isVideo: false)
-        }
-    }
-
-    /// Capture de la frame de REPOS de la carte — uniquement hors
-    /// transformation (avant l'émergence : overlay invisible, scale 1,
-    /// offsets nuls), sinon la mesure inclurait scale/offset en vol.
-    func capturePreviewRestFrameIfIdle(_ frame: CGRect) {
-        guard !contextMenuAppeared,
-              previewScale == 1.0,
-              previewEmergeOffset == 0,
-              dragOffsetY == 0
-        else { return }
-        previewRestFrame = frame
     }
 
     @ViewBuilder
@@ -284,191 +248,174 @@ extension ConversationListView {
                     // Le voile commun de l'appui long (#11222) : il s'EFFACE
                     // pendant le morph drag, la liste réapparaît sous la carte
                     // devenue chip draggable.
-                    LongPressVeil(visibility: contextMenuAppeared ? Double(1 - dragMorphProgress) : 0,
-                                  onDismiss: { dismissContextMenu() })
-
-                    VStack(spacing: MeeshySpacing.lg) {
-                        // Aperçu d'appui long = la carte des DERNIERS MESSAGES
-                        // (bannière, avatar/logo, titre, icônes d'en-tête, fil
-                        // récent) — drapeau Lentille ON comme OFF (décision user
-                        // 2026-08-21 : le menu des modes n'a rien à faire dans
-                        // l'aperçu ; le choix de mode garde ses deux portes,
-                        // l'encoche de la carte de focus et le sous-menu « Mode
-                        // de lecture », monté plus haut dans ce fichier).
-                        ConversationPreviewView(
-                            conversation: conversation,
-                            previewLoader: conversationViewModel.previewLoader,
-                            bannerURL: (conversation.type == .direct ? conversation.participantBanner : conversation.banner).flatMap { MeeshyConfig.resolveMediaURL($0) },
-                            avatarURL: conversation.type == .direct ? conversation.participantAvatarURL : conversation.avatar,
-                            storyState: storyRingState(for: conversation),
-                            moodEmoji: conversationMoodStatus(for: conversation)?.moodEmoji,
-                            presenceState: conversation.type == .direct
-                                ? PresenceManager.shared.presenceState(for: conversation.participantUserId ?? "")
-                                : nil,
-                            isDirect: conversation.type == .direct,
-                            readingMode: LentilleReadingModeContext.listPreviewMode(for: conversation),
-                            onCall: previewCallAction(for: conversation),
-                            onSearch: { dismissContextMenu(); openConversation(conversation, searching: true) },
-                            onInfo: { dismissContextMenu(); presentInfo(of: conversation) },
-                            onProfileInfo: { dismissContextMenu(); handleProfileView(conversation) }
-                        )
-                        // Preview STATIQUE (parité `.contextMenu` natif) : le
-                        // ScrollView interne des messages interceptait le pan et
-                        // volait le drag du geste de repli/morph ci-dessous — le
-                        // contenu défilait dans la carte au lieu de la déplacer
-                        // (vérifié frame par frame 2026-07-03).
-                        .scrollDisabled(true)
-                        // Toucher la carte ouvre la conversation, par la porte du verrou.
-                        .contentShape(Rectangle())
-                        .onTapGesture {
-                            dismissContextMenu()
-                            openConversation(conversation)
-                        }
-                        // 340 pt au plus, et jamais plus large que la colonne (volet
-                        // gauche iPad étroit) : la carte débordait de ses bords.
-                        .frame(maxWidth: .infinity).frame(maxWidth: ConversationPreviewWidthLaw.maximum).padding(.horizontal, MeeshySpacing.md)
-                        // Frame de repos de la carte (mesurée overlay invisible,
-                        // hors transformation) — point d'arrivée de l'émergence.
-                        .background(
-                            GeometryReader { geo in
-                                Color.clear
-                                    .onAppear { capturePreviewRestFrameIfIdle(geo.frame(in: .global)) }
-                                    .adaptiveOnChange(of: geo.frame(in: .global)) { _, frame in
-                                        capturePreviewRestFrameIfIdle(frame)
-                                    }
-                            }
-                        )
-                        // Aperçu : émerge DEPUIS la ligne pressée (placement par
-                        // `runContextMenuEmergence` : scale ≈ hauteur ligne /
-                        // hauteur carte + offset vers la ligne) puis rejoint sa
-                        // position finale — départ lent, accélération, rebond.
-                        // Pendant le morph drag vers le bas, la carte rétrécit en
-                        // chip (multiplicateur dragMorphProgress) et suit le doigt.
-                        // Glisser vers le haut replie la carte (previewScale → 0,
-                        // ancre .bottom : elle se résorbe vers le menu) pour donner
-                        // toute la place au menu ; glisser vers le bas au-delà du
-                        // seuil ferme l'overlay (parité contextMenu natif). Ce
-                        // geste vit ICI et jamais sur les lignes de la liste : un
-                        // DragGesture plein-ligne entrait en contention avec le pan
-                        // du ScrollView et figeait le scroll (régression ff5d5649).
-                        .scaleEffect(previewScale * (1 - 0.45 * dragMorphProgress), anchor: .bottom)
-                        .offset(x: dragOffsetX, y: dragOffsetY + previewEmergeOffset)
-                        .opacity(contextMenuAppeared ? 1 : 0)
-                        // Blur PROGRESSIF lié au scale (continu, sans saut au
-                        // franchissement d'un seuil) : net à 1.0, flouté au départ
-                        // de l'émergence, jusqu'à 3.0 carte repliée — la carte se
-                        // matérialise à l'ouverture et se dissout au repli/
-                        // fermeture. max(0,…) : l'overshoot du rebond dépasse 1.0,
-                        // le radius ne doit jamais être négatif.
-                        .blur(radius: ConversationPreviewEntranceMotion.blurRadius(previewScale: previewScale, reduceMotion: reduceMotion))
-                        .gesture(previewCollapseGesture)
-
-                        ConversationContextMenuView(
-                            accentHex: conversation.accentColor,
-                            catalog: rowMenuCatalog(for: conversation),
-                            currentReaction: conversation.userState.reaction,
-                            categories: conversationViewModel.userCategories.map {
-                                ConversationMenuCategory(id: $0.id, name: $0.name, icon: $0.icon)
-                            },
-                            currentSectionId: conversation.userState.sectionId,
-                            actions: ConversationRowMenuActions.make(for: conversation, in: self),
-                            readingModeMenu: readingModeSubmenu(for: conversation, onSelected: { dismissContextMenu() }),
-                            onDismiss: { dismissContextMenu() }
-                        )
-                        // Menu : slide-up 70 pt + fondu + dé-blur, dans la MÊME
-                        // transaction que l'émergence de l'aperçu — le menu
-                        // remonte pendant que la carte rejoint sa place
-                        // (coordonné), et redescend en se dissolvant (blur) à la
-                        // fermeture. Pendant le morph drag, il glisse vers le bas
-                        // et se dissout (opacité + blur ∝ dragMorphProgress).
-                        // L'ancienne formule `70 * (1 - previewScale)` valait 0
-                        // au montage (previewScale démarrait à 1.0) : le slide-up
-                        // était inerte.
-                        .offset(y: contextMenuAppeared ? 40 * dragMorphProgress : ConversationPreviewEntranceMotion.menuRestOffset(reduceMotion: reduceMotion))
-                        .opacity(contextMenuAppeared ? Double(1 - dragMorphProgress) : 0)
-                        .blur(radius: contextMenuAppeared ? 6 * dragMorphProgress : ConversationPreviewEntranceMotion.menuRestBlur(reduceMotion: reduceMotion))
-                    }
-                    .padding(.horizontal, MeeshySpacing.xl)
+                    LongPressVeil(visibility: contextMenuAppeared ? Double(1 - dragMorphProgress) : 0, weight: ConversationPeekVeil.weight,
+                                  onDismiss: { handlePeekTouch(.veil, on: conversation) })
+                    // L'aperçu d'appui long (#17242) : grande carte, menu
+                    // COMPACT qu'on tire vers le haut. La progression vit dans
+                    // `ConversationLongPressPeek` : le geste ne ré-évalue pas
+                    // la liste.
+                    ConversationLongPressPeek(
+                        isVisible: contextMenuAppeared,
+                        reduceMotion: reduceMotion,
+                        menuChrome: peekMenuChrome(),
+                        morphProgress: previewMorphProgress,
+                        card: { heights in peekCard(for: conversation, heights: heights, reduceMotion: reduceMotion) },
+                        menu: peekMenu(for: conversation),
+                        onChipDragChanged: { handleCardChipDrag($0) },
+                        onChipDragEnded: { endCardChipDrag($0) },
+                        onDismiss: { dismissContextMenu() }
+                    )
                 }
                 .onAppear {
-                    // Émergence depuis la ligne pressée : placement invisible sur
-                    // la ligne (tick 1, frame de repos mesurée) puis départ lent,
-                    // accélération et rebond vers la position finale (tick 2).
+                    // L'aperçu naît de la ligne pressée : posé sur elle (tick 1),
+                    // puis étendu jusqu'à sa place (tick 2).
                     dragOffsetY = 0
                     dragOffsetX = 0
                     runContextMenuEmergence(reduceMotion: reduceMotion)
                 }
+                // Filet : quel que soit le chemin qui retire l'overlay, la
+                // rangée source revient.
+                .onDisappear { ConversationPreviewSourceRow.shared.conceal(nil) }
+                .modifier(ConversationPreviewMorphMotion(progress: previewMorphProgress, appeared: contextMenuAppeared,
+                                                         pulled: dragOffsetY != 0 || dragOffsetX != 0, reduceMotion: reduceMotion))
             }
             .zIndex(300)
         }
     }
 
-    /// Geste de repli / morph de l'aperçu (feature « shrink preview » de
-    /// a98b93a7, rebranchée au bon étage).
-    /// Vers le HAUT : repli progressif (100 pt = replié) qui donne toute la
-    /// place au menu ; au lâcher sous 0.45 la carte reste repliée jusqu'à la
-    /// fermeture (`dismissContextMenu` restaure 1.0).
-    /// Vers le BAS : morph drag-n-drop — la carte suit le doigt 1:1 (x et y),
-    /// rétrécit en chip, le blur du fond s'efface et le menu se dissout
-    /// (`dragMorphProgress`). Au lâcher au-delà de 110 pt le menu se ferme
-    /// (la chip fond sur place) ; en deçà, snap-back complet en 0.30 s.
-    /// Drop de la chip sur une section (déplacement) : Phase 2 — le
-    /// `SectionDropDelegate` dormant sera rebranché à ce geste.
-    /// Les lignes de la liste ne portent AUCUN DragGesture : ici le
-    /// ScrollView est masqué par l'overlay, zéro contention de scroll
-    /// possible.
-    private var previewCollapseGesture: some Gesture {
-        DragGesture(coordinateSpace: .global)
-            .onChanged { value in
-                let translation = value.translation.height
-                if chipModeLatched {
-                    // Chip libre : suit le doigt sur les deux axes, y compris
-                    // vers le haut pour viser un header de section.
-                    dragOffsetY = translation
-                    dragOffsetX = value.translation.width
-                    updateChipDropTarget(at: value.location)
-                    chipAutoScrollDriver.update(fingerLocation: value.location)
-                } else if translation < 0 {
-                    previewScale = max(0, 1.0 + translation / 100)
-                    dragOffsetY = 0
-                    dragOffsetX = 0
-                } else {
-                    dragOffsetY = translation
-                    dragOffsetX = value.translation.width * dragMorphProgress
-                    if dragMorphProgress >= 1 {
-                        // Morph complet → verrouille le mode chip (drag n drop
-                        // engagé tant que le doigt reste posé). L'auto-scroll
-                        // de bord s'arme ici : stationner près d'un bord fait
-                        // défiler la liste vers les headers hors écran.
-                        chipModeLatched = true
-                        HapticFeedback.light()
-                        updateChipDropTarget(at: value.location)
-                        chipAutoScrollDriver.onScrollTick = { location in
-                            updateChipDropTarget(at: location)
-                        }
-                        chipAutoScrollDriver.update(fingerLocation: value.location)
-                    }
-                }
-            }
-            .onEnded { value in
-                if chipModeLatched {
-                    chipAutoScrollDriver.stop()
-                    handleChipDrop(at: value.location)
-                    return
-                }
-                if value.translation.height > 110 {
-                    dismissContextMenu()
-                    return
-                }
-                let collapsed = previewScale < 0.45
-                // Faster, bouncier snap-back: (0.35, 0.8) → (0.30, 0.72)
-                // Creates snappier feel when preview collapses or re-expands
-                withAnimation(.spring(response: 0.30, dampingFraction: 0.72)) {
-                    previewScale = collapsed ? 0 : 1.0
-                    dragOffsetY = 0
-                    dragOffsetX = 0
-                }
-            }
+    /// La carte de l'aperçu d'appui long (#18722) : elle NAÎT du cadre de la
+    /// rangée pressée et s'étend jusqu'à la carte des DERNIERS MESSAGES —
+    /// face de la rangée sur la première moitié, aperçu fondu dans la seconde
+    /// (`ConversationPreviewMorphCard`). Tirée vers le bas, elle résiste, se
+    /// comprime en ligne, puis décroche et suit le doigt (`dragMorphProgress`).
+    func peekCard(for conversation: Conversation, heights: ConversationPeekCardHeights, reduceMotion: Bool) -> some View {
+        let isDark = theme.mode.isDark
+        let colorPalette = conversation.displayPalette(isDark: isDark)
+        return ConversationPreviewMorphCard(
+            progress: previewMorphProgress,
+            detach: dragMorphProgress,
+            grab: chipGrabPoint,
+            source: contextMenuSourceFrame,
+            accent: Color(hex: colorPalette.primary), edge: Color(hex: colorPalette.secondary),
+            surface: MeeshyColors.backgroundSecondary(isDark: isDark),
+            rowFace: peekRowFace(for: conversation),
+            preview: peekPreview(for: conversation, heights: heights)
+        )
+        // Toucher la carte ouvre la conversation, par la porte du verrou.
+        .contentShape(Rectangle())
+        .onTapGesture { handlePeekTouch(.card, on: conversation) }
+        .accessibilityAction(named: Text(String(localized: "conversation.preview.openFull", bundle: .main))) { handlePeekTouch(.card, on: conversation) }
+        .modifier(ConversationPeekCardDrag(offset: CGSize(width: dragOffsetX, height: dragOffsetY), isLatched: chipModeLatched, reduceMotion: reduceMotion))
+        .opacity(ConversationPreviewMorph.cardOpacity(isAppeared: contextMenuAppeared, progress: previewMorphProgress))
+    }
+
+    /// L'aperçu complet = la carte des DERNIERS MESSAGES, drapeau Lentille ON
+    /// comme OFF (le mode garde ses deux portes : encoche et sous-menu).
+    private func peekPreview(for conversation: Conversation, heights: ConversationPeekCardHeights) -> some View {
+        ConversationPreviewView(
+            conversation: conversation,
+            previewLoader: conversationViewModel.previewLoader,
+            bannerURL: (conversation.type == .direct ? conversation.participantBanner : conversation.banner).flatMap { MeeshyConfig.resolveMediaURL($0) },
+            avatarURL: conversation.type == .direct ? conversation.participantAvatarURL : conversation.avatar,
+            storyState: storyRingState(for: conversation),
+            moodEmoji: conversationMoodStatus(for: conversation)?.moodEmoji,
+            presenceState: conversation.type == .direct
+                ? PresenceManager.shared.presenceState(for: conversation.participantUserId ?? "")
+                : nil,
+            isDirect: conversation.type == .direct,
+            readingMode: LentilleReadingModeContext.listPreviewMode(for: conversation),
+            peekHeights: heights
+        )
+        // Preview STATIQUE : le ScrollView interne des messages volerait le
+        // glissement qui tire le menu ou morphe la carte en pastille.
+        .scrollDisabled(true)
+    }
+
+    /// La face de départ : la rangée telle que la liste la montre, pour que
+    /// l'œil ne voie qu'UNE ligne qui se transforme (`ConversationPeekRowFace`).
+    @ViewBuilder
+    private func peekRowFace(for conversation: Conversation) -> some View {
+        if let source = contextMenuSourceFrame {
+            ConversationPeekRowFace(
+                conversation: conversation,
+                community: ConversationRowItem.community(of: conversation, lookup: userCommunityLookup, all: userCommunities),
+                width: source.width,
+                presenceState: PresenceManager.shared.presenceState(for: conversation.participantUserId ?? ""),
+                isPeerHere: peerIsHere(in: conversation),
+                isDark: theme.mode.isDark,
+                storyRingState: storyRingState(for: conversation),
+                moodStatus: conversationMoodStatus(for: conversation),
+                typingUsername: conversationViewModel.typingUsernames[conversation.id],
+                draftSummary: conversationViewModel.draftSummaries[conversation.id],
+                preferredContentLanguages: ReaderPrism.resolve(for: AuthManager.shared.currentUser),
+                deviceText: conversationViewModel.endToEndTexts.text(for: conversation.id)
+            )
+        }
+    }
+
+    func handlePeekTouch(_ touch: ConversationPeekTouch, on conversation: Conversation) { dismissContextMenu(); if touch.effect == .dismissAndOpen { openConversation(conversation) } }
+    /// Le contenu du menu : le MÊME catalogue et les MÊMES gestes que le menu
+    /// natif de l'iPad sous iOS 26.
+    func peekMenu(for conversation: Conversation) -> ConversationContextMenuView {
+        ConversationContextMenuView(
+            accentHex: conversation.accentColor,
+            catalog: rowMenuCatalog(for: conversation),
+            currentReaction: conversation.userState.reaction,
+            categories: conversationViewModel.userCategories.map {
+                ConversationMenuCategory(id: $0.id, name: $0.name, icon: $0.icon)
+            },
+            currentSectionId: conversation.userState.sectionId,
+            actions: ConversationRowMenuActions.make(for: conversation, in: self),
+            readingModeMenu: readingModeSubmenu(for: conversation, onSelected: { dismissContextMenu() }),
+            onDismiss: { dismissContextMenu() }
+        )
+    }
+
+    /// Le menu se dévoile avec l'entrée (son seuil et sa montée depuis le bas
+    /// sont ceux du morphisme, `ConversationPreviewMenuReveal`), et redescend
+    /// en se dissolvant pendant le morph en pastille.
+    func peekMenuChrome() -> ConversationPeekMenuChrome {
+        guard contextMenuAppeared else { return ConversationPeekMenuChrome(offset: 0, opacity: 0, blur: 0) }
+        return ConversationPeekMenuChrome(offset: 40 * dragMorphProgress, opacity: Double(1 - dragMorphProgress), blur: 6 * dragMorphProgress)
+    }
+
+    /// Glisser la carte vers le BAS depuis le cran compact : elle résiste et
+    /// se comprime en ligne sous le doigt ; tirée franchement, elle DÉCROCHE
+    /// (`ConversationPeekPullDown.stage`) et le suit pour viser une section.
+    func handleCardChipDrag(_ value: DragGesture.Value) {
+        if chipGrabPoint != value.startLocation { chipGrabPoint = value.startLocation }
+        if chipModeLatched {
+            dragOffsetY = value.translation.height
+            dragOffsetX = value.translation.width
+            updateChipDropTarget(at: value.location)
+            chipAutoScrollDriver.update(fingerLocation: value.location)
+            return
+        }
+        dragOffsetY = max(0, value.translation.height)
+        dragOffsetX = value.translation.width * dragMorphProgress
+        guard ConversationPeekPullDown.latches(wasLatched: chipModeLatched, stage: ConversationPeekPullDown.stage(translation: dragOffsetY, velocity: value.peekPullVelocity)) else { return }
+        // Une fois par geste : haptique rigide, la ligne saute sous le doigt.
+        meeshyWithAnimation(MeeshyAnimation.peekDetach, reduced: nil, reduceMotion: ConversationPreviewEntranceMotion.isReducedNow) { chipModeLatched = true }
+        HapticFeedback.rigid()
+        updateChipDropTarget(at: value.location)
+        chipAutoScrollDriver.onScrollTick = { location in
+            updateChipDropTarget(at: location)
+        }
+        chipAutoScrollDriver.update(fingerLocation: value.location)
+    }
+
+    /// Lâcher : la pastille se dépose, ou `ConversationPeekPullDown` ferme / remet en place (#17258).
+    func endCardChipDrag(_ value: DragGesture.Value) {
+        switch ConversationPeekPullDown.release(predictedEndTranslation: value.predictedEndTranslation.height, isLatched: chipModeLatched,
+                                                velocity: value.peekPullVelocity) {
+        case .drop:
+            chipAutoScrollDriver.stop()
+            handleChipDrop(at: value.location)
+        case .dismiss:
+            dismissContextMenu()
+        case .restore:
+            ConversationPeekDetachMotion.animateReturn { dragOffsetY = 0; dragOffsetX = 0 }
+        }
     }
 
     /// Surligne le header de section sous le doigt pendant le drag de la chip
@@ -485,7 +432,7 @@ extension ConversationListView {
         let pinnedIsLive = sheetTargets.contextMenu?.userState.isPinned == false
         let target = (hovered == "pinned" && !pinnedIsLive) ? nil : hovered
         if dropTargetSection != target {
-            withAnimation(.spring(response: 0.2, dampingFraction: 0.8)) {
+            meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                 dropTargetSection = target
             }
             if target != nil { HapticFeedback.light() }
@@ -495,14 +442,15 @@ extension ConversationListView {
     /// Relâchement de la chip : « Épingles » épingle la conversation (no-op
     /// si déjà épinglée), un header de section la déplace ("other" =
     /// « Mes conversations » = sectionId vide, ids de catégorie sinon),
-    /// hors cible la chip fond sur place (annulation, parité drag n drop
-    /// natif). Décision : `ChipDropResolver`.
+    /// hors cible la chip regagne sa ligne en ressort (annulation, parité
+    /// drag n drop natif). Décision : `ChipDropResolver`.
     private func handleChipDrop(at location: CGPoint) {
+        var returnsToSlot = false
         defer {
-            withAnimation(.spring(response: 0.2, dampingFraction: 0.8)) {
+            meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                 dropTargetSection = nil
             }
-            dismissContextMenu()
+            dismissContextMenu(chipReturnsToSlot: returnsToSlot)
         }
         guard let conversation = sheetTargets.contextMenu else { return }
         let hovered = sectionFrameRegistry.frames
@@ -515,7 +463,7 @@ extension ConversationListView {
             isAutoScrolling: chipAutoScrollDriver.isActivelyScrolling
         ) {
         case .none:
-            return
+            returnsToSlot = true
         case .pin:
             HapticFeedback.success()
             Task { await conversationViewModel.togglePin(for: conversation.id) }
@@ -523,81 +471,6 @@ extension ConversationListView {
             HapticFeedback.success()
             conversationViewModel.moveToSection(conversationId: conversation.id, sectionId: targetId)
         }
-    }
-}
-
-// MARK: - L'entrée de l'aperçu sous Réduire les animations (#11213)
-
-/// Le mouvement de l'aperçu < iOS 26 : la carte ÉMERGE de la ligne pressée —
-/// départ lent, accélération à mi-course, rebond (overshoot 1.3, le rebond
-/// appartient au long-press, pas au swipe des lignes — feedback 2026-07-03) et
-/// flou progressif. Sous Réduire les animations, un FONDU sur place, sans
-/// overshoot ni flou. Les deux moitiés du réglage (système et app) se lisent
-/// par `MeeshyMotion.shouldReduce`.
-enum ConversationPreviewEntranceMotion {
-    static let fadeDuration: Double = 0.18
-
-    /// Lecture ponctuelle, hors d'une vue (réouverture rapide, fermeture) : le
-    /// corps de l'overlay, lui, lit l'environnement (`ConversationPreviewMotionReader`).
-    static var isReducedNow: Bool {
-        MeeshyMotion.shouldReduce(
-            system: UIAccessibility.isReduceMotionEnabled,
-            userForced: MeeshyAccessibilityPreferences.shared.reduceMotion
-        )
-    }
-
-    static func emergesFromRow(reduceMotion: Bool) -> Bool {
-        !reduceMotion
-    }
-
-    /// D'où la carte part : SUR la ligne pressée (scale ≈ hauteur ligne /
-    /// hauteur carte, ancre `.bottom` — l'offset aligne le centre visuel de la
-    /// carte réduite, à maxY - scale·H/2, sur celui de la ligne), zoom centré
-    /// 0.7 quand la ligne n'est pas connue (rotor), à sa place sous Réduire les
-    /// animations.
-    static func placement(source: CGRect?, rest: CGRect, reduceMotion: Bool) -> (scale: CGFloat, offset: CGFloat) {
-        guard emergesFromRow(reduceMotion: reduceMotion) else { return (1.0, 0) }
-        guard let source, rest.height > 0 else { return (0.7, 0) }
-        let scale = max(0.22, min(0.7, source.height / rest.height))
-        return (scale, source.midY - (rest.maxY - scale * rest.height / 2))
-    }
-
-    static func entrance(reduceMotion: Bool) -> Animation {
-        reduceMotion ? .easeOut(duration: fadeDuration) : .timingCurve(0.5, 0.0, 0.15, 1.3, duration: 0.55)
-    }
-
-    static func exit(reduceMotion: Bool) -> Animation {
-        reduceMotion ? .easeOut(duration: fadeDuration) : .spring(response: 0.32, dampingFraction: 0.78)
-    }
-
-    /// Le flou suit l'échelle de la carte — net à 1.0, jusqu'à 3 repliée ;
-    /// jamais négatif quand le rebond dépasse 1.0 ; nul sous Réduire les
-    /// animations.
-    static func blurRadius(previewScale: CGFloat, reduceMotion: Bool) -> CGFloat {
-        reduceMotion ? 0 : 3.0 * max(0, 1.0 - previewScale)
-    }
-
-    /// Le menu remonte de 70 pt à l'ouverture ; sous Réduire les animations,
-    /// il apparaît à sa place.
-    static func menuRestOffset(reduceMotion: Bool) -> CGFloat {
-        reduceMotion ? 0 : 70
-    }
-
-    static func menuRestBlur(reduceMotion: Bool) -> CGFloat {
-        reduceMotion ? 0 : 6
-    }
-}
-
-/// Lit Réduire les animations dans l'environnement — ses deux moitiés — pour
-/// l'overlay de `ConversationListView`, une extension qui ne peut pas déclarer
-/// de propriété `@Environment`.
-struct ConversationPreviewMotionReader<Content: View>: View {
-    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
-    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
-    @ViewBuilder let content: (Bool) -> Content
-
-    var body: some View {
-        content(MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion))
     }
 }
 

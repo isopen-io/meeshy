@@ -43,6 +43,16 @@
    ]
   },
   {
+   "status": "hors-perimetre-mobile",
+   "reason": "Émission de la chute détectée (#18748) : seul l'iPhone, qui lit HealthKit (Apple Watch), rapporte une chute, la lève (« Je vais bien ») et règle l'accord. Android n'a aucune source standard ; il lit les chutes de ses Sangs par FallApi (/relations/falls, /relations/:userId/fall/settings).",
+   "routes": [
+    "GET /api/v1/me/health/fall/settings",
+    "POST /api/v1/me/health/fall",
+    "POST /api/v1/me/health/fall/ok",
+    "PUT /api/v1/me/health/fall/settings"
+   ]
+  },
+  {
    "status": "ops-only",
    "reason": "Console d'administration web : aucun écran mobile ne l'appelle (rôles BIGBOSS/ADMIN, exploitation de la plateforme).",
    "routes": [
@@ -79,6 +89,7 @@
     "GET /api/v1/admin/agent/topics",
     "GET /api/v1/admin/agent/topics/:id",
     "GET /api/v1/admin/analytics/calls",
+    "GET /api/v1/admin/analytics/game",
     "GET /api/v1/admin/analytics/hourly-activity",
     "GET /api/v1/admin/analytics/kpis",
     "GET /api/v1/admin/analytics/language-distribution",
@@ -193,6 +204,8 @@
     "POST /api/v1/admin/ops/:operation",
     "POST /api/v1/admin/posts/:postId/gestures",
     "POST /api/v1/admin/posts/gestures",
+    "POST /api/v1/admin/rate-limits/reset",
+    "POST /api/v1/admin/rate-limits/users/:userId/reset",
     "POST /api/v1/admin/reports",
     "POST /api/v1/admin/reports/:id/assign",
     "POST /api/v1/admin/reports/:reportId/act",
@@ -209,6 +222,7 @@
     "POST /api/v1/admin/users/:userId/verification-requests",
     "POST /api/v1/admin/users/:userId/verify-age",
     "POST /api/v1/admin/users/:userId/verify-email",
+    "POST /api/v1/admin/users/:userId/sessions/revoke",
     "POST /api/v1/admin/users/:userId/verify-phone",
     "POST /api/v1/admin/users/:userId/voice-consent",
     "POST /api/v1/packs/lens/:slug/review",
@@ -234,7 +248,31 @@
    "routes": [
     "GET /api/attachments/file/*",
     "GET /api/v1/lens/partners/:partnerId/logo",
-    "GET /api/v1/static/:filename"
+    "GET /api/v1/static/:filename",
+    "GET /api/v1/talkie/:talkieId/audio"
+   ]
+  },
+  {
+   "status": "hors-perimetre-mobile",
+   "reason": "Jeton PushToTalk d'Apple (#17142) : seul iOS en enregistre un ; Android se réveille par FCM, avec le jeton de push ordinaire.",
+   "routes": [
+    "DELETE /api/v1/users/me/push-to-talk-token",
+    "POST /api/v1/users/me/push-to-talk-token"
+   ]
+  },
+  {
+   "status": "hors-perimetre-mobile",
+   "reason": "Jeton d'activité en direct d'Apple (Live Activity, #19463) : seul iOS en enregistre un ; Android suit le partage de position par sa notification en cours.",
+   "routes": [
+    "POST /api/v1/me/live-activity-tokens"
+   ]
+  },
+  {
+   "status": "hors-perimetre-mobile",
+   "reason": "Webhook de WhatsApp Cloud API (#24088) : la vérification de l'abonnement et la remise du message qui prouve la détention d'un numéro. Seuls les serveurs de Meta l'appellent, jamais une app.",
+   "routes": [
+    "GET /api/v1/webhooks/whatsapp",
+    "POST /api/v1/webhooks/whatsapp"
    ]
   },
   {
@@ -256,6 +294,7 @@
     "DELETE /api/v1/guest-sessions/me",
     "DELETE /api/v1/me/categories/:categoryId",
     "DELETE /api/v1/me/delete-account",
+    "DELETE /api/v1/me/location/history",
     "DELETE /api/v1/me/preferences",
     "DELETE /api/v1/me/preferences/categories/:categoryId",
     "DELETE /api/v1/me/starred-messages/:messageId",
@@ -283,6 +322,7 @@
     "GET /api/v1/conversations/check-identifier/:identifier",
     "GET /api/v1/directory/availability",
     "GET /api/v1/directory/people",
+    "POST /api/v1/directory/friend-requests/:id/remind",
     "GET /api/v1/e2ee/devices/self/prekey-count",
     "GET /api/v1/e2ee/envelopes",
     "GET /api/v1/e2ee/keys/:userId",
@@ -293,6 +333,7 @@
     "GET /api/v1/me/delete-account/cancel",
     "GET /api/v1/me/delete-account/confirm",
     "GET /api/v1/me/delete-account/delete-now",
+    "GET /api/v1/me/location/consultations",
     "GET /api/v1/me/permissions",
     "GET /api/v1/me/preferences/categories/:categoryId",
     "GET /api/v1/me/security-events",
@@ -305,11 +346,11 @@
     "GET /api/v1/packs/lens/:slug/document",
     "GET /api/v1/packs/wallpaper/:slug/contract",
     "GET /api/v1/publishers/:slug",
-    "GET /api/v1/publishers/:slug/page",
     "GET /api/v1/publishers/me",
     "GET /api/v1/posts/:postId/media/:mediaId/export",
     "GET /api/v1/posts/:postId/objects/:objectId/responses",
     "GET /api/v1/reactions/user/:userId",
+    "GET /api/v1/relations/:userId/location/history",
     "GET /api/v1/sounds/:id",
     "GET /api/v1/sounds/:id/posts",
     "GET /api/v1/u/:username",
@@ -335,14 +376,17 @@
     "POST /api/v1/attachments/batch/analysis",
     "POST /api/v1/attachments/upload-text",
     "POST /api/v1/auth/revoke-all-sessions",
+    "POST /api/v1/auth/sessions/revoke",
     "POST /api/v1/conversations/:id/mark-read",
     "POST /api/v1/conversations/:id/message-request/accept",
+    "POST /api/v1/conversations/external",
     "POST /api/v1/e2ee/conversations/:conversationId/signals",
     "POST /api/v1/e2ee/devices",
     "POST /api/v1/e2ee/envelopes/ack",
     "POST /api/v1/friend-requests",
     "POST /api/v1/me/categories",
     "POST /api/v1/me/categories/reorder",
+    "POST /api/v1/me/location/blood",
     "POST /api/v1/me/preferences/categories/reorder",
     "POST /api/v1/packs/avatar-ring/:slug/review",
     "POST /api/v1/packs/avatar-ring/submissions",
@@ -365,6 +409,7 @@
     "POST /api/v1/users/me/contacts/sync",
     "PUT /api/v1/conversations/:id/messages/:messageId",
     "PUT /api/v1/e2ee/devices/:deviceId/keys",
+    "PUT /api/v1/me/location/blood-settings",
     "PUT /api/v1/me/preferences/application",
     "PUT /api/v1/me/preferences/audio",
     "PUT /api/v1/me/preferences/document",
@@ -375,7 +420,116 @@
     "PUT /api/v1/me/starred-messages/:messageId",
     "PUT /api/v1/me/terms",
     "PUT /api/v1/messages/:messageId",
-    "PUT /api/v1/user-preferences/communities/:communityId"
+    "PUT /api/v1/user-preferences/communities/:communityId",
+    "GET /api/v1/invitations/email",
+    "GET /api/v1/users/me/profile-link/stats",
+    "POST /api/v1/contact-exchange/:token/accept",
+    "POST /api/v1/invitations/email/:id/resend",
+    "POST /api/v1/invitations/email/opt-out",
+    "POST /api/v1/me/contact-exchange",
+    "PUT /api/v1/me/location/ghost",
+    "GET /api/v1/users/:id/highlights",
+    "GET /api/v1/users/me/highlights",
+    "POST /api/v1/users/me/highlights",
+    "PATCH /api/v1/users/me/highlights/:id",
+    "DELETE /api/v1/users/me/highlights/:id",
+    "PUT /api/v1/users/me/highlights/order",
+    "GET /api/v1/users/me/contents/summary",
+    "GET /api/v1/communities/:id/entries/stats",
+    "GET /api/v1/me/location/ghost",
+    "GET /api/v1/me/location/blood-settings",
+    "DELETE /api/v1/me/kernel/items/:id",
+    "GET /api/v1/me/kernel",
+    "GET /api/v1/me/kernel/attempts",
+    "GET /api/v1/me/kernel/items",
+    "GET /api/v1/me/kernel/items/:id/parts/:n",
+    "GET /api/v1/me/media-library",
+    "POST /api/v1/me/kernel/code/finish",
+    "POST /api/v1/me/kernel/code/start",
+    "POST /api/v1/me/kernel/destroy",
+    "POST /api/v1/me/kernel/destroy/confirm",
+    "POST /api/v1/me/kernel/items",
+    "POST /api/v1/me/kernel/items/:id/commit",
+    "POST /api/v1/me/kernel/lock",
+    "POST /api/v1/me/kernel/setup/finish",
+    "POST /api/v1/me/kernel/setup/start",
+    "POST /api/v1/me/kernel/unlock/abort",
+    "POST /api/v1/me/kernel/unlock/finish",
+    "POST /api/v1/me/kernel/unlock/start",
+    "PUT /api/v1/me/kernel/items/:id/parts/:n",
+    "GET /api/v1/me/sos",
+    "GET /api/v1/me/sos/settings",
+    "POST /api/v1/me/sos",
+    "POST /api/v1/me/sos/end",
+    "POST /api/v1/me/sos/position",
+    "POST /api/v1/relations/:userId/sos/ack",
+    "PUT /api/v1/me/sos/settings"
+   ]
+  },
+  {
+   "status": "a-porter",
+   "reason": "Recherche de GIF KLIPY (#22999, #22989) : la passerelle sert, en plus de son relais déprécié /gifs, la clé KLIPY par plateforme (GET /integrations) — KLIPY_ANDROID_API_KEY est déjà provisionnée côté serveur. Android portera son propre sélecteur de GIF (à porter avec le panneau d'ajout).",
+   "routes": [
+    "GET /api/v1/gifs/search",
+    "GET /api/v1/gifs/trending",
+    "GET /api/v1/integrations"
+   ]
+  },
+  {
+   "status": "a-porter",
+   "reason": "Table des combinaisons de stickers des packs de créateurs (#22861) : la passerelle la sert aux comptes inscrits, iOS la lit pour réunir deux moitiés d'un pack (#22862). Android la portera avec la fusion des stickers à deux (#22938).",
+   "routes": [
+    "GET /api/v1/sticker-combinations"
+   ]
+  },
+  {
+   "status": "a-porter",
+   "reason": "Règles du dépôt d'un pack de stickers (#22860) : ce que la passerelle accepte d'un créateur, film et stickers à deux compris. L'éditeur de pack du web la lit avant d'offrir ces champs ; Android la portera avec son dépôt de pack, comme POST /sticker-packs/submissions.",
+   "routes": [
+    "GET /api/v1/sticker-packs/submissions/rules"
+   ]
+  },
+  {
+   "status": "a-porter",
+   "reason": "Le manifeste d'une version immuable de pack et les versions des packs installés (#23143, #23144) : un sticker se lit par sa référence (pack, version, item), et la passerelle sert de quoi la résoudre. iOS les lit (#23147) ; Android les portera avec son magasin d'actifs par empreinte et sa synchronisation des versions (#23226).",
+   "routes": [
+    "GET /api/v1/sticker-packs/:slug/revisions/:rev",
+    "GET /api/v1/sticker-packs/installed/revisions"
+   ]
+  },
+  {
+   "status": "a-porter",
+   "reason": "La bibliothèque de stickers d'un compte (#23143) : une source se résout en identifiant opaque sans un octet téléversé, se téléverse une fois, idempotente sur sa clé, et se retire par cet identifiant. La passerelle les sert avant ses clients ; Android les portera quand un sticker de Gboard ou d'une autre app deviendra un sticker de la bibliothèque (#23227).",
+   "routes": [
+    "POST /api/v1/stickers",
+    "POST /api/v1/stickers/resolve",
+    "DELETE /api/v1/stickers/:id",
+    "GET /api/v1/stickers/:id",
+    "GET /api/v1/stickers/file/:token",
+    "POST /api/v1/stickers/legacy-identities"
+   ]
+  },
+  {
+   "status": "a-porter",
+   "reason": "« Tu es où ? » (#23175) : demander sa position à un ami en lui envoyant la mienne, lui répondre Oui ou Non, et retirer ma dernière position connue de sa carte. La passerelle les sert (759c1d64c9) et iOS les appelle ; Android les portera avec son action « Tu es où ? » (#23305) ; la demande elle-même part déjà de la fiche d'un ami (#23317).",
+   "routes": [
+    "DELETE /api/v1/relations/:userId/location/known",
+    "POST /api/v1/relations/location/asks/:askId/answer"
+   ]
+  },
+  {
+   "status": "a-porter",
+   "reason": "Vérifier son numéro en envoyant un message WhatsApp (#24088) : la passerelle ouvre le défi et dit s'il est relevé. Elle les sert avant ses clients ; iOS les déclare (AuthEndpoint) et Android les portera avec son geste de vérification (#24092).",
+   "routes": [
+    "GET /api/v1/auth/phone/whatsapp-challenge/:challengeId",
+    "POST /api/v1/auth/phone/whatsapp-challenge"
+   ]
+  },
+  {
+   "status": "a-porter",
+   "reason": "Transcrire la voix d'un commentaire (#24200) : la passerelle sert la transcription à la demande d'un vocal de commentaire, et iOS offre « Transcrire » sur les posts, les réels et les stories. Android la portera avec son propre geste « Transcrire » (#24205).",
+   "routes": [
+    "POST /api/v1/posts/:postId/comments/:commentId/transcribe"
    ]
   },
   {

@@ -17,6 +17,7 @@
 import { notificationString } from '@meeshy/shared/utils/notification-strings';
 
 import type { SendPushOptions } from './PushNotificationService';
+import { servedCallTitle } from './calls/served-call-title';
 
 export type IncomingCallPushInput = {
   readonly calleeUserId: string;
@@ -31,11 +32,33 @@ export type IncomingCallPushInput = {
   readonly iceServersJson: string;
   readonly isChinaDevice: boolean;
   readonly voipCapable: boolean;
+  /** `Conversation.type` de l'appel (`'direct' | 'group'`). */
+  readonly conversationType: string;
+  /**
+   * L'appel réunit-il plus de deux personnes ? Vrai pour un groupe ET pour un
+   * duo dans lequel on invite quelqu'un : un appelé réveillé par ce push ne
+   * reçoit pas `call:initiated`, c'est donc ce champ qui l'envoie au maillage.
+   */
+  readonly isGroup: boolean;
+  /** L'utilisateur qui invite dans un appel déjà en cours — absent pour un appel ordinaire. */
+  readonly invitedByUserId?: string;
+  /**
+   * `Conversation.title`. Ne voyage que pour un appel déclaré de groupe
+   * (`conversationType` ≠ `'direct'`), trimé et non vide — la règle de
+   * `call:initiated`, que l'appelé réveillé par ce push ne reçoit pas.
+   */
+  readonly conversationTitle?: string | null;
 };
+
+function servedConversationTitle(input: IncomingCallPushInput): string | undefined {
+  if (input.conversationType === 'direct') return undefined;
+  return servedCallTitle(input.conversationTitle) ?? undefined;
+}
 
 export function buildIncomingCallPushes(input: IncomingCallPushInput): SendPushOptions[] {
   const title = notificationString(input.language, 'call.incoming.title', { actor: input.callerName });
   const body = notificationString(input.language, 'call.incoming.body', { callType: input.isVideo ? 'video' : 'audio' });
+  const conversationTitle = servedConversationTitle(input);
   const data = {
     type: 'call',
     callId: input.callId,
@@ -45,6 +68,10 @@ export function buildIncomingCallPushes(input: IncomingCallPushInput): SendPushO
     callerAvatar: input.callerAvatar || '',
     isVideo: String(input.isVideo),
     iceServers: input.iceServersJson,
+    conversationType: input.conversationType,
+    isGroup: String(input.isGroup),
+    ...(input.invitedByUserId ? { invitedBy: input.invitedByUserId } : {}),
+    ...(conversationTitle ? { conversationTitle } : {}),
   };
   const common = {
     userId: input.calleeUserId,

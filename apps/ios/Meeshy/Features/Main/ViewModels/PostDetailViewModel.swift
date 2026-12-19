@@ -68,6 +68,7 @@ class PostDetailViewModel: ObservableObject {
     // MARK: - Persistence Layer
 
     private(set) var feedPersistence: FeedPersistenceActor?
+    private let engagementWrites = FeedEngagementWrites(feedCache: SharedFeedCache())
 
     init(
         postService: PostServiceProviding = PostService.shared,
@@ -146,7 +147,9 @@ class PostDetailViewModel: ObservableObject {
         // local data instead of a blank state (mirror of
         // `ConversationViewModel.loadMessages` draining NSEPendingMessageConsumer).
         await NSEPendingPostConsumer.shared.consumeAll()
+        ContentOpenTrace.postStage("nseDrained")
         let cacheResult = await CacheCoordinator.shared.feed.load(for: postId)
+        ContentOpenTrace.postStage("cache=\(Self.traceLabel(cacheResult))")
         // Une publication encore dans la file (#14929) n'existe pas côté
         // serveur : sa carte optimiste est servie par l'hôte, et un GET sur son
         // cmid ne rendrait qu'une absence.
@@ -199,10 +202,20 @@ class PostDetailViewModel: ObservableObject {
         )
     }
 
+    private static func traceLabel(_ result: CacheResult<[FeedPost]>) -> String {
+        switch result {
+        case .fresh(let posts, _): posts.isEmpty ? "fresh-empty" : "fresh"
+        case .stale(let posts, _): posts.isEmpty ? "stale-empty" : "stale"
+        case .expired: "expired"
+        case .empty: "empty"
+        }
+    }
+
     private func refreshPost(_ postId: String) async {
         defer { isLoading = false }
         do {
             let apiPost = try await postService.getPost(postId: postId)
+            ContentOpenTrace.postStage("network")
             let feedPost = apiPost.toFeedPost(preferredLanguages: preferredLanguages)
             post = feedPost
             await bestEffort("postDetailViewModel.feed.savePost", category: .cache) { try await CacheCoordinator.shared.feed.save([feedPost], for: postId) }
@@ -298,9 +311,7 @@ class PostDetailViewModel: ObservableObject {
     /// Sème (additif) `commentHearts` depuis l'état serveur (`currentUserReactions`)
     /// des commentaires/réponses fournis, sans écraser les toggles déjà appliqués.
     private func seedCommentLikes(from comments: [FeedComment]) {
-        let liked = CommentHeartLedger.likedIds(in: comments)
-        guard !liked.isEmpty else { return }
-        commentHearts.markLiked(liked)
+        commentHearts.seed(from: comments)
     }
 
     // MARK: - Actions
@@ -320,6 +331,10 @@ class PostDetailViewModel: ObservableObject {
         current.isLiked = nowLiked
         current.likes += nowLiked ? 1 : -1
         post = current
+        // stores-09, #18939 — write the optimistic state through to EVERY copy
+        // of this post (detail key, feed, bookmarks…, its GRDB row), in the
+        // order of the gestures: the write takes its rank before any await.
+        engagementWrites.like(postId: current.id, isLiked: nowLiked, likes: current.likes, persistence: feedPersistence)
         let cmid = ClientMutationId.generate()
         let payload = ToggleLikePostPayload(
             clientMutationId: cmid,
@@ -328,16 +343,6 @@ class PostDetailViewModel: ObservableObject {
         )
         do {
             try await offlineQueue.enqueue(.toggleLikePost, payload: payload, conversationId: nil)
-            // stores-09 — write the optimistic state through to EVERY cache key
-            // holding this post (detail key, feed, bookmarks…), not just RAM.
-            let newLikes = current.likes
-            let postId = current.id
-            Task.detached(priority: .utility) {
-                await CacheCoordinator.shared.feed.patchEverywhere(itemId: postId) {
-                    $0.isLiked = nowLiked
-                    $0.likes = newLikes
-                }
-            }
             // R5 — roll back the optimistic like if the outbox exhausts its
             // retry budget (server permanently rejects). Without this the toggle
             // stays stuck "liked" forever even though the server never accepted it.
@@ -349,6 +354,7 @@ class PostDetailViewModel: ObservableObject {
             restoreLike(isLiked: wasLiked, likes: priorLikes)
             FeedbackToastManager.shared.showError(String(localized: "feed.like.error", defaultValue: "Impossible d'aimer la publication", bundle: .main))
         }
+        await engagementWrites.settled()
     }
 
     /// Applique le compteur ABSOLU du serveur au post affiché. `isLiked` n'est
@@ -369,13 +375,7 @@ class PostDetailViewModel: ObservableObject {
         guard var current = post else { return }
         current.isLiked = isLiked
         current.likes = likes
-        let postId = current.id
-        Task.detached(priority: .utility) {
-            await CacheCoordinator.shared.feed.patchEverywhere(itemId: postId) {
-                $0.isLiked = isLiked
-                $0.likes = likes
-            }
-        }
+        engagementWrites.like(postId: current.id, isLiked: isLiked, likes: likes, persistence: feedPersistence)
         post = current
     }
 
@@ -385,7 +385,7 @@ class PostDetailViewModel: ObservableObject {
     /// (the optimistic state is already final).
     /// ⚠️ Le corps du Task ne capture PAS `self` : hors-ligne le stream peut ne
     /// jamais émettre, et un `guard let self` fort aurait retenu le VM d'un
-    /// écran fermé indéfiniment. Même forme que `UserProfileViewModel`.
+    /// écran fermé indéfiniment. Même forme que `FeedViewModel.observeOutcome`.
     func observeOutcome(
         cmid: String,
         rollback: @escaping @MainActor () -> Void,
@@ -438,9 +438,8 @@ class PostDetailViewModel: ObservableObject {
             FeedbackToastManager.shared.showSuccess(String(localized: "post.detail.edit.success", defaultValue: "Post modifié"))
         } catch {
             self.post = snapshot
-            if !DailyGestureLimitNotice.surface(error) {
-                FeedbackToastManager.shared.showError(String(localized: "post.detail.edit.error", defaultValue: "Erreur lors de la modification"))
-            }
+            FeedbackToastManager.shared.showError(PostAvailabilityNotice.message(
+                for: error, otherwise: String(localized: "post.detail.edit.error", defaultValue: "Erreur lors de la modification")))
         }
     }
 
@@ -498,6 +497,8 @@ class PostDetailViewModel: ObservableObject {
         guard subscribedPostId != postId else { return }
         subscribedPostId = postId
         socketCancellables.removeAll()
+        let cacheLane = OrderedEventLane()
+        cacheLane.store(in: &socketCancellables)
 
         // --- didReconnect → backfill du post + commentaires ---
         // `SocialSocketManager` re-joint la room du post au `.connect` (le flux
@@ -507,12 +508,9 @@ class PostDetailViewModel: ObservableObject {
         // l'append idempotent — ne JAMAIS vider `comments` ici (flash-vide).
         socialSocket.didReconnect
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] in
-                guard let self else { return }
-                Task {
-                    await self.refreshPost(postId)
-                    await self.onThread(postId).refreshFirstRootsPage()
-                }
+            .relay(through: OrderedEventLane()) { [weak self] _ in
+                await self?.refreshPost(postId)
+                await self?.onThread(postId).refreshFirstRootsPage()
             }
             .store(in: &socketCancellables)
 
@@ -563,7 +561,7 @@ class PostDetailViewModel: ObservableObject {
                 // ouverture (fetch qui APPEND sur la liste issue du cache).
                 let reconciledComments = self.comments
                 let reconciledReplies = parentId.flatMap { self.repliesMap[$0] }
-                Task {
+                cacheLane.submit {
                     await bestEffort("postDetailViewModel.comments.reconcileCreatedThread", category: .cache) { try await CacheCoordinator.shared.comments.savePreservingFreshness(reconciledComments, for: "post-\(postId)") }
                     if let parentId, let reconciledReplies {
                         await bestEffort("postDetailViewModel.comments.reconcileCreatedReplies", category: .cache) { try await CacheCoordinator.shared.comments.savePreservingFreshness(reconciledReplies, for: "replies-\(parentId)") }
@@ -584,7 +582,7 @@ class PostDetailViewModel: ObservableObject {
                 // Invalidation locale par réécriture (écho d'un autre appareil) :
                 // les autres vues resservent la version éditée depuis le cache.
                 let snapshot = self.comments
-                Task {
+                cacheLane.submit {
                     await bestEffort("postDetailViewModel.comments.applyRemoteEdit", category: .cache) { try await CacheCoordinator.shared.comments.savePreservingFreshness(snapshot, for: "post-\(postId)") }
                 }
             }
@@ -625,13 +623,13 @@ class PostDetailViewModel: ObservableObject {
                     existing[idx].media = media
                     self.repliesMap[parentId] = existing
                     let snapshot = existing
-                    Task {
+                    cacheLane.submit {
                         await bestEffort("postDetailViewModel.comments.applyMediaUpdateReplies", category: .cache) { try await CacheCoordinator.shared.comments.savePreservingFreshness(snapshot, for: "replies-\(parentId)") }
                     }
                 } else if let idx = self.comments.firstIndex(where: { $0.id == commentId }) {
                     self.comments[idx].media = media
                     let snapshot = self.comments
-                    Task {
+                    cacheLane.submit {
                         await bestEffort("postDetailViewModel.comments.applyMediaUpdateThread", category: .cache) { try await CacheCoordinator.shared.comments.savePreservingFreshness(snapshot, for: "post-\(postId)") }
                     }
                 }
@@ -678,10 +676,7 @@ class PostDetailViewModel: ObservableObject {
                 // avant le premier chargement écrirait une liste VIDE
                 // par-dessus la page déjà en cache sous la même clé.
                 guard hadTopLevelRow || !touchedThreadIds.isEmpty else { return }
-                let snapshot = self.comments
-                let threadSnapshots = self.repliesMap
-                let touchedThreads = touchedThreadIds
-                Task {
+                cacheLane.submit { [snapshot = self.comments, threadSnapshots = self.repliesMap, touchedThreads = touchedThreadIds] in
                     for key in touchedThreads {
                         await bestEffort("postDetailViewModel.comments.applyRemoteDeleteReplies", category: .cache) { try await CacheCoordinator.shared.comments.savePreservingFreshness(threadSnapshots[key] ?? [], for: "replies-\(key)") }
                     }
@@ -700,29 +695,16 @@ class PostDetailViewModel: ObservableObject {
         // jamais le delta de sa PROPRE réaction : dès que la base était
         // rafraîchie (`loadReplies`, refetch), `likes` incluait déjà le like
         // et l'affichage `likes + delta` comptait DOUBLE.
-        socialSocket.commentReactionAdded
+        socialSocket.commentReactionAdded.merge(with: socialSocket.commentReactionRemoved)
             .receive(on: DispatchQueue.main)
             .filter { $0.postId == postId }
             .sink { [weak self] event in
-                guard let self, event.emoji == StoryViewerView.heartEmoji else { return }
+                guard let self else { return }
                 self.applyCommentReactionAggregate(
                     commentId: event.commentId,
+                    emoji: event.emoji,
                     count: event.aggregation.count,
-                    reactorUserIds: event.aggregation.userIds,
-                    actorUserId: event.userId
-                )
-            }
-            .store(in: &socketCancellables)
-
-        socialSocket.commentReactionRemoved
-            .receive(on: DispatchQueue.main)
-            .filter { $0.postId == postId }
-            .sink { [weak self] event in
-                guard let self, event.emoji == StoryViewerView.heartEmoji else { return }
-                self.applyCommentReactionAggregate(
-                    commentId: event.commentId,
-                    count: event.aggregation.count,
-                    reactorUserIds: event.aggregation.userIds,
+                    wireAction: event.action,
                     actorUserId: event.userId
                 )
             }

@@ -42,7 +42,7 @@ const mockSendInternalError = jest.fn<any>((reply: any, msg: any) => {
   reply._body = { success: false, error: msg };
   return reply;
 });
-const mockSendWithETag = jest.fn<any>().mockReturnValue(false);
+const mockSendWithValidator = jest.fn<any>().mockReturnValue('unconditional');
 const mockResolveUserLanguage = jest.fn<any>().mockReturnValue('fr');
 const mockValidatePagination = jest.fn<any>().mockReturnValue({ offset: 0, limit: 20 });
 const mockBuildPaginationMeta = jest.fn<any>().mockReturnValue({ total: 0, offset: 0, limit: 20, hasMore: false });
@@ -107,9 +107,7 @@ jest.mock('../../../utils/response', () => ({
   sendNotFound: (...args: any[]) => mockSendNotFound(...args),
   sendInternalError: (...args: any[]) => mockSendInternalError(...args),
 }));
-jest.mock('../../../utils/etag', () => ({
-  sendWithETag: (...args: any[]) => mockSendWithETag(...args),
-}));
+jest.mock('../../../utils/etag', () => ({ ...(jest.requireActual('../../../utils/etag') as object), sendWithValidator: (...args: any[]) => mockSendWithValidator(...args) }));
 jest.mock('@meeshy/shared/utils/conversation-helpers', () => ({
   ...(jest.requireActual('@meeshy/shared/utils/conversation-helpers') as object),
   resolveUserLanguage: (...args: any[]) => mockResolveUserLanguage(...args),
@@ -140,6 +138,8 @@ jest.mock('../../../utils/blocking', () => ({
 jest.mock('../../../services/MessageReadStatusService', () => ({
   MessageReadStatusService: jest.fn().mockImplementation(() => ({
     getUnreadCount: (...args: any[]) => mockGetUnreadCount(...args),
+    // #20825 — la diffusion lit la MESURE, la route la projection : même valeur.
+    measureUnreadCount: async (...a: any[]) => ({ count: await mockGetUnreadCount(...a), complete: true }),
     markMessagesAsRead: (...args: any[]) => mockMarkMessagesAsRead(...args),
     markMessagesAsReceived: (...args: any[]) => mockMarkMessagesAsReceived(...args),
     getLatestMessageSummary: (...args: any[]) => mockGetLatestMessageSummary(...args),
@@ -177,9 +177,8 @@ jest.mock('../../../services/ConversationStatsService', () => ({
   conversationStatsService: { getOrCompute: jest.fn().mockResolvedValue([]) },
 }));
 jest.mock('../../../middleware/rate-limiter', () => ({
-  messageValidationHook: jest.fn(),
 }));
-jest.mock('../../../config/message-limits', () => ({
+jest.mock('../../../config/message-limits', () => ({ ...(jest.requireActual('../../../config/message-limits') as object),
   MESSAGE_LIMITS: { MAX_MESSAGE_LENGTH: 10000, MAX_MENTIONS: 50 },
 }));
 jest.mock('@meeshy/shared/types/api-schemas', () => ({
@@ -187,10 +186,11 @@ jest.mock('@meeshy/shared/types/api-schemas', () => ({
   errorResponseSchema: { type: 'object' },
 }));
 jest.mock('@meeshy/shared/types', () => ({
-  ErrorCode: { USER_BLOCKED: 'USER_BLOCKED', NEWCOMER_SLOW_MODE: 'NEWCOMER_SLOW_MODE' },
+  ErrorCode: { USER_BLOCKED: 'USER_BLOCKED', NEWCOMER_SLOW_MODE: 'NEWCOMER_SLOW_MODE', MESSAGE_SEND_RETRYABLE: 'MESSAGE_SEND_RETRYABLE' },
   ErrorMessages: {
     USER_BLOCKED: { en: 'User is blocked' },
     NEWCOMER_SLOW_MODE: { fr: 'Mode lent', en: 'Slow mode' },
+    MESSAGE_SEND_RETRYABLE: { fr: 'Renvoyez-le', en: 'Send it again' },
   },
 }));
 jest.mock('@meeshy/shared/utils/errors', () => ({
@@ -210,18 +210,6 @@ jest.mock('@meeshy/shared/utils/validation', () => {
     },
   };
 });
-jest.mock('@meeshy/shared/types/socketio-events', () => ({
-  SERVER_EVENTS: {
-    READ_STATUS_UPDATED: 'read-status:updated',
-    CONVERSATION_UNREAD_UPDATED: 'conversation:unread-updated',
-    MESSAGE_PINNED: 'message:pinned',
-    MESSAGE_UNPINNED: 'message:unpinned',
-  },
-  ROOMS: {
-    conversation: (id: string) => `conversation:${id}`,
-    user: (id: string) => `user:${id}`,
-  },
-}));
 jest.mock('@meeshy/shared/utils/client-message-id', () => ({
   CLIENT_MESSAGE_ID_REGEX: /^cid_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
 }));
@@ -463,7 +451,7 @@ beforeEach(() => {
   // Restore default mock behaviours
   mockResolveConversationId.mockResolvedValue('resolved-conv-id');
   mockCanAccessConversation.mockResolvedValue(true);
-  mockSendWithETag.mockReturnValue(false);
+  mockSendWithValidator.mockReturnValue('unconditional');
   mockValidatePagination.mockReturnValue({ offset: 0, limit: 20 });
   mockBuildPaginationMeta.mockReturnValue({ total: 0, offset: 0, limit: 20, hasMore: false });
   mockTransformTranslationsToArray.mockReturnValue([]);
@@ -1200,12 +1188,12 @@ describe('GET /conversations/:id/messages', () => {
     expect(reply.send).toHaveBeenCalled();
   });
 
-  it('ETag match: sendWithETag returns true → handler returns early without extra work', async () => {
-    mockSendWithETag.mockReturnValue(true);
+  it('ETag match: sendWithValidator returns not-modified → handler returns early without extra work', async () => {
+    mockSendWithValidator.mockReturnValue('not-modified');
     prisma.message.findMany.mockResolvedValue([]);
     const reply = makeReply();
     await getMessagesHandler()(makeRequest(), reply);
-    // reply.send should NOT be called since sendWithETag short-circuited
+    // reply.send should NOT be called since sendWithValidator short-circuited
     expect(reply.send).not.toHaveBeenCalled();
   });
 
@@ -1579,7 +1567,7 @@ describe('PUT /conversations/:id/messages/:messageId/pin', () => {
     prisma.message.findFirst.mockResolvedValue(null);
     const reply = makeReply();
     await getHandler_()(makeReqWithMsg(), reply);
-    expect(mockSendNotFound).toHaveBeenCalledWith(expect.anything(), 'Message not found');
+    expect(mockSendNotFound).toHaveBeenCalledWith(expect.anything(), 'Message not found', { code: 'MESSAGE_NOT_FOUND' });
   });
 
   it('happy path: pins message and broadcasts via socket', async () => {
@@ -1654,7 +1642,7 @@ describe('DELETE /conversations/:id/messages/:messageId/pin', () => {
     prisma.message.findFirst.mockResolvedValue(null);
     const reply = makeReply();
     await getHandler_()(makeReqWithMsg(), reply);
-    expect(mockSendNotFound).toHaveBeenCalledWith(expect.anything(), 'Message not found');
+    expect(mockSendNotFound).toHaveBeenCalledWith(expect.anything(), 'Message not found', { code: 'MESSAGE_NOT_FOUND' });
     expect(prisma.message.update).not.toHaveBeenCalled();
   });
 
@@ -1963,7 +1951,7 @@ describe('POST /conversations/:id/messages/:messageId/consume', () => {
     prisma.message.findFirst.mockResolvedValue(null);
     const reply = makeReply();
     await getHandler_()(makeReqWithMsg(), reply);
-    expect(mockSendNotFound).toHaveBeenCalledWith(expect.anything(), 'Message not found');
+    expect(mockSendNotFound).toHaveBeenCalledWith(expect.anything(), 'Message not found', { code: 'MESSAGE_NOT_FOUND' });
   });
 
   it('400 when message.isViewOnce is false', async () => {
@@ -3442,14 +3430,18 @@ describe('GET /conversations/:id/messages — deep branch coverage pass 2', () =
     expect(prisma.message.findMany.mock.calls[0][0].where.createdAt).toEqual({ gte: joinedAt });
   });
 
-  it('shareLink INTROUVABLE: aucun plancher, et pas de 403', async () => {
-    prisma.participant.findFirst.mockResolvedValue({ id: PART_ID, joinedAt: new Date('2024-03-01'), shareLinkId: 'link-gone' });
+  // #17140 — le témoin gelait « aucun plancher » ; c'est ICI que le fil se
+  // servait ENTIER. Sa SECONDE moitié est inchangée : ce module borne une
+  // LECTURE, il ne ferme pas une PORTE.
+  it('shareLink INTROUVABLE: plancher à l’arrivée (#17140), et toujours pas de 403', async () => {
+    const joinedAt = new Date('2024-03-01');
+    prisma.participant.findFirst.mockResolvedValue({ id: PART_ID, joinedAt, shareLinkId: 'link-gone' });
     prisma.conversationShareLink.findFirst.mockResolvedValue(null);
     prisma.message.findMany.mockResolvedValue([]);
     prisma.message.count.mockResolvedValue(0);
     const reply = makeReply();
     await getMessagesHandler()(makeRequest(), reply);
-    expect(prisma.message.findMany.mock.calls[0][0].where.createdAt).toBeUndefined();
+    expect(prisma.message.findMany.mock.calls[0][0].where.createdAt).toEqual({ gte: joinedAt });
     expect(reply.status).not.toHaveBeenCalledWith(403);
   });
 

@@ -1,3 +1,5 @@
+import '@/styles/discover-rows.css';
+import '@/styles/kit-motion.css';
 import { rememberSearchId, useSearchTelemetry } from '@/lib/telemetry/search-telemetry';
 import { keepPreviousData, useInfiniteQuery, useQuery, type UseInfiniteQueryResult } from '@tanstack/react-query';
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -10,7 +12,16 @@ import { PullIndicator } from '@/components/pull-indicator';
 import { blockedUsersQueryOptions, flattenBlockedUsers } from '@/lib/api/blocks';
 import { unwrap } from '@/lib/api/client';
 import { apiDeps } from '@/lib/api/deps';
-import { performRespondToRequest, performSendRequest, performUnblock, type FriendActionDeps, type FriendActionOutcome } from '@/lib/api/friend-actions';
+import { createDirectConversation } from '@/lib/api/conversations';
+import {
+  performDismissSuggestion,
+  performRenameContact,
+  performRespondToRequest,
+  performSendRequest,
+  performUnblock,
+  type FriendActionDeps,
+  type FriendActionOutcome,
+} from '@/lib/api/friend-actions';
 import {
   FRIEND_REQUESTS_PAGE_SIZE,
   flattenFriendRequests,
@@ -18,37 +29,43 @@ import {
   type FriendRequestRecord,
   type PersonSummary,
 } from '@/lib/api/friend-requests';
+import { FRIEND_SUGGESTIONS_QUERY_KEY, personOfSuggestion, primaryReasonOf } from '@/lib/api/friend-suggestions';
 import { FRIENDS_QUERY_PREFIX } from '@/lib/api/friends-keys';
 import { performEmailInvitation } from '@/lib/api/invitations';
 import { appQueryClient } from '@/lib/api/query-client';
 import { sessionStore } from '@/lib/api/session';
 import { searchUsers } from '@/lib/api/users-search';
 import { resolveViewer } from '@/lib/api/viewer';
+import { suggestionReasonLabel } from '@/lib/discover/suggestion-reason';
+import { useFriendSuggestions } from '@/lib/discover/use-friend-suggestions';
 import {
   DISCOVER_TAB_PARAM,
   REQUEST_FILTER_PARAM,
-  discoverTabFromSearch,
+  friendsDestinationFromSearch,
   personNameOf,
   relationshipIndexOf,
   relationshipOf,
-  requestFilterFromSearch,
-  type DiscoverTab,
-  type RequestFilter,
+  type FriendsView,
 } from '@/lib/discover/view';
 import { translate, type InterfaceCatalogKey } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
 import { loadMoreRootMargin, paginationStateOf, showsAllLoadedHint } from '@/lib/lens/pagination';
 import { useOnline } from '@/lib/net/online';
 import { useSearch } from '@/lib/router';
+import { href, navigate } from '@/routes/route-table';
 import { coldStateOf } from '@/lib/view/cold-state';
 import { PULL_THRESHOLD, pullTransform } from '@/lib/view/pull-to-refresh';
 import { useTapGate } from '@/lib/view/tap-gate';
+import { ExitPresence } from '@/lib/view/exit-presence';
+import { useFocusSuccessor } from '@/lib/view/focus-successor';
 import { useExhaustPages } from '@/lib/view/use-exhaust-pages';
 import { announcementToneOf } from '@/lib/view/announcement-tone';
 import { useLiveAnnouncer } from '@/lib/view/use-live-announcer';
 import { useLoadMoreSentinel } from '@/lib/view/use-load-more-sentinel';
 import { useMinute } from '@/lib/view/use-minute';
 import { usePullToRefresh } from '@/lib/view/use-pull-to-refresh';
+import { impact, success, warning } from '@/lib/view/haptics';
+import { peekProfile } from '@/lib/view/profile-peek';
 import { useScrollportMemory } from '@/lib/view/use-scrollport-memory';
 import { useSettled } from '@/lib/view/use-settled';
 import {
@@ -61,22 +78,27 @@ import {
   DiscoverOfflineNotice,
   DiscoverSearchField,
   DiscoverSkeleton,
-  DiscoverTabBar,
+  FriendsSection,
   InviteCard,
   PERSON_ROW_HEIGHT,
   PersonResultRow,
-  ReceivedRequestRow,
-  RequestFilterRail,
-  SentRequestRow,
+  SuggestionPersonRow,
   type ConnectionHandlers,
   type InviteStatus,
 } from '@/routes/discover-parts';
+import { translateMyFriends } from '@/lib/i18n-my-friends-catalog';
+import { useMyFriendsCatalog } from '@/lib/use-my-friends-catalog';
 import { PhoneAddPrompt } from '@/components/phone-add-prompt';
 import { usePhoneAddPrompt } from '@/lib/view/use-phone-add-prompt';
 import type { RelationRequestLevel } from '@meeshy/shared/types/relation';
 import { RELATION_LINKS_QUERY_KEY } from '@/lib/api/friends-keys';
+import { relationLinksQueryOptions } from '@/lib/api/relations';
+import { MeeshyChipRow } from '@/components/kit/meeshy-chip-row';
+import { myFriendsOf } from '@/lib/discover/my-friends';
+import { SECTION_RAIL_ALL, sectionRailOf, showsAllOnlyContent, type SectionRailItem } from '@/lib/discover/section-rail';
+import { DiscoverFriendsSection } from '@/routes/discover-friends';
 import { loadCirclesCatalog } from '@/lib/i18n-circles-catalog';
-import type { CircleRequestHandlers } from '@/routes/discover-circles-parts';
+import { FriendRequestRow, type RequestRowHandlers } from '@/routes/friend-request-row';
 import type { raiseCaption as RaiseCaption } from '@/routes/discover-raise-caption';
 
 /* L'onglet « Cercles » et le rituel du Sang (#13938) se chargent À LA DEMANDE :
@@ -106,45 +128,60 @@ function useRaiseCaption(rows: readonly FriendRequestRecord[], language: Interfa
 }
 
 /**
- * **DÉCOUVRIR** (#6363) — quatrième barreau de l'échelle, miroir de
- * `PeopleDiscoveryView` (`apps/ios/Meeshy/Features/Contacts/`) : en-tête avec
- * retour, trois onglets soulignés — Découvrir, Demandes, Bloqués — et leur
- * contenu. Remplace l'écran d'attente de #6214.
+ * **LA VUE AMIS** (#6363, #21317) — à l'adresse `/discover`, ouverte par la
+ * porte « Amis » des en-têtes : UNE liste, sans onglets. La recherche en tête
+ * (deux caractères), puis les sections dans l'ordre de ce qu'il y a à faire,
+ * chacune absente quand elle est vide :
  *
- * **L'onglet et le filtre vivent dans l'ADRESSE** (`?onglet=requests`,
- * `?demandes=sent`) : le profil peut ouvrir directement les demandes, et le
- * retour arrière rend l'onglet, comme la catégorie de la cloche (D-55).
+ * 1. « À répondre » — les demandes reçues, Accepter ou Refuser ;
+ * 2. « Amis » (#22495) — les amis rangés par lettre, l'index A…Z à droite, la
+ *    ligne d'un ami (A1–A9), son aperçu à l'appui long ou au clic droit ; sous
+ *    eux, « En attente » — les demandes envoyées, Annuler ;
+ * 3. « Suggestions » — les personnes proposées aujourd'hui (#21316), Ajouter,
+ *    Écrire, écarter.
  *
- * **Une source par fait.** Les demandes reçues de l'onglet, le compte de
- * l'onglet « Demandes », la pastille du barreau (#6321) et le compte du profil
- * lisent le MÊME panier (`friend-requests.ts`) ; l'état de chaque personne de la
- * recherche (Ajouter, En attente, Accepter/Refuser, Contact, Bloqué) se lit
+ * **Le rail de sections** (#22495, G1, `section-rail.ts`, iso `MeeshySectionRail`) :
+ * « Tout », puis une puce par section pleine, dès trois sections ; la vue s'ouvre
+ * sur « Amis ». « Cercles » est un bouton de l'en-tête ; les tuiles « Mon réseau »
+ * sont parties, et le web n'a pas de carnet. « Bloqués » reste une liste à part,
+ * ouverte par le menu ⋯ de l'en-tête ; les anciennes adresses d'onglet atterrissent
+ * au bon endroit (`friendsDestinationFromSearch`).
+ *
+ * **Une source par fait.** Les demandes reçues, la pastille de la porte
+ * « Amis » (#6321) et le compte du profil lisent le MÊME panier
+ * (`friend-requests.ts`) ; l'état de chaque personne de la recherche et des
+ * suggestions (Ajouter, En attente, Accepter/Refuser, Contact, Bloqué) se lit
  * dans ces mêmes paniers (`relationshipIndexOf`). Un geste les fait bouger
- * ensemble, au tap (`friend-actions.ts`).
+ * ensemble, au tap (`friend-actions.ts`) ; `friend-request:*` les invalide
+ * (`socket.ts`).
  *
- * **Cache d'abord.** Les paniers sont persistés (`query-client.ts`) et se
- * peignent au premier rendu ; le squelette ne vient que sur un cache vide. Une
- * recherche garde les résultats précédents le temps que la suivante réponde.
+ * **Cache d'abord.** Les paniers et les suggestions sont persistés
+ * (`query-client.ts`) et se peignent au premier rendu ; le squelette ne vient
+ * que sur un cache vide. Une recherche garde les résultats précédents le temps
+ * que la suivante réponde.
  *
  * **Ce que l'écran n'offre pas**, parce que le web n'a pas de quoi le faire (loi
- * 4) : inviter par SMS et retrouver son carnet d'adresses (#6394), les
- * suggestions à requête vide que la passerelle ne sert pas (#6395), ouvrir le
- * profil d'une personne (#6396), la découverte à proximité (#6397). D-62.
+ * 4) : inviter par SMS et retrouver son carnet d'adresses (#6394), la
+ * découverte à proximité (#6397). D-62. « Du nouveau » (contacts arrivés,
+ * demandes acceptées) n'y est pas encore : ces faits vivent dans la cloche,
+ * dont les catégories ne les isolent pas.
  */
 
 const SEARCH_DEBOUNCE_MS = 350;
 const MIN_QUERY_LENGTH = 2;
 const ANNOUNCE_MS = 4000;
 
-type ListQuery = Pick<UseInfiniteQueryResult, 'data' | 'isError' | 'isPaused' | 'refetch' | 'fetchNextPage'>;
+type ListQuery = Pick<UseInfiniteQueryResult, 'data' | 'isError' | 'isPaused' | 'isFetching' | 'refetch' | 'fetchNextPage'>;
 
 type AnnounceKey = Extract<InterfaceCatalogKey, `discover.announce.${string}`>;
 
+/** Les sections de la vue Amis qui ont une puce (#22495, G1) — dans l'ordre de la liste. */
+type FriendsChip = 'received' | 'friends' | 'suggestions';
+
 export default function DiscoverScreen() {
   const language = currentInterfaceLanguage();
-  const [search, setSearch] = useSearch();
-  const tab = discoverTabFromSearch(search.get(DISCOVER_TAB_PARAM));
-  const filter = requestFilterFromSearch(search.get(REQUEST_FILTER_PARAM));
+  const [search] = useSearch();
+  const { view, focus } = friendsDestinationFromSearch(search.get(DISCOVER_TAB_PARAM), search.get(REQUEST_FILTER_PARAM));
   const frame = useRef<HTMLDivElement | null>(null);
   useScrollportMemory(frame);
   const online = useOnline();
@@ -156,6 +193,7 @@ export default function DiscoverScreen() {
   /* « AJOUTEZ VOTRE NUMÉRO » (#8843) — là où l'on cherche des gens, si le
      profil n'en a pas ; miroir de la vue iOS d'avant la recherche par contacts. */
   const phonePrompt = usePhoneAddPrompt(enabled);
+  const friendsCatalogReady = useMyFriendsCatalog(language);
 
   const received = useInfiniteQuery({ ...friendRequestsQueryOptions(apiDeps, 'received'), enabled }, appQueryClient);
   const sent = useInfiniteQuery({ ...friendRequestsQueryOptions(apiDeps, 'sent'), enabled }, appQueryClient);
@@ -171,6 +209,10 @@ export default function DiscoverScreen() {
   const receivedRows = useMemo(() => flattenFriendRequests(received.data), [received.data]);
   const sentRows = useMemo(() => flattenFriendRequests(sent.data), [sent.data]);
   const acceptedRows = useMemo(() => flattenFriendRequests(accepted.data), [accepted.data]);
+  /* LE NIVEAU DE CHAQUE AMI (#22495, A6) — celui que la passerelle sert pour le lien (`GET /relations`, persisté,
+     la même entrée que « Cercles » et la pastille de cercle des avatars). */
+  const links = useQuery({ ...relationLinksQueryOptions(apiDeps), enabled: enabled && view === 'friends' }, appQueryClient);
+  const friends = useMemo(() => myFriendsOf({ viewerId, accepted: acceptedRows, links: links.data ?? [] }), [viewerId, acceptedRows, links.data]);
   const blockedRows = useMemo(() => flattenBlockedUsers(blocked.data), [blocked.data]);
   const index = useMemo(
     () => relationshipIndexOf({ viewerId, received: receivedRows, sent: sentRows, accepted: acceptedRows, blocked: blockedRows }),
@@ -187,11 +229,13 @@ export default function DiscoverScreen() {
      lisent pas comme une réussite. Le ton voyage avec le texte, dans le même
      état — voir `use-live-announcer.ts`. */
   const report = useCallback(
-    (outcome: FriendActionOutcome, done: AnnounceKey, failed: AnnounceKey) =>
+    (outcome: FriendActionOutcome, done: AnnounceKey, failed: AnnounceKey) => {
+      if (outcome !== 'done') warning();
       announce(
         translate(language, outcome === 'done' ? done : outcome === 'offline' ? 'discover.announce.offline' : failed),
         announcementToneOf(outcome),
-      ),
+      );
+    },
     [announce, language],
   );
 
@@ -217,6 +261,7 @@ export default function DiscoverScreen() {
         return;
       }
       if (!admitTap()) return;
+      impact('medium');
       void performRespondToRequest({ request, action: 'accept', deps }).then((o) => report(o, 'discover.announce.accepted', 'discover.announce.acceptFailed'));
     },
     [admitTap, deps, report, openRitual],
@@ -224,6 +269,7 @@ export default function DiscoverScreen() {
   const onReject = useCallback(
     (request: FriendRequestRecord) => {
       if (!admitTap()) return;
+      impact('medium');
       void performRespondToRequest({ request, action: 'reject', deps }).then((o) => report(o, 'discover.announce.rejected', 'discover.announce.rejectFailed'));
     },
     [admitTap, deps, report],
@@ -231,6 +277,7 @@ export default function DiscoverScreen() {
   const onCancel = useCallback(
     (request: FriendRequestRecord) => {
       if (!admitTap()) return;
+      impact('medium');
       void performRespondToRequest({ request, action: 'cancel', deps }).then((o) => report(o, 'discover.announce.cancelled', 'discover.announce.cancelFailed'));
     },
     [admitTap, deps, report],
@@ -238,6 +285,7 @@ export default function DiscoverScreen() {
   const onAdd = useCallback(
     (person: PersonSummary) => {
       if (!admitTap()) return;
+      success();
       void performSendRequest({ person, deps }).then((o) => report(o, 'discover.announce.sent', 'discover.announce.sendFailed'));
     },
     [admitTap, deps, report],
@@ -247,12 +295,14 @@ export default function DiscoverScreen() {
   const onRaise = useCallback(
     (person: PersonSummary, targetLevel: RelationRequestLevel) => {
       if (!admitTap()) return;
+      success();
       void performSendRequest({ person, targetLevel, deps }).then((o) => report(o, 'discover.announce.sent', 'discover.announce.sendFailed'));
     },
     [admitTap, deps, report],
   );
-  const circleHandlers: CircleRequestHandlers = useMemo(
-    () => ({ onAccept, onDecline: onReject, onCancel, onRitual: openRitual }),
+  const onRename = useCallback((userId: string, name: string | null) => performRenameContact({ userId, name, deps }), [deps]);
+  const circleHandlers: RequestRowHandlers = useMemo(
+    () => ({ onAccept, onReject, onCancel, onRitual: openRitual }),
     [onAccept, onReject, onCancel, openRitual],
   );
   /* Le cran d'une demande de montée dans « Demandes » (iso `RequestsTab.levelCaption`) — dès que son module et le catalogue des cercles sont là. */
@@ -261,6 +311,11 @@ export default function DiscoverScreen() {
     language,
   );
   const levelCaption = (request: FriendRequestRecord, direction: 'incoming' | 'outgoing'): string | null => (caption === null ? null : caption(language, request, direction));
+  /* Le rituel s'offre sur la ligne dès que le catalogue des cercles est là ; avant, « Accepter » l'ouvre (`onAccept`). */
+  const requestRowHandlers: RequestRowHandlers = useMemo(
+    () => (caption === null ? { onAccept, onReject, onCancel } : circleHandlers),
+    [caption, onAccept, onReject, onCancel, circleHandlers],
+  );
 
   /* Débloquer passe par une confirmation modale : un double tap n'y retire
      personne, il ne peut qu'ouvrir une confirmation — la porte n'y est pas. */
@@ -283,7 +338,7 @@ export default function DiscoverScreen() {
         rememberSearchId(searchIds.current, query, served);
         return unwrap(served);
       },
-      enabled: enabled && tab === 'discover' && query.length >= MIN_QUERY_LENGTH,
+      enabled: enabled && view === 'friends' && query.length >= MIN_QUERY_LENGTH,
       placeholderData: keepPreviousData,
     },
     appQueryClient,
@@ -311,58 +366,84 @@ export default function DiscoverScreen() {
     });
   }, [invite.status, email, deps]);
 
-  const replaceParams = useCallback(
-    (updates: Readonly<Record<string, string | null>>) => {
-      const kept = [...search.entries()].filter(([name]) => !(name in updates));
-      const added = Object.entries(updates).flatMap(([name, value]) => (value === null ? [] : [[name, value] as [string, string]]));
-      setSearch(new URLSearchParams([...kept, ...added]), true);
-    },
-    [search, setSearch],
+  const suggestions = useFriendSuggestions(enabled && view === 'friends');
+  const suggestionRows = useMemo(
+    () =>
+      suggestions.flatMap((suggestion) => {
+        const relationship = relationshipOf(index, suggestion.id);
+        if (relationship.kind !== 'none' && relationship.kind !== 'pendingSent') return [];
+        const reason = primaryReasonOf(suggestion.reasons);
+        return [{ person: personOfSuggestion(suggestion), look: suggestion, relationship, reason: reason === null ? null : suggestionReasonLabel(language, reason) }];
+      }),
+    [suggestions, index, language],
   );
-  const selectTab = useCallback(
-    (next: DiscoverTab) => {
-      replaceParams({ [DISCOVER_TAB_PARAM]: next === 'discover' ? null : next, [REQUEST_FILTER_PARAM]: null });
-      frame.current?.scrollTo({ top: 0 });
+  /* UNE PERSONNE, UNE LIGNE : celle qu'on vient d'ajouter depuis « Suggestions »
+     y reste, « En attente » — elle ne saute pas dans la section du bas sous le
+     doigt, et le focus du clavier garde son bouton. */
+  const pendingRows = useMemo(() => {
+    const suggested = new Set(suggestionRows.map((row) => row.person.id));
+    return sentRows.filter((request) => !suggested.has(request.receiverId));
+  }, [sentRows, suggestionRows]);
+  const onDismiss = useCallback(
+    (person: PersonSummary) => {
+      if (!admitTap()) return;
+      void performDismissSuggestion({ userId: person.id, deps }).then((o) => report(o, 'discover.announce.dismissed', 'discover.announce.dismissFailed'));
     },
-    [replaceParams],
+    [admitTap, deps, report],
   );
-  const selectFilter = useCallback((next: RequestFilter) => replaceParams({ [REQUEST_FILTER_PARAM]: next === 'received' ? null : next }), [replaceParams]);
+  const [writingId, setWritingId] = useState<string | null>(null);
+  const onMessage = useCallback(
+    (person: PersonSummary) => {
+      if (!admitTap()) return;
+      if (!navigator.onLine) {
+        report('offline', 'discover.announce.sent', 'discover.announce.messageFailed');
+        return;
+      }
+      setWritingId(person.id);
+      void createDirectConversation(apiDeps, person.id).then((result) => {
+        setWritingId(null);
+        if (result.ok) navigate(href('thread', { conversation: result.data.id }));
+        else report('failed', 'discover.announce.sent', 'discover.announce.messageFailed');
+      });
+    },
+    [admitTap, report],
+  );
+  /* LA PUCE GARDÉE (#22495, G1) : « Amis » à l'ouverture ; une ancienne adresse de section y mène (« En attente »
+     vit sous « Amis »). */
+  const [requestedChip, setRequestedChip] = useState<SectionRailItem<FriendsChip>>(focus === 'received' ? 'received' : 'friends');
+  const onOpenProfile = useCallback((username: string) => {
+    if (!peekProfile(username)) navigate(href('userProfile', { username }));
+  }, []);
 
-  const refreshTargets: readonly ListQuery[] = tab === 'blocked' ? [blocked] : tab === 'requests' ? [received, sent] : tab === 'circles' ? [received, sent, accepted] : [received, sent, accepted, blocked];
+  const refreshTargets: readonly ListQuery[] = view === 'blocked' ? [blocked] : view === 'circles' ? [received, sent, accepted] : [received, sent, accepted, blocked];
   const onRefresh = useCallback(
     () =>
       Promise.all([
         ...refreshTargets.map((target) => target.refetch()),
-        ...(tab === 'circles' ? [appQueryClient.refetchQueries({ queryKey: RELATION_LINKS_QUERY_KEY })] : []),
+        ...(view === 'circles' ? [appQueryClient.refetchQueries({ queryKey: RELATION_LINKS_QUERY_KEY })] : []),
+        ...(view === 'friends' ? [appQueryClient.refetchQueries({ queryKey: FRIEND_SUGGESTIONS_QUERY_KEY })] : []),
       ]).then(() => undefined),
-    [refreshTargets, tab],
+    [refreshTargets, view],
   );
   const pull = usePullToRefresh({ root: frame, onRefresh, threshold: PULL_THRESHOLD });
 
-  const activeList = tab === 'blocked' ? blocked : tab === 'requests' ? (filter === 'sent' ? sent : received) : null;
-  const activeCount = tab === 'blocked' ? blockedRows.length : filter === 'sent' ? sentRows.length : receivedRows.length;
-  const paginationState = activeList === null ? 'exhausted' : paginationStateOf(activeList);
-  const { observe: observeTail } = useLoadMoreSentinel({
-    root: frame,
-    rootMargin: loadMoreRootMargin(PERSON_ROW_HEIGHT),
-    enabled: activeList !== null && activeList.data !== undefined && paginationState === 'idle',
-    onReach: () => void activeList?.fetchNextPage(),
-  });
-
-  const listFooter = (pageSize: number) => (
+  const receivedTail = useListTail(frame, received, view === 'friends');
+  const sentTail = useListTail(frame, sent, view === 'friends');
+  const blockedTail = useListTail(frame, blocked, view === 'blocked');
+  const listFooter = (tail: ListTail, count: number) => (
     <LensPaginationFooter
-      state={paginationState}
-      showsAllLoadedHint={showsAllLoadedHint(activeCount, pageSize)}
+      state={tail.state}
+      showsAllLoadedHint={showsAllLoadedHint(count, FRIEND_REQUESTS_PAGE_SIZE)}
       exhaustedLabel={translate(language, 'discover.allLoaded')}
-      onRetry={() => void activeList?.fetchNextPage()}
-      sentinelRef={observeTail}
+      onRetry={tail.retry}
+      sentinelRef={tail.observe}
     />
   );
 
   const listBody = (list: ListQuery, count: number, empty: ReactNode, rows: ReactNode) =>
     list.data === undefined ? (
       coldStateOf(list) === 'error' ? (
-        <DiscoverError language={language} online={online} onRetry={() => void list.refetch()} />
+        <DiscoverError language={language} online={online} retrying={list.isFetching} onRetry={() => void list.refetch()} />
       ) : coldStateOf(list) === 'offline' ? (
         <DiscoverOfflineNotice language={language} cold />
       ) : (
@@ -377,89 +458,199 @@ export default function DiscoverScreen() {
       </>
     );
 
-  const searchBody =
-    query.length < MIN_QUERY_LENGTH ? null : results.data === undefined ? (
-      <p role={results.isError ? 'alert' : 'status'} data-discover-search-state={results.isError ? 'error' : 'searching'} className="py-6 text-center text-caption" style={{ color: 'var(--color-ios-ink-2)' }}>
-        {translate(language, results.isError ? 'discover.search.error' : 'discover.search.searching')}
-      </p>
-    ) : results.data.length === 0 && !results.isPlaceholderData ? (
-      <p role="status" data-discover-search-state="empty" className="py-6 text-center text-caption" style={{ color: 'var(--color-ios-ink-2)' }}>
-        {translate(language, 'discover.search.empty', { query })}
-      </p>
-    ) : (
-      <ul data-discover-results aria-busy={results.isPlaceholderData} className="flex flex-col" onClickCapture={onResultsClick}>
-        {results.data.map((person) => (
-          <PersonResultRow key={person.id} language={language} person={person} relationship={relationshipOf(index, person.id)} handlers={handlers} />
-        ))}
-      </ul>
-    );
+  const searching = query.length >= MIN_QUERY_LENGTH;
+  const searchBody = !searching ? null : results.data === undefined ? (
+    <p role={results.isError ? 'alert' : 'status'} data-discover-search-state={results.isError ? 'error' : 'searching'} className="py-6 text-center text-caption" style={{ color: 'var(--color-ios-ink-2)' }}>
+      {translate(language, results.isError ? 'discover.search.error' : 'discover.search.searching')}
+    </p>
+  ) : results.data.length === 0 && !results.isPlaceholderData ? (
+    <p role="status" data-discover-search-state="empty" className="py-6 text-center text-caption" style={{ color: 'var(--color-ios-ink-2)' }}>
+      {translate(language, 'discover.search.empty', { query })}
+    </p>
+  ) : (
+    <ul data-discover-results data-discover-rise aria-busy={results.isPlaceholderData} className="flex flex-col" onClickCapture={onResultsClick}>
+      {results.data.map((person) => (
+        <PersonResultRow key={person.id} language={language} person={person} relationship={relationshipOf(index, person.id)} handlers={handlers} onOpenProfile={onOpenProfile} />
+      ))}
+    </ul>
+  );
 
-  const panels: Readonly<Record<DiscoverTab, () => ReactNode>> = {
-    discover: () => (
-      <section data-discover-people className="flex flex-col gap-4 pb-8">
-        {phonePrompt.visible ? (
-          <div className="px-4 pt-2">
+  /* UNE ANCIENNE ADRESSE VISAIT UNE SECTION (`?onglet=requests`,
+     `&demandes=sent`) : la liste s'y place dès que la section existe, et s'y
+     REPLACE quand une section du dessus arrive après elle (les paniers ne
+     répondent pas ensemble) — jusqu'au premier geste du lecteur, qui reprend
+     la main sur le défilement. */
+  const focusReleased = useRef(false);
+  const focusReady = focus === 'received' ? receivedRows.length > 0 : focus === 'sent' ? pendingRows.length > 0 : false;
+  useEffect(() => {
+    const node = frame.current;
+    if (node === null || focus === null) return undefined;
+    const release = () => {
+      focusReleased.current = true;
+    };
+    const gestures = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const;
+    gestures.forEach((gesture) => node.addEventListener(gesture, release, { passive: true }));
+    return () => gestures.forEach((gesture) => node.removeEventListener(gesture, release));
+  }, [focus]);
+  useEffect(() => {
+    if (focus === null || !focusReady || focusReleased.current) return;
+    frame.current?.querySelector(`[data-friends-section="${focus}"]`)?.scrollIntoView({ block: 'start' });
+  }, [focus, focusReady, receivedRows.length, suggestionRows.length, pendingRows.length, searching]);
+
+  const nextLanding = () => frame.current?.querySelector<HTMLElement>('[data-friends-section-heading]') ?? frame.current?.querySelector<HTMLElement>('[data-discover-search]') ?? null;
+  const receivedFocus = useFocusSuccessor(nextLanding);
+  const suggestionFocus = useFocusSuccessor(nextLanding);
+  const sentFocus = useFocusSuccessor(nextLanding);
+  const blockedFocus = useFocusSuccessor(nextLanding);
+
+  const sectionCount = receivedRows.length + suggestionRows.length + pendingRows.length + friends.length;
+  const rail = sectionRailOf<FriendsChip>({
+    filled: [
+      ...(receivedRows.length > 0 ? (['received'] as const) : []),
+      ...(friends.length > 0 || pendingRows.length > 0 ? (['friends'] as const) : []),
+      ...(suggestionRows.length > 0 ? (['suggestions'] as const) : []),
+    ],
+    requested: requestedChip,
+    searching,
+  });
+  const shows = (section: FriendsChip): boolean => rail.visible.includes(section);
+  const chipTitle = (chip: SectionRailItem<FriendsChip>): string => {
+    switch (chip) {
+      case SECTION_RAIL_ALL:
+        return translateMyFriends(language, 'myFriends.rail.all');
+      case 'received':
+        return `${translate(language, 'friends.section.toAnswer')} · ${receivedRows.length}`;
+      case 'friends':
+        return friends.length === 0 ? translate(language, 'friends.title') : `${translate(language, 'friends.title')} · ${friends.length}`;
+      case 'suggestions':
+        return translate(language, 'friends.section.suggestions');
+    }
+  };
+  const chips =
+    rail.items.length === 0 || !friendsCatalogReady ? null : (
+      <div className="px-4 pb-1">
+        <MeeshyChipRow
+          chips={rail.items.map((chip) => ({ id: chip, title: chipTitle(chip), probe: { 'data-friends-chip': chip } }))}
+          selection={[rail.selection]}
+          label={translateMyFriends(language, 'myFriends.rail.label')}
+          surface="theme"
+          data={{ 'data-friends-rail': rail.selection }}
+          onChange={(next, tapped) => setRequestedChip((next[0] ?? tapped) as SectionRailItem<FriendsChip>)}
+        />
+      </div>
+    );
+  const sections = (
+    <>
+      {receivedRows.length === 0 || !shows('received') ? null : (
+        <FriendsSection name="received" title={translate(language, 'friends.section.toAnswer')} count={receivedRows.length}>
+          <ul ref={receivedFocus} data-request-list="received" data-discover-rise className="flex flex-col">
+            <ExitPresence scope="received">
+              {receivedRows.map((request) => (
+                <FriendRequestRow key={request.id} language={language} request={request} bucket="received" now={now} caption={levelCaption(request, 'incoming')} handlers={requestRowHandlers} />
+              ))}
+            </ExitPresence>
+            {listFooter(receivedTail, receivedRows.length)}
+          </ul>
+        </FriendsSection>
+      )}
+      {(friends.length === 0 && pendingRows.length === 0) || !shows('friends') || !friendsCatalogReady ? null : (
+        <DiscoverFriendsSection
+          language={language}
+          friends={friends}
+          viewerId={viewerId}
+          now={now}
+          searching={searching}
+          frame={frame}
+          writingId={writingId}
+          deps={deps}
+          onWrite={onMessage}
+          announce={announce}
+          pending={
+            pendingRows.length === 0
+              ? null
+              : {
+                  count: pendingRows.length,
+                  rows: (
+                    <ul ref={sentFocus} data-request-list="sent" data-discover-rise className="flex flex-col">
+                      <ExitPresence scope="sent">
+                        {pendingRows.map((request) => (
+                          <FriendRequestRow key={request.id} language={language} request={request} bucket="sent" now={now} caption={levelCaption(request, 'outgoing')} handlers={requestRowHandlers} />
+                        ))}
+                      </ExitPresence>
+                      {listFooter(sentTail, sentRows.length)}
+                    </ul>
+                  ),
+                }
+          }
+        />
+      )}
+      {suggestionRows.length === 0 || !shows('suggestions') ? null : (
+        <FriendsSection name="suggestions" title={translate(language, 'friends.section.suggestions')}>
+          <ul ref={suggestionFocus} data-suggestion-list data-discover-rise className="flex flex-col gap-2 pt-1">
+            <ExitPresence scope="suggestions">
+            {suggestionRows.map((row) => (
+              <SuggestionPersonRow
+                key={row.person.id}
+                language={language}
+                person={row.person}
+                reason={row.reason}
+                look={row.look}
+                relationship={row.relationship}
+                handlers={handlers}
+                onMessage={onMessage}
+                onDismiss={onDismiss}
+                onOpenProfile={onOpenProfile}
+                writingId={writingId}
+              />
+            ))}
+            </ExitPresence>
+          </ul>
+        </FriendsSection>
+      )}
+    </>
+  );
+
+  const panels: Readonly<Record<FriendsView, () => ReactNode>> = {
+    friends: () => (
+      <section data-friends-list className="flex flex-1 flex-col gap-2 pb-8">
+        {searchBody === null ? null : <div className="grid gap-2 px-4">{searchBody}</div>}
+        {chips}
+        {phonePrompt.visible && !searching && showsAllOnlyContent(rail) ? (
+          <div className="px-4">
             <PhoneAddPrompt language={language} deps={phonePrompt.deps} onDismiss={phonePrompt.dismiss} onVerified={phonePrompt.verified} />
           </div>
         ) : null}
-        <InviteCard language={language} email={email} sentTo={invite.sentTo} status={invite.status} onEmailChange={setEmail} onSubmit={submitInvite} />
-        <div className="grid gap-2 px-4">
-          <DiscoverSearchField language={language} value={typed} onChange={setTyped} />
-          {searchBody}
-        </div>
-      </section>
-    ),
-    requests: () => (
-      <section data-discover-requests={filter} className="flex flex-1 flex-col">
-        <RequestFilterRail language={language} selected={filter} counts={{ received: receivedRows.length, sent: sentRows.length }} onSelect={selectFilter} />
-        {filter === 'received'
-          ? listBody(
-              received,
-              receivedRows.length,
-              <DiscoverEmpty
-                data="received"
-                glyph={<DiscoverGlyph name="userCheck" size={44} />}
-                title={translate(language, 'discover.requests.empty.received.title')}
-                subtitle={translate(language, 'discover.requests.empty.received.subtitle')}
-              />,
-              <ul data-request-list="received" className="flex flex-col">
-                {receivedRows.map((request) => (
-                  <ReceivedRequestRow key={request.id} language={language} request={request} now={now} onAccept={onAccept} onReject={onReject} levelCaption={levelCaption(request, 'incoming')} />
-                ))}
-                {listFooter(FRIEND_REQUESTS_PAGE_SIZE)}
-              </ul>,
-            )
+        {searching
+          ? null
           : listBody(
-              sent,
-              sentRows.length,
+              received,
+              sectionCount,
               <DiscoverEmpty
-                data="sent"
-                glyph={<DiscoverGlyph name="paperPlaneTilt" size={44} />}
-                title={translate(language, 'discover.requests.empty.sent.title')}
-                subtitle={translate(language, 'discover.requests.empty.sent.subtitle')}
+                data="friends"
+                glyph={<DiscoverGlyph name="userCheck" size={44} />}
+                title={translate(language, 'friends.empty.title')}
               />,
-              <ul data-request-list="sent" className="flex flex-col">
-                {sentRows.map((request) => (
-                  <SentRequestRow key={request.id} language={language} request={request} now={now} onCancel={onCancel} levelCaption={levelCaption(request, 'outgoing')} />
-                ))}
-                {listFooter(FRIEND_REQUESTS_PAGE_SIZE)}
-              </ul>,
+              sections,
             )}
+        {showsAllOnlyContent(rail) ? (
+          <InviteCard language={language} email={email} sentTo={invite.sentTo} status={invite.status} onEmailChange={setEmail} onSubmit={submitInvite} />
+        ) : null}
       </section>
     ),
     circles: () => (
       <Suspense fallback={<DiscoverSkeleton />}>
         <CirclesPanel
-        language={language}
-        enabled={enabled}
-        online={online}
-        now={now}
-        received={receivedRows}
-        sent={sentRows}
-        accepted={acceptedRows}
-        requestHandlers={circleHandlers}
-        onRaise={onRaise}
-        onFindContacts={() => selectTab('discover')}
+          language={language}
+          enabled={enabled}
+          online={online}
+          now={now}
+          received={receivedRows}
+          sent={sentRows}
+          accepted={acceptedRows}
+          requestHandlers={circleHandlers}
+          onRaise={onRaise}
+          onFindContacts={() => navigate(href('discover'))}
+          onRename={onRename}
         />
       </Suspense>
     ),
@@ -472,38 +663,42 @@ export default function DiscoverScreen() {
             data="blocked"
             glyph={<DiscoverGlyph name="handPalm" size={44} />}
             title={translate(language, 'discover.blocked.empty.title')}
-            subtitle={translate(language, 'discover.blocked.empty.subtitle')}
           />,
-          <ul data-blocked-list className="flex flex-col">
-            {blockedRows.map((person) => (
-              <BlockedPersonRow key={person.id} language={language} person={person} onUnblock={setUnblockTarget} />
-            ))}
-            {listFooter(FRIEND_REQUESTS_PAGE_SIZE)}
+          <ul ref={blockedFocus} data-blocked-list data-discover-rise className="flex flex-col">
+            <ExitPresence scope="blocked">
+              {blockedRows.map((person) => (
+                <BlockedPersonRow key={person.id} language={language} person={person} onUnblock={setUnblockTarget} />
+              ))}
+            </ExitPresence>
+            {listFooter(blockedTail, blockedRows.length)}
           </ul>,
         )}
       </section>
     ),
   };
 
-  const loading = activeList !== null && coldStateOf(activeList) === 'loading';
+  const lead = view === 'blocked' ? blocked : view === 'friends' ? received : null;
+  const loading = lead !== null && coldStateOf(lead) === 'loading';
 
   return (
     <main className="relative flex h-dvh flex-col overflow-hidden pt-safe">
-      <DiscoverHeader language={language} />
-      <DiscoverTabBar language={language} selected={tab} received={receivedRows.length} onSelect={selectTab} />
+      <DiscoverHeader language={language} view={view} />
       <PullIndicator phase={pull.phase} offsetPx={pull.offsetPx} reducedMotion={pull.reducedMotion} />
       <div
         ref={frame}
         id="contenu"
-        role="tabpanel"
-        aria-labelledby={`discover-tab-${tab}`}
-        data-discover-panel={tab}
+        data-discover-panel={view}
         className="scrollbar-none overscroll-contain flex flex-1 flex-col overflow-y-auto pb-safe"
         style={pullTransform(pull.phase, pull.offsetPx)}
         {...(loading ? { 'aria-busy': true } : {})}
       >
         <div aria-hidden="true" className="shrink-0" style={{ height: DISCOVER_TOP_RESERVE }} />
-        {panels[tab]()}
+        {view === 'friends' ? (
+          <div data-discover-search-sticky className="sticky z-10 shrink-0 px-4 pb-2" style={{ top: 0, backgroundColor: 'var(--color-ios-surface)' }}>
+            <DiscoverSearchField language={language} value={typed} onChange={setTyped} />
+          </div>
+        ) : null}
+        {panels[view]()}
       </div>
       {/* LA PASTILLE D'ANNONCE VIT DANS `components/live-announcement.tsx`
           depuis la revue #7083 : elle était écrite ici et, en `sr-only`
@@ -535,4 +730,19 @@ export default function DiscoverScreen() {
       )}
     </main>
   );
+}
+
+type PagedList = ListQuery & Parameters<typeof paginationStateOf>[0];
+type ListTail = { readonly state: ReturnType<typeof paginationStateOf>; readonly observe: (node: Element | null) => void; readonly retry: () => void };
+
+/** La queue d'UNE liste paginée de l'écran : son état, sa sentinelle, sa reprise. */
+function useListTail(root: { readonly current: HTMLElement | null }, list: PagedList, active: boolean): ListTail {
+  const state = paginationStateOf(list);
+  const { observe } = useLoadMoreSentinel({
+    root,
+    rootMargin: loadMoreRootMargin(PERSON_ROW_HEIGHT),
+    enabled: active && list.data !== undefined && state === 'idle',
+    onReach: () => void list.fetchNextPage(),
+  });
+  return { state, observe, retry: () => void list.fetchNextPage() };
 }

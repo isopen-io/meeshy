@@ -4,6 +4,13 @@ import { getPresenceVisibilityService } from '../../services/PresenceVisibilityS
 import { getBlockRelatedUserIds } from '../../utils/blocking';
 import { presenceMissingEntryPolicy, viewerFromRequest } from '../users/presence-gate';
 import { AVATAR_RING_COLUMN, servedPerson } from '../../services/appearance/authorProfileDecor';
+import { lecteurDuMot, relancerMotsPerdus, servirMot } from './friend-request-message';
+import { aliasesOf } from '../../services/friendship/contactAlias';
+import { friendRequestNextRemindAt, friendRequestRemindCount } from '@meeshy/shared/utils/friend-request-remind';
+import type { FriendGameCompact } from '@meeshy/shared/types/game';
+import { amisDepuisParmi } from '../../services/friendship';
+import { GameStandingService } from '../../services/game/GameStandingService';
+import { logWarn } from '../../utils/logger';
 
 
 /**
@@ -62,7 +69,87 @@ type PartieAvecPresence = {
  */
 function masquerRefus<T extends Record<string, unknown>>(demande: T, acteurId: string | undefined): T {
   if (demande.status !== 'rejected' || !acteurId || demande.senderId !== acteurId) return demande;
-  return { ...demande, status: 'pending', respondedAt: null, updatedAt: demande.createdAt ?? demande.updatedAt };
+  // #22743 — une demande relancée porte la date de sa relance, refusée ou non : la relance d'une demande refusée
+  // est enregistrée en silence (`relancerDemande`), et sa ligne doit se lire comme celle d'une demande qui attend.
+  return { ...demande, status: 'pending', respondedAt: null, updatedAt: dateOuNull(demande.remindedAt) ?? demande.createdAt ?? demande.updatedAt };
+}
+
+const dateOuNull = (valeur: unknown): Date | null => (valeur instanceof Date && Number.isFinite(valeur.getTime()) ? valeur : null);
+
+/**
+ * LA RELANCE, telle que chacun la lit (#22743) — appliquée APRÈS `masquerRefus`, au site unique de sortie : les deux
+ * colonnes brutes (`remindedAt`, `remindCount`) ne partent jamais telles quelles.
+ *
+ * - L'ÉMETTEUR d'une demande qu'il lit « en attente » reçoit `remindedAt` (sa dernière relance ou `null`),
+ *   `remindCount` (zéro pour une ligne d'avant la relance) et `nextRemindAt` — quand la relance redevient possible,
+ *   `null` au plafond. La règle est la loi partagée (`friend-request-remind`), jamais recalculée ici.
+ * - Le DESTINATAIRE d'une demande en attente reçoit `remindedAt` seul : c'est la date à laquelle la demande remonte
+ *   dans « À répondre » (`friendRequestSurfacedAt`). Combien de fois on l'a relancé ne le regarde pas.
+ * - Partout ailleurs (demande acceptée, refusée lue par celui qui a refusé, tiers) : aucune des trois clés.
+ */
+function servirRelance<T extends Record<string, unknown>>(demande: T, acteurId: string | undefined): T {
+  const { remindedAt, remindCount, ...sansRelance } = demande;
+  const reste: Record<string, unknown> = sansRelance;
+  const servie = (relance: Record<string, unknown>): T => ({ ...reste, ...relance }) as T;
+  const creee = dateOuNull(demande.createdAt);
+  if (demande.status !== 'pending' || !acteurId || creee === null) return servie({});
+
+  const derniere = dateOuNull(remindedAt);
+  if (demande.senderId === acteurId) {
+    const faits = { sentAt: creee, remindedAt: derniere, remindCount: typeof remindCount === 'number' ? remindCount : null };
+    return servie({ remindedAt: derniere, remindCount: friendRequestRemindCount(faits.remindCount), nextRemindAt: friendRequestNextRemindAt(faits) });
+  }
+  if (demande.receiverId === acteurId) return servie({ remindedAt: derniere });
+  return servie({});
+}
+
+/** Ce que `servirParties` sert EN PLUS sur demande de la route. */
+export type OptionsDeService = {
+  /** `include=game` : le jeu compact de chaque ami, en lot, là où sa visibilité l'ouvre au lecteur (#22743). */
+  readonly jeu?: boolean;
+};
+
+/** L'AUTRE partie d'une demande ACCEPTÉE dont le lecteur est une partie : son ami. */
+function amiDe(demande: Record<string, unknown>, acteurId: string | undefined): { readonly cle: 'sender' | 'receiver'; readonly id: string } | null {
+  if (!acteurId || demande.status !== 'accepted') return null;
+  if (demande.senderId === acteurId && typeof demande.receiverId === 'string') return { cle: 'receiver', id: demande.receiverId };
+  if (demande.receiverId === acteurId && typeof demande.senderId === 'string') return { cle: 'sender', id: demande.senderId };
+  return null;
+}
+
+type FaitsDesAmis = { readonly depuis: ReadonlyMap<string, Date>; readonly jeux: ReadonlyMap<string, FriendGameCompact> };
+
+const SANS_FAITS: FaitsDesAmis = { depuis: new Map(), jeux: new Map() };
+
+/**
+ * L'ANCIENNETÉ et le JEU des amis d'une page (#22743), EN LOT : une lecture groupée pour les dates d'amitié, et — sur
+ * `include=game` seulement — le jeu compact par la porte de `GET /users/:userId/game` (`GameStandingService`). Le
+ * nombre de requêtes ne dépend pas du nombre d'amis. Une lecture qui échoue ne casse pas la liste : la donnée est
+ * ABSENTE, jamais devinée.
+ */
+async function faitsDesAmis(
+  fastify: FastifyInstance,
+  request: FastifyRequest,
+  acteurId: string | undefined,
+  demandes: ReadonlyArray<Record<string, unknown>>,
+  options: OptionsDeService
+): Promise<FaitsDesAmis> {
+  const amis = [...new Set(demandes.flatMap((demande) => amiDe(demande, acteurId)?.id ?? []))];
+  if (!acteurId || amis.length === 0) return SANS_FAITS;
+
+  const [depuis, jeux] = await Promise.all([
+    amisDepuisParmi(fastify.prisma, acteurId, amis).catch((error: unknown) => {
+      logWarn(fastify.log, '[friend-requests] friendsSince not served', error);
+      return new Map<string, Date>();
+    }),
+    options.jeu === true
+      ? new GameStandingService(fastify.prisma).compactForMany({ viewer: viewerFromRequest(request), targetIds: amis }).catch((error: unknown) => {
+          logWarn(fastify.log, '[friend-requests] friends game not served', error);
+          return new Map<string, FriendGameCompact>();
+        })
+      : Promise.resolve(new Map<string, FriendGameCompact>()),
+  ]);
+  return { depuis, jeux };
 }
 
 /**
@@ -91,7 +178,8 @@ function masquerRefus<T extends Record<string, unknown>>(demande: T, acteurId: s
 export async function servirParties<T extends Record<string, unknown>>(
   fastify: FastifyInstance,
   request: FastifyRequest,
-  demandes: readonly T[]
+  demandes: readonly T[],
+  options: OptionsDeService = {}
 ): Promise<T[]> {
   const viewer = viewerFromRequest(request);
   const acteurId = (request as FastifyRequest & { user?: { userId?: string } }).user?.userId;
@@ -103,19 +191,36 @@ export async function servirParties<T extends Record<string, unknown>>(
     })
   );
 
-  if (identifiants.length === 0) return demandes.map((demande) => masquerRefus(demande, acteurId));
+  const langues = await lecteurDuMot(fastify, acteurId, demandes);
+  relancerMotsPerdus(fastify, acteurId, demandes, langues);
+
+  if (identifiants.length === 0) {
+    return demandes.map((demande) => servirRelance(servirMot(masquerRefus(demande, acteurId), acteurId, langues), acteurId));
+  }
 
   const carte = await getPresenceVisibilityService(fastify.prisma).resolveForTargets(viewer, identifiants);
   const surEntreeAbsente = presenceMissingEntryPolicy(viewer);
+  // #21416 — le nom que le LECTEUR donne à chacun ; servi à lui seul, et sans lui la ligne sort quand même.
+  const noms: ReadonlyMap<string, string> = acteurId
+    ? await aliasesOf(fastify.prisma, acteurId, identifiants).catch(() => new Map<string, string>())
+    : new Map<string, string>();
+  const { depuis, jeux } = await faitsDesAmis(fastify, request, acteurId, demandes, options);
 
   return demandes.map((demande) => {
-    const servie: Record<string, unknown> = { ...masquerRefus(demande, acteurId) };
+    const servie: Record<string, unknown> = servirRelance(servirMot(masquerRefus(demande, acteurId), acteurId, langues), acteurId);
+    const ami = amiDe(demande, acteurId);
     for (const cle of CLES_PARTIES) {
       const partie = servie[cle] as (PartieAvecPresence & Record<string, unknown>) | null | undefined;
       if (!partie?.id) continue;
-      servie[cle] = servedPerson(applyPresenceVisibilityAsOffline(partie, carte.get(partie.id), {
-        onMissingEntry: surEntreeAbsente,
-      }));
+      // #22743 — l'ancienneté et le jeu ne se posent que sur l'AMI du lecteur ; absents, les clés ne partent pas.
+      const amiDepuis = ami?.cle === cle ? depuis.get(partie.id) : undefined;
+      const jeu = ami?.cle === cle ? jeux.get(partie.id) : undefined;
+      servie[cle] = {
+        ...servedPerson(applyPresenceVisibilityAsOffline(partie, carte.get(partie.id), { onMissingEntry: surEntreeAbsente })),
+        contactName: noms.get(partie.id) ?? null,
+        ...(amiDepuis === undefined ? {} : { friendsSince: amiDepuis }),
+        ...(jeu === undefined ? {} : { game: jeu }),
+      };
     }
     return servie as T;
   });
@@ -158,9 +263,15 @@ export async function clauseHorsBlocage(
   fastify: FastifyInstance,
   acteurId: string
 ): Promise<ClauseHorsBlocage> {
-  const lies = [...(await getBlockRelatedUserIds(fastify.prisma, acteurId))];
-  return lies.length === 0 ? {} : { senderId: { notIn: lies }, receiverId: { notIn: lies } };
+  return clauseDepuisLiens(await getBlockRelatedUserIds(fastify.prisma, acteurId));
 }
 
-export type Refus = { code: number; message: string; codeMetier?: string };
+/** La même clause, depuis un ensemble de liens de blocage déjà lu. */
+export function clauseDepuisLiens(lies: ReadonlySet<string>): ClauseHorsBlocage {
+  const ids = [...lies];
+  return ids.length === 0 ? {} : { senderId: { notIn: ids }, receiverId: { notIn: ids } };
+}
+
+/** `details` : ce qu'un refus typé sert EN PLUS à la racine de la réponse (`nextRemindAt` d'une relance, #22743). */
+export type Refus = { code: number; message: string; codeMetier?: string; details?: Record<string, unknown> };
 export type Resultat<T> = { valeur: T } | { refus: Refus };

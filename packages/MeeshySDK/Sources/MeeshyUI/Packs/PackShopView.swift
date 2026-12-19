@@ -44,6 +44,8 @@ public struct PackRow: Identifiable, Hashable, Sendable {
     public let downloadBytes: Int?
     /// L'éditeur du pack (#16315) ; `nil` sur un ancien serveur.
     public let publisher: PackPublisherRef?
+    /// Les Meeshes qui manquent au solde servi pour l'acheter (#20528) ; `nil` = rien ne manque ou solde inconnu.
+    public let shortfall: PackMeeshShortfall?
 
     public var id: String { slug }
 
@@ -53,7 +55,9 @@ public struct PackRow: Identifiable, Hashable, Sendable {
     public init(slug: String, name: String, author: String = "", description: String = "",
                 installed: Bool, removable: Bool = true, cover: PackCover = .none, usageText: String? = nil,
                 price: Int? = nil, owned: Bool = true, locked: Bool = false, unlockText: String? = nil,
-                bundled: Bool = false, downloadBytes: Int? = nil, publisher: PackPublisherRef? = nil) {
+                bundled: Bool = false, downloadBytes: Int? = nil, publisher: PackPublisherRef? = nil,
+                shortfall: PackMeeshShortfall? = nil) {
+        self.shortfall = shortfall
         self.publisher = publisher
         self.bundled = bundled
         self.downloadBytes = downloadBytes
@@ -96,10 +100,13 @@ public struct PackShopView: View {
     /// écran (#16268). `nil` : la rangée reste inerte, comme avant.
     let onOpen: ((String) -> Void)?
     let onOpenCover: ((String) -> Void)?
+    /// Mène à la frappe des Meeshes (#20528) ; `nil` : la ligne d'un pack trop cher dit l'écart, sans lien.
+    let onEarnMeeshes: (() -> Void)?
 
     public init(rows: [PackRow]?, pending: Set<String>, showsFailure: Bool, failureText: String? = nil,
                 focusedSlug: String? = nil, onOpen: ((String) -> Void)? = nil, onOpenCover: ((String) -> Void)? = nil,
-                onToggle: @escaping (String) -> Void) {
+                onEarnMeeshes: (() -> Void)? = nil, onToggle: @escaping (String) -> Void) {
+        self.onEarnMeeshes = onEarnMeeshes
         self.onOpen = onOpen
         self.onOpenCover = onOpenCover
         self.focusedSlug = focusedSlug
@@ -134,7 +141,7 @@ public struct PackShopView: View {
             if showsFailure {
                 Text(failureText ?? String(localized: "sticker.shop.failed",
                             defaultValue: "Le pack n’a pas pu changer d’état. Réessaie.", bundle: .module))
-                    .font(.system(size: 13, weight: .medium))
+                    .font(MeeshyFont.relative(13, weight: .medium))
                     .foregroundStyle(MeeshyColors.error)
             }
             if let rows {
@@ -155,6 +162,27 @@ public struct PackShopView: View {
     }
 
     private func rowView(_ row: PackRow) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            rowLine(row)
+            if let shortfall = Self.shortfall(of: row) {
+                PackMeeshShortfallLine(shortfall: shortfall, slug: row.slug, onEarn: onEarnMeeshes)
+                    .padding(.leading, Self.coverSide + 12)
+            }
+        }
+        .padding(row.slug == focusedSlug ? 6 : 0)
+        .overlay {
+            if row.slug == focusedSlug {
+                RoundedRectangle(cornerRadius: MeeshyRadius.md)
+                    .stroke(MeeshyColors.indigo500, lineWidth: 2)
+                    .accessibilityHidden(true)
+            }
+        }
+        .id(row.slug)
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(row.slug == focusedSlug ? .isSelected : [])
+    }
+
+    private func rowLine(_ row: PackRow) -> some View {
         HStack(spacing: 12) {
             cover(row)
             rowText(row)
@@ -173,22 +201,10 @@ public struct PackShopView: View {
                 PackInstallButton(row: row, busy: pending.contains(row.slug), onToggle: onToggle)
             }
         }
-        .padding(row.slug == focusedSlug ? 6 : 0)
-        .overlay {
-            if row.slug == focusedSlug {
-                RoundedRectangle(cornerRadius: MeeshyRadius.md)
-                    .stroke(MeeshyColors.indigo500, lineWidth: 2)
-                    .accessibilityHidden(true)
-            }
-        }
-        .id(row.slug)
-        .accessibilityElement(children: .contain)
-        .accessibilityAddTraits(row.slug == focusedSlug ? .isSelected : [])
     }
 
     private func open(_ row: PackRow) {
         guard let onOpen else { return }
-        HapticFeedback.light()
         onOpen(row.slug)
     }
 
@@ -198,7 +214,6 @@ public struct PackShopView: View {
             .frame(width: Self.coverSide, height: Self.coverSide)
         if let onOpenCover {
             Button {
-                HapticFeedback.light()
                 onOpenCover(row.slug)
             } label: {
                 art.contentShape(Rectangle())
@@ -219,7 +234,7 @@ public struct PackShopView: View {
             if !row.author.isEmpty {
                 Text(String(format: String(localized: "sticker.sheet.pack.by", defaultValue: "par %@",
                                            bundle: .module), row.author))
-                    .font(.system(size: 12))
+                    .font(MeeshyFont.relative(12))
                     .foregroundStyle(.secondary)
             }
             if let usage = row.usageText {
@@ -230,7 +245,7 @@ public struct PackShopView: View {
             if Self.showsOwned(row) {
                 Label(String(localized: "shop.owned", defaultValue: "Possédé", bundle: .module),
                       systemImage: "checkmark.seal.fill")
-                    .font(.system(size: 12, weight: .medium))
+                    .font(MeeshyFont.relative(12, weight: .medium))
                     .foregroundStyle(.secondary)
                     .accessibilityIdentifier("shop.owned.\(row.slug)")
             }
@@ -264,27 +279,47 @@ public struct PackShopView: View {
             .accessibilityIdentifier("shop.locked.\(row.slug)")
     }
 
+    /// L'écart ne se dit que là où le geste est « Acheter » : un pack à débloquer ne s'achète pas encore (#20528).
+    static func shortfall(of row: PackRow) -> PackMeeshShortfall? {
+        row.needsPurchase && !showsLocked(row) ? row.shortfall : nil
+    }
+
     /// Un pack PAYANT que je possède le dit (« Possédé ») ; un pack gratuit n'a rien à déclarer.
     static func showsOwned(_ row: PackRow) -> Bool {
         row.price != nil && row.owned
     }
 
-    /// Le titre du bouton d'une rangée : acheter d'abord, installer ensuite.
-    static func buttonTitle(for row: PackRow) -> String {
+    /// Le titre du bouton d'une rangée : acheter d'abord, installer ensuite — ou, dans les boutiques
+    /// d'un créateur (#24017), télécharger et supprimer.
+    static func buttonTitle(for row: PackRow, wording: PackButtonWording = .install) -> String {
         if let price = row.price, row.needsPurchase {
             return String(format: String(localized: "shop.buy.price", defaultValue: "Acheter · %lld", bundle: .module), price)
         }
-        return row.installed
-            ? String(localized: "sticker.shop.remove", defaultValue: "Retirer", bundle: .module)
-            : String(localized: "sticker.shop.install", defaultValue: "Installer", bundle: .module)
+        switch (wording, row.installed) {
+        case (.install, true):
+            return String(localized: "sticker.shop.remove", defaultValue: "Retirer", bundle: .module)
+        case (.install, false):
+            return String(localized: "sticker.shop.install", defaultValue: "Installer", bundle: .module)
+        case (.download, true):
+            return String(localized: "shop.pack.delete", defaultValue: "Supprimer", bundle: .module)
+        case (.download, false):
+            return String(localized: "shop.pack.download", defaultValue: "Télécharger", bundle: .module)
+        }
     }
 
     /// Ce que VoiceOver lit : le geste, le pack et, pour un achat, son prix EN MEESHES.
-    static func voiceOverLabel(for row: PackRow) -> String {
-        guard let price = row.price, row.needsPurchase else { return "\(buttonTitle(for: row)) \(row.name)" }
+    static func voiceOverLabel(for row: PackRow, wording: PackButtonWording = .install) -> String {
+        guard let price = row.price, row.needsPurchase else { return "\(buttonTitle(for: row, wording: wording)) \(row.name)" }
         return String(format: String(localized: "shop.buy.a11y", defaultValue: "Acheter %1$@ pour %2$lld Meeshes",
                                      bundle: .module), row.name, price)
     }
+}
+
+/// Les mots du bouton d'un pack : la vitrine unique installe et retire ; les boutiques d'un
+/// créateur téléchargent et suppriment (#24017).
+enum PackButtonWording: Sendable {
+    case install
+    case download
 }
 
 /// L'illustration d'un pack, selon ce qui la porte.

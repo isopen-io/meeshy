@@ -47,8 +47,8 @@ public struct StoryItem: Identifiable, Codable, Sendable {
     /// storyEffects / médias) — distinct d'`updatedAt`, qui bouge sur CHAQUE
     /// écriture (compteurs de vues inclus). C'est le SEUL horodatage fiable
     /// pour faire céder la garde « viewed monotone » : une story éditée
-    /// APRÈS ma vue locale redevient non-vue (reset d'engagement,
-    /// directive 2026-07-29). Optionnel → rétro-compatible cache/payloads.
+    /// APRÈS ma vue locale redevient non-vue.
+    /// Optionnel → rétro-compatible cache/payloads.
     public var contentEditedAt: Date?
     public let translations: [StoryTranslation]?
     public let backgroundAudio: StoryBackgroundAudioEntry?
@@ -65,7 +65,7 @@ public struct StoryItem: Identifiable, Codable, Sendable {
 
     /// Count of impressions — one per slide display, NOT deduped (mirrors
     /// `Post.impressionCount`). Author-only, paired with `viewCount` so the story
-    /// viewer reports the SAME 2 metrics as Detail/Reel (unified 2026-07-14).
+    /// viewer reports the SAME 2 metrics as Detail/Reel.
     /// `nil` for anonymous reads or legacy payloads/caches.
     public var impressionCount: Int?
 
@@ -78,6 +78,15 @@ public struct StoryItem: Identifiable, Codable, Sendable {
     /// est `commentsClosed`. `nil` sur les charges et caches antérieurs : ouvert.
     public var commentsDisabled: Bool? = nil
     public var sourceCommentsDisabled: Bool? = nil
+    /// La COPIE détachée d'une story d'un autre (`APIPost.copiesEphemeralSource`) :
+    /// `repostOfId` peut valoir `nil`, l'œuvre reste étrangère. `nil` = non.
+    public var copiesEphemeralSource: Bool? = nil
+
+    /// Le marque-page du lecteur sur cette story et le compteur servi (#22636),
+    /// comme sur un post du fil (`APIPost.isBookmarkedByMe` / `bookmarkCount`).
+    /// `nil` sur les charges et caches antérieurs : inconnu, lu « pas enregistrée ».
+    public var isBookmarkedByMe: Bool? = nil
+    public var bookmarkCount: Int? = nil
 
     /// Count of reposts that pointed back to this story (Partager label).
     /// `nil` when not yet enriched.
@@ -213,7 +222,7 @@ public struct StoryItem: Identifiable, Codable, Sendable {
     /// L'ancien défaut interne de 24 h était un piège dormant : sans effet
     /// tant que le serveur pose toujours `expiresAt`, mais une story au
     /// fallback aurait survécu plus longtemps que sa vie serveur.
-    /// 20 h depuis 2026-08-12 (était 21 h) — SSOT serveur :
+    /// 20 h (était 21 h) — SSOT serveur :
     /// `services/gateway/src/services/posts/ephemeralPosts.ts`.
     public static let defaultExpiryInterval: TimeInterval = 20 * 60 * 60
 
@@ -238,7 +247,7 @@ public struct StoryItem: Identifiable, Codable, Sendable {
     /// posés sur le canvas. Sans ce chemin, une traduction demandée depuis la
     /// feuille « Langues » arrivait bien en base mais n'atteignait jamais la
     /// story du lecteur : l'anneau de chargement tournait sans fin sur une
-    /// langue pourtant traduite (constaté au simulateur le 2026-07-27).
+    /// langue pourtant traduite.
     ///
     /// La langue est normalisée en minuscules — la feuille compare sur cette
     /// forme. Une langue déjà présente est remplacée, sinon ajoutée.
@@ -264,6 +273,9 @@ public struct StoryItem: Identifiable, Codable, Sendable {
         copy.anonymousViewCount = anonymousViewCount
         copy.commentsDisabled = commentsDisabled
         copy.sourceCommentsDisabled = sourceCommentsDisabled
+        copy.copiesEphemeralSource = copiesEphemeralSource
+        copy.isBookmarkedByMe = isBookmarkedByMe
+        copy.bookmarkCount = bookmarkCount
         return copy
     }
 
@@ -299,6 +311,9 @@ public struct StoryItem: Identifiable, Codable, Sendable {
         copy.anonymousViewCount = anonymousViewCount
         copy.commentsDisabled = commentsDisabled
         copy.sourceCommentsDisabled = sourceCommentsDisabled
+        copy.copiesEphemeralSource = copiesEphemeralSource
+        copy.isBookmarkedByMe = isBookmarkedByMe
+        copy.bookmarkCount = bookmarkCount
         return copy
     }
 }
@@ -353,7 +368,7 @@ extension Array where Element == APIPost {
                 dict.map { lang, entry in StoryTranslation(language: lang, content: entry.text) }
             }
             // Fallback aligné sur la SSOT serveur (EPHEMERAL_POST_TTL_HOURS.STORY,
-            // 20 h depuis 2026-08-12) via l'unique constante iOS — le `Calendar`
+            // 20 h) via l'unique constante iOS — le `Calendar`
             // à 21 h d'avant divergeait ET dépendait du fuseau du process.
             let effectiveExpiresAt = post.expiresAt
                 ?? post.createdAt.addingTimeInterval(StoryItem.defaultExpiryInterval)
@@ -384,8 +399,7 @@ extension Array where Element == APIPost {
                                  mentions: post.mentions,
                                  trackingLinks: post.trackingLinks)
             item.anonymousViewCount = post.anonymousViewCount
-            item.commentsDisabled = post.commentsDisabled
-            item.sourceCommentsDisabled = post.repostOf?.commentsDisabled
+            Self.applyServedFlags(of: post, to: &item)
             if var existing = grouped[authorId] {
                 existing.stories.append(item); grouped[authorId] = existing
             } else {
@@ -417,6 +431,18 @@ extension Array where Element == APIPost {
 }
 
 extension Array where Element == APIPost {
+    /// Les drapeaux servis qui ne composent pas la story mais la QUALIFIENT :
+    /// commentaires fermés (la sienne, celle de sa source), copie d'une
+    /// source éphémère — que `repostOfId` soit encore là ou non — et le
+    /// marque-page du lecteur avec son compteur (#22636).
+    static func applyServedFlags(of post: APIPost, to item: inout StoryItem) {
+        item.commentsDisabled = post.commentsDisabled
+        item.sourceCommentsDisabled = post.repostOf?.commentsDisabled
+        item.copiesEphemeralSource = post.copiesEphemeralSource || post.repostOf?.copiesEphemeralSource == true ? true : nil
+        item.isBookmarkedByMe = post.isBookmarkedByMe
+        item.bookmarkCount = post.bookmarkCount
+    }
+
     /// Les médias d'une story du plateau.
     fileprivate static func trayMedia(_ mediaSource: [APIPostMedia]) -> [FeedMedia] {
         mediaSource.map { m in

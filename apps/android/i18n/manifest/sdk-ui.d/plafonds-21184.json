@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":sdk-ui": {
+      "resDir": "sdk-ui/src/main/res",
+      "entries": [
+        {
+          "androidName": "capture_limit_remaining",
+          "status": "android-only"
+        }
+      ]
+    }
+  }
+}

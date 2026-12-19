@@ -2,7 +2,7 @@
   "packs": {
     "essentiels": {
       "name": "الأساسيات",
-      "description": "الأنماط والتدرجات الأساسية."
+      "description": "الأنماط والتدرجات الأساسية، والخلفيات الإحدى عشرة المميّزة من Meeshy."
     },
     "heritages": {
       "name": "الإرث",
@@ -331,7 +331,18 @@
     "fond-artifice-vif": "شرارات بعيدة",
     "fond-confettis-vif": "قصاصات متساقطة",
     "fond-minuit-vif": "منتصف ليل مرصّع",
-    "fond-champagne-vif": "فقاعات صاعدة"
+    "fond-champagne-vif": "فقاعات صاعدة",
+    "signature-prisme": "منشور",
+    "signature-alphabets": "أبجديات",
+    "signature-facettes": "أوجه",
+    "signature-bulles": "فقاعات",
+    "signature-voix": "أصوات",
+    "signature-trame": "نسيج",
+    "signature-constellation": "كوكبة",
+    "signature-plume": "ريشة",
+    "signature-routes": "طرق",
+    "signature-aurore": "فجر",
+    "signature-diffusion": "بث"
   },
   "rings": {
     "filet": "خط رفيع",

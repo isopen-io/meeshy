@@ -12,6 +12,7 @@ import { mythicSignature } from '@meeshy/shared/utils/game/mythic-signature';
 import { purgeGameData } from '../GamePurge';
 import { MythicSeatService, mythicEditionId, mythicSeatId } from '../MythicSeatService';
 import { fakeGameDb, type FakeGameDb } from './fakeGameDb';
+import { gravedGameRevision } from '../GameRevision';
 
 const uid = (n: number) => `68b${String(n).padStart(21, '0')}`;
 const NOW = new Date('2027-03-01T00:00:00Z');
@@ -223,5 +224,45 @@ describe('la suppression d’un compte libère sa place (décision porteur 2026-
     cross(db, 1);
     await Promise.all([purge(db, 1), new MythicSeatService(db.prisma).claimIfEligible(uid(1), undefined, NOW)]);
     expect(db.mythicSeat.rows).toEqual([]);
+  });
+});
+
+describe('MythicSeatService — la révision de l’état du jeu (#22730, #10918)', () => {
+  const AHEAD = Date.UTC(2030, 0, 1);
+  const revisionOf = (db: FakeGameDb, n: number) => gravedGameRevision(db.prisma as unknown as PrismaClient, uid(n));
+
+  it('la place prise change le bloc servi du compte qui la prend : sa révision monte', async () => {
+    const db = fakeGameDb();
+    live(db, 1, { gameRevision: BigInt(AHEAD) });
+    cross(db, 1);
+
+    expect(await new MythicSeatService(db.prisma).claimIfEligible(uid(1), undefined, NOW)).toEqual({ number: 1, edition: 1 });
+
+    expect(await revisionOf(db, 1)).toBe(AHEAD + 1);
+  });
+
+  it('une place libérée et rendue au suivant fait monter la révision de CELUI qui la reçoit', async () => {
+    const db = fakeGameDb();
+    fillSeats(db, 100);
+    live(db, 1, { gameRevision: BigInt(AHEAD) });
+    cross(db, 1);
+    live(db, 1001);
+
+    await new MythicSeatService(db.prisma).release(uid(1001), NOW);
+
+    expect(db.mythicSeat.rows.find((row) => row.userId === uid(1))).toBeDefined();
+    expect(await revisionOf(db, 1)).toBe(AHEAD + 1);
+  });
+
+  it('un compte qui garde sa place ne grave rien : la lecture n’a rien écrit', async () => {
+    const db = fakeGameDb();
+    live(db, 1, { gameRevision: BigInt(AHEAD) });
+    cross(db, 1);
+    const seats = new MythicSeatService(db.prisma);
+    await seats.claimIfEligible(uid(1), undefined, NOW);
+
+    await seats.claimIfEligible(uid(1), undefined, NOW);
+
+    expect(await revisionOf(db, 1)).toBe(AHEAD + 1);
   });
 });

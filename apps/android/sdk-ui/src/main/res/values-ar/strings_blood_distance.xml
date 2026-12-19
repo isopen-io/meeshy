@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- La distance d'un Sang (#18752, PRX-01) : android-only tant que les clés distance.* ne sont pas au catalogue iOS. Mêmes mots que le web (distance.*). -->
+<resources>
+    <string name="blood_distance_at">على بعد %1$s</string>
+    <string name="blood_distance_near">على مقربة</string>
+    <string name="blood_distance_spoken">%1$s على بعد %2$s</string>
+    <string name="blood_distance_spoken_near">%1$s على مقربة</string>
+    <string name="blood_distance_km">%1$s كم</string>
+    <string name="blood_distance_m">%1$s م</string>
+    <plurals name="blood_distance_km_long">
+        <item quantity="zero">%1$s كيلومتر</item>
+        <item quantity="one">%1$s كيلومتر</item>
+        <item quantity="two">%1$s كيلومتر</item>
+        <item quantity="few">%1$s كيلومترات</item>
+        <item quantity="many">%1$s كيلومترًا</item>
+        <item quantity="other">%1$s كيلومتر</item>
+    </plurals>
+    <plurals name="blood_distance_m_long">
+        <item quantity="zero">%1$s متر</item>
+        <item quantity="one">%1$s متر</item>
+        <item quantity="two">%1$s متر</item>
+        <item quantity="few">%1$s أمتار</item>
+        <item quantity="many">%1$s مترًا</item>
+        <item quantity="other">%1$s متر</item>
+    </plurals>
+</resources>

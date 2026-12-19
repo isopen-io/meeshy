@@ -211,6 +211,8 @@ final class MockShareExporter: StoryVideoExportServiceProviding {
     /// qui laisse tomber un paramètre laisse passer l'appelant qui cesse de le
     /// poser, et une scène ressortirait marquée sans qu'aucun témoin ne tombe.
     private(set) var lastAppendsBrandOutro: Bool?
+    /// L'identité REÇUE pour la carte de fin (#22721) — `nil` = carte logo seule.
+    private(set) var lastOutro: StoryExportIntroContent?
     private(set) var lastCleanupURL: URL? = nil
     private(set) var lastBakedURL: URL? = nil
     let behavior: Behavior
@@ -222,6 +224,7 @@ final class MockShareExporter: StoryVideoExportServiceProviding {
         languages: [String],
         watermark: StoryExportWatermark?,
         intro: StoryExportIntroContent?,
+        outro: StoryExportIntroContent?,
         inputs: StoryExportInputs,
         appendsBrandOutro: Bool,
         onProgress: ((Double) -> Void)?,
@@ -229,6 +232,7 @@ final class MockShareExporter: StoryVideoExportServiceProviding {
     ) async -> URL? {
         prepareCallCount += 1
         lastAppendsBrandOutro = appendsBrandOutro
+        lastOutro = outro
         lastLanguages = languages
         lastIntro = intro
         lastStickerImageSources = inputs.stickerImageSources

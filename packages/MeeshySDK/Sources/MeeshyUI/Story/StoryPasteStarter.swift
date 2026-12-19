@@ -4,8 +4,8 @@ import MeeshySDK
 
 // MARK: - La capsule « Coller » — règles pures
 //
-// Elles vivaient en `static` de `StoryComposerView`, l'atelier du SDK retiré au
-// #15629 ; la capsule et le rail du composer unifié les lisent ici.
+// Elles vivaient en `static` de la vue de l'atelier du SDK, retiré au #15629 ;
+// la capsule et le rail du composer unifié les lisent ici.
 
 public nonisolated enum StoryPasteStarter {
     /// Règle PURE de l'offre de collage.
@@ -25,7 +25,7 @@ public nonisolated enum StoryPasteStarter {
     /// passé. `.item` ferme la liste, comme sur la cible de dépôt de la barre de
     /// conversation : ce que le composer ne sait pas peindre est ANNONCÉ
     /// app-side, jamais avalé.
-    /// **RESTREINTE au #4378** (directive porteur 2026-08-30) :
+    /// **RESTREINTE au #4378** :
     ///
     /// > « que coller n'apparaisse que si on a une image, un texte ou vidéo dans
     /// > le presse-papier »
@@ -86,7 +86,6 @@ public struct BlankCanvasPasteStarter: View {
                                                 canAddMedia: canAddMedia),
            let resolver = provider {
             PasteButton(supportedContentTypes: StoryPasteStarter.contentTypes) { providers in
-                HapticFeedback.light()
                 // Résolution SÉQUENTIELLE app-side, dans une tâche qui HÉRITE de
                 // l'isolation MainActor : `NSItemProvider` n'est pas `Sendable`,
                 // le confier à une tâche détachée est refusé net par Swift 6.
@@ -94,7 +93,8 @@ public struct BlankCanvasPasteStarter: View {
                 // conversation, pour la même raison.
                 Task { onItems(await resolver.items(from: providers)) }
             }
-            .labelStyle(.titleAndIcon)
+            // Aucun `.labelStyle` ici : le plus proche du bouton gagnerait sur
+            // celui de l'hôte, et le compositeur n'en montre que le glyphe (#17434).
             .buttonBorderShape(.capsule)
             .frame(minHeight: 44)
         }

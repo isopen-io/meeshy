@@ -108,5 +108,6 @@ extension ConversationMediaGalleryLayer {
             },
             actions: actions
         ).environment(\.conversationMentionTarget, viewModel.mentionController.target)
+        .environment(\.kernelKeep, KernelKeepContext(isRegistered: authority.viewer.isRegistered, source: .conversation))
     }
 }

@@ -3,8 +3,7 @@ import MeeshySDK
 
 // MARK: - StoryDrawingColors
 
-/// Palette de couleurs de dessin (9 teintes). Relocalisée depuis l'ancien
-/// `DrawingColorOption` (fichier `DrawingOverlayView` supprimé par la refonte).
+/// Palette de couleurs de dessin (9 teintes).
 public enum StoryDrawingColors {
     public static let palette: [String] = [
         "FFFFFF", "000000", "FF2E63", "08D9D6", "F8B500",
@@ -83,7 +82,6 @@ struct DrawingEditToolOptions: View {
                     if selectedStroke == nil {
                         viewModel.enterImmersiveDrawing()
                     }
-                    HapticFeedback.light()
                 } label: {
                     Image(systemName: Self.symbol(for: t))
                         .font(.system(size: 15, weight: .semibold))
@@ -111,7 +109,6 @@ struct DrawingEditToolOptions: View {
                     let isSel = currentColorHex.caseInsensitiveCompare(hex) == .orderedSame
                     Button {
                         applyColor(hex)
-                        HapticFeedback.light()
                     } label: {
                         colorDot(hex: hex, selected: isSel, size: 32)
                     }
@@ -138,7 +135,7 @@ struct DrawingEditToolOptions: View {
                 .font(.system(size: 14, weight: .bold))
                 .foregroundStyle(.secondary)
             Text("\(Int(currentWidth))")
-                .font(.system(size: 12, weight: .bold, design: .monospaced))
+                .font(MeeshyFont.relative(12, weight: .bold, design: .monospaced))
                 .foregroundStyle(.secondary)
                 .frame(width: 30)
         }
@@ -158,11 +155,10 @@ struct DrawingEditToolOptions: View {
         let isSel = currentSmoothing == value
         return Button {
             applySmoothing(value)
-            HapticFeedback.light()
         } label: {
             HStack(spacing: 6) {
                 Image(systemName: symbol).font(.system(size: 13, weight: .semibold))
-                Text(label).font(.system(size: 12, weight: .semibold))
+                Text(label).font(MeeshyFont.relative(12, weight: .semibold))
             }
             .foregroundStyle(isSel ? Color.white : Color.primary)
             .frame(maxWidth: .infinity)

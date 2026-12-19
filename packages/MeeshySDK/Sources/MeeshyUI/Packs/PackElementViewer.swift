@@ -13,6 +13,8 @@ struct PackShowcaseContext {
     /// Toute la vitrine lue : « Du même éditeur » et la page de l'éditeur y puisent (#16433).
     var catalogue = PackShopState()
     var language = "fr"
+    /// Mène à la frappe des Meeshes depuis la fiche d'un pack trop cher (#20528).
+    var onEarnMeeshes: (() -> Void)?
 
     func row(_ slug: String) -> PackRow? { rows.first { $0.slug == slug } }
 }
@@ -122,7 +124,7 @@ struct PackElementViewer: View {
                                                       defaultValue: "Élément %1$lld sur %2$lld", bundle: .module),
                                        pager.index + 1, pager.count))
             .accessibilityHint(String(localized: "shop.viewer.zoom.hint",
-                                      defaultValue: "Pince ou touche deux fois pour zoomer", bundle: .module))
+                                      defaultValue: "Pincez ou touchez deux fois pour zoomer", bundle: .module))
             .accessibilityAction(named: Text(String(localized: "shop.viewer.next", defaultValue: "Suivant", bundle: .module))) {
                 step(pager.next())
             }
@@ -254,7 +256,7 @@ struct PackViewerFooter: View {
                 action
             }
             if model.equipFailed {
-                Text(String(localized: "shop.viewer.equip.failed", defaultValue: "Impossible d’équiper cet élément. Réessaie.", bundle: .module))
+                Text(String(localized: "shop.viewer.equip.failed", defaultValue: "Impossible d’équiper cet élément. Réessayez.", bundle: .module))
                     .font(MeeshyFont.relative(13, weight: .medium))
                     .foregroundStyle(MeeshyColors.error)
             }
@@ -265,7 +267,7 @@ struct PackViewerFooter: View {
         .adaptiveOnChange(of: model.equipFailed) { _, failed in
             guard failed else { return }
             UIAccessibility.post(notification: .announcement,
-                                 argument: String(localized: "shop.viewer.equip.failed", defaultValue: "Impossible d’équiper cet élément. Réessaie.", bundle: .module))
+                                 argument: String(localized: "shop.viewer.equip.failed", defaultValue: "Impossible d’équiper cet élément. Réessayez.", bundle: .module))
         }
     }
 
@@ -285,7 +287,6 @@ struct PackViewerFooter: View {
     private func equipButton(_ element: PackElement) -> some View {
         let equipped = model.isEquipped(element)
         return Button {
-            HapticFeedback.light()
             Task { await model.equip(element) }
         } label: {
             Label(equipped ? String(localized: "shop.viewer.equipped", defaultValue: "Équipé", bundle: .module)
@@ -330,7 +331,6 @@ struct PackViewerFooter: View {
 
     private func alternative(_ other: PackRow) -> some View {
         Button {
-            HapticFeedback.light()
             model.showAlternative(other.slug)
         } label: {
             VStack(spacing: MeeshySpacing.xs) {
@@ -355,14 +355,14 @@ struct PackViewerFooter: View {
 struct PackInstallButton: View {
     let row: PackRow
     let busy: Bool
+    var wording: PackButtonWording = .install
     let onToggle: (String) -> Void
 
     var body: some View {
         Button {
-            HapticFeedback.light()
             onToggle(row.slug)
         } label: {
-            Text(PackShopView.buttonTitle(for: row))
+            Text(PackShopView.buttonTitle(for: row, wording: wording))
                 .font(MeeshyFont.relative(13, weight: .semibold, design: .rounded))
                 .foregroundStyle(row.installed ? Color.primary : Color.white)
                 .padding(.horizontal, 14)
@@ -380,6 +380,7 @@ struct PackInstallButton: View {
         .buttonStyle(.plain)
         .disabled(busy)
         .opacity(busy ? 0.6 : 1)
-        .accessibilityLabel(PackShopView.voiceOverLabel(for: row))
+        .accessibilityLabel(PackShopView.voiceOverLabel(for: row, wording: wording))
+        .accessibilityIdentifier("shop.pack.button.\(row.slug)")
     }
 }

@@ -1,0 +1,953 @@
+{
+  "views": {
+    "about": {
+      "total": 1242,
+      "firstScreen": 108
+    },
+    "account-deletion": {
+      "total": 313,
+      "firstScreen": 125
+    },
+    "admin": {
+      "total": 14,
+      "firstScreen": 14
+    },
+    "admin-agent": {
+      "total": 12,
+      "firstScreen": 12
+    },
+    "admin-analytics": {
+      "total": 14,
+      "firstScreen": 14
+    },
+    "admin-anonymous": {
+      "total": 14,
+      "firstScreen": 14
+    },
+    "admin-audit": {
+      "total": 14,
+      "firstScreen": 14
+    },
+    "admin-broadcasts": {
+      "total": 14,
+      "firstScreen": 14
+    },
+    "admin-communities": {
+      "total": 14,
+      "firstScreen": 14
+    },
+    "admin-conversations": {
+      "total": 14,
+      "firstScreen": 14
+    },
+    "admin-engagement-scale": {
+      "total": 14,
+      "firstScreen": 14
+    },
+    "admin-invitations": {
+      "total": 14,
+      "firstScreen": 14
+    },
+    "admin-languages": {
+      "total": 14,
+      "firstScreen": 14
+    },
+    "admin-monitoring": {
+      "total": 14,
+      "firstScreen": 14
+    },
+    "admin-operations": {
+      "total": 14,
+      "firstScreen": 14
+    },
+    "admin-posts": {
+      "total": 14,
+      "firstScreen": 14
+    },
+    "admin-ranking": {
+      "total": 14,
+      "firstScreen": 14
+    },
+    "admin-reports": {
+      "total": 14,
+      "firstScreen": 14
+    },
+    "admin-settings": {
+      "total": 14,
+      "firstScreen": 14
+    },
+    "admin-share-links": {
+      "total": 14,
+      "firstScreen": 14
+    },
+    "admin-tracking-links": {
+      "total": 14,
+      "firstScreen": 14
+    },
+    "admin-users": {
+      "total": 14,
+      "firstScreen": 14
+    },
+    "auth-magic-link": {
+      "total": 28,
+      "firstScreen": 28
+    },
+    "auth-magic-link-validate": {
+      "total": 26,
+      "firstScreen": 26
+    },
+    "auth-revoke-sessions": {
+      "total": 22,
+      "firstScreen": 22
+    },
+    "auth-verify-email": {
+      "total": 29,
+      "firstScreen": 29
+    },
+    "c-conversation": {
+      "total": 137,
+      "firstScreen": 104
+    },
+    "calls": {
+      "total": 48,
+      "firstScreen": 48
+    },
+    "calls-keypad": {
+      "total": 21,
+      "firstScreen": 21
+    },
+    "chats": {
+      "total": 318,
+      "firstScreen": 100
+    },
+    "child-safety": {
+      "total": 728,
+      "firstScreen": 135
+    },
+    "communities": {
+      "total": 33,
+      "firstScreen": 33
+    },
+    "communities-new": {
+      "total": 15,
+      "firstScreen": 15
+    },
+    "contact": {
+      "total": 171,
+      "firstScreen": 63
+    },
+    "conversations-new": {
+      "total": 22,
+      "firstScreen": 22
+    },
+    "discover": {
+      "total": 26,
+      "firstScreen": 26
+    },
+    "download": {
+      "total": 66,
+      "firstScreen": 29
+    },
+    "faq": {
+      "total": 334,
+      "firstScreen": 91
+    },
+    "feed": {
+      "total": 372,
+      "firstScreen": 30
+    },
+    "forgot-password": {
+      "total": 28,
+      "firstScreen": 28
+    },
+    "help": {
+      "total": 776,
+      "firstScreen": 100
+    },
+    "home": {
+      "total": 300,
+      "firstScreen": 78
+    },
+    "links": {
+      "total": 45,
+      "firstScreen": 45
+    },
+    "links-affiliate": {
+      "total": 41,
+      "firstScreen": 41
+    },
+    "links-affiliate-new": {
+      "total": 27,
+      "firstScreen": 27
+    },
+    "links-communities": {
+      "total": 18,
+      "firstScreen": 18
+    },
+    "links-share": {
+      "total": 56,
+      "firstScreen": 56
+    },
+    "links-share-new": {
+      "total": 84,
+      "firstScreen": 51
+    },
+    "links-tracking": {
+      "total": 55,
+      "firstScreen": 55
+    },
+    "links-tracking-new": {
+      "total": 37,
+      "firstScreen": 37
+    },
+    "login": {
+      "total": 32,
+      "firstScreen": 32
+    },
+    "me": {
+      "total": 546,
+      "firstScreen": 56
+    },
+    "me-bookmarks": {
+      "total": 86,
+      "firstScreen": 35
+    },
+    "me-progression": {
+      "total": 162,
+      "firstScreen": 108
+    },
+    "me-progression-atlas": {
+      "total": 78,
+      "firstScreen": 73
+    },
+    "me-progression-badges": {
+      "total": 162,
+      "firstScreen": 70
+    },
+    "me-progression-carnet": {
+      "total": 43,
+      "firstScreen": 43
+    },
+    "me-progression-defis": {
+      "total": 189,
+      "firstScreen": 82
+    },
+    "me-progression-ligue": {
+      "total": 193,
+      "firstScreen": 71
+    },
+    "me-progression-prestige": {
+      "total": 33,
+      "firstScreen": 33
+    },
+    "me-progression-reglages": {
+      "total": 144,
+      "firstScreen": 62
+    },
+    "me-progression-regles": {
+      "total": 387,
+      "firstScreen": 129
+    },
+    "me-progression-saison": {
+      "total": 139,
+      "firstScreen": 98
+    },
+    "me-progression-succes": {
+      "total": 51,
+      "firstScreen": 51
+    },
+    "me-progression-tableau-de-bord": {
+      "total": 154,
+      "firstScreen": 100
+    },
+    "me-progression-vitrine": {
+      "total": 79,
+      "firstScreen": 79
+    },
+    "me-sounds": {
+      "total": 4,
+      "firstScreen": 4
+    },
+    "me-starred-messages": {
+      "total": 62,
+      "firstScreen": 62
+    },
+    "minors": {
+      "total": 769,
+      "firstScreen": 118
+    },
+    "notifications": {
+      "total": 116,
+      "firstScreen": 93
+    },
+    "onboarding": {
+      "total": 64,
+      "firstScreen": 64
+    },
+    "partners": {
+      "total": 316,
+      "firstScreen": 74
+    },
+    "positions": {
+      "total": 13,
+      "firstScreen": 13
+    },
+    "positions-person": {
+      "total": 32,
+      "firstScreen": 32
+    },
+    "positions-search": {
+      "total": 8,
+      "firstScreen": 8
+    },
+    "post-post": {
+      "total": 70,
+      "firstScreen": 70
+    },
+    "privacy": {
+      "total": 2126,
+      "firstScreen": 70
+    },
+    "reels": {
+      "total": 127,
+      "firstScreen": 18
+    },
+    "reset-password": {
+      "total": 27,
+      "firstScreen": 27
+    },
+    "settings": {
+      "total": 51,
+      "firstScreen": 32
+    },
+    "settings-appareils-chiffres": {
+      "total": 71,
+      "firstScreen": 71
+    },
+    "settings-confidentialite": {
+      "total": 149,
+      "firstScreen": 99
+    },
+    "settings-data-export": {
+      "total": 5,
+      "firstScreen": 5
+    },
+    "settings-notifications": {
+      "total": 16,
+      "firstScreen": 16
+    },
+    "settings-notifications-volet": {
+      "total": 188,
+      "firstScreen": 50
+    },
+    "settings-packs": {
+      "total": 34,
+      "firstScreen": 34
+    },
+    "settings-securite": {
+      "total": 52,
+      "firstScreen": 52
+    },
+    "settings-verify-email-change": {
+      "total": 20,
+      "firstScreen": 20
+    },
+    "share": {
+      "total": 318,
+      "firstScreen": 105
+    },
+    "signup": {
+      "total": 31,
+      "firstScreen": 31
+    },
+    "stories": {
+      "total": 20,
+      "firstScreen": 20
+    },
+    "stories-mine": {
+      "total": 8,
+      "firstScreen": 8
+    },
+    "story-post": {
+      "total": 13,
+      "firstScreen": 13
+    },
+    "terms": {
+      "total": 1196,
+      "firstScreen": 97
+    },
+    "u-username": {
+      "total": 122,
+      "firstScreen": 41
+    },
+    "u-username-actions": {
+      "total": 60,
+      "firstScreen": 43
+    },
+    "welcome": {
+      "total": 19,
+      "firstScreen": 19
+    },
+    "world": {
+      "total": 25,
+      "firstScreen": 25
+    },
+    "settings-medias": {
+      "total": 9,
+      "firstScreen": 9
+    }
+  },
+  "uncovered": {
+    "admin-anonymous-participant": "route paramétrée sans identifiant de fixture désigné",
+    "admin-broadcasts-broadcast": "route paramétrée sans identifiant de fixture désigné",
+    "admin-communities-community": "route paramétrée sans identifiant de fixture désigné",
+    "admin-conversations-conversation": "route paramétrée sans identifiant de fixture désigné",
+    "admin-invitations-invitation": "route paramétrée sans identifiant de fixture désigné",
+    "admin-posts-post": "route paramétrée sans identifiant de fixture désigné",
+    "admin-reports-report": "route paramétrée sans identifiant de fixture désigné",
+    "admin-share-links-link": "route paramétrée sans identifiant de fixture désigné",
+    "admin-tracking-links-link": "route paramétrée sans identifiant de fixture désigné",
+    "admin-users-user": "route paramétrée sans identifiant de fixture désigné",
+    "call-callId": "hors périmètre de l’épure : écran d’appel en cours",
+    "chat-link": "route paramétrée sans identifiant de fixture désigné",
+    "communities-community": "route paramétrée sans identifiant de fixture désigné",
+    "communities-community-members": "route paramétrée sans identifiant de fixture désigné",
+    "communities-community-settings": "route paramétrée sans identifiant de fixture désigné",
+    "feeds-post-post": "route paramétrée sans identifiant de fixture désigné",
+    "hashtag-tag": "route paramétrée sans identifiant de fixture désigné",
+    "l-token": "route paramétrée sans identifiant de fixture désigné",
+    "l-token-expired": "route paramétrée sans identifiant de fixture désigné",
+    "links-communities-community": "route paramétrée sans identifiant de fixture désigné",
+    "links-share-link": "route paramétrée sans identifiant de fixture désigné",
+    "links-share-link-arrivals": "route paramétrée sans identifiant de fixture désigné",
+    "links-tracking-token": "route paramétrée sans identifiant de fixture désigné",
+    "me-progression-concept-concept": "route paramétrée sans identifiant de fixture désigné",
+    "me-progression-ligue-semaine": "route paramétrée sans identifiant de fixture désigné",
+    "me-progression-saison-saison": "route paramétrée sans identifiant de fixture désigné",
+    "mood-post": "route paramétrée sans identifiant de fixture désigné",
+    "posts-new": "hors périmètre de l’épure : studio de publication (planche du composer)",
+    "posts-post-edit": "hors périmètre de l’épure : studio de publication (planche du composer)",
+    "reel-post": "route paramétrée sans identifiant de fixture désigné",
+    "signup-affiliate-token": "route paramétrée sans identifiant de fixture désigné",
+    "status-new": "hors périmètre de l’épure : studio de publication (planche du composer)",
+    "stories-new": "hors périmètre de l’épure : studio de publication (planche du composer)"
+  },
+  "releves": {
+    "communities": {
+      "de": {
+        "total": 21,
+        "firstScreen": 21
+      },
+      "a": {
+        "total": 33,
+        "firstScreen": 33
+      },
+      "motif": "Chaque carte dit la description de sa communauté sous son nom, comme VibrantCommunityCard de CommunityListScreen.swift:295-300 : c'est du contenu qui la fait reconnaître, coupé à sa dernière proposition (communityCardBlurb) et borné à deux lignes",
+      "issue": 21932
+    },
+    "calls": {
+      "de": {
+        "total": 47,
+        "firstScreen": 47
+      },
+      "a": {
+        "total": 48,
+        "firstScreen": 48
+      },
+      "motif": "Le filtre Vidéo se lit par son mot, comme CallsTab.swift:89 (calls.filter.video) : l'icône seule ne se distinguait pas de la caméra de rappel des lignes",
+      "issue": 21935
+    },
+    "conversations-new": {
+      "de": {
+        "total": 21,
+        "firstScreen": 21
+      },
+      "a": {
+        "total": 22,
+        "firstScreen": 22
+      },
+      "motif": "Chaque personne se lit par son nom puis son @pseudo, comme NewConversationView.swift:590-599 : la recherche compare aussi le pseudo, et deux homonymes se distinguent",
+      "issue": 21704
+    },
+    "links": {
+      "de": {
+        "total": 38,
+        "firstScreen": 38
+      },
+      "a": {
+        "total": 45,
+        "firstScreen": 45
+      },
+      "motif": "La face Liens de la planche du profil montre mon lien de profil en billet (« Mon lien de profil », son adresse), « Mes adresses » et le chiffre de chaque famille accordé à son nombre (« 3 arrivées ») : sept mots que l'écran doit porter, le reste reste derrière ses (i)",
+      "issue": 18880
+    },
+    "links-affiliate": {
+      "de": {
+        "total": 37,
+        "firstScreen": 37
+      },
+      "a": {
+        "total": 41,
+        "firstScreen": 41
+      },
+      "motif": "Les filleuls et les liens se rangent sous leur titre compté, « Mes filleuls 2 » puis « Mes liens 2 », comme les MeeshySectionHeader d’AffiliateView sur iOS ; « Inviter quelqu’un » envoie l’invitation par e-mail depuis le parrainage",
+      "issue": 21955
+    },
+    "links-affiliate-new": {
+      "de": {
+        "total": 11,
+        "firstScreen": 11
+      },
+      "a": {
+        "total": 27,
+        "firstScreen": 27
+      },
+      "motif": "Une phrase dit ce que fait un lien de parrainage, et l'effet de la limite est visible sous son libellé",
+      "issue": 17641
+    },
+    "links-share": {
+      "de": {
+        "total": 35,
+        "firstScreen": 35
+      },
+      "a": {
+        "total": 61,
+        "firstScreen": 61
+      },
+      "motif": "Chaque lien de partage montre sa conversation, son état inactif et sa date de création",
+      "issue": 17641
+    },
+    "links-share-new": {
+      "de": {
+        "total": 30,
+        "firstScreen": 22
+      },
+      "a": {
+        "total": 95,
+        "firstScreen": 58
+      },
+      "motif": "Une phrase d'orientation, et l'effet de chaque autorisation et de chaque limite visible sous son libellé",
+      "issue": 17641
+    },
+    "links-tracking": {
+      "de": {
+        "total": 37,
+        "firstScreen": 37
+      },
+      "a": {
+        "total": 55,
+        "firstScreen": 55
+      },
+      "motif": "Chaque lien de suivi montre son dernier clic sous sa date de création : de quoi reconnaître un lien qui sert encore",
+      "issue": 17584
+    },
+    "links-tracking-new": {
+      "de": {
+        "total": 16,
+        "firstScreen": 16
+      },
+      "a": {
+        "total": 37,
+        "firstScreen": 37
+      },
+      "motif": "Une phrase dit ce que fait un lien de suivi ; le rôle des UTM et la consigne du jeton sont visibles",
+      "issue": 17641
+    },
+    "about": {
+      "de": {
+        "total": 1223,
+        "firstScreen": 129
+      },
+      "a": {
+        "total": 1283,
+        "firstScreen": 146
+      },
+      "motif": "Gate resté bloqué depuis #21170 par le crash de build retiré en #21196 (:target-current) : jamais mesuré depuis que #21170 a posé le gabarit unique des pages longues — le fil d'Ariane, la date et la durée de lecture sous le titre, le sommaire « Sur cette page » et l'ancre par section sont des repères de navigation, pas un retour du bavardage.",
+      "issue": 21170
+    },
+    "account-deletion": {
+      "de": {
+        "total": 276,
+        "firstScreen": 110
+      },
+      "a": {
+        "total": 313,
+        "firstScreen": 125
+      },
+      "motif": "La page de suppression entre dans le cadre de la vitrine (planche vitrine § 8) : l'en-tête de meeshy.me, le fil « Légal › Supprimer mon compte » et le pied en trois groupes sont des repères de navigation, pas un retour du bavardage ; le texte du guide ne change pas",
+      "issue": 21170
+    },
+    "child-safety": {
+      "de": {
+        "total": 727,
+        "firstScreen": 135
+      },
+      "a": {
+        "total": 728,
+        "firstScreen": 135
+      },
+      "motif": "Les normes de sécurité des enfants lient la page « Mineurs sur Meeshy » dans leur rangée de suite (un mot, décision porteur 2026-12-15, #24011) : un chemin vers les règles d'usage des 13 à 17 ans depuis la page que Google Play exige, pas un retour du bavardage ; le premier écran ne bouge pas. Relèvement précédent (#21170, 707/143 → 751/152, abaissé depuis) : Gate resté bloqué depuis #21170 par le crash de build retiré en #21196 (:target-current) : jamais mesuré depuis que #21170 a posé le gabarit unique des pages longues — le fil d'Ariane, la date et la durée de lecture sous le titre, le sommaire « Sur cette page » et l'ancre par section sont des repères de navigation, pas un retour du bavardage.",
+      "issue": 24033
+    },
+    "faq": {
+      "de": {
+        "total": 875,
+        "firstScreen": 95
+      },
+      "a": {
+        "total": 905,
+        "firstScreen": 136
+      },
+      "motif": "Gate resté bloqué depuis #21170 par le crash de build retiré en #21196 (:target-current) : jamais mesuré depuis que #21170 a posé le gabarit des pages longues sur Aide et FAQ — le fil d'Ariane, le sommaire des thèmes et les volets de question sont des repères de navigation, pas un retour du bavardage.",
+      "issue": 21170
+    },
+    "me-progression-atlas": {
+      "de": {
+        "total": 75,
+        "firstScreen": 73
+      },
+      "a": {
+        "total": 78,
+        "firstScreen": 73
+      },
+      "motif": "« Comment ça marche » ouvre le carnet des règles à l'entrée de la page (#18426) : la porte vers l'explication, la même que sur la fiche d'un concept, pas un retour du bavardage",
+      "issue": 22003
+    },
+    "me-progression-badges": {
+      "de": {
+        "total": 162,
+        "firstScreen": 67
+      },
+      "a": {
+        "total": 162,
+        "firstScreen": 70
+      },
+      "motif": "Le premier écran avait été capturé hors CI, plus bas que ce que la CI mesure ; le total ne bouge pas",
+      "issue": 18238
+    },
+    "c-conversation": {
+      "de": {
+        "total": 136,
+        "firstScreen": 104
+      },
+      "a": {
+        "total": 137,
+        "firstScreen": 104
+      },
+      "motif": "Le vocal dit son avancement par un pourcentage à 12 h de l'anneau du bouton lecture (« 0 % », deux signes que le relevé compte pour deux mots) et son temps sur l'onde ; la vitesse, elle, ne vient plus qu'avec l'écoute : un mot de plus, un repère et le geste qui ouvre le plein écran, pas de la prose. Relèvement précédent (#18392, 103 → 104 au premier écran) : la citation d'un média coule nom et libellé sur une ligne au lieu de trois étages",
+      "issue": 21529
+    },
+    "me-progression-ligue": {
+      "de": {
+        "total": 190,
+        "firstScreen": 71
+      },
+      "a": {
+        "total": 193,
+        "firstScreen": 71
+      },
+      "motif": "« Comment ça marche » ouvre le carnet des règles à l'entrée de la page (#18426) : la porte vers l'explication, la même que sur la fiche d'un concept, pas un retour du bavardage",
+      "issue": 22003
+    },
+    "me-progression-reglages": {
+      "de": {
+        "total": 141,
+        "firstScreen": 62
+      },
+      "a": {
+        "total": 144,
+        "firstScreen": 62
+      },
+      "motif": "« Comment ça marche » ouvre le carnet des règles à l'entrée de la page (#18426) : la porte vers l'explication, la même que sur la fiche d'un concept, pas un retour du bavardage",
+      "issue": 22003
+    },
+    "login": {
+      "de": {
+        "total": 37,
+        "firstScreen": 37
+      },
+      "a": {
+        "total": 50,
+        "firstScreen": 48
+      },
+      "motif": "L'écran se nomme (« Connexion ») et la phrase du lien e-mail dit, au repos, ce que « Recevoir le lien » déclenche",
+      "issue": 17584
+    },
+    "auth-magic-link": {
+      "de": {
+        "total": 26,
+        "firstScreen": 26
+      },
+      "a": {
+        "total": 28,
+        "firstScreen": 28
+      },
+      "motif": "La case « Rester connecté » (décision porteur du 2026-12-15) paraît à chaque porte d'entrée, celle-ci comprise : deux mots, un choix que l'écran ne donnait pas, pas un retour du bavardage. Relèvement précédent (#17584, 14 → 26) : Le panneau du lien e-mail dit au repos ce que « Recevoir le lien » déclenche ; le (i) ne garde que la durée du lien",
+      "issue": 24012
+    },
+    "welcome": {
+      "de": {
+        "total": 16,
+        "firstScreen": 16
+      },
+      "a": {
+        "total": 19,
+        "firstScreen": 19
+      },
+      "motif": "Le bouton d'inscription parle à la première personne, « Je veux créer un compte ! » (directive porteur du 2026-12-15, libellé partagé avec /login) : trois mots de plus sur un libellé d'action, aucun texte ajouté",
+      "issue": 24012
+    },
+    "settings-securite": {
+      "de": {
+        "total": 32,
+        "firstScreen": 32
+      },
+      "a": {
+        "total": 52,
+        "firstScreen": 52
+      },
+      "motif": "Le bloc « Chiffrement de bout en bout » dit ce qu'il est (choisi par conversation, irréversible) avant de mener aux appareils",
+      "issue": 17584
+    },
+    "me": {
+      "de": {
+        "total": 524,
+        "firstScreen": 56
+      },
+      "a": {
+        "total": 548,
+        "firstScreen": 56
+      },
+      "motif": "La section « Je ne me sens pas bien » (#18749, +122, hors du premier écran) : l’accord à une donnée de santé (art. 9 RGPD) dit, AVANT l’interrupteur jamais pré-coché, ce qui part (un état, jamais un symptôme), à qui (mes Sangs, présents et à venir), combien de temps, que le serveur le voit (pas de bout en bout), qu’en urgence on appelle le 112 et comment le retirer — puis le geste « Je ne me sens pas bien ». Replier ce texte sous un (i) ferait donner un consentement sans l’avoir lu ; puis la section « Partager mes pas du jour » (#18750, +130, hors du premier écran) : un accord PROPRE à une donnée de santé par inférence (art. 9 RGPD, analyse de conformité du 2026-11-30 § 2.3 et § 3.1) dit, AVANT l’interrupteur jamais pré-coché, ce qui part (pas et distance du jour, arrondis, jamais un trajet), à qui (tous mes Sangs, présents et à venir, chacun excluable), combien de temps (la journée), que le serveur les voit, que le téléphone les compte et non le navigateur, et comment l’arrêter. Le replier sous un (i) ferait donner un consentement sans l’avoir lu ; puis la section « Dispo pour un appel » (#18743, +24, hors du premier écran) : la phrase courte que la spécification exige à côté du geste — qui la voit (mes Amis), que chacun s’en exclut depuis sa fiche et qu’elle s’éteint seule — puis les deux choix d’un tap « 1 heure » et « Ce soir ». La replier sous un (i) ferait poser un statut visible sans savoir à qui",
+      "issue": 18743
+    },
+    "settings": {
+      "de": {
+        "total": 53,
+        "firstScreen": 36
+      },
+      "a": {
+        "total": 57,
+        "firstScreen": 32
+      },
+      "motif": "« Enregistrer dans la galerie » quitte le volet Confidentialité pour la section Médias de l'accueil, là où MediaDownloadSettingsView.swift:84-96 la pose : quatre mots qui changent de place, aucun texte d'explication ajouté",
+      "issue": 21807
+    },
+    "home": {
+      "de": {
+        "total": 294,
+        "firstScreen": 69
+      },
+      "a": {
+        "total": 300,
+        "firstScreen": 78
+      },
+      "motif": "Gate resté bloqué depuis #21170 par le crash de build retiré en #21196 (:target-current) : jamais mesuré depuis que #21170 a posé le lien « Supprimer mon compte » au pied de chaque page de la vitrine — ce lien du groupe Légal est un repère de navigation, pas un retour du bavardage.",
+      "issue": 21170
+    },
+    "download": {
+      "de": {
+        "total": 54,
+        "firstScreen": 28
+      },
+      "a": {
+        "total": 75,
+        "firstScreen": 31
+      },
+      "motif": "Gate resté bloqué depuis #21170 par le crash de build retiré en #21196 (:target-current) : jamais mesuré depuis que #21170 a posé le lien « Supprimer mon compte » au pied de chaque page de la vitrine — ce lien du groupe Légal est un repère de navigation, pas un retour du bavardage.",
+      "issue": 21170
+    },
+    "help": {
+      "de": {
+        "total": 757,
+        "firstScreen": 111
+      },
+      "a": {
+        "total": 799,
+        "firstScreen": 128
+      },
+      "motif": "Gate resté bloqué depuis #21170 par le crash de build retiré en #21196 (:target-current) : jamais mesuré depuis que #21170 a posé le gabarit des pages longues sur Aide et FAQ — le fil d'Ariane, le sommaire des thèmes et les volets de question sont des repères de navigation, pas un retour du bavardage.",
+      "issue": 21170
+    },
+    "partners": {
+      "de": {
+        "total": 283,
+        "firstScreen": 74
+      },
+      "a": {
+        "total": 316,
+        "firstScreen": 74
+      },
+      "motif": "Gate resté bloqué depuis #21170 par le crash de build retiré en #21196 (:target-current) : jamais mesuré depuis que #21170 a posé le gabarit unique des pages longues — le fil d'Ariane, la date et la durée de lecture sous le titre, le sommaire « Sur cette page » et l'ancre par section sont des repères de navigation, pas un retour du bavardage.",
+      "issue": 21170
+    },
+    "privacy": {
+      "de": {
+        "total": 2084,
+        "firstScreen": 70
+      },
+      "a": {
+        "total": 2126,
+        "firstScreen": 70
+      },
+      "motif": "La politique de confidentialité (§ « Âge et mineurs », version 2026-12-15) lie la page « Mineurs sur Meeshy », où un parent trouve comment exercer les droits d'un mineur et faire fermer son compte (décision porteur 2026-12-15, #24011) : une information due à l'utilisateur (RGPD art. 12 et 13), pas un retour du bavardage ; le premier écran ne bouge pas. Le relèvement part du budget de la base (2084) et cumule celui de #24003 (2084 → 2114), pas encore fusionné. Relèvement de la même branche (#24003) : La politique de confidentialité (§ « Informations collectées », version 2026-12-15) cesse de dire le numéro de téléphone « optionnel » alors que l'écran d'inscription le demande, et donne la durée des sessions (30 à 365 jours sans utilisation, #23996) : une information due à l'utilisateur (RGPD art. 13), pas un retour du bavardage ; le premier écran ne bouge pas. Relèvement précédent (#23190, 1901 → 2084) : La politique de confidentialité (§ « Services tiers intégrés », version 2026-12-10) nomme KLIPY et ce qu'il reçoit (adresse IP, recherche, média, identifiant tiré au hasard), y compris en conversation chiffrée, information que l'app ne répète plus au moment de l'usage (décision porteur 2026-12-10) : une information due à l'utilisateur (RGPD art. 13, App Store 5.1.1(i)), pas un retour du bavardage ; le premier écran ne bouge pas. Relèvement précédent (#20637, 1796 → 1901) : La politique de confidentialité (§ « Utilisation de vos données », version 2026-12-07) nomme les jours d'activité des trente premiers jours (`User.signupActiveDays`, #20620) : ce qui est gardé, pourquoi, sur quelle base, combien de temps, ce qui en sort et comment s'y opposer — une information due à l'utilisateur (RGPD art. 13(1)(c) et (d)), pas un retour du bavardage ; le premier écran ne bouge pas. Relèvement précédent (#22384, 1743 → 1796) : Les CGU (§ « Localisation des publications », version 2026-12-06) et la politique de confidentialité (§ « Localisation de vos publications ») annoncent la ville d'origine jointe aux publications et son réglage de retrait (f1b0077181) : une information légale due à l'utilisateur, pas un retour du bavardage ; le premier écran ne bouge pas. Relèvement précédent (#21170, 1725 → 1781) : Gate resté bloqué depuis #21170 par le crash de build retiré en #21196 (:target-current) : jamais mesuré depuis que #21170 a posé le gabarit unique des pages longues — le fil d'Ariane, la date et la durée de lecture sous le titre, le sommaire « Sur cette page » et l'ancre par section sont des repères de navigation, pas un retour du bavardage.",
+      "issue": 24033
+    },
+    "terms": {
+      "de": {
+        "total": 900,
+        "firstScreen": 97
+      },
+      "a": {
+        "total": 1196,
+        "firstScreen": 97
+      },
+      "motif": "Les CGU (§ « Âge minimum », version 2026-12-15) disent que de 13 à 17 ans l'usage se fait avec l'accord du représentant légal, que l'âge n'est pas contrôlé à l'inscription (on le déclare en créant un compte), et lient la page « Mineurs sur Meeshy » (décision porteur 2026-12-15, #24011) : une information contractuelle due à l'utilisateur, pas un retour du bavardage ; le premier écran ne bouge pas. Le relèvement part du budget de la base (900) et cumule celui de #24003 (900 → 1131), pas encore fusionné. Relèvement de la même branche (#24003) : Les CGU (§ « Inscription et connexion », version 2026-12-15) portent ce que les écrans d'inscription et de connexion épurés ne disent plus (directive porteur 2026-12-15, #23995) : à quoi sert le numéro, la preuve de l'adresse et son délai de grâce, le mot de passe facultatif et le compte créé par une adresse saisie à la connexion, la session gardée et ses plafonds ; une information contractuelle due à l'utilisateur (RGPD art. 13), pas un retour du bavardage ; le premier écran ne bouge pas. Relèvement précédent (#23190, 734 → 900) : Les CGU (§ « Services tiers intégrés », version 2026-12-10) disent une fois pour toutes ce qu'un service tiers intégré reçoit, KLIPY pour les GIF et les stickers, y compris en conversation chiffrée, information que l'app ne répète plus au moment de l'usage (décision porteur 2026-12-10) : une information légale due à l'utilisateur, pas un retour du bavardage ; le premier écran ne bouge pas. Relèvement précédent (#22384, 606 → 734) : Les CGU (§ « Localisation des publications », version 2026-12-06) et la politique de confidentialité (§ « Localisation de vos publications ») annoncent la ville d'origine jointe aux publications et son réglage de retrait (f1b0077181) : une information légale due à l'utilisateur, pas un retour du bavardage ; le premier écran ne bouge pas. Relèvement précédent (#21170, 587 → 630) : Gate resté bloqué depuis #21170 par le crash de build retiré en #21196 (:target-current) : jamais mesuré depuis que #21170 a posé le gabarit unique des pages longues — le fil d'Ariane, la date et la durée de lecture sous le titre, le sommaire « Sur cette page » et l'ancre par section sont des repères de navigation, pas un retour du bavardage.",
+      "issue": 24033
+    },
+    "chats": {
+      "de": {
+        "total": 312,
+        "firstScreen": 100
+      },
+      "a": {
+        "total": 318,
+        "firstScreen": 100
+      },
+      "motif": "Les accès rapides du démarrage suivent ceux d'iOS (ConversationListQuickActions, #21704) : « Chercher des membres à qui écrire », « Voir mes filleuls », « Nouveau message », « Publier un post » et « Lien raccourci » sont des portes nommées comme sur iOS, pas de la prose ; l'indice et le (i) d'« Inviter des amis » quittent l'écran ; le premier écran ne bouge pas. Relèvement précédent (#21316, 274 → 312) : La bande des suggestions d'amis se pose en queue de liste, sous les actions de démarrage : trois personnes proposées, chacune avec son nom, sa raison et « Ajouter », puis « Voir tout » — des personnes et un geste, pas de prose ; le premier écran ne bouge pas ; #21354 : chaque personne proposée porte en plus ses marques — le drapeau de son pays quand il est servi et ses codes de langue (« FR », « PT », « +1 »), des repères d'un signe, pas de la prose",
+      "issue": 21704
+    },
+    "share": {
+      "de": {
+        "total": 312,
+        "firstScreen": 105
+      },
+      "a": {
+        "total": 318,
+        "firstScreen": 105
+      },
+      "motif": "Le partage s'ouvre sur la liste, qui porte les accès rapides d'iOS (même relèvement que « chats », #21704) ; le premier écran ne bouge pas. Relèvement précédent (#21316, 297 → 312) : Le partage s'ouvre sur la liste, qui porte désormais la bande des suggestions d'amis en queue (même relèvement que « chats ») ; le premier écran ne bouge pas ; #21354 : chaque personne proposée porte en plus ses marques — le drapeau de son pays quand il est servi et ses codes de langue (« FR », « PT », « +1 »), des repères d'un signe, pas de la prose",
+      "issue": 21704
+    },
+    "discover": {
+      "de": {
+        "total": 119,
+        "firstScreen": 56
+      },
+      "a": {
+        "total": 122,
+        "firstScreen": 56
+      },
+      "motif": "#21589 : la vue Amis ouvre « Mes amis » et les cercles par les deux tuiles « Mon réseau » posées en tête, comme iOS — un titre de section et deux libellés d'un mot (« Amis », « Cercles »), pendant que le lien « Cercles » quitte l'en-tête : trois mots de repère de navigation, pas de prose ; Relèvement précédent (#21317, 38 → 119) : /discover n'ouvre plus sur un onglet à moitié vide mais sur UNE liste : les demandes à répondre, les suggestions du jour et les demandes en attente y sont visibles sans changer d'onglet — des personnes (nom, identifiant, message, raison) et leurs gestes, sous trois titres de section ; #21354 : chaque personne proposée porte en plus ses marques — le drapeau de son pays quand il est servi et ses codes de langue (« FR », « PT », « +1 »), des repères d'un signe, pas de la prose",
+      "issue": 21589
+    },
+    "me-bookmarks": {
+      "de": {
+        "total": 84,
+        "firstScreen": 35
+      },
+      "a": {
+        "total": 86,
+        "firstScreen": 35
+      },
+      "motif": "Un réel enregistré nomme son auteur par son @pseudo sous le nom, comme la rangée d'identité de ReelPage sur iOS : « @ » et l'identifiant, deux mots qui sont un repère de personne, pas de la prose ; le premier écran ne bouge pas",
+      "issue": 21765
+    },
+    "feed": {
+      "de": {
+        "total": 371,
+        "firstScreen": 29
+      },
+      "a": {
+        "total": 372,
+        "firstScreen": 30
+      },
+      "motif": "La pastille de coin du bouton Amis montre l'icône du cercle qui m'attend (« 🤝 » pour une demande d'ami), à la place de la flamme dessinée, que le relevé ne lisait pas : un signe de repère dans l'en-tête, pas de la prose. Relèvement précédent (#21765, 360 → 371) : La carte d'un réel nomme son auteur par son @pseudo sous le nom, comme la rangée d'identité de ReelPage sur iOS : « @ » et l'identifiant, deux mots qui sont un repère de personne, pas de la prose. Le carrousel d'une publication monte toutes ses pages, comme la pagination de PostMediaCarousel sur iOS : la page suivante glisse avec sa légende au lieu d'apparaître après le geste ; les neuf mots sont les légendes des pages 2 et 3, atteintes par le balayage, et le premier écran ne bouge pas. Relèvement précédent (#21529, 357 → 360) : Le son d'une publication quitte le lecteur natif du navigateur, muet pour le relevé, pour le lecteur du fil : le pourcentage à 12 h de l'anneau (« 0 % ») et la durée sur l'onde, trois mots qui sont des repères d'écoute ; le premier écran ne bouge pas",
+      "issue": 22738
+    },
+    "settings-notifications-volet": {
+      "de": {
+        "total": 188,
+        "firstScreen": 47
+      },
+      "a": {
+        "total": 188,
+        "firstScreen": 50
+      },
+      "motif": "Décision du porteur du 2026-12-06 (#22180) : le premier écran du volet passe à 50 pour absorber l'écart de rendu entre la CI (Chromium épinglé par Playwright, polices installées) et les conteneurs de session (45 mesurés, 47 en CI). Aucun mot n'est ajouté : le total reste 188. Relèvement précédent (#22241, 45 → 47) : Le budget 188/45 inscrit par #21807 (4d1fc1e19b) n'a jamais été la mesure de son propre arbre : ce commit mesure 188/47, en local comme en CI, et le gate est rouge sur chaque run de dev depuis 63461a9ab6. Aucun mot n'est ajouté (le total reste 188) : le pli coupe deux mots plus bas que ce qui avait été écrit. Le premier écran descend bien de 92 à 47, chaque mot ajouté par #21807 restant le libellé d'une bascule ou le titre de sa section",
+      "issue": 22180
+    },
+    "settings-confidentialite": {
+      "de": {
+        "total": 145,
+        "firstScreen": 99
+      },
+      "a": {
+        "total": 149,
+        "firstScreen": 99
+      },
+      "motif": "« Masquer mon adresse IP » rejoint la section Appels (parité avec PrivacySettingsView d'iOS, #11296) : un interrupteur nommé, quatre mots, son explication rangée derrière un (i) comme sur iOS, aucune légende au repos ; le premier écran ne bouge pas. Relèvement précédent (#22373, 139 → 145) : Le réglage « Joindre ma ville à mes publications » rejoint la confidentialité (parité avec PrivacySettingsView d'iOS, section « Publications ») : un interrupteur nommé, son explication rangée derrière un (i) ; le premier écran ne bouge pas. Relèvement précédent (#21807, 134 → 139) : Le volet gagne la section « Données » et sa bascule « Analytique » (PrivacySettingsView sur iOS), et le bloc « Chiffrement » se résume d'une ligne, son détail passé derrière un (i) : des libellés et un résumé, pas de prose ; le premier écran ne bouge pas",
+      "issue": 11507
+    },
+    "me-progression-defis": {
+      "de": {
+        "total": 186,
+        "firstScreen": 82
+      },
+      "a": {
+        "total": 189,
+        "firstScreen": 82
+      },
+      "motif": "« Comment ça marche » ouvre le carnet des règles à l'entrée de la page (#18426) : la porte vers l'explication, la même que sur la fiche d'un concept, pas un retour du bavardage",
+      "issue": 22003
+    },
+    "me-progression-prestige": {
+      "de": {
+        "total": 30,
+        "firstScreen": 30
+      },
+      "a": {
+        "total": 33,
+        "firstScreen": 33
+      },
+      "motif": "« Comment ça marche » ouvre le carnet des règles à l'entrée de la page (#18426) : la porte vers l'explication, la même que sur la fiche d'un concept, pas un retour du bavardage",
+      "issue": 22003
+    },
+    "me-progression-saison": {
+      "de": {
+        "total": 136,
+        "firstScreen": 98
+      },
+      "a": {
+        "total": 139,
+        "firstScreen": 98
+      },
+      "motif": "« Comment ça marche » ouvre le carnet des règles à l'entrée de la page (#18426) : la porte vers l'explication, la même que sur la fiche d'un concept, pas un retour du bavardage",
+      "issue": 22003
+    },
+    "me-progression-succes": {
+      "de": {
+        "total": 48,
+        "firstScreen": 48
+      },
+      "a": {
+        "total": 51,
+        "firstScreen": 51
+      },
+      "motif": "« Comment ça marche » ouvre le carnet des règles à l'entrée de la page (#18426) : la porte vers l'explication, la même que sur la fiche d'un concept, pas un retour du bavardage",
+      "issue": 22003
+    },
+    "me-progression-vitrine": {
+      "de": {
+        "total": 76,
+        "firstScreen": 76
+      },
+      "a": {
+        "total": 79,
+        "firstScreen": 79
+      },
+      "motif": "« Comment ça marche » ouvre le carnet des règles à l'entrée de la page (#18426) : la porte vers l'explication, la même que sur la fiche d'un concept, pas un retour du bavardage",
+      "issue": 22003
+    }
+  }
+}

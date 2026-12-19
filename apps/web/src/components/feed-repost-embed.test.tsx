@@ -84,6 +84,7 @@ describe('FeedPostCard — la publication citée d’un repost simple', () => {
     const open = container.querySelector('a[data-feed-repost-embed-open]');
     expect(open).not.toBeNull();
     expect(open?.getAttribute('href')).toContain('orig-2');
+    expect(open?.classList.contains('content-press')).toBe(true);
   });
 
   test('sans `id` sur l’original, la carte citée reste NON cliquable — jamais un lien mort', () => {
@@ -173,6 +174,8 @@ describe('FeedPostCard — la publication citée d’un repost simple', () => {
       }),
     );
     expect(container.querySelector('[data-feed-repost-embed-more]')?.textContent).toBe('+2');
+    expect(container.querySelector('[data-feed-repost-embed-more]')?.className).toContain('end-2');
+    expect(container.querySelector('[data-feed-repost-embed-more]')?.className).not.toContain('right-2');
   });
 
   /**

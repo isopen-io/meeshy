@@ -111,14 +111,22 @@ final class CameraLandscapeTakeTests: XCTestCase {
         let session = ComposerCaptureSession(stage: .armed)
         session.canvasAspect = Self.viseur
         session.beginEditing(photo: Self.photo(CGSize(width: 400, height: 300)))
-        XCTAssertEqual(try XCTUnwrap(session.editAspect), 16.0 / 9.0, accuracy: 0.0001)
+        XCTAssertEqual(try XCTUnwrap(session.editAspect), 4.0 / 3.0, accuracy: 0.0001,
+                       "couchée, la photo garde son format entier (OPUS-12)")
     }
 
-    func test_beginEditing_aPortraitPhoto_keepsTheViewfinderFrame() throws {
+    func test_beginEditing_aPortraitPhoto_keepsItsOwnFormat_notTheScreens() throws {
         let session = ComposerCaptureSession(stage: .armed)
         session.canvasAspect = Self.viseur
         session.beginEditing(photo: Self.photo(CGSize(width: 300, height: 400)))
-        XCTAssertEqual(try XCTUnwrap(session.editAspect), Self.viseur, accuracy: 0.0001)
+        XCTAssertEqual(try XCTUnwrap(session.editAspect), 0.75, accuracy: 0.0001,
+                       "plein écran, la photo n'est plus rognée aux proportions de l'écran (OPUS-12)")
+    }
+
+    func test_photoAspect_isTheTakesOwn_andTheViewfinderWithoutPixels() {
+        XCTAssertEqual(ComposerTakeAspect.photo(canvas: Self.viseur, take: Self.portrait), 0.75, accuracy: 0.0001)
+        XCTAssertEqual(ComposerTakeAspect.photo(canvas: Self.viseur, take: Self.paysage), 4.0 / 3.0, accuracy: 0.0001)
+        XCTAssertEqual(ComposerTakeAspect.photo(canvas: Self.viseur, take: .zero), Self.viseur)
     }
 
     func test_beginEditing_aLandscapeVideo_opensALandscapeFrame() async throws {
@@ -140,13 +148,13 @@ final class CameraLandscapeTakeTests: XCTestCase {
         let sortie = try XCTUnwrap(galerie.lastSavedImageData.flatMap { UIImage(data: $0) })
         XCTAssertGreaterThan(sortie.size.width, sortie.size.height,
                              "la prise par le cadre part avant que la vue ne recopie les proportions : elle ne se rogne pas en portrait")
-        XCTAssertEqual(session.captureFormat, String(format: "%.3f", 16.0 / 9.0))
+        XCTAssertEqual(session.captureFormat, String(format: "%.3f", 4.0 / 3.0))
     }
 
     func test_gallerySave_turnsTheAspectToTheTake() throws {
         let code = try source("Meeshy/Features/Composer/ComposerCaptureSession+Takes.swift")
-        XCTAssertTrue(code.contains("ComposerTakeAspect.aspect(canvas: canvasAspect, take: image.size)"),
-                      "la galerie recadrait une photo paysage dans le portrait du viseur")
+        XCTAssertTrue(code.contains("ComposerTakeAspect.photo(canvas: canvasAspect, take: image.size)"),
+                      "la galerie recadrait la photo dans les proportions du viseur (#16506, OPUS-12)")
         XCTAssertTrue(code.contains("ComposerTakeAspect.aspect(canvas: proportions, video: url)"))
     }
 

@@ -1,7 +1,8 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, type CSSProperties } from 'react';
 
 import type { StoryPlaybackStory } from '@/lib/stories/playback';
 import type { CommentsSheetHost } from '@/lib/view/use-comments-sheet-host';
+import { DIALOG_MOTION_STYLE, SHEET_MOTION_MS, layerMotion, useLayerPresence } from '@/lib/view/dialog-exit';
 
 /**
  * LE CHUNK À LA DEMANDE, EN UN SEUL POINT D'IMPORT (#6484) — `lazy(() =>
@@ -32,25 +33,57 @@ export const LazyPublicationCommentsSheet = lazy(() =>
  * `LazyPublicationCommentsSheet`. Un site UNIQUE, ici, à côté de l'appel
  * `lazy()` qu'il ferme.
  */
+export type CommentsSheetPresentation = 'list' | 'stage';
+
+const SCRIM_MOTION = { '--layer-shift': '0 0', '--layer-scale': '1', background: 'var(--color-scrim)' } as CSSProperties;
+
 export function CommentsSheetPortal({
   host,
+  presentation = 'stage',
   risesWithComposer = false,
   story,
+  commentCount,
 }: {
   readonly host: CommentsSheetHost;
+  readonly presentation?: CommentsSheetPresentation;
+  readonly commentCount?: number | undefined;
   readonly risesWithComposer?: boolean;
   /** La story que le lecteur joue (#13922) — remise au fil seulement si c'est la sienne. */
   readonly story?: StoryPlaybackStory;
 }) {
-  return host.postId !== null ? (
-    <Suspense fallback={null}>
-      <LazyPublicationCommentsSheet
-        postId={host.postId}
-        onClose={host.close}
-        onWritingBar={host.reportWriting}
-        risesWithComposer={risesWithComposer}
-        {...(story !== undefined && story.id === host.postId ? { story } : {})}
-      />
-    </Suspense>
-  ) : null;
+  const presence = useLayerPresence(host.postId, SHEET_MOTION_MS);
+  const postId = presence.value;
+  if (postId === null) return null;
+  const leaving = presence.leaving;
+  return (
+    <>
+      {presentation === 'list' ? (
+        <div
+          data-comments-sheet-scrim=""
+          aria-hidden="true"
+          onClick={host.close}
+          className="absolute inset-0"
+          {...layerMotion(leaving, { ...SCRIM_MOTION, zIndex: 3 } as CSSProperties)}
+        />
+      ) : null}
+      <div
+        data-comments-sheet-motion=""
+        {...(leaving ? { 'data-leaving': '', inert: true } : {})}
+        className="pointer-events-none absolute inset-0"
+        style={{ ...DIALOG_MOTION_STYLE, zIndex: 3 }}
+      >
+        <Suspense fallback={null}>
+          <LazyPublicationCommentsSheet
+            postId={postId}
+            onClose={host.close}
+            onWritingBar={host.reportWriting}
+            risesWithComposer={risesWithComposer}
+            presentation={presentation}
+            {...(story !== undefined && story.id === postId ? { story } : {})}
+            {...(commentCount === undefined ? {} : { commentCount })}
+          />
+        </Suspense>
+      </div>
+    </>
+  );
 }

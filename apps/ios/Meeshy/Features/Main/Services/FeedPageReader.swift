@@ -1,0 +1,16 @@
+import Foundation
+import MeeshySDK
+
+/// Une page du fil (`GET /posts/feed`) telle que le fil la lit (#23301) : elle annonce `identity-ref-feed`, et ses
+/// auteurs réduits à `{ id, identityVersion }` sont complétés depuis `KnownPeopleCache` avant toute conversion ou
+/// écriture en cache. Une page qu'on ne sait pas compléter se relit entière.
+struct FeedPageReader: Sendable {
+    let api: APIClientProviding
+    var identities: SurfaceIdentityHydrating = SurfaceIdentityHydrator.shared
+
+    func page(cursor: String?, limit: Int) async throws -> PaginatedAPIResponse<[APIPost]> {
+        try await identities.posts {
+            try await api.paginatedRequest(PostsEndpoint.feed, cursor: cursor, limit: limit)
+        }
+    }
+}

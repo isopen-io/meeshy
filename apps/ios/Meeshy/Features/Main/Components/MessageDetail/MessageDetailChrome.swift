@@ -11,7 +11,7 @@ import MeeshyUI
 struct MessageDetailTimelineBanner: View {
     let icon: String
     let text: String
-    let detail: String
+    var detail: String? = nil
     var count: String? = nil
     let accent: Color
 
@@ -29,9 +29,11 @@ struct MessageDetailTimelineBanner: View {
                 Text(text)
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(theme.textPrimary)
-                Text(detail)
-                    .font(.caption2)
-                    .foregroundStyle(theme.textMuted)
+                if let detail {
+                    Text(detail)
+                        .font(.caption2)
+                        .foregroundStyle(theme.textMuted)
+                }
             }
 
             Spacer()
@@ -73,10 +75,8 @@ struct MessageDetailEmptyState: View {
 
     var body: some View {
         VStack(spacing: MeeshySpacing.sm) {
-            // Decorative empty-state glyph — kept at a fixed 28pt (illustration,
-            // not text) and hidden from VoiceOver via the `.combine` parent.
             Image(systemName: icon)
-                .font(.system(size: MeeshyIconSize.xxxl, weight: .light))
+                .meeshyScaledFont(MeeshyIconSize.xxxl, weight: .light)
                 .foregroundStyle(theme.textMuted.opacity(0.4))
                 .accessibilityHidden(true)
             Text(text)

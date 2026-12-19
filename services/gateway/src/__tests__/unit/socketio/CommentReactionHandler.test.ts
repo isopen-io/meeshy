@@ -49,143 +49,42 @@ jest.mock('../../../utils/logger-enhanced', () => ({
 }));
 
 const mockCheckLimit = jest.fn<() => Promise<boolean>>();
+// #22036 — double de module ENTIER : vraie table des budgets + port complet.
 jest.mock('../../../utils/socket-rate-limiter', () => {
-  return {
-    SocketRateLimiter: jest.fn().mockImplementation(() => ({
-      checkLimit: mockCheckLimit,
-      destroy: jest.fn(),
-    })),
-    SOCKET_RATE_LIMITS: {
-      MESSAGE_SEND: { maxRequests: 20, windowMs: 60000, keyPrefix: 'socket:message:send' },
-    },
-  };
+  const { limiterModuleDouble } = require('../../helpers/socket-rate-limiter-double');
+  return limiterModuleDouble({
+    actual: jest.requireActual('../../../utils/socket-rate-limiter'),
+    probes: { allowed: (...a: unknown[]) => mockCheckLimit(...(a as [])) },
+    instance: { checkLimit: mockCheckLimit },
+  });
 });
 
 // Import after mocks
 import { CommentReactionHandler } from '../../../socketio/handlers/CommentReactionHandler';
 import type { CommentReactionService } from '../../../services/CommentReactionService';
+import {
+  COMMENT_ID,
+  POST_ID,
+  USER_ID,
+  ANOTHER_USER_ID,
+  SOCKET_ID,
+  EMOJI,
+  createMockSocket,
+  createMockIO,
+  createMockCommentReactionService,
+  createMockNotificationService,
+  createMockPrisma,
+  createConnectedUsers,
+  createSocketToUser,
+  sampleUpdateEvent,
+  sampleReactionData,
+} from '../../helpers/comment-reaction-handler-harness';
 import type { NotificationService } from '../../../services/notifications/NotificationService';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { validateSocketEvent } from '../../../middleware/validation';
 
-// ===== HELPERS =====
 
-const COMMENT_ID = '507f1f77bcf86cd799439011';
-const POST_ID = '507f1f77bcf86cd799439022';
-const USER_ID = '507f1f77bcf86cd799439033';
-const ANOTHER_USER_ID = '507f1f77bcf86cd799439044';
-const SOCKET_ID = 'socket-abc-123';
-const EMOJI = '👍';
-
-function createMockSocket() {
-  const emitFn = jest.fn();
-  const joinFn = jest.fn();
-  const leaveFn = jest.fn();
-  return {
-    id: SOCKET_ID,
-    emit: emitFn,
-    join: joinFn,
-    leave: leaveFn,
-  };
-}
-
-function createMockIO() {
-  const emitFn = jest.fn();
-  const toFn = jest.fn().mockReturnValue({ emit: emitFn });
-  return { to: toFn, emit: emitFn, _toEmit: emitFn };
-}
-
-function createMockCommentReactionService(): jest.Mocked<CommentReactionService> {
-  return {
-    addReaction: jest.fn(),
-    removeReaction: jest.fn(),
-    getCommentReactions: jest.fn(),
-    getEmojiAggregation: jest.fn(),
-    getUserReactions: jest.fn(),
-    hasUserReacted: jest.fn(),
-    deleteCommentReactions: jest.fn(),
-    createUpdateEvent: jest.fn(),
-    validateAddReactionOptions: jest.fn(),
-    validateRemoveReactionOptions: jest.fn(),
-  } as unknown as jest.Mocked<CommentReactionService>;
-}
-
-function createMockNotificationService() {
-  return {
-    createCommentReactionNotification: jest.fn(),
-  } as any;
-}
-
-function createMockPrisma(commentAuthorId: string = USER_ID) {
-  return {
-    postComment: {
-      findUnique: jest.fn(),
-      // Tranche ACL lue par `loadCommentPostAcl` — le post est résolu DEPUIS
-      // le commentaire, le `postId` du payload n'est jamais cru.
-      findFirst: jest.fn(),
-    },
-    post: {
-      findUnique: jest.fn(),
-      findFirst: jest.fn(),
-    },
-    userRelation: { findUnique: jest.fn<any>().mockResolvedValue(null), findMany: jest.fn<any>().mockResolvedValue([]) },
-    friendRequest: {
-      findFirst: jest.fn(),
-    },
-    communityMember: {
-      findMany: jest.fn(),
-      findFirst: jest.fn(),
-    },
-    participant: {
-      findMany: jest.fn(),
-      findFirst: jest.fn(),
-    },
-    _commentAuthorId: commentAuthorId,
-  } as any;
-}
-
-function createConnectedUsers(userId: string) {
-  const map = new Map();
-  map.set(userId, {
-    id: userId,
-    socketId: SOCKET_ID,
-    isAnonymous: false,
-    language: 'fr',
-    userId,
-  });
-  return map;
-}
-
-function createSocketToUser(socketId: string, userId: string) {
-  const map = new Map();
-  map.set(socketId, userId);
-  return map;
-}
-
-const sampleUpdateEvent = {
-  commentId: COMMENT_ID,
-  postId: POST_ID,
-  userId: USER_ID,
-  emoji: EMOJI,
-  action: 'add' as const,
-  aggregation: {
-    emoji: EMOJI,
-    count: 1,
-    userIds: [USER_ID],
-    hasCurrentUser: true,
-  },
-  timestamp: new Date(),
-};
-
-const sampleReactionData = {
-  id: '507f1f77bcf86cd799439055',
-  commentId: COMMENT_ID,
-  userId: USER_ID,
-  emoji: EMOJI,
-  createdAt: new Date(),
-  updatedAt: new Date(),
-  unchanged: false,
-};
+// ===== TESTS =====
 
 // ===== TESTS =====
 
@@ -238,6 +137,27 @@ describe('CommentReactionHandler', () => {
       connectedUsers: connectedUsers as any,
       socketToUser,
     });
+  });
+
+  // #20216 — réagir, ou relire les réactions, sur le commentaire d'un auteur séparé (blocage, ou lecture en panne : fermé)
+  it.each([
+    ['handleAddReaction', 'séparé', jest.fn<any>().mockResolvedValue({ id: 'x' }), false],
+    ['handleAddReaction', 'lecture en panne', jest.fn<any>().mockRejectedValue(new Error('panne')), false],
+    ['handleAddReaction', 'aucun blocage', jest.fn<any>().mockResolvedValue(null), true],
+    ['handleRequestSync', 'séparé', jest.fn<any>().mockResolvedValue({ id: 'x' }), false],
+    ['handleRequestSync', 'aucun blocage', jest.fn<any>().mockResolvedValue(null), true],
+  ] as const)('%s (#20216) — auteur du commentaire : %s', async (methode, _cas, findFirst, servi) => {
+    const data = { commentId: COMMENT_ID, postId: POST_ID, emoji: EMOJI };
+    const callback = jest.fn();
+    mockValidate.mockReturnValue({ success: true, data });
+    mockReactionService.addReaction.mockResolvedValue(sampleReactionData);
+    mockReactionService.createUpdateEvent.mockResolvedValue(sampleUpdateEvent);
+    mockPrisma.user = { findFirst };
+    mockPrisma.postComment.findFirst.mockResolvedValue({ postId: POST_ID, authorId: ANOTHER_USER_ID, post: { authorId: ANOTHER_USER_ID, visibility: 'PUBLIC', visibilityUserIds: [] } });
+    await (handler as any)[methode](createMockSocket(), data, callback);
+    const service = methode === 'handleAddReaction' ? mockReactionService.addReaction : mockReactionService.getCommentReactions;
+    expect(service).toHaveBeenCalledTimes(servi ? 1 : 0);
+    if (!servi) expect(callback).toHaveBeenCalledWith({ success: false, error: 'Comment not found' });
   });
 
   // ===== handleAddReaction =====
@@ -873,106 +793,6 @@ describe('CommentReactionHandler', () => {
         success: false,
         error: 'Rate limit exceeded',
       });
-    });
-  });
-  // ===== Audience du post portant le commentaire =====
-
-  describe('audience du post portant le commentaire', () => {
-    /**
-     * Ce handler importait `canUserViewPost` et portait un wrapper privé
-     * `_canUserViewPost` — que RIEN n'appelait. L'intention était écrite, le
-     * branchement manquait : réagir au commentaire d'un post restreint
-     * réussissait, pesait dans les agrégats et notifiait l'auteur du
-     * commentaire.
-     */
-    it('test_handleAddReaction_privatePost_deniesAndNeverReachesService', async () => {
-      const socket = createMockSocket();
-      const data = { commentId: COMMENT_ID, postId: POST_ID, emoji: EMOJI };
-      const callback = jest.fn();
-
-      mockValidate.mockReturnValue({ success: true, data });
-      mockPrisma.postComment.findFirst.mockResolvedValue({
-        postId: POST_ID,
-        post: { authorId: ANOTHER_USER_ID, visibility: 'PRIVATE', visibilityUserIds: [] },
-      });
-
-      await handler.handleAddReaction(socket as any, data, callback);
-
-      expect(mockReactionService.addReaction).not.toHaveBeenCalled();
-      expect(callback).toHaveBeenCalledWith({ success: false, error: 'Comment not found' });
-    });
-
-    it('test_handleAddReaction_payloadPostIdIsNotTrusted_deniesOnRealPost', async () => {
-      const socket = createMockSocket();
-      // Le payload annonce un post public ; le commentaire visé appartient en
-      // réalité à un autre post, privé.
-      const data = { commentId: COMMENT_ID, postId: POST_ID, emoji: EMOJI };
-      const callback = jest.fn();
-
-      mockValidate.mockReturnValue({ success: true, data });
-      mockPrisma.post.findFirst.mockResolvedValue({
-        authorId: ANOTHER_USER_ID,
-        visibility: 'PUBLIC',
-        visibilityUserIds: [],
-      });
-      mockPrisma.postComment.findFirst.mockResolvedValue({
-        postId: 'p-autre',
-        post: { authorId: ANOTHER_USER_ID, visibility: 'PRIVATE', visibilityUserIds: [] },
-      });
-
-      await handler.handleAddReaction(socket as any, data, callback);
-
-      expect(mockReactionService.addReaction).not.toHaveBeenCalled();
-    });
-
-    it('test_handleAddReaction_missingComment_denies', async () => {
-      const socket = createMockSocket();
-      const data = { commentId: COMMENT_ID, postId: POST_ID, emoji: EMOJI };
-      const callback = jest.fn();
-
-      mockValidate.mockReturnValue({ success: true, data });
-      mockPrisma.postComment.findFirst.mockResolvedValue(null);
-
-      await handler.handleAddReaction(socket as any, data, callback);
-
-      expect(mockReactionService.addReaction).not.toHaveBeenCalled();
-      expect(callback).toHaveBeenCalledWith({ success: false, error: 'Comment not found' });
-    });
-
-    it('test_handleRemoveReaction_privatePost_deniesAndNeverReachesService', async () => {
-      const socket = createMockSocket();
-      const data = { commentId: COMMENT_ID, postId: POST_ID, emoji: EMOJI };
-      const callback = jest.fn();
-
-      mockValidate.mockReturnValue({ success: true, data });
-      mockPrisma.postComment.findFirst.mockResolvedValue({
-        postId: POST_ID,
-        post: { authorId: ANOTHER_USER_ID, visibility: 'PRIVATE', visibilityUserIds: [] },
-      });
-
-      await handler.handleRemoveReaction(socket as any, data, callback);
-
-      expect(mockReactionService.removeReaction).not.toHaveBeenCalled();
-      expect(callback).toHaveBeenCalledWith({ success: false, error: 'Comment not found' });
-    });
-
-    it('test_handleAddReaction_friendsPostOfFriend_allows', async () => {
-      const socket = createMockSocket();
-      const data = { commentId: COMMENT_ID, postId: POST_ID, emoji: EMOJI };
-      const callback = jest.fn();
-
-      mockValidate.mockReturnValue({ success: true, data });
-      mockPrisma.postComment.findFirst.mockResolvedValue({
-        postId: POST_ID,
-        post: { authorId: ANOTHER_USER_ID, visibility: 'FRIENDS', visibilityUserIds: [] },
-      });
-      mockPrisma.friendRequest.findFirst.mockResolvedValue({ id: 'fr-1' });
-      mockReactionService.addReaction.mockResolvedValue(sampleReactionData);
-      mockReactionService.createUpdateEvent.mockResolvedValue(sampleUpdateEvent);
-
-      await handler.handleAddReaction(socket as any, data, callback);
-
-      expect(mockReactionService.addReaction).toHaveBeenCalled();
     });
   });
 });

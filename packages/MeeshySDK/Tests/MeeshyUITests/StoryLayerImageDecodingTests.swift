@@ -123,7 +123,8 @@ final class StoryLayerImageDecodingTests: XCTestCase {
             .deletingLastPathComponent()   // Tests/
             .deletingLastPathComponent()   // MeeshySDK/
             .appendingPathComponent("Sources/MeeshyUI/Story/Canvas/Layers/StoryBackgroundLayer.swift")
-        let source = try String(contentsOf: url, encoding: .utf8)
+        let configureURL = url.deletingLastPathComponent().appendingPathComponent("StoryBackgroundLayer+Configure.swift")
+        let source = try String(contentsOf: url, encoding: .utf8) + String(contentsOf: configureURL, encoding: .utf8)
 
         XCTAssertFalse(
             source.contains("return UIImage(data: data)"),

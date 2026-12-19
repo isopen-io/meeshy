@@ -7,10 +7,15 @@ import type { ActiveCall } from '@/lib/calls/call-store';
 import type { SelfPreviewDeps } from '@/lib/calls/incoming-self-preview';
 import { loadCallControlsCatalog } from '@/lib/i18n-call-controls-catalog';
 import { track, type FakeTrack } from '@/test-support/call-engine-harness';
+import { installHapticsDriver, type HapticCue } from '@/lib/view/haptics';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
+import { SELF_SPEAKER_COLOR, speakerColor } from '@/lib/calls/call-speaker-color';
+
 import { CallIncomingAnswer } from './call-incoming-answer';
-import { CallScreen } from './call-screen';
+import { CallScreen, loadColdCallViews } from './call-screen';
+
+const colorOf = (userId: string | null): string => (userId === null ? SELF_SPEAKER_COLOR : speakerColor(userId));
 
 /**
  * DÉCROCHER UN APPEL VIDÉO EN SACHANT CE QUI PART (#16944, vue P17) — ma
@@ -24,6 +29,7 @@ const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: b
 
 beforeAll(async () => {
   await loadCallControlsCatalog('fr');
+  await loadColdCallViews();
   ensureHappyDomRegistered();
   globals.IS_REACT_ACT_ENVIRONMENT = true;
 });
@@ -93,32 +99,76 @@ const answer = (call: ActiveCall, selfPreview: SelfPreviewDeps<MediaStream> = ne
       onAccept={(options) => void accepted.push(options)}
       onDecline={() => void (counts.declined += 1)}
       onDeclineMessage={() => void (counts.messages += 1)}
+      colorOf={colorOf}
     />,
   );
   return { ...view, accepted, counts };
 };
 
 describe('la barre de ce qui part en décrochant', () => {
-  test('« Awa Diallo vous verra en décrochant », micro et caméra allumés', () => {
-    const view = answer(ringing());
-    expect(view.find('[data-call-incoming-consent]')?.textContent).toContain('Awa vous verra en décrochant');
+  /* Une doublure qui PASSE pour un MediaStream (`srcObject` de happy-dom le vérifie). */
+  const filming = (): SelfPreviewDeps<MediaStream> => {
+    const tracks = [track('video')];
+    return { granted: async () => true, open: async () => Object.assign(Object.create(MediaStream.prototype) as MediaStream, { getTracks: () => tracks, getVideoTracks: () => tracks, getAudioTracks: () => [] }) };
+  };
+  const text = (view: ReturnType<typeof answer>) => view.find('[data-call-incoming-consent] p')?.textContent;
+  const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+
+  test('« Awa vous verra en décrochant » : la caméra choisie tourne, le micro est allumé ; la barre est un verre, avec mes deux bascules', async () => {
+    const view = answer(ringing(), filming());
+    await settle();
+    expect(text(view)).toBe('Awa vous verra en décrochant');
     expect(view.find('[data-call-incoming-consent]')?.className.split(' ')).toContain('glass-call-prominent');
-    expect(view.find('[data-call-incoming-mic]')?.getAttribute('aria-pressed')).toBe('true');
     expect(view.find('[data-call-incoming-mic]')?.getAttribute('aria-label')).toBe('Couper le micro');
     expect(view.find('[data-call-incoming-camera]')?.getAttribute('aria-pressed')).toBe('true');
     expect(view.find('[data-call-incoming-camera]')?.getAttribute('aria-label')).toBe('Couper la caméra');
     view.done();
   });
 
-  test('caméra coupée : « vous entendra », et Accepter décroche sans vidéo ; tout coupé, la barre le dit', () => {
+  test('« vous verra » n’est pas promis sans piste vivante : caméra choisie mais pas ouverte, l’autre n’entend que moi (P17.7)', () => {
     const view = answer(ringing());
+    expect(text(view)).toBe('Awa vous entendra sans vous voir');
+    view.done();
+  });
+
+  test('les quatre phrases : micro coupé, caméra qui filme ; caméra coupée ; tout coupé, avec le prénom (P17.7)', async () => {
+    const view = answer(ringing(), filming());
+    await settle();
+    view.press('[data-call-incoming-mic]');
+    expect(text(view)).toBe('Awa vous verra, micro coupé');
     view.press('[data-call-incoming-camera]');
-    expect(view.find('[data-call-incoming-consent]')?.textContent).toContain('Awa vous entendra en décrochant');
+    expect(text(view)).toBe('Awa ne vous verra ni ne vous entendra');
+    view.press('[data-call-incoming-mic]');
+    expect(text(view)).toBe('Awa vous entendra sans vous voir');
     expect(view.find('[data-call-incoming-camera]')?.getAttribute('aria-label')).toBe('Activer la caméra');
     view.press('[data-call-incoming-accept]');
     expect(view.accepted).toEqual([{ audioOnly: true, micMuted: false }]);
+    view.done();
+  });
+
+  test('micro COUPÉ : un disque blanc plein, icône sombre, et aria-pressed dit qu’il est actif (P17.8)', () => {
+    const view = answer(ringing());
+    const mic = () => view.find('[data-call-incoming-mic]');
+    expect(mic()?.getAttribute('aria-pressed')).toBe('false');
+    expect(mic()?.className.split(' ')).toContain('glass-call-disc');
     view.press('[data-call-incoming-mic]');
-    expect(view.find('[data-call-incoming-consent]')?.textContent).toContain('Micro et caméra coupés en décrochant');
+    expect(mic()?.getAttribute('aria-pressed')).toBe('true');
+    expect(mic()?.className.split(' ')).not.toContain('glass-call-disc');
+    expect(mic()?.style.background).toBe('var(--color-on-media)');
+    expect(mic()?.style.color).toBe('var(--ios-indigo-950)');
+    expect(mic()?.getAttribute('aria-label')).toBe('Réactiver le micro');
+    view.done();
+  });
+
+  test('P17.13 — les deux bascules au repos sont le disque de verre dessiné des boutons d’un verre (`callButtonGlassTreatment`), jamais un fond uni ; sans flou à elles : la barre porte le seul flou', () => {
+    const view = answer(ringing());
+    view.press('[data-call-incoming-camera]');
+    for (const selector of ['[data-call-incoming-mic]', '[data-call-incoming-camera]']) {
+      const classes = view.find(selector)?.className.split(' ') ?? [];
+      expect(classes).toContain('glass-call-disc');
+      expect(classes).not.toContain('bg-media-fill');
+      expect(classes).not.toContain('glass-call');
+    }
     view.done();
   });
 
@@ -136,7 +186,7 @@ describe('la barre de ce qui part en décrochant', () => {
 
   test('la barre nomme l’appelant par son prénom : elle tient sur une ligne', () => {
     const view = answer(ringing({ title: '  Awa   Diallo ' }));
-    expect(view.find('[data-call-incoming-consent] p')?.textContent).toBe('Awa vous verra en décrochant');
+    expect(view.find('[data-call-incoming-consent] p')?.textContent).toBe('Awa vous entendra sans vous voir');
     view.done();
   });
 
@@ -186,10 +236,31 @@ describe('ma vignette pendant la sonnerie', () => {
     expect(tile).not.toBeNull();
     expect(tile?.getAttribute('aria-hidden')).toBe('true');
     expect(tile?.style.borderColor).not.toBe('');
-    expect(tile?.querySelector('[data-call-incoming-self-label]')?.textContent).toBe('moi');
+    expect(tile?.querySelector('[data-call-tile-plate]')?.textContent).toBe('Vous');
+    expect(tile?.querySelector('[data-call-tile-plate]')?.className.split(' ')).toContain('glass-tone');
     view.press('[data-call-incoming-camera]');
-    expect(view.find('[data-call-incoming-self]')).toBeNull();
     expect(camera.readyState).toBe('ended');
+    view.done();
+  });
+
+  test('elle arrive et repart en fondu (P17.5) : couper la caméra la marque sortante, elle reste montée le temps du fondu, touchable (loi 17.11)', async () => {
+    const view = answer(ringing(), granted());
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+    const slot = () => view.find('[data-call-incoming-self-slot]');
+    expect(slot()).not.toBeNull();
+    expect(slot()?.hasAttribute('data-leaving')).toBe(false);
+    view.press('[data-call-incoming-camera]');
+    expect(slot()?.hasAttribute('data-leaving')).toBe(true);
+    expect(slot()?.hasAttribute('inert')).toBe(false);
+    view.done();
+  });
+
+  test('un flux sans piste vivante ne fait pas de vignette : la condition est la piste, pas la présence du flux (P17.5)', async () => {
+    const ended = track('video');
+    ended.stop();
+    const view = answer(ringing(), granted(ended));
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+    expect(view.find('[data-call-incoming-self-slot]')).toBeNull();
     view.done();
   });
 
@@ -203,7 +274,7 @@ describe('ma vignette pendant la sonnerie', () => {
   test('décrocher éteint l’aperçu AVANT que le moteur ouvre sa propre caméra : jamais deux ouvertures à la fois', async () => {
     const camera = track('video');
     const seen: string[] = [];
-    const view = mount(<CallIncomingAnswer call={ringing()} language="fr" selfPreview={granted(camera)} onAccept={() => void seen.push(camera.readyState)} onDecline={() => undefined} onDeclineMessage={() => undefined} />);
+    const view = mount(<CallIncomingAnswer call={ringing()} language="fr" selfPreview={granted(camera)} onAccept={() => void seen.push(camera.readyState)} onDecline={() => undefined} onDeclineMessage={() => undefined} colorOf={colorOf} />);
     await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
     expect(view.find('[data-call-incoming-self]')).not.toBeNull();
     view.press('[data-call-incoming-accept]');
@@ -227,5 +298,45 @@ describe('l’écran de sonnerie avec la vidéo de l’appelant', () => {
     const bare = mount(<CallScreen call={ringing()} />);
     expect(bare.find('[data-call-incoming-portrait]')).not.toBeNull();
     bare.done();
+  });
+});
+
+describe('chaque réponse de l’appel entrant répond au doigt (#21935)', () => {
+  const listen = () => {
+    const cues: HapticCue[] = [];
+    installHapticsDriver({ cue: (name) => (cues.push(name), true), pattern: () => true });
+    return { cues, stop: () => installHapticsDriver(null) };
+  };
+
+  test('Refuser, Sans vidéo, Répondre et Message s’enfoncent sur le ressort de la pilule et vibrent franchement', () => {
+    const haptics = listen();
+    const view = answer(ringing());
+    for (const selector of ['[data-call-incoming-decline]', '[data-call-incoming-audio-only]', '[data-call-incoming-accept]', '[data-call-control="decline-message"]']) {
+      expect(view.find(selector)?.className.split(' ')).toContain('call-button-press');
+      expect(view.find(selector)?.className).not.toContain('active:scale');
+    }
+    view.press('[data-call-incoming-decline]');
+    view.press('[data-call-control="decline-message"]');
+    expect(view.counts).toEqual({ declined: 1, messages: 1 });
+    expect(haptics.cues).toEqual(['medium', 'medium']);
+    haptics.stop();
+    view.done();
+  });
+
+  test('une bascule de la barre d’accord vibre légèrement et rebondit quand elle change, jamais à sa première peinture', () => {
+    const haptics = listen();
+    const played: Keyframe[][] = [];
+    const real = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'animate');
+    Object.defineProperty(HTMLElement.prototype, 'animate', { configurable: true, value: (frames: Keyframe[]) => (played.push(frames), { finished: Promise.resolve(), cancel: () => undefined }) });
+    const view = answer(ringing());
+    expect(view.find('[data-call-incoming-mic]')?.className.split(' ')).toContain('call-button-press');
+    expect(played).toHaveLength(0);
+    view.press('[data-call-incoming-mic]');
+    expect(haptics.cues).toEqual(['light']);
+    expect(played.length).toBeGreaterThan(0);
+    if (real === undefined) Reflect.deleteProperty(HTMLElement.prototype, 'animate');
+    else Object.defineProperty(HTMLElement.prototype, 'animate', real);
+    haptics.stop();
+    view.done();
   });
 });

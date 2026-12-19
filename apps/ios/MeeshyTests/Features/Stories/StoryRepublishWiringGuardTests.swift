@@ -59,14 +59,17 @@ final class StoryRepublishWiringGuardTests: XCTestCase {
     func test_railRepostButton_republishesAsAStory_inOneTap() throws {
         let sidebar = AppSourceGuard.stripComments(
             try source("Meeshy/Features/Stories/Views/StoryViewerView+Sidebar.swift"))
+        // L'écrivain unique est rangé sous son nom (`StoryDirectRepost.swift`) : le rail l'appelle.
+        let writer = AppSourceGuard.stripComments(
+            try source("Meeshy/Features/Stories/Views/StoryDirectRepost.swift"))
 
         XCTAssertTrue(sidebar.contains("StoryDirectRepost.publish(story, as: .story)"),
                       "Le bouton du rail republie en STORY d'un tap.")
-        XCTAssertFalse(sidebar.contains("republishStorySource"),
+        XCTAssertFalse(sidebar.contains("republishStorySource") || writer.contains("republishStorySource"),
                        "Le rail n'ouvre plus le composeur de republication.")
-        XCTAssertTrue(sidebar.contains("try await RepostPublisher.shared.publish("),
+        XCTAssertTrue(writer.contains("try await RepostPublisher.shared.publish("),
                       "La republication directe passe par l'écrivain unique, jamais par un appel réseau nu.")
-        XCTAssertFalse(sidebar.contains("PostService.shared.repost("))
+        XCTAssertFalse(sidebar.contains("PostService.shared.repost(") || writer.contains("PostService.shared.repost("))
         XCTAssertEqual(StoryRepostDestination.story.targetType, .story)
     }
 
@@ -80,8 +83,8 @@ final class StoryRepublishWiringGuardTests: XCTestCase {
         }
         let tail = String(sidebar[range.lowerBound...].prefix(120))
         XCTAssertTrue(
-            tail.contains("defaultValue: \"Republier\""),
-            "Le repli du libellé doit dire « Republier », pas « Partager » — l'action " +
+            tail.contains("defaultValue: \"Repartager\""),
+            "Le repli du libellé doit dire « Repartager », pas « Partager » — l'action " +
             "republie, elle ne transmet pas. Trouvé : \(tail)"
         )
     }

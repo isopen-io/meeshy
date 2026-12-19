@@ -18,6 +18,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,11 +38,14 @@ import me.meeshy.feature.game.R
 import me.meeshy.sdk.model.game.GameNumberFormat
 import me.meeshy.sdk.model.game.rules.GameRulesBook
 import me.meeshy.sdk.model.game.rules.GameRulesFocus
+import me.meeshy.sdk.model.game.rules.GameRulesLanding
 import me.meeshy.sdk.model.game.rules.GlossaryKey
 import me.meeshy.sdk.model.game.rules.GuideFilms
 import me.meeshy.sdk.model.game.rules.GuideSpeaker
 import me.meeshy.sdk.model.game.rules.OnboardingStep
 import me.meeshy.sdk.model.game.rules.OnboardingStepKey
+import me.meeshy.ui.component.MeeshyInfoNote
+import me.meeshy.ui.component.MeeshyInfoNoted
 import me.meeshy.ui.component.game.MeeFigure
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyRadius
@@ -69,11 +75,14 @@ internal fun RulesList(
     highlighted: Int? = null,
     reduceMotion: Boolean = false,
     onRulePositioned: (Int, Float) -> Unit = { _, _ -> },
+    landers: RulesLanders? = null,
 ) {
     val tokens = MeeshyTheme.tokens
     val locale = LocalConfiguration.current.locales[0]
+    var openNote by rememberSaveable { mutableStateOf<String?>(null) }
+    val onOpenNoteChange: (String?) -> Unit = { openNote = it }
     Column(modifier.fillMaxWidth().testTag(RULES_RULES_TAG), verticalArrangement = Arrangement.spacedBy(MeeshySpacing.sm)) {
-        SectionTitle(stringResource(R.string.game_rules_section_rules))
+        SectionTitle(stringResource(R.string.game_rules_section_rules), Modifier.landingAt(landers, GameRulesLanding.Section(GameRulesSection.Regles)))
         GameRulesBook.ruleIndices.forEach { index ->
             val copy = RulesBookCopy.rule(index)
             val tint by animateFloatAsState(
@@ -88,7 +97,6 @@ internal fun RulesList(
                     .clip(RoundedCornerShape(MeeshyRadius.md))
                     .background(MeeshyPalette.Indigo500.copy(alpha = tint))
                     .padding(MeeshySpacing.xs)
-                    .semantics(mergeDescendants = true) {}
                     .testTag(rulesRuleTag(index)),
                 horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.md),
                 verticalAlignment = Alignment.Top,
@@ -104,9 +112,21 @@ internal fun RulesList(
                         color = MeeshyPalette.Indigo500,
                     )
                 }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(stringResource(copy.title), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold, color = tokens.textPrimary)
-                    Text(stringResource(copy.body), style = MaterialTheme.typography.bodyMedium, color = tokens.textMuted)
+                val info = copy.info?.let { MeeshyInfoNote(question = stringResource(it.question), text = stringResource(it.detail)) }
+                MeeshyInfoNoted(
+                    note = info,
+                    openNoteId = openNote,
+                    onOpenNoteIdChange = onOpenNoteChange,
+                    modifier = Modifier.weight(1f),
+                    tint = tokens.textMuted,
+                ) {
+                    Column(
+                        Modifier.landingAt(landers, GameRulesLanding.Rule(index)).semantics(mergeDescendants = true) {},
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(stringResource(copy.title), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold, color = tokens.textPrimary)
+                        Text(stringResource(copy.body), style = MaterialTheme.typography.bodyMedium, color = tokens.textMuted)
+                    }
                 }
             }
         }
@@ -115,21 +135,36 @@ internal fun RulesList(
 
 /**
  * « Chaque concept, en clair » (iOS `GameRulesGlossarySection`) : chaque concept de Progression et ce qui le complète,
- * un par un — ce que c'est, à quoi ça sert, comment ça se gagne. Aucune entrée ne porte de geste.
+ * un par un — ce que c'est, à quoi ça sert, comment ça se gagne. Aucune entrée ne porte de geste. L'entrée visée par
+ * une ouverture à un concept ([highlighted]) se teinte un instant, comme une règle visée ; sans animation sous
+ * « Réduire les animations ».
  */
 @Composable
-internal fun RulesGlossary(modifier: Modifier = Modifier) {
+internal fun RulesGlossary(
+    modifier: Modifier = Modifier,
+    highlighted: GlossaryKey? = null,
+    reduceMotion: Boolean = false,
+    onEntryPositioned: (GlossaryKey, Float) -> Unit = { _, _ -> },
+    landers: RulesLanders? = null,
+) {
     val tokens = MeeshyTheme.tokens
     Column(modifier.fillMaxWidth().testTag(RULES_CONCEPTS_TAG), verticalArrangement = Arrangement.spacedBy(MeeshySpacing.sm)) {
-        SectionTitle(stringResource(R.string.game_rules_section_concepts))
-        Text(stringResource(R.string.game_rules_concepts_intro), style = MaterialTheme.typography.bodyMedium, color = tokens.textMuted)
+        SectionTitle(stringResource(R.string.game_rules_section_concepts), Modifier.landingAt(landers, GameRulesLanding.Section(GameRulesSection.Concepts)))
         GameRulesBook.glossary.forEach { key ->
+            val tint by animateFloatAsState(
+                targetValue = if (highlighted == key) GameRulesFocus.TINT_ALPHA else 0f,
+                animationSpec = if (reduceMotion) snap() else tween(GameRulesFocus.FADE_MILLIS),
+                label = "rules.concept.tint",
+            )
             Column(
                 Modifier
                     .fillMaxWidth()
+                    .onGloballyPositioned { onEntryPositioned(key, it.positionInParent().y) }
                     .clip(RoundedCornerShape(MeeshyRadius.md))
                     .background(tokens.backgroundSecondary)
+                    .background(MeeshyPalette.Indigo500.copy(alpha = tint))
                     .padding(MeeshySpacing.md)
+                    .landingAt(landers, GameRulesLanding.Concept(key))
                     .semantics(mergeDescendants = true) {}
                     .testTag(rulesConceptTag(key)),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -143,11 +178,11 @@ internal fun RulesGlossary(modifier: Modifier = Modifier) {
 
 /** « Les sept étapes » (iOS `GameRulesPage.steps`) : les cartes de l'intégration en entier, avec qui les dit. */
 @Composable
-internal fun RulesSteps(modifier: Modifier = Modifier) {
+internal fun RulesSteps(modifier: Modifier = Modifier, landers: RulesLanders? = null) {
     val locale = LocalConfiguration.current.locales[0]
     val total = GameNumberFormat.formatCount(GameRulesBook.onboardingSteps.size, locale)
     Column(modifier.fillMaxWidth().testTag(RULES_STEPS_TAG), verticalArrangement = Arrangement.spacedBy(MeeshySpacing.sm)) {
-        SectionTitle(stringResource(R.string.game_rules_section_steps))
+        SectionTitle(stringResource(R.string.game_rules_section_steps), Modifier.landingAt(landers, GameRulesLanding.Section(GameRulesSection.Etapes)))
         GameRulesBook.onboardingSteps.forEach { step ->
             RulesStepCard(step, stringResource(R.string.game_guide_step_of, GameNumberFormat.formatCount(step.index, locale), total))
         }
@@ -174,7 +209,6 @@ private fun RulesStepCard(step: OnboardingStep, position: String) {
             Text(position.uppercase(LocalConfiguration.current.locales[0]), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold, color = tokens.textMuted)
             Text(stringResource(copy.what), style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold, color = tokens.textPrimary)
             Text(stringResource(copy.means), style = MaterialTheme.typography.bodyMedium, color = tokens.textPrimary)
-            Text(stringResource(copy.next), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = tokens.textPrimary)
         }
     }
 }
@@ -194,10 +228,10 @@ private fun StepFigures(step: OnboardingStep) {
 }
 
 @Composable
-private fun SectionTitle(text: String) {
+private fun SectionTitle(text: String, modifier: Modifier = Modifier) {
     Text(
         text,
-        Modifier.semantics { heading() },
+        modifier.semantics { heading() },
         style = MaterialTheme.typography.titleLarge,
         fontWeight = FontWeight.Bold,
         color = MeeshyTheme.tokens.textPrimary,

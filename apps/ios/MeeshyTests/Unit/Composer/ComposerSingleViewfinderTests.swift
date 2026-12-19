@@ -88,7 +88,7 @@ final class ComposerSingleViewfinderTests: XCTestCase {
         XCTAssertTrue(viseur.contains("offersSizeToggle: false"))
         XCTAssertTrue(viseur.contains("ComposerCaptureMount(session: capture"),
                       "le montage unique rend le panneau de refus, pas un aperçu noir (#9134, #9351)")
-        let vues = try code("Meeshy/Features/Composer/ComposerCaptureViews.swift")
+        let vues = try code("Meeshy/Features/Composer/ComposerCapturePreview.swift")
         XCTAssertTrue(vues.contains("CameraPermissionPanel()"), "un refus rend le panneau, pas un aperçu noir")
     }
 }

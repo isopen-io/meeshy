@@ -22,11 +22,13 @@ nonisolated enum CachePlacement {
 
 @MainActor
 protocol ConversationHistoryLoading: AnyObject, Sendable {
-    func reconcileBeforeOpening() async
+    func drainPendingBeforeOpening() async
+    func reconcileSendStatesAfterOpening() async
     func refreshLatest(warmCache: Bool, readerPrism: [String]) async -> HistoryRefresh
     func fetchOlder(before cursor: String) async throws -> HistoryPage
     func persist(_ messages: [APIMessage], readerPrism: [String]) async
-    func fetchMissed(after watermark: Date) async throws -> [APIMessage]
+    func catchUpCursor(newestHeld: Date?) async -> Date?
+    func fetchMissed(after cursor: Date, readerPrism: [String]) async throws -> [APIMessage]
     func restoreAround(ids: [String], limit: Int, readerPrism: [String]) async -> [APIMessage]
     func forgetConversation() async
     func mergeIntoMessageCache(_ messages: [Message], placement: CachePlacement) async
@@ -48,26 +50,42 @@ final class ConversationHistoryLoader: ConversationHistoryLoading {
         self.persistence = persistence
     }
 
-    /// Les trois réconciliations qui précèdent la lecture de la fenêtre : aucune ne lit ce qu'une
-    /// autre écrit, elles se recouvrent donc. Outbox épuisé → `.failed`, orphelines `.sending` →
-    /// `.failed`, messages poussés par la NSE → GRDB.
-    func reconcileBeforeOpening() async {
+    /// Seul travail qui précède la première lecture de la fenêtre (#24171) : les messages que la NSE a
+    /// pré-récupérés POUR CETTE conversation, qui doivent être en base avant qu'elle se peigne. Sans
+    /// fichier pour elle, rien n'attend ; le reste du dossier se vide au retour au premier plan.
+    func drainPendingBeforeOpening() async {
+        guard await Self.nseHasPending(for: conversationId) else { return }
+        await NSEPendingMessageConsumer.shared.consumeAll()
+    }
+
+    @concurrent
+    private nonisolated static func nseHasPending(for conversationId: String) async -> Bool {
+        NSEPendingMessageConsumer.hasPending(for: conversationId)
+    }
+
+    /// Les deux réconciliations d'états d'envoi — outbox épuisé → `.failed`, orphelines `.sending` →
+    /// `.failed` — suivent la première peinture (#24171) : elles ne changent l'état que de bulles déjà
+    /// rangées, et une ligne réécrite repeint par la notification du magasin. Devant la lecture, elles
+    /// faisaient attendre chaque ouverture derrière deux transactions d'écriture.
+    func reconcileSendStatesAfterOpening() async {
         async let failedReconciled: Void = persistence.reconcileFailedFromOutbox(conversationId: conversationId)
         async let orphansReconciled: Void = persistence.reconcileOrphanedSendingRows(conversationId: conversationId)
-        async let nsePendingDrained: Void = NSEPendingMessageConsumer.shared.consumeAll()
         await failedReconciled
         await orphansReconciled
-        await nsePendingDrained
     }
 
     /// Cache chaud : on demande au gateway d'omettre `translations`, déjà en GRDB et rattrapées par le socket.
+    /// La page — les trente plus récents, d'un seul tenant — étend le fil détenu sans trou quand elle
+    /// le rejoint ou l'ouvre (#18929) ; ce que la base tenait se lit AVANT de la graver.
     func refreshLatest(warmCache: Bool, readerPrism: [String]) async -> HistoryRefresh {
         do {
             let response = try await messageService.list(
                 conversationId: conversationId, offset: 0, limit: 30,
                 includeReplies: true, includeTranslations: !warmCache, languages: nil
             )
-            await persist(response.data, readerPrism: readerPrism)
+            let base = try? await ConversationContiguity.base(of: conversationId, on: persistence)
+            let extent = base.flatMap { ConversationContiguity.extent(ofRefresh: response.data.map(\.createdAt), over: $0) }
+            await persist(response.data, readerPrism: readerPrism, extendingContiguityTo: extent)
             return .page(response.data)
         } catch let error as MeeshyError {
             return Self.refreshOutcome(for: error)
@@ -104,15 +122,41 @@ final class ConversationHistoryLoader: ConversationHistoryLoading {
     }
 
     func persist(_ messages: [APIMessage], readerPrism: [String]) async {
-        await bestEffort("conversationHistoryLoader.messages.upsertFromAPIMessages", category: .grdb) { try await persistence.upsertFromAPIMessages(messages, preferredLanguages: readerPrism) }
+        await persist(messages, readerPrism: readerPrism, extendingContiguityTo: nil)
     }
 
-    func fetchMissed(after watermark: Date) async throws -> [APIMessage] {
+    /// Le filigrane n'avance que si la page est bien sur le disque.
+    private func persist(_ messages: [APIMessage], readerPrism: [String], extendingContiguityTo extent: Date?) async {
+        await bestEffort("conversationHistoryLoader.messages.upsertFromAPIMessages", category: .grdb) {
+            try await persistence.upsertFromAPIMessages(messages, preferredLanguages: readerPrism)
+            if let extent { try await ConversationContiguity.extend(conversationId, to: extent, on: persistence) }
+        }
+    }
+
+    /// D'où repart le rattrapage `after` : la fin du fil détenu SANS TROU (#18929), jamais un message
+    /// entré seul — déposé par la NSE, ramené par un push, relayé par le socket conversation fermée.
+    /// Sans filigrane, le plus ancien message serveur détenu.
+    func catchUpCursor(newestHeld: Date?) async -> Date? {
+        let base = try? await ConversationContiguity.base(of: conversationId, on: persistence)
+        return ConversationContiguity.catchUpCursor(
+            watermark: base?.watermark, oldestHeld: base?.oldestHeld, newestHeld: newestHeld
+        )
+    }
+
+    /// Le balayage `after`, gravé dans la base ; parti de l'intérieur du fil détenu sans trou, il en
+    /// étend le filigrane jusqu'au plus récent message lu.
+    func fetchMissed(after cursor: Date, readerPrism: [String]) async throws -> [APIMessage] {
         let service = messageService
         let convId = conversationId
-        return try await ConversationCatchUpGate.shared.pages(conversationId: convId, after: watermark) {
-            try await ConversationHistoryLoader.fetchMissedPages(service: service, conversationId: convId, after: watermark)
+        let collected = try await ConversationCatchUpGate.shared.pages(conversationId: convId, after: cursor) {
+            try await ConversationHistoryLoader.fetchMissedPages(service: service, conversationId: convId, after: cursor)
         }
+        let base = try? await ConversationContiguity.base(of: convId, on: persistence)
+        let extent = base.flatMap {
+            ConversationContiguity.extent(ofSweepFrom: cursor, fetched: collected.map(\.createdAt), watermark: $0.watermark)
+        }
+        await persist(collected, readerPrism: readerPrism, extendingContiguityTo: extent)
+        return collected
     }
 
     /// Chaque adresse est relue indépendamment ; une adresse déjà couverte par une fenêtre
@@ -137,11 +181,19 @@ final class ConversationHistoryLoader: ConversationHistoryLoading {
         return served
     }
 
+    /// L'accès est annoncé retiré (403 / 404 / 410, `conversation:join-error`, `conversation:obsoleted`). Personne ne
+    /// signe cette annonce : une conversation chiffrée de bout en bout garde ses lignes, son fil en cache et son
+    /// filigrane, que la passerelle ne saurait pas resservir (#24409). Une conversation en clair oublie tout. Base
+    /// illisible : on garde.
     func forgetConversation() async {
+        await CacheCoordinator.shared.participants.invalidate(for: conversationId)
+        let localCopy = try? await RevokedAccessStore(persistence: persistence).relinquish(conversationId: conversationId)
+        guard localCopy == .forgotten else { return }
         await CacheCoordinator.shared.messages.invalidate(for: conversationId)
         await CacheCoordinator.shared.conversations.invalidate(for: conversationId)
-        await CacheCoordinator.shared.participants.invalidate(for: conversationId)
-        try? await persistence.deleteAll(conversationId: conversationId)
+        await bestEffort("conversationHistoryLoader.contiguity.forget", category: .grdb) {
+            try await ConversationContiguity.forget(conversationId, on: persistence)
+        }
     }
 
     func mergeIntoMessageCache(_ messages: [Message], placement: CachePlacement) async {

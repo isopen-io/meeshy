@@ -17,7 +17,7 @@ struct MessageReportDetailView: View {
     @State private var reportReason = ""
     @State private var isSubmittingReport = false
     /// Confirmation avant d'envoyer le signalement — action de modération,
-    /// modale de validation obligatoire (feedback device 2026-07-14).
+    /// modale de validation obligatoire.
     @State private var showReportConfirm = false
 
     var body: some View {
@@ -55,7 +55,6 @@ struct MessageReportDetailView: View {
 
             if selectedReportType != nil {
                 Button {
-                    HapticFeedback.medium()
                     showReportConfirm = true
                 } label: {
                     if isSubmittingReport {
@@ -104,7 +103,6 @@ struct MessageReportDetailView: View {
         let accent = MeeshyColors.error
 
         return Button {
-            HapticFeedback.light()
             selectedReportType = type
         } label: {
             HStack(spacing: MeeshySpacing.md) {
@@ -132,7 +130,7 @@ struct MessageReportDetailView: View {
                     Image(systemName: "checkmark.circle.fill")
                         .font(.title3)
                         .foregroundColor(accent)
-                        .transition(.scale.combined(with: .opacity))
+                        .meeshyPopTransition()
                         // Selection affordance — its meaning is now carried by the
                         // .isSelected trait below, so hide the glyph from VoiceOver.
                         .accessibilityHidden(true)

@@ -57,27 +57,14 @@ enum SceneStickerPose {
     /// pilote aucun chargement.
     static let meeProvider = "mee"
     static let packProvider = "pack"
+    static let catalogueProvider = "catalogue"
+    static let vivantProvider = "vivant"
 
     /// Pose `choice` et rend l'id de l'objet posé. `nil` pour un sticker de
     /// pack, dont les octets se chargent d'abord (`posePackSticker`).
     @discardableResult
     static func pose(_ choice: StickerSheetChoice, on viewModel: StoryComposerViewModel) -> String? {
-        guard let id = posed(choice, on: viewModel) else { return nil }
-        settle(id, on: viewModel)
-        return id
-    }
-
-    /// **Le sticker posé se décale hors des objets existants** (#13839, L5) :
-    /// posé au centre, il couvrait le texte qu'on venait d'écrire.
-    static func settle(_ id: String, on viewModel: StoryComposerViewModel) {
-        var slide = viewModel.currentSlide
-        guard var stickers = slide.effects.stickerObjects,
-              let index = stickers.firstIndex(where: { $0.id == id }) else { return }
-        let place = SceneStickerSpot.spot(avoiding: ComposerScenePosedObjects.positions(on: slide, excluding: id))
-        stickers[index].x = Double(place.x)
-        stickers[index].y = Double(place.y)
-        slide.effects.stickerObjects = stickers
-        viewModel.currentSlide = slide
+        posed(choice, on: viewModel)
     }
 
     private static func posed(_ choice: StickerSheetChoice, on viewModel: StoryComposerViewModel) -> String? {
@@ -99,13 +86,39 @@ enum SceneStickerPose {
             return viewModel.addLocation(place: lieu, styleId: gabarit.id).id
         case .mee(let mee):
             return poseMee(mee, on: viewModel)
-        case .instant(let instant, let slots):
+        case .instant(let instant, let slots, _):
             guard let image = instant.stillImage(slots: slots) else {
                 return viewModel.addSticker(emoji: instant.emoji, scale: StorySticker.posedScale)?.id
             }
             return viewModel.addSticker(image: image, provider: meeProvider,
                                         scale: StorySticker.posedScale)?.id
+        case .vivant(let vivant, let slots):
+            guard let image = vivant.stillImage(slots: slots) else {
+                return viewModel.addSticker(emoji: vivant.emoji, scale: StorySticker.posedScale)?.id
+            }
+            return viewModel.addSticker(image: image, provider: vivantProvider, scale: StorySticker.posedScale)?.id
         case .packItem:
+            return nil
+        case .catalogue(let pick):
+            return viewModel.addSticker(image: pick.image, provider: catalogueProvider,
+                                        scale: StorySticker.posedScale)?.id
+        case .reference(let pick):
+            // La référence est l'ADRESSE du sticker : la scène la rend d'abord, sans octets à attendre. L'échelle
+            // vient de la feuille, qui connaît l'item (un gabarit ou un item à zones garde l'échelle de référence).
+            return viewModel.addSticker(reference: pick.reference, scale: pick.sceneScale)?.id
+        }
+    }
+
+    /// Ce qui attend ses octets avant de se poser : un sticker de pack (cache des images). `nil` pour tout le
+    /// reste, posé sur-le-champ — un GIF de KLIPY compris, posé par sa référence (#23146).
+    static func deferredPose(of choice: StickerSheetChoice) -> ((StoryComposerViewModel) async -> String?)? {
+        switch choice {
+        case .packItem(_, let item):
+            return { viewModel in
+                guard let loaded = await StickerPackItemImages.load(item) else { return nil }
+                return SceneStickerPose.posePackSticker(loaded, on: viewModel)
+            }
+        default:
             return nil
         }
     }
@@ -113,47 +126,35 @@ enum SceneStickerPose {
     @discardableResult
     static func posePackSticker(_ loaded: StickerPackItemImages.Loaded,
                                 on viewModel: StoryComposerViewModel) -> String? {
-        guard let id = viewModel.addSticker(image: loaded.image, provider: packProvider,
-                                            scale: StorySticker.posedScale,
-                                            animatedData: loaded.isAnimated ? loaded.data : nil)?.id else { return nil }
-        settle(id, on: viewModel)
-        return id
+        viewModel.addSticker(image: loaded.image, provider: packProvider,
+                             scale: StorySticker.posedScale,
+                             animatedData: loaded.isAnimated ? loaded.data : nil)?.id
     }
 
     private static func poseMee(_ mee: MeeSticker, on viewModel: StoryComposerViewModel) -> String? {
         guard let still = MeeStickerCatalog.stillImage(mee) else {
             return viewModel.addSticker(emoji: mee.emoji, scale: StorySticker.posedScale)?.id
         }
-        // Les octets animés partent tels quels dans la story publiée : un PNG
-        // animé, que les trois clients lisent — jamais le `.lottie` (#10639).
-        let film = MeeStickerCatalog.animatedImageData(for: mee)
-        return viewModel.addSticker(image: still, provider: meeProvider,
-                                    scale: StorySticker.posedScale, animatedData: film)?.id
+        guard let id = viewModel.addSticker(image: still, provider: meeProvider,
+                                            scale: StorySticker.posedScale)?.id else { return nil }
+        if mee.animated { attachFilm(of: mee, to: id, on: viewModel) }
+        return id
     }
-}
 
-// MARK: - La place libre d'un sticker posé (#13839, L5)
-
-/// **Où poser un sticker sans couvrir ce qui existe** — une règle pure, sur une
-/// liste de places connues : le centre d'abord, puis autour. La première place
-/// assez loin de tous les objets gagne ; à défaut, la plus éloignée.
-nonisolated enum SceneStickerSpot {
-
-    /// L'écart minimal, en unités de scène (0…1), entre un sticker posé et le
-    /// centre d'un objet existant.
-    static let clearance: CGFloat = 0.18
-
-    static let candidates: [CGPoint] = [
-        CGPoint(x: 0.5, y: 0.5), CGPoint(x: 0.5, y: 0.3), CGPoint(x: 0.5, y: 0.7),
-        CGPoint(x: 0.28, y: 0.4), CGPoint(x: 0.72, y: 0.4), CGPoint(x: 0.28, y: 0.6),
-        CGPoint(x: 0.72, y: 0.6), CGPoint(x: 0.5, y: 0.18), CGPoint(x: 0.5, y: 0.82)
-    ]
-
-    static func spot(avoiding objects: [CGPoint]) -> CGPoint {
-        func ecart(_ place: CGPoint) -> CGFloat {
-            objects.map { hypot($0.x - place.x, $0.y - place.y) }.min() ?? .greatestFiniteMagnitude
+    /// **Le film d'un Mee rejoint son sticker APRÈS le toucher** (#17040).
+    /// Les octets animés partent tels quels dans la story publiée : un PNG
+    /// animé, que les trois clients lisent — jamais le `.lottie` (#10639).
+    /// Le rasteriser dans le toucher tenait le fil principal jusqu'à 1,09 s
+    /// sur iPhone ; la scène montre la première image le temps qu'il arrive,
+    /// et un film arrivé après le retrait de son sticker est ignoré.
+    @discardableResult
+    static func attachFilm(of mee: MeeSticker, to id: String,
+                           on viewModel: StoryComposerViewModel) -> Task<Void, Never> {
+        Task { [weak viewModel] in
+            guard let film = await MeeStickerCatalog.animatedImageData(for: mee),
+                  !Task.isCancelled else { return }
+            guard let viewModel else { return }
+            LateStickerAnimation.attach(film, to: id, on: viewModel)
         }
-        if let libre = candidates.first(where: { ecart($0) >= clearance }) { return libre }
-        return candidates.max { ecart($0) < ecart($1) } ?? candidates[0]
     }
 }

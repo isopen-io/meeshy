@@ -1,0 +1,36 @@
+import { composeKernelAlertEmail, type KernelAlertEmailData } from '../kernel-alert-email';
+
+const shell = { styles: '', footerHtml: '<i>pied</i>', footerText: 'pied' };
+const base: KernelAlertEmailData = {
+  to: 'x@example.com', name: 'Awa <script>', language: 'fr', kind: 'first-alert', consecutiveFailures: 3, destroyAt: 10,
+  when: '4 décembre 2026 à 11:00 (Europe/Paris)', lockedUntil: '4 décembre 2026 à 12:00 (Europe/Paris)',
+  location: 'Lyon, France', device: 'iPhone15,2 · iOS 18.2 · Meeshy 3.4', ip: '203.0.113.7', destroyUrl: null,
+};
+
+describe('composeKernelAlertEmail', () => {
+  it('E1 : heure, lieu, appareil, IP et pause, sans bouton de destruction', () => {
+    const { subject, html, text } = composeKernelAlertEmail(base, shell);
+    expect(subject).toContain('Kernel');
+    for (const v of ['Lyon, France', 'iPhone15,2', '203.0.113.7', '12:00']) expect(text).toContain(v);
+    expect(html).not.toContain('Tout supprimer maintenant');
+    expect(html).not.toContain('<script>');
+  });
+
+  it('E2 : propose de tout supprimer avec le lien, qui ne détruit rien à lui seul', () => {
+    const { html, text } = composeKernelAlertEmail({ ...base, kind: 'offer-destroy', consecutiveFailures: 5, destroyUrl: 'https://meeshy.me/kernel/destroy?token=abc' }, shell);
+    expect(html).toContain('href="https://meeshy.me/kernel/destroy?token=abc"');
+    expect(text).toContain('Tout supprimer maintenant');
+    expect(text).toContain('connecter');
+  });
+
+  it('E4 : annonce que le prochain échec détruit le coffre', () => {
+    const { text } = composeKernelAlertEmail({ ...base, kind: 'final-warning', consecutiveFailures: 9, destroyUrl: 'https://x/y' }, shell);
+    expect(text).toContain('Le prochain échec détruira définitivement');
+  });
+
+  it('E5 en anglais : destruction après 10 échecs', () => {
+    const { subject, text } = composeKernelAlertEmail({ ...base, language: 'en', kind: 'destroyed', consecutiveFailures: 10, lockedUntil: null }, shell);
+    expect(subject).toContain('destroyed');
+    expect(text).toContain('after 10 consecutive failures');
+  });
+});

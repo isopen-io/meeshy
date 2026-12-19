@@ -2,7 +2,6 @@ package me.meeshy.sdk.outbox.senders
 
 import com.google.common.truth.Truth.assertThat
 import io.mockk.coVerify
-import io.mockk.coVerifyOrder
 import io.mockk.confirmVerified
 import io.mockk.mockk
 import io.mockk.verify
@@ -16,6 +15,7 @@ import me.meeshy.sdk.media.MediaBlobStore
 import me.meeshy.sdk.media.MediaRepository
 import me.meeshy.sdk.media.TusUploadRepository
 import me.meeshy.sdk.model.friend.FriendshipStatus
+import me.meeshy.sdk.model.outbox.DeletionRefusal
 import me.meeshy.sdk.net.api.ConversationApi
 import me.meeshy.sdk.net.api.MessageApi
 import me.meeshy.sdk.net.api.PostApi
@@ -24,7 +24,6 @@ import me.meeshy.sdk.outbox.OutboxKind
 import me.meeshy.sdk.outbox.OutboxKindHandler
 import me.meeshy.sdk.outbox.OutboxLanes
 import me.meeshy.sdk.outbox.OutboxRepository
-import me.meeshy.sdk.outbox.PinPayload
 import me.meeshy.sdk.post.PostRepository
 import me.meeshy.sdk.session.SessionRepository
 import me.meeshy.sdk.user.UserRepository
@@ -96,36 +95,50 @@ class ExhaustionHandlersTest {
         coVerify(exactly = 1) { sessionRepository.refresh() }
     }
 
+    /**
+     * What an exhausted pin, unpin, edit or deletion gives back is pinned on the cached ROW, by
+     * `ExhaustedMessageGestureTest` (#18915) — a verified call proved nothing: the conversation refresh it
+     * checked never re-read an old message. Only the two refusals to act stay here.
+     */
     @Test
-    fun `an exhausted pin or unpin refreshes the conversation named by its payload`() = runTest {
-        val payload = encodedPayload(PinPayload("c1"))
-
+    fun `an exhausted pin whose payload cannot be read reads nothing back`() = runTest {
         PinMessageHandler(mockk<MessageApi>(), messageRepository, senderJson)
-            .onExhausted(outboxRow(OutboxKind.PIN_MESSAGE, payload = payload))
-        UnpinMessageHandler(mockk<MessageApi>(), messageRepository, senderJson)
-            .onExhausted(outboxRow(OutboxKind.UNPIN_MESSAGE, payload = payload))
+            .onExhausted(outboxRow(OutboxKind.PIN_MESSAGE, payload = "garbage"))
 
-        coVerify(exactly = 2) { messageRepository.refresh("c1") }
+        coVerify(exactly = 0) { messageRepository.refreshMessage(any(), any()) }
+        coVerify(exactly = 0) { messageRepository.refresh(any()) }
     }
 
+    /**
+     * The handler never confirms the erasure itself: it hands the refused deletion to the repository with what the refusal
+     * said (here nothing: no reason) and that it was received just now; the repository erases the plaintext only on the
+     * gateway's word that the message is gone (#19047, #22341, `ExhaustedMessageGestureTest`).
+     */
     @Test
-    fun `an exhausted delete for everyone lifts its tombstone then refreshes the conversation, so the message comes back`() = runTest {
+    fun `an exhausted delete for everyone hands the refusal to the repository and never confirms the erasure itself`() = runTest {
         DeleteMessageHandler(mockk<MessageApi>(), messageRepository)
             .onExhausted(outboxRow(OutboxKind.DELETE_MESSAGE, targetId = "m1", lane = OutboxLanes.forMessage("c1")))
 
-        coVerifyOrder {
-            messageRepository.markUndeleted("m1", null)
-            messageRepository.refresh("c1")
+        coVerify(exactly = 1) {
+            messageRepository.settleRefusedDeletion("c1", "m1", refusal = DeletionRefusal.SILENT, refusalIsFresh = true)
         }
         coVerify(exactly = 0) { messageRepository.confirmDeletion(any()) }
     }
 
+    /**
+     * #19047 — the refusal the gateway's coded 404 left on the row (`MESSAGE_NOT_FOUND`, served by `dev` since #22475: audit
+     * A6) tells the repository the target is gone.
+     */
     @Test
-    fun `an exhausted pin whose payload cannot be read refreshes nothing`() = runTest {
-        PinMessageHandler(mockk<MessageApi>(), messageRepository, senderJson)
-            .onExhausted(outboxRow(OutboxKind.PIN_MESSAGE, payload = "garbage"))
+    fun `an exhausted delete the gateway refused as gone says so to the repository`() = runTest {
+        val refused = outboxRow(OutboxKind.DELETE_MESSAGE, targetId = "m1", lane = OutboxLanes.forMessage("c1"))
+            .copy(lastError = "Refused: HTTP 404 MESSAGE_NOT_FOUND")
 
-        coVerify(exactly = 0) { messageRepository.refresh(any()) }
+        DeleteMessageHandler(mockk<MessageApi>(), messageRepository).onExhausted(refused)
+
+        coVerify(exactly = 1) {
+            messageRepository.settleRefusedDeletion("c1", "m1", refusal = DeletionRefusal.GONE, refusalIsFresh = true)
+        }
     }
 
     @Test
@@ -156,7 +169,6 @@ class ExhaustionHandlersTest {
         val postApi = mockk<PostApi>()
         val outboxRepository = mockk<OutboxRepository>()
         val untouchable: Map<OutboxKind, OutboxKindHandler> = mapOf(
-            OutboxKind.EDIT_MESSAGE to EditMessageHandler(messageApi, senderJson),
             OutboxKind.READ_RECEIPT to ReadReceiptHandler(conversationApi, senderJson),
             OutboxKind.MARK_UNREAD to MarkUnreadHandler(conversationApi),
             OutboxKind.UPDATE_CONVERSATION_PREFS to UpdateConversationPrefsHandler(conversationApi, senderJson, io.mockk.mockk(relaxed = true), io.mockk.mockk(relaxed = true), me.meeshy.sdk.outbox.UserStateRollbackEvents()),

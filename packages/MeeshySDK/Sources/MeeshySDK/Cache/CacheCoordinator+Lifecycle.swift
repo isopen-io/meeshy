@@ -85,9 +85,9 @@ extension CacheCoordinator {
         [
             conversations, messages, conversationMedia, notifications, feed, stories, participants, profiles,
             comments, statuses, communities, stats, profileStats, participantProfiles, engagementProgress, drafts,
-            callTranscripts, callNetworkJournals, friends, friendRequests, blockedUsers, relationLinks, sessions, userSearch,
+            callTranscripts, callNetworkJournals, friends, friendRequests, blockedUsers, relationLinks, sessions, userSearch, friendSuggestions,
             phonebook, affiliates, callHistory, timeline,
-            affiliateTokens, shareLinks, trackingLinks, communityLinks,
+            affiliateTokens, shareLinks, trackingLinks, communityLinks, profileAddresses, profileInCommon,
             categories, userTags, userPreferences, conversationPreferences
         ]
     }
@@ -138,8 +138,6 @@ extension CacheCoordinator {
         // une passe NLLB par message au rendu suivant (bulles retombées sur
         // l'original — violation du Prisme). On le laisse chaud ; l'éviction
         // FIFO (evictTranslationCacheIfNeeded) reste le garde-fou de taille.
-        transcriptionCache.removeAll()
-        audioTranslationCache.removeAll()
 
         logger.info("Memory pressure — flushed dirty keys, evicted L1 caches and expired media")
     }

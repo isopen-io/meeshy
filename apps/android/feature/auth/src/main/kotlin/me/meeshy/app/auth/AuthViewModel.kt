@@ -5,15 +5,18 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import me.meeshy.feature.auth.R
 import me.meeshy.sdk.auth.AuthRepository
 import me.meeshy.sdk.auth.LoginHandoffs
+import me.meeshy.sdk.auth.AccountSessions
 import me.meeshy.sdk.auth.SavedAccountsStore
 import me.meeshy.sdk.cache.CacheClock
 import me.meeshy.sdk.model.MeeshyUser
@@ -21,6 +24,7 @@ import me.meeshy.sdk.model.auth.CredentialRefusal
 import me.meeshy.sdk.model.auth.EmailVerificationRequest
 import me.meeshy.sdk.model.auth.KeepSignedInPolicy
 import me.meeshy.sdk.model.auth.LoginAccountIntent
+import me.meeshy.sdk.model.auth.LoginDoor
 import me.meeshy.sdk.model.auth.LoginEmailCandidate
 import me.meeshy.sdk.model.auth.LoginFlow
 import me.meeshy.sdk.model.auth.LoginFlowEvent
@@ -30,6 +34,7 @@ import me.meeshy.sdk.model.auth.LoginOutcome
 import me.meeshy.sdk.model.auth.PendingEmailVerification
 import me.meeshy.sdk.model.auth.SavedAccount
 import me.meeshy.sdk.model.auth.SavedAccounts
+import me.meeshy.sdk.model.auth.SentEmailCode
 import me.meeshy.sdk.model.auth.ServerEnvironment
 import me.meeshy.sdk.model.auth.ServerEnvironmentResolver
 import me.meeshy.sdk.net.MeeshyConfig
@@ -48,6 +53,8 @@ data class AuthUiState(
     /** Un compte (JWT) est connecté, pas seulement une session d'invité de lien : un lien de visiteur en attente ne se rejoue qu'alors. */
     val hasAccount: Boolean = false,
     val savedAccounts: List<SavedAccount> = emptyList(),
+    /** #21245 — les comptes dont la session est gardée : leur rangée dit « Connecté », les toucher n'ouvre aucune saisie. */
+    val keptAccountIds: Set<String> = emptySet(),
     val selectedAccount: SavedAccount? = null,
     val showNormalLogin: Boolean = false,
     val selectedEnvironment: ServerEnvironment = ServerEnvironment.PRODUCTION,
@@ -77,6 +84,8 @@ data class AuthUiState(
      * de l'app et la renouvelle. Le rideau de démarrage tient pendant ce temps — l'écran de connexion ne clignote pas.
      */
     val isRestoringSession: Boolean = false,
+    /** La passerelle a refusé le mot de passe de CET identifiant : « Mot de passe oublié ? » paraît alors, pas avant (#23997). */
+    val offersForgotPassword: Boolean = false,
 ) {
     /** Ce que la session qui s'ouvre garde : le premier compte de l'appareil l'est sans question (iOS `keepsNewSession`). */
     val keepsNewSession: Boolean get() = KeepSignedInPolicy.keepsNewSession(offersKeepSignedIn, keepSignedIn)
@@ -84,7 +93,11 @@ data class AuthUiState(
     /** iOS `LoginView.prefillableEmail` : l'identifiant tapé quand c'est une adresse valide — le lien par e-mail et le mot de passe oublié la reçoivent. */
     val prefillableEmail: String get() = LoginEmailCandidate.from(username)
 
+    /** « Se connecter » d'un compte enregistré : son mot de passe est la seule saisie, il est donc requis. */
     val canSubmit: Boolean get() = username.isNotBlank() && password.isNotBlank() && !isSubmitting
+
+    /** « Continuer » du formulaire : actif dès que l'identifiant existe, le mot de passe est facultatif ([LoginDoor]). */
+    val canContinue: Boolean get() = LoginDoor.canContinue(username, isSubmitting)
 
     /** « Se connecter » de l'étape 2FA : un code TOTP ou un code de secours complet (iOS `LoginView`, contrat `POST /auth/login/2fa`). */
     val canSubmitTwoFactor: Boolean get() = TwoFactorCodeField.isComplete(twoFactorCode) && !isSubmitting
@@ -119,6 +132,12 @@ data class AuthUiState(
         )
 }
 
+/** Ce que l'écran de connexion demande à son hôte une seule fois. */
+sealed interface LoginEffect {
+    /** Le code et le lien sont partis à l'adresse tapée : la connexion par e-mail s'ouvre sur son attente. */
+    data object OpenEmailCode : LoginEffect
+}
+
 /** Le renvoi du code de vérification : iOS `EmailVerificationView` (« Renvoyer le code », « Code renvoyé ! »). */
 enum class VerificationResend { IDLE, SENDING, SENT }
 
@@ -131,6 +150,8 @@ class AuthViewModel @Inject constructor(
     private val config: MeeshyConfig,
     private val serverEnvironmentStore: ServerEnvironmentStore,
     private val loginHandoffs: LoginHandoffs = LoginHandoffs(),
+    /** #21245 — les sessions des comptes, chacune dans son environnement ; absentes, la connexion garde son comportement d'avant. */
+    private val accountSessions: AccountSessions? = null,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(
@@ -151,6 +172,9 @@ class AuthViewModel @Inject constructor(
     )
     val state: StateFlow<AuthUiState> = _state.asStateFlow()
 
+    private val effects = Channel<LoginEffect>(Channel.BUFFERED)
+    val effect = effects.receiveAsFlow()
+
     /** La restauration en vol : une connexion faite à la main la remplace, jamais l'inverse. */
     private var restoration: Job? = null
 
@@ -165,7 +189,11 @@ class AuthViewModel @Inject constructor(
         viewModelScope.launch {
             savedAccountsStore.accounts.collect { accounts ->
                 _state.update {
-                    it.copy(savedAccounts = accounts, offersKeepSignedIn = offersKeepSignedIn(accounts))
+                    it.copy(
+                        savedAccounts = accounts,
+                        keptAccountIds = keptAccountIds(accounts),
+                        offersKeepSignedIn = offersKeepSignedIn(accounts),
+                    )
                 }
             }
         }
@@ -200,9 +228,12 @@ class AuthViewModel @Inject constructor(
     }
 
     private suspend fun restoreBackedUpSession() {
-        withTimeoutOrNull(RESTORE_TIMEOUT_MILLIS) { authRepository.restoreBackedUpSession() }?.let(::sessionOpened)
+        withTimeoutOrNull(RESTORE_TIMEOUT_MILLIS) { authRepository.restoreBackedUpSession() }?.let { sessionOpened(it, restored = true) }
         _state.update { it.copy(isRestoringSession = false) }
     }
+
+    private fun keptAccountIds(accounts: List<SavedAccount>): Set<String> =
+        authRepository.accountsKeepingASession(accounts.filter { it.keepsSession && it.serverOrigin != null }.map { it.id })
 
     private fun offersKeepSignedIn(accounts: List<SavedAccount>): Boolean =
         KeepSignedInPolicy.offers(accounts, activeId = null, accountsWithTokens = authRepository.accountsKeepingASession(accounts.map { it.id }))
@@ -213,15 +244,53 @@ class AuthViewModel @Inject constructor(
     }
 
     fun onUsernameChange(value: String) {
-        _state.update { it.copy(username = value, errorMessage = null, errorRes = null) }
+        _state.update { it.copy(username = value, errorMessage = null, errorRes = null, offersForgotPassword = false) }
     }
 
     fun onPasswordChange(value: String) {
         _state.update { it.copy(password = value, errorMessage = null, errorRes = null) }
     }
 
-    /** A saved-account row was tapped — prefill its username, focus jumps to password. */
+    /**
+     * Un compte enregistré a été touché (iOS `LoginView.select` + `switchAccount`, #21245). Son environnement s'applique
+     * d'abord : une session gardée reprend sans mot de passe (l'app se relance sur son serveur) ; sinon la saisie du mot
+     * de passe s'ouvre, face au serveur de SON environnement — l'app se relance d'abord quand ce n'est pas celui en cours.
+     */
     fun selectAccount(account: SavedAccount) {
+        val sessions = accountSessions
+        if (sessions != null) {
+            if (!sessions.plan(account).asksPassword) return resumeKept(sessions, account)
+            if (sessions.adoptEnvironment(account)) return restartOnEnvironmentOf()
+        }
+        prefill(account)
+    }
+
+    private fun resumeKept(sessions: AccountSessions, account: SavedAccount) {
+        if (_state.value.isSubmitting) return
+        _state.update { it.copy(isSubmitting = true, errorMessage = null, errorRes = null) }
+        viewModelScope.launch {
+            val relaunches = sessions.resume(account).relaunches
+            _state.update {
+                it.copy(
+                    isSubmitting = false,
+                    restartToApplyEnvironment = relaunches,
+                    errorRes = R.string.common_error_generic.takeUnless { relaunches },
+                )
+            }
+        }
+    }
+
+    private fun restartOnEnvironmentOf() {
+        _state.update {
+            it.copy(
+                selectedEnvironment = serverEnvironmentStore.selectedEnvironment,
+                customHostInput = serverEnvironmentStore.customHost,
+                restartToApplyEnvironment = true,
+            )
+        }
+    }
+
+    private fun prefill(account: SavedAccount) {
         _state.update {
             it.copy(
                 selectedAccount = account,
@@ -292,6 +361,37 @@ class AuthViewModel @Inject constructor(
         }
     }
 
+    /**
+     * « Continuer » (#23997) : UN bouton, la porte se lit de la saisie ([LoginDoor]). Un mot de passe ⇒ la connexion
+     * par mot de passe, inchangée ; sinon une adresse ⇒ le code et le lien partent, liés à cet appareil, et la saisie
+     * du code s'ouvre ; sinon rien ne part et le champ dit ce qui manque.
+     */
+    fun continueLogin() {
+        val current = _state.value
+        if (current.isSubmitting || current.username.isBlank()) return
+        when (val door = LoginDoor.resolve(current.username, current.password)) {
+            LoginDoor.Password -> login()
+            is LoginDoor.EmailCode -> requestEmailCode(door.email)
+            LoginDoor.NeedsPasswordOrEmail ->
+                _state.update { it.copy(errorMessage = null, errorRes = R.string.login_door_needs_password_or_email) }
+        }
+    }
+
+    private fun requestEmailCode(email: String) {
+        abandonRestoration()
+        _state.update { it.copy(isSubmitting = true, errorMessage = null, errorRes = null) }
+        viewModelScope.launch {
+            when (val result = authRepository.requestEmailCode(email)) {
+                is NetworkResult.Failure -> showRefusal(result.error.code, result.error.httpStatus, result.error.message)
+                is NetworkResult.Success -> {
+                    loginHandoffs.sentEmailCode.hold(SentEmailCode(email, result.data))
+                    _state.update { it.copy(isSubmitting = false) }
+                    effects.trySend(LoginEffect.OpenEmailCode)
+                }
+            }
+        }
+    }
+
     fun login() {
         val current = _state.value
         if (current.isSubmitting) return
@@ -303,10 +403,17 @@ class AuthViewModel @Inject constructor(
         _state.update { it.copy(isSubmitting = true, errorMessage = null, errorRes = null) }
         viewModelScope.launch {
             when (val result = authRepository.loginOutcome(current.username.trim(), current.password, rememberDevice = current.keepsNewSession)) {
-                is NetworkResult.Failure -> showRefusal(result.error.code, result.error.httpStatus, result.error.message)
+                is NetworkResult.Failure -> {
+                    showRefusal(result.error.code, result.error.httpStatus, result.error.message)
+                    notePasswordRefusal(CredentialRefusal.classify(result.error.code, result.error.httpStatus))
+                }
                 is NetworkResult.Success -> followOutcome(result.data)
             }
         }
+    }
+
+    private fun notePasswordRefusal(refusal: CredentialRefusal) {
+        if (LoginDoor.offersForgotPassword(refusal)) _state.update { it.copy(offersForgotPassword = true) }
     }
 
     fun onTwoFactorCodeChange(value: String) {
@@ -450,18 +557,24 @@ class AuthViewModel @Inject constructor(
         }
     }
 
-    private fun sessionOpened(user: MeeshyUser) {
+    private fun sessionOpened(user: MeeshyUser, restored: Boolean = false) {
         realtimeCoordinator.onAuthenticatedChanged(true)
-        savedAccountsStore.upsert(
-            SavedAccount(
-                id = user.id,
-                username = user.username,
-                displayName = user.displayName,
-                avatarUrl = user.avatar,
-                lastActiveAtMillis = cacheClock.nowMillis(),
-                keepsSession = _state.value.keepsNewSession,
-            ),
-        )
+        val sessions = accountSessions
+        if (sessions != null) {
+            sessions.recordOpened(user, keepsSession = _state.value.keepsNewSession, restored = restored)
+        } else {
+            savedAccountsStore.upsert(
+                SavedAccount(
+                    id = user.id,
+                    username = user.username,
+                    displayName = user.displayName,
+                    avatarUrl = user.avatar,
+                    lastActiveAtMillis = cacheClock.nowMillis(),
+                    keepsSession = _state.value.keepsNewSession,
+                    serverOrigin = config.serverOrigin,
+                ),
+            )
+        }
         _state.update {
             it.copy(
                 isSubmitting = false,
@@ -492,12 +605,13 @@ class AuthViewModel @Inject constructor(
     }
 
     /**
-     * Adopte une session ouverte HORS de ce VM — le magic link valide dans son
-     * propre ecran via AuthRepository. Meme post-traitement que [login] :
-     * sockets reveilles, compte memorise pour le picker, etat aligne.
+     * Adopte une session ouverte HORS de ce VM — inscription, lien magique, preuve par e-mail, nouvelle connexion
+     * après une session fermée. Même post-traitement que [login] : sockets réveillés, compte enregistré dans son
+     * environnement et compté dans les sessions gardées (#21245), état aligné.
      */
     fun onExternalSessionOpened() {
         abandonRestoration()
+        accountSessions?.recordActiveOpened()
         realtimeCoordinator.onAuthenticatedChanged(authRepository.isAuthenticated)
         _state.update { it.copy(isAuthenticated = authRepository.isAuthenticated, hasAccount = authRepository.hasAccountSession) }
     }
@@ -535,6 +649,7 @@ class AuthViewModel @Inject constructor(
         // logout should reset (SessionTeardown.wipe() doesn't touch either).
         _state.value = AuthUiState(
             savedAccounts = savedAccountsStore.accounts.value,
+            keptAccountIds = keptAccountIds(savedAccountsStore.accounts.value),
             selectedEnvironment = serverEnvironmentStore.selectedEnvironment,
             customHostInput = serverEnvironmentStore.customHost,
             showEnvironmentSelector = config.enableLogging,

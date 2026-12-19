@@ -2,6 +2,7 @@ package me.meeshy.sdk.model.composer
 
 import me.meeshy.sdk.model.ComposerMode
 import me.meeshy.sdk.model.MessageEffectSection
+import me.meeshy.sdk.model.net.MessageLimits
 
 /** Une porte du composeur universel : une bascule, une tuile du « + », ou ce que la rangée de saisie offre. */
 public enum class ComposerCapability {
@@ -19,6 +20,8 @@ public enum class ComposerCapability {
     CONTACT,
     LOCATION,
     STICKER,
+    /** La tuile « Sondage » du « + » (#21277) : un message d'un genre à part, pas une pièce jointe. */
+    POLL,
     /** Le ⌄ qui replie la barre, à l'angle droit de la rangée d'outils (iOS `foldButton`, #8642). */
     FOLD,
     ;
@@ -65,7 +68,17 @@ public data class ComposerConfiguration(
                 (if (picksPlace) emptySet() else setOf(ComposerCapability.LOCATION)),
         )
 
-    public fun bounded(text: String): String = maxLength?.let(text::take) ?: text
+    /**
+     * La limite contre laquelle la barre compte (loi 13, #24432) : celle du réglage, sinon celle d'un message — miroir
+     * d'iOS `pasteLimit` (`resolvedMaxLength ?? MessageLimits.maxMessageLength`). Une conversation compte donc aussi.
+     */
+    public val effectiveMaxLength: Int get() = maxLength ?: MessageLimits.MAX_MESSAGE_LENGTH
+
+    /** Au-delà de la limite, rien ne part ; la frappe, elle, n'est jamais tronquée. */
+    public fun exceeds(text: String): Boolean = ComposerCounterLaw.blocksSend(text.length, effectiveMaxLength)
+
+    /** Ce que le compteur dit de [text] : il lit la MÊME limite que [exceeds]. */
+    public fun counter(text: String): ComposerCounterState = ComposerCounterLaw.state(text.length, effectiveMaxLength)
 
     public fun without(capability: ComposerCapability): ComposerConfiguration = copy(capabilities = capabilities - capability)
 

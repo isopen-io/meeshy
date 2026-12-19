@@ -6,12 +6,12 @@ import ImageIO
 /// partagé par tous les stores, ses variantes par palier de taille, et le
 /// décodage réduit qui l'alimente. Aucun état du store n'y est lu.
 enum DecodedBitmapStore {
-    nonisolated(unsafe) private static let cache: NSCache<NSString, UIImage> = {
+    private static let cache: LockedCache<NSString, UIImage> = LockedCache({
         let cache = NSCache<NSString, UIImage>()
         cache.countLimit = 150
         cache.totalCostLimit = 80 * 1024 * 1024
         return cache
-    }()
+    }())
 
     /// Hard cap for the decoded bitmap we will keep resident in the NSCache
     /// (in bytes). A malicious or accidentally-huge image (e.g. 20K×20K JPEG
@@ -74,6 +74,18 @@ enum DecodedBitmapStore {
     static func cacheKey(fileKey: String, bucket: CGFloat?) -> NSString {
         guard let bucket else { return fileKey as NSString }
         return "\(fileKey)#px\(Int(bucket))" as NSString
+    }
+
+    /// La variante résidente du palier demandé ou, à défaut, la plus proche AU-DESSUS, puis le slot plein
+    /// format (#24171) : la bulle qui demande 128 px est servie par la variante 256 que la ligne de liste
+    /// vient de décoder, au lieu de redécoder le fichier sur le fil principal. Une variante plus PETITE ne
+    /// sert jamais : l'image s'afficherait sous sa résolution.
+    static func image(fileKey: String, atLeast bucket: CGFloat?) -> UIImage? {
+        guard let bucket else { return cache.object(forKey: fileKey as NSString) }
+        for candidate in pixelSizeBuckets where candidate >= bucket {
+            if let image = cache.object(forKey: cacheKey(fileKey: fileKey, bucket: candidate)) { return image }
+        }
+        return cache.object(forKey: fileKey as NSString)
     }
 
     /// « Une variante décodée, n'importe laquelle, est-elle résidente ? » —

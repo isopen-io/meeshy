@@ -21,12 +21,13 @@ struct CallView: View {
     // this check, the continuous pulse/ring animations ran indefinitely
     // even for motion-sensitive users (and burned battery).
     @Environment(\.accessibilityReduceMotion) var reduceMotion
+    @Namespace var stageNamespace
     // Instance du CallManager (et non un `@StateObject` local) : les segments
     // distants (DataChannel) et `toggleTranscription` opèrent sur CELLE-CI —
     // l'ancienne instance locale orpheline ne transcrivait jamais rien et
     // était ré-allouée à chaque présentation du CallView.
     //
-    // 2026-07-10 — derived from the injected `callManager` in `init` (below)
+    // derived from the injected `callManager` in `init` (below)
     // instead of defaulting to `CallManager.shared.transcriptionService` at
     // declaration. Same P1-16 hazard as `callManager` above: a defaulted
     // @ObservedObject is reassigned every time the parent reconstructs
@@ -39,13 +40,14 @@ struct CallView: View {
     /// et aucun masquage ne tombe sous un doigt posé.
     @State var showTranscript = false
     @State var showOriginalText = false
-    /// OPUS-4 — mes réglages à l'ouverture d'Effets, gardés à travers le décroché.
-    @State var effectsEntryConfig: VideoFilterConfig?
-    /// Progression du morph PiP (0 = plein écran, 1 = contracté vers la
-    /// bannière). Piloté par `collapseIntoPip()` (réduction) et par
-    /// `onAppear` (expansion depuis la bannière) — voir le trio
-    /// scale/opacité/coins posé sur le ZStack racine.
+    @State var journalShowsOriginal = false
+    /// Progression du morph PiP (0 = plein écran, 1 = contracté vers l'appel
+    /// réduit). Piloté par `collapseIntoPip()` (réduction) et par
+    /// `onAppear` (expansion depuis l'appel réduit) — voir l'échelle et
+    /// l'opacité posées sur le ZStack racine.
     @State var pipMorphProgress: CGFloat = 0
+    /// P18.4 — vers où l'appel se contracte, d'où il se redéploie (bannière ou bulle).
+    @State var pipMorphTarget = CallShareCapsuleMotion.window(reduceMotion: false, capsuleLive: true)
     /// #8435 — le décalage que l'écran suit pendant le glissé vers le bas.
     @State var swipeDownOffset: CGFloat = 0
     // §7.2 — PiP placement is corner-anchored (snap-to-nearest-corner) and
@@ -71,7 +73,7 @@ struct CallView: View {
     // so the user knows the call is ringing, not stuck.
     @State var sdpOfferSlow = false
     let sdpOfferSlowSeconds: UInt64 = 6
-    // 2026-07-13 — les alertes qualité (« réseau faible chez votre contact »,
+    // les alertes qualité (« réseau faible chez votre contact »,
     // « connexion au serveur perdue ») ne s'affichent plus en bannière pop-up
     // (retour user : la pill était du bruit inutile en plein appel). L'état de
     // faiblesse réseau vit UNIQUEMENT dans les indicateurs discrets déjà
@@ -82,6 +84,7 @@ struct CallView: View {
     // l'avatar des cercles d'appel et le fond pleine page.
     @State var remoteProfile: MeeshyUser?
     @State var showQualityDetail = false
+    @State var headerNames = CallHeaderNames(givenName: nil, groupName: nil)
     /// #8276 — le maillage d'un appel de groupe, injecté comme `callManager`
     /// (jamais un `= .shared` par défaut, même hazard P1-16) : sa grille vit
     /// DANS l'écran d'appel, entre l'en-tête et la pilule.
@@ -89,15 +92,18 @@ struct CallView: View {
     @State var layer: CallScreenLayer = .idle
     /// #8395 — plein écran d'une vignette à la une : masque les commandes.
     @State var isStageFullScreen = false
-    @State var isSelfFeatured = false
+    @State var groupStageFocus: GroupCallStageFocus = .grid
     @State var selfTileScale: CallSelfTileScale = .standard
     @State var selfTilePinch: CGFloat = 1
+    /// #17791 — la hauteur réelle de chaque bandeau du haut, rendue par les bandeaux eux-mêmes.
+    @State var topBannerHeights: [CallTopBanner: CGFloat] = [:]
     /// #8626 — le bouton caméra d'une petite vignette a déployé sa grille.
     @State var isCameraMenuUnfolded = false
     let selfTileMemory: any CallSelfTileRemembering
     /// #8396 — les phrases touchées, qui montrent l'AUTRE version (original
-    /// sous une traduction, traduction sous un original dans le journal).
-    @State var revealedCaptionIds: Set<UUID> = []
+    /// sous une traduction, traduction sous un original dans le journal), une
+    /// surface à la fois (#17678, loi 7).
+    @State var revealedCaptions = CallCaptionsReveals()
     /// #8625 — l'écran d'appel TIENT la capture sans l'observer : ses états
     /// (aperçu, chrono, résultat) se lisent dans des vues feuilles, sinon un
     /// film redessinerait tout l'écran d'appel à chaque trame.
@@ -150,20 +156,20 @@ struct CallView: View {
         // du morph PiP, lui, rogne à cette boîte-là — d'où deux bandes du fond
         // BLANC du cover, hautes d'exactement les deux insets (59 pt sous la
         // Dynamic Island, 34 pt au-dessus du home indicator), constatées au
-        // simulateur en thème clair le 2026-08-19.
+        // simulateur en thème clair.
         //
-        // Un correctif du 2026-08-18 avait déplacé `.ignoresSafeArea()` AVANT
+        // Un correctif avait déplacé `.ignoresSafeArea` AVANT
         // le clip en croyant élargir la boîte : les bandes sont restées. C'est
         // le PARENT qui doit proposer le plein écran — ici — pour que la boîte
         // de la surface l'égale et que le clip n'ait plus rien à rogner. Le
         // fond du contact couvre alors les quatre bords LUI-MÊME : aucun socle
-        // opaque ne vient s'intercaler (retour user 2026-08-19 — « la bande
-        // noire ne doit pas exister, le fond doit être l'image entière »).
+        // opaque ne vient s'intercaler (le fond doit être l'image entière »).
         ZStack {
             callSurface
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .ignoresSafeArea()
+        .onPreferenceChange(CallTopBannerHeightsKey.self) { topBannerHeights = $0 }
         .callQualityDetailSheet(isPresented: $showQualityDetail)
     }
 
@@ -192,27 +198,9 @@ struct CallView: View {
             // again. Hence: self-preview background only when NOT connected.
             surfaceBackdrop
             surfaceContent
+                .animation(MeeshyMotion.animation(.morph, reduce: reduceMotion), value: CallStageMorph.phase(callManager.callState))
 
-            // Bandeau top — les bannières émergent de la Dynamic Island
-            // (IslandEmergingBanner) et se posent SOUS elle, dans la safe area.
-            // `.padding(.horizontal, 56)` garde la capsule à droite du chevron
-            // minimize (leading, 40 pt + marges) — le texte long wrappe sur 2
-            // lignes au lieu de passer dessous.
-            //
-            // §4.3 — l'ancien bandeau plein-écran "Reconnexion…" (IslandEmergingBanner
-            // + ProgressView) a été retiré (user-reported 2026-07-11 : l'indicateur
-            // jaune couvrait tout l'écran). L'état `.reconnecting` est maintenant
-            // porté UNIQUEMENT par une pill compacte dans la même "queue" que les
-            // autres indicateurs de statut (statusPill dans audioCallLayout, glyphe
-            // inline dans le badge durée de videoCallLayout) — jamais par un overlay
-            // plein-écran. VoiceOver reste notifié via l'annonce a11y ci-dessous.
-
-            // §4.4 — la dégradation réseau du pair (`call:quality-alert`) et la
-            // perte du signaling (`isSignalingDegraded`) ne sont plus surfacées
-            // par une bannière pop-up : l'état persiste dans les indicateurs
-            // discrets de la vue (glyphe signal + status pills « Réseau faible
-            // (contact) » / « Serveur déconnecté »). Annonces VoiceOver dans les
-            // onChange plus bas.
+            // §4.3 / §4.4 — reconnexion et réseau dégradé : pas de bandeau, les pills, le badge durée et VoiceOver le disent.
 
             // OPUS-4 — le mode « Effets de ma caméra » avant la connexion ;
             // l'appel établi le monte dans `connectedView`.
@@ -225,28 +213,23 @@ struct CallView: View {
             // top-leading chevron covers both modes and is reachable with one
             // hand on any device size.
             if callManager.callState.isActive {
-                AnyView(topChrome)
+                AnyView(topChrome).transition(CallStageMorph.fade(reduce: reduceMotion))
             }
         }
-        // BORD À BORD sur les quatre côtés. Le `clipShape` du morph PiP (plus
+        // BORD À BORD sur les quatre côtés. La découpe du morph PiP (plus
         // bas) rogne à la BOÎTE de ce ZStack : tant qu'elle excluait la safe
         // area haute, il coupait net le fond, le self-preview et les flux vidéo
         // que leurs propres `.ignoresSafeArea()` avaient étendus jusqu'au bord —
         // et le fond BLANC du `fullScreenCover` transparaissait en bandeau sous
-        // la Dynamic Island (retour user 2026-08-18, capture).
+        // la Dynamic Island (capture).
         //
         // Le chrome haut ne perd rien : il ré-encarte lui-même la safe area via
         // `chromeTopInset`, seule façon de la retrouver sous un conteneur qui
         // l'ignore (le proxy d'un GeometryReader y répond 0).
         .ignoresSafeArea()
-        // Morph PiP (retour user 2026-08-12) : la réduction vers la bannière
-        // et l'agrandissement depuis elle sont portés par CE trio scale/
-        // opacité/coins — le fullScreenCover est basculé SANS animation
-        // système (withTransaction) pour que la contraction/expansion soit LA
-        // transition. Ancre .top : la bannière PiP vit en haut du viewport.
-        .scaleEffect(1 - 0.9 * pipMorphProgress, anchor: .top)
-        .opacity(1 - 0.55 * Double(pipMorphProgress))
-        .clipShape(RoundedRectangle(cornerRadius: pipMorphProgress * 32, style: .continuous))
+        // Morph PiP (P18.4 · P18.8) : vers l'appel réduit et depuis lui, présenté
+        // SANS animation système — transformation et opacité seulement.
+        .modifier(CallPipMorphEffect(target: pipMorphTarget, progress: $pipMorphProgress))
         .offset(y: swipeDownOffset)
         .statusBarHidden(true)
         // L'écran d'appel est blanc-sur-fond-sombre fixe (cf. callBackground).
@@ -258,21 +241,17 @@ struct CallView: View {
         // #8735 — chaque contrôle de l'écran d'appel dit qu'il est touché par
         // CETTE porte (`CallPressLabel`, « Sortie », les rangées du (…)).
         .environment(\.callChromeInteraction, { noteChromeInteraction($0) })
+        .environment(\.callGlassTone, CallGlassTone.resolve(showsReceivedScreen: GroupCallSpotlight.showsReceivedScreen(isGroupStage: isGroupStage, isRemoteSharing: callManager.screenShare.isRemoteSharing, focus: groupStageFocus)))
         .onReceive(transcriptionService.$isShowingOverlay) { showTranscript = $0 }
         .onAppear {
             startPulseAnimation()
-            // Expansion depuis la bannière PiP : le contenu démarre contracté
-            // vers le haut (là où vivait la bannière) puis s'étire en plein
-            // écran — mouvement inverse de collapseIntoPip(), même ressort.
-            if callManager.consumePendingPipExpansion(), !reduceMotion {
-                pipMorphProgress = 1
-                withAnimation(.spring(response: 0.45, dampingFraction: 0.82)) {
-                    pipMorphProgress = 0
-                }
-            }
+            CallPipMorph.playExpansion(from: callManager.consumePendingPipExpansion(), reduceMotion: reduceMotion, target: $pipMorphTarget, progress: $pipMorphProgress)
         }
         .onDisappear {
             stopPulseAnimation()
+        }
+        .onReceive(CallPipMorph.collapseRequests) {
+            if CallPipMorph.consumePendingCollapse() { collapseIntoPip() }
         }
         .task(id: callManager.remoteUserId) {
             await resolveRemoteProfile(userId: callManager.remoteUserId)
@@ -334,7 +313,7 @@ struct CallView: View {
         }
     }
 
-    // Débordement de pile sur iPhone (2026-09-30, 5 `.ips` `___chkstk_darwin`
+    // Débordement de pile sur iPhone (5 `.ips` `___chkstk_darwin`
     // dans `closure #1 in CallView.callSurface`) : la fermeture du `ZStack`
     // réservait la trame de TOUTES ses branches à la fois, au-delà du 1 Mo de
     // pile du fil principal d'un appareil (le simulateur en a 8 et ne le voit
@@ -345,14 +324,15 @@ struct CallView: View {
 
     @ViewBuilder
     private var surfaceBackdropBody: some View {
-        if shouldShowSelfPreviewBackground {
-            // §7.7 — self-preview background mirrors only the front camera.
-            LocalCameraVideoView(track: callManager.localVideoTrack, intendedFront: callManager.isUsingFrontCamera, contentMode: .scaleAspectFill)
-                .ignoresSafeArea()
-            Color.black.opacity(MeeshyOpacity.medium)
-                .ignoresSafeArea()
-        } else {
+        ZStack {
             callBackground
+            if shouldShowSelfPreviewBackground {
+                // §7.7 — self-preview background mirrors only the front camera.
+                LocalCameraVideoView(track: callManager.localVideoTrack, intendedFront: callManager.isUsingFrontCamera, contentMode: .scaleAspectFill)
+                    .ignoresSafeArea()
+                Color.black.opacity(MeeshyOpacity.medium)
+                    .ignoresSafeArea()
+            }
         }
     }
 
@@ -385,13 +365,7 @@ struct CallView: View {
                     IncomingCallView(callManager: callManager, peerProfile: remoteProfile)
                 }
             case .offering:
-                // `.offering` = SDP offer émis, en attente de l'answer du
-                // peer = en attente que l'appelé tape "Accepter" sur CallKit.
-                // L'utilisateur attend toujours une réponse humaine — afficher
-                // l'UI de "Sonnerie" (outgoingRingingView), pas "Connexion".
-                // La transition vers connectingView ne se fait qu'après que
-                // handleRemoteAnswer ait reçu l'answer SDP = preuve formelle
-                // que le peer a accepté.
+                // Offre émise, l'appelé n'a pas encore décroché : c'est encore la sonnerie.
                 outgoingRingingView
             case .connecting:
                 connectingView

@@ -16,7 +16,7 @@ import Foundation
 ///   texte servi (Prisme) — l'appelant la fournit, la loi ne redescend rien.
 /// - **Un message protégé** (éphémère, vue unique, flouté, chiffré) se dit
 ///   par un libellé neutre à la place du nom de la conversation : aucun texte
-///   du message ne part vers l'écran verrouillé.
+///   du message ne part vers l'écran verrouillé, ni la photo de l'expéditeur.
 enum VoicePlaybackActivityLaw {
 
     struct Track: Equatable, Sendable {
@@ -30,6 +30,14 @@ enum VoicePlaybackActivityLaw {
         var trackLanguage: String?
         var isTranslatedTrack: Bool
         var durationHint: TimeInterval
+        var senderAvatarURL: String? = nil
+    }
+
+    /// La photo de l'expéditeur à déposer pour la vue : rangée sous la piste
+    /// jouée, elle change avec elle (#9816).
+    struct Avatar: Equatable, Sendable {
+        let key: String
+        let url: String
     }
 
     struct Input: Equatable, Sendable {
@@ -94,8 +102,18 @@ enum VoicePlaybackActivityLaw {
             anchor: input.now,
             trackLanguage: track.trackLanguage?.uppercased(),
             isTranslatedTrack: track.isTranslatedTrack,
-            upNextCount: max(0, input.upNextCount)
+            upNextCount: max(0, input.upNextCount),
+            avatarKey: avatar(for: track)?.key
         )
+    }
+
+    /// Aucune photo pour un message protégé : rien de l'expéditeur au-delà
+    /// de son nom ne part vers l'écran verrouillé (#9816).
+    static func avatar(for track: Track) -> Avatar? {
+        guard !track.isProtected,
+              let url = track.senderAvatarURL?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !url.isEmpty else { return nil }
+        return Avatar(key: track.attachmentId, url: url)
     }
 
     /// Où la barre en est À `date`, d'après ce que l'activité affiche.

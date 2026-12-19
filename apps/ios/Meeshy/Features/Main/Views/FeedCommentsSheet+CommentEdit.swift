@@ -24,7 +24,6 @@ extension CommentsSheetView {
         let flags = MessageEffectFlags(rawValue: UInt32(clamping: target.effectFlags))
         commentBlurEnabled = flags.contains(.blurred)
         commentEffects = MessageEffects(flags: flags.subtracting(.blurred))
-        HapticFeedback.light()
     }
 
     func cancelEditComment() {

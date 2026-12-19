@@ -26,7 +26,11 @@ class SessionRefusalCenterTest {
         override fun erase() { saved = null }
     }
 
-    private class Rig(active: String?, backupOf: String? = active) {
+    private class Rig(
+        active: String?,
+        backupOf: String? = active,
+        deviceData: Set<AccountDeviceDataEraser> = emptySet(),
+    ) {
         val order = mutableListOf<String>()
         val notifier = SessionRefusalNotifier()
         val tokens = InMemoryTokenStore(jwt = "jwt", sessionToken = "s", userId = active)
@@ -39,6 +43,7 @@ class SessionRefusalCenterTest {
             notifier, tokens, saved, shelf, backup,
             stopSocket = { order += "socket-stopped" },
             closeSession = { order += "purged-awaiting=${notifier.isAwaitingRetirement("u1")}"; tokens.clear() },
+            deviceData = deviceData,
         )
     }
 
@@ -92,5 +97,34 @@ class SessionRefusalCenterTest {
         rig.center.retire("u1")
         rig.center.acknowledgeClosed()
         assertThat(rig.center.closed.value).isFalse()
+    }
+
+    @Test
+    fun `ce que l appareil garde au nom du compte supprime est efface, et rien pour un autre compte`() = runTest {
+        val erased = mutableListOf<String>()
+        val rig = Rig(active = "u2", deviceData = setOf(AccountDeviceDataEraser { erased += it; true }))
+        rig.notifier.notifyAccountDeleted("u1")
+        rig.center.retire("u1")
+
+        assertThat(erased).containsExactly("u1")
+    }
+
+    @Test
+    fun `un gardien qui echoue ou leve n empeche ni les autres ni la fin du retrait`() = runTest {
+        val erased = mutableListOf<String>()
+        val rig = Rig(
+            active = "u1",
+            deviceData = linkedSetOf(
+                AccountDeviceDataEraser { error("disque refuse") },
+                AccountDeviceDataEraser { false },
+                AccountDeviceDataEraser { erased += it; true },
+            ),
+        )
+        rig.notifier.notifyAccountDeleted("u1")
+        rig.center.retire("u1")
+
+        assertThat(erased).containsExactly("u1")
+        assertThat(rig.notifier.isAwaitingRetirement("u1")).isFalse()
+        assertThat(rig.saved.accounts.value.map { it.id }).containsExactly("u2")
     }
 }

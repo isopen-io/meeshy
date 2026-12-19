@@ -3,6 +3,7 @@ import AVFoundation
 import UIKit
 import ImageIO
 import VideoToolbox
+import MeeshyUI
 import MeeshySDK
 import os
 
@@ -87,12 +88,14 @@ extension MediaContext {
     /// budget du contexte et qualité de sa préférence. Un avatar se réduit toujours :
     /// il ne s'affiche jamais en grand.
     nonisolated func outgoingImagePolicy(compresses: Bool, qualityPercent: Int, keepsLocation: Bool,
-                                         heicDelivery: HEICDelivery = .jpegCompatibility) -> OutgoingImagePolicy {
+                                         heicDelivery: HEICDelivery = .jpegCompatibility,
+                                         locationDecimalPlaces: Int? = nil) -> OutgoingImagePolicy {
         let forte = compresses || self == .avatar
         return OutgoingImagePolicy(maxPixelDimension: maxImageDimension, compresses: forte,
                                    quality: forte ? OutgoingImagePolicy.quality(percent: qualityPercent)
                                                   : OutgoingImagePolicy.perceptualQuality,
-                                   keepsLocation: keepsLocation, heicDelivery: heicDelivery)
+                                   keepsLocation: keepsLocation, heicDelivery: heicDelivery,
+                                   locationDecimalPlaces: locationDecimalPlaces)
     }
 
     /// **Un HEIC part tel quel (#11291), mais seulement là où l'envoi sait
@@ -104,14 +107,16 @@ extension MediaContext {
         self == .message ? HEICDeliveryMemo.delivery(in: defaults, now: now) : .jpegCompatibility
     }
 
-    /// La politique servie par les préférences de l'utilisateur.
+    /// La politique servie par les préférences de l'utilisateur. Le lieu gardé suit
+    /// la précision du lieu des publications (OPUS-13, `LocationSharingPreferences`).
     @MainActor
     func storedOutgoingImagePolicy() -> OutgoingImagePolicy {
         let document = UserPreferencesManager.shared.document
         return outgoingImagePolicy(compresses: document.compressImagesOnUpload,
                                    qualityPercent: document.imageCompressionQuality,
                                    keepsLocation: OutgoingImageLocationSetting.stored(),
-                                   heicDelivery: heicDelivery())
+                                   heicDelivery: heicDelivery(),
+                                   locationDecimalPlaces: LocationSharingPreferencesStore.shared.preferences.precision.decimalPlaces)
     }
 }
 
@@ -348,7 +353,7 @@ actor MediaCompressor {
     /// **Le writer encode les pixel buffers RAW** (orientation capteur), pas
     /// l'image affichée : la rotation part en métadonnée (`transform`). Le budget
     /// du contexte s'exprime côté AFFICHAGE ; on ajuste là puis on revient en
-    /// RAW, sinon l'encodeur étire un 16:9 en 9:16 (régression du 2026-04-30).
+    /// RAW, sinon l'encodeur étire un 16:9 en 9:16.
     private func writerGeometry(of track: AVAssetTrack, within budget: CGSize) async throws -> WriterGeometry {
         let rawSourceSize = try await track.load(.naturalSize)
         let transform = try await track.load(.preferredTransform)

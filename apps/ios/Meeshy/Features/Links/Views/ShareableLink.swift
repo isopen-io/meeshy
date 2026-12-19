@@ -21,12 +21,22 @@ struct ShareableLink: Identifiable {
     /// network — a staging URL would dead-end for the recipient.
     static let webBaseURL = "https://meeshy.me"
 
-    /// Raw post detail URL used as a graceful fallback when the gateway can't
+    /// L'adresse directe d'un contenu, canonique par NATURE (#22422) :
+    /// `/post`, `/reel`, `/story` ou `/mood` (`ContentLinkTarget.webURL`). Une
+    /// nature inconnue se lit comme un post.
+    static func directAddress(postId: String, type: PostType = .post) -> String {
+        ContentLinkTarget.webURL(origin: webBaseURL, type: type, postId: postId)
+    }
+
+    static func directAddress(of post: FeedPost) -> String {
+        directAddress(postId: post.id, type: PostType(rawValue: (post.type ?? "").uppercased()) ?? .post)
+    }
+
+    /// Direct content URL used as a graceful fallback when the gateway can't
     /// mint a TrackingLink (offline, rate-limited, etc.). The recipient still
-    /// lands on the post; only the attribution analytics are skipped.
-    /// Mirrors the `originalUrl` the gateway uses when minting the link.
-    static func fallback(forPostId postId: String, fileSource: ShareFileSource? = nil) -> ShareableLink? {
-        URL(string: "\(webBaseURL)/feeds/post/\(postId)").map { ShareableLink(url: $0, fileSource: fileSource) }
+    /// lands on the content; only the attribution analytics are skipped.
+    static func fallback(for post: FeedPost, fileSource: ShareFileSource? = nil) -> ShareableLink? {
+        URL(string: directAddress(of: post)).map { ShareableLink(url: $0, fileSource: fileSource) }
     }
 
     /// UN seul élément quand il y a un fichier à emporter : la source paresseuse,
@@ -131,8 +141,7 @@ nonisolated final class LazyShareFileProvider: UIActivityItemProvider, @unchecke
     /// est documenté pour rendre un objet DIFFÉRENT selon l'activité choisie.
     private let link: URL?
     private let produce: @MainActor @Sendable () async -> URL?
-    private let lock = NSLock()
-    private var produced: URL?
+    private let produced = Locked<URL?>(nil)
 
     init(placeholder: URL, typeIdentifier: String, link: URL? = nil,
          produce: @escaping @MainActor @Sendable () async -> URL?) {
@@ -147,7 +156,7 @@ nonisolated final class LazyShareFileProvider: UIActivityItemProvider, @unchecke
            directory.lastPathComponent.hasPrefix("share-placeholder-") {
             try? FileManager.default.removeItem(at: directory)
         }
-        guard let produced else { return }
+        guard let produced = produced.read({ $0 }) else { return }
         let directory = produced.deletingLastPathComponent()
         let ownsDirectory = directory.lastPathComponent.hasPrefix("media-save-")
         try? FileManager.default.removeItem(at: ownsDirectory ? directory : produced)
@@ -163,7 +172,7 @@ nonisolated final class LazyShareFileProvider: UIActivityItemProvider, @unchecke
             done.signal()
         }
         done.wait()
-        guard !isCancelled, let url = lock.withLock({ produced }) else { return "" }
+        guard !isCancelled, let url = produced.read({ $0 }) else { return "" }
         return url
     }
 
@@ -179,6 +188,6 @@ nonisolated final class LazyShareFileProvider: UIActivityItemProvider, @unchecke
     }
 
     private func store(_ url: URL?) {
-        lock.withLock { produced = url }
+        produced.mutate { $0 = url }
     }
 }

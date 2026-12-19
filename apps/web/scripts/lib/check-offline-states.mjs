@@ -38,6 +38,7 @@
  * constante mesurait la machine, jamais le produit (leçon 590).
  */
 import { awaitFact } from './await-fact.mjs';
+import { auRepos } from './reach-at-rest.mjs';
 
 /**
  * Cliquer une cible qui peut légitimement manquer — parce que le défaut qu'on
@@ -197,6 +198,7 @@ export async function checkOfflineStates({ browser, BASE, expect }) {
    */
   if (failedShown) {
     const band = page.locator('main li button[data-send-failed="retryable"]').first();
+    await auRepos(page);
     const box = await band.boundingBox();
     expect(
       box !== null && Math.round(box.height) >= 44,

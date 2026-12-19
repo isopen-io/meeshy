@@ -43,10 +43,10 @@ extension BubbleStandardLayout {
         onMediaTap(media)
     }
 
-    /// `AnyView` à la DÉCLARATION (2026-08-19). Le `switch items.count` à 4
+    /// `AnyView` à la DÉCLARATION. Le `switch items.count` à 4
     /// branches × `makeGridCell` produit un `_ConditionalContent` profond qui
     /// entrait dans le type de `BubbleStandardLayout.body` (47 niveaux). Trois
-    /// `.ips` device du 2026-08-10 meurent ICI, sur
+    /// `.ips` device meurent ICI, sur
     /// `com.apple.uikit.datasource.diffing` — pile de 512 Ko, pas 1 Mo.
     /// L'extraction de `BubbleGridCell` (voir `makeGridCell`) avait borné les
     /// CELLULES ; il restait à borner la GRILLE elle-même.
@@ -75,17 +75,15 @@ extension BubbleStandardLayout {
                 makeGridCell(item, cellPointWidth: gridMaxWidth, solo: true)
                     .frame(width: gridMaxWidth)
             } else {
-                makeGridCell(item, cellPointWidth: gridMaxWidth, solo: true)
-                    .frame(width: gridMaxWidth, height: 240)
+                let frame = BubbleSoloImageFrame.size(width: item.width, height: item.height, maxWidth: gridMaxWidth)
+                makeGridCell(item, cellPointWidth: frame.width, solo: true).frame(width: frame.width, height: frame.height)
             }
-
         case 2:
             HStack(spacing: gridSpacing) {
                 makeGridCell(items[0], cellPointWidth: halfW)
                 makeGridCell(items[1], cellPointWidth: halfW)
             }
             .frame(width: gridMaxWidth, height: 180)
-
         case 3:
             let leftW = (gridMaxWidth - gridSpacing) * 0.6
             let rightW = (gridMaxWidth - gridSpacing) * 0.4
@@ -99,7 +97,6 @@ extension BubbleStandardLayout {
                 .frame(width: rightW)
             }
             .frame(width: gridMaxWidth, height: 240)
-
         default:
             let overflow = items.count - 4
             VStack(spacing: gridSpacing) {
@@ -136,11 +133,11 @@ extension BubbleStandardLayout {
     /// site is not. This also lets SwiftUI cache the cell's structural
     /// identity across body re-evaluations.
     ///
-    /// **Nécessaire mais PAS suffisant (constat du 2026-08-19).** Cette
+    /// **Nécessaire mais PAS suffisant.** Cette
     /// extraction a borné les CELLULES ; la GRILLE, elle, restait un
     /// `@ViewBuilder` dont le `switch items.count` à 4 branches entrait en
     /// entier dans le type de `BubbleStandardLayout.body`. Trois `.ips` device
-    /// du 2026-08-10 sont morts ICI malgré ce correctif, sur
+    /// sont morts ICI malgré ce correctif, sur
     /// `com.apple.uikit.datasource.diffing` — un thread à 512 Ko, la moitié du
     /// main thread. C'est l'érasure de `visualMediaGrid` à sa DÉCLARATION qui a
     /// fermé la classe (voir sa doc).
@@ -217,18 +214,18 @@ extension BubbleStandardLayout {
             .contentShape(Rectangle())
             .onTapGesture {
                 guard reply.reference.opensQuotedTarget else { return }
-                HapticFeedback.light()
                 if reply.isStory {
                     onStoryReplyTap?(reply.reference.messageId)
                 } else {
                     onReplyTap?(reply.reference.messageId)
                 }
             }
+            .accessibilityAction(named: Text(String(localized: "a11y.main.quotedReply.open", bundle: .main))) { openQuotedTarget(reply) }
 
             Divider().background(dividerColor)
 
             visualMediaGrid
-                .background(Color.black)
+                .background(MediaTileBackdrop.color(mimeTypes: visualAttachments.map(\.mimeType)))
                 .overlay(alignment: .bottomTrailing) {
                     BubbleFooter(
                         model: resolvedFooter().0,
@@ -300,6 +297,9 @@ fileprivate struct BubbleGridCell: View {
     let onOpenProtected: (MessageAttachment) -> Void
 
     @State private var showReactionPicker = false
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
     /// L'image affichée par la case est ARRIVÉE (`onFullImageLoaded`) : le
     /// badge « télécharger » se tait, elle est sur l'appareil (#10370).
     @State private var displayedImageLanded = false
@@ -332,6 +332,11 @@ fileprivate struct BubbleGridCell: View {
         revealedAttachmentIds.contains(attachment.id)
     }
 
+    /// #4984 — une pièce encore voilée ne joue rien et ne dit pas qu'elle bouge.
+    private var animationMimeType: String {
+        attachmentIsProtected && !isRevealed ? "" : attachment.mimeType
+    }
+
     /// Une vidéo lisible a son corps à elle : un lecteur inline à trois
     /// contrôles (#8231). La tuile de débordement (« +N », dont le toucher
     /// ouvre le carrousel) et la pièce protégée gardent le corps commun, où la
@@ -356,7 +361,7 @@ fileprivate struct BubbleGridCell: View {
     /// écran, DownloadBadge centré pour l'image seule.
     private var standardBody: some View {
         ZStack {
-            Color.black
+            MediaTileBackdrop.color(mimeType: attachment.mimeType)
             mediaLayer
             overflowOverlay
             blurOverlay
@@ -377,10 +382,10 @@ fileprivate struct BubbleGridCell: View {
         // trop cher devant l'ouverture d'un média, c'est CE modificateur qu'on
         // retire — le geste de la bulle, lui, ne coûte rien.
         .modifier(QuickReactionDoubleTap(isEnabled: canReactPerImage) {
-            HapticFeedback.medium()
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) { showReactionPicker = true }
+            meeshyWithMotion(.rise, reduceMotion: reduceMotion) { showReactionPicker = true }
         })
         .onTapGesture(perform: handleTap)
+        .accessibilityAction(named: Text(String(localized: "a11y.post.media.open.hint", bundle: .main))) { handleTap() }
         .overlay(alignment: downloadPlacement.alignment) { downloadBadgeOverlay }
         .overlay(alignment: .bottomLeading) { reactionsBadge }
         // #9907 — l'appui long n'ouvre plus le sélecteur : il ouvre l'aperçu
@@ -420,7 +425,7 @@ fileprivate struct BubbleGridCell: View {
     }
 
     /// **Lecture inline à trois contrôles : son, lecture/pause, plein écran**
-    /// (#8231, porteur 2026-09-27). Le bouton lecture joue DANS la bulle ;
+    /// (#8231). Le bouton lecture joue DANS la bulle;
     /// toucher la vidéo ailleurs — le poster avant, la surface pendant — ouvre
     /// le plein écran, où la galerie reprend le moteur partagé à la même
     /// position. Les gestes vivent tous DANS le lecteur : un tap simultané
@@ -465,8 +470,7 @@ fileprivate struct BubbleGridCell: View {
         // tombait sur celui de la cellule et ouvrait le menu d'édition du
         // message. Il ouvre le sélecteur de CETTE pièce, comme la photo.
         .modifier(QuickReactionDoubleTap(isEnabled: canReactPerImage) {
-            HapticFeedback.medium()
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) { showReactionPicker = true }
+            meeshyWithMotion(.rise, reduceMotion: reduceMotion) { showReactionPicker = true }
         })
         .modifier(MessagePieceLongPress(attachmentId: attachment.id, enabled: offersPiecePreview))
         .modifier(PieceSpotlightRing(attachmentId: attachment.id, accentHex: contactColor))
@@ -491,9 +495,14 @@ fileprivate struct BubbleGridCell: View {
     private var mediaLayer: some View {
         switch attachment.type {
         case .image:
-            BubbleGridImageView(attachment: attachment, cellPointWidth: cellPointWidth,
-                                onFullImageLoaded: { displayedImageLanded = true })
-                .modifier(MediaDescriptionLabel(text: spokenDescription))
+            AnimatedAttachmentImage(mimeType: animationMimeType, fileUrl: attachment.fileUrl,
+                                    pointSize: cellPointWidth, inGrid: !solo || overflowCount > 0,
+                                    byteSize: attachment.fileSize, contentMode: solo ? .fit : .fill) {
+                BubbleGridImageView(attachment: attachment, cellPointWidth: cellPointWidth,
+                                    contentMode: solo ? .fit : .fill,
+                                    onFullImageLoaded: { displayedImageLanded = true })
+            }
+            .modifier(MediaDescriptionLabel(text: spokenDescription))
         case .video:
             ConversationVideoPoster(attachment: attachment,
                                     accentHex: contactColor,
@@ -538,7 +547,7 @@ fileprivate struct BubbleGridCell: View {
                     Text("\(attachment.viewOnceCount)")
                         // Doctrine 86i : compteur dans une pastille circulaire fixe 18×18 → figé.
                         .font(MeeshyFont.relative(MeeshyFont.microSize, weight: .bold, design: .monospaced))
-                        .foregroundColor(.white)
+                        .foregroundStyle(Color.white)
                         .frame(width: 18, height: 18)
                         .background(
                             Circle()
@@ -578,7 +587,6 @@ fileprivate struct BubbleGridCell: View {
     private func handleTap() {
         guard !attachmentIsProtected || isRevealed else { return handleReveal() }
         openFullscreen()
-        HapticFeedback.light()
     }
 
     /// L'ouverture elle-même, sans la garde de révélation.
@@ -590,7 +598,7 @@ fileprivate struct BubbleGridCell: View {
     private func openFullscreen() {
         if overflowCount > 0 {
             carouselIndex = allVisualAttachments.firstIndex(where: { $0.id == attachment.id }) ?? 0
-            withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) {
+            meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                 showCarousel = true
             }
         } else {
@@ -609,16 +617,40 @@ fileprivate struct BubbleGridCell: View {
     private func handleReveal() {
         switch ProtectedContentTap.resolve(cell: attachment) {
         case .openFullscreen(let media):
-            HapticFeedback.medium()
             onOpenProtected(media)
         case .revealInPlace:
-            HapticFeedback.medium()
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
+            meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                 _ = revealedAttachmentIds.insert(attachment.id)
             }
         default:
             break
         }
+    }
+}
+
+// MARK: - BubbleSoloImageFrame — la case d'une image seule suit son ratio (#18678)
+
+/// **Une image seule s'affiche entière, à ses proportions** (retour porteur,
+/// #18678) : portrait, paysage ou carré, bornée en largeur (`maxWidth`) et en
+/// hauteur (`maxHeightRatio` × largeur, le plafond de la vidéo seule), jamais
+/// recadrée. Un ratio extrême garde un plancher `minSide` sur l'autre côté ;
+/// l'image y est posée en `.fit`. Sans dimensions connues, la case historique.
+/// La grille à 2, 3 et 4+ pièces reste en remplissage : seule l'image seule
+/// change. Partagée par la bulle et le Fil (`FocalMediaGridLayout`).
+nonisolated enum BubbleSoloImageFrame {
+    static let maxHeightRatio: CGFloat = 1.6
+    static let minSide: CGFloat = 80
+    static let fallbackHeight: CGFloat = 240
+
+    static func size(width: Int?, height: Int?, maxWidth: CGFloat,
+                     maxHeight: CGFloat? = nil, minSide: CGFloat = minSide) -> CGSize {
+        guard let width, let height, width > 0, height > 0 else {
+            return CGSize(width: maxWidth, height: fallbackHeight)
+        }
+        let ratio = CGFloat(width) / CGFloat(height)
+        let fitted = min(maxWidth / ratio, maxHeight ?? maxWidth * maxHeightRatio)
+        let boxWidth = max(min(maxWidth, fitted * ratio), min(minSide, maxWidth))
+        return CGSize(width: boxWidth.rounded(), height: max(fitted, minSide).rounded())
     }
 }
 
@@ -629,6 +661,9 @@ fileprivate struct BubbleGridImageView: View {
     /// Largeur en points de la cellule (décidée par `visualMediaGrid`). Sert à
     /// choisir la variante d'image la plus légère suffisante (bande passante 5.2).
     let cellPointWidth: CGFloat
+    /// `.fit` pour l'image seule, dont la case suit déjà son ratio
+    /// (`BubbleSoloImageFrame`) : elle n'est jamais coupée (#18678).
+    var contentMode: ContentMode = .fill
     /// Le plein format affiché est résident — relayé au badge (#10370).
     var onFullImageLoaded: (@MainActor () -> Void)? = nil
 
@@ -684,12 +719,12 @@ fileprivate struct BubbleGridImageView: View {
             ) {
                 Color(hex: attachment.thumbnailColor).shimmer()
             }
-            .aspectRatio(contentMode: .fill)
+            .aspectRatio(contentMode: contentMode)
             .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
             .clipped()
         } else {
             Color(hex: attachment.thumbnailColor)
-                .overlay(Image(systemName: "photo").foregroundColor(.white.opacity(MeeshyOpacity.strong)))
+                .overlay(Image(systemName: "photo").foregroundStyle(Color.white.opacity(MeeshyOpacity.strong)))
         }
     }
 }
@@ -724,8 +759,9 @@ private struct AttachmentBlurOverlayView: View {
         .accessibilityElement(children: .combine)
         .accessibilityLabel(isViewOnce ? String(localized: "bubble.media.a11y.viewOnce", defaultValue: "Média à voir une fois", bundle: .main) : String(localized: "bubble.media.a11y.masked", defaultValue: "Média masqué", bundle: .main))
         .accessibilityHint(hint ?? "")
-        .accessibilityAddTraits(.isButton)
         .onTapGesture { onReveal() }
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { onReveal() }
     }
 }
 

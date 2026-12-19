@@ -3,7 +3,7 @@ import type { InfiniteData } from '@tanstack/react-query';
 
 import type { CommunityPage, CommunitySummary } from '@/lib/api/communities';
 
-import { cachedSearchPlaceholder, communityAccent, compactCount, conversationTitleOf, findCachedCommunity, membershipActionOf } from './view';
+import { cachedSearchPlaceholder, canPublishIn, canReportCommunity, communityAccent, compactCount, conversationTitleOf, findCachedCommunity, membershipActionOf } from './view';
 
 /**
  * LES RÈGLES PURES DES ÉCRANS DE COMMUNAUTÉ (#6364) — ce que les cartes, le
@@ -106,5 +106,63 @@ describe('membershipActionOf — miroir `CommunityDetailView.actionsSection` (#6
 
   test('sans lecteur identifié, rien', () => {
     expect(membershipActionOf(summary({ viewerRole: null, createdBy: 'u-owner' }), null)).toBe('none');
+  });
+  test('une communauté qui valide chaque entrée se DEMANDE (#19868)', () => {
+    expect(membershipActionOf(summary({ viewerRole: null, createdBy: 'u-owner', requiresJoinApproval: true }), 'u-me')).toBe('request');
+  });
+
+  test('une demande déjà en attente se lit « Demande envoyée », jamais un second envoi (#19868)', () => {
+    expect(
+      membershipActionOf(summary({ viewerRole: null, createdBy: 'u-owner', requiresJoinApproval: true, viewerJoinRequest: 'pending' }), 'u-me'),
+    ).toBe('requested');
+  });
+
+  test('un refus récent se lit « Demande refusée » jusqu’à sa date, puis la demande redevient possible (#19879)', () => {
+    const refused = summary({ viewerRole: null, createdBy: 'u-owner', requiresJoinApproval: true, viewerJoinRequest: null, viewerJoinRetryAt: '2026-11-26T10:00:00.000Z' });
+    expect(membershipActionOf(refused, 'u-me', new Date('2026-11-20T10:00:00.000Z'))).toBe('declined');
+    expect(membershipActionOf(refused, 'u-me', new Date('2026-11-26T10:00:00.000Z'))).toBe('request');
+  });
+
+  test('une demande en attente l’emporte sur un vieux refus (#19879)', () => {
+    const both = summary({ viewerRole: null, createdBy: 'u-owner', requiresJoinApproval: true, viewerJoinRequest: 'pending', viewerJoinRetryAt: '2026-11-26T10:00:00.000Z' });
+    expect(membershipActionOf(both, 'u-me', new Date('2026-11-20T10:00:00.000Z'))).toBe('requested');
+  });
+
+  test('un membre d’une communauté qui valide chaque entrée la QUITTE (#19868)', () => {
+    expect(membershipActionOf(summary({ viewerRole: 'member', createdBy: 'u-owner', requiresJoinApproval: true }), 'u-me')).toBe('leave');
+  });
+});
+
+describe('canPublishIn — qui publie dans une communauté (#21454, `mayPublishInCommunity`)', () => {
+  test('un membre, un modérateur, un administrateur publient', () => {
+    expect(canPublishIn(summary({ viewerRole: 'member' }), 'u1')).toBe(true);
+    expect(canPublishIn(summary({ viewerRole: 'moderator', isPrivate: true }), 'u1')).toBe(true);
+    expect(canPublishIn(summary({ viewerRole: 'admin' }), 'u1')).toBe(true);
+  });
+
+  test('le créateur publie, même si son rôle n’est pas servi', () => {
+    expect(canPublishIn(summary({ createdBy: 'u1' }), 'u1')).toBe(true);
+  });
+
+  test('un non-membre, un visiteur sans compte, ou un rôle inconnu ne publient pas (fail-closed)', () => {
+    expect(canPublishIn(summary({ viewerRole: null }), 'u1')).toBe(false);
+    expect(canPublishIn(summary({ viewerRole: 'member' }), null)).toBe(false);
+    expect(canPublishIn(summary(), 'u1')).toBe(false);
+  });
+});
+
+describe('canReportCommunity — qui signale une communauté (#21975, la règle de #21973)', () => {
+  test('un membre, un non-membre d’une publique, un modérateur signalent', () => {
+    expect(canReportCommunity(summary({ viewerRole: 'member', createdBy: 'u-owner' }), 'u1')).toBe(true);
+    expect(canReportCommunity(summary({ viewerRole: null, createdBy: 'u-owner' }), 'u1')).toBe(true);
+    expect(canReportCommunity(summary({ viewerRole: 'moderator', isPrivate: true, createdBy: 'u-owner' }), 'u1')).toBe(true);
+  });
+
+  test('le créateur ne signale pas sa propre communauté', () => {
+    expect(canReportCommunity(summary({ viewerRole: 'admin', createdBy: 'u1' }), 'u1')).toBe(false);
+  });
+
+  test('sans compte, rien ne s’offre', () => {
+    expect(canReportCommunity(summary({ createdBy: 'u-owner' }), null)).toBe(false);
   });
 });

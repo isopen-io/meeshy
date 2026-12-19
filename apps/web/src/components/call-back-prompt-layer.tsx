@@ -1,7 +1,10 @@
 import { useStore } from 'zustand/react';
 
+import { MeeshyGlass } from '@/components/kit/meeshy-glass-tone';
 import { callActions } from '@/lib/calls/call-actions';
+import { identifyCallBack } from '@/lib/calls/call-back-intent';
 import { callBackPromptStore } from '@/lib/calls/call-back-prompt';
+import { callIdentityStore, type CallIdentity } from '@/lib/calls/call-notice';
 import type { StartCallRequest } from '@/lib/calls/engine';
 import { translate } from '@/lib/i18n-catalog';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
@@ -11,10 +14,14 @@ import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interfac
  * par `call-layer.tsx` quand un rappel attend son geste. Le navigateur bloque
  * le son d'un onglet que personne n'a touché : l'appel partirait muet. Le
  * toucher « Appeler » compose DANS le geste, ce qui débloque la sonnerie et la
- * voix ; « Annuler » oublie le rappel.
+ * voix ; « Annuler » oublie le rappel. Sur le verre du kit (loi 18.1, #18223), comme l'appel réduit.
+ * L'identité se relit À CHAQUE RENDU, depuis le registre que l'en-tête du fil
+ * tient : une adresse ne porte plus ni nom ni groupe (#18907), et à froid le
+ * fil se charge souvent après que l'invite s'est posée. Tant qu'aucun nom n'est
+ * connu, l'invite ne s'offre pas — un appel de groupe composé en tête-à-tête
+ * se terminerait au premier départ.
  */
 
-const PILL_BG = 'color-mix(in srgb, var(--color-media-backdrop) 92%, transparent)';
 const ANSWER = 'var(--ios-success)';
 
 export type CallBackPromptPanelProps = {
@@ -31,11 +38,12 @@ export function CallBackPromptPanel({ request, language, onCall, onCancel }: Cal
       ? translate(language, video ? 'call.action.video' : 'call.action.audio')
       : translate(language, video ? 'callBackPrompt.video' : 'callBackPrompt.audio', { name: request.title });
   return (
-    <div
+    <MeeshyGlass
       role="alertdialog"
       aria-label={question}
-      className="fixed inset-x-3 z-[210] mx-auto flex max-w-md items-center gap-3 rounded-card p-3 shadow-lg"
-      style={{ background: PILL_BG, color: 'var(--color-on-media)', top: 'calc(env(safe-area-inset-top) + 3.75rem)' }}
+      density="dense"
+      className="fixed inset-x-3 z-[210] mx-auto flex max-w-md items-center gap-3 rounded-card p-3"
+      style={{ color: 'var(--color-on-media)', top: 'calc(env(safe-area-inset-top) + 3.75rem)' }}
       data-call-back-prompt={request.media}
     >
       <p className="min-w-0 flex-1 truncate text-body font-semibold">{question}</p>
@@ -51,21 +59,26 @@ export function CallBackPromptPanel({ request, language, onCall, onCancel }: Cal
       >
         {translate(language, 'callBackPrompt.call')}
       </button>
-    </div>
+    </MeeshyGlass>
   );
 }
 
+const NO_IDENTITY: CallIdentity = { title: '', avatar: null, isGroup: false };
+
 export default function CallBackPromptLayer() {
   const request = useStore(callBackPromptStore, (state) => state.request);
+  const known = useStore(callIdentityStore, (state) => (request === null ? undefined : state.byConversation[request.conversationId]));
   if (request === null) return null;
+  const identified = identifyCallBack(request, known ?? NO_IDENTITY);
+  if (identified.title === '') return null;
   const forget = () => callBackPromptStore.setState({ request: null });
   return (
     <CallBackPromptPanel
-      request={request}
+      request={identified}
       language={currentInterfaceLanguage()}
       onCall={() => {
         forget();
-        callActions.start(request);
+        callActions.start(identified);
       }}
       onCancel={forget}
     />

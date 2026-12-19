@@ -1,0 +1,7 @@
+@media (prefers-reduced-motion: no-preference) {
+  [data-theme-crossfade]::view-transition-old(root),
+  [data-theme-crossfade]::view-transition-new(root) {
+    animation-duration: var(--motion-reduced-duration);
+    animation-timing-function: var(--motion-reduced);
+  }
+}

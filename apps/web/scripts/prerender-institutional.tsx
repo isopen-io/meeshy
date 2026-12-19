@@ -36,9 +36,14 @@ import budgets from '../budgets.json';
 import { InstitutionalPage } from '../src/institutional/page';
 import { INSTITUTIONAL_PAGES } from '../src/institutional/pages';
 import type { ContentPage } from '../src/institutional/type';
+import type { SitePage } from '../src/landing/site-chrome';
 import { meeViewFiles } from '../src/institutional/mee-views';
 import { INLINE_SCHEME_BOOTSTRAP } from '../src/lib/inline-scheme-bootstrap.js';
 import { loadInterfaceCatalog } from '../src/lib/i18n-catalog';
+import { LANDING_LANGUAGES } from '../src/landing/landing-languages';
+import { ACCOUNT_DELETION_GUIDE_KEYS, translateAccountDeletionGuide } from '../src/lib/i18n-account-deletion-guide';
+import { accountDeletionDocumentFile, deletionGuideDocument } from '../src/institutional/deletion-guide-document';
+import { pruneUnusedCustomProperties } from './lib/prune-custom-properties.mjs';
 import { resolveDistDir } from './lib/resolve-dist-dir.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -117,18 +122,21 @@ const escape = (s: string): string =>
 /** Un texte tel que `react-dom/server` l'écrit dans le corps — l'apostrophe y devient `&#x27;`. */
 const served = (s: string): string => escape(s).replace(/'/g, '&#x27;');
 
-function document(route: string, page: ContentPage, sheet: string): string {
-  const body = renderToStaticMarkup(<InstitutionalPage page={page} version={VERSION} />);
+function document(route: SitePage, page: ContentPage, sheet: string): string {
+  const body = renderToStaticMarkup(<InstitutionalPage page={page} route={route} version={VERSION} />);
   const url = `${ORIGIN}/${route}`;
   /* « À propos de Meeshy · Meeshy » : le suffixe de marque ne s'ajoute qu'aux
      titres qui ne la portent pas déjà. Un onglet qui bégaie le nom du produit
      est le premier signe qu'un gabarit a été appliqué sans être lu. */
   const title = page.title.includes('Meeshy') ? page.title : `${page.title} · Meeshy`;
-  return `<!doctype html>
+  /* La table des jetons arrive entière dans la feuille inlinée ; seules les
+     propriétés que le document LIT voyagent, comme sur la landing (#21170). */
+  return pruneUnusedCustomProperties(`<!doctype html>
 <html lang="fr" class="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
 <title>${escape(title)}</title>
 <meta name="description" content="${escape(page.description)}">
 <link rel="canonical" href="${escape(url)}">
@@ -155,7 +163,7 @@ function document(route: string, page: ContentPage, sheet: string): string {
 </head>
 <body>${body}</body>
 </html>
-`;
+`);
 }
 
 /**
@@ -224,6 +232,7 @@ function check(route: string, html: string, page: ContentPage): void {
     failures.push("le script d'amorçage du schéma est absent ou altéré");
   }
   if (!html.includes('property="og:description"')) failures.push('og:description absent');
+  if (!html.includes('<meta name="color-scheme" content="dark light">')) failures.push('meta color-scheme absente : éclair blanc avant la feuille (#21151)');
   /* L'APERÇU D'UN LIEN PARTAGÉ (#10192) : une image 1200 × 630, servie par
      l'image web (adresse ABSOLUE : la coque, qui ne l'embarque pas, la lit
      aussi en ligne), et la grande carte qui la montre. */
@@ -308,6 +317,45 @@ for (const { route, page } of PAGES) {
   );
 }
 console.log(`  ${' '.repeat(13)}${String(Math.round((total / 1024) * 100) / 100).padStart(6)} Ko pour les ${PAGES.length}\n`);
+
+/**
+ * LE GUIDE DE `/account/deletion`, SEPT DOCUMENTS (#21170, décision porteur
+ * du 2026-11-30) — la page que Google Play lit, servie par nginx sans le
+ * paquet de l'application. La feuille institutionnelle porte l'en-tête, le
+ * pied et le choix de langue ; `deletion-guide.css`, CSS plat, s'y ajoute
+ * telle quelle. Le plafond est celui des pages institutionnelles.
+ */
+const deletionSheet = `${sheet}\n${readFileSync(join(HERE, '../src/styles/deletion-guide.css'), 'utf8')}`;
+for (const language of LANDING_LANGUAGES) {
+  await loadInterfaceCatalog(language);
+  const html = pruneUnusedCustomProperties(
+    deletionGuideDocument({
+      language,
+      origin: ORIGIN,
+      sheet: deletionSheet,
+      schemeScript: INLINE_SCHEME_BOOTSTRAP,
+      version: VERSION,
+      ogImagePath: BRAND_OG_IMAGE_PATH,
+      ogImageAlt: SHARE_PREVIEW_COPY[language].brandImageAlt,
+    }),
+  );
+  const body = /<body>([\s\S]*)<\/body>/.exec(html)?.[1] ?? '';
+  const missing = ACCOUNT_DELETION_GUIDE_KEYS.filter((key) => !body.includes(served(translateAccountDeletionGuide(language, key))));
+  const absent = subresources(html).filter((url) => !existsSync(join(DIST, url.replace(/^\//, '').replace(/[?#].*$/, ''))));
+  if (missing.length > 0 || absent.length > 0) {
+    console.error(`\n  /account/deletion (${language}) — texte absent : ${missing.join(', ') || 'aucun'} ; sous-ressource absente : ${absent.join(', ') || 'aucune'}`);
+    process.exit(1);
+  }
+  const file = join(DIST, accountDeletionDocumentFile(language));
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, html);
+  const gzKb = Math.round((gzipSync(Buffer.from(html), { level: 9 }).length / 1024) * 100) / 100;
+  if (gzKb > INSTITUTIONAL_PAGE_BUDGET_KB) {
+    overBudget.push(`/account/deletion (${language}) : ${gzKb} Ko gzip, plafond ${INSTITUTIONAL_PAGE_BUDGET_KB} Ko (budgets.json → institutional_page.kb)`);
+  }
+  console.log(`  /account/deletion ${language} ${String(gzKb).padStart(6)} Ko gzip`);
+}
+await loadInterfaceCatalog('fr');
 
 /**
  * LE GATE (revue de #5606, défaut 3) — un dépassement rend le script en

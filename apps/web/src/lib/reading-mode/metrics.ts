@@ -18,8 +18,8 @@ import type { CSSProperties } from 'react';
 export const ROW_PADDING_VERTICAL = 3;
 export const ROW_PADDING_HORIZONTAL = 16;
 
-/** `FocalMetrics.Row.groupTopPadding` — respiration entre deux groupes d'expéditeur. */
-export const GROUP_TOP_PADDING = 8;
+/** `FocalMetrics.Row.groupTopPadding` — respiration entre deux groupes d'expéditeur (4 depuis le resserrement du fil, #24725). */
+export const GROUP_TOP_PADDING = 4;
 
 /** `FocalMetrics.Avatar.size` — la pastille RENDUE (22), distincte du cadre réservé (34). */
 export const AVATAR_SIZE = 22;
@@ -263,11 +263,11 @@ export const HIDDEN_CHROME_EASE_OUT_MS = 250;
 /**
  * `MessageDayStickyPlacement.topOffset` (`MessageDayStickyOverlay.swift:19`)
  * — « 60 = padding haut du header (8) + rangée de contrôles (~44) + marge
- * (8) — la pill démarre SOUS le header ». `MessageDayStickyOverlay.swift:65`
- * fixe le fondu à `0.18` s.
+ * (8) — la pill démarre SOUS le header ». Son fondu suit le jeton `rise` du
+ * kit (`.meeshyMotion(.rise, …)`, 360 ms dans `MeeshyMotionRecipe.swift`).
  */
 export const DAY_PILL_TOP = 60;
-export const DAY_PILL_FADE_MS = 180;
+export const DAY_PILL_FADE_MS = 360;
 
 /**
  * L'ARITHMÉTIQUE iOS EST REDEVENUE ENTIÈRE (#6213) — et la constante qui

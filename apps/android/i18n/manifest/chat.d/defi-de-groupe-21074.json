@@ -1,0 +1,124 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:chat": {
+      "resDir": "feature/chat/src/main/res",
+      "entries": [
+        {
+          "catalog": "app",
+          "iosKey": "game.group_challenge.section",
+          "androidName": "group_challenge_section",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "game.group_challenge.intro",
+          "androidName": "group_challenge_intro",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "game.group_challenge.chosen",
+          "androidName": "group_challenge_chosen",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "game.group_challenge.offline",
+          "androidName": "group_challenge_offline",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "game.group_challenge.choose",
+          "androidName": "group_challenge_choose",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "game.group_challenge.targets",
+          "androidName": "group_challenge_targets",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "game.group_challenge.template.group_messages",
+          "androidName": "group_challenge_template_group_messages",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "game.group_challenge.template.group_voice",
+          "androidName": "group_challenge_template_group_voice",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "game.group_challenge.template.group_reactions",
+          "androidName": "group_challenge_template_group_reactions",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "game.group_challenge.template.group_prism",
+          "androidName": "group_challenge_template_group_prism",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "game.group_challenge.template.unknown",
+          "androidName": "group_challenge_template_unknown",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "game.group_challenge.refusal.not_member",
+          "androidName": "group_challenge_refusal_not_member",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "game.group_challenge.refusal.not_a_group",
+          "androidName": "group_challenge_refusal_not_a_group",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "game.group_challenge.refusal.already_chosen",
+          "androidName": "group_challenge_refusal_already_chosen",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "game.group_challenge.refusal.not_offered",
+          "androidName": "group_challenge_refusal_not_offered",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "game.group_challenge.refusal.generic",
+          "androidName": "group_challenge_refusal_generic",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "game.group_challenge.progress",
+          "androidName": "group_challenge_progress",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "game.group_challenge.done",
+          "androidName": "group_challenge_done",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "game.group_challenge.sign",
+          "androidName": "group_challenge_sign",
+          "status": "adopted"
+        }
+      ]
+    }
+  }
+}

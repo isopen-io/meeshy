@@ -29,6 +29,7 @@ public enum ConversationsEndpoint: MeeshyEndpoint, Sendable {
     case byIdCard(id: String)
     case byIdDeleteForMe(id: String)
     case byIdEngagement(id: String)
+    case byIdExternalReport(id: String)
     case byIdInvite(id: String)
     case byIdLeave(id: String)
     case byIdMarkRead(id: String)
@@ -39,11 +40,15 @@ public enum ConversationsEndpoint: MeeshyEndpoint, Sendable {
     case byIdMessagesByMessageId(id: String, messageId: String)
     case byIdMessagesByMessageIdConsume(id: String, messageId: String)
     case byIdMessagesByMessageIdPin(id: String, messageId: String)
+    case byIdMessagesByMessageIdPoll(id: String, messageId: String)
+    case byIdMessagesByMessageIdPollClose(id: String, messageId: String)
+    case byIdMessagesByMessageIdPollVote(id: String, messageId: String)
     case byIdMessagesCapture(id: String)
     case byIdMessagesSearch(id: String)
     case byIdNewLink(id: String)
     case byIdObsolete(id: String)
     case byIdParticipants(id: String)
+    case byIdParticipantsBanned(id: String)
     case byIdParticipantsByParticipantIdProfile(id: String, participantId: String)
     case byIdParticipantsByParticipantIdRights(id: String, participantId: String)
     case byIdParticipantsByParticipantKey(id: String, participantKey: String)
@@ -52,12 +57,15 @@ public enum ConversationsEndpoint: MeeshyEndpoint, Sendable {
     case byIdParticipantsByUserIdRole(id: String, userId: String)
     case byIdParticipantsByUserIdUnban(id: String, userId: String)
     case byIdPinnedMessages(id: String)
+    case byIdPolls(id: String)
     case byIdReactions(id: String)
     case byIdSharedTranslations(id: String)
     case byIdStats(id: String)
     case byIdStatus(id: String)
     case byIdThreadsByMessageId(id: String, messageId: String)
     case checkIdentifierByIdentifier(identifier: String)
+    case external
+    case externalConsent
     case joinByLinkId(linkId: String)
     case root
     case search
@@ -81,6 +89,7 @@ public enum ConversationsEndpoint: MeeshyEndpoint, Sendable {
         case .byIdCard(let id): return "/api/v1/conversations/\(id)/card"
         case .byIdDeleteForMe(let id): return "/api/v1/conversations/\(id)/delete-for-me"
         case .byIdEngagement(let id): return "/api/v1/conversations/\(id)/engagement"
+        case .byIdExternalReport(let id): return "/api/v1/conversations/\(id)/external/report"
         case .byIdInvite(let id): return "/api/v1/conversations/\(id)/invite"
         case .byIdLeave(let id): return "/api/v1/conversations/\(id)/leave"
         case .byIdMarkRead(let id): return "/api/v1/conversations/\(id)/mark-read"
@@ -91,11 +100,15 @@ public enum ConversationsEndpoint: MeeshyEndpoint, Sendable {
         case .byIdMessagesByMessageId(let id, let messageId): return "/api/v1/conversations/\(id)/messages/\(messageId)"
         case .byIdMessagesByMessageIdConsume(let id, let messageId): return "/api/v1/conversations/\(id)/messages/\(messageId)/consume"
         case .byIdMessagesByMessageIdPin(let id, let messageId): return "/api/v1/conversations/\(id)/messages/\(messageId)/pin"
+        case .byIdMessagesByMessageIdPoll(let id, let messageId): return "/api/v1/conversations/\(id)/messages/\(messageId)/poll"
+        case .byIdMessagesByMessageIdPollClose(let id, let messageId): return "/api/v1/conversations/\(id)/messages/\(messageId)/poll/close"
+        case .byIdMessagesByMessageIdPollVote(let id, let messageId): return "/api/v1/conversations/\(id)/messages/\(messageId)/poll/vote"
         case .byIdMessagesCapture(let id): return "/api/v1/conversations/\(id)/messages/capture"
         case .byIdMessagesSearch(let id): return "/api/v1/conversations/\(id)/messages/search"
         case .byIdNewLink(let id): return "/api/v1/conversations/\(id)/new-link"
         case .byIdObsolete(let id): return "/api/v1/conversations/\(id)/obsolete"
         case .byIdParticipants(let id): return "/api/v1/conversations/\(id)/participants"
+        case .byIdParticipantsBanned(let id): return "/api/v1/conversations/\(id)/participants/banned"
         case .byIdParticipantsByParticipantIdProfile(let id, let participantId): return "/api/v1/conversations/\(id)/participants/\(participantId)/profile"
         case .byIdParticipantsByParticipantIdRights(let id, let participantId): return "/api/v1/conversations/\(id)/participants/\(participantId)/rights"
         case .byIdParticipantsByParticipantKey(let id, let participantKey): return "/api/v1/conversations/\(id)/participants/\(participantKey)"
@@ -104,12 +117,15 @@ public enum ConversationsEndpoint: MeeshyEndpoint, Sendable {
         case .byIdParticipantsByUserIdRole(let id, let userId): return "/api/v1/conversations/\(id)/participants/\(userId)/role"
         case .byIdParticipantsByUserIdUnban(let id, let userId): return "/api/v1/conversations/\(id)/participants/\(userId)/unban"
         case .byIdPinnedMessages(let id): return "/api/v1/conversations/\(id)/pinned-messages"
+        case .byIdPolls(let id): return "/api/v1/conversations/\(id)/polls"
         case .byIdReactions(let id): return "/api/v1/conversations/\(id)/reactions"
         case .byIdSharedTranslations(let id): return "/api/v1/conversations/\(id)/shared-translations"
         case .byIdStats(let id): return "/api/v1/conversations/\(id)/stats"
         case .byIdStatus(let id): return "/api/v1/conversations/\(id)/status"
         case .byIdThreadsByMessageId(let id, let messageId): return "/api/v1/conversations/\(id)/threads/\(messageId)"
         case .checkIdentifierByIdentifier(let identifier): return "/api/v1/conversations/check-identifier/\(identifier)"
+        case .external: return "/api/v1/conversations/external"
+        case .externalConsent: return "/api/v1/conversations/external/consent"
         case .joinByLinkId(let linkId): return "/api/v1/conversations/join/\(linkId)"
         case .root: return "/api/v1/conversations"
         case .search: return "/api/v1/conversations/search"

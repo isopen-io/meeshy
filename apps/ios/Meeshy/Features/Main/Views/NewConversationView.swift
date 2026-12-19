@@ -5,7 +5,10 @@ import MeeshyUI
 
 struct NewConversationView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
     private var theme: ThemeManager { ThemeManager.shared }
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
     @EnvironmentObject private var statusViewModel: StatusViewModel
     @StateObject private var viewModel: NewConversationViewModel
     /// Outgoing-block awareness for graying out / disabling blocked users in
@@ -65,7 +68,7 @@ struct NewConversationView: View {
                 selectedUsersBar
                 resultsList
             }
-            .animation(.spring(response: 0.3, dampingFraction: 0.8), value: isGroupMode)
+            .animation(MeeshyMotion.animation(.rise, reduce: reduceMotion), value: isGroupMode)
         }
         // Contact-first: load the user's contacts as soon as the picker opens,
         // before any search is typed. Cache-First inside the VM keeps this
@@ -128,53 +131,42 @@ struct NewConversationView: View {
 
     private var header: some View {
         HStack {
-            // Une feuille se ferme par (X), jamais par un retour « < » (#14646).
-            Button {
-                HapticFeedback.light()
-                dismiss()
-            } label: {
-                Image(systemName: "xmark")
-                    .font(MeeshyFont.relative(MeeshyIconSize.sm, weight: .bold))
-                    .foregroundStyle(theme.textMuted)
-                    .frame(width: 30, height: 30)
-                    .background(Circle().fill(theme.textPrimary.opacity(MeeshyOpacity.faint)))
-                    .frame(minWidth: 44, minHeight: 44)
-                    .contentShape(Rectangle())
-            }
-            .accessibilityLabel(String(localized: "common.close", defaultValue: "Fermer", bundle: .main))
-            .accessibilityIdentifier("new-conversation-close")
-
-            Spacer()
-
-            Text(String(localized: "conversation.new.title", defaultValue: "Nouvelle conversation"))
-                .font(MeeshyFont.relative(MeeshyFont.headlineSize, weight: .bold))
-                .foregroundStyle(theme.textPrimary)
+            // Une feuille se ferme par (X), en haut à gauche, en verre — jamais par
+            // un retour « < » (#14646) ; même ✕ que la recherche globale (#21692).
+            MeeshyGlassButton(systemImage: "xmark", label: String(localized: "common.close", defaultValue: "Fermer", bundle: .main),
+                              size: .s32, action: { dismiss() })
+                .accessibilityIdentifier("new-conversation-close")
 
             Spacer()
 
             if isGroupMode {
-                Button {
-                    HapticFeedback.medium()
+                // L'action principale du mode groupe, en teinte de marque (la conversation n'a pas encore
+                // d'accent). Éteinte, elle dit pourquoi à VoiceOver, sans texte qui déborderait la barre.
+                MeeshyButton(String(localized: "common.create", defaultValue: "Créer"), kind: .accent, size: .s36,
+                             isPending: viewModel.isCreating) {
                     Task {
                         await viewModel.createConversation(
                             selectedUsers: selectedUsers, groupTitle: groupTitle, groupRequested: groupRequested
                         )
                     }
-                } label: {
-                    if viewModel.isCreating {
-                        ProgressView()
-                            .tint(MeeshyColors.indigo400)
-                    } else {
-                        Text(String(localized: "common.create", defaultValue: "Créer"))
-                            .font(MeeshyFont.relative(MeeshyFont.labelSize, weight: .bold))
-                            .foregroundStyle(MeeshyColors.indigo400)
-                    }
                 }
-                .disabled(viewModel.isCreating || !canCreate)
+                .disabled(!canCreate)
+                .accessibilityHint(canCreate ? "" : String(localized: "conversation.new.create.reason",
+                                                           defaultValue: "Choisissez au moins une personne et nommez le groupe",
+                                                           bundle: .main))
                 .accessibilityIdentifier("new-conversation-create")
-            } else {
-                Color.clear.frame(width: 44, height: 24)
             }
+        }
+        .frame(minHeight: MeeshyControlSize.tapTarget)
+        // Le titre se centre sur la feuille, quelle que soit la largeur du bouton « Créer ».
+        .overlay {
+            Text(String(localized: "conversation.new.title", defaultValue: "Nouvelle conversation"))
+                .font(MeeshyFont.relative(MeeshyFont.headlineSize, weight: .bold))
+                .foregroundStyle(theme.textPrimary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .padding(.horizontal, MeeshyControlSize.buttonHeight + MeeshySpacing.xxxl)
+                .accessibilityAddTraits(.isHeader)
         }
         .padding(.horizontal, MeeshySpacing.lg)
         .padding(.vertical, MeeshySpacing.md)
@@ -215,7 +207,6 @@ struct NewConversationView: View {
     /// audit ou une récolte d'avis — et son titre devient alors obligatoire.
     private var groupToggleRow: some View {
         Button {
-            HapticFeedback.light()
             if groupRequested { selectedUsers.removeAll() }
             groupRequested.toggle()
         } label: {
@@ -231,7 +222,7 @@ struct NewConversationView: View {
                         .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .semibold))
                         .foregroundStyle(theme.textPrimary)
                     if groupRequested && selectedUsers.isEmpty {
-                        Text(String(localized: "conversation.new.group.solo-hint", defaultValue: "Vous pouvez le créer seul, pour un audit ou pour recueillir des avis, et inviter plus tard.", bundle: .main))
+                        Text(String(localized: "conversation.new.group.solo-hint", defaultValue: "Vous pouvez le créer seul et inviter plus tard.", bundle: .main))
                             .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .medium))
                             .foregroundStyle(theme.textMuted)
                             .fixedSize(horizontal: false, vertical: true)
@@ -294,14 +285,13 @@ struct NewConversationView: View {
                 .lineLimit(1)
 
             Button {
-                HapticFeedback.light()
-                withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-                    selectedUsers.removeAll { $0.id == user.id }
-                }
+                meeshyWithMotion(.rise, reduceMotion: reduceMotion) { selectedUsers.removeAll { $0.id == user.id } }
             } label: {
+                // La zone de toucher grandit DANS la puce (son retrait), jamais sur la voisine.
                 Image(systemName: "xmark.circle.fill")
                     .font(MeeshyFont.relative(MeeshyIconSize.sm))
                     .foregroundStyle(theme.textMuted)
+                    .meeshyTouchMargin(horizontal: MeeshySpacing.smPlus, vertical: MeeshySpacing.xsPlus)
             }
             .accessibilityLabel(String(localized: "accessibility.remove_selected_user", bundle: .main))
         }
@@ -315,7 +305,7 @@ struct NewConversationView: View {
                         .stroke(MeeshyColors.indigo400.opacity(0.3), lineWidth: 1)
                 )
         )
-        .transition(.scale.combined(with: .opacity))
+        .meeshyPopTransition()
     }
 
     // MARK: - Search Field
@@ -344,6 +334,7 @@ struct NewConversationView: View {
                     Image(systemName: "xmark.circle.fill")
                         .font(MeeshyFont.relative(MeeshyIconSize.sm))
                         .foregroundStyle(theme.textMuted)
+                        .meeshyTouchMargin(horizontal: MeeshySpacing.smPlus / 2, vertical: MeeshySpacing.smPlus)
                 }
                 .accessibilityLabel(String(localized: "accessibility.clear_search", bundle: .main))
             }
@@ -397,8 +388,7 @@ struct NewConversationView: View {
     private var encryptionSection: some View {
         let selectedMode = viewModel.encryptionMode(isGroup: isGroupMode)
         Button {
-            HapticFeedback.light()
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { showsEncryptionOptions.toggle() }
+            meeshyWithMotion(.rise, reduceMotion: reduceMotion) { showsEncryptionOptions.toggle() }
         } label: {
             HStack(spacing: MeeshySpacing.sm) {
                 Image(systemName: "lock.fill")
@@ -543,11 +533,6 @@ struct NewConversationView: View {
             Text(String(localized: "new_conversation.contacts.empty.title", defaultValue: "Aucun contact", bundle: .main))
                 .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .semibold))
                 .foregroundStyle(theme.textPrimary)
-
-            Text(String(localized: "new_conversation.contacts.empty.subtitle", defaultValue: "Recherchez un utilisateur pour démarrer une conversation.", bundle: .main))
-                .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .medium))
-                .foregroundStyle(theme.textMuted)
-                .multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity)
         .padding(.horizontal, MeeshySpacing.xxxl)
@@ -567,12 +552,11 @@ struct NewConversationView: View {
         let isOpening = viewModel.openingUserId == user.id
 
         return Button {
-            HapticFeedback.light()
             guard isGroupMode else {
                 Task { await viewModel.openDirect(with: user) }
                 return
             }
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+            meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                 if isSelected {
                     selectedUsers.removeAll { $0.id == user.id }
                 } else {
@@ -636,10 +620,6 @@ struct NewConversationView: View {
             Text(String(localized: "new_conversation.user.blocked", defaultValue: "Bloqué", bundle: .main))
                 .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .semibold))
                 .foregroundStyle(MeeshyColors.error.opacity(0.8))
-            Image(systemName: "hand.raised.fill")
-                .font(MeeshyFont.relative(MeeshyIconSize.md))
-                .foregroundStyle(MeeshyColors.error.opacity(0.7))
-                .accessibilityHidden(true)
         } else if isOpening {
             ProgressView()
                 .tint(MeeshyColors.indigo400)

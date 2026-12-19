@@ -51,6 +51,35 @@ describe('#13933 — GET /relations/config', () => {
   });
 });
 
+describe('#13937 — GET /relations/config dit au lecteur si la position du Sang lui est ouverte', () => {
+  const saved = { ...process.env };
+  afterEach(() => {
+    process.env = { ...saved };
+  });
+
+  it('drapeau éteint : `services.bloodLocation` est faux', async () => {
+    delete process.env.BLOOD_LOCATION_ENABLED;
+    delete process.env.BLOOD_LOCATION_ALLOWLIST;
+    const app = await appli();
+    const res = await app.call('GET', `${PREFIXE}/config`);
+    await app.close();
+
+    expect(res.body.data.services.bloodLocation).toBe(false);
+  });
+
+  it('drapeau allumé : vrai pour un compte de la liste blanche, faux pour un autre', async () => {
+    process.env.BLOOD_LOCATION_ENABLED = 'true';
+    process.env.BLOOD_LOCATION_ALLOWLIST = MOI;
+    const app = await appli();
+    const moi = await app.call('GET', `${PREFIXE}/config`);
+    const autre = await app.call('GET', `${PREFIXE}/config`, undefined, AUTRE);
+    await app.close();
+
+    expect(moi.body.data.services.bloodLocation).toBe(true);
+    expect(autre.body.data.services.bloodLocation).toBe(false);
+  });
+});
+
 describe('#13933 — GET /relations', () => {
   it('liste les liens d’au moins Connaissance, avec le niveau effectif, ce que J’accorde et la progression', async () => {
     const app = await appli({
@@ -131,13 +160,42 @@ describe('#13933 — POST /relations/:userId/level — baisser ou sortir', () =>
     expect(res.body.data.effectiveLevel).toBe('PUBLIC');
   });
 
-  it('est SILENCIEUX : aucune notification, aucun événement, vers personne', async () => {
+  it('est SILENCIEUX pour l’autre : aucune notification, aucun événement vers sa room (RG-07)', async () => {
     const app = await appli({ liens: [lien('CLOSE', 'CLOSE')] });
     await app.call('POST', `${PREFIXE}/${AUTRE}/level`, { level: 'ACQUAINTANCE' });
     await app.close();
 
-    expect(app.emissions).toEqual([]);
+    expect(app.emissions.filter((e) => e.room !== `user:${MOI}`)).toEqual([]);
     expect(Object.values(app.notifier).flatMap((fn) => fn.mock.calls)).toEqual([]);
+  });
+
+  it('prévient MES autres appareils (#19366) : `relation:level-lowered` vers ma seule room, avec l’identifiant de l’autre', async () => {
+    const app = await appli({ liens: [lien('BLOOD', 'CLOSE')] });
+    await app.call('POST', `${PREFIXE}/${AUTRE}/level`, { level: 'ACQUAINTANCE' });
+    await app.close();
+
+    expect(app.emissions).toEqual([{
+      room: `user:${MOI}`,
+      event: 'relation:level-lowered',
+      payload: { userId: AUTRE, grantedByMe: 'ACQUAINTANCE', effectiveLevel: 'ACQUAINTANCE', at: NOW.toISOString() },
+    }]);
+  });
+
+  it('la charge ne porte que le lien : ni cool-down, ni accord de l’autre, ni nom (#19366)', async () => {
+    const app = await appli({ liens: [lien('CLOSE', 'CLOSE')] });
+    await app.call('POST', `${PREFIXE}/${AUTRE}/level`, { level: 'FRIEND' });
+    await app.close();
+
+    const charges = app.emissions.filter((e) => e.event === 'relation:level-lowered').map((e) => Object.keys(e.payload as object).sort());
+    expect(charges).toEqual([['at', 'effectiveLevel', 'grantedByMe', 'userId']]);
+  });
+
+  it('une montée refusée (RELATION_NOT_A_DROP) ne prévient personne (#19366)', async () => {
+    const app = await appli({ liens: [lien('FRIEND', 'FRIEND')] });
+    await app.call('POST', `${PREFIXE}/${AUTRE}/level`, { level: 'CLOSE' });
+    await app.close();
+
+    expect(app.emissions).toEqual([]);
   });
 
   it('pose le cool-down de 30 jours sur l’AUTRE (RG-08), pas sur celui qui baisse', async () => {

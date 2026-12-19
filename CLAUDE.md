@@ -81,6 +81,7 @@ Meeshy is a high-performance real-time messaging platform with multi-language tr
 Corollaires :
 - `tasks/*.md` sont des JOURNAUX et des SOURCES : on y lit l'histoire et on y renvoie depuis les issues ; on ne s'en sert plus pour piloter. les leçons restent vivantes, une par fichier sous `tasks/lessons/` (#7711) — c'est le seul tracker de fichier maintenu ; `tasks/lessons.md` n'en est plus que la carte.
 - Une session qui démarre un chantier commence par lire ses issues (`gh issue list --milestone "<nom>" --state open`, `gh project item-list 1 --owner isopen-io`) et pose `Status = In Progress` ; une session qui livre ferme ses issues et dit, dans le commentaire de clôture, ce qui est mûr et ce qui reste (voir les treize dimensions ci-dessous). Le scope `project` du token est requis pour les champs (`gh auth refresh -s project,read:project`).
+- **Une session distante n'écrit PAS dans le projet** : son proxy refuse GraphQL et les routes `orgs/…/projectsV2` (mesuré le 2026-12-16). Le workflow `pilotage-projet.yml` le fait pour elle avec le secret `PROJECT_TOKEN` (#24158). Une issue ouverte entre au projet en `Todo`, et `Début : AAAA-MM-JJ` / `Échéance : AAAA-MM-JJ` dans son corps posent ses dates. Une PR qui la cite (`Closes`/`Refs #n`) la passe `In Progress`, et sa fermeture la passe `Done`. Tout autre champ se pose par dispatch : `gh api -X POST repos/isopen-io/meeshy/actions/workflows/pilotage-projet.yml/dispatches -f ref=dev -f 'inputs[issues]=<n,n>' -f 'inputs[status]=In Progress' -f 'inputs[echeance]=AAAA-MM-JJ'` (aussi `debut`, `priorite`, `horizon`).
 - Les documents de design du dépôt (`docs/product/*.html`, `docs/product/*.md`) gardent leur rendu publié en artifact — c'est du design, autorisé — mais l'ÉTAT des tâches qu'ils décrivent vit dans les issues, jamais dans le document.
 
 ### La branche poussée tôt, complément de « aucune feature sans issue » (directive 2026-09-06, #5243)
@@ -91,7 +92,63 @@ Corollaires :
 2. **Corollaire d'asymétrie — la règle de tranchage, pas un conseil : quand deux lots se disputent un fichier, celui qui n'a rien écrit cède.** Un lot arrêté avant sa première écriture ne coûte que de la lecture ; l'autre a déjà payé. Aucune négociation n'est nécessaire — la décision se lit depuis ce que git montre.
 3. Une session qui découvre, au relevé, qu'une branche vivante écrit déjà ses chemins cède ce travail et en prend un autre — elle ne négocie pas, ne fusionne pas en avance, ne double pas.
 
+**ET « CE LOT EST-IL DÉJÀ PRIS ? » SE LIT PAR UNE COMMANDE, jamais par une enquête à la main** (#22200) :
+
+```bash
+node scripts/ci/lot-libre.mjs <issue> --moi <ta-branche>   # 0 tu écris · 1 tu cèdes · 2 lecture impossible
+node scripts/ci/lot-libre.mjs <issue> --chemins <a> <b>    # + le CONTENU, délégué au relevé par chemins
+```
+
+**`--chemins` RAFRAÎCHIT le distant (≈ 2 min) depuis #24791, et c'est la moitié
+qui manquait.** Le relevé énumérait `refs/remotes/origin/` — ce que le clone a
+FETCHÉ — alors qu'un conteneur de session ne fetche que `dev`, par son nom (§
+« Git Operations » ci-dessous) : **2 refs locales pour 3 702 têtes au distant**,
+et la commande rendait « aucune branche vivante n'écrit » depuis une cécité
+totale. Le 2026-12-19, cela a coûté **trois lots** menés jusqu'à leur PR puis
+cédés (#24774, #24776, #24782) à une PR ouverte 40 minutes plus tôt qui écrivait
+les mêmes fichiers. Le relevé SONDE désormais sa complétude
+(`git ls-remote --heads origin`, sans objets) et **une vue partielle rend 2,
+jamais 0** ; `--sans-fetch` en dispense quand le clone est déjà complet. Détail :
+`tasks/lessons/un-releve-qui-lit-sa-vue-locale-du-distant-la-presente-comme-le-distant.md`.
+
+> **Un relevé partiel ne rend pas MOINS de résultats : il rend ZÉRO
+> contention**, et zéro contention a la forme d'une autorisation. Corollaire,
+> valable pour tout outil qui énumère pour conclure : *que rend-il quand son
+> corpus est vide, et cette sortie se distingue-t-elle de « rien à signaler » ?*
+
+La raison d'être de cette commande est une collision MESURÉE : le 2026-12-06,
+**deux sessions ont livré #21946 en parallèle** (PR #22162 poussée à 02:54, PR
+#22179 à 05:52 — avec, à cet instant, une PR ouverte depuis 2 h 32 portant
+`Closes #21946`), et leurs deux branches rendent **neuf conflits**, dont le
+fichier au cœur du lot. Un cycle entier à jeter.
+
+La cause n'était pas l'absence d'outil — `scripts/releve-branches-vivantes.mjs`
+(#5242) existe et aurait vu le conflit. C'était une **asymétrie de forme** entre
+deux étapes du même relevé de terrain : « `dev` est-elle verte ? » est une
+commande à code de sortie, citée ici, donc les deux sessions l'ont jouée ; « ce
+lot est-il pris ? » était une enquête en prose citée nulle part, donc **une sur
+deux l'a jouée**.
+
+> **Une étape sautée est indiscernable d'une étape propre.** C'est la leçon
+> #21126 ci-dessus — *une suite sautée est VERTE* — portée au protocole de
+> réservation : un relevé non joué ne rougit pas, il rend le silence, et le
+> silence a la forme d'une autorisation. D'où une commande, et d'où sa place
+> ici : ce qui est écrit comme commande se joue.
+
+La question se pose **par ISSUE** avant de se poser par chemin : au moment où le
+corollaire d'asymétrie exige la décision — avant la première ligne — on connaît
+son numéro d'issue, pas encore ses chemins.
+
 Cette doctrine réduit la FENÊTRE de collision (le seul facteur à forte dynamique — sessions actives et surface de travail ne baissent pas) ; elle ne prétend pas supprimer la collision. Les collisions d'**espace de noms partagé** (numéros de leçon, cliquets mesurés, registres générés) relèvent d'une règle différente : un identifiant qui ne s'alloue pas ne collisionne pas (#5102).
+
+### Avant de proposer une PR : fusionner `dev` dans sa branche, en gardant les corrections de `dev` (directive porteur 2026-11-15, #18654)
+
+**Une PR ne se propose que sur une branche qui CONTIENT la tête de `dev`.** Le 2026-11-15, quarante-cinq PR ouvertes sur des bases anciennes ont été fusionnées d'un coup : `dev` a mis une soirée à repasser au vert (fonction déclarée par deux PR, gardes de source ignorées, références de cliquets périmées, projet Xcode non régénéré, tests écrits pour la langue du poste).
+
+1. **Avant d'ouvrir la PR, et de nouveau avant de la fusionner** : `git fetch origin dev` puis fusionner `origin/dev` DANS la branche (jamais un rebase qui réécrit, jamais un `--ours` global). Là où les deux côtés ont touché le même endroit, **la correction déjà sur `dev` se garde** et le lot s'y adapte ; un fichier de `dev` ne se remplace jamais par la version entière de la branche.
+2. **Rejouer sur l'arbre FUSIONNÉ**, pas sur l'arbre d'avant : compilation, suites touchées, et les gardes de texte — sur iOS `check_house_rules.sh`, `check_cohesion_budget.sh`, `check_test_registration.sh`, `node scripts/check-accent-color-hardcoding.mjs` et le projet Xcode régénéré (`xcodegen generate`) ; sur le web la suite complète depuis `apps/web`, le build et les cliquets ; sur Android `assembleDebug` et les tests des modules touchés. Une référence de cliquet se remesure sur un export de l'arbre fusionné (`git archive`), jamais sur un arbre qui porte du travail non poussé.
+3. **Un test ne dépend ni de la langue ni du système du poste** : il lit son attendu dans le catalogue de la langue courante ou épingle la langue, et il passe sous le compilateur de la CI (Xcode 26) comme sous celui du poste.
+4. **L'issue du lot le dit** : son critère de fin porte « `dev` fusionnée dans la branche, ses corrections gardées, gardes rejouées sur l'arbre fusionné », et son commentaire de livraison donne le SHA de `dev` contenu. Une PR dont la branche ne contient pas la tête de `dev` ne se fusionne pas : on la met à jour d'abord.
 
 ## Roadmap — un produit très optimisé, hyper fluide, mûr sur treize dimensions (directive 2026-08-26)
 
@@ -147,7 +204,7 @@ Ordre de resolution pour le contenu (messages, transcriptions) — identique par
 5. Fallback : `'fr'`
 
 Source de verite : `resolveUserLanguage()` dans `packages/shared/utils/conversation-helpers.ts`
-iOS : `MeeshyUser.preferredContentLanguages` dans `packages/MeeshySDK/Sources/MeeshySDK/Auth/AuthModels.swift`
+iOS : `MeeshyUser.preferredContentLanguages` dans `packages/MeeshySDK/Sources/MeeshySDK/Auth/MeeshyUser.swift`
 
 **La locale appareil intervient en 4e priorité — jamais en remplacement des préférences in-app.** Un utilisateur francophone avec un iPhone en anglais voit toujours ses messages en français (priorité 1) ; la locale anglaise n'intervient que si aucune traduction française n'est disponible ET qu'une traduction anglaise existe. Source de vérité : `resolveUserLanguage()` dans `packages/shared/utils/conversation-helpers.ts` accepte `{ deviceLocale }` en 2e argument.
 
@@ -264,11 +321,278 @@ docs/              → Architecture & feature documentation
 ### Local Test Parity (bun)
 Reproduce CI coverage locally — the prerequisites below are what CI does automatically:
 ```bash
-bun install --ignore-scripts                                  # see note below before using plain `bun install`
+bun install --ignore-scripts --no-save                        # --no-save: see the bun.lock note below
 cd packages/shared && npx prisma generate --generator client  # else ~17 gateway suites fail (commentId/PostMediaSelect)
 cd packages/shared && bun run build                           # else SocialEventsHandler fails (CommentMediaUpdatedEventData missing from dist)
 cd services/gateway && bun run test:coverage                   # 740/740 suites green
 ```
+
+**`bun.lock` ne se committe que depuis le bun épinglé par la CI** (#20026). Un
+bun plus récent (1.4.x des conteneurs de session) réécrit `bun.lock` de
+`lockfileVersion` 1 en 3 sans changer une dépendance, et la CI comme les images
+Docker ne le relisent plus. **Mesuré deux fois le 2026-12-04** : une session l'a
+réécrit en format 3 et Docker a rendu « Unknown lockfile version » (`597086f606`).
+
+**Et quand un lot DOIT committer `bun.lock`, voici comment obtenir le bun épinglé**
+(#21512) : `bun.sh` est refusé par le proxy sortant des conteneurs, mais le
+binaire est sur npm —
+
+```bash
+npm pack @oven/bun-linux-x64@1.3.14          # la version de BUN_VERSION, jamais « latest »
+tar xzf oven-bun-linux-x64-1.3.14.tgz -C /tmp/bunpin
+/tmp/bunpin/package/bin/bun --version        # vérifier AVANT d'installer
+/tmp/bunpin/package/bin/bun install --ignore-scripts
+node scripts/check-bun-lockfile-parity.mjs   # le gate dit si le format a tenu
+```
+
+Sans cette voie, l'interdit ci-dessus n'est pas praticable, et c'est ainsi qu'on
+finit par committer un lockfile de format 3. D'où `--no-save` ci-dessus ; un `bun.lock` modifié
+que le hook de fin de session réclame de committer se restaure, il ne se pousse
+pas. `node scripts/check-bun-lockfile-parity.mjs` (job `quality`) le refuse, et
+exige le même `BUN_VERSION` dans tous les workflows et Dockerfiles ; monter bun
+se fait dans un lot dédié qui déclare le format écrit dans le script et
+committe le lockfile migré.
+
+**UN ARTEFACT PÉRIMÉ REND UN ROUGE QUI RESSEMBLE À UN DÉFAUT DU DÉPÔT**
+(#20315). Les trois commandes ci-dessus ne manquent jamais bruyamment : elles
+manquent sous la signature du code que quelqu'un d'autre vient de fusionner.
+Mesuré trois fois dans la nuit du 2026-11-21 au 22, sur un arbre à jour de
+`dev` — trois trace différentes, aucune ne disant « ton arbre n'est pas
+préparé » :
+
+| artefact périmé | ce que le rouge DIT | la commande qui l'efface |
+|---|---|---|
+| `packages/shared/dist` | `TypeError: communitiesEndpoints.byIdJoinLink is not a function` (5 rouges `apps/web`) | `cd packages/shared && bun run build` |
+| `packages/shared/dist` | `Clé du jeu « undefined » lue en « fr » avant que sa partie du catalogue soit chargée` (2 rouges `apps/web`) | idem |
+| client Prisma généré | `TS2353: 'joinLinkPausedAt' does not exist in type 'CommunityUpdateInput'` (`tsc` passerelle) | `cd packages/shared && npx prisma generate --generator client` |
+
+> **Un rouge local qui nomme le code d'un lot fraîchement fusionné se confronte
+> d'abord à l'ARBRE, pas au lot.** La CI construit `shared` et génère le client
+> elle-même, donc elle ne voit jamais ces trois-là : un rouge local que la CI
+> ne reproduit pas est un rouge d'arbre jusqu'à preuve du contraire.
+
+> **ET CE TABLEAU SE LIT DANS LES DEUX SENS : un VERT local que la CI contredit
+> est le même artefact périmé** (mesuré le 2026-12-04). Un témoin de `apps/web`
+> rendait 19 verts chez nous et tombait en CI, parce que l'ensemble qu'il
+> compare vient de `@meeshy/shared` et que `dist` précédait la fusion de `dev`
+> qui l'avait enrichi. Ce sens-là est le pire des deux : **un rouge pose une
+> question, un vert n'en pose aucune** — et un chiffre de suite mesuré sur un
+> `dist` périmé part dans un corps de PR sans que rien ne demande à être
+> vérifié. Les trois commandes ci-dessus ne sont donc pas un remède à un
+> symptôme : ce sont les **préconditions d'une mesure**, à rejouer après CHAQUE
+> fusion de `dev` et avant de citer un chiffre. L'ordre est : `fetch` → `merge`
+> → `bun run build` dans `packages/shared` → `prisma generate` → les suites.
+
+**Et la quatrième ligne n'est pas un ARTEFACT : c'est un BINAIRE SYSTÈME absent**
+(mesuré le 2026-11-28). **SIX suites** rendent **17 rouges** dans un conteneur
+de session, sur un arbre PARFAITEMENT à jour de `dev` et préparé selon les trois
+commandes ci-dessus — mesuré sur la suite ENTIÈRE du gateway le 2026-11-28 au
+soir (3 090 / 3 096 suites vertes, 45 964 / 45 982 témoins verts) :
+
+| suite | ce qui tombe |
+|---|---|
+| `services/gateway/src/__tests__/unit/services/UploadProcessor.heif-conversion.test.ts` | « la ligne désigne un JPEG lisible, l'original HEIC est gardé dans `renditions` » et son jumeau chiffré |
+| `services/gateway/src/routes/uploads/__tests__/tus-handler-heif-conversion.test.ts` | le même défaut sur le transport résumable |
+| `services/gateway/src/services/attachments/__tests__/ExifStrip.gain-map.test.ts` | la carte de gain d'un HEIC |
+| `services/gateway/src/services/attachments/__tests__/ExifStrip.orientation.test.ts` | l'orientation EXIF (`jpegtran`) |
+| `services/gateway/src/services/attachments/__tests__/avif-variants.test.ts` | les variantes AVIF (`avifenc`) |
+| `services/gateway/src/services/attachments/__tests__/heif-upload-conversion.test.ts` | la conversion HEIC à l'envoi |
+| `services/gateway/src/services/stickers/__tests__/stickerAssetGate.images.test.ts` | un HEIC admis comme sticker (2 témoins) — **SEPTIÈME suite, mesurée le 2026-12-12 sur la suite entière (3 461 suites)** |
+
+> **Ce compte a été écrit « trois suites, 4 rouges » le matin du 2026-11-28,
+> remesuré SIX suites / 17 rouges le soir, puis SEPT suites / 20 rouges le
+> 2026-12-12 — sur un dépôt inchangé sur ce point.** La septième n'est pas une
+> régression : elle a paru parce que le cycle 247 a lancé la suite ENTIÈRE pour
+> une autre raison, et elle vit dans une famille (`stickers`) que les six
+> premières ne nommaient pas. **Un tableau de suites est une énumération, donc
+> il porte la seconde affirmation que personne ne vérifie** (leçon 261) : ce
+> compte-ci se remesure, il ne se cite pas. L'écart ne vient pas d'une régression : les trois premières ont été
+> trouvées en rejouant les suites que le lot du matin touchait, et les trois
+> autres n'ont paru qu'à la suite ENTIÈRE. **Un compte est une AFFIRMATION, et
+> sa PORTÉE en est une aussi** (§ cliquet des schémas de réponse) : « j'ai
+> mesuré 3 » et « il y en a 3 » sont deux phrases, et seule la seconde envoie
+> quelqu'un conclure que son arbre est sain. Le remède n'est pas un chiffre
+> plus gros, c'est de dire sur QUOI il a été compté — d'où la parenthèse
+> ci-dessus.
+
+Les trois premières sont dans la **voie de parité**
+(`node scripts/ci/voie-parite.mjs --liste gateway`), donc elles rougissent au
+premier job de la CI — celui qu'on regarde en premier.
+
+La cause est que la CI installe `ffmpeg`, `jpegtran`, `avifenc`, **`heif-convert`**
+et, depuis #21126, **`redis-server`** (étape « Install ffmpeg, jpegtran, avifenc,
+heif-convert and redis-server (gateway) ») et que les conteneurs de session n'ont
+que `ffmpeg` et `redis-server`. **Le discriminant est une commande, pas une
+lecture de code** :
+
+```bash
+for b in heif-convert avifenc jpegtran ffmpeg redis-server; do printf '%-14s ' "$b"; command -v $b >/dev/null && echo présent || echo ABSENT; done
+```
+
+> **`redis-server` est entré dans cette liste par l'autre bout, et c'est la
+> leçon de #21126.** Les quatre premiers RENDENT un rouge quand ils manquent :
+> ils sont pénibles et honnêtes. Les deux suites qui exigent un Redis réel —
+> dont celle qui prouve que la frappe n'atteint pas, **depuis un autre nœud**, un
+> lecteur que la loi des cercles refuse (#21081, #16800) — se SAUTAIENT, et une
+> suite sautée est VERTE. Mesuré sur le run 47342959710 : les tranches 2/3 et
+> 3/3 du job passerelle rendaient chacune « Test Suites: 1 skipped », et la
+> propriété de sécurité n'était gardée par personne. **Le discriminant d'un saut
+> n'est donc pas la disponibilité du binaire mais l'ENVIRONNEMENT** : hors CI on
+> saute en le disant, sous CI on rougit (`services/gateway/src/__tests__/helpers/redis-server-suite.ts`,
+> site unique). Un conteneur de session reste donc silencieux sur ces deux
+> suites ; la CI ne peut plus l'être.
+
+Ce rouge se distingue des trois autres par ce qu'il demande : **rien.** Il n'y a
+pas de commande qui l'efface, il n'y a qu'un fait à connaître — d'où sa place
+ici. La confirmation se fait en rejouant la suite sur `origin/dev` NU : si les
+mêmes témoins y tombent, aucun lot n'est en cause. C'est la mesure qui a été
+faite, et c'est la seule qui tranche.
+
+> **Un rouge reproductible sur `dev` nu n'accuse pas un lot — mais il n'accuse
+> pas forcément l'ARBRE non plus.** La règle d'au-dessus envoie vérifier les
+> artefacts ; quand ils sont tous à jour, la question suivante est
+> **« qu'est-ce que la CI INSTALLE que je n'ai pas ? »**, et elle se répond dans
+> le workflow, jamais dans le dépôt.
+
+**Et la cinquième espèce ne demande ni commande ni paquet : LE RUNNER N'EST PAS
+LE MÊME** (mesuré le 2026-12-04, #21472). La CI épingle `BUN_VERSION: 1.3.14` ;
+un conteneur de session tourne sous le bun courant (1.4.4 au 2026-12-04), et
+leurs runtimes ne se comportent pas pareil. Mesuré, même fichier, deux
+runners :
+
+| ce qui diverge | 1.3.14 (CI) | 1.4.4 (session) |
+|---|---|---|
+| `AsyncLocalStorage.enterWith()` dans un `beforeEach`, relu dans le corps du témoin | le store arrive | `undefined` (chaque hook et le corps sont des contextes frères) |
+
+Ce seul écart rendait `apps/web/src/test-support/act-leak-guard.test.ts` rouge
+en conteneur et VERT sur `dev` — et le cycle 229 en a conclu, à tort, que la
+garde anti-cascade du web était cassée dans le dépôt.
+
+> **Avant d'écrire « cassé sur `dev` », rejouer sous le bun que la CI ÉPINGLE**
+> (`curl` de la release `bun-v<BUN_VERSION>`, deux minutes) **ou lire le job de
+> `dev` lui-même.** Les quatre espèces précédentes s'effacent par une commande
+> dans le dépôt ; celle-ci ne s'efface pas — elle se CONSTATE, et le
+> discriminant est un numéro de version qui ne se lit nulle part dans le code.
+
+**Et la SIXIÈME espèce ne demande rien du dépôt : elle demande de NE PAS TOUT
+LANCER À LA FOIS** (mesuré le 2026-12-13, #23657). La suite ENTIÈRE de la
+passerelle (`npx jest -w 2`, sans filtre) sature la mémoire du conteneur de
+session — le noyau tue un processus, et deux suites tombent pour cette seule
+raison :
+
+| suite | dans la passe entière | lancée SEULE |
+|---|---|---|
+| `services/gateway/src/__tests__/tsc-never-loaded-tests-ratchet.test.ts` | ROUGE (109 s) | **VERT** |
+| `services/gateway/src/__tests__/unit/routes/admin/admin-monitoring.test.ts` | ROUGE (32 s) | **VERT** |
+
+Ce n'est pas un tirage : le cliquet #6160 lance `tsc` sur TOUS les fichiers de
+test (le plus gros processus de la suite), et sous pression sa sortie rapetisse
+— c'est alors son témoin de NON-VACUITÉ qui tombe, en disant « la commande voit
+bien un corpus substantiel ». Il fait son travail ; simplement, **ce message se
+lit comme « le dépôt a changé » alors qu'il dit « ma mesure n'a pas eu lieu »**.
+`admin-monitoring` est une suite de route lente, qui dépasse son délai.
+
+> **Le discriminant de cette espèce n'est ni une lecture ni une commande : c'est
+> une RELANCE ISOLÉE.** Une suite rouge dans la passe entière et verte seule est
+> de cette espèce. Le remède est de filtrer (`--testPathPatterns`), de baisser
+> `-w`, ou de lancer par tranches — ce que la CI fait déjà (trois tranches).
+
+Le compte ci-dessus **se remesure, il ne se cite pas** (leçon 261) : la même
+passe a rendu 3 491 suites vertes sur 3 500 et 49 953 témoins sur 49 975, les
+sept autres rouges étant les binaires absents du tableau ci-dessus.
+**ET « `dev` est-elle verte ? » SE LIT PAR UNE COMMANDE, jamais en remontant la
+liste des runs** (#21661) :
+
+```bash
+node scripts/ci/dev-verte.mjs     # 0 vert · 1 rouge · 3 aucun verdict · 2 lecture impossible
+```
+
+Deux pièges que cet outil existe pour éviter. **Une ANNULATION n'est pas un
+verdict rouge, c'est l'ABSENCE de verdict** : la cadence de fusion évince la
+plupart des runs de `dev` avant qu'ils démarrent — 43 des 50 derniers le
+2026-12-05 — et les compter comme des échecs fait paraître la branche rouge
+quand elle n'a pas été jugée. **Et un verdict porte sur un SHA, pas sur une
+branche** : l'outil dit de combien de commits `dev` a avancé depuis, parce qu'un
+vert à neuf commits de la tête ne dit rien des neuf. Un `schedule` de `ci.yml`
+rend un verdict complet toutes les deux heures hors du groupe des poussées —
+décision, coût et levier dans `infrastructure/verdict-planifie-de-dev.md`.
+
+**ET « QUELS CLIQUETS TRANSVERSES MON DIFF PEUT-IL CASSER ? » SE LIT PAR UNE
+COMMANDE, jamais par une liste** (#23775) :
+
+```bash
+node scripts/ci/gates-transverses.mjs --liste gateway   # zones : gateway · shared · web
+node scripts/ci/gates-transverses.mjs gateway           # les JOUE : 0 vert · 1 rouge · 2 lecture impossible · 3 verdict PARTIEL
+node scripts/ci/gates-transverses.mjs --self-test       # la dérivation, prouvée sur un inventaire mesuré, zone par zone
+```
+
+La raison d'être est double, et MESURÉE le 2026-12-13 : deux lots du même run ont
+rendu `dev` ROUGE sur un cliquet que leurs gates ne contenaient pas —
+`gateway-file-size-budget` (#4426, un fichier passé de 999 à 1 005 lignes) et
+`tsc-never-loaded-tests-ratchet` (#6160, quatre `TS2741` sur des doubles d'un
+port élargi). Le second est le plus instructif : **`tsconfig.json` EXCLUT les
+tests**, donc le `tsc --noEmit` joué à chaque lot ne lisait AUCUN des fichiers
+fautifs.
+
+> **Un cliquet transverse ne se reconnaît pas à son SUJET, donc un choix de
+> gates « par domaine » ne l'atteint jamais** — aucun de leurs noms ne contient
+> un mot du domaine d'un lot. Et le premier remède écrit après la première
+> régression (« jouer les trois cliquets de budget ») était lui-même une LISTE
+> CHOISIE À LA MAIN, donc du même genre que l'erreur qu'il corrigeait : c'est un
+> balayage, pas une liste, qui a trouvé la seconde avant la CI.
+
+La liste se DÉRIVE du contenu, comme celle de `voie-parite.mjs` : un cliquet
+transverse est un test qui **INVENTORIE** (parcours d'arborescence,
+`git ls-files`, lancement d'un compilateur) au lieu d'exercer une unité, et la
+dérivation suit les imports d'un cran parce qu'« une loi portée par un helper
+devient illisible au balayage qui la garde ». Complémentaire de `voie-parite.mjs`
+et non son double : celle-ci relève les tests qui lisent HORS de leur zone,
+celui-ci ceux qui INVENTORIENT la leur — et c'est par là que les deux
+régressions sont passées.
+
+**Et un verdict TOUJOURS rouge n'apprend pas à regarder, il apprend à ignorer.**
+Sept des 225 cliquets dépendent de binaires que la CI installe et qu'un conteneur
+de session n'a pas (`heif-convert`, `avifenc`, `jpegtran` — famille `ExifStrip`,
+`avif-variants`, `stickerAssetGate`), si bien qu'un verdict rendu sans le dire
+serait rouge en permanence hors CI. La commande SONDE donc les binaires et rend
+**3, verdict PARTIEL**, en renvoyant à la famille documentée : *ce qui n'y figure
+pas est à vous*. La dépendance n'est pas dérivable du contenu — mesuré, des trois
+suites qui tombent une seule nomme son binaire — et la sonde ne prétend PAS dire
+laquelle est tombée pour cette raison ; elle dit que l'environnement est
+incomplet. C'est le symétrique du reproche fait à une suite sautée (#21126) : le
+discriminant est l'ENVIRONNEMENT, et il se dit.
+
+**Sa limite est écrite et gardée** : un inventaire n'est pas toujours un
+inventaire de FICHIERS (`route-manifest-ratchet` inventorie la table des routes
+du serveur ASSEMBLÉ), donc une courte liste DÉCLARE ce qu'aucun signal de contenu
+ne peut voir, chaque entrée avec sa raison — et l'auto-test refuse une entrée
+qui n'existe plus comme une entrée devenue dérivable.
+
+**TROIS ZONES depuis #23778**, chacune avec son lanceur (`jest`, `vitest run`,
+`bun test`) et son inventaire mesuré, le code de sortie restant le contrat :
+
+| zone | cliquets | sur | part |
+|---|---|---|---|
+| `gateway` | 225 (224 dérivés + 1 déclaré) | 3 546 | 6,3 % |
+| `shared` | 45 | 506 | 8,9 % |
+| `web` | 72 | 3 228 | 2,2 % |
+
+La dérivation est la MÊME dans les trois, mesuré plutôt que supposé ; les signaux
+propres à bun et vite (`Bun.file`, `import.meta.glob`, `new Glob(`) ont été
+ajoutés et rendent UN cliquet de plus au web, aucun ailleurs — et ce cliquet est
+dans l'inventaire, sans quoi l'ajout serait une décoration.
+
+> **ET IL Y A DEUX FAMILLES DE CLIQUET TRANSVERSE, dont le dépôt a déjà
+> l'instrument de l'autre.** Un cliquet l'est parce qu'il INVENTORIE sa zone —
+> c'est celui-ci — ou parce qu'il LIT HORS d'elle, et c'est `voie-parite.mjs`
+> (#12558), qui le fait mieux : sa regex nomme les racines hors zone, zone par
+> zone. Trois cliquets manifestement transverses échappent donc à cette
+> commande-ci et pas à l'autre (`redis-server-installed-where-the-gateway-suite-runs`,
+> `ios-catalog-parity`, `brand-assets`). Les deux ne se subsument pas, et les
+> composer doublerait la voie de parité, qui est déjà le PREMIER job de la CI :
+> la commande NOMME l'autre en finissant. **Et pour `shared`, la seconde famille
+> n'a AUCUN instrument** — `voie-parite.mjs` ne connaît que `web` et `gateway`,
+> ce que la commande dit plutôt que de renvoyer vers une zone qu'elle ignore.
 
 **`bun install` échoue derrière un proxy sortant.** Le postinstall de `grpc-tools`
 télécharge un binaire préconstruit via une URL S3 que le proxy réécrit, et
@@ -446,6 +770,14 @@ Le pilotage est sur GitHub (§ « Pilotage du développement ») — aucun `task
 
 ## Critical Rules
 
+### Clés des services tiers : la passerelle les DISTRIBUE, elle ne les relaie pas (décision porteur 2026-12-08, #22989)
+Un service tiers que le CLIENT appelle lui-même (KLIPY pour les GIF et les stickers, et tout service à venir du même genre) voit sa clé servie par **`GET /api/v1/integrations`**. La réponse est `{ <service>: { key } | null }`, pour la plateforme déclarée par `X-Meeshy-Platform`.
+- **Aucune clé ne s'embarque dans une livraison** (ni binaire, ni bundle, ni `config.json`). Une clé par plateforme dans le `.env` du serveur (`<SERVICE>_IOS_API_KEY`, `<SERVICE>_WEB_API_KEY`, `<SERVICE>_ANDROID_API_KEY`) : changer une valeur atteint tous les clients livrés, sans nouvelle version. **Il n'existe aucune clé sans plateforme** (pas de `KLIPY_API_KEY`, décision porteur du 2026-12-09) : ni dans le `.env`, ni dans un compose, ni dans le code.
+- **Ajouter un service** se fait en UNE ligne dans `CLIENT_INTEGRATIONS` (`services/gateway/src/routes/integrations.ts`), plus son témoin, ses variables dans les composes et le gabarit `.env`, et la régénération du manifeste et des catalogues. Jamais une route par service.
+- **La passerelle ne relaie pas le service** quand le fournisseur exige l'appel depuis le client (KLIPY l'exige : un proxy demande son accord écrit). Le relais `/gifs` (#22996) est déprécié et se retire à usage nul (#23011).
+- **Côté client** : lire `/integrations` à chaque lancement (pas de cache durable) ; `null` ⇒ fonction ABSENTE, jamais grisée ; respecter les obligations du fournisseur (pour KLIPY : invite « Search KLIPY », `customer_id` non identifiant, signalement des envois, aucun réhébergement). L'adresse IP vue par le fournisseur est dite dans les conditions d'utilisation, jamais par un avertissement dans l'app (décision porteur 2026-12-10, #23190).
+- Décision : `services/gateway/decisions/2026-12-08-la-passerelle-distribue-les-cles-des-services-tiers-elle-ne-relaie-pas-22989.md`.
+
 ### Event Naming Convention
 Socket.IO events use `entity:action-word` format with **hyphens** (NOT underscores):
 ```
@@ -583,7 +915,7 @@ accent = hueShift(primary, −30°)
 - **typing:start reçu = preuve d'activité** : les clients forcent localement online (iOS `PresenceManager.noteActivity`, web `lens-row.tsx` : un pair qui écrit est rendu `online` depuis le `typing-store`) — une personne qui écrit est TOUJOURS verte
 - **Visibilité de la présence = amis acceptés, soi, ADMIN/BIGBOSS — rien d'autre (directive 2026-08-25).** Hors amitié acceptée, `isOnline` et `lastActiveAt` d'un autre utilisateur ne sont JAMAIS servis : ni par le partage d'une conversation, ni par la co-appartenance à une communauté, ni par un lien de story, ni à MODERATOR/AUDIT/ANALYST (= utilisateur ordinaire), ni à un viewer anonyme. Seule l'ACTIVITÉ (frappe, message envoyé) révèle qu'on est en ligne, et elle voyage par ses propres événements (`typing:start/stop`, `message:new`) — inchangés. Loi UNIQUE : `resolvePresenceVisibility()` (`packages/shared/utils/presence-visibility.ts`), résolue côté gateway par `PresenceVisibilityService.resolveForTarget(viewer, target)` / `resolveForTargets(viewer, ids)`, le viewer venant de `viewerFromRequest()` / `viewerFromAuthContext()` (`routes/users/presence-gate.ts`). Aucun site de service ne réécrit la boucle amitié/rôle ; `resolvePrefsOnly` (aveugle au viewer) a été SUPPRIMÉE et la garde `presence-visibility-viewer-aware-guard.test.ts` interdit son retour. Le broadcast `user:status` a pour audience les rooms `user:<id>` des amis acceptés + ADMIN/BIGBOSS connectés + soi (`socketio/presence-audience.ts`) — plus jamais les rooms de conversation ; `presence:snapshot` est résolu par destinataire. Un AGRÉGAT sans identité (« N en ligne ») n'est pas visé — mais **une SÉLECTION ou un ORDRE qui dépend de la présence révèle autant que le champ** (`?onlineOnly=`, `orderBy isOnline`, suggestions classées par `lastActiveAt`, `?lastActiveAfter=`) : la sélection se restreint d'abord aux ids autorisés puis se re-filtre sur la valeur SERVIE (`OnlineOnlyScope` / `servedOnline` / `mayOrderByRawPresence` / `servedOnlineFirst`, `routes/users/presence-gate.ts`), et **ce qui part À CÔTÉ du champ gardé** (`lastActiveAt` voisin, colonnes de la LIGNE via `include` + `additionalProperties: true`) est gardé aussi. Une entrée absente de la carte ⇒ masquée sauf ADMIN+ (`presenceFor`) ; `serializeConversationParticipant` est fail-closed. Clients : présence absente ⇒ aucun point — ils ne fabriquent rien, et ne GARDENT pas ce que le serveur retire (le web dérive la présence de la charge servie par `getUserPresenceStatus`, `apps/web/src/lib/view/conversation.ts` — aucun état local ne la prolonge). Détail : `services/gateway/decisions.md` § « Visibilité de la présence », `tasks/lessons.md` § 288.
 - **L'Ami est BINAIRE, le Proche est détaillé (directive porteur 2026-10-31, #13928).** Parmi les amis acceptés, le niveau effectif décide de ce qui est servi : **Ami (FRIEND) = « en ligne » ou rien** — `isOnline` servi, `lastActiveAt` TOUJOURS nul, donc ni away/idle ni « vu il y a » — ; **Proche (CLOSE) et au-dessus = la présence complète** (règle 1/3/5, sous les préférences de la cible) ; sous Ami = rien ; soi, ADMIN/BIGBOSS, blocage et compte désactivé inchangés. La loi unique reste `resolvePresenceVisibility` (deux interrogations de la loi d'accès : `presence.online` puis `presence.detailed` — aucune autre porte ne les interroge, la garde `presence-visibility-viewer-aware-guard.test.ts` y veille avec l'interdit d'`areConnected`) ; `user:status` scinde son audience en trois sous-ensembles (`presenceStatusEmissions`, `friendLevels`) et `lastActiveAt` est nul dans la charge d'un Ami comme dans tout champ voisin. Clients : un `lastActiveAt` nul rend déjà « en ligne ou rien » (aucun miroir à changer, témoins de non-régression). Décision : `services/gateway/decisions/2026-10-31-la-presence-d-un-ami-est-binaire-celle-d-un-proche-est-detaillee.md`.
-- **Entre deux comptes de l'équipe (MODERATOR, ADMIN, BIGBOSS), la présence est celle d'un Sang (2026-11-07, #16623).** La loi d'accès reçoit les DEUX rôles (`targetRole`, `isPlatformTeam`) et rend le niveau Sang aux outils de cercle de cette paire seulement : un MODERATOR lit la présence détaillée d'un collègue SOUS ses préférences (raison `level`, pas `role`), et `user:status` d'un sujet de l'équipe part aussi vers les MODERATOR. Face à un utilisateur ordinaire, rien ne change : MODERATOR reste un viewer ordinaire. Décision : `services/gateway/decisions/2026-11-07-deux-comptes-de-l-equipe-ont-entre-eux-les-outils-de-cercle-16623.md`.
+- **Entre deux comptes de l'équipe (ANALYST et au-dessus : ANALYST, AUDIT, MODERATOR, ADMIN, BIGBOSS — directive porteur du 2026-11-10), la présence est celle d'un Sang (2026-11-07, #16623).** La loi d'accès reçoit les DEUX rôles (`targetRole`, `isPlatformTeam`) et rend le niveau Sang aux outils de cercle de cette paire seulement : un MODERATOR lit la présence détaillée d'un collègue SOUS ses préférences (raison `level`, pas `role`), et `user:status` d'un sujet de l'équipe part aussi vers les collègues ANALYST, AUDIT et MODERATOR. Face à un utilisateur ordinaire, rien ne change : ces rôles restent des viewers ordinaires, et l'utilisateur ordinaire respecte les cercles. Décision : `services/gateway/decisions/2026-11-07-deux-comptes-de-l-equipe-ont-entre-eux-les-outils-de-cercle-16623.md`.
 - **UNE exception, consentie et grossière (2026-09-27, #8285) : « X était sur Meeshy récemment ».** Quand X redevient actif (première socket authentifiée), ses amis acceptés ET les porteurs de son numéro / e-mail dans leur carnet reçoivent la notification `contact_recently_active` — au plus UNE fois toutes les 3 heures par X (`SET NX EX 10800`), sans heure ni identifiant apparié. Rien ne part si X a coupé `privacy.showOnlineStatus` ou `privacy.notifyContactsOnReturn` (« Prévenir mes contacts quand je reviens sur Meeshy », défaut activé) ; caché de la recherche ⇒ ses amis seulement. Le destinataire la coupe par `notification.contactActivityEnabled`. Aucune autre porte de présence ne change. Site unique : `services/gateway/src/services/notifications/contact-recently-active.ts` ; décision : `services/gateway/decisions/2026-09-27-le-retour-d-un-contact-s-annonce-une-fois-toutes-les-3-heures.md`.
 
 ### API Response Format (all services)

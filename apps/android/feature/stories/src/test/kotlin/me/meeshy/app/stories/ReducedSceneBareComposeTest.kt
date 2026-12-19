@@ -122,7 +122,13 @@ class ReducedSceneBareComposeTest {
 
     @Test
     fun `at rest close, undo, the slide strip and the tools are on the scene`() {
-        val vm = twoSlidesWithHistory()
+        val vm = viewModel().also {
+            it.onAddSticker("😀")
+            it.onSceneBackgroundTap()
+            it.onAddSlide()
+            it.onAddSlide()
+            it.onUndo()
+        }
         show(vm)
 
         restingOnTheScene.forEach { compose.onNodeWithContentDescription(it).assertExists() }

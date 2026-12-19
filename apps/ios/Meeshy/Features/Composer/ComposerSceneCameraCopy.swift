@@ -1,4 +1,6 @@
 import Foundation
+import SwiftUI
+import MeeshyUI
 
 /// **Le vocabulaire du viseur** (#4080, vue `2b`).
 ///
@@ -135,11 +137,10 @@ enum ComposerSceneCameraCopy {
                defaultValue: "Changer d'objectif", bundle: .main)
     }
 
-    /// **La sortie du viseur.** « Annuler » serait faux — rien n'est annulé,
-    /// la scène revient telle qu'elle était. Le mot dit ce qu'on RETROUVE.
-    static var disarmLabel: String {
-        String(localized: "composer.camera.disarm",
-               defaultValue: "Revenir à la scène", bundle: .main)
+    /// **La sortie du viseur.** « Annuler » serait faux — rien n'est annulé.
+    /// Le mot dit ce qu'on RETROUVE, et c'est l'hôte qui le sait (#22114).
+    static func disarmLabel(_ exit: ComposerCaptureExit, bundle: Bundle = .main) -> String {
+        String(localized: String.LocalizationValue(exit.labelKey), bundle: bundle)
     }
 
     /// **La scène vide dit UNE ligne** (#13899, inventaire B13 du composer
@@ -147,7 +148,7 @@ enum ComposerSceneCameraCopy {
     /// dès le premier objet posé.
     static var emptySceneLine: String {
         String(localized: "composer.scene.empty.line",
-               defaultValue: "Touchez la scène pour la caméra", bundle: .main)
+               defaultValue: "Maintenez la scène pour filmer", bundle: .main)
     }
 
     /// Ce que VoiceOver lit de la scène vide : la même ligne.
@@ -219,35 +220,72 @@ enum ComposerSceneCameraCopy {
     }
 }
 
+/// **Ce que la croix du viseur rend** (#22114) : la scène du composeur, ou,
+/// ouvert depuis une conversation qui n'en a pas, rien — la caméra se ferme.
+nonisolated enum ComposerCaptureExit: Equatable, Sendable {
+    case backToScene
+    case closeCamera
+
+    var labelKey: String {
+        switch self {
+        case .backToScene: return "composer.camera.disarm"
+        case .closeCamera: return "composer.camera.close"
+        }
+    }
+}
+
+private struct CaptureExitKey: EnvironmentKey {
+    static let defaultValue = ComposerCaptureExit.backToScene
+}
+
+extension EnvironmentValues {
+    var captureExit: ComposerCaptureExit {
+        get { self[CaptureExitKey.self] }
+        set { self[CaptureExitKey.self] = newValue }
+    }
+}
+
 /// **Le vocabulaire de la caméra plein écran** (vues A8–A10, #17109), dans sa
 /// propre table `ComposerCamera.xcstrings` : « Quitter · ✓ Valider » comme
 /// tout mode plein écran (loi 9), et le libellé du cadenas.
 enum ComposerCameraCopy {
-    static let table = "ComposerCamera"
-
     /// Le bouton de gauche de l'en-tête : rien n'est pris, la scène revient.
     static var quit: String {
-        String(localized: "composer.camera.quit", defaultValue: "Quitter", table: table, bundle: .main)
+        String(localized: "composer.camera.quit", defaultValue: "Quitter", table: "ComposerCamera", bundle: .main)
     }
 
     /// Le bouton de droite : garder ce qui est pris et rendre la scène.
     static var validate: String {
-        String(localized: "composer.camera.validate.mode", defaultValue: "Valider", table: table, bundle: .main)
+        String(localized: "composer.camera.validate.mode", defaultValue: "Valider", table: "ComposerCamera", bundle: .main)
+    }
+
+    /// Le voile du viseur sous la galerie ouverte (#18709) : le toucher la referme.
+    static var closeLibrary: String {
+        String(localized: "composer.camera.library.close", defaultValue: "Fermer la galerie", table: "ComposerCamera", bundle: .main)
+    }
+
+    /// Les cibles du glisser d'un objet posé (#18712) : la copie en haut, la poubelle en bas.
+    static var dragTargets: MeeshyDragTargetsLabels {
+        MeeshyDragTargetsLabels(
+            duplicate: String(localized: "composer.camera.drag.duplicate", defaultValue: "Dupliquer", table: "ComposerCamera", bundle: .main),
+            duplicateHot: String(localized: "composer.camera.drag.duplicate.hot", defaultValue: "Lâcher pour dupliquer", table: "ComposerCamera", bundle: .main),
+            remove: String(localized: "composer.camera.drag.remove", defaultValue: "Retirer", table: "ComposerCamera", bundle: .main),
+            removeHot: String(localized: "composer.camera.drag.remove.hot", defaultValue: "Lâcher pour retirer", table: "ComposerCamera", bundle: .main))
     }
 
     /// Sous le cadenas, pendant la prise tenue (A9).
     static var handsFree: String {
-        String(localized: "composer.camera.handsFree.label", defaultValue: "mains libres", table: table, bundle: .main)
+        String(localized: "composer.camera.handsFree.label", defaultValue: "mains libres", table: "ComposerCamera", bundle: .main)
     }
 
     /// L'entrée « caméra d'abord » du tray des stories : prendre, puis composer.
     static var openCamera: String {
-        String(localized: "composer.camera.open", defaultValue: "Caméra", table: table, bundle: .main)
+        String(localized: "composer.camera.open", defaultValue: "Caméra", table: "ComposerCamera", bundle: .main)
     }
 
     /// Le bouton du retardateur, à la voix : son nom, puis son réglage.
     static var selfTimerHint: String {
         String(localized: "composer.camera.selfTimer.hint",
-               defaultValue: "Touchez pour passer à 3 s, 10 s ou désactivé", table: table, bundle: .main)
+               defaultValue: "Touchez pour passer à 3 s, 10 s ou désactivé", table: "ComposerCamera", bundle: .main)
     }
 }

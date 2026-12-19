@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- « Dispo pour un appel » (#18743, TEL-07) : android-only tant que les clés callAvailability.* ne sont pas au catalogue iOS. -->
+<resources>
+    <string name="call_availability_title">متاح لمكالمة</string>
+    <string name="call_availability_who">يراه أصدقاؤك، ويمكنك استبعاد أي شخص من ملفه. يتوقف تلقائيًا.</string>
+    <string name="call_availability_hour">ساعة واحدة</string>
+    <string name="call_availability_evening">هذا المساء</string>
+    <string name="call_availability_own_until">متاح حتى %1$s</string>
+    <string name="call_availability_end">لم يعد متاحًا</string>
+    <string name="call_availability_until">متاح لمكالمة حتى %1$s</string>
+    <string name="call_availability_a11y">%1$s: %2$s</string>
+    <string name="call_availability_pill">%1$s متاح لمكالمة</string>
+    <string name="call_availability_someone">شخص ما</string>
+    <string name="call_availability_share_person">إظهار متى أكون متاحًا لمكالمة</string>
+    <string name="call_availability_share_person_scope">حتى متى فقط، لا شيء غير ذلك.</string>
+    <string name="call_availability_failed">تعذّر الحفظ. حاول مرة أخرى.</string>
+    <string name="call_availability_busy">لحظة، ثم حاول مرة أخرى.</string>
+</resources>

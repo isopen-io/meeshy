@@ -289,15 +289,10 @@ extension MeeshyComposerHost {
         if !door.keepsKeyboard { dismissTextEditing() }
         switch door {
         case .media:
-            // **L'intention se pose AVEC le sélecteur, jamais avant**.
-            // `presentMediaSources` peut ne RIEN présenter — la règle des
-            // sources peut en offrir zéro, un cas que son propre doc-comment
-            // déclare traitable plutôt qu'impossible à écrire. Une intention
-            // armée devant une feuille qui n'apparaît pas n'a plus aucune
-            // sortie : ni consommation, ni annulation à laquelle se raccrocher.
-            // La faire DÉPENDRE de la présentation supprime le cas au lieu de
-            // lui ajouter une branche défensive que rien n'exécute.
-            railPosesNextMedia = presentMediaSources()
+            // **La porte « Ajouter » ouvre le panneau en feuille** (#22454,
+            // écran C1) : la grille choisit, « Poser (n) » pose. L'intention de
+            // pose s'arme au choix, dans le relais des récents.
+            presentedPortal = .addPanel
         case .sound:   presentSoundSources()
         case .mention: handleDocumentTool(.mention)
         case .place:   handleDocumentTool(.place)
@@ -306,7 +301,6 @@ extension MeeshyComposerHost {
             // elle ouvre un sélecteur dont le résultat s'écrit dans le TEXTE de
             // la publication. Aucun objet n'est posé sur la scène — un hashtag
             // classe ce qui part, il ne s'y voit pas.
-            HapticFeedback.light()
             presentedPortal = .hashtag
         case .background:
             // **la porte FOND déplie la bande `.palette`**, celle-là
@@ -318,13 +312,11 @@ extension MeeshyComposerHost {
             // `ComposerOverflowEntry.pickBackground`, déplacé du menu au rail —
             // le même effet par un chemin qu'on trouve sans le chercher.
             // Avec un média de fond, la même porte ouvre le CADRE.
-            HapticFeedback.light()
             let bande = ComposerSceneBand.forBackgroundDoor(hasBackgroundMedia: sceneHasBackgroundMedia)
             if bande == .palette { presentedPortal = .background } else { requestedSceneBand = requestedSceneBand == bande ? nil : bande }
         case .description:
             // La SEULE façon d'ouvrir la description sur la scène incrustée :
             // aucun champ permanent ne l'affiche dès qu'un texte existe.
-            HapticFeedback.light()
             // **Ouvrir l'une FERME l'autre**. Les deux zones s'ancrent
             // en bas : ouvertes ensemble, elles se recouvriraient, et l'auteur
             // taperait dans celle qu'il ne regarde pas. Le `body` le rend déjà
@@ -338,7 +330,6 @@ extension MeeshyComposerHost {
             // `.description` ouvre juste au-dessus. Deux portes voisines, deux
             // textes réellement distincts : c'est la table de
             // `ComposerSlideTextRole`, rendue atteignable.
-            HapticFeedback.light()
             editsSceneDescription = false
             editsPostContent = true
         case .drawing:
@@ -352,7 +343,6 @@ extension MeeshyComposerHost {
             // booléens auraient permis « je dessine mais la bande est fermée »,
             // c'est-à-dire un doigt qui trace sans qu'aucun réglage ne soit
             // atteignable.
-            HapticFeedback.light()
             if viewModel.isDrawingActive {
                 viewModel.endDrawing()
             } else {
@@ -385,7 +375,6 @@ extension MeeshyComposerHost {
             // La porte BASCULE, comme le dessin : retouchée pendant la saisie,
             // elle la termine. La coquille restée vide est supprimée par
             // `exitTextEditingMode`, donc « poser » n'engage à rien.
-            HapticFeedback.light()
             if viewModel.textEditingMode.activeTextId != nil {
                 viewModel.exitTextEditingMode()
             } else if let objet = viewModel.addText() {
@@ -397,7 +386,6 @@ extension MeeshyComposerHost {
             // sur l'une d'elles. Poser le booléen ici et le lire ailleurs est
             // précisément la chaîne que l'inventaire de
             // `ComposerIntakePortalsTests` tient.
-            HapticFeedback.light()
             presentedPortal = .sticker
         }
     }
@@ -422,7 +410,6 @@ extension MeeshyComposerHost {
             // visible à côté de son contrôleur, donc s'il fallait un geste pour la
             // ranger. Un écran modal se referme par son propre en-tête.
             openObjectEditor(id, section: .media(.trim))
-            HapticFeedback.light()
         case .edit, .leaveScene, .bringForward, .sendBackward:
             // Injoignables DEPUIS LE RAIL, et pour trois raisons distinctes que
             // le `switch` exhaustif oblige à relire quand on les sert — l'empilement
@@ -505,7 +492,6 @@ extension MeeshyComposerHost {
     /// connaît pas les deux énumérés du SDK, et le meuble n'a pas à se demander
     /// dans quel mode il est — l'identifiant le dit.
     func handleRailToolControl(_ control: ComposerToolControl) {
-        HapticFeedback.light()
         if let brut = control.id.split(separator: ".", maxSplits: 1).last.map(String.init) {
             if control.id.hasPrefix("drawing."), let outil = DrawingEditTool(rawValue: brut) {
                 // Régler le PINCEAU, jamais un trait déjà posé : la sélection
@@ -522,7 +508,6 @@ extension MeeshyComposerHost {
     /// **Le `(x)`** — termine l'outil en cours, quel qu'il soit, et rend le rail
     /// à ses portes. Il ne détruit rien : ce qui a été posé reste sur la scène.
     func handleRailExitTool() {
-        HapticFeedback.light()
         if viewModel.isDrawingActive {
             viewModel.endDrawing()
         } else if viewModel.textEditingMode.activeTextId != nil {
@@ -535,7 +520,6 @@ extension MeeshyComposerHost {
     /// La porte va droit à la photothèque : aucune feuille de choix.
     @discardableResult
     func presentMediaSources() -> Bool {
-        HapticFeedback.light()
         presentMediaIntake(ComposerMediaSourcePolicy.railDoorIntake)
         return true
     }
@@ -563,12 +547,10 @@ extension MeeshyComposerHost {
     /// exactement le retour trompeur que la loi 4 combat.
     func performHistoryUndo() {
         guard viewModel.undoGlobal() else { return }
-        HapticFeedback.light()
     }
 
     func performHistoryRedo() {
         guard viewModel.redoGlobal() else { return }
-        HapticFeedback.light()
     }
 
     /// **Une porte, une feuille.** Elle ouvrait un choix à deux options
@@ -577,7 +559,6 @@ extension MeeshyComposerHost {
     /// la liste du DOCUMENT. Un vocal enregistré depuis une scène n'atteignait
     /// donc jamais cette scène.
     func presentSoundSources() {
-        HapticFeedback.light()
         // La porte du rail n'a pas d'avis sur le placement : ce que l'auteur a
         // choisi la fois d'avant tient. `nil` le dit ; `.background` l'imposerait.
         openSoundSheet(placement: nil)
@@ -635,7 +616,7 @@ extension MeeshyComposerHost {
     func presentMediaIntake(_ intake: ComposerMediaIntake) {
         switch intake {
         case .photoLibrary:
-            openingPickFoundsScenes = false
+            (openingPickFoundsScenes, viewfinderLibrary) = (false, .closed)
             showsPhotoPicker = true
         case .camera:
             presentCamera(mode: .photo)
@@ -663,19 +644,11 @@ extension MeeshyComposerHost {
         railPosesNextMedia = false
     }
 
-    /// **Jumelle de `consumeRailPosing` : elle JETTE l'intention au lieu de la
-    /// poser**.
-    ///
-    /// Une intention encore armée quand un média arrive par une AUTRE porte est
-    /// forcément périmée : la porte du rail présente son sélecteur dans la même
-    /// instruction qu'elle arme (`handleRailDoor(.media)`), donc rien ne peut
-    /// s'intercaler tant que ce sélecteur est à l'écran. Si quelque chose s'est
-    /// intercalé, c'est que le sélecteur est parti sans rien rendre.
-    ///
-    /// C'est le même geste que `disarmSceneCamera` fait déjà pour le viseur —
-    /// « quitter sans prendre RETIRE la marque ». Le chemin du sélecteur n'avait
-    /// pas son équivalent : le bouton d'annulation de la feuille de choix a un
-    /// corps VIDE, et refermer la photothèque ne produit aucun signal.
+    /// **Jumelle de `consumeRailPosing` : elle JETTE l'intention au lieu de la poser**. Une
+    /// intention encore armée quand un média arrive par une AUTRE porte est périmée : la porte du
+    /// rail présente son sélecteur dans la même instruction qu'elle arme, donc si quelque chose
+    /// s'est intercalé, le sélecteur est parti sans rien rendre. Le même geste que
+    /// `disarmSceneCamera` — « quitter sans prendre RETIRE la marque ».
     func abandonRailPosing() {
         railPosesNextMedia = false
         backgroundReplacementId = nil

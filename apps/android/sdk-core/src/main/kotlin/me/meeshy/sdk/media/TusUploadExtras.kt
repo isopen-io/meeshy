@@ -1,6 +1,7 @@
 package me.meeshy.sdk.media
 
 import me.meeshy.sdk.model.media.TusTranscription
+import me.meeshy.sdk.model.media.UploadProvenance
 
 /**
  * Ce qu'un envoi TUS déclare en plus du fichier à la création de sa session (`Upload-Metadata`) : l'aperçu flou, la
@@ -18,4 +19,6 @@ public data class TusUploadExtras(
      * le jeton de la session courante.
      */
     val authorization: String? = null,
+    /** Ce que la pièce déclare de sa naissance (#21177, #21184) : `origin` et `audiokind` sur l'en-tête TUS. */
+    val provenance: UploadProvenance = UploadProvenance.NONE,
 )

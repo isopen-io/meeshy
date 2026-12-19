@@ -69,7 +69,7 @@ extension MessageListViewController {
     /// les messages dont le `changeVersion` a bougé depuis la dernière pose
     /// re-passent par la registration — l'égalité O(1) de `MessageRecord`
     /// (invariant grdb-04 : toute écriture visible bumpe la version) est le
-    /// pivot. AVANT (audit film user 2026-08-18) : TOUTES les cellules
+    /// pivot. AVANT: TOUTES les cellules
     /// visibles re-hébergeaient leur SwiftUI à CHAQUE mutation du store — la
     /// file hors-ligne en boucle de retry faisait donc tressauter la scène
     /// ENTIÈRE au repos (re-mesures ± sous-point, pulsation 0,7↔1,0 des
@@ -195,7 +195,7 @@ extension MessageListViewController {
             return true
         case .reconfigure:
             lastTypingRosterFingerprint = fingerprint
-            // JAMAIS de reconfigure HORS ÉCRAN (rouleau, user 2026-08-18) —
+            // JAMAIS de reconfigure HORS ÉCRAN (rouleau) —
             // la MÊME règle qu'`applySnapshot`, qui filtre sa portée sur
             // `indexPathsForVisibleItems`. Re-héberger une cellule invisible
             // fait transitoirement retomber sa hauteur à l'ESTIMÉE par le
@@ -246,13 +246,10 @@ extension MessageListViewController {
 
     // MARK: - Métadonnées par message
 
-    /// Diffe un dictionnaire `[messageId: Value]` publié par le ViewModel et
-    /// queue un reconfigure ciblé pour chaque clé dont la valeur a changé ou
-    /// disparu. Mutualise les cinq flux de métadonnées par message
-    /// (traductions, transcriptions, audios traduits, overrides, sélection
-    /// drapeaux) — avant, chaque flux dupliquait ce diff sur 18 lignes avec
-    /// sa propre propriété `lastX`. Le snapshot précédent vit dans la closure
-    /// (capture `var`), le sink s'exécute sur le main via `receive(on:)`.
+    /// Diffe un dictionnaire `[messageId: Value]` publié et queue un reconfigure ciblé pour chaque clé dont la
+    /// valeur a changé ou disparu : UN diff pour tous les flux par message (traductions, transcriptions, état de la
+    /// visite, clair E2EE, couche hybride, stickers scellés). Le snapshot précédent vit dans la closure (capture
+    /// `var`), le sink s'exécute sur le main via `receive(on:)`.
     func observePerMessageDictionary<Value: Equatable>(
         _ publisher: Published<[String: Value]>.Publisher,
         initial: [String: Value]
@@ -280,5 +277,6 @@ extension MessageListViewController {
         observePerMessageDictionary(vm.$burningEphemeralIds, initial: vm.burningEphemeralIds)
         observePerMessageDictionary(vm.startupDependencies.endToEndClear.$adopted, initial: vm.startupDependencies.endToEndClear.adopted)
         observePerMessageDictionary(vm.startupDependencies.endToEndClear.hybrid.$layers, initial: vm.startupDependencies.endToEndClear.hybrid.layers)
+        observePerMessageDictionary(vm.startupDependencies.endToEndClear.stickers.$verdicts, initial: vm.startupDependencies.endToEndClear.stickers.verdicts)
     }
 }

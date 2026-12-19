@@ -49,6 +49,8 @@ struct ParticipantProfileSheet: View {
     @Environment(\.colorScheme) private var colorScheme
     private var theme: ThemePalette { ThemePalette(colorScheme: colorScheme) }
     @Environment(\.dismiss) private var dismiss
+    /// En plein écran (`profileCover`, #19674), la tête dit « Retour » (‹) ; en feuille, la croix.
+    @Environment(\.profilePresentationStyle) private var presentationStyle
     /// #10111 — la fiche s'ouvre depuis le cache et se synchronise dès l'ouverture.
     @StateObject private var loader: ParticipantProfileLoader
     @State private var rightsWriteInFlight = false
@@ -113,6 +115,7 @@ struct ParticipantProfileSheet: View {
                 bundle: .main
             ))
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar { closeToolbar }
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
@@ -149,6 +152,23 @@ struct ParticipantProfileSheet: View {
         }
     }
 
+    /// La croix de la fiche, que porte toute feuille de l'app : le glisser vers le bas ne se découvre pas, et une feuille
+    /// sans croix n'a pas de sortie pour qui ne voit pas la poignée.
+    @ToolbarContentBuilder
+    private var closeToolbar: some ToolbarContent {
+        ToolbarItem(placement: .cancellationAction) {
+            MeeshyGlassButton(
+                systemImage: presentationStyle == .cover ? presentationStyle.leadingSymbol : "xmark",
+                label: presentationStyle == .cover
+                    ? String(localized: "common.back", defaultValue: "Retour", bundle: .main)
+                    : String(localized: "common.close", defaultValue: "Fermer", bundle: .main),
+                size: .s36
+            ) {
+                dismiss()
+            }
+        }
+    }
+
     /// `nil` tant que la fiche n'est pas chargée, pour un visiteur sans compte,
     /// ou quand l'annonce ne change rien à cette personne (#9359).
     static func repaintedProfile(
@@ -167,7 +187,7 @@ struct ParticipantProfileSheet: View {
                     row(icon: "globe", label: languageLabel, value: language.uppercased())
                 }
                 if let country = profile.country {
-                    row(icon: "mappin.and.ellipse", label: countryLabel, value: country)
+                    row(icon: MeeshySymbol.pin, label: countryLabel, value: country)
                 }
                 if let joinedAt = profile.joinedAt {
                     row(icon: "calendar", label: joinedLabel, value: joinedAt.formatted(date: .abbreviated, time: .shortened))
@@ -222,7 +242,7 @@ struct ParticipantProfileSheet: View {
     @ViewBuilder
     private func capabilitiesSection(_ capabilities: ParticipantEntryCapabilities) -> some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
-            sectionTitle(capabilitiesLabel)
+            sectionTitle(capabilitiesTitle(capabilities))
 
             if canEditRights {
                 // En lecture, la feuille n'énonce que les refus. En ÉDITION il
@@ -235,9 +255,9 @@ struct ParticipantProfileSheet: View {
                         get: { capabilities.isAllowed(capability) == true },
                         set: { newValue in Task { await setRight(capability, to: newValue) } }
                     )) {
-                        Text(allowedLabel(capability))
+                        Text(capabilityNoun(capability))
                             .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .regular))
-                            .foregroundColor(theme.textSecondary)
+                            .foregroundStyle(theme.textSecondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     .tint(MeeshyColors.success)
@@ -247,12 +267,12 @@ struct ParticipantProfileSheet: View {
             } else if capabilities.denied.isEmpty {
                 HStack(spacing: MeeshySpacing.sm) {
                     Image(systemName: "checkmark.shield.fill")
-                        .font(.system(size: MeeshyIconSize.xs))
-                        .foregroundColor(MeeshyColors.success)
+                        .font(MeeshyFont.fixedGlyph(MeeshyIconSize.xs))
+                        .foregroundStyle(MeeshyColors.success)
                         .frame(width: 18)
                     Text(noRestrictionLabel)
                         .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .regular))
-                        .foregroundColor(theme.textSecondary)
+                        .foregroundStyle(theme.textSecondary)
                     Spacer(minLength: 0)
                 }
                 .accessibilityIdentifier("participant-profile-no-restriction")
@@ -260,15 +280,17 @@ struct ParticipantProfileSheet: View {
                 ForEach(capabilities.denied, id: \.rawValue) { capability in
                     HStack(spacing: MeeshySpacing.sm) {
                         Image(systemName: "nosign")
-                            .font(.system(size: MeeshyIconSize.xs))
-                            .foregroundColor(MeeshyColors.warning)
+                            .font(MeeshyFont.fixedGlyph(MeeshyIconSize.xs))
+                            .foregroundStyle(MeeshyColors.warning)
                             .frame(width: 18)
-                        Text(deniedLabel(capability))
+                        Text(capabilityNoun(capability))
                             .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .regular))
-                            .foregroundColor(theme.textSecondary)
+                            .foregroundStyle(theme.textSecondary)
                             .fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 0)
                     }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(Self.deniedAccessibilityLabel(title: capabilitiesTitle(capabilities), noun: capabilityNoun(capability)))
                     .accessibilityIdentifier("participant-profile-denied-\(capability.rawValue)")
                 }
             }
@@ -290,12 +312,12 @@ struct ParticipantProfileSheet: View {
             if canGrantHistory {
                 HStack(spacing: MeeshySpacing.sm) {
                     Image(systemName: "clock.arrow.circlepath")
-                        .font(.system(size: MeeshyIconSize.xs))
-                        .foregroundColor(theme.textMuted)
+                        .font(MeeshyFont.fixedGlyph(MeeshyIconSize.xs))
+                        .foregroundStyle(theme.textMuted)
                         .frame(width: 18)
                     Text(seesHistorySinceLabel)
                         .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .regular))
-                        .foregroundColor(theme.textSecondary)
+                        .foregroundStyle(theme.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 8)
                     DatePicker(
@@ -321,7 +343,7 @@ struct ParticipantProfileSheet: View {
                             Task { await setHistoryGrant(nil) }
                         } label: {
                             Image(systemName: "xmark.circle.fill")
-                                .foregroundColor(theme.textMuted)
+                                .foregroundStyle(theme.textMuted)
                                 // La cible d'un bouton est celle de son
                                 // ÉTIQUETTE : le glyphe seul fait une vingtaine
                                 // de points, et une cible de cette taille se
@@ -343,7 +365,7 @@ struct ParticipantProfileSheet: View {
             if let historyGrantErrorMessage {
                 Text(historyGrantErrorMessage)
                     .font(MeeshyFont.relative(MeeshyFont.captionSize, weight: .regular))
-                    .foregroundColor(MeeshyColors.error)
+                    .foregroundStyle(MeeshyColors.error)
                     .accessibilityIdentifier("participant-profile-history-grant-error")
             }
         }
@@ -362,7 +384,7 @@ struct ParticipantProfileSheet: View {
             if !link.isActive {
                 Text(linkInactiveLabel)
                     .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .regular))
-                    .foregroundColor(MeeshyColors.warning)
+                    .foregroundStyle(MeeshyColors.warning)
                     .accessibilityIdentifier("participant-profile-entry-link-inactive")
             }
 
@@ -406,7 +428,7 @@ struct ParticipantProfileSheet: View {
     private func sectionTitle(_ title: String) -> some View {
         Text(title.uppercased())
             .font(MeeshyFont.relative(MeeshyFont.captionSize, weight: .semibold))
-            .foregroundColor(theme.textMuted)
+            .foregroundStyle(theme.textMuted)
     }
 
     private func header(_ profile: ConversationParticipantProfile) -> some View {
@@ -414,19 +436,19 @@ struct ParticipantProfileSheet: View {
             // Le masque QUALIFIE l'identité — il la précède, il ne la décore pas.
             if profile.isAnonymous {
                 Image(systemName: "theatermasks.fill")
-                    .font(.system(size: MeeshyIconSize.xxl, weight: .semibold))
-                    .foregroundColor(.purple)
+                    .font(MeeshyFont.relative(MeeshyIconSize.xxl, weight: .semibold))
+                    .foregroundStyle(Color.purple)
                     .accessibilityHidden(true)
             }
 
             VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
                 Text(profile.resolvedFullName)
                     .font(MeeshyFont.relative(MeeshyFont.headlineSize, weight: .semibold, design: .rounded))
-                    .foregroundColor(theme.textPrimary)
+                    .foregroundStyle(theme.textPrimary)
                 if let username = profile.username {
                     Text("@\(username)")
                         .font(MeeshyFont.relative(MeeshyFont.captionSize, weight: .regular))
-                        .foregroundColor(theme.textSecondary)
+                        .foregroundStyle(theme.textSecondary)
                 }
             }
 
@@ -452,18 +474,18 @@ struct ParticipantProfileSheet: View {
 
     private func row(icon: String, label: String, value: String?, withheld: Bool = false) -> some View {
         HStack(spacing: MeeshySpacing.sm) {
-            Image(systemName: icon)
-                .font(.system(size: MeeshyIconSize.xs))
-                .foregroundColor(theme.textMuted)
+            Image(meeshySymbol: icon)
+                .font(MeeshyFont.fixedGlyph(MeeshyIconSize.xs))
+                .foregroundStyle(theme.textMuted)
                 .frame(width: 18)
             Text(label)
                 .font(MeeshyFont.relative(MeeshyFont.captionSize, weight: .regular))
-                .foregroundColor(theme.textSecondary)
+                .foregroundStyle(theme.textSecondary)
             Spacer(minLength: 8)
             Text(withheld ? withheldLabel : (value ?? ""))
                 .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: withheld ? .regular : .medium))
                 .italic(withheld)
-                .foregroundColor(withheld ? theme.textMuted : theme.textPrimary)
+                .foregroundStyle(withheld ? theme.textMuted : theme.textPrimary)
                 .lineLimit(1)
         }
     }
@@ -551,25 +573,36 @@ struct ParticipantProfileSheet: View {
         String(localized: "participantProfile.historyGrant.clear", defaultValue: "Retirer", bundle: .main)
     }
 
-    private func allowedLabel(_ capability: ParticipantEntryCapabilities.Capability) -> String {
+    /// Un nom par capacité, le même en lecture et en édition : le titre de section porte le verbe (règle 3).
+    private func capabilityNoun(_ capability: ParticipantEntryCapabilities.Capability) -> String {
         switch capability {
         case .canViewHistory:
-            return String(localized: "participantProfile.allowed.canViewHistory", defaultValue: "Voir les messages antérieurs", bundle: .main)
+            return String(localized: "participantProfile.capability.canViewHistory", defaultValue: "Historique avant son arrivée", bundle: .main)
         case .canSendMessages:
-            return String(localized: "participantProfile.allowed.canSendMessages", defaultValue: "Écrire des messages", bundle: .main)
+            return String(localized: "participantProfile.capability.canSendMessages", defaultValue: "Messages", bundle: .main)
         case .canSendImages:
-            return String(localized: "participantProfile.allowed.canSendImages", defaultValue: "Envoyer des photos", bundle: .main)
+            return String(localized: "participantProfile.capability.canSendImages", defaultValue: "Images", bundle: .main)
         case .canSendFiles:
-            return String(localized: "participantProfile.allowed.canSendFiles", defaultValue: "Envoyer des fichiers", bundle: .main)
+            return String(localized: "participantProfile.capability.canSendFiles", defaultValue: "Fichiers", bundle: .main)
         case .canSendVideos:
-            return String(localized: "participantProfile.allowed.canSendVideos", defaultValue: "Envoyer des vidéos", bundle: .main)
+            return String(localized: "participantProfile.capability.canSendVideos", defaultValue: "Vidéos", bundle: .main)
         case .canSendAudios:
-            return String(localized: "participantProfile.allowed.canSendAudios", defaultValue: "Envoyer de l’audio", bundle: .main)
+            return String(localized: "participantProfile.capability.canSendAudios", defaultValue: "Audio", bundle: .main)
         case .canSendLinks:
-            return String(localized: "participantProfile.allowed.canSendLinks", defaultValue: "Envoyer des liens", bundle: .main)
+            return String(localized: "participantProfile.capability.canSendLinks", defaultValue: "Liens", bundle: .main)
         case .canSendLocations:
-            return String(localized: "participantProfile.allowed.canSendLocations", defaultValue: "Partager sa position", bundle: .main)
+            return String(localized: "participantProfile.capability.canSendLocations", defaultValue: "Position", bundle: .main)
         }
+    }
+
+    /// Une rangée de refus lue seule par VoiceOver porte son titre : « Images » seul ne dit pas qu'il est refusé.
+    static func deniedAccessibilityLabel(title: String, noun: String) -> String { "\(title), \(noun)" }
+
+    /// « Autoriser » en édition, « Ne peut pas » quand des refus sont listés, « Dans cette conversation » pour « Aucune restriction ».
+    private func capabilitiesTitle(_ capabilities: ParticipantEntryCapabilities) -> String {
+        if canEditRights { return String(localized: "participantProfile.capabilities.allow", defaultValue: "Autoriser", bundle: .main) }
+        if capabilities.denied.isEmpty { return capabilitiesLabel }
+        return String(localized: "participantProfile.capabilities.cannot", defaultValue: "Ne peut pas", bundle: .main)
     }
 
     private var capabilitiesLabel: String { String(localized: "participantProfile.capabilities", defaultValue: "Dans cette conversation", bundle: .main) }
@@ -583,28 +616,4 @@ struct ParticipantProfileSheet: View {
     private var requireNicknameLabel: String { String(localized: "participantProfile.requireNickname", defaultValue: "pseudo", bundle: .main) }
     private var requireEmailLabel: String { String(localized: "participantProfile.requireEmail", defaultValue: "email", bundle: .main) }
     private var requireBirthdayLabel: String { String(localized: "participantProfile.requireBirthday", defaultValue: "date de naissance", bundle: .main) }
-
-    /// Un refus, en toutes lettres. Le `switch` est exhaustif par construction :
-    /// ajouter une capacité au SDK sans lui donner son libellé ici ne compile
-    /// pas — c'est la garde qui empêche une restriction muette.
-    private func deniedLabel(_ capability: ParticipantEntryCapabilities.Capability) -> String {
-        switch capability {
-        case .canViewHistory:
-            return String(localized: "participantProfile.denied.canViewHistory", defaultValue: "Ne voit pas les messages antérieurs à son arrivée", bundle: .main)
-        case .canSendMessages:
-            return String(localized: "participantProfile.denied.canSendMessages", defaultValue: "Ne peut pas écrire", bundle: .main)
-        case .canSendImages:
-            return String(localized: "participantProfile.denied.canSendImages", defaultValue: "Ne peut pas envoyer d’images", bundle: .main)
-        case .canSendFiles:
-            return String(localized: "participantProfile.denied.canSendFiles", defaultValue: "Ne peut pas envoyer de fichiers", bundle: .main)
-        case .canSendVideos:
-            return String(localized: "participantProfile.denied.canSendVideos", defaultValue: "Ne peut pas envoyer de vidéos", bundle: .main)
-        case .canSendAudios:
-            return String(localized: "participantProfile.denied.canSendAudios", defaultValue: "Ne peut pas envoyer d’audio", bundle: .main)
-        case .canSendLinks:
-            return String(localized: "participantProfile.denied.canSendLinks", defaultValue: "Ne peut pas envoyer de liens", bundle: .main)
-        case .canSendLocations:
-            return String(localized: "participantProfile.denied.canSendLocations", defaultValue: "Ne peut pas partager sa position", bundle: .main)
-        }
-    }
 }

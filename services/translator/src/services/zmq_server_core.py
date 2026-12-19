@@ -7,7 +7,6 @@ Architecture: PUB/SUB + REQ/REP avec pool de connexions et traitement asynchrone
 
 import asyncio
 import os
-import json
 import logging
 import uuid
 import zmq
@@ -23,6 +22,7 @@ logger = logging.getLogger(__name__)
 from .zmq_models import TranslationTask
 from .zmq_pool_manager import TranslationPoolManager
 from .zmq_translation_handler import TranslationHandler
+from .zmq_request_frame import parse_request_frame
 from .zmq_audio_handler import AudioHandler
 from .zmq_transcription_handler import TranscriptionHandler
 from .zmq_voice_handler import VoiceHandler
@@ -31,6 +31,10 @@ from .zmq_voice_handler import VoiceHandler
 from .database_service import DatabaseService
 from .audio_fetcher import get_audio_fetcher
 from utils.audio_admission import AudioAdmission, audio_process_concurrency, audio_request_priority
+
+
+# #24668 — le libellé d'un health_check en échec : jamais le texte de l'exception.
+ZMQ_SERVER_HEALTH_CHECK_FAILED = 'ZMQ server health check failed'
 
 
 class ZMQTranslationServer:
@@ -247,10 +251,8 @@ class ZMQTranslationServer:
                         logger.error(f"Erreur ZMQ: {e}")
                     break
                 except Exception as e:
-                    logger.error(f"Erreur inattendue: {e}")
-                    import traceback
-                    traceback.print_exc()
-                    
+                    logger.error(f"[TRANSLATOR] Requête non traitée par la boucle de réception: {type(e).__name__}")
+
         except KeyboardInterrupt:
             logger.info("Arrêt demandé par l'utilisateur")
         finally:
@@ -289,7 +291,7 @@ class ZMQTranslationServer:
             try:
                 exc = t.exception()
                 if exc:
-                    logger.error(f"❌ Erreur non catchée dans tâche {task_type}: {exc}")
+                    logger.error(f"❌ [TRANSLATOR] Erreur non catchée dans tâche {task_type}: {type(exc).__name__}")
             except asyncio.CancelledError:
                 pass
 
@@ -347,8 +349,9 @@ class ZMQTranslationServer:
         metadata_frame = frames[0]
         binary_frames = frames[1:] if len(frames) > 1 else []
 
-        # Parser le JSON
-        request_data = json.loads(metadata_frame.decode('utf-8'))
+        request_data = parse_request_frame(metadata_frame)
+        if request_data is None:
+            return
         request_type = request_data.get('type', 'translation')
 
         # Router vers le handler approprié EN MODE NON-BLOQUANT
@@ -550,7 +553,8 @@ class ZMQTranslationServer:
                 'stats': stats
             }
         except Exception as e:
+            logger.error(f"[TRANSLATOR] ZMQ server health check failed: {type(e).__name__}")
             return {
                 'status': 'unhealthy',
-                'error': str(e)
+                'error': ZMQ_SERVER_HEALTH_CHECK_FAILED
             }

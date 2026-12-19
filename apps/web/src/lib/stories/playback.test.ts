@@ -9,6 +9,7 @@ import {
   isStoryExpired,
   nextGroupPosition,
   nextPosition,
+  positionCrossesAuthor,
   previousGroupPosition,
   previousPosition,
   resolvePlayablePosition,
@@ -516,5 +517,28 @@ describe('scopeToLiveStories — mes stories ne montrent que les barres des stor
     const scoped = scopeToSingleGroup(scopeToLiveStories(groups, { keeping: [], now: NOW }), 'live1');
     expect(resolvePlayablePosition(scoped, { groupIndex: 0, storyIndex: 0 }, NOW)).toEqual({ groupIndex: 0, storyIndex: 0 });
     expect(nextPosition(scoped, { groupIndex: 0, storyIndex: 1 }, NOW)).toBe('close');
+  });
+});
+
+describe('positionCrossesAuthor — le tap de bord change-t-il d’auteur ?', () => {
+  const groups = groupForPlayback(
+    [
+      story({ id: 'a1', authorId: 'a', createdAt: '2026-09-13T09:00:00.000Z' }),
+      story({ id: 'a2', authorId: 'a', createdAt: '2026-09-13T10:00:00.000Z' }),
+      story({ id: 'b1', authorId: 'b', createdAt: '2026-09-13T08:00:00.000Z' }),
+    ],
+    { viewerId: undefined },
+  );
+  const a = groups.findIndex((g) => g.authorId === 'a');
+  const b = groups.findIndex((g) => g.authorId === 'b');
+
+  test('au sein d’un auteur, non ; à son bord, oui ; au bout de la liste, non', () => {
+    const first = Math.min(a, b);
+    const last = groups[first]!.stories.length - 1;
+    expect(positionCrossesAuthor(groups, { groupIndex: first, storyIndex: last }, 'next', NOW)).toBe(true);
+    expect(positionCrossesAuthor(groups, { groupIndex: a, storyIndex: 0 }, 'next', NOW)).toBe(a !== first || groups[a]!.stories.length === 1);
+    expect(positionCrossesAuthor(groups, { groupIndex: first, storyIndex: 0 }, 'previous', NOW)).toBe(false);
+    expect(positionCrossesAuthor(groups, { groupIndex: first + 1, storyIndex: 0 }, 'previous', NOW)).toBe(true);
+    expect(positionCrossesAuthor(groups, { groupIndex: groups.length - 1, storyIndex: groups[groups.length - 1]!.stories.length - 1 }, 'next', NOW)).toBe(false);
   });
 });

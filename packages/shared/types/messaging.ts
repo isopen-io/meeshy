@@ -191,6 +191,13 @@ export interface MessageRequest {
   readonly location?: unknown;
 
   /**
+   * Carte d'un partage de position EN DIRECT (#24830) — `{ durationMinutes }`,
+   * à côté de `location` (le point de départ). Le serveur borne la durée et
+   * écrit seul l'échéance dans `Message.metadata.liveLocation`.
+   */
+  readonly liveLocation?: unknown;
+
+  /**
    * Sticker (décoration de story ou emoji), champ dédié — même doctrine que
    * `location` : jamais fusionné dans `metadata` côté client, validé et écrit
    * dans `Message.metadata.sticker` par la seule passerelle
@@ -211,6 +218,14 @@ export interface MessageRequest {
    * appartenir au message cité, sans quoi l'envoi est REFUSÉ.
    */
   readonly attachmentReplyTo?: unknown;
+
+  /**
+   * #21177 — comment le texte est né (`captured | typed | pasted | imported`),
+   * DÉCLARÉ par le client. Non typé ici : une valeur inconnue est ignorée par
+   * la passerelle (`resolveMessageOrigin`), jamais refusée, et `forwarded`
+   * n'est écrit que par elle, pour un transfert admis.
+   */
+  readonly origin?: unknown;
 }
 
 // ===== RÉPONSE UNIFIÉE =====
@@ -283,27 +298,6 @@ export interface MessageResponse extends ApiResponse<SocketIOMessage> {
  * Type d'événement WebSocket pour l'envoi
  */
 export type MessageSendEventType = 'message:send';
-
-/**
- * Type d'événement WebSocket pour la diffusion
- */
-export type MessageBroadcastEventType = 'message:new';
-
-/**
- * Format d'événement WebSocket pour l'envoi de message
- */
-export interface MessageSendEvent {
-  readonly type: MessageSendEventType;
-  readonly payload: MessageRequest;
-  readonly requestId?: string;              // Pour traçabilité
-}
-
-/**
- * Format de callback/ACK WebSocket 
- */
-export interface MessageSendCallback {
-  (response: MessageResponse): void;
-}
 
 // ===== VALIDATION TYPES =====
 

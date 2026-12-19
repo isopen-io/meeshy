@@ -103,9 +103,13 @@ final class CallViewLayoutGuardTests: XCTestCase {
             "morph rogne alors le fond au ras de la safe area haute, et le " +
             "blanc du cover apparaît en bandeau sous la Dynamic Island."
         )
+        XCTAssertFalse(
+            source.contains("cornerRadius: pipMorphProgress"),
+            "P18.8 — le morph ne joue que sur la transformation et l'opacité : aucun rayon de coins animé."
+        )
         let clip = try XCTUnwrap(
-            source.range(of: ".clipShape(RoundedRectangle(cornerRadius: pipMorphProgress"),
-            "Le morph PiP doit toujours clipper ses coins arrondis."
+            source.range(of: ".modifier(CallPipMorphEffect("),
+            "Le morph PiP (`CallPipMorphEffect`) découpe sa racine, d'une découpe droite et constante, avant de la mettre à l'échelle."
         )
         let before = String(source[source.startIndex ..< clip.lowerBound])
         let ignore = try XCTUnwrap(
@@ -134,7 +138,7 @@ final class CallViewLayoutGuardTests: XCTestCase {
             "répond 0 dans un sous-arbre qui ignore la safe area."
         )
         XCTAssertEqual(
-            source.components(separatedBy: ".padding(.top, Self.chromeTopInset)").count - 1, 1,
+            source.components(separatedBy: ".padding(.top, topInset)").count - 1 + source.components(separatedBy: ".padding(.top, Self.chromeTopInset)").count - 1, 1,
             "Une seule rangée de chrome haut (Réduire, Conversation, puce durée) " +
             "porte l'encart — une seconde rangée se désalignerait d'elle (#8394)."
         )
@@ -195,8 +199,8 @@ final class CallViewLayoutGuardTests: XCTestCase {
         }
         let block = String(code[start.upperBound ..< end.lowerBound])
         XCTAssertTrue(
-            block.contains(".avatarRingWithin(") && block.contains("ProfileDecorResolver.ring(remoteProfile?.profileDecor?.avatarRing)"),
-            "Le disque d'avatar doit poser `avatarRingWithin` avec le contour équipé du " +
+            block.contains(".avatarRing(") && block.contains("ProfileDecorResolver.ring(remoteProfile?.profileDecor?.avatarRing)"),
+            "Le disque d'avatar doit poser `avatarRing` avec le contour équipé du " +
             "correspondant (`remoteProfile?.profileDecor?.avatarRing`)."
         )
     }

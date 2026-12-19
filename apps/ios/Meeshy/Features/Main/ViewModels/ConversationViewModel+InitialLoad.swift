@@ -37,26 +37,31 @@ extension ConversationViewModel {
         socketHandler?.armSocketSubscriptions()
     }
 
-    /// L'OUVERTURE — le seul point d'entrée du `.task` de la vue. Cache-first : GRDB peint d'abord,
-    /// le réseau revalide ensuite. La garde ne verrouille que le SUCCÈS : une ouverture stérile
-    /// (GRDB froid + réseau KO) reste rejouable.
+    /// L'OUVERTURE — le seul point d'entrée du `.task` de la vue. Cache-first : GRDB peint d'abord, le réseau revalide
+    /// ensuite ; squelette et fraîcheur du cache ne servent qu'à une fenêtre locale vide (#24171). La garde ne verrouille
+    /// que le SUCCÈS : une ouverture stérile (GRDB froid + réseau KO) reste rejouable.
     func loadMessages() async {
-        guard !isLoadingInitial else { return }
+        guard !isOpening else { return }
         guard !hasLoadedInitialMessages else {
             armOnReopen()
             return
         }
-        isLoadingInitial = true
-        error = nil
+        isOpening = true
+        defer { isOpening = false }
+        if error != nil { error = nil }
 
-        await historyLoader.reconcileBeforeOpening()
-        let cacheWasFresh = await openingCacheIsFresh()
+        await historyLoader.drainPendingBeforeOpening()
         await paintFromLocalStore()
+        async let sendStatesReconciled: Void = historyLoader.reconcileSendStatesAfterOpening()
+        let windowIsEmpty = messageStore.messages.isEmpty
+        if windowIsEmpty { isLoadingInitial = true }
+        let cacheWasFresh = windowIsEmpty ? await openingCacheIsFresh() : false
         await revalidateOpening(cacheWasFresh: cacheWasFresh)
+        await sendStatesReconciled
 
         // Accès retiré par la revalidation : la vue se ferme, ni socket, ni accusé, ni préchargement.
         guard !accessRevoked else {
-            isLoadingInitial = false
+            if isLoadingInitial { isLoadingInitial = false }
             return
         }
         freezeFirstUnreadBoundary()
@@ -65,7 +70,7 @@ extension ConversationViewModel {
         markAsReceived()
         prefetchRecentMedia()
         hasLoadedInitialMessages = !messageStore.messages.isEmpty
-        isLoadingInitial = false
+        if isLoadingInitial { isLoadingInitial = false }
     }
 
     private func openingCacheIsFresh() async -> Bool {
@@ -74,13 +79,15 @@ extension ConversationViewModel {
         return true
     }
 
-    /// Les traductions persistées et l'instantané se lisent en parallèle, et AUCUN `await` ne sépare
-    /// la pose des messages de celle de leurs métadonnées : pas de bulle audio sans karaoké.
+    /// Traductions résolues comme au toucher (#24171, une fenêtre préparée relue ne republie rien) et instantané se lisent en
+    /// parallèle ; AUCUN `await` ne sépare la pose des messages de celle de leurs métadonnées : pas d'audio sans karaoké.
     private func paintFromLocalStore() async {
-        async let translationsHydrated: Void = hydratePersistedTranslations()
+        async let recent = translationSource.recentPersisted(conversationId: conversationId, limit: ConversationOpeningTranslations.recentLimit)
         let snapshot = await messageStore.loadInitialSnapshot()
-        await translationsHydrated
-        await hydrateTranslationsFromCache(messageIds: snapshot.map(\.localId))
+        async let domain = MessageDomainPreparation.prepare(snapshot, currentUserId: currentUserId)
+        let prism = MessageTranslationMerge.prism(of: preferredLanguages)
+        absorbTranslations(await ConversationOpeningTranslations.resolve(messageIds: snapshot.map(\.localId), recent: await recent, source: translationSource, prism: prism).map { ($0.key, $0.value) }, prism: prism)
+        messageStore.prime(await domain)
         messageStore.apply(records: snapshot)
         hydrateMetadataFromGRDB(from: snapshot)
     }
@@ -92,9 +99,10 @@ extension ConversationViewModel {
             return
         }
         isRevalidating = !messageStore.messages.isEmpty
-        let heldUpTo = openingWatermark()
+        let newestHeld = newestHeldInWindow()
         Task { [weak self] in
             guard let self else { return }
+            let heldUpTo = await self.historyLoader.catchUpCursor(newestHeld: newestHeld)
             let refreshReachedBackTo = await self.refreshMessagesFromAPI()
             await self.syncMissedMessagesOnOpen(heldUpTo: heldUpTo, refreshReachedBackTo: refreshReachedBackTo)
             self.isRevalidating = false
@@ -158,7 +166,7 @@ extension ConversationViewModel {
         await historyLoader.mergeIntoMessageCache(freshMessages, placement: .authoritative)
     }
 
-    /// Purge par conversation après un 403 : le reste du cache des autres conversations reste chaud.
+    /// Accès annoncé retiré : le fil se ferme ; seule une conversation en clair est oubliée (#24409, `RevokedAccessStore`).
     func handleAccessRevoked(reason: String?) async {
         await historyLoader.forgetConversation()
         error = reason ?? "Vous n'avez plus acces a cette conversation"
@@ -175,7 +183,7 @@ extension ConversationViewModel {
     /// sans quoi une remontée unique téléchargerait tout l'historique.
     func loadOlderMessages(anticipated: Bool) async {
         if isProgrammaticScroll { isProgrammaticScroll = false }
-        guard hasOlderMessages, !isLoadingOlder, !isLoadingInitial else { return }
+        guard hasOlderMessages, !isLoadingOlder, !isLoadingInitial, !isOpening else { return }
         guard let oldestMsg = messages.first else { return }
         let now = Date()
         guard now.timeIntervalSince(lastOlderPaginationTime) >= Self.paginationDebounceInterval else { return }
@@ -219,8 +227,8 @@ extension ConversationViewModel {
     // MARK: - Ouverture de conversation
 
     /// Le rattrapage `after` joué à l'OUVERTURE quand GRDB était chaud : au-delà de trente messages
-    /// manqués, le refresh laisse un TROU que seul ce rattrapage comble, depuis le message détenu AVANT
-    /// le refresh (#10572). Sur un GRDB froid il n'y a rien devant les trente plus récents.
+    /// manqués, le refresh laisse un TROU que seul ce rattrapage comble, depuis la fin du fil détenu sans
+    /// trou AVANT le refresh (#10572, #18929). Sur un GRDB froid il n'y a rien devant les trente plus récents.
     private func syncMissedMessagesOnOpen(heldUpTo: Date?, refreshReachedBackTo: Date?) async {
         guard !accessRevoked,
               let cursor = Self.openingGapCursor(heldUpTo: heldUpTo, refreshReachedBackTo: refreshReachedBackTo)
@@ -229,7 +237,7 @@ extension ConversationViewModel {
     }
 
     /// Le plus récent message SERVEUR détenu par la fenêtre peinte, lu dans `messageStore` (synchrone).
-    private func openingWatermark() -> Date? {
+    private func newestHeldInWindow() -> Date? {
         SyncWatermark.newest(among: messageStore.domainMessages(currentUserId: currentUserId))
     }
 
@@ -242,25 +250,31 @@ extension ConversationViewModel {
     func syncMissedMessages() async {
         // #10830 — un écran QUITTÉ ne rattrape plus : son modèle peut survivre à la navigation.
         guard ConversationCatchUpGate.shared.isPresent(self) else { return }
-        // Le filigrane est le plus récent message horodaté par le SERVEUR (`SyncWatermark.newest`) : un
-        // envoi optimiste à l'horloge locale en avance ferait sauter de vrais messages manqués.
-        guard let newestLocal = SyncWatermark.newest(among: messages) else { return }
-        await syncMissedMessages(after: newestLocal)
+        // La fin du fil détenu sans trou (#18929), bornée au plus récent message horodaté par le SERVEUR
+        // (`SyncWatermark.newest`) : ni un message entré seul ni un envoi optimiste ne font sauter un trou.
+        guard let cursor = await historyLoader.catchUpCursor(newestHeld: SyncWatermark.newest(among: messages)) else { return }
+        await syncMissedMessages(after: cursor)
     }
 
     /// L'écran de cette conversation est quitté par navigation (#10830).
     func noteScreenLeft() {
         ConversationCatchUpGate.shared.depart(self)
+        if socketHandler?.deactivate() == true { syncEngine.closeConversation(conversationId) } // #18556 — sans attendre la deinit
+    }
+
+    /// L'écran revenu (`.task` rejoué) se rouvre ; ce qu'on y lit attend la prochaine sortie (#18556).
+    func reopenScreen() {
+        afterReadVisit.resume()
+        if socketHandler?.activate(consumes: startupDependencies.readGate.marksReading) == true { syncEngine.openConversation(conversationId) }
     }
 
     /// Le rattrapage `after` à partir d'un curseur : la reconnexion part de ce qui est détenu maintenant,
     /// l'ouverture de ce qui l'était AVANT son refresh. Un rattrapage déjà en vol se rejoint (#10830).
-    func syncMissedMessages(after newestLocal: Date) async {
+    func syncMissedMessages(after cursor: Date) async {
         do {
-            let collected = try await historyLoader.fetchMissed(after: newestLocal)
-            guard !collected.isEmpty else { return }
             let readerPrism = preferredLanguages
-            await historyLoader.persist(collected, readerPrism: readerPrism)
+            let collected = try await historyLoader.fetchMissed(after: cursor, readerPrism: readerPrism)
+            guard !collected.isEmpty else { return }
             extractAttachmentTranscriptions(from: collected)
             extractTextTranslations(from: collected)
 

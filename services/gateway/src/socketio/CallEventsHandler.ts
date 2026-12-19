@@ -44,10 +44,14 @@ import { DISCONNECT_GRACE_MS, GRACE_EXTENSION_MS, MAX_GRACE_EXTENSIONS, alreadyA
 import { forceLeaveSparesLiveCall } from './call-force-leave-scope';
 import { departedMemberParticipantWhere, participantKeyWhere } from './departed-member-participant-where';
 import { registerCallControlEvents } from './call-controls';
+import { relayPeerReconnected, relayPeerReconnecting } from './call-peer-reconnection';
+import type { ReactionMutationManager } from './broadcastReactionMutation';
 import { CallRecordingService } from '../services/calls/callRecording';
+import { notifyMissedCallAfterEnd, notifyMissedCallAfterEndDetached } from '../services/calls/missedCallAfterEnd';
 import { callRosterFrom, prismaCallRecordingRepository } from '../services/calls/callRecordingRepository';
-import { prismaCallCaptureJournal, type CallCaptureJournal } from '../services/calls/callCaptureJournal';
-import { buildCallInitiatedEvent, pushIncomingCall, ringCalleeSockets } from './call-ring';
+import { prismaCallCaptureJournal } from '../services/calls/callCaptureJournal';
+import { callActionNotifier, noticingCaptureJournal, type NoticingCallCaptureJournal } from '../services/calls/callActionNotice';
+import { buildCallInitiatedEvent, pushIncomingCall, ringCalleeSockets, ringConversationFields } from './call-ring';
 import {
   type CallParticipantResolverDeps,
   resolveParticipantId,
@@ -57,6 +61,7 @@ import {
   resolveActiveCallParticipantId,
   resolvePreJoinDeclineParticipantId,
   resolveEverCallParticipantId,
+  resolveQualityReporter,
 } from './call-participants';
 import type { CallTranscriptionRelayDeps } from './call-transcription-relay';
 import { relayTranscriptionSegment } from './call-transcription-segment';
@@ -70,6 +75,9 @@ import { callErrorMessageOf, parseCallHandlerError } from './utils/call-error-pa
 import { buildCallSilentPush, shouldMirrorAnsweredElsewhere } from '../services/call-push-mirroring';
 import { ringableCallees } from '../services/calls/callRingPolicy';
 import { isInvitedToCall } from '../services/calls/callInvitation';
+import { answeringLines, markCallParticipantsAnswered } from '../services/calls/callParticipantAnswered';
+import { withCallSummaryParticipantNames } from '../services/calls/callSummaryParticipantNames';
+import { createLateCallSummaryRefresher } from '../services/calls/callSummaryLateRefresh';
 import { sendMissedCallNotifications, sendNeverJoinedCancellationPushes } from './call-missed-notifications';
 import { createCallInvitationLifecycle, type CallInvitationLifecycle } from './call-invite-lifecycle';
 import { resolveParticipantAvatar } from '@meeshy/shared/utils/participant-helpers';
@@ -89,11 +97,11 @@ import {
   socketTranscriptionActiveSchema,
   socketRequestIceServersSchema,
 } from '../validation/call-schemas';
-import { getSocketRateLimiter, checkSocketRateLimit, SOCKET_RATE_LIMITS } from '../utils/socket-rate-limiter';
+import { getSocketRateLimiter, checkSocketRateLimit, emitSocketRateLimitRefusal, callSignalBudgetId, SOCKET_RATE_LIMITS } from '../utils/socket-rate-limiter';
+import { spendCallLeaveBudget } from './utils/call-leave-budget';
 import { ZmqTranslationClient } from '../services/zmq-translation';
 import type {
   CallInitiateEvent,
-  CallInitiatedEvent,
   CallJoinEvent,
   CallParticipantJoinedEvent,
   CallParticipantLeftEvent,
@@ -109,6 +117,7 @@ import type {
   CallMissedEvent,
   CallInitiateAck,
   CallJoinAck,
+  CallSignalAck,
   // CallEndReason imported as value from @meeshy/shared/prisma/client above
   // (the Prisma generated enum is both a value AND a type, so we don't
   // need the type-only re-export from video-call.ts which duplicates it).
@@ -135,7 +144,7 @@ export class CallEventsHandler {
   private callService: CallService;
   private notificationService: NotificationService | null = null;
   private readonly callRecording: CallRecordingService;
-  private readonly captureJournal: CallCaptureJournal;
+  private readonly captureJournal: NoticingCallCaptureJournal;
   private pushService: PushNotificationService | null = null;
   private readonly callInvitations: CallInvitationLifecycle;
   private zmqClient: ZmqTranslationClient | null = null;
@@ -155,6 +164,8 @@ export class CallEventsHandler {
    * Stays null in unit tests that don't exercise the live-message path.
    */
   private messageUpdateBroadcaster: ((message: unknown, conversationId: string) => Promise<void>) | null = null;
+  private messageMeasuresBroadcaster: ((message: unknown, conversationId: string) => Promise<void>) | null = null;
+  private readonly refreshLateCallSummary = createLateCallSummaryRefresher({ prisma: () => this.prisma, broadcastEdited: () => this.messageMeasuresBroadcaster, sealed: (message) => this.sealedByObsolescence(message) });
   private rateLimiter = getSocketRateLimiter();
 
   /**
@@ -305,7 +316,7 @@ export class CallEventsHandler {
   constructor(private prisma: PrismaClient, callService?: CallService) {
     this.callService = callService ?? new CallService(prisma);
     this.callInvitations = createCallInvitationLifecycle({ prisma, pushService: () => this.pushService, notificationService: () => this.notificationService });
-    this.captureJournal = prismaCallCaptureJournal(prisma);
+    this.captureJournal = noticingCaptureJournal(prismaCallCaptureJournal(prisma), callActionNotifier({ prisma, broadcast: () => this.messageBroadcaster }));
     this.callRecording = new CallRecordingService({ repository: prismaCallRecordingRepository(prisma), roster: callRosterFrom(this.callService), now: () => new Date() });
     // Defensive TTL sweep: runs every 60s to evict stale offer entries whose
     // call ended via a path that skipped clearBufferedOffer (error branches,
@@ -747,15 +758,10 @@ export class CallEventsHandler {
       // until its own client-side timeout (see resolveCallEndedRooms).
       await this.broadcastCallEnded(io, leftSession.id, leftSession.conversationId, dcEndedEvent);
       await this.postCallSummary(leftSession.id);
-      if (dcStatus === 'missed') {
-        /* istanbul ignore next -- handleMissedCall has its own internal catch and never rejects */
-        this.handleMissedCall(leftSession.id).catch((err) => {
-          logger.error('❌ handleMissedCall failed after disconnect-grace leave', {
-            callId: leftSession.id,
-            err
-          });
-        });
-      }
+      notifyMissedCallAfterEndDetached(
+        { notify: (id) => this.handleMissedCall(id), label: 'disconnect-grace leave' },
+        { callId: leftSession.id, status: dcStatus },
+      );
 
       // Room-membership leak fix — mirrors the same fix on call:end/
       // call:leave/call:force-leave: this only evicted THIS socket via
@@ -1084,15 +1090,10 @@ export class CallEventsHandler {
             dcForceEndedEvent
           );
           await this.postCallSummary(participation.callSessionId);
-          if (forceEnded.status === CallStatus.missed) {
-            /* istanbul ignore next -- handleMissedCall has its own internal catch and never rejects */
-            this.handleMissedCall(participation.callSessionId).catch((err) => {
-              logger.error('❌ handleMissedCall failed after force-cleanup on disconnect error', {
-                callId: participation.callSessionId,
-                err
-              });
-            });
-          }
+          notifyMissedCallAfterEndDetached(
+            { notify: (id) => this.handleMissedCall(id), label: 'force-cleanup on disconnect error' },
+            { callId: participation.callSessionId, status: forceEnded.status },
+          );
 
           // Room-membership leak fix — same reasoning as the happy path
           // above: this force-cleanup branch also terminates the call
@@ -1300,16 +1301,15 @@ export class CallEventsHandler {
         logger.error('❌ postCallSummary failed after force-end orphaned call', { callId, err });
       });
 
-      if (forceEnded.status === CallStatus.missed) {
-        // Mirror the sibling call:end/call:leave paths (see their doc
-        // comments): a call force-ended before it was ever answered must
-        // still notify the other party it was missed, not just resolve the
-        // DB row — otherwise the callee never sees a missed-call banner/badge.
-        /* istanbul ignore next -- handleMissedCall has its own internal catch and never rejects */
-        await this.handleMissedCall(callId).catch((err) => {
-          logger.error('❌ handleMissedCall failed after force-end orphaned call', { callId, err });
-        });
-      }
+      // Mirror the sibling call:end/call:leave paths (see their doc comments):
+      // a call force-ended before it was ever answered must still notify the
+      // other party it was missed, not just resolve the DB row — otherwise the
+      // callee never sees a missed-call banner/badge. La garde de statut et le
+      // `.catch` vivent dans `notifyMissedCallAfterEnd` (#23583).
+      await notifyMissedCallAfterEnd(
+        { notify: (id) => this.handleMissedCall(id), label: 'force-end orphaned call' },
+        { callId, status: forceEnded.status },
+      );
 
       // Room-membership leak fix — mirrors the identical fix on the
       // call:end/call:leave/call:force-leave happy paths: this recovery path
@@ -1410,10 +1410,9 @@ export class CallEventsHandler {
   ): Promise<void> {
     return handleMediaToggleBody(
       {
-        callService: this.callService,
-        rateLimiter: this.rateLimiter,
-        mapMediaToggleError,
+        callService: this.callService, rateLimiter: this.rateLimiter, mapMediaToggleError,
         resolveActiveCallParticipant: (userId, callId) => this.resolveActiveCallParticipant(userId, callId),
+        mediaChanged: (input) => this.captureJournal.mediaChanged(input),
       },
       socket, getUserId, data, mediaType
     );
@@ -1473,6 +1472,9 @@ export class CallEventsHandler {
   setMessageUpdateBroadcaster(broadcaster: (message: unknown, conversationId: string) => Promise<void>): void {
     this.messageUpdateBroadcaster = broadcaster;
   }
+
+  /** #20747 — l'édition de MESURES d'un résumé (relevé tardif) : `message:edited` sans remonter la conversation. */
+  setMessageMeasuresBroadcaster(broadcaster: (message: unknown, conversationId: string) => Promise<void>): void { this.messageMeasuresBroadcaster = broadcaster; }
 
   /**
    * Public entry point for external terminal paths (currently
@@ -1581,20 +1583,18 @@ export class CallEventsHandler {
     const MAX_ATTEMPTS = 3;
     const BASE_DELAY_MS = 1000;
     try {
-      const result = await this.callService.createCallSummaryMessage(callId);
-      if (!result || (await this.sealedByObsolescence(result.message))) {
-        return;
-      }
-      // `created` → the summary is a brand-new message (message:new fanout);
-      // `updated` → the live "en cours" message was edited in-place to its
-      // terminal state (message:edited full-payload fanout).
-      const broadcaster = result.kind === 'updated'
-        ? this.messageUpdateBroadcaster
-        : this.messageBroadcaster;
-      if (!broadcaster) {
-        return;
-      }
-      await broadcaster(result.message, result.message.conversationId);
+      // #18242 — la dernière tentative sert le résumé sans participants plutôt que de le perdre.
+      const result = await (attempt < MAX_ATTEMPTS
+        ? this.callService.createCallSummaryMessage(callId)
+        : this.callService.createCallSummaryMessage(callId, { participantsBestEffort: true }));
+      if (!result || (await this.sealedByObsolescence(result.message))) return;
+      // `created` → brand-new message (message:new); `updated` → the live message edited in-place (message:edited).
+      const broadcaster = result.kind === 'updated' ? this.messageUpdateBroadcaster : this.messageBroadcaster;
+      if (!broadcaster) return;
+      const [served] = await withCallSummaryParticipantNames(this.prisma, [result.message]);
+      await broadcaster(served, result.message.conversationId);
+      // #20747 — a report persisted after the summary read its CallSession must still reach the bubble.
+      await this.refreshLateCallSummary(callId);
     } catch (error) {
       logger.error('[CallEventsHandler] Failed to post call summary message', {
         callId,
@@ -1659,7 +1659,25 @@ export class CallEventsHandler {
     socket: Socket,
     io: SocketIOServer,
     getUserId: (socketId: string) => string | undefined,
-    getUserInfo?: (socketId: string) => { id: string; isAnonymous: boolean } | undefined
+    getUserInfo?: (socketId: string) => { id: string; isAnonymous: boolean } | undefined,
+    /**
+     * #20982 — le transport des TROIS audiences d'une réaction d'appel (room,
+     * file hors ligne, remontée de liste), servi par `callEventsWiring.ts`.
+     *
+     * OPTIONNEL, et c'est une MESURE, pas un goût : requis, il rend
+     * **260 erreurs TS2554** sur les 44 suites qui montent ce gestionnaire avec
+     * trois ou quatre arguments, et le cliquet des tests jamais chargés
+     * (plafond 76) les refuse. Le dépôt préfère ailleurs un contrat requis —
+     * « un contrat optionnel ne se mesure pas, il se contente » — et la
+     * préférence tient tant que son prix tient ; ici il ne tient pas.
+     *
+     * La garde du compilateur n'est donc pas perdue, elle est DÉPLACÉE d'un
+     * cran : `CallControlDeps.reactionMutations` est un champ REQUIS, donc le
+     * site qui monte les contrôles d'appel ne peut pas l'oublier, et
+     * `broadcastReactionMutation` traite déjà un transport absent par un
+     * retour silencieux (la réaction reste écrite, rien n'est diffusé).
+     */
+    reactionMutations?: ReactionMutationManager
   ): void {
     // Audit P1-28 — Cache the userId at the moment we observe an authenticated
     // call event so the disconnect handler can still recover it even if the
@@ -1813,37 +1831,7 @@ export class CallEventsHandler {
 
           const full = await this.callService.getCallSession(c.id);
           if (getUserInfo?.(socket.id)?.isAnonymous && !isInvitedToCall(full, userId)) continue;
-          const callType: 'audio' | 'video' = (full.metadata as { type?: string } | null)?.type === 'video' ? 'video' : 'audio';
-          const event: CallInitiatedEvent = {
-            callId: full.id,
-            conversationId: full.conversationId,
-            mode: full.mode,
-            type: callType,
-            initiator: {
-              userId: full.initiator.id,
-              username: full.initiator.username,
-              displayName: full.initiator.displayName || undefined,
-              avatar: full.initiator.avatar
-            },
-            // Same conversation context as the main call:initiate emit below
-            // — a client that (re)connects mid-ring must see the same group
-            // vs. direct presentation as one that was online from the start.
-            conversationType: full.conversation?.type ?? 'direct',
-            conversationTitle: full.conversation?.title ?? null,
-            participants: full.participants.map(p => ({
-              id: p.id,
-              callSessionId: p.callSessionId,
-              userId: p.participant?.userId || p.participantId,
-              role: p.role,
-              joinedAt: p.joinedAt,
-              leftAt: p.leftAt,
-              isAudioEnabled: p.isAudioEnabled,
-              isVideoEnabled: p.isVideoEnabled,
-              username: p.participant?.user?.username || p.participant?.displayName,
-              displayName: p.participant?.displayName || p.participant?.user?.displayName,
-              avatar: resolveParticipantAvatar(p.participant)
-            }))
-          };
+          const event = buildCallInitiatedEvent(full, full.conversationId);
           const iceServers = this.callService.generateIceServers(userId);
           socket.emit(CALL_EVENTS.INITIATED, { ...event, iceServers });
           logger.info('📲 Replayed in-progress call:initiated on (re)connect', { callId: c.id, userId });
@@ -2032,6 +2020,7 @@ export class CallEventsHandler {
             isVideo: data.type === 'video',
             calleeUserIds: memberUserIds,
             foregroundUserIds,
+            ...ringConversationFields(initiatedEvent),
           });
         }
       } catch (error) {
@@ -2131,6 +2120,7 @@ export class CallEventsHandler {
           callId: data.callId,
           userId,
           participantId: joinParticipantId,
+          onRing: data.onRing,
           settings: data.settings
         });
 
@@ -2331,6 +2321,10 @@ export class CallEventsHandler {
           message,
           callId: data?.callId
         } as CallError);
+        // #19778 — CALL_ENDED prouve l'appel fini : la carte restée `call-live` se réécrit et se rediffuse (idempotent, sans effet si déjà terminale).
+        if (error instanceof CallAlreadyEndedError && data?.callId) {
+          this.callService.finalizeCallSummary(data.callId);
+        }
       }
       // Item F follow-up (chaos-2 re-test) — the join deliberately does NOT
       // clear the ringing timer anymore: the callee EARLY-joins while still
@@ -2359,15 +2353,15 @@ export class CallEventsHandler {
           return;
         }
 
-        // CVE-002: Rate limiting check
-        const rateLimitPassed = await checkSocketRateLimit(
-          socket,
-          userId,
-          SOCKET_RATE_LIMITS.CALL_LEAVE,
-          this.rateLimiter,
-          CALL_EVENTS.ERROR
-        );
-        if (!rateLimitPassed) return;
+        /* CVE-002: Rate limiting check — DÉPENSÉ DE FAÇON RENDABLE (#23404) :
+           la branche « participant déjà parti » plus bas se tait SANS ERREUR,
+           sans rien écrire ni diffuser, et son jeton restait consommé sur le
+           seau de 20 que ce verbe PARTAGE avec `call:end`. */
+        const leaveBudget = await spendCallLeaveBudget({ limiter: this.rateLimiter, actorKey: userId });
+        if (!leaveBudget.allowed) {
+          emitSocketRateLimitRefusal(socket, leaveBudget.resetInMs, CALL_EVENTS.ERROR);
+          return;
+        }
 
         // CVE-006: Validate input data
         const validation = validateSocketEvent(socketLeaveCallSchema, data);
@@ -2396,6 +2390,9 @@ export class CallEventsHandler {
 
         if (!participant) {
           logger.warn('⚠️ Socket: User not in call', { userId, callId: data.callId });
+          /* Rien n'a été quitté : le jeton se rend (#23404). Un geste REFUSÉ ou
+             une lecture qui a LEVÉ ne passent pas ici — ils ne se rendent pas. */
+          await leaveBudget.rendre();
           return;
         }
 
@@ -2480,16 +2477,14 @@ export class CallEventsHandler {
           // "… manqué" / "Appel refusé"). Idempotent across terminal paths.
           await this.postCallSummary(callSession.id);
 
-          if (finalStatus === 'missed') {
-            // Reuse the same missed-call notification path as the ringing
-            // timeout so the UX is identical (push notification + in-app
-            // banner) regardless of whether the call was cancelled by the
-            // initiator or timed out server-side.
-            /* istanbul ignore next -- handleMissedCall has its own internal catch and never rejects */
-            this.handleMissedCall(callSession.id).catch((err) => {
-              logger.error('❌ handleMissedCall failed after leave', { callId: data.callId, err });
-            });
-          }
+          // Reuse the same missed-call notification path as the ringing
+          // timeout so the UX is identical (push notification + in-app banner)
+          // regardless of whether the call was cancelled by the initiator or
+          // timed out server-side.
+          notifyMissedCallAfterEndDetached(
+            { notify: (id) => this.handleMissedCall(id), label: 'leave' },
+            { callId: callSession.id, status: finalStatus },
+          );
 
           // Room-membership leak fix — mirrors call:end (line ~2789): the
           // leave above only evicted the LEAVING user's own socket. Every
@@ -2562,15 +2557,18 @@ export class CallEventsHandler {
         }
         rememberAuth(userId);
 
-        // Audit P1-22 — Rate limit (reuse CALL_LEAVE budget — same intent).
-        const rateLimitPassed = await checkSocketRateLimit(
-          socket,
-          userId,
-          SOCKET_RATE_LIMITS.CALL_LEAVE,
-          this.rateLimiter,
-          CALL_EVENTS.ERROR
-        );
-        if (!rateLimitPassed) return;
+        /* Audit P1-22 — Rate limit (reuse CALL_LEAVE budget — same intent),
+           DÉPENSÉ DE FAÇON RENDABLE (#23404). Ce verbe est le pré-vol de
+           nettoyage de zombie qu'iOS émet avant CHAQUE appel sortant : **son
+           no-op est le cas NOMINAL**, il n'a aucun ack, et son jeton restait
+           consommé sur le seau de 20 qui sert aussi à TERMINER l'appel. Le seau
+           reste PARTAGÉ — « même intention » est juste des gestes qui FONT
+           quelque chose ; le rendu ne dispense que celui qui n'a rien fait. */
+        const forceLeaveBudget = await spendCallLeaveBudget({ limiter: this.rateLimiter, actorKey: userId });
+        if (!forceLeaveBudget.allowed) {
+          emitSocketRateLimitRefusal(socket, forceLeaveBudget.resetInMs, CALL_EVENTS.ERROR);
+          return;
+        }
 
         // Audit P1-22 — Validate conversationId is a valid ObjectId before
         // running an unbounded `findMany` against the conversation_id index.
@@ -2589,11 +2587,15 @@ export class CallEventsHandler {
         // conversation before they can list / terminate its active calls.
         // Without this gate any authenticated user could iterate over guessed
         // conversation IDs and force-end every active call on the platform.
+        // #20310 — la participation doit être VIVANTE, pas seulement active.
+        // Une ligne active-et-bannie laissait un membre EXCLU énumérer et
+        // TERMINER tout appel en cours de la conversation. `userId` nommant
+        // une colonne (pas un `OR`), le spread de la loi est ici sans piège.
         const membership = await this.prisma.participant.findFirst({
           where: {
             conversationId: data.conversationId,
             userId,
-            isActive: true
+            ...PARTICIPATION_VIVANTE
           },
           select: { id: true }
         });
@@ -2637,6 +2639,13 @@ export class CallEventsHandler {
           }
         });
 
+        /* A-t-on quitté QUOI QUE CE SOIT ? Discriminant du rendu (#23404), et
+           volontairement CONSERVATEUR : il est vrai dès qu'une participation a
+           été trouvée et traitée, même si `leaveCall` a ensuite levé — une
+           tentative d'écriture n'est pas un no-op. Faux seulement quand la
+           boucle n'a rien eu à faire, ce qui est le cas nominal du pré-vol. */
+        let aQuitteQuelqueChose = false;
+
         // Force leave each active call where user is a participant
         for (const call of activeCalls) {
           const participant = call.participants.find(
@@ -2644,6 +2653,7 @@ export class CallEventsHandler {
           );
 
           if (participant && !forceLeaveSparesLiveCall(call, userId)) {
+            aQuitteQuelqueChose = true;
             logger.info('🔄 Force leaving call', {
               callId: call.id,
               userId,
@@ -2719,12 +2729,10 @@ export class CallEventsHandler {
                 // P3 — post the call-summary system message (idempotent).
                 await this.postCallSummary(callSession.id);
 
-                if (forceLeaveStatus === 'missed') {
-                  /* istanbul ignore next -- handleMissedCall has its own internal catch and never rejects */
-                  this.handleMissedCall(callSession.id).catch((err) => {
-                    logger.error('❌ handleMissedCall failed after force-leave', { callId: call.id, err });
-                  });
-                }
+                notifyMissedCallAfterEndDetached(
+                  { notify: (id) => this.handleMissedCall(id), label: 'force-leave' },
+                  { callId: callSession.id, status: forceLeaveStatus },
+                );
 
                 // Room-membership leak fix — mirrors the same fix in
                 // call:leave above: this only evicted the FORCING user's own
@@ -2761,6 +2769,11 @@ export class CallEventsHandler {
           userId,
           callsProcessed: activeCalls.length
         });
+
+        /* Un nettoyage qui n'a rien nettoyé ne paie pas (#23404). Posé APRÈS la
+           boucle et DANS le `try` : un `catch` plus bas émet `FORCE_LEAVE_ERROR`,
+           et un geste qui ÉCHOUE ne se rend pas (#20795). */
+        if (!aQuitteQuelqueChose) await forceLeaveBudget.rendre();
       } catch (error) {
         logger.error('❌ Socket: Error force leaving calls', error);
         socket.emit(CALL_EVENTS.ERROR, {
@@ -2776,27 +2789,61 @@ export class CallEventsHandler {
      * CVE-002: Added rate limiting (100 req/10s)
      * CVE-006: Added input validation
      */
-    socket.on(CALL_EVENTS.SIGNAL, async (data: CallSignalEvent, ack?: (response: { success: boolean }) => void) => {
+    socket.on(CALL_EVENTS.SIGNAL, async (data: CallSignalEvent, ack?: (response: CallSignalAck) => void) => {
+      /**
+       * Un refus de signal se dit DEUX FOIS, et par un SEUL site.
+       *
+       * `call:error` est le canal de diagnostic — diffusé, sans corrélation
+       * avec l'émission qui l'a causé. L'ACQUITTEMENT est le seul signal que
+       * l'appelant qui ATTEND puisse rattacher à son propre envoi, et
+       * `CallSdpSignaler` (iOS) attend : il rejoue l'offre et la réponse en
+       * backoff exponentiel tant que rien ne revient. SEPT sorties de ce
+       * handler ne disaient que la première moitié — la garde de débit et le
+       * `catch` compris — si bien qu'un refus DÉFINITIF se présentait au client
+       * comme une expiration, donc comme une panne de réseau à rejouer
+       * (#18632). Deux autres acquittaient un `{ success: false }` NU, sans le
+       * code qui dit s'il faut rejouer.
+       *
+       * Les deux moitiés vivent ici ENSEMBLE parce qu'une règle qu'il faut
+       * retaper à chaque sortie est une règle qu'une sortie finira par ne pas
+       * avoir : c'est exactement ce qui est arrivé, cinq fois de suite.
+       */
+      const refuse = (code: string, message: string, details?: CallError['details']): void => {
+        socket.emit(CALL_EVENTS.ERROR, {
+          code,
+          message,
+          ...(details ? { details } : {}),
+          callId: data?.callId
+        } as CallError);
+        ack?.({ success: false, error: { code, message } });
+      };
+
       try {
         const userId = getUserId(socket.id);
         if (!userId) {
-          socket.emit(CALL_EVENTS.ERROR, {
-            code: 'NOT_AUTHENTICATED',
-            message: 'User not authenticated',
-            callId: data?.callId
-          } as CallError);
+          refuse('NOT_AUTHENTICATED', 'User not authenticated');
           return;
         }
 
-        // CVE-002: Rate limiting check (strict for signals to prevent spam)
+        // CVE-002: Rate limiting check (strict for signals to prevent spam).
+        // #17952 — budgeted PER SOCKET: one device of the account flooding
+        // signals must never refuse another device's SDP answer.
         const rateLimitPassed = await checkSocketRateLimit(
           socket,
-          userId,
+          callSignalBudgetId(userId, socket.id),
           SOCKET_RATE_LIMITS.CALL_SIGNAL,
           this.rateLimiter,
           CALL_EVENTS.ERROR
         );
-        if (!rateLimitPassed) return;
+        // `checkSocketRateLimit` a DÉJÀ émis `call:error` : seul l'acquittement
+        // manque ici, et c'est lui que l'appelant attend.
+        if (!rateLimitPassed) {
+          ack?.({
+            success: false,
+            error: { code: CALL_ERROR_CODES.RATE_LIMIT_EXCEEDED, message: 'Rate limit exceeded' }
+          });
+          return;
+        }
 
         // CVE-001 & CVE-006: Validate signal data structure and size
         const validation = validateSocketEvent(socketSignalSchema, data);
@@ -2807,12 +2854,11 @@ export class CallEventsHandler {
             error: validationError,
             details: validationDetails ? { issues: validationDetails } : undefined
           });
-          socket.emit(CALL_EVENTS.ERROR, {
-            code: CALL_ERROR_CODES.INVALID_SIGNAL,
-            message: validationError,
-            details: validationDetails ? { issues: validationDetails } : undefined,
-            callId: data?.callId
-          } as CallError);
+          refuse(
+            CALL_ERROR_CODES.INVALID_SIGNAL,
+            validationError,
+            validationDetails ? { issues: validationDetails } : undefined
+          );
           return;
         }
 
@@ -2833,12 +2879,7 @@ export class CallEventsHandler {
             SOCKET_RATE_LIMITS.CALL_ICE_CANDIDATE
           );
           if (!iceAllowed) {
-            socket.emit(CALL_EVENTS.ERROR, {
-              code: CALL_ERROR_CODES.RATE_LIMIT_EXCEEDED,
-              message: 'Too many ICE candidates — slow down',
-              callId: data.callId
-            } as CallError);
-            ack?.({ success: false });
+            refuse(CALL_ERROR_CODES.RATE_LIMIT_EXCEEDED, 'Too many ICE candidates — slow down');
             return;
           }
         }
@@ -2875,11 +2916,7 @@ export class CallEventsHandler {
             userId,
             callId: data.callId
           });
-          socket.emit(CALL_EVENTS.ERROR, {
-            code: CALL_ERROR_CODES.NOT_A_PARTICIPANT,
-            message: 'You are not in this call',
-            callId: data.callId
-          } as CallError);
+          refuse(CALL_ERROR_CODES.NOT_A_PARTICIPANT, 'You are not in this call');
           return;
         }
 
@@ -2890,11 +2927,10 @@ export class CallEventsHandler {
             signalFrom: data.signal.from,
             callId: data.callId
           });
-          socket.emit(CALL_EVENTS.ERROR, {
-            code: CALL_ERROR_CODES.SIGNAL_SENDER_MISMATCH,
-            message: 'Signal sender does not match authenticated user',
-            callId: data.callId
-          } as CallError);
+          refuse(
+            CALL_ERROR_CODES.SIGNAL_SENDER_MISMATCH,
+            'Signal sender does not match authenticated user'
+          );
           return;
         }
 
@@ -2904,11 +2940,7 @@ export class CallEventsHandler {
             callId: data.callId,
             targetId: data.signal.to
           });
-          socket.emit(CALL_EVENTS.ERROR, {
-            code: CALL_ERROR_CODES.TARGET_NOT_FOUND,
-            message: 'Target participant not found in call',
-            callId: data.callId
-          } as CallError);
+          refuse(CALL_ERROR_CODES.TARGET_NOT_FOUND, 'Target participant not found in call');
           return;
         }
 
@@ -2916,6 +2948,12 @@ export class CallEventsHandler {
         // Resolves target userId to their socketIds within the call room
         const targetUserId = targetParticipant.participant?.userId || targetParticipant.participantId;
         const targetSocketIds = await this.resolveTargetSockets(io, data.callId, targetUserId, getUserId);
+        // #18242 — qui cette réponse marque, lu AVANT que le tampon ne change (R1), sur les deux branches (R4).
+        const answering = data.signal.type !== 'answer' ? [] : answeringLines({
+          answerer: { ids: [userId, senderParticipant.participantId], line: senderParticipant },
+          offerer: { ids: [targetUserId, targetParticipant.participantId], line: targetParticipant },
+          bufferedSignalFor: (slot) => this.bufferedOffers.get(`${data.callId}:${slot}`)?.signal.signal
+        });
 
         if (targetSocketIds.length === 0) {
           // §4.6 — target not in the room yet (PushKit wake / socket churn /
@@ -2947,6 +2985,7 @@ export class CallEventsHandler {
             callId: data.callId,
             targetUserId
           });
+          await markCallParticipantsAnswered(this.prisma, answering);
           // Audit 2026-07-11 #3 — le mirror answered-elsewhere doit partir
           // MÊME quand l'appelant n'a aucun socket à l'instant de l'answer
           // (churn socket mid-answer) : ce return sautait le bloc push du
@@ -2975,12 +3014,7 @@ export class CallEventsHandler {
               });
             }
           }
-          socket.emit(CALL_EVENTS.ERROR, {
-            code: CALL_ERROR_CODES.TARGET_NOT_FOUND,
-            message: 'Target participant has no active connection',
-            callId: data.callId
-          } as CallError);
-          ack?.({ success: false });
+          refuse(CALL_ERROR_CODES.TARGET_NOT_FOUND, 'Target participant has no active connection');
           return;
         }
 
@@ -3064,6 +3098,8 @@ export class CallEventsHandler {
           // identifies the FIRST answer (never a later renegotiation answer,
           // e.g. enabling video mid-call, which would already have it set).
           const isFirstAnswer = !callSession.answeredAt;
+          // #18242 B1 — le décroché se porte par ligne : celui qui répond, et l'offrant dont l'offre est connue.
+          await markCallParticipantsAnswered(this.prisma, answering);
           // #11468 — l'appareil qui répond devient la seule socket de son utilisateur dans la room.
           await evictStaleSameUserSockets({ io, callId: data.callId, userId, socketId: socket.id, getUserId });
           await this.callService.updateCallStatus(data.callId, CallStatus.active).catch((err) => logger.warn('call:status update failed (active on answer)', { callId: data.callId, err }));
@@ -3119,11 +3155,7 @@ export class CallEventsHandler {
       } catch (error) {
         logger.error('❌ Socket: Error forwarding signal', error);
 
-        socket.emit(CALL_EVENTS.ERROR, {
-          code: 'SIGNAL_FAILED',
-          message: 'Failed to forward WebRTC signal',
-          callId: data?.callId
-        } as CallError);
+        refuse('SIGNAL_FAILED', 'Failed to forward WebRTC signal');
       }
     });
 
@@ -3394,12 +3426,10 @@ export class CallEventsHandler {
         // trigger the same missed-call notification path (push + in-app banner) so
         // the OTHER party is notified, regardless of whether the call was ended via
         // call:leave or call:end.
-        if ((callSession.status as string) === 'missed') {
-          /* istanbul ignore next -- handleMissedCall has its own internal catch and never rejects */
-          this.handleMissedCall(callSession.id).catch((err) => {
-            logger.error('❌ handleMissedCall failed after end', { callId: data.callId, err });
-          });
-        }
+        notifyMissedCallAfterEndDetached(
+          { notify: (id) => this.handleMissedCall(id), label: 'end' },
+          { callId: callSession.id, status: callSession.status },
+        );
 
         // Cleanup: remove all sockets from call room
         const socketsInCallRoom = await io.in(ROOMS.call(data.callId)).fetchSockets();
@@ -3517,29 +3547,24 @@ export class CallEventsHandler {
         const validation = validateSocketEvent(socketQualityReportSchema, data);
         if (!validation.success) return;
 
-        // Authorization — only an ACTIVE PARTICIPANT OF THIS CALL may write
-        // stats/quality data against it (not merely a member of its
-        // conversation — `resolveParticipantIdFromCall` only checked that,
-        // letting any other conversation member flood-write bogus
-        // bytesSent/bytesReceived/level onto someone else's active call).
-        const activeReporter = await this.resolveActiveCallParticipant(userId, data.callId);
-        if (!activeReporter) return;
-        const { participantId, userId: reporterUserId } = activeReporter;
+        // Authorization — an ACTIVE participant of THIS call, or one who left it
+        // within `QUALITY_REPORT_GRACE_MS` (#20459: last report after call:end),
+        // never a mere member of its conversation. A departed reporter never alerts.
+        const reporter = await resolveQualityReporter(this.participantResolverDependencies(), userId, data.callId);
+        if (!reporter) return;
+        const { participantId, userId: reporterUserId, departed } = reporter;
 
         // Check quality thresholds and emit alerts if needed
         const { stats } = data;
 
-        // Persist cumulative data usage + quality tier so the call-summary
-        // message can surface "data spent · network quality". Best-effort.
-        await this.callService.persistCallStats(data.callId, {
-          bytesSent: stats.bytesSent,
-          bytesReceived: stats.bytesReceived,
-          level: stats.level
+        const summaryMayBeStale = await this.callService.persistCallStats(data.callId, {
+          bytesSent: stats.bytesSent, bytesReceived: stats.bytesReceived, level: stats.level
         });
+        if (departed && summaryMayBeStale) await this.refreshLateCallSummary(data.callId);
 
         const isDegraded = stats.rtt > 300 || stats.packetLoss > 5;
         const streakKey = `${data.callId}:${participantId}`;
-        if (!isDegraded) {
+        if (departed || !isDegraded) {
           this.qualityDegradedStreaks.delete(streakKey);
         } else {
           const nowMs = Date.now();
@@ -3614,7 +3639,11 @@ export class CallEventsHandler {
         const membership = await this.resolveActiveCallParticipantId(userId, data.callId);
         if (!membership) return;
 
-        await this.callService.updateCallStatus(data.callId, CallStatus.reconnecting).catch((err) => logger.warn('call:status update failed (reconnecting)', { callId: data.callId, err }));
+        const settled = await this.callService.updateCallStatus(data.callId, CallStatus.reconnecting).catch((err) => { logger.warn('call:status update failed (reconnecting)', { callId: data.callId, err }); return null; });
+
+        // #24471 — relayé seulement si le serveur a ADMIS la transition : un appel
+        // qui sonne encore ou déjà terminé ne se dit pas « en reconnexion ».
+        if (settled?.status === CallStatus.reconnecting) relayPeerReconnecting(socket, { callId: data.callId, participantId: membership, userId }, data.attempt);
 
         logger.info('Call reconnecting', {
           callId: data.callId,
@@ -3665,7 +3694,9 @@ export class CallEventsHandler {
           return;
         }
 
-        await this.callService.updateCallStatus(data.callId, CallStatus.active).catch((err) => logger.warn('call:status update failed (active on reconnect)', { callId: data.callId, err }));
+        const reopened = await this.callService.updateCallStatus(data.callId, CallStatus.active).catch((err) => { logger.warn('call:status update failed (active on reconnect)', { callId: data.callId, err }); return null; });
+
+        if (reopened?.status === CallStatus.active) relayPeerReconnected(socket, { callId: data.callId, participantId: membership, userId });
 
         logger.info('Call reconnected', {
           callId: data.callId,
@@ -3843,7 +3874,7 @@ export class CallEventsHandler {
     // `participantId` du client n'est jamais cru sur parole — y est écrite.
     registerCallClientReportEvents(this.clientReportDependencies(), socket, { getUserId, rememberAuth });
     registerCallRecordingEvents({ io, authority: this.callRecording, rateLimiter: this.rateLimiter, journal: this.captureJournal }, socket, getUserId);
-    registerCallControlEvents({ io, prisma: this.prisma, callService: this.callService, rateLimiter: this.rateLimiter, pushService: () => this.pushService, invitations: this.callInvitations }, socket, getUserId);
+    registerCallControlEvents({ io, prisma: this.prisma, callService: this.callService, rateLimiter: this.rateLimiter, pushService: () => this.pushService, invitations: this.callInvitations, broadcastMessage: () => this.messageBroadcaster, notificationService: () => this.notificationService, reactionMutations }, socket, getUserId);
 
     /**
      * Handle disconnect - auto-leave any active calls

@@ -3,6 +3,7 @@ import type { ApiResult } from '@/lib/api/http';
 import { publishStory, type PublishStoryResult } from '@/lib/api/stories-publish';
 
 import type { ChoosableAudience } from './publication-audience';
+import { communityPublicationFields } from './publication-community';
 import { publicationFingerprint, type PublicationKeyring } from './publication-mutation-key';
 import type { PublicationKind } from './publication-kind';
 import { studioFailureKey, type StudioFailureKey } from './studio-page';
@@ -23,7 +24,14 @@ export type StudioPublishedEvent = {
  * la même façon. */
 export type StudioPublishOutcome =
   | { readonly kind: 'published'; readonly postIds: readonly string[] }
-  | { readonly kind: 'failed'; readonly failure: StudioFailureKey; readonly published: number; readonly total: number }
+  | {
+      readonly kind: 'failed';
+      readonly failure: StudioFailureKey;
+      readonly published: number;
+      readonly total: number;
+      /** Les médias que la passerelle a balayés (#13422) — l'appareil les renvoie. */
+      readonly sweptMediaIds?: readonly string[];
+    }
   | { readonly kind: 'aborted'; readonly published: number; readonly total: number };
 
 /**
@@ -60,7 +68,9 @@ export async function runStudioPublish(params: {
     const result = await params.publish(publication);
     if (!result.ok && result.code === 'ABORTED' && stopped()) return { kind: 'aborted', published: postIds.length, total };
     if (!result.ok) {
-      return { kind: 'failed', failure: studioFailureKey(result, 'publish') ?? 'story.studio.failure.network', published: postIds.length, total };
+      const failure = studioFailureKey(result, 'publish') ?? 'story.studio.failure.network';
+      const swept = failure === 'story.studio.failure.mediaExpired' ? { sweptMediaIds: result.mediaIds ?? [] } : {};
+      return { kind: 'failed', failure, published: postIds.length, total, ...swept };
     }
     postIds.push(result.data.id);
     params.onPublished?.({ pageIds: publication.pageIds, postId: result.data.id, published: postIds.length, total });
@@ -121,6 +131,8 @@ export function publishStudioPlan(params: {
   readonly alsoAsReel?: boolean;
   /** « Désactiver les commentaires » (#16541) — la clé ne part que cochée. */
   readonly commentsDisabled?: boolean;
+  /** La communauté où l'on publie (#21454, `communityPublicationFields`). */
+  readonly communityId?: string | null;
   readonly onPublished?: (event: StudioPublishedEvent) => void;
   readonly signal?: AbortSignal;
   /** L'ANNULATION de l'auteur (#10316) — la seule qui coupe une requête EN
@@ -146,7 +158,9 @@ export function publishStudioPlan(params: {
         // **RIEN CHOISI ⇒ LA CLÉ EST ABSENTE** (loi 1, D-111/D-115) : le
         // défaut reste une règle SERVEUR (`core.ts:421`) — jamais un défaut
         // recopié ici.
-        ...(params.visibility !== null ? { visibility: params.visibility } : {}),
+        // Publier DANS une communauté (#21454) y ajoute `communityId` et, faute
+        // de choix, l'audience de la communauté.
+        ...communityPublicationFields({ kind: params.kind, communityId: params.communityId ?? null, visibility: params.visibility }),
         // Le corps porte AUSSI une langue : un post dont seul le corps est
         // écrit la déclare, comme un post dont la scène porte du texte.
         ...(publication.hasText || content !== undefined ? { originalLanguage: params.language } : {}),

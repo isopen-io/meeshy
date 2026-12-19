@@ -35,3 +35,21 @@ export function attachmentReactionBadge(
     mine: (attachment.currentUserReactions ?? []).some((emoji) => (summary[emoji] ?? 0) > 0),
   };
 }
+
+/**
+ * LA PIÈCE TELLE QUE LE LECTEUR VIENT DE LA CHANGER (#21530) — `mine` est ce
+ * qu'il a posé, en avance sur le serveur. Un émoji qu'il ajoute compte une fois
+ * de plus, un émoji qu'il retire une fois de moins ; ce que la pièce servie
+ * porte déjà à son nom n'est pas recompté.
+ */
+export function withMineReactions<T extends Pick<Attachment, 'reactionSummary' | 'currentUserReactions'>>(attachment: T, mine: readonly string[]): T {
+  const served = attachment.currentUserReactions ?? [];
+  const added = mine.filter((emoji) => !served.includes(emoji));
+  const dropped = served.filter((emoji) => !mine.includes(emoji));
+  if (added.length === 0 && dropped.length === 0) return attachment;
+  const summary = [...added.map((emoji) => [emoji, 1] as const), ...dropped.map((emoji) => [emoji, -1] as const)].reduce<Readonly<Record<string, number>>>(
+    (counts, [emoji, delta]) => ({ ...counts, [emoji]: Math.max(0, (counts[emoji] ?? 0) + delta) }),
+    attachment.reactionSummary ?? {},
+  );
+  return { ...attachment, reactionSummary: summary, currentUserReactions: mine };
+}

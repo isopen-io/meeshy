@@ -179,6 +179,53 @@ final class ConversationPreviewCasesTests: XCTestCase {
         }
     }
 
+    // MARK: - La nature déclarée d'un audio (#21179), miroir de `conversation-preview-audio-kind.test.ts`
+
+    private func audioLine(_ attachment: ConversationPreviewAttachment) throws -> String {
+        let localizer = strings("fr", catalog: try appCatalog())
+        let input = ConversationPreviewInput(
+            viewerId: "u-me", language: "fr", preferredLanguages: ["fr"], now: Date(timeIntervalSince1970: 1_000),
+            lastMessage: ConversationPreviewMessage(
+                id: "m-1", senderId: "u-alice", senderName: "Alice", content: "", originalLanguage: "fr",
+                createdAt: Date(timeIntervalSince1970: 940), messageType: "audio", attachment: attachment
+            )
+        )
+        return ConversationPreviewComposer.render(ConversationPreviewComposer.compose(input, strings: localizer), strings: localizer)
+    }
+
+    private func audio(_ name: String, kind: String?, ms: Double? = nil) -> ConversationPreviewAttachment {
+        ConversationPreviewAttachment(mimeType: "audio/mp4", originalName: name, duration: ms, audioKind: kind)
+    }
+
+    func test_declaredTalkie_saysTalkieAndItsDuration() throws {
+        XCTAssertEqual(try audioLine(audio("talkie_2026-11-30_1012.m4a", kind: "talkie", ms: 9000)), "Alice : 📻 Talkie · 0:09")
+    }
+
+    func test_declaredVoicemail_saysTheMissedCallMessage() throws {
+        XCTAssertEqual(try audioLine(audio("voice.m4a", kind: "voicemail", ms: 31000)), "Alice : ☎ Message après un appel manqué · 0:31")
+    }
+
+    func test_declaredFile_showsItsNameEvenWhenItLooksLikeAVoiceNote() throws {
+        XCTAssertEqual(try audioLine(audio("Réunion.m4a", kind: "file", ms: 60000)), "Alice : 🎵 Réunion.m4a · 1:00")
+        XCTAssertEqual(try audioLine(audio("voice_note.m4a", kind: "file")), "Alice : 🎵 voice_note.m4a")
+    }
+
+    func test_declaredVoice_saysVoiceMessageEvenWhenNamed() throws {
+        XCTAssertEqual(try audioLine(audio("Réunion.m4a", kind: "voice", ms: 12000)), "Alice : 🎤 Message vocal · 0:12")
+    }
+
+    func test_absentOrUnknownKind_keepsTheGuessByName() throws {
+        XCTAssertEqual(try audioLine(audio("Réunion.m4a", kind: nil, ms: 60000)), "Alice : 🎵 Réunion.m4a · 1:00")
+        XCTAssertEqual(try audioLine(audio("voice_123.m4a", kind: nil, ms: 12000)), "Alice : 🎤 Message vocal · 0:12")
+        XCTAssertEqual(try audioLine(audio("Réunion.m4a", kind: "podcast", ms: 60000)), "Alice : 🎵 Réunion.m4a · 1:00")
+    }
+
+    func test_previewAttachment_carriesTheDeclaredKindOfTheHeldAttachment() {
+        let held = MeeshyMessageAttachment(originalName: "talkie.m4a", mimeType: "audio/mp4", audioKind: .talkie)
+        XCTAssertEqual(ConversationPreviewAttachment(attachment: held).audioKind, "talkie")
+        XCTAssertNil(ConversationPreviewAttachment(attachment: MeeshyMessageAttachment(mimeType: "audio/mp4")).audioKind)
+    }
+
     func test_liveEphemeral_switchesToExpiredOnItsOwnOnceItsDeadlinePasses() throws {
         let (cases, _) = try casesFile()
         let catalog = try appCatalog()

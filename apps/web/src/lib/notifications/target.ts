@@ -1,6 +1,9 @@
 import type { RemovedContentType } from '@meeshy/shared/types/notification';
 
 import { DISCOVER_TAB_PARAM, REQUEST_FILTER_PARAM } from '@/lib/discover/view';
+import { MAP_PERSON_PARAM } from '@/lib/shared-locations/map-person';
+import { SHARE_ORIGIN_PARAM, SHARE_ORIGIN_REQUEST } from '@/lib/shared-locations/share-origin';
+import { THREAD_ANCHOR_PARAM } from '@/lib/view/thread-anchor';
 
 import type { NotificationRecord } from './record';
 
@@ -47,11 +50,13 @@ import type { NotificationRecord } from './record';
  * dit avant la CI.
  */
 export type NotificationTarget =
-  | { readonly route: 'thread'; readonly params: { readonly conversation: string } }
+  | { readonly route: 'thread'; readonly params: { readonly conversation: string }; readonly search?: Readonly<Record<string, string>> }
   | { readonly route: 'story' | 'post' | 'mood'; readonly params: { readonly post: string } }
   | { readonly route: 'discover'; readonly search: Readonly<Record<string, string>> }
-  | { readonly route: 'userProfile'; readonly params: { readonly username: string } }
+  | { readonly route: 'userProfile'; readonly params: { readonly username: string }; readonly search?: Readonly<Record<string, string>> }
+  | { readonly route: 'community'; readonly params: { readonly community: string } }
   | { readonly route: 'progression'; readonly search?: Readonly<Record<string, string>> }
+  | { readonly route: 'sharedLocations'; readonly search: Readonly<Record<string, string>> }
   | { readonly route: 'progressionLigue' | 'progressionSaison' | 'progressionCarnet' | 'settings' };
 
 /**
@@ -76,10 +81,13 @@ export type PushTapTarget = NotificationTarget | { readonly route: 'notification
 export type NotificationTargetInput = {
   readonly type?: string | undefined;
   readonly conversationId?: string | undefined;
+  readonly messageId?: string | undefined;
   readonly postId?: string | undefined;
   readonly postType?: string | undefined;
   readonly contentType?: string | undefined;
   readonly friendRequestId?: string | undefined;
+  /** #18052 — la communauté où le destinataire vient d'être ajouté : son détail s'ouvre. */
+  readonly communityId?: string | undefined;
   /**
    * Le pseudonyme de l'ACTEUR — `senderUsername` est la clé que la passerelle
    * pose sur la carte `data` (`NotificationService.createNotification`) ; la
@@ -87,6 +95,12 @@ export type NotificationTargetInput = {
    * annoncent une PERSONNE (`PROFILE_TYPES`).
    */
   readonly senderUsername?: string | undefined;
+  /**
+   * La PERSONNE dont la carte s'ouvre (#20540) — `userId`, la clé que la passerelle pose sur la carte `data`
+   * de `blood_proximity` (`BLOOD_PROXIMITY_PUSH_DATA_KEYS`) ; la cloche la lit sur `metadata.userId`. Elle ne
+   * route que les types de `MAP_TYPES`.
+   */
+  readonly userId?: string | undefined;
   /**
    * L'indice de ROUTE posé par la passerelle pour les notifications de
    * réengagement. Son propre commentaire dit QUAND il le pose : « quand la
@@ -129,9 +143,29 @@ const REQUEST_TYPES: ReadonlySet<string> = new Set(['friend_request', 'contact_r
 /**
  * Les types qui annoncent une PERSONNE : « X a rejoint Meeshy » (#8105) et
  * « X était sur Meeshy récemment » (#8285) ouvrent le profil de X, où l'on
- * trouve « Se connecter » et « Écrire ».
+ * trouve « Se connecter » et « Écrire » ; la batterie d'un Proche ou d'un Sang
+ * (`device_battery`, #14147) ouvre sa fiche, où se lit le détail de l'épisode ; son téléphone injoignable
+ * (`device_unreachable`, #18737) aussi, où se lisent l'heure et la cause probable ; et l'alerte d'inactivité d'un
+ * Sang (`inactivity_alert`, #18738), où se lisent « Aucune activité depuis… », la batterie et la carte. La question
+ * L'alerte de sécurité d'un Sang (`safety_alert`, la chute détectée, #18748) et sa levée aussi : le push est
+ * GÉNÉRIQUE, la fiche dit le reste. « Tout va bien ? » (`wellness_check`) n'en est PAS : son acteur est soi, et la toucher répond « Je vais bien ».
  */
-const PROFILE_TYPES: ReadonlySet<string> = new Set(['contact_joined', 'contact_recently_active']);
+const PROFILE_TYPES: ReadonlySet<string> = new Set(['contact_joined', 'contact_recently_active', 'device_battery', 'device_unreachable', 'inactivity_alert', 'safety_alert', 'safety_alert_cleared']);
+
+/**
+ * LES DEMANDES DE POSITION (#24087) — « Tu es où ? », « Redemander », « Demander à prolonger » : la fiche du
+ * demandeur s'ouvre avec `?share=request`, et la feuille de partage s'y ouvre sur la position exacte
+ * (`SHARED_LOCATION_REQUEST_NOTIFICATION_TYPES`, `packages/shared/types/shared-location-constants.ts`).
+ */
+const POSITION_REQUEST_TYPES: ReadonlySet<string> = new Set(['location_ask', 'location_share_requested']);
+const ANSWERING_A_REQUEST: Readonly<Record<string, string>> = { [SHARE_ORIGIN_PARAM]: SHARE_ORIGIN_REQUEST };
+
+/**
+ * LES TYPES QUI OUVRENT LA CARTE D'UNE PERSONNE (#20540) : « Lina est tout près » ouvre la carte de Lina
+ * (`/positions?person=<userId>`), d'où l'on se voit tous les deux — jamais une conversation, jamais un profil
+ * (contrat `BLOOD_PROXIMITY_NOTIFICATION_TYPE`, `packages/shared/types/blood-location.ts`).
+ */
+const MAP_TYPES: ReadonlySet<string> = new Set(['blood_proximity']);
 
 /**
  * UN APPEL MANQUÉ SANS CONVERSATION NOMMÉE (#9177, suite de #9115) — une
@@ -143,6 +177,8 @@ const PROFILE_TYPES: ReadonlySet<string> = new Set(['contact_joined', 'contact_r
  * le cas nominal (membre, ou amitié avec DM) ouvre déjà le fil.
  */
 const MISSED_CALL_TYPES: ReadonlySet<string> = new Set(['missed_call', 'CALL_MISSED', 'call_declined']);
+
+const ANCHORED_MESSAGE_TYPES: ReadonlySet<string> = new Set(['voicemail']);
 
 const PROGRESSION_TYPES: ReadonlySet<string> = new Set([
   'achievement_unlocked',
@@ -191,6 +227,10 @@ export const PROGRESSION_SECTION_PARAM = 'section';
 const GAME_MISSION_TYPES: ReadonlySet<string> = new Set(['game_mission_window']);
 const MISSIONS_SECTION: NotificationTarget = { route: 'progression', search: { [PROGRESSION_SECTION_PARAM]: 'missions' } };
 
+/** Le rappel du soir (#20612) : la fiche de la Flamme, là où un geste la garde allumée. */
+const GAME_FLAME_TYPES: ReadonlySet<string> = new Set(['game_flame_evening']);
+const FLAME_SECTION: NotificationTarget = { route: 'progression', search: { [PROGRESSION_SECTION_PARAM]: 'flame' } };
+
 /**
  * UNE PUBLICATION RETIRÉE PAR LA MODÉRATION (#11150) n'existe plus : sa
  * notification n'ouvre rien (le push atterrit sur la cloche). Un MESSAGE
@@ -238,6 +278,14 @@ function hinted(route: string): PushTapTarget | null {
   return { route: route as 'progression' | 'settings' };
 }
 
+function threadTarget(conversationId: string, input: NotificationTargetInput): NotificationTarget {
+  const messageId = present(input.messageId);
+  const anchored = messageId !== '' && ANCHORED_MESSAGE_TYPES.has(present(input.type));
+  return anchored
+    ? { route: 'thread', params: { conversation: conversationId }, search: { [THREAD_ANCHOR_PARAM]: messageId } }
+    : { route: 'thread', params: { conversation: conversationId } };
+}
+
 /**
  * **LE NOYAU, dans l'ordre des signaux du plus FORT au plus faible** : l'entité
  * que la notification porte, puis le type du JEU (plus précis que l'indice
@@ -251,12 +299,19 @@ export function resolveTarget(input: NotificationTargetInput): PushTapTarget | n
   if (postId !== '') return { route: socialSurface(input), params: { post: postId } };
 
   const conversationId = present(input.conversationId);
-  if (conversationId !== '') return { route: 'thread', params: { conversation: conversationId } };
+  if (conversationId !== '') return threadTarget(conversationId, input);
+
+  const communityId = present(input.communityId);
+  if (communityId !== '') return { route: 'community', params: { community: communityId } };
 
   const type = present(input.type);
   if (present(input.friendRequestId) !== '' || REQUEST_TYPES.has(type)) return DISCOVER_REQUESTS;
 
+  const person = present(input.userId);
+  if (MAP_TYPES.has(type) && person !== '') return { route: 'sharedLocations', search: { [MAP_PERSON_PARAM]: person } };
+
   const username = present(input.senderUsername);
+  if (POSITION_REQUEST_TYPES.has(type) && username !== '') return { route: 'userProfile', params: { username }, search: ANSWERING_A_REQUEST };
   if (PROFILE_TYPES.has(type) && username !== '') return { route: 'userProfile', params: { username } };
   if (MISSED_CALL_TYPES.has(type) && username !== '') return { route: 'userProfile', params: { username } };
 
@@ -264,6 +319,7 @@ export function resolveTarget(input: NotificationTargetInput): PushTapTarget | n
   if (GAME_SEASON_TYPES.has(type)) return { route: 'progressionSaison' };
   if (GAME_PHOTO_TYPES.has(type)) return { route: 'progressionCarnet' };
   if (GAME_MISSION_TYPES.has(type)) return MISSIONS_SECTION;
+  if (GAME_FLAME_TYPES.has(type)) return FLAME_SECTION;
   if (PROGRESSION_TYPES.has(type) && Object.hasOwn(PROGRESSION_TYPE_SECTIONS, type)) {
     return { route: 'progression', search: { [PROGRESSION_SECTION_PARAM]: PROGRESSION_TYPE_SECTIONS[type] ?? '' } };
   }
@@ -281,11 +337,14 @@ export function notificationTarget(notification: NotificationRecord): Notificati
   const resolved = resolveTarget({
     type: notification.type,
     conversationId: notification.context.conversationId,
+    messageId: notification.context.messageId,
     postId: notification.context.postId,
     postType: notification.metadata.postType,
     contentType: notification.metadata.contentType,
     friendRequestId: notification.context.friendRequestId,
+    communityId: notification.context.communityId,
     senderUsername: notification.actor?.username,
+    userId: notification.metadata.userId ?? notification.actor?.id,
   });
   /* La cloche ne construit jamais l'indice `route` (`NotificationRecord` ne le
      décode pas) : `notifications` est donc hors d'atteinte ici, et le repli de

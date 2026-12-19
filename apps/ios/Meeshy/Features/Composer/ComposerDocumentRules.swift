@@ -295,7 +295,7 @@ nonisolated enum ComposerDocumentTool: String, CaseIterable, Equatable {
     /// Une famille LIGNE cohérente remplace le mélange `.fill` daté : chaque
     /// glyphe DIT ce que l'outil fait — `photo` (bibliothèque), `camera`,
     /// `face.smiling` (emoji), `paperclip` (joindre un fichier, plus parlant que
-    /// `doc`), `mappin.and.ellipse` (un LIEU, pas une flèche de localisation),
+    /// `doc`), `meeshy.pin` (un LIEU, pas une flèche de localisation),
     /// `mic`. Tous disponibles dès iOS 16 ; rendus en `.hierarchical` et animés
     /// d'un rebond au tap par `ComposerDocumentSurface.toolRow`.
     var symbolName: String {
@@ -306,7 +306,7 @@ nonisolated enum ComposerDocumentTool: String, CaseIterable, Equatable {
         case .textScene: return ComposerRailDoor.text.symbolName
         case .mention: return "at"
         case .document: return "paperclip"
-        case .place: return "mappin.and.ellipse"
+        case .place: return MeeshySymbol.pin
         case .microphone: return "mic"
         }
     }

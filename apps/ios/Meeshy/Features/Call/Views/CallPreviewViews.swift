@@ -45,38 +45,70 @@ struct CallPreviewCallerDisc<Disc: View>: View {
 }
 
 /// Chez l'appelé : entendre l'appelant avant de décrocher. Proposé dès que
-/// l'appel 1:1 sonne (#8627) : un bouton plein, qu'on ne peut pas manquer,
+/// l'appel 1:1 sonne (#8627) : une puce de verre (P17.2), teintée
 /// tant que le son est coupé ; le choix s'applique dès que l'appelant arrive.
 struct CallPreviewSoundButton: View {
+    /// `chip` : la puce de l'écran de sonnerie (P17.2) ; `glyph` : le rond discret de la
+    /// bannière (#24156), qui dit le même choix sans prendre la place du nom.
+    enum Style { case chip, glyph }
+
     @ObservedObject var preview: CallPreviewCoordinator
+    var style: Style = .chip
 
     var body: some View {
         ZStack {
             if preview.offersSound {
-                let audible = preview.isPreviewAudible
-                Button {
-                    preview.toggleSound()
-                } label: {
-                    Label(
-                        audible
-                            ? String(localized: "call.preview.sound.off", defaultValue: "Couper le son", bundle: .main)
-                            : String(localized: "call.preview.sound.on", defaultValue: "Activer le son", bundle: .main),
-                        systemImage: audible ? "speaker.wave.2.fill" : "speaker.slash.fill"
-                    )
-                    .font(.body.weight(.semibold))
-                    .foregroundColor(audible ? .white : .black)
-                    .padding(.horizontal, MeeshySpacing.xxl)
-                    .frame(minHeight: 50)
-                    .background(Capsule().fill(audible ? Color.clear : Color.white))
-                    .adaptiveGlass(in: Capsule())
+                switch style {
+                case .chip: chip
+                case .glyph: glyph
                 }
-                .pressable()
-                .accessibilityHint(String(localized: "call.preview.sound.hint", defaultValue: "Écoute l'appelant avant de décrocher", bundle: .main))
-                .accessibilityAddTraits(audible ? .isSelected : [])
-                .transition(.opacity)
             }
         }
         .animation(.easeInOut(duration: 0.25), value: preview.offersSound)
+    }
+
+    private var label: String {
+        preview.isPreviewAudible
+            ? String(localized: "call.preview.sound.off", defaultValue: "Couper le son", bundle: .main)
+            : String(localized: "call.preview.sound.on", defaultValue: "Activer le son", bundle: .main)
+    }
+
+    private var hint: String {
+        String(localized: "call.preview.sound.hint", defaultValue: "Écoute l'appelant avant de décrocher", bundle: .main)
+    }
+
+    private var symbol: String { preview.isPreviewAudible ? "speaker.wave.2.fill" : "speaker.slash.fill" }
+
+    private var glyph: some View {
+        CallPillButton(
+            symbol: symbol,
+            kind: preview.isPreviewAudible ? .active : .normal,
+            label: label,
+            hint: hint,
+            toggleState: preview.isPreviewAudible,
+            diameter: 32
+        ) { preview.toggleSound() }
+        .transition(.opacity)
+    }
+
+    private var chip: some View {
+        let audible = preview.isPreviewAudible
+        return Button {
+            preview.toggleSound()
+        } label: {
+            Label(label, systemImage: symbol)
+                .font(.body.weight(.semibold))
+                .foregroundStyle(Color.white)
+                .padding(.horizontal, MeeshySpacing.xxl)
+                .frame(minHeight: 50)
+                .adaptiveLiquidGlass(in: Capsule(),
+                                     tint: audible ? nil : Color.white.opacity(MeeshyOpacity.light),
+                                     interactive: true)
+        }
+        .pressable()
+        .accessibilityHint(hint)
+        .accessibilityAddTraits(audible ? .isSelected : [])
+        .transition(.opacity)
     }
 }
 
@@ -162,7 +194,6 @@ struct CallPreviewOutgoingControls: View {
         action: @escaping () -> Void
     ) -> some View {
         Button {
-            HapticFeedback.light()
             action()
         } label: {
             VStack(spacing: MeeshySpacing.xsPlus) {
@@ -171,8 +202,8 @@ struct CallPreviewOutgoingControls: View {
                     // cercle de 64 pt (règle du 264i : aucune taille figée neuve).
                     .font(MeeshyFont.relative(MeeshyFont.titleSize, weight: .medium))
                     .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                    .foregroundColor(isOn ? MeeshyColors.indigo500 : .white.opacity(MeeshyOpacity.intense))
-                    .callControlGlass(diameter: 64, isActive: isOn, tint: MeeshyColors.indigo500)
+                    .foregroundStyle(isOn ? MeeshyColors.indigo500 : Color.white.opacity(MeeshyOpacity.intense))
+                    .callControlGlass(diameter: CallRingingButtonMetrics.diameter, isActive: isOn, tint: MeeshyColors.indigo500)
 
                 Text(caption)
                     .font(.caption2.weight(.medium))
@@ -180,6 +211,7 @@ struct CallPreviewOutgoingControls: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
             }
+            .frame(width: CallRingingButtonMetrics.column)
         }
         .buttonStyle(CallPressButtonStyle())
         .accessibilityLabel(label)

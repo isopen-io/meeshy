@@ -49,9 +49,9 @@ import { sendSuccess, sendForbidden, sendInternalError } from '../../utils/respo
 import { buildCursorPaginationMeta } from '../../utils/pagination';
 import { HISTORY_FLOOR_PARTICIPANT_SELECT, loadHistoryFloorsOrFail, historyFloorClause } from '../../services/historyFloor';
 import { loadPersonalHistoryHidingByConversation } from '../../services/personalHistoryFilter';
-import { protectedPreview, maskedAttachment } from '../../services/notifications/notification-preview';
+import { isProtectedAttachmentRow, messageProtectionWhereExclusion } from '../../services/attachments/protectedAttachmentFilter';
 import { enhancedLogger } from '../../utils/logger-enhanced.js';
-import type { AttachmentSearchQuery } from './types';
+import type { AttachmentSearchFamily, AttachmentSearchQuery } from './types';
 
 const logger = enhancedLogger.child({ module: 'AttachmentSearchRoutes' });
 
@@ -80,8 +80,40 @@ const crossConversationAttachmentItemSchema = {
     width: { type: 'number', nullable: true, description: 'Image/video width (px)' },
     height: { type: 'number', nullable: true, description: 'Image/video height (px)' },
     conversationId: { type: 'string', description: 'Conversation this attachment was found in' },
+    senderName: { type: 'string', nullable: true, description: 'Display name of the sender — tells two files of the same name apart' },
+    conversationTitle: { type: 'string', nullable: true, description: 'Title of the conversation, null for a direct conversation' },
   },
 } as const;
+
+/**
+ * La famille d'un média (#22448) : les puces Médias, Audios et Documents du
+ * panneau d'ajout filtrent ICI, jamais en mémoire sur une page déjà bornée —
+ * cinquante images pour un mot rendaient la puce Documents vide.
+ *
+ * Les trois préfixes sont écrits en LITTÉRAL à chaque `startsWith`, jamais
+ * via une constante nommée relue par un `.map()` : le cliquet
+ * `prisma-startswith-literal-guard.test.ts` (#11492) lit le texte source, pas
+ * la valeur résolue à l'exécution — un identifiant, même lié à un littéral
+ * sûr dans ce même fichier, lui est indiscernable d'une valeur calculée.
+ */
+export function attachmentFamilyWhere(family: AttachmentSearchFamily | undefined): Record<string, unknown> {
+  switch (family) {
+    case 'media':
+      return { OR: [{ mimeType: { startsWith: 'image/' } }, { mimeType: { startsWith: 'video/' } }] };
+    case 'audio':
+      return { mimeType: { startsWith: 'audio/' } };
+    case 'document':
+      return {
+        NOT: [
+          { mimeType: { startsWith: 'image/' } },
+          { mimeType: { startsWith: 'video/' } },
+          { mimeType: { startsWith: 'audio/' } },
+        ],
+      };
+    default:
+      return {};
+  }
+}
 
 /** Ce que la requête charge — le socle servi, plus tout ce que le filtre de protection doit lire. */
 const searchAttachmentSelect = {
@@ -111,6 +143,8 @@ const searchAttachmentSelect = {
       isBlurred: true,
       effectFlags: true,
       expiresAt: true,
+      sender: { select: { displayName: true } },
+      conversation: { select: { title: true } },
     },
   },
 } as const;
@@ -140,46 +174,10 @@ type SearchAttachmentRow = {
     isBlurred: boolean;
     effectFlags: number;
     expiresAt: Date | null;
+    sender?: { displayName: string | null } | null;
+    conversation?: { title: string | null } | null;
   } | null;
 };
-
-/**
- * Un message est PROTÉGÉ (éphémère/vue unique/flouté/chiffré) — même prédicat
- * que la bannière de notification, réutilisé plutôt que réécrit.
- */
-function messageIsProtected(message: SearchAttachmentRow['message']): boolean {
-  if (!message) return true; // relation absente : rien à servir, fail-CLOSED.
-  return protectedPreview({
-    messageType: null,
-    isEncrypted: message.isEncrypted,
-    isViewOnce: message.isViewOnce,
-    isBlurred: message.isBlurred,
-    effectFlags: message.effectFlags,
-    expiresAt: message.expiresAt,
-  }) !== null;
-}
-
-/**
- * Ce que le `where` Prisma peut fermer NATIVEMENT (booléens, `isEncrypted`,
- * présence d'`expiresAt`) — `effectFlags` n'a pas d'opérateur bitwise côté
- * connecteur Mongo, d'où le second passage en mémoire (`messageIsProtected` /
- * `maskedAttachment`) sur les lignes déjà chargées, qui ferme le cas d'un bit
- * posé sans que le booléen jumeau le soit.
- *
- * `expiresAt` : un message ÉPHÉMÈRE a `expiresAt` PRÉSENT et non nul —
- * `isSet: true` est nécessaire sur le connecteur Mongo, où un champ ABSENT ne
- * matche ni `null` ni `NOT null` (cf. `services/gateway/CLAUDE.md`,
- * `ExpiredMessagesCleanupService`). La négation de « présent et non nul » est
- * donc l'OR de ses deux négations : absent, OU présent-et-nul.
- */
-function messageProtectionWhereExclusion(): Record<string, unknown> {
-  return {
-    isViewOnce: false,
-    isBlurred: false,
-    isEncrypted: false,
-    OR: [{ expiresAt: { isSet: false } }, { expiresAt: null }],
-  };
-}
 
 export function registerAttachmentSearchRoutes(
   fastify: FastifyInstance,
@@ -194,9 +192,9 @@ export function registerAttachmentSearchRoutes(
       summary: 'Search attachments across all conversations',
       querystring: {
         type: 'object',
-        required: ['q'],
         properties: {
-          q: { type: 'string', minLength: 1, description: 'Case-insensitive substring filter on the original filename' },
+          q: { type: 'string', description: 'Case-insensitive substring filter on the original filename. Optional when `family` is given: the most recent attachments of that family are listed.' },
+          family: { type: 'string', enum: ['media', 'audio', 'document'], description: 'Keeps one family: media (image/video), audio, document (everything else)' },
           cursor: { type: 'string', description: 'Opaque keyset cursor — the `id` of the last item of the previous page' },
           limit: { type: 'number', minimum: 1, maximum: 100, default: 50, description: 'Maximum number of attachments to return' },
         },
@@ -236,9 +234,9 @@ export function registerAttachmentSearchRoutes(
       const userId = authContext.registeredUser!.id;
       const query = request.query as AttachmentSearchQuery;
       const limit = query.limit ?? 50;
-      const q = query.q.trim();
+      const q = (query.q ?? '').trim();
 
-      if (q.length === 0) {
+      if (q.length === 0 && !query.family) {
         return sendSuccess(reply, { attachments: [] }, {
           pagination: { limit, hasMore: false, nextCursor: null },
         });
@@ -289,7 +287,8 @@ export function registerAttachmentSearchRoutes(
 
       const rows = (await prisma.messageAttachment.findMany({
         where: {
-          originalName: { contains: q, mode: 'insensitive' },
+          ...(q.length > 0 ? { originalName: { contains: q, mode: 'insensitive' } } : {}),
+          ...attachmentFamilyWhere(query.family),
           // Protection PIÈCE JOINTE — booléens seuls, fermés nativement.
           isViewOnce: false,
           isBlurred: false,
@@ -316,8 +315,7 @@ export function registerAttachmentSearchRoutes(
       // nativement (le bitfield `effectFlags`) se ferme ici, sur les lignes
       // déjà chargées — même prédicat que la bannière de notification.
       const visible = rows.filter((row) => {
-        if (messageIsProtected(row.message)) return false;
-        if (maskedAttachment({ isViewOnce: row.isViewOnce, isBlurred: row.isBlurred, effectFlags: row.effectFlags })) return false;
+        if (isProtectedAttachmentRow(row)) return false;
         if (!row.message) return false;
         const hiding = hidingByConversation.get(row.message.conversationId);
         if (!hiding) return true;
@@ -340,6 +338,8 @@ export function registerAttachmentSearchRoutes(
         width: row.width,
         height: row.height,
         conversationId: row.message!.conversationId,
+        senderName: row.message!.sender?.displayName ?? null,
+        conversationTitle: row.message!.conversation?.title ?? null,
       }));
 
       // `hasMore`/`nextCursor` se lisent sur la page BRUTE (avant le masquage

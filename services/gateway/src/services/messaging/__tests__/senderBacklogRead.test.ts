@@ -49,7 +49,7 @@ function makeDeps(frozenIds: readonly string[] = [M1, M2]) {
     } as any,
     readStatusService: {
       getLatestMessageSummary: jest.fn<any>().mockResolvedValue({ totalMembers: 1, deliveredCount: 1, readCount: 1 }),
-      getUnreadCount: jest.fn<any>().mockResolvedValue(0),
+      measureUnreadCount: jest.fn<any>().mockResolvedValue({ count: 0, complete: true }),
       getConversationReadStatuses,
     },
     privacyPreferencesService: { shouldShowReadReceipts },

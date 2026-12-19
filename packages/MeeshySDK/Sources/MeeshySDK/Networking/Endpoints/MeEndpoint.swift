@@ -14,15 +14,31 @@ import Foundation
 public enum MeEndpoint: MeeshyEndpoint, Sendable {
     case accountDeletion
     case birthDate
+    case callAvailability
     case categories
     case categoriesByCategoryId(categoryId: String)
     case categoriesReorder
     case consents
     case consentsByPurpose(purpose: String)
+    case contactExchange
     case deleteAccount
     case deleteAccountCancel
     case deleteAccountConfirm
     case deleteAccountDeleteNow
+    case deviceActivity
+    case deviceActivitySettings
+    case deviceAlive
+    case deviceBattery
+    case deviceBatterySettings
+    case deviceCall
+    case deviceCallSettings
+    case deviceMotion
+    case deviceMotionSettings
+    case deviceReachabilitySettings
+    case deviceSleep
+    case deviceSleepSettings
+    case deviceTimeZone
+    case deviceTimeZoneSettings
     case engagement
     case export
     case gameChestClaim
@@ -30,8 +46,12 @@ public enum MeEndpoint: MeeshyEndpoint, Sendable {
     case gameDuoByDuoIdAccept(duoId: String)
     case gameDuoInvite
     case gameFlameFreezes
+    case gameFlameGoal
+    case gameFlamePause
     case gameFlameRelight
     case gameFramesAtmosphere
+    case gameGroupChallengesByConversationId(conversationId: String)
+    case gameGroupChallengesByConversationIdChoose(conversationId: String)
     case gameGuideSeen
     case gameLeagueConsent
     case gameLeagueFriends
@@ -50,6 +70,34 @@ public enum MeEndpoint: MeeshyEndpoint, Sendable {
     case gameSeasonStepsByStepClaim(step: String)
     case gameShowcaseOrder
     case gameVisibility
+    case healthFall
+    case healthFallOk
+    case healthFallSettings
+    case healthUnwell
+    case healthUnwellSettings
+    case kernel
+    case kernelAttempts
+    case kernelCodeFinish
+    case kernelCodeStart
+    case kernelDestroy
+    case kernelDestroyConfirm
+    case kernelItems
+    case kernelItemsById(id: String)
+    case kernelItemsByIdCommit(id: String)
+    case kernelItemsByIdPartsByN(id: String, n: String)
+    case kernelLock
+    case kernelSetupFinish
+    case kernelSetupStart
+    case kernelUnlockAbort
+    case kernelUnlockFinish
+    case kernelUnlockStart
+    case liveActivityTokens
+    case locationBlood
+    case locationBloodSettings
+    case locationConsultations
+    case locationGhost
+    case locationHistory
+    case mediaLibrary
     case meeshMint
     case onboarding
     case permissions
@@ -68,26 +116,48 @@ public enum MeEndpoint: MeeshyEndpoint, Sendable {
     case profileDecor
     case root
     case securityEvents
+    case sos
+    case sosEnd
+    case sosPosition
+    case sosSettings
     case starredMessages
     case starredMessagesByMessageId(messageId: String)
     case stickers
     case stickersByStickerId(stickerId: String)
     case stickersByStickerIdUse(stickerId: String)
     case terms
+    case wellnessOk
+    case wellnessSettings
 
     public var path: String {
         switch self {
         case .accountDeletion: return "/api/v1/me/account/deletion"
         case .birthDate: return "/api/v1/me/birth-date"
+        case .callAvailability: return "/api/v1/me/call-availability"
         case .categories: return "/api/v1/me/categories"
         case .categoriesByCategoryId(let categoryId): return "/api/v1/me/categories/\(categoryId)"
         case .categoriesReorder: return "/api/v1/me/categories/reorder"
         case .consents: return "/api/v1/me/consents"
         case .consentsByPurpose(let purpose): return "/api/v1/me/consents/\(purpose)"
+        case .contactExchange: return "/api/v1/me/contact-exchange"
         case .deleteAccount: return "/api/v1/me/delete-account"
         case .deleteAccountCancel: return "/api/v1/me/delete-account/cancel"
         case .deleteAccountConfirm: return "/api/v1/me/delete-account/confirm"
         case .deleteAccountDeleteNow: return "/api/v1/me/delete-account/delete-now"
+        case .deviceActivity: return "/api/v1/me/device/activity"
+        case .deviceActivitySettings: return "/api/v1/me/device/activity/settings"
+        case .deviceAlive: return "/api/v1/me/device/alive"
+        case .deviceBattery: return "/api/v1/me/device/battery"
+        case .deviceBatterySettings: return "/api/v1/me/device/battery/settings"
+        case .deviceCall: return "/api/v1/me/device/call"
+        case .deviceCallSettings: return "/api/v1/me/device/call/settings"
+        case .deviceMotion: return "/api/v1/me/device/motion"
+        case .deviceMotionSettings: return "/api/v1/me/device/motion/settings"
+        case .deviceReachabilitySettings: return "/api/v1/me/device/reachability/settings"
+        case .deviceSleep: return "/api/v1/me/device/sleep"
+        case .deviceSleepSettings: return "/api/v1/me/device/sleep/settings"
+        case .deviceTimeZone: return "/api/v1/me/device/time-zone"
+        case .deviceTimeZoneSettings: return "/api/v1/me/device/time-zone/settings"
         case .engagement: return "/api/v1/me/engagement"
         case .export: return "/api/v1/me/export"
         case .gameChestClaim: return "/api/v1/me/game/chest/claim"
@@ -95,8 +165,12 @@ public enum MeEndpoint: MeeshyEndpoint, Sendable {
         case .gameDuoByDuoIdAccept(let duoId): return "/api/v1/me/game/duo/\(duoId)/accept"
         case .gameDuoInvite: return "/api/v1/me/game/duo/invite"
         case .gameFlameFreezes: return "/api/v1/me/game/flame/freezes"
+        case .gameFlameGoal: return "/api/v1/me/game/flame/goal"
+        case .gameFlamePause: return "/api/v1/me/game/flame/pause"
         case .gameFlameRelight: return "/api/v1/me/game/flame/relight"
         case .gameFramesAtmosphere: return "/api/v1/me/game/frames/atmosphere"
+        case .gameGroupChallengesByConversationId(let conversationId): return "/api/v1/me/game/group-challenges/\(conversationId)"
+        case .gameGroupChallengesByConversationIdChoose(let conversationId): return "/api/v1/me/game/group-challenges/\(conversationId)/choose"
         case .gameGuideSeen: return "/api/v1/me/game/guide/seen"
         case .gameLeagueConsent: return "/api/v1/me/game/league/consent"
         case .gameLeagueFriends: return "/api/v1/me/game/league/friends"
@@ -115,6 +189,34 @@ public enum MeEndpoint: MeeshyEndpoint, Sendable {
         case .gameSeasonStepsByStepClaim(let step): return "/api/v1/me/game/season/steps/\(step)/claim"
         case .gameShowcaseOrder: return "/api/v1/me/game/showcase/order"
         case .gameVisibility: return "/api/v1/me/game/visibility"
+        case .healthFall: return "/api/v1/me/health/fall"
+        case .healthFallOk: return "/api/v1/me/health/fall/ok"
+        case .healthFallSettings: return "/api/v1/me/health/fall/settings"
+        case .healthUnwell: return "/api/v1/me/health/unwell"
+        case .healthUnwellSettings: return "/api/v1/me/health/unwell/settings"
+        case .kernel: return "/api/v1/me/kernel"
+        case .kernelAttempts: return "/api/v1/me/kernel/attempts"
+        case .kernelCodeFinish: return "/api/v1/me/kernel/code/finish"
+        case .kernelCodeStart: return "/api/v1/me/kernel/code/start"
+        case .kernelDestroy: return "/api/v1/me/kernel/destroy"
+        case .kernelDestroyConfirm: return "/api/v1/me/kernel/destroy/confirm"
+        case .kernelItems: return "/api/v1/me/kernel/items"
+        case .kernelItemsById(let id): return "/api/v1/me/kernel/items/\(id)"
+        case .kernelItemsByIdCommit(let id): return "/api/v1/me/kernel/items/\(id)/commit"
+        case .kernelItemsByIdPartsByN(let id, let n): return "/api/v1/me/kernel/items/\(id)/parts/\(n)"
+        case .kernelLock: return "/api/v1/me/kernel/lock"
+        case .kernelSetupFinish: return "/api/v1/me/kernel/setup/finish"
+        case .kernelSetupStart: return "/api/v1/me/kernel/setup/start"
+        case .kernelUnlockAbort: return "/api/v1/me/kernel/unlock/abort"
+        case .kernelUnlockFinish: return "/api/v1/me/kernel/unlock/finish"
+        case .kernelUnlockStart: return "/api/v1/me/kernel/unlock/start"
+        case .liveActivityTokens: return "/api/v1/me/live-activity-tokens"
+        case .locationBlood: return "/api/v1/me/location/blood"
+        case .locationBloodSettings: return "/api/v1/me/location/blood-settings"
+        case .locationConsultations: return "/api/v1/me/location/consultations"
+        case .locationGhost: return "/api/v1/me/location/ghost"
+        case .locationHistory: return "/api/v1/me/location/history"
+        case .mediaLibrary: return "/api/v1/me/media-library"
         case .meeshMint: return "/api/v1/me/meesh/mint"
         case .onboarding: return "/api/v1/me/onboarding"
         case .permissions: return "/api/v1/me/permissions"
@@ -133,12 +235,18 @@ public enum MeEndpoint: MeeshyEndpoint, Sendable {
         case .profileDecor: return "/api/v1/me/profile-decor"
         case .root: return "/api/v1/me"
         case .securityEvents: return "/api/v1/me/security-events"
+        case .sos: return "/api/v1/me/sos"
+        case .sosEnd: return "/api/v1/me/sos/end"
+        case .sosPosition: return "/api/v1/me/sos/position"
+        case .sosSettings: return "/api/v1/me/sos/settings"
         case .starredMessages: return "/api/v1/me/starred-messages"
         case .starredMessagesByMessageId(let messageId): return "/api/v1/me/starred-messages/\(messageId)"
         case .stickers: return "/api/v1/me/stickers"
         case .stickersByStickerId(let stickerId): return "/api/v1/me/stickers/\(stickerId)"
         case .stickersByStickerIdUse(let stickerId): return "/api/v1/me/stickers/\(stickerId)/use"
         case .terms: return "/api/v1/me/terms"
+        case .wellnessOk: return "/api/v1/me/wellness/ok"
+        case .wellnessSettings: return "/api/v1/me/wellness/settings"
         }
     }
 }

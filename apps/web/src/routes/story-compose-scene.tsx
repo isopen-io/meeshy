@@ -9,12 +9,16 @@ import type { SceneCarrier } from '@/lib/canvas/carrier';
 import type { CanvasDocument } from '@/lib/canvas/document';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
+import { entityImageAspect, type EntityImageFormat } from '@/lib/profile/entity-image-format';
+import { keyboardPlacement } from '@/lib/profile/entity-image-placement';
 import { keyboardPose } from '@/lib/stories/studio-grip';
 import { STORY_PLAIN_BACKGROUND } from '@/lib/stories/story-document';
 import type { QuickCaptureHintLine } from '@/lib/stories/studio-quick-capture';
 import { StudioStageGestures, type StudioStageCapture, type StudioStageObject } from '@/routes/story-compose-stage';
 import { ViewfinderMark } from '@/routes/story-compose-scene-marks';
 import { StudioTextInput } from '@/routes/story-compose-text-input';
+import type { StudioPlacement } from '@/routes/use-entity-image-placement';
+import { ComposerContentCard } from '@/components/composer-content-card';
 
 const ScenePlayer = lazy(() => import('@/components/scene-player'));
 
@@ -88,6 +92,20 @@ function StudioQuickCaptureHint({ lang, capture }: { readonly lang: InterfaceLan
   );
 }
 
+/** **LE ROND DE L'AVATAR** (#17256, jumelle d'`EntityImageRoundVeil` iOS) —
+ * ce qui tombe hors du cercle est voilé : on cadre son visage comme les autres
+ * le verront. Il ne se touche pas ; les gestes passent dessous. */
+function EntityImageRoundVeil() {
+  return (
+    <span
+      data-entity-image-veil="round"
+      aria-hidden="true"
+      className="pointer-events-none absolute inset-0 block rounded-full"
+      style={{ zIndex: 1, border: '1.5px solid #ffffffd9', boxShadow: '0 0 0 100vmax #0000008c' }}
+    />
+  );
+}
+
 /**
  * **LA SCÈNE DU STUDIO** — la carte 9:16 et tout ce qui s'y TOUCHE : l'aperçu
  * par le moteur partagé, le son de fond, la saisie du texte, le calque des
@@ -109,6 +127,9 @@ export function StudioScene({
   writing,
   objects,
   capture = null,
+  format,
+  placement,
+  writtenText,
 }: {
   readonly lang: InterfaceLanguage;
   readonly stageRef: RefObject<HTMLDivElement | null>;
@@ -137,19 +158,28 @@ export function StudioScene({
   } & Omit<ComponentProps<typeof StudioStageGestures>, 'stageRef' | 'objects' | 'locked' | 'capture'>;
   /** LA CAPTURE RAPIDE (#8654) — `null` dès que la scène porte quelque chose. */
   readonly capture?: StudioSceneCapture | null;
+  /** UNE IMAGE D'IDENTITÉ (#17256) — la carte prend ses proportions. */
+  readonly format?: EntityImageFormat;
+  /** ON PLACE SA PHOTO DANS LE CADRE (#17266) — doigt, souris et clavier. */
+  readonly placement?: StudioPlacement | undefined;
+  /** Le texte écrit sur la scène : un lien de contenu Meeshy y montre sa carte, pendant la saisie (#21307). */
+  readonly writtenText?: string;
 }) {
+  const ratio = format === undefined ? 9 / 16 : entityImageAspect(format);
   return (
     <div className="absolute inset-0 grid place-items-center px-2.5 py-0.5" style={{ containerType: 'size' }}>
       <div
         data-scene-stage
         data-story-studio-current-page={pageId}
+        {...(format === undefined ? {} : { 'data-scene-format': format })}
         ref={stageRef}
         role="group"
         aria-label={translate(lang, 'story.studio.stage')}
         className="relative overflow-hidden"
         style={{
-          width: 'min(100cqw, 100cqh * 9 / 16)',
-          height: 'min(100cqh, 100cqw * 16 / 9)',
+          width: `min(100cqw, 100cqh * ${ratio})`,
+          height: `min(100cqh, 100cqw / ${ratio})`,
+          aspectRatio: `${ratio}`,
           containerType: 'inline-size',
           borderRadius: 22,
           backgroundColor: backgroundCss(STORY_PLAIN_BACKGROUND, 'var(--color-ios-card)'),
@@ -196,7 +226,14 @@ export function StudioScene({
             </button>
           </>
         ) : null}
+        {format === 'avatar' ? <EntityImageRoundVeil /> : null}
         {timeline.open || writing === null ? null : <StudioTextInput {...writing} />}
+        {/* LA CARTE DU LIEN ÉCRIT (#21307) — dès qu'un lien de contenu est tapé ou collé sur la scène. */}
+        {timeline.open || writtenText === undefined ? null : (
+          <div data-studio-content-card className="pointer-events-auto absolute inset-x-0 bottom-14 flex justify-center" style={{ zIndex: 4 }}>
+            <ComposerContentCard text={writtenText} />
+          </div>
+        )}
         {/* LA SÉLECTION SILENCIEUSE (lot 6) — toucher sélectionne sans
             entourer, glisser déplace, deux doigts pincent et tournent, appui
             long ouvre le menu, double-tap ouvre l'édition, toucher l'invite
@@ -215,7 +252,23 @@ export function StudioScene({
               editing={objects.editing ?? null}
               capture={capture}
               {...(objects.onBackgroundMenu !== undefined ? { onBackgroundMenu: objects.onBackgroundMenu } : {})}
+              placement={placement}
             />
+            {/* La voie du CLAVIER du placement (#17266) : flèches et `+` / `−`. */}
+            {placement !== undefined ? (
+              <button
+                type="button"
+                className="sr-only"
+                data-entity-image-placement
+                aria-label={translate(lang, 'story.studio.placement.photo')}
+                onKeyDown={(event) => {
+                  const change = keyboardPlacement(event.key, event.shiftKey);
+                  if (change === null) return;
+                  event.preventDefault();
+                  placement.nudge(change);
+                }}
+              />
+            ) : null}
             {capture !== null ? <StudioQuickCaptureHint lang={lang} capture={capture} /> : null}
             {/* La voie du CLAVIER vers le menu du fond (#8716) — un clavier ne
                 tient pas un doigt : le menu s'ouvre au centre de la carte. */}

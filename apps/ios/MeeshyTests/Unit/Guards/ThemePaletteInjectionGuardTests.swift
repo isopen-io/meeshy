@@ -12,20 +12,17 @@ final class ThemePaletteInjectionGuardTests: XCTestCase {
         "Meeshy/Features/Main/Views/RootView.swift",
         "Meeshy/Features/Main/Views/iPadRootView.swift",
         "Meeshy/Features/Main/Views/AdaptiveRootView.swift",
+        "Meeshy/Features/Call/Views/CallTranscriptSection.swift",
+        "Meeshy/Features/Main/Views/Bubble/BubbleCallJournalUnderCard.swift",
         "../../packages/MeeshySDK/Sources/MeeshyUI/Media/AudioEditorToolPanel.swift",
-        "../../packages/MeeshySDK/Sources/MeeshyUI/Media/ImageEditorHistoryOverlay.swift",
         "../../packages/MeeshySDK/Sources/MeeshyUI/Media/MediaTranscriptionView.swift",
         "../../packages/MeeshySDK/Sources/MeeshyUI/Media/MeeshyAudioEditorView.swift",
-        "../../packages/MeeshySDK/Sources/MeeshyUI/Media/MeeshyImageEditorView.swift",
-        "../../packages/MeeshySDK/Sources/MeeshyUI/Media/ImageEditorPanels/ImageEditorFiltersPanel.swift",
-        "../../packages/MeeshySDK/Sources/MeeshyUI/Media/ImageEditorPanels/ImageEditorAdjustPanel.swift",
-        "../../packages/MeeshySDK/Sources/MeeshyUI/Media/ImageEditorPanels/ImageEditorEffectsPanel.swift",
-        "../../packages/MeeshySDK/Sources/MeeshyUI/Media/ImageEditorPanels/ImageEditorCropPanel.swift",
-        "../../packages/MeeshySDK/Sources/MeeshyUI/Media/ImageEditorPanels/ImageEditorControllerPanel.swift",
-        "../../packages/MeeshySDK/Sources/MeeshyUI/Media/UniversalAudioRecorderView.swift",
         "../../packages/MeeshySDK/Sources/MeeshyUI/Profile/UserProfileSheet.swift",
-        "../../packages/MeeshySDK/Sources/MeeshyUI/Profile/UserProfileSheet+PostsTab.swift",
         "../../packages/MeeshySDK/Sources/MeeshyUI/Theme/ViewModifiers.swift"
+    ]
+
+    private static let kitOnlyViews = [
+        "../../packages/MeeshySDK/Sources/MeeshyUI/Profile/UserProfileSheet+PostsTab.swift"
     ]
 
     private func observesThemeSingleton(_ source: String) -> Bool {
@@ -46,6 +43,13 @@ final class ThemePaletteInjectionGuardTests: XCTestCase {
                 || source.contains("RootThemedBackground(theme: ThemeManager.shared)")
             XCTAssertTrue(readsPalette, "\(path) ne lit pas la palette injectée")
             XCTAssertFalse(observesThemeSingleton(source), "\(path) observe encore ThemeManager.shared")
+        }
+    }
+
+    func test_kitOnlyViews_neverReachTheThemeSingleton() throws {
+        for path in Self.kitOnlyViews {
+            let source = try code(path)
+            XCTAssertFalse(source.contains("ThemeManager"), "\(path) ne peint qu'avec le kit : aucune lecture de ThemeManager")
         }
     }
 }

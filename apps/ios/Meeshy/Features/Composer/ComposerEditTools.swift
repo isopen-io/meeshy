@@ -42,12 +42,16 @@ nonisolated enum ComposerEditTools {
 
     /// Ce qu'une prise offre : la photo se recadre ; la vidéo se recadre et se
     /// coupe, et son son se règle si elle en a un ; un son se coupe et se règle.
-    static func offered(_ take: ComposerEditTake) -> [ComposerEditTool] {
+    /// **Un format imposé ne se recadre pas** (#17251) : l'avatar reste rond,
+    /// la bannière 3:1 — la prise s'y place au pincement et au glissé.
+    static func offered(_ take: ComposerEditTake, formatLocked: Bool = false) -> [ComposerEditTool] {
+        let outils: [ComposerEditTool]
         switch take {
-        case .photo: return [.crop, .text]
-        case .video(let son): return son ? [.crop, .text, .trim, .sound] : [.crop, .text, .trim]
-        case .audio: return [.trim, .sound]
+        case .photo: outils = [.crop, .text]
+        case .video(let son): outils = son ? [.crop, .text, .trim, .sound] : [.crop, .text, .trim]
+        case .audio: outils = [.trim, .sound]
         }
+        return formatLocked ? outils.filter { $0 != .crop } : outils
     }
 
     /// **Aucun outil ouvert à l'entrée** (porteur 2026-10-20 : « afficher
@@ -134,6 +138,48 @@ nonisolated enum ComposerEditTools {
     /// Les équerres suivent Crop, et lui seul.
     static func showsBrackets(active: Set<ComposerEditTool>) -> Bool {
         active.contains(.crop)
+    }
+}
+
+/// **Le recadrage qu'on avait en ouvrant l'outil** (#18654) : fermer
+/// « Recadrer » garde le format ; « Annuler », à la place de « Terminé », rend celui-ci.
+nonisolated struct ComposerCropSnapshot: Equatable, Sendable {
+    var aspect: CGFloat?
+    var framing: ComposerFraming
+
+    /// Le cliché tenu : pris à l'ouverture de l'outil, gardé tant qu'il est actif, lâché ensuite.
+    static func held(_ held: ComposerCropSnapshot?, cropActive: Bool,
+                     current: ComposerCropSnapshot) -> ComposerCropSnapshot? {
+        cropActive ? held ?? current : nil
+    }
+
+    /// « Annuler » ne paraît qu'avec les crochets à l'écran.
+    static func offersCancel(shownTools: Set<ComposerEditTool>) -> Bool {
+        shownTools.contains(.crop)
+    }
+}
+
+/// Une entrée de la colonne de la retouche.
+nonisolated enum ComposerRetouchRailItem: Hashable, Sendable {
+    /// Une entrée de scène, la même qu'au viseur.
+    case scene(ComposerViewfinderEntry)
+    case tool(ComposerEditTool)
+    case looks
+    case separator
+}
+
+/// **La colonne de la retouche est celle du viseur** (#18654) :
+/// Galerie · Texte · Stickers · Son, un trait, puis Effets · Recadrer · Couper. Sans « Fond » :
+/// la prise est là. Le son d'une prise qui en porte un se règle ; sinon « Son » en pose un sur
+/// la scène. Hors du composer, aucune entrée de scène : la colonne garde ses seuls outils.
+nonisolated enum ComposerRetouchRail {
+    static func items(composesScene: Bool, tools: [ComposerEditTool]) -> [ComposerRetouchRailItem] {
+        var poses: [ComposerRetouchRailItem] = composesScene ? [.scene(.gallery)] : []
+        if tools.contains(.text) { poses.append(.tool(.text)) }
+        if composesScene { poses.append(.scene(.sticker)) }
+        if tools.contains(.sound) { poses.append(.tool(.sound)) } else if composesScene { poses.append(.scene(.sound)) }
+        let reglages: [ComposerRetouchRailItem] = [.looks] + [ComposerEditTool.crop, .trim].filter(tools.contains).map { .tool($0) }
+        return poses.isEmpty ? reglages : poses + [.separator] + reglages
     }
 }
 

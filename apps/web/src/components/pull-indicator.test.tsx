@@ -74,4 +74,34 @@ describe('PullIndicator', () => {
     expect((html.match(/<line/g) ?? []).length).toBe(3);
     expect(html).toContain('aria-hidden="true"');
   });
+
+  test('la marque tourne avec le tirage et dépasse au seuil (#21704)', () => {
+    expect(render({ kind: 'pulling', progress: 0.5 }, 45)).toContain('rotate(90deg)');
+    expect(render({ kind: 'armed' }, 90)).toContain('scale(1.04)');
+  });
+
+  test('en cours, un anneau tourne autour de la marque ; armé ou terminé, aucun anneau (#21704)', () => {
+    expect(render({ kind: 'refreshing' }, 90)).toContain('data-pull-ring');
+    expect(render({ kind: 'armed' }, 90)).not.toContain('data-pull-ring');
+    expect(render({ kind: 'completing', outcome: 'ok' })).not.toContain('data-pull-ring');
+  });
+
+  test('le retour lit le ressort du kit et n’anime que transform et opacity (#21704)', () => {
+    const html = render({ kind: 'refreshing' }, 90);
+    expect(html).toContain('var(--motion-morph)');
+    expect(html).not.toMatch(/transition-property:[^;"]*color/);
+  });
+
+  test('l’échec entre par une seconde marque teintée, la marque de base s’efface (#21704)', () => {
+    const failed = render({ kind: 'completing', outcome: 'failed' });
+    expect(failed).toContain('data-pull-failed');
+    expect(render({ kind: 'completing', outcome: 'ok' })).not.toContain('data-pull-failed');
+  });
+
+  test('sous mouvement réduit, ni rotation ni échelle : la marque reste à scale(1) (#21704)', () => {
+    const html = render({ kind: 'pulling', progress: 0.5 }, 0, true);
+    expect(html).not.toContain('rotate(');
+    expect(html).toContain('scale(1)');
+    expect(html).not.toContain('scale(0.8)');
+  });
 });

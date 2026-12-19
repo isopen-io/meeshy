@@ -41,6 +41,21 @@ export function makePrisma(): any {
       findUnique: fn().mockResolvedValue(null),
     },
     user: { findUnique: fn().mockResolvedValue(null), findMany: fn().mockResolvedValue([]) },
+    // Le PLANCHER de lecture et les DEUX tables du masquage personnel — la
+    // même raison que `post` ci-dessus, et la même conséquence (#20873) : sans
+    // elles, la lecture lève un TypeError, la porte de courtoisie l'avale, et
+    // le compteur CERTIFIE un compte sur-compté. Depuis #20873 il ne le
+    // certifie plus : il se tait, donc le témoin qui attend
+    // `conversation:unread-updated` tombe — pour la mauvaise raison, encore.
+    conversationReadCursor: {
+      findMany: fn().mockResolvedValue([]),
+      findUnique: fn().mockResolvedValue(null),
+    },
+    userConversationPreferences: {
+      findFirst: fn().mockResolvedValue(null),
+      findMany: fn().mockResolvedValue([]),
+    },
+    userMessageDeletion: { findMany: fn().mockResolvedValue([]) },
   };
 }
 

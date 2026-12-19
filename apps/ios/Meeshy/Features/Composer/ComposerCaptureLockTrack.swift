@@ -48,7 +48,7 @@ struct ComposerCaptureLockTrack: View {
         }
         .environment(\.layoutDirection, .leftToRight)
         .accessibilityHidden(true)
-        .transition(.opacity.combined(with: .scale(scale: 0.8, anchor: .leading)))
+        .meeshyPopTransition(scale: 0.8, anchor: .leading)
     }
 }
 

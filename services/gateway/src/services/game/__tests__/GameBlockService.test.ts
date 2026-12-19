@@ -65,6 +65,106 @@ describe('GameBlockService.build', () => {
     expect(block.boosts.tailwind).toBe(1);
   });
 
+  it('la Flamme dit l’objectif : les trois choix au premier jour, puis l’objectif retenu (#20520)', async () => {
+    const first = fakeGameDb();
+    seedUser(first, { currentStreakDays: 1, longestStreakDays: 1, lastStreakDate: new Date('2026-10-05T00:00:00Z'), timezone: 'UTC' });
+    const offered = await build(first);
+    expect(gameBlockSchema.safeParse(offered).success).toBe(true);
+    expect(offered.flame.goal).toEqual({ offer: [7, 14, 30], current: null });
+
+    const held = fakeGameDb();
+    seedUser(held, { currentStreakDays: 5, longestStreakDays: 5, lastStreakDate: new Date('2026-10-05T00:00:00Z'), flameGoalTarget: 7, flameGoalChosenAtStreak: 1, timezone: 'UTC' });
+    expect((await build(held)).flame.goal).toEqual({ offer: [], current: { target: 7, remaining: 2, reached: false, next: null } });
+
+    const lapsed = fakeGameDb();
+    seedUser(lapsed, { currentStreakDays: 1, longestStreakDays: 9, lastStreakDate: new Date('2026-10-05T00:00:00Z'), flameGoalTarget: 30, flameGoalChosenAtStreak: 1, flameGoalBrokenOn: '2026-10-05', timezone: 'UTC' });
+    expect((await build(lapsed)).flame.goal).toEqual({ offer: [7, 14, 30], current: null });
+  });
+
+  it('le trimestre pris, la Flamme dit dès quand la prochaine veille sera possible (#20517)', async () => {
+    const rested = fakeGameDb();
+    seedUser(rested, { currentStreakDays: 5, longestStreakDays: 5, lastStreakDate: new Date('2026-10-05T00:00:00Z'), flamePauseFrom: '2026-10-01', flamePauseUntil: '2026-10-02', timezone: 'UTC' });
+    const block = await build(rested);
+    expect(gameBlockSchema.safeParse(block).success).toBe(true);
+    expect(block.flame.nextPauseFrom).toBe('2027-01-01');
+
+    const open = fakeGameDb();
+    seedUser(open, { currentStreakDays: 5, longestStreakDays: 5, lastStreakDate: new Date('2026-10-05T00:00:00Z'), timezone: 'UTC' });
+    expect(await build(open).then((served) => served.flame)).not.toHaveProperty('nextPauseFrom');
+  });
+
+  it('le jour de la première Veilleuse offerte, la Flamme le dit — et seulement ce jour-là (#20169)', async () => {
+    const gifted = fakeGameDb();
+    seedUser(gifted, { currentStreakDays: 3, longestStreakDays: 3, lastStreakDate: new Date('2026-10-05T00:00:00Z'), flameFreezes: 1, flameFreezeGiftDay: '2026-10-05', timezone: 'UTC' });
+    const blockOfGiftDay = await build(gifted);
+    expect(gameBlockSchema.safeParse(blockOfGiftDay).success).toBe(true);
+    expect(blockOfGiftDay.flame.freezeGifted).toBe(true);
+
+    const later = fakeGameDb();
+    seedUser(later, { currentStreakDays: 4, longestStreakDays: 4, lastStreakDate: new Date('2026-10-05T00:00:00Z'), flameFreezes: 1, flameFreezeGiftDay: '2026-10-04', timezone: 'UTC' });
+    expect((await build(later)).flame.freezeGifted).toBe(false);
+
+    const never = fakeGameDb();
+    seedUser(never, { currentStreakDays: 4, longestStreakDays: 4, lastStreakDate: new Date('2026-10-05T00:00:00Z'), timezone: 'UTC' });
+    expect((await build(never)).flame.freezeGifted).toBe(false);
+  });
+
+  it('une Flamme éteinte dit combien de rêves complets la rallumeront, et jusqu\'à quand (#20471)', async () => {
+    const db = fakeGameDb();
+    seedUser(db, {
+      currentStreakDays: 1,
+      longestStreakDays: 12,
+      lastStreakDate: new Date('2026-10-04T00:00:00Z'),
+      brokenStreakDays: 12,
+      brokenStreakLastDay: '2026-10-02',
+      timezone: 'UTC',
+    });
+    [0, 1, 2].forEach((slot) =>
+      db.dailyMission.rows.push({ id: `act-${slot}`, userId: USER, dayKey: '2026-10-04', slot, completedAt: new Date('2026-10-04T10:00:00Z'), createdAt: new Date('2026-10-04T08:00:00Z') }),
+    );
+
+    const block = await build(db);
+
+    expect(gameBlockSchema.safeParse(block).success).toBe(true);
+    expect(block.flame.effortRelight).toEqual({ lostDays: 12, dreamsDone: 1, dreamsNeeded: 2, closesOn: '2026-10-05', daysLeft: 0 });
+  });
+
+  it('une Flamme qui n\'est pas éteinte ne dit rien du rallumage par l\'effort, et ne relit aucun rêve passé (#20471)', async () => {
+    const db = fakeGameDb();
+    seedUser(db, { currentStreakDays: 4, longestStreakDays: 4, lastStreakDate: new Date('2026-10-05T00:00:00Z'), timezone: 'UTC' });
+    const findMany = jest.spyOn(db.prisma.dailyMission, 'findMany');
+
+    const block = await build(db);
+
+    expect('effortRelight' in block.flame).toBe(false);
+    expect(findMany.mock.calls.some(([args]) => JSON.stringify(args).includes('"gt"'))).toBe(false);
+  });
+
+  it('une trace de rupture ancienne, fenêtre fermée, ne relit aucun rêve passé (#20471)', async () => {
+    const db = fakeGameDb();
+    seedUser(db, { currentStreakDays: 3, longestStreakDays: 12, lastStreakDate: new Date('2026-10-05T00:00:00Z'), brokenStreakDays: 12, brokenStreakLastDay: '2026-08-02', timezone: 'UTC' });
+    const findMany = jest.spyOn(db.prisma.dailyMission, 'findMany');
+
+    const block = await build(db);
+
+    expect('effortRelight' in block.flame).toBe(false);
+    expect(findMany.mock.calls.some(([args]) => JSON.stringify(args).includes('"gt"'))).toBe(false);
+  });
+
+  it('au jour du retour, le coffre se sert prêt et gardé par les aïeux, dès la lecture qui grave le retour (#20266)', async () => {
+    const back = fakeGameDb();
+    seedUser(back, { engagementScore: 100 * 20 * 20, levelRecord: 20, timezone: 'UTC' });
+    back.dailyMission.rows.push({ id: 'old', userId: USER, dayKey: '2026-09-20', slot: 0, completedAt: null, createdAt: new Date('2026-09-20T08:00:00Z') });
+    const block = await build(back);
+    expect(gameBlockSchema.safeParse(block).success).toBe(true);
+    expect(block.chest).toMatchObject({ status: 'ready', kept: true });
+
+    const stayed = fakeGameDb();
+    seedUser(stayed, { engagementScore: 100 * 20 * 20, levelRecord: 20, timezone: 'UTC' });
+    stayed.dailyMission.rows.push({ id: 'old', userId: USER, dayKey: '2026-10-04', slot: 0, completedAt: null, createdAt: new Date('2026-10-04T08:00:00Z') });
+    expect((await build(stayed)).chest).toMatchObject({ status: 'locked', kept: false });
+  });
+
   it('les points sont là, l\'étape du 10 manque : le niveau attend à 9 et dit laquelle (#9706)', async () => {
     const db = fakeGameDb();
     seedUser(db, { engagementScore: 100 * 15 * 15, levelRecord: 9 });
@@ -102,7 +202,9 @@ describe('GameBlockService.build', () => {
     expect(gameBlockSchema.safeParse(block).success).toBe(true);
     expect(block.level).toMatchObject({ level: 1, record: 1, prestige: 0 });
     expect(block.glory.glory).toBe(0);
-    expect(block.missions).toMatchObject({ unlocked: false, items: [] });
+    // Sous le niveau 5, le premier Rêve : un acte facile, et les étincelles qui manquent avant le Rêve complet (#17370).
+    expect(block.missions).toMatchObject({ unlocked: false, fullDreamIn: 2500 });
+    expect(block.missions.items.map((item) => item.difficulty)).toEqual(['easy']);
     expect(block.flame).toMatchObject({ days: 0, status: 'none', freezes: 0 });
     expect(block.guideSeen).toEqual([]);
   });
@@ -280,13 +382,14 @@ describe('GameBlockService.build — la mission personnelle (#9539)', () => {
     const db = fakeGameDb();
     seedUser(db, { engagementScore: 10 * 20 * 20, levelRecord: 20 });
 
-    const block = await buildWith(db, new Date('2026-10-05T06:00:00Z'));
+    // 3 h UTC : 5 h à Paris, avant le premier début permis (6 h) — la plage est à venir.
+    const block = await buildWith(db, new Date('2026-10-05T03:00:00Z'));
 
     expect(block).not.toBeNull();
     expect(gameBlockSchema.safeParse(block).success).toBe(true);
     expect(block!.missions.items).toHaveLength(3);
     expect(block!.missions.personal).toMatchObject({ state: 'upcoming' });
-    expect(Date.parse(block!.missions.personal!.endsAt) - Date.parse(block!.missions.personal!.startsAt)).toBe(2 * 60 * 60 * 1000);
+    expect(Date.parse(block!.missions.personal!.endsAt) - Date.parse(block!.missions.personal!.startsAt)).toBe(3 * 60 * 60 * 1000);
     expect(block!.chest.status).toBe('locked');
   });
 

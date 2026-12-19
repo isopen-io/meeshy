@@ -24,6 +24,7 @@ import {
   type ConversationEngagementSnapshot,
 } from '@meeshy/shared/types/engagement-scale';
 import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
+import { neutralDaysIn, restedDay } from '@meeshy/shared/utils/neutral-days';
 import type { ServerEmitIO } from '../../socketio/serverEmit';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { ONE_DAY_MS, civilDayKey, startOfUtcDay } from './civilDay';
@@ -86,15 +87,26 @@ export function isDailyCapReached(
 /**
  * L'état après UN geste crédité de `points` sur `axisKey`, le jour `today` :
  * même jour ⇒ cumul ; jour suivant ⇒ série + 1 ; après un trou ⇒ série à 1.
+ * Les jours neutres d'une coupure, lus dans `timezone`, ne font pas de trou (#21187).
  */
 export function nextConversationEngagement(
   row: ConversationEngagementRow | null,
-  gesture: { readonly today: Date; readonly axisKey: EngagementOperationKey; readonly points: number },
+  gesture: {
+    readonly today: Date;
+    readonly axisKey: EngagementOperationKey;
+    readonly points: number;
+    readonly timezone?: string | null;
+  },
 ): ConversationEngagementState {
   const { today, axisKey, points } = gesture;
   const lastDay = row?.day ? startOfUtcDay(row.day) : null;
   const isSameDay = lastDay !== null && lastDay.getTime() === today.getTime();
-  const isNextDay = lastDay !== null && today.getTime() - lastDay.getTime() === ONE_DAY_MS;
+  const rested = lastDay === null ? null : restedDay({
+    day: civilDayKey(lastDay),
+    through: civilDayKey(new Date(today.getTime() - ONE_DAY_MS)),
+    ranges: neutralDaysIn(gesture.timezone),
+  });
+  const isNextDay = rested !== null && today.getTime() - Date.parse(`${rested}T00:00:00.000Z`) === ONE_DAY_MS;
   const previousStreak = row?.streakDays ?? 0;
   const streakDays = isSameDay ? Math.max(1, previousStreak) : isNextDay ? previousStreak + 1 : 1;
   const counts = dayCountsFor(row, today);
@@ -119,13 +131,14 @@ export function snapshotOfRow(conversationId: string, row: ConversationEngagemen
   };
 }
 
-/** L'instantané que le LECTEUR voit aujourd'hui (`today`, son jour civil). */
+/** L'instantané que le LECTEUR voit aujourd'hui (`today`, son jour civil, dans `timezone`). */
 export function viewerSnapshot(
   conversationId: string,
   row: ConversationEngagementRow | null,
   today: Date,
+  timezone: string | null = null,
 ): ConversationEngagementSnapshot {
-  return conversationEngagementForDay(snapshotOfRow(conversationId, row), civilDayKey(today));
+  return conversationEngagementForDay(snapshotOfRow(conversationId, row), civilDayKey(today), neutralDaysIn(timezone));
 }
 
 function isP2002(err: unknown): boolean {
@@ -156,6 +169,7 @@ export class ConversationEngagementRecorder {
     readonly axisKey: EngagementOperationKey;
     readonly points: number;
     readonly today: Date;
+    readonly timezone?: string | null;
     readonly previous: ConversationEngagementRow | null;
   }): Promise<ConversationEngagementSnapshot> {
     const { userId, conversationId, previous } = params;

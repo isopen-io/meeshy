@@ -9,11 +9,36 @@ import kotlinx.serialization.Serializable
  * déranger) : la passerelle a jugé.
  */
 public object TalkieContract {
-    /** `TALKIE_MAX_DURATION_MS` : une prise de parole dure au plus 30 s. */
-    public const val MAX_DURATION_MS: Long = 30_000L
+    /**
+     * `TALKIE_MAX_DURATION_MS` : une prise de parole dure au plus 15 s (#20579, 30 s auparavant). Borne ce que
+     * l'ÉMETTEUR accepte de l'accusé, et la copie vocale.
+     */
+    public const val MAX_DURATION_MS: Long = 15_000L
+
+    /**
+     * La borne de ce qu'une voix REÇUE peut annoncer : une passerelle antérieure à #20579 sert encore 30 s pendant la
+     * transition, et le récepteur ne ferme pas une voix qui parle encore. Une valeur absurde reste bornée. Miroir de
+     * `TalkieContract.incomingCeiling` du SDK iOS.
+     */
+    public const val INCOMING_CEILING_MS: Long = 30_000L
 
     /** Le seul encodage relayé au MVP : celui du vocal (AAC mono, trames ADTS lisibles dès la première). */
     public const val CODEC: String = "aac-adts"
+
+    /** `TALKIE_MAX_CHUNK_BYTES` : un fragment pèse au plus 16 Ko. */
+    public const val MAX_CHUNK_BYTES: Int = 16_384
+
+    /** `TALKIE_MAX_TOTAL_BYTES` : plafond d'une prise de parole entière. */
+    public const val MAX_TOTAL_BYTES: Int = 512_000
+
+    /** `TALKIE_MAX_CHUNKS` : plafond du NOMBRE de fragments d'une prise de parole. */
+    public const val MAX_CHUNKS: Int = 300
+
+    /**
+     * La durée d'un fragment émis (#17094) : assez court pour que le premier mot parte vite, assez long pour que 15 s
+     * restent sous [MAX_CHUNKS] à toute fréquence du micro.
+     */
+    public const val FRAGMENT_DURATION_MS: Long = 120L
 }
 
 /** `talkie:incoming` — une prise de parole commence. Aucun nom ne voyage : l'écran l'hydrate par ses caches. */
@@ -28,8 +53,11 @@ public data class TalkieIncoming(
     /** Un encodage que ce client ne sait pas lire ne s'ouvre pas. */
     public val isPlayable: Boolean get() = codec == TalkieContract.CODEC
 
-    /** La durée servie, bornée par le contrat : une valeur absurde ne garde jamais une prise de parole ouverte. */
-    public val boundedDurationMs: Long get() = maxDurationMs.coerceIn(0L, TalkieContract.MAX_DURATION_MS)
+    /**
+     * La durée servie, bornée par [TalkieContract.INCOMING_CEILING_MS] : une valeur absurde ne garde jamais une prise de
+     * parole ouverte.
+     */
+    public val boundedDurationMs: Long get() = maxDurationMs.coerceIn(0L, TalkieContract.INCOMING_CEILING_MS)
 }
 
 /**
@@ -57,7 +85,7 @@ public class TalkieChunk(
     }
 }
 
-/** `sender` : bouton relâché · `limit` : 30 s ou plafond atteint · `cut` : coupée (blocage, réglage, appel). */
+/** `sender` : bouton relâché · `limit` : 15 s ou plafond atteint · `cut` : coupée (blocage, réglage, appel). */
 public enum class TalkieEndReason(public val wire: String) {
     SENDER("sender"),
     LIMIT("limit"),
@@ -78,6 +106,8 @@ public data class TalkieEnded(
     val toUserId: String? = null,
     val reason: String? = null,
     val endedAt: String? = null,
+    /** Une voix RÉVEILLÉE seulement (#17142) : `false` ⇒ personne ne l'a rejointe, l'émetteur en fait une copie vocale. */
+    val joined: Boolean? = null,
 ) {
     public val servedReason: TalkieEndReason? get() = TalkieEndReason.of(reason)
 

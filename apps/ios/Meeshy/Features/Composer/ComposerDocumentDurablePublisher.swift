@@ -81,7 +81,9 @@ enum ComposerDocumentDurablePublisher {
             // **L'autorisation d'extraction du son** (#3996) — même valeur,
             // même rang que la porte jumelle (`DocumentComposerDoor`).
             allowSoundExtraction: draft.allowSoundExtraction,
-            commentsDisabled: draft.commentsDisabled
+            commentsDisabled: draft.commentsDisabled,
+            // La porte du TRAY : elle ne s'ouvre dans aucune communauté.
+            communityId: nil
         )
 
         do {
@@ -111,7 +113,8 @@ enum ComposerDocumentDurablePublisher {
                 // enfile DIRECTEMENT, sans passer par `FeedViewModel.publish`
                 // (#3996).
                 allowSoundExtraction: intent.allowSoundExtraction,
-                commentsDisabled: intent.commentsDisabled
+                commentsDisabled: intent.commentsDisabled,
+                communityId: intent.communityId
             )
         } catch {
             return refuse()

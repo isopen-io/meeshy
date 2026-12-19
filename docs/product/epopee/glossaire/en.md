@@ -101,7 +101,7 @@ The tone: plain, warm English written for a 13-year-old, one idea per sentence. 
 - **The twenty phases**: **Spark** (key `etincelle`, never “Ember”), Glimmer, **Gleam** (key `lumiere`, never “Light”), Radiance, Ray, Dawn, Comet, Star, Constellation, Galaxy, then Nebula, Pulsar, Quasar, Supernova, Magnetar, Cluster, Supercluster, Cosmos, Infinity, Singularity.
 - **The trial**: every ten levels, from 10 to 100, the ancestors ask for a trial (a Meesh, a dream, a Flame, a rank). Until it is passed, the light waits.
 - **The rank opens the light**: Supernova is the limit below Ambassador, Ambassador opens up to Singularity, Oracle lifts every limit.
-- **A**: ring “34” · Radiance; “Level 34”.
+- **A**: ring “34” · Radiance; “Level 34”. Read aloud, the banner and the ring say “Your light at level 34” (#19892).
 - **B**: “Your light shines as Radiance”, then in small type “level 34 · 3,200 sparks to level 35”.
 - **Banned**: “N more before level X” → “N sparks to level X”; “step”, “tier” → “trial”, “phase”; “level record” → “your highest light”.
 
@@ -126,7 +126,7 @@ The tone: plain, warm English written for a 13-year-old, one idea per sentence. 
 
 ### The Legacy (`game.treasury.*`, `game.meesh.*`, `game.mint.*`)
 
-- **What it is**: the coins kept for your line. **Minting a Meesh binds part of your light into a numbered coin**: your light, and so your level, drops by as much; what you received stays received.
+- **What it is**: the coins kept for your line. **Minting a Meesh binds part of your light into a numbered coin**, kept forever; your level follows the light you still hold, and **no text ever presents the drop as a loss** (#17394); what you received stays received.
 - **The Meeshes card** is called “The Legacy”.
 - **The containers** (unchanged): Purse (1), Pouch (10), Casket (50), Chest (100, rank Voice I), Treasure (500, Polyglot III), Reserve (1,000, Ambassador III).
 - **The editions**: silver; gold (every hundredth); prism (every thousandth).

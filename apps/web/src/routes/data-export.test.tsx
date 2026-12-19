@@ -31,6 +31,8 @@ afterAll(async () => {
 
 afterEach(unmountAll);
 
+const stateTitle = (host: HTMLElement) => host.querySelector('[data-link-result] :is(h1, h2)')?.textContent;
+
 const SERVED: DataExportResult = { raw: { exportDate: '2026-09-16T08:00:00.000Z' }, exportDate: '2026-09-16T08:00:00.000Z' };
 
 function scripted(
@@ -52,13 +54,35 @@ function scripted(
   return { deps, requested, downloaded };
 }
 
+describe('/settings/data-export — ouverte depuis les réglages, comme une feuille d’iOS', () => {
+  test('un seul retour, en tête, sous le titre de la page', async () => {
+    const script = scripted();
+    const host = await mount(<DataExportPage signedIn online language="fr" deps={script.deps} />);
+    expect(host.querySelector('header h1')?.textContent).toBe('Exporter mes données');
+    expect([...host.querySelectorAll('a[href="/settings"]')].map((link) => link.closest('header') !== null)).toEqual([true]);
+    expect(host.querySelectorAll('h1')).toHaveLength(1);
+    expect(stateTitle(host)).toBeUndefined();
+    expect(host.querySelectorAll('main a')).toHaveLength(0);
+  });
+
+  test('terminé, la page ne propose plus de relancer l’export', async () => {
+    const script = scripted();
+    const host = await mount(<DataExportPage signedIn online language="fr" deps={script.deps} />);
+    await click(buttonNamed(host, 'Exporter'));
+    expect(stateTitle(host)).toBe('Export terminé');
+    expect(host.querySelectorAll('main button')).toHaveLength(0);
+    expect(host.querySelector('header a')?.getAttribute('href')).toBe('/settings');
+  });
+});
+
 describe('/settings/data-export — un geste explicite, jamais au montage', () => {
   test('sans session : rien n’est demandé, et la page dit pourquoi', async () => {
     const script = scripted();
     const host = await mount(<DataExportPage signedIn={false} online language="fr" deps={script.deps} />);
 
     expect(script.requested).toEqual([]);
-    expect(host.querySelector('h1')?.textContent).toBe('Connectez-vous pour continuer');
+    expect(stateTitle(host)).toBe('Connectez-vous pour continuer');
+    expect(host.querySelector('[data-link-page-framed]')).toBeNull();
   });
 
   test('arriver sur la page ne télécharge rien', async () => {
@@ -73,12 +97,13 @@ describe('/settings/data-export — un geste explicite, jamais au montage', () =
     const script = scripted();
     const host = await mount(<DataExportPage signedIn online language="fr" deps={script.deps} />);
 
-    expect(host.textContent).toContain('Exporter mes données');
-    await click(buttonNamed(host, 'Exporter mes données'));
+    expect(host.textContent).toContain('Exporter');
+    await click(buttonNamed(host, 'Exporter'));
 
     expect(script.requested).toEqual([0]);
     expect(script.downloaded).toEqual([{ fileName: 'meeshy-export-2026-09-16.json', jsonText: JSON.stringify(SERVED.raw, null, 2) }]);
-    expect(host.textContent).toContain('Le fichier a été téléchargé sur cet appareil.');
+    expect(stateTitle(host)).toBe('Export terminé');
+    expect(host.textContent).not.toContain('Le fichier a été téléchargé sur cet appareil.');
   });
 
   test('le geste se voit avant la réponse — bouton désactivé, état « en cours »', async () => {
@@ -89,7 +114,7 @@ describe('/settings/data-export — un geste explicite, jamais au montage', () =
     };
     const host = await mount(<DataExportPage signedIn online language="fr" deps={deps} />);
 
-    await click(buttonNamed(host, 'Exporter mes données'));
+    await click(buttonNamed(host, 'Exporter'));
     expect(host.textContent).toContain('Export en cours…');
     expect(buttonNamed(host, 'Export en cours…')?.hasAttribute('disabled')).toBe(true);
 
@@ -102,18 +127,29 @@ describe('/settings/data-export — un geste explicite, jamais au montage', () =
     const script = scripted({ ok: false, status: 0, error: 'x' });
     const host = await mount(<DataExportPage signedIn online language="fr" deps={script.deps} />);
 
-    await click(buttonNamed(host, 'Exporter mes données'));
+    await click(buttonNamed(host, 'Exporter'));
 
-    expect(host.querySelector('h1')?.textContent).toBe('Hors ligne');
+    expect(stateTitle(host)).toBe('Hors ligne');
     expect(script.downloaded).toEqual([]);
+  });
+
+  test('l’échec ramène aux réglages, comme les autres états de la page — jamais à l’accueil', async () => {
+    const script = scripted({ ok: false, status: 503, error: 'x' });
+    const host = await mount(<DataExportPage signedIn online language="fr" deps={script.deps} />);
+
+    await click(buttonNamed(host, 'Exporter'));
+
+    const exits = [...host.querySelectorAll('a')].map((link) => link.getAttribute('href'));
+    expect(exits).toEqual(['/settings']);
+    expect(host.querySelector('header a')?.getAttribute('href')).toBe('/settings');
   });
 
   test('hors ligne : le bouton est désactivé', async () => {
     const script = scripted();
     const host = await mount(<DataExportPage signedIn online={false} language="fr" deps={script.deps} />);
 
-    expect(host.textContent).toContain('Reconnectez-vous à Internet');
-    expect(buttonNamed(host, 'Exporter mes données')?.hasAttribute('disabled')).toBe(true);
+    expect(host.textContent).toContain('Hors ligne');
+    expect(buttonNamed(host, 'Exporter')?.hasAttribute('disabled')).toBe(true);
   });
 });
 
@@ -129,35 +165,36 @@ describe('/settings/data-export — le fichier est livré, pas seulement annonc�
     const script = scripted({ ok: true, data: SERVED }, ['cancelled', 'delivered']);
     const host = await mount(<DataExportPage signedIn online language="fr" deps={script.deps} />);
 
-    await click(buttonNamed(host, 'Exporter mes données'));
-    expect(host.textContent).not.toContain('Le fichier a été téléchargé sur cet appareil.');
+    await click(buttonNamed(host, 'Exporter'));
+    expect(stateTitle(host)).toBe('Export prêt');
+    expect(host.textContent).not.toContain('Appuyez pour l’enregistrer sur cet appareil.');
 
     await click(buttonNamed(host, 'Enregistrer le fichier'));
 
     expect(script.requested).toEqual([0]);
     expect(script.downloaded.map((entry) => entry.fileName)).toEqual(['meeshy-export-2026-09-16.json', 'meeshy-export-2026-09-16.json']);
-    expect(host.textContent).toContain('Le fichier a été téléchargé sur cet appareil.');
+    expect(stateTitle(host)).toBe('Export terminé');
   });
 
   test('une activation expirée pendant la requête : le tap suivant livre le même export', async () => {
     const script = scripted({ ok: true, data: SERVED }, ['expired', 'delivered']);
     const host = await mount(<DataExportPage signedIn online language="fr" deps={script.deps} />);
 
-    await click(buttonNamed(host, 'Exporter mes données'));
-    expect(host.querySelector('h1')?.textContent).toBe('Export prêt');
+    await click(buttonNamed(host, 'Exporter'));
+    expect(stateTitle(host)).toBe('Export prêt');
     expect(host.textContent).not.toContain('Cet appareil n’a pas pu recevoir le fichier.');
 
     await click(buttonNamed(host, 'Enregistrer le fichier'));
 
     expect(script.requested).toEqual([0]);
-    expect(host.querySelector('h1')?.textContent).toBe('Export terminé');
+    expect(stateTitle(host)).toBe('Export terminé');
   });
 
   test('un appareil qui ne peut rien recevoir le dit, au lieu d’annoncer un export terminé', async () => {
     const script = scripted({ ok: true, data: SERVED }, ['unavailable']);
     const host = await mount(<DataExportPage signedIn online language="fr" deps={script.deps} />);
 
-    await click(buttonNamed(host, 'Exporter mes données'));
+    await click(buttonNamed(host, 'Exporter'));
 
     expect(host.textContent).not.toContain('Export terminé');
     expect(host.textContent).toContain('Cet appareil n’a pas pu recevoir le fichier.');

@@ -14,11 +14,13 @@ final class CommunityPostsViewModelTests: XCTestCase {
     private func makeSUT(
         communityId: String = "c1",
         service: MockPostService = MockPostService(),
-        cache: InMemoryFeedPostsCache = InMemoryFeedPostsCache()
+        cache: InMemoryFeedPostsCache = InMemoryFeedPostsCache(),
+        socket: MockSocialSocket = MockSocialSocket()
     ) -> (sut: CommunityPostsViewModel, service: MockPostService, cache: InMemoryFeedPostsCache) {
         let sut = CommunityPostsViewModel(
             communityId: communityId,
             service: service,
+            socialSocket: socket,
             languageProvider: MockLanguageProvider(preferredLanguages: ["fr"]),
             cacheProvider: { cache }
         )
@@ -38,6 +40,158 @@ final class CommunityPostsViewModelTests: XCTestCase {
 
     private static func cachedPosts(_ ids: [String]) -> [FeedPost] {
         page(ids).data.map { $0.toFeedPost(preferredLanguages: ["fr"]) }
+    }
+
+    // MARK: - Arrivées en direct (#20683)
+
+    private static func arrival(
+        id: String,
+        communityId: String? = "c1",
+        visibility: String = "COMMUNITY",
+        type: String = "POST",
+        cmid: String? = nil
+    ) -> SocketPostCreatedData {
+        let community = communityId.map { #""communityId":"\#($0)","# } ?? ""
+        return SocketPostCreatedData(post: JSONStub.decode(
+            #"{"id":"\#(id)","type":"\#(type)","visibility":"\#(visibility)",\#(community)"content":"neuf","createdAt":"2026-11-02T00:00:00.000Z","author":{"id":"a2","username":"bob"}}"#
+        ), clientMutationId: cmid)
+    }
+
+    func test_postCreated_inThisCommunity_entersAtTheTop_andIsCached() async throws {
+        let socket = MockSocialSocket()
+        let (sut, service, cache) = makeSUT(socket: socket)
+        service.getCommunityPostsResultsQueue = [.success(Self.page(["p1"]))]
+        await sut.load()
+
+        socket.postCreated.send(Self.arrival(id: "neuf"))
+        socket.postCreated.send(Self.arrival(id: "public", visibility: "PUBLIC"))
+
+        try await waitForCondition { sut.posts.count == 3 }
+        XCTAssertEqual(sut.posts.map(\.id), ["public", "neuf", "p1"])
+        XCTAssertEqual(socket.subscribeFeedCallCount, 1, "la feed room du lecteur, où part post:created")
+        let key = CommunityPostsViewModel.cacheKey(communityId: "c1")
+        var attempts = 0
+        while await cache.stored(for: key)?.count != 3, attempts < 50 {
+            attempts += 1
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        let stored = await cache.stored(for: key)
+        XCTAssertEqual(stored?.map(\.id), ["public", "neuf", "p1"])
+    }
+
+    func test_postCreated_replayed_orReconcilingTheAuthorsCard_neverDoubles() async throws {
+        let socket = MockSocialSocket()
+        let (sut, service, _) = makeSUT(socket: socket)
+        service.getCommunityPostsResultsQueue = [.success(Self.page(["cmid_abc", "p1"]))]
+        await sut.load()
+
+        socket.postCreated.send(Self.arrival(id: "serveur", cmid: "cmid_abc"))
+        socket.postCreated.send(Self.arrival(id: "serveur", cmid: "cmid_abc"))
+
+        try await waitForCondition { sut.posts.first?.id == "serveur" }
+        XCTAssertEqual(sut.posts.map(\.id), ["serveur", "p1"])
+    }
+
+    func test_postCreated_elsewhere_orOutsideWhatTheTabServes_staysOut() async throws {
+        let socket = MockSocialSocket()
+        let (sut, service, _) = makeSUT(socket: socket)
+        service.getCommunityPostsResultsQueue = [.success(Self.page(["p1"]))]
+        await sut.load()
+
+        socket.postCreated.send(Self.arrival(id: "ailleurs", communityId: "c2"))
+        socket.postCreated.send(Self.arrival(id: "sans", communityId: nil))
+        socket.postCreated.send(Self.arrival(id: "amis", visibility: "FRIENDS"))
+        socket.postCreated.send(Self.arrival(id: "story", type: "STORY"))
+        socket.postCreated.send(Self.arrival(id: "temoin"))
+
+        try await waitForCondition { sut.posts.first?.id == "temoin" }
+        XCTAssertEqual(sut.posts.map(\.id), ["temoin", "p1"])
+    }
+
+    // MARK: - Carte optimiste dès l'envoi (#21510)
+
+    private static func pendingCard(_ cmid: String) -> FeedPost {
+        FeedPost(id: cmid, author: "Moi", authorId: "me", type: "POST", content: "en route")
+    }
+
+    func test_followPending_paintsThePublishersCardAtTheTop_beforeAnySocketEcho() async {
+        let (sut, service, _) = makeSUT()
+        service.getCommunityPostsResultsQueue = [.success(Self.page(["p1"]))]
+        await sut.load()
+        let cmid = ClientMutationId.generate()
+
+        sut.followPending([Self.pendingCard(cmid)])
+
+        XCTAssertEqual(sut.posts.map(\.id), [cmid, "p1"])
+        XCTAssertEqual(sut.phase, .loaded)
+    }
+
+    func test_followPending_onAnEmptyOfflineTab_showsTheCard() async {
+        let (sut, service, _) = makeSUT()
+        service.getCommunityPostsResultsQueue = [.failure(URLError(.notConnectedToInternet))]
+        await sut.load()
+        XCTAssertEqual(sut.phase, .offline)
+        let cmid = ClientMutationId.generate()
+
+        sut.followPending([Self.pendingCard(cmid)])
+
+        XCTAssertEqual(sut.posts.map(\.id), [cmid])
+        XCTAssertEqual(sut.phase, .loaded)
+    }
+
+    func test_followPending_whenThePublisherWithdrawsTheCard_theTabDropsIt() async {
+        let (sut, service, _) = makeSUT()
+        service.getCommunityPostsResultsQueue = [.success(Self.page(["p1"]))]
+        await sut.load()
+        let cmid = ClientMutationId.generate()
+        sut.followPending([Self.pendingCard(cmid)])
+
+        sut.followPending([])
+
+        XCTAssertEqual(sut.posts.map(\.id), ["p1"])
+    }
+
+    func test_followPending_afterTheEchoReconciledTheCard_neverDoublesIt() async throws {
+        let socket = MockSocialSocket()
+        let (sut, service, _) = makeSUT(socket: socket)
+        service.getCommunityPostsResultsQueue = [.success(Self.page(["p1"]))]
+        await sut.load()
+        let cmid = ClientMutationId.generate()
+        sut.followPending([Self.pendingCard(cmid)])
+
+        socket.postCreated.send(Self.arrival(id: "serveur", cmid: cmid))
+        try await waitForCondition { sut.posts.first?.id == "serveur" }
+        let other = ClientMutationId.generate()
+        sut.followPending([Self.pendingCard(other), Self.pendingCard(cmid)])
+
+        XCTAssertEqual(sut.posts.map(\.id), [other, "serveur", "p1"])
+    }
+
+    func test_followPending_ignoresCardsThatAreNotPending() async {
+        let (sut, service, _) = makeSUT()
+        service.getCommunityPostsResultsQueue = [.success(Self.page(["p1"]))]
+        await sut.load()
+
+        sut.followPending([Self.pendingCard("p-du-fil")])
+
+        XCTAssertEqual(sut.posts.map(\.id), ["p1"])
+    }
+
+    func test_refresh_keepsThePendingCardOnTop_andTheCacheNeverStoresIt() async {
+        let (sut, service, cache) = makeSUT()
+        service.getCommunityPostsResultsQueue = [
+            .success(Self.page(["p1"])),
+            .success(Self.page(["p2", "p1"]))
+        ]
+        await sut.load()
+        let cmid = ClientMutationId.generate()
+        sut.followPending([Self.pendingCard(cmid)])
+
+        await sut.refresh()
+
+        XCTAssertEqual(sut.posts.map(\.id), [cmid, "p2", "p1"])
+        let stored = await cache.stored(for: CommunityPostsViewModel.cacheKey(communityId: "c1"))
+        XCTAssertEqual(stored?.map(\.id), ["p2", "p1"])
     }
 
     // MARK: - Cache vide : le réseau, puis le cache

@@ -17,13 +17,16 @@ import MeeshySDK
 /// ses jetons AVANT de le quitter, donc ses données partent avec eux.
 nonisolated enum AccountDataRetention {
 
+    /// Chaque compte du sélecteur est gardé dans SON environnement (#21244) :
+    /// un compte de staging ne perd pas sa base parce que l'appareil est en
+    /// production. Le compte actif l'est dans l'environnement courant.
     static func retainedKeys(
-        savedAccountIds: [String],
+        savedAccounts: [SavedAccount],
         activeUserId: String?,
         serverOrigin: String?
     ) -> Set<MessageStoreAccountKey> {
-        Set((savedAccountIds + [activeUserId].compactMap { $0 })
-            .compactMap { MessageStoreAccountKey(userId: $0, serverOrigin: serverOrigin) })
+        let active = MessageStoreAccountKey(userId: activeUserId, serverOrigin: serverOrigin)
+        return Set(savedAccounts.compactMap(\.cacheKey) + [active].compactMap { $0 })
     }
 
     /// Le compte quitté garde-t-il ses données ? Seulement si l'appareil

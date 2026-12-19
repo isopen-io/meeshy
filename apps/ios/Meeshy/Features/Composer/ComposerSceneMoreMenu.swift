@@ -73,7 +73,7 @@ struct ComposerSceneMoreMenuItems: View {
 
     @ViewBuilder
     private func item(_ entree: ComposerMoreMenuEntry) -> some View {
-        let libelle = Label(ComposerMoreMenuCopy.label(entree), systemImage: ComposerMoreMenuCopy.icon(entree))
+        let libelle = Label(ComposerMoreMenuCopy.label(entree), meeshySymbol: ComposerMoreMenuCopy.icon(entree))
         switch entree {
         case .animation:
             Menu { animationItems } label: { libelle }

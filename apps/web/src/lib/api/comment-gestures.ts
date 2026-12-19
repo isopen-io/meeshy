@@ -2,6 +2,7 @@ import type { QueryClient } from '@tanstack/react-query';
 import * as postsEndpoints from '@meeshy/shared/api/endpoints/posts';
 
 import { editedLanguage } from '@/lib/send/compose-language';
+import { COMMENT_HEART, withCommentReaction, withReactionOf, withServedReactions } from '@/lib/view/comment-reactions';
 
 import { newClientMessageId } from './client-message-id';
 import type { DataSource } from './config';
@@ -283,10 +284,13 @@ const writeComments = (
 const readSite = (deps: CommentGestureDeps, cache: CommentCache, commentId: string): CommentSite | undefined =>
   siteOf(deps.queryClient.getQueryData<CommentInfiniteData>(cacheKeyOf(cache)), commentId);
 
-/** Le `likeCount` ABSOLU servi par la passerelle — jamais un delta. */
-const servedLikeCount = (data: unknown): number | undefined => {
-  const count = (data as { readonly likeCount?: unknown } | null)?.likeCount;
-  return typeof count === 'number' && Number.isFinite(count) ? count : undefined;
+/** Le `likeCount` et le `reactionSummary` ABSOLUS servis par la passerelle — jamais un delta. */
+const servedReactions = (data: unknown): { readonly likeCount: number; readonly reactionSummary?: Readonly<Record<string, number>> } | undefined => {
+  const served = data as { readonly likeCount?: unknown; readonly reactionSummary?: unknown } | null;
+  const count = served?.likeCount;
+  if (typeof count !== 'number' || !Number.isFinite(count)) return undefined;
+  const summary = served?.reactionSummary;
+  return summary !== null && typeof summary === 'object' ? { likeCount: count, reactionSummary: summary as Readonly<Record<string, number>> } : { likeCount: count };
 };
 
 /** REMET la rangée LUE AU DÉPART à SA place courante — jamais à l'indice de
@@ -298,42 +302,14 @@ const restore = (deps: CommentGestureDeps, cache: CommentCache, commentId: strin
   });
 };
 
-const liked = (comment: PostComment): PostComment => ({
-  ...comment,
-  isLikedByMe: true,
-  likeCount: countOf(comment.likeCount) + 1,
-});
-
-const unliked = (comment: PostComment): PostComment => ({
-  ...comment,
-  isLikedByMe: false,
-  likeCount: Math.max(0, countOf(comment.likeCount) - 1),
-});
-
 /**
  * LA RANGÉE QUE LE TAP VEUT VOIR — IDEMPOTENTE, jamais différentielle
- * (seconde revue-correction #7135, défaut majeur 1). `liked` / `unliked`
- * comptent en DELTA sur la rangée telle qu'elle est DANS LE CACHE : juste tant
- * que le rejeu ne survenait qu'après un rollback (la rangée était alors revenue
- * à son état d'avant), faux depuis que l'optimiste du cœur RESTE POSÉ sur une
- * issue passagère. Le second tap partait d'un compte déjà incrémenté, et trois
- * rejeux affichaient « 6 » pour « 3 » — dans l'autre sens, le `Math.max(0, …)`
- * figeait le compte à 0 plutôt que de le faire dériver, ce qui le fausse
- * pareillement.
- *
- * `on` porte la direction VOULUE (défaut majeur 2) ; il manquait de savoir si
- * elle est DÉJÀ appliquée. Si elle l'est, l'optimiste du premier tap tient
- * toujours : ne rien réécrire. Le rollback permanent, lui, restaure
- * `site.comment` — l'état d'avant le PREMIER tap — et reste juste dans les deux
- * cas.
- *
- * `isLikedByMe` est FACULTATIF : `=== true` le normalise, sans quoi une rangée
- * qui n'a jamais été aimée (`undefined`) se verrait retirer un like qu'elle n'a
- * pas sur un `on: false`.
+ * (seconde revue-correction #7135, défaut majeur 1) : `withCommentReaction`
+ * (`lib/view/comment-reactions.ts`) rend la rangée telle quelle quand la
+ * direction voulue est DÉJÀ appliquée, si bien que trois rejeux d'un geste non
+ * confirmé laissent le compte à +1, jamais +3. Par EMOJI depuis #24720 : le
+ * cœur et 🤣 ont chacun leur compte, leur marque et leur verrou.
  */
-const likeTarget = (comment: PostComment, on: boolean): PostComment =>
-  (comment.isLikedByMe === true) === on ? comment : on ? liked(comment) : unliked(comment);
-
 /**
  * LA DIRECTION VOYAGE AVEC LA REQUÊTE, elle ne se relit pas dans le cache
  * (revue-correction #7135, défaut majeur 2). Ce module la déduisait de
@@ -346,16 +322,22 @@ const likeTarget = (comment: PostComment, on: boolean): PostComment =>
  *
  * `on` est ÉLU UNE FOIS, au tap, par la surface qui voit l'état du cœur.
  */
-export async function performCommentLike(params: GestureParams & { readonly on: boolean }): Promise<CommentGestureResult> {
+export async function performCommentLike(
+  params: GestureParams & { readonly on: boolean; readonly emoji?: string | undefined },
+): Promise<CommentGestureResult> {
   const { postId, commentId, on, deps } = params;
-  const flightKey = `like:${commentId}`;
+  const emoji = params.emoji ?? COMMENT_HEART;
+  const flightKey = `like:${commentId}:${emoji}`;
   if (inFlight.has(flightKey)) return { ok: true };
 
   const site = readSite(deps, params, commentId);
   if (site === undefined) return refused(COMMENT_LIKE_FAILED_MESSAGE);
 
-  const target = likeTarget(site.comment, on);
-  writeComments(deps, params, (data) => replaceCommentAt(data, site, target));
+  const target = withCommentReaction(site.comment, emoji, on);
+  writeComments(deps, params, (data) => {
+    const current = siteOf(data, commentId);
+    return current === undefined ? data : replaceCommentAt(data, current, withCommentReaction(current.comment, emoji, on));
+  });
 
   inFlight.add(flightKey);
   try {
@@ -363,7 +345,11 @@ export async function performCommentLike(params: GestureParams & { readonly on: 
       method: on ? 'POST' : 'DELETE',
       path: postsEndpoints.byPostIdCommentsByCommentIdLike(postId, commentId),
       idempotent: false,
-      fixture: { liked: on, likeCount: countOf(target.likeCount) },
+      /* L'EMOJI VOYAGE DANS LES DEUX SENS : `UnlikeSchema` retire alors
+         EXACTEMENT celui-là ; sans lui, la passerelle retirerait la réaction
+         la plus récente — peut-être une autre que celle touchée. */
+      body: { emoji },
+      fixture: { liked: on, likeCount: countOf(target.likeCount), reactionSummary: target.reactionSummary ?? {} },
     }).catch(() => null);
 
     /* LE CŒUR EST RÉVERSIBLE : son optimiste RESTE sur une issue passagère, et
@@ -371,11 +357,11 @@ export async function performCommentLike(params: GestureParams & { readonly on: 
     if (result === null) return notConfirmed(result);
 
     if (result.ok) {
-      const served = servedLikeCount(result.data);
+      const served = servedReactions(result.data);
       if (served !== undefined) {
         writeComments(deps, params, (data) => {
           const current = siteOf(data, commentId);
-          return current === undefined ? data : replaceCommentAt(data, current, { ...current.comment, likeCount: served });
+          return current === undefined ? data : replaceCommentAt(data, current, withServedReactions(current.comment, served, emoji));
         });
       }
       return { ok: true };
@@ -383,9 +369,11 @@ export async function performCommentLike(params: GestureParams & { readonly on: 
 
     if (outcomeOf(result) !== 'permanent') return notConfirmed(result);
 
-    /* LE RETOUR EXACT — la rangée LUE au départ, pas une soustraction : entre
-       le tap et le refus, l'écho socket d'un autre lecteur a pu bouger le
-       compte, et re-soustraire 1 ferait dériver le compteur.
+    /* LE RETOUR EXACT — l'emoji refusé reprend le compte et la marque LUS au
+       départ, pas une soustraction : entre le tap et le refus, l'écho socket
+       d'un autre lecteur a pu bouger le compte, et re-soustraire 1 ferait
+       dériver le compteur. Les AUTRES emojis de la rangée ne bougent pas : un
+       cœur posé pendant l'appel d'un 👍 refusé reste posé (#24720).
        `409` (plafond des cinq réactions par personne, `ConflictError`) est un
        refus permanent comme un autre ici — le lecteur a bien tapé, rien n'a
        pris : le taire serait le contrôle inerte de la loi 4. Le fil est
@@ -394,7 +382,7 @@ export async function performCommentLike(params: GestureParams & { readonly on: 
        deviner qu'il vient d'atteindre un plafond, donc on le NOMME. */
     writeComments(deps, params, (data) => {
       const current = siteOf(data, commentId);
-      return current === undefined ? data : replaceCommentAt(data, current, site.comment);
+      return current === undefined ? data : replaceCommentAt(data, current, withReactionOf(current.comment, site.comment, emoji));
     });
     if (result.status === 409) {
       void deps.queryClient.invalidateQueries({ queryKey: cacheKeyOf(params) });
@@ -533,6 +521,8 @@ export type CommentGestureRequest = (
       readonly kind: 'like';
       readonly postId: string;
       readonly commentId: string;
+      /** LA RÉACTION touchée (#24720) — absente, le cœur. */
+      readonly emoji?: string | undefined;
       /** LA DIRECTION, ÉLUE AU TAP — jamais relue dans le cache au moment de
        * l'appel : un rejeu porté sur un optimiste NON défait y lirait l'état
        * DÉJÀ basculé et enverrait le verbe INVERSE (défaut majeur 2). */
@@ -563,7 +553,14 @@ export function performCommentGesture(
 ): Promise<CommentGestureResult> {
   const parent = request.parentId === undefined ? {} : { parentId: request.parentId };
   if (request.kind === 'like')
-    return performCommentLike({ postId: request.postId, commentId: request.commentId, on: request.on, ...parent, deps });
+    return performCommentLike({
+      postId: request.postId,
+      commentId: request.commentId,
+      on: request.on,
+      ...(request.emoji === undefined ? {} : { emoji: request.emoji }),
+      ...parent,
+      deps,
+    });
   if (request.kind === 'delete')
     return performCommentDelete({
       postId: request.postId,

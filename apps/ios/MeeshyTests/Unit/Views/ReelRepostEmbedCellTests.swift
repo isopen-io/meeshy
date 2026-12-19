@@ -21,20 +21,20 @@ final class ReelRepostEmbedCellTests: XCTestCase {
     // MARK: - RF1 — repostMediaPreviewModel
 
     func test_repostMediaPreviewModel_emptyMedia_isNil() {
-        let model = FeedPostCard.repostMediaPreviewModel(for: postRepost(media: []))
+        let model = FeedRepostQuoteCard.mediaPreviewModel(for: postRepost(media: []))
         XCTAssertNil(model, "A text-only repost must keep its byte-identical layout (no preview block)")
     }
 
     func test_repostMediaPreviewModel_singleMedia_primaryAndCountOne() {
         let img = FeedMedia.image(url: "https://cdn/a.jpg")
-        let model = FeedPostCard.repostMediaPreviewModel(for: postRepost(media: [img]))
+        let model = FeedRepostQuoteCard.mediaPreviewModel(for: postRepost(media: [img]))
         XCTAssertEqual(model?.primary.id, img.id)
         XCTAssertEqual(model?.count, 1)
     }
 
     func test_repostMediaPreviewModel_multiMedia_primaryIsFirstAndCountTotal() {
         let first = FeedMedia.image(url: "https://cdn/a.jpg")
-        let model = FeedPostCard.repostMediaPreviewModel(
+        let model = FeedRepostQuoteCard.mediaPreviewModel(
             for: postRepost(media: [first, .image(url: "https://cdn/b.jpg"), .video(duration: 4)])
         )
         XCTAssertEqual(model?.primary.id, first.id)
@@ -45,7 +45,7 @@ final class ReelRepostEmbedCellTests: XCTestCase {
 
     func test_repostTapTargetId_routesToOriginalRepostedPost_notOuterCard() {
         let repost = postRepost(id: "originalPost", media: [.image()])
-        XCTAssertEqual(FeedPostCard.repostTapTargetId(for: repost), "originalPost",
+        XCTAssertEqual(FeedRepostQuoteCard.tapTargetId(for: repost), "originalPost",
                        "Tapping the reposted media must open the ORIGINAL reposted post, not the reposter's card")
     }
 

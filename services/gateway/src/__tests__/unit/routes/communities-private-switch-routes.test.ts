@@ -16,7 +16,7 @@ jest.mock('../../../utils/logger', () => ({ logError: jest.fn() }));
 jest.mock('../../../utils/logger-enhanced', () => ({
   enhancedLogger: { child: jest.fn(() => ({ info: jest.fn(), debug: jest.fn(), warn: jest.fn(), error: jest.fn() })) },
 }));
-jest.mock('../../../utils/sanitize', () => ({ SecuritySanitizer: { sanitizeText: (text: string) => text } }));
+jest.mock('../../../utils/sanitize', () => ({ SecuritySanitizer: { sanitizeText: (text: string) => text, sanitizePlainText: (text: string) => text } }));
 
 const order: string[] = [];
 const admitSalonOccupants = jest.fn<any>(async () => {
@@ -33,6 +33,12 @@ jest.mock('../../../services/conversations/communitySalonAdoption', () => {
   return {
     ...actual,
     admitSalonOccupants: (...args: unknown[]) => admitSalonOccupants(...args),
+    // #20694 — le créateur passe par la variante sous budget ; son budget a ses propres témoins
+    // (`communities/private-switch-addition-budget-20694.test.ts`), celui-ci garde l'ORDRE.
+    admitSalonOccupantsUnderBudget: async (...args: unknown[]) => ({
+      kind: 'admitted',
+      outsiders: await admitSalonOccupants(...args.slice(0, 3)),
+    }),
     closeSalonsAfterSwitch: (...args: unknown[]) => closeSalonsAfterSwitch(...args),
   };
 });
@@ -133,9 +139,9 @@ describe('PUT /communities/:id — le créateur rend sa communauté privée', ()
     const res = await put(app, { isPrivate: true });
 
     expect(res.statusCode).toBe(200);
-    expect(admitSalonOccupants).toHaveBeenCalledWith(prisma, { communityId: COMMUNITY, createdBy: CREATEUR });
+    expect(admitSalonOccupants).toHaveBeenCalledWith(prisma, { communityId: COMMUNITY, createdBy: CREATEUR }, expect.any(Function));
     expect(closeSalonsAfterSwitch).toHaveBeenCalledWith(
-      expect.objectContaining({ prisma }),
+      expect.objectContaining({ prisma, announce: expect.any(Function) }),
       expect.objectContaining({ communityId: COMMUNITY, createdBy: CREATEUR, outsiders: [EXCLU] }),
     );
     expect(order).toEqual(['admit', 'update', 'exit']);
@@ -204,7 +210,7 @@ describe("PATCH /admin/communities/:id — l'administration rend une communauté
     const res = await patch(app, { isPrivate: true, reason: REASON });
 
     expect(res.statusCode).toBe(200);
-    expect(admitSalonOccupants).toHaveBeenCalledWith(prisma, { communityId: COMMUNITY, createdBy: CREATEUR });
+    expect(admitSalonOccupants).toHaveBeenCalledWith(prisma, { communityId: COMMUNITY, createdBy: CREATEUR }, expect.any(Function));
     expect(order).toEqual(['admit', 'update', 'exit']);
     await app.close();
   });
@@ -217,10 +223,111 @@ describe("PATCH /admin/communities/:id — l'administration rend une communauté
     await app.close();
   });
 
-  it("désactiver seulement : ni entrée ni sortie", async () => {
-    const app = await adminApp(prismaDouble({ isPrivate: false }), 'ADMIN');
+});
+
+describe("PATCH /admin/communities/:id — l'administration désactive une communauté publique (#16739)", () => {
+  it("même loi que la bascule en privée : entrée EN SILENCE sous l'autorité du créateur avant, sortie après", async () => {
+    admitSalonOccupants.mockImplementationOnce(async () => {
+      order.push('admit');
+      return [EXCLU];
+    });
+    const prisma = prismaDouble({ isPrivate: false });
+    const app = await adminApp(prisma, 'ADMIN');
+
+    expect((await patch(app, { isActive: false, reason: REASON })).statusCode).toBe(200);
+
+    expect(admitSalonOccupants).toHaveBeenCalledWith(
+      prisma,
+      { communityId: COMMUNITY, createdBy: CREATEUR, quiet: true },
+      expect.any(Function),
+    );
+    expect(closeSalonsAfterSwitch).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ communityId: COMMUNITY, createdBy: CREATEUR, quiet: true, outsiders: [EXCLU] }),
+    );
+    expect(order).toEqual(['admit', 'update', 'exit']);
+    await app.close();
+  });
+
+  it("MODERATOR désactive une communauté publique : permis (geste de modération), mais sans faire entrer ni sortir personne — réservé au rang d'administration", async () => {
+    const prisma = prismaDouble({ isPrivate: false });
+    const app = await adminApp(prisma, 'MODERATOR');
+    expect((await patch(app, { isActive: false, reason: REASON })).statusCode).toBe(200);
+    expect(order).toEqual(['update']);
+    await app.close();
+  });
+
+  it("MODERATOR désactive une communauté PRIVÉE : permis, ni entrée ni sortie", async () => {
+    const app = await adminApp(prismaDouble({ isPrivate: true }), 'MODERATOR');
     expect((await patch(app, { isActive: false, reason: REASON })).statusCode).toBe(200);
     expect(admitSalonOccupants).not.toHaveBeenCalled();
+    await app.close();
+  });
+
+  it("qui perd la communauté se lit AVANT l'adoption : un ajouté silencieux n'apprend pas sa fin", async () => {
+    const prisma = prismaDouble({ isPrivate: false });
+    // La fiche lit aussi les membres (l'équipe, filtrée par rôle) : seule la lecture de l'audience compte.
+    prisma.communityMember.findMany.mockImplementation(async (args: any) => {
+      if (args?.where?.role === undefined) order.push('audience');
+      return [];
+    });
+    const app = await adminApp(prisma, 'ADMIN');
+    expect((await patch(app, { isActive: false, reason: REASON })).statusCode).toBe(200);
+    expect(order.indexOf('audience')).toBeGreaterThanOrEqual(0);
+    expect(order.indexOf('audience')).toBeLessThan(order.indexOf('admit'));
+    await app.close();
+  });
+
+  it("une admission en panne n'écrit pas la désactivation : la communauté reste vivante, la requête rejouable", async () => {
+    admitSalonOccupants.mockImplementationOnce(async () => {
+      throw new Error('mongo down');
+    });
+    const prisma = prismaDouble({ isPrivate: false });
+    const app = await adminApp(prisma, 'ADMIN');
+    expect((await patch(app, { isActive: false, reason: REASON })).statusCode).toBe(500);
+    expect(prisma.community.update).not.toHaveBeenCalled();
+    expect(closeSalonsAfterSwitch).not.toHaveBeenCalled();
+    await app.close();
+  });
+
+  it("une communauté déjà privée : ses salons étaient déjà gardés, ni entrée ni sortie", async () => {
+    const app = await adminApp(prismaDouble({ isPrivate: true }), 'ADMIN');
+    expect((await patch(app, { isActive: false, reason: REASON })).statusCode).toBe(200);
+    expect(admitSalonOccupants).not.toHaveBeenCalled();
+    expect(closeSalonsAfterSwitch).not.toHaveBeenCalled();
+    await app.close();
+  });
+
+  it("réactiver une communauté publique : ses salons se rouvrent, ni entrée ni sortie", async () => {
+    const app = await adminApp(prismaDouble({ isPrivate: false, isActive: false }), 'ADMIN');
+    expect((await patch(app, { isActive: true, reason: REASON })).statusCode).toBe(200);
+    expect(admitSalonOccupants).not.toHaveBeenCalled();
+    expect(closeSalonsAfterSwitch).not.toHaveBeenCalled();
+    await app.close();
+  });
+
+  it("rendre privée une communauté déjà désactivée : la loi s'applique (en silence : elle reste éteinte)", async () => {
+    const prisma = prismaDouble({ isPrivate: false, isActive: false });
+    const app = await adminApp(prisma, 'ADMIN');
+    expect((await patch(app, { isPrivate: true, reason: REASON })).statusCode).toBe(200);
+    expect(order).toEqual(['admit', 'update', 'exit']);
+    await app.close();
+  });
+
+  it("réactiver ET rendre privée d'un même geste : la loi s'applique, ANNONCÉE (la communauté revit)", async () => {
+    const prisma = prismaDouble({ isPrivate: false, isActive: false });
+    const app = await adminApp(prisma, 'ADMIN');
+    expect((await patch(app, { isActive: true, isPrivate: true, reason: REASON })).statusCode).toBe(200);
+    expect(admitSalonOccupants).toHaveBeenCalledWith(prisma, { communityId: COMMUNITY, createdBy: CREATEUR }, expect.any(Function));
+    expect(order).toEqual(['admit', 'update', 'exit']);
+    await app.close();
+  });
+
+  it("rendre privée une communauté vivante : l'entrée reste ANNONCÉE (rien de silencieux)", async () => {
+    const prisma = prismaDouble({ isPrivate: false });
+    const app = await adminApp(prisma, 'ADMIN');
+    expect((await patch(app, { isPrivate: true, reason: REASON })).statusCode).toBe(200);
+    expect(admitSalonOccupants).toHaveBeenCalledWith(prisma, { communityId: COMMUNITY, createdBy: CREATEUR }, expect.any(Function));
     await app.close();
   });
 });

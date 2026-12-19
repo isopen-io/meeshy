@@ -1,4 +1,6 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 
 import { chromium } from '@playwright/test';
 
@@ -7,10 +9,12 @@ import { chromium } from '@playwright/test';
  *
  * Le binaire n'est pas au même endroit partout, et un chemin en dur rend un
  * témoin ininstallable ailleurs que sur la machine qui l'a écrit. Trois
- * sources, dans cet ordre : la variable d'environnement (qui tranche), le
- * conteneur de développement s'il porte le binaire, puis la résolution de
- * Playwright lui-même — celle qui vaut en intégration continue, après
- * `playwright install chromium`.
+ * sources, dans cet ordre : la variable d'environnement (qui tranche), puis la
+ * résolution de Playwright lui-même — celle qui vaut en intégration continue,
+ * après `playwright install chromium` —, puis les binaires effectivement
+ * présents sur la machine (cache de Playwright, `/opt/pw-browsers`). L'ordre
+ * des deux dernières a changé avec #21936, et la raison est sous
+ * `chromiumCandidates` : elle fait de la CI un chemin inchangé.
  *
  * POURQUOI CE FICHIER EXISTE. Chaque témoin réécrivait ces trois lignes, et
  * elles avaient déjà divergé : deux portaient la garde `existsSync`, deux
@@ -23,7 +27,74 @@ import { chromium } from '@playwright/test';
  * plusieurs endroits finit par être écrite de plusieurs façons, et c'est
  * l'endroit qu'on ne teste pas qui porte la mauvaise.
  */
-const CANDIDATE = process.env.CHROMIUM ?? '/opt/pw-browsers/chromium-1194/chrome-linux/chrome';
+/**
+ * ET LA DEUXIÈME SOURCE SE CONSTATE, ELLE NE S'ÉPINGLE PAS (#21936).
+ *
+ * Ce module annonçait ci-dessus « le conteneur de développement S'IL PORTE le
+ * binaire » et n'en connaissait qu'un chemin figé, `chromium-1194`. Le
+ * conteneur porte `chromium-1243`, la version de Playwright du dépôt attend
+ * `chromium-1255` : les deux candidats absents, les 81 gardes de navigateur
+ * mouraient sur `Executable doesn't exist` avant leur premier témoin, et il
+ * fallait DEVINER `CHROMIUM=…` qu'aucun message ne nomme.
+ *
+ * La leçon 551 avait vu juste sur le LIEU — ce module, partagé — et laissé la
+ * FORME intacte : « une seule ligne à corriger le jour où le conteneur change
+ * de version ». Un réglage qui demande une correction manuelle le jour d'un
+ * changement est un réglage qui sera faux, et faux de façon invisible chez
+ * celui qui l'a écrit. On énumère donc ce qui EST là.
+ *
+ * L'ORDRE PORTE LA SÛRETÉ. `null` d'abord — la résolution de Playwright,
+ * celle qui vaut après `playwright install`. C'est exactement le chemin que la
+ * CI emprunte déjà, le chemin épinglé étant absent des runners GitHub : les
+ * candidats de conteneur ne sont essayés qu'après son échec, qui n'y survient
+ * pas. Un numéro de révision n'apparaît plus nulle part ; les deux
+ * dispositions de Playwright sont couvertes (`chrome-linux64` pour les
+ * révisions récentes, `chrome-linux` pour les anciennes), ce qui manquait à la
+ * jumelle de `docs/product/cadres-de-gloire/generateur/lib/launch.mjs`.
+ */
+const revisionsNewestFirst = (root, prefix) => {
+  try {
+    return readdirSync(root)
+      .filter((entry) => entry.startsWith(prefix))
+      .sort((a, b) => Number(b.slice(prefix.length)) - Number(a.slice(prefix.length)));
+  } catch {
+    return [];
+  }
+};
+
+/** Le binaire complet avant la coque sans tête : il sert aussi un lancement avec fenêtre, l'inverse n'est pas vrai. */
+const LAYOUTS = [
+  ['chromium-', 'chrome-linux64/chrome'],
+  ['chromium-', 'chrome-linux/chrome'],
+  ['chromium_headless_shell-', 'chrome-headless-shell-linux64/chrome-headless-shell'],
+  ['chromium_headless_shell-', 'chrome-linux/headless_shell'],
+];
+
+const BROWSER_ROOTS = () =>
+  [
+    process.env.PLAYWRIGHT_BROWSERS_PATH,
+    join(homedir(), '.cache', 'ms-playwright'),
+    join(homedir(), 'Library', 'Caches', 'ms-playwright'),
+    '/opt/pw-browsers',
+  ].filter((root) => typeof root === 'string' && root.length > 0);
+
+/**
+ * Les chemins à essayer, dans l'ordre. `null` signifie « laisse Playwright
+ * résoudre » ; une variable d'environnement tranche et devient le seul
+ * candidat, pour qu'un réglage explicite ne soit jamais contourné en silence.
+ */
+export const chromiumCandidates = () => {
+  const forced = process.env.CHROMIUM ?? process.env.PW_CHROMIUM;
+  if (forced !== undefined && forced !== '') return [forced];
+  const found = BROWSER_ROOTS().flatMap((root) =>
+    LAYOUTS.flatMap(([prefix, binary]) =>
+      revisionsNewestFirst(root, prefix)
+        .map((revision) => join(root, revision, binary))
+        .filter((executable) => existsSync(executable)),
+    ),
+  );
+  return [null, ...new Set(found)];
+};
 
 /**
  * ET LE DIAGNOSTIC D'UN GATE QUI EXPIRE, ÉCRIT UNE FOIS AUSSI (#6971).
@@ -131,7 +202,21 @@ const surveil = (target, keys) =>
 
 /** `options` passe au lancement (ex. `args` des faux micro et caméra du gate des appels, #8046). */
 export const launchChromium = async (options = {}) => {
-  const browser = await chromium.launch({ ...(existsSync(CANDIDATE) ? { executablePath: CANDIDATE } : {}), ...options });
+  // Le premier candidat qui se lance gagne ; si aucun ne se lance, c'est
+  // l'erreur du DERNIER qu'on remonte — celle d'un binaire présent mais
+  // refusé est plus parlante que « introuvable » sur un chemin deviné.
+  let refusal;
+  let launched;
+  for (const executablePath of chromiumCandidates()) {
+    try {
+      launched = await chromium.launch({ ...(executablePath === null ? {} : { executablePath }), ...options });
+      break;
+    } catch (cause) {
+      refusal = cause;
+    }
+  }
+  if (launched === undefined) throw refusal;
+  const browser = launched;
   for (const signal of ['uncaughtException', 'unhandledRejection']) {
     process.on(signal, (cause) => {
       console.error(`\n  ${signal} : ${cause instanceof Error ? cause.message : String(cause)}`);

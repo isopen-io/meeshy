@@ -123,7 +123,6 @@ struct StoryLanguageQuickBar: View {
     private func chip(_ language: TranslationLanguage) -> some View {
         let isActive = StoryLanguageQuickBar.isActive(language.id, active: activeLanguageCode)
         return Button {
-            HapticFeedback.light()
             onSelect(language.id)
         } label: {
             Text(language.flag)
@@ -149,7 +148,6 @@ struct StoryLanguageQuickBar: View {
     /// (blanc 15 %) + glyphe 14pt gras.
     private var plusChip: some View {
         Button {
-            HapticFeedback.light()
             onOpenFullPicker()
         } label: {
             ZStack {
@@ -157,8 +155,8 @@ struct StoryLanguageQuickBar: View {
                     .fill(Color.white.opacity(MeeshyOpacity.light))
                     .frame(width: MeeshyControlSize.compact, height: MeeshyControlSize.compact)
                 Image(systemName: "plus")
-                    .font(.system(size: MeeshyIconSize.sm, weight: .bold))
-                    .foregroundColor(.white.opacity(MeeshyOpacity.intense))
+                    .font(MeeshyFont.fixedGlyph(MeeshyIconSize.sm, weight: .bold))
+                    .foregroundStyle(Color.white.opacity(MeeshyOpacity.intense))
             }
             .scaleEffect(highlightedIndex == languages.count ? 1.35 : 1.0)
             .animation(.spring(response: 0.25, dampingFraction: 0.5), value: highlightedIndex)

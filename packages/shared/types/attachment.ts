@@ -284,6 +284,10 @@ export interface Attachment {
    */
   readonly lensSlug?: string | null;
 
+  readonly origin?: string | null;
+  readonly audioKind?: string | null;
+  readonly voicemailCallId?: string | null;
+
   // ===== VIEW-ONCE & BLUR =====
   readonly isViewOnce: boolean;
   readonly maxViewOnceCount?: number;

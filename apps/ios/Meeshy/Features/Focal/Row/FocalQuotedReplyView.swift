@@ -159,7 +159,8 @@ struct FocalQuotedReplyView: View, Equatable {
     private func quotedFlow() -> Text {
         let fallback = attachmentKind?.shortLabel
             ?? String(localized: "bubble.reply.media", defaultValue: "Médias", bundle: .main)
-        let brut = reference.previewText.isEmpty ? fallback : reference.previewText
+        let shown = QuotedReplyPresentation.displayedPreviewText(for: reference)
+        let brut = shown.isEmpty && quotedContentCard == nil ? fallback : shown
         let coupe = QuotedReplyPresentation.wordTruncated(
             brut,
             maxCharacters: QuotedReplyPresentation.previewCharacterBudget(
@@ -284,13 +285,19 @@ struct FocalQuotedReplyView: View, Equatable {
                 quotedThumbnail
                     .quotedExtraPieces(reference)
 
+                // Répondre à un message-carte montre la carte, la réponse
+                // dessous — la règle partagée des peaux.
+                if let card = quotedContentCard {
+                    QuotedContentLinkCard(match: card, accentColor: accentHex, isDark: isDark)
+                }
+
                 // « 1024×768 · 0:42 · 1,2 Mo ». La rangée plate est dense :
                 // la ligne n'apparaît que lorsqu'un fait existe, et jamais
                 // pour un média protégé.
                 if let details = quotedDetails {
                     Text(details)
                         .font(MeeshyFont.relative(MeeshyFont.captionSize))
-                        .foregroundColor(previewColor.opacity(0.8))
+                        .foregroundStyle(previewColor.opacity(0.8))
                         .lineLimit(QuotedReplyPresentation.titleLineLimit)
                 }
             }
@@ -298,6 +305,9 @@ struct FocalQuotedReplyView: View, Equatable {
         .padding(.leading, FocalMetrics.Row.contentIndent)
         .contentShape(Rectangle())
         .onTapGesture {
+            jumpToOriginal()
+        }
+        .accessibilityAction(named: Text(String(localized: "bubble.reply.go_to_quoted", defaultValue: "Aller au message cité", bundle: .main))) {
             jumpToOriginal()
         }
     }
@@ -331,20 +341,28 @@ struct FocalQuotedReplyView: View, Equatable {
         if thumbnailURL != nil || quotedMessageMediaFace != nil {
             quotedMediaFace
                 .contentShape(Rectangle())
-                .onTapGesture {
-                    if hasTappableMedia {
-                        onQuotedMediaTap?(reference)
-                    } else {
-                        jumpToOriginal()
-                    }
-                }
+                .onTapGesture { activateQuotedMedia() }
+                .accessibilityAddTraits(.isButton)
                 .accessibilityLabel(QuotedZoneAccessibility.mediaActionLabel(for: reference))
+                .accessibilityAction { activateQuotedMedia() }
+        }
+    }
+
+    private func activateQuotedMedia() {
+        if hasTappableMedia {
+            onQuotedMediaTap?(reference)
+        } else {
+            jumpToOriginal()
         }
     }
 
     /// La face d'un média cité par un MESSAGE quand aucune vignette ne voyage
     /// — poster ou vocal (#8230). La règle partagée des deux peaux tranche la
     /// protection d'abord ; une story garde sa vignette, jamais une face.
+    private var quotedContentCard: ContentLinkMatch? {
+        reply.isStory ? nil : QuotedReplyPresentation.contentCard(for: reference)
+    }
+
     private var quotedMessageMediaFace: QuotedReplyPresentation.MediaFace? {
         guard thumbnailURL == nil, !reply.isStory else { return nil }
         return QuotedReplyPresentation.mediaFace(for: reference)
@@ -409,7 +427,7 @@ struct FocalQuotedReplyView: View, Equatable {
     private var titleLine: some View {
         Text(title)
             .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .semibold))
-            .foregroundColor(titleColor)
+            .foregroundStyle(titleColor)
             .lineLimit(QuotedReplyPresentation.titleLineLimit)
     }
 
@@ -429,14 +447,14 @@ struct FocalQuotedReplyView: View, Equatable {
             if glyphOpensTheMedia {
                 Image(systemName: kind.hasTimebasedTrack ? "play.circle.fill" : kind.sfSymbolName)
                     .font(MeeshyFont.relative(MeeshyFont.captionSize, weight: .medium))
-                    .foregroundColor(previewColor)
+                    .foregroundStyle(previewColor)
                     .contentShape(Rectangle())
                     .onTapGesture { onQuotedMediaTap?(reference) }
                     .accessibilityLabel(QuotedZoneAccessibility.mediaActionLabel(for: reference))
             } else {
                 Image(systemName: kind.sfSymbolName)
                     .font(MeeshyFont.relative(MeeshyFont.captionSize, weight: .medium))
-                    .foregroundColor(previewColor)
+                    .foregroundStyle(previewColor)
                     .accessibilityHidden(true)
             }
         }
@@ -451,17 +469,17 @@ struct FocalQuotedReplyView: View, Equatable {
                 Text(emoji).font(MeeshyFont.relative(MeeshyFont.captionSize))
                 Text(reference.previewText)
                     .font(MeeshyFont.relative(MeeshyFont.captionSize))
-                    .foregroundColor(previewColor)
+                    .foregroundStyle(previewColor)
             }
         } else if reference.isStoryReply {
             HStack(spacing: MeeshySpacing.xs) {
                 Image(systemName: "camera.fill")
                     .font(MeeshyFont.relative(MeeshyFont.captionSize, weight: .medium))
-                    .foregroundColor(previewColor)
+                    .foregroundStyle(previewColor)
                     .accessibilityHidden(true)
                 Text(QuotedStoryLabel.text(for: reference))
                     .font(MeeshyFont.relative(MeeshyFont.captionSize, weight: .medium))
-                    .foregroundColor(previewColor)
+                    .foregroundStyle(previewColor)
             }
         } else {
             HStack(spacing: MeeshySpacing.xs) {

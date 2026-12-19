@@ -30,7 +30,7 @@ struct ConversationListQuickActions: View, Equatable {
             case .mood: return "face.smiling"
             case .post: return "megaphone.fill"
             case .invite: return "person.badge.plus"
-            case .shortcutLink: return "link.badge.plus"
+            case .shortcutLink: return "link.circle.fill"
             }
         }
 
@@ -38,7 +38,7 @@ struct ConversationListQuickActions: View, Equatable {
             switch self {
             case .findMembers: return String(localized: "conversations.quick.find_members", defaultValue: "Chercher des membres à qui écrire", bundle: .main)
             case .myContacts: return String(localized: "conversations.quick.my_contacts", defaultValue: "Voir mes contacts sur Meeshy", bundle: .main)
-            case .myAffiliates: return String(localized: "conversations.quick.my_affiliates", defaultValue: "Voir mes affiliations", bundle: .main)
+            case .myAffiliates: return String(localized: "conversations.quick.my_affiliates", defaultValue: "Voir mes filleuls", bundle: .main)
             case .newMessage: return String(localized: "conversations.quick.newMessage", defaultValue: "Nouveau message", bundle: .main)
             case .story: return String(localized: "conversations.quick.story", defaultValue: "Créer une story", bundle: .main)
             case .mood: return String(localized: "conversations.quick.mood", defaultValue: "Poser un mood", bundle: .main)
@@ -64,7 +64,7 @@ struct ConversationListQuickActions: View, Equatable {
             }
         }
 
-        /// Les GROS boutons de l'état vide (directives 2026-08-21/22) :
+        /// Les GROS boutons de l'état vide:
         /// chercher des membres à qui écrire, retrouver ses contacts sur
         /// Meeshy (synchronisation du carnet), voir ses affiliations (les
         /// personnes invitées qui sont venues). En queue de liste, ils
@@ -76,8 +76,7 @@ struct ConversationListQuickActions: View, Equatable {
         }
     }
 
-    /// **Combien de temps l'app aide-t-elle à DÉMARRER ?** (directive porteur
-    /// 2026-09-01)
+    /// **Combien de temps l'app aide-t-elle à DÉMARRER ?**
     ///
     /// > « Les trois lignes ci-dessus de cet empty state doivent toujours
     /// > s'afficher tant qu'on n'a pas plus de 10 conversations dans sa
@@ -124,11 +123,17 @@ struct ConversationListQuickActions: View, Equatable {
 
     var showsHeroes: Bool { Self.showsHeroes(conversationCount: conversationCount) }
     var onAction: (Action) -> Void = { _ in }
+    /// Ce que l'hôte pose SOUS les actions de démarrage et au-dessus des tuiles — la bande des
+    /// suggestions d'amis (#21315). Comme `onAction`, hors de l'égalité : la vue posée s'observe elle-même.
+    var belowHeroes: FriendSuggestionStrip? = nil
 
     static func == (lhs: ConversationListQuickActions, rhs: ConversationListQuickActions) -> Bool {
         lhs.isDark == rhs.isDark && lhs.isEmptyState == rhs.isEmptyState
             && lhs.conversationCount == rhs.conversationCount && lhs.minHeight == rhs.minHeight
     }
+
+    /// La marge horizontale du bloc — la bande posée dessous la traverse pour défiler d'un bord à l'autre.
+    nonisolated static let horizontalInset = MeeshySpacing.lg
 
     private static let columns = [GridItem(.flexible(), spacing: MeeshySpacing.sm), GridItem(.flexible(), spacing: MeeshySpacing.sm), GridItem(.flexible(), spacing: MeeshySpacing.sm)]
 
@@ -162,13 +167,17 @@ struct ConversationListQuickActions: View, Equatable {
                 }
             }
 
+            if let belowHeroes {
+                belowHeroes
+            }
+
             LazyVGrid(columns: Self.columns, spacing: MeeshySpacing.sm) {
                 ForEach(Action.tiles(showsHeroes: showsHeroes), id: \.self) { action in
                     tile(action)
                 }
             }
         }
-        .padding(.horizontal, MeeshySpacing.lg)
+        .padding(.horizontal, Self.horizontalInset)
         .padding(.top, MeeshySpacing.lg)
         .frame(maxWidth: .infinity, minHeight: minHeight, alignment: .top)
         .accessibilityElement(children: .contain)
@@ -177,7 +186,6 @@ struct ConversationListQuickActions: View, Equatable {
     /// Gros bouton pleine largeur, dégradé du Dashboard, texte blanc.
     private func hero(_ action: Action) -> some View {
         Button {
-            HapticFeedback.medium()
             onAction(action)
         } label: {
             HStack(spacing: MeeshySpacing.md) {
@@ -215,7 +223,6 @@ struct ConversationListQuickActions: View, Equatable {
 
     private func tile(_ action: Action) -> some View {
         Button {
-            HapticFeedback.light()
             onAction(action)
         } label: {
             VStack(spacing: MeeshySpacing.xs) {

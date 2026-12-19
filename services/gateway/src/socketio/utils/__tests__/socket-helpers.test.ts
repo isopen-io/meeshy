@@ -116,6 +116,25 @@ describe('normalizeConversationId', () => {
     expect(mockFind).not.toHaveBeenCalled();
   });
 
+  it('rend un ObjectId en MAJUSCULES sous sa forme CANONIQUE, sans lecture (#23855)', async () => {
+    // `OBJECT_ID_REGEX` accepte les majuscules et Mongo parse l'hexadécimal sans
+    // regarder la casse : aucune lecture n'était fausse. Ce qui divergeait est
+    // l'IDENTITÉ DE CHAÎNE là où le serveur s'en sert comme clé — le nom d'une
+    // room, et les cartes d'instance qu'une extinction adresse par la forme
+    // canonique (cf. `LocationHandler.expiredWireAndCase-23855.test.ts`).
+    const result = await normalizeConversationId('A1B2C3D4E5F6A1B2C3D4E5F6', mockFind);
+    expect(result).toBe('a1b2c3d4e5f6a1b2c3d4e5f6');
+    expect(mockFind).not.toHaveBeenCalled();
+  });
+
+  it("ne touche PAS la casse d'un identifier non résolu — ce n'est pas un ObjectId", async () => {
+    mockFind.mockResolvedValueOnce(null);
+    // Le repli rend l'entrée telle quelle : rien ne dit que la casse d'un
+    // `identifier` de conversation soit indifférente, et seules les deux voies
+    // de SUCCÈS rendent une forme canonique.
+    expect(await normalizeConversationId('Mon-Salon-23855', mockFind)).toBe('Mon-Salon-23855');
+  });
+
   it('looks up identifier in DB and caches result', async () => {
     mockFind.mockResolvedValueOnce({ id: 'resolved-id', identifier: 'my-convo' });
     const result = await normalizeConversationId('my-convo', mockFind);

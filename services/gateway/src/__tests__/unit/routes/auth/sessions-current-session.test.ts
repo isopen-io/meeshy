@@ -85,10 +85,13 @@ const user = {
   profileCompletionRate: null,
 };
 
+const SEASONED_AT = new Date(Date.now() - 400 * 60 * 60 * 1000);
+
 function threeSessions(): UserSessionStore {
   return createUserSessionStore(
     [SID_TELEPHONE, SID_ORDINATEUR, SID_TABLETTE].map((id) =>
-      makeSession({ id, userId: USER_ID, sessionToken: hashSessionToken(TOKEN[id as keyof typeof TOKEN]) })
+      // #21181 — trois appareils de plus de 72 h : ces témoins portent sur la courante, pas sur les délais.
+      makeSession({ id, userId: USER_ID, sessionToken: hashSessionToken(TOKEN[id as keyof typeof TOKEN]), createdAt: SEASONED_AT })
     )
   );
 }

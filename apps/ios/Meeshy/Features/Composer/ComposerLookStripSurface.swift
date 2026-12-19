@@ -248,7 +248,7 @@ final class ComposerLookStripRenderer: NSObject, MTKViewDelegate {
             let base = look.effect == .none ? petit : (fige ? frame : effectBase)
             let peinte = ComposerLookPainter.paint(base, look: look, framing: framing, scene: scene, canvas: toile,
                                                    declared: source.declaredSpace,
-                                                   still: fige)
+                                                   still: fige, faceRotation: source.faceRotation)
             let place = slot(of: tile)
             let cible = ComposerLookStripGeometry.pixelRect(
                 CGRect(x: CGFloat(place) * cell.width, y: 0, width: cell.width, height: cell.height),

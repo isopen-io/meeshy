@@ -70,7 +70,7 @@ struct CallFloatingReaction: Equatable, Identifiable, Sendable {
 
 enum CallControlsNotice: Equatable, Sendable {
     case mutedBy(name: String)
-    case inviteFailed(code: String)
+    case inviteFailed(code: String, name: String)
     case actionFailed(code: String)
     case removed(name: String)
     case inviteDeclined(name: String)
@@ -85,7 +85,13 @@ final class CallControlsController: ObservableObject {
 
     @Published private(set) var invites: [CallPendingInvite] = []
     @Published private(set) var reactions: [CallFloatingReaction] = []
-    @Published private(set) var notice: CallControlsNotice?
+    @Published private(set) var notice: CallControlsNotice? {
+        didSet { plaques = notice.map { plaques.enqueuing(.notice($0)) } ?? plaques.dismissing(id: CallPlaque.noticeId) }
+    }
+    /// #24192 — LA PLAQUE de la barre du bas : le seul site des annonces et des demandes de l'appel.
+    @Published private(set) var plaques = CallPlaqueQueue()
+    /// #24193 — la réponse qu'attend chaque demande posée dans la plaque, par identifiant.
+    private var plaqueAnswers: [String: (Bool) -> Void] = [:]
     @Published private(set) var moderation = CallModerationRule(isActiveInitiator: false, conversationRole: nil)
 
     weak var host: (any CallControlsHosting)?
@@ -95,6 +101,8 @@ final class CallControlsController: ObservableObject {
     private let viewerId: () -> String?
     private let now: () -> Date
     private let wait: @MainActor (UInt64) async -> Void
+    /// #19650 — l'appel vit désormais dans le groupe des présents.
+    private let adoptConversation: @MainActor (CallConversationChangedEvent) -> Void
     private var sentReactionTimes: [Date] = []
     private var subscription: AnyCancellable?
     private var changeForwarding: AnyCancellable?
@@ -109,7 +117,8 @@ final class CallControlsController: ObservableObject {
         viewerId: (() -> String?)? = nil,
         now: (() -> Date)? = nil,
         wait: (@MainActor (UInt64) async -> Void)? = nil,
-        events: AnyPublisher<CallControlSocketEvent, Never>? = nil
+        events: AnyPublisher<CallControlSocketEvent, Never>? = nil,
+        adoptConversation: (@MainActor (CallConversationChangedEvent) -> Void)? = nil
     ) {
         let resolvedSocket = socket ?? MessageSocketManager.shared
         self.socket = resolvedSocket
@@ -117,6 +126,7 @@ final class CallControlsController: ObservableObject {
         self.viewerId = viewerId ?? { AuthManager.shared.currentUser?.id }
         self.now = now ?? Date.init
         self.wait = wait ?? { _ = await cancellableSleep(for: .nanoseconds($0)) }
+        self.adoptConversation = adoptConversation ?? { GroupCallMeshCoordinator.shared.adoptCallConversation($0) }
         subscription = (events ?? resolvedSocket.callControlEvents)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] event in self?.receive(event) }
@@ -146,6 +156,8 @@ final class CallControlsController: ObservableObject {
             notice = .mutedBy(name: host?.participantName(for: muted.byUserId) ?? "")
         case .reactionReceived(let reaction):
             show(reaction.emoji, by: author(of: reaction.userId))
+        case .conversationChanged(let changed):
+            adoptConversation(changed)
         }
     }
 
@@ -171,7 +183,7 @@ final class CallControlsController: ObservableObject {
                 try await socket.inviteCallParticipant(callId: callId, userId: user.userId)
             } catch {
                 invites = invites.filter { $0.userId != user.userId }
-                notice = .inviteFailed(code: Self.code(of: error))
+                notice = .inviteFailed(code: Self.code(of: error), name: CallPendingInvite(user).displayName)
             }
         }
     }
@@ -227,10 +239,31 @@ final class CallControlsController: ObservableObject {
         notice = nil
     }
 
+    /// Pose une plaque (annonce ou demande) dans la file de la barre du bas.
+    func post(_ plaque: CallPlaque, onAnswer: ((Bool) -> Void)? = nil) {
+        plaqueAnswers[plaque.id] = onAnswer
+        plaques = plaques.enqueuing(plaque)
+    }
+
+    func dismissPlaque(id: String) {
+        guard id != CallPlaque.noticeId else { return dismissNotice() }
+        plaqueAnswers[id] = nil
+        plaques = plaques.dismissing(id: id)
+    }
+
+    /// Une demande répondue se ferme, puis sa réponse part : une seule fois.
+    func answerPlaque(id: String, accepted: Bool) {
+        let answer = plaqueAnswers[id]
+        dismissPlaque(id: id)
+        answer?(accepted)
+    }
+
     func callEnded() {
         invites = []
         reactions = []
         notice = nil
+        plaques = CallPlaqueQueue()
+        plaqueAnswers = [:]
         sentReactionTimes = []
         moderation = CallModerationRule(isActiveInitiator: false, conversationRole: nil)
     }

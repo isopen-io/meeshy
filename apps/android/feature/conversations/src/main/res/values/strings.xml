@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="conversations_title">Meeshy Chats</string>
-    <string name="conversations_no_results_subtitle">Try a different search or filter.</string>
+    <string name="conversations_title">Chats</string>
     <string name="conversations_no_messages">No messages yet</string>
     <string name="conversations_preview_expired_content_description">last message expired</string>
     <string name="conversations_preview_hidden_content_description">last message hidden</string>
@@ -9,45 +8,24 @@
     <string name="conversations_action_all_notifications">All notifications</string>
     <string name="conversations_lock_title_unlock">Unlock conversation</string>
     <string name="conversations_lock_title_unlock_all">Unlock everything</string>
-    <string name="conversations_lock_subtitle_verify_master">Enter your master PIN to authorize the lock</string>
     <string name="conversations_lock_subtitle_open">Enter the code for %1$s to open it</string>
-    <string name="conversations_lock_subtitle_unlock_all">Enter your master PIN to unlock every conversation</string>
-    <string name="conversations_change_master_pin">Change master PIN</string>
-    <string name="conversations_lock_security_menu">Lock settings</string>
-    <string name="conversations_unlock_all">Unlock all conversations</string>
     <string name="conversations_lock_dots_a11y">%1$d of %2$d digits entered</string>
-    <string name="conversations_action_rename">Rename conversation</string>
-    <string name="conversations_rename_dialog_title">Rename conversation</string>
-    <string name="conversations_rename_field_label">Conversation name</string>
     <string name="conversations_action_remove_favorite">Remove favorite</string>
     <string name="conversations_favorite_set_content_description">Set favorite reaction %1$s</string>
     <string name="conversations_tags_add_content_description">Add tag</string>
     <string name="conversations_row_tags_overflow" translatable="false">+%1$d</string>
-    <string name="conversations_action_move_to_category">Move to category</string>
     <string name="conversations_category_search_hint">Search or create a category…</string>
     <string name="conversations_action_discard_draft">Discard draft</string>
-    <string name="conversations_leave_confirm_message">You will leave \"%1$s\". You won\'t receive new messages from this conversation.</string>
-    <string name="conversations_delete_for_me_confirm_message">\"%1$s\" will be permanently deleted from your devices only. Other participants keep it.</string>
     <string name="conversations_delete_for_all_confirm_message">\"%1$s\" will be closed for every participant. No one will be able to write anymore.</string>
-    <string name="new_conversation_search_hint">Search people</string>
-    <string name="share_link_field_slug">Custom URL slug (optional)</string>
-    <string name="share_link_field_max_uses">Maximum uses</string>
     <string name="share_link_created_title">Link created</string>
-    <string name="share_link_created_subtitle">Share it to invite people to the conversation.</string>
     <string name="my_share_links_share">Share link</string>
     <string name="my_share_links_delete">Delete link</string>
     <string name="my_share_links_extend">Extend expiry</string>
-    <string name="share_link_detail_open">Open link details</string>
-    <string name="share_link_detail_stats_max">Maximum</string>
-    <string name="share_link_detail_created">Created</string>
     <string name="share_link_detail_not_found">This link is no longer available.</string>
-    <string name="share_link_detail_dismiss">Dismiss</string>
 
     <!-- Search bar trailing icons -->
 
     <!-- Global search screen -->
-    <string name="global_search_empty_title">Search Meeshy</string>
-    <string name="global_search_no_results_hint">Try different keywords</string>
 
     <!-- Dashboard screen -->
 
@@ -56,7 +34,6 @@
     <string name="global_search_tab_users">Users</string>
     <string name="conversations_action_mark_unread">Mark as unread</string>
     <string name="conversations_empty">No conversations yet</string>
-    <string name="conversations_empty_subtitle">Start a new conversation to see it here.</string>
     <string name="conversations_no_results">No conversations match</string>
     <string name="conversations_open_global_search">Global search</string>
     <string name="conversations_section_all">My conversations</string>
@@ -64,4 +41,52 @@
     <string name="dashboard_action_search">Global search</string>
     <string name="global_search_hint">Search everywhere…</string>
     <string name="new_conversation_error_blocked">You can\'t start a conversation with this user.</string>
+    <string name="links_community_detail_created_at">Created on</string>
+    <string name="links_community_detail_identifier">Identifier</string>
+    <string name="links_community_detail_informations">INFORMATION</string>
+    <string name="links_community_detail_members">Members</string>
+    <string name="links_community_detail_status">Status</string>
+    <string name="links_community_identify">Identify</string>
+    <plurals name="links_community_row_subtitle">
+        <item quantity="one">%1$d member · %2$s</item>
+        <item quantity="other">%1$d members · %2$s</item>
+    </plurals>
+    <string name="links_tracking_detail_browsers">BROWSERS</string>
+    <string name="links_tracking_detail_countries">COUNTRIES</string>
+    <string name="links_tracking_detail_last_click">Last click: %1$s</string>
+    <string name="links_tracking_detail_stats_title">STATISTICS</string>
+    <string name="links_tracking_detail_stats_total_clicks">Total clicks</string>
+    <string name="links_tracking_detail_stats_unique_clicks">Unique clicks</string>
+    <plurals name="links_tracking_row_clicks">
+        <item quantity="one">%1$d click</item>
+        <item quantity="other">%1$d clicks</item>
+    </plurals>
+    <plurals name="links_tracking_row_uniques">
+        <item quantity="one">· %1$d unique</item>
+        <item quantity="other">· %1$d unique</item>
+    </plurals>
+    <string name="my_share_links_copy">Copy link</string>
+    <plurals name="my_share_links_joined_count">
+        <item quantity="one">%1$d joined</item>
+        <item quantity="other">%1$d joined</item>
+    </plurals>
+    <string name="my_share_links_status_active">Active</string>
+    <string name="my_share_links_status_inactive">Inactive</string>
+    <string name="shareLink_detail_askedOnArrival">Asked on arrival</string>
+    <string name="shareLink_detail_concurrent">At the same time</string>
+    <string name="shareLink_detail_concurrentMax">%1$d max</string>
+    <string name="shareLink_detail_configuration">Settings</string>
+    <string name="shareLink_detail_createdOn">Link created %1$s</string>
+    <string name="shareLink_detail_never">Never</string>
+    <string name="shareLink_detail_noAccountBadge">no account</string>
+    <string name="shareLink_detail_optional">Optional</string>
+    <string name="shareLink_detail_recentArrivals">Recently joined</string>
+    <string name="shareLink_detail_required">Required</string>
+    <string name="shareLink_detail_uses">Uses</string>
+    <string name="shareLink_detail_usesUnlimited">%1$d / unlimited</string>
+    <string name="share_links_copy_a11y">Copy link</string>
+    <string name="conversations_badge_locked">locked</string>
+    <string name="conversations_action_mute">Mute</string>
+    <string name="conversations_action_unmute">Unmute notifications</string>
+    <string name="conversations_action_move_to_category">Move to...</string>
 </resources>

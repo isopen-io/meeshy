@@ -70,6 +70,7 @@ internal fun ConversationRowDateLine(
             Text(
                 text = it,
                 fontSize = LentilleMetrics.Time.size,
+                lineHeight = ConversationRowMetrics.timeLineHeight,
                 fontWeight = FontWeight.Bold,
                 color = MeeshyTheme.tokens.textMuted,
                 maxLines = 1,
@@ -95,6 +96,7 @@ internal fun ConversationRowLine2(
             Text(
                 text = preview.text,
                 fontSize = LentilleMetrics.Line2.size,
+                lineHeight = ConversationRowMetrics.line2LineHeight,
                 fontStyle = FontStyle.Italic,
                 color = accent,
                 maxLines = 1,

@@ -13,9 +13,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.launchIn
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import me.meeshy.sdk.call.WebRtcEngine
@@ -42,7 +42,7 @@ import javax.inject.Singleton
 
 /** Where my words come from and where they go: seams, so the controller is testable. */
 class CallOwnSpeechWires(
-    val muted: Flow<Boolean>,
+    val muted: StateFlow<Boolean>,
     val readiness: suspend (language: String) -> OwnSpeechReadiness,
     val capture: (recognizerTag: String) -> Flow<CallSpeechEvent>,
     val sendToPeer: (ByteArray) -> Boolean,
@@ -71,6 +71,7 @@ class CallOwnSpeechController internal constructor(
     private val clock: () -> Long,
     private val mint: () -> String,
     private val scope: CoroutineScope,
+    private val binding: CallConversationBinding = CallConversationBinding(),
 ) : CallFeatureController {
 
     @Inject
@@ -82,9 +83,10 @@ class CallOwnSpeechController internal constructor(
         ledger: EndToEndRegimeLedger,
         captions: CallCaptionsController,
         session: SessionRepository,
+        binding: CallConversationBinding = CallConversationBinding(),
     ) : this(
         wires = CallOwnSpeechWires(
-            muted = holder.snapshot.map { it?.isMuted == true },
+            muted = holder.microphoneMuted,
             readiness = capture::readiness,
             capture = capture::capture,
             sendToPeer = engine::sendDataChannelMessage,
@@ -96,10 +98,10 @@ class CallOwnSpeechController internal constructor(
         clock = System::currentTimeMillis,
         mint = { UUID.randomUUID().toString().lowercase() },
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
+        binding = binding,
     )
 
     private var callId = ""
-    private var conversationId = ""
     private var language = ""
     private var recognizerTag: String? = null
     private var stream: OwnSpeechStream? = null
@@ -112,7 +114,7 @@ class CallOwnSpeechController internal constructor(
             next is CallState.Ended || next == CallState.Idle -> reset()
             next.carriesMedia -> {
                 callId = session.callId.ifBlank { callId }
-                conversationId = session.config.conversationId.ifBlank { conversationId }
+                binding.bind(session)
                 if (watching == null) {
                     watching = combine(captions.state, wires.muted) { state, muted -> state to muted }
                         .onEach { (state, muted) -> reconcile(state, muted) }
@@ -195,8 +197,17 @@ class CallOwnSpeechController internal constructor(
         captions.receiveOwn(emission.journal)
     }
 
-    /** The gate is read again before every revision: a conversation sealed meanwhile stops everything. */
+    /**
+     * The gate is read again before every revision: a conversation sealed meanwhile stops everything, and a
+     * microphone muted meanwhile too — read from the gesture's own state, so not one segment leaves between
+     * the tap and the capture stopping (#17361).
+     */
     private fun mayLeave(): Boolean {
+        if (wires.muted.value) {
+            stop()
+            return false
+        }
+        val conversationId = binding.current
         if (!captions.state.value.gate.allowsCaptions || conversationId.isBlank()) {
             stop()
             return false
@@ -217,7 +228,6 @@ class CallOwnSpeechController internal constructor(
         resolving = null
         recognizerTag = null
         callId = ""
-        conversationId = ""
         language = ""
     }
 }

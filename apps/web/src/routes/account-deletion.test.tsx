@@ -22,7 +22,7 @@ import { AccountDeletionPage, type AccountDeletionDeps } from './account-deletio
  */
 
 const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
-const { mount, unmountAll, click, type, submit } = createActMounter();
+const { mount, rerender, unmountAll, click, type, submit } = createActMounter();
 
 beforeAll(async () => {
   await loadInterfaceCatalog('en');
@@ -105,7 +105,7 @@ describe('le lien de l’e-mail — la conséquence d’abord, le clic ensuite',
 
     await click(buttonNamed(host, 'Confirmer la suppression'));
     expect(host.querySelector('h1')?.textContent).toBe('Ce lien ne sert plus');
-    expect(host.textContent).toContain('Ce lien a expiré.');
+    expect(host.textContent).toContain('Ce lien a expiré. Refaites la demande depuis les réglages.');
     expect(buttonNamed(host, 'Confirmer la suppression')).toBeNull();
   });
 
@@ -114,7 +114,7 @@ describe('le lien de l’e-mail — la conséquence d’abord, le clic ensuite',
     const host = await mount(<AccountDeletionPage link={CONFIRM} signedIn={false} online language="fr" deps={script.deps} />);
 
     await click(buttonNamed(host, 'Confirmer la suppression'));
-    expect(host.querySelector('[role="alert"]')?.textContent).toContain('momentanément indisponible');
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('Meeshy ne répond pas');
     expect(buttonNamed(host, 'Confirmer la suppression')).not.toBeNull();
   });
 
@@ -123,7 +123,16 @@ describe('le lien de l’e-mail — la conséquence d’abord, le clic ensuite',
     const host = await mount(<AccountDeletionPage link={CONFIRM} signedIn={false} online={false} language="fr" deps={script.deps} />);
 
     expect(buttonNamed(host, 'Confirmer la suppression')?.disabled).toBe(true);
-    expect(host.textContent).toContain('Reconnectez-vous à Internet, puis réessayez.');
+    expect(host.textContent).toContain('Hors ligne');
+  });
+
+  test('un échec réseau puis la coupure : « Hors ligne » ne se dit qu’une fois', async () => {
+    const script = scripted({ resolution: refused(0) });
+    const host = await mount(<AccountDeletionPage link={CONFIRM} signedIn={false} online language="fr" deps={script.deps} />);
+
+    await click(buttonNamed(host, 'Confirmer la suppression'));
+    await rerender(host, <AccountDeletionPage link={CONFIRM} signedIn={false} online={false} language="fr" deps={script.deps} />);
+    expect(host.textContent?.split('Hors ligne').length).toBe(2);
   });
 
 });
@@ -134,24 +143,41 @@ describe('déconnecté, sans lien — la page que Google Play déclare (#9921)',
     const host = await mount(<AccountDeletionPage link={null} signedIn={false} online language="fr" deps={script.deps} />);
 
     expect(host.querySelector('h1')?.textContent).toBe('Supprimer votre compte Meeshy');
-    expect([...host.querySelectorAll('h2')].map((h) => h.textContent)).toEqual([
+    expect([...host.querySelectorAll('main h2')].map((h) => h.textContent)).toEqual([
       'Comment faire',
       'Ce qui est supprimé',
       'Ce qui est conservé',
       'Délai',
       'Vous ne pouvez plus vous connecter ?',
     ]);
-    expect(host.querySelectorAll('ol > li')).toHaveLength(4);
+    expect(host.querySelectorAll('.dg-stepper > li')).toHaveLength(4);
     expect(host.textContent).toContain('Réglages, Supprimer le compte');
     expect(host.textContent).toContain('30 jours après votre confirmation');
     expect(host.textContent).toContain('Compte supprimé');
     expect(script.requested).toEqual([]);
   });
 
+  test('dans le cadre de la vitrine, sans aucun glyphe d’alerte (planche vitrine § 8)', async () => {
+    const host = await mount(<AccountDeletionPage link={null} signedIn={false} online language="fr" deps={scripted().deps} />);
+
+    expect(host.querySelector('.ld-header')).not.toBeNull();
+    expect(host.querySelector('.ld-footer')).not.toBeNull();
+    expect(host.querySelector('main svg')).toBeNull();
+    expect(host.querySelector('.dg-crumb [aria-current="page"]')?.getAttribute('href')).toBe('/account/deletion');
+    expect(host.querySelector('.ld-footer a[href="/account/deletion"]')).toBeNull();
+  });
+
+  test('la page est traduite sur place : son sélecteur porte la langue lue', async () => {
+    const host = await mount(<AccountDeletionPage link={null} signedIn={false} online language="ar" deps={scripted().deps} />);
+    expect(host.querySelector<HTMLSelectElement>('.ld-bar-language select')?.value).toBe('ar');
+    expect(host.querySelector('[data-deletion-guide]')?.getAttribute('data-deletion-guide')).toBe('ar');
+  });
+
   test('se connecter ramène à cette page, où la demande se fait', async () => {
     const host = await mount(<AccountDeletionPage link={null} signedIn={false} online language="fr" deps={scripted().deps} />);
     const signIn = host.querySelector(`a[href="/login?next=${encodeURIComponent('/account/deletion')}"]`);
     expect(signIn?.textContent).toBe('Se connecter pour supprimer mon compte');
+    expect(signIn?.className).toBe('ld-btn ld-btn--primary ld-btn--large');
   });
 
   test('qui a perdu l’accès écrit à l’adresse de la politique de confidentialité', async () => {
@@ -175,7 +201,11 @@ describe('depuis les réglages — la demande, sous phrase et mot de passe', () 
     const script = scripted();
     const host = await mount(<AccountDeletionPage link={null} signedIn online language="fr" deps={script.deps} />);
 
-    expect(host.querySelector('h1')?.textContent).toBe('Supprimer votre compte');
+    expect(host.querySelector('[data-link-result] :is(h1, h2)')).toBeNull();
+    expect(host.querySelector('[data-link-result]')?.textContent).toContain('seront supprimés');
+    expect(host.querySelector('header h1')?.textContent).toBe('Supprimer le compte');
+    expect(host.textContent).not.toContain('Ne rien faire');
+    expect([...host.querySelectorAll('a[href="/settings"]')].map((link) => link.closest('header') !== null)).toEqual([true]);
     expect(buttonNamed(host, 'Demander la suppression')?.disabled).toBe(true);
 
     type(host, '#account-deletion-phrase', 'supprimer mon compte');
@@ -187,7 +217,8 @@ describe('depuis les réglages — la demande, sous phrase et mot de passe', () 
 
     await submit(host);
     expect(script.requested).toEqual(['hunter2']);
-    expect(host.querySelector('h1')?.textContent).toBe('Un e-mail de confirmation vous a été envoyé');
+    expect(host.querySelector('[data-link-result] h2')?.textContent).toBe('Un e-mail de confirmation vous a été envoyé');
+    expect([...host.querySelectorAll('a[href="/settings"]')].map((link) => link.closest('header') !== null)).toEqual([true]);
   });
 
   test('un mot de passe faux se dit sous le formulaire, qui reste', async () => {
@@ -200,6 +231,34 @@ describe('depuis les réglages — la demande, sous phrase et mot de passe', () 
 
     expect(host.querySelector('[role="alert"]')?.textContent).toBe('Mot de passe incorrect.');
     expect(host.querySelector('#account-deletion-password')).not.toBeNull();
+  });
+
+  test('un mot de passe refusé marque le champ, le relie à l’alerte et y rend le focus ; l’alerte entre en fondu', async () => {
+    const script = scripted({ request: refused(400, 'INVALID_PASSWORD') });
+    const host = await mount(<AccountDeletionPage link={null} signedIn online language="fr" deps={script.deps} />);
+    const field = () => host.querySelector<HTMLInputElement>('#account-deletion-password');
+    expect(field()?.getAttribute('aria-invalid')).not.toBe('true');
+
+    type(host, '#account-deletion-phrase', 'SUPPRIMER MON COMPTE');
+    type(host, '#account-deletion-password', 'mauvais');
+    await submit(host);
+
+    const alert = host.querySelector('[role="alert"]');
+    expect(field()?.getAttribute('aria-invalid')).toBe('true');
+    expect(field()?.getAttribute('aria-describedby')?.split(' ')).toContain(alert?.id ?? '?');
+    expect(document.activeElement).toBe(field());
+    expect(alert?.closest('[data-layer-motion]')).not.toBeNull();
+  });
+
+  test('un échec réseau puis la coupure : « Hors ligne » ne se dit qu’une fois', async () => {
+    const script = scripted({ request: refused(0) });
+    const host = await mount(<AccountDeletionPage link={null} signedIn online language="fr" deps={script.deps} />);
+
+    type(host, '#account-deletion-phrase', 'SUPPRIMER MON COMPTE');
+    type(host, '#account-deletion-password', 'hunter2');
+    await submit(host);
+    await rerender(host, <AccountDeletionPage link={null} signedIn online={false} language="fr" deps={script.deps} />);
+    expect(host.textContent?.split('Hors ligne').length).toBe(2);
   });
 
   test('une demande déjà en cours renvoie à l’e-mail reçu', async () => {

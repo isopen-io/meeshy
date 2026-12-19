@@ -340,4 +340,53 @@ final class MiniAudioPlayerBarTests: XCTestCase {
             "Les contenus secondaires passent par le token atténué."
         )
     }
+
+    // MARK: - L'avancement est un anneau autour de lecture / pause (#21526)
+
+    func test_progress_isARingAroundPlay_notALinearBar() throws {
+        let code = try barSource()
+
+        XCTAssertFalse(code.contains("ProgressView("), "La barre linéaire redisait l'anneau : elle est partie.")
+        XCTAssertTrue(code.contains("MeeshyProgressRing("), "L'anneau est celui du kit (K09), pas un arc local.")
+        XCTAssertFalse(code.contains(".trim(from:"), "Aucun arc redessiné à la main.")
+        XCTAssertTrue(code.contains("MiniAudioPlayerPlayGlyph(isPlaying: coordinator.isPlaying, progress: shownProgress)"))
+    }
+
+    func test_quantized_outOfBounds_isClamped() {
+        XCTAssertEqual(MiniAudioPlayerProgressRule.quantized(-1), 0)
+        XCTAssertEqual(MiniAudioPlayerProgressRule.quantized(4), 1)
+        XCTAssertEqual(MiniAudioPlayerProgressRule.quantized(.nan), 0)
+    }
+
+    func test_quantized_isTheSharedRingProjection() {
+        for progress in [0.0, 0.013, 0.5, 0.777, 1.0] {
+            XCTAssertEqual(MiniAudioPlayerProgressRule.quantized(progress), AudioProgressRingRecipe.quantized(progress))
+            XCTAssertEqual(QuotedAudioPlaybackState.quantized(progress), AudioProgressRingRecipe.quantized(progress),
+                           "la citation et le mini-lecteur projettent par le même pas")
+        }
+    }
+
+    func test_quantized_withinAStep_doesNotMove() {
+        XCTAssertEqual(MiniAudioPlayerProgressRule.quantized(0.501), MiniAudioPlayerProgressRule.quantized(0.505))
+        XCTAssertNotEqual(MiniAudioPlayerProgressRule.quantized(0.50), MiniAudioPlayerProgressRule.quantized(0.53))
+    }
+
+    func test_spokenValue_followsTheSharedPercentLaw() {
+        let en = Locale(identifier: "en_US")
+        XCTAssertEqual(MiniAudioPlayerProgressRule.spokenValue(0, locale: en), "0%")
+        XCTAssertEqual(MiniAudioPlayerProgressRule.spokenValue(0.376, locale: en), "38%")
+        XCTAssertEqual(MiniAudioPlayerProgressRule.spokenValue(0.994, locale: en), "99%")
+        XCTAssertEqual(MiniAudioPlayerProgressRule.spokenValue(1, locale: en), "100%")
+    }
+
+    func test_playGlyph_sameStateAndStep_isEqual() {
+        XCTAssertEqual(MiniAudioPlayerPlayGlyph(isPlaying: true, progress: 0.5),
+                       MiniAudioPlayerPlayGlyph(isPlaying: true, progress: 0.5))
+        XCTAssertNotEqual(MiniAudioPlayerPlayGlyph(isPlaying: true, progress: 0.5),
+                          MiniAudioPlayerPlayGlyph(isPlaying: false, progress: 0.5))
+    }
+
+    func test_ring_fitsInsideTheTouchFrame() {
+        XCTAssertLessThanOrEqual(MiniAudioPlayerProgressRule.ringDiameter, 44)
+    }
 }

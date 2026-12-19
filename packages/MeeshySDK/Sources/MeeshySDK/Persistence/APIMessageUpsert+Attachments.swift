@@ -15,7 +15,8 @@ extension APIMessageUpsert {
         api: APIMessage,
         thumbColor: String
     ) -> MeeshyMessageAttachment {
-        MeeshyMessageAttachment(
+        let sealed = ServedSignalAdmission.sealsRow(api)
+        return MeeshyMessageAttachment(
             id: apiAtt.id,
             fileName: apiAtt.fileName ?? "",
             originalName: apiAtt.originalName ?? "",
@@ -37,6 +38,7 @@ extension APIMessageUpsert {
             thumbHash: apiAtt.thumbHash,
             duration: apiAtt.duration,
             uploadedBy: api.senderId,
+            createdAt: apiAtt.createdAt ?? api.createdAt,
             isEncrypted: apiAtt.isEncrypted == true,
             encryptionMode: apiAtt.encryptionMode,
             latitude: apiAtt.latitude,
@@ -44,8 +46,8 @@ extension APIMessageUpsert {
             thumbnailColor: thumbColor,
             transcription: embeddedTranscription(apiAtt),
             audioTranslations: embeddedAudioTranslations(apiAtt),
-            reactionSummary: apiAtt.reactionSummary,
-            currentUserReactions: apiAtt.currentUserReactions,
+            reactionSummary: sealed ? nil : apiAtt.reactionSummary,
+            currentUserReactions: sealed ? nil : apiAtt.currentUserReactions,
             deliveredToAllAt: apiAtt.deliveredToAllAt,
             viewedByAllAt: apiAtt.viewedByAllAt,
             downloadedByAllAt: apiAtt.downloadedByAllAt,
@@ -55,7 +57,8 @@ extension APIMessageUpsert {
             downloadedCount: apiAtt.downloadedCount,
             consumedCount: apiAtt.consumedCount,
             altLanguage: apiAtt.altLanguage,
-            altTranslations: apiAtt.altTranslations
+            altTranslations: apiAtt.altTranslations,
+            origin: apiAtt.origin, audioKind: apiAtt.audioKind, voicemailCallId: apiAtt.voicemailCallId
         )
     }
 

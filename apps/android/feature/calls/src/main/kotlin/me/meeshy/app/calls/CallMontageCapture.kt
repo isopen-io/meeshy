@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -22,6 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -52,6 +54,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import me.meeshy.feature.calls.R
 import me.meeshy.sdk.model.PermissionNature
+import me.meeshy.sdk.model.call.CallScreenMode
+import me.meeshy.sdk.model.call.effects.CallEffectsStackRule
 import me.meeshy.sdk.model.call.frames.CallFrameDesign
 import me.meeshy.sdk.model.call.frames.CallFramePerson
 import me.meeshy.sdk.model.call.frames.CallLiveFrameRule
@@ -78,26 +82,55 @@ private val STOP_SQUARE = 24.dp
  * Choisir un cadre ne le pose pas sur l'appel (#13732) : il ne sert que la capture, et l'option « Cadre » le
  * garde pendant l'appel. La scène suit `CallMontageFrameStage` d'iOS : le cadre posé sur le flux s'il est servi
  * en direct — le cadre gardé compris, dont la surface d'appel s'arrête sous le mode (#13738) —, sinon l'aperçu
- * peint. La prise se déclenche sur l'élément centré du carrousel (#13733).
+ * peint. La prise se déclenche sur l'élément centré du carrousel (#13733). La couche fond et la barre avec le carrousel
+ * montent du bas, par [CallModeLayer] (#17814).
  */
 @Composable
 internal fun CallMontageMode(
+    visible: Boolean,
     state: CallUiState,
     localTrack: VideoTrack?,
     remoteTrack: VideoTrack?,
     eglContext: EglBase.Context?,
     reduceMotion: Boolean,
     onClose: () -> Unit,
+    onOpenEffects: () -> Unit = {},
+) {
+    CallModeLayer(visible = visible, mode = CallScreenMode.Montage, reduceMotion = reduceMotion) { chrome ->
+        CallMontageContent(
+            state, localTrack, remoteTrack, eglContext, reduceMotion, onClose, onOpenEffects,
+            pickerModifier = Modifier.align(Alignment.BottomCenter).then(chrome).systemBarsPadding(),
+        )
+    }
+}
+
+@Composable
+private fun CallMontageContent(
+    state: CallUiState,
+    localTrack: VideoTrack?,
+    remoteTrack: VideoTrack?,
+    eglContext: EglBase.Context?,
+    reduceMotion: Boolean,
+    onClose: () -> Unit,
+    onOpenEffects: () -> Unit,
     pickerModifier: Modifier,
 ) {
     val frameViewModel: CallLiveFrameViewModel = hiltViewModel()
     val captureViewModel: CallCaptureViewModel = hiltViewModel()
+    val effects = hiltViewModel<CallEffectsViewModel>().effects
     val capture = captureViewModel.controller
+    val layers by effects.layers.collectAsStateWithLifecycle()
+    val config by effects.config.collectAsStateWithLifecycle()
     val frame by frameViewModel.controller.state.collectAsStateWithLifecycle()
     val pick by capture.pick.collectAsStateWithLifecycle()
     val constrained = rememberCallDeviceConstrained()
     val people = remember(state.peerName, frame.remoteSharedName) { frameViewModel.controller.people(state.peerName, frame.remoteSharedName) }
     LaunchedEffect(capture) { capture.open(frame.frameId) }
+    // La pile de trois couches suit ce qui est appliqué : le cadre choisi ici, le filtre et le visage posés par Effets.
+    val frameLayer = CallFrameLayer.chosen(pick, people.size)
+    LaunchedEffect(frameLayer, config) {
+        effects.setLayers(CallEffectsStackRule.layers(effects.layers.value, frameLayer, config))
+    }
     val scene = remember(people, pick, state.isCameraOn, state.isFrontCamera, state.isPeerCameraOff) {
         CallCaptureScene(
             look = CallMontagePickRule.look(pick, people.size),
@@ -127,6 +160,14 @@ internal fun CallMontageMode(
         reduceMotion = reduceMotion,
         onClose = onClose,
         modifier = pickerModifier,
+        layers = layers,
+        effectsOffered = state.offersEffectsMode(),
+        onRemoveEffect = effects::removeLayer,
+        onOpenEffects = { category ->
+            effects.requestEffectsCategory(category)
+            onOpenEffects()
+        },
+        captions = { CallModeCaptions(state) },
     )
 }
 
@@ -222,6 +263,7 @@ internal fun CallMontageCaptureLayer(
         state.recordingStartedAtMillis?.let { startedAt ->
             CallCaptureRecordingStop(
                 startedAtMillis = startedAt,
+                elapsedMillis = { controller.recordingElapsedMillis() ?: 0L },
                 onStop = { scope.launch { controller.stopRecording() } },
                 modifier = Modifier.align(Alignment.Center),
             )
@@ -300,15 +342,32 @@ private fun CaptureFlash(flashCount: Int, reduceMotion: Boolean) {
     )
 }
 
-/** Pendant le film : le chrono, puis le bouton stop (iOS `CallModeRecordingStop`). */
+/**
+ * La durée du film, relue chaque seconde pleine depuis [elapsedMillis] (l'horloge monotone du contrôleur, #20288) ; la
+ * dernière source reçue est celle qu'on lit, sans redémarrer le chrono.
+ */
 @Composable
-internal fun CallCaptureRecordingStop(startedAtMillis: Long, onStop: () -> Unit, modifier: Modifier = Modifier) {
-    val elapsed by produceState(0L, startedAtMillis) {
+internal fun rememberRecordingElapsed(startedAtMillis: Long, elapsedMillis: () -> Long): State<Long> {
+    val latest by rememberUpdatedState(elapsedMillis)
+    return produceState(0L, startedAtMillis) {
         while (true) {
-            value = System.currentTimeMillis() - startedAtMillis
+            value = latest()
             delay(1_000L - value % 1_000L)
         }
     }
+}
+
+/** Pendant le film : le chrono, puis le bouton stop (iOS `CallModeRecordingStop`). */
+@Composable
+internal fun CallCaptureRecordingStop(
+    startedAtMillis: Long,
+    elapsedMillis: () -> Long,
+    onStop: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val elapsed by rememberRecordingElapsed(startedAtMillis, elapsedMillis)
+    val clock = CallModeGestureRule.clock(elapsed)
+    val spokenClock = stringResource(R.string.call_mode_recording_elapsed, clock)
     val stopLabel = stringResource(R.string.call_mode_record_stop)
     val stopHint = stringResource(R.string.call_mode_record_stop_hint)
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(MeeshySpacing.md)) {
@@ -317,13 +376,13 @@ internal fun CallCaptureRecordingStop(startedAtMillis: Long, onStop: () -> Unit,
                 .clip(CircleShape)
                 .background(Color.Black.copy(alpha = 0.6f))
                 .padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.xs)
-                .clearAndSetSemantics { },
+                .clearAndSetSemantics { contentDescription = spokenClock },
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.sm),
         ) {
             Box(Modifier.size(8.dp).clip(CircleShape).background(CallPalette.Decline))
             Text(
-                CallModeGestureRule.clock(elapsed),
+                clock,
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
                 color = CallPalette.Ink,

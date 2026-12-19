@@ -1,0 +1,105 @@
+/*
+ * LA BARRE DE RECHERCHE DE LA LISTE (#21704) — miroir de `ConversationListView+BottomBar.swift`.
+ *
+ * Le focus se dit sur la BOÎTE (`.field-box` retire le contre-anneau de la saisie, #5816) : un rebond à 1,02,
+ * un cerne de 2 px en couleur de marque posé par une ombre intérieure (jamais une bordure élargie, qui décalerait la
+ * mise en page), et la loupe à 1,15. L'effacement entre en pop ; la bande des communautés monte en glissé amorti
+ * et redescend en fondu. Seuls `scale`, `transform` et `opacity` s'animent ; les jetons de `kit-motion.css`
+ * portent la réduction de mouvement, et sous mouvement réduit il ne reste que des fondus.
+ */
+[data-search-box] {
+  transition: scale var(--motion-morph-duration) var(--motion-morph);
+}
+
+[data-search-box]:focus-within {
+  scale: 1.02;
+  box-shadow: inset 0 0 0 2px var(--color-ios-brand);
+}
+
+[data-search-loupe] {
+  transition: scale var(--motion-morph-duration) var(--motion-morph);
+}
+
+[data-search-box]:focus-within [data-search-loupe] {
+  scale: 1.15;
+}
+
+[data-search-clear] {
+  animation: list-search-pop var(--motion-morph-duration) var(--motion-morph) both;
+}
+
+[data-search-communities-band] {
+  animation: list-search-band-in var(--motion-rise-duration) var(--motion-rise) both;
+}
+
+[data-search-communities-band][data-leaving] {
+  pointer-events: none;
+  animation: list-search-band-out var(--motion-reduced-duration) var(--motion-rise) forwards;
+}
+
+@keyframes list-search-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes list-search-band-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes list-search-band-out {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-search-box]:focus-within,
+  [data-search-box]:focus-within [data-search-loupe] {
+    scale: none;
+  }
+
+  [data-search-clear],
+  [data-search-communities-band] {
+    animation-name: list-search-fade;
+  }
+
+  [data-search-communities-band][data-leaving] {
+    animation-name: list-search-fade-out;
+  }
+}
+
+@keyframes list-search-fade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes list-search-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}

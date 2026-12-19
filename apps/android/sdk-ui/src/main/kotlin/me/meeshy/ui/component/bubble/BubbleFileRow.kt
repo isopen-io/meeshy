@@ -1,19 +1,11 @@
 package me.meeshy.ui.component.bubble
 
-import androidx.compose.animation.AnimatedContent
+import me.meeshy.ui.motion.QuietAnimatedContent
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -22,6 +14,10 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontStyle
 import me.meeshy.sdk.model.piece.PieceBadge
+import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.motion.meeshyContentTransform
+import me.meeshy.ui.motion.meeshyPopIn
+import me.meeshy.ui.motion.meeshyPopOut
 import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.theme.MeeshyTheme
 import androidx.compose.foundation.background
@@ -54,6 +50,8 @@ import androidx.compose.ui.unit.dp
 import me.meeshy.sdk.model.contacts.vcard.ContactCardFile
 import me.meeshy.ui.R
 import me.meeshy.ui.component.MeeshyAvatar
+import me.meeshy.ui.component.kit.MeeshyProgressRing
+import me.meeshy.ui.component.kit.MeeshyProgressRingTint
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyRadius
 import me.meeshy.ui.theme.MeeshySpacing
@@ -101,7 +99,7 @@ public fun BubbleFileRow(
                 }
             }
             .padding(horizontal = MeeshySpacing.sm, vertical = MeeshySpacing.xs)
-            .animateContentSize(MeeshyMotion.springDefault()),
+            .sizeFollowsContent(LocalReduceMotion.current),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         DocumentFileCard(file = file, onColor = onColor, trailing = { FileBadgeView(badge = badge, onColor = onColor) })
@@ -155,11 +153,15 @@ private fun FileBadgeView(badge: PieceBadge, onColor: Color) {
         PieceBadge.Failed -> 4
         else -> 0
     }
-    AnimatedContent(
+    val reduceMotion = LocalReduceMotion.current
+    QuietAnimatedContent(
         targetState = kind,
         transitionSpec = {
-            (fadeIn(tween(150)) + scaleIn(MeeshyMotion.springFast(), initialScale = 0.8f)) togetherWith
-                (fadeOut(tween(150)) + scaleOut(targetScale = 0.8f))
+            meeshyContentTransform(
+                reduceMotion,
+                meeshyPopIn(reduceMotion, initialScale = BADGE_FROM_SCALE) togetherWith
+                    meeshyPopOut(reduceMotion, targetScale = BADGE_FROM_SCALE),
+            )
         },
         label = "file-badge",
         modifier = Modifier.clearAndSetSemantics {},
@@ -180,6 +182,12 @@ private fun FileBadgeView(badge: PieceBadge, onColor: Color) {
     }
 }
 
+/** La taille de la rangée suit son contenu sur le ressort par défaut ; immédiate sous « Réduire les animations ». */
+private fun Modifier.sizeFollowsContent(reduceMotion: Boolean): Modifier =
+    if (reduceMotion) this else animateContentSize(MeeshyMotion.springDefault())
+
+private const val BADGE_FROM_SCALE = 0.8f
+
 @Composable
 private fun BadgeDisc(onColor: Color, content: @Composable () -> Unit) {
     Box(
@@ -188,25 +196,29 @@ private fun BadgeDisc(onColor: Color, content: @Composable () -> Unit) {
     ) { content() }
 }
 
-/** L'anneau de progression : l'arc glisse vers chaque nouvelle valeur au lieu de sauter ; indéterminé tant que la taille est inconnue. */
+/**
+ * L'anneau de progression du kit : l'arc glisse vers chaque nouvelle valeur, balaie tant que la taille est inconnue, et
+ * porte la croix d'annulation au centre. Décoratif : la rangée porte déjà son nom accessible.
+ */
 @Composable
 private fun DownloadProgressRing(percent: Int?, onColor: Color) {
-    Box(modifier = Modifier.size(28.dp), contentAlignment = Alignment.Center) {
-        if (percent == null) {
-            CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp, color = onColor)
+    MeeshyProgressRing(
+        progress = percent?.let { it / 100f },
+        label = null,
+        diameter = DOWNLOAD_RING_DIAMETER,
+        tint = MeeshyProgressRingTint.Solid(onColor),
+        showsPercent = false,
+        sweeps = percent == null,
+        center = if (percent != null) {
+            { Icon(MeeshyIcons.Close, null, tint = onColor, modifier = Modifier.size(DOWNLOAD_RING_CROSS)) }
         } else {
-            val animated by animateFloatAsState(percent / 100f, tween(200, easing = LinearEasing), label = "file-progress")
-            CircularProgressIndicator(
-                progress = { animated },
-                modifier = Modifier.size(24.dp),
-                strokeWidth = 2.dp,
-                color = onColor,
-                trackColor = onColor.copy(alpha = 0.2f),
-            )
-            Icon(MeeshyIcons.Close, null, tint = onColor, modifier = Modifier.size(10.dp))
-        }
-    }
+            null
+        },
+    )
 }
+
+private val DOWNLOAD_RING_DIAMETER = 28.dp
+private val DOWNLOAD_RING_CROSS = 12.dp
 
 /**
  * **Une pièce chiffrée de bout en bout** (#13493, miroir de la mention scellée du fil) : un cadenas et « Pièce chiffrée »,
@@ -257,7 +269,7 @@ private fun BubbleContactCardRow(file: BubbleFile, onColor: Color, onClick: (() 
                 else base.clickable(role = Role.Button, onClick = onClick).semantics(mergeDescendants = true) { contentDescription = spoken }
             }
             .padding(MeeshySpacing.sm)
-            .animateContentSize(MeeshyMotion.springDefault()),
+            .sizeFollowsContent(LocalReduceMotion.current),
     ) {
         Row(
             modifier = Modifier.heightIn(min = 44.dp),

@@ -40,6 +40,9 @@ struct FocalProtectedContent<Content: View>: View {
             // #8537 — le message révélé lève AUSSI le voile de ses pièces
             // floutées : un toucher montre l'image, le suivant l'ouvre.
             .environment(\.focalMessageRevealed, reveal.isRevealed)
+            // Sous le voile, la fiche d'un sticker ne s'ouvre ni au toucher ni
+            // par l'accessibilité (#23113).
+            .transformEnvironment(\.stickerSheetOpens) { $0 = $0 && !isMasked }
             .blur(radius: isMasked ? 18 : 0)
             .allowsHitTesting(!isMasked)
             .overlay {
@@ -55,7 +58,6 @@ struct FocalProtectedContent<Content: View>: View {
                     revealAffordance
                 } else if reveal.isRevealed, case .openFullscreen(let media) = tapAfterReveal, let onMediaTap {
                     Button {
-                        HapticFeedback.light()
                         onMediaTap(media)
                     } label: {
                         Color.clear.contentShape(Rectangle())
@@ -75,7 +77,6 @@ struct FocalProtectedContent<Content: View>: View {
         // dupliquée ici avec ses propres clés i18n, et ni l'une ni l'autre ne
         // disait qu'une vue unique se CONSOMME au toucher.
         ProtectedVeilAffordance(isViewOnce: isViewOnce, isDark: isDark, hint: tap.accessibilityHint) {
-            HapticFeedback.medium()
             reveal.requestReveal(
                 request: BubbleBlurRevealLifecycle.RevealRequest(
                     messageId: messageId,

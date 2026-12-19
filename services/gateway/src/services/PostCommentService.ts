@@ -7,7 +7,9 @@ import { TrackingLinkService } from './TrackingLinkService';
 import { syncCommentTrackingLinks } from './posts/publicationTrackingLinks';
 import { normalizeLanguageCode } from '@meeshy/shared/utils/language-normalize';
 import { parseSharedPlace } from './location/sharedPlace';
-import { parseMessageSticker } from './stickers/messageSticker';
+import { stickerFromMetadata, writableMessageSticker } from './stickers/messageSticker';
+import type { StickerCitationToRecord } from './stickers/stickerRefAdmission';
+import { UserStickerCitations } from './stickers/UserStickerCitations';
 import { assertCommentMediaClaimable, claimCommentMedia, transcribeCommentAudio } from './posts/commentMediaClaim';
 import { applyCommentMediaOrder } from './posts/mediaOrder';
 import type { QuotedPostMedia } from './posts/quotedPostMediaSnapshot';
@@ -20,6 +22,7 @@ import { assertReactionAllowed } from '../utils/reaction-limit-guard.js';
 import { EngagementService } from './engagement/EngagementService';
 import { creditPostEngagement, creditSource, reclaimContentCredits, removalReclaimsAuthorCredits, type PostEngagementRecorder } from './posts/postEngagementCredits';
 import { creditEngagedReaderView } from './posts/postViewCredit';
+import { separatedCommentAuthors, withoutSeparatedAuthors } from './posts/separatedCommentAuthors';
 
 const log = enhancedLogger.child({ module: 'PostCommentService' });
 
@@ -35,6 +38,7 @@ const CREATED_COMMENT_SELECT = {
   originalLanguage: true,
   translations: true,
   likeCount: true,
+  reactionSummary: true,
   replyCount: true,
   effectFlags: true,
   parentId: true,
@@ -94,6 +98,9 @@ export class PostCommentService {
       /// BLANCHI par `parseMessageSticker` avant écriture ; l'image rendue,
       /// elle, arrive par `mediaIds` comme tout média de commentaire.
       sticker?: unknown;
+      /// Le sticker de bibliothèque que ce commentaire CITE (#23142), déjà admis par
+      /// `admitCommentSticker` : la citation se range une fois le commentaire né.
+      stickerCitation?: StickerCitationToRecord | null;
       /// Le média du POST COMMENTÉ que ce commentaire CITE (#6578), déjà ADMIS
       /// par `admitQuotedPostMedia` — ce service ne revalide pas l'appartenance,
       /// il n'en a pas les moyens (il ne reçoit que l'instantané). La garde vit
@@ -109,6 +116,7 @@ export class PostCommentService {
       mobileTranscription,
       location,
       sticker,
+      stickerCitation,
       quotedPostMedia,
     } = options;
     // Un id répété ne doit consommer qu'une place — `Set` préserve l'ordre de
@@ -141,7 +149,7 @@ export class PostCommentService {
     // dans `metadata.location`, même décision assumée que pour message/post
     // (cf. services/location/sharedPlace.ts).
     const sharedPlace = parseSharedPlace(location);
-    const stickerDescriptor = parseMessageSticker(sticker);
+    const stickerDescriptor = writableMessageSticker(sticker);
 
     const creation = {
       data: {
@@ -210,6 +218,12 @@ export class PostCommentService {
     [...new Set([post.authorId, parentAuthorId])].forEach((otherId) => {
       if (otherId) notePairInteraction(this.prisma, { actorId: authorId, otherId, nature: 'comment', at: comment.createdAt });
     });
+    if (stickerCitation) {
+      await this.afterBirth('sticker.citation', comment.id, () => new UserStickerCitations({ prisma: this.prisma }).record({
+        stickerId: stickerCitation.stickerId,
+        subject: { kind: 'comment', postId, commentId: comment.id },
+      }));
+    }
     if (parentId) {
       await this.afterBirth('parent.replyCount', comment.id, () => this.prisma.postComment.update({
         where: { id: parentId },
@@ -260,7 +274,7 @@ export class PostCommentService {
   ) {
     const existing = await this.prisma.postComment.findFirst({
       where: { id: commentId, deletedAt: NOT_DELETED },
-      select: { id: true, postId: true, authorId: true, content: true },
+      select: { id: true, postId: true, authorId: true, content: true, metadata: true },
     });
     if (!existing) return null;
     if (existing.authorId !== userId) throw new Error('FORBIDDEN');
@@ -270,9 +284,13 @@ export class PostCommentService {
     if (await this.commentsClosedOn(existing.postId)) throw new Error('COMMENTS_DISABLED');
 
     // Contenu blanc : accepté SEULEMENT pour un commentaire à média (retrait
-    // de légende) — un commentaire texte ne s'édite pas vers du vide (le
-    // retrait passe par DELETE).
-    if (data.content !== undefined && data.content.trim() === '') {
+    // de légende) ou à sticker hérité VALIDE (#23325, « sticker + texte » qui
+    // garde son sticker) — un commentaire texte ne s'édite pas vers du vide
+    // (le retrait passe par DELETE).
+    // #23142 — le texte d'un commentaire-sticker par référence EST celui du sticker : il ne se réécrit pas,
+    // comme celui d'un message sticker.
+    if (data.content !== undefined && stickerFromMetadata(existing.metadata)?.ref !== undefined) throw new Error('STICKER_CONTENT_NOT_EDITABLE');
+    if (data.content !== undefined && data.content.trim() === '' && stickerFromMetadata(existing.metadata) === null) {
       const mediaCount = await this.prisma.postMedia.count({ where: { commentId } });
       if (mediaCount === 0) throw new Error('EMPTY_CONTENT');
     }
@@ -305,6 +323,7 @@ export class PostCommentService {
         isEdited: true,
         translations: true,
         likeCount: true,
+        reactionSummary: true,
         replyCount: true,
         effectFlags: true,
         parentId: true,
@@ -339,7 +358,7 @@ export class PostCommentService {
     if (contentChanged) {
       await reproduceEditedSubjectNotifications(
         this.prisma,
-        { subject: { kind: 'comment', id: commentId }, content: comment.content },
+        { subject: { kind: 'comment', id: commentId }, content: comment.content, sticker: stickerFromMetadata(comment.metadata) },
         getSharedNotificationService()
       ).catch((err: unknown) => {
         log.warn('updateComment: notification reproduction failed', { commentId, err });
@@ -388,6 +407,7 @@ export class PostCommentService {
         isEdited: true,
         translations: true,
         likeCount: true,
+        reactionSummary: true,
         replyCount: true,
         effectFlags: true,
         parentId: true,
@@ -417,6 +437,7 @@ export class PostCommentService {
       deletedAt: NOT_DELETED,
       AND: [
         { OR: [{ parentId: null }, { parentId: { isSet: false } }] },
+        ...withoutSeparatedAuthors(await separatedCommentAuthors(this.prisma, currentUserId)),
       ],
     };
 
@@ -437,6 +458,7 @@ export class PostCommentService {
         originalLanguage: true,
         translations: true,
         likeCount: true,
+        reactionSummary: true,
         replyCount: true,
         reactionCount: true,
         effectFlags: true,
@@ -494,9 +516,19 @@ export class PostCommentService {
   async getReplies(commentId: string, cursor?: string, limit: number = 20, currentUserId?: string) {
     const cursorData = cursor ? decodeCursor(cursor) : null;
 
+    const separated = await separatedCommentAuthors(this.prisma, currentUserId);
+    if (separated.length > 0) {
+      const parentBySeparated = await this.prisma.postComment.findFirst({
+        where: { id: commentId, authorId: { in: separated } },
+        select: { id: true },
+      });
+      if (parentBySeparated) return { items: [], nextCursor: null, hasMore: false };
+    }
+
     const where: any = {
       parentId: commentId,
       deletedAt: NOT_DELETED,
+      AND: withoutSeparatedAuthors(separated),
     };
 
     // Replies are ordered ASCENDING (oldest → newest, threaded reading order),
@@ -520,6 +552,7 @@ export class PostCommentService {
         originalLanguage: true,
         translations: true,
         likeCount: true,
+        reactionSummary: true,
         replyCount: true,
         reactionCount: true,
         effectFlags: true,

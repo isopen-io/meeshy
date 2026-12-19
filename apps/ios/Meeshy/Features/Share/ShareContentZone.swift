@@ -20,6 +20,15 @@ nonisolated enum ShareMessagePreview {
         return count > 1 ? "\(kind) · \(count)" : kind
     }
 
+    /// La capture de « Ce qui part » (#18831) : noire pour un contenu qui
+    /// disparaît ET pour un message flouté (par le message ou une pièce). Écrit
+    /// sur les seuls membres du SDK : ce fichier est aussi compilé dans
+    /// l'extension de partage, qui n'a pas `Message.exitOffer`.
+    static func shieldsCapture(_ message: Message) -> Bool {
+        message.contentExitLaw.capture.shieldsCapture()
+            || message.isBlurred || message.attachments.contains { $0.declaresBlur }
+    }
+
     static func kindLabel(_ attachment: MessageAttachment) -> String {
         switch attachment.kind {
         case .image: return String(localized: "forward.preview.image", defaultValue: "Photo", bundle: .meeshyShare)
@@ -56,7 +65,7 @@ struct ShareContentZone: View {
         HStack {
             Text(headerTitle)
                 .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .semibold))
-                .foregroundColor(theme.textMuted)
+                .foregroundStyle(theme.textMuted)
                 .accessibilityAddTraits(.isHeader)
             Spacer()
             if plan.limits.trimCount > 0, case .incoming = model.subject {
@@ -88,6 +97,8 @@ struct ShareContentZone: View {
             return "\(ShareSheetCopy.contentZone) · \(ShareSheetCopy.pieceOf(index, pieces.count))"
         case .incoming(let incoming) where !incoming.media.isEmpty:
             return "\(ShareSheetCopy.contentZone) · \(incoming.media.count)"
+        case .card(let shareCard):
+            return ShareSheetCopy.cardZone(shareCard.kind)
         default:
             return ShareSheetCopy.contentZone
         }
@@ -107,12 +118,13 @@ struct ShareContentZone: View {
         case .link(let url):
             card(icon: "link", title: url.host ?? url.absoluteString, subtitle: url.absoluteString)
         case .card(let shareCard):
-            card(icon: Self.icon(for: shareCard.kind), title: shareCard.title, subtitle: shareCard.subtitle, imageURL: shareCard.imageURL)
+            card(icon: Self.icon(for: shareCard.kind), title: shareCard.title, subtitle: shareCard.subtitle,
+                 imageURL: shareCard.imageURL, detail: shareCard.detail)
         case .incoming(let incoming):
             ForEach(incoming.shortfalls, id: \.self) { shortfall in
                 Label(ShareSheetCopy.shortfall(shortfall), systemImage: Self.symbol(for: shortfall))
                     .font(MeeshyFont.relative(MeeshyFont.footnoteSize))
-                    .foregroundColor(theme.textMuted)
+                    .foregroundStyle(theme.textMuted)
                     .fixedSize(horizontal: false, vertical: true)
             }
             if !incoming.media.isEmpty {
@@ -166,25 +178,25 @@ struct ShareContentZone: View {
                     .fill(Color(hex: accentColor))
                     .frame(width: 3, height: 32)
                 if let first = message.attachments.first, withdrawn == nil {
-                    thumbnail(first).captureShield(message.contentExitLaw.capture.shieldsCapture())
+                    thumbnail(first).captureShield(ShareMessagePreview.shieldsCapture(message))
                 }
                 VStack(alignment: .leading, spacing: 1) {
                     Text(message.senderName ?? "?")
                         .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .semibold))
-                        .foregroundColor(Color(hex: accentColor))
+                        .foregroundStyle(Color(hex: accentColor))
                         .lineLimit(1)
                     Text(withdrawn.map { _ in ShareSheetCopy.withdrawn(withdrawn?.reason ?? .unavailable) } ?? ShareMessagePreview.text(for: message))
                         .font(MeeshyFont.relative(MeeshyFont.footnoteSize))
-                        .foregroundColor(theme.textMuted)
+                        .foregroundStyle(theme.textMuted)
                         .lineLimit(2)
-                        .captureShield(message.contentExitLaw.capture.shieldsCapture())
+                        .captureShield(ShareMessagePreview.shieldsCapture(message))
                 }
                 .accessibilityElement(children: .combine)
                 Spacer(minLength: 0)
                 if plan.kept.count > 1, withdrawn == nil {
                     Button { withAnimation { model.removeMessage(message.id) } } label: {
                         Image(systemName: "xmark.circle.fill")
-                            .foregroundColor(theme.textMuted)
+                            .foregroundStyle(theme.textMuted)
                             .frame(width: MeeshyControlSize.tapTarget, height: MeeshyControlSize.tapTarget)
                     }
                     .accessibilityLabel(ShareSheetCopy.remove)
@@ -203,17 +215,18 @@ struct ShareContentZone: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(ShareMessagePreview.kindLabel(piece))
                     .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .semibold))
-                    .foregroundColor(theme.textPrimary)
+                    .foregroundStyle(theme.textPrimary)
                 Text(message.senderName ?? "")
                     .font(MeeshyFont.relative(MeeshyFont.footnoteSize))
-                    .foregroundColor(theme.textMuted)
+                    .foregroundStyle(theme.textMuted)
             }
             Spacer(minLength: 0)
         }
         .accessibilityElement(children: .combine)
     }
 
-    private func card(icon: String, title: String, subtitle: String?, imageURL: String? = nil) -> some View {
+    private func card(icon: String, title: String, subtitle: String?, imageURL: String? = nil,
+                      detail: String? = nil) -> some View {
         HStack(spacing: MeeshySpacing.md) {
             if let imageURL {
                 ProgressiveCachedImage(thumbHash: nil, thumbnailUrl: imageURL, fullUrl: imageURL) {
@@ -225,7 +238,7 @@ struct ShareContentZone: View {
             } else {
                 Image(systemName: icon)
                     .font(MeeshyFont.relative(MeeshyIconSize.xl))
-                    .foregroundColor(Color(hex: accentColor))
+                    .foregroundStyle(Color(hex: accentColor))
                     .frame(width: 48, height: 48)
                     .background(RoundedRectangle(cornerRadius: MeeshyRadius.xs).fill(Color(hex: accentColor).opacity(MeeshyOpacity.light)))
                     .accessibilityHidden(true)
@@ -233,13 +246,19 @@ struct ShareContentZone: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                     .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .semibold))
-                    .foregroundColor(theme.textPrimary)
+                    .foregroundStyle(theme.textPrimary)
                     .lineLimit(3)
                 if let subtitle {
                     Text(subtitle)
                         .font(MeeshyFont.relative(MeeshyFont.footnoteSize))
-                        .foregroundColor(theme.textMuted)
+                        .foregroundStyle(theme.textMuted)
                         .lineLimit(1)
+                }
+                if let detail {
+                    Text(detail)
+                        .font(MeeshyFont.relative(MeeshyFont.footnoteSize))
+                        .foregroundStyle(theme.textPrimary)
+                        .lineLimit(3)
                 }
             }
             Spacer(minLength: 0)
@@ -270,7 +289,7 @@ struct ShareContentZone: View {
         if let first = plan.withdrawn.first, !plan.kept.isEmpty {
             Label("\(ShareSheetCopy.withdrawn(first.reason)) \(ShareSheetCopy.othersLeave(plan.kept.count))", systemImage: "eye.slash")
                 .font(MeeshyFont.relative(MeeshyFont.footnoteSize))
-                .foregroundColor(theme.textMuted)
+                .foregroundStyle(theme.textMuted)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -285,7 +304,6 @@ struct ShareContentZone: View {
                 accentColor: accentColor,
                 isDark: isDark,
                 onSelect: { seconds in
-                    HapticFeedback.light()
                     model.chosenDurationSeconds = seconds
                 }
             )

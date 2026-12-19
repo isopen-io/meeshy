@@ -57,8 +57,8 @@ extension CachePolicy {
     public static let conversationMedia = CachePolicy(ttl: .months(6), staleTTL: .minutes(10), maxItemCount: nil, storageLocation: .grdb)
     public static let participants = CachePolicy(ttl: .hours(24), staleTTL: .minutes(5), maxItemCount: nil, storageLocation: .grdb)
     /// Profil d'un autre utilisateur. TTL 30 j + fenêtre fraîche courte : affichage
-    /// cache instantané, prolongé à chaque visite via `touch`, revalidation SWR
-    /// silencieuse au-delà de la fenêtre fraîche.
+    /// cache instantané, prolongé à chaque revalidation réussie (jamais à la simple
+    /// lecture, #18937), revalidation SWR silencieuse au-delà de la fenêtre fraîche.
     public static let userProfiles = CachePolicy(ttl: .days(30), staleTTL: .minutes(5), maxItemCount: 100, storageLocation: .grdb)
     public static let mediaImages = CachePolicy(ttl: .years(1), staleTTL: nil, maxItemCount: nil, storageLocation: .disk(subdir: "Images", maxBytes: 300_000_000))
     public static let mediaAudio = CachePolicy(ttl: .months(6), staleTTL: nil, maxItemCount: nil, storageLocation: .disk(subdir: "Audio", maxBytes: 200_000_000))
@@ -91,7 +91,7 @@ extension CachePolicy {
     /// spinner compris, alors que `purgeStoryTray` retire déjà les stories
     /// sorties de leur propre fenêtre de visibilité. La validité d'une story et
     /// la durée de vie du conteneur sont deux choses distinctes : on garde le
-    /// cache 72 h (directive user 2026-07-27), la purge se charge du reste.
+    /// cache 72 h, la purge se charge du reste.
     public static let stories = CachePolicy(ttl: .hours(72), staleTTL: .minutes(5), maxItemCount: nil, storageLocation: .grdb)
     public static let notifications = CachePolicy(ttl: .hours(24), staleTTL: .minutes(2), maxItemCount: 200, storageLocation: .grdb)
     /// Call journal. Calls are immutable once terminal, so a long TTL is safe;

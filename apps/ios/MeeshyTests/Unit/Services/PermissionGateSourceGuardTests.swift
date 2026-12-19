@@ -190,12 +190,19 @@ final class PermissionGateSourceGuardTests: XCTestCase {
     /// La bannière in-app est le seul chemin où l'on peut demander AVANT que
     /// l'utilisateur accepte — c'est ce que demande le cahier des charges.
     func test_incomingCallView_requestsMicrophoneBeforeAnswering() throws {
-        let src = try source("Meeshy/Features/Call/Views/IncomingCallView.swift")
-        let fn = try body(from: "private func acceptCall() {", to: "var body: some View", in: src)
+        let view = try source("Meeshy/Features/Call/Views/IncomingCallView.swift")
+        let banner = try source("Meeshy/Features/Call/Views/CallInAppBannerView.swift")
+        let answering = try source("Meeshy/Features/Call/Services/IncomingCallAnswer.swift")
+        let accept = try body(from: "private func acceptCall() {", to: "var body: some View", in: view)
+        let fn = try body(from: "static func answer(", to: "private static func applyMicrophoneChoice(", in: answering)
 
+        XCTAssertTrue(accept.contains("IncomingCallAnswer.answer(callManager"),
+                      "L'écran d'appel décroche par le site unique.")
+        XCTAssertTrue(banner.contains("IncomingCallAnswer.answer(callManager"),
+                      "La bannière d'appel (#23183) décroche par le même site.")
         XCTAssertTrue(fn.contains("MediaPermissionCoordinator.ensureMicrophone()"),
                       "Le tap « Accepter » doit garantir le micro avant de répondre.")
-        XCTAssertTrue(fn.contains("callManager.endCall()"),
+        XCTAssertTrue(fn.contains("call.endCall()"),
                       "Un refus micro doit raccrocher plutôt que de répondre muet.")
     }
 
@@ -243,7 +250,7 @@ final class PermissionGateSourceGuardTests: XCTestCase {
     /// composeur, servi seul en plein écran, porte la même promesse.
     func test_cameraView_rendersDeniedPanelInsteadOfBlackPreview() throws {
         // #9134 — l'aperçu est PARTAGÉ par les deux montages du viseur.
-        let src = try source("Meeshy/Features/Composer/ComposerCaptureViews.swift")
+        let src = try source("Meeshy/Features/Composer/ComposerCapturePreview.swift")
         XCTAssertTrue(src.contains("CameraPermissionPanel()"),
                       "Le viseur doit exposer un panneau de refus.")
         XCTAssertTrue(src.contains("ComposerSceneCameraSurface.shown(stage: session.stage, permission: session.camera.permission)"),
@@ -258,7 +265,7 @@ final class PermissionGateSourceGuardTests: XCTestCase {
     /// Le strip est monté à l'ouverture du composer : y prompter revenait à
     /// réclamer l'accès aux photos avant toute intention de l'utilisateur.
     func test_recentMediaStrip_doesNotPromptOnLoad() throws {
-        let src = try source("Meeshy/Features/Main/Components/RecentMediaStrip.swift")
+        let src = try source("Meeshy/Features/Main/Components/RecentMediaStripModel.swift")
         let fn = try body(from: "func load(limit: Int", to: "func requestAccess()", in: src)
 
         XCTAssertFalse(
@@ -275,14 +282,15 @@ final class PermissionGateSourceGuardTests: XCTestCase {
     /// `didFailWithError` silencieux, et l'utilisateur attendait un recentrage
     /// qui n'arriverait jamais.
     func test_locationPicker_doesNotRequestLocationWhenUnauthorized() throws {
-        let src = try source("Meeshy/Features/Main/Components/LocationPickerView.swift")
+        let src = try source("Meeshy/Features/Main/Components/LocationPickerModel.swift")
+        let viewSrc = try source("Meeshy/Features/Main/Components/LocationPickerView.swift")
         let fn = try body(from: "func requestPermission() {", to: "func updateSelectedLocation", in: src)
 
         XCTAssertTrue(fn.contains("case .authorizedWhenInUse, .authorizedAlways:"),
                       "Le relevé ne doit partir que sur un statut autorisé.")
         XCTAssertTrue(fn.contains("manager.requestWhenInUseAuthorization()"),
                       "Le statut indéterminé doit déclencher la demande.")
-        XCTAssertTrue(src.contains("locationDeniedBanner"),
+        XCTAssertTrue(viewSrc.contains("locationDeniedBanner"),
                       "Un refus doit être expliqué dans l'UI, pas seulement journalisé.")
     }
 
@@ -292,7 +300,7 @@ final class PermissionGateSourceGuardTests: XCTestCase {
     /// ce chemin est exercé à chaque fermeture. Même signature que le crash
     /// `ScrollOffsetRelay`.
     func test_locationPickerModel_isTypeLevelNonisolated() throws {
-        let src = try source("Meeshy/Features/Main/Components/LocationPickerView.swift")
+        let src = try source("Meeshy/Features/Main/Components/LocationPickerModel.swift")
 
         XCTAssertTrue(src.contains("nonisolated final class LocationPickerModel"),
                       "Le `nonisolated` doit vivre sur le TYPE : c'est la seule annotation qui désisole la deinit.")
@@ -309,7 +317,7 @@ final class PermissionGateSourceGuardTests: XCTestCase {
     /// recevoir avant que SwiftUI ait installé le `@StateObject` publie une
     /// modification en plein cycle de rendu.
     func test_locationPickerModel_doesNotWireCoreLocationFromInit() throws {
-        let src = try source("Meeshy/Features/Main/Components/LocationPickerView.swift")
+        let src = try source("Meeshy/Features/Main/Components/LocationPickerModel.swift")
         let initBody = try body(from: "override init() {", to: "func requestPermission()", in: src)
         XCTAssertFalse(initBody.contains("manager.delegate = self"),
                        "Assigner le delegate depuis init() declenche un callback d'autorisation avant que le @StateObject soit installe.")
@@ -324,7 +332,7 @@ final class PermissionGateSourceGuardTests: XCTestCase {
     /// `kCLErrorLocationUnknown`, laissant l'UI attendre un relevé qui
     /// n'arrivera pas.
     func test_locationPicker_guardsAgainstConcurrentFixRequests() throws {
-        let src = try source("Meeshy/Features/Main/Components/LocationPickerView.swift")
+        let src = try source("Meeshy/Features/Main/Components/LocationPickerModel.swift")
         XCTAssertTrue(src.contains("isAwaitingFix"),
                       "Deux requestLocation() concurrents font annuler la premiere par CoreLocation, qui repond kCLErrorLocationUnknown.")
         let fail = try body(from: "func locationManager(_ manager: CLLocationManager, didFailWithError",
@@ -337,7 +345,8 @@ final class PermissionGateSourceGuardTests: XCTestCase {
     /// éventuel re-crash diagnosticable au lieu d'imposer une seconde correction
     /// à l'aveugle.
     func test_locationPicker_leavesBreadcrumbsOnEveryAuthorizationStep() throws {
-        let src = try source("Meeshy/Features/Main/Components/LocationPickerView.swift")
+        let src = try source("Meeshy/Features/Main/Components/LocationPickerModel.swift")
+            + (try source("Meeshy/Features/Main/Components/LocationPickerBottomCard.swift"))
         for step in ["breadcrumb.request", "breadcrumb.authorization", "breadcrumb.fix",
                      "breadcrumb.failure", "breadcrumb.selection"] {
             XCTAssertTrue(src.contains(step),
@@ -407,7 +416,7 @@ final class PermissionGateSourceGuardTests: XCTestCase {
     /// `place` avant la garde et l'inclut dans la condition de départ).
     func test_feedCommentsSheet_submitComment_capturesPlaceBeforeTheEmptyGuard() throws {
         let src = try source("Meeshy/Features/Main/Views/FeedCommentsSheet.swift")
-        let fn = try body(from: "private func submitComment(text: String, attachments: [ComposerAttachment]) {",
+        let fn = try body(from: "func submitComment(text: String, attachments: [ComposerAttachment]) {",
                           to: "// Réponse plate à 2 niveaux", in: src)
 
         XCTAssertTrue(fn.contains("let place = commentPendingPlace"),
@@ -461,7 +470,7 @@ final class PermissionGateSourceGuardTests: XCTestCase {
     /// si le bouton d'envoi ne s'active jamais. Miroir exact de
     /// `PostDetailView`'s `externalHasContent: ... || pendingPlace != nil`.
     func test_feedCommentsSheet_locationOnlyComment_countsAsContent() throws {
-        let src = try source("Meeshy/Features/Main/Views/FeedCommentsSheet.swift")
+        let src = try AppSourceGuard.unit("Meeshy/Features/Main/Views/FeedCommentsSheet.swift")
         XCTAssertTrue(
             src.contains("externalHasContent: !commentAttachments.isEmpty || audioRecorder.isRecording || commentPendingPlace != nil,"),
             "Sans commentPendingPlace dans la jauge de contenu, le bouton d'envoi reste désactivé pour un commentaire « lieu seul »."

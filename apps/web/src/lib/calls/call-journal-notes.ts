@@ -2,7 +2,7 @@ import { CALL_SCREEN_CAPTURE_DEDUPE_MS, type CallCaptureEventKind } from '@meesh
 import { CALL_RECORDING_SERVER_EVENTS } from '@meeshy/shared/types/socketio-events/call-recording-event-names';
 
 import type { CallCaption } from './call-captions';
-import type { ActiveCall } from './call-store';
+import type { ActiveCall, CallMember } from './call-store';
 
 /**
  * **CE QUE LE JOURNAL D'UN APPEL GARDE À CÔTÉ DE LA PAROLE** (#16665, loi 13
@@ -22,6 +22,8 @@ export type CallJournalNote = {
   /** Son nom à l'heure de la note : il survit à son départ de l'appel. */
   readonly name: string | null;
   readonly at: number;
+  /** Un geste de MOI (#24130) : la note se dit « Moi · a coupé son micro ». */
+  readonly mine?: boolean;
 };
 
 export type CallJournalEntry =
@@ -56,6 +58,32 @@ export function withJournalNote(call: ActiveCall, raw: CallJournalNote): ActiveC
   if (repeats(notes, note)) return call;
   const name = note.name ?? (note.userId === null ? null : (call.members[note.userId]?.name ?? null));
   return { ...call, journalNotes: [...notes, { ...note, name }].slice(-MAX_NOTES) };
+}
+
+type MediaState = Pick<CallMember, 'micMuted' | 'cameraOn' | 'screenSharing'>;
+
+/** Le champ, puis la note quand il devient vrai, puis quand il redevient faux. */
+const MEDIA = [
+  ['micMuted', 'audio-off', 'audio-on'],
+  ['cameraOn', 'video-on', 'video-off'],
+  ['screenSharing', 'screen-share-started', 'screen-share-stopped'],
+] as const;
+
+/** Ma caméra gardée en aperçu pendant mon partage reste allumée (S2.8) : partager n'est pas la couper. */
+const selfMedia = (call: ActiveCall): MediaState => ({ micMuted: call.micMuted, cameraOn: call.cameraOn || (call.cameraPreview ?? null) !== null, screenSharing: call.screenSharing });
+
+const flips = (userId: string, before: MediaState | undefined, after: MediaState) =>
+  before === undefined ? [] : MEDIA.filter(([key]) => before[key] !== after[key]).map(([key, on, off]) => ({ userId, kind: after[key] ? on : off }));
+
+/**
+ * #24130 — le micro, la caméra et le partage d'écran qui BASCULENT, les miens comme ceux des
+ * pairs présents avant et après, une fois l'appel établi. Rien ne bascule : le MÊME appel,
+ * sans copie — le moteur passe chaque écriture par ici, la boucle de qualité comprise.
+ */
+export function withMediaJournal(prev: ActiveCall, next: ActiveCall, selfId: string, at: number): ActiveCall {
+  if (prev.connectedAt === null) return next;
+  const changes = [...flips(selfId, selfMedia(prev), selfMedia(next)), ...(prev.members === next.members ? [] : Object.values(next.members).flatMap((member) => flips(member.userId, prev.members[member.userId], member)))];
+  return changes.reduce((call, { userId, kind }) => withJournalNote(call, { id: `media:${userId}:${kind}:${at}`, kind, userId, name: null, at, mine: userId === selfId }), next);
 }
 
 type Payload = Readonly<Record<string, unknown>>;

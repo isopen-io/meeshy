@@ -106,6 +106,45 @@ public struct RelationRitualCompletedEvent: Decodable, Sendable, Equatable {
     }
 }
 
+/// La famille de réglages par personne que `relation:settings-changed` nomme (`RelationSettingsScope`, #19397) : chacune
+/// se relit par sa route — `person` par `GET /relations/:userId/settings`, `battery` par `…/battery/settings`,
+/// `phoneReachability` par `…/phone-reachability/settings`.
+public enum RelationSettingsScope: String, Sendable, Equatable {
+    case person
+    case battery
+    case phoneReachability = "phone-reachability"
+}
+
+/// `relation:settings-changed` (#19397, #22123) — un de MES appareils a changé ce que j'accorde à `userId`. La charge ne
+/// porte aucune valeur : la fiche ouverte de cette personne relit la route de `scope`, qui reste la seule source. Une
+/// famille qu'un serveur plus récent ajouterait se lit `nil`, et ne concerne aucune fiche.
+public struct RelationSettingsChangedEvent: Decodable, Sendable, Equatable {
+    public let userId: String
+    public let scope: RelationSettingsScope?
+    public let at: String?
+
+    public init(userId: String, scope: RelationSettingsScope?, at: String?) {
+        self.userId = userId
+        self.scope = scope
+        self.at = at
+    }
+
+    private enum CodingKeys: String, CodingKey { case userId, scope, at }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        userId = try c.decode(String.self, forKey: .userId)
+        let rawScope = (try? c.decodeIfPresent(String.self, forKey: .scope)) ?? nil
+        scope = rawScope.flatMap(RelationSettingsScope.init(rawValue:))
+        at = (try? c.decodeIfPresent(String.self, forKey: .at)) ?? nil
+    }
+
+    /// Vrai seulement pour la fiche ouverte de CETTE personne et de CETTE famille.
+    public func concerns(userId: String, scope: RelationSettingsScope) -> Bool {
+        !userId.isEmpty && self.userId == userId && self.scope == scope
+    }
+}
+
 public extension Notification.Name {
     /// `relation:level-raised` — l'objet de la notification est un `RelationLevelRaisedEvent`.
     static let relationLevelRaised = Notification.Name("me.meeshy.relationLevelRaised")
@@ -115,9 +154,11 @@ public extension Notification.Name {
     static let relationRitualProgress = Notification.Name("me.meeshy.relationRitualProgress")
     /// `relation:ritual-completed` — l'objet est un `RelationRitualCompletedEvent`.
     static let relationRitualCompleted = Notification.Name("me.meeshy.relationRitualCompleted")
+    /// `relation:settings-changed` — l'objet est un `RelationSettingsChangedEvent`.
+    static let relationSettingsChanged = Notification.Name("me.meeshy.relationSettingsChanged")
 }
 
-/// Les quatre flux du lien, typés. Un écran s'y abonne ; il n'a pas à connaître `NotificationCenter`.
+/// Les flux du lien, typés. Un écran s'y abonne ; il n'a pas à connaître `NotificationCenter`.
 public enum RelationEvents {
     public static var levelRaised: AnyPublisher<RelationLevelRaisedEvent, Never> {
         publisher(.relationLevelRaised)
@@ -133,6 +174,10 @@ public enum RelationEvents {
 
     public static var ritualCompleted: AnyPublisher<RelationRitualCompletedEvent, Never> {
         publisher(.relationRitualCompleted)
+    }
+
+    public static var settingsChanged: AnyPublisher<RelationSettingsChangedEvent, Never> {
+        publisher(.relationSettingsChanged)
     }
 
     private static func publisher<Event>(_ name: Notification.Name) -> AnyPublisher<Event, Never> {
@@ -157,6 +202,9 @@ extension MessageSocketRoutes {
             },
             m.route(.relationRitualCompleted, RelationRitualCompletedEvent.self) { _, event in
                 NotificationCenter.default.post(name: .relationRitualCompleted, object: event)
+            },
+            m.route(.relationSettingsChanged, RelationSettingsChangedEvent.self) { _, event in
+                NotificationCenter.default.post(name: .relationSettingsChanged, object: event)
             },
         ]
     }

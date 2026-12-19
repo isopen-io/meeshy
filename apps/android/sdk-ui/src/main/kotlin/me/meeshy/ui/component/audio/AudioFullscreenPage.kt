@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -52,6 +53,9 @@ import me.meeshy.ui.component.fullscreen.icon
 import me.meeshy.ui.profile.LocalProfileSheetOpener
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
+import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.theme.MeeshyMotion
+import me.meeshy.ui.theme.MeeshyMotionToken
 
 /**
  * **Une page du plein écran audio** (iOS `AudioFullscreenPage`) : en haut la croix, le compteur « i / n » et le
@@ -137,6 +141,7 @@ internal fun AudioFullscreenPage(
                         isPlaying = isLoaded && playback.isPlaying,
                         isLoading = isLoaded && playback.isLoading,
                         accent = accent,
+                        progress = progress,
                         onSpeedChange = player::setSpeed,
                         onSkip = { seconds -> if (isLoaded) player.skip(seconds) },
                         onPlayPause = {
@@ -188,10 +193,12 @@ internal fun AudioFullscreenTopBar(
             tone = FullscreenChromeTone.Adaptive,
             leading = {
                 if (pageCount > 1) {
+                    val position = stringResource(R.string.viewer_position, pageIndex + 1, pageCount)
                     Text(
-                        text = "${pageIndex + 1} / $pageCount",
+                        text = stringResource(R.string.audio_fullscreen_page_counter, pageIndex + 1, pageCount),
                         style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
                         color = MeeshyTheme.tokens.textSecondary,
+                        modifier = Modifier.semantics { contentDescription = position },
                     )
                 }
             },
@@ -253,7 +260,11 @@ private fun AudioFullscreenIdentity(source: AudioFullscreenSource) {
  */
 @Composable
 private fun AudioChromeFade(visible: Boolean, onReveal: () -> Unit, content: @Composable () -> Unit) {
-    val alpha by animateFloatAsState(targetValue = if (visible) 1f else 0f, label = "audioFullscreenChrome")
+    val alpha by animateFloatAsState(
+        targetValue = if (visible) 1f else 0f,
+        animationSpec = MeeshyMotion.spec(MeeshyMotionToken.Rise, reduce = LocalReduceMotion.current),
+        label = "audioFullscreenChrome",
+    )
     Box {
         Box(
             Modifier

@@ -45,8 +45,18 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
-/** L'unique composeur d'exclusion, celui par lequel une annonce doit passer. */
-export const EXCLUSION_COMPOSER = '_fromSocketExcept';
+/**
+ * L'unique composeur d'exclusion, celui par lequel une annonce doit passer.
+ *
+ * **Le cliquet le reconnaît à cette ORTHOGRAPHE**, et c'est la même propriété
+ * que la loi de participation vivante : le renommer reclasse l'inventaire
+ * ENTIER, il ne l'étend pas. #23711 l'a mesuré en extrayant le composeur de
+ * `LocationHandler` vers `liveLocationAudience.ts` (budget de taille) — le
+ * cliquet est devenu ROUGE sur les DEUX annonces, sans qu'une seule ligne
+ * d'émission change. C'est son comportement juste : une chaîne qu'il ne
+ * reconnaît plus est à instruire, jamais à supposer conforme.
+ */
+export const EXCLUSION_COMPOSER = 'liveLocationAudienceFrom';
 
 /** Les deux événements qui RÉVÈLENT une coordonnée. Le retrait n'en est pas. */
 export const ANNOUNCEMENT_EVENTS = ['LOCATION_LIVE_STARTED', 'LOCATION_LIVE_UPDATED'] as const;

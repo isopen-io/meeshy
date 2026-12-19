@@ -88,6 +88,7 @@ extension MessageListViewController {
                 return
             }
             self.applyVisitState(to: &message)
+            self.stickerFusions.pose(on: &message, localId: localId, prep: self.lastSnapshotPrep, store: self.store, viewerId: self.currentUserId)
             let row = self.rowConversationContext
             let inputs = self.messageCellInputs(for: message, localId: localId, row: row)
             let handlers = self.messageCellHandlers(for: message)
@@ -183,18 +184,14 @@ extension MessageListViewController {
     ) -> EquatableFocalRow {
         let isFirstInGroup = MessageRowGrouping.isFirstInGroup(
             MessageRowGrouping.candidate(of: message),
-            at: store.index(of: localId),
-            in: store.messages
+            localId: localId, prep: lastSnapshotPrep, store: store
         )
         cell.tag = FocalScrollPerspective.cellTag(isFirstInGroup: isFirstInGroup, showsFocusDetails: focalDetailedLocalId == localId)
         let focalInput = focalRowInput(
-            localId: localId,
-            message: message,
-            row: row,
-            inputs: inputs,
-            isFirstInGroup: isFirstInGroup
+            localId: localId, message: message, row: row, inputs: inputs, isFirstInGroup: isFirstInGroup
         )
         let focalActions = focalRowActions(localId: localId, message: message, inputs: inputs, handlers: handlers, callbacks: callbacks)
+            .withWand(of: message, callbacks: callbacks, offered: isFirstInGroup)
         return EquatableFocalRow(row: FocalRow(input: focalInput, actions: focalActions))
     }
 
@@ -222,15 +219,14 @@ extension MessageListViewController {
             currentUserId: row.currentUserId,
             recipientCount: inputs.recipients
         )
-        return FocalRowInput(
+        var input = FocalRowInput(
             localId: localId,
             serverId: record?.serverId,
             content: content,
             density: self.readingMode == .script ? .script : .focal,
             isFirstInGroup: isFirstInGroup,
             isLastInGroup: inputs.isLastInGroup,
-            senderId: senderId,
-            senderDisplayName: message.senderName ?? message.senderUsername ?? "",
+            senderId: senderId, senderDisplayName: message.senderName ?? message.senderUsername ?? "",
             senderUsername: message.senderUsername,
             senderAvatarURL: message.senderAvatarURL,
             senderThumbHash: nil,
@@ -242,11 +238,9 @@ extension MessageListViewController {
             senderIsAnonymous: message.senderIsAnonymous,
             senderRing: isMine ? nil : message.senderRing,
             accentHex: row.accentHex,
-            isDark: row.isDark,
-            isDirect: row.isDirect,
+            isDark: row.isDark, isDirect: row.isDirect,
             isRightToLeft: collectionView.effectiveUserInterfaceLayoutDirection == .rightToLeft,
-            isOptimistic: isOptimistic,
-            isAgentAuthored: message.messageSource == .agent,
+            isOptimistic: isOptimistic, isAgentAuthored: message.messageSource == .agent,
             showsAgentGrammar: MeeshyFeatureFlags.isAgentGrammarEnabled,
             highlightSearchTerm: inputs.highlightTerm,
             mentionDisplayNames: inputs.mentionDisplayNames,
@@ -266,6 +260,11 @@ extension MessageListViewController {
             focusTimestamp: self.focalDetailedLocalId == localId ? self.focalFocusTimestamp(for: message.createdAt) : nil,
             availableWidth: rowAvailableWidth
         )
+        // #10690 — la rangée d'un vocal garde son message : la projection du ViewModel le perd à l'accusé.
+        input.audioHostMessage = message.attachments.contains { $0.type == .audio } ? message : nil
+        input.carriesGroupLanguageFlags = inputs.carriesGroupLanguageFlags
+        input.senderUserId = message.senderUserId
+        return input
     }
 
     func focalRowActions(
@@ -331,17 +330,7 @@ extension MessageListViewController {
     }
 
     func messageEditMenuActions(message: MeeshyMessage, callbacks: MessageCellCallbacks, offer: MessageRowOffer) -> [MessageEditMenuAction] {
-        MessageEditMenuAction.primaires(
-            messageId: message.id,
-            peutEditer: offer.canEdit,
-            editer: callbacks.edit,
-            selectionner: callbacks.select,
-            composer: message.exitOffer.offers(.publish) ? callbacks.compose : nil,
-            imager: message.exitOffer.offers(.imagine) && MessageCardSubject.isExportable(message, now: Date()) ? callbacks.imagine : nil,
-            repondre: offer.canReply ? callbacks.swipeReply : nil,
-            transferer: offer.canForward ? callbacks.swipeForward : nil,
-            plus: callbacks.moreSheet
-        )
+        MessageEditMenuAction.primaires(of: message, callbacks: callbacks, offer: offer)
     }
 
     func applyMessageContent(
@@ -371,6 +360,7 @@ extension MessageListViewController {
             BubbleSwipeContainer(
                 isMine: message.isMe,
                 messageCreatedAt: message.createdAt,
+                accentHex: self.accentColor,
                 isHiddenForOverlay: message.id == self.overlaidMessageId,
                 resistance: parts.inputs.hasTimebasedMedia ? .resistant : .normal,
                 uniformFlatDirection: self.readingMode.usesFlatRow,
@@ -389,12 +379,11 @@ extension MessageListViewController {
                     messageBubble.longMessageExpansion(longMessageExpansion).modifier(unencryptedMarking)
                 }
             }
-            .environmentObject(host)
-            .environmentObject(stories)
-            .environmentObject(statuses)
+            .environmentObject(host).environmentObject(stories).environmentObject(statuses).modifier(AvatarCircleRelay(levels: AvatarCircleDirectory.shared.levels))
             .environment(\.bubbleSkin, scene.skin)
             .environment(\.pendingUploadProgress, self.conversationViewModel?.collaborators.uploadProgress.progress(for: messageId))
             .environment(\.bubbleContainerWidth, self.collectionView.bounds.width > 0 ? self.collectionView.bounds.width : nil)
+            .environment(\.ephemeralBurnWind, self.conversationViewModel?.ephemeralWind.wind) // #17938 — le vent de la combustion
             .environment(\.messagePieceLongPress, selectionModeActive ? nil : pieceLongPressHandler)
             .environment(\.pieceSpotlight, self.pieceSpotlight.eraseToAnyPublisher())
             .conversationListObject(convList).announcesCaptures() // #9617 — le fil déclare ce qu'il montre

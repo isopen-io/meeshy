@@ -147,7 +147,17 @@ export const UNREAD_BADGE_CORNER = {
  * (le bouton flottant). DÉCORATIVE (`aria-hidden`) : c'est le bouton qui
  * annonce le compte dans son nom, une seule fois.
  */
-export function UnreadCornerBadge({ count }: { readonly count: number }) {
+export function UnreadCornerBadge({
+  count,
+  ink,
+  pose = 'corner',
+}: {
+  readonly count: number;
+  /** L'encre du chiffre quand le blanc ne tient pas AA sur le rouge du schéma (la porte « Amis », mesurée 2,77:1 en sombre) ; par défaut, le blanc d'iOS. */
+  readonly ink?: string;
+  /** Le porteur : `corner` est le disque flottant, que ses gates cherchent par ce nom ; `door`, une porte d'en-tête. */
+  readonly pose?: 'corner' | 'door';
+}) {
   const text = unreadBadgeText(count);
   if (text === '') return null;
   const { height, minimumSize, horizontalPadding, offsetX, offsetY, fontSize, shadowRadius, shadowOpacity } = UNREAD_BADGE_CORNER;
@@ -155,7 +165,7 @@ export function UnreadCornerBadge({ count }: { readonly count: number }) {
   return (
     <span
       data-unread={count}
-      data-badge-pose="corner"
+      data-badge-pose={pose}
       aria-hidden="true"
       className="pointer-events-none absolute grid place-items-center rounded-chip font-semibold text-ios-on-brand tabular-nums"
       style={{
@@ -169,6 +179,7 @@ export function UnreadCornerBadge({ count }: { readonly count: number }) {
         lineHeight: 1,
         backgroundColor: 'var(--color-error)',
         boxShadow: `0 0 ${shadowRadius}px color-mix(in srgb, var(--color-error) ${shadowOpacity * 100}%, transparent)`,
+        ...(ink === undefined ? {} : { color: ink }),
       }}
     >
       {text}
@@ -239,5 +250,33 @@ export function UnreadRungBadge({
     >
       {text}
     </span>
+  );
+}
+
+/** Le diamètre du point de signal — sans chiffre, il reste plus petit que la pastille qu'il remplace. */
+export const RUNG_SIGNAL_DOT = 10;
+
+/**
+ * **LE POINT DE COIN D'UN BARREAU** (#18165) — la même pose que `UnreadRungBadge` (même coin, même décalage, même
+ * blanc), sans chiffre : il dit « quelque chose t'attend ici » sans compter. Décoratif (`aria-hidden`) — c'est le nom
+ * du barreau qui le dit au lecteur d'écran. Miroir du point de `ThemedActionButton` (iOS) et du rung Android.
+ */
+export function RungSignalDot({ size }: { readonly size: number }) {
+  const offset = Math.round(size * UNREAD_BADGE_RUNG.offsetRatio * 100) / 100;
+  return (
+    <span
+      data-rung-dot=""
+      aria-hidden="true"
+      className="pointer-events-none absolute rounded-full"
+      style={{
+        top: '50%',
+        left: '50%',
+        width: RUNG_SIGNAL_DOT,
+        height: RUNG_SIGNAL_DOT,
+        transform: `translate(calc(-50% + ${offset}px), calc(-50% - ${offset}px))`,
+        backgroundColor: 'var(--color-ios-on-brand)',
+        boxShadow: '0 1px 3px color-mix(in srgb, var(--color-media-backdrop) 35%, transparent)',
+      }}
+    />
   );
 }

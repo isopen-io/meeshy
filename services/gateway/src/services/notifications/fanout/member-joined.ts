@@ -9,6 +9,7 @@ import { memberJoinedAction } from '@meeshy/shared/utils/notification-strings';
 import { notificationLogger } from '../../../utils/logger-enhanced';
 import { RECIPIENT_LANG_SELECT, recipientLanguage } from '../../../utils/recipient-language';
 import { filterMutedRecipients } from '../mutedRecipients';
+import { isReachableAccount, withoutDepartedAccounts } from '../departedRecipients';
 import type { FanoutDependencies } from './dependencies';
 
 /**
@@ -43,6 +44,7 @@ export async function createMemberJoinedNotification(
   if (await deps.isConversationMutedFor(params.recipientUserId, params.conversationId, 'member_joined')) {
     return null;
   }
+  if (!(await isReachableAccount(deps.prisma, params.recipientUserId))) return null;
 
   const snapshot = await loadMemberJoinedSnapshot(deps, params.newMemberUserId, params.conversationId);
   if (!snapshot) return null;
@@ -80,15 +82,18 @@ export async function createMemberJoinedNotificationsBatch(
     });
     return 0;
   }
+  // #19224 — un compte supprimé ou désactivé reste membre après la purge : il ne reçoit rien.
+  const reachable = await withoutDepartedAccounts(deps.prisma, listening);
+  if (reachable.length === 0) return 0;
 
   const snapshot = await loadMemberJoinedSnapshot(deps, common.newMemberUserId, common.conversationId);
   if (!snapshot) return 0;
 
-  const langs = await loadRecipientLangs(deps, listening);
+  const langs = await loadRecipientLangs(deps, reachable);
   // `createNotification` ne rejette jamais (catch interne) — un destinataire
   // en échec rend `null` et n'emporte pas les autres.
   const results = await Promise.all(
-    listening.map((recipientUserId) =>
+    reachable.map((recipientUserId) =>
       createMemberJoinedFor(deps, recipientUserId, common, snapshot, langs.get(recipientUserId) ?? 'fr'))
   );
   return results.filter(Boolean).length;

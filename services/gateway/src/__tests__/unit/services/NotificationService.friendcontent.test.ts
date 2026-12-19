@@ -63,6 +63,7 @@ jest.mock('@meeshy/shared/prisma/client', () => {
     userPreferences: {
       findUnique: jest.fn(),
     },
+    relationFeatureSetting: { findMany: jest.fn(async () => []) },
     postComment: {
       findMany: jest.fn(),
     },
@@ -103,6 +104,7 @@ jest.mock('../../../utils/logger', () => ({
 }));
 
 jest.mock('../../../utils/logger-enhanced', () => ({
+  ...jest.requireActual<Record<string, unknown>>('../../../utils/logger-enhanced'),
   notificationLogger: {
     info: jest.fn(),
     debug: jest.fn(),
@@ -1087,6 +1089,7 @@ describe('NotificationService — Phase 4F: friend content fan-out', () => {
         authorId: AUTHOR_ID,
         contentType: 'POST',
         visibility: 'COMMUNITY',
+        communityId: null,
       });
 
       const calls = (prisma.notification.create as jest.Mock).mock.calls as Array<
@@ -1112,6 +1115,7 @@ describe('NotificationService — Phase 4F: friend content fan-out', () => {
         authorId: AUTHOR_ID,
         contentType: 'POST',
         visibility: 'COMMUNITY',
+        communityId: null,
         excludeUserIds: [FRIEND_2],
       });
 

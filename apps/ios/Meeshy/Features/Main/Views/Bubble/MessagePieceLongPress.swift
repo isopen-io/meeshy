@@ -4,7 +4,7 @@ import MeeshyUI
 
 // MARK: - L'appui long d'une TUILE vise CETTE pièce (#9907)
 //
-// Directive porteur du 2026-10-10 : « l'appui long sur une pièce d'un message à
+// « l'appui long sur une pièce d'un message à
 // plusieurs pièces montre CETTE pièce seule, avec un défilement vers les autres
 // pièces du message ». La tuile ne connaît ni le menu ni la conversation : elle
 // remonte l'identifiant de la pièce par l'environnement, que la cellule du fil
@@ -84,6 +84,8 @@ enum MessagePressClaim {
     enum Claimant {
         case piece
         case avatar
+        /// La baguette en face de l'auteur (Focal, #24725) : son menu est l'effet.
+        case wand
     }
 
     static func claim(_ claimant: Claimant = .piece, at now: Date = Date()) {
@@ -105,12 +107,14 @@ enum MessagePressClaim {
 /// rien ne réclame : la pression revient à la rangée.
 struct MessageAvatarPressClaim: ViewModifier {
     let hasMenu: Bool
+    /// Qui réclame : l'avatar du pied, ou la baguette de l'en-tête Focal (#24725).
+    var claimant: MessagePressClaim.Claimant = .avatar
 
     func body(content: Content) -> some View {
         if hasMenu {
             content.simultaneousGesture(
                 LongPressGesture(minimumDuration: MessagePressClaim.pieceMinimumDuration)
-                    .onEnded { _ in MessagePressClaim.claim(.avatar) }
+                    .onEnded { _ in MessagePressClaim.claim(claimant) }
             )
         } else {
             content

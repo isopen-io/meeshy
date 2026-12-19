@@ -7,9 +7,10 @@ import type { ContentPage } from './type';
  * d'aide ». Même contrainte : le lien est dans le binaire distribué.
  *
  * ORIENTÉE QUESTION, là où `/help` est orientée GESTE — voir le doc-comment de
- * `help.ts` pour la raison. Chaque section porte des CARTES dont le titre est
- * la question et le corps la réponse : c'est la forme que le rendu partagé sait
- * déjà donner à une paire, sans ajouter un sixième genre de bloc au type somme.
+ * `help.ts` pour la raison. Chaque thème porte des QUESTIONS, rendues en volets
+ * `<details>` (#21170, planche vitrine § 6) : sur un téléphone, on balaie les
+ * questions et on déplie celle qu'on cherche, au lieu de faire défiler
+ * vingt-quatre réponses ouvertes. Chaque réponse a son ancre.
  *
  * LES RÉPONSES ENGAGENT. Ce document est public et lu par des gens qui ont un
  * problème : une réponse approximative sur le chiffrement ou sur la suppression
@@ -30,23 +31,23 @@ export const PAGE_FAQ: ContentPage = {
       title: 'La traduction',
       blocks: [
         {
-          kind: 'cartes',
-          cards: [
+          kind: 'questions',
+          items: [
             {
-              title: 'Dois-je activer la traduction ?',
-              body: "Non. Elle est active par défaut et s'applique à tout : messages, transcriptions de vocaux, publications. Vous n'avez qu'à indiquer dans quelle langue vous voulez lire.",
+              question: 'Dois-je activer la traduction ?',
+              answer: "Non. Elle est active par défaut et s'applique à tout : messages, transcriptions de vocaux, publications. Vous n'avez qu'à indiquer dans quelle langue vous voulez lire.",
             },
             {
-              title: 'Qui traduit mes messages ?',
-              body: 'Nos propres serveurs, avec nos modèles. Vos messages ne sont pas envoyés à un service de traduction tiers — c’est la raison pour laquelle nous ne nous appuyons pas sur une API externe.',
+              question: 'Qui traduit mes messages ?',
+              answer: 'Nos propres serveurs, avec nos modèles. Vos messages ne sont pas envoyés à un service de traduction tiers — c’est la raison pour laquelle nous ne nous appuyons pas sur une API externe.',
             },
             {
-              title: 'La traduction est-elle parfaite ?',
-              body: "Non, aucune ne l'est. Elle est bonne sur les échanges courants et se trompe parfois sur l'ironie, l'argot ou un terme très spécialisé. L'original reste accessible d'un appui long, et c'est lui qui fait foi.",
+              question: 'La traduction est-elle parfaite ?',
+              answer: "Non, aucune ne l'est. Elle est bonne sur les échanges courants et se trompe parfois sur l'ironie, l'argot ou un terme très spécialisé. L'original reste accessible d'un appui long, et c'est lui qui fait foi.",
             },
             {
-              title: 'Puis-je voir le message original ?',
-              body: 'Oui, par un appui long sur le message. Vous pouvez aussi afficher une autre langue parmi celles qui sont disponibles.',
+              question: 'Puis-je voir le message original ?',
+              answer: 'Oui, par un appui long sur le message. Vous pouvez aussi afficher une autre langue parmi celles qui sont disponibles.',
             },
           ],
         },
@@ -56,23 +57,23 @@ export const PAGE_FAQ: ContentPage = {
       title: 'Les langues',
       blocks: [
         {
-          kind: 'cartes',
-          cards: [
+          kind: 'questions',
+          items: [
             {
-              title: 'Combien de langues sont prises en charge ?',
-              body: '76 langues, dont un grand nombre de langues africaines, asiatiques et autochtones que les services grand public ignorent.',
+              question: 'Combien de langues sont prises en charge ?',
+              answer: '76 langues, dont un grand nombre de langues africaines, asiatiques et autochtones que les services grand public ignorent.',
             },
             {
-              title: "Pourquoi l'app n'est-elle pas dans la langue de mon téléphone ?",
-              body: "Parce que vos réglages Meeshy priment sur ceux de l'appareil. Un francophone qui a un téléphone en anglais continue de lire en français. La langue de l'appareil n'intervient que si aucune de vos langues n'est disponible.",
+              question: "Pourquoi l'app n'est-elle pas dans la langue de mon téléphone ?",
+              answer: "Parce que vos réglages Meeshy priment sur ceux de l'appareil. Un francophone qui a un téléphone en anglais continue de lire en français. La langue de l'appareil n'intervient que si aucune de vos langues n'est disponible.",
             },
             {
-              title: 'Puis-je lire dans une langue et écrire dans une autre ?',
-              body: "Oui. Écrivez dans la langue qui vous vient ; Meeshy la détecte et traduit pour chaque lecteur dans SA langue. Vous n'avez jamais à choisir la langue du destinataire.",
+              question: 'Puis-je lire dans une langue et écrire dans une autre ?',
+              answer: "Oui. Écrivez dans la langue qui vous vient ; Meeshy la détecte et traduit pour chaque lecteur dans SA langue. Vous n'avez jamais à choisir la langue du destinataire.",
             },
             {
-              title: 'Et dans un groupe où chacun parle une langue différente ?',
-              body: "C'est le cas nominal : chaque membre lit le même message dans sa propre langue. Rien de particulier à régler.",
+              question: 'Et dans un groupe où chacun parle une langue différente ?',
+              answer: "C'est le cas nominal : chaque membre lit le même message dans sa propre langue. Rien de particulier à régler.",
             },
           ],
         },
@@ -82,19 +83,19 @@ export const PAGE_FAQ: ContentPage = {
       title: 'Les messages vocaux',
       blocks: [
         {
-          kind: 'cartes',
-          cards: [
+          kind: 'questions',
+          items: [
             {
-              title: 'Un vocal est-il traduit lui aussi ?',
-              body: "Oui, et deux fois : il est transcrit puis la transcription est traduite, et une piste audio est générée dans votre langue. Vous pouvez donc le LIRE ou l'ÉCOUTER dans votre langue.",
+              question: 'Un vocal est-il traduit lui aussi ?',
+              answer: "Oui, et deux fois : il est transcrit puis la transcription est traduite, et une piste audio est générée dans votre langue. Vous pouvez donc le LIRE ou l'ÉCOUTER dans votre langue.",
             },
             {
-              title: 'Puis-je entendre la voix originale ?',
-              body: 'Oui. Le bouton de langue sous le vocal bascule entre la piste traduite et l’enregistrement original.',
+              question: 'Puis-je entendre la voix originale ?',
+              answer: 'Oui. Le bouton de langue sous le vocal bascule entre la piste traduite et l’enregistrement original.',
             },
             {
-              title: 'Pourquoi la transcription met-elle quelques secondes ?',
-              body: "Les trois étapes sont calculées à l'arrivée du message. Le vocal original, lui, est écoutable immédiatement — vous n'attendez jamais pour l'entendre.",
+              question: 'Pourquoi la transcription met-elle quelques secondes ?',
+              answer: "Les trois étapes sont calculées à l'arrivée du message. Le vocal original, lui, est écoutable immédiatement — vous n'attendez jamais pour l'entendre.",
             },
           ],
         },
@@ -104,23 +105,23 @@ export const PAGE_FAQ: ContentPage = {
       title: 'Confidentialité et sécurité',
       blocks: [
         {
-          kind: 'cartes',
-          cards: [
+          kind: 'questions',
+          items: [
             {
-              title: 'Mes conversations sont-elles chiffrées ?',
-              body: 'Les conversations privées sont chiffrées de bout en bout.',
+              question: 'Mes conversations sont-elles chiffrées ?',
+              answer: 'Les conversations privées sont chiffrées de bout en bout.',
             },
             {
-              title: 'Vendez-vous mes données ?',
-              body: 'Non. Nous ne vendons ni ne cédons vos données, et nous ne les utilisons pas pour de la publicité ciblée. Le détail figure dans notre politique de confidentialité.',
+              question: 'Vendez-vous mes données ?',
+              answer: 'Non. Nous ne vendons ni ne cédons vos données, et nous ne les utilisons pas pour de la publicité ciblée. Le détail figure dans notre politique de confidentialité.',
             },
             {
-              title: "Qu'est-ce qu'un message à vue unique ?",
-              body: "Un message qui n'est consultable qu'une fois. Son contenu n'apparaît pas non plus dans les notifications — ni le texte, ni l'image, ni la transcription d'un vocal.",
+              question: "Qu'est-ce qu'un message à vue unique ?",
+              answer: "Un message qui n'est consultable qu'une fois. Son contenu n'apparaît pas non plus dans les notifications — ni le texte, ni l'image, ni la transcription d'un vocal.",
             },
             {
-              title: 'Comment bloquer ou signaler quelqu’un ?',
-              body: "Depuis sa fiche, ou par un appui long sur l'un de ses messages. Le blocage prend effet immédiatement et la personne n'en est pas informée.",
+              question: 'Comment bloquer ou signaler quelqu’un ?',
+              answer: "Depuis sa fiche, ou par un appui long sur l'un de ses messages. Le blocage prend effet immédiatement et la personne n'en est pas informée.",
             },
           ],
         },
@@ -130,27 +131,27 @@ export const PAGE_FAQ: ContentPage = {
       title: 'Le compte',
       blocks: [
         {
-          kind: 'cartes',
-          cards: [
+          kind: 'questions',
+          items: [
             {
-              title: 'Meeshy est-il payant ?',
-              body: "L'application et la traduction sont gratuites à l'usage. Aucune carte bancaire n'est demandée pour créer un compte.",
+              question: 'Meeshy est-il payant ?',
+              answer: "L'application et la traduction sont gratuites à l'usage. Aucune carte bancaire n'est demandée pour créer un compte.",
             },
             {
-              title: 'Puis-je utiliser Meeshy sans créer de compte ?',
-              body: "Oui, sur invitation : un lien de partage ouvre une conversation sans compte. Les autres écrans — le fil, les communautés, vos réglages — en demandent un.",
+              question: 'Puis-je utiliser Meeshy sans créer de compte ?',
+              answer: "Oui, sur invitation : un lien de partage ouvre une conversation sans compte. Les autres écrans — le fil, les communautés, vos réglages — en demandent un.",
             },
             {
-              title: "J'ai oublié mon mot de passe.",
-              body: "Depuis l'écran de connexion, « Mot de passe oublié » envoie un lien à votre adresse e-mail. Vous pouvez aussi vous connecter directement par un lien magique, sans mot de passe.",
+              question: "J'ai oublié mon mot de passe.",
+              answer: "Depuis l'écran de connexion, « Mot de passe oublié » envoie un lien à votre adresse e-mail. Vous pouvez aussi vous connecter directement par un lien magique, sans mot de passe.",
             },
             {
-              title: 'Comment récupérer une copie de mes données ?',
-              body: 'Réglages › Exporter mes données. Nous vous envoyons une archive de ce que votre compte contient.',
+              question: 'Comment récupérer une copie de mes données ?',
+              answer: 'Réglages › Exporter mes données. Nous vous envoyons une archive de ce que votre compte contient.',
             },
             {
-              title: 'Comment supprimer mon compte ?',
-              body: 'Réglages › Supprimer le compte. La suppression est définitive : exportez vos données avant si vous voulez en garder une trace.',
+              question: 'Comment supprimer mon compte ?',
+              answer: 'Réglages › Supprimer le compte. La suppression est définitive : exportez vos données avant si vous voulez en garder une trace.',
             },
           ],
         },
@@ -175,23 +176,23 @@ export const PAGE_FAQ: ContentPage = {
       title: 'Mee et Meo',
       blocks: [
         {
-          kind: 'cartes',
-          cards: [
+          kind: 'questions',
+          items: [
             {
-              title: 'Qui sont Mee et Meo ?',
-              body: 'Les deux mascottes de Meeshy : des colibris jumeaux. Mee porte une plume en boucle et un cœur rubis, Meo une huppe violette et un cœur violet.',
+              question: 'Qui sont Mee et Meo ?',
+              answer: 'Les deux mascottes de Meeshy : des colibris jumeaux. Mee porte une plume en boucle et un cœur rubis, Meo une huppe violette et un cœur violet.',
             },
             {
-              title: 'Où trouver leurs stickers ?',
-              body: 'Dans une conversation, ouvrez le tiroir des pièces jointes et touchez « Sticker » : les onglets Mee, Meo et Instants suivent « Mes stickers ».',
+              question: 'Où trouver leurs stickers ?',
+              answer: 'Dans une conversation, ouvrez le tiroir des pièces jointes et touchez « Sticker » : les onglets Mee, Meo et Instants suivent « Mes stickers ».',
             },
             {
-              title: 'Pourquoi un sticker « à deux » change-t-il d’un onglet à l’autre ?',
-              body: 'Parce que ce n’est pas le même qui fait le geste. Dans l’onglet Mee, c’est Mee qui embrasse et Meo qui rougit ; dans l’onglet Meo, Meo embrasse et Mee s’évanouit.',
+              question: 'Pourquoi un sticker « à deux » change-t-il d’un onglet à l’autre ?',
+              answer: 'Parce que ce n’est pas le même qui fait le geste. Dans l’onglet Mee, c’est Mee qui embrasse et Meo qui rougit ; dans l’onglet Meo, Meo embrasse et Mee s’évanouit.',
             },
             {
-              title: 'Les stickers sont-ils animés partout ?',
-              body: 'Ils sont animés sur meeshy.me ; l’application iPhone affiche pour l’instant leur image fixe. Si vous réduisez les animations sur votre appareil, ils restent immobiles.',
+              question: 'Les stickers sont-ils animés partout ?',
+              answer: 'Ils sont animés sur meeshy.me ; l’application iPhone affiche pour l’instant leur image fixe. Si vous réduisez les animations sur votre appareil, ils restent immobiles.',
             },
           ],
         },

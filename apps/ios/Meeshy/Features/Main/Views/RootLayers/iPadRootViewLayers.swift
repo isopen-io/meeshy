@@ -1,4 +1,5 @@
 import SwiftUI
+import Combine
 import MeeshySDK
 import MeeshyUI
 
@@ -35,8 +36,7 @@ struct iPadEnvironmentLayer: ViewModifier {
             .meeshySocialChrome(status: statusViewModel, story: storyViewModel, storyViewer: storyViewerCoordinator)
             .environment(\.zoomTransitionNamespace, storyZoomNamespace)
             // Propagate story viewer presentation state — same role as
-            // RootView (cf. ConnectionBanner sync pill chevauchement fix
-            // 2026-05-27).
+            // RootView.
             .environment(\.isStoryViewerPresenting, storyViewerCoordinator.pendingRequest != nil)
     }
 }
@@ -112,6 +112,11 @@ struct iPadStoryAndLifecycleLayer: ViewModifier {
                 guard pending, isConversationOpen else { return }
                 onRevealFeed()
             }
+            // #21306 — même révélation pour le Feed positionné sur un post.
+            .adaptiveOnChange(of: router.pendingFeedFocusPostId) { _, postId in
+                guard postId != nil, isConversationOpen else { return }
+                onRevealFeed()
+            }
             .onAppear {
                 onAppear()
                 // La fenêtre vient de retrouver sa largeur : le fil ouvert en largeur compacte revient dans sa colonne.
@@ -148,6 +153,7 @@ struct iPadSheetsLayer: ViewModifier {
     let storyViewerCoordinator: StoryViewerCoordinator
     @Binding var showSharePicker: Bool
     @Binding var showNewConversation: Bool
+    let storyZoomNamespace: Namespace.ID
     @Binding var notificationPreviewConversation: Conversation?
     let onOpenFullConversation: (Conversation) -> Void
 
@@ -155,13 +161,15 @@ struct iPadSheetsLayer: ViewModifier {
         content
             // La fiche d'un visiteur SANS COMPTE — son identité vit dans une
             // conversation, pas sur un profil.
-            .sheet(item: $router.participantProfileTarget) { target in
+            .profileCover(item: $router.participantProfileTarget) { target in
                 ParticipantProfileSheet(
                     conversationId: target.conversationId,
                     participantId: target.participantId
                 )
             }
-            .sheet(item: $router.deepLinkProfileUser) { user in
+            .modifier(PersonMapCover(router: router)) // La carte d'une personne, ouverte par une notification (#20540).
+            .modifier(UnifiedMapCover(router: router)) // La carte unifiée, ouverte par le bouton de Chats (#21326).
+            .profileCover(item: $router.deepLinkProfileUser) { user in
                 UserProfileSheet(
                     user: user,
                     moodEmoji: statusViewModel.statusForUser(userId: user.userId ?? "")?.moodEmoji,
@@ -171,10 +179,7 @@ struct iPadSheetsLayer: ViewModifier {
                         AnyView(ProfileUserPostsList(userId: uid, onOpenPost: { post in
                             router.deepLinkProfileUser = nil
                             router.push(.postDetail(post.id, post))
-                        }, onOpenReel: { reel, reels in
-                            // Parité RootView : un réel s'ouvre dans le lecteur, pas en détail plat.
-                            ProfilePostsOpener.openReel(reel, in: reels) { router.deepLinkProfileUser = nil }
-                        }))
+                        }, leavingHost: { router.deepLinkProfileUser = nil }))
                     },
                     onCall: { request in
                         router.deepLinkProfileUser = nil
@@ -183,8 +188,7 @@ struct iPadSheetsLayer: ViewModifier {
                         }
                     }, dependencies: .live
                 )
-                .presentationDetents([.large, .medium])
-                .presentationDragIndicator(.visible)
+                .onAppear { ContentOpenTrace.shared.noteShown(.profile) }
             }
             .sheet(isPresented: $showSharePicker) {
                 if let shared = router.pendingShareContent {
@@ -211,7 +215,7 @@ struct iPadSheetsLayer: ViewModifier {
             // #10947 — un partage relayé par l'extension (sans session, ou vers
             // une conversation chiffrée) rouvre ICI l'écran de partage unique.
             .shareRelayPresenter(consumer: ShareRelayConsumer.shared, router: router)
-            .modifier(NewConversationSheetHost(isPresented: $showNewConversation, statusViewModel: statusViewModel))
+            .modifier(NewConversationSheetHost(isPresented: $showNewConversation, statusViewModel: statusViewModel, zoomNamespace: storyZoomNamespace))
             // Aperçu de conversation (appui long / tirage sur un toast). La
             // feuille crée un environnement neuf : réinjecter ce que la
             // `ConversationView` réutilisée lit.
@@ -279,7 +283,7 @@ struct iPadCoversAndChromeLayer: ViewModifier {
             )
             .shareComposeCover(
                 consumer: ShareComposeHandoffConsumer.shared,
-                storyViewModel: storyViewModel
+                storyViewModel: storyViewModel, router: router
             )
             .fullScreenCover(item: $reelsPresenter.launch) { launch in
                 reelsPage(launch)
@@ -302,7 +306,10 @@ struct iPadCoversAndChromeLayer: ViewModifier {
                 playerBannerHosted: PlayerBannerPlacement.hostsOnTablet(
                     conversationIsOpen: activeConversationId != nil, panelRoute: rightPanelRoute,
                     reelsAreOpen: reelsPresenter.launch != nil),
-                onPlayerBannerTap: { router.openGame(at: .progressionConcept($0.concept)) }
+                onPlayerBannerTap: { router.openGame(at: .progressionConcept($0.concept)) },
+                storyViewerOpen: storyViewerCoordinator.pendingRequest != nil,
+                storyComposerOpening: storyViewModel.$showStoryComposer.eraseToAnyPublisher(),
+                onPhotoInvitationSettings: { router.openGame(at: .gamePage(.settings)) }
             ))
             // L'onboarding post-inscription (#7729) — le même hôte que sur
             // iPhone, au même rang : APRÈS la pastille et la présentation
@@ -359,17 +366,19 @@ struct iPadCoversAndChromeLayer: ViewModifier {
                     revealCompleted: true,
                     safeArea: proxy.safeAreaInsets,
                     onClose: { reelsPresenter.dismiss() },
+                    // Le lecteur est une surface déclarée (`.reels`) : le routeur le referme, et le
+                    // profil ou la story ne montent qu'une fois sa sortie finie (#18443).
                     onOpenProfile: { userId, username in
-                        reelsPresenter.dismiss()
-                        router.deepLinkProfileUser = ProfileSheetUser(userId: userId, username: username)
+                        router.presentProfileSheet(ProfileSheetUser(userId: userId, username: username))
                     },
                     onOpenStory: { userId in
-                        reelsPresenter.dismiss()
-                        storyViewerCoordinator.present(StoryViewerRequest(
-                            id: userId,
-                            startAtFirstUnviewed: true,
-                            singleGroup: true
-                        ))
+                        router.present(afterPresentedSurfacesLeave: {
+                            storyViewerCoordinator.present(StoryViewerRequest(
+                                id: userId,
+                                startAtFirstUnviewed: true,
+                                singleGroup: true
+                            ))
+                        })
                     },
                     onOpenDetail: { postId in
                         reelsPresenter.dismiss()

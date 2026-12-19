@@ -25,6 +25,8 @@ import { configureAtRestFileAccess } from './services/attachments/atRest/atRestF
 import { atRestFileAccessFor } from './services/attachments/atRest/atRestFileAccessFor';
 import { startTranslatorForget } from './services/translatorForgetBootstrap';
 import { startAtRestFileSweep } from './jobs/at-rest-file-sweep';
+import { startBioTranslation } from './services/profile/BioTranslationService';
+import { startFriendRequestMessageTranslation } from './services/friend-requests/FriendRequestMessageTranslationService';
 import { PrismaClient } from '@meeshy/shared/prisma/client';
 // Extrait dans `./gateway-logger` pour que `route-registration.ts` puisse
 // logger sans importer `server.ts` (effets de bord au chargement du module —
@@ -52,6 +54,8 @@ import { createDeviceLocaleMiddleware } from './middleware/deviceLocale';
 import { createDeviceCountryMiddleware } from './middleware/deviceCountry';
 import { requestIdPlugin } from './middleware/request-id';
 import { CORS_METHODS, CORS_EXPOSED_HEADERS } from './config/cors-methods';
+import { writeCrashLog } from './utils/crash-log';
+import { createShutdownDrain, registerShutdownDrain, resolveDrainMs, runTwoPhaseShutdown } from './utils/shutdown-drain';
 import { fastifyCorsOrigin, isCorsRejection, CORS_REJECTION_MESSAGE } from './config/cors-origins';
 import { conditionalGetOnSend } from './utils/etag';
 import { resolveTrustProxy } from './config/trust-proxy';
@@ -77,6 +81,7 @@ import { EmailService } from './services/EmailService';
 import { RedisDeliveryQueue } from './services/RedisDeliveryQueue';
 import { setSharedDeliveryQueue } from './services/delivery-queue-registry';
 import { gatewayDeliveryQueueSealer } from './services/deliveryQueueSealing';
+import { startGatewayInstanceCensus } from './services/gatewayInstanceCensus';
 import { TusCleanupService } from './services/TusCleanupService';
 import { ExpiredMessagesCleanupService } from './services/ExpiredMessagesCleanupService';
 import { EphemeralRecipientExpiryService } from './services/EphemeralRecipientExpiryService';
@@ -88,6 +93,7 @@ import { OrphanMediaCleanupService } from './services/storage/OrphanMediaCleanup
 import { MediaService } from './services/MediaService';
 import { ZmqAgentClient } from './services/zmq-agent/ZmqAgentClient';
 import { agentInternalTokenConfigured } from './services/AgentHttpClient';
+import { warnPushConfiguration } from './services/push-transport-config';
 import { typedErrorResponse } from './errors/custom-errors';
 import { prismaRecipientAddressLookup, registerEmailRecipientLookup } from './services/email/recipient-policy';
 
@@ -268,19 +274,31 @@ class MeeshyServer {
     this.callCleanupService = new CallCleanupService(this.prisma);
 
     // Initialiser la delivery queue Redis
-    this.deliveryQueue = new RedisDeliveryQueue(getCacheStore(), gatewayDeliveryQueueSealer(this.prisma));
-    // #16706 — l'instance VIVANTE est celle-ci : c'est elle que
-    // `manager.setDeliveryQueue` fait descendre jusqu'aux quatre handlers qui
-    // enfilent, donc la seule dont la tranche MÉMOIRE porte des entrées de
-    // message. Les sites qui détruisent un contenu la retrouvent par le registre
-    // (`applyMessageRemovalEffects`, la purge de vue unique) : aucun d'eux ne
-    // reçoit la file en paramètre, et une purge qu'un appelant peut omettre
-    // n'est pas une purge.
+    // #19947 — le recensement atteste l'instance unique sans laquelle la file ne garde aucun clair dans le tas.
+    this.deliveryQueue = new RedisDeliveryQueue(getCacheStore(), gatewayDeliveryQueueSealer(this.prisma), { soleInstance: startGatewayInstanceCensus(getCacheStore()) });
+    // #16706 — l'instance VIVANTE est celle-ci : `manager.setDeliveryQueue` la fait descendre
+    // jusqu'aux quatre handlers qui enfilent, donc la seule dont la tranche MÉMOIRE porte des
+    // entrées de message. Les sites qui détruisent un contenu la retrouvent par le registre
+    // (`applyMessageRemovalEffects`, la purge de vue unique) : aucun ne reçoit la file en
+    // paramètre, et une purge qu'un appelant peut omettre n'est pas une purge.
+    //
+    // #18616 — cette phrase a été FAUSSE pendant tout ce temps :
+    // `MeeshySocketIOHandler.startMediaPipelines` construisait une seconde
+    // instance pour les quatre déclencheurs de `message:attachment-updated`.
+    // Elle est désormais tenue par un cliquet, parce qu'un doc-comment posé à
+    // l'endroit exact où l'on irait vérifier est une AFFIRMATION et ne rougit
+    // jamais : `socketio/__tests__/delivery-queue-door-sweep.ts`
+    // (`sweepDeliveryQueueConstructions`) gèle `server.ts` comme SEUL site de
+    // construction de production.
     setSharedDeliveryQueue(this.deliveryQueue);
 
     // Initialiser les background jobs (cleanup, digest, etc.)
     const emailService = new EmailService();
-    this.backgroundJobs = new BackgroundJobsManager(this.prisma, emailService, this.deliveryQueue);
+    // #19538 — l'io est relu à chaque passe : le rattrapage des Connaissances
+    // démarre avec les jobs, Socket.IO peut encore être en train de monter.
+    this.backgroundJobs = new BackgroundJobsManager(this.prisma, emailService, this.deliveryQueue, {
+      resolveIO: () => this.socketIOHandler.getManager()?.getIO(),
+    });
 
     // Rattrapage des jetons de recherche (#4159), en arrière-plan : une route
     // de recherche adossée à un index vide ne trouve personne, et le
@@ -332,11 +350,11 @@ class MeeshyServer {
     // Cron de révocation des liens de partage échus (#4195, suite de #4194).
     // `expiresAt` n'est le geste de personne : sans ce balayage, un invité
     // entré avant l'échéance gardait sa socket dans la room de conversation
-    // indéfiniment après elle. `resolveIO`/`resolveManager` sont PARESSEUX
-    // pour la même raison que ci-dessus.
+    // indéfiniment après elle. Résolveurs PARESSEUX, même raison ; #16711 : sorties de salon rattrapées.
     this.expiredShareLinksCleanup = new ExpiredShareLinksCleanupService(this.prisma, {
       resolveIO: () => this.socketIOHandler.getManager()?.getIO(),
       resolveManager: () => this.socketIOHandler.getManager(),
+      resolveSalonExitHandler: () => this.socketIOHandler,
     });
     // SOTA audit Pilier 4 — outbox-based ghost media file cleanup. Reaps
     // any orphaned files left behind by partial uploads or crashed
@@ -577,11 +595,20 @@ class MeeshyServer {
         });
       }
 
-      // Default error handling
+      // Default error handling.
+      //
+      // Le texte de l'exception NE SORT PAS, pas même en développement (#24770).
+      // `logger.error('Uncaught error in request handler')`, posé quelques
+      // lignes plus haut, en garde le message, la pile et le nom : le
+      // développeur les lit là, et l'échange `config.isDev` n'ajoutait rien
+      // pour lui tout en faisant dépendre d'une variable d'environnement la
+      // non-publication des chemins disque, des contraintes Prisma et des
+      // phrases de bibliothèque. C'est le repli de TOUTE requête non
+      // rattrapée : le site le plus exposé de la famille.
       const statusCode = (err && err.statusCode) || 500;
       return reply.code(statusCode).send({
         error: 'Internal Server Error',
-        message: config.isDev ? (err && err.message) : 'An unexpected error occurred'
+        message: 'An unexpected error occurred'
       });
     });
 
@@ -599,6 +626,9 @@ class MeeshyServer {
       methods: CORS_METHODS,
       exposedHeaders: CORS_EXPOSED_HEADERS
     });
+
+    // #19280 — vidange de l'arrêt : 503 + CORS de la passerelle, santé unhealthy.
+    registerShutdownDrain(this.server, this.shutdownDrain);
 
     // OpenAPI/Swagger documentation
     await this.server.register(swagger, {
@@ -890,6 +920,7 @@ All endpoints are prefixed with \`/api/v1\`. Breaking changes will be introduced
 
   private async initializeServices(): Promise<void> {
     logger.info('Initializing external services...');
+    warnPushConfiguration(logger); // #17249
 
     // Test database connection
     try {
@@ -919,6 +950,8 @@ All endpoints are prefixed with \`/api/v1\`. Breaking changes will be introduced
       await this.translationService.initialize();
       startTranslatorForget({ zmq: this.translationService.getZmqClient(), redis: getCacheStore().getNativeClient() as never }); // #13102
       startAtRestFileSweep(this.prisma); // #13100
+      startBioTranslation(this.server, this.prisma); // #19395 — l'écouteur de la bio traduite
+      startFriendRequestMessageTranslation(this.server, this.prisma); // #19361 — l'écouteur du mot d'une demande, avant tout retour
       const isHealthy = await this.translationService.healthCheck();
       if (isHealthy) {
         logger.info('✓ Translation service initialized successfully');
@@ -1089,6 +1122,23 @@ All endpoints are prefixed with \`/api/v1\`. Breaking changes will be introduced
           (_callId, event) =>
             callEventsHandler.broadcastParticipantLeftForRest(cleanupManager.getIO(), event)
         );
+        // #23568 — jumeau EXACT de la ligne `setMissedCallNotificationCallback`
+        // de CallCleanupService, plus bas, et pour la même raison : les
+        // écrivains terminaux non-socket n'avaient aucun pont vers la
+        // notification « appel manqué ». Mesuré :
+        // `grep -rln handleMissedCall services/gateway/src/routes` ne rendait
+        // RIEN, donc une fin d'appel par REST écrivant `missed` ne prévenait
+        // personne — le téléphone de l'appelé cessait de sonner (la poussée
+        // d'annulation, elle, passait déjà par `broadcastCallEndedForTerminatedCall`)
+        // sans qu'il apprenne jamais qu'on l'avait appelé.
+        // `createMissedCallNotifications` et NON `handleMissedCall` : l'écriture
+        // terminale `missed` a déjà eu lieu, donc rejouer `markCallAsMissed`
+        // serait redondant. La dédup par `callId` de `missedCallNotifiedAt`
+        // (TTL 10 min) interdit la double notification quand le client émet
+        // aussi l'événement socket.
+        cleanupManager.getCallService().setMissedCallNotifier(
+          (callId) => callEventsHandler.createMissedCallNotifications(callId)
+        );
         // Bug fix (2026-08-01) — initiateCall's own GC sweeps (phantom stale
         // participations, zombie active call) write `CallParticipant.leftAt`
         // exactly like every path above, but had no bridge to
@@ -1200,7 +1250,18 @@ All endpoints are prefixed with \`/api/v1\`. Breaking changes will be introduced
     }
   }
 
+  private readonly shutdownDrain = createShutdownDrain();
+
   public async stop(): Promise<void> {
+    await runTwoPhaseShutdown({
+      drain: this.shutdownDrain,
+      drainMs: resolveDrainMs(process.env),
+      sleep: (ms) => new Promise<void>((resolve) => setTimeout(resolve, ms)),
+      close: () => this.closeServices(),
+    });
+  }
+
+  private async closeServices(): Promise<void> {
     logger.info('🛑 Shutting down server...');
 
     try {
@@ -1322,47 +1383,6 @@ process.on('SIGINT', async () => {
     process.exit(1);
   }
 });
-
-// Helper pour écrire les crash logs dans un fichier
-function writeCrashLog(type: string, error: unknown, promise?: Promise<unknown>): void {
-  const timestamp = new Date().toISOString();
-  const crashDir = path.join(process.cwd(), 'logs');
-  const crashFile = path.join(crashDir, 'gateway-crashes.log');
-
-  // Créer le dossier logs s'il n'existe pas
-  if (!fs.existsSync(crashDir)) {
-    fs.mkdirSync(crashDir, { recursive: true });
-  }
-
-  // Construire le message de crash détaillé
-  let crashMessage = `\n${'='.repeat(80)}\n`;
-  crashMessage += `[${timestamp}] ${type}\n`;
-  crashMessage += `${'='.repeat(80)}\n`;
-
-  if (error instanceof Error) {
-    crashMessage += `Name: ${error.name}\n`;
-    crashMessage += `Message: ${error.message}\n`;
-    crashMessage += `Stack:\n${error.stack || 'No stack trace'}\n`;
-    if ((error as any).cause) {
-      crashMessage += `Cause: ${JSON.stringify((error as any).cause, null, 2)}\n`;
-    }
-  } else {
-    crashMessage += `Reason: ${JSON.stringify(error, null, 2)}\n`;
-    crashMessage += `Type: ${typeof error}\n`;
-  }
-
-  if (promise) {
-    crashMessage += `Promise: ${promise.toString()}\n`;
-  }
-
-  crashMessage += `${'='.repeat(80)}\n`;
-
-  // Écrire dans le fichier
-  fs.appendFileSync(crashFile, crashMessage);
-
-  // Aussi logger dans la console avec le stack complet
-  logger.error('Crash', { message: crashMessage });
-}
 
 process.on('uncaughtException', (error) => {
   logger.error('❌ UNCAUGHT EXCEPTION - See logs/gateway-crashes.log for details');

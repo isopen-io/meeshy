@@ -7,11 +7,21 @@ export const CALL_BACK_PARAM = 'rappeler';
 export const CALL_BACK_NAME_PARAM = 'appelant';
 export const CALL_BACK_GROUP_PARAM = 'groupe';
 
+/**
+ * `origin` dit d'où vient l'intention : le MESSAGE du worker est une voie de
+ * confiance ; l'ADRESSE d'un onglet neuf se compose à la main (#18907), et le
+ * pont de la coque Android relaie une adresse que toute app peut forger
+ * (`MainActivity` est exportée, #19243) — ni l'une ni l'autre ne porte de nom
+ * ou de groupe, et aucune ne compose jamais seule.
+ */
+export type CallBackIntentOrigin = 'url' | 'message';
+
 export type CallBackIntent = {
   readonly conversationId: string;
   readonly media: CallMedia;
   readonly title: string;
   readonly isGroup: boolean;
+  readonly origin: CallBackIntentOrigin;
 };
 
 export type CallBackIntentEnvironment = {
@@ -26,6 +36,8 @@ export type CallBackIntentEnvironment = {
   readonly start: (request: StartCallRequest) => void;
   /** Le geste manque : « Appeler » le demande, et c'est lui qui composera. */
   readonly confirm: (request: StartCallRequest) => void;
+  /** Le pont de la coque remet ses intentions déjà lues, origine comprise. */
+  readonly bridge?: (deliver: (intent: CallBackIntent) => void) => void;
 };
 
 /**
@@ -56,16 +68,10 @@ const conversationOfPath = (path: string): string | null => {
 };
 
 export function callBackIntentFromSearch(path: string, search: string): CallBackIntent | null {
-  const params = new URLSearchParams(search);
-  const media = mediaOf(params.get(CALL_BACK_PARAM));
+  const media = mediaOf(new URLSearchParams(search).get(CALL_BACK_PARAM));
   const conversationId = conversationOfPath(path);
   if (media === null || conversationId === null) return null;
-  return {
-    conversationId,
-    media,
-    title: (params.get(CALL_BACK_NAME_PARAM) ?? '').trim(),
-    isGroup: params.get(CALL_BACK_GROUP_PARAM) === '1',
-  };
+  return { conversationId, media, title: '', isGroup: false, origin: 'url' };
 }
 
 export function callBackIntentFromMessage(message: unknown): CallBackIntent | null {
@@ -80,6 +86,7 @@ export function callBackIntentFromMessage(message: unknown): CallBackIntent | nu
     media: medium,
     title: typeof title === 'string' ? title.trim() : '',
     isGroup: isGroup === true,
+    origin: 'message',
   };
 }
 
@@ -95,7 +102,7 @@ export function listenCallBackIntents(env: CallBackIntentEnvironment): void {
   const deliver = (intent: CallBackIntent): void => {
     void env.ready().then(() => {
       const request = requestOf(intent);
-      if (!env.mayPlayAudio()) return env.confirm(request);
+      if (intent.origin === 'url' || !env.mayPlayAudio()) return env.confirm(request);
       env.start(request);
     });
   };
@@ -108,9 +115,15 @@ export function listenCallBackIntents(env: CallBackIntentEnvironment): void {
     const intent = callBackIntentFromMessage(event.data);
     if (intent !== null) deliver(intent);
   });
+  env.bridge?.(deliver);
 }
 
 type CallBackActions = Pick<CallBackIntentEnvironment, 'ready' | 'start' | 'confirm'>;
+
+/** Le nom, l'avatar et le groupe d'un rappel viennent de la conversation connue ; ce que la demande porte ne sert que faute de mieux. */
+export function identifyCallBack(request: StartCallRequest, known: { readonly title: string; readonly avatar: string | null; readonly isGroup: boolean }): StartCallRequest {
+  return { ...request, title: request.title === '' ? known.title : request.title, avatar: known.avatar, isGroup: request.isGroup || known.isGroup };
+}
 
 async function callBackActions(): Promise<CallBackActions> {
   const [{ callActions }, { callIdentityOf }, { whenCallTransportReady }, { callBackPromptStore }] = await Promise.all([
@@ -119,14 +132,11 @@ async function callBackActions(): Promise<CallBackActions> {
     import('./call-transport'),
     import('./call-back-prompt'),
   ]);
-  const identified = (request: StartCallRequest): StartCallRequest => {
-    const known = callIdentityOf(request.conversationId);
-    return { ...request, title: request.title === '' ? known.title : request.title, avatar: known.avatar };
-  };
+  const identified = (request: StartCallRequest): StartCallRequest => identifyCallBack(request, callIdentityOf(request.conversationId));
   return {
     ready: whenCallTransportReady,
     start: (request) => callActions.start(identified(request)),
-    confirm: (request) => callBackPromptStore.setState({ request: identified(request) }),
+    confirm: (request) => callBackPromptStore.setState({ request }),
   };
 }
 
@@ -150,9 +160,9 @@ export async function listenCallBackIntentsInBrowser(): Promise<void> {
 /**
  * « Rappeler » touché sur une bannière de la coque Android (#10908) : l'appel
  * arrive par le pont natif (`shell-call-back.ts`), jamais par l'adresse — le
- * lien profond l'y laisse, et le relire composerait l'appel deux fois. La
- * WebView de Capacitor joue le son sans geste
- * (`setMediaPlaybackRequiresUserGesture(false)`) : l'appel part sans « Appeler ».
+ * lien profond l'y laisse, et le relire composerait l'appel deux fois. Le pont
+ * relaie une ADRESSE (#19243) : « Appeler » est toujours demandé, et le nom
+ * vient du fil, même si la WebView joue le son sans geste.
  */
 export async function listenCallBackIntentsInShell(): Promise<void> {
   const [actions, { ecouterRappels }, { coqueCourante }] = await Promise.all([
@@ -165,11 +175,8 @@ export async function listenCallBackIntentsInShell(): Promise<void> {
     path: '',
     search: '',
     forgetParams: () => undefined,
-    container: {
-      addEventListener: (_type, listener) => {
-        ecouterRappels(coqueCourante(), (callBack) => listener({ data: { type: NOTIFICATION_CLICKED_MESSAGE, callBack } }));
-      },
-    },
+    container: undefined,
+    bridge: (deliver) => void ecouterRappels(coqueCourante(), deliver),
     mayPlayAudio: () => true,
   });
 }

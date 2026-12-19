@@ -18,7 +18,6 @@
     <string name="story_sound_sheet_trim">Cortar</string>
     <string name="story_sound_sheet_ducking">Abaixar os vídeos sob o som de fundo</string>
     <string name="story_sound_sheet_source_record">Gravar</string>
-    <string name="story_sound_sheet_source_files">Arquivos</string>
     <string name="story_sound_sheet_source_library">Biblioteca</string>
     <string name="story_sound_sheet_recording">Gravando %1$s</string>
     <string name="story_sound_sheet_stop">Parar</string>

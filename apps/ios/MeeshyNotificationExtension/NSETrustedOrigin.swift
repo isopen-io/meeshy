@@ -25,6 +25,12 @@ nonisolated enum NSETrustedOrigin {
     private static let defaultApiBaseURL = "https://gate.meeshy.me"
     private static let apiBaseURLDefaultsKey = "meeshy_api_base_url"
 
+    /// Une origine que l'extension accepte d'appeler avec un jeton : celle d'un
+    /// compte gardé (#21308) passe par la même allowlist que l'environnement actif.
+    static func isAllowed(_ origin: String) -> Bool {
+        allowedApiBaseURLs.contains(origin)
+    }
+
     static var apiBaseURL: String {
         guard let defaults = UserDefaults(suiteName: appGroupId),
               let stored = defaults.string(forKey: apiBaseURLDefaultsKey),

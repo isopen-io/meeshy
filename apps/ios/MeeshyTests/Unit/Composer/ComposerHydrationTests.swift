@@ -118,6 +118,25 @@ final class ComposerHydrationTests: XCTestCase {
         XCTAssertEqual(ouverture.visibilityUserIds, ["u1"])
     }
 
+    // MARK: - #21455 — la porte d'une communauté s'ouvre sur « Communautés »
+
+    /// La mémoire du format post ne l'élargit pas : un auteur qui publiait
+    /// en Public la veille ne publie pas en Public dans le club par défaut.
+    func test_porteDeCommunaute_ouvreSurCommunaute_malgreLaMemoire() throws {
+        let suite = "ComposerHydrationTests.community.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(PostVisibility.public.rawValue, forKey: ComposerAudienceMemory.postKey)
+
+        let dansLaCommunaute = ComposerDocumentOpening.of(hydration: nil, format: .post, doorVisibility: "PUBLIC",
+                                                          inCommunity: true, defaults: defaults)
+        let horsCommunaute = ComposerDocumentOpening.of(hydration: nil, format: .post, doorVisibility: "PUBLIC",
+                                                        inCommunity: false, defaults: defaults)
+
+        XCTAssertEqual(dansLaCommunaute.visibility, .community)
+        XCTAssertEqual(horsCommunaute.visibility, .public)
+    }
+
     // MARK: - La story reste atteignable
 
     /// **L'asymétrie des deux cas est un FAIT du type, donc elle se garde.**

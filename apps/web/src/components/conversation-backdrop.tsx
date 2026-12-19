@@ -1,3 +1,4 @@
+import { defaultWallpaperFor } from '@meeshy/shared/types/conversation-appearance';
 import type { CSSProperties } from 'react';
 
 import type { ConversationsDeps } from '@/lib/api/conversations';
@@ -5,14 +6,15 @@ import { apiDeps } from '@/lib/api/deps';
 import type { Conversation } from '@/lib/api/types';
 import { backdropViewOf } from '@/lib/appearance/backdrop-view';
 import { appearanceOf } from '@/lib/appearance/read';
-import { useAppearanceLive, useBackdropPhoto, useMediaFlag, useScheme, useWallpaperDesign } from '@/lib/appearance/use-backdrop';
+import { useBackdropPhoto, useMediaFlag, useScheme, useSignatureWallpaper, useWallpaperDesign } from '@/lib/appearance/use-backdrop';
 
 import { PackLottieLayer } from './pack-lottie-layer';
 
 /**
- * **LE FOND DU FIL** (#10631, § 8.1) — Signature par défaut (la couche CSS
- * d'origine, `thread-scene.css`, rendue À L'IDENTIQUE quand rien n'est choisi),
- * ou le fond que le lecteur a choisi pour CETTE conversation : un modèle des
+ * **LE FOND DU FIL** (#10631, § 8.1) — Signature par défaut : le fond
+ * signature du TYPE de la conversation (`defaultWallpaperFor`, pack Essentiels
+ * embarqué, #24350), la couche CSS d'origine (`thread-scene.css`) le temps que
+ * son dessin se charge ; ou le fond que le lecteur a choisi pour CETTE conversation : un modèle des
  * packs, une couleur unie de la gamme, ou une photo envoyée dans la conversation
  * (voile et flou). Une couche isolée (`contain: strict`) derrière le fil : ni la
  * frappe ni le défilement ne la touchent.
@@ -29,12 +31,10 @@ import { PackLottieLayer } from './pack-lottie-layer';
 export function ConversationBackdrop({
   conversation,
   accent,
-  live = true,
   deps = apiDeps,
 }: {
   readonly conversation: Conversation;
   readonly accent: string;
-  readonly live?: boolean;
   readonly deps?: ConversationsDeps;
 }) {
   const appearance = appearanceOf(conversation);
@@ -42,10 +42,12 @@ export function ConversationBackdrop({
   const scheme = useScheme();
   const reducedTransparency = useMediaFlag('(prefers-reduced-transparency: reduce)');
   const design = useWallpaperDesign(background.kind === 'design' ? { pack: background.pack, design: background.design } : null);
+  const signatureRef = defaultWallpaperFor(conversation.type);
+  const signature = useSignatureWallpaper(signatureRef.design);
   const photoSrc = useBackdropPhoto({ conversationId: conversation.id, attachmentId: background.kind === 'photo' ? background.attachmentId : null, deps });
-  useAppearanceLive(live);
 
-  const view = backdropViewOf({ appearance, scheme, accent, design, photoSrc, reducedTransparency });
+  const view = backdropViewOf({ appearance, scheme, accent, design, photoSrc, reducedTransparency, signature });
+  const paintsSignature = view.kind === 'design' && !(background.kind === 'design' && design !== undefined);
 
   switch (view.kind) {
     case 'signature':
@@ -57,17 +59,20 @@ export function ConversationBackdrop({
         <div
           className="thread-backdrop"
           data-appearance="design"
+          {...(paintsSignature ? { 'data-wallpaper': `${signatureRef.pack}/${signatureRef.design}` } : {})}
           {...(view.flipInRtl ? { 'data-flip-rtl': '' } : {})}
+          {...(view.driftPeriod === undefined ? {} : { 'data-drift': '' })}
           aria-hidden
-          style={{ backgroundImage: 'none', ...view.style }}
+          style={{ backgroundImage: 'none', ...view.style, ...(view.driftPeriod === undefined ? {} : { '--drift-period': `${view.driftPeriod}px` }) } as CSSProperties}
         >
-          {appearance.animate ? <PackLottieLayer lottie={design?.lottie} /> : null}
+          {appearance.animate && !paintsSignature ? <PackLottieLayer lottie={design?.lottie} /> : null}
         </div>
       );
     case 'photo':
       return (
         <div className="thread-backdrop" data-appearance="photo" aria-hidden>
           <div className="thread-backdrop-photo" style={{ backgroundImage: `url("${view.src.replace(/["\\\n]/g, encodeURIComponent)}")`, filter: view.blur > 0 ? `blur(${view.blur}px)` : 'none' } as CSSProperties} />
+          {/* harmony-exempt: voile dynamique composé — view.veilColor est une cote de scheme (sombre 9,9,11 / clair 255,255,255), view.veil une opacité réglable par l'utilisateur ; composition, pas un littéral de chrome */}
           <div className="thread-backdrop-veil" style={{ backgroundColor: `rgba(${view.veilColor}, ${view.veil})` }} />
         </div>
       );

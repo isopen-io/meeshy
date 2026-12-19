@@ -34,11 +34,15 @@ final class PhonebookViewModel: ObservableObject {
     /// l'annuaire.
     @Published private(set) var visibleContacts: [DirectoryContact] = []
     @Published private(set) var meeshyCount = 0
+    /// Hors recherche, le carnet visible rangé par lettre — « Sur Meeshy » puis « À inviter » (vue Amis v2, E2) ;
+    /// `nil` pendant une recherche, où la liste garde l'ordre servi. Recalculé avec les autres dérivés, jamais au rendu.
+    @Published private(set) var letters: PhonebookLetters?
 
     private let directoryService: ContactDirectoryServiceProviding
     private let contactSync: ContactSyncProviding
     private let userService: UserServiceProviding
     private let conversationCreator: ConversationCreating
+    private let referralLinks: ReferralLinkProviding
     private let currentUserId: String
     private let cacheKey = "phonebook:all"
     private let searchDebounce: Duration
@@ -51,6 +55,7 @@ final class PhonebookViewModel: ObservableObject {
         contactSync: ContactSyncProviding = ContactSyncService.shared,
         userService: UserServiceProviding = UserService.shared,
         conversationCreator: ConversationCreating = ConversationCreator(),
+        referralLinks: ReferralLinkProviding = ReferralLinkService(),
         currentUserId: String = AuthManager.shared.currentUser?.id ?? "",
         searchDebounce: Duration = .milliseconds(300)
     ) {
@@ -58,6 +63,7 @@ final class PhonebookViewModel: ObservableObject {
         self.contactSync = contactSync
         self.userService = userService
         self.conversationCreator = conversationCreator
+        self.referralLinks = referralLinks
         self.currentUserId = currentUserId
         self.searchDebounce = searchDebounce
     }
@@ -79,7 +85,7 @@ final class PhonebookViewModel: ObservableObject {
 
         var result = contacts
         switch activeFilter {
-        case .all: break
+        case .all: result = Self.meeshyFirst(result)
         case .meeshy: result = result.filter(\.isOnMeeshy)
         case .invitable: result = result.filter { !$0.isOnMeeshy }
         }
@@ -87,18 +93,32 @@ final class PhonebookViewModel: ObservableObject {
         let query = searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         guard !query.isEmpty else {
             visibleContacts = result
+            letters = PhonebookLetters(result)
             return
         }
 
-        visibleContacts = result.filter { contact in
-            contact.resolvedName.lowercased().contains(query)
-                || contact.matchedUser?.username.lowercased().contains(query) == true
-                || contact.emails.contains { $0.contains(query) }
-                || contact.phoneNumbers.contains { $0.contains(query) }
-        }
+        visibleContacts = result.filter { Self.matches($0, query: query) }
+        letters = nil
+    }
+
+    /// Un contact répond à une requête déjà normalisée (sans blancs, en minuscules) : par son nom,
+    /// son pseudo Meeshy, un e-mail ou un numéro. Partagée avec « Mes amis ».
+    nonisolated static func matches(_ contact: DirectoryContact, query: String) -> Bool {
+        contact.resolvedName.lowercased().contains(query)
+            || contact.matchedUser?.username.lowercased().contains(query) == true
+            || contact.emails.contains { $0.contains(query) }
+            || contact.phoneNumbers.contains { $0.contains(query) }
+    }
+
+    /// « Sur Meeshy » d'abord, « À inviter » ensuite (#21317) — l'ordre servi est gardé dans chaque groupe.
+    nonisolated static func meeshyFirst(_ contacts: [DirectoryContact]) -> [DirectoryContact] {
+        contacts.filter(\.isOnMeeshy) + contacts.filter { !$0.isOnMeeshy }
     }
 
     var isEmpty: Bool { contacts.isEmpty }
+
+    /// Une recherche est en cours : la liste garde l'ordre servi, sans lettres ni index (vue Amis v2, E2).
+    var isSearching: Bool { !normalizedQuery.isEmpty }
 
     /// Requête normalisée. Sous 2 caractères, une recherche plateforme
     /// ramènerait la moitié de l'annuaire — on ne relaie pas.
@@ -159,7 +179,7 @@ final class PhonebookViewModel: ObservableObject {
     private func refreshFromNetwork() async {
         do {
             // Le répertoire ENTIER, page par page — plus de plafond à 200
-            // (directive 2026-08-21, « Répertoire vide » au-delà).
+            // (« Répertoire vide » au-delà).
             let all = try await directoryService.listAll(filter: .all, query: nil)
             contacts = all
             loadState = .loaded
@@ -188,7 +208,6 @@ final class PhonebookViewModel: ObservableObject {
             let result = try await contactSync.syncDirectory(mode: .replace)
             await refreshFromNetwork()
             guard !silent else { return }
-            HapticFeedback.success()
             FeedbackToastManager.shared.showSuccess(
                 String(
                     format: String(localized: "contacts.phonebook.sync-done", defaultValue: "%d contacts synchronisés, %d sur Meeshy", bundle: .main),
@@ -198,11 +217,9 @@ final class PhonebookViewModel: ObservableObject {
             )
         } catch let error as ContactSyncError {
             guard !silent else { return }
-            HapticFeedback.error()
             FeedbackToastManager.shared.showError(error.localizedDescription)
         } catch {
             guard !silent else { return }
-            HapticFeedback.error()
             FeedbackToastManager.shared.showError(
                 String(localized: "contacts.phonebook.sync-error", defaultValue: "Impossible de synchroniser le répertoire", bundle: .main)
             )
@@ -265,22 +282,37 @@ final class PhonebookViewModel: ObservableObject {
 
     func setFilter(_ filter: DirectoryFilter) {
         activeFilter = filter
-        HapticFeedback.light()
     }
 
-    /// Message d'invitation pour un contact hors plateforme.
-    func invitationMessage(for contact: DirectoryContact) -> String {
-        Self.invitationMessage(name: contact.resolvedName)
+    /// Message d'invitation pour un contact hors plateforme, avec le lien de parrainage du compte.
+    func invitationMessage(for contact: DirectoryContact) async -> String {
+        await Self.invitationMessage(name: contact.resolvedName, referralLinks: referralLinks)
     }
 
-    /// Le texte d'invitation UNIQUE — répertoire et carte de visite (#8101).
-    nonisolated static func invitationMessage(name: String) -> String {
-        let greeting = name.isEmpty ? "Salut" : "Salut \(name)"
-        return "\(greeting) ! Rejoins-moi sur Meeshy : https://meeshy.me/download"
+    /// Le lien d'une invitation sans parrainage : la page de téléchargement.
+    nonisolated static let downloadLink = "https://meeshy.me/download"
+
+    /// Le texte d'invitation UNIQUE — répertoire et carte de visite (#8101), dans la langue de
+    /// l'interface. Le lien de parrainage attribue l'inscription à l'invitant ; sans lui,
+    /// la page de téléchargement.
+    nonisolated static func invitationMessage(name: String, link: String? = nil, bundle: Bundle = .main) -> String {
+        let firstName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let url = link.flatMap { $0.isEmpty ? nil : $0 } ?? downloadLink
+        guard !firstName.isEmpty else {
+            return String(localized: "contacts.invite.sms.anonymous", defaultValue: "Salut ! Rejoins-moi sur Meeshy : \(url)", bundle: bundle)
+        }
+        return String(localized: "contacts.invite.sms.named", defaultValue: "Salut \(firstName) ! Rejoins-moi sur Meeshy : \(url)", bundle: bundle)
+    }
+
+    /// Le texte, une fois lu le lien de parrainage. Inviter est le geste qui le crée s'il manque
+    /// (`ReferralLinkProviding.shareableLink`) ; un refus ou une panne rend la page de téléchargement.
+    static func invitationMessage(name: String, referralLinks: ReferralLinkProviding) async -> String {
+        let link = await referralLinks.shareableLink()
+        return invitationMessage(name: name, link: link)
     }
 }
 
-// MARK: - Pagination complète du répertoire (2026-08-21)
+// MARK: - Pagination complète du répertoire
 
 /// Règle pure : y a-t-il une page de plus ? Le serveur fait foi quand il le
 /// dit (`hasMore`) ; sinon une page PLEINE en annonce une autre, une page

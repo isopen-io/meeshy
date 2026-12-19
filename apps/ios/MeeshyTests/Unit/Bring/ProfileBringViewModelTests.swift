@@ -73,6 +73,20 @@ final class ProfileBringViewModelTests: XCTestCase {
         XCTAssertNil(sut.notice)
     }
 
+    func test_send_cancelledBeforeRinging_saysNothing_andKeepsTheButton() async {
+        let service = MockBringService()
+        service.availabilityResult = .success(available(1))
+        service.sendOutcome = .cancelled
+        let (sut, _) = makeSUT(service: service)
+        await sut.load()
+
+        await sut.send(name: "Bob")
+
+        XCTAssertNil(sut.notice)
+        XCTAssertTrue(sut.isOffered)
+        XCTAssertNil(sut.ringing)
+    }
+
     func test_send_quota_saysSo_andExhaustsTheCounter() async {
         let service = MockBringService()
         service.availabilityResult = .success(available(1))
@@ -109,5 +123,24 @@ final class ProfileBringViewModelTests: XCTestCase {
 
         XCTAssertNil(sut.ringing)
         XCTAssertNil(center.outgoing["bob"])
+    }
+
+    // MARK: - « 2 / 3 aujourd'hui » (#19433, planche Autre-Actions)
+
+    func test_counter_saysWhatIsLeftOnTheDailyQuota() {
+        let availability = BringAvailability(userId: "bob", available: true, perDay: 3, remainingToday: 2)
+        let expected = String(format: String(localized: "bring.counter", bundle: .main), 2, 3)
+        XCTAssertEqual(ProfileBringWording.counter(availability), expected)
+    }
+
+    func test_counter_isAbsent_withoutAServedQuota() {
+        XCTAssertNil(ProfileBringWording.counter(BringAvailability(userId: "bob", available: true, perDay: nil, remainingToday: nil)))
+        XCTAssertNil(ProfileBringWording.counter(BringAvailability(userId: "bob", available: true, perDay: nil, remainingToday: 2)))
+    }
+
+    func test_counter_neverSaysMoreThanTheQuota() {
+        let availability = BringAvailability(userId: "bob", available: true, perDay: 3, remainingToday: 5)
+        let expected = String(format: String(localized: "bring.counter", bundle: .main), 3, 3)
+        XCTAssertEqual(ProfileBringWording.counter(availability), expected)
     }
 }

@@ -56,6 +56,9 @@ struct ConversationMessageListLayer: View {
     @Binding var focalFullscreenPlace: FocalFullscreenPlace?
     @Binding var focalShareFileItem: FocalShareFileItem?
     @EnvironmentObject private var storyViewModel: StoryViewModel
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
     let accentColor: String
     let isDirect: Bool
     let insets: ConversationListInsets
@@ -93,7 +96,7 @@ struct ConversationMessageListLayer: View {
             // Header déplié = la pill de jour se retire. Les deux vivent
             // dans la même bande haute ; le déplié étant un geste
             // explicite vers les détails de la conversation, c'est lui qui
-            // gagne (retour user 2026-08-13).
+            // gagne.
             isHeaderExpanded: isHeaderExpanded,
             // WS-7 (F-086) — décision de l'orchestrateur (§WS-6 travail
             // 10 : props posées AVANT les closures on…, contrainte
@@ -148,7 +151,7 @@ struct ConversationMessageListLayer: View {
                 viewModel.noteNearBottom(nearBottom)
             },
             onScrollingActiveChanged: { isActive in
-                withAnimation(.easeInOut(duration: 0.22)) {
+                meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                     scrollState.isScrollingActiveList = isActive
                 }
             },
@@ -159,47 +162,19 @@ struct ConversationMessageListLayer: View {
                 viewModel.markAsRead(messageIds: seenIds, visibleIds: visibleIds)
             },
             onStoryReplyTap: { storyId in
-                // Open the story viewer at the slide that originated the
-                // quoted reply. Resolves the story id to a (group, slide)
-                // pair via StoryViewModel — preserves the legacy behaviour
-                // from ConversationView+MessageRow (now dead code).
-                guard let groupIdx = storyViewModel.groupIndex(forStoryId: storyId) else {
-                    // Vue `3h` (#4098) — la citation SUBSISTE à l'expiration
-                    // de la story, mais son lien, lui, ne survit pas. Cette
-                    // branche n'existait pas : story expirée, purgée ou
-                    // jamais chargée, le tap ne faisait RIEN. Pas d'erreur,
-                    // pas d'explication — l'utilisateur touchait la carte
-                    // trois fois avant de conclure que l'app était figée.
-                    //
-                    // Loi 4 du dépôt : un contrôle existe s'il a un effet.
-                    // Le chemin voisin — un MESSAGE cité introuvable — fait
-                    // déjà exactement ceci douze lignes plus haut
-                    // (`conversation.messageNotFound`) ; la story n'avait
-                    // simplement jamais reçu son pendant.
-                    //
-                    // C'est ici, et NULLE PART ailleurs, que l'échec se
-                    // constate : le client ne PEUT pas préjuger de
-                    // l'expiration. Le droit d'ouvrir une story passé son
-                    // heure est DÉCLARÉ par le serveur
-                    // (`StoryItem.referenceAccess`, « never recomputed from
-                    // `expiresAt` here ») — une personne nommée dans la
-                    // story y accède encore. Une carte qui s'annoncerait
-                    // « expirée » d'après sa seule date mentirait sur une
-                    // story que ce tap aurait ouverte.
-                    FeedbackToastManager.shared.show(
-                        String(localized: "conversation.storyUnavailable", bundle: .main),
-                        type: .info
-                    )
-                    return
+                // La citation ouvre CETTE story par la porte commune (#22630) :
+                // chargée si le tray l'ignore, relue s'il la tient. Vue `3h`
+                // (#4098) — un lien mort le DIT (`conversation.storyUnavailable`) :
+                // seul le serveur sait si la story s'ouvre encore (`referenceAccess`).
+                let relay = StoryViewerRelay { overlayState.openStory($0, in: storyViewModel.storyGroups) }
+                Task { @MainActor in
+                    await StoryDoor(tray: storyViewModel, viewer: relay).open(postId: storyId) {
+                        FeedbackToastManager.shared.show(
+                            String(localized: "conversation.storyUnavailable", bundle: .main),
+                            type: .info
+                        )
+                    }
                 }
-                let group = storyViewModel.storyGroups[groupIdx]
-                let slideIdx = group.stories.firstIndex { $0.id == storyId } ?? 0
-                overlayState.storyViewerUserId = group.id
-                overlayState.storyViewerGroupIndex = groupIdx
-                overlayState.storyViewerSlideIndex = slideIdx
-                overlayState.storyViewerPostId = storyId
-                overlayState.storyViewerStartAtFirstUnviewed = false
-                overlayState.showStoryViewer = true
             },
             onViewSenderStory: { userId in
                 // Anneau story d'un avatar de bulle (conversations de
@@ -219,7 +194,7 @@ struct ConversationMessageListLayer: View {
                 guard overlayState.quickReactionMessageId == nil else { return }
                 guard let msg = viewModel.messages.first(where: { $0.id == messageId }) else { return }
                 // L'appui long ouvre les options habituelles — pour TOUT
-                // message, avis système compris (directive 2026-08-24).
+                // message, avis système compris.
                 //
                 // Il aiguillait auparavant par type : un résumé d'appel
                 // ouvrait sa feuille de détail, et tout autre message
@@ -265,11 +240,9 @@ struct ConversationMessageListLayer: View {
                 messageActions.beginEdit(msg)
             },
             onSelectMessage: { messageId in messageActions.beginSelection(messageId) },
-            onComposeFromMessage: { messageId in
-                guard let msg = viewModel.messages.first(where: { $0.id == messageId }) else { return }
-                messageActions.compose(msg)
+            onCreateFromMessage: { creation, messageId in
+                if let msg = viewModel.messages.first(where: { $0.id == messageId }) { messageActions.create(creation, msg) }
             },
-            onImagineFromMessage: { messageId in if let msg = viewModel.messages.first(where: { $0.id == messageId }) { messageActions.export(msg, false) } },
             // « Plus… » ouvre le GRAND menu — `MessageMoreSheet`, présentée
             // par `overlayState.detailSheetMessage` — et non l'overlay
             // d'appui long. Directive porteur : « le plus doit ouvrir le
@@ -289,12 +262,10 @@ struct ConversationMessageListLayer: View {
                 }
                 // Spring-open the emoji bar anchored to the tapped bubble
                 // (appears below it, flips above near the composer).
-                withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-                    overlayState.emojiOnlyMode = true
+                meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                     overlayState.quickReactionAnchorFrame = bubbleFrame
                     overlayState.quickReactionMessageId = messageId
                 }
-                HapticFeedback.light()
             },
             onToggleReaction: { messageId, emoji in
                 viewModel.toggleReaction(messageId: messageId, emoji: emoji)
@@ -355,7 +326,7 @@ struct ConversationMessageListLayer: View {
             }
         ).equatable()
         // Le flux traverse la zone status bar / Dynamic Island jusqu'au bord
-        // haut de l'écran (retour user 2026-08-12) : sans ça, SwiftUI pose le
+        // haut de l'écran: sans ça, SwiftUI pose le
         // représentable DANS la safe area, la liste s'arrête sous l'îlot et
         // cette bande ne montre plus que le dégradé de fond — lu comme une
         // « couleur unie » derrière l'îlot, là où les autres écrans laissent
@@ -365,7 +336,7 @@ struct ConversationMessageListLayer: View {
         // défilement. Le header flottant, lui, reste dans la safe area
         // (zIndex 100, au-dessus).
         //
-        // MÊME règle au bord BAS (retour user 2026-08-16, capture device) :
+        // MÊME règle au bord BAS (capture device):
         // borné à la safe area basse, le représentable coupait les
         // messages ~34 pt AVANT le bord physique — visible dès que le
         // chrome s'escamote au défilement (Focal) : le fil doit sortir de

@@ -42,6 +42,7 @@ import me.meeshy.feature.feed.R
 import me.meeshy.ui.component.MeeshyAvatar
 import me.meeshy.ui.component.rememberPresence
 import me.meeshy.ui.icons.MeeshyIcons
+import me.meeshy.ui.motion.elasticPress
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyRadius
 import me.meeshy.ui.theme.MeeshySpacing
@@ -84,6 +85,7 @@ internal fun ReelRepostEmbedCell(
     Column(
         modifier = modifier
             .fillMaxWidth()
+            .elasticPress()
             .clip(shape)
             .border(1.dp, MeeshyPalette.Indigo500.copy(alpha = 0.25f), shape)
             .background(MeeshyTheme.tokens.textSecondary.copy(alpha = 0.05f))
@@ -151,6 +153,7 @@ private fun AuthorRow(embed: RepostEmbedPresentation) {
 
 @Composable
 private fun LikesRow(likes: Int) {
+    if (likes <= 0) return
     val label = pluralStringResource(R.plurals.feed_repost_likes_count, likes, likes)
     Row(
         verticalAlignment = Alignment.CenterVertically,

@@ -211,11 +211,13 @@ enum GameOptimistic {
 
     // MARK: - Rallumage
 
+    /// Une Flamme rallumée n'a plus de rallumage par l'effort à dire (#20473) : la phrase se retire sans attendre la
+    /// relecture, comme sur le web (`afterRelight`, `withRelit` de `game-optimistic.ts`).
     static func afterRelight(_ state: GameState) -> GameState {
         let flame = state.game.flame
         guard flame.canRelight else { return state }
         let lit = GameState(
-            game: state.game.replacing(flame: flame.replacing(status: .lit, canRelight: false)),
+            game: state.game.replacing(flame: flame.replacing(status: .lit, canRelight: false, effortRelight: .some(nil))),
             meesh: state.meesh
         )
         return shiftBalance(lit, by: -flame.relightPrice)
@@ -228,9 +230,46 @@ enum GameOptimistic {
             form: .some(GameFlame.form(forDays: streak)),
             bonusPercent: GameFlame.bonusPercent(forDays: streak),
             status: .lit,
-            canRelight: false
+            canRelight: false,
+            effortRelight: .some(nil)
         )
         return withBalance(GameState(game: state.game.replacing(flame: flame), meesh: state.meesh), balance)
+    }
+
+    // MARK: - Veille
+
+    /// La veille annoncée (#20510) se voit tout de suite : du lendemain du jour du Jeu à `days` jours plus tard, par
+    /// la même loi que la passerelle. La Flamme garde son état du jour : la veille commence demain. Miroir
+    /// d'`afterPause` (`apps/web/src/lib/view/game-optimistic.ts`).
+    static func afterPause(_ state: GameState, days: Int) -> GameState {
+        let flame = state.game.flame
+        guard flame.pause == nil else { return state }
+        let decision = GameFlamePauseLaw.canPause(
+            today: state.game.missions.dayKey, days: days, status: flame.status, pause: nil
+        )
+        guard case .allowed(let pause) = decision else { return state }
+        return GameState(game: state.game.replacing(flame: flame.replacing(pause: .some(pause))), meesh: state.meesh)
+    }
+
+    /// La veille que la passerelle sert fait foi.
+    static func withPaused(_ state: GameState, pause: GameFlamePause) -> GameState {
+        GameState(game: state.game.replacing(flame: state.game.flame.replacing(pause: .some(pause))), meesh: state.meesh)
+    }
+
+    // MARK: - Objectif de Flamme
+
+    /// L'objectif choisi (#20522) se voit tout de suite, par la même loi que la passerelle — seulement s'il est l'un de
+    /// ceux que la carte propose aujourd'hui. Miroir d'`afterGoalChosen` (`apps/web/src/lib/view/game-optimistic.ts`).
+    static func afterGoalChosen(_ state: GameState, target: Int) -> GameState {
+        let flame = state.game.flame
+        guard flame.days > 0, flame.goal?.offer.contains(target) == true,
+              let goal = GameFlameGoalLaw.servedAfterChoosing(target: target, streak: flame.days) else { return state }
+        return GameState(game: state.game.replacing(flame: flame.replacing(goal: .some(goal))), meesh: state.meesh)
+    }
+
+    /// L'objectif que la passerelle sert fait foi.
+    static func withGoal(_ state: GameState, goal: GameServedFlameGoal) -> GameState {
+        GameState(game: state.game.replacing(flame: state.game.flame.replacing(goal: .some(goal))), meesh: state.meesh)
     }
 
     // MARK: - Guide

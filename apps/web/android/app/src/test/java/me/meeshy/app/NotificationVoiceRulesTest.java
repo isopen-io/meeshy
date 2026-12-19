@@ -62,6 +62,13 @@ public class NotificationVoiceRulesTest {
     }
 
     @Test
+    public void aVoicemailAfterAMissedCallIsListenable() {
+        NotificationVoiceRules.Voice voice = NotificationVoiceRules.voiceOf(with("type", "voicemail"));
+        assertNotNull(voice);
+        assertEquals("m1", voice.messageId);
+    }
+
+    @Test
     public void theAuthorFallsBackToTheUsername() {
         assertEquals("atabeth", NotificationVoiceRules.voiceOf(with("senderDisplayName", " ")).author);
     }

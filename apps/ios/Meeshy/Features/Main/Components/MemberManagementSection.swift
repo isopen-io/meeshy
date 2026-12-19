@@ -40,7 +40,7 @@ struct MemberManagementSection: View {
         HStack(spacing: MeeshySpacing.xsPlus) {
             Image(systemName: "person.3.fill")
                 .font(MeeshyFont.relative(11, weight: .semibold))
-                .foregroundColor(sectionColor)
+                .foregroundStyle(sectionColor)
                 .accessibilityHidden(true)
 
             Text(headerTitle)
@@ -92,12 +92,12 @@ struct MemberManagementSection: View {
         HStack(spacing: MeeshySpacing.smPlus) {
             Image(systemName: "magnifyingglass")
                 .font(MeeshyFont.relative(13, weight: .medium))
-                .foregroundColor(theme.textMuted)
+                .foregroundStyle(theme.textMuted)
                 .accessibilityHidden(true)
 
             TextField(String(localized: "member-management.search", defaultValue: "Rechercher un membre…", bundle: .main), text: $viewModel.memberSearchText)
                 .font(MeeshyFont.relative(MeeshyFont.labelSize, design: .rounded))
-                .foregroundColor(theme.textPrimary)
+                .foregroundStyle(theme.textPrimary)
                 .autocorrectionDisabled()
                 .textInputAutocapitalization(.never)
 
@@ -107,7 +107,7 @@ struct MemberManagementSection: View {
                 } label: {
                     Image(systemName: "xmark.circle.fill")
                         .font(MeeshyFont.relative(MeeshyIconSize.sm))
-                        .foregroundColor(theme.textMuted)
+                        .foregroundStyle(theme.textMuted)
                 }
                 .accessibilityLabel(String(localized: "accessibility.clear_search", defaultValue: "Effacer la recherche", bundle: .main))
             }
@@ -162,7 +162,7 @@ struct MemberManagementSection: View {
             VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
                 Text(displayName)
                     .font(MeeshyFont.relative(MeeshyFont.labelSize, weight: .semibold, design: .rounded))
-                    .foregroundColor(theme.textPrimary)
+                    .foregroundStyle(theme.textPrimary)
                     .lineLimit(1)
 
                 roleBadge(for: targetRole)
@@ -186,9 +186,11 @@ struct MemberManagementSection: View {
                     // carries an .accessibilityLabel, so VoiceOver reads the member's name.
                     Image(systemName: "ellipsis")
                         .font(.system(size: 13, weight: .semibold))
-                        .foregroundColor(theme.textMuted)
+                        .foregroundStyle(theme.textMuted)
                         .frame(width: 32, height: 32)
                         .contentShape(Circle())
+                        .meeshyTapTarget()
+                        .padding(-MeeshyTapTarget.inset(forVisualSide: 32))
                 }
                 .accessibilityLabel(String(format: String(localized: "member-management.options-a11y", defaultValue: "Options pour %@", bundle: .main), displayName))
             }
@@ -208,7 +210,7 @@ struct MemberManagementSection: View {
                     Image(systemName: "crown.fill")
                         .font(MeeshyFont.relative(9))
                         .accessibilityHidden(true)
-                    Text(String(localized: "member-management.role.creator", defaultValue: "Créateur", bundle: .main))
+                    Text(String(localized: "conversation.role.creator", defaultValue: "Créateur", bundle: .main))
                         .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .medium))
                 }
                 .foregroundColor(MeeshyColors.tileSaffron)
@@ -218,7 +220,7 @@ struct MemberManagementSection: View {
                     Image(systemName: "shield.fill")
                         .font(MeeshyFont.relative(9))
                         .accessibilityHidden(true)
-                    Text(String(localized: "member-management.role.admin", defaultValue: "Admin", bundle: .main))
+                    Text(String(localized: "conversation.role.admin", defaultValue: "Admin", bundle: .main))
                         .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .medium))
                 }
                 .foregroundColor(MeeshyColors.info)
@@ -228,7 +230,7 @@ struct MemberManagementSection: View {
                     Image(systemName: "checkmark.shield.fill")
                         .font(MeeshyFont.relative(9))
                         .accessibilityHidden(true)
-                    Text(String(localized: "member-management.role.moderator", defaultValue: "Modérateur", bundle: .main))
+                    Text(String(localized: "conversation.role.moderator", defaultValue: "Modérateur", bundle: .main))
                         .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .medium))
                 }
                 .foregroundColor(MeeshyColors.success)
@@ -243,7 +245,6 @@ struct MemberManagementSection: View {
 
     private var addMemberButton: some View {
         Button {
-            HapticFeedback.light()
             showAddParticipant = true
         } label: {
             HStack(spacing: MeeshySpacing.sm) {
@@ -305,16 +306,14 @@ struct MemberManagementSection: View {
 
     private var emptyState: some View {
         VStack(spacing: MeeshySpacing.sm) {
-            // Fixed 28pt: decorative empty-state hero glyph — the adjacent label carries
-            // the meaning, so it stays fixed and is hidden from VoiceOver (precedent 90i).
             Image(systemName: "person.slash")
-                .font(.system(size: MeeshyIconSize.xxxl, weight: .light))
-                .foregroundColor(theme.textMuted.opacity(0.4))
+                .meeshyScaledFont(MeeshyIconSize.xxxl, weight: .light)
+                .foregroundStyle(theme.textMuted.opacity(0.4))
                 .accessibilityHidden(true)
 
             Text(String(localized: "member-management.empty", defaultValue: "Aucun membre trouvé", bundle: .main))
                 .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .medium, design: .rounded))
-                .foregroundColor(theme.textMuted)
+                .foregroundStyle(theme.textMuted)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, MeeshySpacing.xxl)
@@ -377,11 +376,11 @@ struct MemberManagementSection: View {
     private func label(for kind: MemberActionPolicy.Kind) -> String {
         switch kind {
         case .promoteToAdmin:
-            return String(localized: "member-management.action.promote-admin", defaultValue: "Promouvoir administrateur", bundle: .main)
+            return String(localized: "member-management.action.promote-admin", defaultValue: "Promouvoir admin", bundle: .main)
         case .promoteToModerator:
-            return String(localized: "member-management.action.promote-moderator", defaultValue: "Promouvoir Modérateur", bundle: .main)
+            return String(localized: "member-management.action.promote-moderator", defaultValue: "Promouvoir modérateur", bundle: .main)
         case .demoteToMember:
-            return String(localized: "member-management.action.demote-member", defaultValue: "Rétrograder Membre", bundle: .main)
+            return String(localized: "member-management.action.demote-member", defaultValue: "Rétrograder en membre", bundle: .main)
         case .expel:
             return String(localized: "member-management.action.expel", defaultValue: "Expulser", bundle: .main)
         case .ban:

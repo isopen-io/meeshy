@@ -2,7 +2,6 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { AppearanceDesign } from '@meeshy/shared/types/appearance-design';
 import { useEffect, useState } from 'react';
 
-import { bindAppearanceLive } from '@/lib/api/conversation-appearance';
 import type { ConversationsDeps } from '@/lib/api/conversations';
 import { apiDeps } from '@/lib/api/deps';
 import { useColorScheme } from '@/lib/use-color-scheme';
@@ -11,6 +10,7 @@ import { useServedWallpapers } from './use-picker';
 import { findServedDesign } from './wallpaper-served';
 
 import { loadPhotoSource } from './photo-source';
+import { cachedSignatureWallpaper, loadSignatureWallpaper } from './signature-wallpaper';
 
 /** Le schéma peint (`:root.light`), suivi quand l'utilisateur ou le système le bascule — aucun réglage propre au fond. */
 export const useScheme = useColorScheme;
@@ -45,6 +45,29 @@ export function useWallpaperDesign(ref: { readonly pack: string; readonly design
   const served = useServedWallpapers(apiDeps, settledWithoutBuiltin);
   if (builtin !== undefined || ref === null || !settledWithoutBuiltin) return builtin;
   return findServedDesign({ installed: served.installed, contracts: served.contracts, pack: ref.pack, design: ref.design });
+}
+
+/**
+ * Le fond signature du type de la conversation (#24350), chargé SEUL (#24363) :
+ * déjà lu, il est rendu dès la première image ; sinon la couche d'attente se
+ * voit le temps d'un fichier de quelques Ko.
+ */
+export function useSignatureWallpaper(key: string): AppearanceDesign | undefined {
+  const [found, setFound] = useState<{ readonly key: string; readonly design: AppearanceDesign | undefined } | null>(null);
+  useEffect(() => {
+    if (cachedSignatureWallpaper(key) !== undefined) return undefined;
+    let live = true;
+    loadSignatureWallpaper(key).then(
+      (design) => {
+        if (live) setFound({ key, design });
+      },
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [key]);
+  return cachedSignatureWallpaper(key) ?? (found !== null && found.key === key ? found.design : undefined);
 }
 
 function preload(src: string, onDone: (ok: boolean) => void): () => void {
@@ -106,24 +129,4 @@ export function useBackdropPhoto(params: { readonly conversationId: string; read
     };
   }, [attachmentId, thumb, full]);
   return source === null || ready === null || ready.id !== attachmentId ? undefined : ready.src;
-}
-
-/** Un autre appareil du lecteur change le fond ou l'accent : la liste et le fil le relisent du cache. */
-export function useAppearanceLive(enabled: boolean): void {
-  const queryClient = useQueryClient();
-  useEffect(() => {
-    if (!enabled) return undefined;
-    let live = true;
-    let stop: (() => void) | null = null;
-    void import('@/lib/api/realtime').then(
-      ({ watchLiveSocket }) => {
-        if (live) stop = watchLiveSocket((socket) => bindAppearanceLive({ socket, queryClient }));
-      },
-      () => undefined,
-    );
-    return () => {
-      live = false;
-      stop?.();
-    };
-  }, [enabled, queryClient]);
 }

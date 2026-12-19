@@ -4,7 +4,9 @@ import { afterAll, afterEach, beforeAll, describe, expect, jest, test } from 'bu
 
 import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import type { ListPaginationState } from '@/lib/lens/pagination';
+import type { TypingEntry } from '@/lib/api/typing-store';
 import { THREAD_LOAD_SIGNAL_DELAY_MS } from '@/lib/view/thread-load-signal';
+import type { UnreadAttachmentPreview } from '@/lib/view/unread-below';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import { ThreadReturnToBottom } from './thread-return-to-bottom';
@@ -45,6 +47,9 @@ type Props = {
   readonly visible?: boolean;
   readonly windowLoading?: boolean;
   readonly newerState?: ListPaginationState;
+  readonly unread?: number;
+  readonly attachment?: UnreadAttachmentPreview | null;
+  readonly typists?: readonly TypingEntry[];
 };
 
 function mount(initial: Props) {
@@ -60,15 +65,18 @@ function mount(initial: Props) {
         <ThreadReturnToBottom
           chrome={{
             scrollButtonVisible: props.visible ?? false,
-            scrollButtonUnreadCount: 0,
+            scrollButtonUnreadCount: props.unread ?? 0,
             scrollButtonSenderName: null,
             scrollButtonPreviewText: null,
+            scrollButtonUnreadAttachment: props.attachment ?? null,
             onScrollToBottom: () => {
               clicks += 1;
             },
           }}
           windowLoading={props.windowLoading ?? false}
           newerState={props.newerState ?? 'exhausted'}
+          typists={props.typists ?? []}
+          typistAvatarOf={() => undefined}
         />,
       ),
     );
@@ -136,5 +144,12 @@ describe('ThreadReturnToBottom (#9302)', () => {
     expect(view.button()?.hasAttribute('data-thread-loading')).toBe(false);
     expect(view.button()?.getAttribute('aria-label')).toBe('Défiler vers le bas');
     expect(view.status()).toBe('');
+  });
+
+  test('la pastille reçoit la pièce jointe du dernier non-lu et les visages de ceux qui écrivent', () => {
+    const view = mount({ visible: true, unread: 1, attachment: { kind: 'image', thumbnailUrl: 'https://cdn.meeshy.me/t.jpg' }, typists: [{ userId: 'u-ada', displayName: 'Ada', expiresAt: Number.MAX_SAFE_INTEGER }] });
+    expect(view.button()?.querySelector('img')?.getAttribute('src')).toBe('https://cdn.meeshy.me/t.jpg');
+    expect(view.button()?.querySelector('[data-scroll-typists]')).not.toBeNull();
+    expect(view.button()?.getAttribute('aria-label')).toBe('Ada écrit, 1 message non lu, Défiler vers le bas');
   });
 });

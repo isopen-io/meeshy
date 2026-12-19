@@ -38,7 +38,7 @@ struct BackgroundSoundBadge: View, Equatable {
     let announcement: BackgroundAudioAnnouncement
     let accentHex: String
     /// Le son de fond est-il COUPÉ ? La note se barre, le crédit se fige — la
-    /// note EST le contrôle (directive porteur 2026-10-08, #9677).
+    /// note EST le contrôle (#9677).
     let isMuted: Bool
 
     /// Le crédit suit la taille de texte choisie, plafonnée : en très grande
@@ -97,6 +97,7 @@ struct BackgroundSoundBadge: View, Equatable {
                     .accessibilityLabel(String(localized: "story.viewer.a11y.backgroundAudio", defaultValue: "Audio de fond", bundle: .main))
                 StoryHeaderAudioWaveform(paused: isMuted)
                     .opacity(isMuted ? MeeshyOpacity.strong : MeeshyOpacity.intense)
+                    .meeshyAnimation(.easeInOut(duration: MeeshyGlassRecipe.toneFadeDuration), value: isMuted)
             }
         case .credit(let title, let username, _, let releasedAt):
             let text = Self.creditText(title: title, username: username, releasedAt: releasedAt)
@@ -335,7 +336,7 @@ extension BackgroundSoundBadge {
 
     /// **Ce post rend-il SON PROPRE canvas, en ligne ?**
     ///
-    /// Deux façons d'en porter un, et la seconde a été ajoutée le 2026-09-06
+    /// Deux façons d'en porter un, et la seconde a été ajoutée
     /// sur un constat porteur : « la vue détail ne montre pas la scène sans
     /// média intégré… pourtant en feed on voit bien la scène ».
     ///
@@ -417,6 +418,7 @@ struct BackgroundSoundNote: View {
                         .position(x: geo.size.width / 2, y: geo.size.height / 2)
                 }
                 .opacity(isMuted ? 1 : 0)
+                .meeshyAnimation(.easeInOut(duration: MeeshyGlassRecipe.toneFadeDuration), value: isMuted)
             )
     }
 }
@@ -452,7 +454,6 @@ struct BackgroundSoundMuteControl: View {
     var body: some View {
         if BackgroundSoundBadge.showsMuteButton(for: announcement) {
             Button {
-                HapticFeedback.light()
                 onToggle()
             } label: {
                 BackgroundSoundBadge(announcement: announcement, accentHex: accentHex, isMuted: isMuted)

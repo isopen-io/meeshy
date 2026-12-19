@@ -25,6 +25,13 @@ import me.meeshy.sdk.friend.ConnectionActionController
 import me.meeshy.sdk.friend.FriendRepository
 import me.meeshy.sdk.friend.FriendshipCache
 import me.meeshy.sdk.friend.SuggestionsRepository
+import me.meeshy.sdk.game.ReferralLinkProviding
+import me.meeshy.sdk.model.MeeshyUser
+import me.meeshy.sdk.model.friend.EmailInvitationRefusal
+import kotlinx.coroutines.flow.MutableStateFlow
+import me.meeshy.sdk.model.friend.FriendSuggestion
+import me.meeshy.sdk.model.friend.FriendSuggestionReason
+import me.meeshy.sdk.model.friend.FriendSuggestionReasonWire
 import me.meeshy.sdk.model.EmailInvitationResponse
 import me.meeshy.sdk.model.FriendRequest
 import me.meeshy.sdk.model.friend.BlockedUser
@@ -60,15 +67,26 @@ class DiscoverViewModelTest {
     private val toasts: FeedbackToastCenter = FeedbackToastCenter()
     private val strings = object : DiscoverStrings {
         override fun inviteSent(email: String) = "sent to $email"
-        override fun inviteFailed() = "invite failed"
+        override fun inviteRefused(refusal: EmailInvitationRefusal) = "refused:${refusal.name}"
         override fun smsUnavailable() = "sms unavailable"
     }
 
-    private fun session(id: String? = "me"): SessionRepository =
-        mockk<SessionRepository> { every { currentUserId } returns id }
+    private fun session(id: String? = "me", email: String? = "me@meeshy.me"): SessionRepository =
+        mockk<SessionRepository> {
+            every { currentUserId } returns id
+            every { currentUser } returns MutableStateFlow(id?.let { MeeshyUser(id = it, username = it, email = email) })
+        }
+
+    private fun referralLinks(link: () -> String? = { null }): ReferralLinkProviding = object : ReferralLinkProviding {
+        override suspend fun existingLink(): String? = link()
+        override suspend fun shareableLink(): String? = error("l'invitation SMS ne crée jamais de jeton")
+    }
 
     private fun result(id: String, username: String = id, isOnline: Boolean? = null) =
         UserSearchResult(id = id, username = username, isOnline = isOnline)
+
+    private fun suggested(id: String, vararg reasons: FriendSuggestionReasonWire) =
+        FriendSuggestion(id = id, username = id, displayName = id, reasons = reasons.toList())
 
     private fun request(id: String, receiverId: String = "", senderId: String = "") =
         FriendRequest(id = id, status = "pending", senderId = senderId, receiverId = receiverId)
@@ -77,8 +95,11 @@ class DiscoverViewModelTest {
         cache: FriendshipCache = FriendshipCache(),
         blockCache: BlockCache = BlockCache(),
         session: SessionRepository = session(),
+        referral: ReferralLinkProviding = referralLinks(),
     ): DiscoverViewModel =
-        DiscoverViewModel(userRepository, friendRepository, suggestionsRepository, cache, blockCache, controller, session, toasts, strings)
+        DiscoverViewModel(
+            userRepository, friendRepository, suggestionsRepository, cache, blockCache, controller, session, toasts, strings, referral,
+        )
 
     @Test
     fun `a sub-threshold query clears results and never hits the network`() = runTest {
@@ -232,7 +253,7 @@ class DiscoverViewModelTest {
     @Test
     fun `loadSuggestions paints the fetched suggestions with connect actions`() = runTest {
         every { suggestionsRepository.suggestionsStream(any()) } returns
-            flowOf(CacheResult.Fresh(listOf(result("carol"), result("dan")), ageMillis = 0L))
+            flowOf(CacheResult.Fresh(listOf(suggested("carol"), suggested("dan")), ageMillis = 0L))
         val vm = viewModel()
 
         vm.loadSuggestions()
@@ -243,6 +264,42 @@ class DiscoverViewModelTest {
         assertThat(vm.state.value.isLoading).isFalse()
         assertThat(vm.state.value.isShowingSuggestions).isTrue()
         assertThat(vm.state.value.isSuggestionsEmpty).isFalse()
+    }
+
+    @Test
+    fun `a suggested row carries its strongest reason, a search result carries none`() = runTest {
+        every { suggestionsRepository.suggestionsStream(any()) } returns flowOf(
+            CacheResult.Fresh(
+                listOf(
+                    suggested(
+                        "carol",
+                        FriendSuggestionReasonWire(kind = "shared-language", languages = listOf("fr")),
+                        FriendSuggestionReasonWire(kind = "mutual-friends", count = 3),
+                    ),
+                ),
+                ageMillis = 0L,
+            ),
+        )
+        coEvery { userRepository.searchUsers("carol", any(), any()) } returns NetworkResult.Success(listOf(result("carol")))
+        val vm = viewModel()
+
+        vm.loadSuggestions()
+        assertThat(vm.state.value.rows.single().reason).isEqualTo(FriendSuggestionReason.MutualFriends(3))
+        assertThat(vm.state.value.rows.single().suggestion?.id).isEqualTo("carol")
+
+        vm.onQueryChanged("carol")
+        assertThat(vm.state.value.rows.single().reason).isNull()
+        assertThat(vm.state.value.rows.single().suggestion).isNull()
+    }
+
+    @Test
+    fun `dismissing a suggestion goes through the repository`() = runTest {
+        coEvery { suggestionsRepository.dismiss("carol") } returns NetworkResult.Success(Unit)
+        val vm = viewModel()
+
+        vm.dismissSuggestion("carol")
+
+        coVerify(exactly = 1) { suggestionsRepository.dismiss("carol") }
     }
 
     @Test
@@ -293,7 +350,7 @@ class DiscoverViewModelTest {
     @Test
     fun `a cross-screen friendship change re-derives the suggestion rows`() = runTest {
         every { suggestionsRepository.suggestionsStream(any()) } returns
-            flowOf(CacheResult.Fresh(listOf(result("alice")), ageMillis = 0L))
+            flowOf(CacheResult.Fresh(listOf(suggested("alice")), ageMillis = 0L))
         val cache = FriendshipCache()
         val vm = viewModel(cache = cache)
         vm.loadSuggestions()
@@ -339,7 +396,7 @@ class DiscoverViewModelTest {
                 onError(RuntimeException("down"))
             }
         } andThenAnswer {
-            flowOf(CacheResult.Fresh(listOf(result("carol")), ageMillis = 0L))
+            flowOf(CacheResult.Fresh(listOf(suggested("carol")), ageMillis = 0L))
         }
         val vm = viewModel()
         vm.loadSuggestions()
@@ -420,9 +477,9 @@ class DiscoverViewModelTest {
     }
 
     @Test
-    fun `a failed email invitation toasts an error, keeps the address and signals failure`() = runTest {
+    fun `a failed email invitation toasts its cause, keeps the address and signals failure`() = runTest {
         coEvery { friendRepository.sendEmailInvitation("friend@example.com") } returns
-            NetworkResult.Failure(ApiError("offline"))
+            NetworkResult.Failure(ApiError("offline", code = "NETWORK"))
         val vm = viewModel()
         vm.onEmailTextChanged("friend@example.com")
         val effects = mutableListOf<DiscoverEffect>()
@@ -430,12 +487,105 @@ class DiscoverViewModelTest {
 
         vm.sendEmailInvitation()
 
-        assertThat(toasts.current.value?.message).isEqualTo("invite failed")
+        assertThat(toasts.current.value?.message).isEqualTo("refused:OFFLINE")
         assertThat(toasts.current.value?.kind).isEqualTo(FeedbackToastKind.ERROR)
         assertThat(vm.state.value.isSendingInvite).isFalse()
         assertThat(vm.state.value.emailText).isEqualTo("friend@example.com")
         assertThat(effects).containsExactly(DiscoverEffect.Failure)
         job.cancel()
+    }
+
+    @Test
+    fun `each gateway refusal of an email invitation toasts its own cause`() = runTest {
+        val refusals = listOf(
+            ApiError("bad", code = "VALIDATION_ERROR", httpStatus = 400) to "refused:INVALID_ADDRESS",
+            ApiError("exists", code = "USER_ALREADY_EXISTS", httpStatus = 409) to "refused:ALREADY_MEMBER",
+            ApiError("opted", code = "INVITATION_OPTED_OUT", httpStatus = 409) to "refused:OPTED_OUT",
+            ApiError("slow down", code = "RATE_LIMIT_EXCEEDED", httpStatus = 429) to "refused:RATE_LIMITED",
+            ApiError("down", code = "EMAIL_SERVICE_UNAVAILABLE", httpStatus = 503) to "refused:SERVICE_UNAVAILABLE",
+            ApiError("verify", code = "EMAIL_NOT_VERIFIED", httpStatus = 403) to "refused:EMAIL_NOT_VERIFIED",
+            ApiError("boom", code = "HTTP_500", httpStatus = 500) to "refused:OTHER",
+        )
+        refusals.forEach { (error, expected) ->
+            coEvery { friendRepository.sendEmailInvitation("friend@example.com") } returns NetworkResult.Failure(error)
+            val vm = viewModel()
+            vm.onEmailTextChanged("friend@example.com")
+
+            vm.sendEmailInvitation()
+
+            assertThat(toasts.current.value?.message).isEqualTo(expected)
+            assertThat(vm.state.value.emailText).isEqualTo("friend@example.com")
+        }
+    }
+
+    @Test
+    fun `a malformed address keeps Send disabled and never hits the network`() = runTest {
+        val vm = viewModel()
+        vm.onEmailTextChanged("friend@example")
+
+        vm.sendEmailInvitation()
+
+        assertThat(vm.state.value.canSendEmail).isFalse()
+        coVerify(exactly = 0) { friendRepository.sendEmailInvitation(any()) }
+    }
+
+    @Test
+    fun `the account's own address is refused before any send`() = runTest {
+        val vm = viewModel(session = session(email = "me@meeshy.me"))
+        vm.onEmailTextChanged(" ME@meeshy.me ")
+
+        vm.sendEmailInvitation()
+
+        assertThat(vm.state.value.emailVerdict).isEqualTo(me.meeshy.sdk.model.friend.EmailAddressVerdict.OWN_ADDRESS)
+        assertThat(vm.state.value.canSendEmail).isFalse()
+        coVerify(exactly = 0) { friendRepository.sendEmailInvitation(any()) }
+    }
+
+    @Test
+    fun `Send is disabled while an invitation is in flight`() = runTest {
+        val pending = kotlinx.coroutines.CompletableDeferred<NetworkResult<EmailInvitationResponse>>()
+        coEvery { friendRepository.sendEmailInvitation(any()) } coAnswers { pending.await() }
+        val vm = viewModel()
+        vm.onEmailTextChanged("friend@example.com")
+        assertThat(vm.state.value.canSendEmail).isTrue()
+
+        vm.sendEmailInvitation()
+
+        assertThat(vm.state.value.canSendEmail).isFalse()
+        pending.complete(NetworkResult.Success(mockk(relaxed = true)))
+    }
+
+    @Test
+    fun `a phone number is sendable only once it has six digits`() = runTest {
+        val vm = viewModel()
+
+        vm.onPhoneTextChanged("+33 6 1")
+        assertThat(vm.state.value.canSendSms).isFalse()
+
+        vm.onPhoneTextChanged("+33 6 12 34")
+        assertThat(vm.state.value.canSendSms).isTrue()
+    }
+
+    @Test
+    fun `typing a phone number reads the account's existing referral link once`() = runTest {
+        var reads = 0
+        val vm = viewModel(referral = referralLinks { reads++; "https://meeshy.me/signup/affiliate/abc" })
+
+        vm.onPhoneTextChanged("0")
+        vm.onPhoneTextChanged("06")
+
+        assertThat(vm.state.value.smsInviteLink).isEqualTo("https://meeshy.me/signup/affiliate/abc")
+        assertThat(reads).isEqualTo(1)
+    }
+
+    @Test
+    fun `a failing referral lookup leaves the SMS on the download link`() = runTest {
+        val vm = viewModel(referral = referralLinks { throw IllegalStateException("down") })
+
+        vm.onPhoneTextChanged("06")
+
+        assertThat(vm.state.value.smsInviteLink).isNull()
+        assertThat(smsInviteLink(vm.state.value.smsInviteLink)).isEqualTo(SMS_DOWNLOAD_URL)
     }
 
     @Test

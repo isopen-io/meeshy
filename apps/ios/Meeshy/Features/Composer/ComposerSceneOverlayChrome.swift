@@ -58,6 +58,7 @@ struct ComposerSceneOverlayChrome: View {
                     // Un niveau posé par-dessus remplace celui du dessous : même
                     // place, un seul mouvement.
                     selection
+                        .padding(.trailing, -ComposerSelectionColumn.glyphInset)
                         .id(ComposerEditRailStack.levelKey(selection.level))
                         .transition(ComposerSelectionChrome.levelTransition(reduceMotion: reduceMotion))
                 }
@@ -213,7 +214,6 @@ struct ComposerSceneOverlayChrome: View {
                              action: @escaping () -> Void) -> some View {
         Button {
             action()
-            HapticFeedback.light()
         } label: {
             ComposerSceneRoundGlyph(symbol: symbol)
         }
@@ -236,7 +236,7 @@ struct ComposerSceneRoundGlyph: View {
     static let veil: Double = 0.38
 
     var body: some View {
-        Image(systemName: symbol)
+        Image(meeshySymbol: symbol)
             .font(.body.weight(.semibold))
             .foregroundStyle(isOn ? .white : tint)
             .frame(width: Self.size, height: Self.size)

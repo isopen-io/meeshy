@@ -291,7 +291,7 @@ struct HeaderFlameGlyph: View, Equatable {
 }
 
 /// Le compte du jour, sans fond : chiffres ROUGES cerclés de 1 pt blanc, en
-/// clair comme en sombre (directive porteur 2026-10-01).
+/// clair comme en sombre.
 /// Feuille `Equatable` ; le chiffre défile vers sa nouvelle valeur.
 struct HeaderFlameCount: View, Equatable {
     let text: String
@@ -309,7 +309,7 @@ struct HeaderFlameCount: View, Equatable {
             digits.foregroundStyle(MeeshyColors.error)
         }
         .padding(1)
-        .animation(.spring(response: 0.4, dampingFraction: 0.7), value: text)
+        .meeshyMotion(.morph, value: text)
         .accessibilityHidden(true)
     }
 
@@ -333,26 +333,33 @@ struct HeaderFlameDecoration: ViewModifier {
     let dismissed: Bool
     let avatarDiameter: CGFloat
     let onDismiss: () -> Void
+    let onOpenGame: () -> Void
 
     @ObservedObject private var store: ConversationEngagementStore
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
     @State private var phase: CGFloat = 1
     @State private var isPlaying = false
     /// Les points du jour d'AVANT l'envoi, tenus jusqu'à ce que la flamme se soit allumée.
     @State private var heldPoints: Int?
     /// Le rejeu en cours : un envoi qui en relance un autre reprend la main.
     @State private var replayCount = 0
+    /// La carte de la série, ouverte par le toucher sur la flamme (#17770).
+    @State private var isCardOpen = false
 
     private static let gapUnderAvatar: CGFloat = 4
 
     init(conversationId: String, seed: ConversationEngagementSnapshot?, headerExpanded: Bool, dismissed: Bool,
-         avatarDiameter: CGFloat, onDismiss: @escaping () -> Void, store: ConversationEngagementStore = .shared) {
+         avatarDiameter: CGFloat, onDismiss: @escaping () -> Void, onOpenGame: @escaping () -> Void,
+         store: ConversationEngagementStore = .shared) {
         self.conversationId = conversationId
         self.seed = seed
         self.headerExpanded = headerExpanded
         self.dismissed = dismissed
         self.avatarDiameter = avatarDiameter
         self.onDismiss = onDismiss
+        self.onOpenGame = onOpenGame
         self.store = store
     }
 
@@ -380,10 +387,10 @@ struct HeaderFlameDecoration: ViewModifier {
                                 .fixedSize()
                                 .padding(.top, Self.gapUnderAvatar)
                         }
-                        .transition(.scale(scale: 0.4).combined(with: .opacity))
+                        .meeshyPopTransition(scale: 0.4)
                 }
             }
-            .animation(.spring(response: 0.35, dampingFraction: 0.75), value: shown != nil)
+            .meeshyMotion(.rise, value: shown != nil)
             .task(id: seed) { store.seed(seed) }
             .onReceive(HeaderFlameReplay.sent.receive(on: DispatchQueue.main)) { sentIn in
                 guard sentIn == conversationId, let shown else { return }
@@ -392,7 +399,9 @@ struct HeaderFlameDecoration: ViewModifier {
     }
 
     private func flameButton(_ shown: ConversationEngagementSnapshot) -> some View {
-        Button(action: onDismiss) {
+        Button {
+            isCardOpen.toggle()
+        } label: {
             HStack(alignment: .center, spacing: 2) {
                 HeaderFlameBurner(phase: phase, animates: isPlaying && !reduceMotion)
                 HeaderFlameCount(text: "\(shown.streakDays) ·")
@@ -403,11 +412,26 @@ struct HeaderFlameDecoration: ViewModifier {
         }
         .accessibilityLabel(ConversationEngagementPill.accessibilityText(for: shown))
         .accessibilityHint(String(
-            localized: "conversation.header.flame.hint",
-            defaultValue: "Masque la flamme jusqu'au prochain dépliement de l'en-tête",
+            localized: "conversation.header.flame.card.hint",
+            defaultValue: "Ouvre la série de la conversation",
             bundle: .main
         ))
         .accessibilityIdentifier("conversation.header.flame")
+        .anchoredBubble(isPresented: $isCardOpen, compactHeight: 240) {
+            if let model = HeaderFlameCardModel.make(shown) {
+                HeaderFlameCard(
+                    model: model,
+                    onOpenGame: {
+                        isCardOpen = false
+                        onOpenGame()
+                    },
+                    onHide: {
+                        isCardOpen = false
+                        onDismiss()
+                    }
+                )
+            }
+        }
     }
 
     private func replay(holding current: Int) {
@@ -416,17 +440,327 @@ struct HeaderFlameDecoration: ViewModifier {
         let replay = replayCount
         phase = 0
         isPlaying = true
-        let duration = reduceMotion ? 0.6 : HeaderFlameOrbit.duration
+        let duration = HeaderFlameReplayMotion.duration(reduceMotion: reduceMotion)
         let release = duration * Double(HeaderFlameOrbit.valueRelease)
         Task { @MainActor in
             _ = await cancellableSleep(for: .milliseconds(16))
-            withAnimation(.linear(duration: duration)) { phase = 1 }
+            HeaderFlameReplayMotion.animate(reduceMotion: reduceMotion) { phase = 1 }
             _ = await cancellableSleep(for: .seconds(release))
             guard replay == replayCount else { return }
             heldPoints = nil
             _ = await cancellableSleep(for: .seconds(duration - release))
             guard replay == replayCount else { return }
             isPlaying = false
+        }
+    }
+}
+
+/// Le tour de la lueur à chaque envoi : sous « Réduire les animations », un
+/// fondu de la lueur en 0,6 s, sans tour (`HeaderFlameGlow`), qui traverse la
+/// racine du mouvement (#18354).
+enum HeaderFlameReplayMotion {
+    static let reducedDuration: Double = 0.6
+
+    static func duration(reduceMotion: Bool) -> Double {
+        reduceMotion ? reducedDuration : HeaderFlameOrbit.duration
+    }
+
+    static func animate(reduceMotion: Bool, _ body: () -> Void) {
+        meeshyWithAnimation(.linear(duration: HeaderFlameOrbit.duration),
+                            reduced: .linear(duration: reducedDuration),
+                            reduceMotion: reduceMotion, body)
+    }
+}
+
+// MARK: - La carte de la série (#17770)
+
+/// Ce que montre le toucher sur la flamme : la série, les étincelles du jour
+/// et le total gagné dans la conversation. L'instantané reçu est déjà relu au
+/// jour du lecteur (`ConversationEngagementStore.displayed`) ; sans série en
+/// cours, aucune carte, puisqu'aucune flamme.
+struct HeaderFlameCardModel: Equatable {
+    let streakDays: Int
+    let todayPoints: Int
+    let totalPoints: Int
+
+    static func make(_ snapshot: ConversationEngagementSnapshot?) -> HeaderFlameCardModel? {
+        guard let snapshot, snapshot.streakDays > 0 else { return nil }
+        return HeaderFlameCardModel(streakDays: snapshot.streakDays,
+                                    todayPoints: snapshot.todayPoints,
+                                    totalPoints: snapshot.totalPoints)
+    }
+}
+
+/// Ce que fait le toucher sur la pastille de l'en-tête DÉPLIÉ (#17987) : une
+/// série en cours ouvre LA MÊME carte que la flamme repliée ; le cumul seul,
+/// sans flamme donc sans carte, mène à « Ma Légende » ; sans point, rien. Le
+/// miroir de `EngagementPill interactive` (web) et de `EngagementPillTap`
+/// (Android).
+enum ConversationEngagementPillTap: Equatable {
+    case flameCard(HeaderFlameCardModel)
+    case legend
+
+    static func of(_ snapshot: ConversationEngagementSnapshot?) -> ConversationEngagementPillTap? {
+        guard ConversationPointsForm.of(snapshot) != nil else { return nil }
+        guard let card = HeaderFlameCardModel.make(snapshot) else { return .legend }
+        return .flameCard(card)
+    }
+}
+
+/// La carte : la série en grand, « Aujourd'hui +N », « Ici depuis le début N »,
+/// puis « Voir le jeu » (la Progression, comme depuis le Profil) et « Masquer
+/// la flamme » — le masquage qu'assurait le premier toucher jusqu'ici.
+struct HeaderFlameCard: View {
+    let model: HeaderFlameCardModel
+    let onOpenGame: () -> Void
+    let onHide: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text("\(model.streakDays)")
+                    .font(.title.bold())
+                    .monospacedDigit()
+                Text(streakText)
+                    .font(.subheadline.weight(.semibold))
+            }
+            .accessibilityElement(children: .combine)
+            row(String(localized: "conversation.header.flame.card.today", defaultValue: "Aujourd'hui", bundle: .main),
+                value: "+\(CompactCountLabel.text(model.todayPoints))",
+                tint: MeeshyColors.warning)
+            row(String(localized: "conversation.header.flame.card.total", defaultValue: "Ici depuis le début", bundle: .main),
+                value: CompactCountLabel.text(model.totalPoints),
+                tint: nil)
+            HStack(spacing: 8) {
+                Button(action: onOpenGame) {
+                    Text(String(localized: "conversation.header.flame.card.open", defaultValue: "Voir le jeu", bundle: .main))
+                        .font(.footnote.bold())
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                }
+                .buttonStyle(.borderedProminent)
+                .accessibilityIdentifier("conversation.header.flame.card.open")
+                Button(action: onHide) {
+                    Text(String(localized: "conversation.header.flame.card.hide", defaultValue: "Masquer la flamme", bundle: .main))
+                        .font(.footnote.weight(.semibold))
+                        .frame(minHeight: 44)
+                }
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier("conversation.header.flame.card.hide")
+            }
+        }
+        .padding(16)
+        .frame(width: 260)
+    }
+
+    private var streakText: String {
+        model.streakDays == 1
+            ? String(localized: "conversation.header.flame.card.streak.one", defaultValue: "jour de suite ici", bundle: .main)
+            : String(localized: "conversation.header.flame.card.streak.other", defaultValue: "jours de suite ici", bundle: .main)
+    }
+
+    private func row(_ label: String, value: String, tint: Color?) -> some View {
+        HStack {
+            Text(label)
+            Spacer(minLength: 16)
+            Text(value)
+                .bold()
+                .monospacedDigit()
+                .foregroundStyle(tint ?? .primary)
+        }
+        .font(.footnote)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+// MARK: - L'acte du Rêve qui avance, vu à l'envoi (#17367, tranche iOS #19716)
+
+/// MIROIR de `watchActAdvance` (web, `apps/web/src/lib/view/act-advance.ts`). L'envoi ARME le guet quinze secondes
+/// (`HeaderFlameReplay`, le même signal que la flamme rejoue) ; pendant ce temps, chaque nouvelle lecture du bloc
+/// `game` se compare à la précédente par la loi du SDK (`GameActAdvance`) : `game:updated` porte le bloc,
+/// `game:missions-updated` le fait relire une fois, une écriture du cache se relit sans requête. Rien hors du guet,
+/// rien sous « Jeu masqué », et aucune notification n'en découle (#17368).
+@MainActor
+final class ConversationActAdvanceWatch: ObservableObject {
+    // iOS 26.1 : deinit synthétisée ISOLÉE (SE-0466), cf. `ConversationHeaderMemory`.
+    nonisolated deinit {}
+
+    /// Le temps, après un envoi, pendant lequel une avancée d'acte lui est attribuée.
+    static let armedSeconds: TimeInterval = 15
+    /// Le temps pendant lequel la pastille reste lisible avant de s'effacer.
+    static let shownSeconds: Double = 2.6
+
+    @Published private(set) var shown: GameActAdvance?
+
+    private let source: PlayerBannerSourcing
+    private let isHidden: @MainActor () -> Bool
+    private let now: () -> Date
+    private let announce: @MainActor (GameActAdvance) -> Void
+    private var last: GameBlock.Missions?
+    private var armedUntil: Date?
+    private var fetching = false
+    private var subscriptions = Set<AnyCancellable>()
+    /// La dernière relecture lancée par un événement ; la suivante prend sa place, jamais un fil sans référence.
+    private var pendingRead: Task<Void, Never>?
+    private var fading: Task<Void, Never>?
+
+    init(source: PlayerBannerSourcing = EngagementPlayerBannerSource(),
+         isHidden: @escaping @MainActor () -> Bool = { GameDevicePrefsStore.current().prefs.hidden },
+         now: @escaping () -> Date = Date.init,
+         announce: @escaping @MainActor (GameActAdvance) -> Void = ConversationActAdvancePill.announce) {
+        self.source = source
+        self.isHidden = isHidden
+        self.now = now
+        self.announce = announce
+    }
+
+    var isArmed: Bool {
+        guard let armedUntil else { return false }
+        return now() < armedUntil
+    }
+
+    /// Un message est parti : le guet s'arme, et le bloc en cache sert d'« avant », comme le web le relit à chaque
+    /// envoi ; un cache vide garde la dernière lecture reçue.
+    func arm() async {
+        guard !isHidden() else { return }
+        armedUntil = now().addingTimeInterval(Self.armedSeconds)
+        subscribeOnce()
+        if let cached = await source.cached() { last = cached.missions }
+    }
+
+    /// Une nouvelle lecture du bloc : elle devient l'« avant » de la suivante, et parle si le guet est armé.
+    func receive(_ game: GameBlock?) {
+        guard let missions = game?.missions else { return }
+        let before = last
+        last = missions
+        guard isArmed, let advance = GameActAdvance.between(before, missions, hidden: isHidden()) else { return }
+        show(advance)
+    }
+
+    /// `game:missions-updated` : l'événement ne porte pas l'état, il se relit — le guet armé seulement, une fois.
+    func missionsUpdated() async {
+        guard isArmed, !fetching else { return }
+        fetching = true
+        defer { fetching = false }
+        receive(await source.fetch())
+    }
+
+    /// `game:updated` porte le bloc ; un bloc illisible se relit comme `game:missions-updated`.
+    func stateUpdated(_ event: GameUpdatedEvent) async {
+        guard let game = event.game else { return await missionsUpdated() }
+        receive(game)
+    }
+
+    /// Quelqu'un vient d'écrire le cache (Progression, le bandeau) : relu sans requête, le guet armé seulement.
+    func cacheWritten() async {
+        guard isArmed else { return }
+        receive(await source.cached())
+    }
+
+    private func show(_ advance: GameActAdvance) {
+        shown = advance
+        announce(advance)
+        fading?.cancel()
+        fading = Task { [weak self] in
+            guard await cancellableSleep(for: .seconds(Self.shownSeconds)) else { return }
+            self?.shown = nil
+        }
+    }
+
+    /// Ce qu'un événement demande de relire.
+    private enum Reread: Sendable {
+        case missions
+        case state(GameUpdatedEvent)
+        case cache
+    }
+
+    private func schedule(_ reread: Reread) {
+        pendingRead = Task { [weak self] in
+            switch reread {
+            case .missions: await self?.missionsUpdated()
+            case .state(let event): await self?.stateUpdated(event)
+            case .cache: await self?.cacheWritten()
+            }
+        }
+    }
+
+    private func subscribeOnce() {
+        guard subscriptions.isEmpty else { return }
+        let center = NotificationCenter.default
+        center.publisher(for: .gameMissionsUpdated)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.schedule(.missions) }
+            .store(in: &subscriptions)
+        center.publisher(for: .gameStateUpdated)
+            .compactMap { $0.object as? GameUpdatedEvent }
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] event in self?.schedule(.state(event)) }
+            .store(in: &subscriptions)
+        center.publisher(for: .engagementSnapshotPersisted)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.schedule(.cache) }
+            .store(in: &subscriptions)
+    }
+}
+
+/// La pastille « Acte II · 3 sur 5 », posée sous l'en-tête de la conversation : capsule de verre neutre, jamais sur la
+/// zone de saisie ni à la couleur d'accent, insensible au toucher. VoiceOver l'annonce une fois sans voler le focus de
+/// la saisie. Elle ne se rend qu'à l'envoi et à l'avancée : la frappe ne la touche pas. Miroir d'`ActAdvancePill` (web).
+struct ConversationActAdvancePill: View {
+    let conversationId: String
+
+    @StateObject private var watch = ConversationActAdvanceWatch()
+
+    var body: some View {
+        // Une ancre d'un point : la capsule y pend par le haut sans jamais agrandir l'hôte, et l'abonnement au signal
+        // d'envoi vit même quand rien ne se montre.
+        Color.clear
+            .frame(width: 1, height: 1)
+            .overlay(alignment: .top) {
+                if let shown = watch.shown {
+                    Text(verbatim: Self.label(for: shown))
+                        .font(.footnote.weight(.semibold))
+                        .monospacedDigit()
+                        .foregroundStyle(.primary)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .meeshyGlass(in: Capsule())
+                        .fixedSize()
+                        .accessibilityIdentifier("conversation.act.advance")
+                        .meeshyTransition(.opacity.combined(with: .scale(scale: 0.9)))
+                }
+            }
+            .allowsHitTesting(false)
+            .meeshyMotion(.rise, value: watch.shown)
+            .onReceive(HeaderFlameReplay.sent.receive(on: DispatchQueue.main)) { sentIn in
+                guard sentIn == conversationId else { return }
+                Task { await watch.arm() }
+            }
+    }
+
+    static func label(for advance: GameActAdvance) -> String {
+        String(
+            format: String(localized: "game.act.advance", defaultValue: "%1$@ · %2$lld sur %3$lld", bundle: .main),
+            GameCopy.difficultyName(advance.difficulty), advance.progress, advance.target
+        )
+    }
+
+    static func announce(_ advance: GameActAdvance) {
+        UIAccessibility.post(notification: .announcement, argument: label(for: advance))
+    }
+}
+
+/// Pose la pastille de l'acte qui avance sous la bande repliée de l'en-tête, jamais sur la zone de saisie (#19716).
+/// `conversationId` nul (invité anonyme, aperçu sans conversation) : rien n'est posé.
+struct ConversationActAdvanceAnchor: ViewModifier {
+    let conversationId: String?
+    let below: CGFloat
+
+    func body(content: Content) -> some View {
+        content.overlay(alignment: .top) {
+            if let conversationId {
+                ConversationActAdvancePill(conversationId: conversationId)
+                    .padding(.top, below + MeeshySpacing.sm)
+            }
         }
     }
 }

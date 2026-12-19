@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:calls": {
+      "resDir": "feature/calls/src/main/res",
+      "entries": [
+        {
+          "catalog": "app",
+          "iosKey": "call.invite.unavailable",
+          "androidName": "call_invite_unavailable",
+          "status": "adopted"
+        }
+      ]
+    }
+  }
+}

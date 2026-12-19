@@ -128,8 +128,32 @@
  * sans cette exclusion, le seau `api` gardait la fiche sept jours sur le poste
  * du modérateur. Son cache vit en mémoire (`api/world-participant-card.ts`).
  */
+/**
+ * ## LES POSITIONS QUE MES LIENS ME PARTAGENT EN SORTENT (#16984)
+ *
+ * `GET /relations/locations?bbox=` porte la position d'un proche à la précision
+ * qu'il a choisie. Le seau `api` est en NetworkFirst sans délai réseau : une
+ * passerelle injoignable alors que `navigator.onLine` reste vrai (portail
+ * captif, passerelle tombée) lui fait rejouer la copie avec un `200`, que le
+ * rattrapage date de l'instant présent — la position revenait, après un
+ * blocage, une baisse sous Ami ou la fin du partage, jusqu'à son échéance.
+ * L'exclusion de la déshydratation de TanStack ne couvrait pas ce second
+ * chemin. Son cache vit en mémoire (`api/shared-locations.ts`).
+ */
+/**
+ * ## L'ANNUAIRE ET LES ENVELOPPES CHIFFRÉS EN SORTENT (#18987)
+ *
+ * `/e2ee/*` porte des bundles dont la pré-clé unique est RÉSERVÉE à chaque
+ * lecture, la liste des appareils actifs d'un compte et le rattrapage des
+ * enveloppes. Une copie rejouée sur une passerelle injoignable est donc
+ * FAUSSE par nature : une enveloppe scellée sur une pré-clé déjà réservée
+ * que le pair ne peut pas ouvrir, des 409 Sesame en boucle, des enveloppes
+ * déjà acquittées rouvertes. Rien de `/e2ee` ne se garde ;
+ * `public/sw-retired-caches.js` purge à l'activation ce qu'un worker
+ * précédent y a rangé.
+ */
 export const API_RESPONSE_CACHE_PATTERN =
-  /^https?:\/\/[^/]+\/api\/(?!v1\/admin(?:[/?#]|$))(?!(?:v1\/)?attachments\/)(?!(?:v1\/)?static\/)(?!v1\/auth\/sessions(?:[/?#]|$))(?!v1\/world\/participants(?:[/?#]|$))/;
+  /^https?:\/\/[^/]+\/api\/(?!v1\/admin(?:[/?#]|$))(?!(?:v1\/)?attachments\/)(?!(?:v1\/)?static\/)(?!v1\/auth\/sessions(?:[/?#]|$))(?!v1\/world\/participants(?:[/?#]|$))(?!v1\/relations\/locations(?:[/?#]|$))(?!v1\/e2ee(?:[/?#]|$))/;
 
 /**
  * LA ROUTE DE FLUX DES MÉDIAS — le COMPLÉMENT du motif ci-dessus sur `/api/`.

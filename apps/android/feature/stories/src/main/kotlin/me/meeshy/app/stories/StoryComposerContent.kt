@@ -37,6 +37,8 @@ fun StoryComposerContent(
     onPostTextRaised: () -> Unit = {},
     /** Ce que la porte promet au geste sur la scène vide : le viseur photo et vidéo, ou vidéo seulement (#13849). */
     opening: ComposerOpening = ComposerOpening.CAMERA_READY,
+    /** La communauté où la porte pose la publication (#21456), ouverte sur l'audience « Communauté ». */
+    communityId: String? = null,
     viewModel: StoryComposerViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -48,6 +50,8 @@ fun StoryComposerContent(
         opening = opening,
         raisePostText = raisePostText,
         onPostTextRaised = onPostTextRaised,
+        initialVisibility = communityId?.let { StoryVisibility.COMMUNITY },
+        communityId = communityId,
         viewModel = viewModel,
     )
     LaunchedEffect(seedMedia) {

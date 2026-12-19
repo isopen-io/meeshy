@@ -108,9 +108,9 @@ public object ProgressionConceptStates {
     private fun missionsState(game: GameBlock?): FicheStateLine? {
         val block = game ?: return null
         val missions = block.missions
-        if (!missions.unlocked) {
+        if (missions.showsDoorOnly) {
             return FicheStateLine(
-                GameCopyLaws.missionsLocked(block.level.shown.level),
+                GameCopyLaws.missionsLocked(),
                 ConceptFact.MissionsUnlockLevel, ConceptFact.Level,
             )
         }
@@ -126,7 +126,7 @@ public object ProgressionConceptStates {
                 ConceptFact.MissionsDone, ConceptFact.Chest,
             )
             ChestStatus.Locked -> FicheStateLine(
-                GameText.of(GameTextKey.StateMissionsProgress, count(done), count(total), count((total - done).coerceAtLeast(0))),
+                GameText.of(GameTextKey.StateMissionsProgress, count(done), count(total)),
                 ConceptFact.MissionsDone,
             )
         }

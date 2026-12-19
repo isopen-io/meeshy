@@ -43,6 +43,15 @@ public object NotificationTypeToggle {
         // signalement, l'auteur reçoit TOUJOURS l'exposé des motifs d'un retrait. Jamais
         // `systemEnabled` : ce sont des types CONNUS.
         "report_resolved", "content_removed",
+        // La vérification d'inactivité (#18738) : « Tout va bien ? » et l'alerte aux Sangs sont des signaux de
+        // SÉCURITÉ — aucun interrupteur par type, jamais `systemEnabled`.
+        "wellness_check", "inactivity_alert",
+        // L'alerte de sécurité de la chute détectée (#18748) et sa levée : même nature, aucun interrupteur par type.
+        "safety_alert", "safety_alert_cleared",
+        // Le signal NEUTRE « {nom} a besoin de toi » (#18749, « je ne me sens pas bien ») et sa levée : même nature.
+        "circle_signal", "circle_signal_cleared",
+        // « Dispo pour un appel » (#18743) et sa fin : le serveur décide de l'audience, aucun interrupteur par type.
+        "call_availability", "call_availability_ended",
     )
 
     private val GROUPS: List<ToggleGroup> = listOf(
@@ -53,6 +62,7 @@ public object NotificationTypeToggle {
             ),
         ) { it.newMessageEnabled },
         ToggleGroup(setOf("message_reply", "reply")) { it.replyEnabled },
+        ToggleGroup(setOf("voicemail")) { it.voicemailEnabled },
         ToggleGroup(setOf("user_mentioned", "mention", "MENTION")) { it.mentionEnabled },
         ToggleGroup(setOf("message_reaction", "reaction", "MESSAGE_REACTION")) { it.reactionEnabled },
         ToggleGroup(setOf("post_like", "POST_LIKE")) { it.postLikeEnabled },
@@ -71,8 +81,14 @@ public object NotificationTypeToggle {
             ),
         ) { it.contactRequestEnabled },
         ToggleGroup(setOf("contact_recently_active")) { it.contactActivityEnabled },
+        ToggleGroup(setOf("blood_proximity")) { it.bloodProximityEnabled },
+        ToggleGroup(setOf("device_battery", "device_battery_ask")) { it.deviceBatteryEnabled },
+        ToggleGroup(setOf("device_unreachable")) { it.deviceUnreachableEnabled },
         ToggleGroup(
-            setOf("game_duo_invited", "game_duo_accepted", "game_league_result", "game_season_step", "game_mission_window"),
+            setOf(
+                "game_duo_invited", "game_duo_accepted", "game_league_result", "game_season_step", "game_mission_window",
+                "game_flame_evening",
+            ),
         ) { it.gameEnabled },
         ToggleGroup(
             setOf("new_conversation", "new_conversation_direct", "new_conversation_group", "added_to_conversation", "removed_from_conversation"),

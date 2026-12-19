@@ -20,6 +20,7 @@ extension BubbleStandardLayout {
                     .background(bubbleBackground)
                     .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.lgPlus))
                     .onTapGesture { openQuotedTarget(reply) }
+                    .accessibilityAction(named: Text(String(localized: "a11y.main.quotedReply.open", bundle: .main))) { openQuotedTarget(reply) }
             }
             emojiOnlyContent
         }
@@ -29,7 +30,6 @@ extension BubbleStandardLayout {
     /// réponse : une cible qui n'ouvre rien ne vibre pas (loi 4).
     func openQuotedTarget(_ reply: BubbleContent.Reply) {
         guard reply.reference.opensQuotedTarget else { return }
-        HapticFeedback.light()
         if reply.isStory {
             onStoryReplyTap?(reply.reference.messageId)
         } else {

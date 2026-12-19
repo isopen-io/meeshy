@@ -40,7 +40,7 @@ struct ConversationOverlayState {
     var isSelectionModeActive = false
     var selectedMessageIds: Set<String> = []
     /// Maximum de messages ET pièces jointes sélectionnables au total
-    /// (retour porteur 2026-08-27, #4005).
+    /// (#4005).
     static let selectionCap = 100
     @Indirect var detailSheetMessage: Message? = nil
     /// Message whose call-detail sheet (transcript-aware, `CallSummaryDetailSheet`)
@@ -56,7 +56,6 @@ struct ConversationOverlayState {
     /// add-reaction button opened the quick-reaction bar. Anchors the bar's
     /// placement; `nil` falls back to the legacy bottom-pinned position.
     var quickReactionAnchorFrame: CGRect? = nil
-    var emojiOnlyMode = false
     var deleteConfirmMessageId: String? = nil
     /// #4024 — confirmation de suppression GROUPÉE (mode sélection multiple),
     /// distincte de `deleteConfirmMessageId` (suppression d'UN message).

@@ -17,8 +17,8 @@ import MeeshyUI
 //
 // Les membres de ces extensions ne sont pas `private` : Swift ne rend un
 // `private` visible qu'aux extensions du MÊME fichier. C'est le patron que
-// `StoryComposerView` suit déjà dans le SDK (`+TopBar`, `+Canvas`,
-// `+Publication`). La contrepartie est portée par les gardes de source, dont
+// `StoryComposerViewModel` suit déjà dans le SDK (`+Elements`, `+Repost`,
+// `+TextEditing`). La contrepartie est portée par les gardes de source, dont
 // l'adresse est l'UNITÉ (`AppSourceGuard.unit`) et non un fichier :
 // sans cela, chaque découpage éteindrait en silence toutes les gardes NÉGATIVES
 // du type — elles passeraient au vert en lisant la moitié qui ne contient pas
@@ -313,12 +313,10 @@ struct MeeshyComposerHost: View {
     /// > déclencher la caméra et **utiliser le fond de la scène comme
     /// > caméra** » — porteur
     ///
-    /// **La machine de capture — la MÊME que le viseur plein écran.**
-    /// Étape, pastille, flash, segments, tenue, cadenas, zoom : tout vit dans
-    /// `ComposerCaptureSession`. `@StateObject` et non `.shared` : une session
-    /// de capture appartient à CETTE composition, et le modèle de caméra est
-    /// construit MUET tant que l'auteur n'a pas armé.
-    @StateObject var sceneCapture = ComposerWarmCapture.session()
+    /// **La machine de capture — la MÊME que le viseur plein écran** — appartient à CETTE
+    /// composition ; le meuble n'observe que son gardien, jamais ses trames (#17469).
+    @StateObject var sceneCaptureOwner = ComposerSceneCaptureOwner()
+    var sceneCapture: ComposerCaptureSession { sceneCaptureOwner.session }
 
     /// La taille du viseur — propre à la scène, le plein écran n'en a qu'une.
     /// REPOSÉE à chaque armement : un plein écran qui survivrait ferait naître
@@ -487,11 +485,14 @@ struct MeeshyComposerHost: View {
     @StateObject var mediaPorterStore = ComposerMediaPorterStore()
 
     @State var showsPhotoPicker = false
+    /// La photothèque d'ouverture, à mi-hauteur devant la caméra armée (#17269).
+    @State var showsOpeningLibrary = false
     /// Les médias choisis EN SÉRIE : chacun fonde sa scène (`ComposerScenePicking`).
     @State var sceneSeriesMediaURLs: Set<URL> = []
-    /// Le sélecteur ouvert À L'OUVERTURE du composer : même un seul média y
-    /// fonde la première scène.
+    /// Le sélecteur ouvert À L'OUVERTURE du composer : même un seul média y fonde la première scène.
     @State var openingPickFoundsScenes = false
+    /// La galerie ouverte par la colonne de la caméra, et si son choix se pose par-dessus (#18710).
+    @State var viewfinderLibrary = ComposerViewfinderLibrary.closed
     @State var pickedPhotoLibraryItems: [PhotosPickerItem] = []
     @State var showsFileImporter = false
     /// Les sources que l'appui long sur la photothèque propose ;
@@ -581,6 +582,7 @@ struct MeeshyComposerHost: View {
     /// Le fond que la prochaine prise du viseur REMPLACE — posé par
     /// « Reprendre une photo », consommé à la pose, oublié au désarmement.
     @State var sceneCaptureReplacesBackgroundId: String?
+    @State var viewfinderYieldsToScene = false
 
     /// **La bande contextuelle DEMANDÉE sur la surface de scène.**
     ///
@@ -800,18 +802,17 @@ struct MeeshyComposerHost: View {
         // une story privée en la voyant ouverte sur « Amis » — le dernier choix
         // mémorisé — serait offrir une faute que le serveur refuserait ensuite
         // (403 `REPOST_AUDIENCE_WIDENING`), après que la composition est faite.
-        // L'ÉDITION, elle, rend `nil` ici : c'est le ViewModel hydraté qui
-        // porte son audience (`editingInitialVisibility`), réassignée en
-        // priorité absolue par `StoryComposerView.init`. Deux sources pour une
-        // même valeur, dont la seconde gagne toujours, feraient une première
-        // ligne morte qui aurait l'air de décider.
+        // L'ÉDITION, elle, impose l'audience que porte le ViewModel hydraté
+        // (`editingInitialVisibility`, servie par
+        // `ComposerHydration.initialVisibility`) : l'audience ACTUELLE de la
+        // story, jamais un dernier choix mémorisé.
         //
         // L'audience de l'hydratation passe par le MÊME validateur que les
         // autres (`selectable`, dans `seed`) et non à côté : la chaîne vient
         // d'un `StoryItem`, donc du réseau, et un rawValue inconnu doit
         // retomber comme n'importe quel autre plutôt que de traverser en l'état.
         let document = ComposerDocumentOpening.of(hydration: hydration, format: ouverture,
-                                                  doorVisibility: initialVisibility)
+                                                  doorVisibility: initialVisibility, inCommunity: intent.communityId != nil)
         _composerVisibility = State(initialValue: document.visibility)
         _composerVisibilityUserIds = State(initialValue: document.visibilityUserIds)
         _documentText = State(initialValue: document.text)
@@ -832,14 +833,12 @@ struct MeeshyComposerHost: View {
         let issue = ComposerSceneEmptyTap.outcome(
             hadSelection: sceneSelectionRelay.hasLiveSelection,
             effectIsOpen: openSceneEffect != nil,
-            quickCaptureOffered: sceneQuickCaptureIsOffered,
             backgroundMediaId: mountedComposerView == .scene ? sceneBackgroundMedia?.id : nil,
             bandIsOpen: ComposerSceneBand.opened(requestedSceneBand, served: openableSceneBands) != nil,
             writesText: writesText)
         if sceneRestRelay.concealmentConsumes(issue) { return }
         if issue == .endWriting { return endSceneWriting() }
         if ComposerSceneEmptyTap.closesBand(issue) { requestedSceneBand = nil }
-        if issue == .armViewfinder, handleSceneQuickTap() { return }
         // Le document sélectionne son fond par KIND (#4035).
         selectedSceneItemKind = ComposerSceneBackgroundTapPolicy.selection(
             currentSelection: selectedSceneItemKind,
@@ -850,7 +849,7 @@ struct MeeshyComposerHost: View {
         switch issue {
         case .deselect:                   sceneSelectionRelay.deselectSceneItem()
         case .selectBackground(let fond): sceneSelectionRelay.selectSceneItem(fond)
-        case .endWriting, .closeEffect, .closeBand, .armViewfinder, .nothing:
+        case .endWriting, .closeEffect, .closeBand, .nothing:
             selectedSceneItemId = nil
             inlineEdit = nil
         }
@@ -883,6 +882,7 @@ struct MeeshyComposerHost: View {
         // la feuille de partage. Une seconde y serait silencieusement
         // avalée — le mode de panne qui ne rougit nulle part.
         withComposerAutosave(withSceneCameraViewfinder(sceneMenuPresented(composerStackNode)))
+        .overlay { ComposerHostAnchoredSheetLayer(host: self, observation: observation, aboveViewfinder: true) }
         .background(tint.color.ignoresSafeArea())
         .environment(\.composerChromeIsConcealed, sceneChromeIsConcealedServed)
     }

@@ -2,9 +2,11 @@ package me.meeshy.core.e2ee.render
 
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.core.e2ee.content.E2eeContent
+import me.meeshy.core.e2ee.content.E2eeEnvelopeOrigin
 import me.meeshy.core.e2ee.store.E2eePlaintextEntry
 import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.ApiMessageSender
+import me.meeshy.sdk.model.EndToEndSeal
 import org.junit.Test
 
 class EndToEndPlaintextOverlayTest {
@@ -111,6 +113,26 @@ class EndToEndPlaintextOverlayTest {
         assertThat(shown(served(messageSource = "system"), mapOf("m1" to readable("Bonjour"))).isEndToEndSealed).isTrue()
     }
 
+    /** #18983, #18980 — un message scellé dit POURQUOI, jamais « à lire sur iPhone ». */
+    @Test
+    fun aSealedMessage_saysWhy() {
+        val future = E2eePlaintextEntry.FutureVersion(2, "{}", E2eeEnvelopeOrigin("c1", "alice", 1))
+
+        assertThat(shown(served(), mapOf("m1" to E2eePlaintextEntry.Undecryptable)).endToEndSeal).isEqualTo(EndToEndSeal.UNREADABLE)
+        assertThat(shown(served(), mapOf("m1" to future)).endToEndSeal).isEqualTo(EndToEndSeal.UPDATE_REQUIRED)
+        assertThat(shown(served(), emptyMap()).endToEndSeal).isEqualTo(EndToEndSeal.PENDING)
+        assertThat(shown(served(author = "me"), emptyMap(), reader = "me").endToEndSeal).isEqualTo(EndToEndSeal.OTHER_DEVICE)
+    }
+
+    /** #18981 — supprimé pour tous par son auteur authentifié, à SA place : la bulle le dit supprimé ; ailleurs, rien ne change. */
+    @Test
+    fun aMessageDeletedForEveryone_atItsPlace_rendersDeleted() {
+        val deleted = mapOf("m1" to E2eePlaintextEntry.DeletedForEveryone("c1"))
+
+        assertThat(shown(served(), deleted).deletedAt).isNotNull()
+        assertThat(shown(served(conversationId = "c2"), deleted, thread = "c2").deletedAt).isNull()
+    }
+
     @Test
     fun anUndecryptableOrUnknownMessage_staysSealed() {
         assertThat(shown(served(), mapOf("m1" to E2eePlaintextEntry.Undecryptable)).isEndToEndSealed).isTrue()
@@ -123,38 +145,14 @@ class EndToEndPlaintextOverlayTest {
         assertThat(shown(clear, mapOf("m1" to readable("autre")))).isEqualTo(clear)
     }
 
+    /** #24341 — une ouverture seulement ANNONCÉE ne vide plus le coffre : la projection, elle, ne montre plus rien. */
     @Test
-    fun anExpiredOrConsumedMessage_yieldsTheKeysToErase() {
-        val now = 1_800_000_000_000L
-        val expired = served().copy(expiresAt = "2020-01-01T00:00:00Z")
-        val consumed = served().copy(isViewOnce = true, consumedByMe = true)
-        val myExpired = served(id = "m7", author = "me").copy(expiresAt = "2020-01-01T00:00:00Z")
-
-        assertThat(EndToEndPlaintextOverlay.erasableKeys(expired, readerUserId = "bob", nowMillis = now)).containsExactly("m1")
-        assertThat(EndToEndPlaintextOverlay.erasableKeys(consumed, readerUserId = "bob", nowMillis = now)).containsExactly("m1")
-        assertThat(EndToEndPlaintextOverlay.erasableKeys(myExpired, readerUserId = "me", nowMillis = now)).containsExactly("m7", "cid_1")
-    }
-
-    /**
-     * #14656 — une pierre tombale se lit sans effacer : celle d'une suppression lancée ICI peut encore être refusée, et le
-     * coffre est la seule copie du clair. L'effacement d'une suppression suit sa CONFIRMATION (réponse, écho, page servie)
-     * par la file durable, jamais la projection.
-     */
-    @Test
-    fun aTombstone_yieldsNothingToErase() {
-        val now = 1_800_000_000_000L
-        val deleted = served(id = "m7", author = "me").copy(deletedAt = "2026-11-01T10:00:00Z")
-        assertThat(EndToEndPlaintextOverlay.erasableKeys(deleted, readerUserId = "me", nowMillis = now)).isEmpty()
-    }
-
-    @Test
-    fun aLiveMessage_keepsItsPlaintext() {
-        val now = 1_800_000_000_000L
-        val pending = served().copy(expiresAt = "2099-01-01T00:00:00Z")
+    fun anOpenedViewOnce_neverShowsThePlaintextTheVaultStillHolds() {
+        val opened = served().copy(isViewOnce = true, consumedByMe = true)
         val unopened = served().copy(isViewOnce = true, consumedByMe = false)
-        assertThat(EndToEndPlaintextOverlay.erasableKeys(served(), readerUserId = "bob", nowMillis = now)).isEmpty()
-        assertThat(EndToEndPlaintextOverlay.erasableKeys(pending, readerUserId = "bob", nowMillis = now)).isEmpty()
-        assertThat(EndToEndPlaintextOverlay.erasableKeys(unopened, readerUserId = "bob", nowMillis = now)).isEmpty()
+
+        assertThat(shown(opened, mapOf("m1" to readable("Bonjour")))).isEqualTo(opened)
+        assertThat(shown(unopened, mapOf("m1" to readable("Bonjour"))).content).isEqualTo("Bonjour")
     }
 
     @Test

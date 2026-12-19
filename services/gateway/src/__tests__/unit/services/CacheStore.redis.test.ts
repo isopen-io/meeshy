@@ -46,7 +46,7 @@ const mockRedisInstance = {
 
 jest.mock('ioredis', () => jest.fn().mockImplementation(() => mockRedisInstance));
 
-import { RedisCacheStore, getCacheStore, resetCacheStore } from '../../../services/CacheStore';
+import { RedisCacheStore, getCacheStore, redisReconnectDelay, resetCacheStore } from '../../../services/CacheStore';
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -80,24 +80,80 @@ describe('RedisCacheStore.get — Redis path', () => {
     await store.close();
   });
 
-  it('falls back to memory cache when Redis throws', async () => {
+  it('falls back to memory cache when Redis throws, and keeps reading it while Redis does not have the key (#21502)', async () => {
     mockCircuitBreaker.execute.mockRejectedValueOnce(new Error('circuit open'));
     const store = makeRedisStore();
 
-    // Pre-populate memory cache
     await store.set('k1', 'mem-val', 60);
 
-    // The in-memory set was skipped because Redis was available during that set()
-    // Try get after circuit trips
     const result = await store.get('k1');
-    // With Redis available + circuit tripping on get, falls to memory
-    // memory is empty since set() also went to Redis (and redis.set succeeded)
-    expect(result).toBeNull(); // Redis set succeeded → not in memory fallback
+    expect(result).toBe('mem-val');
     await store.close();
   });
 });
 
 // ─── set() via Redis ──────────────────────────────────────────────────────────
+
+describe('RedisCacheStore.getStrict — une lecture qui ne peut pas répondre LÈVE (#21064)', () => {
+  it('Redis configuré et en panne : `get` répond « absent », `getStrict` lève', async () => {
+    const store = makeRedisStore();
+    mockCircuitBreaker.execute.mockRejectedValueOnce(new Error('redis down'));
+    await expect(store.get('battery:lock:x')).resolves.toBeNull();
+
+    mockCircuitBreaker.execute.mockRejectedValueOnce(new Error('redis down'));
+    await expect(store.getStrict('battery:lock:x')).rejects.toThrow('redis down');
+    await store.close();
+  });
+
+  it('une valeur posée en mémoire pendant une panne reste vue quand Redis répond « absent »', async () => {
+    const store = makeRedisStore();
+    mockCircuitBreaker.execute.mockRejectedValueOnce(new Error('redis down'));
+    await expect(store.setnx('battery:lock:x', 'pas-en-cours', 10)).resolves.toBe(true);
+
+    await expect(store.getStrict('battery:lock:x')).resolves.toBe('pas-en-cours');
+    await store.close();
+  });
+
+  it('Redis et la mémoire portent chacun une valeur : celle de Redis l\'emporte', async () => {
+    const store = makeRedisStore();
+    mockCircuitBreaker.execute.mockRejectedValueOnce(new Error('redis down'));
+    await store.setnx('battery:lock:x', 'copie-locale', 10);
+
+    mockRedisInstance.get.mockResolvedValueOnce('jeton-redis');
+    await expect(store.getStrict('battery:lock:x')).resolves.toBe('jeton-redis');
+    await store.close();
+  });
+
+  it('une VALEUR écrite en mémoire pendant une panne ne décide pas une lecture stricte : seul un verrou y compte (#21504)', async () => {
+    const store = makeRedisStore();
+    mockCircuitBreaker.execute.mockRejectedValueOnce(new Error('redis down'));
+    await store.set('flag', 'memval');
+
+    await expect(store.getStrict('flag')).resolves.toBeNull();
+    await store.close();
+  });
+
+  it('sans Redis configuré, une valeur écrite en mémoire se lit strictement (#21504)', async () => {
+    const store = new RedisCacheStore('');
+    await store.set('flag', 'memval');
+    await expect(store.getStrict('flag')).resolves.toBe('memval');
+    await store.close();
+  });
+
+  it('Redis répond : `getStrict` rend sa valeur', async () => {
+    const store = makeRedisStore();
+    mockRedisInstance.get.mockResolvedValueOnce('jeton');
+    await expect(store.getStrict('battery:lock:x')).resolves.toBe('jeton');
+    await store.close();
+  });
+
+  it('sans Redis configuré, la mémoire du processus fait foi', async () => {
+    const store = new RedisCacheStore('');
+    await store.setnx('battery:lock:x', 'pas-en-cours', 10);
+    await expect(store.getStrict('battery:lock:x')).resolves.toBe('pas-en-cours');
+    await store.close();
+  });
+});
 
 describe('RedisCacheStore.set — Redis path', () => {
   it('calls redis.set without TTL', async () => {
@@ -319,13 +375,13 @@ describe('getCacheStore / resetCacheStore', () => {
 // ─── initializeRedis — retryStrategy ─────────────────────────────────────────
 
 describe('initializeRedis — retryStrategy callback', () => {
-  it('returns 2000 for attempt counts ≤ 3 and null beyond 3', () => {
+  it('keeps reconnecting with the capped backoff and never gives up (#21442)', () => {
     const store = makeRedisStore();
     const MockRedis = jest.requireMock('ioredis') as jest.MockedFunction<any>;
     const opts = MockRedis.mock.calls[0][1] as { retryStrategy: (t: number) => number | null };
-    expect(opts.retryStrategy(1)).toBe(2000);
-    expect(opts.retryStrategy(3)).toBe(2000);
-    expect(opts.retryStrategy(4)).toBeNull();
+    expect([1, 3, 4, 50, 10_000].map(opts.retryStrategy)).toEqual(
+      [1, 3, 4, 50, 10_000].map(redisReconnectDelay),
+    );
     store.close();
   });
 });

@@ -39,6 +39,7 @@ describe('PrivacyPreferenceSchema', () => {
       blockScreenshots: false,
       hideProfileFromSearch: false,
       notifyContactsOnReturn: false,
+      attachCityToPublications: false,
       encryptionPreference: 'optional' as const,
       autoEncryptNewConversations: false,
       showEncryptionStatus: true,
@@ -62,6 +63,12 @@ describe('PrivacyPreferenceSchema', () => {
     expect(PrivacyPreferenceSchema.parse({}).notifyContactsOnReturn).toBe(true);
     expect(PRIVACY_PREFERENCE_DEFAULTS.notifyContactsOnReturn).toBe(true);
     expect(PrivacyPreferenceSchema.strict().parse({ notifyContactsOnReturn: false }).notifyContactsOnReturn).toBe(false);
+  });
+
+  test('joint la ville aux publications par défaut, et l’utilisateur peut la couper', () => {
+    expect(PrivacyPreferenceSchema.parse({}).attachCityToPublications).toBe(true);
+    expect(PRIVACY_PREFERENCE_DEFAULTS.attachCityToPublications).toBe(true);
+    expect(PrivacyPreferenceSchema.strict().parse({ attachCityToPublications: false }).attachCityToPublications).toBe(false);
   });
 
   test("l'ancienne clé allowCallsFromNonContacts est encore acceptée mais ne ferme plus rien (#8073)", () => {
@@ -211,10 +218,15 @@ describe('NotificationPreferenceSchema', () => {
       commentLikeEnabled: false,
       friendContentEnabled: false,
       contactActivityEnabled: false,
+      deviceBatteryEnabled: false,
+      deviceUnreachableEnabled: false,
+      locationShareEnabled: false,
+      bloodProximityEnabled: false,
       gameEnabled: false,
       gamePhotoEnabled: false,
       bringEnabled: false,
-      talkieEnabled: false
+      talkieEnabled: false,
+      togetherEnabled: false
     };
 
     const result = NotificationPreferenceSchema.parse(valid);
@@ -224,6 +236,16 @@ describe('NotificationPreferenceSchema', () => {
   test('« Quand un contact revient sur Meeshy » est reçu par défaut (#8285)', () => {
     expect(NotificationPreferenceSchema.parse({}).contactActivityEnabled).toBe(true);
     expect(NOTIFICATION_PREFERENCE_DEFAULTS.contactActivityEnabled).toBe(true);
+  });
+
+  test('« Partages de position » est reçu par défaut (#19204)', () => {
+    expect(NotificationPreferenceSchema.parse({}).locationShareEnabled).toBe(true);
+    expect(NOTIFICATION_PREFERENCE_DEFAULTS.locationShareEnabled).toBe(true);
+  });
+
+  test('« Le téléphone de mes Proches est injoignable » est reçu par défaut (#18737)', () => {
+    expect(NotificationPreferenceSchema.parse({}).deviceUnreachableEnabled).toBe(true);
+    expect(NOTIFICATION_PREFERENCE_DEFAULTS.deviceUnreachableEnabled).toBe(true);
   });
 
   test('devrait valider le format des heures DND', () => {

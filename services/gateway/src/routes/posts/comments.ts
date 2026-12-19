@@ -1,4 +1,5 @@
 import { recordCommentFacts } from '../../services/game/commentGameFacts';
+import { sendSurfaceSuccess } from '../identity-ref-surfaces';
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { visibilityVariant } from '@meeshy/shared/types/engagement-operations';
@@ -13,31 +14,29 @@ import { EngagementService } from '../../services/engagement/EngagementService';
 import { creditSource } from '../../services/posts/postEngagementCredits';
 import { admitCommentHome, commentEventAudience, commentThreadOf, threadAudience } from '../../services/posts/commentHome';
 import { notifyCommentAdded } from './commentAddedNotifications';
-import { DailyGestureGate, DailyGestureLimitReached, mayCredit } from '../../services/engagement/DailyGestureGate';
-import { refuseDailyGesture } from '../../utils/daily-gesture-refusal';
+import { DailyGestureGate, mayCredit } from '../../services/engagement/DailyGestureGate';
 import { CreateCommentSchema, UpdateCommentSchema, FeedQuerySchema, LikeSchema, PostParams, CommentParams, UnlikeSchema, TranslatePostSchema } from './types';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { safeBroadcast } from '../../socketio/serverEmit';
-import { sendSuccess, sendUnauthorized, sendBadRequest, sendNotFound, sendForbidden, sendInternalError, sendConflict, sendGone } from '../../utils/response';
+import { sendSuccess, sendUnauthorized, sendBadRequest, sendNotFound, sendForbidden, sendInternalError, sendConflict } from '../../utils/response';
 import { ConflictError } from '../../errors/custom-errors';
-import { resolveMentionedUsers, MentionService } from '../../services/MentionService';
+import { resolveMentionedUsers, MentionService, UNVALIDATED_POST_TEXT } from '../../services/MentionService';
 import { createPostRouteRateLimitConfig } from '../../middleware/rate-limiter';
 import { createSocialTranslateRateLimitConfig } from './socialRateLimit';
-import { withMutationLog, withMutationVerdict, MutationResultGone } from '../../utils/withMutationLog';
-import { MutationInFlight } from '../../services/MutationLogService';
+import { withMutationLog, withMutationVerdict } from '../../utils/withMutationLog';
 import { SecuritySanitizer } from '../../utils/sanitize.js';
-import { hoistLocationOnto } from '../../services/location/sharedPlace';
-import { hoistStickerOnto } from '../../services/stickers/messageSticker';
 import { admitQuotedPostMedia } from '../../services/posts/quotedPostMediaSnapshot';
 import { serveCitedPostMedia } from '../../services/posts/citedPostMediaBackfill';
+import { hoistCommentCarriers } from './commentCarriers';
+import { stickerFromMetadata } from '../../services/stickers/messageSticker';
+import { commentCreationRefusal } from './commentCreationRefusals';
+import { admitCommentSticker, commentStickerWrite } from '../../services/posts/commentStickerAdmission';
+import { productionStickerRefAdmissionDeps } from '../../services/messaging/messageStickerRefSend';
+import { admitCommentThread } from '../../services/posts/commentThreadGate';
 import {
-  loadCommentPostAcl,
-  canUserConsumeThread,
-  canUserInteractWithThread,
   resolveInteractionTarget,
   resolveConsumptionTarget,
 } from '../../services/posts/postVisibility';
-import { servedPerson } from '../../services/appearance/authorProfileDecor';
 
 /**
  * Hisse `metadata.trackingLinks` ([{ url, token }]) en top-level sur le payload
@@ -52,24 +51,6 @@ function hoistCommentTrackingLinks<T extends Record<string, unknown>>(comment: T
     return { ...comment, trackingLinks: tl } as T;
   }
   return comment;
-}
-
-/**
- * Hisse `metadata.location` et `metadata.sticker` (#9080) en top-level
- * `location` / `sticker` sur un commentaire — appliqué à la liste (GET), aux
- * réponses (GET replies), à la création (POST) et à l'édition (PATCH), donc
- * aussi aux payloads socket qui en partent. Mêmes sources UNIQUES que les
- * messages (`hoistLocationOnto`, `hoistStickerOnto`) et que l'aperçu embarqué
- * dans un post (`hoistLocationDeep`) — pas de copie locale de la logique.
- */
-function hoistCommentCarriers<T extends Record<string, unknown>>(comment: T): T {
-  return withServedCommentAuthor(hoistStickerOnto(hoistLocationOnto(comment)));
-}
-
-/** #10945 — l'auteur part avec son contour résolu (`profileDecor`), jamais avec la colonne brute. */
-function withServedCommentAuthor<T extends Record<string, unknown>>(comment: T): T {
-  const author = comment.author as { equippedAvatarRing?: string | null } | null | undefined;
-  return author === null || author === undefined ? comment : { ...comment, author: servedPerson(author) };
 }
 
 /**
@@ -136,7 +117,7 @@ export function registerCommentRoutes(
         .map((c: any) => c.content as string)
         .filter(Boolean);
       const mentionedUsers = commentContents.length > 0
-        ? await resolveMentionedUsers(prisma, commentContents)
+        ? await resolveMentionedUsers(prisma, commentContents, UNVALIDATED_POST_TEXT)
         : [];
 
       reply.header('Cache-Control', 'private, no-cache');
@@ -147,7 +128,7 @@ export function registerCommentRoutes(
         prisma,
         result.items.map((c) => hoistCommentCarriers(c as unknown as Record<string, unknown>)),
       );
-      return sendSuccess(reply, servis, {
+      return await sendSurfaceSuccess(fastify, request, reply, 'comments', servis, {
         pagination: { limit, hasMore: result.hasMore, nextCursor: result.nextCursor },
         meta: { mentionedUsers },
       });
@@ -180,8 +161,10 @@ export function registerCommentRoutes(
       // Le post est résolu DEPUIS le commentaire : cette route n'adresse la
       // cible que par `commentId`, donc le `:postId` du chemin peut nommer
       // n'importe quel post public tout en visant le fil d'un post privé.
-      const thread = await loadCommentPostAcl(prisma, commentId);
-      if (!thread || !(await canUserConsumeThread(prisma, thread, currentUserId))) {
+      // TROISIÈME chemin de LECTURE d'un commentaire (#21498) : il le DÉSIGNE
+      // sans le NOMMER — son `commentId` ancre une liste — et n'interrogeait
+      // donc pas la loi des auteurs du fil que ses deux voisines appellent.
+      if (!(await admitCommentThread(prisma, commentId, currentUserId, 'read'))) {
         return sendNotFound(reply, 'Comment not found', { code: 'COMMENT_NOT_FOUND' });
       }
 
@@ -191,7 +174,7 @@ export function registerCommentRoutes(
         .map((c: any) => c.content as string)
         .filter(Boolean);
       const replyMentionedUsers = replyContents.length > 0
-        ? await resolveMentionedUsers(prisma, replyContents)
+        ? await resolveMentionedUsers(prisma, replyContents, UNVALIDATED_POST_TEXT)
         : [];
 
       reply.header('Cache-Control', 'private, no-cache');
@@ -199,7 +182,7 @@ export function registerCommentRoutes(
         prisma,
         result.items.map((r) => hoistCommentCarriers(r as unknown as Record<string, unknown>)),
       );
-      return sendSuccess(reply, reponsesServies, {
+      return await sendSurfaceSuccess(fastify, request, reply, 'comments', reponsesServies, {
         pagination: { limit, hasMore: result.hasMore, nextCursor: result.nextCursor },
         meta: { mentionedUsers: replyMentionedUsers },
       });
@@ -247,6 +230,11 @@ export function registerCommentRoutes(
       if (admission.refusal === 'COMMENTS_DISABLED') {
         return sendForbidden(reply, 'Comments are disabled on this post', { code: 'COMMENTS_DISABLED' });
       }
+      // Forme EXACTE du refus d'un `parentId` inexistant, servi plus bas par
+      // `PostCommentService` : les deux sont indiscernables (#21497).
+      if (admission.refusal === 'PARENT_NOT_FOUND') {
+        return sendNotFound(reply, 'Parent comment not found', { code: 'COMMENT_NOT_FOUND' });
+      }
       if (admission.refusal) {
         return sendNotFound(reply, 'Post not found', { code: 'POST_NOT_FOUND' });
       }
@@ -270,6 +258,15 @@ export function registerCommentRoutes(
           code: 'QUOTED_MEDIA_INVALID',
         });
       }
+
+      // #23142 — une référence de sticker se prouve par la porte des messages, avant toute écriture.
+      const stickerAdmission = await admitCommentSticker(() => productionStickerRefAdmissionDeps(prisma), {
+        sticker: parsed.data.sticker, content: parsed.data.content, commenterId: authContext.registeredUser.id,
+        carriesOtherContent: (parsed.data.attachmentIds?.length ?? 0) > 0 || parsed.data.location != null || parsed.data.quotedPostMedia != null,
+        lang: parsed.data.originalLanguage,
+      });
+      if (stickerAdmission.kind === 'refused') return sendBadRequest(reply, stickerAdmission.message, { code: stickerAdmission.code });
+      const written = commentStickerWrite(stickerAdmission, parsed.data);
 
       // Idempotent via clientMutationId — replays return the same comment.
       //
@@ -296,17 +293,18 @@ export function registerCommentRoutes(
           const c = await commentService.addComment(
             targetPostId,
             authContext.registeredUser.id,
-            SecuritySanitizer.sanitizeText(parsed.data.content),
+            SecuritySanitizer.sanitizeText(written.content),
             {
               parentId: parsed.data.parentId,
               effectFlags: parsed.data.effectFlags,
-              originalLanguage: parsed.data.originalLanguage,
+              originalLanguage: written.originalLanguage,
               // TOUS les médias joints (#6578) — le bandeau du composer en
               // affiche plusieurs, et il n'en envoyait qu'un.
               mediaIds: parsed.data.attachmentIds,
               mobileTranscription: parsed.data.mobileTranscription,
               location: parsed.data.location,
-              sticker: parsed.data.sticker,
+              sticker: written.sticker,
+              stickerCitation: written.stickerCitation,
               quotedPostMedia: citation.snapshot,
             },
           ).catch(async (err: unknown) => {
@@ -350,7 +348,7 @@ export function registerCommentRoutes(
       if (replayed) {
         return sendSuccess(reply, commentCite, {
           statusCode: 201,
-          meta: { mentionedUsers: parsed.data.content ? await resolveMentionedUsers(prisma, [parsed.data.content]) : [] },
+          meta: { mentionedUsers: written.content ? await resolveMentionedUsers(prisma, [written.content], UNVALIDATED_POST_TEXT) : [] },
         });
       }
 
@@ -360,7 +358,7 @@ export function registerCommentRoutes(
       const socialEvents = fastify.socialEvents;
       const post = await fastify.prisma?.post?.findUnique({
         where: { id: targetPostId },
-        select: { authorId: true, commentCount: true, type: true, createdAt: true, expiresAt: true, visibility: true, visibilityUserIds: true, isQuote: true, repostOfId: true },
+        select: { authorId: true, commentCount: true, type: true, createdAt: true, expiresAt: true, visibility: true, visibilityUserIds: true, communityId: true, isQuote: true, repostOfId: true },
       });
       if (socialEvents && post) {
         const audience = commentEventAudience(post);
@@ -381,19 +379,20 @@ export function registerCommentRoutes(
         commentId: comment.id,
         postId: targetPostId,
         post,
-        content: parsed.data.content,
+        content: written.content,
         parentId: parsed.data.parentId,
         audience: threadAudience(prisma, target, home, authContext.registeredUser.id),
+        sticker: stickerFromMetadata((comment as { metadata?: unknown }).metadata),
       });
 
       // Trigger async translation for comment content (fire-and-forget)
-      if (parsed.data.content) {
+      if (written.content) {
         try {
           const translationService = PostTranslationService.shared;
           translationService.translateComment(
             comment.id,
             targetPostId,
-            parsed.data.content,
+            written.content,
             (comment as any).originalLanguage,
           ).catch((err) => enhancedLogger.warn('[POST /posts/:postId/comments]: translate comment failed', { err }));
         } catch {
@@ -405,18 +404,23 @@ export function registerCommentRoutes(
       // Réutilise PostAudioService : Whisper → NLLB → TTS pour les langues plateforme.
       // Le routing ZMQ passe par `postId`/`postMediaId` (= commentMedia.id) ; à
       // l'arrivée, PostAudioService désambiguïse via `PostMedia.commentId` et émet
-      // `comment:media-updated`. Pas de re-transcription si mobileTranscription fournie.
-      const linkedMedia = (comment as unknown as { media?: Array<{ id: string; mimeType?: string; fileUrl?: string }> }).media?.[0];
-      if (
-        linkedMedia
-        && linkedMedia.mimeType?.startsWith('audio/')
-        && !parsed.data.mobileTranscription
-      ) {
+      // `comment:media-updated`.
+      //
+      // #24125 — le PREMIER média AUDIO, pas le premier média : une photo en tête
+      // privait le vocal de tout traitement. Et une transcription faite sur
+      // l'appareil ne court-circuite plus le pipeline : elle l'accompagne, le
+      // traducteur saute Whisper et produit quand même les pistes traduites —
+      // sans quoi aucun drapeau de langue n'était jamais offert.
+      const linkedMedia = (comment as unknown as { media?: Array<{ id: string; mimeType?: string; fileUrl?: string; duration?: number | null }> }).media
+        ?.find((media) => media.mimeType?.startsWith('audio/') === true);
+      if (linkedMedia) {
         PostAudioService.shared.processPostAudio({
           postId: targetPostId,
           postMediaId: linkedMedia.id,
           fileUrl: linkedMedia.fileUrl ?? '',
           authorId: authContext.registeredUser.id,
+          durationMs: linkedMedia.duration ?? null,
+          ...(parsed.data.mobileTranscription ? { mobileTranscription: parsed.data.mobileTranscription } : {}),
         }).catch((err) => enhancedLogger.error('comment audio processing failed', err));
       }
 
@@ -431,8 +435,7 @@ export function registerCommentRoutes(
       // compter (compteur muet) passe, mais ne rapporte rien.
       //
       // #9635 — N'IMPORTE QUEL média audio du commentaire fait un commentaire
-      // vocal, pas seulement le premier : le pipeline ci-dessus ne traite que le
-      // premier, le geste, lui, ne dépend pas de l'ordre des pièces.
+      // vocal, pas seulement le premier : le geste ne dépend pas de l'ordre des pièces.
       const commentMedia = (comment as unknown as { media?: Array<{ mimeType?: string }> }).media ?? [];
       const commentAxis = commentMedia.some((media) => media.mimeType?.startsWith('audio/')) ? 'comment.audio' : 'comment.text';
       // #9667 — il vaut selon la visibilité du CONTENU COMMENTÉ, celle de la publication qui porte le fil,
@@ -457,34 +460,13 @@ export function registerCommentRoutes(
         post,
       }).catch((err) => enhancedLogger.warn('[POST /posts/:postId/comments]: comment game facts failed', { err }));
 
-      const newCommentMentionedUsers = parsed.data.content
-        ? await resolveMentionedUsers(prisma, [parsed.data.content])
+      const newCommentMentionedUsers = written.content
+        ? await resolveMentionedUsers(prisma, [written.content], UNVALIDATED_POST_TEXT)
         : [];
 
       return sendSuccess(reply, commentCite, { statusCode: 201, meta: { mentionedUsers: newCommentMentionedUsers } });
     } catch (error) {
-      // Le cmid a bien été appliqué, mais son résultat n'est plus relisible
-      // (contenu supprimé, expiré, ou hors de la tranche ACL du lecteur) et
-      // l'op DIVERGE — la rejouer recréerait une ligne que l'auteur a fait
-      // disparaître. 410 le dit exactement : le geste a eu lieu, il n'y a
-      // rien à refaire.
-      if (error instanceof MutationResultGone) {
-        return sendGone(reply, 'Comment already applied, its result is gone', { code: 'MUTATION_RESULT_GONE' });
-      }
-      if (error instanceof DailyGestureLimitReached) {
-        return refuseDailyGesture(reply, error);
-      }
-      // Une requête jumelle (même cmid) applique ce commentaire en ce moment :
-      // ni resservir ni rejouer. 409, que la file durable iOS retente.
-      if (error instanceof MutationInFlight) {
-        return sendConflict(reply, 'Comment already in flight', { code: 'MUTATION_IN_FLIGHT' });
-      }
-      if (error instanceof Error && error.message === 'PARENT_NOT_FOUND') {
-        return sendNotFound(reply, 'Parent comment not found', { code: 'COMMENT_NOT_FOUND' });
-      }
-      if (error instanceof Error && error.message === 'MEDIA_NOT_AVAILABLE') {
-        return sendBadRequest(reply, 'Attached media not found or already linked', { code: 'MEDIA_NOT_AVAILABLE' });
-      }
+      if (commentCreationRefusal(reply, error)) return reply;
       enhancedLogger.error('[POST /posts/:postId/comments]', error);
       return sendInternalError(reply, 'Internal server error', { code: 'INTERNAL_ERROR' });
     }
@@ -497,7 +479,7 @@ export function registerCommentRoutes(
   // DÉCISION D'AUDIENCE (issue #4146), tranchée et écrite plutôt que constatée.
   // Cette route et son jumeau `DELETE` en bas de fichier sont les deux seules
   // routes de commentaire SANS garde d'audience du post, et c'est VOULU. Leurs
-  // six voisines en portent une (quatre via `loadCommentPostAcl`, deux via
+  // six voisines en portent une (quatre via `admitCommentThread`, deux via
   // `resolveConsumptionTarget` / `resolveInteractionTarget`) ; l'écart était
   // jusqu'ici visible sans être motivé, donc indistinguable d'un oubli — et un
   // écart qu'on ne sait pas expliquer finit toujours par être « corrigé ».
@@ -619,6 +601,7 @@ export function registerCommentRoutes(
         return sendBadRequest(reply, 'A text comment cannot be edited to blank', { code: 'EMPTY_CONTENT' });
       }
       if (error instanceof Error && error.message === 'COMMENTS_DISABLED') return sendForbidden(reply, 'Comments are disabled on this post', { code: 'COMMENTS_DISABLED' });
+      if (error instanceof Error && error.message === 'STICKER_CONTENT_NOT_EDITABLE') return sendBadRequest(reply, 'A sticker comment text cannot be edited', { code: 'STICKER_CONTENT_NOT_EDITABLE' });
       enhancedLogger.error('[PATCH /posts/:postId/comments/:commentId]', error);
       return sendInternalError(reply, 'Internal server error', { code: 'INTERNAL_ERROR' });
     }
@@ -658,8 +641,7 @@ export function registerCommentRoutes(
 
       // Lecture-scope : même garde que le fil (un lecteur autorisé à VOIR le
       // fil peut en demander la traduction).
-      const thread = await loadCommentPostAcl(prisma, commentId);
-      if (!thread || !(await canUserConsumeThread(prisma, thread, authContext.registeredUser.id))) {
+      if (!(await admitCommentThread(prisma, commentId, authContext.registeredUser.id, 'read'))) {
         return sendNotFound(reply, 'Comment not found', { code: 'COMMENT_NOT_FOUND' });
       }
 
@@ -694,10 +676,15 @@ export function registerCommentRoutes(
       // Même verdict que le chemin socket (`CommentReactionHandler`) : réagir
       // est une interaction. Le post est résolu depuis le commentaire, jamais
       // depuis le `:postId` du chemin.
-      const thread = await loadCommentPostAcl(prisma, commentId);
-      if (!thread || !(await canUserInteractWithThread(prisma, thread, authContext.registeredUser.id))) {
+      const thread = await admitCommentThread(prisma, commentId, authContext.registeredUser.id, 'interact');
+      if (!thread) {
         return sendNotFound(reply, 'Comment not found', { code: 'COMMENT_NOT_FOUND' });
       }
+
+      /* AVANT l'écriture (#20236) : charge ABSOLUE, donc fenêtre de réordonnancement RESSERRÉE — jamais fermée, et aucun ordre de livraison promis ; la relecture autoritative rattrape (décision du 2026-11-27, #20414). */
+      const separated = fastify.socialEvents
+        ? await fastify.socialEvents.commentActivitySeparation(authContext.registeredUser.id, thread.authorId)
+        : null;
 
       const result = await commentService.likeComment(commentId, authContext.registeredUser.id, emoji);
       if (!result) {
@@ -725,7 +712,7 @@ export function registerCommentRoutes(
             userId: authContext.registeredUser.id,
             emoji,
             likeCount: result.likeCount,
-          }, result.authorId);
+          }, result.authorId, separated);
         });
       }
 
@@ -740,7 +727,7 @@ export function registerCommentRoutes(
         const [likedComment, likedPost] = await Promise.all([
           fastify.prisma?.postComment?.findUnique({
             where: { id: commentId },
-            select: { content: true },
+            select: { content: true, metadata: true },
           }),
           fastify.prisma?.post?.findUnique({
             where: { id: commentPostId },
@@ -754,6 +741,7 @@ export function registerCommentRoutes(
           commentAuthorId: result.authorId,
           emoji,
           commentPreview: likedComment?.content ?? undefined,
+          commentSticker: stickerFromMetadata(likedComment?.metadata),
           postType: likedPost?.type as 'POST' | 'STORY' | 'MOOD' | 'STATUS' | 'REEL' | undefined,
         }).catch((err) => enhancedLogger.warn('[POST /posts/:postId/comments/:commentId/like]: notify comment like failed', { err }));
       }
@@ -793,10 +781,17 @@ export function registerCommentRoutes(
 
       // Retirer une réaction reste une interaction avec le fil — même garde
       // que la pose, pour que l'ACL ne dépende pas du sens du geste.
-      const thread = await loadCommentPostAcl(prisma, commentId);
-      if (!thread || !(await canUserInteractWithThread(prisma, thread, authContext.registeredUser.id))) {
+      const thread = await admitCommentThread(prisma, commentId, authContext.registeredUser.id, 'interact-undo');
+      if (!thread) {
         return sendNotFound(reply, 'Comment not found', { code: 'COMMENT_NOT_FOUND' });
       }
+
+      /* Comme à la pose (#20236) — et c'est CE chemin qui rend l'exclusion de
+         l'AUTEUR nécessaire : son régime `interact-undo` n'interroge pas la loi
+         des auteurs du fil (#20721 — défaire SA réaction reste permis). */
+      const separated = fastify.socialEvents
+        ? await fastify.socialEvents.commentActivitySeparation(authContext.registeredUser.id, thread.authorId)
+        : null;
 
       const result = await commentService.unlikeComment(commentId, authContext.registeredUser.id, emoji);
       if (!result) {
@@ -810,8 +805,10 @@ export function registerCommentRoutes(
       // `thread.postId` et non `:postId`, pour la même raison qu'à la pose : la
       // garde d'audience a déjà résolu le post DEPUIS le commentaire, et c'est
       // cette valeur qui adresse la room et sert de clé de cache aux clients.
+      // `&& result.removedEmoji` : un `unliked` décrit une TRANSITION (#21495,
+      // la forme que les jumelles du niveau POST appliquaient déjà).
       const socialEvents = fastify.socialEvents;
-      if (socialEvents && result.authorId) {
+      if (socialEvents && result.authorId && result.removedEmoji) {
         safeBroadcast('comment:unliked', () => {
           socialEvents.broadcastCommentUnliked({
             postId: thread.postId,
@@ -819,7 +816,7 @@ export function registerCommentRoutes(
             userId: authContext.registeredUser.id,
             emoji,
             likeCount: result.likeCount,
-          }, result.authorId);
+          }, result.authorId, separated);
         });
       }
 

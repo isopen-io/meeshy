@@ -61,6 +61,7 @@ import me.meeshy.ui.theme.MeeshyGradients
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
+import me.meeshy.ui.component.input.PhoneNumberHintChip
 
 private val TapTarget = 44.dp
 private val FieldHeight = 50.dp
@@ -198,6 +199,9 @@ private fun PhoneStep(state: PhonePromptUiState, onEvent: (PhonePromptEvent) -> 
             textStyle = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
             modifier = Modifier.focusRequester(focus).testTag("phonePromptNumber"),
         )
+        if (state.flow.number.isEmpty()) {
+            PhoneNumberHintChip(onNumber = { onEvent(PhonePromptEvent.NumberChanged(it)) })
+        }
         state.refusal?.let {
             Text(refusalText(it), style = MaterialTheme.typography.bodySmall, color = MeeshyTheme.tokens.error)
         }

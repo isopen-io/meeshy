@@ -114,7 +114,7 @@ struct StorySaveProgressRing: View {
                 .font(MeeshyFont.relative(MeeshyFont.microSize, weight: .semibold))
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
-                .foregroundColor(.secondary)
+                .foregroundStyle(Color.secondary)
         }
         .frame(width: diameter, height: diameter)
     }
@@ -144,7 +144,6 @@ struct SceneSaveProgressButton: View {
         if let progress = service.progress(for: jobKey) {
             let cancellable = service.isCancellable(storyId: jobKey)
             Button {
-                HapticFeedback.light()
                 service.cancel(storyId: jobKey)
             } label: {
                 StorySaveProgressRing(progress: progress, tint: tint, diameter: diameter, isCancellable: cancellable)

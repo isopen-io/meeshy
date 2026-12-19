@@ -9,6 +9,18 @@ import MeeshyUI
 // MARK: - Bubble Carousel View (Native Paging + Elegant Transitions)
 
 struct BubbleCarouselView: View {
+    /// **Où le carrousel est montré** (#18824). Dans le fil, il s'ouvre depuis
+    /// la case « +N » : une croix le referme, un toucher ouvre le plein écran.
+    /// Dans l'aperçu d'appui long, il remplace la grille d'un message à
+    /// plusieurs visuels : il défile et lit, sans croix ni plein écran.
+    nonisolated enum Presentation: Equatable, Sendable {
+        case thread
+        case preview
+
+        var showsCloseButton: Bool { self == .thread }
+        var opensFullscreen: Bool { self == .thread }
+    }
+
     let items: [MessageAttachment]
 
     /// La page `index` bornée aux pages existantes ; `nil` quand le message n'a
@@ -40,6 +52,10 @@ struct BubbleCarouselView: View {
     var footer: BubbleFooterModel = .empty
     var isDark: Bool = false
     var containerWidth: CGFloat = 260
+    @Environment(\.carouselPresentation) private var presentation
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
 
     @State private var currentPageID: String?
     /// L'URL de la vidéo de la page montrée : c'est ELLE qu'on libère en la
@@ -49,41 +65,51 @@ struct BubbleCarouselView: View {
     /// « télécharger » se tait (#10370).
     @State private var landedImageIds: Set<String> = []
 
-    private func carouselHeight(width: CGFloat) -> CGFloat {
-        // Pager height = max(width / ratio) — pure aspect ratio respect, no
-        // cap. A portrait 9:16 slide in the mix dictates the pager height
-        // (≈ width × 1.78); landscape slides are letterboxed inside that
-        // height with their natural aspect. Voulu pour respecter le format
-        // de chaque vidéo.
-        let heights = items.map { att -> CGFloat in
-            let r = att.videoAspectRatio ?? (16.0 / 9.0)
-            return width / r
-        }
-        // Repli 9:16 — `SceneShape.aspect` (#6896/#6904), site unique du rapport.
-        return heights.max() ?? width * SceneShape.aspect
+    /// **La hauteur du pager : celle de la page la plus haute** (#8018).
+    /// Chaque page tient ENTIÈRE à son rapport d'aspect, sans plafond : un
+    /// portrait 9:16 fixe la hauteur (≈ largeur × 1,78), un paysage s'y pose
+    /// en bandeau à ses proportions. C'est ce qui garde l'aperçu d'appui long
+    /// en Bulles (#18824) sans aucune pièce rognée. Une pièce sans dimensions
+    /// compte en 16:9 ; sans pièce, le repli de la scène (`SceneShape.aspect`).
+    nonisolated static func pagerHeight(items: [MessageAttachment], width: CGFloat) -> CGFloat {
+        items.map { width / ($0.videoAspectRatio ?? (16.0 / 9.0)) }.max() ?? width * SceneShape.aspect
+    }
+
+    /// La page visible : celle que le pager montre, sinon l'indice reçu.
+    private var shownPage: Int {
+        CarouselPageDots.page(of: currentPageID, in: items, fallback: carouselIndex)
     }
 
     var body: some View {
-        ZStack(alignment: .top) {
-            AdaptiveHorizontalPager(
-                items: items,
-                currentPageID: $currentPageID,
-                fillVertical: false,
-                carouselTransition: true
-            ) { _, attachment in
-                carouselPage(attachment)
-            }
-            .frame(height: carouselHeight(width: containerWidth))
+        VStack(spacing: 0) {
+            ZStack(alignment: .top) {
+                AdaptiveHorizontalPager(
+                    items: items,
+                    currentPageID: $currentPageID,
+                    fillVertical: false,
+                    carouselTransition: true
+                ) { _, attachment in
+                    carouselPage(attachment)
+                }
+                .frame(height: Self.pagerHeight(items: items, width: containerWidth))
 
-            carouselTopBar
+                carouselTopBar
+            }
+            // Timestamp + delivery state — overlay footer. Aucune vidéo ne joue
+            // dans le carrousel (#8231) : il n'a plus de raison de s'effacer.
+            .overlay(alignment: .bottomTrailing) {
+                BubbleFooter(model: footer, actions: .none, style: .overlay, isDark: isDark)
+                    .equatable()
+                    .padding(MeeshySpacing.sm)
+            }
+
+            if CarouselPageDots.showsDots(count: items.count) {
+                CarouselPageDotsView(count: items.count, current: shownPage, accentHex: contactColor) { page in
+                    meeshyWithMotion(.rise, reduceMotion: reduceMotion) { currentPageID = items[page].id }
+                }
+            }
         }
-        // Timestamp + delivery state — overlay footer. Aucune vidéo ne joue
-        // dans le carrousel (#8231) : il n'a plus de raison de s'effacer.
-        .overlay(alignment: .bottomTrailing) {
-            BubbleFooter(model: footer, actions: .none, style: .overlay, isDark: isDark)
-                .equatable()
-                .padding(MeeshySpacing.sm)
-        }
+        .modifier(OverlayPreviewTouchZone(declares: presentation == .preview))
         .onAppear {
             guard let start = Self.currentAttachment(at: carouselIndex, in: items) else { return }
             currentPageID = start.id
@@ -103,9 +129,8 @@ struct BubbleCarouselView: View {
                 // QUITTÉE, par son URL : son ancien rang peut désigner une
                 // autre pièce si la liste a bougé.
                 if let leaving = shownVideoURL, leaving != shown.fileUrl {
-                    SharedAVPlayerManager.shared.release(urlString: leaving)
+                    SharedAVPlayerManager.shared.releaseInline(urlString: leaving)
                 }
-                HapticFeedback.light()
             }
             shownVideoURL = shown.type == .video ? shown.fileUrl : nil
 
@@ -122,85 +147,57 @@ struct BubbleCarouselView: View {
 
     private var carouselTopBar: some View {
         HStack(spacing: 0) {
-            Button {
-                // BUG E fix : libère le player de la slide active (URL-gated).
-                if let current = Self.currentAttachment(at: carouselIndex, in: items),
-                   current.type == .video {
-                    SharedAVPlayerManager.shared.release(urlString: current.fileUrl)
-                }
-                withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-                    showCarousel = false
-                }
-                HapticFeedback.light()
-            } label: {
-                Image(systemName: "xmark")
-                    // Doctrine 82i : glyphe de chrome dans un cadre tap fixe 26×26 → figé.
-                    .font(MeeshyFont.relative(MeeshyFont.captionSize, weight: .bold))
-                    .foregroundStyle(Color.white)
-                    .frame(width: 26, height: 26)
-                    .background(Circle().fill(.ultraThinMaterial.opacity(MeeshyOpacity.intense)))
-                    .overlay(Circle().stroke(Color.white.opacity(MeeshyOpacity.light), lineWidth: MeeshyBorder.hairline))
-                    .meeshyTapTarget()
+            if presentation.showsCloseButton {
+                closeButton
             }
-            .accessibilityLabel(String(localized: "common.close", defaultValue: "Fermer", bundle: .main))
 
             Spacer()
 
-            if items.count > 1 {
-                pageIndicator
+            if items.count > 1, !CarouselPageDots.showsDots(count: items.count) {
+                pageCounter
             }
         }
         .padding(EdgeInsets(
-            top: MeeshySpacing.smPlus - MeeshyTapTarget.inset(forVisualSide: 26),
-            leading: MeeshySpacing.smPlus - MeeshyTapTarget.inset(forVisualSide: 26),
+            top: MeeshySpacing.smPlus,
+            leading: MeeshySpacing.smPlus,
             bottom: 0,
             trailing: MeeshySpacing.smPlus
         ))
     }
 
-    // MARK: - Page Indicator
-
-    @ViewBuilder
-    private var pageIndicator: some View {
-        let accent = Color(hex: contactColor)
-
-        if items.count <= 7 {
-            HStack(spacing: MeeshySpacing.xs) {
-                ForEach(0..<items.count, id: \.self) { i in
-                    Circle()
-                        .fill(i == carouselIndex ? accent : Color.white.opacity(MeeshyOpacity.strong))
-                        .frame(
-                            width: i == carouselIndex ? 7 : 5,
-                            height: i == carouselIndex ? 7 : 5
-                        )
-                        .shadow(
-                            color: i == carouselIndex ? accent.opacity(0.6) : .clear,
-                            radius: 4
-                        )
-                        .animation(.spring(response: 0.3, dampingFraction: 0.7), value: carouselIndex)
-                }
+    /// Le ✕ du carrousel : bouton de verre du kit au ton `deep` — le glyphe
+    /// blanc reste lisible sur le média. Sa cible déborde le disque.
+    private var closeButton: some View {
+        MeeshyGlassButton(
+            systemImage: "xmark",
+            label: String(localized: "common.close", defaultValue: "Fermer", bundle: .main),
+            size: .s32,
+            tone: .deep
+        ) {
+            // BUG E fix : libère le player de la slide active (URL-gated).
+            if let current = Self.currentAttachment(at: carouselIndex, in: items),
+               current.type == .video {
+                SharedAVPlayerManager.shared.releaseInline(urlString: current.fileUrl)
             }
+            meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
+                showCarousel = false
+            }
+        }
+    }
+
+    // MARK: - Page Counter
+
+    /// Au-delà de sept pages, les points ne se lisent plus : un compteur.
+    private var pageCounter: some View {
+        Text("\(shownPage + 1) / \(items.count)")
+            .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .bold, design: .monospaced))
+            .foregroundStyle(Color.white)
             .padding(.horizontal, MeeshySpacing.smPlus)
             .padding(.vertical, MeeshySpacing.xs)
-            .background(
-                Capsule()
-                    .fill(.ultraThinMaterial.opacity(MeeshyOpacity.heavy))
-                    .overlay(Capsule().stroke(Color.white.opacity(MeeshyOpacity.subtle), lineWidth: MeeshyBorder.hairline))
-            )
-        } else {
-            Text("\(carouselIndex + 1) / \(items.count)")
-                .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .bold, design: .monospaced))
-                .foregroundStyle(Color.white)
-                .padding(.horizontal, MeeshySpacing.smPlus)
-                .padding(.vertical, MeeshySpacing.xs)
-                .background(
-                    Capsule()
-                        .fill(.ultraThinMaterial.opacity(MeeshyOpacity.heavy))
-                        .overlay(Capsule().stroke(Color.white.opacity(MeeshyOpacity.subtle), lineWidth: MeeshyBorder.hairline))
-                )
-                .contentTransition(.numericText())
-                .animation(.spring(response: 0.3, dampingFraction: 0.7), value: carouselIndex)
-        }
+            .contentTransition(.numericText())
+            .meeshyGlass(in: Capsule(), tone: .deep)
+            .meeshyMotion(.rise, value: shownPage)
+            .accessibilityLabel(CarouselPageDots.pageLabel(page: shownPage, count: items.count))
     }
 
     // MARK: - Carousel Page
@@ -219,13 +216,14 @@ struct BubbleCarouselView: View {
                 EmptyView()
             }
         }
-        .frame(height: carouselHeight(width: containerWidth))
+        .frame(height: Self.pagerHeight(items: items, width: containerWidth))
         .clipped()
         .contentShape(Rectangle())
         .onTapGesture {
+            guard presentation.opensFullscreen else { return }
             fullscreenAttachment = attachment
-            HapticFeedback.light()
         }
+        .modifier(CarouselOpenAction(enabled: presentation.opensFullscreen) { fullscreenAttachment = attachment })
         .overlay(alignment: .bottom) {
             DownloadBadgeView(
                 attachment: attachment,
@@ -245,19 +243,23 @@ struct BubbleCarouselView: View {
         let fullUrl = attachment.fileUrl.isEmpty ? nil : attachment.fileUrl
         let thumbUrl = attachment.thumbnailUrl?.isEmpty == false ? attachment.thumbnailUrl : nil
         if fullUrl != nil || thumbUrl != nil || attachment.thumbHash != nil {
-            OriginalLandingReload(fileUrl: attachment.fileUrl) { originalLanded in
-                ProgressiveCachedImage(
-                    thumbHash: attachment.thumbHash,
-                    thumbnailUrl: thumbUrl,
-                    fullUrl: fullUrl ?? thumbUrl,
-                    onFullImageLoaded: { _ = landedImageIds.insert(attachment.id) },
-                    reloadToken: originalLanded,
-                    byteSize: attachment.fileSize
-                ) {
-                    Color(hex: attachment.thumbnailColor).shimmer()
+            AnimatedAttachmentImage(mimeType: currentPageID == attachment.id ? attachment.mimeType : "",
+                                    fileUrl: attachment.fileUrl, pointSize: containerWidth,
+                                    byteSize: attachment.fileSize, contentMode: .fit) {
+                OriginalLandingReload(fileUrl: attachment.fileUrl) { originalLanded in
+                    ProgressiveCachedImage(
+                        thumbHash: attachment.thumbHash,
+                        thumbnailUrl: thumbUrl,
+                        fullUrl: fullUrl ?? thumbUrl,
+                        onFullImageLoaded: { _ = landedImageIds.insert(attachment.id) },
+                        reloadToken: originalLanded,
+                        byteSize: attachment.fileSize
+                    ) {
+                        Color(hex: attachment.thumbnailColor).shimmer()
+                    }
+                    .aspectRatio(contentMode: .fit)
+                    .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
                 }
-                .aspectRatio(contentMode: .fit)
-                .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
             }
         } else {
             Color(hex: attachment.thumbnailColor)
@@ -285,7 +287,10 @@ struct BubbleCarouselView: View {
                 availability: availability,
                 surfaceTapExpands: true,
                 onDownload: onDownload,
-                onExpand: { fullscreenAttachment = attachment }
+                onExpand: {
+                    guard presentation.opensFullscreen else { return }
+                    fullscreenAttachment = attachment
+                }
             )
         }
             .overlay(alignment: .bottom) {
@@ -301,9 +306,7 @@ struct BubbleCarouselView: View {
     // MARK: - Prefetch
 
     /// Pure gate: should this attachment be prefetched? Extracted so the wiring
-    /// in `prefetchAdjacentPages` (2026-07-21 fix — the ±1 carousel neighbor
-    /// prefetch previously ignored `MediaDownloadPolicyEngine` entirely,
-    /// burning cellular data against 'Never'/'Wi-Fi only') is testable
+    /// in `prefetchAdjacentPages` (burning cellular data against 'Never'/'Wi-Fi only') is testable
     /// without spinning up the full carousel view. Sous 100 Ko, la pièce part
     /// quel que soit le réseau (#14639) ; au-delà, la politique de son type.
     nonisolated static func shouldPrefetch(
@@ -341,5 +344,99 @@ struct BubbleCarouselView: View {
                 )
             }
         }
+    }
+}
+
+// MARK: - Les points du carrousel (#18824)
+
+/// **Les points du carrousel : UN seul allongé, à la page visible.** Les autres
+/// sont ronds ; le point allongé glisse d'une page à l'autre avec le
+/// défilement. Au-delà de sept pages, les points ne se lisent plus et le
+/// carrousel montre un compteur.
+nonisolated enum CarouselPageDots {
+    static let dotSide: CGFloat = 6
+    static let longDotWidth: CGFloat = 18
+    static let maxDots = 7
+
+    static func width(of position: Int, current: Int) -> CGFloat {
+        position == current ? longDotWidth : dotSide
+    }
+
+    static func showsDots(count: Int) -> Bool {
+        count > 1 && count <= maxDots
+    }
+
+    /// La page de la pièce montrée, sinon l'indice reçu ; toujours bornée.
+    static func page(of shownId: String?, in items: [MessageAttachment], fallback: Int) -> Int {
+        if let shownId, let index = items.firstIndex(where: { $0.id == shownId }) { return index }
+        return max(0, min(fallback, items.count - 1))
+    }
+
+    /// « Page 2 sur 4 », ce que VoiceOver annonce.
+    static func pageLabel(page: Int, count: Int) -> String {
+        String(format: String(localized: "bubble.carousel.a11y.page", defaultValue: "Page %1$lld sur %2$lld", bundle: .main),
+               page + 1, count)
+    }
+}
+
+/// Les points sous le carrousel. VoiceOver les lit « page 2 sur 4 » et les
+/// ajuste d'un balayage vertical, comme le doigt fait défiler.
+struct CarouselPageDotsView: View {
+    let count: Int
+    let current: Int
+    let accentHex: String
+    let onSelect: (Int) -> Void
+
+
+    var body: some View {
+        let accent = Color(hex: accentHex)
+        HStack(spacing: MeeshySpacing.xs) {
+            ForEach(0..<count, id: \.self) { position in
+                Capsule()
+                    .fill(position == current ? accent : accent.opacity(MeeshyOpacity.medium))
+                    .frame(width: CarouselPageDots.width(of: position, current: current), height: CarouselPageDots.dotSide)
+            }
+        }
+        .meeshyMotion(.rise, value: current)
+        .padding(.vertical, MeeshySpacing.sm)
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(CarouselPageDots.pageLabel(page: current, count: count))
+        .accessibilityAdjustableAction { direction in
+            let next = direction == .increment ? current + 1 : current - 1
+            guard (0..<count).contains(next) else { return }
+            onSelect(next)
+        }
+    }
+}
+
+/// L'action VoiceOver « ouvrir » d'une page : seulement là où un toucher
+/// l'ouvre aussi (le fil, jamais l'aperçu).
+private struct CarouselOpenAction: ViewModifier {
+    let enabled: Bool
+    let open: () -> Void
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if enabled {
+            content.accessibilityAction(named: Text(String(localized: "a11y.post.media.open.hint", bundle: .main)), open)
+        } else {
+            content
+        }
+    }
+}
+
+// MARK: - L'aperçu d'appui long montre ses visuels en carrousel
+
+private struct CarouselPresentationKey: EnvironmentKey {
+    static let defaultValue: BubbleCarouselView.Presentation = .thread
+}
+
+extension EnvironmentValues {
+    /// `.preview` : la cellule est rendue dans l'aperçu d'appui long, et un
+    /// message à plusieurs visuels s'y montre en carrousel (#18824).
+    var carouselPresentation: BubbleCarouselView.Presentation {
+        get { self[CarouselPresentationKey.self] }
+        set { self[CarouselPresentationKey.self] = newValue }
     }
 }

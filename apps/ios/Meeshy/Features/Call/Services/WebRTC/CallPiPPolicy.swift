@@ -37,6 +37,18 @@ enum CallPiPPolicy {
         return sourceChanged || trackChanged
     }
 
+    /// #24156 — le PiP système d'un appel : le flux de l'autre quand il filme,
+    /// sinon la CARTE de la personne (avatar, nom, durée). Un appel audio garde
+    /// ainsi sa fenêtre flottante en arrière-plan, comme un appel vidéo.
+    static func content(hasRemoteVideoTrack: Bool, isRemoteVideoEnabled: Bool) -> CallPiPContent {
+        hasRemoteVideoTrack && isRemoteVideoEnabled ? .remoteVideo : .card
+    }
+
+    /// Le PiP s'offre dès qu'un appel est vivant, sur un appareil qui le sait.
+    static func canActivate(isSupported: Bool, callIsActive: Bool) -> Bool {
+        isSupported && callIsActive
+    }
+
     /// #8435 — entrer en PiP QUITTE le plein écran. Le `fullScreenCover`
     /// restait présenté derrière la fenêtre flottante, et ses rendus vidéo
     /// tournaient pour personne. Le mode réduit le ferme ; la source AVKit
@@ -82,11 +94,12 @@ enum CallPiPPolicy {
     }
 
     /// #8435 — le glissé vers le bas d'un appel en DUO quitte le plein écran,
-    /// en vidéo comme en audio : vers le PiP système quand l'appel y est
-    /// éligible, sinon vers la pastille. En groupe la scène garde ses propres
+    /// en vidéo comme en audio. #24156 — il RÉDUIT dans l'app : vidéo ⇒
+    /// vignette, audio ⇒ bandeau (`CallReducedForm`) ; le PiP système est celui
+    /// de l'arrière-plan. En groupe la scène garde ses propres
     /// gestes ; barre d'effets ouverte, ses curseurs gardent les leurs.
     ///
-    /// Le geste est PROGRESSIF et ANNULABLE (directive 2026-08-30) : l'écran
+    /// Le geste est PROGRESSIF et ANNULABLE: l'écran
     /// suit le doigt sur sa course, et relâcher avant 75 % de la course le
     /// ramène — sauf un lancer franc, dont la fin prévue dépasse la course.
     static let swipeDownCourse: CGFloat = 300
@@ -102,14 +115,12 @@ enum CallPiPPolicy {
         translation: CGFloat,
         predictedTranslation: CGFloat,
         isGroup: Bool,
-        isEffectsOpen: Bool,
-        canSystemPiP: Bool
+        isEffectsOpen: Bool
     ) -> CallSwipeDownOutcome {
         guard !isGroup, !isEffectsOpen, translation > 0 else { return .none }
         let isCommitted = translation >= swipeDownCourse * swipeDownCommitFraction
             || predictedTranslation >= swipeDownCourse
-        guard isCommitted else { return .none }
-        return canSystemPiP ? .systemPiP : .pill
+        return isCommitted ? .reduce : .none
     }
 
     /// #8435 — `PiPCallController.start()` sort en silence quand AVKit ne peut
@@ -145,11 +156,16 @@ enum CallPiPStartOrigin: Equatable, Sendable {
     case automatic
 }
 
+/// Ce que montre la fenêtre PiP système (#24156).
+enum CallPiPContent: Equatable, Sendable {
+    case remoteVideo
+    case card
+}
+
 /// Ce que fait le glissé vers le bas de l'écran d'appel.
 enum CallSwipeDownOutcome: Equatable, Sendable {
     case none
-    case systemPiP
-    case pill
+    case reduce
 }
 
 // MARK: - Session audio
@@ -168,7 +184,7 @@ enum CallAudioSessionPolicy {
     ///
     /// `.default` sur iOS-app-on-Mac : le voice-processing I/O unit engagé par
     /// `.voiceChat`/`.videoChat` faute sur l'uplink micro et le pair n'entend
-    /// rien (CALL-FIX 2026-06-06). La règle vaut pour les deux sites appelants.
+    /// rien. La règle vaut pour les deux sites appelants.
     static func mode(videoUIActive: Bool, isiOSAppOnMac: Bool) -> AVAudioSession.Mode {
         guard !isiOSAppOnMac else { return .default }
         return videoUIActive ? .videoChat : .voiceChat
@@ -181,7 +197,7 @@ enum CallAudioSessionPolicy {
     /// OUTGOING call it lands BEFORE the setup task reaches the configuration.
     /// `setConfiguration(_, active: false)` is `setActive(false)` on the
     /// session CallKit just activated: the audio unit stops, nobody hears
-    /// anyone while video keeps flowing (incident 2026-09-27). Without CallKit
+    /// anyone while video keeps flowing. Without CallKit
     /// (iOS-app-on-Mac, foreground in-app call) we own activation: activate now.
     static func activation(usesCallKit: Bool) -> Bool? {
         usesCallKit ? nil : true

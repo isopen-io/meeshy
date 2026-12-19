@@ -5,7 +5,7 @@
  */
 import type { MeeshySocket as Socket, MeeshyIOServer as SocketIOServer } from '../typed-socket';
 import { PrismaClient } from '@meeshy/shared/prisma/client';
-import { SERVER_EVENTS, ROOMS } from '@meeshy/shared/types/socketio-events';
+import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import type { AckOf } from '@meeshy/shared/types/socketio-events';
 import { resolveParticipantFromMessage } from '../utils/participant-resolver';
 import type { SocketUser } from '../utils/socket-helpers';
@@ -15,6 +15,7 @@ import type { RedisDeliveryQueue } from '../../services/RedisDeliveryQueue';
 import { enhancedLogger } from '../../utils/logger-enhanced';
 import { enqueueForOfflineParticipants } from '../offlineParticipantQueue';
 import { getSocketRateLimiter, SOCKET_RATE_LIMITS } from '../../utils/socket-rate-limiter.js';
+import { spendReactionBudget } from '../utils/reaction-budget.js';
 import { emitServerEvent, safeBroadcast } from '../serverEmit';
 import { emitConversationActivityUpdate, type ActivityPrisma } from '../emitConversationActivityUpdate';
 import type { QueuedPayloadFor } from '../queuedEventContract';
@@ -23,6 +24,8 @@ import {
   SocketAttachmentReactionAddSchema,
   SocketAttachmentReactionRemoveSchema,
 } from '../../validation/socket-event-schemas.js';
+
+import { reactionAudienceTarget } from '../reactionAudience';
 
 const logger = enhancedLogger.child({ module: 'AttachmentReactionHandler' });
 
@@ -96,9 +99,27 @@ export class AttachmentReactionHandler {
         return;
       }
 
+      // #22036 — le seau se dépense ici et se REND dans les deux branches
+      // idempotentes ci-dessous. L'allocation de rejeu suit le SENS du geste,
+      // comme le seau qu'elle dispense.
+      //
+      // `actorKey` est `userIdOrToken`, la clé que ce handler a toujours
+      // employée : un rendu adressé au `userId` RÉSOLU (celui de la jumelle
+      // `ReactionHandler`) créditerait un autre seau que celui qui a été
+      // débité. Cette divergence de clé entre deux handlers qui partagent les
+      // MÊMES configs est antérieure à ce lot et n'est pas de son ressort — ce
+      // qui compte ici est que le rendu la respecte.
       const rateLimit = action === 'add' ? SOCKET_RATE_LIMITS.REACTION_ADD : SOCKET_RATE_LIMITS.REACTION_REMOVE;
-      const rateLimitAllowed = await this.rateLimiter.checkLimit(userIdOrToken, rateLimit);
-      if (!rateLimitAllowed) {
+      const replayAllowance = action === 'add'
+        ? SOCKET_RATE_LIMITS.REACTION_ADD_REPLAY
+        : SOCKET_RATE_LIMITS.REACTION_REMOVE_REPLAY;
+      const budget = await spendReactionBudget({
+        limiter: this.rateLimiter,
+        actorKey: userIdOrToken,
+        budget: rateLimit,
+        replayAllowance,
+      });
+      if (!budget.allowed) {
         callback?.({ success: false, error: 'Rate limit exceeded' });
         return;
       }
@@ -144,6 +165,9 @@ export class AttachmentReactionHandler {
           // skip the ATTACHMENT_REACTION_ADDED broadcast — re-emitting it spams
           // every socket in the conversation room. Mirrors ReactionHandler's
           // `unchanged` guard (iter 134).
+          //
+          // #22036 — et le jeton se rend : rien n'a été écrit.
+          await budget.rendre();
           callback?.({ success: true });
           return;
         }
@@ -159,6 +183,9 @@ export class AttachmentReactionHandler {
           // replying error would make the client roll its optimistic un-react
           // back and re-show a reaction that is gone. Mirrors ReactionHandler's
           // already-absent guard.
+          //
+          // #22036 — et le jeton se rend : rien n'a été retiré.
+          await budget.rendre();
           callback?.({ success: true });
           return;
         }
@@ -216,6 +243,20 @@ export class AttachmentReactionHandler {
     validated: { readonly attachmentId: string; readonly messageId: string; readonly emoji: string },
     activityAt: Date | undefined,
   ): Promise<void> {
+    // #20991 — l'AGRÉGATION gouverne encore ce `try`, et c'est DÉLIBÉRÉ. La
+    // forme de #20305 (hisser la lecture hors du `try`, en best-effort) ne
+    // transpose pas ici : `reactionSummary` n'est pas un enrichissement de la
+    // charge, il EST la charge. Le miroir Kotlin l'APPLIQUE en bloc
+    // (`MessageDeltaApplier.kt`), comme le web POSE le compte d'une réaction de
+    // message (`withCount`) — un résumé fabriqué s'inscrirait donc DURABLEMENT
+    // chez le destinataire hors ligne, le seul que rien ne viendra contredire.
+    // On perd plutôt que d'écrire faux, et la TAILLE de ce choix est épinglée
+    // par `AttachmentReactionHandler-20991.test.ts`. Le troisième terme — une
+    // entrée de file qui dit « resynchronise » au lieu de porter un agrégat —
+    // est un changement de protocole, donc son propre lot (#21050).
+    //
+    // La lecture d'AUDIENCE, elle, est bien hissée : `reactionAudienceTarget`
+    // porte son `onError` et se replie sur la room de conversation (#20989).
     try {
       const reactionSummary = await this.deps.service.getReactionSummary(validated.attachmentId);
       const event = action === 'add'
@@ -226,6 +267,18 @@ export class AttachmentReactionHandler {
         messageId: validated.messageId,
         conversationId,
         participantId: resolved.participantId,
+        // #18124 — la clé par laquelle un AUTRE appareil du MÊME compte
+        // reconnaît sa propre réaction. Le miroir Kotlin la LIT depuis
+        // toujours (`MessageDeltaApplier.kt`, `mine`) ; personne ne la POSAIT,
+        // donc `mine` était toujours faux et la pastille de ma réaction à une
+        // pièce jointe ne s'allumait jamais sur un second appareil.
+        //
+        // `null` pour un invité : `resolved.userId` porte alors sa clé de
+        // PARTICIPANT (`resolveParticipant`), et la publier sous un champ qui
+        // déclare un `User.id` est la confusion exacte que ce champ existe
+        // pour éviter. Même discriminant que `updatedByUserId`, douze lignes
+        // plus bas.
+        userId: resolved.isAnonymous ? null : resolved.userId,
         emoji: validated.emoji,
         action,
         reactionSummary,
@@ -244,9 +297,15 @@ export class AttachmentReactionHandler {
       // Ce qui se perdait, définitivement : le `reactionSummary` par pièce
       // jointe d'un participant hors ligne — que seul un rechargement complet
       // de la conversation répare, comme le dit le doc-comment de l'enfilage.
+      // #20989 — la room de conversation PLUS les rooms personnelles : un pair
+      // qui a fermé le fil a quitté la première, et la file le saute parce
+      // qu'il est CONNECTÉ. Loi et arbitrage : `reactionAudience.ts`.
+      const target = await reactionAudienceTarget(this.deps.prisma, conversationId, {
+        onError: (error) => logger.error('attachment reaction audience read failed — falling back to the conversation room', { conversationId, error }),
+      });
       safeBroadcast(
         'attachment-reaction',
-        () => emitServerEvent(this.deps.io.to(ROOMS.conversation(conversationId)), event, payload),
+        () => emitServerEvent(this.deps.io.to(target), event, payload),
         (error) => logger.error('attachment reaction live emission failed — offline replay unaffected', { conversationId, error }),
       );
 
@@ -331,6 +390,11 @@ export class AttachmentReactionHandler {
         messageId: data.messageId,
         payload,
         dedupKey: `${data.attachmentId}:${actorParticipantId ?? 'unknown'}:${data.emoji}`,
+        // #23892 — l'émission de ce handler passe par `reactionAudienceTarget`,
+        // la loi d'adresse de la famille : room du fil PLUS room personnelle de
+        // chaque participant vivant. Un pair connecté hors salon est donc servi
+        // en direct, et une entrée de file serait un doublon.
+        liveAudience: 'participant-rooms',
       }
     );
   }

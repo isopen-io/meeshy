@@ -2,6 +2,7 @@
  * Mise en forme des communautés pour la réponse HTTP.
  */
 import { userMinimalSchema } from '@meeshy/shared/types/api-schemas';
+import { unescapeSerializedText } from '../../utils/serialized-text';
 
 type CommunityWithCount = {
   _count: { members: number; Conversation: number };
@@ -29,9 +30,26 @@ type CommunityWithCount = {
 export function flattenCommunityCounts(community: CommunityWithCount) {
   const { _count, members: _members, ...rest } = community;
   return {
-    ...rest,
+    ...communityTextAsWritten(rest),
     memberCount: _count.members,
     conversationCount: _count.Conversation
+  };
+}
+
+/**
+ * Le nom et la description d'une communauté TELS QU'ÉCRITS (#20063). Avant #16786, une entrée qui portait un `<`
+ * était stockée sérialisée par DOMPurify (« Tom &amp; Jerry &lt;3 ») ; les écritures depuis sont telles
+ * qu'écrites, mais les lignes anciennes gardent leurs entités. Les servir décodées, à chaque porte qu'un client
+ * lit, répare les trois clients — applications déjà installées comprises — sans migration de données. Une seule
+ * passe (`unescapeSerializedText`) : « &amp;lt; » se lit « &lt; », jamais « < ». Un champ absent ou non textuel
+ * sort inchangé.
+ */
+export function communityTextAsWritten<T extends object>(community: T): T {
+  const text = community as { readonly name?: unknown; readonly description?: unknown };
+  return {
+    ...community,
+    ...(typeof text.name === 'string' ? { name: unescapeSerializedText(text.name) } : {}),
+    ...(typeof text.description === 'string' ? { description: unescapeSerializedText(text.description) } : {}),
   };
 }
 
@@ -126,8 +144,8 @@ export function activeMembershipOf(userId: string) {
   return { userId, isActive: true } as const;
 }
 
-/** Les compteurs servis : les seuls membres ACTIFS, partout (#16603). */
-export const COMMUNITY_ACTIVE_COUNTS = { members: { where: { isActive: true } }, Conversation: true } as const;
+/** Les compteurs servis : les seuls membres ACTIFS (#16603) et les seuls salons ACTIFS — ni fermés, ni rendus obsolètes (#19541). */
+export const COMMUNITY_ACTIVE_COUNTS = { members: { where: { isActive: true } }, Conversation: { where: { isActive: true } } } as const;
 
 /**
  * Une communauté telle que la voit `viewerId` : compteurs aplatis et rôle
@@ -138,13 +156,28 @@ export function communityForViewer<T extends CommunityWithCount & { readonly cre
   community: T,
   viewerId: string,
 ) {
+  const currentUserRole = viewerCommunityRole({
+    isCreator: community.createdBy === viewerId,
+    activeRole: community.members[0]?.role ?? null,
+  });
   return {
     ...flattenCommunityCounts(community),
-    currentUserRole: viewerCommunityRole({
-      isCreator: community.createdBy === viewerId,
-      activeRole: community.members[0]?.role ?? null,
-    }),
+    ...joinLinkStateFor(community.joinLinkPausedAt, currentUserRole),
+    currentUserRole,
   };
+}
+
+const STEWARD_ROLES: ReadonlySet<string> = new Set(['admin', 'moderator']);
+
+/**
+ * L'état du lien d'entrée tel que le lecteur a le droit de le lire (#19661) : tout lecteur sait si le lien est en
+ * pause (`joinLinkPaused`) ; seul un intendant (rôle admin ou modérateur actif, ou créateur, servi `admin`) lit
+ * l'INSTANT de la pause — pour les autres, il dirait quand un geste de modération a eu lieu.
+ */
+export function joinLinkStateFor(pausedAt: unknown, currentUserRole: string | null) {
+  const paused = pausedAt instanceof Date || typeof pausedAt === 'string';
+  const steward = currentUserRole !== null && STEWARD_ROLES.has(currentUserRole);
+  return { joinLinkPaused: paused, joinLinkPausedAt: steward && paused ? pausedAt : null };
 }
 
 /**
@@ -156,4 +189,25 @@ export function communityForViewer<T extends CommunityWithCount & { readonly cre
  */
 export function viewerCommunityRole({ isCreator, activeRole }: { readonly isCreator: boolean; readonly activeRole: string | null }): string | null {
   return activeRole ?? (isCreator ? 'admin' : null);
+}
+
+/** Le refus unique d'une communauté qui n'existe pas POUR CE LECTEUR (#21978) : le même mot qu'un identifiant inventé. */
+export const COMMUNITY_NOT_FOUND = 'Community not found';
+
+/**
+ * Une communauté PRIVÉE n'existe pas pour qui n'en est ni membre actif ni créateur (#21978).
+ *
+ * Toute route qui lui répondait 403 (« elle existe, mais pas pour toi ») là où
+ * un identifiant inventé rend 404 servait un ORACLE d'existence : essayer un
+ * identifiant suffisait à savoir qu'une communauté privée vivait derrière.
+ * `members` est la ligne ACTIVE du lecteur (`activeMembershipOf`) : un ancien
+ * membre est un étranger.
+ * Une communauté publique n'est jamais cachée : son existence n'est pas un
+ * secret, et ses refus explicites restent.
+ */
+export function hiddenFromViewer(
+  community: { readonly isPrivate: boolean; readonly createdBy: string; readonly members: readonly unknown[] },
+  viewerId: string,
+): boolean {
+  return community.isPrivate && community.createdBy !== viewerId && community.members.length === 0;
 }

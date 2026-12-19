@@ -1,8 +1,8 @@
 import XCTest
 @testable import Meeshy
 
-/// L'onglet « Cercles » du hub People (#13938) : il ÉTEND le hub existant, il n'en crée
-/// pas un second. Les trois onglets historiques gardent leur rang.
+/// « Cercles » (#13938) reste une valeur de `PeopleTab` : sa route mène à « Mes cercles » (#21587), que la vue
+/// Amis ouvre par sa tuile. Le hub ne garde qu'Appels et Clavier.
 @MainActor
 final class PeopleTabCirclesTests: XCTestCase {
 
@@ -17,5 +17,26 @@ final class PeopleTabCirclesTests: XCTestCase {
 
     func test_theRouteToCirclesIsTitledLikeTheTab() {
         XCTAssertEqual(Route.contacts(.circles).displayTitle, PeopleTab.circles.title)
+    }
+
+    // MARK: - Le hub ne garde qu'Appels et Clavier (#21587)
+
+    func test_hubKeepsOnlyCallsAndKeypad() {
+        XCTAssertEqual(PeopleTab.hubTabs, [.calls, .keypad])
+    }
+
+    // MARK: - Le rail de « Mes cercles »
+
+    func test_railSections_raisesFirst_thenOneLevelPerSection() {
+        XCTAssertEqual(
+            CirclesViewModel.railSections(hasRaises: true, levels: [.blood, .friend]),
+            [.raises, .level(.blood), .level(.friend)]
+        )
+        XCTAssertEqual(CirclesViewModel.railSections(hasRaises: false, levels: [.close]), [.level(.close)])
+    }
+
+    func test_circlesSectionKeys_nameTheAccessibilityIdentifiers() {
+        XCTAssertEqual(CirclesSection.raises.key, "raises")
+        XCTAssertEqual(CirclesSection.level(.acquaintance).key, "acquaintance")
     }
 }

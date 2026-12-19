@@ -4,15 +4,15 @@ import MeeshySDK
 
 // MARK: - StoryExportIntroFactory
 //
-// Task 9 (2026-07-26) : déplacée depuis
+// Task 9 : déplacée depuis
 // `apps/ios/Meeshy/Features/Stories/Services/StoryExportPreflight.swift`, où
 // elle ne vivait que par accident de la Task 1. Aucune de ses dépendances
 // n'est app-side : `AuthManager` / `CacheCoordinator` (MeeshySDK),
 // `MeeshyConfig` / `ThumbHashDecoder` / `StoryExportIntroContent` (MeeshyUI,
 // ce module), `DynamicColorGenerator` (MeeshySDK). Elle vit donc ici, à côté
 // de `StoryExportIntroContent` — et TOUS les chemins d'export de story
-// (app-side `StoryPhotoSaveService`/`StoryExportShareViewModel` ET SDK-side
-// `TimelineExportController`) appellent désormais la MÊME fabrique : plus de
+// (app-side `StoryExportDressingResolver`, `StoryExportShareViewModel` et
+// `ComposerSceneExportController`) appellent la MÊME fabrique : plus de
 // décision dupliquée, l'interlude est garanti par construction.
 //
 // `StoryExportLanguageResolver` (résolution de la langue gravée) RESTE

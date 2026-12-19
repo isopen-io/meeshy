@@ -98,6 +98,8 @@ struct AdaptiveRootView: View {
             compact: { RootView(scope: $0) },
             regular: { iPadRootView(scope: $0) }
         )
+        // Le widget « Ma Flamme » est nourri au-dessus des deux racines : sur iPad comme sur iPhone (#20567).
+        .background(GameFlameWidgetFeeder())
         .environment(\.rootNavigationHandoff, navigationHandoff)
         // #3707 — un envoi chiffré qui bute sur la limite d'appareils du compte ouvre l'écran de retrait.
         .modifier(EndToEndDeviceLimitPresenter())
@@ -140,7 +142,7 @@ struct AdaptiveRootView: View {
     }
 }
 
-// MARK: - Fenêtres de Meeshy sur iPad (2026-10-14)
+// MARK: - Fenêtres de Meeshy sur iPad
 //
 // UNE fenêtre principale, et des fenêtres DÉTACHÉES à côté : une conversation donnée — on écrit à la personne ou
 // au groupe pendant qu'une autre conversation est ouverte dans la fenêtre principale —, ou le fil de réels pendant
@@ -149,7 +151,7 @@ struct AdaptiveRootView: View {
 // La fenêtre principale est UNIQUE : chaque copie montait sa propre racine, son routeur et sa tâche de démarrage,
 // mais confiait ses fermetures et ses intentions à des singletons partagés — l'exécuteur des stories mourait avec
 // la fenêtre fermée, l'écran d'appel restait attaché à une scène disparue, une même intention s'exécutait deux
-// fois (audit multi-fenêtre du 2026-10-14). Une seconde copie ouverte par le système montre donc
+// fois. Une seconde copie ouverte par le système montre donc
 // `SecondaryMainWindowView` et renvoie vers la première. Une fenêtre détachée, elle, ne monte AUCUNE racine : un
 // routeur et des modèles à elle, sans tâche de démarrage, sans récepteur d'intention.
 
@@ -361,12 +363,12 @@ struct SecondaryMainWindowView: View {
         VStack(spacing: MeeshySpacing.md) {
             Image(systemName: "macwindow.on.rectangle")
                 .font(MeeshyFont.relative(MeeshyFont.largeTitleSize, weight: .regular))
-                .foregroundColor(MeeshyColors.indigo500)
+                .foregroundStyle(MeeshyColors.indigo500)
             Text(String(localized: "window.main.already_open.title", defaultValue: "Meeshy est déjà ouvert", bundle: .main))
                 .font(MeeshyFont.relative(MeeshyFont.titleSize, weight: .bold))
             Text(String(localized: "window.main.already_open.body", defaultValue: "La fenêtre principale est ouverte ailleurs. Une conversation ou les réels peuvent, eux, avoir leur propre fenêtre.", bundle: .main))
                 .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .regular))
-                .foregroundColor(.secondary)
+                .foregroundStyle(Color.secondary)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 420)
             Button {
@@ -471,17 +473,9 @@ struct DetachedWindowView: View {
         .meeshyConversationList(conversationVMOwner.viewModel)
         .environmentObject(storyViewerCoordinator)
         .meeshySocialChrome(status: statusViewModel, story: storyViewModel, storyViewer: storyViewerCoordinator)
-        .sheet(item: $router.deepLinkProfileUser) { user in
-            UserProfileSheet(
-                user: user,
-                moodEmoji: statusViewModel.statusForUser(userId: user.userId ?? "")?.moodEmoji,
-                onMoodTap: statusViewModel.moodTapHandler(for: user.userId ?? ""),
-                presenceProvider: { PresenceManager.shared.knownPresenceState(for: $0) }, dependencies: .live
-            )
-            .modifier(MeeshyRouterInjection(router: router))
-            .environmentObject(statusViewModel)
-            .meeshyConversationList(conversationVMOwner.viewModel)
-        }
+        .modifier(DetachedWindowSheets(router: router, storyViewModel: storyViewModel, statusViewModel: statusViewModel,
+                                       conversationViewModel: conversationVMOwner.viewModel,
+                                       storyViewerCoordinator: storyViewerCoordinator))
         .modifier(StoryReaderCover(
             request: $storyViewerCoordinator.pendingRequest,
             storyViewModel: storyViewModel,
@@ -629,7 +623,7 @@ struct DetachedWindowView: View {
     private func note(_ text: String) -> some View {
         Text(text)
             .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .regular))
-            .foregroundColor(.secondary)
+            .foregroundStyle(Color.secondary)
             .multilineTextAlignment(.center)
             .padding(MeeshySpacing.xl)
     }
@@ -637,11 +631,44 @@ struct DetachedWindowView: View {
     private func closeWindow() {
         guard let session = scene?.session else { return }
         // La fenêtre principale revient d'abord : hors Stage Manager elle était passée en arrière-plan, et
-        // fermer seule la fenêtre détachée renvoyait à l'écran d'accueil (recette iPad du 2026-10-14).
+        // fermer seule la fenêtre détachée renvoyait à l'écran d'accueil.
         if let primary = MainWindowRegistry.shared.primarySession {
             UIApplication.shared.requestSceneSessionActivation(primary, userActivity: nil, options: nil)
         }
         UIApplication.shared.requestSceneSessionDestruction(session, options: nil)
+    }
+}
+
+/// Les feuilles d'une fenêtre détachée : la fiche d'un profil et le détail d'un post. Son routeur n'a pas de
+/// panneau, donc `push(.postDetail)` y pose `presentedPost`, que seul `PostDetailSheetHost` présente (#18443).
+struct DetachedWindowSheets: ViewModifier {
+    @ObservedObject var router: Router
+    let storyViewModel: StoryViewModel
+    let statusViewModel: StatusViewModel
+    let conversationViewModel: ConversationListViewModel
+    let storyViewerCoordinator: StoryViewerCoordinator
+
+    func body(content: Content) -> some View {
+        content
+            .profileCover(item: $router.deepLinkProfileUser) { user in
+                UserProfileSheet(
+                    user: user,
+                    moodEmoji: statusViewModel.statusForUser(userId: user.userId ?? "")?.moodEmoji,
+                    onMoodTap: statusViewModel.moodTapHandler(for: user.userId ?? ""),
+                    presenceProvider: { PresenceManager.shared.knownPresenceState(for: $0) }, dependencies: .live
+                )
+                .onAppear { ContentOpenTrace.shared.noteShown(.profile) }
+                .modifier(MeeshyRouterInjection(router: router))
+                .environmentObject(statusViewModel)
+                .meeshyConversationList(conversationViewModel)
+            }
+            .modifier(PostDetailSheetHost(
+                router: router,
+                storyViewModel: storyViewModel,
+                statusViewModel: statusViewModel,
+                conversationViewModel: conversationViewModel,
+                storyViewerCoordinator: storyViewerCoordinator
+            ))
     }
 }
 

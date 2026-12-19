@@ -22,6 +22,7 @@ class EmailLinkSecretTest {
         "/reset-password",
         "/account/deletion",
         "/settings/verify-email-change",
+        "/kernel/destroy",
     )
 
     private val aliasPaths = listOf(

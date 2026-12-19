@@ -33,6 +33,7 @@ import me.meeshy.sdk.model.ReadStatusSummary
 import me.meeshy.sdk.model.ReadStatusUpdatedEvent
 import me.meeshy.sdk.model.TranscriptionPayload
 import me.meeshy.sdk.model.TranscriptionReadyEvent
+import me.meeshy.sdk.model.TranslationEntry
 import me.meeshy.sdk.model.TranslationEvent
 import me.meeshy.sdk.model.UnreadUpdateEvent
 import me.meeshy.sdk.reaction.ReactionRowStore
@@ -101,7 +102,7 @@ class RealtimeAppliersTest {
     private val events = mockk<ConversationEventApplier>(relaxed = true)
     private val starred = mockk<StarredMessagesStore>(relaxed = true)
     private val messages = mockk<MessageRepository>(relaxed = true)
-    private val rows = mockk<ReactionRowStore>(relaxed = true)
+    private val rows = mockk<ReactionRowStore>(relaxed = true) { coEvery { admitsServedEcho(any(), any()) } returns true }
     private val session = mockk<SessionRepository> {
         every { currentUser } returns MutableStateFlow(MeeshyUser(id = "me", username = "me"))
     }
@@ -212,7 +213,7 @@ class RealtimeAppliersTest {
     @Test
     fun `traductions, transcriptions et pistes audio passent aux fusions du depot`() = runBlocking<Unit> {
         val registrar = translations()
-        registrar.deliver(translationFlow, TranslationEvent("m1", "c1", "fr", "Bonjour"))
+        registrar.deliver(translationFlow, TranslationEvent("m1", listOf(TranslationEntry(targetLanguage = "fr", translatedContent = "Bonjour"))))
         registrar.deliver(
             transcriptionFlow,
             TranscriptionReadyEvent("m1", "c1", "a1", TranscriptionPayload(text = "hello", language = "en")),

@@ -31,15 +31,21 @@ afterAll(async () => {
   await releaseHappyDomIfRegistered();
 });
 
-let container: HTMLDivElement;
-let root: Root;
+let container: HTMLDivElement | undefined;
+let root: Root | undefined;
 
 afterEach(() => {
-  act(() => {
-    root.unmount();
-  });
-  container.remove();
+  if (root !== undefined) act(() => root?.unmount());
+  container?.remove();
+  root = undefined;
+  container = undefined;
 });
+
+/** UN SECOND APPEL DÉMONTE LE PREMIER (#22147) — voir `use-media-playback.test.tsx`. */
+async function unmountPrevious(): Promise<void> {
+  if (root !== undefined) await act(async () => root?.unmount());
+  container?.remove();
+}
 
 const videoObject: CanvasObject = {
   id: 'v1',
@@ -64,6 +70,7 @@ const fixedObject: CanvasObject = {
 const carrier: SceneCarrier = { postId: 'p1', media: [{ id: 'media-a', src: 'data:video/webm;base64,AAAA' }] };
 
 async function mount(document: CanvasDocument, active: boolean): Promise<HTMLDivElement> {
+  await unmountPrevious();
   const c = window.document.createElement('div');
   window.document.body.appendChild(c);
   const r = createRoot(c);
@@ -120,6 +127,7 @@ describe('FeedSceneSurface — la lecture est une VALEUR reçue', () => {
 /** Revue-correction #6898 — ce que la première forme ne rendait pas. */
 describe('FeedSceneSurface — ce que la tuile ANNONCE et ce que la scène PEINT', () => {
   async function mountWith(node: ReactElement): Promise<HTMLDivElement> {
+    await unmountPrevious();
     const c = window.document.createElement('div');
     window.document.body.appendChild(c);
     const r = createRoot(c);

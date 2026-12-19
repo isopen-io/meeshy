@@ -242,4 +242,28 @@ class CallCaptureControllerTest {
         assertThat(saver.videos).hasSize(1)
         assertThat(frames.detached).isEqualTo(1)
     }
+    private class SteppedClock(var wallMs: Long, var monotonicMs: Long) : CallClock {
+        override fun nowMs(): Long = wallMs
+        override fun elapsedMs(): Long = monotonicMs
+    }
+
+    @Test
+    fun `le chrono du film ne saute pas quand l'heure murale recule d'une heure (#20288)`() = runTest {
+        val clock = SteppedClock(wallMs = 1_800_000_000_000L, monotonicMs = 50_000L)
+        val controller = CallCaptureController(
+            frames = FakeFrames(mapOf("me" to bitmap, "peer" to bitmap)),
+            painter = FakePainter(bitmap),
+            saver = FakeSaver(),
+            recorders = { FakeRecorder(File.createTempFile("montage", ".mp4")) },
+            scope = backgroundScope,
+            clock = callCaptureClock(clock),
+            stamp = { "STAMP" },
+        )
+
+        controller.startRecording({ scene }) { true }
+        clock.wallMs -= 3_600_000L
+        clock.monotonicMs += 3_000L
+
+        assertThat(controller.recordingElapsedMillis()).isEqualTo(3_000L)
+    }
 }

@@ -21,6 +21,43 @@ object AppearanceTilePlan {
 
     fun spread(tile: AppearanceDesignTile): Double = if (tile.rotation == 0.0) 1.0 else ROTATION_SPREAD
 
+    /**
+     * La densité au plus de laquelle une tuile se rend en bitmap (#24363) : ×2. Ces dessins tiennent sous 12 % d'opacité,
+     * si bien qu'un écran ×3 ou ×4 ne les voit pas plus nets ; la tuile ×2 agrandie au dessin coûte 2,25 à 4 fois moins de
+     * mémoire. La clé du cache se calcule sur CETTE densité : deux écrans plafonnés partagent la même tuile.
+     */
+    const val MAX_RENDER_DENSITY = 2.0
+
+    fun renderDensity(density: Double): Double = density.coerceAtMost(MAX_RENDER_DENSITY)
+
+    /** Le facteur par lequel la tuile rendue s'agrandit au dessin pour couvrir sa taille d'écran ; 1 sous le plafond. */
+    fun drawScale(density: Double): Double {
+        val rendered = renderDensity(density)
+        return if (rendered > 0.0) density / rendered else 1.0
+    }
+
+    /**
+     * La profondeur au défilement (#24363, miroir de `thread-scene.css` § « LA PROFONDEUR DU FOND ») : une tuile DROITE
+     * dérive sous le fil au quart de sa vitesse. Une tuile tournée, une scène, un dégradé, un uni, une photo restent fixes.
+     */
+    const val DRIFT_RATIO = 0.25
+
+    fun drifts(tile: AppearanceDesignTile): Boolean = tile.rotation == 0.0
+
+    /** La période de la boucle, en dp : la hauteur de la tuile à son échelle. La tuile se répète, la reprise ne se voit pas. */
+    fun driftPeriod(tile: AppearanceDesignTile): Double = tile.height * tile.scale
+
+    /**
+     * La translation verticale de la couche, en px, pour une distance défilée [scrollPx] (positive quand le contenu
+     * MONTE à l'écran) : `-((scroll × 0,25) mod période)`, toujours dans `]-période, 0]`. La couche déborde donc d'une
+     * période vers le bas, et aucun bord ne se découvre, dans un sens comme dans l'autre.
+     */
+    fun driftOffset(scrollPx: Double, periodPx: Double): Double {
+        if (!(periodPx > 0.0) || !scrollPx.isFinite()) return 0.0
+        val wrapped = (scrollPx * DRIFT_RATIO).mod(periodPx)
+        return if (wrapped == 0.0) 0.0 else -wrapped
+    }
+
     /** Le modèle (clé + empreinte de son contenu, qu'un pack peut changer sous la même clé), le schéma, l'accent effectif, la densité. */
     fun key(design: AppearanceDesign, scheme: AppearanceScheme, accentHex: String, density: Double): String =
         "${design.key}#${design.hashCode()}|${if (scheme == AppearanceScheme.DARK) "dark" else "light"}|" +

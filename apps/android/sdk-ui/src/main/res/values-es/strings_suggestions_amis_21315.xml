@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="friend_suggestion_reason_in_your_contacts">En tus contactos</string>
+    <string name="friend_suggestion_reason_has_you_in_contacts">Te tiene en sus contactos</string>
+    <plurals name="friend_suggestion_reason_mutual_friends">
+        <item quantity="one">%1$d amigo en común</item>
+        <item quantity="other">%1$d amigos en común</item>
+        <item quantity="many">%1$d amigos en común</item>
+    </plurals>
+    <plurals name="friend_suggestion_reason_in_a_friends_contacts">
+        <item quantity="one">En los contactos de %1$d amigo</item>
+        <item quantity="other">En los contactos de %1$d amigos</item>
+        <item quantity="many">En los contactos de %1$d amigos</item>
+    </plurals>
+    <string name="friend_suggestion_reason_shared_community_named">Miembro de %1$s</string>
+    <plurals name="friend_suggestion_reason_shared_communities">
+        <item quantity="one">%1$d comunidad en común</item>
+        <item quantity="other">%1$d comunidades en común</item>
+        <item quantity="many">%1$d comunidades en común</item>
+    </plurals>
+    <string name="friend_suggestion_reason_shared_language">También habla %1$s</string>
+</resources>

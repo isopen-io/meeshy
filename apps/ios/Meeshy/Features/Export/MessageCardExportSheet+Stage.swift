@@ -39,19 +39,24 @@ extension MessageCardExportSheet {
             .buttonStyle(.plain)
             .accessibilityLabel(MessageCardExportText.partLabel(.background))
             .accessibilityHint(MessageCardExportText.text("export.card.hint", "Touchez une partie de la carte pour la régler"))
-            ForEach(Array(rendered.regions.enumerated()), id: \.offset) { _, region in
-                zone(region, scale: scale)
-            }
-            if let pinch {
-                pinchPreview(pinch, rendered: rendered, scale: scale)
+            if cropping {
+                cropLayer(rendered, scale: scale)
+            } else {
+                ForEach(Array(rendered.regions.enumerated()), id: \.offset) { _, region in
+                    zone(region, scale: scale)
+                }
+                if let pinch {
+                    pinchPreview(pinch, rendered: rendered, scale: scale)
+                }
             }
         }
         .frame(width: width, height: height)
         .environment(\.layoutDirection, .leftToRight)
         .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.lgPlus, style: .continuous))
         .shadow(color: .black.opacity(0.22), radius: 18, y: 8)
-        .opacity(ready || pinch != nil ? 1 : 0.7)
+        .opacity(ready || pinch != nil || cropping ? 1 : 0.7)
         .animation(.easeInOut(duration: 0.2), value: ready)
+        .overlay(alignment: .topTrailing) { cropControl(rendered) }
         .gesture(cardPinch)
     }
 
@@ -108,7 +113,7 @@ extension MessageCardExportSheet {
     private var cardPinch: some Gesture {
         MagnificationGesture()
             .onChanged { value in
-                guard pinch?.fromZone != true, let part = focus, MessageCardScales.parts.contains(part) else { return }
+                guard !cropping, pinch?.fromZone != true, let part = focus, MessageCardScales.parts.contains(part) else { return }
                 pinch = MessageCardPinch(part: part, factor: value, fromZone: false)
             }
             .onEnded { value in
@@ -127,9 +132,7 @@ extension MessageCardExportSheet {
     /// L'échelle d'une partie, multipliée — bornée par la carte et aimantée par
     /// `MessageCardScales` ; la partie devient la partie désignée, et son onglet s'ouvre.
     func rescale(_ part: MessageCardPartID, by factor: Double) {
-        let before = format.disposition.scales[part]
         format.disposition.scales[part] = format.disposition.scales.pinched(part, by: factor, limit: scaleLimit(of: part))
-        if format.disposition.scales[part] != before { HapticFeedback.light() }
         withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
             touched = true
             focus = part
@@ -301,7 +304,6 @@ struct MessageCardCompositionBar: View {
 
     private func chip(_ title: String, systemImage: String?, selected: Bool, action: @escaping () -> Void) -> some View {
         Button {
-            HapticFeedback.light()
             action()
         } label: {
             HStack(spacing: MeeshySpacing.xs) {
@@ -351,7 +353,6 @@ struct MessageCardHeadMediaPicker: View {
                 ForEach(Array(media.enumerated()), id: \.element.media.id) { index, item in
                     let isSelected = item.media.id == selected
                     Button {
-                        HapticFeedback.light()
                         choose(item.media.id)
                     } label: {
                         tile(item)

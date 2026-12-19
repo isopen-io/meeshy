@@ -73,5 +73,8 @@ export function withEmailGate(inner: HttpTransport, gate: EmailGatePort): HttpTr
     if (!(await gate.ask(reasonOfRefusal(reason, first)))) return first;
     return inner.request<T>(sent);
   }
-  return Object.assign((sent: HttpRequest) => request(sent), { request }) as HttpTransport;
+  return Object.assign((sent: HttpRequest) => request(sent), {
+    request,
+    ...(inner.identity === undefined ? {} : { identity: inner.identity }),
+  }) as HttpTransport;
 }

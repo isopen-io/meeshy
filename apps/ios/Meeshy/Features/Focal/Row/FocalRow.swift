@@ -24,11 +24,12 @@ import MeeshyUI
 /// `.onTapGesture` car ce sont des ZONES DE RANGÉE, pas des CONTRÔLES
 /// (même patron que la bulle historique, `mediaWithReplyContainer`).
 struct FocalRow: View {
+    @Environment(\.carouselPresentation) private var carouselPresentation
     @Environment(\.announcesCapture) private var announcesCapture // #9617 — la surface annonce-t-elle sa capture ?
     let input: FocalRowInput
     let actions: FocalRowActions
 
-    private var content: BubbleContent { input.content }
+    var content: BubbleContent { input.content }
 
     /// Retrait CONSTANT du contenu propre ET des citations — la colonne du
     /// nom : l'avatar seul dans sa marge, une seule origine ensuite.
@@ -37,7 +38,7 @@ struct FocalRow: View {
     /// largeur disponible, donc le retour à la ligne, donc la hauteur ; le
     /// faire varier avec le focus ferait changer la cellule de taille au
     /// basculement d'élection, et la liste sauterait.
-    private var indent: CGFloat {
+    var indent: CGFloat {
         FocalMetrics.Row.contentIndent
     }
 
@@ -56,7 +57,7 @@ struct FocalRow: View {
     /// réduit ses voisines. Un point de corps de plus ne vaut pas un
     /// défilement saccadé.
     private var textSize: CGFloat {
-        FocalMetrics.Text.size
+        FocalMetrics.Text.size * (content.text?.fontScale ?? 1) // #23152 : la taille choisie à l'envoi
     }
 
     var body: some View {
@@ -72,7 +73,7 @@ struct FocalRow: View {
         }
         // La destruction se VOIT, dans la rangée plate comme dans la
         // bulle : même modificateur, même durée, même repli.
-        .ephemeralBurn(isBurning: content.isBurning)
+        .ephemeralBurn(isBurning: content.isBurning, side: .init(isMine: content.isMe))
         // Ce que les visionneuses ouvertes depuis cette rangée laissent sortir.
         .contentExitGate(content.exitGate)
         .padding(.top, input.isFirstInGroup ? FocalMetrics.Row.groupTopPadding : 0)
@@ -87,6 +88,8 @@ struct FocalRow: View {
         // n'a pas accusé. La rangée possède son opacité — `cell.alpha` n'a
         // pas d'autre écrivain.
         .opacity(input.isOptimistic ? 0.7 : 1)
+        // L'accusé du serveur se fond, il ne claque pas (#24827).
+        .meeshyMotion(.morph, value: input.isOptimistic)
         .environment(\.layoutDirection, input.isRightToLeft ? .rightToLeft : .leftToRight)
         // « 1 rangée = 1 élément VoiceOver » (critère §7) : combine tous les
         // enfants + libellé composé par le composeur partagé WS-1 (aucune
@@ -246,36 +249,8 @@ struct FocalRow: View {
             // place et s'efface, la hauteur de la rangée ne dépend jamais du
             // focus (instantané, zéro relayout).
             if input.isFirstInGroup {
-                FocalIdentityHeader(
-                    isMe: content.isMe,
-                    senderDisplayName: input.senderDisplayName,
-                    senderUsername: input.senderUsername,
-                    senderAvatarURL: input.senderAvatarURL,
-                    senderThumbHash: input.senderThumbHash,
-                    senderColorHex: input.senderColorHex,
-                    senderPresence: input.senderPresence,
-                    senderIsHere: input.senderIsHere,
-                    senderStoryRing: input.senderStoryRing,
-                    senderMoodEmoji: input.senderMoodEmoji,
-                    senderIsAnonymous: input.senderIsAnonymous, senderRing: input.senderRing,
-                    profileUser: input.profileSheetUser,
-                    isDark: input.isDark,
-                    // WS-10 (F-089) : `input.showsAgentGrammar` PORTE DÉJÀ la
-                    // décision finale (précalculée par le mux qui construit
-                    // `FocalRowInput`, contrat §3.6) — cette rangée ne relit
-                    // JAMAIS `MeeshyFeatureFlags.isAgentGrammarEnabled`
-                    // elle-même (garde « vue pure », même règle que
-                    // `input.density`). `AgentAuthoredStyle.resolve` re-gate
-                    // quand même sur ce booléen : `.human` tant qu'il reste
-                    // `false` (défaut de ce chantier).
-                    agentStyle: AgentAuthoredStyle.resolve(
-                        isAgentAuthored: input.isAgentAuthored,
-                        isAgentGrammarEnabled: input.showsAgentGrammar
-                    ),
-                    onOpenProfile: actions.onOpenProfile,
-                    onMoodTap: actions.onMoodTap
-                )
-                .opacity(input.isFocused ? 0 : 1)
+                identityHeader
+                    .opacity(input.isFocused ? 0 : 1)
             }
 
             // Matrice §5 « Éphémère / flou / vue unique » : le flou de
@@ -355,6 +330,44 @@ struct FocalRow: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    /// L'en-tête d'identité d'une tête de groupe, baguette comprise (#24725).
+    private var identityHeader: FocalIdentityHeader {
+        FocalIdentityHeader(
+            isMe: content.isMe,
+            senderDisplayName: input.senderDisplayName,
+            senderUsername: input.senderUsername,
+            senderAvatarURL: input.senderAvatarURL,
+            senderThumbHash: input.senderThumbHash,
+            senderColorHex: input.senderColorHex,
+            senderPresence: input.senderPresence,
+            senderIsHere: input.senderIsHere,
+            senderStoryRing: input.senderStoryRing,
+            senderMoodEmoji: input.senderMoodEmoji,
+            senderIsAnonymous: input.senderIsAnonymous, senderRing: input.senderRing,
+            circleUserId: input.senderCircleUserId,
+            profileUser: input.profileSheetUser,
+            isDark: input.isDark,
+            // WS-10 (F-089) : `input.showsAgentGrammar` PORTE DÉJÀ la
+            // décision finale (précalculée par le mux qui construit
+            // `FocalRowInput`, contrat §3.6) — cette rangée ne relit
+            // JAMAIS `MeeshyFeatureFlags.isAgentGrammarEnabled`
+            // elle-même (garde « vue pure », même règle que
+            // `input.density`). `AgentAuthoredStyle.resolve` re-gate
+            // quand même sur ce booléen : `.human` tant qu'il reste
+            // `false` (défaut de ce chantier).
+            agentStyle: AgentAuthoredStyle.resolve(
+                isAgentAuthored: input.isAgentAuthored,
+                isAgentGrammarEnabled: input.showsAgentGrammar
+            ),
+            onOpenProfile: actions.onOpenProfile,
+            onMoodTap: actions.onMoodTap,
+            onViewStory: actions.viewStory(of: input.senderId),
+            avatarDiameter: input.authorAvatarDiameter(FocalMetrics.Avatar.size),
+            wandActions: actions.wandActions,
+            wandAccentColor: input.accentHex
+        )
+    }
+
     /// **La ligne basse se monte-t-elle ?** La règle est éprouvée dans
     /// `FocalMetaColumn.mountsBottomLine` — jamais réécrite ici. Elle porte
     /// deux gardes, hors d'atteinte de toute assertion si elles étaient
@@ -364,7 +377,7 @@ struct FocalRow: View {
         FocalMetaColumn.mountsBottomLine(
             hasTranslation: content.translation != nil,
             isBlurred: content.requiresVeil,
-            isLastInGroup: input.isLastInGroup,
+            carriesGroupFlags: input.carriesGroupLanguageFlags,
             hasReactions: mountsReactions
         )
     }
@@ -476,11 +489,16 @@ struct FocalRow: View {
     /// premier lien — le MÊME `BubbleLinkEmbed` que la bulle, dans Focal,
     /// Script et Rivière. Même garde que le texte
     /// (le widget audio qui héberge la légende n'a pas de carte en bulle non
-    /// plus) ; un sticker ou un emoji seul ne porte aucun lien.
+    /// plus) ; un sticker ou un emoji seul ne porte aucun lien. La carte d'un
+    /// sondage (#12640) se pose au même retrait, sous sa question.
     @ViewBuilder
     private var linkEmbedBlock: some View {
         if content.sticker == nil, audioMode != .hostsCaption, let text = content.text, !text.isEmojiOnly {
             BubbleLinkEmbed(text: text, accentColor: input.accentHex, isDark: input.isDark)
+                .padding(.leading, indent)
+        }
+        if let poll = content.poll {
+            BubblePollCard(poll: poll, accentColor: input.accentHex, isDark: input.isDark, onSentBubble: false)
                 .padding(.leading, indent)
         }
     }
@@ -511,7 +529,9 @@ struct FocalRow: View {
     @ViewBuilder
     private var visualBlock: some View {
         let items = FocalAudioRouting.visualAttachments(in: content)
-        if !items.isEmpty {
+        if carouselPresentation == .preview, items.count > 1, !items.contains(where: { $0.declaresViewOnce || $0.declaresBlur }) {
+            previewCarousel(items)
+        } else if !items.isEmpty {
             FocalAttachmentBlock(
                 items: items,
                 accentHex: input.accentHex,
@@ -524,6 +544,23 @@ struct FocalRow: View {
         }
     }
 
+    /// **L'aperçu d'appui long fait défiler les visuels** (#18824) : le
+    /// carrousel de la bulle, en présentation d'aperçu, à la largeur de la grille.
+    private func previewCarousel(_ items: [MessageAttachment]) -> some View {
+        BubbleCarouselView(
+            items: items,
+            carouselIndex: .constant(0),
+            showCarousel: .constant(true),
+            fullscreenAttachment: .constant(nil),
+            contactColor: input.accentHex,
+            messageDeliveryStatus: content.meta.deliveryStatus ?? .sent,
+            isDark: input.isDark,
+            containerWidth: FocalMediaGridLayout.gridWidth(rowWidth: input.availableWidth)
+        )
+        .clipShape(RoundedRectangle(cornerRadius: FocalMetrics.Media.radius, style: .continuous))
+        .padding(.leading, FocalMetrics.Row.contentIndent)
+    }
+
     @ViewBuilder
     private var audioBlock: some View {
         if audioMode != .none {
@@ -532,6 +569,7 @@ struct FocalRow: View {
                 accentHex: input.accentHex,
                 isDark: input.isDark,
                 allAudioItems: input.allAudioItems,
+                hostMessage: input.audioHostMessage,
                 translatedAudios: input.translatedAudios,
                 mentionDisplayNames: input.mentionDisplayNames,
                 conversationName: input.conversationName,
@@ -606,7 +644,7 @@ struct FocalRow: View {
             stickerBlock(sticker)
         } else if content.flatRowRendersLargeEmoji {
             emojiBlock
-        } else if content.hasTextOrNonMediaContent && audioMode != .hostsCaption {
+        } else if content.hasTextOrNonMediaContent && audioMode != .hostsCaption && !effectiveText.isEmpty {
             textBlock
         }
     }
@@ -631,12 +669,32 @@ struct FocalRow: View {
     ///
     /// Le côté est celui de la rangée, plus petit que dans la bulle : le Focal
     /// tient une colonne de texte, pas une carte.
+    ///
+    /// Une fusion de deux moitiés (#22858) est plus grande que les autres, du
+    /// même rapport que dans la bulle, et signée de ses deux auteurs.
     @ViewBuilder
     private func stickerBlock(_ sticker: BubbleContent.Sticker) -> some View {
-        MessageStickerArtwork(sticker: sticker, side: FocalMetrics.Sticker.side)
+        if let signature = sticker.fusion?.signature {
+            VStack(alignment: .leading, spacing: 2) {
+                StickerFusionSignature(text: signature)
+                stickerArtwork(sticker)
+            }
+            .padding(.leading, indent)
+        } else {
+            stickerArtwork(sticker)
+                .padding(.leading, indent)
+        }
+    }
+
+    private func stickerArtwork(_ sticker: BubbleContent.Sticker) -> some View {
+        let side = BubbleSticker.displaySide(
+            fused: sticker.fusion != nil,
+            containerWidth: nil,
+            unit: FocalMetrics.Sticker.side
+        )
+        return MessageStickerArtwork(sticker: sticker, side: side)
             .stickerFloat()
             .stickerSheetOnTap(sticker: sticker, isMine: content.isMe, senderName: content.senderName)
-            .padding(.leading, indent)
             .accessibilityLabel(BubbleSticker.accessibilityLabel(for: sticker))
     }
 
@@ -674,7 +732,7 @@ struct FocalRow: View {
     /// texte de la rangée plate. Partagé par le rendu, l'extrait du message
     /// long et la clé du cross-fade.
     private var effectiveText: String {
-        content.text?.raw ?? ""
+        content.text?.displayRaw ?? ""
     }
 
     private var textBlock: some View {
@@ -722,150 +780,5 @@ struct FocalRow: View {
     /// déplié tant que le fil vit. Sans hôte, le texte garde son état local.
     private var expansion: LongMessageExpansion? {
         actions.onToggleExpanded.map { LongMessageExpansion(messageId: input.localId, isExpanded: input.isExpanded, expand: $0) }
-    }
-
-    // La production du drapeau passe par `LanguageFlagChip.flag(for:)`, source
-    // unique (`LanguageDisplay`) : un repli unique sur 🌐 ne distinguerait
-    // AUCUNE langue d'une autre, d'où le code en capitales — « un code se lit
-    // et se reconnaît ».
-
-    /// Drapeau-toggle + réactions sur LA MÊME LIGNE, le drapeau en PREMIER
-    /// (jamais sur une ligne à part).
-    /// Rendue pour tout message multi-versions (texte traduit ET attachement
-    /// audio porteur de traductions — le builder pose `content.translation`
-    /// dès que `translations` OU `translatedAudios` est non vide) et/ou
-    /// porteur de réactions.
-    /// Le (+) et les pastilles se montent selon la règle de la bulle —
-    /// calculé HORS de `flagAndReactionsRow` (garde « drapeau en premier »).
-    private var mountsReactions: Bool {
-        BubbleReactionsOverlay.isMounted(
-            hasReactions: !content.reactions.isEmpty,
-            isMe: content.isMe,
-            isLastReceivedMessage: input.isLastReceivedMessage
-        )
-    }
-
-    @ViewBuilder
-    /// La ligne BASSE — drapeaux et réactions.
-    ///
-    /// **Elle ne se monte QUE si elle a quelque chose à montrer**, et c'est
-    /// `mountsBottomLine` qui en décide.
-    ///
-    /// La date et les coches vivent dans une COLONNE à part : la ligne n'a donc
-    /// aucune raison de se monter sans drapeau ni réaction, et la garde
-    /// (`translation != nil || showsReactions`) est la bonne — élargie de ses
-    /// deux exceptions.
-    private var flagAndReactionsRow: some View {
-        // `mountsReactions` lu DIRECTEMENT plutôt que lié à un `let` : la
-        // liaison imposait un `return` explicite, qui DÉSARME le `ViewBuilder`
-        // de la propriété. Inoffensif tant que le corps tient en une
-        // expression — et un piège dès qu'on y ajoutera une seconde vue, qui
-        // ne se monterait alors pas.
-        HStack(alignment: .center, spacing: MeeshySpacing.xsPlus) {
-            // Jamais de drapeau EN CLAIR sur un message protégé : la bulle floute sa bande de
-            // drapeaux avec le contenu — révéler la langue d'origine
-            // d'un message voilé fuirait une information. Les réactions,
-            // elles, restent hors voile (parité bulle historique).
-            //
-            // UN SEUL jeu de drapeaux par groupe, sur son DERNIER message
-            // (miroir du mode Bulles,
-            // où c'est déjà le dernier message qui porte l'identité). Le
-            // choix posé ici s'applique à TOUT le groupe
-            // (`onSetActiveDisplayLanguageForGroup`) ; changer la langue d'UN
-            // message précis du groupe reste possible via la magnification
-            // (`focusStrip`, `onSetActiveDisplayLanguage`) ou le long-press.
-            if let translation = content.translation, !content.requiresVeil, input.isLastInGroup {
-                plainLanguageFlags(translation)
-            }
-            if mountsReactions {
-                BubbleReactionsOverlay(
-                    messageId: content.messageId,
-                    summaries: content.reactions,
-                    isMe: content.isMe,
-                    isDark: input.isDark,
-                    isLastReceivedMessage: input.isLastReceivedMessage,
-                    accentHex: input.accentHex,
-                    onAddReaction: actions.onAddReaction,
-                    onToggleReaction: actions.onToggleReaction,
-                    onOpenReactPicker: actions.onOpenReactPicker,
-                    onShowReactions: actions.onShowReactions
-                )
-                .equatable()
-            }
-
-            // Ni `Spacer` ni méta : la ligne se rétracte sur ce
-            // qu'elle porte. La date et les coches vivent dans `FocalMetaColumn`.
-        }
-        .padding(.leading, indent)
-    }
-
-    // MARK: - Bordure basse du message EN FOCUS
-
-    /// Les langues proposées sur la bordure : l'originale d'abord, puis les
-    /// traductions disponibles, puis la langue AFFICHÉE (sans doublon,
-    /// ordre du Prisme) — l'active porte l'anneau plein.
-    /// Les drapeaux proposés par une rangée, dédupliqués et PLAFONNÉS.
-    ///
-    /// Un message qui a plusieurs traductions disponibles liste les 3 premiers
-    /// drapeaux sans magnificence, et les 5 premiers en magnificence. Sans
-    /// plafond, un message très traduit remplirait sa ligne de drapeaux
-    /// jusqu'à la noyer.
-    ///
-    /// L'ORDRE porte le sens et survit à la coupe : l'original d'abord — c'est
-    /// la version que le message est —, puis les traductions disponibles, puis
-    /// la langue affichée. Cette dernière est ajoutée en queue et pourrait
-    /// donc tomber sous le plafond : elle est ramenée en tête de la coupe
-    /// quand elle n'y figure pas, car un drapeau ACTIF invisible serait un
-    /// état sans son témoin.
-    nonisolated static func focusFlagCodes(
-        originalLangCode: String,
-        availableFlags: [String],
-        activeLangCode: String,
-        limit: Int
-    ) -> [String] {
-        var seen = Set<String>()
-        let ordered = ([originalLangCode] + availableFlags + [activeLangCode])
-            .filter { seen.insert($0.lowercased()).inserted }
-        guard limit > 0, ordered.count > limit else { return ordered }
-        let kept = Array(ordered.prefix(limit))
-        guard !kept.contains(where: { $0.lowercased() == activeLangCode.lowercased() }) else { return kept }
-        return [activeLangCode] + kept.dropLast()
-    }
-
-    /// Les drapeaux d'une rangée ORDINAIRE — trois au plus.
-    ///
-    /// Elle n'en montrait qu'UN, le basculeur original/traduction. Un message
-    /// disponible en six langues n'en laissait donc rien paraître hors
-    /// magnificence : il fallait l'élire pour découvrir qu'il y avait à
-    /// choisir. Toucher un drapeau affiche cette langue — la même action que
-    /// sur la ligne du message magnifié, jamais une seconde grammaire.
-    @ViewBuilder
-    private func plainLanguageFlags(_ translation: BubbleContent.Translation) -> some View {
-        HStack(spacing: 4) {
-            ForEach(
-                Self.focusFlagCodes(
-                    originalLangCode: translation.originalLangCode,
-                    availableFlags: translation.availableFlags,
-                    activeLangCode: translation.activeLangCode,
-                    limit: FocalMetrics.FocusStrip.flagLimitPlain
-                ),
-                id: \.self
-            ) { code in
-                // Le drapeau-contrôle ne dit pas son état par l'OPACITÉ seule : elle ne
-                // dit rien à VoiceOver (WCAG
-                // 1.4.1), et « Français » nu ressemble à une étiquette, pas à
-                // une action : la source unique porte les deux (trait
-                // `.isSelected` + « Afficher en Français »).
-                LanguageFlagChip(
-                    code: code,
-                    isActive: code.lowercased() == translation.activeLangCode.lowercased(),
-                    metrics: .compact
-                ) {
-                    // Rangée ORDINAIRE, montée sur le DERNIER message d'un
-                    // groupe : le choix s'applique à tout le groupe.
-                    actions.onSetActiveDisplayLanguageForGroup?(content.messageId, code)
-                }
-            }
-        }
     }
 }

@@ -61,4 +61,16 @@ public object SignupPhases {
     /** Le mot de passe paraît une fois l'identité définie et ne se referme jamais. */
     public fun passwordRevealed(alreadyRevealed: Boolean, identityDefined: Boolean): Boolean =
         alreadyRevealed || identityDefined
+
+    /**
+     * L'édition de l'identité (nom affiché, pseudo, mot de passe facultatif) est REPLIÉE au repos derrière la puce
+     * `@pseudo` (#23998). Elle s'ouvre d'elle-même dès qu'un de ses champs réclame l'attention — pseudo pris,
+     * identité déduite irrecevable, mot de passe trop court : un refus ne se cache jamais — et ne se referme pas seule.
+     */
+    public fun identityEditorOpen(alreadyOpen: Boolean, needsAttention: Boolean): Boolean =
+        alreadyOpen || needsAttention
+
+    /** Un toucher de la puce `@pseudo` ouvre l'édition ou la replie ; elle ne se replie pas sur un refus à corriger. */
+    public fun identityEditorAfterTap(open: Boolean, needsAttention: Boolean): Boolean =
+        !open || needsAttention
 }

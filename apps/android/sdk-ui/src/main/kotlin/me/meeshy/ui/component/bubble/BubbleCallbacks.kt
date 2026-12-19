@@ -62,11 +62,6 @@ public data class BubbleCallbacks(
      * reste affiché tant que la tâche tourne, « Transcrire » revient au plafond de silence ou à l'échec reçu.
      */
     val transcriptionRequest: ((BubbleAudio) -> Flow<MessageTranscriptionFiche.Request>)? = null,
-    /**
-     * Tap sur « Re-transcrire » d'un vocal déjà transcrit (iOS `onRetranscribe`) : l'hôte redemande la transcription au
-     * serveur (`force`). Nul ⇒ aucun bouton ; jamais offert pour un vocal protégé, un brouillon local ni la posture minimale.
-     */
-    val onRetranscribe: ((BubbleAudio) -> Unit)? = null,
     /** Tap on a file attachment that has a url. */
     val onFileClick: ((BubbleFile) -> Unit)? = null,
     /** Tap on the quoted-reply preview (only wired when the quoted message id is known). */
@@ -81,6 +76,8 @@ public data class BubbleCallbacks(
     val onStoryCitationClick: (() -> Unit)? = null,
     /** Tap on a language flag of the Prisme strip, with its language code. */
     val onFlagTap: ((String) -> Unit)? = null,
+    /** Tap sur un drapeau de la ligne basse d'une rangée plate : la langue choisie vaut pour toute la suite (#24663). */
+    val onGroupFlagTap: ((String) -> Unit)? = null,
     /** Tap sur le bouton traduire du pied (iOS `onTranslate`) : l'explorateur des langues du message. */
     val onTranslate: (() -> Unit)? = null,
     /** Tap sur le smiley d'ajout du dernier message reçu : la réaction rapide. */

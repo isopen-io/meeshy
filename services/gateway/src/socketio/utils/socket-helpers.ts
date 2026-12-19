@@ -51,26 +51,31 @@ export interface SocketUser {
    * marqueur, une socket absente de la room était tenue pour joignable et le
    * message n'allait nulle part — ni émission vive, ni rejeu.
    *
-   * ABSENT ou vide = joignable partout, le cas nominal. L'ensemble est
-   * RECALCULÉ à chaque authentification, donc une reconnexion qui rejoint
-   * correctement ses rooms l'efface d'elle-même.
+   * ABSENT ou vide = joignable partout, le cas nominal.
+   *
+   * **CE CHAMP EST DÉRIVÉ, il ne s'écrit plus à la main (#16726).** La
+   * joignabilité est un fait de SOCKET, et cette entrée est par COMPTE : elle
+   * porte l'INTERSECTION des verdicts des sockets vivantes du compte, que
+   * `withCombinedReachability` (`socketio/socketReachability.ts`) recalcule à
+   * chaque authentification, à chaque déconnexion et à chaque jonction de
+   * mi-session. Le fait par socket vit dans `socket.data`.
+   *
+   * L'intersection, parce qu'un compte est joignable dès qu'UNE de ses sockets
+   * est dans la room : l'union enfilerait pour un compte que la diffusion
+   * atteint (doublon à la remise), et le dernier écrit PERDRAIT — c'est ce que
+   * #16726 a coûté, le survivant malade héritant d'une entrée sans marqueur.
    *
    * **CE QUE CE MARQUEUR NE COUVRE PAS**, énuméré parce qu'un invariant annoncé
    * plus fort qu'il n'est vaut moins que pas d'invariant :
    *
-   * - **Zéro room jointe, zéro marqueur (#16719).** `_joinUserConversations`
-   *   enveloppe la LECTURE des participants et les jonctions dans un seul
-   *   `try` ; si la lecture lève, la socket ne rejoint AUCUNE room et la
-   *   fonction rend `[]`, donc aucun marqueur. C'est le cas strictement PIRE
-   *   que celui d'ici, et un `ReadonlySet` d'ids ne peut pas le dire — il
-   *   faudrait une seconde forme (« injoignable partout »).
-   * - **Le marqueur est perdu au départ de l'appareil SAIN (#16726).**
-   *   Granularité par UTILISATEUR, comme `connectedUsers` lui-même. Un second
-   *   appareil sain écrase le marqueur, ce qui est juste tant qu'il vit —
-   *   l'utilisateur EST joignable par la room. Mais `_handleDisconnect` recopie
-   *   l'entrée en ne changeant que `socketId` : quand l'appareil sain part, le
-   *   survivant malade hérite d'une entrée SANS marqueur. L'inverse (le malade
-   *   écrase un état sain) arme la file à tort pour toute la vie de sa socket.
+   * - **Zéro room jointe** quand la LECTURE des participants tombe au
+   *   handshake : un `ReadonlySet` d'ids ne peut pas dire « toutes, dont
+   *   j'ignore la liste ». C'est `allConversationRoomsUnreachable`, déclaré
+   *   juste en dessous, qui le dit (#16687 suite, #16719).
+   * - **La portée reste celle du NŒUD.** `connectedUsers` est une carte de
+   *   processus : un compte connecté à un autre nœud n'y a pas d'entrée, donc
+   *   pas de marqueur — la file l'enfile comme hors ligne, ce qui est le repli
+   *   juste. La JONCTION, elle, traverse désormais l'adaptateur (#18381).
    * - La convergence de l'appareil resté muet est une question distincte
    *   (#16688).
    */
@@ -85,6 +90,23 @@ export interface SocketUser {
    * n'était enfilé, pendant qu'aucune diffusion de room ne l'atteignait.
    */
   allConversationRoomsUnreachable?: boolean;
+  /**
+   * #23892 — les conversations dont le compte est SORTI délibérément : aucune
+   * de ses sockets vivantes n'est dans cette room, parce que chacune l'a
+   * quittée (`conversation:leave`, émis à la fermeture du dernier écran du
+   * fil).
+   *
+   * **DÉRIVÉ comme les deux champs ci-dessus** (`withCombinedReachability`),
+   * par la même intersection : un compte dont un SECOND appareil est resté dans
+   * le fil reste joignable, donc l'entrée ne porte rien.
+   *
+   * **Lu par `offlineParticipantQueue` SEULEMENT quand l'émetteur déclare
+   * n'avoir adressé que le salon du fil.** Un départ délibéré ne dit rien de la
+   * room personnelle `user:<id>` — c'est précisément pourquoi il ne partage pas
+   * le champ `unreachableConversations`, dont une valeur peut signer une socket
+   * qui n'a rejoint AUCUNE room.
+   */
+  leftConversations?: ReadonlySet<string>;
 }
 
 export interface ConnectedUserResult {
@@ -137,14 +159,44 @@ export const CONVERSATION_ID_CACHE_MAX = 2000;
 const conversationIdCache = new BoundedTtlCache<string, string>({ maxSize: CONVERSATION_ID_CACHE_MAX });
 
 /**
- * Normalise un identifiant de conversation (ObjectId ou identifier)
+ * Normalise un identifiant de conversation (ObjectId ou identifier).
+ *
+ * ─── UN OBJECTID EST RENDU EN MINUSCULES (#23855) ────────────────────────────
+ *
+ * `OBJECT_ID_REGEX` est `^[0-9a-fA-F]{24}$` : un identifiant en MAJUSCULES est
+ * un ObjectId parfaitement valide, et cette fonction le rendait tel quel. Comme
+ * Mongo parse l'hexadécimal sans regarder la casse, toute requête de base
+ * continuait de trouver la bonne ligne — **le défaut n'est donc jamais une
+ * lecture fausse, c'est une IDENTITÉ DE CHAÎNE qui diverge** là où le serveur
+ * s'en sert comme d'une clé :
+ *
+ * - les **rooms** (`ROOMS.conversation(id)`), où deux casses sont deux
+ *   audiences disjointes ;
+ * - les **cartes d'instance** dont la clé porte l'identifiant — celle des
+ *   partages de position en direct, qu'une extinction de clôture ou de bascule
+ *   e2ee adresse par l'identifiant CANONIQUE, donc sans jamais atteindre
+ *   l'entrée ouverte en majuscules.
+ *
+ * Normaliser est ce que le nom de cette fonction promet. **Mais elle a une
+ * JUMELLE** — `MeeshySocketIOManager.normalizeConversationId`, sa copie privée
+ * avec son propre cache —, et c'est par la jumelle que passent les handlers que
+ * le manager câble : corriger ici seulement aurait été un no-op sur leurs
+ * chemins, celui de la position en direct compris. **La jumelle a été retirée par
+ * ce même lot** : elle DÉLÈGUE désormais ici, et son cache privé est parti avec
+ * elle — une règle de normalisation en deux exemplaires est une jumelle
+ * divergente dont la dérive ne rougit pas.
+ *
+ * **L'identifiant NON résolu n'est pas touché.** Le repli des deux chemins
+ * d'échec rend l'entrée telle quelle : ce n'est pas un ObjectId, c'est un
+ * `identifier` de conversation, et rien ne dit que sa casse soit indifférente.
+ * Seules les deux voies de SUCCÈS rendent une forme canonique.
  */
 export async function normalizeConversationId(
   conversationId: string,
   prismaFindUnique: (where: { identifier: string }) => Promise<{ id: string; identifier: string } | null>
 ): Promise<string> {
   try {
-    if (isValidObjectId(conversationId)) return conversationId;
+    if (isValidObjectId(conversationId)) return conversationId.toLowerCase();
     const cached = conversationIdCache.get(conversationId);
     if (cached) return cached;
     const conversation = await prismaFindUnique({ identifier: conversationId });

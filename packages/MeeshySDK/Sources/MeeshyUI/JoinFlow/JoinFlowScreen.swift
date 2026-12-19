@@ -64,7 +64,10 @@ public struct JoinFlowScreen<ViewModel: JoinFlowModeling>: View {
                     .transition(.move(edge: .trailing).combined(with: .opacity))
                 case .success:
                     successState
-                        .transition(.scale.combined(with: .opacity))
+                        .meeshyPopTransition()
+                case .gone:
+                    goneState
+                        .transition(.opacity)
                 case .error(let message):
                     errorState(message)
                         .transition(.opacity)
@@ -118,17 +121,16 @@ public struct JoinFlowScreen<ViewModel: JoinFlowModeling>: View {
         HStack {
             Text(String(localized: "joinFlow.header.title", defaultValue: "Rejoindre", bundle: .module))
                 .font(MeeshyFont.relative(MeeshyFont.headlineSize, weight: .semibold, design: .rounded))
-                .foregroundColor(theme.textPrimary)
+                .foregroundStyle(theme.textPrimary)
 
             Spacer()
 
             Button {
-                HapticFeedback.light()
                 dismiss()
             } label: {
                 Image(systemName: "xmark")
                     .font(MeeshyFont.relative(MeeshyFont.captionSize, weight: .bold))
-                    .foregroundColor(theme.textMuted)
+                    .foregroundStyle(theme.textMuted)
                     .frame(width: MeeshyControlSize.small, height: MeeshyControlSize.small)
                     .background(Circle().fill(theme.textMuted.opacity(0.12)))
             }
@@ -152,7 +154,7 @@ public struct JoinFlowScreen<ViewModel: JoinFlowModeling>: View {
 
             Text(String(localized: "joinFlow.loading.message", defaultValue: "Chargement du lien...", bundle: .module))
                 .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .medium))
-                .foregroundColor(theme.textMuted)
+                .foregroundStyle(theme.textMuted)
 
             Spacer()
         }
@@ -172,17 +174,17 @@ public struct JoinFlowScreen<ViewModel: JoinFlowModeling>: View {
 
                 Image(systemName: "checkmark.circle.fill")
                     .font(MeeshyFont.relative(56))
-                    .foregroundColor(MeeshyColors.success)
+                    .foregroundStyle(MeeshyColors.success)
             }
 
             Text(String(localized: "joinFlow.success.title", defaultValue: "Bienvenue !", bundle: .module))
                 .font(MeeshyFont.relative(MeeshyFont.titleSize, weight: .bold, design: .rounded))
-                .foregroundColor(theme.textPrimary)
+                .foregroundStyle(theme.textPrimary)
 
             if let result = viewModel.joinResult {
                 Text(JoinFlowCopy.joinedSentence(conversationTitle: result.conversation.title, username: result.participant.username))
                     .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .medium))
-                    .foregroundColor(theme.textSecondary)
+                    .foregroundStyle(theme.textSecondary)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, MeeshySpacing.xxxl + MeeshySpacing.sm)
             }
@@ -199,7 +201,7 @@ public struct JoinFlowScreen<ViewModel: JoinFlowModeling>: View {
                     Text(String(localized: "joinFlow.success.openConversation", defaultValue: "Ouvrir la conversation", bundle: .module))
                         .font(MeeshyFont.relative(MeeshyFont.calloutSize, weight: .bold))
                 }
-                .foregroundColor(.white)
+                .foregroundStyle(.white)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, MeeshySpacing.lg)
                 .background(MeeshyColors.brandGradient)
@@ -214,6 +216,55 @@ public struct JoinFlowScreen<ViewModel: JoinFlowModeling>: View {
 
     // MARK: - Error
 
+    /// Le lien n'est plus valable (planche `Etat-Erreur` vue 3) : le billet barré du lien (K30), le bloc d'état (K38)
+    /// sans « Réessayer » — le lien ne reviendra pas —, la carte de son créateur (K39), puis « Fermer ». Billet et carte
+    /// ne viennent que de l'aperçu déjà servi : un lien mort dès l'ouverture garde le seul bloc d'état.
+    private var goneState: some View {
+        let gone = JoinFlowGoneLink(info: viewModel.linkInfo)
+        return ScrollView(showsIndicators: false) {
+            VStack(spacing: MeeshySpacing.xl) {
+                Spacer(minLength: MeeshySpacing.xxl)
+                if let gone { goneTicket(gone) }
+                MeeshyStateBlock(
+                    kind: .denied,
+                    title: JoinFlowCopy.goneTitle(in: .module),
+                    message: JoinFlowCopy.goneMessage(creatorFirstName: gone?.creator?.firstName, in: .module),
+                    primary: nil,
+                    art: gone == nil ? .glyph : .none,
+                    systemImage: "link"
+                )
+                if let creator = gone?.creator { goneCreator(creator) }
+                MeeshyButton(String(localized: "joinFlow.error.close", defaultValue: "Fermer", bundle: .module),
+                             systemImage: "xmark", width: .fill, action: { dismiss() })
+            }
+            .padding(.horizontal, MeeshySpacing.xl)
+            .padding(.bottom, MeeshySpacing.xxl)
+        }
+        .accessibilityIdentifier("joinFlow.gone")
+    }
+
+    private func goneTicket(_ gone: JoinFlowGoneLink) -> some View {
+        let title = gone.title ?? JoinFlowCopy.goneInvitation(in: .module)
+        let address = ShareLinkAddress(linkId: gone.linkId).displayString
+        return MeeshyTicket(title: title, code: address, tint: theme.textMuted, systemImage: "bubble.left.and.bubble.right",
+                            size: .row, kind: .struck,
+                            label: JoinFlowCopy.goneTicketLabel(title: title, address: address, in: .module))
+            .rotationEffect(.degrees(-2.5))
+            .padding(.horizontal, MeeshySpacing.md)
+            .accessibilityIdentifier("joinFlow.gone.ticket")
+    }
+
+    private func goneCreator(_ creator: JoinFlowGoneLink.Creator) -> some View {
+        MeeshyPersonRow(title: creator.name, subtitle: "@\(creator.username)",
+                        meta: JoinFlowCopy.goneCreatorCaption(in: .module), showsDivider: false,
+                        avatar: {
+                            MeeshyAvatar(name: creator.name, context: .userListItem,
+                                         accentColor: DynamicColorGenerator.colorForName(creator.username),
+                                         avatarURL: creator.avatar, isDark: isDark)
+                        })
+            .accessibilityIdentifier("joinFlow.gone.creator")
+    }
+
     private func errorState(_ message: String) -> some View {
         VStack(spacing: MeeshySpacing.xl) {
             Spacer()
@@ -225,16 +276,16 @@ public struct JoinFlowScreen<ViewModel: JoinFlowModeling>: View {
 
                 Image(systemName: "exclamationmark.triangle.fill")
                     .font(MeeshyFont.relative(MeeshyIconSize.hero))
-                    .foregroundColor(MeeshyColors.error)
+                    .foregroundStyle(MeeshyColors.error)
             }
 
             Text(String(localized: "joinFlow.error.title", defaultValue: "Lien indisponible", bundle: .module))
                 .font(MeeshyFont.relative(MeeshyFont.titleSize, weight: .bold, design: .rounded))
-                .foregroundColor(theme.textPrimary)
+                .foregroundStyle(theme.textPrimary)
 
             Text(message)
                 .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .medium))
-                .foregroundColor(theme.textSecondary)
+                .foregroundStyle(theme.textSecondary)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, MeeshySpacing.xxxl + MeeshySpacing.sm)
 
@@ -246,7 +297,7 @@ public struct JoinFlowScreen<ViewModel: JoinFlowModeling>: View {
                     Text(String(localized: "joinFlow.error.retry", defaultValue: "Réessayer", bundle: .module))
                         .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .semibold))
                 }
-                .foregroundColor(MeeshyColors.indigo400)
+                .foregroundStyle(MeeshyColors.indigo400)
                 .padding(.horizontal, MeeshySpacing.xxl)
                 .padding(.vertical, MeeshySpacing.md)
                 .background(
@@ -260,7 +311,7 @@ public struct JoinFlowScreen<ViewModel: JoinFlowModeling>: View {
                 dismiss()
             }
             .font(MeeshyFont.relative(MeeshyFont.labelSize, weight: .medium))
-            .foregroundColor(theme.textMuted)
+            .foregroundStyle(theme.textMuted)
             .padding(.top, MeeshySpacing.xs)
 
             Spacer()

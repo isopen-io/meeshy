@@ -1,0 +1,128 @@
+package me.meeshy.core.kernel.service
+
+import com.google.common.truth.Truth.assertThat
+import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import org.junit.Test
+
+class KernelServiceTest {
+
+    private class FakeTransport(private val respond: (KernelRequest) -> KernelResponse) : KernelTransport {
+        val requests = mutableListOf<KernelRequest>()
+        override suspend fun send(request: KernelRequest): KernelResponse = respond(request).also { requests += request }
+    }
+
+    private fun ok(json: String) = KernelResponse(200, json.encodeToByteArray())
+    private fun refusal(status: Int, json: String) = KernelResponse(status, json.encodeToByteArray())
+
+    private suspend fun refusalOf(status: Int, json: String): KernelServiceError? =
+        runCatching { KernelService(FakeTransport { refusal(status, json) }).status() }.exceptionOrNull() as? KernelServiceError
+
+    @Test
+    fun `l'etat du coffre se lit dans l'enveloppe`() = runTest {
+        val transport = FakeTransport {
+            ok("""{"success":true,"data":{"state":"ACTIVE","vaultId":"v1","epoch":3,"consecutiveFailures":1,"categories":[{"category":"IMAGE","mode":"INHERITED","itemCount":4}],"inconnu":true}}""")
+        }
+        val status = KernelService(transport).status()
+
+        assertThat(status.state).isEqualTo(KernelStatus.State.ACTIVE)
+        assertThat(status.epoch).isEqualTo(3)
+        assertThat(status.categories?.single()?.category).isEqualTo(KernelCategory.IMAGE)
+        assertThat(transport.requests.single().method).isEqualTo("GET")
+        assertThat(transport.requests.single().path).isEqualTo("me/kernel")
+    }
+
+    @Test
+    fun `le jeton du coffre voyage a part, et la fin d'ouverture porte son corps`() = runTest {
+        val transport = FakeTransport {
+            ok("""{"success":true,"data":{"sessionToken":"ks","expiresAt":"2026-12-13T10:00:00.000Z","epoch":2,"wrappedMasterKey":"w","categories":[{"category":"VIDEO","mode":"OWN_CODE","wrappedKey":null}]}}""")
+        }
+        val grant = KernelService(transport).unlockFinish(loginId = "l1", finishLoginRequest = "f", session = "outer")
+        val request = transport.requests.single()
+        val body = Json.parseToJsonElement(request.json!!).jsonObject
+
+        assertThat(grant.sessionToken).isEqualTo("ks")
+        assertThat(grant.categories?.single()?.mode).isEqualTo(KernelCategoryMode.OWN_CODE)
+        assertThat(request.session).isEqualTo("outer")
+        assertThat(request.path).isEqualTo("me/kernel/unlock/finish")
+        assertThat(body.getValue("loginId").jsonPrimitive.content).isEqualTo("l1")
+    }
+
+    @Test
+    fun `une part part en octets bruts sous son rang`() = runTest {
+        val transport = FakeTransport { ok("""{"success":true,"data":{}}""") }
+        KernelService(transport).uploadPart(itemId = "it", index = 3, bytes = byteArrayOf(1, 2), session = "ks")
+        val request = transport.requests.single()
+
+        assertThat(request.method).isEqualTo("PUT")
+        assertThat(request.path).isEqualTo("me/kernel/items/it/parts/3")
+        assertThat(request.raw).isEqualTo(byteArrayOf(1, 2))
+        assertThat(request.json).isNull()
+    }
+
+    @Test
+    fun `une page d'elements garde son curseur`() = runTest {
+        val transport = FakeTransport {
+            ok("""{"success":true,"data":[{"id":"a","clientItemId":"c","category":"IMAGE","cipherSize":30,"partCount":1,"encryptedManifest":"m","wrappedDek":"d","createdAt":"2026-12-13T10:00:00.000Z"}],"pagination":{"nextCursor":"n2"}}""")
+        }
+        val page = KernelService(transport).items(KernelCategory.IMAGE, cursor = "n1", session = "ks")
+
+        assertThat(page.items.single().clientItemId).isEqualTo("c")
+        assertThat(page.nextCursor).isEqualTo("n2")
+        assertThat(transport.requests.single().query).containsExactly("category" to "IMAGE", "limit" to "60", "cursor" to "n1").inOrder()
+    }
+
+    @Test
+    fun `un depot deja valide est reconnu`() = runTest {
+        val transport = FakeTransport { ok("""{"success":true,"data":{"id":"x","state":"COMMITTED"}}""") }
+        val created = KernelService(transport).createItem("c", KernelCategory.DOCUMENT, "m", "d", cipherSize = 10, partCount = 1, session = "ks")
+
+        assertThat(created).isEqualTo(KernelService.CreatedItem(id = "x", isCommitted = true))
+    }
+
+    @Test
+    fun `un code faux rend l'echelle d'echecs servie`() = runTest {
+        val error = refusalOf(403, """{"success":false,"code":"KERNEL_WRONG_CODE","consecutiveFailures":3,"lockedUntil":"2026-12-13T11:00:00.000Z","destroyed":false,"attemptsBeforeNextConsequence":2,"nextFailureDestroys":false}""")
+
+        assertThat(error).isEqualTo(
+            KernelServiceError.WrongCode(KernelUnlockFailure(3, "2026-12-13T11:00:00.000Z", false, 2, false)),
+        )
+    }
+
+    @Test
+    fun `chaque refus a son nom, dans l'ordre d'iOS`() = runTest {
+        assertThat(refusalOf(401, """{"code":"KERNEL_LOCKED"}""")).isEqualTo(KernelServiceError.AccountSessionExpired)
+        assertThat(refusalOf(503, "{}")).isEqualTo(KernelServiceError.Unavailable)
+        assertThat(refusalOf(404, """{"code":"KERNEL_NO_VAULT"}""")).isEqualTo(KernelServiceError.NoVault)
+        assertThat(refusalOf(409, """{"code":"KERNEL_VAULT_EXISTS"}""")).isEqualTo(KernelServiceError.AlreadyExists)
+        assertThat(refusalOf(410, "{}")).isEqualTo(KernelServiceError.Destroyed)
+        assertThat(refusalOf(423, """{"consecutiveFailures":5}""")).isEqualTo(KernelServiceError.Locked(until = null, failures = 5))
+        assertThat(refusalOf(409, """{"code":"KERNEL_ATTEMPT_IN_PROGRESS"}""")).isEqualTo(KernelServiceError.AttemptInProgress)
+        assertThat(refusalOf(403, """{"code":"KERNEL_SESSION_REQUIRED"}""")).isEqualTo(KernelServiceError.SessionRequired)
+        assertThat(refusalOf(403, """{"code":"INVALID_PASSWORD"}""")).isEqualTo(KernelServiceError.InvalidPassword)
+        assertThat(refusalOf(400, """{"code":"BAD"}""")).isEqualTo(KernelServiceError.Invalid("BAD"))
+        assertThat(refusalOf(500, "pas du json")).isEqualTo(KernelServiceError.Server(500))
+    }
+
+    @Test
+    fun `une route absente de la passerelle rend le Kernel indisponible`() = runTest {
+        assertThat(refusalOf(404, """{"message":"Route GET:/api/v1/me/kernel not found","error":"Not Found","statusCode":404}"""))
+            .isEqualTo(KernelServiceError.Unavailable)
+    }
+
+    @Test
+    fun `l'abandon d'une ouverture rend toujours une erreur typee`() = runTest {
+        val error = KernelService(FakeTransport { refusal(423, """{"code":"KERNEL_LOCKED","consecutiveFailures":3}""") }).unlockAbort("l1")
+
+        assertThat(error).isEqualTo(KernelServiceError.Locked(until = null, failures = 3))
+    }
+
+    @Test
+    fun `chaque route du service est une route du manifeste`() {
+        assertThat(KernelRoute.entries.map { it.template }).containsAtLeast(
+            "me/kernel", "me/kernel/items/{id}/parts/{n}", "me/kernel/unlock/abort", "me/media-library",
+        )
+    }
+}

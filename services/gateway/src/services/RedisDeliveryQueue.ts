@@ -8,9 +8,19 @@ import {
   DELIVERY_QUEUE_TTL_SECONDS,
 } from '@meeshy/shared/types/delivery-queue';
 import { carriesMessageText } from '../socketio/queuedEventContract';
+import { destroyedAtBound, readBoundedPushReply } from './deliveryQueueBound';
+import { byEnqueuedAt, dedupIdentity, normalizedEventType } from './deliveryQueueOrdering';
+import {
+  countInHeap, heapSlice, putInHeap, restoreInHeap, sweepHeap, takeFromHeap,
+  type BoundEviction, type HeapSlice,
+} from './deliveryQueueHeapSlice';
 import { enhancedLogger } from '../utils/logger-enhanced';
 import type { DeliveryQueueSealer } from './deliveryQueueSealing';
-import { ServerAtRestUnreadableError } from './messaging/serverAtRest';
+import { ServerAtRestUnavailableError, ServerAtRestUnreadableError } from './messaging/serverAtRest';
+import { DEFAULT_UNSEALED_BUDGET, UnsealedRetentionBudget, type UnsealedBudgetLimits } from './deliveryQueueUnsealedBudget';
+import { admittedToHeap, type HeapAdmission } from './deliveryQueueHeapAdmission';
+import { UNVERIFIED_SOLE_INSTANCE, type SoleInstanceWitness } from './gatewayInstanceCensus';
+import { processDeliveryQueueSealMetrics, type DeliveryQueueSealMetrics } from './metrics/deliveryQueueSealMetrics';
 
 const logger = enhancedLogger.child({ module: 'RedisDeliveryQueue' });
 
@@ -82,8 +92,20 @@ return entries
 // redevient introuvable. Deux commandes sur un chemin rare achètent la seule
 // propriété qui compte — l'index ne meurt pas avant ce qu'il désigne.
 //
-// Returns 1 when pushed as a new entry, 0 when an identical 'new' was deduped,
-// 2 when a mutable entry was superseded.
+// Returns a PAIR — `{code, lengthAfterPush}`. The code is what it always was:
+// 1 when pushed as a new entry, 0 when an identical 'new' was deduped, 2 when a
+// mutable entry was superseded. The second element is the length `RPUSH` just
+// returned, and it exists so the eviction at the bound above stops being
+// INVISIBLE (#18733): everything else on this path logs — dedup, supersede,
+// memory fallback, map full, malformed entry — while the LTRIM that DESTROYS
+// replay for a recipient said nothing, with the value already in hand. It costs
+// no extra command: RPUSH returns the length anyway.
+//
+// It is a second element rather than a fourth code VALUE so that `1` keeps
+// meaning « pushed » whatever the bound did. It is 0 on the two branches that
+// run no LTRIM — dedup pushes nothing, supersede removes one and pushes one, so
+// neither destroys anything — and TypeScript reads 0 as « not measured », never
+// as « the queue is empty » (see `readBoundedPushReply`).
 // KEYS[1] = queue key, KEYS[2] = message index key,
 // ARGV[1] = serialized entry, ARGV[2] = dedup id,
 // ARGV[3] = TTL, ARGV[4] = normalized eventType, ARGV[5] = max entries per user,
@@ -105,22 +127,22 @@ for i, entry in ipairs(entries) do
       if decodedEventType == ARGV[4] then
         if ARGV[4] == 'new' then
           indexHolder()
-          return 0
+          return {0, 0}
         end
         redis.call('LREM', KEYS[1], 1, entry)
         redis.call('RPUSH', KEYS[1], ARGV[1])
         redis.call('EXPIRE', KEYS[1], tonumber(ARGV[3]))
         indexHolder()
-        return 2
+        return {2, 0}
       end
     end
   end
 end
-redis.call('RPUSH', KEYS[1], ARGV[1])
+local len = redis.call('RPUSH', KEYS[1], ARGV[1])
 redis.call('LTRIM', KEYS[1], -tonumber(ARGV[5]), -1)
 redis.call('EXPIRE', KEYS[1], tonumber(ARGV[3]))
 indexHolder()
-return 1
+return {1, len}
 `.trim();
 
 // Atomically remove specific expired entries by exact value in a single
@@ -149,6 +171,14 @@ return removed
 // LPUSH dans l'ordre inverse : la tête garde l'ordre chronologique (le drain
 // retrie de toute façon par `enqueuedAt`), et le LTRIM borne par la queue,
 // comme à l'enfilage.
+//
+// Et il ÉVINCE comme à l'enfilage, donc il le DIT comme à l'enfilage (#18733) :
+// ce `LTRIM` détruit des entrées scellées qu'un drain n'a pas pu rouvrir — du
+// rejeu perdu, exactement comme au plafond de l'enfilage, et dans le même
+// silence. Le script rend donc `{restored, len}`, où `len` est la longueur que
+// le DERNIER `LPUSH` a rendue : aucune commande de plus, sur un chemin qui en
+// fait déjà une par entrée remise. `len` reste 0 quand rien n'a été remis,
+// c'est-à-dire quand aucun `LTRIM` n'a tourné.
 // KEYS[1] = queue key, ARGV[1] = TTL, ARGV[2] = max entries per user,
 // ARGV[3..] = serialized entries, oldest first
 const RESTORE_LUA = `
@@ -161,10 +191,11 @@ for i, entry in ipairs(entries) do
   end
 end
 local restored = 0
+local len = 0
 for i = #ARGV, 3, -1 do
   local ok, decoded = pcall(cjson.decode, ARGV[i])
   if ok and decoded and not present[(decoded.dedupKey or decoded.messageId) .. '\n' .. (decoded.eventType or 'new')] then
-    redis.call('LPUSH', KEYS[1], ARGV[i])
+    len = redis.call('LPUSH', KEYS[1], ARGV[i])
     restored = restored + 1
   end
 end
@@ -172,7 +203,7 @@ if restored > 0 then
   redis.call('LTRIM', KEYS[1], -tonumber(ARGV[2]), -1)
   redis.call('EXPIRE', KEYS[1], tonumber(ARGV[1]))
 end
-return restored
+return {restored, len}
 `.trim();
 
 function queueKey(userId: string): string {
@@ -236,65 +267,10 @@ function parseRawEntries(raw: string[], userId: string, context: 'drain'): Queue
   });
 }
 
-function normalizedEventType(entry: QueuedMessagePayload): string {
-  return entry.eventType ?? 'new';
-}
-
-// FIFO replay order across the memory-fallback and Redis-backed slices. The two
-// can interleave in time: a message enqueued to Redis while it was healthy may
-// be FOLLOWED by an edit/delete for the SAME message that fell back to memory
-// during a transient Redis blip. Concatenating memory-first would then replay
-// the edit BEFORE the `new` it targets (see the FIFO invariant on ENQUEUE_DEDUP_LUA),
-// and the recipient's client drops an edit for a message it hasn't received yet.
-// Every entry carries a monotonic `enqueuedAt` stamped at enqueue time, so sort
-// by it to restore true FIFO. `Array.prototype.sort` is stable, so entries that
-// share a timestamp keep their memory-before-Redis order — preserving the
-// outage-only reconciliation contract (memory entries queued during a full
-// outage still lead).
-//
-// `enqueuedAt` est stampé à l'enfilage, donc TOUJOURS présent — pour ce qu'on
-// ÉCRIT. Ce qu'on RELIT est autre chose : `parseRawEntries` fait
-// `JSON.parse(…) as QueuedMessagePayload`, une AFFIRMATION qui ne vérifie aucun
-// champ, sur des octets vieux de 48 h au plus (`DELIVERY_QUEUE_TTL_SECONDS`).
-// `new Date(undefined).getTime()` rend `NaN`, et la spec (SortCompare, §23.1.3.30)
-// mappe un comparateur qui rend `NaN` sur `+0` : l'entrée se déclare ÉGALE à
-// toutes les autres.
-//
-// Un comparateur non transitif ne désordonne pas seulement l'entrée fautive, il
-// rend le tri indéfini pour les entrées SAINES. Mesuré sur cinq entrées :
-// `a, c, BAD, b, d` — deux entrées parfaitement datées inversées par la présence
-// d'une troisième qui ne l'est pas. C'est exactement l'isolation que la couche
-// de désérialisation promet trois fonctions plus haut (« so one corrupt entry
-// can never poison a whole drain/peek ») et qui s'arrêtait au `JSON.parse`.
-//
-// `Number.isFinite` rend donc le comparateur TOTAL : une entrée sans instant
-// lisible n'en a pas, et se range à la fin — déterministe, et sans opinion sur
-// l'ordre de celles qui en ont un. La ranger plutôt que la JETER est délibéré :
-// son message est toujours en base et le drain, destructif, est la seule
-// occasion de le rejouer.
-function enqueuedAtMillis(entry: QueuedMessagePayload): number {
-  const millis = new Date(entry.enqueuedAt).getTime();
-  return Number.isFinite(millis) ? millis : Number.POSITIVE_INFINITY;
-}
-
-function byEnqueuedAt(a: QueuedMessagePayload, b: QueuedMessagePayload): number {
-  const left = enqueuedAtMillis(a);
-  const right = enqueuedAtMillis(b);
-  // Deux entrées non datées : `Infinity - Infinity` rend `NaN`, ce qui
-  // réintroduirait le défaut entre elles. Le tri étant stable, `0` les laisse
-  // dans leur ordre d'arrivée.
-  if (left === right) return 0;
-  return left - right;
-}
-
 // Dedup identity: the same key enqueue() keeps unique per slice — the entry's
 // `dedupKey` if set (reactions scope it to messageId:reactor:emoji), else its
 // `messageId` — paired with the normalized eventType. Mirrors ENQUEUE_DEDUP_LUA
 // and the memory-path findIndex.
-function dedupIdentity(entry: QueuedMessagePayload): string {
-  return `${entry.dedupKey ?? entry.messageId}\u0000${normalizedEventType(entry)}`;
-}
-
 // Collapse duplicate (dedup identity, eventType) entries left by MERGING the
 // memory-fallback and Redis slices. enqueue() enforces one-entry-per-identity
 // WITHIN each slice independently (Redis via ENQUEUE_DEDUP_LUA, memory via
@@ -319,13 +295,8 @@ function collapseCrossSliceDuplicates(sorted: QueuedMessagePayload[]): QueuedMes
   return kept.reverse();
 }
 
-// Bounds for the in-process fallback slice only. It holds what could not reach
-// Redis during a transient outage, so it bounds GATEWAY HEAP across every user
-// at once — a different resource from the durable slice's
-// `DELIVERY_QUEUE_MAX_PER_USER`, which bounds Redis CPU, Redis memory and the
-// reconnect replay burst. The two caps are deliberately different sizes.
-const MEMORY_QUEUE_MAX_USERS = 1000;
-const MEMORY_QUEUE_MAX_PER_USER = 50;
+// Les bornes du tas — ses deux usages et leurs plafonds — vivent dans
+// `deliveryQueueHeapSlice.ts` (#19946).
 
 /**
  * #12822 (M3) — une entrée scellée qui ne se rouvre pas est JETÉE seulement si
@@ -339,6 +310,46 @@ function isPermanentlyUnreadable(error: unknown): boolean {
   return error instanceof ServerAtRestUnreadableError
     && (error.reason === 'authentication-failed' || error.reason === 'malformed');
 }
+
+/**
+ * #19827 — le JUMEAU d'`isPermanentlyUnreadable`, à l'ENFILAGE, et il ne rend
+ * pas le même verdict sur les mêmes causes : les deux ne paient pas la même
+ * chose pour garder.
+ *
+ * Au drain, l'entrée gardée est SCELLÉE — la garder ne retient aucun clair, donc
+ * la moindre chance de rouvrir plus tard vaut d'être attendue, clé maîtresse
+ * absente comprise. Ici l'entrée gardée est EN CLAIR dans le tas : on ne garde
+ * que ce qu'une attente peut débloquer SANS redémarrage, puisqu'un redémarrage
+ * vide le tas.
+ *
+ * Permanent, donc :
+ * - la charge ne se sérialise pas (`TypeError` de `JSON.stringify`) — aucune
+ *   clé ne changera cela ;
+ * - la clé maîtresse manque, est de mauvaise longueur, ou n'ouvre pas la clé de
+ *   la conversation : le remède est une variable d'environnement et un
+ *   redémarrage, et le tas ne traverse pas le redémarrage.
+ *
+ * Transitoire, et c'est le cas qui motive #19827 : la clé de la conversation
+ * n'a pas pu être CRÉÉE (base injoignable, élection de primaire, conflit
+ * d'écriture — `ConversationKeyGenerationFailedError`, #19786), la base des
+ * clés est injoignable (`key-unavailable`), ou la cause ne se lit pas. Une
+ * cause inconnue est transitoire PAR DÉFAUT : détruire une livraison demande
+ * une raison, la garder n'en demande pas.
+ */
+function isPermanentlyUnsealable(error: unknown): boolean {
+  if (error instanceof TypeError || error instanceof SyntaxError) return true;
+  return error instanceof ServerAtRestUnavailableError
+    && (error.reason === 'missing' || error.reason === 'invalid-length' || error.reason === 'key-unwrap-failed');
+}
+
+/**
+ * Ce qu'`enqueue` doit faire d'une entrée préparée. `keep` est la seule forme
+ * qui porte une entrée NON scellée : elle ne part pas vers Redis.
+ */
+type SealVerdict =
+  | { readonly outcome: 'seal'; readonly entry: QueuedMessagePayload }
+  | { readonly outcome: 'keep'; readonly entry: QueuedMessagePayload; readonly reason: string }
+  | { readonly outcome: 'drop' };
 
 function isStillLive(entry: QueuedMessagePayload, now: number): boolean {
   const millis = new Date(entry.enqueuedAt).getTime();
@@ -380,36 +391,99 @@ type ReplayPlan = { readonly replay: QueuedMessagePayload[]; readonly retry: Que
 /** #12822 — `sealAtRest` : la charge appartient à une conversation chiffrée au repos. */
 export type DeliveryQueueEnqueueOptions = { readonly sealAtRest?: boolean };
 
+/** #19945 — la série et le budget du clair gardé ; #19947 — le témoin d'instance unique (défaut : non attestée). */
+export type RedisDeliveryQueueOptions = {
+  readonly metrics?: Pick<DeliveryQueueSealMetrics, 'unsealed'>;
+  readonly unsealedBudget?: UnsealedBudgetLimits;
+  readonly soleInstance?: SoleInstanceWitness;
+};
+
 export class RedisDeliveryQueue {
+  /** Le tas, un usage par carte (#19946) : `memoryQueue` le repli de panne, `unsealedQueue` le clair gardé. */
   private memoryQueue: Map<string, QueuedMessagePayload[]> = new Map();
+  private readonly unsealedQueue: Map<string, QueuedMessagePayload[]> = new Map();
+  private readonly outageHeap: HeapSlice = heapSlice('outage', this.memoryQueue);
+  private readonly unsealedHeap: HeapSlice = heapSlice('unsealed', this.unsealedQueue);
+  private readonly heaps: readonly HeapSlice[] = [this.outageHeap, this.unsealedHeap];
+  private readonly note = (eviction: BoundEviction): void => this.noteBoundEviction(eviction);
+  private readonly metrics: Pick<DeliveryQueueSealMetrics, 'unsealed'>;
+  private readonly heapAdmission: HeapAdmission;
 
   constructor(
     private cacheStore: CacheStore,
     private readonly sealer: DeliveryQueueSealer | null = null,
-  ) {}
+    options: RedisDeliveryQueueOptions = {},
+  ) {
+    this.metrics = options.metrics ?? processDeliveryQueueSealMetrics;
+    const budget = new UnsealedRetentionBudget(options.unsealedBudget ?? DEFAULT_UNSEALED_BUDGET, () => this.unsealedQueue.values());
+    this.heapAdmission = { soleInstance: options.soleInstance ?? UNVERIFIED_SOLE_INSTANCE, budget, metrics: this.metrics };
+  }
 
   private getRedis(): Redis | null {
     return this.cacheStore.getNativeClient();
   }
 
   /**
-   * #12822 — FAIL-CLOSED : une entrée à sceller qui ne se scelle pas (aucun
-   * sceau, clé maîtresse absente, clé de conversation illisible) n'est PAS
-   * enfilée. Le destinataire relira le message en ouvrant la conversation ;
-   * le clair ne se pose jamais dans Redis à la place.
+   * #12822 — FAIL-CLOSED : une entrée à sceller qui ne se scelle pas ne va
+   * JAMAIS dans Redis en clair. Le sceau couvre exactement le modèle de menace
+   * d'une copie du magasin sans l'environnement de la passerelle — disque volé,
+   * sauvegarde AOF fuitée —, et cette moitié-là ne bouge pas.
+   *
+   * #19827 — mais le refus décidait AUSSI d'une LIVRAISON, et c'est l'inversion
+   * de la doctrine du drain quinze lignes plus bas : fail-CLOSED sur la preuve,
+   * où un secret est en jeu ; fail-OPEN sur l'ABSENCE de preuve, où c'est une
+   * livraison. Un échec de scellement n'est pas la preuve que ce contenu ne doit
+   * pas voyager : c'est l'aveu qu'on n'a pas PU le sceller.
+   *
+   * CE QUI EST PERDU, EXACTEMENT, et il faut le dire juste parce que c'est ce
+   * qui pèse dans l'arbitrage ci-dessous : **le REJEU**, pas le message. La
+   * ligne `Message` est écrite par `saveMessage` AVANT tout éventail, et le
+   * destinataire la relira en ouvrant la conversation — c'est la phrase que
+   * #12822 écrivait déjà ici, et elle reste vraie. Ce que la destruction coûte
+   * est l'arrivée de la bulle à la RECONNEXION, son accusé de remise, et la
+   * traduction déjà calculée qui voyageait avec elle : aucun client ne relit
+   * spontanément au reconnect — c'est la raison d'être de cette file
+   * (`deliveryQueueSealing.ts`). Un incident de la base des clés rendait donc
+   * muette, pour chaque absent, toute sa durée — un `logger.error` pour seule
+   * trace.
+   *
+   * Le refus est donc CLASSÉ, et les deux verdicts n'envoient pas chercher au
+   * même endroit :
+   *
+   * - `drop` — rien ne scellera jamais cette entrée DANS CE PROCESSUS : aucun
+   *   sceau câblé, clé maîtresse absente ou erronée (le remède est une
+   *   configuration et un redémarrage, qui vide le tas — la garder n'achèterait
+   *   rien et retiendrait du clair pour rien), charge qui ne se sérialise pas ;
+   * - `keep` — on n'a pas PU, maintenant : clé de conversation pas encore
+   *   créée, base des clés injoignable, cause inconnue. L'entrée est gardée
+   *   dans la tranche MÉMOIRE, telle quelle, et `enqueue` ne la pousse pas vers
+   *   Redis. #19947 — seulement sous une instance unique ATTESTÉE : la garder
+   *   suppose que la reconnexion tombe sur CE processus, et qu'il ne redémarre
+   *   pas (`deliveryQueueHeapAdmission.ts`, `gatewayInstanceCensus.ts`).
+   *
+   * La classification est volontairement PLUS LARGE côté `drop` que celle du
+   * drain (`isPermanentlyUnreadable`) : là-bas, garder ne coûte rien, l'entrée
+   * étant déjà scellée ; ici, garder retient du clair dans le tas. Le tas n'est
+   * pas persisté et vit dans l'environnement que le modèle de menace suppose
+   * intact, mais ce n'est pas une raison d'y retenir ce qu'aucune attente ne
+   * débloquera.
    */
-  private async sealedForStorage(userId: string, entry: QueuedMessagePayload): Promise<QueuedMessagePayload | null> {
-    const refuse = (reason: string): null => {
-      logger.error('Offline entry of an at-rest conversation not queued: it cannot be sealed', {
-        userId, conversationId: entry.conversationId, messageId: entry.messageId, eventType: normalizedEventType(entry), reason,
+  private async sealedForStorage(userId: string, entry: QueuedMessagePayload): Promise<SealVerdict> {
+    const refuse = (reason: string, error?: unknown): SealVerdict => {
+      const permanent = error === undefined || isPermanentlyUnsealable(error);
+      if (!permanent) return { outcome: 'keep', entry, reason };
+      logger.error('Offline entry of an at-rest conversation DROPPED: it can never be sealed', {
+        userId, conversationId: entry.conversationId, messageId: entry.messageId, eventType: normalizedEventType(entry),
+        reason, disposition: 'dropped',
       });
-      return null;
+      this.metrics.unsealed('dropped_unsealable');
+      return { outcome: 'drop' };
     };
     if (!this.sealer) return refuse('no-sealer');
     try {
-      return await this.sealer.seal(entry, userId);
+      return { outcome: 'seal', entry: await this.sealer.seal(entry, userId) };
     } catch (error) {
-      return refuse(error instanceof Error && 'code' in error ? String(error.code) : 'seal-failed');
+      return refuse(error instanceof Error && 'code' in error ? String(error.code) : 'seal-failed', error);
     }
   }
 
@@ -455,27 +529,64 @@ export class RedisDeliveryQueue {
     const redis = this.getRedis();
     if (redis) {
       try {
-        await redis.eval(
+        const reply = readBoundedPushReply(await redis.eval(
           RESTORE_LUA, 1, queueKey(userId),
           String(DELIVERY_QUEUE_TTL_SECONDS), String(DELIVERY_QUEUE_MAX_PER_USER),
           ...live.map((entry) => JSON.stringify(entry)),
-        );
+        ));
+        this.noteBoundEviction({
+          scope: 'restore', slice: 'redis', bound: 'per-account', userId,
+          destroyed: destroyedAtBound(reply.lengthAfterPush, DELIVERY_QUEUE_MAX_PER_USER), cap: DELIVERY_QUEUE_MAX_PER_USER,
+        });
         return;
       } catch (error) {
         logger.warn('Redis restore failed, keeping the sealed entries in memory', { userId, error });
       }
     }
-    const existing = this.memoryQueue.get(userId) ?? [];
-    const present = new Set(existing.map(dedupIdentity));
-    const restored = live.filter((entry) => !present.has(dedupIdentity(entry)));
-    if (restored.length > 0) this.memoryQueue.set(userId, [...restored, ...existing].slice(-MEMORY_QUEUE_MAX_PER_USER));
+    // Une remise ne porte que des entrées SCELLÉES (`openedForReplay` exige
+    // un `sealedPayload` pour classer `retry`) : elle revient au repli de panne.
+    restoreInHeap(this.outageHeap, userId, live, this.note);
+  }
+
+  /**
+   * L'UNIQUE site qui nomme une éviction au plafond (#18733).
+   *
+   * Les CINQ chemins qui en détruisent y passent — enfilage Redis, remise
+   * Redis, et dans le tas (`deliveryQueueHeapSlice.ts`) l'enfilage, la remise
+   * et l'éviction du compte le plus ancien, restée muette sur le volume
+   * jusqu'à #19946 — et `destroyed <= 0 ⇒ silence` est donc tenu une fois :
+   * le chemin nominal est le plus chaud du produit, et une trace par enfilage
+   * serait pire que le silence qu'on vient de retirer. La garde de source de
+   * `deliveryQueueHeapBudgets.test.ts` tombe si un sixième se tait.
+   *
+   * Le niveau est `warn` : chacun de ces chemins détruit du rejeu.
+   */
+  private noteBoundEviction(eviction: BoundEviction): void {
+    if (eviction.destroyed <= 0) return;
+    logger.warn('Delivery queue bound destroyed queued entries: they will never be replayed', { ...eviction });
   }
 
   async enqueue(userId: string, incoming: QueuedMessagePayload, options: DeliveryQueueEnqueueOptions = {}): Promise<void> {
-    const entry = options.sealAtRest ? await this.sealedForStorage(userId, incoming) : incoming;
-    if (!entry) return;
-    const redis = this.getRedis();
+    const verdict: SealVerdict = options.sealAtRest
+      ? await this.sealedForStorage(userId, incoming)
+      : { outcome: 'seal', entry: incoming };
+    if (verdict.outcome === 'drop') return;
+    const entry = verdict.entry;
+    // #19827 — une entrée gardée faute de sceau est EN CLAIR : la tranche
+    // durable lui est fermée, et c'est le `&&` ci-dessous qui le tient, pas un
+    // commentaire. Redis est sauté MÊME EN PLEINE SANTÉ, et l'entrée tombe dans
+    // la tranche mémoire, qui n'est jamais écrite sur disque et dont le drain,
+    // la purge par message et le plafond s'occupent déjà.
+    //
+    // Elle n'en ressort pas non plus par la remise : `restoreForRetry` ne reçoit
+    // que ce que `openedForReplay` a classé `retry`, qui exige un
+    // `sealedPayload` — une entrée non scellée n'y entre pas.
+    const heapOnly = verdict.outcome === 'keep';
+    const redis = heapOnly ? null : this.getRedis();
     const serialized = JSON.stringify(entry);
+    if (verdict.outcome === 'keep' && !admittedToHeap(this.heapAdmission, {
+      userId, entry, sealReason: verdict.reason, bytes: Buffer.byteLength(serialized, 'utf8'),
+    })) return;
     const dedupId = entry.dedupKey ?? entry.messageId;
 
     if (redis) {
@@ -486,14 +597,18 @@ export class RedisDeliveryQueue {
         // être revérifié avant d'être REMIS est exactement ce qui doit pouvoir
         // être retrouvé pour être PURGÉ. Un second prédicat aurait divergé.
         const indexed = carriesMessageText(entry.eventType);
-        const pushed = await redis.eval(
+        const reply = readBoundedPushReply(await redis.eval(
           ENQUEUE_DEDUP_LUA, 2, key, messageIndexKey(entry.messageId),
           serialized, dedupId, String(DELIVERY_QUEUE_TTL_SECONDS), normalizedEventType(entry),
           String(DELIVERY_QUEUE_MAX_PER_USER), indexed ? '1' : '0', userId
-        );
-        if (pushed === 0) {
+        ));
+        this.noteBoundEviction({
+          scope: 'enqueue', slice: 'redis', bound: 'per-account', userId,
+          destroyed: destroyedAtBound(reply.lengthAfterPush, DELIVERY_QUEUE_MAX_PER_USER), cap: DELIVERY_QUEUE_MAX_PER_USER,
+        });
+        if (reply.outcome === 0) {
           logger.debug('Delivery queue dedup: dedup id already queued', { userId, dedupId, messageId: entry.messageId });
-        } else if (pushed === 2) {
+        } else if (reply.outcome === 2) {
           logger.debug('Delivery queue supersede: mutable event re-pushed at tail', { userId, dedupId, messageId: entry.messageId, eventType: normalizedEventType(entry) });
         }
         return;
@@ -502,62 +617,15 @@ export class RedisDeliveryQueue {
       }
     }
 
-    // Evict oldest user bucket when global cap reached
-    if (this.memoryQueue.size >= MEMORY_QUEUE_MAX_USERS && !this.memoryQueue.has(userId)) {
-      const firstUser = this.memoryQueue.keys().next().value;
-      /* istanbul ignore next -- Map always has a key when size >= 1000 */
-      if (firstUser !== undefined) {
-        logger.warn('Memory delivery queue at capacity, evicting oldest user', { evicted: firstUser });
-        this.memoryQueue.delete(firstUser);
-      }
-    }
-    const existing = this.memoryQueue.get(userId) ?? [];
-    const dupIndex = existing.findIndex(e => (e.dedupKey ?? e.messageId) === dedupId && normalizedEventType(e) === normalizedEventType(entry));
-    if (dupIndex !== -1) {
-      if (normalizedEventType(entry) === 'new') {
-        logger.debug('Delivery queue dedup (memory): dedup id+eventType already queued', { userId, dedupId, eventType: normalizedEventType(entry) });
-        return;
-      }
-      // Mutable event (edited/deleted/reaction-*): supersede in place with the
-      // newest payload. The Redis twin re-pushes at the tail instead, because
-      // its bound trims by slot; this slice evicts by `enqueuedAt` below, so
-      // keeping the slot costs nothing here.
-      this.memoryQueue.set(userId, existing.map((e, i) => (i === dupIndex ? entry : e)));
+    // #19946 — chaque usage du tas a sa carte et son plafond : un incident
+    // de la base des clés n'évince plus l'arriéré d'une panne Redis, ni
+    // l'inverse.
+    const outcome = putInHeap(heapOnly ? this.unsealedHeap : this.outageHeap, userId, entry, this.note);
+    if (outcome === 'dedup') {
+      logger.debug('Delivery queue dedup (memory): dedup id+eventType already queued', { userId, dedupId, eventType: normalizedEventType(entry) });
+    } else if (outcome === 'supersede') {
       logger.debug('Delivery queue supersede (memory): mutable event replaced in place', { userId, dedupId, eventType: normalizedEventType(entry) });
-      return;
     }
-    const withNew = [...existing, entry];
-    if (withNew.length <= MEMORY_QUEUE_MAX_PER_USER) {
-      this.memoryQueue.set(userId, withNew);
-      return;
-    }
-    // Over capacity: evict the chronologically-OLDEST entries by `enqueuedAt`,
-    // NOT the head array slots. A mutable event superseded in place above keeps
-    // its original, earlier slot while carrying a NEWER enqueuedAt, so slot 0 is
-    // not necessarily the oldest — slicing by slot could drop the freshest
-    // edit/delete/reaction and strand the recipient on stale content after
-    // drain() (whose byEnqueuedAt sort cannot recover an entry already evicted
-    // here). Same array-slot-vs-enqueuedAt divergence that byEnqueuedAt fixed for
-    // the sibling drain path. Survivors keep their insertion order (drain()
-    // re-sorts, but the memory-before-Redis tiebreak in byEnqueuedAt relies on
-    // stable order).
-    const evictCount = withNew.length - MEMORY_QUEUE_MAX_PER_USER;
-    const evictIndices = new Set(
-      withNew
-        // `enqueuedAtMillis`, pas `new Date(...).getTime()` : une date illisible
-        // rendait `NaN`, et un comparateur qui rend `NaN` laisse l'ordre
-        // INDÉFINI — on évinçait alors une entrée arbitraire, dont la plus
-        // fraîche. C'est exactement le défaut que `byEnqueuedAt` a fermé pour le
-        // drain, et que le commentaire ci-dessus nomme déjà comme la même
-        // divergence. L'arbitrage du helper vaut ici : une entrée non datée se
-        // range à la FIN, donc ne s'évince pas — son message est toujours en
-        // base, et le drain est la seule occasion de le rejouer.
-        .map((e, index) => ({ ts: enqueuedAtMillis(e), index }))
-        .sort((a, b) => (a.ts === b.ts ? 0 : a.ts - b.ts))
-        .slice(0, evictCount)
-        .map(({ index }) => index),
-    );
-    this.memoryQueue.set(userId, withNew.filter((_, index) => !evictIndices.has(index)));
   }
 
   /**
@@ -656,21 +724,13 @@ export class RedisDeliveryQueue {
   /**
    * La tranche en mémoire, balayée par USAGE et non par index : elle ne porte
    * aucune clé Redis, donc l'index inverse ne la désigne pas. Son coût est borné
-   * par `MEMORY_QUEUE_MAX_USERS` × `MEMORY_QUEUE_MAX_PER_USER`, et elle n'est
-   * peuplée que pendant une panne Redis.
+   * par `HEAP_MAX_ACCOUNTS` × `HEAP_MAX_PER_ACCOUNT` et par usage. Elle se peuple
+   * pendant une panne Redis, et — depuis #19827 — quand un scellement a échoué
+   * pour une cause transitoire : ce balayage est alors le SEUL qui retire le
+   * clair d'un message détruit, puisque l'index inverse ne désigne pas le tas.
    */
   private purgeMemorySlice(messageId: string): number {
-    let removed = 0;
-    for (const [userId, entries] of this.memoryQueue.entries()) {
-      const kept = entries.filter(
-        (entry) => !(entry.messageId === messageId && carriesMessageText(entry.eventType)),
-      );
-      if (kept.length === entries.length) continue;
-      removed += entries.length - kept.length;
-      if (kept.length === 0) this.memoryQueue.delete(userId);
-      else this.memoryQueue.set(userId, kept);
-    }
-    return removed;
+    return sweepHeap(this.heaps, (entry) => entry.messageId === messageId && carriesMessageText(entry.eventType));
   }
 
   async drain(userId: string): Promise<QueuedMessagePayload[]> {
@@ -683,15 +743,15 @@ export class RedisDeliveryQueue {
     const redis = this.getRedis();
 
     // Entries stashed here were queued during a transient Redis outage before
-    // it recovered. Pulled out up front so they're never orphaned: without this,
+    // it recovered, ou gardées en clair faute de sceau (#19827), Redis sain.
+    // Pulled out up front so they're never orphaned: without this,
     // a Redis-reachable drain() would return only the Redis-backed entries and
     // silently leave these sitting in memory forever (see enqueue()'s fallback).
     // Their FIFO position relative to Redis-backed entries is resolved by
     // `byEnqueuedAt` below, not by concatenation order — a mid-sequence blip can
     // leave a memory entry NEWER than a Redis one (e.g. an edit that fell back
     // to memory after its `new` reached Redis).
-    const memoryEntries = this.memoryQueue.get(userId) ?? [];
-    this.memoryQueue.delete(userId);
+    const memoryEntries = takeFromHeap(this.heaps, userId);
 
     if (redis) {
       try {
@@ -711,18 +771,21 @@ export class RedisDeliveryQueue {
     // order can disagree with chronological order. Returning unsorted here would
     // replay a re-added reaction (or a later edit) BEFORE an intervening remove,
     // converging the reconnecting offline user to a state the sender never had.
-    return [...memoryEntries].sort(byEnqueuedAt);
+    // Le tas a DEUX cartes depuis #19946 : une même identité peut vivre dans
+    // chacune (scellée au repli, puis gardée en clair), d'où le même repli.
+    return collapseCrossSliceDuplicates([...memoryEntries].sort(byEnqueuedAt));
   }
 
   async size(userId: string): Promise<number> {
     const redis = this.getRedis();
-    const memoryCount = (this.memoryQueue.get(userId) ?? []).length;
+    const memoryCount = countInHeap(this.heaps, userId);
 
     if (redis) {
       try {
-        // Add the memory-fallback slice: entries stashed there during a transient
-        // Redis outage are still pending until drain() replays them (drain merges
-        // both slices). Returning llen alone would under-report the true backlog.
+        // Add the in-process slice: entries stashed there during a transient
+        // Redis outage — ou gardées faute de sceau (#19827) — are still pending
+        // until drain() replays them (drain merges both slices). Returning llen
+        // alone would under-report the true backlog.
         return (await redis.llen(queueKey(userId))) + memoryCount;
       } catch (error) {
         logger.warn('Redis size failed, falling back to memory', { userId, error });
@@ -769,25 +832,16 @@ export class RedisDeliveryQueue {
       }
     }
 
-    // Always sweep the memory fallback too, regardless of Redis reachability:
-    // entries land here during a transient Redis outage and must still expire
+    // Always sweep the in-process slice too, regardless of Redis reachability:
+    // entries land here during a transient Redis outage — ou faute de sceau
+    // (#19827), Redis sain — and must still expire
     // on schedule even after Redis recovers (drain() reads both, but cleanup
     // must not let them sit unbounded until then).
-    for (const [userId, entries] of this.memoryQueue.entries()) {
-      // Le MÊME prédicat que la branche Redis. Il rendait déjà le bon verdict
-      // ici, mais par accident de la négation (`NaN > cutoff` est faux, donc
-      // l'entrée n'était pas gardée) : un jour où quelqu'un inverse le test
-      // pour le lire plus facilement, le défaut revient en silence.
-      const fresh = entries.filter(e => !isPastRetention(e, cutoff));
-      const removed = entries.length - fresh.length;
-      totalRemoved += removed;
-
-      if (fresh.length === 0) {
-        this.memoryQueue.delete(userId);
-      } else {
-        this.memoryQueue.set(userId, fresh);
-      }
-    }
+    // Le MÊME prédicat que la branche Redis. Il rendait déjà le bon verdict
+    // ici, mais par accident de la négation (`NaN > cutoff` est faux, donc
+    // l'entrée n'était pas gardée) : un jour où quelqu'un inverse le test
+    // pour le lire plus facilement, le défaut revient en silence.
+    totalRemoved += sweepHeap(this.heaps, (entry) => isPastRetention(entry, cutoff));
 
     return totalRemoved;
   }

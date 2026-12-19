@@ -141,13 +141,13 @@ final class ConversationSurfaceReachabilityGuardTests: XCTestCase {
         // moins à la réécriture.
         //
         // `FeedViewModelTests` l'exerce — donc « code testé, jamais expédié »,
-        // la même forme que `likePost` / `bookmarkPost` plus bas, et le même
+        // la même forme que `likePost` plus bas, et le même
         // coût : une suite verte qui n'atteste rien du produit.
         "supersedeRecoveredPost",
 
         // ── 244i · le fil : trois méthodes dont le SEUL appelant est la SUITE ──
         //
-        // `likePost`, `bookmarkPost` et `clearTranslationOverride` sont
+        // `likePost` et `clearTranslationOverride` sont
         // déclarées sur `FeedViewModel`, largement couvertes par
         // `FeedViewModelTests` — et appelées par AUCUN code de production.
         //
@@ -172,7 +172,6 @@ final class ConversationSurfaceReachabilityGuardTests: XCTestCase {
         // Inscrites NOMMÉMENT pour rester une dette VUE, avec le correctif
         // proposé dans l'analyse 244i.
         "likePost",
-        "bookmarkPost",
         "clearTranslationOverride",
 
         // ── 244i · la conversation : quatre méthodes que seule la suite appelle ──
@@ -481,7 +480,7 @@ final class ConversationSurfaceReachabilityGuardTests: XCTestCase {
 ///
 /// Relevé sur `dev` 3ff99d3aa3 : la conversation se lit de CINQ façons, et le
 /// décompte d'un message éphémère n'existait que dans trois d'entre elles —
-/// Focal et Script (`FocalEphemeralBadge`), Bulle (`BubbleEphemeralBadge`).
+/// Focal, Script et Bulle, par deux badges distincts.
 /// **Rivière et Résumé n'affichaient rien** : un message qui allait disparaître
 /// dans trente secondes ne le disait pas à deux lecteurs sur cinq.
 ///
@@ -644,13 +643,13 @@ final class ReadingModeProtectionChromeGuardTests: XCTestCase {
 
     /// La surface de CHOIX lit la table, plutôt que de la recopier. Un
     /// littéral y reviendrait sans rien faire rougir — c'est exactement ainsi
-    /// que la barre et la feuille ont divergé. Depuis #7967, le comportement
-    /// (éphémère, flou, vue unique) ne se choisit PLUS que dans la barre :
-    /// le panneau des effets ne l'offre plus, mais il reste interdit d'y
-    /// peindre un pictogramme de protection à la main.
+    /// que la barre et la feuille ont divergé. Depuis #24355, éphémère, flou et
+    /// vue unique se choisissent dans le menu de la baguette ; la barre garde
+    /// la teinte de la protection dominante, sans pictogramme écrit à la main.
     func test_lesSurfacesDeChoix_lisentLaTableEtNePeignentAucunLittéral() throws {
-        let choiceSurfaces = ["Features/Main/Components/UniversalComposerBar+Protections.swift"]
-        let surfaces = choiceSurfaces + ["Features/Main/Components/EffectsPickerView.swift"]
+        let choiceSurfaces = ["Features/Main/Components/ComposerWandMenu.swift",
+                              "Features/Main/Components/ComposerEphemeralDurationRail.swift"]
+        let surfaces = choiceSurfaces + ["Features/Main/Components/ComposerOneLineControls.swift"]
         let bannedLiterals = ["\"flame\"", "\"flame.fill\"", "\"1.circle\"", "\"1.circle.fill\"",
                               "\"eye.slash\"", "\"eye.slash.fill\"", "\"hourglass\"", "\"timer.circle\""]
         for path in surfaces {
@@ -734,27 +733,22 @@ final class ComposerViewOnceReachabilityGuardTests: XCTestCase {
         )
     }
 
-    /// Les deux protections de masquage sont VOISINES dans la rangée, et
-    /// gardées par le même genre de drapeau. Le voisinage est la moitié de la
-    /// demande : « à côté du flou ».
+    /// Les deux protections de masquage sont VOISINES dans la section
+    /// Protection de la baguette (#24355, E1), et gardées par le même genre de
+    /// drapeau. Le voisinage est la moitié de la demande : « à côté du flou ».
     func test_lesDeuxBasculesDeMasquage_sontVoisinesEtGardéesPareil() throws {
-        let toolbar = try source(at: "Features/Main/Components/UniversalComposerBar+Toolbar.swift")
-        guard let blur = toolbar.range(of: "blurToggleButton"),
-              let viewOnce = toolbar.range(of: "viewOnceToggleButton") else {
-            return XCTFail("Les deux bascules de masquage ont quitté la rangée haute.")
+        let wand = try source(at: "Features/Main/Components/ComposerWandMenu.swift")
+        guard let blur = wand.range(of: ".flag(.blurred, symbol: MessageProtectionSymbols.blurred),"),
+              let viewOnce = wand.range(of: ".flag(.viewOnce, symbol: MessageProtectionSymbols.viewOnce),") else {
+            return XCTFail("Les deux bascules de masquage ont quitté la section Protection.")
         }
-        XCTAssertTrue(blur.lowerBound < viewOnce.lowerBound,
-                      "La vue unique se pose À CÔTÉ du flou, après lui.")
-        let between = String(toolbar[blur.upperBound..<viewOnce.lowerBound])
-        XCTAssertFalse(
-            between.contains("ToggleButton"),
-            "Aucune autre bascule ne doit s'insérer entre le flou et la vue unique : "
-                + "« à côté » est la moitié de la demande."
-        )
+        XCTAssertTrue(wand[blur.upperBound..<viewOnce.lowerBound].allSatisfy(\.isWhitespace),
+                      "La vue unique se pose À CÔTÉ du flou, juste après lui, dans la section Protection.")
         // #8431 — l'opt-OUT passe par sa résolution : `hideViewOnce` OU un
         // mode qui ne l'offre pas (un commentaire n'a personne à qui la brûler).
-        XCTAssertTrue(toolbar.contains("if !resolvedHideViewOnce"),
-                      "La vue unique se cache par opt-OUT, comme le flou (`if !hideBlur`).")
+        let line = try source(at: "Features/Main/Components/UniversalComposerBar+OneLine.swift")
+        XCTAssertTrue(line.contains("blur: !hideBlur, viewOnce: !resolvedHideViewOnce"),
+                      "La vue unique se cache par opt-OUT, comme le flou.")
     }
 
     /// L'ÉTAT armé part bien dans le message. Sans ce versant, la bascule

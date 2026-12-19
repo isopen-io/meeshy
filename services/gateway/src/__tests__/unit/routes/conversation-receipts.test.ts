@@ -83,12 +83,20 @@ const mockGetMessageStatusDetails = jest.fn<any>();
 const mockFilterReadReceiptVisible = jest.fn<any>();
 const mockGetLatestMessageSummary = jest.fn<any>();
 const mockGetMessageReadStatus = jest.fn<any>();
+/** #20825 — par défaut, une mesure PROUVÉE adossée à la même valeur. */
+const mockMeasureUnreadCount = jest.fn<any>(async (...a: any[]) => ({
+  count: await mockGetUnreadCount(...a),
+  complete: true,
+}));
 
 jest.mock('../../../services/MessageReadStatusService', () => ({
   MessageReadStatusService: jest.fn().mockImplementation(() => ({
     markMessagesAsRead: mockMarkMessagesAsRead,
     markMessagesAsReceived: mockMarkMessagesAsReceived,
     getUnreadCount: mockGetUnreadCount,
+    // #20825 — le raccourci « aucun non-lu ⇒ ne rien figer » lit la MESURE :
+    // un zéro de repli ne doit plus faire sauter une écriture irréversible.
+    measureUnreadCount: (...a: any[]) => mockMeasureUnreadCount(...a),
     getConversationReadStatuses: mockGetConversationReadStatuses,
     getMessageStatusDetails: mockGetMessageStatusDetails,
     filterReadReceiptVisible: mockFilterReadReceiptVisible,
@@ -573,6 +581,30 @@ describe('#4349 critère 4 — markedCount est le nombre RÉELLEMENT FIGÉ', () 
     expect(data.unreadCount).toBe(UNREAD_COUNT);
   });
 
+  /**
+   * #20825, constat BLOQUANT de l'audit adversarial — le raccourci « aucun
+   * non-lu ⇒ ne rien figer » DÉCIDAIT sur un zéro de repli.
+   *
+   * Sur un accroc base, la projection rendait 0 : le curseur n'avançait pas, la
+   * diffusion ne partait pas, la route répondait 200 « tout lu » — et la
+   * cascade de notifications partait quand même, vidant la cloche. La lecture
+   * de l'utilisateur était PERDUE en silence, et la pastille remontait au
+   * prochain `GET /conversations` sans rien pour l'expliquer. Un effet
+   * IRRÉVERSIBLE décidé par une valeur que personne n'avait mesurée.
+   */
+  it('ne saute PAS le marquage quand le compte de non-lus n\'est pas prouvé (#20825)', async () => {
+    const app = await buildApp();
+    // La forme RÉELLE de l'échec : résolue, zéro, aucun rejet.
+    mockMeasureUnreadCount.mockResolvedValueOnce({ count: 0, complete: false });
+
+    const response = await postReceipt(app, { type: 'read' });
+
+    expect(response.statusCode).toBe(200);
+    // L'écriture est idempotente : la payer pour rien ne coûte qu'une requête,
+    // la sauter perd la lecture.
+    expect(mockMarkMessagesAsRead).toHaveBeenCalled();
+  });
+
   it('`read` et `received` rendent le MÊME markedCount sur le MÊME état figé', async () => {
     const app = await buildApp();
     mockMarkMessagesAsRead.mockResolvedValue(3);
@@ -620,13 +652,35 @@ describe('#4349 critère 5 — type: delivered', () => {
     });
   });
 
-  it('borne la livraison aux messages RAPPORTÉS, un par un', async () => {
+  // #20084 — ce témoin s'intitulait « borne la livraison aux messages
+  // RAPPORTÉS, un par un » et assertait la forme d'APPEL : un appel par id,
+  // chacun passant son id en troisième argument positionnel. L'assertion était
+  // JUSTE et son intitulé FAUX — cette forme ne bornait rien.
+  //
+  // `latestMessageId` ne remplit pas `options.messageIds`, donc
+  // `markMessagesAsReceived` prenait sa branche FENÊTRE et gravait
+  // `createdAt > curseur AND <= now`, messages POSTÉRIEURS compris. Le premier
+  // appel figeait déjà tout ; les suivants étaient des no-ops (write-once).
+  //
+  // C'est le motif « un témoin qui nomme correctement la moitié qu'il GARDE
+  // gèle l'autre » : l'intitulé promettait une BORNE, l'assertion mesurait une
+  // CADENCE, et la borne n'a jamais existé. Ce qui se garde ici est donc le
+  // PÉRIMÈTRE remis au service ; l'EFFET (quels messages reçoivent
+  // `deliveredAt`) est gardé par
+  // `delivery-receipt-freezes-only-what-it-names.test.ts`, qui traverse le vrai
+  // `freezeMessageStatus`.
+  it('remet au service le PÉRIMÈTRE EXACT des messages rapportés, en un seul appel', async () => {
     const app = await buildApp();
 
     await postReceipt(app, { type: 'delivered', messageIds: [MESSAGE_ID, SECOND_MESSAGE_ID] });
 
-    expect(mockMarkMessagesAsReceived).toHaveBeenCalledWith(PARTICIPANT_ID, CONVERSATION_ID, MESSAGE_ID);
-    expect(mockMarkMessagesAsReceived).toHaveBeenCalledWith(PARTICIPANT_ID, CONVERSATION_ID, SECOND_MESSAGE_ID);
+    expect(mockMarkMessagesAsReceived).toHaveBeenCalledTimes(1);
+    expect(mockMarkMessagesAsReceived).toHaveBeenCalledWith(
+      PARTICIPANT_ID,
+      CONVERSATION_ID,
+      undefined,
+      { messageIds: [MESSAGE_ID, SECOND_MESSAGE_ID] }
+    );
   });
 
   it('sans messageIds, retombe sur la forme CONVERSATION de `received`', async () => {

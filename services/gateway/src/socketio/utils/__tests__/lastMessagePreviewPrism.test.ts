@@ -87,7 +87,7 @@ describe('resolveLastMessagePreviewPrism', () => {
 
 const SERVED_ATTACHMENT_KEYS = [
   'id', 'mimeType', 'thumbnailUrl', 'originalName', 'fileSize', 'duration', 'width', 'height',
-  'pageCount', 'alt', 'isViewOnce', 'isBlurred', 'effectFlags',
+  'pageCount', 'audioKind', 'alt', 'isViewOnce', 'isBlurred', 'effectFlags',
 ].sort();
 
 const DETAIL_KEYS = ['thumbnailUrl', 'originalName', 'fileSize', 'duration', 'width', 'height', 'pageCount', 'alt'] as const;

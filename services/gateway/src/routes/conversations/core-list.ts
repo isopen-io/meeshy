@@ -10,6 +10,7 @@ import { FastifyInstance, FastifyRequest } from 'fastify';
 import { CONVERSATION_LIST_PAGINATION, conversationListQuerystringSchema } from './list-querystring';
 import type { Prisma, PrismaClient } from '@meeshy/shared/prisma/client';
 import { enhancedLogger } from '../../utils/logger-enhanced';
+import { logWarn } from '../../utils/logger';
 import { participantAccountClosure, resolveParticipantAvatar, resolveParticipantDisplayName } from '@meeshy/shared/utils/participant-helpers';
 import { canViewExactMemberCount, presentMemberCount } from '@meeshy/shared/utils/member-visibility';
 import { memberCountServedToViewer, membersServedToViewer } from '../../services/guests/guestMemberVisibility';
@@ -24,7 +25,7 @@ import { listRankFromColumns } from '@meeshy/shared/utils/conversation-list-rank
 import { loadListEphemeralExpiries, loadListInheritedExpiries } from './utils/list-ephemeral-expiry';
 import { inheritedEphemeralExpiresAt } from '@meeshy/shared/utils/ephemeral-countdown';
 import { isPreviewWithheld, resolvePreviewProtection } from './utils/last-message-nature';
-import { projectListLastMessageBody } from './utils/list-last-message-body';
+import { namedCallSummaryPreviews, projectListLastMessageBody } from './utils/list-last-message-body';
 import { loadViewOnceConsumptions, viewOnceConsumptionKey } from '../../services/messaging/readViewOnceConsumption';
 import { UnifiedAuthRequest } from '../../middleware/auth';
 import { errorResponseSchema } from '@meeshy/shared/types/api-schemas';
@@ -34,6 +35,7 @@ import { sendUnauthorized, sendInternalError, sendBadRequest } from '../../utils
 import { resolveListCursor } from './list-cursor';
 import { getPresenceVisibilityService } from '../../services/PresenceVisibilityService';
 import { presenceFor, viewerFromRequest } from '../users/presence-gate';
+import { participantActivity } from './participant-activity';
 import { validatePagination, buildCursorPaginationMeta } from '../../utils/pagination';
 import { sendWithETag } from '../../utils/etag';
 import { resolveVisibleLastMessages } from '../../services/resolveVisibleLastMessage';
@@ -56,9 +58,12 @@ import type { ConversationType } from '@meeshy/shared/types/conversation';
 import { loadViewerBirthDate, servedListRowRestriction } from './viewerWriteRestriction';
 import { loadListViewerCapabilities } from '../../services/conversations/obsoleteCapability';
 import { servedMessageRequest, withoutRequestFields, type MessageRequestListMode, type ServedMessageRequest } from '../../services/messaging/messageRequests';
-import { emptyDirectVisibility, withViewerRequests } from './utils/list-viewer-scope';
+import { conversationListScope, emptyDirectVisibility, withExternalVisibility, withViewerRequests } from './utils/list-viewer-scope';
+import { announcesCapability, appendVary, CLIENT_CAPABILITIES, CLIENT_CAPABILITIES_HEADER } from '../../utils/client-capabilities';
 import { participantProfileDecor } from '../../services/appearance/profileDecor';
-import { authorProfileDecor } from '../../services/appearance/authorProfileDecor';
+import { accountIdentityVersion, authorProfileDecor } from '../../services/appearance/authorProfileDecor';
+import { withIdentityRefs } from './list-identity-refs';
+import { identityLookupRemaining } from '../../utils/identity-lookup-budget';
 import { startupPackIndex } from '../../services/packs/PackIndex';
 import {
   conversationListQuerySelect,
@@ -177,30 +182,11 @@ export function registerConversationListRoute(
 
       let t0 = performance.now();
 
-      // Build the where clause with optional filters.
-      //
-      // `deletedForMe` matches en deux temps : valeur null explicite OU champ
-      // absent. Sans le `isSet: false` (filtre MongoDB-only de Prisma), les
-      // documents Participant herites ne possedant pas le champ `deletedForMe`
-      // du tout (cree avant l'introduction du concept, 10 docs sur 716 dans
-      // l'instance prod du 2026-05-11) etaient exclus de la liste — les
-      // conversations DM correspondantes (Bertine, Suz, etc.) disparaissaient
-      // meme apres pull-to-refresh. Le `NOT: { not: null }` precedent et le
-      // `deletedForMe: null` simple ont la meme limite : ils ne matchent que
-      // les champs presents avec valeur null.
-      const whereClause: Prisma.ConversationWhereInput = {
-        participants: {
-          some: {
-            userId: userId,
-            isActive: true,
-            OR: [
-              { deletedForMe: null },
-              { deletedForMe: { isSet: false } }
-            ]
-          }
-        },
-        isActive: true
-      };
+      // Le PÉRIMÈTRE de base — ce que CE lecteur a le droit d'ouvrir — vit dans
+      // `utils/list-viewer-scope.ts` : la participation VIVANTE, et le
+      // `deletedForMe` nul OU absent, que seul un `AND` peut porter ensemble
+      // (#20209). Les deux raisons y sont écrites en entier.
+      const whereClause: Prisma.ConversationWhereInput = conversationListScope(userId);
 
       // Add type filter if specified
       if (typeFilter) {
@@ -228,6 +214,9 @@ export function registerConversationListRoute(
       // Visibilité DM vide (Prisme 2026-08-04) et boîte de demandes (#14107) : `utils/list-viewer-scope.ts`.
       whereClause.OR = emptyDirectVisibility(userId);
       if (request.query.requests) whereClause.AND = withViewerRequests(whereClause.AND, userId, request.query.requests);
+      // #17117 — un ancien client ne reçoit pas de conversation externe (`utils/list-viewer-scope.ts`).
+      whereClause.AND = withExternalVisibility(whereClause.AND, announcesCapability(request.headers, CLIENT_CAPABILITIES.externalConversations));
+      appendVary(reply, CLIENT_CAPABILITIES_HEADER);
 
       // Pagination par curseur — résolue DANS LE SCOPE DU LECTEUR (#6991).
       //
@@ -390,6 +379,7 @@ export function registerConversationListRoute(
       // #11381 — la ligne d'une conversation `server`/`hybrid` lit le clair.
       const previewKeyring = lazyKeyring(() => getEncryptionService(prisma));
       await Promise.all(conversations.map(async (c) => { c.messages = await revealAtRestRows(c.messages, previewKeyring); }));
+      const namedCallPreviews = await namedCallSummaryPreviews(prisma, conversations.flatMap((c) => c.messages));
 
       // Extract current user's participant data from already-fetched participants (take:5 per conv).
       // For DMs and small groups the current user is always in the first 5 — zero extra DB queries.
@@ -551,6 +541,8 @@ export function registerConversationListRoute(
       );
       const activityByConversation = await loadConversationListActivity(prisma, conversations, {
         viewerLanguages,
+        // #20986 — pour la sonde de « supprimer pour moi » sur un message réagi.
+        userId: userId ?? null,
         historyFloorFor: (conversationId) => {
           if (unreadableFloors.has(conversationId)) return new Date(8.64e15);
           const floors = [historyFloors.get(conversationId), clearHistoryBeforeById.get(conversationId)]
@@ -746,6 +738,7 @@ export function registerConversationListRoute(
             const hideOnline = !vis.showOnline;
             const hideLastSeen = !vis.showLastSeenTimestamp;
             const profileDecor = participantProfileDecor(startupPackIndex(), m.user);
+            const activity = participantActivity(m);
             return {
               ...withoutRequestFields(m),
               // #10713 — le contour équipé du pair, dessiné par la ligne de liste.
@@ -758,13 +751,15 @@ export function registerConversationListRoute(
               // client ignore `participantBanner` (évite le sur-transfert).
               // Note : `Participant` n'a pas de colonne `banner`, seule `User` en a.
               banner: isDirect ? (m.user?.banner ?? null) : null,
-              isOnline: hideOnline ? false : (liveOnline === undefined ? m.isOnline : liveOnline),
-              lastActiveAt: hideLastSeen ? null : m.lastActiveAt,
+              isOnline: hideOnline ? false : (liveOnline === undefined ? activity.isOnline : liveOnline),
+              lastActiveAt: hideLastSeen ? null : activity.lastActiveAt,
               user: m.userId
                 ? {
                     ...m.user,
                     isOnline: hideOnline ? false : (liveOnline === undefined ? m.user?.isOnline : liveOnline),
-                    lastActiveAt: hideLastSeen ? null : m.user?.lastActiveAt
+                    lastActiveAt: hideLastSeen ? null : m.user?.lastActiveAt,
+                    // #23242 — la version de l'identité du compte, contour compris.
+                    ...accountIdentityVersion(m.user)
                   }
                 : null
             };
@@ -865,7 +860,7 @@ export function registerConversationListRoute(
             viewerLanguages: viewerLanguages
           }),
           lastMessage: (() => {
-            const msg = conversation.messages[0];
+            const msg = conversation.messages[0] && (namedCallPreviews.get(conversation.messages[0].id) ?? conversation.messages[0]);
             if (!msg) return null;
             const readerParticipantId = readerParticipantByConversation.get(conversation.id);
             const sender = msg.sender as ConversationListPreviewSender | null;
@@ -894,6 +889,7 @@ export function registerConversationListRoute(
                   ? (sender.user?.lastActiveAt ?? sender.lastActiveAt ?? null)
                   : null,
                 ...authorProfileDecor(sender.user),
+                ...accountIdentityVersion(sender.user),
               } : null
             };
           })(),
@@ -948,9 +944,18 @@ export function registerConversationListRoute(
       // a coordinated client update (breaking change).
       const tombstones = tombstonesPromise ? await tombstonesPromise : null;
 
+      // #23242 — un client qui garde les personnes les reçoit réduites à `{ id, identityVersion }`, sauf s'il ne
+      // pourrait plus les résoudre (#23289 : budget d'identités épuisé ou illisible ⇒ page entière) ;
+      // `Vary: X-Meeshy-Capabilities` est déjà posé plus haut.
+      const data = announcesCapability(request.headers, CLIENT_CAPABILITIES.identityRef)
+        ? await withIdentityRefs(prisma, userId, conversationsWithUnreadCount, await identityLookupRemaining(fastify, { viewerId: userId, ip: request.ip }).catch((error: unknown) => {
+          logWarn(fastify.log, '[conversations] Identity lookup budget unreadable: serving the page whole (#23289)', error);
+          return null;
+        }))
+        : conversationsWithUnreadCount;
       const responseBody = {
         success: true,
-        data: conversationsWithUnreadCount,
+        data,
         pagination: {
           limit,
           offset,

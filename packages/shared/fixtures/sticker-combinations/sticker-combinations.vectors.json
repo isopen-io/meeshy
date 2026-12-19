@@ -1,0 +1,996 @@
+{
+  "$format": {
+    "tables": "{ _label, input: [combinaison], expected: { admitted: [clé], refused: [[clé, raison]], halves: { templateId: [moitié] } } } — la table bâtie depuis des combinaisons déclarées dans l’ordre de leur publication",
+    "fusions": "{ _label, input: { combinations, key }, expected: templateId | null } — le sticker entier d’une combinaison",
+    "completing": "{ _label, input: { combinations, complements: [moitié] }, expected: [templateId] } — les stickers à proposer en premier",
+    "catalogue": "{ _label, input: [{ id, u?: { key, role: a | b | fusion } }], expected: [combinaison] } — les combinaisons que le catalogue Meeshy déclare sur ses entrées",
+    "combinaison": "{ key, a, b, fusion } — trois templateId",
+    "raison": "malformed | fusion-is-a-half | key-taken | pair-taken"
+  },
+  "tables": [
+    {
+      "_label": "une table vide n’admet ni ne refuse rien",
+      "input": [],
+      "expected": {
+        "admitted": [],
+        "refused": [],
+        "halves": {}
+      }
+    },
+    {
+      "_label": "deux combinaisons Meeshy : chaque moitié entre dans la sienne",
+      "input": [
+        {
+          "key": "calin",
+          "a": "cat.animes.duo-calin-a",
+          "b": "cat.animes.duo-calin-b",
+          "fusion": "cat.animes.duo-calin"
+        },
+        {
+          "key": "tope",
+          "a": "cat.animes.duo-tope-a",
+          "b": "cat.animes.duo-tope-b",
+          "fusion": "cat.animes.duo-tope"
+        }
+      ],
+      "expected": {
+        "admitted": [
+          "calin",
+          "tope"
+        ],
+        "refused": [],
+        "halves": {
+          "cat.animes.duo-calin-a": [
+            {
+              "key": "calin",
+              "role": "a"
+            }
+          ],
+          "cat.animes.duo-calin-b": [
+            {
+              "key": "calin",
+              "role": "b"
+            }
+          ],
+          "cat.animes.duo-tope-a": [
+            {
+              "key": "tope",
+              "role": "a"
+            }
+          ],
+          "cat.animes.duo-tope-b": [
+            {
+              "key": "tope",
+              "role": "b"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "_label": "un créateur complète une moitié existante : elle gagne une moitié de plus",
+      "input": [
+        {
+          "key": "calin",
+          "a": "cat.animes.duo-calin-a",
+          "b": "cat.animes.duo-calin-b",
+          "fusion": "cat.animes.duo-calin"
+        },
+        {
+          "key": "ours.calin",
+          "a": "cat.animes.duo-calin-a",
+          "b": "pack.ours.calin-ours",
+          "fusion": "pack.ours.calin-entier"
+        }
+      ],
+      "expected": {
+        "admitted": [
+          "calin",
+          "ours.calin"
+        ],
+        "refused": [],
+        "halves": {
+          "cat.animes.duo-calin-a": [
+            {
+              "key": "calin",
+              "role": "a"
+            },
+            {
+              "key": "ours.calin",
+              "role": "a"
+            }
+          ],
+          "cat.animes.duo-calin-b": [
+            {
+              "key": "calin",
+              "role": "b"
+            }
+          ],
+          "pack.ours.calin-ours": [
+            {
+              "key": "ours.calin",
+              "role": "b"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "_label": "un sticker qui se combine avec lui-même porte les deux rôles",
+      "input": [
+        {
+          "key": "coeur-double",
+          "a": "cat.animes.coeur",
+          "b": "cat.animes.coeur",
+          "fusion": "cat.animes.grand-coeur"
+        }
+      ],
+      "expected": {
+        "admitted": [
+          "coeur-double"
+        ],
+        "refused": [],
+        "halves": {
+          "cat.animes.coeur": [
+            {
+              "key": "coeur-double",
+              "role": "a"
+            },
+            {
+              "key": "coeur-double",
+              "role": "b"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "_label": "la fusion d’une combinaison peut être la moitié d’une autre",
+      "input": [
+        {
+          "key": "calin",
+          "a": "cat.animes.duo-calin-a",
+          "b": "cat.animes.duo-calin-b",
+          "fusion": "cat.animes.duo-calin"
+        },
+        {
+          "key": "ours.suite",
+          "a": "cat.animes.duo-calin",
+          "b": "pack.ours.plus",
+          "fusion": "pack.ours.trio"
+        }
+      ],
+      "expected": {
+        "admitted": [
+          "calin",
+          "ours.suite"
+        ],
+        "refused": [],
+        "halves": {
+          "cat.animes.duo-calin-a": [
+            {
+              "key": "calin",
+              "role": "a"
+            }
+          ],
+          "cat.animes.duo-calin-b": [
+            {
+              "key": "calin",
+              "role": "b"
+            }
+          ],
+          "cat.animes.duo-calin": [
+            {
+              "key": "ours.suite",
+              "role": "a"
+            }
+          ],
+          "pack.ours.plus": [
+            {
+              "key": "ours.suite",
+              "role": "b"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "_label": "une clé déjà prise : la première combinaison l’emporte",
+      "input": [
+        {
+          "key": "calin",
+          "a": "cat.animes.duo-calin-a",
+          "b": "cat.animes.duo-calin-b",
+          "fusion": "cat.animes.duo-calin"
+        },
+        {
+          "key": "calin",
+          "a": "cat.animes.duo-tope-a",
+          "b": "cat.animes.duo-tope-b",
+          "fusion": "cat.animes.duo-tope"
+        }
+      ],
+      "expected": {
+        "admitted": [
+          "calin"
+        ],
+        "refused": [
+          [
+            "calin",
+            "key-taken"
+          ]
+        ],
+        "halves": {
+          "cat.animes.duo-calin-a": [
+            {
+              "key": "calin",
+              "role": "a"
+            }
+          ],
+          "cat.animes.duo-calin-b": [
+            {
+              "key": "calin",
+              "role": "b"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "_label": "deux stickers déjà réunis n’ont pas de seconde fusion, dans un sens comme dans l’autre",
+      "input": [
+        {
+          "key": "calin",
+          "a": "cat.animes.duo-calin-a",
+          "b": "cat.animes.duo-calin-b",
+          "fusion": "cat.animes.duo-calin"
+        },
+        {
+          "key": "ours.bis",
+          "a": "cat.animes.duo-calin-a",
+          "b": "cat.animes.duo-calin-b",
+          "fusion": "pack.ours.autre"
+        },
+        {
+          "key": "ours.ter",
+          "a": "cat.animes.duo-calin-b",
+          "b": "cat.animes.duo-calin-a",
+          "fusion": "pack.ours.autre"
+        }
+      ],
+      "expected": {
+        "admitted": [
+          "calin"
+        ],
+        "refused": [
+          [
+            "ours.bis",
+            "pair-taken"
+          ],
+          [
+            "ours.ter",
+            "pair-taken"
+          ]
+        ],
+        "halves": {
+          "cat.animes.duo-calin-a": [
+            {
+              "key": "calin",
+              "role": "a"
+            }
+          ],
+          "cat.animes.duo-calin-b": [
+            {
+              "key": "calin",
+              "role": "b"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "_label": "une fusion qui serait l’une de ses moitiés est refusée",
+      "input": [
+        {
+          "key": "boucle",
+          "a": "cat.animes.duo-calin-a",
+          "b": "cat.animes.duo-calin-b",
+          "fusion": "cat.animes.duo-calin-a"
+        },
+        {
+          "key": "boucle-b",
+          "a": "cat.animes.duo-calin-a",
+          "b": "cat.animes.duo-calin-b",
+          "fusion": "cat.animes.duo-calin-b"
+        }
+      ],
+      "expected": {
+        "admitted": [],
+        "refused": [
+          [
+            "boucle",
+            "fusion-is-a-half"
+          ],
+          [
+            "boucle-b",
+            "fusion-is-a-half"
+          ]
+        ],
+        "halves": {}
+      }
+    },
+    {
+      "_label": "une clé mal formée est refusée",
+      "input": [
+        {
+          "key": "Calin",
+          "a": "cat.animes.duo-calin-a",
+          "b": "cat.animes.duo-calin-b",
+          "fusion": "cat.animes.duo-calin"
+        },
+        {
+          "key": "a.b.c",
+          "a": "cat.animes.duo-calin-a",
+          "b": "cat.animes.duo-calin-b",
+          "fusion": "cat.animes.duo-calin"
+        },
+        {
+          "key": "",
+          "a": "cat.animes.duo-calin-a",
+          "b": "cat.animes.duo-calin-b",
+          "fusion": "cat.animes.duo-calin"
+        },
+        {
+          "key": "ours.",
+          "a": "cat.animes.duo-calin-a",
+          "b": "cat.animes.duo-calin-b",
+          "fusion": "cat.animes.duo-calin"
+        },
+        {
+          "key": ".calin",
+          "a": "cat.animes.duo-calin-a",
+          "b": "cat.animes.duo-calin-b",
+          "fusion": "cat.animes.duo-calin"
+        },
+        {
+          "key": "ours calin",
+          "a": "cat.animes.duo-calin-a",
+          "b": "cat.animes.duo-calin-b",
+          "fusion": "cat.animes.duo-calin"
+        }
+      ],
+      "expected": {
+        "admitted": [],
+        "refused": [
+          [
+            "Calin",
+            "malformed"
+          ],
+          [
+            "a.b.c",
+            "malformed"
+          ],
+          [
+            "",
+            "malformed"
+          ],
+          [
+            "ours.",
+            "malformed"
+          ],
+          [
+            ".calin",
+            "malformed"
+          ],
+          [
+            "ours calin",
+            "malformed"
+          ]
+        ],
+        "halves": {}
+      }
+    },
+    {
+      "_label": "un sticker sans identifiant est refusé",
+      "input": [
+        {
+          "key": "calin",
+          "a": "",
+          "b": "cat.animes.duo-calin-b",
+          "fusion": "cat.animes.duo-calin"
+        },
+        {
+          "key": "calin",
+          "a": "cat.animes.duo-calin-a",
+          "b": "",
+          "fusion": "cat.animes.duo-calin"
+        },
+        {
+          "key": "calin",
+          "a": "cat.animes.duo-calin-a",
+          "b": "cat.animes.duo-calin-b",
+          "fusion": ""
+        }
+      ],
+      "expected": {
+        "admitted": [],
+        "refused": [
+          [
+            "calin",
+            "malformed"
+          ],
+          [
+            "calin",
+            "malformed"
+          ],
+          [
+            "calin",
+            "malformed"
+          ]
+        ],
+        "halves": {}
+      }
+    },
+    {
+      "_label": "mal formée passe avant les autres refus",
+      "input": [
+        {
+          "key": "calin",
+          "a": "cat.animes.duo-calin-a",
+          "b": "cat.animes.duo-calin-b",
+          "fusion": "cat.animes.duo-calin"
+        },
+        {
+          "key": "calin",
+          "a": "cat.animes.duo-calin-a",
+          "b": "cat.animes.duo-calin-b",
+          "fusion": ""
+        }
+      ],
+      "expected": {
+        "admitted": [
+          "calin"
+        ],
+        "refused": [
+          [
+            "calin",
+            "malformed"
+          ]
+        ],
+        "halves": {
+          "cat.animes.duo-calin-a": [
+            {
+              "key": "calin",
+              "role": "a"
+            }
+          ],
+          "cat.animes.duo-calin-b": [
+            {
+              "key": "calin",
+              "role": "b"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "_label": "un refus ne retire rien aux combinaisons admises, ni avant ni après lui",
+      "input": [
+        {
+          "key": "calin",
+          "a": "cat.animes.duo-calin-a",
+          "b": "cat.animes.duo-calin-b",
+          "fusion": "cat.animes.duo-calin"
+        },
+        {
+          "key": "calin",
+          "a": "cat.animes.duo-tope-a",
+          "b": "cat.animes.duo-tope-b",
+          "fusion": "cat.animes.duo-tope"
+        },
+        {
+          "key": "ours.calin",
+          "a": "cat.animes.duo-calin-a",
+          "b": "pack.ours.calin-ours",
+          "fusion": "pack.ours.calin-entier"
+        }
+      ],
+      "expected": {
+        "admitted": [
+          "calin",
+          "ours.calin"
+        ],
+        "refused": [
+          [
+            "calin",
+            "key-taken"
+          ]
+        ],
+        "halves": {
+          "cat.animes.duo-calin-a": [
+            {
+              "key": "calin",
+              "role": "a"
+            },
+            {
+              "key": "ours.calin",
+              "role": "a"
+            }
+          ],
+          "cat.animes.duo-calin-b": [
+            {
+              "key": "calin",
+              "role": "b"
+            }
+          ],
+          "pack.ours.calin-ours": [
+            {
+              "key": "ours.calin",
+              "role": "b"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "fusions": [
+    {
+      "_label": "le sticker entier d’une combinaison Meeshy",
+      "input": {
+        "combinations": [
+          {
+            "key": "calin",
+            "a": "cat.animes.duo-calin-a",
+            "b": "cat.animes.duo-calin-b",
+            "fusion": "cat.animes.duo-calin"
+          },
+          {
+            "key": "ours.calin",
+            "a": "cat.animes.duo-calin-a",
+            "b": "pack.ours.calin-ours",
+            "fusion": "pack.ours.calin-entier"
+          }
+        ],
+        "key": "calin"
+      },
+      "expected": "cat.animes.duo-calin"
+    },
+    {
+      "_label": "le sticker entier de la combinaison d’un créateur",
+      "input": {
+        "combinations": [
+          {
+            "key": "calin",
+            "a": "cat.animes.duo-calin-a",
+            "b": "cat.animes.duo-calin-b",
+            "fusion": "cat.animes.duo-calin"
+          },
+          {
+            "key": "ours.calin",
+            "a": "cat.animes.duo-calin-a",
+            "b": "pack.ours.calin-ours",
+            "fusion": "pack.ours.calin-entier"
+          }
+        ],
+        "key": "ours.calin"
+      },
+      "expected": "pack.ours.calin-entier"
+    },
+    {
+      "_label": "rien pour une clé inconnue",
+      "input": {
+        "combinations": [
+          {
+            "key": "calin",
+            "a": "cat.animes.duo-calin-a",
+            "b": "cat.animes.duo-calin-b",
+            "fusion": "cat.animes.duo-calin"
+          }
+        ],
+        "key": "lune"
+      },
+      "expected": null
+    },
+    {
+      "_label": "rien pour la clé d’une combinaison refusée",
+      "input": {
+        "combinations": [
+          {
+            "key": "calin",
+            "a": "cat.animes.duo-calin-a",
+            "b": "cat.animes.duo-calin-b",
+            "fusion": "cat.animes.duo-calin"
+          },
+          {
+            "key": "ours.bis",
+            "a": "cat.animes.duo-calin-a",
+            "b": "cat.animes.duo-calin-b",
+            "fusion": "pack.ours.autre"
+          }
+        ],
+        "key": "ours.bis"
+      },
+      "expected": null
+    }
+  ],
+  "completing": [
+    {
+      "_label": "le complément d’origine et celui d’un créateur, dans l’ordre des compléments",
+      "input": {
+        "combinations": [
+          {
+            "key": "calin",
+            "a": "cat.animes.duo-calin-a",
+            "b": "cat.animes.duo-calin-b",
+            "fusion": "cat.animes.duo-calin"
+          },
+          {
+            "key": "ours.calin",
+            "a": "cat.animes.duo-calin-a",
+            "b": "pack.ours.calin-ours",
+            "fusion": "pack.ours.calin-entier"
+          },
+          {
+            "key": "tope",
+            "a": "cat.animes.duo-tope-a",
+            "b": "cat.animes.duo-tope-b",
+            "fusion": "cat.animes.duo-tope"
+          }
+        ],
+        "complements": [
+          {
+            "key": "calin",
+            "role": "b"
+          },
+          {
+            "key": "ours.calin",
+            "role": "b"
+          }
+        ]
+      },
+      "expected": [
+        "cat.animes.duo-calin-b",
+        "pack.ours.calin-ours"
+      ]
+    },
+    {
+      "_label": "un complément cité deux fois n’est proposé qu’une fois",
+      "input": {
+        "combinations": [
+          {
+            "key": "calin",
+            "a": "cat.animes.duo-calin-a",
+            "b": "cat.animes.duo-calin-b",
+            "fusion": "cat.animes.duo-calin"
+          }
+        ],
+        "complements": [
+          {
+            "key": "calin",
+            "role": "b"
+          },
+          {
+            "key": "calin",
+            "role": "b"
+          }
+        ]
+      },
+      "expected": [
+        "cat.animes.duo-calin-b"
+      ]
+    },
+    {
+      "_label": "une clé inconnue ne propose rien",
+      "input": {
+        "combinations": [
+          {
+            "key": "calin",
+            "a": "cat.animes.duo-calin-a",
+            "b": "cat.animes.duo-calin-b",
+            "fusion": "cat.animes.duo-calin"
+          }
+        ],
+        "complements": [
+          {
+            "key": "lune",
+            "role": "a"
+          }
+        ]
+      },
+      "expected": []
+    },
+    {
+      "_label": "le rôle a désigne la moitié qui ouvre",
+      "input": {
+        "combinations": [
+          {
+            "key": "calin",
+            "a": "cat.animes.duo-calin-a",
+            "b": "cat.animes.duo-calin-b",
+            "fusion": "cat.animes.duo-calin"
+          },
+          {
+            "key": "tope",
+            "a": "cat.animes.duo-tope-a",
+            "b": "cat.animes.duo-tope-b",
+            "fusion": "cat.animes.duo-tope"
+          }
+        ],
+        "complements": [
+          {
+            "key": "tope",
+            "role": "a"
+          }
+        ]
+      },
+      "expected": [
+        "cat.animes.duo-tope-a"
+      ]
+    },
+    {
+      "_label": "un sticker qui se combine avec lui-même n’est proposé qu’une fois",
+      "input": {
+        "combinations": [
+          {
+            "key": "coeur-double",
+            "a": "cat.animes.coeur",
+            "b": "cat.animes.coeur",
+            "fusion": "cat.animes.grand-coeur"
+          }
+        ],
+        "complements": [
+          {
+            "key": "coeur-double",
+            "role": "a"
+          },
+          {
+            "key": "coeur-double",
+            "role": "b"
+          }
+        ]
+      },
+      "expected": [
+        "cat.animes.coeur"
+      ]
+    },
+    {
+      "_label": "aucun complément, aucune proposition",
+      "input": {
+        "combinations": [
+          {
+            "key": "calin",
+            "a": "cat.animes.duo-calin-a",
+            "b": "cat.animes.duo-calin-b",
+            "fusion": "cat.animes.duo-calin"
+          }
+        ],
+        "complements": []
+      },
+      "expected": []
+    }
+  ],
+  "catalogue": [
+    {
+      "_label": "un catalogue sans duo ne déclare rien",
+      "input": [
+        {
+          "id": "animes.arc-en-ciel"
+        }
+      ],
+      "expected": []
+    },
+    {
+      "_label": "trois entrées déclarent une combinaison, où qu’elles soient",
+      "input": [
+        {
+          "id": "animes.duo-calin-a",
+          "u": {
+            "key": "calin",
+            "role": "a"
+          }
+        },
+        {
+          "id": "animes.arc-en-ciel"
+        },
+        {
+          "id": "animes.duo-calin",
+          "u": {
+            "key": "calin",
+            "role": "fusion"
+          }
+        },
+        {
+          "id": "animes.duo-calin-b",
+          "u": {
+            "key": "calin",
+            "role": "b"
+          }
+        }
+      ],
+      "expected": [
+        {
+          "key": "calin",
+          "a": "cat.animes.duo-calin-a",
+          "b": "cat.animes.duo-calin-b",
+          "fusion": "cat.animes.duo-calin"
+        }
+      ]
+    },
+    {
+      "_label": "les combinaisons sortent dans l’ordre où le catalogue les ouvre",
+      "input": [
+        {
+          "id": "animes.duo-tope-a",
+          "u": {
+            "key": "tope",
+            "role": "a"
+          }
+        },
+        {
+          "id": "animes.duo-calin-a",
+          "u": {
+            "key": "calin",
+            "role": "a"
+          }
+        },
+        {
+          "id": "animes.duo-calin-b",
+          "u": {
+            "key": "calin",
+            "role": "b"
+          }
+        },
+        {
+          "id": "animes.duo-tope-b",
+          "u": {
+            "key": "tope",
+            "role": "b"
+          }
+        },
+        {
+          "id": "animes.duo-calin",
+          "u": {
+            "key": "calin",
+            "role": "fusion"
+          }
+        },
+        {
+          "id": "animes.duo-tope",
+          "u": {
+            "key": "tope",
+            "role": "fusion"
+          }
+        }
+      ],
+      "expected": [
+        {
+          "key": "tope",
+          "a": "cat.animes.duo-tope-a",
+          "b": "cat.animes.duo-tope-b",
+          "fusion": "cat.animes.duo-tope"
+        },
+        {
+          "key": "calin",
+          "a": "cat.animes.duo-calin-a",
+          "b": "cat.animes.duo-calin-b",
+          "fusion": "cat.animes.duo-calin"
+        }
+      ]
+    },
+    {
+      "_label": "un duo sans fusion n’est pas une combinaison",
+      "input": [
+        {
+          "id": "animes.duo-calin-a",
+          "u": {
+            "key": "calin",
+            "role": "a"
+          }
+        },
+        {
+          "id": "animes.duo-calin-b",
+          "u": {
+            "key": "calin",
+            "role": "b"
+          }
+        }
+      ],
+      "expected": []
+    },
+    {
+      "_label": "un duo à qui il manque une moitié n’est pas une combinaison",
+      "input": [
+        {
+          "id": "animes.duo-calin-a",
+          "u": {
+            "key": "calin",
+            "role": "a"
+          }
+        },
+        {
+          "id": "animes.duo-calin",
+          "u": {
+            "key": "calin",
+            "role": "fusion"
+          }
+        }
+      ],
+      "expected": []
+    },
+    {
+      "_label": "deux stickers qui réclament le même rôle : pas de combinaison",
+      "input": [
+        {
+          "id": "animes.duo-calin-a",
+          "u": {
+            "key": "calin",
+            "role": "a"
+          }
+        },
+        {
+          "id": "animes.autre-calin-a",
+          "u": {
+            "key": "calin",
+            "role": "a"
+          }
+        },
+        {
+          "id": "animes.duo-calin-b",
+          "u": {
+            "key": "calin",
+            "role": "b"
+          }
+        },
+        {
+          "id": "animes.duo-calin",
+          "u": {
+            "key": "calin",
+            "role": "fusion"
+          }
+        }
+      ],
+      "expected": []
+    },
+    {
+      "_label": "un duo incomplet n’empêche pas le suivant",
+      "input": [
+        {
+          "id": "animes.duo-calin-a",
+          "u": {
+            "key": "calin",
+            "role": "a"
+          }
+        },
+        {
+          "id": "animes.duo-tope-a",
+          "u": {
+            "key": "tope",
+            "role": "a"
+          }
+        },
+        {
+          "id": "animes.duo-tope-b",
+          "u": {
+            "key": "tope",
+            "role": "b"
+          }
+        },
+        {
+          "id": "animes.duo-tope",
+          "u": {
+            "key": "tope",
+            "role": "fusion"
+          }
+        }
+      ],
+      "expected": [
+        {
+          "key": "tope",
+          "a": "cat.animes.duo-tope-a",
+          "b": "cat.animes.duo-tope-b",
+          "fusion": "cat.animes.duo-tope"
+        }
+      ]
+    }
+  ]
+}

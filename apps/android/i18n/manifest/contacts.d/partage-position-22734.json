@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:contacts": {
+      "resDir": "feature/contacts/src/main/res",
+      "entries": [
+        {
+          "androidName": "map_share_search",
+          "status": "android-only"
+        },
+        {
+          "androidName": "map_share_no_match",
+          "status": "android-only"
+        },
+        {
+          "androidName": "map_share_section_recents",
+          "status": "android-only"
+        },
+        {
+          "androidName": "map_share_section_blood",
+          "status": "android-only"
+        },
+        {
+          "androidName": "map_share_section_close",
+          "status": "android-only"
+        },
+        {
+          "androidName": "map_share_section_friends",
+          "status": "android-only"
+        },
+        {
+          "androidName": "map_share_section_acquaintances",
+          "status": "android-only"
+        }
+      ]
+    }
+  }
+}

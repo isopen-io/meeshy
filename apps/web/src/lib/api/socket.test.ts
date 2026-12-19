@@ -370,7 +370,8 @@ describe('createRealtimeConnection (#5793) — la connexion, sans réseau', () =
     [SERVER_EVENTS.STORY_CREATED, { story: { id: 's-1' } }],
     [SERVER_EVENTS.STORY_UPDATED, { story: { id: 's-1' } }],
     [SERVER_EVENTS.STORY_DELETED, { storyId: 's-1', authorId: 'u-1' }],
-    [SERVER_EVENTS.STORY_VIEWED, { storyId: 's-1', viewerId: 'u-1', viewerUsername: 'x', viewCount: 1 }],
+    // #20443 — ne nomme plus personne ; les clés restent, vides (décodeurs stricts).
+    [SERVER_EVENTS.STORY_VIEWED, { storyId: 's-1', viewerId: '', viewerUsername: '', viewCount: 1 }],
   ];
   for (const [event, payload] of STORY_EVENTS) {
     test(`\`${event}\` invalide le rail des STORIES`, () => {
@@ -410,11 +411,23 @@ describe('createRealtimeConnection (#5793) — la connexion, sans réseau', () =
     });
   }
 
-  test('une RE-authentification invalide aussi les demandes d’amitié — une demande reçue pendant la coupure se recompte', () => {
+  /**
+   * **LES DEUX AUTHENTIFICATIONS, pas la seconde seule** (#18573). Ce témoin
+   * affirmait que la PREMIÈRE ne touchait pas les demandes d'amitié — un
+   * contrôle qui gelait la lacune : la fenêtre de la première connexion prend
+   * la famille exactement comme une coupure (`CATCH_UP_FAMILIES`).
+   * Les deux branches la couvrent donc, et la fraîcheur est rétablie entre les
+   * deux firings pour que la seconde ait quelque chose à périmer.
+   */
+  test('les DEUX authentifications invalident les demandes d’amitié — une demande reçue pendant l’intervalle se recompte', () => {
     const { deps, socket, queryClient } = buildDeps();
     queryClient.setQueryData(friendRequestsQueryKey('received'), { pages: [], pageParams: [] });
     createRealtimeConnection({ token: 't', sessionToken: 's' }, deps);
+
     socket.fire(SERVER_EVENTS.AUTHENTICATED, { success: true });
+    expect(queryClient.getQueryState(friendRequestsQueryKey('received'))?.isInvalidated).toBe(true);
+
+    queryClient.setQueryData(friendRequestsQueryKey('received'), { pages: [], pageParams: [] });
     expect(queryClient.getQueryState(friendRequestsQueryKey('received'))?.isInvalidated).toBe(false);
 
     socket.fire(SERVER_EVENTS.AUTHENTICATED, { success: true });
@@ -780,6 +793,18 @@ describe('createRealtimeConnection (#5793) — la connexion, sans réseau', () =
 
     socket.fire(SERVER_EVENTS.AUTH_SESSION_REVOKED, { code: 'session_revoked', message: 'révoqué', reason: 'admin_revoke' });
     expect(cleared).toBe(2);
+  });
+
+  test('`auth:token-expired` d’un compte renouvelle le jeton : la session ne se ferme pas (#23996)', () => {
+    let cleared = 0;
+    let renewals = 0;
+    const { deps, socket } = buildDeps({ onClearSession: () => (cleared += 1), onTokenExpired: () => (renewals += 1) });
+    createRealtimeConnection({ token: 't', sessionToken: 's' }, deps);
+
+    socket.fire(SERVER_EVENTS.AUTH_TOKEN_EXPIRED, { code: 'token_expired', message: 'expiré' });
+
+    expect(renewals).toBe(1);
+    expect(cleared).toBe(0);
   });
 
   test('le MOTIF d’une révocation accompagne la fin de session — l’écran de connexion l’explique (#9613)', () => {

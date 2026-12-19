@@ -15,10 +15,10 @@
  *   2026-08-18, étendue D-23/#5676 à TOUTE protection — flou, vue unique,
  *   éphémère, supprimé, pas seulement `isBlurred`) — révéler la langue
  *   d'origine d'un message protégé fuiterait une information ;
- * - **un seul jeu de drapeaux par groupe, sur son DERNIER message** (#3919,
- *   directive porteur 2026-08-26) — `isLastInGroup` est `place.tail`
- *   (`grouping.ts`), la MÊME primitive qui gouverne déjà l'identité de la
- *   bulle historique.
+ * - **un seul jeu de drapeaux par groupe, sur son DERNIER message
+ *   TRADUISIBLE** (#3919, #24663) — `isLastInGroup` est
+ *   `carriesGroupFlags(place)` (`grouping.ts`) : une suite qui finit par un
+ *   sticker, un emoji seul ou un média sans texte garde sa bande.
  *
  * Les réactions, elles, restent HORS voile (parité bulle historique) : un
  * message protégé sur lequel on a réagi garde sa ligne.

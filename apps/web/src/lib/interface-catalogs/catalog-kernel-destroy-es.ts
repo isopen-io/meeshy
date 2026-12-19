@@ -1,0 +1,23 @@
+import type { KernelDestroyCatalog } from '@/lib/i18n-kernel-destroy';
+
+/**
+ * LA PAGE `/kernel/destroy` VENUE DU COURRIEL — ses libellés, importés par la
+ * seule page qui les rend : les catalogues d'interface (budget
+ * `interface_catalogs`) n'en portent rien. `routes/kernel-destroy.tsx`
+ * (#21480, #21532).
+ */
+const esKernelDestroy = {
+  'kernelDestroy.title': '¿Destruir My Kernel?',
+  'kernelDestroy.body': 'Todo lo que contiene tu cofre — imágenes, vídeos, documentos, música — se borrará en todos tus dispositivos. Es irreversible: nadie, ni siquiera Meeshy, podrá recuperar nada.',
+  'kernelDestroy.confirm': 'Destruir mi Kernel',
+  'kernelDestroy.keep': 'Conservar mi Kernel',
+  'kernelDestroy.done.title': 'My Kernel ha sido destruido',
+  'kernelDestroy.done.body': 'Tu cofre y su contenido se han borrado. Podrás crear uno nuevo desde la app.',
+  'kernelDestroy.home': 'Volver al inicio',
+  'kernelDestroy.failed.title': 'Kernel no destruido',
+  'kernelDestroy.missing': 'Este enlace no incluye ningún código. Abre el del correo más reciente.',
+  'kernelDestroy.invalid': 'Este enlace ha caducado, ya se usó o no corresponde a esta cuenta.',
+  'kernelDestroy.gone': 'Tu Kernel ya no existe.',
+} as const satisfies KernelDestroyCatalog;
+
+export default esKernelDestroy;

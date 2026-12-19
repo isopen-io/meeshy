@@ -79,9 +79,8 @@ nonisolated enum MediaEditTool: String, CaseIterable, Hashable, Sendable {
     /// ✦ FILTRE — la teinte de la SLIDE.
     ///
     /// **Servi, contrairement à `crop` et `split`** : `StoryFilterGridView` et
-    /// `StoryComposerViewModel.applyFilter` existent de bout en bout, et
-    /// `EmbeddedSceneInspector` les monte déjà — mais dans l'écran DOCUMENT
-    /// seulement. L'éditeur plein écran, lui, ne les offrait nulle part.
+    /// `StoryComposerViewModel.applyFilter` existent de bout en bout ;
+    /// l'éditeur plein écran, lui, ne les offrait nulle part.
     ///
     /// **Sa portée est la SLIDE, pas l'objet**, et c'est dit ici parce que rien
     /// dans le nom ne le dirait : `applyFilter` écrit `currentEffects.filter`.
@@ -117,14 +116,11 @@ nonisolated enum MediaEditTool: String, CaseIterable, Hashable, Sendable {
     /// est ce que le composer publie dans `ComposerMediaAccessibility`, plutôt
     /// que `ComposerMediaAccessibility.empty`.
     ///
-    /// > `MediaAccessibilityPanel` existe aussi dans l'atelier : il est monté par
-    /// > `ComposerToolPanelHost` → `ComposerBottomBand`, la bande de l'atelier
-    /// > plein écran — là où l'on ne va plus.
-    ///
     /// **Sa portée est l'OBJET**, contrairement au filtre : un texte alternatif
     /// décrit CE média, pas la slide. C'est aussi ce qui le sépare de
     /// `allowSoundExtraction`, drapeau UNIQUE de la publication — les réunir
-    /// serait l'erreur que `MediaAccessibilityPanel` avait déjà écartée.
+    /// serait l'erreur que le panneau d'accessibilité de l'ancien atelier
+    /// avait déjà écartée.
     case altText
 
     /// **Ce que le rail sert pour un média.** `crop` et `split` restent hors du
@@ -260,9 +256,10 @@ nonisolated enum ComposerObjectEditorRail {
     ///
     /// ## Le piège écarté, parce qu'il était tentant
     ///
-    /// `ClipInspector.supportsTransform(kind:isBackground:)` semblait être la
-    /// règle à réemployer. Elle ne l'est pas : elle répond à « la TIMELINE
-    /// peut-elle régler ces propriétés ? » — son doc-comment le dit,
+    /// La règle « supporte transform » de l'ancien inspecteur de clip de la
+    /// timeline semblait être la règle à réemployer. Elle ne l'était pas : elle
+    /// répondait à « la TIMELINE peut-elle régler ces propriétés ? » — son
+    /// doc-comment le disait,
     /// « `SetClipPropertyCommand` refuse ses propriétés, elles se règlent au
     /// doigt sur le canvas » — et non à « cette famille a-t-elle telle entrée ».
     /// Un sticker n'y « supporte pas transform » alors qu'il porte bien x, y,
@@ -666,5 +663,39 @@ struct ComposerObjectEditorOptionsHeightKey: PreferenceKey {
     static let defaultValue: CGFloat = 0
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
         value = max(value, nextValue())
+    }
+}
+
+// MARK: - Supprimer et changer de plan depuis l'éditeur (#5028)
+
+/// > Directive porteur (#5028) : « en dessous de undo redo une poubelle
+/// > permet de supprimer l'objet entièrement ou de le descendre/remonter dans
+/// > les layers du plan ».
+///
+/// **La MÊME politique que la scène, jamais une seconde liste** : ce que
+/// `ComposerTrailingRailPolicy` accorde à l'objet pour l'hôte de scène, réduit
+/// aux actions qui portent sur l'objet RÉGLÉ. L'ordre des plans se fait au
+/// toucher (#13918) : tant que la scène ne sert ni « Monter » ni « Reculer »,
+/// le filtre les retranche ici aussi. Le jour où elle les servira,
+/// `ComposerObjectEditorPresenter.perform` devra les exécuter par la même
+/// primitive que la scène.
+extension ComposerObjectEditorRail {
+
+    nonisolated static let objectActionScope: Set<StoryCanvasContextAction> = [.delete, .bringForward, .sendBackward]
+
+    nonisolated static func objectActions(slide: StorySlide, objectId: String) -> [StoryCanvasContextAction] {
+        guard slide.sceneObject(id: objectId) != nil else { return [] }
+        return ComposerTrailingRailPolicy.actions(
+            slide: slide,
+            selectedId: objectId,
+            served: ComposerTrailingColumn.servedActions.intersection(objectActionScope),
+            hasEditor: false,
+            canLeaveScene: false)
+    }
+
+    /// **Supprimer ferme l'écran** : l'objet réglé a disparu, et un éditeur sans
+    /// sujet n'est pas un état. Changer de plan garde l'objet ouvert.
+    nonisolated static func closesEditor(after action: StoryCanvasContextAction) -> Bool {
+        action == .delete
     }
 }

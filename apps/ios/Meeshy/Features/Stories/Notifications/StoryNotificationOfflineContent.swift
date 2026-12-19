@@ -36,22 +36,19 @@ public struct StoryNotificationOfflineContent: View {
 
             VStack(spacing: MeeshySpacing.xl) {
                 Image(systemName: cause.symbolName)
-                    .font(.system(size: 40))
+                    .font(MeeshyFont.fixedGlyph(40))
                     .foregroundStyle(.white.opacity(MeeshyOpacity.intense))
                     .accessibilityHidden(true)
                 VStack(spacing: MeeshySpacing.sm) {
                     Text(cause.title)
                         .font(.title3.bold())
                         .foregroundStyle(.white)
-                    Text(cause.message)
-                        .font(.subheadline)
-                        .foregroundStyle(.white.opacity(MeeshyOpacity.heavy))
+                    ContentFetchFailureMessage(message: cause.message, tint: .white.opacity(MeeshyOpacity.heavy))
                 }
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, MeeshySpacing.xxxl)
 
                 Button {
-                    HapticFeedback.light()
                     onRetry()
                 } label: {
                     Text(String(localized: "story.viewer.retry", defaultValue: "Réessayer", bundle: .main))

@@ -66,6 +66,7 @@ jest.mock('../../../../utils/withMutationLog', () => ({
 }));
 
 import { registerInteractionRoutes } from '../../../../routes/posts/interactions';
+import { usableAccountsFindMany } from '../../../helpers/usable-accounts';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -90,6 +91,7 @@ function makePrisma(opts: { post?: unknown; isFriend?: boolean; isDirectContact?
     postImpression: { create: jest.fn<any>(), createMany: jest.fn<any>() },
     friendRequest: { findFirst: jest.fn<any>().mockResolvedValue(opts.isFriend ? { id: 'fr-1' } : null) },
     userRelation: { findUnique: jest.fn<any>().mockResolvedValue(null), findMany: jest.fn<any>().mockResolvedValue([]) },
+    user: { findMany: usableAccountsFindMany() },
     communityMember: { findMany: jest.fn<any>().mockResolvedValue([]), findFirst: jest.fn<any>().mockResolvedValue(null) },
     participant: {
       findMany: jest.fn<any>().mockResolvedValue(opts.isDirectContact ? [{ conversationId: 'conv-1' }] : []),
@@ -248,6 +250,7 @@ function makeRedirectPrisma(byId: Record<string, unknown | null>) {
     postImpression: { create: jest.fn<any>(), createMany: jest.fn<any>() },
     friendRequest: { findFirst: jest.fn<any>().mockResolvedValue(null) },
     userRelation: { findUnique: jest.fn<any>().mockResolvedValue(null), findMany: jest.fn<any>().mockResolvedValue([]) },
+    user: { findMany: usableAccountsFindMany() },
     communityMember: { findMany: jest.fn<any>().mockResolvedValue([]), findFirst: jest.fn<any>().mockResolvedValue(null) },
     participant: { findMany: jest.fn<any>().mockResolvedValue([]), findFirst: jest.fn<any>().mockResolvedValue(null) },
   } as any;

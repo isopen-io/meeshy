@@ -31,9 +31,12 @@ describe('la capture photo de la coque Android (#7930)', () => {
   });
 
   test('la photothèque (#9120) choisit images ET vidéos, et n’ouvre jamais l’appareil photo', () => {
-    for (const source of [lire('src', 'components', 'composer-attachment-panel.tsx'), lire('src', 'components', 'composer-top-row.tsx')]) {
-      expect(source).toContain('accept="image/*,video/*"');
-    }
+    /* La porte photo de la ligne (#24424, § A2) ouvre la photothèque à l'appui long : images ET vidéos, sans caméra. */
+    expect(lire('src', 'components', 'composer-attachment-panel.tsx')).toContain('accept="image/*,video/*"');
+    const composeur = lire('src', 'components', 'composer.tsx');
+    const bibliotheque = composeur.slice(composeur.indexOf('ref={library}'), composeur.indexOf('/>', composeur.indexOf('ref={library}')));
+    expect(bibliotheque).toContain('accept="image/*,video/*"');
+    expect(bibliotheque).not.toContain('capture');
     const panneau = lire('src', 'components', 'composer-attachment-panel.tsx');
     const tuile = panneau.slice(panneau.indexOf('id="photo"'), panneau.indexOf('</FileSource>', panneau.indexOf('id="photo"')));
     expect(tuile).toContain('accept="image/*,video/*"');

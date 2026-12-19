@@ -11,6 +11,12 @@ import MeeshyUI
 struct RootNotificationNavigator {
     let router: Router
     let conversationOpener: RootConversationOpener
+    /// « Tu as la charge ? » touchée dans la liste : la modale de réponse (ou « Cette demande n'existe plus »).
+    var openBatteryAsk: @MainActor (BatteryAsked) -> Void = { RootNotificationNavigator.openLiveBatteryAsk($0) }
+
+    static func openLiveBatteryAsk(_ ask: BatteryAsked) {
+        Task { await BatteryAskCenter.live.open(ask) }
+    }
 
     typealias NotificationNavContext = RootView.NotificationNavContext
 
@@ -44,9 +50,9 @@ struct RootNotificationNavigator {
     /// conversations.
     private func openSocialContent(_ ctx: NotificationNavContext, postId: String) {
         DetailOpenSources.shared.markOpenedFromNotification(postId)
-        // Story, réel ou feuille en cours : le routeur les referme d'abord, par
-        // le site des conversations (#10543) — la cible ne s'ouvre plus dessous.
-        router.clearPresentedSurfaces { _ in showSocialContent(ctx, postId: postId) }
+        // Story, réel ou feuille en cours : le routeur les referme d'abord
+        // (#10543), et la cible ne s'ouvre qu'une fois leur départ fini (#18443).
+        router.present(afterPresentedSurfacesLeave: { showSocialContent(ctx, postId: postId) })
     }
 
     private func showSocialContent(_ ctx: NotificationNavContext, postId: String) {
@@ -82,41 +88,74 @@ struct RootNotificationNavigator {
         }
     }
 
+    /// Une notification sociale ouvre son contenu par le MÊME site que la mention hors conversation : la
+    /// surface en cours se referme, puis la cible s'ouvre (#10543). Sans entité à ouvrir (certains anciens
+    /// pushs ne portent que la conversation), la conversation — jamais un tap muet.
+    private func openSocialNotification(_ ctx: NotificationNavContext) {
+        guard let postId = ctx.postId, !postId.isEmpty else {
+            if let conversationId = ctx.conversationId, !conversationId.isEmpty {
+                conversationOpener.navigateToConversationById(conversationId)
+            }
+            return
+        }
+        openSocialContent(ctx, postId: postId)
+    }
+
+    private func openMessageNotification(_ ctx: NotificationNavContext) {
+        guard let conversationId = ctx.conversationId, !conversationId.isEmpty else {
+            // A mention lives EITHER in a conversation OR in a post/comment
+            // (`createPostMentionNotificationsBatch` /
+            // `createCommentMentionNotificationsBatch` ship a `postId` and
+            // no `conversationId`). Without this fallback the tap was a
+            // dead end for every mention made outside a chat.
+            if let postId = ctx.postId, !postId.isEmpty {
+                openSocialContent(ctx, postId: postId)
+            }
+            return
+        }
+        conversationOpener.navigateToConversationById(conversationId, highlightMessageId: ctx.messageId)
+    }
+
+    /// Une demande de position (#24087) : la fiche du demandeur, où la feuille de partage s'ouvre sur la position exacte.
+    private func openPositionRequest(_ ctx: NotificationNavContext) -> Bool {
+        guard let requester = ctx.positionRequester else { return false }
+        SharedLocationRequestInbox.shared.note(requester)
+        router.presentProfileSheet(ProfileSheetUser(userId: requester, username: ctx.senderUsername ?? requester))
+        return true
+    }
+
+    private func openPersonNotification(_ ctx: NotificationNavContext) {
+        if let ask = ctx.batteryAsk { openBatteryAsk(ask) } else if let senderId = ctx.senderId {
+            router.presentProfileSheet(ProfileSheetUser(userId: senderId, username: ctx.senderUsername ?? senderId))
+        }
+    }
+
     func navigateFromNotification(_ ctx: NotificationNavContext) {
+        if openPositionRequest(ctx) { return }
         switch ctx.type {
-        case .newMessage, .legacyNewMessage, .messageReply, .reply, .legacyStoryReply,
+        case .newMessage, .legacyNewMessage, .voicemail, .messageReply, .reply, .legacyStoryReply,
              .messageReaction, .reaction, .legacyMessageReaction,
              .userMentioned, .mention, .legacyMention,
              .translationCompleted, .translationReady, .legacyTranslationReady, .transcriptionCompleted,
              .messageEdited, .messageDeleted, .messagePinned, .messageForwarded:
-            guard let conversationId = ctx.conversationId, !conversationId.isEmpty else {
-                // A mention lives EITHER in a conversation OR in a post/comment
-                // (`createPostMentionNotificationsBatch` /
-                // `createCommentMentionNotificationsBatch` ship a `postId` and
-                // no `conversationId`). Without this fallback the tap was a
-                // dead end for every mention made outside a chat.
-                if let postId = ctx.postId, !postId.isEmpty {
-                    openSocialContent(ctx, postId: postId)
-                }
-                return
-            }
-            conversationOpener.navigateToConversationById(conversationId, highlightMessageId: ctx.messageId)
+            openMessageNotification(ctx)
 
         case .friendRequest, .contactRequest, .legacyFriendRequest,
              .friendAccepted, .contactAccepted, .legacyFriendAccepted,
-             .contactJoined, .contactRecentlyActive, .legacyStatusUpdate:
-            if let senderId = ctx.senderId {
-                router.deepLinkProfileUser = ProfileSheetUser(
-                    userId: senderId,
-                    username: ctx.senderUsername ?? senderId
-                )
-            }
+             .contactJoined, .contactRecentlyActive, .relationAcquaintance, .deviceBattery, .deviceBatteryAsk, .deviceUnreachable,
+             .inactivityAlert, .legacyStatusUpdate:
+            openPersonNotification(ctx)
+
+        case .bloodProximity: if let personMap = ctx.personMap { router.presentPersonMap(personMap) } // Sa carte (#20540)
 
         case .communityInvite, .communityJoined, .communityLeft,
              .legacyGroupInvite, .legacyGroupJoined, .legacyGroupLeft,
              .memberJoined, .memberLeft, .memberRemoved, .memberPromoted, .memberDemoted, .memberRoleChanged,
              .addedToConversation, .newConversation, .newConversationDirect, .newConversationGroup, .removedFromConversation:
-            if let conversationId = ctx.conversationId, !conversationId.isEmpty {
+            // #18052 — « Ajouté à la communauté Y » nomme la communauté : son détail s'ouvre.
+            if let communityId = ctx.communityId, !communityId.isEmpty {
+                router.present(afterPresentedSurfacesLeave: { router.push(.communityDetail(communityId)) })
+            } else if let conversationId = ctx.conversationId, !conversationId.isEmpty {
                 conversationOpener.navigateToConversationById(conversationId)
             }
 
@@ -159,47 +198,35 @@ struct RootNotificationNavigator {
              .postComment, .legacyPostComment, .commentLike, .commentReply, .commentReaction,
              .storyReaction, .statusReaction, .contentRemoved,
              .storyNewComment, .friendStoryComment, .storyThreadReply,
-             .friendNewStory, .friendNewMood:
-            guard let postId = ctx.postId, !postId.isEmpty else {
-                // No entity to open — some legacy social pushes only carry the
-                // conversation. Never a dead end.
-                if let conversationId = ctx.conversationId, !conversationId.isEmpty {
-                    conversationOpener.navigateToConversationById(conversationId)
-                }
-                return
-            }
-            // Le MÊME site que la mention hors conversation : la surface en
-            // cours se referme, puis la cible s'ouvre (#10543).
-            openSocialContent(ctx, postId: postId)
+             .friendNewStory, .friendNewMood, .friendContentReaction, .friendContentShare, .friendContentRepost, .friendContentQuote:
+            openSocialNotification(ctx)
 
         case .achievementUnlocked, .legacyAchievementUnlocked, .streakMilestone, .levelUp, .badgeEarned:
-            // Un palier annoncé ouvre le tableau de bord qui le RESTITUE
-            // (#5698) — pas les statistiques, qui ne connaissent pas ces paliers.
-            //
-            // Et il se CÉLÈBRE d'abord (#5809) : `EngagementRevealHost` couvre
-            // le tableau de bord dès que ce palier est posé. `nil` quand la
-            // charge ne dit pas lequel — on n'en invente pas, et le tap se
-            // comporte alors exactement comme avant.
-            router.pendingEngagementReveal = ctx.reveal
-            // … puis ouvre la FICHE de son concept, au-dessus de la première page (#9564, carte de navigation).
-            router.openGame(at: GameNavigationMap.entry(for: ctx.type) ?? .progression)
+            // Un palier annoncé ouvre le tableau de bord qui le RESTITUE (#5698), et il s'y CÉLÈBRE d'abord (#5809) :
+            // `EngagementRevealHost` le couvre dès que ce palier est posé ; `nil` quand la charge ne dit pas lequel —
+            // on n'en invente pas. Puis la FICHE de son concept s'ouvre, au-dessus de la première page (#9564).
+            router.present(afterPresentedSurfacesLeave: {
+                router.pendingEngagementReveal = ctx.reveal
+                router.openGame(at: GameNavigationMap.entry(for: ctx.type) ?? .progression)
+            })
 
-        case .gameDuoInvited, .gameDuoAccepted, .gameLeagueResult, .gameSeasonStep, .gameMissionWindow:
+        case .gameDuoInvited, .gameDuoAccepted, .gameLeagueResult, .gameSeasonStep, .gameMissionWindow, .gameFlameEvening:
             // Une notification du jeu (#9490, #9539) ouvre l'écran que la carte de navigation nomme (#9564) : le
             // Classement pour un duo ou un résultat de ligue, la Saison pour une étape, la fiche des Missions à ses
             // gestes — posé sur son chemin complet, le retour remonte la chaîne. Le type décide, jamais la métadonnée.
-            router.openGame(at: GameNavigationMap.entry(for: ctx.type) ?? .progression)
+            router.present(afterPresentedSurfacesLeave: {
+                router.openGame(at: GameNavigationMap.entry(for: ctx.type) ?? .progression)
+            })
 
         case .legacyAffiliateSignup:
-            router.push(.affiliate)
+            router.present(afterPresentedSurfacesLeave: { router.push(.affiliate) })
 
         case .securityAlert, .loginNewDevice, .legacySystemAlert,
              .passwordChanged, .twoFactorEnabled, .twoFactorDisabled,
              .system, .maintenance, .updateAvailable, .voiceCloneReady, .reportResolved:
-            // Pas d'entité cible : ouvrir la liste des notifications plutôt
-            // qu'un tap muet — l'utilisateur retrouve au moins la notification
-            // (et son détail) qu'il vient de toucher.
-            router.push(.notifications)
+            // Pas d'entité cible : la liste des notifications plutôt qu'un tap muet (il y retrouve son détail).
+            router.present(afterPresentedSurfacesLeave: { router.push(.notifications) })
+        case .wellnessCheck: Task { await InactivityCheckCenter.shared.answerWellness() } // « Je vais bien » (#18738)
         }
     }
 

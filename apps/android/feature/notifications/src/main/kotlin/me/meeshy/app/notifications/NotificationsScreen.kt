@@ -1,10 +1,12 @@
 package me.meeshy.app.notifications
 
 import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.EaseInOut
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -15,6 +17,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -34,16 +37,21 @@ import me.meeshy.sdk.model.chrome.CollapsibleHeaderMetrics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.meeshy.feature.notifications.R
 import me.meeshy.sdk.model.ApiNotification
+import me.meeshy.sdk.model.relation.PositionRequestInbox
 import me.meeshy.sdk.model.story.StoryNotificationContext
 import me.meeshy.sdk.model.game.GameTarget
 import me.meeshy.sdk.model.NotificationQuickAction
 import me.meeshy.ui.component.chrome.MeeshyBackground
 import me.meeshy.ui.component.refresh.MeeshyRefreshableBox
+import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.component.kit.MeeshyGlassRecipe
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.theme.MeeshySpacing
 
+/** Squelette, erreur, vide et liste se relaient au fondu d'état du kit (200 ms). */
+private const val PANE_CROSSFADE_MILLIS = MeeshyGlassRecipe.TONE_FADE_MILLIS
+
 private const val PREFETCH_DISTANCE = 4
-private const val LIST_ANIMATION_MS = 250
 
 /**
  * @param onOpenConversation Navigate to a conversation ([NotificationDestination.Conversation]) — also
@@ -52,6 +60,7 @@ private const val LIST_ANIMATION_MS = 250
  * @param onOpenReel Navigate to a réel, anchored at its id ([NotificationDestination.Reel]).
  * @param onOpenStory Navigate to a user's story tray ([NotificationDestination.Story]).
  * @param onOpenProfile Navigate to a user's profile ([NotificationDestination.Profile]).
+ * @param onOpenCommunity Navigate to a community's detail ([NotificationDestination.Community]).
  * @param onOpenGame Navigate to the game screen a level/streak/badge/duo/league notice names ([NotificationDestination.Game]).
  *
  * Every parameter defaults to a no-op so existing callers keep compiling; wiring them is what
@@ -69,6 +78,8 @@ fun NotificationsScreen(
     onOpenMood: (String) -> Unit = onOpenPost,
     onOpenProfile: (String) -> Unit = {},
     onOpenGame: (GameTarget) -> Unit = {},
+    onOpenCommunity: (String) -> Unit = {},
+    onOpenPersonMap: (String) -> Unit = onOpenProfile,
     onOpenStoryContent: ((NotificationDestination.StoryContent, StoryNotificationContext) -> Unit)? = null,
     revealTap: EngagementRevealTapViewModel = hiltViewModel(),
     toasts: NotificationFeedbackToasts = hiltViewModel(),
@@ -83,6 +94,8 @@ fun NotificationsScreen(
     val openMood by rememberUpdatedState(onOpenMood)
     val openProfile by rememberUpdatedState(onOpenProfile)
     val openGame by rememberUpdatedState(onOpenGame)
+    val openCommunity by rememberUpdatedState(onOpenCommunity)
+    val openPersonMap by rememberUpdatedState(onOpenPersonMap)
     val openStoryContent by rememberUpdatedState(onOpenStoryContent)
 
     LaunchedEffect(viewModel) {
@@ -101,6 +114,7 @@ fun NotificationsScreen(
             haptics.light()
             viewModel.markAsRead(notification.id)
             revealTap.onOpened(notification)
+            PositionRequestInbox.shared.noteTapped(notification.type, notification.actor?.id, System.currentTimeMillis())
             NotificationDestinationResolver.resolve(notification).dispatch(
                 onOpenConversation = { openConversation(it) },
                 onOpenPost = { openPost(it) },
@@ -109,6 +123,8 @@ fun NotificationsScreen(
                 onOpenProfile = { openProfile(it) },
                 onOpenMood = { openMood(it) },
                 onOpenGame = { openGame(it) },
+                onOpenCommunity = { openCommunity(it) },
+                onOpenPersonMap = { openPersonMap(it) },
                 onOpenStoryContent = { target ->
                     openStoryContent?.invoke(target, StoryNotificationContext.from(notification, System.currentTimeMillis()))
                         ?: openPost(target.postId)
@@ -156,33 +172,54 @@ fun NotificationsScreen(
         }
     }
 
+    NotificationsFrame(
+        header = {
+            NotificationListHeader(
+                scrollOffsetDp = scrollOffsetDp,
+                unreadCount = state.unreadCount,
+                onBack = onBack,
+                onMarkAllRead = onMarkAllRead,
+            )
+        },
+    ) {
+        NotificationCategoryBar(selected = state.selectedCategory, onSelect = onSelectCategory)
+        MeeshyRefreshableBox(
+            onRefresh = viewModel::pullRefresh,
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            NotificationPanes(
+                state = state,
+                listState = listState,
+                onOpen = onOpen,
+                onMarkRead = onMarkRead,
+                onDelete = onDelete,
+                onQuickAction = onQuickAction,
+                onRetry = onRetry,
+                onLoadMore = viewModel::loadMore,
+            )
+        }
+    }
+}
+
+/**
+ * La page de la cloche : le fond de marque, l'en-tête qui porte la barre d'état, puis le corps. L'en-tête repliable
+ * se pose SOUS la barre d'état et la porte lui-même (iOS `CollapsibleHeader` sous la zone sûre) : la page ne la
+ * reprend pas, sinon une bande vide de sa hauteur précède le titre (#22323).
+ */
+@Composable
+internal fun NotificationsFrame(
+    header: @Composable () -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     MeeshyBackground {
         Scaffold(
             containerColor = Color.Transparent,
+            contentWindowInsets = ScaffoldDefaults.contentWindowInsets
+                .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
         ) { padding ->
             Column(modifier = Modifier.fillMaxSize().padding(padding)) {
-                NotificationListHeader(
-                    scrollOffsetDp = scrollOffsetDp,
-                    unreadCount = state.unreadCount,
-                    onBack = onBack,
-                    onMarkAllRead = onMarkAllRead,
-                )
-                NotificationCategoryBar(selected = state.selectedCategory, onSelect = onSelectCategory)
-                MeeshyRefreshableBox(
-                    onRefresh = viewModel::pullRefresh,
-                    modifier = Modifier.fillMaxSize(),
-                ) {
-                    NotificationPanes(
-                        state = state,
-                        listState = listState,
-                        onOpen = onOpen,
-                        onMarkRead = onMarkRead,
-                        onDelete = onDelete,
-                        onQuickAction = onQuickAction,
-                        onRetry = onRetry,
-                        onLoadMore = viewModel::loadMore,
-                    )
-                }
+                header()
+                content()
             }
         }
     }
@@ -200,6 +237,7 @@ private fun NotificationPanes(
     listState: androidx.compose.foundation.lazy.LazyListState,
 ) {
     val rows = remember(state.selectedCategory, state.notifications, state.categoryRows) { state.filteredNotifications }
+    val reduceMotion = LocalReduceMotion.current
     val pane = NotificationListStateReducer.pane(
         hasRows = rows.isNotEmpty(),
         isLoading = state.isLoading || state.isCategoryLoading,
@@ -208,7 +246,8 @@ private fun NotificationPanes(
 
     LaunchedEffect(state.selectedCategory) { listState.scrollToItem(0) }
     LaunchedEffect(rows.firstOrNull()?.id) {
-        if (listState.firstVisibleItemIndex <= 1) listState.animateScrollToItem(0)
+        if (listState.firstVisibleItemIndex > 1) return@LaunchedEffect
+        if (NotificationListMotion.animatesScrollToTop(reduceMotion)) listState.animateScrollToItem(0) else listState.scrollToItem(0)
     }
     val nearEnd by remember(listState) {
         derivedStateOf {
@@ -219,7 +258,7 @@ private fun NotificationPanes(
     }
     LaunchedEffect(nearEnd, state.canLoadMore, rows.size) { if (nearEnd && state.canLoadMore) onLoadMore() }
 
-    Crossfade(targetState = pane, animationSpec = tween(200), label = "notification-pane", modifier = Modifier.fillMaxSize()) { target ->
+    Crossfade(targetState = pane, animationSpec = tween(PANE_CROSSFADE_MILLIS), label = "notification-pane", modifier = Modifier.fillMaxSize()) { target ->
         when (target) {
             NotificationListPane.Skeleton -> NotificationListSkeleton()
             NotificationListPane.Error -> NotificationListErrorState(onRetry = onRetry)
@@ -233,14 +272,15 @@ private fun NotificationPanes(
                         notification = notification,
                         isFriend = notification.actor?.id in state.friendIds,
                         isConnectRequested = notification.actor?.id in state.connectRequestedIds,
+                        isWriteInFlight = notification.actor?.id in state.writeInFlightIds,
                         onOpen = onOpen,
                         onMarkRead = onMarkRead,
                         onDelete = onDelete,
                         onQuickAction = onQuickAction,
                         modifier = Modifier.animateItem(
-                            fadeInSpec = tween(LIST_ANIMATION_MS, easing = EaseInOut),
-                            placementSpec = tween(LIST_ANIMATION_MS, easing = EaseInOut),
-                            fadeOutSpec = tween(LIST_ANIMATION_MS, easing = EaseInOut),
+                            fadeInSpec = NotificationListMotion.rowFade(),
+                            placementSpec = NotificationListMotion.rowPlacement(reduceMotion),
+                            fadeOutSpec = NotificationListMotion.rowFade(),
                         ),
                     )
                 }

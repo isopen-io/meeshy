@@ -1,0 +1,284 @@
+/* LES RAILS D'ACTIONS DES BORDS (K12, #17724) — la géométrie, le mouvement et le
+   dessin d'une rangée. Le VERRE n'est pas ici : il vient de K01 (`glass-kit.css`,
+   posé par `MeeshyGlass`) ; le disque d'un bouton court est celui de K02. Aucun
+   nombre n'est écrit : chaque valeur vient de `meeshy-edge-rails-recipe.ts`, qui la
+   pose en propriétés `--kit-rail-*` ; `meeshy-edge-rails.test.tsx` les compare aux
+   vecteurs de parité (`docs/product/kit/K12-MeeshyEdgeRails.vectors.json`).
+   Seules la transformation et l'opacité s'animent (translation d'un rail court,
+   fondu du grisé, fond d'une rangée) ; jamais la largeur, l'ombre ni la mise en page. */
+@layer components {
+  .kit-rails,
+  .kit-rail-layer {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+  }
+
+  .kit-rail-place {
+    position: absolute;
+    inset-block: var(--kit-rail-clear-top) var(--kit-rail-clear-bottom);
+    inset-inline: 0;
+    display: flex;
+    align-items: center;
+    padding-inline: var(--kit-rail-pad-inline);
+    pointer-events: none;
+  }
+
+  .kit-rail-layer[data-side='leading'] > .kit-rail-place {
+    justify-content: flex-start;
+  }
+
+  .kit-rail-layer[data-side='trailing'] > .kit-rail-place {
+    justify-content: flex-end;
+  }
+
+  .kit-rail-motion,
+  .kit-rail-dim {
+    display: flex;
+    min-block-size: 0;
+    max-block-size: 100%;
+  }
+
+  .kit-rail-motion {
+    pointer-events: auto;
+    transition:
+      transform var(--kit-rail-slide) ease-in-out,
+      opacity var(--kit-rail-slide) ease-in-out;
+  }
+
+  .kit-rail-dim {
+    opacity: var(--kit-rail-dim-opacity);
+    transition: opacity var(--kit-rail-dim-ms) ease-in-out;
+  }
+
+  .kit-rail-motion[data-away] {
+    opacity: 0;
+    transform: translateX(var(--kit-rail-away-ltr));
+  }
+
+  .kit-rail-motion[data-away]:dir(rtl) {
+    transform: translateX(var(--kit-rail-away-rtl));
+  }
+
+  .kit-rail {
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    min-block-size: 0;
+    max-block-size: 100%;
+    color: var(--color-on-media);
+  }
+
+  .kit-rail--compact {
+    inline-size: var(--kit-rail-compact-width);
+    border-radius: var(--ios-radius-full);
+    overflow: clip;
+  }
+
+  .kit-rail--labeled {
+    inline-size: var(--kit-rail-width);
+    padding: var(--kit-rail-padding);
+    gap: var(--kit-rail-row-gap);
+    border-radius: var(--kit-rail-radius);
+  }
+
+  .kit-rail__scroll {
+    display: flex;
+    flex-direction: column;
+    flex: 0 1 auto;
+    min-block-size: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+  }
+
+  .kit-rail__scroll::-webkit-scrollbar {
+    display: none;
+  }
+
+  .kit-rail--compact > .kit-rail__scroll {
+    gap: var(--kit-rail-compact-gap);
+    padding: var(--kit-rail-compact-padding);
+  }
+
+  .kit-rail--labeled > .kit-rail__scroll {
+    gap: var(--kit-rail-row-gap);
+  }
+
+  .kit-rail__scroll[data-scrolls] {
+    mask-image: linear-gradient(to bottom, transparent, #000 var(--kit-rail-fade-start, 0px), #000 calc(100% - var(--kit-rail-fade-end, 0px)), transparent);
+  }
+
+  .kit-rail__cell {
+    display: block;
+    flex: none;
+    inline-size: var(--kit-rail-disc);
+    block-size: var(--kit-rail-disc);
+    opacity: var(--kit-rail-cell-opacity, 1);
+  }
+
+  .kit-rail--labeled .kit-rail__cell {
+    inline-size: auto;
+    min-block-size: var(--kit-rail-row-height);
+  }
+
+  .kit-rail__hairline {
+    flex: none;
+    block-size: var(--kit-rail-hairline-height);
+    margin-inline: var(--kit-rail-hairline-inset);
+    background-color: color-mix(in srgb, var(--color-on-media) calc(var(--kit-rail-hairline-opacity) * 100%), transparent);
+  }
+
+  .kit-rail__header {
+    padding-block: var(--kit-rail-header-top) var(--kit-rail-header-bottom);
+    padding-inline-start: var(--kit-rail-header-leading);
+    font-size: calc(var(--kit-rail-header-size) / 16 * 1rem);
+    font-weight: 800;
+    letter-spacing: calc(var(--kit-rail-header-tracking) * 1em);
+    text-transform: uppercase;
+    color: color-mix(in srgb, var(--color-on-media) calc(var(--kit-rail-header-opacity) * 100%), transparent);
+  }
+
+  .kit-rail__foot {
+    display: flex;
+    flex-direction: column;
+    gap: var(--kit-rail-foot-inset);
+    padding-block-start: var(--kit-rail-foot-top);
+  }
+
+  .kit-rail__foot-row {
+    display: flex;
+    gap: var(--kit-rail-foot-gap);
+  }
+
+  .kit-rail__dot {
+    display: block;
+    inline-size: var(--kit-rail-dot);
+    block-size: var(--kit-rail-dot);
+    margin: var(--kit-rail-dot-inset);
+    border-radius: var(--ios-radius-full);
+    background-color: var(--ios-indigo-500);
+  }
+}
+
+.kit-rail-row {
+  display: block;
+  flex: none;
+  inline-size: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--kit-rail-row-radius);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  user-select: none;
+}
+
+.kit-rail-row:disabled {
+  cursor: default;
+}
+
+.kit-rail-row:focus-visible {
+  outline: 2px solid var(--color-on-media);
+  outline-offset: -2px;
+  box-shadow: inset 0 0 0 4px var(--ios-media-backdrop);
+}
+
+.kit-rail-face {
+  position: relative;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  min-block-size: var(--kit-rail-row-height);
+  padding-inline-end: var(--kit-rail-trailing);
+  gap: var(--kit-rail-glyph-gap);
+  border-radius: var(--kit-rail-row-radius);
+  color: var(--color-on-media);
+  opacity: var(--kit-rail-face-opacity, 1);
+  transition: color var(--kit-rail-tint-ms) ease;
+}
+
+.kit-rail-face[data-lit] {
+  color: var(--ios-indigo-950);
+}
+
+.kit-rail-face[data-role='destructive']:not([data-lit]) {
+  color: var(--color-error-soft);
+}
+
+.kit-rail-face__fill {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background-color: var(--color-on-media);
+  opacity: var(--kit-rail-fill-rest);
+  pointer-events: none;
+  transition: opacity var(--kit-rail-tint-ms) ease;
+}
+
+.kit-rail-face__glyph {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  inline-size: var(--kit-rail-glyph-side);
+  block-size: var(--kit-rail-glyph-side);
+  font-size: var(--kit-rail-glyph-size);
+  font-weight: 600;
+  line-height: 1;
+}
+
+.kit-rail-face__glyph > svg {
+  inline-size: 1em;
+  block-size: 1em;
+}
+
+.kit-rail-face__word {
+  position: relative;
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--kit-rail-word-lines);
+  line-clamp: var(--kit-rail-word-lines);
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-size: calc(var(--kit-rail-word-size) / 16 * 1rem);
+  font-weight: 600;
+  line-height: 1.25;
+  text-align: start;
+}
+
+.kit-rail-face[data-large-text] .kit-rail-face__word {
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+@media (hover: hover) {
+  .kit-rail-row:hover:not(:disabled) .kit-rail-face__fill {
+    opacity: var(--kit-rail-fill-hover);
+  }
+}
+
+.kit-rail-row:active:not(:disabled) .kit-rail-face__fill,
+.kit-rail-face[data-pressed] .kit-rail-face__fill,
+:where(button, [role='button'], a[href], label, summary):active:not(.kit-rail-row) > .kit-rail-face .kit-rail-face__fill {
+  opacity: var(--kit-rail-fill-pressed);
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kit-rail-motion[data-away] {
+    transform: none;
+  }
+
+  .kit-rail-face,
+  .kit-rail-face__fill {
+    transition: none;
+  }
+}

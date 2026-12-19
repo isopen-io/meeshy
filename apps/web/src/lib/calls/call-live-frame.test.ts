@@ -1,7 +1,17 @@
 import { describe, expect, test } from 'bun:test';
 import { CLIENT_EVENTS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events/event-names';
 
-import { createCallLiveFrame, decodeLiveFrameSelected, isLiveFrameId, liveFrameDuo, toggledHold, type LiveFrameDeps } from './call-live-frame';
+import {
+  createCallLiveFrame,
+  decodeLiveFrameSelected,
+  isLiveFrameId,
+  liveFrameDuo,
+  liveFrameMayShowProposal,
+  liveFramePeerReleaseDropsMine,
+  liveFrameReleaseReachesPeer,
+  toggledHold,
+  type LiveFrameDeps,
+} from './call-live-frame';
 import { createCallLiveFrameStore } from './call-live-frame-store';
 import { createCallStore, type ActiveCall, type CallMember } from './call-store';
 
@@ -160,6 +170,186 @@ describe('mon cadre (C1)', () => {
   });
 });
 
+describe('relâcher « Cadre » retire le cadre partagé chez les deux (C1.10, #18183)', () => {
+  const WITHDRAWAL = { event: CLIENT_EVENTS.CALL_FRAME_SELECT, payload: { callId: CALL, frameId: null } };
+
+  test('la loi : relâcher prévient l’autre quand ma proposition attend, ou quand il montre le même cadre (mêmes vecteurs que `CallLiveFrameRule` iOS et Android)', () => {
+    expect(liveFrameReleaseReachesPeer({ frameId: 'jovial.a', sentProposal: 'jovial.a', peerFrameId: null })).toBe(true);
+    expect(liveFrameReleaseReachesPeer({ frameId: 'jovial.a', sentProposal: null, peerFrameId: 'jovial.a' })).toBe(true);
+    expect(liveFrameReleaseReachesPeer({ frameId: 'jovial.a', sentProposal: null, peerFrameId: 'jovial.b' })).toBe(false);
+    expect(liveFrameReleaseReachesPeer({ frameId: 'jovial.a', sentProposal: null, peerFrameId: null })).toBe(false);
+    expect(liveFrameReleaseReachesPeer({ frameId: null, sentProposal: null, peerFrameId: null })).toBe(false);
+    expect(liveFrameReleaseReachesPeer({ frameId: null, sentProposal: null, peerFrameId: 'jovial.a' })).toBe(false);
+  });
+
+  test('la loi : le retrait de l’autre fait tomber mon cadre quand c’est celui qu’il montrait — jamais un autre', () => {
+    expect(liveFramePeerReleaseDropsMine({ frameId: 'jovial.a', peerFrameId: 'jovial.a' })).toBe(true);
+    expect(liveFramePeerReleaseDropsMine({ frameId: 'jovial.a', peerFrameId: 'jovial.b' })).toBe(false);
+    expect(liveFramePeerReleaseDropsMine({ frameId: 'jovial.a', peerFrameId: null })).toBe(false);
+    expect(liveFramePeerReleaseDropsMine({ frameId: null, peerFrameId: 'jovial.a' })).toBe(false);
+    expect(liveFramePeerReleaseDropsMine({ frameId: null, peerFrameId: null })).toBe(false);
+  });
+
+  test('Awa a appliqué mon cadre : le relâcher lui envoie le retrait, le même événement que celui d’une proposition retirée', async () => {
+    const h = harness();
+    await h.frame.apply('jovial.confettis');
+    h.frame.receive(SERVER_EVENTS.CALL_FRAME_SELECTED, selected({ reply: 'accepted' }));
+    h.sent.length = 0;
+    await h.frame.apply(null);
+    expect(h.state().frameId).toBeNull();
+    expect(h.sent).toEqual([WITHDRAWAL]);
+  });
+
+  test('j’ai appliqué le cadre d’Awa : le relâcher le retire chez elle aussi', async () => {
+    const h = harness();
+    h.frame.receive(SERVER_EVENTS.CALL_FRAME_SELECTED, selected());
+    await h.frame.accept();
+    h.sent.length = 0;
+    await h.frame.apply(null);
+    expect(h.state().frameId).toBeNull();
+    expect(h.sent).toEqual([WITHDRAWAL]);
+  });
+
+  test('un cadre qu’Awa a refusé ne lui envoie rien au relâcher : elle ne le montre pas', async () => {
+    const h = harness();
+    await h.frame.apply('jovial.confettis');
+    h.frame.receive(SERVER_EVENTS.CALL_FRAME_SELECTED, selected({ reply: 'declined' }));
+    h.sent.length = 0;
+    await h.frame.apply(null);
+    expect(h.state().frameId).toBeNull();
+    expect(h.sent).toHaveLength(0);
+  });
+
+  test('Awa relâche le cadre qu’elle m’avait proposé et que j’ai appliqué : il tombe chez moi', async () => {
+    const h = harness();
+    h.frame.receive(SERVER_EVENTS.CALL_FRAME_SELECTED, selected());
+    await h.frame.accept();
+    h.frame.receive(SERVER_EVENTS.CALL_FRAME_SELECTED, selected({ frameId: null }));
+    expect(h.state().frameId).toBeNull();
+    expect(h.state().peerFrameId).toBeNull();
+    expect(h.state().proposal).toBeNull();
+  });
+
+  test('Awa relâche mon cadre qu’elle avait appliqué : il tombe chez moi, sans rien renvoyer', async () => {
+    const h = harness();
+    await h.frame.apply('jovial.confettis');
+    h.frame.receive(SERVER_EVENTS.CALL_FRAME_SELECTED, selected({ reply: 'accepted' }));
+    h.sent.length = 0;
+    h.frame.receive(SERVER_EVENTS.CALL_FRAME_SELECTED, selected({ frameId: null }));
+    await h.frame.settle();
+    expect(h.state().frameId).toBeNull();
+    expect(h.sent).toHaveLength(0);
+  });
+
+  test('Awa retire une proposition qui attendait encore : mon propre cadre reste', async () => {
+    const h = harness();
+    await h.frame.apply('signature.trait');
+    h.frame.receive(SERVER_EVENTS.CALL_FRAME_SELECTED, selected());
+    h.frame.receive(SERVER_EVENTS.CALL_FRAME_SELECTED, selected({ frameId: null }));
+    expect(h.state().frameId).toBe('signature.trait');
+    expect(h.state().proposal).toBeNull();
+  });
+
+  test('j’ai gardé un autre cadre depuis : le retrait d’Awa ne touche pas le mien', async () => {
+    const h = harness();
+    h.frame.receive(SERVER_EVENTS.CALL_FRAME_SELECTED, selected());
+    await h.frame.accept();
+    await h.frame.apply('signature.trait');
+    h.frame.receive(SERVER_EVENTS.CALL_FRAME_SELECTED, selected({ frameId: null }));
+    expect(h.state().frameId).toBe('signature.trait');
+  });
+
+  test('après le retrait partagé, garder de nouveau le même cadre le repropose : l’autre ne le montre plus', async () => {
+    const h = harness();
+    await h.frame.apply('jovial.confettis');
+    h.frame.receive(SERVER_EVENTS.CALL_FRAME_SELECTED, selected({ reply: 'accepted' }));
+    await h.frame.apply(null);
+    h.sent.length = 0;
+    await h.frame.apply('jovial.confettis');
+    expect(h.state().sentProposal).toBe('jovial.confettis');
+    expect(h.sent).toEqual([{ event: CLIENT_EVENTS.CALL_FRAME_SELECT, payload: { callId: CALL, frameId: 'jovial.confettis', texts: { name: 'Sam' } } }]);
+  });
+});
+
+/**
+ * #18367 — quand l'autre relâche le cadre que nous partageons, le lecteur d'écran le dit poliment
+ * (« Awa a retiré le cadre ») : l'image a changé sans que je touche rien. Mêmes cas que
+ * `CallLiveFrameSessionTests` d'iOS (#18415) : rien quand c'est moi qui relâche, ni quand le retrait
+ * ne touche pas mon cadre.
+ */
+describe('le retrait de l’autre s’annonce (#18367)', () => {
+  test('Awa relâche le cadre qu’elle m’avait proposé et que j’ai appliqué : l’annonce porte son prénom', async () => {
+    const h = harness();
+    h.frame.receive(SERVER_EVENTS.CALL_FRAME_SELECTED, selected());
+    await h.frame.accept();
+    expect(h.state().peerReleased).toBeNull();
+    h.frame.receive(SERVER_EVENTS.CALL_FRAME_SELECTED, selected({ frameId: null, texts: undefined }));
+    expect(h.state().peerReleased).toEqual({ from: 'Awa' });
+  });
+
+  test('Awa relâche mon cadre qu’elle avait appliqué : l’annonce part aussi', async () => {
+    const h = harness();
+    await h.frame.apply('jovial.confettis');
+    h.frame.receive(SERVER_EVENTS.CALL_FRAME_SELECTED, selected({ reply: 'accepted' }));
+    h.frame.receive(SERVER_EVENTS.CALL_FRAME_SELECTED, selected({ frameId: null, texts: undefined }));
+    expect(h.state().peerReleased).toEqual({ from: 'Awa' });
+  });
+
+  test('accepté d’office (nous avions choisi le même cadre) puis relâché : annoncé', async () => {
+    const h = harness();
+    await h.frame.apply('jovial.confettis');
+    h.frame.receive(SERVER_EVENTS.CALL_FRAME_SELECTED, selected());
+    await h.frame.settle();
+    h.frame.receive(SERVER_EVENTS.CALL_FRAME_SELECTED, selected({ frameId: null, texts: undefined }));
+    expect(h.state().frameId).toBeNull();
+    expect(h.state().peerReleased).toEqual({ from: 'Awa' });
+  });
+
+  test('sans prénom partagé, l’annonce est anonyme', async () => {
+    const h = harness();
+    h.frame.receive(SERVER_EVENTS.CALL_FRAME_SELECTED, selected({ texts: undefined }));
+    await h.frame.accept();
+    h.frame.receive(SERVER_EVENTS.CALL_FRAME_SELECTED, selected({ frameId: null, texts: undefined }));
+    expect(h.state().peerReleased).toEqual({ from: null });
+  });
+
+  test('c’est moi qui relâche : rien n’est annoncé', async () => {
+    const h = harness();
+    await h.frame.apply('jovial.confettis');
+    h.frame.receive(SERVER_EVENTS.CALL_FRAME_SELECTED, selected({ reply: 'accepted' }));
+    await h.frame.apply(null);
+    expect(h.state().peerReleased).toBeNull();
+  });
+
+  test('une proposition retirée, ou un autre cadre gardé depuis : rien n’est annoncé', async () => {
+    const pending = harness();
+    await pending.frame.apply('signature.trait');
+    pending.frame.receive(SERVER_EVENTS.CALL_FRAME_SELECTED, selected());
+    pending.frame.receive(SERVER_EVENTS.CALL_FRAME_SELECTED, selected({ frameId: null }));
+    expect(pending.state().peerReleased).toBeNull();
+    const moved = harness();
+    moved.frame.receive(SERVER_EVENTS.CALL_FRAME_SELECTED, selected());
+    await moved.frame.accept();
+    await moved.frame.apply('signature.trait');
+    moved.frame.receive(SERVER_EVENTS.CALL_FRAME_SELECTED, selected({ frameId: null }));
+    expect(moved.state().peerReleased).toBeNull();
+  });
+
+  test('l’annonce s’efface au geste suivant : un second retrait se redit', async () => {
+    const h = harness();
+    h.frame.receive(SERVER_EVENTS.CALL_FRAME_SELECTED, selected());
+    await h.frame.accept();
+    h.frame.receive(SERVER_EVENTS.CALL_FRAME_SELECTED, selected({ frameId: null, texts: undefined }));
+    h.frame.receive(SERVER_EVENTS.CALL_FRAME_SELECTED, selected());
+    expect(h.state().peerReleased).toBeNull();
+    await h.frame.accept();
+    h.frame.receive(SERVER_EVENTS.CALL_FRAME_SELECTED, selected({ frameId: null, texts: undefined }));
+    expect(h.state().peerReleased).toEqual({ from: 'Awa' });
+    await h.frame.apply('signature.trait');
+    expect(h.state().peerReleased).toBeNull();
+  });
+});
+
 describe('la proposition de l’autre (C2)', () => {
   test('elle se pose sans toucher à mon cadre, avec le prénom qu’il partage', async () => {
     const h = harness();
@@ -207,6 +397,75 @@ describe('la proposition de l’autre (C2)', () => {
   test('un événement d’un autre appel est ignoré', () => {
     const h = harness();
     h.frame.receive(SERVER_EVENTS.CALL_FRAME_SELECTED, selected({ callId: '6650c0ffee0000000000aaaa' }));
+    expect(h.state().proposal).toBeNull();
+  });
+});
+
+describe('la proposition n’est montrée qu’en duo vidéo (C2.10)', () => {
+  const audio = () => activeCall({ media: 'audio', cameraOn: false, members: { 'u-awa': { ...member('u-awa', 'Awa'), cameraOn: false } } });
+
+  test('la loi : duo vidéo seulement — ni duo audio, ni groupe, ni appel pas encore joint (table de `CallLiveFrameRule.mayShowProposal`)', () => {
+    expect(liveFrameMayShowProposal(activeCall())).toBe(true);
+    expect(liveFrameMayShowProposal(audio())).toBe(false);
+    expect(liveFrameMayShowProposal(activeCall({ isGroup: true, members: { 'u-awa': member('u-awa', 'Awa'), 'u-k': member('u-k', 'Karim') } }))).toBe(false);
+    expect(liveFrameMayShowProposal(activeCall({ members: { 'u-awa': member('u-awa', 'Awa'), 'u-k': member('u-k', 'Karim') } }))).toBe(false);
+    expect(liveFrameMayShowProposal(activeCall({ phase: { kind: 'incoming' } }))).toBe(false);
+    expect(liveFrameMayShowProposal(null)).toBe(false);
+  });
+
+  test('un appel qui bouge sans toucher la proposition ne réécrit pas l’état du cadre', () => {
+    const h = harness();
+    h.frame.start();
+    h.frame.receive(SERVER_EVENTS.CALL_FRAME_SELECTED, selected());
+    let writes = 0;
+    h.store.subscribe(() => {
+      writes += 1;
+    });
+    h.calls.setState({ call: activeCall({ micMuted: true }) });
+    h.calls.setState({ call: activeCall({ micMuted: false }) });
+    expect(writes).toBe(0);
+  });
+
+  test('en duo audio, une proposition reçue ne se montre pas', () => {
+    const h = harness({ call: audio() });
+    h.frame.start();
+    h.frame.receive(SERVER_EVENTS.CALL_FRAME_SELECTED, selected());
+    expect(h.state().proposal).toBeNull();
+  });
+
+  test('en duo audio, aucune carte : rien n’est à appliquer, aucun cadre ne se pose', async () => {
+    const h = harness({ call: audio() });
+    h.frame.start();
+    h.frame.receive(SERVER_EVENTS.CALL_FRAME_SELECTED, selected());
+    await h.frame.accept();
+    expect(h.state().frameId).toBeNull();
+    expect(h.sent).toHaveLength(0);
+  });
+
+  test('la proposition masquée en audio réapparaît au retour en duo vidéo', () => {
+    const h = harness({ call: audio() });
+    h.frame.start();
+    h.frame.receive(SERVER_EVENTS.CALL_FRAME_SELECTED, selected());
+    h.calls.setState({ call: activeCall() });
+    expect(h.state().proposal).toEqual({ frameId: 'jovial.confettis', from: 'Awa' });
+  });
+
+  test('une proposition montrée se range quand l’appel passe en audio', () => {
+    const h = harness();
+    h.frame.start();
+    h.frame.receive(SERVER_EVENTS.CALL_FRAME_SELECTED, selected());
+    h.calls.setState({ call: audio() });
+    expect(h.state().proposal).toBeNull();
+    h.calls.setState({ call: activeCall() });
+    expect(h.state().proposal?.frameId).toBe('jovial.confettis');
+  });
+
+  test('retirée par l’autre pendant qu’elle est masquée, elle ne revient pas', () => {
+    const h = harness({ call: audio() });
+    h.frame.start();
+    h.frame.receive(SERVER_EVENTS.CALL_FRAME_SELECTED, selected());
+    h.frame.receive(SERVER_EVENTS.CALL_FRAME_SELECTED, selected({ frameId: null }));
+    h.calls.setState({ call: activeCall() });
     expect(h.state().proposal).toBeNull();
   });
 });

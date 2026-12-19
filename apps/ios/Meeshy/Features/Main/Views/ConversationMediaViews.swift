@@ -131,7 +131,7 @@ struct AudioMediaView: View, Equatable {
     /// texte séparée. `BubbleStandardLayout` set ce flag à true quand il
     /// détecte audio + content, et SKIP son rendu textBubbleContent externe.
     /// Référence : draft-ietf-mimi-content-08 §MultiPart processAll +
-    /// disposition inline (user feedback 2026-05-29).
+    /// disposition inline.
     var embedsCaptionInWidget: Bool = false
     var voiceConsentMissing: Bool = false
     var onTapConsentNotice: (() -> Void)? = nil
@@ -190,10 +190,12 @@ struct AudioMediaView: View, Equatable {
     /// `nil` tant que la résolution du `.task` n'a pas rendu : la disponibilité
     /// se lit alors sur le disque, sans attendre (`availableOnDeviceAtFirstRender`).
     @State private var resolvedAvailability: AudioAvailability?
-    @State private var isAudioPlaying = false
     @State private var showAudioFullscreen = false
     @State private var selectedAudioLangCode: String? = nil
     @StateObject private var downloader = AttachmentDownloader()
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool { MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion) }
 
     /// Disponibilité effective : un téléchargement actif prime, puis un
     /// téléchargement terminé, sinon la résolution « au repos » du `.task`.
@@ -285,11 +287,11 @@ struct AudioMediaView: View, Equatable {
     /// (→ show original, `nil`) or has a matching translated-audio transcript
     /// (→ that language code). `nil` when nothing matches — the strip then
     /// defaults to the original, per the Prisme rule (never falls back to
-    /// `.first`). Prisme audio-follow (2026-08-09) — this value now ALSO
+    /// `.first`). Prisme audio-follow — this value now ALSO
     /// seeds which audio track plays, not just which transcription TEXT is
     /// shown: it flows into `AudioPlayerView`'s `initialTranscriptionLanguage`
     /// parameter, whose doc comment (`Sources/MeeshyUI/Media/AudioPlayerView.swift`,
-    /// search "Prisme audio-follow (2026-08-09)") carries the full playback
+    /// search "Prisme audio-follow") carries the full playback
     /// contract — see that doc rather than assuming playback is unaffected.
     /// Internal (not `private`) so `@testable import` can observe the
     /// resolution from MeeshyTests without exposing it publicly.
@@ -417,7 +419,7 @@ struct AudioMediaView: View, Equatable {
             // (nil = original). Le résolveur traduit l'un en l'autre —
             // notamment le retour à nil, qui doit RESTAURER la piste
             // traduite du Prisme, pas retomber sur l'original.
-            withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) {
+            meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                 selectedAudioLangCode = AudioTrackLanguageResolver.resolve(
                     manualOverride: newLang,
                     originalLanguage: trackOriginLanguage,
@@ -536,19 +538,17 @@ struct AudioMediaView: View, Equatable {
 
         if !translatedAudios.isEmpty {
             actions.onFlagTap = { code in
-                HapticFeedback.light()
                 // Canal du MESSAGE d'abord (VM → piste + texte + drapeau de
                 // rangée suivent, y compris la lecture en cours via
                 // syncActiveTrack) ; la sélection redescend par
                 // `activeAudioLanguageOverride` → onChange. L'écriture
                 // LOCALE n'est que le repli des surfaces sans VM — la
-                // garder en plus du canal VM créerait deux vérités (revue
-                // adversariale 2026-08-18).
+                // garder en plus du canal VM créerait deux vérités.
                 if let onSelectAudioLanguage {
                     onSelectAudioLanguage(code)
                     return
                 }
-                withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) {
+                meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                     selectedAudioLangCode = (code == origCode) ? nil : code
                 }
             }
@@ -578,15 +578,19 @@ struct AudioMediaView: View, Equatable {
                 onQuotedMediaTap: onQuotedMediaTap
             )
             .contentShape(Rectangle())
-            .onTapGesture {
-                guard ref.opensQuotedTarget else { return }
-                HapticFeedback.light()
-                if replyIsStory {
-                    onStoryReplyTap?(ref.messageId)
-                } else {
-                    onReplyTap?(ref.messageId)
-                }
-            }
+            .onTapGesture { openQuotedTarget(ref) }
+            .accessibilityAction(named: Text(String(localized: "a11y.main.quotedReply.open", bundle: .main))) { openQuotedTarget(ref) }
+        }
+    }
+
+    /// Le geste de la citation, partagé par le toucher et VoiceOver : une
+    /// cible qui n'ouvre rien ne vibre pas (loi 4).
+    private func openQuotedTarget(_ ref: ReplyReference) {
+        guard ref.opensQuotedTarget else { return }
+        if replyIsStory {
+            onStoryReplyTap?(ref.messageId)
+        } else {
+            onReplyTap?(ref.messageId)
         }
     }
 
@@ -625,16 +629,6 @@ struct AudioMediaView: View, Equatable {
                         )
                     }
                 },
-                onRetranscribe: {
-                    Task {
-                        try? await AttachmentService.shared.requestTranscription(
-                            attachmentId: attachment.id, force: true
-                        )
-                    }
-                },
-                onPlayingChange: { playing in
-                    withAnimation(.easeInOut(duration: 0.2)) { isAudioPlaying = playing }
-                },
                 externalLanguage: $selectedAudioLangCode,
                 availability: availability,
                 onDownload: { triggerCurrentLanguageDownload(origin: .manual) },
@@ -660,16 +654,6 @@ struct AudioMediaView: View, Equatable {
                         )
                     }
                 },
-                onRetranscribe: {
-                    Task {
-                        try? await AttachmentService.shared.requestTranscription(
-                            attachmentId: attachment.id, force: true
-                        )
-                    }
-                },
-                onPlayingChange: { playing in
-                    withAnimation(.easeInOut(duration: 0.2)) { isAudioPlaying = playing }
-                },
                 externalLanguage: $selectedAudioLangCode,
                 availability: availability,
                 onDownload: { triggerCurrentLanguageDownload(origin: .manual) },
@@ -693,16 +677,6 @@ struct AudioMediaView: View, Equatable {
                             attachmentId: attachment.id, force: false
                         )
                     }
-                },
-                onRetranscribe: {
-                    Task {
-                        try? await AttachmentService.shared.requestTranscription(
-                            attachmentId: attachment.id, force: true
-                        )
-                    }
-                },
-                onPlayingChange: { playing in
-                    withAnimation(.easeInOut(duration: 0.2)) { isAudioPlaying = playing }
                 },
                 externalLanguage: $selectedAudioLangCode,
                 availability: availability,

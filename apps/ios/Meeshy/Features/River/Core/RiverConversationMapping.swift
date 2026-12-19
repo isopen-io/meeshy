@@ -103,7 +103,7 @@ nonisolated enum RiverConversationMapping {
     ///
     /// Elle décide combien de temps une branche survit à sa dernière prise de
     /// parole, donc combien de voix tiennent SIMULTANÉMENT dans le plan.
-    /// Arbitrage produit 2026-08-21 : « il devrait aller jusqu'à 7 personnes
+    /// « il devrait aller jusqu'à 7 personnes
     /// alignées sur l'horizontal pour les communications de l'ordre des dix
     /// minutes — valeur configurable : dans une conversation peu causante on
     /// peut monter en heures ou en jours, là où dans une conversation très
@@ -176,7 +176,7 @@ nonisolated enum RiverConversationMapping {
     /// Une citation tient sur UNE ligne (§7ter A4) : retours à la ligne et
     /// blancs répétés repliés en un espace. `previewText` arrive brut du
     /// message cité — laissé tel quel, il faisait gonfler le bloc de citation
-    /// à la hauteur de toutes ses lignes (mesuré au simulateur 2026-08-22).
+    /// à la hauteur de toutes ses lignes.
     static func singleLine(_ text: String) -> String {
         text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }
@@ -241,14 +241,7 @@ nonisolated enum RiverConversationMapping {
                 layout: geometry.layout,
                 // #8283 — la face du média cité est élue par la règle PARTAGÉE
                 // des autres modes, qui refuse d'abord tout média protégé.
-                replyPreview: message.sealedForDisplay.replyTo.map(QuotedReplyPresentation.displayed).map {
-                    RiverReplyPreview(
-                        authorDisplayName: singleLine($0.authorName),
-                        text: singleLine($0.previewText),
-                        media: RiverQuotedMedia.resolve($0),
-                        capturesBlocked: $0.quotedCapture(quotedMessage: nil).shieldsCapture()
-                    )
-                },
+                replyPreview: message.sealedForDisplay.replyTo.map(QuotedReplyPresentation.displayed).map(replyPreview(of:)),
                 systemNotice: systemNotice(for: message, viewerId: viewerId, timeString: resolvedTime, text: text),
                 groupPosition: positions[bubble.messageId] ?? .solo,
                 // **#5058 — l'attribution d'un transfert, résolue par la
@@ -297,7 +290,7 @@ nonisolated enum RiverConversationMapping {
                 linksAreInert: message.senderIsAnonymous || !message.senderHasAccount,
                 contactCards: RiverContactCards(items: contactCards(of: message), scope: ContactCardResolutionScope.of(message: message)),
                 capturesBlocked: message.exitOffer.capture.shieldsCapture(),
-                emojiFontSize: emojiFontSize(of: message, text: text),
+                emojiFontSize: emojiFontSize(of: message, text: text), textScale: MessageTextScale.factor(message.effects.flags.textScaleStep),
                 identity: bubble.isSystem ? nil : RiverBubbleIdentity(
                     avatarURL: message.senderAvatarURL,
                     presence: presence(message),
@@ -309,6 +302,19 @@ nonisolated enum RiverConversationMapping {
                 )
             )
         }
+    }
+
+    /// La citation d'une réponse — #8283 : la face du média cité est élue par la règle PARTAGÉE des autres modes,
+    /// qui refuse d'abord tout média protégé ; la carte d'un contenu Meeshy cité aussi, son adresse retirée du texte.
+    @MainActor
+    static func replyPreview(of reference: ReplyReference) -> RiverReplyPreview {
+        RiverReplyPreview(
+            authorDisplayName: singleLine(reference.authorName),
+            text: singleLine(QuotedReplyPresentation.displayedPreviewText(for: reference)),
+            media: RiverQuotedMedia.resolve(reference),
+            capturesBlocked: reference.quotedCapture(quotedMessage: nil).shieldsCapture(),
+            contentCard: QuotedReplyPresentation.contentCard(for: reference)
+        )
     }
 
     /// L'avis, prêt à peindre — non-nil UNIQUEMENT pour un message système.
@@ -481,8 +487,7 @@ nonisolated enum RiverConversationMapping {
         guard !message.protection().requiresVeil else { return nil }
         let displayed = displayedText(of: message, text: text)
         guard !displayed.isEmpty else { return nil }
-        let resolved = BubbleContent.text(raw: displayed, trackedLinks: message.trackedLinkMap,
-                                           authorIsAnonymous: message.senderIsAnonymous || !message.senderHasAccount)
+        let resolved = BubbleContent.text(raw: displayed, of: message)
         return resolved.firstLinkURL == nil ? nil : resolved
     }
 

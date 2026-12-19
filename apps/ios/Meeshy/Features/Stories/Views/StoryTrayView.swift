@@ -29,7 +29,7 @@ struct StoryTrayView: View {
     // `SharePickerView` (« Transférer ») crasherait sur un environment object
     // manquant. (Le cover du composer, lui, est monté aux racines depuis S5 —
     // cf. `StoryComposerCover`.)
-    @EnvironmentObject private var router: Router
+    @Environment(\.meeshyRouter) private var meeshyRouter
     @Environment(\.meeshyConversationList) private var conversationListViewModel
     @EnvironmentObject private var storyViewerCoordinator: StoryViewerCoordinator
     @State private var selectedProfileUser: ProfileSheetUser?
@@ -47,11 +47,6 @@ struct StoryTrayView: View {
     /// la dégage des bulles flottantes (#9363), et doit la contenir.
     static let trayHeight: CGFloat = StoryEntryMetrics.height
 
-    /// #15157 — la place que mon cadre illustré réserve dans la bande (aucune sans film).
-    static var decorReserve: StoryEntryMetrics.DecorReserve {
-        StoryEntryMetrics.decorReserve(ProfileDecorResolver.ring(AuthManager.shared.currentUser?.profileDecor?.avatarRing))
-    }
-
     var body: some View {
         VStack(spacing: 0) {
             // Cache-first: only show the skeleton row when the carousel
@@ -67,15 +62,19 @@ struct StoryTrayView: View {
                 StoryCoverRefresh(signal: viewModel.coverRenders) { storyScrollView }
             }
         }
-        .frame(height: Self.trayHeight + Self.decorReserve.top + Self.decorReserve.bottom)
+        // La bande épouse son contenu (#24812) : à hauteur fixe, un libellé agrandi par Dynamic Type poussait le
+        // contenu au-delà, et le défilement rognait le haut du cadre d'un auteur. La réserve de mon cadre est
+        // dans le contenu (`MyStoryButton`), donc comptée ici.
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(minHeight: Self.trayHeight)
         .onDisappear { Task { await SharedImpressionBatchers.flushRail() } }
-        .myStoriesSheet(
+        .relayingMeeshyRouter(meeshyRouter) { $0.myStoriesSheet(
             isPresented: $showMyStories,
             followUp: $myStoriesFollowUp,
             viewModel: viewModel,
             userId: AuthManager.shared.currentUser?.id ?? "",
             statusViewModel: statusViewModel,
-            router: router,
+            router: $1,
             conversationListViewModel: conversationListViewModel,
             perform: { action in
                 // Aucun `Task`, aucun `sleep` : `onDismiss` s'exécute APRÈS la
@@ -98,13 +97,13 @@ struct StoryTrayView: View {
                     viewModel.openComposer(resumingDraftId: draftId)
                 }
             }
-        )
+        ) }
         .storyEditComposerCover(session: $editingStorySession, viewModel: viewModel)
         // NOTE : la tuile « Stories » du profil est désormais servie par le
         // listener `openMyStories` de la RACINE (RootView / iPadRootView) —
         // un listener ici ne couvrait que les écrans où un tray est monté et
         // aurait présenté en double depuis chaque instance.
-        .sheet(item: $selectedProfileUser) { user in
+        .profileCover(item: $selectedProfileUser) { user in
             UserProfileSheet(
                 user: user,
                 moodEmoji: statusViewModel.statusForUser(userId: user.userId ?? "")?.moodEmoji,
@@ -112,8 +111,6 @@ struct StoryTrayView: View {
                 presenceProvider: { PresenceManager.shared.knownPresenceState(for: $0) },
                 postsContent: ProfilePostsOpener.postsContent { selectedProfileUser = nil }, dependencies: .live
             )
-            .presentationDetents([.medium, .large])
-            .presentationDragIndicator(.visible)
         }
         // L'EXPIRATION AU FIL DE L'EAU — une story expire 24 h après sa
         // publication, mais le tray ne la balayait qu'aux CHARGEMENTS
@@ -189,8 +186,7 @@ struct StoryTrayView: View {
     /// Résolution du profil « Moi » : le groupe de stories (avatar/couleur à
     /// jour, comme pour les autres utilisateurs via `StoryRingCell`) l'emporte
     /// quand il existe ; sinon repli sur `MeeshyUser` — « Voir le profil »
-    /// doit fonctionner même sans aucune story active (directive user
-    /// 2026-08-11).
+    /// doit fonctionner même sans aucune story active.
     private func myProfileUser() -> ProfileSheetUser? {
         let currentUser = AuthManager.shared.currentUser
         let userId = currentUser?.id ?? ""
@@ -247,7 +243,7 @@ struct StoryTrayView: View {
 // MARK: - Thumbnail Helper
 
 /// URL de la miniature de la dernière story du groupe — user request
-/// 2026-05-27 « dans la tray il faut mettre la vue miniature de la
+/// « dans la tray il faut mettre la vue miniature de la
 /// dernière story du groupe ». `stories` est trié ascendant par
 /// `createdAt` (cf. `FeedDataResponse.toStoryGroups`), donc `last` =
 /// plus récente. Préfère `thumbnailUrl` (servi optimisé par le
@@ -279,7 +275,11 @@ private struct MyStoryButton: View {
     var onManageStories: (() -> Void)?
     var onShowProfile: (() -> Void)?
 
-    private static let plusHitMargin = (MeeshyControlSize.tapTarget - MeeshyControlSize.compact) / 2
+    /// Les deux pastilles de ma tuile — créer, humeur — sont JUMELLES : elles prennent le côté et le liseré que la
+    /// loi des badges donne à la pastille d'humeur de cette empreinte (`StoryEntryMetrics.badges`, #22622). Leur
+    /// cible tactile reste de 44 pt.
+    private static var badges: AvatarBadgeLayout { StoryEntryMetrics.badges }
+    private static var plusHitMargin: CGFloat { MeeshyTapTarget.inset(forVisualSide: badges.moodSide) }
 
     // Lecture directe sans @ObservedObject — leaf view rendue dans le tray,
     // évite que chaque changement de thème force un re-render du bouton.
@@ -321,11 +321,9 @@ private struct MyStoryButton: View {
                         case .manageStories: onManageStories?()
                         case .createStory:   viewModel.showStoryComposer = true
                         }
-                        HapticFeedback.medium()
                     },
                     onMoodTap: { _ in
                         onAddStatus?()
-                        HapticFeedback.medium()
                     },
                     contextMenuItems: {
                         // Supersession 2026-08-02 : le TAP ouvre la liste de
@@ -335,7 +333,6 @@ private struct MyStoryButton: View {
                         if hasMyStory {
                             items.append(AvatarContextMenuItem(label: StoryTrayCopy.viewMyStory, icon: "play.circle.fill") {
                                 onViewMyStory()
-                                HapticFeedback.medium()
                             })
                         }
                         // Découplé de `hasMyStory` : un envoi en cours, une
@@ -349,13 +346,11 @@ private struct MyStoryButton: View {
                             || !StoryPublishService.shared.failedItems.isEmpty {
                             items.append(AvatarContextMenuItem(label: StoryTrayCopy.manageStories, icon: "rectangle.stack.fill") {
                                 onManageStories?()
-                                HapticFeedback.medium()
                             })
                         }
                         items.append(contentsOf: StoryCameraFirstRule.createItems { viewModel.showStoryComposer = true })
                         items.append(AvatarContextMenuItem(label: StoryTrayCopy.changeMood, icon: "face.smiling.inverse") {
                             onAddStatus?()
-                            HapticFeedback.medium()
                         })
                         // Parité avec `StoryRingCell` (les AUTRES utilisateurs) :
                         // accès à sa PROPRE feuille de profil (posts, bio…)
@@ -363,12 +358,10 @@ private struct MyStoryButton: View {
                         // paramètres. Directive user 2026-08-11.
                         items.append(AvatarContextMenuItem(label: StoryTrayCopy.viewProfile, icon: "person.fill") {
                             onShowProfile?()
-                            HapticFeedback.medium()
                         })
                         return items
                     }()
                 )
-                .ringDecorRoom(decorReserve.room)
                 // Le libellé porte sur la cible RÉELLEMENT tapée — l'avatar — et
                 // sur elle seule. `MeeshyAvatar` s'annonce avec le nom de la
                 // personne (« Moi »), ce qui ne dit rien de la destination ;
@@ -384,24 +377,10 @@ private struct MyStoryButton: View {
                 // image) : VoiceOver annonçait une destination sans dire que
                 // c'était actionnable.
                 .accessibilityAddTraits(.isButton)
-                .overlay(alignment: .bottomTrailing) {
+                .overlay {
                     if myMoodEmoji == nil {
-                        Button {
-                            onAddStatus?()
-                            HapticFeedback.medium()
-                        } label: {
-                            // user request 2026-05-28 — placeholder = x0.8 du
-                            // bouton (+) (40pt) → 32pt frame, glyph à 0.65×
-                            // pour garder la parité avec l'emoji mood animé
-                            // (cf. MeeshyAvatar.badgeSize .storyTray).
-                            // Emoji dans un cercle de dimension fixe 32×32 : figé (déborderait s'il scalait, doctrine 86i)
-                            Text("\u{1F4AD}")
-                                .font(MeeshyFont.emoji(MeeshyFont.title3Size))
-                                .frame(width: MeeshyControlSize.compact, height: MeeshyControlSize.compact)
-                                .background(Circle().fill(theme.backgroundPrimary))
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(String(localized: "story.tray.a11y.changeMood", defaultValue: "Changer mon mood", bundle: .main))
+                        moodPlaceholderButton
+                            .avatarBadge(centeredAt: Self.badges.moodCenter, footprint: Self.badges.footprint)
                     }
                 }
                 .overlay {
@@ -425,30 +404,28 @@ private struct MyStoryButton: View {
                     // `MeeshyColors.brandGradient`.
                     Button {
                         viewModel.showStoryComposer = true
-                        HapticFeedback.medium()
                     } label: {
-                        // User request 2026-07-04 : le (+) était COUPÉ en
-                        // haut du tray — l'offset négatif (-4,-4) le
-                        // faisait déborder du cadre de la cellule, et le
-                        // conteneur scrollable rognait tout dépassement.
-                        // Le badge est désormais ENTIÈREMENT contenu dans
-                        // les bounds de l'avatar (topLeading sans offset,
-                        // 34pt au lieu de 40) : plus rien ne peut être
-                        // rogné, quel que soit le clipping parent.
-                        // Glyphe dans un cercle de dimension FIXE : figé
-                        // (déborderait s'il scalait, doctrine 86i) ; le
-                        // bouton porte le libellé.
+                        // User request: le (+) était COUPÉ en haut du tray
+                        // — un offset négatif le faisait déborder de la
+                        // cellule, et le conteneur scrollable rognait tout
+                        // dépassement. Le disque tient ENTIER dans les
+                        // bounds de l'avatar (topLeading sans débord) :
+                        // seul son liseré dépasse, dans la marge du tray.
+                        // Son côté est celui de la pastille d'humeur que
+                        // la loi des badges donne à cette tuile : les deux
+                        // pastilles de « Moi » sont jumelles, glyphe compris.
+                        // Glyphe figé (déborderait s'il scalait, doctrine
+                        // 86i) ; le bouton porte le libellé.
                         Image(systemName: "plus")
-                            .font(.system(size: MeeshyIconSize.lg, weight: .bold))
+                            .font(MeeshyFont.fixedGlyph(Self.badges.moodGlyph, weight: .bold))
                             .foregroundStyle(Color.white)
-                            .frame(width: MeeshyControlSize.compact, height: MeeshyControlSize.compact)
+                            .frame(width: Self.badges.moodSide, height: Self.badges.moodSide)
                             .background(
                                 Circle()
                                     .fill(MeeshyColors.brandGradient)
-                                    .overlay(Circle().stroke(theme.backgroundPrimary, lineWidth: MeeshyBorder.strong))
+                                    .avatarBadgeRim(theme.backgroundPrimary, width: Self.badges.rim)
                             )
-                            // Cible de 44 pt autour du disque de 32 (#9363),
-                            // dessin inchangé : la marge du tray l'accueille.
+                            // Cible de 44 pt autour du disque (#9363), dans la marge du tray.
                             .padding(Self.plusHitMargin)
                             .contentShape(Rectangle())
                     }
@@ -467,8 +444,28 @@ private struct MyStoryButton: View {
 
             Text(String(localized: "story.tray.me", defaultValue: "Moi", bundle: .main))
                 .font(MeeshyFont.relative(MeeshyFont.captionSize, weight: .semibold))
-                .foregroundColor(theme.textSecondary)
+                .foregroundStyle(theme.textSecondary)
         }
+    }
+
+    private var moodPlaceholderButton: some View {
+        Button {
+            onAddStatus?()
+        } label: {
+            // La pastille vide tient la place de l'humeur : le côté, le
+            // glyphe et le liseré que la loi des badges donne à la pastille
+            // d'humeur de cette tuile — la même que celle d'un pair, et la
+            // jumelle du (+). Emoji figé (déborderait s'il scalait,
+            // doctrine 86i).
+            Text("\u{1F4AD}")
+                .font(MeeshyFont.emoji(Self.badges.moodGlyph))
+                .frame(width: Self.badges.moodSide, height: Self.badges.moodSide)
+                .avatarBadgeRim(theme.backgroundPrimary, width: Self.badges.rim)
+                .meeshyTapTarget()
+                .padding(-MeeshyTapTarget.inset(forVisualSide: Self.badges.moodSide))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(String(localized: "story.tray.a11y.changeMood", defaultValue: "Changer mon mood", bundle: .main))
     }
 
     private func storyCountDots(_ group: StoryGroup) -> some View {
@@ -481,7 +478,7 @@ private struct MyStoryButton: View {
             if group.stories.count > 5 {
                 Text("+")
                     .font(MeeshyFont.relative(MeeshyFont.microSize, weight: .bold))
-                    .foregroundColor(.white.opacity(MeeshyOpacity.strong))
+                    .foregroundStyle(Color.white.opacity(MeeshyOpacity.strong))
             }
         }
         .offset(y: 28)
@@ -534,8 +531,8 @@ private struct StoryUploadOverlay: View {
 
                 // Glyphe dans un cercle d'upload de dimension fixe 50×50 : figé (déborderait s'il scalait, doctrine 86i)
                 Image(systemName: "exclamationmark.triangle")
-                    .font(.system(size: MeeshyIconSize.sm, weight: .bold))
-                    .foregroundColor(.white)
+                    .font(MeeshyFont.fixedGlyph(MeeshyIconSize.sm, weight: .bold))
+                    .foregroundStyle(Color.white)
             } else {
                 Circle()
                     .trim(from: 0, to: displayedProgress)
@@ -550,7 +547,7 @@ private struct StoryUploadOverlay: View {
                 // Texte dans un cercle d'upload de dimension fixe 50×50 : figé (déborderait s'il scalait, doctrine 86i)
                 Text("\(Int(displayedProgress * 100))%")
                     .font(.system(size: 12, weight: .bold))
-                    .foregroundColor(.white)
+                    .foregroundStyle(Color.white)
             }
         }
         .overlay(alignment: .bottomTrailing) {
@@ -560,7 +557,7 @@ private struct StoryUploadOverlay: View {
                 // accessible complet vit sur l'overlay.
                 Text("+\(stackedCount)")
                     .font(.system(size: 10, weight: .bold))
-                    .foregroundColor(.white)
+                    .foregroundStyle(Color.white)
                     .frame(width: 18, height: 18)
                     .background(
                         Circle()
@@ -573,8 +570,7 @@ private struct StoryUploadOverlay: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(a11yLabel)
         // Purement informatif : cet overlay ne prend JAMAIS le geste destiné à
-        // l'avatar dessous (directive user 2026-08-01, postérieure au modèle
-        // tap-retry du 2026-07-31 qu'elle remplace).
+        // l'avatar dessous.
         //
         // Il portait auparavant `allowsHitTesting(isFailed)` plus un tap-retry
         // et un menu contextuel. En échec — exactement quand l'utilisateur a
@@ -584,260 +580,6 @@ private struct StoryUploadOverlay: View {
         // l'échec : une pastille de 50 pt n'était pas une surface d'action
         // défendable.
         .allowsHitTesting(false)
-    }
-}
-
-// MARK: - Pinned Mini Story Trail (revealed inside the collapsed header)
-
-/// Compact story trail that TAKES THE TITLE'S PLACE inside the header bar. It
-/// cross-fades in as the full-size `StoryTrayView` scrolls up under the header:
-/// once scrolled, the user no longer reads « Meeshy Feed » / « Meeshy Chats »
-/// but sees the trail, immediately left of the trailing action buttons
-/// (directive user 2026-08-13). It used to render as a second row BELOW a title
-/// that stayed on screen for nothing.
-///
-/// Rings render smaller (`.storyTrayCompact`, 36pt) with the same design
-/// and horizontal scroll as the full trail, without the username caption — the
-/// bar has room for one row of rings, not for a caption under each.
-///
-/// No leading "+" button: it duplicated an affordance the strip already
-/// carries, since touching the connected user's own avatar leads to composing
-/// (same directive). The "+" badge survives where it belongs — on the big
-/// avatar of the full-size trail, visible when the header is expanded.
-struct PinnedStoryTrailBand: View {
-    /// U1 inc.2 — namespace zoom injecté par RootView (no-op < iOS 18/nil).
-    @Environment(\.zoomTransitionNamespace) private var zoomNamespace
-    @ObservedObject var viewModel: StoryViewModel
-    /// Same negative scroll offset the `CollapsibleHeader` consumes (0 at rest,
-    /// more negative as the content scrolls up).
-    let scrollOffset: CGFloat
-    /// Optionnel : surcharge de présentation. `nil` (défaut) → coordinator (cf.
-    /// `StoryTrayView.onViewStory`), unifiant la mini-trail avec la grande trail.
-    var onViewStory: ((String) -> Void)? = nil
-
-    @EnvironmentObject private var statusViewModel: StatusViewModel
-    @EnvironmentObject private var storyViewerCoordinator: StoryViewerCoordinator
-    // Capturés pour réinjection sur la sheet MyStoriesView (sa sheet interne
-    // SharePickerView « Transférer » crasherait sur un env object manquant).
-    @EnvironmentObject private var router: Router
-    @Environment(\.meeshyConversationList) private var conversationListViewModel
-    @State private var selectedProfileUser: ProfileSheetUser?
-    /// S5 — le tap sur son propre anneau ouvre désormais le VIEWER (parité avec
-    /// la grande trail). La gestion reste atteignable par appui long
-    /// (`contextMenuExtras`), seul chemin restant vers `MyStoriesView` — et donc
-    /// vers l'édition d'une story publiée — depuis le header replié.
-    @State private var showMyStories = false
-    /// Même chaînage déterministe que la grande trail : l'intention est posée
-    /// pendant la fermeture, exécutée par `onDismiss` (cf. `StoryTrayActions`).
-    @State private var myStoriesFollowUp = DeferredSheetFollowUp<MyStoriesFollowUp>()
-    /// Session d'édition d'une story publiée (composer en mode édition).
-    @State private var editingStorySession: StoryEditSession?
-    /// #10483 — la mini-trail compte ses anneaux comme la grande trail, dans
-    /// la même file partagée.
-
-    // Le rythme de la bascule titre → trail appartient au header : lui fait
-    // disparaître le titre sur exactement la même courbe. Deux jeux de
-    // constantes auraient laissé un instant où ni l'un ni l'autre n'occupe la
-    // fente — ou pire, les deux.
-    private static var bandHeight: CGFloat { CollapsibleHeaderMetrics.inlineAccessoryHeight }
-
-    private var reveal: CGFloat {
-        CollapsibleHeaderMetrics.inlineAccessoryReveal(scrollOffset: scrollOffset)
-    }
-
-    private var currentUserId: String {
-        AuthManager.shared.currentUser?.id ?? ""
-    }
-
-    var body: some View {
-        let groups = viewModel.trayProjection.visibleGroups(for: currentUserId, at: Date())
-        // Le groupe self ne filtre PAS l'expiration : un historique expiré reste le seul accès self du band.
-        let own = viewModel.trayProjection.ownGroup(for: currentUserId)
-        // Le band monte dès que la bascule commence, sans condition sur le
-        // contenu : sa PREMIÈRE cellule est toujours l'avatar de l'utilisateur
-        // connecté, et depuis le retrait du « + » de tête c'est par lui que
-        // passe la composition. Le conditionner à l'existence d'une story
-        // laisserait un header scrollé sans aucun accès aux stories — ni les
-        // siennes, ni la création. Le seuil reste une garde de PERFORMANCE :
-        // au repos, aucun anneau n'est matérialisé.
-        if reveal > 0.001 {
-            StoryCoverRefresh(signal: viewModel.coverRenders) { band(groups: groups, ownGroup: own) }
-                // La hauteur suit la révélation : la fente du titre n'est pas
-                // encore assez haute au début de la bascule, et un band pleine
-                // hauteur y déborderait par le haut, hors du header.
-                // L'OPACITÉ, elle, appartient au header — c'est lui qui tient
-                // les deux moitiés du fondu croisé titre ↔ trail.
-                .frame(height: Self.bandHeight * reveal, alignment: .top)
-                .clipped()
-                .allowsHitTesting(reveal > 0.6)
-                .onDisappear { Task { await SharedImpressionBatchers.flushRail() } }
-                .sheet(item: $selectedProfileUser) { user in
-                    UserProfileSheet(
-                        user: user,
-                        moodEmoji: statusViewModel.statusForUser(userId: user.userId ?? "")?.moodEmoji,
-                        onMoodTap: statusViewModel.moodTapHandler(for: user.userId ?? ""),
-                        presenceProvider: { PresenceManager.shared.knownPresenceState(for: $0) },
-                        postsContent: ProfilePostsOpener.postsContent { selectedProfileUser = nil }, dependencies: .live
-                    )
-                    .presentationDetents([.medium, .large])
-                    .presentationDragIndicator(.visible)
-                }
-                .myStoriesSheet(
-                    isPresented: $showMyStories,
-                    followUp: $myStoriesFollowUp,
-                    viewModel: viewModel,
-                    userId: currentUserId,
-                    statusViewModel: statusViewModel,
-                    router: router,
-                    conversationListViewModel: conversationListViewModel,
-                    perform: { action in
-                        switch action {
-                        case .openViewer(let postId):
-                            storyViewerCoordinator.present(StoryViewerRequest(
-                                id: currentUserId, singleGroup: true, postId: postId))
-                        case .createStory:
-                            viewModel.showStoryComposer = true
-                        case .editStory(let story):
-                            editingStorySession = StoryEditSession(
-                                story: story,
-                                composer: StoryComposerViewModel(editing: story))
-                        case .resumeDraft(let draftId):
-                            viewModel.openComposer(resumingDraftId: draftId)
-                        }
-                    }
-                )
-                .storyEditComposerCover(session: $editingStorySession, viewModel: viewModel)
-        }
-    }
-
-    private func band(groups: [StoryGroup], ownGroup: StoryGroup?) -> some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            // `LazyHStack` — même fix que F5 sur la grande trail : un `HStack`
-            // montait TOUS les groupes (avatars `.storyTrayCompact` animés en
-            // spring repeatForever) à CHAQUE traversée du seuil de reveal du
-            // scroll, y compris hors écran. Lazy = seuls les ~8 anneaux
-            // visibles vivent (et animent).
-            LazyHStack(alignment: .top, spacing: MeeshySpacing.md) {
-                // Sa propre story EN TÊTE, à la place qu'occupait le bouton
-                // « + » : depuis son retrait (directive user 2026-08-13), c'est
-                // cet avatar-ci qui porte l'accès à la composition — deux
-                // affordances pour le même geste étaient une surcharge, pas une
-                // commodité. Le « + » survit là où il a du sens : en haut à
-                // gauche du grand avatar de la trail dépliée.
-                if let ownGroup {
-                    StoryRingCell(
-                        group: ownGroup,
-                        context: .storyTrayCompact,
-                        showsUsername: false,
-                        onViewStory: {
-                            // Parité avec la grande trail (supersession
-                            // 2026-08-02) : le tap ouvre la LISTE de gestion,
-                            // où vivent les onglets Publiées / Brouillons —
-                            // et d'où l'on crée une story.
-                            showMyStories = true
-                        },
-                        onShowProfile: { selectedProfileUser = .from(storyGroup: ownGroup) },
-                        contextMenuExtras: [
-                            AvatarContextMenuItem(
-                                label: StoryTrayCopy.manageStories,
-                                icon: "rectangle.stack.fill"
-                            ) { showMyStories = true }
-                        ],
-                        moodEmoji: statusViewModel.statusForUser(userId: ownGroup.id)?.moodEmoji,
-                        onMoodTap: statusViewModel.moodTapHandler(for: ownGroup.id)
-                    )
-                    .equatable()
-                    .zoomTransitionSource(id: ownGroup.id, in: zoomNamespace)
-                } else {
-                    selfAvatarCell
-                }
-                ForEach(groups, id: \.id) { group in
-                    LivePresence { StoryRingCell(
-                        group: group,
-                        context: .storyTrayCompact,
-                        showsUsername: false,
-                        onViewStory: {
-                            ContentOpenReporter.shared.openStory(of: group)
-                            presentStory(userId: group.id)
-                        },
-                        onShowProfile: { selectedProfileUser = .from(storyGroup: group) },
-                        moodEmoji: statusViewModel.statusForUser(userId: group.id)?.moodEmoji,
-                        onMoodTap: statusViewModel.moodTapHandler(for: group.id)
-                    )
-                    .equatable() }
-                    // U1 inc.2 — la mini-trail épinglée zoome aussi.
-                    .zoomTransitionSource(id: group.id, in: zoomNamespace)
-                    .countsImpression(of: StoryRailReach.displayedStoryId(of: group), recountsOnChange: false, presence: SharedImpressionBatchers.railPresence) {
-                        SharedImpressionBatchers.storyRail.record($0)
-                    }
-                    .countsImpression(of: statusViewModel.statusForUser(userId: group.id)?.id, presence: SharedImpressionBatchers.railPresence) {
-                        SharedImpressionBatchers.moodRail.record($0)
-                    }
-                }
-            }
-            .padding(.leading, MeeshySpacing.lg)
-            // Fin de piste : la trail court jusqu'au bord droit de l'écran et
-            // passe SOUS les boutons d'actions (supersession 2026-08-18 — « de
-            // bout d'écran à bout d'écran »). Sans cet encart, le dernier anneau
-            // vient au repos précisément là où le chrome le couvre : on peut
-            // l'atteindre, jamais le voir. La valeur vit dans le catalogue du
-            // header, seul endroit qui connaisse la largeur de son chrome.
-            .padding(.trailing, CollapsibleHeaderMetrics.accessoryTrailingClearance)
-            .padding(.top, MeeshySpacing.xxs)
-            .padding(.bottom, MeeshySpacing.xs)
-        }
-        // No own background — this view is injected as the `CollapsibleHeader`
-        // accessory slot, so the header surface masks the content underneath.
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    /// Même chemin de présentation que `StoryTrayView.presentStory` — unifie la
-    /// mini-trail épinglée avec la grande trail via le coordinator par défaut.
-    private func presentStory(userId: String) {
-        if let onViewStory {
-            onViewStory(userId)
-        } else {
-            storyViewerCoordinator.present(
-                StoryViewerRequest(id: userId, startAtFirstUnviewed: true)
-            )
-        }
-    }
-
-    /// Anneau « Moi » quand AUCUN groupe de stories n'existe encore. Sans lui,
-    /// un utilisateur sans story verrait un band amputé de sa première cellule
-    /// — donc, depuis le retrait du « + », sans aucun chemin vers la
-    /// composition depuis un header scrollé.
-    ///
-    /// Le routage passe par le MÊME résolveur que la grande trail
-    /// (`StoryTrayActionResolver`) : un historique entièrement expiré mène à la
-    /// liste de gestion, l'absence totale de story mène droit au composer.
-    private var selfAvatarCell: some View {
-        let currentUser = AuthManager.shared.currentUser
-        let uid = currentUserId
-        let hasAnyStory = viewModel.hasStories(forUserId: uid)
-        return MeeshyAvatar(
-            name: currentUser?.displayName ?? currentUser?.username ?? String(localized: "story.tray.me", defaultValue: "Moi", bundle: .main),
-            context: .storyTrayCompact,
-            accentColor: DynamicColorGenerator.colorForName(currentUser?.username ?? ""),
-            avatarURL: currentUser?.avatar,
-            storyState: .none,
-            moodEmoji: statusViewModel.statusForUser(userId: uid)?.moodEmoji,
-            ring: currentUser?.profileDecor?.avatarRing,
-            onTap: {
-                switch StoryTrayActionResolver.avatarTap(hasMyStory: false, hasAnyStory: hasAnyStory) {
-                case .manageStories: showMyStories = true
-                case .createStory:   viewModel.showStoryComposer = true
-                }
-                HapticFeedback.medium()
-            },
-            contextMenuItems: StoryCameraFirstRule.createItems { viewModel.showStoryComposer = true }
-        )
-        // Le nom de la personne ne dit rien de la destination : l'annonce vient
-        // de la même règle que le routage, comme sur la grande trail.
-        .accessibilityLabel(
-            StoryTrayActionResolver.avatarAccessibilityLabel(hasMyStory: false, hasAnyStory: hasAnyStory)
-        )
-        .accessibilityAddTraits(.isButton)
     }
 }
 

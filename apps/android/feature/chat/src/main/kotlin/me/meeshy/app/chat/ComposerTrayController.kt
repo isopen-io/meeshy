@@ -20,7 +20,10 @@ import me.meeshy.feature.chat.R
 import me.meeshy.sdk.composer.AttachmentIngesting
 import me.meeshy.sdk.composer.AttachmentSourceInfo
 import me.meeshy.sdk.composer.IngestedFile
+import me.meeshy.sdk.model.ContentOrigin
 import me.meeshy.sdk.model.MimeTypeResolver
+import me.meeshy.sdk.model.media.UploadProvenance
+import me.meeshy.sdk.model.media.withAudioKindFor
 import me.meeshy.sdk.model.composer.ComposerAttachmentLimits
 import me.meeshy.sdk.model.composer.PendingAttachment
 import me.meeshy.sdk.model.composer.PendingAttachmentPhase
@@ -29,6 +32,7 @@ import me.meeshy.sdk.model.composer.PendingAttachmentsOutcome
 import me.meeshy.sdk.model.composer.PendingAttachmentsReducer
 import me.meeshy.sdk.model.composer.PendingAttachmentsReduction
 import me.meeshy.sdk.model.composer.PendingAttachmentsState
+import me.meeshy.sdk.model.guest.GuestAttachmentAllowance
 
 /** Le plateau consommé par l'envoi : les pièces qui partent et leurs fichiers à supprimer ensuite. */
 class StagedBatch(val items: List<PendingAttachment>, val filesToDelete: List<String>)
@@ -70,10 +74,10 @@ class ComposerTrayController @Inject constructor(
         host = null
     }
 
-    /** Ajoute les URIs choisis : une pièce en préparation par fichier, dans l'ordre du choix. */
+    /** Ajoute les URIs choisis (photothèque, fichiers, partage) : des pièces importées, dans l'ordre du choix. */
     fun stageUris(uris: List<Uri>) {
         val scope = host?.scope ?: return
-        scope.launch { stageAll(uris) }
+        scope.launch { stageAll(uris, ContentOrigin.IMPORTED) }
     }
 
     /**
@@ -83,14 +87,14 @@ class ComposerTrayController @Inject constructor(
      */
     suspend fun stageUrisAndWait(uris: List<Uri>) {
         val scope = host?.scope ?: return
-        scope.launch { stageAll(uris) }.join()
+        scope.launch { stageAll(uris, ContentOrigin.CAPTURED) }.join()
     }
 
     /**
      * Ajoute un fichier enregistré par l'app (un vocal) : copié en arrière-plan, sans passer
      * par la mémoire ni par le fil principal, puis sa source est supprimée.
      */
-    fun stageFile(file: File, declaredMimeType: String?, fileName: String? = null) {
+    fun stageFile(file: File, declaredMimeType: String?, fileName: String? = null, provenance: UploadProvenance = UploadProvenance.NONE) {
         val scope = host?.scope ?: run {
             file.delete()
             return
@@ -100,28 +104,44 @@ class ComposerTrayController @Inject constructor(
         val info = AttachmentSourceInfo(name, mime, 0L)
         scope.launch {
             try {
-                admitSource(info)?.let { placeholder -> prepareFrom(Uri.fromFile(file), placeholder, info) }
+                admitSource(info, provenance)?.let { placeholder -> prepareFrom(Uri.fromFile(file), placeholder, info) }
             } finally {
                 ingestor.delete(listOf(file.path))
             }
         }
     }
 
-    private suspend fun stageAll(uris: List<Uri>) = coroutineScope {
+    private suspend fun stageAll(uris: List<Uri>, origin: ContentOrigin) = coroutineScope {
         for (uri in uris) {
             val info = runCatching { ingestor.describe(uri) }.getOrNull() ?: UNKNOWN_SOURCE
-            val placeholder = admitSource(info) ?: continue
+            val placeholder = admitSource(info, UploadProvenance(origin)) ?: continue
             launch { prepareFrom(uri, placeholder, info) }
         }
     }
 
     /** Une source trop lourde est refusée avant sa copie, avec un message qui le dit. */
-    private fun admitSource(info: AttachmentSourceInfo): PendingAttachment? {
+    private fun admitSource(info: AttachmentSourceInfo, provenance: UploadProvenance): PendingAttachment? {
         if (!ComposerAttachmentLimits.admitsUpload(info.sizeBytes)) {
             reportTooLarge(info.fileName)
             return null
         }
-        return placeholderFor(info).takeIf(::admit)
+        if (refusedForGuest(info.fileName, info.sizeBytes)) return null
+        val declared = provenance.withAudioKindFor(info.mimeType)
+        return placeholderFor(info)
+            .copy(origin = declared.origin, audioKind = declared.audioKind, voicemailCallId = declared.declaredVoicemailCallId)
+            .takeIf(::admit)
+    }
+
+    /**
+     * La loi des familles d'un invité restreint (#13531, iOS `GuestAttachmentAllowance`) : toute entrée du composeur
+     * passe par le plateau — fichier, galerie, caméra, collage, glisser-déposer, vocal —, donc elle s'applique ICI, une
+     * fois, et la pièce refusée est nommée comme sur la feuille de l'invité. Un membre n'est jamais restreint.
+     */
+    private fun refusedForGuest(name: String?, byteCount: Long): Boolean {
+        val allowance = host?.uiState?.value?.guestAttachmentAllowance ?: return false
+        val refused = allowance.verdict(name.orEmpty(), byteCount) as? GuestAttachmentAllowance.Verdict.Refused ?: return false
+        announce(GuestAttachmentCopy.refusal(context, displayName(name), refused.reason, allowance.kinds.orEmpty()))
+        return true
     }
 
     private suspend fun prepareFrom(uri: Uri, placeholder: PendingAttachment, info: AttachmentSourceInfo) =
@@ -132,6 +152,7 @@ class ComposerTrayController @Inject constructor(
         val scope = host?.scope ?: return
         if (bytes.isEmpty()) return
         val mime = MimeTypeResolver.resolve(declaredMimeType, fileName.orEmpty())
+        if (refusedForGuest(fileName, bytes.size.toLong())) return
         val placeholder = placeholderFor(AttachmentSourceInfo(fileName, mime, bytes.size.toLong()))
         scope.launch {
             if (!admit(placeholder)) return@launch
@@ -153,7 +174,7 @@ class ComposerTrayController @Inject constructor(
             val file = runCatching { ingestor.ingestBytes(bytes, "$id-${idFactory()}", fileName, mime) }.getOrNull()
                 ?: return@launch
             val replacement = readyFrom(
-                placeholderFor(AttachmentSourceInfo(fileName, mime, file.sizeBytes)).copy(id = id),
+                placeholderFor(AttachmentSourceInfo(fileName, mime, file.sizeBytes)).keepingProvenanceOf(id),
                 file,
             )
             val reduction = reduce { PendingAttachmentsReducer.replace(it, id, replacement) }
@@ -179,7 +200,7 @@ class ComposerTrayController @Inject constructor(
                     deleteFiles(listOfNotNull(copied.localPath, copied.thumbnail?.thumbnailPath))
                     return@launch reportTooLarge(info.fileName)
                 }
-                val replacement = readyFrom(placeholderFor(info).copy(id = id), copied)
+                val replacement = readyFrom(placeholderFor(info).keepingProvenanceOf(id), copied)
                 val reduction = reduce { PendingAttachmentsReducer.replace(it, id, replacement) }
                 if (!reduction.applied) deleteFiles(replacement.ownedPaths)
             } finally {
@@ -231,6 +252,10 @@ class ComposerTrayController @Inject constructor(
             deleteFiles(listOfNotNull(file.localPath, file.thumbnail?.thumbnailPath))
             return reportTooLarge(name)
         }
+        if (refusedForGuest(name, file.sizeBytes)) {
+            reduce { PendingAttachmentsReducer.remove(it, placeholder.id) }
+            return deleteFiles(listOfNotNull(file.localPath, file.thumbnail?.thumbnailPath))
+        }
         val reduction = reduce { PendingAttachmentsReducer.update(it, placeholder.id) { item -> readyFrom(item, file) } }
         if (!reduction.applied) {
             deleteFiles(listOfNotNull(file.localPath, file.thumbnail?.thumbnailPath))
@@ -264,6 +289,18 @@ class ComposerTrayController @Inject constructor(
         sizeBytes = info.sizeBytes,
         phase = PendingAttachmentPhase.Preparing,
     )
+
+    /** Une retouche remplace la pièce sans changer comment elle est née. */
+    private fun PendingAttachment.keepingProvenanceOf(id: String): PendingAttachment {
+        val original = _state.value.items.firstOrNull { it.id == id }
+        return copy(
+            id = id,
+            origin = original?.origin,
+            audioKind = original?.audioKind,
+            voicemailCallId = original?.voicemailCallId,
+            capturedInApp = original?.capturedInApp == true,
+        )
+    }
 
     private fun readyFrom(item: PendingAttachment, file: IngestedFile): PendingAttachment {
         val thumb = file.thumbnail

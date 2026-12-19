@@ -1,10 +1,20 @@
 /**
  * Tests for middleware/rate-limiter.ts
  *
- * Covers pure functions: validateMentionCount, messageValidationHook,
- * createPostRouteRateLimitConfig, createSignalProtocolRateLimitConfig.
+ * Covers pure functions: createPostRouteRateLimitConfig,
+ * createContactChangeRateLimitConfig, createSignalProtocolRateLimitConfig.
  * Also covers registerGlobalRateLimiter with a mocked Fastify to exercise all
  * plugin option callbacks.
+ *
+ * `validateMentionCount` / `messageValidationHook` ont été SUPPRIMÉS par #21033 :
+ * un refus en 400 sur un compte TEXTUEL de `@mot`, là où le plafond de mentions
+ * est déclaré en PERSONNES et appliqué par troncature au point de convergence
+ * des deux sources (`computeValidatedMentions`). Deux unités, deux verdicts, un
+ * seul plafond cité — la raison vit dans `middleware/rate-limiter.ts`, à la
+ * place qu'ils occupaient, et les témoins de la règle qui reste sont
+ * `MentionService.test.ts` (troncature) et
+ * `message-send-mention-count-refusal-21033.test.ts` (plus aucun refus REST).
+ * Leurs témoins partent avec eux.
  *
  * `registerMessageRateLimiter` a été SUPPRIMÉ par #4687 : enregistreur global
  * (20 msg/min) qu'aucun appelant de production n'invoquait, dont le
@@ -30,8 +40,6 @@ jest.mock('../../../utils/rate-limiter', () => ({
 }));
 
 import {
-  validateMentionCount,
-  messageValidationHook,
   createPostRouteRateLimitConfig,
   createContactChangeRateLimitConfig,
   createSignalProtocolRateLimitConfig,
@@ -62,78 +70,6 @@ function makeReply() {
   sendMock.mockImplementation((b: unknown) => { state.body = b; return reply; });
   return reply as FastifyReply & { statusCode: number; sentBody: unknown };
 }
-
-// ─── validateMentionCount ─────────────────────────────────────────────────────
-
-describe('validateMentionCount', () => {
-  it('returns valid for content with no mentions', () => {
-    expect(validateMentionCount('Hello world').valid).toBe(true);
-  });
-
-  it('returns valid for content with exactly 50 mentions', () => {
-    const content = Array.from({ length: 50 }, (_, i) => `@user${i}`).join(' ');
-    const result = validateMentionCount(content);
-    expect(result.valid).toBe(true);
-    expect(result.error).toBeUndefined();
-  });
-
-  it('returns invalid for content with 51 mentions', () => {
-    const content = Array.from({ length: 51 }, (_, i) => `@user${i}`).join(' ');
-    const result = validateMentionCount(content);
-    expect(result.valid).toBe(false);
-    expect(result.error).toContain('51');
-    expect(result.error).toContain('50');
-  });
-
-  it('returns valid for empty string (0 mentions)', () => {
-    expect(validateMentionCount('').valid).toBe(true);
-  });
-
-  it('only counts @word patterns, not bare @ or email addresses with @', () => {
-    // email-style triggers the regex too, but let's test a clear case
-    const content = '@alpha @beta hello @gamma';
-    const result = validateMentionCount(content);
-    expect(result.valid).toBe(true);
-    expect(result.error).toBeUndefined();
-  });
-
-  it('correctly counts repeated mentions of the same user', () => {
-    const content = Array.from({ length: 51 }, () => '@alice').join(' ');
-    const result = validateMentionCount(content);
-    expect(result.valid).toBe(false);
-  });
-});
-
-// ─── messageValidationHook ────────────────────────────────────────────────────
-
-describe('messageValidationHook', () => {
-  it('returns early (no response) when content is undefined', async () => {
-    const req = makeRequest({ body: { content: undefined } } as any);
-    const reply = makeReply();
-    await messageValidationHook(req as any, reply);
-    expect(reply.status).not.toHaveBeenCalled();
-    expect(reply.send).not.toHaveBeenCalled();
-  });
-
-  it('returns early (no response) when body has valid content under limit', async () => {
-    const req = makeRequest({ body: { content: 'Hello @alice' } } as any);
-    const reply = makeReply();
-    await messageValidationHook(req as any, reply);
-    expect(reply.status).not.toHaveBeenCalled();
-    expect(reply.send).not.toHaveBeenCalled();
-  });
-
-  it('responds with 400 when mention count exceeds 50', async () => {
-    const tooManyMentions = Array.from({ length: 51 }, (_, i) => `@u${i}`).join(' ');
-    const req = makeRequest({ body: { content: tooManyMentions } } as any);
-    const reply = makeReply();
-    await messageValidationHook(req as any, reply);
-    expect(reply.status).toHaveBeenCalledWith(400);
-    expect(reply.send).toHaveBeenCalledWith(
-      expect.objectContaining({ success: false, error: expect.stringContaining('51') })
-    );
-  });
-});
 
 // ─── createPostRouteRateLimitConfig ───────────────────────────────────────────
 

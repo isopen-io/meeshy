@@ -1,8 +1,10 @@
 import type { GameBlock } from '@meeshy/shared/types/game';
+import { gameAttention, type GameAttention } from '@meeshy/shared/utils/game/attention';
 import type { FlameFormKey } from '@meeshy/shared/utils/game/flame';
 import type { GloryDivision5, GloryRankOrMythic } from '@meeshy/shared/utils/game/glory';
 import type { LeagueKey } from '@meeshy/shared/utils/game/league';
 import type { LevelTierKey } from '@meeshy/shared/utils/game/levels';
+import { TREASURY_TIERS, type TreasuryTierKey } from '@meeshy/shared/utils/game/treasury';
 
 import { formatGameCompact, formatGameNumber, translateGame, translateGameOrdinal, translateGamePlural } from '@/lib/i18n-game-catalog';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
@@ -14,10 +16,12 @@ import { capOpener, shownLevelOf, sparksReading } from '@/lib/game/ladder';
 
 /**
  * LA BANNIÈRE DU JOUEUR (#9494, conception XIII.1) — ce que le bandeau du haut
- * montre quand aucun appel ni aucun audio ne l'occupe. Ordre FIXE, de gauche à
- * droite, en une rangée de 48 px (#11125) : l'anneau et la jauge des étincelles ;
- * au milieu la Flamme et les Meeshes, la mission du jour et la ligue ; au bout le
- * blason du rang, sa jauge de Gloire et ce qui manque pour le rang suivant.
+ * montre quand aucun appel ni aucun audio ne l'occupe. Ordre FIXE, du début à
+ * la fin, en une rangée de 48 px (#11125) : EN TÊTE le blason du rang, sa jauge
+ * de Gloire et ce qui manque pour le rang suivant — devenir Légende est l'objet
+ * du jeu (#17394, #19705) — ; puis l'anneau et la jauge des étincelles ; au
+ * milieu la Flamme et les Meeshes, la mission du jour, le contenant de
+ * l'Héritage (#17437) et la ligue.
  *
  * SEULEMENT CE QUI A DU SENS : un élément sans donnée vaut `null` et ne se
  * dessine pas — jamais un zéro, un tiret ou une case vide ; sans AUCUNE donnée,
@@ -72,6 +76,13 @@ export type PlayerBannerModel = {
   readonly missions: { readonly done: number; readonly total: number } | null;
   /** Les étoiles de la saison ouverte ; `null` hors saison. */
   readonly season: { readonly stars: number } | null;
+  /** Le contenant de l'Héritage, de la Bourse à la Réserve (#17437) ; `null` sans Meesh gardée. */
+  readonly treasury: TreasuryTierKey | null;
+  /**
+   * L'Offrande prête et la Flamme à risque, lues du bloc servi (#17796) — jamais une pièce : un signal que le bandeau
+   * et le menu posent sur ce qu'ils montrent déjà. Il ne fait naître aucun bandeau.
+   */
+  readonly attention: GameAttention;
 };
 
 const BURNING: ReadonlySet<GameBlock['flame']['status']> = new Set(['lit', 'at-risk', 'covered']);
@@ -110,8 +121,10 @@ export function playerBannerModel(game: GameBlock): PlayerBannerModel | null {
     league: league?.access === 'open' && league.current !== null ? { league: league.current.league, place: league.current.rank } : null,
     flame: BURNING.has(flame.status) && flame.form !== null && flame.days > 0 ? { form: flame.form, days: flame.days } : null,
     trophies: (game.trophies?.items.length ?? 0) > 0 ? (game.trophies?.items.length ?? 0) : null,
-    missions: game.missions.unlocked && game.missions.items.length > 0 ? { done: game.missions.items.filter((m) => m.completedAt !== null).length, total: game.missions.items.length } : null,
+    missions: game.missions.items.length > 0 ? { done: game.missions.items.filter((m) => m.completedAt !== null).length, total: game.missions.items.length } : null,
     season: game.season === null || game.season === undefined ? null : { stars: game.season.stars },
+    treasury: treasury.held > 0 ? treasury.tier : null,
+    attention: gameAttention(game, { hidden: false }),
   };
   return hasAnything(model) ? model : null;
 }
@@ -140,6 +153,17 @@ const rankSentence = (rank: PlayerBannerRank, language: InterfaceLanguage): stri
   return parts.filter((part): part is string => part !== null).join(translateGame(language, 'game.banner.separator'));
 };
 
+/**
+ * Le nom du contenant, lu dans UNE clé qui porte les six noms dans l'ordre des paliers (`TREASURY_TIERS`) : six clés
+ * pesaient trop dans la partie « banner » du catalogue, bornée par `budgets.json`.
+ */
+const treasuryTierName = (tier: TreasuryTierKey, language: InterfaceLanguage): string =>
+  translateGame(language, 'game.banner.treasury.tiers').split('|')[TREASURY_TIERS.findIndex(({ key }) => key === tier)] ?? '';
+
+/** « Héritage : Coffre » — le contenant dit par son nom. */
+const treasurySentence = (model: PlayerBannerModel, language: InterfaceLanguage): string | null =>
+  model.treasury === null ? null : translateGame(language, 'game.banner.link.treasury', { tier: treasuryTierName(model.treasury, language) });
+
 const hasAnything = (model: PlayerBannerModel): boolean =>
   model.level !== null || model.points !== null || model.meeshes !== null || model.rank !== null || model.league !== null || model.flame !== null || model.trophies !== null || model.missions !== null || model.season !== null;
 
@@ -148,9 +172,9 @@ export const leaguePlace = (place: number, language: InterfaceLanguage = current
   translateGameOrdinal(language, 'game.banner.place', place);
 
 /**
- * Ce que lit un lecteur d'écran, en UNE phrase et dans l'ordre de la bannière (#11125) : « Niveau 34, Éclat, 78 % vers le
- * 35, Flamme 23 jours, 12 Meeshes, Missions du jour : 2 sur 3, ligue Jade 4e, Conteur III, 3 400 Gloire, encore 1 200 vers
- * Conteur II ». Trophées et saison ne sont dits que dans la disposition grand texte, la seule qui les montre. Ce qui
+ * Ce que lit un lecteur d'écran, en UNE phrase et dans l'ordre de la bannière (#11125, #19705) : « Conteur III, 3 400
+ * Gloire, 1 200 de gloire jusqu'à Conteur II, Ta lumière au niveau 34, Éclat, 78 % vers le 35, Flamme 23 jours, 12 Meeshes, Rêve : 2 sur 3,
+ * joute de Jade 4e ». Trophées et saison ne sont dits que dans la disposition grand texte, la seule qui les montre. Ce qui
  * n'existe pas ne se dit pas.
  */
 export function playerBannerLabel(model: PlayerBannerModel, language: InterfaceLanguage = currentInterfaceLanguage(), layout: PlayerBannerLayout = 'compact'): string {
@@ -158,7 +182,8 @@ export function playerBannerLabel(model: PlayerBannerModel, language: InterfaceL
   const { level } = model;
   const large = layout === 'large';
   const parts: readonly (string | null)[] = [
-    level === null ? null : translateGame(language, 'game.banner.level', { level: count(level.level) }),
+    model.rank === null ? null : rankSentence(model.rank, language),
+    level === null ? null : translateGame(language, 'game.banner.light', { level: count(level.level) }),
     level === null ? null : levelTierName(model.tier, language),
     level === null
       ? null
@@ -174,10 +199,11 @@ export function playerBannerLabel(model: PlayerBannerModel, language: InterfaceL
     model.flame === null ? null : translateGame(language, 'game.banner.flame', { days: translateGamePlural(language, 'game.days', model.flame.days) }),
     model.meeshes === null ? null : translateGamePlural(language, 'game.meeshes', model.meeshes),
     model.missions === null ? null : translateGame(language, 'game.banner.link.missions', { done: count(model.missions.done), total: count(model.missions.total) }),
+    model.attention.chestReady ? translateGame(language, 'game.banner.offering.ready') : null,
+    treasurySentence(model, language),
     model.league === null
       ? null
       : translateGame(language, 'game.banner.league', { league: leagueName(model.league.league, language), place: leaguePlace(model.league.place, language) }),
-    model.rank === null ? null : rankSentence(model.rank, language),
     !large || model.trophies === null ? null : translateGame(language, 'game.banner.link.trophies', { count: count(model.trophies) }),
     !large || model.season === null ? null : translateGame(language, 'game.banner.link.season', { stars: count(model.season.stars) }),
   ];
@@ -199,6 +225,9 @@ export type PlayerBannerPieceLabels = {
   readonly trophies: string | null;
   readonly missions: string | null;
   readonly season: string | null;
+  readonly treasury: string | null;
+  /** L'Offrande prête, qui s'ouvre sur place (#18199) ; `null` quand elle ne l'est pas. */
+  readonly offering: string | null;
 };
 
 export function playerBannerPieceLabels(model: PlayerBannerModel, language: InterfaceLanguage = currentInterfaceLanguage()): PlayerBannerPieceLabels {
@@ -221,7 +250,7 @@ export function playerBannerPieceLabels(model: PlayerBannerModel, language: Inte
             level: count(level.nextLevel),
           });
   return {
-    level: level === null ? null : join([translateGame(language, 'game.banner.level', { level: count(level.level) }), levelTierName(model.tier, language)]),
+    level: level === null ? null : join([translateGame(language, 'game.banner.light', { level: count(level.level) }), levelTierName(model.tier, language)]),
     sparks: join([model.points === null ? null : translateGame(language, 'game.banner.link.sparks', { points: count(model.points) }), march]),
     meesh: model.meeshes === null ? null : translateGame(language, 'game.banner.link.meesh', { count: count(model.meeshes) }),
     rank: model.rank === null ? null : rankSentence(model.rank, language),
@@ -233,8 +262,14 @@ export function playerBannerPieceLabels(model: PlayerBannerModel, language: Inte
     trophies: model.trophies === null ? null : translateGame(language, 'game.banner.link.trophies', { count: count(model.trophies) }),
     missions: model.missions === null ? null : translateGame(language, 'game.banner.link.missions', { done: count(model.missions.done), total: count(model.missions.total) }),
     season: model.season === null ? null : translateGame(language, 'game.banner.link.season', { stars: count(model.season.stars) }),
+    treasury: treasurySentence(model, language),
+    offering: model.attention.chestReady ? translateGame(language, 'game.banner.offering.open') : null,
   };
 }
+
+/** « Offrande ouverte : +40 étincelles » — ce que le bandeau annonce, quelques secondes, à la place de la pièce (#18199). */
+export const offeringRewardLabel = (points: number, language: InterfaceLanguage = currentInterfaceLanguage()): string =>
+  translateGamePlural(language, 'game.banner.offering.opened', points);
 
 /** Le seuil du chiffre compact du bandeau : plein en dessous, compact à partir de lui. */
 const COMPACT_FROM = 10_000;

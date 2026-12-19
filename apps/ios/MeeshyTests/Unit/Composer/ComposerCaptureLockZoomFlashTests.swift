@@ -96,9 +96,25 @@ final class ComposerCaptureLockZoomFlashTests: XCTestCase {
     // MARK: - Le curseur d'intensité du flash
 
     func test_curseur_nApparaitQueFlashActif() {
-        XCTAssertFalse(ComposerFlashIntensity.showsSlider(flash: .off))
-        XCTAssertTrue(ComposerFlashIntensity.showsSlider(flash: .on))
-        XCTAssertTrue(ComposerFlashIntensity.showsSlider(flash: .auto))
+        XCTAssertFalse(ComposerFlashIntensity.showsSlider(flash: .off, position: .front))
+        XCTAssertTrue(ComposerFlashIntensity.showsSlider(flash: .on, position: .front))
+        XCTAssertTrue(ComposerFlashIntensity.showsSlider(flash: .auto, position: .front))
+    }
+
+    /// **La jauge n'existe que pour la caméra AVANT** (porteur 2026-11-11, #17463) :
+    /// c'est l'écran qui éclaire, et lui seul se dose.
+    func test_curseur_nApparaitQuePourLaCameraAvant() {
+        XCTAssertFalse(ComposerFlashIntensity.showsSlider(flash: .on, position: .back))
+        XCTAssertFalse(ComposerFlashIntensity.showsSlider(flash: .auto, position: .back))
+        XCTAssertFalse(ComposerFlashIntensity.showsSlider(flash: .on, position: .unspecified))
+    }
+
+    /// **La jauge se pose SOUS le bouton flash, pas au centre de la barre** (#17463).
+    func test_curseur_seCentreSousLeBoutonFlash() {
+        XCTAssertEqual(ComposerFlashIntensity.sliderLeading(flashMidX: 120, sliderWidth: 44), 98, accuracy: 0.001)
+        XCTAssertEqual(ComposerFlashIntensity.sliderLeading(flashMidX: 10, sliderWidth: 44), 0, accuracy: 0.001,
+                       "jamais hors de la barre")
+        XCTAssertEqual(ComposerFlashIntensity.sliderLeading(flashMidX: .nan, sliderWidth: 44), 0, accuracy: 0.001)
     }
 
     /// La piste est VERTICALE (#9566) : en haut le plein, en bas le plancher.
@@ -122,6 +138,22 @@ final class ComposerCaptureLockZoomFlashTests: XCTestCase {
         XCTAssertEqual(ComposerFlashIntensity.torchLevel(1, maxAvailable: 0.8), 0.8, accuracy: 0.0001,
                        "une torche chaude sert moins : on ne lui demande pas plus")
         XCTAssertEqual(ComposerFlashIntensity.clamped(.nan), ComposerFlashIntensity.defaultLevel)
+    }
+
+    func test_flashAvant_lumiereDouce_blancCremeChaud() {
+        let plein = ComposerFlashIntensity.floorTint(1)
+        XCTAssertEqual(plein.red, 1, "le rouge reste plein : le visage est éclairé, pas teinté")
+        XCTAssertGreaterThan(plein.red, plein.green)
+        XCTAssertGreaterThan(plein.green, plein.blue, "le bleu cède le plus : une lumière chaude")
+        XCTAssertGreaterThan(plein.blue, 0.6, "un blanc crème, jamais une lumière orange")
+    }
+
+    func test_flashAvant_teinteSuitLIntensite_etGardeLePlancher() {
+        let moitie = ComposerFlashIntensity.floorTint(0.5)
+        XCTAssertEqual(moitie.red, 0.5, accuracy: 0.0001)
+        XCTAssertEqual(moitie.blue, ComposerFlashIntensity.warmth.blue * 0.5, accuracy: 0.0001)
+        XCTAssertEqual(ComposerFlashIntensity.floorTint(0), ComposerFlashIntensity.floorTint(ComposerFlashIntensity.range.lowerBound),
+                       "jamais une lumière qui n'éclaire plus")
     }
 
     func test_intensite_voiceOverAjuste_parPasDeDixPourCent() {
@@ -168,8 +200,10 @@ final class ComposerCaptureLockZoomFlashTests: XCTestCase {
     func test_catalogue_laSceneVideParleAuRegistreDuComposer() throws {
         let catalogue = try Self.catalogue()
         let ligne = try XCTUnwrap(catalogue["composer.scene.empty.line"])
-        XCTAssertTrue(ligne["fr"]?.hasPrefix("Touchez") == true, "le composer vouvoie en français")
-        XCTAssertTrue(ligne["de"]?.hasPrefix("Tippe") == true, "et tutoie en allemand, comme son catalogue")
+        XCTAssertTrue(ligne["fr"]?.hasPrefix("Maintenez") == true, "le composer vouvoie en français")
+        XCTAssertTrue(ligne["de"]?.hasPrefix("Halte") == true, "et tutoie en allemand, comme son catalogue")
+        XCTAssertFalse(ligne["fr"]?.contains("Touchez") == true,
+                       "le toucher n'arme plus la caméra : la ligne parle de l'appui long (#17269)")
     }
 
     // MARK: - La scène vide : UNE ligne (#13899, inventaire B13 du composer « scène d'abord »)
@@ -194,13 +228,14 @@ final class ComposerCaptureLockZoomFlashTests: XCTestCase {
 
     func test_laBarreMontreLeCadenasLeZoomEtLeCurseur() throws {
         let barre = try source("Meeshy/Features/Composer/ComposerSceneCameraBar.swift")
-        XCTAssertTrue(barre.contains("ComposerFlashIntensity.showsSlider"))
+        XCTAssertTrue(barre.contains("ComposerFlashIntensity.showsSlider(flash: flashMode, position: cameraPosition)"))
         XCTAssertTrue(barre.contains("accessibilityAdjustableAction"), "le curseur est ajustable à la voix")
         // #9351 — le cadenas, le zoom et la phrase sont passés au bas de la capture.
         let bas = try source("Meeshy/Features/Composer/ComposerCaptureBottomRow.swift")
         XCTAssertTrue(bas.contains("ComposerCaptureHold.showsLock"))
         XCTAssertTrue(bas.contains("ComposerCaptureZoomBar("), "les crans, montés par la barre qui morphe (#9753)")
-        XCTAssertTrue(bas.contains("ComposerSceneCameraCopy.lockHint"), "la phrase du bas dit le cadenas")
+        let etat = try source("Meeshy/Features/Composer/ComposerCaptureStatusLine.swift")
+        XCTAssertTrue(etat.contains("ComposerSceneCameraCopy.lockHint"), "la phrase du viseur dit le cadenas")
         let bande = try source("Meeshy/Features/Composer/ComposerLookStrip.swift")
         XCTAssertTrue(bande.contains("session.releaseStaleHold()"),
                       "un appui long dont la levée s'est perdue se clôt sur la miniature choisie")
@@ -434,6 +469,7 @@ final class ComposerCaptureFocusAndPinchTests: XCTestCase {
 
     func test_leChromePartage_porteLeDoubleToucherEtLePincement() throws {
         let chrome = try source("Meeshy/Features/Composer/ComposerCaptureViews.swift")
+        let apercu = try source("Meeshy/Features/Composer/ComposerCapturePreview.swift")
         XCTAssertTrue(chrome.contains("SpatialTapGesture(count: 1, coordinateSpace: .global)"), "un toucher vise (#9464)")
         XCTAssertTrue(chrome.contains("session.focus(atGlobalPoint:"))
         XCTAssertTrue(chrome.contains("MagnificationGesture()"), "pincer zoome")
@@ -444,15 +480,15 @@ final class ComposerCaptureFocusAndPinchTests: XCTestCase {
                       "la levée d'un pincement ne photographie pas et ne vise pas")
         XCTAssertTrue(chrome.contains(".updating($pinchActive)"),
                       "un pincement annulé par le système finit quand même")
-        XCTAssertTrue(chrome.contains("focusPoints: session.focusPoints"),
+        XCTAssertTrue(apercu.contains("focusPoints: session.focusPoints"),
                       "l'aperçu partagé s'accroche au pont toucher → capteur")
-        XCTAssertTrue(chrome.contains("adaptiveOnChange(of: proxy.frame(in: .global), initial: true)"),
+        XCTAssertTrue(apercu.contains("adaptiveOnChange(of: proxy.frame(in: .global), initial: true)"),
                       "l'aperçu mesure son cadre dans le repère du toucher")
-        XCTAssertTrue(chrome.contains("session.focusPoints.previewFrame = cadre"))
+        XCTAssertTrue(apercu.contains("session.focusPoints.previewFrame = cadre"))
     }
 
     func test_lesDeuxMontages_profitentDesGestesSansLesRecabler() throws {
-        for montage in ["Meeshy/Features/Composer/MeeshyComposerHost+Viewfinder.swift",
+        for montage in ["Meeshy/Features/Composer/ComposerSceneViewfinderMount.swift",
                         "Meeshy/Features/Composer/ComposerViewfinder.swift"] {
             let code = try source(montage)
             XCTAssertTrue(code.contains("ComposerCaptureMount("), "\(montage) monte le montage partagé")

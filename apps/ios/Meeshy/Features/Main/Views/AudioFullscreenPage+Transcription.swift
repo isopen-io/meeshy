@@ -177,7 +177,6 @@ extension AudioFullscreenPage {
     func runLocalTranscription() {
         guard !isRequestingTranscription else { return }
         isRequestingTranscription = true
-        HapticFeedback.light()
         Task {
             do {
                 guard await EdgeTranscriptionService.shared.requestAuthorization() else {
@@ -223,7 +222,6 @@ extension AudioFullscreenPage {
     func requestServerTranscription() {
         guard !isRequestingTranscription else { return }
         isRequestingTranscription = true
-        HapticFeedback.light()
         let requestedAt = Date()
         Task {
             do {
@@ -283,14 +281,13 @@ extension AudioFullscreenPage {
         )
         if !extraTranslatedAudios.contains(where: { $0.targetLanguage.lowercased() == audio.targetLanguage.lowercased() }) {
             extraTranslatedAudios.append(audio)
-            HapticFeedback.light()
         }
     }
 
     /// Bascule la langue écoutée et lance sa lecture (original ou version TTS).
     func selectLanguage(_ code: String) {
         onChromeInteraction()
-        withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) {
+        meeshyWithMotion(.morph, reduceMotion: reduceMotion) {
             selectedLanguage = code
         }
         if code == SocialAudioTrack.originalSentinel {
@@ -299,7 +296,6 @@ extension AudioFullscreenPage {
             playThroughCoordinator(urlString: audio.url)
         }
         loadWaveform()
-        HapticFeedback.light()
     }
 
     // MARK: - Les langues
@@ -332,11 +328,10 @@ extension AudioFullscreenPage {
             Button {
                 onChromeInteraction()
                 showTranslationSheet = true
-                HapticFeedback.light()
             } label: {
                 // Le disque partagé du chrome (36 pt visibles, cible de 44) :
                 // le cercle de 26 pt et son glyphe de 12 se perdaient au pied
-                // de l'écran (porteur, 2026-10-13).
+                // de l'écran (porteur).
                 FullscreenChromeDisc(systemImage: "translate", tone: .adaptive)
                     .background(Circle().fill(MeeshyColors.controlFill(isDark: isDark))
                         .frame(width: FullscreenChromeMetrics.discDiameter, height: FullscreenChromeMetrics.discDiameter))
@@ -383,7 +378,7 @@ extension AudioFullscreenPage {
         NavigationStack {
             // La vue des langues est un contenu, pas un écran : sans défilement
             // ni marge, elle se collait aux bords de la feuille et sa liste ne
-            // se parcourait pas (porteur, 2026-10-13) — même hôte que la galerie.
+            // se parcourait pas (porteur) — même hôte que la galerie.
             ScrollView(showsIndicators: false) {
                 MessageLanguageDetailView(
                     message: translationMessage,
@@ -408,16 +403,8 @@ extension AudioFullscreenPage {
         .presentationDragIndicator(.visible)
     }
 
-    func profileSheet(_ user: ProfileSheetUser) -> some View {
-        UserProfileSheet(
-            user: user,
-            moodEmoji: moodEmojiProvider?(user.userId ?? ""),
-            onMoodTap: moodTapProvider.flatMap { $0(user.userId ?? "") },
-            presenceProvider: { PresenceManager.shared.knownPresenceState(for: $0) },
-            postsContent: ProfilePostsOpener.postsContent { selectedProfileUser = nil }, dependencies: .live
-        )
-        .presentationDetents([.large, .medium])
-        .presentationDragIndicator(.visible)
+    func knownPresence(of userId: String) -> PresenceState? {
+        PresenceManager.shared.knownPresenceState(for: userId)
     }
 
     // MARK: - L'enregistrement
@@ -444,7 +431,6 @@ extension AudioFullscreenPage {
     private func requestSave() {
         saveCoordinator.exitGate = exitGate
         guard exitGate.mayLeave(attachment.id) else { return }
-        HapticFeedback.light()
         saveCoordinator.requestSave(MediaSaveRequest(
             kind: .audio,
             origin: .transmitted,

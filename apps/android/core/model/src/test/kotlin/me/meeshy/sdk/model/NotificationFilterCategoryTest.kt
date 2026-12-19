@@ -22,11 +22,11 @@ class NotificationFilterCategoryTest {
 
     @Test
     fun knownTypes_holdsEveryPortediOSRawValue() {
-        // 91 MeeshyNotificationType raw values iOS (dix types ajoutés par le lot des types complets).
-        assertThat(NotificationTypeVocabulary.KNOWN_TYPES).hasSize(91)
+        // 94 : les 91 valeurs iOS du lot des types complets, plus `blood_proximity` (#20540), `game_flame_evening` (#20615) et `voicemail` (#21239).
+        assertThat(NotificationTypeVocabulary.KNOWN_TYPES).hasSize(94)
         assertThat(NotificationTypeVocabulary.KNOWN_TYPES).containsAtLeast(
             "new_message", "NEW_MESSAGE", "call", "member_role_changed",
-            "AFFILIATE_SIGNUP", "voice_clone_ready", "friend_new_mood",
+            "AFFILIATE_SIGNUP", "voice_clone_ready", "friend_new_mood", "game_flame_evening",
         )
     }
 
@@ -119,7 +119,7 @@ class NotificationFilterCategoryTest {
 
     private val iosGolden: Map<NotificationFilterCategory, Set<String>> = mapOf(
         NotificationFilterCategory.MESSAGES to setOf(
-            "new_message", "NEW_MESSAGE", "message_reply", "reply",
+            "new_message", "NEW_MESSAGE", "message_reply", "reply", "voicemail",
             "message_edited", "message_deleted", "message_pinned", "message_forwarded",
         ),
         NotificationFilterCategory.REACTIONS to setOf(
@@ -135,11 +135,11 @@ class NotificationFilterCategoryTest {
         NotificationFilterCategory.ENGAGEMENT to setOf(
             "achievement_unlocked", "ACHIEVEMENT_UNLOCKED", "streak_milestone", "level_up", "badge_earned",
             "game_duo_invited", "game_duo_accepted", "game_league_result", "game_season_step",
-            "game_mission_window",
+            "game_mission_window", "game_flame_evening",
         ),
         NotificationFilterCategory.CONTACTS to setOf(
             "friend_request", "contact_request", "FRIEND_REQUEST", "friend_accepted", "contact_accepted",
-            "FRIEND_ACCEPTED", "contact_joined", "contact_recently_active", "STATUS_UPDATE",
+            "FRIEND_ACCEPTED", "contact_joined", "contact_recently_active", "blood_proximity", "STATUS_UPDATE",
         ),
         NotificationFilterCategory.GROUPS to setOf(
             "community_invite", "community_joined", "community_left", "GROUP_INVITE", "GROUP_JOINED",

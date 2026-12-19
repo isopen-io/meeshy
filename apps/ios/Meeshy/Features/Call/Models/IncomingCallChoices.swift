@@ -26,16 +26,15 @@ nonisolated enum IncomingCallChoices {
         isVideoCall && hasLocalVideoTrack && cameraChosen
     }
 
+    /// P17.5 — ma vignette apparaît et disparaît en fondu ; « Réduire les animations » le raccourcit sans le couper.
+    static func selfPreviewFadeDuration(reduceMotion: Bool) -> TimeInterval {
+        reduceMotion ? CallChromeStow.reducedFadeDuration : 0.25
+    }
+
     /// La barre « Awa vous verra en décrochant » et ses bascules Micro et
     /// Caméra (vue P17) : un appel vidéo seulement.
     static func showsPreAnswerBar(isVideoCall: Bool) -> Bool {
         isVideoCall
-    }
-
-    /// La graine de MA couleur sur ma vignette (loi 4) : mon identifiant,
-    /// jamais mon nom. Pas d'identifiant ⇒ pas de couleur inventée.
-    static func selfColorKey(userId: String?) -> String? {
-        CallSelfTileStroke.colorKey(showsLocal: true, myId: userId, peerId: nil)
     }
 
     /// Le disque de l'appelant (avatar et anneaux) ne se pose pas sur son

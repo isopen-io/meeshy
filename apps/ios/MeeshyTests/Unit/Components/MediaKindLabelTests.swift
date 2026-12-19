@@ -69,6 +69,28 @@ final class MediaKindLabelTests: XCTestCase {
         }
     }
 
+    // MARK: - L'aperçu d'un audio selon sa nature déclarée (#21179)
+
+    func test_summaryForAttachment_ditCeQuEstUnAudioDepuisSaNatureDeclaree() throws {
+        let (bundle, locale) = try frenchTable()
+        func summary(_ attachment: MessageAttachment) -> String {
+            MediaKindLabel.summary(for: attachment, bundle: bundle, locale: locale)
+        }
+        XCTAssertEqual(summary(.audio(durationMs: 9_000, audioKind: .talkie)), "📻 Talkie")
+        XCTAssertEqual(summary(.audio(durationMs: 31_000, audioKind: .voicemail)), "☎ Message après un appel manqué")
+        XCTAssertEqual(summary(.audio(durationMs: 12_000, audioKind: .voice)), "🎙️ Message vocal")
+        let reunion = MessageAttachment(originalName: "Réunion budget.m4a", mimeType: "audio/mp4", audioKind: .file)
+        XCTAssertEqual(summary(reunion), "🎵 Réunion budget.m4a")
+        XCTAssertEqual(summary(.audio(durationMs: 60_000, audioKind: .file)), "🎵 Audio")
+    }
+
+    func test_summaryForAttachment_sansNatureGardeLApercuDeSaFamille() throws {
+        let (bundle, locale) = try frenchTable()
+        XCTAssertEqual(MediaKindLabel.summary(for: .audio(durationMs: 12_000), bundle: bundle, locale: locale),
+                       "🎙️ Message vocal")
+        XCTAssertEqual(MediaKindLabel.summary(for: .image(), bundle: bundle, locale: locale), "📷 Photo")
+    }
+
     // MARK: - Passerelles
 
     func test_kindDepuisTypeDePieceJointe_couvreLesCinqCas() {

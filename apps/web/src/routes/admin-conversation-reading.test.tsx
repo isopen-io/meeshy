@@ -477,7 +477,7 @@ describe('la lecture souveraine ne peint AUCUN contrôle sans effet', () => {
     const { host } = await lire(['de', 'es']);
     const inconnus = [...host.querySelectorAll('button')]
       .map((bouton) => (bouton.getAttribute('aria-label') ?? bouton.textContent ?? '').trim())
-      .filter((nom) => !GESTES_OFFERTS.includes(nom));
+      .filter((nom) => !GESTES_OFFERTS.some((geste) => nom === geste || nom.startsWith(`${geste}, `)));
 
     expect(inconnus).toEqual([]);
   });

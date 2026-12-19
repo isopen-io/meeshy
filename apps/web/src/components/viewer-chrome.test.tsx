@@ -2,6 +2,8 @@ import { act, type ReactElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
+import { LAYER_MOTION_MS } from '@/lib/view/layer-presence';
+import { useBackDismiss } from '@/lib/view/use-back-dismiss';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import {
@@ -44,7 +46,10 @@ afterEach(async () => {
   container = undefined;
 });
 
+/** UN SECOND APPEL DÉMONTE LE PREMIER (#22147) — voir `use-media-playback.test.tsx`. */
 async function mount(node: ReactElement): Promise<HTMLDivElement> {
+  if (root !== undefined) await act(async () => root?.unmount());
+  container?.remove();
   container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);
@@ -287,6 +292,13 @@ describe('ViewerMenu', () => {
     expect(view.querySelector('[data-viewer-menu-item="report"]')?.getAttribute('data-destructive')).toBe('true');
     await click(view.querySelector('[data-viewer-menu-item="save"]'));
     expect(journal).toEqual(['open:true', 'open:false', 'save']);
+    /* Refermé, le menu SORT en fondu (#18327) : encore peint, inerte, puis retiré. */
+    const sortant = view.querySelector('[role="menu"]');
+    expect(sortant?.hasAttribute('data-leaving')).toBe(true);
+    expect(sortant?.hasAttribute('inert')).toBe(true);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, LAYER_MOTION_MS + 30));
+    });
     expect(view.querySelector('[role="menu"]')).toBeNull();
   });
 
@@ -303,12 +315,36 @@ describe('ViewerMenu', () => {
       await act(async () => {
         item?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
       });
-      expect(view.querySelector('[role="menu"]')).toBeNull();
+      expect(view.querySelector('[role="menu"]:not([data-leaving])')).toBeNull();
       expect(journal).toEqual([]);
       expect(document.activeElement).toBe(view.querySelector('[data-viewer-menu-button]'));
     } finally {
       window.removeEventListener('keydown', onViewerKey);
     }
+  });
+});
+
+function ViewerBelow({ onClose }: { readonly onClose: () => void }) {
+  useBackDismiss(onClose);
+  return null;
+}
+
+describe('ViewerMenu — le menu ouvert est la couche du dessus (#18326)', () => {
+  test('menu ouvert, le retour Android ou Précédent ferme le MENU seul : la visionneuse dessous reste ouverte', async () => {
+    const journal: string[] = [];
+    const view = await mount(
+      <>
+        <ViewerBelow onClose={() => journal.push('viewer-closed')} />
+        <ViewerMenu label="Plus d’options" onOpenChange={(open) => journal.push(`open:${open}`)} items={[{ key: 'save', label: 'Enregistrer', glyph: glyph('save'), onSelect: () => undefined }]} />
+      </>,
+    );
+    await click(view.querySelector('[data-viewer-menu-button]'));
+    await act(async () => {
+      window.history.back();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(view.querySelector('[role="menu"]:not([data-leaving])')).toBeNull();
+    expect(journal).toEqual(['open:true', 'open:false']);
   });
 });
 
@@ -325,5 +361,19 @@ describe('ViewerReactionTray', () => {
     expect(buttons[0]?.getAttribute('aria-label')).toBe('Réagir avec ❤️');
     await click(buttons[0] ?? null);
     expect(journal).toEqual(['❤️']);
+  });
+});
+
+describe('le compteur du rail roule comme celui de la carte', () => {
+  function Rail({ count }: { readonly count: number }) {
+    return <ViewerActionRail label="Actions" actions={[{ action: 'react', label: 'Réagir', glyph: <span />, count, pressed: count > 12, onPress: () => undefined }]} />;
+  }
+
+  test('aimer fait rouler le chiffre, la première peinture reste immobile', async () => {
+    const view = await mount(<Rail count={12} />);
+    expect(view.querySelector('[data-viewer-count] .kit-count-roll')).toBeNull();
+    expect(view.querySelector('[data-viewer-count]')?.textContent).toBe('12');
+    await act(async () => root?.render(<Rail count={13} />));
+    expect(view.querySelector('[data-viewer-count] .kit-count-roll')?.textContent).toBe('13');
   });
 });

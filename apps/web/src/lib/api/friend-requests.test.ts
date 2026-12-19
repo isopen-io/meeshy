@@ -59,6 +59,16 @@ const gatewayReplying = (reply: { readonly status: number; readonly body: unknow
 const page = (requests: readonly FriendRequestRecord[], nextCursor: string | null = null) => ({ requests, nextCursor });
 const data = (...pages: ReturnType<typeof page>[]): FriendRequestsData => ({ pages, pageParams: pages.map(() => null) });
 
+describe('le nom que le lecteur donne à une partie (#21417)', () => {
+  test('servi, il se lit ; vidé ou blanc, il se lit « aucun » ; non servi, il reste absent', () => {
+    expect(decodeFriendRequest(wireRequest({ sender: party({ contactName: 'Tata Ada' }) }))?.sender?.contactName).toBe('Tata Ada');
+    expect(decodeFriendRequest(wireRequest({ sender: party({ contactName: null }) }))?.sender?.contactName).toBeNull();
+    expect(decodeFriendRequest(wireRequest({ sender: party({ contactName: '  ' }) }))?.sender?.contactName).toBeNull();
+    const unserved = decodeFriendRequest(wireRequest())?.sender;
+    expect(unserved !== null && unserved !== undefined && 'contactName' in unserved).toBe(false);
+  });
+});
+
 describe('une demande décodée est une PROJECTION', () => {
   test('la présence d’une partie n’entre JAMAIS dans le cache persisté, même quand la charge la porte', () => {
     const decoded = decodeFriendRequest(wireRequest());
@@ -119,6 +129,13 @@ describe('le compte des demandes reçues — la source de la pastille et du prof
     expect(pendingRequestsOf(data(page([request, { ...request, id: 'b' }])))).toEqual({ count: 2, more: false });
     expect(pendingRequestsOf(data(page([request], 'suite')))).toEqual({ count: 1, more: true });
     expect(pendingRequestsOf(data(page([])))).toEqual({ count: 0, more: false });
+  });
+
+  test('la pastille rouge de la porte Amis (#22495, D1) : les demandes reçues ET les demandes de montée de cercle', () => {
+    const plain = decodeFriendRequest(wireRequest()) as FriendRequestRecord;
+    const raise = decodeFriendRequest(wireRequest({ id: 'raise', targetLevel: 'CLOSE' })) as FriendRequestRecord;
+    expect(raise.targetLevel).toBe('CLOSE');
+    expect(pendingRequestsOf(data(page([plain, raise])))).toEqual({ count: 2, more: false });
   });
 });
 

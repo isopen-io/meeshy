@@ -29,7 +29,7 @@
  */
 
 import { apiPath } from '@meeshy/shared/api/prefix';
-import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
+import { FastifyInstance, FastifyRequest } from 'fastify';
 import rateLimit from '@fastify/rate-limit';
 import { UnifiedAuthRequest } from './auth';
 import { getCacheStore } from '../services/CacheStore';
@@ -147,48 +147,41 @@ export async function registerGlobalRateLimiter(fastify: FastifyInstance) {
 }
 
 /**
- * Valide qu'un message ne contient pas trop de mentions
- * Max 50 mentions par message
+ * #21033 — ce qui VIVAIT ici, et pourquoi il n'y vit plus.
+ *
+ * `validateMentionCount` / `messageValidationHook` posaient, en `preHandler` de
+ * trois routes REST d'écriture de message, un REFUS en 400 au-dessus de
+ * cinquante occurrences de `/@([\w-]+)/` dans le contenu. Le plafond de
+ * mentions est pourtant déclaré et appliqué ailleurs — `MAX_MENTIONS_PER_MESSAGE`
+ * (`validation/mention-list.ts`), appliqué par TRONCATURE au point où les deux
+ * sources de la liste convergent (`computeValidatedMentions`), donc sur les deux
+ * transports et pour les deux sources.
+ *
+ * Ce n'était donc pas une seconde garde de la même règle : ni la même unité, ni
+ * le même verdict, ni le même périmètre.
+ *
+ * | | la loi | le refus retiré |
+ * |---|---|---|
+ * | unité | PERSONNES distinctes, dédoublonnées (#17073) | occurrences de `@mot` |
+ * | qui compte | un membre nommable de la conversation | tout `@mot`, une adresse e-mail comprise |
+ * | verdict | tronque à cinquante | refuse l'envoi ENTIER |
+ * | transports | REST **et** socket | REST seulement |
+ *
+ * Mesuré : cinquante-et-une adresses e-mail dans un message, qui ne nomment
+ * personne, rendaient « Trop de mentions (51/50) » sur `POST /messages` et sur
+ * les deux transports REST d'édition — et le MÊME contenu passait par le socket.
+ *
+ * > **Deux gardes qui citent le même plafond ne gardent pas la même règle.** La
+ * > question n'est pas « ce plafond est-il appliqué ? » mais **« les deux sites
+ * > qui le citent comptent-ils la même chose, et rendent-ils le même verdict ? »**
+ * > Ici le plus en amont mesurait une propriété du TEXTE pour décider d'une règle
+ * > sur des PERSONNES, et il décidait l'inverse de ce que la loi a décidé.
+ *
+ * Le repli n'est pas « plus de plafond » : la troncature le tient, avant toute
+ * requête, pour les deux transports. Rien ne se relâche côté charge non bornée —
+ * `MAX_CONTENT_BYTES` borne le corps, et la liste explicite est dédoublonnée puis
+ * tronquée avant d'atteindre le pilote.
  */
-export function validateMentionCount(content: string): { valid: boolean; error?: string } {
-  const MAX_MENTIONS_PER_MESSAGE = 50;
-
-  // Extraire les mentions (tiret inclus : charset username /^[a-zA-Z0-9_-]+$/)
-  const mentionMatches = content.match(/@([\w-]+)/g);
-  const mentionCount = mentionMatches ? mentionMatches.length : 0;
-
-  if (mentionCount > MAX_MENTIONS_PER_MESSAGE) {
-    return {
-      valid: false,
-      error: `Trop de mentions (${mentionCount}/${MAX_MENTIONS_PER_MESSAGE}). Veuillez réduire le nombre de mentions.`
-    };
-  }
-
-  return { valid: true };
-}
-
-/**
- * Hook pour valider le contenu du message avant traitement
- */
-export async function messageValidationHook(
-  request: FastifyRequest<{ Body: { content?: string } }>,
-  reply: FastifyReply
-) {
-  const { content } = request.body;
-
-  if (!content) {
-    return; // Sera géré par la validation de route
-  }
-
-  // Valider le nombre de mentions
-  const validation = validateMentionCount(content);
-  if (!validation.valid) {
-    return reply.status(400).send({
-      success: false,
-      error: validation.error
-    });
-  }
-}
 
 /**
  * Rate-limit configs pour les routes Posts/Stories.

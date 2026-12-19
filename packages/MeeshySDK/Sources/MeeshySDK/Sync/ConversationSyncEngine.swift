@@ -56,6 +56,12 @@ public enum RealtimeMessageMutation: Sendable, Equatable {
     /// dénormalisé de SES messages suit, toutes conversations confondues
     /// (`MessagePersistenceActor.repaintSender`).
     case senderRepainted(UserUpdatedEvent)
+    /// `message:attachment-updated` (#18934) — transcription et pistes
+    /// traduites d'une pièce, écrites conversation FERMÉE comme la conversation
+    /// ouverte les écrit : un site, `MessageEnrichmentWriter`.
+    case attachmentEnriched(AttachmentEnrichment)
+    /// `message:translation` (#18934) — les traductions d'un message, même site.
+    case translationsReceived([TranslationData])
 }
 
 extension RealtimeMessageMutation {
@@ -141,6 +147,11 @@ public protocol ConversationSyncEngineProviding: AnyObject, Sendable {
 
     /// Toutes les conversations qu'au moins une scène affiche.
     var openConversationIds: Set<String> { get }
+
+    /// Une vue unique ouverte SUR CET APPAREIL : le cache de fil et le cache de
+    /// traductions oublient son contenu, comme quand un autre appareil du
+    /// lecteur l'ouvre (#19305).
+    func forgetOpenedViewOnce(conversationId: String, messageId: String) async
 }
 
 public extension ConversationSyncEngineProviding {
@@ -154,7 +165,7 @@ public extension ConversationSyncEngineProviding {
 // MARK: - Implementation
 
 
-// LE MOTEUR EST UN TYPE EN QUATRE FICHIERS (#4172, extraction 2026-09-04).
+// LE MOTEUR EST UN TYPE EN QUATRE FICHIERS (#4172).
 // Le budget de taille (1000-1200 lignes) interdisait toute greffe au fichier
 // de 2 213 lignes ; le découpage suit les surfaces (chargement / socket /
 // écritures), pas des tranches arbitraires. Les membres partagés entre ces
@@ -301,6 +312,13 @@ public final class ConversationSyncEngine: ConversationSyncEngineProviding, @unc
     public var messageTranslationsReader: (@Sendable @concurrent (String) async -> [TranslationRecord])? {
         get { engineState.read { $0.messageTranslationsReader } }
         set { engineState.mutate { $0.messageTranslationsReader = newValue } }
+    }
+
+    /// La mémoire du compte : cette conversation est-elle apprise chiffrée de bout en bout ? Une réaction annoncée en
+    /// clair n'y atteint aucun message (`ServedSignalAdmission`, #24408). Installée par l'app ; `nil` en test.
+    public var conversationSeals: ServedSignalAdmission.ConversationSeals? {
+        get { engineState.read { $0.conversationSeals } }
+        set { engineState.mutate { $0.conversationSeals = newValue } }
     }
 
     /// Accusés de RÉCEPTION en attente, par conversation.

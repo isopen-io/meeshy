@@ -12,13 +12,16 @@ import { parseMentions, MENTION_HANDLE_CHARS, NAME_BOUNDARY_LEFT, type MentionPa
 import type { MentionedUser } from '@meeshy/shared/types';
 import { MAX_MENTIONS_PER_MESSAGE } from '../validation/mention-list.js';
 import { MentionSuggestionFinder, type MentionSuggestion } from './mentions/mentionSuggestions';
-import { mentionableScope } from './mentions/mentionableScope';
+import { conversationMentionScope, SALON_COMMUNITY_SELECT } from './mentions/mentionableScope';
 // Importé de son module DÉFINISSANT, pas du barrel `messages-list-query` qui le
 // ré-exporte : ce dernier tire `attachmentIncludes`, donc `Prisma.validator`, ce
 // qui casse au CHARGEMENT toute suite dont le double de `@meeshy/shared/prisma/client`
 // est partiel. Le site unique de la règle est ici ; le barrel n'en est qu'un relais.
 import { MESSAGE_PROTECTION_SELECT } from '../routes/conversations/messageProtectionProjection';
 import { PARTICIPATION_VIVANTE } from '../routes/conversations/utils/access-control';
+import { USABLE_ACCOUNT_WHERE } from './relations/usableAccount';
+import { getBlockedUserIdsAmong } from '../utils/blocking';
+import { undiscoverableAmong } from './profile-discoverability';
 // Le prédicat PUR vit dans un module FEUILLE, et il est ré-exporté ici pour
 // ses importeurs historiques — voir `messaging/pendingMessageRequests.ts`
 // pour la raison, qui est un défaut mesuré, pas un goût d'architecture.
@@ -276,6 +279,7 @@ export class MentionService {
     const conversation = await this.prisma.conversation.findUnique({
       where: { id: conversationId },
       include: {
+        ...SALON_COMMUNITY_SELECT,
         participants: {
           // #14066 — une participation VIVANTE (active ET non bannie) : un banni
           // ne cite personne et ne se cite pas.
@@ -313,9 +317,9 @@ export class MentionService {
     const invalidUserIds: string[] = [];
     const errors: string[] = [];
 
-    // Même portée que la recherche (`mentionableScope`) : une suggestion n'est
+    // Même portée que la recherche (`conversationMentionScope`, #24377) : une suggestion n'est
     // jamais refusée à l'envoi (#7852).
-    switch (mentionableScope(conversation.type)) {
+    switch (conversationMentionScope(conversation)) {
       case 'interlocutor':
         for (const userId of mentionedUserIds) {
           if (memberIds.includes(userId) && userId !== senderId) {
@@ -343,17 +347,10 @@ export class MentionService {
         break;
 
       case 'directory': {
-        // Tout compte existant. Pas de filtre isActive/deletedAt : la
-        // validation reste plus large que la recherche, jamais plus étroite.
-        const users = await this.prisma.user.findMany({
-          where: { id: { in: mentionedUserIds } },
-          select: { id: true }
-        });
-
-        const existingUserIds = users.map(u => u.id);
+        const reachable = await this.reachableInDirectory(mentionedUserIds, memberIds, senderId);
 
         for (const userId of mentionedUserIds) {
-          if (existingUserIds.includes(userId)) {
+          if (reachable.has(userId)) {
             validUserIds.push(userId);
           } else {
             invalidUserIds.push(userId);
@@ -382,6 +379,29 @@ export class MentionService {
       invalidUsernames: [], // Sera rempli par le service appelant si nécessaire
       errors
     };
+  }
+
+  /**
+   * La portée annuaire, telle que la recherche la propose (#24602) : un compte
+   * existant, sans relation de blocage avec l'expéditeur (deux sens), et
+   * découvrable par lui (#8104) s'il n'est pas membre du salon — un membre est
+   * proposé dans le contexte, caché ou non. Pas de filtre isActive/deletedAt :
+   * la validation reste plus large que la recherche, jamais plus étroite. Le
+   * refus ne distingue pas bloqué, caché et inexistant. Une lecture en échec
+   * LÈVE : l'appelant s'abstient, aucune mention ne part.
+   */
+  private async reachableInDirectory(
+    candidateIds: readonly string[],
+    memberIds: readonly string[],
+    senderId: string | null
+  ): Promise<ReadonlySet<string>> {
+    const ids = [...candidateIds];
+    const [existing, blocked, hidden] = await Promise.all([
+      this.prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true } }),
+      senderId === null ? Promise.resolve(new Set<string>()) : getBlockedUserIdsAmong(this.prisma, senderId, ids),
+      undiscoverableAmong(this.prisma, senderId ?? '', ids.filter(id => !memberIds.includes(id)))
+    ]);
+    return new Set(existing.map(u => u.id).filter(id => !blocked.has(id) && !hidden.has(id)));
   }
 
   /**
@@ -477,10 +497,14 @@ export class MentionService {
           deletedAt: null,
           conversation: {
             participants: {
-              some: {
-                userId,
-                isActive: true
-              }
+              // #20969 — la LOI, pas `isActive` nu : un banni-mais-actif lisait
+              // ici le texte intégral de chaque message qui le nomme, alors
+              // qu'il est exclu de `conversation:<id>`, du REST et des trois
+              // éventails (#20100). La route pose en plus le PLANCHER et le
+              // LIEN sur sa lecture de lecteur ; cette clause-ci ferme le
+              // bannissement À LA SOURCE, et les deux ne se subsument pas —
+              // celle-là borne les LIGNES lues, celle-ci ce que la page SERT.
+              some: { ...PARTICIPATION_VIVANTE, userId }
             }
           }
         }
@@ -608,14 +632,28 @@ export class MentionService {
   async canMentionUser(conversationId: string, userId: string): Promise<boolean> {
     const conversation = await this.prisma.conversation.findUnique({
       where: { id: conversationId },
-      select: { type: true }
+      select: { type: true, ...SALON_COMMUNITY_SELECT }
     });
 
     if (!conversation) return false;
 
-    if (mentionableScope(conversation.type) === 'directory') {
+    if (conversationMentionScope(conversation) === 'directory') {
+      // Un compte VIVANT seulement, et par la loi NOMMÉE : composé à la main
+      // (`deletedAt: null`), ce filtre n'appariait AUCUN compte, la colonne
+      // n'étant écrite par aucune création (#19799). La loi y ajoute en plus
+      // `deactivatedAt`, que `isAddableUser` lit déjà : un compte désactivé ne se
+      // mentionne pas.
+      //
+      // **Aucun symptôme de production n'a été observé, et il ne pouvait pas
+      // l'être : `canMentionUser` n'a AUCUN appelant de production** (mesuré le
+      // 2026-11-19 — ses seules occurrences du dépôt sont sa définition et ses
+      // témoins). Ce qui est réparé ici est donc une FORME, pas une panne : une
+      // forme morte est un patron qui se recopie (règle du dépôt sur
+      // `messageResponseSchema`), et c'est à ce titre qu'elle est corrigée. Le
+      // sort de la méthode elle-même — la rendre vivante ou la retirer — est
+      // #19814.
       const user = await this.prisma.user.findUnique({
-        where: { id: userId, isActive: true, deletedAt: null },
+        where: { id: userId, ...USABLE_ACCOUNT_WHERE },
         select: { id: true }
       });
       return !!user;
@@ -640,10 +678,28 @@ export class MentionService {
  *
  * Batch-query unique sur la collection User — performant pour les listes.
  * Retourne un tableau dédupliqué de MentionedUser.
+ *
+ * `scope.validated` borne la résolution aux pseudos que la validation a RETENUS
+ * (`Message.validatedMentions`) : sans lui, taper « @pseudo » servait id, nom
+ * et avatar de tout compte actif, caché ou en relation de blocage compris —
+ * un oracle d'existence et de nom (#24656). Les messages passent leur liste ;
+ * les commentaires de publication n'en ont pas encore (#24762).
  */
+/**
+ * Ce que `resolveMentionedUsers` a le droit de décrire. Obligatoire : un appelant
+ * qui l'oublierait rouvrirait l'oracle sans qu'aucun témoin ne rougisse.
+ * `UNVALIDATED_POST_TEXT` est la dette nommée des commentaires (#24762).
+ */
+export type MentionedUsersScope =
+  | { readonly validated: readonly string[] }
+  | { readonly unvalidatedText: 'comments-24762' };
+
+export const UNVALIDATED_POST_TEXT: MentionedUsersScope = { unvalidatedText: 'comments-24762' };
+
 export async function resolveMentionedUsers(
   prisma: PrismaClient,
-  contents: readonly string[]
+  contents: readonly string[],
+  scope: MentionedUsersScope
 ): Promise<MentionedUser[]> {
   const usernames = new Set<string>();
   // Charset aligné sur MENTION_HANDLE_CHARS (SSOT) : inclut le tiret, sinon `@marie-claire`
@@ -660,7 +716,12 @@ export async function resolveMentionedUsers(
     }
   }
 
-  if (usernames.size === 0) return [];
+  const allowed = 'validated' in scope
+    ? new Set(scope.validated.map((username) => username.toLowerCase()))
+    : null;
+  const handles = allowed === null ? [...usernames] : [...usernames].filter((username) => allowed.has(username));
+
+  if (handles.length === 0) return [];
 
   // MongoDB ignores `mode: 'insensitive'` when combined with `in` (see the note
   // in `MentionService.resolveUsernames`), so an `in` list matches case-SENSITIVELY.
@@ -670,7 +731,7 @@ export async function resolveMentionedUsers(
   // actually resolves case-insensitively on Prisma + MongoDB.
   const users = await prisma.user.findMany({
     where: {
-      OR: [...usernames].map((username) => ({
+      OR: handles.map((username) => ({
         username: { equals: username, mode: 'insensitive' as const }
       })),
       isActive: true

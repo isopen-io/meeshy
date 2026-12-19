@@ -31,6 +31,8 @@ public enum ConversationPreviewIcon: String, Sendable, Hashable, CaseIterable {
     case callAudio = "call-audio"
     case callVideo = "call-video"
     case voice
+    case talkie
+    case voicemail
     case audio
     case video
     case photo
@@ -54,6 +56,8 @@ public enum ConversationPreviewIcon: String, Sendable, Hashable, CaseIterable {
         case .callAudio: return "📞"
         case .callVideo: return "📹"
         case .voice: return "🎤"
+        case .talkie: return "📻"
+        case .voicemail: return "☎"
         case .audio: return "🎵"
         case .video: return "🎬"
         case .photo: return "📷"

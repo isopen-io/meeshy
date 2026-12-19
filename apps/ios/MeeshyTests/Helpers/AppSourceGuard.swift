@@ -103,6 +103,31 @@ enum AppSourceGuard {
         stripComments(source).components(separatedBy: "\n")
     }
 
+    // MARK: - Un aiguillage découpé en assistants (#24138)
+
+    /// Le corps d'une branche, suivi d'un cran dans les fonctions LOCALES
+    /// qu'il appelle avec le contexte (`openPersonNotification(ctx)`).
+    ///
+    /// Le budget de cohésion découpe les longs `switch` en assistants : une
+    /// garde qui lit la branche « à sa place » rougirait sans que la route ait
+    /// changé. Elle la reconnaît ainsi par ce qu'elle FAIT, assistant compris.
+    static func inliningLocalCalls(_ body: String, from source: String) -> String {
+        guard let call = try? NSRegularExpression(pattern: #"\b([A-Za-z_][A-Za-z0-9_]*)\(ctx\b"#) else { return body }
+        let names = call.matches(in: body, range: NSRange(body.startIndex..., in: body)).compactMap { match in
+            Range(match.range(at: 1), in: body).map { String(body[$0]) }
+        }
+        let helpers = names.compactMap { localFunctionBody(named: $0, in: source) }
+        return ([body] + helpers).joined(separator: "\n")
+    }
+
+    /// Le corps d'une fonction déclarée au premier niveau d'un type
+    /// (indentée de quatre espaces), de `func nom(` à son accolade fermante.
+    static func localFunctionBody(named name: String, in source: String) -> String? {
+        guard let start = source.range(of: "func \(name)("),
+              let end = source.range(of: "\n    }\n", range: start.upperBound..<source.endIndex) else { return nil }
+        return String(source[start.lowerBound..<end.upperBound])
+    }
+
     // MARK: - L'UNITÉ de source d'un type découpé (#4102)
 
     /// La racine `apps/ios`, lue depuis CE fichier — jamais depuis l'appelant :
@@ -161,7 +186,22 @@ enum AppSourceGuard {
             .filter { $0.pathExtension == "swift"
                 && $0.deletingPathExtension().lastPathComponent.hasPrefix(base + "+") }
             .sorted { $0.lastPathComponent < $1.lastPathComponent }
-        return [principal] + parties + layerURLs(of: base, in: dossier)
+        return [principal] + parties + layerURLs(of: base, in: dossier) + partnerURLs(of: base, in: dossier)
+    }
+
+    /// Les parties d'une unité dont le nom ne porte PAS `Type+` : le glob ne les
+    /// voit pas, et une garde qui lit l'unité ne doit ni rougir ni verdir
+    /// parce que du code a changé de fichier (#22170).
+    /// `ConversationListView+PreviewMotion` est la moitié « mouvement » de
+    /// `ConversationListView+Overlays` (l'overlay d'aperçu) ; `SyncPillEntry` est
+    /// la porte d'entrée de `SyncPill`.
+    private static let partnerFiles = [
+        "ConversationListView+Overlays": ["ConversationListView+PreviewMotion.swift"],
+        "SyncPill": ["SyncPillEntry.swift"],
+    ]
+
+    private static func partnerURLs(of base: String, in dossier: URL) -> [URL] {
+        (partnerFiles[base] ?? []).map { dossier.appendingPathComponent($0) }
     }
 
     /// Les couches nominales de l'écran de conversation vivent dans
@@ -199,6 +239,7 @@ enum AppSourceGuard {
         "ComposerSceneSurface.swift",
         "ConversationDashboardView.swift",
         "ConversationInfoSheet.swift",
+        "ConversationListView+Overlays.swift",
         "ConversationListView.swift",
         "ConversationListViewModel.swift",
         "ConversationMediaGalleryView.swift",
@@ -246,17 +287,6 @@ enum AppSourceGuard {
         // une règle qui déménage sans emmener son adresse éteint en silence
         // toutes les gardes négatives qui la balayaient.
         "Meeshy/Features/Composer/ComposerObjectChips.swift",
-        // **Le relevé du rail (#4994), entré dans l'unité au #5007.** Il vivait
-        // hors d'elle, et `test_lesBalises_neSontDeriveesQuUneFois` — qui
-        // interdit une seconde dérivation des hashtags — ne le balayait donc
-        // pas : le doublon y était INVISIBLE parce que le fichier était neuf,
-        // pas parce qu'il était subtil.
-        //
-        // > Une règle qui naît hors de l'unité de son hôte naît hors de toutes
-        // > les gardes qui protègent cet hôte. C'est le miroir de « une règle
-        // > qui déménage sans emmener son adresse les éteint en silence » :
-        // > même angle mort, à la création plutôt qu'au déplacement.
-        "Meeshy/Features/Composer/ComposerRailDoorBadge.swift",
         // **Le retrait d'un média, sorti du meuble au #6577.** La règle pure et
         // le relevé du canvas vivent ici ; le store porte les huit `@State`
         // devenus valeurs, et donc les déclarations que plusieurs gardes du
@@ -386,6 +416,7 @@ enum AppSourceGuard {
     static let callViewCompanions = [
         "Meeshy/Features/Call/Views/CallDeviceControls.swift",
         "Meeshy/Features/Call/Views/CallCaptionsViews.swift",
+        "Meeshy/Features/Call/Views/CallTopChrome.swift",
     ]
 
     static func callViewSource() throws -> String {

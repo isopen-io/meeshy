@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="feed_title">Meeshy Feed</string>
+    <string name="feed_title">Feed</string>
     <string name="feed_image_description">Imagen de la publicación</string>
     <string name="feed_bookmark">Guardar</string>
     <string name="feed_unbookmark">Quitar de guardados</string>
@@ -10,8 +10,6 @@
     <string name="feed_media_next">Imagen siguiente</string>
     <string name="feed_media_saved">Guardado en la galería</string>
     <string name="feed_media_save_failed">No se pudo guardar en la galería</string>
-    <string name="feed_pinned">Fijado</string>
-    <string name="feed_edited">Editado</string>
     <string name="feed_post_reach_a11y">Vistas e impresiones</string>
     <string name="feed_repost_quoted">Citado</string>
     <string name="feed_repost_open">Abrir la publicación republicada</string>
@@ -19,15 +17,10 @@
     <string name="feed_repost_more_media">+%1$d</string>
     <string name="bookmarks_title">Guardados</string>
     <string name="bookmarks_empty">Aún no hay publicaciones guardadas</string>
-    <string name="bookmarks_remove">Quitar de guardados</string>
-    <string name="post_detail_not_found">Esta publicación ya no está disponible</string>
-    <string name="post_detail_empty">No se pudo cargar esta publicación</string>
-    <string name="post_comments_empty">Aún no hay comentarios. ¡Sé el primero!</string>
+    <string name="post_comments_empty">Sin comentarios</string>
     <string name="post_comments_load_more">Ver más comentarios</string>
-    <string name="post_comments_input_hint">Añadir un comentario…</string>
     <string name="post_comments_delete_action">Eliminar comentario</string>
     <string name="post_comments_replying_to_generic">Respondiendo…</string>
-    <string name="post_comments_reply_hint">Añadir una respuesta…</string>
     <string name="post_comments_hide_replies">Ocultar respuestas</string>
     <plurals name="post_comments_view_all_replies">
         <item quantity="one">Ver la %1$d respuesta</item>
@@ -35,10 +28,8 @@
     </plurals>
     <!-- Mood status bar (Prisme: ES) -->
     <string name="status_composer_republishing">Volviendo a publicar @%1$s</string>
-    <string name="status_composer_placeholder">¿Cómo estás?</string>
     <string name="status_composer_mood_label">Estado de ánimo %1$s</string>
-    <string name="feed_composer_open_placeholder">Comparte algo con el mundo…</string>
-    <string name="feed_composer_attach_media">Añadir foto o video</string>
+    <string name="feed_composer_open_placeholder">Comparte algo…</string>
     <string name="feed_composer_remove_media">Quitar contenido multimedia</string>
     <string name="feed_composer_media_unusable">No se pudo adjuntar ese contenido multimedia</string>
 
@@ -55,12 +46,12 @@
     <string name="feed_header_reels">Iniciar Reels</string>
 
     <!-- Cerca de ti -->
-    <string name="nearby_empty">No hay publicaciones cerca por ahora</string>
-    <string name="nearby_permission_title">Se necesita acceso a la ubicación</string>
-    <string name="nearby_permission_message">Permite el acceso a la ubicación para ver publicaciones compartidas cerca de ti.</string>
+    <string name="nearby_empty">No hay publicaciones cerca</string>
+    <string name="nearby_permission_message">Permite la ubicación para ver publicaciones cercanas.</string>
     <string name="nearby_permission_action">Conceder acceso</string>
-    <string name="nearby_location_unavailable">Ubicación no disponible — revisa tu configuración de ubicación e inténtalo de nuevo</string>
+    <string name="nearby_location_unavailable">Ubicación no disponible</string>
     <string name="nearby_distance_meters">a %1$d m</string>
     <string name="nearby_distance_km">a %1$.1f km</string>
-    <string name="status_composer_emoji_too_long">Este emoji es demasiado largo para un estado: elige otro.</string>
+    <string name="status_composer_emoji_too_long">Emoji demasiado largo</string>
+    <string name="status_composer_title">Estado</string>
 </resources>

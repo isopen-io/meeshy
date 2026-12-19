@@ -15,6 +15,24 @@ import { deleteAccountRoutes } from './delete-account';
 import { dataExportRoutes } from './export';
 import { securityEventsRoutes } from './security-events';
 import profileDecorRoutes from './profile-decor';
+import bloodLocationMeRoutes from './blood-location';
+import locationSettingsReadMeRoutes from './location-settings-read';
+import locationGhostMeRoutes from './location-ghost';
+import deviceBatteryMeRoutes from './device-battery';
+import deviceReachabilityMeRoutes from './device-reachability';
+import wellnessMeRoutes from './wellness';
+import deviceCallMeRoutes from './device-call';
+import deviceTimeZoneMeRoutes from './device-time-zone';
+import healthFallMeRoutes from './health-fall';
+import sosMeRoutes from './sos';
+import deviceSleepMeRoutes from './device-sleep';
+import healthUnwellMeRoutes from './health-unwell';
+import callAvailabilityMeRoutes from './call-availability';
+import deviceActivityMeRoutes from './device-activity';
+import deviceMotionMeRoutes from './device-motion';
+import liveActivityTokensMeRoutes from './live-activity-tokens';
+import kernelMeRoutes from './kernel';
+import mediaLibraryMeRoutes from './media-library';
 import { createUnifiedAuthMiddleware } from '../../middleware/auth';
 import { handleGetMe, meRouteSharedOptions } from './get-me';
 
@@ -26,6 +44,32 @@ export default async function meRoutes(fastify: FastifyInstance) {
   await fastify.register(securityEventsRoutes);
   // #10632 : équiper un contour d'avatar et une bannière de design possédés.
   await fastify.register(profileDecorRoutes);
+  // #13937 : la position du Sang, derrière le drapeau serveur.
+  await fastify.register(bloodLocationMeRoutes);
+  // #19452 : la relecture de mon fantôme (hors drapeau) et de mes réglages Sang (sous drapeau).
+  await fastify.register(locationSettingsReadMeRoutes);
+  // #19203 : le fantôme global de position, HORS drapeau Sang.
+  await fastify.register(locationGhostMeRoutes);
+  // #14147 : le relevé de batterie (REST, même porte que la socket) et la coupure globale.
+  await fastify.register(deviceBatteryMeRoutes);
+  // #18737 : le signe de vie du téléphone sondé et la coupure globale de son injoignabilité.
+  await fastify.register(deviceReachabilityMeRoutes);
+  await fastify.register(wellnessMeRoutes);
+  await fastify.register(deviceCallMeRoutes);
+  await fastify.register(deviceTimeZoneMeRoutes);
+  // #18748 : la chute détectée par la montre, sous l'accord explicite de la personne.
+  await fastify.register(healthFallMeRoutes);
+  await fastify.register(sosMeRoutes);
+  await fastify.register(deviceSleepMeRoutes);
+  await fastify.register(healthUnwellMeRoutes);
+  await fastify.register(callAvailabilityMeRoutes);
+  await fastify.register(deviceActivityMeRoutes);
+  await fastify.register(deviceMotionMeRoutes);
+  // #19463 : le jeton d'Activité en direct d'un partage de position, clos par la passerelle à sa fin.
+  await fastify.register(liveActivityTokensMeRoutes);
+  // My Kernel : le coffre privé chiffré de bout en bout, et la source « Scènes » du sélecteur.
+  await fastify.register(kernelMeRoutes);
+  await fastify.register(mediaLibraryMeRoutes);
 
   // Future routes can be added here:
   // await fastify.register(profileRoutes);

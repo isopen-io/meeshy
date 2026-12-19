@@ -57,7 +57,7 @@ const OVERRIDES = {
    * éphémère et le tombstone « Vu et supprimé »
    * (`BubbleMetaBadges.swift:146-171`, `BubbleSystemViews.swift:50-85`) et
    * `flame` régulier dans l'aperçu de LISTE
-   * (`LentilleConversationRow.swift:600-631`, `previewKindOf` §5.9) — les
+   * (`LentilleConversationRow.swift:600-631`, §5.9) — les
    * DEUX variants sont donc extraits, même dispositif que `fill-play`.
    */
   'flame-fill': join(CORE, 'fill/flame-fill.svg'),
@@ -76,6 +76,10 @@ const OVERRIDES = {
    */
   'heart-fill': join(CORE, 'fill/heart-fill.svg'),
   'bookmark-fill': join(CORE, 'fill/bookmark-fill.svg'),
+  /** `eye-fill` (#21165) — le compteur de vues de la carte d'un contenu, blanc et plein sur le voile, comme le cœur et le signet. */
+  'eye-fill': join(CORE, 'fill/eye-fill.svg'),
+  /** `paper-plane-tilt-fill` (#21307) — « Envoyer » dans la rangée des compteurs de la carte d'un contenu, plein comme ses voisins. */
+  'paper-plane-tilt-fill': join(CORE, 'fill/paper-plane-tilt-fill.svg'),
   /**
    * `coin-fill` (#6427) — la PIÈCE des Meeshes, PLEINE : à 18-20 px, à côté
    * d'un solde en gras, le contour de `coin` se perd, et c'est la silhouette
@@ -99,6 +103,12 @@ const OVERRIDES = {
    * retirer », le CONTOUR (`star`) dit « ajouter ».
    */
   'star-fill': join(CORE, 'fill/star-fill.svg'),
+  /** `smiley-fill`, `thumbs-up-fill`, `thumbs-down-fill` (#24746) — les réactions d'un commentaire que le lecteur a POSÉES se peignent pleines, comme le cœur : le plein dit l'état que `aria-pressed` annonce. */
+  'smiley-fill': join(CORE, 'fill/smiley-fill.svg'),
+  'thumbs-up-fill': join(CORE, 'fill/thumbs-up-fill.svg'),
+  'thumbs-down-fill': join(CORE, 'fill/thumbs-down-fill.svg'),
+  /** `record-fill` (#24130) — « L'enregistrement de l'appel a commencé » dans le journal : le disque PLEIN, quand le contour (`record`) dit l'enregistrement d'ÉCRAN d'un participant. */
+  'record-fill': join(CORE, 'fill/record-fill.svg'),
 };
 
 /**
@@ -182,6 +192,9 @@ const USED = [
   // socle — les quatorze autres vivent dans le jeu d'écran ci-dessous.
   'trophy',
   'download-simple',
+  // L'accès rapide « Inviter » (#21704, `person.badge.plus` d'iOS) : `QuickAction.glyph` est un nom du socle, et
+  // `link-simple` y désigne déjà « Créer un lien de partage ».
+  'user-plus',
 ];
 
 /**
@@ -266,9 +279,7 @@ function emit({ ids, output, constant, type, role }) {
 export const ${constant} = {
 ${extract(ids)}
 } as const;
-
-export type ${type} = keyof typeof ${constant};
-`,
+${type === undefined ? '' : `\nexport type ${type} = keyof typeof ${constant};\n`}`,
   );
   const bytes = Buffer.byteLength(readFileSync(output));
   console.log(`  ${ids.length} glyphes extraits → ${output.slice(HERE.length - 'scripts'.length)} · ${bytes} o de module`);
@@ -286,7 +297,6 @@ emit({
   ids: PROGRESSION,
   output: join(HERE, '../src/components/glyphs-progression.ts'),
   constant: 'PROGRESSION_GLYPHS',
-  type: 'ProgressionGlyphName',
   role: "LE JEU D'ECRAN de /me/progression (#5547) : charge avec sa route, jamais dans le socle.",
 });
 
@@ -354,13 +364,14 @@ const THREAD_MENU = [
   // et un crayon, miroir de `square.and.pencil` d'iOS. La baguette reste
   // celle d'« Imager » sur les rails d'actions.
   'note-pencil',
+  // « Voir les résultats » d'un sondage (#12639), miroir de `chart.bar` d'iOS.
+  'chart-bar',
 ];
 
 emit({
   ids: THREAD_MENU,
   output: join(HERE, '../src/components/glyphs-thread-menu.ts'),
   constant: 'THREAD_MENU_GLYPHS',
-  type: 'ThreadMenuGlyphName',
   role: "LE JEU D'ECRAN du menu du message (#5814) : charge avec le chunk du fil, jamais dans le socle.",
 });
 
@@ -384,7 +395,6 @@ emit({
   ids: THREAD_IDENTITY,
   output: join(HERE, '../src/components/glyphs-thread-identity.ts'),
   constant: 'THREAD_IDENTITY_GLYPHS',
-  type: 'ThreadIdentityGlyphName',
   role: "LE JEU D'ECRAN de l'identite de rangee (#5935) : le masque du sans-compte (theatermasks.fill iOS) et le partage de la conversation (#10206), charge avec le chunk du fil, jamais dans le socle.",
 });
 
@@ -402,7 +412,6 @@ emit({
   ids: AUTH,
   output: join(HERE, '../src/components/glyphs-auth.ts'),
   constant: 'AUTH_GLYPHS',
-  type: 'AuthGlyphName',
   role: "LE JEU D'ECRAN des routes d'authentification (#5816) : charge avec elles, jamais dans le socle.",
 });
 
@@ -419,7 +428,7 @@ emit({
  * socle ni dans le chunk du fil : la barre d'enregistrement n'entre qu'au
  * premier tap sur le micro ou le "+".
  */
-const COMPOSER = ['stop', 'camera', 'map-pin', 'sticker', 'clipboard-text', 'image-square', 'x', 'user-circle', 'video-camera'];
+const COMPOSER = ['stop', 'camera', 'map-pin', 'sticker', 'clipboard-text', 'image-square', 'x', 'user-circle', 'video-camera', 'chart-bar'];
 
 /* HISTORIQUE (#7280, soldé par #8876) — `glyphs-feed.ts` portait un `mapPin`
    AJOUTÉ À LA MAIN que ce script ne connaissait pas : le relancer le
@@ -430,8 +439,55 @@ emit({
   ids: COMPOSER,
   output: join(HERE, '../src/components/glyphs-composer.ts'),
   constant: 'COMPOSER_GLYPHS',
-  type: 'ComposerGlyphName',
   role: "LE JEU D'ECRAN du tiroir du composeur (#5668) : charge avec le chunk composer-tray, jamais dans le socle.",
+});
+
+/**
+ * LE JEU DE LA BARRE SUR UNE LIGNE (#24424) — les portes du champ que la ligne montre au repos : la baguette, le (@),
+ * la photo et le sticker de droite. Charge avec le composeur, jamais dans le socle. Les icones des EFFETS vivent dans
+ * le jeu de la baguette ci-dessous, charge avec son menu.
+ */
+const COMPOSER_LINE = ['magic-wand', 'at', 'camera', 'sticker'];
+
+emit({
+  ids: COMPOSER_LINE,
+  output: join(HERE, '../src/components/glyphs-composer-line.ts'),
+  constant: 'COMPOSER_LINE_GLYPHS',
+  type: 'ComposerLineGlyphName',
+  role: 'LE JEU de la barre sur une ligne (#24424) : les portes du champ, charge avec le composeur.',
+});
+
+/**
+ * LE JEU DU MENU DE LA BAGUETTE (#24424, § E2) — une icone par effet, le chevron des sous-menus, et la baguette
+ * elle-meme pour une combinaison recente sans effet nomme. Charge avec le MENU (`lazy()`), jamais avec le fil :
+ * quatorze icones que la ligne au repos ne montre pas. `timer`, `eye-slash` et `number-circle-one` sont aussi au
+ * socle ; la loi de la baguette nomme ses icones dans CE jeu seul, et leurs quelques centaines d'octets valent une
+ * seule table de noms.
+ */
+const COMPOSER_WAND = [
+  'magic-wand',
+  'timer',
+  'eye-slash',
+  'number-circle-one',
+  'vibrate',
+  'arrows-out-simple',
+  'lightning',
+  'confetti',
+  'shooting-star',
+  'star',
+  'sun',
+  'heartbeat',
+  'rainbow',
+  'sparkle',
+  'caret-right',
+];
+
+emit({
+  ids: COMPOSER_WAND,
+  output: join(HERE, '../src/components/glyphs-composer-wand.ts'),
+  constant: 'COMPOSER_WAND_GLYPHS',
+  type: 'ComposerWandGlyphName',
+  role: 'LE JEU du menu de la baguette (#24424) : une icone par effet, charge avec le menu.',
 });
 
 /**
@@ -449,7 +505,6 @@ emit({
   ids: MEDIA,
   output: join(HERE, '../src/components/glyphs-media.ts'),
   constant: 'MEDIA_GLYPHS',
-  type: 'MediaGlyphName',
   role: "LE JEU D'ECRAN des pieces jointes du fil (#5805) : charge avec attachment-blocks.tsx, jamais dans le socle.",
 });
 
@@ -468,7 +523,6 @@ emit({
   ids: MEDIA_TRANSPORT,
   output: join(HERE, '../src/components/glyphs-media-transport.ts'),
   constant: 'MEDIA_TRANSPORT_GLYPHS',
-  type: 'MediaTransportGlyphName',
   role: "LE JEU D'ECRAN de la barre de lecture de la visionneuse (#6359) : charge avec le chunk media-viewer, jamais dans le socle.",
 });
 
@@ -493,27 +547,21 @@ emit({
   ids: THREAD_STATES,
   output: join(HERE, '../src/components/glyphs-thread-states.ts'),
   constant: 'THREAD_STATES_GLYPHS',
-  type: 'ThreadStatesGlyphName',
   role: "LE JEU D'ECRAN des etats du message (#5936) : transfere, modifie, lieu, citation de story, appel video, avis d'arrivee — charge avec le chunk du fil, jamais dans le socle.",
 });
 
 /**
- * LE JEU D'ECRAN DES MENUS FLOTTANTS (#6104) — les quatre glyphes des deux
+ * LE JEU D'ECRAN DES MENUS FLOTTANTS (#6104) — les trois glyphes des deux
  * boutons flottants et de leur echelle, miroir `RootMenuLadderEntry.swift` :
  *
  * | iOS | phosphor | pourquoi celui-la |
  * |---|---|---|
  * | `square.stack.fill` (le Flux) | `stack` | des plans empiles, la meme idee |
- * | `sparkle.magnifyingglass` (Decouvrir) | `binoculars` | voir plus loin |
  * | `person.3.fill` (Communautes) | `users-three` | TROIS personnes, comme iOS |
  * | `gearshape.fill` (Reglages) | `gear` | — |
  *
- * `binoculars` plutot que `magnifying-glass` : phosphor ne publie pas la
- * loupe a etincelles d'iOS, et la loupe NUE est deja le glyphe de la
- * RECHERCHE dans cette application (barre de la liste). Deux sens pour un
- * meme dessin, sur deux surfaces que l'utilisateur enchaine, est exactement
- * la divergence que la dimension 6 nomme — les jumelles disent « chercher des
- * GENS », ce que la loupe ne dit plus ici.
+ * `binoculars` (Decouvrir) a quitte ce jeu avec son barreau (#21315) : la vue
+ * Amis s'ouvre depuis la porte « Amis » des en-tetes, au glyphe `users` du socle.
  *
  * `link-simple`, `bell`, `phone` et `user` — les quatre autres glyphes de
  * l'echelle et du profil — restent au SOCLE, ou ils vivent deja : les
@@ -521,7 +569,7 @@ emit({
  * socle est toujours charge. C'est l'arbitrage que `composer-tray` a deja
  * tranche dans ce fichier pour `image`/`file`/`microphone`/`x`.
  */
-const FLOATING = ['stack', 'binoculars', 'users-three', 'gear'];
+const FLOATING = ['stack', 'users-three', 'gear'];
 
 emit({
   ids: FLOATING,
@@ -569,15 +617,41 @@ emit({
  *
  * `sparkle` (#9570) : le tres petit glyphe de POINTS qui precede « +99 » dans
  * la ligne de metadonnees d'une carte -- ce que le post a rapporte au lecteur.
+ *
+ * `paper-plane-tilt` (#21307) : « Envoyer », le seul geste de partage d'une
+ * publication, d'un reel et d'une story (directive porteur du 2026-12-02) --
+ * il ouvre la vue d'envoi de Meeshy, qui porte ensuite « Partager » hors
+ * Meeshy. `share-network` reste pour le COMPTE des partages.
+ *
+ * `chart-bar` et `eye` (#21765) : les impressions et les vues qu'une carte
+ * montre a son AUTEUR seul, sur sa ligne de metadonnees, miroir
+ * `FeedPostCard+Header.swift` (`chart.bar` et `eye`).
  */
-const FEED = ['heart', 'heart-fill', 'chat-circle', 'arrows-clockwise', 'bookmark', 'bookmark-fill', 'share-network', 'waveform', 'caret-right', 'monitor-play', 'speaker-slash', 'arrow-bend-up-left', 'map-pin', 'sparkle', 'music-note'];
+const FEED = ['heart', 'heart-fill', 'chat-circle', 'arrows-clockwise', 'bookmark', 'bookmark-fill', 'share-network', 'waveform', 'caret-right', 'monitor-play', 'speaker-slash', 'arrow-bend-up-left', 'map-pin', 'sparkle', 'music-note', 'paper-plane-tilt', 'chart-bar', 'eye'];
 
 emit({
   ids: FEED,
   output: join(HERE, '../src/components/glyphs-feed.ts'),
   constant: 'FEED_GLYPHS',
-  type: 'FeedGlyphName',
   role: "LE JEU D'ECRAN du fil des publications (#5893) : les cinq statistiques de la carte de post, charge avec la route /feed, jamais dans le socle.",
+});
+
+/**
+ * LE JEU D'ECRAN DES REACTIONS D'UN COMMENTAIRE (#24746, directive porteur du
+ * 2026-12-19 : « des glyphes au lieu d'emojis ») — les quatre reactions de la
+ * rangee, chacune en contour (a poser) et en plein (posee), miroir des SF
+ * Symbols de `CommentReactionBar` (iOS) : `heart` pour ❤️, `smiley` pour 🤣,
+ * `thumbs-up` pour 👍, `thumbs-down` pour 👎. La valeur qui VOYAGE reste
+ * l'emoji (`reactionSummary`, `currentUserReactions`) : seul le dessin change.
+ * Charge avec la rangee de commentaire, jamais dans le socle.
+ */
+const COMMENT_REACTIONS = ['heart', 'heart-fill', 'smiley', 'smiley-fill', 'thumbs-up', 'thumbs-up-fill', 'thumbs-down', 'thumbs-down-fill'];
+
+emit({
+  ids: COMMENT_REACTIONS,
+  output: join(HERE, '../src/components/glyphs-comment-reactions.ts'),
+  constant: 'COMMENT_REACTION_GLYPHS',
+  role: "LE JEU D'ECRAN des reactions d'un commentaire (#24746) : quatre glyphes, contour et plein, charge avec la rangee de commentaire, jamais dans le socle.",
 });
 
 /**
@@ -723,6 +797,20 @@ const SETTINGS = [
   /* LES MESSAGES FAVORIS (#7286) — la PREMIERE rangee « Outils », miroir du
      `star.fill` d'iOS (`SettingsView.swift`, teinte `warning`). */
   'star-fill',
+  /* L'ANALYTIQUE (#21807) — la section « Données » de la Confidentialite,
+     miroir du `chart.bar.fill` d'iOS (`PrivacySettingsView.swift`). */
+  'chart-bar',
+  /* LES RECEPTIONS PAR TYPE (#21807) — Conversations, Contacts et groupes,
+     Fil social, miroirs des symboles de `NotificationSettingsView.swift`. */
+  'chats',
+  'arrow-bend-up-left',
+  'at',
+  'battery-low',
+  'device-mobile-slash',
+  'sign-in',
+  'heart',
+  'arrows-clockwise',
+  'thumbs-up',
 ];
 
 emit({
@@ -756,7 +844,6 @@ emit({
   ids: CALL_FEEDBACK,
   output: join(HERE, '../src/components/glyphs-call-feedback.ts'),
   constant: 'CALL_FEEDBACK_GLYPHS',
-  type: 'CallFeedbackGlyphName',
   role: "LE JEU de la note d'apres-appel (#8072) : charge avec sa carte, jamais dans le socle.",
 });
 
@@ -779,7 +866,7 @@ emit({
  * `caretLeft` (retour du sous-menu), `check` (l'entrée courante) et `users`
  * (Gérer les membres, `person.3.fill`) restent au SOCLE. Chargé avec la liste, jamais dans le socle.
  */
-const ROW_MENU = ['info', 'pencil-simple', 'star', 'star-fill', 'folder-simple', 'hand-palm', 'caret-right', 'user-plus', 'shield-check', 'sign-out'];
+const ROW_MENU = ['info', 'pencil-simple', 'star', 'star-fill', 'folder-simple', 'hand-palm', 'caret-right', 'user-plus', 'shield-check', 'sign-out', 'envelope-simple', 'dots-three'];
 
 emit({
   ids: ROW_MENU,
@@ -795,7 +882,6 @@ emit({
   ids: STARRED,
   output: join(HERE, '../src/components/glyphs-starred.ts'),
   constant: 'STARRED_GLYPHS',
-  type: 'StarredGlyphName',
   role: "LE JEU D'ECRAN des messages favoris (#7286) : charge avec la route /me/starred-messages, jamais dans le socle.",
 });
 
@@ -814,10 +900,11 @@ emit({
  * | `xmark.circle.fill` (effacer la recherche) | `x-circle` |
  * | `lock.shield.fill` / `eye.fill` (confidentialite a la creation) | `shield-check` / `eye` |
  * | `chevron.forward` | `caret-right` |
+ * | `clock.fill` (demande d'entree envoyee, #19868) | `clock` |
  *
  * `lock`, `users`, `magnifyingGlass`, `caretLeft` et `warningCircle` restent au SOCLE.
  */
-const COMMUNITIES = ['chat-circle', 'chats-circle', 'globe', 'plus-circle', 'users-three', 'x-circle', 'shield-check', 'eye', 'caret-right'];
+const COMMUNITIES = ['chat-circle', 'chats-circle', 'globe', 'plus-circle', 'users-three', 'x-circle', 'shield-check', 'eye', 'caret-right', 'clock', 'arrows-left-right', 'shield'];
 
 emit({
   ids: COMMUNITIES,
@@ -847,8 +934,10 @@ emit({
  * (Bloqués), `envelope.fill` (inviter par e-mail), `paperplane` (état vide des
  * envoyées), `person.2.slash` (état vide des reçues, rendu `user-check` barré
  * par le sens plutôt que par un trait). Chargé avec la route /discover.
+ * Les tuiles « Mon réseau » et « Mes amis » (#21589) : `circle.circle.fill`
+ * (Cercles, rendu `circles-three`) et `message` (Écrire, `chat-circle`).
  */
-const DISCOVER = ['user-plus', 'hand-palm', 'envelope-simple', 'paper-plane-tilt', 'user-check'];
+const DISCOVER = ['user-plus', 'hand-palm', 'envelope-simple', 'paper-plane-tilt', 'user-check', 'circles-three', 'chat-circle'];
 
 emit({
   ids: DISCOVER,
@@ -885,7 +974,7 @@ emit({
  *
  * `phone` et `microphone` restent au SOCLE. Charge avec l'ecran d'appel, jamais dans le socle.
  */
-const CALL_SCREEN = ['phone-disconnect', 'microphone-slash', 'video-camera', 'video-camera-slash', 'camera-rotate', 'arrows-in-simple', 'closed-captioning', 'cell-signal-low', 'monitor-arrow-up', 'chat-circle-text'];
+const CALL_SCREEN = ['phone-disconnect', 'microphone-slash', 'video-camera', 'video-camera-slash', 'camera-rotate', 'arrows-in-simple', 'closed-captioning', 'cell-signal-low', 'monitor-arrow-up', 'chat-circle-text', 'cloud-slash'];
 
 emit({
   ids: CALL_SCREEN,
@@ -896,12 +985,58 @@ emit({
 });
 
 /**
+ * LE JOURNAL D'UN APPEL DIT CHAQUE GESTE EN TEXTE ET EN ICONE (#24130, directive porteur du 2026-12-16) —
+ * une icone par sorte de `captures[].kind`, decorative (la ligne se lit par sa phrase) :
+ *
+ * | sorte | phosphor |
+ * |---|---|
+ * | `screenshot` (capture d'ecran) | `aperture` |
+ * | `recording` / `recording-stopped` (enregistrement d'ecran) | `record` / `stop-circle` |
+ * | `screen-share-started` / `-stopped` | `monitor-arrow-up` (le bouton Ecran) / `monitor` — phosphor ne publie aucun `monitor-slash` |
+ * | `call-recording-started` / `-stopped` (enregistrement consenti) | `record-fill` / `stop` (le PLEIN, voir `OVERRIDES`) |
+ * | `audio-off` / `audio-on` | `microphone-slash` / `microphone` |
+ * | `video-off` / `video-on` | `video-camera-slash` / `video-camera` |
+ *
+ * Un jeu a part, importe par `call-journal-note.tsx` : il se charge avec le Journal vivant, les
+ * sous-titres et la transcription d'apres l'appel, jamais dans le socle.
+ */
+emit({
+  ids: ['aperture', 'record', 'stop-circle', 'monitor-arrow-up', 'monitor', 'record-fill', 'stop', 'microphone-slash', 'microphone', 'video-camera-slash', 'video-camera'],
+  output: join(HERE, '../src/components/glyphs-call-journal.ts'),
+  constant: 'CALL_JOURNAL_GLYPHS',
+  role: "LE JOURNAL D'UN APPEL (#24130) : une icone par geste inscrit (captures, partage d'ecran, micro, camera), charge avec le journal, jamais dans le socle.",
+});
+
+/**
+ * LA VIGNETTE DE L'APPEL REDUIT (#24128, directive porteur du 2026-12-16) — des IMAGES seulement :
+ * l'icone de mon partage (dont le toucher propose de l'arreter) et UNE icone d'etat anormal.
+ *
+ * | etat | phosphor |
+ * |---|---|
+ * | mon partage d'ecran | `monitor-arrow-up` (le bouton Ecran) |
+ * | reconnexion | `arrows-clockwise` |
+ * | hors ligne | `wifi-slash` |
+ * | connexion instable | `cell-signal-low` (la pastille de l'ecran d'appel) |
+ * | l'autre en sourdine (je ne l'entends plus) | `speaker-slash` (la pastille de l'ecran d'appel) |
+ * | mon micro coupe | `microphone-slash` |
+ *
+ * Un jeu a part, importe par `call-bubble.tsx` seul : la bulle ne tire pas le jeu de l'ecran d'appel.
+ */
+emit({
+  ids: ['monitor-arrow-up', 'arrows-clockwise', 'wifi-slash', 'cell-signal-low', 'speaker-slash', 'microphone-slash'],
+  output: join(HERE, '../src/components/glyphs-call-bubble.ts'),
+  constant: 'CALL_BUBBLE_GLYPHS',
+  role: "LA VIGNETTE DE L'APPEL REDUIT (#24128) : mon partage et les etats anormaux, charge avec la bulle, jamais dans le socle.",
+});
+
+/**
  * CONTINUER A DISCUTER PENDANT L'APPEL (#8046) — miroir de `CallBubbleView.swift`
  * et `PiPCallController.swift` :
  *
  * | iOS | phosphor |
  * |---|---|
  * | `pip.enter` (image dans l'image) | `picture-in-picture` |
+ * | `pip.exit` (quitter l'image dans l'image) | `arrow-square-in` |
  * | `slider.horizontal.3` (peripheriques) | `sliders-horizontal` |
  * | `arrow.down.right` (replier la pastille en bulle) | `arrow-down-right` |
  *
@@ -909,10 +1044,9 @@ emit({
  * couche d'appel, comme lui, sans reecrire un fichier que d'autres lots touchent.
  */
 emit({
-  ids: ['picture-in-picture', 'sliders-horizontal', 'arrow-down-right'],
+  ids: ['picture-in-picture', 'arrow-square-in', 'sliders-horizontal', 'arrow-down-right'],
   output: join(HERE, '../src/components/glyphs-call-devices.ts'),
   constant: 'CALL_DEVICES_GLYPHS',
-  type: 'CallDevicesGlyphName',
   role: "LE JEU DE LA BULLE, DE L'IMAGE DANS L'IMAGE ET DES PERIPHERIQUES (#8046), charge avec la couche d'appel, jamais dans le socle.",
 });
 
@@ -939,7 +1073,6 @@ emit({
   ids: ['dots-three', 'speaker-high', 'squares-four', 'corners-out', 'corners-in', 'magic-wand', 'minus', 'plus', 'x', 'user-plus', 'smiley', 'user-minus', 'speaker-slash', 'aperture'],
   output: join(HERE, '../src/components/glyphs-call-view.ts'),
   constant: 'CALL_VIEW_GLYPHS',
-  type: 'CallViewGlyphName',
   role: "LA VUE D'APPEL « C ADAPTE » (#8391, #8392) : le (…) de la pilule, la sortie, la grille et le plein ecran, charge avec l'ecran d'appel, jamais dans le socle.",
 });
 
@@ -1004,6 +1137,18 @@ const LINKS = [
   'browser',
   'arrow-square-out',
   'share-network',
+  'info',
+  // « Mes adresses » (#18880) : le glyphe que le propriétaire choisit, miroir de `Mes-Adresses.dc.html`.
+  'globe-hemisphere-west',
+  'vinyl-record',
+  'camera',
+  'film-reel',
+  'storefront',
+  'heart',
+  // « Sa fiche » de la fiche d'un autre : « Son QR » (`qrcode`, `ProfileActionsParts.swift`).
+  'qr-code',
+  'pencil-simple',
+  'dots-three',
 ];
 
 emit({
@@ -1031,6 +1176,7 @@ emit({
  * | `forward` | `arrow-bend-up-right` |
  * | `sticker` | `sticker` |
  * | direction d'un appel (entrant / sortant) | `arrow-down-left` / `arrow-up-right` |
+ * | titre d'un talkie / d'une messagerie (#21693, iOS `antenna.radiowaves…` / `recordingtape`) | `broadcast` / `voicemail` |
  */
 const LENS_PREVIEW = [
   'video-camera',
@@ -1043,14 +1189,38 @@ const LENS_PREVIEW = [
   'arrow-down-left',
   'arrow-up-right',
   'sticker',
+  'broadcast',
+  'voicemail',
 ];
 
 emit({
   ids: LENS_PREVIEW,
   output: join(HERE, '../src/components/glyphs-lens-preview.ts'),
   constant: 'LENS_PREVIEW_GLYPHS',
-  type: 'LensPreviewGlyphName',
   role: "LE JEU de la ligne d'apercu de la Lentille (#7547) : les icones du composeur partage que le socle ne porte pas.",
+});
+
+/**
+ * LE JEU DU CHROME DE LA LISTE (#21704) — chargé avec la liste, jamais dans le socle : la « Recherche globale » de
+ * la barre (`text.magnifyingglass` d'iOS → `list-magnifying-glass`) et la dernière cellule « Voir toutes les
+ * stories » du rail (`squares-four`), et les accès rapides que le socle n'a pas. `magnifying-glass` reste au SOCLE.
+ */
+const LIST_CHROME = [
+  'list-magnifying-glass',
+  'squares-four',
+  // Les accès rapides d'iOS que le socle ne porte pas (#21704) : filleuls (`person.2.wave.2`), nouveau message
+  // (`square.and.pencil`), post (`megaphone`), lien raccourci (`link.badge.plus`).
+  'users-three',
+  'note-pencil',
+  'megaphone',
+  'link-simple-horizontal',
+];
+
+emit({
+  ids: LIST_CHROME,
+  output: join(HERE, '../src/components/glyphs-list-chrome.ts'),
+  constant: 'LIST_CHROME_GLYPHS',
+  role: 'LE JEU du chrome de la liste (#21704) : recherche globale et « Voir toutes les stories ».',
 });
 
 /**
@@ -1081,15 +1251,25 @@ emit({
   ids: ['globe', 'users-three'],
   output: join(HERE, '../src/components/glyphs-story-audience.ts'),
   constant: 'STORY_AUDIENCE_GLYPHS',
-  type: 'StoryAudienceGlyphName',
   role: "LE JEU DE LA PASTILLE D'AUDIENCE DU STUDIO (#7683) : les deux audiences choisissables que le socle ne porte pas, charge avec /stories/new et /posts/new.",
+});
+
+/**
+ * LE JEU DU LECTEUR DE STORIES (#21764) : « Plein écran » et « Quitter le plein
+ * écran » du menu « … », comme `StoryViewerView+Header.swift`. Un jeu propre
+ * plutôt qu'un import de celui des appels, que le lecteur ne charge pas.
+ */
+emit({
+  ids: ['corners-out', 'corners-in'],
+  output: join(HERE, '../src/components/glyphs-story-reader.ts'),
+  constant: 'STORY_READER_GLYPHS',
+  role: 'LE JEU DU LECTEUR DE STORIES (#21764) : entrer et quitter le plein ecran du menu, charges avec /story/:id.',
 });
 
 emit({
   ids: ['user-minus', 'user-check'],
   output: join(HERE, '../src/components/glyphs-story-audience-people.ts'),
   constant: 'STORY_AUDIENCE_PEOPLE_GLYPHS',
-  type: 'StoryAudiencePeopleGlyphName',
   role: "LE JEU DE LA FEUILLE D'AUDIENCE (#7683) : les deux modes NOMINATIFS, charges avec la feuille a la demande, jamais avec le studio.",
 });
 
@@ -1104,11 +1284,10 @@ emit({
  * porte deja, l'ecran ne paie pas ce chunk pour un seul tracé.
  */
 emit({
-  ids: ['trash', 'pencil-simple'],
+  ids: ['trash', 'pencil-simple', 'heart', 'chat-circle', 'paper-plane-tilt'],
   output: join(HERE, '../src/components/glyphs-stories-mine.ts'),
   constant: 'STORIES_MINE_GLYPHS',
-  type: 'StoriesMineGlyphName',
-  role: 'LE JEU DE « MES STORIES » (#6149) : les boutons Supprimer et Modifier (#9317) du listing, charges avec /stories/mine.',
+  role: 'LE JEU DE « MES STORIES » (#6149) : Supprimer et Modifier (#9317) du menu de la vignette, Réactions et Commentaires de la bande, Envoyer du menu (#21764), charges avec /stories/mine.',
 });
 
 /**
@@ -1123,8 +1302,34 @@ emit({
   ids: ['squares-four', 'palette', 'text-aa', 'arrow-elbow-down-right', 'sliders-horizontal', 'shuffle', 'bookmark-simple', 'export', 'frame-corners', 'images', 'list-checks'],
   output: join(HERE, '../src/components/glyphs-export-card.ts'),
   constant: 'EXPORT_CARD_GLYPHS',
-  type: 'ExportCardGlyphName',
   role: "LE JEU DU COMPOSER D'EXPORT EN IMAGE (#8667) : les onglets du plateau et les gestes de l'en-tete, charge avec la feuille d'export.",
+});
+
+emit({
+  ids: ['arrow-clockwise', 'share-network', 'copy', 'circle-dashed', 'article', 'film-strip', 'video-camera', 'users-three', 'download-simple'],
+  output: join(HERE, '../src/components/glyphs-send-sheet.ts'),
+  constant: 'SEND_SHEET_GLYPHS',
+  role: "LE JEU DE LA FEUILLE D'ENVOI (#8884) : reessayer, partager hors Meeshy, enregistrer (#21307), copier le lien, les trois pastilles Publier (story, post, reel), la video et le groupe de l'apercu — charge avec la feuille a la demande, jamais dans le socle.",
+});
+
+/**
+ * LE JEU DE LA CARTE DE CONTENU (#19334) — la carte vivante d'un lien Meeshy
+ * vers une publication, un réel, une story ou une humeur, posée sous le texte
+ * d'une bulle ou d'une publication. Ses pastilles de TYPE reprennent les tracés
+ * de la feuille d'envoi (`article`, `film-strip`, `circle-dashed`), sa ligne de
+ * statistiques des glyphes PLEINS, blancs sur le voile de la face (`eye-fill`,
+ * `heart-fill`, `bookmark-fill`), que l'état du lecteur cerne d'un liseré à
+ * l'accent (#21165) : le compteur de commentaires a quitté la carte. Sa rangée
+ * d'action (#21175) copie le lien (`copy`) et ouvre le contenu
+ * (`arrow-square-out`), les tracés des liens et de l'administration. Un jeu à
+ * part plutôt que les deux autres en entier, que le fil ne charge jamais.
+ * `smiley`, `fill-play` et `link-simple` restent au SOCLE, où ils vivent déjà.
+ */
+emit({
+  ids: ['article', 'film-strip', 'circle-dashed', 'eye-fill', 'heart-fill', 'bookmark-fill', 'paper-plane-tilt-fill'],
+  output: join(HERE, '../src/components/glyphs-content-card.ts'),
+  constant: 'CONTENT_CARD_GLYPHS',
+  role: "LE JEU DE LA CARTE DE CONTENU (#19334) : les pastilles de type et la ligne de statistiques, Envoyer compris (#21307), charge avec la bulle et la carte du fil, jamais dans le socle.",
 });
 
 /**
@@ -1234,6 +1439,44 @@ emit({
   ids: PACK_PREVIEW,
   output: join(HERE, '../src/components/glyphs-pack-preview.ts'),
   constant: 'PACK_PREVIEW_GLYPHS',
-  type: 'PackPreviewGlyphName',
   role: "LE JEU du plein ecran d'une decoration de la boutique (#16267) : zoom et element suivant, charge avec le plein ecran, jamais dans le socle.",
+});
+
+/**
+ * LE JEU DE LA CARTE UNIFIÉE (#22651, iso `UnifiedMapFloatingButtons` d'iOS) — chargé avec la carte, jamais dans le
+ * socle :
+ *
+ * | iOS | phosphor |
+ * |---|---|
+ * | affichage densité (`circle.hexagongrid.fill`) | `dots-nine` |
+ * | affichage épingles (`mappin`) | `map-pin` |
+ * | affichage liste (`list.bullet`) | `list-bullets` |
+ * | fond plan (`map`) | `map-trifold` |
+ * | fond satellite (`globe.europe.africa.fill`) | `globe-hemisphere-west` |
+ * | ma position (`location.fill`) | `navigation-arrow` |
+ */
+const UNIFIED_MAP = [
+  'dots-nine',
+  'map-pin',
+  'list-bullets',
+  'map-trifold',
+  'globe-hemisphere-west',
+  'navigation-arrow',
+  // La fiche d'une personne (#22652) : écrire (`bubble.left`), talkie (`dot.radiowaves`), Bring, ⋯, temps restant, déplacements.
+  'chat-circle',
+  'broadcast',
+  'bell-ringing',
+  'dots-three',
+  'hourglass',
+  'person-simple-walk',
+  'person-simple-run',
+  'bicycle',
+  'car',
+];
+
+emit({
+  ids: UNIFIED_MAP,
+  output: join(HERE, '../src/components/glyphs-unified-map.ts'),
+  constant: 'UNIFIED_MAP_GLYPHS',
+  role: 'LE JEU de la carte unifiee (#22651) : les boutons flottants, charge avec la carte, jamais dans le socle.',
 });

@@ -86,7 +86,7 @@ public protocol OfflineQueueing: Sendable {
         type: String?,
         location: SharedPlace?,
         mentions: [PostMentionInput]?,
-        /// Le SECOND opt-in de position (spec du 2026-08-02 §2). Il fait le
+        /// Le SECOND opt-in de position. Il fait le
         /// MÊME trajet que `location`, et pour la même raison : `location`
         /// survivait déjà au flush pendant que le consentement se perdait
         /// entre le composer et la file, si bien qu'un média posté hors ligne
@@ -134,7 +134,10 @@ public protocol OfflineQueueing: Sendable {
         allowSoundExtraction: Bool?,
         /// La publication naît fermée aux commentaires (#16541). Sans défaut,
         /// même discipline : `nil` s'écrit, et vaut « ouverte ».
-        commentsDisabled: Bool?
+        commentsDisabled: Bool?,
+        /// La communauté où la publication est posée (#21455). Sans défaut,
+        /// même discipline : un site hors communauté écrit `nil`.
+        communityId: String?
     ) async throws -> OfflineQueue.EnqueueMediaResult
 
     /// Draft recovery — returns the most recent unsent `.createPost` row whose
@@ -245,7 +248,11 @@ public protocol OfflineMessageQueueing: Sendable {
         /// Le nom d'origine de chaque fichier, aligné par index (#11531) —
         /// sur l'EXIGENCE, pour la même raison : un partage repris doit
         /// arriver au serveur sous son nom, pas sous `0.jpeg`.
-        originalNames: [String?]?
+        originalNames: [String?]?,
+        /// La provenance de chaque fichier, alignée par index (#21179) — sur
+        /// l'EXIGENCE : un partage ou une copie de talkie rejoués doivent
+        /// redéclarer leur origine et la nature de leur audio.
+        provenances: [UploadProvenance]?
     ) async throws -> OfflineQueue.EnqueueMediaResult
 }
 

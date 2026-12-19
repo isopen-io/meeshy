@@ -97,7 +97,7 @@ class PendingPublicationCardTest {
         openMenu()
 
         listOf("Open", "Cancel sending").forEach { compose.onAllNodesWithText(it).assertCountEquals(1) }
-        listOf("Share", "Copy link", "Repost", "Pin", "Delete", "Retry").forEach { compose.onAllNodesWithText(it).assertCountEquals(0) }
+        listOf("Send", "Share", "Copy link", "Repost", "Pin", "Delete", "Retry").forEach { compose.onAllNodesWithText(it).assertCountEquals(0) }
 
         compose.onNodeWithText("Cancel sending").performClick()
 

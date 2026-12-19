@@ -26,6 +26,9 @@ public struct MeeshyConversation: Identifiable, Hashable, Codable, Sendable {
     /// liste et le détail ; absent d'une ligne mise en cache par une version
     /// antérieure, jusqu'au prochain rafraîchissement.
     public var encryptionEnabledAt: Date? = nil
+    /// Salon d'une communauté ouverte (#24377, #24604) : la liste `@` y propose
+    /// l'annuaire. Servi par le détail seul ; `nil` = la portée reste les membres.
+    public var openCommunity: Bool? = nil
     public let createdAt: Date
     public var updatedAt: Date
 
@@ -191,104 +194,6 @@ public struct MeeshyConversation: Identifiable, Hashable, Codable, Sendable {
         return UserPresence(isOnline: false, lastActiveAt: lastSeenAt).state
     }
 
-    /// B1 — applies the Prisme Linguistique to `lastMessagePreview`.
-    ///
-    /// Twin of `resolveLastMessagePreview` in
-    /// `packages/shared/utils/conversation-helpers.ts` — both platforms render
-    /// the same row from the same REST payload, so any divergence here would
-    /// show one account two different texts depending on the client.
-    ///
-    /// 1. Walk the viewer's preferred languages IN ORDER.
-    /// 2. The original language competes at its own RANK: reaching it returns
-    ///    the raw preview (the message already IS in that language).
-    /// 3. Otherwise, return the first matching translation found in
-    ///    `lastMessageTranslations`.
-    /// 4. If no preferred language is served, return the original
-    ///    `lastMessagePreview` (the message in its source language).
-    ///
-    /// **Critical Prisme rule**: never fall back to `translations.first`.
-    /// The absence of a preferred-language translation means the content
-    /// is already in that language OR no translation has been generated —
-    /// surfacing an unrelated language would be worse than the original.
-    ///
-    /// `preferredLanguages` must be ordered: systemLanguage first, then
-    /// regionalLanguage, then customDestinationLanguage. Empty/nil entries
-    /// are tolerated and skipped.
-    public func resolvedLastMessagePreview(preferredLanguages: [String]) -> String? {
-        guard let translations = lastMessageTranslations, !translations.isEmpty else {
-            return lastMessagePreview
-        }
-        // La descente elle-même vit dans `PrismTranslationResolver` — UNE
-        // fonction, dont cette ligne de liste est une projection, comme la
-        // citation (`APIMessageReplyTo.toReplyReference`). C'est la
-        // réécriture de la boucle qui a produit trois familles divergentes.
-        return PrismTranslationResolver.resolve(
-            originalLanguage: lastMessageOriginalLanguage,
-            translations: translations,
-            preferredLanguages: preferredLanguages
-        )?.text ?? lastMessagePreview
-    }
-
-    /// Vide TOUT ce que la ligne de liste dit du dernier message — ce lecteur
-    /// n'en a plus AUCUN de visible ici.
-    ///
-    /// Le seul geste qui produit cet état est PERSONNEL (suppression pour soi
-    /// ou purge d'historique portant sur le dernier message restant) : la
-    /// conversation n'est pas supprimée, elle n'a simplement plus rien à
-    /// montrer à ce lecteur. Le serveur le dit en posant `lastMessageId` à
-    /// `null` sur `conversation:updated` (cf. `LastMessageIdentity`).
-    ///
-    /// Central, et non recopié dans chaque consommateur : la ligne dit bien
-    /// plus que son texte — pastille de pièce jointe, nom d'expéditeur, épingle
-    /// de position, et le libellé que `lastMessageSummaryKind` compose depuis
-    /// les drapeaux éphémères. Un vidage PARTIEL est pire que pas de vidage :
-    /// il laisse « Message expiré » ou une épingle décrire un message que le
-    /// lecteur ne voit plus, ce qui se lit comme un bug plutôt que comme un
-    /// résidu.
-    ///
-    /// `lastMessageAt` ne bouge délibérément PAS : il porte le RANG de la
-    /// conversation dans la liste, une donnée GLOBALE
-    /// (`Conversation.lastMessageAt`, non nullable en base) qu'un masquage
-    /// personnel ne change pour personne. Un `GET /conversations` juste après
-    /// rendrait exactement la valeur conservée ici — la reculer ferait plonger
-    /// la ligne au fond de la liste jusqu'à la synchro suivante, qui la
-    /// remonterait.
-    ///
-    /// Rend `false` quand il n'y avait déjà rien à vider, pour qu'un doublon
-    /// d'événement ne republie pas la ligne.
-    @discardableResult
-    public mutating func clearLastMessage() -> Bool {
-        let hadLastMessage = lastMessageId != nil
-            || lastMessagePreview != nil
-            || lastMessageTranslations != nil
-            || lastMessageOriginalLanguage != nil
-            || !lastMessageAttachments.isEmpty
-            || lastMessageAttachmentCount != 0
-            || lastMessageSenderName != nil
-            || lastMessageSenderUserId != nil
-            || lastMessageIsBlurred
-            || lastMessageIsViewOnce
-            || lastMessageExpiresAt != nil
-            || lastMessageLocation != nil
-            || lastMessageNature != nil
-        guard hadLastMessage else { return false }
-
-        lastMessageId = nil
-        lastMessagePreview = nil
-        lastMessageTranslations = nil
-        lastMessageOriginalLanguage = nil
-        lastMessageAttachments = []
-        lastMessageAttachmentCount = 0
-        lastMessageSenderName = nil
-        lastMessageSenderUserId = nil
-        lastMessageIsBlurred = false
-        lastMessageIsViewOnce = false
-        lastMessageExpiresAt = nil
-        lastMessageLocation = nil
-        lastMessageNature = nil
-        return true
-    }
-
     /// Hash des champs visuels — utilisé dans ThemedConversationRow.== pour détecter les changements de contenu.
     /// Mettre à jour ce hash quand un nouveau champ est affiché dans ThemedConversationRow.
     public var renderFingerprint: Int {
@@ -363,7 +268,7 @@ public struct MeeshyConversation: Identifiable, Hashable, Codable, Sendable {
         h.combine(tags)
         h.combine(userState.reaction)
         // Catégorie — AFFICHÉE par l'encoche haut-gauche de la carte de focus
-        // magnifiée (réintroduite le 2026-08-22), qui en peint le NOM résolu
+        // magnifiée, qui en peint le NOM résolu
         // depuis `userCategories`. Non repliée, elle se figeait sur sa
         // première valeur : `LentilleFocusCard.==` ne compare la conversation
         // QUE par ce hash, donc déplacer la conversation depuis l'encoche
@@ -516,8 +421,8 @@ public struct MeeshyConversation: Identifiable, Hashable, Codable, Sendable {
     //
     // Custom Codable preserves the wire format: every `userState` field
     // appears as a top-level key (`isPinned`, `isMuted`, `unreadCount`,
-    // ...) for backward compatibility with `/conversations` responses,
-    // the GRDB cache rows, and the iOS samples in `SampleData.swift`.
+    // ...) for backward compatibility with `/conversations` responses
+    // and the GRDB cache rows.
     // New userState fields (lastReadAt, version, deletedForUserAt,
     // clearHistoryBefore, orderInCategory, tagsLite, lastSyncedAt,
     // pendingMutationCount, isLocked, hasDraft, draftPreview) become new
@@ -526,7 +431,7 @@ public struct MeeshyConversation: Identifiable, Hashable, Codable, Sendable {
     private enum CodingKeys: String, CodingKey {
         // Conversation-level
         case id, identifier, type, title, description, avatar, avatarThumbHash, banner, bannerThumbHash
-        case communityId, isActive, memberCount, memberCountCapped, lastMessageAt, encryptionMode, encryptionEnabledAt, createdAt, updatedAt
+        case communityId, isActive, memberCount, memberCountCapped, lastMessageAt, encryptionMode, encryptionEnabledAt, openCommunity, createdAt, updatedAt
         case lastMessagePreview, lastMessageTranslations, lastMessageOriginalLanguage
         case lastMessageAttachments, lastMessageAttachmentCount, lastMessageId
         case lastMessageSenderName, lastMessageSenderUserId, lastMessageIsBlurred, lastMessageIsViewOnce, lastMessageExpiresAt
@@ -548,7 +453,7 @@ public struct MeeshyConversation: Identifiable, Hashable, Codable, Sendable {
         // New per-user wire keys (introduced in Phase 2)
         case lastReadAt, lastDeliveredAt
         // La frontière de lecture servie par G1 (#7198, #7222).
-        case lastReadMessageId, lastReadMessageCreatedAt
+        case lastReadMessageId, lastReadMessageCreatedAt, readThroughServerAt
         case deletedForUserAt, clearHistoryBefore
         case orderInCategory
         case userStateTags
@@ -597,7 +502,7 @@ public struct MeeshyConversation: Identifiable, Hashable, Codable, Sendable {
         self.lastReactionTargetsReader = (try? c.decodeIfPresent(Bool.self, forKey: .lastReactionTargetsReader)) ?? false
         self.listRankAt = (try? c.decodeIfPresent(Date.self, forKey: .listRankAt)) ?? nil
         self.activeCall = (try? c.decodeIfPresent(ConversationActiveCall.self, forKey: .activeCall))
-        (self.viewerEngagement, self.viewerWriteRestriction, self.viewerCapabilities) = Self.decodeViewerFacets(c)
+        (self.viewerEngagement, self.viewerWriteRestriction, self.viewerCapabilities, self.openCommunity) = Self.decodeViewerFacets(c)
         self.recentMessages = try c.decodeIfPresent([RecentMessagePreview].self, forKey: .recentMessages) ?? []
         self.tags = try c.decodeIfPresent([MeeshyConversationTag].self, forKey: .tags) ?? []
         // Tolérance dans les DEUX sens, même patron que `callSummary` /
@@ -633,13 +538,13 @@ public struct MeeshyConversation: Identifiable, Hashable, Codable, Sendable {
             )
         }
 
-        // Per-user — assemble userState from flat wire keys.
         self.userState = ConversationUserState(
             unreadCount: try c.decodeIfPresent(Int.self, forKey: .unreadCount) ?? 0,
             lastReadAt: try c.decodeIfPresent(Date.self, forKey: .lastReadAt),
             lastDeliveredAt: try c.decodeIfPresent(Date.self, forKey: .lastDeliveredAt),
             lastReadMessageId: try c.decodeIfPresent(String.self, forKey: .lastReadMessageId),
             lastReadMessageCreatedAt: try c.decodeIfPresent(Date.self, forKey: .lastReadMessageCreatedAt),
+            readThroughServerAt: try c.decodeIfPresent(Date.self, forKey: .readThroughServerAt),
             isPinned: try c.decodeIfPresent(Bool.self, forKey: .isPinned) ?? false,
             isMuted: try c.decodeIfPresent(Bool.self, forKey: .isMuted) ?? false,
             mentionsOnly: try c.decodeIfPresent(Bool.self, forKey: .mentionsOnly) ?? false,
@@ -733,7 +638,7 @@ public struct MeeshyConversation: Identifiable, Hashable, Codable, Sendable {
         try c.encodeIfPresent(userState.lastReadAt, forKey: .lastReadAt)
         try c.encodeIfPresent(userState.lastDeliveredAt, forKey: .lastDeliveredAt)
         try c.encodeIfPresent(userState.lastReadMessageId, forKey: .lastReadMessageId)
-        try c.encodeIfPresent(userState.lastReadMessageCreatedAt, forKey: .lastReadMessageCreatedAt)
+        try c.encodeIfPresent(userState.lastReadMessageCreatedAt, forKey: .lastReadMessageCreatedAt); try c.encodeIfPresent(userState.readThroughServerAt, forKey: .readThroughServerAt)
         try c.encodeIfPresent(userState.deletedForUserAt, forKey: .deletedForUserAt)
         try c.encodeIfPresent(userState.clearHistoryBefore, forKey: .clearHistoryBefore)
         try c.encodeIfPresent(userState.orderInCategory, forKey: .orderInCategory)
@@ -780,16 +685,18 @@ public struct MeeshyConversation: Identifiable, Hashable, Codable, Sendable {
 
 extension MeeshyConversation: CacheIdentifiable {}
 
-/// Ce que la passerelle sert pour le LECTEUR — série, restriction d'écriture, capacités
-/// (#8906, #9929, #14690) : chacun décodé en tolérant, une forme qui a bougé ne jette pas la ligne.
+/// Ce que la passerelle sert pour le LECTEUR — série, restriction d'écriture, capacités, et
+/// l'ouverture de la communauté du salon qui règle sa portée `@` (#8906, #9929, #14690, #24604) :
+/// chacun décodé en tolérant, une forme qui a bougé ne jette pas la ligne.
 extension MeeshyConversation {
     private static func decodeViewerFacets(
         _ c: KeyedDecodingContainer<CodingKeys>
-    ) -> (ConversationEngagementSnapshot?, ConversationWriteRestriction?, ConversationViewerCapabilities?) {
+    ) -> (ConversationEngagementSnapshot?, ConversationWriteRestriction?, ConversationViewerCapabilities?, Bool?) {
         (
             (try? c.decodeIfPresent(ConversationEngagementSnapshot.self, forKey: .viewerEngagement)) ?? nil,
             (try? c.decodeIfPresent(ConversationWriteRestriction.self, forKey: .viewerWriteRestriction)) ?? nil,
-            (try? c.decodeIfPresent(ConversationViewerCapabilities.self, forKey: .viewerCapabilities)) ?? nil
+            (try? c.decodeIfPresent(ConversationViewerCapabilities.self, forKey: .viewerCapabilities)) ?? nil,
+            (try? c.decodeIfPresent(Bool.self, forKey: .openCommunity)) ?? nil
         )
     }
 
@@ -797,5 +704,6 @@ extension MeeshyConversation {
         try c.encodeIfPresent(viewerEngagement, forKey: .viewerEngagement)
         try c.encodeIfPresent(viewerWriteRestriction, forKey: .viewerWriteRestriction)
         try c.encodeIfPresent(viewerCapabilities, forKey: .viewerCapabilities)
+        try c.encodeIfPresent(openCommunity, forKey: .openCommunity)
     }
 }

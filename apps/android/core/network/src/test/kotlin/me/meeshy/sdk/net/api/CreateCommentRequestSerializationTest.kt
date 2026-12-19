@@ -2,9 +2,11 @@ package me.meeshy.sdk.net.api
 
 import com.google.common.truth.Truth.assertThat
 import kotlinx.coroutines.test.runTest
+import me.meeshy.sdk.model.MessageSticker
+import me.meeshy.sdk.model.StickerAnimation
 import org.junit.Test
 
-/** Le corps d'un commentaire tel qu'il part : pièces, citation, effets, lieu, langue — et l'épingle au jeton vérifié. */
+/** Le corps d'un commentaire tel qu'il part : pièces, citation, effets, lieu, langue, sticker — et l'épingle au jeton vérifié. */
 class CreateCommentRequestSerializationTest {
 
     private fun posts(http: RecordingHttp) = http.serve(PostApi::class.java)
@@ -28,6 +30,31 @@ class CreateCommentRequestSerializationTest {
         assertThat(body).contains(""""quotedPostMedia":{"postMediaId":"pm9"}""")
         assertThat(body).contains(""""effectFlags":4""")
         assertThat(body).contains(""""originalLanguage":"fr"""")
+    }
+
+    @Test
+    fun `#22970 un commentaire sticker porte sa recette dans sticker et son image dans attachmentIds`() = runTest {
+        val http = ok()
+        val request = CreateCommentRequest(
+            content = "",
+            attachmentIds = listOf("pm1"),
+            sticker = MessageSticker(templateId = "text.neon", slots = mapOf("text" to "Salut"), animation = StickerAnimation.BLINK),
+        )
+
+        posts(http).addComment("p1", request, "cmid_1")
+
+        assertThat(http.only.body).isEqualTo(
+            """{"content":"","attachmentIds":["pm1"],"sticker":{"templateId":"text.neon","slots":{"text":"Salut"},"animation":"blink"}}""",
+        )
+    }
+
+    @Test
+    fun `#22970 sans sticker la cle sticker est absente, jamais nulle`() = runTest {
+        val http = ok()
+
+        posts(http).addComment("p1", CreateCommentRequest(content = "", attachmentIds = listOf("pm1")), "cmid_1")
+
+        assertThat(http.only.body).isEqualTo("""{"content":"","attachmentIds":["pm1"]}""")
     }
 
     @Test

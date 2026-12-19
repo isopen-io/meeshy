@@ -24,6 +24,7 @@ import me.meeshy.sdk.media.MediaIntake
 import me.meeshy.sdk.media.MediaUploadItem
 import me.meeshy.sdk.model.ApiCommunity
 import me.meeshy.sdk.model.AvatarBannerUpload
+import me.meeshy.sdk.model.CommunityAdditionBudget
 import me.meeshy.sdk.model.CommunitySettingsDraft
 import me.meeshy.sdk.model.CommunitySettingsFields
 import me.meeshy.sdk.model.ImageUploadTarget
@@ -41,6 +42,7 @@ data class CommunitySettingsUiState(
     val isDeleting: Boolean = false,
     val isLeaving: Boolean = false,
     val errorMessage: String? = null,
+    val additionRefusal: CommunityAdditionBudget.Refusal? = null,
 ) {
     val isLoading: Boolean get() = draft == null && !failedToLoad
     val canSave: Boolean get() = draft?.canSave == true && !isSaving && uploading == null
@@ -103,7 +105,7 @@ class CommunitySettingsViewModel @Inject constructor(
     /** L'emoji local tient en deux scalaires Unicode au plus (iOS `unicodeScalars.prefix(2)`). */
     fun onEmoji(value: String) = edit { it.copy(emoji = firstScalars(value, EMOJI_SCALARS)) }
 
-    fun dismissError() = _state.update { it.copy(errorMessage = null) }
+    fun dismissError() = _state.update { it.copy(errorMessage = null, additionRefusal = null) }
 
     fun upload(target: ImageUploadTarget, item: MediaUploadItem) {
         if (_state.value.uploading != null) return
@@ -132,7 +134,8 @@ class CommunitySettingsViewModel @Inject constructor(
             if (request != null) {
                 val result = repository.update(communityId, request.name, null, request.description, request.isPrivate, request.avatar, request.banner)
                 if (result is NetworkResult.Failure) {
-                    _state.update { it.copy(isSaving = false, errorMessage = result.error.message) }
+                    val refusal = result.error.communityAdditionRefusal()
+                    _state.update { it.copy(isSaving = false, additionRefusal = refusal, errorMessage = result.error.message.takeIf { refusal == null }) }
                     return@launch
                 }
             }

@@ -47,13 +47,25 @@ class GameNotebookViewModelTest {
     private fun viewModel(
         source: Flow<CacheResult<ApiEngagementProgress>>,
         notebook: FakePhotoNotebook = FakePhotoNotebook(),
+        visited: () -> Unit = {},
     ): GameNotebookViewModel {
         val repository = mockk<EngagementProgressRepository>()
         every { repository.progress(any()) } answers {
             syncErrors += firstArg<(Throwable) -> Unit>()
             source
         }
-        return GameNotebookViewModel(repository, notebook, testDispatcher, thumbnail = { null })
+        return GameNotebookViewModel(repository, notebook, testDispatcher, thumbnail = { null }, visited = visited)
+    }
+
+    @Test
+    fun `ouvrir la chronique eteint sa pastille comme sur le web`() = runTest {
+        var visits = 0
+
+        val vm = viewModel(flowOf(CacheResult.Empty), visited = { visits++ })
+        assertThat(visits).isEqualTo(1)
+
+        vm.reload()
+        assertThat(visits).isEqualTo(2)
     }
 
     @Test

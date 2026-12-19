@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
 import { TALKIE_SERVER_EVENTS } from '@meeshy/shared/types/socketio-events/talkie-event-names';
+import { TALKIE_INCOMING_CEILING_MS, TALKIE_SEALED_CODEC } from '@meeshy/shared/types/talkie-constants';
 
 import type { SocketClient } from '@/lib/net/socket';
 
@@ -86,6 +87,10 @@ describe('les décodeurs du talkie', () => {
     expect(decodeTalkieIncoming(incoming({ maxDurationMs: -1 }))).toBeNull();
     expect(decodeTalkieEnded(ended('sender'))?.reason).toBe('sender');
     expect(decodeTalkieEnded(ended('blocked'))).toBeNull();
+  });
+
+  test('#13949 — une voix SCELLÉE n’est jamais ouverte comme de l’AAC : ce client ne la déchiffre pas', () => {
+    expect(decodeTalkieIncoming(incoming({ codec: TALKIE_SEALED_CODEC, sealed: { keyId: 'q7Hk2-_xVb9LmN0pRsT4uW' } }))).toBeNull();
   });
 
   test('un fragment se lit en octets, qu’il arrive en ArrayBuffer ou en vue typée ; du texte n’est pas de l’audio', () => {
@@ -176,6 +181,17 @@ describe('la prise de parole reçue', () => {
     now = Date.parse('2026-11-07T10:00:40.000Z');
     expect(store.getState().expire()).toEqual(['t1']);
     expect(store.getState().active).toEqual([]);
+  });
+
+  test('#21156 — une durée annoncée au-delà de 30 s est bornée à 30 s, comme sur iOS et Android : rien ne reste ouvert indéfiniment', () => {
+    let now = NOW;
+    const store = createTalkieStore({ now: () => now });
+    store.getState().open(decodeTalkieIncoming(incoming({ maxDurationMs: 600_000 }))!);
+    expect(store.getState().active[0]?.maxDurationMs).toBe(TALKIE_INCOMING_CEILING_MS);
+    now = NOW + TALKIE_INCOMING_CEILING_MS + 2_999;
+    expect(store.getState().expire()).toEqual([]);
+    now = NOW + TALKIE_INCOMING_CEILING_MS + 3_000;
+    expect(store.getState().expire()).toEqual(['t1']);
   });
 
   test('se détacher retire chaque écouteur posé', () => {

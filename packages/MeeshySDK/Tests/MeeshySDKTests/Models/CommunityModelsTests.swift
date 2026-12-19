@@ -197,6 +197,69 @@ final class CommunityModelsTests: XCTestCase {
         XCTAssertEqual(community.conversationCount, 3)
     }
 
+    // MARK: - « N en ligne » (#18014)
+
+    private func detailJSON(onlineMemberCount: String?) -> Data {
+        let field = onlineMemberCount.map { ",\n            \"onlineMemberCount\": \($0)" } ?? ""
+        return """
+        {
+            "id": "comm9",
+            "identifier": "club",
+            "name": "Club",
+            "isPrivate": false,
+            "createdBy": "user1",
+            "createdAt": "2026-02-20T14:00:00.000Z",
+            "memberCount": 40,
+            "conversationCount": 2\(field)
+        }
+        """.data(using: .utf8)!
+    }
+
+    func test_toCommunity_servedOnlineCount_reachesTheDomain() throws {
+        let api = try makeDecoder().decode(APICommunity.self, from: detailJSON(onlineMemberCount: "7"))
+        XCTAssertEqual(api.toCommunity().onlineMemberCount, 7)
+    }
+
+    func test_toCommunity_nullOrAbsentOnlineCount_staysNil() throws {
+        let tooSmall = try makeDecoder().decode(APICommunity.self, from: detailJSON(onlineMemberCount: "null"))
+        let olderServer = try makeDecoder().decode(APICommunity.self, from: detailJSON(onlineMemberCount: nil))
+        XCTAssertNil(tooSmall.toCommunity().onlineMemberCount)
+        XCTAssertNil(olderServer.toCommunity().onlineMemberCount)
+    }
+
+    func test_onlineCount_survivesTheCacheRoundTrip() throws {
+        let api = try makeDecoder().decode(APICommunity.self, from: detailJSON(onlineMemberCount: "3"))
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let cached = try decoder.decode(APICommunity.self, from: encoder.encode(api))
+        XCTAssertEqual(cached.onlineMemberCount, 3)
+    }
+
+    // MARK: - Le lien de la communauté (#19505, servi par #19290)
+
+    func test_apiCommunity_servedLinkEntryCount_isRead_andAbsentStaysNil() throws {
+        let served = try makeDecoder().decode(APICommunity.self, from: Data("""
+        {"id":"c","identifier":"c","name":"C","isPrivate":false,"createdBy":"u",
+         "createdAt":"2026-02-20T14:00:00.000Z","linkEntryCount":58}
+        """.utf8))
+        let olderServer = try makeDecoder().decode(APICommunity.self, from: detailJSON(onlineMemberCount: nil))
+        XCTAssertEqual(served.linkEntryCount, 58)
+        XCTAssertNil(olderServer.linkEntryCount)
+    }
+
+    func test_apiCommunityMember_servedStatus_isRead_andAbsentStaysNil() throws {
+        let pending = try makeDecoder().decode(APICommunityMember.self, from: Data("""
+        {"id":"m","communityId":"c","userId":"u","role":"member","joinedAt":null,"user":null,"status":"pending"}
+        """.utf8))
+        let olderServer = try makeDecoder().decode(APICommunityMember.self, from: Data("""
+        {"id":"m","communityId":"c","userId":"u","role":"member","joinedAt":null,"user":null}
+        """.utf8))
+        XCTAssertEqual(pending.status, "pending")
+        XCTAssertNil(olderServer.status)
+    }
+
     // MARK: - APICommunitySearchResult
 
     func test_apiCommunitySearchResult_decodes() throws {

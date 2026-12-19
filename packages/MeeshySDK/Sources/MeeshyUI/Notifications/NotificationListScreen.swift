@@ -79,7 +79,6 @@ public struct NotificationListScreen<ViewModel: NotificationListModeling>: View 
                     trailing: {
                         if viewModel.unreadCount > 0 {
                             Button {
-                                HapticFeedback.light()
                                 Task { await viewModel.markAllRead() }
                             } label: {
                                 Text(String(localized: "notifications.markAllRead", defaultValue: "Tout lire", bundle: .module))
@@ -121,7 +120,6 @@ public struct NotificationListScreen<ViewModel: NotificationListModeling>: View 
         let chipColor = category.color
 
         return Button {
-            HapticFeedback.light()
             // #7169 puis #8958 — la puce s'allume et la liste se redessine
             // TOUT DE SUITE, depuis ce qui est déjà chargé ; la page serveur
             // de la catégorie arrive ensuite, sans spinner (`select`).
@@ -129,11 +127,11 @@ public struct NotificationListScreen<ViewModel: NotificationListModeling>: View 
         } label: {
             HStack(spacing: MeeshySpacing.xs) {
                 Image(systemName: category.icon)
-                    .font(.system(size: MeeshyIconSize.xxs, weight: .bold))
+                    .meeshyScaledFont(MeeshyIconSize.xxs, weight: .bold)
                 Text(category.label)
                     .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold))
             }
-            .foregroundColor(isSelected ? .white : Color(hex: chipColor))
+            .foregroundStyle(isSelected ? .white : Color(hex: chipColor))
             .padding(.horizontal, MeeshySpacing.md)
             .padding(.vertical, MeeshySpacing.xsPlus)
             .background(
@@ -197,7 +195,7 @@ public struct NotificationListScreen<ViewModel: NotificationListModeling>: View 
                 .onPreferenceChange(ScrollOffsetPreferenceKey.self) { scrollRelay.offset = $0 }   // iOS 16–17
                 .trackScrollContentOffset { scrollRelay.offset = -$0 }                            // iOS 18+ (preference path is dead there)
                 .refreshable {
-                    await viewModel.loadInitial()
+                    await viewModel.refresh()
                 }
             }
         }
@@ -263,7 +261,7 @@ public struct NotificationListScreen<ViewModel: NotificationListModeling>: View 
             case .all: return String(localized: "notifications.empty.all", defaultValue: "Aucune notification", bundle: .module)
             case .unread: return String(localized: "notifications.empty.unread", defaultValue: "Aucune notification non lue", bundle: .module)
             case .messages: return String(localized: "notifications.empty.messages", defaultValue: "Aucune notification de message", bundle: .module)
-            case .reactions: return String(localized: "notifications.empty.reactions", defaultValue: "Aucune reaction", bundle: .module)
+            case .reactions: return String(localized: "notifications.empty.reactions", defaultValue: "Aucune réaction", bundle: .module)
             case .mentions: return String(localized: "notifications.empty.mentions", defaultValue: "Aucune mention", bundle: .module)
             case .social: return String(localized: "notifications.empty.social", defaultValue: "Aucune notification sociale", bundle: .module)
             case .engagement: return String(localized: "notifications.empty.engagement", defaultValue: "Aucun engagement", bundle: .module)
@@ -278,16 +276,12 @@ public struct NotificationListScreen<ViewModel: NotificationListModeling>: View 
         return VStack(spacing: MeeshySpacing.lg) {
             Spacer()
             Image(systemName: category.icon)
-                .font(.system(size: MeeshyIconSize.hero))
-                .foregroundColor(Color(hex: category.color).opacity(0.4))
+                .meeshyScaledFont(MeeshyIconSize.hero)
+                .foregroundStyle(Color(hex: category.color).opacity(0.4))
 
             Text(emptyMessage)
                 .font(MeeshyFont.relative(MeeshyFont.calloutSize, weight: .semibold))
                 .foregroundStyle(theme.textPrimary)
-
-            Text(String(localized: "notifications.empty.subtitle", defaultValue: "Vos notifications apparaîtront ici", bundle: .module))
-                .font(MeeshyFont.relative(MeeshyFont.subheadSize))
-                .foregroundStyle(theme.textMuted)
             Spacer()
         }
     }

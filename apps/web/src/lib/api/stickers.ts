@@ -6,6 +6,7 @@ import {
   type StickerDefinition,
   type StickerOrigin,
 } from '@meeshy/shared/types/sticker-definition';
+import { parseStickerSemantics, type StickerSemantics } from '@meeshy/shared/types/sticker-copy';
 import * as meEndpoints from '@meeshy/shared/api/endpoints/me';
 
 import type { ConversationsDeps } from './conversations';
@@ -22,7 +23,10 @@ import type { ApiResult } from './http';
  * au geste (création, retrait), le réseau confirme.
  */
 
-export const STICKERS_QUERY_KEY = ['me', 'stickers'] as const;
+/** Réexport de `realtime-catch-up-keys.ts` (#20438), d'où `CATCH_UP_FAMILIES`
+ * la nomme : `library-sync.ts` APPLIQUE la charge au cache, et ce qu'on
+ * applique est ce qu'une coupure fait perdre. */
+export { STICKERS_QUERY_KEY } from './realtime-catch-up-keys';
 
 /** Cinq minutes : seul le porteur modifie sa bibliothèque, et il le fait depuis
  * l'écran qui écrit déjà le cache au geste. */
@@ -40,13 +44,16 @@ const WireSticker = z.object({
   animated: z.boolean(),
   createdAt: z.string(),
   lastUsedAt: z.string(),
+  semantics: z.optional(z.unknown()),
 });
 
 /** Une ligne malformée tombe SEULE — la bibliothèque reste lisible. */
 export function decodeSticker(raw: unknown): StickerDefinition | null {
   const parsed = WireSticker.safeParse(raw);
   if (!parsed.success) return null;
-  return { ...parsed.data, name: parsed.data.name ?? null };
+  const { semantics: rawSemantics, ...rest } = parsed.data;
+  const semantics = parseStickerSemantics(rawSemantics);
+  return { ...rest, name: rest.name ?? null, ...(semantics === null ? {} : { semantics }) };
 }
 
 let fixtureStickers: readonly StickerDefinition[] = [];
@@ -79,7 +86,13 @@ const CREATE_TIMEOUT_MS = 60_000;
 
 export async function createSticker(
   deps: ConversationsDeps,
-  params: { readonly file: Blob; readonly origin: StickerOrigin; readonly name?: string },
+  params: {
+    readonly file: Blob;
+    readonly origin: StickerOrigin;
+    readonly name?: string;
+    /** Ce que le sticker VEUT DIRE (#22809) — gardé par la passerelle, relu par la recherche. */
+    readonly semantics?: StickerSemantics;
+  },
 ): Promise<ApiResult<StickerDefinition>> {
   if (__FIXTURES__ && deps.source === 'fixtures') {
     const now = new Date().toISOString();
@@ -95,6 +108,7 @@ export async function createSticker(
       animated: false,
       createdAt: now,
       lastUsedAt: now,
+      ...(params.semantics === undefined ? {} : { semantics: params.semantics }),
     };
     fixtureStickers = [sticker, ...fixtureStickers];
     return { ok: true, data: sticker };
@@ -102,6 +116,7 @@ export async function createSticker(
   const form = new FormData();
   form.append('origin', params.origin);
   if (params.name !== undefined && params.name.trim() !== '') form.append('name', params.name);
+  if (params.semantics !== undefined) form.append('semantics', JSON.stringify(params.semantics));
   form.append('file', params.file, params.file instanceof File ? params.file.name : 'sticker');
   const result = await deps.transport.request<unknown>({
     method: 'POST',

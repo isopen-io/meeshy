@@ -52,9 +52,12 @@ import me.meeshy.ui.theme.MeeshyTheme
  * Ce que le champ attend : le mot de passe EXISTANT (le gestionnaire le pré-remplit) ou un
  * NOUVEAU (il propose un mot de passe fort et met à jour son entrée).
  */
-public enum class MeeshyPasswordRole(internal val autofillType: AutofillType) {
+public enum class MeeshyPasswordRole(internal val autofillType: AutofillType?) {
     Current(AutofillType.Password),
     New(AutofillType.NewPassword),
+
+    /** Un secret qu'aucun gestionnaire ne doit proposer ni retenir : le code du Kernel (iOS `role: .secret`, #23850). */
+    Secret(null),
 }
 
 /** Cible tactile du bouton œil : 48 dp, le minimum d'accessibilité. */
@@ -100,7 +103,7 @@ public fun MeeshyPasswordField(
             onValueChange = onValueChange,
             modifier = Modifier
                 .weight(1f)
-                .autofill(listOf(role.autofillType), onValueChange)
+                .then(role.autofillType?.let { Modifier.autofill(listOf(it), onValueChange) } ?: Modifier)
                 .semantics(mergeDescendants = true) {
                     if (!reveal.isRevealed) password()
                     errorText?.let { error(it) }

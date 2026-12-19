@@ -60,7 +60,7 @@ public struct UnreadUpdateEvent: Decodable, Sendable {
         } else {
             // Le serveur a bien annoncé QUELQUE CHOSE, mais on ne sait pas le
             // lire (pont malformé). Décodage TOLÉRANT, même patron que
-            // `MeeshyConversation.bridge` (`CoreModels.swift`) : l'événement
+            // `MeeshyConversation.bridge` (`MeeshyConversation.swift`) : l'événement
             // entier reste exploitable. Mais un pont ILLISIBLE n'est pas un
             // pont ABSENT — ne pas savoir lire n'autorise pas à détruire, donc
             // `.notComputed` et non `.cleared`.
@@ -161,6 +161,8 @@ public struct UserUpdatedEvent: Decodable, Sendable {
     public let hasNameGroup: Bool
     public let avatar: OptionalMediaChange
     public let banner: OptionalMediaChange
+    /// L'accent choisi de la vitrine (#19201) : clé absente = inchangé, `null` = revenu à l'automatique.
+    public let profileAccentColor: ProfileAccentChange
 
     /// Clé absente vs clé à `null` — même distinction que
     /// `LastMessagePreviewTranslations`, pour la même raison.
@@ -174,7 +176,7 @@ public struct UserUpdatedEvent: Decodable, Sendable {
     }
 
     private enum ChangeKeys: String, CodingKey {
-        case displayName, firstName, lastName, username, avatar, banner
+        case displayName, firstName, lastName, username, avatar, banner, profileAccentColor
     }
 
     public init(from decoder: Decoder) throws {
@@ -198,6 +200,20 @@ public struct UserUpdatedEvent: Decodable, Sendable {
         } else {
             self.banner = .unchanged
         }
+        self.profileAccentColor = ProfileAccentChange.decode(from: changes, forKey: .profileAccentColor)
+    }
+}
+
+/// `user:identity-updated` (#23310) — l'identité d'un contact (pseudo, nom, avatar, contour) a changé, et
+/// `identityVersion` est la version que `GET /users/identities` sert désormais. Aucun champ d'identité ne voyage :
+/// le client compare à la version qu'il garde et relit par lot ce qui diffère.
+public struct UserIdentityUpdatedEvent: Decodable, Sendable, Equatable {
+    public let userId: String
+    public let identityVersion: String
+
+    public init(userId: String, identityVersion: String) {
+        self.userId = userId
+        self.identityVersion = identityVersion
     }
 }
 

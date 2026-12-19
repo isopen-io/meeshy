@@ -1,3 +1,4 @@
+import { logWarn } from '../../utils/logger';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { SecuritySanitizer } from '../../utils/sanitize.js';
 import { withMutationVerdict } from '../../utils/withMutationLog';
@@ -12,22 +13,30 @@ import {
 } from '../../utils/cursor-pagination';
 import { parseRequestLevel } from '@meeshy/shared/types/relation';
 import { hasStandingRequest, judgeRelationRequest } from '../../services/relations/relationRequestGate';
+import { targetAcceptsRequests } from '../../services/relations/contactRequestsGate';
+import { CONTACT_REQUESTS_CLOSED } from '@meeshy/shared/utils/relation-request';
 import {
   INCLUDE_PARTIES,
-  clauseHorsBlocage,
+  clauseDepuisLiens,
   filtreStatut,
   servirParties,
   type Resultat,
 } from './friend-request-parties';
 import { trancherDemande } from './friend-request-answer';
+import { detectContentLanguage } from '../../utils/content-language';
+import { startFriendRequestMessageTranslation } from '../../services/friend-requests/FriendRequestMessageTranslationService';
 import { retirerDemande } from './friend-request-withdraw';
+import { getBlockRelatedUserIds } from '../../utils/blocking';
 
 export { INCLUDE_PARTIES, clauseHorsBlocage, filtreStatut, servirParties } from './friend-request-parties';
+// #22743 — la relance sort par le cœur, comme les quatre autres gestes : une seule famille, une seule porte.
+export { relancerDemande } from './friend-request-remind';
 export type { ClauseHorsBlocage, Refus, Resultat } from './friend-request-parties';
 
 /** Le plafond d'une page de demandes. */
 export const LIMITE_MAX_DEMANDES = 100;
 const LIMITE_DEFAUT_DEMANDES = 20;
+const IDENTIFIANT = /^[0-9a-f]{24}$/i;
 
 /** Les quatre gestes, et rien d'autre. */
 export type ActionDemande = 'accept' | 'reject' | 'cancel' | 'dismiss';
@@ -116,6 +125,12 @@ export async function envoyerDemande(
   const jugement = await judgeRelationRequest(fastify.prisma, {
     requesterId: emetteurId, otherId: receveurId, targetLevel: niveau, now: new Date(),
   });
+  // #19362 — « accepter les demandes de connexion » fermé retient une NOUVELLE
+  // demande (aucun lien d'au moins Connaissance) ; il prime sur le jugement de
+  // cran, si bien qu'une cible fermée se lit toujours par le même code.
+  if (!(await targetAcceptsRequests(fastify.prisma, { targetId: receveurId, currentLevel: jugement.currentLevel }))) {
+    return { refus: { code: 409, message: 'Cette personne n\'accepte pas de nouvelles demandes', codeMetier: CONTACT_REQUESTS_CLOSED } };
+  }
   if (jugement.allowed === false) {
     return { refus: { code: 409, message: 'Cette demande n\'est pas possible maintenant', codeMetier: jugement.code } };
   }
@@ -125,6 +140,11 @@ export async function envoyerDemande(
   // aval, et `emitFriendRequestNew` est un « c'est arrivé » qu'un client ne
   // peut pas appliquer deux fois sans dommage. Le 410 d'un résultat disparu
   // reste rendu par le `catch` de la route (`friend-requests.ts`).
+  // #19361 — la langue du mot est détectée ICI, dans l'écriture de la ligne :
+  // la réponse 201 et la première liste la portent déjà, la traduction suit.
+  const mot = params.message ? SecuritySanitizer.sanitizeText(params.message) : undefined;
+  const langueDuMot = mot && mot.trim() !== '' ? detectContentLanguage(mot) : undefined;
+
   const { result: demande, replayed } = await withMutationVerdict({
     request,
     fastify,
@@ -137,7 +157,8 @@ export async function envoyerDemande(
       data: {
         senderId: emetteurId,
         receiverId: receveurId,
-        message: params.message ? SecuritySanitizer.sanitizeText(params.message) : undefined,
+        message: mot,
+        messageOriginalLanguage: langueDuMot,
         targetLevel: niveau,
       },
       include: INCLUDE_PARTIES,
@@ -160,6 +181,15 @@ export async function envoyerDemande(
       friendRequestId: demande.id,
       senderId: emetteurId,
     });
+  }
+
+  if (mot && langueDuMot && !replayed) {
+    void startFriendRequestMessageTranslation(fastify)?.trigger({
+      friendRequestId: demande.id,
+      receiverId: receveurId,
+      message: mot,
+      sourceLanguage: langueDuMot,
+    }).catch((error: unknown) => logWarn(fastify.log, '[friend-requests] message translation trigger failed', error));
   }
 
   // La ligne ne sort JAMAIS brute : le destinataire d'une demande est, par
@@ -327,6 +357,9 @@ function repriseDepuis(cursor: string): Reprise | null {
   return { ordre: ORDRE_HISTORIQUE, position: { createdAt: horodatage.toISOString() } };
 }
 
+const complements = (include: string | undefined): ReadonlySet<string> =>
+  new Set((include ?? '').split(',').map((mot) => mot.trim()).filter((mot) => mot !== ''));
+
 /**
  * LISTER — une route pour les trois listings et le fantôme.
  *
@@ -346,8 +379,11 @@ export async function listerDemandes(
     direction?: DirectionDemande;
     status?: string;
     q?: string;
+    peerId?: string;
     cursor?: string;
     limit?: string;
+    /** Les compléments demandés, séparés par des virgules. `game` : le jeu compact des amis (#22743). Un mot inconnu est ignoré. */
+    include?: string;
   }
 ): Promise<Resultat<PageDeDemandes>> {
   const { limit: taille } = validatePagination('0', params.limit, {
@@ -375,6 +411,16 @@ export async function listerDemandes(
     return { refus: { code: 400, message: 'cursor is not a cursor served by this route' } };
   }
 
+  // #19450 — la fiche d'une personne lit les demandes de CETTE personne, et rien
+  // d'une autre : la page entière ne voyage plus pour un seul identifiant.
+  if (params.peerId !== undefined && !IDENTIFIANT.test(params.peerId)) {
+    return { refus: { code: 400, message: 'peerId must be a user id' } };
+  }
+
+  const filtrePartie = params.peerId
+    ? { OR: [{ senderId: params.peerId }, { receiverId: params.peerId }] }
+    : {};
+
   const filtreTexte = params.q
     ? {
         OR: [
@@ -398,7 +444,15 @@ export async function listerDemandes(
     ? [{ OR: [...keysetWhere(point.ordre, point.position).OR] }]
     : [];
 
-  const horsBlocage = await clauseHorsBlocage(fastify, params.acteurId);
+  const liens = await getBlockRelatedUserIds(fastify.prisma, params.acteurId);
+
+  // Une personne en relation de blocage ne se lit pas : la réponse est la page
+  // vide, celle d'une personne qui ne m'a rien proposé — rien ne se révèle.
+  if (params.peerId && liens.has(params.peerId)) {
+    return { valeur: { items: [], hasMore: false, nextCursor: null, limit: taille } };
+  }
+
+  const horsBlocage = clauseDepuisLiens(liens);
 
   const lignes = await fastify.prisma.friendRequest.findMany({
     where: {
@@ -406,6 +460,7 @@ export async function listerDemandes(
         identite,
         horsBlocage,
         filtreStatut(params.status, params.acteurId),
+        filtrePartie,
         filtreTexte,
         ...reprise,
       ],
@@ -427,7 +482,7 @@ export async function listerDemandes(
     limit: taille,
   });
 
-  const items = await servirParties(fastify, request, servie.page);
+  const items = await servirParties(fastify, request, servie.page, { jeu: complements(params.include).has('game') });
 
   return {
     valeur: {

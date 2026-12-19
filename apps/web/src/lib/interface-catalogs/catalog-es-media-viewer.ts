@@ -27,6 +27,7 @@ const esMediaViewer = {
   'media.audio.languages': 'Escuchar en otro idioma',
   'media.audio.transcribe': 'Transcribir',
   'media.audio.transcribing': 'Transcribiendo…',
+  'media.audio.retranscribe': 'Retranscribir',
   'media.audio.transcribe_failed': 'No se pudo transcribir',
   'media.audio.translate': 'Traducir',
   'media.audio.translate_to': 'Traducir al {language}',

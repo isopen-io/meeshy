@@ -300,7 +300,7 @@ final class GameFicheHierarchyTests: XCTestCase {
             let vm = await loadedViewModel(game, wallet)
             guard let progress = vm.progress else { return XCTFail("pas de progression chargée") }
             let facts = rendered(ProgressionFrontList(
-                viewModel: vm, guide: vm.guide, photos: vm.photos, progress: progress,
+                viewModel: vm, guide: vm.guide, photos: vm.photos, invitations: GamePhotoInvitations(), progress: progress,
                 onOpenConcept: { _ in }, onOpenConversations: {}, onOpenRules: { _ in },
                 onOpenNotebook: {}, onOpenPage: { _ in }
             ))

@@ -97,6 +97,7 @@ internal fun CircleLinkRow(
                 containerColor = hexColor(DynamicColorGenerator.colorForName(link.userId)),
                 presence = rememberPresence(link.userId),
                 imageUrl = person?.avatarUrl,
+                decorRing = person?.ring,
             )
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {

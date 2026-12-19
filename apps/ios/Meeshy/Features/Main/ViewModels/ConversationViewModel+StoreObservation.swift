@@ -67,6 +67,8 @@ extension ConversationViewModel {
     /// snapshot to `[MeeshyMessage]`, replaces `messages`, and calls
     /// `objectWillChange` so SwiftUI re-renders.
     func subscribeToMessageStore() {
+        // #17938 — une ligne affichée que le magasin relit morte brûle avant de partir : il demande l'allumage ici.
+        messageStore.onFreshlyDead = { [weak self] ids in self?.burnAnnouncedEphemerals(ids) }
         // #3707 — une enveloppe de CETTE conversation ouverte : le fil relit le magasin, qui pose le clair.
         endToEndOpenings = EndToEndThreadPlaintexts.openings(of: conversationId, from: endToEnd)
             .sink { [weak messageStore, hybrid = startupDependencies.endToEndClear.hybrid] in hybrid.reopen(); messageStore?.messagesDidChange.send() }
@@ -108,6 +110,7 @@ extension ConversationViewModel {
                     }
                 }
             }
+        if !messageStore.messages.isEmpty { messageStore.messagesDidChange.send() } // fenêtre préparée au toucher (#24171) : le sujet ne rejoue rien
     }
 
     /// Re-clé les métadonnées audio LOCALES quand l'écho serveur donne son id définitif à une bulle
@@ -122,7 +125,7 @@ extension ConversationViewModel {
     /// de vue unique et les combustions en cours, qui vivent chez l'hôte.
     private func mergeIntoMessages(_ incoming: [Message]) -> [Message] {
         let outcome = ConversationMessageMerge.merge(current: messages, incoming: incoming, pendingServerIds: pendingServerIds)
-        let result = applyingEphemeralBurns(applyingViewOnceReveals(outcome.messages))
+        let result = applyingViewOnceReveals(outcome.messages).markingBurning(burningEphemeralIds)
         let drops = ConversationMessageMerge.drops(before: messages, after: result, superseded: outcome.superseded)
         guard !drops.all.isEmpty else { return result }
         if !drops.unexpected.isEmpty {
@@ -143,7 +146,7 @@ extension ConversationViewModel {
     ///
     /// Wave 1 Task 3.6 — collapsed onto the unified `OfflineQueue.retrySucceeded` /
     /// `.retryExhausted` / `.retryDropped` signals, replacing the legacy
-    /// per-queue publishers from `MessageRetryQueue` and `ReactionQueue`.
+    /// per-queue publishers of the former message-retry and reaction queues.
     func subscribeToQueueReconciliation() {
         // Wave 1 Task 3.6 — unified `OfflineQueue.retrySucceeded` covers both
         // message-centric (sendMessage/edit/delete) and reaction
@@ -152,19 +155,17 @@ extension ConversationViewModel {
         // worth reconciling with the optimistic local id. Reaction success
         // is a no-op at the ViewModel level — the `reaction:added` /
         // `reaction:removed` socket broadcast keeps every client in sync.
+        let ackLane = OrderedEventLane()
+        ackLane.store(in: &cancellables)
         OfflineQueue.shared.retrySucceeded
             .receive(on: DispatchQueue.main)
             .sink { [weak self] payload in
                 guard let self, payload.conversationId == self.conversationId else { return }
                 guard payload.kind == .sendMessage else { return }
                 pendingServerIds[payload.tempId] = payload.serverId
-                let localId = payload.tempId
-                let serverId = payload.serverId
-                Task { [weak self] in
-                    _ = try? await self?.messagePersistence.applyEvent(
-                        localId: localId,
-                        event: .serverAck(serverId: serverId, at: Date())
-                    )
+                ackLane.submit { [persistence = messagePersistence] in
+                    let ack = MessageEvent.serverAck(serverId: payload.serverId, at: Date())
+                    await bestEffort("conversationViewModel.messagePersistence.serverAck") { try await persistence.applyEvent(localId: payload.tempId, event: ack) }
                 }
             }
             .store(in: &cancellables)
@@ -175,8 +176,8 @@ extension ConversationViewModel {
         // `kind` to apply the right rollback strategy.
         OfflineQueue.shared.retryExhausted
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] payload in
-                Task { [weak self] in await self?.handleRetryExhausted(payload) }
+            .relay(through: OrderedEventLane()) { [weak self] payload in
+                await self?.handleRetryExhausted(payload)
             }
             .store(in: &cancellables)
     }

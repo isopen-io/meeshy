@@ -13,13 +13,23 @@ public protocol CommunityServiceProviding: Sendable {
     func addMember(communityId: String, userId: String, role: MemberRole) async throws -> APICommunityMember
     func updateMemberRole(communityId: String, memberId: String, role: MemberRole) async throws -> APICommunityMember
     func removeMember(communityId: String, userId: String) async throws
-    func join(communityId: String) async throws -> APICommunityMember
+    func join(communityId: String, viaLink: Bool) async throws -> CommunityJoinOutcome
+    func joinRequests(communityId: String, cursor: String?, limit: Int) async throws -> CommunityJoinRequestPage
+    func decideJoinRequest(communityId: String, requestId: String, decision: CommunityJoinRequestDecision) async throws -> APICommunityMember?
     func leave(communityId: String) async throws
     func invite(communityId: String, userId: String) async throws -> APICommunityMember
     func invite(communityId: String, userIds: [String]) async throws
     func checkIdentifier(_ identifier: String) async throws -> IdentifierAvailability
     func getConversations(communityId: String) async throws -> [APIConversation]
+    func getConversations(communityId: String, offset: Int, limit: Int) async throws -> OffsetPaginatedAPIResponse<[APIConversation]>
     func addConversation(communityId: String, conversationId: String) async throws -> APIConversation
+}
+
+extension CommunityServiceProviding {
+    /// Une entrée directe, jamais comptée comme venue du lien.
+    public func join(communityId: String) async throws -> CommunityJoinOutcome {
+        try await join(communityId: communityId, viaLink: false)
+    }
 }
 
 public final class CommunityService: CommunityServiceProviding, Sendable {
@@ -136,12 +146,57 @@ public final class CommunityService: CommunityServiceProviding, Sendable {
 
     // MARK: - Join Community
 
-    public func join(communityId: String) async throws -> APICommunityMember {
-        let response: APIResponse<APICommunityMember> = try await api.request(
+    /// Annonce `acceptsPending` (#19869) : une communauté qui valide chaque
+    /// entrée rend une demande en attente (202) au lieu d'un 409 que seul un
+    /// ancien client reçoit encore.
+    /// `viaLink` (#20332) : le lecteur arrive par l'adresse partagée de la
+    /// communauté — l'entrée se compte comme venue du lien.
+    public func join(communityId: String, viaLink: Bool) async throws -> CommunityJoinOutcome {
+        let response: APIResponse<CommunityJoinOutcome> = try await api.post(
             CommunitiesEndpoint.byIdJoin(id: communityId),
-            method: "POST"
+            body: JoinCommunityRequest(acceptsPending: true, viaLink: viaLink)
         )
         return response.data
+    }
+
+    // MARK: - Join Requests (#19877)
+
+    /// Les demandes en attente, les plus récentes d'abord, continuées par
+    /// `pagination.nextCursor`. Tout autre lecteur qu'un intendant reçoit le
+    /// 404 générique : ne la demander qu'à un intendant.
+    public func joinRequests(communityId: String, cursor: String? = nil, limit: Int = 50) async throws -> CommunityJoinRequestPage {
+        var queryItems = [URLQueryItem(name: "limit", value: "\(limit)")]
+        if let cursor, !cursor.isEmpty {
+            queryItems.append(URLQueryItem(name: "cursor", value: cursor))
+        }
+        let response: PaginatedAPIResponse<LossyDecodableArray<APICommunityJoinRequest>> = try await api.request(
+            CommunitiesEndpoint.byIdJoinRequests(id: communityId),
+            queryItems: queryItems
+        )
+        let hasMore = response.pagination?.hasMore == true
+        return CommunityJoinRequestPage(
+            requests: response.data.elements,
+            nextCursor: hasMore ? response.pagination?.nextCursor : nil
+        )
+    }
+
+    /// Accepter rend le membre entré (`nil` si sa forme est illisible) ;
+    /// refuser ne fait entrer personne et rend toujours `nil`.
+    public func decideJoinRequest(communityId: String, requestId: String, decision: CommunityJoinRequestDecision) async throws -> APICommunityMember? {
+        switch decision {
+        case .accept:
+            let response: APIResponse<LossyBox<APICommunityMember>> = try await api.request(
+                CommunitiesEndpoint.byIdJoinRequestsByRequestIdAccept(id: communityId, requestId: requestId),
+                method: "POST"
+            )
+            return response.data.value
+        case .reject:
+            let _: APIResponse<DiscardedResponseBody> = try await api.request(
+                CommunitiesEndpoint.byIdJoinRequestsByRequestIdReject(id: communityId, requestId: requestId),
+                method: "POST"
+            )
+            return nil
+        }
     }
 
     // MARK: - Leave Community
@@ -193,6 +248,17 @@ public final class CommunityService: CommunityServiceProviding, Sendable {
             CommunitiesEndpoint.byIdConversations(id: communityId)
         )
         return response.data
+    }
+
+    /// Une page des conversations de la communauté (#23601) : la passerelle en
+    /// sert 20 par défaut, 100 au plus, et dit par `pagination.hasMore` s'il en
+    /// reste. L'appel sans pagination ne lit que la première page.
+    public func getConversations(communityId: String, offset: Int, limit: Int) async throws -> OffsetPaginatedAPIResponse<[APIConversation]> {
+        let queryItems = [
+            URLQueryItem(name: "offset", value: "\(offset)"),
+            URLQueryItem(name: "limit", value: "\(limit)")
+        ]
+        return try await api.request(CommunitiesEndpoint.byIdConversations(id: communityId), queryItems: queryItems)
     }
 
     // MARK: - Add Conversation to Community

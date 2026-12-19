@@ -64,6 +64,9 @@ final class MessageListViewController: UIViewController {
     /// dans l'empreinte — et ce qui n'y entre volontairement pas.
     var lastSnapshotPrep: MessageListSnapshotPrep?
 
+    /// Les stickers à deux du fil (#22858) : la table des combinaisons, et les lignes dont la fusion vient de changer.
+    let stickerFusions = MessageListStickerFusions()
+
     /// Point d'accès de test — `internal`, lu par `@testable import
     /// Meeshy`, jamais par une autre cible app. Compte les préparations
     /// RÉELLEMENT construites : c'est le seul témoin qui distingue « la liste
@@ -238,8 +241,7 @@ final class MessageListViewController: UIViewController {
     /// **Les opérations servies EN PREMIER par le menu système** (« Imager » y remplace « Composer »), plus la porte du GRAND menu.
     var onEditMessage: ((String) -> Void)?
     var onSelectMessage: ((String) -> Void)?
-    var onComposeFromMessage: ((String) -> Void)?
-    var onImagineFromMessage: ((String) -> Void)?
+    var onCreateFromMessage: ((MessageCreation, String) -> Void)?
     /// « Plus… » ouvre `MessageMoreSheet` — la feuille COMPLÈTE — et non
     /// l'overlay d'appui long. Les deux sont des menus distincts.
     var onOpenMoreSheet: ((String) -> Void)?
@@ -533,6 +535,7 @@ final class MessageListViewController: UIViewController {
         if changed {
             bubbleSkin = BubbleSkin.resolve(conversationAppearance, isDark: isDark)
             stickyDayState.isDark = isDark
+            stickyDayState.accentHex = accentColor
             // F-086bis (WS-2) : la pilule jour·heure suit le même thème.
             scrollTimePillState.isDark = isDark
             applySnapshot(reconfigure: .allItems)
@@ -729,6 +732,7 @@ final class MessageListViewController: UIViewController {
         applyTopInsetToViews()
         configureDataSource()
         observeStore()
+        stickerFusions.follow(viewerId: currentUserId) { [weak self] in self?.applySnapshot() }
         // `syncThreadQuiescence()` et non `startSeenTracking()` : le mode de
         // lecture est PERSISTANT et arrive AVANT le chargement de la vue, si
         // bien que son `didSet` y sort sur `isViewLoaded`. Une conversation
@@ -830,16 +834,13 @@ final class MessageListViewController: UIViewController {
 
     // MARK: - Groupe de rangées (Script/Focal)
 
-    /// Identifiants (ordre chronologique) du groupe qui se TERMINE au
-    /// message `lastLocalId` — remonte `store.messages` tant que le message
-    /// précédent CONTINUE le groupe (`MessageDayGrouping`, même règle que
-    /// `isFirstInGroup`/`isLastInGroup`). Sert à appliquer un choix de langue
-    /// posé sur le drapeau du DERNIER message à tout le groupe qu'il ferme.
-    /// Portée non-`private` pour rester directement testable (même patron
-    /// que `fireOrDeferRecoveryInvalidation` de `MessageListLayout`).
-    func messageIdsInGroup(endingAt lastLocalId: String) -> [String] {
-        guard let lastIndex = store.index(of: lastLocalId) else { return [lastLocalId] }
-        return MessageGroupRules.idsInGroup(endingAt: lastLocalId, lastIndex: lastIndex, messages: store.messages)
+    /// Ids de MESSAGE (`serverId ?? localId`, clé de `bubbleLanguageSelections`), du dernier au plus ancien, du
+    /// groupe qui se termine à `messageId` : le choix de langue du porteur vaut pour tout le groupe (#24663).
+    func messageIdsInGroup(endingAt messageId: String) -> [String] {
+        let localId = serverIdToLocalId[messageId] ?? store.messages.first { $0.serverId == messageId }?.localId ?? messageId
+        let window = MessageRowGrouping.displayedWindow(of: localId, prep: lastSnapshotPrep, store: store)
+        guard let lastIndex = window.index else { return [messageId] }
+        return MessageGroupRules.members(endingAt: lastIndex, in: window.records).map { $0.serverId ?? $0.localId }
     }
 
     // MARK: - Snapshot

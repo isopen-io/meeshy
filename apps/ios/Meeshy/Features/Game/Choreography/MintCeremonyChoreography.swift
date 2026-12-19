@@ -252,6 +252,7 @@ nonisolated enum MintCeremonyChoreography {
         let open = plan.seconds(.open)
         let reveal = plan.seconds(.reveal)
         let end = Double(plan.endMs) / 1000
+        let glory = plan.seconds(.glory)
         let appear = E.seg(t, reveal.from, reveal.to)
         let leave = 1 - E.seg(t, end - 0.26, end)
         func actor(_ home: CGPoint) -> MintCeremonyFrame.Actor {
@@ -274,7 +275,7 @@ nonisolated enum MintCeremonyChoreography {
             sign: 0,
             say: E.seg(t, reveal.to, reveal.to + 0.3),
             shadow: MintCeremonyFrame.Shadow(opacity: 0, scale: 1),
-            glory: MintCeremonyFrame.Glory(opacity: 0, rise: 0)
+            glory: MintCeremonyFrame.Glory(opacity: E.seg(t, glory.from, reveal.to) * (1 - E.seg(t, glory.to - 0.26, glory.to)), rise: 0)
         )
     }
 
@@ -445,9 +446,17 @@ nonisolated enum MintCeremonyChoreography {
         )
     }
 
+    private static let gloryIn = 0.2
+    private static let gloryOut = 0.25
+    private static let gloryRise = 0.6
+
+    /// La gloire se lit : un fondu d'entrée, pleine tout le temps de la loi, un fondu de sortie ; elle monte une
+    /// fois, puis ne bouge plus.
     private static func gloryOf(_ m: MintCeremonyMoment) -> MintCeremonyFrame.Glory {
         let glory = m.p(.glory)
-        let g = E.seg(m.t, glory.from, glory.to)
-        return MintCeremonyFrame.Glory(opacity: g > 0 && g < 1 ? sin(Double.pi * g) : 0, rise: E.easeInOut(g))
+        return MintCeremonyFrame.Glory(
+            opacity: E.seg(m.t, glory.from, glory.from + gloryIn) * (1 - E.seg(m.t, glory.to - gloryOut, glory.to)),
+            rise: E.easeInOut(E.seg(m.t, glory.from, glory.from + gloryRise))
+        )
     }
 }

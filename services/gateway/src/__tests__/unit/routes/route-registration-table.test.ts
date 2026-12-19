@@ -277,7 +277,40 @@ describe('ROUTE_TABLE (#4278)', () => {
     // 99 : #16274 ajoute `pack-publishers` — les éditeurs de packs (`/api/v1/publishers` : le sien,
     // la fiche en boutique, la liste avec propriétaire pour BIGBOSS/ADMIN). Aucun alias, aucune
     // route retirée ni renommée ; le manifeste gagne exactement ses trois routes.
-    expect(ROUTE_TABLE.length).toBe(99);
+    // 100 : #17142 ajoute `talkie` — la voix gardée d'un talkie réveillé (`GET /api/v1/talkie/:talkieId/audio`)
+    // et le jeton PushToTalk (`POST`/`DELETE /api/v1/users/me/push-to-talk-token`). Aucun alias, aucune
+    // route retirée ni renommée ; le manifeste gagne exactement ses trois routes.
+    // 101 : #19156 ajoute `e2ee-device-trust` — le relais de la confirmation d'un appareil par code
+    // (`POST`/`GET /api/v1/e2ee/devices/self/verifications`, `POST …/verifications/ack`). Aucun alias,
+    // aucune route retirée ni renommée ; le manifeste gagne exactement ses trois routes.
+    // 102 : #19205 ajoute `contact-exchange` — le partage sans contact (`POST /api/v1/me/contact-exchange`,
+    // `POST /api/v1/contact-exchange/:token/accept`), derrière `CONTACT_EXCHANGE_ENABLED`. Aucun alias,
+    // aucune route retirée ni renommée ; le manifeste gagne exactement ses deux routes.
+    // 103 : #21314 ajoute `directory-suggestions` — les suggestions d'amis du jour (`GET /api/v1/directory/suggestions`,
+    // `POST /api/v1/directory/suggestions/:userId/dismiss`). Aucun alias, aucune route retirée ni renommée ;
+    // le manifeste gagne exactement ses deux routes.
+    // 104 : #21416 ajoute `directory-contact-name` — le nom personnel d'un contact
+    // (`PUT /api/v1/directory/people/:userId/contact-name`). Aucun alias, aucune route retirée ni renommée.
+    // 105 : #19398 ajoute `me-contents-summary` — les trois comptes de « Mes contenus »
+    // (`GET /api/v1/users/me/contents/summary`). Aucun alias, aucune route retirée ni renommée.
+    // 106 : #22996 ajoute `gifs` — le relais KLIPY de la recherche de GIF
+    // 107 : #22989 ajoute `client-integrations` (`GET /api/v1/integrations`) — la passerelle
+    // distribue au client la clé de chaque service tiers qu'il appelle lui-même. Aucun alias,
+    // aucune route retirée ; `gifs` reste, déprécié, jusqu'à usage nul.
+    // 108 : #22861 ajoute `sticker-combinations` — la table des combinaisons des packs de stickers publiés
+    // (`GET /api/v1/sticker-combinations`). Aucun alias, aucune route retirée ni renommée ; le manifeste
+    // gagne exactement cette route.
+    // 109 : #23143 ajoute `stickers` — la bibliothèque de stickers par référence, par compte
+    // (`POST /api/v1/stickers/resolve`, `POST /api/v1/stickers`, `DELETE /api/v1/stickers/:id`).
+    // `me-stickers` reste montée pour les clients d'avant la référence. Aucun alias, aucune route
+    // retirée ni renommée. Vérifié : le manifeste passe de 974 à 977 routes, soit exactement ces trois-là.
+    // 110 : #24088 ajoute `whatsapp-verification` — le défi de vérification du numéro par WhatsApp
+    // (`POST`/`GET /api/v1/auth/phone/whatsapp-challenge`, `GET`/`POST /api/v1/webhooks/whatsapp`).
+    // Aucun alias, aucune route retirée ni renommée.
+    // 111 : #24173 ajoute `admin-rate-limits` — la remise à zéro des limites de débit d'un compte
+    // ou de toute l'application (`POST /api/v1/admin/rate-limits/users/:userId/reset`,
+    // `POST /api/v1/admin/rate-limits/reset`). Aucun alias, aucune route retirée ni renommée.
+    expect(ROUTE_TABLE.length).toBe(111);
   });
 });
 

@@ -12,12 +12,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import me.meeshy.feature.contacts.R
+import me.meeshy.sdk.model.relation.RelationPersonSwitch
 import me.meeshy.sdk.model.relation.RelationReceptionSetting
 import me.meeshy.ui.theme.MeeshyTheme
 
 internal fun RelationReceptionSetting.titleRes(): Int = when (this) {
     RelationReceptionSetting.BRING -> R.string.circles_settings_block_bring
     RelationReceptionSetting.TALKIE -> R.string.circles_settings_block_talkie
+    RelationReceptionSetting.TOGETHER -> R.string.circles_settings_block_together
 }
 
 internal fun RelationReceptionSetting.detailRes(): Int? =
@@ -42,7 +44,7 @@ fun ReceptionBlockSection(userId: String, settings: List<RelationReceptionSettin
         settings.forEach { setting ->
             CircleReceptionBlockToggle(
                 userId = userId,
-                setting = setting,
+                personSwitch = RelationPersonSwitch.Reception(setting),
                 title = stringResource(setting.titleRes()),
                 detail = setting.detailRes()?.let { stringResource(it) },
             )

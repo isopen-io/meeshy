@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, test } from 'bun:test';
 
 import { loadRowMenuCatalog } from '@/lib/i18n-row-menu-catalog';
 
-import { memberCountLabel, rowDateLabel } from './row-extra';
+import { memberCountLabel, rowTimestampLabel } from './row-extra';
 
 beforeAll(async () => {
   await Promise.all(['fr', 'en', 'de'].map((l) => loadRowMenuCatalog(l as 'fr')));
@@ -21,16 +21,16 @@ describe('memberCountLabel — le compte de membres parle la langue du lecteur',
   });
 });
 
-describe('rowDateLabel — la date pleine n’est plus un ISO technique', () => {
+describe('rowTimestampLabel — la rangée magnifiée dit la date ET l’heure, comme LentilleFocusCard.fullTimestamp (#21704)', () => {
   const at = new Date('2026-10-14T12:00:00.000Z');
-  test('une date lisible dans la langue, pas AAAA-MM-JJ', () => {
-    expect(rowDateLabel(at, 'en')).toContain('Oct');
-    expect(rowDateLabel(at, 'en')).not.toBe('2026-10-14');
-    expect(rowDateLabel(at, 'fr')).toContain('oct');
+  test('date lisible et heure, dans la langue', () => {
+    expect(rowTimestampLabel(at, 'en')).toContain('Oct 14, 2026');
+    expect(rowTimestampLabel(at, 'en')).toMatch(/\d{1,2}:\d{2}/u);
+    expect(rowTimestampLabel(at, 'fr')).toContain('oct');
   });
 
   test('une date absente ou invalide ne rend rien', () => {
-    expect(rowDateLabel(undefined, 'fr')).toBe('');
-    expect(rowDateLabel('pas une date', 'fr')).toBe('');
+    expect(rowTimestampLabel(undefined, 'fr')).toBe('');
+    expect(rowTimestampLabel('pas une date', 'fr')).toBe('');
   });
 });

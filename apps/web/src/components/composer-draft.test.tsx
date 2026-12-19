@@ -3,6 +3,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test';
 
+import { openComposerTools, preloadComposerWandMenu } from '@/test-support/composer-tools';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 import { Composer } from './composer';
 import { createDraftStore, type StorageLike } from '@/lib/send/draft-store';
@@ -24,7 +25,7 @@ import { useComposerDraft } from '@/lib/view/use-draft';
  * changement (§ T8).
  */
 describe('Composer — le brouillon restaure texte ET langue (#6175)', () => {
-  test('rendu statique : le champ porte le texte du brouillon, la pastille annonce sa langue', () => {
+  test('rendu statique : le champ porte le texte du brouillon (la langue se lit au focus et à l’envoi, § A3)', () => {
     const html = renderToStaticMarkup(
       <Composer
         onSend={() => {}}
@@ -33,21 +34,20 @@ describe('Composer — le brouillon restaure texte ET langue (#6175)', () => {
       />,
     );
     expect(html).toContain('Hallo, wie geht es dir?');
-    expect(html).toMatch(/aria-label="Langue d’écriture : (allemand|Deutsch|German)"/);
   });
 
-  test('sans brouillon, le champ est vide et la pastille reste au rang 1 du lecteur', () => {
+  test('sans brouillon, le champ est vide', () => {
     const html = renderToStaticMarkup(<Composer onSend={() => {}} preferred={['en', 'fr']} />);
     expect(html).not.toContain('Hallo');
-    expect(html).toMatch(/aria-label="Langue d’écriture : (anglais|English)"/);
   });
 
   describe('DOM réel', () => {
     const globals = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 
-    beforeAll(() => {
+    beforeAll(async () => {
       ensureHappyDomRegistered();
       globals.IS_REACT_ACT_ENVIRONMENT = true;
+      await preloadComposerWandMenu();
     });
 
     afterAll(async () => {
@@ -82,6 +82,7 @@ describe('Composer — le brouillon restaure texte ET langue (#6175)', () => {
           />,
         );
       });
+      openComposerTools(container);
       return container;
     };
 
@@ -131,6 +132,58 @@ describe('Composer — le brouillon restaure texte ET langue (#6175)', () => {
       });
       const last = reports[reports.length - 1]!;
       expect(last.protection).toEqual({ blurred: true });
+    });
+
+    const sendOrigin = (draftText: string | null, ...edits: readonly ((field: HTMLTextAreaElement) => void)[]): unknown => {
+      let sent: { origin?: unknown } | null = null;
+      container = document.createElement('div');
+      document.body.appendChild(container);
+      root = createRoot(container);
+      act(() => {
+        root.render(
+          <Composer
+            onSend={(p) => {
+              sent = p;
+            }}
+            preferred={['fr']}
+            {...(draftText === null ? {} : { draft: { text: draftText, language: 'fr', protection: {} } })}
+          />,
+        );
+      });
+      const field = container.querySelector<HTMLTextAreaElement>('[aria-label="Écrire un message"]')!;
+      edits.forEach((edit) => act(() => edit(field)));
+      act(() => {
+        container.querySelector<HTMLButtonElement>('[aria-label="Envoyer"]')!.click();
+      });
+      expect(sent).not.toBeNull();
+      return sent!.origin;
+    };
+
+    const typeInto = (field: HTMLTextAreaElement, value: string) => {
+      field.value = value;
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+
+    test('un brouillon restauré ne déclare aucune origine : on ne sait plus s’il a été tapé ou collé (#21177)', () => {
+      expect(sendOrigin('collé hier, restauré aujourd’hui')).toBeUndefined();
+    });
+
+    test('un brouillon restauré qu’on complète reste sans origine', () => {
+      expect(sendOrigin('reprise', (field) => typeInto(field, 'reprise et suite'))).toBeUndefined();
+    });
+
+    test('un brouillon restauré vidé puis retapé redevient tapé', () => {
+      expect(
+        sendOrigin(
+          'reprise',
+          (field) => typeInto(field, ''),
+          (field) => typeInto(field, 'tout frappé'),
+        ),
+      ).toBe('typed');
+    });
+
+    test('sans brouillon, un texte frappé part tapé', () => {
+      expect(sendOrigin(null, (field) => typeInto(field, 'frappé'))).toBe('typed');
     });
 
     test('envoi ⇒ rapporté VIDE (purge du brouillon)', () => {
@@ -226,6 +279,7 @@ describe('useComposerDraft + Composer — la graine atteint le PREMIER montage, 
     const field = container.querySelector<HTMLTextAreaElement>('[aria-label="Écrire un message"]');
     expect(field).not.toBeNull();
     expect(field!.value).toBe('Hallo zusammen');
+    act(() => field!.focus());
     expect(container.querySelector('[data-composer-language="de"]')).not.toBeNull();
   });
 

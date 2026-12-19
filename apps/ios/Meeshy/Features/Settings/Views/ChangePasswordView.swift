@@ -5,6 +5,11 @@ import MeeshyUI
 
 struct ChangePasswordView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+    private var reduceMotion: Bool {
+        MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)
+    }
     private var theme: ThemeManager { ThemeManager.shared }
 
     @State private var currentPassword = ""
@@ -84,8 +89,6 @@ struct ChangePasswordView: View {
 
     private var currentPasswordSection: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
-            sectionHeader(title: String(localized: "auth.password.change.current.section", defaultValue: "Mot de passe actuel", bundle: .main), icon: "lock.fill", color: MeeshyColors.indigo600Hex)
-
             VStack(spacing: 0) {
                 secureField(
                     icon: "lock.fill",
@@ -111,14 +114,12 @@ struct ChangePasswordView: View {
 
     private var newPasswordSection: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
-            sectionHeader(title: String(localized: "auth.password.change.new.section", defaultValue: "Nouveau mot de passe", bundle: .main), icon: "key.fill", color: accentColor)
-
             VStack(spacing: 0) {
                 secureField(
                     icon: "key.fill",
                     title: String(localized: "auth.password.change.new.field", defaultValue: "Nouveau mot de passe", bundle: .main),
                     text: $newPassword,
-                    placeholder: String(localized: "auth.password.change.new.placeholder", defaultValue: "Minimum 8 caractères", bundle: .main),
+                    placeholder: "",
                     color: accentColor,
                     field: .newPass
                 )
@@ -172,7 +173,7 @@ struct ChangePasswordView: View {
         HStack(spacing: MeeshySpacing.sm) {
             Image(systemName: met ? "checkmark.circle.fill" : "circle")
                 .font(.subheadline)
-                .foregroundColor(met ? MeeshyColors.success : theme.textMuted)
+                .foregroundStyle(met ? MeeshyColors.success : theme.textMuted)
                 // Statut porté par la couleur (vert=rempli) + la forme du glyphe. VoiceOver
                 // ne doit pas relire l'icône : l'état passe par le trait `.isSelected` de la
                 // rangée ci-dessous (« ne jamais reposer sur la couleur seule »).
@@ -180,7 +181,7 @@ struct ChangePasswordView: View {
 
             Text(text)
                 .font(.footnote.weight(.medium))
-                .foregroundColor(met ? MeeshyColors.success : theme.textMuted)
+                .foregroundStyle(met ? MeeshyColors.success : theme.textMuted)
 
             Spacer()
         }
@@ -203,7 +204,6 @@ struct ChangePasswordView: View {
             }
 
             Button {
-                HapticFeedback.medium()
                 changePassword()
             } label: {
                 HStack(spacing: MeeshySpacing.sm) {
@@ -241,7 +241,7 @@ struct ChangePasswordView: View {
             // Héros décoratif ≥40pt : diamètre fixe, exclu du Dynamic Type (doctrine 84i/87i).
             // Le sens est porté par le texte ci-dessous → masqué de VoiceOver.
             Image(systemName: "checkmark.shield.fill")
-                .font(.system(size: MeeshyIconSize.hero))
+                .font(MeeshyFont.fixedGlyph(MeeshyIconSize.hero))
                 .foregroundStyle(MeeshyColors.success)
                 .accessibilityHidden(true)
 
@@ -262,26 +262,10 @@ struct ChangePasswordView: View {
                         .stroke(MeeshyColors.success.opacity(MeeshyOpacity.medium), lineWidth: 1)
                 )
         )
-        .transition(.scale.combined(with: .opacity))
+        .meeshyTransition(.scale.combined(with: .opacity))
     }
 
     // MARK: - Reusable Components
-
-    private func sectionHeader(title: String, icon: String, color: String) -> some View {
-        HStack(spacing: MeeshySpacing.xsPlus) {
-            Image(systemName: icon)
-                .font(.caption.weight(.semibold))
-                .foregroundColor(Color(hex: color))
-            Text(title.uppercased())
-                .font(.system(.caption2, design: .rounded).weight(.bold))
-                .foregroundColor(Color(hex: color))
-                .tracking(1.2)
-        }
-        .padding(.leading, MeeshySpacing.xs)
-        // Parité DeleteAccountView : titre de section navigable au rotor VoiceOver.
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isHeader)
-    }
 
     private func secureField(
         icon: String,
@@ -294,7 +278,7 @@ struct ChangePasswordView: View {
         HStack(spacing: MeeshySpacing.md) {
             Image(systemName: icon)
                 .font(.subheadline.weight(.medium))
-                .foregroundColor(Color(hex: color))
+                .foregroundStyle(Color(hex: color))
                 .frame(width: MeeshyControlSize.small, height: MeeshyControlSize.small)
                 .background(
                     RoundedRectangle(cornerRadius: MeeshyRadius.xs)
@@ -340,6 +324,14 @@ struct ChangePasswordView: View {
 
     // MARK: - Actions
 
+    /// Le message d'erreur se fond sous le bouton : sa transition ne jouait
+    /// jamais, faute de transaction animée autour de la mutation.
+    private func showError(_ message: String?) {
+        meeshyWithAnimation(.easeInOut(duration: MeeshyGlassRecipe.toneFadeDuration), reduced: MeeshyMotion.reducedFade, reduceMotion: reduceMotion) {
+            errorMessage = message
+        }
+    }
+
     private func changePassword() {
         guard isValid else { return }
         let submitted = form
@@ -356,7 +348,7 @@ struct ChangePasswordView: View {
                 )
 
                 HapticFeedback.success()
-                withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) {
+                meeshyWithAnimation(MeeshyAnimation.springDefault, reduced: MeeshyMotion.reducedFade, reduceMotion: reduceMotion) {
                     showSuccess = true
                 }
                 _ = await cancellableSleep(for: .milliseconds(1500))
@@ -366,15 +358,15 @@ struct ChangePasswordView: View {
                 // Le stack réseau ne lève que MeeshyError (pas APIError) : un 400
                 // = « mot de passe actuel incorrect » → message localisé dédié.
                 if case .server(let statusCode, let msg) = error {
-                    errorMessage = statusCode == 400 && submitted.asksCurrentPassword
+                    showError(statusCode == 400 && submitted.asksCurrentPassword
                         ? String(localized: "auth.password.change.error.current", defaultValue: "Mot de passe actuel incorrect", bundle: .main)
-                        : msg
+                        : msg)
                 } else {
-                    errorMessage = error.localizedDescription
+                    showError(error.localizedDescription)
                 }
             } catch {
                 HapticFeedback.error()
-                errorMessage = String(localized: "common.error.generic", defaultValue: "Une erreur est survenue", bundle: .main)
+                showError(String(localized: "common.error.generic", defaultValue: "Une erreur est survenue", bundle: .main))
             }
             isSaving = false
         }

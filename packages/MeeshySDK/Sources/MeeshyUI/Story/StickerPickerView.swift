@@ -5,7 +5,7 @@ import MeeshySDK
 
 // MARK: - Sticker Picker View
 
-/// **La palette de CONSTRUCTIONS** (#4579, directive porteur 2026-08-31).
+/// **La palette de CONSTRUCTIONS** (#4579).
 ///
 /// Cette feuille n'est plus un clavier d'emoji : elle propose ce qui se POSE
 /// sur la scène — des décorations d'amour, l'heure qu'il est, un lieu alentour,
@@ -43,21 +43,20 @@ public struct StickerPickerView: View {
     /// la plateforme LIT, jamais un sticker jumeau.
     public var onLocationTemplateSelected: (SharedPlace, StickerTemplate) -> Void
 
-    /// **L'ONGLET choisi** (directive porteur 2026-09-05) — il remplace
-    /// `selectedNature`, l'interrupteur à deux positions de #5012.
-    ///
-    /// La nature répondait à « qu'est-ce que c'est ? » ; l'onglet répond à
-    /// « qu'est-ce que je cherche ? », question qui vient AVANT. Le
-    /// raisonnement complet vit dans `StickerSheetTab`, avec ce que le
-    /// remplacement corrige : dix-huit sections toutes également lointaines,
-    /// où la deuxième visite coûtait autant que la première.
-    ///
-    /// Depuis #9190 une PAGE : un onglet fixe, un pack installé ou la Boutique.
-    @State var selectedPage: StickerSheetPage = .fixed(.search)
-    /// Les mots tapés dans l'onglet RECHERCHE — ils filtrent le catalogue à la
-    /// frappe (loi 7), et ne survivent pas à la fermeture : une recherche est
-    /// une intention du moment, pas une préférence.
+    /// **La puce choisie par l'auteur** (#23116) — `nil` tant qu'il n'a rien
+    /// choisi : la vue est sur sa puce d'ouverture. Un hôte qui dessine la
+    /// rangée lui-même (le panneau d'ajout) la tient à sa place.
+    @State var chosenChip: StickerFlatChip?
+    /// La catégorie (humeur) qui restreint la grille ; `nil` : toutes.
+    @State var category: String?
+    /// La recherche unique, en tête de la vue : une intention du moment, pas
+    /// une préférence — elle ne survit pas à la fermeture.
     @State var searchQuery: String = ""
+    /// La bande des Instants : la saisie par donnée (le message vit dans `typedStickerText`), la batterie, la carte.
+    @State var instantBand = StickerInstantBand()
+    @State var instantTab: StickerInstantTab?
+    /// La boutique, montée par-dessus la vue depuis la ligne « Plus de stickers ».
+    @State var showsShop = false
     @Environment(\.colorScheme) var colorScheme
     /// **Fermer la feuille.** `@Environment(\.dismiss)` plutôt qu'un rappel au
     /// contrat : les trois hôtes la présentent en `.sheet`, et un rappel de
@@ -80,10 +79,18 @@ public struct StickerPickerView: View {
     @Environment(\.stickerNearbyPlaces) var nearbyPlaces
     @Environment(\.meeStickerPick) var meeStickerPick
     @Environment(\.meeInstantPick) var meeInstantPick
+    @Environment(\.stickerVivantPick) var stickerVivantPick
     /// Les packs installés et la Boutique, servis par l'app (#9190). `nil` :
     /// ni pack de tiers ni Boutique, les intégrés installés par défaut.
     @Environment(\.stickerPackShelf) var packShelf
-    @Environment(\.stickerPaletteClock) private var clock
+    @Environment(\.stickerCatalogueShelf) var catalogueShelf
+    @Environment(\.stickerRevisionShelf) var revisionShelf
+    /// Ce que l'endroit où la vue s'ouvre lui dit : sa puce, ses suggérés, son accent.
+    @Environment(\.stickerFlatHost) var flatHost
+    /// La puce GIF (#22998) : servie seulement quand `/integrations` a donné une clé KLIPY à iOS.
+    @Environment(\.stickerGifShelf) var gifShelf
+    @Environment(\.stickerPaletteClock) var clock
+    @Environment(\.stickerWeather) var stickerWeather
 
     @State var libraryItems: [StoryStickerLibraryItem] = []
     /// La photo choisie pour un DÉTOURAGE (#3955) — remise à `nil` dès que
@@ -100,9 +107,12 @@ public struct StickerPickerView: View {
     /// L'instant lu à l'OUVERTURE. Une seule lecture, figée ensuite : relire
     /// l'horloge à chaque rendu ferait bouger les vignettes sous le doigt.
     @State var openedAt: Date = .distantPast
-    /// Les mots que l'auteur tape dans l'onglet Texte (#4822) — les vignettes
-    /// se redessinent à la frappe (loi 7), et la pose les fige.
+    /// Les mots tapés dans la famille Texte (#4822) ou le champ Message des
+    /// Instants : les vignettes se redessinent à la frappe (loi 7), la pose les fige.
     @State var typedStickerText: String = ""
+    /// La largeur du contenu, mesurée une fois posée, et la grille qu'elle donne (#22882).
+    @State var sheetContentWidth: CGFloat?
+    var grid: StickerSheetGridLayout { StickerSheetGridLayout(contentWidth: sheetContentWidth) }
 
     public init(onStickerSelected: @escaping (String) -> Void,
                 onLibraryStickerSelected: @escaping (StoryStickerLibraryItem) -> Void,
@@ -124,7 +134,7 @@ public struct StickerPickerView: View {
     }
 
     /// **La feuille est PLATE, et elle a l'anatomie de la fiche de création
-    /// audio** (directive porteur 2026-09-05).
+    /// audio**.
     ///
     /// > « Il faut refonder la fiche des stickers pour ressembler à la fiche de
     /// > création d'audio, tout aplatir sur la feuille, des sections sans
@@ -172,30 +182,35 @@ public struct StickerPickerView: View {
                         .padding(.top, MeeshySpacing.lg)
                         .padding(.bottom, MeeshySpacing.md)
                 }
-                StickerSheetTabBar(selection: displayedPageBinding, entries: tabEntries)
-                    .padding(.bottom, MeeshySpacing.sm)
-                tabbedContent
+                if flatHost?.chip == nil {
+                    flatChipRow
+                        .padding(.bottom, MeeshySpacing.sm)
+                }
+                flatContent
             }
         }
-        // **Le sélecteur de position exacte** (2026-09-05). Il est monté ICI,
+        // **Le sélecteur de position exacte**. Il est monté ICI,
         // sur la feuille entière, et non dans la puce : une feuille présentée
         // depuis une branche conditionnelle disparaît avec elle, et la puce vit
         // dans un `ScrollView` horizontal que le moindre changement d'état
         // reconstruit.
-        .sheet(isPresented: $showsPlacePicker) {
+        .sheet(isPresented: $showsPlacePicker, onDismiss: { instantBand.measuresDistance = false }) {
             if let storyLocationPicker {
                 // Une feuille SYSTÈME au-dessus de la feuille ancrée : sa propre
                 // fermeture est `dismiss()`, jamais celle de l'hôte.
                 storyLocationPicker.makeView { lieu in
                     showsPlacePicker = false
-                    adopterLieuChoisi(lieu)
+                    if instantBand.measuresDistance { instantFetcher.measure(to: lieu) } else { adopterLieuChoisi(lieu) }
                 }
                 .environment(\.meeshySheetClose, nil)
             }
         }
+        // La boutique, depuis la ligne « Plus de stickers » en fin de liste.
+        .sheet(isPresented: $showsShop) { shopSheet }
         .task {
             // Une seule lecture de l'horloge, à l'ouverture (cf. doc de type).
             if openedAt == .distantPast { openedAt = clock() }
+            if instantBand.battery == nil { instantBand.battery = .current() }
             if let stickerLibrary, libraryItems.isEmpty {
                 libraryItems = await stickerLibrary.recents()
             }
@@ -235,7 +250,7 @@ public struct StickerPickerView: View {
     static let sheetSymbolName = "rectangle.portrait.on.rectangle.portrait.angled"
 
     /// **L'en-tête : le `✕` en verre, puis le logo et le titre — tous à
-    /// GAUCHE** (directive porteur 2026-09-05).
+    /// GAUCHE**.
     ///
     /// > « Rendre un header propre avec (X) en liquidglass et le titre et logo
     /// > Stickers à gauche »
@@ -283,8 +298,8 @@ public struct StickerPickerView: View {
                 .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(MeeshyColors.brandGradient)
             Text(String(localized: "story.sticker.title", defaultValue: "Stickers", bundle: .module))
-                .font(.system(size: 15, weight: .semibold, design: .rounded))
-                .foregroundColor(colorScheme == .dark ? .white : MeeshyColors.indigo950)
+                .font(MeeshyFont.relative(15, weight: .semibold, design: .rounded))
+                .foregroundStyle(colorScheme == .dark ? .white : MeeshyColors.indigo950)
             Spacer(minLength: 0)
         }
         // Le titre et le glyphe DISENT la même chose que le bouton qui a ouvert

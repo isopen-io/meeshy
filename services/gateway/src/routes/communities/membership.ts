@@ -18,16 +18,31 @@ import {
   sendForbidden,
   sendNotFound,
   sendConflict,
-  sendInternalError
+  sendInternalError,
+  sendBadRequest
 } from '../../utils/response.js';
 import { CommunityRole } from './types';
+import { activeMembershipOf, communityTextAsWritten, COMMUNITY_NOT_FOUND, hiddenFromViewer, joinLinkStateFor } from './serialization';
 import { communityGuardsItsSalons, exitCommunitySalons } from '../../services/conversations/communitySalonExit';
 import { isAddableUser } from './addable-user';
+import {
+  refuseCommunityAddition,
+  spendCommunityAdditionByActor,
+  spendCommunityAdditionOfTarget,
+} from '../../utils/community-addition-budget';
+import { scheduleCommunityMemberBroadcastFrom } from '../../services/community-member-broadcast';
+import { closePendingJoinRequests } from '../../services/community-join-request-lifecycle';
+import { scheduleCommunityAddedAnnouncement } from '../../services/notifications/community-added';
 import { gateCoMemberPresence } from './member-presence';
 import { viewerFromRequest } from '../users/presence-gate';
 import { CerclesAchievements } from '../../services/achievements/CerclesAchievements';
 import { EngagementService } from '../../services/engagement/EngagementService';
 import type { CommunityEngagementOptions } from './types';
+import { JoinCommunitySchema } from './join-body';
+import { clickGeo } from '../tracking-links/click-geo';
+import { admitCommunityMember, requestCommunityEntry } from './admission';
+import { memberDeparture, memberReturn } from '../../services/community-activity-pair';
+import { activeMemberCountsOf, isCommunitySteward, memberPreviewsOf, MEMBER_PREVIEW_LIMIT } from './mine-faces';
 
 const logger = enhancedLogger.child({ module: 'CommunityMembershipRoutes' });
 
@@ -67,7 +82,24 @@ export async function registerMembershipRoutes(
                   identifier: { type: 'string', nullable: true },
                   avatar: { type: 'string', nullable: true },
                   isPrivate: { type: 'boolean' },
-                  role: { type: 'string' }
+                  role: { type: 'string' },
+                  joinLinkPaused: { type: 'boolean', description: 'Whether a steward paused the community entry link (#19661, #20255). The pause instant is served by the detail to stewards only, never here' },
+                  isActive: { type: 'boolean', description: 'Always true here: deactivated communities are not listed (#8876). Required by the iOS link card decoder (#19497)' },
+                  createdAt: { type: 'string', format: 'date-time' },
+                  memberCount: { type: 'integer', description: 'Active members of the community (#19497)' },
+                  memberPreviews: {
+                    type: 'array',
+                    maxItems: MEMBER_PREVIEW_LIMIT,
+                    description: 'Steward rows only (admin, moderator): up to three most recent active members, a face and nothing else — no presence, role or contact (#19497)',
+                    items: {
+                      type: 'object',
+                      properties: {
+                        id: { type: 'string' },
+                        name: { type: 'string' },
+                        avatar: { type: 'string', nullable: true }
+                      }
+                    }
+                  }
                 }
               }
             }
@@ -106,16 +138,32 @@ export async function registerMembershipRoutes(
               name: true,
               identifier: true,
               avatar: true,
-              isPrivate: true
+              isPrivate: true,
+              joinLinkPausedAt: true,
+              isActive: true,
+              createdAt: true
             }
           }
         }
       });
 
-      const data = memberships.map(m => ({
-        ...m.community,
-        role: m.role
-      }));
+      const communityIds = memberships.map(({ community }) => community.id);
+      const stewardedIds = memberships.filter(({ role }) => isCommunitySteward(role)).map(({ community }) => community.id);
+      const [counts, previews] = await Promise.all([
+        activeMemberCountsOf(fastify.prisma, communityIds),
+        memberPreviewsOf(fastify.prisma, stewardedIds)
+      ]);
+
+      const data = memberships.map(({ community: { joinLinkPausedAt, ...community }, role }) => {
+        const faces = previews.get(community.id);
+        return {
+          ...communityTextAsWritten(community),
+          role,
+          joinLinkPaused: joinLinkStateFor(joinLinkPausedAt, null).joinLinkPaused,
+          memberCount: counts.get(community.id) ?? 0,
+          ...(faces ? { memberPreviews: faces } : {})
+        };
+      });
 
       return sendSuccess(reply, data);
     } catch (error) {
@@ -128,7 +176,7 @@ export async function registerMembershipRoutes(
   fastify.post('/communities/:id/join', {
     onRequest: [fastify.authenticate],
     schema: {
-      description: 'Join a public community. The authenticated user is added as a member with the "member" role. Private communities cannot be joined directly - use an invite instead.',
+      description: 'Join a public community. The authenticated user is added as a member with the "member" role. Private communities cannot be joined directly - use an invite instead; a stranger gets the same 404 as an unknown id (#21978), a member 403. Optional body `{ via: "link" }` records an entry through the community link (#19429). A public community that validates each entry (`requiresJoinApproval`) records a join request instead: a client that sends `{ acceptsPending: true }` gets 202 with the pending request, an older client gets 409 `COMMUNITY_JOIN_PENDING`; a request within 7 days of a refusal gets 403 `COMMUNITY_JOIN_COOLDOWN`; joining `via: "link"` while a steward paused the link gets 403 `COMMUNITY_LINK_PAUSED` (#19661).',
       tags: ['communities'],
       summary: 'Join a public community',
       params: {
@@ -149,6 +197,24 @@ export async function registerMembershipRoutes(
             success: { type: 'boolean', example: true },
             data: communityMemberSchema
           }
+        },
+        202: {
+          description: 'The community validates each entry: a join request is pending (#19429)',
+          type: 'object',
+          properties: {
+            success: { type: 'boolean', example: true },
+            data: {
+              type: 'object',
+              properties: {
+                status: { type: 'string', enum: ['pending'] },
+                requestId: { type: 'string' }
+              }
+            }
+          }
+        },
+        400: {
+          description: 'Invalid join body',
+          ...errorResponseSchema
         },
         401: {
           description: 'User not authenticated',
@@ -181,85 +247,82 @@ export async function registerMembershipRoutes(
         return sendUnauthorized(reply, 'User must be authenticated');
       }
 
+      // #19429 — corps FACULTATIF : un ancien client n'en envoie aucun et entre « de lui-même ».
+      const parsedBody = JoinCommunitySchema.safeParse(request.body ?? {});
+      if (!parsedBody.success) {
+        return sendBadRequest(reply, 'Invalid join request', { code: 'INVALID_JOIN_REQUEST' });
+      }
+      const via = parsedBody.data.via ?? 'self';
+      // Le pays seul, depuis l'en-tête du CDN — jamais la ville (même source que les liens de suivi).
+      const joinCountry = clickGeo(request).country ?? null;
+
       const userId = authContext.userId;
 
       const community = await fastify.prisma.community.findFirst({
         // #8876 — on ne rejoint pas une communauté désactivée par l'administration.
         where: { id, isActive: true },
-        select: { id: true, isPrivate: true, createdBy: true }
+        select: {
+          id: true,
+          isPrivate: true,
+          createdBy: true,
+          requiresJoinApproval: true,
+          joinLinkPausedAt: true,
+          members: { where: activeMembershipOf(userId), select: { role: true }, take: 1 }
+        }
       });
 
       if (!community) {
-        return sendNotFound(reply, 'Community not found');
+        return sendNotFound(reply, COMMUNITY_NOT_FOUND);
       }
 
+      // #21978 — une communauté privée n'existe pas pour un étranger : même réponse qu'un identifiant inventé.
+      if (hiddenFromViewer(community, userId)) {
+        return sendNotFound(reply, COMMUNITY_NOT_FOUND);
+      }
+
+      // Une communauté privée reste sur invitation (#19429) : la validation
+      // des entrées n'ouvre pas une porte que l'invitation fermait.
       if (community.isPrivate) {
         return sendForbidden(reply, 'Cannot join a private community without an invite');
       }
 
-      const existingMember = await fastify.prisma.communityMember.findFirst({
-        where: { communityId: id, userId }
-      });
-
-      if (existingMember?.isActive) {
-        return sendConflict(reply, 'You are already a member of this community');
+      // #19661 — un lien suspendu ne fait plus entrer, ni ne fait demander ; les autres portes restent.
+      if (via === 'link' && community.joinLinkPausedAt) {
+        return sendForbidden(reply, 'This community link is paused', { code: 'COMMUNITY_LINK_PAUSED' });
       }
 
-      // Une ligne INACTIVE (`isActive: false`, laissée par un départ — #5760)
-      // se RÉACTIVE : créer en présence d'une ligne existante produirait une
-      // seconde ligne pour la même paire (communityId, userId), exactement le
-      // défaut que `resolveConversationEntry` existe pour éviter côté
-      // conversation. Le rôle repart de MEMBER, jamais de l'ancien rang — un
-      // rang se donne, il ne se retrouve pas dans une ligne périmée.
-      const member = existingMember
-        ? await fastify.prisma.communityMember.update({
-            where: { id: existingMember.id },
-            data: { isActive: true, leftAt: null, role: CommunityRole.MEMBER as string },
-            include: {
-              user: {
-                select: {
-                  id: true,
-                  username: true,
-                  displayName: true,
-                  avatar: true,
-                  isOnline: true
-                }
-              }
-            }
-          })
-        : await fastify.prisma.communityMember.create({
-            data: {
-              communityId: id,
-              userId,
-              role: CommunityRole.MEMBER as string
-            },
-            include: {
-              user: {
-                select: {
-                  id: true,
-                  username: true,
-                  displayName: true,
-                  avatar: true,
-                  isOnline: true
-                }
-              }
-            }
-          });
+      // « Valider chaque entrée » (#19429) : une DEMANDE, jamais une adhésion directe.
+      if (community.requiresJoinApproval) {
+        const activeMember = await fastify.prisma.communityMember.findFirst({
+          where: { communityId: id, userId, isActive: true },
+          select: { id: true }
+        });
+        if (activeMember) {
+          return sendConflict(reply, 'You are already a member of this community');
+        }
+        const outcome = await requestCommunityEntry(fastify, { communityId: id, userId, via, country: joinCountry });
+        if (outcome.kind === 'cooldown') {
+          return sendForbidden(reply, 'Your last request to join was declined recently', { code: 'COMMUNITY_JOIN_COOLDOWN' });
+        }
+        // Rétrocompatibilité (#9223) : seul le client qui ANNONCE la demande en
+        // attente (`acceptsPending`) reçoit 202 ; un client antérieur décode un
+        // membre, et reçoit donc une erreur métier qu'il sait afficher.
+        if (!parsedBody.data.acceptsPending) {
+          return sendConflict(reply, 'Your request to join is awaiting approval', { code: 'COMMUNITY_JOIN_PENDING' });
+        }
+        return sendSuccess(reply, { status: 'pending', requestId: outcome.requestId }, { statusCode: 202 });
+      }
 
-      // Succès « cercles » (#5759) — APRÈS l'ACK métier, jamais avant : on ne
-      // grave pas un palier pour une adhésion qui n'a pas eu lieu. Best-effort
-      // et idempotent, donc une panne ici ne coûte que le prochain geste.
-      void new CerclesAchievements(fastify.prisma).recordEvent({
-        kind: 'community.join',
-        userId,
+      const { member, admitted } = await admitCommunityMember(fastify, engagement, {
         communityId: id,
-      }).catch(() => undefined);
-
-      // `social.community_joined` (#8959) — une fois par communauté ; le
-      // créateur qui revient dans la sienne ne se paie pas (`targetOwnerId`).
-      engagement
-        .recordActivity(userId, 'social.community_joined', { targetId: id, targetOwnerId: community.createdBy })
-        .catch((err: unknown) => logger.warn('engagement social.community_joined failed', { err }));
+        userId,
+        via,
+        joinCountry,
+        createdBy: community.createdBy
+      });
+      if (!admitted) {
+        return sendConflict(reply, 'You are already a member of this community');
+      }
 
       // Pas de gate ici : le membre rendu est l'APPELANT lui-même, et une
       // préférence de visibilité ne se cache pas à celui qui l'a posée.
@@ -351,14 +414,15 @@ export async function registerMembershipRoutes(
         where: { communityId: id, userId, isActive: true }
       });
 
+      // #21978 — l'étranger d'une communauté privée lit le refus d'un identifiant inventé, mot pour mot.
       if (!activeMembership) {
-        return sendNotFound(reply, 'You are not a member of this community');
+        return sendNotFound(reply, community.isPrivate ? COMMUNITY_NOT_FOUND : 'You are not a member of this community');
       }
 
       const leftAt = new Date();
       await fastify.prisma.communityMember.update({
         where: { id: activeMembership.id },
-        data: { isActive: false, leftAt }
+        data: memberDeparture(leftAt)
       });
 
       // #16704 — n'être plus membre d'une communauté qui garde ses salons,
@@ -370,6 +434,8 @@ export async function registerMembershipRoutes(
           { communityId: community.id, userId, now: leftAt },
         );
       }
+
+      scheduleCommunityMemberBroadcastFrom(fastify, { kind: 'left', communityId: id, userId, reason: 'left' });
 
       return sendSuccess(reply, { message: 'Successfully left community' });
     } catch (error) {
@@ -430,6 +496,10 @@ export async function registerMembershipRoutes(
           description: 'User is already a member',
           ...errorResponseSchema
         },
+        429: {
+          description: 'Addition budget exceeded for the actor or the added person (COMMUNITY_ADDITION_BUDGET_EXCEEDED, #19812)',
+          ...errorResponseSchema
+        },
         500: {
           description: 'Internal server error',
           ...errorResponseSchema
@@ -468,6 +538,11 @@ export async function registerMembershipRoutes(
         return sendNotFound(reply, 'Community not found');
       }
 
+      // #21978 — une communauté privée n'existe pas pour un étranger : même réponse qu'un identifiant inventé.
+      if (hiddenFromViewer(community, userId)) {
+        return sendNotFound(reply, COMMUNITY_NOT_FOUND);
+      }
+
       const inviterMember = community.members[0];
       if (!inviterMember) {
         return sendForbidden(reply, 'You must be a member to invite others');
@@ -478,6 +553,13 @@ export async function registerMembershipRoutes(
         if (!canInvite) {
           return sendForbidden(reply, 'Only admins and moderators can invite to private communities');
         }
+      }
+
+      // #19812 — chaque tentative autorisée compte, avant la porte : un compte
+      // non ajoutable ne se sonde pas gratuitement (`utils/community-addition-budget.ts`).
+      const byActor = await spendCommunityAdditionByActor(fastify, userId);
+      if (!byActor.allowed) {
+        return refuseCommunityAddition(reply, byActor.retryAfter);
       }
 
       // #6376 — l'invitation AJOUTE la personne, sans son accord : un compte
@@ -494,13 +576,18 @@ export async function registerMembershipRoutes(
         return sendConflict(reply, 'User is already a member of this community');
       }
 
+      const ofTarget = await spendCommunityAdditionOfTarget(fastify, inviteeId, userId);
+      if (!ofTarget.allowed) {
+        return refuseCommunityAddition(reply, ofTarget.retryAfter);
+      }
+
       // Réactivation d'une ligne laissée par un départ (#5760), même règle
       // que POST /communities/:id/join : jamais de seconde ligne pour la
       // même paire, et le rôle repart de MEMBER.
       const member = existingMember
         ? await fastify.prisma.communityMember.update({
             where: { id: existingMember.id },
-            data: { isActive: true, leftAt: null, role: CommunityRole.MEMBER as string },
+            data: { ...memberReturn(), joinedAt: new Date(), role: CommunityRole.MEMBER as string, joinedVia: 'invited', joinCountry: null },
             include: {
               user: {
                 select: {
@@ -518,7 +605,8 @@ export async function registerMembershipRoutes(
             data: {
               communityId: id,
               userId: inviteeId,
-              role: CommunityRole.MEMBER as string
+              role: CommunityRole.MEMBER as string,
+              joinedVia: 'invited'
             },
             include: {
               user: {
@@ -533,6 +621,10 @@ export async function registerMembershipRoutes(
               }
             }
           });
+
+      scheduleCommunityAddedAnnouncement(fastify.prisma, { communityId: id, actorId: userId, recipientIds: [inviteeId] });
+      scheduleCommunityMemberBroadcastFrom(fastify, { kind: 'joined', communityId: id, userId: inviteeId, role: 'member', via: 'invited' });
+      await closePendingJoinRequests(fastify.prisma, { communityId: id, userIds: [inviteeId], decidedBy: userId });
 
       // Le succès revient à l'INVITÉ, pas à celui qui invite : c'est lui qui
       // rejoint le cercle (#5759).

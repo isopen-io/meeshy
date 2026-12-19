@@ -54,6 +54,14 @@ enum CallLiveFrameCopy {
         }
     }
 
+    /// #18367 — ce que VoiceOver dit quand l'autre relâche le cadre que nous partagions.
+    static func peerReleased(by name: String?) -> String {
+        guard let name, !name.isEmpty else {
+            return String(localized: "call.liveFrame.peerReleased.anonymous", defaultValue: "Votre correspondant a retiré le cadre", bundle: .main)
+        }
+        return String(format: String(localized: "call.liveFrame.peerReleased", defaultValue: "%@ a retiré le cadre", bundle: .main), name)
+    }
+
     static func surface(_ name: String) -> String {
         String(format: String(localized: "call.liveFrame.surface", defaultValue: "Cadre %@ autour des deux vidéos", bundle: .main), name)
     }
@@ -94,7 +102,7 @@ struct CallLiveFrameProposalCard: View {
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(Color.white)
                         .frame(maxWidth: .infinity, minHeight: 44)
-                        .background(Capsule().fill(Color.white.opacity(0.16)))
+                        .callChipGlass(isActive: false, tint: .white)
                 }
                 .buttonStyle(.plain)
                 Button(action: onAccept) {
@@ -108,7 +116,7 @@ struct CallLiveFrameProposalCard: View {
             }
         }
         .padding(MeeshySpacing.md)
-        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(.ultraThinMaterial).environment(\.colorScheme, .dark))
+        .modifier(CallBannerGlass(shape: RoundedRectangle(cornerRadius: 22, style: .continuous)))
         .accessibilityElement(children: .contain)
     }
 }
@@ -128,7 +136,7 @@ struct CallLiveFrameNotice: View {
         .foregroundStyle(Color.white)
         .padding(.horizontal, MeeshySpacing.md)
         .padding(.vertical, MeeshySpacing.sm)
-        .background(Capsule().fill(.ultraThinMaterial).environment(\.colorScheme, .dark))
+        .modifier(CallBannerGlass(shape: Capsule()))
         .accessibilityElement(children: .combine)
     }
 }

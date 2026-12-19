@@ -23,8 +23,11 @@ struct StoryCommentsOverlayView: View {
     let readerLanguages: [String]
     /// Vrai quand la story consultée est expirée. Affiche une bannière au-dessus
     /// de la liste pour que les commentaires/réactions restent visibles tout en
-    /// indiquant que la story n'est plus accessible (spec 2026-06-23).
+    /// indiquant que la story n'est plus accessible.
     var isStoryExpired: Bool = false
+    /// L'id de la story — le post auquel s'adresse la transcription d'une
+    /// voix de commentaire (#24200).
+    var storyId: String? = nil
 
     /// Commentaire ciblé par une notification : premier scroll de la liste
     /// dirigé sur lui (repli : parent de thread) au lieu du dernier commentaire.
@@ -86,15 +89,14 @@ struct StoryCommentsOverlayView: View {
     /// the input is legible against any background.
     ///
     /// No global scrim behind the list — each individual `StoryCommentRowView`
-    /// carries its own dark bubble for legibility (user spec 2026-05-28:
-    /// « enlève le fond dégradé noir sur le composant de listing »). The
+    /// carries its own dark bubble for legibility. The
     /// `listFadeMask` keeps fading rows out at the top so older comments
     /// dissolve into the story above as the user scrolls up.
     /// Bannière « story expirée » : les commentaires/réactions restent
     /// consultables, mais on signale que la story n'est plus accessible.
     private var expiredStoryBanner: some View {
         Label {
-            Text(String(localized: "story.viewer.expiredBanner", defaultValue: "Story expirée — les commentaires restent visibles", bundle: .main))
+            Text(String(localized: "story.viewer.expiredBanner", defaultValue: "Story expirée", bundle: .main))
                 .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .semibold))
                 .lineLimit(1)
         } icon: {
@@ -119,7 +121,7 @@ struct StoryCommentsOverlayView: View {
             commentsList(topLevel)
                 // Les médias de TOUS les commentaires de la story (racines +
                 // réponses dépliées) se feuillettent ensemble en plein écran.
-                .commentMediaGallery(topLevel: topLevel, replies: storyCommentRepliesMap)
+                .commentMediaGallery(topLevel: topLevel, replies: storyCommentRepliesMap, postId: storyId)
                 .frame(maxHeight: zone.maxHeight)
                 // Bord supérieur RÉEL de la zone défilante, remonté au viewer :
                 // c'est lui qui sépare « geste né dans la liste » (au scroll) de
@@ -157,8 +159,7 @@ struct StoryCommentsOverlayView: View {
         // 0)` collapse à 0pt et la liste se positionne au TOP de la VStack
         // intrinsèque (~150-200pt) qui se centre dans le canvas ZStack →
         // les commentaires apparaissent dans le tiers supérieur de l'écran
-        // au lieu de juste au-dessus du composer (bug user 2026-05-28
-        // « la zone de commentaire est coupé »). Auparavant `composerStrip`
+        // au lieu de juste au-dessus du composer. Auparavant `composerStrip`
         // avec son `Rectangle.ignoresSafeArea(.bottom)` étirait
         // implicitement la VStack ; maintenant il faut le déclarer.
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
@@ -174,8 +175,7 @@ struct StoryCommentsOverlayView: View {
                     ForEach(Array(topLevel.enumerated()), id: \.element.id) { idx, comment in
                         // Separator between top-level comments — `Divider()`
                         // SwiftUI natif (1pt, white opacity ~15%) au lieu de la
-                        // RoundedRectangle box autour de chaque row (user spec
-                        // 2026-05-28 : « alignés et séparés par des ---- »).
+                        // RoundedRectangle box autour de chaque row.
                         if idx > 0 {
                             Divider()
                                 .overlay(Color.white.opacity(0.28))
@@ -216,8 +216,7 @@ struct StoryCommentsOverlayView: View {
                 // canvas line 1108). Le commentaire-row visuel commence
                 // exactement au même `leading` que la rangée de saisie du
                 // composer → plus de désalignement entre la liste
-                // commentaires et la zone Commenter / reply banner (bug
-                // user 2026-05-28). Trailing 80pt préserve le dégagement
+                // commentaires et la zone Commenter / reply banner. Trailing 80pt préserve le dégagement
                 // sidebar (Layer 8 ~56+6=62pt depuis le bord droit).
                 .padding(.leading, 28)
                 .padding(.trailing, 80)
@@ -294,15 +293,12 @@ struct StoryCommentsOverlayView: View {
                 // Doctrine 84i/86i : glyphe héros décoratif de l'état vide → taille
                 // figée + masqué de VoiceOver (les deux libellés ci-dessous portent
                 // le sens). Le texte, lui, scale avec le Dynamic Type.
-                .font(.system(size: MeeshyIconSize.xxxl))
+                .font(MeeshyFont.fixedGlyph(MeeshyIconSize.xxxl))
                 .foregroundStyle(MeeshyColors.mediaChromeTertiary)
                 .accessibilityHidden(true)
             Text(String(localized: "story.viewer.comments.empty", defaultValue: "Pas encore de commentaires", bundle: .main))
                 .font(MeeshyFont.relative(MeeshyFont.subheadSize, weight: .semibold))
                 .foregroundStyle(MeeshyColors.mediaChromeSecondary)
-            Text(String(localized: "story.viewer.comments.beFirst", defaultValue: "Soyez le premier à commenter !", bundle: .main))
-                .font(MeeshyFont.relative(MeeshyFont.footnoteSize))
-                .foregroundStyle(MeeshyColors.mediaChromeTertiary)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, MeeshySpacing.xxxl)

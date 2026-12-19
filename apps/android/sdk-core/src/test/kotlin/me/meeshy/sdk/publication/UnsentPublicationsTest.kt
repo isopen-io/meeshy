@@ -39,6 +39,17 @@ class UnsentPublicationsTest {
         row(cmid, OutboxKind.UPLOAD_MEDIA, state = state, error = error)
 
     @Test
+    fun `a post laid in a community says which one, a post outside any community says none (#21891)`() {
+        val laid = row("cmid_c", OutboxKind.CREATE_POST, MeeshyApi.json.encodeToString(CreatePostRequest(content = "hi", communityId = "c1")), OutboxState.PENDING, owner = "me")
+        val plain = post(cmid = "cmid_p")
+
+        val unsent = UnsentPublications.from(listOf(laid, plain), ownerId = "me", progress = emptyMap()).associateBy { it.cmid }
+
+        assertThat(unsent.getValue("cmid_c").communityId).isEqualTo("c1")
+        assertThat(unsent.getValue("cmid_p").communityId).isNull()
+    }
+
+    @Test
     fun `each media of a publication carries its own fate and its own progress`() {
         val rows = listOf(
             post("server-id", photo, video, gone),

@@ -230,7 +230,10 @@ final class ContentCaptureReporterTests: XCTestCase {
 
         XCTAssertEqual(sender.reports.map(\.kind), [.recording, .recording])
         XCTAssertEqual(Set(sender.reports.map(\.captureId)), ["cap_first00001"], "UN identifiant pour tout l'enregistrement")
-        XCTAssertEqual(sender.reports.flatMap(\.messageIds), [Self.flameId, Self.onceId], "chaque éphémère une seule fois")
+        XCTAssertEqual(sender.reports.first?.messageIds, [Self.flameId], "le début déclare ce qu'il voit")
+        XCTAssertNil(sender.reports.first?.recordingSeconds)
+        XCTAssertEqual(sender.reports.last?.messageIds, [Self.flameId, Self.onceId], "la fin redit tout ce que l'enregistrement a vu")
+        XCTAssertNotNil(sender.reports.last?.recordingSeconds, "et sa durée (#18830)")
     }
 
     func test_unregisteredSource_isNoLongerAsked() async {
@@ -278,6 +281,21 @@ final class ContentCaptureReporterTests: XCTestCase {
     func test_captureNoticeText_withoutReadableMetadata_fallsBackToContent() {
         let unreadable = message(Self.plainId, source: .system)
         XCTAssertNil(BubbleContent.captureNoticeText(for: unreadable))
+    }
+
+    /// #24124 — l'avis d'une action d'appel se compose chez le lecteur ; sans
+    /// métadonnée lisible, la bulle garde son `content`.
+    func test_callActionNoticeText_composesForTheReader_andFeedsTheSystemNotice() {
+        var notice = message(Self.plainId, source: .system)
+        notice.content = "Karim a fait une capture d’écran de l’appel"
+        notice.callActionNotice = CallActionNoticeMetadata(
+            actor: .init(participantId: "p-karim", displayName: "Karim"), action: .screenRecording, callId: "call-1"
+        )
+
+        XCTAssertEqual(BubbleContent.callActionNoticeText(for: notice, language: "en"), "Karim started a screen recording of the call")
+        XCTAssertEqual(BubbleContent.callActionNoticeText(for: notice, language: "fr"), "Karim a lancé un enregistrement d’écran de l’appel")
+        XCTAssertEqual(BubbleContent.systemNoticeText(for: notice), BubbleContent.callActionNoticeText(for: notice))
+        XCTAssertNil(BubbleContent.callActionNoticeText(for: message(Self.plainId, source: .system)))
     }
 
     /// Bulles, Focal et Script lisent `text.raw` du builder ; la Rivière
@@ -351,7 +369,7 @@ final class ContentCaptureReporterTests: XCTestCase {
             contentsOf: URL(fileURLWithPath: #filePath)
                 .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
                 .deletingLastPathComponent()
-                .appendingPathComponent("Meeshy/Features/Main/ViewModels/ConversationSocketHandler.swift"),
+                .appendingPathComponent("Meeshy/Features/Main/ViewModels/ConversationSocketHandler+EventApplication.swift"),
             encoding: .utf8
         )
         XCTAssertTrue(handler.contains("arrivalsNotice: apiMsg.arrivalsNotice"))

@@ -63,6 +63,20 @@ final class NotificationActionHandler: NotificationActionHandling {
     private let conversationLocks: any ConversationLockProbing
     /// #12655 — une réponse refusée sous PIN le dit, hors de l'app.
     private let notifyRefusedReply: @MainActor (String?) -> Void
+    private let stopBring: @MainActor (String) async -> Void
+    /// #18738 — « Je vais bien » : l'action de « Tout va bien ? », ou le toucher de la bannière.
+    private let answerWellness: @MainActor () async -> Void
+    /// « Tu as la charge ? » : Oui / Non depuis la bannière (REST, l'app ne s'ouvre pas), et le toucher qui présente
+    /// la modale de réponse au lieu d'ouvrir une fiche.
+    private let answerBatteryAsk: @MainActor (String, BatteryAskAnswer) async -> Void
+    private let presentBatteryAsk: @MainActor ([AnyHashable: Any]) async -> Void
+    /// « Tu es où ? » (#23175) : le toucher présente la feuille, « Non » répond par REST, « Oui » (app ouverte) lit la
+    /// position au premier plan.
+    private let handleLocationAsk: @MainActor (LocationAskNotificationGesture, [AnyHashable: Any]) async -> Void
+    /// #24226 — Accepter / Refuser l'enregistrement d'un appel depuis la notification locale.
+    private let answerCallRecording: @MainActor (String, [AnyHashable: Any]) async -> Void
+    private let markReadThroughStore: @MainActor (String) async -> Bool
+    let recordPendingRevocations: @MainActor ([String]) -> Void
     /// L'unique consommation du SDK, injectée pour que les tests l'observent :
     /// `NotificationToastManager` est un singleton `@MainActor` sans couture de
     /// service, et un témoin ne peut pas mesurer un aller-retour REST réel.
@@ -124,9 +138,7 @@ final class NotificationActionHandler: NotificationActionHandling {
         backgroundTasks: BackgroundTaskScheduling = UIApplicationBackgroundTaskScheduler(),
         authTokenProvider: @escaping @MainActor () -> String? = { AuthManager.shared.authToken },
         applyAuthToken: @escaping @MainActor (String?) -> Void = { APIClient.shared.authToken = $0 },
-        currentUserId: @escaping @MainActor () -> String? = {
-            AuthManager.shared.currentUser?.id ?? AuthManager.shared.persistedActiveUserId
-        },
+        currentUserId: @escaping @MainActor () -> String? = { PushTapAddressee.currentUserId() },
         preferredLanguage: @escaping @MainActor () -> String? = {
             // Défaut de COMPOSITION (langue proposée, repli « fr ») — pas une lecture (#11875).
             AuthManager.shared.currentUser?.preferredContentLanguages.first
@@ -138,7 +150,8 @@ final class NotificationActionHandler: NotificationActionHandling {
         openNotification: @escaping @MainActor ([AnyHashable: Any]) -> Void = {
             // iPad, fenêtre détachée devant : la cible s'ouvre dans la fenêtre principale — qui revient d'abord.
             MainWindowRegistry.shared.bringPrimaryForwardIfHidden()
-            PushNotificationManager.shared.handleNotification(userInfo: $0)
+            // Le push d'un AUTRE compte enregistré ouvre ce compte, jamais sa conversation dans la session active.
+            PushTapAccountSwitch.live.open($0)
         },
         dialCallBack: @escaping @MainActor (CallBackRequest) -> Void = { request in
             CallBackDialer.shared.dial(request)
@@ -187,8 +200,39 @@ final class NotificationActionHandler: NotificationActionHandling {
         },
         endToEnd: any EndToEndMessagingProviding = EndToEndMessagingRuntime.shared,
         repliesAwaitingRegime: any NotificationRepliesAwaitingRegimeStoring = NotificationRepliesAwaitingRegime.shared,
-        awaitingReplyRules: NotificationReplyRegimeWait.Rules = .live
+        awaitingReplyRules: NotificationReplyRegimeWait.Rules = .live,
+        stopBring: @escaping @MainActor (String) async -> Void = { await BringCenter.shared.stopAndWait(bringId: $0) },
+        answerWellness: @escaping @MainActor () async -> Void = { _ = await InactivityCheckCenter.shared.answerWellness() },
+        answerBatteryAsk: @escaping @MainActor (String, BatteryAskAnswer) async -> Void = {
+            _ = await BatteryAskCenter.live.answer(askId: $0, with: $1)
+        },
+        presentBatteryAsk: @escaping @MainActor ([AnyHashable: Any]) async -> Void = {
+            await BatteryAskCenter.live.present(pushUserInfo: $0)
+        },
+        handleLocationAsk: @escaping @MainActor (LocationAskNotificationGesture, [AnyHashable: Any]) async -> Void = {
+            await LocationAskCenter.live.handle($0, userInfo: $1)
+        },
+        answerCallRecording: @escaping @MainActor (String, [AnyHashable: Any]) async -> Void = { action, userInfo in
+            guard let recording = CallManagerHost.shared.manager?.recording,
+                  let accepted = CallRecordingConsentNotification.answer(action: action, userInfo: userInfo, phase: recording.phase) else { return }
+            _ = recording.answer(accepted: accepted)
+        },
+        markReadThroughStore: @escaping @MainActor (String) async -> Bool = {
+            await ConversationStore.shared.markReadDurably($0)
+        },
+        // ios-systeme-7 — l'inscription que l'extension relit avant de livrer.
+        recordPendingRevocations: @escaping @MainActor ([String]) -> Void = {
+            PendingBannerRevocations.inAppGroup().record($0, now: Date())
+        }
     ) {
+        self.markReadThroughStore = markReadThroughStore
+        self.recordPendingRevocations = recordPendingRevocations
+        self.stopBring = stopBring
+        self.answerWellness = answerWellness
+        self.answerBatteryAsk = answerBatteryAsk
+        self.presentBatteryAsk = presentBatteryAsk
+        self.handleLocationAsk = handleLocationAsk
+        self.answerCallRecording = answerCallRecording
         self.repliesAwaitingRegime = repliesAwaitingRegime
         self.awaitingReplyRules = awaitingReplyRules
         self.destinationGuard = destinationGuard
@@ -247,16 +291,9 @@ final class NotificationActionHandler: NotificationActionHandling {
 
         switch actionIdentifier {
         case UNNotificationDefaultActionIdentifier:
-            // #6999 — OUVRIR, c'est CONSOMMER. Le tap ne marquait rien lu : la
-            // ligne restait non lue dans la cloche et le compteur ne bougeait
-            // pas, pour une notification que l'utilisateur venait d'ouvrir.
-            // La navigation d'ABORD : la consommation attend le `markAsRead`
-            // REST, et le tap ne faisait rien tant qu'il n'était pas revenu.
-            openNotification(userInfo)
-            await consumeTapped(payload)
+            await handleDefaultTap(payload, userInfo: userInfo)
 
-        case UNNotificationDismissActionIdentifier:
-            break
+        case UNNotificationDismissActionIdentifier: break
 
         case MeeshyNotificationAction.markRead.rawValue:
             await handleMarkRead(payload)
@@ -285,8 +322,7 @@ final class NotificationActionHandler: NotificationActionHandling {
              MeeshyNotificationAction.answerCall.rawValue:
             // All of these surface the app to the relevant screen — the
             // deep-link router decides the destination based on payload.type.
-            openNotification(userInfo)
-            await consumeTapped(payload)
+            await openAndConsume(payload, userInfo: userInfo)
 
         case MeeshyNotificationAction.openInMaps.rawValue,
              MeeshyNotificationAction.addContact.rawValue,
@@ -294,16 +330,97 @@ final class NotificationActionHandler: NotificationActionHandling {
             handleDetailAction(actionIdentifier, userInfo: userInfo)
             await consumeTapped(payload)
 
+        case MeeshyNotificationAction.stopBring.rawValue:
+            await handleStopBring(userInfo)
+
+        case MeeshyNotificationAction.wellnessOk.rawValue:
+            await handleWellnessOk(payload)
+        case MeeshyNotificationAction.batteryAskYes.rawValue, MeeshyNotificationAction.batteryAskNo.rawValue,
+             MeeshyNotificationAction.locationAskYes.rawValue, MeeshyNotificationAction.locationAskNo.rawValue:
+            await handleAskAnswer(actionIdentifier, payload: payload, userInfo: userInfo)
+        case MeeshyNotificationAction.callRecordingAccept.rawValue, MeeshyNotificationAction.callRecordingRefuse.rawValue: await answerCallRecording(actionIdentifier, userInfo)
+
         case MeeshyNotificationAction.declineCall.rawValue:
             // Silent decline — no navigation. The VoIP layer handles the
             // actual decline via CallKit; APNs declineCall is just
             // bookkeeping so we don't reopen the call screen.
             break
-
         default:
-            openNotification(userInfo)
-            await consumeTapped(payload)
+            await openAndConsume(payload, userInfo: userInfo)
         }
+    }
+
+    /// #17442 — « Arrêter » sur la bannière d'un Bring : le Bring s'éteint partout, l'app ne s'ouvre pas.
+    private func handleStopBring(_ userInfo: [AnyHashable: Any]) async {
+        guard let bringId = userInfo["bringId"] as? String, !bringId.isEmpty else { return }
+        await stopBring(bringId)
+    }
+
+    /// #6999 — OUVRIR, c'est CONSOMMER ; la navigation d'ABORD, la consommation attend le `markAsRead` REST. Toucher
+    /// « Tout va bien ? » (#18738), c'est déjà répondre « Je vais bien ».
+    private func handleDefaultTap(_ payload: NotificationPayload, userInfo: [AnyHashable: Any]) async {
+        if userInfo["type"] as? String == BatteryContract.askNotificationType, isAddressedToActiveAccount(userInfo) {
+            await presentBatteryAsk(userInfo)
+            await consumeTapped(payload)
+            return
+        }
+        if userInfo["type"] as? String == CallRecordingConsentNotification.type { return }
+        if userInfo["type"] as? String == LocationAskContract.notificationType, isAddressedToActiveAccount(userInfo) {
+            await handleLocationAsk(.tap, userInfo)
+            await consumeTapped(payload)
+            return
+        }
+        openNotification(userInfo)
+        guard isAddressedToActiveAccount(userInfo) else { return }
+        if userInfo["type"] as? String == InactivityCheckContract.wellnessCheckNotificationType {
+            await answerWellness()
+        }
+        await consumeTapped(payload)
+    }
+
+    /// Le push d'un AUTRE compte enregistré ouvre ce compte (`PushTapAccountSwitch`) : la session active ne
+    /// consomme pas une notification qui n'est pas la sienne, ni ne répond à sa place.
+    private func isAddressedToActiveAccount(_ userInfo: [AnyHashable: Any]) -> Bool {
+        NotificationReplyFailure.isAddressed(to: currentUserId(), userInfo: userInfo)
+    }
+
+    private func openAndConsume(_ payload: NotificationPayload, userInfo: [AnyHashable: Any]) async {
+        openNotification(userInfo)
+        guard isAddressedToActiveAccount(userInfo) else { return }
+        await consumeTapped(payload)
+    }
+
+    /// « Tu as la charge ? » — Oui / Non depuis la bannière : mon niveau part une fois, l'app ne s'ouvre pas. Une
+    /// notification d'un autre compte ne répond pas à sa place.
+    private func handleBatteryAskAnswer(_ identifier: String, payload: NotificationPayload,
+                                        userInfo: [AnyHashable: Any]) async {
+        guard isAddressedToActiveAccount(userInfo),
+              let answer = BatteryAskNotificationCategory.answer(forAction: identifier),
+              let askId = userInfo["askId"] as? String, !askId.isEmpty else { return }
+        await answerBatteryAsk(askId, answer)
+        await consumeTapped(payload)
+    }
+
+    /// Oui / Non d'une demande de proche : « Tu as la charge ? » ou « Tu es où ? » (#23175).
+    private func handleAskAnswer(_ identifier: String, payload: NotificationPayload, userInfo: [AnyHashable: Any]) async {
+        guard let gesture = LocationAskNotificationCategory.gesture(forAction: identifier) else {
+            return await handleBatteryAskAnswer(identifier, payload: payload, userInfo: userInfo)
+        }
+        await handleLocationAskAnswer(gesture, payload: payload, userInfo: userInfo)
+    }
+
+    /// « Tu es où ? » — Oui / Non depuis la bannière. Une notification d'un autre compte ne répond pas à sa place.
+    private func handleLocationAskAnswer(_ gesture: LocationAskNotificationGesture, payload: NotificationPayload,
+                                         userInfo: [AnyHashable: Any]) async {
+        guard isAddressedToActiveAccount(userInfo) else { return }
+        await handleLocationAsk(gesture, userInfo)
+        await consumeTapped(payload)
+    }
+
+    /// #18738 — « Je vais bien » depuis la bannière : la réponse part, l'app ne s'ouvre pas.
+    private func handleWellnessOk(_ payload: NotificationPayload) async {
+        await answerWellness()
+        await consumeTapped(payload)
     }
 
     // MARK: - Conversation verrouillée par PIN (#12655)
@@ -398,10 +515,14 @@ final class NotificationActionHandler: NotificationActionHandling {
     private func handleMarkRead(_ payload: NotificationPayload) async {
         guard let conversationId = payload.conversationId else { return }
         localMarkRead(conversationId)
-        do {
-            try await conversationService.markRead(conversationId: conversationId)
-        } catch {
-            logger.error("markRead REST failed for \(conversationId, privacy: .public): \(error.localizedDescription, privacy: .public)")
+        // ios-systeme-4 — le store porte l'envoi dans sa file persistante (rejeu au retour du
+        // réseau) ; le POST direct n'est que le repli d'une conversation que le store ne connaît pas.
+        if !(await markReadThroughStore(conversationId)) {
+            do {
+                try await conversationService.markRead(conversationId: conversationId)
+            } catch {
+                logger.error("markRead REST failed for \(conversationId, privacy: .public): \(error.localizedDescription, privacy: .public)")
+            }
         }
         removeDeliveredForConversation(conversationId)
     }

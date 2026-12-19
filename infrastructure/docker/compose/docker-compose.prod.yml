@@ -269,6 +269,7 @@ services:
     restart: unless-stopped
     logging: *journald-logging
     environment:
+      - GATEWAY_DRAIN_MS=20000
       - DATABASE_TYPE=${DATABASE_TYPE:-MONGODB}
       - DATABASE_URL=${DATABASE_URL}
       - REDIS_URL=redis://redis:6379
@@ -293,6 +294,10 @@ services:
       # PRODUCTION : livré ÉTEINT ; il s'allume après la recette de staging, par la seule
       # valeur exacte on sur l'hôte puis un redémarrage de la passerelle (aucun code à redéployer).
       - GAME_PHOTO_PUSH=${GAME_PHOTO_PUSH:-off}
+      # #17117 — les conversations externes (écrire à un ami WhatsApp, DMA art. 7) :
+      # ÉTEINTES en production jusqu'à la signature de l'accord avec Meta, décision du
+      # porteur. Le code les refuse ici même armées (NODE_ENV=production hors staging).
+      - EXTERNAL_CONVERSATIONS=off
       # #9668 — le verdict de la sauvegarde nocturne (etat.json), lu par la carte
       # « Sauvegardes » de la supervision et contrôlé chaque jour à 5 h, heure de Paris :
       # un échec, une sauvegarde de plus de 26 h ou un verdict absent notifient les
@@ -384,6 +389,19 @@ services:
       - EMAIL_FROM=${EMAIL_FROM:-noreply@meeshy.me}
       - EMAIL_FROM_NAME=${EMAIL_FROM_NAME:-Meeshy Sama}
       - BREVO_API_KEY=${BREVO_API_KEY:-}
+      # Cles des services tiers que le CLIENT appelle lui-meme, une par plateforme,
+      # DISTRIBUEES par GET /api/v1/integrations (#22989) : une rotation ici atteint tous
+      # les clients livres. Absente : la fonction disparait de ce client. Aucune cle sans
+      # plateforme : le relais /gifs, deprecie (#23011), lit KLIPY_WEB_API_KEY.
+      - KLIPY_IOS_API_KEY=${KLIPY_IOS_API_KEY:-}
+      - KLIPY_WEB_API_KEY=${KLIPY_WEB_API_KEY:-}
+      - KLIPY_ANDROID_API_KEY=${KLIPY_ANDROID_API_KEY:-}
+      # Verification du numero par WhatsApp, a l'envers (#24088) : l'utilisateur ecrit au
+      # numero Meeshy, Meta nous remet le message par webhook (/api/v1/webhooks/whatsapp).
+      # Absentes : le client garde le SMS.
+      - WHATSAPP_VERIFICATION_NUMBER=${WHATSAPP_VERIFICATION_NUMBER:-}
+      - WHATSAPP_APP_SECRET=${WHATSAPP_APP_SECRET:-}
+      - WHATSAPP_WEBHOOK_VERIFY_TOKEN=${WHATSAPP_WEBHOOK_VERIFY_TOKEN:-}
       - SENDGRID_API_KEY=${SENDGRID_API_KEY:-}
       - MAILGUN_API_KEY=${MAILGUN_API_KEY:-}
       - MAILGUN_DOMAIN=${MAILGUN_DOMAIN:-}
@@ -404,6 +422,11 @@ services:
       # elle la passerelle refuse de démarrer (fail-closed). La changer recompte
       # chaque lecteur anonyme : ne pas la faire tourner.
       - READER_KEY_HMAC_SECRET=${READER_KEY_HMAC_SECRET:?READER_KEY_HMAC_SECRET absente sur l hote. Generer avec openssl rand -hex 32}
+      # #22267 — My Kernel : la cle OPAQUE du serveur (`npx @serenity-kit/opaque@1.1.0
+      # create-server-setup`). PROPRE a cet environnement, generee une fois. Absente :
+      # les routes /me/kernel/* repondent 503 KERNEL_UNAVAILABLE (fail-closed). La
+      # perdre rend tous les coffres inouvrables : une copie HORS du serveur est exigee.
+      - KERNEL_OPAQUE_SERVER_SETUP=${KERNEL_OPAQUE_SERVER_SETUP:-}
       # #10499 — clé des EMPREINTES de recherche (searchId scellé AES-256-GCM, clés
       # dérivées par HKDF). PROPRE à cet environnement. Absente : la passerelle
       # démarre, la recherche répond, mais aucune empreinte n'est calculée — d'où
@@ -414,6 +437,11 @@ services:
       - AGENT_INTERNAL_TOKEN=${AGENT_INTERNAL_TOKEN:-}
       - TURN_SECRET=${TURN_SECRET}
       - TURN_SERVERS=${TURN_SERVERS:-meeshy.me:3478}
+      # #11910 — le relais TURN-TLS sur 443 pour un appelant derrière un pare-feu
+      # qui n'ouvre que le web. VIDE par défaut : la liste servie ne change pas.
+      # L'activer (turn.<domaine>:443) est un geste du porteur (#19792), après
+      # `--profile turn-443` (service turn-tls) — voir envs/.env.example.
+      - TURN_TLS_SERVERS=${TURN_TLS_SERVERS:-}
       - TURN_CREDENTIAL_TTL=${TURN_CREDENTIAL_TTL:-86400}
       # QUEUED IMPROVEMENT — session config + branding (deploy via surgical patch when sessions feature lands)
       - SESSION_EXPIRY_MOBILE_DAYS=${SESSION_EXPIRY_MOBILE_DAYS:-365}
@@ -457,12 +485,16 @@ services:
       - meeshy-network
       - meeshy-data
       - meeshy-agent-network
+    # #19280 — au SIGTERM la passerelle répond /health en 503 (vidange, `utils/shutdown-drain.ts`) :
+    # Traefik n'écarte un conteneur que `unhealthy`, et ce délai (2 échecs x 5 s) borne l'attente
+    # `GATEWAY_DRAIN_MS`. Pendant ce temps, toute requête neuve reçoit 503 + CORS de la passerelle.
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:3000/health"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
+      interval: 5s
+      timeout: 3s
+      retries: 2
       start_period: 30s
+    stop_grace_period: 45s
     labels:
       - "traefik.enable=true"
       # #10323 — la passerelle a plusieurs réseaux (#10289, #11451) : Traefik la joint par le réseau d'entrée,
@@ -524,6 +556,36 @@ services:
       - "traefik.http.routers.frontend-affiliate-unfurl.service=gateway"
       - "traefik.http.middlewares.affiliate-unfurl-path.replacepathregex.regex=^/signup/affiliate/([A-Za-z0-9_-]{2,100})/?$$"
       - "traefik.http.middlewares.affiliate-unfurl-path.replacepathregex.replacement=/api/v1/affiliate/$$1/og"
+      # #18865 — les mêmes robots qui déplient le lien d'une FICHE, /u/<pseudo> ou l'adresse
+      # courte /@<pseudo>, reçoivent la carte de profil au niveau Public
+      # (GET /api/v1/people/<pseudo>/og) : nom, pseudo, bannière sinon avatar, bio, ville d'un
+      # cercle public ; un pseudo inconnu, désactivé ou caché rend l'aperçu générique. Le motif
+      # n'admet ni point ni second segment : les médias hérités servis sous /u/ (nginx) restent hors d'atteinte.
+      - "traefik.http.routers.frontend-person-unfurl.rule=(Host(`${DOMAIN:-localhost}`) || Host(`www.${DOMAIN:-localhost}`)) && PathRegexp(`^/(u/|@)[A-Za-z0-9_-]{1,64}/?$$`) && !Query(`open`, `1`) && HeaderRegexp(`User-Agent`, `(?i)(facebookexternalhit|facebot|whatsapp|twitterbot|slackbot|telegrambot|discordbot|linkedinbot|skypeuripreview|embedly|iframely|redditbot|pinterestbot|vkshare|mastodon|bluesky|cardyb|google-pagerenderer|kakaotalk-scrap|bitlybot|mattermost|synapse)`)"
+      - "traefik.http.routers.frontend-person-unfurl.priority=100"
+      - "traefik.http.routers.frontend-person-unfurl.entrypoints=websecure"
+      - "traefik.http.routers.frontend-person-unfurl.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.frontend-person-unfurl.middlewares=person-unfurl-path,rate-limit@file,compress@file"
+      - "traefik.http.routers.frontend-person-unfurl.service=gateway"
+      - "traefik.http.middlewares.person-unfurl-path.replacepathregex.regex=^/(?:u/|@)([A-Za-z0-9_-]{1,64})/?$$"
+      - "traefik.http.middlewares.person-unfurl-path.replacepathregex.replacement=/api/v1/people/$$1/og"
+      # #3673 (parapluie #19331) — les mêmes robots qui déplient le lien d'un CONTENU, /post/<id>,
+      # /reel/<id>, /story/<id>, /mood/<id>, /feeds/post/<id> (et les formes anciennes /p/<id>, /s/<id>),
+      # reçoivent sa carte (GET /api/v1/posts/<id>/og) : type et auteur, texte, média, si un lecteur
+      # sans compte peut lire ce contenu ; sinon l'aperçu générique. Le motif n'admet qu'un ObjectId.
+      # #22422 (directive #21168) — ce routeur, ET LUI SEUL, prend aussi les MOTEURS de recherche
+      # (googlebot, google-inspectiontool, bingbot, applebot, duckduckbot, yandexbot, baiduspider) :
+      # la page de la passerelle dit elle-même si le contenu s'indexe (index pour un contenu lisible
+      # sans compte en production, noindex sinon et sur tout le staging). Invitation, lien suivi /l/,
+      # affiliation et fiche gardent la seule liste des robots d'aperçu.
+      - "traefik.http.routers.frontend-content-unfurl.rule=(Host(`${DOMAIN:-localhost}`) || Host(`www.${DOMAIN:-localhost}`)) && PathRegexp(`^/(post|reel|story|mood|feeds/post|p|s)/[0-9a-fA-F]{24}/?$$`) && !Query(`open`, `1`) && HeaderRegexp(`User-Agent`, `(?i)(facebookexternalhit|facebot|whatsapp|twitterbot|slackbot|telegrambot|discordbot|linkedinbot|skypeuripreview|embedly|iframely|redditbot|pinterestbot|vkshare|mastodon|bluesky|cardyb|google-pagerenderer|kakaotalk-scrap|bitlybot|mattermost|synapse|googlebot|google-inspectiontool|bingbot|applebot|duckduckbot|yandexbot|baiduspider)`)"
+      - "traefik.http.routers.frontend-content-unfurl.priority=100"
+      - "traefik.http.routers.frontend-content-unfurl.entrypoints=websecure"
+      - "traefik.http.routers.frontend-content-unfurl.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.frontend-content-unfurl.middlewares=content-unfurl-path,rate-limit@file,compress@file"
+      - "traefik.http.routers.frontend-content-unfurl.service=gateway"
+      - "traefik.http.middlewares.content-unfurl-path.replacepathregex.regex=^/(?:post|reel|story|mood|feeds/post|p|s)/([0-9a-fA-F]{24})/?$$"
+      - "traefik.http.middlewares.content-unfurl-path.replacepathregex.replacement=/api/v1/posts/$$1/og"
       - "traefik.http.services.gateway.loadbalancer.server.port=3000"
 
   # Static Files Service - Nginx pour servir les fichiers uploadés sur static.${DOMAIN}
@@ -585,7 +647,10 @@ services:
       - "traefik.http.routers.frontend.rule=Host(`${DOMAIN:-localhost}`) || Host(`www.${DOMAIN:-localhost}`)"
       - "traefik.http.routers.frontend.entrypoints=websecure"
       - "traefik.http.routers.frontend.tls.certresolver=letsencrypt"
-      - "traefik.http.routers.frontend.middlewares=compress@file"
+      # #18986 — HSTS, `nosniff`, anti-cadrage et `Referrer-Policy` sur l'origine
+      # qui tiendra les clés E2EE du navigateur ; la CSP, elle, voyage avec
+      # l'image (`apps/web/nginx.conf`).
+      - "traefik.http.routers.frontend.middlewares=secure-headers@file,compress@file"
       - "traefik.http.services.frontend.loadbalancer.server.port=3400"
       - "traefik.http.routers.frontend.priority=1"
 
@@ -712,6 +777,54 @@ services:
     depends_on:
       certs-dumper:
         condition: service_started
+
+  # ===========================================================================
+  # TURN TLS 443 - TURN chiffre sur 443 derriere Traefik (#11910, #11278)
+  # ===========================================================================
+  # Traefik termine le TLS de turn.<domaine> SEULEMENT (SNI) et relaie le flux
+  # TURN en clair ici, qui le porte au 3478 du coturn de production (reseau
+  # hote). Aucun port publie : le 443 reste celui de Traefik. INERTE tant que le
+  # profil `turn-443` n'est pas demande : `docker compose --profile turn-443 up -d
+  # turn-tls`, puis TURN_TLS_SERVERS=turn.<domaine>:443 dans le .env et
+  # `up -d gateway`. Activation = feu vert du porteur (#19792).
+  # Retour arriere : TURN_TLS_SERVERS vide + `up -d gateway`, puis
+  # `docker compose rm -sf turn-tls` ; Traefik oublie le routeur a chaud.
+  # -T 600 ferme une connexion muette depuis dix minutes, max-children borne
+  # les connexions simultanees (coturn voit l'adresse de ce relais).
+  # coturn est joint par l'adresse PUBLIQUE de l'hote (TURN_EXTERNAL_IP), comme
+  # au staging, jamais par host.docker.internal : turnserver.prod.conf ne pose
+  # pas relay-ip, donc coturn relaie depuis l'adresse ou le client l'a joint ;
+  # par la passerelle du pont Docker, l'adresse relayee serait 172.x, que
+  # chaque pair refuse (denied-peer-ip) ou ne peut pas joindre.
+  turn-tls:
+    image: alpine/socat:1.8.0.3
+    container_name: meeshy-turn-tls
+    restart: unless-stopped
+    profiles:
+      - turn-443
+    logging: *journald-logging
+    environment:
+      - TURN_EXTERNAL_IP=${TURN_EXTERNAL_IP:-}
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        set -e
+        if [ -z "$$TURN_EXTERNAL_IP" ]; then
+          echo "[FATAL] TURN_EXTERNAL_IP must carry the host's public IP, where the production coturn listens and relays." >&2
+          exit 1
+        fi
+        exec socat -d -T 600 TCP-LISTEN:3478,fork,reuseaddr,max-children=100 TCP:$$TURN_EXTERNAL_IP:3478
+    networks:
+      - meeshy-network
+    labels:
+      - "traefik.enable=true"
+      - "traefik.tcp.routers.turn-tls.rule=HostSNI(`turn.${DOMAIN:-meeshy.me}`)"
+      - "traefik.tcp.routers.turn-tls.entrypoints=websecure"
+      - "traefik.tcp.routers.turn-tls.tls=true"
+      - "traefik.tcp.routers.turn-tls.tls.certresolver=letsencrypt"
+      - "traefik.tcp.routers.turn-tls.service=turn-tls"
+      - "traefik.tcp.services.turn-tls.loadbalancer.server.port=3478"
 
   # ===========================================================================
   # TURN CERT STUB - Router Traefik factice pour declencher l emission ACME

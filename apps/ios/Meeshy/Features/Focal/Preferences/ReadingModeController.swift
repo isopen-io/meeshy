@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 
 /// Contrôleur observable du mode de lecture d'UNE conversation ouverte —
@@ -37,9 +38,13 @@ final class ReadingModeController: ObservableObject {
     private let isFlagEnabled: Bool
     private let store: FocalReadingModePreferenceStoring
     private let now: () -> Date
+    /// #24154 — un choix fait AILLEURS (la section « Affichage » des réglages
+    /// de la conversation) relit le magasin : le fil ouvert change de mode
+    /// sans être rouvert.
+    private var selectionSubscription: AnyCancellable?
 
     /// I-075 — override ÉPHÉMÈRE posé jadis par l'item « Focal (bêta) » du menu
-    /// d'appui long de la liste (retiré avec Focal iOS le 2026-08-18).
+    /// d'appui long de la liste.
     /// Non-`nil` ⇒ la
     /// décision D'OUVERTURE de CETTE instance est `forcedMode`, quels que
     /// soient le drapeau `reading_modes`, la préférence collante ou le compte
@@ -97,6 +102,11 @@ final class ReadingModeController: ObservableObject {
             self.decision = opening
             self.mode = opening.mode
         }
+        selectionSubscription = NotificationCenter.default
+            .publisher(for: ReadingModeSelectionChange.notification)
+            .filter { [conversationId] in ReadingModeSelectionChange.conversationId(in: $0) == conversationId }
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.reloadFromStore() }
     }
 
     /// **La décision d'OUVERTURE d'une conversation — la seule** (#11213).
@@ -150,16 +160,15 @@ final class ReadingModeController: ObservableObject {
         }
     }
 
-    /// Règle de RENDU iOS posée sur la décision de la loi partagée (2026-08-21).
+    /// Règle de RENDU iOS posée sur la décision de la loi partagée.
     ///
-    /// 0. **Modes de lecture coupés ⇒ Script (sortie de bêta, 2026-09-14,
-    ///    #6482).** La loi partagée rend `.bubbles`/`.flagDisabled` (vecteurs
+    /// 0. **Modes de lecture coupés ⇒ Script (sortie de bêta, #6482).** La loi partagée rend `.bubbles`/`.flagDisabled` (vecteurs
     ///    TS↔Swift, inchangés) ; le mode classique d'iOS est désormais Script.
     ///    La raison `.flagDisabled` est conservée — rien n'a été choisi ni
     ///    décidé automatiquement — et un collant `.bubbles` ne s'y oppose pas :
     ///    couper les modes retire le choix du mode lui-même.
     /// 1. **Focal est de retour** — le clamp `.focal → .script` du retrait
-    ///    2026-08-18 est levé : la passe de perspective MINIMALE
+    /// est levé: la passe de perspective MINIMALE
     ///    (`FocalScrollPerspective`, transform + opacity CALayer sur les
     ///    cellules visibles, zéro relayout, zéro élection/atterrissage/carte)
     ///    remplace la machinerie qui boguait. `.focal` rendu par la loi (défaut,
@@ -184,10 +193,12 @@ final class ReadingModeController: ObservableObject {
     }
 
     /// Fige un choix manuel — préférence collante (§WS-1 « préférence
-    /// collante par conversation »).
+    /// collante par conversation ») — et l'annonce aux autres contrôleurs de
+    /// la même conversation (le fil ouvert sous la feuille de réglages).
     func select(_ mode: ConversationReadingMode) {
         store.setMode(mode, for: conversationId, scope: scope)
         recompute()
+        ReadingModeSelectionChange.post(conversationId: conversationId)
     }
 
     /// « Revenir en mode auto » — efface la clé, rend la main à
@@ -195,6 +206,30 @@ final class ReadingModeController: ObservableObject {
     func resetToAuto() {
         store.setMode(nil, for: conversationId, scope: scope)
         recompute()
+        ReadingModeSelectionChange.post(conversationId: conversationId)
+    }
+
+    /// Le choix est-il celui de l'orchestrateur (« Automatique ») plutôt
+    /// qu'un mode figé par le lecteur ?
+    var isAuto: Bool {
+        decision.reason != .sticky && decision.reason != .flagDisabled
+    }
+
+    /// Relit la préférence collante écrite par un autre contrôleur de la même
+    /// conversation. Sans changement, rien ne se republie.
+    func reloadFromStore() {
+        let resolved = Self.openingDecision(
+            conversationId: conversationId,
+            scope: scope,
+            unreadCount: unreadCount,
+            capabilities: capabilities,
+            isFlagEnabled: isFlagEnabled,
+            store: store,
+            now: now()
+        )
+        guard resolved != decision else { return }
+        decision = resolved
+        mode = resolved.mode
     }
 
     private func recompute() {
@@ -243,5 +278,24 @@ final class ReadingModeController: ObservableObject {
         for mode: ConversationReadingMode?
     ) -> ReadingModeOrchestrator.ReadingModePreference {
         ReadingModePreferenceMapping.preference(for: mode)
+    }
+}
+
+// MARK: - Le relais d'un choix de mode (#24154)
+
+/// Un mode choisi par un contrôleur se relit par les autres contrôleurs de la
+/// MÊME conversation : la section « Affichage » de la feuille de fond écrit, le
+/// fil ouvert dessous suit. Le magasin reste l'unique source ; ce relais ne
+/// porte que l'identifiant de la conversation.
+nonisolated enum ReadingModeSelectionChange {
+    static let notification = Notification.Name("meeshy.reading-mode.selected")
+    static let conversationIdKey = "conversationId"
+
+    static func post(conversationId: String) {
+        NotificationCenter.default.post(name: notification, object: nil, userInfo: [conversationIdKey: conversationId])
+    }
+
+    static func conversationId(in notification: Notification) -> String? {
+        notification.userInfo?[conversationIdKey] as? String
     }
 }

@@ -67,6 +67,16 @@ data class CommunitySettingsDraft(
     val hasLocalChanges: Boolean get() = current.color != original.color || current.emoji != original.emoji
     val canSave: Boolean get() = hasChanges && current.name.trim().isNotEmpty()
 
+    /**
+     * Publique → privée seulement (#16787) : la passerelle fait alors sortir de ses conversations les
+     * anciens membres et les comptes qui ne peuvent pas y entrer, sans retour (#16723). L'écran le dit
+     * avant d'enregistrer, comme iOS (`needsPrivacyConfirmation`) et le web.
+     */
+    val needsPrivacyConfirmation: Boolean get() = !original.isPrivate && current.isPrivate
+
+    /** Le départ se lit sur la communauté SERVIE, jamais sur le brouillon (#18139) : réglages réservés à une communauté active. */
+    val leavingKeepsConversations: Boolean get() = !original.isPrivate
+
     fun edit(transform: (CommunitySettingsFields) -> CommunitySettingsFields): CommunitySettingsDraft =
         copy(current = transform(current))
 

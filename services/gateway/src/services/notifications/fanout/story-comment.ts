@@ -3,11 +3,13 @@
  * (#7093). Fan-out déclenché quand un commentaire de premier niveau arrive
  * sur une story / un post.
  */
+import type { MessageSticker } from '@meeshy/shared/types/message-sticker';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { notificationString } from '@meeshy/shared/utils/notification-strings';
 import { notificationLogger } from '../../../utils/logger-enhanced';
 import { filterPostConsumers } from '../../posts/postAudience';
-import { textSynthesis } from '../content-synthesis';
+import { NOT_DELETED } from '../../posts/softDelete';
+import { commentContentSynthesis } from '../content-synthesis';
 import { FANOUT_ROW_CAP } from './row-cap';
 import { getBlockedUserIdsAmong } from '../../../utils/blocking';
 import type { FanoutDependencies } from './dependencies';
@@ -62,7 +64,21 @@ export async function getStoryNotificationRecipients(
     prisma.postComment.findMany({
       where: {
         postId,
-        deletedAt: null,
+        // #19803 — `NOT_DELETED` (`{ isSet: false }`), la discipline que 103
+        // autres lectures du dépôt emploient déjà : un commentaire non supprimé
+        // n'a PAS la clé, ses deux créateurs ne l'écrivant pas. L'égalité nue
+        // qui vivait ici n'appariait donc AUCUN commentaire — **aucun
+        // commentateur précédent n'a jamais été prévenu** qu'un nouveau
+        // commentaire était arrivé sous la story.
+        //
+        // Ce site n'était PAS le seul à lire cette colonne par une égalité, et
+        // la première rédaction de ce commentaire l'affirmait — à tort. L'audit
+        // du lot a trouvé trois autres sites sur les mêmes modèles, dans
+        // `routes/me/export-sections.ts`, où le même défaut vidait l'export
+        // RGPD (#19909). Le tri de #19748 en avait manqué quatre : il n'est donc
+        // pas clos, et son compte ne doit pas être réhérité (c'est la leçon
+        // « un compte est une AFFIRMATION » appliquée au tri censé la clore).
+        deletedAt: NOT_DELETED,
         authorId: { notIn: excludedEngagerIds },
       },
       distinct: ['authorId'],
@@ -201,6 +217,8 @@ export type StoryCommentFanoutParams = {
   storyAuthorId: string;
   commenterId: string;
   commentExcerpt?: string;
+  /** #23325 — le sticker du commentaire : la bannière dit « Sticker ». */
+  commentSticker?: MessageSticker | null;
   /**
    * Type du post commenté. Pilote le wording (« story » vs « publication »
    * vs « humeur ») et le bucket auteur : pour un post non-story, l'auteur
@@ -240,6 +258,11 @@ export type StoryCommentFanoutParams = {
   visibility: string | null | undefined;
   /** Liste d'IDs pour les modes ONLY (autorisés) / EXCEPT (exclus). */
   visibilityUserIds?: string[];
+  /**
+   * `Post.communityId` — REQUIS (#17178) : une publication `COMMUNITY` posée dans
+   * une communauté ne prévient que ses lecteurs. `null` = sans communauté.
+   */
+  communityId: string | null;
 };
 
 /**
@@ -290,6 +313,7 @@ export async function createStoryCommentNotificationsBatch(
       authorId: params.storyAuthorId,
       visibility,
       visibilityUserIds: params.visibilityUserIds,
+      communityId: params.communityId,
       candidateUserIds: friendIds,
     })
   ).filter((id) => id !== params.storyAuthorId && id !== params.commenterId);
@@ -311,6 +335,7 @@ export async function createStoryCommentNotificationsBatch(
     authorId: params.storyAuthorId,
     visibility,
     visibilityUserIds: params.visibilityUserIds,
+    communityId: params.communityId,
     candidateUserIds: previousCommenterIds,
   });
 
@@ -329,7 +354,7 @@ export async function createStoryCommentNotificationsBatch(
 
   // #14318 — le commentaire se dit par sa SYNTHÈSE, dans la langue de cadrage
   // de chaque destinataire.
-  const excerptFor = (lang: string): string => textSynthesis(lang, params.commentExcerpt);
+  const excerptFor = (lang: string): string => commentContentSynthesis(lang, params.commentExcerpt, params.commentSticker);
 
   // Wording typé : le destinataire doit savoir SUR QUOI porte le commentaire
   // (story / publication / humeur) et, pour les buckets fan-out, la
@@ -341,9 +366,13 @@ export async function createStoryCommentNotificationsBatch(
   // « publication », mais on conserve REEL dans la metadata pour que le client
   // affiche le libellé/icône « Réel » distinct.
   const i18nPostType = postType === 'REEL' ? 'POST' : postType;
-  const authorName = postAuthor?.displayName?.trim()
+  // Sa propre story : l'auteur EST l'acteur, que le titre nomme déjà et que
+  // `showSenderName:false` masque — il n'entre pas une seconde fois dans la
+  // phrase. Même garde que la jumelle `activity-relay.ts` (#19210).
+  const ownContent = params.storyAuthorId === params.commenterId;
+  const authorName = ownContent ? '' : (postAuthor?.displayName?.trim()
     || postAuthor?.username?.trim()
-    || '';
+    || '');
   const langs = await deps.resolveRecipientLangs([authorId, ...engagedRecipients, ...friendRecipients]);
   const contextSubtitleFor = (lang: string): string => authorName
     ? notificationString(lang, 'comment.subtitleFrom', { postType: i18nPostType, author: authorName })

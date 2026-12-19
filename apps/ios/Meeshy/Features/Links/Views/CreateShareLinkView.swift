@@ -8,13 +8,13 @@ import MeeshyUI
 struct CreateShareLinkView: View {
     let onCreate: (CreatedShareLink) -> Void
 
-    @Environment(\.colorScheme) private var colorScheme
-    private var isDark: Bool { colorScheme == .dark }
     private var theme: ThemeManager { ThemeManager.shared }
     @EnvironmentObject private var conversationListViewModel: ConversationListViewModel
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     // Conversation
+    @State private var openNoteID: String?
     @State private var selectedConversation: Conversation? = nil
     @State private var showConversationPicker = false
 
@@ -35,10 +35,14 @@ struct CreateShareLinkView: View {
     @State private var allowAnonymousImages: Bool = true
     @State private var allowViewHistory: Bool = false
 
-    // Limites
-    @State private var maxUsesEnabled: Bool = false
-    @State private var maxUsesValue: Int = 100
-    @State private var expirationOption: ExpirationOption = .never
+    // Limites — les crans et le plafond de la planche `Lien-Creer` (#19502)
+    @State private var maxUsesEnabled: Bool = true
+    @State private var maxUsesValue: Int = ShareLinkDraft.defaultEntries
+    @State private var expiry: LinkExpiryNotch = .days7
+
+    // Langues autorisées — vide = toutes
+    @State private var languages: [String] = []
+    @State private var showsLanguages = false
 
     // Etat
     @State private var isCreating = false
@@ -47,38 +51,26 @@ struct CreateShareLinkView: View {
     private let accent = MeeshyColors.shareAccent
 
     var body: some View {
-        NavigationStack {
-            ZStack {
-                theme.backgroundGradient.ignoresSafeArea()
-                ScrollView(showsIndicators: false) {
-                    VStack(spacing: 0) {
-                        conversationSection
-                        identitySection
-                        accessSection
-                        permissionsSection
-                        limitsSection
-                        createButton
-                            .padding(.top, MeeshySpacing.sm)
-                            .padding(.bottom, 40)
-                    }
-                    .padding(.top, MeeshySpacing.sm)
-                }
+        LinksPage(
+            title: String(localized: "share.link.create.title", defaultValue: "Nouveau lien de partage", bundle: .main),
+            accent: accent,
+            glyph: .close
+        ) {
+            VStack(alignment: .leading, spacing: MeeshySpacing.xl) {
+                rulesStep
+                LinkTicketPreviewView(preview: draft.ticket, tint: accent, systemImage: "bubble.left.and.bubble.right")
+                createButton
             }
-            .navigationTitle(String(localized: "share.link.create.title", defaultValue: "Nouveau lien de partage", bundle: .main))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .navigationBarLeading) {
-                    Button(String(localized: "common.cancel", defaultValue: "Annuler", bundle: .main)) { dismiss() }
-                        .foregroundColor(theme.textSecondary)
-                }
-            }
-            .sheet(isPresented: $showConversationPicker) {
-                ConversationPickerSheet(
-                    conversations: sharableConversations,
-                    selected: $selectedConversation,
-                    isPresented: $showConversationPicker
-                )
-            }
+            .padding(.horizontal, MeeshySpacing.lg)
+            .padding(.top, MeeshySpacing.sm)
+            .padding(.bottom, 40)
+        }
+        .sheet(isPresented: $showConversationPicker) {
+            ConversationPickerSheet(
+                conversations: sharableConversations,
+                selected: $selectedConversation,
+                isPresented: $showConversationPicker
+            )
         }
     }
 
@@ -88,392 +80,342 @@ struct CreateShareLinkView: View {
         conversationListViewModel.conversations.filter { $0.type != .direct }
     }
 
-    // MARK: - Section: Conversation
+    // MARK: - Étape 2 : « Règle ton lien de partage » (planche `Lien-Creer`)
 
-    private var conversationSection: some View {
-        formSection(title: String(localized: "share.link.create.section.conversation", defaultValue: "Conversation", bundle: .main), icon: "bubble.left.and.bubble.right.fill") {
-            Button {
-                showConversationPicker = true
-            } label: {
-                HStack(spacing: MeeshySpacing.md) {
-                    if let conv = selectedConversation {
-                        conversationTypeIcon(conv.type)
-                        VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
-                            Text(conv.name)
-                                .font(.subheadline.weight(.medium))
-                                .foregroundColor(theme.textPrimary)
-                            Text(conv.type.displayLabel)
-                                .font(.caption)
-                                .foregroundColor(theme.textSecondary)
-                        }
-                    } else {
-                        Image(systemName: "plus.circle.dashed")
-                            .font(.headline)
-                            .foregroundColor(accent)
-                        Text(String(localized: "share.link.create.choose_group", defaultValue: "Choisir un groupe ou une communauté", bundle: .main))
-                            .font(.subheadline)
-                            .foregroundColor(theme.textMuted)
-                    }
-                    Spacer()
-                    Image(systemName: "chevron.forward")
-                        .font(.caption.weight(.semibold))
-                        .foregroundColor(theme.textMuted)
-                        .accessibilityHidden(true)
-                }
-                .padding(MeeshySpacing.mdPlus)
-                .background(rowBackground)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(selectedConversation.map { "\($0.name), \($0.type.displayLabel)" }
-                ?? String(localized: "share.link.create.choose_group", defaultValue: "Choisir un groupe ou une communauté", bundle: .main))
-            .accessibilityHint(String(localized: "share.link.create.conversation.a11yHint", defaultValue: "Choisit la conversation à partager", bundle: .main))
-        }
-    }
-
-    // MARK: - Section: Identité du lien
-
-    private var identitySection: some View {
-        formSection(title: String(localized: "share.link.create.section.identity", defaultValue: "Identité du lien", bundle: .main), icon: "tag.fill") {
-            VStack(spacing: 0) {
-                formTextField(String(localized: "share.link.create.field.name", defaultValue: "Nom du lien", bundle: .main), placeholder: String(localized: "share.link.create.field.name.placeholder", defaultValue: "ex: Partage Twitter", bundle: .main), text: $linkName)
-                divider
-                formTextField(String(localized: "share.link.create.field.description", defaultValue: "Description (optionnel)", bundle: .main), placeholder: String(localized: "share.link.create.field.description.placeholder", defaultValue: "ex: Rejoins notre groupe…", bundle: .main), text: $linkDescription)
-                divider
-                VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
-                    formTextField(String(localized: "share.link.create.field.slug", defaultValue: "Slug URL (optionnel)", bundle: .main), placeholder: String(localized: "share.link.create.field.slug.placeholder", defaultValue: "ex: mon-groupe-2025", bundle: .main), text: $customSlug)
-                    if !customSlug.isEmpty {
-                        Text("meeshy.me/chat/\(customSlug.lowercased())")
-                            .font(.caption2.weight(.medium))
-                            .foregroundColor(accent.opacity(MeeshyOpacity.intense))
-                            .padding(.horizontal, MeeshySpacing.mdPlus)
-                            .padding(.bottom, MeeshySpacing.sm)
-                    }
-                }
-            }
-        }
-    }
-
-    // MARK: - Section: Accès invités
-
-    private var accessSection: some View {
-        formSection(title: String(localized: "share.link.create.section.access", defaultValue: "Accès invités", bundle: .main), icon: "person.badge.key.fill",
-                    subtitle: String(localized: "share.link.create.section.access.subtitle", defaultValue: "Ce que les visiteurs doivent fournir pour rejoindre", bundle: .main)) {
-            VStack(spacing: 0) {
-                ruleToggle(
-                    String(localized: "share.link.create.access.account_required", defaultValue: "Compte requis", bundle: .main),
-                    subtitle: String(localized: "share.link.create.access.account_required.subtitle", defaultValue: "Seuls les membres Meeshy peuvent rejoindre", bundle: .main),
-                    icon: "person.fill.checkmark",
-                    iconColor: MeeshyColors.shareAccentHex,
-                    isOn: $requireAccount
-                )
-                divider
-                ruleToggle(
-                    String(localized: "share.link.create.access.nickname_required", defaultValue: "Pseudonyme requis", bundle: .main),
-                    subtitle: String(localized: "share.link.create.access.nickname_required.subtitle", defaultValue: "Le visiteur doit choisir un pseudo", bundle: .main),
-                    icon: "person.fill",
-                    iconColor: MeeshyColors.trackingAccentHex,
-                    isOn: $requireNickname
-                )
-                .disabled(requireAccount)
-                .opacity(requireAccount ? 0.4 : 1)
-                divider
-                ruleToggle(
-                    String(localized: "share.link.create.access.email_required", defaultValue: "Email requis", bundle: .main),
-                    subtitle: String(localized: "share.link.create.access.email_required.subtitle", defaultValue: "Le visiteur doit fournir son email", bundle: .main),
-                    icon: "envelope.fill",
-                    iconColor: MeeshyColors.communityAccentHex,
-                    isOn: $requireEmail
-                )
-                .disabled(requireAccount)
-                .opacity(requireAccount ? 0.4 : 1)
-                divider
-                ruleToggle(
-                    String(localized: "share.link.create.access.birthday_required", defaultValue: "Date de naissance requise", bundle: .main),
-                    subtitle: String(localized: "share.link.create.access.birthday_required.subtitle", defaultValue: "Permet le contrôle d'âge", bundle: .main),
-                    icon: "calendar",
-                    iconColor: MeeshyColors.warningHex,
-                    isOn: $requireBirthday
-                )
-                .disabled(requireAccount)
-                .opacity(requireAccount ? 0.4 : 1)
-            }
-        }
-    }
-
-    // MARK: - Section: Permissions
-
-    private var permissionsSection: some View {
-        formSection(title: String(localized: "share.link.create.section.permissions", defaultValue: "Permissions", bundle: .main), icon: "slider.horizontal.3",
-                    subtitle: String(localized: "share.link.create.section.permissions.subtitle", defaultValue: "Ce que les invités anonymes peuvent faire", bundle: .main)) {
-            VStack(spacing: 0) {
-                ruleToggle(
-                    String(localized: "share.link.create.permission.send_messages", defaultValue: "Envoyer des messages", bundle: .main),
-                    subtitle: String(localized: "share.link.create.permission.send_messages.subtitle", defaultValue: "Les invités peuvent écrire dans la conversation", bundle: .main),
-                    icon: "bubble.left.fill",
-                    iconColor: MeeshyColors.shareAccentHex,
-                    isOn: $allowAnonymousMessages
-                )
-                divider
-                ruleToggle(
-                    String(localized: "share.link.create.permission.send_images", defaultValue: "Envoyer des images", bundle: .main),
-                    subtitle: String(localized: "share.link.create.permission.send_images.subtitle", defaultValue: "Les invités peuvent partager des photos", bundle: .main),
-                    icon: "photo.fill",
-                    iconColor: MeeshyColors.indigo300Hex,
-                    isOn: $allowAnonymousImages
-                )
-                divider
-                ruleToggle(
-                    String(localized: "share.link.create.permission.send_files", defaultValue: "Envoyer des fichiers", bundle: .main),
-                    subtitle: String(localized: "share.link.create.permission.send_files.subtitle", defaultValue: "Les invités peuvent envoyer des documents", bundle: .main),
-                    icon: "paperclip",
-                    iconColor: MeeshyColors.trackingAccentHex,
-                    isOn: $allowAnonymousFiles
-                )
-                divider
-                ruleToggle(
-                    String(localized: "share.link.create.permission.view_history", defaultValue: "Voir l'historique", bundle: .main),
-                    subtitle: String(localized: "share.link.create.permission.view_history.subtitle", defaultValue: "Les invités voient les messages précédents", bundle: .main),
-                    icon: "clock.fill",
-                    iconColor: MeeshyColors.communityAccentHex,
-                    isOn: $allowViewHistory
-                )
-            }
-        }
-    }
-
-    // MARK: - Section: Limites
-
-    private var limitsSection: some View {
-        formSection(title: String(localized: "share.link.create.section.limits", defaultValue: "Limites", bundle: .main), icon: "gauge.with.dots.needle.bottom.50percent",
-                    subtitle: String(localized: "share.link.create.section.limits.subtitle", defaultValue: "Contrôlez l'audience et la durée de vie du lien", bundle: .main)) {
-            VStack(spacing: 0) {
-                // Max utilisations
-                HStack(spacing: MeeshySpacing.md) {
-                    iconBadge("person.2.fill", color: MeeshyColors.shareAccentHex)
-                    Toggle(isOn: $maxUsesEnabled) {
-                        VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
-                            Text(String(localized: "share.link.create.limit_uses", defaultValue: "Limiter les utilisations", bundle: .main))
-                                .font(.subheadline.weight(.medium))
-                                .foregroundColor(theme.textPrimary)
-                            if maxUsesEnabled {
-                                Text(String(localized: "share.link.create.max_uses", defaultValue: "^[\(maxUsesValue) utilisation](inflect: true) maximum", bundle: .main))
-                                    .font(.caption)
-                                    .foregroundColor(accent)
-                            } else {
-                                Text(String(localized: "share.link.create.unlimited", defaultValue: "Illimité", bundle: .main))
-                                    .font(.caption)
-                                    .foregroundColor(theme.textSecondary)
-                            }
-                        }
-                    }
-                    .tint(accent)
-                }
-                .padding(MeeshySpacing.mdPlus)
-                .background(rowBackground)
-
-                if maxUsesEnabled {
+    /// L'en-tête numéroté du kit (K44) puis UNE carte (K43) dont les rangées se suivent dans l'ordre de la planche,
+    /// séparées par des filets : conversation, nom, adresse, expiration, entrées, règles des invités, langues.
+    private var rulesStep: some View {
+        VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
+            MeeshySectionHeader(title: LinkCreationCopy.ruleShareLink, form: .step, step: (number: 2, state: .current),
+                                tint: accent, lead: { EmptyView() }, accessory: { EmptyView() })
+            MeeshyGroupCard(layout: .group, tint: accent) {
+                VStack(spacing: 0) {
+                    conversationRow
                     divider
-                    Stepper(
-                        value: $maxUsesValue,
-                        in: 1...10000,
-                        step: maxUsesValue < 100 ? 1 : (maxUsesValue < 1000 ? 10 : 100)
-                    ) {
-                        HStack {
-                            Spacer()
-                            Text("\(maxUsesValue)")
-                                .font(.system(.title, design: .rounded).weight(.bold))
-                                .foregroundColor(accent)
-                            Text(String(localized: "share.link.create.uses_label", defaultValue: "utilisations", bundle: .main))
-                                .font(.footnote)
-                                .foregroundColor(theme.textSecondary)
-                            Spacer()
-                        }
-                    }
-                    .padding(MeeshySpacing.mdPlus)
-                    .background(rowBackground)
-                    .transition(.opacity.combined(with: .move(edge: .top)))
+                    identityRows
+                    divider
+                    limitsRows
+                    divider
+                    accessRows
+                    divider
+                    permissionsRows
+                    divider
+                    languagesRows
                 }
-
-                divider
-
-                // Expiration
-                HStack(spacing: MeeshySpacing.md) {
-                    iconBadge("clock.badge.xmark", color: MeeshyColors.warningHex)
-                    VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
-                        Text(String(localized: "share.link.create.expiration", defaultValue: "Expiration", bundle: .main))
-                            .font(.subheadline.weight(.medium))
-                            .foregroundColor(theme.textPrimary)
-                        Text(expirationOption.label)
-                            .font(.caption)
-                            .foregroundColor(expirationOption == .never ? theme.textSecondary : MeeshyColors.warning)
-                    }
-                    Spacer()
-                    Picker(String(localized: "share.link.create.expiration", defaultValue: "Expiration", bundle: .main), selection: $expirationOption) {
-                        ForEach(ExpirationOption.allCases, id: \.self) { opt in
-                            Text(opt.label).tag(opt)
-                        }
-                    }
-                    .pickerStyle(.menu)
-                    .tint(accent)
-                }
-                .padding(MeeshySpacing.mdPlus)
-                .background(rowBackground)
             }
         }
+    }
+
+    // MARK: - Conversation
+
+    private var conversationRow: some View {
+        MeeshyToggleRow(
+            content: MeeshyToggleRowContent(
+                title: selectedConversation?.name
+                    ?? String(localized: "share.link.create.choose_group", defaultValue: "Choisir un groupe ou une communauté", bundle: .main),
+                subtitle: selectedConversation?.type.displayLabel,
+                accessory: .chevron
+            ),
+            action: { showConversationPicker = true },
+            leading: {
+                if let conv = selectedConversation {
+                    conversationTypeIcon(conv.type)
+                } else {
+                    medallion("plus.circle.dashed", color: MeeshyColors.shareAccentHex)
+                }
+            },
+            titleAccessory: { MeeshyToggleRowNoSlot() },
+            trailing: { MeeshyToggleRowNoSlot() }
+        )
+        .accessibilityLabel(selectedConversation.map { "\($0.name), \($0.type.displayLabel)" }
+            ?? String(localized: "share.link.create.choose_group", defaultValue: "Choisir un groupe ou une communauté", bundle: .main))
+        .accessibilityHint(String(localized: "share.link.create.conversation.a11yHint", defaultValue: "Choisit la conversation à partager", bundle: .main))
+    }
+
+    // MARK: - Nom et adresse
+
+    private var identityRows: some View {
+        VStack(spacing: 0) {
+            formField(String(localized: "share.link.create.field.name", defaultValue: "Nom du lien", bundle: .main), placeholder: String(localized: "share.link.create.field.name.placeholder", defaultValue: "ex: Partage Twitter", bundle: .main), text: $linkName, input: .sentence)
+            divider
+            formField(String(localized: "share.link.create.field.description", defaultValue: "Description", bundle: .main), placeholder: String(localized: "share.link.create.field.description.placeholder", defaultValue: "Optionnel", bundle: .main), text: $linkDescription, input: .paragraph)
+            divider
+            LinkSlugField(prefix: "meeshy.me/chat/", slug: customSlug, isAcceptable: LinkSlugRules.isAcceptable(customSlug),
+                          openNoteID: $openNoteID, onChange: { customSlug = $0 })
+                .padding(.horizontal, MeeshySpacing.mdPlus)
+                .padding(.vertical, MeeshySpacing.md)
+        }
+    }
+
+    // MARK: - Ce que les invités fournissent
+
+    private var accessRows: some View {
+        VStack(spacing: 0) {
+            ruleRow(
+                String(localized: "share.link.create.access.account_required", defaultValue: "Compte Meeshy", bundle: .main),
+                note: MeeshyInfoNote(
+                    question: String(localized: "share.link.create.section.access", defaultValue: "Demander aux invités", bundle: .main),
+                    text: String(localized: "share.link.create.section.access.subtitle", defaultValue: "Ce que les invités doivent fournir", bundle: .main)
+                ),
+                icon: "person.fill.checkmark",
+                iconColor: MeeshyColors.shareAccentHex,
+                isOn: $requireAccount
+            )
+            divider
+            ruleRow(
+                String(localized: "share.link.create.access.nickname_required", defaultValue: "Pseudo", bundle: .main),
+                icon: "person.fill",
+                iconColor: MeeshyColors.trackingAccentHex,
+                isOn: $requireNickname
+            )
+            .disabled(requireAccount)
+            divider
+            ruleRow(
+                String(localized: "share.link.create.access.email_required", defaultValue: "E-mail", bundle: .main),
+                icon: "envelope.fill",
+                iconColor: MeeshyColors.communityAccentHex,
+                isOn: $requireEmail
+            )
+            .disabled(requireAccount)
+            divider
+            ruleRow(
+                String(localized: "share.link.create.access.birthday_required", defaultValue: "Date de naissance", bundle: .main),
+                note: MeeshyInfoNote(
+                    question: String(localized: "share.link.create.access.birthday_required.question", defaultValue: "Pourquoi demander la date de naissance ?", bundle: .main),
+                    text: String(localized: "share.link.create.access.birthday_required.note", defaultValue: "Permet le contrôle d'âge", bundle: .main)
+                ),
+                icon: "calendar",
+                iconColor: MeeshyColors.warningHex,
+                isOn: $requireBirthday
+            )
+            .disabled(requireAccount)
+        }
+    }
+
+    // MARK: - Ce que les invités peuvent faire
+
+    private var permissionsRows: some View {
+        VStack(spacing: 0) {
+            ruleRow(
+                String(localized: "share.link.create.permission.send_messages", defaultValue: "Messages", bundle: .main),
+                note: MeeshyInfoNote(
+                    question: String(localized: "share.link.create.section.permissions", defaultValue: "Autoriser", bundle: .main),
+                    text: String(localized: "share.link.create.section.permissions.subtitle", defaultValue: "Ce que les invités anonymes peuvent faire", bundle: .main)
+                ),
+                icon: "bubble.left.fill",
+                iconColor: MeeshyColors.shareAccentHex,
+                isOn: $allowAnonymousMessages
+            )
+            divider
+            ruleRow(
+                String(localized: "share.link.create.permission.send_images", defaultValue: "Images", bundle: .main),
+                icon: "photo.fill",
+                iconColor: MeeshyColors.indigo300Hex,
+                isOn: $allowAnonymousImages
+            )
+            divider
+            ruleRow(
+                String(localized: "share.link.create.permission.send_files", defaultValue: "Fichiers", bundle: .main),
+                icon: "paperclip",
+                iconColor: MeeshyColors.trackingAccentHex,
+                isOn: $allowAnonymousFiles
+            )
+            divider
+            ruleRow(
+                String(localized: "share.link.create.permission.view_history", defaultValue: "Historique", bundle: .main),
+                icon: "clock.fill",
+                iconColor: MeeshyColors.communityAccentHex,
+                isOn: $allowViewHistory
+            )
+        }
+    }
+
+    // MARK: - Limites
+
+    /// « Expire » en crans (24 h · 7 j · 30 j · Jamais, K04) et « Nombre d'entrées » au pas-à-pas du kit (K53) :
+    /// planche `Lien-Creer`. Le plafond reste débrayable : un lien sans limite garde son chemin.
+    private var limitsRows: some View {
+        VStack(spacing: 0) {
+            LinkExpiryPicker(notches: LinkExpiryNotch.shareNotches, selection: expiry, onChange: { expiry = $0 })
+                .padding(MeeshySpacing.mdPlus)
+            divider
+            MeeshyInfoNoted(note: limitsNote, openNoteID: $openNoteID, tint: theme.textSecondary) {
+                MeeshyToggleRow(
+                    content: MeeshyToggleRowContent(
+                        title: LinkCreationCopy.entries,
+                        subtitle: maxUsesEnabled
+                            ? nil
+                            : String(localized: "share.link.create.unlimited", defaultValue: "Illimité", bundle: .main),
+                        accessory: .toggle(isOn: maxUsesEnabled)
+                    ),
+                    action: { maxUsesEnabled.toggle() },
+                    leading: { medallion("person.2.fill", color: MeeshyColors.shareAccentHex) },
+                    titleAccessory: { MeeshyToggleRowNoSlot() },
+                    trailing: { MeeshyToggleRowNoSlot() }
+                )
+            }
+            .padding(.trailing, MeeshySpacing.mdPlus)
+
+            if maxUsesEnabled {
+                divider
+                MeeshyStepper(
+                    value: maxUsesValue,
+                    range: ShareLinkDraft.entriesRange,
+                    label: LinkCreationCopy.entries,
+                    spokenValue: String(localized: "share.link.create.max_uses", defaultValue: "^[\(maxUsesValue) utilisation](inflect: true) maximum", bundle: .main),
+                    step: draft.entriesStep,
+                    decrementLabel: LinkCreationCopy.lessEntries,
+                    incrementLabel: LinkCreationCopy.moreEntries,
+                    tint: accent,
+                    onChange: { maxUsesValue = $0 }
+                )
+                .frame(maxWidth: .infinity)
+                .padding(MeeshySpacing.mdPlus)
+                .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .top)))
+            }
+        }
+    }
+
+    // MARK: - Langues autorisées
+
+    /// « Langues autorisées · Toutes » (planche `Lien-Creer`) : la rangée du kit (K06) dit le choix ; ouverte, la
+    /// bascule « Toutes » et les puces des langues (K04). La passerelle accepte la liste à la création.
+    private var languagesRows: some View {
+        VStack(spacing: 0) {
+            MeeshyToggleRow(LinkCreationCopy.languages, systemImage: "character.bubble",
+                            accessory: .value(languagesSummary), tint: accent,
+                            action: { showsLanguages.toggle() })
+            if showsLanguages {
+                divider
+                VStack(alignment: .leading, spacing: MeeshySpacing.md) {
+                    MeeshyToggleRow(LinkCreationCopy.allLanguages, accessory: .toggle(isOn: languages.isEmpty), tint: accent,
+                                    action: { setAllLanguages(!languages.isEmpty) })
+                    if !languages.isEmpty {
+                        MeeshyChipRow(
+                            languageCodes.map { MeeshyChip(id: $0, title: LanguageData.autonym(for: $0)) },
+                            selection: Set(languages),
+                            label: LinkCreationCopy.languages,
+                            mode: .multiple,
+                            layout: .wrap,
+                            surface: .theme,
+                            size: .compact,
+                            onChange: { _, code in toggleLanguage(code) }
+                        )
+                    }
+                }
+                .padding(MeeshySpacing.mdPlus)
+            }
+        }
+    }
+
+    /// Ce que règlent l'expiration et le nombre d'entrées, derrière son (i).
+    private var limitsNote: MeeshyInfoNote {
+        MeeshyInfoNote(
+            question: String(localized: "share.link.create.section.limits", defaultValue: "Limites", bundle: .main),
+            text: String(localized: "share.link.create.section.limits.subtitle", defaultValue: "Nombre d’utilisations et durée du lien", bundle: .main)
+        )
+    }
+
+    private var languagesSummary: String {
+        languages.isEmpty ? LinkCreationCopy.allLanguages : languages.map { LanguageData.autonym(for: $0) }.joined(separator: ", ")
+    }
+
+    private var languageCodes: [String] {
+        LanguageData.quickTranslationCodes + languages.filter { !LanguageData.quickTranslationCodes.contains($0) }
+    }
+
+    private func setAllLanguages(_ all: Bool) {
+        var next = draft
+        next.setAllLanguages(all, fallback: Locale.current.language.languageCode?.identifier ?? "fr")
+        languages = next.languages
+    }
+
+    private func toggleLanguage(_ code: String) {
+        var next = draft
+        next.toggleLanguage(code)
+        languages = next.languages
+    }
+
+    /// Le brouillon que la feuille compose : il dit ce qui part et ce que le billet montre (#19502).
+    private var draft: ShareLinkDraft {
+        var draft = ShareLinkDraft()
+        draft.conversationId = selectedConversation?.id
+        draft.conversationName = selectedConversation?.name
+        draft.name = linkName
+        draft.description = linkDescription
+        draft.slug = customSlug
+        draft.expiry = expiry
+        draft.limitsEntries = maxUsesEnabled
+        draft.maxEntries = maxUsesValue
+        draft.acceptsGuests = !requireAccount
+        draft.asksNickname = requireNickname
+        draft.asksEmail = requireEmail
+        draft.asksBirthday = requireBirthday
+        draft.allowsMessages = allowAnonymousMessages
+        draft.allowsImages = allowAnonymousImages
+        draft.allowsFiles = allowAnonymousFiles
+        draft.guestsSeeHistory = allowViewHistory
+        draft.languages = languages
+        return draft
     }
 
     // MARK: - Bouton créer
 
     private var createButton: some View {
-        VStack(spacing: MeeshySpacing.md) {
+        VStack(alignment: .leading, spacing: MeeshySpacing.md) {
             if let error = errorMessage {
-                HStack(spacing: MeeshySpacing.sm) {
-                    Image(systemName: "exclamationmark.circle.fill")
-                        .foregroundColor(MeeshyColors.error)
-                    Text(error)
-                        .font(.footnote)
-                        .foregroundColor(MeeshyColors.error)
-                }
-                .padding(.horizontal, MeeshySpacing.xl)
+                MeeshyNote(error, kind: .warn)
             }
 
-            Button(action: create) {
-                HStack(spacing: MeeshySpacing.smPlus) {
-                    if isCreating {
-                        ProgressView().tint(.white).scaleEffect(0.85)
-                    } else {
-                        Image(systemName: "link.badge.plus")
-                            .font(.callout.weight(.semibold))
-                    }
-                    Text(isCreating
-                        ? String(localized: "share.link.create.button.creating", defaultValue: "Création en cours…", bundle: .main)
-                        : String(localized: "share.link.create.button.create", defaultValue: "Créer le lien de partage", bundle: .main))
-                        .font(.callout.weight(.bold))
-                        .foregroundColor(.white)
-                }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, MeeshySpacing.lg)
-
-                .background {
-                    if selectedConversation == nil {
-                        RoundedRectangle(cornerRadius: MeeshyRadius.lg).fill(Color.white.opacity(MeeshyOpacity.subtle))
-                    } else {
-                        RoundedRectangle(cornerRadius: MeeshyRadius.lg)
-                            .fill(LinearGradient(
-                                colors: [MeeshyColors.shareAccent, MeeshyColors.indigo300],
-                                startPoint: .leading, endPoint: .trailing
-                            ))
-                    }
-                }
-            }
-            .disabled(selectedConversation == nil || isCreating)
-            .padding(.horizontal, MeeshySpacing.xl)
-            .animation(.spring(response: 0.3, dampingFraction: 0.8), value: selectedConversation == nil)
+            MeeshySplitActionButton(
+                String(localized: "share.link.create.button.create", defaultValue: "Créer et copier le lien", bundle: .main),
+                phase: isCreating
+                    ? .busy(progress: nil, title: String(localized: "share.link.create.button.creating", defaultValue: "Création en cours…", bundle: .main))
+                    : .ready,
+                width: .fill,
+                isEnabled: draft.canCreate,
+                action: create
+            )
         }
     }
 
     // MARK: - Helpers UI
 
-    private var rowBackground: some View {
-        MeeshyColors.surfaceFill(isDark: isDark)
-    }
-
+    /// Le filet entre deux rangées : celui de la carte du kit (K43).
     private var divider: some View {
-        Divider()
-            .background(MeeshyColors.hairline(isDark: isDark))
+        MeeshyGroupCardDivider()
     }
 
-    private func formSection<Content: View>(
-        title: String,
-        icon: String,
-        subtitle: String? = nil,
-        @ViewBuilder content: () -> Content
-    ) -> some View {
-        VStack(alignment: .leading, spacing: MeeshySpacing.sm) {
-            HStack(spacing: MeeshySpacing.xsPlus) {
-                Image(systemName: icon)
-                    .font(.caption2.weight(.semibold))
-                    .foregroundColor(accent)
-                    .accessibilityHidden(true)
-                Text(title.uppercased())
-                    .font(.caption2.weight(.semibold))
-                    .foregroundColor(theme.textSecondary)
-                    .accessibilityAddTraits(.isHeader)
-            }
-            .padding(.horizontal, MeeshySpacing.xl)
-            .padding(.top, MeeshySpacing.lg)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(title)
-            .accessibilityAddTraits(.isHeader)
-
-            if let subtitle {
-                Text(subtitle)
-                    .font(.caption)
-                    .foregroundColor(theme.textMuted)
-                    .padding(.horizontal, MeeshySpacing.xl)
-            }
-
-            content()
-                .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.md))
-                .overlay(
-                    RoundedRectangle(cornerRadius: MeeshyRadius.md)
-                        .stroke(Color.white.opacity(MeeshyOpacity.subtle), lineWidth: 1)
-                )
-                .padding(.horizontal, MeeshySpacing.lg)
-        }
+    private func formField(_ label: String, placeholder: String, text: Binding<String>, input: MeeshyFieldInput) -> some View {
+        LinksFormField(label: label, prompt: placeholder, text: text, input: input)
+            .padding(.horizontal, MeeshySpacing.mdPlus)
+            .padding(.vertical, MeeshySpacing.md)
     }
 
-    private func formTextField(_ label: String, placeholder: String, text: Binding<String>) -> some View {
-        VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
-            Text(label)
-                .font(.caption2.weight(.medium))
-                .foregroundColor(theme.textSecondary)
-                .accessibilityHidden(true)
-            TextField(placeholder, text: text)
-                .font(.subheadline)
-                .foregroundColor(theme.textPrimary)
-                .accessibilityLabel(label)
-        }
-        .padding(.horizontal, MeeshySpacing.mdPlus)
-        .padding(.vertical, MeeshySpacing.md)
-        .background(rowBackground)
-    }
-
-    private func ruleToggle(
+    /// Une règle du lien : la ligne du kit, l'icône en tête, la bascule au bout.
+    /// Une note (i) se pose À CÔTÉ de la ligne, jamais dans son bouton.
+    private func ruleRow(
         _ title: String,
-        subtitle: String,
+        note: MeeshyInfoNote? = nil,
         icon: String,
         iconColor: String,
         isOn: Binding<Bool>
     ) -> some View {
-        HStack(spacing: MeeshySpacing.md) {
-            iconBadge(icon, color: iconColor)
-            Toggle(isOn: isOn) {
-                VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
-                    Text(title)
-                        .font(.subheadline.weight(.medium))
-                        .foregroundColor(theme.textPrimary)
-                    Text(subtitle)
-                        .font(.caption)
-                        .foregroundColor(theme.textSecondary)
-                }
-            }
-            .tint(accent)
+        MeeshyInfoNoted(note: note, openNoteID: $openNoteID, tint: theme.textSecondary) {
+            MeeshyToggleRow(
+                content: MeeshyToggleRowContent(title: title, accessory: .toggle(isOn: isOn.wrappedValue)),
+                action: { isOn.wrappedValue.toggle() },
+                leading: { medallion(icon, color: iconColor) },
+                titleAccessory: { MeeshyToggleRowNoSlot() },
+                trailing: { MeeshyToggleRowNoSlot() }
+            )
         }
-        .padding(MeeshySpacing.mdPlus)
-        .background(rowBackground)
+        .padding(.trailing, note == nil ? 0 : MeeshySpacing.mdPlus)
     }
 
-    private func iconBadge(_ icon: String, color: String) -> some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: MeeshyRadius.xs)
-                .fill(Color(hex: color).opacity(MeeshyOpacity.light))
-                .frame(width: MeeshyControlSize.compact, height: MeeshyControlSize.compact)
-            Image(systemName: icon)
-                .font(.subheadline.weight(.semibold))
-                .foregroundColor(Color(hex: color))
-        }
-        .accessibilityHidden(true)
+    /// Le glyphe d'une rangée : le médaillon du kit (K45), muet — la rangée parle.
+    private func medallion(_ icon: String, color: String) -> some View {
+        MeeshyMedallion(systemImage: icon, tint: Color(hex: color), shape: .squircle, size: .s36)
     }
 
     private func conversationTypeIcon(_ type: Conversation.ConversationType) -> some View {
@@ -485,38 +427,22 @@ struct CreateShareLinkView: View {
         case .broadcast:  ("megaphone.fill", MeeshyColors.trackingAccentHex)
         default:         ("bubble.left.and.bubble.right.fill", MeeshyColors.shareAccentHex)
         }
-        return iconBadge(icon, color: color)
+        return medallion(icon, color: color)
     }
 
     // MARK: - Action
 
     private func create() {
-        guard let conv = selectedConversation else { return }
+        guard let req = draft.request(now: Date()) else { return }
         isCreating = true
         errorMessage = nil
-
-        let req = CreateShareLinkRequest(
-            conversationId: conv.id,
-            name: linkName.isEmpty ? nil : linkName,
-            description: linkDescription.isEmpty ? nil : linkDescription,
-            identifier: customSlug.isEmpty ? nil : customSlug.lowercased(),
-            maxUses: maxUsesEnabled ? maxUsesValue : nil,
-            expiresAt: expirationOption.iso8601,
-            allowAnonymousMessages: allowAnonymousMessages,
-            allowAnonymousFiles: allowAnonymousFiles,
-            allowAnonymousImages: allowAnonymousImages,
-            allowViewHistory: allowViewHistory,
-            requireAccount: requireAccount,
-            requireNickname: requireNickname && !requireAccount,
-            requireEmail: requireEmail && !requireAccount,
-            requireBirthday: requireBirthday && !requireAccount
-        )
 
         Task {
             do {
                 let created = try await ShareLinkService.shared.createShareLink(request: req)
                 await MainActor.run {
                     HapticFeedback.success()
+                    LinksClipboard.copy(created.joinUrl, message: LinkCreationCopy.copied)
                     onCreate(created)
                     dismiss()
                 }
@@ -574,7 +500,7 @@ private struct ConversationPickerSheet: View {
                                 } label: {
                                     HStack(spacing: MeeshySpacing.md) {
                                         Text(conv.name)
-                                            .foregroundColor(theme.textPrimary)
+                                            .foregroundStyle(theme.textPrimary)
                                         Spacer()
                                         if selected?.id == conv.id {
                                             // Selection is conveyed to VoiceOver by the
@@ -592,9 +518,8 @@ private struct ConversationPickerSheet: View {
                     }
                     if filtered.isEmpty {
                         AdaptiveContentUnavailableView(
-                            String(localized: "share.link.create.picker.empty.title", defaultValue: "Aucun groupe trouvé", bundle: .main),
-                            systemImage: "bubble.left.and.bubble.right",
-                            description: Text(String(localized: "share.link.create.picker.empty.description", defaultValue: "Créez un groupe ou une communauté pour partager un lien d'invitation", bundle: .main))
+                            String(localized: "share.link.create.picker.empty.title", defaultValue: "Aucun groupe : créez-en un pour partager un lien.", bundle: .main),
+                            systemImage: "bubble.left.and.bubble.right"
                         )
                     }
                 }
@@ -604,42 +529,12 @@ private struct ConversationPickerSheet: View {
             .navigationTitle(String(localized: "share.link.create.picker.title", defaultValue: "Choisir une conversation", bundle: .main))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
+                ToolbarItem(placement: .cancellationAction) {
                     Button(String(localized: "common.close", defaultValue: "Fermer", bundle: .main)) { isPresented = false }
                         .foregroundColor(MeeshyColors.shareAccent)
                 }
             }
         }
-    }
-}
-
-// MARK: - Expiration Option
-
-private enum ExpirationOption: String, CaseIterable {
-    case never, h24, d7, d30, m3
-
-    var label: String {
-        switch self {
-        case .never: String(localized: "share.link.create.expiration.never", defaultValue: "Jamais", bundle: .main)
-        case .h24:   String(localized: "share.link.create.expiration.h24", defaultValue: "24 heures", bundle: .main)
-        case .d7:    String(localized: "share.link.create.expiration.d7", defaultValue: "7 jours", bundle: .main)
-        case .d30:   String(localized: "share.link.create.expiration.d30", defaultValue: "30 jours", bundle: .main)
-        case .m3:    String(localized: "share.link.create.expiration.m3", defaultValue: "3 mois", bundle: .main)
-        }
-    }
-
-    var iso8601: String? {
-        let cal = Calendar.current
-        let now = Date()
-        let date: Date? = switch self {
-        case .never: nil
-        case .h24:   cal.date(byAdding: .hour, value: 24, to: now)
-        case .d7:    cal.date(byAdding: .day, value: 7, to: now)
-        case .d30:   cal.date(byAdding: .day, value: 30, to: now)
-        case .m3:    cal.date(byAdding: .month, value: 3, to: now)
-        }
-        guard let date else { return nil }
-        return WireDate.string(from: date)
     }
 }
 

@@ -15,7 +15,7 @@ import me.meeshy.sdk.model.sticker.StickerTemplateCatalog
  * Ce que le compositeur fait d'un choix de la feuille (#13847), décidé en pur avant tout octet : un emoji se pose en
  * glyphe, un gabarit avec ses emplacements (un gabarit d'heure rejoué depuis les Récents prend l'heure du moment), Mee,
  * un sticker de pack et une vignette de Mes stickers en IMAGE téléversée, comme iOS ; un Instant de Mee (#14345) en image
- * fixe du film avec ses mots, que seule la conversation envoie. `null` : rien ne se pose (gabarit
+ * fixe du film avec ses mots, envoyé en conversation et posé sur la scène (#22970). `null` : rien ne se pose (gabarit
  * inconnu, cadre à mots sans mots, sticker disparu du pack, choix que la scène ne sert pas).
  */
 internal sealed interface StickerChoiceRoute {

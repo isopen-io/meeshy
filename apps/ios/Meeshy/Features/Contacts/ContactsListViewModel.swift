@@ -5,14 +5,8 @@ import MeeshyUI
 
 @MainActor
 final class ContactsListViewModel: ObservableObject {
-    @Published var friends: [FriendRequestUser] = [] {
-        didSet { onlineCount = friends.filter { $0.isOnline == true }.count }
-    }
-    /// Compte des amis `isOnline` pour la puce « En ligne » — dérivé une fois par
-    /// changement de liste, pas à chaque rendu de la barre de filtres.
-    @Published private(set) var onlineCount = 0
+    @Published var friends: [FriendRequestUser] = []
     @Published var loadState: LoadState = .idle
-    @Published var activeFilter: ContactFilter = .all
     @Published var searchQuery: String = ""
 
     private let friendService: FriendServiceProviding
@@ -28,27 +22,10 @@ final class ContactsListViewModel: ObservableObject {
     /// et même valeur que `ForwardPickerViewModel.friendsFetchCap`.
     private static let friendsFetchCap = 500
 
+    /// Mes amis, ou ceux qui répondent à la recherche quand elle compte deux caractères ou plus.
+    /// La présence se lit sur chaque ligne ; elle ne filtre plus la liste.
     var filteredFriends: [FriendRequestUser] {
-        var result = friends
-
-        switch activeFilter {
-        case .online:
-            result = result.filter { $0.isOnline == true }
-        case .offline:
-            result = result.filter { $0.isOnline != true }
-        case .all, .phonebook, .affiliates:
-            break
-        }
-
-        if !searchQuery.isEmpty {
-            let query = searchQuery.lowercased()
-            result = result.filter {
-                $0.username.lowercased().contains(query) ||
-                $0.name.lowercased().contains(query)
-            }
-        }
-
-        return result
+        MyFriendsSections.matching(friends, query: searchQuery)
     }
 
     init(
@@ -217,10 +194,118 @@ final class ContactsListViewModel: ObservableObject {
         }
     }
 
-    // MARK: - Actions
+    // MARK: - Nom personnel
 
-    func setFilter(_ filter: ContactFilter) {
-        activeFilter = filter
-        HapticFeedback.light()
+    /// Renomme un ami pour le lecteur seul (#21418). Une saisie vide, ou égale à son nom de
+    /// profil, vide le nom personnel : la ligne suit de nouveau le profil.
+    /// La ligne change tout de suite ; le réseau confirme, ou elle revient à ce qu'elle était.
+    /// - Returns: `false` quand le serveur a refusé et que la ligne est revenue en arrière.
+    @discardableResult
+    func renameFriend(userId: String, to input: String) async -> Bool {
+        guard let friend = friends.first(where: { $0.id == userId }) else { return true }
+        let previous = friend.contactName
+        let requested: String? = ContactDisplayName.normalized(input).flatMap { $0 == friend.name ? nil : $0 }
+        guard requested != ContactDisplayName.normalized(previous ?? "") else { return true }
+
+        applyContactName(requested, to: userId)
+        do {
+            let served = try await friendService.setContactName(userId: userId, name: requested)
+            if served != requested { applyContactName(served, to: userId) }
+            return true
+        } catch {
+            applyContactName(previous, to: userId)
+            return false
+        }
+    }
+
+    private func applyContactName(_ name: String?, to userId: String) {
+        guard let index = friends.firstIndex(where: { $0.id == userId }) else { return }
+        friends[index] = friends[index].withContactName(name)
+        persistFriends()
+    }
+}
+
+// MARK: - Les sections de « Mes amis »
+
+/// Une section de « Mes amis » (V2 de la planche des vues complexes), dans l'ordre de la liste.
+nonisolated enum MyFriendsSection: String, CaseIterable, Sendable {
+    case onMeeshy = "on-meeshy"
+    case phonebookOnMeeshy = "phonebook-on-meeshy"
+    case toInvite = "to-invite"
+
+    /// Le titre de la section, et le libellé de sa puce.
+    var title: String {
+        switch self {
+        case .onMeeshy:
+            return String(localized: "contacts.section.on-meeshy", defaultValue: "Sur Meeshy", bundle: .main)
+        case .phonebookOnMeeshy:
+            return String(localized: "contacts.section.phonebook-on-meeshy", defaultValue: "Carnet sur Meeshy", bundle: .main)
+        case .toInvite:
+            return String(localized: "contacts.section.to-invite", defaultValue: "À inviter", bundle: .main)
+        }
+    }
+}
+
+/// Ce que « Mes amis » montre, section par section : « Sur Meeshy » (mes amis), « Carnet sur Meeshy »
+/// (les contacts du carnet qui ont un compte et ne sont pas encore mes amis), « À inviter » (les autres).
+///
+/// La règle est pure. À partir de deux caractères, la recherche porte sur toute la vue : chaque section
+/// ne garde que ce qui répond.
+nonisolated struct MyFriendsSections: Equatable {
+    /// Sous ce nombre de caractères, la saisie n'est pas une recherche.
+    static let minimumQueryLength = 2
+
+    let friends: [FriendRequestUser]
+    let phonebookOnMeeshy: [DirectoryContact]
+    let toInvite: [DirectoryContact]
+
+    static func resolve(friends: [FriendRequestUser], phonebook: [DirectoryContact], query: String) -> MyFriendsSections {
+        let friendIds = Set(friends.map(\.id))
+        let needle = normalized(query)
+        let contacts = needle.map { text in phonebook.filter { PhonebookViewModel.matches($0, query: text) } } ?? phonebook
+        return MyFriendsSections(
+            friends: matching(friends, query: query),
+            phonebookOnMeeshy: contacts.filter { contact in
+                guard contact.isOnMeeshy else { return false }
+                return contact.matchedUser.map { !friendIds.contains($0.id) } ?? true
+            },
+            toInvite: contacts.filter { !$0.isOnMeeshy }
+        )
+    }
+
+    /// Les amis qui répondent à la recherche, ou tous sous deux caractères.
+    static func matching(_ friends: [FriendRequestUser], query: String) -> [FriendRequestUser] {
+        guard let needle = normalized(query) else { return friends }
+        return friends.filter {
+            $0.username.lowercased().contains(needle)
+                || $0.name.lowercased().contains(needle)
+                || $0.shownName.lowercased().contains(needle)
+        }
+    }
+
+    /// La recherche est active : deux caractères ou plus, sans les blancs.
+    static func isSearching(_ query: String) -> Bool {
+        normalized(query) != nil
+    }
+
+    private static func normalized(_ query: String) -> String? {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        return trimmed.count >= minimumQueryLength ? trimmed : nil
+    }
+
+    /// Les sections non vides, dans l'ordre de la liste : ce sont les puces du rail.
+    var filled: [MyFriendsSection] {
+        MyFriendsSection.allCases.filter { count(of: $0) > 0 }
+    }
+
+    var isEmpty: Bool { filled.isEmpty }
+
+    /// Le compte du titre de section, et donc de sa puce.
+    func count(of section: MyFriendsSection) -> Int {
+        switch section {
+        case .onMeeshy: return friends.count
+        case .phonebookOnMeeshy: return phonebookOnMeeshy.count
+        case .toInvite: return toInvite.count
+        }
     }
 }

@@ -1,6 +1,9 @@
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { describe, expect, test } from 'bun:test';
 
-import { pageDiagnostics, watchPage } from './browser.mjs';
+import { chromiumCandidates, pageDiagnostics, watchPage } from './browser.mjs';
 
 /**
  * UN GATE DE PEAU QUI EXPIRE DOIT DIRE POURQUOI (#6971).
@@ -94,5 +97,84 @@ describe("le diagnostic d'un gate de peau", () => {
     expect(report).toContain('la cause du grand gabarit');
     expect(report).toContain('/links/share/new');
     expect(report).toContain('/links');
+  });
+});
+
+/**
+ * OÙ EST CHROMIUM — LA QUESTION SE RÉSOUT, ELLE NE S'ÉPINGLE PAS (#21936).
+ *
+ * `browser.mjs` annonçait « trois sources » dont la deuxième est « le conteneur
+ * de développement S'IL PORTE le binaire », et n'en connaissait qu'un chemin
+ * figé : `/opt/pw-browsers/chromium-1194/chrome-linux/chrome`. Le conteneur
+ * porte `chromium-1243`, la version de Playwright du dépôt attend
+ * `chromium-1255` : les deux candidats absents, les 81 gardes de navigateur du
+ * dépôt mouraient sur `Executable doesn't exist` avant leur premier témoin.
+ *
+ * C'est la leçon 551 appliquée à elle-même. Elle avait conclu que le réglage
+ * appartenait à ce module partagé, « une seule ligne à corriger le jour où le
+ * conteneur change de version ». Le jour est venu ; personne ne pouvait le
+ * voir, puisque le défaut ne se montre que sur une machine dont la révision
+ * diffère de celle qui a écrit la ligne. **Un réglage d'environnement qui se
+ * corrige à la main le jour d'un changement est un réglage qui sera faux** :
+ * la seule forme qui tienne énumère ce qui EST là.
+ *
+ * L'ordre porte la sûreté du lot. `null` — la résolution de Playwright — passe
+ * en premier : c'est le chemin que la CI emprunte déjà aujourd'hui, le chemin
+ * épinglé étant absent des runners GitHub. Les candidats de conteneur ne sont
+ * essayés qu'après son échec, qui ne survient pas en CI.
+ */
+describe('où est Chromium', () => {
+  const withEnv = <T>(patch: Record<string, string | undefined>, body: () => T): T => {
+    const saved = Object.keys(patch).map((key) => [key, process.env[key]] as const);
+    for (const [key, value] of Object.entries(patch)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+    try {
+      return body();
+    } finally {
+      for (const [key, value] of saved) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+    }
+  };
+
+  const unforced = { CHROMIUM: undefined, PW_CHROMIUM: undefined };
+
+  test('$CHROMIUM tranche seul : aucun autre candidat ne sera essayé', () => {
+    expect(withEnv({ ...unforced, CHROMIUM: '/choisi/par/la/main' }, chromiumCandidates)).toEqual(['/choisi/par/la/main']);
+  });
+
+  test('$PW_CHROMIUM tranche aussi — le nom que le générateur des cadres emploie déjà', () => {
+    expect(withEnv({ ...unforced, PW_CHROMIUM: '/autre/nom' }, chromiumCandidates)).toEqual(['/autre/nom']);
+  });
+
+  test("sans variable, le PREMIER candidat est la résolution de Playwright — l'identité de la CI", () => {
+    expect(withEnv(unforced, chromiumCandidates)[0]).toBeNull();
+  });
+
+  test('sans variable, tout candidat NOMMÉ existe sur ce disque : un chemin épinglé ne peut plus entrer', () => {
+    const named = withEnv(unforced, chromiumCandidates).filter((candidate) => candidate !== null);
+    expect(named.filter((candidate) => !existsSync(candidate))).toEqual([]);
+  });
+
+  test('un conteneur qui porte un Chromium sous /opt/pw-browsers en propose au moins un', () => {
+    if (!existsSync('/opt/pw-browsers')) return;
+    expect(withEnv(unforced, chromiumCandidates).length).toBeGreaterThan(1);
+  });
+
+  // La garde porte sur le CODE, pas sur la prose : une révision nommée entre
+  // accents graves explique le défaut et doit rester lisible, tandis qu'un
+  // chemin épinglé vit dans un littéral de chaîne. D'où les guillemets dans le
+  // motif — et la garde se juge donc aussi elle-même, ce fichier compris.
+  test("aucune garde de apps/web n'épingle une révision de Chromium dans un littéral", () => {
+    const root = new URL('..', import.meta.url).pathname;
+    const sources = readdirSync(root, { recursive: true, encoding: 'utf8' })
+      .filter((entry) => entry.endsWith('.mjs') || entry.endsWith('.ts'))
+      .map((entry) => join(root, entry))
+      .filter((file) => statSync(file).isFile());
+    const pinned = sources.filter((file) => /['"][^'"\n]*chromium[_a-z]*-\d+\//.test(readFileSync(file, 'utf8')));
+    expect(pinned.map((file) => file.slice(root.length))).toEqual([]);
   });
 });

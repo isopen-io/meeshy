@@ -102,6 +102,12 @@ struct ComposerTrailingRail: View {
     /// pouce (#8713), comme pour le dessin.
     var footFollowsOptions: Bool = false
 
+    /// **Les actions de l'objet RÉGLÉ, sous l'historique** (#5028) : la
+    /// corbeille, puis l'ordre des plans quand l'hôte le sert. Déjà filtrées
+    /// par `ComposerObjectEditorRail.objectActions` — la vue ne décide de rien.
+    /// Vide sur la scène, dont la barre de sélection porte « Retirer ».
+    var footActions: [StoryCanvasContextAction] = []
+
     @State private var lastTapped: String?
 
     /// **Le rail n'existe que s'il porte quelque chose** : une option, un
@@ -109,7 +115,7 @@ struct ComposerTrailingRail: View {
     /// passe encore. Sur la scène, le `[+]` vit à la barre haute (#8713).
     private var isEmpty: Bool {
         actions.isEmpty && onAddSlide == nil && onUndo == nil && onRedo == nil && options.isEmpty
-            && onTime == nil
+            && onTime == nil && footActions.isEmpty
     }
 
     var body: some View {
@@ -197,6 +203,7 @@ struct ComposerTrailingRail: View {
                 tile(symbol: "arrow.uturn.forward", label: ComposerHistoryCopy.redo,
                      key: "redo", isOn: false, action: onRedo)
             }
+            ForEach(footActions.map { AsyncRenderRow(id: $0, content: footTile($0)) }, content: asyncRenderRowContent)
             if let onAddSlide {
                 tile(symbol: "plus.rectangle.on.rectangle", label: ComposerTrailingRailCopy.addSlide,
                      key: "slide.add", isOn: false, action: onAddSlide)
@@ -208,6 +215,14 @@ struct ComposerTrailingRail: View {
     /// le rail gauche depuis #10358) — glyphe BLANC en relief par son ombre,
     /// JAUNE quand l'outil qu'il ouvre est actif. La cible reste le cadre de
     /// `railWidth`, 44 pt ; le libellé reste le nom accessible.
+    private func footTile(_ action: StoryCanvasContextAction) -> some View {
+        tile(symbol: action.systemImage, label: action.title,
+             key: String(describing: action), isOn: false,
+             tint: action == .delete ? MeeshyColors.error : ComposerFloatingRailInk.rest) {
+            onAction?(action)
+        }
+    }
+
     private func tile(symbol: String,
                       label: String,
                       key: String,
@@ -217,9 +232,8 @@ struct ComposerTrailingRail: View {
         Button {
             lastTapped = key
             action()
-            HapticFeedback.light()
         } label: {
-            Image(systemName: symbol)
+            Image(meeshySymbol: symbol)
                 .font(.title3.weight(.semibold))
                 .symbolRenderingMode(.hierarchical)
                 .foregroundColor(ComposerFloatingRailInk.floating(active: isOn, restTint: tint))
@@ -290,7 +304,6 @@ struct ComposerTrailingRail: View {
         Button {
             lastTapped = "slide.add"
             action()
-            HapticFeedback.light()
         } label: {
             Image(systemName: "plus.rectangle.on.rectangle")
                 .font(.title3)
@@ -308,7 +321,6 @@ struct ComposerTrailingRail: View {
         Button {
             lastTapped = String(describing: action)
             onAction?(action)
-            HapticFeedback.light()
         } label: {
             Image(systemName: action.systemImage)
                 .font(.title3)

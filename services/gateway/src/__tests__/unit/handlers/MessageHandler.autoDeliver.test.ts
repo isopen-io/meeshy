@@ -73,19 +73,37 @@ function makeHandler(overrides: {
 
   const readStatusService: any = {
     markMessagesAsReceived: jest.fn().mockResolvedValue(undefined),
+    // Le repli AGRÉGÉ. Il reste doublé pour que les témoins puissent assert
+    // qu'il n'est PLUS appelé : depuis #21006 la diffusion se résout par
+    // message, et ce repli nommait le dernier message du FIL — pas celui qu'on
+    // vient de livrer.
     getLatestMessageSummary: jest.fn().mockResolvedValue({
+      messageId: 'aggregate-should-not-be-used',
       totalMembers: 2,
       deliveredCount: 1,
       readCount: 0
-    })
+    }),
+    // La résolution PAR MESSAGE, que `broadcastReadStatus` emprunte quand
+    // l'appelant déclare `messageIds`. Sans elle dans ce double, l'unité
+    // retombe sur l'agrégat et le harnais DÉSACTIVE le correctif en restant
+    // vert (c'est ce qui est arrivé à deux autres harnais du dépôt).
+    getConversationReadStatuses: jest.fn(async (_conversationId: string, ids: string[]) =>
+      new Map(ids.map((id) => [id, { totalMembers: 2, receivedCount: 1, readCount: 0, readByAllAt: null }]))
+    )
   };
 
   const showReadReceipts = overrides.showReadReceipts ?? true;
   const privacyPreferencesService: any = {
+    // DEUX lectures, et elles répondent à deux questions : celle-ci dit « qui
+    // peut être NOMMÉ » (choisir l'acteur parmi N destinataires), celle d'en
+    // dessous est le VERROU de l'unité partagée (« l'accusé de CET acteur
+    // peut-il partir ? »). Elles partagent la même surcharge, sans quoi le
+    // double ferait divergER deux verdicts que la production tient identiques.
     getPreferencesForUsers: jest.fn().mockImplementation(
       async (users: Array<{ id: string; isAnonymous: boolean }>) =>
         new Map(users.map((u) => [u.id, { showReadReceipts }]))
-    )
+    ),
+    shouldShowReadReceipts: jest.fn().mockResolvedValue(showReadReceipts)
   };
 
   const connectedUsers = new Map<string, unknown>();
@@ -171,6 +189,87 @@ describe('MessageHandler — auto-deliver to online recipients', () => {
       userId: onlineUserId,
       summary: { totalMembers: 2, deliveredCount: 1, readCount: 0 }
     });
+  });
+
+  /**
+   * #21006 — LE témoin du lot : l'accusé nomme le message LIVRÉ.
+   *
+   * Ce site composait sa charge à la main, et son résumé venait de
+   * `getLatestMessageSummary(conversationId)` — qui ne reçoit PAS `message.id`
+   * et lit le DERNIER message non supprimé du fil (`orderBy: { createdAt:
+   * 'desc' }`). Deux messages A puis B envoyés dans la même fenêtre : l'éventail
+   * de A gelait la remise de A puis servait un résumé nommant B, et les clients
+   * appliquant le résumé PAR message (`findCachedThreadMessage(…,
+   * summary.messageId)` côté web), **la coche de A n'avançait jamais**.
+   *
+   * #21006 EXONÉRAIT ce site — « son agrégat EST le message qui vient
+   * d'arriver ». Vrai du cas nominal (un seul message en vol), faux dès qu'il y
+   * en a deux, et vérifiable sur la SIGNATURE du producteur.
+   */
+  it('names the DELIVERED message, never the thread’s latest', async () => {
+    const { handler, readStatusService, emit } = makeHandler({ onlineUsers: [onlineUserId] });
+
+    await handler.autoDeliverToOnlineRecipients(
+      { id: messageId, senderId: senderParticipantId } as any,
+      conversationId
+    );
+
+    expect(emit).toHaveBeenCalledTimes(1);
+    expect(emit.mock.calls[0][1].summary.messageId).toBe(messageId);
+    // La résolution passe par la carte PAR MESSAGE, sur l'id livré, et l'agrégat
+    // n'est plus consulté du tout.
+    expect(readStatusService.getConversationReadStatuses).toHaveBeenCalledWith(
+      conversationId,
+      [messageId],
+      null
+    );
+    expect(readStatusService.getLatestMessageSummary).not.toHaveBeenCalled();
+  });
+
+  /**
+   * Le VERROU de la préférence vit désormais dans l'unité partagée, et il n'y en
+   * a qu'un. Les deux lectures du double sont dissociées ici EXPRÈS : la lecture
+   * groupée dit « qui peut être nommé » (elle autorise), le verrou de l'unité
+   * dit « cet accusé part-il » (il refuse). Les lier au même drapeau rendrait ce
+   * témoin incapable de dire LEQUEL a tu la diffusion.
+   */
+  it('the shared unit’s preference lock is the one that silences the receipt', async () => {
+    const { handler, readStatusService, privacyPreferencesService, emit } = makeHandler({
+      onlineUsers: [onlineUserId]
+    });
+    privacyPreferencesService.shouldShowReadReceipts.mockResolvedValue(false);
+
+    await handler.autoDeliverToOnlineRecipients(
+      { id: messageId, senderId: senderParticipantId } as any,
+      conversationId
+    );
+
+    // L'ENREGISTREMENT a lieu : la préférence tait la diffusion, elle n'annule
+    // jamais l'écriture.
+    expect(readStatusService.markMessagesAsReceived).toHaveBeenCalledWith(
+      onlineParticipantId,
+      conversationId,
+      messageId
+    );
+    expect(emit).not.toHaveBeenCalled();
+  });
+
+  /**
+   * Ce qui part À CÔTÉ de l'accusé — la question de la leçon 275, portée d'une
+   * garde de confidentialité à une CONVERSION : l'unité partagée émet aussi
+   * `conversation:unread-updated`, mais seulement derrière `actorReadSync`, qui
+   * n'existe que pour un `read`. Sur un `received`, rien d'autre ne doit partir.
+   */
+  it('carries no other event alongside the receipt', async () => {
+    const { handler, emit } = makeHandler({ onlineUsers: [onlineUserId] });
+
+    await handler.autoDeliverToOnlineRecipients(
+      { id: messageId, senderId: senderParticipantId } as any,
+      conversationId
+    );
+
+    const events = emit.mock.calls.map((c: unknown[]) => c[0]);
+    expect(events).toEqual(['read-status:updated']);
   });
 
   it('marks all online recipients in parallel and acks with the first of them', async () => {

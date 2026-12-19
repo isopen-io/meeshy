@@ -150,8 +150,13 @@ public enum BringSendOutcome: Sendable, Equatable {
     case quota
     /// Pas de réseau.
     case offline
+    /// 404 `BRING_CANCELLED` (#23953) — un arrêt a devancé la sonnerie : l'expéditeur vient d'annuler, rien à dire.
+    case cancelled
     /// Tout le reste (503, panne) : réessayer.
     case failed
+
+    /// Le code servi quand un arrêt devance la sonnerie (`BRING_ERROR_CODES.CANCELLED`).
+    public static let cancelledCode = "BRING_CANCELLED"
 
     public static func from(_ error: Error) -> BringSendOutcome {
         if let urlError = error as? URLError {
@@ -160,6 +165,7 @@ public enum BringSendOutcome: Sendable, Equatable {
         guard let meeshyError = error as? MeeshyError else { return .failed }
         switch meeshyError {
         case .forbidden: return .gone
+        case .rejected(let rejection) where rejection.code == cancelledCode: return .cancelled
         case .server(let statusCode, _) where statusCode == 429: return .quota
         case .network: return .offline
         default: return .failed
@@ -168,27 +174,48 @@ public enum BringSendOutcome: Sendable, Equatable {
 }
 
 /// `GET|PUT /relations/:userId/settings` — les réglages que JE pose pour l'autre. Deux familles sont lues : les
-/// préférences de RÉCEPTION (`bringBlocked`, #13936 ; `talkieBlocked`, #13935), ouvertes par défaut, et les partages
+/// préférences de RÉCEPTION (`bringBlocked`, #13936 ; `talkieBlocked`, #13935 ; `togetherBlocked`, #17023), ouvertes par défaut, et les partages
 /// de MON écoute (`listeningCategoryShared`, accordé dès Proche ; `listeningTitleShared`, accordé au rituel du Sang),
 /// REFUSÉS par défaut (#16803). Un champ absent (serveur plus ancien) vaut sa valeur par défaut.
+///
+/// Les ABONNEMENTS (#19433, serveur #19434) n'ont pas de défaut côté client : `nil` = le serveur ne les sert pas
+/// encore, et l'écran ne montre pas l'interrupteur — jamais un état inventé. Il en va de même de
+/// `bloodLocationMuted` (#19479, serveur #19454) : ne plus recevoir la position continue d'un Sang.
 public struct RelationPersonSettings: Decodable, Sendable, Equatable {
     public let userId: String
     public let bringBlocked: Bool
     public let talkieBlocked: Bool
+    /// Couper les invitations « regarder ou écouter ensemble » de CETTE personne (#17023, #17988).
+    public let togetherBlocked: Bool
     public let listeningCategoryShared: Bool
     public let listeningTitleShared: Bool
+    /// Être prévenu des nouveautés de CETTE personne, en exception au cran par cercle (#14062) ; `nil` = non servi.
+    public let newsNotify: Bool?
+    /// Ne plus recevoir la position continue de CE Sang ; `nil` = non servi, et la sortie n'existe pas.
+    public let bloodLocationMuted: Bool?
+    /// Ce que le serveur dit du verrou du Sang (#20361) : `lockedByLevel`, `bloodBundleAccepted`, `ritualSharesLocked`
+    /// — tous `nil` d'un serveur d'avant, et le verrou n'existe pas.
+    public let bloodLock: RelationBloodLock
+    public let bloodBundleAccepted: Bool?
 
-    public init(userId: String, bringBlocked: Bool, talkieBlocked: Bool = false,
-                listeningCategoryShared: Bool = false, listeningTitleShared: Bool = false) {
+    public init(userId: String, bringBlocked: Bool, talkieBlocked: Bool = false, togetherBlocked: Bool = false,
+                listeningCategoryShared: Bool = false, listeningTitleShared: Bool = false, newsNotify: Bool? = nil,
+                bloodLocationMuted: Bool? = nil, bloodLock: RelationBloodLock = .open, bloodBundleAccepted: Bool? = nil) {
         self.userId = userId
         self.bringBlocked = bringBlocked
         self.talkieBlocked = talkieBlocked
+        self.togetherBlocked = togetherBlocked
         self.listeningCategoryShared = listeningCategoryShared
         self.listeningTitleShared = listeningTitleShared
+        self.newsNotify = newsNotify
+        self.bloodLocationMuted = bloodLocationMuted
+        self.bloodLock = bloodLock
+        self.bloodBundleAccepted = bloodBundleAccepted
     }
 
     private enum CodingKeys: String, CodingKey {
-        case userId, bringBlocked, talkieBlocked, listeningCategoryShared, listeningTitleShared
+        case userId, bringBlocked, talkieBlocked, togetherBlocked, listeningCategoryShared, listeningTitleShared, newsNotify, bloodLocationMuted
+        case lockedByLevel, bloodBundleAccepted, ritualSharesLocked
     }
 
     public init(from decoder: Decoder) throws {
@@ -196,14 +223,37 @@ public struct RelationPersonSettings: Decodable, Sendable, Equatable {
         userId = try c.decode(String.self, forKey: .userId)
         bringBlocked = (try? c.decodeIfPresent(Bool.self, forKey: .bringBlocked)) ?? false
         talkieBlocked = (try? c.decodeIfPresent(Bool.self, forKey: .talkieBlocked)) ?? false
+        togetherBlocked = (try? c.decodeIfPresent(Bool.self, forKey: .togetherBlocked)) ?? false
         listeningCategoryShared = (try? c.decodeIfPresent(Bool.self, forKey: .listeningCategoryShared)) ?? false
         listeningTitleShared = (try? c.decodeIfPresent(Bool.self, forKey: .listeningTitleShared)) ?? false
+        newsNotify = try? c.decodeIfPresent(Bool.self, forKey: .newsNotify)
+        bloodLocationMuted = try? c.decodeIfPresent(Bool.self, forKey: .bloodLocationMuted)
+        bloodLock = RelationBloodLock(lockedByLevel: try? c.decodeIfPresent(Bool.self, forKey: .lockedByLevel),
+                                      ritualSharesLocked: try? c.decodeIfPresent(Bool.self, forKey: .ritualSharesLocked))
+        bloodBundleAccepted = try? c.decodeIfPresent(Bool.self, forKey: .bloodBundleAccepted)
+    }
+
+    /// L'abonnement servi, ou `nil` quand le serveur ne le sert pas.
+    public func isSubscribed(_ subscription: RelationSubscription) -> Bool? {
+        switch subscription {
+        case .news: return newsNotify
+        }
     }
 
     public func isBlocked(_ setting: RelationReceptionSetting) -> Bool {
         switch setting {
         case .bring: return bringBlocked
         case .talkie: return talkieBlocked
+        case .together: return togetherBlocked
+        case .bloodLocation: return bloodLocationMuted ?? false
+        }
+    }
+
+    /// Le serveur sert-il cette préférence ? Bring, talkie et « ensemble », toujours ; la position d'un Sang, depuis #19454.
+    public func isServed(_ setting: RelationReceptionSetting) -> Bool {
+        switch setting {
+        case .bring, .talkie, .together: return true
+        case .bloodLocation: return bloodLocationMuted != nil
         }
     }
 
@@ -222,11 +272,22 @@ public enum RelationShareGrant: String, Sendable, Equatable, CaseIterable {
     case listeningCategory = "listeningCategoryShared"
 }
 
+/// Un ABONNEMENT que je pose pour une personne (#19433) : être prévenu de ce qu'elle fait, en exception au cran par
+/// cercle. `rawValue` est le champ du corps de `PUT /relations/:userId/settings`, écrit seul (corps strict) ; il ne
+/// s'écrit que si le serveur l'a servi.
+public enum RelationSubscription: String, Sendable, Equatable, CaseIterable {
+    case news = "newsNotify"
+}
+
 /// Une préférence de RÉCEPTION posée pour une personne : ouverte par défaut, coupée par un blocage que l'autre ne
 /// voit pas. `rawValue` est le champ du corps de `PUT /relations/:userId/settings`, écrit seul (corps strict).
 public enum RelationReceptionSetting: String, Sendable, Equatable, CaseIterable {
     case bring = "bringBlocked"
     case talkie = "talkieBlocked"
+    /// Couper les invitations « regarder ou écouter ensemble » (#17023, #17988).
+    case together = "togetherBlocked"
+    /// Ne plus recevoir la position continue d'un Sang (#19479, serveur #19454) ; écrit seulement si servi.
+    case bloodLocation = "bloodLocationMuted"
 }
 
 /// Les instants ISO 8601 du contrat, avec ou sans millisecondes.

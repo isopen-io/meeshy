@@ -14,15 +14,21 @@ import type { PrismaClient } from '@meeshy/shared/prisma/client';
 
 // ─── Mocks ───────────────────────────────────────────────────────────────────
 
-jest.mock('@meeshy/shared/types/socketio-events', () => ({
-  SERVER_EVENTS: {
-    COMMENT_REACTION_ADDED: 'comment:reaction-added',
-    COMMENT_REACTION_REMOVED: 'comment:reaction-removed',
-  },
-  ROOMS: {
-    post: (id: string) => `post:${id}`,
-  },
-}));
+/**
+ * **PAS DE DOUBLE DE CE MODULE — il n'expose que des CONSTANTES pures.**
+ *
+ * Il portait un double PARTIEL : deux entrées de `SERVER_EVENTS` et le seul
+ * `ROOMS.post`. C'est l'anti-patron que le dépôt documente quatre fois
+ * (cycles 86, 91, 93, 104) — « un double partiel perd en silence tout ce que le
+ * module GAGNE », et il ne se signale qu'au moment où le module grandit. Il
+ * s'est signalé ici : #20337 a fait servir à l'acteur sa charge filtrée sur
+ * `ROOMS.user(actorId)`, et sous ce double `ROOMS.user` valait `undefined` —
+ * l'appel JETAIT, la diffusion n'avait jamais lieu, et le rouge accusait le
+ * code au lieu du harnais.
+ *
+ * Le remède du dépôt pour un module de constantes pures n'est même pas
+ * `jest.requireActual` : c'est l'absence de double.
+ */
 
 jest.mock('../../../utils/logger-enhanced', () => ({
   enhancedLogger: {
@@ -43,9 +49,16 @@ jest.mock('../../../middleware/validation', () => ({
 // The factory assigns the shared object so that the module-level singleton created
 // inside CommentReactionHandler.ts gets the same reference we can mutate in tests.
 var rateLimiterMockObj: { checkLimit: jest.MockedFunction<() => Promise<boolean>> };
+// #22036 — double de module ENTIER : vraie table des budgets + port complet,
+// dérivé du `checkLimit` que cette suite pilote (son objet reste mutable).
 jest.mock('../../../utils/socket-rate-limiter', () => {
+  const { limiterModuleDouble } = require('../../../__tests__/helpers/socket-rate-limiter-double');
   rateLimiterMockObj = { checkLimit: jest.fn<() => Promise<boolean>>().mockResolvedValue(true) };
-  return { SocketRateLimiter: jest.fn(() => rateLimiterMockObj) };
+  return limiterModuleDouble({
+    actual: jest.requireActual('../../../utils/socket-rate-limiter'),
+    probes: { allowed: (...a: unknown[]) => rateLimiterMockObj.checkLimit(...(a as [])) },
+    instance: { checkLimit: rateLimiterMockObj.checkLimit },
+  });
 });
 
 jest.mock('../../../services/posts/postVisibility', () => ({
@@ -101,6 +114,14 @@ function makeSocket(id = SOCKET_ID): Socket {
  */
 function makePrisma(overrides: Record<string, any> = {}): PrismaClient {
   const base = {
+    // Lue par la diffusion d'activité (#20236) : aucun blocage ici, donc aucune
+    // exclusion. Une lecture ABSENTE fermerait la diffusion — c'est voulu en
+    // production, et un double muet en ferait un faux rouge ici.
+    user: {
+      findMany: jest.fn<any>().mockResolvedValue([]),
+      findUnique: jest.fn<any>().mockResolvedValue(null),
+      findFirst: jest.fn<any>().mockResolvedValue(null),
+    },
     postComment: {
       findUnique: jest.fn<any>().mockResolvedValue({
         authorId: 'comment-author-1',
@@ -126,6 +147,7 @@ function makePrisma(overrides: Record<string, any> = {}): PrismaClient {
   return {
     ...base,
     ...overrides,
+    user: { ...base.user, ...(overrides['user'] ?? {}) },
     post: { ...base.post, ...(overrides['post'] ?? {}) },
     postComment: { ...base.postComment, ...(overrides['postComment'] ?? {}) },
   } as unknown as PrismaClient;
@@ -155,10 +177,30 @@ function makeNotificationService() {
 
 function makeIo() {
   const emit = jest.fn<any>();
-  return {
-    to: jest.fn<any>().mockReturnValue({ emit }),
-    _emit: emit,
-  };
+  /**
+   * `except` depuis #20236 : l'activité d'un commentaire retire les rooms
+   * personnelles séparées de l'acteur et de l'auteur.
+   *
+   * **Et le double est CHAÎNABLE depuis #23833**, parce que le contrat réel
+   * l'est : `io.to(a).to(b).except(c).emit()`. Un double dont `to` rend un
+   * objet SANS `.to` fait lever la chaîne au deuxième maillon — et ce `throw`
+   * est avalé par le `try` du handler, qui rend alors une réponse d'ERREUR. Le
+   * symptôme n'est donc pas « la mauvaise room » mais « la mauvaise réponse »,
+   * et les deux témoins qui assertaient `io.to` avec la room du post seraient
+   * restés VERTS, puisque le premier maillon, lui, est bien appelé.
+   *
+   * `_rooms` accumule TOUTES les adresses de la chaîne — c'est la seule façon
+   * d'asserter l'audience d'une émission qui en compose plusieurs.
+   */
+  const rooms: string[] = [];
+  const excepted: string[] = [];
+  const chain = (): any => ({
+    to: jest.fn<any>((room: string) => { rooms.push(room); return chain(); }),
+    except: jest.fn<any>((r: string | string[]) => { excepted.push(...(Array.isArray(r) ? r : [r])); return chain(); }),
+    emit,
+  });
+  const to = jest.fn<any>((room: string) => { rooms.push(room); return chain(); });
+  return { to, _emit: emit, _rooms: rooms, _excepted: excepted };
 }
 
 function makeConnectedUsers() {
@@ -569,4 +611,29 @@ describe('CommentReactionHandler', () => {
       await expect(handler.handleRequestSync(makeSocket(), { commentId: COMMENT_ID })).resolves.toBeUndefined();
     });
   });
+
+  describe('quota de synchronisation séparé (#18100)', () => {
+    it('resynchroniser quarante commentaires ne refuse pas la réaction suivante', async () => {
+      const counts = new Map<string, number>();
+      rateLimiterMockObj.checkLimit.mockImplementation((...args: unknown[]) => {
+        const [userId, config] = args as [string, { maxRequests: number; keyPrefix?: string }];
+        const key = `${config.keyPrefix}:${userId}`;
+        const count = (counts.get(key) ?? 0) + 1;
+        counts.set(key, count);
+        return Promise.resolve(count <= config.maxRequests);
+      });
+      const { handler, commentReactionService } = buildHandler();
+      const socket = makeSocket();
+      for (const index of Array.from({ length: 40 }, (_, i) => i)) {
+        await handler.handleRequestSync(socket, { commentId: `comment-${index}` });
+      }
+      const callback = jest.fn<any>();
+
+      await handler.handleAddReaction(socket, { commentId: COMMENT_ID, postId: POST_ID, emoji: '❤️' }, callback);
+
+      expect(callback).not.toHaveBeenCalledWith(expect.objectContaining({ error: 'Rate limit exceeded' }));
+      expect(commentReactionService.addReaction).toHaveBeenCalledTimes(1);
+    });
+  });
 });
+

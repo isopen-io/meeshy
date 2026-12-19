@@ -52,6 +52,26 @@ class BubbleContentBuilderSystemNoticeTest {
         assertThat(build(notice(wrong)).text).isEqualTo("repli")
     }
 
+    private fun callAction(action: String, callId: String = "call-1") =
+        """{"kind":"call-action","actor":{"participantId":"p1","displayName":"Karim"},"action":"$action","callId":"$callId"}"""
+
+    @Test
+    fun `a call action notice is a system line composed in the reader language (#24124)`() {
+        val content = build(notice(callAction("screenshot")))
+        assertThat(content.isSystem).isTrue()
+        assertThat(content.text).isEqualTo("Karim a fait une capture d’écran de l’appel")
+        assertThat(build(notice(callAction("screen-recording")), language = "en").text)
+            .isEqualTo("Karim started a screen recording of the call")
+        assertThat(build(notice(callAction("screen-share")), language = "de").text).isEqualTo("Karim hat den Bildschirm geteilt")
+    }
+
+    @Test
+    fun `an unknown call action or an empty call id falls back on the stored text`() {
+        assertThat(build(notice(callAction("screen-photo"))).text).isEqualTo("repli")
+        assertThat(build(notice(callAction("screenshot", callId = ""))).text).isEqualTo("repli")
+        assertThat(build(notice(callAction("screenshot"), source = null)).text).isEqualTo("repli")
+    }
+
     @Test
     fun `an arrivals line caps the names and offers to say hi`() {
         val line = notice(

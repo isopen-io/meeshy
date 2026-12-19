@@ -33,7 +33,7 @@ final class AvatarBannerNoRetryWiringTests: XCTestCase {
     }
 
     func test_conversationInfoSheetHeroBanner_suppressesRetryOverlay() throws {
-        let source = try appSource("Meeshy/Features/Main/Components/ConversationInfoSheet.swift")
+        let source = try appSource("Meeshy/Features/Main/Components/ConversationInfoSheet+Header.swift")
         let hero = try block(
             from: "private var heroBannerImage: some View {",
             upTo: "private var heroBannerPlaceholder",
@@ -48,9 +48,9 @@ final class AvatarBannerNoRetryWiringTests: XCTestCase {
     /// zone de toucher, et l'image ({{20,-116},{400,600}}) recouvrait l'en-tête
     /// de la feuille — la roue dentée et « Fermer » ne répondaient plus.
     func test_conversationInfoSheetHeroBanner_neverCapturesTouchesOutsideItsFrame() throws {
-        let source = try appSource("Meeshy/Features/Main/Components/ConversationInfoSheet.swift")
+        let source = try appSource("Meeshy/Features/Main/Components/ConversationInfoSheet+Header.swift")
         let hero = try block(
-            from: "private var heroConversationHeader: some View {",
+            from: "var heroConversationHeader: some View {",
             upTo: "// Avatar overlapping banner",
             in: source
         )
@@ -63,8 +63,13 @@ final class AvatarBannerNoRetryWiringTests: XCTestCase {
         XCTAssertTrue(hero.contains(".contentShape("),
                       "The banner's hit area must be bounded to its own frame.")
 
-        XCTAssertTrue(source.contains("headerBar\n                    .zIndex(1)"),
-                      "The header bar must sit above the content that follows it, so no overflow can cover its buttons.")
+        // #17907 — Fermer et Réglages flottent en surimpression du défilement, comme sur la fiche profil :
+        // aucun débordement du contenu ne peut les recouvrir.
+        let sheet = try appSource("Meeshy/Features/Main/Components/ConversationInfoSheet.swift")
+        XCTAssertTrue(sheet.contains(".overlay(alignment: .topLeading) { closeButton }"),
+                      "Close must float above the scrolling content, so no overflow can cover it.")
+        XCTAssertTrue(sheet.contains(".overlay(alignment: .topTrailing) { settingsButton }"),
+                      "Settings must float above the scrolling content, so no overflow can cover it.")
     }
 
     func test_callParticipantVisualAvatar_migratesToCachedAvatarImage() throws {
@@ -78,8 +83,9 @@ final class AvatarBannerNoRetryWiringTests: XCTestCase {
                       "avatarView must use CachedAvatarImage — a 44-56pt call circle has no room for the retry icon+label.")
         XCTAssertTrue(avatar.contains("name: callManager.remoteUsername"),
                       "CachedAvatarImage needs a name for its initials fallback.")
-        XCTAssertTrue(avatar.contains("accentColor: MeeshyColors.brandPrimaryHex"),
-                      "CachedAvatarImage must reuse the documented brand hex constant (never a raw literal).")
+        XCTAssertTrue(avatar.contains("accentColor: peerColorHex"),
+                      "CachedAvatarImage must take the shared peer color, banner and bubble alike (P18.2) — never a raw literal.")
+        XCTAssertFalse(avatar.contains("accentColor: \"#"), "never a raw hex literal")
         XCTAssertFalse(avatar.contains("CachedAsyncImage("),
                         "avatarView must no longer construct a bare CachedAsyncImage for the remote avatar.")
     }
@@ -98,7 +104,7 @@ final class AvatarBannerNoRetryWiringTests: XCTestCase {
 
     func test_callSelfView_suspendedTile_showsTheLocalUserPhoto() throws {
         let source = try appSource("Meeshy/Features/Call/Views/CallView+SelfView.swift")
-        let tile = try block(from: "private var videoSuspendedTileBody: some View {", upTo: "VStack(spacing: MeeshySpacing.xsPlus)", in: source)
+        let tile = try block(from: "struct CallVideoSuspendedTileBody: View {", upTo: "VStack(spacing: MeeshySpacing.xsPlus)", in: source)
         XCTAssertTrue(tile.contains("CachedAvatarImage("))
         XCTAssertTrue(tile.contains("localUser?.avatar"), "La vignette « vidéo en pause » montre la photo de l'utilisateur local.")
         XCTAssertFalse(tile.contains("Text(initial)"))
@@ -118,8 +124,8 @@ final class AvatarBannerNoRetryWiringTests: XCTestCase {
             XCTAssertFalse(body.contains("Text(initial)"), "\(label) ne garde plus d'initiale sous la photo.")
             XCTAssertFalse(body.contains("CachedAsyncImage("), "\(label) n'est pas un composant d'avatar.")
         }
-        XCTAssertTrue(circle.contains(".avatarRingWithin("), "Le contour équipé reste posé une fois sur le grand cercle.")
-        XCTAssertTrue(incoming.contains(".avatarRingWithin("))
+        XCTAssertTrue(circle.contains(".avatarRing("), "Le contour équipé reste posé une fois sur le grand cercle.")
+        XCTAssertTrue(incoming.contains(".avatarRing("))
     }
 
     func test_storyCommentRow_avatarIsAnAvatarComponent() throws {

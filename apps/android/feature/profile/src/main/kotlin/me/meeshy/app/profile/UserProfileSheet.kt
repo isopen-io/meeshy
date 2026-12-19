@@ -20,6 +20,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,6 +45,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
 import me.meeshy.feature.profile.R
 import me.meeshy.sdk.model.appearance.AppearanceCatalog
+import me.meeshy.sdk.model.profile.InCommonMediaKind
 import me.meeshy.sdk.model.profile.ProfileSheetUser
 import me.meeshy.ui.accessibility.MeeshyMinTapTarget
 import me.meeshy.ui.component.ConnectionFeedbackHost
@@ -53,6 +55,13 @@ import me.meeshy.ui.component.FeedbackToastRequest
 import me.meeshy.ui.component.MeeshyAvatar
 import me.meeshy.ui.component.people.BlockConfirmDialog
 import me.meeshy.ui.component.chrome.MeeshyGlassSurface
+import me.meeshy.ui.component.kit.MeeshyStateArt
+import me.meeshy.ui.component.kit.MeeshyStateBlock
+import me.meeshy.ui.component.kit.MeeshyStateBlockAction
+import me.meeshy.ui.component.kit.MeeshyStateBlockKind
+import me.meeshy.ui.component.kit.MeeshyStatusCapsule
+import me.meeshy.ui.component.kit.MeeshyStatusCapsuleEdge
+import me.meeshy.ui.component.kit.MeeshyStatusCapsuleKind
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyPalette
@@ -64,11 +73,19 @@ import me.meeshy.ui.theme.hexColor
 val PROFILE_SHEET_MAX_WIDTH: Dp = 640.dp
 
 internal const val PROFILE_SHEET_CLOSE_TAG = "profile-sheet-close"
+
+/**
+ * La fiche s'ouvre en entier, comme le plein écran d'iOS (`profileCover`, #21930) : la demi-hauteur ne montrait que
+ * l'en-tête et les onglets, et rien de ce qu'ils annoncent.
+ */
+internal object ProfileSheetPresentation {
+    const val SKIPS_HALF_HEIGHT: Boolean = true
+}
 private val CLOSE_VISUAL_SIZE = 36.dp
 
 /**
  * La fiche d'une personne, présentée en feuille d'où que l'on vienne (miroir de `UserProfileSheet`
- * iOS) : demi-hauteur puis plein écran, largeur bornée à [PROFILE_SHEET_MAX_WIDTH], fond
+ * iOS) : ouverte en entier, largeur bornée à [PROFILE_SHEET_MAX_WIDTH], fond
  * `backgroundPrimary`, contenu sous la barre d'état et bouton Fermer en verre toujours présent. Le
  * geste retour système, le glissement et le voile la ferment par [onDismiss]. Les sorties passent par
  * [environment], fourni par `:app`.
@@ -83,13 +100,17 @@ fun UserProfileSheet(
     actionsViewModel: ProfileActionsViewModel = hiltViewModel(),
     bannerViewModel: ProfileBannerViewModel = hiltViewModel(),
     sharedConversationsViewModel: ProfileSharedConversationsViewModel = hiltViewModel(),
+    inCommonViewModel: ProfileInCommonViewModel = hiltViewModel(),
 ) {
     LaunchedEffect(user) { viewModel.onEvent(UserProfileSheetEvent.Open(user)) }
-    val state by viewModel.state.collectAsStateWithLifecycle()
+    DisposableEffect(viewModel) { onDispose { viewModel.onEvent(UserProfileSheetEvent.Closed) } }
+    val served by viewModel.state.collectAsStateWithLifecycle()
+    val state = served.presentedFor(user)
     val actionsState by actionsViewModel.state.collectAsStateWithLifecycle()
     val catalog by bannerViewModel.catalog.collectAsStateWithLifecycle()
     val sharedConversations by sharedConversationsViewModel.state.collectAsStateWithLifecycle()
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
+    val inCommon by inCommonViewModel.state.collectAsStateWithLifecycle()
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = ProfileSheetPresentation.SKIPS_HALF_HEIGHT)
     val scope = rememberCoroutineScope()
     val latestDismiss by rememberUpdatedState(onDismiss)
     val close: () -> Unit = remember(sheetState, scope) {
@@ -101,13 +122,9 @@ fun UserProfileSheet(
     ProfileSheetActionsBinding(state, actionsViewModel, environment, toasts)
     val sharedId = state.profile?.id?.takeIf { it.isNotBlank() && !state.isSelf }
     LaunchedEffect(sharedId) { sharedId?.let(sharedConversationsViewModel::load) }
+    LaunchedEffect(sharedId) { sharedId?.let { inCommonViewModel.load(it) } }
     val servedDecor = state.profile?.servedDecor
     LaunchedEffect(servedDecor, catalog) { servedDecor?.let(bannerViewModel::request) }
-    LaunchedEffect(state.content) {
-        // L'état VIVANT, pas l'instantané composé : une fiche précédente fermée ne referme pas la suivante.
-        if (viewModel.state.value.content == ProfileSheetContent.Close) close()
-    }
-
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -127,6 +144,8 @@ fun UserProfileSheet(
                 actions = actionsViewModel.callbacks(state, environment, onBlockRequest = { blockConfirmOpen = true }) { reportChoiceOpen = true },
                 catalog = catalog,
                 sharedConversations = sharedConversations,
+                inCommon = inCommon,
+                onSelectInCommonFilter = inCommonViewModel::select,
             )
             ConnectionFeedbackHost(feedback = actionsViewModel.connectionFeedback)
             FeedbackToastHost(toasts = toasts)
@@ -146,10 +165,13 @@ fun UserProfileSheet(
                 )
             }
             if (reportChoiceOpen) {
-                ProfileReportQuickDialog(
-                    onReason = { reason ->
+                ProfileReportSheet(
+                    displayName = state.profile?.let { it.displayName ?: it.username } ?: state.user.resolvedDisplayName,
+                    alreadyBlocked = actionsState.plan?.canBlock != true,
+                    onSend = { submission ->
                         reportChoiceOpen = false
-                        actionsViewModel.report(reason)
+                        actionsViewModel.report(submission.reason)
+                        if (submission.alsoBlock) actionsViewModel.block()
                     },
                     onMoreDetails = {
                         reportChoiceOpen = false
@@ -221,9 +243,9 @@ private fun ProfileActionsViewModel.callbacks(
 
 /**
  * Le corps de la feuille, projection mince de [UserProfileSheetUiState] : squelette sur cache vide,
- * échec + Réessayer, refus sans Réessayer, ou la fiche peinte — chacun en UN SEUL défilement. Le
+ * échec + Réessayer, « Personne ici » + Retour, ou la fiche peinte — chacun en UN SEUL défilement. Le
  * bouton Fermer reste au-dessus de tout (barre compacte comprise), en haut au début ; la feuille
- * porte le nom de la personne comme titre de volet (TalkBack).
+ * porte le nom de la personne comme titre de volet (TalkBack), sauf « Personne ici », qui ne nomme personne.
  */
 @Composable
 internal fun UserProfileSheetBody(
@@ -236,9 +258,15 @@ internal fun UserProfileSheetBody(
     actions: ProfileActionCallbacks,
     catalog: AppearanceCatalog? = null,
     sharedConversations: ProfileSharedConversationsState = ProfileSharedConversationsState(),
+    inCommon: ProfileInCommonState = ProfileInCommonState(),
+    onSelectInCommonFilter: (InCommonMediaKind) -> Unit = {},
 ) {
     val accent = hexColor(state.accentHex, MeeshyPalette.Indigo500)
-    val title = state.profile?.let { it.displayName ?: it.username } ?: state.user.resolvedDisplayName
+    val title = if (state.content == ProfileSheetContent.Nobody) {
+        stringResource(R.string.profile_state_nobody_title)
+    } else {
+        state.profile?.let { it.displayName ?: it.username } ?: state.user.resolvedDisplayName
+    }
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -246,9 +274,10 @@ internal fun UserProfileSheetBody(
     ) {
         when (state.content) {
             ProfileSheetContent.Skeleton -> ProfileSheetPlaceholderList { ProfileSheetSkeleton() }
-            ProfileSheetContent.Failed -> ProfileSheetPlaceholderList { ProfileSheetUnavailable(state.user, accent, onRetry) }
-            ProfileSheetContent.Refused -> ProfileSheetPlaceholderList { ProfileSheetUnavailable(state.user, accent, onRetry = null) }
-            ProfileSheetContent.Close -> Unit
+            ProfileSheetContent.Failed -> ProfileSheetPlaceholderList {
+                ProfileSheetFailed(state.user, accent, isOffline = state.isOffline, onRetry = onRetry)
+            }
+            ProfileSheetContent.Nobody -> ProfileSheetPlaceholderList { ProfileSheetNobody(onBack = onClose) }
             ProfileSheetContent.Loaded -> ProfileSheetLoadedContent(
                 state = state,
                 actionsState = actionsState,
@@ -258,6 +287,20 @@ internal fun UserProfileSheetBody(
                 isExpanded = isExpanded,
                 actions = actions,
                 sharedConversations = sharedConversations,
+                inCommon = inCommon,
+                onSelectInCommonFilter = onSelectInCommonFilter,
+            )
+        }
+        if (state.content == ProfileSheetContent.Loaded && state.showsOfflineCapsule) {
+            MeeshyStatusCapsule(
+                message = stringResource(R.string.profile_state_cached_message),
+                icon = MeeshyIcons.WifiOff,
+                kind = MeeshyStatusCapsuleKind.Info,
+                edge = MeeshyStatusCapsuleEdge.Top,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .then(if (isExpanded) Modifier.statusBarsPadding() else Modifier)
+                    .padding(top = MeeshySpacing.xs, start = MeeshyMinTapTarget + MeeshySpacing.xs, end = MeeshySpacing.md),
             )
         }
         ProfileSheetCloseButton(
@@ -285,9 +328,9 @@ private fun ProfileSheetPlaceholderList(content: @Composable ColumnScope.() -> U
     }
 }
 
-/** La fiche sans profil (panne ou refus) : ce que la surface d'origine savait, puis le message. */
+/** La fiche qui n'a pas pu se charger sur cache vide : ce que l'on sait de la personne, puis le bloc d'état. */
 @Composable
-private fun ProfileSheetUnavailable(user: ProfileSheetUser, accent: Color, onRetry: (() -> Unit)?) {
+private fun ProfileSheetFailed(user: ProfileSheetUser, accent: Color, isOffline: Boolean, onRetry: () -> Unit) {
     Box(Modifier.height(ProfileSheetLayout.TOP_CLEARANCE))
     MeeshyAvatar(
         name = user.resolvedDisplayName,
@@ -296,7 +339,30 @@ private fun ProfileSheetUnavailable(user: ProfileSheetUser, accent: Color, onRet
         imageUrl = user.avatarUrl,
     )
     ProfileSheetIdentity(user)
-    ProfileLoadFailure(accent = accent, onRetry = onRetry)
+    MeeshyStateBlock(
+        kind = if (isOffline) MeeshyStateBlockKind.Offline else MeeshyStateBlockKind.Error,
+        title = stringResource(if (isOffline) R.string.profile_state_offline_title else R.string.profile_state_error_title),
+        message = stringResource(if (isOffline) R.string.profile_state_offline_message else R.string.profile_state_error_message),
+        primary = MeeshyStateBlockAction(title = stringResource(R.string.common_retry), perform = onRetry),
+        art = MeeshyStateArt.Glyph,
+        tint = accent,
+    )
+}
+
+/**
+ * « Personne ici » : un profil introuvable, privé ou qui nous a bloqués ont le même écran — rien n'y dit pourquoi, et
+ * aucune identité n'y reste. La seule sortie est « Retour ».
+ */
+@Composable
+private fun ProfileSheetNobody(onBack: () -> Unit) {
+    Box(Modifier.height(ProfileSheetLayout.TOP_CLEARANCE))
+    MeeshyStateBlock(
+        kind = MeeshyStateBlockKind.Denied,
+        title = stringResource(R.string.profile_state_nobody_title),
+        message = stringResource(R.string.profile_state_nobody_message),
+        primary = MeeshyStateBlockAction(title = stringResource(R.string.profile_state_nobody_back), perform = onBack),
+        art = MeeshyStateArt.Glyph,
+    )
 }
 
 /**

@@ -10,11 +10,16 @@ import { appVersionFloorPreHandler } from '../../middleware/app-version-floor';
 import { sendSuccess, sendInternalError } from '../../utils/response';
 import { logError } from '../../utils/logger';
 import { listRelationLinks } from '../../services/relations/relationLinks';
+import { summarizeRelationCircles } from '../../services/relations/circlesSummary';
+import { parseTokenSet } from '../../utils/sparse-fieldset';
+import { sendWithETag } from '../../utils/etag';
 import { thresholdsNow } from '../../services/relations/relationRequestGate';
 import { bringServiceEnabled } from '../../services/bring/bringPush';
-import { errorResponses, relationLimiter, relationLinkSchema } from './shared';
+import { bloodLocationEnabledFor } from '../../services/bloodLocation/bloodLocationFlag';
+import { withRelationIdentities } from '../../services/relations/relationIdentities';
+import { errorResponses, relationLimiter, relationListLinkSchema } from './shared';
 
-const configView = () => ({
+const configView = (viewerId: string) => ({
   levels: RELATION_LEVELS.map((level) => ({
     level,
     labelKey: RELATION_LEVEL_PRESENTATION[level].labelKey,
@@ -24,8 +29,24 @@ const configView = () => ({
   thresholds: thresholdsNow(),
   features: RELATION_FEATURE_MIN_LEVEL,
   // Le service du Bring est-il allumé sur cette passerelle (#13936) ? Éteint ⇒ aucun bouton Bring.
-  services: { bring: bringServiceEnabled() },
+  // La position du Sang est-elle ouverte à CE compte (#13937 : drapeau ET liste blanche) ? Faux ⇒ aucun écran.
+  services: { bring: bringServiceEnabled(), bloodLocation: bloodLocationEnabledFor(viewerId) },
 });
+
+const EXPANDABLE = ['identity'] as const;
+
+const countSchema = { type: 'integer', minimum: 0 } as const;
+
+const summarySchema = {
+  type: 'object',
+  properties: {
+    counts: {
+      type: 'object',
+      properties: { COMMUNITY: countSchema, ACQUAINTANCE: countSchema, FRIEND: countSchema, CLOSE: countSchema, BLOOD: countSchema },
+    },
+    pendingRequests: countSchema,
+  },
+} as const;
 
 const configSchema = {
   type: 'object',
@@ -44,12 +65,12 @@ const configSchema = {
     },
     thresholds: { type: 'object', additionalProperties: true },
     features: { type: 'object', additionalProperties: { type: 'string' } },
-    services: { type: 'object', properties: { bring: { type: 'boolean' } } },
+    services: { type: 'object', properties: { bring: { type: 'boolean' }, bloodLocation: { type: 'boolean' } } },
   },
 } as const;
 
 /**
- * La LECTURE des cercles (#13933) : `GET /relations`, `/relations/config` ; `/relations/:userId` est servi par `level.ts` (#13998). Aucune route ne lisait un lien, son niveau ni sa
+ * La LECTURE des cercles (#13933) : `GET /relations`, `/relations/config`, `/relations/summary` (#19375) ; `/relations/:userId` est servi par `level.ts` (#13998). Aucune route ne lisait un lien, son niveau ni sa
  * progression — les routes de demande n'exposent que l'état d'une DEMANDE.
  */
 export function registerRelationReads(fastify: FastifyInstance): void {
@@ -65,23 +86,48 @@ export function registerRelationReads(fastify: FastifyInstance): void {
       response: { 200: { type: 'object', properties: { success: { type: 'boolean' }, data: configSchema } }, ...errorResponses },
       security: [{ bearerAuth: [] }],
     },
-  }, async (_request: FastifyRequest, reply: FastifyReply) => sendSuccess(reply, configView()));
+  }, async (request: FastifyRequest, reply: FastifyReply) => sendSuccess(reply, configView(request.user!.userId)));
 
   fastify.get('/', {
     onRequest: [fastify.authenticate],
     preHandler: [appVersionFloorPreHandler, reads.middleware()],
     schema: {
-      description: 'My circles: every link of at least Acquaintance, with the effective level, what I grant, the progress and the eligibility.',
+      description: 'My circles: every link of at least Acquaintance, with the effective level, what I grant, the progress and the eligibility. `?expand=identity` adds, to each link, the public identity (username, displayName, avatar, avatarRing) — never presence.',
       tags: ['relations'],
       summary: 'My circles',
-      response: { 200: { type: 'object', properties: { success: { type: 'boolean' }, data: { type: 'array', items: relationLinkSchema } } }, ...errorResponses },
+      querystring: { type: 'object', properties: { expand: { type: 'string', maxLength: 64 } } },
+      response: { 200: { type: 'object', properties: { success: { type: 'boolean' }, data: { type: 'array', items: relationListLinkSchema } } }, ...errorResponses },
+      security: [{ bearerAuth: [] }],
+    },
+  }, async (request: FastifyRequest<{ Querystring: { expand?: string } }>, reply: FastifyReply) => {
+    try {
+      const links = await listRelationLinks(fastify.prisma, { viewerId: request.user!.userId, now: new Date() });
+      const served = parseTokenSet(request.query.expand, EXPANDABLE).has('identity') ? await withRelationIdentities(fastify.prisma, links) : links;
+      if (sendWithETag(request, reply, served)) return reply;
+      return sendSuccess(reply, served);
+    } catch (error) {
+      logError(fastify.log, 'List relations error:', error);
+      return sendInternalError(reply, 'Erreur interne du serveur');
+    }
+  });
+
+  fastify.get('/summary', {
+    onRequest: [fastify.authenticate],
+    preHandler: [appVersionFloorPreHandler, reads.middleware()],
+    schema: {
+      description: 'How many people I reach in each circle (Community included) and how many received requests await me. An aggregate: no identity, no presence.',
+      tags: ['relations'],
+      summary: 'My circles, counted',
+      response: { 200: { type: 'object', properties: { success: { type: 'boolean' }, data: summarySchema } }, ...errorResponses },
       security: [{ bearerAuth: [] }],
     },
   }, async (request: FastifyRequest, reply: FastifyReply) => {
     try {
-      return sendSuccess(reply, await listRelationLinks(fastify.prisma, { viewerId: request.user!.userId, now: new Date() }));
+      const summary = await summarizeRelationCircles(fastify.prisma, { viewerId: request.user!.userId, now: new Date() });
+      if (sendWithETag(request, reply, summary)) return reply;
+      return sendSuccess(reply, summary);
     } catch (error) {
-      logError(fastify.log, 'List relations error:', error);
+      logError(fastify.log, 'Summarize relations error:', error);
       return sendInternalError(reply, 'Erreur interne du serveur');
     }
   });

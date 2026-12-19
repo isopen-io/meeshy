@@ -42,7 +42,7 @@ function prismaDouble(opts: { users?: Array<{ id: string; lastActiveAt: Date | n
       // demande qui a BLOQUÉ le lecteur, et un double aveugle répondrait
       // « tout le monde ».
       findMany: jest.fn<any>(async (args: any) =>
-        args?.where?.blockedUserIds ? [] : (opts.users ?? [])
+        args?.where?.blockedUserIds ? [] : (opts.users ?? []).map((u) => ({ isActive: true, deletedAt: null, deactivatedAt: null, ...u }))
       ),
       findUnique: jest.fn<any>(async () => ({ blockedUserIds: [] })),
     },

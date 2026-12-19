@@ -43,7 +43,6 @@ extension CallView {
     var reactionPanelRows: some View {
         let chips = CallReactionEmoji.allCases.map { emoji in
             AsyncRenderRow(id: emoji, content: CallPillChip(art: .emoji(emoji.rawValue), caption: nil, label: emoji.rawValue) {
-                HapticFeedback.light()
                 _ = callControls.react(emoji)
             })
         }
@@ -86,10 +85,6 @@ extension CallView {
     /// du (…) déployé et volaient ses touchers.
     var callControlsNoticesAbove: some View {
         VStack(spacing: 10) {
-            if let notice = callControls.notice {
-                CallControlsNoticePill(notice: notice, onDismiss: callControls.dismissNotice)
-                    .equatable()
-            }
             if !callControls.invites.isEmpty {
                 CallInviteStrip(invites: callControls.invites).equatable()
             }

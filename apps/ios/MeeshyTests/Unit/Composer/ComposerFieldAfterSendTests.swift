@@ -92,4 +92,49 @@ final class ComposerFieldAfterSendTests: XCTestCase {
                       "La règle doit savoir si l'hôte a pris l'envoi (`onCustomSend`) : sans quoi une source "
                       + "jamais vidée se lit comme un refus et le texte envoyé ressuscite (#9311).")
     }
+
+    // MARK: - La source de l'hôte suit le champ (retour porteur 25, 2026-12-08)
+
+    /// **LE témoin du retour 25.** Après un envoi par la barre, le champ est
+    /// vide mais la source de l'hôte porte encore le texte envoyé — puis la
+    /// synchro hôte → champ le RÉINJECTAIT (« le texte reste parfois » :
+    /// commentaires, réponse à une story, message depuis un profil). La source
+    /// s'aligne sur le champ.
+    func test_hostPush_composerSentAndHostStillHoldsTheText_hostEmptied() {
+        XCTAssertEqual(ComposerFieldAfterSend.hostPush(field: "", host: "Bonjour"), "")
+    }
+
+    /// La synchro champ → hôte pousse la valeur du champ MAINTENANT, jamais la
+    /// valeur capturée par le changement : celle-là vaut encore « Bonjour\n »
+    /// quand l'envoi vient de vider le champ dans le même tour.
+    func test_hostPush_staleCapturedValue_pushesTheCurrentField() {
+        XCTAssertEqual(ComposerFieldAfterSend.hostPush(field: "", host: "Bonjour\n"), "")
+    }
+
+    func test_hostPush_alreadyAligned_nothingToPush() {
+        XCTAssertNil(ComposerFieldAfterSend.hostPush(field: "Bonjour", host: "Bonjour"))
+    }
+
+    func test_hostPush_noHost_nothingToPush() {
+        XCTAssertNil(ComposerFieldAfterSend.hostPush(field: "", host: nil))
+    }
+
+    /// **Garde de source, une cause pour tous les hôtes.** L'envoi par la barre
+    /// aligne la source de l'hôte, et la synchro champ → hôte lit le champ
+    /// courant (`text`), pas la valeur capturée.
+    func test_lesDeuxSynchros_alignentLaSourceDeLHote() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        func code(_ path: String) throws -> String {
+            try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
+                .components(separatedBy: .whitespacesAndNewlines).joined()
+        }
+        let send = try code("Meeshy/Features/Main/Components/UniversalComposerBar+Send.swift")
+        let layout = try code("Meeshy/Features/Main/Components/UniversalComposerBar+Layout.swift")
+        XCTAssertTrue(send.contains("ComposerFieldAfterSend.align(textBinding,to:text)"),
+                      "après un envoi par la barre, la source de l'hôte s'aligne sur le champ vidé")
+        XCTAssertTrue(layout.contains("onTextChange?(text)ComposerFieldAfterSend.align(textBinding,to:text)"),
+                      "la synchro champ → hôte lit le champ courant, jamais la valeur capturée")
+    }
 }

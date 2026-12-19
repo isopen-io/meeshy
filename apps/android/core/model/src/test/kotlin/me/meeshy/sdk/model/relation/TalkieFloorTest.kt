@@ -9,7 +9,7 @@ class TalkieFloorTest {
     private val me = "me"
     private val t0 = 1_800_000_000_000L
 
-    private fun incoming(talkieId: String = "t1", from: String = "alice", codec: String = TalkieContract.CODEC, maxMs: Long = 30_000) =
+    private fun incoming(talkieId: String = "t1", from: String = "alice", codec: String = TalkieContract.CODEC, maxMs: Long = 15_000) =
         TalkieIncoming(talkieId = talkieId, fromUserId = from, codec = codec, startedAt = "2026-11-08T05:00:00Z", maxDurationMs = maxMs)
 
     private fun chunk(seq: Int, talkieId: String = "t1", from: String = "alice") =
@@ -30,7 +30,7 @@ class TalkieFloorTest {
         val state = opened()
         assertThat(state.active.map { it.talkieId }).containsExactly("t1")
         assertThat(state.active.single().openedAtMs).isEqualTo(t0)
-        assertThat(state.active.single().deadlineMs).isEqualTo(t0 + 30_000 + TALKIE_EXPIRY_GRACE_MS)
+        assertThat(state.active.single().deadlineMs).isEqualTo(t0 + 15_000 + TALKIE_EXPIRY_GRACE_MS)
     }
 
     @Test
@@ -40,9 +40,24 @@ class TalkieFloorTest {
     }
 
     @Test
-    fun `une duree servie absurde est bornee au contrat`() {
+    fun `une duree servie absurde est bornee au plafond de reception`() {
         val state = TalkieFloor.open(TalkieFloorState(), incoming(maxMs = 3_600_000), me, t0)
-        assertThat(state.active.single().maxDurationMs).isEqualTo(TalkieContract.MAX_DURATION_MS)
+        assertThat(state.active.single().maxDurationMs).isEqualTo(TalkieContract.INCOMING_CEILING_MS)
+    }
+
+    @Test
+    fun `une voix annoncee a 30 s par une passerelle anterieure n'est pas fermee a 15 s`() {
+        val state = TalkieFloor.open(TalkieFloorState(), incoming(maxMs = 30_000), me, t0)
+        assertThat(state.active.single().maxDurationMs).isEqualTo(30_000L)
+        assertThat(state.active.single().deadlineMs).isEqualTo(t0 + 30_000 + TALKIE_EXPIRY_GRACE_MS)
+        val (_, steps) = feed(state, chunk(0), chunk(1))
+        assertThat(played(steps)).containsExactly(0, 1).inOrder()
+    }
+
+    @Test
+    fun `le plafond de reception garde la duree d'une passerelle anterieure, l'emission reste a 15 s`() {
+        assertThat(TalkieContract.INCOMING_CEILING_MS).isEqualTo(30_000L)
+        assertThat(TalkieContract.MAX_DURATION_MS).isEqualTo(15_000L)
     }
 
     @Test

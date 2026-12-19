@@ -33,13 +33,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
@@ -72,11 +70,14 @@ import me.meeshy.sdk.model.CommunityCreateForm
 import me.meeshy.sdk.model.IdentifierCheck
 import me.meeshy.sdk.net.api.UserSearchResult
 import me.meeshy.sdk.theme.DynamicColorGenerator
+import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.component.MeeshyAvatar
 import me.meeshy.sdk.model.UserPresence
 import me.meeshy.ui.component.rememberPresence
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.icons.MeeshyIcons
+import me.meeshy.ui.motion.meeshyPopIn
+import me.meeshy.ui.motion.meeshyPopOut
 import me.meeshy.ui.theme.MeeshyMotion
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyRadius
@@ -138,11 +139,9 @@ fun CommunityCreateScreen(
         }
     }
     state.errorMessage?.let { message ->
-        AlertDialog(
-            onDismissRequest = viewModel::dismissError,
-            title = { Text(stringResource(R.string.community_create_error_title)) },
-            text = { Text(message.ifBlank { stringResource(R.string.community_create_error_default) }) },
-            confirmButton = { TextButton(onClick = viewModel::dismissError) { Text(stringResource(R.string.community_common_ok)) } },
+        CommunityErrorAlert(
+            message = message.ifBlank { stringResource(R.string.community_create_error_default) },
+            onDismiss = viewModel::dismissError,
         )
     }
 }
@@ -302,7 +301,7 @@ private fun PrivacyToggle(isPrivate: Boolean, onChange: (Boolean) -> Unit) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(stringResource(R.string.community_create_privacy_title), fontWeight = FontWeight.SemiBold, fontSize = 16.sp, color = tokens.textPrimary)
             Text(
-                stringResource(if (isPrivate) R.string.community_create_privacy_private_description else R.string.community_create_privacy_public_description),
+                stringResource(communityPrivacyLabel(isPrivate)),
                 fontSize = 13.sp,
                 color = tokens.textSecondary,
             )
@@ -332,7 +331,11 @@ private fun MembersSection(state: CommunityCreateUiState, viewModel: CommunityCr
                 )
             }
         }
-        AnimatedVisibility(visible = state.selected.isNotEmpty(), enter = fadeIn() + scaleIn(), exit = fadeOut() + scaleOut()) {
+        AnimatedVisibility(
+            visible = state.selected.isNotEmpty(),
+            enter = meeshyPopIn(LocalReduceMotion.current),
+            exit = meeshyPopOut(LocalReduceMotion.current),
+        ) {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(state.selected, key = { it.id }) { user -> SelectedChip(user, onRemove = { onToggle(user) }) }
             }

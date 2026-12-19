@@ -8,8 +8,8 @@ import MeeshySDK
 // While playing the surface fills the bubble area — no `Color.black` letterbox
 // underneath because the aspect-ratio constraint matches the video natively
 // (height = width × min(1/ratio, maxAspectRatio)). The overlay controls are
-// drawn ON the video as a layered top/center/bottom stack (legacy parity
-// with `VideoPlayerOverlayControls`).
+// drawn ON the video as a layered top/center/bottom stack (parity with the
+// former SDK players' overlay).
 
 internal struct _InlineRenderer: View {
     let player: MeeshyVideoPlayer
@@ -101,7 +101,7 @@ internal struct _InlineRenderer: View {
                     isMuted: engineIsMuted,
                     enablesPip: MeeshyVideoPlayer.surfaceEnablesPip(style: .inline, controls: player.controls)
                 )
-                    .onTapGesture { handleSurfaceTap() }
+                    .meeshyNamedTapAction(String(localized: "media.controls.toggle.a11y", bundle: .module)) { handleSurfaceTap() }
                 if isLoadingAsset {
                     loadingIndicator
                 }
@@ -164,9 +164,9 @@ internal struct _InlineRenderer: View {
         // double-start. Mirrors the reel path's `adaptiveOnChange(of: ready)`.
         .adaptiveOnChange(of: player.availability) { _, _ in autoplayIfNeeded() }
         .onDisappear { teardown() }
-        .animation(.easeInOut(duration: 0.2), value: showControls)
-        .animation(.easeInOut(duration: 0.15), value: isThisActive)
-        .animation(.easeInOut(duration: 0.2), value: isLoadingAsset)
+        .meeshyMotion(.rise, value: showControls)
+        .meeshyMotion(.rise, value: isThisActive)
+        .meeshyMotion(.rise, value: isLoadingAsset)
     }
 
     /// Spinner subtle teinté accent — visible uniquement pendant le chargement
@@ -333,14 +333,12 @@ internal struct _InlineRenderer: View {
             startPlayback()
         case .needsDownload:
             player.onDownload?()
-            HapticFeedback.light()
         case .downloading:
             if playsWhileDownloading { startPlayback() }
         }
     }
 
     private func startPlayback() {
-        HapticFeedback.light()
         // `attachmentId` MUST be the `load()` argument, not set beforehand —
         // `load()` calls `cleanup()` internally, which wipes `attachmentId` to
         // `nil` before the new value could apply. Passing it as a parameter
@@ -402,7 +400,9 @@ internal struct _InlineRenderer: View {
         // Note SwiftUI : `.onDisappear` ne fire pas quand un `fullScreenCover`
         // se présente au-dessus de la conversation — la cellule reste mountée
         // sous le cover. Donc ouvrir le fullscreen ne déclenche pas ce release.
-        manager.release(urlString: player.attachment.fileUrl)
+        // `releaseInline` : sans effet tant qu'un plein écran ou une fenêtre
+        // PiP joue cette piste — la bulle défile dessous sans les couper.
+        manager.releaseInline(urlString: player.attachment.fileUrl)
     }
 
     /// Ce que fait un toucher sur la vidéo HORS de ses contrôles.
@@ -433,7 +433,6 @@ internal struct _InlineRenderer: View {
     private func handleSurfaceTap() {
         switch surfaceTapAction {
         case .expand:
-            HapticFeedback.light()
             player.onExpand?()
         case .toggleControls:
             toggleControls()

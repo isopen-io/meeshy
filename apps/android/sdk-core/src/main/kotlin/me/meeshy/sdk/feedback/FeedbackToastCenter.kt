@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import me.meeshy.sdk.model.feedback.FeedbackToast
+import me.meeshy.sdk.model.feedback.FeedbackToastInfo
 import me.meeshy.sdk.model.feedback.FeedbackToastKind
 
 /**
@@ -26,24 +27,34 @@ public class FeedbackToastCenter internal constructor(private val clock: () -> L
 
     public val current: StateFlow<FeedbackToast?> = state.asStateFlow()
 
-    /** Montre [message] ; [onTap] rend le toast cliquable (tap = action puis fermeture). */
-    public fun show(message: String, kind: FeedbackToastKind = FeedbackToastKind.SUCCESS, onTap: (() -> Unit)? = null) {
+    /** Montre [message] ; [onTap] rend le toast cliquable (tap = action puis fermeture) ; [info] range sa précision derrière un (i). */
+    public fun show(
+        message: String,
+        kind: FeedbackToastKind = FeedbackToastKind.SUCCESS,
+        onTap: (() -> Unit)? = null,
+        info: FeedbackToastInfo? = null,
+    ) {
         if (message.isBlank()) return
         synchronized(lock) {
             val now = clock()
             if (lastShown?.isDuplicateOf(message, kind, now) == true) return
-            val toast = FeedbackToast(nextId++, message, kind, isTappable = onTap != null, shownAtMillis = now)
+            val toast = FeedbackToast(nextId++, message, kind, isTappable = onTap != null, shownAtMillis = now, info = info)
             lastShown = toast
             tapHandler = onTap
             state.value = toast
         }
     }
 
-    /** Le tap de l'utilisateur : l'action s'exécute UNE fois, puis le toast se ferme. Sans effet sur un toast déjà remplacé. */
+    /**
+     * Le tap de l'utilisateur : l'action s'exécute UNE fois, puis le toast se ferme. Sans effet sur un toast déjà remplacé.
+     * Toucher l'ACTION est une nouvelle demande : la déduplication l'oublie, sans quoi « Réessayer » qui échoue de nouveau
+     * dans les 2 s ne dirait plus rien (relecture 2 de la PR #24615).
+     */
     public fun tap(id: Long) {
         val action = synchronized(lock) {
             if (state.value?.id != id) return
             tapHandler.also {
+                if (it != null) lastShown = null
                 tapHandler = null
                 state.value = null
             }

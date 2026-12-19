@@ -7,6 +7,11 @@ public struct CommunityCreateScreen<ViewModel: CommunityCreateModeling>: View {
     @Environment(\.colorScheme) private var colorScheme
     private var theme: ThemePalette { ThemePalette(colorScheme: colorScheme) }
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var userForcedReduceMotion
+    private var reduceMotion: Bool {
+        MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: userForcedReduceMotion)
+    }
 
     public var onCreated: ((MeeshyCommunity) -> Void)?
     public var onDismiss: (() -> Void)?
@@ -38,10 +43,8 @@ public struct CommunityCreateScreen<ViewModel: CommunityCreateModeling>: View {
                 scrollContent
             }
         }
-        .alert(String(localized: "community.create.error.title", defaultValue: "Erreur", bundle: .module), isPresented: $viewModel.showError) {
+        .alert(Text(viewModel.errorMessage ?? String(localized: "community.create.error.default", defaultValue: "Une erreur est survenue", bundle: .module)), isPresented: $viewModel.showError) {
             Button(String(localized: "common.ok", defaultValue: "OK", bundle: .module)) {}
-        } message: {
-            Text(viewModel.errorMessage ?? String(localized: "community.create.error.default", defaultValue: "Une erreur est survenue", bundle: .module))
         }
     }
 
@@ -49,17 +52,16 @@ public struct CommunityCreateScreen<ViewModel: CommunityCreateModeling>: View {
 
     private var navigationHeader: some View {
         HStack {
-            Button {
-                onDismiss?()
-                dismiss()
-            } label: {
-                Image(systemName: "chevron.backward")
-                    .font(.system(size: MeeshyIconSize.md, weight: .semibold))
-                    .foregroundStyle(theme.textPrimary)
-                    .frame(width: MeeshyControlSize.regular, height: MeeshyControlSize.regular)
-                    .background(.ultraThinMaterial)
-                    .clipShape(Circle())
-                    .meeshyTapTarget()
+            MeeshyGlassButton(
+                systemImage: "chevron.backward",
+                label: String(localized: "common.back", bundle: .module),
+                size: .s36
+            ) {
+                if let onDismiss {
+                    onDismiss()
+                } else {
+                    dismiss()
+                }
             }
 
             Spacer()
@@ -70,10 +72,10 @@ public struct CommunityCreateScreen<ViewModel: CommunityCreateModeling>: View {
 
             Spacer()
 
-            Color.clear.frame(width: MeeshyControlSize.tapTarget, height: MeeshyControlSize.tapTarget)
+            Color.clear.frame(width: CGFloat(MeeshyGlassButtonSize.s36.diameter), height: CGFloat(MeeshyGlassButtonSize.s36.diameter))
         }
-        .padding(.horizontal, MeeshySpacing.lg - MeeshyTapTarget.inset(forVisualSide: MeeshyControlSize.regular))
-        .padding(.vertical, MeeshySpacing.smPlus - MeeshyTapTarget.inset(forVisualSide: MeeshyControlSize.regular))
+        .padding(.horizontal, MeeshySpacing.lg)
+        .padding(.vertical, MeeshySpacing.smPlus)
     }
 
     // MARK: - Scroll Content
@@ -106,14 +108,7 @@ public struct CommunityCreateScreen<ViewModel: CommunityCreateModeling>: View {
             )
 
             if !viewModel.selectedEmoji.isEmpty {
-                Text(viewModel.selectedEmoji)
-                    .font(.system(size: 44))
-                    .rotationEffect(.degrees(-8))
-                    .offset(x: 8, y: 6)
-                    .opacity(0.85)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-                    .padding(.trailing, MeeshySpacing.mdPlus)
-                    .padding(.top, MeeshySpacing.md)
+                CommunityEmojiMark(emoji: viewModel.selectedEmoji)
             }
 
             LinearGradient(
@@ -124,7 +119,7 @@ public struct CommunityCreateScreen<ViewModel: CommunityCreateModeling>: View {
 
             VStack(alignment: .leading, spacing: MeeshySpacing.xs) {
                 Text(viewModel.name.isEmpty ? String(localized: "community.create.preview.placeholder", defaultValue: "Ma communauté", bundle: .module) : viewModel.name)
-                    .font(.system(size: MeeshyFont.subtitleSize, weight: .bold, design: .rounded))
+                    .meeshyScaledFont(MeeshyFont.subtitleSize, weight: .bold, design: .rounded)
                     .foregroundStyle(Color.white)
                     .lineLimit(2)
 
@@ -149,8 +144,8 @@ public struct CommunityCreateScreen<ViewModel: CommunityCreateModeling>: View {
         .frame(height: 160)
         .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.xl))
         .shadow(color: Color(hex: color).opacity(0.35), radius: 12, y: 6)
-        .animation(.spring(response: 0.4, dampingFraction: 0.7), value: viewModel.name)
-        .animation(.spring(response: 0.4, dampingFraction: 0.7), value: viewModel.selectedEmoji)
+        .meeshyAnimation(MeeshyAnimation.springDefault, value: viewModel.name)
+        .meeshyAnimation(MeeshyAnimation.springDefault, value: viewModel.selectedEmoji)
     }
 
     // MARK: - Form Fields
@@ -167,7 +162,7 @@ public struct CommunityCreateScreen<ViewModel: CommunityCreateModeling>: View {
             fieldGroup(label: String(localized: "community.create.field.identifier", defaultValue: "Identifiant", bundle: .module), required: false) {
                 HStack(spacing: MeeshySpacing.xs) {
                     Text("mshy_")
-                        .font(.system(size: MeeshyFont.labelSize, weight: .medium, design: .monospaced))
+                        .meeshyScaledFont(MeeshyFont.labelSize, weight: .medium, design: .monospaced)
                         .foregroundStyle(theme.textMuted)
                     TextField(String(localized: "community.create.field.identifier.placeholder", defaultValue: "mon-groupe", bundle: .module), text: $viewModel.identifier)
                         .textFieldStyle(.plain)
@@ -220,7 +215,7 @@ public struct CommunityCreateScreen<ViewModel: CommunityCreateModeling>: View {
                 HStack(spacing: MeeshySpacing.smPlus) {
                     ForEach(Self.popularEmojis, id: \.self) { emoji in
                         Button {
-                            withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) {
+                            meeshyWithAnimation(MeeshyAnimation.springBouncy, reduceMotion: reduceMotion) {
                                 viewModel.selectedEmoji = viewModel.selectedEmoji == emoji ? "" : emoji
                             }
                         } label: {
@@ -271,7 +266,7 @@ public struct CommunityCreateScreen<ViewModel: CommunityCreateModeling>: View {
                 Text(String(localized: "community.create.privacy.title", defaultValue: "Communauté privée", bundle: .module))
                     .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .semibold, design: .rounded))
                     .foregroundStyle(theme.textPrimary)
-                Text(viewModel.isPrivate ? String(localized: "community.create.privacy.private.description", defaultValue: "Seuls les membres invités peuvent rejoindre", bundle: .module) : String(localized: "community.create.privacy.public.description", defaultValue: "Tout le monde peut découvrir et rejoindre", bundle: .module))
+                Text(viewModel.isPrivate ? String(localized: "community.settings.privacy.byInvitation", defaultValue: "Sur invitation", bundle: .module) : String(localized: "community.settings.privacy.openToAll", defaultValue: "Ouverte à tous", bundle: .module))
                     .font(MeeshyFont.relative(MeeshyFont.smallSize, design: .rounded))
                     .foregroundStyle(theme.textSecondary)
             }
@@ -285,7 +280,7 @@ public struct CommunityCreateScreen<ViewModel: CommunityCreateModeling>: View {
         .padding(MeeshySpacing.mdPlus)
         .background(theme.backgroundSecondary.opacity(0.5))
         .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.smPlus))
-        .animation(.spring(response: 0.3, dampingFraction: 0.7), value: viewModel.isPrivate)
+        .meeshyAnimation(MeeshyAnimation.springFast, value: viewModel.isPrivate)
     }
 
     // MARK: - Member Search Section
@@ -314,8 +309,11 @@ public struct CommunityCreateScreen<ViewModel: CommunityCreateModeling>: View {
                             .font(.system(size: MeeshyIconSize.sm))
                             .foregroundStyle(theme.textMuted)
                     }
+                    .accessibilityLabel(String(localized: "common.clear_input", bundle: .module))
+                    .meeshyTransition(.opacity)
                 }
             }
+            .meeshyAnimation(MeeshyAnimation.springFast, value: viewModel.memberSearch.isEmpty)
             .padding(MeeshySpacing.md)
             .background(theme.backgroundSecondary.opacity(0.5))
             .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.sm))
@@ -340,6 +338,7 @@ public struct CommunityCreateScreen<ViewModel: CommunityCreateModeling>: View {
                     Spacer()
                 }
                 .padding(.vertical, MeeshySpacing.sm)
+                .meeshyTransition(.opacity)
             } else if !viewModel.searchResults.isEmpty {
                 VStack(spacing: 0) {
                     ForEach(viewModel.searchResults, id: \.id) { user in
@@ -347,8 +346,11 @@ public struct CommunityCreateScreen<ViewModel: CommunityCreateModeling>: View {
                     }
                 }
                 .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.smPlus))
+                .meeshyTransition(.opacity)
             }
         }
+        .meeshyAnimation(MeeshyAnimation.springFast, value: viewModel.isSearchingMembers)
+        .meeshyAnimation(MeeshyAnimation.springFast, value: viewModel.searchResults.count)
     }
 
     private func selectedMemberBadge(_ user: UserSearchResult) -> some View {
@@ -357,7 +359,7 @@ public struct CommunityCreateScreen<ViewModel: CommunityCreateModeling>: View {
                 .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold, design: .rounded))
                 .foregroundStyle(Color.white)
             Button {
-                withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
+                meeshyWithAnimation(MeeshyAnimation.springFast, reduceMotion: reduceMotion) {
                     viewModel.selectedMembers.removeAll { $0.id == user.id }
                 }
             } label: {
@@ -365,6 +367,7 @@ public struct CommunityCreateScreen<ViewModel: CommunityCreateModeling>: View {
                     .font(.system(size: 8, weight: .bold))
                     .foregroundStyle(Color.white.opacity(0.8))
             }
+            .accessibilityLabel(String(localized: "community.members.remove", bundle: .module))
         }
         .padding(.horizontal, MeeshySpacing.smPlus)
         .padding(.vertical, MeeshySpacing.xsPlus)
@@ -376,13 +379,13 @@ public struct CommunityCreateScreen<ViewModel: CommunityCreateModeling>: View {
             )
         )
         .clipShape(Capsule())
-        .transition(.scale.combined(with: .opacity))
+        .meeshyPopTransition()
     }
 
     private func searchResultRow(_ user: UserSearchResult) -> some View {
         let isSelected = viewModel.selectedMembers.contains { $0.id == user.id }
         return Button {
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
+            meeshyWithAnimation(MeeshyAnimation.springFast, reduceMotion: reduceMotion) {
                 if isSelected {
                     viewModel.selectedMembers.removeAll { $0.id == user.id }
                 } else {
@@ -401,7 +404,7 @@ public struct CommunityCreateScreen<ViewModel: CommunityCreateModeling>: View {
 
                 VStack(alignment: .leading, spacing: 1) {
                     Text(user.displayName ?? user.username)
-                        .font(.system(size: MeeshyFont.labelSize, weight: .semibold, design: .rounded))
+                        .meeshyScaledFont(MeeshyFont.labelSize, weight: .semibold, design: .rounded)
                         .foregroundStyle(theme.textPrimary)
                     Text("@\(user.username)")
                         .font(MeeshyFont.relative(MeeshyFont.smallSize, design: .rounded))
@@ -412,9 +415,9 @@ public struct CommunityCreateScreen<ViewModel: CommunityCreateModeling>: View {
 
                 if isSelected {
                     Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: MeeshyIconSize.xl))
+                        .meeshyScaledFont(MeeshyIconSize.xl)
                         .foregroundStyle(MeeshyColors.successDeep)
-                        .transition(.scale.combined(with: .opacity))
+                        .meeshyPopTransition()
                 }
             }
             .padding(.horizontal, MeeshySpacing.md)

@@ -14,7 +14,7 @@ import { createTogetherStore } from '@/lib/together/together-live';
 import { createActMounter } from '@/test-support/act-mount';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
-import { ProfileTogetherRow, togetherPieces } from './user-profile-together';
+import { ProfileTogetherRow, ProfileTogetherRowView, togetherPieces } from './user-profile-together';
 
 /**
  * REGARDER OU ÉCOUTER ENSEMBLE DEPUIS LA FICHE D'UN PROCHE (#17055) — dès Proche, la
@@ -87,7 +87,7 @@ describe('togetherPieces', () => {
   });
 });
 
-function harness(ack: unknown) {
+function harness(ack: unknown, gate: unknown = null) {
   const emitted: Array<{ readonly event: string; readonly payload: unknown }> = [];
   const socket: SocketClient = {
     connected: true,
@@ -110,6 +110,7 @@ function harness(ack: unknown) {
       requested.push(path);
       if (path.includes('/attachments?type=video')) return { ok: true, data: { attachments: [piece('film', 'video/mp4')] } };
       if (path.includes('/attachments?type=audio')) return { ok: true, data: { attachments: [] } };
+      if (path === `/api/v1/relations/${PROCHE}`) return { ok: true, data: gate };
       return { ok: true, data: appQueryClient.getQueryData(RELATION_LINKS_QUERY_KEY) ?? [] };
     }) as unknown as HttpTransport['request'],
   } as HttpTransport;
@@ -158,7 +159,7 @@ describe('ProfileTogetherRow', () => {
     const node = await mount(row);
     await settle();
     await settle();
-    expect(requested).toContain(`/api/v1/conversations/${CONV}/attachments?type=video&limit=6`);
+    expect(requested).toContain(`/api/v1/conversations/${CONV}/attachments?type=video&limit=6&together=true`);
     await click(node.querySelector<HTMLButtonElement>('[data-together-open]'));
     const film = node.querySelector<HTMLButtonElement>('[data-together-piece="film"]');
     expect(film?.getAttribute('aria-label')).toBe('Inviter Ada à lire film-nom ensemble');
@@ -167,6 +168,54 @@ describe('ProfileTogetherRow', () => {
     expect(emitted[0]).toEqual({ event: TOGETHER_CLIENT_EVENTS.TOGETHER_INVITE, payload: { toUserId: PROCHE, conversationId: CONV, attachmentId: 'film' } });
     expect(notices).toEqual([{ message: 'Invitation envoyée à Ada.', failed: false }]);
     expect(store.getState().outgoing?.toUserId).toBe(PROCHE);
+  });
+
+  test('entre deux comptes de l’équipe sans lien, la porte du lien ouvre l’offre comme le serveur l’accepte (#18817)', async () => {
+    appQueryClient.setQueryData(RELATION_LINKS_QUERY_KEY, []);
+    seedDirect();
+    const node = await mount(harness({ success: true }, { effectiveLevel: 'PUBLIC', accessLevel: 'BLOOD' }).row);
+    await settle();
+    await settle();
+    await settle();
+    expect(node.querySelector('[data-together-row]')).not.toBeNull();
+  });
+
+  test('un Ami dont la porte du lien ne sert pas Proche ne lit rien ensemble', async () => {
+    appQueryClient.setQueryData(RELATION_LINKS_QUERY_KEY, [link('FRIEND')]);
+    seedDirect();
+    const node = await mount(harness({ success: true }, { effectiveLevel: 'FRIEND', accessLevel: 'FRIEND' }).row);
+    await settle();
+    await settle();
+    expect(node.querySelector('[data-together-row]')).toBeNull();
+  });
+
+  test('un second toucher pendant l’accusé n’envoie pas une seconde invitation, et la pièce dit qu’elle attend', async () => {
+    appQueryClient.setQueryData(RELATION_LINKS_QUERY_KEY, [link('CLOSE')]);
+    seedDirect();
+    const answer: { release: (value: unknown) => void } = { release: noop };
+    const pending = new Promise((resolve) => {
+      answer.release = resolve;
+    });
+    const { row, emitted, notices } = harness(pending);
+    const node = await mount(row);
+    await settle();
+    await settle();
+    await click(node.querySelector<HTMLButtonElement>('[data-together-open]'));
+    const film = node.querySelector<HTMLButtonElement>('[data-together-piece="film"]');
+    await click(film);
+    await click(film);
+    expect(emitted.filter((sent) => sent.event === TOGETHER_CLIENT_EVENTS.TOGETHER_INVITE)).toHaveLength(1);
+    expect(film?.disabled).toBe(true);
+    expect(film?.getAttribute('aria-busy')).toBe('true');
+    expect(film?.querySelector('[data-kit-progress-ring]')).not.toBeNull();
+    expect(film?.className).not.toContain('disabled:opacity');
+    await act(async () => {
+      answer.release({ success: false, error: 'x', code: 'TOGETHER_NOT_ALLOWED' });
+    });
+    await settle();
+    expect(notices).toHaveLength(1);
+    expect(node.querySelector<HTMLButtonElement>('[data-together-piece="film"]')?.disabled).toBe(false);
+    expect(node.querySelector('[data-together-piece="film"] [data-kit-progress-ring]')).toBeNull();
   });
 
   test('un refus se dit d’une phrase neutre, sans raison', async () => {
@@ -182,6 +231,24 @@ describe('ProfileTogetherRow', () => {
     expect(notices).toEqual([{ message: 'Ce média ne peut pas se lire ensemble.', failed: true }]);
   });
 
+  test('la liste s’ouvre en fondu et, refermée, reste le temps de sa sortie, inerte (#18320)', async () => {
+    appQueryClient.setQueryData(RELATION_LINKS_QUERY_KEY, [link('CLOSE')]);
+    seedDirect();
+    const node = await mount(harness({ success: true }).row);
+    await settle();
+    await settle();
+    const open = node.querySelector<HTMLButtonElement>('[data-together-open]');
+    await click(open);
+    const list = () => node.querySelector('[data-together-list]');
+    expect(list()?.hasAttribute('data-layer-motion')).toBe(true);
+    expect(list()?.hasAttribute('data-leaving')).toBe(false);
+    await click(open);
+    expect(open?.getAttribute('aria-expanded')).toBe('false');
+    expect(list()?.hasAttribute('data-leaving')).toBe(true);
+    expect(list()?.hasAttribute('inert')).toBe(true);
+    expect(list()?.querySelector('[data-together-piece="film"]')).not.toBeNull();
+  });
+
   test('sans conversation directe connue, une phrase invite à envoyer un média', async () => {
     appQueryClient.setQueryData(RELATION_LINKS_QUERY_KEY, [link('CLOSE')]);
     const node = await mount(harness({ success: true }).row);
@@ -190,3 +257,21 @@ describe('ProfileTogetherRow', () => {
     expect(node.querySelector('[data-together-empty]')?.textContent).toBe('Envoyez-lui une vidéo ou un audio pour le lire ensemble.');
   });
 });
+
+describe('ProfileTogetherRowView — une lecture en cours n’est pas un vide (#21806)', () => {
+  test('pendant la lecture, la liste ouverte attend sous deux squelettes annoncés, sans dire « rien à regarder »', async () => {
+    const node = await mount(<ProfileTogetherRowView language="fr" name="Ada" pieces={null} loading onInvite={noop} />);
+    await click(node.querySelector<HTMLButtonElement>('[data-together-open]'));
+    const status = node.querySelector('[data-together-list] [role="status"]');
+    expect(status?.querySelectorAll('[data-kit-skeleton]').length).toBe(2);
+    expect(node.querySelector('[data-together-empty]')).toBeNull();
+  });
+
+  test('la lecture réglée sans aucune pièce dit le vide', async () => {
+    const node = await mount(<ProfileTogetherRowView language="fr" name="Ada" pieces={[]} loading={false} onInvite={noop} />);
+    await click(node.querySelector<HTMLButtonElement>('[data-together-open]'));
+    expect(node.querySelector('[data-together-empty]')).not.toBeNull();
+    expect(node.querySelector('[data-together-list] [data-kit-skeleton]')).toBeNull();
+  });
+});
+

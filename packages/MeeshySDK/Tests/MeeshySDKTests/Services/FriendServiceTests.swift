@@ -183,6 +183,70 @@ final class FriendServiceTests: XCTestCase {
         XCTAssertEqual(mock.lastRequest?.method, "POST")
     }
 
+    /// L'écran d'invitation lit le code du refus : l'envoi le demande au transport.
+    func test_sendEmailInvitation_asksForTypedRefusals() async throws {
+        let inv = try JSONDecoder().decode(EmailInvitationResponse.self, from: Data(#"{"email":"a@b.co"}"#.utf8))
+        mock.stub("/invitations/email", result: APIResponse<EmailInvitationResponse>(success: true, data: inv, error: nil))
+
+        try await service.sendEmailInvitation(email: "a@b.co")
+
+        XCTAssertEqual(mock.lastRequest?.rejectionPolicy, .structured)
+    }
+
+    /// Un 429 d'une heure ou un 503 d'un service absent ne se rejouent pas.
+    func test_emailInvitationSend_isNeverReplayed_onTheInvitationRoute() {
+        let endpoint = EmailInvitationSend()
+
+        XCTAssertEqual(endpoint.retryPolicy, .never)
+        XCTAssertEqual(endpoint.rejectionPolicy, .structured)
+        XCTAssertEqual(endpoint.path, InvitationsEndpoint.email.path)
+        XCTAssertEqual(EmailVerificationGate.reason(method: "POST", path: endpoint.path), .invite)
+    }
+
+    // MARK: - setContactName (#21418)
+
+    func test_setContactName_withName_putsTheNameAndReturnsTheServedOne() async throws {
+        mock.stub(
+            "/directory/people/user-2/contact-name",
+            result: APIResponse<ContactNameResult>(
+                success: true, data: ContactNameResult(userId: "user-2", contactName: "Tata Alice"), error: nil
+            )
+        )
+
+        let served = try await service.setContactName(userId: "user-2", name: "Tata Alice")
+
+        XCTAssertEqual(served, "Tata Alice")
+        XCTAssertEqual(mock.lastRequest?.endpoint, "/directory/people/user-2/contact-name")
+        XCTAssertEqual(mock.lastRequest?.method, "PUT")
+        XCTAssertEqual(mock.lastRequest?.bodyJSON?["name"] as? String, "Tata Alice")
+    }
+
+    func test_setContactName_withNil_putsAnExplicitNullAndReturnsNil() async throws {
+        mock.stub(
+            "/directory/people/user-2/contact-name",
+            result: APIResponse<ContactNameResult>(
+                success: true, data: ContactNameResult(userId: "user-2", contactName: nil), error: nil
+            )
+        )
+
+        let served = try await service.setContactName(userId: "user-2", name: nil)
+
+        XCTAssertNil(served)
+        XCTAssertEqual(mock.lastRequest?.method, "PUT")
+        XCTAssertTrue(mock.lastRequest?.bodyJSON?["name"] is NSNull, "la clé `name` part, à null")
+    }
+
+    func test_setContactName_networkError_throws() async {
+        mock.errorToThrow = MeeshyError.server(statusCode: 500, message: "boom")
+
+        do {
+            _ = try await service.setContactName(userId: "user-2", name: "Tata Alice")
+            XCTFail("un échec réseau doit remonter")
+        } catch {
+            XCTAssertEqual(mock.requestCount, 1)
+        }
+    }
+
     // MARK: - Error handling
 
     func test_sendFriendRequest_networkError_throws() async {
@@ -345,6 +409,69 @@ final class FriendServiceCursorListingTests: XCTestCase {
         _ = try await service.friendRequests(direction: .any, status: nil, q: "   ", cursor: nil, limit: 20)
 
         XCTAssertNil(query("q"))
+    }
+
+    // MARK: - Filtre par personne (#19450)
+
+    func test_friendRequests_parPersonne_porteLePeerId() async throws {
+        mock.stub("/directory/friend-requests", result: page())
+
+        _ = try await service.friendRequests(
+            direction: .received, status: "pending", q: nil, peerId: "user-1", cursor: nil, limit: 50
+        )
+
+        XCTAssertEqual(mock.lastRequest?.endpoint, "/directory/friend-requests")
+        XCTAssertEqual(query("peerId"), "user-1")
+        XCTAssertEqual(query("direction"), "received")
+        XCTAssertEqual(query("status"), "pending")
+    }
+
+    func test_friendRequests_parPersonne_unAncienServeurNeFaitPasPasserLaDemandeDUnTiers() async throws {
+        mock.stub("/directory/friend-requests", result: page([
+            makeFriendRequestBetween(id: "de-user-1", senderId: "user-1", receiverId: "user-2"),
+            makeFriendRequestBetween(id: "d-un-tiers", senderId: "tiers", receiverId: "user-2")
+        ]))
+
+        let lue = try await service.friendRequests(
+            direction: .received, status: "pending", q: nil, peerId: "user-1", cursor: nil, limit: 50
+        )
+
+        XCTAssertEqual(lue.data.map(\.id), ["de-user-1"])
+    }
+
+    func test_friendRequests_sansPersonne_neVoyagePas() async throws {
+        mock.stub("/directory/friend-requests", result: page())
+
+        _ = try await service.friendRequests(
+            direction: .received, status: nil, q: nil, peerId: nil, cursor: nil, limit: 20
+        )
+
+        XCTAssertNil(query("peerId"))
+    }
+
+    func test_pontParDecalage_parPersonne_borneLaPageLocalement() async throws {
+        let double = DoubleParDecalage()
+
+        let autre = try await double.friendRequests(
+            direction: .received, status: nil, q: nil, peerId: "quelquun", cursor: nil, limit: 20
+        )
+        let expediteur = try await double.friendRequests(
+            direction: .received, status: nil, q: nil, peerId: "a", cursor: nil, limit: 20
+        )
+
+        XCTAssertTrue(autre.data.isEmpty, "le pont ne rend jamais la demande d'un tiers")
+        XCTAssertEqual(expediteur.data.map(\.id), ["recue"])
+    }
+
+    private func makeFriendRequestBetween(id: String, senderId: String, receiverId: String) -> FriendRequest {
+        let json: [String: Any] = [
+            "id": id, "senderId": senderId, "receiverId": receiverId, "status": "pending",
+            "createdAt": "2026-01-01T00:00:00Z"
+        ]
+        let data = try! JSONSerialization.data(withJSONObject: json)
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return try! decoder.decode(FriendRequest.self, from: data)
     }
 
     /// Le PONT du protocole : un conformant par décalage répond quand même —

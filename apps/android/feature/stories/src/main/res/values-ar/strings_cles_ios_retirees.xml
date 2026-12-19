@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Libellés propres à Android : leurs clés iOS ont été retirées du catalogue (#21777). -->
+<resources>
+    <string name="stories_composer_media_pending">غير متصل</string>
+</resources>

@@ -11,36 +11,43 @@ extension CallView {
     // MARK: - Picture-in-Picture (§7.2)
 
     /// The four anchor corners a PiP can snap to.
-    enum PiPCorner: CaseIterable {
-        case topLeading, topTrailing, bottomLeading, bottomTrailing
-    }
+    typealias PiPCorner = CallSelfTileCorner
 
     private static let pipMargin: CGFloat = 16
 
     /// Resting center for the PiP in a given container, accounting for device
     /// safe area insets (landscape notch/Dynamic Island cutouts) plus fixed
     /// clearances for the minimize chevron/badge (top) and control bar (bottom).
+    /// #17327 — ma vignette ne porte aucune commande autour d'elle : rien à lui réserver.
     func pipCenter(_ corner: PiPCorner, in container: CGSize, size: CGSize = CallSelfTileScale.standard.size, safeArea: EdgeInsets = .init()) -> CGPoint {
-        let halfW = size.width / 2
-        let halfH = size.height / 2
-        let margin = Self.pipMargin
-        let topInset = safeArea.top + QualityThresholds.pipTopClearance + CallCaptureAlertClearance.top(isAlertShown: transcriptionService.captureJournal.alert != nil)
-        let bottomInset = safeArea.bottom + QualityThresholds.pipBottomClearance
-        let leadingX = safeArea.leading + margin + halfW
-        let trailingX = container.width - safeArea.trailing - margin - halfW
-        let topY = topInset + halfH
-        let bottomY = container.height - bottomInset - halfH
-        let anchor: CGPoint
-        switch corner {
-        case .topLeading: anchor = CGPoint(x: leadingX, y: topY)
-        case .topTrailing: anchor = CGPoint(x: trailingX, y: topY)
-        case .bottomLeading: anchor = CGPoint(x: leadingX, y: bottomY)
-        case .bottomTrailing: anchor = CGPoint(x: trailingX, y: bottomY)
-        }
-        // #8747 — au repos, une rangée de commandes tient entre la vignette
-        // et l'en-tête comme entre elle et la pilule.
-        return CallSelfTileControlsPlacement.restingCenter(anchor, tileSize: size, bounds: selfTileControlsBounds(in: container, safeArea: safeArea))
+        let yields = selfTileYieldsToRails(in: container)
+        let edge = { (inset: CGFloat) in CallRailsLayout.selfTileEdgeDistance(ownInset: inset + Self.pipMargin, safeHorizontal: Self.railsSafeHorizontal, yieldsToRails: yields) }
+        return corner.center(of: size, in: container, insets: EdgeInsets(top: CallHeaderIndicatorPlacement.selfTileTop(base: safeArea.top + QualityThresholds.pipTopClearance, corner: corner, chromeTopInset: Self.chromeTopInset, isIndicatorShown: headerCapsule != nil, bannerStackBottom: CallTopBannerStack.bottom(chromeTopInset: Self.chromeTopInset + headerIndicatorRowClearance, clearance: selfTileTopBannerClearance)), leading: edge(safeArea.leading), bottom: safeArea.bottom + QualityThresholds.pipBottomClearance, trailing: edge(safeArea.trailing)))
     }
+
+    /// #17965 — (…) ouvert en paysage, ma vignette cède le coin au rail (L2.8) ; la pile des bannières la laisse à côté (L1.8).
+    var selfTileRailsShown: Bool { isChromeVisible && !controlsDisposition.railRows(currentActionSet, layer: layer).isEmpty }
+
+    func selfTileYieldsToRails(in container: CGSize) -> Bool {
+        CallRailsLayout.selfTileYieldsToRails(isLandscape: CallSelfTileScale.isLandscape(container), railsShown: selfTileRailsShown)
+    }
+
+    var selfTileBannerNeighbor: CallTopBannerTileNeighbor? {
+        CallTopBannerTileNeighbor.duoTile(isShown: !isGroupStage && !isLiveFrameShown && callManager.isVideoEnabled && chromeVisibility.isVisible(.selfView), isAtTop: pipCorner.isTop, width: selfTileScale.width(isLandscape: true) * selfTileStowFactor, ownInset: Self.pipMargin, safeHorizontal: Self.railsSafeHorizontal, railsShown: selfTileRailsShown)
+    }
+
+    /// #17791 · #18227 — la place de la pile de bannières sous l'en-tête (partage local, enregistrement, capture, pastilles de service), à sa hauteur mesurée.
+    var selfTileTopBannerClearance: CGFloat {
+        guard !CallTopBannerStack.span(window: DeviceLayout.windowSize, safeHorizontal: Self.railsSafeHorizontal, selfTile: selfTileBannerNeighbor).keepsSelfTileBeside else { return 0 }
+        let counted = CallTopBannerStack.countedForSelfTile(isLocalScreenShareShown: callManager.screenShare.isSharing, isRecordingShown: callManager.recording.phase.showsTopCapsule, isCaptureAlertShown: transcriptionService.captureJournal.alert != nil, service: servicePills.banners)
+        return CallTopBannerStack.selfTileClearance(counted: counted, heights: topBannerHeights)
+    }
+
+    /// #18227 (E3 · E4) — les pastilles de service de cet instant : le SEUL site qui lit la loi pour l'écran.
+    var servicePills: CallServicePills { CallServicePills.live(callManager, isConnectedLayout: showsConnectedLayout) }
+
+    /// G1.11 — rangée, ma vignette garde son cadre et passe à sa petite taille par une échelle.
+    var selfTileStowFactor: CGFloat { CallSelfTileScale.restingFactor(selfTileScale, isChromeVisible: isChromeVisible) }
 
     /// #8577 — la taille de la vignette : son palier, suivi du pincement en
     /// cours, et bornée à la zone sûre de l'écran.
@@ -48,19 +55,15 @@ extension CallView {
         let available = CGSize(
             width: container.width - safeArea.leading - safeArea.trailing - 2 * Self.pipMargin,
             height: container.height - safeArea.top - safeArea.bottom
-                - QualityThresholds.pipTopClearance - QualityThresholds.pipBottomClearance
+                - QualityThresholds.pipTopClearance - QualityThresholds.pipBottomClearance - selfTileTopBannerClearance
         )
-        return CallSelfTileScale.fitted(CallSelfTileScale.liveSize(pinch: selfTilePinch, from: CallSelfTileScale.resting(selfTileScale, isChromeVisible: isChromeVisible)), in: available)
+        return CallSelfTileScale.fitted(CallSelfTileScale.liveSize(pinch: selfTilePinch, from: selfTileScale, isLandscape: CallSelfTileScale.isLandscape(container)), in: available)
     }
 
     /// Nearest corner to a point — used to snap on drag end.
     private func nearestCorner(to point: CGPoint, in container: CGSize, safeArea: EdgeInsets = .init()) -> PiPCorner {
         let size = pipTileSize(in: container, safeArea: safeArea)
-        return PiPCorner.allCases.min(by: { a, b in
-            let ca = pipCenter(a, in: container, size: size, safeArea: safeArea)
-            let cb = pipCenter(b, in: container, size: size, safeArea: safeArea)
-            return hypot(point.x - ca.x, point.y - ca.y) < hypot(point.x - cb.x, point.y - cb.y)
-        }) ?? .topTrailing
+        return PiPCorner.nearest(to: point) { pipCenter($0, in: container, size: size, safeArea: safeArea) }
     }
 
     var pipView: some View {
@@ -72,19 +75,18 @@ extension CallView {
                 // primary). Swap flips both with one tap.
                 videoStream(local: !effectiveSwapStreams, contentMode: .scaleAspectFill)
                     .frame(width: size.width, height: size.height)
-                    .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.smPlus))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: MeeshyRadius.smPlus)
-                            .stroke(CallSelfTileStroke.color(forKey: CallSelfTileStroke.colorKey(showsLocal: !effectiveSwapStreams, myId: AuthManager.shared.currentUser?.id, peerId: callManager.remoteUserId)), lineWidth: CallSelfTileStroke.lineWidth)
-                    )
+                    .modifier(CallSelfTileClip(stowFactor: selfTileStowFactor))
                     .overlay(alignment: .topTrailing) { selfTileZoomSlot(tileSize: size) }
+                    .overlay(alignment: .bottom) { CallSelfTileNameplate(title: selfTilePlateTitle, tileWidth: size.width, stowFactor: selfTileStowFactor, reservesBadge: showsPeerMutedBadge && effectiveSwapStreams) }
                     .overlay(alignment: .bottomLeading) {
                         if showsPeerMutedBadge && effectiveSwapStreams {
-                            CallPeerMutedBadge(compact: true).padding(MeeshySpacing.xs)
+                            CallPeerMutedBadge(compact: true).padding(MeeshySpacing.xs).scaleEffect(CallSelfTileScale.counterScaled(1, by: selfTileStowFactor), anchor: .bottomLeading)
                         }
                     }
-                    .shadow(color: .black.opacity(MeeshyOpacity.medium), radius: 8, y: 4)
-                    .position(x: base.x + pipDragOffset.width, y: base.y + pipDragOffset.height)
+                    .modifier(CallFrameEdgeShadow())
+                    .modifier(CallSelfTileStow(factor: selfTileStowFactor, anchor: CallSelfTileScale.anchor(of: base, in: geo.size), isChromeVisible: isChromeVisible, reduceMotion: reduceMotion))
+                    .modifier(CallSelfTilePlacement(position: CGPoint(x: base.x + pipDragOffset.width, y: base.y + pipDragOffset.height), isLandscape: CallSelfTileScale.isLandscape(geo.size), clearance: selfTileTopBannerClearance, reduceMotion: reduceMotion))
+                    .animation(CallChromeStow.animation(reduceMotion: reduceMotion), value: selfTileYieldsToRails(in: geo.size))
                     .gesture(
                         DragGesture()
                             .onChanged { pipDragOffset = $0.translation }
@@ -92,7 +94,7 @@ extension CallView {
                                 let dropped = CGPoint(x: base.x + value.translation.width,
                                                       y: base.y + value.translation.height)
                                 let corner = nearestCorner(to: dropped, in: geo.size, safeArea: geo.safeAreaInsets)
-                                withAnimation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.75)) {
+                                withAnimation(CallSelfTileMotion.spring(response: 0.35, dampingFraction: 0.75, reduceMotion: reduceMotion)) {
                                     pipCorner = corner
                                     pipDragOffset = .zero
                                 }
@@ -100,18 +102,12 @@ extension CallView {
                             }
                     )
                     .simultaneousGesture(selfTilePinchGesture)
-                    // §7.2 — tap PiP = swap which stream is full-screen (FaceTime).
-                    // #8747 — les commandes de ma caméra vivent AUTOUR de la
-                    // vignette : la toucher ne fait que permuter.
-                    .onTapGesture {
-                        withAnimation(reduceMotion ? nil : .spring(response: 0.4, dampingFraction: 0.8)) {
-                            swapStreams.toggle()
-                        }
-                        HapticFeedback.light()
-                    }
+                    .onTapGesture { tapPictureInPicture() }
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityAction { swapPictureInPicture() }
                     .accessibilityLabel(String(localized: "call.pip.swap", defaultValue: "Permuter les vidéos", bundle: .main))
                     .accessibilityHint(String(localized: "call.pip.swap.hint", defaultValue: "Touchez pour échanger la petite et la grande vidéo ; faites glisser pour déplacer", bundle: .main))
-                    .accessibilityValue(CallSelfTileCopy.sizeName(selfTileScale))
+                    .accessibilityValue(CallSelfTilePlate.accessibilityValue(name: selfTilePlateTitle, size: CallSelfTileCopy.sizeName(selfTileScale)))
                     .accessibilityAdjustableAction { direction in
                         switch direction {
                         case .increment: settleSelfTile(on: selfTileScale.larger)
@@ -119,17 +115,13 @@ extension CallView {
                         @unknown default: return
                         }
                     }
-                // #8747 — Effets · Écran au-dessus, Retourner · Caméra en
-                // dessous : ils suivent le glissé et le pincement.
-                selfTileControlRows(
-                    tile: CGRect(x: base.x - size.width / 2, y: base.y - size.height / 2, width: size.width, height: size.height),
-                    container: geo.size,
-                    safeArea: geo.safeAreaInsets,
-                    dragOffset: pipDragOffset
-                )
             }
         }
         .onAppear { selfTileScale = selfTileMemory.scale(for: callManager.currentCallId) }
+    }
+
+    private var selfTilePlateTitle: String {
+        CallSelfTilePlate.title(showsLocal: !effectiveSwapStreams, you: String(localized: "call.group.tile.you", defaultValue: "Vous", bundle: .main), peer: peerDisplayName)
     }
 
     /// #8577 — pincer la vignette la fait changer de palier x1 · x2 · x3 : elle
@@ -144,13 +136,22 @@ extension CallView {
 
     private func settleSelfTile(on scale: CallSelfTileScale) {
         let changed = scale != selfTileScale
-        withAnimation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.8)) {
+        withAnimation(CallSelfTileMotion.spring(response: 0.35, dampingFraction: 0.8, reduceMotion: reduceMotion)) {
             selfTileScale = scale
             selfTilePinch = 1
         }
         guard changed else { return }
         HapticFeedback.light()
         selfTileMemory.remember(scale, for: callManager.currentCallId)
+    }
+
+    /// G1.9 — la règle de la scène de groupe vaut pour ma vignette (`showControls`, jamais un mode).
+    private func tapPictureInPicture() {
+        if GroupStageTapRule.outcome(isChromeVisible: showControls) == .spotlight { swapPictureInPicture() } else { noteChromeInteraction(.revive) }
+    }
+
+    private func swapPictureInPicture() {
+        withAnimation(CallSelfTileMotion.spring(response: 0.4, dampingFraction: 0.8, reduceMotion: reduceMotion)) { swapStreams.toggle() }
     }
 
     /// True when the survival layer has auto-dropped our outbound video while the
@@ -166,22 +167,22 @@ extension CallView {
         GeometryReader { geo in
             let size = pipTileSize(in: geo.size, safeArea: geo.safeAreaInsets)
             let base = pipCenter(pipCorner, in: geo.size, size: size, safeArea: geo.safeAreaInsets)
-            videoSuspendedTileBody
+            CallVideoSuspendedTileBody()
                 .frame(width: size.width, height: size.height)
-                .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.smPlus))
-                .overlay(
-                    RoundedRectangle(cornerRadius: MeeshyRadius.smPlus)
-                        .stroke(MeeshyColors.warning.opacity(MeeshyOpacity.heavy), lineWidth: 1)
-                )
-                .shadow(color: .black.opacity(MeeshyOpacity.medium), radius: 8, y: 4)
-                .position(x: base.x, y: base.y)
+                .modifier(CallSelfTileClip(stowFactor: selfTileStowFactor))
+                .modifier(CallFrameEdgeShadow())
+                .modifier(CallSelfTileStow(factor: selfTileStowFactor, anchor: CallSelfTileScale.anchor(of: base, in: geo.size), isChromeVisible: isChromeVisible, reduceMotion: reduceMotion))
+                .modifier(CallSelfTilePlacement(position: base, isLandscape: CallSelfTileScale.isLandscape(geo.size), clearance: selfTileTopBannerClearance, reduceMotion: reduceMotion))
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel(String(localized: "call.video.suspended", defaultValue: "Vidéo en pause", bundle: .main))
                 .accessibilityHint(String(localized: "call.video.suspended.hint", defaultValue: "Connexion faible, la vidéo reprendra automatiquement", bundle: .main))
         }
     }
+}
 
-    private var videoSuspendedTileBody: some View {
+/// La tuile « vidéo en pause » : mon avatar et son bandeau discret (sortie du type `CallView`, #17791).
+struct CallVideoSuspendedTileBody: View {
+    var body: some View {
         // The suspended camera is OURS : our own face, photo else initials.
         let localUser = AuthManager.shared.currentUser
         let localName = localUser?.displayName ?? localUser?.username ?? "?"

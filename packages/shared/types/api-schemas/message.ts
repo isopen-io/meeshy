@@ -86,6 +86,32 @@ export const anonymousSenderSchema = {
 } as const;
 
 /**
+ * La RÉFÉRENCE d'un sticker (#23142, `StickerRef` de `sticker-ref.ts`) : les
+ * champs de ses quatre genres, déclarés un à un — la passerelle ne la sert
+ * qu'après `readStickerRef`, qui la copie champ par champ.
+ */
+export const stickerRefResponseSchema = {
+  type: 'object',
+  description: 'L’adresse du sticker (pack, bibliothèque, emoji, fournisseur) — un message qui la porte n’a aucune pièce jointe',
+  properties: {
+    kind: { type: 'string', description: 'pack · user · emoji · provider' },
+    pack: { type: 'string' },
+    rev: { type: 'integer' },
+    key: { type: 'string' },
+    alt: { type: 'string' },
+    lang: { type: 'string' },
+    slots: { type: 'object', additionalProperties: { type: 'string' } },
+    id: { type: 'string' },
+    provider: { type: 'string' },
+    media: { type: 'string' },
+    slug: { type: 'string' },
+    title: { type: 'string' },
+    width: { type: 'integer' },
+    height: { type: 'integer' }
+  }
+} as const;
+
+/**
  * Forme de RÉPONSE du sticker hissé depuis `metadata.sticker` (#4823).
  *
  * Source unique pour la même raison que `sharedPlaceResponseSchema` :
@@ -104,7 +130,8 @@ export const messageStickerResponseSchema = {
     slots: { type: 'object', additionalProperties: { type: 'string' } },
     animation: { type: 'string', enum: [...MESSAGE_STICKER_ANIMATIONS] },
     emoji: { type: 'string' },
-    stickerId: { type: 'string', description: 'Sticker de bibliothèque d’où vient l’image jointe (#7938)' }
+    stickerId: { type: 'string', description: 'Sticker de bibliothèque d’où vient l’image jointe (#7938)' },
+    ref: stickerRefResponseSchema
   }
 } as const;
 
@@ -131,13 +158,19 @@ export const messageSchema = {
     originalLanguage: { type: 'string', description: 'Original message language (ISO 639-1)' },
     messageType: {
       type: 'string',
-      enum: ['text', 'image', 'file', 'audio', 'video', 'location', 'system'],
-      description: 'Type of message'
+      enum: ['text', 'image', 'file', 'audio', 'video', 'location', 'system', 'sticker'],
+      description: 'Type of message — `sticker` : une référence de sticker, aucune pièce jointe (#23142)'
     },
     messageSource: {
       type: 'string',
       enum: ['user', 'system', 'ads', 'app', 'agent', 'authority'],
       description: 'Source/origin of the message'
+    },
+    // #21177 — how the TEXT was born; null = unknown (history, old client) ⇒ no marker.
+    origin: {
+      type: 'string',
+      nullable: true,
+      description: 'captured | typed | pasted | imported | forwarded ; null = unknown'
     },
     metadata: {
       type: 'object',
@@ -264,6 +297,16 @@ export const messageSchema = {
           type: 'integer',
           nullable: true,
           description: 'Nombre total de photos et vidéos du message cité (les pièces servies sont plafonnées à quatre)'
+        },
+        // #17441 — la métadonnée d'un avis CITÉ (appel, arrivée, départ
+        // annoncé) : le client le dit dans la langue de SON lecteur. Une carte
+        // ouverte DÉCLARÉE (`additionalProperties`), jamais un objet nu, que
+        // fast-json-stringify viderait.
+        notice: {
+          type: 'object',
+          nullable: true,
+          additionalProperties: true,
+          description: 'Métadonnée de l’avis cité (appel, arrivée, départ annoncé) — absente pour tout autre message.'
         },
         attachmentReplyTo: {
           type: 'object',
@@ -619,6 +662,7 @@ export const messageMinimalSchema = {
           bitrate: { type: 'number', nullable: true, description: 'Bitrate (audio/video)' },
           sampleRate: { type: 'number', nullable: true, description: 'Sample rate (audio)' },
           pageCount: { type: 'number', nullable: true, description: 'Page count (PDFs)' },
+          audioKind: { type: 'string', nullable: true, description: 'Nature d’un audio : voice | file | talkie | voicemail ; null si inconnue ou retenue (#21184)' },
           lineCount: { type: 'number', nullable: true, description: 'Line count (code/text)' },
           fileSize: { type: 'number', nullable: true, description: 'Taille en octets (#7545)' },
           thumbnailUrl: { type: 'string', nullable: true, description: 'Vignette (#7545)' },

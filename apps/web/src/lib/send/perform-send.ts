@@ -1,6 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query';
 import type { StoreApi } from 'zustand/vanilla';
 
+import { isStaleAttachmentRefusal } from '@/lib/api/attachment-refusal';
 import type { PostMediaUploadDeps } from '@/lib/api/post-media-upload';
 import type { ApiResult } from '@/lib/api/http';
 import type { TusCheckpointStore } from '@/lib/api/tus-checkpoint';
@@ -14,7 +15,7 @@ import { attachmentReplyOf } from './attachment-reply';
 import { plaintextWithheld } from './served-regime';
 import type { Message, Participant } from '@/lib/api/types';
 
-import { messageTypeOfPending, type PendingAttachment } from './attachments';
+import { messageTypeOfPending, type PendingAttachment, type PendingProvenance } from './attachments';
 import type { ComposeProtection } from './compose-protection';
 import { confirmedMessageOf, localMessageOf, type LocalMessage } from './local-message';
 import type { SharedPlace } from './shared-place';
@@ -23,6 +24,7 @@ import { entriesOf, type OutboxState } from './outbox-store';
 import type { SendProgressState } from './send-progress';
 import { uploadPending } from './upload-pending';
 import type { UploadBatchLimits } from './upload-batches';
+import type { TextOrigin } from './paste-route';
 
 /**
  * LE SITE UNIQUE DE LA RÈGLE (#5813, étape 5) — comment une écriture PART,
@@ -43,7 +45,7 @@ export type SendDeps = ConversationsDeps & {
   readonly transfer?: SendTransfer;
 };
 
-export type ResumableUploader = (params: {
+export type ResumableUploader = (params: PendingProvenance & {
   readonly file: File;
   readonly onProgress?: (fraction: number) => void;
 }) => Promise<ApiResult<{ readonly attachmentId: string }>>;
@@ -108,6 +110,7 @@ export type Draft = {
    * `bodyOf`. L'image elle-même voyage en pièce jointe ordinaire.
    */
   readonly sticker?: MessageSticker;
+  readonly origin?: TextOrigin;
 };
 
 /**
@@ -159,9 +162,12 @@ function bodyOf(message: LocalMessage, attachmentIds: readonly string[]): SendMe
        sans qu'aucune relecture d'entrée ne le rattrape. */
     ...(message.location === undefined ? {} : { location: message.location }),
     ...(message.sticker === undefined ? {} : { sticker: message.sticker }),
+    ...(isDeclaredTextOrigin(message.origin) ? { origin: message.origin } : {}),
     ...protectionBodyOf(message),
   };
 }
+
+const isDeclaredTextOrigin = (origin: unknown): origin is TextOrigin => origin === 'typed' || origin === 'pasted';
 
 /**
  * LE TYPE QU'ON A LE DROIT DE DÉCLARER, sans assertion (revue-correction
@@ -255,7 +261,7 @@ async function uploadPhase(params: {
           ok: false,
           status: 0,
           error: 'Pièces jointes introuvables pour cet envoi',
-          code: 'UPLOAD_PARTIAL',
+          code: UPLOAD_PARTIAL,
         });
       return null;
     }
@@ -307,6 +313,29 @@ async function attempt(params: {
   });
 
   if (!result.ok) {
+    /**
+     * LA PIÈCE MÉMORISÉE N'EXISTE PLUS (#19865) — un envoi dont le
+     * téléversement a RÉUSSI et dont ce `POST …/messages` a ÉCHOUÉ garde son
+     * `upload.attachmentIds` dans une file DURABLE, et la règle « aucune
+     * régénération au renvoi » les réutilise tels quels. Passé 24 h, le
+     * balayage des orphelines a supprimé la ligne et les octets : chaque
+     * reprise redemandait alors la même pièce morte, pour toujours, alors que
+     * `upload.files` porte encore le fichier.
+     *
+     * L'oubli vient AVANT `markFailed`, dans la même retombée : l'entrée que
+     * la bande rend, que la file réécrit sur l'appareil et que
+     * `isPermanentFailure` interroge est alors déjà réparée — il n'existe
+     * aucun instant où elle offre « Réessayer » sans pouvoir aboutir.
+     *
+     * iOS et Android n'ont pas ce défaut, et pour une raison de conception :
+     * leurs files persistent les OCTETS ou un chemin de fichier local
+     * (`OutboxDispatcher+Messages.swift`, `MediaSenders.kt`), jamais un
+     * identifiant serveur — elles se réparent donc sans rien apprendre du
+     * refus.
+     */
+    if (isStaleAttachmentRefusal(result)) {
+      deps.outbox.getState().forgetUploadedIds(conversationId, message.clientMessageId);
+    }
     deps.outbox.getState().markFailed(conversationId, message.clientMessageId, result);
     return;
   }
@@ -391,6 +420,7 @@ export async function performSend(params: {
     ...(draft.protection === undefined ? {} : { protection: draft.protection }),
     ...(draft.place === undefined ? {} : { place: draft.place }),
     ...(draft.sticker === undefined ? {} : { sticker: draft.sticker }),
+    ...(draft.origin === undefined ? {} : { origin: draft.origin }),
     now: new Date(nowMs),
   });
 
@@ -413,6 +443,20 @@ export async function performSend(params: {
 
   await dispatch({ conversationId, message, deps });
 }
+
+/**
+ * LE REFUS LOCAL DES PIÈCES INTROUVABLES (#20223) — un `status: 0` frappé
+ * SANS requête, parce que `message.attachments` annonce des pièces dont
+ * l'entrée ne porte plus la sélection (`upload === undefined`).
+ *
+ * Il porte un CODE parce que `status: 0` veut déjà dire « aucune réponse HTTP »,
+ * donc « la requête n'a jamais atteint le serveur » — ce que la file rejoue.
+ * Celui-ci n'a pas de requête à rejouer : l'état qui le produit est le MÊME à
+ * la tentative suivante. Le code est ce qui permet à la file de le distinguer
+ * d'une coupure (`outbox-durability.ts` § `refusedLocally`), et une chaîne
+ * EXPORTÉE est ce qui permet à un témoin de le nommer sans le recopier.
+ */
+export const UPLOAD_PARTIAL = 'UPLOAD_PARTIAL';
 
 export async function retrySend(params: {
   readonly conversationId: string;

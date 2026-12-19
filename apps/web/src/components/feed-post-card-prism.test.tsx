@@ -159,3 +159,12 @@ describe('Et l’original s’ouvre AU GESTE', () => {
     expect(noeud()?.getAttribute('lang')).toBe('es');
   });
 });
+
+describe('la bascule du texte d’une publication se fond', () => {
+  test('au repos le texte est posé ; après le geste il entre en fondu', async () => {
+    const host = await monter(traduit);
+    expect(host.querySelector('[data-feed-text]')?.className).not.toContain('kit-fade-in');
+    await act(async () => pastille(host)?.click());
+    expect(host.querySelector('[data-feed-text]')?.className).toContain('kit-fade-in');
+  });
+});

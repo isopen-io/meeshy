@@ -169,8 +169,7 @@ nonisolated struct AudioFullscreenLayout: Equatable, Sendable {
     static let minLyrics: CGFloat = 120
     /// Le corps de la transcription avant le 2026-10-13.
     static let baseTranscriptSize: CGFloat = 14
-    /// Les paroles, par rapport à ce corps : quatre fois (première directive du
-    /// 2026-10-13), puis « diminue de 0,4 » le même soir — 4 × 0,6.
+    /// Les paroles, par rapport à ce corps: quatre fois, puis « diminue de 0,4 » le même soir — 4 × 0,6.
     static let lyricScale: CGFloat = 2.4
 
     /// **Ce que la page empilée occupe SANS le cadran**, à la taille de texte
@@ -193,7 +192,7 @@ nonisolated struct AudioFullscreenLayout: Equatable, Sendable {
 
     /// **La rangée du bas se pose au-dessus de la barre d'accueil.** La page du
     /// pager descend jusqu'au bord de l'écran : mesurée sur l'iPhone du porteur
-    /// (2026-10-13), la rangée des langues passait sous la barre d'accueil. Un
+    /// la rangée des langues passait sous la barre d'accueil. Un
     /// conteneur qui n'annonce aucune marge garde un plancher.
     static func bottomInset(safeArea: CGFloat) -> CGFloat {
         max(safeArea, 28) + 8
@@ -314,4 +313,26 @@ nonisolated struct AudioFullscreenOffer: Equatable, Sendable {
     }
 
     var isEmpty: Bool { !react && !reply && !compose }
+}
+
+/// **« Kernel » dans la rangée du plein écran d'un vocal** (G3, #22799) : par la
+/// loi du « ⋯ » d'une pièce (`KernelKeepMenuEntry.offers`), jamais sur une pièce
+/// protégée, jamais pour un invité. Seul le FICHIER SON part : la piste
+/// d'origine, pas la traduction qu'on écoute, et jamais la transcription.
+@MainActor
+enum AudioFullscreenKernelKeep {
+    static func request(for attachment: MessageAttachment) -> MediaSaveRequest {
+        let name = attachment.originalName.isEmpty ? attachment.fileName : attachment.originalName
+        return MediaSaveRequest(kind: .audio,
+                         origin: .transmitted,
+                         remoteURLString: attachment.fileUrl,
+                         suggestedFileName: name.isEmpty ? nil : name,
+                         attachmentId: attachment.id.isEmpty ? nil : attachment.id,
+                         mimeType: attachment.mimeType.isEmpty ? nil : attachment.mimeType)
+    }
+
+    static func offers(_ attachment: MessageAttachment, context: KernelKeepContext, kernelAvailable: Bool) -> Bool {
+        KernelKeepMenuEntry.offers(request: request(for: attachment), attachment: attachment, withheld: context.withheld,
+                                   isRegistered: context.isRegistered, kernelAvailable: kernelAvailable)
+    }
 }

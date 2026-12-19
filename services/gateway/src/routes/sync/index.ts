@@ -17,6 +17,7 @@ import { syncReactions, syncReactionCollectionSchema, SYNC_REACTION_SERVED_FIELD
 import { syncParticipants, syncParticipantCollectionSchema, SYNC_PARTICIPANT_SERVED_FIELDS } from './participants';
 import type { SyncCollectionResult } from './schema-shared';
 import { parseStrictTokenList, parseScopedFieldList, type FieldSet } from '../../utils/sparse-fieldset';
+import { announcesCapability, appendVary, CLIENT_CAPABILITIES, CLIENT_CAPABILITIES_HEADER } from '../../utils/client-capabilities';
 
 /**
  * SyncEngine unifié (spec §7) — endpoint delta `/sync` read-only.
@@ -355,6 +356,16 @@ export async function syncRoutes(fastify: FastifyInstance): Promise<void> {
     //
     // Une session anonyme n'a pas de curseur à lire : `UserEventSeq` est
     // INDEXÉE par `User.id`, et un `Participant.id` n'y désigne rien.
+    //
+    // OBSERVER N'EST PAS ANNONCER (#18575) : ce gap ne couvre QUE les clients
+    // qui envoient `seq` ici. Un client qui observe le curseur à la réception
+    // sans l'annoncer a la détection EN SESSION, pas celle de la RECONNEXION —
+    // c'est le cas d'`apps/web` depuis #18601, qui n'appelle pas `/sync` du
+    // tout (sa porte est `?updatedSince=`, décision écrite dans
+    // `apps/web/src/lib/api/conversations-delta.ts`). Qui annonce ne se lit
+    // PAS ici : le cliquet `socket-seq-lockstep-gate` le mesure des sources,
+    // § « les plateformes qui ANNONCENT leur curseur à `/sync` », et rougit
+    // dans les deux sens.
     const checkpointSeq = identity.kind === 'anonymous'
       ? 0
       : await sequenceService.currentSeq(identity.userId);
@@ -368,7 +379,10 @@ export async function syncRoutes(fastify: FastifyInstance): Promise<void> {
     if (requested.includes('conversations')) {
       collectionsResult.conversations = hasGap
         ? emptyOnGap
-        : await syncConversations({ prisma, identity, sinceDate, cap, scope, cursor: syncCursor, fields: champsDe('conversations') });
+        : await syncConversations({
+            prisma, identity, sinceDate, cap, scope, cursor: syncCursor, fields: champsDe('conversations'),
+            servesExternal: announcesCapability(request.headers, CLIENT_CAPABILITIES.externalConversations),
+          });
     }
     if (requested.includes('messages')) {
       collectionsResult.messages = hasGap
@@ -449,6 +463,8 @@ export async function syncRoutes(fastify: FastifyInstance): Promise<void> {
     });
     reply.header('Cache-Control', 'no-store');
     reply.header('ETag', etag);
+    // #17117 — la collection `conversations` dépend du jeton `external-conversations`.
+    appendVary(reply, CLIENT_CAPABILITIES_HEADER);
     if (ifNoneMatchMatches(request.headers['if-none-match'], etag)) {
       return reply.status(304).send();
     }

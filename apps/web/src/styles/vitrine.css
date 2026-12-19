@@ -1,0 +1,40 @@
+/* LES JETONS DE LA VITRINE (#21170, planche `docs/product/planche-vitrine-meeshy.html` § 2).
+ *
+ * Une seule feuille de rôles pour toutes les pages statiques de meeshy.me —
+ * la landing, les pages institutionnelles, `/download`, la suppression de
+ * compte, la 404. Aucune couleur n'est écrite ici : chaque rôle se LIT dans
+ * un jeton généré depuis `MeeshyColors.swift` (`@meeshy/design-tokens/ios.css`,
+ * que chaque hôte charge avant cette feuille). La vitrine DOSE les rôles iOS,
+ * elle n'en invente pas.
+ *
+ * Le schéma suit celui des jetons : sombre sur `:root` et `:root.dark`, clair
+ * sur `:root.light` (posé avant la première peinture par l'amorce du schéma).
+ * Une valeur dérivée de l'encre (`--v-hairline`, `--v-fill`) suit d'elle-même ;
+ * seul le lien change de nuance d'indigo pour garder son contraste.
+ *
+ * Pile native, aucune police chargée, et le moins de rôles possible : la
+ * feuille est INLINÉE dans chaque page statique et se mesure contre ses
+ * budgets de poids (`budgets.json`). Un lot qui pose un rôle de plus l'ajoute
+ * avec son premier consommateur.
+ */
+:root {
+  --v-card: var(--ios-surface-card);
+  --v-ink: var(--ios-ink);
+  --v-ink-2: var(--ios-ink-2);
+  --v-ink-3: var(--ios-ink-3);
+  --v-edge: var(--ios-edge);
+  --v-hairline: color-mix(in srgb, var(--ios-ink) 10%, transparent);
+  --v-fill: color-mix(in srgb, var(--ios-ink) 7%, transparent);
+  --v-brand: var(--ios-indigo-500);
+  --v-brand-ink: var(--ios-indigo-400);
+  --v-on-brand: var(--ios-on-brand);
+  --v-focus: var(--ios-indigo-400);
+  --v-shadow: 0 18px 40px -18px color-mix(in srgb, var(--ios-indigo-950) 60%, transparent);
+  --v-radius-chip: 9999px;
+  --v-radius-sheet: 22px;
+  --v-tap: 44px;
+}
+
+:root.light {
+  --v-brand-ink: var(--ios-indigo-600);
+}

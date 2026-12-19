@@ -8,6 +8,7 @@ import { FEED_QUERY_KEY } from '@/lib/api/feed';
 import type { FeedInfiniteData, FeedPost } from '@/lib/api/feed-pages';
 import { BOOKMARKED_POSTS } from '@/lib/api/fixtures-bookmarks';
 import { appQueryClient } from '@/lib/api/query-client';
+import { READING_COLUMN_MAX } from '@/lib/view/reading-column';
 import { ensureHappyDomRegistered, releaseHappyDomIfRegistered } from '@/test-support/happy-dom-environment';
 
 import BookmarksScreen from './bookmarks';
@@ -107,6 +108,16 @@ describe('l’écran monté — chargement, peuplé, cache d’abord', () => {
   });
 });
 
+describe('la colonne de lecture', () => {
+  test('chaque carte et le filtre tiennent dans la colonne du Fil', () => {
+    appQueryClient.setQueryData(BOOKMARKS_QUERY_KEY, corpusOf(BOOKMARKED_POSTS));
+    const el = mountNow();
+    const items = [...el.querySelectorAll<HTMLElement>('#contenu > li')].filter((li) => li.querySelector('[data-feed-card-id], [role="group"]') !== null);
+    expect(items.length).toBeGreaterThan(1);
+    for (const item of items) expect(item.style.maxWidth).toBe(`${READING_COLUMN_MAX}px`);
+  });
+});
+
 describe('retirer DEPUIS l’écran', () => {
   test('la carte quitte l’écran sur-le-champ, et le signet s’éteint dans le Flux', async () => {
     const [premier, second] = BOOKMARKED_POSTS as readonly [FeedPost, FeedPost];
@@ -126,5 +137,39 @@ describe('retirer DEPUIS l’écran', () => {
     expect(cardIds(el)).toEqual([second.id]);
     const dansLeFlux = appQueryClient.getQueryData<FeedInfiniteData>(FEED_QUERY_KEY)?.pages[0]?.posts[0];
     expect(dansLeFlux?.isBookmarkedByMe).toBe(false);
+  });
+});
+
+const touchEvent = (type: string, clientY: number): Event => {
+  const event = new Event(type, { bubbles: true, cancelable: true });
+  Object.defineProperty(event, 'touches', { value: type === 'touchend' ? [] : [{ clientY }] });
+  return event;
+};
+
+describe('tirer pour rafraîchir, comme le Fil et comme iOS', () => {
+  test('tirer la liste en haut au-delà du seuil arme puis lance le rafraîchissement', () => {
+    appQueryClient.setQueryData(BOOKMARKS_QUERY_KEY, corpusOf([BOOKMARKED_POSTS[0] as FeedPost]));
+    const el = mountNow();
+    const list = el.querySelector('#contenu');
+    expect(el.querySelector('[data-pull-mark]')).not.toBeNull();
+    act(() => {
+      list?.dispatchEvent(touchEvent('touchstart', 0));
+      list?.dispatchEvent(touchEvent('touchmove', 400));
+    });
+    act(() => {
+      list?.dispatchEvent(touchEvent('touchend', 400));
+    });
+    expect(el.querySelector('[data-pull-ring]')).not.toBeNull();
+  });
+});
+
+describe('un réel enregistré s’ouvre dans la suite des enregistrés', () => {
+  test('le lien du réel dit qu’il part des Enregistrements', () => {
+    const reel = BOOKMARKED_POSTS.find((post) => post.type === 'REEL') as FeedPost;
+    appQueryClient.setQueryData(BOOKMARKS_QUERY_KEY, corpusOf([reel]));
+    const el = mountNow();
+    const href = el.querySelector('a[data-feed-reel-open]')?.getAttribute('href') ?? '';
+    expect(href).toContain(`seed=${reel.id}`);
+    expect(href).toContain('from=bookmarks');
   });
 });

@@ -8,9 +8,11 @@ import { defineConfig, type Plugin } from 'vite';
 
 import { INLINE_INTERFACE_LANGUAGE_BOOTSTRAP } from './src/lib/inline-interface-language-bootstrap.js';
 import { INLINE_APP_SCHEME_BOOTSTRAP } from './src/lib/inline-scheme-bootstrap.js';
+import { withoutDocumentComments } from './src/lib/build-document-comments.js';
 import { declaredBuildFlag } from './src/lib/build-flag.js';
 import { loadedPreloadDeps } from './src/lib/build-preload-deps.js';
 import { shellApiOrigin, withApiPreconnect } from './src/lib/net/shell-preconnect.js';
+import { withRuntimeConfigPrefetch } from './src/lib/api/runtime-config.js';
 import { dropServiceWorkerScripts, meeshyPwa } from './vite/pwa.js';
 
 /**
@@ -61,9 +63,20 @@ const inlineInterfaceLanguageBootstrap = (): Plugin => ({
 });
 
 /**
+ * Le document construit ne porte plus les commentaires d'`index.html` (#22544) —
+ * voir `src/lib/build-document-comments.ts`. `post` : il passe après les greffons
+ * qui écrivent dans le document, donc rien de ce qu'ils y laissent ne repart.
+ */
+const documentWithoutComments = (): Plugin => ({
+  name: 'meeshy-document-without-comments',
+  apply: 'build',
+  transformIndexHtml: { order: 'post', handler: (html) => withoutDocumentComments(html) },
+});
+
+/**
  * La coque préconnecte sa passerelle dès le HTML (#10534) — voir
  * `src/lib/net/shell-preconnect.ts`. Le web n'en reçoit pas : son origine
- * n'est connue qu'à l'exécution (`/config.js`).
+ * n'est connue qu'à l'exécution (`/config.json`).
  */
 const shellApiPreconnect = (): Plugin => ({
   name: 'meeshy-shell-api-preconnect',
@@ -71,15 +84,13 @@ const shellApiPreconnect = (): Plugin => ({
 });
 
 /**
- * DEUX runtimes, UN code source.
- *
- * `MEESHY_RUNTIME=react` construit avec React 19 ; par defaut on construit avec
- * Preact via `preact/compat`. Le code applicatif est IDENTIQUE dans les deux
- * cas — c'est tout l'interet de compat, et c'est ce qui rend la comparaison de
- * poids honnete : le meme arbre, le meme Tailwind, le meme routeur, seul le
- * runtime change. Le POC mesure les deux (scripts/measure-weight.mjs).
+ * Le web nu précharge sa configuration de déploiement (#18988) — voir
+ * `src/lib/api/runtime-config.ts`. La coque ne la lit pas (`__RUNTIME_CONFIG__`).
  */
-const runtime = process.env.MEESHY_RUNTIME === 'react' ? 'react' : 'preact';
+const runtimeConfigPrefetch = (): Plugin => ({
+  name: 'meeshy-runtime-config-prefetch',
+  transformIndexHtml: (html) => withRuntimeConfigPrefetch(html),
+});
 
 /**
  * Forme TABLEAU avec motifs ancres, et non objet.
@@ -90,9 +101,7 @@ const runtime = process.env.MEESHY_RUNTIME === 'react' ? 'react' : 'preact';
  * n'attrapent que le specificateur exact.
  */
 const aliasPreact = [
-  // `react` pointe le SHIM, pas compat directement : voir src/lib/react-shim.js
-  // (TanStack Router lit `React.use`, que compat n'expose pas).
-  { find: /^react$/, replacement: fileURLToPath(new URL('./src/lib/react-shim.js', import.meta.url)) },
+  { find: /^react$/, replacement: 'preact/compat' },
   { find: /^react-dom$/, replacement: 'preact/compat' },
   { find: /^react-dom\/client$/, replacement: 'preact/compat/client' },
   { find: /^react\/jsx-runtime$/, replacement: 'preact/jsx-runtime' },
@@ -118,8 +127,8 @@ const forCapacitor = process.env.MEESHY_TARGET === 'capacitor';
  * normal il vaut `0`, la branche qui rembourre la fixture devient
  * `if (0 > 0)`, et rolldown l'élimine : le coût est nul, et le gate de poids
  * le prouve plutôt que ce commentaire. `MEESHY_BENCH=500 bun run build` produit
- * la variante que le témoin mesure — même mécanique que `MEESHY_RUNTIME` et
- * `MEESHY_TARGET`, déjà en place.
+ * la variante que le témoin mesure — même mécanique que `MEESHY_TARGET`,
+ * déjà en place.
  */
 const bench = Number.parseInt(process.env.MEESHY_BENCH ?? '0', 10) || 0;
 
@@ -185,6 +194,8 @@ const declaredDataSource = declaredBuildFlag('VITE_DATA_SOURCE', process.env.VIT
    relue nulle part dans ce fichier — l'appel est ici pour REFUSER DE
    CONSTRUIRE sur une faute de frappe, et c'est tout ce qu'on lui demande. */
 void declaredBuildFlag('VITE_READING_MODES', process.env.VITE_READING_MODES, ['on', 'off']);
+/* `VITE_IDENTITY_REF` (#23274) : `off` coupe la capacité `identity-ref` (`src/lib/people/identity-ref-flag.ts`). */
+void declaredBuildFlag('VITE_IDENTITY_REF', process.env.VITE_IDENTITY_REF, ['on', 'off']);
 
 /**
  * LE PRÉCHAUFFAGE ENTRE DANS LA CONSTRUCTION, et il n'y est pas par commodité.
@@ -323,7 +334,7 @@ const dropWebOnlyAssets = (): Plugin => ({
 });
 
 /**
- * LES SIX FABRIQUES DE FIXTURES — nommées ICI, lues par la règle d'élagage
+ * LES FABRIQUES DE FIXTURES (`src/lib/api/fixtures*.ts`) — nommées ICI, lues par la règle d'élagage
  * (§ `build.rollupOptions.treeshake`, revue #5815).
  */
 const FIXTURE_MODULE = /\/src\/lib\/api\/fixtures[\w-]*\.ts$/;
@@ -438,6 +449,8 @@ export default defineConfig({
   define: {
     __BENCH__: JSON.stringify(bench),
     __SHELL__: JSON.stringify(forCapacitor),
+    /* #18988 — le web nu lit `/config.json` au démarrage ; la coque, jamais. */
+    __RUNTIME_CONFIG__: JSON.stringify(!forCapacitor),
     /**
      * `__FIXTURES__` — LE JEU DE FIXTURES EST-IL LIÉ DANS CE BUNDLE ?
      * (revue #5815). Littéral, jamais une valeur d'exécution : c'est la
@@ -521,7 +534,7 @@ export default defineConfig({
   },
   resolve: {
     alias: [
-      ...(runtime === 'preact' ? aliasPreact : []),
+      ...aliasPreact,
       { find: '@', replacement: fileURLToPath(new URL('./src', import.meta.url)) },
     ],
   },
@@ -531,8 +544,10 @@ export default defineConfig({
     tailwind(),
     inlineSchemeBootstrap(),
     inlineInterfaceLanguageBootstrap(),
+    documentWithoutComments(),
     prerenderInstitutionalPages(),
     ...(forCapacitor ? [] : [prerenderLanding()]),
+    ...(forCapacitor ? [] : [runtimeConfigPrefetch()]),
     ...(forCapacitor ? [dropServiceWorkerScripts(), dropWebOnlyAssets(), shellApiPreconnect()] : []),
     /**
      * VARIANTE A (PWA). Desactivee sous Capacitor : la coque native gere
@@ -555,7 +570,7 @@ export default defineConfig({
     reportCompressedSize: true,
     rollupOptions: {
       /**
-       * LES SIX FABRIQUES DE FIXTURES N'ONT AUCUN EFFET DE BORD (revue #5815).
+       * LES FABRIQUES DE FIXTURES N'ONT AUCUN EFFET DE BORD (revue #5815).
        *
        * `__FIXTURES__` (§ `define`) rend leurs exports NON RÉFÉRENCÉS sous
        * `VITE_DATA_SOURCE=gateway` — mesuré : `CONVERSATIONS` (« Voyage
@@ -593,6 +608,12 @@ export default defineConfig({
         institutional: fileURLToPath(new URL('./src/styles/institutional.css', import.meta.url)),
         /* LA LANDING (#10002) — sa feuille, inlinée par `scripts/prerender-landing.tsx`. */
         landing: fileURLToPath(new URL('./src/styles/landing.css', import.meta.url)),
+        /* LE PONT libsignal (#17114) — aucun écran ne l'appelle encore : sans
+           cette entrée, il ne serait pas construit, et son poids ne serait ni
+           mesuré ni borné (`budgets.json › on_demand_chunks.libsignal_bridge`).
+           Aucun document ne le référence ; l'application ne l'atteint que par
+           `loadLibsignalBridge()`, un import() différé. */
+        'libsignal-build-entry': fileURLToPath(new URL('./src/lib/e2ee/libsignal-build-entry.ts', import.meta.url)),
       },
       output: {
         /**
@@ -737,6 +758,23 @@ export default defineConfig({
            */
           if (/\/socketio-events\/(viewing|session|call-recording)-event-names\.[jt]s$/.test(id)) return 'event-names-first-paint';
           /**
+           * QUI PARLE, LU DANS LES SOUS-TITRES (`lib/calls/call-speaking.ts`) — lu par
+           * le mode Effets (les compagnons) ET par la scène de l'appel (l'anneau de la
+           * caméra coupée, G4.2), deux chunks à la demande qui ne doivent pas
+           * s'importer : laissée à Rolldown, la loi entrait dans `call_overlay` et le
+           * mode Effets l'en important statiquement (`call_overlay.dynamic_only`).
+           */
+          if (/\/lib\/calls\/call-speaking\.ts$/.test(id)) return 'call-speaking';
+          /* #19696 : la bulle n'importe plus les glyphes d'appel ; sans ce nom, Rollup les fond dans `call_overlay`, que la
+             pastille, la grille, le cadre en direct et l'écran zoomé importeraient alors STATIQUEMENT. Un chunk à eux. */
+          if (/\/components\/glyphs-call-(screen|view|devices)\.ts$/.test(id)) return 'call-glyphs';
+          /**
+           * LE (i) DES NOTES (#17587) — `info-hint.tsx` sert les écrans d'entrée ET les réglages : seul, il devenait un
+           * chunk de plus, et chaque écran qui le cite allongeait la table de préchargement du socle (première peinture
+           * mesurée à 97,06 Ko > 97). Il voyage avec son unique dépendance, le glyphe, déjà partagé par les mêmes écrans.
+           */
+          if (/\/components\/(glyph|info-hint)\.tsx$/.test(id)) return 'glyph';
+          /**
            * LA LOI DU NIVEAU ET DE LA FRAPPE (#9706) — `levels`, `level-steps`,
            * `level-wire`, `mint` et `rarity` (`@meeshy/shared/utils/game`)
            * sont lus par les seuls écrans du jeu, et chacun pèse moins d'1 Ko.
@@ -750,7 +788,9 @@ export default defineConfig({
            * `photo-catch-up` (#10174) aussi : l'hôte des invitations à
            * immortaliser le lit, comme les écrans du jeu, et Rolldown en faisait
            * un morceau de plus (mesuré : 92,97 → 92,96 Ko, `treasury` qu'il lit
-           * rejoignant la famille avec lui).
+           * rejoignant la famille avec lui). `attention` (#17796) la rejoint :
+           * le bandeau du joueur la lit avec le niveau, et seule elle ferait un
+           * morceau de plus.
            */
           /**
            * LES LOIS PURES DU TRANSPORT MÉDIA (`lib/view/media-transport.ts`) —
@@ -787,7 +827,7 @@ export default defineConfig({
           if (/\/utils\/platform-privilege\.[jt]s$/.test(id)) return 'role-law';
           if (/\/types\/(world-identity|guest-attachment-kind-rules)\.[jt]s$/.test(id)) return 'guest-world-law';
           if (id.endsWith('/src/lib/view/media-transport.ts')) return 'media-time';
-          if (/\/utils\/game\/(levels|level-steps|level-wire|mint|rarity|boosts|personal-mission|photo-moments|photo-catch-up)\.[jt]s$/.test(id)) return 'game-law';
+          if (/\/utils\/game\/(levels|level-steps|level-wire|mint|rarity|boosts|personal-mission|photo-moments|photo-catch-up|attention)\.[jt]s$/.test(id)) return 'game-law';
           return undefined;
         },
       },

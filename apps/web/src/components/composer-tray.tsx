@@ -10,7 +10,10 @@ const ComposerAudioTrim = lazy(() => import('./composer-audio-trim'));
 import { Glyph, GlyphSvg } from './glyph';
 import { COMPOSER_GLYPHS } from './glyphs-composer';
 import { translate } from '@/lib/i18n-catalog';
+import { isHeifFamily } from '@/lib/media/heif';
 import { currentInterfaceLanguage, type InterfaceLanguage } from '@/lib/interface-language';
+import { captureCountdownSeconds } from '@/lib/view/capture-countdown';
+import { floorMediaSeconds, formatMediaTime } from '@/lib/view/seek-track';
 import { previewUrlFor } from '@/lib/send/attachment-preview-url';
 import { pendingTileGlyph } from '@/lib/send/pending-tile-glyph';
 import { type PendingAttachment } from '@/lib/send/attachments';
@@ -19,7 +22,14 @@ import type { SharedPlace } from '@/lib/send/shared-place';
 import { coordinateNativeMedia } from '@/lib/view/native-media-coordination';
 import { useBackDismiss } from '@/lib/view/use-back-dismiss';
 import { MIN_SENDABLE_DURATION_MS, type RecorderState } from '@/lib/view/use-recorder';
+import { mirroredLevels, voiceLevels, type VoiceMark } from '@/lib/send/composer-voice-band';
 import { interpolatedLevel, waveformBarCount } from '@/lib/view/waveform';
+import { audioPresentationOf } from '@/lib/view/audio-kind-presentation';
+
+import { CompactAudioPlayer } from './compact-audio-player';
+import { confirmSendGesture } from './composer-send-rebound';
+import { impact, warning } from '@/lib/view/haptics';
+import { MeeshyGlassButton } from './kit/meeshy-glass-button';
 
 /**
  * LE TIROIR DU COMPOSEUR (#5668) — CHARGÉ À LA DEMANDE (`composer.tsx` le
@@ -47,11 +57,21 @@ import { interpolatedLevel, waveformBarCount } from '@/lib/view/waveform';
  */
 export type ComposerTrayProps =
   | {
+      /** LA BANDE VOCALE de la barre sur une ligne (#24424, § I) : l'onde en miroir autour du compteur, au-dessus du
+       * champ qui reste libre. `mark` : le point rouge tant que le doigt tient le micro, ■ qui arrête et joint sinon. */
+      readonly variant: 'voice-band';
+      readonly recorderState: RecorderState;
+      readonly mark: VoiceMark;
+      readonly onStop: () => void;
+      readonly limitMs?: number;
+    }
+  | {
       readonly variant: 'recording-bar';
       readonly recorderState: RecorderState;
       readonly onCancelRecording: () => void;
       readonly onStopToTray: () => void;
       readonly onSendRecording: () => void;
+      readonly limitMs?: number;
     }
   | {
       readonly variant: 'above';
@@ -95,16 +115,18 @@ export type ComposerNotice = {
 const REDUCED_MOTION = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** `0:12` — miroir `formatDuration` (`+Recording.swift:405-407`) et
- * `Voice`/`message-blocks.tsx:346-348` (même écriture `m:ss`, pas `MM:SS`). */
+ * `Voice`/`message-blocks.tsx:346-348` (même écriture `m:ss`, pas `MM:SS`).
+ * Délègue au SOCLE `formatMediaTime` (#20606) : plancher (parité iOS) + garde
+ * non-fini, et l'œil ne diverge jamais de l'oreille à la demi-seconde. */
 function formatDuration(durationMs: number): string {
-  const seconds = Math.round(durationMs / 1000);
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+  return formatMediaTime(durationMs / 1000);
 }
 
 /** `1 min 12 s` — ce que le lecteur d'écran PRONONCE, là où `0:12` se lit à
- * l'œil (miroir `LocalizedNumber.spokenDuration`, `+Recording.swift:209`). */
+ * l'œil (miroir `LocalizedNumber.spokenDuration`, `+Recording.swift:209`).
+ * Plancher par la MÊME loi que l'œil (`floorMediaSeconds`, #20606). */
 function spokenDuration(durationMs: number, language: InterfaceLanguage): string {
-  const seconds = Math.round(durationMs / 1000);
+  const seconds = floorMediaSeconds(durationMs / 1000);
   const minutes = Math.floor(seconds / 60);
   const rest = String(seconds % 60);
   return minutes === 0
@@ -123,7 +145,7 @@ function spokenDuration(durationMs: number, language: InterfaceLanguage): string
  * `MAX_LEVELS` (`use-recorder.ts`) reste à 15 côté ÉCHANTILLONNAGE — c'est
  * l'AFFICHAGE qui interpole, jamais l'échantillonnage qui grossit.
  */
-function Waveform({ levels }: { readonly levels: readonly number[] }) {
+function Waveform({ levels, ink }: { readonly levels: readonly number[]; readonly ink: string }) {
   const reduced = REDUCED_MOTION();
   const containerRef = useRef<HTMLSpanElement>(null);
   const [width, setWidth] = useState(0);
@@ -154,7 +176,7 @@ function Waveform({ levels }: { readonly levels: readonly number[] }) {
           className="w-[2.5px] shrink-0 rounded-full"
           style={{
             height: reduced ? 3 : Math.round(3 + 22 * level),
-            backgroundColor: 'var(--recording-ink)',
+            backgroundColor: ink,
           }}
         />
       ))}
@@ -190,18 +212,22 @@ function RecordingBar({
   onCancelRecording,
   onStopToTray,
   onSendRecording,
+  limitMs,
 }: {
   readonly recorderState: RecorderState;
   readonly onCancelRecording: () => void;
   readonly onStopToTray: () => void;
   readonly onSendRecording: () => void;
+  readonly limitMs?: number | undefined;
 }) {
   const reduced = REDUCED_MOTION();
   const canSend = recorderState.durationMs >= MIN_SENDABLE_DURATION_MS;
   const language = currentInterfaceLanguage();
   const holdOn = translate(language, 'composer.recording.holdOn');
+  const remaining = captureCountdownSeconds(recorderState.durationMs, limitMs);
+  const gaugeInk = remaining === null ? 'var(--recording-ink)' : 'var(--color-warning)';
   return (
-    <div className="px-3 py-2.5">
+    <div data-composer-recording className="px-3 py-2.5">
       <div
         className="flex min-h-11 items-center gap-2.5 rounded-[22px] px-1.5 py-1"
         style={{
@@ -211,7 +237,10 @@ function RecordingBar({
       >
         <button
           type="button"
-          onClick={onCancelRecording}
+          onClick={() => {
+            impact('light');
+            onCancelRecording();
+          }}
           className="tap-target-32 grid size-8 shrink-0 place-items-center rounded-full"
           style={{ backgroundColor: 'color-mix(in srgb, var(--ios-error-strong) 14%, transparent)' }}
           aria-label={translate(language, 'composer.recording.cancel')}
@@ -220,7 +249,7 @@ function RecordingBar({
           <Glyph name="x" size={14} style={{ color: 'var(--ios-error-strong)' }} />
         </button>
 
-        <Waveform levels={recorderState.levels} />
+        <Waveform levels={recorderState.levels} ink={gaugeInk} />
 
         {/* LA DURÉE EST PRONONCÉE, pas seulement dessinée (revue-correction
             #5668) — un `aria-label` posé sur ce groupe REMPLAÇAIT son
@@ -228,24 +257,40 @@ function RecordingBar({
             JAMAIS le temps écoulé, la seule information que cette bande
             porte. iOS sert les deux (`accessibilityLabel` + `accessibilityValue`,
             `:206-209`). Ici : un libellé invisible, puis le temps LU. */}
-        <span role="timer" className="flex shrink-0 items-center gap-1.5 text-time tabular-nums">
+        <span
+          role="timer"
+          className="flex shrink-0 items-center gap-1.5 text-time tabular-nums"
+          {...(remaining === null ? {} : { 'data-recording-near-limit': '', style: { color: 'var(--color-warning)' } })}
+        >
           <span
             aria-hidden
             className={`size-1.5 rounded-full${reduced ? '' : ' animate-pulse'}`}
-            style={{ backgroundColor: 'var(--ios-error-strong)' }}
+            style={{ backgroundColor: remaining === null ? 'var(--ios-error-strong)' : 'var(--color-warning)' }}
           />
           <span className="sr-only">{`${translate(language, 'composer.recording.inProgress')}, `}</span>
           <time dateTime={`PT${Math.round(recorderState.durationMs / 1000)}S`}>
             <span aria-hidden>{formatDuration(recorderState.durationMs)}</span>
             <span className="sr-only">{spokenDuration(recorderState.durationMs, language)}</span>
           </time>
+          {remaining === null ? null : (
+            <span data-recording-countdown className="font-semibold">
+              {translate(language, 'composer.recording.remaining', { seconds: String(remaining) })}
+            </span>
+          )}
         </span>
 
         <button
           type="button"
-          onClick={canSend ? onStopToTray : undefined}
+          onClick={
+            canSend
+              ? () => {
+                  impact('medium');
+                  onStopToTray();
+                }
+              : () => warning()
+          }
           aria-disabled={canSend ? undefined : true}
-          className="tap-target-32 grid size-8 shrink-0 place-items-center rounded-full"
+          className="tap-target-32 grid size-8 shrink-0 place-items-center rounded-full transition-opacity duration-[var(--motion-morph-duration)] ease-[var(--motion-morph)]"
           style={{ backgroundColor: 'var(--recording-fill)', opacity: canSend ? 1 : 0.4 }}
           aria-label={translate(language, 'composer.recording.stop')}
           title={canSend ? translate(language, 'composer.recording.stop.hint') : holdOn}
@@ -255,17 +300,24 @@ function RecordingBar({
 
         <button
           type="button"
-          onClick={canSend ? onSendRecording : undefined}
+          onClick={
+            canSend
+              ? (event) => {
+                  confirmSendGesture(event.currentTarget);
+                  onSendRecording();
+                }
+              : () => warning()
+          }
           aria-disabled={canSend ? undefined : true}
-          className="tap-target-32 grid size-8 shrink-0 place-items-center rounded-full"
+          className="send-accent-fill tap-target-32 grid size-8 shrink-0 place-items-center rounded-full transition-opacity duration-[var(--motion-morph-duration)] ease-[var(--motion-morph)]"
           style={{
-            background: 'linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 65%, white))',
+            background: 'var(--send-accent-fill)',
             opacity: canSend ? 1 : 0.4,
           }}
           aria-label={translate(language, 'composer.recording.send')}
           title={canSend ? translate(language, 'composer.recording.send.hint') : holdOn}
         >
-          <Glyph name="arrowUp" size={16} className="text-white" />
+          <Glyph name="arrowUp" size={16} className="text-ios-on-brand" />
         </button>
       </div>
     </div>
@@ -305,8 +357,8 @@ function PreviewTile({
     [attachment.localId, attachment.file, attachment.kind],
   );
   /* W9 (#11315) — un HEIC que ce navigateur ne décode pas : l'aperçu lève
-     `error`. La vignette montre alors le glyphe d'image, et ne propose plus
-     « Éditer », que l'éditeur ne saurait pas ouvrir. */
+     `error`. La vignette montre alors le glyphe d'image, ne propose plus
+     « Éditer », que l'éditeur ne saurait pas ouvrir, et le dit (#12322). */
   const [undecodable, setUndecodable] = useState(false);
   const shownUrl = undecodable ? undefined : previewUrl;
   const mounting = progress !== undefined;
@@ -348,7 +400,10 @@ function PreviewTile({
           className="absolute inset-0 flex items-end"
           style={{ backgroundColor: 'rgb(0 0 0 / 0.35)' }}
         >
-          <span className="block" style={{ height: 4, width: `${Math.round(progress * 100)}%`, backgroundColor: 'var(--accent)' }} />
+          <span
+            className="block origin-left transition-transform duration-[var(--motion-rise-duration)] ease-linear rtl:origin-right"
+            style={{ height: 4, width: '100%', transform: `scaleX(${progress})`, backgroundColor: 'var(--accent)' }}
+          />
         </span>
       ) : null}
       {glyph === 'edit' ? (
@@ -377,6 +432,14 @@ function PreviewTile({
         >
           {face}
         </button>
+      ) : undecodable && isHeifFamily(attachment.file) ? (
+        /* #12322 — la vignette DIT pourquoi « Éditer » manque : ce navigateur
+           ne décode pas ce HEIC, la photo part telle quelle et la passerelle
+           la sert en JPEG. Une autre image illisible ne se dit pas HEIC. */
+        <span data-pending-undecodable="" title={translate(language, 'composer.attachment.heifNotEditable')} className="block">
+          {face}
+          <span className="sr-only">{translate(language, 'composer.attachment.heifNotEditable')}</span>
+        </span>
       ) : (
         face
       )}
@@ -386,7 +449,10 @@ function PreviewTile({
       {mounting ? null : (
         <button
           type="button"
-          onClick={onRemove}
+          onClick={() => {
+            impact('light');
+            onRemove();
+          }}
           className="absolute -top-2 z-10 grid size-8 place-items-center"
           style={{ insetInlineEnd: -8 }}
           aria-label={translate(language, 'composer.attachment.remove', { name: attachment.name })}
@@ -426,18 +492,11 @@ function PendingMediaPreview({ attachment, onClose }: { readonly attachment: Pen
       {attachment.kind === 'video' ? (
         <video ref={coordinateNativeMedia} src={url} controls autoPlay playsInline className="max-h-full max-w-full" />
       ) : (
-        <audio ref={coordinateNativeMedia} src={url} controls autoPlay className="w-full max-w-md" />
+        <CompactAudioPlayer src={url} label={attachment.name} waveId={attachment.localId} language={currentInterfaceLanguage()} presentation={audioPresentationOf({ audioKind: attachment.audioKind, originalName: attachment.name })} preload="auto" autoPlay tint="var(--ios-on-media)" surface="ink" counterStroke="var(--color-media-backdrop)" className="max-w-md" />
       )}
-      <button
-        type="button"
-        data-composer-media-preview-close
-        onClick={onClose}
-        className="absolute right-3 top-3 grid size-11 place-items-center rounded-full text-white"
-        style={{ top: 'max(12px, env(safe-area-inset-top))', backgroundColor: 'rgb(255 255 255 / 0.15)' }}
-        aria-label={translate(currentInterfaceLanguage(), 'common.close')}
-      >
-        <Glyph name="x" size={16} />
-      </button>
+      <span className="absolute end-3" style={{ top: 'max(12px, env(safe-area-inset-top))' }}>
+        <MeeshyGlassButton label={translate(currentInterfaceLanguage(), 'common.close')} glyph={<Glyph name="x" size={16} />} size={44} onPress={onClose} data={{ 'data-composer-media-preview-close': '' }} />
+      </span>
     </div>
   );
 }
@@ -611,7 +670,10 @@ function PlaceChip({ place, onRemove }: { readonly place: SharedPlace; readonly 
       </span>
       <button
         type="button"
-        onClick={onRemove}
+        onClick={() => {
+          impact('light');
+          onRemove();
+        }}
         className="grid size-11 shrink-0 place-items-center"
         aria-label={translate(language, 'composer.location.remove')}
       >
@@ -627,7 +689,74 @@ function PlaceChip({ place, onRemove }: { readonly place: SharedPlace; readonly 
   );
 }
 
+/**
+ * LA BANDE VOCALE (#24424, § I1, I2, I7, I11) — jumelle de `ComposerVoiceBand` (iOS). L'onde se lit en MIROIR : le plus
+ * récent touche le compteur des deux côtés. Sous « Réduire les animations », elle est fixe. Le ■ arrête et fait de
+ * l'audio une pièce jointe ; sous la durée minimale il ne fait rien d'autre que le dire, la prise continue.
+ */
+function VoiceBand({
+  recorderState,
+  mark,
+  onStop,
+  limitMs,
+}: {
+  readonly recorderState: RecorderState;
+  readonly mark: VoiceMark;
+  readonly onStop: () => void;
+  readonly limitMs?: number | undefined;
+}) {
+  const language = currentInterfaceLanguage();
+  const levels = voiceLevels(recorderState.levels, REDUCED_MOTION());
+  const { leading, trailing } = mirroredLevels(levels);
+  const remaining = captureCountdownSeconds(recorderState.durationMs, limitMs);
+  const ink = remaining === null ? 'var(--recording-ink)' : 'var(--color-warning)';
+  const canStop = recorderState.durationMs >= MIN_SENDABLE_DURATION_MS;
+  return (
+    <div data-composer-voice-band={mark} className="flex min-h-11 items-center gap-2 px-4 pt-2">
+      <Waveform levels={leading} ink={ink} />
+      <span role="timer" className="flex shrink-0 items-center gap-1.5 text-time tabular-nums" {...(remaining === null ? {} : { 'data-recording-near-limit': '', style: { color: 'var(--color-warning)' } })}>
+        {mark === 'dot' ? (
+          <span aria-hidden className={`size-2 rounded-full${REDUCED_MOTION() ? '' : ' animate-pulse'}`} style={{ backgroundColor: 'var(--ios-error-strong)' }} />
+        ) : (
+          <button
+            type="button"
+            data-composer-voice-stop=""
+            onClick={() => {
+              if (!canStop) {
+                warning();
+                return;
+              }
+              impact('medium');
+              onStop();
+            }}
+            {...(canStop ? {} : { 'aria-disabled': true })}
+            className="-my-2 grid size-11 shrink-0 place-items-center rounded-full active:opacity-70"
+            aria-label={translate(language, 'composer.recording.stop')}
+            title={canStop ? translate(language, 'composer.recording.stop.hint') : translate(language, 'composer.recording.holdOn')}
+          >
+            <GlyphSvg glyph={COMPOSER_GLYPHS.stop} size={14} style={{ color: 'var(--ios-error-strong)' }} />
+          </button>
+        )}
+        <span className="sr-only">{`${translate(language, 'composer.recording.inProgress')}, `}</span>
+        <time dateTime={`PT${Math.round(recorderState.durationMs / 1000)}S`}>
+          <span aria-hidden>{formatDuration(recorderState.durationMs)}</span>
+          <span className="sr-only">{spokenDuration(recorderState.durationMs, language)}</span>
+        </time>
+        {remaining === null ? null : (
+          <span data-recording-countdown className="font-semibold">
+            {translate(language, 'composer.recording.remaining', { seconds: String(remaining) })}
+          </span>
+        )}
+      </span>
+      <Waveform levels={trailing} ink={ink} />
+    </div>
+  );
+}
+
 export default function ComposerTray(props: ComposerTrayProps) {
+  if (props.variant === 'voice-band') {
+    return <VoiceBand recorderState={props.recorderState} mark={props.mark} onStop={props.onStop} limitMs={props.limitMs} />;
+  }
   if (props.variant === 'recording-bar') {
     return (
       <RecordingBar
@@ -635,6 +764,7 @@ export default function ComposerTray(props: ComposerTrayProps) {
         onCancelRecording={props.onCancelRecording}
         onStopToTray={props.onStopToTray}
         onSendRecording={props.onSendRecording}
+        limitMs={props.limitMs}
       />
     );
   }

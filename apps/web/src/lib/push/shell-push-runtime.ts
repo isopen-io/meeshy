@@ -38,7 +38,7 @@ function shellPushPlugin(): ShellPushPlugin {
 export function shellPushUrl(target: PushTapTarget): string {
   switch (target.route) {
     case 'thread':
-      return href('thread', target.params);
+      return href('thread', target.params, target.search);
     case 'story':
       return href('story', target.params);
     case 'post':
@@ -49,7 +49,10 @@ export function shellPushUrl(target: PushTapTarget): string {
     case 'discover':
       return href('discover', undefined, target.search);
     case 'userProfile':
-      return href('userProfile', target.params);
+      return href('userProfile', target.params, target.search);
+    /* #18052 — « vous avez été ajouté à la communauté » ouvre son détail, comme `sw-push.js`. */
+    case 'community':
+      return href('community', target.params);
     case 'progression':
       return href('progression', undefined, target.search);
     case 'progressionLigue':
@@ -58,6 +61,9 @@ export function shellPushUrl(target: PushTapTarget): string {
       return href('progressionSaison');
     case 'progressionCarnet':
       return href('progressionCarnet');
+    /* #20540 — « un Sang s'approche » ouvre sa carte, comme `sw-push.js`. */
+    case 'sharedLocations':
+      return href('sharedLocations', undefined, target.search);
     case 'settings':
       return href('settings');
     case 'notifications':

@@ -9,10 +9,15 @@ import { loadLinkFamiliesCatalog } from '@/lib/i18n-link-families-catalog';
 import { compile, match } from '@/lib/router';
 
 import { AffiliateTokenRow, ReferralList } from './affiliate-links';
-import { communityInfoRows } from './community-link';
+import { CommunityOpenRow, communityEditAction } from './community-link';
 import { CommunityLinkRow } from './community-links';
-import { BreakdownCard, FamilyStats, HUB_FAMILIES, LinkFamilyCard } from './link-families-parts';
-import { RecentClicks, utmRows } from './my-tracking-link';
+import { BreakdownCard, DetailActions, DetailHero, FamilyStats, HUB_FAMILIES, LinkFamilyCard } from './link-families-parts';
+import { LinkActiveRow } from './links-active-row';
+import { LinksSectionStates } from './links-section-states';
+import { TrackingClicksChart, TrackingFigures } from './tracking-link-insights';
+import { CopyActionGlyph } from './links-parts';
+import { utmRows } from './my-tracking-link';
+import { RecentClicks } from './tracking-link-measures';
 import { TrackingLinkRow } from './my-tracking-links';
 import { ROUTES } from './route-table';
 
@@ -67,6 +72,7 @@ const community = (overrides: Partial<CommunityLink> = {}): CommunityLink => ({
   role: 'admin',
   memberCount: 248,
   createdAt: null,
+  joinLinkPaused: null,
   ...overrides,
 });
 
@@ -115,7 +121,7 @@ describe('les liens de suivi', () => {
   test('la ligne ouvre le détail, dit son état et ses clics au lecteur d’écran', () => {
     const html = renderToStaticMarkup(<TrackingLinkRow language="fr" link={trackingLink({ isActive: false })} copied={false} onCopy={noop} />);
     expect(html).toContain('href="/links/tracking/rentree"');
-    expect(html).toMatch(/aria-label="Rentrée, Inactif, 1 clic et 1 unique"/);
+    expect(html).toMatch(/aria-label="Rentrée, Inactif, 1 clic, 1 unique et Créé le [^"]+"/);
     expect(html).toContain('aria-label="Copier le lien de suivi"');
   });
 
@@ -123,9 +129,9 @@ describe('les liens de suivi', () => {
     expect(renderToStaticMarkup(<TrackingLinkRow language="fr" link={trackingLink({ name: null })} copied={false} onCopy={noop} />)).toContain('>rentree<');
   });
 
-  test('la configuration UTM ne montre que les paramètres posés', () => {
+  test('la section ne répète pas les paramètres déjà en pastilles d’en-tête', () => {
     const keys = utmRows('fr', trackingLink()).map((row) => row.key);
-    expect(keys).toEqual(['campaign', 'source', 'destination', 'createdAt']);
+    expect(keys).toEqual(['destination', 'createdAt']);
   });
 
   test('une ventilation vide le dit, une pleine montre ses parts', () => {
@@ -149,12 +155,11 @@ describe('les liens de suivi', () => {
 });
 
 describe('les liens de parrainage', () => {
-  test('un jeton n’a pas de détail : la ligne n’est pas un lien, ses trois gestes sont nommés', () => {
+  test('un jeton n’a pas de détail : la ligne n’est pas un lien, sa copie est nommée, le reste est rangé derrière « Plus »', () => {
     const html = renderToStaticMarkup(<AffiliateTokenRow language="fr" token={affiliateToken()} copied={false} onCopy={noop} onShare={noop} onDelete={noop} />);
     expect(html).not.toContain('<a');
     expect(html).toContain('aria-label="Copier le lien de parrainage"');
-    expect(html).toContain('aria-label="Partager le lien de parrainage"');
-    expect(html).toContain('aria-label="Supprimer le lien de parrainage"');
+    expect(html).toContain('aria-label="Plus"');
   });
 
   test('un plafond se lit « utilisés sur maximum », et un lien complet se dit inactif', () => {
@@ -175,20 +180,131 @@ describe('les liens de parrainage', () => {
 });
 
 describe('les liens communauté', () => {
-  test('la ligne ouvre le détail et dit membres, rôle et visibilité', () => {
+  test('la ligne ouvre le détail et dit membres et rôle', () => {
     const html = renderToStaticMarkup(<CommunityLinkRow language="fr" link={community()} copied={false} onCopy={noop} />);
     expect(html).toContain('href="/links/communities/cm1"');
-    expect(html).toContain('248 membres\u00a0· Administrateur\u00a0· Publique');
+    expect(html).toContain('248 membres\u00a0· Administrateur');
   });
 
   test('un nombre de membres non servi ne s’invente pas', () => {
     const html = renderToStaticMarkup(<CommunityLinkRow language="fr" link={community({ memberCount: null, role: 'moderator', isPrivate: true })} copied={false} onCopy={noop} />);
     expect(html).not.toContain('membre');
-    expect(html).toContain('Modérateur\u00a0· Privée');
+    expect(html).toContain('Modérateur');
   });
 
-  test('le détail montre l’adresse complète, et pas de date qu’on n’a pas', () => {
-    const rows = communityInfoRows('fr', community(), 'https://meeshy.me/communities/mshy_meeshy-paris');
-    expect(rows.map((row) => row.key)).toEqual(['identifier', 'fullLink', 'members', 'role', 'visibility']);
+  test('la date de création se dit dans la rangée « rôle · membres », pas dans une carte à une ligne ; sans date, rien ne s’invente', () => {
+    expect(renderToStaticMarkup(<CommunityOpenRow language="fr" link={community({ createdAt: '2026-05-10T12:00:00.000Z' })} />).replace(/<[^>]+>/gu, '')).toContain('Administrateur · 248 membres · Créé le 10 mai 2026');
+    expect(renderToStaticMarkup(<CommunityOpenRow language="fr" link={community()} />)).not.toContain('Créé le');
+  });
+
+  test('la quatrième action du billet est « Modifier », qui mène aux réglages de la communauté', () => {
+    const action = communityEditAction('fr', community(), noop);
+    expect(action.name).toBe('edit');
+    expect(action.label).toBe('Modifier');
+    expect(action.disabled).toBe(false);
+  });
+
+  test('sous le billet, une rangée « rôle · membres › » ouvre la communauté', () => {
+    const html = renderToStaticMarkup(<CommunityOpenRow language="fr" link={community()} />);
+    expect(html).toContain('href="/communities/cm1"');
+    expect(html.replace(/<[^>]+>/gu, '')).toContain('Administrateur · 248 membres');
+    expect(html).toContain('min-height:44px');
+  });
+});
+
+describe('le billet d’une fiche de famille', () => {
+  test('l’état n’est pas écrit sur le billet — l’interrupteur le porte — mais il entre dans son nom accessible', () => {
+    const html = renderToStaticMarkup(<DetailHero tint="red" active={false} glyph={null} title="Rentrée" address="meeshy.me/l/rentree" chips={['rentree']} status="Inactif" />);
+    expect(html).not.toContain('data-detail-status');
+    expect(html.replace(/aria-label="[^"]*"/gu, '')).not.toContain('Inactif');
+    expect(html).toContain('aria-label="Rentrée, meeshy.me/l/rentree, Inactif"');
+  });
+
+  test('les actions sont du verre de la page, à la teinte de la famille ; copier dit « Copié » par une coche, jamais par un interrupteur', () => {
+    const html = renderToStaticMarkup(
+      <DetailActions
+        actions={[
+          { name: 'copy', label: 'Copié', glyph: <CopyActionGlyph copied size={22} />, tint: 'red', onClick: noop },
+          { name: 'qr', label: 'Code', glyph: null, tint: 'red', onClick: noop },
+        ]}
+      />,
+    );
+    expect(html.match(/data-glass-tone="theme"/gu)?.length).toBe(2);
+    expect(html).not.toContain('aria-pressed');
+    expect(html).not.toContain('data-kind="active"');
+    expect(html).toContain('link-check');
+  });
+});
+
+describe('l’interrupteur « Actif »', () => {
+  test('inactif, il dit ce que l’arrêt coupe ; actif, il se tait', () => {
+    const off = renderToStaticMarkup(<LinkActiveRow language="fr" isActive={false} tint="red" disabled={false} inactiveHint="Le lien ne redirige plus personne" onToggle={noop} />);
+    expect(off).toContain('Le lien ne redirige plus personne');
+    const on = renderToStaticMarkup(<LinkActiveRow language="fr" isActive tint="red" disabled={false} inactiveHint="Le lien ne redirige plus personne" onToggle={noop} />);
+    expect(on).not.toContain('Le lien ne redirige plus personne');
+  });
+});
+
+describe('la fiche d’un lien de suivi, Statistiques', () => {
+  const STATS = { totalClicks: 12, uniqueClicks: 9, countries: [{ label: 'France', count: 8 }, { label: 'Cameroun', count: 4 }], devices: [], browsers: [], socialSources: [] };
+
+  test('une bande de trois chiffres : clics, visiteurs uniques, pays', () => {
+    const text = renderToStaticMarkup(<TrackingFigures language="fr" link={trackingLink()} stats={STATS} isLoading={false} />).replace(/<[^>]+>/gu, '');
+    expect(text).toMatch(/12\s*clics/u);
+    expect(text).toMatch(/9\s*visiteurs uniques/u);
+    expect(text).toMatch(/2\s*pays/u);
+  });
+
+  test('stats pas encore servies : les pays ne s’inventent pas', () => {
+    const html = renderToStaticMarkup(<TrackingFigures language="fr" link={trackingLink({ totalClicks: 3 })} stats={null} isLoading={false} />);
+    expect(html).toContain('—');
+  });
+
+  test('la courbe des clics : une période à choisir, un résumé, le dernier clic en légende', () => {
+    const now = new Date('2026-10-10T12:00:00.000Z');
+    const html = renderToStaticMarkup(
+      <TrackingClicksChart
+        language="fr"
+        clicks={[{ clickedAt: '2026-10-09T12:00:00.000Z' }, { clickedAt: '2026-10-10T08:00:00.000Z' }]}
+        lastClickedAt="2026-10-10T08:00:00.000Z"
+        isLoading={false}
+        now={now}
+      />,
+    );
+    expect(html).toContain('Les clics');
+    expect(html).toContain('7 j');
+    expect(html).toContain('2 clics sur la période');
+    expect(html).toContain('data-tracking-last-click');
+  });
+
+  test('aucun clic : la courbe le dit', () => {
+    const html = renderToStaticMarkup(<TrackingClicksChart language="fr" clicks={[]} lastClickedAt={null} isLoading={false} now={new Date()} />);
+    expect(html).toContain('Aucun clic sur la période');
+  });
+});
+
+describe('une section de mesures dans ses trois temps', () => {
+  const states = (over: { isPending?: boolean; isError?: boolean; hasData?: boolean }) =>
+    renderToStaticMarkup(
+      <LinksSectionStates language="fr" name="recent" isPending={over.isPending ?? false} isError={over.isError ?? false} hasData={over.hasData ?? false} onRetry={noop}>
+        <p data-content="">contenu</p>
+      </LinksSectionStates>,
+    );
+
+  test('première lecture : un squelette du kit à sa place, rien ne surgit ensuite', () => {
+    const html = states({ isPending: true });
+    expect(html).toContain('data-kit-skeleton');
+    expect(html).toContain('aria-busy="true"');
+  });
+
+  test('échec sans cache : « Réessayer », jamais le silence', () => {
+    expect(states({ isError: true })).toContain('Réessayer');
+  });
+
+  test('servie : le contenu entre en fondu', () => {
+    const html = states({ hasData: true, isError: true });
+    expect(html).toContain('data-content');
+    expect(html).toContain('link-fade-in');
+    expect(html).not.toContain('Réessayer');
   });
 });

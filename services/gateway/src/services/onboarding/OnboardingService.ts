@@ -129,6 +129,54 @@ export function selectOnboardingSuggestions(params: {
     }));
 }
 
+export async function findGlobalConversationId(prisma: Pick<PrismaClient, 'conversation'>): Promise<string | null> {
+  const conversation = await prisma.conversation.findUnique({
+    where: { identifier: GLOBAL_CONVERSATION_IDENTIFIER },
+    select: { id: true },
+  });
+  return conversation?.id ?? null;
+}
+
+/**
+ * Les comptes qui ont écrit dans le salon global sur la fenêtre d'onboarding,
+ * du plus récent au plus ancien, lus sur un nombre BORNÉ de messages. Écrire
+ * dans Global est un acte public que tout membre du salon lit déjà : ce n'est
+ * ni `isOnline` ni `lastActiveAt`. Site unique pour l'onboarding (#7729) et le
+ * repli des suggestions d'amis (#21314).
+ */
+export async function recentGlobalRoomSenderIds(
+  prisma: Pick<PrismaClient, 'message' | 'participant'>,
+  params: { globalConversationId: string; now: Date; excludedUserId: string },
+): Promise<string[]> {
+  const { globalConversationId, now, excludedUserId } = params;
+  const recent = await prisma.message.findMany({
+    where: {
+      conversationId: globalConversationId,
+      messageSource: 'user',
+      deletedAt: null,
+      createdAt: { gte: new Date(now.getTime() - ONBOARDING_WINDOW_DAYS * DAY_MS) },
+    },
+    orderBy: { createdAt: 'desc' },
+    take: GLOBAL_SENDERS_SCAN,
+    select: { senderId: true },
+  });
+  const participantIds = [...new Set(recent.map((row) => row.senderId))];
+  if (participantIds.length === 0) return [];
+
+  const participants = await prisma.participant.findMany({
+    where: { id: { in: participantIds } },
+    select: { id: true, userId: true },
+  });
+  const userIdByParticipant = new Map(participants.map((p) => [p.id, p.userId]));
+  return [
+    ...new Set(
+      participantIds
+        .map((id) => userIdByParticipant.get(id))
+        .filter((id): id is string => Boolean(id) && id !== excludedUserId),
+    ),
+  ];
+}
+
 const USER_STATE_SELECT = {
   id: true,
   createdAt: true,
@@ -138,6 +186,8 @@ const USER_STATE_SELECT = {
   blockedUserIds: true,
   onboardingCompletedAt: true,
   onboardingSteps: true,
+  avatar: true,
+  banner: true,
   ...SPARKS_USER_SELECT,
   ...ACTIVATION_SELECT,
 } as const;
@@ -169,6 +219,8 @@ type UserStateRow = {
   blockedUserIds: string[] | null;
   onboardingCompletedAt: Date | null;
   onboardingSteps: string[] | null;
+  avatar?: string | null;
+  banner?: string | null;
   emailVerifiedAt: Date | null;
   phoneNumber: string | null;
   emailReleasedAt: Date | null;
@@ -260,7 +312,7 @@ export class OnboardingService {
     const globalConversationId = await this.globalConversationId();
     const storyDefaultVisibility = protectedRegime ? 'friends' : 'public';
     const [prefilledSteps, suggestions, pendingFriendRequests, stepRewards] = await Promise.all([
-      this.prefilledSteps(user.id, globalConversationId, emailVerified),
+      this.prefilledSteps(user.id, globalConversationId, { emailVerified, profileDressed: Boolean(user.avatar && user.banner) }),
       window === 'open' && globalConversationId
         ? this.suggestions({ user, ageClass, globalConversationId, now })
         : Promise.resolve([]),
@@ -327,11 +379,7 @@ export class OnboardingService {
   }
 
   private async globalConversationId(): Promise<string | null> {
-    const conversation = await this.prisma.conversation.findUnique({
-      where: { identifier: GLOBAL_CONVERSATION_IDENTIFIER },
-      select: { id: true },
-    });
-    return conversation?.id ?? null;
+    return findGlobalConversationId(this.prisma);
   }
 
   /**
@@ -342,7 +390,7 @@ export class OnboardingService {
   private async prefilledSteps(
     userId: string,
     globalConversationId: string | null,
-    emailVerified: boolean,
+    profile: { readonly emailVerified: boolean; readonly profileDressed: boolean },
   ): Promise<OnboardingStepId[]> {
     const [storyCounter, globalCredit, friendship] = await Promise.all([
       this.prisma.engagementCounter.findUnique({
@@ -361,7 +409,8 @@ export class OnboardingService {
       }),
     ]);
     const done = new Set<OnboardingStepId>([
-      ...(emailVerified ? (['email'] as const) : []),
+      ...(profile.emailVerified ? (['email'] as const) : []),
+      ...(profile.profileDressed ? (['profile'] as const) : []),
       ...(globalCredit ? (['global'] as const) : []),
       ...((storyCounter?.count ?? 0) > 0 ? (['story'] as const) : []),
       ...(friendship ? (['friends'] as const) : []),
@@ -376,32 +425,7 @@ export class OnboardingService {
     now: Date;
   }): Promise<OnboardingSuggestion[]> {
     const { user, ageClass, globalConversationId, now } = params;
-    const recent = await this.prisma.message.findMany({
-      where: {
-        conversationId: globalConversationId,
-        messageSource: 'user',
-        deletedAt: null,
-        createdAt: { gte: new Date(now.getTime() - ONBOARDING_WINDOW_DAYS * DAY_MS) },
-      },
-      orderBy: { createdAt: 'desc' },
-      take: GLOBAL_SENDERS_SCAN,
-      select: { senderId: true },
-    });
-    const participantIds = [...new Set(recent.map((row) => row.senderId))];
-    if (participantIds.length === 0) return [];
-
-    const participants = await this.prisma.participant.findMany({
-      where: { id: { in: participantIds } },
-      select: { id: true, userId: true },
-    });
-    const userIdByParticipant = new Map(participants.map((p) => [p.id, p.userId]));
-    const candidateIds = [
-      ...new Set(
-        participantIds
-          .map((id) => userIdByParticipant.get(id))
-          .filter((id): id is string => Boolean(id) && id !== user.id),
-      ),
-    ];
+    const candidateIds = await recentGlobalRoomSenderIds(this.prisma, { globalConversationId, now, excludedUserId: user.id });
     if (candidateIds.length === 0) return [];
 
     const [rows, requests] = await Promise.all([
@@ -451,24 +475,34 @@ export class OnboardingService {
  * en objet STRICT (web `z.strictObject`, énumération d'étapes fermée) : une
  * étape ou une clé qu'il ne connaît pas lui rendrait l'état illisible.
  */
-export type OnboardingClient = { readonly ageStepAware: boolean };
+export type OnboardingClient = { readonly ageStepAware: boolean; readonly profileStepAware?: boolean };
 
-export const LEGACY_ONBOARDING_CLIENT: OnboardingClient = { ageStepAware: false };
+export const LEGACY_ONBOARDING_CLIENT: OnboardingClient = { ageStepAware: false, profileStepAware: false };
+
+/** Les étapes qu'un client n'a pas annoncé savoir lire (#9927 `age`, #17235 `profile`). */
+const stepsUnknownTo = (client: OnboardingClient): ReadonlySet<OnboardingStepId> =>
+  new Set<OnboardingStepId>([
+    ...(client.ageStepAware ? [] : (['age'] as const)),
+    ...(client.profileStepAware ? [] : (['profile'] as const)),
+  ]);
 
 /**
- * Sans la capacité, l'état servi est EXACTEMENT celui d'avant #9927 : ni
+ * Une étape que le client n'a pas annoncée ne voyage jamais : `age` sans
+ * `onboarding-age`, `profile` sans `onboarding-profile` (#17235).
+ * Sans la capacité `onboarding-age`, l'état servi est celui d'avant #9927 : ni
  * l'étape `age` dans les listes d'étapes, ni `viewerWriteRestriction`. La
  * règle elle-même ne dépend pas du client — un mineur reste refusé en écriture
  * dans Global (403 `GLOBAL_ADULTS_ONLY`, message lisible par tout client).
  */
 export function servedToClient(state: OnboardingState, client: OnboardingClient): OnboardingState {
-  if (client.ageStepAware) return state;
-  const { viewerWriteRestriction: _restriction, ...legacy } = state;
-  return {
-    ...legacy,
-    seenSteps: state.seenSteps.filter((step) => step !== 'age'),
-    prefilledSteps: state.prefilledSteps.filter((step) => step !== 'age'),
+  const unknown = stepsUnknownTo(client);
+  const steps = {
+    seenSteps: state.seenSteps.filter((step) => !unknown.has(step)),
+    prefilledSteps: state.prefilledSteps.filter((step) => !unknown.has(step)),
   };
+  if (client.ageStepAware) return { ...state, ...steps };
+  const { viewerWriteRestriction: _restriction, ...legacy } = state;
+  return { ...legacy, ...steps };
 }
 
 /**

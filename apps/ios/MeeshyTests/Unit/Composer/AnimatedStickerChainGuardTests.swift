@@ -72,8 +72,10 @@ final class AnimatedStickerChainGuardTests: XCTestCase {
 
         XCTAssertTrue(pose.contains("animatedData: item.animatedData"),
                       "poser depuis « Mes stickers » doit emporter les octets du sticker.")
-        XCTAssertTrue(pose.contains("animatedData: film"),
+        XCTAssertTrue(pose.contains("LateStickerAnimation.attach(film, to: id, on: viewModel)"),
                       "poser un Mee doit emporter son film — sinon la scène le fige.")
+        XCTAssertTrue(pose.contains("await MeeStickerCatalog.animatedImageData(for: mee)"),
+                      "le film d'un Mee se rasterise APRÈS le toucher, jamais pendant (#17040).")
         XCTAssertTrue(pose.contains("animatedData: loaded.isAnimated ? loaded.data : nil"),
                       "un sticker de pack cinématique garde son mouvement.")
     }
@@ -116,6 +118,7 @@ final class AnimatedStickerChainGuardTests: XCTestCase {
     /// publication non, et l'écart n'apparaît qu'une fois l'asset en ligne.
     func test_laPublication_envoieLesOctetsAnimesSousLeurPropreMime() throws {
         let upload = try appSource("Meeshy/Features/Stories/ViewModels/StoryViewModel+PublicationUpload.swift")
+            + (try appSource("Meeshy/Features/Stories/ViewModels/StoryViewModel+PublicationUpdate.swift"))
 
         XCTAssertTrue(upload.contains("AnimatedImageEligibility.container("),
                       "le mime doit venir du CONTENEUR : un GIF envoyé en `image/png` arrive mal étiqueté partout.")

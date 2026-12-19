@@ -114,12 +114,12 @@ class StoryViewerHoldTest {
     fun `the resuming touch relaunches a held story without navigating and the next edge tap navigates`() = runTest(dispatcher) {
         val vm = viewer()
         vm.pauseByHold()
-        assertThat(vm.isHeldPaused).isTrue()
+        assertThat(vm.isUserPaused).isTrue()
 
         vm.resumeFromTouch()
         vm.onCanvasTap(StoryTapZone.Next)
 
-        assertThat(vm.isHeldPaused).isFalse()
+        assertThat(vm.isUserPaused).isFalse()
         assertThat(vm.state.value.current?.id).isEqualTo("b2")
     }
 
@@ -169,6 +169,80 @@ class StoryViewerHoldTest {
         vm.onCanvasDoubleTap()
         assertThat(vm.state.value.isPaused).isFalse()
         assertThat(vm.state.value.current?.id).isEqualTo("b1")
+    }
+
+    @Test
+    fun `seul l'appui long qui fige masque le chrome`() = runTest(dispatcher) {
+        val vm = viewer()
+        assertThat(vm.isHoldPaused.value).isFalse()
+
+        vm.toggleByHold()
+
+        assertThat(vm.state.value.isPaused).isTrue()
+        assertThat(vm.isHoldPaused.value).isTrue()
+    }
+
+    @Test
+    fun `le double toucher fige la lecture sans masquer le chrome`() = runTest(dispatcher) {
+        val vm = viewer()
+
+        vm.onCanvasDoubleTap()
+
+        assertThat(vm.state.value.isPaused).isTrue()
+        assertThat(vm.isUserPaused).isTrue()
+        assertThat(vm.isHoldPaused.value).isFalse()
+    }
+
+    @Test
+    fun `une pause du systeme fige la lecture sans masquer le chrome`() = runTest(dispatcher) {
+        val vm = viewer()
+
+        vm.pauseBySystem()
+
+        assertThat(vm.state.value.isPaused).isTrue()
+        assertThat(vm.isHoldPaused.value).isFalse()
+    }
+
+    @Test
+    fun `le chrome revient des que la pause d'appui long est levee, par quelque geste que ce soit`() = runTest(dispatcher) {
+        val resumes: List<(StoryViewerViewModel) -> Unit> = listOf(
+            { it.toggleByHold() },
+            { it.onCanvasDoubleTap() },
+            { it.resumeFromTouch() },
+            { it.onCanvasTap(StoryTapZone.Next) },
+            { it.onSwipe(StorySwipeAction.PreviousGroup) },
+        )
+        resumes.forEach { resume ->
+            val vm = viewer()
+            vm.pauseByHold()
+            assertThat(vm.isHoldPaused.value).isTrue()
+
+            resume(vm)
+
+            assertThat(vm.state.value.isPaused).isFalse()
+            assertThat(vm.isHoldPaused.value).isFalse()
+        }
+    }
+
+    @Test
+    fun `un appui long sur une story figee par un double toucher la relance sans masquer le chrome`() = runTest(dispatcher) {
+        val vm = viewer()
+        vm.onCanvasDoubleTap()
+
+        vm.toggleByHold()
+
+        assertThat(vm.state.value.isPaused).isFalse()
+        assertThat(vm.isHoldPaused.value).isFalse()
+    }
+
+    @Test
+    fun `la pause d'appui long garde le chrome masque a travers une re-projection`() = runTest(dispatcher) {
+        val vm = viewer()
+        vm.pauseByHold()
+
+        vm.toggleLanguageOverride("en")
+
+        assertThat(vm.isHoldPaused.value).isTrue()
     }
 
     @Test

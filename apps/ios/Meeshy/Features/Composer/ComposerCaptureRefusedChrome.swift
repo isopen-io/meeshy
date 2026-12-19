@@ -6,6 +6,7 @@ import MeeshyUI
 /// en haut à gauche** (#8653, porteur 2026-10-05) — quitter à tout moment.
 struct ComposerCaptureRefusedChrome: View {
     let onDisarm: () -> Void
+    @Environment(\.captureExit) private var captureExit
 
     var body: some View {
         VStack {
@@ -18,7 +19,7 @@ struct ComposerCaptureRefusedChrome: View {
                         .adaptiveLiquidGlass(in: Circle(), interactive: true)
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel(ComposerSceneCameraCopy.disarmLabel)
+                .accessibilityLabel(ComposerSceneCameraCopy.disarmLabel(captureExit))
                 Spacer()
             }
             Spacer()

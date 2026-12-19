@@ -139,6 +139,17 @@ struct RelationAccessCasesTests {
         }
     }
 
+    @Test func theEmitterConsentDefaultIsTheOneOfTheTypeScriptTable() throws {
+        let table = try block(after: "export const RELATION_LEVEL_DEFAULT_ON", until: "};", in: try levelsSource())
+        let rows = try matches("(?:'([\\w.]+)'|(\\w+)):\\s*'([A-Z]+)'", in: table)
+        let declared = Dictionary(uniqueKeysWithValues: rows.map { row in (row.first ?? "", row.last ?? "") })
+        let mirrored = Dictionary(uniqueKeysWithValues: RelationFeature.allCases.compactMap { feature in
+            feature.emitterConsentDefaultLevel.map { (feature.rawValue, $0.rawValue) }
+        })
+        #expect(!declared.isEmpty)
+        #expect(declared == mirrored)
+    }
+
     @Test func theMinorShieldIsTheOneOfTheTypeScriptTable() throws {
         let table = try block(after: "export const RELATION_MINOR_TARGET_MIN_LEVEL", until: "};", in: try levelsSource())
         let rows = try matches("(?:'([\\w.]+)'|(\\w+)):\\s*'([A-Z]+)'", in: table)
@@ -171,8 +182,8 @@ struct RelationAccessCasesTests {
         #expect(Set(RelationFeature.allCases.filter(\.isMinorApartForTeam).map(\.rawValue)) == apart)
     }
 
-    @Test func theTeamIsModeratorAdminAndBigboss_neverAuditNorAnalyst() {
-        #expect(Set(PlatformRole.allCases.filter(\.isTeam)) == [.moderator, .admin, .bigboss])
+    @Test func theTeamIsAnalystAndAbove_neverUserNorAgent() {
+        #expect(Set(PlatformRole.allCases.filter(\.isTeam)) == [.analyst, .audit, .moderator, .admin, .bigboss])
     }
 
     @Test func theLevelsAreOrderedAsInTheTypeScriptScale() throws {

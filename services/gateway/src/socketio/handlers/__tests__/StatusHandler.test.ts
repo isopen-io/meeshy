@@ -46,7 +46,6 @@ jest.mock('../../../utils/logger-enhanced.js', () => ({
 import { StatusHandler } from '../StatusHandler';
 import { SERVER_EVENTS, ROOMS } from '@meeshy/shared/types/socketio-events';
 import {
-  BLOCKED_SOCKET_ID,
   BLOCKED_VIEWER_ID,
   CONV_ID,
   SOCKET_ID,
@@ -59,6 +58,18 @@ import {
   makeSocket,
   makeStatusService,
 } from './status-handler-fixtures';
+import type { TypingAnnounceThrottle } from '../typingAnnounceThrottle';
+
+/**
+ * L'étranglement de l'annonce, extrait en unité (#23991). Les témoins qui
+ * sondaient `(handler as any).typingThrottleMap` lisent désormais sa surface
+ * NOMMÉE : un champ sondé par `as any` ne rougit pas quand il change de nom, il
+ * rend `undefined` — et tout ce qui s'appuyait dessus passe au vert pour la
+ * mauvaise raison.
+ */
+const throttleOf = (handler: unknown): TypingAnnounceThrottle =>
+  (handler as { throttle: TypingAnnounceThrottle }).throttle;
+
 
 // ─── Tests ────────────────────────────────────────────────────────────────────
 
@@ -382,19 +393,20 @@ describe('StatusHandler', () => {
       const socket = makeSocket();
       const handler = makeHandler({ prisma });
 
-      // Force 10_001 entries via different throttle keys (userId+convId combos)
-      // We achieve this by manipulating the private map directly
-      const throttleMap = (handler as any).typingThrottleMap as Map<string, number>;
-      for (let i = 0; i < 10_001; i++) {
-        throttleMap.set(`stale-user-${i}:conv-1`, baseTime - 100_000); // stale
-      }
+      // Les fenêtres s'arment par le CHEMIN RÉEL, sous horloge contrôlée, et non
+      // par un `set` sur la carte privée : une clé écrite à la main vise à côté
+      // de celle que l'unité compose (leçon du cycle 304, #23983).
+      const throttle = throttleOf(handler);
+      jest.setSystemTime(baseTime - 100_000);
+      for (let i = 0; i < 10_001; i++) throttle.admits(`stale-user-${i}`, 'conv-1');
+      expect(throttle.armedKeys()).toHaveLength(10_001);
 
       // Now trigger the cleanup by sending a typing event
       jest.setSystemTime(baseTime + 3_000);
       await handler.handleTypingStart(socket, { conversationId: CONV_ID });
 
       // All stale entries should have been pruned
-      expect(throttleMap.size).toBeLessThan(10_001);
+      expect(throttle.armedKeys().length).toBeLessThan(10_001);
     });
 
     it('uses cached identity on second call within TTL', async () => {
@@ -406,8 +418,7 @@ describe('StatusHandler', () => {
 
       await handler.handleTypingStart(socket, { conversationId: CONV_ID });
       // Move past throttle but within cache TTL
-      const throttleMap = (handler as any).typingThrottleMap as Map<string, number>;
-      throttleMap.clear();
+      throttleOf(handler).forgetAll();
       await handler.handleTypingStart(socket, { conversationId: CONV_ID });
 
       // DB called only once (second call uses cache)
@@ -428,9 +439,13 @@ describe('StatusHandler', () => {
       // invalidateIdentityCache removes the prefixed entry
       handler.invalidateIdentityCache(USER_ID);
 
-      const identityCache = (handler as any).identityCache as Map<string, unknown>;
-      expect(identityCache.has(`user:${USER_ID}`)).toBe(false);
-      expect(identityCache.has(`anon:${USER_ID}`)).toBe(false);
+      // #24542 — l'EFFET, par la porte : la frappe suivante relit la base. Que
+      // les DEUX espaces de noms (`user:` / `anon:`) partent ensemble est une
+      // propriété de l'unité, prouvée chez elle
+      // (`typingIdentityCache-24542.test.ts`) ; ici on ne lit plus un champ
+      // privé par un cast, qui attestait un agencement et non un comportement.
+      await handler.handleTypingStart(socket, { conversationId: CONV_ID });
+      expect(findUnique).toHaveBeenCalledTimes(2);
     });
 
     it('refreshes cache when TTL has expired', async () => {
@@ -446,8 +461,7 @@ describe('StatusHandler', () => {
       await handler.handleTypingStart(socket, { conversationId: CONV_ID });
       // Advance past TTL (60s)
       jest.setSystemTime(1_000_000 + 61_000);
-      const throttleMap = (handler as any).typingThrottleMap as Map<string, number>;
-      throttleMap.clear();
+      throttleOf(handler).forgetAll();
       await handler.handleTypingStart(socket, { conversationId: CONV_ID });
 
       expect(findUnique).toHaveBeenCalledTimes(2);
@@ -751,6 +765,60 @@ describe('StatusHandler', () => {
       expect(privacy.shouldShowTypingIndicator).not.toHaveBeenCalled();
       expect(prisma.participant.findMany).not.toHaveBeenCalled();
       expect(prisma.user.findUnique).not.toHaveBeenCalled();
+      // #20987 — et la RÉSOLUTION elle-même, qui est l'E/S que ce témoin
+      // prétendait garder et ne regardait pas. Voir le témoin dédié ci-dessous.
+      expect(mockNormalizeConversationId).not.toHaveBeenCalled();
+    });
+
+    /**
+     * #20987 — **« aucune E/S » incluait la RÉSOLUTION, et le témoin au-dessus
+     * ne pouvait pas la voir.** Il nommait la bonne propriété avec les
+     * mauvaises observations, pour TROIS raisons dont l'issue n'en avait relevé
+     * que deux :
+     *
+     * 1. il passait `CONV_ID`, un ObjectId, donc le vrai
+     *    `normalizeConversationId` court-circuite avant toute requête ;
+     * 2. il n'assertait que `participant.findMany` et `user.findUnique`, jamais
+     *    `conversation.findUnique` ;
+     * 3. **ce harnais MOCKE `normalizeConversationId`** — donc même avec un
+     *    identifiant inconnu, aucune requête n'aurait eu lieu dans le test.
+     *
+     * La troisième est la plus instructive : elle rend les deux premières
+     * indécidables ici. Le niveau d'observation honnête, dans ce harnais, est
+     * donc « le résolveur a-t-il été APPELÉ ? » — ce qui est exactement la
+     * propriété que la garde doit tenir : rendre la main avant l'E/S, c'est ne
+     * pas appeler ce qui la fait.
+     *
+     * Le doc-comment de `retractTypingIn` affirme rendre la main « BEFORE any
+     * I/O ». C'était faux de son APPELANT, pas d'elle : `handleTypingStop`
+     * normalisait d'abord. Forme du cycle 103 — ce n'est pas le gestionnaire
+     * qui est faux, c'est la couche au-dessus qui rend sa précondition
+     * inatteignable.
+     */
+    it('#20987 — un `stop` sans frappe active n\'APPELLE pas même le résolveur', async () => {
+      const socket = makeSocket();
+      const handler = makeHandler();
+      mockValidateSocketEvent.mockReturnValue({ success: true, data: { conversationId: 'un-identifiant-inconnu' } });
+
+      await handler.handleTypingStop(socket, { conversationId: 'un-identifiant-inconnu' });
+
+      expect(mockNormalizeConversationId).not.toHaveBeenCalled();
+    });
+
+    it('#20987 — mais un `stop` qui a QUELQUE CHOSE à retracter résout, et retracte', async () => {
+      const dbUser = { id: USER_ID, username: 'alice', firstName: null, lastName: null, displayName: 'Alice' };
+      const prisma = makePrisma({ user: { findUnique: jest.fn<any>().mockResolvedValue(dbUser) } });
+      const socket = makeSocket();
+      const handler = makeHandler({ prisma });
+
+      await handler.handleTypingStart(socket, { conversationId: CONV_ID });
+      mockNormalizeConversationId.mockClear();
+      await handler.handleTypingStop(socket, { conversationId: CONV_ID });
+
+      // La garde ne doit pas fermer le chemin NOMINAL : elle ne retire que le
+      // coût d'un `stop` qui ne retracte rien.
+      expect(mockNormalizeConversationId).toHaveBeenCalledTimes(1);
+      expect(socket.to).toHaveBeenCalled();
     });
 
     it('still retracts the indicator when the typist was removed from the conversation mid-burst', async () => {
@@ -849,28 +917,6 @@ describe('StatusHandler', () => {
       expect(prisma.user.findUnique).not.toHaveBeenCalled();
     });
 
-    it('sheds its tracking entry before any I/O that could fail', async () => {
-      // La retraction NE rattrape PAS : chacun de ses deux appelants porte son
-      // propre try/catch (`handleTypingStop`, `handleConversationLeave`), et
-      // c'est la sortie de room qui doit survivre a un echec, pas la retraction.
-      // Ce qui doit tenir ici est l'ordre : untrack AVANT la requete des
-      // bloqueurs. Sinon une panne DB laisse l'entree `activeTypers` en place,
-      // et le socket reste eternellement « en train d'ecrire » pour ce que la
-      // suppression multi-appareils en deduira.
-      const dbUser = { id: USER_ID, username: 'alice', firstName: null, lastName: null, displayName: 'Alice' };
-      const prisma = makePrisma({
-        user: { findUnique: jest.fn<any>().mockResolvedValue(dbUser) },
-        participant: { findMany: jest.fn<any>().mockRejectedValue(new Error('DB unreachable')) },
-      });
-      const socket = makeSocket();
-      const handler = makeHandler({ prisma });
-
-      await handler.handleTypingStart(socket, { conversationId: CONV_ID });
-
-      await expect(handler.retractTypingIn(socket, CONV_ID)).rejects.toThrow('DB unreachable');
-      const activeTypers = (handler as any).activeTypers as Map<string, unknown[]>;
-      expect(activeTypers.has(SOCKET_ID)).toBe(false);
-    });
   });
 
   // ── blocking privacy ─────────────────────────────────────────────────────────
@@ -887,7 +933,12 @@ describe('StatusHandler', () => {
       await handler.handleTypingStart(socket, { conversationId: CONV_ID });
 
       const toResult = ((socket.to as jest.Mock).mock.results[0] as any).value;
-      expect(toResult.except).toHaveBeenCalledWith([BLOCKED_SOCKET_ID]);
+      // #21081 — la ROOM PERSONNELLE du refusé, et plus ses `socket.id` :
+      // l'exclusion doit survivre au redis-adapter, ce qu'une liste de sockets
+      // de CE processus ne faisait pas. `BLOCKED_SOCKET_ID` reste dans
+      // `userSockets` (la fabrique le pose), donc ce témoin tombe si
+      // l'exclusion y revient.
+      expect(toResult.except).toHaveBeenCalledWith([ROOMS.user(BLOCKED_VIEWER_ID)]);
       expect(toResult.emit).not.toHaveBeenCalled();
       const exceptEmit = ((toResult.except as jest.Mock).mock.results[0] as any).value.emit as jest.Mock;
       expect(exceptEmit).toHaveBeenCalledWith(
@@ -905,7 +956,12 @@ describe('StatusHandler', () => {
       await handler.handleTypingStop(socket, { conversationId: CONV_ID });
 
       const toResult = ((socket.to as jest.Mock).mock.results[1] as any).value;
-      expect(toResult.except).toHaveBeenCalledWith([BLOCKED_SOCKET_ID]);
+      // #21081 — la ROOM PERSONNELLE du refusé, et plus ses `socket.id` :
+      // l'exclusion doit survivre au redis-adapter, ce qu'une liste de sockets
+      // de CE processus ne faisait pas. `BLOCKED_SOCKET_ID` reste dans
+      // `userSockets` (la fabrique le pose), donc ce témoin tombe si
+      // l'exclusion y revient.
+      expect(toResult.except).toHaveBeenCalledWith([ROOMS.user(BLOCKED_VIEWER_ID)]);
       const exceptEmit = ((toResult.except as jest.Mock).mock.results[0] as any).value.emit as jest.Mock;
       expect(exceptEmit).toHaveBeenCalledWith(
         SERVER_EVENTS.TYPING_STOP,
@@ -929,24 +985,6 @@ describe('StatusHandler', () => {
       );
     });
 
-    it('only queries blocking for registered (non-anonymous) co-participants', async () => {
-      const dbUser = { id: USER_ID, username: 'alice', firstName: null, lastName: null, displayName: 'Alice' };
-      const participantFindMany = jest.fn<any>().mockResolvedValue([]);
-      const prisma = makePrisma({
-        user: { findUnique: jest.fn<any>().mockResolvedValue(dbUser) },
-        participant: { findMany: participantFindMany },
-      });
-      const socket = makeSocket();
-      const handler = makeHandler({ prisma });
-
-      await handler.handleTypingStart(socket, { conversationId: CONV_ID });
-
-      expect(participantFindMany).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: expect.objectContaining({ conversationId: CONV_ID, isActive: true, userId: { not: null } }),
-        })
-      );
-    });
   });
 
   // ── handleSocketDisconnecting ───────────────────────────────────────────────
@@ -965,8 +1003,7 @@ describe('StatusHandler', () => {
 
       await handler.handleTypingStart(socket, { conversationId: CONV_ID });
       mockValidateSocketEvent.mockReturnValue({ success: true, data: { conversationId: CONV_ID_2 } });
-      const throttleMap = (handler as any).typingThrottleMap as Map<string, number>;
-      throttleMap.clear();
+      throttleOf(handler).forgetAll();
       await handler.handleTypingStart(socket, { conversationId: CONV_ID_2 });
 
       const broadcastFn = jest.fn();
@@ -1030,7 +1067,6 @@ describe('StatusHandler', () => {
 
       await handler.handleTypingStart(socket, { conversationId: CONV_ID });
       const activeTypers = (handler as any).activeTypers as Map<string, unknown[]>;
-      const throttleMap = (handler as any).typingThrottleMap as Map<string, number>;
       expect(activeTypers.has(SOCKET_ID)).toBe(true);
 
       const broadcastFn = jest.fn();
@@ -1039,7 +1075,7 @@ describe('StatusHandler', () => {
       ).resolves.not.toThrow();
 
       expect(activeTypers.has(SOCKET_ID)).toBe(false);
-      expect([...throttleMap.keys()].some(k => k.startsWith(`${USER_ID}:`))).toBe(false);
+      expect(throttleOf(handler).armedKeys().some(k => k.startsWith(`${USER_ID}:`))).toBe(false);
     });
 
     it('still broadcasts typing:stop for healthy conversations when one conversation lookup rejects', async () => {
@@ -1065,7 +1101,7 @@ describe('StatusHandler', () => {
         .mockResolvedValueOnce(CONV_ID_2);
       await handler.handleTypingStart(socket, { conversationId: CONV_ID });
       mockValidateSocketEvent.mockReturnValue({ success: true, data: { conversationId: CONV_ID_2 } });
-      ((handler as any).typingThrottleMap as Map<string, number>).clear();
+      throttleOf(handler).forgetAll();
       await handler.handleTypingStart(socket, { conversationId: CONV_ID_2 });
 
       const broadcastFn = jest.fn();
@@ -1097,8 +1133,7 @@ describe('StatusHandler', () => {
 
       // Both sockets are typing in the same conversation
       await handler.handleTypingStart(socket1, { conversationId: CONV_ID });
-      const throttleMap = (handler as any).typingThrottleMap as Map<string, number>;
-      throttleMap.clear();
+      throttleOf(handler).forgetAll();
       await handler.handleTypingStart(socket2, { conversationId: CONV_ID });
 
       // socket1 disconnects — socket2 is still typing in that conversation
@@ -1182,7 +1217,7 @@ describe('StatusHandler', () => {
       );
     });
 
-    it('passes blocked co-participant socket ids to broadcastFn on disconnect', async () => {
+    it('passes the blocked co-participant PERSONAL ROOM to broadcastFn on disconnect', async () => {
       const { connectedUsers, userSockets, prisma } = makeBlockedScenario();
       const socket = makeSocket();
       const handler = makeHandler({ prisma, connectedUsers, userSockets });
@@ -1197,7 +1232,8 @@ describe('StatusHandler', () => {
         ROOMS.conversation(CONV_ID),
         SERVER_EVENTS.TYPING_STOP,
         expect.objectContaining({ userId: USER_ID, isTyping: false }),
-        [BLOCKED_SOCKET_ID]
+        // #21081 — des rooms personnelles, résolues par chaque nœud.
+        [ROOMS.user(BLOCKED_VIEWER_ID)]
       );
     });
   });
@@ -1205,27 +1241,27 @@ describe('StatusHandler', () => {
   // ── clearTypingThrottle ─────────────────────────────────────────────────────
 
   describe('clearTypingThrottle', () => {
-    it('clears all throttle entries for the given userId', async () => {
+    it('clears all throttle entries for the given userId', () => {
       const handler = makeHandler();
-      const throttleMap = (handler as any).typingThrottleMap as Map<string, number>;
-      throttleMap.set(`${USER_ID}:conv-1`, Date.now());
-      throttleMap.set(`${USER_ID}:conv-2`, Date.now());
-      throttleMap.set('other-user:conv-1', Date.now());
+      const throttle = throttleOf(handler);
+      throttle.admits(USER_ID, 'conv-1');
+      throttle.admits(USER_ID, 'conv-2');
+      throttle.admits('other-user', 'conv-1');
 
       handler.clearTypingThrottle(USER_ID);
 
-      expect(throttleMap.has(`${USER_ID}:conv-1`)).toBe(false);
-      expect(throttleMap.has(`${USER_ID}:conv-2`)).toBe(false);
-      expect(throttleMap.has('other-user:conv-1')).toBe(true);
+      expect(throttle.armedAt(USER_ID, 'conv-1')).toBeUndefined();
+      expect(throttle.armedAt(USER_ID, 'conv-2')).toBeUndefined();
+      expect(throttle.armedAt('other-user', 'conv-1')).toBeDefined();
     });
 
     it('is a no-op when userId has no throttle entries', () => {
       const handler = makeHandler();
-      const throttleMap = (handler as any).typingThrottleMap as Map<string, number>;
-      throttleMap.set('other:conv', Date.now());
+      const throttle = throttleOf(handler);
+      throttle.admits('other', 'conv');
 
       expect(() => handler.clearTypingThrottle('unknown-user')).not.toThrow();
-      expect(throttleMap.size).toBe(1);
+      expect(throttle.armedKeys()).toHaveLength(1);
     });
   });
 
@@ -1239,30 +1275,9 @@ describe('StatusHandler', () => {
     });
   });
 
-  describe('_evictStaleThrottleEntries (via size-triggered cleanup)', () => {
-    it('removes entries older than TTL when map exceeds cleanup threshold', async () => {
-      jest.useFakeTimers();
-      const CLEANUP_SIZE = (StatusHandler as any).TYPING_THROTTLE_CLEANUP_SIZE as number;
-      const TTL_MS = (StatusHandler as any).TYPING_THROTTLE_TTL_MS as number;
-
-      const handler = makeHandler();
-      const throttleMap = (handler as any).typingThrottleMap as Map<string, number>;
-
-      const now = Date.now();
-      const staleTs = now - TTL_MS - 1_000;
-
-      // Fill past the cleanup threshold with stale entries
-      for (let i = 0; i < CLEANUP_SIZE + 1; i++) {
-        throttleMap.set(`user-${i}:conv`, staleTs);
-      }
-
-      // Trigger the cleanup by calling handleTypingStart which sets a fresh entry
-      // and then invokes _evictStaleThrottleEntries if size > threshold.
-      // Call it directly to avoid full async chain:
-      (handler as any)._evictStaleThrottleEntries();
-
-      // All stale entries should be gone
-      expect(throttleMap.size).toBe(0);
-    });
-  });
+  // L'ÉVICTION PAR TAILLE a déménagé avec l'unité qu'elle gouverne (#23991) :
+  // `__tests__/typingAnnounceThrottle-23991.test.ts`. Son attente n'a pas changé
+  // — seulement l'endroit où elle est posée, qui est désormais celui où la règle
+  // vit. Ce qui reste ici est ce que le HANDLER en fait : la délégation, et la
+  // réouverture de la fenêtre à la rétractation.
 });

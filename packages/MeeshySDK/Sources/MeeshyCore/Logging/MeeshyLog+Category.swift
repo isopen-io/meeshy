@@ -21,6 +21,7 @@ public extension MeeshyLog {
         case audioSession = "audio-session"
         case background
         case backgroundTransition = "background-transition"
+        case bringAlarm = "bring-alarm"
         case cacheAccounts = "cache-accounts"
         case cacheBgFlush = "cache-bg-flush"
         case cacheCoordinator = "cache-coordinator"
@@ -151,6 +152,7 @@ public extension MeeshyLog {
         case storyQueueMigrator = "story-queue-migrator"
         case storyTimelineExport = "story-timeline-export"
         case storyInteraction = "story.interaction"
+        case storyNav = "story.nav"
         case stuckPublicationRetry = "stuck-publication-retry"
         case sync
         case testNetworkSeal = "test-network-seal"

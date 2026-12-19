@@ -116,7 +116,6 @@ struct FeedPostRow: View {
     /// the feed's reels, never the detail page.
     private func openTappedPost(_ post: FeedPost) {
         guard post.isReel else { return router.openPostDetail(post, from: .feed) }
-        HapticFeedback.medium()
         withAnimation(.spring(response: 0.45, dampingFraction: 0.82)) {
             ReelsPresenter.shared.present(posts: viewModel.posts, startId: post.id, from: .feed)
         }
@@ -154,7 +153,6 @@ struct FeedPostRow: View {
                 // feed pour éviter un conflit de moteur.
                 reelAutoplay.clear()
                 SharedAVPlayerManager.shared.pause()
-                HapticFeedback.medium()
                 withAnimation(.spring(response: 0.45, dampingFraction: 0.82)) {
                     ReelsPresenter.shared.present(posts: viewModel.posts, startId: post.id, from: .feed)
                 }
@@ -170,7 +168,6 @@ struct FeedPostRow: View {
                 // DIRECTEMENT (parité avec les cartes post du feed) — l'utilisateur
                 // commente sans basculer dans le viewer plein écran. La lecture
                 // muette du feed continue derrière la feuille (translucide).
-                HapticFeedback.medium()
                 actions.onOpenReelComments(post)
             },
             onRepost: { postId in actions.onRepost(postId) },
@@ -211,7 +208,6 @@ struct FeedPostRow: View {
         return FeedPostCard(
             post: post,
             onSeeNearby: { place in
-                HapticFeedback.light()
                 router.push(.nearbyDiscovery(initialCoordinate: RouteCoordinate(
                     latitude: place.latitude, longitude: place.longitude
                 )))
@@ -246,9 +242,7 @@ struct FeedPostRow: View {
                 viewModel.setTranslationOverride(postId: postId, language: language)
             },
             onTapPost: { openTappedPost($0) },
-            onTapRepost: { repostId in
-                router.openPostDetail(id: repostId, from: .feed)
-            },
+            onTapRepost: { router.openReposted(id: $0, of: post.repost, from: .feed) },
             onDelete: isOwnPost ? { postId in
                 Task { await viewModel.deletePost(postId) }
             } : nil,

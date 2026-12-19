@@ -94,16 +94,12 @@ struct CommentMoreMenu: View {
             UIPasteboard.general.string = servedText
             HapticFeedback.success()
         case .edit:
-            HapticFeedback.light()
             onEdit?()
         case .report:
-            HapticFeedback.light()
             reportPresented = true
         case .delete:
-            HapticFeedback.medium()
             onDelete?()
         case .remove:
-            HapticFeedback.medium()
             guard let onRemove else { return }
             ContentRemovalPresenter.present(.comment, onConfirm: onRemove)
         }
@@ -114,11 +110,9 @@ struct CommentMoreMenu: View {
         Task { @MainActor in
             do {
                 try await ReportService.shared.reportComment(commentId: commentId, reportType: type, reason: reason)
-                HapticFeedback.success()
                 FeedbackToastManager.shared.showSuccess(
                     String(localized: "comment.report.success", defaultValue: "Commentaire signalé", bundle: .main))
             } catch {
-                HapticFeedback.error()
                 FeedbackToastManager.shared.showError(
                     String(localized: "comment.report.error", defaultValue: "Erreur lors du signalement", bundle: .main))
             }

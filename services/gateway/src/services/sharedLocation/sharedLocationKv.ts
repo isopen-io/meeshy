@@ -24,10 +24,29 @@ type PointerKeys = { readonly generation: string; readonly pointer: string; read
 
 export type SharedLocationKv = {
   get(key: string): Promise<string | null>;
+  /** Une lecture groupée, dans l'ordre des clés. */
+  mget(keys: readonly string[]): Promise<readonly (string | null)[]>;
   set(key: string, value: string, ttlSeconds: number): Promise<void>;
   del(key: string): Promise<void>;
-  /** Pose `session` comme pointeur si la génération vaut `generation` ; rend la session REMPLACÉE (aussi rangée « à retirer »). */
-  claim(keys: PointerKeys, args: { readonly generation: string; readonly session: string; readonly ttlSeconds: number }): Promise<{ readonly claimed: boolean; readonly displaced: string | null }>;
+  /** Pose un terme à une clé existante, sans toucher sa valeur. */
+  expire(key: string, ttlSeconds: number): Promise<void>;
+  /**
+   * Pose `session` comme pointeur si la génération vaut `generation` — et, quand `expected` est donné, si le pointeur
+   * désigne encore `expected` (`null` : aucun pointeur) ; rend la session REMPLACÉE (aussi rangée « à retirer »).
+   * `moved` : la génération tenait, c'est le pointeur qui avait bougé.
+   * Avec `expectedState` (#19288), l'état rangé de la session `expected` doit aussi valoir exactement `value` :
+   * une position écrite sur elle entre la lecture et la prise rend `moved`, et rien n'est pris.
+   */
+  claim(
+    keys: PointerKeys,
+    args: {
+      readonly generation: string;
+      readonly session: string;
+      readonly ttlSeconds: number;
+      readonly expected?: string | null;
+      readonly expectedState?: { readonly key: string; readonly value: string };
+    },
+  ): Promise<{ readonly claimed: boolean; readonly displaced: string | null; readonly moved?: boolean }>;
   /** Écrit `value` sous `state` si le pointeur désigne encore `session`. */
   setIfCurrent(keys: { readonly pointer: string; readonly state: string }, args: { readonly session: string; readonly value: string; readonly ttlSeconds: number }): Promise<boolean>;
   /** Avance la génération, efface le pointeur, et rend la session qu'il désignait (aussi rangée « à retirer »). */
@@ -45,6 +64,8 @@ const CLAIM = `
 local current = redis.call('GET', KEYS[1]) or '0'
 if current ~= ARGV[1] then return {0, ''} end
 local displaced = redis.call('GET', KEYS[2]) or ''
+if ARGV[5] == '1' and displaced ~= ARGV[6] then return {0, '', 1} end
+if ARGV[7] == '1' and (redis.call('GET', KEYS[4]) or '') ~= ARGV[8] then return {0, '', 1} end
 redis.call('SET', KEYS[2], ARGV[2], 'EX', ARGV[3])
 if displaced ~= '' then
   redis.call('SADD', KEYS[3], displaced)
@@ -75,15 +96,23 @@ const orNull = (value: unknown): string | null => (typeof value === 'string' && 
 export function redisSharedLocationKv(redis: Redis): SharedLocationKv {
   return {
     get: (key) => redis.get(key),
+    mget: async (keys) => (keys.length === 0 ? [] : redis.mget(...keys)),
     set: async (key, value, ttlSeconds) => {
       await redis.set(key, value, 'EX', ttlSeconds);
     },
     del: async (key) => {
       await redis.del(key);
     },
+    expire: async (key, ttlSeconds) => {
+      await redis.expire(key, ttlSeconds);
+    },
     claim: async (keys, args) => {
-      const [claimed, displaced] = (await redis.eval(CLAIM, 3, keys.generation, keys.pointer, keys.retiring, args.generation, args.session, String(args.ttlSeconds), String(RETIRING_TTL_SECONDS))) as [number, string];
-      return { claimed: claimed === 1, displaced: orNull(displaced) };
+      const expecting = args.expected === undefined ? ['0', ''] : ['1', args.expected ?? ''];
+      const state = args.expectedState;
+      const stateKeys = state ? [state.key] : [];
+      const stateArgs = state ? ['1', state.value] : ['0', ''];
+      const [claimed, displaced, moved] = (await redis.eval(CLAIM, 3 + stateKeys.length, keys.generation, keys.pointer, keys.retiring, ...stateKeys, args.generation, args.session, String(args.ttlSeconds), String(RETIRING_TTL_SECONDS), ...expecting, ...stateArgs)) as [number, string, number?];
+      return { claimed: claimed === 1, displaced: orNull(displaced), ...(moved === 1 ? { moved: true } : {}) };
     },
     setIfCurrent: async (keys, args) =>
       (await redis.eval(SET_IF_CURRENT, 2, keys.pointer, keys.state, args.session, args.value, String(args.ttlSeconds))) === 1,
@@ -112,8 +141,10 @@ export function redisSharedLocationKv(redis: Redis): SharedLocationKv {
 /** Sans Redis, le partage est indisponible : aucune donnée ne se range ailleurs. */
 export const UNAVAILABLE_SHARED_LOCATION_KV: SharedLocationKv = {
   get: () => Promise.reject(new Error('shared location store unavailable')),
+  mget: () => Promise.reject(new Error('shared location store unavailable')),
   set: () => Promise.reject(new Error('shared location store unavailable')),
   del: () => Promise.reject(new Error('shared location store unavailable')),
+  expire: () => Promise.reject(new Error('shared location store unavailable')),
   claim: () => Promise.reject(new Error('shared location store unavailable')),
   setIfCurrent: () => Promise.reject(new Error('shared location store unavailable')),
   advance: () => Promise.reject(new Error('shared location store unavailable')),

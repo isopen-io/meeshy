@@ -12,6 +12,7 @@ import MeeshyUI
 /// Struct extraite (et non une propriété calculée du rang) pour éviter les
 /// problèmes PAC entre `@State` et les closures échappantes.
 struct ConversationRowAvatar: View {
+    @State private var delayed = DelayedActions()
 
     /// Les quatre réglages qui distinguent les deux rangs.
     struct Style {
@@ -57,6 +58,8 @@ struct ConversationRowAvatar: View {
     var avatarRoute: ConversationAvatarRoute = .info
 
     @State private var showLastSeenTooltip = false
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
 
     private var isDirect: Bool { conversation.type == .direct }
 
@@ -83,14 +86,11 @@ struct ConversationRowAvatar: View {
 
     private var onlineTapAction: (() -> Void)? {
         guard style.showsLastSeenTooltip else { return nil }
+        let reduce = MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)
         return {
-            withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) {
-                showLastSeenTooltip = true
-            }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
-                withAnimation(.easeOut(duration: 0.2)) {
-                    showLastSeenTooltip = false
-                }
+            meeshyWithMotion(.rise, reduceMotion: reduce) { showLastSeenTooltip = true }
+            delayed.run(after: .seconds(2)) {
+                meeshyWithMotion(.rise, reduceMotion: reduce) { showLastSeenTooltip = false }
             }
         }
     }
@@ -102,7 +102,7 @@ struct ConversationRowAvatar: View {
                 context: style.context,
                 accentColor: palette.primary,
                 secondaryColor: palette.secondary,
-                avatarURL: isDirect ? conversation.participantAvatarURL : conversation.avatar,
+                avatarURL: ConversationListAvatarWarmup.avatarURL(of: conversation),
                 storyState: storyRingState,
                 moodEmoji: moodStatus?.moodEmoji,
                 // behaviour-matrix:L10 — la règle « un seul coin, mood gagne, présence
@@ -114,6 +114,8 @@ struct ConversationRowAvatar: View {
                 // LE CONTOUR DU PAIR (#10713, #10757) — l'avatar le pose dans son empreinte,
                 // l'anneau de story concentrique à l'intérieur (#10714).
                 ring: isDirect ? conversation.participantRing : nil,
+                // Le cercle du pair d'un direct (#20178) : sa pastille en bas à gauche, servie par mes liens.
+                circleUserId: listenedUserId,
                 enablePulse: style.enablePulse,
                 // Tap → story (si non lue) sinon ce que la loi décide (#15887) : le
                 //   profil du pair, sinon les détails — jamais rien. Le handler profil
@@ -129,11 +131,15 @@ struct ConversationRowAvatar: View {
             )
             // Ce qu'écoute le pair d'un direct (#16733), sur les DEUX rangs : le bandeau que le serveur a servi.
             .overlay { AvatarListeningOverlay(userId: listenedUserId, avatarSize: style.context.size) }
+            // La batterie du pair d'un direct (#14147) : l'icône d'état pendant un épisode, rien hors épisode.
+            .modifier(AvatarBatteryOverlay(userId: listenedUserId, avatarSize: style.context.size))
+            // Le téléphone injoignable du pair d'un direct (#18737) : le glyphe tant qu'il ne répond pas.
+            .modifier(AvatarPhoneReachabilityOverlay(userId: listenedUserId, avatarSize: style.context.size))
 
             if showLastSeenTooltip, let text = conversation.lastSeenLabel {
                 Text(text)
                     .font(MeeshyFont.relative(MeeshyFont.captionSize, weight: .semibold))
-                    .foregroundColor(.white)
+                    .foregroundStyle(Color.white)
                     .padding(.horizontal, MeeshySpacing.sm)
                     .padding(.vertical, MeeshySpacing.xs)
                     .background(
@@ -141,7 +147,7 @@ struct ConversationRowAvatar: View {
                             .fill(Color.black.opacity(MeeshyOpacity.heavy))
                     )
                     .offset(x: 0, y: -34)
-                    .transition(.scale.combined(with: .opacity))
+                    .meeshyPopTransition()
                     .accessibilityHidden(true)
             }
         }

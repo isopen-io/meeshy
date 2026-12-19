@@ -17,6 +17,8 @@
  */
 
 import type { EngagementOperationKey } from './engagement-operations.js';
+import { addDays, isDayKey } from '../utils/game/day-prng.js';
+import { restedDay, type NeutralDayRange } from '../utils/neutral-days.js';
 
 /** Les actes qui portent chacun leur série. L'ordre est celui de l'écran d'administration. */
 export const ENGAGEMENT_STREAK_ACTS = [
@@ -128,13 +130,15 @@ const safeCount = (value: number): number => (Number.isInteger(value) && value >
  * La série d'un acte après un crédit au jour civil `today`.
  *
  * Le même jour ne compte qu'une fois ; le lendemain prolonge la série ; un jour
- * sauté la remet à 1. Un `today` antérieur au dernier jour compté (fuseau
- * changé, horloge) ne touche à rien. `advanced` dit si la série vient de
+ * sauté la remet à 1, sauf un jour neutre d'une coupure (`neutral`, #21187).
+ * Un `today` antérieur au dernier jour compté (fuseau changé, horloge) ne
+ * touche à rien. `advanced` dit si la série vient de
  * gagner un jour — c'est seulement alors qu'un palier peut être franchi.
  */
 export function nextActStreak(
   prev: ActStreakState | null,
   today: string,
+  neutral: readonly NeutralDayRange[] = [],
 ): ActStreakState & { readonly advanced: boolean } {
   if (prev === null) return { currentDays: 1, longestDays: 1, lastDay: today, advanced: true };
   const current = safeCount(prev.currentDays);
@@ -143,7 +147,10 @@ export function nextActStreak(
   if (!DAY_PATTERN.test(today)) return unchanged;
   const gap = dayNumber(today) - dayNumber(prev.lastDay);
   if (gap <= 0) return unchanged;
-  const currentDays = gap === 1 ? current + 1 : 1;
+  const rested = isDayKey(today) && isDayKey(prev.lastDay)
+    ? restedDay({ day: prev.lastDay, through: addDays(today, -1), ranges: neutral }) ?? prev.lastDay
+    : prev.lastDay;
+  const currentDays = dayNumber(today) - dayNumber(rested) === 1 ? current + 1 : 1;
   return { currentDays, longestDays: Math.max(longest, currentDays), lastDay: today, advanced: true };
 }
 

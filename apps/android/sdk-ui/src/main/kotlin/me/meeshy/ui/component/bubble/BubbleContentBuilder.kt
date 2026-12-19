@@ -1,16 +1,21 @@
 package me.meeshy.ui.component.bubble
 
+import me.meeshy.sdk.model.showsExternalOrigin
+import me.meeshy.sdk.model.reading.focal.FocalCallParticipants
 import me.meeshy.sdk.model.EndToEndRegime
+import me.meeshy.sdk.model.EndToEndSeal
 import me.meeshy.sdk.lang.LanguageResolver
 import me.meeshy.sdk.model.ApiMessage
 import me.meeshy.sdk.model.JoinNoticePresentation
 import me.meeshy.sdk.model.MessageSenderIdentity
 import me.meeshy.sdk.model.ReactionSummaryReconstruction
 import me.meeshy.sdk.model.sourceKind
+import me.meeshy.sdk.model.QuotedNoticeText
 import me.meeshy.sdk.model.SystemNoticeText
 import java.time.ZoneId
 import java.util.Locale
 import me.meeshy.sdk.model.ApiMessageAttachment
+import me.meeshy.sdk.model.AudioKind
 import me.meeshy.sdk.model.TranscriptSecondaryTexts
 import me.meeshy.sdk.model.contacts.ContactCardResolutionScope
 import me.meeshy.sdk.model.isEndToEndBlob
@@ -44,6 +49,9 @@ public object BubbleContentBuilder {
      * elle ne sert qu'à choisir la variante d'image d'aperçu, jamais à dessiner.
      */
     public const val DEFAULT_DISPLAY_DENSITY: Float = 3f
+
+    /** `Message.messageType` d'un sondage (`packages/shared/types/poll.ts`, #21277). */
+    private const val POLL_MESSAGE_TYPE = "poll"
 
     public fun build(
         message: ApiMessage,
@@ -105,7 +113,11 @@ public object BubbleContentBuilder {
         val reactions = ReactionSummaryReconstruction
             .reconstruct(message.reactionSummary, ownReactions)
             .map { ReactionEntry(emoji = it.emoji, count = it.count, includesMe = it.includesMe) }
-        val quoted = BubbleQuotedReplyBuilder.build(message.replyTo, preferences, mediaBaseUrl)
+        val noticeLanguage = readerLanguage ?: preferences.systemLanguage ?: preferences.deviceLocale
+            ?: Locale.getDefault().language
+        val quoted = BubbleQuotedReplyBuilder.build(
+            message.replyTo, preferences, mediaBaseUrl, viewerId = currentUserId, noticeLanguage = noticeLanguage,
+        )
         val replyToDeleted = quoted?.isDeleted == true
         // Story/mood-reply preview. A message reply (`replyTo`) takes precedence,
         // and a deleted tombstone carries no metadata (mirrors the pinnedAtIso /
@@ -143,8 +155,7 @@ public object BubbleContentBuilder {
         } else {
             SystemNoticeText.of(
                 message = message,
-                language = readerLanguage ?: preferences.systemLanguage ?: preferences.deviceLocale
-                    ?: Locale.getDefault().language,
+                language = noticeLanguage,
                 timeZoneId = readerTimeZoneId ?: ZoneId.systemDefault().id,
             )
         }
@@ -206,6 +217,7 @@ public object BubbleContentBuilder {
             isEdited = message.isEdited,
             isDeleted = isDeleted,
             isEndToEndSealed = isEndToEndSealed,
+            endToEndSeal = message.endToEndSeal ?: EndToEndSeal.PENDING,
             isEndToEndOpened = !isDeleted && !isEndToEndSealed && EndToEndRegime.isEndToEnd(message.encryptionMode),
             isReadByServer = PlainSignalAdmission.rowReadByServer(message),
             sealedPieceIds = if (isEndToEndSealed && !isDeleted) message.attachments.map { it.id } else emptyList(),
@@ -218,6 +230,7 @@ public object BubbleContentBuilder {
             replyToDeleted = replyToDeleted,
             replyToMediaKind = quoted?.mediaKind ?: ReplyMediaKind.None,
             replyToThumbnailUrl = quoted?.thumbnailUrl,
+            replyToContentLink = quoted?.contentLink,
             storyReply = storyReply,
             replyToSenderName = quoted?.senderName,
             isPending = isPending,
@@ -234,6 +247,7 @@ public object BubbleContentBuilder {
             expiresAtIso = if (isDeleted) null else message.expiresAt?.trim()?.ifBlank { null },
             pinnedAtIso = if (isDeleted) null else message.pinnedAt?.trim()?.ifBlank { null },
             isForwarded = !isDeleted && !message.forwardedFromId.isNullOrBlank(),
+            isExternalOrigin = !isDeleted && message.showsExternalOrigin,
             // Qui a le droit d'être nommé sous un transfert : trois issues (groupe, personne, personne)
             // décidées par `ForwardBadgePolicy` (iOS `ForwardReference` → `ForwardAttribution`). Un
             // tombeau supprimé ne nomme jamais sa source.
@@ -265,6 +279,7 @@ public object BubbleContentBuilder {
             // A conversation notice (join/leave/legacy summary) renders as a centered
             // notice, never a signed bubble — resolved FIRST in `BubbleRenderKind`.
             isSystem = message.isSystemMessage,
+            isPoll = message.messageType == POLL_MESSAGE_TYPE,
             joinNotice = message.joinNotice?.takeIf { message.isSystemMessage && !isDeleted }
                 ?.let { JoinNoticePresentation.of(it, isOwn = isOutgoing) },
             isArrivalsNotice = message.isSystemMessage && message.arrivalsNotice != null,
@@ -283,9 +298,22 @@ public object BubbleContentBuilder {
             protection = BubbleKindBuilder.protection(message),
             isViewOnceSealed = viewOnceSealed,
             callSummary = message.callSummary?.takeIf { message.isSystemMessage && !isDeleted },
+            followedCallId = if (isDeleted) null else followedCallOf(message.attachments),
+            quotedNoticeText = if (message.isSystemMessage && !isDeleted) {
+                QuotedNoticeText.of(message.metadata, currentUserId, noticeLanguage)
+            } else {
+                null
+            },
             callIsOutgoing = message.callSummary?.isOutgoing(currentUserId.orEmpty()) == true,
+            callParticipants = message.callSummary?.takeIf { message.isSystemMessage && !isDeleted }
+                ?.let { FocalCallParticipants.of(it, currentUserId.orEmpty()) },
         )
     }
+
+    private fun followedCallOf(attachments: List<ApiMessageAttachment>): String? =
+        attachments.firstNotNullOfOrNull { piece ->
+            piece.voicemailCallId?.trim()?.takeIf { it.isNotEmpty() && AudioKind.fromWire(piece.audioKind) == AudioKind.VOICEMAIL }
+        }
 
     /** Les noms servis pour les mentions : une mention d'un absent du roster affiche pourtant son nom. */
     private fun servedMentionNames(message: ApiMessage): Map<String, String> =

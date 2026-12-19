@@ -630,7 +630,7 @@ final class DisconnectDebounceSourceGuardTests: XCTestCase {
             .deletingLastPathComponent()
             .deletingLastPathComponent()
             .deletingLastPathComponent()
-            .appendingPathComponent("Meeshy/Features/Call/Services/WebRTCService.swift")
+            .appendingPathComponent("Meeshy/Features/Call/Services/WebRTCService+ClientDelegate.swift")
         return try String(contentsOf: url, encoding: .utf8)
     }
 
@@ -1444,7 +1444,7 @@ final class ApplyVideoQualitySurvivalFloorOrderSourceGuardTests: XCTestCase {
 
     private func applyVideoQualityBody() throws -> String {
         let source = try webRTCServiceSource()
-        guard let fnRange = source.range(of: "private func applyVideoQuality(_ level: VideoQualityLevel) {") else {
+        guard let fnRange = source.range(of: "func applyVideoQuality(_ level: VideoQualityLevel) {") else {
             XCTFail("applyVideoQuality not found in WebRTCService.swift"); return ""
         }
         let after = String(source[fnRange.upperBound...])

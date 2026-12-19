@@ -3,7 +3,7 @@ import MeeshyUI
 
 // MARK: - Le repli d'un espace commentaire (#9122)
 //
-// Directive porteur 2026-10-02 : dans TOUT espace commentaire, la barre affiche
+// dans TOUT espace commentaire, la barre affiche
 // ⌄ par défaut ; le toucher la replie en une icône de commentaire (brouillon
 // conservé) ; toucher l'icône la rouvre. Le lecteur de story le fait déjà
 // (#8431, #8642) ; les commentaires du fil et du détail d'un post montent ce
@@ -32,10 +32,10 @@ extension View {
     /// story et les commentaires. Le ⌄ s'efface pendant qu'on écrit ou enregistre,
     /// une saisie qui commence rouvre la barre ; une réponse en cours survit au
     /// repli. Le repli se RETIENT par conversation (`memoryKey`, #16341).
-    func foldableConversationComposer(isComposing: Bool, memoryKey: String? = nil, onFold: @escaping () -> Void) -> some View {
+    func foldableConversationComposer(isComposing: Bool, memoryKey: String? = nil) -> some View {
         modifier(CommentComposerFoldModifier(
-            isReplying: false, isComposing: isComposing, wording: .conversation, onFold: onFold,
-            memoryKey: memoryKey, memory: memoryKey == nil ? nil : ConversationComposerFoldMemory.shared))
+            isReplying: false, isComposing: isComposing, wording: .conversation,
+            foldSurvivesPanel: ConversationComposerFold.foldSurvivesPanel, memoryKey: memoryKey, memory: memoryKey == nil ? nil : ConversationComposerFoldMemory.shared))
     }
 }
 
@@ -46,8 +46,14 @@ nonisolated enum ConversationComposerFold {
         isFocused || isRecording
     }
 
-    static func offersFoldButton(presentation: StoryComposerFold.Presentation, isComposing: Bool) -> Bool {
-        StoryComposerFold.offersFoldButton(presentation: presentation) && !isComposing
+    /// Ouvrir le panneau d'ajout, c'est composer : son ⌄ ne lui survit pas
+    /// (écran 10 de la barre, `vues/Panneau.png` ; décision 19).
+    static let foldSurvivesPanel = false
+
+    /// En écrivant aussi : le glissé vers le bas réduit la barre focalisée (#24354, D1) — plus aucun ⌄ ne
+    /// s'affiche au repos, le repli ne gêne donc pas la frappe.
+    static func offersFoldButton(presentation: StoryComposerFold.Presentation) -> Bool {
+        StoryComposerFold.offersFoldButton(presentation: presentation)
     }
 
     /// Une saisie qui commence sur une barre repliée la rouvre.
@@ -84,14 +90,17 @@ struct ComposerFoldWording {
 /// l'hôte. La démonter jetterait le brouillon.
 struct CommentComposerFoldModifier: ViewModifier {
     let isReplying: Bool
-    /// On écrit ou on enregistre : le ⌄ s'efface (#9955). Toujours `false`
-    /// dans un espace commentaire, dont le ⌄ reste visible clavier levé.
+    /// On écrit ou on enregistre : une barre repliée se rouvre (#9955). Toujours
+    /// `false` dans un espace commentaire.
     var isComposing: Bool = false
     var wording: ComposerFoldWording = .comment
+    /// Un espace commentaire garde son ⌄ panneau ouvert ; la conversation, non.
+    var foldSurvivesPanel = true
     var onFold: (() -> Void)? = nil
     var memoryKey: String? = nil
     var memory: ConversationComposerFoldMemoryProviding? = nil
     @State private var userFolded = false
+    @State private var pending = false
 
     func body(content: Content) -> some View {
         let isFolded = StoryComposerFold.presentation(userFolded: userFolded, isReplying: isReplying) == .folded
@@ -99,7 +108,7 @@ struct CommentComposerFoldModifier: ViewModifier {
             if isFolded {
                 unfoldButton
                     .padding(.vertical, MeeshySpacing.sm)
-                    .transition(.scale(scale: 0.6).combined(with: .opacity))
+                    .meeshyPopTransition(scale: 0.6)
             }
             content
                 .environment(\.composerFoldControl, foldControl(isFolded: isFolded))
@@ -114,6 +123,7 @@ struct CommentComposerFoldModifier: ViewModifier {
                 .accessibilityHidden(isFolded)
         }
         .animation(.spring(response: 0.32, dampingFraction: 0.82), value: isFolded)
+        .onPreferenceChange(ComposerPendingContentKey.self) { pending = $0 }
         .adaptiveOnChange(of: isComposing) { _, composing in
             guard ConversationComposerFold.reopens(userFolded: userFolded, isComposing: composing) else { return }
             setFolded(false)
@@ -130,23 +140,21 @@ struct CommentComposerFoldModifier: ViewModifier {
     }
 
     private func foldControl(isFolded: Bool) -> ComposerFoldControl? {
-        guard ConversationComposerFold.offersFoldButton(presentation: isFolded ? .folded : .expanded,
-                                                        isComposing: isComposing) else { return nil }
+        guard ConversationComposerFold.offersFoldButton(presentation: isFolded ? .folded : .expanded) else { return nil }
         return ComposerFoldControl(
             symbol: StoryComposerFold.foldSymbol,
             label: wording.fold,
+            survivesPanel: foldSurvivesPanel,
             action: fold)
     }
 
     private func fold() {
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-        HapticFeedback.light()
         onFold?()
         setFolded(true)
     }
 
     private func unfold() {
-        HapticFeedback.light()
         setFolded(false)
     }
 
@@ -157,10 +165,30 @@ struct CommentComposerFoldModifier: ViewModifier {
                 .foregroundStyle(.primary)
                 .frame(width: MeeshyControlSize.tapTarget, height: MeeshyControlSize.tapTarget)
                 .adaptiveLiquidGlass(in: Circle(), interactive: true)
+                .overlay(alignment: .topTrailing) { if pending { ComposerPendingDot() } }
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
         .frame(maxWidth: .infinity)
         .accessibilityLabel(wording.unfold)
+        .accessibilityValue(pending ? ComposerPendingDot.label : "")
+    }
+}
+
+/// Le point violet de la barre réduite (D3) : un contenu attend d'être envoyé.
+struct ComposerPendingDot: View {
+    static let side: CGFloat = 10
+
+    static var label: String {
+        String(localized: "composer.pending", defaultValue: "Message en attente", bundle: .main)
+    }
+
+    var body: some View {
+        Circle()
+            .fill(MeeshyColors.indigo500)
+            .frame(width: Self.side, height: Self.side)
+            .overlay(Circle().stroke(Color(uiColor: .systemBackground), lineWidth: 1.5))
+            .accessibilityHidden(true)
+            .transition(.scale.combined(with: .opacity))
     }
 }

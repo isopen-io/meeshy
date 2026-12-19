@@ -9,7 +9,8 @@
 import { signReaderAttachmentsIn, type SignableAttachment } from '../../services/attachments/signedAttachmentUrls';
 import { withSubmittedClientMessageId } from '../../socketio/utils/message-ack-shaping.js';
 import { readerFileUrlSignerFromEnv } from '../../services/attachments/readerFileSignature';
-import { protectionOfFullMessageRow } from '../../socketio/readerSignedDelivery';
+import { protectionOfFullMessageRow, quotedRowOf, signedQuotedReply } from '../../socketio/readerSignedDelivery';
+import type { QuotedMessageRow } from '../../services/messaging/servedQuotedMessage';
 import { FastifyInstance } from 'fastify';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import type { MessagingService } from '../../services/messaging/MessagingService';
@@ -19,7 +20,6 @@ import { MESSAGE_LIMITS } from '../../config/message-limits';
 import { MAX_ATTACHMENTS_PER_MESSAGE } from '@meeshy/shared/types/attachment';
 import { errorResponseSchema } from '@meeshy/shared/types/api-schemas';
 import { isBlockedBetween } from '../../utils/blocking';
-import { messageValidationHook } from '../../middleware/rate-limiter';
 import type {
   ConversationParams,
   SendMessageBody
@@ -29,6 +29,7 @@ import { refuserCommeIntrouvable } from './utils/access-control';
 import { z } from 'zod';
 import { CommonSchemas } from '@meeshy/shared/utils/validation';
 import { CLIENT_MESSAGE_ID_REGEX } from '@meeshy/shared/utils/client-message-id';
+import { CLIENT_MESSAGE_ID_TAKEN, CLIENT_MESSAGE_ID_TAKEN_MESSAGE } from '../../services/messaging/clientMessageIdOwnership';
 import {
   ENCRYPTION_ENVELOPE_SHAPE,
   noSilentDowngrade,
@@ -41,6 +42,7 @@ import {
 import { MENTIONED_USER_IDS_SHAPE } from '../../validation/mention-list.js';
 import { EPHEMERAL_DURATION_SHAPE } from '../../validation/ephemeral-duration.js';
 import { FORWARDED_ATTACHMENT_IDS_SHAPE } from '../../validation/forwarded-attachments.js';
+import { SEND_ORIGIN_SHAPE } from '../../validation/send-provenance.js';
 import { isForwardRefusalCode } from '@meeshy/shared/types/forward-refusal';
 import { admitAttachmentReply } from '../../services/messaging/attachmentReplySnapshot';
 import { admitMessageAttachments } from '../../services/messaging/attachmentSendAdmission';
@@ -50,6 +52,7 @@ import { E2EE_PLAINTEXT_REFUSED } from '../../services/messaging/e2eePlaintextAd
 import { SERVER_AT_REST_CIPHERTEXT_REFUSED, SERVER_AT_REST_UNAVAILABLE } from '../../services/messaging/serverAtRest';
 import { isClientMessageType } from '../../validation/client-message-type';
 import { relayRefusalStatus } from '../../services/e2ee/e2ee-relay-errors';
+import { isStickerSendRefusalCode } from '../../services/messaging/messageStickerRefSend';
 import type { UnifiedAuthRequest } from '../../middleware/auth';
 import { logger } from './messages-shared';
 import { withQuoteServedToReader } from './ephemeralReaderDeadlines';
@@ -95,6 +98,7 @@ export const SendMessageBodySchema = z.object({
   forwardedFromId: z.string().optional(),
   forwardedFromConversationId: z.string().optional(),
   ...FORWARDED_ATTACHMENT_IDS_SHAPE,
+  ...SEND_ORIGIN_SHAPE,
   // Diffusion à plusieurs destinataires (PAS un transfert) : copie SERVEUR
   // des pièces jointes du message désigné vers celui-ci, mêmes fichiers,
   // sans `forwardedFromId` ni marque de transfert sur les copies. Voir
@@ -122,6 +126,9 @@ export const SendMessageBodySchema = z.object({
   // services/location/sharedPlace.ts). Validation stricte déléguée à
   // `parseSharedPlace`, appelé côté `MessageProcessor.saveMessage`.
   location: z.unknown().optional(),
+  // #24830 — carte d'un partage en direct, à côté de `location`. Validée par
+  // `admitMessageLiveLocation` côté `MessageProcessor.saveMessage`.
+  liveLocation: z.unknown().optional(),
   // Sticker (#4823) — même doctrine que `location` : champ dédié, jamais un
   // `metadata` brut. Validation stricte déléguée à `parseMessageSticker`,
   // appelé côté `MessageProcessor.saveMessage`. Un sticker seul rend aussi
@@ -174,7 +181,7 @@ export function registerSendMessageRoute(
             pattern: '^cid_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
           },
           originalLanguage: { type: 'string', description: 'Language code (e.g., fr, en)', default: 'fr' },
-          messageType: { type: 'string', enum: ['text', 'image', 'file', 'audio', 'video'], default: 'text' },
+          messageType: { type: 'string', enum: ['text', 'image', 'file', 'audio', 'video', 'sticker'], default: 'text' },
           replyToId: { type: 'string', description: 'ID of message being replied to' },
           attachmentReplyTo: {
             type: 'object',
@@ -183,6 +190,7 @@ export function registerSendMessageRoute(
           },
           storyReplyToId: { type: 'string', description: 'ID of story being replied to' },
           forwardedFromId: { type: 'string', description: 'ID of original forwarded message' },
+          origin: { description: 'Comment le texte est né (#21177) : captured | typed | pasted | imported. Une valeur inconnue est ignorée, jamais refusée ; forwarded n’est écrit que par la passerelle.' },
           forwardedFromConversationId: { type: 'string', description: 'ID of source conversation for cross-conversation forwarding' },
           forwardedAttachmentIds: {
             type: 'array',
@@ -219,6 +227,11 @@ export function registerSendMessageRoute(
             additionalProperties: true,
             description: 'Lieu partagé (latitude, longitude, name?, address?, category?) — validé serveur',
           },
+          liveLocation: {
+            type: 'object',
+            additionalProperties: true,
+            description: 'Carte d’un partage de position en direct (#24830) : { durationMinutes } à côté de `location` ; le serveur borne la durée à 480 et écrit seul l’échéance dans metadata.liveLocation',
+          },
           sticker: {
             type: 'object',
             additionalProperties: true,
@@ -241,7 +254,7 @@ export function registerSendMessageRoute(
         403: errorResponseSchema,
         404: errorResponseSchema,
         409: {
-          description: 'Envoi libsignal refusé (#3706) : E2EE_DEVICES_MISMATCH (Sesame) ou E2EE_REGIME_CHANGED',
+          description: 'Conflit : envoi libsignal refusé (#3706 — E2EE_DEVICES_MISMATCH / E2EE_REGIME_CHANGED), ou clientMessageId déjà pris dans la conversation par un autre expéditeur (#19960 — CLIENT_MESSAGE_ID_TAKEN : renvoyer sous une clé neuve)',
           ...errorResponseSchema,
           properties: {
             ...errorResponseSchema.properties,
@@ -258,11 +271,18 @@ export function registerSendMessageRoute(
             retryAfter: { type: 'number' },
           }
         },
-        500: errorResponseSchema
+        500: errorResponseSchema,
+        503: {
+          description: 'Rien n’est écrit : chiffrement au repos indisponible (SERVER_AT_REST_UNAVAILABLE, #11381), ou écriture non validée (MESSAGE_SEND_RETRYABLE : renvoyer au même clientMessageId après retryAfter secondes)',
+          ...errorResponseSchema,
+          properties: {
+            ...errorResponseSchema.properties,
+            retryAfter: { type: 'number' },
+          }
+        }
       }
     },
-    preValidation: [optionalAuth],
-    preHandler: [messageValidationHook]
+    preValidation: [optionalAuth]
   }, async (request, reply) => {
     try {
       const authRequest = request as UnifiedAuthRequest;
@@ -298,7 +318,9 @@ export function registerSendMessageRoute(
         maxViewOnceCount,
         mentionedUserIds,
         location,
-        sticker
+        liveLocation,
+        sticker,
+        origin
       } = bodyResult.data as SendMessageBody;
 
       // Resolve identifier (e.g. "meeshy") → ObjectId, same as GET route
@@ -441,7 +463,10 @@ export function registerSendMessageRoute(
         // et écrits dans `metadata.location` / `metadata.sticker` par
         // `MessageProcessor.saveMessage`.
         location,
+        liveLocation,
         sticker,
+        // #21177 — l'origine DÉCLARÉE, jugée à l'écriture (`resolveMessageOrigin`).
+        origin,
         // L'instantané ADMIS, jamais ce que le client a envoyé : `kind` est
         // celui du MIME relu en base. `MessageProcessor.saveMessage` le range
         // sous `metadata.attachmentReplyTo` par le site unique de composition
@@ -511,7 +536,23 @@ export function registerSendMessageRoute(
         if (result.code === SERVER_AT_REST_UNAVAILABLE) {
           return sendError(reply, 503, result.error || 'Chiffrement sur le serveur indisponible', { code: result.code });
         }
-        if (isForwardRefusalCode(result.code) || result.code === E2EE_PLAINTEXT_REFUSED || result.code === SERVER_AT_REST_CIPHERTEXT_REFUSED) {
+        // Audit de #19080, E3 — une écriture non validée (conflit, délai) se rejoue au même clientMessageId.
+        if (result.code === ErrorCode.MESSAGE_SEND_RETRYABLE) {
+          const retryAfter = result.retryAfter ?? 1;
+          reply.header('retry-after', String(retryAfter));
+          return sendError(reply, 503, result.error || ErrorMessages[ErrorCode.MESSAGE_SEND_RETRYABLE].fr, {
+            code: ErrorCode.MESSAGE_SEND_RETRYABLE,
+            details: { retryAfter }
+          });
+        }
+        // #19960 — la clé d'idempotence est tenue par un AUTRE expéditeur :
+        // `409`, pas `400`. La distinction porte : un `400` dit « ta requête
+        // est malformée », quand la requête est bien formée et que c'est la
+        // CLÉ qui doit changer avant tout renvoi.
+        if (result.code === CLIENT_MESSAGE_ID_TAKEN) {
+          return sendError(reply, 409, result.error || CLIENT_MESSAGE_ID_TAKEN_MESSAGE, { code: result.code });
+        }
+        if (isForwardRefusalCode(result.code) || result.code === E2EE_PLAINTEXT_REFUSED || result.code === SERVER_AT_REST_CIPHERTEXT_REFUSED || isStickerSendRefusalCode(result.code)) {
           return sendBadRequest(reply, result.error || 'Invalid message request', { code: result.code });
         }
         return sendBadRequest(reply, result.error || 'Invalid message request');
@@ -541,6 +582,7 @@ export function registerSendMessageRoute(
 
       // #8562 — la citation, telle que CET expéditeur a le droit de la lire.
       // #13100 — et ses pièces protégées ou scellées au repos, sous SES adresses signées.
+      const rawQuote = result.data ? quotedRowOf(result.data) : null;
       const served = await withQuoteServedToReader(prisma, result.data, result.data?.senderId ?? undefined);
       // #17058 — SECOND transport du même défaut, que l'issue ne nommait pas.
       // La réponse rend la LIGNE, donc son `clientMessageId` : sur un hit de
@@ -549,7 +591,7 @@ export function registerSendMessageRoute(
       // clientMessageId », si bien que la seconde bulle était absorbée par la
       // ligne du premier message et disparaissait. Une réponse d'envoi ne nomme
       // que le message qu'on lui a soumis.
-      return sendSuccess(reply, served ? withSubmittedClientMessageId(withAttachmentsSignedForSender(served), clientMessageId) : served);
+      return sendSuccess(reply, served ? withSubmittedClientMessageId(withAttachmentsSignedForSender(served, rawQuote), clientMessageId) : served);
 
     } catch (error) {
       logger.error('Error in REST send message:', error);
@@ -561,15 +603,26 @@ export function registerSendMessageRoute(
 /**
  * #13100 — la réponse d'envoi rend à l'expéditeur ses pièces sous l'adresse
  * que la route signée lui servira : une pièce scellée au repos (ou protégée)
- * n'a pas d'adresse nue lisible. Les autres pièces passent telles quelles.
+ * n'a pas d'adresse nue lisible — celles de sa CITATION comprises (#18470), dont
+ * la protection se lit sur la ligne citée BRUTE (`quoted`, relue avant que la
+ * citation soit servie à l'expéditeur). Les autres pièces passent telles quelles.
  */
-function withAttachmentsSignedForSender<M extends { readonly senderId?: string | null; readonly attachments?: unknown }>(message: M): M {
-  if (!Array.isArray(message.attachments) || !message.senderId) return message;
+function withAttachmentsSignedForSender<M extends { readonly senderId?: string | null; readonly attachments?: unknown; readonly replyTo?: unknown }>(
+  message: M,
+  quoted: QuotedMessageRow | null
+): M {
+  if (!message.senderId) return message;
+  const signer = readerFileUrlSignerFromEnv(new Date());
+  const reply = message.replyTo;
+  const withQuote = quoted && typeof reply === 'object' && reply !== null
+    ? { ...message, replyTo: signedQuotedReply(reply, { quoted, participantId: message.senderId, signer }) }
+    : message;
+  if (!Array.isArray(message.attachments)) return withQuote;
   const attachments = signReaderAttachmentsIn(message.attachments as SignableAttachment[], {
     message: protectionOfFullMessageRow(message),
     readerParticipantId: message.senderId,
-    signer: readerFileUrlSignerFromEnv(new Date()),
+    signer,
   });
-  return { ...message, attachments };
+  return { ...withQuote, attachments };
 }
 

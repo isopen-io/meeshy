@@ -33,6 +33,7 @@ class MessageActionPolicyTest {
         viewer: ConversationViewerAuthority = viewer(),
         subject: MessageContentKind.Subject = MessageContentKind.Subject(id = "65f000000000000000000001", content = "Bonjour"),
         now: Long = created + hour,
+        deviceTranslation: DeviceTranslationCapability = DeviceTranslationCapability.UNAVAILABLE,
     ) = MessageActionPolicy.actionsFor(
         MessageActionPolicy.Input(
             message = MessageActionPolicy.Message(
@@ -44,6 +45,7 @@ class MessageActionPolicyTest {
             conversation = MessageActionPolicy.Conversation(type = type, encryptionMode = encryptionMode),
             viewer = viewer,
             nowMillis = now,
+            deviceTranslation = deviceTranslation,
         ),
     )
 
@@ -55,11 +57,30 @@ class MessageActionPolicyTest {
     }
 
     @Test
-    fun `in E2EE neither edit nor forward, translation on device, server services absent`() {
+    fun `in E2EE a capable device translates on device and an incapable one is not offered translate`() {
+        val capable = actions(encryptionMode = "e2ee", deviceTranslation = DeviceTranslationCapability.AVAILABLE)
+        assertThat(capable.verdicts.translate).isEqualTo(MessageActionPolicy.TranslateVerdict.DEVICE)
+        val incapable = actions(encryptionMode = "e2ee", deviceTranslation = DeviceTranslationCapability.UNAVAILABLE)
+        assertThat(incapable.verdicts.translate).isNull()
+        assertThat(incapable.groups.primary + incapable.groups.more).doesNotContain(Action.TRANSLATE)
+    }
+
+    @Test
+    fun `outside E2EE the device capability changes nothing`() {
+        listOf("server", "hybrid", null).forEach { mode ->
+            DeviceTranslationCapability.entries.forEach { capability ->
+                val result = actions(encryptionMode = mode, deviceTranslation = capability)
+                assertThat(result.verdicts.translate).isEqualTo(MessageActionPolicy.TranslateVerdict.SERVED_SWITCH)
+            }
+        }
+    }
+
+    @Test
+    fun `in E2EE neither edit nor forward, translation absent without a capable device, server services absent`() {
         val result = actions(mine = true, encryptionMode = "e2ee")
         assertThat(result.verdicts.edit).isNull()
         assertThat(result.verdicts.forward).isFalse()
-        assertThat(result.verdicts.translate).isEqualTo(MessageActionPolicy.TranslateVerdict.DEVICE)
+        assertThat(result.verdicts.translate).isNull()
         assertThat(result.verdicts.sentiment).isNull()
         assertThat(result.verdicts.serverFeatureAbsence)
             .isEqualTo(MessageActionPolicy.ServerFeatureAbsence.E2EE_SERVER_FEATURE_ABSENT)

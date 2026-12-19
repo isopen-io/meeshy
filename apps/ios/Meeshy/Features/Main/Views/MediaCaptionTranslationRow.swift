@@ -46,12 +46,11 @@ struct MediaCaptionTranslationRow: View {
         case .translate:
             HStack(spacing: 6) {
                 Button {
-                    HapticFeedback.light()
                     onOpenTranslations()
                 } label: {
                     Image(systemName: "translate")
                         .font(MeeshyFont.relative(15, weight: .semibold))
-                        .foregroundColor(.white)
+                        .foregroundStyle(Color.white)
                         .frame(minWidth: 32, minHeight: 32)
                         .contentShape(Rectangle())
                 }

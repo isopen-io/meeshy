@@ -108,6 +108,19 @@ final class PhonebookViewModelTests: XCTestCase {
         XCTAssertEqual(sut.meeshyCount, 1)
     }
 
+    /// #21317 — sans filtre, « Sur Meeshy » d'abord, « À inviter » ensuite, l'ordre servi gardé dans chaque groupe.
+    func test_visibleContacts_allFilter_listsMeeshyContactsBeforeTheOnesToInvite() async {
+        let (sut, _, _, _, _) = makeSUT(contacts: [
+            makeContact(id: "1", displayName: "Ghost", onMeeshy: false),
+            makeContact(id: "2", displayName: "Awa", onMeeshy: true),
+            makeContact(id: "3", displayName: "Zed", onMeeshy: false),
+            makeContact(id: "4", displayName: "Bob", onMeeshy: true),
+        ])
+        await sut.load(forceNetwork: true)
+
+        XCTAssertEqual(sut.visibleContacts.map(\.displayName), ["Awa", "Bob", "Ghost", "Zed"])
+    }
+
     func test_visibleContacts_invitableFilter_keepsOnlyUnmatchedContacts() async {
         let (sut, _, _, _, _) = makeSUT(contacts: [
             makeContact(id: "1", displayName: "Awa", onMeeshy: true),
@@ -368,13 +381,41 @@ final class PhonebookViewModelTests: XCTestCase {
 
     // MARK: - Invitation
 
-    func test_invitationMessage_namesTheContact() {
+    func test_invitationMessage_namesTheContact() async {
         let (sut, _, _, _, _) = makeSUT()
 
-        let message = sut.invitationMessage(for: makeContact(displayName: "Awa"))
+        let message = await sut.invitationMessage(for: makeContact(displayName: "Awa"))
 
         XCTAssertTrue(message.contains("Awa"))
         XCTAssertTrue(message.contains("meeshy.me"))
+    }
+
+    /// Le lien de parrainage attribue l'inscription à l'invitant : il remplace la page de téléchargement.
+    func test_invitationMessage_carriesTheReferralLink() async {
+        let links = MockReferralLink(link: "https://meeshy.me/signup/affiliate/AWA7")
+
+        let message = await PhonebookViewModel.invitationMessage(name: "Awa", referralLinks: links)
+
+        XCTAssertTrue(message.contains("https://meeshy.me/signup/affiliate/AWA7"))
+        XCTAssertFalse(message.contains(PhonebookViewModel.downloadLink))
+        XCTAssertEqual(links.shareableCalls, 1)
+    }
+
+    func test_invitationMessage_withoutReferralLink_fallsBackToTheDownloadPage() async {
+        let message = await PhonebookViewModel.invitationMessage(name: "Awa", referralLinks: MockReferralLink())
+
+        XCTAssertTrue(message.contains(PhonebookViewModel.downloadLink))
+    }
+
+    /// Le texte UNIQUE (#8101) se lit dans le catalogue, dans la langue de l'interface : jamais en dur.
+    func test_invitationMessage_isTheCatalogSentence() {
+        let link = "https://meeshy.me/signup/affiliate/AWA7"
+        let named = String(format: String(localized: "contacts.invite.sms.named", bundle: .main), "Awa", link)
+        let anonymous = String(format: String(localized: "contacts.invite.sms.anonymous", bundle: .main), link)
+
+        XCTAssertEqual(PhonebookViewModel.invitationMessage(name: " Awa ", link: link), named)
+        XCTAssertEqual(PhonebookViewModel.invitationMessage(name: "  ", link: link), anonymous)
+        XCTAssertFalse(named.contains("%"))
     }
 }
 

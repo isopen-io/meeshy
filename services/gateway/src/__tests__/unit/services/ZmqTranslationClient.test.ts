@@ -52,8 +52,8 @@ jest.mock('crypto', () => ({
   randomUUID: jest.fn().mockReturnValue('test-uuid-1234')
 }));
 
-// Mock zmq-helpers for loadAudioAsBinary
 jest.mock('../../../services/zmq-translation/utils/zmq-helpers', () => ({
+  ...jest.requireActual<typeof import('../../../services/zmq-translation/utils/zmq-helpers')>('../../../services/zmq-translation/utils/zmq-helpers'),
   loadAudioAsBinary: jest.fn().mockResolvedValue({
     buffer: Buffer.from('fake-audio-data'),
     mimeType: 'audio/mp3',
@@ -2443,7 +2443,7 @@ describe('ZmqTranslationClient', () => {
         requests_sent: 100,
         results_received: 95,
         errors_received: 5,
-        pool_full_rejections: 2,
+        pool_full_rejections: 2, translation_skipped: 0,
         avg_response_time: 150,
         uptime_seconds: 3600,
         memory_usage_mb: 128

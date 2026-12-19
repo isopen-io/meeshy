@@ -21,7 +21,8 @@ struct BookmarksView: View {
     private var back: PanelBackAction {
         PanelBackAction(isPresented: isPresented, dismiss: dismiss, panelDismiss: panelDismiss)
     }
-    @EnvironmentObject private var router: Router
+    @Environment(\.routerCommands) private var routerCommands
+    @Environment(\.meeshyRouter) private var meeshyRouter
     @EnvironmentObject private var storyViewModel: StoryViewModel
     @Environment(\.meeshyConversationList) private var conversationListViewModel
     @EnvironmentObject private var statusViewModel: StatusViewModel
@@ -31,8 +32,8 @@ struct BookmarksView: View {
     /// Publication citée depuis son bouton Repost (#15911).
     @State private var quotedPost: FeedPost?
     @Environment(\.meeshyQuoteComposerHost) private var quoteHost
-    /// Lien présenté par « Partager » du menu ⋯ (#15994).
-    @State private var shareableLink: ShareableLink?
+    /// Publication envoyée par « Envoyer » du menu ⋯ : la vue d'envoi Meeshy, où « Partager » mène dehors (#21306).
+    @State private var sentPost: SharedContentWrapper?
 
     @StateObject private var impressions = ImpressionBatcher(source: "profile", surface: .bookmarks)
 
@@ -72,7 +73,7 @@ struct BookmarksView: View {
         .background(theme.backgroundGradient.ignoresSafeArea())
         .task { await viewModel.loadBookmarks() }
         .onDisappear { Task { await impressions.flushNow() } }
-        .modifier(StoryReaderCover(
+        .relayingMeeshyRouter(meeshyRouter) { content, router in content.modifier(StoryReaderCover(
             request: Binding(
                 get: { storyAuthorUserId.map { StoryViewerRequest(id: $0, startAtFirstUnviewed: true, singleGroup: true) } },
                 set: { storyAuthorUserId = $0?.id }
@@ -85,12 +86,9 @@ struct BookmarksView: View {
             onReply: { replyContext in
                 router.navigateToStoryReply(replyContext, conversationList: conversationListViewModel)
             }
-        ))
+        )) }
         .modifier(QuoteComposerCover(quoted: $quotedPost, host: quoteHost))
-        .sheet(item: $shareableLink) { link in
-            ShareSheet(activityItems: link.activityItems)
-                .presentationDetents([.medium, .large])
-        }
+        .modifier(MeeshySendSheet(sent: $sentPost))
     }
 
     /// En-tête partagé, FIXE (`scrollOffset: 0`) — même raison que la liste des
@@ -136,8 +134,8 @@ struct BookmarksView: View {
                                 Task { await viewModel.toggleRepost(postId) }
                             },
                             onQuote: quoteHost == nil ? nil : { _ in quotedPost = post },
-                            onShare: { postId in
-                                Task { shareableLink = await viewModel.shareLink(for: postId) }
+                            onShare: { _ in
+                                sentPost = SharedContentWrapper.publication(post)
                             },
                             onBookmark: { postId in
                                 Task { await viewModel.removeBookmark(postId) }
@@ -203,7 +201,6 @@ struct BookmarksView: View {
     /// enregistrés : y glisser les posts enregistrés donnerait des pages vides
     /// entre deux vidéos.
     private func openBookmark(_ post: FeedPost) {
-        HapticFeedback.medium()
         if post.isReel {
             ReelsPresenter.shared.present(
                 posts: FeedPost.reels(from: viewModel.posts),
@@ -211,7 +208,7 @@ struct BookmarksView: View {
                 from: .bookmarks
             )
         } else {
-            router.openPostDetail(post, from: .bookmarks)
+            routerCommands.openPostDetail(post, from: .bookmarks)
         }
     }
 
@@ -219,34 +216,17 @@ struct BookmarksView: View {
         String(localized: "bookmarks.empty.title", defaultValue: "Aucun favori", bundle: .main)
     }
 
-    private var bookmarksEmptySubtitle: String {
-        String(localized: "bookmarks.empty.subtitle", defaultValue: "Les posts et les réels que vous enregistrez apparaîtront ici", bundle: .main)
-    }
-
-    // Reconstruit localement le rendu de `EmptyStateView` : ce composant
-    // partagé encapsule son icône, ce qui empêche de la masquer
-    // individuellement depuis un site d'appel. Le glyphe (bookmark) est
-    // purement décoratif — le titre et le sous-titre disent déjà tout — donc
-    // `.accessibilityHidden(true)` l'exclut explicitement avant que
-    // `.accessibilityElement(children: .combine)` ne fusionne le reste
-    // (titre + sous-titre) en un seul arrêt VoiceOver ; sans ce masquage, le
-    // nom brut du symbole ("bookmark") s'ajoutait à l'annonce.
+    // Le glyphe est décoratif : masqué pour que VoiceOver n'annonce que le titre.
     private var emptyState: some View {
         VStack(spacing: MeeshySpacing.lg) {
             Image(systemName: "bookmark")
                 .font(MeeshyFont.relative(MeeshyIconSize.hero, weight: .light))
-                .foregroundColor(Color(hex: MeeshyColors.brandPrimaryHex).opacity(0.4))
+                .foregroundStyle(Color(hex: MeeshyColors.brandPrimaryHex).opacity(0.4))
                 .accessibilityHidden(true)
 
             Text(bookmarksEmptyTitle)
                 .font(MeeshyFont.relative(MeeshyFont.subtitleSize, weight: .bold))
-                .foregroundColor(theme.textPrimary)
-
-            Text(bookmarksEmptySubtitle)
-                .font(MeeshyFont.relative(MeeshyFont.labelSize))
-                .foregroundColor(theme.textMuted)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, MeeshySpacing.xxxl)
+                .foregroundStyle(theme.textPrimary)
         }
         .padding(.top, 80)
         .accessibilityElement(children: .combine)

@@ -84,7 +84,7 @@ object CommentMediaViewing {
  * lancer un export la referme, sa progression et sa remise se suivant sur l'écran des commentaires.
  */
 @Composable
-internal fun CommentMediaFullscreen(content: @Composable () -> Unit) {
+fun CommentMediaFullscreen(content: @Composable () -> Unit) {
     var opening by remember { mutableStateOf<CommentMediaOpening?>(null) }
     val export = LocalSceneItemExportHost.current?.invoke(COMMENT_MEDIA_EXPORT_KEY)
     val opener = remember { { media: List<CommentMediaPreview>, index: Int -> opening = CommentMediaViewing.open(media, index) } }

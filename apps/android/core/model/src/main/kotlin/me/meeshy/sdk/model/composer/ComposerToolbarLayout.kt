@@ -20,7 +20,6 @@ public object ComposerToolbarLayout {
         isRecording: Boolean,
         offersSticker: Boolean,
         offersLanguage: Boolean,
-        offersLibrary: Boolean,
         offersCamera: Boolean,
         offersFold: Boolean,
         foldSurvivesRecording: Boolean,
@@ -35,7 +34,7 @@ public object ComposerToolbarLayout {
         return ComposerToolbarPlan(
             scrolling = if (offersSticker) listOf(ComposerToolbarSlot.STICKER) else emptyList(),
             pinnedLanguage = offersLanguage,
-            trailing = ComposerToolbarDoors.trailing(offersLibrary, offersCamera, offersFold),
+            trailing = ComposerToolbarDoors.trailing(offersCamera, offersFold),
         )
     }
 }

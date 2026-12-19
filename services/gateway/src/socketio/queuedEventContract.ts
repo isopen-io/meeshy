@@ -49,6 +49,7 @@ export const DRAINED_EVENT = {
   'attachment-reaction-added': SERVER_EVENTS.ATTACHMENT_REACTION_ADDED,
   'attachment-reaction-removed': SERVER_EVENTS.ATTACHMENT_REACTION_REMOVED,
   'attachment-updated': SERVER_EVENTS.MESSAGE_ATTACHMENT_UPDATED,
+  'attachment-deleted': SERVER_EVENTS.ATTACHMENT_DELETED,
   translation: SERVER_EVENTS.MESSAGE_TRANSLATION,
   pinned: SERVER_EVENTS.MESSAGE_PINNED,
   unpinned: SERVER_EVENTS.MESSAGE_UNPINNED,
@@ -56,6 +57,8 @@ export const DRAINED_EVENT = {
   starred: SERVER_EVENTS.MESSAGE_STARRED,
   'hidden-for-me': SERVER_EVENTS.MESSAGE_HIDDEN_FOR_ME,
   'restored-for-me': SERVER_EVENTS.MESSAGE_RESTORED_FOR_ME,
+  consumed: SERVER_EVENTS.MESSAGE_CONSUMED,
+  'view-once-purged': SERVER_EVENTS.MESSAGE_VIEW_ONCE_PURGED,
 } as const satisfies Record<QueuedEventType, ServerEventName>;
 
 /**
@@ -77,6 +80,38 @@ export const DRAINED_EVENT = {
 export const PERSONAL_MARK_EVENT_TYPES = ['starred', 'hidden-for-me', 'restored-for-me'] as const satisfies readonly QueuedEventType[];
 
 export type PersonalMarkEventType = (typeof PERSONAL_MARK_EVENT_TYPES)[number];
+
+/**
+ * Les familles dont le compte ACTEUR est, EN TOUT OU EN PARTIE, sa propre
+ * audience — donc celles qui doivent passer par la porte INCONDITIONNELLE
+ * (`enqueuePersonalMessageMark`), quoi que dise `connectedUsers`.
+ *
+ * **C'est l'énumération que la règle du préambule ci-dessus gouverne
+ * vraiment**, et elle est strictement plus large que
+ * `PERSONAL_MARK_EVENT_TYPES` : `message:consumed` satisfait exactement le
+ * défaut que celui-ci décrit — son ouvreur est le compte acteur — et il en est
+ * resté dehors jusqu'à #20306.
+ *
+ * ─── LE DISCRIMINANT DES DEUX ────────────────────────────────────────────
+ *
+ * Le nombre d'AUDIENCES, pas la nature de la marque :
+ *
+ * | | audiences | portes |
+ * |---|---|---|
+ * | `PERSONAL_MARK_EVENT_TYPES` | le lecteur SEUL | la porte inconditionnelle, et elle seule |
+ * | `ACTOR_ADDRESSED_EVENT_TYPES` ∖ les trois | le lecteur **et** les participants | les DEUX, avec deux charges |
+ *
+ * Fondre les deux ensembles en un rendrait FAUX le doc-comment de
+ * `PERSONAL_MARK_EVENT_TYPES` — « jamais par `enqueueForOfflineParticipants` »,
+ * vrai des trois, faux de `consumed`, qui en a besoin pour servir le compteur
+ * ANONYMISÉ aux absents. Et cela ferait passer pour la mauvaise raison le
+ * témoin qui garde cette phrase : `broadcastViewOnceFact` n'épelle pas
+ * `enqueueForOfflineParticipants`, il y arrive par le manager.
+ */
+export const ACTOR_ADDRESSED_EVENT_TYPES = [
+  ...PERSONAL_MARK_EVENT_TYPES,
+  'consumed',
+] as const satisfies readonly QueuedEventType[];
 
 /**
  * L'événement serveur qu'une entrée de file rejoue. L'absence d'`eventType`
@@ -156,7 +191,7 @@ export function isDeliverableQueuedPayload(payload: unknown): payload is Record<
  * l'AGRÈGE — un seul `conversationId: { in: [...] }` porte la totalité du lot —
  * pour deux requêtes qui décident du sort de tous :
  *
- * 1. `_dropEndedMemberships`, le gate d'AUTORISATION du rejeu ;
+ * 1. `authorizeDrainedEntries`, le gate d'AUTORISATION du rejeu ;
  * 2. la résolution des participants qui porte les accusés de remise.
  *
  * **Le plancher est la forme ObjectId, pas « une chaîne ».** Mesuré contre le
@@ -170,7 +205,7 @@ export function isDeliverableQueuedPayload(payload: unknown): payload is Record<
  * traduit un identifiant lisible en ObjectId).
  *
  * Ce que la garde vaut, et c'est le point : le `catch` de
- * `_dropEndedMemberships` échoue OUVERT **par décision** — « une absence de
+ * `authorizeDrainedEntries` échoue OUVERT **par décision** — « une absence de
  * réponse n'autorise rien à conclure », écrite pour une base indisponible. Il ne
  * peut pas distinguer « la base n'a pas répondu » de « nous ne lui avons jamais
  * posé de question valide », et la seconde rend le gate d'autorisation

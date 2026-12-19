@@ -41,6 +41,21 @@ struct ThreadReplyDispatcher {
         return .sent
     }
 
+    /// Le geste « envoyer » du fil (#6915) : la clé vient de la COMPOSITION.
+    /// Un échec la retient, et le réappui sur le même texte la renvoie ; `nil`
+    /// quand un envoi est déjà en vol. `posing` reçoit la clé avant tout
+    /// transport, pour la bulle optimiste.
+    func submit(
+        _ text: String,
+        composition: ComposedMessageSubmitter,
+        posing: (String) -> Void = { _ in }
+    ) async throws -> Outcome? {
+        try await composition.submit(text) { clientMessageId in
+            posing(clientMessageId)
+            return try await dispatch(text: text, clientMessageId: clientMessageId)
+        }
+    }
+
     /// Sans `reusedClientMessageId` : la conversation pose sa propre bulle.
     private func sealedReply(_ text: String) -> OutgoingMessage {
         OutgoingMessage(

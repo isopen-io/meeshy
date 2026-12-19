@@ -1,5 +1,5 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
-import { useMemo, type RefObject } from 'react';
+import { useMemo, type ReactNode, type RefObject } from 'react';
 
 import { FeedPostCard } from '@/components/feed-post-card';
 import { Glyph } from '@/components/glyph';
@@ -17,7 +17,10 @@ import { useLoadMoreSentinel } from '@/lib/view/use-load-more-sentinel';
 import { useMinute } from '@/lib/view/use-minute';
 import { usePostGesture } from '@/lib/view/use-post-gesture';
 import { useReaderLanguages } from '@/lib/view/use-reader';
+import { PRESS_FEEDBACK } from '@/lib/view/press-feedback';
+import { Link } from '@/routes/route-table';
 
+import { CommunityPostsLoading } from '@/routes/community-posts-loading';
 /**
  * **LES PUBLICATIONS D'UNE COMMUNAUTÉ** (#6379) — l'onglet « Publications » du
  * détail, miroir de `postsSection` (`CommunityDetailScreen.swift`), servi par
@@ -46,11 +49,14 @@ export default function CommunityPostsPanel({
   communityId,
   online,
   scroller,
+  canPublish = false,
 }: {
   readonly language: InterfaceLanguage;
   readonly communityId: string;
   readonly online: boolean;
   readonly scroller: RefObject<HTMLElement | null>;
+  /** Le lecteur peut publier ici (#21454, `canPublishIn`) : « Créer une publication » s'offre. */
+  readonly canPublish?: boolean;
 }) {
   const minute = useMinute();
   const listingSessionId = useListingSessionId();
@@ -81,18 +87,13 @@ export default function CommunityPostsPanel({
       posts.isError || !online || posts.fetchStatus === 'paused' ? (
         <CommunityPostsFailure language={language} online={online} onRetry={() => void posts.refetch()} />
       ) : (
-        <span
-          aria-busy="true"
-          aria-label={translateMembership(language, 'community.posts.loading')}
-          data-community-posts-loading
-          className="block rounded-card"
-          style={{ ...SECTION_CARD_STYLE, height: 160 }}
-        />
+        <CommunityPostsLoading language={language} />
       )
     ) : models.length === 0 && !posts.hasNextPage ? (
-      <CommunityPostsEmpty language={language} />
+      <CommunityPostsEmpty language={language}>{canPublish ? <CommunityPostsCreate language={language} communityId={communityId} /> : null}</CommunityPostsEmpty>
     ) : (
       <>
+        {canPublish ? <CommunityPostsCreate language={language} communityId={communityId} /> : null}
         {models.map((model, index) => (
           <FeedPostCard
             key={model.id}
@@ -129,7 +130,7 @@ export default function CommunityPostsPanel({
   );
 }
 
-export function CommunityPostsEmpty({ language }: { readonly language: InterfaceLanguage }) {
+export function CommunityPostsEmpty({ language, children }: { readonly language: InterfaceLanguage; readonly children?: ReactNode }) {
   return (
     <div data-community-posts-empty className="grid justify-items-center gap-2 rounded-card px-6 py-8 text-center" style={SECTION_CARD_STYLE}>
       <span aria-hidden="true" style={{ color: SECTION_INK_2 }}>
@@ -138,10 +139,30 @@ export function CommunityPostsEmpty({ language }: { readonly language: Interface
       <p className="text-body font-semibold" style={{ color: SECTION_INK }}>
         {translateMembership(language, 'community.posts.empty.title')}
       </p>
-      <p className="text-caption" style={{ color: SECTION_INK_2 }}>
-        {translateMembership(language, 'community.posts.empty.body')}
-      </p>
+      {children}
     </div>
+  );
+}
+
+/**
+ * « Créer une publication » (#21454, miroir de l'action de l'état vide iOS
+ * `community.posts.empty.action`) — ouvre le studio au format post DANS la
+ * communauté (`/posts/new?community=<id>`), qui y publie et y revient.
+ */
+export function CommunityPostsCreate({ language, communityId }: { readonly language: InterfaceLanguage; readonly communityId: string }) {
+  return (
+    <Link
+      to="postCompose"
+      search={{ community: communityId }}
+      data-community-posts-create
+      className={`${PRESS_FEEDBACK} flex items-center justify-center gap-2 justify-self-stretch rounded-chip px-5 text-caption font-semibold focus-visible:outline-2 focus-visible:outline-offset-2`}
+      style={{ minHeight: 44, backgroundColor: 'var(--ios-indigo-600)', color: 'var(--color-ios-on-brand)', outlineColor: 'var(--color-ios-brand)' }}
+    >
+      <span aria-hidden="true">
+        <Glyph name="plus" size={16} />
+      </span>
+      {translateMembership(language, 'community.posts.create')}
+    </Link>
   );
 }
 
@@ -158,7 +179,7 @@ export function CommunityPostsFailure({ language, online, onRetry }: { readonly 
         type="button"
         data-community-posts-retry
         onClick={onRetry}
-        className="grid place-items-center rounded-chip px-5 text-caption font-semibold focus-visible:outline-2 focus-visible:outline-offset-2"
+        className={`${PRESS_FEEDBACK} grid place-items-center rounded-chip px-5 text-caption font-semibold focus-visible:outline-2 focus-visible:outline-offset-2`}
         style={{ minHeight: 44, backgroundColor: 'var(--ios-indigo-600)', color: 'var(--color-ios-on-brand)', outlineColor: 'var(--color-ios-brand)' }}
       >
         {translateMembership(language, 'community.posts.retry')}

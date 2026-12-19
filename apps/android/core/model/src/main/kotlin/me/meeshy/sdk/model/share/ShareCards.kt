@@ -2,6 +2,7 @@ package me.meeshy.sdk.model.share
 
 import java.net.URLEncoder
 import me.meeshy.sdk.model.PostShareLink
+import me.meeshy.sdk.model.PostType
 
 /**
  * **Les cartes que les portes posent sur la feuille de partage unique** (#13474) — une story, un post, un
@@ -31,16 +32,16 @@ object ShareCards {
 
     /**
      * [messageText] : la phrase déjà composée avec [PostShareLink.webLink] (« 🔗 Publication de X : lien », la forme de la
-     * story), sinon le lien seul.
+     * story), sinon le lien seul — l'adresse canonique d'un post, `/post/<id>` (#22422).
      */
     fun post(postId: String, title: String, authorId: String? = null, imageUrl: String? = null, messageText: String = PostShareLink.webLink(postId)) = ShareCard(
         kind = ShareCardKind.POST, contentId = postId, title = title, url = PostShareLink.webLink(postId),
         messageText = messageText, imageUrl = imageUrl, authorId = authorId,
     )
 
-    /** [messageText] : « 🔗 Réel de X : lien », sinon le lien seul. */
-    fun reel(reelId: String, title: String, authorId: String? = null, imageUrl: String? = null, messageText: String = PostShareLink.webLink(reelId)) = ShareCard(
-        kind = ShareCardKind.REEL, contentId = reelId, title = title, url = PostShareLink.webLink(reelId),
+    /** [messageText] : « 🔗 Réel de X : lien », sinon le lien seul — l'adresse canonique d'un réel, `/reel/<id>` (#22422). */
+    fun reel(reelId: String, title: String, authorId: String? = null, imageUrl: String? = null, messageText: String = PostShareLink.webLink(reelId, PostType.REEL)) = ShareCard(
+        kind = ShareCardKind.REEL, contentId = reelId, title = title, url = PostShareLink.webLink(reelId, PostType.REEL),
         messageText = messageText, imageUrl = imageUrl, authorId = authorId,
     )
 
@@ -48,5 +49,22 @@ object ShareCards {
     fun profile(userId: String, title: String, webLink: String, messageText: String, imageUrl: String? = null) = ShareCard(
         kind = ShareCardKind.PROFILE, contentId = userId, title = title, url = webLink, messageText = messageText,
         imageUrl = imageUrl, authorId = userId,
+    )
+
+    /**
+     * La carte d'un contenu Meeshy que sa CARTE en conversation envoie (#21338, « Envoyer » des compteurs) : son genre
+     * (une humeur part comme une publication), son adresse canonique [url] et la phrase déjà composée.
+     */
+    fun content(type: PostType, contentId: String, title: String, authorId: String?, url: String, messageText: String) = ShareCard(
+        kind = when (type) {
+            PostType.REEL -> ShareCardKind.REEL
+            PostType.STORY -> ShareCardKind.STORY
+            PostType.POST, PostType.STATUS -> ShareCardKind.POST
+        },
+        contentId = contentId,
+        title = title,
+        url = url,
+        messageText = messageText,
+        authorId = authorId,
     )
 }

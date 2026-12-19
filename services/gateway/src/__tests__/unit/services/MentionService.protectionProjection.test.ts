@@ -38,6 +38,7 @@ jest.mock('../../../utils/logger-enhanced', () => ({
 import { describe, it, expect, jest } from '@jest/globals';
 import { MentionService } from '../../../services/MentionService';
 import { MESSAGE_PROTECTION_SELECT } from '../../../routes/conversations/messageProtectionProjection';
+import { PARTICIPATION_VIVANTE } from '../../../routes/conversations/utils/access-control';
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
 
 const USER_ID = '507f1f77bcf86cd799439013';
@@ -60,5 +61,35 @@ describe('MentionService.getRecentMentionsForUser — le bloc de protection est 
     for (const field of Object.keys(MESSAGE_PROTECTION_SELECT)) {
       expect(messageSelect).toHaveProperty(field, true);
     }
+  });
+});
+
+/**
+ * #20969 — **la clause d'admission de cette lecture, et c'est la seule du
+ * dépôt qui la garde.**
+ *
+ * Elle portait `isActive: true` NU : un membre actif-et-BANNI lisait ici le
+ * texte intégral de chaque message qui le nomme, alors qu'il est exclu de
+ * `conversation:<id>`, du REST et des trois éventails (#20100).
+ *
+ * Mesuré par l'audit adversarial du lot : sous la mutation « retour à
+ * `isActive` nu », **157 suites et 3 433 témoins restaient VERTS** — aucune
+ * suite du dépôt n'assertait le `where` de cette méthode, et les deux cliquets
+ * de la famille ne la voient pas (le cliquet des audiences écarte toute clause
+ * qui NOMME une personne ; celui des portes à clé d'appelant n'instrumente pas
+ * `findMany` — c'est #20260, dont ce site est l'un des 41 nus).
+ *
+ * La loi est lue depuis la CONSTANTE importée : une recopie dériverait d'elle
+ * en silence.
+ */
+describe('MentionService.getRecentMentionsForUser — l’admission épelle la LOI', () => {
+  it('exige une participation VIVANTE du lecteur, jamais `isActive` nu', async () => {
+    const { findMany, service } = build();
+
+    await service.getRecentMentionsForUser(USER_ID, 50);
+
+    const some = (findMany.mock.calls[0][0] as any).where.message.conversation.participants.some;
+    expect(some).toMatchObject(PARTICIPATION_VIVANTE);
+    expect(some.userId).toBe(USER_ID);
   });
 });

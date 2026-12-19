@@ -17,7 +17,7 @@ struct GameLeaguePage: View {
 
     var body: some View {
         GamePageShell(title: GameText.leagueTitle, identifier: "game.league.page") {
-            GameWave2Host { model, game in
+            GameWave2Host(rules: GameNavigationMap.rulesEntry(of: GamePage.league)) { model, game in
                 GameLeagueFocusScreen(model: model, game: game, focus: focus?.leagueWeekKey)
             }
         }
@@ -97,12 +97,11 @@ struct GameLeagueScreen: View {
         let selected = tab == value
         return Button {
             guard !selected else { return }
-            HapticFeedback.light()
             tab = value
         } label: {
             Text(title)
                 .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .semibold))
-                .foregroundColor(selected ? MeeshyColors.brandPrimary : theme.textPrimary)
+                .foregroundStyle(selected ? MeeshyColors.brandPrimary : theme.textPrimary)
                 .frame(maxWidth: .infinity, minHeight: MeeshyControlSize.tapTarget)
                 .background(
                     RoundedRectangle(cornerRadius: MeeshyRadius.smPlus, style: .continuous)
@@ -129,8 +128,7 @@ private struct GameLeagueMineView: View {
         switch league.access {
         case .locked:
             GameCard(title: GameText.leagueTitle) {
-                GameNote(text: GameText.leagueLocked(
-                    level: GameCopy.formatCount(GameLeague.minLevel), current: GameCopy.formatCount(game.level.shown.record)))
+                GameNote(text: GameText.leagueLockedWhat)
                 GameFactChipRow(
                     concept: .league,
                     items: GameSpendRows.requirement(GameSpend.requirement(current: game.level.shown.record, required: GameLeague.minLevel), record: true),
@@ -231,10 +229,10 @@ private struct GameLeaguePlacedCard: View {
             VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
                 Text(GameText.leagueName(current.league))
                     .font(MeeshyFont.relative(MeeshyFont.titleSize, weight: .bold))
-                    .foregroundColor(theme.textPrimary)
+                    .foregroundStyle(theme.textPrimary)
                 Text(GameText.leagueRankLine(rank: GameCopy.formatCount(current.rank), size: GameCopy.formatCount(current.groupSize)))
                     .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .semibold))
-                    .foregroundColor(theme.textPrimary)
+                    .foregroundStyle(theme.textPrimary)
                 Text(GameText.zoneLabel(current.zone) + " · " + gap(current))
                     .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .medium))
                     .foregroundColor(zoneColor(current.zone))
@@ -254,6 +252,7 @@ private struct GameLeaguePlacedCard: View {
 /// le DIT (conformité A-6). Aucune ligne ne montre d'avatar, de drapeau ni de langue.
 private struct GameLeagueStandingsCard: View {
     @ObservedObject var model: GameWave2Model
+    @State private var openNoteID: String?
 
     var body: some View {
         GameCard(title: GameText.leagueTabMine) {
@@ -269,7 +268,7 @@ private struct GameLeagueStandingsCard: View {
             } else if week.failedWithoutValue {
                 GameRetryBlock(message: week.errorMessage ?? "") { Task { await model.loadWeek() } }
             }
-            GameNote(text: GameText.leagueSnapshot)
+            GameNoteInfo(text: GameText.leagueSnapshot, note: GameText.leagueSnapshotNote, openNoteID: $openNoteID)
         }
         .accessibilityIdentifier("game.league.standings")
     }
@@ -324,12 +323,12 @@ private struct LeagueStandingRow: View {
         HStack(spacing: MeeshySpacing.md) {
             Text(GameCopy.formatCount(entry.rank))
                 .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .bold))
-                .foregroundColor(theme.textMuted)
+                .foregroundStyle(theme.textMuted)
                 .frame(minWidth: 28, alignment: .leading)
             HStack(spacing: MeeshySpacing.xsPlus) {
                 Text(entry.displayName)
                     .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .semibold))
-                    .foregroundColor(theme.textPrimary)
+                    .foregroundStyle(theme.textPrimary)
                     .lineLimit(1)
                 if entry.isMe { GameChip(text: GameText.leagueMe) }
             }
@@ -341,7 +340,7 @@ private struct LeagueStandingRow: View {
             }
             Text(GameCopy.points(entry.weekPoints))
                 .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold))
-                .foregroundColor(theme.textPrimary)
+                .foregroundStyle(theme.textPrimary)
         }
         .padding(.horizontal, MeeshySpacing.md)
         .frame(minHeight: MeeshyControlSize.tapTarget)
@@ -459,16 +458,16 @@ struct GameFriendsLeagueCard: View {
         return HStack(spacing: MeeshySpacing.md) {
             Text(GameCopy.formatCount(entry.rank))
                 .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .bold))
-                .foregroundColor(theme.textMuted)
+                .foregroundStyle(theme.textMuted)
                 .frame(minWidth: 28, alignment: .leading)
             Text(name)
                 .font(MeeshyFont.relative(MeeshyFont.bodySize, weight: .semibold))
-                .foregroundColor(theme.textPrimary)
+                .foregroundStyle(theme.textPrimary)
                 .lineLimit(1)
             Spacer(minLength: 0)
             Text(GameCopy.points(entry.weekPoints))
                 .font(MeeshyFont.relative(MeeshyFont.smallSize, weight: .semibold))
-                .foregroundColor(theme.textPrimary)
+                .foregroundStyle(theme.textPrimary)
         }
         .padding(.horizontal, MeeshySpacing.md)
         .frame(minHeight: MeeshyControlSize.tapTarget)

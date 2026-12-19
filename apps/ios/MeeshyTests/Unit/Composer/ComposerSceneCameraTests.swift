@@ -161,13 +161,18 @@ final class ComposerSceneCameraOverlayTests: XCTestCase {
         }
     }
 
-    /// **Les rails CÈDENT au viseur** (A8, #17109, loi 13 « pas de rail au
-    /// viseur ») : la caméra s'arme plein écran, sa sortie est « Quitter » dans
-    /// son en-tête. Scène rendue, les rails reviennent.
-    func test_lesRails_cèdentAuViseurArmé_etReviennentAvecLaScène() {
+    /// **Les rails de la scène cèdent au viseur, qui porte SA colonne** (#17432,
+    /// retourne « pas de rail au viseur » d'A8, #17109) : la caméra s'arme plein
+    /// écran, et c'est la colonne du viseur — Galerie · Texte · Fond · Stickers,
+    /// puis les familles de look — qui sert la scène. Scène rendue, les rails
+    /// reviennent.
+    func test_lesRails_cèdentAuViseurArmé_quiPorteSaColonneDeScène() {
         XCTAssertFalse(ComposerSceneCameraOverlay.isServed(.rails, stage: .armed))
         XCTAssertFalse(ComposerSceneCameraOverlay.isServed(.rails, stage: .recording))
         XCTAssertTrue(ComposerSceneCameraOverlay.isServed(.rails, stage: .off))
+        XCTAssertEqual(ComposerViewfinderColumn.entries(composesScene: true, context: ComposerCaptureGestureContext()),
+                       [.gallery, .text, .background, .sticker, .sound],
+                       "le viseur armé n'est plus un viseur seul : la scène s'y compose")
     }
 
     /// **Trois meubles, et la règle décide encore** : une règle où tout
@@ -255,3 +260,139 @@ final class ComposerSceneCameraSizeTests: XCTestCase {
     // 2026-09-29) : elle est là dans les deux tailles, et son témoin vit dans
     // `ComposerSceneQuickCaptureTests`.
 }
+
+/// **Le viseur porte Galerie · Texte · Fond · Stickers avant Filtres et Effets** (#17432).
+@MainActor
+final class ComposerViewfinderColumnTests: XCTestCase {
+
+    private func context(stage: ComposerSceneCameraStage = .armed, editing: Bool = false,
+                         holding: Bool = false, pendingSegments: Int = 0) -> ComposerCaptureGestureContext {
+        ComposerCaptureGestureContext(stage: stage, editing: editing, holding: holding, pendingSegments: pendingSegments)
+    }
+
+    /// Directives porteur du 2026-11-10 et du 2026-11-15 (#18654) : « Galerie, Texte, Fond, Sticker, Son ».
+    func test_entries_composerViewfinder_servesGalleryFirstThenTextBackgroundStickersSound() {
+        XCTAssertEqual(ComposerViewfinderColumn.entries(composesScene: true, context: context()),
+                       [.gallery, .text, .background, .sticker, .sound])
+    }
+
+    func test_soundEntry_opensTheSceneSoundDoor_andKeepsTheCamera() {
+        XCTAssertEqual(ComposerViewfinderEntry.sound.door, .sound)
+        XCTAssertEqual(ComposerViewfinderEntry.sound.camera(after: .chosen), .kept)
+        XCTAssertEqual(ComposerViewfinderColumn.label(.sound), ComposerCaptureCopy.editToolName(.sound),
+                       "un seul mot pour « Son », au viseur comme en retouche")
+    }
+
+    func test_label_namesTheEntriesSimply() throws {
+        let labels = ComposerViewfinderEntry.allCases.map(ComposerViewfinderColumn.label)
+        XCTAssertFalse(labels.contains { $0.hasPrefix("composer.") }, "chaque libellé est traduit")
+        let path = try XCTUnwrap(Bundle.main.path(forResource: "fr", ofType: "lproj"))
+        let francais = try XCTUnwrap(Bundle(path: path))
+        let mots = ["gallery", "text", "background", "stickers"].map {
+            francais.localizedString(forKey: "composer.viewfinder.\($0)", value: nil, table: nil)
+        }
+        XCTAssertEqual(mots, ["Galerie", "Texte", "Fond", "Stickers"])
+    }
+
+    func test_entries_conversationCamera_servesNone() {
+        XCTAssertTrue(ComposerViewfinderColumn.entries(composesScene: false, context: context()).isEmpty,
+                      "la caméra de la barre de conversation n'a pas de scène à composer")
+    }
+
+    func test_entries_whileFilmingHoldingOrRetouching_servesNone() {
+        XCTAssertTrue(ComposerViewfinderColumn.entries(composesScene: true, context: context(stage: .recording)).isEmpty)
+        XCTAssertTrue(ComposerViewfinderColumn.entries(composesScene: true, context: context(holding: true)).isEmpty)
+        XCTAssertTrue(ComposerViewfinderColumn.entries(composesScene: true, context: context(editing: true)).isEmpty)
+        XCTAssertTrue(ComposerViewfinderColumn.entries(composesScene: true, context: context(stage: .off)).isEmpty)
+    }
+
+    /// Seule la Galerie peut couper la caméra (au choix) : avec des segments en attente, elle se retire.
+    func test_entries_pendingSegments_keepOnlyWhatNeverCutsTheCamera() {
+        XCTAssertEqual(ComposerViewfinderColumn.entries(composesScene: true, context: context(pendingSegments: 2)),
+                       [.text, .background, .sticker, .sound], "choisir en Galerie couperait la caméra et ses segments en attente")
+    }
+
+    /// **La caméra, pour chaque entrée et chaque issue** (directive porteur du 2026-11-10) : le viseur
+    /// reste vivant pendant tout le processus, sauf quand on CHOISIT un élément de la galerie.
+    func test_camera_keptForEveryEntryAndOutcome_exceptAGalleryChoice() {
+        for entree in ComposerViewfinderEntry.allCases {
+            XCTAssertEqual(entree.camera(after: .opened), .kept, "\(entree) ouverte")
+            XCTAssertEqual(entree.camera(after: .dismissed), .kept, "\(entree) fermée sans choix")
+        }
+        XCTAssertEqual(ComposerViewfinderEntry.text.camera(after: .chosen), .kept)
+        XCTAssertEqual(ComposerViewfinderEntry.background.camera(after: .chosen), .kept,
+                       "le fond choisi reste celui de la scène tant qu'aucune prise ne le remplace")
+        XCTAssertEqual(ComposerViewfinderEntry.sticker.camera(after: .chosen), .kept)
+        XCTAssertEqual(ComposerViewfinderEntry.gallery.camera(after: .chosen), .cut,
+                       "un élément choisi arrête le viseur et rend le composer de base")
+    }
+
+    /// Une feuille se pose PAR-DESSUS le viseur vivant ; un outil qui s'édite SUR la scène
+    /// (la saisie du texte, la bande du cadre) prend la scène sans couper la caméra.
+    func test_yieldsToScene_onlyForAToolThatEditsOnTheScene() {
+        XCTAssertFalse(ComposerViewfinderColumn.yieldsToScene(toolPresentsSheet: true))
+        XCTAssertTrue(ComposerViewfinderColumn.yieldsToScene(toolPresentsSheet: false))
+    }
+
+    /// Recette iPhone du 2026-11-11 : Fond, avec un média de fond, déplie la bande du CADRE ;
+    /// le viseur lui cédait la scène, mais la bande ne comptait pas comme outil ouvert, donc
+    /// sa fermeture ne rendait jamais le viseur — caméra armée derrière une scène figée.
+    func test_entryToolIsOpen_frameBandCountsAsAnOpenTool() {
+        XCTAssertTrue(ComposerViewfinderColumn.entryToolIsOpen(
+            yieldsToScene: true, sceneToolOwnsScreen: false, sheetIsPresented: false, bandIsOpen: true))
+        XCTAssertFalse(ComposerViewfinderColumn.entryToolIsOpen(
+            yieldsToScene: true, sceneToolOwnsScreen: false, sheetIsPresented: false, bandIsOpen: false),
+                       "plus rien d'ouvert : le viseur revient")
+        XCTAssertFalse(ComposerViewfinderColumn.entryToolIsOpen(
+            yieldsToScene: false, sceneToolOwnsScreen: true, sheetIsPresented: true, bandIsOpen: true),
+                       "un viseur qui n'a rien cédé n'attend le retour d'aucun outil")
+        XCTAssertTrue(ComposerViewfinderColumn.entryToolIsOpen(
+            yieldsToScene: true, sceneToolOwnsScreen: true, sheetIsPresented: false, bandIsOpen: false))
+    }
+
+    func test_armSceneCamera_takesTheSceneBackFromAnyTool() throws {
+        let code = try ComposerCaptureTakesTests.code("Meeshy/Features/Composer/MeeshyComposerHost+Viewfinder.swift")
+        let debut = try XCTUnwrap(code.range(of: "func armSceneCamera()"))
+        let fin = try XCTUnwrap(code.range(of: "sceneCapture.arm(mode: mode)", range: debut.upperBound..<code.endIndex))
+        XCTAssertTrue(code[debut.upperBound..<fin.lowerBound].contains("viewfinderYieldsToScene = false"),
+                      "armer la caméra la remontre, même si un outil l'avait cédée")
+        XCTAssertTrue(code.contains("ComposerViewfinderColumn.entryToolIsOpen("), "l'hôte lit la loi")
+    }
+
+    func test_handleViewfinderEntry_neverDisarmsAtOpening() throws {
+        let code = try ComposerCaptureTakesTests.code("Meeshy/Features/Composer/MeeshyComposerHost+Viewfinder.swift")
+        let debut = try XCTUnwrap(code.range(of: "func handleViewfinderEntry("))
+        let fin = try XCTUnwrap(code.range(of: "var viewfinderEntryToolIsOpen", range: debut.upperBound..<code.endIndex))
+        XCTAssertFalse(code[debut.upperBound..<fin.lowerBound].contains("disarmSceneCamera()"),
+                       "ouvrir une entrée garde le viseur vivant ; seul un choix en Galerie l'arrête")
+    }
+
+    func test_entry_hasALabelASymbolAndAnIdentifier() {
+        for entree in ComposerViewfinderEntry.allCases {
+            XCTAssertFalse(ComposerViewfinderColumn.label(entree).isEmpty, "\(entree) : VoiceOver le nomme")
+            XCTAssertFalse(entree.symbol.isEmpty)
+            XCTAssertEqual(entree.accessibilityIdentifier, "composer.viewfinder.\(entree.rawValue)")
+        }
+    }
+
+    /// **« Son » porte le MÊME glyphe au viseur et en retouche** (#18711) : celui de la retouche,
+    /// déclaré une fois, que la colonne du viseur lit.
+    func test_soundEntry_wearsTheRetouchGlyph_onBothColumns() {
+        XCTAssertEqual(ComposerViewfinderEntry.sound.symbol, ComposerCaptureCopy.editToolSymbol(.sound),
+                       "le viseur lit le glyphe de la retouche")
+        let retouche = ComposerRetouchRail.items(composesScene: true, tools: [.crop])
+        XCTAssertTrue(retouche.contains(.scene(.sound)), "sans son de prise, « Son » de la retouche est l'entrée du viseur")
+        XCTAssertTrue(ComposerRetouchRail.items(composesScene: true, tools: [.sound]).contains(.tool(.sound)),
+                      "avec un son de prise, c'est l'outil — même glyphe, `editToolSymbol(.sound)`")
+        XCTAssertNotEqual(ComposerViewfinderEntry.sound.symbol, ComposerRailDoor.sound.symbolName,
+                          "le glyphe du rail de la scène n'est plus celui de la colonne")
+    }
+
+    func test_bottomRow_mountsTheSceneEntries_beforeTheLookFamilies() throws {
+        let rangee = try ComposerCaptureTakesTests.code("Meeshy/Features/Composer/ComposerCaptureBottomRow.swift")
+        let colonne = try XCTUnwrap(rangee.range(of: "ComposerViewfinderColumnView("))
+        let familles = try XCTUnwrap(rangee.range(of: "ComposerLookRail(open:"))
+        XCTAssertLessThan(colonne.lowerBound, familles.lowerBound, "Galerie · Texte · Fond · Stickers avant les familles")
+    }
+}
+

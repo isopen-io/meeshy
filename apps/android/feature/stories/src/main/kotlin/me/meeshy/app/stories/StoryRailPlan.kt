@@ -27,6 +27,8 @@ data class StoryRailPlan(
     val showsSound: Boolean = false,
     /** « Imager » : la baguette fait de la story une carte image, pour l'auteur comme pour le lecteur (#16334). */
     val showsImager: Boolean = true,
+    /** Le marque-page (#22636), comme au fil et aux réels — pour tout lecteur, l'auteur compris (iOS `showsBookmark`). */
+    val showsBookmark: Boolean = true,
 ) {
     /** Le composeur de commentaire épinglé sous la story (iOS `composerLayer`) : chez autrui seulement. */
     val pinsCommentComposer: Boolean get() = showsReact

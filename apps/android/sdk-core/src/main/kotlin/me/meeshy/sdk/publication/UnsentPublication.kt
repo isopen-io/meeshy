@@ -40,6 +40,8 @@ public data class UnsentPublication(
     val media: List<UnsentMedia> = emptyList(),
     /** Whether the composer draft this publication was made from is still on the device — a story reopens only from it. */
     val draftKept: Boolean = true,
+    /** La communauté où la publication est posée (#21891) : son onglet Publications la montre dès l'envoi. */
+    val communityId: String? = null,
 ) {
     /** Le refus du plafond des choisis sans lien qui a arrêté cette publication, à dire à l'auteur (#14169). */
     val onlyUnlinkedRefusal: OnlyUnlinkedRefusal? get() = OnlyUnlinkedRefusal.parse(failureReason)
@@ -100,7 +102,7 @@ public object UnsentPublications {
                     mediaIds = request.mediaIds.orEmpty(),
                     uploads = uploads,
                     progress = progress,
-                )
+                ).copy(communityId = request.communityId?.takeIf { it.isNotBlank() })
             }
         OutboxKind.PUBLISH_STORY -> runCatching { json.decodeFromString(CreateStoryRequest.serializer(), payload) }
             .getOrNull()

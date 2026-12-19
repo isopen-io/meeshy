@@ -300,18 +300,23 @@ await page.keyboard.press('Enter');
 await page.waitForSelector('[role="menu"]');
 await page.waitForTimeout(120);
 const firstItem = await page.evaluate(() => document.activeElement?.textContent?.trim());
-check(firstItem === 'Appel vocal', `à l'ouverture, le focus entre DANS le menu, sur « Appel vocal » (#8109) (« ${firstItem} »)`);
+check(
+  firstItem === 'Épingler' || firstItem === 'Désépingler',
+  `à l'ouverture, le focus entre DANS le menu, sur sa tête « Épingler » — plus d'appel au menu de la ligne (#17243) (« ${firstItem} »)`,
+);
 await page.keyboard.press('ArrowDown');
 const secondItem = await page.evaluate(() => document.activeElement?.textContent?.trim());
 check(
-  secondItem !== firstItem && secondItem === 'Appel vidéo',
+  secondItem !== firstItem && (secondItem === 'Silence' || secondItem === 'Son'),
   `ArrowDown déplace RÉELLEMENT le focus vers la ligne suivante (« ${secondItem} »)`,
 );
 await page.keyboard.press('Escape');
 await page.waitForTimeout(120);
 const back = await page.evaluate(() => document.activeElement?.getAttribute('aria-label'));
 check(back === 'Actions de conversation', `Échap referme et rend le focus au bouton (« ${back} »)`);
-check((await page.$('[role="menu"]')) === null, 'Échap referme réellement le menu');
+check((await page.$('[role="menu"]:not([data-leaving])')) === null, 'Échap referme réellement le menu');
+const removed = await page.waitForSelector('[role="menu"]', { state: 'detached', timeout: 1000 }).then(() => true, () => false);
+check(removed, 'le menu refermé sort en fondu puis quitte le document (#18327)');
 
 // ------------------------------------------------------- 4. chaque action a un effet
 /** Ouvre le menu de `row` au CLAVIER — le pointeur ne peut pas atteindre un
@@ -332,9 +337,11 @@ const openMenu = async (row) => {
  * cette borne, le témoin mourait sur une exception de Playwright au lieu de
  * dire ce qui manque — vérifié en débranchant `handleRowAction`.
  */
+const BEHIND_MORE = new Set(['Archiver', 'Désarchiver', 'Bloquer', 'Débloquer', 'Inviter']);
 const act = async (row, label) => {
   await openMenu(row);
   try {
+    if (BEHIND_MORE.has(label)) await page.click(menuItem('Plus d’options'), { timeout: 2000 });
     await page.click(menuItem(label), { timeout: 2000 });
   } catch {
     failures.push(`le menu de « ${row} » n'offre pas la ligne « ${label} » — l'action précédente n'a rien changé`);
@@ -449,13 +456,42 @@ check((await unreadBadge(SUBJECT)) === '2', `avant action, le badge de non-lus a
  * avant ce lot. Le témoin refuse explicitement la forme horaire : c'est
  * elle, et elle seule, que la régression rétablirait.
  */
-const timeLabel = await page.$eval(`${await mountedRow(SUBJECT)} [data-time]`, (el) => el.textContent ?? '');
+const timeLabel = await page.$eval(`${await mountedRow(SUBJECT)} [data-time]:not([data-time-full])`, (el) => el.textContent ?? '').catch(() => null);
+const fullTimeLabel = timeLabel === null ? await page.$eval(`${await mountedRow(SUBJECT)} [data-time-full]`, (el) => el.textContent ?? '') : null;
 check(
-  !/^\d{1,2}:\d{2}$/.test(timeLabel.trim()),
+  timeLabel !== null || /\d{4}.*\d{1,2}:\d{2}/u.test(fullTimeLabel ?? ''),
+  `magnifiée, la rangée dit la date et l'heure à droite, comme LentilleFocusCard.fullTimestamp (#21704) (« ${fullTimeLabel} »)`,
+);
+
+/**
+ * LE NOM D'UNE RANGÉE MAGNIFIÉE OUVRE LA CONVERSATION (#21704) — la pastille de
+ * catégorie a une cible de 44 px dans une ligne de 16 : son débord ne doit
+ * jamais passer AU-DESSUS du lien de la rangée. Mesuré par `elementFromPoint`
+ * 4 px sous le bord haut du nom, là où le débord le couvrait.
+ */
+const nameHits = await page.$$eval('[data-row]', (rows) =>
+  rows
+    .filter((row) => row.querySelector('[data-lens-category]') !== null)
+    .map((row) => {
+      const name = row.querySelector('[data-name]');
+      if (name === null) return { row: row.getAttribute('data-row'), primary: false };
+      const r = name.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + 4, r.top + 4);
+      return { row: row.getAttribute('data-row'), primary: hit?.closest('[data-row-primary]') !== null && hit?.closest('[data-lens-category]') === null };
+    }),
+);
+check(nameHits.length > 0, `au moins une rangée magnifiée porte sa pastille de catégorie (${nameHits.length})`);
+check(
+  nameHits.every((hit) => hit.primary),
+  `toucher le début du nom d'une rangée magnifiée ouvre la conversation, pas la pastille (${JSON.stringify(nameHits)})`,
+);
+
+check(
+  timeLabel === null || !/^\d{1,2}:\d{2}$/.test(timeLabel.trim()),
   `l'heure de la rangée est RELATIVE, pas une horloge HH:MM (« ${timeLabel} »)`,
 );
 check(
-  /^(maintenant|\d+\s?(s|min|h|j|sem|mois)|\d{1,2} [^ ]+\.?( \d{4})?)$/.test(timeLabel.trim()),
+  timeLabel === null || /^(maintenant|\d+\s?(s|min|h|j|sem|mois)|\d{1,2} [^ ]+\.?( \d{4})?)$/.test(timeLabel.trim()),
   `l'heure suit l'échelle de RelativeTimeFormatter.shortString (« ${timeLabel} »)`,
 );
 
@@ -496,6 +532,8 @@ const chip = (id) => `nav[data-list-filters] button[data-list-filter="${id}"]`;
 /* Attendre l'ÉTAT, jamais un délai : la puce a basculé quand son
    `aria-pressed` a changé — « Tous » se dit toujours choisi après son appui. */
 const tapChip = async (id) => {
+  /* Le rare est rangé derrière « Plus » (épure #18361) : on l'ouvre comme la personne, si la puce n'est pas là. */
+  if ((await page.locator(chip(id)).count()) === 0) await page.click('nav[data-list-filters] [data-list-filters-more]');
   const before = await page.getAttribute(chip(id), 'aria-pressed');
   await page.click(chip(id));
   await page.waitForFunction(
@@ -713,6 +751,7 @@ const menuFit = await shortPage.evaluate(() => {
   return {
     viewport: window.innerHeight,
     count: items.length,
+    labels: items.map((el) => (el.textContent ?? '').trim()),
     allInView: items.every((el) => {
       const r = el.getBoundingClientRect();
       const cy = r.top + r.height / 2;
@@ -721,8 +760,8 @@ const menuFit = await shortPage.evaluate(() => {
   };
 });
 check(
-  menuFit.count === 14 && menuFit.allInView,
-  `à 390×640, les QUATORZE lignes du menu de la dernière rangée (deux appels, trois actions, Rechercher et Mode de lecture — #11226 —, Détails, Renommer, Favori, Déplacer vers… — #10593 —, « Archiver », « Rendre obsolète » — #14653 —, « Supprimer » — #7285) ont leur centre dans l'écran (${JSON.stringify(menuFit)})`,
+  menuFit.count === 10 && menuFit.allInView,
+  `à 390×640, les DIX lignes du menu de la dernière rangée (la tête Épingler · Sourdine · Lu, Détails, Mode de lecture — #11226 —, Favori, Déplacer vers… — #10593 —, « Plus d’options » qui range Archiver et Bloquer — #21704 —, « Rendre obsolète » — #14653 —, « Supprimer » — #7285 ; ni appel ni Rechercher depuis #17243) ont leur centre dans l'écran (${JSON.stringify(menuFit)})`,
 );
 
 await shortContext.close();
@@ -731,8 +770,8 @@ await shortContext.close();
 /**
  * « 0 CONTRÔLE SANS GESTIONNAIRE » SUR L'ÉCRAN (#5652, critère de fin).
  *
- * L'en-tête de la Lentille porte TROIS boutons ronds (lien de partage,
- * nouvelle conversation, Progression) et le rail de stories porte des
+ * L'en-tête de la Lentille porte DEUX boutons ronds (lien de partage,
+ * nouvelle conversation) et le rail de stories porte des
  * pastilles. La question est la même pour les quatre — « cliquer change-t-il
  * quelque chose ? » — et elle ne se répond pas dans le code : un `onClick`
  * déclaré peut ouvrir une feuille qui ne se monte pas, une route peut ne pas
@@ -780,10 +819,10 @@ const railControles = await enTetePage.evaluate((focusable) => {
        pastille, jamais par un total. */
     muettes: pastilles.filter((p) => p.querySelector(focusable) === null).length,
     /* Et AUCUN contrôle ne vit hors d'une pastille : un bouton orphelin dans
-       le rail serait invisible à la mesure ci-dessus. Les DEUX boutons
-       flottants (`RailActions`) vivent hors du `<ul>`, donc hors de ce
-       décompte — la requête part de `[data-rail="grande"]`, qui EST le `<ul>`. */
-    orphelins: focalisables.filter((f) => f.closest('[data-rail-tile]') === null).length,
+       le rail serait invisible à la mesure ci-dessus. « Voir toutes les
+       stories » est la DERNIÈRE cellule du `<ul>` (#21704), nommée
+       `[data-rail-see-all]` : une cellule, pas une pastille d'auteur. */
+    orphelins: focalisables.filter((f) => f.closest('[data-rail-tile], [data-rail-see-all]') === null).length,
   };
 }, FOCUSABLE);
 check(railControles !== null, 'le rail de stories est PRÉSENT dans la Lentille — ses contrôles sont mesurables');
@@ -884,7 +923,7 @@ await enTetePage.goto(`${BASE}/chats`, { waitUntil: 'load' });
 await enTetePage.waitForSelector('[data-row]');
 
 /** 1) « Créer un lien de partage » ⇒ une feuille OUVERTE, et choisir une
- *     conversation éligible produit un RETOUR annoncé (`role="status"`). */
+ *     conversation éligible produit un RETOUR VISIBLE, sur la pastille de l'écran (`data-conversation-rows-announce`, #21704). */
 await enTetePage.click('header button[aria-label="Créer un lien de partage"]');
 await enTetePage.waitForSelector('dialog[open]', { timeout: 3000 }).catch(() => {});
 const feuilleOuverte = await enTetePage.locator('dialog[open]').count();
@@ -895,11 +934,11 @@ check(eligibles >= 1, `la feuille liste au moins une conversation éligible (obt
 if (eligibles >= 1) {
   await enTetePage.locator('dialog[open] li button').first().click();
   await enTetePage
-    .waitForFunction(() => (document.querySelector('[role="status"]')?.textContent ?? '').trim().length > 0, undefined, {
+    .waitForFunction(() => (document.querySelector('[data-conversation-rows-announce]')?.textContent ?? '').trim().length > 0, undefined, {
       timeout: 3000,
     })
     .catch(() => {});
-  const retour = await enTetePage.evaluate(() => (document.querySelector('[role="status"]')?.textContent ?? '').trim());
+  const retour = await enTetePage.evaluate(() => (document.querySelector('[data-conversation-rows-announce]')?.textContent ?? '').trim());
   check(
     retour.length > 0,
     `choisir une conversation ANNONCE le résultat du lien (obtenu : « ${retour} ») — un geste invisible sans retour est un geste perdu`,
@@ -928,16 +967,11 @@ await enTetePage.waitForSelector('ul li button', { timeout: 3000 }).catch(() => 
 const resultats = await enTetePage.locator('ul li button').count();
 check(resultats >= 1, `deux caractères rendent au moins un contact cliquable (obtenu : ${resultats})`);
 
-/** 4) « Progression » ⇒ sa route répond aussi. */
+/** 4) « Ma Légende » n'est plus une porte de l'en-tête : l'échelle flottante la porte déjà (#21704, zéro doublon). */
 await enTetePage.goto(`${BASE}/chats`, { waitUntil: 'load' });
 await enTetePage.waitForSelector('[data-row]');
-await enTetePage.click('header a[aria-label^="Progression"]');
-await enTetePage.waitForTimeout(400);
-const apresProgression = await enTetePage.evaluate(() => window.location.pathname);
-check(
-  apresProgression !== '/chats',
-  `« Progression » quitte la liste (obtenu : ${apresProgression})`,
-);
+const portesLegende = await enTetePage.locator('header a[href="/progression"]').count();
+check(portesLegende === 0, `l'en-tête ne double pas « Ma Légende » de l'échelle flottante (portes : ${portesLegende})`);
 
 await enTeteContext.close();
 
@@ -1001,8 +1035,31 @@ for (let i = 0; i < 40; i += 1) {
 }
 await bottomPage.waitForTimeout(500);
 /** Le bouton n'est peint QU'AU SURVOL/FOCUS d'une rangée non magnifiée (§2 ci-
- *  dessus) — le survoler d'abord est la même précaution que la section 2. */
-await bottomPage.locator('[data-row]').last().hover();
+ *  dessus) — le survoler d'abord est la même précaution que la section 2.
+ *
+ *  LE SURVOL VISE CE QUE LE CHROME COLLANT DU HAUT LAISSE VOIR (#24573). Selon
+ *  la hauteur du pied de liste, la dernière rangée s'arrête tout en haut du
+ *  scrollport, sous l'en-tête de section collant — et, depuis que le rail
+ *  compact a sa rangée sous l'en-tête, sous cette bande aussi. Son CENTRE y
+ *  est alors recouvert, et `locator.hover()` répond à un centre recouvert en
+ *  FAISANT DÉFILER la liste (mesuré : 4071 → 3481) : la mesure n'était plus
+ *  prise au bas maximal, et la rangée se retrouvait sous la barre. On cherche
+ *  donc, de bas en haut, le premier point de la rangée qui la touche encore,
+ *  et on y pose le pointeur sans rien faire défiler. */
+const survol = await bottomPage.evaluate(() => {
+  const rows = [...document.querySelectorAll('[data-row]')];
+  const last = rows[rows.length - 1];
+  if (last === undefined) return null;
+  const box = last.getBoundingClientRect();
+  const x = box.left + box.width / 2;
+  for (let y = box.bottom - 4; y > box.top; y -= 4) {
+    const hit = document.elementFromPoint(x, y);
+    if (hit !== null && last.contains(hit)) return { x, y };
+  }
+  return null;
+});
+check(survol !== null, 'au bas MAXIMAL du défilement, la dernière rangée garde au moins un point atteignable (ni toute sous le chrome collant, ni sous la barre)');
+if (survol !== null) await bottomPage.mouse.move(survol.x, survol.y);
 await bottomPage.waitForTimeout(150);
 
 const bottomOverlap = await bottomPage.evaluate(() => {
@@ -1010,17 +1067,31 @@ const bottomOverlap = await bottomPage.evaluate(() => {
   const rows = [...document.querySelectorAll('[data-row]')];
   const last = rows[rows.length - 1];
   const btn = last?.querySelector('button[aria-label="Actions de conversation"]');
+  /* Les disques flottants passent au-dessus d'un contenu qui DÉFILE, par construction (`check-floating-clearance.mjs`
+     ne les juge qu'au repos) : selon la hauteur du pied de liste, la dernière rangée peut s'arrêter sous l'un d'eux.
+     Ce relevé juge la BARRE DE RECHERCHE ; les disques sont rendus transparents au doigt le temps de la mesure.
+
+     LE CHROME COLLANT DU HAUT AUSSI (#24573) — l'en-tête de section collant et la bande du rail passent, eux aussi par
+     construction, au-dessus du contenu qui défile ; c'est `check-lens.mjs` (balayage des en-têtes collants) qui les
+     juge. Au bas maximal, la dernière rangée de ce corpus s'arrête à 36 px du haut du scrollport : son centre est sous
+     eux, pas sous la barre. */
+  const transparence = document.createElement('style');
+  transparence.textContent =
+    '.floating-menus, .floating-menus *, [data-sticker], [data-sticker] *, [data-pinned-band], [data-pinned-band] * { pointer-events: none !important; }';
+  document.head.append(transparence);
   const centerHitsSelf = (el) => {
     if (el === null || el === undefined) return null;
     const r = el.getBoundingClientRect();
     const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
     return hit === el || el.contains(hit);
   };
-  return {
+  const mesure = {
     atMax: ul.scrollTop >= ul.scrollHeight - ul.clientHeight - 1,
     rowOk: centerHitsSelf(last),
     buttonOk: centerHitsSelf(btn),
   };
+  transparence.remove();
+  return mesure;
 });
 check(bottomOverlap.atMax, 'le défilement RÉEL (wheel) atteint le bas MAXIMAL de la liste');
 check(
@@ -1034,40 +1105,26 @@ check(
 
 await bottomContext.close();
 
-// ------------- 12. appeler depuis le menu de la ligne, clic droit compris (#8109)
+// ------------- 12. le clic droit ouvre le menu de la ligne, sans appel (#8109, #17243)
 /**
- * Deux gestes lancent un appel depuis la liste, dans les DEUX schémas : le
- * clic droit sur la rangée ouvre le MÊME menu que son bouton (jamais celui du
- * navigateur), et « Appel vocal » / « Appel vidéo » ouvrent l'écran d'appel
- * vers la conversation de la rangée, au-dessus de la liste.
+ * Le clic droit sur la rangée ouvre le MÊME menu que son bouton (jamais celui
+ * du navigateur), dans les DEUX schémas. L'appel vocal, l'appel vidéo et
+ * « Rechercher » ont quitté ce menu (consigne porteur, #17243) : ils se font
+ * dans la conversation ; « Détails » suit la tête Épingler · Sourdine · Lu.
  */
 for (const scheme of ['light', 'dark']) {
-  for (const [label, media] of [
-    ['Appel vocal', 'audio'],
-    ['Appel vidéo', 'video'],
-  ]) {
-    const callContext = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: scheme, locale: 'fr-FR' });
-    const callPage = await callContext.newPage();
-    await callPage.goto(`${BASE}/chats`, { waitUntil: 'load' });
-    await callPage.waitForSelector(`[data-row="${SUBJECT}"] [data-name]`);
-    const name = await callPage.$eval(`[data-row="${SUBJECT}"] [data-name]`, (el) => (el.textContent ?? '').trim());
-    await callPage.click(`[data-row="${SUBJECT}"] [data-name]`, { button: 'right' });
-    const menuOpened = await callPage.waitForSelector('[role="menu"]', { timeout: 2000 }).then(() => true, () => false);
-    const items = menuOpened ? await callPage.$$eval('[role="menu"] [role="menuitem"]', (els) => els.map((el) => (el.textContent ?? '').trim())) : [];
-    check(
-      menuOpened && items[0] === 'Appel vocal' && items[1] === 'Appel vidéo',
-      `${scheme} : le clic droit sur une rangée ouvre son menu, « Appel vocal » et « Appel vidéo » en tête (${JSON.stringify(items)})`,
-    );
-    if (menuOpened) await callPage.click(menuItem(label));
-    const screen = await callPage
-      .waitForSelector('[data-call-screen]', { timeout: 5000 })
-      .then(() => callPage.$eval('[data-call-screen]', (el) => el.getAttribute('aria-label')), () => null);
-    check(
-      screen === `Appel avec ${name}` && new URL(callPage.url()).pathname === '/chats',
-      `${scheme} : « ${label} » depuis le menu ouvre l'écran d'appel (${media}) vers « ${name} », au-dessus de la liste (${screen})`,
-    );
-    await callContext.close();
-  }
+  const menuContext = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: scheme, locale: 'fr-FR' });
+  const menuPage = await menuContext.newPage();
+  await menuPage.goto(`${BASE}/chats`, { waitUntil: 'load' });
+  await menuPage.waitForSelector(`[data-row="${SUBJECT}"] [data-name]`);
+  await menuPage.click(`[data-row="${SUBJECT}"] [data-name]`, { button: 'right' });
+  const menuOpened = await menuPage.waitForSelector('[role="menu"]', { timeout: 2000 }).then(() => true, () => false);
+  const items = menuOpened ? await menuPage.$$eval('[role="menu"] [role="menuitem"]', (els) => els.map((el) => (el.textContent ?? '').trim())) : [];
+  check(
+    menuOpened && !items.some((item) => item.startsWith('Appel')) && !items.includes('Rechercher') && items[3] === 'Détails',
+    `${scheme} : le clic droit sur une rangée ouvre son menu, sans appel ni Rechercher, « Détails » sous la tête (${JSON.stringify(items)})`,
+  );
+  await menuContext.close();
 }
 
 // ------------- 13. le menu parle la langue d'interface du lecteur (#8150)
@@ -1081,7 +1138,7 @@ for (const scheme of ['light', 'dark']) {
   const labels = opened ? await enPage.$$eval('[role="menu"] [role="menuitem"]', (els) => els.map((el) => (el.textContent ?? '').trim())) : [];
   check(
     JSON.stringify(labels) ===
-      JSON.stringify(['Voice call', 'Video call', 'Pin', 'Mute', 'Search', 'Read', 'Reading mode', 'Details', 'Favorite', 'Move to…', 'Archive', 'Leave', 'Delete']),
+      JSON.stringify(['Pin', 'Mute', 'Read', 'Details', 'Reading mode', 'Favorite', 'Move to…', 'More options', 'Leave', 'Delete']),
     `en anglais, le menu d'une ligne — ouvert par le clic droit, sous l'aperçu (#11211) — est entièrement anglais, et un simple membre y quitte sans renommer (${JSON.stringify(labels)})`,
   );
   await enContext.close();

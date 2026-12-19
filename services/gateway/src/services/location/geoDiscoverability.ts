@@ -115,6 +115,36 @@ export function resolveDensityGridStepDegrees(cellSizeKm: unknown): number | nul
 }
 
 /**
+ * Une publication qui porte un lieu est placée sur la carte : son lieu exact
+ * est déjà servi à tout lecteur par le badge, la carte n'en montre qu'une
+ * cellule de grille. Sans précision demandée, la cellule est le QUARTIER.
+ */
+export const PLACED_POST_DEFAULT_PRECISION: DiscoverabilityPrecision = 'NEIGHBORHOOD';
+
+export function placedPostPrecision(
+  requested: unknown,
+  author: { confirmed: boolean; isAdult: boolean }
+): DiscoverabilityPrecision {
+  return resolveDiscoverabilityPrecision(requested, author) ?? PLACED_POST_DEFAULT_PRECISION;
+}
+
+/**
+ * Le lieu édité gouverne aussi la position sur la carte : retiré, la
+ * publication quitte la carte ; changé, elle suit le nouveau lieu à la
+ * précision déjà accordée (ou au quartier si elle n'en avait aucune).
+ */
+export function editedPlaceGeo(
+  place: { latitude: number; longitude: number } | null,
+  previousPrecision: unknown
+): { geoPoint: GeoPoint | null; geoPrecision: DiscoverabilityPrecision | null } {
+  const precision = isDiscoverabilityPrecision(previousPrecision)
+    ? previousPrecision
+    : PLACED_POST_DEFAULT_PRECISION;
+  const geoPoint = place ? quantizeCoordinate(place.latitude, place.longitude, precision) : null;
+  return { geoPoint, geoPrecision: geoPoint ? precision : null };
+}
+
+/**
  * Précision RÉELLEMENT appliquée à partir de ce que l'auteur demande (#3637 —
  * "Défaut NEIGHBORHOOD, EXACT réservé à un opt-in explicite, jamais pour un
  * mineur"). `EXACT` n'est jamais implicite : il exige `confirmed === true`

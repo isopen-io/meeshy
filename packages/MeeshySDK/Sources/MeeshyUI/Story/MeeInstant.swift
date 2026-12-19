@@ -20,6 +20,20 @@ nonisolated public enum MeeSlot: String, CaseIterable, Hashable, Sendable {
     }
 }
 
+/// **Ce que l'auteur a saisi pour les Instants, rangé par emplacement** —
+/// les quatre champs du web (`composer-mee-stickers.tsx`, `FIELDS`) : les mots,
+/// le lieu, l'heure et la météo (#9113). Une valeur vide ne s'écrit pas : la
+/// vignette garde alors la valeur par défaut de chaque sticker.
+nonisolated enum MeeInstantTyping {
+    static func slots(message: String?, place: String?, time: String?, weather: String?) -> [MeeSlot: String] {
+        let pairs: [(MeeSlot, String?)] = [(.message, message), (.place, place), (.time, time), (.weather, weather)]
+        return Dictionary(uniqueKeysWithValues: pairs.compactMap { slot, value in
+            guard let value = value?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty else { return nil }
+            return (slot, value)
+        })
+    }
+}
+
 /// **Un Instant** : un Mee ou un Meo qui écrit, au moment de l'envoi, un
 /// message, l'heure, le lieu ou la météo.
 ///
@@ -101,10 +115,19 @@ nonisolated public struct MeeInstant: Hashable, Identifiable, Sendable {
         sentSlots(typed)[slot] ?? defaults[slot]
     }
 
-    public func messageSticker(slots typed: [MeeSlot: String]) -> MessageSticker {
-        MessageSticker(templateId: templateId,
-                       slots: Dictionary(uniqueKeysWithValues: sentSlots(typed).map { ($0.key.rawValue, $0.value) }),
-                       emoji: emoji)
+    /// La donnée de cet Instant qui PEUT vivre — l'heure d'un Instant qui
+    /// l'écrit (#23432) ; `nil` : il part toujours figé.
+    public var livable: StickerInstantData? {
+        StickerLive.clock.first { datum in datum.meeSlot.map { slot in slots.contains(slot) } ?? false }
+    }
+
+    /// Le sticker de message. EN DIRECT (`live`, choisi par l'expéditeur), il
+    /// porte en plus le marqueur et le fuseau, que le lecteur lit pour faire
+    /// avancer l'heure ; la valeur saisie part toujours, en repli.
+    public func messageSticker(slots typed: [MeeSlot: String], live: StickerLive? = nil) -> MessageSticker {
+        let sent = Dictionary(uniqueKeysWithValues: sentSlots(typed).map { ($0.key.rawValue, $0.value) })
+        let direct = live.flatMap { $0.datum == livable ? StickerLive.slots($0.datum, timeZoneID: $0.timeZoneID) : nil } ?? [:]
+        return MessageSticker(templateId: templateId, slots: sent.merging(direct) { _, marker in marker }, emoji: emoji)
     }
 }
 
@@ -126,7 +149,7 @@ nonisolated public enum MeeInstantCatalog {
 
     /// **Une ligne de la section Instants** : le titre d'une famille, ou une
     /// rangée. Chaque ligne est un enfant DIRECT de la pile de la feuille —
-    /// une pile paresseuse imbriquée ne créait pas ses rangées (2026-10-02).
+    /// une pile paresseuse imbriquée ne créait pas ses rangées.
     nonisolated public enum Row: Hashable, Identifiable, Sendable {
         case title(MeeInstant.Kind)
         case instants([MeeInstant])

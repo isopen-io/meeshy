@@ -1,4 +1,5 @@
 import SwiftUI
+import Combine
 import MeeshySDK
 import MeeshyUI
 
@@ -20,12 +21,15 @@ struct RootEnvironmentLayer: ViewModifier {
     @ObservedObject var storyViewerCoordinator: StoryViewerCoordinator
     let storyZoomNamespace: Namespace.ID
     @Binding var notificationPreviewConversation: Conversation?
+    @Binding var notificationPreviewDetent: PresentationDetent
     let onOpenFullConversation: (Conversation) -> Void
 
     func body(content: Content) -> some View {
         content
             .modifier(MeeshyRouterInjection(router: router))
             .modifier(PublishesSceneNavigation(router: router, role: .main))
+            .modifier(PersonMapCover(router: router)) // La carte d'une personne, ouverte par une notification (#20540).
+            .modifier(UnifiedMapCover(router: router)) // La carte unifiée, ouverte par le bouton de Chats (#21326).
             .environmentObject(storyViewModel)
             .environmentObject(statusViewModel)
             .meeshyConversationList(conversationViewModel)
@@ -55,9 +59,10 @@ struct RootEnvironmentLayer: ViewModifier {
                     .environmentObject(statusViewModel)
                     .meeshyConversationList(conversationViewModel)
                     .environmentObject(storyViewerCoordinator)
-                    .presentationDetents([.large, .medium])
+                    .presentationDetents([.large, .medium], selection: $notificationPreviewDetent)
                     .presentationDragIndicator(.visible)
                     .closesForConversationOpening(.sheet)
+                    .onAppear { ConversationOpeningPaint.announce(.shown, for: conv.id) }
             }
             .modifier(PostDetailSheetHost(
                 router: router,
@@ -184,7 +189,7 @@ struct RootStoryDoorsLayer: ViewModifier {
             // partage ; `ShareComposeHandoffConsumer` la balaie à chaque réveil.
             .shareComposeCover(
                 consumer: ShareComposeHandoffConsumer.shared,
-                storyViewModel: storyViewModel
+                storyViewModel: storyViewModel, router: router
             )
     }
 }
@@ -202,6 +207,9 @@ struct RootChromeLayer: ViewModifier {
     let onMiniPlayerTap: () -> Void
     let showFeed: Bool
     let showMenu: Bool
+    /// L'aperçu d'appui long ouvert : la bannière du joueur et la pastille de
+    /// synchronisation lui cèdent la place (#17260).
+    @ObservedObject var peekPresence: LongPressPeekPresence
 
     func body(content: Content) -> some View {
         content
@@ -232,13 +240,14 @@ struct RootChromeLayer: ViewModifier {
                     // `SyncPillPlacement`, plus chez chaque hôte (#5941,
                     // #5944, #5835).
                     .inSyncPillBand()
+                    .modifier(ConcealedUnderLongPressPeek(presence: peekPresence))
                 }
             }
             // Présentation d'appel (cover plein écran + PiP + pastille + bulle +
             // bannière call-waiting) : le tick `callDuration` 1 Hz et les stats
             // qualité WebRTC n'invalident que `CallPresentationLayer`, jamais la
             // racine (cause du watchdog 0x8BADF00D en arrière-plan pendant un
-            // appel). Le mini-lecteur audio y est hoisté (2026-08-13, même point
+            // appel). Le mini-lecteur audio y est hoisté (même point
             // de montage que la bannière d'appel) ; son tap route par
             // `navigateToConversationById`, le chemin des deep links et des push.
             .modifier(CallPresentationLayer(
@@ -251,11 +260,15 @@ struct RootChromeLayer: ViewModifier {
                 // flottants — ni un fil, ni Progression elle-même, ni le lecteur de réels. Une primitive
                 // calculée ICI, où le routeur et le lecteur de réels sont observés.
                 playerBannerHosted: PlayerBannerPlacement.hosts(
-                    routeIsDeep: router.isDeepRoute, reelsAreOpen: reelsPresenter.launch != nil),
-                onPlayerBannerTap: { router.openGame(at: .progressionConcept($0.concept)) }
+                    routeIsDeep: router.isDeepRoute, reelsAreOpen: reelsPresenter.launch != nil,
+                    peekIsOpen: peekPresence.isOpen),
+                onPlayerBannerTap: { router.openGame(at: .progressionConcept($0.concept)) },
+                storyViewerOpen: storyViewerCoordinator.pendingRequest != nil,
+                storyComposerOpening: storyViewModel.$showStoryComposer.eraseToAnyPublisher(),
+                onPhotoInvitationSettings: { router.openGame(at: .gamePage(.settings)) }
             ))
-            .animation(.spring(response: 0.4, dampingFraction: 0.85), value: showFeed)
-            .animation(.spring(), value: showMenu)
+            .meeshyAnimation(MeeshyAnimation.springDefault, reduced: MeeshyMotion.reducedFade, value: showFeed)
+            .meeshyAnimation(MeeshyAnimation.springFast, reduced: MeeshyMotion.reducedFade, value: showMenu)
             // L'onboarding post-inscription (#7729), DERNIER calque du chrome :
             // un `.overlay` ne recouvre que ce qui est chaîné avant lui. Posé
             // plus tôt, la pastille de synchronisation — « Synchronisation »,
@@ -280,6 +293,7 @@ struct RootSheetsLayer: ViewModifier {
     let conversationViewModel: ConversationListViewModel
     @Binding var showSharePicker: Bool
     @Binding var showNewConversation: Bool
+    let storyZoomNamespace: Namespace.ID
     @Binding var showFeed: Bool
     @Binding var feedWasVisibleBeforeNav: Bool
     @ObservedObject var deepLinkRouter: DeepLinkRouter
@@ -288,6 +302,33 @@ struct RootSheetsLayer: ViewModifier {
     /// La porte de citation, posée par la couche la plus EXTERNE (#15911) :
     /// les feuilles de profil ci-dessous et toutes les pages en héritent.
     let quoteHost: QuoteComposerHost
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var userForcedReduceMotion
+
+    /// Montre ou cache le fil : ressort rapide, fondu court sous réduction.
+    private func setFeed(_ isShown: Bool) {
+        let reduce = MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: userForcedReduceMotion)
+        meeshyWithAnimation(MeeshyAnimation.springFast, reduced: MeeshyMotion.reducedFade, reduceMotion: reduce) {
+            showFeed = isShown
+        }
+    }
+
+    /// La fiche d'un compte, chronométrée de la demande à sa première image (#24392).
+    private func profileSheet(for user: ProfileSheetUser) -> some View {
+        UserProfileSheet(
+            user: user,
+            moodEmoji: statusViewModel.statusForUser(userId: user.userId ?? "")?.moodEmoji,
+            onMoodTap: statusViewModel.moodTapHandler(for: user.userId ?? ""),
+            presenceProvider: { PresenceManager.shared.knownPresenceState(for: $0) },
+            postsContent: { uid in
+                AnyView(ProfileUserPostsList(userId: uid, onOpenPost: { post in
+                    router.push(.postDetail(post.id, post)) // la fiche part d'abord (#16676)
+                }, leavingHost: { router.deepLinkProfileUser = nil }))
+            },
+            onCall: dialFromProfile, dependencies: .live
+        )
+        .onAppear { ContentOpenTrace.shared.noteShown(.profile) }
+    }
 
     func body(content: Content) -> some View {
         content
@@ -301,30 +342,13 @@ struct RootSheetsLayer: ViewModifier {
             #endif
             // La fiche d'un visiteur SANS COMPTE — son identité vit dans une
             // conversation, pas sur un profil.
-            .sheet(item: $router.participantProfileTarget) { target in
+            .profileCover(item: $router.participantProfileTarget) { target in
                 ParticipantProfileSheet(
                     conversationId: target.conversationId,
                     participantId: target.participantId
                 )
             }
-            .sheet(item: $router.deepLinkProfileUser) { user in
-                UserProfileSheet(
-                    user: user,
-                    moodEmoji: statusViewModel.statusForUser(userId: user.userId ?? "")?.moodEmoji,
-                    onMoodTap: statusViewModel.moodTapHandler(for: user.userId ?? ""),
-                    presenceProvider: { PresenceManager.shared.knownPresenceState(for: $0) },
-                    postsContent: { uid in
-                        AnyView(ProfileUserPostsList(userId: uid, onOpenPost: { post in
-                            router.push(.postDetail(post.id, post)) // la fiche part d'abord (#16676)
-                        }, onOpenReel: { reel, reels in
-                            ProfilePostsOpener.openReel(reel, in: reels) { router.deepLinkProfileUser = nil }
-                        }))
-                    },
-                    onCall: dialFromProfile, dependencies: .live
-                )
-                .presentationDetents([.large, .medium])
-                .presentationDragIndicator(.visible)
-            }
+            .profileCover(item: $router.deepLinkProfileUser) { user in profileSheet(for: user) }
             .sheet(isPresented: $showSharePicker) {
                 if let shared = router.pendingShareContent {
                     // L'écran de partage unique (#10947) ne lit aucun objet
@@ -352,29 +376,22 @@ struct RootSheetsLayer: ViewModifier {
             // #10947 — un partage relayé par l'extension (sans session, ou vers
             // une conversation chiffrée) rouvre ICI l'écran de partage unique.
             .shareRelayPresenter(consumer: ShareRelayConsumer.shared, router: router)
-            .modifier(NewConversationSheetHost(isPresented: $showNewConversation, statusViewModel: statusViewModel))
+            .modifier(NewConversationSheetHost(isPresented: $showNewConversation, statusViewModel: statusViewModel, zoomNamespace: storyZoomNamespace))
             .adaptiveOnChange(of: router.path) { _, newPath in
                 if !newPath.isEmpty && showFeed {
                     feedWasVisibleBeforeNav = true
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-                        showFeed = false
-                    }
+                    setFeed(false)
                 } else if newPath.isEmpty && feedWasVisibleBeforeNav {
                     feedWasVisibleBeforeNav = false
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-                        showFeed = true
-                    }
+                    setFeed(true)
                 }
             }
-            // Accès rapide « Publier un post » (liste de conversations, tableau de
-            // bord — 2026-08-21) : le flux se montre, et `ThemedFeedOverlay`
-            // consomme le drapeau en ouvrant son composeur.
+            // Accès rapide « Publier un post » (liste de conversations): le flux se montre, et `ThemedFeedOverlay` consomme le drapeau en ouvrant son composeur.
             .adaptiveOnChange(of: router.pendingOpenFeedComposer) { _, pending in
                 guard pending, !showFeed else { return }
-                withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-                    showFeed = true
-                }
+                setFeed(true)
             }
+            .adaptiveOnChange(of: router.pendingFeedFocusPostId) { _, postId in revealFeed(for: postId) }
             // `initial: true` covers the cold-launch race where a Universal
             // Link sets `pendingDeepLink` from AppDelegate.continue:userActivity:
             // BEFORE this view mounts. Without it, a plain `.onChange` only fires
@@ -414,5 +431,16 @@ struct RootSheetsLayer: ViewModifier {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
             CallBackDialer.shared.dialFromProfile(request)
         }
+    }
+}
+
+extension RootSheetsLayer {
+    /// #21306 — la carte d'un post ouvre le Feed POSITIONNÉ ; il se place
+    /// lui-même. Il se pose PAR-DESSUS la conversation d'où vient la carte, sans
+    /// la dépiler : elle reste vivante dessous, à sa position, et le glissé du
+    /// bord y ramène (#21339).
+    func revealFeed(for postId: String?) {
+        guard postId != nil, !showFeed else { return }
+        setFeed(true)
     }
 }

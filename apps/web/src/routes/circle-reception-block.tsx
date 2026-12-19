@@ -8,15 +8,16 @@ import { bringAvailabilityQueryKey } from '@/lib/bring/bring-api';
 import { translateCircles } from '@/lib/i18n-circles-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import {
-  decodeReceptionSettings,
   loadReceptionSettings,
   personSettingsQueryKey,
+  decodeReceptionSettings,
   setPersonSetting,
   type PersonSettingField,
   type PersonSettingsDeps,
   type ReceptionBlock,
   type ReceptionSettings,
 } from '@/lib/relations/person-settings';
+import { useRelationSettingsLive } from '@/lib/relations/settings-changed-live';
 
 /**
  * **COUPER CE QUE JE REÇOIS D'UNE PERSONNE, SUR LA FICHE D'UN LIEN** — iso
@@ -25,7 +26,8 @@ import {
  * personne est donc une COUPURE.
  *
  * - « Bloquer ses Bring » dès Ami ; « Couper son talkie » dès Proche (sa voix
- *   arrive alors en message vocal).
+ *   arrive alors en message vocal) ; « Couper ses invitations ensemble » dès
+ *   Proche (#17023 : elle ne peut plus m'inviter à regarder ou écouter ensemble).
  * - « Ce que j'écoute » dès Proche (#16831) : un ACCORD, refusé par défaut —
  *   coché, ce que j'écoute sur mon iPhone part vers cette personne (iso
  *   `CirclePersonSwitch`, iOS). Même interrupteur : coché = le champ est vrai.
@@ -37,9 +39,17 @@ import {
 
 type BlockSpec = {
   readonly minLevel: RelationLevel;
-  readonly label: 'circles.settings.blockBring' | 'circles.settings.blockTalkie' | 'circles.settings.listening';
-  readonly detail: 'circles.settings.blockBring.detail' | 'circles.settings.blockTalkie.detail' | 'circles.settings.shareListening.detail';
-  readonly failed: 'circles.settings.blockBring.failed' | 'circles.settings.blockTalkie.failed' | 'circles.settings.shareListening.failed';
+  readonly label: 'circles.settings.blockBring' | 'circles.settings.blockTalkie' | 'circles.settings.blockTogether' | 'circles.settings.listening';
+  readonly detail:
+    | 'circles.settings.blockBring.detail'
+    | 'circles.settings.blockTalkie.detail'
+    | 'circles.settings.blockTogether.detail'
+    | 'circles.settings.shareListening.detail';
+  readonly failed:
+    | 'circles.settings.blockBring.failed'
+    | 'circles.settings.blockTalkie.failed'
+    | 'circles.settings.blockTogether.failed'
+    | 'circles.settings.shareListening.failed';
   /** Ce qui se relit après le réglage : un blocage croisé change ma disponibilité de Bring. */
   readonly refresh: (userId: string) => readonly unknown[] | null;
 };
@@ -59,6 +69,13 @@ const SPECS: Readonly<Record<ReceptionBlock, BlockSpec>> = {
     failed: 'circles.settings.blockTalkie.failed',
     refresh: () => null,
   },
+  togetherBlocked: {
+    minLevel: 'CLOSE',
+    label: 'circles.settings.blockTogether',
+    detail: 'circles.settings.blockTogether.detail',
+    failed: 'circles.settings.blockTogether.failed',
+    refresh: () => null,
+  },
   listeningCategoryShared: {
     minLevel: 'CLOSE',
     label: 'circles.settings.listening',
@@ -75,16 +92,17 @@ export const receptionBlocksFor = (level: RelationLevel): readonly ReceptionBloc
   (Object.keys(SPECS) as ReceptionBlock[]).filter((block) => reaches(level, SPECS[block].minLevel));
 
 const withField = (settings: ReceptionSettings | undefined, field: PersonSettingField, value: boolean): ReceptionSettings => ({
-  ...decodeReceptionSettings(settings),
+  ...(settings ?? decodeReceptionSettings(null)),
   [field]: value,
 });
 
 /**
  * **L'INTERRUPTEUR D'UN RÉGLAGE PAR PERSONNE** — la seule mécanique des coupures
  * de réception (fiche d'un lien) et des partages accordés entre collègues de
- * l'équipe (#16864) : une lecture `GET` partagée, une écriture stricte d'un champ,
- * optimiste, rendue à l'état d'avant sur un refus qui se dit. `disabled` (hors
- * ligne) laisse l'état servi lisible sans offrir un geste voué à l'échec.
+ * l'équipe (#16864) : une lecture `GET` partagée et suivie en direct, une écriture
+ * stricte d'un champ, optimiste, rendue à l'état d'avant sur un refus qui se dit.
+ * `disabled` (hors ligne) laisse l'état servi lisible sans offrir un geste voué à
+ * l'échec.
  */
 export function PersonSettingSwitch({
   userId,
@@ -106,6 +124,7 @@ export function PersonSettingSwitch({
   readonly deps?: PersonSettingsDeps;
 }) {
   const key = personSettingsQueryKey(userId);
+  useRelationSettingsLive({ client: appQueryClient, watched: { userId, scope: 'person' }, enabled: true });
   const settings = useQuery(
     {
       queryKey: key,

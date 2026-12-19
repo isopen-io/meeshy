@@ -54,13 +54,16 @@ import { fileURLToPath } from 'node:url';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const APP = join(HERE, '..');
 
-/** Les onze tables de types du résolveur, plus la liste des routes qu'un indice serveur peut nommer. */
+/** Les douze tables de types du résolveur, plus la liste des routes qu'un indice serveur peut nommer. */
 const TABLES = [
   'EPHEMERAL_ENTITIES',
   'EPHEMERAL_ONLY_TYPES',
   'MOOD_TYPES',
   'REQUEST_TYPES',
   'PROFILE_TYPES',
+  'POSITION_REQUEST_TYPES',
+  'MAP_TYPES',
+  'ANCHORED_MESSAGE_TYPES',
   'PROGRESSION_TYPES',
   'GAME_LEAGUE_TYPES',
   'GAME_SEASON_TYPES',
@@ -71,6 +74,9 @@ const TABLES = [
 
 /** Les paramètres de recherche que la destination « demandes » porte. */
 const PARAMS = ['DISCOVER_TAB_PARAM', 'REQUEST_FILTER_PARAM'];
+
+/** Le paramètre que la carte d'une personne porte (#20540), lu de `lib/shared-locations/map-person.ts`. */
+const MAP_PARAMS = ['MAP_PERSON_PARAM'];
 
 const litteraux = (bloc) => [...bloc.matchAll(/'([^']*)'/g)].map((m) => m[1]);
 
@@ -86,6 +92,7 @@ export function litterauxDuResolveur(
   source,
   vue = readFileSync(join(APP, 'src/lib/discover/view.ts'), 'utf8'),
   tap = readFileSync(join(APP, 'src/lib/notifications/tap-navigation.ts'), 'utf8'),
+  carte = readFileSync(join(APP, 'src/lib/shared-locations/map-person.ts'), 'utf8'),
 ) {
   const lu = {};
   for (const nom of TABLES) {
@@ -96,6 +103,11 @@ export function litterauxDuResolveur(
   for (const nom of PARAMS) {
     const ligne = vue.match(new RegExp(`const ${nom}\\s*=\\s*'([^']*)'`));
     if (ligne === null) throw new Error(`paramètre introuvable dans discover/view.ts : ${nom}`);
+    lu[nom] = ligne[1];
+  }
+  for (const nom of MAP_PARAMS) {
+    const ligne = carte.match(new RegExp(`const ${nom}\\s*=\\s*'([^']*)'`));
+    if (ligne === null) throw new Error(`paramètre introuvable dans shared-locations/map-person.ts : ${nom}`);
     lu[nom] = ligne[1];
   }
   /* La fiche que chaque notification d'un concept ouvre (#9563) : une table
@@ -130,15 +142,27 @@ export function jumeauDuWorker(source) {
 
 const memeListe = (a, b) => a.length === b.length && a.every((valeur, index) => valeur === b[index]);
 
-/** Les adresses que le critère de fin de #7305 nomme, une par famille de destination. */
-const ADRESSES = [
+/**
+ * Les adresses que le critère de fin de #7305 nomme, une par famille de
+ * destination — EXPORTÉE parce qu'un TROISIÈME site les sert : `shellPushUrl`
+ * (`src/lib/push/shell-push-runtime.ts`), le mappage de la coque Capacitor.
+ * Son témoin rejoue CETTE table plutôt que d'en recopier les attentes : une
+ * famille ajoutée ici interroge le worker ET la coque.
+ */
+export const ADRESSES = [
   [{ notificationId: 'x', conversationId: 'abc' }, '/c/abc'],
+  [{ type: 'new_message', conversationId: 'abc', messageId: 'm1' }, '/c/abc'],
+  [{ type: 'voicemail', conversationId: 'abc', messageId: 'm1' }, '/c/abc?message=m1'],
   [{ postId: 'p1', postType: 'STORY' }, '/story/p1'],
   [{ postId: 'p1', postType: 'REEL' }, '/post/p1?from=notification'],
   [{ type: 'friend_new_mood', postId: 'st1', postType: 'STATUS' }, '/mood/st1'],
   [{ type: 'friend_request', friendRequestId: 'fr1' }, '/discover?onglet=requests&demandes=received'],
   [{ type: 'contact_joined', senderUsername: 'awa' }, '/u/awa'],
   [{ type: 'contact_recently_active', senderUsername: 'marie' }, '/u/marie'],
+  [{ type: 'location_ask', senderUsername: 'ada' }, '/u/ada?share=request'],
+  [{ type: 'location_share_requested', senderUsername: 'ada' }, '/u/ada?share=request'],
+  [{ type: 'blood_proximity', userId: 'u1', senderUsername: 'lina' }, '/positions?person=u1'],
+  [{ type: 'community_invite', communityId: 'c1' }, '/communities/c1'],
   [{ type: 'login_new_device' }, '/settings'],
   [{ type: 'badge_earned' }, '/me/progression?section=badges'],
   [{ type: 'level_up', route: 'progression' }, '/me/progression?section=level'],
@@ -146,6 +170,7 @@ const ADRESSES = [
   [{ type: 'game_league_result', route: 'progression' }, '/me/progression/ligue'],
   [{ type: 'game_season_step', route: 'progression' }, '/me/progression/saison'],
   [{ type: 'game_photo_moment', route: 'progression' }, '/me/progression/carnet'],
+  [{ type: 'game_flame_evening', route: 'progression' }, '/me/progression?section=flame'],
   [{ type: 'un_type_sans_ecran' }, '/notifications'],
 ];
 
@@ -196,7 +221,7 @@ export function auditParite({ table, resolveur, jumeau }) {
     );
   }
 
-  for (const nom of [...PARAMS, 'NOTIFICATION_CLICKED_MESSAGE']) {
+  for (const nom of [...PARAMS, ...MAP_PARAMS, 'NOTIFICATION_CLICKED_MESSAGE']) {
     if (resolveur[nom] !== jumeau[nom]) {
       violations.push(`${nom} vaut « ${jumeau[nom]} » dans sw-push.js et « ${resolveur[nom]} » côté page.`);
     }

@@ -90,15 +90,17 @@ final class ConversationDeleteMessageGuardTests: XCTestCase {
                 + "appeler `requestDeleteMessage(_:)`."
         )
 
-        // Deux sites déclenchent la suppression : la barre de réaction rapide
-        // et la feuille « Plus… » (`onDeleteMessage`). Le menu compact
+        // La feuille « Plus… » (`onDeleteMessage`) déclenche la suppression.
+        // La rangée d'actions de la barre de réaction rapide, jamais rendue
+        // (`emojiOnlyMode` n'avait qu'un écrivain, qui le levait), a quitté
+        // `ConversationView+MessageRow.swift` (#21691). Le menu compact
         // (`MessageActionResolver.primaryActions`) ne propose plus jamais
         // `.delete` — ses deux branches mortes (overlay `onDelete`, `.delete`
         // du menu contextuel) ont quitté `ConversationView` avec le cas de
         // l'énumération (#7990).
-        XCTAssertTrue(
-            messageRow.contains("requestDeleteMessage(messageId)"),
-            "la barre de réaction rapide doit appeler `requestDeleteMessage(_:)`."
+        XCTAssertFalse(
+            messageRow.contains("QuickReactionActionsRow"),
+            "la barre de réaction rapide ne porte que ses emojis : aucune porte de suppression à côté."
         )
         let sheets = try source("Features/Main/Views/ConversationView+MessageSheets.swift")
         XCTAssertTrue(

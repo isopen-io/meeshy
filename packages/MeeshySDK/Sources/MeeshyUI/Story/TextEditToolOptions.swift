@@ -143,7 +143,7 @@ public struct TextEditToolOptions: View {
     @Environment(\.colorScheme) private var colorScheme
 
     /// Gabarit commun des pastilles de choix. Compressé de 48 à 38 pt
-    /// (directive user 2026-07-26) pour qu'un maximum de valeurs tienne dans
+    /// pour qu'un maximum de valeurs tienne dans
     /// la largeur : les panneaux les plus fournis — 14 couleurs, 12 fonds —
     /// restent scrollables, décision assumée plutôt qu'un passage à la ligne.
     static let chipHeight: CGFloat = 38
@@ -152,8 +152,8 @@ public struct TextEditToolOptions: View {
 
     public var body: some View {
         // Rangée nue : pas de conteneur de panneau propre (fond arrondi,
-        // contour). C'est `StoryTextEditToolbar` qui pose l'îlot de verre
-        // autour de cette rangée — évite le panneau-dans-panneau et la
+        // contour). C'est l'hôte qui pose son conteneur autour de cette
+        // rangée — évite le panneau-dans-panneau et la
         // troncature verticale des pastilles.
         VStack(spacing: 10) {
             ForEach(Self.parts(for: tool, omitting: omitting), id: \.self) { partie in
@@ -200,7 +200,7 @@ public struct TextEditToolOptions: View {
 
     /// La taille coiffe la liste des polices : c'est une valeur continue, elle
     /// se règle là où on choisit la famille plutôt que derrière une bulle.
-    /// La graisse, elle, vit avec l'alignement (directive user 2026-07-28) —
+    /// La graisse, elle, vit avec l'alignement —
     /// sauf chez l'hôte qui la range avec la police (`omitting`).
 
     private var sizeSlider: some View {
@@ -220,7 +220,7 @@ public struct TextEditToolOptions: View {
                 .font(.system(size: 16))
                 .foregroundStyle(.secondary)
             Text("\(Int(Self.displayedSize(for: textObject)))")
-                .font(.system(size: 12, weight: .bold, design: .monospaced))
+                .font(MeeshyFont.relative(12, weight: .bold, design: .monospaced))
                 .foregroundStyle(.secondary)
                 .frame(width: 34)
         }
@@ -236,7 +236,6 @@ public struct TextEditToolOptions: View {
                    get: { Self.weightSegment(for: textObject) },
                    set: { weight in
                        Self.applyingWeightSegment(weight, to: &textObject)
-                       HapticFeedback.light()
                    })) {
             ForEach(StoryTextWeight.allCases, id: \.self) { weight in
                 Text(TextEditLabels.title(for: weight)).tag(weight)
@@ -277,7 +276,6 @@ public struct TextEditToolOptions: View {
                     let isSel = textObject.parsedTextStyle == style
                     Button {
                         textObject.textStyle = style.rawValue
-                        HapticFeedback.light()
                     } label: {
                         Text("Aa")
                             .font(storyFont(for: style, size: 17))
@@ -332,7 +330,6 @@ public struct TextEditToolOptions: View {
             // « Aucun » s'écrit `nil` : un texte sans effet garde le JSON
             // qu'il avait — même règle que `StoryTextAttributeCycle`.
             textObject.textEffect = effect == StoryTextEffect.none ? nil : effect.rawValue
-            HapticFeedback.light()
         } label: {
             VStack(spacing: 3) {
                 Text(verbatim: "Aa")
@@ -340,7 +337,7 @@ public struct TextEditToolOptions: View {
                     .foregroundStyle(ink)
                     .storyTextEffect(effect, fontSize: 17, textColor: ink)
                 Text(TextEditLabels.title(for: effect))
-                    .font(.system(size: 9, weight: .semibold))
+                    .meeshyScaledFont(9, weight: .semibold)
                     .foregroundStyle(ink.opacity(0.85))
                     .lineLimit(1)
             }
@@ -367,7 +364,6 @@ public struct TextEditToolOptions: View {
                     let isSel = (textObject.textColor ?? "FFFFFF") == hex
                     Button {
                         textObject.textColor = hex
-                        HapticFeedback.light()
                     } label: {
                         colorDot(hex: hex, selected: isSel, size: 32)
                     }
@@ -424,17 +420,16 @@ public struct TextEditToolOptions: View {
 
     private var alignRow: some View {
         HStack(spacing: 10) {
-            alignButton("left", "text.alignleft")
-            alignButton("center", "text.aligncenter")
-            alignButton("right", "text.alignright")
+            alignButton("left", "text.alignleft", label: String(localized: "story.text.align.left.a11y", bundle: .module))
+            alignButton("center", "text.aligncenter", label: String(localized: "story.text.align.center.a11y", bundle: .module))
+            alignButton("right", "text.alignright", label: String(localized: "story.text.align.right.a11y", bundle: .module))
         }
     }
 
-    private func alignButton(_ value: String, _ symbol: String) -> some View {
+    private func alignButton(_ value: String, _ symbol: String, label: String) -> some View {
         let isSel = (textObject.textAlign ?? "center") == value
         return Button {
             textObject.textAlign = value
-            HapticFeedback.light()
         } label: {
             Image(systemName: symbol)
                 .font(.system(size: 15, weight: .semibold))
@@ -447,6 +442,7 @@ public struct TextEditToolOptions: View {
                                     : AnyShapeStyle(Color.gray.opacity(0.18)))
                 )
         }
+        .accessibilityLabel(label)
         .buttonStyle(.plain)
     }
 
@@ -495,10 +491,9 @@ public struct TextEditToolOptions: View {
         let isSel = Self.normalisedCode(textObject.sourceLanguage) == code
         return Button {
             textObject.sourceLanguage = code
-            HapticFeedback.light()
         } label: {
             Text(code.uppercased())
-                .font(.system(size: 12, weight: .semibold))
+                .font(MeeshyFont.relative(12, weight: .semibold))
                 .foregroundStyle(isSel ? Color.white : Color.primary)
                 .frame(minWidth: 38)
                 .frame(height: Self.chipHeight)
@@ -536,7 +531,6 @@ public struct TextEditToolOptions: View {
         return Button {
             textObject.backgroundStyle = style
             textObject.textBg = nil
-            HapticFeedback.light()
         } label: {
             HStack(spacing: 6) {
                 if case .solid(let hex) = style {
@@ -546,7 +540,7 @@ public struct TextEditToolOptions: View {
                         .overlay(Circle().stroke(.white.opacity(0.4), lineWidth: 0.5))
                 }
                 Text(StoryTextBackgroundPresets.label(for: style))
-                    .font(.system(size: Self.chipFontSize, weight: .semibold))
+                    .meeshyScaledFont(Self.chipFontSize, weight: .semibold)
             }
             .foregroundStyle(isSel ? Color.white : Color.primary)
             .padding(.horizontal, 9)
@@ -576,10 +570,9 @@ public struct TextEditToolOptions: View {
                         local.frameShape = shape.rawValue
                         Self.initializeFrameDefaultsIfNeutral(on: &local)
                         textObject = local
-                        HapticFeedback.light()
                     } label: {
                         Text(TextEditLabels.title(for: shape))
-                            .font(.system(size: Self.chipFontSize, weight: .semibold))
+                            .meeshyScaledFont(Self.chipFontSize, weight: .semibold)
                             .foregroundStyle(isSel ? Color.white : Color.primary)
                             .padding(.horizontal, 10)
                             .frame(height: Self.chipHeight)
@@ -617,7 +610,7 @@ public struct TextEditToolOptions: View {
                 .font(.system(size: 14))
                 .foregroundStyle(.secondary)
             Text("×\(String(format: "%.1f", textObject.resolvedFramePaddingScale))")
-                .font(.system(size: 12, weight: .bold, design: .monospaced))
+                .font(MeeshyFont.relative(12, weight: .bold, design: .monospaced))
                 .foregroundStyle(.secondary)
                 .frame(width: 40)
         }
@@ -648,7 +641,7 @@ public struct TextEditToolOptions: View {
                 .font(.system(size: 14, weight: .bold))
                 .foregroundStyle(.secondary)
             Text(String(format: "%.1f", textObject.frameBorderWidth ?? 0))
-                .font(.system(size: 12, weight: .bold, design: .monospaced))
+                .font(MeeshyFont.relative(12, weight: .bold, design: .monospaced))
                 .foregroundStyle(.secondary)
                 .frame(width: 34)
         }
@@ -664,7 +657,6 @@ public struct TextEditToolOptions: View {
                         if (textObject.frameBorderWidth ?? 0) == 0 {
                             textObject.frameBorderWidth = StoryTextAttributeCycle.defaultFrameBorderWidth
                         }
-                        HapticFeedback.light()
                     } label: {
                         colorDot(hex: hex, selected: isSel, size: 28)
                     }
@@ -689,8 +681,8 @@ public struct TextEditToolOptions: View {
     // MARK: - Border
 
     /// Initialise les défauts de bordure si l'utilisateur n'en a jamais défini.
-    /// Posé à l'ouverture du tool border par le parent (`StoryTextEditToolbar`)
-    /// pour offrir un retour visuel immédiat : trait blanc 4pt sur le texte.
+    /// Appliqué par la vue elle-même à l'ouverture de l'outil bordure, pour
+    /// offrir un retour visuel immédiat : trait blanc 4pt sur le texte.
     static func initializeBorderDefaultsIfNeutral(on obj: inout StoryTextObject) {
         if obj.borderColor == nil && obj.borderWidth == nil {
             obj.borderColor = "FFFFFF"
@@ -749,7 +741,7 @@ public struct TextEditToolOptions: View {
                 .font(.system(size: 14, weight: .bold))
                 .foregroundStyle(.secondary)
             Text(Self.outlineWidthLabel(Double(textObject.borderWidth ?? 0)))
-                .font(.system(size: 12, weight: .bold, design: .monospaced))
+                .font(MeeshyFont.relative(12, weight: .bold, design: .monospaced))
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .fixedSize()
@@ -769,7 +761,6 @@ public struct TextEditToolOptions: View {
                         if textObject.borderWidth == nil || textObject.borderWidth == 0 {
                             textObject.borderWidth = 4
                         }
-                        HapticFeedback.light()
                     } label: {
                         colorDot(hex: hex, selected: isSel, size: 28)
                     }

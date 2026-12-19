@@ -29,9 +29,13 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import me.meeshy.sdk.model.CallSummaryMetadata
+import me.meeshy.sdk.model.reading.focal.FocalCallJournalOffer
 import me.meeshy.sdk.model.reading.focal.FocalCallNotice
+import me.meeshy.sdk.model.reading.focal.FocalCallParticipants
 import me.meeshy.sdk.model.reading.focal.FocalCallNoticePresenter
 import me.meeshy.sdk.model.reading.focal.FocalCallTitle
 import me.meeshy.sdk.model.reading.focal.FocalCallTone
@@ -73,18 +77,25 @@ internal fun FocalSpecialRowView(
     when (row) {
         FocalSpecialRow.Deleted -> FocalDeletedRow(onLongPress = callbacks.onLongPress)
         FocalSpecialRow.CallNotice -> content.callSummary?.let { summary ->
+            val liveCallId = LocalFocalLiveCallId.current
             FocalCallNoticeRow(
-                notice = remember(summary, content.callIsOutgoing) { FocalCallNoticePresenter.of(summary, content.callIsOutgoing) },
+                notice = remember(summary, content.callIsOutgoing, liveCallId) { FocalCallNoticePresenter.of(summary, content.callIsOutgoing, liveCallId) },
                 createdAtIso = content.createdAtIso,
                 accentColor = accentColor,
                 onCallBack = callbacks.onCallBack,
                 onLongPress = callbacks.onLongPress,
+                journal = content.callJournalRequest(summary, accentColor),
+                participants = content.callParticipants,
             )
         }
         FocalSpecialRow.JoinNotice, FocalSpecialRow.SystemNotice -> SystemNoticeLine(content = content, callbacks = callbacks, accentColor = accentColor)
         FocalSpecialRow.Empty, FocalSpecialRow.None -> Unit
     }
 }
+
+/** La demande de journal d'après l'appel de cette bulle, ou `null` quand l'appel n'en offre pas (R1.11). */
+private fun BubbleContent.callJournalRequest(summary: CallSummaryMetadata, accent: Color): CallJournalRequest? =
+    if (FocalCallJournalOffer.isOffered(summary)) CallJournalRequest(summary.callId, createdAtIso.orEmpty(), accent) else null
 
 /** Message supprimé : une ligne fantôme italique sans fond, au retrait de la colonne du nom. */
 @Composable
@@ -144,6 +155,24 @@ internal fun FocalCallNoticeRow(
     onCallBack: (() -> Unit)?,
     onLongPress: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    journal: CallJournalRequest? = null,
+    participants: FocalCallParticipants.Roster? = null,
+) {
+    val slot = LocalCallJournal.current
+    Column(modifier = modifier) {
+        FocalCallNoticeCard(notice, createdAtIso, accentColor, onCallBack, onLongPress, participants)
+        if (journal != null && slot != null) FocalCallJournalUnderBubble(journal, slot, alignEnd = notice.isOutgoing)
+    }
+}
+
+@Composable
+private fun FocalCallNoticeCard(
+    notice: FocalCallNotice,
+    createdAtIso: String?,
+    accentColor: Color,
+    onCallBack: (() -> Unit)?,
+    onLongPress: (() -> Unit)?,
+    participants: FocalCallParticipants.Roster?,
 ) {
     val tokens = MeeshyTheme.tokens
     val tint = when (notice.tone) {
@@ -154,12 +183,13 @@ internal fun FocalCallNoticeRow(
     val clock = remember(createdAtIso) { bubbleClockLabel(createdAtIso) }
     val title = notice.titleText()
     val direction = stringResource(if (notice.isOutgoing) R.string.focal_call_outgoing else R.string.focal_call_incoming)
-    val label = listOfNotNull(title, direction, clock, notice.durationLabel, notice.dataLabel).joinToString(", ")
+    val participantsLine = rememberCallParticipantsLine(participants)
+    val label = listOfNotNull(title, participantsLine, direction, clock, notice.durationLabel, notice.dataLabel).joinToString(", ")
     val callAction = stringResource(if (notice.isLive) R.string.focal_call_join_action else R.string.focal_call_callback_action)
     val detailsAction = stringResource(R.string.focal_call_details_action)
     val shape = RoundedCornerShape(MeeshyRadius.lg)
     Row(
-        modifier = modifier.fillMaxWidth().padding(horizontal = MeeshySpacing.lg, vertical = MeeshySpacing.xs),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = MeeshySpacing.lg, vertical = MeeshySpacing.xs),
         horizontalArrangement = if (notice.isOutgoing) Arrangement.End else Arrangement.Start,
     ) {
         Column(
@@ -189,6 +219,12 @@ internal fun FocalCallNoticeRow(
                 CallGlyph(notice, tint)
                 Column(verticalArrangement = Arrangement.spacedBy(MeeshySpacing.xxs)) {
                     Text(text = title, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = tokens.textPrimary, maxLines = 1)
+                    if (participantsLine != null) {
+                        Text(
+                            text = participantsLine, fontSize = 12.sp, fontWeight = FontWeight.Medium,
+                            color = tokens.textSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                     if (notice.isLive) {
                         Text(
                             text = stringResource(R.string.focal_call_join_hint),

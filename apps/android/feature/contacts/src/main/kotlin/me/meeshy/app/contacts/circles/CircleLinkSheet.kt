@@ -34,18 +34,40 @@ import me.meeshy.sdk.model.relation.RelationReceptionSetting
 import me.meeshy.sdk.model.relation.RelationsConfig
 import me.meeshy.sdk.theme.DynamicColorGenerator
 import me.meeshy.ui.component.MeeshyAvatar
+import me.meeshy.ui.component.battery.BatteryPersonSection
+import me.meeshy.ui.component.battery.BatteryPersonSurface
+import me.meeshy.ui.component.fall.FallPersonSection
+import me.meeshy.ui.component.fall.FallPersonSurface
+import me.meeshy.ui.component.inactivity.InactivityPersonSection
+import me.meeshy.ui.component.inactivity.InactivityPersonSurface
+import me.meeshy.ui.component.phonecall.PhoneCallPersonSection
+import me.meeshy.ui.component.phonecall.PhoneCallPersonSurface
+import me.meeshy.ui.component.phonereachability.PhoneReachabilityPersonSection
+import me.meeshy.ui.component.phonereachability.PhoneReachabilityPersonSurface
 import me.meeshy.ui.component.rememberPresence
 import me.meeshy.ui.component.circles.levelIcon
 import me.meeshy.ui.component.circles.levelTitle
 import me.meeshy.ui.component.circles.summaryText
 import me.meeshy.ui.component.circles.tint
+import me.meeshy.ui.component.sleep.SleepPersonSection
+import me.meeshy.ui.component.sleep.SleepPersonSurface
+import me.meeshy.ui.component.motion.MotionPersonSection
+import me.meeshy.ui.component.motion.MotionPersonSurface
+import me.meeshy.ui.component.blooddistance.BloodDistancePersonLine
+import me.meeshy.ui.component.unwell.UnwellPersonSection
+import me.meeshy.ui.component.callavailability.CallAvailabilityPersonSection
+import me.meeshy.ui.component.callavailability.CallAvailabilityPersonSurface
+import me.meeshy.ui.component.unwell.UnwellPersonSurface
+import me.meeshy.ui.component.dailyactivity.DailyActivityPersonSection
+import me.meeshy.ui.component.dailyactivity.DailyActivityPersonSurface
 import me.meeshy.ui.theme.MeeshyTheme
 import me.meeshy.ui.theme.hexColor
 
 /**
  * Les réglages PAR PERSONNE — blocage du Bring, talkie, écoute, position, selon ce que le cercle ouvre
  * ([CirclePersonSetting]) — arrivent chacun avec son lot du jalon 2 (`PUT /relations/:userId/settings`, #14229).
- * « Bloquer ses Bring » (#16617) et « Couper son talkie » (#16675) sont ACTIFS ([CircleReceptionBlockToggle]). Tant qu'un réglage n'est pas
+ * « Bloquer ses Bring » (#16617), « Couper son talkie » (#16675) et « Ce que j'écoute » (#16836) sont ACTIFS
+ * ([CircleReceptionBlockToggle]). Tant qu'un réglage n'est pas
  * livré, la fiche le MONTRE désactivé et DIT pourquoi :
  * ni cachés (on chercherait où ils sont), ni simulés (un interrupteur sans effet est un mensonge). Miroir du drapeau iOS
  * `circle_person_settings`, fermé.
@@ -119,7 +141,7 @@ internal fun CircleLinkSheet(
                     color = tokens.textMuted,
                 )
             } else {
-                if (!CIRCLE_PERSON_SETTINGS_ENABLED && settings.any { it.reception == null }) {
+                if (!CIRCLE_PERSON_SETTINGS_ENABLED && settings.any { it.personSwitch == null }) {
                     Text(
                         text = stringResource(R.string.circles_sheet_settings_unavailable),
                         style = MaterialTheme.typography.bodySmall,
@@ -127,11 +149,11 @@ internal fun CircleLinkSheet(
                     )
                 }
                 settings.forEach { setting ->
-                    val reception = setting.reception
-                    if (reception != null) {
+                    val personSwitch = setting.personSwitch
+                    if (personSwitch != null) {
                         CircleReceptionBlockToggle(
                             userId = link.userId,
-                            setting = reception,
+                            personSwitch = personSwitch,
                             title = stringResource(setting.titleRes()),
                             detail = setting.detailRes()?.let { stringResource(it) },
                         )
@@ -140,6 +162,68 @@ internal fun CircleLinkSheet(
                     }
                 }
             }
+            // La batterie (#14147) : ce que je partage à cette personne, et son état quand elle est en épisode.
+            BatteryPersonSection(
+                userId = link.userId,
+                name = name,
+                surface = BatteryPersonSurface.PERSON_FICHE,
+            )
+            // Le téléphone injoignable (#18737) : son état, et « Prévenir X si mon téléphone est injoignable ».
+            PhoneReachabilityPersonSection(
+                userId = link.userId,
+                name = name,
+                surface = PhoneReachabilityPersonSurface.PERSON_FICHE,
+            )
+            // La chute détectée (#18748) : son épisode, et « Prévenir X si ma montre détecte une chute ».
+            FallPersonSection(
+                userId = link.userId,
+                name = name,
+                surface = FallPersonSurface.PERSON_FICHE,
+            )
+            // La vérification d'inactivité (#18738) : son alerte, et « Prévenir X si je ne réponds pas ».
+            InactivityPersonSection(
+                userId = link.userId,
+                name = name,
+                surface = InactivityPersonSurface.PERSON_FICHE,
+            )
+            // En appel (#18753) : son état, et « Montrer à X que je suis en appel ».
+            PhoneCallPersonSection(
+                userId = link.userId,
+                name = name,
+                surface = PhoneCallPersonSurface.PERSON_FICHE,
+            )
+            // Son sommeil (#18740) : son état, et « Partager mon sommeil avec X », jamais pré-coché.
+            SleepPersonSection(
+                userId = link.userId,
+                name = name,
+                surface = SleepPersonSurface.PERSON_FICHE,
+            )
+            // Son malaise (#18749) : son état, et « Prévenir X si je ne me sens pas bien » au Sang, coché sous l'accord global.
+            UnwellPersonSection(
+                userId = link.userId,
+                name = name,
+                surface = UnwellPersonSurface.PERSON_FICHE,
+            )
+            // Dispo pour un appel (#18743) : son statut, et « Lui montrer quand je suis dispo pour un appel » dès Ami, coché par défaut.
+            CallAvailabilityPersonSection(
+                userId = link.userId,
+                name = name,
+                surface = CallAvailabilityPersonSurface.PERSON_FICHE,
+            )
+            // Ses pas du jour (#18750) : son état, et « Partager mes pas du jour avec X » au Sang, coché sous l'accord global.
+            DailyActivityPersonSection(
+                userId = link.userId,
+                name = name,
+                surface = DailyActivityPersonSurface.PERSON_FICHE,
+            )
+            // Son mode de déplacement (#18742) : son état, et « Partager mon mode de déplacement avec X » au Sang, jamais pré-coché.
+            MotionPersonSection(
+                userId = link.userId,
+                name = name,
+                surface = MotionPersonSurface.PERSON_FICHE,
+            )
+            // Sa distance (#18752) : « à 3,2 km » quand nos deux positions se partagent ; aucun réglage propre.
+            BloodDistancePersonLine(userId = link.userId, name = name)
             Spacer(Modifier.heightIn(min = 16.dp))
         }
     }
@@ -148,6 +232,7 @@ internal fun CircleLinkSheet(
 private fun CirclePersonSetting.titleRes(): Int = when (this) {
     CirclePersonSetting.BLOCK_BRING -> RelationReceptionSetting.BRING.titleRes()
     CirclePersonSetting.TALKIE -> RelationReceptionSetting.TALKIE.titleRes()
+    CirclePersonSetting.TOGETHER -> RelationReceptionSetting.TOGETHER.titleRes()
     CirclePersonSetting.LISTENING -> R.string.circles_settings_listening
     CirclePersonSetting.LIVE_LOCATION -> R.string.circles_settings_location
 }

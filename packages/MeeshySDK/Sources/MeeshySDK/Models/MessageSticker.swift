@@ -51,17 +51,24 @@ public struct MessageSticker: Codable, Equatable, Hashable, Sendable {
     /// rend) : il dit seulement d'où vient le sticker, ce que la passerelle
     /// compte pour le défi « Envoyer N stickers ».
     public let stickerId: String?
+    /// L'ADRESSE du sticker (#23147, `StickerReference`) : un message qui la porte part
+    /// sans pièce jointe. Elle se LIT par la loi partagée (`StickerReference.read`) : une clé
+    /// étrangère reste dehors, une référence illisible vaut absente sans faire tomber le
+    /// descripteur. Les autres champs restent ce que lisent les clients d'avant la référence.
+    public let ref: StickerReference?
 
     public init(templateId: String? = nil,
                 slots: [String: String] = [:],
                 animation: StickerAnimation? = nil,
                 emoji: String? = nil,
-                stickerId: String? = nil) {
+                stickerId: String? = nil,
+                ref: StickerReference? = nil) {
         self.templateId = templateId
         self.slots = slots
         self.animation = animation
         self.emoji = emoji
         self.stickerId = stickerId
+        self.ref = ref
     }
 
     /// Un sticker de « Mes stickers » : seulement son identifiant de bibliothèque, quand c'est
@@ -73,16 +80,18 @@ public struct MessageSticker: Codable, Equatable, Hashable, Sendable {
         return MessageSticker(stickerId: trimmed.lowercased())
     }
 
-    /// Ce qui mérite de VOYAGER : un sticker rendable, ou l'identifiant d'un sticker de bibliothèque.
+    /// Ce qui mérite de VOYAGER : un sticker rendable, l'identifiant d'un sticker de bibliothèque, ou une
+    /// RÉFÉRENCE — un message `sticker` n'a souvent qu'elle (#23147), et la perdre au décodage effacerait
+    /// le sticker de la base comme de la bulle.
     public var ifWireWorthy: MessageSticker? {
-        isRenderable || !(stickerId ?? "").isEmpty ? self : nil
+        isRenderable || !(stickerId ?? "").isEmpty || ref != nil ? self : nil
     }
 
     /// `true` si `templateId` OU `emoji` est non vide — ce qu'un rendu peut
     /// peindre. Une chaîne vide compte comme absente : le fil peut porter
     /// `"templateId": ""` sans que cela désigne quoi que ce soit.
     public var isRenderable: Bool {
-        !(templateId ?? "").isEmpty || !(emoji ?? "").isEmpty
+        !(templateId ?? "").isEmpty || !(displayedEmoji ?? "").isEmpty
     }
 
     /// `self` s'il est rendable, `nil` sinon — le site UNIQUE de la règle
@@ -105,13 +114,45 @@ public struct MessageSticker: Codable, Equatable, Hashable, Sendable {
                        emoji: template.fallbackEmoji)
     }
 
-    /// Un sticker qui n'est qu'un emoji.
+    /// Un sticker qui n'est qu'un emoji : son glyphe, que lit un ancien client,
+    /// et sa référence quand le glyphe est un emoji (#23147).
     public static func emoji(_ emoji: String) -> MessageSticker {
-        MessageSticker(emoji: emoji)
+        MessageSticker(emoji: emoji, ref: EmojiStickerRef(glyph: emoji).map(StickerReference.emoji))
+    }
+
+    /// Un sticker qui part PAR SA RÉFÉRENCE, et rien d'autre (#23147, décision #23141 § 9) : la passerelle refuse
+    /// une référence de pack, de bibliothèque ou de fournisseur posée à côté d'un descripteur hérité. L'emoji garde
+    /// son glyphe, que lit un ancien client.
+    public static func byReference(_ ref: StickerReference) -> MessageSticker {
+        if case .emoji(let emojiRef) = ref { return .emoji(emojiRef.glyph) }
+        return MessageSticker(ref: ref)
+    }
+
+    /// Le type que déclare le message qui porte ce sticker : `sticker` pour une référence que la passerelle
+    /// prouve (pack, bibliothèque, fournisseur), `nil` sinon — l'emoji et le descripteur hérité gardent le
+    /// type du message.
+    public var referenceMessageType: MeeshyMessage.MessageType? {
+        switch ref {
+        case .pack?, .user?, .provider?: return .sticker
+        case .emoji?, nil: return nil
+        }
+    }
+
+    /// Le descripteur hérité seul, sans la référence : ce qu'un TRANSFERT recopie (la passerelle ignore une
+    /// référence de pack sur un transfert et y refuse celle d'un emoji, #23142).
+    public var withoutReference: MessageSticker {
+        MessageSticker(templateId: templateId, slots: slots, animation: animation, emoji: emoji, stickerId: stickerId)
+    }
+
+    /// Ce qu'un lecteur dessine pour l'emoji de ce sticker : la référence d'abord,
+    /// le descripteur hérité sinon.
+    public var displayedEmoji: String? {
+        if case .emoji(let emojiRef)? = ref { return emojiRef.glyph }
+        return emoji
     }
 
     enum CodingKeys: String, CodingKey {
-        case templateId, slots, animation, emoji, stickerId
+        case templateId, slots, animation, emoji, stickerId, ref
     }
 
     /// Décodage TOLÉRANT : chaque clé est optionnelle, `slots` absent vaut
@@ -126,6 +167,7 @@ public struct MessageSticker: Codable, Equatable, Hashable, Sendable {
             .flatMap(StickerAnimation.init(rawValue:))
         emoji = try c.decodeIfPresent(String.self, forKey: .emoji)
         stickerId = try? c.decodeIfPresent(String.self, forKey: .stickerId)
+        ref = try? c.decodeIfPresent(StickerReference.self, forKey: .ref)
     }
 
     /// Encodage minimal : les `nil` sont omis et `slots` vide aussi — le corps
@@ -138,5 +180,6 @@ public struct MessageSticker: Codable, Equatable, Hashable, Sendable {
         try c.encodeIfPresent(animation?.rawValue, forKey: .animation)
         try c.encodeIfPresent(emoji, forKey: .emoji)
         try c.encodeIfPresent(stickerId, forKey: .stickerId)
+        try c.encodeIfPresent(ref, forKey: .ref)
     }
 }

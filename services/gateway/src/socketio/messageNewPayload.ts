@@ -6,7 +6,7 @@ import { resolveWireSenderId } from './messageEditedPayload';
 import { stickerFromMetadata } from '../services/stickers/messageSticker';
 import { servedQuotedMessage } from '../services/messaging/servedQuotedMessage';
 import { attachmentReplyToFromMetadata } from '../services/messaging/attachmentReplySnapshot';
-import { authorProfileDecor, type AuthorAccount } from '../services/appearance/authorProfileDecor';
+import { accountIdentityVersion, authorProfileDecor, type AuthorAccount } from '../services/appearance/authorProfileDecor';
 
 /**
  * Source UNIQUE de la charge utile `message:new`.
@@ -106,6 +106,8 @@ function buildSenderPayload(message: Message) {
     lastName: user?.lastName || '',
     // #10713 — le contour équipé de l'auteur, résolu au registre ; clé absente sans lui.
     ...authorProfileDecor(user as AuthorAccount),
+    // #23242 — la version de l'identité du compte, quand la jointure la porte entière.
+    ...accountIdentityVersion(user),
   };
 }
 
@@ -158,6 +160,8 @@ export function buildMessageNewPayload(
     originalLanguage: message.originalLanguage || 'fr',
     messageType: message.messageType || 'text',
     messageSource: message.messageSource || undefined,
+    // #21177 — l'origine du texte ; absente quand inconnue (aucun marqueur).
+    ...(message.origin ? { origin: message.origin } : {}),
     // Phase 4 §6.2 — voyage jusqu'aux appareils de l'EXPÉDITEUR, et à eux
     // seuls : `stripClientMessageId` le retire du payload des pairs juste avant
     // l'émission. Sans lui, une ligne optimiste ne peut être promue que par la

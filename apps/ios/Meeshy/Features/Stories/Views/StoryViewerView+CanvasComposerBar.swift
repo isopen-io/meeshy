@@ -13,7 +13,7 @@ import MeeshyUI
 // la capture vocale et la soumission du commentaire —, et il se relit sans
 // rien savoir de la carte ni du geste. Le cliquet de taille
 // (`FileSizeBudgetGuardTests`) l'a exigé : le fichier d'origine est en dette
-// héritée et avait grossi en amont ; la directive 2026-08-28 interdit d'y
+// héritée et avait grossi en amont; la interdit d'y
 // ajouter — on extrait d'abord, on ajoute ensuite. Relocalisation pure :
 // aucun comportement ne change.
 
@@ -24,7 +24,7 @@ import MeeshyUI
 /// pour que le wiring `UniversalComposerBar` soit son propre type-metadata
 /// unit.
 ///
-/// Spec user 2026-05-28 : « Il faut avoir qu'une seule zone de saisie de
+/// « Il faut avoir qu'une seule zone de saisie de
 /// commentaire ». L'overlay commentaires affiche uniquement la LISTE +
 /// actions reply/like ; le composer reste celui-ci, toujours présent en bas
 /// de l'écran. Quand l'utilisateur tape « Répondre » sur un commentaire,
@@ -39,7 +39,6 @@ struct StoryComposerBarView: View {
     @Binding var commentEffects: MessageEffects
     @Binding var commentBlurEnabled: Bool
     @Binding var isComposerEngaged: Bool
-    @Binding var showTextEmojiPicker: Bool
     @Binding var hasComposerContent: Bool
     @Binding var emojiToInject: String
     @Binding var composerFocusTrigger: Bool
@@ -56,15 +55,13 @@ struct StoryComposerBarView: View {
     /// top-level sur la story. `pendingMedia` non-nil = commentaire avec UN média.
     /// `place` non-nil = un lieu a été choisi via le picker et voyage jusqu'à
     /// l'envoi, exactement comme n'importe quel autre message/commentaire.
-    let sendComment: (_ text: String, _ effectFlags: Int?, _ parentId: String?, _ pendingMedia: PendingCommentMedia?, _ place: SharedPlace?) -> Void
+    let sendComment: (_ text: String, _ effectFlags: Int?, _ parentId: String?, _ pendingMedia: PendingCommentMedia?, _ place: SharedPlace?, _ sticker: MessageSticker?) -> Void
 
     // Comment attachments + real voice capture (parity with feed/reels composer).
-    @State private var delays = DelayedActions()
     @State private var commentAttachments: [ComposerAttachment] = []
     @State private var showCommentPhotoPicker: Bool = false
     @State private var commentPhotoItems: [PhotosPickerItem] = []
     @State private var showCommentFilePicker: Bool = false
-    @State private var showCommentLocationPicker: Bool = false
     @State private var pendingPlace: SharedPlace? = nil
     /// Ce que la barre dit de SON contenu (texte, enregistrement).
     @State private var barHasContent: Bool = false
@@ -79,6 +76,9 @@ struct StoryComposerBarView: View {
     /// le cache, puis `/mentions/suggestions` sur la story (un post) dès la
     /// deuxième lettre. Le texte est tenu ici pour que le choix puisse
     /// remplacer le `@fragment` en cours dans la barre.
+    /// La réponse PRIVÉE à la story (#21950) : prêtée par le lecteur, elle prime sur la réponse à un commentaire.
+    @Environment(\.storyPrivateReply) private var privateReplyLink
+
     @StateObject private var mentionController = MentionComposerController(context: .composerDraft)
     @State private var commentText = ""
 
@@ -107,21 +107,95 @@ struct StoryComposerBarView: View {
             barHasContent: barHasContent,
             zoneHasPieces: !commentAttachments.isEmpty || pendingPlace != nil,
             attachmentPanelOpen: attachmentPanelOpen,
-            pickerPresented: showCommentPhotoPicker || showCommentFilePicker || showCommentLocationPicker
+            pickerPresented: showCommentPhotoPicker || showCommentFilePicker
         )
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            MentionSuggestionOverlay(controller: mentionController, accentColor: composerAccent) { candidate in
-                commentText = mentionController.insertMention(candidate, into: commentText)
+        composerBar
+        .adaptiveOnChange(of: privateReplyLink.reply.wrappedValue) { _, reply in raiseForPrivateReply(reply) }
+        .adaptiveOnChange(of: storyId) { _, _ in privateReplyLink.reply.wrappedValue = nil }
+    }
+
+    /// « Répondre » du rail : la barre remonte sur la story citée, et la réponse à un commentaire cède.
+    private func raiseForPrivateReply(_ reply: StoryPrivateReply?) {
+        guard reply != nil else { return }
+        replyingToStoryComment = nil
+        isComposerEngaged = true
+        composerFocusTrigger = false
+        Task { @MainActor in composerFocusTrigger = true }
+    }
+
+    private var cancelReplyButton: some View {
+        Button {
+            withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) {
+                replyingToStoryComment = nil
             }
-            composerBar
+        } label: {
+            Image(systemName: "xmark")
+                // Doctrine 82i : glyphe de chrome dans un cadre tap fixe 22×22 → figé.
+                .font(MeeshyFont.fixedGlyph(9, weight: .bold))
+                .foregroundStyle(MeeshyColors.mediaChromeTertiary)
+                .frame(width: 22, height: 22)
+                .background(Circle().fill(Color.white.opacity(MeeshyOpacity.light)))
+                .meeshyTapTarget()
+                .padding(-MeeshyTapTarget.inset(forVisualSide: 22))
+        }
+        .accessibilityLabel(String(localized: "story.viewer.reply.cancel", defaultValue: "Annuler la réponse", bundle: .main))
+    }
+
+    private var hasReplyBanner: Bool {
+        privateReplyLink.reply.wrappedValue != nil || replyingToStoryComment != nil
+    }
+
+    /// La citation au-dessus de la saisie : la story à laquelle on répond en privé, sinon le commentaire.
+    @ViewBuilder
+    private var replyBannerContent: some View {
+        if let reply = privateReplyLink.reply.wrappedValue {
+            StoryPrivateReplyBanner(reply: reply, accentColor: composerAccent) { privateReplyLink.reply.wrappedValue = nil }
+        } else if let reply = replyingToStoryComment {
+            commentReplyBanner(reply)
         }
     }
 
+    private func commentReplyBanner(_ reply: FeedComment) -> some View {
+        HStack(spacing: MeeshySpacing.sm) {
+            RoundedRectangle(cornerRadius: 2)
+                .fill(Color(hex: reply.authorColor))
+                .frame(width: 3, height: 30)
+
+            VStack(alignment: .leading, spacing: 1) {
+                HStack(spacing: MeeshySpacing.xs) {
+                    Image(systemName: "arrowshape.turn.up.left.fill")
+                        .font(MeeshyFont.relative(MeeshyFont.microSize, weight: .semibold))
+                        .foregroundStyle(Color(hex: reply.authorColor))
+                    Text(String(localized: "story.viewer.replyTo", defaultValue: "R\u{00E9}ponse \u{00E0} \(reply.author)", bundle: .main))
+                        .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .semibold))
+                        .foregroundStyle(Color(hex: reply.authorColor))
+                }
+                Text(reply.displayContent)
+                    .font(MeeshyFont.relative(MeeshyFont.footnoteSize))
+                    .foregroundStyle(MeeshyColors.mediaChromeTertiary)
+                    .lineLimit(1)
+            }
+
+            Spacer()
+
+            cancelReplyButton
+        }
+        .padding(.horizontal, MeeshySpacing.md)
+        .padding(.vertical, MeeshySpacing.sm)
+        .background(Color(hex: reply.authorColor).opacity(0.18))
+        .overlay(
+            Rectangle()
+                .fill(Color(hex: reply.authorColor).opacity(0.35))
+                .frame(height: MeeshyBorder.hairline),
+            alignment: .bottom
+        )
+    }
+
     private var composerBar: some View {
-        UniversalComposerBar(
+        attachmentDoors(on: UniversalComposerBar(
             style: .dark,
             mode: .comment,
             foldControl: foldControl,
@@ -134,75 +208,13 @@ struct StoryComposerBarView: View {
             onLanguageChange: { composerLanguage = $0 },
             onFocusChange: { focused in
                 composerIsFocused = focused
-                if focused {
-                    isComposerEngaged = true
-                    // Keyboard opening → dismiss emoji panel
-                    if showTextEmojiPicker {
-                        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-                            showTextEmojiPicker = false
-                        }
-                    }
-                } else {
-                    // Only disengage if emoji panel isn't showing
-                    if !showTextEmojiPicker {
-                        isComposerEngaged = false
-                    }
-                }
+                isComposerEngaged = focused
             },
             // La ZONE de la story fait foi, jamais la copie interne de la barre,
             // qui reste vide : la photo partait sans elle (#9743).
             onSendMessage: { text, _, _ in submitStoryComment(text: text) },
-            onLocationRequest: { showCommentLocationPicker = true },
             textBinding: $commentText,
-            replyBanner: replyingToStoryComment.map { reply in
-                AnyView(
-                    HStack(spacing: MeeshySpacing.sm) {
-                        RoundedRectangle(cornerRadius: 2)
-                            .fill(Color(hex: reply.authorColor))
-                            .frame(width: 3, height: 30)
-
-                        VStack(alignment: .leading, spacing: 1) {
-                            HStack(spacing: MeeshySpacing.xs) {
-                                Image(systemName: "arrowshape.turn.up.left.fill")
-                                    .font(MeeshyFont.relative(MeeshyFont.microSize, weight: .semibold))
-                                    .foregroundColor(Color(hex: reply.authorColor))
-                                Text(String(localized: "story.viewer.replyTo", defaultValue: "R\u{00E9}ponse \u{00E0} \(reply.author)", bundle: .main))
-                                    .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .semibold))
-                                    .foregroundColor(Color(hex: reply.authorColor))
-                            }
-                            Text(reply.displayContent)
-                                .font(MeeshyFont.relative(MeeshyFont.footnoteSize))
-                                .foregroundStyle(MeeshyColors.mediaChromeTertiary)
-                                .lineLimit(1)
-                        }
-
-                        Spacer()
-
-                        Button {
-                            withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) {
-                                replyingToStoryComment = nil
-                            }
-                        } label: {
-                            Image(systemName: "xmark")
-                                // Doctrine 82i : glyphe de chrome dans un cadre tap fixe 22×22 → figé.
-                                .font(.system(size: 9, weight: .bold))
-                                .foregroundStyle(MeeshyColors.mediaChromeTertiary)
-                                .frame(width: 22, height: 22)
-                                .background(Circle().fill(Color.white.opacity(MeeshyOpacity.light)))
-                        }
-                        .accessibilityLabel(String(localized: "story.viewer.reply.cancel", defaultValue: "Annuler la réponse", bundle: .main))
-                    }
-                    .padding(.horizontal, MeeshySpacing.md)
-                    .padding(.vertical, MeeshySpacing.sm)
-                    .background(Color(hex: reply.authorColor).opacity(0.18))
-                    .overlay(
-                        Rectangle()
-                            .fill(Color(hex: reply.authorColor).opacity(0.35))
-                            .frame(height: MeeshyBorder.hairline),
-                        alignment: .bottom
-                    )
-                )
-            },
+            replyBanner: hasReplyBanner ? AnyView(replyBannerContent) : nil,
             customAttachmentsPreview: (commentAttachments.isEmpty && pendingPlace == nil)
                 ? nil
                 : AnyView(CommentAttachmentsTray(attachments: commentAttachments, onRemove: { id in
@@ -214,36 +226,20 @@ struct StoryComposerBarView: View {
             },
             onStartRecording: { audioRecorder.startRecording(); HapticFeedback.medium() },
             onStopRecordingToAttachment: { stopRecordingToAttachment() },
-            onSendRecording: { if stopRecordingToAttachment() { submitStoryComment(text: "") } },
+            onSendRecording: { sendStoryRecording() },
             onCancelRecording: { audioRecorder.cancelRecording() },
             externalIsRecording: audioRecorder.isRecording,
             externalRecordingDuration: audioRecorder.duration,
+            addPanelSeed: .storyReply,
+            emojiBandAtRest: false,
             externalAudioLevels: audioRecorder.audioLevels,
             externalHasContent: !commentAttachments.isEmpty || audioRecorder.isRecording || pendingPlace != nil,
             onPhotoLibrary: { showCommentPhotoPicker = true },
             onFilePicker: { showCommentFilePicker = true },
-            onShowAttachments: {
-                attachmentPanelOpen = true
-                // Attachment carousel opening → dismiss the emoji panel so the
-                // two bottom surfaces never stack.
-                if showTextEmojiPicker {
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-                        showTextEmojiPicker = false
-                    }
-                }
-            },
+            onShowAttachments: { attachmentPanelOpen = true },
             onAttachmentsVisibilityChange: { open in attachmentPanelOpen = open },
-            onRequestTextEmoji: {
-                isComposerEngaged = true
-                // Dismiss keyboard first, then show emoji panel
-                UIApplication.shared.sendAction(
-                    #selector(UIResponder.resignFirstResponder),
-                    to: nil, from: nil, for: nil
-                )
-                delays.run(after: .milliseconds(100)) {
-                    withAnimation(.spring(response: 0.35, dampingFraction: 0.8)) { showTextEmojiPicker = true }
-                }
-            },
+            // La Galerie montre ses médias sur place ; la réponse n'en porte qu'un (#23056).
+            onRecentMediaSelected: { CommentAttachmentIntake.ingest($0, into: &commentAttachments, limit: Self.mediaLimit) },
             injectedEmoji: $emojiToInject,
             isBlurEnabled: $commentBlurEnabled,
             pendingEffects: $commentEffects,
@@ -264,6 +260,7 @@ struct StoryComposerBarView: View {
                 // No-op : `playbackCauses` range chaque état de l'UI (#9821)
             },
             focusTrigger: $composerFocusTrigger,
+            mentionSource: ComposerMentionHost.storyReply.source { .writing(into: $commentText, controller: mentionController) },
             // #6587 — `onRecordingChange` RETIRÉ : déclaré, affecté, jamais
             // invoqué par la barre. Le câbler écraserait `isComposerEngaged`
             // à false en fin d'enregistrement et relâcherait une pause posée
@@ -271,9 +268,17 @@ struct StoryComposerBarView: View {
             onHasContentChange: { hasContent in
                 barHasContent = hasContent
             }
-        )
+        ).modifier(ComposerBarHostDeclaration(host: .storyViewer))
+        // Le lieu se choisit dans l'onglet Position du panneau, sur place : le seul sélecteur de lieu (#23056).
+        .environment(\.composerDrawerPages, .place(accentColor: accentColor) { pendingPlace = $0 }))
         .adaptiveOnChange(of: holdsStory) { _, holds in hasComposerContent = holds }
         .adaptiveOnChange(of: audioRecorder.isRecording) { _, recording in isRecordingVoice = recording }
+    }
+
+    /// Les portes de pièces jointes de la barre : sélecteurs (photothèque,
+    /// fichiers), retouche, caméra, sticker, et la pièce d'un envoi refusé.
+    private func attachmentDoors<Bar: View>(on bar: Bar) -> some View {
+        bar
         .photosPicker(
             isPresented: $showCommentPhotoPicker,
             selection: $commentPhotoItems,
@@ -282,17 +287,11 @@ struct StoryComposerBarView: View {
         )
         .fileImporter(
             isPresented: $showCommentFilePicker,
-            allowedContentTypes: [.item],
+            allowedContentTypes: CommentAttachmentIntake.pickableContentTypes,
             allowsMultipleSelection: false
         ) { result in
             if case .success(let urls) = result {
                 CommentAttachmentIntake.admit(CommentComposerStaging.fileAttachments(from: urls), into: &commentAttachments, limit: Self.mediaLimit)
-            }
-        }
-        .sheet(isPresented: $showCommentLocationPicker) {
-            LocationPickerView(accentColor: accentColor) { place in
-                pendingPlace = place
-                showCommentLocationPicker = false
             }
         }
         .adaptiveOnChange(of: commentPhotoItems) { _, items in
@@ -321,7 +320,7 @@ struct StoryComposerBarView: View {
     /// focus ; le tap sur la story (`dismissComposer`) le relâche. Textes
     /// fusionnés en UNE insertion (au curseur si focus ; sinon en fin de champ
     /// via le canal `injectedEmoji` — cette surface n'a pas de binding texte),
-    /// fichiers routés vers le staging commentaire existant (spec 2026-07-30).
+    /// fichiers routés vers le staging commentaire existant.
     private func handleComposerIngest(_ ingests: [ComposerIngest]) {
         isComposerEngaged = true
         if let block = CommentComposerIngestion.mergedText(from: ingests) {
@@ -352,6 +351,12 @@ struct StoryComposerBarView: View {
     /// modèle de la feuille du fil : une pièce qui se prépare garde tout.
     private func submitStoryComment(text: String) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let reply = privateReplyLink.reply.wrappedValue {
+            // Un message privé est un TEXTE : sans lui, rien ne part, et rien ne devient un commentaire public.
+            guard !trimmed.isEmpty else { return HapticFeedback.warning() }
+            submitPrivateReply(trimmed, to: reply)
+            return
+        }
         let staged = commentAttachments
         switch CommentSendGate.decide(text: trimmed, zone: staged, hasPlace: pendingPlace != nil) {
         case .keepWhilePreparing(let loading):
@@ -364,10 +369,12 @@ struct StoryComposerBarView: View {
         case .send:
             break
         }
-        let media = CommentComposerStaging.firstPendingMedia(in: staged)
+        let place = pendingPlace
+        // #23513 — le sticker de la zone part comme sticker, sa référence seule s'il est seul.
+        let outgoing = CommentStickerWire.outgoing(zone: staged, carriesPlaceOrCitation: place != nil)
+        let media = outgoing.media.first
         commentAttachments = []
         CommentSendTrace.log("story : envoi, texte=\(!trimmed.isEmpty), pièce=\(media != nil)/\(staged.count)")
-        let place = pendingPlace
         pendingPlace = nil
         let effects = commentEffects
         let blur = commentBlurEnabled
@@ -381,7 +388,16 @@ struct StoryComposerBarView: View {
         // à l'ouverture de la réponse (cf. makeStoryCommentRow).
         let parentId = replyingToStoryComment?.parentId ?? replyingToStoryComment?.id
         replyingToStoryComment = nil
-        sendComment(trimmed, effectFlags, parentId, media, place)
+        sendComment(trimmed, effectFlags, parentId, media, place, outgoing.sticker)
+    }
+
+    /// Le message part vers l'auteur ; le lecteur reste, la citation tombe. Un échec rend le texte et la citation.
+    private func submitPrivateReply(_ text: String, to reply: StoryPrivateReply) {
+        privateReplyLink.reply.wrappedValue = nil
+        privateReplyLink.send(text, reply) {
+            privateReplyLink.reply.wrappedValue = reply
+            keepRefusedText(text)
+        }
     }
 
     /// La barre a vidé son champ : le texte d'un envoi refusé y revient.
@@ -389,6 +405,13 @@ struct StoryComposerBarView: View {
         guard !text.isEmpty else { return }
         commentText = ""
         DispatchQueue.main.async { commentText = CommentUnsent.resuming(text, into: commentText) }
+    }
+
+    /// Le texte écrit pendant la prise part avec le vocal (I8).
+    private func sendStoryRecording() {
+        guard stopRecordingToAttachment() else { return }
+        submitStoryComment(text: commentText)
+        commentText = ""
     }
 
     @discardableResult

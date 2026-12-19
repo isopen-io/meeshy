@@ -23,11 +23,14 @@ function thumbnailOf(media: StoryPlaybackMedia): string {
 }
 
 export function storySendRequest(story: StoryPlaybackStory, record: (postId: string) => unknown = recordShareAction): SendSheetRequest {
-  const url = publicationShareUrl(story.id);
+  const url = publicationShareUrl(story.id, 'STORY');
   const media = story.media?.[0];
   const thumb = media === undefined ? '' : thumbnailOf(media);
   const text = story.content?.trim() ?? '';
+  const file = media === undefined ? '' : storyMediaUrl(media);
+  const saved = media === undefined || file === '' ? null : { id: media.id, fileUrl: file, mimeType: media.mimeType ?? '', originalName: '' };
   return {
+    ...(saved === null ? {} : { save: () => import('@/lib/media/save-piece').then(({ savePiece }) => savePiece(saved)) }),
     intent: 'share',
     payload: {
       kind: 'publication',
@@ -45,4 +48,5 @@ export function storySendRequest(story: StoryPlaybackStory, record: (postId: str
   };
 }
 
-export const openStorySend = (story: StoryPlaybackStory): void => openSendSheet(storySendRequest(story));
+export const openStorySend = (story: StoryPlaybackStory, extras: Pick<SendSheetRequest, 'shareOut' | 'save'> = {}): void =>
+  openSendSheet({ ...storySendRequest(story), ...extras });

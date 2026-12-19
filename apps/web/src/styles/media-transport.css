@@ -1,9 +1,11 @@
 /**
  * LA BARRE DE LECTURE DE LA VISIONNEUSE (#6359, #9577) — la feuille voyage
  * avec son composant, jamais dans `app.css`. La barre ne porte que la piste,
- * d'un bord à l'autre de l'écran : 32 de haut pour le doigt, rail de 4,
- * pastille de 14. La pastille reste entière aux deux bouts (elle se déplace
- * sur la largeur moins son diamètre), jamais à demi hors de l'écran.
+ * d'un bord à l'autre de l'écran : une bande de 32 dont la prise déborde de 6
+ * au-dessus et au-dessous (44 pour le doigt), rail de 4, pastille de 14. La pastille reste entière aux deux bouts (son
+ * chariot fait la largeur moins son diamètre), jamais à demi hors de l'écran.
+ * Remplissage et pastille lisent `--media-transport-progress`, écrite à même la
+ * piste par le composant : `transform` et `translate`, jamais `left`.
  */
 
 .media-transport {
@@ -24,6 +26,13 @@
   outline-offset: 2px;
 }
 
+.media-transport-track::before {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  inset-block: -6px;
+}
+
 .media-transport-rail,
 .media-transport-fill {
   position: absolute;
@@ -41,62 +50,55 @@
 .media-transport-fill {
   background-color: var(--accent, #6366f1);
   transform-origin: left center;
+  transform: scaleX(var(--media-transport-progress, 0));
+}
+
+.media-transport-carriage {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  right: 14px;
+  height: 14px;
+  margin-top: -7px;
+  translate: calc(var(--media-transport-progress, 0) * 100%) 0;
+  pointer-events: none;
 }
 
 .media-transport-thumb {
   position: absolute;
-  top: 50%;
+  inset-block: 0;
+  left: 0;
   width: 14px;
-  height: 14px;
-  margin-top: -7px;
-  translate: calc(var(--media-transport-progress, 0) * -14px) 0;
   border-radius: 9999px;
   background-color: #fff;
   box-shadow: 0 1px 2px rgb(0 0 0 / 30%);
 }
 
-.media-transport-more {
-  position: relative;
-}
-
-/* Le menu s'ouvre du côté de la SCÈNE, aligné sur le bas de « ⋯ » : il ne
-   recouvre ni les actions voisines de la colonne, ni la piste sous elle. Il
-   prend le doigt lui-même : la colonne qui le porte flotte sur la scène en
-   laissant passer les gestes du plateau (#9578). */
-.media-transport-menu {
-  pointer-events: auto;
+.media-transport-scrub {
   position: absolute;
-  inset-inline-end: calc(100% + 0.5rem);
-  bottom: 0;
-  z-index: 10;
-  display: flex;
-  flex-direction: column;
-  min-width: 11rem;
-  padding: 0.375rem;
-  border-radius: 0.875rem;
-  background-color: rgb(28 28 30 / 94%);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 45%);
-}
-
-.media-transport-menu [role='group'] {
-  display: flex;
-  flex-direction: column;
-}
-
-.media-transport-menu-item {
-  display: flex;
-  align-items: center;
-  min-height: 2.75rem;
-  padding-inline: 0.75rem;
-  border-radius: 0.5rem;
-  text-align: start;
-  font-size: 0.9375rem;
-  color: #fff;
-}
-
-.media-transport-menu-item[aria-checked='true'] {
-  color: var(--accent, #6366f1);
+  bottom: 100%;
+  margin-bottom: 0.25rem;
+  padding: 0.125rem 0.5rem;
+  border-radius: 9999px;
+  color: var(--color-on-media);
+  font-size: 0.8125rem;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  /* Le centrage vit DANS `transform` : `translate` posé à côté d'un `transform`
+     dans la même règle est retiré par le minifieur, et la bulle partait du
+     bord de la pastille. */
+  transform: translate(-50%, 4px);
+  transition:
+    opacity var(--motion-reduced-duration) var(--motion-reduced),
+    transform var(--motion-reduced-duration) var(--motion-reduced);
+}
+
+.media-transport-scrub[data-shown='true'] {
+  opacity: 1;
+  transform: translate(-50%, 0);
 }
 
 /**
@@ -115,9 +117,108 @@
   margin: -2rem 0 0 -2rem;
   border-radius: 9999px;
   color: var(--color-on-media);
-  background-color: var(--color-scrim);
   opacity: 0.55;
-  transition: opacity 200ms ease;
+  transition: opacity var(--motion-reduced-duration) var(--motion-reduced);
+}
+
+.media-viewer-center-glyph {
+  display: grid;
+  place-items: center;
+  animation: media-viewer-glyph-swap var(--motion-morph-duration) var(--motion-morph);
+}
+
+@keyframes media-viewer-glyph-swap {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+}
+
+/* LE TAMPON (#21530) — l'anneau du kit autour du bouton central : la lecture
+   est demandée, l'image attend. Il ne prend pas le doigt. */
+.media-viewer-buffering {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  display: grid;
+  place-items: center;
+  width: 76px;
+  height: 76px;
+  margin: -38px 0 0 -38px;
+  pointer-events: none;
+  animation: media-viewer-fade-in var(--motion-rise-duration) var(--motion-rise);
+}
+
+/* LA PASTILLE « EN PAUSE » d'un appui long : le verre du kit, seule au centre. */
+.media-viewer-paused-badge {
+  position: absolute;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.375rem 0.75rem;
+  border-radius: 9999px;
+  color: var(--color-on-media);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  pointer-events: none;
+  animation: media-viewer-badge-in var(--motion-rise-duration) var(--motion-rise);
+}
+
+@keyframes media-viewer-badge-in {
+  from {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+}
+
+@keyframes media-viewer-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* LE SAUT DE 10 S (#21530) — le sens du saut pulse sur le tiers touché, sans
+   texte ; le plateau ne clignote plus. */
+.media-viewer-seek-pulse {
+  position: absolute;
+  top: 50%;
+  display: flex;
+  align-items: center;
+  margin-top: -0.75rem;
+  color: var(--color-on-media);
+  opacity: 0;
+  pointer-events: none;
+  animation: media-viewer-seek-pulse var(--motion-travel-duration) var(--motion-rise);
+}
+
+.media-viewer-seek-pulse > * + * {
+  margin-inline-start: -0.75rem;
+}
+
+.media-viewer-seek-pulse[data-viewer-seek-pulse='backward'] {
+  left: 16.6%;
+  translate: -50% 0;
+}
+
+.media-viewer-seek-pulse[data-viewer-seek-pulse='forward'] {
+  right: 16.6%;
+  translate: 50% 0;
+  rotate: 180deg;
+}
+
+@keyframes media-viewer-seek-pulse {
+  0% {
+    opacity: 0;
+    transform: scale(0.7);
+  }
+  30% {
+    opacity: 0.9;
+    transform: scale(1.1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1);
+  }
 }
 
 /**
@@ -139,7 +240,31 @@
 @media (prefers-reduced-motion: reduce) {
   .media-transport-fill,
   .media-transport-thumb,
+  .media-transport-scrub,
   .media-viewer-center-toggle {
     transition: none;
+  }
+
+  .media-viewer-center-glyph,
+  .media-viewer-buffering,
+  .media-viewer-paused-badge {
+    animation: none;
+  }
+
+  .media-viewer-seek-pulse {
+    animation-name: media-viewer-seek-fade;
+    --reduced-fade: 150ms;
+  }
+}
+
+@keyframes media-viewer-seek-fade {
+  0% {
+    opacity: 0;
+  }
+  30% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
   }
 }

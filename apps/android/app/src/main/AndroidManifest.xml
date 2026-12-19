@@ -37,6 +37,9 @@
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
     <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <!-- Activité physique (Android 10+) : le podomètre de « Partager mes pas du jour » (#18750) et le mode de
+         déplacement (#18742, écart G1 #21147). Demandée seulement à l'activation de l'accord, jamais au démarrage. -->
+    <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
 
@@ -164,7 +167,7 @@
                 <data android:scheme="https" android:host="www.meeshy.me" android:pathPrefix="/post/" />
             </intent-filter>
             <!-- App Link : un reel (/reel/{id}) et une story (/story/{id}) partages. Connecte, ils ouvrent les reels /
-                 le detail du post ; sans session, l'ecran visiteur montre leur contenu public (VisitorLinkGate). Jamais
+                 la visionneuse sur cette story ; sans session, l'ecran visiteur montre leur contenu public (VisitorLinkGate). Jamais
                  /stories/ : /stories/new et /stories/mine sont des pages du web, et iOS ne revendique que /story/*. -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
@@ -204,7 +207,6 @@
                 <data android:scheme="https" />
                 <data android:host="meeshy.me" />
                 <data android:host="www.meeshy.me" />
-                <data android:host="app.meeshy.me" />
                 <data android:path="/me" />
                 <data android:pathPrefix="/me/" />
                 <data android:pathPrefix="/c/" />
@@ -219,6 +221,8 @@
                 <data android:pathPrefix="/communities/" />
                 <data android:pathPrefix="/hashtag/" />
                 <data android:pathPrefix="/signup" />
+                <!-- lot: carte-de-contenu-19333 — l'humeur partagée (/mood/{id}) s'ouvre sur son post, comme sa cible suivie. -->
+                <data android:pathPrefix="/mood/" />
             </intent-filter>
         </activity>
 
@@ -307,6 +311,14 @@
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
 
+        <!-- Le réveil du talkie d'urgence (#17144) : un push FCM haute priorité `talkie_incoming` le démarre, il pose
+             « X vous parle », rattrape la voix par la socket (`talkie:join`) et la fait sortir. Même type que le Bring
+             (mediaPlayback, déjà déclaré) : aucune nouvelle déclaration de service au premier plan. -->
+        <service
+            android:name=".talkie.TalkieWakeService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+
         <receiver
             android:name=".bring.BringStopReceiver"
             android:exported="false" />
@@ -350,10 +362,39 @@
             android:name=".push.PushDismissReceiver"
             android:exported="false" />
 
+        <!-- #21147 : les transitions d'Activity Recognition (mode de déplacement), visées par le PendingIntent de l'app seule. -->
+        <receiver
+            android:name=".motion.MotionTransitionReceiver"
+            android:exported="false" />
+
         <!-- Bouton « Refuser » de la notification d'appel (CallStyle) -->
         <receiver
             android:name=".push.DeclineCallReceiver"
             android:exported="false" />
+
+        <!-- Bouton « Je vais bien » de la question « Tout va bien ? » (#18738) : POST /me/wellness/ok -->
+        <receiver
+            android:name=".inactivity.WellnessOkReceiver"
+            android:exported="false" />
+
+        <!-- Boutons « Oui » / « Non » de « Tu as la charge ? » : POST /relations/battery/asks/:askId/answer -->
+        <receiver
+            android:name=".battery.BatteryAskAnswerReceiver"
+            android:exported="false" />
+
+        <!-- Widget « Ma Flamme » (#20566, miroir de MeeshyWidgets.GameFlameWidget iOS) : la Flamme et les
+             actes du jour, lus au cache ; un appui ouvre Ma Légende. -->
+        <receiver
+            android:name=".widget.GameFlameWidgetReceiver"
+            android:exported="false"
+            android:label="@string/widget_game_flame_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/game_flame_widget_info" />
+        </receiver>
 
         <!-- Home-screen widget: unread-count scaffold (feature-parity.md
              "Home-screen widgets" — first sub-slice). Parity target: iOS

@@ -10,6 +10,7 @@ import android.media.MediaCodec
 import android.media.MediaFormat
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
@@ -24,6 +25,8 @@ import kotlinx.coroutines.launch
 import me.meeshy.app.calls.ActiveCallSnapshotHolder
 import me.meeshy.sdk.model.relation.AdtsFormat
 import me.meeshy.sdk.model.relation.TalkieAdts
+import me.meeshy.sdk.model.relation.TalkieWaveLaw
+import me.meeshy.sdk.talkie.TalkieLevelMeter
 import timber.log.Timber
 
 /**
@@ -33,7 +36,9 @@ import timber.log.Timber
  *
  * - Le mode silencieux est RESPECTÉ : sonnerie coupée ou vibreur ⇒ rien ne sort (l'indicateur reste, « Couper » aussi).
  * - Pendant un appel, rien ne sort : la passerelle coupe déjà (`cut`), et le son reste à l'appel.
- * - La voix se mêle à ce qui joue déjà en le baissant (focus transitoire « may duck »), jamais en le coupant.
+ * - Ce qu'on écoutait se met en PAUSE pendant la voix, puis reprend (#18821, iso #18820) : focus transitoire SANS
+ *   baisse de volume. Les lecteurs Meeshy (ExoPlayer, `AudioFocusCoordinator`) s'interrompent et reprennent au retour du
+ *   focus, les autres apps aussi ; une pause de l'utilisateur entre-temps l'emporte sur la reprise.
  */
 @Singleton
 class TalkieVoicePlayer @Inject constructor(
@@ -48,7 +53,7 @@ class TalkieVoicePlayer @Inject constructor(
         .setUsage(AudioAttributes.USAGE_MEDIA)
         .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
         .build()
-    private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+    private val focus = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
         .setAudioAttributes(attributes)
         .build()
 
@@ -183,6 +188,7 @@ class TalkieVoicePlayer @Inject constructor(
                     val pcm = ByteArray(info.size)
                     decoder.getOutputBuffer(index)?.apply { position(info.offset); get(pcm) }
                     decoder.releaseOutputBuffer(index, false)
+                    TalkieLevelMeter.incoming.push(pcmLevel(pcm))
                     track?.let { piste ->
                         piste.write(pcm, 0, pcm.size)
                         writtenFrames += pcm.size / (BYTES_PER_SAMPLE * piste.channelCount)
@@ -201,7 +207,15 @@ class TalkieVoicePlayer @Inject constructor(
             }
         }
 
+        /** Le niveau de la voix reçue (#17315), que l'onde de l'en-tête lit à chaque image : PCM 16 bits little-endian. */
+        private fun pcmLevel(pcm: ByteArray): Float {
+            val samples = ShortArray(pcm.size / BYTES_PER_SAMPLE)
+            ByteBuffer.wrap(pcm).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(samples)
+            return TalkieWaveLaw.rms(samples)
+        }
+
         private fun close() {
+            TalkieLevelMeter.incoming.reset()
             codec?.runCatching { stop(); release() }
             codec = null
             track?.runCatching { release() }

@@ -46,10 +46,11 @@ class FeedPostOptionsMenuSemanticsTest {
     }
 
     @Test
-    fun `someone else's post lists open, share and report, never pin or delete`() {
+    fun `someone else's post lists open, send and report, never share, pin or delete`() {
         card(isOwn = false)
 
-        listOf("Open", "Share", "Report").forEach { compose.onAllNodesWithText(it).assertCountEquals(1) }
+        listOf("Open", "Send", "Report").forEach { compose.onAllNodesWithText(it).assertCountEquals(1) }
+        compose.onAllNodesWithText("Share").assertCountEquals(0)
         listOf("Pin", "Delete").forEach { compose.onAllNodesWithText(it).assertCountEquals(0) }
     }
 

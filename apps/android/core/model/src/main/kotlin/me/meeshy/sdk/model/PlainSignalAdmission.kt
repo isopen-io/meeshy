@@ -4,7 +4,8 @@ import me.meeshy.sdk.model.translation.DeviceTranslationEligibility
 
 /**
  * **RÉAGIR, ÉPINGLER, DÉSÉPINGLER, SUPPRIMER POUR TOUS** (#13790) : en bout en bout, ces gestes voyagent en SIGNAUX chiffrés
- * (`POST /e2ee/conversations/:id/signals`, #13142) que l'Android natif ne sait pas encore sceller (#13015). Leurs routes en clair
+ * (`POST /e2ee/conversations/:id/signals`, #13142) que l'Android natif ne scelle pas encore (#13202) — il n'en applique,
+ * à la réception, que la suppression pour tous (#18981). Leurs routes en clair
  * y répondent `409 E2EE_SIGNAL_CHANNEL_REQUIRED`, mais la passerelle a déjà lu l'emoji et le message visé : le geste ne doit
  * jamais partir. iOS les envoie par le canal ; [MessageActionPolicy] porte la loi PARTAGÉE (qui les offre), et cette loi-ci
  * dit ce que CE client peut en faire tant qu'il n'a pas le canal.
@@ -14,9 +15,19 @@ import me.meeshy.sdk.model.translation.DeviceTranslationEligibility
  */
 object PlainSignalAdmission {
 
-    /** Ce que l'appareil sait de la conversation, le fil compris : un fil qui MONTRE du bout en bout la ferme (#13099). */
-    fun clearanceOf(conversation: ConversationClearance, threadShowsEndToEnd: Boolean): ConversationClearance =
-        if (threadShowsEndToEnd) ConversationClearance.END_TO_END else conversation
+    /**
+     * Ce que l'appareil sait de la conversation, le fil compris : un fil qui MONTRE du bout en bout la ferme (#13099), sauf
+     * quand CET appareil scelle les gestes de ce tête-à-tête en signaux chiffrés ([sealsSignals], #14618).
+     */
+    fun clearanceOf(
+        conversation: ConversationClearance,
+        threadShowsEndToEnd: Boolean,
+        sealsSignals: Boolean = false,
+    ): ConversationClearance = when {
+        !threadShowsEndToEnd -> conversation
+        sealsSignals -> ConversationClearance.CLEAR
+        else -> ConversationClearance.END_TO_END
+    }
 
     /** Menu, barre d'emoji, bulle, sélection : le geste n'existe que vers une conversation CONNUE claire. */
     fun offers(clearance: ConversationClearance): Boolean = clearance == ConversationClearance.CLEAR

@@ -130,9 +130,20 @@ public extension RelationsEndpoint {
     /// déclaration le transport ne rend qu'une phrase (`MeeshyError.server(409, _)`) et un
     /// lâcher se confondrait avec une panne. Les deux lectures (`GET /relations`,
     /// `GET /relations/config`) gardent la forme d'erreur qu'elles ont.
+    ///
+    /// Le relevé à la demande de la batterie (#14147) lit son code : `BATTERY_PULL_TOO_SOON` dit « déjà demandé il y a
+    /// moins de 5 minutes », `BATTERY_PULL_FORBIDDEN` retire le bouton.
     var rejectionPolicy: MeeshyEndpointRejectionPolicy {
         switch self {
-        case .byUserIdRitual, .byUserIdLevel: return .structured
+        case .byUserIdRitual, .byUserIdLevel, .byUserIdBatteryPull: return .structured
+        // « Tu as la charge ? » : `BATTERY_PULL_TOO_SOON`, `BATTERY_PULL_FORBIDDEN`, `BATTERY_ASK_GONE` changent ce que
+        // l'écran dit (« déjà demandé », bouton retiré, « la demande a expiré »).
+        case .byUserIdBatteryAsk, .batteryAsksByAskIdAnswer: return .structured
+        // « Tu es où ? » (#23175) : trop tôt, fermé, demande disparue changent ce que l'écran dit.
+        case .byUserIdLocationAsk, .locationAsksByAskIdAnswer, .byUserIdLocationKnown: return .structured
+        // `RELATION_BLOOD_LOCKED` (409, #20361) : une coupure envers un Sang verrouillé ; l'écran lit le code, jamais la phrase.
+        case .byUserIdSettings, .byUserIdBatterySettings, .byUserIdFallSettings, .byUserIdInactivitySettings,
+             .byUserIdPhoneCallSettings, .byUserIdPhoneReachabilitySettings, .byUserIdBloodBundle: return .structured
         default: return .opaque
         }
     }

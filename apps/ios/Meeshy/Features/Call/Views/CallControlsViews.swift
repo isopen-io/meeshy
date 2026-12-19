@@ -64,8 +64,8 @@ extension CallControlsCopy {
         switch notice {
         case .mutedBy(let name):
             return String(format: String(localized: "call.moderation.mutedBy", defaultValue: "%@ a coupé votre micro", bundle: .main), name)
-        case .inviteFailed:
-            return String(localized: "call.invite.failed", defaultValue: "Impossible d’inviter cette personne", bundle: .main)
+        case .inviteFailed(let code, let name):
+            return inviteRefusal(code: code, name: name)
         case .actionFailed:
             return String(localized: "call.moderation.failed", defaultValue: "Action impossible pour le moment", bundle: .main)
         case .removed(let name):
@@ -74,6 +74,30 @@ extension CallControlsCopy {
             return String(format: String(localized: "call.invite.declined", defaultValue: "%@ a refusé", bundle: .main), name)
         case .inviteUnanswered(let name):
             return String(format: String(localized: "call.invite.unanswered", defaultValue: "%@ n’a pas répondu", bundle: .main), name)
+        }
+    }
+
+    /// Le mot d'un refus d'invitation, code par code, comme le web
+    /// (`apps/web/src/lib/calls/call-control-text.ts`, #20821). Un code sans
+    /// phrase propre dit « Impossible d’inviter cette personne ».
+    private static func inviteRefusal(code: String, name: String) -> String {
+        switch code {
+        case "RATE_LIMITED":
+            return String(localized: "call.invite.rateLimited", defaultValue: "Trop de tentatives : réessayez dans un instant", bundle: .main)
+        case "SERVICE_UNAVAILABLE":
+            return String(localized: "call.invite.unavailable", defaultValue: "La vérification n’a pas abouti : réessayez dans un instant", bundle: .main)
+        case "NOT_A_CONTACT":
+            return String(format: String(localized: "call.invite.notContact", defaultValue: "%@ n’est pas dans vos contacts", bundle: .main), name)
+        case "ALREADY_IN_CALL":
+            return String(format: String(localized: "call.invite.alreadyIn", defaultValue: "%@ est déjà dans l’appel", bundle: .main), name)
+        case "MAX_PARTICIPANTS_REACHED":
+            return String(localized: "call.invite.full", defaultValue: "L’appel est complet", bundle: .main)
+        case "PERMISSION_DENIED":
+            return String(localized: "call.invite.denied", defaultValue: "Vous n’avez pas ce droit dans cet appel", bundle: .main)
+        case "CALL_NOT_ACTIVE":
+            return String(localized: "call.invite.notActive", defaultValue: "L’appel n’est plus actif", bundle: .main)
+        default:
+            return String(localized: "call.invite.failed", defaultValue: "Impossible d’inviter cette personne", bundle: .main)
         }
     }
 
@@ -122,6 +146,19 @@ struct CallFloatingReactionsLayer: View, Equatable {
     }
 }
 
+/// #24196 — un texte posé à même la vidéo : contour fin (quatre ombres d'un demi-point) et ombre
+/// portée douce, lisible sur une mire claire comme sur une scène sombre, sans pastille de verre.
+struct CallTextOnMediaOutline: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .shadow(color: MeeshyColors.mediaBackdrop.opacity(0.85), radius: 0, x: 0.6, y: 0)
+            .shadow(color: MeeshyColors.mediaBackdrop.opacity(0.85), radius: 0, x: -0.6, y: 0)
+            .shadow(color: MeeshyColors.mediaBackdrop.opacity(0.85), radius: 0, x: 0, y: 0.6)
+            .shadow(color: MeeshyColors.mediaBackdrop.opacity(0.85), radius: 0, x: 0, y: -0.6)
+            .shadow(color: MeeshyColors.mediaBackdrop.opacity(0.5), radius: 3, x: 0, y: 1)
+    }
+}
+
 private struct CallFloatingReactionView: View {
     let reaction: CallFloatingReaction
     let reduceMotion: Bool
@@ -134,13 +171,11 @@ private struct CallFloatingReactionView: View {
                 .scaleEffect(launched && !reduceMotion ? 2.4 : 1.6, anchor: .bottom)
             Text(CallControlsCopy.reactionAuthor(reaction.author))
                 .font(.caption2.weight(.semibold))
-                .foregroundColor(.white)
+                .foregroundStyle(Color.white)
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .frame(maxWidth: 128)
-                .padding(.horizontal, MeeshySpacing.sm)
-                .padding(.vertical, 2)
-                .callChromeGlass(in: Capsule())
+                .modifier(CallTextOnMediaOutline())
         }
         .offset(y: launched && !reduceMotion ? -260 : 0)
         .opacity(launched ? 0 : 1)
@@ -159,11 +194,14 @@ struct CallInviteStrip: View, Equatable {
         HStack(spacing: MeeshySpacing.sm) {
             ForEach(invites) { invite in
                 HStack(spacing: MeeshySpacing.xsPlus) {
-                    LivePresence { MeeshyAvatar(name: invite.displayName, context: .typingIndicator, avatarURL: invite.avatar,
-                                 presenceState: PresenceManager.shared.knownPresenceState(for: invite.userId)) }
+                    MeeshyKnownIdentity(invite.userId) { ring in
+                        LivePresence { MeeshyAvatar(name: invite.displayName, context: .typingIndicator, avatarURL: invite.avatar,
+                                                    presenceState: PresenceManager.shared.knownPresenceState(for: invite.userId),
+                                                    ring: ring) }
+                    }
                     Text(invite.displayName)
                         .font(.footnote.weight(.semibold))
-                        .foregroundColor(.white)
+                        .foregroundStyle(Color.white)
                         .lineLimit(1)
                     Text(CallControlsCopy.ringing)
                         .font(.caption)
@@ -178,38 +216,6 @@ struct CallInviteStrip: View, Equatable {
         // #8735 — une information, pas un contrôle : elle ne vole aucun
         // toucher à ce qui est dessous.
         .allowsHitTesting(false)
-    }
-}
-
-/// Le mot de retour d'un contrôle, qui s'efface seul.
-struct CallControlsNoticePill: View, Equatable {
-    let notice: CallControlsNotice
-    let onDismiss: () -> Void
-
-    static func == (lhs: Self, rhs: Self) -> Bool { lhs.notice == rhs.notice }
-
-    var body: some View {
-        HStack(spacing: MeeshySpacing.xsPlus) {
-            Text(CallControlsCopy.notice(notice))
-                .font(.footnote.weight(.medium))
-                .foregroundColor(.white)
-                .lineLimit(2)
-            Button(action: onDismiss) {
-                Image(systemName: "xmark")
-                    .font(.caption.weight(.bold))
-                    .foregroundColor(MeeshyColors.mediaChromeSecondary)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(CallRecordingCopy.close)
-        }
-        .padding(.leading, MeeshySpacing.mdPlus)
-        .callChromeGlass(in: Capsule())
-        .task(id: notice) {
-            guard await cancellableSleep(for: .seconds(4)), !Task.isCancelled else { return }
-            onDismiss()
-        }
     }
 }
 
@@ -235,7 +241,7 @@ struct CallAddPeopleSheet: View {
                 if loaded && candidates.isEmpty {
                     Text(CallControlsCopy.addPeopleEmpty)
                         .font(.body)
-                        .foregroundColor(.secondary)
+                        .foregroundStyle(Color.secondary)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     List(candidates, id: \.id) { friend in
@@ -251,7 +257,7 @@ struct CallAddPeopleSheet: View {
                                     .font(.body)
                                 Spacer()
                                 Image(systemName: "phone.badge.plus")
-                                    .foregroundColor(MeeshyColors.indigo500)
+                                    .foregroundStyle(MeeshyColors.indigo500)
                                     .accessibilityHidden(true)
                             }
                             .frame(minHeight: 44)
