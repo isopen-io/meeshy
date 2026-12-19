@@ -1,6 +1,7 @@
 {
   "_doc": "La carte d’une position en direct chiffrée, scellée dans le contenu (#24660). Hors de content.vectors.json, qui reste identique à l’octet.",
   "contract": "meeshy-e2ee-content-live-location",
+  "clockToleranceMs": 60000,
   "cases": [
     {
       "name": "card-one-hour",
@@ -13,13 +14,13 @@
         "authorDeviceId": 3,
         "text": "📍 Position en direct · 1 h",
         "liveLocation": {
-          "shareId": "q1w2e3r4t5y6u7i8o9p0Aa",
+          "shareId": "q1w2e3r4t5y6u7i8o9p0AQ",
           "durationMinutes": 60,
           "expiresAt": 1790003600000
         }
       },
-      "canonicalJson": "{\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"liveLocation\":{\"durationMinutes\":60,\"expiresAt\":1790003600000,\"shareId\":\"q1w2e3r4t5y6u7i8o9p0Aa\"},\"sentAt\":1790000000000,\"text\":\"📍 Position en direct · 1 h\",\"v\":1}",
-      "canonicalBase64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJsaXZlTG9jYXRpb24iOnsiZHVyYXRpb25NaW51dGVzIjo2MCwiZXhwaXJlc0F0IjoxNzkwMDAzNjAwMDAwLCJzaGFyZUlkIjoicTF3MmUzcjR0NXk2dTdpOG85cDBBYSJ9LCJzZW50QXQiOjE3OTAwMDAwMDAwMDAsInRleHQiOiLwn5ONIFBvc2l0aW9uIGVuIGRpcmVjdCDCtyAxIGgiLCJ2IjoxfQ==",
+      "canonicalJson": "{\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"liveLocation\":{\"durationMinutes\":60,\"expiresAt\":1790003600000,\"shareId\":\"q1w2e3r4t5y6u7i8o9p0AQ\"},\"sentAt\":1790000000000,\"text\":\"📍 Position en direct · 1 h\",\"v\":1}",
+      "canonicalBase64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJsaXZlTG9jYXRpb24iOnsiZHVyYXRpb25NaW51dGVzIjo2MCwiZXhwaXJlc0F0IjoxNzkwMDAzNjAwMDAwLCJzaGFyZUlkIjoicTF3MmUzcjR0NXk2dTdpOG85cDBBUSJ9LCJzZW50QXQiOjE3OTAwMDAwMDAwMDAsInRleHQiOiLwn5ONIFBvc2l0aW9uIGVuIGRpcmVjdCDCtyAxIGgiLCJ2IjoxfQ==",
       "envelope": {
         "conversationId": "64f0c0ffee00000000000c01",
         "senderUserId": "64f0c0ffee0000000000aaaa",
@@ -28,7 +29,7 @@
       "padded": {
         "recipients": 2,
         "length": 1024,
-        "base64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJsaXZlTG9jYXRpb24iOnsiZHVyYXRpb25NaW51dGVzIjo2MCwiZXhwaXJlc0F0IjoxNzkwMDAzNjAwMDAwLCJzaGFyZUlkIjoicTF3MmUzcjR0NXk2dTdpOG85cDBBYSJ9LCJzZW50QXQiOjE3OTAwMDAwMDAwMDAsInRleHQiOiLwn5ONIFBvc2l0aW9uIGVuIGRpcmVjdCDCtyAxIGgiLCJ2IjoxfSAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIA=="
+        "base64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJsaXZlTG9jYXRpb24iOnsiZHVyYXRpb25NaW51dGVzIjo2MCwiZXhwaXJlc0F0IjoxNzkwMDAzNjAwMDAwLCJzaGFyZUlkIjoicTF3MmUzcjR0NXk2dTdpOG85cDBBUSJ9LCJzZW50QXQiOjE3OTAwMDAwMDAwMDAsInRleHQiOiLwn5ONIFBvc2l0aW9uIGVuIGRpcmVjdCDCtyAxIGgiLCJ2IjoxfSAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIA=="
       },
       "legacyExpected": {
         "v": 1,
@@ -50,13 +51,13 @@
         "authorDeviceId": 3,
         "text": "📍 Position en direct · 8 h",
         "liveLocation": {
-          "shareId": "q1w2e3r4t5y6u7i8o9p0Aa",
+          "shareId": "q1w2e3r4t5y6u7i8o9p0AQ",
           "durationMinutes": 480,
           "expiresAt": 1790028800000
         }
       },
-      "canonicalJson": "{\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"liveLocation\":{\"durationMinutes\":480,\"expiresAt\":1790028800000,\"shareId\":\"q1w2e3r4t5y6u7i8o9p0Aa\"},\"sentAt\":1790000000000,\"text\":\"📍 Position en direct · 8 h\",\"v\":1}",
-      "canonicalBase64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJsaXZlTG9jYXRpb24iOnsiZHVyYXRpb25NaW51dGVzIjo0ODAsImV4cGlyZXNBdCI6MTc5MDAyODgwMDAwMCwic2hhcmVJZCI6InExdzJlM3I0dDV5NnU3aThvOXAwQWEifSwic2VudEF0IjoxNzkwMDAwMDAwMDAwLCJ0ZXh0Ijoi8J+TjSBQb3NpdGlvbiBlbiBkaXJlY3QgwrcgOCBoIiwidiI6MX0=",
+      "canonicalJson": "{\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"liveLocation\":{\"durationMinutes\":480,\"expiresAt\":1790028800000,\"shareId\":\"q1w2e3r4t5y6u7i8o9p0AQ\"},\"sentAt\":1790000000000,\"text\":\"📍 Position en direct · 8 h\",\"v\":1}",
+      "canonicalBase64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJsaXZlTG9jYXRpb24iOnsiZHVyYXRpb25NaW51dGVzIjo0ODAsImV4cGlyZXNBdCI6MTc5MDAyODgwMDAwMCwic2hhcmVJZCI6InExdzJlM3I0dDV5NnU3aThvOXAwQVEifSwic2VudEF0IjoxNzkwMDAwMDAwMDAwLCJ0ZXh0Ijoi8J+TjSBQb3NpdGlvbiBlbiBkaXJlY3QgwrcgOCBoIiwidiI6MX0=",
       "envelope": {
         "conversationId": "64f0c0ffee00000000000c01",
         "senderUserId": "64f0c0ffee0000000000aaaa",
@@ -65,7 +66,7 @@
       "padded": {
         "recipients": 1,
         "length": 1024,
-        "base64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJsaXZlTG9jYXRpb24iOnsiZHVyYXRpb25NaW51dGVzIjo0ODAsImV4cGlyZXNBdCI6MTc5MDAyODgwMDAwMCwic2hhcmVJZCI6InExdzJlM3I0dDV5NnU3aThvOXAwQWEifSwic2VudEF0IjoxNzkwMDAwMDAwMDAwLCJ0ZXh0Ijoi8J+TjSBQb3NpdGlvbiBlbiBkaXJlY3QgwrcgOCBoIiwidiI6MX0gICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIA=="
+        "base64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJsaXZlTG9jYXRpb24iOnsiZHVyYXRpb25NaW51dGVzIjo0ODAsImV4cGlyZXNBdCI6MTc5MDAyODgwMDAwMCwic2hhcmVJZCI6InExdzJlM3I0dDV5NnU3aThvOXAwQVEifSwic2VudEF0IjoxNzkwMDAwMDAwMDAwLCJ0ZXh0Ijoi8J+TjSBQb3NpdGlvbiBlbiBkaXJlY3QgwrcgOCBoIiwidiI6MX0gICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIA=="
       },
       "legacyExpected": {
         "v": 1,
@@ -81,8 +82,8 @@
     {
       "name": "zero-duration-is-dropped",
       "description": "Une durée nulle : la carte tombe, le message se lit par son texte.",
-      "plaintextJson": "{\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"liveLocation\":{\"durationMinutes\":0,\"expiresAt\":1790003600000,\"shareId\":\"q1w2e3r4t5y6u7i8o9p0Aa\"},\"sentAt\":1790000000000,\"text\":\"📍 Position en direct · 1 h\",\"v\":1}",
-      "plaintextBase64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJsaXZlTG9jYXRpb24iOnsiZHVyYXRpb25NaW51dGVzIjowLCJleHBpcmVzQXQiOjE3OTAwMDM2MDAwMDAsInNoYXJlSWQiOiJxMXcyZTNyNHQ1eTZ1N2k4bzlwMEFhIn0sInNlbnRBdCI6MTc5MDAwMDAwMDAwMCwidGV4dCI6IvCfk40gUG9zaXRpb24gZW4gZGlyZWN0IMK3IDEgaCIsInYiOjF9",
+      "plaintextJson": "{\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"liveLocation\":{\"durationMinutes\":0,\"expiresAt\":1790003600000,\"shareId\":\"q1w2e3r4t5y6u7i8o9p0AQ\"},\"sentAt\":1790000000000,\"text\":\"📍 Position en direct · 1 h\",\"v\":1}",
+      "plaintextBase64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJsaXZlTG9jYXRpb24iOnsiZHVyYXRpb25NaW51dGVzIjowLCJleHBpcmVzQXQiOjE3OTAwMDM2MDAwMDAsInNoYXJlSWQiOiJxMXcyZTNyNHQ1eTZ1N2k4bzlwMEFRIn0sInNlbnRBdCI6MTc5MDAwMDAwMDAwMCwidGV4dCI6IvCfk40gUG9zaXRpb24gZW4gZGlyZWN0IMK3IDEgaCIsInYiOjF9",
       "envelope": {
         "conversationId": "64f0c0ffee00000000000c01",
         "senderUserId": "64f0c0ffee0000000000aaaa",
@@ -100,8 +101,8 @@
     {
       "name": "over-eight-hours-is-dropped",
       "description": "Plus de 480 minutes.",
-      "plaintextJson": "{\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"liveLocation\":{\"durationMinutes\":481,\"expiresAt\":1790003600000,\"shareId\":\"q1w2e3r4t5y6u7i8o9p0Aa\"},\"sentAt\":1790000000000,\"text\":\"📍 Position en direct · 1 h\",\"v\":1}",
-      "plaintextBase64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJsaXZlTG9jYXRpb24iOnsiZHVyYXRpb25NaW51dGVzIjo0ODEsImV4cGlyZXNBdCI6MTc5MDAwMzYwMDAwMCwic2hhcmVJZCI6InExdzJlM3I0dDV5NnU3aThvOXAwQWEifSwic2VudEF0IjoxNzkwMDAwMDAwMDAwLCJ0ZXh0Ijoi8J+TjSBQb3NpdGlvbiBlbiBkaXJlY3QgwrcgMSBoIiwidiI6MX0=",
+      "plaintextJson": "{\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"liveLocation\":{\"durationMinutes\":481,\"expiresAt\":1790003600000,\"shareId\":\"q1w2e3r4t5y6u7i8o9p0AQ\"},\"sentAt\":1790000000000,\"text\":\"📍 Position en direct · 1 h\",\"v\":1}",
+      "plaintextBase64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJsaXZlTG9jYXRpb24iOnsiZHVyYXRpb25NaW51dGVzIjo0ODEsImV4cGlyZXNBdCI6MTc5MDAwMzYwMDAwMCwic2hhcmVJZCI6InExdzJlM3I0dDV5NnU3aThvOXAwQVEifSwic2VudEF0IjoxNzkwMDAwMDAwMDAwLCJ0ZXh0Ijoi8J+TjSBQb3NpdGlvbiBlbiBkaXJlY3QgwrcgMSBoIiwidiI6MX0=",
       "envelope": {
         "conversationId": "64f0c0ffee00000000000c01",
         "senderUserId": "64f0c0ffee0000000000aaaa",
@@ -133,6 +134,116 @@
         "authorUserId": "64f0c0ffee0000000000aaaa",
         "authorDeviceId": 3,
         "text": "📍 Position en direct · 1 h"
+      }
+    },
+    {
+      "name": "card-outlasting-its-duration-is-dropped",
+      "description": "Une fin plus d’une minute au-delà de la durée annoncée : une carte « 1 h » ne reste pas en direct pour toujours.",
+      "plaintextJson": "{\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"liveLocation\":{\"durationMinutes\":60,\"expiresAt\":1790003660001,\"shareId\":\"q1w2e3r4t5y6u7i8o9p0AQ\"},\"sentAt\":1790000000000,\"text\":\"📍 Position en direct · 1 h\",\"v\":1}",
+      "plaintextBase64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJsaXZlTG9jYXRpb24iOnsiZHVyYXRpb25NaW51dGVzIjo2MCwiZXhwaXJlc0F0IjoxNzkwMDAzNjYwMDAxLCJzaGFyZUlkIjoicTF3MmUzcjR0NXk2dTdpOG85cDBBUSJ9LCJzZW50QXQiOjE3OTAwMDAwMDAwMDAsInRleHQiOiLwn5ONIFBvc2l0aW9uIGVuIGRpcmVjdCDCtyAxIGgiLCJ2IjoxfQ==",
+      "envelope": {
+        "conversationId": "64f0c0ffee00000000000c01",
+        "senderUserId": "64f0c0ffee0000000000aaaa",
+        "senderDeviceId": 3
+      },
+      "expected": {
+        "v": 1,
+        "conversationId": "64f0c0ffee00000000000c01",
+        "sentAt": 1790000000000,
+        "authorUserId": "64f0c0ffee0000000000aaaa",
+        "authorDeviceId": 3,
+        "text": "📍 Position en direct · 1 h"
+      }
+    },
+    {
+      "name": "card-ending-before-it-is-sent-is-dropped",
+      "description": "Une fin qui ne suit pas l’envoi.",
+      "plaintextJson": "{\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"liveLocation\":{\"durationMinutes\":60,\"expiresAt\":1790000000000,\"shareId\":\"q1w2e3r4t5y6u7i8o9p0AQ\"},\"sentAt\":1790000000000,\"text\":\"📍 Position en direct · 1 h\",\"v\":1}",
+      "plaintextBase64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJsaXZlTG9jYXRpb24iOnsiZHVyYXRpb25NaW51dGVzIjo2MCwiZXhwaXJlc0F0IjoxNzkwMDAwMDAwMDAwLCJzaGFyZUlkIjoicTF3MmUzcjR0NXk2dTdpOG85cDBBUSJ9LCJzZW50QXQiOjE3OTAwMDAwMDAwMDAsInRleHQiOiLwn5ONIFBvc2l0aW9uIGVuIGRpcmVjdCDCtyAxIGgiLCJ2IjoxfQ==",
+      "envelope": {
+        "conversationId": "64f0c0ffee00000000000c01",
+        "senderUserId": "64f0c0ffee0000000000aaaa",
+        "senderDeviceId": 3
+      },
+      "expected": {
+        "v": 1,
+        "conversationId": "64f0c0ffee00000000000c01",
+        "sentAt": 1790000000000,
+        "authorUserId": "64f0c0ffee0000000000aaaa",
+        "authorDeviceId": 3,
+        "text": "📍 Position en direct · 1 h"
+      }
+    },
+    {
+      "name": "card-one-minute",
+      "description": "Les bornes sont INCLUSES : une minute, finissant une minute après l’envoi.",
+      "plaintextJson": "{\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"liveLocation\":{\"durationMinutes\":1,\"expiresAt\":1790000060000,\"shareId\":\"q1w2e3r4t5y6u7i8o9p0AQ\"},\"sentAt\":1790000000000,\"text\":\"📍 Position en direct · 1 h\",\"v\":1}",
+      "plaintextBase64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJsaXZlTG9jYXRpb24iOnsiZHVyYXRpb25NaW51dGVzIjoxLCJleHBpcmVzQXQiOjE3OTAwMDAwNjAwMDAsInNoYXJlSWQiOiJxMXcyZTNyNHQ1eTZ1N2k4bzlwMEFRIn0sInNlbnRBdCI6MTc5MDAwMDAwMDAwMCwidGV4dCI6IvCfk40gUG9zaXRpb24gZW4gZGlyZWN0IMK3IDEgaCIsInYiOjF9",
+      "envelope": {
+        "conversationId": "64f0c0ffee00000000000c01",
+        "senderUserId": "64f0c0ffee0000000000aaaa",
+        "senderDeviceId": 3
+      },
+      "expected": {
+        "v": 1,
+        "conversationId": "64f0c0ffee00000000000c01",
+        "sentAt": 1790000000000,
+        "authorUserId": "64f0c0ffee0000000000aaaa",
+        "authorDeviceId": 3,
+        "text": "📍 Position en direct · 1 h",
+        "liveLocation": {
+          "shareId": "q1w2e3r4t5y6u7i8o9p0AQ",
+          "durationMinutes": 1,
+          "expiresAt": 1790000060000
+        }
+      }
+    },
+    {
+      "name": "card-ending-within-tolerance",
+      "description": "Une fin une minute pile au-delà de la durée : la tolérance d’horloge.",
+      "plaintextJson": "{\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"liveLocation\":{\"durationMinutes\":60,\"expiresAt\":1790003660000,\"shareId\":\"q1w2e3r4t5y6u7i8o9p0AQ\"},\"sentAt\":1790000000000,\"text\":\"📍 Position en direct · 1 h\",\"v\":1}",
+      "plaintextBase64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJsaXZlTG9jYXRpb24iOnsiZHVyYXRpb25NaW51dGVzIjo2MCwiZXhwaXJlc0F0IjoxNzkwMDAzNjYwMDAwLCJzaGFyZUlkIjoicTF3MmUzcjR0NXk2dTdpOG85cDBBUSJ9LCJzZW50QXQiOjE3OTAwMDAwMDAwMDAsInRleHQiOiLwn5ONIFBvc2l0aW9uIGVuIGRpcmVjdCDCtyAxIGgiLCJ2IjoxfQ==",
+      "envelope": {
+        "conversationId": "64f0c0ffee00000000000c01",
+        "senderUserId": "64f0c0ffee0000000000aaaa",
+        "senderDeviceId": 3
+      },
+      "expected": {
+        "v": 1,
+        "conversationId": "64f0c0ffee00000000000c01",
+        "sentAt": 1790000000000,
+        "authorUserId": "64f0c0ffee0000000000aaaa",
+        "authorDeviceId": 3,
+        "text": "📍 Position en direct · 1 h",
+        "liveLocation": {
+          "shareId": "q1w2e3r4t5y6u7i8o9p0AQ",
+          "durationMinutes": 60,
+          "expiresAt": 1790003660000
+        }
+      }
+    },
+    {
+      "name": "card-sent-after-the-share-started",
+      "description": "Une carte postée après le début du partage : sa fin est plus proche que sa durée.",
+      "plaintextJson": "{\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"liveLocation\":{\"durationMinutes\":60,\"expiresAt\":1790000000001,\"shareId\":\"q1w2e3r4t5y6u7i8o9p0AQ\"},\"sentAt\":1790000000000,\"text\":\"📍 Position en direct · 1 h\",\"v\":1}",
+      "plaintextBase64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJsaXZlTG9jYXRpb24iOnsiZHVyYXRpb25NaW51dGVzIjo2MCwiZXhwaXJlc0F0IjoxNzkwMDAwMDAwMDAxLCJzaGFyZUlkIjoicTF3MmUzcjR0NXk2dTdpOG85cDBBUSJ9LCJzZW50QXQiOjE3OTAwMDAwMDAwMDAsInRleHQiOiLwn5ONIFBvc2l0aW9uIGVuIGRpcmVjdCDCtyAxIGgiLCJ2IjoxfQ==",
+      "envelope": {
+        "conversationId": "64f0c0ffee00000000000c01",
+        "senderUserId": "64f0c0ffee0000000000aaaa",
+        "senderDeviceId": 3
+      },
+      "expected": {
+        "v": 1,
+        "conversationId": "64f0c0ffee00000000000c01",
+        "sentAt": 1790000000000,
+        "authorUserId": "64f0c0ffee0000000000aaaa",
+        "authorDeviceId": 3,
+        "text": "📍 Position en direct · 1 h",
+        "liveLocation": {
+          "shareId": "q1w2e3r4t5y6u7i8o9p0AQ",
+          "durationMinutes": 60,
+          "expiresAt": 1790000000001
+        }
       }
     },
     {
@@ -176,8 +287,8 @@
     {
       "name": "coordinates-are-copied-out",
       "description": "La carte se copie champ par champ : une coordonnée glissée dedans reste dehors.",
-      "plaintextJson": "{\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"liveLocation\":{\"durationMinutes\":60,\"expiresAt\":1790003600000,\"latitude\":48.8566,\"longitude\":2.3522,\"shareId\":\"q1w2e3r4t5y6u7i8o9p0Aa\"},\"sentAt\":1790000000000,\"text\":\"📍 Position en direct · 1 h\",\"v\":1}",
-      "plaintextBase64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJsaXZlTG9jYXRpb24iOnsiZHVyYXRpb25NaW51dGVzIjo2MCwiZXhwaXJlc0F0IjoxNzkwMDAzNjAwMDAwLCJsYXRpdHVkZSI6NDguODU2NiwibG9uZ2l0dWRlIjoyLjM1MjIsInNoYXJlSWQiOiJxMXcyZTNyNHQ1eTZ1N2k4bzlwMEFhIn0sInNlbnRBdCI6MTc5MDAwMDAwMDAwMCwidGV4dCI6IvCfk40gUG9zaXRpb24gZW4gZGlyZWN0IMK3IDEgaCIsInYiOjF9",
+      "plaintextJson": "{\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"liveLocation\":{\"durationMinutes\":60,\"expiresAt\":1790003600000,\"latitude\":48.8566,\"longitude\":2.3522,\"shareId\":\"q1w2e3r4t5y6u7i8o9p0AQ\"},\"sentAt\":1790000000000,\"text\":\"📍 Position en direct · 1 h\",\"v\":1}",
+      "plaintextBase64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJsaXZlTG9jYXRpb24iOnsiZHVyYXRpb25NaW51dGVzIjo2MCwiZXhwaXJlc0F0IjoxNzkwMDAzNjAwMDAwLCJsYXRpdHVkZSI6NDguODU2NiwibG9uZ2l0dWRlIjoyLjM1MjIsInNoYXJlSWQiOiJxMXcyZTNyNHQ1eTZ1N2k4bzlwMEFRIn0sInNlbnRBdCI6MTc5MDAwMDAwMDAwMCwidGV4dCI6IvCfk40gUG9zaXRpb24gZW4gZGlyZWN0IMK3IDEgaCIsInYiOjF9",
       "envelope": {
         "conversationId": "64f0c0ffee00000000000c01",
         "senderUserId": "64f0c0ffee0000000000aaaa",
@@ -191,7 +302,7 @@
         "authorDeviceId": 3,
         "text": "📍 Position en direct · 1 h",
         "liveLocation": {
-          "shareId": "q1w2e3r4t5y6u7i8o9p0Aa",
+          "shareId": "q1w2e3r4t5y6u7i8o9p0AQ",
           "durationMinutes": 60,
           "expiresAt": 1790003600000
         }
@@ -200,8 +311,8 @@
     {
       "name": "card-without-fallback-text-is-read",
       "description": "Une carte sans texte de repli enfreint l’envoi, pas la lecture : le message se lit, carte gardée. L’encodeur, lui, la refuse.",
-      "plaintextJson": "{\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"liveLocation\":{\"durationMinutes\":60,\"expiresAt\":1790003600000,\"shareId\":\"q1w2e3r4t5y6u7i8o9p0Aa\"},\"sentAt\":1790000000000,\"v\":1}",
-      "plaintextBase64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJsaXZlTG9jYXRpb24iOnsiZHVyYXRpb25NaW51dGVzIjo2MCwiZXhwaXJlc0F0IjoxNzkwMDAzNjAwMDAwLCJzaGFyZUlkIjoicTF3MmUzcjR0NXk2dTdpOG85cDBBYSJ9LCJzZW50QXQiOjE3OTAwMDAwMDAwMDAsInYiOjF9",
+      "plaintextJson": "{\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"liveLocation\":{\"durationMinutes\":60,\"expiresAt\":1790003600000,\"shareId\":\"q1w2e3r4t5y6u7i8o9p0AQ\"},\"sentAt\":1790000000000,\"v\":1}",
+      "plaintextBase64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJsaXZlTG9jYXRpb24iOnsiZHVyYXRpb25NaW51dGVzIjo2MCwiZXhwaXJlc0F0IjoxNzkwMDAzNjAwMDAwLCJzaGFyZUlkIjoicTF3MmUzcjR0NXk2dTdpOG85cDBBUSJ9LCJzZW50QXQiOjE3OTAwMDAwMDAwMDAsInYiOjF9",
       "envelope": {
         "conversationId": "64f0c0ffee00000000000c01",
         "senderUserId": "64f0c0ffee0000000000aaaa",
@@ -214,7 +325,7 @@
         "authorUserId": "64f0c0ffee0000000000aaaa",
         "authorDeviceId": 3,
         "liveLocation": {
-          "shareId": "q1w2e3r4t5y6u7i8o9p0Aa",
+          "shareId": "q1w2e3r4t5y6u7i8o9p0AQ",
           "durationMinutes": 60,
           "expiresAt": 1790003600000
         }
@@ -231,7 +342,7 @@
         "authorUserId": "64f0c0ffee0000000000aaaa",
         "authorDeviceId": 3,
         "liveLocation": {
-          "shareId": "q1w2e3r4t5y6u7i8o9p0Aa",
+          "shareId": "q1w2e3r4t5y6u7i8o9p0AQ",
           "durationMinutes": 60,
           "expiresAt": 1790003600000
         }
@@ -247,7 +358,7 @@
         "authorDeviceId": 3,
         "text": "  ",
         "liveLocation": {
-          "shareId": "q1w2e3r4t5y6u7i8o9p0Aa",
+          "shareId": "q1w2e3r4t5y6u7i8o9p0AQ",
           "durationMinutes": 60,
           "expiresAt": 1790003600000
         }
@@ -263,7 +374,7 @@
         "authorDeviceId": 3,
         "text": "📍 Position en direct · 1 h",
         "liveLocation": {
-          "shareId": "q1w2e3r4t5y6u7i8o9p0Aa",
+          "shareId": "q1w2e3r4t5y6u7i8o9p0AQ",
           "durationMinutes": 60,
           "expiresAt": 1790003600000,
           "latitude": 48.8566
@@ -280,7 +391,7 @@
         "authorDeviceId": 3,
         "text": "📍 Position en direct · 1 h",
         "liveLocation": {
-          "shareId": "q1w2e3r4t5y6u7i8o9p0Aa",
+          "shareId": "q1w2e3r4t5y6u7i8o9p0AQ",
           "durationMinutes": 0,
           "expiresAt": 1790003600000
         }
@@ -299,6 +410,54 @@
           "shareId": "x",
           "durationMinutes": 60,
           "expiresAt": 1790003600000
+        }
+      }
+    },
+    {
+      "name": "non-canonical-share-id",
+      "object": {
+        "v": 1,
+        "conversationId": "64f0c0ffee00000000000c01",
+        "sentAt": 1790000000000,
+        "authorUserId": "64f0c0ffee0000000000aaaa",
+        "authorDeviceId": 3,
+        "text": "📍 Position en direct · 1 h",
+        "liveLocation": {
+          "shareId": "q1w2e3r4t5y6u7i8o9p0Aa",
+          "durationMinutes": 60,
+          "expiresAt": 1790003600000
+        }
+      }
+    },
+    {
+      "name": "card-outlasting-its-duration",
+      "object": {
+        "v": 1,
+        "conversationId": "64f0c0ffee00000000000c01",
+        "sentAt": 1790000000000,
+        "authorUserId": "64f0c0ffee0000000000aaaa",
+        "authorDeviceId": 3,
+        "text": "📍 Position en direct · 1 h",
+        "liveLocation": {
+          "shareId": "q1w2e3r4t5y6u7i8o9p0AQ",
+          "durationMinutes": 60,
+          "expiresAt": 1790003660001
+        }
+      }
+    },
+    {
+      "name": "card-ending-before-it-is-sent",
+      "object": {
+        "v": 1,
+        "conversationId": "64f0c0ffee00000000000c01",
+        "sentAt": 1790000000000,
+        "authorUserId": "64f0c0ffee0000000000aaaa",
+        "authorDeviceId": 3,
+        "text": "📍 Position en direct · 1 h",
+        "liveLocation": {
+          "shareId": "q1w2e3r4t5y6u7i8o9p0AQ",
+          "durationMinutes": 60,
+          "expiresAt": 1790000000000
         }
       }
     }

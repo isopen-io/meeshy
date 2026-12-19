@@ -23,7 +23,8 @@ const CONV = '64f0c0ffee00000000000c01';
 const OTHER_CONV = '64f0c0ffee00000000000c02';
 const T = 1790000000000;
 const HOUR = 3_600_000;
-const SHARE = 'q1w2e3r4t5y6u7i8o9p0Aa';
+const SHARE = 'q1w2e3r4t5y6u7i8o9p0AQ';
+const TOLERANCE = 60_000;
 const FROM_ALICE = { conversationId: CONV, senderUserId: ALICE, senderDeviceId: 3 };
 
 const TIERS = [256, 1024, 4096, 16384];
@@ -112,10 +113,44 @@ const signalReadings = [
   reading('window-over-eight-hours', 'Une fenêtre de plus de 480 minutes.', { ...POINT_MINIMAL, expiresAt: T + 8 * HOUR + 1 }, FROM_ALICE, invalid),
   reading('window-ends-before-it-starts', 'Une fin avant le début.', { ...POINT_MINIMAL, expiresAt: T }, FROM_ALICE, invalid),
   reading('share-id-malformed', "Un identifiant de partage qui n'est pas 22 caractères base64url.", { ...POINT_MINIMAL, shareId: 'q1w2e3r4t5y6u7i8o9p0A=' }, FROM_ALICE, invalid),
-  reading('battery-off-step', 'Une batterie au pourcent : seul le palier de 5 % voyage.', { ...POINT_MINIMAL, device: { battery: 57 } }, FROM_ALICE, invalid),
+  reading(
+    'share-id-not-canonical',
+    'Un 22e caractère qui porte des bits de remplissage (…Aa se décode comme …AQ) : seule la forme canonique est un identifiant.',
+    { ...POINT_MINIMAL, shareId: 'q1w2e3r4t5y6u7i8o9p0Aa' },
+    FROM_ALICE,
+    invalid,
+  ),
+  reading('sent-before-its-window', 'Un point envoyé plus d’une minute avant le début de sa fenêtre.', { ...POINT_MINIMAL, startedAt: T + TOLERANCE + 1, expiresAt: T + HOUR }, FROM_ALICE, invalid),
+  reading('sent-after-its-window', 'Un point envoyé plus d’une minute après la fin de sa fenêtre.', { ...POINT_MINIMAL, startedAt: T - HOUR, expiresAt: T - TOLERANCE - 1 }, FROM_ALICE, invalid),
   reading('heading-full-turn', 'Un cap de 360 se lit 0 : 360 est hors bornes.', { ...POINT_MINIMAL, heading: 360 }, FROM_ALICE, invalid),
   reading('negative-sequence', 'Une séquence négative.', { ...POINT_MINIMAL, seq: -1 }, FROM_ALICE, invalid),
   reading('stop-without-share-id', 'Un arrêt sans identifiant de partage.', without(STOP, 'shareId'), FROM_ALICE, invalid),
+  ...[
+    ['north-pole-antimeridian-west', 'Les bornes sont INCLUSES : latitude 90, longitude -180.', { latitude: 90, longitude: -180 }],
+    ['south-pole-antimeridian-east', 'Latitude -90, longitude 180.', { latitude: -90, longitude: 180 }],
+    ['window-exactly-eight-hours', 'Une fenêtre d’exactement 480 minutes.', { expiresAt: T + 8 * HOUR }],
+    ['window-one-millisecond', 'La plus courte fenêtre : une milliseconde.', { expiresAt: T + 1 }],
+    ['sent-one-minute-before-its-window', 'Envoyé une minute pile avant le début : dans la tolérance.', { startedAt: T + TOLERANCE, expiresAt: T + HOUR }],
+    ['sent-one-minute-after-its-window', 'Envoyé une minute pile après la fin : dans la tolérance.', { startedAt: T - HOUR, expiresAt: T - TOLERANCE }],
+    ['heading-north-empty-battery', 'Cap 0 et batterie à 0 %.', { heading: 0, device: { battery: 0 } }],
+    ['full-battery', 'Batterie à 100 %.', { device: { battery: 100, charging: true } }],
+  ].map(([name, description, patch]) =>
+    reading(name, description, { ...POINT_MINIMAL, ...patch }, FROM_ALICE, { verdict: 'admitted', signal: { ...POINT_MINIMAL, ...patch } }),
+  ),
+  reading(
+    'device-field-off-step-is-dropped-alone',
+    'Une batterie au pourcent tombe SEULE, comme en clair (#23812) : la charge reste, et la position aussi.',
+    { ...POINT_MINIMAL, device: { battery: 57, charging: true } },
+    FROM_ALICE,
+    { verdict: 'admitted', signal: { ...POINT_MINIMAL, device: { charging: true } } },
+  ),
+  reading(
+    'device-field-from-a-later-version-is-dropped-alone',
+    'Un réseau qu’une version ultérieure ajoutera tombe seul ; sans autre champ, `device` est absent.',
+    { ...POINT_MINIMAL, device: { network: 'ethernet' } },
+    FROM_ALICE,
+    { verdict: 'admitted', signal: POINT_MINIMAL },
+  ),
   reading(
     'null-optionals-are-absent',
     'Une clé à null se lit absente, à chaque niveau.',
@@ -145,7 +180,8 @@ const signalVectors = {
   contract: 'meeshy-e2ee-live-location',
   version: 1,
   kinds: ['live-location-point', 'live-location-stop'],
-  shareIdPattern: '^[A-Za-z0-9_-]{22}$',
+  shareIdPattern: '^[A-Za-z0-9_-]{21}[AQgw]$',
+  clockToleranceMs: TOLERANCE,
   maxWindowMs: 8 * HOUR,
   batteryStep: 5,
   cases: signalCases,
@@ -184,6 +220,31 @@ const cardReadings = [
   cardReading('zero-duration-is-dropped', 'Une durée nulle : la carte tombe, le message se lit par son texte.', { ...plain, liveLocation: { ...CARD, durationMinutes: 0 } }, plain),
   cardReading('over-eight-hours-is-dropped', 'Plus de 480 minutes.', { ...plain, liveLocation: { ...CARD, durationMinutes: 481 } }, plain),
   cardReading('malformed-share-id-is-dropped', 'Un identifiant de partage malformé.', { ...plain, liveLocation: { ...CARD, shareId: 'x' } }, plain),
+  cardReading(
+    'card-outlasting-its-duration-is-dropped',
+    'Une fin plus d’une minute au-delà de la durée annoncée : une carte « 1 h » ne reste pas en direct pour toujours.',
+    { ...plain, liveLocation: { ...CARD, expiresAt: T + HOUR + TOLERANCE + 1 } },
+    plain,
+  ),
+  cardReading('card-ending-before-it-is-sent-is-dropped', 'Une fin qui ne suit pas l’envoi.', { ...plain, liveLocation: { ...CARD, expiresAt: T } }, plain),
+  cardReading(
+    'card-one-minute',
+    'Les bornes sont INCLUSES : une minute, finissant une minute après l’envoi.',
+    { ...plain, liveLocation: { ...CARD, durationMinutes: 1, expiresAt: T + 60_000 } },
+    { ...plain, liveLocation: { ...CARD, durationMinutes: 1, expiresAt: T + 60_000 } },
+  ),
+  cardReading(
+    'card-ending-within-tolerance',
+    'Une fin une minute pile au-delà de la durée : la tolérance d’horloge.',
+    { ...plain, liveLocation: { ...CARD, expiresAt: T + HOUR + TOLERANCE } },
+    { ...plain, liveLocation: { ...CARD, expiresAt: T + HOUR + TOLERANCE } },
+  ),
+  cardReading(
+    'card-sent-after-the-share-started',
+    'Une carte postée après le début du partage : sa fin est plus proche que sa durée.',
+    { ...plain, liveLocation: { ...CARD, expiresAt: T + 1 } },
+    { ...plain, liveLocation: { ...CARD, expiresAt: T + 1 } },
+  ),
   cardReading('not-an-object-is-dropped', 'Une chaîne n’est pas une carte.', { ...plain, liveLocation: 'live' }, plain),
   cardReading('null-is-absent', 'Une clé à null se lit absente.', { ...plain, liveLocation: null }, plain),
   cardReading(
@@ -206,11 +267,15 @@ const cardRefusals = [
   { name: 'coordinates-in-card', object: { ...plain, liveLocation: { ...CARD, latitude: 48.8566 } } },
   { name: 'zero-duration', object: { ...plain, liveLocation: { ...CARD, durationMinutes: 0 } } },
   { name: 'malformed-share-id', object: { ...plain, liveLocation: { ...CARD, shareId: 'x' } } },
+  { name: 'non-canonical-share-id', object: { ...plain, liveLocation: { ...CARD, shareId: 'q1w2e3r4t5y6u7i8o9p0Aa' } } },
+  { name: 'card-outlasting-its-duration', object: { ...plain, liveLocation: { ...CARD, expiresAt: T + HOUR + TOLERANCE + 1 } } },
+  { name: 'card-ending-before-it-is-sent', object: { ...plain, liveLocation: { ...CARD, expiresAt: T } } },
 ];
 
 const cardVectors = {
   _doc: 'La carte d’une position en direct chiffrée, scellée dans le contenu (#24660). Hors de content.vectors.json, qui reste identique à l’octet.',
   contract: 'meeshy-e2ee-content-live-location',
+  clockToleranceMs: TOLERANCE,
   cases: cardCases,
   readings: cardReadings,
   refusals: cardRefusals,

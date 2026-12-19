@@ -35,7 +35,12 @@
  */
 import { z } from 'zod';
 import { e2eePaddedLength } from './e2ee-signals.js';
-import { e2eeLiveLocationCardSchema, sealedLiveLocationOf, type SealedLiveLocationFields } from './e2ee-live-location-card.js';
+import {
+  e2eeLiveLocationCardFitsSentAt,
+  e2eeLiveLocationCardSchema,
+  sealedLiveLocationOf,
+  type SealedLiveLocationFields,
+} from './e2ee-live-location-card.js';
 import { readStickerRef, type EmojiStickerRef, type PackStickerRef, type ProviderMediaRef } from './sticker-ref.js';
 
 /** La version du contenu d'un message (clé `v`). */
@@ -376,7 +381,7 @@ const readContent = (parsed: Parsed): E2EEContentReading => {
     content: {
       ...result.data,
       ...sealedStickerOf(object.record.sticker, object.record.stickerRevision),
-      ...sealedLiveLocationOf(object.record.liveLocation),
+      ...sealedLiveLocationOf(object.record.liveLocation, result.data.sentAt),
     },
   };
 };
@@ -530,10 +535,10 @@ export function e2eeCanonicalJson(record: Readonly<Record<string, unknown>>): st
 }
 
 /** La carte telle qu'elle s'écrit, ou une levée : jamais une carte qu'un lecteur ferait tomber, jamais une clé étrangère. */
-const writableLiveLocation = ({ liveLocation }: SealedLiveLocationFields): SealedLiveLocationFields => {
+const writableLiveLocation = ({ liveLocation }: SealedLiveLocationFields, sentAt: number): SealedLiveLocationFields => {
   if (liveLocation === undefined) return {};
   const card = e2eeLiveLocationCardSchema.safeParse(liveLocation);
-  if (!card.success || canonicalValue(card.data) !== canonicalValue(liveLocation)) {
+  if (!card.success || canonicalValue(card.data) !== canonicalValue(liveLocation) || !e2eeLiveLocationCardFitsSentAt(card.data, sentAt)) {
     throw new TypeError('e2ee content: live location card outside the sealed contract');
   }
   return { liveLocation: card.data };
@@ -546,8 +551,8 @@ const writableLiveLocation = ({ liveLocation }: SealedLiveLocationFields): Seale
  */
 export function encodeE2EEContent(content: E2EEContentV1): string {
   const sticker = writableSticker(content);
-  const live = writableLiveLocation(content);
   const fields = e2eeContentV1Schema.parse(content);
+  const live = writableLiveLocation(content, fields.sentAt);
   if (sticker.sticker !== undefined && (fields.text ?? '').trim() === '') {
     throw new TypeError('e2ee content: a sealed sticker carries its fallback text for older readers');
   }

@@ -19,7 +19,7 @@ import {
   type E2EEContentV1,
   type E2EEEnvelopeOrigin,
 } from '../types/e2ee-content.js';
-import { E2EE_LIVE_LOCATION_SHARE_ID_PATTERN } from '../types/e2ee-live-location-card.js';
+import { E2EE_LIVE_LOCATION_CLOCK_TOLERANCE_MS, E2EE_LIVE_LOCATION_SHARE_ID_PATTERN } from '../types/e2ee-live-location-card.js';
 import {
   E2EE_LIVE_LOCATION_BATTERY_STEP,
   E2EE_LIVE_LOCATION_KINDS,
@@ -52,6 +52,7 @@ type SignalVectors = {
   readonly contract: string;
   readonly kinds: readonly string[];
   readonly shareIdPattern: string;
+  readonly clockToleranceMs: number;
   readonly maxWindowMs: number;
   readonly batteryStep: number;
   readonly cases: readonly SignalCase[];
@@ -69,6 +70,7 @@ type CardCase = {
 
 type CardVectors = {
   readonly contract: string;
+  readonly clockToleranceMs: number;
   readonly cases: readonly CardCase[];
   readonly readings: readonly Reading[];
   readonly refusals: readonly { readonly name: string; readonly object: unknown }[];
@@ -90,6 +92,26 @@ describe('le contrat de la position en direct est celui des vecteurs', () => {
     expect(E2EE_LIVE_LOCATION_SHARE_ID_PATTERN.source).toBe(signals.shareIdPattern);
     expect(E2EE_LIVE_LOCATION_MAX_WINDOW_MS).toBe(signals.maxWindowMs);
     expect(E2EE_LIVE_LOCATION_BATTERY_STEP).toBe(signals.batteryStep);
+    expect(E2EE_LIVE_LOCATION_CLOCK_TOLERANCE_MS).toBe(signals.clockToleranceMs);
+    expect(E2EE_LIVE_LOCATION_CLOCK_TOLERANCE_MS).toBe(cards.clockToleranceMs);
+  });
+
+  it('l’identifiant d’un partage est la forme CANONIQUE de seize octets : le relire puis le réécrire le rend identique', () => {
+    const ids = [...signals.cases.map((c) => c.object.shareId), ...cards.cases.map((c) => c.object.liveLocation?.shareId ?? '')];
+    ids.forEach((id) => {
+      const bytes = Buffer.from(id, 'base64url');
+      expect(bytes.length).toBe(16);
+      expect(bytes.toString('base64url')).toBe(id);
+      expect(E2EE_LIVE_LOCATION_SHARE_ID_PATTERN.test(id)).toBe(true);
+    });
+  });
+
+  it('chaque suffixe que l’expression admet est canonique, chaque autre est refusé', () => {
+    const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+    [...alphabet].forEach((last) => {
+      const id = `q1w2e3r4t5y6u7i8o9p0A${last}`;
+      expect(E2EE_LIVE_LOCATION_SHARE_ID_PATTERN.test(id)).toBe(Buffer.from(id, 'base64url').toString('base64url') === id);
+    });
   });
 
   it('ces genres restent HORS de l’union des signaux : un client qui ne les lit pas les règle sans les afficher', () => {
@@ -113,6 +135,14 @@ describe('l’encodeur écrit le signal en JSON canonique', () => {
     const [full] = signals.cases;
     const withForeign = { ...full.object, address: '5 rue de Rivoli' } as unknown as E2EELiveLocationSignal;
     expect(encodeE2EELiveLocationSignal(withForeign)).toBe(full.canonicalJson);
+  });
+
+  it('un état du téléphone hors contrat est refusé à l’écriture, même s’il tombe seul à la lecture', () => {
+    const [, minimal] = signals.cases;
+    const offStep = { ...minimal.object, device: { battery: 57 } } as unknown as E2EELiveLocationSignal;
+    const later = { ...minimal.object, device: { network: 'ethernet' } } as unknown as E2EELiveLocationSignal;
+    expect(() => encodeE2EELiveLocationSignal(offStep)).toThrow();
+    expect(() => encodeE2EELiveLocationSignal(later)).toThrow();
   });
 
   it.each(named(signals.readings.filter((r) => r.expected.verdict === 'invalid-fields')))('%s : l’encodeur le refuse', (_name, reading) => {
@@ -139,6 +169,11 @@ describe('le destinataire relit le signal rempli, sous son enveloppe', () => {
 describe('un point hors contrat est refusé ENTIER, un point mal placé est jugé par l’ouverture ordinaire', () => {
   it.each(named(signals.readings))('%s', (_name, reading) => {
     expect(openE2EELiveLocationSignal(bytesOf(reading.plaintextBase64), reading.envelope)).toEqual(reading.expected);
+  });
+
+  it.each(named(signals.readings.filter((r) => r.expected.verdict === 'admitted')))('%s : ce qui est admis se réécrit à l’identique', (_name, reading) => {
+    const signal = reading.expected.signal as E2EELiveLocationSignal;
+    expect(openE2EELiveLocationSignal(encodeE2EELiveLocationSignal(signal), reading.envelope)).toEqual(reading.expected);
   });
 
   it('un message ordinaire passe à l’ouverture ordinaire', () => {
