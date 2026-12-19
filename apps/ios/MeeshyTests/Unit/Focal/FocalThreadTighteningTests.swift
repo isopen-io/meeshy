@@ -184,10 +184,11 @@ final class FocalThreadTighteningTests: XCTestCase {
 
     func test_threadHost_feedsTheWandFromTheMessageMenuResolver() throws {
         let rows = try normalized("Meeshy/Features/Main/Views/MessageListViewController+Rows.swift")
-        XCTAssertTrue(rows.contains("let wand = isFirstInGroup ? FocalAuthorWand.entries(for: message, callbacks: callbacks) : []"),
-                      "la baguette se monte en tête de groupe, sur les rappels de la cellule")
-        XCTAssertTrue(rows.contains(".withWand(wand)"), "les actions de la rangée portent la baguette")
+        XCTAssertTrue(rows.contains(".withWand(of: message, callbacks: callbacks, offered: isFirstInGroup)"),
+                      "les actions de la rangée portent la baguette, en tête de groupe, sur les rappels de la cellule")
         let wand = try normalized("Meeshy/Features/Focal/Row/FocalAuthorWand.swift")
+        XCTAssertTrue(wand.contains("withWand(offered ? FocalAuthorWand.entries(for: message, callbacks: callbacks) : [])"),
+                      "la baguette n'est offerte qu'en tête de groupe")
         XCTAssertTrue(wand.contains("entries(from: MessageEditMenuAction.primaires(of: message, callbacks: callbacks, offer: offer))"),
                       "la baguette lit la loi du menu du message, jamais une règle locale")
     }

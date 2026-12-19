@@ -73,3 +73,21 @@ struct MessageTextScaleSendTests {
         #expect(!MessageEffects.none.carriesFlags)
     }
 }
+
+/// Un commentaire porte la taille du texte À DEMI-ÉCART (#24745, directive porteur
+/// du 2026-12-19) : l'écart à la taille de base est la moitié de celui d'un message.
+struct CommentTextScaleTests {
+    @Test func everyStep_isHalfTheMessageDistanceFromTheBase() {
+        for step in MessageTextScale.steps {
+            let message = MessageTextScale.factor(step)
+            #expect(abs(MessageTextScale.commentFactor(step) - (1 + (message - 1) / 2)) < 0.0001)
+        }
+    }
+
+    @Test func theBounds_areThoseOfTheSharedLaw() {
+        #expect(MessageTextScale.commentFactor(0) == 1)
+        #expect(abs(MessageTextScale.commentFactor(MessageTextScale.minStep) - 0.9) < 0.0001)
+        #expect(abs(MessageTextScale.commentFactor(MessageTextScale.maxStep) - 1.75) < 0.0001)
+        #expect(abs(MessageTextScale.commentFactor(99) - 1.75) < 0.0001)
+    }
+}

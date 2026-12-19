@@ -51,8 +51,7 @@ export type Telemetry = {
 };
 
 const LIMITATION_REASONS = ['bandwidth', 'cpu', 'none', 'other'] as const;
-type LimitationReason = (typeof LIMITATION_REASONS)[number];
-const isLimitationReason = (reason: string | null): reason is LimitationReason => LIMITATION_REASONS.some((known) => known === reason);
+export type LimitationReason = (typeof LIMITATION_REASONS)[number];
 const NO_LIMITATIONS: Readonly<Record<LimitationReason, number>> = { bandwidth: 0, cpu: 0, none: 0, other: 0 };
 
 export type TelemetrySample = { readonly level: ConnectionQualityLevel; readonly rtt: number; readonly packetLoss: number };
@@ -82,41 +81,12 @@ export const markConnected = (telemetry: Telemetry, at: number): Telemetry => (t
 
 export const markReconnecting = (telemetry: Telemetry): Telemetry => ({ ...telemetry, reconnections: telemetry.reconnections + 1 });
 
-export const markNetworkChange = (telemetry: Telemetry): Telemetry => ({ ...telemetry, networkTransitions: telemetry.networkTransitions + 1 });
-
 export const markCaptions = (telemetry: Telemetry): Telemetry => (telemetry.captionsShown ? telemetry : { ...telemetry, captionsShown: true });
 
 /** Les effets actifs à un instant : l'appel retient chacun, une fois. */
 export function markEffects(telemetry: Telemetry, names: readonly string[]): Telemetry {
   const added = names.filter((name) => !telemetry.effects.includes(name));
   return added.length === 0 ? telemetry : { ...telemetry, effects: [...telemetry.effects, ...added] };
-}
-
-export const withCodec = (telemetry: Telemetry, codec: string | null): Telemetry => (codec === null || codec === telemetry.codec ? telemetry : { ...telemetry, codec });
-
-export function withSample(telemetry: Telemetry, sample: TelemetrySample): Telemetry {
-  return {
-    ...telemetry,
-    samples: telemetry.samples + 1,
-    rttSum: telemetry.rttSum + sample.rtt,
-    lossSum: telemetry.lossSum + sample.packetLoss,
-    maxLoss: Math.max(telemetry.maxLoss, sample.packetLoss),
-    levels: { ...telemetry.levels, [sample.level]: telemetry.levels[sample.level] + 1 },
-  };
-}
-
-const nonNegative = (value: number): number => (Number.isFinite(value) ? Math.max(value, 0) : 0);
-
-/**
- * #19876 — un relevé média (`CallAnalyticsRecorder.recordMedia`, iOS) : les
- * compteurs cumulés de chaque pair relevé remplacent les siens, la gigue s'ajoute pour le MOS,
- * et chaque pair compte sa cause de limitation.
- */
-export function withMedia(telemetry: Telemetry, peers: Readonly<Record<string, MediaQuality>>, jitterMs: number): Telemetry {
-  const read = Object.values(peers);
-  if (read.length === 0) return telemetry;
-  const limitations = read.map((peer) => peer.qualityLimitationReason).filter(isLimitationReason).reduce((counts, reason) => ({ ...counts, [reason]: counts[reason] + 1 }), telemetry.limitations);
-  return { ...telemetry, peers: { ...telemetry.peers, ...peers }, mediaSamples: telemetry.mediaSamples + 1, jitterSum: telemetry.jitterSum + nonNegative(jitterMs), limitations };
 }
 
 /** `CallQualityReportEvent` tel qu'il VOYAGE : l'horodatage part en ISO (`socketQualityReportSchema` refuse un nombre). */

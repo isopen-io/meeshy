@@ -101,7 +101,12 @@ struct StoryCommentRowView: View, Equatable {
                     if isEditing {
                         editor
                     } else if CommentStickerSlot<EmptyView>.showsText(comment.displayContent, of: comment) {
-                        contentText
+                        // Un lien vers une story, un post ou un réel devient sa carte (#24744),
+                        // l'adresse quittant le texte tant que la carte la représente.
+                        CaptionWithContentCard(caption: displayContent, excludedPostId: story?.id,
+                                               horizontalInset: 0) { shown in
+                            contentText(shown)
+                        }
                     }
                     // Le sticker (#23513), puis le média unique du commentaire — inline + plein
                     // écran, identique aux autres surfaces de commentaires.
@@ -193,15 +198,18 @@ struct StoryCommentRowView: View, Equatable {
         .storyOverlayLegible(isLightText: colorScheme == .dark)
     }
 
-    private var contentText: some View {
+    /// Assez de lignes pour lire un commentaire dense sans l'ouvrir ailleurs (#24744).
+    static let maxLines = 12
+
+    private func contentText(_ text: String) -> some View {
         // La couleur suit `readerChromeScheme` (posé par le viewer sur
         // l'overlay) : blanc sur fond sombre, quasi-noir sur fond clair — un
         // blanc fixe restait illisible sur une story à dominante claire/blanche
         // le halo seul ne suffisant pas à cette extrémité.
         let textColor = Self.legibleOverlayColor(for: colorScheme)
         return MessageTextRenderer.render(
-            displayContent,
-            fontSize: 13.5,
+            text,
+            fontSize: CommentTextLaw.fontSize(base: 13.5, text: text, effectFlags: comment.effectFlags),
             color: textColor,
             mentionColor: MeeshyColors.mentionColor(isDark: colorScheme == .dark),
             hashtagColor: MeeshyColors.hashtagColor(isDark: colorScheme == .dark),
@@ -210,7 +218,7 @@ struct StoryCommentRowView: View, Equatable {
             trackedLinks: comment.trackedLinkMap
         )
             .tint(textColor)
-            .lineLimit(6)
+            .lineLimit(Self.maxLines)
             .multilineTextAlignment(.leading)
             .animation(.easeInOut(duration: 0.2), value: showOriginal)
             // Halo renforcé sur le corps du commentaire — c'est le texte le plus
