@@ -3874,5 +3874,12 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
 
 ## 2026-12-19 — 10 h 30 UTC, à la demande de Jacques : Android lit l'heure d'arrivée d'un proche (#24710, moitié lecteur)
 
-- Réservé : moitié LECTEUR de #24710 (modèle `:core:model`, fiche et épingle de la carte, TalkBack), iso de #24806 iOS.
-  L'émetteur iOS (#24709) est mené par une autre session. En cours.
+- Moitié LECTEUR de #24710 sur Android, iso de #24806 iOS. L'émetteur iOS (#24709) est mené par une autre session.
+- `:core:model` : `SharedLocationArrival` (bornée comme la passerelle, lue depuis un `JsonElement` brut pour qu'une
+  arrivée illisible ne fasse jamais tomber la position) et sa règle `shown` (minute entamée, jamais négative, rien sur
+  une position de cinq minutes ou plus). Le magasin remplace l'entrée entière : un envoi sans `arrival` l'efface.
+- Fiche de la carte : pastille « 12 min » (ou « Arrive ») après le temps restant ; TalkBack lit « Arrive dans 12 min ·
+  850 m » sur la fiche et sur l'épingle. Cinq clés iOS adoptées, sept langues.
+- Témoins : `SharedLocationArrivalTest` (5) et trois cas de `PersonLocationCardTest` (Robolectric, prouvés par la CI).
+  `jvm-check` relation : 224 témoins, 0 échec.
+- Reste de #24710 : l'émetteur (« Jusqu'à l'arrivée », ETA sur l'appareil) et le Live Update Android 16.
