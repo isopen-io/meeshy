@@ -7,7 +7,7 @@ import { layerMotion, useLayerPresence } from '@/lib/view/dialog-exit';
 
 /**
  * **LA BANDE ÉPINGLÉE A SA RANGÉE, SOUS CELLE DU TITRE** (#24573, directive
- * porteur du 2026-12-18 ; D-259, qui relit D-36).
+ * porteur du 2026-12-18 ; D-260, qui relit D-36).
  *
  * « La barre header où on lit Chats et Feeds avec les boutons à droite doit
  * toujours rester visible. C'est la barre des stories qui doit se réduire. »
@@ -39,7 +39,7 @@ import { layerMotion, useLayerPresence } from '@/lib/view/dialog-exit';
  *   de la charte), sur `HIDDEN_CHROME_EASE_OUT_MS`. Sous « Réduire les
  *   animations », la feuille ne joue rien et le retrait est immédiat. iOS
  *   l'anime sur une rampe de défilement continue (`pinnedBandReveal`) ; ici la
- *   bascule reste un booléen à hystérésis, écart assumé (D-259) ;
+ *   bascule reste un booléen à hystérésis, écart assumé (D-260) ;
  * - **le focus** : un utilisateur qui parcourt la bande au clavier puis fait
  *   remonter l'écran ne doit pas voir son focus retomber sur `<body>`.
  *   `onFocusCapture` retient l'auteur focalisé PENDANT que la bande existe ;

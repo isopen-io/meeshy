@@ -33,7 +33,7 @@
  * Le chrome est laissé au REPOS (≥ 2 s après `touchend`) dans les deux cas :
  * on ne mesure pas un escamotage en cours, mais la bande telle qu'on la lit.
  */
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -53,6 +53,21 @@ const expect = (ok, what) => {
   if (ok) console.log(`  ok    ${what}`);
   else failures.push(what);
 };
+
+/**
+ * **LE COÛT DE RANGÉE DE LA LOI DE LA LIGNE EST ÉPINGLÉ ICI** (#24670). `linePlacement` déleste une porte quand la
+ * place manque, et son arithmétique repose sur UNE constante — ce que la rangée prend autour de la capsule, soit la
+ * porte `(+)` et les deux `gap-2`. Cette constante est écrite dans la loi, qui est pure : rien, dans la loi, ne peut
+ * voir que la rangée a changé de gabarit.
+ *
+ * Les deux sens de la dérive n'ont pas le même garde. Si le coût GROSSIT, le champ rétrécit et
+ * `check-phone-frame.mjs` § 3 le dit, puisqu'il mesure le champ rendu contre 44 px. S'il RÉTRÉCIT — une porte
+ * retirée, un `gap` resserré —, la loi se déleste alors qu'il y avait la place, et **aucun gate ne le voit** : le
+ * champ est plus large que son plancher, donc tout est vert, et l'utilisateur a perdu une porte au repos sans que
+ * personne l'ait décidé. C'est ce sens-là que ce témoin garde.
+ */
+const LOI_LIGNE = await readFile(join(APP, 'src', 'lib', 'send', 'composer-one-line.ts'), 'utf8');
+const LINE_ROW_CHROME = Number(/export const LINE_ROW_CHROME = (\d+);/.exec(LOI_LIGNE)?.[1]);
 
 const CONVERSATION = 'c-rattrapage';
 const MODE_KEY = `meeshy.reading-mode.u_u-viewer.${CONVERSATION}`;
@@ -361,12 +376,16 @@ const teinteDesIcones = async (page, scheme) => {
     }, png.toString('base64'));
   };
 
+  const champ = page.locator('[aria-label="Écrire un message"]');
+  /* Au focus, le champ ne porte que la langue (#24546) : les portes se lisent hors focus, la pastille au focus. */
   const constater = async (etat, jeton) => {
+    await champ.blur();
     const m = await lire(jeton);
     expect(
       m !== null && m.icones >= 3 && m.ecarts.length === 0,
       `${scheme} · ${etat} : les ${m?.icones ?? 0} portes du champ peignent ${jeton} (${m?.attendu}) — écarts : ${m?.ecarts.join(' ; ') || 'aucun'}`,
     );
+    await champ.focus();
     const c = await contraste();
     expect(c !== null && c.ratio >= 3, `${scheme} · ${etat} : la pastille de langue tient ${c?.ratio}:1 sur son fond ${c?.fond} (≥ 3:1)`);
     await page.screenshot({ path: join(CAPTURES, `composeur-teinte-${etat}-${scheme}.png`), clip: await page.evaluate(() => {
@@ -376,9 +395,10 @@ const teinteDesIcones = async (page, scheme) => {
   };
 
   /* LA LIGNE (#24424) : les portes vivent dans le champ, la pastille de langue y paraît au focus, et les protections
-     s'arment dans le menu de la baguette — on les arme comme la personne, puis on rend le focus au champ. */
-  const champ = page.locator('[aria-label="Écrire un message"]');
+     s'arment dans le menu de la baguette — on quitte le champ (au focus, la baguette n'y est pas), on les arme comme
+     la personne, puis on rend le focus au champ. */
   const armer = async (geste) => {
+    await champ.blur();
     await page.locator('[data-composer-door="wand"]').click();
     await page.waitForSelector('[data-composer-wand-menu]');
     await geste();
@@ -446,6 +466,26 @@ for (const scheme of ['light', 'dark']) {
   expect(
     atteignable !== null && atteignable.atteinte,
     `${scheme} · la rangée JUSTE AU-DESSUS de la bande reçoit son geste — ${JSON.stringify(atteignable)}`,
+  );
+
+  /* ------- 2 bis. le coût de rangée que la loi de la ligne suppose est celui que la rangée prend (#24670) */
+  const cout = await page.evaluate(() => {
+    const row = document.querySelector('[data-composer-line]');
+    const capsule = row?.querySelector('[data-composer-field]');
+    if (!row || !capsule) return null;
+    const style = getComputedStyle(row);
+    const contenu = row.getBoundingClientRect().width - parseFloat(style.paddingInlineStart) - parseFloat(style.paddingInlineEnd);
+    const droite = [...row.children].filter((c) => !c.contains(capsule) && c.getBoundingClientRect().width > 0 && c !== capsule);
+    return {
+      contenu: Math.round(contenu),
+      capsule: Math.round(capsule.getBoundingClientRect().width),
+      autour: Math.round(contenu - capsule.getBoundingClientRect().width),
+      voisins: droite.length,
+    };
+  });
+  expect(
+    cout !== null && cout.autour === LINE_ROW_CHROME,
+    `${scheme} · la rangée prend ${cout?.autour} px autour de la capsule, et la loi de la ligne en suppose ${LINE_ROW_CHROME} (#24670) — ${JSON.stringify(cout)}`,
   );
 
   /* ------------------------- 3. les icônes prennent la teinte de l'effet armé */

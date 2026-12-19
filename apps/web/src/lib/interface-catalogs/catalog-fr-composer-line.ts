@@ -26,8 +26,6 @@ const frComposerLine = {
   'composer.wand.effect.pulse': 'Pulsation',
   'composer.wand.effect.rainbow': 'Arc-en-ciel',
   'composer.wand.effect.sparkle': 'Scintillant',
-  'composer.line.emoji': 'Emojis',
-  'composer.line.emoji.hold': 'Appui long ou Maj+F10 : les emojis en grand',
   'composer.line.emojiRail': 'Emojis à insérer',
   'composer.line.mention': 'Mentionner quelqu’un',
   'composer.line.photo': 'Prendre une photo',

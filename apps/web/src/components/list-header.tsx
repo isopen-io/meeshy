@@ -20,7 +20,7 @@ import { Link } from '@/routes/route-table';
 
 /**
  * **L'EN-TÊTE DE LA LENTILLE — SA RANGÉE NE CÈDE RIEN, LA BANDE ÉPINGLÉE A LA
- * SIENNE** (#24573, directive porteur du 2026-12-18 ; D-259, qui relit D-36).
+ * SIENNE** (#24573, directive porteur du 2026-12-18 ; D-260, qui relit D-36).
  *
  * « La barre header où on lit Chats et Feeds avec les boutons à droite doit
  * toujours rester visible. C'est la barre des stories qui doit se réduire. »

@@ -78,9 +78,10 @@ export function useComposerWand(input: {
       }
       if (row.kind === 'submenu') return setPage(row.page);
       if (row.kind === 'back') return setPage('root');
-      if (row.kind === 'clearAll') return apply(EMPTY_WAND_COMBO);
-      if (row.kind === 'recent') {
-        apply(row.combo);
+      /* « Tout effacer » et un récent APPLIQUENT puis FERMENT, comme le menu système d'iOS : la ligne « Tout effacer »
+         disparaît avec la combinaison, et le focus ne doit pas tomber avec elle (revue de #24570). */
+      if (row.kind === 'clearAll' || row.kind === 'recent') {
+        apply(row.kind === 'clearAll' ? EMPTY_WAND_COMBO : row.combo);
         close();
       }
     },

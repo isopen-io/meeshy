@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 
 import { writeHideIpAddress } from './call-address-privacy';
-import { createPeerLink, ICE_DISCONNECT_GRACE_MS, ICE_RESTART_MAX_ATTEMPTS, ICE_RESTART_WATCHDOG_MS, isPolitePeer, isStaleEpoch, orderVideoCodecs, peerConfiguration, restartBackoffMs, type LinkState, type OutgoingSignal } from './peer-link';
+import { ANSWER_RESEND_DELAYS_MS, OFFER_RESEND_DELAYS_MS, createPeerLink, ICE_DISCONNECT_GRACE_MS, ICE_RESTART_MAX_ATTEMPTS, ICE_RESTART_WATCHDOG_MS, isPolitePeer, isStaleEpoch, orderVideoCodecs, peerConfiguration, restartBackoffMs, type LinkState, type OutgoingSignal } from './peer-link';
 
 /**
  * LE LIEN PAIR-À-PAIR (#6382, #8044) — les trois règles d'iOS
@@ -69,7 +69,7 @@ function fakeConnection(options: { readonly codecPreferences?: boolean } = {}) {
   return { pc, calls, setState };
 }
 
-function link(options: { readonly local?: string; readonly remote?: string; readonly video?: boolean; readonly receiveOnly?: boolean; readonly shapeSdp?: (sdp: string) => string; readonly codecPreferences?: boolean; readonly iceServers?: readonly RTCIceServer[]; readonly transport?: 'all' | 'relay'; readonly onRelayMissing?: () => void; readonly holdAnswer?: boolean } = {}) {
+function link(options: { readonly local?: string; readonly remote?: string; readonly video?: boolean; readonly receiveOnly?: boolean; readonly shapeSdp?: (sdp: string) => string; readonly codecPreferences?: boolean; readonly iceServers?: readonly RTCIceServer[]; readonly transport?: 'all' | 'relay'; readonly onRelayMissing?: () => void; readonly holdAnswer?: boolean; readonly delivery?: (signal: OutgoingSignal) => Promise<'acked' | 'lost'> } = {}) {
   const configs: RTCConfiguration[] = [];
   const fake = fakeConnection(options.codecPreferences === undefined ? {} : { codecPreferences: options.codecPreferences });
   const sent: OutgoingSignal[] = [];
@@ -89,7 +89,10 @@ function link(options: { readonly local?: string; readonly remote?: string; read
     ...(options.receiveOnly === true ? { receiveOnly: true } : {}),
     ...(options.holdAnswer === true ? { holdAnswer: true } : {}),
     ...(options.shapeSdp === undefined ? {} : { shapeSdp: options.shapeSdp }),
-    send: (signal) => void sent.push(signal),
+    send: (signal) => {
+      sent.push(signal);
+      return options.delivery?.(signal);
+    },
     onRemoteStream: () => undefined,
     onState: (state) => void states.push(state),
     createConnection: (config) => {
@@ -734,5 +737,115 @@ describe('lien retenu pendant la sonnerie (#24457)', () => {
     await peer.answer();
     await peer.answer();
     expect(sent).toHaveLength(1);
+  });
+});
+
+describe('descriptions acquittées (#24461)', () => {
+  const remoteOffer = { type: 'offer' as const, sdp: 'remote-offer' };
+
+  test('offre acquittée : aucun renvoi', async () => {
+    const { peer, sent, timers } = link({ delivery: async () => 'acked' });
+    await peer.offer();
+    await flush();
+    expect(timers.filter((timer) => timer.active)).toEqual([]);
+    expect(sent).toHaveLength(1);
+  });
+
+  test('offre perdue : trois envois en tout (iOS signalOfferMaxAttempts), espacés de 0,5 puis 1 s, puis rien', async () => {
+    const { peer, sent, timers, runTimers } = link({ delivery: async () => 'lost' });
+    await peer.offer();
+    const cadence: number[] = [];
+    for (let i = 0; i < 5; i += 1) {
+      await flush();
+      cadence.push(...timers.filter((timer) => timer.active).map((timer) => timer.ms));
+      runTimers();
+    }
+    await flush();
+    expect(cadence).toEqual([500, 1_000]);
+    expect(OFFER_RESEND_DELAYS_MS).toEqual([500, 1_000]);
+    expect(sent.map((signal) => signal.type)).toEqual(['offer', 'offer', 'offer']);
+    expect(new Set(sent.map((signal) => signal.negotiationId)).size).toBe(1);
+  });
+
+  test('réponse perdue : quatre envois en tout (iOS signalAnswerTotalAttempts), espacés de 0,5 / 1 / 2 s', async () => {
+    const { peer, sent, timers, runTimers } = link({ delivery: async () => 'lost' });
+    await peer.receiveDescription(remoteOffer, 1);
+    const cadence: number[] = [];
+    for (let i = 0; i < 6; i += 1) {
+      await flush();
+      cadence.push(...timers.filter((timer) => timer.active).map((timer) => timer.ms));
+      runTimers();
+    }
+    await flush();
+    expect(cadence).toEqual([500, 1_000, 2_000]);
+    expect(ANSWER_RESEND_DELAYS_MS).toEqual([500, 1_000, 2_000]);
+    expect(sent.filter((signal) => signal.type === 'answer')).toHaveLength(4);
+    expect(timers.filter((timer) => timer.active)).toEqual([]);
+  });
+
+  test('lien fermé : les minuteurs de renvoi sont éteints', async () => {
+    const { peer, sent, timers, runTimers } = link({ delivery: async () => 'lost' });
+    await peer.offer();
+    await flush();
+    expect(timers.some((timer) => timer.active)).toBe(true);
+    peer.close();
+    expect(timers.filter((timer) => timer.active)).toEqual([]);
+    runTimers();
+    expect(sent).toHaveLength(1);
+  });
+
+  test('une nouvelle époque éteint les renvois de la précédente', async () => {
+    const { peer, fake, sent, runTimers } = link({ delivery: async () => 'lost' });
+    await peer.offer();
+    await flush();
+    fake.setState('connected');
+    peer.restartIce();
+    await flush();
+    await flush();
+    expect(sent.filter((signal) => signal.negotiationId === 1)).toHaveLength(1);
+    runTimers();
+    await flush();
+    expect(sent.filter((signal) => signal.negotiationId === 1)).toHaveLength(1);
+    expect(sent.some((signal) => signal.negotiationId === 2)).toBe(true);
+  });
+
+  test('collision à la même époque : le pair poli qui cède ne renvoie plus son offre abandonnée', async () => {
+    const { peer, sent, runTimers } = link({ delivery: async () => 'lost' });
+    await peer.offer();
+    await flush();
+    await peer.receiveDescription(remoteOffer, 1);
+    await flush();
+    runTimers();
+    await flush();
+    expect(sent.filter((signal) => signal.type === 'offer')).toHaveLength(1);
+    expect(sent.some((signal) => signal.type === 'answer')).toBe(true);
+  });
+
+  test('la réponse du pair arrête les renvois de l’offre', async () => {
+    const { peer, sent, timers } = link({ delivery: async () => 'lost' });
+    await peer.offer();
+    await flush();
+    await peer.receiveDescription({ type: 'answer', sdp: 'their-answer' }, 1);
+    expect(timers.filter((timer) => timer.active)).toEqual([]);
+    expect(sent).toHaveLength(1);
+  });
+
+  test('une passerelle sans accusé (send synchrone) : un seul envoi, aucun minuteur', async () => {
+    const { peer, sent, timers } = link();
+    await peer.offer();
+    await flush();
+    expect(sent).toHaveLength(1);
+    expect(timers.filter((timer) => timer.active)).toEqual([]);
+  });
+
+  test('rejeu d’une offre identique : la même réponse repart, sans renégocier', async () => {
+    const { peer, fake, sent } = link();
+    await peer.receiveDescription(remoteOffer, 1);
+    const before = fake.calls.length;
+    await peer.receiveDescription(remoteOffer, 1);
+    const answers = sent.filter((signal) => signal.type === 'answer');
+    expect(answers).toHaveLength(2);
+    expect(answers[1]).toEqual(answers[0]);
+    expect(fake.calls.length).toBe(before);
   });
 });

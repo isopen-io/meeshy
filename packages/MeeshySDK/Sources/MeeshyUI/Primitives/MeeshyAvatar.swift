@@ -313,7 +313,7 @@ public struct MeeshyAvatar: View {
     /// est en mémoire) : le défilement d'une liste ne relit rien.
     let ringDesign: AvatarRingDesign?
     /// Le contour d'un pack NON embarqué dont le contrat est arrivé après l'init (#16264).
-    @State private var servedRing: AvatarRingDesign?
+    @State private var servedRing: ServedAvatarRing?
     private var theme: ThemeManager { ThemeManager.shared }
 
     private var effectiveStoryState: StoryRingState {
@@ -479,7 +479,7 @@ public struct MeeshyAvatar: View {
             avatarBody
         }
         .avatarRing(
-            ringDesign ?? servedRing,
+            ringDesign ?? servedRing?.design(for: ring),
             avatarSize: context.size,
             storyRingSize: effectiveStoryState == .none ? nil : context.ringSize,
             decor: ringShowsDecor
@@ -537,13 +537,15 @@ public struct MeeshyAvatar: View {
     /// Le contrat du contour équipé que l'appareil n'a pas encore : seul l'avatar qui en a besoin
     /// se charge, une fois ; tous les autres ne portent aucune tâche.
     private var pendingRingContract: String? {
-        guard kind == .user, ringDesign == nil, servedRing == nil, let ring, ring.origin != .builtin else { return nil }
+        guard kind == .user, ringDesign == nil, servedRing?.design(for: ring) == nil,
+              let ring, ring.origin != .builtin else { return nil }
         return ring.contract
     }
 
     private func loadServedRing(_ src: String) async {
-        guard await ServedAppearanceStore.shared.load(src: src) != nil else { return }
-        servedRing = ProfileDecorResolver.ring(ring)
+        guard await ServedAppearanceStore.shared.load(src: src) != nil, !Task.isCancelled,
+              let ring, let design = ProfileDecorResolver.ring(ring) else { return }
+        servedRing = ServedAvatarRing(item: ring, design: design)
     }
 
     @ViewBuilder

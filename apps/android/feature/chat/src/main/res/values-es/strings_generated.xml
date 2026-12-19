@@ -180,7 +180,10 @@
     <string name="composer_attach_camera">Cámara</string>
     <string name="composer_attach_sticker">Sticker</string>
     <string name="composer_chip_kind_location">LUGAR</string>
+    <string name="composer_counter_exceeded_spoken">%1$d caracteres de más, envío desactivado</string>
+    <string name="composer_counter_remaining_spoken">Quedan %1$d caracteres</string>
     <string name="composer_drop_unnamedItem">elemento sin nombre</string>
+    <string name="composer_effect_notice">Efecto activado · %1$s</string>
     <plurals name="composer_effects_active">
         <item quantity="one">%1$d efecto activo</item>
         <item quantity="many">%1$d efectos activos</item>
@@ -188,6 +191,9 @@
     </plurals>
     <string name="composer_emoji_large">Abrir los emojis en grande</string>
     <string name="composer_mention_door">Mencionar</string>
+    <string name="composer_protection_notice_blurred">Desenfoque activado</string>
+    <string name="composer_protection_notice_ephemeral">Efímero activado · %1$s</string>
+    <string name="composer_protection_notice_view_once">Ver una vez activado</string>
     <string name="composer_recent_accessDenied">Acceso a las fotos denegado</string>
     <string name="composer_recent_accessDenied_hint">Toca para abrir Ajustes</string>
     <string name="composer_recent_add">Añadir</string>
@@ -198,8 +204,12 @@
     <string name="composer_recent_grantAccess">Permitir el acceso a las fotos</string>
     <string name="composer_recent_grantAccess_hint">Para ver aquí tus archivos recientes</string>
     <string name="composer_recent_select">Seleccionar</string>
+    <string name="composer_recording_add_image">Añadir una imagen</string>
+    <string name="composer_recording_placeholder">Escribir…</string>
     <string name="composer_reduce">Reducir</string>
     <string name="composer_save_edit">Guardar los cambios</string>
+    <string name="composer_text_emojis_insert">Insertar %1$s</string>
+    <string name="composer_text_emojis_row">Emojis sugeridos</string>
     <string name="composer_wand_appearance">Aparición</string>
     <string name="composer_wand_continuous">Continuo</string>
     <string name="composer_wand_ephemeral">Efímero</string>

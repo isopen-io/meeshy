@@ -1,6 +1,6 @@
-import type { MouseEvent as ReactMouseEvent, PointerEvent as ReactPointerEvent, ReactNode, RefObject } from 'react';
+import { useEffect, useState, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react';
 
-import { aboveAddOf, type LinePlacement } from '@/lib/send/composer-one-line';
+import { SEND_SLOT_HOLD_MS, aboveAddOf, type LinePlacement } from '@/lib/send/composer-one-line';
 import { photoDoor } from '@/lib/send/composer-voice-band';
 import type { CharacterCounter } from '@/lib/send/compose-protection';
 import { translate } from '@/lib/i18n-catalog';
@@ -36,7 +36,6 @@ export type ComposerLineProps = {
     readonly onClick: (event: ReactMouseEvent<HTMLElement>) => void;
     readonly busy: boolean;
   } | null;
-  readonly emoji: { readonly open: boolean; readonly onTap: () => void; readonly onHold: () => void };
   readonly onMention: () => void;
   readonly photo: { readonly onCamera: () => void; readonly onLibrary: () => void };
   readonly languagePill: ReactNode;
@@ -49,6 +48,8 @@ export type ComposerLineProps = {
   readonly sendSlotRef: RefObject<HTMLDivElement | null>;
   readonly animateSlot: boolean;
   readonly counter: CharacterCounter | null;
+  /** La rangée se MESURE : sa largeur de contenu dit à la loi si les portes du repos tiennent (#24670). */
+  readonly rowRef: (node: Element | null) => void;
 };
 
 const keepFocus = (event: { preventDefault: () => void }) => event.preventDefault();
@@ -103,8 +104,22 @@ function PlusDoor({ language, plus, recording, reduce }: Pick<ComposerLineProps,
   );
 }
 
-/** Le glissé vers le bas part de (+), d'Envoyer et du sticker — jamais du texte (§ D1) : la poignée qu'une porte porte. */
+/** Le glissé vers le bas ne part que de (+) — jamais du texte, ni d'Envoyer, ni du sticker (§ D1, retour porteur #24546). */
 const reduceHandle = (reduce: ReduceSwipeHandlers | null) => (reduce === null ? {} : { ...reduce, 'data-composer-reduce': '' });
+
+/**
+ * Après un envoi, le logement d'Envoyer garde sa place, VIDE, le temps d'un double clic (#7985) : sans lui, la porte de
+ * fin du champ (langue ou caméra) glissait sous le pointeur, et le second clic l'ouvrait.
+ */
+function useSendSlotHold(): { readonly held: boolean; readonly hold: () => void } {
+  const [held, setHeld] = useState(false);
+  useEffect(() => {
+    if (!held) return;
+    const timer = setTimeout(() => setHeld(false), SEND_SLOT_HOLD_MS);
+    return () => clearTimeout(timer);
+  }, [held]);
+  return { held, hold: () => setHeld(true) };
+}
 
 function RightSlot({
   language,
@@ -114,9 +129,8 @@ function RightSlot({
   sendSlotRef,
   animateSlot,
   counter,
-  reduce,
-}: Pick<ComposerLineProps, 'language' | 'right' | 'onSend' | 'sticker' | 'sendSlotRef' | 'animateSlot' | 'counter' | 'reduce'>) {
-  const handle = right === 'none' ? null : reduce;
+}: Pick<ComposerLineProps, 'language' | 'right' | 'onSend' | 'sticker' | 'sendSlotRef' | 'animateSlot' | 'counter'>) {
+  const slot = useSendSlotHold();
   return (
     <div className="flex shrink-0 flex-col items-center justify-end">
       {counter ? (
@@ -127,16 +141,18 @@ function RightSlot({
       <div
         ref={sendSlotRef}
         data-composer-send-slot
-        {...reduceHandle(handle)}
         className="flex items-end justify-end"
-        style={{ width: right === 'none' ? 0 : 44, height: 44, ...(handle === null ? {} : { touchAction: 'none' }) }}
+        style={{ width: right === 'none' && !slot.held ? 0 : 44, height: 44 }}
       >
         {right === 'send' ? (
           <button
             type="button"
             data-composer-send=""
             onPointerDown={keepFocus}
-            onClick={onSend}
+            onClick={() => {
+              slot.hold();
+              onSend();
+            }}
             className={`send-accent-fill grid size-11 place-items-center rounded-chip transition-transform active:scale-[0.96] motion-reduce:transition-none${animateSlot ? ' composer-slot-in' : ''}`}
             style={{ background: 'var(--send-accent-fill)' }}
             aria-label={translate(language, 'composer.send')}
@@ -161,7 +177,8 @@ function RightSlot({
 
 /**
  * LA LIGNE (#24424, planche `docs/product/barre-de-saisie-une-ligne/README.md` § A, iOS `UniversalComposerBar+OneLine`) —
- * `(+)` puis le champ : micro et baguette avant le texte, emoji, @ et photo (ou langue au focus) après. Ce composant ne
+ * `(+)` puis le champ : micro et baguette avant le texte, @ et photo (ou langue au focus) après — aucune porte emoji
+ * (iOS #24592) : le sticker de droite ouvre la rangée d'emojis. Ce composant ne
  * DÉCIDE rien : `linePlacement` dit où va chaque porte, le composeur dit ce qu'elle fait.
  *
  * Ce qui quitte le champ quand le texte s'allonge monte AU-DESSUS du (+), dans l'ordre @ puis baguette (§ B) : la main
@@ -171,7 +188,7 @@ export function ComposerLine(props: ComposerLineProps) {
   const { language, placement, recording, focused } = props;
   const above = aboveAddOf(placement);
   return (
-    <div data-composer-line="" className="flex items-end gap-2 px-3 py-2.5">
+    <div ref={props.rowRef} data-composer-line="" className="flex items-end gap-2 px-3 py-2.5">
       <div className="flex shrink-0 flex-col items-center gap-1">
         {above.length === 0 ? null : (
           <div data-composer-above-add="" className="flex flex-col items-center">
@@ -215,18 +232,6 @@ export function ComposerLine(props: ComposerLineProps) {
         ) : null}
         {placement.wand === 'field' ? props.wand : null}
         {props.field}
-        {placement.emoji ? (
-          <ComposerHoldDoor
-            label={translate(language, 'composer.line.emoji')}
-            holdHint={translate(language, 'composer.line.emoji.hold')}
-            onTap={props.emoji.onTap}
-            onHold={props.emoji.onHold}
-            expanded={props.emoji.open}
-            data={{ 'data-composer-door': 'emoji', 'data-composer-emoji': '' }}
-          >
-            <Glyph name="smiley" size={20} />
-          </ComposerHoldDoor>
-        ) : null}
         {placement.mention === 'field' ? <MentionDoor language={language} onMention={props.onMention} /> : null}
         {placement.fieldEnd === 'photo' ? (
           photoDoor(recording) === 'library' ? (
@@ -260,7 +265,6 @@ export function ComposerLine(props: ComposerLineProps) {
         sendSlotRef={props.sendSlotRef}
         animateSlot={props.animateSlot}
         counter={props.counter}
-        reduce={props.reduce}
       />
       <ComposerFoldButton composing={focused || recording} />
     </div>

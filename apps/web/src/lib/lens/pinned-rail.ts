@@ -8,7 +8,7 @@
  * rester visible. C'est la barre des stories qui doit se réduire. » Jusque-là
  * la bande prenait la place du TITRE (D-36) ; elle a désormais sa rangée, sous
  * celle du titre et collée avec elle (`components/pinned-rail-band.tsx`,
- * D-259). Les deux seuils, eux, n'ont pas bougé.
+ * D-260). Les deux seuils, eux, n'ont pas bougé.
  *
  * `PINNED_RAIL_REVEAL_RATIO = 0` : la bande ne se révèle que lorsque le
  * grand rail est ENTIÈREMENT sorti du scrollport — miroir du commentaire iOS

@@ -1,13 +1,16 @@
 package me.meeshy.app.chat
 
+import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -115,6 +118,23 @@ class UniversalComposerHostTest {
         compose.waitUntil(timeoutMillis = 5_000) { sent.isNotEmpty() }
         assertThat(sent.single().sticker).isEqualTo(MessageSticker(templateId = "mee.mee-coucou", emoji = "👋"))
         assertThat(attached).isEmpty()
+        png.delete()
+    }
+
+    @Test fun `#24432 au-dela de la limite, le sticker qui part avec le commentaire ne part pas et sa feuille ne s'ouvre pas`() {
+        val sent = mutableListOf<ComposerStickerPick>()
+        var opened = 0
+        val png = java.io.File.createTempFile("sticker", ".png")
+        val pick = ComposerStickerPick(png, "image/png", MessageSticker(emoji = "🔥"), 512, 512)
+        val base = spec(ComposerConfiguration.COMMENT, draft = "a".repeat(2_012)).copy(onSendSticker = { sent += it }, stickerCarriesDraft = true)
+        showWithStickers(base) { onPick, _ ->
+            opened += 1
+            androidx.compose.runtime.LaunchedEffect(Unit) { onPick(pick) }
+        }
+        openStickerTile()
+        compose.waitForIdle()
+        assertThat(opened).isEqualTo(0)
+        assertThat(sent).isEmpty()
         png.delete()
     }
 
@@ -261,5 +281,28 @@ class UniversalComposerHostTest {
         show(spec(ComposerConfiguration.COMMENT, draft = "Bravo", onSend = { sent += 1 }))
         compose.onNodeWithContentDescription(string(R.string.chat_send)).performClick()
         assertThat(sent).isEqualTo(1)
+    }
+
+    /**
+     * #24430 (décisions 1 et 2, iOS #22708) — les commentaires montrent LEUR liste de personnes au-dessus de la barre :
+     * un « @nom » en cours y vide la bande, comme sur iOS, quel que soit l'hôte. Jamais deux bandes empilées.
+     */
+    @Test fun `#24430 en commentaire, un mot qui appelle un emoji pose la rangée de la bande`() {
+        show(spec(ComposerConfiguration.COMMENT, draft = "Joyeux anniversaire"))
+        compose.onNodeWithTag(COMPOSER_EMOJI_RAIL_TAG).assertIsDisplayed()
+    }
+
+    @Test fun `#24430 en commentaire, une mention en cours laisse la liste de l'hôte seule, sans rangée d'emojis`() {
+        show(
+            spec(ComposerConfiguration.COMMENT, draft = "Joyeux anniversaire @al").copy(
+                topSlot = { Text("Alice", modifier = Modifier.testTag(HOST_MENTIONS_TAG)) },
+            ),
+        )
+        compose.onNodeWithTag(HOST_MENTIONS_TAG).assertIsDisplayed()
+        compose.onNodeWithTag(COMPOSER_EMOJI_RAIL_TAG).assertDoesNotExist()
+    }
+
+    private companion object {
+        const val HOST_MENTIONS_TAG = "host-mention-suggestions"
     }
 }

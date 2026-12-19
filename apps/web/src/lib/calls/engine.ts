@@ -21,8 +21,8 @@ import {
   type DecodedPerson,
 } from './call-decode';
 import { RELAY_REQUIRED } from './call-address-privacy';
-import { createTelemetry, markCaptions, markConnected, markNegotiating, markReconnecting, type CallReports } from './call-analytics';
-import { mediaFailureOf, stopStream, type Facing, type MediaFailure } from './call-media';
+import { createTelemetry, markCaptions, markConnected, markFirstMedia, markNegotiating, markReconnecting, type CallReports } from './call-analytics';
+import { mediaFailureOf, stopStream, whenMediaFlows, type Facing, type MediaFailure } from './call-media';
 import { createJoinFlights, type EffetDuRefus, type JoinSettings } from './join-flights';
 import {
   adoptJoinedSession,
@@ -50,6 +50,7 @@ import { createEngineDepartures } from './engine-departures';
 import { createEngineQuality } from './engine-quality';
 import { createEngineReconnect } from './engine-reconnect';
 import { createEngineRing } from './engine-ring';
+import { armOutgoingRing, outgoingAnswered } from './engine-outgoing-ring';
 import { createEngineVideo } from './engine-video';
 import { videoCodecProbe } from './call-codec-probe';
 import { createEnginePreview } from './engine-preview';
@@ -57,6 +58,7 @@ import { loadDefaultEngineDeps } from './engine-defaults';
 import { baseCall, emptySession } from './engine-session';
 import { endedScreenMs, voicemailOfferOf } from './call-actions';
 import type { LinkState, OutgoingSignal, PeerLink, PeerLinkDeps } from './peer-link';
+import { deliverDescription } from './signal-delivery';
 
 /**
  * **LE MOTEUR D'APPEL DU WEB** (#6382, #3721) — la machine de
@@ -77,7 +79,7 @@ import type { LinkState, OutgoingSignal, PeerLink, PeerLinkDeps } from './peer-l
  * sans battement), l'écran de fin tenu 2,5 s.
  */
 
-export const OUTGOING_RING_TIMEOUT_MS = 45_000;
+export { OUTGOING_RING_TIMEOUT_MS, OUTGOING_WAIT_LONG_MS } from './engine-outgoing-ring';
 export { INCOMING_RING_SAFETY_MS } from './engine-ring';
 export const ACK_TIMEOUT_MS = 10_000;
 
@@ -229,6 +231,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
 
   const stopTimers = (): void => {
     session.ringTimer = clear(session.ringTimer);
+    session.waitTimer = clear(session.waitTimer);
     session.lostTimer = clear(session.lostTimer);
     if (session.heartbeat !== null) deps.stopRepeat(session.heartbeat);
     session.heartbeat = null;
@@ -336,6 +339,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
       deps.tones.stop();
       if (call.connectedAt === null) deps.tones.cue('connected');
       session.ringTimer = clear(session.ringTimer);
+      session.waitTimer = clear(session.waitTimer);
       session.lostTimer = clear(session.lostTimer);
       write({ ...call, phase: { kind: 'connected' }, connectedAt: call.connectedAt ?? deps.now() });
       preview.close();
@@ -350,9 +354,10 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
       write({ ...call, phase: { kind: 'reconnecting' } });
       return;
     }
-    if (mesh === 'connecting' && call.phase.kind === 'outgoing') {
+    if (mesh === 'connecting' && outgoingAnswered(session, call)) {
       deps.tones.stop();
       session.ringTimer = clear(session.ringTimer);
+      session.waitTimer = clear(session.waitTimer);
       write({ ...call, phase: { kind: 'connecting' } });
     }
   };
@@ -436,10 +441,15 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
       ...(held ? { holdAnswer: true } : {}),
       send: (signal: OutgoingSignal) => {
         if (token !== generation) return;
-        emit(CLIENT_EVENTS.CALL_SIGNAL, { callId, signal: { ...signal, from: deps.viewerId(), to: userId } });
+        const payload = { callId, signal: { ...signal, from: deps.viewerId(), to: userId } };
+        if (signal.type === 'ice-candidate') return emit(CLIENT_EVENTS.CALL_SIGNAL, payload);
+        return deliverDescription(deps.transport(), payload);
       },
       onRemoteStream: (remote) => {
         if (token !== generation) return;
+        if (session.telemetry.firstMediaAt === null) whenMediaFlows(remote.getTracks(), () => {
+          if (token === generation) session.telemetry = markFirstMedia(session.telemetry, deps.now());
+        });
         if (held && read()?.phase.kind === 'incoming') return void session.heldRemote.set(userId, remote);
         update((current) => ({ ...current, remoteStreams: { ...current.remoteStreams, [userId]: deps.createStream(remote.getTracks()) } }));
       },
@@ -631,11 +641,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     update((call) => ({ ...call, callId, initiatorId: deps.viewerId() }));
     deps.tones.start('ringback');
     startHeartbeat(callId);
-    session.ringTimer = deps.schedule(() => {
-      session.ringTimer = null;
-      const call = read();
-      if (call?.callId === callId && (call.phase.kind === 'outgoing' || call.phase.kind === 'connecting') && meshPhase(call.members) !== 'connected') hangupWith('missed');
-    }, OUTGOING_RING_TIMEOUT_MS);
+    armOutgoingRing({ deps, session: () => session, read, update, unanswered: () => hangupWith('missed') }, callId);
   };
 
   const join = async (joinRequest: JoinCallRequest): Promise<void> => {
@@ -670,10 +676,15 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     if (call.phase.kind === 'incoming' && !ring.holds(call, signal.from)) return;
     if (signal.to !== deps.viewerId() || signal.from === deps.viewerId()) return;
     if (call.members[signal.from] === undefined) remember({ userId: signal.from, name: '', avatar: null }, null);
+    if (signal.kind === 'description') {
+      session.answeredBy.add(signal.from);
+      refreshPhase();
+    }
     if (isFreshLinkOffer(signal, call.members[signal.from]?.link)) dropLink(signal.from);
     const link = linkTo(signal.from);
     if (link === null) return;
     try {
+      if (signal.kind === 'description' && signal.type === 'answer') session.telemetry = markNegotiating(session.telemetry, deps.now());
       if (signal.kind === 'description') await link.receiveDescription({ type: signal.type, sdp: signal.sdp }, signal.epoch);
       else await link.receiveCandidate({ candidate: signal.candidate, sdpMid: signal.sdpMid, sdpMLineIndex: signal.sdpMLineIndex }, signal.epoch);
     } catch {
@@ -692,7 +703,6 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     const stillNegotiating = existing !== undefined && call.members[joined.person.userId]?.link === 'connecting';
     remember(joined.person, joined.participantId, { micMuted: !joined.audio, cameraOn: joined.video });
     if (sameRow && stillNegotiating) return;
-    session.telemetry = markNegotiating(session.telemetry, deps.now());
     if (existing !== undefined) {
       existing.close();
       session.links.delete(joined.person.userId);

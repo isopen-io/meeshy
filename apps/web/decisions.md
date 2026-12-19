@@ -6445,7 +6445,34 @@ Les deux voiles lisent ces jetons et importent la feuille eux-mêmes (`@import '
 
 **Preuve.** `src/lib/view/end-to-end-gesture-offers.test.ts`, `src/components/message-menu.test.tsx`.
 
-## D-259 — La rangée d'en-tête ne cède rien : le rail compact se révèle dans SA rangée, sous le titre et ses portes (2026-12-18, #24573 ; directive porteur du 2026-12-18 ; relit D-36)
+## D-259 — La barre d'une ligne : au focus, la langue seule ; « Envoyer » se déduit du clavier sans le lire ; un envoi part une fois ; les combinaisons de la baguette sont gardées par compte (2026-12-18, #24424, revue de #24570 ; retour porteur #24546)
+
+**Le contexte.** La revue de #24570 a trouvé dix écarts dans la barre d'une ligne. Le retour porteur #24546 (iOS, fermé) disait déjà ce que la ligne porte au focus et d'où part le glissé.
+
+**La décision.**
+- **Au focus, le champ ne porte que la langue** (`linePlacement`, `lib/send/composer-one-line.ts`). Le micro et l'emoji quittent la ligne. La baguette puis @ montent au-dessus de (+) dès que la hauteur du champ leur fait la place (`lineAboveAddRoom`, une porte par 48 px au-delà de 44). Ouvert depuis le champ, le menu de la baguette garde la ligne au focus et rend le focus au champ en se fermant (`useComposerBand`).
+- **Le glissé qui réduit la barre ne part que de (+)**, et seul un vrai glissé, vers le bas et plus vertical qu'horizontal (`reduceSwipeStarts`), avale le clic. Sur Envoyer, il n'y a plus de poignée : Envoyer envoie.
+- **« Envoyer » se DÉDUIT du clavier** (`sendVisible`). iOS lit le type du clavier, le web ne le peut pas. « Envoyer » ne quitte la ligne que si trois conditions tiennent : la vue a rétréci, l'écran est tactile (`pointer: coarse`), et ni un texte qui finit par un emoji ni un panneau d'emojis ne disent le clavier d'emojis. Le choix entre cette déduction et un « Envoyer » toujours visible est soumis au porteur (#24597).
+- **Un envoi part une fois.** Le logement d'Envoyer reste, vide, 500 ms après un envoi (`SEND_SLOT_HOLD_MS`) : le second clic d'un double clic n'atteint ni Envoyer ni la porte d'à côté. Pendant une prise de voix, Entrée et Envoyer arrêtent la prise et envoient UNE fois, avec le brouillon lu à l'arrivée du son, pas celui du début de la prise (`useComposerVoice`).
+- **La bande au-dessus de la ligne n'a qu'un occupant** (`bandOccupant`, `lib/send/composer-field-band.ts`) : la prise et le panneau de (+) la vident, et la baguette passe avant le rail d'emojis.
+- **Le menu de la baguette est un menu** au sens ARIA : focus itinérant, flèches, Début/Fin, Échap, et les bascules de protection forment un groupe nommé (`useRovingMenu`).
+- **Les combinaisons récentes de la baguette sont gardées par compte** (`meeshy.composer-wand.u_<id>.<conversation>`, `wandRecentsScopeOf`). Le `localStorage` est partagé par toute l'origine, pas par une application comme les `UserDefaults` d'iOS. La déconnexion efface les combinaisons du compte (`purgeAccountLocalData`).
+
+**Écarts à iOS.**
+- La déduction du clavier (ci-dessus, #24597).
+- Le menu de la baguette reste un menu de page, pas un menu système avec « Éphémère › durées » en sous-menu. Les portes du champ gardent 44 px là où iOS les serre à 32 pt (#24598). La cohérence de positionnement n'est donc pas mûre.
+- iOS garde ses combinaisons sans compte (#24600).
+
+**Alternatives rejetées.**
+- **Retirer « Envoyer » sur la seule hauteur de la vue** : un bureau dont on raccourcit la fenêtre perdait son seul moyen d'envoyer à la souris.
+- **Une poignée de glissé sur Envoyer** : un tap qui dérive de quelques pixels était avalé, et l'envoi ne partait pas.
+- **Garder la clé des combinaisons par conversation seule** : un second compte du même navigateur lisait les protections choisies par le premier.
+
+**Ce qui reste.** La planche dit encore l'avant #24546 pour A3 et D1 (#24599).
+
+**Preuve.** `src/components/composer-line.test.tsx`, `src/components/thread-composer-fold.test.tsx`, `src/lib/send/composer-one-line.test.ts`, `src/lib/send/composer-field-band.test.ts`, `src/lib/send/composer-wand.test.ts`, `src/lib/api/accounts.test.ts`, `scripts/check-thread-chrome.mjs` § 8.
+
+## D-260 — La rangée d'en-tête ne cède rien : le rail compact se révèle dans SA rangée, sous le titre et ses portes (2026-12-18, #24573 ; directive porteur du 2026-12-18 ; relit D-36)
 
 **Le contexte.** D-36 montait la bande compacte du rail DANS le créneau du titre : contenu défilé, « Chats » ou « Feed » partait (`opacity: 0`, `aria-hidden`) et les anneaux prenaient sa place, à gauche des portes. Directive porteur du 2026-12-18 : « La barre header où on lit Chats et Feeds avec les boutons à droite doit toujours rester visible. C'est la barre des stories qui doit se réduire. » iOS suit la même directive dans le même lot (`CollapsibleHeaderMetrics` : `pinnedBandHeight` 48, `pinnedChromeHeight` = barre repliée + bande).
 

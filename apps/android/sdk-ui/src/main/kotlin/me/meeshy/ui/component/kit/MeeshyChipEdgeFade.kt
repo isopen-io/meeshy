@@ -9,7 +9,9 @@ import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import me.meeshy.ui.theme.MeeshyMediaChromeColors
 
@@ -29,12 +31,19 @@ internal class EdgeFades(
  * entière). Sans débordement, aucun calque hors écran n'est ouvert. [isRightToLeft] miroite les bords : le début de la
  * lecture est alors à droite.
  */
-internal fun Modifier.fadingEdges(fades: EdgeFades, isRightToLeft: Boolean): Modifier = drawWithContent {
+internal fun Modifier.fadingEdges(fades: EdgeFades, isRightToLeft: Boolean): Modifier =
+    drawWithContent { drawFadingEdges(fades, isRightToLeft) }
+
+/** Le même masque, qui lit le sens de lecture de la mise en page qu'il dessine. */
+internal fun Modifier.fadingEdges(fades: EdgeFades): Modifier =
+    drawWithContent { drawFadingEdges(fades, layoutDirection == LayoutDirection.Rtl) }
+
+private fun ContentDrawScope.drawFadingEdges(fades: EdgeFades, isRightToLeft: Boolean) {
     val start = fades.start.value
     val end = fades.end.value
     if (start <= 0f && end <= 0f) {
         drawContent()
-        return@drawWithContent
+        return
     }
     val width = size.width
     val fade = MeeshyChipRecipe.EDGE_FADE_DP.dp.toPx()

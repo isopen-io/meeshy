@@ -1,5 +1,7 @@
 package me.meeshy.app.chat
 
+import android.Manifest
+import android.os.Build
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -22,12 +24,14 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -37,18 +41,31 @@ import me.meeshy.feature.chat.R
 import me.meeshy.ui.R as UiR
 import me.meeshy.sdk.composer.ComposerAffordances
 import me.meeshy.sdk.composer.SlowModeState
+import me.meeshy.sdk.feedback.HapticKind
+import me.meeshy.sdk.feedback.HapticSink
+import me.meeshy.sdk.feedback.HapticSurfacing
 import me.meeshy.sdk.model.EphemeralChoice
 import me.meeshy.sdk.model.EphemeralDuration
 import me.meeshy.sdk.model.MessageEffectFlags
 import me.meeshy.sdk.model.MessageEffects
+import me.meeshy.sdk.model.composer.ComposerConfiguration
 import me.meeshy.sdk.model.composer.ComposerOneLineLayout
 import me.meeshy.sdk.model.composer.ComposerPanelHeightLaw
+import me.meeshy.sdk.model.waveform.VoiceRecordingSession
+import me.meeshy.sdk.recording.AudioRecordingProviding
+import me.meeshy.sdk.recording.AudioRecordingResult
+import me.meeshy.sdk.model.MessageSticker
+import me.meeshy.ui.component.composer.ComposerStickerPick
+import me.meeshy.ui.component.composer.ComposerStickerSheet
+import me.meeshy.ui.component.composer.LocalComposerStickerSheet
+import me.meeshy.ui.haptics.LocalMeeshyHapticSink
 import me.meeshy.ui.theme.MeeshyTheme
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -84,9 +101,14 @@ class ChatComposerParityTest {
         onDraftChange: (String) -> Unit = {},
         offersMentions: Boolean = false,
         onPanelOpenChange: (Boolean) -> Unit = {},
+        configuration: ComposerConfiguration = ComposerConfiguration.CONVERSATION,
+        haptics: HapticSink? = null,
+        voiceAutoStart: Boolean = false,
+        stickerSheet: ComposerStickerSheet? = null,
+        onSendSticker: ((ComposerStickerPick) -> Unit)? = null,
     ) {
         MeeshyTheme(darkTheme = false) {
-            ChatComposer(
+            CompositionLocalProvider(LocalMeeshyHapticSink provides haptics, LocalComposerStickerSheet provides stickerSheet) { ChatComposer(
                 draft = draft, draftRevision = 0, canSend = draft.isNotBlank(), isEditing = isEditing,
                 affordances = affordances, slowMode = slowMode, replyBanner = replyBanner,
                 clipboardContent = null, languageCode = "fr", accentColor = Color.Blue,
@@ -97,8 +119,46 @@ class ChatComposerParityTest {
                 effects = effects, onToggleEffect = onToggleEffect, onSelectEphemeralChoice = onSelectEphemeralChoice,
                 offersMentions = offersMentions,
                 onPanelOpenChange = onPanelOpenChange,
-            )
+                configuration = configuration,
+                voiceAutoStart = voiceAutoStart,
+                onSendSticker = onSendSticker,
+            ) }
         }
+    }
+
+    /** Une prise déjà assez longue pour partir dès qu'elle commence : la pastille d'envoi est armée. */
+    private class SendableTake : AudioRecordingProviding {
+        override var session: VoiceRecordingSession = VoiceRecordingSession.idle()
+        override var onInterrupted: ((AudioRecordingResult?) -> Unit)? = null
+        var finished = 0
+
+        override fun start(onStarted: (Boolean) -> Unit) {
+            session = session.start().tick(VoiceRecordingSession.MINIMUM_SENDABLE_SECONDS + 1.0)
+            onStarted(true)
+        }
+
+        override fun tick(deltaSeconds: Double) {
+            session = session.tick(deltaSeconds)
+        }
+
+        override fun finish(onResult: (AudioRecordingResult?) -> Unit) {
+            finished += 1
+            session = session.stop().session
+            onResult(null)
+        }
+
+        override fun cancel() {
+            session = session.cancel()
+        }
+
+        override fun abandon(onResult: (AudioRecordingResult?) -> Unit) = onResult(null)
+    }
+
+    /** Ce que la barre a fait vibrer : le témoin d'une vibration d'erreur. */
+    private class HapticLog : HapticSink {
+        val received = mutableListOf<Int>()
+        override fun perform(feedbackConstant: Int) { received += feedbackConstant }
+        val vibratedError: Boolean get() = HapticSurfacing.constantFor(HapticKind.ERROR, Build.VERSION.SDK_INT) in received
     }
 
     private fun customActionLabels(description: String): List<String> =
@@ -372,8 +432,9 @@ class ChatComposerParityTest {
         }
         compose.onNode(hasSetTextAction()).requestFocus()
         compose.waitForIdle()
-        val pill = compose.onNodeWithContentDescription(string(R.string.chat_composer_language)).getBoundsInRoot()
-        assertThat((pill.right - pill.left).value + LANGUAGE_PILL_END_MARGIN.value).isWithin(1f).of(measured)
+        val pill = compose.onNodeWithContentDescription(string(R.string.chat_composer_language)).fetchSemanticsNode()
+        val laidOutDp = with(compose.density) { pill.size.width.toDp() }
+        assertThat(laidOutDp.value + LANGUAGE_PILL_END_MARGIN.value).isWithin(1f).of(measured)
         compose.onNode(hasSetTextAction()).assertWidthIsAtLeast(ComposerOneLineLayout.MIN_TEXT_DP.dp)
     }
 
@@ -383,7 +444,7 @@ class ChatComposerParityTest {
         val said = RuntimeEnvironment.getApplication().resources.getQuantityString(R.plurals.composer_effects_active, 1, 1)
         compose.onNodeWithContentDescription(string(R.string.chat_effects_open))
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, said))
-        compose.onAllNodesWithText("1", useUnmergedTree = true).assertCountEquals(0)
+        compose.onAllNodesWithText("1").assertCountEquals(0)
     }
 
     @Test
@@ -414,5 +475,201 @@ class ChatComposerParityTest {
             R.string.composer_emoji_door,
             R.string.composer_mention_door,
         )
+    }
+
+    private fun fieldLength(): Int =
+        compose.onNode(hasSetTextAction()).fetchSemanticsNode().config[SemanticsProperties.EditableText].text.length
+
+    @Test
+    fun `#24432 typing past the limit keeps every character and turns the counter negative`() {
+        val drafts = mutableListOf<String>()
+        compose.setContent {
+            var text by remember { mutableStateOf("a".repeat(1_990)) }
+            Composer(draft = text, configuration = ComposerConfiguration.COMMENT, onDraftChange = { text = it; drafts += it })
+        }
+        compose.onNode(hasSetTextAction()).requestFocus()
+        compose.waitForIdle()
+        compose.onNode(hasSetTextAction()).performTextInput("b".repeat(22))
+        compose.waitForIdle()
+        assertThat(fieldLength()).isEqualTo(2_012)
+        assertThat(drafts.last()).hasLength(2_012)
+        compose.onNodeWithText("\u221212").assertExists()
+    }
+
+    @Test
+    fun `#24432 the counter reads the field as it is typed, not the host's echo`() {
+        compose.setContent { Composer(draft = "", configuration = ComposerConfiguration.COMMENT) }
+        compose.onNode(hasSetTextAction()).requestFocus()
+        compose.waitForIdle()
+        compose.onNode(hasSetTextAction()).performTextInput("a".repeat(2_012))
+        compose.waitForIdle()
+        compose.onNodeWithText("\u221212").assertExists()
+    }
+
+    @Test
+    fun `#24432 a comment past the limit keeps its text, and Send is visible but off`() {
+        var sent = 0
+        compose.setContent { Composer(draft = "a".repeat(2_012), configuration = ComposerConfiguration.COMMENT, onSend = { sent += 1 }) }
+        assertThat(fieldLength()).isEqualTo(2_012)
+        compose.onNodeWithText("\u221212").assertExists()
+        compose.onNodeWithContentDescription(string(R.string.chat_send)).assertIsDisplayed().assertIsNotEnabled()
+        compose.onNodeWithContentDescription(string(R.string.chat_send)).performClick()
+        assertThat(sent).isEqualTo(0)
+    }
+
+    @Test
+    fun `#24432 an edit past the limit keeps its check visible but off`() {
+        var saved = 0
+        compose.setContent { Composer(isEditing = true, draft = "a".repeat(2_012), onSend = { saved += 1 }) }
+        compose.onNodeWithContentDescription(string(R.string.composer_save_edit)).assertIsDisplayed().assertIsNotEnabled()
+        compose.onNodeWithContentDescription(string(R.string.composer_save_edit)).performClick()
+        assertThat(saved).isEqualTo(0)
+    }
+
+    @Test
+    fun `#24432 the counter appears fifty characters from the limit and counts what is left`() {
+        compose.setContent {
+            Composer(draft = "a".repeat(1_953), configuration = ComposerConfiguration.COMMENT)
+        }
+        compose.onNodeWithText("47").assertExists()
+    }
+
+    @Test
+    fun `#24432 in a conversation the counter counts what is left of a message`() {
+        compose.setContent { Composer(draft = "a".repeat(1_953)) }
+        compose.onNodeWithText("47").assertExists()
+    }
+
+    @Test
+    fun `#24432 in a conversation past the limit the counter goes negative and Send goes out`() {
+        compose.setContent { Composer(draft = "a".repeat(2_012)) }
+        compose.onNodeWithText("\u221212").assertExists()
+        compose.onNodeWithContentDescription(string(R.string.chat_send)).assertIsNotEnabled()
+    }
+
+    @Test
+    fun `#24432 past the limit the keyboard send key vibrates and sends nothing`() {
+        var sent = 0
+        val haptics = HapticLog()
+        compose.setContent { Composer(draft = "a".repeat(2_012), onSend = { sent += 1 }, haptics = haptics) }
+        compose.onNode(hasSetTextAction()).performImeAction()
+        compose.waitForIdle()
+        assertThat(sent).isEqualTo(0)
+        assertThat(haptics.vibratedError).isTrue()
+    }
+
+    /** iOS `handleSend` teste la limite AVANT tout autre refus : le mode lent n'éteint pas la vibration d'erreur. */
+    @Test
+    fun `#24432 past the limit during a slow-mode countdown the keyboard send key still vibrates`() {
+        var sent = 0
+        val haptics = HapticLog()
+        compose.setContent {
+            Composer(
+                draft = "a".repeat(2_012),
+                slowMode = SlowModeState(isActive = true, canSend = false, remainingSeconds = 7),
+                onSend = { sent += 1 },
+                haptics = haptics,
+            )
+        }
+        compose.onNode(hasSetTextAction()).performImeAction()
+        compose.waitForIdle()
+        assertThat(sent).isEqualTo(0)
+        assertThat(haptics.vibratedError).isTrue()
+    }
+
+    @Test
+    fun `#24432 under the limit the keyboard send key still sends`() {
+        var sent = 0
+        val haptics = HapticLog()
+        compose.setContent { Composer(draft = "a".repeat(1_953), onSend = { sent += 1 }, haptics = haptics) }
+        compose.onNode(hasSetTextAction()).performImeAction()
+        compose.waitForIdle()
+        assertThat(sent).isEqualTo(1)
+        assertThat(haptics.vibratedError).isFalse()
+    }
+
+    @Test
+    fun `#24432 past the limit the voice send keeps the take running and sends nothing`() {
+        shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        var sent = 0
+        val haptics = HapticLog()
+        val take = SendableTake()
+        compose.setContent {
+            CompositionLocalProvider(LocalComposerVoiceRecorder provides { take }) {
+                Composer(
+                    draft = "a".repeat(2_012),
+                    configuration = ComposerConfiguration.COMMENT,
+                    onSend = { sent += 1 },
+                    haptics = haptics,
+                    voiceAutoStart = true,
+                )
+            }
+        }
+        compose.waitUntil(timeoutMillis = 5_000) { take.session.isRecording }
+        compose.onNodeWithContentDescription(string(UiR.string.composer_recording_send)).performClick()
+        compose.waitForIdle()
+        assertThat(take.finished).isEqualTo(0)
+        assertThat(take.session.isRecording).isTrue()
+        assertThat(sent).isEqualTo(0)
+        assertThat(haptics.vibratedError).isTrue()
+    }
+
+    /**
+     * Le sticker d'une conversation part SEUL (`ChatComposerController.sendSticker` : `content = ""`, iOS
+     * `sendStickerImage`) et laisse le brouillon au champ : aucune limite de longueur ne le concerne.
+     */
+    @Test
+    fun `#24432 in a conversation past the limit the sticker, which leaves without the text, still opens and goes`() {
+        val sent = mutableListOf<ComposerStickerPick>()
+        var opened = 0
+        val haptics = HapticLog()
+        val png = java.io.File.createTempFile("sticker", ".png")
+        val pick = ComposerStickerPick(png, "image/png", MessageSticker(emoji = "🔥"), 512, 512)
+        compose.setContent {
+            Composer(
+                draft = "a".repeat(2_012),
+                haptics = haptics,
+                onSendSticker = { sent += it },
+                stickerSheet = { onPick, _ ->
+                    opened += 1
+                    androidx.compose.runtime.LaunchedEffect(Unit) { onPick(pick) }
+                },
+            )
+        }
+        compose.onNodeWithContentDescription(string(R.string.chat_attach_open), substring = true).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(string(UiR.string.composer_drawer_tab_plus)).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText(string(UiR.string.composer_attach_sticker_tile)).performClick()
+        compose.waitUntil(timeoutMillis = 5_000) { sent.isNotEmpty() }
+        assertThat(opened).isAtLeast(1)
+        assertThat(sent).hasSize(1)
+        assertThat(haptics.vibratedError).isFalse()
+        png.delete()
+    }
+
+    @Test
+    fun `#24432 TalkBack says how many characters are left, not a bare number`() {
+        compose.setContent { Composer(draft = "a".repeat(1_953)) }
+        compose.onNodeWithContentDescription(string(R.string.composer_counter_remaining_spoken, 47)).assertExists()
+    }
+
+    @Test
+    fun `#24432 past the limit TalkBack says how many characters are too many and that sending is off`() {
+        compose.setContent { Composer(draft = "a".repeat(2_012)) }
+        compose.onNodeWithContentDescription(string(R.string.composer_counter_exceeded_spoken, 12)).assertExists()
+    }
+
+    @Test
+    fun `#24432 fifty-one characters from the limit the counter stays hidden`() {
+        compose.setContent { Composer(draft = "a".repeat(1_949), configuration = ComposerConfiguration.COMMENT) }
+        compose.onNodeWithTag(COMPOSER_CHARACTER_COUNTER_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun `#24432 fifty characters from the limit the counter shows`() {
+        compose.setContent { Composer(draft = "a".repeat(1_950), configuration = ComposerConfiguration.COMMENT) }
+        compose.onNodeWithTag(COMPOSER_CHARACTER_COUNTER_TAG).assertExists()
+        compose.onNodeWithText("50").assertExists()
     }
 }

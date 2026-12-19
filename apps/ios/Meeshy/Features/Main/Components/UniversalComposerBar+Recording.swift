@@ -31,8 +31,14 @@ extension UniversalComposerBar {
         let placement = linePlacement
         return HStack(alignment: .bottom, spacing: 0) {
             // Sa cible de 44 pt déborde du champ sans le grandir, comme celle du (@).
-            if placement.mic { ComposerMicHoldDoor(tint: iconTint, onStart: startRecording).meeshyPopTransition() }
-            if placement.wand == .field { wandButton.padding(.vertical, -(MeeshyControlSize.tapTarget - ComposerBarMetrics.controlSide) / 2).meeshyPopTransition() }
+            // Le premier disque s'écarte du bord du champ (#24699).
+            if placement.mic || placement.wand == .field {
+                HStack(spacing: 0) {
+                    if placement.mic { ComposerMicHoldDoor(tint: iconTint, onStart: startRecording).meeshyPopTransition() }
+                    if placement.wand == .field { wandButton.padding(.vertical, -(MeeshyControlSize.tapTarget - ComposerBarMetrics.controlSide) / 2).meeshyPopTransition() }
+                }
+                .padding(.leading, ComposerBarMetrics.fieldStartDoorPadding)
+            }
 
             // Panneau ouvert, le champ n'a pas le focus : toucher le TEXTE rend le clavier, les portes restent à elles.
             fieldTextArea(leadingDoor: placement.wand == .field || placement.mic)
@@ -129,11 +135,10 @@ extension UniversalComposerBar {
 
     // MARK: - La bande du vocal (#24360)
 
-    /// L'onde en miroir et le compteur, dans la bande au-dessus du champ (I1, I2) ; ■ joint l'audio (I7).
+    /// Le spectre d'un bord à l'autre et le compteur par-dessus, dans la bande au-dessus du champ (I1, I2, #24717) ; ■ joint l'audio (I7).
     var voiceBand: some View {
         ComposerVoiceBand(duration: effectiveDuration, limit: recordingLimit, levels: externalAudioLevels,
-                          tint: style == .dark ? Color.white : servedAccent, textColor: textColor,
-                          reduceMotion: reduceMotion, onStop: stopRecordingToAttachment)
+                          textColor: textColor, reduceMotion: reduceMotion, onStop: stopRecordingToAttachment)
     }
 
     /// Le champ dit « Écrire… » pendant la prise : on y écrit en parlant (I4).
