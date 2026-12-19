@@ -30,6 +30,7 @@ const redisOnly = () => {
     setnx: async (k: string, v: string) => { if (m.has(k)) return false; m.set(k, v); return true; },
     setnxStrict: async (k: string, v: string) => { if (m.has(k)) return false; m.set(k, v); return true; },
     swapStrict: async (k: string, v: string) => { const old = m.get(k) ?? null; m.set(k, v); return old; },
+    swapUnlessStrict: async (k: string, v: string, keep: readonly string[]) => { const old = m.get(k) ?? null; if (old !== null && keep.includes(old)) return old; m.set(k, v); return old; },
     advanceStrict: async (k: string, from: string, to: string) => { if (m.get(k) !== from) return false; m.set(k, to); return true; },
     del: async (k: string) => { m.delete(k); },
   };

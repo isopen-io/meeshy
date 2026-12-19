@@ -73,7 +73,11 @@ describe('#22460 — un Bring arrêté en silence', () => {
     const deps = {
       ...w.deps,
       report: (message: string) => { reports.push(message); },
-      cache: { ...w.deps.cache, setStrict: async (k: string, v: string) => { if (k.startsWith('bring:silence:')) throw new Error('redis'); return w.cache.setStrict(k, v); } },
+      cache: {
+        ...w.deps.cache,
+        setStrict: async (k: string, v: string) => { if (k.startsWith('bring:silence:')) throw new Error('redis'); return w.cache.setStrict(k, v); },
+        setnxStrict: async (k: string, v: string) => { if (k.startsWith('bring:silence:')) throw new Error('redis'); return w.cache.setnxStrict(k, v); },
+      },
     };
     await stopBringsOnBlock(deps, { blockerId: AUTRE, blockedId: MOI, scope: 'user' });
 

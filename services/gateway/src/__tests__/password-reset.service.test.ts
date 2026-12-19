@@ -76,6 +76,13 @@ describe('PasswordResetService', () => {
         store.set(key, { value, expiresAt: Date.now() + ttl * 1000 });
         return entry && entry.expiresAt > Date.now() ? entry.value : null;
       },
+      swapUnlessStrict: async (key, value, keep, ttl) => {
+        const entry = store.get(key);
+        const previous = entry && entry.expiresAt > Date.now() ? entry.value : null;
+        if (previous !== null && keep.includes(previous)) return previous;
+        store.set(key, { value, expiresAt: Date.now() + ttl * 1000 });
+        return previous;
+      },
       advanceStrict: async (key, from, to, ttl) => {
         const entry = store.get(key);
         if (!entry || entry.expiresAt <= Date.now() || entry.value !== from) return false;
