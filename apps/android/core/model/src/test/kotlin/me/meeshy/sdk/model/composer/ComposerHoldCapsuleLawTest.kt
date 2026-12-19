@@ -41,6 +41,12 @@ class ComposerHoldCapsuleLawTest {
     }
 
     @Test
+    fun `la loi lit le doigt dans le sens de la lecture, l'ecran le dessine de gauche a droite`() {
+        assertThat(ComposerHoldCapsuleLaw.onScreen(fraction = 0.25f, rtl = false)).isWithin(1e-4f).of(0.25f)
+        assertThat(ComposerHoldCapsuleLaw.onScreen(fraction = 0.25f, rtl = true)).isWithin(1e-4f).of(0.75f)
+    }
+
+    @Test
     fun `au-dela des trois quarts du chemin l'indice passe a la corbeille`() {
         assertThat(ComposerHoldCapsuleLaw.armed(progress = 0.74f)).isFalse()
         assertThat(ComposerHoldCapsuleLaw.armed(progress = ComposerHoldCapsuleLaw.ARMED_PROGRESS)).isTrue()

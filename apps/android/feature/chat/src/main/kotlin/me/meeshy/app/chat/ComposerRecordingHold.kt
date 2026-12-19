@@ -31,13 +31,15 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.LayoutDirection
 import kotlin.coroutines.cancellation.CancellationException
 import me.meeshy.sdk.model.composer.ComposerHoldCapsuleLaw
 import me.meeshy.sdk.model.composer.ComposerVoiceBandLaw
 import me.meeshy.sdk.model.composer.RecordingGestureEffect
+import me.meeshy.sdk.model.accessibility.ReadingDirection
 import me.meeshy.sdk.model.composer.RecordingGestureTrack
-import me.meeshy.sdk.model.waveform.VoiceRecordingSession
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.component.recording.ComposerHoldCapsule
 import me.meeshy.ui.component.recording.ComposerVoiceBand
@@ -76,18 +78,20 @@ internal fun Modifier.composerMicHoldDoor(state: ComposerHoldState?): Modifier =
  * le micro quitte le champ dès que la prise démarre, et un geste posé sur un nœud retiré s'arrêterait sans jamais rendre
  * son relâcher. Un appui parti du micro, hors prise, est pris dès la passe initiale ([RecordingGestureTrack.claims]) ; tout
  * autre doigt est laissé au champ et aux boutons. Le système qui reprend le geste (annulation) verrouille la prise plutôt
- * que de l'envoyer.
+ * que de l'envoyer. Le doigt se lit dans le sens de la LECTURE : en RTL, le bord de fin — celui qui annule, où la plaque
+ * pose « Glisser pour annuler » — est le bord gauche.
  */
 @Composable
 internal fun rememberComposerHoldArea(
     state: ComposerHoldState,
     isRecording: Boolean,
-    recordedSeconds: Double,
+    recordedSeconds: () -> Double,
     onEffect: (RecordingGestureEffect) -> Unit,
 ): Modifier {
     val recording by rememberUpdatedState(isRecording)
     val recorded by rememberUpdatedState(recordedSeconds)
     val play by rememberUpdatedState(onEffect)
+    val rtl by rememberUpdatedState(LocalLayoutDirection.current == LayoutDirection.Rtl)
     return remember(state) {
         fun advance(step: RecordingGestureTrack.Step) {
             state.track = step.track
@@ -106,19 +110,21 @@ internal fun rememberComposerHoldArea(
                     if (!RecordingGestureTrack.claims(startsOnMic = startsOnMic, isRecording = recording)) return@awaitEachGesture
                     down.consume()
                     val left = state.rowOrigin.x
-                    advance(state.track.press(startX = at.x / density, rowStart = left / density, rowEnd = (left + state.rowWidth) / density))
+                    val right = left + state.rowWidth
+                    val startX = RecordingGestureTrack.readingX(screenX = at.x, rowStart = left, rowEnd = right, rtl = rtl)
+                    advance(state.track.press(startX = startX / density, rowStart = left / density, rowEnd = right / density))
                     val lifted = try {
                         followUntilLift(down.id) { moved ->
                             // En coordonnées de fenêtre : la bande qui monte au-dessus de la rangée déplace son origine
                             // sous le doigt, et un repère local mangerait la translation du verrou (iOS : espace global).
                             val delta = moved + state.rowOrigin - at
-                            advance(state.track.drag(dx = delta.x / density, dy = delta.y / density))
+                            advance(state.track.drag(dx = ReadingDirection.readingDelta(delta.x, rtl) / density, dy = delta.y / density))
                         }
                     } catch (cancelled: CancellationException) {
                         advance(state.track.interrupt())
                         throw cancelled
                     }
-                    advance(if (lifted) state.track.release(recordedSeconds = recorded) else state.track.interrupt())
+                    advance(if (lifted) state.track.release(recordedSeconds = recorded()) else state.track.interrupt())
                 }
             }
     }
@@ -138,15 +144,13 @@ private suspend fun AwaitPointerEventScope.followUntilLift(id: PointerId, onMove
     }
 }
 
-/** La dernière prise montrée : la bande garde son compteur pendant qu'elle s'efface, au lieu de retomber à zéro. */
-private class RetainedTake(var session: VoiceRecordingSession)
-
 /**
  * **La ligne reste vivante pendant une prise** (section I, iOS `composerRow` + `ComposerHoldCapsuleMorph`, #24433) : la
  * bande vocale monte au-dessus de [formatBar] et de [row] ; tant que le doigt tient le micro et que la prise tourne, UNE
  * plaque de verre couvre la bande ET la rangée (#24717), qui restent dans l'arbre, transparentes et tues au lecteur
  * d'écran, pour garder le focus du champ et la hauteur de la barre. La zone de maintien couvre l'ensemble : le doigt qui
- * glisse vers le haut, au-dessus de la rangée, reste suivi.
+ * glisse vers le haut, au-dessus de la rangée, reste suivi. La prise (durée, niveaux) n'est lue que par la bande et la
+ * plaque, dans leur propre portée : un tick du métronome ne rejoue ni cette ligne, ni la rangée, ni le champ.
  */
 @Composable
 internal fun ComposerVoiceLine(
@@ -158,9 +162,8 @@ internal fun ComposerVoiceLine(
     row: @Composable () -> Unit,
 ) {
     val reduce = LocalReduceMotion.current
-    val area = rememberComposerHoldArea(hold, voice.isRecording, voice.session.elapsedSeconds, onHoldEffect)
-    val shown = remember { RetainedTake(voice.session) }
-    if (voice.isRecording) shown.session = voice.session
+    val recorded = voice.session
+    val area = rememberComposerHoldArea(hold, voice.isRecording, { recorded().elapsedSeconds }, onHoldEffect)
     val track = hold.track
     val morphs = ComposerHoldCapsuleLaw.morphs(track, recording = voice.isRecording)
     Box(area) {
@@ -170,12 +173,7 @@ internal fun ComposerVoiceLine(
                 enter = meeshyEnter(reduce, fadeIn() + expandVertically(expandFrom = Alignment.Bottom)),
                 exit = meeshyExit(reduce, fadeOut() + shrinkVertically(shrinkTowards = Alignment.Bottom)),
             ) {
-                ComposerVoiceBand(
-                    session = shown.session,
-                    mark = ComposerVoiceBandLaw.mark(fingerDown = track.isFingerDown, phase = track.phase),
-                    onStop = voice.finish,
-                    limitSeconds = voice.limitSeconds,
-                )
+                LiveVoiceBand(voice, mark = ComposerVoiceBandLaw.mark(fingerDown = track.isFingerDown, phase = track.phase))
             }
             formatBar()
             row()
@@ -186,18 +184,30 @@ internal fun ComposerVoiceLine(
             enter = meeshyEnter(reduce, fadeIn()),
             exit = meeshyExit(reduce, fadeOut()),
         ) {
-            ComposerHoldCapsule(
-                hold = track,
-                session = shown.session,
-                accentColor = if (MeeshyTheme.isDark) Color.White else accentColor,
-                limitSeconds = voice.limitSeconds,
-                modifier = Modifier.padding(
-                    start = MeeshySpacing.sm,
-                    top = MeeshySpacing.xs,
-                    end = MeeshySpacing.sm,
-                    bottom = MeeshySpacing.smPlus,
-                ),
-            )
+            LiveHoldCapsule(voice, track, accentColor = if (MeeshyTheme.isDark) Color.White else accentColor)
         }
     }
+}
+
+/** La bande lit la prise dans SA portée : elle seule se recompose à chaque tick du métronome. */
+@Composable
+private fun LiveVoiceBand(voice: ComposerVoiceHandle, mark: ComposerVoiceBandLaw.Mark) {
+    ComposerVoiceBand(session = voice.shownSession(), mark = mark, onStop = voice.finish, limitSeconds = voice.limitSeconds)
+}
+
+/** La plaque du maintien lit la prise dans SA portée, comme la bande. */
+@Composable
+private fun LiveHoldCapsule(voice: ComposerVoiceHandle, track: RecordingGestureTrack, accentColor: Color) {
+    ComposerHoldCapsule(
+        hold = track,
+        session = voice.shownSession(),
+        accentColor = accentColor,
+        limitSeconds = voice.limitSeconds,
+        modifier = Modifier.padding(
+            start = MeeshySpacing.sm,
+            top = MeeshySpacing.xs,
+            end = MeeshySpacing.sm,
+            bottom = MeeshySpacing.smPlus,
+        ),
+    )
 }
