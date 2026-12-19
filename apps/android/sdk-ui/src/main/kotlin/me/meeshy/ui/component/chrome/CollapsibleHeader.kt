@@ -60,14 +60,15 @@ import me.meeshy.ui.theme.NunitoFontFamily
 object CollapsibleHeaderDefaults {
     val ExpandedHeight = CollapsibleHeaderMetrics.EXPANDED_HEIGHT.dp
     val CollapsedHeight = CollapsibleHeaderMetrics.COLLAPSED_HEIGHT.dp
-    val AccessoryCollapsedHeight = CollapsibleHeaderMetrics.ACCESSORY_COLLAPSED_HEIGHT.dp
     val CollapseThreshold = CollapsibleHeaderMetrics.COLLAPSE_THRESHOLD.dp
 }
 
 /**
  * Entree historique des hotes a progression deja calculee (Feed, Chats) : delegue a la forme complete.
  * [scrollProgress] 0..1 equivaut a un decalage de `-progress * 60` dp. Un hote qui monte la bande epinglee
- * donne le decalage reel [scrollOffsetDp] (la bascule titre -> bande court de 78 a 148 dp) et son [titleAccessory].
+ * donne le decalage reel [scrollOffsetDp] (la bande se revele de 78 a 148 dp) et son [pinnedBand]. Le titre et les
+ * actions de ces ecrans restent visibles et touchables a tout instant du defilement (#24573) : cette entree n'a
+ * aucun moyen de les masquer.
  */
 @Composable
 fun CollapsibleHeader(
@@ -75,9 +76,8 @@ fun CollapsibleHeader(
     scrollProgress: Float,
     modifier: Modifier = Modifier,
     windowInsets: WindowInsets = WindowInsets.statusBars,
-    actionsVisible: Boolean = true,
     scrollOffsetDp: Float? = null,
-    titleAccessory: (@Composable (reveal: Float) -> Unit)? = null,
+    pinnedBand: (@Composable (reveal: Float) -> Unit)? = null,
     titleView: (@Composable () -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
@@ -87,16 +87,18 @@ fun CollapsibleHeader(
         scrollOffsetDp = scrollOffsetDp ?: (-scrollProgress.coerceIn(0f, 1f) * CollapsibleHeaderMetrics.COLLAPSE_THRESHOLD),
         modifier = modifier,
         windowInsets = windowInsets,
-        actionsVisible = actionsVisible,
-        titleAccessory = titleAccessory,
+        pinnedBand = pinnedBand,
         actions = actions,
     )
 }
 
 /**
  * En-tete repliable, pendant de l'iOS `CollapsibleHeader` : 64 -> 44 dp, titre 24 -> 17, retour en
- * disque de verre, sous-titre, slots `leading` / `titleView` / `centerReveal` / `accessory` et
- * accessoire de titre revele entre 78 et 148 dp.
+ * disque de verre, sous-titre, slots `leading` / `titleView` / `centerReveal` / `accessory`.
+ *
+ * [pinnedBand] est le rail de stories reduit : il se revele entre 78 et 148 dp dans SA rangee, sous la barre et sur
+ * toute la largeur. La barre ne lui cede rien : le titre garde son opacite et sa place dans l'arbre d'accessibilite,
+ * les actions restent a l'ecran, et la barre repliee fait 44 dp, bande ou non (#24573).
  *
  * [scrollOffsetDp] suit la convention iOS : 0 au repos, NEGATIF quand le contenu a defile. Les couleurs
  * viennent de l'appelant ; sans [titleColor] le titre prend le degrade de marque.
@@ -116,18 +118,14 @@ fun CollapsibleHeader(
     titleView: (@Composable () -> Unit)? = null,
     centerReveal: (@Composable () -> Unit)? = null,
     accessory: (@Composable () -> Unit)? = null,
-    titleAccessory: (@Composable (reveal: Float) -> Unit)? = null,
+    pinnedBand: (@Composable (reveal: Float) -> Unit)? = null,
     actionsVisible: Boolean = true,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     val m = CollapsibleHeaderMetrics
     val progress = m.progress(scrollOffsetDp)
-    val inlineReveal = if (titleAccessory != null) m.inlineAccessoryReveal(scrollOffsetDp) else 0f
     val hasReveal = centerReveal != null
-    val height = m.headerHeight(
-        progress,
-        m.effectiveCollapsedHeight(hasReveal, titleAccessory != null, inlineReveal),
-    ).dp
+    val height = m.headerHeight(progress, m.effectiveCollapsedHeight(hasReveal)).dp
     val revealOpacity = m.revealOpacity(progress)
     val reduceMotion = LocalReduceMotion.current
     val textColor = if (titleColor == Color.Unspecified) MeeshyTheme.tokens.textSecondary else titleColor
@@ -144,16 +142,6 @@ fun CollapsibleHeader(
             .windowInsetsPadding(windowInsets),
     ) {
         Box(Modifier.fillMaxWidth().height(height)) {
-            if (titleAccessory != null) {
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .align(Alignment.CenterStart)
-                        .graphicsLayer { alpha = inlineReveal },
-                ) {
-                    if (inlineReveal > 0f) titleAccessory(inlineReveal)
-                }
-            }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -185,9 +173,7 @@ fun CollapsibleHeader(
                 Column(
                     Modifier
                         .weight(1f)
-                        .padding(start = if (onBack != null) 0.dp else 16.dp)
-                        .graphicsLayer { alpha = 1f - inlineReveal }
-                        .then(if (inlineReveal > 0.5f) Modifier.clearAndSetSemantics { } else Modifier),
+                        .padding(start = if (onBack != null) 0.dp else 16.dp),
                 ) {
                     if (titleView != null) {
                         Box(
@@ -247,6 +233,7 @@ fun CollapsibleHeader(
                 ) { centerReveal() }
             }
         }
+        if (pinnedBand != null) PinnedBandRow(m.pinnedBandReveal(scrollOffsetDp), pinnedBand)
         accessory?.invoke()
         Box(
             Modifier
@@ -254,6 +241,17 @@ fun CollapsibleHeader(
                 .height(1.dp)
                 .background(MeeshyTheme.tokens.inputBorder.copy(alpha = CollapsibleHeaderMotion.dividerAlpha(progress))),
         )
+    }
+}
+
+/**
+ * La rangee de la bande epinglee, SOUS la barre et d'un bord a l'autre (#24573). Sa hauteur est celle que son contenu
+ * prend a ce [reveal] ; ici, seul le fondu, sur la meme courbe. Rien n'est compose tant que [reveal] est nul.
+ */
+@Composable
+private fun PinnedBandRow(reveal: Float, band: @Composable (reveal: Float) -> Unit) {
+    Box(Modifier.fillMaxWidth().graphicsLayer { alpha = reveal }) {
+        if (reveal > 0f) band(reveal)
     }
 }
 

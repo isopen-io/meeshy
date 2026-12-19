@@ -4854,3 +4854,30 @@ socket jusqu'au client.
 2. #23569 et #23558 attendent une décision produit.
 3. #23943, #23800, #23769, #23770 (Android : relever d'abord les branches).
 4. #23377 (iOS, en coordination avec `apps/ios/tasks/routine-appels.md`).
+
+## Cycle 148 — 2026-12-18 (#24668 sites 1-2 et #18668 : l'API vocale du traducteur ne sert plus le texte d'une exception)
+
+- **Base** : `origin/dev` @ `82b0484f2`, refusionnée avant la PR. **Branche** : `claude/determined-volta-wdey6y`. `lot-libre.mjs` rendait LIBRE pour #24668 et #18668.
+- Vérifié en ouverture : la PR du cycle 147 (#24669) est fusionnée et #19473 est fermée. `dev-verte` : ROUGE, mais seulement sur Playwright tranche 1 (`textarea` à 320 px), hors appels. Le doublon de `call-screen.test.tsx` a disparu.
+- **Livré** :
+  - `voice_api.py` : `POST /voice/translate/async` sert `VOICE_JOB_SUBMIT_FAILED_DETAIL`, et la lecture du profil vocal sert `VOICE_PROFILE_READ_FAILED_DETAIL`. Les deux journalisent seulement `type(e).__name__`.
+  - `voice_api_handler.py` : le `except Exception` de `handle_request` publie `VOICE_API_INTERNAL_ERROR` avec `errorCode: 'INTERNAL_ERROR'`, et ne journalise que le type. `traceback.print_exc()` est retiré.
+  - Statuts, clés et champs restent les mêmes : seul le texte change.
+- **Tests** : `tests/test_voice_api_error_detail.py`, 4 témoins avec la sentinelle `SENTINELLE-24668`. `test_28::test_translate_voice_async_error` affirmait la fuite : il exige maintenant le libellé fixe.
+  - Rouge : `cef3feb12`, 3/3. Vert : `23d5ee280`.
+  - Témoin du journal du site 1 ajouté par la QA : `738b4c3a6`.
+  - Rejoué par l'orchestrateur après la fusion de `dev` : 71 passed.
+- **QA** (`qa-regression`) : **favorable avec réserves**. La seule réserve (journal du site 1 non gardé) est levée par `738b4c3a6`.
+  - Contre-épreuve : 4 rouges.
+  - Mutations : 11 sur 11 tuées.
+  - Suites voisines : 19 rouges, tous identiques sur `dev` nu. 17 viennent de la pollution d'ordre ; `test_12::test_cache_behavior` et `test_http_service_token` (langdetect absent) restent rouges seuls.
+  - La passerelle ne compare jamais ce texte : elle relaie `message` et branche sur `code`.
+- **Agents** : 2 (`ingenieur-application`, `qa-regression`). Intégration par l'orchestrateur.
+
+### Cycle suivant : par où reprendre
+
+0. Vérifier la fusion de la PR du cycle 148 et la fermeture de #18668.
+1. Reste de #24668 : `translation_processor.py:493`, `translation_api.py:250/267`, `health.py` (5 sites). Confirmer d'abord, site par site, si le texte est servi ou seulement journalisé. Ensuite #18692 (`voice_profile_handler.py`).
+2. #23569 et #23558 attendent une décision produit.
+3. #23943, #23800, #23769, #23770 (Android : relever d'abord les branches).
+4. #23377 (iOS, en coordination avec `apps/ios/tasks/routine-appels.md`).

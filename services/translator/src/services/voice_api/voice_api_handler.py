@@ -21,6 +21,8 @@ from utils.audio_path_guard import (
 
 logger = logging.getLogger(__name__)
 
+VOICE_API_INTERNAL_ERROR = "Voice API request failed"
+
 
 class VoiceAPIHandler:
     """
@@ -149,14 +151,12 @@ class VoiceAPIHandler:
             )
 
         except Exception as e:
-            logger.error(f"[VoiceAPI] Error handling request {request_type}: {e}")
-            import traceback
-            traceback.print_exc()
+            logger.error(f"[VoiceAPI] Error handling request {request_type}: {type(e).__name__}")
 
             return self.request_handler.build_error_response(
                 task_id=task_id,
                 request_type=request_type,
-                error=str(e),
+                error=VOICE_API_INTERNAL_ERROR,
                 error_code='INTERNAL_ERROR'
             )
 

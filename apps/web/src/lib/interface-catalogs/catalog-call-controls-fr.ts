@@ -6,6 +6,7 @@
  */
 const fr = {
   'callControls.duration.a11y.label': 'Durée de l’appel',
+  'callControls.outgoing.waiting.hint': 'Le correspondant n’a pas encore répondu.',
   'callControls.invite': 'Ajouter',
   'callControls.invite.label': 'Ajouter des personnes à l’appel',
   'callControls.react': 'Réagir',

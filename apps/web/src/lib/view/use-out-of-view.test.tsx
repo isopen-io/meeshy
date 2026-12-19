@@ -159,16 +159,19 @@ describe('useOutOfView — un IntersectionObserver, la loi, rien d’autre', () 
   /**
    * LE DÉFAUT DU `RefObject` (revue #6103). Le premier témoin est celui qui
    * l'attrape : MESURÉ sur la forme livrée, `pinned` restait `true` après la
-   * disparition de la cible — titre effacé au-dessus d'une bande qui ne peint
-   * rien. Falsifié sur la forme corrigée : retirer le `setPinned(false)` de
-   * la branche « aucune cible » le fait rougir seul.
+   * disparition de la cible — à l'époque, un titre effacé au-dessus d'une
+   * bande qui ne peint rien. Depuis #24573 le titre ne cède plus ; ce qui
+   * resterait est la rangée de la bande, vide et opaque, posée sur le haut du
+   * contenu, et les en-têtes de section décalés d'autant. Falsifié sur la
+   * forme corrigée : retirer le `setPinned(false)` de la branche « aucune
+   * cible » le fait rougir seul.
    *
    * Le second garde le RETOUR de la cible. Il passait déjà sur la forme
    * livrée — par l'ordre des commits, non par la règle (voir le doc-comment
    * du module) : il est ici pour que ce rattrapage cesse d'être un accident.
    * Falsifié en retirant `target` des dépendances de l'effet.
    */
-  test('la cible qui DISPARAÎT relâche la bande — jamais un titre effacé au-dessus de rien', () => {
+  test('la cible qui DISPARAÎT relâche la bande — jamais une rangée vide posée sur le contenu', () => {
     const el = mount();
     fireEntry(0);
     expect(el.querySelector('[data-testid="pinned"]')?.textContent).toBe('true');

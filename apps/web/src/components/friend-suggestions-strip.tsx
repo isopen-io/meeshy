@@ -1,4 +1,5 @@
 import type { FriendSuggestion } from '@meeshy/shared/types/friend-suggestions';
+import { entityBannerHeight } from '@/lib/view/entity-banner';
 
 import { FriendGlass, PersonMarks } from '@/components/friend-glass';
 import { Glyph } from '@/components/glyph';
@@ -36,7 +37,8 @@ import { Link } from '@/routes/route-table';
  * présence : le contrat n'en sert pas.
  */
 export const SUGGESTION_CARD_WIDTH = 160;
-export const SUGGESTION_BANNER_HEIGHT = 48;
+/** L'en-tête d'une petite carte : le 3:1 de la bannière à la largeur de la carte (`strip`). */
+export const SUGGESTION_BANNER_HEIGHT = entityBannerHeight('strip', SUGGESTION_CARD_WIDTH);
 
 const INK = 'var(--color-ios-ink)';
 const INK_2 = 'var(--friend-ink-2, var(--color-ios-ink-2))';

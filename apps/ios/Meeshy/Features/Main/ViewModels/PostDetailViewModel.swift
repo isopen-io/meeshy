@@ -311,9 +311,7 @@ class PostDetailViewModel: ObservableObject {
     /// Sème (additif) `commentHearts` depuis l'état serveur (`currentUserReactions`)
     /// des commentaires/réponses fournis, sans écraser les toggles déjà appliqués.
     private func seedCommentLikes(from comments: [FeedComment]) {
-        let liked = CommentHeartLedger.likedIds(in: comments)
-        guard !liked.isEmpty else { return }
-        commentHearts.markLiked(liked)
+        commentHearts.seed(from: comments)
     }
 
     // MARK: - Actions
@@ -697,27 +695,14 @@ class PostDetailViewModel: ObservableObject {
         // jamais le delta de sa PROPRE réaction : dès que la base était
         // rafraîchie (`loadReplies`, refetch), `likes` incluait déjà le like
         // et l'affichage `likes + delta` comptait DOUBLE.
-        socialSocket.commentReactionAdded
+        socialSocket.commentReactionAdded.merge(with: socialSocket.commentReactionRemoved)
             .receive(on: DispatchQueue.main)
             .filter { $0.postId == postId }
             .sink { [weak self] event in
-                guard let self, event.emoji == StoryViewerView.heartEmoji else { return }
+                guard let self else { return }
                 self.applyCommentReactionAggregate(
                     commentId: event.commentId,
-                    count: event.aggregation.count,
-                    wireAction: event.action,
-                    actorUserId: event.userId
-                )
-            }
-            .store(in: &socketCancellables)
-
-        socialSocket.commentReactionRemoved
-            .receive(on: DispatchQueue.main)
-            .filter { $0.postId == postId }
-            .sink { [weak self] event in
-                guard let self, event.emoji == StoryViewerView.heartEmoji else { return }
-                self.applyCommentReactionAggregate(
-                    commentId: event.commentId,
+                    emoji: event.emoji,
                     count: event.aggregation.count,
                     wireAction: event.action,
                     actorUserId: event.userId

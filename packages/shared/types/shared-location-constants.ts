@@ -9,6 +9,15 @@ export const SHARED_LOCATION_DURATIONS_MINUTES = [60, 480] as const;
 export type SharedLocationDurationMinutes = (typeof SHARED_LOCATION_DURATIONS_MINUTES)[number];
 
 /**
+ * « Jusqu'à l'arrivée » (#24706 ⊂ #14109) : l'heure d'arrivée et la distance restante, calculées sur
+ * l'appareil de l'émetteur, voyagent avec sa position. Bornées : un jour de trajet, et la moitié du tour
+ * de la Terre. Servies au lecteur EXACT seul, l'heure à la minute entamée et la distance à 10 m près.
+ */
+export const SHARED_LOCATION_ARRIVAL_ETA_MAX_SECONDS = 24 * 60 * 60;
+export const SHARED_LOCATION_ARRIVAL_DISTANCE_MAX_METERS = 20_037_000;
+export const SHARED_LOCATION_ARRIVAL_DISTANCE_STEP_METERS = 10;
+
+/**
  * L'échéance d'UNE personne, en secondes à compter de la réception (#18205) : au plus le
  * plus long partage. Relative et non datée, pour qu'une horloge d'appareil en avance ou en
  * retard ne la déplace pas ; la passerelle la ramène au terme du partage.

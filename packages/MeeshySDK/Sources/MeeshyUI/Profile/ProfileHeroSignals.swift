@@ -93,26 +93,19 @@ struct ProfileHeroSignals: View {
 }
 
 /// LA BATTERIE POSÉE SUR LE GRAND AVATAR, en haut à gauche, comme sur tous les avatars de l'app : la même capsule, le
-/// chiffre écrit dans l'icône, l'éclair d'abord en charge. Elle s'efface avec les autres signes quand l'en-tête se
+/// chiffre écrit dans l'icône, l'éclair d'abord en charge — à la taille et au débord que la loi des badges donne pour
+/// l'EMPREINTE de l'avatar (`AvatarBadgeLayout`, #22622). Elle s'efface avec les autres signes quand l'en-tête se
 /// replie, et n'existe ni sur ma propre fiche ni hors épisode.
 struct ProfileHeroBatteryBadge: View {
     let userId: String?
     let avatarSize: CGFloat
     @Environment(\.profileHeroBattery) private var battery
 
-    /// La hauteur de la capsule pour un diamètre d'avatar : lisible sur le grand, jamais démesurée.
-    static func capsuleHeight(avatarSize: CGFloat) -> CGFloat { min(30, max(14, avatarSize * 0.24)) }
-
-    /// La hauteur de la batterie dessinée dans sa capsule (la même proportion que les avatars de l'app).
-    static func iconHeight(avatarSize: CGFloat) -> CGFloat { capsuleHeight(avatarSize: avatarSize) * 0.74 }
-
-    /// Le décalage qui pose la capsule à cheval sur le coin haut gauche du cercle.
-    static func offset(avatarSize: CGFloat) -> CGSize { CGSize(width: -avatarSize * 0.04, height: -avatarSize * 0.02) }
-
     var body: some View {
         if let userId, let battery, ProfileHeroSignals.isShown(userId: userId, avatarSize: avatarSize) {
-            ProfileBatteryLive(userId: userId, battery: battery, avatarSize: avatarSize)
-                .offset(Self.offset(avatarSize: avatarSize))
+            let layout = AvatarBadgeLayout(footprint: avatarSize)
+            ProfileBatteryLive(userId: userId, battery: battery, layout: layout)
+                .avatarBadge(in: .topLeading, of: layout)
                 .opacity(ProfileHeroSignals.opacity(avatarSize: avatarSize))
                 .allowsHitTesting(false)
         }
@@ -123,7 +116,7 @@ struct ProfileHeroBatteryBadge: View {
 private struct ProfileBatteryLive: View {
     let userId: String
     let battery: ProfileHeroBattery
-    let avatarSize: CGFloat
+    let layout: AvatarBadgeLayout
     @State private var state: BatteryReaderState?
 
     var body: some View {
@@ -141,22 +134,18 @@ private struct ProfileBatteryLive: View {
     }
 
     private func glyph(_ signal: ProfileBatterySignal) -> some View {
-        let capsule = ProfileHeroBatteryBadge.capsuleHeight(avatarSize: avatarSize)
-        let icon = ProfileHeroBatteryBadge.iconHeight(avatarSize: avatarSize)
-        return Group {
+        Group {
             if let level = signal.level {
-                MeeshyBatteryLevelIcon(level: level, charging: signal.charging, tint: signal.tint, height: icon).equatable()
+                AvatarBatteryBadge(level: level, charging: signal.charging, tint: signal.tint, layout: layout)
+                    .equatable()
             } else {
                 Image(systemName: signal.systemImage)
                     .resizable()
                     .scaledToFit()
                     .foregroundStyle(signal.tint)
-                    .frame(height: icon)
+                    .avatarBatteryPlate(layout)
             }
         }
-        .padding(.horizontal, capsule * 0.12)
-        .frame(height: capsule)
-        .background(Capsule().fill(Color.black.opacity(0.55)))
         .accessibilityElement()
         .accessibilityLabel(signal.spoken)
         .accessibilityIdentifier("profile.battery")

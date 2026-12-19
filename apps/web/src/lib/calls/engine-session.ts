@@ -18,6 +18,10 @@ export type Session = {
   /** La ligne d'appel COURANTE de chaque membre : le départ d'une ancienne ligne ne retire pas un revenant (#9111). */
   currentRows: Map<string, string>;
   ringTimer: unknown;
+  /** Le seuil de 6 s sans `participant-joined` : « Appel… » devient « En attente du correspondant… » (`CallReliabilityMonitor`, iOS). */
+  waitTimer: unknown;
+  /** Les pairs dont une description SDP est arrivée : la sonnerie tient jusque-là, « Connexion… » ensuite. */
+  answeredBy: Set<string>;
   /** Le duo au lien perdu attend le retour du pair (#9111) ; passé la grâce, on quitte. */
   lostTimer: unknown;
   heartbeat: unknown;
@@ -46,6 +50,8 @@ export const emptySession = (): Session => ({
   participantIds: new Map(),
   currentRows: new Map(),
   ringTimer: null,
+  waitTimer: null,
+  answeredBy: new Set(),
   lostTimer: null,
   heartbeat: null,
   qualityTimer: null,

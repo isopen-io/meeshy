@@ -198,6 +198,8 @@
     <string name="composer_recent_grantAccess">Zugriff auf Fotos erlauben</string>
     <string name="composer_recent_grantAccess_hint">Damit deine neuesten Medien hier erscheinen</string>
     <string name="composer_recent_select">Auswählen</string>
+    <string name="composer_recording_add_image">Bild hinzufügen</string>
+    <string name="composer_recording_placeholder">Schreiben…</string>
     <string name="composer_reduce">Verkleinern</string>
     <string name="composer_save_edit">Änderungen speichern</string>
     <string name="composer_text_emojis_insert">%1$s einfügen</string>

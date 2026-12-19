@@ -29,6 +29,10 @@ public struct FeedComment: Identifiable, Sendable {
     /// Persisté dans le cache GRDB iOS via le Codable manuel ci-dessous —
     /// permet de restaurer l'état "liké par moi" au cold start sans API call.
     public var currentUserReactions: [String]?
+    /// Le compte de réactions par emoji, servi par la passerelle (#24713).
+    /// `nil` d'un serveur ou d'un blob de cache antérieur au champ : seul
+    /// `likes` (le total) est alors connu.
+    public var reactionSummary: [String: Int]? = nil
     /// Média unique attaché au commentaire (image/vidéo/audio). Réutilise `FeedMedia`
     /// (même bridge `toMessageAttachment()` que les posts → mêmes viewers inline +
     /// plein écran que les messages). Vide pour un commentaire texte. Le pipeline
@@ -127,6 +131,7 @@ public struct FeedComment: Identifiable, Sendable {
             sticker: sticker
         )
         edited.authorRing = authorRing
+        edited.reactionSummary = reactionSummary
         return edited
     }
 
@@ -161,7 +166,7 @@ extension FeedComment: Codable {
     enum CodingKeys: String, CodingKey {
         case id, author, authorId, authorUsername, authorAvatarURL, parentId, content, timestamp, likes, replies
         case effectFlags, originalLanguage, translatedContent, currentUserReactions, media, location
-        case quotedMedia, trackedLinkMap, translations, authorRing, sticker
+        case quotedMedia, trackedLinkMap, translations, authorRing, sticker, reactionSummary
     }
 
     public init(from decoder: Decoder) throws {
@@ -182,6 +187,7 @@ extension FeedComment: Codable {
         // `decodeIfPresent` : un blob gravé avant le champ se relit sans dictionnaire.
         translations = try c.decodeIfPresent([String: PostTranslation].self, forKey: .translations)
         currentUserReactions = try c.decodeIfPresent([String].self, forKey: .currentUserReactions)
+        reactionSummary = try? c.decodeIfPresent([String: Int].self, forKey: .reactionSummary)
         media = try c.decodeIfPresent([FeedMedia].self, forKey: .media) ?? []
         location = try c.decodeIfPresent(SharedPlace.self, forKey: .location)
         // `decodeIfPresent` : les blobs de cache gravés AVANT le champ se
@@ -211,6 +217,7 @@ extension FeedComment: Codable {
         try c.encodeIfPresent(translations, forKey: .translations)
         try c.encodeIfPresent(authorRing, forKey: .authorRing)
         try c.encodeIfPresent(currentUserReactions, forKey: .currentUserReactions)
+        try c.encodeIfPresent(reactionSummary, forKey: .reactionSummary)
         if !media.isEmpty {
             try c.encode(media, forKey: .media)
         }

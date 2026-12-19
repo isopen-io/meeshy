@@ -8,7 +8,14 @@ import { formatCallJournalClock } from './call-journal-clock';
 import { formatCallClock, meshPhase, type CallMember } from './call-store';
 import { bindCallTransport, listenCallEvents, resetCallTransportForTests, setCallEngineWake } from './call-transport';
 import { callStateIcons, type CallStateContext } from './call-state-icon';
-import { callLayout, callStatusKey, canRetry, gridColumns, membersInArrival, orderedMembers } from './call-view';
+import arCall from '@/lib/interface-catalogs/catalog-ar-call';
+import deCall from '@/lib/interface-catalogs/catalog-de-call';
+import enCall from '@/lib/interface-catalogs/catalog-en-call';
+import esCall from '@/lib/interface-catalogs/catalog-es-call';
+import frCall from '@/lib/interface-catalogs/catalog-fr-call';
+import itCall from '@/lib/interface-catalogs/catalog-it-call';
+
+import { callLayout, callStatusHintKey, callStatusKey, canRetry, gridColumns, membersInArrival, orderedMembers } from './call-view';
 
 /**
  * LES RÈGLES DE L'APPEL SANS ÉCRAN (#6382, #8044) — ce que la passerelle
@@ -17,6 +24,8 @@ import { callLayout, callStatusKey, canRetry, gridColumns, membersInArrival, ord
  */
 
 afterEach(() => resetCallTransportForTests());
+
+const CALL_CATALOGS: Readonly<Record<string, Readonly<Record<string, string>>>> = { ar: arCall, de: deCall, en: enCall, es: esCall, fr: frCall, it: itCall };
 
 const quality = (level: 'good' | 'poor', survival: 'sending' | 'frozen' | 'suspended' = 'sending') => ({ level, packetLoss: 0, rtt: 0, jitter: 0, audioKbps: 0, videoKbps: 0, survival });
 
@@ -105,10 +114,34 @@ describe('décodage', () => {
 describe('ce que l’écran dit', () => {
   const base = { callId: null, direction: 'outgoing' as const, media: 'audio' as const };
 
-  test('sortant : « Appel… » avant le callId, « Sonnerie » après', () => {
+  test('sortant : « Appel… » puis « En attente du correspondant… » après six secondes', () => {
     expect(callStatusKey({ ...base, phase: { kind: 'outgoing' } })).toBe('call.outgoing.ringing');
-    expect(callStatusKey({ ...base, callId: 'c', phase: { kind: 'outgoing' } })).toBe('call.outgoing.waiting');
+    expect(callStatusKey({ ...base, callId: 'c', phase: { kind: 'outgoing' } })).toBe('call.outgoing.ringing');
+    expect(callStatusKey({ ...base, callId: 'c', waitedLong: true, phase: { kind: 'outgoing' } })).toBe('call.outgoing.waiting');
     expect(callStatusKey({ ...base, phase: { kind: 'connected' } })).toBeNull();
+  });
+
+  test('l’indice « pas encore répondu » ne suit que l’attente : ni l’appel, ni la sonnerie (#24240, `CallOutgoingStatus.hint`)', () => {
+    const sonne = { a: member({ link: 'connecting' }) };
+    expect(callStatusHintKey({ ...base, callId: 'c', waitedLong: true, phase: { kind: 'outgoing' } })).toBe('callControls.outgoing.waiting.hint');
+    expect(callStatusHintKey({ ...base, callId: 'c', phase: { kind: 'outgoing' } })).toBeNull();
+    expect(callStatusHintKey({ ...base, callId: 'c', waitedLong: true, members: sonne, phase: { kind: 'outgoing' } })).toBeNull();
+    expect(callStatusHintKey({ ...base, callId: 'c', waitedLong: true, phase: { kind: 'connecting' } })).toBeNull();
+  });
+
+  test('même mot qu’iOS, dans les sept langues : « Appel… », « Sonnerie… » (`Localizable.xcstrings`)', () => {
+    const attendu: Record<string, readonly [string, string, string]> = {
+      fr: ['Appel…', 'En attente du correspondant…', 'Sonnerie…'],
+      en: ['Calling…', 'Waiting for the other person…', 'Ringing…'],
+      es: ['Llamando…', 'Esperando a la otra persona…', 'Sonando…'],
+      de: ['Anruf…', 'Warten auf die andere Person…', 'Klingelt …'],
+      it: ['Chiamata…', 'In attesa dell’altra persona…', 'Squillo…'],
+      ar: ['جارٍ الاتصال…', 'في انتظار الطرف الآخر…', 'يرن…'],
+    };
+    for (const [language, words] of Object.entries(attendu)) {
+      const catalog = CALL_CATALOGS[language] ?? {};
+      expect([catalog['call.outgoing.ringing'], catalog['call.outgoing.waiting'], catalog['call.outgoing.peerRinging']]).toEqual([...words]);
+    }
   });
 
   test('Réessayer après un échec passager, jamais après un raccroché ni en entrant', () => {

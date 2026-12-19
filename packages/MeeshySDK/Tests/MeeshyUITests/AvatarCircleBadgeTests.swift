@@ -27,22 +27,23 @@ final class AvatarCircleBadgeTests: XCTestCase {
         XCTAssertEqual(AvatarCircleBadge.glyph(.blood), PostVisibility.blood.icon)
     }
 
-    func test_offset_mirrorsThePresenceDot_onTheLeadingSide() {
-        let presence = AvatarPresenceDot.centerOffset(avatarSize: 52, frameSize: 52, dotDiameter: 14)
-        let circle = AvatarCircleBadge.centerOffset(avatarSize: 52, frameSize: 52, diameter: 14)
-        XCTAssertEqual(circle.width, -presence.width, accuracy: 0.001)
-        XCTAssertEqual(circle.height, presence.height, accuracy: 0.001)
+    func test_centre_mirrorsThePresenceDot_onTheLeadingSide() {
+        let layout = AvatarBadgeLayout(footprint: 52)
+        XCTAssertEqual(layout.circleCenter.x, layout.footprint - layout.presenceCenter.x, accuracy: 0.001)
+        XCTAssertEqual(layout.circleCenter.y, layout.presenceCenter.y, accuracy: 0.001)
     }
 
-    func test_isDrawn_onlyOnAnAvatarLargeEnoughToReadTheGlyph() {
-        XCTAssertFalse(AvatarCircleBadge.isDrawn(avatarSize: AvatarCircleBadge.minimumAvatarSize - 1))
-        XCTAssertTrue(AvatarCircleBadge.isDrawn(avatarSize: AvatarCircleBadge.minimumAvatarSize))
+    func test_drawsCircle_onlyOnAnAvatarLargeEnoughToReadTheGlyph() {
+        let threshold = CGFloat(AvatarAdornments.Law.circleMinAvatar)
+        XCTAssertFalse(AvatarBadgeLayout(footprint: threshold - 1).drawsCircle)
+        XCTAssertTrue(AvatarBadgeLayout(footprint: threshold).drawsCircle)
     }
 
     func test_diameter_staysAPastille_fromTheRowToTheProfileHero() {
-        XCTAssertEqual(AvatarCircleBadge.diameter(avatarSize: 28), AvatarCircleBadge.minimumDiameter)
-        XCTAssertEqual(AvatarCircleBadge.diameter(avatarSize: 52), 52 * AvatarCircleBadge.ratio, accuracy: 0.001)
-        XCTAssertEqual(AvatarCircleBadge.diameter(avatarSize: 160), AvatarCircleBadge.maximumDiameter)
+        XCTAssertEqual(AvatarBadgeLayout(footprint: 28).circleDiameter, CGFloat(AvatarAdornments.Law.circleMinDiameter))
+        XCTAssertEqual(AvatarBadgeLayout(footprint: 52).circleDiameter, 52 * CGFloat(AvatarAdornments.Law.circleRatio),
+                       accuracy: 0.001)
+        XCTAssertEqual(AvatarBadgeLayout(footprint: 160).circleDiameter, CGFloat(AvatarAdornments.Law.circleMaxDiameter))
     }
 
     func test_levels_resolveOnlyTheServedPeople() {
@@ -82,8 +83,9 @@ final class AvatarCircleBadgeTests: XCTestCase {
     /// 2026-12-04 — la pastille ne reçoit le doigt que si l'app sait ouvrir « Notre cercle » ET que l'avatar dit qui.
     func test_touchSide_leavesTheAvatarToItsOwnTap() {
         for avatarSize: CGFloat in [28, 36, 44, 48, 56, 72, 100, 120, 160] {
-            let diameter = AvatarCircleBadge.diameter(avatarSize: avatarSize)
-            let side = AvatarCircleBadge.touchSide(avatarSize: avatarSize, diameter: diameter)
+            let layout = AvatarBadgeLayout(footprint: avatarSize)
+            let diameter = layout.circleDiameter
+            let side = AvatarCircleBadge.touchSide(layout: layout)
             XCTAssertGreaterThanOrEqual(side, diameter, "la zone ne rogne jamais le dessin (avatar \(avatarSize))")
             XCTAssertLessThanOrEqual(side, 44, "jamais au-delà de la cible de 44 pt (avatar \(avatarSize))")
             XCTAssertLessThanOrEqual(side, avatarSize / 2, "la pastille ne prend que son coin (avatar \(avatarSize))")
@@ -91,13 +93,11 @@ final class AvatarCircleBadgeTests: XCTestCase {
     }
 
     func test_touchSide_onAListAvatar_isFarSmallerThanTheOldFortyFourPointSquare() {
-        let diameter = AvatarCircleBadge.diameter(avatarSize: 48)
-        XCTAssertEqual(AvatarCircleBadge.touchSide(avatarSize: 48, diameter: diameter), 19.2, accuracy: 0.001)
+        XCTAssertEqual(AvatarCircleBadge.touchSide(layout: AvatarBadgeLayout(footprint: 48)), 19.2, accuracy: 0.001)
     }
 
     func test_touchSide_onALargeAvatar_reachesTheFullTapTarget() {
-        let diameter = AvatarCircleBadge.diameter(avatarSize: 120)
-        XCTAssertEqual(AvatarCircleBadge.touchSide(avatarSize: 120, diameter: diameter), 44)
+        XCTAssertEqual(AvatarCircleBadge.touchSide(layout: AvatarBadgeLayout(footprint: 120)), 44)
     }
 
     func test_isTappable_onlyWithTheAppActionAndAPerson() {

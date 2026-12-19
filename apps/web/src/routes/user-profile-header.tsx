@@ -1,4 +1,5 @@
 import { memo, useMemo, type ReactNode } from 'react';
+import { entityBannerAvatarOverlap, entityBannerBox } from '@/lib/view/entity-banner';
 
 import { MeeshyProgressRing } from '@/components/kit/meeshy-progress-ring';
 import { MembershipLine } from './profile-membership-line';
@@ -98,7 +99,7 @@ export const ProfileHero = memo(function ProfileHero({
   const paint = bannerPaint({ image: profile.banner, design: designs.banner });
   return (
     <section data-user-hero aria-label={name} className="grid justify-items-center">
-      <div data-user-banner className="relative w-full overflow-hidden rounded-card" style={{ height: 120 }}>
+      <div data-user-banner className="relative w-full overflow-hidden rounded-card" style={entityBannerBox('card')}>
         {paint.kind === 'design' ? (
           <ProfileBannerDesign design={paint.design} accent={accent} scheme={scheme} />
         ) : paint.kind === 'plain' ? (
@@ -115,7 +116,7 @@ export const ProfileHero = memo(function ProfileHero({
         <ProfileBannerFrame frame={designs.bannerFrame} />
         {game}
       </div>
-      <span className="relative block rounded-chip" style={{ marginTop: -45 - ringExtra, marginBottom: decorSpill, padding: 4, backgroundColor: 'var(--color-ios-surface)' }}>
+      <span className="relative block rounded-chip" style={{ marginTop: -entityBannerAvatarOverlap(90) - ringExtra, marginBottom: decorSpill, padding: 4, backgroundColor: 'var(--color-ios-surface)' }}>
         <AvatarRing ring={designs.ring} size={90} room={decorSpill}>
           {profile.avatar === null ? (
             avatar

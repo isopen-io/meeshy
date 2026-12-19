@@ -8,14 +8,12 @@ import CoreGraphics
 /// sign produced by the `ScrollOffsetPreferenceKey` minY reader and the
 /// negated `trackScrollContentOffset` iOS 18+ path) to a normalized
 /// `0 → 1` collapse factor:
-///   - `0` = fully expanded (banner at `expandedBanner` height)
+///   - `0` = fully expanded (banner at the height the entity-banner law gives its surface)
 ///   - `1` = fully collapsed (compact bar at `collapsedBar` height)
 ///
 /// Extracted as an `enum` of static members so it can be unit-tested without a
 /// SwiftUI render lifecycle. Nothing here imports SwiftUI or product singletons.
 public enum ProfileHeaderMetrics {
-    /// Expanded banner height — matches the historical banner (`130pt`).
-    public nonisolated static let expandedBanner: CGFloat = 130
     /// Height of the compact pinned identity bar once fully collapsed.
     public nonisolated static let collapsedBar: CGFloat = 52
     /// Scroll distance (in points) over which the header interpolates from

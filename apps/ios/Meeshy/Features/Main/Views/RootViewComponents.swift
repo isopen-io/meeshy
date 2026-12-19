@@ -116,12 +116,11 @@ struct ThemedFeedOverlay: View {
                     .minimumScaleFactor(0.55)
             },
             trailing: { feedHeaderActions },
-            // Compact story trail that TAKES THE TITLE'S PLACE in the bar —
-            // reveals as the full Story Tray scrolls up under the header, so a
-            // scrolled feed shows the trail immediately left of these actions
-            // instead of a shrunken « Feed ». Mirrors `FeedView` and the
-            // chats list.
-            titleAccessory: {
+            // La bande compacte de stories, dans sa rangée SOUS la barre : elle
+            // se révèle quand le grand rail passe sous l'en-tête. Le titre
+            // « Feed » et ses boutons restent en place (#24573) — même montage
+            // que `FeedView` et la liste des conversations.
+            accessory: {
                 AnyView(
                     // Lancement unifié via StoryViewerCoordinator (chemin unique trail).
                     PinnedStoryTrailBand(
@@ -131,9 +130,6 @@ struct ThemedFeedOverlay: View {
                 )
             }
         )
-        // L'offset du feed change à chaque frame défilée puis se tait : seul
-        // signal de mouvement d'un `ScrollView` SwiftUI avant iOS 17.
-        .scrollMotionActive(offset: scrollOffset)
     }
 
     /// Actions du header, dans l'ordre de lecture : les Réels, la CARTE, puis les
@@ -141,15 +137,15 @@ struct ThemedFeedOverlay: View {
     /// trio. La carte est l'ancienne entrée « À proximité » : elle ouvre la carte
     /// des publications, et la carte des posts du feed y vit toujours (mode
     /// Discover, réservé au staff de la plateforme).
+    ///
+    /// Ces boutons ne s'effacent JAMAIS au défilement (#24573, directive
+    /// porteur) — même règle que le chemin iPad (`FeedView`).
     private var feedHeaderActions: some View {
         HStack(spacing: MeeshySpacing.sm) {
             reelsButton
             mapButton
             FriendsHeaderButton(chrome: .glass)
         }
-        // Loi commune `ScrollMotion` : une vue en mouvement ne montre pas ses
-        // boutons d'action. Même traitement que le chemin iPad (`FeedView`).
-        .hiddenWhileScrolling()
     }
 
     private var reelsButton: some View {
