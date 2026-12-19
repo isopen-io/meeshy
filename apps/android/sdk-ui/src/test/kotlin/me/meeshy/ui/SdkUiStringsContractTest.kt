@@ -144,6 +144,11 @@ class SdkUiStringsContractTest {
             "composer_recording_cancel",
             "composer_recording_stop_and_attach",
             "composer_recording_send",
+            "composer_recording_stop",
+            "composer_recording_stop_and_attach_hint",
+            "composer_recording_in_progress",
+            "composer_recording_slide_to_cancel",
+            "composer_recording_slide_up_to_keep",
         )
     }
 }
