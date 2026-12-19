@@ -611,21 +611,26 @@ struct CommentsSheetView: View {
             await bestEffort("feedCommentsSheet.comments.pruneDeletedReply", category: .cache) { try await CacheCoordinator.shared.comments.save(remaining, for: "replies-\(parentId)") }
         }
 
-        do {
-            try await PostService.shared.deleteComment(postId: post.id, commentId: comment.id, reason: reason)
-            // Invalidation locale par réécriture : sans elle, la version cachée
-            // ressuscitait le commentaire supprimé à la prochaine ouverture
-            // (sheet, détail, overlay story lisent la même clé).
-            if comment.parentId == nil, let current = liveComments {
-                await bestEffort("feedCommentsSheet.comments.pruneDeletedComment", category: .cache) { try await CacheCoordinator.shared.comments.savePreservingFreshness(Self.persistableComments(current), for: "post-\(post.id)") }
-            }
-            FeedbackToastManager.shared.showSuccess(ContentRemovalKind.successText(reason: reason, deleted: String(localized: "feed.comments.deleted", defaultValue: "Commentaire supprimé", bundle: .main)))
-        } catch {
+        // Réseau coupé, le geste entre dans la file durable au lieu d'être
+        // perdu (#24930) : le retour arrière ci-dessous ne sert plus qu'au cas
+        // où la FILE refuse la ligne.
+        let delivered = await CommentDeletionTransport.deliver(
+            commentId: comment.id, postId: post.id, reason: reason
+        ) { try await PostService.shared.deleteComment(postId: post.id, commentId: comment.id, reason: reason) }
+        guard delivered else {
             liveComments = previousComments
             repliesMap = previousReplies
             expandedThreads = previousExpanded
             liveCommentCount = previousCount
             FeedbackToastManager.shared.showError(String(localized: "feed.comments.delete_error", defaultValue: "Impossible de supprimer le commentaire", bundle: .main))
+            return
         }
+        // Invalidation locale par réécriture : sans elle, la version cachée
+        // ressuscitait le commentaire supprimé à la prochaine ouverture
+        // (sheet, détail, overlay story lisent la même clé).
+        if comment.parentId == nil, let current = liveComments {
+            await bestEffort("feedCommentsSheet.comments.pruneDeletedComment", category: .cache) { try await CacheCoordinator.shared.comments.savePreservingFreshness(Self.persistableComments(current), for: "post-\(post.id)") }
+        }
+        FeedbackToastManager.shared.showSuccess(ContentRemovalKind.successText(reason: reason, deleted: String(localized: "feed.comments.deleted", defaultValue: "Commentaire supprimé", bundle: .main)))
     }
 }

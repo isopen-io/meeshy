@@ -315,11 +315,18 @@ extension OutboxDispatcher {
             logger.error("deleteComment record \(record.id, privacy: .public) missing postId in conversationId field — dropping")
             return
         }
+        // **Le motif VOYAGE** (#24930). La route sert deux gestes : un auteur
+        // qui retire son propre commentaire (DELETE sans corps, à l'octet près
+        // celui d'avant ce lot) et un tiers admis à modérer, qui DOIT joindre
+        // son motif — sans quoi `decideContentRemoval` rend
+        // `400 MODERATION_REASON_REQUIRED`, la ligne s'épuise, et le retrait
+        // n'a jamais lieu : ni en base, ni dans l'audit, ni chez l'auteur.
+        let body = try payload.reason.map { try JSONEncoder().encode(ContentRemovalBody(reason: $0)) }
         do {
             let _: APIResponse<[String: AnyCodable]> = try await APIClient.shared.requestWithHeaders(
                 PostsEndpoint.byPostIdCommentsByCommentId(postId: postId, commentId: payload.commentId),
                 method: "DELETE",
-                body: nil,
+                body: body,
                 queryItems: nil,
                 headers: ["X-Client-Mutation-Id": payload.clientMutationId]
             )
