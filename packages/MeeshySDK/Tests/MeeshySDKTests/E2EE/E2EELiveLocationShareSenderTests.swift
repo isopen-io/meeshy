@@ -256,6 +256,7 @@ final class E2EELiveLocationShareSenderTests: XCTestCase {
         XCTAssertEqual(outcome, .sent(recipients: 1))
         let distributed = keys(bench)
         XCTAssertEqual(distributed.map(\.epoch), [0, 1, 2], "le changement noté pendant la remise fait tourner de nouveau")
+        guard distributed.count == 3 else { return }
         XCTAssertFalse(bench.journal.all.contains("seal:\(distributed[1].distributionId)"),
                        "aucun point sous la clé dont l'audience précède le changement")
         XCTAssertEqual(bench.journal.all.last, "seal:\(distributed[2].distributionId)")
@@ -281,6 +282,7 @@ final class E2EELiveLocationShareSenderTests: XCTestCase {
         XCTAssertEqual(outcome, .sent(recipients: 1))
         let distributed = keys(bench)
         XCTAssertEqual(distributed.map(\.epoch), [0, 2], "le numéro 1, consommé par la remise ratée, ne sert plus")
+        guard distributed.count == 2 else { return }
         XCTAssertEqual(bench.journal.all.last, "seal:\(distributed[1].distributionId)")
     }
 

@@ -178,15 +178,15 @@ final class LiveLocationKeyLedgerTests: XCTestCase {
         XCTAssertEqual(bench.ledger.admitKey(key(shareId: "x")), .refused(.outsideContract))
     }
 
-    func test_admitKey_rotation_keepsTheLastEpochs_andForgetsTheOldest() throws {
+    /// #25000 : une époque déliée par un point admis sous une plus récente ne se rebinde pas en rejouant sa clé.
+    func test_admitKey_anEpochSupersededByAnAdmittedPoint_replayed_isRefusedAsStale() throws {
         let bench = makeBench()
         _ = try bound(bench.ledger.admitKey(key(distributionId: Fixture.first, epoch: 0)))
-        _ = try bound(bench.ledger.admitKey(key(distributionId: Fixture.second, epoch: 1)))
-        _ = try bound(bench.ledger.admitKey(key(distributionId: Fixture.third, epoch: 2)))
+        let one = try bound(bench.ledger.admitKey(key(distributionId: Fixture.second, epoch: 1)))
+        _ = bench.ledger.admit(point(seq: 1), decryptedUnder: one)
 
         XCTAssertNil(bench.ledger.binding(of: author(), distributionId: Fixture.first))
-        XCTAssertEqual(bench.ledger.binding(of: author(), distributionId: Fixture.second)?.epoch, 1)
-        XCTAssertEqual(bench.ledger.binding(of: author(), distributionId: Fixture.third)?.epoch, 2)
+        XCTAssertEqual(bench.ledger.binding(of: author(), distributionId: Fixture.second), one)
         XCTAssertEqual(bench.ledger.admitKey(key(distributionId: Fixture.first, epoch: 0)), .refused(.staleEpoch))
     }
 
