@@ -3843,3 +3843,14 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   positions (820), `tsc` web, `gates-transverses web` (1 047) et voie de parité web (2 636) verts.
 - Prochain : #24709 (iOS « jusqu'à l'arrivée » + Live Activity), puis #24710 Android ; #23359 attend sa décision
   d'échéance.
+
+## 2026-12-19 — réveil de 03 h 13 UTC : #24750 attend que `dev` redevienne verte
+
+- Reprise : #24750 (#24711) ouverte, prête, bloquée par des rouges venus de `dev` (Qualité TS : poids des chunks ;
+  Playwright tranches 1 à 4). Aucun nouveau lot ouvert : la routine mène sa PR d'abord.
+- Bissection des fusions de `dev` (#24755) : `call_engine` dépasse depuis #24730, `call_overlay` depuis #24748,
+  `interface_catalogs` depuis #24763. Les deux premiers sont rendus à leur budget par la PR #24767 (une autre session,
+  mesurée sur sa tête fusionnée : 15,35 et 21,00 Ko) ; le troisième, que personne ne tenait, l'est par #24784
+  (plafond 240, responsable nommé). Les tranches Playwright sont l'affaire de #24749.
+- Prochain : quand #24767, #24784 et #24749 sont fusionnées, fusionner `dev` dans #24750, relancer `ci.yml`, fusionner
+  si vert ; puis #24709 (iOS « jusqu'à l'arrivée » + Live Activity), #24710 Android.
