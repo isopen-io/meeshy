@@ -3,124 +3,210 @@ package me.meeshy.ui.component.composer
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
-import kotlinx.coroutines.launch
-import me.meeshy.ui.component.kit.MeeshySegmented
-import me.meeshy.ui.component.kit.MeeshySegmentedOption
-import me.meeshy.ui.component.kit.MeeshySegmentedRole
-import me.meeshy.ui.component.kit.MeeshySegmentedTone
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
-import androidx.compose.ui.graphics.graphicsLayer
-import me.meeshy.sdk.model.composer.ComposerTileCascade
-import me.meeshy.ui.accessibility.LocalReduceMotion
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import me.meeshy.sdk.model.composer.ComposerTileCascade
 import me.meeshy.ui.R
+import me.meeshy.ui.accessibility.LocalReduceMotion
+import me.meeshy.ui.component.kit.MeeshyAddPanel
+import me.meeshy.ui.component.kit.MeeshyAddPanelFilters
+import me.meeshy.ui.component.kit.MeeshyAddPanelTab
+import me.meeshy.ui.component.kit.MeeshyChip
+import me.meeshy.ui.component.kit.MeeshyChipKind
+import me.meeshy.ui.component.kit.MeeshyChipRowMode
+import me.meeshy.ui.component.kit.MeeshyStateArt
+import me.meeshy.ui.component.kit.MeeshyStateBlock
+import me.meeshy.ui.component.kit.MeeshyStateBlockAction
+import me.meeshy.ui.component.kit.MeeshyStateBlockKind
 import me.meeshy.ui.icons.MeeshyIcons
+import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
 import me.meeshy.ui.theme.hexColor
 
 /**
- * **Le tiroir du (+)** (iOS `attachmentCarouselPanel` + `ComposerDrawerPager`, #21965) : la poignée, les onglets du kit
- * ([MeeshySegmented], rôle onglets) et leurs pages en dessous, balayables — le glissement horizontal suit le doigt et
- * change d'onglet. Un seul onglet servi : pas d'en-tête, la page seule. Pure colle : les onglets viennent de
- * [ComposerDrawerTabs], les tuiles de [ComposerAttachmentLadder], et la grille de l'onglet Plus rappelle [onTileClick].
+ * **Le panneau d'ajout du (+)** (iOS `ComposerAddPanelView`, #21965, #24434) : le panneau K56 ([MeeshyAddPanel]) monté avec
+ * les onglets de la barre — la poignée en tête, les filtres de l'onglet courant en haut, ses pages balayables, et les
+ * onglets EN BAS. Chaque tuile de l'ancien « Plus » est devenue un onglet dont la page est la PORTE ([onDoor] reçoit la
+ * tuile qu'elle remplace) ; la Galerie porte la bande des médias récents ([recentMedia]) et, en haut, la puce « Caméra »
+ * (G5) ; Récents et Emoji ne viennent que DEMANDÉS ([ComposerDrawerTabs.withheld]). Pure colle : les onglets viennent de
+ * [ComposerDrawerTabs], l'offre de [ComposerAttachmentOffer], la loi de K56.
  *
- * Il vit dans le kit parce que deux hôtes le montent (#23034, décision S1 de `docs/product/panneau-d-ajout-vue-finale.md`) :
- * la barre de saisie, sous elle, et le studio, dans sa feuille ancrée — seul le contenant change.
+ * Le tiroir du studio (#23034) garde la grille des tuiles ([ComposerAttachmentTileGrid]) jusqu'au lot qui le porte sur K56.
  */
 @Composable
 public fun ComposerAttachmentTray(
     tabs: List<ComposerDrawerTab>,
-    tiles: List<AttachmentTile>,
-    onTileClick: (AttachmentTileKind) -> Unit,
+    offer: ComposerAttachmentOffer,
+    onDoor: (AttachmentTileKind) -> Unit,
     modifier: Modifier = Modifier,
+    tint: Color = MeeshyPalette.Indigo500,
     recentMedia: (@Composable () -> Unit)? = null,
     emoji: (@Composable () -> Unit)? = null,
+    kernel: (@Composable () -> Unit)? = null,
     handle: (@Composable () -> Unit)? = null,
 ) {
     if (tabs.isEmpty()) return
     var remembered by rememberSaveable { mutableStateOf<ComposerDrawerTab?>(null) }
-    val current = ComposerDrawerTabs.selected(remembered, tabs) ?: return
-    val pager = rememberPagerState(initialPage = tabs.indexOf(current)) { tabs.size }
-    val scope = rememberCoroutineScope()
-    val reduceMotion = LocalReduceMotion.current
-    LaunchedEffect(pager, tabs) {
-        snapshotFlow { pager.settledPage }.collect { page -> tabs.getOrNull(page)?.let { remembered = it } }
-    }
-    Column(modifier = modifier.fillMaxWidth()) {
-        handle?.invoke()
-        if (tabs.size > 1) {
-            MeeshySegmented(
-                label = stringResource(R.string.composer_drawer_tabs),
-                selected = current,
-                onSelect = { tab ->
-                    remembered = tab
-                    scope.launch {
-                        val page = tabs.indexOf(tab)
-                        if (reduceMotion) pager.scrollToPage(page) else pager.animateScrollToPage(page)
-                    }
-                },
-                options = tabs.map { MeeshySegmentedOption(it, stringResource(it.labelRes())) },
-                role = MeeshySegmentedRole.Tabs,
-                tone = MeeshySegmentedTone.Theme,
-                modifier = Modifier.padding(start = MeeshySpacing.md, end = MeeshySpacing.md, bottom = MeeshySpacing.xs),
+    val galleryDoor = ComposerDrawerTabs.galleryDoor(offer)
+    val cameraChip = stringResource(R.string.composer_attach_camera_tile)
+    val filtersLabel = stringResource(R.string.composer_recent_filter_label)
+    val latestOnDoor by rememberUpdatedState(onDoor)
+    val filters = remember(offer, galleryDoor, cameraChip, filtersLabel) {
+        if (!offer.camera || galleryDoor == AttachmentTileKind.Camera) {
+            emptyMap()
+        } else {
+            mapOf(
+                ComposerDrawerTab.Gallery to MeeshyAddPanelFilters(
+                    chips = listOf(MeeshyChip(id = CAMERA_CHIP, title = cameraChip, icon = MeeshyIcons.Camera, kind = MeeshyChipKind.Action)),
+                    selection = emptySet(),
+                    label = filtersLabel,
+                    mode = MeeshyChipRowMode.Actions,
+                    onAction = { latestOnDoor(AttachmentTileKind.Camera) },
+                ),
             )
         }
-        HorizontalPager(state = pager, modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) { page ->
-            when (tabs[page]) {
-                ComposerDrawerTab.Recents -> recentMedia?.invoke()
-                ComposerDrawerTab.Emoji -> emoji?.invoke()
-                ComposerDrawerTab.Plus -> AttachmentTileGrid(tiles = tiles, onTileClick = onTileClick)
-            }
+    }
+    val panelTabs = tabs.map { tab ->
+        MeeshyAddPanelTab(id = tab, title = stringResource(tab.labelRes()), icon = tab.icon(), defersMount = tab.defersMount)
+    }
+    MeeshyAddPanel(
+        label = stringResource(R.string.composer_add_panel_label),
+        tabsLabel = stringResource(R.string.composer_drawer_tabs),
+        tabs = panelTabs,
+        modifier = modifier,
+        initialTab = ComposerDrawerTabs.selected(remembered, tabs),
+        tint = tint,
+        filters = filters,
+        onSelectionChange = { remembered = it },
+        header = handle,
+    ) { tab ->
+        when (tab) {
+            ComposerDrawerTab.Recents -> recentMedia?.invoke()
+            ComposerDrawerTab.Gallery ->
+                if (offer.recentMediaStrip && recentMedia != null) {
+                    recentMedia()
+                } else {
+                    galleryDoor?.let { door -> ComposerDrawerDoorPage(tab, door, tint) { latestOnDoor(door) } }
+                }
+            ComposerDrawerTab.Emoji -> emoji?.invoke()
+            ComposerDrawerTab.Kernel -> kernel?.invoke()
+            ComposerDrawerTab.Meeshy, ComposerDrawerTab.Stickers, ComposerDrawerTab.Poll, ComposerDrawerTab.Location,
+            ComposerDrawerTab.Contact,
+            -> tab.door?.let { door -> ComposerDrawerDoorPage(tab, door, tint) { latestOnDoor(door) } }
         }
+    }
+}
+
+private const val CAMERA_CHIP = "camera"
+
+/**
+ * La page d'un onglet-PORTE (iOS `ComposerDrawerDoorPage`) : le nom de l'onglet et le verbe qui ouvre la feuille ou le
+ * sélecteur d'aujourd'hui. Le panneau reste ouvert pendant qu'on choisit (#22110).
+ */
+@Composable
+private fun ComposerDrawerDoorPage(tab: ComposerDrawerTab, door: AttachmentTileKind, tint: Color, onOpen: () -> Unit) {
+    Box(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), contentAlignment = Alignment.TopCenter) {
+        MeeshyStateBlock(
+            kind = MeeshyStateBlockKind.Empty,
+            title = stringResource(tab.labelRes()),
+            primary = MeeshyStateBlockAction(title = stringResource(door.doorVerbRes()), perform = onOpen),
+            art = MeeshyStateArt.None,
+            tint = tint,
+            announces = false,
+            modifier = Modifier.padding(vertical = MeeshySpacing.lg),
+        )
     }
 }
 
 private fun ComposerDrawerTab.labelRes(): Int = when (this) {
     ComposerDrawerTab.Recents -> R.string.composer_drawer_tab_recents
+    ComposerDrawerTab.Gallery -> R.string.composer_drawer_tab_gallery
+    ComposerDrawerTab.Meeshy -> R.string.composer_drawer_tab_meeshy
+    ComposerDrawerTab.Stickers -> R.string.composer_drawer_tab_stickers
+    ComposerDrawerTab.Poll -> R.string.poll_tile
+    ComposerDrawerTab.Location -> R.string.composer_attach_location
+    ComposerDrawerTab.Contact -> R.string.composer_attach_contact
     ComposerDrawerTab.Emoji -> R.string.composer_drawer_tab_emoji
-    ComposerDrawerTab.Plus -> R.string.composer_drawer_tab_plus
+    ComposerDrawerTab.Kernel -> R.string.composer_drawer_tab_kernel
 }
 
-/** La grille de l'onglet Plus (iOS `ComposerDrawerTileGrid`) : quatre colonnes, disques de 46 dp. */
+private fun ComposerDrawerTab.icon(): ImageVector = when (this) {
+    ComposerDrawerTab.Recents -> MeeshyIcons.Schedule
+    ComposerDrawerTab.Gallery -> MeeshyIcons.PhotoLibrary
+    ComposerDrawerTab.Meeshy -> MeeshyIcons.Folder
+    ComposerDrawerTab.Stickers -> MeeshyIcons.Sticker
+    ComposerDrawerTab.Poll -> MeeshyIcons.ChartBar
+    ComposerDrawerTab.Location -> MeeshyIcons.LocationFilled
+    ComposerDrawerTab.Contact -> MeeshyIcons.AccountFilled
+    ComposerDrawerTab.Emoji -> MeeshyIcons.Emoji
+    ComposerDrawerTab.Kernel -> MeeshyIcons.Lock
+}
+
+/** Le verbe de la porte (iOS `ComposerDrawerTab.doorAction`). */
+private fun AttachmentTileKind.doorVerbRes(): Int = when (this) {
+    AttachmentTileKind.Photo -> R.string.composer_drawer_door_library
+    AttachmentTileKind.Camera -> R.string.composer_attach_camera_tile
+    AttachmentTileKind.File -> R.string.composer_drawer_door_files
+    AttachmentTileKind.Contact -> R.string.composer_drawer_door_contact
+    AttachmentTileKind.Poll -> R.string.composer_drawer_door_poll
+    AttachmentTileKind.Location -> R.string.composer_drawer_door_location
+    AttachmentTileKind.Sticker -> R.string.composer_drawer_door_sticker
+}
+
+/**
+ * **La grille des tuiles** (iOS `ComposerDrawerTileGrid`) : quatre colonnes, disques de 46 dp. Le tiroir du studio la monte
+ * (#23034) ; la barre de saisie sert ses tuiles en onglets ([ComposerAttachmentTray]).
+ */
+@Composable
+public fun ComposerAttachmentTileGrid(
+    tiles: List<AttachmentTile>,
+    onTileClick: (AttachmentTileKind) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    AttachmentTileGrid(tiles = tiles, onTileClick = onTileClick, modifier = modifier)
+}
+
 @Composable
 private fun AttachmentTileGrid(
     tiles: List<AttachmentTile>,
     onTileClick: (AttachmentTileKind) -> Unit,
+    modifier: Modifier,
 ) {
     val reduceMotion = LocalReduceMotion.current
     Column(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = MeeshySpacing.lg, vertical = MeeshySpacing.md),
         verticalArrangement = Arrangement.spacedBy(MeeshySpacing.lg),
