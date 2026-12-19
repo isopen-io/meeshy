@@ -55,10 +55,16 @@ const ATTENTE = /\b(auRepos|reachAtRest|ciblesAuRepos)\s*\(/;
 /** La raison écrite, pour un relevé qui n'a rien à attendre. Elle se lit, donc elle se nomme. */
 const DECLARATION = /repos\s*:/;
 
-/** Les commentaires partent AVANT le balayage : une prose qui cite `auRepos` n'attend rien. */
+/**
+ * Les commentaires partent AVANT le balayage : une prose qui cite `auRepos` n'attend rien.
+ *
+ * Un bloc retiré garde ses SAUTS DE LIGNE : sans cela, le numéro rendu est celui du texte
+ * dépouillé, et le message envoie le relecteur à la mauvaise ligne — mesuré, `check-lens.mjs`
+ * désignait la 584 pour une mesure qui vit à la 1123.
+ */
 export const sansCommentaires = (source) =>
   source
-    .replace(/\/\*[\s\S]*?\*\//g, '\n')
+    .replace(/\/\*[\s\S]*?\*\//g, (bloc) => '\n'.repeat((bloc.match(/\n/g) ?? []).length))
     .split('\n')
     .map((ligne) => ligne.replace(/(^|[^:])\/\/.*$/, '$1'))
     .join('\n');
