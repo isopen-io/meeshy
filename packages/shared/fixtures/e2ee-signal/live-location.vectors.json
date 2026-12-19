@@ -1,0 +1,690 @@
+{
+  "_doc": "La position en direct chiffrée : deux signaux E2EESignal v1, hors de signal.vectors.json tant que les trois clients ne les lisent pas (#24660). Voir README.md.",
+  "contract": "meeshy-e2ee-live-location",
+  "version": 1,
+  "kinds": [
+    "live-location-point",
+    "live-location-stop"
+  ],
+  "shareIdPattern": "^[A-Za-z0-9_-]{21}[AQgw]$",
+  "clockToleranceMs": 60000,
+  "maxWindowMs": 28800000,
+  "batteryStep": 5,
+  "cases": [
+    {
+      "name": "point-full",
+      "description": "Un point complet : position, précision, altitude, vitesse, cap et état du téléphone.",
+      "object": {
+        "s": 1,
+        "conversationId": "64f0c0ffee00000000000c01",
+        "sentAt": 1790000000000,
+        "authorUserId": "64f0c0ffee0000000000aaaa",
+        "authorDeviceId": 3,
+        "kind": "live-location-point",
+        "shareId": "q1w2e3r4t5y6u7i8o9p0AQ",
+        "startedAt": 1790000000000,
+        "expiresAt": 1790003600000,
+        "seq": 7,
+        "latitude": 48.8566,
+        "longitude": 2.3522,
+        "accuracy": 12.5,
+        "altitude": 35,
+        "speed": 1.4,
+        "heading": 270,
+        "device": {
+          "battery": 55,
+          "charging": false,
+          "network": "cellular"
+        }
+      },
+      "canonicalJson": "{\"accuracy\":12.5,\"altitude\":35,\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"device\":{\"battery\":55,\"charging\":false,\"network\":\"cellular\"},\"expiresAt\":1790003600000,\"heading\":270,\"kind\":\"live-location-point\",\"latitude\":48.8566,\"longitude\":2.3522,\"s\":1,\"sentAt\":1790000000000,\"seq\":7,\"shareId\":\"q1w2e3r4t5y6u7i8o9p0AQ\",\"speed\":1.4,\"startedAt\":1790000000000}",
+      "canonicalBase64": "eyJhY2N1cmFjeSI6MTIuNSwiYWx0aXR1ZGUiOjM1LCJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJkZXZpY2UiOnsiYmF0dGVyeSI6NTUsImNoYXJnaW5nIjpmYWxzZSwibmV0d29yayI6ImNlbGx1bGFyIn0sImV4cGlyZXNBdCI6MTc5MDAwMzYwMDAwMCwiaGVhZGluZyI6MjcwLCJraW5kIjoibGl2ZS1sb2NhdGlvbi1wb2ludCIsImxhdGl0dWRlIjo0OC44NTY2LCJsb25naXR1ZGUiOjIuMzUyMiwicyI6MSwic2VudEF0IjoxNzkwMDAwMDAwMDAwLCJzZXEiOjcsInNoYXJlSWQiOiJxMXcyZTNyNHQ1eTZ1N2k4bzlwMEFRIiwic3BlZWQiOjEuNCwic3RhcnRlZEF0IjoxNzkwMDAwMDAwMDAwfQ==",
+      "canonicalLength": 415,
+      "envelope": {
+        "conversationId": "64f0c0ffee00000000000c01",
+        "senderUserId": "64f0c0ffee0000000000aaaa",
+        "senderDeviceId": 3
+      },
+      "padded": {
+        "recipients": 2,
+        "length": 1024,
+        "base64": "eyJhY2N1cmFjeSI6MTIuNSwiYWx0aXR1ZGUiOjM1LCJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJkZXZpY2UiOnsiYmF0dGVyeSI6NTUsImNoYXJnaW5nIjpmYWxzZSwibmV0d29yayI6ImNlbGx1bGFyIn0sImV4cGlyZXNBdCI6MTc5MDAwMzYwMDAwMCwiaGVhZGluZyI6MjcwLCJraW5kIjoibGl2ZS1sb2NhdGlvbi1wb2ludCIsImxhdGl0dWRlIjo0OC44NTY2LCJsb25naXR1ZGUiOjIuMzUyMiwicyI6MSwic2VudEF0IjoxNzkwMDAwMDAwMDAwLCJzZXEiOjcsInNoYXJlSWQiOiJxMXcyZTNyNHQ1eTZ1N2k4bzlwMEFRIiwic3BlZWQiOjEuNCwic3RhcnRlZEF0IjoxNzkwMDAwMDAwMDAwfSAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIA=="
+      },
+      "legacy": {
+        "verdict": "admitted-unknown-kind",
+        "header": {
+          "s": 1,
+          "kind": "live-location-point",
+          "conversationId": "64f0c0ffee00000000000c01",
+          "sentAt": 1790000000000,
+          "authorUserId": "64f0c0ffee0000000000aaaa",
+          "authorDeviceId": 3
+        }
+      }
+    },
+    {
+      "name": "point-minimal",
+      "description": "Un point sans aucun champ facultatif.",
+      "object": {
+        "s": 1,
+        "conversationId": "64f0c0ffee00000000000c01",
+        "sentAt": 1790000000000,
+        "authorUserId": "64f0c0ffee0000000000aaaa",
+        "authorDeviceId": 3,
+        "kind": "live-location-point",
+        "shareId": "q1w2e3r4t5y6u7i8o9p0AQ",
+        "startedAt": 1790000000000,
+        "expiresAt": 1790003600000,
+        "seq": 0,
+        "latitude": -33.8688,
+        "longitude": 151.2093
+      },
+      "canonicalJson": "{\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"expiresAt\":1790003600000,\"kind\":\"live-location-point\",\"latitude\":-33.8688,\"longitude\":151.2093,\"s\":1,\"sentAt\":1790000000000,\"seq\":0,\"shareId\":\"q1w2e3r4t5y6u7i8o9p0AQ\",\"startedAt\":1790000000000}",
+      "canonicalBase64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJleHBpcmVzQXQiOjE3OTAwMDM2MDAwMDAsImtpbmQiOiJsaXZlLWxvY2F0aW9uLXBvaW50IiwibGF0aXR1ZGUiOi0zMy44Njg4LCJsb25naXR1ZGUiOjE1MS4yMDkzLCJzIjoxLCJzZW50QXQiOjE3OTAwMDAwMDAwMDAsInNlcSI6MCwic2hhcmVJZCI6InExdzJlM3I0dDV5NnU3aThvOXAwQVEiLCJzdGFydGVkQXQiOjE3OTAwMDAwMDAwMDB9",
+      "canonicalLength": 300,
+      "envelope": {
+        "conversationId": "64f0c0ffee00000000000c01",
+        "senderUserId": "64f0c0ffee0000000000aaaa",
+        "senderDeviceId": 3
+      },
+      "padded": {
+        "recipients": 1,
+        "length": 1024,
+        "base64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJleHBpcmVzQXQiOjE3OTAwMDM2MDAwMDAsImtpbmQiOiJsaXZlLWxvY2F0aW9uLXBvaW50IiwibGF0aXR1ZGUiOi0zMy44Njg4LCJsb25naXR1ZGUiOjE1MS4yMDkzLCJzIjoxLCJzZW50QXQiOjE3OTAwMDAwMDAwMDAsInNlcSI6MCwic2hhcmVJZCI6InExdzJlM3I0dDV5NnU3aThvOXAwQVEiLCJzdGFydGVkQXQiOjE3OTAwMDAwMDAwMDB9ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIA=="
+      },
+      "legacy": {
+        "verdict": "admitted-unknown-kind",
+        "header": {
+          "s": 1,
+          "kind": "live-location-point",
+          "conversationId": "64f0c0ffee00000000000c01",
+          "sentAt": 1790000000000,
+          "authorUserId": "64f0c0ffee0000000000aaaa",
+          "authorDeviceId": 3
+        }
+      }
+    },
+    {
+      "name": "stop",
+      "description": "L'arrêt d'un partage : son identifiant, rien d'autre.",
+      "object": {
+        "s": 1,
+        "conversationId": "64f0c0ffee00000000000c01",
+        "sentAt": 1790000000000,
+        "authorUserId": "64f0c0ffee0000000000aaaa",
+        "authorDeviceId": 3,
+        "kind": "live-location-stop",
+        "shareId": "q1w2e3r4t5y6u7i8o9p0AQ"
+      },
+      "canonicalJson": "{\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"kind\":\"live-location-stop\",\"s\":1,\"sentAt\":1790000000000,\"shareId\":\"q1w2e3r4t5y6u7i8o9p0AQ\"}",
+      "canonicalBase64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJraW5kIjoibGl2ZS1sb2NhdGlvbi1zdG9wIiwicyI6MSwic2VudEF0IjoxNzkwMDAwMDAwMDAwLCJzaGFyZUlkIjoicTF3MmUzcjR0NXk2dTdpOG85cDBBUSJ9",
+      "canonicalLength": 198,
+      "envelope": {
+        "conversationId": "64f0c0ffee00000000000c01",
+        "senderUserId": "64f0c0ffee0000000000aaaa",
+        "senderDeviceId": 3
+      },
+      "padded": {
+        "recipients": 31,
+        "length": 256,
+        "base64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJraW5kIjoibGl2ZS1sb2NhdGlvbi1zdG9wIiwicyI6MSwic2VudEF0IjoxNzkwMDAwMDAwMDAwLCJzaGFyZUlkIjoicTF3MmUzcjR0NXk2dTdpOG85cDBBUSJ9ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgIA=="
+      },
+      "legacy": {
+        "verdict": "admitted-unknown-kind",
+        "header": {
+          "s": 1,
+          "kind": "live-location-stop",
+          "conversationId": "64f0c0ffee00000000000c01",
+          "sentAt": 1790000000000,
+          "authorUserId": "64f0c0ffee0000000000aaaa",
+          "authorDeviceId": 3
+        }
+      }
+    }
+  ],
+  "readings": [
+    {
+      "name": "latitude-out-of-range",
+      "description": "Une latitude au-delà de 90 : le point est refusé entier.",
+      "plaintextJson": "{\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"expiresAt\":1790003600000,\"kind\":\"live-location-point\",\"latitude\":90.5,\"longitude\":151.2093,\"s\":1,\"sentAt\":1790000000000,\"seq\":0,\"shareId\":\"q1w2e3r4t5y6u7i8o9p0AQ\",\"startedAt\":1790000000000}",
+      "plaintextBase64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJleHBpcmVzQXQiOjE3OTAwMDM2MDAwMDAsImtpbmQiOiJsaXZlLWxvY2F0aW9uLXBvaW50IiwibGF0aXR1ZGUiOjkwLjUsImxvbmdpdHVkZSI6MTUxLjIwOTMsInMiOjEsInNlbnRBdCI6MTc5MDAwMDAwMDAwMCwic2VxIjowLCJzaGFyZUlkIjoicTF3MmUzcjR0NXk2dTdpOG85cDBBUSIsInN0YXJ0ZWRBdCI6MTc5MDAwMDAwMDAwMH0=",
+      "envelope": {
+        "conversationId": "64f0c0ffee00000000000c01",
+        "senderUserId": "64f0c0ffee0000000000aaaa",
+        "senderDeviceId": 3
+      },
+      "expected": {
+        "verdict": "invalid-fields"
+      }
+    },
+    {
+      "name": "longitude-out-of-range",
+      "description": "Une longitude au-delà de 180.",
+      "plaintextJson": "{\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"expiresAt\":1790003600000,\"kind\":\"live-location-point\",\"latitude\":-33.8688,\"longitude\":-180.5,\"s\":1,\"sentAt\":1790000000000,\"seq\":0,\"shareId\":\"q1w2e3r4t5y6u7i8o9p0AQ\",\"startedAt\":1790000000000}",
+      "plaintextBase64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJleHBpcmVzQXQiOjE3OTAwMDM2MDAwMDAsImtpbmQiOiJsaXZlLWxvY2F0aW9uLXBvaW50IiwibGF0aXR1ZGUiOi0zMy44Njg4LCJsb25naXR1ZGUiOi0xODAuNSwicyI6MSwic2VudEF0IjoxNzkwMDAwMDAwMDAwLCJzZXEiOjAsInNoYXJlSWQiOiJxMXcyZTNyNHQ1eTZ1N2k4bzlwMEFRIiwic3RhcnRlZEF0IjoxNzkwMDAwMDAwMDAwfQ==",
+      "envelope": {
+        "conversationId": "64f0c0ffee00000000000c01",
+        "senderUserId": "64f0c0ffee0000000000aaaa",
+        "senderDeviceId": 3
+      },
+      "expected": {
+        "verdict": "invalid-fields"
+      }
+    },
+    {
+      "name": "window-over-eight-hours",
+      "description": "Une fenêtre de plus de 480 minutes.",
+      "plaintextJson": "{\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"expiresAt\":1790028800001,\"kind\":\"live-location-point\",\"latitude\":-33.8688,\"longitude\":151.2093,\"s\":1,\"sentAt\":1790000000000,\"seq\":0,\"shareId\":\"q1w2e3r4t5y6u7i8o9p0AQ\",\"startedAt\":1790000000000}",
+      "plaintextBase64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJleHBpcmVzQXQiOjE3OTAwMjg4MDAwMDEsImtpbmQiOiJsaXZlLWxvY2F0aW9uLXBvaW50IiwibGF0aXR1ZGUiOi0zMy44Njg4LCJsb25naXR1ZGUiOjE1MS4yMDkzLCJzIjoxLCJzZW50QXQiOjE3OTAwMDAwMDAwMDAsInNlcSI6MCwic2hhcmVJZCI6InExdzJlM3I0dDV5NnU3aThvOXAwQVEiLCJzdGFydGVkQXQiOjE3OTAwMDAwMDAwMDB9",
+      "envelope": {
+        "conversationId": "64f0c0ffee00000000000c01",
+        "senderUserId": "64f0c0ffee0000000000aaaa",
+        "senderDeviceId": 3
+      },
+      "expected": {
+        "verdict": "invalid-fields"
+      }
+    },
+    {
+      "name": "window-ends-before-it-starts",
+      "description": "Une fin avant le début.",
+      "plaintextJson": "{\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"expiresAt\":1790000000000,\"kind\":\"live-location-point\",\"latitude\":-33.8688,\"longitude\":151.2093,\"s\":1,\"sentAt\":1790000000000,\"seq\":0,\"shareId\":\"q1w2e3r4t5y6u7i8o9p0AQ\",\"startedAt\":1790000000000}",
+      "plaintextBase64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJleHBpcmVzQXQiOjE3OTAwMDAwMDAwMDAsImtpbmQiOiJsaXZlLWxvY2F0aW9uLXBvaW50IiwibGF0aXR1ZGUiOi0zMy44Njg4LCJsb25naXR1ZGUiOjE1MS4yMDkzLCJzIjoxLCJzZW50QXQiOjE3OTAwMDAwMDAwMDAsInNlcSI6MCwic2hhcmVJZCI6InExdzJlM3I0dDV5NnU3aThvOXAwQVEiLCJzdGFydGVkQXQiOjE3OTAwMDAwMDAwMDB9",
+      "envelope": {
+        "conversationId": "64f0c0ffee00000000000c01",
+        "senderUserId": "64f0c0ffee0000000000aaaa",
+        "senderDeviceId": 3
+      },
+      "expected": {
+        "verdict": "invalid-fields"
+      }
+    },
+    {
+      "name": "share-id-malformed",
+      "description": "Un identifiant de partage qui n'est pas 22 caractères base64url.",
+      "plaintextJson": "{\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"expiresAt\":1790003600000,\"kind\":\"live-location-point\",\"latitude\":-33.8688,\"longitude\":151.2093,\"s\":1,\"sentAt\":1790000000000,\"seq\":0,\"shareId\":\"q1w2e3r4t5y6u7i8o9p0A=\",\"startedAt\":1790000000000}",
+      "plaintextBase64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJleHBpcmVzQXQiOjE3OTAwMDM2MDAwMDAsImtpbmQiOiJsaXZlLWxvY2F0aW9uLXBvaW50IiwibGF0aXR1ZGUiOi0zMy44Njg4LCJsb25naXR1ZGUiOjE1MS4yMDkzLCJzIjoxLCJzZW50QXQiOjE3OTAwMDAwMDAwMDAsInNlcSI6MCwic2hhcmVJZCI6InExdzJlM3I0dDV5NnU3aThvOXAwQT0iLCJzdGFydGVkQXQiOjE3OTAwMDAwMDAwMDB9",
+      "envelope": {
+        "conversationId": "64f0c0ffee00000000000c01",
+        "senderUserId": "64f0c0ffee0000000000aaaa",
+        "senderDeviceId": 3
+      },
+      "expected": {
+        "verdict": "invalid-fields"
+      }
+    },
+    {
+      "name": "share-id-not-canonical",
+      "description": "Un 22e caractère qui porte des bits de remplissage (…Aa se décode comme …AQ) : seule la forme canonique est un identifiant.",
+      "plaintextJson": "{\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"expiresAt\":1790003600000,\"kind\":\"live-location-point\",\"latitude\":-33.8688,\"longitude\":151.2093,\"s\":1,\"sentAt\":1790000000000,\"seq\":0,\"shareId\":\"q1w2e3r4t5y6u7i8o9p0Aa\",\"startedAt\":1790000000000}",
+      "plaintextBase64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJleHBpcmVzQXQiOjE3OTAwMDM2MDAwMDAsImtpbmQiOiJsaXZlLWxvY2F0aW9uLXBvaW50IiwibGF0aXR1ZGUiOi0zMy44Njg4LCJsb25naXR1ZGUiOjE1MS4yMDkzLCJzIjoxLCJzZW50QXQiOjE3OTAwMDAwMDAwMDAsInNlcSI6MCwic2hhcmVJZCI6InExdzJlM3I0dDV5NnU3aThvOXAwQWEiLCJzdGFydGVkQXQiOjE3OTAwMDAwMDAwMDB9",
+      "envelope": {
+        "conversationId": "64f0c0ffee00000000000c01",
+        "senderUserId": "64f0c0ffee0000000000aaaa",
+        "senderDeviceId": 3
+      },
+      "expected": {
+        "verdict": "invalid-fields"
+      }
+    },
+    {
+      "name": "sent-before-its-window",
+      "description": "Un point envoyé plus d’une minute avant le début de sa fenêtre.",
+      "plaintextJson": "{\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"expiresAt\":1790003600000,\"kind\":\"live-location-point\",\"latitude\":-33.8688,\"longitude\":151.2093,\"s\":1,\"sentAt\":1790000000000,\"seq\":0,\"shareId\":\"q1w2e3r4t5y6u7i8o9p0AQ\",\"startedAt\":1790000060001}",
+      "plaintextBase64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJleHBpcmVzQXQiOjE3OTAwMDM2MDAwMDAsImtpbmQiOiJsaXZlLWxvY2F0aW9uLXBvaW50IiwibGF0aXR1ZGUiOi0zMy44Njg4LCJsb25naXR1ZGUiOjE1MS4yMDkzLCJzIjoxLCJzZW50QXQiOjE3OTAwMDAwMDAwMDAsInNlcSI6MCwic2hhcmVJZCI6InExdzJlM3I0dDV5NnU3aThvOXAwQVEiLCJzdGFydGVkQXQiOjE3OTAwMDAwNjAwMDF9",
+      "envelope": {
+        "conversationId": "64f0c0ffee00000000000c01",
+        "senderUserId": "64f0c0ffee0000000000aaaa",
+        "senderDeviceId": 3
+      },
+      "expected": {
+        "verdict": "invalid-fields"
+      }
+    },
+    {
+      "name": "sent-after-its-window",
+      "description": "Un point envoyé plus d’une minute après la fin de sa fenêtre.",
+      "plaintextJson": "{\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"expiresAt\":1789999939999,\"kind\":\"live-location-point\",\"latitude\":-33.8688,\"longitude\":151.2093,\"s\":1,\"sentAt\":1790000000000,\"seq\":0,\"shareId\":\"q1w2e3r4t5y6u7i8o9p0AQ\",\"startedAt\":1789996400000}",
+      "plaintextBase64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJleHBpcmVzQXQiOjE3ODk5OTk5Mzk5OTksImtpbmQiOiJsaXZlLWxvY2F0aW9uLXBvaW50IiwibGF0aXR1ZGUiOi0zMy44Njg4LCJsb25naXR1ZGUiOjE1MS4yMDkzLCJzIjoxLCJzZW50QXQiOjE3OTAwMDAwMDAwMDAsInNlcSI6MCwic2hhcmVJZCI6InExdzJlM3I0dDV5NnU3aThvOXAwQVEiLCJzdGFydGVkQXQiOjE3ODk5OTY0MDAwMDB9",
+      "envelope": {
+        "conversationId": "64f0c0ffee00000000000c01",
+        "senderUserId": "64f0c0ffee0000000000aaaa",
+        "senderDeviceId": 3
+      },
+      "expected": {
+        "verdict": "invalid-fields"
+      }
+    },
+    {
+      "name": "heading-full-turn",
+      "description": "Un cap de 360 se lit 0 : 360 est hors bornes.",
+      "plaintextJson": "{\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"expiresAt\":1790003600000,\"heading\":360,\"kind\":\"live-location-point\",\"latitude\":-33.8688,\"longitude\":151.2093,\"s\":1,\"sentAt\":1790000000000,\"seq\":0,\"shareId\":\"q1w2e3r4t5y6u7i8o9p0AQ\",\"startedAt\":1790000000000}",
+      "plaintextBase64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJleHBpcmVzQXQiOjE3OTAwMDM2MDAwMDAsImhlYWRpbmciOjM2MCwia2luZCI6ImxpdmUtbG9jYXRpb24tcG9pbnQiLCJsYXRpdHVkZSI6LTMzLjg2ODgsImxvbmdpdHVkZSI6MTUxLjIwOTMsInMiOjEsInNlbnRBdCI6MTc5MDAwMDAwMDAwMCwic2VxIjowLCJzaGFyZUlkIjoicTF3MmUzcjR0NXk2dTdpOG85cDBBUSIsInN0YXJ0ZWRBdCI6MTc5MDAwMDAwMDAwMH0=",
+      "envelope": {
+        "conversationId": "64f0c0ffee00000000000c01",
+        "senderUserId": "64f0c0ffee0000000000aaaa",
+        "senderDeviceId": 3
+      },
+      "expected": {
+        "verdict": "invalid-fields"
+      }
+    },
+    {
+      "name": "negative-sequence",
+      "description": "Une séquence négative.",
+      "plaintextJson": "{\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"expiresAt\":1790003600000,\"kind\":\"live-location-point\",\"latitude\":-33.8688,\"longitude\":151.2093,\"s\":1,\"sentAt\":1790000000000,\"seq\":-1,\"shareId\":\"q1w2e3r4t5y6u7i8o9p0AQ\",\"startedAt\":1790000000000}",
+      "plaintextBase64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJleHBpcmVzQXQiOjE3OTAwMDM2MDAwMDAsImtpbmQiOiJsaXZlLWxvY2F0aW9uLXBvaW50IiwibGF0aXR1ZGUiOi0zMy44Njg4LCJsb25naXR1ZGUiOjE1MS4yMDkzLCJzIjoxLCJzZW50QXQiOjE3OTAwMDAwMDAwMDAsInNlcSI6LTEsInNoYXJlSWQiOiJxMXcyZTNyNHQ1eTZ1N2k4bzlwMEFRIiwic3RhcnRlZEF0IjoxNzkwMDAwMDAwMDAwfQ==",
+      "envelope": {
+        "conversationId": "64f0c0ffee00000000000c01",
+        "senderUserId": "64f0c0ffee0000000000aaaa",
+        "senderDeviceId": 3
+      },
+      "expected": {
+        "verdict": "invalid-fields"
+      }
+    },
+    {
+      "name": "stop-without-share-id",
+      "description": "Un arrêt sans identifiant de partage.",
+      "plaintextJson": "{\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"kind\":\"live-location-stop\",\"s\":1,\"sentAt\":1790000000000}",
+      "plaintextBase64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJraW5kIjoibGl2ZS1sb2NhdGlvbi1zdG9wIiwicyI6MSwic2VudEF0IjoxNzkwMDAwMDAwMDAwfQ==",
+      "envelope": {
+        "conversationId": "64f0c0ffee00000000000c01",
+        "senderUserId": "64f0c0ffee0000000000aaaa",
+        "senderDeviceId": 3
+      },
+      "expected": {
+        "verdict": "invalid-fields"
+      }
+    },
+    {
+      "name": "north-pole-antimeridian-west",
+      "description": "Les bornes sont INCLUSES : latitude 90, longitude -180.",
+      "plaintextJson": "{\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"expiresAt\":1790003600000,\"kind\":\"live-location-point\",\"latitude\":90,\"longitude\":-180,\"s\":1,\"sentAt\":1790000000000,\"seq\":0,\"shareId\":\"q1w2e3r4t5y6u7i8o9p0AQ\",\"startedAt\":1790000000000}",
+      "plaintextBase64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJleHBpcmVzQXQiOjE3OTAwMDM2MDAwMDAsImtpbmQiOiJsaXZlLWxvY2F0aW9uLXBvaW50IiwibGF0aXR1ZGUiOjkwLCJsb25naXR1ZGUiOi0xODAsInMiOjEsInNlbnRBdCI6MTc5MDAwMDAwMDAwMCwic2VxIjowLCJzaGFyZUlkIjoicTF3MmUzcjR0NXk2dTdpOG85cDBBUSIsInN0YXJ0ZWRBdCI6MTc5MDAwMDAwMDAwMH0=",
+      "envelope": {
+        "conversationId": "64f0c0ffee00000000000c01",
+        "senderUserId": "64f0c0ffee0000000000aaaa",
+        "senderDeviceId": 3
+      },
+      "expected": {
+        "verdict": "admitted",
+        "signal": {
+          "s": 1,
+          "conversationId": "64f0c0ffee00000000000c01",
+          "sentAt": 1790000000000,
+          "authorUserId": "64f0c0ffee0000000000aaaa",
+          "authorDeviceId": 3,
+          "kind": "live-location-point",
+          "shareId": "q1w2e3r4t5y6u7i8o9p0AQ",
+          "startedAt": 1790000000000,
+          "expiresAt": 1790003600000,
+          "seq": 0,
+          "latitude": 90,
+          "longitude": -180
+        }
+      }
+    },
+    {
+      "name": "south-pole-antimeridian-east",
+      "description": "Latitude -90, longitude 180.",
+      "plaintextJson": "{\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"expiresAt\":1790003600000,\"kind\":\"live-location-point\",\"latitude\":-90,\"longitude\":180,\"s\":1,\"sentAt\":1790000000000,\"seq\":0,\"shareId\":\"q1w2e3r4t5y6u7i8o9p0AQ\",\"startedAt\":1790000000000}",
+      "plaintextBase64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJleHBpcmVzQXQiOjE3OTAwMDM2MDAwMDAsImtpbmQiOiJsaXZlLWxvY2F0aW9uLXBvaW50IiwibGF0aXR1ZGUiOi05MCwibG9uZ2l0dWRlIjoxODAsInMiOjEsInNlbnRBdCI6MTc5MDAwMDAwMDAwMCwic2VxIjowLCJzaGFyZUlkIjoicTF3MmUzcjR0NXk2dTdpOG85cDBBUSIsInN0YXJ0ZWRBdCI6MTc5MDAwMDAwMDAwMH0=",
+      "envelope": {
+        "conversationId": "64f0c0ffee00000000000c01",
+        "senderUserId": "64f0c0ffee0000000000aaaa",
+        "senderDeviceId": 3
+      },
+      "expected": {
+        "verdict": "admitted",
+        "signal": {
+          "s": 1,
+          "conversationId": "64f0c0ffee00000000000c01",
+          "sentAt": 1790000000000,
+          "authorUserId": "64f0c0ffee0000000000aaaa",
+          "authorDeviceId": 3,
+          "kind": "live-location-point",
+          "shareId": "q1w2e3r4t5y6u7i8o9p0AQ",
+          "startedAt": 1790000000000,
+          "expiresAt": 1790003600000,
+          "seq": 0,
+          "latitude": -90,
+          "longitude": 180
+        }
+      }
+    },
+    {
+      "name": "window-exactly-eight-hours",
+      "description": "Une fenêtre d’exactement 480 minutes.",
+      "plaintextJson": "{\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"expiresAt\":1790028800000,\"kind\":\"live-location-point\",\"latitude\":-33.8688,\"longitude\":151.2093,\"s\":1,\"sentAt\":1790000000000,\"seq\":0,\"shareId\":\"q1w2e3r4t5y6u7i8o9p0AQ\",\"startedAt\":1790000000000}",
+      "plaintextBase64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJleHBpcmVzQXQiOjE3OTAwMjg4MDAwMDAsImtpbmQiOiJsaXZlLWxvY2F0aW9uLXBvaW50IiwibGF0aXR1ZGUiOi0zMy44Njg4LCJsb25naXR1ZGUiOjE1MS4yMDkzLCJzIjoxLCJzZW50QXQiOjE3OTAwMDAwMDAwMDAsInNlcSI6MCwic2hhcmVJZCI6InExdzJlM3I0dDV5NnU3aThvOXAwQVEiLCJzdGFydGVkQXQiOjE3OTAwMDAwMDAwMDB9",
+      "envelope": {
+        "conversationId": "64f0c0ffee00000000000c01",
+        "senderUserId": "64f0c0ffee0000000000aaaa",
+        "senderDeviceId": 3
+      },
+      "expected": {
+        "verdict": "admitted",
+        "signal": {
+          "s": 1,
+          "conversationId": "64f0c0ffee00000000000c01",
+          "sentAt": 1790000000000,
+          "authorUserId": "64f0c0ffee0000000000aaaa",
+          "authorDeviceId": 3,
+          "kind": "live-location-point",
+          "shareId": "q1w2e3r4t5y6u7i8o9p0AQ",
+          "startedAt": 1790000000000,
+          "expiresAt": 1790028800000,
+          "seq": 0,
+          "latitude": -33.8688,
+          "longitude": 151.2093
+        }
+      }
+    },
+    {
+      "name": "window-one-millisecond",
+      "description": "La plus courte fenêtre : une milliseconde.",
+      "plaintextJson": "{\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"expiresAt\":1790000000001,\"kind\":\"live-location-point\",\"latitude\":-33.8688,\"longitude\":151.2093,\"s\":1,\"sentAt\":1790000000000,\"seq\":0,\"shareId\":\"q1w2e3r4t5y6u7i8o9p0AQ\",\"startedAt\":1790000000000}",
+      "plaintextBase64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJleHBpcmVzQXQiOjE3OTAwMDAwMDAwMDEsImtpbmQiOiJsaXZlLWxvY2F0aW9uLXBvaW50IiwibGF0aXR1ZGUiOi0zMy44Njg4LCJsb25naXR1ZGUiOjE1MS4yMDkzLCJzIjoxLCJzZW50QXQiOjE3OTAwMDAwMDAwMDAsInNlcSI6MCwic2hhcmVJZCI6InExdzJlM3I0dDV5NnU3aThvOXAwQVEiLCJzdGFydGVkQXQiOjE3OTAwMDAwMDAwMDB9",
+      "envelope": {
+        "conversationId": "64f0c0ffee00000000000c01",
+        "senderUserId": "64f0c0ffee0000000000aaaa",
+        "senderDeviceId": 3
+      },
+      "expected": {
+        "verdict": "admitted",
+        "signal": {
+          "s": 1,
+          "conversationId": "64f0c0ffee00000000000c01",
+          "sentAt": 1790000000000,
+          "authorUserId": "64f0c0ffee0000000000aaaa",
+          "authorDeviceId": 3,
+          "kind": "live-location-point",
+          "shareId": "q1w2e3r4t5y6u7i8o9p0AQ",
+          "startedAt": 1790000000000,
+          "expiresAt": 1790000000001,
+          "seq": 0,
+          "latitude": -33.8688,
+          "longitude": 151.2093
+        }
+      }
+    },
+    {
+      "name": "sent-one-minute-before-its-window",
+      "description": "Envoyé une minute pile avant le début : dans la tolérance.",
+      "plaintextJson": "{\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"expiresAt\":1790003600000,\"kind\":\"live-location-point\",\"latitude\":-33.8688,\"longitude\":151.2093,\"s\":1,\"sentAt\":1790000000000,\"seq\":0,\"shareId\":\"q1w2e3r4t5y6u7i8o9p0AQ\",\"startedAt\":1790000060000}",
+      "plaintextBase64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJleHBpcmVzQXQiOjE3OTAwMDM2MDAwMDAsImtpbmQiOiJsaXZlLWxvY2F0aW9uLXBvaW50IiwibGF0aXR1ZGUiOi0zMy44Njg4LCJsb25naXR1ZGUiOjE1MS4yMDkzLCJzIjoxLCJzZW50QXQiOjE3OTAwMDAwMDAwMDAsInNlcSI6MCwic2hhcmVJZCI6InExdzJlM3I0dDV5NnU3aThvOXAwQVEiLCJzdGFydGVkQXQiOjE3OTAwMDAwNjAwMDB9",
+      "envelope": {
+        "conversationId": "64f0c0ffee00000000000c01",
+        "senderUserId": "64f0c0ffee0000000000aaaa",
+        "senderDeviceId": 3
+      },
+      "expected": {
+        "verdict": "admitted",
+        "signal": {
+          "s": 1,
+          "conversationId": "64f0c0ffee00000000000c01",
+          "sentAt": 1790000000000,
+          "authorUserId": "64f0c0ffee0000000000aaaa",
+          "authorDeviceId": 3,
+          "kind": "live-location-point",
+          "shareId": "q1w2e3r4t5y6u7i8o9p0AQ",
+          "startedAt": 1790000060000,
+          "expiresAt": 1790003600000,
+          "seq": 0,
+          "latitude": -33.8688,
+          "longitude": 151.2093
+        }
+      }
+    },
+    {
+      "name": "sent-one-minute-after-its-window",
+      "description": "Envoyé une minute pile après la fin : dans la tolérance.",
+      "plaintextJson": "{\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"expiresAt\":1789999940000,\"kind\":\"live-location-point\",\"latitude\":-33.8688,\"longitude\":151.2093,\"s\":1,\"sentAt\":1790000000000,\"seq\":0,\"shareId\":\"q1w2e3r4t5y6u7i8o9p0AQ\",\"startedAt\":1789996400000}",
+      "plaintextBase64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJleHBpcmVzQXQiOjE3ODk5OTk5NDAwMDAsImtpbmQiOiJsaXZlLWxvY2F0aW9uLXBvaW50IiwibGF0aXR1ZGUiOi0zMy44Njg4LCJsb25naXR1ZGUiOjE1MS4yMDkzLCJzIjoxLCJzZW50QXQiOjE3OTAwMDAwMDAwMDAsInNlcSI6MCwic2hhcmVJZCI6InExdzJlM3I0dDV5NnU3aThvOXAwQVEiLCJzdGFydGVkQXQiOjE3ODk5OTY0MDAwMDB9",
+      "envelope": {
+        "conversationId": "64f0c0ffee00000000000c01",
+        "senderUserId": "64f0c0ffee0000000000aaaa",
+        "senderDeviceId": 3
+      },
+      "expected": {
+        "verdict": "admitted",
+        "signal": {
+          "s": 1,
+          "conversationId": "64f0c0ffee00000000000c01",
+          "sentAt": 1790000000000,
+          "authorUserId": "64f0c0ffee0000000000aaaa",
+          "authorDeviceId": 3,
+          "kind": "live-location-point",
+          "shareId": "q1w2e3r4t5y6u7i8o9p0AQ",
+          "startedAt": 1789996400000,
+          "expiresAt": 1789999940000,
+          "seq": 0,
+          "latitude": -33.8688,
+          "longitude": 151.2093
+        }
+      }
+    },
+    {
+      "name": "heading-north-empty-battery",
+      "description": "Cap 0 et batterie à 0 %.",
+      "plaintextJson": "{\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"device\":{\"battery\":0},\"expiresAt\":1790003600000,\"heading\":0,\"kind\":\"live-location-point\",\"latitude\":-33.8688,\"longitude\":151.2093,\"s\":1,\"sentAt\":1790000000000,\"seq\":0,\"shareId\":\"q1w2e3r4t5y6u7i8o9p0AQ\",\"startedAt\":1790000000000}",
+      "plaintextBase64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJkZXZpY2UiOnsiYmF0dGVyeSI6MH0sImV4cGlyZXNBdCI6MTc5MDAwMzYwMDAwMCwiaGVhZGluZyI6MCwia2luZCI6ImxpdmUtbG9jYXRpb24tcG9pbnQiLCJsYXRpdHVkZSI6LTMzLjg2ODgsImxvbmdpdHVkZSI6MTUxLjIwOTMsInMiOjEsInNlbnRBdCI6MTc5MDAwMDAwMDAwMCwic2VxIjowLCJzaGFyZUlkIjoicTF3MmUzcjR0NXk2dTdpOG85cDBBUSIsInN0YXJ0ZWRBdCI6MTc5MDAwMDAwMDAwMH0=",
+      "envelope": {
+        "conversationId": "64f0c0ffee00000000000c01",
+        "senderUserId": "64f0c0ffee0000000000aaaa",
+        "senderDeviceId": 3
+      },
+      "expected": {
+        "verdict": "admitted",
+        "signal": {
+          "s": 1,
+          "conversationId": "64f0c0ffee00000000000c01",
+          "sentAt": 1790000000000,
+          "authorUserId": "64f0c0ffee0000000000aaaa",
+          "authorDeviceId": 3,
+          "kind": "live-location-point",
+          "shareId": "q1w2e3r4t5y6u7i8o9p0AQ",
+          "startedAt": 1790000000000,
+          "expiresAt": 1790003600000,
+          "seq": 0,
+          "latitude": -33.8688,
+          "longitude": 151.2093,
+          "heading": 0,
+          "device": {
+            "battery": 0
+          }
+        }
+      }
+    },
+    {
+      "name": "full-battery",
+      "description": "Batterie à 100 %.",
+      "plaintextJson": "{\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"device\":{\"battery\":100,\"charging\":true},\"expiresAt\":1790003600000,\"kind\":\"live-location-point\",\"latitude\":-33.8688,\"longitude\":151.2093,\"s\":1,\"sentAt\":1790000000000,\"seq\":0,\"shareId\":\"q1w2e3r4t5y6u7i8o9p0AQ\",\"startedAt\":1790000000000}",
+      "plaintextBase64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJkZXZpY2UiOnsiYmF0dGVyeSI6MTAwLCJjaGFyZ2luZyI6dHJ1ZX0sImV4cGlyZXNBdCI6MTc5MDAwMzYwMDAwMCwia2luZCI6ImxpdmUtbG9jYXRpb24tcG9pbnQiLCJsYXRpdHVkZSI6LTMzLjg2ODgsImxvbmdpdHVkZSI6MTUxLjIwOTMsInMiOjEsInNlbnRBdCI6MTc5MDAwMDAwMDAwMCwic2VxIjowLCJzaGFyZUlkIjoicTF3MmUzcjR0NXk2dTdpOG85cDBBUSIsInN0YXJ0ZWRBdCI6MTc5MDAwMDAwMDAwMH0=",
+      "envelope": {
+        "conversationId": "64f0c0ffee00000000000c01",
+        "senderUserId": "64f0c0ffee0000000000aaaa",
+        "senderDeviceId": 3
+      },
+      "expected": {
+        "verdict": "admitted",
+        "signal": {
+          "s": 1,
+          "conversationId": "64f0c0ffee00000000000c01",
+          "sentAt": 1790000000000,
+          "authorUserId": "64f0c0ffee0000000000aaaa",
+          "authorDeviceId": 3,
+          "kind": "live-location-point",
+          "shareId": "q1w2e3r4t5y6u7i8o9p0AQ",
+          "startedAt": 1790000000000,
+          "expiresAt": 1790003600000,
+          "seq": 0,
+          "latitude": -33.8688,
+          "longitude": 151.2093,
+          "device": {
+            "battery": 100,
+            "charging": true
+          }
+        }
+      }
+    },
+    {
+      "name": "device-field-off-step-is-dropped-alone",
+      "description": "Une batterie au pourcent tombe SEULE, comme en clair (#23812) : la charge reste, et la position aussi.",
+      "plaintextJson": "{\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"device\":{\"battery\":57,\"charging\":true},\"expiresAt\":1790003600000,\"kind\":\"live-location-point\",\"latitude\":-33.8688,\"longitude\":151.2093,\"s\":1,\"sentAt\":1790000000000,\"seq\":0,\"shareId\":\"q1w2e3r4t5y6u7i8o9p0AQ\",\"startedAt\":1790000000000}",
+      "plaintextBase64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJkZXZpY2UiOnsiYmF0dGVyeSI6NTcsImNoYXJnaW5nIjp0cnVlfSwiZXhwaXJlc0F0IjoxNzkwMDAzNjAwMDAwLCJraW5kIjoibGl2ZS1sb2NhdGlvbi1wb2ludCIsImxhdGl0dWRlIjotMzMuODY4OCwibG9uZ2l0dWRlIjoxNTEuMjA5MywicyI6MSwic2VudEF0IjoxNzkwMDAwMDAwMDAwLCJzZXEiOjAsInNoYXJlSWQiOiJxMXcyZTNyNHQ1eTZ1N2k4bzlwMEFRIiwic3RhcnRlZEF0IjoxNzkwMDAwMDAwMDAwfQ==",
+      "envelope": {
+        "conversationId": "64f0c0ffee00000000000c01",
+        "senderUserId": "64f0c0ffee0000000000aaaa",
+        "senderDeviceId": 3
+      },
+      "expected": {
+        "verdict": "admitted",
+        "signal": {
+          "s": 1,
+          "conversationId": "64f0c0ffee00000000000c01",
+          "sentAt": 1790000000000,
+          "authorUserId": "64f0c0ffee0000000000aaaa",
+          "authorDeviceId": 3,
+          "kind": "live-location-point",
+          "shareId": "q1w2e3r4t5y6u7i8o9p0AQ",
+          "startedAt": 1790000000000,
+          "expiresAt": 1790003600000,
+          "seq": 0,
+          "latitude": -33.8688,
+          "longitude": 151.2093,
+          "device": {
+            "charging": true
+          }
+        }
+      }
+    },
+    {
+      "name": "device-field-from-a-later-version-is-dropped-alone",
+      "description": "Un réseau qu’une version ultérieure ajoutera tombe seul ; sans autre champ, `device` est absent.",
+      "plaintextJson": "{\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"device\":{\"network\":\"ethernet\"},\"expiresAt\":1790003600000,\"kind\":\"live-location-point\",\"latitude\":-33.8688,\"longitude\":151.2093,\"s\":1,\"sentAt\":1790000000000,\"seq\":0,\"shareId\":\"q1w2e3r4t5y6u7i8o9p0AQ\",\"startedAt\":1790000000000}",
+      "plaintextBase64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJkZXZpY2UiOnsibmV0d29yayI6ImV0aGVybmV0In0sImV4cGlyZXNBdCI6MTc5MDAwMzYwMDAwMCwia2luZCI6ImxpdmUtbG9jYXRpb24tcG9pbnQiLCJsYXRpdHVkZSI6LTMzLjg2ODgsImxvbmdpdHVkZSI6MTUxLjIwOTMsInMiOjEsInNlbnRBdCI6MTc5MDAwMDAwMDAwMCwic2VxIjowLCJzaGFyZUlkIjoicTF3MmUzcjR0NXk2dTdpOG85cDBBUSIsInN0YXJ0ZWRBdCI6MTc5MDAwMDAwMDAwMH0=",
+      "envelope": {
+        "conversationId": "64f0c0ffee00000000000c01",
+        "senderUserId": "64f0c0ffee0000000000aaaa",
+        "senderDeviceId": 3
+      },
+      "expected": {
+        "verdict": "admitted",
+        "signal": {
+          "s": 1,
+          "conversationId": "64f0c0ffee00000000000c01",
+          "sentAt": 1790000000000,
+          "authorUserId": "64f0c0ffee0000000000aaaa",
+          "authorDeviceId": 3,
+          "kind": "live-location-point",
+          "shareId": "q1w2e3r4t5y6u7i8o9p0AQ",
+          "startedAt": 1790000000000,
+          "expiresAt": 1790003600000,
+          "seq": 0,
+          "latitude": -33.8688,
+          "longitude": 151.2093
+        }
+      }
+    },
+    {
+      "name": "null-optionals-are-absent",
+      "description": "Une clé à null se lit absente, à chaque niveau.",
+      "plaintextJson": "{\"accuracy\":null,\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"device\":{\"battery\":60,\"network\":null},\"expiresAt\":1790003600000,\"kind\":\"live-location-point\",\"latitude\":-33.8688,\"longitude\":151.2093,\"s\":1,\"sentAt\":1790000000000,\"seq\":0,\"shareId\":\"q1w2e3r4t5y6u7i8o9p0AQ\",\"startedAt\":1790000000000}",
+      "plaintextBase64": "eyJhY2N1cmFjeSI6bnVsbCwiYXV0aG9yRGV2aWNlSWQiOjMsImF1dGhvclVzZXJJZCI6IjY0ZjBjMGZmZWUwMDAwMDAwMDAwYWFhYSIsImNvbnZlcnNhdGlvbklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDAwYzAxIiwiZGV2aWNlIjp7ImJhdHRlcnkiOjYwLCJuZXR3b3JrIjpudWxsfSwiZXhwaXJlc0F0IjoxNzkwMDAzNjAwMDAwLCJraW5kIjoibGl2ZS1sb2NhdGlvbi1wb2ludCIsImxhdGl0dWRlIjotMzMuODY4OCwibG9uZ2l0dWRlIjoxNTEuMjA5MywicyI6MSwic2VudEF0IjoxNzkwMDAwMDAwMDAwLCJzZXEiOjAsInNoYXJlSWQiOiJxMXcyZTNyNHQ1eTZ1N2k4bzlwMEFRIiwic3RhcnRlZEF0IjoxNzkwMDAwMDAwMDAwfQ==",
+      "envelope": {
+        "conversationId": "64f0c0ffee00000000000c01",
+        "senderUserId": "64f0c0ffee0000000000aaaa",
+        "senderDeviceId": 3
+      },
+      "expected": {
+        "verdict": "admitted",
+        "signal": {
+          "s": 1,
+          "conversationId": "64f0c0ffee00000000000c01",
+          "sentAt": 1790000000000,
+          "authorUserId": "64f0c0ffee0000000000aaaa",
+          "authorDeviceId": 3,
+          "kind": "live-location-point",
+          "shareId": "q1w2e3r4t5y6u7i8o9p0AQ",
+          "startedAt": 1790000000000,
+          "expiresAt": 1790003600000,
+          "seq": 0,
+          "latitude": -33.8688,
+          "longitude": 151.2093,
+          "device": {
+            "battery": 60
+          }
+        }
+      }
+    },
+    {
+      "name": "foreign-keys-are-copied-out",
+      "description": "Le point se copie champ par champ : une clé étrangère reste dehors.",
+      "plaintextJson": "{\"address\":\"5 rue de Rivoli\",\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"device\":{\"battery\":60,\"ssid\":\"maison\"},\"expiresAt\":1790003600000,\"kind\":\"live-location-point\",\"latitude\":-33.8688,\"longitude\":151.2093,\"s\":1,\"sentAt\":1790000000000,\"seq\":0,\"shareId\":\"q1w2e3r4t5y6u7i8o9p0AQ\",\"startedAt\":1790000000000}",
+      "plaintextBase64": "eyJhZGRyZXNzIjoiNSBydWUgZGUgUml2b2xpIiwiYXV0aG9yRGV2aWNlSWQiOjMsImF1dGhvclVzZXJJZCI6IjY0ZjBjMGZmZWUwMDAwMDAwMDAwYWFhYSIsImNvbnZlcnNhdGlvbklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDAwYzAxIiwiZGV2aWNlIjp7ImJhdHRlcnkiOjYwLCJzc2lkIjoibWFpc29uIn0sImV4cGlyZXNBdCI6MTc5MDAwMzYwMDAwMCwia2luZCI6ImxpdmUtbG9jYXRpb24tcG9pbnQiLCJsYXRpdHVkZSI6LTMzLjg2ODgsImxvbmdpdHVkZSI6MTUxLjIwOTMsInMiOjEsInNlbnRBdCI6MTc5MDAwMDAwMDAwMCwic2VxIjowLCJzaGFyZUlkIjoicTF3MmUzcjR0NXk2dTdpOG85cDBBUSIsInN0YXJ0ZWRBdCI6MTc5MDAwMDAwMDAwMH0=",
+      "envelope": {
+        "conversationId": "64f0c0ffee00000000000c01",
+        "senderUserId": "64f0c0ffee0000000000aaaa",
+        "senderDeviceId": 3
+      },
+      "expected": {
+        "verdict": "admitted",
+        "signal": {
+          "s": 1,
+          "conversationId": "64f0c0ffee00000000000c01",
+          "sentAt": 1790000000000,
+          "authorUserId": "64f0c0ffee0000000000aaaa",
+          "authorDeviceId": 3,
+          "kind": "live-location-point",
+          "shareId": "q1w2e3r4t5y6u7i8o9p0AQ",
+          "startedAt": 1790000000000,
+          "expiresAt": 1790003600000,
+          "seq": 0,
+          "latitude": -33.8688,
+          "longitude": 151.2093,
+          "device": {
+            "battery": 60
+          }
+        }
+      }
+    },
+    {
+      "name": "foreign-conversation",
+      "description": "Un point écrit pour une autre conversation : l'ouverture ordinaire le refuse.",
+      "plaintextJson": "{\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000aaaa\",\"conversationId\":\"64f0c0ffee00000000000c02\",\"expiresAt\":1790003600000,\"kind\":\"live-location-point\",\"latitude\":-33.8688,\"longitude\":151.2093,\"s\":1,\"sentAt\":1790000000000,\"seq\":0,\"shareId\":\"q1w2e3r4t5y6u7i8o9p0AQ\",\"startedAt\":1790000000000}",
+      "plaintextBase64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBhYWFhIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDIiLCJleHBpcmVzQXQiOjE3OTAwMDM2MDAwMDAsImtpbmQiOiJsaXZlLWxvY2F0aW9uLXBvaW50IiwibGF0aXR1ZGUiOi0zMy44Njg4LCJsb25naXR1ZGUiOjE1MS4yMDkzLCJzIjoxLCJzZW50QXQiOjE3OTAwMDAwMDAwMDAsInNlcSI6MCwic2hhcmVJZCI6InExdzJlM3I0dDV5NnU3aThvOXAwQVEiLCJzdGFydGVkQXQiOjE3OTAwMDAwMDAwMDB9",
+      "envelope": {
+        "conversationId": "64f0c0ffee00000000000c01",
+        "senderUserId": "64f0c0ffee0000000000aaaa",
+        "senderDeviceId": 3
+      },
+      "expected": {
+        "verdict": "other",
+        "opening": {
+          "payload": "signal",
+          "verdict": "misattributed-conversation"
+        }
+      }
+    },
+    {
+      "name": "foreign-author",
+      "description": "Un point signé d'un autre compte que l'enveloppe.",
+      "plaintextJson": "{\"authorDeviceId\":3,\"authorUserId\":\"64f0c0ffee0000000000bbbb\",\"conversationId\":\"64f0c0ffee00000000000c01\",\"expiresAt\":1790003600000,\"kind\":\"live-location-point\",\"latitude\":-33.8688,\"longitude\":151.2093,\"s\":1,\"sentAt\":1790000000000,\"seq\":0,\"shareId\":\"q1w2e3r4t5y6u7i8o9p0AQ\",\"startedAt\":1790000000000}",
+      "plaintextBase64": "eyJhdXRob3JEZXZpY2VJZCI6MywiYXV0aG9yVXNlcklkIjoiNjRmMGMwZmZlZTAwMDAwMDAwMDBiYmJiIiwiY29udmVyc2F0aW9uSWQiOiI2NGYwYzBmZmVlMDAwMDAwMDAwMDBjMDEiLCJleHBpcmVzQXQiOjE3OTAwMDM2MDAwMDAsImtpbmQiOiJsaXZlLWxvY2F0aW9uLXBvaW50IiwibGF0aXR1ZGUiOi0zMy44Njg4LCJsb25naXR1ZGUiOjE1MS4yMDkzLCJzIjoxLCJzZW50QXQiOjE3OTAwMDAwMDAwMDAsInNlcSI6MCwic2hhcmVJZCI6InExdzJlM3I0dDV5NnU3aThvOXAwQVEiLCJzdGFydGVkQXQiOjE3OTAwMDAwMDAwMDB9",
+      "envelope": {
+        "conversationId": "64f0c0ffee00000000000c01",
+        "senderUserId": "64f0c0ffee0000000000aaaa",
+        "senderDeviceId": 3
+      },
+      "expected": {
+        "verdict": "other",
+        "opening": {
+          "payload": "signal",
+          "verdict": "misattributed-author"
+        }
+      }
+    }
+  ]
+}

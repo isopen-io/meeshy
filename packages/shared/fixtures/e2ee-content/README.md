@@ -231,6 +231,21 @@ comparent entre plateformes, jamais ceux d'un message.
 
 Rejeu : `packages/shared/__tests__/e2ee-content-sticker.test.ts` (TS) ; iOS et Android suivent (#23222, #23223).
 
+## La carte d'une position en direct (`live-location-card.vectors.json`, #24660)
+
+Un contenu peut porter la carte d'un partage de position en direct : `liveLocation` (`shareId`, seize octets en base64url
+CANONIQUE — le 22e caractère est `A`, `Q`, `g` ou `w` ; `durationMinutes`, de 1 à 480 ; `expiresAt`, en millisecondes).
+La fin suit l'envoi (`sentAt`) d'au plus la durée annoncée, à une minute près (`clockToleranceMs`). La carte ne porte AUCUNE coordonnée : les points voyagent
+en signaux (`../e2ee-signal/live-location.vectors.json`). Le texte est OBLIGATOIRE à l'envoi : c'est ce qu'un lecteur
+antérieur affiche (« 📍 Position en direct · 1 h »).
+
+- `cases[]` : même forme que le sticker ; `legacyExpected` est le contenu sans `liveLocation`.
+- `readings[]` : la lecture TOLÉRANTE — une carte hors contrat tombe, le message se lit par son texte ; une coordonnée
+  glissée dans la carte n'est jamais recopiée.
+- `refusals[]` : ce que l'encodeur refuse d'écrire, dont une carte sans texte de repli.
+
+Rejeu : `packages/shared/__tests__/e2ee-live-location.test.ts` (TS) ; le SDK, le web et Android suivent (#24660, lots 3 et 5).
+
 ## Faire évoluer le contrat
 
 - Ajouter un cas ne coûte rien et ne change aucun client.
