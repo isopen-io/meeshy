@@ -1865,3 +1865,10 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 - Témoins : `MentionSuggestionRuleTests` (tableau `openCommunity` + 3), `ConversationOpenCommunityTests` (5, décodage et cache), `MentionContactsFirstTests` (6). iOS ne compile pas en conteneur : preuve par `ios.yml`. Gardes locales : `check_house_rules.sh`, `check_cohesion_budget.sh`, `check_test_registration.sh`, couleurs d'accent, vertes.
 - Pas de revue `auditeur-adversarial` : lot client de suggestions, la passerelle reste l'autorité à l'envoi (#24602), aucune route ni donnée nouvelle.
 - Prochain lot recommandé : #24605 (Android), puis #24762.
+
+## 2026-12-19 — 10:22 UTC (demande du porteur : « Complète et crée les PRs liées »)
+
+- État : #24765 (#24657), #24811 (#24603 web) et #24844 (#24604 iOS) déjà fusionnées par d'autres runs. Seul le miroir Android de #24377 restait.
+- Lot : #24605, Android. `MentionableScope.of(type, openCommunity)` élargit la seule portée `members` à `directory` ; `ApiConversation.openCommunity` (servi par `GET /conversations/:id` seul) est décodé ; `MentionContext.of` le lit, et `servedOpenness` garde la dernière valeur servie quand une ligne de liste la tait (une valeur fausse servie l'emporte toujours). `ChatViewModel` tient cette mémoire le temps de l'écran. Le détail est déjà relu à l'ouverture (`ConversationOpener.refreshQuietly`).
+- Témoins : `MentionableScopeVectorsTest` rejoue le tableau `openCommunity` des vecteurs partagés ; `MentionContextTest` +4. `jvm-check -PjvmCheckModelOnly` : 17/17 verts. Budget de taille et verbosité verts.
+- Reste : #24762 (mentions de commentaires).

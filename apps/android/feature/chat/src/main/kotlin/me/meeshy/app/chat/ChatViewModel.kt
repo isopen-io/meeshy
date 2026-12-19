@@ -334,11 +334,14 @@ class ChatViewModel @Inject constructor(
 
         // #14071, #14183 — la liste « @ » : le roster SERVI et la portée de la conversation ; pour un
         // invité de lien, les auteurs du fil qui lui sont servis (son roster ne porte que sa ligne).
+        // #24605 — l'ouverture de la communauté n'est servie que par le détail : une ligne de liste qui la tait ne l'efface pas.
         viewModelScope.launch {
+            var openness: Boolean? = null
             combine(
                 conversationRepository.conversationStream(conversationId).filterNotNull(),
                 latestMessages,
             ) { conversation, messages -> conversation to messages }.collect { (conversation, messages) ->
+                openness = MentionContext.servedOpenness(conversation.openCommunity, openness)
                 val currentUser = sessionRepository.currentUser.value
                 val isGuest = currentUser?.isAnonymous == true
                 composer.updateMentionRoster(
@@ -347,7 +350,7 @@ class ChatViewModel @Inject constructor(
                         threadAuthors = MentionRoster.fromMessageAuthors(messages.map { it.message }, excludeUserId = currentUser?.id),
                         isGuest = isGuest,
                     ),
-                    context = MentionContext.of(conversation, currentUser?.id, isGuest),
+                    context = MentionContext.of(conversation, currentUser?.id, isGuest, knownOpenCommunity = openness),
                     participants = conversation.participants,
                 )
             }

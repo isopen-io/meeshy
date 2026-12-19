@@ -13,7 +13,8 @@ enum class MentionContextType(val wire: String) {
  * Qui peut-on mentionner (#14071) — miroir de `mentionableScope`
  * (`packages/shared/utils/mention-lookup.ts`), la table que la passerelle applique à l'envoi :
  * `direct` → l'interlocuteur seul, `group` → les membres, `public`/`global`/`broadcast` → tout
- * compte. Un type inconnu n'a aucune portée.
+ * compte. Un type inconnu n'a aucune portée. Le salon d'une communauté ouverte (#24377) élargit
+ * la seule portée des membres à l'annuaire ; une conversation directe reste à son interlocuteur.
  */
 enum class MentionableScope {
     INTERLOCUTOR,
@@ -22,7 +23,12 @@ enum class MentionableScope {
     ;
 
     companion object {
-        fun of(conversationType: String?): MentionableScope? =
+        fun of(conversationType: String?, openCommunity: Boolean = false): MentionableScope? {
+            val scope = ofType(conversationType)
+            return if (scope == MEMBERS && openCommunity) DIRECTORY else scope
+        }
+
+        private fun ofType(conversationType: String?): MentionableScope? =
             when (conversationType) {
                 "direct" -> INTERLOCUTOR
                 "group" -> MEMBERS
@@ -54,9 +60,14 @@ data class MentionContext(
          * Un non-membre ne cite personne (#14066) : la passerelle lui refuse la recherche et ignore
          * ses mentions à l'envoi, donc [isMember] faux ferme la portée — ni local, ni réseau.
          */
-        fun conversation(id: String?, conversationType: String?, isMember: Boolean): MentionContext? {
+        fun conversation(
+            id: String?,
+            conversationType: String?,
+            isMember: Boolean,
+            openCommunity: Boolean = false,
+        ): MentionContext? {
             val key = id?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-            val scope = if (isMember) MentionableScope.of(conversationType) else null
+            val scope = if (isMember) MentionableScope.of(conversationType, openCommunity) else null
             return MentionContext(key, MentionContextType.CONVERSATION, scope)
         }
 
@@ -64,15 +75,30 @@ data class MentionContext(
          * Le contexte de la conversation ouverte, l'appartenance du lecteur lue par [isActiveMember].
          * Un invité de lien ([isGuest]) est membre par sa session, et la passerelle lui refuse la
          * recherche (`allowAnonymous: false`) : son contexte n'interroge pas le réseau.
+         *
+         * L'ouverture de la communauté (#24605) n'est servie que par le détail : [knownOpenCommunity] est
+         * la dernière valeur servie, que garde l'écran quand une ligne de liste la tait ([servedOpenness]).
          */
-        fun of(conversation: ApiConversation, currentUserId: String?, isGuest: Boolean = false): MentionContext? {
+        fun of(
+            conversation: ApiConversation,
+            currentUserId: String?,
+            isGuest: Boolean = false,
+            knownOpenCommunity: Boolean? = null,
+        ): MentionContext? {
             val context = conversation(
                 conversation.id,
                 conversation.type,
                 isMember = isGuest || conversation.isActiveMember(currentUserId),
+                openCommunity = servedOpenness(conversation.openCommunity, knownOpenCommunity) == true,
             ) ?: return null
             return if (isGuest) context.copy(type = null) else context
         }
+
+        /**
+         * L'ouverture à retenir : la valeur [served] quand la ligne la porte (vraie OU fausse — une communauté
+         * repassée privée se dit), sinon la dernière connue [known]. `null` : jamais servie, portée du type.
+         */
+        fun servedOpenness(served: Boolean?, known: Boolean?): Boolean? = served ?: known
 
         fun post(id: String?): MentionContext? {
             val key = id?.trim()?.takeIf { it.isNotEmpty() } ?: return null
