@@ -1,4 +1,4 @@
-Meeshy 1.3.0 — uma barra de escrita em uma só linha, mensagens de voz com um só gesto e chamadas mais fluidas.
+Meeshy 1.3.1 — uma barra de escrita em uma só linha, mensagens de voz com um só gesto e chamadas mais fluidas.
 
 • Escrever: a barra de escrita cabe em uma só linha. A varinha reúne Proteção, Efêmero e os efeitos: a duração de uma mensagem efêmera é escolhida com um toque, e cada efeito ativado é anunciado e depois some sozinho. A etiqueta de idioma (FR, EN…) fica sempre à mão, e o idioma de uma mensagem pode ser corrigido ao editá-la.
 • Emojis e anexos: uma fileira de emojis surge do que você digita ou do teclado de emojis. O (+) abre um único painel — Galeria, Figurinhas, Enquete, Localização, Contato — que sobe até ocupar a tela inteira. Crie uma enquete e vote direto na conversa. As menções sugerem primeiro os membros, depois seus amigos.
@@ -9,4 +9,5 @@ Meeshy 1.3.0 — uma barra de escrita em uma só linha, mensagens de voz com um 
 • Privacidade: em uma conversa com criptografia de ponta a ponta, o número de segurança de um contato é verificado por QR code, a conversa avisa quando a chave dele muda ou ele adiciona um aparelho, e «Traduzir» traduz no seu iPhone quando ele é capaz. My Kernel, seu cofre trancado, guarda fotos, vídeos e publicações: «Adicionar ao Kernel» com um toque longo.
 • Velocidade: uma conversa se prepara assim que seu dedo a toca e abre na hora, um post abre até cinco vezes mais rápido e o (+) não trava mais. As vibrações ficam só para o essencial. Vários travamentos foram corrigidos, entre eles um na abertura no iOS 16 e 17.
 • Conversas: uma conversa mais compacta, cada avatar fica no nome do seu autor nos grupos e, ao rolar, uma varinha ao lado do nome oferece “Criar imagem”, “Responder” e “Encaminhar”.
+• Avatares e stories: toque no avatar de um perfil para ver o story e depois a foto. Um toque longo abre a foto, os stories ou o perfil, e nos grupos o avatar mostra o círculo de vocês. A barra de stories leva para o fim os que você já viu e mostra cada moldura inteira.
 • E também: cada tipo de conversa tem seu fundo característico, o login cabe em uma tela e o cadastro em dois campos, e um story é salvo com toda a decoração em um toque.
