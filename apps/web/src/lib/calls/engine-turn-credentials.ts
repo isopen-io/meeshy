@@ -41,7 +41,7 @@ export type TurnCredentialsDeps = {
 };
 
 export type TurnCredentials = {
-  /** Des serveurs viennent d'être reçus (accusé, rafraîchissement) : veille levée, échéance réarmée ; une liste vide se redemande aussitôt. */
+  /** Des serveurs viennent d'être reçus (accusé, rafraîchissement) : veille levée, échéance réarmée ; une liste vide se redemande aussitôt, sauf demande déjà en vol : sa veille la relancera, sans boucle sur une passerelle qui répond vide. Un TTL tu (l'accusé de jonction n'en porte pas) vaut le dernier que la passerelle a dit pour cet appel. */
   readonly adopt: (callId: string, servers: readonly RTCIceServer[], ttlSeconds: number | null) => void;
   /** Des identifiants frais, maintenant — avant une relance de reprise. Sans effet si une demande est déjà en vol. */
   readonly request: (callId: string) => void;
@@ -52,6 +52,7 @@ export function createTurnCredentials(deps: TurnCredentialsDeps): TurnCredential
   let periodic: unknown = null;
   let watchdog: unknown = null;
   let attempt = 0;
+  let knownTtl: number | null = null;
 
   const clear = (handle: unknown): null => {
     if (handle !== null) deps.cancel(handle);
@@ -91,18 +92,19 @@ export function createTurnCredentials(deps: TurnCredentialsDeps): TurnCredential
 
   return {
     adopt: (callId, servers, ttlSeconds) => {
+      knownTtl = ttlSeconds ?? knownTtl;
       if (servers.length === 0) {
-        watchdog = clear(watchdog);
         request(callId);
         return;
       }
-      arm(callId, ttlSeconds);
+      arm(callId, knownTtl);
     },
     request,
     stop: () => {
       periodic = clear(periodic);
       watchdog = clear(watchdog);
       attempt = 0;
+      knownTtl = null;
     },
   };
 }

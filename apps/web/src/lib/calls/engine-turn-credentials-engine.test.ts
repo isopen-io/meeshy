@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from 'bun:test';
 import { CLIENT_EVENTS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events/event-names';
 
-import { DIRECT, harness, PEER, type FakeLink } from '@/test-support/call-engine-harness';
+import { DIRECT, flush, harness, PEER, type FakeLink } from '@/test-support/call-engine-harness';
 
 import { resetCallTransportForTests } from './call-transport';
 import { FALLBACK_STUN_SERVERS, TURN_REFRESH_RETRY_SECONDS } from './engine-turn-credentials';
@@ -19,8 +19,9 @@ const TURN = [{ urls: 'turn:turn.example', username: 'u', credential: 'c' }];
 const asked = (h: ReturnType<typeof harness>): number => h.emitted.filter(([event]) => event === CLIENT_EVENTS.CALL_REQUEST_ICE_SERVERS).length;
 const joinedPeer = { callId: 'call-1', participant: { id: 'p-2', userId: PEER, username: PEER, displayName: PEER } };
 
-const connected = async (ttl: number | null = 1_000) => {
-  const h = harness({ acks: { [CLIENT_EVENTS.CALL_INITIATE]: { success: true, data: { callId: 'call-1', mode: 'p2p', iceServers: TURN, ...(ttl === null ? {} : { ttl }) } } } });
+const connected = async (ttl: number | null = 1_000, joinAck: { current: unknown } = { current: { success: true, data: {} } }) => {
+  const join = { then: (resolve: (value: unknown) => void) => resolve(joinAck.current) };
+  const h = harness({ acks: { [CLIENT_EVENTS.CALL_INITIATE]: { success: true, data: { callId: 'call-1', mode: 'p2p', iceServers: TURN, ...(ttl === null ? {} : { ttl }) } }, [CLIENT_EVENTS.CALL_JOIN]: join } });
   await h.engine.start(DIRECT);
   h.engine.handle(SERVER_EVENTS.CALL_PARTICIPANT_JOINED, joinedPeer);
   h.linkState(h.links[0] as FakeLink, 'connected');
@@ -95,6 +96,29 @@ describe('des identifiants rafraîchis sur un appel connecté', () => {
     expect(link.restarts).toBe(0);
   });
 
+  test('en groupe, un lien déjà en reprise n’est pas relancé une seconde fois ; un lien établi l’est', async () => {
+    const h = harness({ acks: { [CLIENT_EVENTS.CALL_INITIATE]: { success: true, data: { callId: 'call-1', mode: 'p2p', iceServers: TURN, ttl: 1_000 } } } });
+    await h.engine.start({ ...DIRECT, isGroup: true });
+    h.engine.handle(SERVER_EVENTS.CALL_PARTICIPANT_JOINED, joinedPeer);
+    h.engine.handle(SERVER_EVENTS.CALL_PARTICIPANT_JOINED, { callId: 'call-1', participant: { id: 'p-3', userId: 'u-third', username: 'u-third', displayName: 'u-third' } });
+    const [troubled, steady] = h.links as [FakeLink, FakeLink];
+    h.linkState(troubled, 'connected');
+    h.linkState(steady, 'connected');
+    h.linkState(troubled, 'reconnecting');
+    h.engine.handle(SERVER_EVENTS.CALL_ICE_SERVERS_REFRESHED, { callId: 'call-1', iceServers: TURN, ttl: 600 });
+    expect([troubled.restarts, steady.restarts]).toEqual([0, 1]);
+    expect([troubled.iceServers, steady.iceServers]).toEqual([[TURN], [TURN]]);
+  });
+
+  test('une réponse vide ne se redemande pas en boucle : la veille relance à 8 s', async () => {
+    const h = await connected(100);
+    h.advance(80_000);
+    h.engine.handle(SERVER_EVENTS.CALL_ICE_SERVERS_REFRESHED, { callId: 'call-1', iceServers: [], ttl: 600 });
+    expect(asked(h)).toBe(1);
+    h.advance(TURN_REFRESH_RETRY_SECONDS * 1_000);
+    expect(asked(h)).toBe(2);
+  });
+
   test('une liste vide ne remplace pas les serveurs tenus', async () => {
     const h = await connected(1_000);
     h.engine.handle(SERVER_EVENTS.CALL_ICE_SERVERS_REFRESHED, { callId: 'call-1', iceServers: [], ttl: 600 });
@@ -103,6 +127,12 @@ describe('des identifiants rafraîchis sur un appel connecté', () => {
 });
 
 describe('sans serveurs reçus', () => {
+  test('un call:participant-joined aux serveurs vides ne retire pas ceux que l’appel tient', async () => {
+    const h = await connected(1_000);
+    h.engine.handle(SERVER_EVENTS.CALL_PARTICIPANT_JOINED, { ...joinedPeer, participant: { ...joinedPeer.participant, id: 'p-9' }, iceServers: [] });
+    expect((h.links.at(-1) as FakeLink).deps.iceServers).toEqual(TURN);
+  });
+
   test('le lien part sur STUN et les identifiants sont demandés aussitôt', async () => {
     const h = harness({ acks: { [CLIENT_EVENTS.CALL_INITIATE]: { success: true, data: { callId: 'call-1', mode: 'p2p' } } } });
     await h.engine.start(DIRECT);
@@ -115,6 +145,38 @@ describe('sans serveurs reçus', () => {
     const h = harness({ activeCallId: 'call-1' });
     await h.engine.join({ conversationId: DIRECT.conversationId, callId: 'call-1', media: 'audio', isGroup: false, title: DIRECT.title, avatar: null });
     expect(asked(h)).toBe(1);
+  });
+});
+
+describe('la rejointe d’une socket reconnectée (iOS : `CallSignalingRouter` relance les identifiants au retour de la socket)', () => {
+  const FRESH = [{ urls: 'turn:turn.example', username: 'u2', credential: 'c2' }];
+  /** Un appel connecté dont la socket revient : la passerelle répond à la rejointe par `ack`. */
+  const rejoint = async (ack: unknown) => {
+    const h = await connected(1_000, { current: ack });
+    h.binding.authenticated();
+    await flush();
+    return h;
+  };
+
+  test('les serveurs frais de l’accusé atteignent les liens et ICE repart, sans « Reconnexion… »', async () => {
+    const h = await rejoint({ success: true, data: { callSession: { participants: [] }, iceServers: FRESH } });
+    const link = h.links[0] as FakeLink;
+    expect(link.iceServers).toEqual([FRESH]);
+    expect(link.restarts).toBe(1);
+    expect(h.call()?.phase.kind).toBe('connected');
+  });
+
+  test('l’échéance reste à 80 % du TTL que la passerelle a dit, l’accusé de jonction le taisant', async () => {
+    const h = await rejoint({ success: true, data: { callSession: { participants: [] }, iceServers: FRESH } });
+    h.advance(800_000);
+    expect(asked(h)).toBe(1);
+  });
+
+  test('un accusé sans serveurs ne retire pas ceux que l’appel tient, et les redemande', async () => {
+    const h = await rejoint({ success: true, data: { callSession: { participants: [] }, iceServers: [] } });
+    expect(asked(h)).toBe(1);
+    h.engine.handle(SERVER_EVENTS.CALL_PARTICIPANT_JOINED, { ...joinedPeer, participant: { ...joinedPeer.participant, id: 'p-3' } });
+    expect((h.links.at(-1) as FakeLink).deps.iceServers).toEqual(TURN);
   });
 });
 

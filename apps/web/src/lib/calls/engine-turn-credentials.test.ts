@@ -84,6 +84,23 @@ describe('l’échéance périodique', () => {
     expect(requests).toEqual(['call-1']);
   });
 
+  test('un accusé qui tait le TTL garde le dernier que la passerelle a dit, pas le défaut', () => {
+    const { credentials, requests, advance } = rig();
+    credentials.adopt('call-1', TURN, 1_000);
+    credentials.adopt('call-1', TURN, null);
+    advance(800_000);
+    expect(requests).toEqual(['call-1']);
+  });
+
+  test('un appel arrêté oublie le TTL de la passerelle', () => {
+    const { credentials, requests, advance } = rig();
+    credentials.adopt('call-1', TURN, 1_000);
+    credentials.stop();
+    credentials.adopt('call-2', TURN, null);
+    advance(800_000);
+    expect(requests).toEqual([]);
+  });
+
   test('des serveurs rafraîchis réarment l’échéance sur le NOUVEAU TTL et lèvent la veille', () => {
     const { credentials, requests, advance, pending } = rig();
     credentials.adopt('call-1', TURN, 1_000);
@@ -102,6 +119,15 @@ describe('une liste vide', () => {
     const { credentials, requests } = rig();
     credentials.adopt('call-1', [], null);
     expect(requests).toEqual(['call-1']);
+  });
+
+  test('reçue en RÉPONSE à une demande en vol, elle ne relance pas sur-le-champ : la veille relance à 8 s', () => {
+    const { credentials, requests, advance } = rig();
+    credentials.request('call-1');
+    credentials.adopt('call-1', [], 600);
+    expect(requests).toHaveLength(1);
+    advance(TURN_REFRESH_RETRY_SECONDS * 1_000);
+    expect(requests).toHaveLength(2);
   });
 });
 

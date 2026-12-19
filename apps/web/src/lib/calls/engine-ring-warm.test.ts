@@ -86,6 +86,14 @@ describe('à la sonnerie : l’offre est gardée, jamais répondue', () => {
     expect(h.call()?.phase.kind).toBe('incoming');
   });
 
+  test('un accusé de salle SANS serveurs ne vide pas ceux du lien retenu (#24464)', async () => {
+    const h = warm();
+    h.engine.handle(SERVER_EVENTS.CALL_INITIATED, INITIATED());
+    h.engine.handle(SERVER_EVENTS.CALL_SIGNAL, OFFER);
+    await flush();
+    expect((h.links[0] as FakeLink).iceServers).toEqual([]);
+  });
+
   test('un signal d’un autre que l’appelant est jeté', async () => {
     const h = warm();
     h.engine.handle(SERVER_EVENTS.CALL_INITIATED, INITIATED());

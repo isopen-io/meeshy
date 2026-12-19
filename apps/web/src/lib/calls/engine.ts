@@ -227,10 +227,17 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
   };
 
   const turn = createTurnCredentials({ schedule: deps.schedule, cancel: deps.cancel, request: (callId) => emit(CLIENT_EVENTS.CALL_REQUEST_ICE_SERVERS, { callId }) });
-  /** Les serveurs de l'accusé sont adoptés : échéance à 80 % du TTL de la passerelle, ou demande immédiate si la liste est vide (#24464). */
-  const adoptTurn = (ttl: number | null): void => {
+  /** Des serveurs reçus (accusé, rafraîchissement), comme iOS les applique (#24464) : tenus, poussés aux liens, ICE relancé en douceur sur chaque lien établi d'un appel connecté (un lien en reprise a déjà sa relance, #17955), échéance réarmée. Une liste vide garde ceux qu'on tient et se redemande. */
+  const adoptServers = (servers: readonly RTCIceServer[], ttl: number | null): void => {
     const callId = read()?.callId ?? null;
-    if (callId !== null) turn.adopt(callId, session.iceServers, ttl);
+    if (callId === null) return;
+    turn.adopt(callId, servers, ttl);
+    if (servers.length === 0) return;
+    session.iceServers = servers;
+    for (const link of session.links.values()) link.setIceServers(servers);
+    const call = read();
+    if (call?.phase.kind !== 'connected') return;
+    for (const [userId, link] of session.links) if (call.members[userId]?.link === 'connected') link.restartIce();
   };
   /** Des identifiants frais avant toute relance de reprise : l'ICE relancé collecte avec eux, pas avec ceux qui expirent. */
   const refreshTurn = (): void => {
@@ -549,8 +556,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
       else finish('failed', ack.code);
       return false;
     }
-    session.iceServers = decodeIceServers(ack.data.iceServers) ?? session.iceServers;
-    adoptTurn(decodeIceTtl(ack.data.ttl));
+    adoptServers(decodeIceServers(ack.data.iceServers) ?? [], decodeIceTtl(ack.data.ttl));
     for (const member of decodeSessionMembers(ack.data.callSession)) remember(member, member.participantId, member.flags);
     update((call) => adoptJoinedSession(call, decodeSessionPlace(ack.data.callSession)));
     return true;
@@ -654,9 +660,8 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
       finish('failed', 'NO_CALL_ID');
       return;
     }
-    session.iceServers = decodeIceServers(ack.data.iceServers) ?? [];
     update((call) => ({ ...call, callId, initiatorId: deps.viewerId() }));
-    adoptTurn(decodeIceTtl(ack.data.ttl));
+    adoptServers(decodeIceServers(ack.data.iceServers) ?? [], decodeIceTtl(ack.data.ttl));
     deps.tones.start('ringback');
     startHeartbeat(callId);
     armOutgoingRing({ deps, session: () => session, read, update, unanswered: () => hangupWith('missed') }, callId);
@@ -715,7 +720,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
     const call = read();
     if (joined === null || call === null || call.callId !== joined.callId || call.phase.kind === 'ended' || call.phase.kind === 'incoming') return;
     if (joined.person.userId === deps.viewerId()) return;
-    if (joined.iceServers !== null) session.iceServers = joined.iceServers;
+    if (joined.iceServers !== null && joined.iceServers.length > 0) session.iceServers = joined.iceServers;
     const existing = session.links.get(joined.person.userId);
     const sameRow = joined.participantId !== null && session.currentRows.get(joined.person.userId) === joined.participantId;
     const stillNegotiating = existing !== undefined && call.members[joined.person.userId]?.link === 'connecting';
@@ -811,12 +816,7 @@ export function createCallEngine(deps: CallEngineDeps): CallEngine {
       }
       case SERVER_EVENTS.CALL_ICE_SERVERS_REFRESHED: {
         const refresh = decodeIceRefresh(payload);
-        if (refresh === null || read()?.callId !== refresh.callId) return;
-        if (refresh.iceServers.length === 0) return;
-        session.iceServers = refresh.iceServers;
-        turn.adopt(refresh.callId, refresh.iceServers, refresh.ttl);
-        for (const link of session.links.values()) link.setIceServers(refresh.iceServers);
-        if (read()?.phase.kind === 'connected') for (const link of session.links.values()) link.restartIce();
+        if (refresh !== null && read()?.callId === refresh.callId) adoptServers(refresh.iceServers, refresh.ttl);
         return;
       }
       case SERVER_EVENTS.CALL_TRANSLATED_SEGMENT:
