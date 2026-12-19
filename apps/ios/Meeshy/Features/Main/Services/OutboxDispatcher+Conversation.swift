@@ -302,26 +302,21 @@ extension OutboxDispatcher {
     /// payload carries it ; without it we'd have to look up the comment
     /// owner which defeats the offline-first invariant.
     /// 404 = comment gone (raced with another delete), accept as success.
+    /// Le MOTIF d'un retrait de modération VOYAGE : la requête est composée par
+    /// `DeleteCommentRequest` (#24930).
     func dispatchDeleteComment(_ record: OutboxRecord) async throws {
         let payload = try decodePayload(record, as: DeleteCommentPayload.self)
-        // `DeleteCommentPayload` only carries `commentId`. The gateway
-        // route is `/posts/:postId/comments/:commentId`. We persist the
-        // `postId` in `OutboxRecord.conversationId` at enqueue time so
-        // the dispatcher can recover it here without re-introducing it
-        // in the payload schema (which is shared with the gateway
-        // `MutationLog` dedup key).
-        let postId = record.conversationId
-        guard postId != OfflineQueue.globalConversationSentinel else {
+        guard let request = try DeleteCommentRequest(record: record, payload: payload) else {
             logger.error("deleteComment record \(record.id, privacy: .public) missing postId in conversationId field — dropping")
             return
         }
         do {
             let _: APIResponse<[String: AnyCodable]> = try await APIClient.shared.requestWithHeaders(
-                PostsEndpoint.byPostIdCommentsByCommentId(postId: postId, commentId: payload.commentId),
-                method: "DELETE",
-                body: nil,
+                request.endpoint,
+                method: request.method,
+                body: request.body,
                 queryItems: nil,
-                headers: ["X-Client-Mutation-Id": payload.clientMutationId]
+                headers: request.headers
             )
             logger.info("deleteComment dispatched for \(payload.commentId, privacy: .public) cmid=\(payload.clientMutationId, privacy: .public)")
         } catch let MeeshyError.server(statusCode, _) where statusCode == 404 {

@@ -548,6 +548,10 @@ export const callersIn = (contents, nsNames) => {
 // `applyKnownLiveExceptions` la fait rougir (PÉRIMÉE) le jour où son appelant
 // arrive — la déclaration doit alors partir dans le même commit.
 const PENDING_CLIENT_ENTRIES = {
+  // La position en direct d'une conversation chiffrée (#24660, PR #24946) : la passerelle relaie avant que les
+  // clients ne chiffrent et n'envoient leurs points.
+  'e2Ee.conversationsByConversationIdLiveLocationPoints': { issue: 24660, reason: 'POST /e2ee/conversations/:conversationId/live-location/points — le point chiffré de la position en direct, relayé sans clair' },
+  'e2Ee.relayFeatures': { issue: 24660, reason: 'GET /e2ee/relay-features — ce que le relais chiffré sait transporter, lu avant d\'offrir la position en direct' },
   // La bibliothèque de stickers d'un compte (#23143) : la passerelle résout une source, la téléverse une fois et la
   // retire par son identifiant opaque avant que le web ne colle, dépose ou construise un sticker (#23219).
   'stickers.resolve': { issue: 23219, reason: 'POST /stickers/resolve — une source déjà rangée rend son identifiant opaque, sans un octet téléversé' },
@@ -652,6 +656,10 @@ const PENDING_CLIENT_ENTRIES = {
   // les lots clients de la spécification (§ 10 : web lot 6, iOS lots 3-4, Android lot 5), portés par #18906.
   'e2Ee.devicesSelfVerifications': { issue: 18906, reason: 'POST|GET /e2ee/devices/self/verifications — déposer et relire les messages de comparaison, appelés par le lot web de la confirmation par code' },
   'e2Ee.devicesSelfVerificationsAck': { issue: 18906, reason: 'POST /e2ee/devices/self/verifications/ack — accuser les messages de comparaison lus, même lot web' },
+  // Le partage de position en direct chiffré (#24660) : la passerelle relaie les points scellés et annonce sa
+  // capacité avant que le web ne parle libsignal (lot 5 de #24660).
+  'e2Ee.conversationsByConversationIdLiveLocationPoints': { issue: 24660, reason: 'POST /e2ee/conversations/:conversationId/live-location/points — le relais sans stockage des points de position scellés par Sender Key' },
+  'e2Ee.relayFeatures': { issue: 24660, reason: 'GET /e2ee/relay-features — la sonde qui dit au client si la passerelle relaie les points de position chiffrés' },
   // « Mes adresses » (serveur-mes-adresses, chantier #18857) : la passerelle sert la lecture, l'écriture et l'ordre des
   // adresses personnelles avant la face Liens web (#18880), qui les appellera.
   'users.meAddressesById': { issue: 18880, reason: 'PATCH|DELETE /users/me/addresses/:id — modifier et retirer une adresse, face Liens web' },

@@ -99,7 +99,9 @@ public fun ComposerVoiceBand(
                 label = "composer-voice-band-mark",
             ) { shown ->
                 when (shown) {
-                    ComposerVoiceBandLaw.Mark.DOT -> ComposerRecordingDot()
+                    ComposerVoiceBandLaw.Mark.DOT -> ComposerRecordingDot(
+                        alpha = session.recordingDotOpacity(reduceMotion = reduce),
+                    )
                     ComposerVoiceBandLaw.Mark.STOP -> RecordingStopButton(elapsedSeconds = session.elapsedSeconds, onStop = onStop)
                 }
             }
@@ -133,14 +135,17 @@ internal fun ComposerVoiceCounter(session: VoiceRecordingSession, limitSeconds: 
         horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xs),
     ) {
         mark()
-        ComposerRecordingTimer(session = session, limitSeconds = limitSeconds)
+        ComposerRecordingTimer(session = session, limitSeconds = limitSeconds, showsDot = false)
     }
 }
 
-/** Le point rouge du maintien : relâcher envoie (I1). */
+/** Le point rouge du maintien : relâcher envoie (I1). C'est LUI qui clignote — pas un second point à côté. */
 @Composable
-internal fun ComposerRecordingDot() {
-    Box(Modifier.size(10.dp).clip(CircleShape).background(MeeshyTheme.tokens.error).testTag(COMPOSER_RECORDING_DOT_TAG))
+internal fun ComposerRecordingDot(alpha: Float = 1f) {
+    Box(
+        Modifier.size(10.dp).clip(CircleShape).background(MeeshyTheme.tokens.error.copy(alpha = alpha))
+            .testTag(COMPOSER_RECORDING_DOT_TAG),
+    )
 }
 
 /** Le fondu enchaîné sur le ressort `rise` de la table, jamais un littéral. */
@@ -183,18 +188,20 @@ private fun RecordingStopButton(elapsedSeconds: Double, onStop: () -> Unit) {
  * rebours sous le plafond, annoncé en région vivante. Extrait de l'ancienne plaque (#21961).
  */
 @Composable
-internal fun ComposerRecordingTimer(session: VoiceRecordingSession, limitSeconds: Double?) {
+internal fun ComposerRecordingTimer(session: VoiceRecordingSession, limitSeconds: Double?, showsDot: Boolean = true) {
     val tokens = MeeshyTheme.tokens
     val reduceMotion = LocalReduceMotion.current
     val remaining = limitSeconds?.let { CaptureLimitLaw.remainingSeconds(session.elapsedSeconds, it) }
     val inProgress = stringResource(R.string.composer_recording_in_progress)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MeeshySpacing.xs)) {
-        Box(
-            modifier = Modifier
-                .size(6.dp)
-                .clip(CircleShape)
-                .background(tokens.error.copy(alpha = session.recordingDotOpacity(reduceMotion = reduceMotion))),
-        )
+        if (showsDot) {
+            Box(
+                modifier = Modifier
+                    .size(6.dp)
+                    .clip(CircleShape)
+                    .background(tokens.error.copy(alpha = session.recordingDotOpacity(reduceMotion = reduceMotion))),
+            )
+        }
         Column {
             Text(
                 text = session.formattedElapsed,

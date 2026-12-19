@@ -91,6 +91,7 @@ struct ComposerVoiceBand: View {
             ComposerVoiceSpectrum(levels: levels, reduceMotion: reduceMotion)
             ComposerVoiceCounter(duration: duration, limit: limit, textColor: textColor) { markView }
         }
+        .overlay(alignment: .bottom) { ComposerVoiceProgress(duration: duration, limit: limit, textColor: textColor) }
         .frame(height: ComposerVoiceBandLaw.height)
         .padding(.horizontal, MeeshySpacing.md)
         .padding(.top, MeeshySpacing.xs)
@@ -154,7 +155,8 @@ struct ComposerVoiceCounter<Mark: View>: View {
     var body: some View {
         HStack(spacing: MeeshySpacing.xs) {
             mark()
-            ComposerRecordingTimer(duration: duration, limit: limit, isRecording: true, timerColor: textColor)
+            ComposerRecordingTimer(duration: duration, limit: limit, isRecording: true, timerColor: textColor,
+                                   showsDot: false, showsGauge: false)
         }
         .padding(.horizontal, MeeshySpacing.sm)
         .frame(minHeight: 28)
@@ -163,10 +165,42 @@ struct ComposerVoiceCounter<Mark: View>: View {
     }
 }
 
-/// Le point rouge du maintien : relâcher envoie (I1).
+/// Le point rouge du maintien : relâcher envoie (I1). C'est LUI qui clignote — il n'y a pas un second point à côté.
 struct ComposerRecordingDot: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var dimmed = false
+
     var body: some View {
-        Circle().fill(MeeshyColors.error).frame(width: 10, height: 10).accessibilityHidden(true)
+        Circle()
+            .fill(MeeshyColors.error)
+            .frame(width: 10, height: 10)
+            .opacity(dimmed ? 0.3 : 1)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.5).repeatForever(autoreverses: true), value: dimmed)
+            .onAppear { dimmed = !reduceMotion }
+            .accessibilityHidden(true)
+    }
+}
+
+/// La jauge du plafond (#21184) : d'un bord à l'autre de la pastille, sous le spectre, orange sur les dix dernières secondes.
+struct ComposerVoiceProgress: View {
+    let duration: TimeInterval
+    let limit: TimeInterval?
+    let textColor: Color
+
+    var body: some View {
+        if limit != nil {
+            let closing = CaptureCountdown.of(elapsed: duration, limit: limit).isClosing
+            GeometryReader { proxy in
+                Capsule(style: .continuous).fill(textColor.opacity(0.2))
+                    .overlay(alignment: .leading) {
+                        Capsule(style: .continuous)
+                            .fill(closing ? MeeshyColors.warning : textColor)
+                            .frame(width: proxy.size.width * CaptureCountdown.fraction(elapsed: duration, limit: limit))
+                    }
+            }
+            .frame(height: 3)
+            .accessibilityHidden(true)
+        }
     }
 }
 

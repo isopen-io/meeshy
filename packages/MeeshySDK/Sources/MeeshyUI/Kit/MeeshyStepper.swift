@@ -142,17 +142,21 @@ public struct MeeshyStepper: View {
         VStack(spacing: 0) {
             ZStack(alignment: .top) {
                 GeometryReader { proxy in
-                    let inset = proxy.size.width / CGFloat(stops.count) / 2
-                    let length = max(proxy.size.width - inset * 2, 0)
+                    let segments = MeeshyStepperTrackLaw.segments(
+                        width: Double(proxy.size.width),
+                        diameters: stops.map { MeeshyStepperRecipe.markDiameter(requested: $0.markSize) },
+                        selectedIndex: recipe.selectedIndex)
                     ZStack(alignment: .leading) {
-                        Capsule().fill(Color.secondary.opacity(MeeshyOpacity.light))
-                        Capsule().fill(LinearGradient(colors: [Color.secondary.opacity(MeeshyOpacity.light), accent],
-                                                      startPoint: .leading, endPoint: .trailing))
-                            .frame(width: length * CGFloat(recipe.fillFraction))
+                        ForEach(segments) { segment in
+                            Capsule()
+                                .fill(segment.isFilled ? accent : Color.secondary.opacity(MeeshyOpacity.light))
+                                .frame(width: CGFloat(segment.length), height: CGFloat(recipe.trackHeight))
+                                .padding(.leading, CGFloat(segment.start))
+                        }
                     }
-                    .frame(width: length, height: CGFloat(recipe.trackHeight))
-                    .padding(.leading, inset)
+                    .frame(width: proxy.size.width, alignment: .leading)
                     .offset(y: CGFloat(recipe.markCellSize) / 2 - CGFloat(recipe.trackHeight) / 2)
+                    .accessibilityHidden(true)
                 }
                 .frame(height: CGFloat(recipe.markCellSize))
                 HStack(alignment: .top, spacing: 0) {

@@ -15,25 +15,35 @@ struct SharedLocationRoster: Equatable, Codable {
     struct Entry: Equatable, Codable {
         let precision: SharedLocationPrecision
         let until: Date
+        /// Depuis quand CET appareil montre ma position à la personne (#24948) ; `nil` : un autre appareil du compte a
+        /// ouvert le partage, ou la liste a été gardée avant qu'on le note. Ne distingue pas deux partages.
+        let since: Date?
 
-        init(precision: SharedLocationPrecision, until: Date) {
+        init(precision: SharedLocationPrecision, until: Date, since: Date? = nil) {
             self.precision = precision
             self.until = until
+            self.since = since
         }
 
-        private enum CodingKeys: String, CodingKey { case precision, until }
+        static func == (lhs: Entry, rhs: Entry) -> Bool {
+            lhs.precision == rhs.precision && lhs.until == rhs.until
+        }
+
+        private enum CodingKeys: String, CodingKey { case precision, until, since }
 
         /// Une précision inconnue se relit comme la ville : on ouvre plus, jamais l'inverse.
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             precision = SharedLocationPrecision(rawValue: try c.decode(String.self, forKey: .precision)) ?? .city
             until = try c.decode(Date.self, forKey: .until)
+            since = (try? c.decodeIfPresent(Date.self, forKey: .since)) ?? nil
         }
 
         func encode(to encoder: Encoder) throws {
             var c = encoder.container(keyedBy: CodingKeys.self)
             try c.encode(precision.rawValue, forKey: .precision)
             try c.encode(until, forKey: .until)
+            try c.encodeIfPresent(since, forKey: .since)
         }
 
         /// « Jusqu'à ce que j'arrête » (#19616) : aucune échéance, seul « Arrêter » retire la personne.
@@ -116,7 +126,7 @@ struct SharedLocationRoster: Equatable, Codable {
         case .untilStopped: SharedLocationShareTerm.openEndedDeadline
         }
         var next = entries
-        next[userId.lowercased()] = Entry(precision: precision, until: until)
+        next[userId.lowercased()] = Entry(precision: precision, until: until, since: entries[userId.lowercased()]?.since ?? now)
         return SharedLocationRoster(entries: next, withdrawals: withdrawals, battery: sharesBattery, fixedPoint: isFixedPoint)
     }
 
@@ -171,7 +181,7 @@ struct SharedLocationRoster: Equatable, Codable {
         let next = readable.reduce(into: [String: Entry]()) { kept, pair in
             let (id, recipient) = pair
             guard recipient.expiresAt > now, withdrawals[id] == nil else { return }
-            kept[id] = Entry(precision: recipient.precision, until: recipient.expiresAt)
+            kept[id] = Entry(precision: recipient.precision, until: recipient.expiresAt, since: entries[id]?.since)
         }
         return SharedLocationRoster(entries: next, withdrawals: withdrawals.filter { servedIds.contains($0.key) },
                                     battery: served.shareBattery ?? sharesBattery,

@@ -505,13 +505,44 @@ public struct CreateCommentPayload: Codable, Sendable, Equatable {
     }
 }
 
+/// La suppression d'un commentaire rejouée depuis la file durable
+/// (`DELETE /posts/:postId/comments/:commentId`).
+///
+/// **Le MOTIF est un champ, et son absence ne dégrade pas le retrait — elle
+/// le PERD** (#24930, qui porte à ce genre ce que #24817 a trouvé sur la
+/// réaction : un dispatcher déclaré, jamais enfilé, et ARMÉ).
+///
+/// La passerelle lit deux gestes sur la même route. L'AUTEUR qui retire son
+/// propre commentaire envoie un DELETE sans corps. Un TIERS admis à modérer
+/// doit joindre son motif : `decideContentRemoval` rend alors `moderation`,
+/// `recordContentRemoval` grave la ligne d'audit et `notifyContentRemoved`
+/// prévient l'auteur. **Sans le motif, le même tiers reçoit
+/// `400 MODERATION_REASON_REQUIRED`** — un refus TERMINAL, donc une ligne qui
+/// s'épuise, un commentaire retiré sous les yeux du modérateur et jamais
+/// retiré en base, sans audit ni avis à l'auteur.
+///
+/// Les trois sites de production passent tous un `reason`, et le genre ne le
+/// portait pas : l'enfiler tel quel aurait échangé un geste PERDU contre un
+/// geste perdu PLUS TARD, en silence.
 public struct DeleteCommentPayload: Codable, Sendable, Equatable {
     public let clientMutationId: String
     public let commentId: String
+    /// Le motif d'un retrait par la MODÉRATION — `nil` quand l'auteur retire
+    /// son propre commentaire, et c'est alors un DELETE sans corps, à l'octet
+    /// près celui d'avant ce lot (`deleteRemovingContent`, #11151).
+    ///
+    /// Optionnel À LA LECTURE aussi, pour la raison de `ToggleLikeCommentPayload.postId` :
+    /// c'est une charge DURABLE sur disque. Une ligne gravée avant ce champ
+    /// n'en porte aucun, et les lignes de cette sorte ne pouvaient naître que
+    /// d'un témoin — aucun site de production n'en enfilait. Elle se décode en
+    /// retrait d'auteur, ce qui est la seule lecture qu'un tel enregistrement
+    /// autorise.
+    public let reason: String?
 
-    public init(clientMutationId: String, commentId: String) {
+    public init(clientMutationId: String, commentId: String, reason: String? = nil) {
         self.clientMutationId = clientMutationId
         self.commentId = commentId
+        self.reason = reason
     }
 }
 

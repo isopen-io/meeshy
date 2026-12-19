@@ -137,6 +137,62 @@ ensuite.*
 | `check-accent-color-hardcoding.mjs` | **vert** — 168 / 407, conforme |
 | compilation + suites Swift | **CI seule** — ni `swift` ni `xcodegen` dans un conteneur Linux |
 
+### Ce que la CI a rendu, et ce qu'elle a coûté
+
+**Le lot a été FUSIONNÉ avant son verdict.** Les trois dispatches partent à
+12:09 UTC sur la tête de la PR #24896 ; le porteur la fusionne à **12:36**, soit
+27 minutes plus tard et avant qu'aucun des trois n'ait rendu. `iOS SDK` rougit à
+**13:53**, sur UN seul `error:` — et il était de ce lot :
+
+```
+ToggleLikeCommentLegacyEmojiParityTests.swift:32:44: error: main actor-isolated
+static property 'standard' can not be referenced from a nonisolated autoclosure
+```
+
+`MeeshyUI` compile sous `defaultIsolation: MainActor` et seul
+`MeeshyQuickReactions.heart` y est `nonisolated` — d'où le premier cas du
+témoin, qui passe, et le second, qui lit `standard`. Correctif d'une ligne
+(`@MainActor` sur le second cas, comme `Package.swift` le prescrit) : PR #24925,
+fusionnée à 14:23 — **elle aussi avant son verdict**.
+
+**Le verdict est VENU, et il est bon** : sur `dea7c61de`, `Build SDK (produits
+de test)` rend **success** (run 50497112024), et les cinq fichiers de témoins du
+lot compilent et tournent — aucune des défaillances restantes n'en nomme un.
+
+> **Une garde de source qu'aucun gate local ne lit n'est prouvée qu'en CI, et un
+> lot fusionné avant son verdict déplace la réparation de la PR vers `dev`.**
+> Les quatre gardes de texte jouées ici (inscription, règles de maison,
+> cohésion, couleurs) sont justes et ne lisent pas un fichier de la cible
+> `MeeshyUI` : leur vert ne disait rien de la compilation. Le seul remède
+> praticable depuis un conteneur Linux est de DISPATCHER, puis d'attendre — et
+> ce lot mesure ce que coûte de ne pas attendre.
+
+### Les autres rouges du même dispatch ne sont pas de ce lot
+
+Relevés par acquit de conscience, et aucun ne nomme un fichier du diff :
+
+| job | ce qui tombe | famille |
+|---|---|---|
+| `Tests SDK — tranche 2` | `LiveLocationShareOffer.swift` fabrique 1 `clientMessageId` pour 0 tolérée | position en direct |
+| `Tests SDK — tranche 6` | `SharedPlaceLive.swift` : deux `ISO8601DateFormatter()` locaux au lieu de `WireDate` | position partagée |
+| `iOS · tranche 1` | 4 gardes nommant `ShareMyLocationRecipientPicker.swift` / `ShareMyLocationSheetLayout.swift` | position partagée |
+| `iOS · tranche 3` | humeur de la feuille de profil, feuille de partage K44/K46/K43, date du fil reformulée | profil / kit |
+| `iOS · tranche 4` | l'échappée VoiceOver d'un overlay | overlay |
+| `Gardes iOS (texte)` | `check-verbosity-native.mjs` — une centaine de familles hors budget, 3 familles neuves sans budget, 23 budgets à abaisser | cliquet transverse |
+| `Qualité TS (bun)` | `check-any-debt.sh` : `services/gateway/src` à 479 pour une baseline de 481 — une AMÉLIORATION non enregistrée, dont le gate imprime lui-même le remède | passerelle |
+| `Web · gardes navigateur · tranche 3` | 4 invariants « l'invitation se dit dans la pastille du détail » | communautés web |
+
+Les quatre premiers forment UNE famille — le lot de position en direct et
+partagée (`2145e7b91`, `589a97744`) —, ce qui en fait le relevé d'entrée du
+cycle suivant.
+
+> **Et le verdict d'`iOS SDK` sur `dev` n'arrive JAMAIS** : mesuré sur quatre
+> heures, chaque run y est `cancelled`, `queued` ou `pending`, évincé par la
+> cadence de fusion avant d'aboutir (c'est #21661, observé sur une autre
+> chaîne). Le seul verdict obtenable est celui d'une BRANCHE que personne ne
+> pousse — ici la branche du correctif. Devant un lot Swift, ne pas attendre
+> `dev` : dispatcher sur sa propre tête et attendre LÀ.
+
 ### Dimensions
 
 **4** (fluidité — l'optimiste n'est plus annulé sous le doigt), **9**

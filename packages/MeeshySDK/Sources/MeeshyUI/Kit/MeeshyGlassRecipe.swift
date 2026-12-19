@@ -104,6 +104,12 @@ public nonisolated extension MeeshyGlassRecipe {
     static func liquidForcesDark(tone: MeeshyGlassTone) -> Bool {
         tone != .theme
     }
+
+    /// Le verre clair du système ne s'offre qu'au ton `theme` : les trois tons de
+    /// la planche portent une encre blanche qui a besoin de leur voile.
+    static func liquidIsClear(tone: MeeshyGlassTone, hostAsksClear: Bool) -> Bool {
+        hostAsksClear && tone == .theme
+    }
 }
 
 // MARK: - Mesures de la planche
