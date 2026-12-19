@@ -260,36 +260,38 @@ final class LentilleRowChromeTests: XCTestCase {
     }
 
 
-    // MARK: - Chips entières en colonne étroite (#10835)
+    // MARK: - Chips entières en colonne étroite (#10835, #24919)
 
-    /// Capture iPad du porteur : dans une colonne de Split View, de Slide
-    /// Over ou de barre latérale, les chips de la rangée en focus (catégorie,
-    /// étiquettes, mode, effectif) étaient comprimées par leur `HStack` et
-    /// coupées. Chaque ligne de chips prend désormais sa largeur IDÉALE, et
-    /// défile horizontalement quand la colonne ne la loge pas — une chip n'est
-    /// plus jamais rognée.
-    func test_magnifiedChipLines_neverCompressTheirChips_inANarrowColumn() throws {
+    /// Capture iPad du porteur (#10835) : dans une colonne étroite, les chips
+    /// de la rangée en focus étaient comprimées par leur `HStack` et coupées.
+    /// Elles avaient alors pris leur largeur IDÉALE et défilaient.
+    ///
+    /// **Garde RETOURNÉE le 2026-12-19 (#24919), pas supprimée.** Défiler
+    /// laissait la ligne plus large que la rangée : sur « Meeshy Global » en
+    /// focus, en grande taille de texte, la rangée sortait de l'écran des deux
+    /// côtés. Règle du porteur : la rangée en focus reste TOUJOURS dans
+    /// l'écran, et ses tags passent à la ligne. L'invariant de #10835 tient —
+    /// aucune chip comprimée, jamais de `ViewThatFits` — et le témoin dessiné
+    /// est `LentilleFocusRowWidthTests`.
+    func test_magnifiedChipLines_neverCompressTheirChips_andWrapInsideTheRow() throws {
         let code = try rowSource()
-        let body = try block("var body: some View {", in: code)
         let date = try viewBlock("dateLine", in: code)
-        for (name, line) in [("ligne du haut", body), ("ligne de date", date)] {
-            XCTAssertTrue(line.contains("LentilleWholeChipsLine {"), "\(name) : entières si elles tiennent, sinon elles défilent")
+        let top = AppSourceGuard.stripComments(try magnificationSource())
+        let topStart = try XCTUnwrap(top.range(of: "struct LentilleMagnifiedTopLine: View {"))
+        let topEnd = try XCTUnwrap(top.range(of: "struct LentilleCategoryPill: View {", range: topStart.upperBound..<top.endIndex))
+        let topLine = top[topStart.lowerBound..<topEnd.lowerBound]
+        for (name, line) in [("ligne du haut", topLine), ("ligne de date", date)] {
+            XCTAssertTrue(
+                line.contains("FlowLayout(itemSpacing: MeeshySpacing.xs, lineSpacing: MeeshySpacing.xxs)"),
+                "\(name) : les chips passent à la ligne, entières"
+            )
+            XCTAssertFalse(line.contains("ScrollView(.horizontal"), "\(name) : la ligne ne défile plus hors de la rangée")
+            XCTAssertFalse(line.contains(".fixedSize(horizontal: true"), "\(name) : la ligne ne s'impose pas plus large que la rangée")
             // Plus de ViewThatFits : iOS 26 mesure ses candidats sur le rendu asynchrone, où les ForEach / GeometryReader
             // atteints (menu de catégorie, avatars, humeur) trappent sur l'isolation au main actor.
             XCTAssertFalse(line.contains("ViewThatFits"), "\(name) : jamais de candidat ViewThatFits")
         }
-        let container = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Lens/Row/LentilleWholeChipsLine.swift"))
-        XCTAssertTrue(container.contains(".fixedSize(horizontal: true, vertical: false)"), "les chips gardent leur largeur idéale")
-        XCTAssertTrue(container.contains("ScrollView(.horizontal, showsIndicators: false)"), "sinon elles défilent, jamais rognées")
-        XCTAssertFalse(container.contains("ViewThatFits"))
-    }
-
-    func test_aChipLine_scrollsOnlyWhenItTrulyOverflows() {
-        typealias Line = LentilleWholeChipsLine<EmptyView>
-        XCTAssertFalse(Line.scrolls(contentWidth: 180, availableWidth: 240), "elle tient : entière, sans défilement")
-        XCTAssertFalse(Line.scrolls(contentWidth: 240.4, availableWidth: 240), "l'arrondi ne fait pas défiler")
-        XCTAssertTrue(Line.scrolls(contentWidth: 300, availableWidth: 240), "colonne étroite : elle défile")
-        XCTAssertFalse(Line.scrolls(contentWidth: 300, availableWidth: 0), "place pas encore mesurée : rien ne défile")
+        XCTAssertFalse(code.contains("LentilleWholeChipsLine"), "plus aucune ligne de chips qui défile dans la rangée")
     }
 
     /// Le rognage de la rangée de liste ne vise que l'axe du glissement : la

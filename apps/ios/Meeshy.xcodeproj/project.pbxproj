@@ -3282,6 +3282,7 @@
 		92A7B14E2FA686581EEC0FA7 /* LentilleTextMutedContrastAATests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 36D9960DDB11BF0F160B6C54 /* LentilleTextMutedContrastAATests.swift */; };
 		92ADA76006A0DE4C1DDA409E /* CallCameraActuator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 718DFDEBCAD4A5F0A2C826CE /* CallCameraActuator.swift */; };
 		92B40C851C8FC84666905DBF /* CallFrameStyle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 727A131CEA98EA36A6F33131 /* CallFrameStyle.swift */; };
+		92D9D2D87C644F994AA306CC /* LentilleFocusRowWidthTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 800FB17FB3ABD888E2BA82A2 /* LentilleFocusRowWidthTests.swift */; };
 		92E77AC3E1E9A82EB2DB2A46 /* SignupPhasesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E0E2AA5BD2B77A12E1BB7D5 /* SignupPhasesTests.swift */; };
 		92F73E0A794221AED62B731E /* ComposerCloseGuardTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9ECA044B184C6B8713DA612D /* ComposerCloseGuardTests.swift */; };
 		92FB0C57C382F0394BAFA602 /* StoryPostRoomLedger.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3400B5F04DBF13E63B592DB /* StoryPostRoomLedger.swift */; };
@@ -4392,7 +4393,6 @@
 		C503BC8D326FC775DA539453 /* ConversationViewModelOpeningSeedTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCC45CC077E9AB26E0D78B62 /* ConversationViewModelOpeningSeedTests.swift */; };
 		C50463CA7DC0040246D4ECCB /* BubbleStoryCitationGuardTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C81A638139B8CC1FFDF92235 /* BubbleStoryCitationGuardTests.swift */; };
 		C5154B08B14EB033E596FB0F /* ConversationChipAutoScrollTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CC24FC30326F7124BACBB7EC /* ConversationChipAutoScrollTests.swift */; };
-		C5161EDC0CDFC695176742E5 /* LentilleWholeChipsLine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C48079C3C4853A5DD71E672 /* LentilleWholeChipsLine.swift */; };
 		C5195582289D30D230CC4EE2 /* AttachmentSendBatch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B6CAD735D5E9FAAEE40FA3D /* AttachmentSendBatch.swift */; };
 		C5223435F7A6126E9E85D839 /* CallView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 488C8D4AD1A311AC55DC6BA7 /* CallView.swift */; };
 		C553B2DC7E822FD00813D448 /* NotificationExpandedContent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3062307B746CFB9F5F7F30BE /* NotificationExpandedContent.swift */; };
@@ -7515,7 +7515,6 @@
 		4C0DFD3C61501494E019DE42 /* StoryModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoryModels.swift; sourceTree = "<group>"; };
 		4C40F758012FF10DFFFAF5FB /* ComposerDoorInventoryGuardTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerDoorInventoryGuardTests.swift; sourceTree = "<group>"; };
 		4C42F142B9C0642560892C41 /* MeeshyFocusFilter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeeshyFocusFilter.swift; sourceTree = "<group>"; };
-		4C48079C3C4853A5DD71E672 /* LentilleWholeChipsLine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LentilleWholeChipsLine.swift; sourceTree = "<group>"; };
 		4C530E4F17FC849B1A8DD103 /* ReelPlaybackRules.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReelPlaybackRules.swift; sourceTree = "<group>"; };
 		4C532BD627FDCF09EF36DFA7 /* ConversationHeaderClearanceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConversationHeaderClearanceTests.swift; sourceTree = "<group>"; };
 		4C5366FE98F2DD4077EDD1EE /* MeeshyUser+ProfileEdits.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MeeshyUser+ProfileEdits.swift"; sourceTree = "<group>"; };
@@ -8692,6 +8691,7 @@
 		7FF8089621289B4B17252154 /* NotificationListView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationListView.swift; sourceTree = "<group>"; };
 		7FFCC6424D745EB3B5A3CF5D /* OnboardingContacts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingContacts.swift; sourceTree = "<group>"; };
 		8003DDBE915D519C741FCFD6 /* CallManager+Transcription.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CallManager+Transcription.swift"; sourceTree = "<group>"; };
+		800FB17FB3ABD888E2BA82A2 /* LentilleFocusRowWidthTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LentilleFocusRowWidthTests.swift; sourceTree = "<group>"; };
 		801EC4F9B38DEC10FF9B6A72 /* SettingsInterfaceLanguageMenu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsInterfaceLanguageMenu.swift; sourceTree = "<group>"; };
 		8031BD70DAC89F08423DB491 /* MessageStickerFavorite.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessageStickerFavorite.swift; sourceTree = "<group>"; };
 		804118AB7F23565038B5AF61 /* ReelFeedLayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReelFeedLayoutTests.swift; sourceTree = "<group>"; };
@@ -14908,6 +14908,7 @@
 				BACF1CBBEADF32F86F6C730F /* LentilleFocusCardTests.swift */,
 				7DE794D10E759208292BDB32 /* LentilleFocusElectionCadenceTests.swift */,
 				5BA5E253F85F051BD428D284 /* LentilleFocusElectionJitterTests.swift */,
+				800FB17FB3ABD888E2BA82A2 /* LentilleFocusRowWidthTests.swift */,
 				DCEE6387AB7871AD72AD46BE /* LentilleGroupingGraftTests.swift */,
 				79E4CB9C7B9F921839798E49 /* LentilleGroupingSourceGuardTests.swift */,
 				7B5DCA30B39C363FF1B5A552 /* LentilleMetricsTests.swift */,
@@ -15532,7 +15533,6 @@
 				92AF4F78823AF7E8D4BB00E3 /* LentilleConversationRow.swift */,
 				C7A576A5E9B8A83E7B56EA57 /* LentilleRowLayout.swift */,
 				F7D52881D6F1A151FF9F706D /* LentilleSkeletonRow.swift */,
-				4C48079C3C4853A5DD71E672 /* LentilleWholeChipsLine.swift */,
 			);
 			path = Row;
 			sourceTree = "<group>";
@@ -21182,7 +21182,6 @@
 				115FD090C5B6B37E16627202 /* LentilleSectionResolver.swift in Sources */,
 				BAFF6C046003CD81DD715DDB /* LentilleSkeletonRow.swift in Sources */,
 				5C0112B0688F953F2D6E856E /* LentilleSticker.swift in Sources */,
-				C5161EDC0CDFC695176742E5 /* LentilleWholeChipsLine.swift in Sources */,
 				3A45EF37BFDFE5D60C7AF67D /* LibsignalDeviceProvisioning.swift in Sources */,
 				9F0A364251AB8282A61CD6DF /* LicenseNotices.swift in Sources */,
 				3F1D867075AA1F41615A7F29 /* LicenseTextView.swift in Sources */,
@@ -23843,6 +23842,7 @@
 				4B6A1593D04B1EC314A0BF90 /* LentilleFocusCardTests.swift in Sources */,
 				733D9D5FF0D0A021FC5FA1B7 /* LentilleFocusElectionCadenceTests.swift in Sources */,
 				0E385B4F4E6F6AB96A03C85C /* LentilleFocusElectionJitterTests.swift in Sources */,
+				92D9D2D87C644F994AA306CC /* LentilleFocusRowWidthTests.swift in Sources */,
 				2B02908FAC305103DC6B67DB /* LentilleGroupingGraftTests.swift in Sources */,
 				F01E87D111CE6D98FE24CB91 /* LentilleGroupingSourceGuardTests.swift in Sources */,
 				AD4571072266CA500166B52E /* LentilleListFlagPin.swift in Sources */,

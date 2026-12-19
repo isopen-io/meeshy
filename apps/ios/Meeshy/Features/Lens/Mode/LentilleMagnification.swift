@@ -75,8 +75,11 @@ struct LentilleMagnifiedTopLine: View {
 
     private var accent: Color { Color(hex: conversation.accentColor) }
 
+    /// Les pastilles passent à la LIGNE quand la colonne ne les loge pas
+    /// (#24919) : la rangée en focus reste dans l'écran, avec ses marges.
+    /// Une pastille plus longue que la colonne y est mesurée à sa largeur.
     var body: some View {
-        HStack(spacing: MeeshySpacing.xs) {
+        FlowLayout(itemSpacing: MeeshySpacing.xs, lineSpacing: MeeshySpacing.xxs) {
             LentilleCategoryPill(
                 conversation: conversation,
                 categories: magnification.categories,
@@ -99,8 +102,6 @@ struct LentilleMagnifiedTopLine: View {
                     .foregroundStyle(MeeshyColors.textMuted(isDark: isDark))
                     .allowsHitTesting(false)
             }
-
-            Spacer(minLength: 0)
         }
     }
 }

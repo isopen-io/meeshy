@@ -141,17 +141,14 @@ struct LentilleConversationRow: View {
             nameLineUnit
 
             if let magnification {
-                // Chips ENTIÈRES (#10835) : la ligne prend sa largeur
-                // idéale et, quand la colonne est trop étroite (Split
-                // View, Slide Over, barre latérale de l'iPad), elle défile
-                // au lieu de comprimer — puis couper — ses pastilles.
-                LentilleWholeChipsLine {
-                    LentilleMagnifiedTopLine(
-                        conversation: conversation,
-                        magnification: magnification,
-                        isDark: isDark
-                    )
-                }
+                // Chips ENTIÈRES qui passent à la ligne (#10835, #24919) :
+                // aucune n'est comprimée, et la ligne ne sort jamais de la
+                // rangée — la rangée en focus reste dans l'écran.
+                LentilleMagnifiedTopLine(
+                    conversation: conversation,
+                    magnification: magnification,
+                    isDark: isDark
+                )
             }
             headerLine
             line2
@@ -392,25 +389,24 @@ struct LentilleConversationRow: View {
             // c'est actuellement, avec la chip du nombre d'utilisateurs qui
             // doit être actionnable ».
             if let magnification {
-                // Même loi que la ligne du haut (#10835) : entières, ou qui
-                // défilent — la date complète, figée à droite, garde sa place.
-                LentilleWholeChipsLine {
-                    HStack(spacing: MeeshySpacing.xs) {
-                        // Modes de lecture coupés (#6482) ⇒ pas d'encoche : elle
-                        // proposerait un mode que l'ouverture ignorerait.
-                        if LentilleFeatureFlag.isReadingModesEnabled {
-                            LentilleModePill(
-                                conversation: conversation,
-                                isAnonymous: magnification.isAnonymous,
-                                isDark: isDark
-                            )
-                        }
-                        if conversation.type != .direct {
-                            LentilleMemberCountChip(
-                                conversation: conversation,
-                                onShowParticipants: magnification.onShowParticipants
-                            )
-                        }
+                // Même loi que la ligne du haut (#10835, #24919) : entières,
+                // et qui passent à la ligne — la date complète garde sa place
+                // à droite, sur deux lignes s'il le faut.
+                FlowLayout(itemSpacing: MeeshySpacing.xs, lineSpacing: MeeshySpacing.xxs) {
+                    // Modes de lecture coupés (#6482) ⇒ pas d'encoche : elle
+                    // proposerait un mode que l'ouverture ignorerait.
+                    if LentilleFeatureFlag.isReadingModesEnabled {
+                        LentilleModePill(
+                            conversation: conversation,
+                            isAnonymous: magnification.isAnonymous,
+                            isDark: isDark
+                        )
+                    }
+                    if conversation.type != .direct {
+                        LentilleMemberCountChip(
+                            conversation: conversation,
+                            onShowParticipants: magnification.onShowParticipants
+                        )
                     }
                 }
             }
@@ -438,8 +434,9 @@ struct LentilleConversationRow: View {
                     timestampText
                         .font(LentilleMetrics.Time.font)
                         .foregroundColor(Self.timestampColor(unreadCount: conversation.userState.unreadCount, accent: accent, isDark: isDark))
-                        .lineLimit(1)
-                        .fixedSize()
+                        .lineLimit(magnification == nil ? 1 : 2)
+                        .multilineTextAlignment(.trailing)
+                        .fixedSize(horizontal: magnification == nil, vertical: true)
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
                 }
