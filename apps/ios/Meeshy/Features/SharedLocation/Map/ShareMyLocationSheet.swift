@@ -35,6 +35,7 @@ struct ShareMyLocationSheet: View {
     /// « Prévenir » (planche : activé) et « Partager aussi ma batterie » (coupé, ou l'accord du partage en cours).
     @State private var notify = true
     @State private var battery: Bool
+    @State private var alsoInConversations = LiveLocationAlsoInConversations.isOnByDefault
     /// La position m'est refusée par le téléphone (planche `Etat-Erreur` vue 5) : le bloc d'état remplace le formulaire
     /// jusqu'au retour dans l'app après l'avoir quittée (les Réglages), où le formulaire revient pour un nouvel essai.
     @State private var denial = ShareMyLocationDenial()
@@ -88,6 +89,7 @@ struct ShareMyLocationSheet: View {
             }
             .sheet(isPresented: $showsSettings) {
                 ShareMyLocationSettingsSheet(precision: $precision, notify: $notify, battery: $battery,
+                                             alsoInConversations: $alsoInConversations,
                                              chosenNames: chosenNames, offersOptions: offersOptions)
             }
             .sheet(isPresented: $choosingDestination) {
@@ -310,12 +312,22 @@ struct ShareMyLocationSheet: View {
             sent.append(target.userId)
         }
         recentStore.record(sent)
+        postLiveCards(to: sent)
         if offers, notify || battery, center.servesShareOptions == false {
             FeedbackToastManager.shared.showNotice(ShareMyLocationCopy.optionsUnavailable)
         } else {
             HapticFeedback.success()
         }
         dismiss()
+    }
+
+    /// « Aussi dans nos conversations » (#24832) : chaque personne atteinte reçoit la carte en direct chez nous, après
+    /// la fermeture de la feuille — l'envoi n'attend pas l'ouverture des conversations.
+    private func postLiveCards(to reached: [String]) {
+        let decision = LiveLocationAlsoInConversations.decision(reached: reached, term: duration,
+                                                                isOn: alsoInConversations, isFixedPoint: false)
+        guard case .send(let plan) = decision else { return }
+        Task { @MainActor in await LiveLocationAlsoInConversations.run(plan) }
     }
 
     /// La feuille montre le trajet en cours, et « Partager » le pose tel qu'elle le montre AVANT le premier envoi : sa
@@ -362,7 +374,9 @@ struct ShareMyLocationSheet: View {
 
     private func stop() async {
         guard let only = recipients.first else { return }
-        switch await center.stopSharing(with: only.userId) {
+        let outcome = await center.stopSharing(with: only.userId)
+        if outcome == nil || outcome == .withdrawalPending { LiveLocationPeopleLinks.shared.stop(for: only.userId) }
+        switch outcome {
         case nil:
             HapticFeedback.success()
         case .withdrawalPending:
@@ -379,6 +393,7 @@ struct ShareMyLocationSettingsSheet: View {
     @Binding var precision: SharedLocationPrecision
     @Binding var notify: Bool
     @Binding var battery: Bool
+    @Binding var alsoInConversations: Bool
     let chosenNames: [String]
     let offersOptions: Bool
 
@@ -398,6 +413,7 @@ struct ShareMyLocationSettingsSheet: View {
                 }
                 precisionSection
                 if offersOptions { optionsSection }
+                conversationsSection
             }
             .padding(MeeshySpacing.xl)
         }
@@ -447,6 +463,19 @@ struct ShareMyLocationSettingsSheet: View {
                 MeeshyToggleRow(ShareMyLocationCopy.battery, systemImage: "battery.50", accessory: .toggle(isOn: battery),
                                 showsDivider: true, action: { battery.toggle() })
                     .accessibilityIdentifier("sharedLocation.share.battery")
+            }
+        }
+    }
+}
+
+extension ShareMyLocationSettingsSheet {
+    /// Toujours offerte : elle ne dépend pas de ce que la passerelle sert au partage avec des personnes (#24832).
+    var conversationsSection: some View {
+        MeeshyGroupCard(surface: .glass, layout: .group) {
+            ShareMyLocationNotedToggle(note: LiveLocationAlsoInConversationsCopy.note, openNoteID: $openNoteID) {
+                MeeshyToggleRow(LiveLocationAlsoInConversationsCopy.title, systemImage: "bubble.left.and.bubble.right",
+                                accessory: .toggle(isOn: alsoInConversations), action: { alsoInConversations.toggle() })
+                    .accessibilityIdentifier("sharedLocation.share.alsoInConversations")
             }
         }
     }

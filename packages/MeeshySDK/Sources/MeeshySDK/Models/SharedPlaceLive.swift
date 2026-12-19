@@ -32,9 +32,7 @@ public struct SharedPlaceLive: Codable, Equatable, Hashable, Sendable {
     }
 
     static func parse(_ text: String) -> Date? {
-        let fractional = ISO8601DateFormatter()
-        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return fractional.date(from: text) ?? ISO8601DateFormatter().date(from: text)
+        WireDate.date(from: text)
     }
 }
 

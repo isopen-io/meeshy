@@ -153,7 +153,8 @@ describe('#14441 — le Bring sous concurrence et en panne', () => {
       expect(pushes.length).toBeGreaterThan(0);
       expect([...cache.store.entries()]).toEqual([
         [expect.stringMatching(/^bring:phase:/), 'stoppe'],
-        [expect.stringMatching(/^bring:silence:/), JSON.stringify({ fromUserId: MOI, toUserId: AUTRE, rang: true })],
+        [expect.stringMatching(/^bring:silence:[0-9a-f]{24}$/), JSON.stringify({ fromUserId: MOI, toUserId: AUTRE, rang: true })],
+        [`bring:silence:pair:${MOI}:${AUTRE}`, expect.stringContaining(`"fromUserId":"${MOI}","toUserId":"${AUTRE}"`)],
       ]);
     });
 

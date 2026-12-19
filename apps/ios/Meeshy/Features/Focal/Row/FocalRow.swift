@@ -364,6 +364,7 @@ struct FocalRow: View {
             onViewStory: actions.viewStory(of: input.senderId),
             avatarDiameter: input.authorAvatarDiameter(FocalMetrics.Avatar.size),
             wandActions: actions.wandActions,
+            authorBlock: actions.authorBlock,
             wandAccentColor: input.accentHex
         )
     }
