@@ -5,7 +5,7 @@
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { sendSuccess, sendUnauthorized, sendForbidden, sendBadRequest } from '../../utils/response';
 import { AudioTranslateService, AudioTranslateError } from '../../services/AudioTranslateService';
-import { logError, logger } from '../../utils/logger';
+import { logger } from '../../utils/logger';
 import {
   voiceAnalysisResultSchema,
   voiceComparisonResultSchema,
@@ -30,11 +30,10 @@ function errorResponse(reply: FastifyReply, error: unknown, statusCode: number =
     });
   }
 
-  // #24770 — le texte de l'exception ne part plus dans la charge, donc il DOIT
-  // partir ici : sans cette ligne, le lot échangerait une fuite contre une
-  // exception invisible, ce qui coûte plus cher à l'exploitation que la fuite
-  // ne coûtait à la confidentialité.
-  logError(logger, '[VoiceAnalysis] Unexpected error', error);
+  // #24770 — le texte de l'exception ne part plus dans la charge, et le détail
+  // est gardé par les SIX appelants, qui journalisent chacun avec le nom de
+  // leur route (« [VoiceRoutes] Compare voices error », …). Ne pas en rajouter
+  // une ici : ce serait une seconde ligne, moins précise, pour chaque exception.
   return reply.status(statusCode).send({
     success: false,
     error: 'INTERNAL_ERROR',
