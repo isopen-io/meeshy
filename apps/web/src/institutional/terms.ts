@@ -148,8 +148,8 @@ export const PAGE_TERMS: ContentPage = {
         {
           kind: 'paragraphes',
           body: [
-            "Quand vous partagez votre position en direct avec des amis puis arrêtez le partage, chacun d'eux garde sur sa carte la dernière position qu'il a reçue de vous, à la précision que vous lui aviez donnée.",
-            "Elle reste sur son appareil seulement, pendant la durée de son cache local, soit 7 jours, puis disparaît ; Meeshy ne la garde pas sur ses serveurs. Rien n'est gardé si vous retirez la personne du partage ou passez en mode fantôme, et la position disparaît de sa carte si vous n'êtes plus amis.",
+            "Quand vous arrêtez de partager votre position en direct avec un ami, il garde sur sa carte la dernière position qu'il a reçue de vous, à la précision que vous lui aviez donnée : sur son appareil seulement, pendant la durée de son cache local, soit 7 jours. Meeshy ne la garde pas sur ses serveurs.",
+            "Rien n'est gardé si vous retirez la personne du partage. Cette position est effacée de sa carte si vous passez en mode fantôme, si vous la bloquez, si vous n'êtes plus amis ou si vous la faites descendre de cercle, de Proche à Ami par exemple ; elle ne revient qu'avec un nouveau partage, même après la fin du mode fantôme.",
           ],
         },
       ],

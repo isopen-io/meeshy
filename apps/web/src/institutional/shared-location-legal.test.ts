@@ -13,10 +13,16 @@ describe('la dernière position partagée dans les CGU', () => {
   test('les CGU disent ce que garde la carte d’un ami, où, combien de temps, et quand rien n’est gardé', () => {
     const terms = pageText(PAGE_TERMS);
     expect(terms).toContain('Position partagée avec vos amis');
-    expect(terms).toMatch(/garde sur sa carte la dernière position qu'il a reçue de vous/);
+    expect(terms).toMatch(/il garde sur sa carte la dernière position qu'il a reçue de vous/);
     expect(terms).toMatch(/sur son appareil seulement, pendant la durée de son cache local, soit 7 jours/);
     expect(terms).toMatch(/Meeshy ne la garde pas sur ses serveurs/);
-    expect(terms).toMatch(/Rien n'est gardé si vous retirez la personne du partage ou passez en mode fantôme/);
+    expect(terms).toMatch(/Rien n'est gardé si vous retirez la personne du partage/);
+  });
+
+  test('le mode fantôme, le blocage et la baisse de cercle effacent la position jusqu’au prochain partage (#24979)', () => {
+    const terms = pageText(PAGE_TERMS);
+    expect(terms).toMatch(/Cette position est effacée de sa carte si vous passez en mode fantôme, si vous la bloquez, si vous n'êtes plus amis ou si vous la faites descendre de cercle/);
+    expect(terms).toMatch(/elle ne revient qu'avec un nouveau partage, même après la fin du mode fantôme/);
   });
 
   test('la version des CGU avance avec le texte', () => {
