@@ -20,26 +20,20 @@ struct CommentAuthorHeader<Author: View, Offer: View, Time: View>: View {
     /// langue et « Traduire » gardent leur zone de toucher, qui déborde sans
     /// pousser le texte du commentaire.
     var hugsText = false
+    /// Les langues suivent l'auteur (défaut). La rangée du fil les pose AVANT
+    /// les réactions (#24827) et passe `false` : l'en-tête ne garde alors que
+    /// l'auteur et l'heure.
+    var showsLanguages = true
     @ViewBuilder let author: () -> Author
     @ViewBuilder let translationOffer: () -> Offer
 
     var body: some View {
         HStack(spacing: spacing) {
             author()
-            if comment.hasServedTranslation {
-                separator
-                HStack(spacing: MeeshySpacing.xs) {
-                    CommentTranslationToggle(comment: comment, readerLanguages: readerLanguages,
-                                             showOriginal: $showOriginal, metrics: metrics)
-                }
-                .padding(.vertical, hugsText ? -Self.trim(forHitSide: metrics.hitSide) : 0)
-            } else {
-                if let origin = comment.originalLanguage, !origin.isEmpty {
-                    separator
-                    CommentLanguageFlag(code: origin, metrics: metrics)
-                }
-                translationOffer()
-                    .padding(.vertical, hugsText ? -Self.trim(forHitSide: MeeshyControlSize.tapTarget) : 0)
+            if showsLanguages {
+                CommentLanguageBlock(comment: comment, readerLanguages: readerLanguages, showOriginal: $showOriginal,
+                                     metrics: metrics, hugsText: hugsText,
+                                     leadingSeparator: { separator }, translationOffer: translationOffer)
             }
             separator
             time
@@ -50,10 +44,46 @@ struct CommentAuthorHeader<Author: View, Offer: View, Time: View>: View {
         MetaSeparator().font(separatorFont).foregroundStyle(separatorColor)
     }
 
-    /// Ce qu'une zone de toucher de `hitSide` rend à la ligne, de chaque côté,
-    /// pour ne garder que la hauteur d'une ligne de légende.
+}
+
+/// La ligne fine d'un commentaire (#24713) : ce qu'une zone de toucher de
+/// `hitSide` rend à la ligne, de chaque côté, pour ne garder que la hauteur
+/// d'une ligne de légende.
+enum CommentLine {
     nonisolated static func trim(forHitSide hitSide: CGFloat) -> CGFloat {
         max(0, (hitSide - 20) / 2)
+    }
+}
+
+/// **Le bloc des langues d'un commentaire** (#13133, #24827) — la paire de
+/// puces quand une traduction est servie, sinon le drapeau d'origine et
+/// « Traduire ». UNE loi, que l'en-tête pose après l'auteur et que la rangée du
+/// fil pose juste avant les réactions.
+struct CommentLanguageBlock<Separator: View, Offer: View>: View {
+    let comment: FeedComment
+    let readerLanguages: [String]
+    @Binding var showOriginal: Bool
+    let metrics: LanguageFlagChip.Metrics
+    var hugsText = false
+    @ViewBuilder let leadingSeparator: () -> Separator
+    @ViewBuilder let translationOffer: () -> Offer
+
+    var body: some View {
+        if comment.hasServedTranslation {
+            leadingSeparator()
+            HStack(spacing: MeeshySpacing.xs) {
+                CommentTranslationToggle(comment: comment, readerLanguages: readerLanguages,
+                                         showOriginal: $showOriginal, metrics: metrics)
+            }
+            .padding(.vertical, hugsText ? -CommentLine.trim(forHitSide: metrics.hitSide) : 0)
+        } else {
+            if let origin = comment.originalLanguage, !origin.isEmpty {
+                leadingSeparator()
+                CommentLanguageFlag(code: origin, metrics: metrics)
+            }
+            translationOffer()
+                .padding(.vertical, hugsText ? -CommentLine.trim(forHitSide: MeeshyControlSize.tapTarget) : 0)
+        }
     }
 }
 
@@ -133,6 +163,11 @@ nonisolated enum CommentReactionGlyph {
     static func symbol(for emoji: String, isMine: Bool) -> String? {
         symbols[emoji].map { isMine ? $0.filled : $0.outline }
     }
+
+    /// Le contour se dessine aussi appuyé que le cœur pour ❤️ 🤣 👍 ; le pouce
+    /// négatif reste DISCRET (#24827) : il a un vrai effet sur le commentaire,
+    /// et on ne le touche pas par mégarde.
+    static func isDiscreet(_ emoji: String) -> Bool { emoji == "👎" }
 }
 
 /// Une réaction : son glyphe, son compte, et le rebond qui répond au doigt.
@@ -163,7 +198,7 @@ private struct CommentReactionChip: View {
             .padding(.vertical, MeeshySpacing.xxs)
             .background(Capsule(style: .continuous).fill(accent.opacity(entry.isMine ? MeeshyOpacity.light : 0)))
             .overlay(Capsule(style: .continuous).strokeBorder(accent.opacity(entry.isMine ? MeeshyOpacity.strong : 0), lineWidth: 1))
-            .opacity(entry.isMine || entry.count > 0 ? 1 : MeeshyOpacity.strong)
+            .opacity(entry.isMine || entry.count > 0 || !CommentReactionGlyph.isDiscreet(entry.emoji) ? 1 : MeeshyOpacity.strong)
             .shadow(color: .black.opacity(look.shadowed ? MeeshyOpacity.medium : 0), radius: 2)
             .frame(minHeight: 44)
             .contentShape(Rectangle())
@@ -185,7 +220,7 @@ private struct CommentReactionChip: View {
     private func glyph(accent: Color) -> some View {
         if let symbol = CommentReactionGlyph.symbol(for: entry.emoji, isMine: entry.isMine) {
             Image(systemName: symbol)
-                .font(MeeshyFont.relative(look.glyphSize, weight: .semibold))
+                .font(MeeshyFont.relative(look.glyphSize, weight: CommentReactionGlyph.isDiscreet(entry.emoji) ? .regular : .bold))
                 .foregroundStyle(entry.isMine ? accent : look.countColor)
                 .adaptiveSymbolBounce(value: taps)
         } else {

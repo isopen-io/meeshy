@@ -72,7 +72,7 @@ struct FocalFocusChrome {
                     actions.onShowTranslationDetail?(content.messageId)
                 } label: {
                     focusChip {
-                        Image(systemName: "character.bubble")
+                        Image(systemName: "translate")
                             .font(.caption2.weight(.semibold))
                             .foregroundStyle(focusAccent)
                     }

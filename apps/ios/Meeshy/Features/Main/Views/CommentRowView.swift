@@ -195,28 +195,36 @@ struct CommentRowView: View, Equatable {
             .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: MeeshySpacing.xxs) {
-                CommentAuthorHeader(
-                    comment: comment, readerLanguages: readerLanguages, showOriginal: $showOriginal,
-                    metrics: .overlay, spacing: MeeshySpacing.xs,
-                    separatorFont: MeeshyFont.relative(MeeshyFont.smallSize), separatorColor: theme.textMuted,
-                    time: Text(RelativeTimeFormatter.shortString(for: comment.timestamp))
-                        .font(MeeshyFont.relative(MeeshyFont.smallSize))
-                        .foregroundColor(theme.textMuted)
-                        .accessibilityHidden(true),
-                    hugsText: true
-                ) {
-                    Text(comment.author)
-                        .font(MeeshyFont.relative(authorFont, weight: .semibold))
-                        .foregroundColor(Color(hex: comment.authorColor))
-                        .onTapGesture {
-                            selectedProfileUser = .from(feedComment: comment)
-                        }
-                        .accessibilityAddTraits(.isButton)
-                        .accessibilityLabel(String(format: String(localized: "a11y.comment.author_profile", defaultValue: "Profil de %@", bundle: .main), comment.author))
-                        .accessibilityHint(String(localized: "a11y.comment.author_profile.hint", defaultValue: "Ouvre le profil de l'auteur", bundle: .main))
-                        .accessibilityAction { selectedProfileUser = .from(feedComment: comment) }
-                } translationOffer: {
-                    translationRequestButton
+                // L'auteur à gauche ; la baguette et « … » tout à droite de la
+                // première ligne (#24827). Les langues rejoignent les réactions.
+                HStack(spacing: MeeshySpacing.xs) {
+                    CommentAuthorHeader(
+                        comment: comment, readerLanguages: readerLanguages, showOriginal: $showOriginal,
+                        metrics: .overlay, spacing: MeeshySpacing.xs,
+                        separatorFont: MeeshyFont.relative(MeeshyFont.smallSize), separatorColor: theme.textMuted,
+                        time: Text(RelativeTimeFormatter.shortString(for: comment.timestamp))
+                            .font(MeeshyFont.relative(MeeshyFont.smallSize))
+                            .foregroundColor(theme.textMuted)
+                            .accessibilityHidden(true),
+                        hugsText: true,
+                        showsLanguages: false
+                    ) {
+                        Text(comment.author)
+                            .font(MeeshyFont.relative(authorFont, weight: .semibold))
+                            .foregroundColor(Color(hex: comment.authorColor))
+                            .onTapGesture {
+                                selectedProfileUser = .from(feedComment: comment)
+                            }
+                            .accessibilityAddTraits(.isButton)
+                            .accessibilityLabel(String(format: String(localized: "a11y.comment.author_profile", defaultValue: "Profil de %@", bundle: .main), comment.author))
+                            .accessibilityHint(String(localized: "a11y.comment.author_profile.hint", defaultValue: "Ouvre le profil de l'auteur", bundle: .main))
+                            .accessibilityAction { selectedProfileUser = .from(feedComment: comment) }
+                    } translationOffer: {
+                        EmptyView()
+                    }
+                    Spacer(minLength: 0)
+                    trailingActions
+                        .padding(.vertical, -CommentLine.trim(forHitSide: MeeshyControlSize.tapTarget))
                 }
 
                 // **Le CORPS du commentaire** — texte, citation, média — porte ses
@@ -291,8 +299,8 @@ struct CommentRowView: View, Equatable {
                     CommentUnsentBadge(commentId: comment.id, accentColor: accentColor)
                 }
 
-                // Une seule ligne fine : répondre à gauche, les quatre réactions
-                // serrées puis « Imager » et « … » à droite (#24713).
+                // Une seule ligne fine : répondre à gauche, puis les langues juste
+                // avant les quatre réactions serrées (#24713, #24827).
                 HStack(spacing: MeeshySpacing.xs) {
                     // Réponses plates à 2 niveaux : on peut répondre à un commentaire
                     // racine OU à une réponse, mais une réponse-de-réponse reste affichée
@@ -340,8 +348,11 @@ struct CommentRowView: View, Equatable {
                     }
 
                     Spacer(minLength: 0)
+                    CommentLanguageBlock(comment: comment, readerLanguages: readerLanguages, showOriginal: $showOriginal,
+                                         metrics: .overlay, leadingSeparator: { EmptyView() }) {
+                        translationRequestButton
+                    }
                     CommentReactionBar(reactions: reactions, look: reactionLook) { onReact?($0) }
-                    trailingActions
                 }
                 .padding(.vertical, -CommentReactionBar.rowTrim)
             }
