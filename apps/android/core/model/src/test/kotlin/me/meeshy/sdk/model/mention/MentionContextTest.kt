@@ -111,6 +111,18 @@ class MentionContextTest {
     }
 
     @Test
+    fun `only a member's community salon of unknown openness asks the detail for it (#24605)`() {
+        val salon = ApiConversation(id = "c1", type = "group", currentUserRole = "member", communityId = "k1")
+        assertThat(MentionContext.readsOpenness(salon, "me", isGuest = false, knownOpenCommunity = null)).isTrue()
+        assertThat(MentionContext.readsOpenness(salon, "me", isGuest = false, knownOpenCommunity = false)).isFalse()
+        assertThat(MentionContext.readsOpenness(salon.copy(openCommunity = true), "me", isGuest = false, knownOpenCommunity = null)).isFalse()
+        assertThat(MentionContext.readsOpenness(salon.copy(communityId = null), "me", isGuest = false, knownOpenCommunity = null)).isFalse()
+        assertThat(MentionContext.readsOpenness(salon.copy(type = "direct"), "me", isGuest = false, knownOpenCommunity = null)).isFalse()
+        assertThat(MentionContext.readsOpenness(salon, "me", isGuest = true, knownOpenCommunity = null)).isFalse()
+        assertThat(MentionContext.readsOpenness(salon.copy(currentUserRole = null), "me", isGuest = false, knownOpenCommunity = null)).isFalse()
+    }
+
+    @Test
     fun `the served openness is decoded, and its absence keeps the type's scope`() {
         val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
         val served = json.decodeFromString(ApiConversation.serializer(), """{"id":"c1","type":"group","communityId":"k1","openCommunity":true}""")
