@@ -99,6 +99,23 @@ node scripts/ci/lot-libre.mjs <issue> --moi <ta-branche>   # 0 tu écris · 1 tu
 node scripts/ci/lot-libre.mjs <issue> --chemins <a> <b>    # + le CONTENU, délégué au relevé par chemins
 ```
 
+**`--chemins` RAFRAÎCHIT le distant (≈ 2 min) depuis #24791, et c'est la moitié
+qui manquait.** Le relevé énumérait `refs/remotes/origin/` — ce que le clone a
+FETCHÉ — alors qu'un conteneur de session ne fetche que `dev`, par son nom (§
+« Git Operations » ci-dessous) : **2 refs locales pour 3 702 têtes au distant**,
+et la commande rendait « aucune branche vivante n'écrit » depuis une cécité
+totale. Le 2026-12-19, cela a coûté **trois lots** menés jusqu'à leur PR puis
+cédés (#24774, #24776, #24782) à une PR ouverte 40 minutes plus tôt qui écrivait
+les mêmes fichiers. Le relevé SONDE désormais sa complétude
+(`git ls-remote --heads origin`, sans objets) et **une vue partielle rend 2,
+jamais 0** ; `--sans-fetch` en dispense quand le clone est déjà complet. Détail :
+`tasks/lessons/un-releve-qui-lit-sa-vue-locale-du-distant-la-presente-comme-le-distant.md`.
+
+> **Un relevé partiel ne rend pas MOINS de résultats : il rend ZÉRO
+> contention**, et zéro contention a la forme d'une autorisation. Corollaire,
+> valable pour tout outil qui énumère pour conclure : *que rend-il quand son
+> corpus est vide, et cette sortie se distingue-t-elle de « rien à signaler » ?*
+
 La raison d'être de cette commande est une collision MESURÉE : le 2026-12-06,
 **deux sessions ont livré #21946 en parallèle** (PR #22162 poussée à 02:54, PR
 #22179 à 05:52 — avec, à cet instant, une PR ouverte depuis 2 h 32 portant

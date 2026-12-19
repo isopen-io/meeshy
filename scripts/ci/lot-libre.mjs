@@ -225,7 +225,18 @@ const selfTest = () => {
   const seul = resume({ issue: 21946, reclams: [r[0]], moi: 'claude/exciting-planck-hsesii' });
   assert.equal(seul.code, 0, 'ma seule réclamation ne me bloque pas');
 
-  console.log('lot-libre --self-test : 32 cas tenus');
+  // --- #24791 : LE PIRE DES DEUX VERDICTS GAGNE ---
+  //
+  // Le code du relevé par chemins sortait dans le vide : une contention TROUVÉE
+  // sur un chemin, ou une vue partielle du distant, laissait la commande dire
+  // « 0 tu écris » parce que le balayage des PR, lui, n'avait rien vu.
+  assert.equal(pireCode(0, 0), 0, 'rien nulle part : on écrit');
+  assert.equal(pireCode(0, 1), 1, 'une contention de CHEMIN fait céder, même sans PR qui réclame');
+  assert.equal(pireCode(1, 0), 1, 'une PR qui réclame fait céder, même sans contention de chemin');
+  assert.equal(pireCode(0, 2), 2, 'une vue partielle du distant n\'est PAS une autorisation');
+  assert.equal(pireCode(2, 1), 2, 'on ne sait pas domine on cède');
+
+  console.log('lot-libre --self-test : 37 cas tenus, le pire des deux verdicts compris (#24791)');
 };
 
 const depot = () => {
@@ -247,13 +258,10 @@ const prsOuvertes = () =>
 // Le CONTENU, délégué — jamais réimplémenté. `releve-branches-vivantes.mjs`
 // porte déjà le piège du squash et celui de la base dépassée ; les refaire ici
 // en produirait une jumelle divergente.
-const releveChemins = (chemins) => {
+const releveChemins = (chemins, { fetch = true } = {}) => {
+  const args = ['scripts/releve-branches-vivantes.mjs', ...(fetch ? ['--fetch'] : []), '--chemins', ...chemins];
   try {
-    return execFileSync(
-      'node',
-      ['scripts/releve-branches-vivantes.mjs', '--chemins', ...chemins],
-      { encoding: 'utf8', cwd: new URL('../../', import.meta.url).pathname, stdio: ['ignore', 'pipe', 'pipe'] },
-    );
+    return { sortie: execFileSync('node', args, { encoding: 'utf8', cwd: new URL('../../', import.meta.url).pathname, stdio: ['ignore', 'pipe', 'inherit'] }), code: 0 };
   } catch (error) {
     // UN CODE NON NUL EST SON VERDICT NORMAL, PAS UNE PANNE.
     //
@@ -263,10 +271,21 @@ const releveChemins = (chemins) => {
     // avalant le seul signal qu'elle existe pour relayer. On ne conclut à la
     // panne que si rien n'est venu sur la sortie standard.
     const sortie = error?.stdout?.toString() ?? '';
-    if (sortie.trim() !== '') return sortie;
-    return `relevé par chemins indisponible : ${error.message}`;
+    const code = typeof error?.status === 'number' ? error.status : 2;
+    if (sortie.trim() !== '') return { sortie, code };
+    return { sortie: `relevé par chemins indisponible : ${error.message}`, code: 2 };
   }
 };
+
+/**
+ * **LE PIRE DES DEUX VERDICTS GAGNE** (#24791) — `2` (on ne sait pas) domine
+ * `1` (céder), qui domine `0` (écrire). Le relevé par chemins sortait son code
+ * dans le vide : `main` rendait celui du balayage des PR, si bien qu'une vue
+ * partielle du distant — ou une contention TROUVÉE sur un chemin — laissait la
+ * commande dire `0`. Le contrat annoncé (« 0 tu écris · 1 tu cèdes · 2 lecture
+ * impossible ») ne portait que sur sa moitié.
+ */
+export const pireCode = (...codes) => (codes.includes(2) ? 2 : codes.includes(1) ? 1 : 0);
 
 const drapeau = (nom) => {
   const i = process.argv.indexOf(nom);
@@ -276,7 +295,7 @@ const drapeau = (nom) => {
 const main = () => {
   const issue = Number(process.argv.slice(2).find((a) => /^\d+$/.test(a)));
   if (!Number.isFinite(issue) || issue <= 0) {
-    console.error('usage : node scripts/ci/lot-libre.mjs <issue> [--moi <branche>] [--chemins a b…] [--json]');
+    console.error('usage : node scripts/ci/lot-libre.mjs <issue> [--moi <branche>] [--chemins a b…] [--sans-fetch] [--json]');
     process.exit(2);
   }
 
@@ -299,7 +318,9 @@ const main = () => {
     for (const ligne of verdict.lignes) console.log(ligne);
     if (chemins.length > 0) {
       console.log('\n— et le CONTENU, par chemins (releve-branches-vivantes.mjs) —');
-      console.log(releveChemins(chemins));
+      const parChemins = releveChemins(chemins, { fetch: !process.argv.includes('--sans-fetch') });
+      console.log(parChemins.sortie);
+      process.exit(pireCode(verdict.code, parChemins.code));
     }
   }
   process.exit(verdict.code);
