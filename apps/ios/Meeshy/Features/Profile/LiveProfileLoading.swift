@@ -28,6 +28,11 @@ final class LiveProfileLoading: ProfileLoading {
         await SearchIndex.shared.indexUsers([user])
     }
 
+    /// Ma fiche gardée suit mon compte (#24912) : toutes les entrées qui me désignent reçoivent mes modifications.
+    nonisolated static func repaintOwnEdits(from me: MeeshyUser) async {
+        await CacheCoordinator.shared.profiles.repaintEverywhere { $0.carryingOwnEdits(from: me) }
+    }
+
     func cachedStats(for userId: String) async -> CacheResult<[UserStats]> {
         await CacheCoordinator.shared.profileStats.load(for: userId)
     }
