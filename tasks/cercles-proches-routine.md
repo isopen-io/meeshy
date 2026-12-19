@@ -3828,3 +3828,18 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   famille des binaires absents), `shared` vert (14 085).
 - Prochain : #24709 (iOS « jusqu'à l'arrivée » + Live Activity), puis #24711 web, #24710 Android ; #23359 attend sa
   décision d'échéance.
+
+## 2026-12-19 — réveil de 01 h 13 UTC : le web dit dans combien de temps un proche arrive (#24711)
+
+- Reprise : #24712 (#24706) fusionnée, aucune PR cercles ouverte. Lot pris : #24711, la moitié web de « jusqu'à
+  l'arrivée » (`lot-libre.mjs` : LIBRE), vérifiable entièrement en conteneur ; #24709 (iOS + Live Activity) reste le
+  suivant, il ne se prouve que par la CI macOS.
+- Web : `decodeSharedLocation` lit `arrival` (deux champs bornés, rien d'autre) ; `lib/shared-locations/arrival.ts`
+  compte les minutes jusqu'à `arrivesAt` (minute entamée, jamais négatif : « Arrive ») et ne dit rien si la position
+  qui la porte a cinq minutes ou plus. La fiche de la carte l'écrit (« Arrive dans 12 min · 2,4 km »), l'épingle porte
+  la pastille courte et la phrase entière dans son nom accessible ; hors ligne, rien. Le direct remplace la ligne
+  entière : un `share-changed` sans `arrival` l'efface (témoin sur le store). Trois clés, sept langues.
+- Témoins : `arrival.test.ts` (10) et `shared-locations-arrival-ui.test.tsx` (5), rouges avant. Suites carte et
+  positions (820), `tsc` web, `gates-transverses web` (1 047) et voie de parité web (2 636) verts.
+- Prochain : #24709 (iOS « jusqu'à l'arrivée » + Live Activity), puis #24710 Android ; #23359 attend sa décision
+  d'échéance.
