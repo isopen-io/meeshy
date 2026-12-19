@@ -74,11 +74,21 @@ export type SharedLocationArrivalLiveActivityState = {
 };
 
 /**
- * Comment pousser une mise à jour : `staleAtUnix` (la péremption, l'échéance du lecteur), et
- * `urgent` — priorité 10 quand l'heure d'arrivée change, 5 quand seule la distance bouge, pour
- * ménager le budget de poussées qu'iOS accorde à une Activité.
+ * Comment pousser une mise à jour : `staleAtUnix` (la péremption, l'échéance du lecteur),
+ * `timestampUnix` (l'heure du RELEVÉ, jamais celle de l'envoi : ActivityKit écarte un état plus
+ * ancien que celui qu'il montre, donc deux poussées qui se doublent ne remettent pas une heure
+ * périmée) et `urgent` — priorité 10 quand l'heure d'arrivée bouge d'au moins
+ * `SHARED_LOCATION_ARRIVAL_URGENT_SHIFT_SECONDS`, 5 sinon, pour ménager le budget de poussées
+ * qu'iOS accorde à une Activité.
  */
 export type SharedLocationLiveActivityUpdateOptions = {
   readonly staleAtUnix: number;
+  readonly timestampUnix: number;
   readonly urgent: boolean;
 };
+
+/** Un écart d'heure d'arrivée qui mérite la priorité 10 : deux minutes, au-delà du bruit de l'arrondi à la minute. */
+export const SHARED_LOCATION_ARRIVAL_URGENT_SHIFT_SECONDS = 120;
+
+/** Au plus une mise à jour NON urgente par lecteur et par sujet dans cette fenêtre ; la suivante porte l'état du moment. */
+export const SHARED_LOCATION_ARRIVAL_UPDATE_MIN_INTERVAL_SECONDS = 15;

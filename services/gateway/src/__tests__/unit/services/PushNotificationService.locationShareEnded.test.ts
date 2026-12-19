@@ -223,7 +223,7 @@ describe('la poussée « liveactivity » de mise à jour de l\'arrivée (#24881)
 
   it('APNs : event update, l\'état d\'arrivée seul, la péremption ; ni alerte, ni son, ni disparition, ni coordonnée', async () => {
     const svc = await service();
-    const result = await svc.sendLiveActivityUpdate({ token: JETON, apnsEnvironment: 'production' }, ETAT, { staleAtUnix: 1_766_003_600, urgent: true });
+    const result = await svc.sendLiveActivityUpdate({ token: JETON, apnsEnvironment: 'production' }, ETAT, { staleAtUnix: 1_766_003_600, timestampUnix: 1_765_999_000, urgent: true });
 
     expect(result).toEqual(expect.objectContaining({ success: true }));
     const [note, token] = mockApnsSend.mock.calls[0] as [Record<string, any>, string];
@@ -231,7 +231,7 @@ describe('la poussée « liveactivity » de mise à jour de l\'arrivée (#24881)
     expect(note.topic).toBe('me.meeshy.app.push-type.liveactivity');
     expect(note.pushType).toBe('liveactivity');
     expect(note.priority).toBe(10);
-    expect(note.aps).toEqual({ timestamp: expect.any(Number), event: 'update', 'content-state': ETAT, 'stale-date': 1_766_003_600 });
+    expect(note.aps).toEqual({ timestamp: 1_765_999_000, event: 'update', 'content-state': ETAT, 'stale-date': 1_766_003_600 });
     expect(note.alert).toBeUndefined();
     expect(note.sound).toBeUndefined();
     expect(JSON.stringify(note)).not.toMatch(/latitude|longitude|precision|radius|dismissal/);
@@ -239,7 +239,7 @@ describe('la poussée « liveactivity » de mise à jour de l\'arrivée (#24881)
 
   it('une mise à jour non urgente part en priorité 5', async () => {
     const svc = await service();
-    await svc.sendLiveActivityUpdate({ token: JETON, apnsEnvironment: 'production' }, ETAT, { staleAtUnix: 1_766_003_600, urgent: false });
+    await svc.sendLiveActivityUpdate({ token: JETON, apnsEnvironment: 'production' }, ETAT, { staleAtUnix: 1_766_003_600, timestampUnix: 1_765_999_000, urgent: false });
     const [note] = mockApnsSend.mock.calls[0] as [Record<string, any>];
     expect(note.priority).toBe(5);
   });

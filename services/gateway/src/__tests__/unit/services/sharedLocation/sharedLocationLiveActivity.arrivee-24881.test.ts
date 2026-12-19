@@ -94,13 +94,13 @@ describe('la mise à jour de l\'Activité', () => {
         event: 'update',
         token: JETON_ARRIVEE,
         state: { arrivesAtUnix: unix(T0 + 10 * MINUTE), remainingMeters: 1_800 },
-        options: { staleAtUnix: unix(T0 + 60 * MINUTE), urgent: true },
+        options: { staleAtUnix: unix(T0 + 60 * MINUTE), timestampUnix: unix(T0 + MINUTE), urgent: true },
       },
     ]);
     expect(JSON.stringify(poussees)).not.toMatch(/latitude|longitude|48\.8|2\.35|precision|radius/);
   });
 
-  it('la même heure d\'arrivée et une distance qui bouge : une mise à jour NON urgente', async () => {
+  it('la même heure d\'arrivée et une distance qui bouge : une mise à jour NON urgente, au plus une par fenêtre', async () => {
     const { m, deps, poussees, vider } = branche();
     await startSharedLocation(deps, EMETTEUR, { recipients: [{ userId: AMI, precision: 'exact' }], durationMinutes: 60, position: EN_ROUTE });
     await enregistrer(m, AMI, 'shared-location-arrival', JETON_ARRIVEE);
@@ -110,6 +110,29 @@ describe('la mise à jour de l\'Activité', () => {
     await updateSharedLocation(deps, EMETTEUR, { ...PARIS, latitude: 48.857, arrival: { etaSeconds: 12 * 60, remainingMeters: 2_300 } });
     await vider();
     expect(poussees).toEqual([expect.objectContaining({ event: 'update', state: { arrivesAtUnix: unix(T0 + 12 * MINUTE), remainingMeters: 2_300 }, options: expect.objectContaining({ urgent: false }) })]);
+
+    m.avancer(5_000);
+    await updateSharedLocation(deps, EMETTEUR, { ...PARIS, latitude: 48.858, arrival: { etaSeconds: 12 * 60 - 5, remainingMeters: 2_200 } });
+    await vider();
+    expect(poussees).toHaveLength(1);
+
+    m.avancer(15_000);
+    await updateSharedLocation(deps, EMETTEUR, { ...PARIS, latitude: 48.859, arrival: { etaSeconds: 12 * 60 - 20, remainingMeters: 2_100 } });
+    await vider();
+    expect(poussees.map((p) => p.state.remainingMeters)).toEqual([2_300, 2_100]);
+  });
+
+  it('une heure qui bouge d\'une seule minute n\'est pas urgente ; de deux minutes, elle l\'est et passe la fenêtre', async () => {
+    const { m, deps, poussees, vider } = branche();
+    await startSharedLocation(deps, EMETTEUR, { recipients: [{ userId: AMI, precision: 'exact' }], durationMinutes: 60, position: EN_ROUTE });
+    await enregistrer(m, AMI, 'shared-location-arrival', JETON_ARRIVEE);
+    await updateSharedLocation(deps, EMETTEUR, { ...PARIS, latitude: 48.857, arrival: { etaSeconds: 13 * 60, remainingMeters: 2_437 } });
+    await updateSharedLocation(deps, EMETTEUR, { ...PARIS, latitude: 48.858, arrival: { etaSeconds: 15 * 60, remainingMeters: 2_437 } });
+    await vider();
+    expect(poussees.map((p) => [p.state.arrivesAtUnix, p.options?.urgent])).toEqual([
+      [unix(T0 + 13 * MINUTE), false],
+      [unix(T0 + 15 * MINUTE), true],
+    ]);
   });
 
   it('un relevé qui ne change pas l\'arrivée servie ne pousse rien', async () => {
@@ -135,6 +158,44 @@ describe('la mise à jour de l\'Activité', () => {
 });
 
 describe('la fin de l\'Activité', () => {
+  it('une baisse de précision publiée PENDANT l\'enregistrement : le jeton est retiré, l\'appareil reçoit null', async () => {
+    const { m, deps } = branche();
+    await startSharedLocation(deps, EMETTEUR, { recipients: [{ userId: AMI, precision: 'exact' }], durationMinutes: 60, position: EN_ROUTE });
+    const cache = m.deps.cache;
+    let baisse: Promise<unknown> | null = null;
+    const course = {
+      ...m.deps,
+      cache: new Proxy(cache, {
+        get: (target, prop) =>
+          prop === 'set'
+            ? async (key: string, value: string, ttl: number) => {
+                if (key.startsWith('shared-location-la:') && baisse === null) {
+                  baisse = startSharedLocation(deps, EMETTEUR, { recipients: [{ userId: AMI, precision: 'neighborhood' }], durationMinutes: 60 });
+                  await baisse;
+                }
+                return target.set(key, value, ttl);
+              }
+            : Reflect.get(target, prop),
+      }) as typeof cache,
+    };
+    const rendu = await registerSharedLocationLiveActivityToken(course, { readerId: AMI, registration: { kind: 'shared-location-arrival', subjectUserId: EMETTEUR, token: JETON_ARRIVEE } });
+    expect(baisse).not.toBeNull();
+    expect(rendu).toBeNull();
+    expect(await readSharedLocationLiveActivityTokens(cache, AMI, m.deps.now())).toEqual([]);
+  });
+
+  it('une baisse de précision par liste seule clôt l\'Activité d\'arrivée', async () => {
+    const { m, deps, poussees, vider } = branche();
+    await startSharedLocation(deps, EMETTEUR, { recipients: [{ userId: AMI, precision: 'exact' }], durationMinutes: 60, position: EN_ROUTE });
+    await enregistrer(m, AMI, 'shared-location-arrival', JETON_ARRIVEE);
+    await vider();
+    poussees.length = 0;
+    await startSharedLocation(deps, EMETTEUR, { recipients: [{ userId: AMI, precision: 'neighborhood' }], durationMinutes: 60 });
+    await vider();
+    expect(poussees.map((p) => [p.event, p.token])).toEqual([['end', JETON_ARRIVEE]]);
+    expect(await readSharedLocationLiveActivityTokens(m.deps.cache, AMI, m.deps.now())).toEqual([]);
+  });
+
   it('l\'arrivée qui disparaît clôt l\'Activité d\'arrivée et efface son jeton ; celle du partage reste', async () => {
     const { m, deps, poussees, vider } = branche();
     await startSharedLocation(deps, EMETTEUR, { recipients: [{ userId: AMI, precision: 'exact' }], durationMinutes: 60, position: EN_ROUTE });
@@ -165,7 +226,7 @@ describe('la fin de l\'Activité', () => {
     const { m, pushDeps, poussees } = branche();
     await startSharedLocation(m.deps, EMETTEUR, { recipients: [{ userId: AMI, precision: 'exact' }], durationMinutes: 60, position: EN_ROUTE });
     await enregistrer(m, AMI, 'shared-location', JETON_PARTAGE);
-    await pushSharedLocationArrival(pushDeps, { readerId: AMI, emitterId: EMETTEUR, arrival: null, previous: undefined, expiresAt: new Date(T0 + 60 * MINUTE).toISOString() });
+    await pushSharedLocationArrival(pushDeps, { readerId: AMI, emitterId: EMETTEUR, arrival: null, previous: undefined, expiresAt: new Date(T0 + 60 * MINUTE).toISOString(), updatedAt: new Date(T0).toISOString() });
     expect(poussees).toEqual([]);
     expect(await readSharedLocationLiveActivityTokens(m.deps.cache, AMI, m.deps.now())).toHaveLength(1);
   });

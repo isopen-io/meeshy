@@ -16,6 +16,8 @@ export type SharedLocationArrivalSignal = {
   readonly arrival: SharedLocationServedArrival | null;
   readonly previous: SharedLocationServedArrival | null | undefined;
   readonly expiresAt: string;
+  /** L'heure du relevé servi à ce lecteur exact (`updatedAt` de la projection). */
+  readonly updatedAt: string;
 };
 
 export type SharedLocationDeparted = {
@@ -33,5 +35,5 @@ export function signalSharedLocationArrival(
   const previous = delivery.before === null ? undefined : (delivery.before.arrival ?? null);
   const arrival = delivery.projection.arrival ?? null;
   if (arrival === null && previous === null) return;
-  arrivalServed({ readerId: delivery.readerId, emitterId, arrival, previous, expiresAt: delivery.projection.expiresAt });
+  arrivalServed({ readerId: delivery.readerId, emitterId, arrival, previous, expiresAt: delivery.projection.expiresAt, updatedAt: delivery.projection.updatedAt });
 }

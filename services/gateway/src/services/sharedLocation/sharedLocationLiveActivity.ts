@@ -24,6 +24,8 @@
 import {
   LIVE_ACTIVITY_TOKENS_PER_ACCOUNT_MAX,
   LOCATION_SHARE_ENDED_PUSH_TYPE,
+  SHARED_LOCATION_ARRIVAL_UPDATE_MIN_INTERVAL_SECONDS,
+  SHARED_LOCATION_ARRIVAL_URGENT_SHIFT_SECONDS,
   type LiveActivityTokenKind,
   type LiveActivityTokenRegistered,
   type LiveActivityTokenRegistration,
@@ -115,7 +117,10 @@ export async function readSharedLocationLiveActivityTokens(cache: SharedLocation
 /**
  * Range le jeton d'un lecteur SERVI par le partage courant du sujet, jusqu'à son échéance ;
  * rend `null` (rien rangé) à qui ne l'est pas. Le même jeton réenregistré remplace l'ancien.
- * Un jeton d'ARRIVÉE n'est rangé qu'au lecteur EXACT : aucun autre ne reçoit d'arrivée.
+ * Un jeton d'ARRIVÉE n'est rangé qu'au lecteur EXACT : aucun autre ne reçoit d'arrivée. Sa
+ * précision est RELUE après l'écriture : une baisse publiée entre la lecture et l'écriture a
+ * signalé une arrivée disparue à un lecteur qui n'avait encore aucun jeton, donc rien ne
+ * l'aurait clos — le jeton est retiré et l'appareil reçoit `null`, qui clôt son Activité.
  */
 export async function registerSharedLocationLiveActivityToken(
   deps: SharedLocationRelayDeps,
@@ -132,6 +137,12 @@ export async function registerSharedLocationLiveActivityToken(
   const kept = (await readSharedLocationLiveActivityTokens(deps.cache, readerId, now)).filter((entry) => entry.token !== token);
   const next = [...kept, { kind: registration.kind, subjectUserId, token, apnsEnvironment: registration.apnsEnvironment ?? 'production', expiresAt }];
   await write(deps.cache, readerId, next.slice(-LIVE_ACTIVITY_TOKENS_PER_ACCOUNT_MAX), now);
+  if (registration.kind === ARRIVAL && (await servedSharedLocationReader(deps, subjectUserId, readerId))?.precision !== 'exact') {
+    const after = deps.now();
+    const kept = (await readSharedLocationLiveActivityTokens(deps.cache, readerId, after)).filter((entry) => entry.token !== token);
+    await write(deps.cache, readerId, kept, after);
+    return null;
+  }
   return { expiresAt };
 }
 
@@ -173,13 +184,18 @@ export function sharedLocationEndPusherOf(deps: SharedLocationEndPushDeps): (end
 }
 
 const unix = (iso: string): number => Math.floor(Date.parse(iso) / 1000);
+const tickKeyOf = (readerId: string, subject: string): string => `shared-location-la-tick:{${readerId.toLowerCase()}}:${subject}`;
+const shiftedEnough = (arrival: SharedLocationServedArrival, previous: SharedLocationServedArrival | null | undefined): boolean =>
+  previous === null || previous === undefined || Math.abs(unix(arrival.arrivesAt) - unix(previous.arrivesAt)) >= SHARED_LOCATION_ARRIVAL_URGENT_SHIFT_SECONDS;
 const sameArrival = (a: SharedLocationServedArrival, b: SharedLocationServedArrival | null | undefined): boolean =>
   b !== null && b !== undefined && a.arrivesAt === b.arrivesAt && a.remainingMeters === b.remainingMeters;
 
 /**
  * Porte UNE arrivée servie aux Activités d'arrivée du lecteur pour ce sujet (#24881) : `update` si
  * elle a changé, `end` (jetons effacés d'abord) si elle a disparu. Les jetons du partage n'en
- * reçoivent rien. Une poussée ratée ne lève jamais.
+ * reçoivent rien. Une mise à jour non urgente (l'heure bouge de moins de deux minutes) part au plus
+ * une fois par fenêtre et par (lecteur, sujet) : un émetteur en mouvement change la distance à
+ * chaque relevé, et iOS bride une Activité qui reçoit trop. Une poussée ratée ne lève jamais.
  */
 export async function pushSharedLocationArrival(deps: SharedLocationEndPushDeps, signal: SharedLocationArrivalSignal): Promise<void> {
   const { arrival, previous } = signal;
@@ -188,12 +204,22 @@ export async function pushSharedLocationArrival(deps: SharedLocationEndPushDeps,
   const subject = signal.emitterId.toLowerCase();
   const isTarget = (token: SharedLocationLiveActivityToken): boolean => token.kind === ARRIVAL && token.subjectUserId === subject;
 
+  const urgent = arrival !== null && shiftedEnough(arrival, previous);
   let targets: readonly SharedLocationLiveActivityToken[] = [];
   await quietly(deps, async () => {
     const now = deps.now();
     const tokens = await readSharedLocationLiveActivityTokens(deps.cache, signal.readerId, now);
-    targets = tokens.filter(isTarget);
-    if (arrival === null && targets.length > 0) await write(deps.cache, signal.readerId, tokens.filter((token) => !isTarget(token)), now);
+    const found = tokens.filter(isTarget);
+    if (arrival === null) {
+      if (found.length > 0) await write(deps.cache, signal.readerId, tokens.filter((token) => !isTarget(token)), now);
+      targets = found;
+      return;
+    }
+    if (found.length === 0) return;
+    const tick = tickKeyOf(signal.readerId, subject);
+    if (!urgent && (await deps.cache.get(tick)) !== null) return;
+    await deps.cache.set(tick, '1', SHARED_LOCATION_ARRIVAL_UPDATE_MIN_INTERVAL_SECONDS);
+    targets = found;
   });
   if (arrival === null) {
     const state: SharedLocationLiveActivityEndState = { endedAt: new Date(deps.now()).toISOString() };
@@ -201,7 +227,7 @@ export async function pushSharedLocationArrival(deps: SharedLocationEndPushDeps,
     return;
   }
   const state: SharedLocationArrivalLiveActivityState = { arrivesAtUnix: unix(arrival.arrivesAt), remainingMeters: arrival.remainingMeters };
-  const options: SharedLocationLiveActivityUpdateOptions = { staleAtUnix: unix(signal.expiresAt), urgent: previous?.arrivesAt !== arrival.arrivesAt };
+  const options: SharedLocationLiveActivityUpdateOptions = { staleAtUnix: unix(signal.expiresAt), timestampUnix: unix(signal.updatedAt), urgent };
   await Promise.all(targets.map((token) => quietly(deps, () => deps.push.liveActivityUpdate({ token: token.token, apnsEnvironment: token.apnsEnvironment }, state, options))));
 }
 
