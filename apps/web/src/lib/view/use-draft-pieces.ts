@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
+import { releasePreviewUrl } from '@/lib/send/attachment-preview-url';
 import { addPendingAttachment, fileSignature, type PendingAttachment } from '@/lib/send/attachments';
 import { isProtectedComposition, type ComposeProtection } from '@/lib/send/compose-protection';
 import type { DraftPiecesOutcome, DraftPiecesStore } from '@/lib/send/draft-pieces';
@@ -28,7 +29,7 @@ const NOTHING: readonly PendingAttachment[] = [];
 
 const selectionKey = (pieces: readonly PendingAttachment[]): string => pieces.map((piece) => fileSignature(piece.file)).join('\u0001');
 
-/** Ce que le disque porte après une écriture : la sélection rangée, rien (gardée, trop lourde), ou l'inconnu (aucun IndexedDB). */
+/** Ce que le disque porte après une écriture : la sélection rangée, rien (gardée, trop lourde), ou l'inconnu (rien d'écrit). */
 function diskAfter(outcome: DraftPiecesOutcome, key: string): string | null {
   if (outcome === 'kept') return key;
   if (outcome === 'unavailable') return null;
@@ -41,12 +42,17 @@ function diskAfter(outcome: DraftPiecesOutcome, key: string): string | null {
  * - **Rien ne se range avant que la lecture ait rendu** : la sélection vide du
  *   montage effacerait sinon le brouillon qu'on s'apprête à relire.
  * - **Une liaison qui change** (un autre compte prend l'onglet, #19626) lâche
- *   les pièces en mémoire : elles ne se montrent ni ne se rangent sous l'autre.
- *   Celles de l'ancien lecteur restent sous SA clé.
+ *   les pièces en mémoire, et leurs vignettes avec : elles ne se montrent ni ne
+ *   se rangent sous l'autre. Celles de l'ancien lecteur restent sous SA clé.
  * - **Ce qui ne tient pas est DIT** (`onNotKept`) ; le texte, rangé ailleurs, reste.
  * - **Relire ne réécrit rien** : une sélection identique à ce que le disque
  *   porte ne repart pas — sauf protection armée ou port neuf (régime servi
  *   changé), qui doivent pouvoir l'effacer.
+ * - **Seul le DERNIER rangement parle** : un rangement dépassé qui s'achève ne
+ *   dit plus ce que le disque porte (une pièce retirée entre-temps
+ *   ressusciterait au rechargement), ni un refus qui ne vaut plus.
+ * - **Une lecture qui ne rend rien ne re-rend rien** : le composeur ne repasse
+ *   que s'il a une sélection à ranger.
  */
 export function useDraftPieces(params: {
   readonly port: DraftPiecesPort | undefined;
@@ -66,18 +72,26 @@ export function useDraftPieces(params: {
      rien, mais un port neuf (la conversation passée e2ee) rejuge ce qui est rangé. `null` : inconnu. */
   const onDisk = useRef<string | null>(null);
   const judgedBy = useRef<DraftPiecesPort | undefined>(undefined);
+  /* Le numéro du dernier rangement demandé : un rangement dépassé (ou d'une autre liaison) qui s'achève se tait. */
+  const latestSave = useRef(0);
   const notKept = useRef(params.onNotKept);
   notKept.current = params.onNotKept;
   const protectionRef = useRef(protection);
   protectionRef.current = protection;
+  const pendingNow = useRef(pending);
+  pendingNow.current = pending;
   const binding = port?.binding;
 
   useEffect(() => {
     if (port === undefined) return undefined;
-    if (boundTo.current !== null && boundTo.current !== port.binding) setPending(() => NOTHING);
+    if (boundTo.current !== null && boundTo.current !== port.binding) {
+      pendingNow.current.forEach((piece) => releasePreviewUrl(piece.localId));
+      setPending(() => NOTHING);
+    }
     boundTo.current = port.binding;
     restoredFor.current = null;
     onDisk.current = null;
+    latestSave.current += 1;
     let live = true;
     port
       .load()
@@ -88,7 +102,7 @@ export function useDraftPieces(params: {
         judgedBy.current = port;
         restoredFor.current = port.binding;
         if (restored.length > 0) setPending((current) => withRestored(restored, current));
-        setRestoredTick((tick) => tick + 1);
+        else if (pendingNow.current.length > 0) setRestoredTick((tick) => tick + 1);
       });
     return () => {
       live = false;
@@ -103,10 +117,16 @@ export function useDraftPieces(params: {
     if (!shielded && key === onDisk.current && port === judgedBy.current) return;
     onDisk.current = null;
     judgedBy.current = port;
-    void port.save(pending, protectionRef.current).then((outcome) => {
-      onDisk.current = diskAfter(outcome, key);
-      if (outcome === 'too-heavy') notKept.current();
-    });
+    latestSave.current += 1;
+    const ticket = latestSave.current;
+    void port
+      .save(pending, protectionRef.current)
+      .catch((): DraftPiecesOutcome => 'unavailable')
+      .then((outcome) => {
+        if (ticket !== latestSave.current) return;
+        onDisk.current = diskAfter(outcome, key);
+        if (outcome === 'too-heavy') notKept.current();
+      });
   }, [port, restoredTick, pending, shielded]);
 }
 

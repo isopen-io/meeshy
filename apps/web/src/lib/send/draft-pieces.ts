@@ -1,6 +1,7 @@
 import { AUDIO_KINDS, parseDeclaredOrigin, type AudioKind, type DeclarableOrigin } from '@meeshy/shared/types/content-origin';
 
 import { isEndToEndMode, mayPersistConversationContent } from '@/lib/end-to-end-regime-ledger';
+import { isStorageQuotaError } from '@/lib/storage';
 
 import { pendingAttachmentOf, type PendingAttachment } from './attachments';
 import { isProtectedComposition, type ComposeProtection } from './compose-protection';
@@ -22,8 +23,11 @@ import type { DeviceRecords } from './device-records';
  *   qu'elle efface. Il s'écrit AVANT le brouillon : une écriture coupée laisse
  *   au pire une entrée de trop, jamais une pièce qu'aucune purge ne trouverait.
  * - **Fail-closed** (#18991) : conversation fermée au clair (servie ou apprise
- *   e2ee), composition protégée (éphémère, vue unique, flou) ou lecteur qui
- *   n'est plus connecté ⇒ rien d'écrit, et ce qui était rangé s'efface.
+ *   e2ee) ou composition protégée (éphémère, vue unique, flou) ⇒ rien d'écrit,
+ *   et ce qui était rangé s'efface. Un lecteur qui n'est plus connecté n'écrit
+ *   rien non plus, mais son brouillon reste : un rangement en vol au moment
+ *   d'un changement de compte n'efface pas celui du compte quitté (la
+ *   déconnexion, elle, purge par `forgetScope`).
  * - **Borné.** Au-delà de la borne d'un brouillon ou du compte, ou quand le
  *   navigateur est plein, rien de partiel ne reste et l'appelant le DIT.
  *   Sans IndexedDB (navigation privée), rien ne lève : les pièces restent en
@@ -37,7 +41,11 @@ export const DRAFT_PIECES_ACCOUNT_MAX_BYTES = 250 * MEBIBYTE;
 export const draftPiecesRecordKey = (scope: string, conversationId: string): string => `composer-draft-pieces:${scope}:${conversationId}`;
 export const draftPiecesIndexKey = (scope: string): string => `composer-draft-pieces-index:${scope}`;
 
-/** `kept` : rangé (ou rien à ranger) · `withheld` : gardé en mémoire par la garde · `too-heavy` : borne ou quota · `unavailable` : aucun IndexedDB. */
+/**
+ * `kept` : rangé (ou rien à ranger) · `withheld` : gardé en mémoire par la garde, le disque n'en porte plus rien ·
+ * `too-heavy` : borne ou quota, le disque n'en porte plus rien · `unavailable` : rien d'écrit et le disque est
+ * INCONNU (aucun IndexedDB, ou un lecteur qui n'est plus connecté et dont le brouillon reste tel qu'il l'a laissé).
+ */
 export type DraftPiecesOutcome = 'kept' | 'withheld' | 'too-heavy' | 'unavailable';
 
 export type DraftPiecesGuard = {
@@ -103,10 +111,6 @@ const indexOf = (value: unknown): StoredIndex => {
   return Object.fromEntries(Object.entries(value).filter((entry): entry is [string, number] => typeof entry[1] === 'number' && Number.isFinite(entry[1])));
 };
 
-/* Un `DOMException` n'hérite pas d'`Error` partout : le nom seul fait foi. */
-const isQuotaRefusal = (error: unknown): boolean =>
-  typeof error === 'object' && error !== null && (error as { readonly name?: unknown }).name === 'QuotaExceededError';
-
 const weightOf = (pieces: readonly PendingAttachment[]): number => pieces.reduce((sum, piece) => sum + piece.file.size, 0);
 
 export function createDraftPiecesStore(params: {
@@ -140,8 +144,7 @@ export function createDraftPiecesStore(params: {
 
   const sealed = (conversationId: string, servedMode: string | null | undefined): boolean => isEndToEndMode(servedMode) || !mayPersist(conversationId);
 
-  const withheld = (scope: string, conversationId: string, guard: DraftPiecesGuard): boolean =>
-    !mayWrite(scope) || sealed(conversationId, guard.servedMode) || isProtectedComposition(guard.protection);
+  const shut = (conversationId: string, guard: DraftPiecesGuard): boolean => sealed(conversationId, guard.servedMode) || isProtectedComposition(guard.protection);
 
   const keep = async (scope: string, conversationId: string, pieces: readonly PendingAttachment[]): Promise<DraftPiecesOutcome> => {
     const weight = weightOf(pieces);
@@ -161,10 +164,12 @@ export function createDraftPiecesStore(params: {
     serial(async () => {
       try {
         if (pieces.length === 0) return await erase(scope, conversationId).then((): DraftPiecesOutcome => 'kept');
-        if (withheld(scope, conversationId, guard)) return await erase(scope, conversationId).then((): DraftPiecesOutcome => 'withheld');
+        /* Un lecteur qui n'est plus connecté (déconnexion, autre compte) : rien d'écrit, et son brouillon reste tel qu'il l'a laissé. */
+        if (!mayWrite(scope)) return 'unavailable';
+        if (shut(conversationId, guard)) return await erase(scope, conversationId).then((): DraftPiecesOutcome => 'withheld');
         return await keep(scope, conversationId, pieces);
       } catch (error) {
-        if (!isQuotaRefusal(error)) return 'unavailable';
+        if (!isStorageQuotaError(error)) return 'unavailable';
         await erase(scope, conversationId).catch(() => undefined);
         return 'too-heavy';
       }

@@ -1,6 +1,7 @@
 import { photoTrackOf } from '@meeshy/shared/utils/game/photo-catch-up';
 
 import type { PhotoEnv as DevelopEnv } from '@/lib/media/photo-develop';
+import { isStorageQuotaError } from '@/lib/storage';
 
 import type { PhotoEmblem, PhotoMoment } from './moments';
 
@@ -176,11 +177,6 @@ export const notebookSizeLabel = (bytes: number, language: string): string => {
   );
 };
 
-const QUOTA_ERRORS: readonly string[] = ['QuotaExceededError', 'NS_ERROR_DOM_QUOTA_REACHED'];
-
-const isQuotaError = (error: unknown): boolean =>
-  typeof error === 'object' && error !== null && 'name' in error && typeof error.name === 'string' && QUOTA_ERRORS.includes(error.name);
-
 export function createNotebook(params: {
   readonly backend: NotebookBackend | null;
   readonly now: () => Date;
@@ -245,7 +241,7 @@ export function createNotebook(params: {
         });
         return 'kept';
       } catch (error) {
-        return isQuotaError(error) ? 'no-space' : 'unavailable';
+        return isStorageQuotaError(error) ? 'no-space' : 'unavailable';
       }
     },
 
