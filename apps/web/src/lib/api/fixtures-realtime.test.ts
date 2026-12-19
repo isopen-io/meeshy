@@ -7,7 +7,7 @@ import {
 } from '@meeshy/shared/utils/attachment-protection';
 
 import { CALL_PEER_FLAG } from './fixtures-call-ack';
-import { CALL_PEER_USER_ID } from './fixtures-call-peer';
+import { CALL_PEER_USER_ID, type FixtureCallPeerProbe } from './fixtures-call-peer';
 import { VIEWER_ID } from './fixtures-base';
 import { CONVERSATIONS, conversationsWithSurged, resetSurgedConversationsForTests } from './fixtures';
 import {
@@ -319,4 +319,119 @@ describe('createFixturesSocketClient (#5793) — le bouchon de fixtures', () => 
       else Object.defineProperty(globalThis, 'RTCPeerConnection', original);
     }
   });
+});
+
+/**
+ * **LE BOUCHON N'A QU'UNE PORTE VERS LE PAIR** (#24790) — `c6248b0e6` a refermé
+ * le trou de #24461 (l'offre SDP partie `emitWithAck` n'atteignait plus le pair
+ * armé) en nommant `call:signal` dans le chemin accusé. Le trou est bouché ; le
+ * PIÈGE restait armé : une seconde porte qui ne reconnaît que trois événements
+ * de contrôle **jette tout le reste en silence**, et se réveillerait au prochain
+ * envoi qui passe du `emit` nu au `request` accusé — pour une raison sans
+ * rapport avec le pair, comme #24461 bornant une attente à 3 s.
+ *
+ * Ce témoin ne nomme donc AUCUN événement comme spécial : il compare les deux
+ * portes sur chaque famille, et c'est l'ÉCART qui le fait rougir. Une liste
+ * d'événements serait à tenir à jour ; une égalité, non.
+ *
+ * Leçon : `tasks/lessons/un-accuse-est-la-reponse-du-transport-pas-une-autre-facon-d-envoyer.md`.
+ */
+/** Ce que le témoin OBSERVE du pair : sa sonde, plus les réponses qu'il a diffusées sur la socket. */
+type PeerSight = FixtureCallPeerProbe & { readonly answers: () => readonly unknown[] };
+
+describe('le bouchon livre par UNE porte, accusé ou non (#24790)', () => {
+  /** `callPeerArmed()` lit `localStorage` ; sans navigateur, le témoin pose les deux globales qu'il exige, et les retire. */
+  const armPeer = (): (() => void) => {
+    const restorers: Array<() => void> = [];
+    const place = (name: string, value: unknown): void => {
+      const had = name in globalThis;
+      const previous = Reflect.get(globalThis, name);
+      Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+      restorers.push(() => {
+        if (had) Object.defineProperty(globalThis, name, { value: previous, configurable: true, writable: true });
+        else Reflect.deleteProperty(globalThis, name);
+      });
+    };
+    const stored = new Map<string, string>([[CALL_PEER_FLAG, '1']]);
+    place('localStorage', {
+      getItem: (key: string) => stored.get(key) ?? null,
+      setItem: (key: string, value: string) => void stored.set(key, value),
+      removeItem: (key: string) => void stored.delete(key),
+    });
+    /* `fixtures-realtime.ts` expose la sonde sur `window` ; sans navigateur, le témoin le fait pointer ici.
+       La sonde d'un témoin PRÉCÉDENT survivrait à son `window` : on la retire, pour ne jamais compter la sienne. */
+    if (!('window' in globalThis)) place('window', globalThis);
+    place('__meeshyFixtureCallPeer', undefined);
+    place('RTCPeerConnection', function stub() {
+      const connection = {
+        signalingState: 'stable',
+        remoteDescription: null as unknown,
+        localDescription: { sdp: 'v=0 answer-du-pair' } as { sdp: string } | null,
+        onicecandidate: null,
+        onnegotiationneeded: null,
+        ondatachannel: null,
+        setRemoteDescription: async (description: unknown) => void (connection.remoteDescription = description),
+        setLocalDescription: async () => undefined,
+        addIceCandidate: async () => undefined,
+        getTransceivers: () => [],
+        getStats: async () => new Map(),
+      };
+      return connection;
+    });
+    return () => {
+      for (const restore of restorers.reverse()) restore();
+    };
+  };
+
+  const settle = async (): Promise<void> => {
+    for (let turn = 0; turn < 8; turn += 1) await new Promise((resolve) => setTimeout(resolve, 0));
+  };
+
+  /**
+   * Chaque FAMILLE que le pair sait recevoir, une par sonde observable. Aucune
+   * n'est « celle du signalement » : le témoin les traite toutes pareil.
+   */
+  const FAMILIES: ReadonlyArray<{ readonly what: string; readonly event: string; readonly payload: (callId: string) => unknown; readonly seen: (peer: PeerSight) => unknown }> = [
+    { what: 'une description SDP', event: CLIENT_EVENTS.CALL_SIGNAL, payload: (callId) => ({ callId, signal: { type: 'offer', sdp: 'v=0 offre-appelant', from: VIEWER_ID, to: CALL_PEER_USER_ID, negotiationId: 1 } }), seen: (peer) => peer.answers().length },
+    { what: 'un basculement de média', event: CLIENT_EVENTS.CALL_TOGGLE_VIDEO, payload: (callId) => ({ callId, enabled: true }), seen: (peer) => peer.toggles.length },
+    { what: 'un rapport de qualité', event: CLIENT_EVENTS.CALL_QUALITY_REPORT, payload: (callId) => ({ callId, level: 'good' }), seen: (peer) => peer.reports.length },
+    { what: 'un segment de transcription', event: CLIENT_EVENTS.CALL_TRANSCRIPTION_ACTIVE, payload: (callId) => ({ callId, active: true }), seen: (peer) => peer.transcripts.length },
+    { what: 'une invitation', event: CLIENT_EVENTS.CALL_INVITE_PARTICIPANT, payload: (callId) => ({ callId, userId: 'u-bruno' }), seen: (peer) => peer.controls.length },
+  ];
+
+  /** Compte ce que le pair a vu d'une famille après un envoi par la porte demandée. */
+  const deliveredBy = async (door: 'emit' | 'emitWithAck', family: (typeof FAMILIES)[number]): Promise<unknown> => {
+    const restore = armPeer();
+    const client = createFixturesSocketClient({ base: '', auth: { token: 't', sessionToken: 's' } });
+    const answers: unknown[] = [];
+    client.on(SERVER_EVENTS.CALL_SIGNAL, (payload) => void answers.push(payload));
+    client.connect();
+    const withAck = client.emitWithAck;
+    if (withAck === undefined) throw new Error('le bouchon doit savoir accuser');
+    const ack = await withAck.call(client, CLIENT_EVENTS.CALL_INITIATE, { conversationId: 'c-amina' }, 3_000);
+    const callId = (ack as { readonly data: { readonly callId: string } }).data.callId;
+    await settle();
+
+    const payload = family.payload(callId);
+    if (door === 'emit') client.emit(family.event, payload);
+    else await withAck.call(client, family.event, payload, 3_000);
+    await settle();
+
+    const peer = Reflect.get(globalThis, '__meeshyFixtureCallPeer') as FixtureCallPeerProbe;
+    const seen = family.seen(Object.assign(peer, { answers: () => answers }) as PeerSight);
+    client.disconnect();
+    restore();
+    return seen;
+  };
+
+  for (const family of FAMILIES) {
+    test(`${family.what} atteint le pair par les DEUX portes, à l'identique`, async () => {
+      const nu = await deliveredBy('emit', family);
+      const accuse = await deliveredBy('emitWithAck', family);
+
+      /* La prémisse : la porte nue livre. Sans elle, l'égalité serait vraie pour 0 === 0. */
+      expect(nu).not.toBe(0);
+      expect(accuse).toBe(nu);
+    });
+  }
 });

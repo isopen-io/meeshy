@@ -58,6 +58,20 @@ Le correctif n'est donc pas d'ajouter `call:signal` à `controlled()` : c'est de
 supprimer `controlled()`. `emitted()` est l'unique porte, et `emitWithAck`
 calcule son accusé **puis livre par elle**, exactement comme `emit`.
 
+> **Et la différence entre les deux correctifs n'est pas de style.** Le premier
+> correctif livré (`c6248b0e6`, #24463) a nommé `call:signal` dans le chemin
+> accusé. L'appel se reconnecte, les quatre jobs repassent au vert — et le piège
+> reste armé pour le prochain envoi qui change de verbe. **Un correctif qui
+> nomme l'instance referme le trou ; seul celui qui supprime la seconde porte
+> referme la CLASSE** (#24790). Devant un défaut de ce genre, la question n'est
+> pas « cet événement passe-t-il ? » mais « que se passe-t-il pour celui que je
+> n'ai pas nommé ? ».
+
+Et le témoin qui garde la classe ne nomme **aucun** événement comme spécial : il
+envoie la même charge par les DEUX portes, famille par famille, et c'est
+l'ÉCART qui le fait rougir. Une liste d'événements serait à tenir à jour ; une
+égalité, non.
+
 ### Les deux questions à poser
 
 1. **À un lot qui change de VERBE de transport** (un `emit` qui devient un
