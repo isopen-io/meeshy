@@ -33,8 +33,10 @@ import {
   E2EE_LIVE_LOCATION_MEASURE_MAGNITUDE_MAX,
   encodeE2EELiveLocationSignal,
   openE2EELiveLocationSignal,
+  openPairwiseE2EELiveLocationSignal,
   openSealedE2EELiveLocationPoint,
   padE2EELiveLocationPoint,
+  prepareE2EELiveLocationPoint,
   quantizeE2EELiveLocationPoint,
   type E2EELiveLocationPoint,
   type E2EELiveLocationSignal,
@@ -78,6 +80,11 @@ type PointPadding = {
     readonly cases: readonly { readonly name: string; readonly input: E2EELiveLocationPoint; readonly output: E2EELiveLocationPoint }[];
   };
   readonly cases: readonly PaddedPoint[];
+  readonly prepared: readonly {
+    readonly name: string;
+    readonly object: E2EELiveLocationPoint;
+    readonly padded: { readonly length: number; readonly base64: string } | null;
+  }[];
   readonly refusals: readonly { readonly name: string; readonly object: E2EELiveLocationPoint; readonly canonicalLength: number }[];
 };
 
@@ -94,6 +101,12 @@ type SignalVectors = {
   readonly batteryStep: number;
   readonly cases: readonly SignalCase[];
   readonly readings: readonly Reading[];
+  readonly pairwiseReadings: readonly {
+    readonly name: string;
+    readonly canonicalBase64: string;
+    readonly envelope: E2EEEnvelopeOrigin;
+    readonly expected: Record<string, unknown>;
+  }[];
   readonly pointPadding: PointPadding;
 };
 
@@ -340,6 +353,29 @@ describe('le clair d’un point est rempli au palier UNIQUE avant son scellement
   });
 });
 
+describe('l’émetteur n’a qu’UNE entrée : quantifier puis remplir, ou sauter le point', () => {
+  it.each(named(padding.prepared))('%s', (_name, vector) => {
+    const prepared = prepareE2EELiveLocationPoint(vector.object);
+    expect(prepared === null ? null : Buffer.from(prepared).toString('base64')).toBe(vector.padded?.base64 ?? null);
+  });
+
+  it('un point dont la position elle-même est hors contrat est sauté, jamais levé', () => {
+    expect(prepareE2EELiveLocationPoint({ ...paddedNamed('point-minimal').object, latitude: Number.NaN })).toBeNull();
+    expect(prepareE2EELiveLocationPoint({ ...paddedNamed('point-minimal').object, longitude: 181 })).toBeNull();
+  });
+});
+
+describe('un point ne voyage que par la Sender Key : arrivé par paire, il est refusé', () => {
+  it.each(named(signals.pairwiseReadings))('%s', (_name, reading) => {
+    expect(openPairwiseE2EELiveLocationSignal(bytesOf(reading.canonicalBase64), reading.envelope)).toEqual(reading.expected);
+  });
+
+  it('un message ordinaire passe à l’ouverture ordinaire', () => {
+    const opening = openPairwiseE2EELiveLocationSignal(new TextEncoder().encode('{"v":1}'), FROM_ALICE);
+    expect(opening.verdict).toBe('other');
+  });
+});
+
 describe('le canal des points n’admet qu’un point, rempli au palier', () => {
   it.each([511, 513])('un clair de %i octets est refusé : il n’a pas été rempli au palier', (total) => {
     expect(sealed(spacesAfter(encodeE2EELiveLocationSignal(paddedNamed('point-full').object), total))).toEqual({ verdict: 'refused', reason: 'not-padded' });
@@ -378,6 +414,22 @@ describe('la quantification d’un point, côté émetteur, avant le remplissage
     const quantized = vector ? quantizeE2EELiveLocationPoint(vector.input) : undefined;
     expect(Object.is(quantized?.latitude, 0)).toBe(true);
     expect(Object.is(quantized?.altitude, 0)).toBe(true);
+  });
+
+  it.each([
+    ['NaN', Number.NaN],
+    ['+Infinity', Number.POSITIVE_INFINITY],
+    ['-Infinity', Number.NEGATIVE_INFINITY],
+  ])('une mesure %s tombe seule, la position reste', (_name, value) => {
+    const minimal = paddedNamed('point-minimal').object;
+    const quantized = quantizeE2EELiveLocationPoint({ ...minimal, accuracy: value, altitude: value, speed: value, heading: value });
+    expect(quantized).toEqual(minimal);
+  });
+
+  it('une position hors contrat n’est jamais publiée : la quantification lève, et ne recopie aucune clé étrangère', () => {
+    const minimal = paddedNamed('point-minimal').object;
+    expect(() => quantizeE2EELiveLocationPoint({ ...minimal, latitude: 91 })).toThrow();
+    expect(quantizeE2EELiveLocationPoint({ ...minimal, note: 'x' } as E2EELiveLocationPoint)).toEqual(minimal);
   });
 
   it('elle est idempotente', () => {

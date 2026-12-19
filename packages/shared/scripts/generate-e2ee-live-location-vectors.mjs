@@ -109,6 +109,11 @@ const wireShaped = (bytes) => b64(Buffer.from(Array.from({ length: bytes }, (_, 
 const CANONICAL_95 = wireShaped(95);
 const BASE64_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
 const NON_CANONICAL_95 = `${CANONICAL_95.slice(0, -2)}${BASE64_ALPHABET[BASE64_ALPHABET.indexOf(CANONICAL_95.at(-2)) + 1]}=`;
+const CANONICAL_94 = wireShaped(94);
+// Le bit de remplissage posé est celui de rang 2 (+4) : un lecteur qui ne masquerait que les deux bits bas (le masque
+// d'un `=` simple) le laisserait passer.
+const NON_CANONICAL_94 = `${CANONICAL_94.slice(0, -3)}${BASE64_ALPHABET[BASE64_ALPHABET.indexOf(CANONICAL_94.at(-3)) + 4]}==`;
+if (!CANONICAL_94.endsWith('==') || NON_CANONICAL_94 === CANONICAL_94) throw new Error('le vecteur de remplissage double ne porte pas `==`');
 
 const signalCases = [
   signalCase('point-full', 'Un point complet : position, précision, altitude, vitesse, cap et état du téléphone.', POINT_FULL, 2),
@@ -197,6 +202,9 @@ const signalReadings = [
     ['key-distribution-too-short', 'Un corps de 91 octets : sous le minimum structurel (92).', { distribution: wireShaped(DISTRIBUTION_BYTES.min - 1) }],
     ['key-distribution-too-long', 'Un corps de 161 octets : au-delà de la borne (160).', { distribution: wireShaped(DISTRIBUTION_BYTES.max + 1) }],
     ['key-distribution-not-canonical', 'Un base64 dont le dernier caractère porte des bits de remplissage non nuls.', { distribution: NON_CANONICAL_95 }],
+    ['key-distribution-not-canonical-double-pad', 'Un corps de 94 octets (longueur réelle d’une distribution) dont le caractère avant `==` porte des bits de remplissage non nuls.', { distribution: NON_CANONICAL_94 }],
+    ['key-distribution-version-0x32', "Un corps dont l'octet de tête est 0x32 : même quartet haut que 0x33, mais pas une distribution libsignal v3.", { distribution: b64(Buffer.from([0x32, ...Buffer.from(SKDM, 'base64').subarray(1)])) }],
+    ['key-distribution-id-variant-not-rfc', "Un identifiant dont la variante (premier caractère du quatrième groupe) n'est pas RFC 4122 : `c`.", { distributionId: '7d1f5a2c-3b4e-4c6d-ce8f-0a1b2c3d4e5f' }],
     ['key-distribution-unpadded', 'Un base64 sans son `=` final.', { distribution: CANONICAL_95.slice(0, -1) }],
     ['key-distribution-url-alphabet', "Un base64url (`_` pour `/`) : la distribution s'écrit en base64 standard.", { distribution: SKDM.replaceAll('/', '_') }],
     ['key-share-id-not-canonical', 'Un identifiant de partage non canonique.', { shareId: 'q1w2e3r4t5y6u7i8o9p0Aa' }],
@@ -283,6 +291,14 @@ const quantizationCases = [
     { ...POINT_MINIMAL, accuracy: 1e9, altitude: -1e12, speed: 1.7976931348623157e308 },
     POINT_MINIMAL,
   ),
+  quantization(
+    'platform-sentinels-are-dropped',
+    "Une mesure négative là où le schéma n'en admet pas tombe seule : -1 est la sentinelle « invalide » de CLLocation (vitesse, cap, précision). L'altitude, elle, peut être négative. Une mesure non finie (NaN, ±Infinity) tombe de même ; JSON ne sait pas l'écrire, chaque banc le rejoue dans sa langue.",
+    { ...POINT_MINIMAL, accuracy: -1, speed: -1, heading: -1, altitude: -12.34 },
+    { ...POINT_MINIMAL, altitude: -12.3 },
+  ),
+  quantization('heading-one-decimal', 'Le cap se publie au dixième de degré, comme les autres mesures : 123,456 donne 123,5.', { ...POINT_MINIMAL, heading: 123.456, speed: 0.04 }, { ...POINT_MINIMAL, heading: 123.5, speed: 0 }),
+  quantization('heading-past-a-full-turn', 'Un cap au-delà d’un tour se ramène dans [0, 360) : 360 donne 0, 450,04 donne 90.', { ...POINT_MINIMAL, heading: 450.04 }, { ...POINT_MINIMAL, heading: 90 }),
   quantization('poles-and-antimeridian', 'Arrondir garde les bornes : 89,99999996 donne 90 et -179,99999996 donne -180.', { ...POINT_MINIMAL, latitude: 89.99999996, longitude: -179.99999996 }, { ...POINT_MINIMAL, latitude: 90, longitude: -180 }),
 ];
 
@@ -311,6 +327,21 @@ const pointPadding = {
       LONGEST,
     ),
   ],
+  prepared: [
+    {
+      name: 'point-raw-is-quantized-then-padded',
+      description: "L'entrée UNIQUE de l'émetteur : le point brut est quantifié puis rempli ; c'est le clair à sceller.",
+      object: RAW,
+      padded: { length: PADDED, base64: b64(padPoint(RAW_QUANTIZED)) },
+    },
+    {
+      name: 'point-identifiers-too-long-is-skipped',
+      description:
+        "Un point que le schéma admet mais dont les identifiants d'en-tête sont plus longs qu'un ObjectId : quantifié, il dépasse encore le palier. L'entrée rend `null` : l'émetteur SAUTE ce point, il n'arrête jamais le partage.",
+      object: { ...RAW, conversationId: CONV.repeat(3), authorUserId: ALICE.repeat(3) },
+      padded: null,
+    },
+  ],
   refusals: [
     {
       name: 'point-raw-over-the-tier',
@@ -320,6 +351,25 @@ const pointPadding = {
     },
   ],
 };
+
+// LE CANAL décide du genre admis (#24660, lot 2) : un point ne voyage QUE par la Sender Key, sur le canal des points ;
+// arrivé par une enveloppe par paire, il est refusé (`wrong-channel`) — sinon la passerelle le rangerait, hors palier.
+// L'arrêt et la clé voyagent par paire, et le canal des points les refuse (`not-a-point`, ci-dessus).
+const channelReading = (name, description, object, expected) => ({
+  name,
+  description,
+  canonicalBase64: b64(utf8(canonical(object))),
+  envelope: FROM_ALICE,
+  expected,
+});
+const pairwiseReadings = [
+  channelReading('point-by-pairwise-envelope', 'Un point reçu par une enveloppe par paire : refusé, il ne voyage que par la Sender Key.', POINT_MINIMAL, {
+    verdict: 'refused',
+    reason: 'wrong-channel',
+  }),
+  channelReading('stop-by-pairwise-envelope', "L'arrêt voyage par paire : admis.", STOP, { verdict: 'admitted', signal: STOP }),
+  channelReading('key-by-pairwise-envelope', 'La clé voyage par paire : admise.', KEY, { verdict: 'admitted', signal: KEY }),
+];
 
 const signalVectors = {
   _doc: 'La position en direct chiffrée : trois signaux E2EESignal v1, hors de signal.vectors.json tant que les trois clients ne les lisent pas (#24660). Voir README.md.',
@@ -336,6 +386,7 @@ const signalVectors = {
   batteryStep: 5,
   cases: signalCases,
   readings: signalReadings,
+  pairwiseReadings,
   pointPadding,
 };
 

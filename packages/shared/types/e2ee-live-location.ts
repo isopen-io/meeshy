@@ -129,9 +129,14 @@ export const E2EE_LIVE_LOCATION_EPOCH_MAX = 0xffffffff;
  * époque, adressé par la session par paire à CHAQUE appareil destinataire, et rangé (une enveloppe par appareil, sans
  * réveil). Jamais dans la carte, jamais sur le canal des points.
  *
- * - `shareId` : le partage que la clé sert. Le destinataire lie `distributionId → (conversationId, shareId, epoch,
- *   auteur)`, l'auteur étant celui de l'ENVELOPPE PAR PAIRE (authentifié par le ratchet), et refuse ensuite tout point
- *   dont le clair ne porte pas ces mêmes valeurs.
+ * - `shareId` : le partage que la clé sert. Le destinataire lie `(conversationId, authorUserId, authorDeviceId,
+ *   distributionId) → (shareId, epoch)`, l'auteur étant celui de l'ENVELOPPE PAR PAIRE (authentifié par le ratchet).
+ *   La clé de ce lien COMMENCE par l'auteur : n'importe quel membre peut forger une distribution sous le
+ *   `distributionId` d'un autre (libsignal ne le lie pas à son créateur), donc un lien indexé par `distributionId` seul
+ *   laisserait un membre écraser celui d'un autre. De même, le registre des partages, l'arrêt et les points
+ *   s'indexent par `(auteur, shareId)`, jamais par `shareId` seul — tous les membres connaissent celui d'un autre par
+ *   sa carte. Un point n'est admis que si son clair porte la conversation, l'auteur et le `shareId` du lien par lequel
+ *   il a été déchiffré ; l'époque, elle, ne voyage pas dans le point : elle EST la distribution.
  * - `distributionId` : la distribution libsignal. Elle est DÉJÀ dans `distribution` ; elle est répétée en clair pour que
  *   le destinataire la confronte, après `SenderKeyDistributionMessage.deserialize`, à `distributionId()` — une clé dont
  *   les deux diffèrent est refusée, sans quoi le signal lierait un partage à une autre distribution que celle qu'il
@@ -237,6 +242,31 @@ export function openE2EELiveLocationSignal(plaintext: E2EEPlaintext, origin: E2E
   return signal.success ? { verdict: 'admitted', signal: signal.data } : { verdict: 'invalid-fields' };
 }
 
+export type E2EEPairwiseLiveLocationOpening =
+  | { readonly verdict: 'admitted'; readonly signal: E2EELiveLocationStop | E2EELiveLocationKey }
+  /**
+   * Un point arrivé par une enveloppe par paire. Il ne voyage que par la Sender Key, sur le canal des points (lot 2) :
+   * par paire, la passerelle le rangerait, hors du palier unique, et chaque point avancerait la ratchet de chaque
+   * session. Réglé, jamais affiché.
+   */
+  | { readonly verdict: 'refused'; readonly reason: 'wrong-channel' }
+  | { readonly verdict: 'invalid-fields' }
+  | { readonly verdict: 'other'; readonly opening: E2EEOpening };
+
+/**
+ * Ouvre le clair d'une ENVELOPPE PAR PAIRE qui peut être un signal de position en direct : l'arrêt et la clé d'époque y
+ * sont admis, un point y est refusé (`wrong-channel`). C'est l'entrée des clients pour le canal par paire ;
+ * `openSealedE2EELiveLocationPoint` est celle du canal des points, et `openE2EELiveLocationSignal` ne juge que le
+ * contrat, sans canal.
+ */
+export function openPairwiseE2EELiveLocationSignal(plaintext: E2EEPlaintext, origin: E2EEEnvelopeOrigin): E2EEPairwiseLiveLocationOpening {
+  const opening = openE2EELiveLocationSignal(plaintext, origin);
+  if (opening.verdict !== 'admitted') return opening;
+  return opening.signal.kind === 'live-location-point'
+    ? { verdict: 'refused', reason: 'wrong-channel' }
+    : { verdict: 'admitted', signal: opening.signal };
+}
+
 /** Le JSON canonique d'un signal de position en direct. Lève sur un signal hors contrat ; une clé inconnue n'est jamais écrite. */
 export function encodeE2EELiveLocationSignal(signal: E2EELiveLocationSignal): string {
   return e2eeCanonicalJson(schemaOf(signal.kind).parse(signal));
@@ -262,11 +292,21 @@ const roundAway = (value: number, decimals: number): number => {
   return (Math.sign(value) * Math.round(Math.abs(value) * factor)) / factor + 0;
 };
 
+/** Une mesure non finie, ou hors de toute magnitude physique, tombe SEULE ; la position reste. */
 const measure = (value: number | undefined): number | undefined =>
-  value === undefined || Math.abs(value) >= E2EE_LIVE_LOCATION_MEASURE_MAGNITUDE_MAX ? undefined : roundAway(value, E2EE_LIVE_LOCATION_MEASURE_DECIMALS);
+  value === undefined || !Number.isFinite(value) || Math.abs(value) >= E2EE_LIVE_LOCATION_MEASURE_MAGNITUDE_MAX
+    ? undefined
+    : roundAway(value, E2EE_LIVE_LOCATION_MEASURE_DECIMALS);
 
+/**
+ * Une mesure qui ne peut pas être négative (précision, vitesse) : une valeur négative est la sentinelle « invalide » des
+ * plateformes (`-1` de `CLLocation.speed`, `.course`, `.horizontalAccuracy`), elle tombe seule.
+ */
+const magnitude = (value: number | undefined): number | undefined => (value !== undefined && value < 0 ? undefined : measure(value));
+
+/** Un cap négatif tombe (sentinelle) ; au-delà d'un tour, il se ramène dans [0, 360) avant et après l'arrondi. */
 const turn = (heading: number | undefined): number | undefined => {
-  const rounded = measure(heading);
+  const rounded = magnitude(heading === undefined || !Number.isFinite(heading) ? heading : heading % 360);
   return rounded === undefined || rounded < 360 ? rounded : 0;
 };
 
@@ -277,23 +317,28 @@ const present = (record: Readonly<Record<string, unknown>>): Record<string, unkn
  * LA QUANTIFICATION D'UN POINT, par l'émetteur, AVANT le remplissage (#24660, lot 3a). Le palier de 512 octets ne tient
  * pas à la précision d'un double : un point réaliste (coordonnées, précision, altitude, vitesse et cap à dix-sept
  * chiffres significatifs) fait 524 octets en JSON canonique. Quantifié, le plus long point possible en fait 486
- * (vecteur `point-longest`).
+ * (vecteur `point-longest`) — avec des identifiants d'en-tête de 24 caractères (ObjectId), ce que la passerelle impose
+ * à l'origine ; des identifiants plus longs peuvent encore dépasser le palier (vecteur
+ * `point-identifiers-too-long-is-skipped`).
+ *
+ * Une mesure que les plateformes rendent comme sentinelle (`-1` pour une vitesse, un cap ou une précision invalides ;
+ * NaN ; ±Infinity) tombe SEULE, comme une mesure hors de toute magnitude physique : la position reste, le partage aussi.
+ * Lève seulement si la POSITION elle-même, la fenêtre ou l'en-tête sortent du contrat.
  *
  * La règle est celle de l'ÉMETTEUR seul : un destinataire lit le JSON, il ne le réécrit pas, et ne vérifie aucune
  * précision. Une quantification divergente entre deux clients ne casse donc aucune lecture ; les vecteurs n'en
  * fixent pas moins le résultat, pour que les trois émetteurs remplissent pareil.
  */
 export function quantizeE2EELiveLocationPoint(point: E2EELiveLocationPoint): E2EELiveLocationPoint {
-  const parsed = e2eeLiveLocationPointSchema.parse(point);
   return e2eeLiveLocationPointSchema.parse(
     present({
-      ...parsed,
-      latitude: roundAway(parsed.latitude, E2EE_LIVE_LOCATION_COORDINATE_DECIMALS),
-      longitude: roundAway(parsed.longitude, E2EE_LIVE_LOCATION_COORDINATE_DECIMALS),
-      accuracy: measure(parsed.accuracy),
-      altitude: measure(parsed.altitude),
-      speed: measure(parsed.speed),
-      heading: turn(parsed.heading),
+      ...point,
+      latitude: roundAway(point.latitude, E2EE_LIVE_LOCATION_COORDINATE_DECIMALS),
+      longitude: roundAway(point.longitude, E2EE_LIVE_LOCATION_COORDINATE_DECIMALS),
+      accuracy: magnitude(point.accuracy),
+      altitude: measure(point.altitude),
+      speed: magnitude(point.speed),
+      heading: turn(point.heading),
     }),
   );
 }
@@ -319,6 +364,20 @@ export function padE2EELiveLocationPoint(point: E2EELiveLocationPoint): Uint8Arr
   const padded = new Uint8Array(E2EE_LIVE_LOCATION_POINT_PADDED_BYTES).fill(SPACE);
   padded.set(bytes);
   return padded;
+}
+
+/**
+ * L'ENTRÉE UNIQUE DE L'ÉMETTEUR (#24660, audit du lot 3a) : quantifie puis remplit le point, et rend le clair à sceller
+ * par la Sender Key — ou `null` quand ce point ne peut pas partir (position hors contrat, palier dépassé malgré la
+ * quantification). Sur `null`, l'émetteur SAUTE ce point et garde son partage : un point manqué se rattrape au suivant,
+ * un partage arrêté ne se rattrape pas.
+ */
+export function prepareE2EELiveLocationPoint(point: E2EELiveLocationPoint): Uint8Array | null {
+  try {
+    return padE2EELiveLocationPoint(quantizeE2EELiveLocationPoint(point));
+  } catch {
+    return null;
+  }
 }
 
 export type E2EESealedLiveLocationPointOpening =
