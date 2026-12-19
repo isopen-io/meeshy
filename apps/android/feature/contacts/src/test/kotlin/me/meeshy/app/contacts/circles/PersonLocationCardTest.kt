@@ -15,6 +15,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -22,6 +23,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.sdk.model.location.GeoPoint
+import me.meeshy.sdk.model.relation.SharedLocationArrival
 import me.meeshy.sdk.model.relation.SharedLocationCircle
 import me.meeshy.sdk.model.relation.SharedLocationMotion
 import me.meeshy.sdk.model.relation.SharedLocationPin
@@ -47,7 +49,7 @@ class PersonLocationCardTest {
     private val now = 1_800_000_000_000L
     private val minute = 60_000L
 
-    private fun pin(circle: SharedLocationCircle? = SharedLocationCircle.CLOSE) = SharedLocationPin(
+    private fun pin(circle: SharedLocationCircle? = SharedLocationCircle.CLOSE, arrival: SharedLocationArrival? = null) = SharedLocationPin(
         userId = "u2",
         point = GeoPoint(48.8530, 2.3690),
         radiusMeters = 300.0,
@@ -58,6 +60,8 @@ class PersonLocationCardTest {
         deadlineMillis = now + 42 * minute,
         motion = SharedLocationMotion.WALKING,
         motionUntilMillis = now + 5 * minute,
+        arrival = arrival,
+        arrivalUpdatedAtMillis = now - 30_000L,
     )
 
     private val talkieTitle = "Talkie"
@@ -77,17 +81,19 @@ class PersonLocationCardTest {
         onAuthorize: (() -> Unit)? = {},
         circle: SharedLocationCircle? = SharedLocationCircle.CLOSE,
         updatedAtMillis: Long? = now - 30_000L,
+        arrival: SharedLocationArrival? = null,
+        nowMillis: Long = now,
     ) {
         compose.setContent {
             Frame {
                 PersonLocationCard(
-                    pin = pin(circle),
+                    pin = pin(circle, arrival),
                     updatedAtMillis = updatedAtMillis,
                     own = own,
                     actions = actions,
                     onDirections = onDirections,
                     onAuthorizeLocation = onAuthorize,
-                    nowMillis = now,
+                    nowMillis = nowMillis,
                 )
             }
         }
@@ -275,5 +281,30 @@ class PersonLocationCardTest {
 
         compose.onNodeWithTag(PersonCardTags.more(PersonCardMore.ASK_EXTEND)).assertIsNotEnabled()
         compose.onNodeWithText("Demandé", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun `l heure d arrivee servie se lit en pastille et a la voix (#24710)`() {
+        show(arrival = SharedLocationArrival(arrivesAtMillis = now + 12 * minute - 1L, remainingMeters = 850))
+
+        compose.onNodeWithTag(PersonCardTags.ARRIVAL, useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("12 min", useUnmergedTree = true).assertExists()
+        assertThat(spoken()).contains("Arrive dans 12 min · 850 m")
+    }
+
+    @Test
+    fun `une heure d arrivee passee se dit Arrive, jamais un temps negatif (#24710)`() {
+        show(arrival = SharedLocationArrival(arrivesAtMillis = now - minute, remainingMeters = 30))
+
+        compose.onNodeWithText("Arrive", useUnmergedTree = true).assertExists()
+        assertThat(spoken()).contains("Arrive · 30 m")
+    }
+
+    @Test
+    fun `une position de cinq minutes ne dit plus son heure d arrivee (#24710)`() {
+        show(arrival = SharedLocationArrival(arrivesAtMillis = now + 60 * minute, remainingMeters = 9_000), nowMillis = now + 5 * minute)
+
+        assertThat(compose.onAllNodesWithTag(PersonCardTags.ARRIVAL, useUnmergedTree = true).fetchSemanticsNodes()).isEmpty()
+        assertThat(spoken()).doesNotContain("Arrive")
     }
 }

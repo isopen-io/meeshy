@@ -96,6 +96,7 @@ internal class ChatComposerController(
     mentionContacts: MentionContacts = MentionContacts.None,
     private val endToEnd: EndToEndThreadAccess = EndToEndThreadAccess.None,
     private val pendingPreviews: PendingMediaPreviewing = PendingMediaPreviewing.None,
+    readMentionOpenness: suspend (String) -> Boolean? = { null },
 ) {
 
     private val mentions = MentionLookupDriver(
@@ -106,6 +107,14 @@ internal class ChatComposerController(
         read = { state.value.mention },
         write = { transform -> state.update { it.copy(mention = transform(it.mention)) } },
     )
+    private val opennessReader = MentionOpennessReader(scope, conversationId, readMentionOpenness)
+    private var readsOpenness = false
+
+    /** L'ouverture de la communauté du salon (#24605), lue au détail au premier « @ » ou gardée d'une ligne servie. */
+    val mentionOpenness: StateFlow<Boolean?> get() = opennessReader.known
+
+    fun rememberMentionOpenness(value: Boolean?) = opennessReader.remember(value)
+
     private var isEmittingTyping = false
     private var typingReemitJob: Job? = null
     private var typingIdleJob: Job? = null
@@ -125,16 +134,24 @@ internal class ChatComposerController(
     /**
      * Replaces the people of the conversation the `@mention` panel serves locally (its
      * participants) and the [context] the network is asked about from the third character
-     * (#14053). A direct or group conversation only offers its members.
+     * (#14053). A direct or group conversation only offers its members. [readsOpenness] : a community salon
+     * whose openness is unknown reads it at the first « @ » (#24605).
      */
     fun updateMentionRoster(
         roster: List<MentionCandidate>,
         context: MentionContext? = null,
         participants: List<ApiParticipant> = emptyList(),
+        readsOpenness: Boolean = false,
     ) {
         mentions.updateRoster(roster)
         mentions.bind(context ?: MentionContext.conversation(conversationId, conversationType = null, isMember = false))
+        this.readsOpenness = readsOpenness
+        readOpennessWhileMentioning()
         usernameByParticipant = participants.mapNotNull { p -> p.username?.trim()?.takeIf { it.isNotEmpty() }?.let { p.id to it } }.toMap()
+    }
+
+    private fun readOpennessWhileMentioning() {
+        if (readsOpenness && state.value.mention.activeQuery != null) opennessReader.readOnce()
     }
 
     /**
@@ -215,6 +232,7 @@ internal class ChatComposerController(
         composerText.typed(value)
         state.update { it.copy(composerLanguage = it.composerLanguage.onDraftChanged(value)) }
         mentions.onTextChange(value)
+        readOpennessWhileMentioning()
         if (value.isBlank()) {
             stopTypingEmission()
         } else {
