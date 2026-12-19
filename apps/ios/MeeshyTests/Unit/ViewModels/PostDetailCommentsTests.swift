@@ -720,7 +720,8 @@ final class PostDetailCommentsTests: PostDetailViewModelTestCase {
         try? await Task.sleep(nanoseconds: 50_000_000)
 
         XCTAssertEqual(sut.comments.first?.likes, 3, "le count absolu de l'agrégat fait autorité")
-        XCTAssertNil(sut.commentHearts.likeDelta["c1"], "le delta optimiste est purgé — likes + delta ne compte plus double")
+        XCTAssertEqual(sut.comments.first.map(sut.commentHearts.displayedLikes(of:)), 3,
+                       "le delta optimiste est purgé — likes + delta ne compte plus double")
     }
 
     func test_commentReactionAggregate_updatesReplyRowInsideRepliesMap() async {
@@ -735,7 +736,7 @@ final class PostDetailCommentsTests: PostDetailViewModelTestCase {
         sut.applyCommentReactionAggregate(commentId: "r1", count: 5, wireAction: "add", actorUserId: "u9")
 
         XCTAssertEqual(sut.repliesMap["c1"]?.first?.likes, 5)
-        XCTAssertNil(sut.commentHearts.likeDelta["r1"])
+        XCTAssertEqual(sut.repliesMap["c1"]?.first.map(sut.commentHearts.displayedLikes(of:)), 5)
     }
 
     /// L'agrégat d'un TIERS ne connaît pas un like local encore en vol : il ne
