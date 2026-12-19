@@ -1,11 +1,13 @@
 import { describe, expect, test } from 'bun:test';
 
-import { SERVER_EVENTS } from '@meeshy/shared/types/socketio-events/event-names';
+import { CLIENT_EVENTS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events/event-names';
 import {
   ATTACHMENT_PROTECTION_FIELDS,
   maskedAttachment,
 } from '@meeshy/shared/utils/attachment-protection';
 
+import { CALL_PEER_FLAG } from './fixtures-call-ack';
+import { CALL_PEER_USER_ID } from './fixtures-call-peer';
 import { VIEWER_ID } from './fixtures-base';
 import { CONVERSATIONS, conversationsWithSurged, resetSurgedConversationsForTests } from './fixtures';
 import {
@@ -285,5 +287,36 @@ describe('createFixturesSocketClient (#5793) — le bouchon de fixtures', () => 
     expect(attachment?.id).toBe(LIVE_3_ATTACHMENT_ID);
     expect(attachment?.transcription).toBeUndefined();
     expect(attachment?.translations).toBeUndefined();
+  });
+
+  /**
+   * UNE OFFRE PART AVEC ACCUSÉ (#24461) — elle passe par `emitWithAck`, plus par `emit` : le pair armé d'un gate
+   * doit la recevoir quand même, sans quoi l'appel sonne sans fin et tout gate qui exige un appel connecté rougit.
+   */
+  test('une offre émise AVEC accusé atteint le pair armé et reçoit un accusé de succès', async () => {
+    const received: unknown[] = [];
+    const original = Object.getOwnPropertyDescriptor(globalThis, 'RTCPeerConnection');
+    class FakeConnection {
+      signalingState = 'stable';
+      remoteDescription: unknown = null;
+      localDescription: { sdp: string } | null = null;
+      setRemoteDescription = async (description: unknown): Promise<void> => void received.push(description);
+      setLocalDescription = async (): Promise<void> => void (this.localDescription = { sdp: 'v=0 answer' });
+    }
+    Object.defineProperty(globalThis, 'RTCPeerConnection', { value: FakeConnection, configurable: true, writable: true });
+    Object.assign(globalThis, { localStorage: { getItem: (key: string) => (key === CALL_PEER_FLAG ? '1' : null) } });
+    const client = createFixturesSocketClient({ base: '', auth: { token: 't', sessionToken: 's' } });
+    try {
+      client.connect();
+      const ack = await client.emitWithAck(CLIENT_EVENTS.CALL_SIGNAL, { callId: 'call-1', signal: { type: 'offer', sdp: 'v=0 offer', from: VIEWER_ID, to: CALL_PEER_USER_ID, negotiationId: 1 } });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(ack).toEqual({ success: true, data: {} });
+      expect(received).toEqual([{ type: 'offer', sdp: 'v=0 offer' }]);
+    } finally {
+      client.disconnect();
+      Reflect.deleteProperty(globalThis, 'localStorage');
+      if (original === undefined) Reflect.deleteProperty(globalThis, 'RTCPeerConnection');
+      else Object.defineProperty(globalThis, 'RTCPeerConnection', original);
+    }
   });
 });

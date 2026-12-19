@@ -572,11 +572,12 @@ export const createFixturesSocketClient: SocketFactory = () => {
          pair d'appel qu'un gate arme (#8063). */
       void peer()?.then((armed) => armed.emitted(event, payload));
     },
-    /* Les seuls accusés que le client demande sont ceux des appels (#8046). */
+    /* Les seuls accusés que le client demande sont ceux des appels (#8046) ; une offre ou une réponse part AVEC accusé depuis #24461 (`signal-delivery.ts`) et doit encore atteindre le pair armé. */
     emitWithAck: (event, payload) => {
       const ack = fixtureCallAck(event, payload);
       const callId = event === CLIENT_EVENTS.CALL_INITIATE ? (ack as { readonly data?: { readonly callId?: unknown } }).data?.callId : undefined;
       if (typeof callId === 'string') void peer()?.then((armed) => armed.initiated(callId));
+      else if (event === CLIENT_EVENTS.CALL_SIGNAL) void peer()?.then((armed) => armed.emitted(event, payload));
       else void peer()?.then((armed) => armed.controlled(event, payload));
       return Promise.resolve(ack);
     },

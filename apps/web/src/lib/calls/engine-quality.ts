@@ -1,6 +1,6 @@
 import { CLIENT_EVENTS } from '@meeshy/shared/types/socketio-events/event-names';
 
-import { markNetworkChange, withCodec, withMedia, withSample } from './call-analytics';
+import { markNetworkChange, withCodec, withMedia, withSample } from './call-analytics-samples';
 import { createNetworkRecovery, watchBrowserNetworkPath } from './call-network-recovery';
 import type { ActiveCall } from './call-store';
 import type { CallEngineDeps } from './engine';
@@ -25,7 +25,9 @@ export type EngineQualityDeps = {
   readonly stream: () => MediaStream | null;
 };
 
-export function createEngineQuality(ctx: EngineQualityDeps): { readonly start: () => void } {
+export type EngineQuality = { readonly start: () => void };
+
+export function createEngineQuality(ctx: EngineQualityDeps): EngineQuality {
   const { deps, read, update, emit } = ctx;
 
   /** Un relevé : le niveau et la survie à l'écran, l'échantillon au rapport de fin, le rapport à la passerelle (5 s au plus). */
