@@ -4895,10 +4895,11 @@ socket jusqu'au client.
   - R2 : `f'Unknown message type: {message_type}'` recopie une entrée de requête (pas une exception), hors critère.
   - R3 : la forme des charges d'analyze et de verify n'est attestée qu'indirectement (dataclasses non touchées).
 - **Agents** : 2 (`ingenieur-application`, `qa-regression`). Intégration par l'orchestrateur.
+- **Intégration** : PR #24771, **non fusionnée** en fin de cycle. Run 50433175183 (`workflow_dispatch`) : seul `Qualité TS (bun)` est rouge, sur les budgets `call_engine`/`call_overlay` hérités de `dev`. Les jobs du traducteur en dépendent et ont été sautés. Aucun workflow ne lance le traducteur seul. Le correctif (découpage `engine-quality`) appartient à #24767 : ce cycle ne le duplique pas. Le rouge est signalé sur la PR.
 
 ### Cycle suivant : par où reprendre
 
-0. Vérifier la fusion de la PR du cycle 149 et la fermeture de #18692. Relancer `dev-verte` : si les budgets `call_engine`/`call_overlay` rougissent encore et que #24767 n'est plus active, c'est le lot P1 du cycle.
+0. Si #24767 est fusionnée, fusionner `dev` dans `claude/determined-volta-267mn7`, relancer `ci.yml` par `workflow_dispatch`, et fusionner #24771 si les jobs du traducteur sont verts. Vérifier ensuite la fermeture de #18692 et la fermeture de #18692. Relancer `dev-verte` : si les budgets `call_engine`/`call_overlay` rougissent encore et que #24767 n'est plus active, c'est le lot P1 du cycle.
 1. Reste de #24668 : `translation_processor.py:166/493`, `translation_api.py:250/267`, `health.py` (5 sites). Puis #24770 (passerelle).
 2. #23569 et #23558 attendent une décision produit.
 3. #23943, #23800, #23769, #23770 (Android : relever d'abord les branches).
