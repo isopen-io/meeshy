@@ -164,6 +164,7 @@ class ComposerRecordingBarTest {
         direction: LayoutDirection = LayoutDirection.Ltr,
         isEndToEnd: Boolean = false,
         closure: ComposerClosure? = null,
+        affordances: ComposerAffordances = everything,
         onInteraction: () -> Unit = {},
     ) {
         MeeshyTheme(darkTheme = false) {
@@ -176,7 +177,7 @@ class ComposerRecordingBarTest {
                     draft = draft, draftRevision = 0, isEditing = false,
                     // La porte de la passerelle (`ChatBottomBarHost`) : le texte suffit, même quand une pièce se prépare.
                     canSend = draft.isNotBlank() || (tray != null && tray.pieces > 0 && !tray.preparing),
-                    affordances = everything, slowMode = SlowModeState.UNTHROTTLED, replyBanner = null,
+                    affordances = affordances, slowMode = SlowModeState.UNTHROTTLED, replyBanner = null,
                     clipboardContent = null, languageCode = "fr", accentColor = Color.Blue,
                     onDraftChange = {}, onPickLanguage = {}, onSend = { tray?.send(); onSend() }, onCancelEdit = {},
                     onCancelReply = {}, onRemoveClipboard = {}, onPickFile = { file, _, _ -> file.delete() },
@@ -575,6 +576,15 @@ class ComposerRecordingBarTest {
 
         assertThat(take.session.isRecording).isFalse()
         compose.onNodeWithText(string(R.string.chat_composer_closed)).assertIsDisplayed()
+    }
+
+    @Test
+    fun `Leave a message does not start a take when the voice is not offered`() {
+        val take = ScriptedTake(startsAt = 1.0)
+        compose.setContent { Composer(take, voiceAutoStart = true, affordances = ComposerAffordances.TEXT_ONLY) }
+        compose.waitForIdle()
+
+        assertThat(take.session.isRecording).isFalse()
     }
 
     @Test

@@ -187,9 +187,10 @@ internal fun ChatComposer(
     val voice = rememberComposerVoice(onStageVoiceFile, onPickFile, conversationTitle = conversationTitle)
     val hold = rememberComposerHold(voice.isRecording)
     val reportVoiceAutoStarted by rememberUpdatedState(onVoiceAutoStarted)
-    // Un composeur FERMÉ (conversation terminée, E2EE, lecture seule) n'enverra pas la prise : la messagerie n'en démarre
-    // aucune, et l'avis dit pourquoi.
-    val composerOpen = closure == null && !isEndToEnd && !affordances.isReadOnly
+    // Un composeur FERMÉ (conversation terminée, E2EE, lecture seule) ou qui n'offre pas le vocal (texte seul d'un
+    // tête-à-tête chiffré ouvert) n'enverra pas la prise : la messagerie n'en démarre aucune.
+    val composerOpen = closure == null && !isEndToEnd && !affordances.isReadOnly &&
+        affordances.canSendAudios && configuration.offers(ComposerCapability.VOICE)
     LaunchedEffect(voiceAutoStart) {
         if (!voiceAutoStart) return@LaunchedEffect
         reportVoiceAutoStarted()
