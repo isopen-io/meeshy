@@ -142,12 +142,16 @@ describe('notifyCommentAdded — un compte qui m\'a bloqué, nommé dans un comm
     onlyReachable(FRIEND);
     const { fastify, notificationService } = makeFastify();
     const mentionService = makeMentionService();
+    const written: string[] = [];
+    mentionService.createCommentMentions.mockImplementation((_id: string, ids: string[]) =>
+      new Promise<void>((resolve) => setImmediate(() => { written.push(...ids); resolve(); })));
 
     await notifyCommentAdded({
       fastify, mentionService, commenterId: AUTHOR, commentId: 'c-1', postId: POST_ID, post: POST,
       content: '@ami @bloqueur', parentId: undefined,
     });
 
+    expect(written).toEqual([FRIEND]);
     expect(mentionService.createCommentMentions).toHaveBeenCalledWith('c-1', [FRIEND]);
     expect(notificationService.createCommentMentionNotificationsBatch).toHaveBeenCalledWith(
       expect.objectContaining({ mentionedUserIds: [FRIEND] })
