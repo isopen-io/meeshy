@@ -334,22 +334,21 @@ extension OutboxDispatcher {
     /// does NOT currently wrap through `MutationLog` (only the post-level
     /// like/unlike does), but we still send the cmid header so a future
     /// gateway upgrade picks it up for free.
-    /// 404 = comment gone, accept as success.
+    /// 404 = comment gone, accept as success. L'emoji VOYAGE : la requête est
+    /// composée par `ToggleLikeCommentRequest` (#24817).
     func dispatchToggleLikeComment(_ record: OutboxRecord) async throws {
         let payload = try decodePayload(record, as: ToggleLikeCommentPayload.self)
-        let postId = record.conversationId
-        guard postId != OfflineQueue.globalConversationSentinel else {
-            logger.error("toggleLikeComment record \(record.id, privacy: .public) missing postId in conversationId field — dropping")
+        guard let request = try ToggleLikeCommentRequest(record: record, payload: payload) else {
+            logger.error("toggleLikeComment record \(record.id, privacy: .public) names no postId — dropping")
             return
         }
-        let method = payload.liked ? "POST" : "DELETE"
         do {
             let _: APIResponse<[String: AnyCodable]> = try await APIClient.shared.requestWithHeaders(
-                PostsEndpoint.byPostIdCommentsByCommentIdLike(postId: postId, commentId: payload.commentId),
-                method: method,
-                body: nil,
+                request.endpoint,
+                method: request.method,
+                body: request.body,
                 queryItems: nil,
-                headers: ["X-Client-Mutation-Id": payload.clientMutationId]
+                headers: request.headers
             )
             logger.info("toggleLikeComment \(payload.liked, privacy: .public) dispatched for \(payload.commentId, privacy: .public) cmid=\(payload.clientMutationId, privacy: .public)")
         } catch let MeeshyError.server(statusCode, _) where statusCode == 404 {

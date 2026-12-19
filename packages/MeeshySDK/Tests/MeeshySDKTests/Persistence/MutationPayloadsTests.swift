@@ -630,7 +630,9 @@ final class MutationPayloadsTests: XCTestCase {
             let original = ToggleLikeCommentPayload(
                 clientMutationId: ClientMutationId.generate(),
                 commentId: "comment-\(liked)",
-                liked: liked
+                liked: liked,
+                postId: "post-\(liked)",
+                emoji: "👎"
             )
             let data = try encoder.encode(original)
             let decoded = try decoder.decode(ToggleLikeCommentPayload.self, from: data)

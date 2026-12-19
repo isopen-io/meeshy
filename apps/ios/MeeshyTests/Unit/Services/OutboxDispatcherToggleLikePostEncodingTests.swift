@@ -35,3 +35,140 @@ final class OutboxDispatcherToggleLikePostEncodingTests: XCTestCase {
         )
     }
 }
+
+/// Le corps de `POST|DELETE /posts/:postId/comments/:commentId/like` tel que la
+/// file durable l'émet (#24817).
+///
+/// Il partait `nil`, et les deux sens se trompaient alors en SILENCE : à la
+/// pose, la passerelle appliquait le défaut `'❤️'` de `LikeSchema` — un 🤣
+/// rejoué s'écrivait en cœur — et au retrait, `UnlikeSchema` étant sans défaut,
+/// elle retirait la réaction la PLUS RÉCENTE de l'appelant, donc peut-être une
+/// autre que celle touchée. Rien ne rougissait : la réaction s'écrivait, elle
+/// n'était pas la bonne.
+///
+/// **Il vit dans ce fichier-ci, et c'est une contrainte mesurée.** Un fichier
+/// de test NEUF doit être inscrit au `project.pbxproj` COMMITTÉ
+/// (`check_test_registration.sh`, #6839), ce que seul `xcodegen generate`
+/// produit — absent des conteneurs de session. Un fichier neuf poussé d'ici
+/// serait soit un pbxproj édité à la main (interdit), soit une suite jamais
+/// jouée qui ne rougit nulle part. Son hôte est donc le témoin du corps
+/// JUMEAU, celui du like de post, dont il nomme précisément la différence.
+final class OutboxDispatcherToggleLikeCommentEncodingTests: XCTestCase {
+
+    private func makePayload(emoji: String) -> ToggleLikeCommentPayload {
+        ToggleLikeCommentPayload(
+            clientMutationId: "cmid_00000000-0000-4000-8000-000000000022",
+            commentId: "comment-1",
+            liked: true,
+            postId: "post-1",
+            emoji: emoji
+        )
+    }
+
+    /// Écrit sur 🤣, jamais sur ❤️ : sur le cœur, un corps absent et un corps
+    /// qui nomme l'emoji rendent le MÊME verdict côté passerelle — le témoin ne
+    /// pourrait pas tomber (leçon 261).
+    func test_encoded_carriesTheEmojiAsTheOnlyKey() throws {
+        let data = try ToggleLikeCommentBody.encoded(for: makePayload(emoji: "🤣"))
+        let json = try XCTUnwrap(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+
+        XCTAssertEqual(json["emoji"] as? String, "🤣")
+        XCTAssertEqual(json.count, 1, "`LikeSchema` / `UnlikeSchema` ne lisent que `emoji` : rien d'autre ne doit partir")
+    }
+
+    /// **Il n'existe pas de corps vide ici** — c'est la différence avec
+    /// `ToggleLikePostBody`, où un like SIMPLE garde son corps vide. Une ligne
+    /// gravée avant le champ écrit son repli, elle ne le tait pas.
+    func test_encoded_forARowWrittenBeforeTheField_writesTheHeartInsteadOfOmittingIt() throws {
+        let legacy = try JSONDecoder().decode(
+            ToggleLikeCommentPayload.self,
+            from: try JSONSerialization.data(withJSONObject: [
+                "clientMutationId": "cmid_00000000-0000-4000-8000-000000000023",
+                "commentId": "comment-legacy",
+                "liked": false,
+            ])
+        )
+
+        let data = try ToggleLikeCommentBody.encoded(for: legacy)
+        let json = try XCTUnwrap(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+
+        XCTAssertEqual(json["emoji"] as? String, ToggleLikeCommentPayload.legacyEmoji)
+    }
+
+    // MARK: - La requête composée
+
+    private func makeRecord(conversationId: String) -> OutboxRecord {
+        OutboxRecord(
+            id: "ofqm_cmid_00000000-0000-4000-8000-000000000024",
+            kind: .toggleLikeComment,
+            conversationId: conversationId,
+            clientMessageId: "cmid_00000000-0000-4000-8000-000000000024",
+            payload: Data()
+        )
+    }
+
+    func test_request_forAPose_asksPOSTOnTheCommentLikeRoute() throws {
+        let request = try XCTUnwrap(
+            try ToggleLikeCommentRequest(record: makeRecord(conversationId: "post-1"),
+                                         payload: makePayload(emoji: "🤣"))
+        )
+
+        XCTAssertEqual(request.method, "POST")
+        XCTAssertEqual(request.headers["X-Client-Mutation-Id"], "cmid_00000000-0000-4000-8000-000000000022")
+        let json = try XCTUnwrap(try JSONSerialization.jsonObject(with: request.body) as? [String: Any])
+        XCTAssertEqual(json["emoji"] as? String, "🤣")
+    }
+
+    /// **Le retrait est le sens où l'emoji est INDISPENSABLE** : `UnlikeSchema`
+    /// est sans défaut, donc un corps muet fait retirer à la passerelle la
+    /// réaction la PLUS RÉCENTE de l'appelant — pas celle qu'on vient de
+    /// toucher.
+    func test_request_forARetrait_asksDELETEAndStillNamesTheEmoji() throws {
+        let payload = ToggleLikeCommentPayload(
+            clientMutationId: "cmid_00000000-0000-4000-8000-000000000025",
+            commentId: "comment-1",
+            liked: false,
+            postId: "post-1",
+            emoji: "👎"
+        )
+
+        let request = try XCTUnwrap(try ToggleLikeCommentRequest(record: makeRecord(conversationId: "post-1"), payload: payload))
+
+        XCTAssertEqual(request.method, "DELETE")
+        let json = try XCTUnwrap(try JSONSerialization.jsonObject(with: request.body) as? [String: Any])
+        XCTAssertEqual(json["emoji"] as? String, "👎")
+    }
+
+    /// L'ancre reste une SOURCE du postId, et la seule des lignes gravées avant
+    /// le champ : une charge sans `postId` sous une ancre utilisable compose
+    /// quand même sa requête.
+    func test_request_whenOnlyTheAnchorNamesThePost_stillComposes() throws {
+        let legacy = try JSONDecoder().decode(
+            ToggleLikeCommentPayload.self,
+            from: try JSONSerialization.data(withJSONObject: [
+                "clientMutationId": "cmid_00000000-0000-4000-8000-000000000026",
+                "commentId": "comment-legacy",
+                "liked": true,
+            ])
+        )
+
+        XCTAssertNotNil(try ToggleLikeCommentRequest(record: makeRecord(conversationId: "post-anchored"), payload: legacy))
+    }
+
+    func test_request_whenNeitherPayloadNorAnchorNamesThePost_isNil() throws {
+        let legacy = try JSONDecoder().decode(
+            ToggleLikeCommentPayload.self,
+            from: try JSONSerialization.data(withJSONObject: [
+                "clientMutationId": "cmid_00000000-0000-4000-8000-000000000027",
+                "commentId": "comment-legacy",
+                "liked": true,
+            ])
+        )
+
+        XCTAssertNil(
+            try ToggleLikeCommentRequest(record: makeRecord(conversationId: OfflineQueue.globalConversationSentinel),
+                                         payload: legacy),
+            "aucune des deux sources ne nomme le post : la ligne ne désigne aucune route"
+        )
+    }
+}
