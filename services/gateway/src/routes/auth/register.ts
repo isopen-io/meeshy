@@ -535,10 +535,7 @@ export function registerRegistrationRoutes(context: AuthRouteContext) {
 
       logger.error('Registration error', error as Error);
 
-      // Erreur générique avec détails en dev
-      const errorMessage = error instanceof Error ? error.message : String(error);
-      const isDev = process.env.NODE_ENV !== 'production';
-      sendError(reply, 500, isDev ? errorMessage : 'Erreur lors de la création du compte', { code: 'REGISTRATION_ERROR' });
+      sendError(reply, 500, 'Erreur lors de la création du compte', { code: 'REGISTRATION_ERROR' });
     }
   });
 

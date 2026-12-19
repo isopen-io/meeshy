@@ -370,7 +370,7 @@ export async function handleListCategories(
     return sendPaginatedSuccess(reply, categories, { total, limit, offset } as any);
   } catch (error: any) {
     logError('Error fetching categories', error, { source: 'categories-routes' });
-    return sendInternalError(reply, 'FETCH_ERROR', { message: error.message || 'Failed to fetch categories' });
+    return sendInternalError(reply, 'FETCH_ERROR', { message: 'Failed to fetch categories' });
   }
 }
 
@@ -491,7 +491,7 @@ export async function handleCreateCategory(
       return sendConflict(reply, 'Category creation already in flight', { code: 'MUTATION_IN_FLIGHT' });
     }
     logError('Error creating category', error, { source: 'categories-routes' });
-    return sendInternalError(reply, 'CREATE_ERROR', { message: error.message || 'Failed to create category' });
+    return sendInternalError(reply, 'CREATE_ERROR', { message: 'Failed to create category' });
   }
 }
 
@@ -577,7 +577,7 @@ export async function handleUpdateCategory(
     return sendSuccess(reply, updated);
   } catch (error: any) {
     logError('Error updating category', error, { source: 'categories-routes' });
-    return sendInternalError(reply, 'UPDATE_ERROR', { message: error.message || 'Failed to update category' });
+    return sendInternalError(reply, 'UPDATE_ERROR', { message: 'Failed to update category' });
   }
 }
 
@@ -660,7 +660,7 @@ export async function handleDeleteCategory(
     return sendSuccess(reply, undefined, { message: 'Category deleted successfully' });
   } catch (error: any) {
     logError('Error deleting category', error, { source: 'categories-routes' });
-    return sendInternalError(reply, 'DELETE_ERROR', { message: error.message || 'Failed to delete category' });
+    return sendInternalError(reply, 'DELETE_ERROR', { message: 'Failed to delete category' });
   }
 }
 
@@ -733,7 +733,7 @@ export async function handleReorderCategories(
     return sendSuccess(reply, undefined, { message: 'Categories reordered successfully' });
   } catch (error: any) {
     logError('Error reordering categories', error, { source: 'categories-routes' });
-    return sendInternalError(reply, 'REORDER_ERROR', { message: error.message || 'Failed to reorder categories' });
+    return sendInternalError(reply, 'REORDER_ERROR', { message: 'Failed to reorder categories' });
   }
 }
 
@@ -826,7 +826,7 @@ export async function categoriesRoutes(fastify: FastifyInstance) {
         return sendSuccess(reply, category);
       } catch (error: any) {
         logError('Error fetching category', error, { source: 'categories-routes' });
-        return sendInternalError(reply, 'FETCH_ERROR', { message: error.message || 'Failed to fetch category' });
+        return sendInternalError(reply, 'FETCH_ERROR', { message: 'Failed to fetch category' });
       }
     }
   );

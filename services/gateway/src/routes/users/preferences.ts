@@ -379,7 +379,7 @@ export async function getDashboardStats(fastify: FastifyInstance) {
 
     } catch (error) {
       logError(fastify.log, 'Get user dashboard stats error:', error);
-      return sendInternalError(reply, error instanceof Error ? error.message : 'Unknown error');
+      return sendInternalError(reply, 'Failed to fetch dashboard stats');
     }
   });
 }
@@ -540,7 +540,7 @@ export async function getUserStats(fastify: FastifyInstance) {
 
     } catch (error) {
       logError(fastify.log, '[USER_STATS] Error getting user stats', error);
-      return sendInternalError(reply, error instanceof Error ? error.message : 'Unknown error');
+      return sendInternalError(reply, 'Failed to fetch user stats');
     }
   });
 }
