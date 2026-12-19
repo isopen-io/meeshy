@@ -236,26 +236,7 @@ final class UnifiedMapCanvasCoordinator: NSObject, MKMapViewDelegate, UIGestureR
     private func applyStyle(_ style: UnifiedMapStyle, to map: MKMapView) {
         guard style != appliedStyle else { return }
         appliedStyle = style
-        map.preferredConfiguration = Self.configuration(for: style)
-    }
-
-    /// Plan, satellite, relief. MapKit n'a pas de fond « terrain » : le relief est le plan à élévation réaliste, en
-    /// tons sourds pour que le modelé et les teintes de densité ressortent.
-    static func configuration(for style: UnifiedMapStyle) -> MKMapConfiguration {
-        switch style {
-        case .standard:
-            let plan = MKStandardMapConfiguration(elevationStyle: .flat)
-            plan.pointOfInterestFilter = .excludingAll
-            return plan
-        case .satellite:
-            let satellite = MKHybridMapConfiguration(elevationStyle: .flat)
-            satellite.pointOfInterestFilter = .excludingAll
-            return satellite
-        case .relief:
-            let relief = MKStandardMapConfiguration(elevationStyle: .realistic, emphasisStyle: .muted)
-            relief.pointOfInterestFilter = .excludingAll
-            return relief
-        }
+        map.preferredConfiguration = style.mapConfiguration
     }
 
     // MARK: - La densité
