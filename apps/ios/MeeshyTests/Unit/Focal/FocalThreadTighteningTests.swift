@@ -114,6 +114,15 @@ final class FocalThreadTighteningTests: XCTestCase {
         XCTAssertTrue(button.contains("if verb.showsLegend { configuration.attributedTitle"), "la légende se pose selon le verbe")
     }
 
+    func test_wand_sitsAfterTheVerbs_separatedByAMiddleDot() throws {
+        let wand = try normalized("Meeshy/Features/Focal/Row/FocalAuthorWand.swift")
+        let verbs = try XCTUnwrap(wand.range(of: "FocalBlockVerbButton(verb: entry.verb")).lowerBound
+        let glyph = try XCTUnwrap(wand.range(of: "FocalAuthorWandGlyph(action: action")).lowerBound
+        XCTAssertLessThan(verbs, glyph, "la baguette est à droite de Transférer")
+        XCTAssertTrue(wand.contains("if !FocalAuthorWand.verbs(of: actions).isEmpty { separator }"),
+                      "un point central entre la légende de Transférer et la baguette")
+    }
+
     // MARK: - La baguette paraît au défilement
 
     func test_wand_isWrappedInTheSharedReveal() throws {

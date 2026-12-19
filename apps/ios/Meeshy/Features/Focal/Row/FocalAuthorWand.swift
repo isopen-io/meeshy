@@ -57,14 +57,14 @@ extension FocalRowActions {
     }
 }
 
-/// « · », la baguette, puis « ↩ · ↪ Transférer » (#24827, #24913), qui
+/// « · », « ↩ », « ↪ Transférer », « · », puis la baguette (#24827, #24913), qui
 /// paraissent PENDANT le défilement et s'effacent avec l'heure, les coches et
 /// l'icône « traduire » : la même fenêtre, `FocalRevealedDetail`, jamais une
 /// horloge à elle.
 ///
-/// La baguette lance « Picture it » d'un toucher (l'entrée `imagine`).
-/// Répondre et Transférer portent leur légende APRÈS leur icône, séparés d'un
-/// point central, et visent le BLOC : l'en-tête au toucher, un de ses messages
+/// La baguette, à droite de Transférer, lance « Picture it » d'un toucher (l'entrée `imagine`).
+/// Répondre (icône seule) et Transférer (icône puis légende), séparés d'un
+/// point central, visent le BLOC : l'en-tête au toucher, un de ses messages
 /// (ou tout le bloc, pour Transférer) à l'appui long (`FocalBlockVerbButton`).
 /// Une entrée que la loi refuse n'est pas rendue.
 ///
@@ -83,6 +83,32 @@ struct FocalAuthorWandMenu: View {
 
     private var overflow: CGFloat {
         max(0, (FocalAuthorWand.hitSide - FocalMetrics.Focus.avatarSize) / 2)
+    }
+
+    private var separatorTint: Color {
+        isDark ? .white.opacity(FocalMetrics.MetaText.darkOpacity) : .black.opacity(FocalMetrics.MetaText.lightOpacity)
+    }
+
+    var body: some View {
+        FocalRevealedDetail(isHeld: isMenuOpen) {
+            HStack(spacing: 0) {
+                separator
+                ForEach(Array(FocalAuthorWand.verbs(of: actions).enumerated()), id: \.element.action.id) { index, entry in
+                    if index > 0 { separator.padding(.horizontal, MeeshySpacing.xxs) }
+                    FocalBlockVerbButton(verb: entry.verb, action: entry.action, accentColor: accentColor, offer: block) {
+                        isMenuOpen = $0
+                    }
+                    .padding(.vertical, -overflow)
+                    .modifier(MessageAvatarPressClaim(hasMenu: true, claimant: .wand))
+                }
+                ForEach(FocalAuthorWand.glyphs(of: actions)) { action in
+                    if !FocalAuthorWand.verbs(of: actions).isEmpty { separator }
+                    FocalAuthorWandGlyph(action: action, accentColor: accentColor)
+                        .padding(.vertical, -overflow)
+                        .padding(.horizontal, -FocalAuthorWand.glyphTrim)
+                }
+            }
+        }
     }
 
     private var separatorTint: Color {
