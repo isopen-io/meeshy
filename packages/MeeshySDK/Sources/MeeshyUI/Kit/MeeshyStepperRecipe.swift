@@ -201,6 +201,31 @@ public nonisolated struct MeeshyStepperRecipe: Sendable, Equatable {
     }
 }
 
+/// Un tronçon de la piste, entre deux repères voisins : il part du bord de l'un et finit
+/// au bord de l'autre, sans jamais entrer dans un cercle.
+public nonisolated struct MeeshyStepperTrackSegment: Sendable, Equatable, Identifiable {
+    public let id: Int
+    public let start: Double
+    public let length: Double
+    public let isFilled: Bool
+}
+
+/// **La loi des tronçons** : les repères sont centrés dans des cases égales ; chaque
+/// tronçon relie le bord d'un repère au bord du suivant. Rempli jusqu'au repère choisi.
+public nonisolated enum MeeshyStepperTrackLaw {
+
+    public static func segments(width: Double, diameters: [Double], selectedIndex: Int) -> [MeeshyStepperTrackSegment] {
+        guard diameters.count > 1, width.isFinite, width > 0 else { return [] }
+        let cell = width / Double(diameters.count)
+        return diameters.indices.dropLast().map { index in
+            let start = (Double(index) + 0.5) * cell + diameters[index] / 2
+            let end = (Double(index) + 1.5) * cell - diameters[index + 1] / 2
+            return MeeshyStepperTrackSegment(id: index, start: start, length: max(end - start, 0),
+                                             isFilled: index < selectedIndex)
+        }
+    }
+}
+
 /// Les mots dits : la voix annonce la valeur, pas le geste.
 public enum MeeshyStepperWords {
 

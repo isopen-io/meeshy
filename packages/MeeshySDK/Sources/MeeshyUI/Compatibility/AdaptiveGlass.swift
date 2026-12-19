@@ -79,8 +79,8 @@ public extension View {
 /// `ViewModifier` ci-dessous — la contrainte est la même, la localisation a
 /// changé.
 @available(iOS 26.0, *)
-func makeMeeshyGlass(tint: Color?, interactive: Bool) -> Glass {
-    var glass: Glass = .regular
+func makeMeeshyGlass(tint: Color?, interactive: Bool, clear: Bool = false) -> Glass {
+    var glass: Glass = clear ? .clear : .regular
     if let tint { glass = glass.tint(tint) }
     if interactive { glass = glass.interactive() }
     return glass

@@ -25,7 +25,12 @@ struct ShareMyLocationSheet: View {
     /// Le trajet du compte (#24709) : posé au geste « Partager », jamais avant.
     private let journeys: SharedLocationJourneyStore
 
+    /// Le fantôme me masque à tous : « Me voient » le dit, plutôt que de lister des personnes qui ne voient rien.
+    private let isGhost: Bool
+
     @ObservedObject private var center: SharedLocationSharingCenter
+    /// « Tous » pour ajouter une personne au partage, « Me voient » pour qui me voit, depuis quand, jusqu'à quand.
+    @State private var tab: ShareMyLocationTab
     @State private var chosen: Set<String>
     @State private var recents: [String]
     @State private var chosenTerm: SharedLocationShareTerm = .bounded(.oneHour)
@@ -60,8 +65,10 @@ struct ShareMyLocationSheet: View {
     init(recipients: [ShareMyLocationRecipient], center: SharedLocationSharingCenter = SharedLocationSharingHolder.center(),
          recents: ShareRecentRecipientsProviding = ShareRecentRecipientsStore.current(),
          origin: SharedLocationShareOrigin = .spontaneous,
-         journeys: SharedLocationJourneyStore = SharedLocationSharingHolder.journeys()) {
+         journeys: SharedLocationJourneyStore = SharedLocationSharingHolder.journeys(), isGhost: Bool = false) {
         self.recipients = recipients
+        self.isGhost = isGhost
+        _tab = State(initialValue: ShareMyLocationTab.opening(isSharing: center.roster.pruned(now: Date()).hasRecipients))
         self.journeys = journeys
         _destination = State(initialValue: journeys.current)
         _precision = State(initialValue: origin.preselectedPrecision)
@@ -80,7 +87,7 @@ struct ShareMyLocationSheet: View {
     var body: some View {
         content
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                if layout.pinsActionBar { actionBar }
+                if layout.pinsActionBar(on: tab) { actionBar }
             }
             .presentationDetents([.large])
             .presentationDragIndicator(.visible)
@@ -117,11 +124,21 @@ struct ShareMyLocationSheet: View {
             scrolling { deniedState }
         case .form(listsPeople: true):
             VStack(alignment: .leading, spacing: MeeshySpacing.md) {
-                header.padding([.horizontal, .top], MeeshySpacing.xl)
-                ShareMyLocationRecipientPicker(recipients: recipients, recents: recents, chosen: chosen,
-                                               onToggle: { chosen.formSymmetricDifference([$0]) }) {
-                    if choosingPoint { ShareMyLocationPointCard(precision: precision, viewport: $pointViewport) }
-                    arrivalNote
+                VStack(alignment: .leading, spacing: MeeshySpacing.md) {
+                    header
+                    tabs
+                }
+                .padding([.horizontal, .top], MeeshySpacing.xl)
+                switch tab {
+                case .all:
+                    ShareMyLocationRecipientPicker(recipients: recipients, recents: recents, chosen: chosen,
+                                                   onToggle: { chosen.formSymmetricDifference([$0]) }) {
+                        if choosingPoint { ShareMyLocationPointCard(precision: precision, viewport: $pointViewport) }
+                        arrivalNote
+                    }
+                case .seeing:
+                    ShareMySeeingList(rows: seeing, isGhost: isGhost, sharesBattery: center.roster.sharesBattery,
+                                      isBusy: center.isBusy, onStop: { userId in Task { await stop(with: userId) } })
                 }
             }
         case .form(listsPeople: false):
@@ -135,6 +152,21 @@ struct ShareMyLocationSheet: View {
                 MeeshyNote(ShareMyLocationCopy.footnote, lead: MeeshyNoteLead.none)
             }
         }
+    }
+
+    private var tabs: some View {
+        MeeshySegmented(ShareMySeeingCopy.tabsLabel, selection: $tab,
+                        options: ShareMyLocationTab.allCases.map { tab in
+                            MeeshySegmentedOption(id: tab, title: ShareMySeeingCopy.title(tab, seeing: seeing.count, locale: locale))
+                        }, role: .tabs, tone: .theme)
+            .accessibilityIdentifier("sharedLocation.share.tabs")
+    }
+
+    /// Ceux qui me voient : mes partages en cours, et mes Sangs, qui me voient sans partage.
+    private var seeing: [ShareMySeeingRow] {
+        let now = Date()
+        return ShareMySeeing.rows(shares: ShareMySeeing.shares(of: center.roster, now: now), known: recipients,
+                                  someone: LocationMapCopy.someone, isGhost: isGhost, now: now)
     }
 
     /// L'heure d'arrivée ne se sert qu'en précision exacte : la feuille le dit quand la précision choisie la cache.
@@ -374,8 +406,12 @@ struct ShareMyLocationSheet: View {
 
     private func stop() async {
         guard let only = recipients.first else { return }
-        let outcome = await center.stopSharing(with: only.userId)
-        if outcome == nil || outcome == .withdrawalPending { LiveLocationPeopleLinks.shared.stop(for: only.userId) }
+        await stop(with: only.userId)
+    }
+
+    private func stop(with userId: String) async {
+        let outcome = await center.stopSharing(with: userId)
+        if outcome == nil || outcome == .withdrawalPending { LiveLocationPeopleLinks.shared.stop(for: userId) }
         switch outcome {
         case nil:
             HapticFeedback.success()
@@ -555,7 +591,8 @@ struct ShareMyLocationRecipientAvatar: View {
         LivePresence { MeeshyAvatar(name: recipient.name, context: .custom(side), accentColor: ShareRecipientDetails.accentHex(of: recipient),
                      avatarURL: recipient.avatarURL,
                      presenceState: PresenceManager.shared.knownPresenceState(for: recipient.userId),
-                     ring: KnownPeopleCache.shared.ring(for: recipient.userId)) }
+                     ring: KnownPeopleCache.shared.ring(for: recipient.userId),
+                     circleUserId: recipient.userId) }
     }
 }
 
@@ -679,7 +716,7 @@ enum ShareMyLocationCopy {
         String(localized: "locationMap.share.battery", defaultValue: "Partager aussi ma batterie", bundle: .main)
     }
     static var batteryDetail: String {
-        String(localized: "locationMap.share.battery.detail", defaultValue: "Pendant le partage seulement", bundle: .main)
+        String(localized: "locationMap.share.battery.detail", defaultValue: "Ton niveau de batterie part avec ta position et s'arrête avec le partage.", bundle: .main)
     }
     static var optionsUnavailable: String {
         String(localized: "locationMap.share.optionsUnavailable",
@@ -695,9 +732,11 @@ enum ShareMyLocationCopy {
 
     static func notifyDetail(count: Int) -> String {
         guard count == 1 else {
-            return String(localized: "locationMap.share.notify.detail.many", defaultValue: "Chacun reçoit une notification", bundle: .main)
+            return String(localized: "locationMap.share.notify.detail.many",
+                          defaultValue: "Chacun reçoit une notification au début du partage, pas à chaque déplacement.", bundle: .main)
         }
-        return String(localized: "locationMap.share.notify.detail", defaultValue: "Il reçoit une notification", bundle: .main)
+        return String(localized: "locationMap.share.notify.detail",
+                      defaultValue: "Il reçoit une notification au début du partage, pas à chaque déplacement.", bundle: .main)
     }
 
     static func shareFor(_ term: SharedLocationShareTerm) -> String {

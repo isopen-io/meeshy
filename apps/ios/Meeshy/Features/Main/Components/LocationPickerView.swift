@@ -44,6 +44,10 @@ struct LocationPickerView: View {
     @State private var isShowingSettings = false
     /// Vrai tant que la caméra bouge — pilote le soulèvement du pin.
     @State private var isMapMoving = false
+    /// Ce que la carte montre, pour la couche des personnes : seule elle l'observe, le sélecteur ne se redessine pas.
+    @State private var peopleViewport = UnifiedMapViewportHolder()
+    /// Mes amis sur la carte du choix, à la demande (#24950).
+    @State private var showsFriends = LocationPickerPeopleLaw.showsFriendsAtOpening
 
     /// Couleur d'ACCENT de la conversation, dérivée du primaire par la formule
     /// officielle du SDK. `DynamicColorGenerator.colorFor(context:)` calcule
@@ -263,11 +267,20 @@ struct LocationPickerView: View {
     /// « Type de carte ». La carte ne s'ouvre jamais sur « ma position » résolue par MapKit (la ré-entrance qui gelait
     /// le sélecteur) : elle vient sur moi au premier relevé, par un cadrage explicite.
     private var mapView: some View {
+        ZStack {
+            canvas
+            LocationPickerPeopleLayer(holder: peopleViewport, myLatitude: viewModel.userLocation?.latitude,
+                                      myLongitude: viewModel.userLocation?.longitude, showsFriends: showsFriends)
+        }
+        .ignoresSafeArea(edges: .bottom)
+    }
+
+    private var canvas: some View {
         LocationMapCanvas(
             focus: focus,
             style: preferencesStore.preferences.mapStyle.canvasStyle,
             hidesLabels: preferencesStore.preferences.mapStyle.hidesLabels,
-            onViewport: { _ in },
+            onViewport: { peopleViewport.publish($0) },
             onRegionSettled: { viewport in
                 viewModel.updateSelectedLocation(
                     CLLocationCoordinate2D(latitude: viewport.centerLatitude, longitude: viewport.centerLongitude))
@@ -278,7 +291,6 @@ struct LocationPickerView: View {
                 isMapMoving = moving
             }
         )
-        .ignoresSafeArea(edges: .bottom)
     }
 
     /// Cadre la carte sur un point, à une étendue donnée en mètres.
@@ -340,6 +352,11 @@ struct LocationPickerView: View {
                 label: String(localized: "location.settings.open", defaultValue: "Réglages de partage de position", bundle: .main)
             ) {
                 isShowingSettings = true
+            }
+
+            controlButton(icon: LocationPickerPeopleLaw.symbol(showsFriends: showsFriends),
+                          label: LocationPickerPeopleCopy.friends(shown: showsFriends)) {
+                showsFriends.toggle()
             }
 
             LocationMapControls(locate: LocationMapLocateState.make(isRefused: viewModel.isLocationRefused,

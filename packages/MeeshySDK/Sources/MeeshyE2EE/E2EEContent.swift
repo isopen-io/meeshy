@@ -16,6 +16,10 @@ import MeeshySDK
 /// tombe, et le message se lit par son `text` — d'où le décodage écrit à la main,
 /// le synthétisé rendant le message ENTIER illisible. Contrat :
 /// `packages/shared/types/e2ee-content.ts`, vecteurs `sticker.vectors.json`.
+///
+/// La carte d'une position en direct (#24660) voyage DEDANS de même : `liveLocation` (`E2EELiveLocationCard`), lue
+/// tolérante, écrite seulement si elle tient son contrat et accompagnée de son `text` de repli. Vecteurs
+/// `live-location-card.vectors.json`.
 public struct E2EEContent: Codable, Equatable, Sendable {
     public static let currentVersion = 1
 
@@ -41,6 +45,8 @@ public struct E2EEContent: Codable, Equatable, Sendable {
     public let sticker: StickerReference?
     /// L'empreinte du manifeste de la version citée, pour un sticker `pack` seulement.
     public let stickerRevision: String?
+    /// La carte d'un partage de position en direct, scellée ; jamais une coordonnée.
+    public let liveLocation: E2EELiveLocationCard?
 
     public init(
         text: String?,
@@ -52,7 +58,8 @@ public struct E2EEContent: Codable, Equatable, Sendable {
         authorUserId: String? = nil,
         authorDeviceId: UInt32? = nil,
         sticker: StickerReference? = nil,
-        stickerRevision: String? = nil
+        stickerRevision: String? = nil,
+        liveLocation: E2EELiveLocationCard? = nil
     ) {
         self.v = Self.currentVersion
         self.text = text
@@ -66,6 +73,7 @@ public struct E2EEContent: Codable, Equatable, Sendable {
         let sealed = Self.sealed(sticker, revision: stickerRevision)
         self.sticker = sealed.sticker
         self.stickerRevision = sealed.revision
+        self.liveLocation = liveLocation
     }
 
     private init(copying content: E2EEContent, authorUserId: String, authorDeviceId: UInt32) {
@@ -80,6 +88,7 @@ public struct E2EEContent: Codable, Equatable, Sendable {
         self.authorDeviceId = authorDeviceId
         self.sticker = content.sticker
         self.stickerRevision = content.stickerRevision
+        self.liveLocation = content.liveLocation
     }
 
     /// Le même contenu, signé de son auteur avant d'être chiffré.
@@ -100,12 +109,17 @@ public struct E2EEContent: Codable, Equatable, Sendable {
         self.conversationId == conversationId
     }
 
-    /// JSON canonique : clés triées, aucun champ absent écrit. C'est le chemin de l'ENVOI : un sticker scellé y
-    /// exige son `text` de repli, sans quoi un lecteur antérieur, qui ignore `sticker`, n'afficherait qu'une
-    /// bulle vide (#9223).
+    /// JSON canonique : clés triées, aucun champ absent écrit. C'est le chemin de l'ENVOI : un sticker scellé ou une
+    /// carte de position en direct y exigent leur `text` de repli, sans quoi un lecteur antérieur, qui les ignore,
+    /// n'afficherait qu'une bulle vide (#9223) ; une carte qu'un lecteur ferait tomber n'est jamais écrite.
     public func encoded() throws -> Data {
-        if sticker != nil, (text ?? "").trimmingCharacters(in: Self.fallbackBlank).isEmpty {
+        let blank = (text ?? "").trimmingCharacters(in: Self.fallbackBlank).isEmpty
+        if sticker != nil, blank {
             throw E2EEContentError.stickerWithoutFallbackText
+        }
+        if let liveLocation {
+            guard liveLocation.fits(sentAt: sentAt) else { throw E2EEContentError.liveLocationOutsideContract }
+            guard !blank else { throw E2EEContentError.liveLocationWithoutFallbackText }
         }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
@@ -166,7 +180,7 @@ public struct E2EEContent: Codable, Equatable, Sendable {
 
     private enum CodingKeys: String, CodingKey {
         case v, text, language, replyTo, conversationId, clientMessageId, sentAt, authorUserId, authorDeviceId
-        case sticker, stickerRevision
+        case sticker, stickerRevision, liveLocation
     }
 
     public init(from decoder: any Decoder) throws {
@@ -186,6 +200,9 @@ public struct E2EEContent: Codable, Equatable, Sendable {
         let sealed = Self.sealed(stickerValue.flatMap(StickerReference.read), revision: revision)
         self.sticker = sealed.sticker
         self.stickerRevision = sealed.revision
+        let sentAt = try fields.decode(Int64.self, forKey: .sentAt)
+        let card = try? fields.decodeIfPresent(E2EELiveLocationCard.self, forKey: .liveLocation)
+        self.liveLocation = card.flatMap { $0.fits(sentAt: sentAt) ? $0 : nil }
     }
 
     /// N'a rien à refuser : c'est aussi l'encodeur du COFFRE des clairs reçus (`E2EEPlaintextRecords`), et un
@@ -204,6 +221,7 @@ public struct E2EEContent: Codable, Equatable, Sendable {
         try fields.encodeIfPresent(authorDeviceId, forKey: .authorDeviceId)
         try fields.encodeIfPresent(sticker, forKey: .sticker)
         try fields.encodeIfPresent(stickerRevision, forKey: .stickerRevision)
+        try fields.encodeIfPresent(liveLocation, forKey: .liveLocation)
     }
 }
 
@@ -218,6 +236,10 @@ public enum E2EEContentError: Error, Equatable {
     case misattributedAuthor
     /// Un sticker scellé sans `text` de repli : refusé à l'ENVOI seulement, jamais à la réception.
     case stickerWithoutFallbackText
+    /// Une carte de position en direct sans `text` de repli : refusée à l'ENVOI seulement.
+    case liveLocationWithoutFallbackText
+    /// Une carte qu'un lecteur ferait tomber (identifiant, durée, fin qui ne tient pas sa durée) : jamais écrite.
+    case liveLocationOutsideContract
 }
 
 extension E2EEContentError {

@@ -23,6 +23,13 @@ nonisolated enum ShareMyLocationSheetLayout: Equatable, Sendable {
         guard case .form = self else { return false }
         return true
     }
+
+    /// « Me voient » n'envoie rien : la barre d'action ne reste que sous « Tous » (#24948). La personne seule n'a pas
+    /// d'onglets.
+    func pinsActionBar(on tab: ShareMyLocationTab) -> Bool {
+        guard case .form(let listsPeople) = self else { return false }
+        return !listsPeople || tab == .all
+    }
 }
 
 /// **Le résumé des réglages**, sur la capsule de la barre : la précision toujours, puis ce qui est ACTIVÉ parmi les

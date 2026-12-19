@@ -172,3 +172,120 @@ final class OutboxDispatcherToggleLikeCommentEncodingTests: XCTestCase {
         )
     }
 }
+
+/// Le corps de `DELETE /posts/:postId/comments/:commentId` tel que la file
+/// durable l'émet (#24930).
+///
+/// Il partait `nil` INCONDITIONNELLEMENT, et le genre n'avait de toute façon
+/// aucun enfileur de production : le dispatcher était déclaré, testé depuis un
+/// enregistrement fabriqué à la main, et ARMÉ. Les trois sites qui suppriment
+/// un commentaire passent tous un `reason` — enfiler le genre tel quel aurait
+/// échangé un geste perdu TOUT DE SUITE contre un geste perdu PLUS TARD : la
+/// passerelle refuse en `400 MODERATION_REASON_REQUIRED` un retrait de tiers
+/// sans motif, la ligne s'épuise, et le commentaire reste en base sans audit
+/// ni avis à son auteur.
+///
+/// **Il vit dans ce fichier-ci, et c'est la contrainte mesurée que l'hôte
+/// jumeau ci-dessus énonce** : un fichier de test NEUF doit être inscrit au
+/// `project.pbxproj` COMMITTÉ (`check_test_registration.sh`, #6839), ce que
+/// seul `xcodegen generate` produit — absent des conteneurs de session.
+final class OutboxDispatcherDeleteCommentEncodingTests: XCTestCase {
+
+    private func makePayload(reason: String?) -> DeleteCommentPayload {
+        DeleteCommentPayload(
+            clientMutationId: "cmid_00000000-0000-4000-8000-000000000023",
+            commentId: "comment-1",
+            reason: reason
+        )
+    }
+
+    func test_encoded_forModerationRemoval_carriesTheReasonAsTheOnlyKey() throws {
+        let data = try XCTUnwrap(try DeleteCommentBody.encoded(for: makePayload(reason: "Propos haineux")))
+        let json = try XCTUnwrap(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+
+        XCTAssertEqual(json["reason"] as? String, "Propos haineux")
+        XCTAssertEqual(json.count, 1, "la passerelle ne lit que `reason` sur ce corps : rien d'autre ne doit partir")
+    }
+
+    func test_encoded_forAuthorRemoval_returnsNil() throws {
+        XCTAssertNil(
+            try DeleteCommentBody.encoded(for: makePayload(reason: nil)),
+            "un auteur qui retire son propre commentaire envoie le DELETE sans corps, à l'octet près celui d'avant ce lot"
+        )
+    }
+
+    /// La charge est DURABLE : une ligne gravée avant le champ se décode en
+    /// retrait d'AUTEUR, la seule lecture qu'un tel enregistrement autorise —
+    /// sans quoi la mise à jour perdrait les mutations en attente.
+    func test_legacyRowWithoutReason_decodesAsAnAuthorRemoval() throws {
+        let legacy = Data(#"{"clientMutationId":"cmid_legacy","commentId":"comment-9"}"#.utf8)
+
+        let payload = try JSONDecoder().decode(DeleteCommentPayload.self, from: legacy)
+
+        XCTAssertNil(payload.reason)
+        XCTAssertNil(try DeleteCommentBody.encoded(for: payload))
+    }
+
+    /// Le motif SURVIT au disque. Un champ qui se perd au tour de la base
+    /// rendrait le correctif muet : le rejeu repartirait sans motif, donc
+    /// refusé, exactement comme avant ce lot.
+    func test_reason_survivesACodableRoundTrip() throws {
+        let sent = makePayload(reason: "Spam répété")
+
+        let restored = try JSONDecoder().decode(
+            DeleteCommentPayload.self, from: JSONEncoder().encode(sent)
+        )
+
+        XCTAssertEqual(restored, sent)
+        XCTAssertEqual(restored.reason, "Spam répété")
+    }
+
+    // MARK: - La requête composée
+
+    private func makeRecord(anchor: String, payload: DeleteCommentPayload) throws -> OutboxRecord {
+        OutboxRecord(
+            kind: .deleteComment,
+            conversationId: anchor,
+            clientMessageId: payload.clientMutationId,
+            payload: try JSONEncoder().encode(payload)
+        )
+    }
+
+    /// Le corps atteint la REQUÊTE, pas seulement l'encodeur : un motif qui
+    /// s'arrête au `DeleteCommentBody` n'aurait corrigé personne.
+    func test_request_forModerationRemoval_carriesTheReasonBody() throws {
+        let payload = makePayload(reason: "Propos haineux")
+
+        let request = try XCTUnwrap(try DeleteCommentRequest(
+            record: try makeRecord(anchor: "post-1", payload: payload), payload: payload
+        ))
+
+        XCTAssertEqual(request.method, "DELETE")
+        XCTAssertEqual(request.headers["X-Client-Mutation-Id"], payload.clientMutationId)
+        let json = try XCTUnwrap(
+            try JSONSerialization.jsonObject(with: try XCTUnwrap(request.body)) as? [String: Any]
+        )
+        XCTAssertEqual(json["reason"] as? String, "Propos haineux")
+    }
+
+    func test_request_forAuthorRemoval_sendsNoBody() throws {
+        let payload = makePayload(reason: nil)
+
+        let request = try XCTUnwrap(try DeleteCommentRequest(
+            record: try makeRecord(anchor: "post-1", payload: payload), payload: payload
+        ))
+
+        XCTAssertNil(request.body, "le retrait d'un auteur part sans corps, à l'octet près comme avant #24930")
+    }
+
+    /// Une ligne sans ancre ne désigne AUCUNE route : la composer contre le
+    /// sentinelle fabriquerait l'adresse `/posts/global/comments/…`.
+    func test_request_withoutAnchor_isNil() throws {
+        let payload = makePayload(reason: "Propos haineux")
+
+        XCTAssertNil(try DeleteCommentRequest(
+            record: try makeRecord(anchor: OfflineQueue.globalConversationSentinel, payload: payload),
+            payload: payload
+        ))
+    }
+}

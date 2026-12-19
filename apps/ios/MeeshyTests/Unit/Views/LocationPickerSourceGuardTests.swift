@@ -1,4 +1,5 @@
 import XCTest
+@testable import Meeshy
 
 /// Deux régressions visuelles que rien d'autre n'attrape.
 ///
@@ -64,5 +65,28 @@ final class LocationPickerSourceGuardTests: XCTestCase {
         XCTAssertTrue(source.contains("LocationMapCanvas("), "le sélecteur dessine sur la base commune")
         XCTAssertTrue(source.contains("LocationMapControls("), "avec les contrôles de toutes les cartes")
         XCTAssertFalse(source.contains("AdaptiveInteractiveMap("), "plus de carte SwiftUI à part")
+    }
+
+    /// #24950 : la carte du choix montre moi (mon avatar) et, à la demande, mes amis — par la couche d'épingles de
+    /// toutes les cartes, qui ne prend aucun toucher (la carte glisse sous le pin).
+    func test_picker_montreMoiEtMesAmisALaDemande() throws {
+        let source = strippingComments(try pickerSource())
+        XCTAssertTrue(source.contains("LocationPickerPeopleLayer("), "la couche des personnes est montée")
+        XCTAssertTrue(source.contains("showsFriends.toggle()"), "un bouton montre ou masque mes amis")
+
+        let layerURL = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Meeshy/Features/Main/Components/LocationPickerPeopleLayer.swift")
+        let layer = strippingComments(try String(contentsOf: layerURL, encoding: .utf8))
+        XCTAssertTrue(layer.contains("LocationMapPinsLayer("), "les épingles de toutes les cartes")
+        XCTAssertTrue(layer.contains(".allowsHitTesting(false)"), "la carte reste déplaçable sous les épingles")
+    }
+
+    func test_picker_amisMasquesALOuverture_etRienSansDemande() {
+        XCTAssertFalse(LocationPickerPeopleLaw.showsFriendsAtOpening)
+        XCTAssertEqual(LocationPickerPeopleLaw.shownPins(["a", "b"], showsFriends: false), [])
+        XCTAssertEqual(LocationPickerPeopleLaw.shownPins(["a", "b"], showsFriends: true), ["a", "b"])
+        XCTAssertNotEqual(LocationPickerPeopleLaw.symbol(showsFriends: true),
+                          LocationPickerPeopleLaw.symbol(showsFriends: false))
     }
 }
