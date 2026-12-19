@@ -438,7 +438,7 @@ describe('le repos a UNE définition, et elle tranche les deux cas qui séparaie
 
   test("un garde qui n'attend qu'une famille de couches le DIT, il ne réécrit pas le prédicat", async () => {
     const vus: unknown[] = [];
-    const page = { waitForFunction: async (fn: unknown, arg: unknown) => void vus.push(arg) };
+    const page = { waitForFunction: async (_fn: unknown, arg: unknown, _opts: unknown) => void vus.push(arg) };
     await auRepos(page as never, { selecteur: '[data-call-rail]' });
     expect(vus).toEqual(['[data-call-rail]']);
   });

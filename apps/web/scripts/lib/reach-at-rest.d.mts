@@ -66,11 +66,21 @@ export declare function classerAtteinte(fait: FaitAtteinte): Ecarte | Mesure;
 export declare const EN_MOUVEMENT: string;
 
 /**
- * Attend que plus rien n'ENTRE — aucune animation en cours sur un `dialog` ou
- * une couche déclarée, et aucun fantôme de modale. Borné à 3 s : une animation
- * infinie ne doit pas faire pendre un gate.
+ * LE PRÉDICAT DU REPOS, tel qu'il part dans la page — il ne lit que des globales,
+ * ce qui le rend jouable sur un `document` simulé. Exporté pour être sous témoin.
  */
-export declare function auRepos(page: Page): Promise<void>;
+export declare function pageAuRepos(selecteur: string): boolean;
+
+/**
+ * Attend que plus rien n'ENTRE — aucune animation FINIE en cours sur un `dialog`
+ * ou une couche déclarée, et aucun fantôme de modale. Une animation INFINIE
+ * (pulsation) est au repos : elle ne finira pas. `selecteur` restreint ce qui
+ * compte comme en mouvement, pour un garde qui n'attend qu'une famille de couches.
+ */
+export declare function auRepos(
+  page: Page,
+  options?: { readonly selecteur?: string; readonly timeout?: number },
+): Promise<void>;
 
 /** Ce qu'un gate LIT des mesures — la forme qu'il lisait déjà, plus `raison`. */
 export type Atteinte = Omit<Mesure, 'exclu'>;
