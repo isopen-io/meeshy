@@ -25,7 +25,13 @@ public data class SharedLocationPin(
     val avatarUrl: String? = null,
     /** Le décor d'avatar que l'annuaire sert (#22646) : l'avatar complet de l'épingle, du rail et de la fiche. */
     val ring: ServedProfileDecorItem? = null,
+    /** L'heure d'arrivée servie (#24710) et l'heure de la position qui la porte : rien d'autre ne la vieillit. */
+    val arrival: SharedLocationArrival? = null,
+    val arrivalUpdatedAtMillis: Long = 0L,
 ) {
+    /** L'heure d'arrivée à dire maintenant : servie, et portée par une position de moins de cinq minutes. */
+    public fun shownArrival(nowMillis: Long): SharedLocationShownArrival? = arrival?.shown(arrivalUpdatedAtMillis, nowMillis)
+
     /**
      * Le mouvement à dessiner maintenant (#20665) : pas immobile, et frais de moins de cinq minutes. L'épingle ne garde
      * que l'échéance d'un mouvement DESSINABLE, jamais l'heure de la position : une personne immobile resservie garde
@@ -67,6 +73,8 @@ public object SharedLocationsMap {
                     ?.let { entry.updatedAtMillis + SharedLocationMotion.FRESH_FOR_MILLIS } ?: 0L,
                 avatarUrl = people[userId]?.avatarUrl?.takeIf { it.isNotBlank() },
                 ring = people[userId]?.ring,
+                arrival = entry.arrival,
+                arrivalUpdatedAtMillis = entry.arrival?.let { entry.updatedAtMillis } ?: 0L,
             )
         }.sortedWith(compareBy<SharedLocationPin>({ it.name == null }, { it.name?.lowercase() }, { it.userId }))
 

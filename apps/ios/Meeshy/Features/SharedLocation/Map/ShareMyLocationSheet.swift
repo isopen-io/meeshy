@@ -352,7 +352,10 @@ struct ShareMyLocationSettingsSheet: View {
 
     private var precisionSection: some View {
         VStack(alignment: .leading, spacing: MeeshySpacing.md) {
-            MeeshySectionHeader(title: ShareMyLocationCopy.precisionTitle)
+            MeeshyInfoNoted(note: ShareMyLocationNotes.visibility(names: chosenNames, precision: precision, locale: locale),
+                            openNoteID: $openNoteID) {
+                MeeshySectionHeader(title: ShareMyLocationCopy.precisionTitle)
+            }
             MeeshyStepper(
                 value: Self.precisions.firstIndex(of: precision) ?? 0,
                 range: 0...(Self.precisions.count - 1),
@@ -370,9 +373,6 @@ struct ShareMyLocationSettingsSheet: View {
                     precision = Self.precisions[index]
                 }
             )
-            MeeshyNote(ShareMyLocationCopy.visibleWithin(names: chosenNames, meters: LocationMapRules.visibleRadiusMeters(for: precision),
-                                                         locale: locale),
-                       lead: .systemImage("eye"))
             if let name = chosenNames.first, chosenNames.count == 1 {
                 MeeshyInfoNoted(note: ShareLocationWording.explainNote, openNoteID: $openNoteID) {
                     MeeshyNote(ShareLocationWording.explain(name: name), lead: MeeshyNoteLead.none)
@@ -383,15 +383,82 @@ struct ShareMyLocationSettingsSheet: View {
 
     private var optionsSection: some View {
         MeeshyGroupCard(surface: .glass, layout: .group) {
-            MeeshyToggleRow(ShareMyLocationCopy.notify(names: chosenNames), systemImage: "bell",
-                            subtitle: ShareMyLocationCopy.notifyDetail(count: chosenNames.count),
-                            accessory: .toggle(isOn: notify), action: { notify.toggle() })
-                .accessibilityIdentifier("sharedLocation.share.notify")
-            MeeshyToggleRow(ShareMyLocationCopy.battery, systemImage: "battery.50",
-                            subtitle: ShareMyLocationCopy.batteryDetail, accessory: .toggle(isOn: battery),
-                            showsDivider: true, action: { battery.toggle() })
-                .accessibilityIdentifier("sharedLocation.share.battery")
+            ShareMyLocationNotedToggle(note: ShareMyLocationNotes.notify(count: chosenNames.count), openNoteID: $openNoteID) {
+                MeeshyToggleRow(ShareMyLocationCopy.notify(names: chosenNames), systemImage: "bell",
+                                accessory: .toggle(isOn: notify), action: { notify.toggle() })
+                    .accessibilityIdentifier("sharedLocation.share.notify")
+            }
+            ShareMyLocationNotedToggle(note: ShareMyLocationNotes.battery, openNoteID: $openNoteID) {
+                MeeshyToggleRow(ShareMyLocationCopy.battery, systemImage: "battery.50", accessory: .toggle(isOn: battery),
+                                showsDivider: true, action: { battery.toggle() })
+                    .accessibilityIdentifier("sharedLocation.share.battery")
+            }
         }
+    }
+}
+
+/// Une option du partage et son (i) au bout de la ligne (#24855) : la ligne se touche tout entière, le (i) reste un
+/// bouton à côté d'elle — jamais dedans —, et la note se déplie sous la ligne.
+struct ShareMyLocationNotedToggle<Row: View>: View {
+    let note: MeeshyInfoNote
+    @Binding var openNoteID: String?
+    @ViewBuilder let row: () -> Row
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+
+    var body: some View {
+        let isExpanded = openNoteID == note.id
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 0) {
+                row()
+                MeeshyInfoNoteButton(note: note, isExpanded: isExpanded) {
+                    let reduce = MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)
+                    meeshyWithAnimation(MeeshyAnimation.springFast, reduceMotion: reduce) {
+                        openNoteID = MeeshyInfoNote.toggled(open: openNoteID, tapped: note.id)
+                    }
+                }
+                .padding(.trailing, MeeshySpacing.xs)
+            }
+            if isExpanded {
+                Text(verbatim: note.text)
+                    .font(MeeshyFont.relative(MeeshyFont.footnoteSize, weight: .regular))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, MeeshySpacing.lg)
+                    .padding(.bottom, MeeshySpacing.sm)
+                    .accessibilityHidden(true)
+                    .transition(.opacity)
+            }
+        }
+        .accessibilityAction(.escape) {
+            openNoteID = MeeshyInfoNote.closed(open: openNoteID, closing: note.id)
+        }
+    }
+}
+
+/// Les explications des réglages du partage, derrière leur (i) (#24855). Le nom accessible du (i) est la QUESTION :
+/// trois (i) sur la feuille se distinguent à l'oreille.
+enum ShareMyLocationNotes {
+    static func visibility(names: [String], precision: SharedLocationPrecision, locale: Locale) -> MeeshyInfoNote {
+        MeeshyInfoNote(
+            question: String(localized: "locationMap.share.precision.question", defaultValue: "Que verra-t-on de ma position ?", bundle: .main),
+            text: ShareMyLocationCopy.visibleWithin(names: names, meters: LocationMapRules.visibleRadiusMeters(for: precision), locale: locale)
+        )
+    }
+
+    static func notify(count: Int) -> MeeshyInfoNote {
+        MeeshyInfoNote(
+            question: String(localized: "locationMap.share.notify.question", defaultValue: "Comment sont-ils prévenus ?", bundle: .main),
+            text: ShareMyLocationCopy.notifyDetail(count: count)
+        )
+    }
+
+    static var battery: MeeshyInfoNote {
+        MeeshyInfoNote(
+            question: String(localized: "locationMap.share.battery.question", defaultValue: "Combien de temps ma batterie est-elle partagée ?",
+                             bundle: .main),
+            text: ShareMyLocationCopy.batteryDetail
+        )
     }
 }
 
