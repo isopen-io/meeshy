@@ -1,5 +1,280 @@
 # @meeshy/translator
 
+## 1.106.0
+
+### Minor Changes
+
+- Changements automatiques détectés :
+
+  - le fil Focal se resserre, l'icône traduire suit les détails de lecture, et une baguette en face de l'auteur offre Imager, Répondre et Transférer (#24725)
+  - les trois glyphes de réaction de commentaire entrent dans la table des rôles SF Symbols
+  - l'interligne d'un commentaire de story vient de la loi du texte, la barre de réactions prend la place restante, témoins ajustés
+  - la messagerie ne démarre pas de prise quand le vocal n'est pas offert (#24433)
+  - un commentaire de story se réagit par quatre glyphes, se lit quel que soit son type, porte sa taille à demi-écart, et la carte partagée ne montre ses vues qu'à l'auteur
+  - au verrou, le ■ prend la place du point rouge par un fondu sur le ressort rise (relecture #24743)
+  - envoyer une prise prévient l'hôte et vibre d'un coup moyen, comme iOS (relecture #24743)
+  - une story, un post ou un réel partagé ne montre ses vues qu'à son auteur (#24747)
+  - retire PLATE_HEIGHT_DP, que plus aucune vue ne lit depuis l'ancienne plaque (relecture #24743)
+  - un composeur fermé pendant une prise ne rouvre plus que la bande et × (relecture #24743)
+  - les réactions d'un commentaire se dessinent en glyphes et rebondissent ; son texte porte la demi-taille (#24746, #24745)
+  - un tick du métronome ne rejoue plus toute la barre pendant une prise (relecture #24743)
+  - le micro du champ redevient atteignable au clavier et au D-pad (relecture #24743)
+  - en RTL, le micro maintenu annule vers le bord de fin, là où l'indice se pose (relecture #24743)
+  - chaque réaction d'un commentaire a son compte, son verrou et sa réconciliation en direct (#24720)
+  - un vocal envoyé avec du texte n'part qu'une fois la prise en place au plateau (relecture #24743)
+  - une garde Kernel coupée avant de démarrer sort quand même et le dit ; la première lecture du compte ne jette plus la feuille demandée (run 50413236329)
+  - l'année du temps relatif court est classée au manifeste sdk-ui (orphelins time_relative_year(s), StringManifestIntegrityTest)
+  - pendant le maintien, une seule plaque couvre la bande et la rangée ; « ● 0:02 » se pose sur un spectre continu peint du grave à l'aigu (#24433, #24717)
+  - pendant une prise vocale, la ligne reste vivante — micro maintenu, bande au-dessus, × annule ; la plaque disparaît (#24433)
+  - le temps relatif court se lit partout en une unité serrée, de la seconde à l'année
+  - bande vocale en miroir et capsule de maintien du kit (#24433)
+  - l'âge d'un commentaire se lit en une unité serrée (25sec, 43min, 12h, 2d, 12w, 11m, 1y)
+  - lois du micro maintenu, de la bande vocale et de la capsule de maintien (#24433)
+  - pendant le maintien du micro, une seule plaque couvre l'onde et la rangée ; « ● 0:04 » se pose sur un spectre continu, peint du grave à l'aigu comme le talkie
+  - le premier témoin de CallViewModelTest tombait sur une exception laissée par le préchauffage de sonnerie (run 50399808068)
+  - les actions de fin de ligne d'un commentaire sortent du corps de la rangée
+  - chaque avatar reste sur son auteur — un portrait ou un contour chargé en retard ne se pose plus sur la cellule recyclée d'un autre, ni sur « Moi »
+  - la bande se transforme par ContentTransform, « using » n'existe que dans la portée d'AnimatedContent (run 50406381473)
+  - un commentaire se lit serré et se réagit par quatre emojis (❤️ 🤣 👍 👎) sur iOS
+  - « Reconnexion… » remplace la durée dans la capsule d'appel, la grâce et la cadence suivent iOS (#24232)
+  - la loi 13 a une seule source, les règles qui tronquaient s'en vont (#24432)
+  - Retour au-delà de la limite vibre même en mode lent, comme iOS (#24432)
+  - le sticker d'une conversation part seul, la limite ne le retient plus (#24432)
+  - une liste seule ne rejoue pas l'arrivée au lecteur exact qui reste (#24706)
+  - le compteur s'en va en fondu avec son dernier compte, plus d'un coup (#24432)
+  - le partage de position porte l'heure d'arrivée, servie au seul lecteur exact (#24706)
+  - le compteur et la porte d'envoi lisent le champ, pas l'écho de l'hôte (#24432)
+  - TalkBack dit ce qui reste, ou le dépassement et l'envoi éteint, au lieu d'un nombre seul (#24432)
+  - au-delà de la limite, ni la pastille du vocal ni le sticker n'envoient le texte (#24432)
+  - au-delà de la limite, la touche Envoyer du clavier vibre et n'envoie pas (#24432)
+  - une conversation compte contre la limite d'un message, comme iOS pasteLimit (#24432)
+  - le micro et la photo du champ de saisie s'écartent de sa bordure, d'un même écart de 10 pt
+  - la barre de saisie garde un doigt de champ à 320 px (baguette et @ montent au-dessus du (+)) — rouge hérité de dev (gate cadre téléphone)
+  - le compteur compte ce qui reste à 50 de la limite, dépasser ne tronque rien et éteint l'envoi (#24432)
+  - la lecture du texte ne construit plus la table des noms Unicode sur le fil principal (#24430)
+  - l'indice d'attente se type par sa clé seule (tsc) et le catalogue des contrôles d'appel porte son plafond à 15 Ko (#24240)
+  - au départ d'une prise vocale, la bande se vide par sa sortie animée, plus d'un coup (#24430)
+  - sous « Réduire les animations », la hauteur de la plaque suit le fondu court de la bande, plus un ressort (#24430)
+  - une marque combinante ne coupe plus un mot — l'arabe vocalisé et l'accent décomposé appellent leur emoji (#24430)
+  - la bande ne lit plus tout le texte à chaque frappe — depuis la fin, jusqu'aux dix emojis qui servent (#24430)
+  - les durées de l'éphémère gardent la marge de la bande, « Désactivé » ne bute plus contre le coin (#24430)
+  - les rangées de la bande se fondent par l'estompe du kit, qui ne s'ouvre que du côté où il reste à défiler (#24430)
+  - TalkBack entend le détail armé au moment où l'on arme, une fois, quel que soit l'occupant de la bande (#24430)
+  - le détail d'une protection armée depuis la baguette paraît quand le menu se ferme (#24430)
+  - l'indice d'attente vit dans le catalogue des contrôles d'appel, le catalogue d'interface étant à son plafond (#24240)
+  - une mention en cours vide la bande chez tout hôte, comme sur iOS — jamais deux bandes empilées (#24430)
+  - la barre compile de nouveau — la baguette lit son état, plus une page disparue (#24430)
+  - l'appelant lit les mots d'iOS et l'indice d'attente ; moteur rendu à son budget (#24240)
+  - le volet des communautés de la recherche rend sa panne par .failed, en gardant ce qu'il a servi (rouge de dev)
+  - renvois alignés sur iOS, accusé success:false = perdu, offre cédée en collision jamais renvoyée (Refs #24461)
+  - le menu de la baguette reste dessiné pendant que la bande le fait sortir (#24430)
+  - les drapeaux d'un groupe se posent sur son dernier message traduisible et valent pour tout le groupe, un message supprimé ne retire plus l'avatar de son auteur, et la fiche d'un membre s'ouvre par son compte
+  - le décroché de l'appelant est la réponse SDP, le premier média est le premier paquet (Refs #12236)
+  - la bande unique au-dessus de la barre — emojis du texte, détail de protection, fondu des rangées (#24430)
+  - libellés de la bande unique adoptés depuis le catalogue iOS (#24430)
+  - lois de la bande unique — emojis du texte, occupant, détail de protection (#24430)
+  - call-app-state-bridge rend document.visibilityState par patchGlobal (rouge de dev)
+  - un vocal se relit à chaque toucher, autant de fois qu'on veut, en conversation comme sous un commentaire
+  - la pastille « qui écrit », remontée dans le fil, montre l'avatar nu de l'auteur — ni présence ni contour équipé
+  - les drapeaux d'un groupe se posent sur son dernier message traduisible et valent pour tout le groupe, un message supprimé garde l'avatar de son auteur, et l'auteur reçu en direct ouvre son profil
+  - le fil garde ses drapeaux de langue sur le dernier message traduisible, l'avatar de l'auteur quand son premier message est supprimé, et ouvre la fiche d'un nouveau membre par son compte
+  - micro et caméra en disques de verre du kit à la hauteur de la pastille de langue, micro avant la baguette, baguette comme « @ », feuille des stickers vivants sans Annuler avec « Plus » en tête
+  - rouges Kernel et hub des médias vus par la CI de dev (run 50380446671)
+  - la portée de mentionedUsers devient obligatoire (#24656)
+  - le témoin du pont d'onglet rend l'accesseur visibilityState qu'il pose (rouge de dev)
+  - la place soulage le champ à hauteur CONSTANTE — le micro part, rien ne monte au-dessus de (+)
+  - offre et réponse acquittées sous 3 s, renvois bornés (Refs #24461)
+  - les témoins de la barre lisent la taille posée de la pastille et l'arbre fusionné de la baguette (run 50380446671)
+  - check-lens lit l'en-tête au repos sur des faits, le cliquet des délais fixes descend à 99 (#24573)
+  - mentionedUsers ne décrit que les mentions validées (#24656)
+  - le pont d'appel rend sa pose de visibilityState (rouge hérité de dev, Refs #24474)
+  - l'appelant lit Appel…, En attente…, Sonnerie… puis Connexion… (#24240)
+  - le registre des Brings vivants ne garde rien au-delà de l'échéance, un Bring par entrée (#23426)
+  - rouges de dev — registre NavBackChrome lit KEEP_ROUTE tel que le graphe l'ecrit, ecarts call_feedback comblés retirés de known-gaps (Refs #24473)
+  - le temoin du pont d appel rend document.visibilityState (rouge herite de dev, Refs #24424)
+  - CallVignetteSizeTest lit la bonne arithmétique du biais de geste (rouge de dev, Refs #11932)
+  - deuxieme revue de la barre a une ligne -- champ large a 320 px, repli stable, Tout effacer, un doigt, un arret (#24424)
+  - un blocage retrouve un Bring dont Redis a évincé la paire (#23426)
+  - la ligne video reservee a l'offre d'un appel audio est recvonly, comme iOS et le web (#24473)
+  - la ligne du composer se déleste aussi par MANQUE DE PLACE — le champ garde un doigt à 320 px
+  - l'offre d'un appel audio reserve une ligne video, la camera la remplit sans renegocier (#24473)
+  - call-screen.test ne déclare plus deux fois ses singletons rendus (rouge hérité de dev, Refs #24471)
+  - la sonnerie chaude tient son flux retenu, le moteur repasse sous 1 000 lignes (#24457)
+  - le plafond du chunk thread suit la mesure (62,01 Ko, 8 octets de noms re-hachés, aucun code ajouté)
+  - call-screen.test ne déclare qu'une fois ses trois singletons rendus (rouge de dev)
+  - le pont detache l'onglet d'appel comme le cadre en direct ; plafond du fil a 63 Ko (#24474)
+  - le média d'une sonnerie ne sert qu'à elle, la caméra refusée est rendue aux effets (#24457)
+  - DeviceTranslationRequesters et sa classe imbriquée déclarent une deinit non isolée (#24666)
+  - l'onglet d'appel lit le document de son attache ; call-screen.test perd sa double declaration (#24474)
+  - deinit non isolée pour DeviceTranslationRequesters (Swift #85663)
+  - le plafond du chunk interface_catalogs suit la mesure de dev (238,90 Ko, rouge de dev, Refs #24456)
+  - un appel décroché répond aussitôt — la salle est rejointe et l'offre gardée pendant la sonnerie (#24457)
+  - relecture 2 de la PR #24615 — le verbe se tait pendant une garde, « Réessayer » répond, le tas se dit à part
+  - le cliquet du texte natif repasse au vert — l'aide TalkBack du Kernel d'un son tient en 80 caractères (#24445)
+  - la portée annuaire écarte le blocage et les comptes cachés tapés à la main
+  - call-screen.test.tsx ne déclare plus deux fois ses trois singletons rendus (#24647)
+  - « Ajouter au Kernel » au plein écran d'une photo et d'une vidéo du hub des médias (#24445)
+  - le retour au premier plan socket coupee part a la reauthentification (#24474)
+  - le join de sonnerie se déclare « onRing », le décroché le lève sans attendre (Refs #24456, #24453)
+  - l'onglet d'un appel en arriere-plan le dit au pair et a la passerelle (#24474)
+  - pendant le maintien du micro, la bande d'onde reste au-dessus (point rouge, sans ■) et la capsule translucide ne fait que scintiller sous le doigt
+  - la réponse au blocage attend l'arrêt des Brings, et une paire réclamée sans réponse ne reste pas (#23427)
+  - l'appelé préchauffe pendant la sonnerie — pair ouvert, salle rejointe, offre retenue, réponse au décroché (Refs #24456, #24181)
+  - call-screen.test.tsx ne déclare plus deux fois la restitution des magasins d'appel
+  - « Ajouter au Kernel » aux pleins écrans d'une photo, d'une vidéo et d'un son de la conversation (#24445)
+  - « la pièce a-t-elle une adresse en clair ? » a une seule réponse, PieceClearAddress, pour le menu et l'aperçu (#24445)
+  - le plafond des catalogues suit la tête de dev, où #24570 et #11507 se sont croisés
+  - la clé composer.emoji.door revient au catalogue iOS, l'Android la génère encore (rouge de dev, #24429)
+  - l'appui long sur le micro change la rangée en une longue capsule translucide qui scintille sous le doigt ; glisser jusqu'au bord droit annule, relâcher envoie
+  - la garde dit « Préparation… », ignore un second appui, distingue une coupure d'un fichier absent et ne perd plus sa feuille (#24445)
+  - rien ne part vers un nommé qui ne participe pas, quel que soit le type (Refs #24377)
+  - la garde navigateur de qualité d'appel cherche l'icône weak-network (#24129)
+  - la porte emoji garde son libellé, devenu propre à Android depuis que iOS a retiré « composer.emoji.door » (gardes i18n-genere)
+  - la garde « Ajouter au Kernel » se borne au tas de l'appareil et lit une taille tue par blocs, sans recopie (#24445)
+  - rien d'un salon ne part vers un nommé qui ne peut pas le lire (Refs #24377)
+  - la garde des retraits annoncés écrit l'isolement de sa fermeture, l'app ne meurt plus au lancement sur iOS 16 et 17 (#24625)
+  - corrections de l'audit adverse (#24612)
+  - la barre d'options de l'éphémère fait partie du menu de la baguette ; gates et budgets remesurés sur dev 6deb998a84
+  - la leçon du cycle 307 respecte le format du journal — un titre `## `, un seul (refs #24563)
+  - « Traduire » en E2EE n'est offert que si l'appareil sait traduire, et traduit à la demande sur l'appareil
+  - la taille de la vignette tient tout l'appel, le pincement n'est plus coupé, la pastille de bord rendue à #24349 (#24472)
+  - chaque effet armé s'annonce puis part seul, la rangée d'emojis naît du texte ou du clavier emoji, le panneau d'ajout monte jusqu'à prendre tout l'écran
+  - call_overlay repasse sous son plafond de 21 Ko, les icônes d'état et la ligne d'invitation sortent dans des chunks préchargés (#18528)
+  - la vignette d'appel change de taille au pincement et se range en pastille de bord (#24472)
+  - la tuile d'en-tête de la feuille G6 prend le fond de remplissage du thème, seul jeton qui existe (#24445)
+  - le témoin du branchement des vignettes laisse le recomposeur voir l'état qu'il change (run 50351846369)
+  - un dossier vide dit « Rien ici pour l'instant » — le bloc plein écran sans issue ne se dessinait pas (run 50351846369)
+  - le témoin de la baguette lit la hauteur d'un DpRect par son extension importée (run 50351846369)
+  - call-screen.test rend ses écritures de singleton au bord du fichier (rouge de dev, Refs #24471)
+  - « Ajouter au Kernel » n'est jamais offert pour une pièce chiffrée, dont le réseau ne sert que le chiffré (#24445)
+  - la carte de note d'après-appel suit iOS CallFeedbackCard, mots du catalogue compris (#12275)
+  - la feuille « Ajouter au Kernel » se présente par-dessus l'écran qui la demande, et « Ouvrir » mène au Kernel (#24445)
+  - la feuille G6 ouvre le Kernel par la porte de My Kernel, puis la garde continue en arrière-plan et le dit par un toast (#24445)
+  - « Ajouter au Kernel » au menu d'un message et à l'aperçu d'une pièce, juste après « Enregistrer » (#24445)
+  - LocalKernelKeep porte « Ajouter au Kernel » à tout l'arbre, et la bulle d'un son garde l'adresse de sa voix d'origine (#24445)
+  - la garde ne lit qu'une adresse du réseau, type un média muet par sa nature, oublie les clés de ce qu'elle ne garde pas (#24445)
+  - la barre d'une ligne après revue — un envoi part une fois, au focus la langue seule, la baguette est un menu gardé par compte
+  - la note d'après-appel est demandée, montée à la racine et envoyée (#12275)
+  - CallFeedbackPolicy, la règle de la note d'après-appel (#12275)
+  - une bande de stories sans anneau ne se révèle pas (#24573)
+  - porte déménagée au relevé des portes à clé d'appelant, og.audio public déclaré, rail auteur du gate story avec le marque-page (rouges de dev, Refs #24470)
+  - l'écran d'appel rend ses trois singletons au bord du fichier, le cliquet descend (rouge de dev, Refs #24129)
+  - « Ajouter au Kernel » est un verbe du menu d'un message et d'une pièce, sous la garde d'« Enregistrer » (#24445)
+  - la garde « Ajouter au Kernel » a ses lois — catégorie déduite, étape de la feuille, reprise qui relâche les clés confirmées (#24445)
+  - la portée entre dans la clé du cache de suggestions, et une communauté datée supprimée ferme son salon (Refs #24377)
+  - un salon de communauté ouverte propose et accepte toute la plateforme (Refs #24377)
+  - la bascule borne le titre du groupe en un seul endroit (#23986)
+  - le témoin de la baguette mesure la hauteur par ses bornes, assertHeightIsAtMost n'existe pas dans ui-test (run 50343156251)
+  - le message « relais indisponible » tient en 80 caractères, le cliquet du texte natif repasse au vert (#24593)
+  - un rafraîchissement ICE réaffirme le relais d'un lien masqué (#11507)
+  - bande de stories révélée, le couloir des disques flottants descend avec elle (#24573)
+  - un rituel du Sang qui refuse la proximité retire les alertes « tout près » que l'autre tenait (#23353)
+  - l'en-tête « Chats » et « Feed » reste toujours visible, le rail compact se révèle dans sa rangée sous le titre (#24573)
+  - le détail d'une protection part seul, la durée de l'éphémère retrouve son rail, l'appui long du sticker ouvre les stickers vivants
+  - la pause se juge sur l'horloge du coffre, à l'écran comme dans le coffre — témoin d'hôte hors ligne (#24443)
+  - « Masquer mon adresse IP » à l'iso d'iOS, l'échec dit une seule fois, gates rejoués (#11507)
+  - l'en-tête « Chats » et « Feed » reste toujours visible, la bande de stories a sa rangée sous la barre (#24573)
+  - le « + » de la tuile « Moi » prend le glyphe de la loi des badges sur les trois clients
+  - la sortie de la pastille se teste sous un mouvement épinglé, pas sous l'état laissé par un autre fichier (rouge de dev, Refs #24129)
+  - l'en-tête « Chats » et « Feed » reste toujours visible, le rail de stories se réduit en bande sous la barre (#24573)
+  - la pause rend le pavé hors ligne, la vignette retirée quitte la mémoire, quitter révoque — témoins d'hôte (#24443)
+  - les témoins d'hôte du Kernel trouvent la puce Réglages et le pavé qui entre (run 50329629961)
+  - le cliquet du texte natif retombe à 90 explications dans feature/calls (run 50333641803)
+  - la plaque d'une vignette dit la reconnexion par une icône, et l'appel réduit parle le vocabulaire des icônes d'état (Refs #24129)
+  - les haptiques ne gardent que l'essentiel (1 621 → 482 sites)
+  - la batterie de la carte unifiée lit la loi des badges après la fusion de dev (#22622)
+  - masquer l'IP en appel — section à la place d'iOS, dernier choix gardé, une seule loi de rafraîchissement (#22325)
+  - l'astuce des gestes se déclare bouton à VoiceOver (rouge de dev)
+  - l'étiquette d'une icône d'état se traduit par translate, pas par le typage des libellés sans clé réseau (Refs #24129)
+  - Envoyer paraît à droite dès que le clavier emoji est ouvert
+  - masquer son adresse IP en appel, relais TURN obligatoire (#11507)
+  - seconde relecture de #24531 — tuile Caméra du panneau (G5), micro décidé par la loi (#24556), cession utile, géométrie et pastille mesurées
+  - masquer son adresse IP pendant les appels, comme iOS (#22325)
+  - au focus le champ ne porte que FR/EN, la baguette ouvre le menu système et un menu de la ligne garde le focus
+  - « Quitter la communauté » entre en fondu quand on rejoint et part en fondu quand on quitte (#18318)
+  - la cible d'« Ajouter des membres » se mesure AU REPOS, pas pendant son entree (#24558)
+  - le témoin de passage de page écrit l'état sur le fil UI (rouge de dev, #24428)
+  - pendant un appel, réseau absent, serveur déconnecté et micro coupé se disent par une icône (Refs #24129)
+  - chaînes communauté adoptées au manifeste (15 candidates écrites à la main), cible 44 de « Ajouter des membres » mesurée en mise en page
+  - le gate des communautés mesure « Ajouter des membres » au repos, pas pendant l'entrée des pastilles (#18318)
+  - la relecture de #24531 — édition sans pièce, sticker par sa tuile, ligne qui tient en 360 dp
+  - retire security_verify_title, chaîne sans lecteur depuis la feuille du numéro de sécurité
+  - un seul geste « filtre puis retrait » sert les alertes de paire, et la course de l'extinction d'équipe a son témoin (#23359)
+  - la bannière d'appel décroche en place, porte micro, caméra et « Message », et compile (#23185)
+  - une frappe en vol quand sa socket part n'ouvre plus de suivi (#24541, #24542)
+  - la notification d'accord suit elle-même l'enregistrement, même app déjà en arrière-plan
+  - la description suivante porte la voix du profil dégradé, comme iOS applyDataProfile (#24467)
+  - la demande d'enregistrement arrive aussi appel réduit (feuille) et app en arrière-plan (notification à actions)
+  - un appel entrant au premier plan paraît dans une grande bannière qui se range d'un glissé sans refuser (#23185)
+  - le fondu des rangées de la bande passe par le masque partagé, sans extension View
+  - le rattrapage de sonnerie construit call:initiated par buildCallInitiatedEvent (#23979)
+  - le relais 443 de production joint coturn par l'adresse publique, pas par le pont Docker (#11910)
+  - la barre de saisie tient sur une ligne, Retour envoie toujours (#24429)
+  - la BWE borne le palier sans nourrir la survie, et sa chauffe part de la connexion du media (#13775, #21044)
+  - l'échelle de qualité, les cinq paliers vidéo, les profils et le plafond de gigue d'iOS (#24467)
+  - la baguette dérive ses dix effets du site unique au lieu de les redéclarer
+  - glisser Envoyer replie la barre sans envoyer, et le micro garde son chemin au clavier
+  - relais TURN-TLS 443 de production préparé, inerte jusqu'au feu vert (#11910)
+  - l'echelle video lit aussi l'estimation de bande passante sortante comme iOS (#13775)
+  - le pré-vol force-leave n'attend plus la socket une seconde fois, témoins du repli STUN et du force-leave reçu (#24465)
+  - repli STUN partagé, journal sans TURN, force-leave avant call:initiate (#24465)
+  - le menu de la baguette se charge à la demande, le fil ne porte que la ligne
+  - une coupure pendant un cycle ouvert laisse la relance en vol tenir la boucle (#24462)
+  - coupure débouncée 3,5 s, relance à l'échéance, autorité PeerConnectionState (#24462)
+  - security_verify_title n'a plus de lecteur depuis la fiche du numéro de sécurité, il sort du manifeste
+  - un renvoi SDP s'arrête quand une époque plus récente le remplace, et attend la socket qui revient
+  - un geste d'appel ne reste jamais pendu derrière le chunk des extras (#24454)
+  - relecture de la PR #24478, tour 2 — cliquet du texte natif tenu, témoins d'hôte qui défilent, journal et presse-papiers gardés, pages qui suivent le sens de lecture
+  - un relais de sonnerie sans adresse est écarté au lieu de faire tomber l'aperçu (#13815)
+  - offre et réponse SDP acquittées (3 s) et renvoyées selon CallSignalRetryPolicy
+  - l'appelé reçoit ses relais TURN dès la sonnerie, pour l'aperçu derrière un NAT strict
+  - l'appelé garde les relais TURN de la sonnerie (squelette #13815)
+  - une annonce non signée ou un appareil non prouvé n'efface plus le clair scellé
+  - la barre de saisie tient sur une ligne, baguette, rail d'emojis et vocal compris
+  - la recherche globale trouve mes communautés et les communautés publiques (#24500)
+  - les pastilles de création d'une communauté entrent et se replient, la liste des candidats entre et sort en fondu (#18318)
+  - le moteur d'appel repasse sous ses budgets de lignes et de poids, sans changer de comportement (#24454)
+  - le premier média se lit à 100 ms depuis le décroché, et une coupure compte une transition comme sur iOS (#24455)
+  - restaure ConversationHistoryLoader, gonflé à 181 582 lignes par le lot #24409
+  - relecture de la PR #24478 — destruction et codes menés au bout, journal accessible, témoin du disque déplacé
+  - carte Meeshy complète hors de l'app, décorations OG, engagement et marque-page du lecteur de stories
+  - le web n'offre plus de réagir ni d'épingler un message chiffré de bout en bout
+  - une conversation chiffrée annoncée fermée, supprimée ou révoquée garde son coffre et ses lignes
+  - mesure décroché→premier média, negotiationTimeMs et networkTransitions du rapport d'appel (#24455)
+  - une réaction ou une épingle en clair n'atteint plus une ligne scellée, et le pont calcule le numéro de sécurité
+  - les réglages du Kernel ouvert — changer le code, code propre par dossier, journal, détruire (#24428)
+  - une réaction ou une épingle annoncée en clair n'atteint plus un message chiffré de bout en bout
+  - le numéro de sécurité d'un contact est réel et se vérifie par QR
+  - lois des réglages du Kernel — page, retour, code propre, ligne du journal, saisie d'un nouveau code (#24428)
+  - la source « Scènes » se lit — GET /me/media-library, cache d'abord par compte, pages suivantes (#24428)
+  - la loi du vocal dans la bande et le glissé qui réduit la barre
+  - le témoin d'export ne lit plus l'horloge, un clic relâche l'ancrage du fil
+  - le scelleur importe os pour journaliser
+  - la loi de la ligne et la loi de la baguette, jumelles d'iOS
+  - une page servie ne vide plus le coffre, et la liste des appareils d'un contact s'arrête dès sa première enveloppe
+  - les appareils d'un contact sont connus dès sa première enveloppe, et une suppression retenue s'efface après lecture
+  - un appareil ajouté chez un contact se dit, et le serveur ne fait plus effacer le clair
+  - le fil dit quand la clé d'un contact change ou qu'il ajoute un appareil [xcodegen]
+  - la carte qui relaie disparaît dans l'image où la vignette paraît
+  - décrochée par le bouton vert, la bannière devient la vignette, en morphe et fondu
+  - une garde ne sort plus du cache et une fixture qui change rejoue les miroirs natifs (#22621, #22623)
+  - la pastille de cercle se mesure avec son liseré — la sémantique se pose avant le fond, pas après le retrait (#22623)
+  - chaque bannière d'entité lit sa hauteur et sa morsure dans la loi, et une garde dérive ses hôtes (#22624)
+  - chaque bannière d'entité du web lit la loi partagée, et une garde dérive ses hôtes (#22624)
+  - la hauteur d'une bannière d'entité est une loi partagée, et ses miroirs Swift et Kotlin sont générés (#22624)
+  - le rail de stories et l'export de scène lisent la loi des ornements, et la garde dérive ses hôtes (#22621)
+  - les miroirs Swift et Kotlin de la loi des ornements sont générés depuis la loi (#22622, #22623)
+  - la fin de reconnexion n'est dite au pair que si le serveur admet le retour à active (#24471)
+  - la reconnexion n'est dite au pair que si le serveur admet la transition (#24471)
+  - la reconnexion d'un pair est dite à la room de l'appel (#24471)
+  - la porte og.audio sert le son en flux, plus en mémoire
+  - une story indexée annonce sa fin aux moteurs, aucun compte X n'est annoncé
+  - le marqueur de sonnerie se calcule avant la tranche post-écriture (#24453)
+  - un appelé qui rejoint pendant la sonnerie n'est pas compté décroché (#24453)
+  - l'API vocale sert un libellé fixe, jamais le texte d'une exception
+  - un job vocal en échec sert une raison fixe, plus le texte de son exception (Refs #19473)
+  - un commentaire porte la moitié de l'écart de taille d'un message — commentTextScaleFactor (#24745)
+
 ## 1.105.0
 
 ### Minor Changes
