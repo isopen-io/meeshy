@@ -55,6 +55,14 @@ const mockCanAccessConversation = jest.fn<any>();
 
 // #10315 — la porte de republication et le verdict d'audience ont leurs propres témoins
 // (`services/posts/__tests__/moderationHold.test.ts`) ; cette suite parle d'autre chose.
+// Qui l'auteur a le droit de nommer est la loi de `postMentionReach`, gardée
+// par `postMentionReach-24657.test.ts` : ce double Prisma ne la modélise pas.
+jest.mock('../../../../services/posts/postMentionReach', () => ({
+  reachablePostMentions: jest.fn(async (_prisma: unknown, params: { candidateIds: readonly string[] }) =>
+    new Set(params.candidateIds)
+  ),
+}));
+
 jest.mock('../../../../services/posts/moderationHold', () => ({
   ...(jest.requireActual('../../../../services/posts/moderationHold') as object),
   mayRepostSource: async () => true,

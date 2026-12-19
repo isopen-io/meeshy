@@ -3,6 +3,7 @@ import type { PrismaClient } from '@meeshy/shared/prisma/client';
 import { collectMentionableText } from './mentionableText';
 import { retractMentionNotifications } from './retractMentionNotifications';
 import { NOT_DELETED } from './softDelete';
+import { reachablePostMentions, type PostMentionReachPrisma } from './postMentionReach';
 
 /**
  * Le contenu mentionnant, tel que la résolution le lit. Structural et minimal :
@@ -42,7 +43,7 @@ export type PostMentionType = 'POST' | 'STORY' | 'MOOD' | 'STATUS' | 'REEL';
  * délégués générés portent des surcharges que rien de recopié à la main ne
  * satisfait.
  */
-export type PostMentionPrisma = Pick<PrismaClient, 'postMention' | 'notification' | 'user'>;
+export type PostMentionPrisma = Pick<PrismaClient, 'postMention' | 'notification' | 'user'> & PostMentionReachPrisma;
 
 /**
  * Les trois méthodes de `MentionService` que la résolution appelle, en
@@ -197,7 +198,7 @@ export async function resolvePostMentions(params: PostMentionParams): Promise<Re
   try {
     const textUserIds = namesInText ? await resolveTextUserIds(mentionService, params) : [];
     const declaredModes = await resolveDeclared(params.prisma, mentionService, declared);
-    const modes = applyPrecedence(textUserIds, declaredModes);
+    const modes = await withinReach(params, applyPrecedence(textUserIds, declaredModes));
 
     const mentionedUserIds = [...modes.keys()];
     if (mentionedUserIds.length === 0) return NO_MENTIONS;
@@ -284,7 +285,7 @@ export async function reconcilePostMentions(params: PostMentionParams): Promise<
       ? previousDeclared
       : await resolveDeclared(prisma, mentionService, params.declared);
 
-    const modes = applyPrecedence(textUserIds, declaredModes);
+    const modes = await withinReach(params, applyPrecedence(textUserIds, declaredModes));
     const mentionedUserIds = [...modes.keys()];
 
     const previous = new Set(previousUserIds);
@@ -443,6 +444,24 @@ function applyPrecedence(
     if (!final.has(id)) final.set(id, mode);
   }
   return final;
+}
+
+/**
+ * Ne garde que ceux que l'auteur a le droit de nommer (#24657) : la loi de la
+ * recherche, appliquée au texte ET aux références déclarées. À l'édition, une
+ * personne déjà nommée qui a depuis bloqué l'auteur part comme un partant.
+ */
+async function withinReach(
+  params: PostMentionParams,
+  modes: ReadonlyMap<string, PostMentionDisplayValue>
+): Promise<Map<string, PostMentionDisplayValue>> {
+  if (modes.size === 0) return new Map();
+  const reachable = await reachablePostMentions(params.prisma, {
+    postId: params.post.id,
+    authorId: params.post.authorId,
+    candidateIds: [...modes.keys()],
+  });
+  return new Map([...modes.entries()].filter(([id]) => reachable.has(id)));
 }
 
 /**
