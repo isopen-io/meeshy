@@ -163,55 +163,66 @@ final class AdaptiveVerticalPagerFullPageTests: XCTestCase {
         }
     }
 
-    func test_containerHeightChangesWhileRestingOnAPage_thePageStillFillsTheContainer() {
+    /// Au repos, la page affichée occupe EXACTEMENT la fenêtre de défilement :
+    /// même haut, même hauteur. Le symptôme du porteur (le réel suivant visible
+    /// vers 80 % de l'écran) est précisément une page à cheval sur ce cadre.
+    private func assertRestsOnTheViewport(_ page: CGRect?, _ host: UIView, _ what: String, file: StaticString = #filePath, line: UInt = #line) {
+        guard let page else { return XCTFail("\(what) : la page n'a publié aucun cadre", file: file, line: line) }
+        guard let scroll = Self.firstScrollView(in: host) else { return XCTFail("\(what) : aucun UIScrollView", file: file, line: line) }
+        let viewport = scroll.convert(scroll.bounds, to: nil)
+        XCTAssertEqual(page.minY, viewport.minY, accuracy: 0.5, "\(what) : la page commence au haut de la fenêtre de défilement — page \(page), \(Self.scrollDiagnostic(host))", file: file, line: line)
+        XCTAssertEqual(page.height, viewport.height, accuracy: 0.5, "\(what) : la page a la hauteur de la fenêtre de défilement — page \(page), \(Self.scrollDiagnostic(host))", file: file, line: line)
+    }
+
+    private func mountBanded(start: String, band: Band, frames: Frames, selection: Selection) -> (UIWindow, UIHostingController<BandedHost>) {
+        let window = UIWindow(frame: screen)
+        let host = UIHostingController(rootView: BandedHost(pages: pages(8), frames: frames, selection: selection, band: band))
+        host.additionalSafeAreaInsets = islandInsets
+        window.rootViewController = host
+        window.isHidden = false
+        settle(window)
+        return (window, host)
+    }
+
+    func test_bandEntersAndLeavesWhileResting_thePageStaysOnTheViewport() {
         let frames = Frames()
         let selection = Selection("p3")
         let band = Band(110)
-        let window = UIWindow(frame: screen)
-        let host = UIHostingController(rootView: BandedHost(pages: pages(8), frames: frames, selection: selection, band: band))
-        host.additionalSafeAreaInsets = islandInsets
-        window.rootViewController = host
-        window.isHidden = false
+        let (window, host) = mountBanded(start: "p3", band: band, frames: frames, selection: selection)
         defer { window.isHidden = true }
-        settle(window)
 
-        let banded = frames.byId["p3"]
-        XCTAssertEqual(banded?.minY ?? -1, 110, accuracy: 0.5, "précondition : sous le bandeau, la page commence sous lui — page \(String(describing: banded)), pager \(String(describing: frames.byId["pager"]))")
+        assertRestsOnTheViewport(frames.byId["p3"], host.view, "sous un bandeau de 110 pt")
 
-        // Le bandeau sort (la bannière du joueur cède la place aux réels).
         band.height = 0
         settle(window)
-        assertCoversTheWindow(frames.byId["p3"], "le bandeau sorti, la page posée remplit de nouveau tout l'écran")
+        assertRestsOnTheViewport(frames.byId["p3"], host.view, "le bandeau sorti")
 
-        // Il revient (un mini-lecteur audio, une pilule d'appel).
         band.height = 64
         settle(window)
-        let back = frames.byId["p3"]
-        XCTAssertEqual(back?.minY ?? -1, 64, accuracy: 0.5, "la page posée suit le haut du conteneur (\(String(describing: back)))")
-        XCTAssertEqual(back?.height ?? -1, screen.height - 64, accuracy: 0.5, "et en prend toute la hauteur")
+        assertRestsOnTheViewport(frames.byId["p3"], host.view, "un bandeau de 64 pt revenu")
     }
 
-    func test_reachedByTheFinger_thenContainerGrows_thePageStillFillsTheContainer() throws {
+    func test_twoSwipesUnderABand_thenBandLeaves_thePageStaysOnTheViewport() throws {
         let frames = Frames()
         let selection = Selection("p0")
         let band = Band(110)
-        let window = UIWindow(frame: screen)
-        let host = UIHostingController(rootView: BandedHost(pages: pages(8), frames: frames, selection: selection, band: band))
-        host.additionalSafeAreaInsets = islandInsets
-        window.rootViewController = host
-        window.isHidden = false
+        let (window, host) = mountBanded(start: "p0", band: band, frames: frames, selection: selection)
         defer { window.isHidden = true }
-        settle(window)
 
-        // Le doigt a posé le défilement sur la 3e page (deux balayages).
+        // Deux balayages : le paging avance du pas RÉEL du défilement, jamais d'une valeur codée.
         let scroll = try XCTUnwrap(Self.firstScrollView(in: host.view))
-        scroll.setContentOffset(CGPoint(x: 0, y: 2 * (screen.height - 110)), animated: false)
+        scroll.setContentOffset(CGPoint(x: 0, y: 2 * scroll.bounds.height), animated: false)
         settle(window)
-        XCTAssertEqual(frames.byId["p2"]?.minY ?? -1, 110, accuracy: 0.5, "précondition : posé sur la 3e page")
+        assertRestsOnTheViewport(frames.byId["p2"], host.view, "deux balayages sous le bandeau")
 
         band.height = 0
         settle(window)
-        assertCoversTheWindow(frames.byId["p2"], "le bandeau sorti après deux balayages, la page posée remplit tout l'écran")
+        assertRestsOnTheViewport(frames.byId["p2"], host.view, "le bandeau sorti après deux balayages")
+    }
+
+    private static func scrollDiagnostic(_ root: UIView) -> String {
+        guard let scroll = firstScrollView(in: root) else { return "aucun UIScrollView" }
+        return "scroll \(scroll.convert(scroll.bounds, to: nil)) contenu \(scroll.contentSize) décalage \(scroll.contentOffset) marges \(scroll.adjustedContentInset)"
     }
 
     private static func firstScrollView(in view: UIView) -> UIScrollView? {

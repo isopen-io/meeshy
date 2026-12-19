@@ -5,15 +5,10 @@ import SwiftUI
 /// Vertical, page-snapping container — the TikTok / Reels gesture: swipe up for
 /// the next item, down for the previous. Companion to `AdaptiveHorizontalPager`.
 ///
-/// iOS 17+ uses `ScrollView(.vertical)` + `LazyVStack` + `scrollTargetBehavior(.paging)`
-/// + `scrollPosition(id:)`, so only the visible page (and its immediate
-/// neighbours) is instantiated — important when each page owns a video surface.
-///
-/// **Chaque page a la taille MESURÉE du pager** (`VerticalPagerGeometry`,
-/// #24944), jamais `containerRelativeFrame` : sous un bandeau qui comprime le
-/// pager, celui-ci rendait la hauteur de la fenêtre pendant que le paging
-/// avançait de la hauteur du pager — le repos dérivait d'un bandeau par
-/// balayage. Quand la hauteur du pager change, la page affichée se réancre.
+/// iOS 17+ uses `ScrollView(.vertical)` + `LazyVStack` + `containerRelativeFrame`
+/// + `scrollTargetBehavior(.paging)` + `scrollPosition(id:)`, so only the visible
+/// page (and its immediate neighbours) is instantiated — important when each page
+/// owns a video surface.
 ///
 /// iOS 16 has no `scrollTargetBehavior`, so it falls back to a page-style
 /// `TabView` rotated 90° (each page counter-rotated), the standard technique for
@@ -60,28 +55,22 @@ where Item.ID == String {
 
     public var body: some View {
         if #available(iOS 17.0, *) {
-            GeometryReader { proxy in
-                let pageSize = VerticalPagerGeometry.pageSize(pagerFrame: proxy.size)
-                ScrollViewReader { reader in
-                    ScrollView(.vertical, showsIndicators: false) {
-                        LazyVStack(spacing: 0) {
-                            ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
-                                majorityReporting(
-                                    page(index, item).frame(width: pageSize.width, height: pageSize.height),
-                                    id: item.id
-                                )
-                            }
-                        }
-                        .scrollTargetLayout()
-                    }
-                    .scrollTargetBehavior(.paging)
-                    .scrollPosition(id: $currentPageID)
-                    .modifier(ScrollingReporter(onScrollingChange: onScrollingChange))
-                    .adaptiveOnChange(of: pageSize) { _, _ in
-                        reanchor(reader)
+            ScrollView(.vertical, showsIndicators: false) {
+                LazyVStack(spacing: 0) {
+                    ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                        majorityReporting(
+                            page(index, item)
+                                .containerRelativeFrame(.horizontal)
+                                .containerRelativeFrame(.vertical),
+                            id: item.id
+                        )
                     }
                 }
+                .scrollTargetLayout()
             }
+            .scrollTargetBehavior(.paging)
+            .scrollPosition(id: $currentPageID)
+            .modifier(ScrollingReporter(onScrollingChange: onScrollingChange))
             .ignoresSafeArea()
         } else {
             GeometryReader { proxy in
@@ -100,17 +89,6 @@ where Item.ID == String {
             }
             .ignoresSafeArea()
         }
-    }
-
-    /// La page affichée reste à l'écran, bord à bord, quand le pager change de
-    /// hauteur (un bandeau qui entre ou sort, une rotation, Stage Manager) :
-    /// sans quoi le décalage garde l'ancien multiple et le repos tombe dans la page.
-    @available(iOS 17.0, *)
-    private func reanchor(_ reader: ScrollViewProxy) {
-        guard let id = VerticalPagerGeometry.anchorAfterResize(currentId: currentPageID, ids: items.map(\.id)) else { return }
-        var transaction = Transaction(animation: nil)
-        transaction.disablesAnimations = true
-        withTransaction(transaction) { reader.scrollTo(id, anchor: .top) }
     }
 
     /// Signale la page qui devient majoritairement visible. Sans consommateur,

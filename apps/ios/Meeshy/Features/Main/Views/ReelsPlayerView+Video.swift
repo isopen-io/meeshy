@@ -108,6 +108,15 @@ struct ReelVideoView: View {
         return CGFloat(w) / CGFloat(h)
     }
 
+    /// Remplir ou ajuster ce réel (`ReelVideoFill`, décision porteur 2026-12-19).
+    private var fill: ReelVideoFill { ReelVideoFill.mode(width: media.width, height: media.height) }
+
+    /// La boîte du poster : toute la page quand la vidéo la remplit, sinon la
+    /// boîte ajustée au ratio du média.
+    private func posterBox(in container: CGSize) -> CGSize {
+        fill == .fill ? container : posterFit(in: container)
+    }
+
     /// La plus grande boîte au ratio du média qui tient dans `container`.
     /// Garde un conteneur nul (première passe de layout) en le rendant tel quel.
     private func posterFit(in container: CGSize) -> CGSize {
@@ -134,23 +143,22 @@ struct ReelVideoView: View {
                 // bars — mirrors the `.fit` image carousel (`ReelImageBackdrop`).
                 ReelImageBackdrop(media: media).equatable()
 
-                // Le poster est CADRÉ à la boîte du réel, jamais laissé
-                // s'étendre (directive porteur 2026-08-30 : « le réel en plein
-                // écran a en fond une image SANS FLOU »).
+                // **Une vidéo proche du 9:16 remplit la page, bord à bord ; tout
+                // autre format reste ajusté sur son fond** (décision porteur du
+                // 2026-12-19, #24944, `ReelVideoFill`). Poster et surface suivent
+                // la MÊME loi : sans quoi la première image sauterait du cadre
+                // ajusté au cadre rempli.
                 //
-                // `contentMode: .fit` ne suffisait pas : `ReelPoster` pose
-                // ensuite `.frame(maxWidth: .infinity, maxHeight: .infinity)`,
-                // et `ProgressiveCachedImage` n'a aucun ratio intrinsèque avant
-                // le chargement — le poster prenait donc TOUTE la surface et
-                // recouvrait le fond flou du thumbHash par le thumbnail NET.
-                // Le fond ThumbHash était bien monté ; on ne le voyait pas.
-                //
-                // Même remède que le chemin IMAGE (`fittedSize(in:)` de
-                // `ReelImageView`) : une frame explicite calculée depuis les
-                // dimensions du média, qui laisse le fond flou visible autour.
-                ReelPoster(thumbHash: media.thumbHash, url: media.thumbnailUrl ?? media.url, color: media.thumbnailColor, contentMode: .fit)
+                // Ajusté, le poster est CADRÉ à la boîte du média : `ReelPoster`
+                // pose `.frame(maxWidth: .infinity, maxHeight: .infinity)` et
+                // `ProgressiveCachedImage` n'a aucun ratio intrinsèque avant le
+                // chargement — sans cette frame explicite, le thumbnail NET
+                // recouvrait le fond ThumbHash. Même remède que `fittedSize(in:)`
+                // de `ReelImageView`.
+                ReelPoster(thumbHash: media.thumbHash, url: media.thumbnailUrl ?? media.url, color: media.thumbnailColor,
+                           contentMode: fill == .fill ? .fill : .fit)
                     .equatable()
-                    .frame(width: posterFit(in: geo.size).width, height: posterFit(in: geo.size).height)
+                    .frame(width: posterBox(in: geo.size).width, height: posterBox(in: geo.size).height)
                     .clipped()
 
                 // Tap-to-pause is handled by the page-level tap zone (ReelPageView),
@@ -163,7 +171,7 @@ struct ReelVideoView: View {
                 // donc aucune première image à attendre. La page quittée garde
                 // l'image du moteur au lieu de retomber sur le poster.
                 if ready, let shown = displayedPlayer {
-                    ReelVideoSurface(player: shown, videoGravity: .resizeAspect,
+                    ReelVideoSurface(player: shown, videoGravity: fill == .fill ? .resizeAspectFill : .resizeAspect,
                                      presentation: .fullscreen, requestsPip: isEngaged && isShowingThis)
                         .frame(width: geo.size.width, height: geo.size.height)
                         .clipped()
