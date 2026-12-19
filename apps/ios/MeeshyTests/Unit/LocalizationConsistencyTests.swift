@@ -630,6 +630,7 @@ final class LocalizationConsistencyTests: XCTestCase {
         "apps/ios/Meeshy/Features/Main/Components/MessageDetailSentimentTab.swift",  // 8
         "apps/ios/Meeshy/Features/Main/Components/UniversalComposerBar+Recording.swift",  // 8
         "apps/ios/Meeshy/Features/Main/Views/Bubble/BubbleFooter.swift",  // 8
+        "apps/ios/Meeshy/Features/Main/Components/PersonAvatarMenu.swift",  // 3
         "apps/ios/Meeshy/Features/Main/Views/ConversationView+Header.swift",  // 8
         "apps/ios/Meeshy/Features/Focal/Row/FocalQuotedReplyView.swift",  // 6
         "apps/ios/Meeshy/Features/Main/ViewModels/StatusViewModel.swift",  // 7

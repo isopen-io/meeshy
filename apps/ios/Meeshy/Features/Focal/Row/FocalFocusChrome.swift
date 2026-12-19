@@ -226,6 +226,7 @@ struct FocalFocusChrome {
                 senderStoryRing: input.senderStoryRing,
                 senderMoodEmoji: input.senderMoodEmoji,
                 senderIsAnonymous: input.senderIsAnonymous, senderRing: input.senderRing,
+                circleUserId: input.senderCircleUserId,
                 profileUser: input.profileSheetUser,
             isDark: input.isDark,
                 agentStyle: AgentAuthoredStyle.resolve(
@@ -234,7 +235,8 @@ struct FocalFocusChrome {
                 ),
                 onOpenProfile: actions.onOpenProfile,
                 onMoodTap: actions.onMoodTap,
-                avatarDiameter: FocalMetrics.FocusStrip.identityAvatarSize,
+                onViewStory: actions.viewStory(of: input.senderId),
+                avatarDiameter: input.authorAvatarDiameter(FocalMetrics.FocusStrip.identityAvatarSize),
                 nameSize: FocalMetrics.FocusStrip.identityNameSize,
                 fillsWidth: false
             )

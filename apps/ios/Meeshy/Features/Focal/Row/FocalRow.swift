@@ -342,6 +342,7 @@ struct FocalRow: View {
             senderStoryRing: input.senderStoryRing,
             senderMoodEmoji: input.senderMoodEmoji,
             senderIsAnonymous: input.senderIsAnonymous, senderRing: input.senderRing,
+            circleUserId: input.senderCircleUserId,
             profileUser: input.profileSheetUser,
             isDark: input.isDark,
             // WS-10 (F-089) : `input.showsAgentGrammar` PORTE DÉJÀ la
@@ -358,6 +359,8 @@ struct FocalRow: View {
             ),
             onOpenProfile: actions.onOpenProfile,
             onMoodTap: actions.onMoodTap,
+            onViewStory: actions.viewStory(of: input.senderId),
+            avatarDiameter: input.authorAvatarDiameter(FocalMetrics.Avatar.size),
             wandActions: actions.wandActions,
             wandAccentColor: input.accentHex
         )

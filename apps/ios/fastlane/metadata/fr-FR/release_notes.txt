@@ -1,4 +1,4 @@
-Meeshy 1.3.0 — une barre de saisie sur une ligne, des vocaux d'un seul geste et des appels plus fluides.
+Meeshy 1.3.1 — une barre de saisie sur une ligne, des vocaux d'un seul geste et des appels plus fluides.
 
 • Écrire : la barre de saisie tient sur une seule ligne. La baguette réunit Protection, Éphémère et les effets : la durée d'un éphémère se choisit d'un toucher, et chaque effet activé s'annonce puis s'efface seul. La puce de langue (FR, EN…) reste à portée, et la langue d'un message se corrige en le modifiant.
 • Emojis et ajouts : une rangée d'emojis naît de ce que vous tapez ou du clavier emoji. Le (+) ouvre un seul panneau — Galerie, Stickers, Sondage, Position, Contact — qui monte jusqu'à prendre tout l'écran. Créez un sondage et votez directement dans la conversation. Les mentions proposent d'abord les membres, puis vos amis.
@@ -9,4 +9,5 @@ Meeshy 1.3.0 — une barre de saisie sur une ligne, des vocaux d'un seul geste e
 • Confidentialité : dans une conversation chiffrée de bout en bout, le numéro de sécurité d'un contact se vérifie par QR code, le fil vous prévient quand sa clé change ou qu'il ajoute un appareil, et « Traduire » traduit sur votre iPhone quand il en est capable. My Kernel, votre coffre verrouillé, garde photos, vidéos et publications : « Ajouter au Kernel » d'un appui long.
 • Vitesse : une conversation se prépare dès que le doigt se pose et s'ouvre aussitôt, un post s'ouvre jusqu'à cinq fois plus vite, et le (+) ne fige plus. Les vibrations sont réservées à l'essentiel. Plusieurs plantages sont corrigés, dont un au lancement sur iOS 16 et 17.
 • Fil de discussion : plus compact, chaque avatar reste sur le nom de son auteur dans les groupes, et pendant le défilement une baguette à côté du nom propose « Imager », « Répondre » et « Transférer ».
+• Avatars et stories : touchez l'avatar d'un profil pour voir sa story, puis sa photo. Un appui long ouvre sa photo, ses stories ou son profil, et dans les groupes l'avatar porte votre cercle. Le bandeau de stories range en fin de file celles déjà vues et montre chaque cadre en entier.
 • Et aussi : chaque type de conversation a son fond signature, la connexion tient en un écran et l'inscription en deux saisies, et une story s'enregistre habillée d'un toucher.
