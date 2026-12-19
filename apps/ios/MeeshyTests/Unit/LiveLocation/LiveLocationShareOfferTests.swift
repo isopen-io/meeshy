@@ -249,3 +249,122 @@ final class LiveLocationShareOfferTests: XCTestCase {
         XCTAssertTrue(LiveLocationShareCopy.banner(remainingMinutes: 42, locale: english).contains("42"))
     }
 }
+
+/// #24832 — « Aussi dans nos conversations » : qui reçoit la carte en direct, pour combien de temps, ce qui est sauté et
+/// pourquoi, et l'arrêt du partage qui arrête la carte postée chez la personne.
+@MainActor
+final class LiveLocationAlsoInConversationsTests: XCTestCase {
+
+    private final class StoppingSharer: ConversationLiveLocationSharing {
+        var shares: [String: ConversationLiveLocationShare] = [:]
+        private(set) var stopped: [String] = []
+
+        func start(conversationId: String, durationMinutes: Int, isEndToEnd: Bool) async
+            -> ConversationLiveLocationStartOutcome { .started }
+        func stop(conversationId: String) { stopped.append(conversationId) }
+        func abandon() {}
+    }
+
+    private static func share(_ conversationId: String) -> ConversationLiveLocationShare {
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        return ConversationLiveLocationShare(conversationId: conversationId, durationMinutes: 60, startedAt: start,
+                                             expiresAt: start.addingTimeInterval(3_600), precision: .exact,
+                                             origin: SharedLocationFix(latitude: 45.76, longitude: 4.83)!)
+    }
+
+    // MARK: Le plan
+
+    func test_decision_sendsToEachPersonReached_once_inTheOrderOfTheGesture() {
+        let decision = LiveLocationAlsoInConversations.decision(reached: ["b", "a", "b"], term: .bounded(.oneHour),
+                                                                isOn: true, isFixedPoint: false)
+        XCTAssertEqual(decision, .send(.init(userIds: ["b", "a"], durationMinutes: 60)))
+    }
+
+    func test_decision_eightHours_andUntilStopped_bothBecomeTheGatewayCeiling() {
+        XCTAssertEqual(LiveLocationAlsoInConversations.durationMinutes(for: .bounded(.eightHours)), 480)
+        XCTAssertEqual(LiveLocationAlsoInConversations.durationMinutes(for: .untilStopped), 480)
+        XCTAssertEqual(LiveLocationAlsoInConversations.ceilingMinutes, LiveLocationShareOffer.durations.max())
+    }
+
+    func test_decision_optionOff_skipsEveryone() {
+        let decision = LiveLocationAlsoInConversations.decision(reached: ["a"], term: .bounded(.oneHour),
+                                                                isOn: false, isFixedPoint: false)
+        XCTAssertEqual(decision, .skip(.optionOff))
+    }
+
+    func test_decision_aFixedPoint_isNotLive_andPostsNoCard() {
+        let decision = LiveLocationAlsoInConversations.decision(reached: ["a"], term: .bounded(.oneHour),
+                                                                isOn: true, isFixedPoint: true)
+        XCTAssertEqual(decision, .skip(.fixedPoint))
+    }
+
+    func test_decision_nobodyReached_postsNothing() {
+        let decision = LiveLocationAlsoInConversations.decision(reached: [], term: .bounded(.oneHour),
+                                                                isOn: true, isFixedPoint: false)
+        XCTAssertEqual(decision, .skip(.nobodyReached))
+    }
+
+    func test_option_isOnByDefault() {
+        XCTAssertTrue(LiveLocationAlsoInConversations.isOnByDefault)
+    }
+
+    // MARK: L'envoi et l'arrêt lié
+
+    func test_run_sendsEachPerson_andLinksOnlyThoseWhoseCardStarted() async {
+        let links = LiveLocationPeopleLinks(sharer: StoppingSharer())
+        var asked: [(String, Int)] = []
+        await LiveLocationAlsoInConversations.run(.init(userIds: ["a", "b"], durationMinutes: 480), links: links,
+                                                  send: { userId, minutes in
+                                                      asked.append((userId, minutes))
+                                                      return userId == "a" ? "conv-a" : nil
+                                                  })
+        XCTAssertEqual(asked.map(\.0), ["a", "b"])
+        XCTAssertEqual(asked.map(\.1), [480, 480])
+        XCTAssertEqual(links.conversation(for: "a"), "conv-a")
+        XCTAssertNil(links.conversation(for: "b"), "une conversation chiffrée ou fermée ne laisse aucun lien")
+    }
+
+    func test_stop_stopsTheLiveCardPostedForThatPerson_once() {
+        let sharer = StoppingSharer()
+        sharer.shares["conv-a"] = Self.share("conv-a")
+        let links = LiveLocationPeopleLinks(sharer: sharer)
+        links.link(userId: "a", conversationId: "conv-a")
+        links.stop(for: "a")
+        links.stop(for: "a")
+        XCTAssertEqual(sharer.stopped, ["conv-a"])
+    }
+
+    func test_stop_aCardAlreadyEnded_isLeftAlone() {
+        let sharer = StoppingSharer()
+        let links = LiveLocationPeopleLinks(sharer: sharer)
+        links.link(userId: "a", conversationId: "conv-a")
+        links.stop(for: "a")
+        XCTAssertTrue(sharer.stopped.isEmpty)
+    }
+
+    func test_stop_someoneElse_leavesTheOtherCardsRunning() {
+        let sharer = StoppingSharer()
+        sharer.shares["conv-a"] = Self.share("conv-a")
+        let links = LiveLocationPeopleLinks(sharer: sharer)
+        links.link(userId: "a", conversationId: "conv-a")
+        links.stop(for: "b")
+        XCTAssertTrue(sharer.stopped.isEmpty)
+        XCTAssertEqual(links.conversation(for: "a"), "conv-a")
+    }
+
+    // MARK: Le câblage
+
+    func test_sheet_offersTheOption_sendsAfterTheShare_andStopsTheLinkedCard() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let sheet = try String(contentsOf: root.appendingPathComponent(
+            "Meeshy/Features/SharedLocation/Map/ShareMyLocationSheet.swift"), encoding: .utf8)
+        let row = try String(contentsOf: root.appendingPathComponent(
+            "Meeshy/Features/SharedLocation/ProfileShareLocationRow.swift"), encoding: .utf8)
+        XCTAssertTrue(sheet.contains("sharedLocation.share.alsoInConversations"), "l'interrupteur est dans les réglages")
+        XCTAssertTrue(sheet.contains("postLiveCards(to: sent)"), "les cartes partent après le partage abouti")
+        XCTAssertTrue(sheet.contains("isFixedPoint: false"))
+        XCTAssertTrue(sheet.contains("LiveLocationPeopleLinks.shared.stop(for: only.userId)"), "Arrêter, dans la feuille")
+        XCTAssertTrue(row.contains("LiveLocationPeopleLinks.shared.stop(for: userId)"), "Arrêter, sur la fiche")
+    }
+}

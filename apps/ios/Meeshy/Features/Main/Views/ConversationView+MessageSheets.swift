@@ -25,6 +25,8 @@ struct ConversationMessageActions {
     let compose: (Message) -> Void
     /// « Post it » : l'ancien Composer, le studio semé avec le message.
     let postIt: (Message) -> Void
+    /// L'écran de partage avec ces messages, dans l'ordre du fil (#24913).
+    var forward: ([Message]) -> Void = { _ in }
 
     func create(_ creation: MessageCreation, _ message: Message) {
         switch creation {

@@ -103,10 +103,7 @@ extension ConversationView {
             onCancel: { endSelectionMode() },
             onDelete: { overlayState.deleteConfirmSelectionActive = true },
             onForward: {
-                let selected = selectedMessagesInThreadOrder
-                guard let first = selected.first, MessageExitOffer.selectionOffersForward(selected) else { return }
-                composerState.forwardMessage = first
-                composerState.forwardAdditionalMessages = Array(selected.dropFirst())
+                guard composerState.forward(selectedMessagesInThreadOrder) else { return }
                 endSelectionMode()
             }
         )
