@@ -9,7 +9,11 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasSetTextAction
@@ -20,7 +24,10 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
 import com.google.common.truth.Truth.assertThat
 import java.io.File
 import me.meeshy.feature.chat.R
@@ -29,6 +36,7 @@ import me.meeshy.sdk.composer.SlowModeState
 import me.meeshy.sdk.feedback.HapticKind
 import me.meeshy.sdk.feedback.HapticSink
 import me.meeshy.sdk.feedback.HapticSurfacing
+import me.meeshy.sdk.model.ComposerClosure
 import me.meeshy.sdk.model.composer.ComposerConfiguration
 import me.meeshy.sdk.model.composer.ComposerOneLineGeometry
 import me.meeshy.sdk.model.composer.ComposerVoiceBandLaw
@@ -141,6 +149,7 @@ class ComposerRecordingBarTest {
         val received = mutableListOf<Int>()
         override fun perform(feedbackConstant: Int) { received += feedbackConstant }
         val vibratedError: Boolean get() = HapticSurfacing.constantFor(HapticKind.ERROR, Build.VERSION.SDK_INT) in received
+        val medium: Int get() = HapticSurfacing.constantFor(HapticKind.MEDIUM, Build.VERSION.SDK_INT)
     }
 
     @Composable
@@ -152,14 +161,23 @@ class ComposerRecordingBarTest {
         haptics: HapticSink? = null,
         configuration: ComposerConfiguration = ComposerConfiguration.CONVERSATION,
         tray: TrayGateway? = null,
+        direction: LayoutDirection = LayoutDirection.Ltr,
+        isEndToEnd: Boolean = false,
+        closure: ComposerClosure? = null,
+        affordances: ComposerAffordances = everything,
+        onInteraction: () -> Unit = {},
     ) {
         MeeshyTheme(darkTheme = false) {
-            CompositionLocalProvider(LocalMeeshyHapticSink provides haptics, LocalComposerVoiceRecorder provides { take }) {
+            CompositionLocalProvider(
+                LocalMeeshyHapticSink provides haptics,
+                LocalComposerVoiceRecorder provides { take },
+                LocalLayoutDirection provides direction,
+            ) {
                 ChatComposer(
                     draft = draft, draftRevision = 0, isEditing = false,
                     // La porte de la passerelle (`ChatBottomBarHost`) : le texte suffit, même quand une pièce se prépare.
                     canSend = draft.isNotBlank() || (tray != null && tray.pieces > 0 && !tray.preparing),
-                    affordances = everything, slowMode = SlowModeState.UNTHROTTLED, replyBanner = null,
+                    affordances = affordances, slowMode = SlowModeState.UNTHROTTLED, replyBanner = null,
                     clipboardContent = null, languageCode = "fr", accentColor = Color.Blue,
                     onDraftChange = {}, onPickLanguage = {}, onSend = { tray?.send(); onSend() }, onCancelEdit = {},
                     onCancelReply = {}, onRemoveClipboard = {}, onPickFile = { file, _, _ -> file.delete() },
@@ -169,6 +187,9 @@ class ComposerRecordingBarTest {
                     hasPendingAttachments = (tray?.pieces ?: 0) > 0,
                     pendingAttachmentCount = tray?.pieces ?: 0,
                     pendingPreparing = tray?.preparing ?: false,
+                    isEndToEnd = isEndToEnd,
+                    closure = closure,
+                    hostCallbacks = ComposerHostCallbacks(onAnyInteraction = onInteraction),
                 )
             }
         }
@@ -231,6 +252,41 @@ class ComposerRecordingBarTest {
         assertThat(take.cancelled).isEqualTo(0)
     }
 
+    /** iOS `sendRecording` : l'hôte est prévenu de l'interaction, et l'envoi vibre une fois, d'un coup moyen. */
+    @Test
+    fun `I1 releasing a long enough hold tells the host and vibrates once, medium`() {
+        val take = ScriptedTake(startsAt = 1.0)
+        val haptics = HapticLog()
+        var interactions = 0
+        compose.setContent { Composer(take, haptics = haptics, onInteraction = { interactions += 1 }) }
+        holdMic(take)
+        haptics.received.clear()
+        val before = interactions
+
+        compose.onRoot().performTouchInput { up() }
+        compose.waitForIdle()
+
+        assertThat(haptics.received).containsExactly(haptics.medium)
+        assertThat(interactions).isGreaterThan(before)
+    }
+
+    @Test
+    fun `I8 Send during the take tells the host and vibrates once, medium`() {
+        val take = ScriptedTake(startsAt = 1.0)
+        val haptics = HapticLog()
+        var interactions = 0
+        compose.setContent { Composer(take, draft = "Salut", voiceAutoStart = true, haptics = haptics, onInteraction = { interactions += 1 }) }
+        recordHandsFree(take)
+        haptics.received.clear()
+        val before = interactions
+
+        compose.onNodeWithContentDescription(string(R.string.chat_send)).performClick()
+        compose.waitForIdle()
+
+        assertThat(haptics.received).containsExactly(haptics.medium)
+        assertThat(interactions).isGreaterThan(before)
+    }
+
     @Test
     fun `I1 sliding to the right edge cancels the take, and the release sends nothing`() {
         val take = ScriptedTake(startsAt = 1.0)
@@ -246,6 +302,40 @@ class ComposerRecordingBarTest {
         assertThat(take.finished).isEqualTo(0)
         assertThat(take.session.isRecording).isFalse()
         compose.onNodeWithTag(COMPOSER_HOLD_CAPSULE_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun `I1 right to left, the cancel hint sits at the end edge and sliding there cancels, the release sending nothing`() {
+        val take = ScriptedTake(startsAt = 1.0)
+        compose.setContent { Composer(take, direction = LayoutDirection.Rtl) }
+        holdMic(take)
+
+        val plate = compose.onNodeWithTag(COMPOSER_HOLD_CAPSULE_TAG).getBoundsInRoot()
+        val hint = compose.onNodeWithContentDescription(string(UiR.string.composer_recording_slide_to_cancel)).getBoundsInRoot()
+        assertThat(hint.right.value).isLessThan((plate.left.value + plate.right.value) / 2f)
+
+        compose.onRoot().performTouchInput { moveBy(Offset(-width.toFloat(), 0f)) }
+        compose.waitForIdle()
+        compose.onRoot().performTouchInput { up() }
+        compose.waitForIdle()
+
+        assertThat(take.cancelled).isEqualTo(1)
+        assertThat(take.finished).isEqualTo(0)
+    }
+
+    @Test
+    fun `I1 right to left, sliding toward the start edge does not cancel, and the release sends`() {
+        val take = ScriptedTake(startsAt = 1.0)
+        compose.setContent { Composer(take, direction = LayoutDirection.Rtl) }
+        holdMic(take)
+
+        compose.onRoot().performTouchInput { moveBy(Offset(width.toFloat(), 0f)) }
+        compose.waitForIdle()
+        compose.onRoot().performTouchInput { up() }
+        compose.waitForIdle()
+
+        assertThat(take.cancelled).isEqualTo(0)
+        assertThat(take.finished).isEqualTo(1)
     }
 
     @Test
@@ -277,6 +367,31 @@ class ComposerRecordingBarTest {
         assertThat(take.finished).isEqualTo(0)
         compose.onNodeWithContentDescription(string(UiR.string.composer_recording_stop)).assertIsDisplayed()
         mic.assertDoesNotExist()
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `I2 a hardware keyboard reaches the mic, and Enter records hands-free`() {
+        val take = ScriptedTake(startsAt = 0.0)
+        compose.setContent { Composer(take) }
+
+        mic.requestFocus().performKeyInput { pressKey(Key.Enter) }
+        recordHandsFree(take)
+
+        assertThat(take.finished).isEqualTo(0)
+        compose.onNodeWithContentDescription(string(UiR.string.composer_recording_stop)).assertIsDisplayed()
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `I2 the centre of a D-pad on the focused mic records hands-free`() {
+        val take = ScriptedTake(startsAt = 0.0)
+        compose.setContent { Composer(take) }
+
+        mic.requestFocus().performKeyInput { pressKey(Key.DirectionCenter) }
+        recordHandsFree(take)
+
+        assertThat(take.session.isRecording).isTrue()
     }
 
     @Test
@@ -407,6 +522,69 @@ class ComposerRecordingBarTest {
         assertThat(take.finished).isEqualTo(0)
         assertThat(take.session.isRecording).isTrue()
         assertThat(haptics.vibratedError).isTrue()
+    }
+
+    /**
+     * Le composeur se FERME pendant la prise (la conversation se termine, l'E2EE la ferme sur Android) : l'avis dit que
+     * rien ne part, donc la ligne ne rouvre ni champ, ni @, ni baguette, ni photothèque, ni Envoyer ; seuls la bande
+     * (compteur, ■) et × restent, pour finir ou jeter la prise.
+     */
+    private fun assertOnlyBandAndCrossAboveTheNotice(take: ScriptedTake, notice: Int) {
+        compose.onNodeWithText(string(notice)).assertIsDisplayed()
+        compose.onNode(hasSetTextAction()).assertDoesNotExist()
+        compose.onNodeWithContentDescription(string(R.string.chat_send)).assertDoesNotExist()
+        compose.onNodeWithContentDescription(string(R.string.chat_record_voice)).assertDoesNotExist()
+        compose.onNodeWithContentDescription(string(UiR.string.composer_recording_stop)).assertIsDisplayed()
+
+        compose.onNodeWithContentDescription(string(UiR.string.composer_recording_cancel)).performClick()
+        compose.waitForIdle()
+
+        assertThat(take.cancelled).isEqualTo(1)
+    }
+
+    @Test
+    fun `a take running when the end-to-end closure arrives keeps only the band and the cross above the notice`() {
+        val take = ScriptedTake(startsAt = 1.0)
+        var endToEnd by mutableStateOf(false)
+        compose.setContent { Composer(take, draft = "Salut", voiceAutoStart = true, isEndToEnd = endToEnd) }
+        recordHandsFree(take)
+
+        endToEnd = true
+        compose.waitForIdle()
+
+        assertOnlyBandAndCrossAboveTheNotice(take, R.string.chat_composer_end_to_end)
+    }
+
+    @Test
+    fun `a take running when the conversation ends keeps only the band and the cross above the notice`() {
+        val take = ScriptedTake(startsAt = 1.0)
+        var closure by mutableStateOf<ComposerClosure?>(null)
+        compose.setContent { Composer(take, draft = "Salut", voiceAutoStart = true, closure = closure) }
+        recordHandsFree(take)
+
+        closure = ComposerClosure.ENDED
+        compose.waitForIdle()
+
+        assertOnlyBandAndCrossAboveTheNotice(take, R.string.chat_composer_closed)
+    }
+
+    @Test
+    fun `Leave a message does not start a take in a closed composer`() {
+        val take = ScriptedTake(startsAt = 1.0)
+        compose.setContent { Composer(take, voiceAutoStart = true, closure = ComposerClosure.ENDED) }
+        compose.waitForIdle()
+
+        assertThat(take.session.isRecording).isFalse()
+        compose.onNodeWithText(string(R.string.chat_composer_closed)).assertIsDisplayed()
+    }
+
+    @Test
+    fun `Leave a message does not start a take when the voice is not offered`() {
+        val take = ScriptedTake(startsAt = 1.0)
+        compose.setContent { Composer(take, voiceAutoStart = true, affordances = ComposerAffordances.TEXT_ONLY) }
+        compose.waitForIdle()
+
+        assertThat(take.session.isRecording).isFalse()
     }
 
     @Test
