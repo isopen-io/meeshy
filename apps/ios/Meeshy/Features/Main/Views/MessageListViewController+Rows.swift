@@ -131,7 +131,7 @@ extension MessageListViewController {
             statuses: statusViewModel,
             conversationList: conversationListViewModel,
             timestampReveal: timestampReveal,
-            skin: row.bubbleSkin
+            skin: row.bubbleSkin, liveLocation: liveLocationBridge
         )
         let nativeMenu: (() -> AnyView)? = nil
         if nativeMenu == nil {
@@ -383,7 +383,7 @@ extension MessageListViewController {
                 }
             }
             .environmentObject(host).environmentObject(stories).environmentObject(statuses).modifier(AvatarPersonRelay(levels: AvatarCircleDirectory.shared.levels, conversation: self.conversationViewModel?.currentConversation))
-            .environment(\.bubbleSkin, scene.skin)
+            .environment(\.bubbleSkin, scene.skin).modifier(MessageLiveLocationCellBridge(bridge: scene.liveLocation, message: message, stories: stories))
             .environment(\.pendingUploadProgress, self.conversationViewModel?.collaborators.uploadProgress.progress(for: messageId))
             .environment(\.bubbleContainerWidth, self.collectionView.bounds.width > 0 ? self.collectionView.bounds.width : nil)
             .environment(\.ephemeralBurnWind, self.conversationViewModel?.ephemeralWind.wind) // #17938 — le vent de la combustion

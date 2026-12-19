@@ -3,7 +3,10 @@ import MapKit
 import MeeshySDK
 import UIKit
 
-public struct LocationMessageView: View {
+/// La carte d'un lieu. Deux emplacements restent à l'hôte, opaques pour l'atome (#25010) : l'ÉPINGLE posée sur la
+/// vignette, dont le bas désigne le lieu, et le PIED, une rangée de `LocationCardMetrics.footerHeight` sous le nom du
+/// lieu. Sans eux, l'épingle d'accent et aucune rangée.
+public struct LocationMessageView<Pin: View, Footer: View>: View {
     let latitude: Double
     let longitude: Double
     let placeName: String?
@@ -11,48 +14,49 @@ public struct LocationMessageView: View {
     let accentColor: String
     let onTapFullscreen: (() -> Void)?
     let thumbnailProvider: any LocationMapThumbnailProviding
+    let pin: Pin
+    let pinTipInset: CGFloat
+    let footer: Footer
 
-    public init(latitude: Double, longitude: Double, placeName: String? = nil,
-                address: String? = nil, accentColor: String = MeeshyColors.brandPrimaryHex,
+    /// Une carte dont l'hôte habille l'épingle et le pied. Le BAS de l'épingle désigne le lieu.
+    public init(place: SharedPlace,
+                accentColor: String = MeeshyColors.brandPrimaryHex,
                 onTapFullscreen: (() -> Void)? = nil,
-                thumbnailProvider: any LocationMapThumbnailProviding = LocationMapThumbnailProvider()) {
+                thumbnailProvider: any LocationMapThumbnailProviding = LocationMapThumbnailProvider(),
+                @ViewBuilder pin: () -> Pin,
+                @ViewBuilder footer: () -> Footer) {
+        self.init(latitude: place.latitude, longitude: place.longitude, placeName: place.name, address: place.address,
+                  accentColor: accentColor, onTapFullscreen: onTapFullscreen, thumbnailProvider: thumbnailProvider,
+                  pin: pin(), pinTipInset: 0, footer: footer())
+    }
+
+    init(latitude: Double, longitude: Double, placeName: String?, address: String?, accentColor: String,
+         onTapFullscreen: (() -> Void)?, thumbnailProvider: any LocationMapThumbnailProviding,
+         pin: Pin, pinTipInset: CGFloat, footer: Footer) {
         self.latitude = latitude; self.longitude = longitude
         self.placeName = placeName; self.address = address
         self.accentColor = accentColor; self.onTapFullscreen = onTapFullscreen
         self.thumbnailProvider = thumbnailProvider
+        self.pin = pin; self.pinTipInset = pinTipInset; self.footer = footer
     }
 
-    /// Rendu unique d'un lieu : message, post et
-    /// commentaire partagent désormais tous `SharedPlace` comme véhicule, donc
-    /// tous convergent vers cet initialiseur plutôt que de reconstruire leur
-    /// propre notion de « position ». L'initialiseur historique par
-    /// coordonnées brutes reste ci-dessus (public API du package) pour les
-    /// consommateurs qui n'ont qu'une paire lat/lon sans `SharedPlace`.
-    public init(place: SharedPlace,
-                accentColor: String = MeeshyColors.brandPrimaryHex,
-                onTapFullscreen: (() -> Void)? = nil,
-                thumbnailProvider: any LocationMapThumbnailProviding = LocationMapThumbnailProvider()) {
-        self.init(latitude: place.latitude, longitude: place.longitude,
-                  placeName: place.name, address: place.address,
-                  accentColor: accentColor, onTapFullscreen: onTapFullscreen,
-                  thumbnailProvider: thumbnailProvider)
-    }
+    static var hasFooter: Bool { Footer.self != EmptyView.self }
 
     private var coordinate: CLLocationCoordinate2D {
         CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
     }
 
     public var body: some View {
-        LocationCardLayout {
+        LocationCardLayout(hasFooter: Self.hasFooter) {
             VStack(spacing: 0) {
-                mapContent
-                    .frame(height: LocationCardMetrics.mapHeight)
-                    .frame(maxWidth: .infinity)
-                    .clipped()
-                    .allowsHitTesting(false)
-
-                locationInfoBar
-                    .frame(height: LocationCardMetrics.infoBarHeight)
+                cardFace
+                if Self.hasFooter {
+                    Divider().opacity(0.5)
+                    footer
+                        .frame(height: LocationCardMetrics.footerHeight)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, MeeshySpacing.smPlus)
+                }
             }
         }
         .background(
@@ -60,7 +64,22 @@ public struct LocationMessageView: View {
                 .fill(Color(.systemBackground).opacity(0.95))
         )
         .clipShape(RoundedRectangle(cornerRadius: LocationCardMetrics.cornerRadius, style: .continuous))
-        .contentShape(RoundedRectangle(cornerRadius: LocationCardMetrics.cornerRadius, style: .continuous))
+        // Le pied garde ses propres éléments (un bouton d'arrêt s'y touche seul) ; sans pied, la carte est UN élément.
+        .accessibilityElement(children: Self.hasFooter ? .contain : .combine)
+    }
+
+    private var cardFace: some View {
+        VStack(spacing: 0) {
+            mapContent
+                .frame(height: LocationCardMetrics.mapHeight)
+                .frame(maxWidth: .infinity)
+                .clipped()
+                .allowsHitTesting(false)
+
+            locationInfoBar
+                .frame(height: LocationCardMetrics.infoBarHeight)
+        }
+        .contentShape(Rectangle())
         .onTapGesture {
             onTapFullscreen?()
         }
@@ -76,7 +95,8 @@ public struct LocationMessageView: View {
 
     private var mapContent: some View {
         LocationMapThumbnailView(coordinate: coordinate, accentColor: accentColor,
-                                 size: LocationCardMetrics.thumbnailSize, provider: thumbnailProvider)
+                                 size: LocationCardMetrics.thumbnailSize, provider: thumbnailProvider,
+                                 pin: pin, pinTipInset: pinTipInset)
     }
 
     private var infoLines: (title: String?, subtitle: String?) {
@@ -119,6 +139,29 @@ public struct LocationMessageView: View {
     }
 }
 
+public extension LocationMessageView where Pin == LocationPinView, Footer == EmptyView {
+    init(latitude: Double, longitude: Double, placeName: String? = nil,
+         address: String? = nil, accentColor: String = MeeshyColors.brandPrimaryHex,
+         onTapFullscreen: (() -> Void)? = nil,
+         thumbnailProvider: any LocationMapThumbnailProviding = LocationMapThumbnailProvider()) {
+        self.init(latitude: latitude, longitude: longitude, placeName: placeName, address: address,
+                  accentColor: accentColor, onTapFullscreen: onTapFullscreen, thumbnailProvider: thumbnailProvider,
+                  pin: LocationPinView(accentColor: accentColor, size: .small),
+                  pinTipInset: LocationPinSize.small.triangleOffset, footer: EmptyView())
+    }
+
+    /// Rendu unique d'un lieu : message, post et commentaire partagent `SharedPlace` comme véhicule.
+    init(place: SharedPlace,
+         accentColor: String = MeeshyColors.brandPrimaryHex,
+         onTapFullscreen: (() -> Void)? = nil,
+         thumbnailProvider: any LocationMapThumbnailProviding = LocationMapThumbnailProvider()) {
+        self.init(latitude: place.latitude, longitude: place.longitude,
+                  placeName: place.name, address: place.address,
+                  accentColor: accentColor, onTapFullscreen: onTapFullscreen,
+                  thumbnailProvider: thumbnailProvider)
+    }
+}
+
 // MARK: - Card geometry (#7598)
 
 /// Géométrie de la carte d'un lieu — FIXE, connue avant la tuile et avant les
@@ -132,10 +175,14 @@ public nonisolated enum LocationCardMetrics {
     public static let mapHeight: CGFloat = 150
     public static let infoBarHeight: CGFloat = 44
     public static let cornerRadius: CGFloat = 14
+    /// La rangée du pied, quand l'hôte en pose une (#25010) : assez haute pour une cible de 44 pt.
+    public static let footerHeight: CGFloat = 44
     public static var height: CGFloat { mapHeight + infoBarHeight }
+    public static func height(hasFooter: Bool) -> CGFloat { hasFooter ? height + footerHeight : height }
     static var thumbnailSize: CGSize { CGSize(width: idealWidth, height: mapHeight) }
 
-    public static func size(proposedWidth: CGFloat?) -> CGSize {
+    public static func size(proposedWidth: CGFloat?, hasFooter: Bool = false) -> CGSize {
+        let height = height(hasFooter: hasFooter)
         guard let proposedWidth, proposedWidth.isFinite, proposedWidth > 0 else {
             return CGSize(width: idealWidth, height: height)
         }
@@ -159,12 +206,14 @@ public nonisolated enum LocationCardMetrics {
 /// Pose la carte à la taille de `LocationCardMetrics` : le seul sous-arbre
 /// reçoit exactement cette taille, quel que soit ce qu'il réclamerait.
 private struct LocationCardLayout: Layout {
+    let hasFooter: Bool
+
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        LocationCardMetrics.size(proposedWidth: proposal.width)
+        LocationCardMetrics.size(proposedWidth: proposal.width, hasFooter: hasFooter)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let size = LocationCardMetrics.size(proposedWidth: bounds.width)
+        let size = LocationCardMetrics.size(proposedWidth: bounds.width, hasFooter: hasFooter)
         for subview in subviews {
             subview.place(at: bounds.origin, anchor: .topLeading, proposal: ProposedViewSize(size))
         }
@@ -179,11 +228,13 @@ private struct LocationCardLayout: Layout {
 /// non-interactive (`allowsHitTesting(false)`) et l'interaction vit dans
 /// `LocationFullscreenView` ; une carte vivante rendait les snapshots tests
 /// non déterministes (capture sync vs tuiles Metal async).
-private struct LocationMapThumbnailView: View {
+private struct LocationMapThumbnailView<Pin: View>: View {
     let coordinate: CLLocationCoordinate2D
     let accentColor: String
     let size: CGSize
     let provider: any LocationMapThumbnailProviding
+    let pin: Pin
+    let pinTipInset: CGFloat
 
     @Environment(\.colorScheme) private var colorScheme
     @State private var thumbnail: UIImage?
@@ -200,8 +251,8 @@ private struct LocationMapThumbnailView: View {
                 placeholder
             }
             // La POINTE de l'épingle désigne le lieu, pas le centre du disque.
-            LocationPinView(accentColor: accentColor, size: .small)
-                .alignmentGuide(VerticalAlignment.center) { $0[.bottom] + LocationPinSize.small.triangleOffset }
+            pin
+                .alignmentGuide(VerticalAlignment.center) { $0[.bottom] + pinTipInset }
         }
         .task(id: colorScheme) {
             thumbnail = await provider.thumbnail(coordinate: coordinate, size: size,
@@ -223,7 +274,7 @@ private struct LocationMapThumbnailView: View {
 
 // MARK: - Shared Pin View
 
-nonisolated enum LocationPinSize {
+public nonisolated enum LocationPinSize: Sendable {
     case small
     case large
 
@@ -256,11 +307,17 @@ nonisolated enum LocationPinSize {
     }
 }
 
-struct LocationPinView: View {
+/// L'épingle d'accent par défaut d'une carte de lieu.
+public struct LocationPinView: View {
     let accentColor: String
     let size: LocationPinSize
 
-    var body: some View {
+    public init(accentColor: String, size: LocationPinSize) {
+        self.accentColor = accentColor
+        self.size = size
+    }
+
+    public var body: some View {
         VStack(spacing: 0) {
             Image(systemName: "location.fill")
                 .font(.system(size: size.iconSize, weight: .bold))

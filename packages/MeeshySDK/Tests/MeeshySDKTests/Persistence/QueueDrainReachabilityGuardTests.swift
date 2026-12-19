@@ -11,6 +11,9 @@ import GRDB
 ///
 /// - `SettingsActionQueue` — `.dropFirst()` sur `$isOffline` : les
 ///   modifications de profil enregistrées hors ligne restaient sur le disque.
+///   (Cette file a été réunie dans l'`OfflineQueue` par #24933 ; la LOI, elle,
+///   vaut pour toute file persistante, et son corpus se dérive désormais du
+///   contenu au lieu d'être écrit à la main.)
 /// - `OutboxFlusher` — rendait `nil` quand il se croyait hors ligne, ce qui
 ///   ANNULAIT le timer de reprise (`schedule(at: nil)`).
 ///
@@ -20,33 +23,57 @@ import GRDB
 /// jamais sans attendre indéfiniment.
 final class QueueDrainReachabilityGuardTests: XCTestCase {
 
-    private func source(_ relativePath: String) throws -> String {
-        let url = URL(fileURLWithPath: #filePath)
+    private var persistenceRoot: URL {
+        URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()   // Persistence
             .deletingLastPathComponent()   // MeeshySDKTests
             .deletingLastPathComponent()   // Tests
             .deletingLastPathComponent()   // MeeshySDK
-            .appendingPathComponent(relativePath)
-        return try String(contentsOf: url, encoding: .utf8)
+            .appendingPathComponent("Sources/MeeshySDK/Persistence")
+    }
+
+    /// Les fichiers de persistance qui OBSERVENT l'état réseau — DÉRIVÉS, et non
+    /// listés (#24933).
+    ///
+    /// La liste écrite à la main ne nommait qu'un fichier, `SettingsActionQueue`,
+    /// parti quand les deux files durables ont été réunies. Une liste de suspects
+    /// dont le seul membre a disparu laisse une boucle qui ne tourne sur rien —
+    /// et un témoin qui ne garde plus rien reste VERT. Le corpus se dérive donc
+    /// du contenu, et sa non-vacuité est elle-même éprouvée.
+    private func filesObservingReachability() throws -> [(path: String, code: String)] {
+        let walker = try XCTUnwrap(
+            FileManager.default.enumerator(at: persistenceRoot, includingPropertiesForKeys: nil)
+        )
+        var observers: [(path: String, code: String)] = []
+        for url in walker.compactMap({ $0 as? URL }) where url.pathExtension == "swift" {
+            let code = try String(contentsOf: url, encoding: .utf8)
+            guard code.contains("$isOffline") else { continue }
+            observers.append((path: url.lastPathComponent, code: code))
+        }
+        return observers
+    }
+
+    /// Le corpus PROUVE qu'il voit quelque chose avant qu'on lise ses silences.
+    func test_theReachabilityCorpusIsNotVacuous() throws {
+        XCTAssertFalse(
+            try filesObservingReachability().isEmpty,
+            "aucun fichier de persistance n'observe `$isOffline` : le balayage ne lit plus les arbres "
+            + "qu'il croit lire, et tous ses silences sont faux"
+        )
     }
 
     /// `.dropFirst()` sur un flux d'état réseau écarte la valeur COURANTE : la
     /// file ne réagit plus qu'aux fronts. Sur une file persistante, c'est la
     /// garantie de ne jamais repartir après un relancement en ligne.
     func test_persistentQueues_doNotDropTheCurrentNetworkState() throws {
-        let suspects = [
-            "Sources/MeeshySDK/Persistence/SettingsActionQueue.swift"
-        ]
-
-        for path in suspects {
-            let text = try source(path)
-            guard let range = text.range(of: "$isOffline") else { continue }
-            let end = text.index(range.upperBound, offsetBy: 260, limitedBy: text.endIndex) ?? text.endIndex
-            let chain = String(text[range.upperBound ..< end])
+        for file in try filesObservingReachability() {
+            guard let range = file.code.range(of: "$isOffline") else { continue }
+            let end = file.code.index(range.upperBound, offsetBy: 260, limitedBy: file.code.endIndex) ?? file.code.endIndex
+            let chain = String(file.code[range.upperBound ..< end])
 
             XCTAssertFalse(
                 chain.contains("dropFirst"),
-                "\(path) écarte la valeur courante de `$isOffline` avec `dropFirst()`. " +
+                "\(file.path) écarte la valeur courante de `$isOffline` avec `dropFirst()`. " +
                 "Sa file survit à un kill : relancée alors que l'appareil est déjà " +
                 "en ligne, aucun front ne viendra jamais et elle ne se videra pas."
             )

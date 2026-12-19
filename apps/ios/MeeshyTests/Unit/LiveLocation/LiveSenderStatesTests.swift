@@ -107,13 +107,53 @@ final class LiveSenderStatesTests: XCTestCase {
         XCTAssertEqual(BubbleLiveLocationPhase.shownPlace(card, phase: .ended, lastPoint: point), card)
     }
 
-    func test_copy_namesEachPhaseDifferently() {
-        let until = now.addingTimeInterval(600)
-        let texts = [BubbleLiveLocationCopy.status(.live(until: until, updatedAt: nil)),
-                     BubbleLiveLocationCopy.status(.ended)]
-        XCTAssertEqual(Set(texts).count, 2)
-        XCTAssertNotNil(BubbleLiveLocationCopy.detail(.waiting(until: until), now: now))
-        XCTAssertNil(BubbleLiveLocationCopy.detail(.ended, now: now))
+    func test_footnote_staticCard_saysWhenItWasSent_andNoRemainingTime() {
+        let sentAt = now.addingTimeInterval(-3600)
+        let footnote = BubbleLocationFootnote.of(phase: nil, sentAt: sentAt, now: now)
+        XCTAssertEqual(footnote, BubbleLocationFootnote(updatedAt: sentAt, remainingMinutes: nil, isEnded: false))
+    }
+
+    func test_footnote_livePeer_saysItsLastPointAndTheMinutesLeft_roundedUp() {
+        let updatedAt = now.addingTimeInterval(-30)
+        let footnote = BubbleLocationFootnote.of(phase: .live(until: now.addingTimeInterval(22.5 * 60), updatedAt: updatedAt),
+                                                 sentAt: now.addingTimeInterval(-300), now: now)
+        XCTAssertEqual(footnote, BubbleLocationFootnote(updatedAt: updatedAt, remainingMinutes: 23, isEnded: false))
+    }
+
+    func test_footnote_aPointFromTheFuture_neverSaysALaterTimeThanNow() {
+        let footnote = BubbleLocationFootnote.of(phase: .live(until: now.addingTimeInterval(600), updatedAt: now.addingTimeInterval(90)),
+                                                 sentAt: now, now: now)
+        XCTAssertEqual(footnote.updatedAt, now)
+    }
+
+    func test_footnote_myOwnLiveCard_hasNoUpdateTime_butStillTheMinutesLeft() {
+        let footnote = BubbleLocationFootnote.of(phase: .live(until: now.addingTimeInterval(20), updatedAt: nil),
+                                                 sentAt: now.addingTimeInterval(-60), now: now)
+        XCTAssertNil(footnote.updatedAt)
+        XCTAssertEqual(footnote.remainingMinutes, 1)
+    }
+
+    func test_footnote_waiting_keepsTheSendTime_andTheMinutesLeft() {
+        let sentAt = now.addingTimeInterval(-120)
+        let footnote = BubbleLocationFootnote.of(phase: .waiting(until: now.addingTimeInterval(600)), sentAt: sentAt, now: now)
+        XCTAssertEqual(footnote, BubbleLocationFootnote(updatedAt: sentAt, remainingMinutes: 10, isEnded: false))
+    }
+
+    func test_footnote_ended_hasNoRemainingTime() {
+        let sentAt = now.addingTimeInterval(-3600)
+        XCTAssertEqual(BubbleLocationFootnote.of(phase: .ended, sentAt: sentAt, now: now),
+                       BubbleLocationFootnote(updatedAt: sentAt, remainingMinutes: nil, isEnded: true))
+    }
+
+    func test_footnote_text_endsWithTheRemainingTime_whileLive_andSaysEndedOnceOver() {
+        let locale = Locale(identifier: "fr_FR")
+        let live = BubbleLocationFootnote(updatedAt: now, remainingMinutes: 12, isEnded: false).text(locale: locale)
+        let ended = BubbleLocationFootnote(updatedAt: now, remainingMinutes: nil, isEnded: true).text(locale: locale)
+        let bare = BubbleLocationFootnote(updatedAt: now, remainingMinutes: nil, isEnded: false).text(locale: locale)
+        XCTAssertTrue(live.hasPrefix(bare + " · "), live)
+        XCTAssertTrue(ended.hasPrefix(bare + " · "), ended)
+        XCTAssertNotEqual(live, ended)
+        XCTAssertFalse(bare.contains(" · "))
     }
 
     func test_state_encrypted_servesNothing() {

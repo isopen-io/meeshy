@@ -120,10 +120,25 @@ final class OutboxLogoutHookCoverageTests: XCTestCase {
             .deletingLastPathComponent() // racine du dépôt
 
         let persistence = racine.appendingPathComponent("packages/MeeshySDK/Sources/MeeshySDK/Persistence")
-        let fichiers = try FileManager.default.contentsOfDirectory(at: persistence, includingPropertiesForKeys: nil)
-            .filter { $0.pathExtension == "swift" }
+        // RÉCURSIF (#24933) : le balayage ne lisait que le premier niveau, donc
+        // un magasin rangé dans un sous-dossier (`Persistence/Mutations/`) ne
+        // lui apparaissait pas du tout — « aucun magasin non classé » avait
+        // alors la forme d'un verdict alors que le corpus était incomplet.
+        let fichiers = try XCTUnwrap(
+            FileManager.default.enumerator(at: persistence, includingPropertiesForKeys: nil)
+        )
+        .compactMap { $0 as? URL }
+        .filter { $0.pathExtension == "swift" }
 
-        let signatures = ["public func clearAll", "public func clearAllForLogout", "public func clearAllMessagesForLogout"]
+        // Une purge n'est pas toujours une méthode d'INSTANCE : un reliquat sur
+        // disque, sans acteur pour le tenir, s'efface par une fonction de type.
+        let signatures = [
+            "public func clearAll",
+            "public func clearAllForLogout",
+            "public func clearAllMessagesForLogout",
+            "public static func clearAll",
+            "public static func discard",
+        ]
 
         var stores: [String] = []
         for f in fichiers {
@@ -145,16 +160,16 @@ final class OutboxLogoutHookCoverageTests: XCTestCase {
         ///   * par NOM DE TYPE (`FeedPersistenceActor.`) : faux POSITIF, car
         ///     `DependencyContainer` appelle `feed.clearAllForLogout()` à travers
         ///     une variable locale — le type n'apparaît nulle part ;
-        ///   * par NOM DE MÉTHODE (`clearAll`) : faux NÉGATIF, car quatre stores
-        ///     partagent ce nom — la présence de `SettingsActionQueue.shared.clearAll()`
+        ///   * par NOM DE MÉTHODE (`clearAll`) : faux NÉGATIF, car plusieurs stores
+        ///     partagent ce nom — la présence de `StoryPublishQueue.shared.clearAll()`
         ///     suffirait à déclarer `OfflineQueue` câblée, ce qui est précisément
         ///     le défaut de #5913.
         /// Une carte explicite ne ment dans aucun des deux sens, et son entrée
         /// manquante est un message lisible plutôt qu'un verdict opaque.
         let cablageAttendu: [String: String] = [
             "OfflineQueue": "OfflineQueue.shared.clearAll()",
-            "SettingsActionQueue": "SettingsActionQueue.shared.clearAll()",
             "StoryPublishQueue": "StoryPublishQueue.shared.clearAll()",
+            "SettingsQueueMigration": "SettingsQueueMigration.discardEngravedActions()",
             "MessagePersistenceActor": "clearAllMessagesForLogout()",
             "FeedPersistenceActor": "clearAllForLogout()",
         ]

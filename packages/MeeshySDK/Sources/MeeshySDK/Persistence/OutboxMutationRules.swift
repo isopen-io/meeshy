@@ -76,6 +76,15 @@ enum OutboxMutationRules {
             // des stories différentes ont des anchors différents et sont
             // toutes conservées.
             return true
+        case .updateProfile:
+            // #24933 — anchor = le témoin global : une édition de profil n'a
+            // qu'une cible, soi. Deux enregistrements successifs faits hors
+            // ligne ne doivent pas partir deux fois, et le second ne doit pas
+            // ÉCRASER le premier : la ligne survivante porte la FUSION clé par
+            // clé des deux corps (`mergeUpdateProfilePayloads`), parce que
+            // l'appelant omet les champs intacts. C'est l'exact contrat que
+            // `SettingsActionQueue` tenait avant d'être réunie ici.
+            return true
         default:
             return false
         }
@@ -114,6 +123,46 @@ enum OutboxMutationRules {
             language: newestPayload.language,
             messageLanguages: mergedLanguages.isEmpty ? nil : mergedLanguages,
             caughtUpToMessageId: newestPayload.caughtUpToMessageId
+        )
+        return (try? JSONEncoder().encode(merged)) ?? newest
+    }
+
+    /// #24933 — fusionne le corps de l'édition de profil entrante avec celui
+    /// des lignes qu'elle remplace, au lieu de les jeter.
+    ///
+    /// La fusion est clé par clé, la plus récente gagnant : un enregistrement
+    /// OMET les champs intacts, donc un remplacement en bloc perdrait en
+    /// silence un champ qu'une édition encore en file était seule à porter. Les
+    /// périmées arrivent de la plus ANCIENNE à la plus récente (l'appelant les
+    /// lit ordonnées par `createdAt`), si bien que le pli respecte la
+    /// chronologie.
+    ///
+    /// `avatarUrl` suit la même règle : la dernière intention non nulle gagne,
+    /// et une édition qui ne touche pas l'avatar ne l'efface pas.
+    ///
+    /// Décodage tolérant, comme `mergeMarkAsReadPayloads` : une ligne
+    /// indécodable est ignorée, jamais un enfilage planté.
+    static func mergeUpdateProfilePayloads(newest: Data, stale: [Data]) -> Data {
+        let decoder = JSONDecoder()
+        guard let newestPayload = try? decoder.decode(UpdateProfilePayload.self, from: newest) else {
+            return newest
+        }
+        let ordered = stale.compactMap { try? decoder.decode(UpdateProfilePayload.self, from: $0) }
+            + [newestPayload]
+
+        var fields: Data?
+        var avatarUrl: String?
+        for payload in ordered {
+            if let incoming = payload.fields {
+                fields = fields.map { ProfileFieldsBody.merged(previous: $0, incoming: incoming) } ?? incoming
+            }
+            if let url = payload.avatarUrl { avatarUrl = url }
+        }
+
+        let merged = UpdateProfilePayload(
+            clientMutationId: newestPayload.clientMutationId,
+            fields: fields,
+            avatarUrl: avatarUrl
         )
         return (try? JSONEncoder().encode(merged)) ?? newest
     }

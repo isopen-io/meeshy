@@ -36,7 +36,6 @@ struct OutboxEnqueuerSweep {
         "Persistence/StoryOfflineQueue",
         "Persistence/StoryPublishQueue",
         "Persistence/StoryQueueMigrator",
-        "Persistence/SettingsActionQueue",
         "Persistence/APIMessageUpsert",
     ]
 

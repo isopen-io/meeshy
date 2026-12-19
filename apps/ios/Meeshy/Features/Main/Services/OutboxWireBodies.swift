@@ -222,6 +222,72 @@ nonisolated struct UpdateProfileAvatarBody: Encodable {
     let avatar: String
 }
 
+/// **Ce qu'une édition de profil rejouée DEMANDE au serveur** — jusqu'à DEUX
+/// requêtes, parce que l'avatar ne passe pas par la même route (#24933).
+///
+/// Extrait de `OutboxDispatcher` pour la raison exacte qui a fait extraire
+/// `DeleteCommentRequest` (#24930) : l'unité de ce type est à son plafond de
+/// cohésion (1 500 lignes, déclaration + extensions), et le budget veut qu'on
+/// extraie AVANT d'ajouter. Le dispatcher ne garde que l'envoi et son journal.
+///
+/// ## Les deux décisions qui vivent ici
+///
+/// 1. **Le corps du profil part en OCTETS**, tels que l'enfileur les a écrits.
+///    `UpdateProfilePayload` déclarait `displayName` et `bio` : recomposer
+///    perdait les dix autres champs d'un `UpdateProfileRequest`, et en aurait
+///    perdu un de plus à chaque champ ajouté.
+/// 2. **Une clé que le schéma strict refuse est arrêtée ICI.**
+///    `updateUserProfileSchema` (`packages/shared/utils/validation.ts`) est
+///    `.strict()` et ne déclare ni `avatar` ni `avatarUrl` : une telle clé
+///    rejette la requête ENTIÈRE en 400 et emporte les champs légitimes du même
+///    corps. Le refus est levé avant l'envoi plutôt que subi cinq fois — un 400
+///    est terminal pour `OutboxFlusher`, mais l'aller-retour, lui, ne sert à
+///    rien. L'avatar a sa route (`PATCH /users/me/avatar`, `updateAvatarSchema`),
+///    comme le chemin en ligne (`UserService.updateAvatar`).
+nonisolated struct UpdateProfileRequests {
+
+    struct Step {
+        let endpoint: UsersEndpoint
+        let method: String
+        /// `nil` n'arrive pas pour ce genre — les deux étapes portent un corps —
+        /// mais la forme suit celle qu'`APIClient` attend.
+        let body: Data?
+        let headers: [String: String]
+    }
+
+    /// Dans l'ORDRE d'envoi : l'avatar d'abord, les champs ensuite. Vide quand
+    /// la ligne ne porte rien à écrire — le dispatcher n'envoie alors rien.
+    let steps: [Step]
+
+    init(record: OutboxRecord, payload: UpdateProfilePayload) throws {
+        let headers = ["X-Client-Mutation-Id": payload.clientMutationId]
+        var steps: [Step] = []
+
+        if let avatarUrl = payload.avatarUrl {
+            steps.append(
+                Step(
+                    endpoint: .meAvatar,
+                    method: "PATCH",
+                    body: try JSONEncoder().encode(UpdateProfileAvatarBody(avatar: avatarUrl)),
+                    headers: headers
+                )
+            )
+        }
+
+        if let fields = payload.fields, ProfileFieldsBody.carriesAnEdit(fields) {
+            guard !ProfileFieldsBody.carriesAKeyTheSchemaRefuses(fields) else {
+                throw MeeshyError.server(
+                    statusCode: 400,
+                    message: "Profile body carries a key updateUserProfileSchema refuses for \(record.id)"
+                )
+            }
+            steps.append(Step(endpoint: .me, method: "PATCH", body: fields, headers: headers))
+        }
+
+        self.steps = steps
+    }
+}
+
 /// Corps de `POST /conversations/:id/mark-read` — les messages RÉELLEMENT
 /// affichés. `MarkReadBodySchema` est `.strict()` côté gateway : toute clé non
 /// déclarée rejette la requête ENTIÈRE en 400, ce qui perdrait aussi les
@@ -265,25 +331,6 @@ nonisolated struct MarkAsReadBody: Encodable {
         let allowed = Set(reported)
         let scoped = table.filter { allowed.contains($0.key) }
         return scoped.isEmpty ? nil : scoped
-    }
-}
-
-/// Wire body for `PATCH /users/me`. Deliberately has NO `avatar` property —
-/// the gateway's `updateUserProfileSchema` (packages/shared/utils/validation.ts)
-/// is `.strict()` and rejects any key it doesn't declare with a 400 that takes
-/// down the WHOLE request, so an `avatar` key here previously blocked
-/// displayName/bio from ever saving. `internal` (not `private`) so its
-/// encoding contract is directly testable from `MeeshyTests`.
-nonisolated struct UpdateProfileFieldsBody: Encodable {
-    let displayName: String?
-    let bio: String?
-
-    enum CodingKeys: String, CodingKey { case displayName, bio }
-
-    func encode(to encoder: Encoder) throws {
-        var container = encoder.container(keyedBy: CodingKeys.self)
-        if let displayName { try container.encode(displayName, forKey: .displayName) }
-        if let bio { try container.encode(bio, forKey: .bio) }
     }
 }
 
