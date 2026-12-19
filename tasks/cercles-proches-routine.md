@@ -3854,3 +3854,8 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   (plafond 240, responsable nommé). Les tranches Playwright sont l'affaire de #24749.
 - Prochain : quand #24767, #24784 et #24749 sont fusionnées, fusionner `dev` dans #24750, relancer `ci.yml`, fusionner
   si vert ; puis #24709 (iOS « jusqu'à l'arrivée » + Live Activity), #24710 Android.
+
+## 2026-12-19 — réveil de 07 h 13 UTC : iOS dit dans combien de temps un proche arrive (#24806)
+
+- Reprise : #24750 (#24711, web) fusionnée par une autre session à 05 h 32 ; aucune PR cercles ouverte. Lot pris :
+  #24806, la moitié LECTEUR de #24709 sur iOS (`lot-libre.mjs` : LIBRE), iso du web.
