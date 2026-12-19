@@ -59,15 +59,10 @@ extension FeedPostCard {
                 storyState: authorStoryRing,
                 moodEmoji: authorMoodEmoji,
                 presenceState: PresenceManager.shared.knownPresenceState(for: post.authorId),
-                ring: post.authorRing, circleUserId: post.authorId,
+                ring: post.authorRing, circleUserId: post.authorId, personId: post.authorId,
                 onViewProfile: { selectedProfileUser = .from(feedPost: post) },
                 onViewStory: onViewAuthorStory,
-                onMoodTap: onAuthorMoodTap,
-                contextMenuItems: [
-                    AvatarContextMenuItem(label: String(localized: "feed.post.view_profile", defaultValue: "Voir le profil", bundle: .main), icon: "person.fill") {
-                        selectedProfileUser = .from(feedPost: post)
-                    }
-                ]
+                onMoodTap: onAuthorMoodTap
             ) }
             .accessibilityLabel(String(format: String(localized: "a11y.feed.post.author_avatar", defaultValue: "Profil de %@", bundle: .main), post.author))
             .accessibilityHint(String(localized: "a11y.feed.post.author_avatar.hint", defaultValue: "Ouvre le profil de l'auteur", bundle: .main))

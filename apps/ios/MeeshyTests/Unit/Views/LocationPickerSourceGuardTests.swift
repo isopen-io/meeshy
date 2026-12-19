@@ -55,4 +55,14 @@ final class LocationPickerSourceGuardTests: XCTestCase {
             "le bouton « Ma position » a été remplacé par le contrôle de recentrage flottant"
         )
     }
+
+    /// La forme « choix » de la carte commune (#24906) : le sélecteur dessine sur la base `LocationMapCanvas`, avec
+    /// les contrôles de toutes les cartes — plus sur la carte SwiftUI du SDK.
+    func test_picker_dessineSurLaBaseCommune() throws {
+        let source = strippingComments(try pickerSource())
+
+        XCTAssertTrue(source.contains("LocationMapCanvas("), "le sélecteur dessine sur la base commune")
+        XCTAssertTrue(source.contains("LocationMapControls("), "avec les contrôles de toutes les cartes")
+        XCTAssertFalse(source.contains("AdaptiveInteractiveMap("), "plus de carte SwiftUI à part")
+    }
 }

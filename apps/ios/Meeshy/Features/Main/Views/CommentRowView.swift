@@ -184,13 +184,8 @@ struct CommentRowView: View, Equatable {
                 storyState: storyState,
                 moodEmoji: moodEmoji,
                 presenceState: presenceState,
-                ring: comment.authorRing, circleUserId: comment.authorId,
-                onViewProfile: { selectedProfileUser = .from(feedComment: comment) },
-                contextMenuItems: [
-                    AvatarContextMenuItem(label: String(localized: "feed.comments.view_profile", defaultValue: "Voir le profil", bundle: .main), icon: "person.fill") {
-                        selectedProfileUser = .from(feedComment: comment)
-                    }
-                ]
+                ring: comment.authorRing, circleUserId: comment.authorId, personId: comment.authorId,
+                onViewProfile: { selectedProfileUser = .from(feedComment: comment) }
             )
             .accessibilityHidden(true)
 
@@ -384,7 +379,7 @@ struct CommentRowView: View, Equatable {
         .fullScreenCover(item: $rowFullscreenPlace) { item in
             // Même surface plein écran que la bulle et la card feed :
             // carte + « Ouvrir dans Plans » / « Itinéraire ».
-            LocationFullscreenView(
+            LocationPlaceMapScreen(
                 latitude: item.place.latitude,
                 longitude: item.place.longitude,
                 placeName: item.place.name,

@@ -39,7 +39,7 @@ struct LocationPickerView: View {
     @ObservedObject private var preferencesStore: LocationSharingPreferencesStore
     @State private var searchText = ""
     @State private var searchTask: Task<Void, Never>?
-    @State private var mapTarget: MapTarget?
+    @State private var focus: LocationMapFocus?
     @State private var didCenterOnUser = false
     @State private var isShowingSettings = false
     /// Vrai tant que la caméra bouge — pilote le soulèvement du pin.
@@ -122,7 +122,7 @@ struct LocationPickerView: View {
                 // every version recenters explicitly on the first fix only.
                 guard !didCenterOnUser else { return }
                 didCenterOnUser = true
-                mapTarget = MapTarget(center: loc, latitudinalMeters: 1000, longitudinalMeters: 1000)
+                move(to: loc, meters: 1000)
             }
     }
 
@@ -257,36 +257,35 @@ struct LocationPickerView: View {
 
     // MARK: - Map
 
+    /// LA FORME « CHOIX » DE LA CARTE COMMUNE (#24906) : la base `LocationMapCanvas` glisse SOUS un pin fixe, posé au
+    /// centre par le ZStack (ancré à une coordonnée, il voyageait avec la carte puis resautait au relâchement). Le
+    /// centre où la carte se pose est le lieu choisi ; la carte qui bouge soulève le pin. Le fond est celui du réglage
+    /// « Type de carte ». La carte ne s'ouvre jamais sur « ma position » résolue par MapKit (la ré-entrance qui gelait
+    /// le sélecteur) : elle vient sur moi au premier relevé, par un cadrage explicite.
     private var mapView: some View {
-        AdaptiveInteractiveMap(
-            target: mapTarget,
-            // Plus d'annotation : le pin est une SURCOUCHE d'écran, posée au
-            // centre par le ZStack. Ancré à une coordonnée, il voyageait avec
-            // la carte pendant le déplacement — il quittait le centre puis y
-            // resautait au relâchement, quand `selectedCoordinate` rattrapait.
-            // Un pin qui dérive ne peut pas se soulever de façon lisible : le
-            // motif des sélecteurs de carte est une carte qui glisse SOUS un
-            // pin fixe.
-            annotationCoordinate: nil,
-            style: preferencesStore.preferences.mapStyle,
-            // Les contrôles système se rendent en haut-trailing, SOUS la barre
-            // de recherche flottante — c'est exactement là que le bouton de
-            // recentrage devenait inatteignable. On pose les nôtres.
-            defaultControls: false,
-            onRegionChange: { center in
-                viewModel.updateSelectedLocation(center)
+        LocationMapCanvas(
+            focus: focus,
+            style: preferencesStore.preferences.mapStyle.canvasStyle,
+            hidesLabels: preferencesStore.preferences.mapStyle.hidesLabels,
+            onViewport: { _ in },
+            onRegionSettled: { viewport in
+                viewModel.updateSelectedLocation(
+                    CLLocationCoordinate2D(latitude: viewport.centerLatitude, longitude: viewport.centerLongitude))
             },
-            onInteractionChange: { moving in
-                // Garde d'écriture UNIQUE par geste : `.continuous` tire
-                // plusieurs fois par seconde, et republier `true` à chaque
-                // trame re-rendrait la carte en boucle.
+            onMovingChange: { moving in
+                // Garde d'écriture UNIQUE par geste : republier la même valeur re-rendrait la carte pour rien.
                 guard isMapMoving != moving else { return }
                 isMapMoving = moving
             }
-        ) {
-            EmptyView()
-        }
+        )
         .ignoresSafeArea(edges: .bottom)
+    }
+
+    /// Cadre la carte sur un point, à une étendue donnée en mètres.
+    private func move(to coordinate: CLLocationCoordinate2D, meters: Double) {
+        let spot: LocationMapSpot = (latitude: coordinate.latitude, longitude: coordinate.longitude, radiusMeters: meters / 2)
+        guard let region = LocationMapRegion.fitting([spot], margin: 1) else { return }
+        focus = LocationMapFocus(region: region, token: (focus?.token ?? 0) + 1)
     }
 
     // MARK: - Pin central
@@ -343,13 +342,11 @@ struct LocationPickerView: View {
                 isShowingSettings = true
             }
 
-            controlButton(
-                icon: "location.fill",
-                label: String(localized: "location.recenter", defaultValue: "Recentrer sur ma position", bundle: .main)
-            ) {
+            LocationMapControls(locate: LocationMapLocateState.make(isRefused: viewModel.isLocationRefused,
+                                                                    viewport: nil, me: nil)) {
                 viewModel.centerOnUser()
                 if let loc = viewModel.userLocation {
-                    mapTarget = MapTarget(center: loc, latitudinalMeters: 500, longitudinalMeters: 500)
+                    move(to: loc, meters: 500)
                 }
             }
         }
@@ -487,11 +484,7 @@ struct LocationPickerView: View {
                     // ne l'expose pas.
                     viewModel.selectedCategory = item.pointOfInterestCategory?.rawValue
                     viewModel.reverseGeocode(coord)
-                    mapTarget = MapTarget(
-                        center: coord,
-                        latitudinalMeters: 500,
-                        longitudinalMeters: 500
-                    )
+                    move(to: coord, meters: 500)
                     searchText = item.name ?? ""
                     searchFocused = false
                     viewModel.searchResults.removeAll()

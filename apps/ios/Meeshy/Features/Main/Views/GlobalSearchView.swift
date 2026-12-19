@@ -526,6 +526,7 @@ struct GlobalSearchView: View {
                 presenceState: presence,
                 ring: result.ring,
                 circleUserId: result.id,
+                personId: result.id,
                 onViewStory: {
                     presentStoryViewer?(StoryViewerRequest(
                         id: result.id,

@@ -555,7 +555,7 @@ struct DetachedWindowView: View {
                         landsOnMessage: router.landsOnMessage(in: conversation.id)
                     )
                     .reportsConversationViewing(conversation.id)
-                    .id(conversation.id)
+                    .id(conversation.id).avatarPersonIn(conversation: conversation)
                 } else if conversationUnavailable {
                     note(String(localized: "window.detached.unavailable", defaultValue: "Cette conversation n'a pas pu être ouverte.", bundle: .main))
                 } else {

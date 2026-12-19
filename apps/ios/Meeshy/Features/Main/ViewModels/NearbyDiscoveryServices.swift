@@ -19,6 +19,12 @@ protocol NearbyLocationProviding: AnyObject, Sendable {
     /// Le dernier relevé connu, ou `nil` si aucun n'est disponible. Ne demande
     /// jamais l'autorisation elle-même.
     func currentCoordinate() async -> CLLocationCoordinate2D?
+    /// Le dernier relevé que l'appareil tient, avec son instant et sa précision, sans rien demander.
+    var lastLocation: CLLocation? { get }
+}
+
+extension NearbyLocationProviding {
+    var lastLocation: CLLocation? { nil }
 }
 
 /// Le cache des résultats, injectable.
@@ -85,6 +91,10 @@ nonisolated final class NearbyLocationProvider: NSObject, CLLocationManagerDeleg
 
     var authorizationStatus: CLAuthorizationStatus {
         manager.authorizationStatus
+    }
+
+    var lastLocation: CLLocation? {
+        manager.location
     }
 
     func requestAuthorization() {

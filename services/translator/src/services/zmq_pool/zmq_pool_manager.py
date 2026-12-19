@@ -27,6 +27,7 @@ from .connection_manager import ConnectionManager, FastLaneBurst, RejectedTasksH
 
 # Import local
 from ..zmq_models import TranslationTask
+from ..task_privacy import batch_scope, shown
 
 # Import du cache Redis
 CACHE_AVAILABLE = False
@@ -37,6 +38,12 @@ except ImportError:  # pragma: no cover
     pass
 
 logger = logging.getLogger(__name__)
+
+
+def _task_regime(task: TranslationTask):
+    """#24815 — le régime d'une tâche ou de son lot (#16716) : ordinaire si chaque membre l'est."""
+    members = getattr(task, '_batch_tasks', None) or [task]
+    return batch_scope((getattr(t, 'at_rest', False) is True, getattr(t, 'message_id', None)) for t in members)
 
 
 class TranslationPoolManager:
@@ -266,7 +273,7 @@ class TranslationPoolManager:
                 self.normal_pool.decrement_active()
 
             except Exception as e:
-                logger.error(f"[WORKER] Error in {worker_name}: {e}")
+                logger.error(f"[WORKER] Error in {worker_name}: {type(e).__name__}")
                 self.normal_pool.record_task_failed()
                 self.normal_pool.decrement_active()
 
@@ -300,7 +307,7 @@ class TranslationPoolManager:
                 self.any_pool.decrement_active()
 
             except Exception as e:
-                logger.error(f"[WORKER] Error in {worker_name}: {e}")
+                logger.error(f"[WORKER] Error in {worker_name}: {type(e).__name__}")
                 self.any_pool.record_task_failed()
                 self.any_pool.decrement_active()
 
@@ -362,7 +369,9 @@ class TranslationPoolManager:
             )
 
         except Exception as e:
-            logger.error(f"Error processing task {task.task_id}: {e}")
+            with _task_regime(task):
+                detail = shown(str(e))
+            logger.error(f"Error processing task {task.task_id}: {detail}")
             self.stats['tasks_failed'] += 1
 
     async def _process_single_translation(self, task: TranslationTask, worker_name: str):

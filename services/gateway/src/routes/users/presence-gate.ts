@@ -115,9 +115,15 @@ export function presenceFor(
 export async function gateProfilePresence<
   T extends { id: string; isOnline: boolean | null; lastActiveAt: Date | null; deactivatedAt?: Date | null } & GatedColumns,
 >(fastify: FastifyInstance, request: FastifyRequest, profile: T) {
-  const authContext = (request as FastifyRequest & { authContext?: ProfilePresenceAuthContext }).authContext;
+  return gateProfilePresenceFor(fastify, viewerFromRequest(request), profile);
+}
+
+/** La même porte pour un lecteur NOMMÉ, hors requête : la fiche poussée à chaque lecteur (#24912). */
+export async function gateProfilePresenceFor<
+  T extends { id: string; isOnline: boolean | null; lastActiveAt: Date | null; deactivatedAt?: Date | null } & GatedColumns,
+>(fastify: FastifyInstance, viewer: PresenceViewer, profile: T) {
   const visibility = await getPresenceVisibilityService(fastify.prisma).resolveForTarget(
-    viewerFromAuthContext(authContext),
+    viewer,
     { id: profile.id, deactivatedAt: profile.deactivatedAt ?? null },
   );
   return applyPresenceVisibility(withPresenceGatedFields(profile, visibility), visibility);
