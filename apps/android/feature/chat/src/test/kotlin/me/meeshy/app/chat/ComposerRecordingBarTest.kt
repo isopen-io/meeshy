@@ -4,6 +4,10 @@ import android.Manifest
 import android.os.Build
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertIsDisplayed
@@ -18,6 +22,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTouchInput
 import com.google.common.truth.Truth.assertThat
+import java.io.File
 import me.meeshy.feature.chat.R
 import me.meeshy.sdk.composer.ComposerAffordances
 import me.meeshy.sdk.composer.SlowModeState
@@ -74,7 +79,7 @@ class ComposerRecordingBarTest {
     /**
      * Une prise pilotée : elle démarre à [startsAt] secondes et y RESTE — le métronome de l'hôte ne la fait pas avancer,
      * pour que le seuil de 0,5 s se lise sur la valeur du témoin, jamais sur l'horloge virtuelle — et compte ce qu'on lui
-     * a demandé.
+     * a demandé. Finie, elle rend un VRAI fichier, comme l'enregistreur du dépôt.
      */
     private class ScriptedTake(private val startsAt: Double) : AudioRecordingProviding {
         override var session: VoiceRecordingSession = VoiceRecordingSession.idle()
@@ -91,8 +96,10 @@ class ComposerRecordingBarTest {
 
         override fun finish(onResult: (AudioRecordingResult?) -> Unit) {
             finished += 1
+            val duration = session.elapsedSeconds
             session = session.stop().session
-            onResult(null)
+            val file = File.createTempFile("take", ".m4a").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+            onResult(AudioRecordingResult(file, duration, emptyList(), "audio/mp4"))
         }
 
         override fun cancel() {
@@ -102,6 +109,33 @@ class ComposerRecordingBarTest {
 
         override fun abandon(onResult: (AudioRecordingResult?) -> Unit) = onResult(null)
     }
+
+    /**
+     * Le plateau de la passerelle (`ComposerTrayController.stageFile`) : la prise y entre EN PRÉPARATION — sa copie se
+     * fait hors du fil principal —, et le témoin la dit prête quand il le veut. Chaque envoi relève l'état du plateau à
+     * cet instant.
+     */
+    private class TrayGateway {
+        var pieces by mutableIntStateOf(0)
+        var preparing by mutableStateOf(false)
+        val sends = mutableListOf<Sent>()
+
+        fun stage(file: File) {
+            file.delete()
+            pieces += 1
+            preparing = true
+        }
+
+        fun ready() {
+            preparing = false
+        }
+
+        fun send() {
+            sends += Sent(pieces = pieces, preparing = preparing)
+        }
+    }
+
+    private data class Sent(val pieces: Int, val preparing: Boolean)
 
     private class HapticLog : HapticSink {
         val received = mutableListOf<Int>()
@@ -117,17 +151,24 @@ class ComposerRecordingBarTest {
         voiceAutoStart: Boolean = false,
         haptics: HapticSink? = null,
         configuration: ComposerConfiguration = ComposerConfiguration.CONVERSATION,
+        tray: TrayGateway? = null,
     ) {
         MeeshyTheme(darkTheme = false) {
             CompositionLocalProvider(LocalMeeshyHapticSink provides haptics, LocalComposerVoiceRecorder provides { take }) {
                 ChatComposer(
-                    draft = draft, draftRevision = 0, canSend = draft.isNotBlank(), isEditing = false,
+                    draft = draft, draftRevision = 0, isEditing = false,
+                    // La porte de la passerelle (`ChatBottomBarHost`) : le texte suffit, même quand une pièce se prépare.
+                    canSend = draft.isNotBlank() || (tray != null && tray.pieces > 0 && !tray.preparing),
                     affordances = everything, slowMode = SlowModeState.UNTHROTTLED, replyBanner = null,
                     clipboardContent = null, languageCode = "fr", accentColor = Color.Blue,
-                    onDraftChange = {}, onPickLanguage = {}, onSend = onSend, onCancelEdit = {},
-                    onCancelReply = {}, onRemoveClipboard = {}, onPickFile = { _, _, _ -> },
+                    onDraftChange = {}, onPickLanguage = {}, onSend = { tray?.send(); onSend() }, onCancelEdit = {},
+                    onCancelReply = {}, onRemoveClipboard = {}, onPickFile = { file, _, _ -> file.delete() },
                     configuration = configuration,
                     voiceAutoStart = voiceAutoStart,
+                    onStageVoiceFile = tray?.let { gateway -> gateway::stage },
+                    hasPendingAttachments = (tray?.pieces ?: 0) > 0,
+                    pendingAttachmentCount = tray?.pieces ?: 0,
+                    pendingPreparing = tray?.preparing ?: false,
                 )
             }
         }
@@ -283,28 +324,74 @@ class ComposerRecordingBarTest {
         compose.onNodeWithContentDescription(string(R.string.chat_send)).assertDoesNotExist()
     }
 
+    /**
+     * I8 : la prise part AVEC le texte, et seulement une fois en place. Le texte rend l'envoi possible pendant que la
+     * prise se prépare encore : partir à cet instant, c'est un envoi que le contrôleur refuse en silence (une pièce se
+     * prépare), et la prise reste au plateau.
+     */
+    private fun assertCarriedOnceReady(tray: TrayGateway) {
+        assertThat(tray.pieces).isEqualTo(1)
+        assertThat(tray.sends).isEmpty()
+
+        tray.ready()
+        compose.waitForIdle()
+
+        assertThat(tray.sends).containsExactly(Sent(pieces = 1, preparing = false))
+    }
+
     @Test
-    fun `I6 I8 with text, Send appears during the take and carries the take with the text`() {
+    fun `I6 I8 with text, Send appears during the take and carries the take with the text once it is ready`() {
         val take = ScriptedTake(startsAt = 1.0)
-        compose.setContent { Composer(take, draft = "Salut", voiceAutoStart = true) }
+        val tray = TrayGateway()
+        compose.setContent { Composer(take, draft = "Salut", voiceAutoStart = true, tray = tray) }
         recordHandsFree(take)
 
         compose.onNodeWithContentDescription(string(R.string.chat_send)).performClick()
         compose.waitForIdle()
 
         assertThat(take.finished).isEqualTo(1)
+        assertCarriedOnceReady(tray)
     }
 
     @Test
-    fun `I8 the keyboard send key during the take carries the take with the text`() {
+    fun `I8 the keyboard send key during the take carries the take with the text once it is ready`() {
         val take = ScriptedTake(startsAt = 1.0)
-        compose.setContent { Composer(take, draft = "Salut", voiceAutoStart = true) }
+        val tray = TrayGateway()
+        compose.setContent { Composer(take, draft = "Salut", voiceAutoStart = true, tray = tray) }
         recordHandsFree(take)
 
         compose.onNode(hasSetTextAction()).performImeAction()
         compose.waitForIdle()
 
         assertThat(take.finished).isEqualTo(1)
+        assertCarriedOnceReady(tray)
+    }
+
+    @Test
+    fun `I1 I8 releasing the held mic with text sends the take with the text once it is ready`() {
+        val take = ScriptedTake(startsAt = 1.0)
+        val tray = TrayGateway()
+        compose.setContent { Composer(take, draft = "Salut", tray = tray) }
+        holdMic(take)
+
+        compose.onRoot().performTouchInput { up() }
+        compose.waitForIdle()
+
+        assertThat(take.finished).isEqualTo(1)
+        assertCarriedOnceReady(tray)
+    }
+
+    @Test
+    fun `I1 releasing the held mic without text sends the take alone once it is ready`() {
+        val take = ScriptedTake(startsAt = 1.0)
+        val tray = TrayGateway()
+        compose.setContent { Composer(take, tray = tray) }
+        holdMic(take)
+
+        compose.onRoot().performTouchInput { up() }
+        compose.waitForIdle()
+
+        assertCarriedOnceReady(tray)
     }
 
     @Test

@@ -129,6 +129,11 @@ internal fun ChatComposer(
     offersMentions: Boolean = false,
     pendingSlot: (@Composable () -> Unit)? = null,
     pendingAttachmentCount: Int = 0,
+    /**
+     * Une pièce du plateau se prépare encore (sa copie se fait hors du fil principal) : le contrôleur refuse alors tout
+     * envoi. Le vocal envoyé pendant sa prise attend qu'elle soit en place (I8).
+     */
+    pendingPreparing: Boolean = false,
     /** Ouvre le sélecteur de lieu ; `null` = la tuile « Lieu » n'est pas offerte. */
     onLocationRequest: (() -> Unit)? = null,
     /** Ouvre la feuille de création d'un sondage (#21277) ; `null` = la tuile « Sondage » n'est pas offerte. */
@@ -211,8 +216,8 @@ internal fun ChatComposer(
     val wandPageShown = remember { RetainedWandPage() }
     wandPage?.let { wandPageShown.page = it }
     var emojiRailOpen by remember { mutableStateOf(false) }
-    // La flèche de la pilule d'enregistrement envoie TOUT DE SUITE (iOS) : la prise rejoint le
-    // plateau, puis part dès que sa préparation est finie ; le stop, lui, la laisse au plateau.
+    // Envoyer, Retour ou le relâcher pendant une prise l'envoient TOUT DE SUITE (iOS) : la prise rejoint le plateau, puis
+    // part dès que sa préparation est finie ; le stop, lui, la laisse au plateau.
     var sendVoiceWhenStaged by remember { mutableStateOf(false) }
     var pendingCountAtVoiceSend by remember { mutableStateOf(0) }
     var cameraChooserOpen by remember { mutableStateOf(false) }
@@ -438,9 +443,11 @@ internal fun ChatComposer(
             RecordingGestureEffect.SEND -> sendVoice()
         }
     }
-    LaunchedEffect(sendVoiceWhenStaged, pendingAttachmentCount, canSend) {
+    // La prise est EN PLACE quand elle a rejoint le plateau ET que plus rien ne s'y prépare : le texte rend l'envoi
+    // possible dès avant, et partir à cet instant serait refusé en silence par le contrôleur, la prise restant au plateau.
+    LaunchedEffect(sendVoiceWhenStaged, pendingAttachmentCount, pendingPreparing, canSend) {
         if (!sendVoiceWhenStaged) return@LaunchedEffect
-        if (pendingAttachmentCount > pendingCountAtVoiceSend && canSend) {
+        if (pendingAttachmentCount > pendingCountAtVoiceSend && !pendingPreparing && canSend) {
             sendVoiceWhenStaged = false
             if (!refusedOverLimit()) {
                 awaitingHostEmpty = true
