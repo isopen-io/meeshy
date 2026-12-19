@@ -36,3 +36,16 @@ export function withTextScaleStep(effectFlags: number, step: number): number {
 export function textScaleFactor(step: number): number {
   return FACTORS[clamp(step)] ?? 1;
 }
+
+/**
+ * La taille du texte d'un COMMENTAIRE (#24745, directive porteur du
+ * 2026-12-19) : le même palier que le message, mais la MOITIÉ de son écart à
+ * la taille de base — `1 + (facteur − 1) / 2`, de 0,9 à 1,75. Un commentaire
+ * se lit dans une ligne serrée, sous une publication : il peut crier, pas
+ * déborder. Miroirs Swift (`MessageTextScale`) et Kotlin : toute évolution
+ * touche les trois. L'arrondi au millième efface le bruit du flottant, pour
+ * que les trois plateformes rendent la même valeur exacte.
+ */
+export function commentTextScaleFactor(step: number): number {
+  return Math.round((1 + (textScaleFactor(step) - 1) / 2) * 1000) / 1000;
+}

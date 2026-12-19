@@ -196,6 +196,11 @@ struct BubbleCallJournalUnderCard: View, Equatable {
             : String(localized: "story.viewer.transcript.show", defaultValue: "Afficher la transcription", bundle: .main)
     }
 
+    /// Hauteur dessinée du lien « Afficher la transcription ». Sa cible de
+    /// 44 pt déborde au-dessus et au-dessous sans pousser la rangée (#24725) :
+    /// le lien se pose contre sa carte.
+    static let toggleVisualHeight: CGFloat = 16
+
     private var toggle: some View {
         Button {
             isOpen.toggle()
@@ -206,6 +211,7 @@ struct BubbleCallJournalUnderCard: View, Equatable {
                 .foregroundStyle(accent)
                 .padding(.horizontal, MeeshySpacing.sm)
                 .meeshyTapTarget()
+                .padding(.vertical, -MeeshyTapTarget.inset(forVisualSide: Self.toggleVisualHeight))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(toggleTitle)
