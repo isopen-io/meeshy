@@ -58,7 +58,6 @@ struct ProfileBatteryRow: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)
             Button {
-                HapticFeedback.light()
                 Task { await viewModel.askCharge() }
             } label: {
                 Label(BatteryAskWording.action, systemImage: "battery.100.bolt")

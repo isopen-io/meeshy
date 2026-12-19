@@ -22,7 +22,6 @@ struct AudioPlayerSpeedChip: View {
             : .white
         return Button {
             onCycleSpeed()
-            HapticFeedback.light()
         } label: {
             Text(speed.label)
                 .meeshyScaledFont(isCompact ? 9 : 10, weight: .bold, design: .monospaced)

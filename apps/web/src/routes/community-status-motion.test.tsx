@@ -127,6 +127,49 @@ describe('l’échec d’une adhésion ou d’un départ, sous la rangée de tui
   });
 });
 
+const band = (action: 'join' | 'leave' | 'none') => (
+  <CommunityMembershipAction language="fr" action={action} pending={null} online failure={null} community={{ isPrivate: true }} onLeave={noop} />
+);
+
+const leaveBand = (host: ParentNode) => host.querySelector<HTMLElement>('[data-community-leave]');
+
+describe('« Quitter la communauté », quand on rejoint puis quand on part', () => {
+  test('rejoindre fait entrer la bande en fondu', async () => {
+    const { host, rerender } = await mount(band('join'));
+    expect(leaveBand(host)).toBeNull();
+    await rerender(band('leave'));
+    const entered = leaveBand(host);
+    expect(entered?.hasAttribute('data-layer-motion')).toBe(true);
+    expect(entered?.hasAttribute('data-leaving')).toBe(false);
+    expect(entered?.hasAttribute('inert')).toBe(false);
+  });
+
+  test('parti, la bande reste montée, inerte, le temps de son fondu, puis part', async () => {
+    const { host, rerender } = await mount(band('leave'));
+    await rerender(band('join'));
+    const leaving = leaveBand(host);
+    expect(leaving?.hasAttribute('data-leaving')).toBe(true);
+    expect(leaving?.hasAttribute('inert')).toBe(true);
+    expect(leaving?.textContent).toContain('Quitter');
+
+    await wait(LAYER_MOTION_MS + 50);
+    expect(leaveBand(host)).toBeNull();
+  });
+
+  test('une communauté qui ne propose plus de geste laisse aussi la bande partir en fondu', async () => {
+    const { host, rerender } = await mount(band('leave'));
+    await rerender(band('none'));
+    expect(leaveBand(host)?.hasAttribute('data-leaving')).toBe(true);
+  });
+
+  test('sous « Réduire les animations », la bande part tout de suite', async () => {
+    reduceMotion(true);
+    const { host, rerender } = await mount(band('leave'));
+    await rerender(band('join'));
+    expect(leaveBand(host)).toBeNull();
+  });
+});
+
 const rowFailure: RowFailure = { text: 'Ce geste n’a pas abouti.', urgent: true };
 const rowNote = (host: ParentNode) => host.querySelector<HTMLElement>('[data-community-members-failure]');
 

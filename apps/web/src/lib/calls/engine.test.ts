@@ -39,6 +39,8 @@ describe('appel sortant', () => {
     h.engine.handle(SERVER_EVENTS.CALL_PARTICIPANT_JOINED, { callId: 'call-1', participant: { id: 'p-2', userId: PEER, username: 'amina', displayName: 'Amina', isAudioEnabled: true, isVideoEnabled: false } });
     expect(h.links).toHaveLength(1);
     expect(h.links[0]?.offers).toBe(1);
+    expect(h.call()?.phase.kind).toBe('outgoing');
+    h.engine.handle(SERVER_EVENTS.CALL_SIGNAL, { callId: 'call-1', signal: { type: 'answer', from: PEER, to: ME, sdp: 'v=0', negotiationId: 1 } });
     expect(h.call()?.phase.kind).toBe('connecting');
     h.linkState(h.links[0] as FakeLink, 'connected');
     expect(h.call()?.phase.kind).toBe('connected');
@@ -50,9 +52,26 @@ describe('appel sortant', () => {
     const h = harness();
     await h.engine.start(DIRECT);
     h.engine.handle(SERVER_EVENTS.CALL_PARTICIPANT_JOINED, { callId: 'call-1', participant: { id: 'p-2', userId: PEER, username: 'amina' } });
-    h.links[0]?.deps.send({ type: 'offer', sdp: 'v=0', negotiationId: 1 });
-    const signal = h.emitted.find(([event]) => event === CLIENT_EVENTS.CALL_SIGNAL);
+    const delivery = await h.links[0]?.deps.send({ type: 'offer', sdp: 'v=0', negotiationId: 1 });
+    const signal = h.requested.find(([event]) => event === CLIENT_EVENTS.CALL_SIGNAL);
     expect(signal?.[1]).toEqual({ callId: 'call-1', signal: { type: 'offer', sdp: 'v=0', negotiationId: 1, from: ME, to: PEER } });
+    expect(delivery).toBe('acked');
+    expect(h.emitted.some(([event]) => event === CLIENT_EVENTS.CALL_SIGNAL)).toBe(false);
+  });
+
+  test('une offre refusée net par la passerelle (pair sans socket) est rendue perdue : le lien la renverra', async () => {
+    const h = harness({ acks: { [CLIENT_EVENTS.CALL_SIGNAL]: { success: false, error: { code: 'TARGET_NOT_FOUND' } } } });
+    await h.engine.start(DIRECT);
+    h.engine.handle(SERVER_EVENTS.CALL_PARTICIPANT_JOINED, { callId: 'call-1', participant: { id: 'p-2', userId: PEER, username: 'amina' } });
+    expect(await h.links[0]?.deps.send({ type: 'offer', sdp: 'v=0', negotiationId: 1 })).toBe('lost');
+  });
+
+  test('un candidat part par emit sans accusé', async () => {
+    const h = harness();
+    await h.engine.start(DIRECT);
+    h.engine.handle(SERVER_EVENTS.CALL_PARTICIPANT_JOINED, { callId: 'call-1', participant: { id: 'p-2', userId: PEER, username: 'amina' } });
+    expect(h.links[0]?.deps.send({ type: 'ice-candidate', candidate: 'c', negotiationId: 1 })).toBeUndefined();
+    expect(h.emitted.filter(([event]) => event === CLIENT_EVENTS.CALL_SIGNAL)).toHaveLength(1);
   });
 
   test('sans réponse en 45 s, l’appel se termine « sans réponse » et le serveur l’apprend', async () => {
@@ -199,6 +218,17 @@ describe('en appel', () => {
     h.engine.handle(SERVER_EVENTS.CALL_SIGNAL, { callId: 'call-1', signal: { type: 'answer', from: PEER, to: ME, sdp: 'v=0', negotiationId: 1 } });
     await flush();
     expect(h.links[0]?.received).toEqual(['answer']);
+  });
+
+  test('une offre ou un candidat hors gabarit est écarté sans toucher au lien : l’appel tient (#24470)', async () => {
+    const h = await connected();
+    h.engine.handle(SERVER_EVENTS.CALL_SIGNAL, { callId: 'call-1', signal: { type: 'offer', from: PEER, to: ME, sdp: 'm=audio 9', negotiationId: 7 } });
+    h.engine.handle(SERVER_EVENTS.CALL_SIGNAL, { callId: 'call-1', signal: { type: 'ice-candidate', from: PEER, to: ME, candidate: 'c'.repeat(10_001), negotiationId: 7 } });
+    await flush();
+    expect(h.links).toHaveLength(1);
+    expect(h.links[0]?.closed).toBe(false);
+    expect(h.links[0]?.received).toEqual([]);
+    expect(h.call()?.phase.kind).toBe('connected');
   });
 
   test('un signal adressé à quelqu’un d’autre est écarté', async () => {
@@ -627,13 +657,15 @@ describe('partage d’écran (#8063)', () => {
 });
 
 describe('la qualité d’un appel se mesure, s’adapte et se voit (#8047)', () => {
-  const total = (overrides: Partial<QualityTick['total']> = {}): QualityTick['total'] => ({ level: 'good', packetLoss: 1, rtt: 120, jitter: 8, audioKbps: 32, videoKbps: 480, bytesSent: 10_000, bytesReceived: 20_000, ...overrides });
+  const total = (overrides: Partial<QualityTick['total']> = {}): QualityTick['total'] => ({ level: 'good', ladder: 'good', packetLoss: 1, rtt: 120, jitter: 8, audioKbps: 32, videoKbps: 480, bytesSent: 10_000, bytesReceived: 20_000, ...overrides });
   const connected = async (ticks: ReadonlyArray<QualityTick | null> = []) => {
     let index = 0;
     const h = harness({ quality: () => ticks[Math.min(index++, ticks.length - 1)] ?? null });
     await h.engine.start(DIRECT);
     h.advance(3_000);
     h.engine.handle(SERVER_EVENTS.CALL_PARTICIPANT_JOINED, { callId: 'call-1', participant: { id: 'p-2', userId: PEER, username: 'amina', displayName: 'Amina' } });
+    h.engine.handle(SERVER_EVENTS.CALL_SIGNAL, { callId: 'call-1', signal: { type: 'answer', from: PEER, to: ME, sdp: 'v=0', negotiationId: 1 } });
+    await flush();
     h.advance(1_500);
     h.linkState(h.links[0] as FakeLink, 'connected');
     return h;
@@ -642,7 +674,7 @@ describe('la qualité d’un appel se mesure, s’adapte et se voit (#8047)', ()
   test('chaque relevé publie le niveau, le détail et le stade de survie ; le rapport part vers la passerelle, au plus toutes les 5 s', async () => {
     const h = await connected([{ total: total({ level: 'poor', packetLoss: 9, rtt: 480 }), stage: 'frozen', codec: 'VP8', profile: 'wifi', audioBitrate: 32_000, path: 'direct' }]);
     await h.sampleQuality();
-    expect(h.call()?.quality).toEqual({ level: 'poor', packetLoss: 9, rtt: 480, jitter: 8, audioKbps: 32, videoKbps: 480, survival: 'frozen' });
+    expect(h.call()?.quality).toEqual({ level: 'poor', packetLoss: 9, rtt: 480, jitter: 8, audioKbps: 32, videoKbps: 480, survival: 'frozen', profile: 'wifi', audioBitrate: 32_000 });
     const reports = () => h.emitted.filter(([event]) => event === CLIENT_EVENTS.CALL_QUALITY_REPORT);
     expect(reports()[0]?.[1]).toMatchObject({ callId: 'call-1', stats: { level: 'poor', packetLoss: 9, rtt: 480, bitrate: { audio: 32, video: 480 }, bytesSent: 10_000 } });
     expect(typeof (reports()[0]?.[1] as { stats: { timestamp: unknown } }).stats.timestamp).toBe('string');
@@ -661,7 +693,7 @@ describe('la qualité d’un appel se mesure, s’adapte et se voit (#8047)', ()
     h.linkState(h.links[0] as FakeLink, 'connected');
     await h.sampleQuality();
     await flush();
-    expect(h.call()?.quality).toEqual({ level: 'poor', packetLoss: 9, rtt: 480, jitter: 8, audioKbps: 32, videoKbps: 480, survival: 'frozen' });
+    expect(h.call()?.quality).toEqual({ level: 'poor', packetLoss: 9, rtt: 480, jitter: 8, audioKbps: 32, videoKbps: 480, survival: 'frozen', profile: 'wifi', audioBitrate: 32_000 });
     expect(h.call()?.phase.kind).toBe('connected');
     expect(h.names(h.emitted)).not.toContain(CLIENT_EVENTS.CALL_QUALITY_REPORT);
   });

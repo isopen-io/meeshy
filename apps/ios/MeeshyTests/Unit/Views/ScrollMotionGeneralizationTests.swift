@@ -8,9 +8,14 @@ import XCTest
 /// La loi vit dans le SDK (`ScrollMotion`, `packages/MeeshySDK/…/MeeshyUI/
 /// Primitives/ScrollMotionVisibility.swift`) et se pose en deux moitiés :
 /// une SOURCE publie le mouvement (`.scrollMotionActive`), les BOUTONS s'y
-/// abonnent (`.hiddenWhileScrolling()`). Ces témoins vérifient que chaque
-/// écran à liste porte bien les deux — une source sans abonné n'efface rien,
-/// un abonné sans source ne revient jamais.
+/// abonnent (`.hiddenWhileScrolling()`). Une source sans abonné n'efface rien,
+/// un abonné sans source ne revient jamais : là où la loi s'applique, ces
+/// témoins exigent les deux moitiés.
+///
+/// Elle ne s'applique PLUS aux en-têtes « Chats » et « Feed » (directive
+/// porteur du 2026-12-18, #24573) : leur titre et leurs boutons restent à
+/// demeure, et les témoins de ces trois écrans gardent désormais l'absence
+/// des deux moitiés.
 @MainActor
 final class ScrollMotionGeneralizationTests: XCTestCase {
 
@@ -82,52 +87,67 @@ final class ScrollMotionGeneralizationTests: XCTestCase {
         )
     }
 
-    /// Liste de conversations : `ScrollView` SwiftUI, seul l'offset est
-    /// disponible — le relay le porte déjà jusqu'au header.
-    func test_conversationListHeader_wiresBothHalvesOfTheLaw() throws {
-        try assertWiresBothHalves(
-            "ConversationListView+HeaderOverlay.swift",
-            sourceExpression: ".scrollMotionActive(offset: scrollRelay.offset)"
+    /// **Les en-têtes « Chats » et « Feed » sont SORTIS de la loi** (directive
+    /// porteur du 2026-12-18, #24573) : « la barre header où on lit Chats et
+    /// Feeds avec les boutons à droite doit toujours rester visible ».
+    ///
+    /// Ces trois témoins exigeaient que chacun de ces en-têtes publie le
+    /// mouvement de sa liste ET y abonne ses boutons. Ils ont été RETOURNÉS,
+    /// pas supprimés : ils gardent maintenant l'inverse, et la moitié qui reste
+    /// vraie — l'offset vient du relais.
+    ///
+    /// La loi commune, elle, vit toujours : l'en-tête d'une CONVERSATION
+    /// l'applique (témoin ci-dessus), et un abonné reposé ici par habitude
+    /// referait disparaître les boutons que la directive veut à demeure.
+    private func assertHeaderActionsNeverHide(
+        _ fileName: String,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) throws {
+        let source = try viewSource(fileName)
+        XCTAssertFalse(
+            source.contains(".hiddenWhileScrolling()"),
+            "\(fileName) : les boutons de l'en-tête restent visibles pendant le défilement (#24573).",
+            file: file, line: line
+        )
+        XCTAssertFalse(
+            source.contains(".scrollMotionActive("),
+            "\(fileName) : un en-tête dont rien ne se cache n'a pas de mouvement à publier — " +
+            "une source sans abonné attend le prochain abonné posé par habitude.",
+            file: file, line: line
         )
     }
 
-    /// Feed : même famille que la liste, et depuis #6226 même MONTAGE — le
-    /// `@State CGFloat` a cédé au relais, l'offset arrive par le paramètre du
-    /// `ScrollOffsetReader`.
-    ///
-    /// > Cette garde EXEMPTAIT le défaut qu'elle a servi à trouver : elle
-    /// > attendait l'ancienne expression, donc elle rougissait au portage. Le
-    /// > registre se lit AVANT d'écrire, et se met à jour dans le commit qui
-    /// > change ce qu'il juge — jamais après.
-    ///
-    /// C'est la CHAÎNE qui est gardée, pas l'orthographe d'un maillon : le
-    /// reader remet l'offset, le header le publie. `offset: offset` seul ne
-    /// dirait pas d'où vient la valeur.
-    func test_feedHeader_wiresBothHalvesOfTheLaw() throws {
-        try assertWiresBothHalves(
-            "FeedView.swift",
-            sourceExpression: ".scrollMotionActive(offset: offset)"
+    /// Liste de conversations : le relais porte l'offset jusqu'à l'en-tête, qui
+    /// s'en sert pour se replier et poser la bande — jamais pour cacher.
+    func test_conversationListHeader_keepsItsActionsWhileScrolling() throws {
+        try assertHeaderActionsNeverHide("ConversationListView+HeaderOverlay.swift")
+        let overlay = try viewSource("ConversationListView+HeaderOverlay.swift")
+        XCTAssertTrue(
+            overlay.contains("scrollOffset: scrollRelay.offset"),
+            "L'en-tête de la liste se replie sur l'offset du RELAIS."
         )
+    }
+
+    /// Fil (iPad) : même montage que la liste depuis #6226 — l'offset arrive
+    /// par le `ScrollOffsetReader` du relais.
+    func test_feedHeader_keepsItsActionsWhileScrolling() throws {
+        try assertHeaderActionsNeverHide("FeedView.swift")
         let feed = try viewSource("FeedView.swift")
         XCTAssertTrue(
             feed.contains("ScrollOffsetReader(relay: scrollRelay)"),
-            "L'offset publié par le header du fil doit venir du RELAIS, pas d'un `@State` de la racine (#6226)."
+            "L'offset de l'en-tête du fil doit venir du RELAIS, pas d'un `@State` de la racine (#6226)."
         )
     }
 
-    /// Le fil de l'iPhone (`ThemedFeedOverlay`) porte la même paire que son
-    /// jumeau iPad — et, depuis #6226, le même relais. Il manquait à cette
-    /// garde : une loi vérifiée sur trois écrans en laissait un quatrième,
-    /// le plus scrollé de l'app, hors de portée.
-    func test_iPhoneFeedHeader_wiresBothHalvesOfTheLaw() throws {
-        try assertWiresBothHalves(
-            "RootViewComponents.swift",
-            sourceExpression: ".scrollMotionActive(offset: scrollOffset)"
-        )
+    /// Fil de l'iPhone (`ThemedFeedOverlay`) : le plus défilé de l'app, et le
+    /// même relais que son jumeau iPad.
+    func test_iPhoneFeedHeader_keepsItsActionsWhileScrolling() throws {
+        try assertHeaderActionsNeverHide("RootViewComponents.swift")
         let overlay = try viewSource("RootViewComponents.swift")
         XCTAssertTrue(
             overlay.contains("ScrollOffsetReader(relay: scrollRelay)"),
-            "L'offset publié par le header du fil iPhone doit venir du RELAIS (#6226)."
+            "L'offset de l'en-tête du fil iPhone doit venir du RELAIS (#6226)."
         )
     }
 }

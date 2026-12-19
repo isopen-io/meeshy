@@ -25,7 +25,7 @@ final class StoryCommentSessionTests: XCTestCase {
             store: CommentThreadStore(load: { fakes.cached[$0] ?? .empty }, save: { _, _ in }),
             transport: transport,
             preferredLanguages: { ["fr"] },
-            deliverHeart: { wasLiked, commentId, postId in
+            deliverHeart: { wasLiked, commentId, postId, _ in
                 fakes.hearts.append((wasLiked, commentId, postId))
                 return fakes.heartDelivered
             },

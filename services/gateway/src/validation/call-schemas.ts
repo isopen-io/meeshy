@@ -137,6 +137,8 @@ export const socketInitiateCallSchema = z.object({
  */
 export const socketJoinCallSchema = z.object({
   callId: objectIdSchema,
+  /** #24453 — marqueur ADDITIF : « je rejoins pendant la sonnerie, je n'ai pas décroché ». */
+  onRing: z.boolean().optional(),
   settings: joinCallSettingsSchema
 });
 
@@ -454,6 +456,9 @@ export const socketCallAnalyticsSchema = z.object({
   // inutilisable pour détecter une régression de setup). Optionnel : absent
   // des builds iOS < 2026-07-03 ; -1 = jamais connecté / ancrage manquant.
   negotiationTimeMs: z.number().int().optional(),
+  // décroché → premier paquet média reçu (#12236) ; -1 = aucun média reçu.
+  // Optionnel : absent des clients d'avant.
+  firstMediaTimeMs: z.number().int().optional(),
   durationSeconds: z.number().nonnegative(),
   reconnectionCount: z.number().int().nonnegative(),
   networkTransitions: z.number().int().nonnegative(),

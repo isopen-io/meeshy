@@ -150,13 +150,11 @@ struct CommentComposerFoldModifier: ViewModifier {
 
     private func fold() {
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-        HapticFeedback.light()
         onFold?()
         setFolded(true)
     }
 
     private func unfold() {
-        HapticFeedback.light()
         setFolded(false)
     }
 

@@ -181,7 +181,6 @@ struct MyStoryCard: View {
         if MyStoryCardPresentation.showsSaveProgressRing(saveProgress: model.saveProgress),
            let progress = model.saveProgress {
             Button {
-                HapticFeedback.light()
                 StoryPhotoSaveService.shared.cancel(storyId: model.id)
             } label: {
                 StorySaveProgressRing(progress: progress, tint: accentColor, diameter: 32,

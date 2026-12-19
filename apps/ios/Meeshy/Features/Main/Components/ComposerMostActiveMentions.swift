@@ -58,7 +58,6 @@ struct ComposerMostActiveMenuItems: View {
     var body: some View {
         ForEach(mentions.load(), id: \.id) { candidate in
             Button {
-                HapticFeedback.light()
                 mentions.pick(candidate)
             } label: {
                 Label {

@@ -65,14 +65,13 @@ extension ConversationView {
     private func kernelKeepAction(for attachment: MessageAttachment) -> (() -> Void)? {
         KernelPendingKeep.file(type: attachment.type, at: composerState.pendingMediaFiles[attachment.id], originalName: attachment.originalName,
                                mimeType: attachment.mimeType, viewerIsRegistered: menuAuthority.viewer.isRegistered,
-                               kernelAvailable: KernelEntryAvailability.isAvailable()).map { file in { HapticFeedback.light(); kernelKeepFiles = [file] } }
+                               kernelAvailable: KernelEntryAvailability.isAvailable()).map { file in { kernelKeepFiles = [file] } }
     }
 
     /// Removes a staged attachment: drops it from the tray, deletes its temp
     /// file, and stops playback if it was the currently-playing audio note.
     /// Shared by the tile's delete button and its long-press menu action.
     private func removePendingAttachment(_ attachment: MessageAttachment) {
-        HapticFeedback.light()
         detachPendingPieces([attachment.id])
     }
 
@@ -112,7 +111,6 @@ extension ConversationView {
     }
 
     private func removePendingPlace() {
-        HapticFeedback.light()
         meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
             composerState.pendingPlace = nil
         }
@@ -135,7 +133,6 @@ struct PendingStickerTile: View {
             removeAccessibilityLabel: String(localized: "conversation.view.composer.delete_attachment", defaultValue: "Supprimer \(label)", bundle: .main),
             onTap: nil,
             onRemove: {
-                HapticFeedback.light()
                 onRemove()
             }
         )

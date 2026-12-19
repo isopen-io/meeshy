@@ -110,7 +110,6 @@ extension SignupView {
                 HStack(spacing: MeeshySpacing.xs) {
                     ForEach(viewModel.usernameSuggestions, id: \.self) { candidat in
                         Button {
-                            HapticFeedback.light()
                             viewModel.form.username = candidat
                         } label: {
                             Text("@\(candidat)")
@@ -224,7 +223,6 @@ extension SignupView {
             recoveryActions(sendLabel: String(localized: "auth.signup.email.itsMe", defaultValue: "C’est moi — récupérer mon compte", bundle: .main))
 
             Button {
-                HapticFeedback.light()
                 Task { await viewModel.claimEmail() }
             } label: {
                 Text(String(localized: "auth.signup.email.notMe", defaultValue: "Ce n’est pas moi", bundle: .main))
@@ -251,7 +249,6 @@ extension SignupView {
 
     private func sendSignInLinkButton(_ label: String) -> some View {
         Button {
-            HapticFeedback.light()
             Task { await viewModel.requestSignInLink() }
         } label: {
             HStack(spacing: MeeshySpacing.xs) {
@@ -274,7 +271,6 @@ extension SignupView {
 
     private var forgotPasswordButton: some View {
         Button {
-            HapticFeedback.light()
             isShowingForgotPassword = true
         } label: {
             Text(String(localized: "auth.signup.email.forgotPassword", defaultValue: "Mot de passe oublié ?", bundle: .main))

@@ -142,20 +142,16 @@ struct ComposerMentionDoor: View {
     let accent: Color
     /// L'appui long : les membres les plus actifs (F5) ; `nil` ⇒ un simple bouton.
     var mostActive: ComposerMostActiveMentions? = nil
+    /// L'ouverture et la fermeture du menu des plus actifs, que la barre lit pour garder le focus du champ.
+    var onMenuPresentation: ((Bool) -> Void)? = nil
     let action: () -> Void
-    @Environment(\.colorScheme) private var colorScheme
 
-    static let diameter = CGFloat(MeeshyGlassButtonSize.s32.diameter)
-    /// Assez pour être trouvée, assez peu pour que le texte se lise au travers.
-    static let restingOpacity: Double = 0.28
-
-    func ink(isDark: Bool) -> ComposerMentionDoorInk {
-        ComposerMentionDoorInk(accent: ComposerMentionDoorInk.rgb(accent), isDark: isDark)
-    }
+    static let diameter = ComposerFieldDoorGlyph.diameter
+    static let restingOpacity = ComposerFieldDoorGlyph.restingOpacity
 
     var body: some View {
         door
-            .buttonStyle(ComposerMentionDoorPressStyle())
+            .buttonStyle(ComposerFieldDoorPressStyle())
             .accessibilityLabel(String(localized: "composer.mention.door", defaultValue: "Mentionner", bundle: .main))
             .modifier(ComposerMostActiveAccessibility(mentions: mostActive))
             .accessibilityShowsLargeContentViewer()
@@ -167,16 +163,16 @@ struct ComposerMentionDoor: View {
         if let mostActive {
             Menu {
                 ComposerMostActiveMenuItems(mentions: mostActive)
+                    .onAppear { onMenuPresentation?(true) }
+                    .onDisappear { onMenuPresentation?(false) }
             } label: {
                 glyph
             } primaryAction: {
-                HapticFeedback.light()
                 action()
             }
             .menuStyle(.button)
         } else {
             Button {
-                HapticFeedback.light()
                 action()
             } label: {
                 glyph
@@ -185,23 +181,41 @@ struct ComposerMentionDoor: View {
     }
 
     private var glyph: some View {
-        Image(systemName: "at")
+        ComposerFieldDoorGlyph(symbol: "at", accent: accent)
+    }
+}
+
+/// **Le style des portes d'encre du champ** (#22693, #24651) : (@) et la baguette partagent UN glyphe — la
+/// police du disque de 32 du kit, l'encre lisible de l'accent (`ComposerMentionDoorInk`) très transparente,
+/// une cible de 44 pt de haut, aucun fond. Un effet armé (la baguette) prend sa couleur, pleine.
+struct ComposerFieldDoorGlyph: View {
+    let symbol: String
+    let accent: Color
+    var armed: Color? = nil
+    @Environment(\.colorScheme) private var colorScheme
+
+    static let diameter = CGFloat(MeeshyGlassButtonSize.s32.diameter)
+    /// Assez pour être trouvée, assez peu pour que le texte se lise au travers.
+    static let restingOpacity: Double = 0.28
+
+    var body: some View {
+        Image(systemName: symbol)
             .font(MeeshyGlassButtonRecipe.resolve(kind: .normal, size: .s32).glyphFont)
-            .foregroundStyle(ink(isDark: colorScheme == .dark).inkColor)
-            .opacity(Self.restingOpacity)
+            .foregroundStyle(armed ?? ComposerMentionDoorInk(accent: ComposerMentionDoorInk.rgb(accent), isDark: colorScheme == .dark).inkColor)
+            .opacity(armed == nil ? Self.restingOpacity : 1)
             .frame(width: Self.diameter, height: Self.diameter)
-            .frame(width: MeeshyControlSize.tapTarget, height: MeeshyControlSize.tapTarget)
+            .frame(width: ComposerBarMetrics.fieldDoorWidth, height: MeeshyControlSize.tapTarget)
             .contentShape(Rectangle())
     }
 }
 
-/// L'appui du disque plein : le voile blanc d'appui du kit, posé sans animation.
-private struct ComposerMentionDoorPressStyle: ButtonStyle {
+/// L'appui d'une porte d'encre : le voile blanc d'appui du kit, posé sans animation.
+struct ComposerFieldDoorPressStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.overlay {
             Circle()
                 .fill(MeeshyColors.onMedia.opacity(configuration.isPressed ? MeeshyGlassButtonRecipe.pressVeilPressedOpacity : 0))
-                .frame(width: ComposerMentionDoor.diameter, height: ComposerMentionDoor.diameter)
+                .frame(width: ComposerFieldDoorGlyph.diameter, height: ComposerFieldDoorGlyph.diameter)
                 .allowsHitTesting(false)
         }
     }
@@ -240,9 +254,10 @@ struct ComposerMentionChips: View {
                 }
                 ForEach(ComposerMentionOrder.ordered(controller.suggestions, memberIds: memberIds)) { chip($0) }
             }
-            .padding(.horizontal, MeeshySpacing.md)
+            .padding(.horizontal, ComposerFieldBandEmojiRow.edgeInset)
             .padding(.vertical, MeeshySpacing.xs)
         }
+        .mask(ComposerFieldBandEmojiRow.edgeFade)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(String(localized: "composer.mention.row", defaultValue: "Personnes à mentionner", bundle: .main))
     }

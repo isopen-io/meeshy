@@ -209,7 +209,6 @@ struct PrivacySettingsView: View {
             }
             SettingsCard(tint: MeeshyColors.tileBlueHex) {
                 Button {
-                    HapticFeedback.light()
                     showsEncryptedDevices = true
                 } label: {
                     SettingsRow(

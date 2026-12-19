@@ -121,7 +121,6 @@ struct MessageCardBackdropPanel: View {
                     .accessibilityIdentifier("export.card.backdrop.crop")
                 }
                 Button {
-                    HapticFeedback.light()
                     onRemove()
                 } label: {
                     Image(systemName: "xmark.circle.fill")

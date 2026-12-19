@@ -602,23 +602,16 @@ struct StoryCardView: View {
                         localized: "story.viewer.a11y.next",
                         defaultValue: "Story suivante"
                     )) {
-                        // Rotor VoiceOver = navigation MANUELLE au même titre
-                        // qu'un tap — sans ce tick, un utilisateur VoiceOver
-                        // perdrait tout retour haptique de navigation (seuls les deux gestes
-                        // tactiles seraient raccordés au tick unique).
-                        HapticFeedback.light()
                         goToNext()
                     }
                     .accessibilityAction(named: String(
                         localized: "story.viewer.a11y.previous",
                         defaultValue: "Story précédente"
                     )) {
-                        HapticFeedback.light()
                         goToPrevious()
                     }
                     // Même effet que le glisser vers le bas (`setFullscreenSession(false)`).
                     .modifier(StoryFullscreenExitAction(isFullscreenSession: isFullscreenStorySession) {
-                        HapticFeedback.light()
                         isFullscreenStorySession = false
                     })
                     // Strict 9:16-fit (parité avec UnifiedPostComposer:324).

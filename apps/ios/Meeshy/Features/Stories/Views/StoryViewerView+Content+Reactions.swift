@@ -10,7 +10,6 @@ extension StoryViewerView {
     /// (`StoryReactionFlightView.onArrived`, +Canvas.swift Layer 9), c'est
     /// l'impact qui fait rebondir le cœur.
     func triggerStoryReaction(_ emoji: String, from originFrame: CGRect? = nil) {
-        HapticFeedback.medium()
 
         if showFullEmojiPicker {
             withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {

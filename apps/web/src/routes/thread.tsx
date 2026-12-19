@@ -48,8 +48,8 @@ import { useTypistAvatar } from '@/lib/view/use-typist-avatar';
 import { useSend } from '@/lib/view/use-send';
 import { useHeaderMemory } from '@/lib/view/use-header-memory';
 import { useMessageMenu } from '@/lib/view/use-message-menu';
-import { menuConversationOf, menuViewerOf, webRepliesToMessage } from '@/lib/view/message-action-scope';
-import { useServedGlobalRole } from '@/lib/view/use-admin-access';
+import { webRepliesToMessage } from '@/lib/view/message-action-scope';
+import { useActionScope } from '@/lib/view/use-action-scope';
 import { useLiveAnnouncer } from '@/lib/view/use-live-announcer';
 import { useOnline } from '@/lib/net/online';
 import { useThreadTyping } from '@/lib/view/use-thread-typing';
@@ -473,8 +473,7 @@ export default function ThreadScreen({ preview, focus }: ThreadScreenProps = {})
    * citation, d'où qu'elle vienne, ne monte que si la loi du menu l'admet
    * (`webRepliesToMessage`, #11372 : le même lecteur, la même conversation).
    */
-  const platformRole = useServedGlobalRole();
-  const actionScope = { viewer: menuViewerOf({ viewer, participants: conversation?.participants, conversation, platformRole }), conversation: menuConversationOf(conversation) };
+  const actionScope = useActionScope({ conversationId, viewer, conversation });
   const sendFailed = (id: string) => deliveryOf(id) === 'failed' && !permanentOf(id);
   const compose = useThreadCompose({
     store: draftStore,

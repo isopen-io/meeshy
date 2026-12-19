@@ -53,6 +53,8 @@ import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.R
 import me.meeshy.ui.component.fullscreen.FullscreenChromeVisibility
 import me.meeshy.ui.component.fullscreen.FullscreenScrims
+import me.meeshy.ui.component.kernel.LocalKernelKeep
+import me.meeshy.ui.component.kernel.kernelKeepOffered
 import me.meeshy.ui.motion.meeshyReducedFadeIn
 import me.meeshy.ui.motion.meeshyReducedFadeOut
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
@@ -62,7 +64,8 @@ import me.meeshy.ui.haptics.rememberMeeshyHaptics
  *
  * - The black stage covers the whole screen, system bars included; in immersion (a tap on the
  *   media, [FullscreenChromeState.tappingMedia]) the chrome and the system bars leave.
- * - The chrome is the kit's: the close disc, the ⋯ menu (iOS order: save, picture it, forward, share outside Meeshy —
+ * - The chrome is the kit's: the close disc, the ⋯ menu (iOS order: save, add to Kernel — #24445, when the host has the
+ *   page's address in clear and the Kernel is there — picture it, forward, share outside Meeshy —
  *   absent for a protected page, [ImageViewerExits]) drawn inside the viewer ([ImageViewerMenuHost]), the readability
  *   scrims, then at the bottom the author line and the folding caption with, on their right, the column of [actions]
  *   (react, reply, save, forward, picture it — [MediaGalleryActions.rail]), and the filmstrip that shows the position.
@@ -117,6 +120,8 @@ public fun MeeshyImageViewer(
         val context = LocalContext.current
         val scope = rememberCoroutineScope()
         val haptics = rememberMeeshyHaptics()
+        val kernelKeep = LocalKernelKeep.current
+        val kernelOffered = kernelKeepOffered()
         val shareTitle = stringResource(R.string.viewer_share_outside)
         val positionLabel = stringResource(R.string.viewer_position, pagerState.settledPage + 1, imageUrls.size)
 
@@ -144,10 +149,21 @@ public fun MeeshyImageViewer(
             canSave = onImageSaved != null && GalleryImageSaver.isSupported,
             canShare = true,
         )
-        val offer = actions?.offer(page) ?: AudioFullscreenOffer.None
+        // Le geste de fermeture recompose cette portée à chaque image (dragProgress) : la loi de la page ne se rejuge
+        // que si la page, l'hôte ou le Kernel changent (relecture 2 de la PR #24615).
+        val offer = remember(actions, page) { actions?.offer(page) ?: AudioFullscreenOffer.None }
         val canSave = ImageViewerExit.Save in exits
         val railActions = if (actions == null) emptyList() else MediaGalleryActions.rail(offer, canSave = canSave)
-        val menuEntries = MediaGalleryActions.menu(offer, canSave = canSave, canShare = ImageViewerExit.Share in exits)
+        val pageExportable = ImageViewerExits.isExportable(exportable, page)
+        val keepRequest = remember(actions, page, kernelOffered, pageExportable) {
+            actions?.takeIf { kernelOffered && pageExportable }?.kernelKeepRequest(page)
+        }
+        val menuEntries = MediaGalleryActions.menu(
+            offer,
+            canSave = canSave,
+            canShare = ImageViewerExit.Share in exits,
+            canKeep = keepRequest != null,
+        )
         val reactionsOpen = chrome.isOpen(FullscreenOverlay.Reactions) && offer.react
         fun runExit(exit: ImageViewerExit) {
             if (busy) return
@@ -187,6 +203,11 @@ public fun MeeshyImageViewer(
                     leave()
                 }
                 MediaGalleryAction.SAVE, MediaGalleryAction.SHARE -> action.asExit()?.let(::runExit)
+                // La feuille du Kernel se présente sous la visionneuse : celle-ci se referme pour la laisser voir.
+                MediaGalleryAction.KEEP_IN_KERNEL -> keepRequest?.let { request ->
+                    kernelKeep.keep(listOf(request))
+                    leave()
+                }
             }
         }
 

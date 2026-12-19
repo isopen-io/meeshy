@@ -38,6 +38,8 @@ import me.meeshy.ui.component.fullscreen.FullscreenChromeButton
 import me.meeshy.ui.component.fullscreen.FullscreenChromeDimens
 import me.meeshy.ui.component.fullscreen.FullscreenChromeVisibility
 import me.meeshy.ui.component.fullscreen.FullscreenScrims
+import me.meeshy.ui.component.kernel.LocalKernelKeep
+import me.meeshy.ui.component.kernel.kernelKeepOffered
 import me.meeshy.ui.component.viewer.ImageViewerActionRail
 import me.meeshy.ui.component.viewer.ImageViewerActions
 import me.meeshy.ui.component.viewer.ImageViewerExit
@@ -86,6 +88,8 @@ import me.meeshy.ui.theme.MeeshySpacing
  * [actions] (#22125, iOS : la page vidéo de `ConversationMediaGalleryView`) : la colonne de la photo — Réagir, Répondre,
  * Enregistrer, Transférer, Imager ([MediaGalleryActions.rail]) — posée au-dessus de la piste ; Répondre et Imager
  * referment la vidéo pour laisser voir la conversation, Réagir ouvre la rangée d'émojis sur place. `null` : aucune colonne.
+ * Le menu ⋯ y ajoute « Ajouter au Kernel » (#24445) quand l'hôte a l'adresse en clair de la vidéo, qu'elle n'est pas
+ * protégée et que le Kernel est là ; le toucher remet la garde à l'application et referme la vidéo.
  */
 @Composable
 public fun MeeshyVideoViewer(
@@ -124,11 +128,14 @@ public fun MeeshyVideoViewer(
         val haptics = rememberMeeshyHaptics()
         val offer = actions?.offer(VIDEO_PAGE) ?: AudioFullscreenOffer.None
         val canSave = ImageViewerExit.Save in exits
+        val kernelKeep = LocalKernelKeep.current
+        val kernelOffered = kernelKeepOffered()
+        val keepRequest = actions?.takeIf { kernelOffered && !secure }?.kernelKeepRequest(VIDEO_PAGE)
         val railActions = if (actions == null) emptyList() else MediaGalleryActions.rail(offer, canSave = canSave)
         val menuEntries = if (actions == null) {
             exits.map { it.asMenuAction() }
         } else {
-            MediaGalleryActions.menu(offer, canSave = canSave, canShare = ImageViewerExit.Share in exits)
+            MediaGalleryActions.menu(offer, canSave = canSave, canShare = ImageViewerExit.Share in exits, canKeep = keepRequest != null)
         }
         val reactionsOpen = chrome.isOpen(FullscreenOverlay.Reactions) && offer.react
         fun runAction(action: MediaGalleryAction) {
@@ -148,6 +155,11 @@ public fun MeeshyVideoViewer(
                     leave()
                 }
                 MediaGalleryAction.SAVE, MediaGalleryAction.SHARE -> action.asExit()?.let(onExit)
+                // #24445 — la feuille du Kernel se présente sous la vidéo : celle-ci se referme pour la laisser voir.
+                MediaGalleryAction.KEEP_IN_KERNEL -> keepRequest?.let { request ->
+                    kernelKeep.keep(listOf(request))
+                    leave()
+                }
             }
         }
 

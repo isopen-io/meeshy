@@ -7,7 +7,15 @@ import { callNoticeTarget } from './call-notice';
 import { formatCallJournalClock } from './call-journal-clock';
 import { formatCallClock, meshPhase, type CallMember } from './call-store';
 import { bindCallTransport, listenCallEvents, resetCallTransportForTests, setCallEngineWake } from './call-transport';
-import { callLayout, callStatusKey, canRetry, gridColumns, membersInArrival, orderedMembers, statusPills, visibleStatusPills } from './call-view';
+import { callStateIcons, type CallStateContext } from './call-state-icon';
+import arCall from '@/lib/interface-catalogs/catalog-ar-call';
+import deCall from '@/lib/interface-catalogs/catalog-de-call';
+import enCall from '@/lib/interface-catalogs/catalog-en-call';
+import esCall from '@/lib/interface-catalogs/catalog-es-call';
+import frCall from '@/lib/interface-catalogs/catalog-fr-call';
+import itCall from '@/lib/interface-catalogs/catalog-it-call';
+
+import { callLayout, callStatusHintKey, callStatusKey, canRetry, gridColumns, membersInArrival, orderedMembers } from './call-view';
 
 /**
  * LES RÈGLES DE L'APPEL SANS ÉCRAN (#6382, #8044) — ce que la passerelle
@@ -16,6 +24,8 @@ import { callLayout, callStatusKey, canRetry, gridColumns, membersInArrival, ord
  */
 
 afterEach(() => resetCallTransportForTests());
+
+const CALL_CATALOGS: Readonly<Record<string, Readonly<Record<string, string>>>> = { ar: arCall, de: deCall, en: enCall, es: esCall, fr: frCall, it: itCall };
 
 const quality = (level: 'good' | 'poor', survival: 'sending' | 'frozen' | 'suspended' = 'sending') => ({ level, packetLoss: 0, rtt: 0, jitter: 0, audioKbps: 0, videoKbps: 0, survival });
 
@@ -35,9 +45,38 @@ describe('décodage', () => {
   });
 
   test('ice-restart se lit comme une offre ; l’époque absente vaut 0', () => {
-    expect(decodeSignal({ callId: 'c', signal: { type: 'ice-restart', from: 'a', to: 'b', sdp: 'x' } })).toMatchObject({ kind: 'description', type: 'offer', epoch: 0 });
+    expect(decodeSignal({ callId: 'c', signal: { type: 'ice-restart', from: 'a', to: 'b', sdp: 'v=0' } })).toMatchObject({ kind: 'description', type: 'offer', epoch: 0 });
     expect(decodeSignal({ callId: 'c', signal: { type: 'ice-candidate', from: 'a', to: 'b', candidate: 'cand', sdpMLineIndex: 0, negotiationId: 3 } })).toMatchObject({ kind: 'candidate', sdpMLineIndex: 0, epoch: 3 });
     expect(decodeSignal({ callId: 'c', signal: { type: 'offer', from: 'a', to: 'b' } })).toBeNull();
+  });
+
+  test('un signal hors gabarit est écarté, un signal valide passe inchangé', () => {
+    const d = (signal: Record<string, unknown>) => decodeSignal({ callId: 'c', signal: { from: 'a', to: 'b', ...signal } });
+    expect(d({ type: 'offer', sdp: `v=0\r\n${'a'.repeat(1_000_000)}` })).toBeNull();
+    expect(d({ type: 'answer', sdp: 'm=audio 9' })).toBeNull();
+    expect(d({ type: 'offer', sdp: 'v=0\r\ns=-' })).toMatchObject({ kind: 'description', sdp: 'v=0\r\ns=-' });
+    expect(d({ type: 'ice-candidate', candidate: `candidate:${'1'.repeat(10_000)}` })).toBeNull();
+    expect(d({ type: 'ice-candidate', candidate: 'candidate:1', sdpMid: 'm'.repeat(257) })).toBeNull();
+    expect(d({ type: 'ice-candidate', candidate: 'candidate:1', sdpMid: '0', sdpMLineIndex: 0 })).toMatchObject({ kind: 'candidate', candidate: 'candidate:1', sdpMid: '0' });
+  });
+
+  test('les bornes du gabarit sont celles d’iOS, la borne exacte passe', () => {
+    const d = (signal: Record<string, unknown>) => decodeSignal({ callId: 'c', signal: { from: 'a', to: 'b', ...signal } });
+    const sdpAtLimit = `v=0${'a'.repeat(1_000_000 - 3)}`;
+    expect(d({ type: 'offer', sdp: sdpAtLimit })).not.toBeNull();
+    expect(d({ type: 'offer', sdp: `${sdpAtLimit}a` })).toBeNull();
+    expect(d({ type: 'ice-candidate', candidate: 'c'.repeat(10_000) })).not.toBeNull();
+    expect(d({ type: 'ice-candidate', candidate: 'c'.repeat(10_001) })).toBeNull();
+    expect(d({ type: 'ice-candidate', candidate: 'candidate:1', sdpMid: 'm'.repeat(256) })).not.toBeNull();
+  });
+
+  test('un candidat dont l’index de ligne m= sort de 0…255 est écarté, un index absent passe', () => {
+    const d = (sdpMLineIndex: unknown) => decodeSignal({ callId: 'c', signal: { type: 'ice-candidate', from: 'a', to: 'b', candidate: 'candidate:1', sdpMid: '0', sdpMLineIndex } });
+    expect(d(255)).toMatchObject({ sdpMLineIndex: 255 });
+    expect(d(undefined)).toMatchObject({ sdpMLineIndex: null });
+    expect(d(256)).toBeNull();
+    expect(d(-1)).toBeNull();
+    expect(d(1.5)).toBeNull();
   });
 
   test('un accusé en échec porte son code et le motif de fin', () => {
@@ -75,10 +114,34 @@ describe('décodage', () => {
 describe('ce que l’écran dit', () => {
   const base = { callId: null, direction: 'outgoing' as const, media: 'audio' as const };
 
-  test('sortant : « Appel… » avant le callId, « Sonnerie » après', () => {
+  test('sortant : « Appel… » puis « En attente du correspondant… » après six secondes', () => {
     expect(callStatusKey({ ...base, phase: { kind: 'outgoing' } })).toBe('call.outgoing.ringing');
-    expect(callStatusKey({ ...base, callId: 'c', phase: { kind: 'outgoing' } })).toBe('call.outgoing.waiting');
+    expect(callStatusKey({ ...base, callId: 'c', phase: { kind: 'outgoing' } })).toBe('call.outgoing.ringing');
+    expect(callStatusKey({ ...base, callId: 'c', waitedLong: true, phase: { kind: 'outgoing' } })).toBe('call.outgoing.waiting');
     expect(callStatusKey({ ...base, phase: { kind: 'connected' } })).toBeNull();
+  });
+
+  test('l’indice « pas encore répondu » ne suit que l’attente : ni l’appel, ni la sonnerie (#24240, `CallOutgoingStatus.hint`)', () => {
+    const sonne = { a: member({ link: 'connecting' }) };
+    expect(callStatusHintKey({ ...base, callId: 'c', waitedLong: true, phase: { kind: 'outgoing' } })).toBe('callControls.outgoing.waiting.hint');
+    expect(callStatusHintKey({ ...base, callId: 'c', phase: { kind: 'outgoing' } })).toBeNull();
+    expect(callStatusHintKey({ ...base, callId: 'c', waitedLong: true, members: sonne, phase: { kind: 'outgoing' } })).toBeNull();
+    expect(callStatusHintKey({ ...base, callId: 'c', waitedLong: true, phase: { kind: 'connecting' } })).toBeNull();
+  });
+
+  test('même mot qu’iOS, dans les sept langues : « Appel… », « Sonnerie… » (`Localizable.xcstrings`)', () => {
+    const attendu: Record<string, readonly [string, string, string]> = {
+      fr: ['Appel…', 'En attente du correspondant…', 'Sonnerie…'],
+      en: ['Calling…', 'Waiting for the other person…', 'Ringing…'],
+      es: ['Llamando…', 'Esperando a la otra persona…', 'Sonando…'],
+      de: ['Anruf…', 'Warten auf die andere Person…', 'Klingelt …'],
+      it: ['Chiamata…', 'In attesa dell’altra persona…', 'Squillo…'],
+      ar: ['جارٍ الاتصال…', 'في انتظار الطرف الآخر…', 'يرن…'],
+    };
+    for (const [language, words] of Object.entries(attendu)) {
+      const catalog = CALL_CATALOGS[language] ?? {};
+      expect([catalog['call.outgoing.ringing'], catalog['call.outgoing.waiting'], catalog['call.outgoing.peerRinging']]).toEqual([...words]);
+    }
   });
 
   test('Réessayer après un échec passager, jamais après un raccroché ni en entrant', () => {
@@ -103,22 +166,24 @@ describe('ce que l’écran dit', () => {
     expect([true, false].map((compact) => gridColumns(3, true, compact))).toEqual([2, 2]);
   });
 
-  test('pastilles : micro coupé, pair muet (en direct seulement), réseau faible', () => {
-    expect(statusPills({ micMuted: true, screenSharing: false, members: { a: member({ micMuted: true }) }, quality: quality('poor'), isGroup: false })).toEqual(['mic-muted', 'peer-muted', 'poor-network']);
-    expect(statusPills({ micMuted: false, screenSharing: false, members: { a: member({ micMuted: true }) }, quality: quality('good'), isGroup: true })).toEqual([]);
+  const icons = (call: Omit<Parameters<typeof callStateIcons>[0], 'phase'>, layout: CallStateContext['layout'] = 'portrait') => callStateIcons({ phase: { kind: 'connected' }, ...call }, { online: true, signalingConnected: true, layout });
+
+  test('icônes d’état : micro coupé, pair muet (à deux seulement), réseau faible (#24129)', () => {
+    expect(icons({ micMuted: true, members: { a: member({ micMuted: true }) }, quality: quality('poor'), isGroup: false })).toEqual(['weak-network', 'mic-muted', 'peer-muted']);
+    expect(icons({ micMuted: false, members: { a: member({ micMuted: true }) }, quality: quality('good'), isGroup: true })).toEqual([]);
   });
 
   test('« Micro coupé » reste à l’appel audio À DEUX : en vidéo comme dans la grille, le bouton Micro le dit déjà (P7.4, iOS `audioCallLayout`, que la scène de groupe ne monte pas)', () => {
-    const muted = { micMuted: true, screenSharing: false, members: { a: member() }, quality: quality('poor'), isGroup: false };
-    expect(visibleStatusPills(muted, 'portrait')).toEqual(['mic-muted', 'poor-network']);
-    expect(visibleStatusPills(muted, 'video-duo')).toEqual(['poor-network']);
-    expect(visibleStatusPills(muted, 'screen')).toEqual(['poor-network']);
-    expect(visibleStatusPills(muted, 'grid')).toEqual(['poor-network']);
+    const muted = { micMuted: true, members: { a: member() }, quality: quality('poor'), isGroup: false };
+    expect(icons(muted, 'portrait')).toEqual(['weak-network', 'mic-muted']);
+    expect(icons(muted, 'video-duo')).toEqual(['weak-network']);
+    expect(icons(muted, 'screen')).toEqual(['weak-network']);
+    expect(icons(muted, 'grid')).toEqual(['weak-network']);
   });
 
-  test('la survie de ma vidéo (#8047) n’est plus une pastille de la rangée : c’est « Vidéo réduite », un maillon de la pile du haut (#18227, `call-service-pills.ts`)', () => {
-    expect(statusPills({ micMuted: false, screenSharing: false, members: {}, quality: quality('poor', 'frozen'), isGroup: false })).toEqual(['poor-network']);
-    expect(statusPills({ micMuted: false, screenSharing: false, members: {}, quality: quality('good', 'suspended'), isGroup: false })).toEqual([]);
+  test('la survie de ma vidéo (#8047) n’est pas une icône de la rangée : c’est « Vidéo réduite », un maillon de la pile du haut (#18227, `call-service-pills.ts`)', () => {
+    expect(icons({ micMuted: false, members: {}, quality: quality('poor', 'frozen'), isGroup: false })).toEqual(['weak-network']);
+    expect(icons({ micMuted: false, members: {}, quality: quality('good', 'suspended'), isGroup: false })).toEqual([]);
   });
 
   test('la grille suit l’ORDRE D’ARRIVÉE : un pair qui se reconnecte garde sa case, ma vignette reste en dernier (P11.3)', () => {

@@ -17,8 +17,11 @@ public interface EndToEndSignaling {
 
     public suspend fun settle(userId: String, signalIds: Collection<String>)
 
-    /** Une suppression pour tous authentifiée retire le clair de son message, même arrivé après elle. */
-    public suspend fun eraseDeleted(userId: String, signal: E2eeReceivedSignal)
+    /**
+     * Une suppression pour tous authentifiée retire le clair de son message, même arrivé après elle. `false` : le clair est
+     * RETENU au coffre, l'appareil du signal n'étant ni celui qui l'a écrit ni un appareil vérifié (#24493).
+     */
+    public suspend fun eraseDeleted(userId: String, signal: E2eeReceivedSignal): Boolean
 
     /** Ma suppression pour tous, acceptée : le coffre le retient, la passerelle qui sert encore l'enveloppe n'en sait rien. */
     public suspend fun rememberDeleted(userId: String, conversationId: String, messageId: String)

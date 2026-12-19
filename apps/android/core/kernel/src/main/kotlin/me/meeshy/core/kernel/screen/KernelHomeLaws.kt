@@ -24,6 +24,9 @@ public enum class KernelHomeChip(public val folder: KernelCategory?) {
 
     public companion object {
         public val scrolling: List<KernelHomeChip> = listOf(RECENTS, IMAGES, VIDEOS, DOCUMENTS, MUSIC)
+
+        /** Hors du défilement, au bout de la rangée : ce qui ouvre une feuille plutôt qu'un contenu. */
+        public val pinned: List<KernelHomeChip> = listOf(SETTINGS)
         public val HOME: KernelHomeChip = RECENTS
     }
 }

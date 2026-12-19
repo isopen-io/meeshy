@@ -19,6 +19,10 @@ import MeeshySDK
 // La source publie dans l'environnement, donc elle se pose sur n'importe quel
 // ancêtre commun : le chrome n'a pas besoin d'être dans le scroll (il en est
 // presque toujours le frère, en overlay).
+//
+// Hors de la loi, par directive porteur (#24573) : les en-têtes
+// des listes « Chats » et « Feed ». Leur titre et leurs boutons restent à
+// demeure pendant le défilement ; ils ne posent donc ni source ni abonné.
 
 /// Constantes et décisions de la loi « en mouvement ⇒ pas de boutons ».
 ///

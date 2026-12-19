@@ -1,7 +1,9 @@
 import type { CallErrorCode } from '@meeshy/shared/types/video-call';
 
 import type { InterfaceCatalogKey } from '@/lib/i18n-catalog';
+import type { CallControlsCatalogKey } from '@/lib/i18n-call-controls-catalog';
 
+import { RELAY_REQUIRED } from './call-address-privacy';
 import { type ActiveCall, type CallEndReason, type CallMember } from './call-store';
 
 /**
@@ -29,17 +31,34 @@ export const END_REASON_KEY: Readonly<Record<CallEndReason, PlainCallKey>> = {
  * Les refus de PRINCIPE de la passerelle (#8073) : un code typé qui a son
  * propre motif, et qu'un nouvel essai rencontrerait à l'identique.
  */
-const REFUSAL_KEYS: ReadonlyMap<string, PlainCallKey> = new Map<CallErrorCode, PlainCallKey>([['CALLEE_REFUSES_NON_CONTACTS', 'call.ended.refusedNonContacts']]);
+const REFUSAL_KEYS: ReadonlyMap<string, PlainCallKey> = new Map<CallErrorCode | typeof RELAY_REQUIRED, PlainCallKey>([
+  ['CALLEE_REFUSES_NON_CONTACTS', 'call.ended.refusedNonContacts'],
+  [RELAY_REQUIRED, 'call.ended.relayRequired'],
+]);
 
 const refusalKeyOf = (detail: string | null): PlainCallKey | null => (detail === null ? null : (REFUSAL_KEYS.get(detail) ?? null));
 
+type StatusInput = Pick<ActiveCall, 'phase' | 'media' | 'callId' | 'direction'> & Partial<Pick<ActiveCall, 'members' | 'waitedLong'>>;
+
+/** Appelant (#24240, `CallOutgoingStatus.of`) : l'autre appareil sonne dès que son `participant-joined` est là ; sinon « Appel… », puis « En attente… » après six secondes. */
+const outgoingKey = (call: Pick<ActiveCall, 'callId'> & Partial<Pick<ActiveCall, 'members' | 'waitedLong'>>): PlainCallKey => {
+  if (Object.values(call.members ?? {}).some((member) => member.link === 'connecting')) return 'call.outgoing.peerRinging';
+  return call.callId !== null && call.waitedLong === true ? 'call.outgoing.waiting' : 'call.outgoing.ringing';
+};
+
+type StatusHintKey = Extract<CallControlsCatalogKey, 'callControls.outgoing.waiting.hint'>;
+
+/** L'indice sous « En attente du correspondant… », et sous lui seul (`CallOutgoingStatus.hint`, iOS). */
+export const callStatusHintKey = (call: StatusInput): StatusHintKey | null =>
+  call.phase.kind === 'outgoing' && outgoingKey(call) === 'call.outgoing.waiting' ? 'callControls.outgoing.waiting.hint' : null;
+
 /** Le libellé sous le nom — `nil` une fois connecté : c'est la durée qui parle. */
-export function callStatusKey(call: Pick<ActiveCall, 'phase' | 'media' | 'callId' | 'direction'>): PlainCallKey | null {
+export function callStatusKey(call: StatusInput): PlainCallKey | null {
   switch (call.phase.kind) {
     case 'incoming':
       return call.media === 'video' ? 'call.incoming.title.video' : 'call.incoming.title.audio';
     case 'outgoing':
-      return call.callId === null ? 'call.outgoing.ringing' : 'call.outgoing.waiting';
+      return outgoingKey(call);
     case 'connecting':
       return 'call.connecting';
     case 'reconnecting':
@@ -101,35 +120,6 @@ export function screenSharer(members: Readonly<Record<string, CallMember>>): Cal
  */
 export function canShareScreen(mediaDevices: unknown): boolean {
   return typeof mediaDevices === 'object' && mediaDevices !== null && typeof (mediaDevices as { readonly getDisplayMedia?: unknown }).getDisplayMedia === 'function';
-}
-
-export type StatusPill = 'mic-muted' | 'peer-muted' | 'poor-network';
-
-export const STATUS_PILL_KEY: Readonly<Record<StatusPill, PlainCallKey>> = {
-  'mic-muted': 'call.mic.muted',
-  'peer-muted': 'call.peer.muted',
-  'poor-network': 'call.quality.poor',
-};
-
-/** Les pastilles de `CallView.swift` que le web sait dire — le partage d'écran n'en est plus une : c'est un bandeau sous l'en-tête (P16.4, `call-top-banners.ts`) ; la survie de ma vidéo non plus : c'est « Vidéo réduite », une pastille de service de la même pile (E4, `call-service-pills.ts`). */
-export function statusPills(call: Pick<ActiveCall, 'micMuted' | 'screenSharing' | 'members' | 'quality' | 'isGroup'>): readonly StatusPill[] {
-  const members = Object.values(call.members);
-  const peerMuted = !call.isGroup && members.length === 1 && members[0]?.micMuted === true;
-  return [
-    ...(call.micMuted ? (['mic-muted'] as const) : []),
-    ...(peerMuted ? (['peer-muted'] as const) : []),
-    ...(call.quality?.level === 'poor' ? (['poor-network'] as const) : []),
-  ];
-}
-
-/**
- * Les pastilles que la disposition MONTRE : « Micro coupé » reste à l'appel
- * audio À DEUX (`audioCallLayout` d'iOS, que la scène de groupe ne monte pas) —
- * en vidéo comme dans la grille, le bouton Micro porte déjà l'état et la planche
- * ne dessine aucune pastille au-dessus de la scène (P7.4).
- */
-export function visibleStatusPills(call: Parameters<typeof statusPills>[0], layout: CallLayout): readonly StatusPill[] {
-  return statusPills(call).filter((pill) => layout === 'portrait' || pill !== 'mic-muted');
 }
 
 /** L'ordre des tuiles d'une grille : les pairs connectés d'abord, par nom. */

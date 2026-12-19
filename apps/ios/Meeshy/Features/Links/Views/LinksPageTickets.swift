@@ -112,7 +112,6 @@ struct LinksPageTicketList: View {
 enum LinksPageSwitchFeedback {
     static func report(accepted: Bool) {
         if accepted { return }
-        HapticFeedback.error()
         FeedbackToastManager.shared.showError(ProfileLinksCopy.switchRefused)
     }
 }

@@ -12,8 +12,6 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
@@ -36,8 +34,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -50,8 +51,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import me.meeshy.feature.stories.R
+import me.meeshy.sdk.model.avatar.AvatarBadgeFrame
 import me.meeshy.ui.component.MeeshyAvatar
-import me.meeshy.ui.component.meeshyPresenceDotColor
+import me.meeshy.ui.component.avatar.AvatarBadgeLayer
+import me.meeshy.ui.component.avatar.AvatarBadgeScope
+import me.meeshy.ui.component.avatar.avatarBadge
 import me.meeshy.ui.component.rememberPresence
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.icons.MeeshyIcons
@@ -121,12 +125,14 @@ internal fun StoryRingCell(
     ) {
         Box(contentAlignment = Alignment.Center) {
             StoryRingFrame(ring) {
-                StoryAvatar(ring)
-                if (showAddBadge) AddBadge(onClick = onAdd)
-                when {
-                    showAddBadge && onAddStatus != null -> StatusBadge(moodEmoji, onClick = onAddStatus)
-                    !moodEmoji.isNullOrEmpty() -> MoodBadge(moodEmoji, onClick = onMoodTap)
-                    else -> PresenceDot(ring)
+                val posesStatus = showAddBadge && onAddStatus != null
+                StoryAvatar(ring, showsPresence = !posesStatus && moodEmoji.isNullOrEmpty())
+                AvatarBadgeLayer(footprint = StoryEntryMetrics.avatar) {
+                    if (showAddBadge) AddBadge(onClick = onAdd)
+                    when {
+                        showAddBadge && onAddStatus != null -> StatusBadge(moodEmoji, onClick = onAddStatus)
+                        !moodEmoji.isNullOrEmpty() -> MoodBadge(moodEmoji, onClick = onMoodTap)
+                    }
                 }
             }
             StoryRingMenu(
@@ -220,56 +226,43 @@ internal fun StoryRingMenu(
     }
 }
 
+/**
+ * Le visage d'une tuile. Son point de présence est celui de l'atome ([MeeshyAvatar]), au diamètre et à l'ancre que la
+ * loi des ornements donne à l'empreinte de la tuile ; une pastille d'humeur le remplace ([showsPresence] faux).
+ */
 @Composable
-private fun StoryAvatar(ring: StoryRing) {
+private fun StoryAvatar(ring: StoryRing, showsPresence: Boolean) {
     MeeshyAvatar(
         name = ring.displayName,
         size = StoryEntryMetrics.avatar,
         containerColor = hexColor(ring.accentHex),
+        presence = if (showsPresence) rememberPresence(ring.userId, ring.servedPresence) else null,
         imageUrl = ring.avatarUrl,
     )
 }
 
-/** Le « + » de « Votre story », en coin haut-gauche (iOS `MyStoryButton`) : pastille de 20 dp, cible de 48 dp. */
+/**
+ * Le « + » de « Votre story », en haut côté début (iOS `MyStoryButton`) : le JUMEAU de la pastille d'humeur — son
+ * diamètre et son débord, mirés dans le coin opposé — sur une cible de 48 dp.
+ */
 @Composable
-private fun BoxScope.AddBadge(onClick: (() -> Unit)? = null) {
+private fun AvatarBadgeScope.AddBadge(onClick: (() -> Unit)? = null) {
     val addLabel = stringResource(R.string.stories_tray_add_story)
-    Box(
-        modifier = Modifier
-            .align(Alignment.TopStart)
-            .offset(x = -ADD_TARGET_BLEED, y = -ADD_TARGET_BLEED)
-            .size(BADGE_TARGET)
-            .then(
-                if (onClick != null) {
-                    Modifier.clickable(onClick = onClick).semantics { role = Role.Button; contentDescription = addLabel }
-                } else {
-                    Modifier
-                },
-            ),
-        contentAlignment = Alignment.Center,
+    BadgeTarget(
+        frame = layout.mood.flippedVertically(layout.nominal).flippedHorizontally(layout.nominal),
+        onClick = onClick,
+        contentDescription = addLabel,
+        color = MeeshyPalette.Indigo500,
     ) {
-        Box(
-            modifier = Modifier
-                .size(ADD_BADGE)
-                .clip(CircleShape)
-                .background(MeeshyPalette.Indigo500),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(Icons.Filled.Add, contentDescription = null, tint = MeeshyPalette.White, modifier = Modifier.size(14.dp))
-        }
+        Icon(Icons.Filled.Add, contentDescription = null, tint = MeeshyPalette.White, modifier = Modifier.size(layout.moodGlyph.dp))
     }
 }
 
-/** L'humeur posée sur l'avatar ; appuyée, elle ouvre le statut (cible de 48 dp, pastille de 32 dp). */
+/** L'humeur posée sur l'avatar ; appuyée, elle ouvre le statut (cible de 48 dp, pastille au côté de la loi). */
 @Composable
-private fun BoxScope.MoodBadge(emoji: String, onClick: (() -> Unit)? = null) {
+private fun AvatarBadgeScope.MoodBadge(emoji: String, onClick: (() -> Unit)? = null) {
     val moodLabel = "${stringResource(R.string.stories_mood_kind)} $emoji"
-    BadgeTarget(
-        onClick = onClick,
-        contentDescription = moodLabel,
-    ) {
-        Text(text = emoji, fontSize = 18.sp)
-    }
+    BadgeTarget(frame = layout.mood, onClick = onClick, contentDescription = moodLabel) { MoodGlyph(emoji) }
 }
 
 /**
@@ -277,24 +270,36 @@ private fun BoxScope.MoodBadge(emoji: String, onClick: (() -> Unit)? = null) {
  * le « 💭 » d'invite sinon. Toujours un bouton qui mène au composeur d'humeur.
  */
 @Composable
-internal fun BoxScope.StatusBadge(moodEmoji: String?, onClick: () -> Unit) {
+internal fun AvatarBadgeScope.StatusBadge(moodEmoji: String?, onClick: () -> Unit) {
     val changeLabel = stringResource(R.string.story_tray_a11y_changeMood)
-    BadgeTarget(onClick = onClick, contentDescription = changeLabel) {
-        Text(text = moodEmoji?.takeIf { it.isNotEmpty() } ?: MOOD_PROMPT_GLYPH, fontSize = 18.sp)
+    BadgeTarget(frame = layout.mood, onClick = onClick, contentDescription = changeLabel) {
+        MoodGlyph(moodEmoji?.takeIf { it.isNotEmpty() } ?: MOOD_PROMPT_GLYPH)
     }
 }
 
+/** L'emoji d'une pastille, à la taille de glyphe que la loi donne à l'humeur : elle suit la tuile, pas l'échelle du texte. */
 @Composable
-private fun BoxScope.BadgeTarget(
+private fun AvatarBadgeScope.MoodGlyph(emoji: String) {
+    Text(text = emoji, fontSize = with(LocalDensity.current) { layout.moodGlyph.dp.toSp() })
+}
+
+/**
+ * Une pastille du rail sur l'avatar d'une tuile : un disque au rectangle [frame] que la loi des ornements donne à
+ * l'humeur, cerné de son liseré, au centre d'une cible tactile de 48 dp qui déborde sans rien déplacer.
+ */
+@Composable
+private fun AvatarBadgeScope.BadgeTarget(
+    frame: AvatarBadgeFrame,
     onClick: (() -> Unit)?,
     contentDescription: String,
+    color: Color = MeeshyTheme.tokens.backgroundTertiary,
     content: @Composable () -> Unit,
 ) {
+    val rim = layout.rim.dp
+    val rimColor = MeeshyTheme.tokens.backgroundPrimary
     Box(
         modifier = Modifier
-            .align(Alignment.BottomEnd)
-            .offset(x = BADGE_TARGET_BLEED, y = BADGE_TARGET_BLEED)
-            .size(BADGE_TARGET)
+            .avatarBadge(frame.touchTarget(BADGE_TARGET.value))
             .then(
                 if (onClick != null) {
                     Modifier.clickable(role = Role.Button, onClick = onClick)
@@ -307,28 +312,13 @@ private fun BoxScope.BadgeTarget(
     ) {
         Box(
             modifier = Modifier
-                .size(StoryEntryMetrics.badge)
+                .size(width = frame.width.dp, height = frame.height.dp)
+                .drawBehind { drawCircle(rimColor, radius = size.minDimension / 2 + rim.toPx()) }
                 .clip(CircleShape)
-                .background(MeeshyTheme.tokens.backgroundTertiary),
+                .background(color),
             contentAlignment = Alignment.Center,
         ) { content() }
     }
-}
-
-@Composable
-private fun BoxScope.PresenceDot(ring: StoryRing) {
-    val presence = rememberPresence(ring.userId, ring.servedPresence)
-    val color = meeshyPresenceDotColor(presence) ?: return
-    Box(
-        modifier = Modifier
-            .align(Alignment.BottomEnd)
-            .size(PRESENCE_DOT_SIZE)
-            .clip(CircleShape)
-            .background(MeeshyTheme.tokens.backgroundPrimary)
-            .padding(3.dp)
-            .clip(CircleShape)
-            .background(color),
-    )
 }
 
 @Composable
@@ -410,12 +400,8 @@ internal fun StoryLabel(label: String, unread: Boolean, modifier: Modifier = Mod
 }
 
 private val BADGE_TARGET = 48.dp
-private val BADGE_TARGET_BLEED = (BADGE_TARGET - StoryEntryMetrics.badge) / 2
-private val ADD_BADGE = StoryEntryMetrics.badge * 0.625f
-private val ADD_TARGET_BLEED = (BADGE_TARGET - ADD_BADGE) / 2
 private const val MOOD_PROMPT_GLYPH = "\uD83D\uDCAD"
 private val DOT_SIZE = 4.dp
 private val DOT_SPACING = 3.dp
-private val PRESENCE_DOT_SIZE = 22.dp
 private const val CASCADE_DURATION_MILLIS = 260
 private const val CASCADE_START_SCALE = 0.85f

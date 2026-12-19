@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:chat": {
+      "resDir": "feature/chat/src/main/res",
+      "entries": [
+        { "catalog": "app", "iosKey": "security.verify.safetyNumber.label", "androidName": "security_verify_safety_number_label", "status": "adopted" },
+        { "catalog": "app", "iosKey": "security.verify.scan", "androidName": "security_verify_scan", "status": "adopted" },
+        { "catalog": "app", "iosKey": "security.verify.qr.a11y", "androidName": "security_verify_qr_a11y", "status": "adopted" },
+        { "catalog": "app", "iosKey": "security.verify.standing.unverified", "androidName": "security_verify_standing_unverified", "status": "adopted" },
+        { "catalog": "app", "iosKey": "security.verify.standing.partial", "androidName": "security_verify_standing_partial", "status": "adopted" },
+        { "catalog": "app", "iosKey": "security.verify.standing.verified", "androidName": "security_verify_standing_verified", "status": "adopted" },
+        { "catalog": "app", "iosKey": "security.verify.result.match", "androidName": "security_verify_result_match", "status": "adopted" },
+        { "catalog": "app", "iosKey": "security.verify.result.mismatch", "androidName": "security_verify_result_mismatch", "status": "adopted" },
+        { "catalog": "app", "iosKey": "security.verify.result.version", "androidName": "security_verify_result_version", "status": "adopted" },
+        { "catalog": "app", "iosKey": "security.verify.result.unreadable", "androidName": "security_verify_result_unreadable", "status": "adopted" },
+        { "catalog": "app", "iosKey": "security.verify.result.failed", "androidName": "security_verify_result_failed", "status": "adopted" },
+        { "catalog": "app", "iosKey": "common.ok", "androidName": "security_verify_ok", "status": "adopted" },
+        { "catalog": "app", "iosKey": "e2ee.devices.numbered", "androidName": "security_verify_device_numbered", "status": "adopted" },
+        { "catalog": "app", "iosKey": "e2ee.devices.code.digits.a11y", "androidName": "security_verify_digits_a11y", "status": "adopted" },
+        { "catalog": "app", "iosKey": "e2ee.devices.scanner.camera.a11y", "androidName": "security_verify_scanner_camera_a11y", "status": "adopted" },
+        { "catalog": "app", "iosKey": "e2ee.devices.scanner.denied", "androidName": "security_verify_scanner_denied", "status": "adopted" },
+        { "catalog": "app", "iosKey": "e2ee.devices.scanner.noCamera", "androidName": "security_verify_scanner_no_camera", "status": "adopted" },
+        { "catalog": "app", "iosKey": "e2ee.devices.scanner.simulator", "androidName": "security_verify_scanner_emulator", "status": "adopted" },
+        { "catalog": "app", "iosKey": "e2ee.devices.scanner.simulator.submit", "androidName": "security_verify_scanner_emulator_submit", "status": "adopted" },
+        { "catalog": "app", "iosKey": "conversation.e2ee.securityChange.verify", "androidName": "chat_security_key_changed_verify", "status": "adopted" }
+      ]
+    }
+  }
+}

@@ -74,6 +74,7 @@ struct ConversationOverlayMenu: View {
             // abandonne un envoi raté tout de suite et ouvre, sinon, la
             // confirmation des verdicts (pour tous / retirer / pour moi).
             onDelete: { actions.requestDelete(msg.id) },
+            onTranslateOnDevice: { [viewModel, id = msg.id] in Task { await DeviceTranslationRequesters.shared.request(messageId: id, in: viewModel) } },
             isDirect: isDirect,
             preferredTranslation: UnencryptedMessageGate.preferredTranslation(of: msg, in: viewModel),
             mentionDisplayNames: viewModel.mentionDisplayNames,

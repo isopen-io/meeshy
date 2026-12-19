@@ -1,4 +1,4 @@
-import { DATA_PROFILES, type DataProfile } from './call-data-profile';
+import { DATA_PROFILES, type PathProfile } from './call-data-profile';
 import { sectionsOf, withParameters, type Wanted } from './call-opus-sdp';
 
 /**
@@ -13,10 +13,10 @@ import { sectionsOf, withParameters, type Wanted } from './call-opus-sdp';
 
 export type VideoShape = { readonly startKbps: number; readonly minKbps: number; readonly maxKbps: number };
 
-const START_KBPS: Readonly<Record<DataProfile, number>> = { wifi: 1500, cellular: 400, economy: 200 };
+const START_KBPS: Readonly<Record<PathProfile, number>> = { wifi: 1500, cellular: 400, economy: 200 };
 const MIN_KBPS = 100;
 
-export function videoShapeFor(profile: DataProfile): VideoShape {
+export function videoShapeFor(profile: PathProfile): VideoShape {
   return { startKbps: START_KBPS[profile], minKbps: MIN_KBPS, maxKbps: DATA_PROFILES[profile].videoBitrate / 1000 };
 }
 

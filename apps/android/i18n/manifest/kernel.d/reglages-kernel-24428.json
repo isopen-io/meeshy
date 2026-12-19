@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":feature:kernel": {
+      "resDir": "feature/kernel/src/main/res",
+      "entries": [
+        {
+          "catalog": "app",
+          "iosKey": "kernel.settings",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.settings.categoryCode",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.settings.changeCode",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.settings.destroy",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.settings.journal",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.settings.newCode",
+          "status": "adopted"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "kernel.settings.ownCodes",
+          "status": "adopted"
+        }
+      ]
+    }
+  }
+}

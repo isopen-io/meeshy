@@ -42,7 +42,6 @@ struct GameLeagueDetailCard: View {
 
     var body: some View {
         Button {
-            HapticFeedback.light()
             onOpen()
         } label: {
             GameCard(tint: current.league.gemColor) {

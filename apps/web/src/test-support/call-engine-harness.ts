@@ -4,6 +4,7 @@ import type { CameraEffectsPort } from '@/lib/calls/camera-effects';
 import type { CallReports } from '@/lib/calls/call-analytics';
 import { analyticsPayload, qualityReport } from '@/lib/calls/call-analytics-report';
 import { createCaptions } from '@/lib/calls/call-captions-controller';
+import { createEngineExtras } from '@/lib/calls/engine-extras';
 import { createCallNoticeStore, createCallReactionStore } from '@/lib/calls/call-control-state';
 import { mediaFailureOf } from '@/lib/calls/call-media';
 import { createCallStore, type CallStoreApi } from '@/lib/calls/call-store';
@@ -29,6 +30,27 @@ export const track = (kind: 'audio' | 'video'): FakeTrack => {
   return self;
 };
 
+/** Une piste DISTANTE telle que le navigateur la remet : muette jusqu'à son premier paquet RTP, `unmute` à son arrivée (#12236). */
+export type SilentTrack = FakeTrack & { muted: boolean; addEventListener: (type: string, listener: () => void) => void; receivePacket: () => void };
+
+export const silentTrack = (kind: 'audio' | 'video'): SilentTrack => {
+  const listeners: Array<() => void> = [];
+  const self: SilentTrack = {
+    kind,
+    enabled: true,
+    readyState: 'live',
+    onended: null,
+    muted: true,
+    stop: () => (self.readyState = 'ended'),
+    addEventListener: (type, listener) => void (type === 'unmute' && listeners.push(listener)),
+    receivePacket: () => {
+      self.muted = false;
+      listeners.splice(0).forEach((listener) => listener());
+    },
+  };
+  return self;
+};
+
 /* Doublure de `MediaStream` : happy-dom n'en fournit pas. */
 export const stream = (tracks: readonly FakeTrack[]): MediaStream => {
   let list = [...tracks];
@@ -44,7 +66,7 @@ export const stream = (tracks: readonly FakeTrack[]): MediaStream => {
 
 export type FakeLink = PeerLink & { readonly deps: PeerLinkDeps; offers: number; restarts: number; closed: boolean; received: string[]; sent: unknown[] };
 
-export function harness(options: { readonly acks?: Record<string, unknown>; readonly activeCallId?: string | null; readonly mediaError?: Error; readonly videoRefused?: Error; readonly displayError?: Error; readonly quality?: () => QualityTick | null; readonly random?: number; readonly cameraEffects?: CameraEffectsPort; readonly acquireMedia?: CallEngineDeps['acquireMedia']; readonly acquireCamera?: CallEngineDeps['acquireCamera']; readonly acquireCameraDevice?: CallEngineDeps['acquireCameraDevice']; readonly onJoinRefusedEnded?: CallEngineDeps['onJoinRefusedEnded']; readonly reports?: CallReports } = {}) {
+export function harness(options: { readonly acks?: Record<string, unknown>; readonly activeCallId?: string | null; readonly mediaError?: Error; readonly videoRefused?: Error; readonly displayError?: Error; readonly quality?: () => QualityTick | null; readonly random?: number; readonly cameraEffects?: CameraEffectsPort; readonly acquireMedia?: CallEngineDeps['acquireMedia']; readonly acquireCamera?: CallEngineDeps['acquireCamera']; readonly acquireCameraDevice?: CallEngineDeps['acquireCameraDevice']; readonly onJoinRefusedEnded?: CallEngineDeps['onJoinRefusedEnded']; readonly reports?: CallReports; readonly mediaGranted?: CallEngineDeps['mediaGranted']; readonly ringWarmup?: boolean } = {}) {
   resetCallTransportForTests();
   let qualityDeps: QualityLoopDeps | null = null;
   const store: CallStoreApi = createCallStore();
@@ -120,6 +142,7 @@ export function harness(options: { readonly acks?: Record<string, unknown>; read
         received: [],
         sent: [],
         offer: async () => void (link.offers += 1),
+        answer: async () => void link.received.push('answer-released'),
         receiveDescription: async (description) => void link.received.push(description.type),
         receiveCandidate: async () => void link.received.push('candidate'),
         setVideoTrack: async (sent) => void link.sent.push(sent),
@@ -162,8 +185,11 @@ export function harness(options: { readonly acks?: Record<string, unknown>; read
     tones: { start: (kind) => void tones.push(`start:${kind}`), stop: () => void tones.push('stop'), cue: (kind) => void tones.push(`cue:${kind}`), prime: () => undefined },
     ringLabel: () => 'Appel entrant',
     random: () => options.random ?? 0.99,
+    createExtras: createEngineExtras,
     createCaptions: (ctx) => createCaptions(ctx, { speech: null, language: () => 'fr', prism: () => ['fr'], viewerName: () => 'Moi', newId: () => 'w-1', elapsed: () => clock, serverMayHearCaptions: () => true }),
     ...(options.cameraEffects === undefined ? {} : { cameraEffects: options.cameraEffects }),
+    ringWarmup: options.ringWarmup === true,
+    ...(options.mediaGranted === undefined ? {} : { mediaGranted: options.mediaGranted }),
     ...(options.onJoinRefusedEnded === undefined ? {} : { onJoinRefusedEnded: options.onJoinRefusedEnded }),
   };
   const engine = createCallEngine(deps);

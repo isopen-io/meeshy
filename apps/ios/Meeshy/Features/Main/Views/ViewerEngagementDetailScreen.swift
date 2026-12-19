@@ -69,7 +69,6 @@ struct ViewerEngagementDetailScreen: View {
 
     private var backButton: some View {
         Button {
-            HapticFeedback.light()
             onBack()
         } label: {
             Image(systemName: "chevron.backward")
@@ -142,7 +141,6 @@ struct ViewerEngagementDetailScreen: View {
 
     private var profileButton: some View {
         Button {
-            HapticFeedback.light()
             onOpenProfile()
         } label: {
             Label(String(localized: "viewer.engagement.openProfile", defaultValue: "Voir le profil", bundle: .main),

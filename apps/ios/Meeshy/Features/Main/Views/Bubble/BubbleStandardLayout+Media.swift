@@ -214,7 +214,6 @@ extension BubbleStandardLayout {
             .contentShape(Rectangle())
             .onTapGesture {
                 guard reply.reference.opensQuotedTarget else { return }
-                HapticFeedback.light()
                 if reply.isStory {
                     onStoryReplyTap?(reply.reference.messageId)
                 } else {
@@ -383,7 +382,6 @@ fileprivate struct BubbleGridCell: View {
         // trop cher devant l'ouverture d'un média, c'est CE modificateur qu'on
         // retire — le geste de la bulle, lui, ne coûte rien.
         .modifier(QuickReactionDoubleTap(isEnabled: canReactPerImage) {
-            HapticFeedback.medium()
             meeshyWithMotion(.rise, reduceMotion: reduceMotion) { showReactionPicker = true }
         })
         .onTapGesture(perform: handleTap)
@@ -472,7 +470,6 @@ fileprivate struct BubbleGridCell: View {
         // tombait sur celui de la cellule et ouvrait le menu d'édition du
         // message. Il ouvre le sélecteur de CETTE pièce, comme la photo.
         .modifier(QuickReactionDoubleTap(isEnabled: canReactPerImage) {
-            HapticFeedback.medium()
             meeshyWithMotion(.rise, reduceMotion: reduceMotion) { showReactionPicker = true }
         })
         .modifier(MessagePieceLongPress(attachmentId: attachment.id, enabled: offersPiecePreview))
@@ -590,7 +587,6 @@ fileprivate struct BubbleGridCell: View {
     private func handleTap() {
         guard !attachmentIsProtected || isRevealed else { return handleReveal() }
         openFullscreen()
-        HapticFeedback.light()
     }
 
     /// L'ouverture elle-même, sans la garde de révélation.
@@ -621,10 +617,8 @@ fileprivate struct BubbleGridCell: View {
     private func handleReveal() {
         switch ProtectedContentTap.resolve(cell: attachment) {
         case .openFullscreen(let media):
-            HapticFeedback.medium()
             onOpenProtected(media)
         case .revealInPlace:
-            HapticFeedback.medium()
             meeshyWithMotion(.rise, reduceMotion: reduceMotion) {
                 _ = revealedAttachmentIds.insert(attachment.id)
             }

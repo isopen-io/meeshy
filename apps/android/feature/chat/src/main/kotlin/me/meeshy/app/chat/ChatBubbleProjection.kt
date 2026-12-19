@@ -171,7 +171,8 @@ private fun List<LocalMessage>.toBubbles(
     // #5189 — drop cache entries for messages no longer in the visible window
     // (hidden, or paged out) before they'd otherwise sit unused forever.
     bubbleMemo.retain(visible.mapTo(mutableSetOf()) { it.message.id })
-    return visible.map { local ->
+    // #24663 / #24664 — l'en-tête, l'identité et les drapeaux d'une suite se posent sur le membre qui peut les porter.
+    return ChatGroupBearers.elect(visible.map { local ->
         val inputs = rowInputs[local.message.id] ?: ChatRowInputs.Standalone
         bubbleMemo.build(
             local = local,
@@ -191,7 +192,7 @@ private fun List<LocalMessage>.toBubbles(
             isLastInGroup = inputs.isLastInGroup,
             isLastReceivedMessage = inputs.isLastReceived,
         )
-    }
+    })
 }
 
 /**

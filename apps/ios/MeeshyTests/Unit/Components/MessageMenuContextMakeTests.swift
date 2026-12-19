@@ -89,8 +89,15 @@ final class MessageMenuContextMakeTests: XCTestCase {
         }
     }
 
-    private func make(_ message: Message, _ authority: ConversationMenuAuthority) -> MessageMenuContext {
-        MessageMenuContext.make(message: message, facts: MessageMenuFacts(), authority: authority, now: now)
+    private func make(
+        _ message: Message,
+        _ authority: ConversationMenuAuthority,
+        deviceTranslation: DeviceTranslationCapability = .unavailable
+    ) -> MessageMenuContext {
+        MessageMenuContext.make(
+            message: message, facts: MessageMenuFacts(deviceTranslation: deviceTranslation),
+            authority: authority, now: now
+        )
     }
 
     private func actionItems(_ ctx: MessageMenuContext) -> [MoreItem] {
@@ -438,7 +445,7 @@ final class MessageMenuContextMakeTests: XCTestCase {
     /// elle est offerte, mais par l'APPAREIL (`DeviceTranslationCoordinator`) —
     /// jamais par la vue Langue, qui ne sait demander qu'au serveur.
     func test_make_endToEnd_offersTranslationOnDeviceOnly() {
-        let ctx = make(message(mine: false), authority(viewer(), encryptionMode: "e2ee"))
+        let ctx = make(message(mine: false), authority(viewer(), encryptionMode: "e2ee"), deviceTranslation: .available)
         XCTAssertFalse(ctx.canTranslate)
         XCTAssertTrue(ctx.translatesOnDevice)
         XCTAssertTrue(MessageActionResolver.primaryActions(ctx).contains(.translate))
@@ -446,6 +453,29 @@ final class MessageMenuContextMakeTests: XCTestCase {
         let served = make(message(mine: false), authority(viewer()))
         XCTAssertTrue(served.canTranslate)
         XCTAssertFalse(served.translatesOnDevice)
+    }
+
+    /// #12628 — l'appareil ne sait pas traduire : en E2EE « Traduire » n'est pas offert, et rien ne va au serveur.
+    func test_make_endToEndWithoutDeviceTranslation_offersNoTranslation() {
+        let ctx = make(message(mine: false), authority(viewer(), encryptionMode: "e2ee"), deviceTranslation: .unavailable)
+        XCTAssertFalse(ctx.canTranslate)
+        XCTAssertFalse(ctx.translatesOnDevice)
+        XCTAssertFalse(MessageActionResolver.primaryActions(ctx).contains(.translate))
+        XCTAssertFalse(infoItems(ctx).contains(.language))
+    }
+
+    /// #12628 — la capacité du système suit la disponibilité du moteur d'Apple (iOS 18+).
+    func test_systemDeviceTranslationCapability_followsTheAppleEngineAvailability() {
+        let expected: DeviceTranslationCapability
+        if #available(iOS 18.0, *) { expected = .available } else { expected = .unavailable }
+        XCTAssertEqual(SystemDeviceTranslationCapability().current, expected)
+    }
+
+    /// #12628 — hors E2EE la capacité de l'appareil ne change rien : le serveur traduit.
+    func test_make_served_ignoresTheDeviceCapability() {
+        let ctx = make(message(mine: false), authority(viewer()), deviceTranslation: .unavailable)
+        XCTAssertTrue(ctx.canTranslate)
+        XCTAssertFalse(ctx.translatesOnDevice)
     }
 
     /// Une note vocale en E2EE : ni transcription, ni traduction serveur — la

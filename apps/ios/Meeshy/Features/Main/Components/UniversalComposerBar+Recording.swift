@@ -27,18 +27,21 @@ extension UniversalComposerBar {
         let borderFocused: [Color] = protection.map { [$0.tint.opacity(0.8), $0.tint.opacity(0.6)] }
             ?? [accent.opacity(0.55), MeeshyColors.indigo600.opacity(0.45)]
 
-        // La ligne décide (#24353) : micro et baguette au palier court, puis seulement du texte.
+        // La ligne décide (#24353) : le micro puis la baguette au début du champ, au palier court (#24651).
         let placement = linePlacement
-        let micShown = placement.mic
         return HStack(alignment: .bottom, spacing: 0) {
-            if micShown {
-                ComposerMicHoldDoor(tint: iconTint, onStart: startRecording)
-                    .meeshyPopTransition()
+            // Sa cible de 44 pt déborde du champ sans le grandir, comme celle du (@).
+            // Le premier disque s'écarte du bord du champ (#24699).
+            if placement.mic || placement.wand == .field {
+                HStack(spacing: 0) {
+                    if placement.mic { ComposerMicHoldDoor(tint: iconTint, onStart: startRecording).meeshyPopTransition() }
+                    if placement.wand == .field { wandButton.padding(.vertical, -(MeeshyControlSize.tapTarget - ComposerBarMetrics.controlSide) / 2).meeshyPopTransition() }
+                }
+                .padding(.leading, ComposerBarMetrics.fieldStartDoorPadding)
             }
-            if placement.wand == .field { wandButton.meeshyPopTransition() }
 
             // Panneau ouvert, le champ n'a pas le focus : toucher le TEXTE rend le clavier, les portes restent à elles.
-            fieldTextArea(micShown: micShown)
+            fieldTextArea(leadingDoor: placement.wand == .field || placement.mic)
                 .overlay {
                     if showAttachOptions {
                         Color.clear
@@ -47,8 +50,8 @@ extension UniversalComposerBar {
                     }
                 }
 
-            // L'emoji, (@) puis la photo ou la langue, en COLONNE du champ (loi 10, A1).
-            if placement.emoji { emojiDoor.meeshyPopTransition() }
+            // (@) puis la photo ou la langue, en COLONNE du champ (loi 10, A1). Plus de porte emoji (#24592) :
+            // la rangée d'emojis naît du texte tapé ou du clavier emoji.
             ComposerFieldTrailingDoors(offersMentions: placement.mention == .field, accent: servedAccent,
                                        mostActive: mostActiveMentions, onMention: { text = ComposerMentionTrigger.opening(text); focusTextField() }) { fieldEnd }
         }
@@ -75,14 +78,14 @@ extension UniversalComposerBar {
     }
 
     /// Le texte et son placeholder ; panneau ouvert, le champ sans focus.
-    private func fieldTextArea(micShown: Bool) -> some View {
+    private func fieldTextArea(leadingDoor: Bool) -> some View {
         ZStack(alignment: .leading) {
             if text.isEmpty {
                 Text(fieldPlaceholder)
                     .font(MeeshyFont.relative(ComposerBarMetrics.placeholderSize))
                     .lineLimit(1)
                     .foregroundColor(placeholderColor)
-                    .padding(.leading, micShown ? 2 : 16)
+                    .padding(.leading, leadingDoor ? 2 : 16)
                     .padding(.trailing, MeeshySpacing.xs)
             }
 
@@ -91,7 +94,7 @@ extension UniversalComposerBar {
                 .background { composerPasteInterceptor }.background(ComposerKeyboardStickerReader(acceptsKeyboardStickers: stickerDrawer != nil) { ComposerKeyboardStickers.deliver($0, to: stickerDrawer) })
                 .focused($isFocused)
                 .foregroundColor(textColor)
-                .padding(.leading, micShown ? 2 : 16)
+                .padding(.leading, leadingDoor ? 2 : 16)
                 .padding(.trailing, MeeshySpacing.xs)
                 .lineLimit(textLineRange)
                 .font(MeeshyFont.relative(ComposerBarMetrics.textSize * MessageTextScale.factor(pendingEffects.wrappedValue.flags.textScaleStep))) // #23152
@@ -132,11 +135,10 @@ extension UniversalComposerBar {
 
     // MARK: - La bande du vocal (#24360)
 
-    /// L'onde en miroir et le compteur, dans la bande au-dessus du champ (I1, I2) ; ■ joint l'audio (I7).
+    /// Le spectre d'un bord à l'autre et le compteur par-dessus, dans la bande au-dessus du champ (I1, I2, #24717) ; ■ joint l'audio (I7).
     var voiceBand: some View {
         ComposerVoiceBand(duration: effectiveDuration, limit: recordingLimit, levels: externalAudioLevels,
-                          tint: style == .dark ? Color.white : servedAccent, textColor: textColor,
-                          reduceMotion: reduceMotion, onStop: stopRecordingToAttachment)
+                          textColor: textColor, reduceMotion: reduceMotion, onStop: stopRecordingToAttachment)
     }
 
     /// Le champ dit « Écrire… » pendant la prise : on y écrit en parlant (I4).

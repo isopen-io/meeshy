@@ -70,18 +70,21 @@ final class ComposerLiquidGlassPanelSourceGuardTests: XCTestCase {
                        "le verre passe par l'atome adaptatif du SDK, jamais par `glassEffect` en direct")
     }
 
-    /// L'appui long sur le sticker posé à droite du champ ouvre la vue des
-    /// Instants (#23220), et VoiceOver garde son action nommée ; les cadres à
-    /// mots restent l'affaire du bouton d'envoi quand il paraît.
-    func test_suggestedSticker_opensTheInstantsOnLongPress() throws {
+    /// L'appui long sur le sticker de la barre, suggéré ou générique, ouvre la
+    /// feuille des stickers vivants (#24574), et VoiceOver garde son action
+    /// nommée ; Envoyer ne porte plus les cadres à mots.
+    func test_barSticker_opensTheLiveStickerSheetOnLongPress() throws {
         let button = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Components/ComposerSuggestedStickerButton.swift"))
-        XCTAssertTrue(button.contains("LongPressGesture"), "l'appui long sur le sticker ouvre les Instants")
-        XCTAssertTrue(button.contains("onInstants()"), "l'appui long ouvre les Instants")
-        XCTAssertTrue(button.contains("accessibilityAction(named:"), "VoiceOver atteint les Instants par une action nommée")
-        XCTAssertTrue(try Self.source().contains("onInstants: { openStickerDrawer(instants: true) }"),
-                      "la barre mène l'appui long au panneau, sur les Instants")
-        XCTAssertTrue(try Self.source().contains("onTextStickers: offersTextStickers ? { showTextStickerSheet = true } : nil"),
-                      "le bouton d'envoi garde les cadres à mots quand l'hôte sait les envoyer")
+        XCTAssertTrue(button.contains("LongPressGesture"), "l'appui long sur le sticker ouvre la feuille")
+        XCTAssertTrue(button.contains("onLiveStickers"), "l'appui long ouvre les stickers vivants")
+        XCTAssertTrue(button.contains("ComposerNamedHoldAction(name: Self.liveStickersActionName"),
+                      "VoiceOver atteint la feuille par une action nommée")
+        let trailing = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/Main/Components/ComposerSendButton.swift"))
+        XCTAssertTrue(trailing.contains("onHold: onLiveStickers ?? onOpenSticker"),
+                      "le sticker générique ouvre aussi la feuille à l'appui long")
+        let layout = try Self.source()
+        XCTAssertTrue(layout.contains("onLiveStickers: liveStickerOpener"), "la barre mène l'appui long à la feuille")
+        XCTAssertFalse(layout.contains("onTextStickers:"), "Envoyer n'ouvre plus les cadres à mots")
     }
 
     func test_textStickerPastille_isGone() throws {

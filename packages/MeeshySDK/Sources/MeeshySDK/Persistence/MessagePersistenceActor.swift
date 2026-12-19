@@ -20,6 +20,8 @@ public actor MessagePersistenceActor {
     /// `DependencyContainer`); `nil` until then (cold-start reactions simply
     /// carry no ownership until the next refresh, never the wrong owner).
     private(set) var currentUserId: String?
+    /// La mémoire du compte : cette conversation est-elle apprise chiffrée de bout en bout (`ServedSignalAdmission`) ?
+    public nonisolated let conversationSeals: ServedSignalAdmission.ConversationSeals?
 
     enum WriteOperation: Sendable {
         case reconcileBatch([IncomingMessageData])
@@ -35,9 +37,10 @@ public actor MessagePersistenceActor {
         case readStatusSummary(conversationId: String, summary: ReadStatusSummary, currentUserId: String)
     }
 
-    public init(dbWriter: any DatabaseWriter, currentUserId: String? = nil) {
+    public init(dbWriter: any DatabaseWriter, currentUserId: String? = nil, conversationSeals: ServedSignalAdmission.ConversationSeals? = nil) {
         self.dbWriter = dbWriter
         self.currentUserId = currentUserId
+        self.conversationSeals = conversationSeals
         let (stream, continuation) = AsyncStream.makeStream(of: WriteOperation.self)
         self.writeStream = stream
         self.writeContinuation = continuation

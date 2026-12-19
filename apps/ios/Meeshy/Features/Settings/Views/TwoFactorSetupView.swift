@@ -132,7 +132,6 @@ struct TwoFactorSetupView: View {
 
                     Button {
                         ExpiringClipboard.write(setup.secret)
-                        HapticFeedback.light()
                         copiedKey = true
                         delays.run(after: .seconds(2)) { copiedKey = false }
                     } label: {
@@ -155,7 +154,6 @@ struct TwoFactorSetupView: View {
             }
 
             Button {
-                HapticFeedback.medium()
                 animate { step = .enterCode(setup) }
             } label: {
                 Text(String(localized: "2fa_next_button", defaultValue: "Suivant"))
@@ -212,7 +210,6 @@ struct TwoFactorSetupView: View {
             }
 
             Button {
-                HapticFeedback.medium()
                 submitVerification()
             } label: {
                 HStack(spacing: MeeshySpacing.sm) {
@@ -236,7 +233,6 @@ struct TwoFactorSetupView: View {
             .disabled(verificationCode.count != 6 || verifying)
 
             Button {
-                HapticFeedback.light()
                 animate { step = .showSecret(setup) }
             } label: {
                 Text(String(localized: "2fa_back_to_qr", defaultValue: "Retour au QR code"))
@@ -292,7 +288,6 @@ struct TwoFactorSetupView: View {
             .accessibilityLabel(copiedCodes ? String(localized: "a11y_copied", defaultValue: "Copié") : String(localized: "2fa_copy_all_codes", defaultValue: "Copier tous les codes"))
 
             Button {
-                HapticFeedback.medium()
                 onComplete()
             } label: {
                 Text(String(localized: "2fa_done_button", defaultValue: "Terminer"))
@@ -344,7 +339,6 @@ struct TwoFactorSetupView: View {
                 .multilineTextAlignment(.center)
 
             Button {
-                HapticFeedback.light()
                 initiateSetup()
             } label: {
                 Text(String(localized: "2fa_retry", defaultValue: "Réessayer"))
@@ -479,7 +473,6 @@ struct TwoFactorDisableView: View {
                     }
 
                     Button {
-                        HapticFeedback.medium()
                         submitDisable()
                     } label: {
                         HStack(spacing: MeeshySpacing.sm) {
@@ -582,7 +575,6 @@ struct TwoFactorBackupCodesView: View {
                                     .foregroundStyle(theme.textSecondary)
 
                                 Button {
-                                    HapticFeedback.light()
                                     codeSubmitted = false
                                     verificationCode = ""
                                     viewModel.clearError()
@@ -702,7 +694,6 @@ struct TwoFactorBackupCodesView: View {
                 }
 
             Button {
-                HapticFeedback.medium()
                 loadCodes()
             } label: {
                 Text(String(localized: "2fa_generate_codes", defaultValue: "Générer les codes"))

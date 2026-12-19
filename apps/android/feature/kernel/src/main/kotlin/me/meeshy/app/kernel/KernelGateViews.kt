@@ -1,5 +1,7 @@
 package me.meeshy.app.kernel
 
+import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -19,6 +21,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -148,26 +151,28 @@ private fun pauseLabel(pauseMs: Long): String = when (pauseMs / HOUR_MS) {
 }
 
 @Composable
-internal fun problemLine(problem: KernelProblem): String = stringResource(
-    when (problem) {
-        KernelProblem.UNAVAILABLE -> R.string.kernel_error_unavailable
-        KernelProblem.LOCKED -> R.string.kernel_error_locked
-        KernelProblem.PASSWORD -> R.string.kernel_error_password
-        KernelProblem.CATEGORY_CLOSED -> R.string.kernel_error_categoryClosed
-        KernelProblem.DESTROYED -> R.string.kernel_error_destroyed
-        KernelProblem.GENERIC -> R.string.kernel_error_generic
-    },
-)
+internal fun problemLine(problem: KernelProblem): String = stringResource(problemRes(problem))
+
+@StringRes
+internal fun problemRes(problem: KernelProblem): Int = when (problem) {
+    KernelProblem.UNAVAILABLE -> R.string.kernel_error_unavailable
+    KernelProblem.LOCKED -> R.string.kernel_error_locked
+    KernelProblem.PASSWORD -> R.string.kernel_error_password
+    KernelProblem.CATEGORY_CLOSED -> R.string.kernel_error_categoryClosed
+    KernelProblem.DESTROYED -> R.string.kernel_error_destroyed
+    KernelProblem.GENERIC -> R.string.kernel_error_generic
+}
 
 @Composable
-internal fun categoryTitle(category: KernelCategory): String = stringResource(
-    when (category) {
-        KernelCategory.IMAGE -> R.string.kernel_category_image
-        KernelCategory.VIDEO -> R.string.kernel_category_video
-        KernelCategory.DOCUMENT -> R.string.kernel_category_document
-        KernelCategory.AUDIO -> R.string.kernel_category_audio
-    },
-)
+internal fun categoryTitle(category: KernelCategory): String = stringResource(categoryTitleRes(category))
+
+@StringRes
+internal fun categoryTitleRes(category: KernelCategory): Int = when (category) {
+    KernelCategory.IMAGE -> R.string.kernel_category_image
+    KernelCategory.VIDEO -> R.string.kernel_category_video
+    KernelCategory.DOCUMENT -> R.string.kernel_category_document
+    KernelCategory.AUDIO -> R.string.kernel_category_audio
+}
 
 /** N5 — l'écran plein, rouge sombre, avant l'essai qui détruirait le Kernel. */
 @Composable
@@ -212,21 +217,25 @@ internal fun KernelFinalWarning(onContinue: () -> Unit, onCancel: () -> Unit) {
     }
 }
 
-/** N4 — la pause imposée : un compte à rebours, puis l'hôte relit l'état. */
+/**
+ * N4 — la pause imposée : un compte à rebours, puis le pavé revient, même hors ligne (#24443). L'échéance se juge sur
+ * [now], l'horloge du coffre, celle-là même qui rejuge la phase quand [onElapsed] part.
+ */
 @Composable
-internal fun KernelLockout(untilEpochMs: Long, failures: Int, onElapsed: () -> Unit, onDestroyRequest: () -> Unit) {
-    var left by remember(untilEpochMs) { mutableLongStateOf(KernelUnlockLaw.pauseLeftMs(untilEpochMs, System.currentTimeMillis())) }
+internal fun KernelLockout(untilEpochMs: Long, failures: Int, now: () -> Long, onElapsed: () -> Unit, onDestroyRequest: () -> Unit) {
+    val clock by rememberUpdatedState(now)
+    var left by remember(untilEpochMs) { mutableLongStateOf(KernelUnlockLaw.pauseLeftMs(untilEpochMs, clock())) }
     LaunchedEffect(untilEpochMs) {
         while (left > 0) {
             delay(TICK_MS)
-            left = KernelUnlockLaw.pauseLeftMs(untilEpochMs, System.currentTimeMillis())
+            left = KernelUnlockLaw.pauseLeftMs(untilEpochMs, clock())
         }
         onElapsed()
     }
     val until = DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(untilEpochMs))
     val untilLabel = stringResource(R.string.kernel_pause_until) + " " + until
     GateColumn {
-        Icon(MeeshyIcons.Lock, contentDescription = null, tint = MeeshyTheme.tokens.textSecondary, modifier = Modifier.size(GATE_GLYPH))
+        Icon(MeeshyIcons.Hourglass, contentDescription = null, tint = MeeshyTheme.tokens.textSecondary, modifier = Modifier.size(GATE_GLYPH))
         GateTitle(stringResource(R.string.kernel_pause_title))
         GateBody(stringResource(R.string.kernel_pause_body, failures))
         Text(
@@ -266,7 +275,10 @@ internal fun KernelDestroyed(atEpochMs: Long?, byFailures: Boolean, onRecreate: 
     }
 }
 
-/** N14 — détruire : le mot tapé est vérifié ici, le mot de passe du compte par la passerelle. */
+/**
+ * N14 — détruire : le mot tapé est vérifié ici, le mot de passe du compte par la passerelle. Le retour système referme
+ * la confirmation (la feuille d'iOS) ; pendant l'envoi, il est intercepté sans effet.
+ */
 @Composable
 internal fun KernelDestroyConfirm(
     isWorking: Boolean,
@@ -281,6 +293,7 @@ internal fun KernelDestroyConfirm(
     var failed by remember { mutableStateOf(false) }
     var submitting by remember { mutableStateOf(false) }
     val mayDestroy = KernelConfirmLaw.mayDestroy(word, expected, password, submitting || isWorking)
+    BackHandler { if (!submitting && !isWorking) onClose() }
     GateColumn {
         GateTitle(stringResource(R.string.kernel_destroy_title))
         GateBody(stringResource(R.string.kernel_destroy_body))

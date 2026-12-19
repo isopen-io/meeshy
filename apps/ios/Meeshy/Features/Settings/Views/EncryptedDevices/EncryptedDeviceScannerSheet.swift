@@ -1,4 +1,3 @@
-import AVFoundation
 import SwiftUI
 import MeeshyUI
 
@@ -11,8 +10,6 @@ struct EncryptedDeviceScannerSheet: View {
     /// L'appareil qu'on approuve, si le lecteur a été ouvert depuis sa feuille.
     let expected: EndToEndOwnDevice?
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.openURL) private var openURL
-    @State private var access: AVAuthorizationStatus = AVCaptureDevice.authorizationStatus(for: .video)
     private var theme: ThemeManager { ThemeManager.shared }
 
     var body: some View {
@@ -23,11 +20,9 @@ struct EncryptedDeviceScannerSheet: View {
                     .foregroundStyle(theme.textSecondary)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
-                camera
-                    .frame(maxWidth: .infinity)
-                    .aspectRatio(1, contentMode: .fit)
-                    .clipShape(RoundedRectangle(cornerRadius: MeeshyRadius.lg))
-                EncryptedDeviceSimulatorEntry { payload in Task { await model.scanned(payload, expecting: expected?.deviceId) } }
+                QRCodeScannerPane(isPaused: model.pendingApproval != nil || model.notice != nil) { payload in
+                    Task { await model.scanned(payload, expecting: expected?.deviceId) }
+                }
                 Spacer(minLength: 0)
             }
             .padding(MeeshySpacing.lg)
@@ -40,7 +35,6 @@ struct EncryptedDeviceScannerSheet: View {
                 }
             }
         }
-        .task { await requestAccessIfNeeded() }
         // Les liaisons ne font RIEN quand l'alerte se ferme : seuls ses deux
         // boutons décident, avec la confirmation qu'ils ont présentée (audit
         // #13009 — une liaison qui annulait vidait l'état avant la tâche
@@ -92,82 +86,5 @@ struct EncryptedDeviceScannerSheet: View {
             enrolled.formatted(date: .abbreviated, time: .shortened)
         )
         return when + "\n\n" + warning
-    }
-
-    @ViewBuilder
-    private var camera: some View {
-        switch access {
-        case .authorized where AVCaptureDevice.default(for: .video) != nil:
-            QRCodeCameraView(isPaused: model.pendingApproval != nil || model.notice != nil) { payload in
-                Task { await model.scanned(payload, expecting: expected?.deviceId) }
-            }
-            .accessibilityLabel(String(localized: "e2ee.devices.scanner.camera.a11y", defaultValue: "Caméra, en attente d’un code", bundle: .main))
-        case .denied, .restricted:
-            cameraUnavailable(
-                text: String(localized: "e2ee.devices.scanner.denied", defaultValue: "Meeshy n’a pas accès à la caméra. Autorisez-la dans Réglages pour lire le code.", bundle: .main),
-                showsSettings: true
-            )
-        case .notDetermined:
-            ProgressView()
-        default:
-            cameraUnavailable(
-                text: String(localized: "e2ee.devices.scanner.noCamera", defaultValue: "Pas de caméra : lisez le code de cet appareil depuis l’autre.", bundle: .main),
-                showsSettings: false
-            )
-        }
-    }
-
-    private func cameraUnavailable(text: String, showsSettings: Bool) -> some View {
-        VStack(spacing: MeeshySpacing.md) {
-            Image(systemName: "camera.fill")
-                .font(MeeshyFont.relative(MeeshyIconSize.xxxl))
-                .foregroundStyle(theme.textMuted)
-                .accessibilityHidden(true)
-            Text(text)
-                .font(MeeshyFont.relative(MeeshyFont.subheadSize))
-                .foregroundStyle(theme.textSecondary)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
-            if showsSettings, let url = URL(string: UIApplication.openSettingsURLString) {
-                Button(String(localized: "e2ee.devices.scanner.openSettings", defaultValue: "Ouvrir Réglages", bundle: .main)) { openURL(url) }
-                    .font(MeeshyFont.relative(MeeshyFont.labelSize, weight: .semibold))
-                    .frame(minHeight: MeeshyControlSize.tapTarget)
-            }
-        }
-        .padding(MeeshySpacing.lg)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(theme.inputBackground)
-    }
-
-    private func requestAccessIfNeeded() async {
-        guard access == .notDetermined else { return }
-        _ = await AVCaptureDevice.requestAccess(for: .video)
-        access = AVCaptureDevice.authorizationStatus(for: .video)
-    }
-}
-
-/// Le simulateur n'a pas de caméra : sa SEULE entrée est un champ où coller le
-/// texte du code, pour la recette. Le champ n'existe pas sur un appareil.
-private struct EncryptedDeviceSimulatorEntry: View {
-    let onSubmit: (String) -> Void
-    @State private var text = ""
-
-    var body: some View {
-        #if targetEnvironment(simulator)
-        HStack(spacing: MeeshySpacing.sm) {
-            TextField(String(localized: "e2ee.devices.scanner.simulator", defaultValue: "Code (simulateur)", bundle: .main), text: $text)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .accessibilityIdentifier("e2ee.devices.scanner.simulator.field")
-            Button(String(localized: "e2ee.devices.scanner.simulator.submit", defaultValue: "Lire", bundle: .main)) {
-                onSubmit(text.trimmingCharacters(in: .whitespacesAndNewlines))
-                text = ""
-            }
-            .accessibilityIdentifier("e2ee.devices.scanner.simulator.submit")
-            .frame(minHeight: MeeshyControlSize.tapTarget)
-        }
-        #else
-        EmptyView()
-        #endif
     }
 }

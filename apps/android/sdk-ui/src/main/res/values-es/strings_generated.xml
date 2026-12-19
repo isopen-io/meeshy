@@ -178,8 +178,13 @@
     <string name="composer_attach_photo">Fotos</string>
     <string name="composer_attach_sticker_tile">Sticker</string>
     <string name="composer_recording_cancel">Cancelar la grabación</string>
+    <string name="composer_recording_in_progress">Grabación en curso</string>
     <string name="composer_recording_send">Enviar el mensaje de voz</string>
+    <string name="composer_recording_slide_to_cancel">Desliza para cancelar</string>
+    <string name="composer_recording_slide_up_to_keep">Desliza hacia arriba para mantener</string>
+    <string name="composer_recording_stop">Detener y adjuntar el audio</string>
     <string name="composer_recording_stop_and_attach">Detener y añadir a los adjuntos</string>
+    <string name="composer_recording_stop_and_attach_hint">Añade el mensaje de voz a los adjuntos para editarlo antes de enviarlo</string>
     <string name="connection_a11y_with_user">%1$s — %2$s</string>
     <string name="connection_action_accept">Aceptar</string>
     <string name="connection_action_add">Añadir</string>
@@ -252,12 +257,10 @@
     <string name="focal_call_audio_missed">Llamada de voz perdida</string>
     <string name="focal_call_audio_ongoing">Llamada de voz en curso</string>
     <string name="focal_call_callback_action">Devolver la llamada</string>
-    <string name="focal_call_callback_hint_double_tap">Toca dos veces para devolver la llamada</string>
     <string name="focal_call_cancelled">Llamada cancelada</string>
     <string name="focal_call_details_action">Detalles de la llamada</string>
     <string name="focal_call_incoming">Entrante</string>
     <string name="focal_call_incoming_suffix">entrante</string>
-    <string name="focal_call_join_a11y_hint_double_tap">Toca dos veces para unirte a la llamada</string>
     <string name="focal_call_join_action">Unirse a la llamada</string>
     <string name="focal_call_join_hint">Toca para unirte</string>
     <string name="focal_call_journal_hide">Ocultar la transcripción</string>
@@ -614,6 +617,7 @@
     <string name="viewer_engagement_reposts_other">%1$d republicaciones</string>
     <string name="viewer_engagement_shares_one">%1$d compartido</string>
     <string name="viewer_engagement_shares_other">%1$d compartidos</string>
+    <string name="viewer_keep_in_kernel">Añadir al Kernel</string>
     <string name="viewer_media_unavailable">Este archivo ya no está disponible</string>
     <string name="viewer_more">Más</string>
     <string name="viewer_position">Archivo %1$d de %2$d</string>

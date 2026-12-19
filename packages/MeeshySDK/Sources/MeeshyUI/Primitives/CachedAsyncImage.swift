@@ -299,6 +299,9 @@ public struct CachedAvatarImage: View {
 
     @State private var image: UIImage?
     @State private var thumbHashImage: UIImage?
+    /// L'adresse que la vue sert MAINTENANT, lue dans l'état partagé et non dans la copie figée
+    /// de la vue : une cellule recyclée change d'auteur pendant qu'un portrait est en route.
+    @State private var servedURL: String?
 
     public init(urlString: String?, thumbHash: String? = nil, name: String, size: CGFloat, accentColor: String, secondaryColor: String? = nil, imageLoader: any MediaImageLoading = CoordinatorImageLoader.images) {
         self.urlString = urlString; self.thumbHash = thumbHash; self.name = name; self.size = size; self.accentColor = accentColor
@@ -358,17 +361,19 @@ public struct CachedAvatarImage: View {
     }
 
     private func loadAvatar(for currentUrlString: String?) async {
+        servedURL = currentUrlString
         guard let currentUrlString, !currentUrlString.isEmpty else { return }
         let resolved = AvatarImageWarmup.cacheKey(for: currentUrlString)
         let maxPixel = AvatarImageWarmup.maxPixelSize(forAvatarOf: size)
         if image != nil,
            DiskCacheStore.cachedImage(for: resolved, maxPixelSize: maxPixel) != nil
             || DiskCacheStore.cachedImage(for: resolved) != nil { return }
-        if let loaded = await imageLoader.image(for: resolved, maxPixelSize: maxPixel) {
-            if self.urlString == currentUrlString {
-                withAnimation(.easeIn(duration: 0.15)) { self.image = loaded }
-            }
-        }
+        // `self.urlString` est celle de la copie figée au lancement : la comparer à l'adresse
+        // chargée est toujours vrai. Seul l'état dit que la cellule, recyclée, montre désormais
+        // quelqu'un d'autre — un portrait arrivé en retard se jette (#24678).
+        guard let loaded = await imageLoader.image(for: resolved, maxPixelSize: maxPixel),
+              !Task.isCancelled, servedURL == currentUrlString else { return }
+        withAnimation(.easeIn(duration: 0.15)) { self.image = loaded }
     }
 }
 
@@ -378,9 +383,17 @@ public struct CachedBannerImage: View {
     public let fallbackColor: String
     public let height: CGFloat
     let imageLoader: any MediaImageLoading
+    private var surface: EntityBannerSurface? = nil
 
     @State private var image: UIImage?
     @State private var thumbHashImage: UIImage?
+
+    /// La bannière d'une ENTITÉ (#22624) : elle prend la hauteur que la loi donne à sa `surface` pour la largeur qu'on
+    /// lui propose, au lieu d'une cote remise par l'hôte. Le décodage vise la plus grande hauteur de la surface.
+    public init(urlString: String?, thumbHash: String? = nil, fallbackColor: String, surface: EntityBannerSurface, imageLoader: any MediaImageLoading = CoordinatorImageLoader.images) {
+        self.init(urlString: urlString, thumbHash: thumbHash, fallbackColor: fallbackColor, height: EntityBannerLayout.maxHeight(surface), imageLoader: imageLoader)
+        self.surface = surface
+    }
 
     public init(urlString: String?, thumbHash: String? = nil, fallbackColor: String, height: CGFloat, imageLoader: any MediaImageLoading = CoordinatorImageLoader.images) {
         self.urlString = urlString; self.thumbHash = thumbHash; self.fallbackColor = fallbackColor; self.height = height
@@ -411,7 +424,7 @@ public struct CachedBannerImage: View {
                 LinearGradient(colors: [color.opacity(MeeshyOpacity.intense), color.opacity(0.4)], startPoint: .topLeading, endPoint: .bottomTrailing)
             }
         }
-        .frame(height: height).clipped()
+        .modifier(CachedBannerFrame(surface: surface, height: height)).clipped()
         .task(id: urlString) { await loadBanner(for: urlString) }
         .adaptiveOnChange(of: urlString) { _, newUrl in
             guard let newUrl, !newUrl.isEmpty else {
@@ -432,12 +445,25 @@ public struct CachedBannerImage: View {
         let resolved = MeeshyConfig.resolveMediaURL(currentUrlString)?.absoluteString ?? currentUrlString
         if image != nil && DiskCacheStore.cachedImage(for: resolved) != nil { return }
         let maxPixel = DecodeBudget.maxPixelWidth(for: .fullBleed(height: height))
-        if let loaded = await imageLoader.image(for: resolved, maxPixelSize: maxPixel) {
-            if self.urlString == currentUrlString {
-                withAnimation(.easeIn(duration: 0.15)) {
-                    self.image = loaded
-                }
-            }
+        guard let loaded = await imageLoader.image(for: resolved, maxPixelSize: maxPixel),
+              !Task.isCancelled else { return }
+        withAnimation(.easeIn(duration: 0.15)) {
+            self.image = loaded
+        }
+    }
+}
+
+/// Le cadre d'une image de bannière : la hauteur de la loi pour la bannière d'une entité, sinon celle que l'hôte remet
+/// (une tuile dont la bannière est le fond).
+struct CachedBannerFrame: ViewModifier {
+    let surface: EntityBannerSurface?
+    let height: CGFloat
+
+    func body(content: Content) -> some View {
+        if let surface {
+            content.entityBanner(surface)
+        } else {
+            content.frame(height: height)
         }
     }
 }

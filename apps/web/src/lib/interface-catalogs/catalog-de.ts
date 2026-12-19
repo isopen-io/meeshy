@@ -1,5 +1,6 @@
 import type { InterfaceCatalog } from '@/lib/i18n-catalog';
 import deComposerAttach from './catalog-de-composer-attach';
+import deComposerLine from './catalog-de-composer-line';
 import deIdentity from './catalog-de-identity';
 import deMediaHub from './catalog-de-media-hub';
 import deMediaViewer from './catalog-de-media-viewer';
@@ -885,6 +886,7 @@ const de = {
   'story.action.views': 'Aufrufe',
   'story.action.share': 'Senden',
   'story.action.save': 'Speichern',
+  'story.action.bookmark': 'Lesezeichen',
   'story.viewer.fullscreen.enter': 'Vollbild',
   'story.viewer.fullscreen.exit': 'Vollbild beenden',
   'story.action.comments': 'Kommentare',
@@ -983,9 +985,8 @@ const de = {
 
   /* LES SOURCES DU COMPOSEUR (#7280) — miroir de `composer.attach.*` d'iOS. */
   ...deComposerAttach,
-  'composer.viewOnce.activate': 'Einmalansicht aktivieren',
+  ...deComposerLine,
   'composer.viewOnce.active': 'Einmalansicht aktiv',
-  'composer.viewOnce.label': 'Einmalansicht',
   'conversation.composer.fold': 'Nachrichtenleiste einklappen',
   'conversation.composer.unfold': 'Nachrichtenleiste anzeigen',
   'composer.protection.ephemeral.state': 'Ephemerer Modus aktiv',

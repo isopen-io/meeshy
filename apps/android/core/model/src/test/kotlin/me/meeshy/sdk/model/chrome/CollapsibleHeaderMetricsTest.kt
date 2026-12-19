@@ -64,11 +64,11 @@ class CollapsibleHeaderMetricsTest {
     }
 
     @Test
-    fun `inline accessory reveals between 78 and 148 dp`() {
-        assertThat(m.inlineAccessoryReveal(-78f)).isEqualTo(0f)
-        assertThat(m.inlineAccessoryReveal(-113f)).isWithin(1e-6f).of(0.5f)
-        assertThat(m.inlineAccessoryReveal(-148f)).isEqualTo(1f)
-        assertThat(m.inlineAccessoryReveal(0f)).isEqualTo(0f)
+    fun `the pinned band reveals between 78 and 148 dp`() {
+        assertThat(m.pinnedBandReveal(-78f)).isEqualTo(0f)
+        assertThat(m.pinnedBandReveal(-113f)).isWithin(1e-6f).of(0.5f)
+        assertThat(m.pinnedBandReveal(-148f)).isEqualTo(1f)
+        assertThat(m.pinnedBandReveal(0f)).isEqualTo(0f)
     }
 
     @Test
@@ -78,18 +78,27 @@ class CollapsibleHeaderMetricsTest {
     }
 
     @Test
-    fun `collapsed height is 44 plain, 60 with a revealed accessory, 57point2 with a center reveal`() {
-        assertThat(m.effectiveCollapsedHeight(hasCenterReveal = false, hasTitleAccessory = false, inlineReveal = 1f)).isEqualTo(44f)
-        assertThat(m.effectiveCollapsedHeight(hasCenterReveal = false, hasTitleAccessory = true, inlineReveal = 0f)).isEqualTo(44f)
-        assertThat(m.effectiveCollapsedHeight(hasCenterReveal = false, hasTitleAccessory = true, inlineReveal = 1f)).isEqualTo(60f)
-        assertThat(m.effectiveCollapsedHeight(hasCenterReveal = true, hasTitleAccessory = false, inlineReveal = 0f)).isWithin(1e-4f).of(57.2f)
+    fun `collapsed height is 44 however far the pinned band is revealed, 57point2 with a center reveal`() {
+        val plain = m.effectiveCollapsedHeight(hasCenterReveal = false)
+
+        assertThat(plain).isEqualTo(44f)
+        assertThat(m.headerHeight(m.progress(-78f), plain)).isEqualTo(44f)
+        assertThat(m.headerHeight(m.progress(-148f), plain)).isEqualTo(44f)
+        assertThat(m.effectiveCollapsedHeight(hasCenterReveal = true)).isWithin(1e-4f).of(57.2f)
+    }
+
+    @Test
+    fun `the pinned chrome is the collapsed bar plus the band row under it, 92 dp`() {
+        assertThat(m.PINNED_BAND_HEIGHT).isEqualTo(48f)
+        assertThat(m.PINNED_CHROME_HEIGHT).isEqualTo(m.COLLAPSED_HEIGHT + m.PINNED_BAND_HEIGHT)
+        assertThat(m.PINNED_CHROME_HEIGHT).isEqualTo(92f)
     }
 
     @Test
     fun `header height lerps from 64 to the collapsed height`() {
         assertThat(m.headerHeight(0f, 44f)).isEqualTo(64f)
         assertThat(m.headerHeight(1f, 44f)).isEqualTo(44f)
-        assertThat(m.headerHeight(0.5f, 60f)).isEqualTo(62f)
+        assertThat(m.headerHeight(0.5f, 44f)).isEqualTo(54f)
     }
 
     @Test

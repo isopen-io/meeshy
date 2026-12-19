@@ -201,10 +201,8 @@ struct ConversationListModalPresentations: ViewModifier {
         Task { @MainActor in
             do {
                 try await ReportService.shared.reportConversation(conversationId: conversation.id, reportType: type, reason: reason)
-                HapticFeedback.success()
                 FeedbackToastManager.shared.showSuccess(String(localized: "conversation.report.success", defaultValue: "Conversation signalée", bundle: .main))
             } catch {
-                HapticFeedback.error()
                 FeedbackToastManager.shared.showError(String(localized: "conversation.report.error", defaultValue: "Erreur lors du signalement", bundle: .main))
             }
             sheetTargets.reportTarget = nil

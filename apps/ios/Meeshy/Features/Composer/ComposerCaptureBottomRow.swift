@@ -155,7 +155,6 @@ struct ComposerCaptureBottomRow: View {
             ComposerLookFilterChips(filter: lookFilter) { lookFilter = $0 }
             if ComposerLookTuningPlacement.offersToggle(recording: recording, familyOpen: session.openFamily != nil) {
                 ComposerLookTuningToggle(open: tuningOpen, tuned: session.look.tuning != .neutral) {
-                    HapticFeedback.light()
                     tuningOpen.toggle()
                 }
                 .padding(.trailing, MeeshySpacing.mdPlus)

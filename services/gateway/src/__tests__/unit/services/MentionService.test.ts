@@ -92,7 +92,7 @@ jest.mock('@meeshy/shared/prisma/client', () => {
   };
 });
 
-import { MentionService, MentionSuggestion, MentionValidationResult, resolveMentionedUsers, resolveUsernamesToIds } from '../../../services/MentionService';
+import { MentionService, MentionSuggestion, MentionValidationResult, resolveMentionedUsers, resolveUsernamesToIds, UNVALIDATED_POST_TEXT } from '../../../services/MentionService';
 import { PrismaClient } from '@meeshy/shared/prisma/client';
 import { getCacheStore } from '../../../services/CacheStore';
 import { findUniqueIn } from '../../helpers/mongo-where';
@@ -999,6 +999,9 @@ describe('MentionService', () => {
       });
     });
 
+    // #24602 — la portée annuaire lit aussi « qui, parmi eux, m'a bloqué ? » : personne ici.
+    const existingAccountsWithoutBlocks = (rows: ReadonlyArray<{ id: string }>) =>
+      prisma.user.findMany.mockImplementation(async ({ where }: { where: { blockedUserIds?: unknown } }) => (where.blockedUserIds ? [] : rows));
     describe('Public conversations', () => {
       beforeEach(() => {
         prisma.conversation.findUnique.mockResolvedValue({
@@ -1009,10 +1012,7 @@ describe('MentionService', () => {
       });
 
       it('should allow mentioning any existing user', async () => {
-        prisma.user.findMany.mockResolvedValue([
-          { id: 'user-any-1' },
-          { id: 'user-any-2' },
-        ]);
+        existingAccountsWithoutBlocks([{ id: 'user-any-1' }, { id: 'user-any-2' }]);
 
         const result = await service.validateMentionPermissions(
           conversationId,
@@ -1026,7 +1026,7 @@ describe('MentionService', () => {
       });
 
       it('should reject non-existing users', async () => {
-        prisma.user.findMany.mockResolvedValue([{ id: 'user-exists' }]);
+        existingAccountsWithoutBlocks([{ id: 'user-exists' }]);
 
         const result = await service.validateMentionPermissions(
           conversationId,
@@ -1051,7 +1051,7 @@ describe('MentionService', () => {
       });
 
       it('should allow mentioning any existing user', async () => {
-        prisma.user.findMany.mockResolvedValue([{ id: 'global-user' }]);
+        existingAccountsWithoutBlocks([{ id: 'global-user' }]);
 
         const result = await service.validateMentionPermissions(
           conversationId,
@@ -1770,7 +1770,7 @@ describe('resolveMentionedUsers (module export)', () => {
   it('resolves a mention of a mixed-case username (@Alice_B → Alice_B)', async () => {
     const prismaMock = { user: { findMany: mongoLikeFindMany([aliceB]) } } as any;
 
-    const result = await resolveMentionedUsers(prismaMock, ['hey @Alice_B look at this']);
+    const result = await resolveMentionedUsers(prismaMock, ['hey @Alice_B look at this'], UNVALIDATED_POST_TEXT);
 
     expect(result).toHaveLength(1);
     expect(result[0]).toMatchObject({ userId: 'u-alice', username: 'Alice_B', displayName: 'Alice B' });
@@ -1779,7 +1779,7 @@ describe('resolveMentionedUsers (module export)', () => {
   it('resolves a lowercased mention of a mixed-case username (@alice_b → Alice_B)', async () => {
     const prismaMock = { user: { findMany: mongoLikeFindMany([aliceB]) } } as any;
 
-    const result = await resolveMentionedUsers(prismaMock, ['ping @alice_b']);
+    const result = await resolveMentionedUsers(prismaMock, ['ping @alice_b'], UNVALIDATED_POST_TEXT);
 
     expect(result).toHaveLength(1);
     expect(result[0].username).toBe('Alice_B');
@@ -1789,7 +1789,7 @@ describe('resolveMentionedUsers (module export)', () => {
     const findMany = jest.fn().mockResolvedValue([]);
     const prismaMock = { user: { findMany } } as any;
 
-    await resolveMentionedUsers(prismaMock, ['yo @Alice_B']);
+    await resolveMentionedUsers(prismaMock, ['yo @Alice_B'], UNVALIDATED_POST_TEXT);
 
     const where = findMany.mock.calls[0][0].where;
     expect(where.username?.in).toBeUndefined();
@@ -1800,7 +1800,7 @@ describe('resolveMentionedUsers (module export)', () => {
   it('dedupes case-variant mentions of the same user', async () => {
     const prismaMock = { user: { findMany: mongoLikeFindMany([aliceB]) } } as any;
 
-    const result = await resolveMentionedUsers(prismaMock, ['@Alice_B and @alice_b']);
+    const result = await resolveMentionedUsers(prismaMock, ['@Alice_B and @alice_b'], UNVALIDATED_POST_TEXT);
 
     expect(result).toHaveLength(1);
   });
@@ -1809,7 +1809,7 @@ describe('resolveMentionedUsers (module export)', () => {
     const findMany = jest.fn().mockResolvedValue([]);
     const prismaMock = { user: { findMany } } as any;
 
-    const result = await resolveMentionedUsers(prismaMock, ['no handles here']);
+    const result = await resolveMentionedUsers(prismaMock, ['no handles here'], UNVALIDATED_POST_TEXT);
 
     expect(result).toEqual([]);
     expect(findMany).not.toHaveBeenCalled();
@@ -1833,7 +1833,7 @@ describe('resolveMentionedUsers (module export)', () => {
     const findMany = mongoLikeFindMany([exampleUser]);
     const prismaMock = { user: { findMany } } as any;
 
-    const result = await resolveMentionedUsers(prismaMock, ['Contact me at john@example.com']);
+    const result = await resolveMentionedUsers(prismaMock, ['Contact me at john@example.com'], UNVALIDATED_POST_TEXT);
 
     expect(result).toEqual([]);
     expect(findMany).not.toHaveBeenCalled();
@@ -1843,7 +1843,7 @@ describe('resolveMentionedUsers (module export)', () => {
     const findMany = mongoLikeFindMany([exampleUser]);
     const prismaMock = { user: { findMany } } as any;
 
-    const result = await resolveMentionedUsers(prismaMock, ['écris à adrià@example.io stp']);
+    const result = await resolveMentionedUsers(prismaMock, ['écris à adrià@example.io stp'], UNVALIDATED_POST_TEXT);
 
     expect(result).toEqual([]);
     expect(findMany).not.toHaveBeenCalled();
@@ -1852,7 +1852,7 @@ describe('resolveMentionedUsers (module export)', () => {
   it('still resolves a real mention that follows a boundary (space)', async () => {
     const prismaMock = { user: { findMany: mongoLikeFindMany([exampleUser]) } } as any;
 
-    const result = await resolveMentionedUsers(prismaMock, ['hey @example look here']);
+    const result = await resolveMentionedUsers(prismaMock, ['hey @example look here'], UNVALIDATED_POST_TEXT);
 
     expect(result).toHaveLength(1);
     expect(result[0].username).toBe('example');
@@ -1861,7 +1861,7 @@ describe('resolveMentionedUsers (module export)', () => {
   it('still resolves a mention anchored at the start of the content', async () => {
     const prismaMock = { user: { findMany: mongoLikeFindMany([exampleUser]) } } as any;
 
-    const result = await resolveMentionedUsers(prismaMock, ['@example ping']);
+    const result = await resolveMentionedUsers(prismaMock, ['@example ping'], UNVALIDATED_POST_TEXT);
 
     expect(result).toHaveLength(1);
     expect(result[0].username).toBe('example');

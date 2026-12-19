@@ -294,7 +294,6 @@ struct VoiceProfileManageView: View {
             // Le (+) reste dans sa carte, à côté du titre qu'il sert, et
             // porte le verre adaptatif des actions d'en-tête (#6481).
             Button {
-                HapticFeedback.light()
                 showAddSamples = true
             } label: {
                 HStack(spacing: MeeshySpacing.xs) {
@@ -323,7 +322,6 @@ struct VoiceProfileManageView: View {
 
     private var actionsSection: some View {
         Button(role: .destructive) {
-            HapticFeedback.medium()
             showDeleteConfirmation = true
         } label: {
             HStack(spacing: MeeshySpacing.sm) {

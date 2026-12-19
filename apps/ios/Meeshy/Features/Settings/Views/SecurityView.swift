@@ -180,7 +180,6 @@ struct SecurityView: View {
             SecuritySectionHeader(title: String(localized: "settings.security.password", defaultValue: "Mot de passe", bundle: .main), icon: "lock.fill", color: MeeshyColors.brandPrimaryHex)
 
             Button {
-                HapticFeedback.light()
                 showChangePassword = true
             } label: {
                 HStack(spacing: MeeshySpacing.md) {
@@ -211,7 +210,6 @@ struct SecurityView: View {
             SettingsSentence(text: String(localized: "security_sessions_summary", defaultValue: "Les appareils connectés à votre compte."))
 
             Button {
-                HapticFeedback.light()
                 showActiveSessions = true
             } label: {
                 HStack(spacing: MeeshySpacing.md) {

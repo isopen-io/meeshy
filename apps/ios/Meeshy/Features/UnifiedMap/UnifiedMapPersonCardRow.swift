@@ -165,7 +165,6 @@ struct UnifiedMapPersonCardRow<MyCard: View>: View {
         guard let id = UnifiedMapCardRow.settledId(scrolled: scrolled, metrics: metrics, rail: rail) else { return }
         center(id, with: proxy, animated: true)
         guard id != selectedId else { return }
-        HapticFeedback.light()
         onSettle(UnifiedMapCardPages.settled(on: id))
     }
 

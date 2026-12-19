@@ -40,7 +40,6 @@ extension CallManager {
         }
 
         guard reportToCallKit else {
-            HapticFeedback.light()
             return
         }
 
@@ -51,7 +50,6 @@ extension CallManager {
         guard let uuid = activeCallUUID, callUsesCallKit else {
             // No CallKit (Mac / foreground in-app call) — the WebRTC track toggle
             // above IS the mute; skip CXSetMutedCallAction (it fails + rolls back).
-            HapticFeedback.light()
             return
         }
         let muteAction = CXSetMutedCallAction(call: uuid, muted: isMuted)
@@ -66,8 +64,6 @@ extension CallManager {
                 Logger.calls.error("CallKit mute transaction failed (keeping WebRTC mute): \(error.localizedDescription)")
             }
         }
-
-        HapticFeedback.light()
     }
 
     func toggleSpeaker() {
@@ -75,7 +71,6 @@ extension CallManager {
         // under Bluetooth). #8735 — the route applies OFF the main thread.
         let previousSpeaker = isSpeaker
         isSpeaker.toggle()
-        HapticFeedback.light()
         let intended = isSpeaker
         audio.applySpeakerRouteOffMain { [weak self] applied in
             guard let self, !applied, self.isSpeaker == intended else { return }

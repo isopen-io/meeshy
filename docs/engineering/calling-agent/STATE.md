@@ -4766,3 +4766,118 @@ socket jusqu'au client.
 3. #23377 (iOS, en coordination avec `apps/ios/tasks/routine-appels.md`). Passerelle : #23583, #23558, #23569.
 4. #23746 et #16615 attendent le porteur.
 5. Rappel : la CI des PR est gelée ; la preuve passe par `workflow_dispatch` sur la branche.
+
+## Cycle 145 — 2026-12-18 (#23979 : le rattrapage de sonnerie construit `call:initiated` par `buildCallInitiatedEvent`)
+
+- **Base** : `origin/dev` @ `a8643c5e8`, puis `dev` refusionnée sur `bd7cf932c` (aucun fichier d'appel de la passerelle touché par cette fusion). **Branche** : `claude/determined-volta-yes5ez`. `lot-libre.mjs 23979` rendait LIBRE.
+- Vérifié en ouverture : la PR du cycle 144 est fusionnée et #23980 est fermée. Entre le 14 et le 18 décembre, d'autres sessions ont livré des lots d'appel Android (repli STUN, coupure débouncée, SDP acquittées) et web (moteur sous budget) ; aucun ne touche ce lot.
+- **Livré** : dans `CallEventsHandler.ts`, le handler `call:check-active` émet `{ ...buildCallInitiatedEvent(full, full.conversationId), iceServers }`. La copie champ par champ (29 lignes) et les imports devenus inutiles (`servedCallTitle`, type `CallInitiatedEvent`) sont retirés. Le fichier passe de 4074 à 4043 lignes. Forme sur le fil inchangée : les trois clients ne voient aucune différence.
+- **Tests** : nouveau témoin `CallEventsHandler-check-active-replay-builder.test.ts` (vrai `CallEventsHandler`, appel vidéo `sfu`, titre de 125 points de code avec emoji et espaces, invité sans compte, avatar porté par le compte). Il compare l'objet entier émis au constructeur (`toEqual`).
+  - C'est un refactor sans effet, donc le témoin est vert sur l'ancien code (`8bd067605`), ce qui prouve l'équivalence. Sa valeur se prouve par mutation : avant le refactor, un champ ajouté au constructeur le fait rougir (la copie divergeait en silence) ; après, une mutation du site de rattrapage (titre nul, autre `conversationId`) le fait rougir.
+  - Refactor : `c6fa459b2`. Suites ciblées 9/9 et 277/277 ; `tsc --noEmit` 0 ; `gateway-file-size-budget` 5/5 et `tsc-never-loaded-tests-ratchet` 2/2, lancés seuls.
+- **QA** (`qa-regression`) : **favorable**. Équivalence relue champ par champ ; témoin rejoué contre l'ancien handler (vert) ; deux contre-mutations rouges ; 58/58 suites et 758/758 témoins d'appel ; `gates-transverses gateway` : exit 3, les seuls rouges venant de la famille des binaires absents (`ExifStrip`, `avif-variants`). Plus aucune copie de `call:initiated` construite à la main dans `services/gateway/src`.
+  - Observation non vérifiée : pour un appel basculé vers un groupe, l'invitation sert `home.conversationId` avec un type `group` forcé, alors que le rattrapage sert le `conversationId` et le type de la session. Ce comportement existait déjà avant le lot. À instruire avec #23986 avant d'ouvrir quoi que ce soit.
+- **Agents** : 2 (`ingenieur-application`, `qa-regression`). Intégration par l'orchestrateur.
+
+### Cycle suivant : par où reprendre
+
+0. Vérifier la fusion de la PR du cycle 145 et la fermeture de #23979 (à fermer à la main avec la preuve si `Closes` ne joue pas).
+1. #23986 (titre de bascule borné en un seul endroit), en instruisant l'observation QA ci-dessus.
+2. #23558 (un appelé qui a décroché ne lit pas « manqué »), #23569 (raison du verbe QUITTER).
+3. #23943, #23800, #23769, #23770 (Android : d'autres sessions y sont actives, relever les branches avant).
+4. #23377 (iOS, en coordination avec `apps/ios/tasks/routine-appels.md`).
+5. #23746 et #16615 attendent le porteur.
+
+## Cycle 146 — 2026-12-18 (#23986 : la bascule d'un appel vers un groupe borne son titre en un seul endroit)
+
+- **Base** : `origin/dev` @ `0cc9a0ab4`, puis `dev` refusionnée sur `6deb998a8` (aucun fichier du lot touché entre les deux, fusion sans conflit). **Branche** : `claude/determined-volta-h9a7ik`. `lot-libre.mjs 23986` rendait LIBRE.
+- Vérifié en ouverture : la PR du cycle 145 (#24544) est fusionnée et #23979 est fermée.
+- **Livré** : `rebranchCall` calcule `servedCallTitle(target.title)` une seule fois. Cette valeur part sur `call:conversation-changed` et revient dans `RebranchOutcome.title`. `call-invite-events.ts` la reprend telle quelle et n'importe plus `servedCallTitle`. Rien ne change sur le fil : `servedCallTitle` est idempotente, donc les clients reçoivent la même valeur qu'avant.
+- **Tests** : deux témoins dans `callConversationRebranch.test.ts` (titre de 120 points de code avec un emoji à la coupe : `outcome.title` vaut le `conversationTitle` émis ; titre blanc ⇒ `null`). Le témoin « #23843 » de `call-invite-events.test.ts` est remplacé : la sonnerie reprend le titre servi tel quel, et une sentinelle `' Les trois '` prouve qu'il n'est pas borné une seconde fois. La garantie de bornage est déplacée vers la bascule, elle n'est pas perdue.
+  - Rouge : `8556bed20`, 3/40 rouges. Vert : `befcfaf32`, 40/40.
+  - Suites d'appel (`--testPathPatterns '(call|Call)'`) : 219/220 suites, 2 447/2 449 témoins. Le seul rouge est préexistant, voir plus bas. `tsc --noEmit` : 0. `tsc-never-loaded-tests-ratchet` (lancé seul) et cliquets de taille : verts. Rejoué par l'orchestrateur sur l'arbre fusionné : 40/40.
+- **QA** (`qa-regression`) : **favorable avec réserves**. Contre-épreuve faite : les fichiers de prod de `dev` rendent 3/40 rouges. `RebranchOutcome.title` n'a qu'un consommateur, et aucun chemin ne fournit de titre brut à la sonnerie.
+  - R1 : aucun témoin de bout en bout ne vérifie que l'invitation porte le même titre que `call:conversation-changed`. La propriété tient par composition des deux témoins, reliés par le type.
+  - R2 : deux rouges préexistants sur `dev`, reproduits sur `dev` nu, hors appels : `caller-keyed-door-sweep` (inventaire décalé sur `StatusHandler` et `typingIdentityCache`) et `route-auth-coverage` (`GET /posts/:postId/og.audio`, à rapprocher de #24501). `dev-verte` : ROUGE sur `6504a223`.
+- **Observation du cycle 145 instruite, rien à ouvrir** : après une bascule, la session est repointée en base par compare-and-swap (`callSession.updateMany`), et `call:check-active` la relit sans cache. Le rattrapage sert donc le même groupe que l'invitation.
+
+- **Intégration** : PR #24608, fusionnée dans `dev` (`8bba3bd7c`). La CI des PR étant gelée, la preuve est passée par `workflow_dispatch`, et deux rouges hérités de `dev` ont été corrigés dans la PR :
+  - `check-test-singleton-restoration` : `call-screen.test.tsx` ne rendait pas trois stores d'appel. Correction reprise telle quelle de #24590 (`939a823c0`), cliquet sorti 1 avant, 0 après.
+  - Budget `call_overlay` : 21,13 Ko pour un plafond de 21, après #24577 / #24129 (icônes d'état), et non #24470. `ingenieur-performance` a sorti la rangée d'icônes d'état et l'annonce aria-live dans le chunk `call_state_icons` (0,69 Ko, cliquet à 2), et la ligne d'invitation dans `call_ring_and_end`. Résultat : **20,92 à 20,93 Ko** (`99c2e2e27`). #18528 reste ouverte, sa marge de 0,5 Ko n'étant pas atteinte.
+  - QA web (`qa-regression`) : **favorable avec réserves**. Suite web entière : 41 731 verts, 0 rouge (bun 1.4.4). JSX déplacé identique. Les témoins rougissent sous mutation.
+    - Trou trouvé : « X appelle le groupe » n'avait aucun témoin. Le témoin est ajouté au lot de suite.
+    - Garde ajoutée : `call-state-icon-row.tsx` entre dans `COLD_VIEWS` (mutation : 1 rouge).
+    - Réserves A et B (rangée vide un aller-retour de chunk, aucune frontière d'erreur) : #24632.
+    - Rouge hérité de `dev`, hors appels : `interface_catalogs` à 237,12 Ko pour 237 : #24631.
+  - Rouge hérité aussi : `caller-keyed-door-sweep` (#24610).
+- **Agents** : 5 (`ingenieur-application`, `qa-regression` ×2, `ingenieur-performance`). Plafond du cycle atteint.
+
+### Cycle suivant : par où reprendre
+
+0. Vérifier la fusion de la PR de suite du cycle 146 (témoin « appelle le groupe », garde `COLD_VIEWS`, journal). Lancer `node scripts/ci/dev-verte.mjs` : #24631 et #24610 rougissaient `dev` hors appels.
+1. #23569 (le verbe QUITTER sans raison).
+2. #23558 attend une décision produit (trois options écrites dans l'issue).
+3. #23943, #23800, #23769, #23770 (Android : relever d'abord les branches des autres sessions).
+4. #23377 (iOS, en coordination avec `apps/ios/tasks/routine-appels.md`).
+5. #23746 et #16615 attendent le porteur.
+
+## Cycle 147 — 2026-12-18 (#19473 : un job vocal en échec sert une raison fixe, plus le texte de son exception)
+
+- **Base** : `origin/dev` @ `bce986f0d`, puis `dev` refusionnée sur `bce986f0d0`. **Branche** : `claude/determined-volta-bb96yr`. `lot-libre.mjs 19473` rendait LIBRE.
+- Vérifié en ouverture : la PR de suite du cycle 146 (#24633) est fusionnée. `dev-verte` : ROUGE, sur `call-screen.test.tsx` (constantes déclarées deux fois, TS2451), un doublon créé par la fusion du même correctif venu de #24590 et de #24608. Deux branches vivantes (`claude/ecstatic-clarke-vewjr6`, `claude/web-barre-une-ligne`) portent déjà la suppression du doublon. Ce cycle leur cède ce correctif. L'autre rouge, Playwright (`textarea` à 320 px), est hors appels.
+- #23569 non pris : la décision produit (NON ou OUI) n'est pas tranchée.
+- **Livré** (`services/translator/src/services/translation_pipeline_service.py`) :
+  - `job.error` vaut `VOICE_JOB_FAILED` au lieu de `str(e)`. L'entrée d'erreur de chaque langue vaut `VOICE_LANGUAGE_FAILED`. C'était une seconde fuite, servie par `/voice/translate`.
+  - `error_code` reste le nom du type, et le détail reste au journal.
+  - Ce qui sort est servi par `to_dict()`, ZMQ `voice_translation_failed`, `GET /voice/job/{id}` et `translate_sync`.
+- **Tests** : `tests/test_voice_job_error_reason.py`, 6 témoins avec la sentinelle `/secret/path SENTINELLE-19473`. Le témoin 26.55 de `test_26` est adapté : il affirmait la fuite.
+  - Rouge : `e8a80ca50`, 6/6. Vert : `1434521f0`, 6/6.
+- **QA** (`qa-regression`) : **favorable avec réserves**.
+  - Contre-épreuve : le fichier de `dev` rend 6 rouges.
+  - Mutations : `str(e)` ⇒ 5 rouges, par langue ⇒ 1 rouge, `error_code=None` ⇒ 2 rouges.
+  - Suites voisines : 315 verts et 1 rouge sur la branche, contre 309 verts et le même rouge sur `dev` nu. Ce rouge, `test_process_job_voice_clone_fails`, attend chatterbox, absent du conteneur.
+  - Aucun consommateur (passerelle, web, iOS, SDK, Android) ne lit le texte.
+  - Réserves :
+    - R1 : la ligne `logger.error` ne nomme pas le type (seul `traceback` le fait).
+    - R2 : le témoin par langue lit `_pipeline_result`, pas la vue servie (même dict).
+    - R3 : il reste d'autres `str(e)` servis. `operation_handlers.py` est couvert par #18668, `voice_profile_handler.py` par #18692, et le reste par la nouvelle issue **#24668**.
+- **Agents** : 2 (`ingenieur-application`, `qa-regression`). Intégration par l'orchestrateur.
+
+- **Intégration** : PR #24669, fusionnée dans `dev` (`96260f0cc`). #19473 est fermée avec sa preuve.
+  - La CI a d'abord sauté les jobs du traducteur : ils dépendent de `quality`, qui était rouge à cause du doublon de `call-screen.test.tsx` hérité de `dev`. Le doublon est retiré dans la PR (`b99fae0bd` : `tsc` web à 0, `call-screen.test.tsx` 95/95), et `dev` en est guéri.
+  - Run 50388605659 : traducteur (tests Python, API vocale, TTS et STT, pipeline audio) **vert**. Le seul rouge, Playwright tranche 1 (`textarea` à 320 px), est aussi sur `dev` et hors appels.
+
+### Cycle suivant : par où reprendre
+
+0. Vérifier la fusion de la PR du cycle 147 et la fermeture de #19473. Vérifier aussi que `dev` a perdu le doublon de `call-screen.test.tsx` : sinon, le corriger (9 lignes à retirer, `tsc` web vert, vérifié dans ce cycle).
+1. #24668 et #18668 (mêmes fuites `str(e)`, API vocale du traducteur).
+2. #23569 et #23558 attendent une décision produit.
+3. #23943, #23800, #23769, #23770 (Android : relever d'abord les branches).
+4. #23377 (iOS, en coordination avec `apps/ios/tasks/routine-appels.md`).
+
+## Cycle 148 — 2026-12-18 (#24668 sites 1-2 et #18668 : l'API vocale du traducteur ne sert plus le texte d'une exception)
+
+- **Base** : `origin/dev` @ `82b0484f2`, refusionnée avant la PR. **Branche** : `claude/determined-volta-wdey6y`. `lot-libre.mjs` rendait LIBRE pour #24668 et #18668.
+- Vérifié en ouverture : la PR du cycle 147 (#24669) est fusionnée et #19473 est fermée. `dev-verte` : ROUGE, mais seulement sur Playwright tranche 1 (`textarea` à 320 px), hors appels. Le doublon de `call-screen.test.tsx` a disparu.
+- **Livré** :
+  - `voice_api.py` : `POST /voice/translate/async` sert `VOICE_JOB_SUBMIT_FAILED_DETAIL`, et la lecture du profil vocal sert `VOICE_PROFILE_READ_FAILED_DETAIL`. Les deux journalisent seulement `type(e).__name__`.
+  - `voice_api_handler.py` : le `except Exception` de `handle_request` publie `VOICE_API_INTERNAL_ERROR` avec `errorCode: 'INTERNAL_ERROR'`, et ne journalise que le type. `traceback.print_exc()` est retiré.
+  - Statuts, clés et champs restent les mêmes : seul le texte change.
+- **Tests** : `tests/test_voice_api_error_detail.py`, 4 témoins avec la sentinelle `SENTINELLE-24668`. `test_28::test_translate_voice_async_error` affirmait la fuite : il exige maintenant le libellé fixe.
+  - Rouge : `cef3feb12`, 3/3. Vert : `23d5ee280`.
+  - Témoin du journal du site 1 ajouté par la QA : `738b4c3a6`.
+  - Rejoué par l'orchestrateur après la fusion de `dev` : 71 passed.
+- **QA** (`qa-regression`) : **favorable avec réserves**. La seule réserve (journal du site 1 non gardé) est levée par `738b4c3a6`.
+  - Contre-épreuve : 4 rouges.
+  - Mutations : 11 sur 11 tuées.
+  - Suites voisines : 19 rouges, tous identiques sur `dev` nu. 17 viennent de la pollution d'ordre ; `test_12::test_cache_behavior` et `test_http_service_token` (langdetect absent) restent rouges seuls.
+  - La passerelle ne compare jamais ce texte : elle relaie `message` et branche sur `code`.
+- **Agents** : 2 (`ingenieur-application`, `qa-regression`). Intégration par l'orchestrateur.
+
+### Cycle suivant : par où reprendre
+
+0. Vérifier la fusion de la PR du cycle 148 et la fermeture de #18668.
+1. Reste de #24668 : `translation_processor.py:493`, `translation_api.py:250/267`, `health.py` (5 sites). Confirmer d'abord, site par site, si le texte est servi ou seulement journalisé. Ensuite #18692 (`voice_profile_handler.py`).
+2. #23569 et #23558 attendent une décision produit.
+3. #23943, #23800, #23769, #23770 (Android : relever d'abord les branches).
+4. #23377 (iOS, en coordination avec `apps/ios/tasks/routine-appels.md`).

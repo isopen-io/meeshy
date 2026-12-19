@@ -105,6 +105,8 @@ struct StoryActionSidebarView: View {
     /// Les gestes du lecteur que la passerelle ne sert pas sur une story (commentaire,
     /// envoi, republication) — mémoire de session, `StoryViewerParticipation.swift`.
     @ObservedObject var participationStore: StoryViewerParticipationStore
+    /// Le marque-page servi de la story et l'intention locale par-dessus (#22636).
+    @ObservedObject var bookmarkStore: StoryBookmarkStore
 
     /// Transient scale of the heart button — driven only by `bounceHeart()`.
     @State private var heartScale: CGFloat = 1.0
@@ -208,7 +210,6 @@ struct StoryActionSidebarView: View {
     /// ce bouton — la sélection se fait au tap sur une tuile de la barre
     /// (`EmojiReactionPicker.onReact`).
     private func toggleReactionBar() {
-        HapticFeedback.light()
         withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
             showEmojiStrip.toggle()
         }
@@ -408,12 +409,37 @@ struct StoryActionSidebarView: View {
         }
     }
 
+    /// **Le marque-page** (#22636) — même glyphe, même teinte et même place
+    /// relative qu'aux réels : après la réponse, avant ce qui fait circuler la
+    /// story. Le compteur est celui servi, mis à jour à l'instant du toucher.
+    @ViewBuilder
+    private var bookmarkButton: some View {
+        if railPlan.showsBookmark, let story = currentStory {
+            let bookmark = bookmarkStore.state(for: story)
+            let label = String(localized: "reels.action.bookmark", defaultValue: "Enregistrer", bundle: .main)
+            FullscreenActionButton(
+                systemImage: bookmark.isBookmarked ? "bookmark.fill" : "bookmark",
+                label: label,
+                hint: StoryActionButton.hint(label: label, isActive: bookmark.isBookmarked),
+                style: .floating,
+                caption: ReelRailCaption.text(count: bookmark.count, label: label),
+                accessibilityValue: bookmark.count > 0 ? LocalizedNumber.exact(bookmark.count) : nil,
+                isActive: bookmark.isBookmarked,
+                activeTint: MeeshyColors.warning
+            ) {
+                bookmarkStore.toggle(story)
+            }
+            .mediaChromeGlyph()
+            .accessibilityIdentifier("story.viewer.action.bookmark")
+            .task { await bookmarkStore.absorbPendingBookmarks() }
+        }
+    }
+
     /// « Imager » (#16332) : la baguette fait de la story affichée une carte image.
     @ViewBuilder
     private var imagerButton: some View {
         if railPlan.showsImager, let story = currentStory {
             StoryActionButton(icon: FullscreenChromeSymbol.imager, label: MessageCardExportMenu.imageLabel) {
-                HapticFeedback.light()
                 MessageCardExportPresenter.present(ImagerCardRequest.story(story, author: currentGroup.map { StoryExportAuthor.served(from: $0) }, accentColor: currentGroup?.avatarColor ?? MeeshyColors.brandPrimaryHex))
             }
         }
@@ -436,6 +462,7 @@ struct StoryActionSidebarView: View {
             soundButton
             reactButton
             replyButton
+            bookmarkButton
             forwardButton
             repostOrViewsButton
             composeButton
@@ -587,7 +614,6 @@ struct StoryActionSidebarView: View {
                 hint: StoryActionButton.hint(label: replyLabel, isActive: false),
                 caption: replyLabel
             ) {
-                HapticFeedback.light()
                 guard let story = currentStory, let group = currentGroup else { return }
                 EngagementTracker.shared.recordAction(.commented, surface: .storyViewer)
                 let preview = story.content?.prefix(80).description ?? "Story"
@@ -616,7 +642,6 @@ struct StoryActionSidebarView: View {
                 label: storyShareCount > 0 ? "\(storyShareCount)" : String(localized: "story.viewer.action.send", defaultValue: "Envoyer", bundle: .main),
                 outlineTint: outlineTint(.forward)
             ) {
-                HapticFeedback.light()
                 if let story = currentStory, let group = currentGroup {
                     EngagementTracker.shared.recordAction(.shared, surface: .storyViewer)
                     sharedContentWrapper = SharedContentWrapper(subject: .story(id: story.id, authorName: group.username, authorId: group.id, isPublic: story.isPublic))
@@ -645,7 +670,6 @@ struct StoryActionSidebarView: View {
                 icon: "eye.fill",
                 label: storyViewCount > 0 ? "\(storyViewCount)" : String(localized: "story.viewer.action.views", defaultValue: "Vues", bundle: .main)
             ) {
-                HapticFeedback.light()
                 showViewersSheet = true
             }
         }
@@ -659,7 +683,6 @@ struct StoryActionSidebarView: View {
             StoryActionButton(icon: FullscreenChromeSymbol.compose,
                               label: String(localized: "message.compose.title", defaultValue: "Composer", bundle: .main)) {
                 guard let cible = composeTarget, let demanderComposer else { return }
-                HapticFeedback.light()
                 pauseTimer()
                 demanderComposer(cible)
             }
@@ -685,7 +708,6 @@ struct StoryActionSidebarView: View {
                 isActive: showCommentsOverlay,
                 outlineTint: outlineTint(.comments)
             ) {
-                HapticFeedback.light()
                 withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
                     showCommentsOverlay.toggle()
                 }
@@ -713,7 +735,6 @@ struct StoryActionSidebarView: View {
                 outlineTint: outlineTint(.translations),
                 handlesTapViaGesture: true
             ) {
-                HapticFeedback.light()
                 withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
                     showLanguageOptions.toggle()
                 }

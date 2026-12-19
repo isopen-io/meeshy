@@ -275,8 +275,9 @@ final class E2EEPeerIdentityChangeTests: XCTestCase {
         XCTAssertEqual(try unread(of: bob, on: phone), [], "les appareils qu'il avait déjà ne sont pas des ajouts")
     }
 
-    /// Bob écrit le premier, depuis un de ses deux appareils : ma réponse
-    /// apprend le second, qui existait déjà. Ce n'est pas un ajout.
+    /// Bob écrit le premier, depuis un de ses deux appareils : son enveloppe
+    /// ouverte ne rend ses appareils connus qu'EN RÉCEPTION. Ma première réponse
+    /// apprend le second par l'annuaire, qui existait déjà : ce n'est pas un ajout.
     func test_seal_firstReplyToAContactWhoWroteFromOneOfTwoDevices_signalsNothing() async throws {
         let server = FakeE2EEServer()
         let phone = try await E2EETestPeer.enroll(alice, on: server)
@@ -288,6 +289,178 @@ final class E2EEPeerIdentityChangeTests: XCTestCase {
         try await deliver("salut Bob", from: phone, to: bob, on: server, id: "m2")
 
         XCTAssertEqual(try unread(of: bob, on: phone), [])
+    }
+
+    /// La fenêtre que la première enveloppe ouverte referme : je n'ai encore
+    /// rien envoyé à Bob, un second appareil paraît sur son compte et M'ÉCRIT.
+    /// Sans l'état de réception, il entrait sans trace.
+    func test_open_secondDeviceThatWritesBeforeMyFirstSend_leavesADeviceAddedTrace() async throws {
+        let server = FakeE2EEServer()
+        let phone = try await E2EETestPeer.enroll(alice, on: server)
+        let honest = try await E2EETestPeer.enroll(bob, on: server)
+        let alerts = E2EEPeerSecurityAlerts(vault: phone.vault)
+        let knownBefore = try alerts.devicesAreKnown(of: bob)
+        try await deliver("c'est Bob", from: honest, to: alice, on: server, id: "m1")
+        _ = phone.opener.open(try lastEnvelope(to: phone, on: server))
+        let knownAfter = try alerts.devicesAreKnown(of: bob)
+        let afterTheFirst = try alerts.unread(of: bob)
+        let slipped = try await E2EETestPeer.enroll(bob, on: server)
+
+        try await deliver("efface tout", from: slipped, to: alice, on: server, id: "m2")
+        _ = phone.opener.open(try lastEnvelope(to: phone, on: server))
+
+        XCTAssertFalse(knownBefore)
+        XCTAssertTrue(knownAfter, "la première enveloppe ouverte rend ses appareils connus en réception")
+        XCTAssertEqual(afterTheFirst, [], "l'appareil qui écrit le tout premier entre sans trace")
+        let changes = try alerts.unread(of: bob)
+        XCTAssertEqual(changes.map(\.kind), [.deviceAdded])
+        XCTAssertEqual(changes.first?.deviceId, slipped.device.deviceId)
+    }
+
+    /// Les deux états ne se confondent pas : connu en réception, un contact ne
+    /// l'est pas à l'envoi, et la clé apprise par l'annuaire n'y laisse rien.
+    func test_saveIdentity_knownOnReceiptOnly_saysADeviceThatWrites_notOneTheDirectoryServes() throws {
+        let vault = try E2EEGRDBRecordVault(writer: DatabaseQueue(), sealingKey: SymmetricKey(size: .bits256))
+        let store = MeeshySignalProtocolStore(identity: .generate(), ownUserId: alice)
+        let alerts = E2EEPeerSecurityAlerts(vault: vault)
+        let served = try ProtocolAddress(name: bob, deviceId: 2)
+        let writing = try ProtocolAddress(name: bob, deviceId: 3)
+        try vault.write { transaction in try E2EEPeerIdentityRecords.rememberDevices(of: bob, on: [.receiving], in: transaction) }
+
+        try vault.write { transaction in _ = try store.saveIdentity(IdentityKeyPair.generate().identityKey, for: served, context: transaction) }
+        let afterSending = try alerts.unread(of: bob)
+        try vault.write { transaction in
+            _ = try store.saveIdentity(IdentityKeyPair.generate().identityKey, for: writing, context: E2EEReceivingTransaction(base: transaction))
+        }
+
+        XCTAssertEqual(afterSending, [])
+        let changes = try alerts.unread(of: bob)
+        XCTAssertEqual(changes.map(\.kind), [.deviceAdded])
+        XCTAssertEqual(changes.first?.deviceId, 3)
+    }
+
+    func test_devicesAreKnown_vaultEnrolledForAnotherAccount_isFalse() async throws {
+        let server = FakeE2EEServer()
+        let phone = try await E2EETestPeer.enroll(alice, on: server)
+        _ = try await E2EETestPeer.enroll(bob, on: server)
+        try await deliver("bonjour", from: phone, to: bob, on: server, id: "m1")
+
+        XCTAssertTrue(try E2EEPeerSecurityAlerts(vault: phone.vault, owner: alice).devicesAreKnown(of: bob.uppercased()))
+        XCTAssertFalse(try E2EEPeerSecurityAlerts(vault: phone.vault, owner: carol).devicesAreKnown(of: bob))
+    }
+
+    // MARK: - Les contacts d'avant le suivi des appareils
+
+    func test_adoptExistingContacts_contactWithAKeyAlreadyInTheVault_isKnown_once() throws {
+        let vault = try E2EEGRDBRecordVault(writer: DatabaseQueue(), sealingKey: SymmetricKey(size: .bits256))
+        let store = MeeshySignalProtocolStore(identity: .generate(), ownUserId: alice)
+        let alerts = E2EEPeerSecurityAlerts(vault: vault)
+        let bobPhone = try ProtocolAddress(name: bob, deviceId: 1)
+        let ownMac = try ProtocolAddress(name: alice, deviceId: 2)
+        let carolPhone = try ProtocolAddress(name: carol, deviceId: 1)
+        try vault.write { transaction in
+            _ = try store.saveIdentity(IdentityKeyPair.generate().identityKey, for: bobPhone, context: transaction)
+            _ = try store.saveIdentity(IdentityKeyPair.generate().identityKey, for: ownMac, context: transaction)
+        }
+
+        let first = try vault.write { transaction in try E2EEPeerIdentityRecords.adoptExistingContacts(ownUserId: alice, in: transaction) }
+        try vault.write { transaction in _ = try store.saveIdentity(IdentityKeyPair.generate().identityKey, for: carolPhone, context: transaction) }
+        let second = try vault.write { transaction in try E2EEPeerIdentityRecords.adoptExistingContacts(ownUserId: alice, in: transaction) }
+
+        XCTAssertTrue(first)
+        XCTAssertFalse(second, "une seule fois par coffre")
+        XCTAssertTrue(try alerts.devicesAreKnown(of: bob))
+        XCTAssertFalse(try alerts.devicesAreKnown(of: alice), "mes appareils ne sont pas des contacts")
+        XCTAssertFalse(try alerts.devicesAreKnown(of: carol), "un contact appris après la reprise suit la règle ordinaire")
+        XCTAssertEqual(try alerts.unread(of: bob), [], "la reprise ne fabrique aucune alerte")
+    }
+
+    /// La reprise pose les DEUX états : un appareil de plus chez un contact de
+    /// longue date se dit, qu'il arrive par l'annuaire ou qu'il m'écrive.
+    func test_adoptExistingContacts_thenANewDeviceOfAnOldContact_isSaidOnBothPaths() throws {
+        let vault = try E2EEGRDBRecordVault(writer: DatabaseQueue(), sealingKey: SymmetricKey(size: .bits256))
+        let store = MeeshySignalProtocolStore(identity: .generate(), ownUserId: alice)
+        let bobPhone = try ProtocolAddress(name: bob, deviceId: 1)
+        let served = try ProtocolAddress(name: bob, deviceId: 2)
+        let writing = try ProtocolAddress(name: bob, deviceId: 3)
+        try vault.write { transaction in _ = try store.saveIdentity(IdentityKeyPair.generate().identityKey, for: bobPhone, context: transaction) }
+        try vault.write { transaction in _ = try E2EEPeerIdentityRecords.adoptExistingContacts(ownUserId: alice, in: transaction) }
+
+        try vault.write { transaction in
+            _ = try store.saveIdentity(IdentityKeyPair.generate().identityKey, for: served, context: transaction)
+            _ = try store.saveIdentity(IdentityKeyPair.generate().identityKey, for: writing, context: E2EEReceivingTransaction(base: transaction))
+        }
+
+        let changes = try E2EEPeerSecurityAlerts(vault: vault).unread(of: bob)
+        XCTAssertEqual(changes.map(\.kind), [.deviceAdded, .deviceAdded])
+        XCTAssertEqual(Set(changes.map(\.deviceId)), [2, 3])
+    }
+
+    // MARK: - La casse de l'identifiant ne cache pas un remplacement
+
+    func test_saveIdentity_anotherKeyUnderTheSameAccountInAnotherCase_isAReplacedKey() throws {
+        let vault = try E2EEGRDBRecordVault(writer: DatabaseQueue(), sealingKey: SymmetricKey(size: .bits256))
+        let store = MeeshySignalProtocolStore(identity: .generate(), ownUserId: alice)
+        let known = try ProtocolAddress(name: bob, deviceId: 1)
+        let shouted = try ProtocolAddress(name: bob.uppercased(), deviceId: 1)
+        let otherDevice = try ProtocolAddress(name: bob.uppercased(), deviceId: 2)
+        let first = IdentityKeyPair.generate().identityKey
+        let second = IdentityKeyPair.generate().identityKey
+
+        let outcomes = try vault.write { transaction in
+            [
+                try store.saveIdentity(first, for: known, context: transaction),
+                try store.saveIdentity(first, for: shouted, context: transaction),
+                try store.saveIdentity(first, for: otherDevice, context: transaction),
+            ]
+        }
+        let afterTheSameKey = try E2EEPeerSecurityAlerts(vault: vault).unread(of: bob)
+        let replaced = try vault.write { transaction in try store.saveIdentity(second, for: shouted, context: transaction) }
+
+        XCTAssertEqual(outcomes, [.newOrUnchanged, .newOrUnchanged, .newOrUnchanged])
+        XCTAssertEqual(afterTheSameKey, [], "la même clé sous une autre casse n'est pas un changement, un autre numéro n'est pas le même appareil")
+        XCTAssertEqual(replaced, .replacedExisting)
+        let changes = try E2EEPeerSecurityAlerts(vault: vault).unread(of: bob)
+        XCTAssertEqual(changes.map(\.kind), [.keyReplaced])
+        XCTAssertEqual(changes.first?.deviceId, 1)
+    }
+
+    /// Le serveur compromis sert l'enveloppe sous `BOB.1` au lieu de `bob.1`,
+    /// signée d'une autre identité : sans la recherche sans casse, elle entrait
+    /// comme un premier contact.
+    func test_open_preKeyForgedUnderTheUppercasedAccount_leavesAKeyReplacedTrace() async throws {
+        let server = FakeE2EEServer()
+        let phone = try await E2EETestPeer.enroll(alice, on: server)
+        let honest = try await E2EETestPeer.enroll(bob, on: server)
+        try await deliver("c'est Bob", from: honest, to: alice, on: server, id: "m1")
+        _ = phone.opener.open(try lastEnvelope(to: phone, on: server))
+        let impostor = try await E2EETestPeer.enroll(bob.uppercased(), on: server)
+        XCTAssertEqual(impostor.device.deviceId, honest.device.deviceId, "le faux compte occupe le même numéro d'appareil")
+
+        try await deliver("toujours moi", from: impostor, to: alice, on: server, id: "m2")
+        _ = phone.opener.open(try lastEnvelope(to: phone, on: server))
+
+        let changes = try unread(of: bob, on: phone)
+        XCTAssertEqual(changes.map(\.kind), [.keyReplaced])
+        XCTAssertEqual(changes.first?.deviceId, honest.device.deviceId)
+    }
+
+    // MARK: - Une trace non lue ne s'écrase pas d'un ajout
+
+    func test_note_deviceAddedOverAnUnreadTrace_keepsTheUnreadTrace() throws {
+        let vault = try E2EEGRDBRecordVault(writer: DatabaseQueue(), sealingKey: SymmetricKey(size: .bits256))
+        let instant = Date(timeIntervalSince1970: 1_800_000_000)
+        try vault.write { transaction in
+            try E2EEPeerIdentityRecords.note(.keyReplaced, userId: bob, deviceId: 2, at: instant, in: transaction)
+        }
+        let before = try E2EEPeerSecurityAlerts(vault: vault).unread(of: bob)
+
+        try vault.write { transaction in
+            try E2EEPeerIdentityRecords.note(.deviceAdded, userId: bob, deviceId: 2, at: instant.addingTimeInterval(60), in: transaction)
+        }
+
+        XCTAssertEqual(try E2EEPeerSecurityAlerts(vault: vault).unread(of: bob), before)
+        XCTAssertEqual(before.map(\.kind), [.keyReplaced])
     }
 
     func test_seal_myOwnSecondDevice_leavesNoContactTrace() async throws {

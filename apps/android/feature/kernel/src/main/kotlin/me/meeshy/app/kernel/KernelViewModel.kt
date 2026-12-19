@@ -14,9 +14,11 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.service.KernelServiceProviding
+import me.meeshy.core.kernel.vault.KernelAttemptsRead
 import me.meeshy.core.kernel.vault.KernelCreateOutcome
 import me.meeshy.core.kernel.vault.KernelEntry
 import me.meeshy.core.kernel.vault.KernelPickEvent
+import me.meeshy.core.kernel.vault.KernelProblem
 import me.meeshy.core.kernel.vault.KernelUnlockOutcome
 import me.meeshy.core.kernel.vault.KernelVault
 
@@ -40,6 +42,7 @@ class KernelViewModel @Inject constructor(
     private val stateEvents: KernelStateEvents,
     private val foreground: KernelForeground,
     @KernelAppScope private val appScope: CoroutineScope,
+    private val clock: KernelClock,
 ) : ViewModel() {
 
     private val mutableHost = MutableStateFlow<KernelHost>(KernelHost.Probing)
@@ -53,7 +56,7 @@ class KernelViewModel @Inject constructor(
 
     private suspend fun start() {
         val client = clients.client() ?: return run { mutableHost.value = KernelHost.Unavailable }
-        val vault = KernelVault(service, client, appScope)
+        val vault = KernelVault(service, client, appScope, clock = clock::now)
         mutableHost.value = KernelHost.Ready(vault)
         stopObserving = foreground.observe(onBackground = { vault.wentToBackground() }, onForeground = vault::becameActive)
         viewModelScope.launch { stateEvents.events.collect { vault.stateChanged(it) } }
@@ -64,7 +67,7 @@ class KernelViewModel @Inject constructor(
     /** Un dossier à code propre quitté reste lisible une minute ; passée, sa clé s'oublie sans fermer le coffre. */
     private suspend fun expireGrace(vault: KernelVault) {
         while (viewModelScope.isActive) {
-            val wait = vault.nextGraceDeadline()?.let { (it - System.currentTimeMillis()).coerceIn(GRACE_MIN_TICK_MS, GRACE_TICK_MS) }
+            val wait = vault.nextGraceDeadline()?.let { (it - clock.now()).coerceIn(GRACE_MIN_TICK_MS, GRACE_TICK_MS) }
             delay(wait ?: GRACE_TICK_MS)
             vault.expireCategoryGrace()
         }
@@ -76,11 +79,24 @@ class KernelViewModel @Inject constructor(
         viewModelScope.launch { vault?.refresh() }
     }
 
-    suspend fun refresh() {
-        vault?.refresh()
+    /** N4 : l'échéance de la pause est passée ; le pavé revient, même hors ligne. */
+    suspend fun pauseElapsed() {
+        vault?.pauseElapsed()
     }
 
+    /**
+     * Cette écriture et les trois suivantes vont au bout même si l'écran qui les attend part : le coffre les mène sur la
+     * portée qui survit à l'écran. `viewModelScope` ne suffirait pas — fermer la feuille l'annule.
+     */
     suspend fun destroy(accountPassword: String): Boolean = vault?.destroy(accountPassword) ?: false
+
+    suspend fun changeVaultCode(code: String): Boolean = vault?.changeVaultCode(code) ?: false
+
+    suspend fun setOwnCode(code: String, category: KernelCategory): Boolean = vault?.setOwnCode(code, category) ?: false
+
+    suspend fun removeOwnCode(category: KernelCategory): Boolean = vault?.removeOwnCode(category) ?: false
+
+    suspend fun attempts(): KernelAttemptsRead = vault?.attempts() ?: KernelAttemptsRead.Failed(KernelProblem.UNAVAILABLE)
 
     suspend fun create(code: String): KernelCreateOutcome = vault?.create(code) ?: KernelCreateOutcome.FAILED
 

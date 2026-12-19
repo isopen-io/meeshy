@@ -24,7 +24,10 @@ import type { PeerQuality } from './call-quality';
 
 export type Telemetry = {
   readonly startedAt: number;
+  /** Le décroché, où commence la négociation WebRTC (#12236) : le geste chez l'appelé, la RÉPONSE SDP reçue chez l'appelant. */
   readonly negotiatingAt: number | null;
+  /** Le premier paquet média reçu d'un pair (#12236) : « décroché → premier média » se lit entre `negotiatingAt` et lui. */
+  readonly firstMediaAt: number | null;
   readonly connectedAt: number | null;
   readonly reconnections: number;
   readonly networkTransitions: number;
@@ -62,10 +65,16 @@ export type EngineAnalyticsContext = Omit<AnalyticsContext, 'deviceModel'>;
 const NO_LEVELS: CallQualityDistribution = { excellent: 0, good: 0, fair: 0, poor: 0 };
 
 export function createTelemetry(startedAt: number): Telemetry {
-  return { startedAt, negotiatingAt: null, connectedAt: null, reconnections: 0, networkTransitions: 0, samples: 0, rttSum: 0, lossSum: 0, maxLoss: 0, levels: NO_LEVELS, codec: null, captionsShown: false, effects: [], peers: {}, mediaSamples: 0, jitterSum: 0, limitations: NO_LIMITATIONS };
+  return { startedAt, negotiatingAt: null, firstMediaAt: null, connectedAt: null, reconnections: 0, networkTransitions: 0, samples: 0, rttSum: 0, lossSum: 0, maxLoss: 0, levels: NO_LEVELS, codec: null, captionsShown: false, effects: [], peers: {}, mediaSamples: 0, jitterSum: 0, limitations: NO_LIMITATIONS };
 }
 
-/** Le décroché, ou l'arrivée du pair : ce qui sépare la sonnerie humaine de la négociation WebRTC. */
+/** Le premier paquet média reçu (#12236) : le premier instant gagne. */
+export const markFirstMedia = (telemetry: Telemetry, at: number): Telemetry => (telemetry.firstMediaAt === null ? { ...telemetry, firstMediaAt: at } : telemetry);
+
+/**
+ * Ce qui sépare la sonnerie humaine de la négociation WebRTC : le décroché de l'appelé, la RÉPONSE SDP chez
+ * l'appelant — jamais `call:participant-joined`, que l'appelé envoie dès la sonnerie depuis #24457.
+ */
 export const markNegotiating = (telemetry: Telemetry, at: number): Telemetry => (telemetry.negotiatingAt === null ? { ...telemetry, negotiatingAt: at } : telemetry);
 
 /** Le premier `connected` ancre l'établissement ; une reconnexion ne le déplace pas. */

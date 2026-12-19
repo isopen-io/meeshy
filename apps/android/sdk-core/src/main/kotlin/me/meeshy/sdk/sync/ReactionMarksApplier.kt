@@ -36,7 +36,8 @@ import timber.log.Timber
  *   réaction » suit. Une conversation ouverte garde la main (son contrôleur applique le même delta) ; le delta est
  *   idempotent, un rejeu n'écrit rien.
  * - `message:hidden-for-me` : la ligne est purgée (pas de pierre tombale), l'étoile éventuelle est retirée, l'id rejoint
- *   le magasin des masqués pour qu'une relecture ne le ressuscite pas.
+ *   le magasin des masqués pour qu'une relecture ne le ressuscite pas. Une ligne scellée n'est PAS purgée (#24493) :
+ *   l'annonce n'est signée par personne, le magasin des masqués suffit à la sortir du fil.
  * - `message:restored-for-me` : l'id quitte le magasin des masqués ; la ligne, purgée, se relit à la prochaine ouverture.
  */
 class ReactionMarksApplier(

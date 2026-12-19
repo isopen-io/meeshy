@@ -98,15 +98,11 @@ final class KernelPieceDraftTests: XCTestCase {
     }
 
     func test_offlineSend_neverWritesAKernelPiece_underDocuments() async throws {
-        let saved = await OfflineQueue.shared.outboxPool
-        let base = try DatabaseQueue()
-        try MessageDatabaseMigrations.runAll(on: base)
-        await OfflineQueue.shared.configure(pool: base)
-        defer { Task { await OfflineQueue.shared.configure(pool: saved) } }
+        let queue = FakeOfflineMessageQueue()
         let cid = "cid_\(UUID().uuidString.lowercased())"
         let (send, files) = kernelGroup(try kernelCopy(), tempId: cid)
         let outbox = AttachmentGroupOutbox(conversationId: "00000000000000000000c151", originalLanguage: "fr",
-                                           replyToId: nil, protection: .none, relocator: NoRelocation())
+                                           replyToId: nil, protection: .none, mediaQueue: queue, relocator: NoRelocation())
 
         let queued = await outbox.enqueueOffline(send, mediaFiles: files)
 
@@ -114,8 +110,8 @@ final class KernelPieceDraftTests: XCTestCase {
         let documents = try XCTUnwrap(FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first)
         let pending = documents.appendingPathComponent("pending-media/\(cid)")
         XCTAssertFalse(FileManager.default.fileExists(atPath: pending.path), "une pièce du Kernel a été recopiée en clair sous Documents")
-        let rows = try await base.read { db in try OutboxRecord.filter(Column("clientMessageId") == cid).fetchCount(db) }
-        XCTAssertEqual(rows, 0)
+        let calls = await queue.enqueuedMediaCalls
+        XCTAssertTrue(calls.isEmpty)
     }
 
     func test_onlineFailure_neverRequeuesAKernelPiece_intoTheDurableOutbox() async throws {

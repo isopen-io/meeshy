@@ -172,7 +172,6 @@ struct ReelPageView: View {
                     HStack {
                         Spacer()
                         ReelMediaGalleryDots(total: total, currentIndex: currentIndex) {
-                            HapticFeedback.light()
                             showMediaGallery = true
                         }
                     }
@@ -430,7 +429,6 @@ struct ReelPageView: View {
     /// Long-press confirmed → hide all chrome for distraction-free viewing.
     private func enterImmersive() {
         guard !chromeHidden else { return }
-        HapticFeedback.medium()
         withAnimation(.easeInOut(duration: 0.25)) { setChromeHidden(true) }
     }
 

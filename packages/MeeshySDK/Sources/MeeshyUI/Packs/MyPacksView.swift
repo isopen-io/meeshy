@@ -56,7 +56,6 @@ public struct MyPacksView: View {
                     .font(MeeshyFont.relative(13, weight: .medium))
                     .foregroundStyle(MeeshyColors.error)
                 Button {
-                    HapticFeedback.light()
                     Task { await store.load(domains: nil) }
                 } label: {
                     Text(String(localized: "common.retry", defaultValue: "Réessayer", bundle: .module))
@@ -76,7 +75,6 @@ public struct MyPacksView: View {
                     .accessibilityIdentifier("shop.mine.empty")
                 if let onOpenShop {
                     Button {
-                        HapticFeedback.light()
                         onOpenShop()
                     } label: {
                         Text(String(localized: "sticker.sheet.tab.shop", defaultValue: "Boutique", bundle: .module))

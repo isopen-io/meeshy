@@ -35,7 +35,6 @@ enum StoryDirectRepost {
 
     /// Le geste du rail : republier, puis le DIRE par un toast local.
     static func publish(_ story: StoryItem, as destination: StoryRepostDestination) {
-        HapticFeedback.light()
         Task {
             do {
                 try await republish(storyId: story.id, as: destination)

@@ -1,6 +1,7 @@
 package me.meeshy.core.e2ee.signal
 
 import me.meeshy.core.e2ee.content.E2eeSignalAction
+import me.meeshy.core.e2ee.safety.E2eePeerVerificationRecords
 import me.meeshy.core.e2ee.store.E2eeEnrollmentRecords
 import me.meeshy.core.e2ee.store.E2eeForeignVaultException
 import me.meeshy.core.e2ee.store.E2eePlaintextEntry
@@ -10,6 +11,7 @@ import me.meeshy.core.e2ee.store.E2eeReceivedSignals
 import me.meeshy.core.e2ee.store.isSameAccount
 import me.meeshy.core.e2ee.vault.RecordReader
 import me.meeshy.core.e2ee.vault.RecordVault
+import me.meeshy.sdk.model.EndToEndDeletionProof
 
 /**
  * La boîte des signaux reçus (#13142), miroir de `E2EESignalInbox` (iOS). Un signal y est rangé DANS la transaction de son
@@ -31,17 +33,35 @@ public class E2eeSignalInbox(private val vault: RecordVault, private val owner: 
     }
 
     /**
-     * Une suppression pour tous qui a DEVANCÉ son message : le clair arrivé depuis quitte le coffre, sa pierre tombale le dit.
-     * L'auteur se relit DANS la transaction ; un message que son expéditeur n'a pas écrit ne s'efface jamais.
+     * Le SEUL site où une suppression pour tous efface un clair (#24493) : l'ouverture de l'enveloppe ne l'applique plus.
+     * L'auteur se relit DANS la transaction ; un message que son expéditeur n'a pas écrit ne s'efface jamais. Le clair ne
+     * quitte le coffre que si l'appareil du signal est prouvé ([EndToEndDeletionProof]) : celui qui a écrit ce clair, un
+     * appareil dont j'ai comparé le numéro de sécurité, ou l'un des miens.
+     *
+     * Rend `false` quand le clair est RETENU : la bulle se masque, le coffre garde tout.
      */
-    public fun eraseDeleted(received: E2eeReceivedSignal, nowMillis: Long) {
-        val target = (received.signal.action as? E2eeSignalAction.DeleteForEveryone)?.target ?: return
-        vault.write { transaction ->
+    public fun eraseDeleted(received: E2eeReceivedSignal, nowMillis: Long): Boolean {
+        val target = (received.signal.action as? E2eeSignalAction.DeleteForEveryone)?.target ?: return true
+        return vault.write { transaction ->
             if (!serves(transaction)) throw E2eeForeignVaultException()
-            val entry = E2eePlaintextRecords.load(target, transaction) as? E2eePlaintextEntry.Readable ?: return@write
+            val entry = E2eePlaintextRecords.load(target, transaction) as? E2eePlaintextEntry.Readable ?: return@write true
             val authored = isSameAccount(entry.senderUserId, received.senderUserId) && entry.content.conversationId == received.conversationId
-            if (authored) E2eePlaintextRecords.save(E2eePlaintextEntry.DeletedForEveryone(received.conversationId), target, transaction, nowMillis)
+            if (!authored) return@write true
+            val proven = EndToEndDeletionProof.erasesPlaintext(
+                fromOwnAccount = isSameAccount(received.senderUserId, owner),
+                authorDeviceId = entry.content.authorDeviceId,
+                signalDeviceId = received.senderDeviceId,
+                signalDeviceVerified = isVerified(received.senderUserId, received.senderDeviceId, transaction),
+            )
+            if (proven) E2eePlaintextRecords.save(E2eePlaintextEntry.DeletedForEveryone(received.conversationId), target, transaction, nowMillis)
+            proven
         }
+    }
+
+    /** La marque « vérifié » ne vaut que pour la clé que le coffre tient aujourd'hui pour cet appareil, sous toutes ses casses. */
+    private fun isVerified(userId: String, deviceId: Int, reader: RecordReader): Boolean {
+        val known = E2eePeerVerificationRecords.devices(userId, reader).filter { it.deviceId == deviceId }
+        return known.isNotEmpty() && known.all { E2eePeerVerificationRecords.verifiedAt(userId, it, reader) != null }
     }
 
     private fun serves(reader: RecordReader): Boolean = E2eeEnrollmentRecords.load(reader)?.isMe(owner) == true

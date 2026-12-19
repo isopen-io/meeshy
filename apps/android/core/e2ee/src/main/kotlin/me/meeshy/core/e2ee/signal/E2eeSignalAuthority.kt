@@ -115,7 +115,7 @@ public object E2eeSignalAuthority {
     /**
      * Connu, dans la conversation du signal, et son auteur authentifié est l'expéditeur du signal. Un message illisible n'a
      * pas d'auteur connu : personne ne le modifie ni ne le supprime pour tous. Un message déjà supprimé pour tous l'a été
-     * par son auteur, dans la transaction de la réception : sa ligne locale le suit.
+     * par son auteur, depuis un appareil prouvé (`E2eeSignalInbox.eraseDeleted`, #24493) : sa ligne locale le suit.
      */
     private fun authored(target: Located, received: E2eeReceivedSignal): E2eeSignalVerdict = when (val entry = target.entry) {
         null -> E2eeSignalVerdict.AwaitTarget

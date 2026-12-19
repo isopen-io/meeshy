@@ -5,4 +5,7 @@
     <string name="chat_security_key_changed_anonymous">Your contact’s security key has changed</string>
     <string name="chat_security_key_changed_detail">New phone or reinstalled app. If you have any doubt, ask them another way.</string>
     <string name="chat_security_key_changed_read">Got it</string>
+    <!-- Un appareil s'est ajouté au compte d'un contact (#24342). -->
+    <string name="chat_security_device_added">%1$s added a new device</string>
+    <string name="chat_security_device_added_anonymous">Your contact added a new device</string>
 </resources>

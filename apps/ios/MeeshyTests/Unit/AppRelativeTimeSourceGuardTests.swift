@@ -42,8 +42,8 @@ final class AppRelativeTimeSourceGuardTests: XCTestCase {
         let url = Self.iosRoot.appendingPathComponent("Meeshy/Localizable.xcstrings")
         let catalog = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any]
         let strings = try XCTUnwrap(catalog?["strings"] as? [String: [String: Any]])
-        let timeKeys = strings.keys.filter { $0.hasPrefix("time.short.") || $0.hasPrefix("time.long.") || $0.hasPrefix("time.lastSeen.") }
-        XCTAssertGreaterThanOrEqual(timeKeys.count, 14, "every RelativeTimeFormatter label lives in the catalog")
+        let timeKeys = strings.keys.filter { $0.hasPrefix("time.compact.") || $0.hasPrefix("time.short.") || $0.hasPrefix("time.long.") || $0.hasPrefix("time.lastSeen.") }
+        XCTAssertGreaterThanOrEqual(timeKeys.count, 22, "every RelativeTimeFormatter label lives in the catalog")
 
         var missing: [String] = []
         for key in timeKeys.sorted() {

@@ -1864,6 +1864,8 @@ Le déplacement est parti SEUL dans son commit, avant toute réécriture, pour q
 
 Deux extractions accompagnent la reprise (le fichier de route reculait plutôt qu'il n'avançait) : `components/conversation-rail.tsx` (une cellule, deux géographies — `grande`/`pinned` — et l'exclusion des archivées, un seul site) et `components/list-header.tsx` (la bascule). `check-lens.mjs` § 7 et `check-gateway-build.mjs` bloc 4 (réancré DANS le scrollport, `#contenu.top` invariant peuplé/vide) portent la preuve.
 
+**Amendement du 2026-12-18 (#24573) — la bande ne prend plus la place du titre.** Directive porteur : « La barre header où on lit Chats et Feeds avec les boutons à droite doit toujours rester visible. C'est la barre des stories qui doit se réduire. » La bande a sa rangée, SOUS celle du titre, qui ne s'efface plus ; le croisement titre ↔ bande, la fente de 44 et son plancher n'existent plus. Ce qui tient de cette entrée : le grand rail vit dans la vue défilante, l'observation, la réf de rappel, les deux seuils et la reprise du focus. Voir D-260.
+
 ## D-37 · La langue d'origine d'un message est composée PAR MESSAGE — détection locale, puis choix, puis rang 1 du Prisme du LECTEUR ; jamais le rang 1 seul — 2026-09-12 (#5828)
 
 `thread.tsx:255` posait `originalLanguage: readerLocale` — le rang 1 du Prisme du LECTEUR, figé une fois pour tout l'écran — et la passerelle FAIT CONFIANCE à cette revendication (`MessagingService.ts:328-336`, elle ne détecte que si le client omet la clé) : un lecteur `['fr','en']` qui écrivait en anglais étiquetait son propre message `fr`, corrompant le pipeline NLLB pour TOUS les destinataires. Cette phrase de D-28 (« `originalLanguage` à l'envoi = rang 1 du Prisme du lecteur… ») devient donc FAUSSE et se lit désormais à la lumière de celle-ci.
@@ -6401,3 +6403,97 @@ Les deux voiles lisent ces jetons et importent la feuille eux-mêmes (`@import '
 **Ce qui reste.** Contre la passerelle, le titre n'existe que là où une publication d'origine nomme sa ville : une route de géocodage inverse est à ouvrir côté passerelle. Le geste qui estompe est le glisser ; le clavier et les boutons de zoom n'estompent rien. Le budget de verbosité de `positions` passe de 12 à 13 (le titre de lieu), `positions-person` de 37 à 32, `positions-search` de 12 à 8.
 
 **Preuve.** `src/lib/map/place-title.test.ts`, `place-titler.test.ts`, `unified-map-chrome-law.test.ts`, `src/lib/api/place-names.test.ts`, `src/lib/bring/bring-remaining-badge.test.ts`, `src/lib/talkie/talkie-spectrum-field.test.ts`, `src/components/unified-map-place-title.test.tsx`, `unified-map-chrome-situation.test.tsx`, `unified-map-person-card-dense.test.tsx`, `map-self-card-dense.test.tsx`, `shared-locations-map-search.test.tsx`, `shared-locations-map-trace.test.tsx`, `thread-header-bring.test.tsx`, `src/routes/user-profile-talkie.test.tsx`, `user-profile-bring.test.tsx` ; gate de verbosité, vues `positions`, `positions-person`, `positions-search`.
+
+## D-257 — Sur une ligne chiffrée de bout en bout, le web ne tient pour vrai aucun geste que la passerelle annonce en clair ; son pont libsignal calcule le numéro de sécurité, sans écran tant qu'il n'a pas de coffre (2026-12-18, #24452 ; #24341, #12520)
+
+**Le contexte.** iOS et Android refusent désormais la parole en clair de la passerelle sur un message e2ee (#24341) et vérifient un numéro de sécurité par QR (#12520). État du web mesuré le 2026-12-18 : il a le pont WASM de libsignal (D-236) mais n'enrôle aucun appareil (`lib/api/e2ee-devices.ts`), n'a ni coffre (#17293) ni magasin d'identités, et n'ouvre ni ne scelle d'enveloppe (ouvreur W6 bloqué par #19146). Il montre donc « scellé ». Il appliquait pourtant `reaction:added|removed` et `message:pinned|unpinned` à ces lignes, gardait leur résumé de réactions et leur épingle dans la forme scellée (`STATE_KEEPS`), et listait dans les détails les épinglés servis sans les sceller.
+
+**La décision.**
+- **Modèle de menace : serveur compromis.** En bout en bout, réagir et épingler voyagent en signaux chiffrés (#13142), et les routes en clair répondent `409 E2EE_SIGNAL_CHANNEL_REQUIRED`, jugées sur le régime de la conversation. Une réaction ou une épingle annoncée en clair sur une telle ligne ne vient d'aucun membre.
+- **Une loi, dans `@meeshy/shared`** (`utils/end-to-end-row.ts`) : `endToEndSealsRow` (mode e2ee, ou `isEncrypted` sans mode lisible par le serveur, ou littéral scellé) et `servedSignalApplies` (jamais sur une ligne scellée, ni sur aucune ligne d'une conversation apprise chiffrée). Miroirs Android : `EndToEndRegime.sealsRow`, `ServedSignalAdmission`.
+- **Quatre sites la lisent**, par `lib/api/served-signal-admission.ts` : les puits temps réel des réactions et des épingles (rien n'entre au cache, « ma réaction » comprise), l'amorce de « ma réaction » depuis la page servie, la forme montrée d'une rangée (`sealForgedPlaintext` retire réactions et épingle servies), et la liste des épinglés des détails. Une ligne `server` ou `hybrid` d'une conversation en clair garde tout.
+- **Le numéro de sécurité v1** (`lib/e2ee/safety-number.ts`) : le pont v3 expose `Fingerprint::new` et `ScannableFingerprint::compare` de la crate `libsignal-protocol` (`packages/libsignal-wasm`), le module ne porte que les paramètres de Meeshy et le texte du QR. Il rejoue le vecteur partagé `packages/shared/fixtures/e2ee-safety-number/` : vecteur officiel de libsignal, six paires dans les deux sens, propriétés, dix-sept scans, ordre des verdicts. Aucune primitive recomposée dans le navigateur.
+
+**Écarts à iOS.** Aucun écran de numéro de sécurité, aucune bannière « clé remplacée » ni « appareil ajouté » : le numéro se calcule sur la clé que l'appareil UTILISE, celle de son coffre, et le web n'a pas de coffre. Les afficher depuis une clé relue à l'annuaire laisserait le serveur choisir ce qui se compare. Dans une conversation chiffrée, le web ne montre aucune réaction : il ne reçoit pas les signaux chiffrés.
+
+**Alternatives rejetées.**
+- **Garder le résumé réduit aux emoji** (l'état d'avant) : un emoji fabriqué sous le nom du correspondant reste une parole qu'il n'a pas dite.
+- **Calculer l'empreinte en TypeScript avec WebCrypto** : une primitive recomposée, hors de la règle de D-236.
+- **Un coffre d'identités minimal dans ce lot** : le coffre est #17293, avec son verrou et sa version ; un magasin à part divergerait.
+
+**Ce qui reste.** Le chunk `libsignal_bridge` passe de 232,53 à 236,62 Ko gzip, plafond 234 → 238, à confirmer par le porteur. Le web OFFRE encore réagir et épingler sur une ligne chiffrée, que la passerelle refuse en 409. La trace de clé remplacée, celle d'appareil ajouté et l'écran du numéro attendent l'enrôlement et le coffre. La composition (une identité par appareil, un numéro par paire) reste dans le périmètre de la revue cryptographique externe (#3710) : « vérifié » n'est pas « prouvé ».
+
+**Preuve.** `packages/shared/__tests__/end-to-end-row.test.ts`, `src/lib/api/realtime-sealed-row-signals.test.ts`, `src/lib/view/end-to-end-served-gestures.test.ts`, `src/components/conversation-pinned-section.test.tsx`, `src/lib/e2ee/safety-number-vectors.test.ts`, `bash packages/libsignal-wasm/build.sh --check`.
+
+## D-258 — Le web n'offre ni de réagir ni d'épingler là où le geste voyage en signal chiffré ; la loi partagée ne change pas (2026-12-18, #24483 ; solde le reste de D-257)
+
+**Le contexte.** En bout en bout, réagir et épingler voyagent en signaux chiffrés (#13142) et la passerelle refuse les routes en clair (`409 E2EE_SIGNAL_CHANNEL_REQUIRED`), jugées sur le régime de la conversation. Le web n'envoie pas de signal chiffré : il offrait le geste, l'appliquait en optimiste, puis l'annulait. `canReact` et `pin` de `messageActionsFor` (`@meeshy/shared`) ne lisent pas le régime, à raison : iOS et Android envoient le signal, et la passerelle lit la même politique (`messagePinAdmission.ts`, témoins de parité).
+
+**La décision.**
+- **Le retrait est à la porte du web, pas dans la loi.** `messageActionsOf` (`lib/view/message-action-scope.ts`), par où passent le menu, le rail, le double toucher, la capsule, la visionneuse, le menu d'une pièce et l'épingle, rend `canReact: false`, `pin: null` et un groupe `organize` vide sur une ligne scellée (`endToEndSealsRow`, la loi de #24341) et sur toute ligne d'une conversation chiffrée de bout en bout. Une ligne ou une conversation `server` / `hybrid` garde ses gestes.
+- **Absent, jamais grisé**, et la mention existante du menu (`message.menu.e2eeAbsent`) nomme les deux gestes, dans les sept langues.
+- **La conversation apprise compte.** `useActionScope` (`lib/view/use-action-scope.ts`) remet à la loi le régime que le registre du compte a appris (`endToEndRegimeLedger`, #12949) : servie sans mode après avoir été vue chiffrée, elle reste `e2ee` pour tous les verdicts du menu.
+
+**Écart à iOS.** iOS et Android réagissent et épinglent en bout en bout. Le web les rejoindra quand il scellera des signaux (enrôlement, coffre #17293).
+
+**Alternatives rejetées.**
+- **Une capacité de plateforme dans le contexte de la loi partagée** : un champ de plus que la passerelle, iOS et Android devraient poser juste, pour un retrait qui ne concerne qu'un client.
+- **Lire `webSendsHere`** (`serverFeatureAbsence`) : il ferme aussi sur un régime INCONNU, donc retirerait les réactions d'une conversation en clair tant que son détail n'est pas lu.
+- **Une seconde mention dans le menu** : deux lignes pour un même fait.
+
+**Ce qui reste.** Régime inconnu (détail pas encore lu) : le geste s'offre encore et peut revenir en 409. La mention s'allonge : sa hauteur dans le menu n'a pas été vue à l'écran.
+
+**Preuve.** `src/lib/view/end-to-end-gesture-offers.test.ts`, `src/components/message-menu.test.tsx`.
+
+## D-259 — La barre d'une ligne : au focus, la langue seule ; « Envoyer » se déduit du clavier sans le lire ; un envoi part une fois ; les combinaisons de la baguette sont gardées par compte (2026-12-18, #24424, revue de #24570 ; retour porteur #24546)
+
+**Le contexte.** La revue de #24570 a trouvé dix écarts dans la barre d'une ligne. Le retour porteur #24546 (iOS, fermé) disait déjà ce que la ligne porte au focus et d'où part le glissé.
+
+**La décision.**
+- **Au focus, le champ ne porte que la langue** (`linePlacement`, `lib/send/composer-one-line.ts`). Le micro et l'emoji quittent la ligne. La baguette puis @ montent au-dessus de (+) dès que la hauteur du champ leur fait la place (`lineAboveAddRoom`, une porte par 48 px au-delà de 44). Ouvert depuis le champ, le menu de la baguette garde la ligne au focus et rend le focus au champ en se fermant (`useComposerBand`).
+- **Le glissé qui réduit la barre ne part que de (+)**, et seul un vrai glissé, vers le bas et plus vertical qu'horizontal (`reduceSwipeStarts`), avale le clic. Sur Envoyer, il n'y a plus de poignée : Envoyer envoie.
+- **« Envoyer » se DÉDUIT du clavier** (`sendVisible`). iOS lit le type du clavier, le web ne le peut pas. « Envoyer » ne quitte la ligne que si trois conditions tiennent : la vue a rétréci, l'écran est tactile (`pointer: coarse`), et ni un texte qui finit par un emoji ni un panneau d'emojis ne disent le clavier d'emojis. Le choix entre cette déduction et un « Envoyer » toujours visible est soumis au porteur (#24597).
+- **Un envoi part une fois.** Le logement d'Envoyer reste, vide, 500 ms après un envoi (`SEND_SLOT_HOLD_MS`) : le second clic d'un double clic n'atteint ni Envoyer ni la porte d'à côté. Pendant une prise de voix, Entrée et Envoyer arrêtent la prise et envoient UNE fois, avec le brouillon lu à l'arrivée du son, pas celui du début de la prise (`useComposerVoice`).
+- **La bande au-dessus de la ligne n'a qu'un occupant** (`bandOccupant`, `lib/send/composer-field-band.ts`) : la prise et le panneau de (+) la vident, et la baguette passe avant le rail d'emojis.
+- **Le menu de la baguette est un menu** au sens ARIA : focus itinérant, flèches, Début/Fin, Échap, et les bascules de protection forment un groupe nommé (`useRovingMenu`).
+- **Les combinaisons récentes de la baguette sont gardées par compte** (`meeshy.composer-wand.u_<id>.<conversation>`, `wandRecentsScopeOf`). Le `localStorage` est partagé par toute l'origine, pas par une application comme les `UserDefaults` d'iOS. La déconnexion efface les combinaisons du compte (`purgeAccountLocalData`).
+
+**Écarts à iOS.**
+- La déduction du clavier (ci-dessus, #24597).
+- Le menu de la baguette reste un menu de page, pas un menu système avec « Éphémère › durées » en sous-menu. Les portes du champ gardent 44 px là où iOS les serre à 32 pt (#24598). La cohérence de positionnement n'est donc pas mûre.
+- iOS garde ses combinaisons sans compte (#24600).
+
+**Alternatives rejetées.**
+- **Retirer « Envoyer » sur la seule hauteur de la vue** : un bureau dont on raccourcit la fenêtre perdait son seul moyen d'envoyer à la souris.
+- **Une poignée de glissé sur Envoyer** : un tap qui dérive de quelques pixels était avalé, et l'envoi ne partait pas.
+- **Garder la clé des combinaisons par conversation seule** : un second compte du même navigateur lisait les protections choisies par le premier.
+
+**Ce qui reste.** La planche dit encore l'avant #24546 pour A3 et D1 (#24599).
+
+**Preuve.** `src/components/composer-line.test.tsx`, `src/components/thread-composer-fold.test.tsx`, `src/lib/send/composer-one-line.test.ts`, `src/lib/send/composer-field-band.test.ts`, `src/lib/send/composer-wand.test.ts`, `src/lib/api/accounts.test.ts`, `scripts/check-thread-chrome.mjs` § 8.
+
+## D-260 — La rangée d'en-tête ne cède rien : le rail compact se révèle dans SA rangée, sous le titre et ses portes (2026-12-18, #24573 ; directive porteur du 2026-12-18 ; relit D-36)
+
+**Le contexte.** D-36 montait la bande compacte du rail DANS le créneau du titre : contenu défilé, « Chats » ou « Feed » partait (`opacity: 0`, `aria-hidden`) et les anneaux prenaient sa place, à gauche des portes. Directive porteur du 2026-12-18 : « La barre header où on lit Chats et Feeds avec les boutons à droite doit toujours rester visible. C'est la barre des stories qui doit se réduire. » iOS suit la même directive dans le même lot (`CollapsibleHeaderMetrics` : `pinnedBandHeight` 48, `pinnedChromeHeight` = barre repliée + bande).
+
+**La décision.**
+- **Le titre ne bascule plus rien.** `LargeTitle` (`components/large-title.tsx`, ex `RailTitleSlot`) ne reçoit ni `pinned` ni le corpus du rail : il ne peut ni s'effacer ni quitter l'arbre d'accessibilité. Les portes non plus.
+- **La bande a sa rangée** (`PinnedRailBand`, `[data-pinned-band]`) : dernière enfant du `<header>` de la liste et du fil, `absolute` à `top-full`, pleine largeur, haute de `PINNED_BAND_HEIGHT` (48, `lib/lens/pinned-rail.ts`). Elle se pose par-dessus le haut du scrollport : aucune rangée ne change d'`offsetTop`, l'en-tête garde 64 px. Les seuils et l'hystérésis de D-36 ne changent pas.
+- **Elle n'existe que révélée** : démontée au repos (ni tabulable ni lue), `inert` pendant sa sortie. Dans le document elle suit les portes : le clavier lit le titre, les portes, la bande, puis le contenu.
+- **Le chrome collant la compte par une variable.** L'écran publie `--pinned-band-inset` à la racine du document (`usePinnedRail`, qui appelle `usePinnedBandInset` : 48 px révélée, 0 sinon, retirée au démontage) ; l'en-tête de section collant la lit par `top`, le scrollport par `scroll-padding-top` (un focus ramené en vue se pose sous la bande, WCAG 2.4.11), la bannière des nouveautés du fil par `translate`. Aucun 48 recopié.
+- **Le couloir des disques flottants descend avec elle.** La couche des disques est montée par la coque, à côté de l'écran : c'est pour elle que la variable se publie à la racine du document et non sur l'écran. Son `--float-top` vaut l'encoche servie + 126 + la variable. Bande révélée, l'en-tête de section collant tient de 112 à 156 px et le couloir commence à 174 : un disque garé en haut ne couvre ni son libellé ni son chevron. Les positions sont des fractions du couloir : un disque garé en bas ne bouge pas. Le déplacement est instantané, comme la ligne d'épinglage des en-têtes de section (le booléen de D-36).
+- **Une bande sans anneau ne se révèle pas.** La bande compacte ne porte pas ma cellule (#6150) : chez qui n'a aucune story à montrer, le grand rail (ma cellule) sortait quand même du scrollport et la bande paraissait VIDE, 48 px opaques qui repoussaient les en-têtes de section et les disques. `pinnedBandReveals` (`lib/lens/pinned-rail.ts`) exige le grand rail sorti ET au moins un anneau. Les écrans ne l'appellent pas : `usePinnedRail` (`lib/view/use-pinned-rail.ts`) tient ensemble l'observation, cette loi et la publication du retrait, et sa garde de source refuse un écran qui monte un grand rail sans passer par lui. iOS et Android n'ont pas ce cas : leur bande ouvre par la cellule de l'utilisateur.
+- **Plus de dégagement de fin.** La bande ne passe plus sous les portes : la marge du plateau (16) des deux côtés, ni réserve ni voile.
+- **Le mouvement est celui des couches du kit** : fondu et 6 px de `translate` depuis l'en-tête, sur `HIDDEN_CHROME_EASE_OUT_MS` ; rien sous « Réduire les animations ».
+
+**Écarts à iOS.** iOS révèle la bande sur une rampe continue de défilement (`pinnedBandReveal`, 78 → 148 pt) ; le web garde le booléen à hystérésis de D-36 et un fondu. La barre d'iOS se replie de 64 à 44 pt avant que la bande s'y ajoute (chrome épinglé de 92 pt) ; l'en-tête web ne se replie pas, donc le chrome révélé mesure 64 + 48.
+
+**Alternatives rejetées.**
+- **Une rangée dans le flux de l'écran** (un `<header>` qui grandit de 48 px) : le scrollport rétrécit d'autant et toutes les rangées sautent à la révélation. C'est la réserve que D-36 avait retirée, et `check-lens.mjs` § 1 la refuse.
+- **Animer la hauteur de la rangée** : une animation de géométrie, que `check-animated-properties.mjs` refuse.
+- **Une animation pilotée par le défilement** (`animation-timeline`) pour reprendre la rampe d'iOS : pas encore « Baseline largement disponible », et son repli serait le booléen actuel — deux comportements à tenir.
+- **`scroll-margin-top` sur chaque rangée** plutôt que `scroll-padding-top` sur le scrollport : autant de sites que de cibles focalisables, pour le même effet.
+
+**Ce qui reste.** Rien n'a été vu hors Chromium : ni WebKit (Safari, WKWebView), ni la coque Android réelle — en particulier qu'aucun moteur ne décale `position: sticky` de `scroll-padding-top` (Chromium ne le fait pas, `check-lens.mjs` le mesure). `scroll-padding-top` ne compte que la bande : une rangée ramenée en vue peut encore se poser sous l'en-tête de section collant, comme avant ce lot. Au bas maximal de la liste, la dernière rangée s'arrête en haut du scrollport et le chrome collant en couvre désormais 56 px sur 84 (8 avant) ; `check-list-actions.mjs` § 11 l'écrit. La bannière des nouveautés sous la bande n'a pas été vue à l'écran : le mode fixtures n'émet aucun `post:created`. Le couloir des disques au REPOS reste à 126 quand iOS pose les siens sous la bande de stories depuis #9363 (encoche + 64 + 120) : le réaligner touche tous les écrans de hub, c'est un lot à part.
+
+**Preuve.** `src/lib/view/use-pinned-rail.test.tsx`, `src/components/large-title.test.tsx`, `src/components/list-header.test.tsx`, `src/routes/feed.test.tsx`, `src/components/story-rail.test.tsx`, `src/components/lens-sticker.test.tsx`, `src/components/feed-new-posts-banner.test.tsx`, `src/lib/lens/pinned-rail.test.ts` ; `node scripts/check-lens.mjs` (§ 7, § 8, balayage des en-têtes collants), `node scripts/check-floating-clearance.mjs` (point 4), tous deux vus rouges sur une bande remise en `top-0` et un en-tête de section remis à `top: 0`.

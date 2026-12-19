@@ -614,7 +614,7 @@ final class ComposerSceneCapabilitiesWiringGuardTests: XCTestCase {
     /// jamais d'une surface (#4120).
     func test_laPorteSticker_ouvreSonPortail() throws {
         let source = compact(try hostSource())
-        XCTAssertTrue(source.contains("case.sticker:HapticFeedback.light()presentedPortal=.sticker"),
+        XCTAssertTrue(source.contains("case.sticker:presentedPortal=.sticker"),
                       "La porte doit poser le portail du meuble.")
         XCTAssertTrue(source.contains("case.sticker:addPanelSheet(for:portail)"),
                       "Sans cas dans le switch du portail unique, rien ne s'ouvre (#4467).")
@@ -698,7 +698,7 @@ final class ComposerMediaSourceWiringGuardTests: XCTestCase {
     /// liée au retour de sa présentation (#6008).
     func test_laPorteMedia_ouvreLePanneauEnFeuille() throws {
         let source = compact(try hostSource())
-        XCTAssertTrue(source.contains("case.media:HapticFeedback.light()presentedPortal=.addPanel"),
+        XCTAssertTrue(source.contains("case.media:presentedPortal=.addPanel"),
                       "La porte « Ajouter » ouvre le panneau d'ajout en feuille (#22454).")
         XCTAssertTrue(source.contains("case.photoLibrary:railPosesNextMedia=presentMediaSources()"),
                       "Le toucher long LIE l'intention de pose au RETOUR de la présentation (#6008).")

@@ -638,3 +638,12 @@ export function storyReactionAction(storyId: string, emoji?: string): Promise<St
     deps: { ...apiDeps, queryClient: appQueryClient },
   });
 }
+
+/**
+ * `storyBookmarkAction` (#22636) — le marque-page du lecteur de stories, MÊME
+ * geste que `postGestureAction` sur l'instance PARTAGÉE : `current` est l'état
+ * que le lecteur peint, lu seulement si aucune caisse de cartes ne tient la story.
+ */
+export function storyBookmarkAction(storyId: string, current: boolean): Promise<PostGestureResult> {
+  return performPostGesture({ postId: storyId, kind: 'bookmark', current, deps: { ...apiDeps, queryClient: appQueryClient } });
+}

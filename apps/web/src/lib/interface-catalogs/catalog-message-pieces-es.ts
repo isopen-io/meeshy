@@ -65,7 +65,7 @@ const es = {
   'message.menu.translateOnDevice': 'Traducir en el dispositivo',
   'message.menu.translateOnDevice.queued': 'Traducción solicitada a este dispositivo',
   'message.menu.translateOnDevice.consent': 'Activa «Traducir en este dispositivo» en los ajustes',
-  'message.menu.e2eeAbsent': 'Cifrado de extremo a extremo: sin transcripción ni análisis',
+  'message.menu.e2eeAbsent': 'Cifrado de extremo a extremo: sin reacción ni fijado aquí, sin transcripción ni análisis',
   'message.link.open': 'Abrir enlace',
   'message.link.copy': 'Copiar enlace',
   'message.link.copied': 'Enlace copiado',

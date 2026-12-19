@@ -455,6 +455,7 @@ import { LAST_MESSAGE_PREVIEW_MAX_LENGTH } from '../../routes/conversations/util
 import { HISTORY_FLOOR_PARTICIPANT_SELECT } from '../../services/historyFloor';
 
 import { unreadCountsMeasured } from '../../services/unreadVerdict';
+import { namedMentionMembers } from '../../__tests__/helpers/named-mention-members';
 
 // ---------------------------------------------------------------------------
 // Test helpers
@@ -2579,15 +2580,14 @@ describe('MeeshySocketIOManager', () => {
     });
 
     it('emits MENTION_CREATED to mentioned user room (validatedMentions is String[] of usernames)', async () => {
-      // validatedMentions is persisted as String[] of usernames (schema.prisma), NOT objects.
-      // The broadcaster must resolve those usernames to User.ids before emitting.
+      // validatedMentions = String[] of usernames, resolved to User.ids; the named are live members (#24377).
       const msg = makeMessage({
         conversationId: 'conv-123456789012',
         validatedMentions: ['bob'],
         senderId: 'other-sender',
       });
       prisma.conversation.findUnique.mockResolvedValue(null);
-      prisma.participant.findMany.mockResolvedValue([]);
+      prisma.participant.findMany.mockImplementation(async (args: unknown) => namedMentionMembers(args));
       mockResolveUsernamesToIds.mockResolvedValueOnce(['user-mentioned']);
 
       await manager.broadcastMessage(msg, 'conv-123456789012');
@@ -6953,7 +6953,7 @@ describe('MeeshySocketIOManager', () => {
 
   describe('_broadcastNewMessage - validatedMentions loop', () => {
     it('emits MENTION_CREATED for each mentioned user, excluding the sender', async () => {
-      prisma.participant.findMany.mockResolvedValue([]);
+      prisma.participant.findMany.mockImplementation(async (args: unknown) => namedMentionMembers(args));
 
       // validatedMentions holds usernames; the resolver maps them to User.ids. The sender's
       // own resolved id ('sender-mention') must be filtered out of the emit set.

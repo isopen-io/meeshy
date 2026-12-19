@@ -11,6 +11,7 @@ import { thresholdsNow } from '../../services/relations/relationRequestGate';
 import { relationIoOf } from '../../socketio/relationEvents';
 import { createCustomRateLimiter, rateLimitDisabled, type RateLimiter } from '../../utils/rate-limiter.js';
 import { logError } from '../../utils/logger';
+import { guardedInterval } from '../../utils/guarded-timer.js';
 import { sendInternalError, sendSuccess } from '../../utils/response';
 import { errorResponses, otherUserOf, relationLimiter, sendCoded, userIdParams } from '../relations/shared';
 
@@ -19,6 +20,9 @@ import { errorResponses, otherUserOf, relationLimiter, sendCoded, userIdParams }
  * compteur porte le JOUR du destinataire, la durée de vie ne sert qu'à l'effacer.
  */
 const QUOTA_WINDOW_MS = 26 * 3_600_000;
+
+/** Le pas du balayage du registre des Brings vivants : une entrée échue ne survit pas plus de cinq minutes. */
+const BRING_LIVE_SWEEP_MS = 5 * 60_000;
 
 /**
  * Un limiteur par plafond (1, 3, 30…), tous sur le MÊME préfixe : le compteur d'une
@@ -113,6 +117,16 @@ export async function bringRoutes(fastify: FastifyInstance): Promise<void> {
   const sends = relationLimiter(fastify, 'bring:send:u', 60);
   const stops = relationLimiter(fastify, 'bring:stop:u', 120);
 
+  // Le registre des Brings vivants n'a pas de durée de vie (#23426) : ce balayage efface ce qui s'est tu de lui-même.
+  const sweeper = guardedInterval({
+    name: 'bring-live-sweep',
+    everyMs: BRING_LIVE_SWEEP_MS,
+    logger: { error: (message, error) => logError(fastify.log, message, error) },
+    run: () => bringRecipientsOf(getCacheStore()).sweep(),
+  });
+  sweeper.unref?.();
+  fastify.addHook('onClose', async () => clearInterval(sweeper));
+
   fastify.get<{ Params: { userId: string } }>('/:userId', {
     onRequest: [fastify.authenticate],
     preHandler: [appVersionFloorPreHandler, reads.middleware()],
@@ -185,11 +199,16 @@ export async function bringRoutes(fastify: FastifyInstance): Promise<void> {
 /**
  * Un blocage utilisateur vient d'être posé (`routes/directory/blocks.ts`) : les
  * Brings en vol entre les deux s'arrêtent chez leur destinataire, sans rien
- * apprendre au bloqué. Best-effort : le blocage est déjà écrit.
+ * apprendre au bloqué. La route l'ATTEND avant de répondre (#23427) : l'acquittement
+ * du blocage ne précède plus l'arrêt. Ne rejette jamais : le blocage est déjà écrit,
+ * un arrêt en échec se journalise.
  */
-export function stopBringsAfterUserBlock(fastify: FastifyInstance, blockerId: string, blockedId: string): void {
-  const stop = async () => stopBringsOnBlock(bringDepsOf(fastify, bringQuotaOf(fastify)), { blockerId, blockedId, scope: 'user' });
-  stop().catch((error: unknown) => logError(fastify.log, 'Bring not stopped after block:', error));
+export async function stopBringsAfterUserBlock(fastify: FastifyInstance, blockerId: string, blockedId: string): Promise<void> {
+  try {
+    await stopBringsOnBlock(bringDepsOf(fastify, bringQuotaOf(fastify)), { blockerId, blockedId, scope: 'user' });
+  } catch (error: unknown) {
+    logError(fastify.log, 'Bring not stopped after block:', error);
+  }
 }
 
 /**

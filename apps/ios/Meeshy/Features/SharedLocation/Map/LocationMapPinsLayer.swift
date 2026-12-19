@@ -192,11 +192,11 @@ struct LocationMapPinsLayer: View {
     private func pinLife(_ pin: SharedLocationPin, isStale: Bool) -> some View {
         let diameter = CGFloat(Self.diameter(pin.id == selectedId))
         return LocationMapPinDressedFace(pin: pin, diameter: diameter, isStale: isStale, dress: dress)
-            .overlay(alignment: .bottomTrailing) { MeeshyMapPinPresenceDot(color: pin.presence?.dotColor) }
+            .overlay { MeeshyMapPinPresenceDot(color: pin.presence?.dotColor, footprint: diameter) }
             .overlay(alignment: Self.motionCorner(dressed: dress != nil)) {
                 if let motion = LocationMotionGlyph.drawn(pin.shownMotion()) { LocationMotionBadge(motion: motion) }
             }
-            .modifier(PeerLiveOverlays(userId: pin.id, avatarSize: diameter))
+            .modifier(PeerLiveOverlays(userId: pin.id, avatarSize: diameter, ring: dress?.ring(pin.id)))
             .offset(x: -2, y: -2)
             .allowsHitTesting(false)
     }
@@ -226,11 +226,12 @@ struct LocationMapPinsLayer: View {
     @ViewBuilder
     private func ownBattery(diameter: CGFloat) -> some View {
         if let meBattery {
+            let badges = AvatarBadgeLayout(footprint: diameter)
             Color.clear
                 .frame(width: diameter, height: diameter)
-                .overlay(alignment: .topLeading) {
-                    UnifiedMapSelfBatteryGlyph(battery: meBattery, avatarSize: diameter).equatable()
-                        .modifier(AvatarBatteryPlacement(avatarSize: diameter))
+                .overlay {
+                    UnifiedMapSelfBatteryGlyph(battery: meBattery, layout: badges).equatable()
+                        .avatarBadge(in: .topLeading, of: badges)
                 }
                 .offset(x: -2, y: -2)
                 .allowsHitTesting(false)

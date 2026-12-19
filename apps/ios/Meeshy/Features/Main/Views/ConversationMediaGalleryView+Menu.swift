@@ -258,7 +258,6 @@ extension ConversationMediaGalleryView {
     /// bake est ignoré par `bakeThenSave` (garde `jobs`).
     func requestSaveCurrent() {
         guard let subject = currentSaveSubject, saveCoordinator.mayLeave(currentExitContentId) else { return }
-        HapticFeedback.light()
         switch subject {
         case .scene(let scene):
             StoryPhotoSaveService.shared.save(scene: scene)
@@ -269,14 +268,12 @@ extension ConversationMediaGalleryView {
 
     func imageCurrent(_ scene: GallerySceneItem) {
         guard saveCoordinator.mayLeave(currentExitContentId) else { return }
-        HapticFeedback.light()
         MessageCardExportPresenter.present(ImagerCardRequest.scene(scene, accentColor: accentColor))
     }
 
     /// Va DROIT à la share sheet système : c'est tout ce que « Partager » promet.
     func shareCurrentOutsideMeeshy() {
         guard let request = currentSaveRequest, saveCoordinator.mayLeave(currentExitContentId) else { return }
-        HapticFeedback.light()
         Task { await saveCoordinator.pick(.share, request: request) }
     }
 
@@ -290,7 +287,6 @@ extension ConversationMediaGalleryView {
 
     func forwardCurrent() {
         guard currentOffersForward, let att = currentAttachment else { return }
-        HapticFeedback.light()
         onForwardMedia?(att)
     }
 

@@ -52,9 +52,10 @@ extension UniversalComposerBar {
     // MARK: - Language Selector Pill
     // ========================================================================
 
-    var languageSelectorPill: some View {
+    func languageSelectorPill(onPresentationChange: @escaping (Bool) -> Void) -> some View {
         ComposerLanguageMenu(options: availableLanguages, current: currentLangOption, tint: iconTint,
-                             glassTint: style == .dark ? nil : iconTint.opacity(0.18), onChoose: chooseLanguage)
+                             glassTint: style == .dark ? nil : iconTint.opacity(0.18), onChoose: chooseLanguage,
+                             onPresentationChange: onPresentationChange)
     }
 
     private func chooseLanguage(_ lang: LanguageOption) {
@@ -87,27 +88,49 @@ nonisolated enum ComposerGlassDoors {
 struct ComposerGlassDoorGlyph: View {
     let symbol: String
     let tint: Color
+    /// Dans le champ, les portes se serrent (`ComposerBarMetrics.fieldDoorWidth`) ; ailleurs, 44 pt.
+    var width: CGFloat = ComposerBottomClearance.doorDiameter
 
     var body: some View {
         Image(systemName: symbol)
             .font(.callout.weight(ComposerGlassDoors.glyphWeight))
             .foregroundColor(tint)
-            .frame(width: 30, height: 30)
-            .frame(width: ComposerBottomClearance.doorDiameter, height: ComposerBottomClearance.doorDiameter)
+            .frame(width: min(width, 30), height: 30)
+            .frame(width: width, height: ComposerBottomClearance.doorDiameter)
             .contentShape(Rectangle())
+    }
+}
+
+/// **Le micro et la caméra : deux disques de verre du kit** (#24651), à la hauteur de la pastille de langue :
+/// le micro avant la baguette, la caméra au bout du champ. Le verre est l'entrée du kit (`meeshyGlass`, Liquid
+/// Glass sur iOS 26, dessiné avant), teinté comme la pastille ; le glyphe lit la loi de la barre (`iconTint`).
+/// Sa cible de 44 pt de haut déborde du champ sans le grandir.
+struct ComposerFieldGlassDisc: View {
+    let symbol: String
+    let tint: Color
+
+    /// La hauteur de la pastille de langue : une ligne `caption2` et ses deux marges `xs`, qui suit Dynamic Type.
+    @ScaledMetric(relativeTo: .caption2) private var side: CGFloat = ComposerFieldGlassDisc.pillSide
+    static let pillSide: CGFloat = ComposerBarMetrics.fieldDiscSide
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(.caption.weight(.semibold))
+            .foregroundColor(tint)
+            .frame(width: side, height: side)
+            .meeshyGlass(in: Circle(), tone: .theme, tint: tint.opacity(0.18))
+            .frame(width: max(side, ComposerBarMetrics.fieldDoorWidth), height: MeeshyControlSize.tapTarget)
+            .contentShape(Rectangle())
+            .padding(.vertical, -(MeeshyControlSize.tapTarget - ComposerBarMetrics.controlSide) / 2)
     }
 }
 
 /// **La caméra de l'angle, deux gestes** (#22113) : le toucher ouvre la
 /// caméra ; l'appui long, la photothèque. Le relâcher d'un appui long n'ouvre
-/// pas AUSSI la caméra.
+/// pas AUSSI la caméra (`ComposerHoldLatch`).
 nonisolated enum ComposerCameraPress {
     static let longPressDuration: Double = 0.5
     static let longPressMaxMovement: CGFloat = 10
-
-    static func tapOpensCamera(longPressFired: Bool) -> Bool {
-        !longPressFired
-    }
 }
 
 /// La porte caméra : un toucher, un appui long (si l'hôte sait ouvrir la
@@ -120,32 +143,27 @@ struct ComposerCameraDoorButton: View {
     var symbol = "camera.fill"
     var label: String? = nil
 
-    @State private var longPressFired = false
+    @State private var hold = ComposerHoldLatch()
 
     var body: some View {
         Button(action: tap) {
-            ComposerGlassDoorGlyph(symbol: symbol, tint: tint)
+            ComposerFieldGlassDisc(symbol: symbol, tint: tint)
         }
-        .buttonStyle(.plain)
-        .padding(.vertical, -7)
+        .buttonStyle(MeeshyGlassPressStyle())
         .modifier(ComposerCameraLongPress(perform: onLongPress.map { open in { fireLongPress(open) } },
-                                          onPressBegan: { longPressFired = false }))
+                                          onPressBegan: { hold.pressBegan() }))
         .accessibilityLabel(label ?? String(localized: "composer.attach.camera", defaultValue: "Caméra", bundle: .main))
         .modifier(ComposerCameraLibraryAction(perform: onLongPress.map { open in { onInteraction?(); open() } }))
     }
 
     private func tap() {
-        guard ComposerCameraPress.tapOpensCamera(longPressFired: longPressFired) else {
-            longPressFired = false
-            return
-        }
+        guard !hold.consumesTap() else { return }
         onInteraction?()
-        HapticFeedback.light()
         onCamera()
     }
 
     private func fireLongPress(_ open: () -> Void) {
-        longPressFired = true
+        hold.fire()
         onInteraction?()
         HapticFeedback.medium()
         open()

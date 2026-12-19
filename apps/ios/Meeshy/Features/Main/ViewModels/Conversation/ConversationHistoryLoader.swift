@@ -181,11 +181,16 @@ final class ConversationHistoryLoader: ConversationHistoryLoading {
         return served
     }
 
+    /// L'accès est annoncé retiré (403 / 404 / 410, `conversation:join-error`, `conversation:obsoleted`). Personne ne
+    /// signe cette annonce : une conversation chiffrée de bout en bout garde ses lignes, son fil en cache et son
+    /// filigrane, que la passerelle ne saurait pas resservir (#24409). Une conversation en clair oublie tout. Base
+    /// illisible : on garde.
     func forgetConversation() async {
+        await CacheCoordinator.shared.participants.invalidate(for: conversationId)
+        let localCopy = try? await RevokedAccessStore(persistence: persistence).relinquish(conversationId: conversationId)
+        guard localCopy == .forgotten else { return }
         await CacheCoordinator.shared.messages.invalidate(for: conversationId)
         await CacheCoordinator.shared.conversations.invalidate(for: conversationId)
-        await CacheCoordinator.shared.participants.invalidate(for: conversationId)
-        try? await persistence.deleteAll(conversationId: conversationId)
         await bestEffort("conversationHistoryLoader.contiguity.forget", category: .grdb) {
             try await ConversationContiguity.forget(conversationId, on: persistence)
         }

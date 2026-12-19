@@ -28,8 +28,10 @@ final class ComposerGlassDoorsTests: XCTestCase {
     /// Un appui long qui a ouvert la photothèque n'ouvre pas AUSSI la caméra
     /// au relâcher (relevé en recette : 1,2 s ouvrait la caméra).
     func test_cameraPress_releaseAfterLongPress_doesNotOpenTheCamera() {
-        XCTAssertFalse(ComposerCameraPress.tapOpensCamera(longPressFired: true))
-        XCTAssertTrue(ComposerCameraPress.tapOpensCamera(longPressFired: false))
+        var hold = ComposerHoldLatch()
+        hold.fire()
+        XCTAssertTrue(hold.consumesTap(), "le relâcher de l'appui long n'ouvre pas la caméra")
+        XCTAssertFalse(hold.consumesTap(), "le toucher suivant l'ouvre")
     }
 
     /// La loi ne protège que si le toucher la CONSULTE : sans ce garde, la
@@ -48,9 +50,9 @@ final class ComposerGlassDoorsTests: XCTestCase {
             return XCTFail("ComposerCameraDoorButton.tap() introuvable")
         }
         let body = String(toolbar[start.upperBound..<end.lowerBound])
-        guard let law = body.range(of: "guard ComposerCameraPress.tapOpensCamera(longPressFired: longPressFired) else {"),
+        guard let law = body.range(of: "guard !hold.consumesTap() else { return }"),
               let open = body.range(of: "onCamera()") else {
-            return XCTFail("tap() doit garder l'ouverture de la caméra par ComposerCameraPress.tapOpensCamera — corps : \(body)")
+            return XCTFail("tap() doit garder l'ouverture de la caméra par le loquet ComposerHoldLatch — corps : \(body)")
         }
         XCTAssertLessThan(law.lowerBound, open.lowerBound, "La loi se consulte AVANT d'ouvrir la caméra.")
     }
@@ -61,7 +63,9 @@ final class ComposerGlassDoorsTests: XCTestCase {
         let line = try source("UniversalComposerBar+OneLine.swift")
         XCTAssertTrue(line.contains("guard resolvedShowAttachment, drawerOffer.emoji else { resolvedOnStickerPicker?(); return }"),
                       "Sans onglet Emoji servi, la feuille de stickers de l'hôte prend le relais.")
-        XCTAssertTrue(line.contains("onHold: openLargeEmojis"), "L'appui long de l'emoji ouvre le panneau en grand (F2).")
+        let layout = try source("UniversalComposerBar+Layout.swift")
+        XCTAssertTrue(layout.contains("onMoreEmojis: openLargeEmojis"),
+                      "Sans porte emoji (#24592), le (+) de la rangée d'emojis ouvre le panneau en grand.")
     }
 
     func test_line_hasNoMoodIndicator() throws {
@@ -99,7 +103,7 @@ final class ComposerGlassDoorsTests: XCTestCase {
         let panel = try source("ComposerAddPanelView.swift")
         let attachments = bar + panel
         let toolbar = try source("UniversalComposerBar+Toolbar.swift")
-        XCTAssertTrue(panel.contains("ComposerDrawerTabs.tabs(offer: seed.offer.served(by: wired))"),
+        XCTAssertTrue(panel.contains("ComposerDrawerTabs.tabs(offer: seed.offer.served(by: wired), asking: asking)"),
                       "Le (+) lit la loi des onglets, croisée avec la graine de l'hôte (#22700).")
         XCTAssertTrue(panel.contains("MeeshyAddPanel("), "Le (+) déplie le panneau d'ajout du kit (K56, #22444).")
         XCTAssertTrue(bar.contains("ComposerAddPanelView("), "La barre monte le composant unique (#22700).")
@@ -165,10 +169,6 @@ final class ComposerLanguagePillReachTests: XCTestCase {
 
     private static var cameraLabel: String {
         String(localized: "composer.attach.camera", defaultValue: "Caméra", bundle: .main)
-    }
-
-    private static var emojiLabel: String {
-        String(localized: "composer.emoji.door", defaultValue: "Emojis", bundle: .main)
     }
 
     private static var stickerLabel: String {
@@ -303,15 +303,16 @@ final class ComposerLanguagePillReachTests: XCTestCase {
 
     /// #22113, revue du lot : une porte ne disparaît parce qu'un AUTRE chemin
     /// existe que si cet autre chemin est atteignable sur l'hôte. L'aperçu de
-    /// conversation cache le (+) mais confie une destination sticker : l'emoji
-    /// du champ reste, et son appui long ouvre la feuille de l'hôte (F2, loi 1).
-    func test_rowWithoutTheDrawer_keepsAnEmojiDoorLeadingToStickers() throws {
+    /// conversation cache le (+) mais confie une destination sticker : le champ
+    /// n'a plus de porte emoji (#24592), la porte Sticker du bout de ligne reste
+    /// le chemin des stickers (F2, loi 1).
+    func test_rowWithoutTheDrawer_keepsTheStickerDoorLeadingToStickers() throws {
         let screen = RenderedScreen(Harness(width: 402, protectionsActive: false,
                                             servesStickerTab: true, hidesAttachment: true, focused: false),
                                     size: CGSize(width: 402, height: 874))
         screens.append(screen)
-        XCTAssertNotNil(posed(Self.emojiLabel, in: screen),
-                        "Le (+) caché, le champ garde l'emoji, chemin des stickers — libellés : \(screen.labels)")
+        XCTAssertNotNil(posed(Self.stickerLabel, in: screen),
+                        "Le (+) caché, la porte Sticker reste le chemin des stickers — libellés : \(screen.labels)")
     }
 }
 

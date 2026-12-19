@@ -37,7 +37,6 @@ extension UserProfileSheet {
         VStack(spacing: 0) {
             ForEach(Array(effectiveConversations.enumerated()), id: \.element.id) { index, conv in
                 ProfileSharedConversationRow(conversation: conv, access: sharedConversationAccess) {
-                    HapticFeedback.light()
                     guard let onNavigateToConversation else { return openSharedConversation(conv) }
                     onNavigateToConversation(conv)
                 }
@@ -62,7 +61,6 @@ extension UserProfileSheet {
             title: String(localized: "profile.conversations.firstMessage", defaultValue: "Envoyer un premier message", bundle: .module),
             systemImage: "paperplane"
         ) {
-            HapticFeedback.medium()
             openConversation()
         }
     }

@@ -4,18 +4,17 @@ import os
 import MeeshySDK
 import MeeshyUI
 
-// MARK: - Pinned Mini Story Trail (revealed inside the collapsed header)
+// MARK: - Pinned Mini Story Trail (revealed under the collapsed header)
 
-/// Compact story trail that TAKES THE TITLE'S PLACE inside the header bar. It
-/// cross-fades in as the full-size `StoryTrayView` scrolls up under the header:
-/// once scrolled, the user no longer reads « Meeshy Feed » / « Meeshy Chats »
-/// but sees the trail, immediately left of the trailing action buttons
-/// (directive user 2026-08-13). It used to render as a second row BELOW a title
-/// that stayed on screen for nothing.
+/// La bande compacte de stories, dans SA rangée sous la barre de l'en-tête.
+/// Elle se révèle quand le grand `StoryTrayView` passe sous l'en-tête : le
+/// titre (« Chats », « Feed ») et ses boutons restent toujours visibles, c'est
+/// le rail qui se réduit (directive porteur, #24573 — elle retourne
+/// celle qui donnait à la bande la place du titre).
 ///
-/// Rings render smaller (`.storyTrayCompact`, 36pt) with the same design
-/// and horizontal scroll as the full trail, without the username caption — the
-/// bar has room for one row of rings, not for a caption under each.
+/// Les anneaux sont plus petits (`.storyTrayCompact`, 36 pt), même dessin et
+/// même défilement horizontal que le grand rail, sans le nom sous chacun : la
+/// bande est une rangée d'anneaux, d'un bord de l'écran à l'autre.
 ///
 /// No leading "+" button: it duplicated an affordance the strip already
 /// carries, since touching the connected user's own avatar leads to composing
@@ -52,14 +51,14 @@ struct PinnedStoryTrailBand: View {
     /// #10483 — la mini-trail compte ses anneaux comme la grande trail, dans
     /// la même file partagée.
 
-    // Le rythme de la bascule titre → trail appartient au header : lui fait
-    // disparaître le titre sur exactement la même courbe. Deux jeux de
-    // constantes auraient laissé un instant où ni l'un ni l'autre n'occupe la
-    // fente — ou pire, les deux.
-    private static var bandHeight: CGFloat { CollapsibleHeaderMetrics.inlineAccessoryHeight }
+    // La hauteur et le rythme de la révélation viennent du catalogue de
+    // l'en-tête : la ligne d'épinglage de la liste s'y règle aussi
+    // (`pinnedChromeHeight`), et deux jeux de constantes laisseraient un
+    // sticker passer sous la bande.
+    private static var bandHeight: CGFloat { CollapsibleHeaderMetrics.pinnedBandHeight }
 
     private var reveal: CGFloat {
-        CollapsibleHeaderMetrics.inlineAccessoryReveal(scrollOffset: scrollOffset)
+        CollapsibleHeaderMetrics.pinnedBandReveal(scrollOffset: scrollOffset)
     }
 
     private var currentUserId: String {
@@ -70,7 +69,7 @@ struct PinnedStoryTrailBand: View {
         let groups = viewModel.trayProjection.visibleGroups(for: currentUserId, at: Date())
         // Le groupe self ne filtre PAS l'expiration : un historique expiré reste le seul accès self du band.
         let own = viewModel.trayProjection.ownGroup(for: currentUserId)
-        // Le band monte dès que la bascule commence, sans condition sur le
+        // Le band monte dès que la révélation commence, sans condition sur le
         // contenu : sa PREMIÈRE cellule est toujours l'avatar de l'utilisateur
         // connecté, et depuis le retrait du « + » de tête c'est par lui que
         // passe la composition. Le conditionner à l'existence d'une story
@@ -79,13 +78,14 @@ struct PinnedStoryTrailBand: View {
         // au repos, aucun anneau n'est matérialisé.
         if reveal > 0.001 {
             StoryCoverRefresh(signal: viewModel.coverRenders) { band(groups: groups, ownGroup: own) }
-                // La hauteur suit la révélation : la fente du titre n'est pas
-                // encore assez haute au début de la bascule, et un band pleine
-                // hauteur y déborderait par le haut, hors du header.
-                // L'OPACITÉ, elle, appartient au header — c'est lui qui tient
-                // les deux moitiés du fondu croisé titre ↔ trail.
+                // La hauteur suit la révélation : la rangée s'ouvre sous la
+                // barre à mesure que le grand rail s'en va, et la bande s'y
+                // découvre par le haut, rognée à sa rangée. Son opacité suit
+                // la même courbe : une rangée à demi ouverte ne montre pas des
+                // anneaux pleins coupés net.
                 .frame(height: Self.bandHeight * reveal, alignment: .top)
                 .clipped()
+                .opacity(Double(reveal))
                 .allowsHitTesting(reveal > 0.6)
                 .onDisappear { Task { await SharedImpressionBatchers.flushRail() } }
                 .profileCover(item: $selectedProfileUser) { user in
@@ -189,19 +189,15 @@ struct PinnedStoryTrailBand: View {
                     }
                 }
             }
-            .padding(.leading, MeeshySpacing.lg)
-            // Fin de piste : la trail court jusqu'au bord droit de l'écran et
-            // passe SOUS les boutons d'actions (supersession 2026-08-18 — « de
-            // bout d'écran à bout d'écran »). Sans cet encart, le dernier anneau
-            // vient au repos précisément là où le chrome le couvre : on peut
-            // l'atteindre, jamais le voir. La valeur vit dans le catalogue du
-            // header, seul endroit qui connaisse la largeur de son chrome.
-            .padding(.trailing, CollapsibleHeaderMetrics.accessoryTrailingClearance)
+            // La bande court d'un bord de l'écran à l'autre, seule dans sa
+            // rangée : plus aucun bouton ne la couvre, donc sa fin de piste
+            // n'a besoin que de la marge de son début.
+            .padding(.horizontal, MeeshySpacing.lg)
             .padding(.top, MeeshySpacing.xxs)
             .padding(.bottom, MeeshySpacing.xs)
         }
-        // No own background — this view is injected as the `CollapsibleHeader`
-        // accessory slot, so the header surface masks the content underneath.
+        // Pas de fond propre : la vue est montée dans la fente `accessory` du
+        // `CollapsibleHeader`, dont la surface masque le contenu dessous.
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
@@ -242,7 +238,6 @@ struct PinnedStoryTrailBand: View {
                 case .manageStories: showMyStories = true
                 case .createStory:   viewModel.showStoryComposer = true
                 }
-                HapticFeedback.medium()
             },
             contextMenuItems: StoryCameraFirstRule.createItems { viewModel.showStoryComposer = true }
         )

@@ -279,7 +279,6 @@ struct ComposerLabeledRail: View {
         let ouverte = entree == openEntry
         return Button {
             action()
-            HapticFeedback.light()
         } label: {
             ComposerLabeledRailRow(symbol: ComposerLabeledRailCopy.symbol(entree),
                                    label: ComposerLabeledRailCopy.title(entree),

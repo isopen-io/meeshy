@@ -17,7 +17,7 @@ const call = (overrides: Partial<ActiveCall> = {}): ActiveCall => ({
 });
 
 const tick = (level: QualityTick['total']['level'] = 'good'): QualityTick => ({
-  total: { level, packetLoss: 1, rtt: 100, jitter: 5, audioKbps: 30, videoKbps: 500, bytesSent: 0, bytesReceived: 0 },
+  total: { level, ladder: level, packetLoss: 1, rtt: 100, jitter: 5, audioKbps: 30, videoKbps: 500, bytesSent: 0, bytesReceived: 0 },
   stage: 'sending',
   codec: 'VP8',
   profile: 'cellular',

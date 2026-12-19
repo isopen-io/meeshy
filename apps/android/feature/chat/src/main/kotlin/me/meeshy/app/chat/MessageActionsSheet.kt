@@ -96,6 +96,9 @@ internal fun MessageActionsSheet(
     conversationIsEndToEnd: Boolean = false,
     onThread: () -> Unit = {},
     onSaveMedia: () -> Unit = {},
+    /** #24445 — le Kernel est là pour garder (`LocalKernelKeep`) ; sans lui, « Ajouter au Kernel » n'existe pas. */
+    offersKernel: Boolean = false,
+    onKeepInKernel: () -> Unit = {},
     onSharePiece: (attachmentId: String) -> Unit = {},
     onTranscription: () -> Unit = {},
     onReactions: () -> Unit = {},
@@ -117,8 +120,9 @@ internal fun MessageActionsSheet(
         conversationIsEndToEnd = conversationIsEndToEnd,
         nowMillis = nowMillis,
         signalClearance = signalClearance,
+        offersKernel = offersKernel,
     )
-    val entryFacts = bubble.menuEntryFacts(hasThread, conversationIsEndToEnd, nowMillis)
+    val entryFacts = bubble.menuEntryFacts(hasThread, conversationIsEndToEnd, nowMillis, offersKernel)
     val shareTitle = stringResource(R.string.chat_action_share)
     val tiers = remember(ctx, bubble.isViewOnce, bubble.isDeleted) {
         MessageActionResolver.split(MessageActionMenu.actions(ctx), contentHidden = bubble.isViewOnce || bubble.isDeleted)
@@ -277,6 +281,11 @@ internal fun MessageActionsSheet(
                 icon = MeeshyIcons.Download,
                 label = stringResource(R.string.chat_action_save_media),
                 onClick = { onSaveMedia(); onDismiss() },
+            )
+            MessageAction.KeepInKernel -> OverlayRowSpec(
+                icon = MeeshyIcons.Lock,
+                label = stringResource(R.string.chat_action_keep_in_kernel),
+                onClick = { onKeepInKernel(); onDismiss() },
             )
             MessageAction.Share -> OverlayRowSpec(
                 icon = MeeshyIcons.Share,

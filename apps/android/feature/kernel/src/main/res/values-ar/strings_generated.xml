@@ -1,5 +1,9 @@
 <!-- GÉNÉRÉ — ne pas modifier. Produit par apps/android/scripts/i18n/xcstrings_to_android.py depuis les catalogues de traduction iOS ; régénérer avec ./apps/android/meeshy.sh i18n -->
 <resources>
+    <string name="kernel_add_name_audio">صوت</string>
+    <string name="kernel_add_name_document">مستند</string>
+    <string name="kernel_add_name_photo">صورة</string>
+    <string name="kernel_add_name_video">فيديو</string>
     <string name="kernel_category_audio">موسيقى</string>
     <string name="kernel_category_document">مستندات</string>
     <string name="kernel_category_empty">لا يوجد شيء هنا حتى الآن</string>
@@ -38,6 +42,19 @@
     <string name="kernel_home_exit">خروج</string>
     <string name="kernel_home_recents">الأحدث</string>
     <string name="kernel_home_settings">الإعدادات</string>
+    <string name="kernel_keep_action">إضافة إلى Kernel</string>
+    <string name="kernel_keep_done">حُفظ في %1$s</string>
+    <string name="kernel_keep_done_many">حُفظت %1$d وسائط في Kernel</string>
+    <string name="kernel_keep_filedByType">تُحفظ كل وسيطة حسب نوعها.</string>
+    <string name="kernel_keep_filedIn">يُحفظ في %1$s.</string>
+    <string name="kernel_keep_interrupted">توقف الحفظ: لقد خرجت من الـ Kernel.</string>
+    <string name="kernel_keep_mediaCount">%1$d وسائط</string>
+    <string name="kernel_keep_offline">لا يوجد اتصال. أعد المحاولة عند الاتصال بالإنترنت.</string>
+    <string name="kernel_keep_open">فتح</string>
+    <string name="kernel_keep_partial">حُفظ %1$d من %2$d بالفعل</string>
+    <string name="kernel_keep_preparing">جارٍ التحضير…</string>
+    <string name="kernel_keep_tooLarge">هذا الملف كبير جدًا على الـ Kernel.</string>
+    <string name="kernel_keep_unreadable">الملف غير موجود</string>
     <string name="kernel_loading">جارٍ فتح Kernel</string>
     <string name="kernel_pause_body">%1$d محاولات فاشلة متتالية. أُرسلت إليك رسالة بريد إلكتروني بالوقت والمكان والجهاز.</string>
     <string name="kernel_pause_notMe">لم يكن أنا: حذف الكل</string>
@@ -70,6 +87,13 @@
         <item quantity="other">حذف %1$d عنصر من Kernel؟</item>
     </plurals>
     <string name="kernel_selection_empty">المس العناصر لاختيارها</string>
+    <string name="kernel_settings">إعدادات الـ Kernel</string>
+    <string name="kernel_settings_categoryCode">رمز %1$s</string>
+    <string name="kernel_settings_changeCode">تغيير رمز الـ Kernel</string>
+    <string name="kernel_settings_destroy">تدمير الآن</string>
+    <string name="kernel_settings_journal">سجل المحاولات</string>
+    <string name="kernel_settings_newCode">رمز جديد</string>
+    <string name="kernel_settings_ownCodes">رمز خاص لكل فئة</string>
     <string name="kernel_setup_close">إغلاق</string>
     <string name="kernel_setup_code_digitsHint">6 أرقام، لا تسلسل ولا تاريخ.</string>
     <string name="kernel_setup_code_title">أنشئ رمزك</string>

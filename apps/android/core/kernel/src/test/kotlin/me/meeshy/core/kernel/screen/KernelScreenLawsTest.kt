@@ -80,6 +80,8 @@ class KernelScreenLawsTest {
         ).inOrder()
         assertThat(KernelHomeChip.HOME).isEqualTo(KernelHomeChip.RECENTS)
         assertThat(KernelHomeChip.SETTINGS.filters).isFalse()
+        assertThat(KernelHomeChip.pinned).containsExactly(KernelHomeChip.SETTINGS)
+        assertThat(KernelHomeChip.pinned.none { it.filters }).isTrue()
         assertThat(KernelHomeChip.RECENTS.folder).isNull()
         assertThat(KernelHomeChip.MUSIC.folder).isEqualTo(KernelCategory.AUDIO)
         assertThat(KernelHomeChip.IMAGES.showsGrid).isTrue()

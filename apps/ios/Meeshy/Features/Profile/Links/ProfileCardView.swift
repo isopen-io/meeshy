@@ -238,7 +238,6 @@ struct ProfileCardView: View {
         let renderer = ImageRenderer(content: storyScene)
         renderer.scale = 3
         guard let image = renderer.uiImage else { return }
-        HapticFeedback.light()
         onStory(image)
         dismiss()
     }

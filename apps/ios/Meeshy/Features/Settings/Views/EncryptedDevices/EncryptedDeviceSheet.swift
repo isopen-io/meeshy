@@ -125,7 +125,6 @@ struct EncryptedDeviceSheet: View {
 
     private func actionButton(_ title: String, systemImage: String, prominent: Bool, action: @escaping () -> Void) -> some View {
         Button {
-            HapticFeedback.light()
             action()
         } label: {
             Label(title, systemImage: systemImage)
@@ -153,7 +152,6 @@ struct EncryptedDeviceSheet: View {
 
     private func destructiveButton(_ title: String, action: @escaping () -> Void) -> some View {
         Button(role: .destructive) {
-            HapticFeedback.medium()
             action()
         } label: {
             Text(title)

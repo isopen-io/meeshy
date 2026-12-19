@@ -7,7 +7,7 @@ import { loadInterfaceCatalog } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 import type { StoryRailSelfEntry } from '@/lib/view/story-rail-self';
 import type { StoryTrayGroup } from '@/lib/view/story-tray';
-import { MIN_TOUCH_TARGET, RAIL_TILE_GRANDE } from './rail-tile';
+import { MIN_TOUCH_TARGET, RAIL_TILE_GRANDE, railMoodBadge } from './rail-tile';
 import { StoryRail } from './story-rail';
 import { MOOD_BADGE_PLACEHOLDER, selfBadgeDiameter } from './story-rail-self-tile';
 
@@ -284,6 +284,22 @@ describe('deux pastilles sur un avatar — le piège d\'accessibilité', () => {
       expect(n?.style.background).toBe('');
       expect(n?.style.backgroundColor).toBe('');
     }
+  });
+
+  /**
+   * LE (+) PREND LE GLYPHE DE LA LOI, comme sa jumelle (#22621) : la moitié du disque était une cote propre à ce
+   * fichier, inscrite en exemption de la garde — 15 px ici pour 19 sur Android et 18 sur iOS, trois tailles pour un
+   * même signe. Une seule lecture, donc une seule taille sur les trois clients.
+   */
+  test('le glyphe du (+) est celui que la loi donne à la pastille d’humeur de la tuile', () => {
+    const el = mount({ variant: 'grande', groups: [], self: self() });
+    const attendu = String(railMoodBadge(RAIL_TILE_GRANDE).glyph);
+    const plus = el.querySelector('[data-self-create-disc] svg');
+    expect(plus).not.toBeNull();
+    expect(plus?.getAttribute('width')).toBe(attendu);
+    expect(plus?.getAttribute('height')).toBe(attendu);
+    const humeur = el.querySelector('[data-self-mood-disc]') as HTMLElement | null;
+    expect(humeur?.style.fontSize).toBe(`${attendu}px`);
   });
 
   /**

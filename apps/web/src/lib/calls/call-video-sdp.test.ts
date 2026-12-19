@@ -31,9 +31,9 @@ const fmtpOf = (sdp: string, payload: string): string | undefined => sdp.split('
 describe('le débit vidéo demandé au pair (#19775)', () => {
   test('chaque codec vidéo démarre au débit du profil, borné entre 100 kb/s et son plafond', () => {
     const shaped = shapeVideoSdp(OFFER, videoShapeFor('wifi'));
-    expect(fmtpOf(shaped, '102')).toBe('a=fmtp:102 level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42e01f;x-google-start-bitrate=1500;x-google-min-bitrate=100;x-google-max-bitrate=2500');
-    expect(fmtpOf(shaped, '96')).toBe('a=fmtp:96 x-google-start-bitrate=1500;x-google-min-bitrate=100;x-google-max-bitrate=2500');
-    expect(fmtpOf(shaped, '97')).toBe('a=fmtp:97 profile-id=0;x-google-start-bitrate=1500;x-google-min-bitrate=100;x-google-max-bitrate=2500');
+    expect(fmtpOf(shaped, '102')).toBe('a=fmtp:102 level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42e01f;x-google-start-bitrate=1500;x-google-min-bitrate=100;x-google-max-bitrate=1500');
+    expect(fmtpOf(shaped, '96')).toBe('a=fmtp:96 x-google-start-bitrate=1500;x-google-min-bitrate=100;x-google-max-bitrate=1500');
+    expect(fmtpOf(shaped, '97')).toBe('a=fmtp:97 profile-id=0;x-google-start-bitrate=1500;x-google-min-bitrate=100;x-google-max-bitrate=1500');
   });
 
   test('la retransmission, la correction d’erreurs et l’audio restent intacts', () => {
@@ -45,7 +45,7 @@ describe('le débit vidéo demandé au pair (#19775)', () => {
 
   test('le profil borne ce que le pair m’envoie : moins en cellulaire, moins encore en économie', () => {
     expect(videoShapeFor('cellular')).toEqual({ startKbps: 400, minKbps: 100, maxKbps: 600 });
-    expect(videoShapeFor('economy')).toEqual({ startKbps: 200, minKbps: 100, maxKbps: 300 });
+    expect(videoShapeFor('economy')).toEqual({ startKbps: 200, minKbps: 100, maxKbps: 250 });
   });
 
   test('une description sans vidéo ressort identique', () => {

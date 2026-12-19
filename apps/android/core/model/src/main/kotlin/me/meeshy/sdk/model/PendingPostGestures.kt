@@ -11,6 +11,13 @@ public data class PendingPostGestures(
 ) {
     public fun overlaid(post: ApiPost): ApiPost = post.withLike(liked).withBookmark(bookmarked)
 
+    /**
+     * Les réactions de story encore en file (`REACT_STORY`, posées par le lecteur hors ligne) : la ❤️ y est un j'aime
+     * dû (#22635), la même route `POST /posts/:id/like`. Un j'aime ou un retrait explicites en file gardent la main.
+     */
+    public fun withQueuedStoryReactions(emojis: Collection<String>): PendingPostGestures =
+        if (liked != null || LIKE_EMOJI !in emojis) this else copy(liked = true)
+
     public companion object {
         public val None: PendingPostGestures = PendingPostGestures()
 

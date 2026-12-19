@@ -46,7 +46,6 @@ struct IncomingPreAnswerBar: View {
             toggleState: isMuted,
             diameter: Self.glyphDiameter
         ) {
-            HapticFeedback.light()
             onToggleMicrophone()
         }
     }
@@ -62,7 +61,6 @@ struct IncomingPreAnswerBar: View {
             toggleState: cameraFilms,
             diameter: Self.glyphDiameter
         ) {
-            HapticFeedback.light()
             onToggleCamera()
         }
     }

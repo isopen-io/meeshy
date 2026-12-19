@@ -1,9 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
-import { useId, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
+import { useStore } from 'zustand/react';
 
 import type { ConversationsDeps } from '@/lib/api/conversations';
 import { pinnedMessagesQueryOptions } from '@/lib/api/pinned-messages';
+import { servedPinsShown } from '@/lib/api/served-signal-admission';
 import type { Message } from '@/lib/api/types';
+import { endToEndRegimeLedger, endToEndSealed } from '@/lib/end-to-end-regime-ledger';
 import { translate } from '@/lib/i18n-catalog';
 import { translateConversationManage } from '@/lib/i18n-conversation-manage-catalog';
 import { currentInterfaceLanguage } from '@/lib/interface-language';
@@ -62,7 +65,12 @@ export function ConversationPinnedSection({
   const query = useQuery(pinnedMessagesQueryOptions(deps, conversationId));
   const [sheetOpen, setSheetOpen] = useState(false);
   const manageReady = useConversationManageCatalog(language);
-  const messages = query.data ?? [];
+  const conversationSealed = useStore(endToEndRegimeLedger, (state) => endToEndSealed(state, { conversationId }));
+  const served = query.data;
+  const messages = useMemo(
+    () => servedPinsShown({ sealed: conversationSealed ? { [conversationId]: true } : {} }, conversationId, served ?? []),
+    [served, conversationSealed, conversationId],
+  );
   if (!manageReady || messages.length === 0) return null;
   const jump = (messageId: string) => {
     setSheetOpen(false);

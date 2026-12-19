@@ -44,6 +44,17 @@ public object MentionComposer {
     }
 
     /**
+     * Ce que le toucher de (@) fait du texte (iOS `ComposerMentionTrigger.opening`, décision 4) : une mention déjà en
+     * cours reste telle quelle ; sinon « @ » s'écrit en fin de texte, précédé d'une espace si le dernier caractère
+     * n'est pas un blanc. La rangée des personnes s'ouvre ensuite par [extractQuery], comme pour un « @ » tapé.
+     */
+    public fun opening(text: String): String = when {
+        extractQuery(text) != null -> text
+        text.isEmpty() || text.last().isWhitespace() -> "$text@"
+        else -> "$text @"
+    }
+
+    /**
      * Candidates matching [query] — a trimmed, case-insensitive substring over the
      * username **or** the display name. A blank query returns every candidate,
      * preserving order.

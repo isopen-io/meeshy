@@ -18,11 +18,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
-import androidx.compose.foundation.background
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
-import me.meeshy.ui.theme.MeeshyRadius
-import me.meeshy.ui.theme.MeeshyTheme
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.WindowInsets
@@ -47,18 +43,23 @@ import me.meeshy.sdk.composer.ComposerAffordances
 import me.meeshy.sdk.composer.SlowModeState
 import me.meeshy.sdk.model.EphemeralChoice
 import me.meeshy.sdk.model.EphemeralDuration
-import me.meeshy.sdk.model.MessageEffectFlags
 import me.meeshy.sdk.model.guest.GuestAttachmentAllowance
 import me.meeshy.sdk.model.MessageEffects
 import me.meeshy.sdk.model.composer.ComposerCapability
 import me.meeshy.sdk.model.composer.ComposerLaunch
 import me.meeshy.sdk.model.composer.ComposerConfiguration
 import me.meeshy.sdk.model.composer.ComposerFieldAfterSend
+import me.meeshy.sdk.model.composer.ComposerFieldBandOccupant
+import me.meeshy.sdk.model.composer.ComposerTextEmojis
+import me.meeshy.sdk.model.composer.ComposerTextReadingMemo
+import me.meeshy.sdk.model.composer.UnicodeEmojiNames
 import me.meeshy.sdk.model.composer.ComposerSendAlignment
 import me.meeshy.sdk.model.composer.ComposerTextFormat
 import me.meeshy.sdk.model.composer.ComposerToolbarLaw
-import me.meeshy.sdk.model.composer.ComposerMinimizeOutcome
-import me.meeshy.sdk.model.composer.ConversationComposerFold
+import me.meeshy.sdk.model.composer.ComposerOneLineLayout
+import me.meeshy.sdk.model.composer.ComposerTrailingSlot
+import me.meeshy.sdk.model.composer.ComposerWandMenu
+import me.meeshy.sdk.mention.MentionComposer
 import me.meeshy.ui.component.recording.ComposerRecordingPlate
 import me.meeshy.ui.haptics.rememberMeeshyHaptics
 import me.meeshy.ui.theme.MeeshyPalette
@@ -117,14 +118,14 @@ internal fun ChatComposer(
     emojiInjection: ComposerEmojiInjection? = null,
     externalAttachments: ComposerExternalAttachments? = null,
     foldSlot: (@Composable () -> Unit)? = null,
-    canMinimize: Boolean = false,
     foldable: Boolean = false,
     effects: MessageEffects = MessageEffects(),
     onToggleEffect: (Long) -> Unit = {},
     onSelectEphemeralDuration: (EphemeralDuration) -> Unit = {},
     onSelectEphemeralChoice: (EphemeralChoice?) -> Unit = {},
     quickEmojis: List<String> = ComposerToolbarLaw.QUICK_EMOJI_DEFAULTS,
-    onQuickEmoji: ((String) -> Unit)? = null,
+    /** L'hôte sert les mentions (décision 5) : (@) se pose ; sinon il est absent (loi 8). */
+    offersMentions: Boolean = false,
     pendingSlot: (@Composable () -> Unit)? = null,
     pendingAttachmentCount: Int = 0,
     /** Ouvre le sélecteur de lieu ; `null` = la tuile « Lieu » n'est pas offerte. */
@@ -143,6 +144,11 @@ internal fun ChatComposer(
      * choisi d'un geste, avec sa recette ; `null` : son image rejoint les pièces.
      */
     onSendSticker: ((ComposerStickerPick) -> Unit)? = null,
+    /**
+     * #24432 — le sticker que [onSendSticker] envoie emporte le texte en cours (un commentaire) : au-delà de la limite, il
+     * est refusé comme Envoyer. `false` (une conversation, `content = ""`) : il part seul, et aucune limite ne le touche.
+     */
+    stickerCarriesDraft: Boolean = false,
     /** #16341 — la barre s'ouvre repliée si on l'a laissée ainsi dans cette conversation ; chaque repli ou dépliage est remonté. */
     startsMinimized: Boolean = false,
     onMinimizedChange: (Boolean) -> Unit = {},
@@ -184,7 +190,6 @@ internal fun ChatComposer(
     val reportMinimized by rememberUpdatedState(onMinimizedChange)
     LaunchedEffect(minimized) { reportMinimized(minimized) }
     var fieldFocused by remember { mutableStateOf(false) }
-    val isComposing = ConversationComposerFold.isComposing(isFocused = fieldFocused, isRecording = voice.isRecording)
     // Clavier baissé (retour système) = le champ rend la main, comme `resignFirstResponder` sur
     // iOS : sans cela le champ resterait focalisé et le ⌄ ne reviendrait jamais.
     val dock = rememberComposerDock(rememberComposerKeyboardState())
@@ -198,33 +203,39 @@ internal fun ChatComposer(
         if (imeWasVisible && !imeVisible && fieldFocused) focusManager.clearFocus()
         imeWasVisible = imeVisible
     }
-    var ephemeralRailOpen by remember { mutableStateOf(false) }
-    var effectsPanelOpen by remember { mutableStateOf(false) }
+    // La baguette ouvre son menu dans la bande au-dessus du champ (E1) ; l'emoji du champ y ouvre sa rangée (F1).
+    var wandPage by remember { mutableStateOf<ComposerWandMenu.Page?>(null) }
+    // La page que la bande dessine encore pendant sa sortie : fermer le menu ne la relit jamais à `null` (#24537).
+    val wandPageShown = remember { RetainedWandPage() }
+    wandPage?.let { wandPageShown.page = it }
+    var emojiRailOpen by remember { mutableStateOf(false) }
     // La flèche de la pilule d'enregistrement envoie TOUT DE SUITE (iOS) : la prise rejoint le
     // plateau, puis part dès que sa préparation est finie ; le stop, lui, la laisse au plateau.
     var sendVoiceWhenStaged by remember { mutableStateOf(false) }
     var pendingCountAtVoiceSend by remember { mutableStateOf(0) }
-    LaunchedEffect(sendVoiceWhenStaged, pendingAttachmentCount, canSend) {
-        if (!sendVoiceWhenStaged) return@LaunchedEffect
-        if (pendingAttachmentCount > pendingCountAtVoiceSend && canSend) {
-            sendVoiceWhenStaged = false
-            onSend()
-        } else {
-            kotlinx.coroutines.delay(VOICE_SEND_TIMEOUT_MS)
-            sendVoiceWhenStaged = false
-        }
-    }
     var cameraChooserOpen by remember { mutableStateOf(false) }
     me.meeshy.app.chat.camera.ComposerCameraPrewarm(offered = configuration.offers(ComposerCapability.CAMERA))
     val stickerSheet = LocalComposerStickerSheet.current
-    val ladderTiles = remember(affordances, onLocationRequest != null, guestAllowance, configuration, onPollRequest != null) {
+    // La feuille de stickers a UNE porte, à tout palier : sa tuile dans le panneau de (+) (iOS : l'onglet Stickers du tiroir).
+    val offersStickers = stickerSheet != null && affordances.canSendImages && configuration.offers(ComposerCapability.STICKER)
+    val canCapture = affordances.canSendImages || affordances.canSendVideos
+    // Une modification n'enregistre que son texte (`ChatComposerController.send`) : rien ne s'y joint, donc ni (+), ni
+    // caméra, ni photothèque tant qu'elle dure — une pièce ajoutée partirait en silence avec le message suivant.
+    val joinsPieces = !isEditing
+    val offersCamera = joinsPieces && canCapture && configuration.offers(ComposerCapability.CAMERA)
+    val offersLibrary = joinsPieces && canCapture && configuration.offers(ComposerCapability.PHOTO_LIBRARY)
+    // La caméra garde un chemin VISIBLE (G5, loi 1) : sa tuile dans le panneau, quand l'icône photo du champ a cédé sa
+    // place au texte d'une ligne étroite ou à la langue du champ en focus.
+    val ladderTiles = remember(affordances, onLocationRequest != null, guestAllowance, configuration, onPollRequest != null, offersStickers, offersCamera) {
         ComposerAttachmentLadder.tiles(
             affordances,
             hasRecentMediaStrip = true,
             showContact = guestAllowance.offersContactsAndPlaces,
             showLocation = onLocationRequest != null,
             showPoll = onPollRequest != null,
+            showSticker = offersStickers,
             configuration = configuration,
+            showCamera = offersCamera,
         )
     }
     val drawerTabs = remember(ladderTiles, affordances, configuration) {
@@ -238,6 +249,17 @@ internal fun ChatComposer(
     // Cursor-aware mirror of `draft` so the Emoji tile inserts at the caret; `draft` stays the source of truth.
     var fieldValue by remember { mutableStateOf(TextFieldValue(draft, selection = TextRange(draft.length))) }
     LaunchedEffect(draftRevision) { fieldValue = TextFieldValue(draft, selection = TextRange(draft.length)) }
+    // Le texte se lit UNE fois par frappe (décision 14) ; la table des noms d'emojis se construit hors du fil principal.
+    var namesReady by remember { mutableStateOf(UnicodeEmojiNames.indexIfReady() != null) }
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.Default) { UnicodeEmojiNames.index }
+        namesReady = true
+    }
+    val textReading = remember { ComposerTextReadingMemo() }.reading(fieldValue.text, namesReady)
+    val bandEmojis = remember(textReading, emojiRailOpen, quickEmojis) {
+        ComposerTextEmojis.band(textReading, railOpen = emojiRailOpen, recents = quickEmojis, defaults = ComposerTextEmojis.EVERYDAY)
+    }
+    val protectionNotice = rememberComposerProtectionNotice(effects)
     fun insertEmoji(emoji: String) {
         val r = ComposerEmojiInsertion.insert(fieldValue.text, fieldValue.selection.start, fieldValue.selection.end, emoji)
         fieldValue = TextFieldValue(r.text, TextRange(r.cursor))
@@ -256,7 +278,6 @@ internal fun ChatComposer(
         val start = ComposerTextFormat.graphemeIndex(text, fieldValue.selection.min)
         val end = ComposerTextFormat.graphemeIndex(text, fieldValue.selection.max)
         val r = ComposerTextFormat.toggle(text, start, end, style)
-        if (configuration.bounded(r.text) != r.text) return
         fieldValue = TextFieldValue(
             r.text,
             TextRange(ComposerTextFormat.utf16Offset(r.text, r.start), ComposerTextFormat.utf16Offset(r.text, r.end)),
@@ -340,10 +361,17 @@ internal fun ChatComposer(
             },
         )
     }
-    val showMic = !isEditing && draft.isBlank() && clipboardContent == null && !hasPendingAttachments && affordances.canSendAudios &&
+    // Le texte ne retire pas le micro : c'est la loi de la ligne qui le fait partir, au palier long (B1, B2). Le retirer
+    // au premier caractère déplaçait la baguette et changeait la hauteur de la barre sur un téléphone étroit (#24556).
+    val showMic = !isEditing && clipboardContent == null && !hasPendingAttachments && affordances.canSendAudios &&
         configuration.offers(ComposerCapability.VOICE)
-    val canCapture = affordances.canSendImages || affordances.canSendVideos
+    LaunchedEffect(joinsPieces) { if (!joinsPieces && dock.attachmentPanelOpen) dock.closePanels() }
     val interact = hostCallbacks.onAnyInteraction
+    val openCamera: (() -> Unit)? = if (offersCamera) {
+        { interact(); cameraChooserOpen = true }
+    } else {
+        null
+    }
     val reportLaunchConsumed by rememberUpdatedState(onAutoLaunchConsumed)
     LaunchedEffect(autoLaunch) {
         when (autoLaunch ?: return@LaunchedEffect) {
@@ -359,16 +387,59 @@ internal fun ChatComposer(
         }
         reportLaunchConsumed()
     }
-    fun sendFromKeyboard() {
-        if (!(hasContent || isEditing) || !(canSend && (isEditing || slowMode.canSend))) return
+    // Le compteur et la porte lisent le CHAMP, comme la bande (décision 14) et iOS (`text` local) : une seule lecture
+    // par frappe, jamais l'écho de l'hôte, qui arrive une frame plus tard ou transformé (collage capturé).
+    val overLimit = configuration.exceeds(fieldValue.text)
+    // La porte d'envoi unique (iOS `handleSend`, #24432) : au-delà de la limite rien ne part, l'appareil vibre, et la
+    // frappe continue. Bouton, Retour, touche d'action du clavier, pastille du vocal et sticker la consultent tous.
+    fun refusedOverLimit(): Boolean {
+        if (!overLimit) return false
+        haptics.error()
+        return true
+    }
+    fun sendNow() {
+        if (refusedOverLimit()) return
         interact()
         haptics.light()
         awaitingHostEmpty = true
         onSend()
     }
+    // La limite d'abord, comme iOS `handleSend` : un autre refus (mode lent, pièce qui monte) n'éteint pas sa vibration.
+    fun sendFromKeyboard() {
+        if (refusedOverLimit()) return
+        if (!(hasContent || isEditing) || !(canSend && (isEditing || slowMode.canSend))) return
+        sendNow()
+    }
+    // La pastille du vocal passe par la porte AVANT de clore la prise : refusée, la prise continue (iOS `handleSend`).
+    fun sendVoice() {
+        if (refusedOverLimit()) return
+        pendingCountAtVoiceSend = pendingAttachmentCount
+        voice.finish()
+        sendVoiceWhenStaged = true
+    }
+    LaunchedEffect(sendVoiceWhenStaged, pendingAttachmentCount, canSend) {
+        if (!sendVoiceWhenStaged) return@LaunchedEffect
+        if (pendingAttachmentCount > pendingCountAtVoiceSend && canSend) {
+            sendVoiceWhenStaged = false
+            if (!refusedOverLimit()) onSend()
+        } else {
+            kotlinx.coroutines.delay(VOICE_SEND_TIMEOUT_MS)
+            sendVoiceWhenStaged = false
+        }
+    }
     var stickerSheetOpen by rememberSaveable { mutableStateOf(false) }
-    val openStickers: (() -> Unit)? = if (stickerSheet != null && affordances.canSendImages) {
-        { interact(); haptics.light(); stickerSheetOpen = true }
+    // Seul un sticker qui EMPORTE le texte en est l'envoi : au-delà de la limite, sa porte vibre et la feuille ne s'ouvre pas.
+    // Celui d'une conversation part seul, et celui qui rejoint les pièces part plus tard par Envoyer. iOS n'éteint de même
+    // qu'Envoyer et la coche (`isEnabled: !blocksSend`) ; son sticker de commentaire rejoint les pièces, puis `handleSend`.
+    fun stickerRefused(): Boolean = stickerCarriesDraft && onSendSticker != null && refusedOverLimit()
+    val openStickers: (() -> Unit)? = if (offersStickers) {
+        {
+            interact()
+            if (!stickerRefused()) {
+                haptics.light()
+                stickerSheetOpen = true
+            }
+        }
     } else {
         null
     }
@@ -376,13 +447,18 @@ internal fun ChatComposer(
         stickerSheet(
             { pick ->
                 stickerSheetOpen = false
-                onSendSticker?.invoke(pick) ?: onPickFile(pick.file, pick.file.name, pick.mimeType)
+                val send = onSendSticker
+                when {
+                    send == null -> onPickFile(pick.file, pick.file.name, pick.mimeType)
+                    stickerRefused() -> pick.file.delete()
+                    else -> send(pick)
+                }
             },
             { stickerSheetOpen = false },
         )
     }
-    val panelOpen = attachmentTrayOpen || emojiPickerOpen || effectsPanelOpen || cameraChooserOpen ||
-        stickerSheetOpen || ephemeralRailOpen || voice.isRecording
+    val panelOpen = attachmentTrayOpen || emojiPickerOpen || wandPage != null || cameraChooserOpen ||
+        stickerSheetOpen || voice.isRecording
     val reportPanelOpen by rememberUpdatedState(onPanelOpenChange)
     LaunchedEffect(panelOpen) { reportPanelOpen(panelOpen) }
     // Le ⌄ (iOS `CommentComposerFoldModifier.fold`) : ferme le clavier et ce qui est ouvert dans le
@@ -392,12 +468,40 @@ internal fun ChatComposer(
         focusManager.clearFocus()
         haptics.light()
         dock.closePanels()
-        ephemeralRailOpen = false
-        effectsPanelOpen = false
+        wandPage = null
+        emojiRailOpen = false
         cameraChooserOpen = false
-        dock.closePanels()
         fieldFocused = false
         minimized = true
+    }
+    val line = rememberComposerLine(
+        text = fieldValue.text,
+        fieldFocused = fieldFocused,
+        offer = ComposerOneLineLayout.Offer(
+            voice = showMic,
+            effects = !isEditing && wandOffer(configuration).offersAnything,
+            emoji = affordances.canSendText && configuration.offers(ComposerCapability.EMOJI),
+            mentions = offersMentions,
+            camera = offersCamera,
+            language = configuration.offers(ComposerCapability.LANGUAGE),
+        ),
+        editing = isEditing,
+    )
+    val reduceDrag = remember { ComposerReduceDrag() }
+    val reduceNow by rememberUpdatedState(fold)
+    val reduceOffered = foldable && configuration.offers(ComposerCapability.FOLD)
+    val reduce = remember(reduceOffered) { if (reduceOffered) ComposerReduce(reduceDrag) { reduceNow() } else null }
+    val openLargeEmojis: () -> Unit = {
+        interact()
+        emojiRailOpen = false
+        focusManager.clearFocus()
+        dock.openEmojiPanel()
+    }
+    val toggleEmojiRail: () -> Unit = {
+        interact()
+        haptics.light()
+        wandPage = null
+        emojiRailOpen = !emojiRailOpen
     }
 
     ComposerDropBand(
@@ -408,21 +512,7 @@ internal fun ChatComposer(
     ) {
     ComposerShellLayout(
         minimized = minimized,
-        canMinimize = canMinimize,
-        onMinimizeOutcome = { outcome ->
-            when (outcome) {
-                ComposerMinimizeOutcome.MINIMIZE -> {
-                    dock.closePanels()
-                    focusManager.clearFocus()
-                    minimized = true
-                }
-                ComposerMinimizeOutcome.DISMISS_SURFACES -> {
-                    dock.closePanels()
-                    focusManager.clearFocus()
-                }
-                ComposerMinimizeOutcome.REBOUND -> Unit
-            }
-        },
+        reduceOffsetDp = { reduceDrag.offsetDp },
         minimizedContent = {
             ComposerUnfoldButton(
                 onTap = {
@@ -457,71 +547,54 @@ internal fun ChatComposer(
                         modifier = Modifier.padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.xs),
                     )
                 }
-                val inputAvailable = !voice.isRecording && !isEndToEnd && !affordances.isReadOnly
-                if (inputAvailable && !isEditing && ephemeralRailOpen) {
-                    ComposerEphemeralRail(
-                        selected = EphemeralChoice.of(effects),
+                // La bande reste composée pendant une prise vocale : sa loi la vide, et sa sortie se joue (iOS `.empty`).
+                val bandAvailable = !isEndToEnd && !affordances.isReadOnly
+                if (bandAvailable) {
+                    ComposerFieldBand(
+                        occupant = ComposerFieldBandOccupant.resolve(
+                            recording = voice.isRecording,
+                            panelOpen = attachmentTrayOpen || emojiPickerOpen || cameraChooserOpen || stickerSheetOpen,
+                            optionsOpen = !isEditing && wandPage != null,
+                            mentionsOpen = false,
+                            mentionTyped = MentionComposer.extractQuery(fieldValue.text) != null,
+                            noticeShowing = protectionNotice.notice != null,
+                            textEmojis = if (line.offer.emoji) bandEmojis else emptyList(),
+                        ),
+                        notice = protectionNotice.notice,
                         accentColor = accentColor,
-                        onPick = { choice ->
-                            haptics.light()
-                            onSelectEphemeralChoice(choice)
-                            ephemeralRailOpen = false
-                        },
-                    )
-                }
-                if (inputAvailable && !isEditing && effectsPanelOpen) {
-                    MessageEffectsPanel(
-                        effects = effects,
-                        accentColor = accentColor,
-                        onToggle = onToggleEffect,
-                        onClear = onClearEffects,
-                        sections = configuration.effectSections,
-                        modifier = Modifier.padding(start = MeeshySpacing.sm, end = MeeshySpacing.sm, top = MeeshySpacing.sm),
-                    )
-                }
-                if (inputAvailable && !isEditing) {
-                    ComposerToolbar(
-                        effects = effects,
-                        languageCode = languageCode,
-                        showEphemeralRail = ephemeralRailOpen,
-                        onEphemeral = {
+                        onInsertEmoji = { emoji ->
                             interact()
                             haptics.light()
-                            if (MessageEffectFlags.has(effects.flags, MessageEffectFlags.EPHEMERAL)) {
-                                onSelectEphemeralChoice(null)
-                                ephemeralRailOpen = false
-                            } else {
-                                effectsPanelOpen = false
-                                ephemeralRailOpen = !ephemeralRailOpen
-                            }
+                            insertEmoji(emoji)
                         },
-                        onVeil = { veil ->
-                            interact()
-                            haptics.light()
-                            ComposerToolbarLaw.veilToggles(effects.flags, veil).forEach(onToggleEffect)
-                        },
-                        onEffects = {
-                            interact()
-                            ephemeralRailOpen = false
-                            effectsPanelOpen = !effectsPanelOpen
-                        },
-                        onPickLanguage = onPickLanguage,
-                        onLibrary = if (canCapture && configuration.offers(ComposerCapability.PHOTO_LIBRARY)) {
-                            { interact(); openPhotos() }
-                        } else {
-                            null
-                        },
-                        onCamera = if (canCapture && configuration.offers(ComposerCapability.CAMERA)) {
-                            { interact(); cameraChooserOpen = true }
-                        } else {
-                            null
-                        },
-                        accentColor = accentColor,
-                        onFold = if (foldable && configuration.offersFold(minimized, isComposing)) fold else null,
-                        configuration = configuration,
-                        onSticker = openStickers,
-                        counter = me.meeshy.sdk.model.composer.ComposerCounterLaw.state(draft.length, configuration.maxLength),
-                    )
+                        onMoreEmojis = openLargeEmojis,
+                        onNoticeElapsed = protectionNotice::elapsed,
+                    ) {
+                        (wandPage ?: wandPageShown.page).let { page ->
+                            ComposerWandBand(
+                                page = page,
+                                effects = effects,
+                                configuration = configuration,
+                                accentColor = accentColor,
+                                onPickEphemeral = { choice ->
+                                    haptics.light()
+                                    onSelectEphemeralChoice(choice)
+                                },
+                                onRow = { row ->
+                                    interact()
+                                    haptics.light()
+                                    ComposerWandMenu.intents(row, effects).forEach { intent ->
+                                        when (intent) {
+                                            is ComposerWandMenu.Intent.Toggle -> onToggleEffect(intent.flag)
+                                            is ComposerWandMenu.Intent.Ephemeral -> onSelectEphemeralChoice(intent.choice)
+                                            ComposerWandMenu.Intent.ClearPanel -> onClearEffects()
+                                        }
+                                    }
+                                    wandPage = ComposerWandMenu.nextPage(row, page)
+                                },
+                            )
+                        }
+                    }
                 }
                 when {
                     voice.isRecording -> ComposerRecordingPlate(
@@ -530,11 +603,7 @@ internal fun ChatComposer(
                         secondaryColor = secondaryColor,
                         onCancel = voice.cancel,
                         onKeep = voice.finish,
-                        onSend = {
-                            pendingCountAtVoiceSend = pendingAttachmentCount
-                            voice.finish()
-                            sendVoiceWhenStaged = true
-                        },
+                        onSend = { sendVoice() },
                         modifier = Modifier.padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.smPlus),
                         limitSeconds = voice.limitSeconds,
                     )
@@ -567,32 +636,76 @@ internal fun ChatComposer(
                                 modifier = Modifier.padding(horizontal = MeeshySpacing.md, vertical = MeeshySpacing.xs),
                             )
                         }
+                        // C1 : le sticker ne paraît à droite qu'au palier long, où l'emoji du champ y est monté.
+                        val hasSticker = line.placement.stickerOnRight
                         ComposerInputRow(
-                            isEditing = isEditing,
-                            hasAttachmentTiles = drawerTabs.isNotEmpty(),
+                            fieldValue = fieldValue,
+                            placement = line.placement,
+                            trailing = ComposerTrailingSlot.visible(
+                                items = ComposerTrailingSlot.items(
+                                    isRecording = false,
+                                    hasSticker = hasSticker,
+                                    isEditing = isEditing,
+                                    canSend = hasContent,
+                                ),
+                                softwareKeyboardShown = imeVisible,
+                                hasSticker = hasSticker,
+                                emojiKeyboard = emojiPickerOpen,
+                            ),
+                            showsPlus = joinsPieces && drawerTabs.isNotEmpty(),
                             attachmentCount = ComposerPlusBadge.count(pendingAttachmentCount),
                             attachmentTrayOpen = attachmentTrayOpen,
-                            fieldValue = fieldValue,
-                            showMic = showMic,
-                            hasSomethingToSend = hasContent || isEditing,
-                            sendEnabled = canSend && (isEditing || slowMode.canSend),
+                            sendEnabled = canSend && !overLimit && (isEditing || slowMode.canSend),
                             accentColor = accentColor,
                             secondaryColor = secondaryColor,
                             iconTint = iconTint,
                             protectionTint = protectionTint,
-                            quickEmojis = quickEmojis,
-                            onQuickEmoji = onQuickEmoji?.takeIf { configuration.offers(ComposerCapability.QUICK_EMOJIS) }?.let { send ->
-                                { emoji: String ->
+                            languageCode = languageCode,
+                            wandCount = ComposerWandMenu.count(effects),
+                            wandOpen = wandPage != null,
+                            counter = configuration.counter(fieldValue.text),
+                            actions = ComposerLineActions(
+                                onToggleTray = {
+                                    interact()
+                                    if (attachmentTrayOpen) {
+                                        dock.closePanels()
+                                        runCatching { focusRequester.requestFocus() }
+                                    } else {
+                                        focusManager.clearFocus()
+                                        dock.toggleAttachmentPanel()
+                                    }
+                                },
+                                onRequestVoice = {
+                                    interact()
+                                    voice.request()
+                                },
+                                onWand = {
                                     interact()
                                     haptics.light()
-                                    send(emoji)
-                                }
-                            },
-                            onQuickEmojiLongPress = {
-                                interact()
-                                focusManager.clearFocus()
-                                dock.openEmojiPanel()
-                            },
+                                    emojiRailOpen = false
+                                    wandPage = if (wandPage == null) ComposerWandMenu.Page.ROOT else null
+                                },
+                                onMention = {
+                                    interact()
+                                    haptics.light()
+                                    val opened = MentionComposer.opening(fieldValue.text)
+                                    fieldValue = TextFieldValue(opened, TextRange(opened.length))
+                                    onDraftChange(opened)
+                                    runCatching { focusRequester.requestFocus() }
+                                },
+                                onEmojiRail = toggleEmojiRail,
+                                onLargeEmojis = openLargeEmojis,
+                                onPickLanguage = onPickLanguage,
+                                onSend = { sendNow() },
+                                onCamera = openCamera,
+                                onLibrary = if (offersLibrary) {
+                                    { interact(); openPhotos() }
+                                } else {
+                                    null
+                                },
+                                reduce = reduce,
+                                onReturn = { sendFromKeyboard() },
+                            ),
                             focusRequester = focusRequester,
                             placeholder = placeholder,
                             onFocusChange = { focused ->
@@ -602,21 +715,10 @@ internal fun ChatComposer(
                                     dock.fieldFocused()
                                 }
                             },
-                            onToggleTray = {
-                                interact()
-                                if (attachmentTrayOpen) {
-                                    dock.closePanels()
-                                    runCatching { focusRequester.requestFocus() }
-                                } else {
-                                    focusManager.clearFocus()
-                                    dock.toggleAttachmentPanel()
-                                }
-                            },
                             onFieldChange = { typed ->
                                 val resolved = returnKey.resolve(fieldValue, typed)
                                 val kept = resolved.value
-                                val bounded = configuration.bounded(kept.text)
-                                val newValue = if (bounded == kept.text) kept else TextFieldValue(bounded, TextRange(bounded.length))
+                                val newValue = kept
                                 if (newValue.text != fieldValue.text && dock.state.isPanelOpen) dock.fieldFocused()
                                 if (newValue.text != fieldValue.text) awaitingHostEmpty = false
                                 fieldValue = newValue
@@ -624,20 +726,10 @@ internal fun ChatComposer(
                                 if (resolved.sends) sendFromKeyboard()
                             },
                             fieldModifier = returnKey.hardwareKeys { sendFromKeyboard() },
-                            onRequestVoice = {
-                                interact()
-                                voice.request()
-                            },
-                            onSend = {
-                                interact()
-                                haptics.light()
-                                awaitingHostEmpty = true
-                                onSend()
-                            },
                         )
                     }
                 }
-                if (attachmentTrayOpen && drawerTabs.isNotEmpty() && !voice.isRecording && !affordances.isReadOnly) {
+                if (attachmentTrayOpen && joinsPieces && drawerTabs.isNotEmpty() && !voice.isRecording && !affordances.isReadOnly) {
                     val recentStrip: @Composable () -> Unit = {
                         ComposerRecentMedia(
                             canCapture = canCapture,
@@ -682,7 +774,8 @@ internal fun ChatComposer(
                                 AttachmentTileKind.Location -> onLocationRequest?.invoke()
                                 AttachmentTileKind.Contact -> pickContactCard()
                                 AttachmentTileKind.Poll -> onPollRequest?.invoke()
-                                AttachmentTileKind.Camera, AttachmentTileKind.Sticker -> Unit
+                                AttachmentTileKind.Sticker -> openStickers?.invoke()
+                                AttachmentTileKind.Camera -> openCamera?.invoke()
                             }
                         },
                     )
@@ -719,3 +812,6 @@ private const val VOICE_SEND_TIMEOUT_MS = 15_000L
 
 /** Les frames laissées au champ pour revenir d'une barre repliée avant de lui donner le focus. */
 private const val FOCUS_RETRY_FRAMES = 6
+
+/** La dernière page du menu de la baguette : la bande la dessine encore pendant que le menu sort. */
+private class RetainedWandPage(var page: ComposerWandMenu.Page = ComposerWandMenu.Page.ROOT)

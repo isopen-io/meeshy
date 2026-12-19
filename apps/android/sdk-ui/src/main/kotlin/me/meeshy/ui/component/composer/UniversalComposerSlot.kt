@@ -54,6 +54,11 @@ public data class UniversalComposerSpec(
      * par [onAttachFile]. La porte sticker reste gouvernée par la réception des pièces.
      */
     val onSendSticker: ((ComposerStickerPick) -> Unit)? = null,
+    /**
+     * #24432 — le sticker envoyé par [onSendSticker] emporte le texte en cours (un commentaire : `PostCommentsViewModel.sendSticker`).
+     * Au-delà de la limite, sa porte vibre et ne s'ouvre pas, comme Envoyer ; `false` : il part seul et reste ouvert.
+     */
+    val stickerCarriesDraft: Boolean = false,
 ) {
     /** Le réglage effectif : celui de la surface, sans les portes qu'elle ne sait pas servir. */
     val effectiveConfiguration: ComposerConfiguration

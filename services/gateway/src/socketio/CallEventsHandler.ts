@@ -44,6 +44,7 @@ import { DISCONNECT_GRACE_MS, GRACE_EXTENSION_MS, MAX_GRACE_EXTENSIONS, alreadyA
 import { forceLeaveSparesLiveCall } from './call-force-leave-scope';
 import { departedMemberParticipantWhere, participantKeyWhere } from './departed-member-participant-where';
 import { registerCallControlEvents } from './call-controls';
+import { relayPeerReconnected, relayPeerReconnecting } from './call-peer-reconnection';
 import type { ReactionMutationManager } from './broadcastReactionMutation';
 import { CallRecordingService } from '../services/calls/callRecording';
 import { notifyMissedCallAfterEnd, notifyMissedCallAfterEndDetached } from '../services/calls/missedCallAfterEnd';
@@ -74,7 +75,6 @@ import { callErrorMessageOf, parseCallHandlerError } from './utils/call-error-pa
 import { buildCallSilentPush, shouldMirrorAnsweredElsewhere } from '../services/call-push-mirroring';
 import { ringableCallees } from '../services/calls/callRingPolicy';
 import { isInvitedToCall } from '../services/calls/callInvitation';
-import { servedCallTitle } from '../services/calls/served-call-title';
 import { answeringLines, markCallParticipantsAnswered } from '../services/calls/callParticipantAnswered';
 import { withCallSummaryParticipantNames } from '../services/calls/callSummaryParticipantNames';
 import { createLateCallSummaryRefresher } from '../services/calls/callSummaryLateRefresh';
@@ -102,7 +102,6 @@ import { spendCallLeaveBudget } from './utils/call-leave-budget';
 import { ZmqTranslationClient } from '../services/zmq-translation';
 import type {
   CallInitiateEvent,
-  CallInitiatedEvent,
   CallJoinEvent,
   CallParticipantJoinedEvent,
   CallParticipantLeftEvent,
@@ -1832,36 +1831,7 @@ export class CallEventsHandler {
 
           const full = await this.callService.getCallSession(c.id);
           if (getUserInfo?.(socket.id)?.isAnonymous && !isInvitedToCall(full, userId)) continue;
-          const callType: 'audio' | 'video' = (full.metadata as { type?: string } | null)?.type === 'video' ? 'video' : 'audio';
-          const event: CallInitiatedEvent = {
-            callId: full.id,
-            conversationId: full.conversationId,
-            mode: full.mode,
-            type: callType,
-            initiator: {
-              userId: full.initiator.id,
-              username: full.initiator.username,
-              displayName: full.initiator.displayName || undefined,
-              avatar: full.initiator.avatar
-            },
-            // Same conversation context as the main call:initiate emit below — a client that
-            // (re)connects mid-ring must see the same group vs. direct presentation (#23843).
-            conversationType: full.conversation?.type ?? 'direct',
-            conversationTitle: servedCallTitle(full.conversation?.title),
-            participants: full.participants.map(p => ({
-              id: p.id,
-              callSessionId: p.callSessionId,
-              userId: p.participant?.userId || p.participantId,
-              role: p.role,
-              joinedAt: p.joinedAt,
-              leftAt: p.leftAt,
-              isAudioEnabled: p.isAudioEnabled,
-              isVideoEnabled: p.isVideoEnabled,
-              username: p.participant?.user?.username || p.participant?.displayName,
-              displayName: p.participant?.displayName || p.participant?.user?.displayName,
-              avatar: resolveParticipantAvatar(p.participant)
-            }))
-          };
+          const event = buildCallInitiatedEvent(full, full.conversationId);
           const iceServers = this.callService.generateIceServers(userId);
           socket.emit(CALL_EVENTS.INITIATED, { ...event, iceServers });
           logger.info('📲 Replayed in-progress call:initiated on (re)connect', { callId: c.id, userId });
@@ -2150,6 +2120,7 @@ export class CallEventsHandler {
           callId: data.callId,
           userId,
           participantId: joinParticipantId,
+          onRing: data.onRing,
           settings: data.settings
         });
 
@@ -3668,7 +3639,11 @@ export class CallEventsHandler {
         const membership = await this.resolveActiveCallParticipantId(userId, data.callId);
         if (!membership) return;
 
-        await this.callService.updateCallStatus(data.callId, CallStatus.reconnecting).catch((err) => logger.warn('call:status update failed (reconnecting)', { callId: data.callId, err }));
+        const settled = await this.callService.updateCallStatus(data.callId, CallStatus.reconnecting).catch((err) => { logger.warn('call:status update failed (reconnecting)', { callId: data.callId, err }); return null; });
+
+        // #24471 — relayé seulement si le serveur a ADMIS la transition : un appel
+        // qui sonne encore ou déjà terminé ne se dit pas « en reconnexion ».
+        if (settled?.status === CallStatus.reconnecting) relayPeerReconnecting(socket, { callId: data.callId, participantId: membership, userId }, data.attempt);
 
         logger.info('Call reconnecting', {
           callId: data.callId,
@@ -3719,7 +3694,9 @@ export class CallEventsHandler {
           return;
         }
 
-        await this.callService.updateCallStatus(data.callId, CallStatus.active).catch((err) => logger.warn('call:status update failed (active on reconnect)', { callId: data.callId, err }));
+        const reopened = await this.callService.updateCallStatus(data.callId, CallStatus.active).catch((err) => { logger.warn('call:status update failed (active on reconnect)', { callId: data.callId, err }); return null; });
+
+        if (reopened?.status === CallStatus.active) relayPeerReconnected(socket, { callId: data.callId, participantId: membership, userId });
 
         logger.info('Call reconnected', {
           callId: data.callId,

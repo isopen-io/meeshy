@@ -28,6 +28,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
@@ -54,12 +55,16 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.withContext
 import me.meeshy.core.kernel.screen.KernelDuration
+import me.meeshy.core.kernel.screen.KernelThumbnailLaw
 import me.meeshy.core.kernel.service.KernelCategory
 import me.meeshy.core.kernel.vault.KernelEntry
+import me.meeshy.core.kernel.vault.KernelLibraryState
 import me.meeshy.core.kernel.vault.KernelSelection
 import me.meeshy.feature.kernel.R
+import me.meeshy.ui.component.kit.MeeshyStateArt
 import me.meeshy.ui.component.kit.MeeshyStateBlock
 import me.meeshy.ui.component.kit.MeeshyStateBlockKind
+import me.meeshy.ui.component.kit.MeeshyStateBlockSize
 import me.meeshy.ui.icons.MeeshyIcons
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshySpacing
@@ -100,10 +105,13 @@ internal class KernelThumbnails {
         return bitmap.asImageBitmap()
     }
 
-    /** Un dossier refermé (sa minute de grâce passée) emporte ses vignettes : seules restent celles d'un dossier lisible. */
-    fun retain(readable: Set<KernelCategory>) {
-        val closed = synchronized(categories) { categories.filterValues { it !in readable }.keys.toList() }
-        closed.forEach(::erase)
+    /**
+     * N'y restent que les vignettes qu'on peut encore montrer ([KernelThumbnailLaw]) : un dossier refermé (sa minute de
+     * grâce passée) emporte les siennes, un élément retiré la sienne seulement.
+     */
+    fun retain(readable: Set<KernelCategory>, library: KernelLibraryState) {
+        val held = synchronized(categories) { categories.toMap() }
+        KernelThumbnailLaw.evicted(held, readable, library).forEach(::erase)
     }
 
     fun clear() {
@@ -121,6 +129,17 @@ internal class KernelThumbnails {
 /** Écrase les pixels d'une image déchiffrée avant de la rendre au système. */
 internal fun Bitmap.eraseIfMutable() {
     if (isMutable && !isRecycled) eraseColor(android.graphics.Color.TRANSPARENT)
+}
+
+/**
+ * Le seul lien entre l'état publié du coffre et l'éviction des vignettes : un élément retiré ou un dossier refermé
+ * emporte les siennes dès que [library] ou [readable] le disent, une nouvelle ouverture ou la sortie de l'écran les
+ * emporte toutes.
+ */
+@Composable
+internal fun KernelThumbnailRetention(thumbnails: KernelThumbnails, readable: Set<KernelCategory>, library: KernelLibraryState) {
+    DisposableEffect(thumbnails) { onDispose { thumbnails.clear() } }
+    LaunchedEffect(thumbnails, readable, library) { thumbnails.retain(readable, library) }
 }
 
 @Composable
@@ -272,7 +291,14 @@ internal fun KernelTilePlaceholders() {
 
 @Composable
 internal fun KernelEmptyFolder() {
-    MeeshyStateBlock(kind = MeeshyStateBlockKind.Empty, title = stringResource(R.string.kernel_category_empty), modifier = Modifier.fillMaxSize())
+    MeeshyStateBlock(
+        kind = MeeshyStateBlockKind.Empty,
+        title = stringResource(R.string.kernel_category_empty),
+        modifier = Modifier.fillMaxSize(),
+        art = MeeshyStateArt.None,
+        size = MeeshyStateBlockSize.Compact,
+        announces = false,
+    )
 }
 
 internal fun categoryIcon(category: KernelCategory): ImageVector = when (category) {

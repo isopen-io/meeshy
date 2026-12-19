@@ -33,7 +33,6 @@ extension ComposerCaptureSession {
     func toggleFamily(_ family: ComposerLookFamily) {
         guard !lookIsLocked else { return }
         openFamily = openFamily == family ? nil : family
-        HapticFeedback.light()
     }
 
     /// Le guet des trames ne s'arme que si quelqu'un les peint.

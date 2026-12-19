@@ -3730,3 +3730,101 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
   `BringSendControlTest`) : preuve par la CI de la PR ; gardes iOS vertes.
 - Prochain : #23954 (sonnerie reçue après son arrêt sur iOS et Android — vérifier `BringCenter.seen` et
   `BringRingLedger`, peut-être une fermeture par preuve).
+
+## 2026-12-18 — réveil de 13 h UTC : une sonnerie de Bring arrivée après son arrêt ne sonne pas (#23954)
+
+- Reprise : #23993 (#23953) fusionnée le 2026-12-15 (34eebb115). Lot pris : #23954 (`lot-libre.mjs` : LIBRE).
+- Constat, fermeture par preuve : la mémoire existe sur les deux clients. iOS — `BringCenter.didStop` passe par
+  `end`, qui retient le `bringId` dans `seen` même sans sonnerie en cours, et `receive` refuse un `bringId` vu ; le
+  socket (`bring:ring` et `bring:stopped`) passe par UNE même `OrderedEventLane`, donc l'ordre d'arrivée est tenu.
+  Android — seul le push fait sonner (aucun `bring:ring` socket n'y sonne) et `BringRingLedger` rend
+  `ALREADY_STOPPED`, témoin d'ordre inversé déjà présent (`BringPushRouterTest`). L'extension iOS est couverte par
+  #23343 (pierres tombales).
+- Ajouté : deux témoins d'ordre inversé dans `BringCenterTests` (socket : arrêt puis sonnerie ; push : `bring_stopped`
+  puis `bring`, app à l'arrière-plan, aucune alarme AlarmKit posée). Aucun code de production.
+- Prochain : issue suivante du jalon 2 selon la spec (écoute + titre défilant, position temporaire), après relevé des
+  issues ouvertes de #215.
+
+## 2026-12-18 — réveil de 15 h 13 UTC : un seul geste « filtre puis retrait » pour les alertes de paire (#23359, en partie)
+
+- Reprise : #24495 (#23954) fusionnée à 13 h 48 (33538a6bc), aucune PR cercles ouverte. Lot pris : #23359
+  (`lot-libre.mjs` : LIBRE), points 2 et 3 de son critère de fin.
+- Maintenabilité : `retractNotificationsMatching` (`services/notifications/retractNotificationsMatching.ts`) est
+  désormais le geste unique « relire par filtre brut, supprimer, annoncer » ; `retractBloodProximityNotices` et
+  `retractPairNotifications` (téléphone injoignable, inactivité, bien-être) y délèguent. Comportement inchangé
+  (ligne fraîchement écrite révoquée sans lire `pushSent`, panne de base qui lève, panne d'annonce avalée).
+  Distinct de `retractNotificationRows` (borné à un destinataire, lots, ne lève jamais) : pas une jumelle.
+- Témoin de course de `withdrawSharesTheLinkDoesNotOpen` ajouté : une alerte écrite pendant l'écriture du réglage
+  est rattrapée par le second retrait (rouge si on retire ce second retrait).
+- Reste sur #23359 : la bannière d'une alerte ÉCHUE (2 h) survit sur l'écran verrouillé. L'index TTL supprime la
+  ligne en silence, donc un balayage serveur qui annonce ne verrait rien là où l'index est posé : la voie client
+  (expiration portée par la charge, NSE / service worker / Android) semble la bonne, à trancher.
+- Prochain : l'échéance de #23359 (décision), puis #23353 (re-confirmation du rituel, témoin du vrai producteur,
+  décision écrite), puis #23347 (sans doute soldée par #23343 : fermeture par preuve).
+
+## 2026-12-18 — réveil de 17 h 13 UTC : un rituel du Sang qui refuse la proximité retire ses alertes (#23353)
+
+- Reprise : aucune PR cercles ouverte. #23347 fermée par preuve (livrée par #23343, PR #23972). Lot pris : #23353
+  (`lot-libre.mjs` : LIBRE).
+- Correctif : `writeConsents` (`services/relations/bloodRitual.ts`) retire, APRÈS l'écriture, les alertes
+  `blood_proximity` qui nommaient l'émetteur chez l'autre quand la confirmation ferme la proximité (ligne allumée
+  par un accord d'équipe hors rituel). Retrait après l'écriture : une panne ne bloque pas la fermeture.
+- Témoin du vrai producteur : `bloodProximityNotice.real-producer.test.ts` fait écrire l'alerte par
+  `bloodProximityNotifierOf` → `NotificationService.createNotification` et joue chaque portée de retrait (8 verts ;
+  un `actor.id` déplacé les rend tous rouges).
+- Décision écrite : `services/gateway/decisions/2026-12-18-une-alerte-de-proximite-retiree-disparait-aussi-chez-l-autre-23353.md`.
+- Gates : suites relations + bloodLocation (78 suites, 809 verts), `tsc` vert ; `gates-transverses.mjs gateway`
+  224/229 PARTIEL — binaires absents + `route-auth-coverage` et `caller-keyed-door-sweep`, rouges aussi sur `dev` nu.
+- PR #24590. Le point « échéance » de #23353 est porté par #23359.
+- Prochain : la décision d'échéance de #23359 (voie client : expiration portée par la charge), puis le jalon 2 de la
+  spec (écoute + titre défilant, position temporaire #14109).
+
+## 2026-12-18 — réveil de 19 h 13 UTC : la réponse au blocage attend l'arrêt des Brings, et une paire sans réponse ne reste pas (#23427)
+
+- Reprise : #24590 (#23353) fusionnée à 18 h 41 (feb7b89e1), aucune PR cercles ouverte. Lot pris : #23427
+  (`lot-libre.mjs` : LIBRE). #23359 (échéance de la bannière) reste une décision à trancher.
+- Passerelle : `stopBringsAfterUserBlock` (`routes/bring/index.ts`) devient asynchrone, ne rejette jamais (échec
+  journalisé), et `routes/directory/blocks.ts` l'ATTEND : l'acquittement du blocage ne précède plus l'arrêt.
+- `releasePairIfMine` (`services/bring/bringService.ts`) relit la paire sur Redis (`getStrict`) et ne l'efface que si
+  elle porte CE Bring ; `claimPair` l'appelle quand Redis ne répond pas (un `SET NX` écrit puis perdu ne laisse plus
+  de fantôme de deux minutes), et `withdraw` aussi (la lecture locale `get` ne voyait pas la paire à cache froid).
+- Témoins : `bring-paire-fantome-23427` (5, 4 rouges avant) et `blocks-attend-arret-bring-23427` (1, rouge avant).
+  25 suites Bring + blocages (262) et `tsc` verts ; `gates-transverses.mjs gateway` PARTIEL, seuls rouges = famille
+  des binaires absents.
+- Prochain : la décision d'échéance de #23359, puis #23426 (blocage qui retrouve un Bring dont la paire a été évincée,
+  avis `sre-infra`), puis le jalon 2 (écoute + titre défilant, position temporaire #14109).
+
+## 2026-12-18 — réveil de 21 h 13 UTC : un blocage retrouve un Bring dont Redis a évincé la paire (#23426)
+
+- Reprise : #24649 (#23427) fusionnée à 19 h 34 (e1f7df1797), aucune PR cercles ouverte. Lot pris : #23426
+  (`lot-libre.mjs` : LIBRE). Voie retenue : le code, pas l'infrastructure (pas de second Redis en `noeviction`).
+- Passerelle : registre des Brings vivants `bring:live:<destinataire>` (`services/bring/bringRecipients.ts`), hachage
+  SANS durée de vie donc hors d'atteinte de `volatile-lru`, une entrée par Bring (`<expéditeur>:<bringId>`). Épinglé
+  à l'envoi (un échec refuse, `BRING_UNAVAILABLE`), relu par `stopBringsOnBlock` et `stopBringsOnReceptionCut` à côté
+  de la paire, retiré par l'arrêt et le retrait. Rétention : index des échéances `bring:live:due` et balayage gardé
+  toutes les 5 minutes (`routes/bring/index.ts`) — rien ne survit plus de 5 minutes à son échéance.
+- Audit adversarial : trois constats (rétention illimitée d'un Bring tu de lui-même, retrait qui effaçait la phase avant
+  l'entrée, une entrée par expéditeur qui perdait un Bring), corrigés dans le lot.
+- Témoins : `bring-paire-evincee-23426` (14, 10 rouges avant) et `bring-registre-vrai-redis-23426` (6, sur un vrai
+  Redis en `volatile-lru` saturée : la paire part, le registre reste). 27 suites Bring + blocages (311) et `tsc` verts.
+- Prochain : la décision d'échéance de #23359, puis le jalon 2 (écoute + titre défilant, position temporaire #14109).
+
+## 2026-12-18 — réveil de 23 h 13 UTC : le partage de position porte l'heure d'arrivée (#24706 ⊂ #14109)
+
+- Reprise : #24680 (#23426) fusionnée à 22 h 20 (200c95f37), aucune PR cercles ouverte. Lot pris : #24706 (sous-lot
+  serveur de « jusqu'à l'arrivée »), branche `claude/cercles-arrivee-eta`. « Jusqu'à l'arrivée » n'existait nulle part
+  (mesuré : aucun `eta`/`arrival` dans le dépôt) ; le titre défilant de l'écoute (#16733) est déjà livré web + iOS.
+- Contrat : `position.arrival = { etaSeconds, remainingMeters }` (entiers bornés), calculés sur l'appareil vers une
+  destination qui ne voyage jamais ; `acceptsArrival` sur `/relations/locations/mine` ; servi `arrival: { arrivesAt,
+  remainingMeters }` (minute entamée, 10 m). Même forme et même place que `motion` (#19887) : aucun événement, store ni
+  route neufs. Scellé avec la position ; servi au SEUL lecteur exact (un ETA qui bouge trahirait le rythme que la maille
+  cache) ; une mise à jour sans arrivée l'efface ; un point manuel n'en a pas.
+- Audit adversarial : un constat bloquant (une liste seule rejouait `share-changed` au lecteur exact, l'arrivée étant
+  comparée par référence dans `sameProjection`), corrigé avec son témoin. Suivis clients : #24709 (iOS + Live
+  Activity), #24710 (Android Live Update), #24711 (web), avec les exigences de l'audit (arrondi, repli sur `INVALID`,
+  effacement sur un événement sans arrivée).
+- Témoins : `sharedLocationRelay.arrivee-24706` (15, rouges avant ; deux mutations prouvées rouges). 54 suites
+  position + relations (668) et `tsc` passerelle/shared verts ; `gates-transverses gateway` PARTIEL (seuls rouges : la
+  famille des binaires absents), `shared` vert (14 085).
+- Prochain : #24709 (iOS « jusqu'à l'arrivée » + Live Activity), puis #24711 web, #24710 Android ; #23359 attend sa
+  décision d'échéance.

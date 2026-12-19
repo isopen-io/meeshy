@@ -110,7 +110,6 @@ struct MessageCardExportGallery: View {
                 HStack(spacing: 6) {
                     ForEach(suggestions, id: \.self) { word in
                         Button {
-                            HapticFeedback.light()
                             query = "\(query.trimmingCharacters(in: .whitespaces)) \(word)".trimmingCharacters(in: .whitespaces)
                         } label: {
                             Text(word)

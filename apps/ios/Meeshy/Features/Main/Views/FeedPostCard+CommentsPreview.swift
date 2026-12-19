@@ -18,7 +18,6 @@ extension FeedPostCard {
     var commentsPreview: some View {
         Button {
             showCommentsSheet = true
-            HapticFeedback.light()
         } label: {
             VStack(alignment: .leading, spacing: 0) {
                 // Divider
@@ -216,10 +215,10 @@ extension FeedPostCard {
 
                         Spacer()
 
-                        // Timestamp
                         Text(RelativeTimeFormatter.shortString(for: comment.timestamp))
                             .font(.caption2)
                             .foregroundStyle(theme.textMuted)
+                            .accessibilityLabel(RelativeTimeFormatter.fullString(for: comment.timestamp))
                     }
                     .padding(.top, MeeshySpacing.xxs)
                 }

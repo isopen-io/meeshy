@@ -116,6 +116,19 @@ export function decodeParticipantLeft(payload: unknown): { readonly callId: stri
   return { callId, participantId: str(payload.participantId), userId: str(payload.userId) };
 }
 
+/**
+ * Gabarit d'un signal distant, avant qu'il n'atteigne le navigateur — défense en profondeur, jumeau d'iOS
+ * (`WebRTCSdpRules.validateRemoteSDP` / `admits`, `QualityThresholds`) et d'Android (`WebRtcSdpRules`) :
+ * SDP commençant par `v=0` et d'au plus 1 000 000 caractères, ligne de candidat d'au plus 10 000,
+ * `sdpMid` d'au plus 256, index de ligne `m=` entre 0 et 255.
+ */
+export const MAX_REMOTE_SDP_LENGTH = 1_000_000;
+export const MAX_REMOTE_CANDIDATE_LENGTH = 10_000;
+export const MAX_REMOTE_SDP_MID_LENGTH = 256;
+export const MAX_REMOTE_M_LINE_INDEX = 255;
+
+const admitsMLineIndex = (index: number | null): boolean => index === null || (Number.isInteger(index) && index >= 0 && index <= MAX_REMOTE_M_LINE_INDEX);
+
 export type DecodedSignal =
   | { readonly callId: string; readonly kind: 'description'; readonly type: 'offer' | 'answer'; readonly from: string; readonly to: string; readonly sdp: string; readonly epoch: number }
   | { readonly callId: string; readonly kind: 'candidate'; readonly from: string; readonly to: string; readonly candidate: string; readonly sdpMid: string | null; readonly sdpMLineIndex: number | null; readonly epoch: number };
@@ -130,11 +143,15 @@ export function decodeSignal(payload: unknown): DecodedSignal | null {
   const epoch = num(signal.negotiationId) ?? 0;
   if (signal.type === 'ice-candidate') {
     const candidate = typeof signal.candidate === 'string' ? signal.candidate : null;
-    if (candidate === null) return null;
-    return { callId, kind: 'candidate', from, to, candidate, sdpMid: str(signal.sdpMid), sdpMLineIndex: num(signal.sdpMLineIndex), epoch };
+    if (candidate === null || candidate.length > MAX_REMOTE_CANDIDATE_LENGTH) return null;
+    const sdpMid = str(signal.sdpMid);
+    if (sdpMid !== null && sdpMid.length > MAX_REMOTE_SDP_MID_LENGTH) return null;
+    const sdpMLineIndex = num(signal.sdpMLineIndex);
+    if (!admitsMLineIndex(sdpMLineIndex)) return null;
+    return { callId, kind: 'candidate', from, to, candidate, sdpMid, sdpMLineIndex, epoch };
   }
   const sdp = str(signal.sdp);
-  if (sdp === null) return null;
+  if (sdp === null || sdp.length > MAX_REMOTE_SDP_LENGTH || !sdp.startsWith('v=0')) return null;
   if (signal.type === 'answer') return { callId, kind: 'description', type: 'answer', from, to, sdp, epoch };
   if (signal.type === 'offer' || signal.type === 'ice-restart') return { callId, kind: 'description', type: 'offer', from, to, sdp, epoch };
   return null;

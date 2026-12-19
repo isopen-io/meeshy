@@ -97,7 +97,6 @@ struct DataExportView: View {
             HStack(spacing: MeeshySpacing.md) {
                 ForEach(ExportFormat.allCases) { format in
                     Button {
-                        HapticFeedback.light()
                         selectedFormat = format
                     } label: {
                         VStack(spacing: MeeshySpacing.xsPlus) {
@@ -195,7 +194,6 @@ struct DataExportView: View {
 
     private var exportButton: some View {
         Button {
-            HapticFeedback.medium()
             performExport()
         } label: {
             HStack(spacing: MeeshySpacing.sm) {

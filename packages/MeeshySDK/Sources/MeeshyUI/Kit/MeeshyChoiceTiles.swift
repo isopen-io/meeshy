@@ -99,7 +99,6 @@ public struct MeeshyChoiceTiles: View {
     private func handle(_ item: MeeshyChoiceItem) {
         switch MeeshyChoiceTilesRecipe.outcome(selection: selection, tapped: item, allowsEmpty: allowsEmpty, maxSelected: maxSelected) {
         case .select(let id), .deselect(let id):
-            HapticFeedback.light()
             onSelect(id)
         case .locked(let id):
             onLockedTap?(id)

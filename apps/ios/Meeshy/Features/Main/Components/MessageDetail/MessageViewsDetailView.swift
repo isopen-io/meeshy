@@ -160,7 +160,6 @@ struct MessageViewsDetailView: View {
             withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
                 chosenViewsFilter = filter
             }
-            HapticFeedback.light()
         } label: {
             HStack(spacing: MeeshySpacing.xs) {
                 Image(systemName: filter.icon)

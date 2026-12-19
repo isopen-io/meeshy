@@ -12,21 +12,43 @@ public struct E2EEReceivedSignal: Codable, Equatable, Sendable {
     public let signal: E2EESignal
     /// Posé quand l'app l'a appliqué ou écarté : il ne se rejoue plus.
     public let settledAt: Int64?
+    /// L'heure LOCALE de sa réception, en millisecondes depuis 1970 (#24493) :
+    /// c'est elle qui borne son attente, jamais `signal.sentAt`, que son
+    /// expéditeur écrit. Absente d'un signal rangé par une version antérieure,
+    /// jusqu'à la première lecture de la boîte, qui la pose.
+    public let receivedAt: Int64?
 
-    public init(signalId: String, conversationId: String, senderUserId: String, senderDeviceId: UInt32, signal: E2EESignal, settledAt: Int64? = nil) {
+    public init(
+        signalId: String, conversationId: String, senderUserId: String, senderDeviceId: UInt32, signal: E2EESignal,
+        settledAt: Int64? = nil, receivedAt: Int64? = nil
+    ) {
         self.signalId = signalId
         self.conversationId = conversationId
         self.senderUserId = senderUserId
         self.senderDeviceId = senderDeviceId
         self.signal = signal
         self.settledAt = settledAt
+        self.receivedAt = receivedAt
     }
 
     func settled(at date: Date) -> E2EEReceivedSignal {
         E2EEReceivedSignal(
             signalId: signalId, conversationId: conversationId, senderUserId: senderUserId, senderDeviceId: senderDeviceId,
-            signal: signal, settledAt: Int64((date.timeIntervalSince1970 * 1000).rounded())
+            signal: signal, settledAt: Self.milliseconds(date), receivedAt: receivedAt
         )
+    }
+
+    /// Le même signal, reçu à `date` ; une réception déjà datée ne se redate pas.
+    func received(at date: Date) -> E2EEReceivedSignal {
+        guard receivedAt == nil else { return self }
+        return E2EEReceivedSignal(
+            signalId: signalId, conversationId: conversationId, senderUserId: senderUserId, senderDeviceId: senderDeviceId,
+            signal: signal, settledAt: settledAt, receivedAt: Self.milliseconds(date)
+        )
+    }
+
+    private static func milliseconds(_ date: Date) -> Int64 {
+        Int64((date.timeIntervalSince1970 * 1000).rounded())
     }
 }
 
@@ -60,10 +82,13 @@ public final class E2EESignalInbox: E2EESignalInboxProviding {
 
     private let vault: any E2EERecordVaultProviding
     private let owner: String?
+    private let now: @Sendable () -> Date
 
-    public init(vault: any E2EERecordVaultProviding, owner: String? = nil) {
+    /// `now` : l'heure LOCALE qui date un signal rangé sans heure de réception.
+    public init(vault: any E2EERecordVaultProviding, owner: String? = nil, now: @escaping @Sendable () -> Date = { Date() }) {
         self.vault = vault
         self.owner = owner
+        self.now = now
     }
 
     public func entry(for signalId: String) throws -> E2EEReceivedSignal? {
@@ -73,13 +98,27 @@ public final class E2EESignalInbox: E2EESignalInboxProviding {
         }
     }
 
+    /// Un signal rangé avant que la réception soit datée (#24493) reçoit ici
+    /// l'heure de cette lecture, une fois : son attente se compte depuis elle.
     public func pending() throws -> [E2EEReceivedSignal] {
-        try vault.read { transaction in
-            guard try serves(in: transaction) else { return [] }
-            return try transaction.keys(of: .signal)
-                .compactMap { try E2EESignalRecords.load($0, in: transaction) }
-                .filter { $0.settledAt == nil }
+        let pending = try vault.read { transaction in try unsettled(in: transaction) }
+        guard pending.contains(where: { $0.receivedAt == nil }) else { return pending }
+        let date = now()
+        return try vault.write { transaction in
+            try unsettled(in: transaction).map { received -> E2EEReceivedSignal in
+                guard received.receivedAt == nil else { return received }
+                let dated = received.received(at: date)
+                try E2EESignalRecords.save(dated, in: transaction)
+                return dated
+            }
         }
+    }
+
+    private func unsettled(in transaction: any E2EERecordTransaction) throws -> [E2EEReceivedSignal] {
+        guard try serves(in: transaction) else { return [] }
+        return try transaction.keys(of: .signal)
+            .compactMap { try E2EESignalRecords.load($0, in: transaction) }
+            .filter { $0.settledAt == nil }
     }
 
     public func settle(_ signalIds: [String], at date: Date) throws {
