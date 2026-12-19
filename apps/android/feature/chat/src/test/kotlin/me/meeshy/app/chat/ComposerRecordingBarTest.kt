@@ -7,6 +7,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -24,6 +25,8 @@ import me.meeshy.sdk.feedback.HapticKind
 import me.meeshy.sdk.feedback.HapticSink
 import me.meeshy.sdk.feedback.HapticSurfacing
 import me.meeshy.sdk.model.composer.ComposerConfiguration
+import me.meeshy.sdk.model.composer.ComposerOneLineGeometry
+import me.meeshy.sdk.model.composer.ComposerVoiceBandLaw
 import me.meeshy.sdk.model.composer.RecordingGestureTrack
 import me.meeshy.sdk.model.waveform.VoiceRecordingSession
 import me.meeshy.sdk.recording.AudioRecordingProviding
@@ -44,9 +47,10 @@ import me.meeshy.ui.R as UiR
 
 /**
  * **Pendant une prise vocale, la ligne reste vivante** (section I de `docs/product/barre-de-saisie-une-ligne/README.md`,
- * jumeau iOS #21961, #24624 ; Android #24433) : maintenir le micro enregistre, relâcher envoie, glisser jusqu'au bord
- * droit annule, glisser vers le haut verrouille ; toucher le micro enregistre mains libres ; (+) devient × ; le champ
- * reste libre ; Envoyer et Retour emportent la prise avec le texte. L'ancienne plaque n'existe plus (I10).
+ * jumeau iOS #21961, #24624, #24717 ; Android #24433) : maintenir le micro enregistre sous UNE plaque qui couvre la
+ * bande et la rangée, relâcher envoie, glisser jusqu'au bord droit annule, glisser vers le haut verrouille ; toucher le
+ * micro enregistre mains libres ; (+) devient × ; le champ reste libre ; Envoyer et Retour emportent la prise avec le
+ * texte. L'ancienne plaque n'existe plus (I10).
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -145,16 +149,32 @@ class ComposerRecordingBarTest {
     private fun dp(value: Float): Float = value * compose.density.density
 
     @Test
-    fun `I1 holding the mic records under the long glass capsule, with the wave band above the row`() {
+    fun `I1 holding the mic records under ONE glass plate that covers the wave band and the row`() {
         val take = ScriptedTake(startsAt = 1.0)
         compose.setContent { Composer(take) }
 
         holdMic(take)
 
-        compose.onNodeWithTag(COMPOSER_HOLD_CAPSULE_TAG).assertExists()
-        compose.onNodeWithTag(COMPOSER_VOICE_BAND_TAG).assertExists()
+        val plate = compose.onNodeWithTag(COMPOSER_HOLD_CAPSULE_TAG).getBoundsInRoot()
+        assertThat((plate.bottom - plate.top).value)
+            .isAtLeast(ComposerVoiceBandLaw.HEIGHT_DP + ComposerOneLineGeometry.SIDE_DOOR_DP)
+        compose.onNodeWithContentDescription(string(UiR.string.composer_recording_in_progress)).assertExists()
         compose.onNodeWithContentDescription(string(UiR.string.composer_recording_slide_to_cancel)).assertExists()
         compose.onNodeWithContentDescription(string(UiR.string.composer_recording_stop)).assertDoesNotExist()
+    }
+
+    @Test
+    fun `I1 once the finger lets go hands-free, the wave band and the row come back from under the plate`() {
+        val take = ScriptedTake(startsAt = 1.0)
+        compose.setContent { Composer(take) }
+        holdMic(take)
+
+        compose.onRoot().performTouchInput { moveBy(Offset(0f, -dp(RecordingGestureTrack.LOCK_DISTANCE_DP + 10f))) }
+        compose.onRoot().performTouchInput { up() }
+        compose.waitForIdle()
+
+        compose.onNodeWithTag(COMPOSER_VOICE_BAND_TAG).assertIsDisplayed()
+        compose.onNode(hasSetTextAction()).assertIsDisplayed()
     }
 
     @Test
