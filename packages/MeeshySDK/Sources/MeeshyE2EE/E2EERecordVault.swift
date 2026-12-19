@@ -47,6 +47,11 @@ public enum E2EERecordKind: String, CaseIterable, Sendable {
     /// la clé de sa ligne `senderKey` : son auteur, son partage, son époque et
     /// l'instant LOCAL où elle s'efface (`E2EELiveLocationSenderKeys`).
     case liveLocationKeyLease
+    /// Le plus haut numéro d'époque CONSOMMÉ par cet appareil pour un de ses
+    /// partages de position en direct (#24992), sous une clé de ligne tirée au
+    /// hasard : il survit à l'effacement d'une clé dont la remise a échoué et à
+    /// la relance de l'app, pour qu'un numéro ne serve jamais deux fois.
+    case liveLocationEpochMark
 }
 
 /// La transaction d'une OUVERTURE : le chiffreur la passe à libsignal comme

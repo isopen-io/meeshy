@@ -30,12 +30,23 @@ final class E2EELiveLocationShareSenderTests: XCTestCase {
         var all: [String] { lock.withLock { entries } }
     }
 
+    /// Ne modélise ni les baux ni leur éviction : les témoins qui en dépendent sont sur le vrai coffre
+    /// (`E2EELiveLocationEpochNumberingTests`).
     private final class FakeSenderKeys: E2EELiveLocationSenderKeysProviding, @unchecked Sendable {
         let journal: Journal
+        private let lock = NSLock()
+        private var highest: UInt32?
         init(journal: Journal) { self.journal = journal }
 
+        func nextEpoch(of shareId: String, by author: LiveLocationAuthor) throws -> UInt32? {
+            lock.withLock { highest.map { $0 + 1 } ?? 0 }
+        }
         func distribution(for epoch: E2EELiveLocationEpochKey) throws -> Data {
-            Data((epoch.distributionId + String(repeating: "-", count: 100)).utf8)
+            lock.withLock { highest = max(highest ?? epoch.epoch, epoch.epoch) }
+            return Data((epoch.distributionId + String(repeating: "-", count: 100)).utf8)
+        }
+        func forget(distributionId: String, of author: LiveLocationAuthor) throws {
+            journal.append("forget-key:\(distributionId)")
         }
         func seal(_ padded: Data, under distributionId: String) throws -> Data {
             journal.append("seal:\(distributionId)")
@@ -199,6 +210,25 @@ final class E2EELiveLocationShareSenderTests: XCTestCase {
 
         XCTAssertEqual(keys(bench).map(\.epoch), [0, 1])
         XCTAssertEqual(bench.journal.all.last, "seal:\(keys(bench)[1].distributionId)")
+    }
+
+    /// Une rotation jette la clé suivante déjà partie : elle s'efface du coffre. Mutation qui le fait tomber : retirer
+    /// `retire(dropped.key)` de la branche `.rotate`, ce qui laisse au coffre une clé que plus rien ne servira.
+    func test_aMembershipChange_afterTheNextKeyLeft_erasesThatDroppedKey() async throws {
+        let bench = makeBench()
+        _ = try await bench.sender.send(point(bench, seq: 1))
+        bench.move(to: bench.now + E2EELiveLocationEpochPolicy.maxAgeMs - E2EELiveLocationEpochPolicy.leadMs)
+        _ = try await bench.sender.send(point(bench, seq: 2))
+        let dropped = try XCTUnwrap(keys(bench).last)
+        XCTAssertEqual(dropped.epoch, 1)
+
+        await bench.sender.noteMembersChanged()
+        _ = try await bench.sender.send(point(bench, seq: 3))
+
+        XCTAssertEqual(keys(bench).map(\.epoch), [0, 1, 2])
+        XCTAssertTrue(bench.journal.all.contains("forget-key:\(dropped.distributionId)"),
+                      "la clé suivante jetée par la rotation reste au coffre")
+        XCTAssertEqual(bench.journal.all.last, "seal:\(keys(bench)[2].distributionId)")
     }
 
     func test_aSesameRefusalOfThePoint_rotatesTheKey_andResendsTheSamePointOnce() async throws {
