@@ -36,6 +36,9 @@ struct ReelPageView: View {
     /// vidéo ne se télécharge pas d'elle-même (le `TabView` d'iOS 16 monte
     /// toutes les pages d'un coup).
     var isWithinPreloadWindow: Bool = true
+    /// Les marges sûres de l'écran (#24944) : la page va bord à bord, son
+    /// chrome se pose dedans — jamais à une distance codée.
+    var safeArea: EdgeInsets = EdgeInsets()
 
     @State var descriptionExpanded = false
     @State private var audioFullscreen: AudioFullscreenSource?
@@ -177,7 +180,7 @@ struct ReelPageView: View {
                     }
                     Spacer()
                 }
-                .padding(.top, MeeshySpacing.sm)
+                .padding(.top, ReelChromeInsets.galleryDotsTop(safeAreaTop: safeArea.top))
                 .padding(.trailing, MeeshySpacing.sm)
                 .fullscreenChromeVisibility(!chromeHidden)
             }
@@ -228,7 +231,7 @@ struct ReelPageView: View {
             }
             // Sit the description / action rail / scrub lower, closer to the
             // bottom edge (just clearing the home indicator).
-            .padding(.bottom, 44)
+            .padding(.bottom, ReelChromeInsets.bottom(safeAreaBottom: safeArea.bottom))
             // #6693 — la luminance du réel AFFICHÉ commande la lisibilité de l'auteur ;
             // #6704 — chaque glyphe du rail se lit sur SA part du réel, voile compris.
             .mediaChromeScheme(for: .reel(reel, visibleMediaId: visibleCarouselMediaId))

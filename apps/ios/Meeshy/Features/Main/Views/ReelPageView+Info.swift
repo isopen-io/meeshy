@@ -261,6 +261,7 @@ extension ReelPageView: Equatable {
             && lhs.revealCompleted == rhs.revealCompleted
             && lhs.chromeHidden == rhs.chromeHidden
             && lhs.isWithinPreloadWindow == rhs.isWithinPreloadWindow
+            && lhs.safeArea == rhs.safeArea
             && FeedPost.rendersSameReelPage(lhs.reel, rhs.reel)
     }
 }

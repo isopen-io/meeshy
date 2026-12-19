@@ -29,10 +29,19 @@ struct ReelsRevealContainer<Content: View>: View {
 
     /// A continuously flowing phase so the liquid edge "ripples" while expanding.
     @State private var wavePhase: Double = 0
+    /// Les marges de la FENÊTRE : remonté au-dessus des bandeaux, le lecteur
+    /// passe de nouveau sous l'îlot (#24944).
+    @Environment(\.sceneSafeAreaInsets) private var sceneSafeAreaInsets
 
     var body: some View {
         GeometryReader { geo in
-            let frame = geo.frame(in: .global)
+            // Les bandeaux de la racine (appel, mini-lecteur, bannière du
+            // joueur) COMPRIMENT ce cadre : le lecteur remonte jusqu'au haut de
+            // la fenêtre, et garde ainsi la même hauteur qu'ils entrent ou
+            // sortent — sans quoi le pager changeait de hauteur sous le réel posé.
+            let measured = geo.frame(in: .global)
+            let lift = ReelsCoverGeometry.lift(globalMinY: measured.minY)
+            let frame = ReelsCoverGeometry.coverFrame(globalFrame: measured)
             let center = FeedButtonAnchor.unitPoint(
                 fromRaw: feedButtonPositionRaw,
                 geometry: floatingGeometry
@@ -40,7 +49,10 @@ struct ReelsRevealContainer<Content: View>: View {
                 in: frame
             )
 
-            content(geo.safeAreaInsets)
+            content(ReelsCoverGeometry.chromeInsets(measured: geo.safeAreaInsets,
+                                                    windowTop: WindowInsets(published: sceneSafeAreaInsets).top,
+                                                    lift: lift))
+                .frame(width: frame.width, height: frame.height)
                 .ignoresSafeArea()
                 .modifier(
                     ReelsRevealMaskModifier(
@@ -51,6 +63,7 @@ struct ReelsRevealContainer<Content: View>: View {
                         reduceMotion: reduceMotion
                     )
                 )
+                .offset(y: -lift)
         }
         .ignoresSafeArea()
         .onAppear { setWaveFlowing(applyMask) }

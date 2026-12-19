@@ -1,6 +1,7 @@
 import XCTest
 import SwiftUI
 import UIKit
+import Combine
 @testable import MeeshyUI
 
 /// **Une page du pager vertical = tout l'écran, bord à bord** (#24944).
@@ -128,6 +129,89 @@ final class AdaptiveVerticalPagerFullPageTests: XCTestCase {
         XCTAssertEqual(scroll.adjustedContentInset.top, 0, accuracy: 0.5, "aucune marge de contenu : la page 0 commence au bord haut")
         XCTAssertEqual(scroll.adjustedContentInset.bottom, 0, accuracy: 0.5, "aucune marge de contenu en bas")
         XCTAssertEqual(top, 3 * screen.height, accuracy: 0.5, "au repos sur la 4e page, le décalage est 3 × la hauteur de l'écran")
+    }
+
+    // MARK: - Le conteneur change de hauteur pendant la lecture
+
+    private final class Band: ObservableObject {
+        @Published var height: CGFloat
+        init(_ height: CGFloat) { self.height = height }
+    }
+
+    /// La racine de l'app pose ses bandeaux (appel, mini-lecteur, bannière du
+    /// joueur) AU-DESSUS du contenu, dans une pile qui comprime son cadre :
+    /// le pager change de hauteur quand l'un d'eux entre ou sort.
+    private struct BandedHost: View {
+        let pages: [Page]
+        let frames: Frames
+        @ObservedObject var selection: Selection
+        @ObservedObject var band: Band
+
+        var body: some View {
+            VStack(spacing: 0) {
+                Color.red.frame(height: band.height)
+                ZStack {
+                    Color.black
+                    AdaptiveVerticalPager(items: pages, currentPageID: $selection.id) { _, page in
+                        Color.gray
+                            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frames.byId[page.id] = $0 }
+                    }
+                }
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frames.byId["pager"] = $0 }
+            }
+            .ignoresSafeArea()
+        }
+    }
+
+    func test_containerHeightChangesWhileRestingOnAPage_thePageStillFillsTheContainer() {
+        let frames = Frames()
+        let selection = Selection("p3")
+        let band = Band(110)
+        let window = UIWindow(frame: screen)
+        let host = UIHostingController(rootView: BandedHost(pages: pages(8), frames: frames, selection: selection, band: band))
+        host.additionalSafeAreaInsets = islandInsets
+        window.rootViewController = host
+        window.isHidden = false
+        defer { window.isHidden = true }
+        settle(window)
+
+        let banded = frames.byId["p3"]
+        XCTAssertEqual(banded?.minY ?? -1, 110, accuracy: 0.5, "précondition : sous le bandeau, la page commence sous lui — page \(String(describing: banded)), pager \(String(describing: frames.byId["pager"]))")
+
+        // Le bandeau sort (la bannière du joueur cède la place aux réels).
+        band.height = 0
+        settle(window)
+        assertCoversTheWindow(frames.byId["p3"], "le bandeau sorti, la page posée remplit de nouveau tout l'écran")
+
+        // Il revient (un mini-lecteur audio, une pilule d'appel).
+        band.height = 64
+        settle(window)
+        let back = frames.byId["p3"]
+        XCTAssertEqual(back?.minY ?? -1, 64, accuracy: 0.5, "la page posée suit le haut du conteneur (\(String(describing: back)))")
+        XCTAssertEqual(back?.height ?? -1, screen.height - 64, accuracy: 0.5, "et en prend toute la hauteur")
+    }
+
+    func test_reachedByTheFinger_thenContainerGrows_thePageStillFillsTheContainer() throws {
+        let frames = Frames()
+        let selection = Selection("p0")
+        let band = Band(110)
+        let window = UIWindow(frame: screen)
+        let host = UIHostingController(rootView: BandedHost(pages: pages(8), frames: frames, selection: selection, band: band))
+        host.additionalSafeAreaInsets = islandInsets
+        window.rootViewController = host
+        window.isHidden = false
+        defer { window.isHidden = true }
+        settle(window)
+
+        // Le doigt a posé le défilement sur la 3e page (deux balayages).
+        let scroll = try XCTUnwrap(Self.firstScrollView(in: host.view))
+        scroll.setContentOffset(CGPoint(x: 0, y: 2 * (screen.height - 110)), animated: false)
+        settle(window)
+        XCTAssertEqual(frames.byId["p2"]?.minY ?? -1, 110, accuracy: 0.5, "précondition : posé sur la 3e page")
+
+        band.height = 0
+        settle(window)
+        assertCoversTheWindow(frames.byId["p2"], "le bandeau sorti après deux balayages, la page posée remplit tout l'écran")
     }
 
     private static func firstScrollView(in view: UIView) -> UIScrollView? {

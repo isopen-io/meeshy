@@ -298,7 +298,8 @@ struct ReelsPlayerView: View {
                 onImager: PostSaveAction.imagerAction(for: reel, coordinator: mediaSaveCoordinator),
                 onTapAuthorName: { openProfile(for: reel) },
                 onTapAvatar: { openAvatarDestination(for: reel) },
-                isWithinPreloadWindow: isWithinPreloadWindow(index, activeIndex: activeIndex)
+                isWithinPreloadWindow: isWithinPreloadWindow(index, activeIndex: activeIndex),
+                safeArea: safeArea
             )
             .equatable()
             .onAppear {
@@ -423,7 +424,7 @@ struct ReelsPlayerView: View {
             }
             // Sit clearly below the Dynamic Island. `safeArea.top` fluctuates
             // once the status bar hides, so floor it to clear the island reliably.
-            .padding(.top, max(safeArea.top, 50))
+            .padding(.top, ReelChromeInsets.topBar(safeAreaTop: safeArea.top))
             // Part of the chrome — fades out in immersive mode (long-press).
             .fullscreenChromeVisibility(!chromeHidden)
         }
