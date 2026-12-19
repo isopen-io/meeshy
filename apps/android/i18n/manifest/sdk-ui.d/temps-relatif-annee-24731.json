@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "modules": {
+    ":sdk-ui": {
+      "resDir": "sdk-ui/src/main/res",
+      "entries": [
+        {
+          "catalog": "app",
+          "iosKey": "time.compact.year",
+          "androidName": "time_relative_year",
+          "status": "candidate"
+        },
+        {
+          "catalog": "app",
+          "iosKey": "time.compact.years",
+          "androidName": "time_relative_years",
+          "status": "candidate"
+        }
+      ]
+    }
+  }
+}

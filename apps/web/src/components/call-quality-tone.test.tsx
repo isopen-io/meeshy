@@ -77,7 +77,7 @@ const member: CallMember = { userId: 'u-nadia', name: 'Nadia', avatar: null, mic
 describe('le ton du verre d’appel', () => {
   test('la capsule : la première peinture ne joue rien ; prominent → fondu du voile ; retour → fondu inverse', async () => {
     const { plays, darkClass } = await toneCycle(
-      (prominent) => <CallQualityChip capsule={{ title: 'Awa', participantCount: null, duration: true, network: false }} clock="1:23" quality={null} language="fr" prominent={prominent} />,
+      (prominent) => <CallQualityChip capsule={{ title: 'Awa', participantCount: null, duration: true, network: false }} clock="1:23" reconnecting={false} quality={null} language="fr" prominent={prominent} />,
       '[data-call-chip]',
     );
     expectFadeInThenOut(plays);
