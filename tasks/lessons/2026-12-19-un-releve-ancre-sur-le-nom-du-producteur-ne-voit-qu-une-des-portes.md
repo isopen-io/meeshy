@@ -89,3 +89,41 @@ Le cas est plus discret que celui d'une mutation attendue ROUGE, où un vert
 inattendu alerte de lui-même. Devant une mutation dont le verdict attendu est le
 vert, l'ordre de lecture s'inverse : d'abord « ai-je muté ? », ensuite « qu'a
 rendu la suite ? ».
+
+
+### La même erreur, trois fois dans un seul lot — et la troisième par la porte d'à côté
+
+Ce n'est pas la forme du relevé qui a récidivé, c'est le RÉFLEXE : ancrer la
+question sur l'endroit où je regardais plutôt que sur la propriété.
+
+| # | la question que j'ai posée | la question juste | ce que ça a coûté |
+|---|---|---|---|
+| 1 | « quels sites citent `sendInternalError(reply, error.message` ? » | « qu'est-ce qui sert le texte d'une exception sous un 500 ? » | 19 sites sur 28 |
+| 2 | « quels TÉMOINS DE ROUTE gèlent la fuite ? » | « quel témoin, où qu'il soit, gèle la fuite ? » | 2 témoins, dans la suite d'un valideur que des routes MONTENT |
+| 3 | « ce chemin journalise-t-il ? » | « que CONTIENT ce qu'il journalise ? » | 12 lignes qui écrivaient « {} », dont 6 que j'avais retirées EN INVOQUANT leur existence |
+
+La troisième est la plus instructive, parce qu'elle s'est produite **dans un
+commit qui corrigeait la deuxième**. J'avais retiré une ligne de journal en
+écrivant que « les six appelants journalisent déjà » : ils appellent bien
+`logger.error(…, error)`, et ce qu'ils écrivent est `{}`, `JSON.stringify` d'une
+Error ne rendant ni `message` ni `stack`.
+
+> **Une ligne de journal qui s'EXÉCUTE n'est pas une ligne de journal qui DIT
+> quelque chose.** Et plus généralement : quand un correctif retire une
+> information d'un endroit en s'appuyant sur sa présence ailleurs, l'« ailleurs »
+> se LIT, il ne se constate pas. Vérifier qu'un appel existe coûte une seconde ;
+> vérifier ce qu'il produit coûte une commande — et seule la seconde répond.
+
+### Et l'audit adversarial a trouvé ce que la règle du dépôt disait déjà
+
+La fuite la plus grave du lot n'était pas subtile : `routes/voice/translation.ts`
+porte la JUMELLE EXACTE de l'`errorResponse` que je venais de corriger dans
+`routes/voice/analysis.ts` — même nom, même rôle, même branche, répertoire
+voisin — et elle servait `error.message` à cinq routes authentifiées. Le
+`CLAUDE.md` porte la question qui l'attrape, en titre de section : *« Cette
+entité a-t-elle une JUMELLE ? »*.
+
+Je ne l'ai pas posée, et mon cliquet ne pouvait pas la poser à ma place : il
+absolvait ce site par un trou de regex. **Un cliquet n'est pas un substitut aux
+questions du dépôt — il garde ce qu'il sait voir**, et ce qu'il ne sait pas voir
+est exactement ce qu'on doit encore demander à la main.

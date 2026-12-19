@@ -92,6 +92,43 @@ provenance du texte.
   ou une table ». Le client s'était protégé de ce que le serveur lui envoyait ;
   ce lot ferme la source.
 
+### Ce que l'audit adversarial a cassé, et qui est corrigé ici
+
+Le lot est passé par l'agent `auditeur-adversarial` avant fusion (exigence du
+`CLAUDE.md` racine pour un lot qui touche une route d'authentification). Il a
+rendu **BLOQUANT**, et trois de ses constats étaient justes.
+
+- **Une fuite VIVANTE que la règle de la JUMELLE attrapait.**
+  `routes/voice/translation.ts` porte un `errorResponse` qui est la jumelle
+  exacte de celui de `routes/voice/analysis.ts` — même nom, même rôle, même
+  branche « exception inattendue », répertoire voisin — et il servait
+  `error.message` à **cinq routes authentifiées**. Le premier jet du lot a
+  corrigé une moitié sans demander si l'autre existait, alors que le dépôt
+  porte la question (« Cette entité a-t-elle une JUMELLE ? »).
+- **Le cliquet l'absolvait par construction.** `messageOption` n'appariait le
+  canal `message` que par `message\s*:` ; le raccourci ES6 `{ message }` n'a
+  pas de deux-points, donc il rendait `undefined` — **ni jugé ni publié**,
+  l'inverse de la polarité revendiquée. Corrigé, le balayage publie deux sites
+  de plus, sûrs en valeur et désormais à l'inventaire au lieu d'être muets.
+- **Douze lignes de journal n'écrivaient rien.** `MeeshyLogger.formatMessage`
+  fait `JSON.stringify(arg)` pour un objet, et `JSON.stringify(new Error(x))`
+  vaut `{}`. Les onze `logger.error('[VoiceRoutes] …', error)` écrivaient donc
+  « {} », et les trois `logger.error('…', { error })` d'`attachments/metadata.ts`
+  passaient l'objet ENVELOPPANT là où l'`enhancedLogger` attend la cause.
+
+> **La seconde moitié du critère de fin n'avait aucun témoin, et c'est par là
+> que les deux derniers sont passés.** « Le journal garde le détail » se
+> vérifiait en constatant qu'un appel de journal existe. Désormais
+> `__tests__/security/internal-error-detail-reaches-the-log.test.ts` mesure ce
+> que chaque forme ÉCRIT, les deux formes PERDANTES comprises — les figer est ce
+> qui empêche de les réintroduire en croyant qu'elles marchent.
+
+Les constats hors périmètre sont des issues : **#24803** (les ~967 sites du
+paquet qui emploient une forme de journal perdante, à trier par puits),
+**#24804** (la même classe de texte sous un 200 et sous un 400, et la ligne de
+partage à écrire), **#24805** (la quatrième porte — `BaseAppError` à statut 500 —
+et cinq formes que le balayage absout en silence).
+
 ### Ce qui reste
 
 `attachments/translation.ts` et les deux gardes partagées de
