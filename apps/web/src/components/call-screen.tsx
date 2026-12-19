@@ -566,7 +566,6 @@ export function CallScreen({ call, motion, canShare = browserCanShare(), initial
           {translate(language, PREVIEW_EXPOSURE_KEY[exposure], { name: call.title })}
         </p>
       ) : null}
-      {phase === 'outgoing' && !call.isGroup ? <CallPreviewConsentToggles call={call} language={language} /> : null}
       {videoRinging ? null : (
         <p className={compactStage ? 'text-mini tabular-nums' : 'text-body'} style={{ color: INK_2 }} data-call-status="" data-call-stage-label="">
           {status}
@@ -800,21 +799,24 @@ export function CallScreen({ call, motion, canShare = browserCanShare(), initial
             {mode !== null && text === 'captionsAlone' ? standaloneCaptions() : null}
             <HeldSwap value={chrome.mode === null ? true : null} shape="bottom" appear={rang.current} className="flex flex-col gap-3" {...(stowedWithCaptions ? {} : { 'data-call-stow': 'bottom' })} aria-hidden={hidden && !stowedWithCaptions ? true : undefined} data-call-controls="">
               {() => (
-                <CallControlPill
-                  call={call}
-                  language={language}
-                  rows={pillRows(disposition, set, shown)}
-                  expanded={expanded}
-                  grown={grown}
-                  onToggle={() => send({ type: 'toggle-menu' })}
-                  prominent={sharedScreenShown}
-                  text={text}
-                  captions={captionsOf('captions', text === 'captions' || stowedWithCaptions)}
-                  panels={panels}
-                  kit={ROWS_KIT}
-                  panel={pillPanel === null ? null : <Suspense fallback={null}>{panelOf(pillPanel)}</Suspense>}
-                  stowed={stowedWithCaptions}
-                />
+                <>
+                  {phase === 'outgoing' && !call.isGroup ? <CallPreviewConsentToggles call={call} language={language} /> : null}
+                  <CallControlPill
+                    call={call}
+                    language={language}
+                    rows={pillRows(disposition, set, shown)}
+                    expanded={expanded}
+                    grown={grown}
+                    onToggle={() => send({ type: 'toggle-menu' })}
+                    prominent={sharedScreenShown}
+                    text={text}
+                    captions={captionsOf('captions', text === 'captions' || stowedWithCaptions)}
+                    panels={panels}
+                    kit={ROWS_KIT}
+                    panel={pillPanel === null ? null : <Suspense fallback={null}>{panelOf(pillPanel)}</Suspense>}
+                    stowed={stowedWithCaptions}
+                  />
+                </>
               )}
             </HeldSwap>
             {mode === null ? null : <Suspense fallback={held.leaving ? null : <CallModePending label={t('call.close')} glyph={closeGlyph} onExit={exitMode} />}>{mode}</Suspense>}

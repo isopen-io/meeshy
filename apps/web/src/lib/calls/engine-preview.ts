@@ -2,6 +2,7 @@ import { CLIENT_EVENTS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-even
 
 import { decodeSignal } from './call-decode';
 import { INITIAL_PREVIEW_CONSENT, type CallPreviewConsent, type CallPreviewConsentStore } from './call-preview-consent';
+import { decodePreviewControl, encodePreviewControl, PREVIEW_CONTROL_LABEL } from './call-preview-control';
 import type { ActiveCall } from './call-store';
 import type { LinkState, OutgoingSignal, PeerLink, PeerLinkDeps } from './peer-link';
 
@@ -22,7 +23,9 @@ import type { LinkState, OutgoingSignal, PeerLink, PeerLinkDeps } from './peer-l
  *   ses médias normaux. `previewed` dit à l'écran que l'appelé le voit.
  *
  * Activer le son de l'aperçu fait taire la sonnerie (#8627) : on entend
- * l'appelant, pas les deux.
+ * l'appelant, pas les deux. L'appelé le DIT à l'appelant par le canal de
+ * contrôle du lien (`meeshy-preview-control`, contrat d'iOS, #8796) : c'est
+ * ce message, et lui seul, qui fait lire « vous entend » chez l'appelant.
  *
  * Tout passe par `call:preview-signal`, jamais par `call:signal`, où une
  * réponse décrocherait l'appel. L'aperçu survit au décroché jusqu'à la
@@ -48,8 +51,8 @@ export type EnginePreview = {
   readonly receive: (event: string, payload: unknown) => void;
   /** La caméra de l'appelant a changé pendant la sonnerie. */
   readonly setVideoTrack: (track: MediaStreamTrack | null) => void;
-  /** L'appelé active le son de l'aperçu (#8627) : il entend l'appelant, la sonnerie se tait. */
-  readonly hear: () => void;
+  /** L'appelé active (#8627) ou coupe le son de l'aperçu : la sonnerie se tait quand il l'active, et l'appelant l'apprend (#8796). */
+  readonly hear: (audible: boolean) => void;
   /** L'appel sortant démarre : le choix retenu pour son correspondant, s'il est connu, se lit déjà. */
   readonly begin: () => void;
   /** L'appelant choisit si l'appelé l'entend avant de décrocher (#8796). */
@@ -78,6 +81,27 @@ export function createEnginePreview(deps: EnginePreviewDeps): EnginePreview {
   let open: Open | null = null;
   let adopted: Adopted | null = null;
   let camera: MediaStreamTrack | null = null;
+  let control: { readonly channel: RTCDataChannel; readonly callee: boolean } | null = null;
+  let audible = false;
+
+  /** L'appelé, et lui seul, dit son choix dès que le canal est ouvert : il peut précéder l'arrivée de l'appelant (#8627). */
+  const tellCaller = (): void => {
+    if (control?.callee === true && control.channel.readyState === 'open') control.channel.send(encodePreviewControl(audible));
+  };
+
+  const adoptControl = (channel: RTCDataChannel, link: PeerLink, callee: boolean): void => {
+    if (open?.link !== link) return;
+    control = { channel, callee };
+    if (callee) {
+      channel.onopen = () => (control?.channel === channel ? tellCaller() : undefined);
+      tellCaller();
+      return;
+    }
+    channel.onmessage = (event: MessageEvent) => {
+      const heard = control?.channel === channel ? decodePreviewControl(event.data) : null;
+      if (heard !== null) deps.update((call) => (call.previewHeard === heard ? call : { ...call, previewHeard: heard }));
+    };
+  };
 
   const publish = (consent: CallPreviewConsent): void => deps.update((call) => (call.previewConsent?.sendsAudio === consent.sendsAudio && call.previewConsent?.sendsVideo === consent.sendsVideo ? call : { ...call, previewConsent: consent }));
 
@@ -117,7 +141,8 @@ export function createEnginePreview(deps: EnginePreviewDeps): EnginePreview {
     if (open === null) return;
     open.link.close();
     open = null;
-    deps.update((call) => (call.preview === null && !call.previewed ? call : { ...call, preview: null, previewed: false }));
+    control = null;
+    deps.update((call) => (call.preview === null && !call.previewed && call.previewHeard !== true ? call : { ...call, preview: null, previewed: false, previewHeard: false }));
   };
 
   const connect = (callId: string, peer: string, localStream: MediaStream, receiveOnly: boolean): PeerLink => {
@@ -133,6 +158,8 @@ export function createEnginePreview(deps: EnginePreviewDeps): EnginePreview {
       iceServers: deps.iceServers(),
       localStream,
       receiveOnly,
+      channelLabel: PREVIEW_CONTROL_LABEL,
+      onChannel: (channel) => adoptControl(channel, link, receiveOnly),
       send: (signal: OutgoingSignal) => {
         if (open?.link === link) deps.emit(CLIENT_EVENTS.CALL_PREVIEW_SIGNAL, { callId, signal: { ...signal, from: deps.viewerId(), to: peer } });
       },
@@ -178,6 +205,7 @@ export function createEnginePreview(deps: EnginePreviewDeps): EnginePreview {
     ringing: () => {
       const call = deps.read();
       if (call === null || call.callId === null || call.isGroup || call.phase.kind !== 'incoming') return;
+      audible = false;
       deps.emit(CLIENT_EVENTS.CALL_PREVIEW_REQUEST, { callId: call.callId });
     },
     receive: (event, payload) => {
@@ -202,8 +230,10 @@ export function createEnginePreview(deps: EnginePreviewDeps): EnginePreview {
       camera = track;
       void open?.link.setVideoTrack(currentConsent().sendsVideo ? track : null).catch(() => undefined);
     },
-    hear: () => {
-      if (deps.read()?.phase.kind === 'incoming') deps.silenceRing();
+    hear: (next) => {
+      audible = next;
+      if (next && deps.read()?.phase.kind === 'incoming') deps.silenceRing();
+      tellCaller();
     },
     close,
   };

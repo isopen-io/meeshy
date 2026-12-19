@@ -189,8 +189,8 @@ export type CallEngine = {
   /** La note d'après-appel (#8072) : part par `call:quality-feedback` et ferme la demande. */
   readonly rate: (rating: CallFeedbackRating, issues: readonly CallFeedbackIssue[]) => void;
   readonly skipRating: () => void;
-  /** L'appelé active le son de l'aperçu (#8627) : la sonnerie se tait. */
-  readonly hearPreview: () => void;
+  /** L'appelé active (la sonnerie se tait, #8627) ou coupe le son de l'aperçu ; l'appelant l'apprend (#8796). */
+  readonly hearPreview: (audible: boolean) => void;
   /** L'appelant choisit, pour CE correspondant, d'être entendu / vu avant le décroché (#8796). */
   readonly setPreviewAudio: (sends: boolean) => void;
   readonly setPreviewVideo: (sends: boolean) => void;

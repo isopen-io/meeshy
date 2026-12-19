@@ -1424,15 +1424,15 @@ describe('CallScreen — voir et entendre l’appelant avant de décrocher (#848
     view.done();
   });
 
-  test('activer le son de l’aperçu fait taire la sonnerie ; le couper ne la relance pas (#8627)', () => {
+  test('activer puis couper le son de l’aperçu : le moteur apprend chaque bascule, que l’appelant lira (#8627, #8796)', () => {
     const original = callActions.hearPreview;
-    const heard: number[] = [];
-    callActions.hearPreview = () => void heard.push(1);
+    const heard: boolean[] = [];
+    callActions.hearPreview = (audible) => void heard.push(audible);
     const view = mount(ringing('video', previewStream(['video', 'audio'])));
     view.press('[data-call-preview-sound]');
-    expect(heard).toHaveLength(1);
+    expect(heard).toEqual([true]);
     view.press('[data-call-preview-sound]');
-    expect(heard).toHaveLength(1);
+    expect(heard).toEqual([true, false]);
     view.done();
     callActions.hearPreview = original;
   });
@@ -1449,12 +1449,25 @@ describe('CallScreen — voir et entendre l’appelant avant de décrocher (#848
     expect(html).not.toContain('data-call-preview');
   });
 
-  test('l’appelant lit que l’appelé le voit, ou peut l’entendre en vocal', () => {
-    expect(screen({ phase: { kind: 'outgoing' }, media: 'video', cameraOn: true, previewed: true })).toContain('Amina Diallo vous voit avant de décrocher');
-    expect(screen({ phase: { kind: 'outgoing' }, media: 'audio', previewed: true, previewConsent: { sendsAudio: true, sendsVideo: true } })).toContain('Amina Diallo peut vous entendre avant de décrocher');
-    expect(screen({ phase: { kind: 'outgoing' }, media: 'video', cameraOn: true, previewed: true, previewConsent: { sendsAudio: true, sendsVideo: true } })).toContain('Amina Diallo vous entend et vous voit avant de décrocher');
-    expect(screen({ phase: { kind: 'outgoing' }, media: 'audio', previewed: true })).not.toContain('avant de décrocher');
-    expect(screen({ phase: { kind: 'outgoing' }, media: 'video', previewed: false })).not.toContain('avant de décrocher');
+  test('les boutons de l’aperçu consenti vivent avec les contrôles, comme le micro et la caméra d’iOS à côté des effets (#8796)', () => {
+    const html = screen({ phase: { kind: 'outgoing' }, media: 'video', cameraOn: true });
+    const controls = html.slice(html.indexOf('data-call-controls'));
+    expect(controls).toContain('data-call-preview-mic');
+    expect(controls).toContain('data-call-preview-camera');
+    expect(html.indexOf('data-call-preview-consent')).toBeGreaterThan(html.indexOf('data-call-controls'));
+    expect(screen({ phase: { kind: 'connected' }, media: 'video', cameraOn: true })).not.toContain('data-call-preview-consent');
+    expect(screen({ phase: { kind: 'outgoing' }, isGroup: true })).not.toContain('data-call-preview-consent');
+  });
+
+  test('l’appelant lit que l’appelé le voit, ou l’entend quand il a activé le son (#8796)', () => {
+    const chip = (over: Partial<ActiveCall>): string | null => /data-call-previewed="">([^<]*)</.exec(screen({ phase: { kind: 'outgoing' }, ...over }))?.[1] ?? null;
+    const both = { sendsAudio: true, sendsVideo: true };
+    expect(chip({ media: 'video', cameraOn: true, previewed: true })).toBe('Amina Diallo vous voit avant de décrocher');
+    expect(chip({ media: 'audio', previewed: true, previewConsent: both })).toBeNull();
+    expect(chip({ media: 'audio', previewed: true, previewHeard: true, previewConsent: both })).toBe('Amina Diallo vous entend avant de décrocher');
+    expect(chip({ media: 'video', cameraOn: true, previewed: true, previewHeard: true, previewConsent: both })).toBe('Amina Diallo vous entend et vous voit avant de décrocher');
+    expect(chip({ media: 'audio', previewed: true })).toBeNull();
+    expect(chip({ media: 'video', previewed: false })).toBeNull();
   });
 
   test('l’appelant qui attend lit pourquoi, sous « En attente du correspondant… » (#24240, `CallOutgoingStatus.hint`)', () => {

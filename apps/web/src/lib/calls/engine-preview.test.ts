@@ -4,6 +4,7 @@ import { CLIENT_EVENTS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-even
 import { DIRECT, flush, harness, ME, PEER, stream, track, type FakeLink } from '@/test-support/call-engine-harness';
 
 import { createCallPreviewConsentStore } from './call-preview-consent';
+import { previewExposure } from './call-preview-exposure';
 import { CALL_SERVER_EVENTS } from './call-socket-bridge';
 import { resetCallTransportForTests } from './call-transport';
 
@@ -86,19 +87,19 @@ describe('côté appelé : voir qui appelle avant de décrocher', () => {
     const h = harness();
     h.engine.handle(SERVER_EVENTS.CALL_INITIATED, INITIATED('video'));
     expect(h.tones.at(-1)).toBe('start:ring');
-    h.engine.hearPreview();
+    h.engine.hearPreview(true);
     expect(h.tones.at(-1)).toBe('stop');
     expect(h.call()?.phase.kind).toBe('incoming');
   });
 
   test('hors sonnerie, activer le son de l’aperçu ne touche à aucun son (#8627)', async () => {
     const h = harness();
-    h.engine.hearPreview();
+    h.engine.hearPreview(true);
     expect(h.tones).toEqual([]);
     h.engine.handle(SERVER_EVENTS.CALL_INITIATED, INITIATED('video'));
     await h.engine.accept();
     const before = h.tones.length;
-    h.engine.hearPreview();
+    h.engine.hearPreview(true);
     expect(h.tones).toHaveLength(before);
   });
 
@@ -328,5 +329,118 @@ describe('l’aperçu consenti : ce que l’appelant laisse voir et entendre ava
     const other = harness({ previewConsents: consents, viewer: 'u-other' });
     await start(other);
     expect(other.call()?.previewConsent).toEqual({ sendsAudio: false, sendsVideo: true });
+  });
+});
+
+type FakeChannel = { readonly label: string; readyState: RTCDataChannelState; readonly sent: string[]; onopen: (() => void) | null; onmessage: ((event: { data: unknown }) => void) | null; send: (data: string) => void };
+
+const fakeChannel = (label: string, readyState: RTCDataChannelState = 'connecting'): FakeChannel => {
+  const self: FakeChannel = { label, readyState, sent: [], onopen: null, onmessage: null, send: (data) => void self.sent.push(data) };
+  return self;
+};
+
+const handChannel = (link: FakeLink, channel: FakeChannel): void => link.deps.onChannel?.(channel as unknown as RTCDataChannel);
+
+const openChannel = (channel: FakeChannel): void => {
+  channel.readyState = 'open';
+  channel.onopen?.();
+};
+
+describe('le canal de contrôle de l’aperçu : l’appelé dit à l’appelant qu’il l’écoute (#8796, contrat d’iOS)', () => {
+  const requested = { callId: 'call-1', userId: PEER };
+  const callerLink = async (h: ReturnType<typeof harness>, media: 'audio' | 'video' = 'video') => {
+    await h.engine.start({ ...DIRECT, media, peerKey: PEER });
+    h.engine.handle(SERVER_EVENTS.CALL_PREVIEW_REQUESTED, requested);
+    await flush();
+    return h.links[0] as FakeLink;
+  };
+  const calleeLink = async (h: ReturnType<typeof harness>) => {
+    h.engine.handle(SERVER_EVENTS.CALL_INITIATED, INITIATED('video'));
+    h.engine.handle(SERVER_EVENTS.CALL_PREVIEW_SIGNAL, OFFER);
+    await flush();
+    return h.links[0] as FakeLink;
+  };
+
+  test('les deux liens d’aperçu portent le canal « meeshy-preview-control », jamais celui des sous-titres', async () => {
+    const caller = harness();
+    const callee = harness();
+    expect((await callerLink(caller)).deps.channelLabel).toBe('meeshy-preview-control');
+    expect((await calleeLink(callee)).deps.channelLabel).toBe('meeshy-preview-control');
+  });
+
+  test('l’appelé dit son choix à l’ouverture du canal, puis à chaque bascule', async () => {
+    const h = harness();
+    const link = await calleeLink(h);
+    const channel = fakeChannel('meeshy-preview-control');
+    handChannel(link, channel);
+    openChannel(channel);
+    expect(channel.sent).toEqual(['{"audible":false}']);
+    h.engine.hearPreview(true);
+    h.engine.hearPreview(false);
+    expect(channel.sent).toEqual(['{"audible":false}', '{"audible":true}', '{"audible":false}']);
+  });
+
+  test('un choix fait AVANT que l’appelant arrive part dès l’ouverture du canal (#8627)', async () => {
+    const h = harness();
+    h.engine.handle(SERVER_EVENTS.CALL_INITIATED, INITIATED('video'));
+    h.engine.hearPreview(true);
+    h.engine.handle(SERVER_EVENTS.CALL_PREVIEW_SIGNAL, OFFER);
+    await flush();
+    const channel = fakeChannel('meeshy-preview-control', 'open');
+    handChannel(h.links[0] as FakeLink, channel);
+    expect(channel.sent).toEqual(['{"audible":true}']);
+  });
+
+  test('couper le son de l’aperçu ne relance pas la sonnerie', async () => {
+    const h = harness();
+    await calleeLink(h);
+    h.engine.hearPreview(true);
+    const after = h.tones.length;
+    h.engine.hearPreview(false);
+    expect(h.tones).toHaveLength(after);
+  });
+
+  test('l’appelant n’écrit rien sur le canal ; il lit « audible », et une trame illisible ne change rien', async () => {
+    const h = harness();
+    const link = await callerLink(h);
+    const channel = fakeChannel('meeshy-preview-control', 'open');
+    handChannel(link, channel);
+    h.engine.hearPreview(true);
+    expect(channel.sent).toEqual([]);
+    expect(h.call()?.previewHeard).not.toBe(true);
+    channel.onmessage?.({ data: '{"audible":true}' });
+    expect(h.call()?.previewHeard).toBe(true);
+    channel.onmessage?.({ data: 'bruit' });
+    expect(h.call()?.previewHeard).toBe(true);
+    channel.onmessage?.({ data: '{"audible":false}' });
+    expect(h.call()?.previewHeard).toBe(false);
+  });
+
+  test('« vous entend » exige que l’appelé ait activé le son ET que le micro de l’aperçu soit ouvert', async () => {
+    const h = harness();
+    const link = await callerLink(h, 'audio');
+    const channel = fakeChannel('meeshy-preview-control', 'open');
+    handChannel(link, channel);
+    h.linkState(link, 'connected');
+    h.engine.setPreviewAudio(true);
+    expect(previewExposure(h.call()!)).toBe('nothing');
+    channel.onmessage?.({ data: '{"audible":true}' });
+    expect(previewExposure(h.call()!)).toBe('heard');
+    h.engine.setPreviewAudio(false);
+    expect(previewExposure(h.call()!)).toBe('nothing');
+  });
+
+  test('tout s’oublie à la fermeture du lien : un message tardif d’un ancien canal ne compte pas', async () => {
+    const h = harness();
+    const link = await callerLink(h);
+    const channel = fakeChannel('meeshy-preview-control', 'open');
+    handChannel(link, channel);
+    channel.onmessage?.({ data: '{"audible":true}' });
+    h.engine.handle(SERVER_EVENTS.CALL_PARTICIPANT_JOINED, PEER_JOINED);
+    h.linkState(h.links[1] as FakeLink, 'connected');
+    expect(link.closed).toBe(true);
+    expect(h.call()?.previewHeard).toBe(false);
+    channel.onmessage?.({ data: '{"audible":true}' });
+    expect(h.call()?.previewHeard).toBe(false);
   });
 });

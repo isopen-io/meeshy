@@ -13,7 +13,7 @@ import { type ActiveCall, type CallEndReason, type CallMember } from './call-sto
  */
 
 /** Les libellés d'appel SANS paramètre — ceux qu'un état choisit. */
-export type PlainCallKey = Exclude<Extract<InterfaceCatalogKey, `call.${string}`>, 'call.incoming.group' | 'call.waiting.from' | 'call.members' | 'call.a11y.screen' | 'call.callBack.named' | 'call.spotlight.show' | 'call.remove.named' | 'call.screen.peerSharing' | 'call.screen.peerSharingAnnounce' | 'call.screen.of' | 'call.quality.indicator' | 'call.alert.weakNetwork' | 'call.alert.screenshot' | 'call.alert.screenRecording' | 'call.preview.seenBy' | 'call.preview.heardBy' | 'call.preview.heardAndSeenBy'>;
+export type PlainCallKey = Exclude<Extract<InterfaceCatalogKey, `call.${string}`>, 'call.incoming.group' | 'call.waiting.from' | 'call.members' | 'call.a11y.screen' | 'call.callBack.named' | 'call.spotlight.show' | 'call.remove.named' | 'call.screen.peerSharing' | 'call.screen.peerSharingAnnounce' | 'call.screen.of' | 'call.quality.indicator' | 'call.alert.weakNetwork' | 'call.alert.screenshot' | 'call.alert.screenRecording' | 'call.preview.seenBy' | 'call.preview.heardBy' | 'call.preview.heardAndSeenBy' | 'call.preview.mic.hint' | 'call.preview.camera.hint'>;
 
 export const END_REASON_KEY: Readonly<Record<CallEndReason, PlainCallKey>> = {
   local: 'call.ended.local',

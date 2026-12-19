@@ -79,10 +79,12 @@ const frCall = {
   'call.preview.soundOn': 'Activer le son',
   'call.preview.soundOff': 'Couper le son',
   'call.preview.seenBy': '{name} vous voit avant de décrocher',
-  'call.preview.heardBy': '{name} peut vous entendre avant de décrocher',
+  'call.preview.heardBy': '{name} vous entend avant de décrocher',
   'call.preview.heardAndSeenBy': '{name} vous entend et vous voit avant de décrocher',
   'call.preview.mic.a11y': 'Micro avant le décroché',
   'call.preview.camera.a11y': 'Caméra avant le décroché',
+  'call.preview.mic.hint': 'Décide si {name} vous entend avant de décrocher',
+  'call.preview.camera.hint': 'Décide si {name} vous voit avant de décrocher',
 } as const;
 
 export default frCall;

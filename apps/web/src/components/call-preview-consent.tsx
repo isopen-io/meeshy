@@ -1,3 +1,5 @@
+import { useId } from 'react';
+
 import { GlyphSvg } from '@/components/glyph';
 import { CALL_SCREEN_GLYPHS } from '@/components/glyphs-call-screen';
 import { callActions } from '@/lib/calls/call-actions';
@@ -6,26 +8,36 @@ import type { ActiveCall } from '@/lib/calls/call-store';
 import { translate } from '@/lib/i18n-catalog';
 import type { InterfaceLanguage } from '@/lib/interface-language';
 
+const TOGGLE = 'glass-call call-press flex min-h-11 items-center gap-2 rounded-full px-4 text-mini font-semibold';
+
 /**
  * **CE QUE L'APPELÉ VOIT ET ENTEND AVANT DE DÉCROCHER** (#8796) — les deux boutons de l'appelant
- * pendant que ça sonne, miroir d'iOS `CallPreviewViews` : « Micro avant le décroché » et, sur un
- * appel vidéo, « Caméra avant le décroché ». Le choix est retenu pour ce correspondant.
+ * pendant que ça sonne, miroir d'iOS `CallPreviewOutgoingControls` : « Micro avant le décroché » et,
+ * sur un appel vidéo, « Caméra avant le décroché », chacun avec l'indice d'iOS qui nomme le
+ * correspondant. Le choix est retenu pour ce correspondant.
  */
 export function CallPreviewConsentToggles({ call, language }: { readonly call: ActiveCall; readonly language: InterfaceLanguage }) {
+  const micHint = useId();
+  const cameraHint = useId();
   if (call.isGroup) return null;
   const consent = call.previewConsent ?? INITIAL_PREVIEW_CONSENT;
-  const mic = translate(language, 'call.preview.mic.a11y');
-  const camera = translate(language, 'call.preview.camera.a11y');
+  const name = { name: call.title };
   return (
     <div className="flex flex-wrap items-center justify-center gap-2" data-call-preview-consent="">
-      <button type="button" className="glass-call call-press flex min-h-11 items-center gap-2 rounded-full px-4 text-mini font-semibold" aria-pressed={consent.sendsAudio} data-call-preview-mic="" onClick={() => callActions.setPreviewAudio(!consent.sendsAudio)}>
+      <button type="button" className={TOGGLE} aria-pressed={consent.sendsAudio} aria-describedby={micHint} data-call-preview-mic="" onClick={() => callActions.setPreviewAudio(!consent.sendsAudio)}>
         {consent.sendsAudio ? null : <GlyphSvg glyph={CALL_SCREEN_GLYPHS.microphoneSlash} size={16} />}
-        <span>{mic}</span>
+        <span>{translate(language, 'call.preview.mic.a11y')}</span>
+        <span id={micHint} className="sr-only">
+          {translate(language, 'call.preview.mic.hint', name)}
+        </span>
       </button>
       {call.media === 'video' ? (
-        <button type="button" className="glass-call call-press flex min-h-11 items-center gap-2 rounded-full px-4 text-mini font-semibold" aria-pressed={consent.sendsVideo} data-call-preview-camera="" onClick={() => callActions.setPreviewVideo(!consent.sendsVideo)}>
+        <button type="button" className={TOGGLE} aria-pressed={consent.sendsVideo} aria-describedby={cameraHint} data-call-preview-camera="" onClick={() => callActions.setPreviewVideo(!consent.sendsVideo)}>
           {consent.sendsVideo ? null : <GlyphSvg glyph={CALL_SCREEN_GLYPHS.videoCameraSlash} size={16} />}
-          <span>{camera}</span>
+          <span>{translate(language, 'call.preview.camera.a11y')}</span>
+          <span id={cameraHint} className="sr-only">
+            {translate(language, 'call.preview.camera.hint', name)}
+          </span>
         </button>
       ) : null}
     </div>
