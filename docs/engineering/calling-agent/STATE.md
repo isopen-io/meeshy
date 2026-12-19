@@ -4975,3 +4975,26 @@ socket jusqu'au client.
 2. #23569 et #23558 attendent une décision produit.
 3. #23943, #23800, #23769, #23770 (Android : relever d'abord les branches).
 4. #23377 (iOS, en coordination avec `apps/ios/tasks/routine-appels.md`).
+
+## Cycle 152 — 2026-12-19 (#24828 : la liste de préchargement de `call_overlay` passe de 103 à 63 entrées)
+
+- **Base** : `origin/dev` @ `93c3872b5` (pas d'avance de `dev` à la fusion). **Branche** : `claude/determined-volta-bc3f0w`. `lot-libre.mjs 24828` rendait LIBRE ; `--chemins` signalait `claude/web-appel-apercu-consenti` (9 h, sans PR) sur `call-screen.tsx`. Les modifications sont restées dans le bloc des `import()`, et `git merge-tree` avec cette branche ne rend aucun conflit.
+- Vérifié en ouverture : #24816 et #24825 fusionnées, #24668 fermée. `dev-verte` ROUGE (`4ddff4d8`) sur `Qualité TS` (cliquets de versions glory-frames/stickers) et la voie de parité : hors appels.
+- **Livré** :
+  - `call-screen-relay.ts` : relais groupé (Effets, Montage, atelier des cadres, feuille des personnes, cadre en direct), chaque cible gardant son chunk. Les trois `import('./call-ring-and-end')` n'en font plus qu'un, sans relais (la sonnerie suspend l'écran : un aller-retour de plus pour 70 octets).
+  - `build-preload-deps.ts` : un chunk qui n'est pas un point d'entrée hérite de l'intersection des fermetures statiques de ses importeurs. Effet sur toute l'application : 22 458 → 19 650 entrées `__vite__mapDeps`.
+  - `measure-weight.mjs` : champ `preload_entries` ; `budgets.json` borne `call_overlay` à 66 entrées (cible non arbitrée). Plafond Ko inchangé (21).
+  - `call-screen-cold-views` voit les `import()` quelle que soit la citation.
+- **Mesures** (gzip -9) : `call_overlay` 20 860 o → 20 101 o (20,37 → 19,63 Ko), 103 → 63 entrées ; relais 1 111 o ; relais du refus 1 749 → 1 002 o ; première peinture 106,70 → 106,66 Ko.
+- **Tests** : rouges `b0bd9b0d06` (gate 103 > 66, 2 témoins de règle, 1 de détection) ; verts `d06cef313c`. QA `494eb49ec4` (5 cas + propriété sur 400 paquets aléatoires). Rejoué par l'orchestrateur : 20 pass, 0 fail.
+- **QA** (`qa-regression`) : **favorable avec réserves**. Vérificateur indépendant sur le `dist` : 0 violation (80 sur un build muté). Gates navigateur `check-calls`, `-screen`, `-effects`, `-during`, `-controls`, `-join` verts. Suite web complète 42 246 verts. Mutations 7/7 tuées. Réserves : **#24898** (arbitrer le plafond d'entrées, comptage multi-listes), **#24899** (aller-retour du relais sous réseau lent, non mesuré).
+- **Agents** : 2 (`ingenieur-application`, `qa-regression`). Intégration par l'orchestrateur.
+
+### Cycle suivant : par où reprendre
+
+0. Vérifier la fusion de la PR de ce cycle et la fermeture de #24828.
+1. #24899 (mesure sous réseau lent), #24898.
+2. #24815 (journaux du pool ZMQ), #24796, #24795.
+3. #23569 et #23558 attendent une décision produit.
+4. #23943, #23800, #23769, #23770 (Android : relever d'abord les branches).
+5. #23377 (iOS, en coordination avec `apps/ios/tasks/routine-appels.md`).

@@ -128,10 +128,12 @@ const COLD_VIEWS = [
 ] as const;
 
 /** Les cibles des `import()` écrits dans les fichiers donnés — ceux de `call_overlay` (atteints par l'écran, hors du socle de `main.tsx`) : chacune y laisse sa liste de préchargement. */
+const dynamicSpecifiers = (source: string): readonly string[] => [...stripComments(source).matchAll(/import\(\s*(['"`])([^'"`]+)\1\s*\)/g)].map((match) => match[2] ?? '');
+
 function dynamicTargets(files: readonly string[]): readonly string[] {
   return files.flatMap((file) =>
-    [...stripComments(readFileSync(join(SRC, file), 'utf8')).matchAll(/import\(\s*'([^']+)'\s*\)/g)]
-      .map((match) => resolveImport(join(SRC, file), match[1] ?? ''))
+    dynamicSpecifiers(readFileSync(join(SRC, file), 'utf8'))
+      .map((specifier) => resolveImport(join(SRC, file), specifier))
       .filter((target): target is string => target !== null)
       .map((target) => relative(SRC, target)),
   );
@@ -161,6 +163,10 @@ describe('le code froid de l’écran d’appel', () => {
     const targets = dynamicTargets(reachable(join(SRC, 'components/call-overlay.tsx')).filter((file) => !socle.has(file)));
     expect(targets.length).toBeGreaterThan(0);
     expect(targets.filter((target) => reachable(join(SRC, target)).includes(SEND_PIPELINE))).toEqual([]);
+  });
+
+  test('la détection voit un import() quelle que soit sa citation : apostrophes, guillemets, gabarit', () => {
+    expect(dynamicSpecifiers("import('./a'); import(\"./b\"); import(`./c`); import( './d' )")).toEqual(['./a', './b', './c', './d']);
   });
 
   test('un duo qui sonne encore précharge l’écran qu’un pair partagera : connecté, il est là au premier rendu, plein écran compris', async () => {
