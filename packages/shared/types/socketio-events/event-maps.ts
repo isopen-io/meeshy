@@ -12,6 +12,11 @@
 import type { E2EEServedEnvelope } from '../e2ee-directory.js';
 import type { E2EESignalAck, E2EESignalSocketPayload } from '../e2ee-signals.js';
 import type {
+  E2EELiveLocationPointAck,
+  E2EELiveLocationPointServed,
+  E2EELiveLocationPointSocketPayload,
+} from '../e2ee-live-location-relay.js';
+import type {
   DeviceVerificationSend,
   DeviceVerificationSendAck,
   E2EEOwnDeviceEnrolledEventData,
@@ -404,6 +409,7 @@ export interface ServerToClientEvents {
   [SERVER_EVENTS.AUTH_SESSION_REVOKED]: (data: AuthSessionRevokedEventData) => void;
   /** L'enveloppe libsignal de CET appareil (#3706), vers `ROOMS.device`. */
   [SERVER_EVENTS.E2EE_ENVELOPE]: (data: E2EEServedEnvelope) => void;
+  [SERVER_EVENTS.E2EE_LIVE_LOCATION_POINT]: (data: E2EELiveLocationPointServed) => void;
   /** Un message de comparaison pour CETTE génération (#19156), vers `ROOMS.device`. */
   [SERVER_EVENTS.E2EE_VERIFICATION]: (data: ServedDeviceVerification) => void;
   /** Un appareil a rejoint mon compte (ou y revient), vers mes autres appareils capables (#19156). */
@@ -700,6 +706,10 @@ export interface ClientToServerEvents {
   [CLIENT_EVENTS.MESSAGE_CAPTURE_DETECTED]: (data: ContentCaptureReportInput, callback?: (response: ContentCaptureAck) => void) => void;
   [CLIENT_EVENTS.E2EE_SEND_SIGNAL]: (data: E2EESignalSocketPayload, callback?: (response: E2EESignalAck) => void) => void;
   [CLIENT_EVENTS.E2EE_SEND_VERIFICATION]: (data: DeviceVerificationSend, callback?: (response: DeviceVerificationSendAck) => void) => void;
+  [CLIENT_EVENTS.E2EE_SEND_LIVE_LOCATION_POINT]: (
+    data: E2EELiveLocationPointSocketPayload,
+    callback?: (response: E2EELiveLocationPointAck) => void,
+  ) => void;
   [CLIENT_EVENTS.TALKIE_START]: (data: TalkieStartPayload, callback?: (response: TalkieStartAck) => void) => void;
   [CLIENT_EVENTS.TALKIE_SEND_CHUNK]: (data: TalkieChunkPayload) => void;
   [CLIENT_EVENTS.TALKIE_END]: (data: TalkieEndPayload) => void;
