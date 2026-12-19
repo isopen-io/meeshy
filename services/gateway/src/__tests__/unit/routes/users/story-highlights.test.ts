@@ -50,6 +50,12 @@ jest.mock('../../../../services/posts/feedVisibility', () => {
   };
 });
 
+const mockAnnounce = jest.fn(async (_fastify: unknown, _params: { userId: string; pushFiche?: boolean }) => undefined);
+jest.mock('../../../../services/notifications/profile-changed', () => ({
+  ...(jest.requireActual('../../../../services/notifications/profile-changed') as object),
+  announceProfileChanged: (fastify: unknown, params: { userId: string; pushFiche?: boolean }) => mockAnnounce(fastify, params),
+}));
+
 import { storyHighlightRoutes } from '../../../../routes/users/story-highlights';
 import { matchesNegation } from '../../../helpers/mongo-where';
 
@@ -319,6 +325,13 @@ describe('/users/me/highlights — l’auteur compose ses albums', () => {
     const { status, body } = await as('POST', '/users/me/highlights', { title: ' Marchés ', glyph: 'storefront', storyIds: [S_PUBLIC] });
     expect(status).toBe(201);
     expect(body.data).toMatchObject({ title: 'Marchés', glyph: 'storefront', order: 3, storyIds: [S_PUBLIC] });
+  });
+
+  it('un album écrit annonce la fiche changée par le SEUL signal : les albums ne sont pas dans la fiche poussée (#24912)', async () => {
+    mockAnnounce.mockClear();
+    const { status } = await as('POST', '/users/me/highlights', { title: 'Marchés', glyph: 'storefront', storyIds: [S_PUBLIC] });
+    expect(status).toBe(201);
+    expect(mockAnnounce).toHaveBeenCalledWith(expect.anything(), { userId: OWNER, pushFiche: false });
   });
 
   it('refuse d’y ranger la story d’un autre auteur ou une story supprimée', async () => {

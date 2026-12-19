@@ -81,7 +81,7 @@ export async function storyHighlightRoutes(fastify: FastifyInstance) {
   const prisma = fastify.prisma;
   const announced = <T>(ownerId: string, outcome: HighlightOutcome<T>): HighlightOutcome<T> => {
     if (outcome.ok === true) {
-      void announceProfileChanged(fastify, { userId: ownerId })
+      void announceProfileChanged(fastify, { userId: ownerId, pushFiche: false })
         .catch((error: unknown) => logWarn(fastify.log, '[users/highlights] profile-changed announce failed', error));
     }
     return outcome;

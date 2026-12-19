@@ -11,7 +11,7 @@ jest.mock('../../../utils/logger-enhanced', () => ({
   enhancedLogger: { child: () => ({ error: jest.fn(), info: jest.fn(), warn: jest.fn(), debug: jest.fn() }) },
 }));
 
-import { BioTranslationService } from '../BioTranslationService';
+import { BIO_ANNOUNCE_WINDOW_S, BioTranslationService, coalescingBioAnnounce } from '../BioTranslationService';
 import { bioSourceHash } from '../bioTranslation';
 
 const AUTEUR = '507f1f77bcf86cd799439011';
@@ -93,5 +93,53 @@ describe('#19395 — traduire la bio vers le Prisme d’un lecteur', () => {
     });
     await flush();
     expect(prisma.$runCommandRaw).not.toHaveBeenCalled();
+  });
+});
+
+describe('#24912 — les langues d’une même bio s’annoncent EN UNE FOIS', () => {
+  const monde = (opts: { claimFails?: boolean } = {}) => {
+    const claimed = new Set<string>();
+    const scheduled: Array<{ run: () => void; ms: number }> = [];
+    const announced: string[] = [];
+    const annonce = coalescingBioAnnounce({
+      claim: async (key) => {
+        if (opts.claimFails) throw new Error('redis down');
+        if (claimed.has(key)) return false;
+        claimed.add(key);
+        return true;
+      },
+      announce: (userId) => announced.push(userId),
+      later: (run, ms) => scheduled.push({ run, ms }),
+    });
+    return { annonce, scheduled, announced };
+  };
+
+  it('trois langues revenues dans la fenêtre font UNE annonce, à la fin de la fenêtre — chaque lecteur recompose sa fiche une fois', async () => {
+    const { annonce, scheduled, announced } = monde();
+    annonce(AUTEUR);
+    annonce(AUTEUR);
+    annonce(AUTEUR);
+    await flush();
+    expect(announced).toEqual([]);
+    expect(scheduled.map(({ ms }) => ms)).toEqual([BIO_ANNOUNCE_WINDOW_S * 1000]);
+    scheduled[0].run();
+    expect(announced).toEqual([AUTEUR]);
+  });
+
+  it('deux sujets ne se retiennent pas l’un l’autre', async () => {
+    const { annonce, scheduled, announced } = monde();
+    annonce(AUTEUR);
+    annonce('507f1f77bcf86cd799439099');
+    await flush();
+    scheduled.forEach(({ run }) => run());
+    expect(announced).toEqual([AUTEUR, '507f1f77bcf86cd799439099']);
+  });
+
+  it('un verrou injoignable n’éteint pas l’annonce : elle part aussitôt, comme avant le regroupement', async () => {
+    const { annonce, scheduled, announced } = monde({ claimFails: true });
+    annonce(AUTEUR);
+    await flush();
+    expect(scheduled).toEqual([]);
+    expect(announced).toEqual([AUTEUR]);
   });
 });
