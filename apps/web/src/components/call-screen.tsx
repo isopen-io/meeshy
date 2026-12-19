@@ -112,13 +112,14 @@ const BACKDROP = 'linear-gradient(180deg, var(--ios-indigo-950) 0%, var(--color-
  * montre ENTIÈRE, portrait et réponses ensemble (`ActiveCallView`), jamais un
  * portrait sans ses boutons.
  */
-const incomingNote = preloadedView(() => import('./call-ring-and-end').then((module) => module.CallIncomingNote));
+const loadRingAndEnd = () => import('./call-ring-and-end');
+const incomingNote = preloadedView(() => loadRingAndEnd().then((module) => module.CallIncomingNote));
 const CallIncomingNote = incomingNote.View;
-const incomingAnswer = preloadedView(() => Promise.all([import('./call-ring-and-end'), incomingNote.load()]).then(([module]) => module.CallIncomingAnswer));
+const incomingAnswer = preloadedView(() => Promise.all([loadRingAndEnd(), incomingNote.load()]).then(([module]) => module.CallIncomingAnswer));
 const CallIncomingAnswer = incomingAnswer.View;
 
 /** Les réponses de l'écran de fin (#17650) : l'appel vivant les précharge quand le navigateur souffle (`PREFETCH`) ; jusque-là, l'écran de fin se montre sans attendre, ses boutons le rejoignent. */
-const endedControls = preloadedView(() => import('./call-ring-and-end').then((module) => module.CallEndedControls));
+const endedControls = preloadedView(() => loadRingAndEnd().then((module) => module.CallEndedControls));
 const CallEndedControls = endedControls.View;
 
 /** Tout ce que l'écran charge à part pour un PREMIER rendu selon l'appel — la sonnerie, la grille d'un groupe, l'écran reçu, ma vignette du duo, la capture déjà en cours, la fin. */
@@ -171,26 +172,28 @@ const ROWS_KIT: CallRowsKit = {
   cameraSourceOf,
 };
 
+/* Les modes, l'atelier des cadres et la feuille des personnes atteignent du code partagé hors appel : leurs `import()` vivent dans le relais (`call-screen-relay.ts`), que le premier préchargement de l'appel vivant apporte. */
+const loadRelay = () => import('./call-screen-relay');
 const loadEffectsMode = once(() =>
-  import('./call-effects-mode').then(async (module) => {
+  loadRelay().then((relay) => relay.loadEffectsMode()).then(async (module) => {
     await module.loadEffectsModeText(currentInterfaceLanguage());
     return { default: module.CallEffectsMode };
   }),
 );
 const CallEffectsMode = lazy(loadEffectsMode);
 const loadMontageMode = once(() =>
-  import('./call-montage-mode').then(async (module) => {
+  loadRelay().then((relay) => relay.loadMontageMode()).then(async (module) => {
     await module.loadMontageModeText(currentInterfaceLanguage());
     return { default: module.CallMontageMode };
   }),
 );
 const CallMontageMode = lazy(loadMontageMode);
 /* L'atelier des cadres de capture (#8743) : son chunk à lui, que le mode Montage charge À SON ENTRÉE, jamais préchargé avec l'appel. */
-const loadFrameStudio = () => import('@/lib/calls/frames/frame-studio');
+const loadFrameStudio = () => loadRelay().then((relay) => relay.loadFrameStudio());
 const loadPanels = once(() => import('./call-control-panels'));
 const CallReactionPalette = lazy(() => loadPanels().then((module) => ({ default: module.CallReactionPalette })));
 const CallRecordChoice = lazy(() => loadPanels().then((module) => ({ default: module.CallRecordChoice })));
-const loadPeople = once(() => import('./call-people-sheet'));
+const loadPeople = once(() => loadRelay().then((relay) => relay.loadPeopleSheet()));
 const CallPeopleSheet = lazy(() => loadPeople().then((module) => ({ default: module.CallPeopleSheet })));
 const loadJournal = once(() => import('./call-journal-panel'));
 const CallJournalPanel = lazy(() => loadJournal().then((module) => ({ default: module.CallJournalPanel })));
