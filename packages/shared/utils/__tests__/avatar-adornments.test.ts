@@ -50,17 +50,20 @@ describe('ce que porte un avatar se dimensionne par une seule loi (#22621)', () 
     expect([24, 44, 52, 112].map((nominal) => resolveAvatarAdornments({ nominal }).rim)).toEqual([1.5, 2, 2.5, 3]);
   });
 
-  it('l’humeur : 42 %, jamais sous 12 de côté, posée à toutes les tailles — la cellule de frappe la porte (#9065)', () => {
-    expect(resolveAvatarAdornments({ nominal: 22 }).mood).toMatchObject({ drawn: true, side: 12 });
+  it('l’humeur : 42 %, jamais sous 9 de côté, posée à toutes les tailles — la cellule de frappe la porte (#9065)', () => {
+    expect(resolveAvatarAdornments({ nominal: 20 }).mood).toMatchObject({ drawn: true, side: 9 });
+    expect(resolveAvatarAdornments({ nominal: 28 }).mood.side).toBeCloseTo(11.76, 6);
     const row = resolveAvatarAdornments({ nominal: 52 }).mood;
     expect(row.side).toBeCloseTo(21.84, 6);
     expect(row.glyph).toBeCloseTo(21.84 * 0.65, 6);
     expect(resolveAvatarAdornments({ nominal: 112 }).mood.side).toBeCloseTo(0.42 * 81.2, 6);
   });
 
-  it('la pastille de cercle : 36 % entre 14 et 30, un glyphe à 60 % qui se lit, absente sous 28', () => {
+  it('la pastille de cercle : 36 % entre 10 et 30, un glyphe à 60 % qui se lit, absente sous 28', () => {
     expect(resolveAvatarAdornments({ nominal: 24 }).circle.drawn).toBe(false);
-    expect(resolveAvatarAdornments({ nominal: 28 }).circle).toMatchObject({ drawn: true, diameter: 14 });
+    const message = resolveAvatarAdornments({ nominal: 28 }).circle;
+    expect(message.drawn).toBe(true);
+    expect(message.diameter).toBeCloseTo(10.08, 6);
     const row = resolveAvatarAdornments({ nominal: 44 }).circle;
     expect(row.diameter).toBeCloseTo(15.84, 6);
     expect(row.glyph).toBeGreaterThanOrEqual(9);
@@ -129,6 +132,12 @@ describe('ce que porte un avatar se dimensionne par une seule loi (#22621)', () 
     expect(bigger.battery.iconWidth).toBeGreaterThanOrEqual(now.battery.iconWidth);
     expect(now.presence.diameter / nominal).toBeLessThanOrEqual(0.31);
     if (nominal >= 64) expect(now.mood.side / nominal).toBeLessThan(0.38);
+  });
+
+  it.each(SIZES)('à %i, les pastilles gardent la proportion de l’avatar : jamais la moitié d’un petit visage (#24850)', (nominal) => {
+    const now = resolveAvatarAdornments({ nominal });
+    expect(now.mood.side / nominal).toBeLessThanOrEqual(0.45);
+    if (now.circle.drawn) expect(now.circle.diameter / nominal).toBeLessThanOrEqual(0.37);
   });
 
   it('une taille nulle, négative ou non finie ne rend rien de dessiné', () => {

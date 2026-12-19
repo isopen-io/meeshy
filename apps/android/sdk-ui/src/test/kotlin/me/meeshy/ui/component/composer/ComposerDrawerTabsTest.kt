@@ -107,13 +107,13 @@ class ComposerDrawerTabsTest {
     }
 
     @Test
-    fun `sans feuille de stickers servie, pas d'onglet Stickers ; sans Kernel servi, pas de My Kernel`() {
+    fun `sans feuille de stickers servie, pas d'onglet Stickers — sans Kernel servi, pas de My Kernel`() {
         assertThat(tabsOf(everything, showSticker = false)).doesNotContain(ComposerDrawerTab.Stickers)
         assertThat(tabsOf(everything)).doesNotContain(ComposerDrawerTab.Kernel)
     }
 
     @Test
-    fun `la caméra garde un chemin visible : sans photothèque, la Galerie est servie par la seule caméra (G5)`() {
+    fun `la caméra garde un chemin visible — sans photothèque, la Galerie est servie par la seule caméra (G5)`() {
         val tiles = listOf(AttachmentTile(AttachmentTileKind.Camera, "F8B500"))
         val offer = ComposerAttachmentOffer.of(tiles = tiles)
 

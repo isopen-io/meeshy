@@ -3,6 +3,5 @@
     <string name="poll_tile">استطلاع</string>
     <string name="composer_drawer_tab_recents">الأحدث</string>
     <string name="composer_drawer_tab_emoji">إيموجي</string>
-    <string name="composer_drawer_tab_plus">المزيد</string>
     <string name="composer_drawer_tabs">علامات تبويب الدرج</string>
 </resources>

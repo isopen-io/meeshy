@@ -105,7 +105,7 @@ class MeeshyAddPanelBehaviorTest {
     }
 
     @Test
-    fun `un seul onglet servi : la page seule, sans rangée d'onglets`() {
+    fun `un seul onglet servi — la page seule, sans rangée d'onglets`() {
         compose.setContent { Panel(tabs = three.take(1)) }
         compose.waitForIdle()
 
@@ -209,7 +209,7 @@ class MeeshyAddPanelBehaviorTest {
     }
 
     @Test
-    fun `moins de deux repères : la marge reste, sans poignée`() {
+    fun `moins de deux repères — la marge reste, sans poignée`() {
         val marks = mapOf(
             "galerie" to MeeshyAddPanelMarks(
                 marks = listOf(MeeshyAddPanelMark("2026-12", "Décembre 2026")),

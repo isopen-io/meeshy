@@ -183,8 +183,6 @@ final class AvatarBadgeLawSourceGuardTests: XCTestCase {
     ]
 
     private static let labelledPresenceDisplays: [String: String] = [
-        "packages/MeeshySDK/Sources/MeeshyUI/Profile/UserProfileSheet+Header.swift":
-            "couleur du LIBELLÉ de présence de la fiche (« En ligne », « Vu il y a… ») : un texte, pas un point",
         "packages/MeeshySDK/Sources/MeeshyUI/Story/Canvas/StoryExportIdentityBadges.swift":
             "peinture du raster d'export : SwiftUI n'y entre pas, la géométrie vient de `screenLayout`, qui lit la loi",
         "apps/ios/Meeshy/Features/Contacts/SharedLocationsMapSection.swift":
