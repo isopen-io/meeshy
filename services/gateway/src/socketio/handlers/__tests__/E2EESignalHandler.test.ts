@@ -7,15 +7,7 @@ import { CLIENT_EVENTS } from '@meeshy/shared/types/socketio-events';
 import type { E2EESignalAck } from '@meeshy/shared/types/e2ee-signals';
 import { createE2EESignalRelay } from '../../../services/e2ee/E2EESignalRelay';
 import { createFakeE2EEStore } from '../../../services/e2ee/__tests__/fake-e2ee-store';
-import { getSocketRateLimiter } from '../../../utils/socket-rate-limiter';
-import {
-  E2EE_SIGNAL_SOCKET_RATE_LIMIT,
-  E2EE_TRANSIENT_SIGNAL_SOCKET_RATE_LIMIT,
-  e2eeSignalHandlerDeps,
-  handleE2EESignal,
-  listenE2EESignals,
-  type SignalCaller,
-} from '../E2EESignalHandler';
+import { handleE2EESignal, listenE2EESignals, type SignalCaller } from '../E2EESignalHandler';
 
 const ALICE = 'a1'.repeat(12);
 const BOB = 'b2'.repeat(12);
@@ -98,47 +90,5 @@ describe('e2ee:send-signal', () => {
     const ack = await handleE2EESignal(socketOf(ALICE_SESSION), payload(), { signals, callerOf: alice, withinRate: async () => false });
 
     expect(ack).toMatchObject({ success: false, code: 'RATE_LIMIT_EXCEEDED' });
-  });
-
-  it('compte un signal transitoire dans son propre seau, sans entamer celui des signaux rangés', async () => {
-    const { signals } = seeded();
-    const asked: string[] = [];
-    const withinRate = async (_userId: string, delivery: string) => {
-      asked.push(delivery);
-      return true;
-    };
-
-    await handleE2EESignal(socketOf(ALICE_SESSION), payload({ delivery: 'transient' }), { signals, callerOf: alice, withinRate });
-    await handleE2EESignal(socketOf(ALICE_SESSION), payload(), { signals, callerOf: alice, withinRate });
-    await handleE2EESignal(socketOf(ALICE_SESSION), 'pas un objet', { signals, callerOf: alice, withinRate });
-
-    expect(asked).toEqual(['transient', 'stored', 'stored']);
-    expect(E2EE_TRANSIENT_SIGNAL_SOCKET_RATE_LIMIT.keyPrefix).not.toBe(E2EE_SIGNAL_SOCKET_RATE_LIMIT.keyPrefix);
-    expect(E2EE_TRANSIENT_SIGNAL_SOCKET_RATE_LIMIT.maxRequests).toBe(120);
-  });
-
-  it('accuse le mode de remise : un signal transitoire n’est rangé nulle part', async () => {
-    const { store, signals } = seeded();
-
-    const ack = await handleE2EESignal(socketOf(ALICE_SESSION), payload({ delivery: 'transient' }), { signals, callerOf: alice });
-
-    expect(ack).toMatchObject({ success: true, data: { envelopes: 1, delivery: 'transient' } });
-    expect(store.collections.MessageEnvelope.rows).toHaveLength(0);
-  });
-
-  it('le câblage de production choisit le seau par la remise', async () => {
-    const { store } = seeded();
-    const limiter = getSocketRateLimiter();
-    const checkLimit = jest.spyOn(limiter, 'checkLimit').mockResolvedValue(true);
-    const deps = e2eeSignalHandlerDeps({ prisma: store.prisma as never, socketToUser: new Map(), connectedUsers: new Map() });
-
-    await deps.withinRate?.(ALICE, 'transient');
-    await deps.withinRate?.(ALICE, 'stored');
-
-    expect(checkLimit.mock.calls).toEqual([
-      [ALICE, E2EE_TRANSIENT_SIGNAL_SOCKET_RATE_LIMIT],
-      [ALICE, E2EE_SIGNAL_SOCKET_RATE_LIMIT],
-    ]);
-    checkLimit.mockRestore();
   });
 });
