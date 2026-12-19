@@ -180,3 +180,37 @@ async def test_readiness_failure_serves_a_fixed_detail_and_logs_the_type_only(ca
     assert exc_info.value.status_code == 503
     assert exc_info.value.detail == health_module.READINESS_CHECK_FAILED_DETAIL
     _assert_type_only_in_logs(caplog, capsys)
+
+
+async def test_models_pipelines_probe_failure_logs_the_type_only(caplog, capsys):
+    class Service:
+        models = {}
+        degraded_mode = False
+
+        @property
+        def pipelines(self):
+            raise SecretLeakingError(SENTINEL)
+
+    health_module.set_services(trans_service=Service())
+
+    with caplog.at_level(logging.DEBUG):
+        await health_module.check_models_health()
+
+    _assert_type_only_in_logs(caplog, capsys)
+
+
+async def test_models_degraded_mode_probe_failure_logs_the_type_only(caplog, capsys):
+    class Service:
+        models = {}
+        pipelines = {}
+
+        @property
+        def degraded_mode(self):
+            raise SecretLeakingError(SENTINEL)
+
+    health_module.set_services(trans_service=Service())
+
+    with caplog.at_level(logging.DEBUG):
+        await health_module.check_models_health()
+
+    _assert_type_only_in_logs(caplog, capsys)
