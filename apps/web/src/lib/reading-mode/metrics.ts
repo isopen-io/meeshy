@@ -18,8 +18,8 @@ import type { CSSProperties } from 'react';
 export const ROW_PADDING_VERTICAL = 3;
 export const ROW_PADDING_HORIZONTAL = 16;
 
-/** `FocalMetrics.Row.groupTopPadding` — respiration entre deux groupes d'expéditeur. */
-export const GROUP_TOP_PADDING = 8;
+/** `FocalMetrics.Row.groupTopPadding` — respiration entre deux groupes d'expéditeur (4 depuis le resserrement du fil, #24725). */
+export const GROUP_TOP_PADDING = 4;
 
 /** `FocalMetrics.Avatar.size` — la pastille RENDUE (22), distincte du cadre réservé (34). */
 export const AVATAR_SIZE = 22;
