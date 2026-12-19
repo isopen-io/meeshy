@@ -289,3 +289,43 @@ final class OutboxDispatcherDeleteCommentEncodingTests: XCTestCase {
         ))
     }
 }
+
+/// **La porte d'entrée de la file durable pour un retrait** (#25021).
+///
+/// #24930 enfilait sur N'IMPORTE QUELLE erreur, ce qui faisait entrer les refus
+/// TERMINAUX — et un refus enfilé réussit à l'écran puis échoue en base, sans
+/// que personne ne l'apprenne. Les témoins qui l'ont attrapé n'étaient pas
+/// périmés par #24930 : ils nommaient la moitié de la règle qui lui manquait
+/// (`CommentMenuPolicyTests.test_remove_refused_restoresTheThreadAndTheCount`,
+/// `PostDetailCommentsTests.test_deleteComment_failure_rollsBack`).
+///
+/// Les témoins ci-dessous portent sur le `403` et sur l'erreur INCONNUE, jamais
+/// sur un `503` seul : c'est le sens FERMÉ qui est la décision du lot, et un
+/// témoin posé sur le seul cas ouvert ne pourrait pas tomber sous l'ancienne
+/// règle (leçon 261).
+final class CommentDeletionRetryEligibilityTests: XCTestCase {
+
+    func test_terminalRefusal_doesNotQueue() {
+        XCTAssertFalse(CommentDeletionRetry.mayQueue(APIError.serverError(403, "forbidden")),
+                       "un appelant non admis à modérer n'a rien à rejouer")
+        XCTAssertFalse(CommentDeletionRetry.mayQueue(APIError.serverError(400, "MODERATION_REASON_REQUIRED")))
+        XCTAssertFalse(CommentDeletionRetry.mayQueue(APIError.serverError(409, "conflict")))
+        XCTAssertFalse(CommentDeletionRetry.mayQueue(APIError.unauthorized))
+    }
+
+    /// FAIL-CLOSED : ce qu'on ne reconnaît pas ne s'enfile pas.
+    func test_unknownError_doesNotQueue() {
+        XCTAssertFalse(CommentDeletionRetry.mayQueue(NSError(domain: "test", code: 500)),
+                       "une erreur opaque n'est pas une preuve que le rejeu aboutira")
+    }
+
+    /// Et le hors-ligne RÉEL enfile toujours — c'est la raison d'être de #24930.
+    func test_offlineAndOverload_stillQueue() {
+        XCTAssertTrue(CommentDeletionRetry.mayQueue(URLError(.notConnectedToInternet)))
+        XCTAssertTrue(CommentDeletionRetry.mayQueue(URLError(.networkConnectionLost)))
+        XCTAssertTrue(CommentDeletionRetry.mayQueue(URLError(.timedOut)))
+        XCTAssertTrue(CommentDeletionRetry.mayQueue(APIError.networkError(URLError(.notConnectedToInternet))))
+        XCTAssertTrue(CommentDeletionRetry.mayQueue(APIError.serverError(503, "unavailable")))
+        XCTAssertTrue(CommentDeletionRetry.mayQueue(APIError.serverError(429, "slow down")))
+    }
+}
