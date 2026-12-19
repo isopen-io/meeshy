@@ -32,13 +32,13 @@ import me.meeshy.sdk.model.relation.TalkieWaveLaw
 import me.meeshy.sdk.talkie.TalkieLevelMeter
 import me.meeshy.sdk.talkie.TalkieLevelReading
 import me.meeshy.ui.accessibility.LocalReduceMotion
-import me.meeshy.ui.theme.MeeshyPalette
+import me.meeshy.ui.theme.VoiceSpectrumPalette
 
 public const val TALKIE_SPECTRUM_FIELD_TAG: String = "talkie.field"
 
 private const val ENTRANCE_MS = 260
 private const val EXIT_MS = 160
-private val SPECTRUM = listOf(MeeshyPalette.Orange500, MeeshyPalette.Amber500, MeeshyPalette.Info, MeeshyPalette.Blue500)
+private val SPECTRUM = VoiceSpectrumPalette.lowToHigh
 
 /** Une image du champ : le niveau lissé du micro et l'horloge de la houle. */
 @Immutable
