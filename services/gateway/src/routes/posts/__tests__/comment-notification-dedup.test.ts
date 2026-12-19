@@ -30,6 +30,14 @@ jest.mock('../../../services/PostCommentService', () => ({
   })),
 }));
 
+// La loi de portée des mentions (#24762) a ses témoins propres
+// (`commentMentionReach-24762.test.ts`) ; ici elle admet tout candidat, pour que
+// ces cas éprouvent ce qu'ils nomment — priorité et audience des notifications.
+jest.mock('../../../services/posts/postMentionReach', () => ({
+  reachablePostMentions: async (_prisma: unknown, params: { candidateIds: readonly string[] }) =>
+    new Set(params.candidateIds),
+}));
+
 jest.mock('../../../services/MentionService', () => ({
   resolveMentionedUsers: (...args: unknown[]) => mockResolveMentionedUsers(...(args as [])),
   MentionService: jest.fn().mockImplementation(() => ({
