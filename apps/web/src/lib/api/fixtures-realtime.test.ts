@@ -308,7 +308,7 @@ describe('createFixturesSocketClient (#5793) — le bouchon de fixtures', () => 
     const client = createFixturesSocketClient({ base: '', auth: { token: 't', sessionToken: 's' } });
     try {
       client.connect();
-      const ack = await client.emitWithAck(CLIENT_EVENTS.CALL_SIGNAL, { callId: 'call-1', signal: { type: 'offer', sdp: 'v=0 offer', from: VIEWER_ID, to: CALL_PEER_USER_ID, negotiationId: 1 } });
+      const ack = await client.emitWithAck?.(CLIENT_EVENTS.CALL_SIGNAL, { callId: 'call-1', signal: { type: 'offer', sdp: 'v=0 offer', from: VIEWER_ID, to: CALL_PEER_USER_ID, negotiationId: 1 } }, 3000);
       await new Promise((resolve) => setTimeout(resolve, 20));
       expect(ack).toEqual({ success: true, data: {} });
       expect(received).toEqual([{ type: 'offer', sdp: 'v=0 offer' }]);
