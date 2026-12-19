@@ -685,20 +685,17 @@ internal fun ChatComposer(
                                     isRecording = voice.isRecording,
                                     hasSticker = hasSticker,
                                     isEditing = isEditing,
-                                    canSend = if (voice.isRecording) {
-                                        ComposerVoiceBandLaw.sendsWhileRecording(fieldValue.text.isNotBlank(), pendingAttachmentCount)
-                                    } else {
-                                        hasContent
-                                    },
+                                    canSend = ComposerVoiceBandLaw.sendsWhileRecording(voice.isRecording) || hasContent,
                                 ),
                                 softwareKeyboardShown = imeVisible,
                                 hasSticker = hasSticker,
                                 emojiKeyboard = emojiPickerOpen,
+                                recording = voice.isRecording,
                             ),
                             showsPlus = joinsPieces && drawerTabs.isNotEmpty(),
                             attachmentCount = ComposerPlusBadge.count(pendingAttachmentCount),
                             attachmentTrayOpen = attachmentTrayOpen,
-                            sendEnabled = canSend && !overLimit && (isEditing || slowMode.canSend),
+                            sendEnabled = (voice.isRecording || canSend) && !overLimit && (isEditing || slowMode.canSend),
                             accentColor = accentColor,
                             secondaryColor = secondaryColor,
                             iconTint = iconTint,
@@ -748,7 +745,6 @@ internal fun ChatComposer(
                                 },
                                 reduce = reduce,
                                 onReturn = { sendFromLine() },
-                                onCancelRecording = voice.cancel,
                             ),
                             focusRequester = focusRequester,
                             placeholder = placeholder,
@@ -775,7 +771,7 @@ internal fun ChatComposer(
                         )
                     }
                 }
-                if (attachmentTrayOpen && joinsPieces && drawerTabs.isNotEmpty() && !voice.isRecording && !affordances.isReadOnly) {
+                if (attachmentTrayOpen && joinsPieces && drawerTabs.isNotEmpty() && !affordances.isReadOnly) {
                     val recentStrip: @Composable () -> Unit = {
                         ComposerRecentMedia(
                             canCapture = canCapture,

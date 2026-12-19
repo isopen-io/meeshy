@@ -106,9 +106,12 @@ extension UniversalComposerBar {
 
     /// L'appui long sur (+) ouvre la caméra, directement (G5) ; VoiceOver l'a en action nommée.
     var plusHold: ComposerHoldGesture {
-        ComposerHoldGesture(name: String(localized: "composer.attach.camera", defaultValue: "Caméra", bundle: .main),
-                            onBegan: { oneLine.plusHold.pressBegan() },
-                            onHold: resolvedOnCamera.map { open in { oneLine.plusHold.fire(); onAnyInteraction?(); open() } })
+        // Pendant une prise, la caméra prendrait le micro : l'appui long ouvre la photothèque (I5, #24927).
+        let library = ComposerVoiceBandLaw.photoDoor(recording: effectiveIsRecording) == .library
+        return ComposerHoldGesture(name: library ? String(localized: "composer.recording.addImage", defaultValue: "Ajouter une image", bundle: .main)
+                                       : String(localized: "composer.attach.camera", defaultValue: "Caméra", bundle: .main),
+                                   onBegan: { oneLine.plusHold.pressBegan() },
+                                   onHold: (library ? onPhotoLibrary : resolvedOnCamera).map { open in { oneLine.plusHold.fire(); onAnyInteraction?(); open() } })
     }
 
     /// Le glissé vers le bas réduit la barre, là où l'hôte sait la replier (D1, D2, D4).

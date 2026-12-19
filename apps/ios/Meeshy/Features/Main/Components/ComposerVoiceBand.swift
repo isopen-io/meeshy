@@ -7,9 +7,9 @@ import MeeshyUI
 /// Pendant une prise, la bande au-dessus du champ devient une onde en miroir
 /// autour du compteur : un point rouge tant que le doigt tient le micro (I1),
 /// un ■ qui arrête et joint l'audio quand la prise est mains libres (I2, I7).
-/// La ligne ne disparaît plus : (+) devient × et annule (I3), le champ reste
-/// libre (I4), la photo vient de la photothèque (I5) et Envoyer emporte tout
-/// ensemble dès qu'il y a du texte ou une image (I6, I8).
+/// La ligne ne disparaît plus : (+) reste (+), le ■ du spectre suffit (#24927),
+/// le champ reste libre (I4), la photo vient de la photothèque (I5) et Envoyer
+/// paraît à droite, clavier présent ou non, pour arrêter et tout emporter (I6, I8).
 ///
 /// La loi décide, les vues lisent (J3).
 nonisolated enum ComposerVoiceBandLaw {
@@ -61,14 +61,9 @@ nonisolated enum ComposerVoiceBandLaw {
         duration >= RecordingGestureTrack.minimumHold
     }
 
-    /// (+) devient × pendant la prise, et annule (I3).
-    static func plusCancels(recording: Bool) -> Bool { recording }
-
-    /// Envoyer paraît pendant la prise dès qu'il y a du texte ou une image (I6) — la prise seule ne suffit pas :
-    /// relâcher le micro ou toucher ■ sont ses chemins.
-    static func sendsWhileRecording(hasText: Bool, pieces: Int) -> Bool {
-        hasText || pieces > 0
-    }
+    /// Envoyer paraît pendant toute la prise, clavier présent ou non : il arrête et emporte l'audio, le texte et
+    /// les pièces jointes (I6, I8, #24927).
+    static func sendsWhileRecording(recording: Bool) -> Bool { recording }
 
     static func photoDoor(recording: Bool) -> PhotoDoor {
         recording ? .library : .camera
@@ -172,32 +167,6 @@ struct ComposerVoiceCounter<Mark: View>: View {
 struct ComposerRecordingDot: View {
     var body: some View {
         Circle().fill(MeeshyColors.error).frame(width: 10, height: 10).accessibilityHidden(true)
-    }
-}
-
-/// (+) devenu × pendant la prise : toucher annule (I3), l'appui long ajoute une image de la photothèque (I5).
-struct ComposerRecordingCancelDoor: View {
-    let onCancel: () -> Void
-    let onLibrary: (() -> Void)?
-
-    @State private var held = false
-
-    var body: some View {
-        Button {
-            guard !held else { return held = false }
-            onCancel()
-        } label: {
-            Image(systemName: "xmark")
-                .font(.body.weight(.semibold))
-                .foregroundStyle(MeeshyColors.error)
-                .frame(width: ComposerBarMetrics.controlSide, height: ComposerBarMetrics.controlSide)
-                .meeshyGlass(in: Circle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(String(localized: "composer.recording.cancel", defaultValue: "Annuler l'enregistrement", bundle: .main))
-        .modifier(ComposerHoldGesture(name: String(localized: "composer.recording.addImage", defaultValue: "Ajouter une image", bundle: .main),
-                                      onBegan: { held = false },
-                                      onHold: onLibrary.map { open in { held = true; open() } }))
     }
 }
 
