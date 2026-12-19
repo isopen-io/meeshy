@@ -69,7 +69,9 @@ extension MessageListViewController: UICollectionViewDelegate {
         noteFocalScrollTick(scrollView)
         noteScrollTimePillActivity()
         updateStickyDayLabel(visibleIndexPaths: visibleIndexPaths)
-        noteNearBottomTransition(distanceFromVisualBottom: MessageListOffsetCompensationLaw.distanceFromVisualBottom(contentOffsetY: offset, bottomInset: scrollView.contentInset.top))
+        let distanceFromVisualBottom = MessageListOffsetCompensationLaw.distanceFromVisualBottom(contentOffsetY: offset, bottomInset: scrollView.contentInset.top)
+        noteNearBottomTransition(distanceFromVisualBottom: distanceFromVisualBottom)
+        conversationViewModel?.stateStore.bottomPresence.noteScroll(distanceFromBottom: distanceFromVisualBottom, isUserDriven: isUserDriven)
         conversationViewModel?.stateStore.backdropDrift.move(to: ThreadBackdropDepth.travel(contentOffsetY: offset, bottomInset: scrollView.contentInset.top))
         loadOlderIfNeeded(scrollView)
     }
@@ -90,20 +92,16 @@ extension MessageListViewController: UICollectionViewDelegate {
         }
     }
 
-    /// ROULEAU: 4 hauteurs d'ÉCRAN d'avance — on ne frappe jamais le bord chargé, sinon rebond élastique puis insertion.
+    /// ROULEAU (`MessageListOlderPagination`) : la page plus ancienne part bien avant le bord chargé.
     func loadOlderIfNeeded(_ scrollView: UIScrollView) {
-        let contentHeight = scrollView.contentSize.height
-        let frameHeight = scrollView.frame.height
-        guard contentHeight > frameHeight else { return }
-        let distanceFromBottom = contentHeight - scrollView.contentOffset.y - frameHeight
-
-        if distanceFromBottom < frameHeight * 4, !isLoadingOlder {
-            guard !store.messages.isEmpty, let onLoadOlder else { return }
-            isLoadingOlder = true
-            Task { @MainActor [weak self] in
-                defer { self?.isLoadingOlder = false }
-                await onLoadOlder()
-            }
+        guard !isLoadingOlder, MessageListOlderPagination.isDue(contentHeight: scrollView.contentSize.height,
+                                                                 frameHeight: scrollView.frame.height,
+                                                                 contentOffsetY: scrollView.contentOffset.y),
+              !store.messages.isEmpty, let onLoadOlder else { return }
+        isLoadingOlder = true
+        Task { @MainActor [weak self] in
+            defer { self?.isLoadingOlder = false }
+            await onLoadOlder()
         }
     }
 

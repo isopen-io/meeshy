@@ -134,34 +134,49 @@ struct ConversationReaderModeBranch: View {
 
 /// La bulle « retour en bas » : elle NE suit PAS le repli du défilement (#8002,
 /// directive porteur 2026-09-26) — c'est pendant qu'on remonte qu'on la cherche.
-/// Seules ses propres entrées et sorties (proximité du bas) la font glisser.
+///
+/// Elle paraît pendant un défilement FRANC et s'efface au repos (#24961,
+/// `ScrollToBottomPresenceLaw`). La vitesse vit dans `ScrollToBottomPresence`,
+/// que cette branche est SEULE à observer : la scène, le fil et ses cellules ne
+/// se réévaluent pas quand la bulle paraît. Elle se pose sur la barre de saisie
+/// (`ConversationViewRules.scrollButtonBottom`), dans le repère de la barre :
+/// le bord bas du conteneur, zone sûre comprise, clavier respecté.
 struct ConversationScrollToBottomBranch<Pill: View>: View {
-    let isShown: Bool
+    @ObservedObject var presence: ScrollToBottomPresence
+    let facts: ScrollToBottomHostFacts
     let stateStore: ConversationStateStore
     let bottomAnchor: CGFloat
-    let isNearBottom: Bool
-    let isSearchingQuotedMessage: Bool
-    let isInJumpedState: Bool
     @ViewBuilder let button: ([TypingParticipant]) -> Pill
 
+    @Environment(\.accessibilityReduceMotion) private var systemReduceMotion
+    @Environment(\.meeshyForceReduceMotion) private var forcedReduceMotion
+
+    /// Fondu et léger glissement ; le fondu seul sous « Réduire les animations ».
+    private var arrival: AnyTransition {
+        MeeshyMotion.shouldReduce(system: systemReduceMotion, userForced: forcedReduceMotion)
+            ? .opacity
+            : .opacity.combined(with: .offset(y: MeeshySpacing.sm))
+    }
+
     var body: some View {
-        if isShown {
-            ConversationTypingRosterHost(store: stateStore) { typing in
-                VStack {
-                    Spacer()
-                    HStack {
-                        Spacer()
+        VStack(spacing: 0) {
+            Spacer(minLength: 0)
+            HStack(spacing: 0) {
+                Spacer(minLength: 0)
+                if presence.isShown {
+                    ConversationTypingRosterHost(store: stateStore) { typing in
                         button(typing)
-                            .padding(.trailing, MeeshySpacing.lg)
-                            .padding(.bottom, bottomAnchor + MeeshySpacing.sm)
                     }
+                    .transition(arrival)
                 }
             }
-            .zIndex(60)
-            .transition(.move(edge: .bottom).combined(with: .opacity))
-            .meeshyMotion(.rise, value: isNearBottom)
-            .meeshyMotion(.rise, value: isSearchingQuotedMessage)
-            .meeshyMotion(.rise, value: isInJumpedState)
+            .padding(.trailing, MeeshySpacing.lg)
+            .padding(.bottom, bottomAnchor)
         }
+        .ignoresSafeArea(.container, edges: .bottom)
+        .zIndex(60)
+        .meeshyMotion(.rise, value: presence.isShown)
+        .onAppear { presence.update(facts) }
+        .adaptiveOnChange(of: facts) { _, next in presence.update(next) }
     }
 }
