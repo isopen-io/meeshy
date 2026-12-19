@@ -59,18 +59,21 @@ enum UnifiedMapShareCandidates {
     static func make(recipients: [ShareMyLocationRecipient], links: [RelationLink],
                      directory: [String: CirclePerson]) -> [ShareMyLocationRecipient] {
         let offered = Set(recipients.map { $0.userId.lowercased() })
-        let circles = links
-            .filter { $0.effectiveLevel >= floor && !offered.contains($0.userId.lowercased()) }
-            .compactMap { link in
-                directory[link.userId].map { person in
-                    ShareMyLocationRecipient(userId: link.userId, name: person.name, circle: link.effectiveLevel,
-                                             avatarURL: person.avatarURL, username: person.username)
-                }
+        let kept: [RelationLink] = links.filter { $0.effectiveLevel >= floor && !offered.contains($0.userId.lowercased()) }
+        let circles: [ShareMyLocationRecipient] = kept.compactMap { link in
+            directory[link.userId].map { person in
+                ShareMyLocationRecipient(userId: link.userId, name: person.name, circle: link.effectiveLevel,
+                                         avatarURL: person.avatarURL, username: person.username)
             }
-            .sorted { lhs, rhs in
-                lhs.circle == rhs.circle ? lhs.name < rhs.name : (lhs.circle ?? .public) > (rhs.circle ?? .public)
-            }
-        return recipients + circles
+        }
+        return recipients + circles.sorted(by: closerFirst)
+    }
+
+    private static func closerFirst(_ lhs: ShareMyLocationRecipient, _ rhs: ShareMyLocationRecipient) -> Bool {
+        let left: RelationLevel = lhs.circle ?? .public
+        let right: RelationLevel = rhs.circle ?? .public
+        guard left == right else { return left > right }
+        return lhs.name < rhs.name
     }
 }
 

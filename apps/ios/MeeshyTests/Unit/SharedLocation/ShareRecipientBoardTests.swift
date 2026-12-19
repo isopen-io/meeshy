@@ -262,7 +262,7 @@ final class ShareRecipientBoardTests: XCTestCase {
         XCTAssertTrue(picker.contains("static let columns = 2"))
         XCTAssertFalse(picker.contains("LazyVStack"), "une seule colonne ne parcourt pas plus vite")
         XCTAssertTrue(picker.contains("\"paperplane\""))
-        XCTAssertTrue(picker.contains("\"chevron.right\""))
+        XCTAssertTrue(picker.contains("\"chevron.forward\""), "le chevron se retourne en arabe (#24990)")
         XCTAssertTrue(picker.contains("LiveLocationDirectSend.run("))
         XCTAssertTrue(picker.contains(".profileCover(item:"))
     }
