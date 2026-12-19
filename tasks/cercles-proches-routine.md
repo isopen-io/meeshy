@@ -3888,5 +3888,5 @@ Ce fichier RACONTE ce que chaque réveil a fait. L'état fait foi dans les issue
 - Audit adversarial : deux oracles trouvés et fermés dans le lot — la marque se CONSOMME (une seconde annulation
   rend 404 comme à l'ordinaire) et porte « a sonné » (les appareils de l'expéditeur reçoivent le même `bring:stopped`
   qu'à l'ordinaire) ; posée AVANT l'effacement de l'état, jamais sur un Bring échu. Hors lot : le renvoi révèle encore
-  le blocage (#24869).
-- Prochain : #24869 ; #24709 / #24710 si leurs branches se taisent ; #23359 attend sa décision d'échéance.
+  le blocage (#24869) ; trois courses à la milliseconde restent à fermer (#24876).
+- Prochain : #24869, #24876 ; #24709 / #24710 si leurs branches se taisent ; #23359 attend sa décision d'échéance.

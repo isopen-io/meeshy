@@ -659,7 +659,7 @@ function silenceSeconds(deps: BringDeps, state: BringState): number {
 
 async function keepSenderInSilence(deps: BringDeps, state: BringState, rang: boolean, seconds: number): Promise<void> {
   const silence: Silence = { fromUserId: state.fromUserId, toUserId: state.toUserId, rang };
-  await deps.cache.set(silenceKey(state.bringId), JSON.stringify(silence), seconds)
+  await deps.cache.setStrict(silenceKey(state.bringId), JSON.stringify(silence), seconds)
     .catch((error: unknown) => deps.report('Bring silence not kept', error));
 }
 
