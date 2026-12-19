@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -203,10 +202,14 @@ private fun StoryCommentBody(text: String, effectFlags: Int?) {
         Text(text = text, style = TextStyle(fontSize = emojiSize.sp, lineHeight = (emojiSize + 8).sp), modifier = Modifier.testTag(StoryCommentEmojiTag))
         return
     }
-    val size = StoryCommentText.fontSizeSp(effectFlags)
     Text(
         text = text,
-        style = TextStyle(color = MeeshyMediaChromeColors.OnMedia, fontSize = size.sp, lineHeight = (size * 1.3f).sp, shadow = LegibleShadow),
+        style = TextStyle(
+            color = MeeshyMediaChromeColors.OnMedia,
+            fontSize = StoryCommentText.fontSizeSp(effectFlags).sp,
+            lineHeight = StoryCommentText.lineHeightSp(effectFlags).sp,
+            shadow = LegibleShadow,
+        ),
         maxLines = 6,
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier.testTag(StoryCommentTextTag),
@@ -266,17 +269,18 @@ private fun StoryCommentActions(
         ) {
             Icon(MeeshyIcons.Reply, contentDescription = replyLabel, tint = MeeshyMediaChromeColors.OnMediaSecondary, modifier = Modifier.size(14.dp))
         }
-        Spacer(Modifier.weight(1f))
-        CommentReactionBar(
-            entries = reactions,
-            accent = legibleAuthorColor(authorColor),
-            countColor = MeeshyMediaChromeColors.OnMediaSecondary,
-            likeLabel = stringResource(R.string.stories_comments_overlay_like),
-            unlikeLabel = stringResource(R.string.stories_comments_overlay_unlike),
-            onReact = { emoji -> callbacks.onReact(comment.id, emoji) },
-            glyphSize = 14.dp,
-            shadow = LegibleShadow,
-        )
+        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+            CommentReactionBar(
+                entries = reactions,
+                accent = legibleAuthorColor(authorColor),
+                countColor = MeeshyMediaChromeColors.OnMediaSecondary,
+                likeLabel = stringResource(R.string.stories_comments_overlay_like),
+                unlikeLabel = stringResource(R.string.stories_comments_overlay_unlike),
+                onReact = { emoji -> callbacks.onReact(comment.id, emoji) },
+                glyphSize = 14.dp,
+                shadow = LegibleShadow,
+            )
+        }
         StoryCommentMoreMenu(comment = comment, actions = menu, callbacks = callbacks, onEdit = onEdit)
     }
 }

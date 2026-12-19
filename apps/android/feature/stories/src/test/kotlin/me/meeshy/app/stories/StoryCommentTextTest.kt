@@ -18,7 +18,14 @@ class StoryCommentTextTest {
     @Test
     fun `la base de 13,5 sp suit le palier de l'auteur a demi-ecart`() {
         assertThat(StoryCommentText.fontSizeSp(null)).isEqualTo(13.5f)
-        assertThat(StoryCommentText.fontSizeSp(MessageTextScale.withStep(0, 4))).isEqualTo(13.5f * 1.75f)
-        assertThat(StoryCommentText.fontSizeSp(MessageTextScale.withStep(0, -2))).isEqualTo(13.5f * 0.9f)
+        assertThat(StoryCommentText.fontSizeSp(MessageTextScale.withStep(0, 4))).isWithin(1e-4f).of(23.625f)
+        assertThat(StoryCommentText.fontSizeSp(MessageTextScale.withStep(0, -2))).isWithin(1e-4f).of(12.15f)
+    }
+
+    @Test
+    fun `l'interligne suit la taille pour qu'un texte agrandi ne se chevauche pas`() {
+        val big = MessageTextScale.withStep(0, 4)
+        assertThat(StoryCommentText.lineHeightSp(big)).isGreaterThan(StoryCommentText.fontSizeSp(big))
+        assertThat(StoryCommentText.lineHeightSp(big) / StoryCommentText.lineHeightSp(null)).isWithin(1e-4f).of(1.75f)
     }
 }

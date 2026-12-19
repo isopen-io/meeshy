@@ -14,4 +14,9 @@ internal object StoryCommentText {
 
     /** La base multipliée par le facteur de commentaire du palier porté par [effectFlags]. */
     fun fontSizeSp(effectFlags: Int?): Float = (BASE_SP * MessageTextScale.commentFactorOf(effectFlags)).toFloat()
+
+    /** L'interligne suit la taille : un texte agrandi ne se chevauche pas. */
+    fun lineHeightSp(effectFlags: Int?): Float = fontSizeSp(effectFlags) * LINE_HEIGHT_RATIO
+
+    private const val LINE_HEIGHT_RATIO: Float = 1.3f
 }

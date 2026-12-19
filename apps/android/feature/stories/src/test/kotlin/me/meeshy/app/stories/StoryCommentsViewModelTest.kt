@@ -42,6 +42,10 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class StoryCommentsViewModelTest {
 
+    private companion object {
+        const val THUMB_UP = "\uD83D\uDC4D"
+    }
+
     @Before fun setUp() { Dispatchers.setMain(UnconfinedTestDispatcher()) }
     @After fun tearDown() { Dispatchers.resetMain() }
 

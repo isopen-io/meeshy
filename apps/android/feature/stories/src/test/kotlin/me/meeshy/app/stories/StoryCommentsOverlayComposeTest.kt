@@ -11,6 +11,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.semantics.SemanticsProperties
 import com.google.common.truth.Truth.assertThat
 import me.meeshy.sdk.model.MessageEffectFlags
 import me.meeshy.sdk.model.StoryComment
@@ -131,9 +132,10 @@ class StoryCommentsOverlayComposeTest {
         val mine = comment("a").copy(reactions = mapOf("❤️" to 2, "\uD83E\uDD23" to 5), myReactions = setOf("❤️"))
         show(StoryCommentsUiState(comments = StoryCommentsState(roots = listOf(mine), hasLoaded = true), viewerId = "u-me"))
 
-        compose.onNodeWithContentDescription("Unlike").assertIsSelected()
-        compose.onNodeWithText("5").assertIsDisplayed()
-        compose.onNodeWithText("2").assertIsDisplayed()
+        val heart = compose.onNodeWithContentDescription("Unlike").assertIsSelected().fetchSemanticsNode()
+        val laugh = compose.onNodeWithContentDescription("\uD83E\uDD23").fetchSemanticsNode()
+        assertThat(heart.config[SemanticsProperties.StateDescription]).isEqualTo("2")
+        assertThat(laugh.config[SemanticsProperties.StateDescription]).isEqualTo("5")
     }
 
     @Test
