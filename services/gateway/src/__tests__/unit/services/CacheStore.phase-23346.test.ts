@@ -72,4 +72,11 @@ describe('sans Redis configuré, la mémoire du processus fait foi', () => {
     expect(await store.advanceStrict('p', 'attente', 'sonne', 60)).toBe(false);
     await store.close();
   });
+  it('#24876 — swapUnlessStrict garde la décision déjà écrite', async () => {
+    const store = new RedisCacheStore();
+    expect(await store.swapUnlessStrict('q', 'stoppe-tu', ['stoppe', 'stoppe-tu'], 60)).toBeNull();
+    expect(await store.swapUnlessStrict('q', 'stoppe', ['stoppe', 'stoppe-tu'], 60)).toBe('stoppe-tu');
+    expect(await store.swapStrict('q', 'x', 60)).toBe('stoppe-tu');
+    await store.close();
+  });
 });

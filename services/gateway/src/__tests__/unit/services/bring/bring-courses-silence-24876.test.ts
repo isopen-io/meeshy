@@ -55,8 +55,8 @@ describe('#24876 — les courses de la marque de silence', () => {
     const statuses: number[] = [];
     let cancelled = false;
     const deps = withCache(w, {
-      swapStrict: async (k: string, v: string) => {
-        const previous = await w.cache.swapStrict(k, v);
+      swapUnlessStrict: async (k: string, v: string, keep: readonly string[]) => {
+        const previous = await w.cache.swapUnlessStrict(k, v, keep);
         if (k.startsWith('bring:phase:') && !cancelled) {
           cancelled = true;
           statuses.push((await stopBring(w.deps, MOI, w.bringId)).status);
@@ -233,5 +233,80 @@ describe('#24876 — les courses de la marque de silence', () => {
 
     expect(taken).not.toHaveProperty('fromUserId');
     expect(taken).toHaveProperty('taken');
+  });
+});
+
+const cutOff = (deps: BringDeps): BringDeps => ({
+  ...deps,
+  prisma: { ...(deps.prisma as object), userPreferences: { findUnique: async () => ({ notification: { bringEnabled: false } }) } } as never,
+});
+const latch = () => { let open!: () => void; const opened = new Promise<void>((r) => { open = r; }); return { opened, open }; };
+const reasons = (w: Ringing) => w.emissions.filter((e) => e.room === `user:${MOI}`).map((e) => `${e.event}:${(e.data as { reason?: string }).reason}`);
+
+describe('#24876 — contre-audit : la première décision reste écrite, la paire n’est jamais ressuscitée', () => {
+  it('un arrêt qui PERD la phase ne la réécrit pas : un troisième arrêt en silence garde la marque du blocage gagnant', async () => {
+    const w = await ringing();
+    const pausedAt = (gate: ReturnType<typeof latch>, reached: ReturnType<typeof latch>) => withCache(w, {
+      del: async (k: string) => { if (k === `bring:${w.bringId}`) { reached.open(); await gate.opened; } return w.cache.del(k); },
+    });
+    const [gateStop, reachedStop, gateCut, reachedCut] = [latch(), latch(), latch(), latch()];
+    const stop = stopBring(pausedAt(gateStop, reachedStop), AUTRE, w.bringId);
+    const cut = stopBringsOnReceptionCut(cutOff(pausedAt(gateCut, reachedCut)), AUTRE);
+    await reachedStop.opened;
+    await reachedCut.opened;
+
+    await block(w.deps);
+    gateStop.open();
+    await stop;
+    gateCut.open();
+    await cut;
+    const statuses = [(await stopBring(w.deps, MOI, w.bringId)).status, (await stopBring(w.deps, MOI, w.bringId)).status];
+
+    expect({ statuses, sender: reasons(w) }).toEqual({ statuses: [200, 404], sender: ['bring:stopped:sender'] });
+  });
+
+  it('un second arrêt en silence après l’annulation ne ressuscite pas la paire : annuler puis renvoyer rend un fantôme neuf (201)', async () => {
+    const w = await ringing();
+    const gate = latch();
+    const reached = latch();
+    const late = withCache(w, {
+      setnxStrict: async (k: string, v: string) => {
+        if (k === `bring:silence:${w.bringId}`) { reached.open(); await gate.opened; }
+        return w.cache.setnxStrict(k, v);
+      },
+    });
+    const cut = stopBringsOnReceptionCut(cutOff(late), AUTRE);
+    await reached.opened;
+    await block(w.deps);
+    const cancel = await stopBring(w.deps, MOI, w.bringId);
+    gate.open();
+    await cut;
+
+    const resend = await sendBring(cutOff(w.deps), MOI, AUTRE);
+
+    expect({ cancel: cancel.status, resend: resend.status, same: resend.ok && resend.data.bringId === w.bringId })
+      .toEqual({ cancel: 200, resend: 201, same: false });
+  });
+
+  it('l’expéditeur qui bloque pendant que le blocage du destinataire promeut « a sonné » reçoit l’arrêt, comme à l’ordinaire', async () => {
+    const plain = await ringing();
+    await stopBringsOnBlock(plain.deps, { blockerId: MOI, blockedId: AUTRE, scope: 'user' });
+    const w = await ringing();
+    let crossed = false;
+    const deps = withCache(w, {
+      advanceStrict: async (k: string, from: string, to: string) => {
+        if (k === `bring:silence:${w.bringId}` && !crossed && !from.includes('taken')) {
+          crossed = true;
+          await stopBringsOnBlock(w.deps, { blockerId: MOI, blockedId: AUTRE, scope: 'user' });
+        }
+        return w.cache.advanceStrict(k, from, to);
+      },
+    });
+
+    await block(deps);
+
+    expect(crossed).toBe(true);
+    expect(reasons(w)).toEqual(reasons(plain));
+    expect(reasons(plain)).toEqual(['bring:stopped:sender']);
   });
 });
