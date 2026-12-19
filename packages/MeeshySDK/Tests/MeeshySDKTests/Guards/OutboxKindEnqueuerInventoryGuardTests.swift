@@ -66,10 +66,6 @@ final class OutboxKindEnqueuerInventoryGuardTests: XCTestCase {
             symbol: "enqueueComment(",
             reason: "`OfflineQueue.enqueueComment` rend l'identifiant d'outbox à l'appelant pour qu'il y rattache les médias du commentaire (`enqueueCommentMedia`) — le chemin générique ne rend rien"
         ),
-        .updateProfile: DedicatedPath(
-            symbol: "SettingsActionQueue.shared.enqueue",
-            reason: "une édition de profil hors ligne entre dans une AUTRE file durable (`SettingsActionQueue`, qui persiste l'adresse et le verbe), posée par `ProfileView+Persistence.queueOfflineSave` — le geste n'est pas perdu, mais deux files durables tiennent la même promesse, et les réunir est une dette de maintenabilité, pas un trou hors ligne"
-        ),
         .publishStory: DedicatedPath(
             symbol: "StoryPublishQueue.shared",
             reason: "publier une story passe par `StoryPublishQueue`, qui garde l'instantané des diapos dans son propre fichier JSON ; la branche `.publishStory` du dispatcher le DÉCLARE et lève un 501 sur une ligne qui y atterrirait. La fusion des deux magasins est le Tier C, annoncée par le doc-comment du genre"

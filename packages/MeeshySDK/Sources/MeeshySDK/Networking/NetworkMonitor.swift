@@ -9,7 +9,7 @@ import os
 /// Conforming types must be `AnyObject` so mock implementations can mutate state.
 ///
 /// `isOnline` is intentionally not isolated to `@MainActor` at the protocol level
-/// so it can be read from actor contexts (e.g. `SettingsActionQueue`). Concrete
+/// so it can be read from actor contexts (e.g. `OfflineQueue`). Concrete
 /// types that publish changes via Combine must hop to the main queue themselves.
 public protocol NetworkMonitorProviding: AnyObject, Sendable {
     /// `true` when at least one usable network interface is available.

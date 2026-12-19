@@ -24,6 +24,7 @@ final class MessageListViewController: UIViewController {
     let storyViewModel: StoryViewModel
     let statusViewModel: StatusViewModel
     let conversationListViewModel: ConversationListViewModel?  // #7006 — remis aux cellules, jamais lu ici ; nil hors liste montée.
+    var liveLocationBridge = MessageLiveLocationBridge()  // #25010 — reposé sur chaque cellule, que l'environnement n'atteint pas
     /// `internal` : le cluster snapshot vit dans un autre fichier.
     var cancellables = Set<AnyCancellable>()
     var isLoadingOlder = false

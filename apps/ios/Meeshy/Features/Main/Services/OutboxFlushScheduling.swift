@@ -174,7 +174,7 @@ final class OutboxRetryScheduler {
 }
 
 /// Corps de `POST /posts` tel que la file durable l'émet — hissé au niveau du
-/// fichier pour être encodable en test, comme `UpdateProfileFieldsBody`.
+/// fichier pour être encodable en test, comme `UpdateProfileAvatarBody`.
 /// `attachmentIds` devient `mediaIds` au passage du fil, pour épouser le nom
 /// du champ côté gateway.
 /// `nonisolated` : l'app compile sous `defaultIsolation(MainActor)`, et une

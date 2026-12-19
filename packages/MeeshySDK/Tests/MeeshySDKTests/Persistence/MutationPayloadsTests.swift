@@ -127,34 +127,34 @@ final class MutationPayloadsTests: XCTestCase {
 
     // MARK: - UpdateProfilePayload
 
-    func test_updateProfilePayload_encoding_allFields() throws {
+    /// #24933 — le corps voyage en OCTETS, et ce témoin tient la propriété qui
+    /// a motivé le changement : la charge rend ce qu'on lui a confié, SANS
+    /// énumérer de champs. Un payload qui en déclarait trois en perdait neuf.
+    func test_updateProfilePayload_carriesTheBodyBytesVerbatim() throws {
+        let fields = Data(#"{"firstName":"Alice","declaredCity":"Lyon","voicePublic":true}"#.utf8)
         let payload = UpdateProfilePayload(
             clientMutationId: "cmid_00000000-0000-4000-8000-000000000005",
-            displayName: "Alice",
-            bio: "Hello world",
+            fields: fields,
             avatarUrl: "https://cdn.example.com/avatar.jpg"
         )
 
-        let data = try encoder.encode(payload)
-        let object = try XCTUnwrap(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let decoded = try decoder.decode(UpdateProfilePayload.self, from: try encoder.encode(payload))
 
-        XCTAssertEqual(object["displayName"] as? String, "Alice")
-        XCTAssertEqual(object["bio"] as? String, "Hello world")
-        XCTAssertEqual(object["avatarUrl"] as? String, "https://cdn.example.com/avatar.jpg")
+        XCTAssertEqual(decoded.fields, fields, "les octets du corps sortent tels qu'ils sont entrés")
+        XCTAssertEqual(decoded.avatarUrl, "https://cdn.example.com/avatar.jpg")
     }
 
-    func test_updateProfilePayload_roundtrip_withNilFields() throws {
+    func test_updateProfilePayload_roundtrip_withoutAvatar() throws {
         let original = UpdateProfilePayload(
             clientMutationId: ClientMutationId.generate(),
-            displayName: "Bob",
-            bio: nil,
-            avatarUrl: nil
+            fields: Data(#"{"displayName":"Bob"}"#.utf8)
         )
 
         let data = try encoder.encode(original)
         let decoded = try decoder.decode(UpdateProfilePayload.self, from: data)
 
         XCTAssertEqual(decoded, original)
+        XCTAssertNil(decoded.avatarUrl)
     }
 
     // MARK: - clientMutationId format

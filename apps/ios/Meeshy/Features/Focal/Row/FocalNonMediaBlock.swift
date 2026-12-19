@@ -64,6 +64,9 @@ struct FocalNonMediaBlock: View, Equatable {
     var isMe: Bool = false
     var contactCardScope: ContactCardResolutionScope = .unknown
     var onTapLocation: ((SharedPlace) -> Void)? = nil
+    /// Qui a posé le lieu, et quand : avec les deux, la carte du fil porte son visage et son pied (#25010).
+    var locationSender: BubbleLocationSender? = nil
+    var sentAt: Date? = nil
     var onShareFile: ((URL) -> Void)? = nil
 
     /// Présence d'un lieu, quel que soit le canal (nouveau `location` ou
@@ -88,7 +91,10 @@ struct FocalNonMediaBlock: View, Equatable {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if let place = location {
+            if let place = location, let locationSender, let sentAt {
+                BubbleLocationCard(place: place, sender: locationSender, sentAt: sentAt, isMe: isMe,
+                                   accentColor: accentHex, onOpen: { onTapLocation?($0) })
+            } else if let place = location {
                 LocationMessageView(
                     place: place,
                     accentColor: accentHex,

@@ -218,21 +218,43 @@ public struct UnblockUserPayload: Codable, Sendable, Equatable {
 
 // MARK: - Self-service: profile + settings
 
+/// **Une édition de profil hors ligne, en OCTETS** (#24933).
+///
+/// `fields` porte le corps encodé de `PATCH /users/me` — un
+/// `UpdateProfileRequest` tel que l'appelant l'a composé, champs intacts OMIS.
+/// Il ne se recompose jamais champ par champ ici : ce payload déclarait
+/// `displayName` / `bio` et rien d'autre, si bien qu'enfiler une édition réelle
+/// à travers lui en aurait perdu NEUF des douze champs (prénom, nom, trois
+/// langues, voix publique, ville, cercle de la ville, accent, traduction
+/// automatique) au rejeu, sans qu'aucun témoin ne rougisse. Les octets
+/// emportent ce qui a été écrit, et un champ ajouté demain voyage sans qu'on y
+/// pense — c'est le choix déjà fait par `UpdateSettingsPayload.body`.
+///
+/// `avatarUrl` reste un champ À PART parce qu'il part par une AUTRE route
+/// (`PATCH /users/me/avatar`) : le mettre dans `fields` ferait rejeter le corps
+/// entier par un schéma `.strict()` qui ne le déclare pas — voir
+/// `ProfileFieldsBody.keysTheStrictSchemaRefuses`.
+///
+/// Changer cette forme ne casse aucune ligne gravée : jusqu'à #24933, AUCUN
+/// site de production n'enfilait `.updateProfile` (garde
+/// `OutboxKindEnqueuerInventoryGuardTests`), donc aucune version livrée ne peut
+/// en avoir écrit une. Les éditions gravées par les versions antérieures
+/// vivaient dans `settings_action_queue.json`, et `SettingsQueueMigration` les
+/// traduit vers cette forme-ci.
 public struct UpdateProfilePayload: Codable, Sendable, Equatable {
     public let clientMutationId: String
-    public let displayName: String?
-    public let bio: String?
+    /// Corps encodé de `PATCH /users/me` ; `nil` ou `{}` = rien à écrire.
+    public let fields: Data?
+    /// Dispatché seul, sur `PATCH /users/me/avatar`.
     public let avatarUrl: String?
 
     public init(
         clientMutationId: String,
-        displayName: String?,
-        bio: String?,
-        avatarUrl: String?
+        fields: Data?,
+        avatarUrl: String? = nil
     ) {
         self.clientMutationId = clientMutationId
-        self.displayName = displayName
-        self.bio = bio
+        self.fields = fields
         self.avatarUrl = avatarUrl
     }
 }

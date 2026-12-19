@@ -66,6 +66,45 @@ final class LocationCardGeometryTests: XCTestCase {
         XCTAssertEqual(LocationCardMetrics.height, LocationCardMetrics.mapHeight + LocationCardMetrics.infoBarHeight)
     }
 
+    // MARK: - Pied posé par l'hôte (#25010)
+
+    func test_height_withAFooter_addsExactlyOneFooterRow() {
+        XCTAssertEqual(LocationCardMetrics.height(hasFooter: true),
+                       LocationCardMetrics.height + LocationCardMetrics.footerHeight)
+        XCTAssertEqual(LocationCardMetrics.height(hasFooter: false), LocationCardMetrics.height)
+    }
+
+    func test_footerRow_holdsAFullTouchTarget() {
+        XCTAssertGreaterThanOrEqual(LocationCardMetrics.footerHeight, 44)
+    }
+
+    func test_size_withAFooter_heightNeverDependsOnTheProposal() {
+        let heights = [nil, 120, 223, 900].map { LocationCardMetrics.size(proposedWidth: $0, hasFooter: true).height }
+        XCTAssertEqual(Set(heights), [LocationCardMetrics.height(hasFooter: true)])
+    }
+
+    func test_renderedCard_withPinAndFooter_hasTheFooterHeight_whateverTheFooterSays() {
+        let place = makePlace(name: "Tour Eiffel")
+        let short = UIHostingController(rootView: LocationMessageView(
+            place: place, thumbnailProvider: NoTileProvider(), pin: { Circle().frame(width: 30, height: 30) },
+            footer: { Text("14:32") }))
+        let long = UIHostingController(rootView: LocationMessageView(
+            place: place, thumbnailProvider: NoTileProvider(), pin: { Circle().frame(width: 30, height: 30) },
+            footer: { Text(String(repeating: "Mise à jour 14:32 · encore 23 min ", count: 6)) }))
+        let proposal = CGSize(width: 253, height: .greatestFiniteMagnitude)
+        XCTAssertEqual(short.sizeThatFits(in: proposal).height, LocationCardMetrics.height(hasFooter: true), accuracy: 0.5)
+        XCTAssertEqual(long.sizeThatFits(in: proposal).height, LocationCardMetrics.height(hasFooter: true), accuracy: 0.5)
+        XCTAssertLessThanOrEqual(long.sizeThatFits(in: proposal).width, 253)
+    }
+
+    func test_renderedCard_withAPinButNoFooter_keepsTheBareHeight() {
+        let host = UIHostingController(rootView: LocationMessageView(
+            place: makePlace(), thumbnailProvider: NoTileProvider(), pin: { Circle().frame(width: 30, height: 30) },
+            footer: { EmptyView() }))
+        XCTAssertEqual(host.sizeThatFits(in: CGSize(width: 400, height: .greatestFiniteMagnitude)).height,
+                       LocationCardMetrics.height, accuracy: 0.5)
+    }
+
     // MARK: - Lignes « lieu · adresse »
 
     func test_infoLines_nameAndAddress_titleIsTheName_subtitleTheAddress() {
