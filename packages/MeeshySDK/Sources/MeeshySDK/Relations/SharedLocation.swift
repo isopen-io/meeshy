@@ -106,12 +106,28 @@ public enum SharedLocationCircle {
 }
 
 /// `location:share-ended` — le partage de cette personne s'arrête chez moi (arrêt, baisse sous Ami, blocage, retrait).
+/// `reason` (#24976), ADDITIF : `.stopped` quand elle a ARRÊTÉ son partage, seule fin dont je garde le dernier point.
+/// Absente ou inconnue : `nil`, et rien n'est gardé.
 public struct SharedLocationEnded: Decodable, Sendable, Equatable {
     public let userId: String
+    public let reason: SharedLocationEndReason?
 
-    public init(userId: String) {
+    public init(userId: String, reason: SharedLocationEndReason? = nil) {
         self.userId = userId
+        self.reason = reason
     }
+
+    private enum CodingKeys: String, CodingKey { case userId, reason }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        userId = try c.decode(String.self, forKey: .userId)
+        reason = (try? c.decodeIfPresent(String.self, forKey: .reason)).flatMap(SharedLocationEndReason.init(rawValue:))
+    }
+}
+
+public enum SharedLocationEndReason: String, Sendable, Equatable {
+    case stopped
 }
 
 /// Une personne qui me partageait sa position et l'a mise EN PAUSE par son mode fantôme (#19562, chaîne serveur

@@ -200,7 +200,14 @@ export type SharedLocationChangedEventData = {
 
 export type SharedLocationServedArrival = { readonly arrivesAt: string; readonly remainingMeters: number };
 
-export type SharedLocationEndedEventData = { readonly userId: string };
+/**
+ * `reason` (#24976), ADDITIF : `stopped` quand l'émetteur a ARRÊTÉ son partage — l'appareil du
+ * lecteur garde alors son dernier point sur la carte, le temps de son cache local. Absent (retrait,
+ * fantôme, baisse de cercle, blocage) : le lecteur ne garde rien. Un ancien client l'ignore.
+ */
+export type SharedLocationEndReason = 'stopped';
+
+export type SharedLocationEndedEventData = { readonly userId: string; readonly reason?: SharedLocationEndReason };
 
 /**
  * Le dernier point d'un Sang qui m'a consenti sa position continue (#19202), tel que

@@ -55,6 +55,12 @@ public struct SharedLocationEntry: Equatable, Sendable {
 ///   l'état entier à chaque changement, relu au lancement sans ce qui a passé son échéance. Une position reçue ou une
 ///   fin arrivée avant la relecture gagne sur la gardée, et un rattrapage du monde fait avant elle la rend caduque. Les
 ///   fantômes et les positions connues ne se gardent pas.
+///
+/// - Le dernier point d'un partage TERMINÉ reste dans `lastSeen` (#24976) :
+///   `shownKnown` le peint comme une position connue tant que `SharedLocationLastSeen.keptFor` n'a pas passé et que
+///   `keepsLastSeenOf` admet la personne (l'app y met l'amitié acceptée). Seuls un arrêt servi (`reason: stopped`) et le
+///   terme atteint en laissent un ; une fin sans raison (retrait, fantôme, baisse, blocage) n'en laisse aucun, et un
+///   fantôme efface celui qui restait.
 @MainActor
 public final class SharedLocationsLive: ObservableObject {
 
@@ -67,6 +73,7 @@ public final class SharedLocationsLive: ObservableObject {
     /// « Tu es où ? » (#23175) : la dernière position connue de chacun, sans TTL. Une personne servie en direct ou en
     /// fantôme garde sa ligne ici, mais la carte ne la montre pas (`shownKnown`) : la position la plus vivante gagne.
     @Published public private(set) var known: [String: LocationKnownPosition] = [:]
+    @Published public private(set) var lastSeen: [String: SharedLocationEntry] = [:]
 
     private let viewerId: () -> String?
     private let snapshot: Served
@@ -77,6 +84,7 @@ public final class SharedLocationsLive: ObservableObject {
     private var expiry: Task<Void, Never>?
     private var cancellables = Set<AnyCancellable>()
     private let keeper: (any SharedLocationsKeeping)?
+    private let keepsLastSeenOf: (String) -> Bool
     private var keeping: Task<Void, Never>?
     private var restoring = false
     private var settledBeforeRestore: Set<String> = []
@@ -92,11 +100,13 @@ public final class SharedLocationsLive: ObservableObject {
         endedEvents: AnyPublisher<SharedLocationEnded, Never> = SharedLocationEvents.ended,
         connected: AnyPublisher<Bool, Never>,
         now: @escaping () -> Date = { Date() },
-        keeper: (any SharedLocationsKeeping)? = nil
+        keeper: (any SharedLocationsKeeping)? = nil,
+        keepsLastSeenOf: @escaping (String) -> Bool = { _ in true }
     ) {
         self.init(viewerId: viewerId,
                   served: { bounds in try await SharedLocationSnapshot(items: snapshot(bounds)) },
-                  changedEvents: changedEvents, endedEvents: endedEvents, connected: connected, now: now, keeper: keeper)
+                  changedEvents: changedEvents, endedEvents: endedEvents, connected: connected, now: now, keeper: keeper,
+                  keepsLastSeenOf: keepsLastSeenOf)
     }
 
     public init(
@@ -106,19 +116,21 @@ public final class SharedLocationsLive: ObservableObject {
         endedEvents: AnyPublisher<SharedLocationEnded, Never> = SharedLocationEvents.ended,
         connected: AnyPublisher<Bool, Never>,
         now: @escaping () -> Date = { Date() },
-        keeper: (any SharedLocationsKeeping)? = nil
+        keeper: (any SharedLocationsKeeping)? = nil,
+        keepsLastSeenOf: @escaping (String) -> Bool = { _ in true }
     ) {
         self.viewerId = viewerId
         self.snapshot = snapshot
         self.now = now
         self.keeper = keeper
+        self.keepsLastSeenOf = keepsLastSeenOf
         restoreKept()
         let lane = OrderedEventLane()
         changedEvents
             .relay(through: lane) { [weak self] changed in await self?.receive(changed) }
             .store(in: &cancellables)
         endedEvents
-            .relay(through: lane) { [weak self] ended in await self?.clear(ended.userId) }
+            .relay(through: lane) { [weak self] ended in await self?.end(ended) }
             .store(in: &cancellables)
         connected
             .removeDuplicates()
@@ -158,14 +170,33 @@ public final class SharedLocationsLive: ObservableObject {
         scheduleExpiry()
     }
 
+    /// La position s'efface, sans rien laisser : la forme sûre quand la raison de la fin n'est pas connue.
     public func clear(_ userId: String) {
+        retire(userId, leavesTrace: false)
+    }
+
+    /// Une fin servie : seul un ARRÊT par la personne laisse son dernier point dans `lastSeen` (#24976).
+    public func end(_ ended: SharedLocationEnded) {
+        retire(ended.userId, leavesTrace: ended.reason == .stopped)
+    }
+
+    private func retire(_ userId: String, leavesTrace: Bool) {
         if restoring { settledBeforeRestore.insert(userId) }
         arrivedAt.removeValue(forKey: userId)
         if ghosts[userId] != nil { ghosts.removeValue(forKey: userId) }
-        guard byUser[userId] != nil else { return }
+        guard let ended = byUser[userId] else { return }
         byUser.removeValue(forKey: userId)
+        if leavesTrace {
+            lastSeen[userId] = SharedLocationLastSeen.trace(of: ended)
+            persistLastSeen()
+        }
         scheduleExpiry()
         persist()
+    }
+
+    private func forgetLastSeen(_ userId: String) {
+        guard lastSeen.removeValue(forKey: userId) != nil else { return }
+        persistLastSeen()
     }
 
     /// Attend que la relecture et les écritures déjà parties sur le disque soient faites.
@@ -190,10 +221,12 @@ public final class SharedLocationsLive: ObservableObject {
         known.removeValue(forKey: userId)
     }
 
-    /// Les positions connues à peindre : ni la mienne, ni celle d'une personne présente en direct ou en fantôme.
+    /// Les positions connues à peindre, la plus récente par personne (« Tu es où ? » ou dernier point d'un partage
+    /// terminé) : ni la mienne, ni celle d'une personne présente en direct ou en fantôme.
     public var shownKnown: [LocationKnownPosition] {
-        LocationKnownPosition.shown(Array(known.values), excluding: Set(byUser.keys).union(ghosts.keys))
-            .sorted { $0.userId < $1.userId }
+        let traces = SharedLocationLastSeen.shown(lastSeen, at: now(), keeping: keepsLastSeenOf)
+        return LocationKnownPosition.shown(SharedLocationLastSeen.latest(Array(known.values) + traces),
+                                           excluding: Set(byUser.keys).union(ghosts.keys))
     }
 
     /// Le rattrapage du MONDE fait foi sur les positions connues (la passerelle efface ce qu'elle ne sert plus : retrait,
@@ -242,7 +275,8 @@ public final class SharedLocationsLive: ObservableObject {
             ghosts.keys.filter { !kept.contains($0) }.forEach { ghosts.removeValue(forKey: $0) }
         }
         paused.forEach { ghost in
-            clear(ghost.userId)
+            retire(ghost.userId, leavesTrace: false)
+            forgetLastSeen(ghost.userId)
             ghosts[ghost.userId] = ghost
         }
     }
@@ -250,7 +284,7 @@ public final class SharedLocationsLive: ObservableObject {
     /// Ce qui a passé son échéance s'éteint — le minuteur l'appelle, sans événement du serveur.
     public func expireDue() {
         let instant = now()
-        byUser.filter { $0.value.deadline <= instant }.keys.forEach(clear)
+        byUser.filter { $0.value.deadline <= instant }.keys.forEach { retire($0, leavesTrace: true) }
     }
 
     /// Le rattrapage d'une emprise : à la connexion (toute la carte), puis à chaque emprise que la carte montre.
@@ -270,12 +304,14 @@ public final class SharedLocationsLive: ObservableObject {
         restoring = true
         keeping = Task { [weak self] in
             let kept = await keeper.kept()
-            await self?.restore(kept)
+            let traces = await keeper.keptLastSeen()
+            await self?.restore(kept, lastSeen: traces)
         }
     }
 
-    private func restore(_ kept: [SharedLocationKept]) async {
+    private func restore(_ kept: [SharedLocationKept], lastSeen traces: [SharedLocationKept]) async {
         restoring = false
+        restoreLastSeen(traces)
         let instant = now()
         let viewer = viewerId()
         let shown = worldServedBeforeRestore ? [] : kept.filter {
@@ -288,6 +324,35 @@ public final class SharedLocationsLive: ObservableObject {
         settledBeforeRestore = []
         scheduleExpiry()
         await keeper?.keep(keptNow())
+        await keeper?.keepLastSeen(lastSeenNow())
+    }
+
+    private func restoreLastSeen(_ traces: [SharedLocationKept]) {
+        let instant = now()
+        let viewer = viewerId()
+        traces.forEach { item in
+            guard item.deadline > instant, item.id != viewer, ghosts[item.id] == nil, let entry = item.entry else { return }
+            if let held = lastSeen[item.id], held.updatedAt >= entry.updatedAt { return }
+            lastSeen[item.id] = entry
+        }
+    }
+
+    private func persistLastSeen() {
+        guard let keeper, !restoring else { return }
+        let previous = keeping
+        keeping = Task { [weak self] in
+            await previous?.value
+            guard let entries = self?.lastSeenNow() else { return }
+            await keeper.keepLastSeen(entries)
+        }
+    }
+
+    private func lastSeenNow() -> [SharedLocationKept] {
+        let instant = now()
+        return lastSeen
+            .filter { $0.value.deadline > instant }
+            .map { SharedLocationKept(userId: $0.key, entry: $0.value) }
+            .sorted { $0.id < $1.id }
     }
 
     private func persist() {

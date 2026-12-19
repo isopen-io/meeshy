@@ -144,6 +144,10 @@ extension CachePolicy {
     /// (`SharedLocationContract`), so no row outlives a share; each row still carries its own deadline, which
     /// `SharedLocationsLive` honours on read. `staleTTL == ttl` keeps every read `.fresh`.
     public static let sharedLocations = CachePolicy(ttl: .hours(8), staleTTL: .hours(8), maxItemCount: 8, storageLocation: .grdb)
+    /// #24976 — the last point of a share that ENDED, kept on the reader's device so the friend stays on the map. 7 days,
+    /// counted from the point's own instant (`SharedLocationLastSeen.keptFor`); the terms of use name this duration.
+    /// `staleTTL == ttl` keeps every read `.fresh`.
+    public static let lastSharedLocations = CachePolicy(ttl: .days(7), staleTTL: .days(7), maxItemCount: 8, storageLocation: .grdb)
 }
 
 // MARK: - TimeInterval Helpers
