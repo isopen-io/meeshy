@@ -33,7 +33,7 @@ const enComposerLine = {
   'composer.line.plus.hold': 'Long press or Shift+F10: the camera',
   'composer.line.sticker': 'Emojis and stickers',
   'composer.line.sticker.hold': 'Long press or Shift+F10: emojis full size',
-  'composer.line.send.scale': 'Press, then slide up to send larger or down to send smaller; with a keyboard, Shift+↑ or Shift+↓',
+  'composer.line.send.scale': 'Slide up or down to send larger or smaller (Shift+↑, Shift+↓)',
   'composer.line.mic.hold': 'Hold to record, release to send, slide away to cancel; tap to record hands-free',
   'composer.line.recording.placeholder': 'Write…',
   'composer.line.pending': 'A message is waiting',
