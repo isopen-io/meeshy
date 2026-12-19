@@ -123,4 +123,50 @@ final class UnifiedMapOpeningTests: XCTestCase {
     func test_leaving_noAction_staysAbsent() {
         XCTAssertNil(UnifiedMapLeaving.wrap(nil, isPresented: true, leave: {}))
     }
+
+    // MARK: - Un lieu partagé ouvre la même carte (#24950)
+
+    private func makePlace(name: String? = "Tour Eiffel", address: String? = nil,
+                           sender: String? = nil) -> UnifiedMapSharedPlace {
+        UnifiedMapSharedPlace(latitude: 48.8584, longitude: 2.2945, name: name, address: address, senderName: sender,
+                              accentColor: "4ECDC4")
+    }
+
+    func test_sharedPlace_centersOnThePlace_andCarriesIt() {
+        let place = makePlace(address: "Champ de Mars", sender: "Lina")
+        let opening = UnifiedMapOpening.sharedPlace(place)
+
+        XCTAssertEqual(opening.kind, .sharedPlace)
+        XCTAssertEqual(opening.center, UnifiedMapPoint(latitude: 48.8584, longitude: 2.2945))
+        XCTAssertEqual(opening.sharedPlace, place)
+        XCTAssertNil(opening.personId)
+        XCTAssertFalse(opening.opensSharing)
+    }
+
+    func test_sharedPlace_differsFromNearHere_atTheSameCoordinate() {
+        let near = UnifiedMapOpening.place(RouteCoordinate(latitude: 48.8584, longitude: 2.2945))
+        let shared = UnifiedMapOpening.sharedPlace(makePlace())
+
+        XCTAssertNil(near.sharedPlace)
+        XCTAssertNotEqual(near, shared)
+        XCTAssertNotEqual(near.id, shared.id)
+    }
+
+    func test_door_sharedPlace_opensTheUnifiedMap_andFallsBackOnTheSetting() {
+        let opening = UnifiedMapOpening.sharedPlace(makePlace())
+
+        XCTAssertEqual(UnifiedMapDoor.destination(opening, context: UnifiedMapDoorContext(isUnified: true)),
+                       .unified(opening))
+        XCTAssertEqual(UnifiedMapDoor.destination(opening, context: UnifiedMapDoorContext(isUnified: false)), .legacy)
+        XCTAssertEqual(UnifiedMapDoor.destination(opening, context: UnifiedMapDoorContext(keepsProfileColumn: true)),
+                       .unified(opening), "la colonne de fiche ne concerne que la carte d'une personne")
+    }
+
+    func test_sharedPlaceCard_growsWithWhatItSays() {
+        let bare = UnifiedMapSharedPlaceLaw.cardHeight(hasSender: false, hasAddress: false)
+
+        XCTAssertGreaterThan(UnifiedMapSharedPlaceLaw.cardHeight(hasSender: true, hasAddress: false), bare)
+        XCTAssertGreaterThan(UnifiedMapSharedPlaceLaw.cardHeight(hasSender: false, hasAddress: true), bare)
+        XCTAssertGreaterThanOrEqual(UnifiedMapSharedPlaceLaw.pinTarget, 44)
+    }
 }

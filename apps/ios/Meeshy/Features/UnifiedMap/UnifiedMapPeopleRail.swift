@@ -16,6 +16,8 @@ struct UnifiedMapPeopleRail: View {
     var myBattery: UnifiedMapSelfBattery? = nil
     let onMe: () -> Void
     let onPerson: (String) -> Void
+    /// Toucher un ami dont je connais la dernière position : la carte y va et sa fiche s'ouvre (#24949).
+    var onKnown: (String) -> Void = { _ in }
     /// Toucher un partage fini : l'hôte propose de redemander.
     let onEnded: (String) -> Void
     let onExpand: () -> Void
@@ -36,7 +38,7 @@ struct UnifiedMapPeopleRail: View {
                 handle
             }
         }
-        .meeshyGlass(in: Capsule(), tone: .theme)
+        .meeshyGlass(in: Capsule(), tone: .theme, isInteractive: true)
     }
 
     private var expanded: some View {
@@ -87,6 +89,7 @@ struct UnifiedMapPeopleRail: View {
         switch entry.kind {
         case .me: onMe()
         case .person: onPerson(entry.id)
+        case .known: onKnown(entry.id)
         case .ended: onEnded(entry.id)
         }
     }
@@ -118,6 +121,9 @@ struct UnifiedMapRailCell: View, Equatable {
                     .overlay {
                         if entry.isSelected {
                             Circle().strokeBorder(MeeshyColors.brandPrimary, lineWidth: MeeshyBorder.strong)
+                        } else if entry.kind == .known {
+                            Circle().strokeBorder(ThemeManager.shared.textSecondary,
+                                                  style: StrokeStyle(lineWidth: MeeshyBorder.emphasis, dash: [4, 3]))
                         }
                     }
                 nameLabel
@@ -128,7 +134,7 @@ struct UnifiedMapRailCell: View, Equatable {
         .accessibilityLabel(label)
         .accessibilityAddTraits(entry.isSelected ? [.isButton, .isSelected] : .isButton)
         .accessibilityActions { circleAction }
-        .accessibilityIdentifier(entry.kind == .me ? "unifiedMap.rail.me" : "unifiedMap.rail.person")
+        .accessibilityIdentifier(UnifiedMapRailCell.identifier(of: entry.kind))
     }
 
     @ViewBuilder
@@ -172,6 +178,14 @@ struct UnifiedMapRailCell: View, Equatable {
     private var circleAction: some View {
         if entry.kind == .person, let circleTap, let level = circleLevels.level(for: entry.id) {
             Button(AvatarCircleBadge.openLabel) { circleTap.open(entry.id, level) }
+        }
+    }
+
+    static func identifier(of kind: UnifiedMapRailEntry.Kind) -> String {
+        switch kind {
+        case .me: return "unifiedMap.rail.me"
+        case .known: return "unifiedMap.rail.known"
+        case .person, .ended: return "unifiedMap.rail.person"
         }
     }
 

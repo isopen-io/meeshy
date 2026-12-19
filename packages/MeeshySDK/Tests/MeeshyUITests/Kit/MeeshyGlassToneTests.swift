@@ -139,6 +139,15 @@ struct MeeshyGlassToneTests {
         #expect(!MeeshyGlassRecipe.liquidForcesDark(tone: .theme))
     }
 
+    @Test("sur iOS 26, le verre clair ne s'offre qu'au ton theme, et seulement si l'hôte le demande")
+    func liquidIsClear_onlyForThemeUnderAClearHost() {
+        #expect(MeeshyGlassRecipe.liquidIsClear(tone: .theme, hostAsksClear: true))
+        #expect(!MeeshyGlassRecipe.liquidIsClear(tone: .theme, hostAsksClear: false))
+        for tone in [MeeshyGlassTone.plain, .deep, .onLight] {
+            #expect(!MeeshyGlassRecipe.liquidIsClear(tone: tone, hostAsksClear: true))
+        }
+    }
+
     @Test("opaque : ni flou, ni reflet, ni ombre ; la surface pleine répond par l'échelle", arguments: MeeshyGlassTone.allCases)
     func recipe_opaque_hasNoBlurNorSheen(tone: MeeshyGlassTone) {
         let rest = Self.recipe(tone: tone, interactive: true, pressed: false, material: .opaque)

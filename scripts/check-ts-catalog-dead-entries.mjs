@@ -548,6 +548,10 @@ export const callersIn = (contents, nsNames) => {
 // `applyKnownLiveExceptions` la fait rougir (PÉRIMÉE) le jour où son appelant
 // arrive — la déclaration doit alors partir dans le même commit.
 const PENDING_CLIENT_ENTRIES = {
+  // La position en direct d'une conversation chiffrée (#24660, PR #24946) : la passerelle relaie avant que les
+  // clients ne chiffrent et n'envoient leurs points.
+  'e2Ee.conversationsByConversationIdLiveLocationPoints': { issue: 24660, reason: 'POST /e2ee/conversations/:conversationId/live-location/points — le point chiffré de la position en direct, relayé sans clair' },
+  'e2Ee.relayFeatures': { issue: 24660, reason: 'GET /e2ee/relay-features — ce que le relais chiffré sait transporter, lu avant d\'offrir la position en direct' },
   // La bibliothèque de stickers d'un compte (#23143) : la passerelle résout une source, la téléverse une fois et la
   // retire par son identifiant opaque avant que le web ne colle, dépose ou construise un sticker (#23219).
   'stickers.resolve': { issue: 23219, reason: 'POST /stickers/resolve — une source déjà rangée rend son identifiant opaque, sans un octet téléversé' },

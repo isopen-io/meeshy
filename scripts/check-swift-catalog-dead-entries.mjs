@@ -654,7 +654,11 @@ const PENDING_CLIENT_ENTRIES = {
   // (`apps/web/src/lib/api/admin-rate-limits.ts`), aucun écran iOS ne l'expose — même régime que les entrées
   // `AdminEndpoint` de la référence et que `AdminEndpoint.usersByUserIdSessionsRevoke` ci-dessus.
   'AdminEndpoint.rateLimitsReset': { issue: 24173, reason: 'POST /admin/rate-limits/reset — remettre à zéro les limites de toute l’application, console web seulement' },
-  'AdminEndpoint.rateLimitsUsersByUserIdReset': { issue: 24173, reason: 'POST /admin/rate-limits/users/:userId/reset — remettre à zéro les limites d’un compte, console web seulement' },
+  'AdminEndpoint.rateLimitsUsersByUserIdReset': { issue: 24173, reason: 'POST /admin/rate-limits/users/:userId/reset — remettre à zéro les limites d’un compte, console web seulement' },  // La position en direct d'une conversation chiffrée de bout en bout (#24660, lot passerelle seul fusionné par
+  // #24946) : la passerelle relaie le point scellé et annonce ce qu'elle sait relayer ; l'appelant iOS arrive avec
+  // le lot client de la même issue.
+  'E2EeEndpoint.conversationsByConversationIdLiveLocationPoints': { issue: 24660, reason: 'POST /e2ee/conversations/:conversationId/live-location/points — le point scellé d’une position en direct, lot client iOS' },
+  'E2EeEndpoint.relayFeatures': { issue: 24660, reason: 'GET /e2ee/relay-features — ce que la passerelle sait relayer en chiffré, lot client iOS' },
 };
 
 // 326 -> 325 (#20649) : `MeEndpoint.gamePhotoMomentsPresented` gagne son appelant iOS (l'accusé d'une invitation

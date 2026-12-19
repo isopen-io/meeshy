@@ -112,4 +112,69 @@ private struct StubPeople: CirclePeopleResolving {
     func people(for ids: [String]) async -> [String: CirclePerson] {
         all.filter { ids.contains($0.key) }
     }
+
+    // MARK: - Les amis dont je connais la dernière position (#24949)
+
+    func test_entries_listKnownFriends_afterLivePeople_beforeEndedShares() {
+        let entries = UnifiedMapRailModel.entries(rail: ["a"], known: ["k1", "k2"], ended: ["z"], selected: nil)
+
+        XCTAssertEqual(entries.map(\.id), [UnifiedMapRailModel.meId, "a", "k1", "k2", "z"])
+        XCTAssertEqual(entries.map(\.kind), [.me, .person, .known, .known, .ended])
+    }
+
+    func test_entries_aFriendSeenLive_orListedTwice_appearsOnce_andAKnownOneIsNotAnEndedShare() {
+        let entries = UnifiedMapRailModel.entries(rail: ["a"], known: ["a", "k", "k"], ended: ["k"], selected: nil)
+
+        XCTAssertEqual(entries.map(\.id), [UnifiedMapRailModel.meId, "a", "k"])
+        XCTAssertEqual(entries.last?.kind, .known)
+    }
+
+    func test_entries_aKnownFriendIsChosen_whenTheirCardIsOpen() {
+        let entries = UnifiedMapRailModel.entries(rail: ["a"], known: ["k"], ended: [], selected: "k")
+
+        XCTAssertEqual(entries.filter(\.isSelected).map(\.id), ["k"])
+    }
+
+    func test_knownOrder_putsTheMostRecentPositionFirst_andIsStableForTheSameInstant() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let known = [
+            LocationKnownPosition(userId: "old", latitude: 1, longitude: 1, at: now.addingTimeInterval(-7_200)),
+            LocationKnownPosition(userId: "b", latitude: 1, longitude: 1, at: now),
+            LocationKnownPosition(userId: "a", latitude: 1, longitude: 1, at: now),
+        ]
+
+        XCTAssertEqual(UnifiedMapRailModel.knownOrder(known), ["a", "b", "old"])
+    }
+
+}
+
+/// #24949 — ce que le rail peint et ouvre pour un ami dont je connais la dernière position.
+@MainActor
+final class UnifiedMapRailKnownFriendTests: XCTestCase {
+
+    func test_knownFaces_sayWhoAndSinceWhen() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let pin = LocationKnownPin(id: "k", name: "Mina", avatarURL: nil, latitude: 1, longitude: 2,
+                                   at: now.addingTimeInterval(-10_800))
+
+        let face = UnifiedMapPersonFace.known([pin], now: now)["k"]
+
+        XCTAssertEqual(face?.name, "Mina")
+        XCTAssertEqual(face?.spoken, LocationKnownWording.spoken(name: "Mina", age: LocationKnownAge.text(since: pin.at, now: now)))
+    }
+
+    func test_railCell_aKnownFriendHasItsOwnIdentifier() {
+        XCTAssertEqual(UnifiedMapRailCell.identifier(of: .known), "unifiedMap.rail.known")
+        XCTAssertEqual(UnifiedMapRailCell.identifier(of: .me), "unifiedMap.rail.me")
+        XCTAssertEqual(UnifiedMapRailCell.identifier(of: .person), UnifiedMapRailCell.identifier(of: .ended))
+    }
+
+    func test_screen_fliesToTheKnownPosition_andOpensTheFriendsCard() throws {
+        let screen = AppSourceGuard.stripComments(try AppSourceGuard.unit("Meeshy/Features/UnifiedMap/UnifiedMapScreen.swift"))
+
+        XCTAssertTrue(screen.contains("onKnown: { chooseKnown($0) }"))
+        XCTAssertTrue(screen.contains("camera.knownChosen("))
+        XCTAssertTrue(screen.contains("actions.sheet = .known(userId: userId)"))
+        XCTAssertTrue(screen.contains("UnifiedMapRailModel.knownOrder(knownLive.shownKnown)"))
+    }
 }
