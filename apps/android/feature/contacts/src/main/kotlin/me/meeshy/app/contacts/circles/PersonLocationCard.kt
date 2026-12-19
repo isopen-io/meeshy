@@ -66,6 +66,7 @@ internal object PersonCardTags {
     const val DISTANCE = "map.card.distance"
     const val AUTHORIZE = "map.card.authorize"
     const val SIGNALS = "map.card.signals"
+    const val ARRIVAL = "map.card.arrival"
     const val ACTIONS = "map.card.actions"
     const val SPOKEN = "map.card.spoken"
     const val ROW = "map.cards"
@@ -207,7 +208,8 @@ internal fun positionAge(updatedAtMillis: Long?, nowMillis: Long): String? {
 @Composable
 internal fun whereAndWhen(pin: SharedLocationPin, updatedAtMillis: Long?, nowMillis: Long): String {
     val where = withMotion(pin, nowMillis, stringResource(precisionWordRes(pin.precision)))
-    return listOfNotNull(where, positionAge(updatedAtMillis, nowMillis)).joinToString(" · ")
+    val arrival = pin.shownArrival(nowMillis)?.let { arrivalText(it) }
+    return listOfNotNull(where, positionAge(updatedAtMillis, nowMillis), arrival).joinToString(" · ")
 }
 
 @Composable
@@ -296,7 +298,8 @@ private fun PersonCardSignals(pin: SharedLocationPin, plan: PersonLocationSheetP
     val word = motionWord(pin, nowMillis)
     val moving = if (icon != null && word != null) icon to word else null
     val window = UnifiedMapPersonRemaining.of(pin.deadlineMillis, nowMillis)
-    if (moving == null && window == null) return
+    val arrival = pin.shownArrival(nowMillis)
+    if (moving == null && window == null && arrival == null) return
     Row(
         modifier = Modifier.fillMaxWidth().testTag(PersonCardTags.SIGNALS),
         horizontalArrangement = Arrangement.spacedBy(UnifiedMapDensity.CARD_SPACING_DP.dp),
@@ -319,6 +322,16 @@ private fun PersonCardSignals(pin: SharedLocationPin, plan: PersonLocationSheetP
                 kind = if (plan.isUrgent) MeeshyBadgeKind.Warn else MeeshyBadgeKind.Neutral,
                 tint = if (plan.isUrgent) null else tint,
                 size = MeeshyBadgeSize.S22,
+            )
+        }
+        arrival?.let {
+            MeeshyBadge(
+                content = MeeshyBadgeContent.Label(arrivalShortText(it)),
+                leading = MeeshyBadgeLeading.Icon(MeeshyIcons.Directions),
+                surface = MeeshyBadgeSurface.Outline,
+                tint = tint,
+                size = MeeshyBadgeSize.S22,
+                modifier = Modifier.testTag(PersonCardTags.ARRIVAL),
             )
         }
     }

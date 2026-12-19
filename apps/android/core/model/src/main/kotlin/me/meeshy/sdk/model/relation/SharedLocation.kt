@@ -73,6 +73,7 @@ public data class SharedLocation(
     val updatedAtMillis: Long,
     val expiresAtMillis: Long,
     val motion: SharedLocationMotion? = null,
+    val arrival: SharedLocationArrival? = null,
 ) {
     /** La durée de vie servie, bornée par le contrat : une échéance absurde ne garde jamais une position affichée. */
     val lifetimeMillis: Long
@@ -94,6 +95,8 @@ public data class SharedLocationChangedWire(
     val updatedAt: String? = null,
     val expiresAt: String? = null,
     val motion: String? = null,
+    /** Brute jusqu'à [SharedLocationArrival.of] : une arrivée illisible ne fait pas tomber la position (#24710). */
+    val arrival: JsonElement? = null,
 ) {
     /** La position bornée, ou `null` si la charge sort du contrat. */
     public fun served(): SharedLocation? {
@@ -114,6 +117,7 @@ public data class SharedLocationChangedWire(
             updatedAtMillis = updated,
             expiresAtMillis = expires,
             motion = SharedLocationMotion.of(motion),
+            arrival = SharedLocationArrival.of(arrival),
         )
     }
 

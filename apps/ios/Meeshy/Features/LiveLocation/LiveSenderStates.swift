@@ -45,10 +45,55 @@ final class LiveSenderStates: ObservableObject {
         return entry.state
     }
 
+    /// Le dernier point de `senderId`, pour la carte en direct de ses bulles (#24831) : `nil` sans partage vivant et frais.
+    func lastPoint(of senderId: String, at now: Date = Date()) -> LiveSenderPoint? {
+        guard let entry = entries[senderId], state(of: senderId, at: now) != nil else { return nil }
+        return LiveSenderPoint(latitude: entry.state.latitude, longitude: entry.state.longitude,
+                               updatedAt: entry.lastUpdated)
+    }
+
     /// Un dessin d'Instant SUIT-il son expéditeur ? Parti en direct pour une donnée que le partage écrit.
     static func follows(_ vivant: StickerVivant, slots: [String: String]) -> Bool {
         guard let live = StickerLive.of(slots), live.datum == vivant.livable else { return false }
         return StickerLive.followed.contains(live.datum)
+    }
+}
+
+/// Le dernier point d'un partage en direct : où, et quand il est arrivé.
+struct LiveSenderPoint: Equatable {
+    let latitude: Double
+    let longitude: Double
+    let updatedAt: Date
+}
+
+// MARK: - Mon partage, pour mes propres cartes en direct (#24831)
+
+/// Ce que mes cartes en direct savent de MON partage dans la conversation : son échéance, et comment l'arrêter.
+struct LiveLocationMyShare {
+    let expiresAt: Date?
+    let stop: () -> Void
+}
+
+private struct LiveLocationMyShareKey: EnvironmentKey {
+    static let defaultValue: LiveLocationMyShare? = nil
+}
+
+extension EnvironmentValues {
+    var liveLocationMyShare: LiveLocationMyShare? {
+        get { self[LiveLocationMyShareKey.self] }
+        set { self[LiveLocationMyShareKey.self] = newValue }
+    }
+}
+
+/// La conversation pose mon partage au-dessus de ses bulles : seules les cartes en direct le lisent.
+struct LiveLocationMyShareHost: ViewModifier {
+    let conversationId: String
+    @ObservedObject var sharer: ConversationLiveLocationSharer
+
+    func body(content: Content) -> some View {
+        content.environment(\.liveLocationMyShare, LiveLocationMyShare(
+            expiresAt: sharer.shares[conversationId]?.expiresAt,
+            stop: { [sharer, conversationId] in sharer.stop(conversationId: conversationId) }))
     }
 }
 

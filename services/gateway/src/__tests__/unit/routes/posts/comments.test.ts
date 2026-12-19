@@ -24,7 +24,7 @@ const mockDeleteComment = jest.fn<any>().mockResolvedValue({
   success: true,
   postId: '507f1f77bcf86cd799439022',
 });
-
+jest.mock('../../../../services/posts/postMentionReach', () => ({ reachablePostMentions: jest.fn(async (_p: unknown, params: { candidateIds: readonly string[] }) => new Set(params.candidateIds)) }));
 jest.mock('../../../../services/PostCommentService', () => ({
   PostCommentService: jest.fn().mockImplementation(() => ({
     getComments: (...args: any[]) => mockGetComments(...args),
