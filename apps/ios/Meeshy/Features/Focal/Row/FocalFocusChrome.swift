@@ -127,8 +127,9 @@ struct FocalFocusChrome {
         .padding(.leading, FocalMetrics.FocusStrip.chipInset)
     }
 
-    /// Réaction sur la ligne : fond PLEIN (accent) si j'ai réagi, sinon la
-    /// chip neutre ; toucher = basculer, maintenir = qui a réagi.
+    /// Réaction sur la ligne : fond PLEIN (accent) si j'ai réagi, sans cercle
+    /// autour (#24943), sinon la chip neutre ; toucher = basculer, maintenir =
+    /// qui a réagi. VoiceOver le dit par le libellé de la bulle.
     private func focusReactionChip(_ reaction: MeeshyReactionSummary) -> some View {
         let mine = reaction.includesMe
         return Button {
@@ -150,7 +151,7 @@ struct FocalFocusChrome {
             HapticFeedback.medium()
             actions.onShowReactions?(content.messageId)
         })
-        .accessibilityLabel("\(reaction.emoji) \(reaction.count)")
+        .accessibilityLabel(BubbleReactionsOverlay.pillAccessibilityLabel(reaction))
     }
 
     /// Le CADRE de l'élu Focal (#8506), fond de la colonne du message : il

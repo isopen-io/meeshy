@@ -25,6 +25,8 @@ import pytest
 from unittest.mock import MagicMock, AsyncMock, patch
 from typing import Dict, Any
 
+from fastapi import APIRouter
+
 # Ajouter le repertoire src au path
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'src'))
 
@@ -98,16 +100,15 @@ def mock_audio_services():
 def translation_api(mock_translation_service, mock_database_service, mock_zmq_server):
     """Create TranslationAPI instance with mocked services"""
     with patch('api.translation_api.set_services'):
-        with patch('api.translation_api.health_router', MagicMock()):
-            with patch('api.translation_api.AUDIO_API_AVAILABLE', False):
-                from api.translation_api import TranslationAPI
+        with patch('api.translation_api.AUDIO_API_AVAILABLE', False):
+            from api.translation_api import TranslationAPI
 
-                api = TranslationAPI(
-                    translation_service=mock_translation_service,
-                    database_service=mock_database_service,
-                    zmq_server=mock_zmq_server
-                )
-                return api
+            api = TranslationAPI(
+                translation_service=mock_translation_service,
+                database_service=mock_database_service,
+                zmq_server=mock_zmq_server
+            )
+            return api
 
 
 @pytest.fixture
@@ -241,62 +242,59 @@ class TestAPIInitialization:
         logger.info("Test 23.7: Creation basique de l'API")
 
         with patch('api.translation_api.set_services'):
-            with patch('api.translation_api.health_router', MagicMock()):
-                with patch('api.translation_api.AUDIO_API_AVAILABLE', False):
-                    from api.translation_api import TranslationAPI
+            with patch('api.translation_api.AUDIO_API_AVAILABLE', False):
+                from api.translation_api import TranslationAPI
 
-                    api = TranslationAPI(
-                        translation_service=mock_translation_service,
-                        database_service=mock_database_service,
-                        zmq_server=mock_zmq_server
-                    )
+                api = TranslationAPI(
+                    translation_service=mock_translation_service,
+                    database_service=mock_database_service,
+                    zmq_server=mock_zmq_server
+                )
 
-                    assert api.translation_service == mock_translation_service
-                    assert api.database_service == mock_database_service
-                    assert api.zmq_server == mock_zmq_server
-                    assert api.app is not None
-                    logger.info("Creation API OK")
+                assert api.translation_service == mock_translation_service
+                assert api.database_service == mock_database_service
+                assert api.zmq_server == mock_zmq_server
+                assert api.app is not None
+                logger.info("Creation API OK")
 
     def test_api_creation_with_audio_services(self, mock_translation_service, mock_database_service, mock_zmq_server, mock_audio_services):
         """Test creation de l'API avec services audio"""
         logger.info("Test 23.8: Creation API avec services audio")
 
         with patch('api.translation_api.set_services'):
-            with patch('api.translation_api.health_router', MagicMock()):
-                with patch('api.translation_api.AUDIO_API_AVAILABLE', True):
-                    with patch('api.translation_api.create_audio_router', return_value=MagicMock()):
-                        from api.translation_api import TranslationAPI
+            with patch('api.translation_api.AUDIO_API_AVAILABLE', True):
+                with patch('api.translation_api.create_audio_router', return_value=APIRouter()):
+                    from api.translation_api import TranslationAPI
 
-                        api = TranslationAPI(
-                            translation_service=mock_translation_service,
-                            database_service=mock_database_service,
-                            zmq_server=mock_zmq_server,
-                            **mock_audio_services
-                        )
+                    api = TranslationAPI(
+                        translation_service=mock_translation_service,
+                        database_service=mock_database_service,
+                        zmq_server=mock_zmq_server,
+                        **mock_audio_services
+                    )
 
-                        assert api.transcription_service == mock_audio_services['transcription_service']
-                        assert api.voice_clone_service == mock_audio_services['voice_clone_service']
-                        assert api.tts_service == mock_audio_services['tts_service']
-                        assert api.audio_pipeline == mock_audio_services['audio_pipeline']
-                        logger.info("Creation API avec audio OK")
+                    assert api.transcription_service == mock_audio_services['transcription_service']
+                    assert api.voice_clone_service == mock_audio_services['voice_clone_service']
+                    assert api.tts_service == mock_audio_services['tts_service']
+                    assert api.audio_pipeline == mock_audio_services['audio_pipeline']
+                    logger.info("Creation API avec audio OK")
 
     def test_api_creation_minimal(self, mock_translation_service):
         """Test creation de l'API avec configuration minimale"""
         logger.info("Test 23.9: Creation API minimale")
 
         with patch('api.translation_api.set_services'):
-            with patch('api.translation_api.health_router', MagicMock()):
-                with patch('api.translation_api.AUDIO_API_AVAILABLE', False):
-                    from api.translation_api import TranslationAPI
+            with patch('api.translation_api.AUDIO_API_AVAILABLE', False):
+                from api.translation_api import TranslationAPI
 
-                    api = TranslationAPI(
-                        translation_service=mock_translation_service
-                    )
+                api = TranslationAPI(
+                    translation_service=mock_translation_service
+                )
 
-                    assert api.translation_service == mock_translation_service
-                    assert api.database_service is None
-                    assert api.zmq_server is None
-                    logger.info("Creation API minimale OK")
+                assert api.translation_service == mock_translation_service
+                assert api.database_service is None
+                assert api.zmq_server is None
+                logger.info("Creation API minimale OK")
 
 
 # ============================================================================
@@ -366,9 +364,9 @@ class TestTranslateEndpoint:
             "target_language": "fr"
         })
 
-        # The endpoint catches this with a 400 error (wrapped in 500 due to HTTPException handling)
-        # This is expected behavior - whitespace-only is treated as empty
-        assert response.status_code in [400, 500]  # Depends on exception handling
+        assert response.status_code == 400
+        assert response.json() == {"detail": "Text cannot be empty"}
+        mock_translation_service.translate_with_structure.assert_not_called()
         logger.info("Texte uniquement espaces rejete OK")
 
     def test_translate_same_language_optimization(self, test_client, mock_translation_service):
@@ -712,24 +710,23 @@ class TestDebugEndpoints:
         del mock_translation_service.cache_service
 
         with patch('api.translation_api.set_services'):
-            with patch('api.translation_api.health_router', MagicMock()):
-                with patch('api.translation_api.AUDIO_API_AVAILABLE', False):
-                    from api.translation_api import TranslationAPI
-                    from fastapi.testclient import TestClient
+            with patch('api.translation_api.AUDIO_API_AVAILABLE', False):
+                from api.translation_api import TranslationAPI
+                from fastapi.testclient import TestClient
 
-                    api = TranslationAPI(
-                        translation_service=mock_translation_service,
-                        database_service=mock_database_service,
-                        zmq_server=mock_zmq_server
-                    )
-                    client = TestClient(api.app)
+                api = TranslationAPI(
+                    translation_service=mock_translation_service,
+                    database_service=mock_database_service,
+                    zmq_server=mock_zmq_server
+                )
+                client = TestClient(api.app)
 
-                    response = client.get("/debug/cache", headers=SERVICE_TOKEN_HEADERS)
+                response = client.get("/debug/cache", headers=SERVICE_TOKEN_HEADERS)
 
-                    assert response.status_code == 200
-                    data = response.json()
-                    assert "message" in data
-                    assert "not available" in data["message"]
+                assert response.status_code == 200
+                data = response.json()
+                assert "message" in data
+                assert "not available" in data["message"]
         logger.info("Stats cache sans service OK")
 
     def test_clear_cache(self, test_client, mock_translation_service):
@@ -753,24 +750,23 @@ class TestDebugEndpoints:
         del mock_translation_service.cache_service
 
         with patch('api.translation_api.set_services'):
-            with patch('api.translation_api.health_router', MagicMock()):
-                with patch('api.translation_api.AUDIO_API_AVAILABLE', False):
-                    from api.translation_api import TranslationAPI
-                    from fastapi.testclient import TestClient
+            with patch('api.translation_api.AUDIO_API_AVAILABLE', False):
+                from api.translation_api import TranslationAPI
+                from fastapi.testclient import TestClient
 
-                    api = TranslationAPI(
-                        translation_service=mock_translation_service,
-                        database_service=mock_database_service,
-                        zmq_server=mock_zmq_server
-                    )
-                    client = TestClient(api.app)
+                api = TranslationAPI(
+                    translation_service=mock_translation_service,
+                    database_service=mock_database_service,
+                    zmq_server=mock_zmq_server
+                )
+                client = TestClient(api.app)
 
-                    response = client.post("/debug/clear-cache", headers=SERVICE_TOKEN_HEADERS)
+                response = client.post("/debug/clear-cache", headers=SERVICE_TOKEN_HEADERS)
 
-                    assert response.status_code == 200
-                    data = response.json()
-                    assert "message" in data
-                    assert "not available" in data["message"]
+                assert response.status_code == 200
+                data = response.json()
+                assert "message" in data
+                assert "not available" in data["message"]
         logger.info("Vidage cache sans service OK")
 
 
@@ -996,41 +992,39 @@ class TestAudioAPIAvailability:
         logger.info("Test 23.44: API audio non disponible")
 
         with patch('api.translation_api.set_services'):
-            with patch('api.translation_api.health_router', MagicMock()):
-                with patch('api.translation_api.AUDIO_API_AVAILABLE', False):
-                    from api.translation_api import TranslationAPI
+            with patch('api.translation_api.AUDIO_API_AVAILABLE', False):
+                from api.translation_api import TranslationAPI
 
-                    api = TranslationAPI(
-                        translation_service=mock_translation_service,
-                        database_service=mock_database_service,
-                        zmq_server=mock_zmq_server
-                    )
+                api = TranslationAPI(
+                    translation_service=mock_translation_service,
+                    database_service=mock_database_service,
+                    zmq_server=mock_zmq_server
+                )
 
-                    # API should be created without audio routes
-                    assert api.app is not None
+                # API should be created without audio routes
+                assert api.app is not None
         logger.info("API audio non dispo OK")
 
     def test_audio_api_available(self, mock_translation_service, mock_database_service, mock_zmq_server, mock_audio_services):
         """Test quand API audio disponible"""
         logger.info("Test 23.45: API audio disponible")
 
-        mock_audio_router = MagicMock()
+        mock_audio_router = APIRouter()
 
         with patch('api.translation_api.set_services'):
-            with patch('api.translation_api.health_router', MagicMock()):
-                with patch('api.translation_api.AUDIO_API_AVAILABLE', True):
-                    with patch('api.translation_api.create_audio_router', return_value=mock_audio_router):
-                        from api.translation_api import TranslationAPI
+            with patch('api.translation_api.AUDIO_API_AVAILABLE', True):
+                with patch('api.translation_api.create_audio_router', return_value=mock_audio_router):
+                    from api.translation_api import TranslationAPI
 
-                        api = TranslationAPI(
-                            translation_service=mock_translation_service,
-                            database_service=mock_database_service,
-                            zmq_server=mock_zmq_server,
-                            **mock_audio_services
-                        )
+                    api = TranslationAPI(
+                        translation_service=mock_translation_service,
+                        database_service=mock_database_service,
+                        zmq_server=mock_zmq_server,
+                        **mock_audio_services
+                    )
 
-                        # API should be created with audio routes
-                        assert api.app is not None
+                    # API should be created with audio routes
+                    assert api.app is not None
         logger.info("API audio dispo OK")
 
 

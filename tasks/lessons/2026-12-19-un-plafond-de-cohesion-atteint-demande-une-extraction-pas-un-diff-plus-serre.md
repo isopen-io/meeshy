@@ -66,3 +66,19 @@ Devant un budget de cohésion ou de taille qui rougit sur un ajout :
 > de sortir quelque chose.** Et c'est exactement la raison pour laquelle le
 > plafond existe — sans lui, les quatre lignes seraient entrées, et la
 > cinquantième aussi.
+
+### Post-scriptum — ce que les quatre gardes locales ne lisaient pas
+
+Les quatre gardes de texte jouées avant la PR (inscription, règles de maison,
+cohésion, couleurs) sont passées, et **aucune ne lit un fichier de la cible
+`MeeshyUI`** : leur vert ne disait rien de la compilation. Le témoin de parité
+du lot a cassé le build du bundle de tests du SDK sur un seul `error:` — `standard`
+est isolé au fil principal, `heart` est le seul `nonisolated` de ce type.
+
+C'est le même genre d'erreur que celle du corps de cette leçon, vue d'un cran
+plus loin : **une liste de gates dit si le lot casse ce que le dépôt GARDE, pas
+s'il casse ce qu'on vient d'ÉCRIRE.** Depuis un conteneur Linux, où ni `swift`
+ni `xcodegen` n'existent, le seul remède est de dispatcher et d'ATTENDRE — et
+le verdict ne s'obtient que sur une branche que personne ne pousse : sur `dev`,
+mesuré sur quatre heures, chaque run `iOS SDK` est évincé par la cadence de
+fusion avant d'aboutir.
