@@ -85,6 +85,9 @@ struct FocalIdentityHeader: View, Equatable {
     /// message offre, déjà filtrées (`FocalAuthorWand.entries`). Vide, aucune
     /// baguette — la chip du message magnifié n'en passe pas.
     var wandActions: [MessageEditMenuAction] = []
+    /// Le bloc que coiffe l'en-tête (#24913) : Répondre et Transférer visent son
+    /// en-tête au toucher, un de ses messages ou tout le bloc à l'appui long.
+    var authorBlock: FocalAuthorBlockOffer? = nil
     /// L'accent de la conversation, qui teinte la baguette.
     var wandAccentColor: String = ""
 
@@ -109,6 +112,8 @@ struct FocalIdentityHeader: View, Equatable {
             && lhs.nameSize == rhs.nameSize
             && lhs.fillsWidth == rhs.fillsWidth
             && lhs.wandActions.map(\.id) == rhs.wandActions.map(\.id)
+            && lhs.authorBlock?.headId == rhs.authorBlock?.headId
+            && lhs.authorBlock?.size == rhs.authorBlock?.size
             && lhs.wandAccentColor == rhs.wandAccentColor
     }
 
@@ -133,7 +138,8 @@ struct FocalIdentityHeader: View, Equatable {
             authorAvatar
             profileButton
             if !wandActions.isEmpty {
-                FocalAuthorWandMenu(actions: wandActions, accentColor: wandAccentColor.isEmpty ? senderColorHex : wandAccentColor,
+                FocalAuthorWandMenu(actions: wandActions, block: authorBlock,
+                                    accentColor: wandAccentColor.isEmpty ? senderColorHex : wandAccentColor,
                                     isDark: isDark, nameSize: nameSize)
             }
             if fillsWidth {

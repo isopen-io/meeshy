@@ -595,7 +595,8 @@ struct ConversationView: View {
             beginEdit: { beginEdit($0) },
             export: { beginMessageExport($0, quick: $1) },
             compose: { beginCardCompose($0) },
-            postIt: { composerState.composeMediaTarget = ComposerSeedTarget(message: $0) }
+            postIt: { composerState.composeMediaTarget = ComposerSeedTarget(message: $0) },
+            forward: { composerState.forward($0) }
         )
     }
 
