@@ -367,6 +367,55 @@ describe('`comment:updated` / `comment:deleted` / `comment:liked` / `comment:unl
     expect(rowsOf()[0]?.isLikedByMe).toBe(false);
   });
 
+  /**
+   * **CHAQUE EMOJI A SON COMPTE EN DIRECT** (#24720) — `comment:liked` ne
+   * porte que le TOTAL : l'écart au total tenu va à SON emoji, et l'écho de
+   * mon propre geste (total déjà compté par l'optimiste) ne bouge rien.
+   */
+  test('`comment:liked` d’un AUTRE porte l’écart du total sur SON emoji, sans toucher ma marque', async () => {
+    const { deps, socket, queryClient } = buildDeps();
+    queryClient.setQueryData(commentsQueryKey('p-1'), { pages: [{ comments: [{ id: 'c-1', content: 'x', createdAt: '2026-09-21T09:00:00.000Z', author: { id: 'u-a', displayName: 'A', username: 'a' }, likeCount: 2, reactionSummary: { '❤️': 2 }, currentUserReactions: ['❤️'], isLikedByMe: true }] }], pageParams: [undefined] });
+    createRealtimeConnection({ token: 't', sessionToken: 's' }, deps);
+    type Row = { readonly likeCount?: number; readonly reactionSummary?: Record<string, number>; readonly currentUserReactions?: readonly string[] };
+    const rowsOf = () => (queryClient.getQueryData(commentsQueryKey('p-1')) as { readonly pages: readonly { readonly comments: readonly Row[] }[] }).pages.flatMap((p) => p.comments);
+
+    socket.fire(SERVER_EVENTS.COMMENT_LIKED, { postId: 'p-1', commentId: 'c-1', userId: 'u-other', emoji: '🤣', likeCount: 3 });
+    await flush(() => rowsOf()[0]?.likeCount === 3);
+
+    expect(rowsOf()[0]?.reactionSummary).toEqual({ '❤️': 2, '🤣': 1 });
+    expect(rowsOf()[0]?.currentUserReactions).toEqual(['❤️']);
+  });
+
+  test('`comment:reaction-added` / `-removed` posent le compte ABSOLU de l’emoji, et ma marque pour MON geste', async () => {
+    const { deps, socket, queryClient } = buildDeps();
+    queryClient.setQueryData(commentsQueryKey('p-1'), { pages: [{ comments: [{ id: 'c-1', content: 'x', createdAt: '2026-09-21T09:00:00.000Z', author: { id: 'u-a', displayName: 'A', username: 'a' }, likeCount: 1, reactionSummary: { '❤️': 1 } }] }], pageParams: [undefined] });
+    createRealtimeConnection({ token: 't', sessionToken: 's' }, deps);
+    type Row = { readonly likeCount?: number; readonly reactionSummary?: Record<string, number>; readonly currentUserReactions?: readonly string[] };
+    const rowsOf = () => (queryClient.getQueryData(commentsQueryKey('p-1')) as { readonly pages: readonly { readonly comments: readonly Row[] }[] }).pages.flatMap((p) => p.comments);
+    const event = (userId: string, action: 'add' | 'remove', count: number) => ({
+      commentId: 'c-1',
+      postId: 'p-1',
+      userId,
+      emoji: '👍',
+      action,
+      aggregation: { emoji: '👍', count, userIds: [], hasCurrentUser: false },
+      timestamp: '2026-12-19T09:00:00.000Z',
+    });
+
+    socket.fire(SERVER_EVENTS.COMMENT_REACTION_ADDED, event('u-other', 'add', 3));
+    await flush(() => rowsOf()[0]?.likeCount === 4);
+    expect(rowsOf()[0]?.reactionSummary).toEqual({ '❤️': 1, '👍': 3 });
+    expect(rowsOf()[0]?.currentUserReactions).toBeUndefined();
+
+    socket.fire(SERVER_EVENTS.COMMENT_REACTION_ADDED, event('u-viewer', 'add', 4));
+    await flush(() => rowsOf()[0]?.likeCount === 5);
+    expect(rowsOf()[0]?.currentUserReactions).toEqual(['👍']);
+
+    socket.fire(SERVER_EVENTS.COMMENT_REACTION_REMOVED, event('u-viewer', 'remove', 3));
+    await flush(() => rowsOf()[0]?.likeCount === 4);
+    expect(rowsOf()[0]?.currentUserReactions).toEqual([]);
+  });
+
   /** `destroy` retire les écoutes AVANT le `fire` : aucun `import()` n'est
    * jamais déclenché — une courte attente fixe suffit à prouver l'ABSENCE. */
   test('`destroy` démonte les QUATRE écoutes', async () => {

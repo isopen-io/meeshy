@@ -4,6 +4,7 @@ import type {
   CommentAddedEventData,
   CommentDeletedEventData,
   CommentLikedEventData,
+  CommentReactionUpdateEventData,
   CommentUnlikedEventData,
   CommentUpdatedEventData,
   PostComment as SharedPostComment,
@@ -14,6 +15,7 @@ import type { MessageSticker } from '@meeshy/shared/types/message-sticker';
 import { unsentComments } from '@/lib/comments/unsent-comments';
 import { shiftedCount, withCommentCount } from '@/lib/feed/interactions';
 import type { PendingAttachment } from '@/lib/send/attachments';
+import { withReactionAggregate, withReactionTotal } from '@/lib/view/comment-reactions';
 
 import { updateCardPost, writeCardCache } from './card-caches';
 import { appendReply, commentRepliesQueryKey, dropReply, settleReply } from './comment-replies';
@@ -90,6 +92,8 @@ export type PostComment = {
   readonly replyCount?: number | null;
   readonly effectFlags?: number | null;
   readonly currentUserReactions?: readonly string[] | null;
+  /** `{ emoji: compte }` servi par la passerelle (#24720) — lu par `commentReactionCount`, jamais en direct. */
+  readonly reactionSummary?: Readonly<Record<string, number>> | null;
   readonly media?: readonly FeedMedia[] | null;
   /** La carte `{ url, token }` des adresses suivies (#9074) — `metadata.trackingLinks`
    * en REST, hissée en `trackingLinks` par le socket ; décodée par `trackingLinksOf`,
@@ -1000,17 +1004,35 @@ export function isCommentLikeEvent(payload: unknown): payload is CommentLikedEve
  */
 export function applyCommentLikeEvent(queryClient: QueryClient, payload: unknown, viewerId: string, liked: boolean): void {
   if (!isCommentLikeEvent(payload)) return;
-  const byViewer = payload.userId === viewerId;
-  const { commentId, likeCount } = payload;
-  commentCacheKeys(queryClient, payload.postId).forEach((key) =>
+  const { commentId, emoji, likeCount } = payload;
+  const mine = payload.userId === viewerId ? { mine: liked } : {};
+  rewriteComment(queryClient, payload.postId, commentId, (c) => withReactionTotal(c, { emoji, likeCount, ...mine }));
+}
+
+/** Réécrit UNE rangée dans chaque caisse de la publication — le fil et les réponses de chaque racine. */
+function rewriteComment(queryClient: QueryClient, postId: string, commentId: string, update: (comment: PostComment) => PostComment): void {
+  commentCacheKeys(queryClient, postId).forEach((key) =>
     queryClient.setQueryData<CommentInfiniteData>(key, (d) =>
-      mapAllPages(d, (comments) =>
-        comments.some((c) => c.id === commentId)
-          ? comments.map((c) => (c.id === commentId ? { ...c, likeCount, ...(byViewer ? { isLikedByMe: liked } : {}) } : c))
-          : comments,
-      ),
+      mapAllPages(d, (comments) => (comments.some((c) => c.id === commentId) ? comments.map((c) => (c.id === commentId ? update(c) : c)) : comments)),
     ),
   );
+}
+
+/**
+ * `comment:reaction-added` / `comment:reaction-removed` (#24720) — le chemin
+ * SOCKET (iOS réagit par lui) : l'agrégat de l'emoji est ABSOLU. Ma marque ne
+ * bouge que pour MON geste, dérivée de l'ACTEUR et du SENS (`action`), jamais
+ * d'une liste de réacteurs (#20410).
+ */
+export function applyCommentReactionEvent(queryClient: QueryClient, payload: unknown, viewerId: string): void {
+  if (typeof payload !== 'object' || payload === null) return;
+  const p = payload as Partial<CommentReactionUpdateEventData>;
+  const count = p.aggregation?.count;
+  if (typeof p.postId !== 'string' || typeof p.commentId !== 'string' || typeof p.emoji !== 'string' || typeof count !== 'number') return;
+  if (p.action !== 'add' && p.action !== 'remove') return;
+  const { emoji, action } = p;
+  const mine = p.userId === viewerId ? { mine: action === 'add' } : {};
+  rewriteComment(queryClient, p.postId, p.commentId, (c) => withReactionAggregate(c, { emoji, count, ...mine }));
 }
 
 /* ------------------------------------------------------------------ #7394 --
