@@ -1,8 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 
+import { RELATION_RITUAL_SHARES, relationPersonSettingsUpdateSchema } from '@meeshy/shared/types/relation-person-settings';
+
 import type { ApiResult, HttpRequest, HttpTransport } from '@/lib/api/http';
 
-import { loadReceptionSettings, personSettingsQueryKey, setNewsNotify, setPersonSetting, TEAM_SHARES } from './person-settings';
+import { GRANTABLE_TEAM_SHARES, loadReceptionSettings, personSettingsQueryKey, setNewsNotify, setPersonSetting, TEAM_SHARES } from './person-settings';
 
 /**
  * LES PRÉFÉRENCES DE RÉCEPTION PAR PERSONNE (#13936, #16638) — une lecture pour
@@ -78,6 +80,11 @@ describe('les préférences de réception', () => {
 
   test('les partages sont ceux du contrat partagé, dans l’ordre du rituel', () => {
     expect(TEAM_SHARES).toEqual(['listeningTitleShared', 'locationShared', 'locationHistoryShared', 'proximityShared']);
+    expect([...TEAM_SHARES]).toEqual([...RELATION_RITUAL_SHARES]);
+  });
+
+  test('chaque partage offert à l’accord, le contrat de `PUT` l’accepte à `true` (#16642)', () => {
+    expect(GRANTABLE_TEAM_SHARES.filter((share) => !relationPersonSettingsUpdateSchema.safeParse({ [share]: true }).success)).toEqual([]);
   });
 
   test('accorder un partage n’écrit QUE ce champ, à `true`', async () => {
