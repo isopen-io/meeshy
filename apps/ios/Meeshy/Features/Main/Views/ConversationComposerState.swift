@@ -346,4 +346,18 @@ extension ConversationComposerState {
         pendingAttachments = issue.attachments
         return issue.staleURL
     }
+
+    /// **L'écran de partage reçoit ces messages, dans l'ordre du fil** : le
+    /// premier ouvre la feuille, les autres l'accompagnent. Le site unique de la
+    /// barre de sélection et de la ligne de l'auteur d'un bloc (#24913). Rien ne
+    /// s'ouvre quand aucun ne sort (#9573) ; une pièce d'un transfert précédent
+    /// ne survit pas.
+    @discardableResult
+    mutating func forward(_ messages: [Message]) -> Bool {
+        guard let first = messages.first, MessageExitOffer.selectionOffersForward(messages) else { return false }
+        forwardPieceId = nil
+        forwardAdditionalMessages = Array(messages.dropFirst())
+        forwardMessage = first
+        return true
+    }
 }
