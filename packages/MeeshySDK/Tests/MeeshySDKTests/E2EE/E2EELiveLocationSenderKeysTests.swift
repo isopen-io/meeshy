@@ -168,6 +168,106 @@ final class E2EELiveLocationSenderKeysTests: XCTestCase {
         XCTAssertEqual(try rows(.liveLocationKeyLease, of: bobLater), [])
     }
 
+    /// #24992, point 4 de l'audit : le refus vient de la SIGNATURE XEdDSA, pas d'une chaîne inconnue. Mutation qui le
+    /// fait tomber : un déchiffrement sans vérification. Un octet changé au milieu du chiffré AES-CBC ne brouille que
+    /// deux blocs et laisse le remplissage intact, un octet changé dans la signature ne touche pas le chiffré : les deux
+    /// s'ouvriraient. Le point intact s'ouvre ensuite, donc aucun refus n'a consommé d'itération.
+    func test_aByteChangedInAlicesSealedPoint_isRefusedByTheSignature_andTheIntactPointStillOpens() throws {
+        let aliceIPhone = try device(alice, 3)
+        let bobIPhone = try device(bob)
+        let window = LiveLocationTestShare.window()
+        let epoch = try share(from: aliceIPhone, to: bobIPhone, window: window)
+        let sealed = try aliceIPhone.keys.seal(try padded(aliceIPhone, seq: 1, window: window), under: epoch.distributionId)
+        let author = LiveLocationTestShare.author(alice, 3)
+
+        for offset in [sealed.count / 2, sealed.count - 1] {
+            var tampered = sealed
+            let position = tampered.startIndex + offset
+            tampered[position] ^= 0x01
+            XCTAssertEqual(tampered.count, sealed.count, "taille gardée")
+            XCTAssertThrowsError(try bobIPhone.keys.open(tampered, from: author), "octet \(offset)") { error in
+                guard let failure = error as? SignalError else { return XCTFail("un refus libsignal attendu, pas \(error)") }
+                if case .invalidSenderKeySession = failure { XCTFail("refusé par une chaîne inconnue, pas par la signature") }
+                if case .duplicatedMessage = failure { XCTFail("refusé comme un rejeu, pas par la signature") }
+            }
+        }
+        XCTAssertNoThrow(try bobIPhone.keys.open(sealed, from: author))
+    }
+
+    /// #24992 : `keep()` n'évince jamais le bail qu'il vient d'écrire, ni une époque de numéro supérieur. Bob range ici
+    /// les époques 1, 2 puis 0, comme un registre neuf (relance) les admettrait. Mutation qui le fait tomber : l'ancien
+    /// tri qui garde les deux plus hautes et efface la clé qu'il vient de ranger.
+    func test_keep_neverEvictsTheLeaseItJustWrote_norAnEpochAboveIt() throws {
+        let aliceIPhone = try device(alice, 3)
+        let bobIPhone = try device(bob)
+        let window = LiveLocationTestShare.window()
+        let zero = LiveLocationTestShare.epochKey(distributionId: LiveLocationTestShare.distributionId(), epoch: 0, window: window)
+        let zeroDistribution = try aliceIPhone.keys.distribution(for: zero)
+        let underZero = try aliceIPhone.keys.seal(try padded(aliceIPhone, seq: 1, window: window), under: zero.distributionId)
+        let one = LiveLocationTestShare.epochKey(distributionId: LiveLocationTestShare.distributionId(), epoch: 1, window: window)
+        let oneDistribution = try aliceIPhone.keys.distribution(for: one)
+        let two = LiveLocationTestShare.epochKey(distributionId: LiveLocationTestShare.distributionId(), epoch: 2, window: window)
+        let twoDistribution = try aliceIPhone.keys.distribution(for: two)
+        let underTwo = try aliceIPhone.keys.seal(try padded(aliceIPhone, seq: 2, window: window), under: two.distributionId)
+
+        for (epochKey, distribution) in [(one, oneDistribution), (two, twoDistribution), (zero, zeroDistribution)] {
+            let key = LiveLocationTestShare.key(alice, 3, distribution: distribution, epochKey: epochKey)
+            try bobIPhone.test.vault.write { try bobIPhone.keys.process(key, in: $0) }
+        }
+
+        let author = LiveLocationTestShare.author(alice, 3)
+        XCTAssertNoThrow(try bobIPhone.keys.open(underZero, from: author), "la clé qui vient d'être rangée n'est pas évincée")
+        XCTAssertNoThrow(try bobIPhone.keys.open(underTwo, from: author), "ni une époque de numéro supérieur")
+    }
+
+    /// #24992 : un numéro d'époque ne sert qu'une fois, même quand sa clé a été effacée (remise ratée) et pour une
+    /// nouvelle instance sur le même coffre (relance). Mutations qui le font tomber : une marque non écrite ou effacée
+    /// avec la clé (`nextEpoch` rendrait 0), une `distribution(for:)` qui ne refuse pas un numéro consommé.
+    func test_anEpochNumber_isConsumedOnce_evenAfterItsKeyIsErased_andAcrossInstances() throws {
+        let aliceIPhone = try device(alice, 3)
+        let author = LiveLocationTestShare.author(alice, 3)
+        let window = LiveLocationTestShare.window()
+        XCTAssertEqual(try aliceIPhone.keys.nextEpoch(of: LiveLocationTestShare.shareId, by: author), 0)
+        let first = LiveLocationTestShare.epochKey(distributionId: LiveLocationTestShare.distributionId(), epoch: 0, window: window)
+        _ = try aliceIPhone.keys.distribution(for: first)
+
+        try aliceIPhone.keys.forget(distributionId: first.distributionId, of: author)
+        let relaunched = E2EELiveLocationSenderKeys(
+            local: aliceIPhone.test.address, store: aliceIPhone.test.store, vault: aliceIPhone.test.vault, lock: aliceIPhone.test.lock
+        )
+
+        XCTAssertEqual(try rows(.senderKey, of: aliceIPhone), [], "la clé est effacée")
+        XCTAssertEqual(try relaunched.nextEpoch(of: LiveLocationTestShare.shareId, by: author), 1, "son numéro reste consommé")
+        let reused = LiveLocationTestShare.epochKey(distributionId: LiveLocationTestShare.distributionId(), epoch: 0, window: window)
+        XCTAssertThrowsError(try relaunched.distribution(for: reused)) { error in
+            XCTAssertEqual(error as? E2EELiveLocationSenderKeyError, .epochAlreadyUsed)
+        }
+        XCTAssertEqual(try rows(.senderKey, of: aliceIPhone), [], "un numéro refusé ne crée aucune clé")
+        XCTAssertEqual(try relaunched.nextEpoch(of: LiveLocationTestShare.otherShareId, by: author), 0, "chaque partage a sa propre suite")
+    }
+
+    func test_theEpochMark_isErasedWithItsShare_andAfterTheRetention() throws {
+        let window = LiveLocationTestShare.window()
+        let later = Date(timeIntervalSince1970: Double(window.expiresAt + E2EELiveLocationContract.keyRetentionMs + 1) / 1000)
+        let aliceIPhone = try device(alice, 3)
+        let author = LiveLocationTestShare.author(alice, 3)
+        for shareId in [LiveLocationTestShare.shareId, LiveLocationTestShare.otherShareId] {
+            let epoch = LiveLocationTestShare.epochKey(distributionId: LiveLocationTestShare.distributionId(), shareId: shareId, window: window)
+            _ = try aliceIPhone.keys.distribution(for: epoch)
+        }
+        XCTAssertEqual(try rows(.liveLocationEpochMark, of: aliceIPhone).count, 2)
+
+        try aliceIPhone.keys.forget(shareId: LiveLocationTestShare.shareId, of: author)
+        XCTAssertEqual(try rows(.liveLocationEpochMark, of: aliceIPhone).count, 1, "l'arrêt efface la marque de son partage, et d'elle seule")
+        let aliceLater = E2EELiveLocationSenderKeys(
+            local: aliceIPhone.test.address, store: aliceIPhone.test.store, vault: aliceIPhone.test.vault, lock: aliceIPhone.test.lock,
+            now: { later }
+        )
+        try aliceLater.purgeExpired()
+
+        XCTAssertEqual(try rows(.liveLocationEpochMark, of: aliceIPhone), [])
+    }
+
     func test_aDistributionIdThatIsNotALowercaseUUIDv4_isRefusedBeforeAnyKeyIsCreated() throws {
         let aliceIPhone = try device(alice, 3)
         let epoch = LiveLocationTestShare.epochKey(distributionId: UUID().uuidString, window: LiveLocationTestShare.window())

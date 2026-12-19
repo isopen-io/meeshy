@@ -30,12 +30,23 @@ final class E2EELiveLocationShareSenderTests: XCTestCase {
         var all: [String] { lock.withLock { entries } }
     }
 
+    /// Ne modélise ni les baux ni leur éviction : les témoins qui en dépendent sont sur le vrai coffre
+    /// (`E2EELiveLocationEpochNumberingTests`).
     private final class FakeSenderKeys: E2EELiveLocationSenderKeysProviding, @unchecked Sendable {
         let journal: Journal
+        private let lock = NSLock()
+        private var highest: UInt32?
         init(journal: Journal) { self.journal = journal }
 
+        func nextEpoch(of shareId: String, by author: LiveLocationAuthor) throws -> UInt32? {
+            lock.withLock { highest.map { $0 + 1 } ?? 0 }
+        }
         func distribution(for epoch: E2EELiveLocationEpochKey) throws -> Data {
-            Data((epoch.distributionId + String(repeating: "-", count: 100)).utf8)
+            lock.withLock { highest = max(highest ?? epoch.epoch, epoch.epoch) }
+            return Data((epoch.distributionId + String(repeating: "-", count: 100)).utf8)
+        }
+        func forget(distributionId: String, of author: LiveLocationAuthor) throws {
+            journal.append("forget-key:\(distributionId)")
         }
         func seal(_ padded: Data, under distributionId: String) throws -> Data {
             journal.append("seal:\(distributionId)")

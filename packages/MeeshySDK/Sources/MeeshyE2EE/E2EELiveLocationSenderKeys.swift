@@ -22,6 +22,9 @@ public struct E2EELiveLocationEpochKey: Equatable, Sendable {
 public enum E2EELiveLocationSenderKeyError: Error, Equatable {
     /// Un `distributionId` qui n'est pas un UUID v4 en minuscules.
     case invalidDistributionId
+    /// Un numéro d'époque qui ne dépasse pas tout numéro déjà consommé pour ce partage (#24992) : le registre d'un
+    /// destinataire refuserait la clé (`staleEpoch`), et ses baux évinceraient l'époque que l'émetteur scelle encore.
+    case epochAlreadyUsed
 }
 
 /// Ce qu'une Sender Key de position en direct laisse au coffre À CÔTÉ de sa ligne `senderKey` : son auteur, son
@@ -40,19 +43,44 @@ struct E2EELiveLocationKeyLease: Codable, Equatable, Sendable {
     }
 }
 
+/// Le plus haut numéro d'époque CONSOMMÉ par cet appareil pour un de ses partages (#24992). Il reste quand la clé de
+/// ce numéro est effacée (remise échouée, clé jetée), et il est relu par une nouvelle instance de l'émetteur après une
+/// relance : un numéro ne sert jamais deux fois, même si une remise réputée échouée avait en fait abouti.
+struct E2EELiveLocationEpochMark: Codable, Equatable, Sendable {
+    let conversationId: String
+    let userId: String
+    let deviceId: UInt32
+    let shareId: String
+    let epoch: UInt32
+    let erasedAfter: Int64
+
+    var author: LiveLocationAuthor {
+        LiveLocationAuthor(conversationId: conversationId, userId: userId, deviceId: deviceId)
+    }
+}
+
 /// LES SENDER KEYS de la position en direct (#24660, lot 3b-2) : libsignal `group_cipher` sur le store de l'appareil
 /// (`MeeshySignalProtocolStore`, lignes `senderKey`), sous le verrou inter-processus et dans une transaction.
 ///
 /// Chaque Sender Key, la sienne comme celle d'un autre, porte un BAIL (`liveLocationKeyLease`) : elle s'efface à l'arrêt
 /// de son partage, quand deux époques plus récentes du même partage existent, et à l'échéance du partage plus la durée
-/// de garde. Une clé saisie après son effacement ne lit plus rien de la trajectoire.
+/// de garde. Une clé saisie après son effacement ne lit plus rien de la trajectoire (une fois le journal de la base
+/// reporté et tronqué : `E2EERecordVaultProviding.compact`).
+///
+/// Les numéros d'époque d'un partage de CET appareil ne servent qu'une fois (#24992) : `nextEpoch` rend le numéro au-dessus
+/// de tout ce qui a été consommé, `distribution(for:)` refuse un numéro déjà consommé et le consomme, et la marque
+/// (`liveLocationEpochMark`) survit à l'effacement de la clé et à la relance de l'app.
 ///
 /// Spécification : libsignal `group_cipher` (`group_encrypt`, `group_decrypt`,
 /// `process_sender_key_distribution_message`) ; conception révisée de #24660 (une clé par époque, effacée à l'arrêt).
 /// Modèle de menace : appareil volé après la fin d'un partage (les clés sont effacées), serveur qui rejoue ou déclare
 /// un autre émetteur (`groupDecrypt` vérifie la signature de l'AUTEUR sous lequel la clé est rangée).
 public protocol E2EELiveLocationSenderKeysProviding: Sendable {
+    /// Le numéro de la prochaine époque d'un partage de `author` (cet appareil) : au-dessus de tout numéro déjà
+    /// consommé ou encore au coffre, même par une instance précédente de l'émetteur. `nil` au-delà de `UInt32.max`.
+    func nextEpoch(of shareId: String, by author: LiveLocationAuthor) throws -> UInt32?
     /// Crée la Sender Key de cet appareil pour une époque, et rend sa distribution (`SenderKeyDistributionMessage`).
+    /// Consomme le numéro de l'époque ; lève `epochAlreadyUsed` s'il ne dépasse pas tout numéro déjà consommé.
     func distribution(for epoch: E2EELiveLocationEpochKey) throws -> Data
     /// Scelle un point rempli sous la Sender Key de cet appareil : un `SenderKeyMessage` sérialisé.
     func seal(_ padded: Data, under distributionId: String) throws -> Data
@@ -62,6 +90,9 @@ public protocol E2EELiveLocationSenderKeysProviding: Sendable {
     func open(_ sealed: Data, from author: LiveLocationAuthor) throws -> Data
     /// Efface les Sender Keys d'un partage de `author`.
     func forget(shareId: String, of author: LiveLocationAuthor) throws
+    /// Efface UNE Sender Key de `author` et son bail : une clé dont la remise a échoué, ou qui ne sert plus. Son numéro
+    /// d'époque reste consommé.
+    func forget(distributionId: String, of author: LiveLocationAuthor) throws
     /// Efface, dans une transaction déjà ouverte, les Sender Keys d'un partage de `author`.
     func forget(shareId: String, of author: LiveLocationAuthor, in transaction: any E2EERecordTransaction) throws
     /// Efface les Sender Keys dont le partage est fini depuis plus que la durée de garde.
@@ -100,6 +131,13 @@ public final class E2EELiveLocationSenderKeys: E2EELiveLocationSenderKeysProvidi
         Int64((now().timeIntervalSince1970 * 1000).rounded())
     }
 
+    public func nextEpoch(of shareId: String, by author: LiveLocationAuthor) throws -> UInt32? {
+        try underLock { (transaction: any E2EERecordTransaction) throws -> UInt32? in
+            guard let highest = try Self.highestEpoch(of: shareId, by: author, in: transaction) else { return 0 }
+            return highest == UInt32.max ? nil : highest + 1
+        }
+    }
+
     public func distribution(for epoch: E2EELiveLocationEpochKey) throws -> Data {
         let uuid = try Self.uuid(epoch.distributionId)
         let ours = try local.protocolAddress()
@@ -110,6 +148,7 @@ public final class E2EELiveLocationSenderKeys: E2EELiveLocationSenderKeysProvidi
         )
         let at = milliseconds()
         return try underLock { transaction in
+            try Self.consume(lease, in: transaction)
             let message = try SenderKeyDistributionMessage(from: ours, distributionId: uuid, store: store, context: transaction)
             try Self.keep(lease, uuid: uuid, at: at, in: transaction)
             return message.serialize()
@@ -153,6 +192,15 @@ public final class E2EELiveLocationSenderKeys: E2EELiveLocationSenderKeysProvidi
         for (row, lease) in try Self.leases(in: transaction) where lease.author == author && lease.shareId == shareId {
             try Self.erase(row, in: transaction)
         }
+        for (row, mark) in try Self.marks(in: transaction) where mark.author == author && mark.shareId == shareId {
+            try transaction.remove(.liveLocationEpochMark, row)
+        }
+    }
+
+    public func forget(distributionId: String, of author: LiveLocationAuthor) throws {
+        let uuid = try Self.uuid(distributionId)
+        let row = MeeshySignalProtocolStore.senderKeyRow(userId: author.userId, deviceId: author.deviceId, distributionId: uuid)
+        try underLock { transaction in try Self.erase(row, in: transaction) }
     }
 
     public func purgeExpired() throws {
@@ -162,14 +210,17 @@ public final class E2EELiveLocationSenderKeys: E2EELiveLocationSenderKeysProvidi
 
     // MARK: - Les baux
 
-    /// Range le bail, garde les `epochsKept` époques les plus récentes du partage, et efface ce qui a expiré.
+    /// Range le bail, garde avec lui les `epochsKept - 1` époques PLUS ANCIENNES les plus récentes du partage, et efface
+    /// ce qui a expiré. Le bail qu'il vient d'écrire, et toute époque de numéro supérieur ou égal, ne sont jamais évincés
+    /// ici (#24992) : seule l'échéance du partage les efface.
     private static func keep(_ lease: E2EELiveLocationKeyLease, uuid: UUID, at now: Int64, in transaction: any E2EERecordTransaction) throws {
         let row = MeeshySignalProtocolStore.senderKeyRow(userId: lease.userId, deviceId: lease.deviceId, distributionId: uuid)
         try transaction.save(try JSONEncoder().encode(lease), as: .liveLocationKeyLease, row)
-        let siblings = try leases(in: transaction)
-            .filter { $0.lease.author == lease.author && $0.lease.shareId == lease.shareId }
+        let older = try leases(in: transaction)
+            .filter { $0.row != row && $0.lease.author == lease.author && $0.lease.shareId == lease.shareId }
+            .filter { $0.lease.epoch < lease.epoch }
             .sorted { $0.lease.epoch > $1.lease.epoch }
-        for (sibling, _) in siblings.dropFirst(epochsKept) {
+        for (sibling, _) in older.dropFirst(max(epochsKept - 1, 0)) {
             try erase(sibling, in: transaction)
         }
         try purge(at: now, in: transaction)
@@ -179,6 +230,52 @@ public final class E2EELiveLocationSenderKeys: E2EELiveLocationSenderKeysProvidi
         for (row, lease) in try leases(in: transaction) where now > lease.erasedAfter {
             try erase(row, in: transaction)
         }
+        for (row, mark) in try marks(in: transaction) where now > mark.erasedAfter {
+            try transaction.remove(.liveLocationEpochMark, row)
+        }
+    }
+
+    // MARK: - Les numéros d'époque
+
+    /// Le plus haut numéro consommé pour un partage de `author` : sa marque, ou un bail antérieur à la marque.
+    private static func highestEpoch(of shareId: String, by author: LiveLocationAuthor, in transaction: any E2EERecordTransaction) throws -> UInt32? {
+        let leased = try leases(in: transaction)
+            .filter { $0.lease.author == author && $0.lease.shareId == shareId }
+            .map { $0.lease.epoch }
+        let marked = try marks(in: transaction)
+            .filter { $0.mark.author == author && $0.mark.shareId == shareId }
+            .map { $0.mark.epoch }
+        return (leased + marked).max()
+    }
+
+    /// Refuse un numéro déjà consommé, puis le consomme : une seule marque par partage, réécrite à chaque numéro.
+    private static func consume(_ lease: E2EELiveLocationKeyLease, in transaction: any E2EERecordTransaction) throws {
+        let highest = try highestEpoch(of: lease.shareId, by: lease.author, in: transaction)
+        if let highest, lease.epoch <= highest { throw E2EELiveLocationSenderKeyError.epochAlreadyUsed }
+        let existing = try marks(in: transaction).filter { $0.mark.author == lease.author && $0.mark.shareId == lease.shareId }
+        for (stale, _) in existing.dropFirst() {
+            try transaction.remove(.liveLocationEpochMark, stale)
+        }
+        let mark = E2EELiveLocationEpochMark(
+            conversationId: lease.conversationId, userId: lease.userId, deviceId: lease.deviceId,
+            shareId: lease.shareId, epoch: lease.epoch, erasedAfter: lease.erasedAfter
+        )
+        let row = existing.first?.row ?? UUID().uuidString.lowercased()
+        try transaction.save(try JSONEncoder().encode(mark), as: .liveLocationEpochMark, row)
+    }
+
+    /// Une marque illisible s'efface : elle ne s'effacerait jamais sinon.
+    private static func marks(in transaction: any E2EERecordTransaction) throws -> [(row: String, mark: E2EELiveLocationEpochMark)] {
+        var marks: [(row: String, mark: E2EELiveLocationEpochMark)] = []
+        for row in try transaction.keys(of: .liveLocationEpochMark) {
+            guard let data = try transaction.load(.liveLocationEpochMark, row) else { continue }
+            guard let mark = try? JSONDecoder().decode(E2EELiveLocationEpochMark.self, from: data) else {
+                try transaction.remove(.liveLocationEpochMark, row)
+                continue
+            }
+            marks.append((row, mark))
+        }
+        return marks
     }
 
     /// Un bail illisible s'efface avec sa clé : une clé sans bail lisible ne s'effacerait jamais.
