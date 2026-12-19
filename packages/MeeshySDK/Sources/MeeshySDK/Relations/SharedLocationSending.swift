@@ -35,9 +35,12 @@ public struct SharedLocationFix: Sendable, Equatable {
     public let accuracy: Double?
     /// Ce que fait l'appareil quand le relevé part (#19887) ; `nil` : inconnu, aucune clé ne part.
     public let motion: SharedLocationMotion?
+    /// Dans combien de temps j'arrive, et à quelle distance (#24709) ; `nil` : aucun trajet, aucune clé ne part.
+    public let arrival: SharedLocationArrivalEstimate?
 
     /// `nil` : un relevé hors du globe ou non fini ne part jamais.
-    public init?(latitude: Double, longitude: Double, accuracy: Double? = nil, motion: SharedLocationMotion? = nil) {
+    public init?(latitude: Double, longitude: Double, accuracy: Double? = nil, motion: SharedLocationMotion? = nil,
+                 arrival: SharedLocationArrivalEstimate? = nil) {
         guard latitude.isFinite, longitude.isFinite, (-90...90).contains(latitude), (-180...180).contains(longitude) else {
             return nil
         }
@@ -45,18 +48,25 @@ public struct SharedLocationFix: Sendable, Equatable {
         self.longitude = longitude
         self.accuracy = accuracy.flatMap { $0.isFinite && $0 >= 0 ? min($0, SharedLocationContract.maxRadiusMeters) : nil }
         self.motion = motion
+        self.arrival = arrival
     }
 
-    private init(validated fix: SharedLocationFix, motion: SharedLocationMotion?) {
+    private init(validated fix: SharedLocationFix, motion: SharedLocationMotion?, arrival: SharedLocationArrivalEstimate?) {
         latitude = fix.latitude
         longitude = fix.longitude
         accuracy = fix.accuracy
         self.motion = motion
+        self.arrival = arrival
     }
 
     /// Le même relevé avec ce mouvement, ou sans aucun (`nil`) : une passerelle d'avant #19887 refuse la clé.
     public func withMotion(_ motion: SharedLocationMotion?) -> SharedLocationFix {
-        SharedLocationFix(validated: self, motion: motion)
+        SharedLocationFix(validated: self, motion: motion, arrival: arrival)
+    }
+
+    /// Le même relevé avec cette arrivée, ou sans aucune (`nil`) : une passerelle d'avant #24706 refuse la clé.
+    public func withArrival(_ arrival: SharedLocationArrivalEstimate?) -> SharedLocationFix {
+        SharedLocationFix(validated: self, motion: motion, arrival: arrival)
     }
 
     /// `location:share-update`, et la `position` de `location:share-start`.
@@ -64,6 +74,7 @@ public struct SharedLocationFix: Sendable, Equatable {
         var wire: [String: Any] = ["latitude": latitude, "longitude": longitude]
         if let accuracy { wire["accuracy"] = accuracy }
         if let motion { wire["motion"] = motion.rawValue }
+        if let arrival { wire["arrival"] = arrival.wire }
         return wire
     }
 
@@ -218,6 +229,17 @@ public struct SharedLocationStartRequest: Sendable, Equatable {
     /// La même charge, sa position portant ce mouvement ou aucun (`nil`). Une liste seule n'a pas de position.
     public func withMotion(_ motion: SharedLocationMotion?) -> SharedLocationStartRequest {
         SharedLocationStartRequest(validated: recipients, duration: duration, fix: fix?.withMotion(motion),
+                                   notifyRecipients: notifyRecipients, shareBattery: shareBattery, source: source,
+                                   replacesChosenPoint: replacesChosenPoint, untilStopped: untilStopped,
+                                   expectedStartedAt: expectedStartedAt)
+    }
+
+    /// La position part avec une arrivée (#24709).
+    public var carriesArrival: Bool { fix?.arrival != nil }
+
+    /// La même charge, sa position portant cette arrivée ou aucune (`nil`). Une liste seule n'a pas de position.
+    public func withArrival(_ arrival: SharedLocationArrivalEstimate?) -> SharedLocationStartRequest {
+        SharedLocationStartRequest(validated: recipients, duration: duration, fix: fix?.withArrival(arrival),
                                    notifyRecipients: notifyRecipients, shareBattery: shareBattery, source: source,
                                    replacesChosenPoint: replacesChosenPoint, untilStopped: untilStopped,
                                    expectedStartedAt: expectedStartedAt)

@@ -22,6 +22,8 @@ nonisolated struct ShareMyLocationRecipient: Identifiable, Equatable, Sendable {
 struct ShareMyLocationSheet: View {
     let recipients: [ShareMyLocationRecipient]
     private let recentStore: ShareRecentRecipientsProviding
+    /// Le trajet du compte (#24709) : posé au geste « Partager », jamais avant.
+    private let journeys: SharedLocationJourneyStore
 
     @ObservedObject private var center: SharedLocationSharingCenter
     @State private var chosen: Set<String>
@@ -44,6 +46,9 @@ struct ShareMyLocationSheet: View {
     @State private var askedReplacement: SharedLocationPointReplacement?
     /// Ma position déjà connue, pour la seule pilule « De passage à » (#19560) : jamais un relevé de plus.
     @State private var me: SharedLocationFix?
+    /// « Jusqu'à l'arrivée » (#24709) : la destination choisie, qui ne quitte jamais l'appareil.
+    @State private var destination: SharedLocationJourney?
+    @State private var choosingDestination = false
     @StateObject private var places = LocationPlaceNamer()
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openURL) private var openURL
@@ -53,8 +58,10 @@ struct ShareMyLocationSheet: View {
 
     init(recipients: [ShareMyLocationRecipient], center: SharedLocationSharingCenter = SharedLocationSharingHolder.center(),
          recents: ShareRecentRecipientsProviding = ShareRecentRecipientsStore.current(),
-         origin: SharedLocationShareOrigin = .spontaneous) {
+         origin: SharedLocationShareOrigin = .spontaneous,
+         journeys: SharedLocationJourneyStore = SharedLocationSharingHolder.journeys()) {
         self.recipients = recipients
+        self.journeys = journeys
         _precision = State(initialValue: origin.preselectedPrecision)
         self.recentStore = recents
         _recents = State(initialValue: recipients.count > 1 ? recents.recent() : [])
@@ -82,6 +89,12 @@ struct ShareMyLocationSheet: View {
                 ShareMyLocationSettingsSheet(precision: $precision, notify: $notify, battery: $battery,
                                              chosenNames: chosenNames, offersOptions: offersOptions)
             }
+            .sheet(isPresented: $choosingDestination) {
+                LocationPickerView(accentColor: MeeshyColors.brandPrimaryHex) { place in
+                    destination = SharedLocationJourney(place: place, now: Date())
+                    choosingDestination = false
+                }
+            }
             .confirmationDialog(ShareMyLocationCopy.replacePointTitle, isPresented: asksToReplacePoint,
                                 titleVisibility: .visible, presenting: askedReplacement) { asked in
                 Button(ShareMyLocationCopy.replacePointConfirm) { Task { await share(replacing: asked) } }
@@ -105,17 +118,27 @@ struct ShareMyLocationSheet: View {
                 ShareMyLocationRecipientPicker(recipients: recipients, recents: recents, chosen: chosen,
                                                onToggle: { chosen.formSymmetricDifference([$0]) }) {
                     if choosingPoint { ShareMyLocationPointCard(precision: precision, viewport: $pointViewport) }
+                    arrivalNote
                 }
             }
         case .form(listsPeople: false):
             scrolling {
                 if choosingPoint { ShareMyLocationPointCard(precision: precision, viewport: $pointViewport) }
+                arrivalNote
                 MeeshyNote(ShareMyLocationCopy.visibleWithin(names: chosenNames,
                                                              meters: LocationMapRules.visibleRadiusMeters(for: precision),
                                                              locale: locale),
                            lead: .systemImage("eye"))
                 MeeshyNote(ShareMyLocationCopy.footnote, lead: MeeshyNoteLead.none)
             }
+        }
+    }
+
+    /// L'heure d'arrivée ne se sert qu'en précision exacte : la feuille le dit quand la précision choisie la cache.
+    @ViewBuilder
+    private var arrivalNote: some View {
+        if ShareMyLocationArrivalChip.warnsExactOnly(destination: destination, precision: precision) {
+            MeeshyNote(ShareMyLocationArrivalCopy.exactOnly, lead: .systemImage("flag.checkered"))
         }
     }
 
@@ -190,10 +213,17 @@ struct ShareMyLocationSheet: View {
             shareTitle: ShareMyLocationCopy.send(count: recipients.count > 1 ? chosen.count : 0),
             isPending: center.isBusy,
             disabledReason: shareDisabledReason,
-            onDuration: { chosenTerm = $0 },
+            arrival: offersArrival ? ShareMyLocationArrivalChip.chip(destination: destination) : nil,
+            onDuration: {
+                chosenTerm = $0
+                destination = nil
+            },
             onSettings: { showsSettings = true },
             onShare: {
                 if choosingPoint { sharePoint() } else { Task { await share() } }
+            },
+            onArrival: {
+                if destination == nil { choosingDestination = true } else { destination = nil }
             }
         )
     }
@@ -201,7 +231,12 @@ struct ShareMyLocationSheet: View {
     /// Le terme choisi tant que la règle l'autorise : un « jusqu'à ce que j'arrête » que la sélection ne permet plus
     /// (une personne non-Sang ajoutée) redevient 1 heure.
     private var duration: SharedLocationShareTerm {
-        ShareMyLocationTermRule.effective(chosenTerm, opens: opensUntilStopped)
+        ShareMyLocationArrivalChip.term(ShareMyLocationTermRule.effective(chosenTerm, opens: opensUntilStopped),
+                                        destination: offersArrival ? destination : nil)
+    }
+
+    private var offersArrival: Bool {
+        ShareMyLocationArrivalChip.isOffered(served: center.servesArrival, choosingPoint: choosingPoint)
     }
 
     private var opensUntilStopped: Bool {
@@ -249,6 +284,8 @@ struct ShareMyLocationSheet: View {
     }
 
     private func share(replacing asked: SharedLocationPointReplacement? = nil) async {
+        beginJourney()
+        defer { if !center.roster.hasRecipients { journeys.end() } }
         let targets = recipients.filter { chosen.contains($0.userId) }
         let offers = center.servesShareOptions != false
         var sent: [String] = []
@@ -279,6 +316,16 @@ struct ShareMyLocationSheet: View {
         dismiss()
     }
 
+    /// « Partager » avec une destination pose le trajet AVANT le premier envoi : sa position part avec l'arrivée. Sans
+    /// destination, un trajet en cours continue pour la personne ajoutée ; sans partage en cours, il n'en reste aucun.
+    private func beginJourney() {
+        if offersArrival, let destination {
+            journeys.begin(destination)
+        } else if !center.roster.hasRecipients {
+            journeys.end()
+        }
+    }
+
     /// Le point se partage d'un geste, en mise à jour optimiste : la feuille se ferme aussitôt, et un refus revient en
     /// message. Aucun relevé n'est demandé à l'appareil.
     private func sharePoint() {
@@ -290,6 +337,7 @@ struct ShareMyLocationSheet: View {
         let memory = self.recentStore
         let precision = self.precision
         let duration = self.duration
+        journeys.end()
         HapticFeedback.success()
         dismiss()
         Task { @MainActor in

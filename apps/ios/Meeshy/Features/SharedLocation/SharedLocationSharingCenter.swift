@@ -75,6 +75,9 @@ final class SharedLocationSharingCenter: ObservableObject {
     /// La passerelle accepte-t-elle un partage sans fin entre Sangs (`acceptsUntilStopped`, #19616) ? Tant qu'elle ne
     /// l'a pas dit, « Jusqu'à ce que j'arrête » reste verrouillé.
     @Published private(set) var servesUntilStopped = false
+    /// La passerelle accepte-t-elle l'heure d'arrivée (`acceptsArrival`, #24706) ? Tant qu'elle ne l'a pas dit,
+    /// « Jusqu'à l'arrivée » n'est pas proposé (#24709).
+    @Published private(set) var servesArrival = false
 
     private let emitter: SharedLocationEmitting
     private let fixes: SharedLocationFixProviding
@@ -327,6 +330,16 @@ final class SharedLocationSharingCenter: ObservableObject {
         term != .untilStopped || servesUntilStopped
     }
 
+    /// Arrivé à destination (#24709) : tout le partage que CET appareil publie s'arrête, comme « Arrêter » pour chacun.
+    /// Une liste reçue d'un autre appareil n'est pas la sienne : il n'y touche pas.
+    @discardableResult
+    func stopForArrival() async -> SharedLocationShareProblem? {
+        await locked {
+            guard self.roster.hasRecipients, !self.received else { return nil }
+            return await self.stopAll()
+        }
+    }
+
     /// Ne plus montrer ma position à cette personne ; les autres gardent la leur. Si l'arrêt ne peut pas partir, la
     /// personne sort quand même de la liste et son retrait part dès que le réseau revient : on ne retouche jamais.
     @discardableResult
@@ -417,6 +430,7 @@ final class SharedLocationSharingCenter: ObservableObject {
         if truth.shareBattery != nil { servesShareOptions = true }
         if truth.acceptsManualSource { servesFixedPoint = true }
         if truth.acceptsUntilStopped { servesUntilStopped = true }
+        if truth.acceptsArrival { servesArrival = true }
         let before = roster
         let next = before.withServed(truth, now: now())
         guard next != before else {

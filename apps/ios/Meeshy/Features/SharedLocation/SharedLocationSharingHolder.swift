@@ -5,7 +5,7 @@ import MeeshySDK
 
 /// Le centre du compte connecté : un autre compte sur le même appareil repart d'une liste vide.
 enum SharedLocationSharingHolder {
-    private static var current: (userId: String, center: SharedLocationSharingCenter)?
+    private static var current: (userId: String, center: SharedLocationSharingCenter, journeys: SharedLocationJourneyStore)?
     private static var accountWatch: AnyCancellable?
 
     /// Le centre naît avec la session du compte, pas avec la première fiche ouverte : un retrait ou une échéance gardés
@@ -36,12 +36,26 @@ enum SharedLocationSharingHolder {
         )
     }
 
+    /// Le trajet « jusqu'à l'arrivée » du compte connecté (#24709), né avec son centre : un autre compte n'en hérite pas.
+    static func journeys() -> SharedLocationJourneyStore {
+        _ = center()
+        return current?.journeys ?? SharedLocationJourneyStore()
+    }
+
     static func center() -> SharedLocationSharingCenter {
         let userId = AuthManager.shared.currentUser?.id ?? ""
         if let current, current.userId == userId { return current.center }
         current?.center.abandon()
+        current?.journeys.end()
+        let journeys = SharedLocationJourneyStore()
+        let arrival = SharedLocationArrivalStop()
         let center = SharedLocationSharingCenter(
-            emitter: SharedLocationMotionTaggingEmitter(inner: SharedLocationSocketEmitter.shared, motion: SharedLocationMotionSource()),
+            emitter: SharedLocationArrivalTaggingEmitter(
+                inner: SharedLocationMotionTaggingEmitter(inner: SharedLocationSocketEmitter.shared, motion: SharedLocationMotionSource()),
+                journeys: journeys,
+                estimator: MapKitSharedLocationArrivalEstimator(),
+                onArrived: { arrival.fire() }
+            ),
             fixes: SharedLocationFixSource(),
             store: rosterStore(userId: userId),
             owner: userId,
@@ -55,8 +69,25 @@ enum SharedLocationSharingHolder {
             ownChanged: SharedLocationEvents.ownChanged,
             served: { try await SharedLocationServedRead.answer { try await RelationsService.shared.ownSharedLocation() } }
         )
-        current = (userId, center)
+        arrival.center = center
+        current = (userId, center, journeys)
         return center
+    }
+}
+
+/// L'arrivée arrête le partage HORS du verrou du centre : elle est constatée pendant un envoi qui le tient encore.
+@MainActor
+final class SharedLocationArrivalStop {
+    weak var center: SharedLocationSharingCenter?
+
+    nonisolated deinit {}
+
+    func fire() {
+        guard let center else { return }
+        Task {
+            guard await center.stopForArrival() == nil else { return }
+            FeedbackToastManager.shared.showSuccess(ShareMyLocationArrivalCopy.arrived)
+        }
     }
 }
 
