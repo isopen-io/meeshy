@@ -66,9 +66,11 @@ public enum AvatarContext: Sendable {
         }
     }
 
+    /// L'auteur d'un commentaire porte son anneau et son humeur comme partout
+    /// ailleurs (#24936) ; l'anneau y reste fixe (`animatesStoryRing`).
     public var showsStoryRing: Bool {
         switch self {
-        case .storyViewer, .storyViewerRow, .postComment, .postReaction, .typingIndicator, .profileEdit:
+        case .storyViewer, .storyViewerRow, .postReaction, .typingIndicator, .profileEdit:
             return false
         default: return true
         }
@@ -76,7 +78,7 @@ public enum AvatarContext: Sendable {
 
     public var showsMoodBadge: Bool {
         switch self {
-        case .storyViewer, .postComment, .postReaction, .typingIndicator,
+        case .storyViewer, .postReaction, .typingIndicator,
              .profileEdit, .userListItem, .notification:
             return false
         default: return true
