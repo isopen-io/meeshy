@@ -1,5 +1,6 @@
 import SwiftUI
 import MeeshyUI
+import MeeshySDK
 
 /// **Le vocal vit dans la bande, et la ligne reste vivante** (planche du porteur,
 /// `docs/product/barre-de-saisie-une-ligne/README.md` § I, #24360).
