@@ -1865,3 +1865,12 @@ Journal, pas pilotage : l'état de chaque tâche vit dans son issue GitHub, qui 
 - Témoins : `MentionSuggestionRuleTests` (tableau `openCommunity` + 3), `ConversationOpenCommunityTests` (5, décodage et cache), `MentionContactsFirstTests` (6). iOS ne compile pas en conteneur : preuve par `ios.yml`. Gardes locales : `check_house_rules.sh`, `check_cohesion_budget.sh`, `check_test_registration.sh`, couleurs d'accent, vertes.
 - Pas de revue `auditeur-adversarial` : lot client de suggestions, la passerelle reste l'autorité à l'envoi (#24602), aucune route ni donnée nouvelle.
 - Prochain lot recommandé : #24605 (Android), puis #24762.
+
+## 2026-12-19 — reprise demandée par le porteur (10:24 UTC)
+
+- Demande : « Complète et crée les PRs liées ». Les six branches poussées le 2026-12-18 vers 13:02 UTC étaient déjà fusionnées (#24508 pastilles de création, #24514 recherche globale iOS #24500, #24513 contrat des chaînes Android) ou doublons de #24508 (`-18318-pastilles`, `-18318-creation-pastilles`, `-18318-pastilles-creation`, `-web-gestes`) : aucune PR à ouvrir pour elles.
+- Reste de #18318 relevé : « Rejoindre → Quitter » soldé par #24564, fondus de `Sheet` / `ConfirmDialog` déjà sur `dev` (#18362). Seul N5 restait.
+- Lot : #18318 N5, web. « Inviter » pousse `/communities/:id/invite` (miroir `Route.communityInvite`) depuis le détail et depuis les Membres, au lieu d'une feuille modale. Le chevron revient à l'écran d'origine (`returnToOrigin`) ; l'envoi aussi (`leaveToOrigin`, `lib/view/header-back.ts`), et le bilan s'y dit par `handInviteStatus`, que le détail et les Membres écoutent pendant qu'ils sont montés (`useHandedInviteStatus`).
+- Décision produit posée au porteur (écran poussé ou modale assumée par une D-n) ; la PR reste en brouillon jusqu'à sa réponse.
+- Témoins : `community-invite-route.test.tsx` (4, poussés rouges : 3 rouges sur l'arbre d'avant). Gates : `tsc --noEmit` web 0 ; cliquets transverses web 1 057/1 057 ; voie de parité + communautés 7 456/7 456.
+- Reste : le libellé du chevron de l'écran « Inviter » (et des Membres) dit « Revenir aux communautés » alors qu'il revient au détail.
