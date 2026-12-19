@@ -6,11 +6,13 @@
  * @jest-environment node
  */
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
+import rateLimit from '@fastify/rate-limit';
 import { E2EE_ERROR_CODES, LIBSIGNAL_PROTOCOL } from '@meeshy/shared/types/e2ee-directory';
 import { E2EE_LIVE_LOCATION_CAPABILITY } from '@meeshy/shared/types/e2ee-live-location-relay';
 import { liveLocationPointRateLimit, registerE2EELiveLocationRoutes } from '../e2ee-live-location';
 import { createE2EELiveLocationRelay, type LiveLocationPointDelivery } from '../../services/e2ee/E2EELiveLocationRelay';
 import { createFakeE2EEStore } from '../../services/e2ee/__tests__/fake-e2ee-store';
+import { SEALED_POINT } from '../../services/e2ee/__tests__/sealed-point-fixture';
 
 const ALICE = 'a1'.repeat(12);
 const BOB = 'b2'.repeat(12);
@@ -18,7 +20,7 @@ const CONVERSATION = 'f6'.repeat(12);
 const SESSIONS: Record<string, string> = { alice: 'c3'.repeat(12), bob: 'd4'.repeat(12) };
 const USERS: Record<string, string> = { alice: ALICE, bob: BOB };
 
-async function buildApp() {
+async function buildApp(options: { readonly rateLimited?: boolean } = {}) {
   const store = createFakeE2EEStore();
   const capabilities = [E2EE_LIVE_LOCATION_CAPABILITY];
   store.collections.E2EEDevice.insert({ userId: ALICE, deviceId: 1, registrationId: 101, sessionId: SESSIONS.alice, identityKey: 'ik', platform: 'ios', capabilities });
@@ -27,11 +29,14 @@ async function buildApp() {
   store.collections.Participant.insert({ conversationId: CONVERSATION, userId: ALICE });
   store.collections.Participant.insert({ conversationId: CONVERSATION, userId: BOB });
   const app: FastifyInstance = Fastify({ logger: false, ajv: { customOptions: { strict: false } } });
+  if (options.rateLimited) await app.register(rateLimit, { global: false });
   const auth = async (request: FastifyRequest) => {
     const who = String(request.headers['x-test-user'] ?? '');
-    (request as unknown as { authContext: unknown }).authContext = USERS[who]
-      ? { isAuthenticated: true, isAnonymous: false, userId: USERS[who], sessionId: SESSIONS[who] }
-      : { isAuthenticated: false, isAnonymous: true };
+    (request as unknown as { authContext: unknown }).authContext = who === 'alice-without-session'
+      ? { isAuthenticated: true, isAnonymous: false, userId: ALICE }
+      : USERS[who]
+        ? { isAuthenticated: true, isAnonymous: false, userId: USERS[who], sessionId: SESSIONS[who] }
+        : { isAuthenticated: false, isAnonymous: true };
   };
   const delivered: LiveLocationPointDelivery[] = [];
   registerE2EELiveLocationRoutes(app, {
@@ -45,7 +50,7 @@ async function buildApp() {
 const point = (overrides: Record<string, unknown> = {}) => ({
   protocol: LIBSIGNAL_PROTOCOL,
   senderDeviceId: 1,
-  body: 'c2VuZGVyLWtleQ==',
+  body: SEALED_POINT,
   recipients: [{ userId: BOB, deviceId: 1, registrationId: 201 }],
   ...overrides,
 });
@@ -75,6 +80,27 @@ describe('POST /e2ee/conversations/:conversationId/live-location/points', () => 
     expect([invalid.statusCode, anonymous.statusCode, privateKey.statusCode]).toEqual([400, 401, 400]);
     expect(invalid.json()).toMatchObject({ code: E2EE_ERROR_CODES.ENVELOPES_INVALID });
     expect(delivered).toHaveLength(0);
+  });
+
+  it("refuse 401 un compte authentifié sans session d'appareil, et une position en clair encodée en base64 (400)", async () => {
+    const { app, delivered } = await buildApp();
+
+    const withoutSession = await post(app, 'alice-without-session', point());
+    const cleartext = await post(app, 'alice', point({ body: Buffer.from('{"lat":48.85,"lng":2.35}').toString('base64') }));
+
+    expect([withoutSession.statusCode, cleartext.statusCode]).toEqual([401, 400]);
+    expect(delivered).toHaveLength(0);
+  });
+
+  it('la route compte ses points par COMPTE, au plafond du seau des points', async () => {
+    const { app } = await buildApp({ rateLimited: true });
+
+    const alice = await Promise.all(Array.from({ length: liveLocationPointRateLimit.max + 1 }, () => post(app, 'alice', point())));
+    const bob = await post(app, 'bob', point({ senderDeviceId: 1, recipients: [{ userId: ALICE, deviceId: 1, registrationId: 101 }] }));
+
+    expect(alice.filter((res) => res.statusCode === 200)).toHaveLength(liveLocationPointRateLimit.max);
+    expect(alice.filter((res) => res.statusCode === 429)).toHaveLength(1);
+    expect(bob.statusCode).toBe(200);
   });
 
   it('rend le refus Sesame (409) avec son écart', async () => {

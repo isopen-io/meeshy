@@ -17,6 +17,7 @@ import {
   listenE2EELiveLocationPoints,
   type LiveLocationPointCaller,
 } from '../E2EELiveLocationPointHandler';
+import { SEALED_POINT } from '../../../services/e2ee/__tests__/sealed-point-fixture';
 
 const ALICE = 'a1'.repeat(12);
 const BOB = 'b2'.repeat(12);
@@ -50,7 +51,7 @@ const payload = (overrides: Record<string, unknown> = {}) => ({
   conversationId: CONVERSATION,
   protocol: LIBSIGNAL_PROTOCOL,
   senderDeviceId: 1,
-  body: 'c2VuZGVyLWtleQ==',
+  body: SEALED_POINT,
   recipients: [{ userId: BOB, deviceId: 1, registrationId: 201 }],
   ...overrides,
 });
@@ -84,6 +85,15 @@ describe('e2ee:send-live-location-point', () => {
       E2EE_ERROR_CODES.ENVELOPES_INVALID,
       E2EE_ERROR_CODES.ENVELOPES_INVALID,
     ]);
+    expect(delivered).toHaveLength(0);
+  });
+
+  it("lit la session de la SOCKET, jamais celle que la charge déclarerait : une autre session ne s'approprie pas l'appareil d'Alice", async () => {
+    const { points, delivered } = seeded();
+
+    const ack = await handleE2EELiveLocationPoint(socketOf('ee'.repeat(12)), payload({ sessionId: ALICE_SESSION }), { points, callerOf: alice });
+
+    expect(ack).toMatchObject({ success: false, code: E2EE_ERROR_CODES.DEVICE_NOT_BOUND });
     expect(delivered).toHaveLength(0);
   });
 

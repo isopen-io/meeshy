@@ -8,6 +8,8 @@ import { LIBSIGNAL_PROTOCOL } from '../types/e2ee-directory';
 import {
   E2EE_LIVE_LOCATION_POINT_BODY_MAX,
   E2EE_LIVE_LOCATION_POINT_RECIPIENTS_MAX,
+  E2EE_LIVE_LOCATION_POINT_SEALED_BYTES,
+  E2EE_LIVE_LOCATION_POINT_VERSION_BYTE,
   E2EE_RELAY_FEATURES,
   e2eeLiveLocationPointRequestSchema,
   e2eeLiveLocationPointSocketPayloadSchema,
@@ -15,10 +17,14 @@ import {
 
 const BOB = 'b2'.repeat(12);
 
+/** Un corps scellé de `length` octets, dont le premier est `version` (622 octets = la mesure libsignal). */
+const sealed = (length = 622, version = E2EE_LIVE_LOCATION_POINT_VERSION_BYTE) =>
+  Buffer.from([version, ...Array.from({ length: length - 1 }, (_, index) => (index * 37) % 256)]).toString('base64');
+
 const request = (overrides: Record<string, unknown> = {}) => ({
   protocol: LIBSIGNAL_PROTOCOL,
   senderDeviceId: 1,
-  body: 'cG9pbnQ=',
+  body: sealed(),
   recipients: [{ userId: BOB, deviceId: 1, registrationId: 201 }],
   ...overrides,
 });
@@ -31,13 +37,30 @@ describe('un point de position chiffré', () => {
     expect(parsed.recipients).toHaveLength(1);
   });
 
-  it('borne le corps : exactement la borne passe, un caractère de plus non', () => {
-    const fits = 'A'.repeat(E2EE_LIVE_LOCATION_POINT_BODY_MAX);
-    const over = 'A'.repeat(E2EE_LIVE_LOCATION_POINT_BODY_MAX + 4);
+  it("n'admet qu'un SenderKeyMessage scellé à la taille du palier, bornes comprises", () => {
+    const { min, max } = E2EE_LIVE_LOCATION_POINT_SEALED_BYTES;
+    const admits = (body: string) => e2eeLiveLocationPointRequestSchema.safeParse(request({ body })).success;
 
-    expect(e2eeLiveLocationPointRequestSchema.safeParse(request({ body: fits })).success).toBe(true);
-    expect(e2eeLiveLocationPointRequestSchema.safeParse(request({ body: over })).success).toBe(false);
+    expect([admits(sealed(min)), admits(sealed(max))]).toEqual([true, true]);
+    expect([admits(sealed(min - 1)), admits(sealed(max + 1))]).toEqual([false, false]);
+  });
+
+  it('refuse une position en clair encodée en base64 : le repli silencieux en clair ne passe pas', () => {
+    const cleartext = Buffer.from('{"lat":48.85,"lng":2.35}').toString('base64');
+    const paddedCleartext = Buffer.from(JSON.stringify({ lat: 48.85, lng: 2.35 }).padEnd(622, ' ')).toString('base64');
+
+    expect(e2eeLiveLocationPointRequestSchema.safeParse(request({ body: cleartext })).success).toBe(false);
+    expect(e2eeLiveLocationPointRequestSchema.safeParse(request({ body: paddedCleartext })).success).toBe(false);
+  });
+
+  it("refuse un corps à la bonne taille dont l'octet de version n'est pas celui d'un SenderKeyMessage", () => {
+    expect(e2eeLiveLocationPointRequestSchema.safeParse(request({ body: sealed(622, 0x32) })).success).toBe(false);
+  });
+
+  it("refuse un base64 mal formé et tient la borne de caractères au-dessus du plus long corps scellé", () => {
     expect(e2eeLiveLocationPointRequestSchema.safeParse(request({ body: 'pas du base64!' })).success).toBe(false);
+    expect(e2eeLiveLocationPointRequestSchema.safeParse(request({ body: sealed().slice(0, -1) })).success).toBe(false);
+    expect(sealed(E2EE_LIVE_LOCATION_POINT_SEALED_BYTES.max).length).toBeLessThanOrEqual(E2EE_LIVE_LOCATION_POINT_BODY_MAX);
   });
 
   it('borne la liste des appareils et refuse une liste vide', () => {

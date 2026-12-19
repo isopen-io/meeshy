@@ -41,16 +41,58 @@ export const E2EE_LIVE_LOCATION_CAPABILITY = 'live-location-v1' as const;
 export const E2EE_LIVE_LOCATION_POINT_PADDED_BYTES = 512;
 
 /**
- * Le plus long corps admis, en caractères base64. Un clair de 512 octets donne
- * un `SenderKeyMessage` de 622 octets (mesuré, libsignal 0.106.2), soit 832
- * caractères.
+ * Le plus long corps admis, en caractères base64 : une borne de LECTURE, posée
+ * avant tout décodage, au-dessus du plus long corps scellé (672 octets, soit
+ * 896 caractères). La forme elle-même est jugée par `isSealedLiveLocationPoint`.
  */
 export const E2EE_LIVE_LOCATION_POINT_BODY_MAX = 1024;
+
+/**
+ * L'octet de tête d'un `SenderKeyMessage` libsignal (version 3 dans les deux
+ * quartets). Un corps qui ne commence pas par lui n'a pas été scellé par une
+ * Sender Key : la passerelle le refuse plutôt que de relayer un clair (#24660).
+ */
+export const E2EE_LIVE_LOCATION_POINT_VERSION_BYTE = 0x33;
+
+/**
+ * La fenêtre de taille, en OCTETS décodés, d'un point scellé. Le clair rempli à
+ * 512 octets devient 528 sous AES-CBC (un bloc de bourrage), auxquels s'ajoutent
+ * l'octet de version, l'en-tête protobuf (distribution, chaîne, itération) et
+ * la signature XEdDSA de 64 octets : 622 à 623 octets mesurés sur 300 scellés
+ * (libsignal 0.106.2). La fenêtre laisse 30 octets de jeu de part et d'autre de
+ * la mesure, pour une évolution de l'en-tête, et refuse tout ce qui n'a pas été
+ * rempli au palier : la taille ne dit pas quels champs le point porte.
+ */
+export const E2EE_LIVE_LOCATION_POINT_SEALED_BYTES = {
+  min: E2EE_LIVE_LOCATION_POINT_PADDED_BYTES + 80,
+  max: E2EE_LIVE_LOCATION_POINT_PADDED_BYTES + 160,
+} as const;
 
 /** Le plus grand nombre d'appareils destinataires d'un point. */
 export const E2EE_LIVE_LOCATION_POINT_RECIPIENTS_MAX = 32;
 
 const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
+
+const BASE64_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+
+/** La longueur décodée d'un base64 bien formé, sans le décoder (isomorphe : ni `Buffer` ni `atob`). */
+function decodedByteLength(body: string): number {
+  const padding = body.endsWith('==') ? 2 : body.endsWith('=') ? 1 : 0;
+  return (body.length / 4) * 3 - padding;
+}
+
+/** Le premier octet décodé, lu sur les deux premiers caractères. */
+function firstDecodedByte(body: string): number {
+  return (BASE64_ALPHABET.indexOf(body.charAt(0)) << 2) | (BASE64_ALPHABET.indexOf(body.charAt(1)) >> 4);
+}
+
+/** Vrai d'un corps qui a la forme d'un `SenderKeyMessage` rempli au palier. */
+export function isSealedLiveLocationPoint(body: string): boolean {
+  if (body.length % 4 !== 0 || !BASE64.test(body)) return false;
+  const bytes = decodedByteLength(body);
+  const { min, max } = E2EE_LIVE_LOCATION_POINT_SEALED_BYTES;
+  return bytes >= min && bytes <= max && firstDecodedByte(body) === E2EE_LIVE_LOCATION_POINT_VERSION_BYTE;
+}
 
 const objectId = z.string().regex(/^[a-f0-9]{24}$/, 'identifiant attendu');
 
@@ -66,7 +108,10 @@ export type E2EELiveLocationRecipient = z.infer<typeof e2eeLiveLocationRecipient
 export const e2eeLiveLocationPointRequestSchema = z.object({
   protocol: z.literal(LIBSIGNAL_PROTOCOL),
   senderDeviceId: e2eeDeviceIdSchema,
-  body: z.string().min(4).max(E2EE_LIVE_LOCATION_POINT_BODY_MAX).regex(BASE64, 'base64 attendu'),
+  body: z
+    .string()
+    .max(E2EE_LIVE_LOCATION_POINT_BODY_MAX)
+    .refine(isSealedLiveLocationPoint, 'SenderKeyMessage scellé au palier attendu'),
   recipients: z.array(e2eeLiveLocationRecipientSchema).min(1).max(E2EE_LIVE_LOCATION_POINT_RECIPIENTS_MAX),
   unapprovedOwnDevices: z.array(e2eeDeviceIdSchema).max(E2EE_LIVE_LOCATION_POINT_RECIPIENTS_MAX).default([]),
 });

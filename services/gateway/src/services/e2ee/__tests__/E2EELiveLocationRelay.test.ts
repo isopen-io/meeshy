@@ -13,6 +13,7 @@ import {
 import { E2eeRelayRefusedError } from '../e2ee-relay-errors';
 import { createE2EELiveLocationRelay, type LiveLocationPointDelivery } from '../E2EELiveLocationRelay';
 import { createFakeE2EEStore } from './fake-e2ee-store';
+import { SEALED_POINT } from './sealed-point-fixture';
 
 const ALICE = 'a1'.repeat(12);
 const BOB = 'b2'.repeat(12);
@@ -72,7 +73,7 @@ const recipient = (userId: string, deviceId: number, registrationId: number) => 
 const point = (overrides: Partial<E2EELiveLocationPointRequest> = {}): E2EELiveLocationPointRequest => ({
   protocol: LIBSIGNAL_PROTOCOL,
   senderDeviceId: 1,
-  body: 'c2VuZGVyLWtleQ==',
+  body: SEALED_POINT,
   recipients: [recipient(ALICE, 2, 102), recipient(BOB, 1, 201)],
   unapprovedOwnDevices: [],
   ...overrides,
@@ -111,11 +112,11 @@ describe('un point de position chiffré', () => {
     expect(delivered).toEqual([
       {
         recipient: recipient(ALICE, 2, 102),
-        point: { conversationId: CONVERSATION, senderUserId: ALICE, senderDeviceId: 1, body: 'c2VuZGVyLWtleQ==', relayedAt: NOW.toISOString() },
+        point: { conversationId: CONVERSATION, senderUserId: ALICE, senderDeviceId: 1, body: SEALED_POINT, relayedAt: NOW.toISOString() },
       },
       {
         recipient: recipient(BOB, 1, 201),
-        point: { conversationId: CONVERSATION, senderUserId: ALICE, senderDeviceId: 1, body: 'c2VuZGVyLWtleQ==', relayedAt: NOW.toISOString() },
+        point: { conversationId: CONVERSATION, senderUserId: ALICE, senderDeviceId: 1, body: SEALED_POINT, relayedAt: NOW.toISOString() },
       },
     ]);
   });
