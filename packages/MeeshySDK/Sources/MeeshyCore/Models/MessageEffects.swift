@@ -193,6 +193,10 @@ public enum MessageTextScale {
 
     public static func factor(_ step: Int) -> Double { factors[clamped(step)] ?? 1 }
 
+    /// Le facteur d'un COMMENTAIRE (#24745) : la moitié de l'écart d'un message à la
+    /// taille de base, de 0,9 à 1,75. Miroir de `commentTextScaleFactor` (`message-text-scale.ts`).
+    public static func commentFactor(_ step: Int) -> Double { 1 + (factor(step) - 1) / 2 }
+
     /// Glisser vers le HAUT (translation négative) agrandit, vers le BAS réduit.
     public static func step(forVerticalTranslation translation: Double) -> Int {
         clamped(Int((-translation / stepDistance).rounded()))
