@@ -104,10 +104,12 @@ struct PackElementStage: View {
         .clipShape(RoundedRectangle(cornerRadius: compact ? MeeshyRadius.sm : MeeshyRadius.md))
     }
 
-    /// Une bannière 3:1 et, sous elle, l'avatar qui la chevauche — comme la fiche de profil.
+    /// Une bannière et, sous elle, l'avatar qui la chevauche — comme la fiche de profil : la hauteur d'une fiche
+    /// (`card`) et la morsure de la loi. En vignette, l'art seul, au rapport de la loi.
     private func profileHeader<Banner: View>(width: CGFloat, @ViewBuilder banner: () -> Banner) -> some View {
-        let bannerHeight = width / 3
+        let bannerHeight = compact ? width / EntityBannerLayout.aspect : EntityBannerLayout.height(.card, width: width)
         let avatar = bannerHeight * 0.55
+        let bite = EntityBannerLayout.avatarOverlap(footprint: avatar)
         return VStack(spacing: 0) {
             Color.clear
                 .frame(width: width, height: bannerHeight)
@@ -116,8 +118,8 @@ struct PackElementStage: View {
             if !compact {
                 MeeshyAvatar(name: wearer.name, context: .custom(avatar), accentColor: wearer.accentHex, avatarURL: wearer.avatarURL)
                     .overlay(Circle().stroke(Color(uiColor: .systemBackground), lineWidth: 3))
-                    .offset(y: -avatar / 2)
-                    .padding(.bottom, -avatar / 2)
+                    .offset(y: -bite)
+                    .padding(.bottom, -bite)
                 Text(wearer.name)
                     .font(MeeshyFont.relative(17, weight: .semibold, design: .rounded))
                     .foregroundStyle(.primary)
@@ -131,7 +133,7 @@ struct PackElementStage: View {
     private var wornBanner: some View {
         switch ProfileDecorResolver.bannerPaint(photo: wearer.bannerURL, decor: wearer.decor?.banner) {
         case .photo(let url):
-            CachedBannerImage(urlString: url, thumbHash: wearer.bannerThumbHash, fallbackColor: wearer.accentHex, height: 120)
+            CachedBannerImage(urlString: url, thumbHash: wearer.bannerThumbHash, fallbackColor: wearer.accentHex, surface: .card)
         case .design(let design):
             BannerDesignView(design: design, isDark: isDark, accentHex: wearer.accentHex, animates: animates)
         case .plain:

@@ -148,13 +148,13 @@ final class ComposerRecordingGestureTests: XCTestCase {
         XCTAssertEqual(track.lockProgress, 0)
     }
 
-    /// #24360, #24624 — la bande lit le doigt : point rouge pendant le maintien, ■ mains libres, et elle reste
-    /// visible au-dessus de la capsule du maintien.
-    func test_band_readsTheFinger_andStaysAboveTheHoldCapsule() throws {
+    /// #24360, #24624, #24717 — la bande lit le doigt : point rouge pendant le maintien, ■ mains libres ; pendant le
+    /// maintien, la plaque la couvre avec la rangée et porte elle-même le spectre et le compteur.
+    func test_band_readsTheFinger_andLivesInTheHoldArea() throws {
         let band = AppSourceGuard.stripComments(try AppSourceGuard.unit(Self.bandPath))
         XCTAssertTrue(band.contains("ComposerVoiceBandLaw.mark(fingerDown: hold.isFingerDown, phase: hold.phase)"),
                       "le point rouge et le ■ se lisent sur le doigt posé, par la loi")
-        XCTAssertFalse(band.contains("ComposerHoldCapsuleLaw.morphs(hold)"), "pendant le maintien, la bande ne s'efface pas : son onde reste au-dessus")
+        XCTAssertFalse(band.contains("ComposerHoldCapsuleLaw.morphs(hold)"), "la bande ne décide pas seule de s'effacer : la plaque la couvre")
         let layout = AppSourceGuard.stripComments(try AppSourceGuard.unit(Self.layoutPath))
         let row = try XCTUnwrap(layout.range(of: "private var composerRow: some View {"))
         let area = try XCTUnwrap(layout.range(of: ".modifier(ComposerRecordingHoldArea("))

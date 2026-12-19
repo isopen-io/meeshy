@@ -178,8 +178,13 @@
     <string name="composer_attach_photo">Fotos</string>
     <string name="composer_attach_sticker_tile">Figurinha</string>
     <string name="composer_recording_cancel">Cancelar a gravação</string>
+    <string name="composer_recording_in_progress">Gravação em andamento</string>
     <string name="composer_recording_send">Enviar a mensagem de voz</string>
+    <string name="composer_recording_slide_to_cancel">Deslize para cancelar</string>
+    <string name="composer_recording_slide_up_to_keep">Deslize para cima para manter</string>
+    <string name="composer_recording_stop">Parar e anexar o áudio</string>
     <string name="composer_recording_stop_and_attach">Parar e adicionar aos anexos</string>
+    <string name="composer_recording_stop_and_attach_hint">Adiciona a mensagem de voz aos anexos para editá-la antes de enviar</string>
     <string name="connection_a11y_with_user">%1$s — %2$s</string>
     <string name="connection_action_accept">Aceitar</string>
     <string name="connection_action_add">Adicionar</string>

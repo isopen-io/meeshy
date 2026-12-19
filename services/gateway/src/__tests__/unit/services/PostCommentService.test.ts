@@ -166,6 +166,41 @@ describe('PostCommentService — isLikedByMe sur un commentaire', () => {
   });
 });
 
+describe('PostCommentService — le détail des réactions d un commentaire (#24713)', () => {
+  // `likeCount` est le TOTAL de toutes les réactions : un client qui affiche
+  // quatre emojis doit pouvoir dire combien chacun en a reçu. La colonne
+  // `reactionSummary` (emoji → compte) est déjà tenue à l'écriture ; ce témoin
+  // assert sur la REQUÊTE (projection) ET sur la valeur servie.
+
+  it('demande et sert reactionSummary sur les commentaires', async () => {
+    mockPostCommentFindMany.mockResolvedValue([
+      { ...makeComment('68d0000000000000000000d1'), reactionSummary: { '❤️': 2, '👍': 1 } },
+    ]);
+    mockCommentReactionFindMany.mockResolvedValue([]);
+
+    const service = new PostCommentService(mockPrisma);
+    const result = await service.getComments('post-1', undefined, 20, 'user-1');
+
+    const args = mockPostCommentFindMany.mock.calls[0][0] as { select: Record<string, unknown> };
+    expect(args.select.reactionSummary).toBe(true);
+    expect(result.items[0]).toHaveProperty('reactionSummary', { '❤️': 2, '👍': 1 });
+  });
+
+  it('demande et sert reactionSummary sur les RÉPONSES', async () => {
+    mockPostCommentFindMany.mockResolvedValue([
+      { ...makeComment('68d0000000000000000000d2'), reactionSummary: { '🤣': 3 } },
+    ]);
+    mockCommentReactionFindMany.mockResolvedValue([]);
+
+    const service = new PostCommentService(mockPrisma);
+    const result = await service.getReplies('68d0000000000000000000c1', undefined, 20, 'user-1');
+
+    const args = mockPostCommentFindMany.mock.calls[0][0] as { select: Record<string, unknown> };
+    expect(args.select.reactionSummary).toBe(true);
+    expect(result.items[0]).toHaveProperty('reactionSummary', { '🤣': 3 });
+  });
+});
+
 describe('PostCommentService.getComments', () => {
   it('returns currentUserReactions: [] when the user has not reacted to any comment', async () => {
     const comment = makeComment('68d0000000000000000000c1');

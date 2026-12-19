@@ -171,9 +171,8 @@ struct CommentsSheetView: View {
     var likedIdsSeeder: @MainActor ([FeedComment]) -> Void {
         let storage: State<CommentHeartLedger> = _hearts
         return { comments in
-            let seeded = Self.computeLikedIds(from: comments)
-            guard !seeded.isEmpty else { return }
-            storage.wrappedValue.markLiked(seeded)
+            guard comments.contains(where: { $0.currentUserReactions?.isEmpty == false }) else { return }
+            storage.wrappedValue.seed(from: comments)
         }
     }
 
@@ -256,8 +255,8 @@ struct CommentsSheetView: View {
                                     onToggleThread: {
                                         Task { await toggleThread(comment.id) }
                                     },
-                                    onLikeComment: { commentId in
-                                        Task { await toggleCommentLike(commentId: commentId) }
+                                    onLikeComment: { commentId, emoji in
+                                        Task { await toggleCommentLike(commentId: commentId, emoji: emoji) }
                                     },
                                     onDeleteComment: { target in
                                         Task { await deleteComment(target) }
@@ -467,13 +466,14 @@ struct CommentsSheetView: View {
 
     // MARK: - Comment Like Toggle
 
-    private func toggleCommentLike(commentId: String) async {
-        guard let wasLiked = hearts.begin(commentId) else { return }
+    private func toggleCommentLike(commentId: String, emoji: String) async {
+        guard let wasLiked = hearts.begin(commentId, emoji: emoji) else { return }
         // La réaction socket ❤️ (repli REST, `CommentHeartTransport`) est la
         // SOURCE UNIQUE du like de commentaire (le gateway synchronise
         // `likeCount = count(CommentReaction)` — CS1) : aucun second appel REST.
-        let delivered = await CommentHeartTransport.deliver(wasLiked: wasLiked, commentId: commentId, postId: post.id)
-        hearts.settle(commentId, wasLiked: wasLiked, delivered: delivered)
+        let delivered = await CommentHeartTransport.deliver(wasLiked: wasLiked, commentId: commentId,
+                                                            postId: post.id, emoji: emoji)
+        hearts.settle(commentId, emoji: emoji, wasLiked: wasLiked, delivered: delivered)
     }
 
     // MARK: - Comment Send (optimistic, with single media)

@@ -21,6 +21,8 @@ struct UnifiedMapPeopleRail: View {
     let onExpand: () -> Void
 
     static let avatarSize: CGFloat = 36
+    /// Ce que porte un avatar du rail, projeté de la loi des badges sur son empreinte.
+    static var badges: AvatarBadgeLayout { AvatarBadgeLayout(footprint: avatarSize) }
     static let width: CGFloat = MeeshyControlSize.tapTarget + MeeshySpacing.sm * 2
     /// Une entrée : la cible de 44 pt, puis son nom en petit.
     static let entryHeight: CGFloat = MeeshyControlSize.tapTarget + MeeshySpacing.xxs + nameHeight
@@ -138,10 +140,10 @@ struct UnifiedMapRailCell: View, Equatable {
                 .allowsHitTesting(entry.kind == .person)
                 .accessibilityHidden(true)
                 .modifier(AvatarBatteryOverlay(userId: entry.kind == .person ? entry.id : nil, avatarSize: size))
-                .overlay(alignment: .topLeading) {
+                .overlay {
                     if let myBattery {
-                        UnifiedMapSelfBatteryGlyph(battery: myBattery, avatarSize: size).equatable()
-                            .modifier(AvatarBatteryPlacement(avatarSize: size))
+                        UnifiedMapSelfBatteryGlyph(battery: myBattery, layout: UnifiedMapPeopleRail.badges).equatable()
+                            .avatarBadge(in: .topLeading, of: UnifiedMapPeopleRail.badges)
                     }
                 }
         } else {
@@ -179,20 +181,18 @@ struct UnifiedMapRailCell: View, Equatable {
     }
 }
 
-/// MA batterie posée en haut à gauche de mon avatar, sur la carte et dans le rail (#24115) : le même dessin que celle
-/// d'un ami (`BatteryGlyph`), le niveau écrit dans l'icône quand elle est assez grande. Le pourcentage est sur ma fiche.
+/// MA batterie posée en haut à gauche de mon avatar, sur la carte et dans le rail (#24115) : la capsule d'un ami
+/// (`AvatarBatteryBadge`), à la taille que la loi des badges donne à l'empreinte de l'avatar, le niveau écrit dans
+/// l'icône quand la loi le permet. Sous son seuil, rien ne se peint. Le pourcentage est sur ma fiche.
 struct UnifiedMapSelfBatteryGlyph: View, Equatable {
     let battery: UnifiedMapSelfBattery
-    let avatarSize: CGFloat
+    let layout: AvatarBadgeLayout
 
     var body: some View {
-        let size = BatteryGlyph.size(onAvatar: avatarSize)
-        MeeshyBatteryLevelIcon(level: battery.level, charging: battery.charging, tint: tint,
-                               height: BatteryGlyph.iconHeight(size: size)).equatable()
-            .padding(.horizontal, size * 0.12)
-            .frame(height: size)
-            .background(Capsule().fill(Color.black.opacity(0.55)))
-            .accessibilityHidden(true)
+        if layout.drawsCornerBadge {
+            AvatarBatteryBadge(level: battery.level, charging: battery.charging, tint: tint, layout: layout).equatable()
+                .accessibilityHidden(true)
+        }
     }
 
     private var tint: Color {

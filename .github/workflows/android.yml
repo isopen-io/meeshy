@@ -49,6 +49,7 @@ on:
       # un vecteur qui change sans que la CI Android tourne laisse le miroir diverger en silence (#12822).
       - 'packages/shared/fixtures/**'
       - 'packages/shared/design/sticker-packs/aliases.json'
+      - 'packages/shared/design/appearance/**'
       # Le miroir des cercles relit aussi la TABLE TypeScript (seuils, ensembles, échelle) : un seuil
       # assoupli sans que les cas communs bougent doit faire tourner la CI Android (#13927).
       - 'packages/shared/utils/relation-levels.ts'
@@ -83,6 +84,7 @@ on:
       # un vecteur qui change sans que la CI Android tourne laisse le miroir diverger en silence (#12822).
       - 'packages/shared/fixtures/**'
       - 'packages/shared/design/sticker-packs/aliases.json'
+      - 'packages/shared/design/appearance/**'
       # Le miroir des cercles relit aussi la TABLE TypeScript (seuils, ensembles, échelle) : un seuil
       # assoupli sans que les cas communs bougent doit faire tourner la CI Android (#13927).
       - 'packages/shared/utils/relation-levels.ts'

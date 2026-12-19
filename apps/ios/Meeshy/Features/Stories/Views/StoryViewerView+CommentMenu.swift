@@ -100,9 +100,7 @@ extension StoryViewerView {
         StoryCommentRowView(
             comment: comment,
             readerLanguages: readerLanguages,
-            isLiked: commentSession.hearts.isLiked(comment.id),
-            likeCount: commentSession.hearts.displayedLikes(of: comment),
-            isInFlight: commentSession.hearts.isInFlight(comment.id),
+            reactions: commentSession.hearts.tally(of: comment),
             onReply: {
                 withAnimation(.spring(response: 0.25, dampingFraction: 0.8)) {
                     commentSession.replyTarget = comment
@@ -123,8 +121,8 @@ extension StoryViewerView {
                 composerFocusTrigger = false
                 DispatchQueue.main.async { composerFocusTrigger = true }
             },
-            onToggleLike: {
-                Task { await commentSession.toggleLike(comment) }
+            onReact: { emoji in
+                Task { await commentSession.toggleLike(comment, emoji: emoji) }
             },
             root: comment.parentId.flatMap { parentId in commentSession.thread.roots.first { $0.id == parentId } },
             loadedReplies: comment.parentId == nil ? (commentSession.thread.replies[comment.id] ?? []) : [],

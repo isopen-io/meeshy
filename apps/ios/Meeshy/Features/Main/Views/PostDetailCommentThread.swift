@@ -36,8 +36,8 @@ struct PostDetailCommentThread: View {
             onToggleThread: {
                 Task { await viewModel.toggleThread(comment.id, postId: postId) }
             },
-            onLikeComment: { commentId in
-                Task { await viewModel.toggleCommentLike(commentId, postId: postId) }
+            onLikeComment: { commentId, emoji in
+                Task { await viewModel.toggleCommentLike(commentId, postId: postId, emoji: emoji) }
             },
             onDeleteComment: { target in
                 Task { await viewModel.deleteComment(target) }

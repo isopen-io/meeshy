@@ -65,14 +65,14 @@ extension UniversalComposerBar {
     // MARK: - Expanded Composer
 
     /// [ (+) ] [ champ ] [ sticker / envoi ] ; pendant une prise la rangée RESTE (#24360) : (+) devient ×,
-    /// on écrit, et la zone de maintien garde le doigt posé sur le micro. Tant que le doigt tient, une longue
-    /// capsule la couvre ; verrouillée ou relâchée, la prise la rend (#24624).
+    /// on écrit, et la zone de maintien garde le doigt posé sur le micro. Tant que le doigt tient, UNE plaque
+    /// couvre la bande d'onde et la rangée ; verrouillée ou relâchée, la prise les rend (#24624, #24717).
     private var composerRow: some View {
         ZStack(alignment: .bottom) {
             // Gras, italique, souligné, barré (#7849, iOS 18+) : la colonne
             // pose la barre de format AU-DESSUS de la rangée.
             VStack(spacing: 0) {
-                // Une prise y pose son onde (I1, I2), au-dessus de la capsule du maintien (#24624).
+                // Une prise y pose son onde (I1, I2) ; pendant le maintien, la plaque la couvre avec la rangée (#24717).
                 if effectiveIsRecording { voiceBand }
                 if showsFormatBar {
                     ComposerFormatBar(accent: servedAccent, onFormat: applyEmphasis)
@@ -113,20 +113,21 @@ extension UniversalComposerBar {
                     }
                     stickerPick = stickerSuggestion
                 }
-                .modifier(holdCapsuleMorph)
                 .padding(.horizontal, MeeshySpacing.sm)
                 .padding(.vertical, MeeshySpacing.smPlus)
             }
+            .modifier(holdCapsuleMorph)
             .transition(.opacity)
         }
         .modifier(ComposerRecordingHoldArea(isRecording: effectiveIsRecording, recordedDuration: effectiveDuration,
                                             onStart: startRecording, onCancel: cancelRecording, onSend: sendRecording))
     }
 
-    /// Le doigt tient le micro : la rangée devient une longue capsule de verre (#24624).
+    /// Le doigt tient le micro : la bande et la rangée deviennent une seule plaque de verre (#24624, #24717).
     private var holdCapsuleMorph: ComposerHoldCapsuleMorph {
-        ComposerHoldCapsuleMorph(accent: style == .dark ? Color.white : servedAccent, textColor: textColor,
-                                 mutedColor: mutedColor, reduceMotion: reduceMotion)
+        ComposerHoldCapsuleMorph(isRecording: effectiveIsRecording, duration: effectiveDuration, limit: recordingLimit,
+                                 levels: externalAudioLevels, accent: style == .dark ? Color.white : servedAccent,
+                                 textColor: textColor, mutedColor: mutedColor, reduceMotion: reduceMotion)
     }
 
     /// La barre au-dessus du panneau — zone d'attachement, bande, outils,

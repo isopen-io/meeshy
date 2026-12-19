@@ -1,3 +1,5 @@
+import { resolveAvatarAdornments } from '@meeshy/shared/utils/avatar-adornments';
+
 import { initialsOf } from '@/lib/view/conversation';
 
 import type { BrandingIdentity } from './scene-export-branding-identity';
@@ -131,17 +133,26 @@ function paintAvatar(canvas: BrandingCanvas, identity: BrandingIdentity, images:
   ctx.restore();
 }
 
-/** Le point de présence : 22 % du diamètre, sur le bord bas-droit de l'avatar, cerclé d'un liseré sombre. */
+/**
+ * Un film vertical se regarde sur un téléphone : sa largeur vaut celle d'un écran de référence, en points. C'est à
+ * cette échelle que la loi des ornements se lit sur la toile.
+ */
+const REFERENCE_SCREEN_WIDTH = 390;
+
+/**
+ * Le point de présence, par la LOI DES ORNEMENTS (#22621) : le diamètre, le liseré et l'ancre à 45° qu'un avatar de
+ * cette taille porte à l'écran, ramenés aux pixels de la toile. Le liseré est sombre : le fond de la carte l'est.
+ */
 function paintPresenceDot(canvas: BrandingCanvas, hex: string, box: AvatarBox): void {
   const { ctx } = canvas;
-  const radius = box.side * 0.22 * 0.5;
-  const edge = (box.side / 2) * Math.SQRT1_2;
-  const cx = box.x + box.side / 2 + edge;
-  const cy = box.y + box.side / 2 + edge;
-  const rim = radius * 0.36;
+  const unit = canvas.width / REFERENCE_SCREEN_WIDTH;
+  const { presence, rim } = resolveAvatarAdornments({ nominal: box.side / unit });
+  const radius = (presence.diameter / 2) * unit;
+  const cx = box.x + presence.center.x * unit;
+  const cy = box.y + presence.center.y * unit;
   ctx.save();
   ctx.beginPath();
-  ctx.arc(cx, cy, radius + rim, 0, Math.PI * 2);
+  ctx.arc(cx, cy, radius + rim * unit, 0, Math.PI * 2);
   ctx.fillStyle = 'rgba(0, 0, 0, 0.82)';
   ctx.fill();
   ctx.beginPath();

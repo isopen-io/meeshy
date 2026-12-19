@@ -119,6 +119,7 @@ final class MessageAuthorRingTests: XCTestCase {
     private static let avatarsWithoutRing: [String: (count: Int, reason: String)] = [
         "Contacts/BlockedTab.swift": (1, "bloqué — ni contour ni présence ne se montrent"),
         "MeeshyUI/Conversation/ConversationBannedMembersSection.swift": (1, "banni — la liste servie ne porte pas le contour, par contrat (#23697)"),
+        "MeeshyUI/Conversation/ConversationScrollControlsView.swift": (1, "la pastille « qui écrit » — l'avatar reste nu, les points disent déjà que la personne est là (#24679)"),
         "Main/Components/ComposerContactsPage.swift": (1, "contact du carnet de l'appareil — pas un compte Meeshy, aucun contour servi"),
         "Main/Components/ComposerRecentsPage.swift": (1, "contact du carnet de l'appareil — pas un compte Meeshy, aucun contour servi"),
         "Settings/Views/BlockedUsersView.swift": (1, "bloqué — ni contour ni présence ne se montrent"),
@@ -128,9 +129,7 @@ final class MessageAuthorRingTests: XCTestCase {
         "MeeshyUI/JoinFlow/InviteLanding/InviteInviterHeader.swift": (1, "invitation — le créateur du lien servi ne porte pas le contour (#10957)"),
         "Auth/Views/LoginView.swift": (1, "comptes enregistrés sur l'appareil — l'instantané local ne garde pas le contour"),
         "Auth/Views/AccountSwitcherSheet.swift": (1, "comptes enregistrés sur l'appareil — l'instantané local ne garde pas le contour"),
-        "Profile/Views/ProfileOwnAvatar.swift": (1, "profil — le contour se pose AUTOUR de l'avatar (`.avatarRing`), comme sur la fiche de profil"),
         "Profile/Views/ProfileDecorSheet.swift": (1, "sélecteur de contour — chaque tuile pose SON contour autour de l'avatar (`.avatarRing`)"),
-        "MeeshyUI/Profile/UserProfileSheet+Header.swift": (1, "profil — le contour se pose AUTOUR de l'avatar (`.avatarRing`) ; un seul avatar voyage du héros à la barre (K28, #19410)"),
         "Stories/Notifications/StoryExpiredContent.swift": (1, "notification de story expirée — l'acteur est un instantané sans contour (#10957)"),
         "MeeshyUI/Profile/UserProfileSheet+ConversationsTab.swift": (1, "entité — les conversations d'un profil"),
         "Auth/LinkSignInConfirmationSheet.swift": (1, "soi, avant toute session — aucun profil servi"),

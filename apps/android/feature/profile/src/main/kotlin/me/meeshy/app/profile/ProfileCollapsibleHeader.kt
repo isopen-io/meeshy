@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -32,7 +31,6 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
@@ -47,6 +45,7 @@ import me.meeshy.sdk.model.MeeshyUser
 import me.meeshy.sdk.model.PresenceState
 import me.meeshy.sdk.model.appearance.AppearanceCatalog
 import me.meeshy.sdk.model.appearance.ProfileBannerPaint
+import me.meeshy.sdk.model.banner.EntityBannerSurface
 import me.meeshy.sdk.model.profile.ProfileDecorLayersPolicy
 import me.meeshy.sdk.model.profile.ProfileHeaderMetrics
 import me.meeshy.sdk.model.profile.ProfilePresenceLine
@@ -57,10 +56,13 @@ import me.meeshy.ui.appearance.BannerDesignView
 import me.meeshy.ui.appearance.BannerFrameView
 import me.meeshy.ui.component.LocalMediaBaseUrl
 import me.meeshy.ui.component.StoryRingState
+import me.meeshy.ui.component.banner.entityBanner
+import me.meeshy.ui.component.banner.entityBannerBite
 import me.meeshy.ui.component.chrome.MeeshyGlassSurface
 import me.meeshy.ui.format.RelativeTimeLongText
 import me.meeshy.ui.format.rememberRelativeTimeLongStrings
 import me.meeshy.ui.profile.ProfileAvatar
+import me.meeshy.ui.profile.ProfileAvatarSize
 import me.meeshy.ui.profile.ProfileFullscreenImage
 import me.meeshy.ui.theme.MeeshyPalette
 import me.meeshy.ui.theme.MeeshyRadius
@@ -69,9 +71,6 @@ import me.meeshy.ui.theme.MeeshyTheme
 import me.meeshy.ui.profile.ProfileBanner as SharedProfileBanner
 
 internal const val PROFILE_HEADER_IDENTITY_TAG = "profile-header-identity"
-
-/** Le chevauchement de l'avatar sur la bannière (`padding(.top, -40)` iOS). */
-private val AVATAR_OVERLAP = 40.dp
 
 /**
  * Les signes que l'en-tête et la barre compacte peignent, déjà résolus : présence (temps réel puis
@@ -109,10 +108,11 @@ internal data class ProfileHeaderSigns(
 }
 
 /**
- * Le grand en-tête repliable (miroir de `bigCollapsibleHeader` iOS) : la bannière passe de 130 à
- * 52 dp et perd 60 % d'opacité sur 120 dp de défilement, l'identité (avatar + nom + pseudo) rétrécit
- * de 12 % depuis son bord haut et s'efface ; dès que la barre compacte prend le relais, l'identité
- * étendue se tait pour TalkBack. Bio, langues et le reste vivent dans l'onglet Détails.
+ * Le grand en-tête repliable (miroir de `bigCollapsibleHeader` iOS) : la bannière passe de la hauteur
+ * que la loi donne à une fiche (`card`, 130 dp sur un téléphone de 390) à 52 dp et perd 60 % d'opacité
+ * sur 120 dp de défilement, l'identité (avatar + nom + pseudo) mord sur elle de la morsure de la loi,
+ * rétrécit de 12 % depuis son bord haut et s'efface ; dès que la barre compacte prend le relais,
+ * l'identité étendue se tait pour TalkBack. Bio, langues et le reste vivent dans l'onglet Détails.
  */
 @Composable
 internal fun ProfileCollapsibleHeader(
@@ -131,7 +131,7 @@ internal fun ProfileCollapsibleHeader(
         Box(
             Modifier
                 .fillMaxWidth()
-                .height(ProfileHeaderMetrics.bannerHeightDp(progress).dp)
+                .entityBanner(EntityBannerSurface.CARD) { expanded -> ProfileHeaderMetrics.bannerHeightDp(progress, expanded) }
                 .clipToBounds()
                 .graphicsLayer { alpha = ProfileHeaderMetrics.bannerAlpha(progress) },
         ) {
@@ -150,7 +150,7 @@ internal fun ProfileCollapsibleHeader(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .overlapUp()
+                .entityBannerBite(ProfileAvatarSize)
                 .graphicsLayer {
                     val scale = ProfileHeaderMetrics.identityScale(progress)
                     scaleX = scale
@@ -288,15 +288,6 @@ private fun ProfileSheetBanner(
 
 /** La bannière partagée ne lit la clé que pour savoir qu'un design existe : le dessin vient du catalogue. */
 private const val DESIGN_SLOT_KEY = "equipped"
-
-/** Remonte l'identité de [AVATAR_OVERLAP] sur la bannière sans laisser de vide dessous. */
-private fun Modifier.overlapUp(): Modifier = layout { measurable, constraints ->
-    val placeable = measurable.measure(constraints)
-    val shift = AVATAR_OVERLAP.roundToPx()
-    layout(placeable.width, (placeable.height - shift).coerceAtLeast(0)) {
-        placeable.place(IntOffset(0, -shift))
-    }
-}
 
 /**
  * La bulle d'humeur (miroir de la bulle que l'app iOS présente au toucher de l'humeur) : l'emoji et,

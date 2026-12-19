@@ -176,8 +176,13 @@
     <string name="composer_attach_photo">Photos</string>
     <string name="composer_attach_sticker_tile">Sticker</string>
     <string name="composer_recording_cancel">Cancel recording</string>
+    <string name="composer_recording_in_progress">Recording in progress</string>
     <string name="composer_recording_send">Send voice message</string>
+    <string name="composer_recording_slide_to_cancel">Slide to cancel</string>
+    <string name="composer_recording_slide_up_to_keep">Slide up to keep</string>
+    <string name="composer_recording_stop">Stop and attach the voice message</string>
     <string name="composer_recording_stop_and_attach">Stop and add to attachments</string>
+    <string name="composer_recording_stop_and_attach_hint">Adds the voice message to attachments to edit it before sending</string>
     <string name="connection_a11y_with_user">%1$s — %2$s</string>
     <string name="connection_action_accept">Accept</string>
     <string name="connection_action_add">Add</string>
