@@ -17,6 +17,8 @@ import { prepareAccountExit } from '../../../../services/relations/accountExitLi
 import { accountExitDepsAround } from '../relations/accountExitWorld';
 import { ADULT_BIRTH, messagingWorld, table } from '../../../helpers/messaging-circle-world';
 import { locationAskCacheInMemory, locationKnownInMemory } from './locationAskWorld';
+import { sharedLocationKvEnMemoire } from '../../../helpers/shared-location-kv';
+import { forgetSharedLocationFor, sharedLocationForgottenFor } from '../../../../services/sharedLocation/sharedLocationForget';
 
 const MINA = '6500000000000000000000a1';
 const AMI = '6500000000000000000000f1';
@@ -54,10 +56,12 @@ function monde(options: { readonly users?: Record<string, Record<string, unknown
   };
   const cache = locationAskCacheInMemory();
   let now = T0;
+  const held = sharedLocationKvEnMemoire({ horloge: () => now });
   const deps: LocationAskDeps = {
     prisma: { ...world.prisma, relationFeatureSetting: settings } as unknown as LocationAskDeps['prisma'],
     cache,
     known,
+    held,
     io: { to: (room: string) => ({ emit: (event: string, data: unknown) => emissions.push({ room, event, data }) }) } as unknown as LocationAskDeps['io'],
     now: () => now,
     notify: async (notice) => {
@@ -69,7 +73,7 @@ function monde(options: { readonly users?: Record<string, Record<string, unknown
     },
   };
   const read = (readerId: string) => knownPositionsServedTo({ prisma: deps.prisma, known, now: () => now, report: deps.report }, readerId);
-  return { deps, world, settings, emissions, notices, reports, known, cache, read, livrer, deferred, advance: (ms: number) => (now += ms) };
+  return { deps, held, world, settings, emissions, notices, reports, known, cache, read, livrer, deferred, advance: (ms: number) => (now += ms) };
 }
 
 type Monde = ReturnType<typeof monde>;
@@ -203,6 +207,23 @@ describe('location:ask — la demande', () => {
 });
 
 describe('location:ask-answer — la réponse', () => {
+  it('« Oui » fait du demandeur un DÉTENTEUR : un oubli de la personne sollicitée l’atteint, daté de la mesure reçue (#24988)', async () => {
+    const m = monde();
+    const askId = await demander(m);
+    await answerLocationAsk(m.deps, { answererId: MINA, payload: { askId, answer: 'yes', position: PARIS } });
+    const oubli = { store: m.held, io: undefined, now: () => T0 + 3_600_000, report: () => undefined };
+    await forgetSharedLocationFor(oubli, { emitterId: MINA, readerIds: [AMI] });
+    expect(await sharedLocationForgottenFor(oubli, AMI)).toEqual([{ userId: MINA, at: PARIS.measuredAt }]);
+  });
+
+  it('la position jointe à la demande fait de la personne sollicitée une détentrice du demandeur (#24988)', async () => {
+    const m = monde();
+    await demander(m);
+    const oubli = { store: m.held, io: undefined, now: () => T0 + 3_600_000, report: () => undefined };
+    await forgetSharedLocationFor(oubli, { emitterId: AMI, readerIds: [MINA] });
+    expect((await sharedLocationForgottenFor(oubli, MINA)).map((o) => o.userId)).toEqual([AMI]);
+  });
+
   it('« Oui » envoie la position exacte au demandeur, UNE fois, et elle devient sa dernière position connue', async () => {
     const m = monde();
     const askId = await demander(m);

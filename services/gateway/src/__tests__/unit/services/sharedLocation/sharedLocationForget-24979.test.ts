@@ -37,7 +37,7 @@ function makeWorld() {
     now: () => clock,
     report: (error) => reported.push(error),
   };
-  const held = (emitterId: string, ...readers: string[]) => noteSharedLocationHeld(store, emitterId, readers);
+  const held = (emitterId: string, ...readers: string[]) => noteSharedLocationHeld(store, emitterId, readers.map((readerId) => ({ readerId, servedAt: new Date(clock).toISOString() })), clock);
   return { kv, deps, emitted, ttls, reported, held, advance: (ms: number) => (clock += ms) };
 }
 
@@ -107,7 +107,7 @@ describe("l'oubli d'une position connue (#24979)", () => {
     expect(forgottenSet(world, AMI)).toBeUndefined();
   });
 
-  it('un second oubli du même émetteur remplace la date, et les autres émetteurs restent', async () => {
+  it('un second oubli du même émetteur remplace la date, et les autres émetteurs restent (chaque date = le dernier service, #24988)', async () => {
     const world = makeWorld();
     await world.held(EMETTEUR, AMI);
     await world.held(PROCHE, AMI);
@@ -118,7 +118,7 @@ describe("l'oubli d'une position connue (#24979)", () => {
     await world.held(EMETTEUR, AMI);
     await forgetSharedLocationFor(world.deps, { emitterId: EMETTEUR, readerIds: [AMI] });
     expect(await sharedLocationForgottenFor(world.deps, AMI)).toEqual([
-      { userId: PROCHE, at: '2026-12-20T10:00:00.000Z' },
+      { userId: PROCHE, at: AT0 },
       { userId: EMETTEUR, at: '2026-12-21T10:00:00.000Z' },
     ]);
     expect(forgottenSet(world, AMI)?.size).toBe(2);

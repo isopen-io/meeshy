@@ -178,15 +178,14 @@ class TranslationAPI:
         @self.app.post("/translate", response_model=TranslationResponse)
         async def translate_text(request: TranslationRequest):
             """Traduit un texte vers la langue cible"""
+            if not request.text.strip():
+                raise HTTPException(status_code=400, detail="Text cannot be empty")
+
             try:
                 import time
                 start_time = time.time()
                 
                 logger.info(f"🌐 [TRANSLATOR-API] Requête REST reçue: texte='{shown(request.text, 50)}...', source={request.source_language}, target={request.target_language}, modèle={request.model_type}")
-                
-                # Validation des paramètres
-                if not request.text.strip():
-                    raise HTTPException(status_code=400, detail="Text cannot be empty")
                 
                 # Vérification de la longueur pour la traduction
                 if not can_translate_message(request.text):
@@ -243,8 +242,6 @@ class TranslationAPI:
                     from_cache=result.get('from_cache', False)
                 )
 
-            except HTTPException:
-                raise
             except Exception as e:
                 logger.error(f"[TRANSLATOR] ❌ Erreur traduction API: {type(e).__name__}")
                 raise HTTPException(status_code=500, detail=TRANSLATION_FAILED_DETAIL)

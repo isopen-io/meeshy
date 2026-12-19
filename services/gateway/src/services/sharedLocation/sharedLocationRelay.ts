@@ -109,7 +109,19 @@ export type SharedLocationRelayDeps = {
    * du partage (#19204) ; absent, la batterie se recale au relevé suivant. Un échec n'arrête rien.
    */
   readonly refreshBattery?: (emitterId: string, readerIds: readonly string[]) => Promise<void>;
+  /** Un geste secondaire raté (noter qui détient une trace, #24988) est rapporté ; il n'arrête jamais le partage. */
+  readonly report?: (error: unknown) => void;
 };
+
+/**
+ * Les positions qui viennent de PARTIR (#24988) : chaque lecteur détient désormais une trace, datée de
+ * l'heure qu'il a reçue. Noté APRÈS l'envoi, jamais avant : qui n'a rien reçu ne détient rien. Un échec
+ * est rapporté et n'arrête pas le partage — la position est déjà chez le lecteur.
+ */
+async function holdServed(deps: SharedLocationRelayDeps, emitterId: string, served: readonly { readonly readerId: string; readonly projection: SharedLocationChangedEventData }[]): Promise<void> {
+  const traces = served.map(({ readerId, projection }) => ({ readerId, servedAt: projection.updatedAt }));
+  await noteSharedLocationHeld(deps.cache, emitterId, traces, deps.now()).catch((error: unknown) => deps.report?.(error));
+}
 
 /**
  * Ce qu'UN lecteur reçoit du partage : rien, ou la précision que l'émetteur lui a donnée
@@ -358,7 +370,9 @@ async function fanOut(
     return { access, served: behind, fresh: [] };
   }
   await markSharedLocationDelivered(deps.cache, emitterId, state, sent, deps.now());
-  deliveries.filter((delivery) => !delivery.unchanged).forEach((delivery) => serve(deps.io, delivery.readerId, delivery.projection));
+  const departed = deliveries.filter((delivery) => !delivery.unchanged);
+  departed.forEach((delivery) => serve(deps.io, delivery.readerId, delivery.projection));
+  await holdServed(deps, emitterId, departed);
   await closeStaleReaders(deps, emitterId, state, access);
   const revoked = await revokedSince(deps, emitterId, state, sent);
   const served = sent.filter((readerId) => !revoked.includes(readerId));
@@ -424,6 +438,7 @@ async function reconcile(deps: SharedLocationRelayDeps, emitterId: string, reade
   if (current) await markSharedLocationDelivered(deps.cache, emitterId, current, reached, now);
   const reason: SharedLocationEndReason | undefined = current ? undefined : 'stopped';
   deliveries.forEach((delivery) => (delivery.projection ? serve(deps.io, delivery.readerId, delivery.projection) : unserve(deps, delivery.readerId, emitterId, reason)));
+  await holdServed(deps, emitterId, deliveries.flatMap(({ readerId, projection }) => (projection ? [{ readerId, projection }] : [])));
   if (current && ended.length > 0) await unmarkSharedLocationSeen(deps.cache, emitterId, current.sessionId, ended);
   if (current) await revokedSince(deps, emitterId, current, deliveries.filter((delivery) => delivery.projection !== null).map((delivery) => delivery.readerId));
 }
@@ -627,7 +642,6 @@ async function noteServedEnds(deps: SharedLocationRelayDeps, emitterId: string, 
     return precision ? [{ userId: readerId.toLowerCase(), endsAt: deadlineOf(state, readerId), precision }] : [];
   });
   await noteSharedLocationServed(deps.cache, emitterId, ends, deps.now()).catch(() => undefined);
-  await noteSharedLocationHeld(deps.cache, emitterId, served).catch(() => undefined);
 }
 
 /**
@@ -640,7 +654,6 @@ async function noteFreshEnds(deps: SharedLocationRelayDeps, emitterId: string, s
     const precision = recipientOf(state, readerId)?.precision;
     return precision ? [{ userId: readerId.toLowerCase(), endsAt: deadlineOf(state, readerId), precision }] : [];
   });
-  await noteSharedLocationHeld(deps.cache, emitterId, fresh).catch(() => undefined);
   if (ends.length === 0) return;
   await noteSharedLocationReadersServed(deps.cache, emitterId, ends, deps.now()).catch(() => undefined);
 }
@@ -670,7 +683,6 @@ async function notifyNewcomers(
 
 /** Un lecteur servi en cours de partage (#19202) : sa fin lui sera dite comme aux autres. Jamais bloquant. */
 async function noteReaderServedEnd(deps: SharedLocationRelayDeps, emitterId: string, state: SharedLocationState, readerId: string): Promise<void> {
-  await noteSharedLocationHeld(deps.cache, emitterId, [readerId]).catch(() => undefined);
   const precision = recipientOf(state, readerId)?.precision;
   if (!precision) return;
   await noteSharedLocationReaderServed(deps.cache, emitterId, { userId: readerId.toLowerCase(), endsAt: deadlineOf(state, readerId), precision }, deps.now()).catch(() => undefined);
@@ -722,6 +734,7 @@ export async function refreshSharedLocationBetween(
     if (served && !sameAccess(after, before)) {
       await markSharedLocationSeen(deps.cache, emitterId, state, [readerId], now);
       serve(deps.io, readerId, served);
+      await holdServed(deps, emitterId, [{ readerId, projection: served }]);
       const revoked = await revokedSince(deps, emitterId, state, [readerId]);
       if (revoked.length === 0) await noteReaderServedEnd(deps, emitterId, state, readerId);
     }
@@ -899,8 +912,9 @@ export async function sharedLocationSnapshotFor(
   await Promise.all(lost.map(({ emitterId, state }) => unmarkSharedLocationSeen(deps.cache, emitterId, state.sessionId, [readerId])));
   const kept = opened.filter(({ emitterId }) => confirmed.has(emitterId));
   const current = await currentSharedLocationSessions(deps.cache, kept.map(({ emitterId }) => emitterId));
-  const items = kept.filter(({ emitterId, state }) => current.get(emitterId) === state.sessionId).map(({ projection }) => projection);
-  return { items: items.filter((item) => withinBbox(item, options.bbox)) };
+  const items = kept.filter(({ emitterId, state }) => current.get(emitterId) === state.sessionId).map(({ projection }) => projection).filter((item) => withinBbox(item, options.bbox));
+  await Promise.all(items.map((projection) => holdServed(deps, projection.userId, [{ readerId, projection }])));
+  return { items };
 }
 
 /**
