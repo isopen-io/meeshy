@@ -6497,3 +6497,29 @@ Les deux voiles lisent ces jetons et importent la feuille eux-mêmes (`@import '
 **Ce qui reste.** Rien n'a été vu hors Chromium : ni WebKit (Safari, WKWebView), ni la coque Android réelle — en particulier qu'aucun moteur ne décale `position: sticky` de `scroll-padding-top` (Chromium ne le fait pas, `check-lens.mjs` le mesure). `scroll-padding-top` ne compte que la bande : une rangée ramenée en vue peut encore se poser sous l'en-tête de section collant, comme avant ce lot. Au bas maximal de la liste, la dernière rangée s'arrête en haut du scrollport et le chrome collant en couvre désormais 56 px sur 84 (8 avant) ; `check-list-actions.mjs` § 11 l'écrit. La bannière des nouveautés sous la bande n'a pas été vue à l'écran : le mode fixtures n'émet aucun `post:created`. Le couloir des disques au REPOS reste à 126 quand iOS pose les siens sous la bande de stories depuis #9363 (encoche + 64 + 120) : le réaligner touche tous les écrans de hub, c'est un lot à part.
 
 **Preuve.** `src/lib/view/use-pinned-rail.test.tsx`, `src/components/large-title.test.tsx`, `src/components/list-header.test.tsx`, `src/routes/feed.test.tsx`, `src/components/story-rail.test.tsx`, `src/components/lens-sticker.test.tsx`, `src/components/feed-new-posts-banner.test.tsx`, `src/lib/lens/pinned-rail.test.ts` ; `node scripts/check-lens.mjs` (§ 7, § 8, balayage des en-têtes collants), `node scripts/check-floating-clearance.mjs` (point 4), tous deux vus rouges sur une bande remise en `top-0` et un en-tête de section remis à `top: 0`.
+
+## D-261 — La bulle rend la taille choisie à l'envoi, et le glissé sur Envoyer la règle, dans le fil comme sous une publication (2026-12-19, #23153 ; jumelle de #23152, iOS)
+
+**Le contexte.** #23152 a donné au message un palier de taille de texte, de −2 à +4, rangé sur les bits 20 à 22 de `effectFlags` (`packages/shared/types/message-text-scale.ts`). Les messages arrivaient déjà avec ces bits sur le web, qui les ignorait. Les commentaires lisaient le facteur demi depuis #24745, sans geste pour le poser.
+
+**La décision.**
+- **La bulle rend le facteur plein** (`messageTextScaleStyle`, `lib/view/message-text-scale.ts`) sur les deux peaux du fil (Bulles et Focal), en multipliant `--text-bubble` : la taille que le lecteur a choisie reste la base. Le texte servi par le Prisme est celui qui grandit. Le palier n'est pas un effet : aucun plan d'effet, aucune pastille, et la citation comme l'aperçu de liste l'ignorent.
+- **Le geste est une loi pure, jumelle de `ComposerSendPress`** (`lib/send/send-scale-press.ts`) : 180 ms, 10 px pour armer, 28 px par palier, 80 px de côté pour annuler. Avant le délai, un glissé ne règle rien : un toucher qui dérive ENVOIE (l'alternative rejetée de D-259). L'appui long immobile envoie comme un toucher.
+- **Le lâcher décide, pas le clic** (`useSendScalePress`, `lib/view/use-send-scale-press.ts`). Le pointeur est capturé, donc un glissé qui finit hors du bouton envoie quand même. Le clic qui suit un lâcher est avalé, et le clic n'a jamais d'action par défaut : le bouton `submit` du commentaire ne soumet pas sa forme une seconde fois. Un clic sans pointeur (Entrée, Espace, lecteur d'écran) envoie à la taille par défaut. Envoyer porte `touch-action: none` : le navigateur ne vole pas le glissé vertical.
+- **L'aperçu est dans le champ, à la taille qui partira.** Le fil le rend au facteur plein, hauteur comprise (`useComposerScalePreview`). Le commentaire le rend au facteur DEMI (`commentFieldScaleStyle`), celui que sa rangée affichera.
+- **Un palier seul part.** Il voyage par `ComposeProtection.textScaleStep`, que `protectionFieldsOf` range sur les bits 20 à 22 sans attendre qu'un effet soit armé. Il ne colore pas la barre (`composerAccentOf` l'ignore) et ne survit pas au message qui vient de partir. Le commentaire le porte en `effectFlags`, dans le corps et sur la rangée provisoire (`performComment`, réponses comprises).
+- **Les deux actions d'accessibilité d'iOS sont Maj+↑ et Maj+↓ sur Envoyer** (« Envoyer en plus grand » = +2, « en plus petit » = −1), annoncées par `aria-keyshortcuts` et dites par `aria-description` (`composer.line.send.scale`, sept langues). Une flèche seule ne fait rien : envoyer ne part pas par mégarde.
+
+**Écarts à iOS.**
+- Le web n'a pas d'actions personnalisées pour un lecteur d'écran tactile : VoiceOver d'iOS Safari et TalkBack n'atteignent ni Maj+↑ ni Maj+↓. Ils envoient à la taille par défaut.
+- iOS prévisualise un commentaire au facteur plein ; le web au facteur demi, celui que la rangée rendra.
+- Clavier logiciel ouvert, Envoyer quitte la ligne (D-259), comme sur iOS (#23181) : le geste ne s'offre que clavier fermé.
+
+**Alternatives rejetées.**
+- **Envoyer au clic et lire le palier sur un état** : un glissé qui finit hors du bouton ne produit aucun clic, et le message ne partait pas.
+- **Les flèches seules** : une flèche tapée pour défiler aurait envoyé le message.
+- **Le palier dans `effectFlags` de `ComposeProtection`** : ce champ ne porte que des effets décoratifs, et la barre aurait pris la couleur « effets » pour un message qui n'en a pas.
+
+**Ce qui reste.** Rien n'a été vu sur un appareil : le glissé au doigt sur Safari iOS, Chrome Android et la coque, et le retour haptique par palier (`impact('light')`), sont à recetter. Le trou de #23151 (un clavier sans Retour) reste ouvert au web dans un cas : clavier d'emojis ou dictée ouverts alors que le texte ne finit pas par un emoji. Envoyer n'y paraît qu'au premier emoji tapé ; le choix appartient au porteur (#24597).
+
+**Preuve.** `src/lib/send/send-scale-press.test.ts`, `src/lib/view/use-send-scale-press.test.tsx`, `src/components/composer-send-scale.test.tsx`, `src/components/comment-composer-send-scale.test.tsx`, `src/components/bubble-text-scale.test.tsx`, `src/lib/send/compose-protection.test.ts`, `src/lib/api/publication-comments-text-scale.test.ts`.

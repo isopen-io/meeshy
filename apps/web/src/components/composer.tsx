@@ -54,6 +54,7 @@ import type { ReplyToPreview } from '@/lib/view/use-reply-preview';
 import { useComposerInserts } from '@/lib/view/composer-insert';
 import { useComposeLanguage } from '@/lib/view/use-compose-language';
 import { useComposerProtection } from '@/lib/view/use-composer-protection';
+import { useComposerScalePreview } from '@/lib/view/use-composer-scale-preview';
 import { useComposerWand } from '@/lib/view/use-composer-wand';
 import { useComposerBand } from '@/lib/view/use-composer-band';
 import { useReduceSwipe } from '@/lib/view/reduce-swipe';
@@ -506,7 +507,7 @@ export const Composer = memo(function Composer({
     locator.clear();
   };
 
-  const send = (value: string, attachments: readonly PendingAttachment[] = draftNow.current.pending) => {
+  const send = (value: string, attachments: readonly PendingAttachment[] = draftNow.current.pending, textScaleStep = 0) => {
     const own = value.trim();
     const { place } = draftNow.current;
     if (!own && attachments.length === 0 && place === null) return;
@@ -516,16 +517,18 @@ export const Composer = memo(function Composer({
     // `compose.language` rendrait si on le relisait après.
     const language = compose.language;
     const origin = textOrigin.current;
-    onSend({ text: own, attachments, language, protection: effective, place, ...(origin === undefined ? {} : { origin }) });
+    /* LE PALIER DE TAILLE (#23153) décrit CE message : il part seul s'il le faut, et ne survit pas à l'envoi. */
+    const protection = textScaleStep === 0 ? effective : { ...effective, textScaleStep };
+    onSend({ text: own, attachments, language, protection, place, ...(origin === undefined ? {} : { origin }) });
+    scale.preview(0);
     wand.recordSent();
     compose.noteSent(); // Le choix cesse d'être ÉPINGLÉ, mais reste COLLANT (Q3).
     resetAfterSend({ keepFocus });
   };
 
-  /** Le bouton d'envoi et la touche Entrée envoient le brouillon TEL QU'IL
-   * EST — jamais la valeur capturée par le rendu qui a posé le gestionnaire. */
-  const sendDraft = () => send(draftNow.current.text, draftNow.current.pending);
   const sendSlot = useRef<HTMLDivElement>(null);
+  /* L'APERÇU DE LA TAILLE (#23153) : le glissé sur Envoyer la prévisualise dans le champ, à la taille qui partira. */
+  const scale = useComposerScalePreview(field);
 
   /** LA TUILE « PHOTOS »/« FICHIER » (`<input type="file">`, `composer-tray.tsx`)
    * AJOUTE À LA SÉLECTION, ne la remplace jamais — un second tap ajoute une
@@ -688,8 +691,10 @@ export const Composer = memo(function Composer({
       sendLatest.current(now, attachment === null ? pieces : addPendingAttachment(pieces, attachment));
     },
   });
-  /** UN SEUL CHEMIN D'ENVOI pour le bouton et la touche Entrée (I8) : pendant une prise, l'audio part avec le reste. */
-  const submit = () => (isRecording ? voice.sendNow() : sendDraft());
+  /** UN SEUL CHEMIN D'ENVOI pour le bouton et la touche Entrée (I8) : pendant une prise, l'audio part avec le reste. Le
+   * brouillon part TEL QU'IL EST — jamais la valeur capturée par le rendu qui a posé le gestionnaire. */
+  const submit = (textScaleStep: number | null = null) =>
+    isRecording ? voice.sendNow() : send(draftNow.current.text, draftNow.current.pending, textScaleStep ?? 0);
 
   /* LA LIGNE (#24424) — le palier suit le texte avec hystérésis ; la loi pure place chaque porte. */
   const [observeRow, rowSize] = useElementSize();
@@ -920,16 +925,18 @@ export const Composer = memo(function Composer({
             {...(shield.announcement === undefined ? {} : { 'aria-description': shield.announcement })}
             className="min-w-0 flex-1 resize-none bg-transparent py-3 text-input leading-[22px] outline-none placeholder:text-ios-ink-3"
             style={{
+              ...scale.fieldStyle,
               paddingInlineStart: placement.mic || placement.wand === 'field' ? 2 : 16,
               paddingInlineEnd: placement.mention === 'field' || placement.fieldEnd !== 'none' ? 2 : 16,
             }}
           />
         }
         right={right}
-        onSend={() => {
+        onSend={(step) => {
           if (!isRecording) confirmSendGesture(sendSlot.current);
-          submit();
+          submit(step);
         }}
+        sendScale={{ scales: hasText && !isRecording, onPreview: scale.preview }}
         sticker={{ onTap: band.toggleEmojiRail, onHold: () => setEmojiSheetOpen(true) }}
         sendSlotRef={sendSlot}
         animateSlot={slotSettled.current}
