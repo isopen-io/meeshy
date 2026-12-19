@@ -10,6 +10,11 @@ struct MessageDaySeparator: View, Equatable {
     let isDark: Bool
     let accentHex: String
 
+    /// L'air au-dessus et au-dessous de la pastille (#24725) : `MeeshySpacing.xxs`
+    /// et non plus `xsPlus`. Les rangées voisines portent déjà leurs propres
+    /// marges ; la pastille n'a pas à doubler ce blanc pour se détacher.
+    nonisolated static let outerVerticalPadding: CGFloat = 2
+
     static func == (lhs: MessageDaySeparator, rhs: MessageDaySeparator) -> Bool {
         lhs.label == rhs.label && lhs.isDark == rhs.isDark && lhs.accentHex == rhs.accentHex
     }
@@ -31,6 +36,6 @@ struct MessageDaySeparator: View, Equatable {
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 0)
         }
-        .padding(.vertical, MeeshySpacing.xsPlus)
+        .padding(.vertical, Self.outerVerticalPadding)
     }
 }
