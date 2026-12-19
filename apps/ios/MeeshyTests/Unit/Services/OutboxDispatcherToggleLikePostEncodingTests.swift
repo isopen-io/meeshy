@@ -239,4 +239,53 @@ final class OutboxDispatcherDeleteCommentEncodingTests: XCTestCase {
         XCTAssertEqual(restored, sent)
         XCTAssertEqual(restored.reason, "Spam répété")
     }
+
+    // MARK: - La requête composée
+
+    private func makeRecord(anchor: String, payload: DeleteCommentPayload) throws -> OutboxRecord {
+        OutboxRecord(
+            kind: .deleteComment,
+            conversationId: anchor,
+            clientMessageId: payload.clientMutationId,
+            payload: try JSONEncoder().encode(payload)
+        )
+    }
+
+    /// Le corps atteint la REQUÊTE, pas seulement l'encodeur : un motif qui
+    /// s'arrête au `DeleteCommentBody` n'aurait corrigé personne.
+    func test_request_forModerationRemoval_carriesTheReasonBody() throws {
+        let payload = makePayload(reason: "Propos haineux")
+
+        let request = try XCTUnwrap(try DeleteCommentRequest(
+            record: try makeRecord(anchor: "post-1", payload: payload), payload: payload
+        ))
+
+        XCTAssertEqual(request.method, "DELETE")
+        XCTAssertEqual(request.headers["X-Client-Mutation-Id"], payload.clientMutationId)
+        let json = try XCTUnwrap(
+            try JSONSerialization.jsonObject(with: try XCTUnwrap(request.body)) as? [String: Any]
+        )
+        XCTAssertEqual(json["reason"] as? String, "Propos haineux")
+    }
+
+    func test_request_forAuthorRemoval_sendsNoBody() throws {
+        let payload = makePayload(reason: nil)
+
+        let request = try XCTUnwrap(try DeleteCommentRequest(
+            record: try makeRecord(anchor: "post-1", payload: payload), payload: payload
+        ))
+
+        XCTAssertNil(request.body, "le retrait d'un auteur part sans corps, à l'octet près comme avant #24930")
+    }
+
+    /// Une ligne sans ancre ne désigne AUCUNE route : la composer contre le
+    /// sentinelle fabriquerait l'adresse `/posts/global/comments/…`.
+    func test_request_withoutAnchor_isNil() throws {
+        let payload = makePayload(reason: "Propos haineux")
+
+        XCTAssertNil(try DeleteCommentRequest(
+            record: try makeRecord(anchor: OfflineQueue.globalConversationSentinel, payload: payload),
+            payload: payload
+        ))
+    }
 }

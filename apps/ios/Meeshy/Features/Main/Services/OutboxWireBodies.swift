@@ -100,6 +100,40 @@ nonisolated enum DeleteCommentBody {
     }
 }
 
+/// **Ce qu'une suppression de commentaire rejouée DEMANDE au serveur** —
+/// adresse, verbe, corps et en-têtes, dérivés de la seule ligne d'outbox
+/// (#24930).
+///
+/// Extrait de `OutboxDispatcher` pour la raison exacte qui a fait extraire
+/// `ToggleLikeCommentRequest` : l'unité de ce type est À SON PLAFOND de
+/// cohésion (1 500 lignes, déclaration + extensions), et le budget veut qu'on
+/// extraie AVANT d'ajouter. Le dispatcher ne garde que l'envoi et son journal.
+///
+/// `DeleteCommentPayload` ne porte que le `commentId` ; la route est
+/// `/posts/:postId/comments/:commentId`, et le `postId` est gravé dans
+/// `OutboxRecord.conversationId` à l'enfilage plutôt que réintroduit dans le
+/// payload, qui sert de clé de déduplication à la passerelle (`MutationLog`).
+/// `nil` quand la ligne ne le nomme pas : elle ne désigne alors aucune route.
+nonisolated struct DeleteCommentRequest {
+    let endpoint: PostsEndpoint
+    let method: String
+    /// `nil` pour le retrait d'un AUTEUR — la requête part sans corps, à
+    /// l'octet près celle d'avant #24930. Non-`nil` pour un retrait de
+    /// MODÉRATION, que la passerelle refuse en
+    /// `400 MODERATION_REASON_REQUIRED` sans son motif.
+    let body: Data?
+    let headers: [String: String]
+
+    init?(record: OutboxRecord, payload: DeleteCommentPayload) throws {
+        let anchor = record.conversationId
+        guard anchor != OfflineQueue.globalConversationSentinel else { return nil }
+        self.endpoint = PostsEndpoint.byPostIdCommentsByCommentId(postId: anchor, commentId: payload.commentId)
+        self.method = "DELETE"
+        self.body = try DeleteCommentBody.encoded(for: payload)
+        self.headers = ["X-Client-Mutation-Id": payload.clientMutationId]
+    }
+}
+
 // MARK: - createComment wire body
 
 /// Corps de `POST /posts/:postId/comments` — la forme que `CreateCommentSchema`

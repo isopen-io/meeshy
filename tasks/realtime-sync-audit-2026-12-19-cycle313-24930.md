@@ -1,10 +1,10 @@
-# Cycle 313 — la suppression d'un commentaire hors ligne survit au kill (#24930)
+## Cycle 313 — la suppression d'un commentaire hors ligne survit au kill (#24930)
 
 *2026-12-19. Suite directe du cycle 312 (#24895), qui a trouvé et DÉCLARÉ trois
 genres d'outbox sans enfileur de production. Celui-ci en solde le premier — le
 seul des trois qui soit un trou hors ligne et non un genre mort.*
 
-## L'état trouvé
+**L'état trouvé**
 
 `dev` était **ROUGE** à l'ouverture du cycle (verdict `failure` du
 2026-12-19T17:08:36Z, sha `c5edf22c`), sur deux cliquets transverses que le lot
@@ -21,7 +21,7 @@ fichiers et les corrige justement (entrées `PENDING_CLIENT_ENTRIES` avec leur
 issue, canary relevé à 112 avec sa raison). Corollaire d'asymétrie — celui qui
 n'a rien écrit cède.
 
-## Le défaut soldé
+**Le défaut soldé**
 
 `OutboxKind.deleteComment` était déclaré, `DeleteCommentPayload` existait,
 `dispatchDeleteComment` le dispatchait, et **aucun site de production ne
@@ -34,7 +34,7 @@ l'enfilait**. Les trois sites qui suppriment un commentaire appelaient
 | `FeedCommentsSheet.deleteComment` | idem |
 | `StoryCommentThreadWriter.remove` | idem, par `commit` |
 
-## Ce que le lot a trouvé en plus, et qui change sa forme
+**Ce que le lot a trouvé en plus, et qui change sa forme**
 
 **Le dispatcher mort était ARMÉ** — même famille que #24817, autre mécanisme.
 `DeleteCommentPayload` ne portait que `clientMutationId` et `commentId`, et la
@@ -56,7 +56,7 @@ jamais retiré en base — sans `recordContentRemoval` (l'audit) ni
 
 Leçon : `tasks/lessons/2026-12-19-un-dispatcher-orphelin-est-arme-par-ce-que-son-payload-ne-porte-pas.md`.
 
-## Le lot
+**Le lot**
 
 - `DeleteCommentPayload.reason` — optionnel à la LECTURE seule (charge durable).
 - `DeleteCommentBody.encoded(for:)` (`OutboxWireBodies.swift`) — site UNIQUE des
@@ -65,6 +65,14 @@ Leçon : `tasks/lessons/2026-12-19-un-dispatcher-orphelin-est-arme-par-ce-que-so
   devient public plutôt que jumelée.
 - `CommentDeletionTransport` — site UNIQUE de l'enfilage, le retrait REST restant
   fourni par l'appelant (la couture de test du ViewModel).
+- `DeleteCommentRequest` compose la requête (adresse, verbe, corps, en-têtes),
+  extrait de `OutboxDispatcher` pour la raison EXACTE qui avait fait extraire
+  `ToggleLikeCommentRequest` au cycle 311 : l'unité de ce type est à son plafond
+  de cohésion, et le budget veut qu'on extraie AVANT d'ajouter. Mesuré sur
+  l'arbre FUSIONNÉ — `cohesion_budget` rendait `NOUVEAU type :
+  Meeshy::OutboxDispatcher = 1506`, donc rouge, alors qu'il était vert sur
+  l'arbre d'avant la fusion. C'est la directive #18654 qui l'a attrapé : les
+  gardes se rejouent sur l'arbre fusionné, pas sur celui d'avant.
 - Les trois sites y passent et ne rendent leur optimiste que si la FILE refuse.
 - `OutboxKindEnqueuerInventoryGuardTests` perd son entrée d'orphelin pour ce
   genre — le cliquet de #24895 est à deux sens, et c'est son second sens qui
@@ -74,12 +82,12 @@ Leçon : `tasks/lessons/2026-12-19-un-dispatcher-orphelin-est-arme-par-ce-que-so
 le `postId`, donc coalescer par l'ancre ferait qu'une suppression écraserait
 celle d'un AUTRE commentaire du même post (#24817).
 
-## Mesures
+**Mesures**
 
 | gate | résultat |
 |---|---|
 | `check_house_rules.sh` | **vert** — 42 règles tenues |
-| `check_cohesion_budget.sh` | **vert** — sans régression |
+| `check_cohesion_budget.sh` | **vert** — 259 fonctions > 80, 28 types > 1 500 (référence tenue, après l'extraction ci-dessus) |
 | `check_test_registration.sh` | **vert** — 2 378 fichiers, tous inscrits |
 | `check-accent-color-hardcoding` | **vert** — 168/407, conforme |
 | balayage des enfileurs | `CommentDeletionTransport.swift` est trouvé |
@@ -92,7 +100,7 @@ fichier de test neuf doit être inscrit au `project.pbxproj` committé
 absent d'ici. Le fichier neuf de ce lot vit sous `packages/MeeshySDK/Tests/**`,
 une cible SPM qui DÉCOUVRE ses fichiers.
 
-## Dimensions
+**Dimensions**
 
 **13** (complétude — le geste a enfin son état hors ligne, et son motif avec),
 **1** (sécurité — l'audit et l'avis à l'auteur d'un retrait de modération ne se
