@@ -4884,4 +4884,29 @@ socket jusqu'au client.
 
 ## Cycle 150 — 2026-12-19 (#24668 sites HTTP : `translation_api.py` et `health.py` ne servent plus le texte d'une exception)
 
-- En cours. Réservation de branche.
+- **Base** : `origin/dev` @ `321d52449`, refusionnée avant la PR. **Branche** : `claude/determined-volta-hhbo79`. `lot-libre.mjs 24668` rendait LIBRE.
+- Vérifié en ouverture : `dev-verte` est VERT (`b4cc74fa`). #24767 est fusionnée, donc le budget des chunks d'appel est guéri. La PR du cycle 149 (#24771) a reçu `dev` en fusion (`c89cbe85c`), ses 32 témoins sont verts sur l'arbre fusionné, et `ci.yml` a été relancé par `workflow_dispatch` (run 50449619496).
+- **Livré** :
+  - `translation_api.py` : `/translate` (500) et `/translate/batch` (`results[].error`) servent `TRANSLATION_FAILED_DETAIL`. `traceback.print_exc()` est retiré.
+  - `health.py` : `error` des contrôles base, ZMQ et modèles, l'enveloppe `/health` et le `detail` 503 de `/ready` servent des libellés fixes.
+  - Les journaux ne gardent que `type(e).__name__`. Statuts et clés sont inchangés.
+- **Tests** : `tests/test_translation_api_and_health_error_detail.py`, 11 témoins avec la sentinelle `SENTINELLE-24668-HTTP`. Cinq témoins de `test_22` affirmaient la fuite : ils exigent maintenant le libellé fixe.
+  - Rouge : `ff29641b7`, 9/9. Vert : `f636e7b3f`. La QA a ajouté 2 témoins de journal (`304437904`).
+  - Rejoué par l'orchestrateur : 9 rouges sur l'ancien code, 68 verts sur la branche.
+- **QA** (`qa-regression`) : **favorable avec réserves**.
+  - Contre-épreuve : 14 rouges. Mutations : 22/22 tuées.
+  - Suites voisines : aucun rouge introduit, et un rouge de `dev` réparé (`test_models_full_exception`, que `print_exc` faisait tomber sous Python 3.13).
+  - Aucun consommateur ne lit ce texte : la passerelle ne lit que `translated_text`, et les sondes lisent le code HTTP.
+  - Réserves, chacune en issue :
+    - **#24796** : un texte vide sur `/translate` rend 500 au lieu de 400, et la raison n'est plus visible.
+    - **#24795** : la fixture de `test_23` monte un routeur deux fois, si bien que 44 témoins ne s'exécutent pas.
+- **Agents** : 2 (`ingenieur-application`, `qa-regression`). Intégration par l'orchestrateur.
+
+### Cycle suivant : par où reprendre
+
+0. Vérifier la fusion de #24771 (cycle 149, #18692) et celle de la PR de ce cycle. Si l'une est encore ouverte, relancer `ci.yml` par `workflow_dispatch` sur sa branche et la fusionner dès que les jobs du traducteur sont verts.
+1. Reste de #24668 : les sites ZMQ `translation_processor.py:166/493` et `zmq_server_core.py:554`. Vérifier d'abord si la passerelle sert ce texte à un client.
+2. #24796 (petit correctif), #24795, puis #24770 (même fuite côté passerelle).
+3. #23569 et #23558 attendent une décision produit.
+4. #23943, #23800, #23769, #23770 (Android : relever d'abord les branches).
+5. #23377 (iOS, en coordination avec `apps/ios/tasks/routine-appels.md`).
