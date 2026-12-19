@@ -33,7 +33,7 @@ enum ConversationViewRules {
     static let scrollButtonGap: CGFloat = MeeshySpacing.xs
 
     /// **La bulle « revenir en bas » se pose SUR la barre de saisie** (#24961,
-    /// demande du porteur du 2026-12-19) : `scrollButtonGap` au-dessus de la
+    /// demande du porteur) : `scrollButtonGap` au-dessus de la
     /// hauteur VIVANTE de la barre, qu'elle suit — texte multiligne, réponse
     /// citée, bande de mentions, clavier levé ou baissé.
     ///

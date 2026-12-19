@@ -5,7 +5,7 @@ import QuartzCore
 
 /// **LA LOI DE VISIBILITÉ de la bulle « revenir en bas »** — pure, hors de la vue.
 ///
-/// Demande du porteur (2026-12-19) : la bulle disparaît « lorsqu'on ne bouge
+/// Demande du porteur (#24961) : la bulle disparaît « lorsqu'on ne bouge
 /// pas la conversation avec vélocité ». Elle paraît pendant un geste FRANC qui
 /// éloigne du bas, et s'efface `linger` secondes après le dernier mouvement
 /// rapide. Deux faits la gardent au repos, parce qu'elle porte alors une
