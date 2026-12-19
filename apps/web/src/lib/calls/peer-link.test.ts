@@ -69,7 +69,7 @@ function fakeConnection(options: { readonly codecPreferences?: boolean } = {}) {
   return { pc, calls, setState };
 }
 
-function link(options: { readonly local?: string; readonly remote?: string; readonly video?: boolean; readonly receiveOnly?: boolean; readonly shapeSdp?: (sdp: string) => string; readonly codecPreferences?: boolean; readonly iceServers?: readonly RTCIceServer[]; readonly transport?: 'all' | 'relay'; readonly onRelayMissing?: () => void; readonly holdAnswer?: boolean; readonly delivery?: (signal: OutgoingSignal) => Promise<'acked' | 'lost'> } = {}) {
+function link(options: { readonly local?: string; readonly remote?: string; readonly video?: boolean; readonly receiveOnly?: boolean; readonly shapeSdp?: (sdp: string) => string; readonly codecPreferences?: boolean; readonly iceServers?: readonly RTCIceServer[]; readonly transport?: 'all' | 'relay'; readonly onRelayMissing?: () => void; readonly holdAnswer?: boolean; readonly delivery?: (signal: OutgoingSignal) => Promise<'acked' | 'lost'>; readonly random?: () => number } = {}) {
   const configs: RTCConfiguration[] = [];
   const fake = fakeConnection(options.codecPreferences === undefined ? {} : { codecPreferences: options.codecPreferences });
   const sent: OutgoingSignal[] = [];
@@ -95,6 +95,7 @@ function link(options: { readonly local?: string; readonly remote?: string; read
     },
     onRemoteStream: () => undefined,
     onState: (state) => void states.push(state),
+    ...(options.random === undefined ? {} : { random: options.random }),
     createConnection: (config) => {
       configs.push(config);
       return fake.pc as unknown as RTCPeerConnection;
@@ -129,8 +130,26 @@ describe('règles pures', () => {
     expect(isStaleEpoch(3, 2)).toBe(false);
   });
 
-  test('la reprise ICE : immédiate, puis 2, 4, 8, 16 s', () => {
-    expect([1, 2, 3, 4, 5, 6].map(restartBackoffMs)).toEqual([0, 2_000, 4_000, 8_000, 16_000, 16_000]);
+  test('la reprise ICE : immédiate, puis 2, 4, 4, 4 s — la cadence d’iOS (`CallReliabilityPolicy.reconnectBackoffSeconds`, plafond 4 s)', () => {
+    expect([1, 2, 3, 4, 5, 6].map((attempt) => restartBackoffMs(attempt))).toEqual([0, 2_000, 4_000, 4_000, 4_000, 4_000]);
+  });
+
+  test('la grâce avant de dire la coupure est celle d’iOS : 3,5 s (`QualityThresholds.disconnectDebounceSeconds`, #24232)', () => {
+    expect(ICE_DISCONNECT_GRACE_MS).toBe(3_500);
+  });
+
+  test('la gigue reste dans ±15 % de la cadence, et la première reprise est toujours immédiate (#24232)', () => {
+    for (const attempt of [2, 3, 4, 5, 8]) {
+      const base = restartBackoffMs(attempt);
+      expect(restartBackoffMs(attempt, 0)).toBe(Math.round(base * 0.85));
+      expect(restartBackoffMs(attempt, 0.999999)).toBeLessThanOrEqual(Math.round(base * 1.15));
+      expect(restartBackoffMs(attempt, 0.999999)).toBeGreaterThan(base);
+    }
+    expect(restartBackoffMs(1, 0)).toBe(0);
+  });
+
+  test('huit reprises avant la dernière chance, comme iOS', () => {
+    expect(ICE_RESTART_MAX_ATTEMPTS).toBe(8);
   });
 });
 
@@ -254,26 +273,34 @@ describe('négociation parfaite', () => {
 });
 
 describe('reprise ICE', () => {
-  test('déconnecté : 3 s de grâce, puis une offre de redémarrage ICE', async () => {
+  test('déconnecté : la grâce passe SANS rien dire, puis « reconnexion » et une offre de redémarrage ICE (#24232)', async () => {
     const { fake, states, timers, runTimers } = link();
     fake.setState('connected');
     fake.setState('disconnected');
-    expect(states.at(-1)).toBe('reconnecting');
+    expect(states).toEqual(['connected']);
     expect(timers[0]?.ms).toBe(ICE_DISCONNECT_GRACE_MS);
     runTimers();
+    expect(states.at(-1)).toBe('reconnecting');
     runTimers();
     await flush();
     expect(fake.calls).toContain('createOffer:restart');
   });
 
-  test('revenu pendant la grâce : aucune reprise', () => {
+  test('revenu pendant la grâce : aucune reprise, et « Reconnexion… » n’a jamais été dit (#24232)', () => {
     const { fake, states, runTimers } = link();
     fake.setState('connected');
     fake.setState('disconnected');
     fake.setState('connected');
     runTimers();
     expect(fake.calls).not.toContain('createOffer:restart');
+    expect(states).not.toContain('reconnecting');
     expect(states.at(-1)).toBe('connected');
+  });
+
+  test('avant la première connexion, un lien qui décroche se dit toujours « connexion »', () => {
+    const { fake, states } = link();
+    fake.setState('disconnected');
+    expect(states).toEqual(['connecting']);
   });
 
   test(`après ${ICE_RESTART_MAX_ATTEMPTS} reprises ratées, le lien est « failed »`, () => {
@@ -281,6 +308,41 @@ describe('reprise ICE', () => {
     fake.setState('connected');
     for (let attempt = 0; attempt <= ICE_RESTART_MAX_ATTEMPTS; attempt += 1) fake.setState('failed');
     expect(states.at(-1)).toBe('failed');
+  });
+
+  test('les reprises successives attendent 0, 2, 4, 4, 4 s (#24232)', () => {
+    const { fake, timers } = link({ random: () => 0.5 });
+    fake.setState('connected');
+    const delays: number[] = [];
+    for (let n = 0; n < 5; n += 1) {
+      fake.setState('failed');
+      delays.push(timers.filter((timer) => timer.active).at(-1)?.ms ?? -1);
+    }
+    expect(delays).toEqual([0, 2_000, 4_000, 4_000, 4_000]);
+  });
+
+  test('une coupure de 30 s : le lien ne renonce pas, une offre de reprise part au moins toutes les 9,6 s, et le retour reprend sans geste (#24232)', async () => {
+    const { fake, states, timers } = link({ random: () => 0.999999 });
+    fake.setState('connected');
+    fake.setState('disconnected');
+    const offers: number[] = [];
+    let elapsed = 0;
+    while (elapsed < 30_000) {
+      const next = timers.find((timer) => timer.active);
+      if (next === undefined) break;
+      next.active = false;
+      elapsed += next.ms;
+      const before = fake.calls.filter((call) => call === 'createOffer:restart').length;
+      next.fn();
+      await flush();
+      if (fake.calls.filter((call) => call === 'createOffer:restart').length > before) offers.push(elapsed);
+    }
+    expect(elapsed).toBeGreaterThanOrEqual(30_000);
+    expect(states).not.toContain('failed');
+    const gaps = offers.slice(1).map((at, index) => at - (offers[index] ?? 0));
+    expect(Math.max(...gaps)).toBeLessThanOrEqual(4_600 + ICE_RESTART_WATCHDOG_MS);
+    fake.setState('connected');
+    expect(states.at(-1)).toBe('connected');
   });
 
   test('une offre de reprise restée sans réponse est RENVOYÉE, sans attendre un nouvel état (#19776)', async () => {

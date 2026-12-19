@@ -12,11 +12,13 @@ public enum class RecordingGestureEffect { START, CANCEL, LOCK, SEND }
 /**
  * **Le micro maintenu** — miroir d'iOS `RecordingGestureTrack` (#21961, #24624 ; Android #24433, section I de
  * `docs/product/barre-de-saisie-une-ligne/README.md`) : maintenir enregistre, relâcher envoie, glisser jusqu'au bord
- * DROIT de la rangée annule, glisser vers le haut verrouille. Machine pure et immuable, pilotée par les translations du
- * doigt en dp ; chaque transition rend au plus un effet, que la barre relaie à l'hôte.
+ * de FIN de la rangée annule — le droit en LTR, le gauche en RTL, là où l'indice « Glisser pour annuler » se pose —,
+ * glisser vers le haut verrouille. Machine pure et immuable, pilotée par les translations du doigt en dp, lues dans le
+ * sens de la LECTURE ([readingX], [me.meeshy.sdk.model.accessibility.ReadingDirection]) ; chaque transition rend au plus
+ * un effet, que la barre relaie à l'hôte.
  *
- * Le seuil d'annulation se lit entre le point de départ du doigt et le bord droit de la rangée, moins une marge : « tout
- * à droite » vaut sur chaque largeur d'écran, et un plancher garde un vrai glissé quand le doigt part près du bord.
+ * Le seuil d'annulation se lit entre le point de départ du doigt et le bord de fin de la rangée, moins une marge : « tout
+ * au bout » vaut sur chaque largeur d'écran, et un plancher garde un vrai glissé quand le doigt part près du bord.
  *
  * Relâcher se juge sur la durée que le micro a VRAIMENT enregistrée, jamais sur le temps du doigt ; en deçà de la durée
  * minimale d'un vocal, relâcher n'envoie rien : la prise reste ouverte, mains libres.
@@ -37,7 +39,7 @@ public data class RecordingGestureTrack(
     /** Là où est le doigt maintenant, dans l'espace de la rangée. */
     val fingerX: Float get() = startX + translationX
 
-    /** La part du chemin vers l'annulation déjà parcourue, de 0 à 1 : l'indice du bord droit s'allume à mesure. */
+    /** La part du chemin vers l'annulation déjà parcourue, de 0 à 1 : l'indice du bord de fin s'allume à mesure. */
     val cancelProgress: Float
         get() = if (phase == RecordingGesturePhase.HOLDING) (translationX / cancelDistance).coerceIn(0f, 1f) else 0f
 
@@ -96,7 +98,7 @@ public data class RecordingGestureTrack(
         if (isFingerDown) copy(phase = RecordingGesturePhase.IDLE, translationX = 0f, translationY = 0f) else RecordingGestureTrack()
 
     public companion object {
-        /** À cette distance du bord droit de la rangée, le doigt annule. */
+        /** À cette distance du bord de fin de la rangée, le doigt annule. */
         public const val EDGE_INSET_DP: Float = 24f
 
         /** Le glissé le plus court qui annule, quel que soit le départ. */
@@ -108,6 +110,13 @@ public data class RecordingGestureTrack(
 
         public fun cancelDistance(startX: Float, trailingEdge: Float): Float =
             max(trailingEdge - EDGE_INSET_DP - startX, MINIMUM_CANCEL_DISTANCE_DP)
+
+        /**
+         * Le doigt lu dans le sens de la LECTURE de la rangée [rowStart]–[rowEnd] (coordonnées d'écran) : l'écran lui-même
+         * en LTR, son miroir en RTL. Le bord de fin — celui qui annule — est alors toujours `rowEnd` pour la machine.
+         */
+        public fun readingX(screenX: Float, rowStart: Float, rowEnd: Float, rtl: Boolean): Float =
+            if (rtl) rowStart + rowEnd - screenX else screenX
 
         /**
          * Qui prend le doigt posé sur la rangée (iOS `ComposerRowDragRoute`) : un appui parti du micro, hors prise, est

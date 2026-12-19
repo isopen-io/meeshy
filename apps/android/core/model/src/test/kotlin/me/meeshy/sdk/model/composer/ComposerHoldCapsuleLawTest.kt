@@ -17,6 +17,13 @@ class ComposerHoldCapsuleLawTest {
     }
 
     @Test
+    fun `#24717 la plaque attend la prise avant de couvrir la bande`() {
+        assertThat(ComposerHoldCapsuleLaw.morphs(held, recording = false)).isFalse()
+        assertThat(ComposerHoldCapsuleLaw.morphs(held, recording = true)).isTrue()
+        assertThat(ComposerHoldCapsuleLaw.morphs(RecordingGestureTrack(), recording = true)).isFalse()
+    }
+
+    @Test
     fun `le reflet se pose sous le doigt, borne aux bords de la capsule`() {
         assertThat(ComposerHoldCapsuleLaw.glowCentre(fingerX = 100f, start = 0f, end = 400f)).isWithin(1e-4f).of(0.25f)
         assertThat(ComposerHoldCapsuleLaw.glowCentre(fingerX = 900f, start = 0f, end = 400f)).isEqualTo(1f)
@@ -31,6 +38,12 @@ class ComposerHoldCapsuleLawTest {
     @Test
     fun `la capsule nait la ou le doigt s'est pose`() {
         assertThat(ComposerHoldCapsuleLaw.anchor(held)).isWithin(1e-4f).of(0.75f)
+    }
+
+    @Test
+    fun `la loi lit le doigt dans le sens de la lecture, l'ecran le dessine de gauche a droite`() {
+        assertThat(ComposerHoldCapsuleLaw.onScreen(fraction = 0.25f, rtl = false)).isWithin(1e-4f).of(0.25f)
+        assertThat(ComposerHoldCapsuleLaw.onScreen(fraction = 0.25f, rtl = true)).isWithin(1e-4f).of(0.75f)
     }
 
     @Test

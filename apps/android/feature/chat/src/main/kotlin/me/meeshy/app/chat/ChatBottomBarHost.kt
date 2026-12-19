@@ -195,6 +195,7 @@ private fun ChatComposerDock(host: ChatHostContext) {
             },
             foldable = true,
             pendingAttachmentCount = pending.items.size,
+            pendingPreparing = pending.hasPreparing,
             clipboardContent = state.clipboardContent,
             languageCode = state.composerLanguageCode,
             accentColor = accentColor,
