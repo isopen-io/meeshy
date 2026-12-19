@@ -18,7 +18,7 @@ enum OutboxMutationRules {
     /// > Un `.none` est un choix, pas un oubli : `toggleLikePost` ne coalesce
     /// > pas, parce que deux réactions de story au même post sont deux gestes
     /// > distincts que la passerelle compte séparément.
-    enum CoalescingScope: Equatable {
+    enum CoalescingScope: Equatable, Sendable {
         /// Rien ne remplace rien : chaque intention garde sa ligne.
         case none
         /// Même genre, même ancre ⇒ la nouvelle remplace les périmées.

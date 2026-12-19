@@ -28,8 +28,8 @@ enum OutboxCoalescing {
             .fetchAll(db)
         // L'ancre ne nomme pas toujours le geste : une réaction de commentaire
         // y porte son postId, et le discriminant est dans le payload (#24817).
-        // Le filtre est DANS la base de données logique, pas dans le `where` :
-        // le payload est un blob, donc il se lit ici, après la lecture.
+        // Il se filtre APRÈS la lecture, jamais dans le `where` — le payload
+        // est un blob, que SQLite ne sait pas interroger ici.
         let stale: [OutboxRecord]
         switch scope {
         case .none, .anchor:

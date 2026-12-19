@@ -15,8 +15,7 @@ enum CommentHeartTransport {
     /// qu'à ce dernier cas : la file REFUSE la ligne (`configure(pool:)` pas
     /// appelé, écriture GRDB en échec). Motif de `FeedViewModel.likePost`.
     static func deliver(wasLiked: Bool, commentId: String, postId: String,
-                        emoji: String = StoryViewerView.heartEmoji,
-                        queue: OfflineQueueing = OfflineQueue.shared) async -> Bool {
+                        emoji: String = StoryViewerView.heartEmoji) async -> Bool {
         do {
             // A6 — hard timeout: protects against a hung SocialSocketManager
             // leaving the heart button locked forever (commentId stuck in
@@ -56,7 +55,7 @@ enum CommentHeartTransport {
                 return true
             } catch {
                 return await enqueue(wasLiked: wasLiked, commentId: commentId,
-                                     postId: postId, emoji: emoji, queue: queue)
+                                     postId: postId, emoji: emoji)
             }
         }
     }
@@ -74,7 +73,7 @@ enum CommentHeartTransport {
     /// L'état VOULU voyage (`liked: !wasLiked`), jamais une bascule : rejouée
     /// après un redémarrage, la ligne ne peut que le poser.
     private static func enqueue(wasLiked: Bool, commentId: String, postId: String,
-                                emoji: String, queue: OfflineQueueing) async -> Bool {
+                                emoji: String) async -> Bool {
         let payload = ToggleLikeCommentPayload(
             clientMutationId: ClientMutationId.generate(),
             commentId: commentId,
@@ -87,7 +86,7 @@ enum CommentHeartTransport {
         // elle, se fait sur le (commentId, emoji) du payload : par l'ancre
         // seule, une réaction écraserait celle d'un AUTRE commentaire du même
         // post (`OutboxMutationRules.coalescingScope`).
-        return (try? await queue.enqueue(.toggleLikeComment, payload: payload,
-                                         conversationId: postId)) != nil
+        return (try? await OfflineQueue.shared.enqueue(.toggleLikeComment, payload: payload,
+                                                      conversationId: postId)) != nil
     }
 }

@@ -85,8 +85,7 @@ extension OfflineQueue {
             superseded = try await pool.write { db -> [String] in
                 let coalesced = try scope == .none
                     ? OutboxCoalescing.Outcome(payload: encoded, superseded: [])
-                    : OutboxCoalescing.supersedeStaleRows(in: db, kind: kind, anchor: anchor,
-                                                          newest: encoded, cmid: cmid, scope: scope)
+                    : OutboxCoalescing.supersedeStaleRows(in: db, kind: kind, anchor: anchor, newest: encoded, cmid: cmid, scope: scope)
                 try OutboxRecord(
                     id: outboxId,
                     kind: kind,

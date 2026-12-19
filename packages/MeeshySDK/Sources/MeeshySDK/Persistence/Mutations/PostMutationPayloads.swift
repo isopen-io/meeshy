@@ -565,6 +565,12 @@ public struct ToggleLikeCommentPayload: Codable, Sendable, Equatable {
     /// L'emoji à ÉCRIRE sur le fil pour cette ligne.
     public var servedEmoji: String { emoji ?? Self.legacyEmoji }
 
+    /// Le `postId` de cette ligne : le payload d'abord, l'ANCRE de la ligne
+    /// (`OutboxRecord.conversationId`) ensuite, les lignes gravées avant le
+    /// champ ne l'ayant que là. `nil` quand aucune des deux ne le nomme — la
+    /// ligne ne désigne alors aucune route, et son rejeu n'a rien à poser.
+    public func resolvedPostId(anchor: String?) -> String? { postId ?? anchor }
+
     public init(clientMutationId: String, commentId: String, liked: Bool,
                 postId: String, emoji: String) {
         self.clientMutationId = clientMutationId
