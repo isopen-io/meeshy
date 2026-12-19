@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 
 import { socketCallAnalyticsSchema, socketQualityReportSchema } from '../../../../../services/gateway/src/validation/call-schemas';
-import { createTelemetry, withCodec, withMedia, withSample } from './call-analytics';
+import { createTelemetry } from './call-analytics';
+import { withCodec, withMedia, withSample } from './call-analytics-samples';
 import { analyticsPayload, qualityReport } from './call-analytics-report';
 import { readMediaQuality } from './call-analytics-read';
 import { peerRate, readStats, type PeerQuality } from './call-quality';
