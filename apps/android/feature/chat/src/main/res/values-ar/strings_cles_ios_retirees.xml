@@ -3,4 +3,5 @@
 <resources>
     <string name="chat_offline">غير متصل</string>
     <string name="composer_emoji_door">الرموز التعبيرية</string>
+    <string name="location_recenter">التوسيط على موقعي</string>
 </resources>
