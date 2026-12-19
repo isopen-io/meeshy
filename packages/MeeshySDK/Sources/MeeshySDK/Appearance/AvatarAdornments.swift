@@ -83,11 +83,11 @@ public struct AvatarAdornments: Equatable, Sendable {
         public static let presenceHereRatio: Double = 0.3
         public static let presenceMinDiameter: Double = 6.0
         public static let moodRatio: Double = 0.42
-        public static let moodMinSide: Double = 12.0
+        public static let moodMinSide: Double = 9.0
         public static let moodGlyphRatio: Double = 0.65
         public static let moodOverhangRatio: Double = 0.06
         public static let circleRatio: Double = 0.36
-        public static let circleMinDiameter: Double = 14.0
+        public static let circleMinDiameter: Double = 10.0
         public static let circleMaxDiameter: Double = 30.0
         public static let circleMinAvatar: Double = 28.0
         public static let circleGlyphRatio: Double = 0.6
