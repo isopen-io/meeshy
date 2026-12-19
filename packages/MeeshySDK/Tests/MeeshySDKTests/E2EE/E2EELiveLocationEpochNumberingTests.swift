@@ -210,9 +210,11 @@ final class E2EELiveLocationEpochNumberingTests: XCTestCase {
         XCTAssertEqual(failed, .sent(recipients: 1))
         XCTAssertEqual(bench.bob.boundEpochs, [0, 1], "Bob a lié la clé dont l'émetteur croit la remise ratée")
 
-        let (retried, _, _) = try await send(bench, by: sender, seq: 3)
+        let (retried, duringLead, _) = try await send(bench, by: sender, seq: 3)
         XCTAssertEqual(retried, .sent(recipients: 1), "l'émetteur scelle encore sous l'époque courante")
         XCTAssertEqual(bench.bob.boundEpochs, [0, 1, 2], "la nouvelle tentative prend un numéro que Bob n'a jamais vu")
+        XCTAssertEqual(duringLead, .refused(.unboundDistribution),
+                       "résidu connu, #25000 : Bob a délié l'époque 0 que l'émetteur scelle encore pendant le préavis ; ce témoin passe à .admitted avec son correctif")
 
         bench.move(by: E2EELiveLocationEpochPolicy.leadMs)
         let (promoted, underNext, expectedNext) = try await send(bench, by: sender, seq: 4)
