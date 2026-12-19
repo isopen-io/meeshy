@@ -564,23 +564,29 @@ final class OutboxDispatcherTests: XCTestCase {
         }
     }
 
-    // MARK: - toggleLikeComment: valid payload but sentinel conversationId → silent drop
+    // MARK: - toggleLikeComment: aucune des DEUX sources du postId → silent drop
 
-    func test_dispatch_toggleLikeComment_whenSentinelConversationId_dropsWithoutThrowing() async {
-        let payload = encode(ToggleLikeCommentPayload(
-            clientMutationId: "cmid-tlc-\(UUID().uuidString)",
-            commentId: "comment-2",
-            liked: true
-        ))
+    /// #24817 — le `postId` se lit dans le payload, PUIS dans l'ancre de la
+    /// ligne. La chute ne vaut donc que si les deux manquent, et ce cas n'est
+    /// atteignable que par une ligne gravée AVANT que le payload porte le
+    /// champ : d'où une charge écrite à la main, sans la clé. La construire
+    /// avec `ToggleLikeCommentPayload` serait un témoin qui ne peut plus
+    /// tomber — le payload d'aujourd'hui porte toujours son `postId`.
+    func test_dispatch_toggleLikeComment_whenNeitherPayloadNorAnchorNamesThePost_dropsWithoutThrowing() async {
+        let legacy = try! JSONSerialization.data(withJSONObject: [
+            "clientMutationId": "cmid-tlc-\(UUID().uuidString)",
+            "commentId": "comment-2",
+            "liked": true,
+        ])
         let record = makeRecord(
             kind: .toggleLikeComment,
-            payload: payload,
+            payload: legacy,
             conversationId: OfflineQueue.globalConversationSentinel
         )
         do {
             try await makeSUT().dispatch(record)
         } catch {
-            XCTFail("Expected silent drop for sentinel conversationId in toggleLikeComment, got: \(error)")
+            XCTFail("Expected silent drop when no postId can be resolved, got: \(error)")
         }
     }
 }

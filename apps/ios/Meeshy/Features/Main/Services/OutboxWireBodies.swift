@@ -20,6 +20,58 @@ nonisolated struct ToggleLikePostBody: Encodable {
     }
 }
 
+// MARK: - toggleLikeComment wire body
+
+/// Corps de `POST|DELETE /posts/:postId/comments/:commentId/like` : `{ emoji }`,
+/// la forme que `LikeSchema` / `UnlikeSchema` lisent côté gateway et que le
+/// chemin direct émet déjà (`PostService.likeComment` / `.unlikeComment`,
+/// #24722).
+///
+/// **Il n'a pas de variante sans emoji, et c'est la différence avec
+/// `ToggleLikePostBody`** (#24817). Là-bas, un like SIMPLE n'a pas d'emoji et
+/// garde son corps vide ; ici, toute réaction en a un — le repli d'une ligne
+/// gravée avant le champ est ÉCRIT (`ToggleLikeCommentPayload.servedEmoji`),
+/// jamais laissé au défaut de la passerelle, qui pose un cœur à la place d'un
+/// 🤣 et retire au retrait la réaction la plus RÉCENTE.
+nonisolated struct ToggleLikeCommentBody: Encodable {
+    let emoji: String
+
+    /// SEUL site qui traduit un `ToggleLikeCommentPayload` persisté en octets
+    /// HTTP. Toujours un corps : il n'y a pas de réaction sans emoji.
+    static func encoded(for payload: ToggleLikeCommentPayload) throws -> Data {
+        try JSONEncoder().encode(ToggleLikeCommentBody(emoji: payload.servedEmoji))
+    }
+}
+
+/// **Ce qu'une réaction de commentaire rejouée DEMANDE au serveur** — adresse,
+/// verbe, corps et en-têtes, dérivés de la seule ligne d'outbox (#24817).
+///
+/// Extrait de `OutboxDispatcher` parce que l'unité de ce type était À SON
+/// PLAFOND de cohésion (1 500 lignes, déclaration + extensions) : le budget
+/// veut qu'on extraie AVANT d'ajouter, et ceci est la chose cohésive à
+/// extraire — la traduction d'une intention persistée en requête HTTP, à côté
+/// du corps qu'elle porte. Le dispatcher ne garde que l'envoi et son journal.
+///
+/// `nil` quand la ligne ne nomme aucun `postId` : elle ne désigne alors aucune
+/// route, et son rejeu n'a rien à poser.
+nonisolated struct ToggleLikeCommentRequest {
+    let endpoint: PostsEndpoint
+    let method: String
+    let body: Data
+    let headers: [String: String]
+
+    init?(record: OutboxRecord, payload: ToggleLikeCommentPayload) throws {
+        let anchor = record.conversationId
+        guard let postId = payload.resolvedPostId(
+            anchor: anchor == OfflineQueue.globalConversationSentinel ? nil : anchor
+        ) else { return nil }
+        self.endpoint = PostsEndpoint.byPostIdCommentsByCommentIdLike(postId: postId, commentId: payload.commentId)
+        self.method = payload.liked ? "POST" : "DELETE"
+        self.body = try ToggleLikeCommentBody.encoded(for: payload)
+        self.headers = ["X-Client-Mutation-Id": payload.clientMutationId]
+    }
+}
+
 // MARK: - createComment wire body
 
 /// Corps de `POST /posts/:postId/comments` — la forme que `CreateCommentSchema`
