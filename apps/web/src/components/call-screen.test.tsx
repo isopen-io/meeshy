@@ -1450,8 +1450,10 @@ describe('CallScreen — voir et entendre l’appelant avant de décrocher (#848
   });
 
   test('l’appelant lit que l’appelé le voit, ou peut l’entendre en vocal', () => {
-    expect(screen({ phase: { kind: 'outgoing' }, media: 'video', previewed: true })).toContain('Amina Diallo vous voit avant de décrocher');
-    expect(screen({ phase: { kind: 'outgoing' }, media: 'audio', previewed: true })).toContain('Amina Diallo peut vous entendre avant de décrocher');
+    expect(screen({ phase: { kind: 'outgoing' }, media: 'video', cameraOn: true, previewed: true })).toContain('Amina Diallo vous voit avant de décrocher');
+    expect(screen({ phase: { kind: 'outgoing' }, media: 'audio', previewed: true, previewConsent: { sendsAudio: true, sendsVideo: true } })).toContain('Amina Diallo peut vous entendre avant de décrocher');
+    expect(screen({ phase: { kind: 'outgoing' }, media: 'video', cameraOn: true, previewed: true, previewConsent: { sendsAudio: true, sendsVideo: true } })).toContain('Amina Diallo vous entend et vous voit avant de décrocher');
+    expect(screen({ phase: { kind: 'outgoing' }, media: 'audio', previewed: true })).not.toContain('avant de décrocher');
     expect(screen({ phase: { kind: 'outgoing' }, media: 'video', previewed: false })).not.toContain('avant de décrocher');
   });
 
