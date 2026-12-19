@@ -683,18 +683,18 @@ export class MentionService {
  * (`Message.validatedMentions`) : sans lui, taper « @pseudo » servait id, nom
  * et avatar de tout compte actif, caché ou en relation de blocage compris —
  * un oracle d'existence et de nom (#24656). Les messages passent leur liste ;
- * les commentaires de publication n'en ont pas encore (#24657).
+ * les commentaires de publication n'en ont pas encore (#24762).
  */
 /**
  * Ce que `resolveMentionedUsers` a le droit de décrire. Obligatoire : un appelant
  * qui l'oublierait rouvrirait l'oracle sans qu'aucun témoin ne rougisse.
- * `UNVALIDATED_POST_TEXT` est la dette nommée des commentaires (#24657).
+ * `UNVALIDATED_POST_TEXT` est la dette nommée des commentaires (#24762).
  */
 export type MentionedUsersScope =
   | { readonly validated: readonly string[] }
-  | { readonly unvalidatedText: 'posts-24657' };
+  | { readonly unvalidatedText: 'comments-24762' };
 
-export const UNVALIDATED_POST_TEXT: MentionedUsersScope = { unvalidatedText: 'posts-24657' };
+export const UNVALIDATED_POST_TEXT: MentionedUsersScope = { unvalidatedText: 'comments-24762' };
 
 export async function resolveMentionedUsers(
   prisma: PrismaClient,

@@ -85,12 +85,12 @@ const mount = (params: { readonly overrides?: Partial<FeedPost>; readonly onView
 
 describe('le liseré de mon état', () => {
   test('repos : aucun liseré, ni sur les vues, ni sur le j’aime, ni sur le favori', () => {
-    const { stat } = mount({});
+    const { stat } = mount({ onViewers: () => undefined });
     ['views', 'likes', 'favorites'].forEach((name) => expect(stat(name)?.hasAttribute('data-on')).toBe(false));
   });
 
   test('vue, aimée, en favori : le liseré sur chacun, et le chiffre reste le chiffre', () => {
-    const { stat } = mount({ overrides: { isViewedByMe: true, isLikedByMe: true, isBookmarkedByMe: true } });
+    const { stat } = mount({ overrides: { isViewedByMe: true, isLikedByMe: true, isBookmarkedByMe: true }, onViewers: () => undefined });
     ['views', 'likes', 'favorites'].forEach((name) => expect(stat(name)?.hasAttribute('data-on')).toBe(true));
     expect(stat('likes')?.querySelector('[data-content-card-count]')?.textContent).toBe('56');
     expect(stat('likes')?.querySelector('[data-content-card-count]')?.getAttribute('style')).toBeNull();
@@ -121,8 +121,9 @@ describe('les commandes', () => {
     expect(stat('likes')?.querySelector('[data-pulse]')).not.toBeNull();
   });
 
-  test('les vues d’un autre ne se basculent pas ; sur ma publication, elles ouvrent les spectateurs', () => {
-    expect(mount({}).stat('views')?.tagName).toBe('SPAN');
+  /** #24747 — le compteur de vues n'existe que sur MA publication (`onViewers` n'est câblé qu'à l'auteur, `seesContentViews`). */
+  test('les vues d’un autre ne se montrent pas ; sur ma publication, elles ouvrent les spectateurs', () => {
+    expect(mount({}).stat('views')).toBeNull();
     const opened: string[] = [];
     const { stat, bubbled } = mount({ onViewers: () => opened.push('spectateurs') });
     act(() => stat('views')?.click());
@@ -153,7 +154,7 @@ describe('la rangée du bas est petite, sa cible reste de 44 px (#22629)', () =>
   const declared = (rule: string, property: string): string => rule.match(new RegExp(`(?:^|[;\\s])${property}:\\s*([^;]+);`))?.[1]?.trim() ?? '';
 
   test('les glyphes des vues, du j’aime, de l’envoi et du favori se dessinent à 14 px', () => {
-    const { host } = mount({ onSend: () => undefined });
+    const { host } = mount({ onSend: () => undefined, onViewers: () => undefined });
     const glyphs = ['views', 'likes', 'send', 'favorites'].map((name) => host.querySelector(`[data-stat="${name}"] svg`));
     glyphs.forEach((svg) => {
       expect(svg?.getAttribute('width')).toBe('14');

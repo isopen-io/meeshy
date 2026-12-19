@@ -47,6 +47,13 @@ class FocalMetricsParityTest {
         assertThat(FocalMetrics.Text.lineSpacing(15f)).isEqualTo(6.5f)
     }
 
+    /** iOS `FocalMetrics.Row.groupTopPadding` (#24725) : la frontière d'un groupe respire de 4, plus que le pas vertical. */
+    @Test
+    fun `l'en-tête d'un groupe respire de quatre, au-dessus du pas vertical des rangées`() {
+        assertThat(FocalMetrics.Row.GROUP_TOP_PADDING).isEqualTo(4.0)
+        assertThat(FocalMetrics.Row.GROUP_TOP_PADDING).isGreaterThan(FocalMetrics.Row.PADDING_VERTICAL)
+    }
+
     @Test
     fun `le relevé du bandeau de focus lève le contenu hors du premier du groupe`() {
         assertThat(FocalMetrics.FocusStrip.contentLift(isFirstInGroup = true)).isEqualTo(0.0)

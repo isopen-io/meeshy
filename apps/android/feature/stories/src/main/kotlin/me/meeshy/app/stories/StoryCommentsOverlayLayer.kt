@@ -1,5 +1,6 @@
 package me.meeshy.app.stories
 
+import me.meeshy.app.feed.CommentMediaFullscreen
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -51,7 +52,7 @@ internal fun StoryCommentsOverlayLayer(
                     viewModel.setReplyTarget(comment)
                     commentThread?.beginReply(comment.id)
                 },
-                onToggleLike = viewModel::toggleLike,
+                onReact = viewModel::react,
                 onToggleOriginal = viewModel::toggleOriginal,
                 onCommitEdit = { id, text -> viewModel.edit(id, text) { commentThread?.setCommentsClosed(true) } },
                 onDelete = viewModel::delete,
@@ -64,15 +65,17 @@ internal fun StoryCommentsOverlayLayer(
         )
     }
     val frame = rememberStoryCommentsFrame(composerPinned, composerHeightPx, request.topReservedPx)
-    StoryCommentsOverlay(
-        state = state.copy(commentsClosed = threadClosed),
-        isStoryExpired = request.isStoryExpired,
-        frame = frame,
-        targetCommentId = target,
-        targetParentCommentId = request.targetParentCommentId,
-        actions = actions,
-        onListTop = request.onListTop,
-    )
+    CommentMediaFullscreen {
+        StoryCommentsOverlay(
+            state = state.copy(commentsClosed = threadClosed),
+            isStoryExpired = request.isStoryExpired,
+            frame = frame,
+            targetCommentId = target,
+            targetParentCommentId = request.targetParentCommentId,
+            actions = actions,
+            onListTop = request.onListTop,
+        )
+    }
     removing?.let { comment ->
         StoryRemoveDialog(onDismiss = { removing = null }, onConfirm = { reason ->
             removing = null

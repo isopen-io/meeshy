@@ -19,7 +19,7 @@ data class StoryCommentsState(
     val rootsHasMore: Boolean = false,
     val hasLoaded: Boolean = false,
     val thread: StoryCommentThreadState = StoryCommentThreadState(),
-    val likesInFlight: Set<String> = emptySet(),
+    val reactionsInFlight: Set<StoryCommentReactionMark> = emptySet(),
 ) {
     val canLoadMoreRoots: Boolean get() = rootsHasMore && !rootCursor.isNullOrBlank()
 

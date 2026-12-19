@@ -863,6 +863,17 @@
     }
    }
   },
+  "lib.es5.d.ts#Readonly<Record<string, number>>": {
+   "object": {},
+   "indexes": [
+    {
+     "key": "string",
+     "type": {
+      "primitive": "number"
+     }
+    }
+   ]
+  },
   "src/lib/api/calls.ts#CallHistoryPage": {
    "object": {
     "nextCursor": {
@@ -3367,6 +3378,22 @@
      "optional": true,
      "type": {
       "primitive": "unknown"
+     }
+    },
+    "reactionSummary": {
+     "optional": true,
+     "type": {
+      "union": [
+       {
+        "named": "lib.es5.d.ts#Readonly<Record<string, number>>"
+       },
+       {
+        "primitive": "null"
+       },
+       {
+        "primitive": "undefined"
+       }
+      ]
      }
     },
     "replyCount": {

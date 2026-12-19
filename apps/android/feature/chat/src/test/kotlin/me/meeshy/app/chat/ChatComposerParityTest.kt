@@ -10,9 +10,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -372,14 +374,12 @@ class ChatComposerParityTest {
 
     @Test
     @Config(qualifiers = "w360dp-h640dp")
-    fun `#24429 G5 on a 360 dp phone the photo door yields, and at rest a visible tile of the panel opens the camera`() {
+    fun `#24429 G5 on a 360 dp phone the photo door yields, and at rest the Camera chip of the Gallery opens the camera`() {
         compose.setContent { Composer(offersMentions = true) }
         compose.onNodeWithContentDescription(string(R.string.composer_attach_camera)).assertDoesNotExist()
         compose.onNodeWithContentDescription(string(R.string.chat_attach_open), substring = true).performClick()
         compose.waitForIdle()
-        compose.onNodeWithText(string(UiR.string.composer_drawer_tab_plus)).performClick()
-        compose.waitForIdle()
-        compose.onNodeWithText(string(UiR.string.composer_attach_camera_tile)).assertIsDisplayed().performClick()
+        compose.onNodeWithContentDescription(string(UiR.string.composer_attach_camera_tile)).assertIsDisplayed().performClick()
         compose.waitForIdle()
         compose.onNode(isDialog()).assertExists()
     }
@@ -639,9 +639,12 @@ class ChatComposerParityTest {
         }
         compose.onNodeWithContentDescription(string(R.string.chat_attach_open), substring = true).performClick()
         compose.waitForIdle()
-        compose.onNodeWithText(string(UiR.string.composer_drawer_tab_plus)).performClick()
+        compose.onNode(
+            hasContentDescription(string(UiR.string.composer_drawer_tab_stickers)) and
+                SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab),
+        ).performClick()
         compose.waitForIdle()
-        compose.onNodeWithText(string(UiR.string.composer_attach_sticker_tile)).performClick()
+        compose.onNodeWithText(string(UiR.string.composer_drawer_door_sticker)).performClick()
         compose.waitUntil(timeoutMillis = 5_000) { sent.isNotEmpty() }
         assertThat(opened).isAtLeast(1)
         assertThat(sent).hasSize(1)

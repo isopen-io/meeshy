@@ -37,6 +37,7 @@ import {
   checkProtectionStates,
 } from './lib/check-protection-states.mjs';
 import { reportFailures } from './lib/ci-annotation.mjs';
+import { auRepos } from './lib/reach-at-rest.mjs';
 
 const DIST = join(fileURLToPath(new URL('..', import.meta.url)), 'dist');
 /* Le serveur vit dans `lib/` depuis #6988 : celui qui était écrit ici
@@ -836,6 +837,7 @@ await checkLocationCard({ browser, BASE, expect });
   expect(inertOpen.length === 0, `0 contrôle du composeur sans gestionnaire, tiroir OUVERT (${inertOpen.join(', ')})`);
 
   // Les tuiles portent une cible d'au moins 44 px (dimension 5).
+  await auRepos(composerPage);
   const smallTargets = await composerPage.evaluate(() => {
     const panel = document.querySelector('[data-composer-panel]');
     if (panel === null) return ['aucun panneau'];

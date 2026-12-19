@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { MESSAGE_EFFECT_FLAGS } from '../message-effect-flags';
 import {
   MESSAGE_TEXT_SCALE_STEPS,
+  commentTextScaleFactor,
   textScaleFactor,
   textScaleStepOf,
   withTextScaleStep,
@@ -31,5 +32,23 @@ describe('taille du texte envoyé (#23152) — miroir de MessageTextScale (Swift
     expect(textScaleFactor(0)).toBe(1);
     const factors = MESSAGE_TEXT_SCALE_STEPS.map(textScaleFactor);
     expect(factors).toEqual([...factors].sort((a, b) => a - b));
+  });
+});
+
+describe("taille du texte d'un commentaire (#24745) — la moitié de l'écart d'un message", () => {
+  it('chaque palier rend la moitié de l\'écart du facteur message, de 0,9 à 1,75', () => {
+    expect(MESSAGE_TEXT_SCALE_STEPS.map(commentTextScaleFactor)).toEqual([0.9, 0.95, 1, 1.125, 1.25, 1.5, 1.75]);
+  });
+
+  it('se lit depuis la loi message, sans la toucher', () => {
+    for (const step of MESSAGE_TEXT_SCALE_STEPS) {
+      expect(commentTextScaleFactor(step) - 1).toBeCloseTo((textScaleFactor(step) - 1) / 2, 10);
+    }
+    expect(MESSAGE_TEXT_SCALE_STEPS.map(textScaleFactor)).toEqual([0.8, 0.9, 1, 1.25, 1.5, 2, 2.5]);
+  });
+
+  it('un palier hors bornes est borné comme celui d\'un message', () => {
+    expect(commentTextScaleFactor(9)).toBe(1.75);
+    expect(commentTextScaleFactor(-9)).toBe(0.9);
   });
 });

@@ -340,6 +340,81 @@ describe('performCommentLike — le compteur bouge AVANT la réponse, et REVIENT
   });
 });
 
+/**
+ * **QUATRE RÉACTIONS, UN SEUL GESTE** (#24720, #24746) — l'emoji voyage en
+ * corps sur la pose ET sur le retrait : `UnlikeSchema` retire EXACTEMENT
+ * l'emoji fourni (le repli « la plus récente » n'est que pour les clients
+ * publiés). Sans emoji, le geste reste le cœur.
+ */
+describe('performCommentLike — chaque réaction a son compte, et l’emoji voyage', () => {
+  test('poser 🤣 ⇒ `POST …/like` corps `{ emoji }`, SON compte monte, le cœur ne bouge pas', async () => {
+    const queryClient = seeded([[comment({ likeCount: 2, reactionSummary: { '❤️': 2 } })]]);
+    const { requests, transport } = scripted(async () => ({ ok: true, data: { liked: true, likeCount: 3, reactionSummary: { '❤️': 2, '🤣': 1 } } }));
+
+    await performCommentLike({ postId: 'p1', commentId: 'cm1', emoji: '🤣', on: true, deps: gatewayDeps(queryClient, transport) });
+
+    expect(requests[0]?.method).toBe('POST');
+    expect(requests[0]?.body).toEqual({ emoji: '🤣' });
+    expect(cached(queryClient)?.reactionSummary).toEqual({ '❤️': 2, '🤣': 1 });
+    expect(cached(queryClient)?.currentUserReactions).toEqual(['🤣']);
+  });
+
+  test('retirer 👎 ⇒ `DELETE …/like` corps `{ emoji: "👎" }` — jamais « la plus récente »', async () => {
+    const queryClient = seeded([[comment({ likeCount: 2, reactionSummary: { '❤️': 1, '👎': 1 }, currentUserReactions: ['❤️', '👎'], isLikedByMe: true })]]);
+    const { requests, transport } = scripted(async () => ({ ok: true, data: { liked: false, likeCount: 1, reactionSummary: { '❤️': 1 } } }));
+
+    await performCommentLike({ postId: 'p1', commentId: 'cm1', emoji: '👎', on: false, deps: gatewayDeps(queryClient, transport) });
+
+    expect(requests[0]?.method).toBe('DELETE');
+    expect(requests[0]?.body).toEqual({ emoji: '👎' });
+    expect(cached(queryClient)?.currentUserReactions).toEqual(['❤️']);
+    expect(cached(queryClient)?.isLikedByMe).toBe(true);
+  });
+
+  test('sans emoji, le geste est le cœur — le contrat des clients publiés', async () => {
+    const queryClient = seeded([[comment()]]);
+    const { requests, transport } = scripted(async () => ({ ok: true, data: { liked: true, likeCount: 1 } }));
+
+    await performCommentLike({ postId: 'p1', commentId: 'cm1', on: true, deps: gatewayDeps(queryClient, transport) });
+
+    expect(requests[0]?.body).toEqual({ emoji: '❤️' });
+  });
+
+  test('deux emojis de la MÊME rangée partent ensemble — le verrou est par emoji', async () => {
+    const queryClient = seeded([[comment({ likeCount: 0 })]]);
+    const releases: ((r: ApiResult<unknown>) => void)[] = [];
+    const { requests, transport } = scripted(() => new Promise((resolve) => releases.push(resolve)));
+    const deps = gatewayDeps(queryClient, transport);
+
+    const heart = performCommentLike({ postId: 'p1', commentId: 'cm1', on: true, deps });
+    const thumbs = performCommentLike({ postId: 'p1', commentId: 'cm1', emoji: '👍', on: true, deps });
+
+    expect(requests).toHaveLength(2);
+    expect(cached(queryClient)?.likeCount).toBe(2);
+    releases.forEach((release) => release({ ok: true, data: { liked: true, likeCount: 2 } }));
+    await Promise.all([heart, thumbs]);
+  });
+
+  test('un refus ne défait QUE l’emoji refusé — le cœur posé entre-temps reste', async () => {
+    const queryClient = seeded([[comment({ likeCount: 0, reactionSummary: {} })]]);
+    let refuse: (r: ApiResult<unknown>) => void = () => undefined;
+    const { transport } = scripted((req) =>
+      (req.body as { readonly emoji?: string } | undefined)?.emoji === '👍'
+        ? new Promise((resolve) => (refuse = resolve))
+        : Promise.resolve({ ok: true, data: { liked: true, likeCount: 2 } }),
+    );
+    const deps = gatewayDeps(queryClient, transport);
+
+    const thumbs = performCommentLike({ postId: 'p1', commentId: 'cm1', emoji: '👍', on: true, deps });
+    await performCommentLike({ postId: 'p1', commentId: 'cm1', on: true, deps });
+    refuse({ ok: false, status: 404, error: 'Comment not found' });
+    await thumbs;
+
+    expect(cached(queryClient)?.currentUserReactions).toEqual(['❤️']);
+    expect(cached(queryClient)?.reactionSummary).toEqual({ '❤️': 1 });
+  });
+});
+
 describe('performCommentEdit — le texte change AVANT la réponse, et REVIENT au refus', () => {
   test('le texte est remplacé avant toute réponse, puis le servi prend sa place', async () => {
     const queryClient = seeded([[comment({ content: 'Superbe photo' })]]);

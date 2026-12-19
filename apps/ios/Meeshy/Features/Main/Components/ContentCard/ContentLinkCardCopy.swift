@@ -101,9 +101,9 @@ enum ContentLinkCardCopy {
     /// La carte se dit en une phrase (planche § 7.3) : « Publication de X. Texte.
     /// 1 234 vues, Vu ». Le j'aime et le favori se disent sur leurs boutons, avec
     /// leur chiffre et leur état ; les vues, qui ne se basculent pas, se disent ici.
-    static func accessibilityLabel(for card: ContentCard) -> String {
+    static func accessibilityLabel(for card: ContentCard, showsViews: Bool) -> String {
         let counters: [String?] = [
-            views(card.stats.views),
+            showsViews ? views(card.stats.views) : nil,
             card.isViewedByMe == true ? viewedByYou : nil,
         ]
         let body = [card.moodEmoji, card.text].compactMap { $0 }.joined(separator: " ")

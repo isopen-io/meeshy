@@ -212,7 +212,10 @@ final class StoryCommentSessionTests: XCTestCase {
         XCTAssertEqual(sut.thread.replies["c1"]?.first?.likes, 5)
     }
 
-    func test_applyReaction_anotherEmoji_isIgnored() {
+    /// Un commentaire porte plusieurs réactions depuis #24713 : un autre emoji
+    /// que le cœur se compte SOUS SON NOM, sans toucher au compte du cœur, et
+    /// `likes` reste la somme du résumé (#24792).
+    func test_applyReaction_anotherEmoji_isCountedUnderItsOwnEmoji_leavingTheHeartAlone() {
         let (sut, _, fakes) = makeSUT()
         sut.begin(storyId: "s1", payloadCount: 1, viewing: { fakes.viewed })
         sut.thread.roots = [Self.comment("c1", likes: 1)]
@@ -222,7 +225,10 @@ final class StoryCommentSessionTests: XCTestCase {
 
         sut.applyReaction(event)
 
-        XCTAssertEqual(sut.thread.roots.first?.likes, 1)
+        let root = sut.thread.roots.first
+        XCTAssertEqual(root?.reactionSummary?[StoryViewerView.heartEmoji], 1)
+        XCTAssertEqual(root?.reactionSummary?["🔥"], 3)
+        XCTAssertEqual(root?.likes, 4)
     }
 
     // MARK: - Hearts
