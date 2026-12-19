@@ -12,7 +12,8 @@ import { PersonSettingSwitch } from '@/routes/circle-reception-block';
 
 /**
  * **LA FICHE D'UN COLLÈGUE DE L'ÉQUIPE** (#16864, décision porteur 2026-11-08) —
- * entre deux comptes MODERATOR, ADMIN ou BIGBOSS, toutes les features de cercle
+ * entre deux comptes de l'équipe (ANALYST et au-dessus, directive porteur du
+ * 2026-11-10 : `isPlatformTeam`), toutes les features de cercle
  * s'ouvrent SANS lien : le titre que j'écoute et les trois partages de position
  * s'accordent ici, d'un geste, et se retirent de même (`PUT
  * /relations/:userId/settings`, #16642). Refusés par défaut.
@@ -32,8 +33,8 @@ import { PersonSettingSwitch } from '@/routes/circle-reception-block';
  * l'état servi se lit, le geste ne s'offre pas.
  *
  * Ne s'offre que ce que le contrat partagé ACCEPTE d'accorder
- * (`GRANTABLE_TEAM_SHARES`) : tant que la passerelle du même commit ne tient que
- * le retrait, la fiche n'offre aucun accord voué au 400.
+ * (`GRANTABLE_TEAM_SHARES`) : un contrat qui ne tiendrait que le retrait
+ * n'offrirait aucun accord voué au 400.
  */
 
 type ShareSpec = {

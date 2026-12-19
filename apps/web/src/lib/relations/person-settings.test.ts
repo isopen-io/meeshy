@@ -26,7 +26,7 @@ const NO_TEAM_SHARE = { listeningTitleShared: false, locationShared: false, loca
 describe('les préférences de réception', () => {
   test('une seule lecture rend le Bring ET le talkie', async () => {
     const { deps, requests } = fakeTransport({ ok: true, data: { userId: OTHER, bringBlocked: true, talkieBlocked: false, locationShared: true } });
-    expect(await loadReceptionSettings(deps, OTHER)).toEqual({ ok: true, data: { bringBlocked: true, talkieBlocked: false, togetherBlocked: false, listeningCategoryShared: false, ...NO_TEAM_SHARE, newsNotify: null } });
+    expect(await loadReceptionSettings(deps, OTHER)).toEqual({ ok: true, data: { bringBlocked: true, talkieBlocked: false, togetherBlocked: false, listeningCategoryShared: false, ...NO_TEAM_SHARE, locationShared: true, newsNotify: null } });
     expect(requests).toHaveLength(1);
     expect(requests[0]).toMatchObject({ method: 'GET', path: `/api/v1/relations/${OTHER}/settings` });
   });

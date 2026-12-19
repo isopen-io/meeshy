@@ -64,7 +64,9 @@ describe('qui voit ces interrupteurs', () => {
     expect(isTeamPair('BIGBOSS', 'moderator')).toBe(true);
     expect(isTeamPair('USER', 'ADMIN')).toBe(false);
     expect(isTeamPair('ADMIN', 'USER')).toBe(false);
-    expect(isTeamPair('AUDIT', 'ADMIN')).toBe(false);
+    expect(isTeamPair('AUDIT', 'ADMIN')).toBe(true);
+    expect(isTeamPair('ANALYST', 'MODERATOR')).toBe(true);
+    expect(isTeamPair('ANALYST', 'USER')).toBe(false);
     expect(isTeamPair('ADMIN', undefined)).toBe(false);
     expect(isTeamPair(null, 'ADMIN')).toBe(false);
   });
