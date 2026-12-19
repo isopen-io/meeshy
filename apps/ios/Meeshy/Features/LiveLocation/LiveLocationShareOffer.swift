@@ -106,12 +106,10 @@ enum LiveLocationShareStart {
 /// fenêtre. La passerelle écrit seule l'échéance servie ; celle-ci ne sert qu'à la bulle optimiste.
 enum LiveLocationCard {
     static func place(for share: ConversationLiveLocationShare) -> SharedPlace {
-        let iso = ISO8601DateFormatter()
-        iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return SharedPlace(latitude: share.origin.latitude, longitude: share.origin.longitude,
-                           live: SharedPlaceLive(durationMinutes: share.durationMinutes,
-                                                 startedAt: iso.string(from: share.startedAt),
-                                                 expiresAt: iso.string(from: share.expiresAt)))
+        SharedPlace(latitude: share.origin.latitude, longitude: share.origin.longitude,
+                    live: SharedPlaceLive(durationMinutes: share.durationMinutes,
+                                          startedAt: WireDate.string(from: share.startedAt),
+                                          expiresAt: WireDate.string(from: share.expiresAt)))
     }
 
     /// La carte part comme un lieu : la file hors ligne, la bulle optimiste et l'accusé sont ceux de tout message.
