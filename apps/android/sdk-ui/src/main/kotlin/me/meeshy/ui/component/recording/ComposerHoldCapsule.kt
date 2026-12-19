@@ -1,5 +1,6 @@
 package me.meeshy.ui.component.recording
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -19,7 +20,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -28,6 +31,8 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -41,6 +46,9 @@ import me.meeshy.ui.R
 import me.meeshy.ui.accessibility.LocalReduceMotion
 import me.meeshy.ui.component.message.meeshyComposerGlass
 import me.meeshy.ui.icons.MeeshyIcons
+import me.meeshy.ui.theme.MeeshyMotion
+import me.meeshy.ui.theme.MeeshyMotionRecipe
+import me.meeshy.ui.theme.MeeshyMotionToken
 import me.meeshy.ui.theme.MeeshySpacing
 import me.meeshy.ui.theme.MeeshyTheme
 
@@ -55,14 +63,28 @@ private val CapsuleShape = RoundedCornerShape(percent = 50)
  * mesure qu'il s'en approche, puis passe à la corbeille rouge au seuil armé. Un reflet scintille sous le doigt (fixe sous
  * « Réduire les animations ») et la capsule rougit vers le bord d'annulation. L'onde et le compteur restent dans la bande,
  * juste au-dessus. La capsule est posée PAR-DESSUS la rangée, qui reste dans l'arbre : le champ garde son focus.
+ *
+ * Elle naît en s'étirant depuis le point où le doigt s'est posé jusqu'aux deux bords (ressort `morph`) ; sous « Réduire
+ * les animations », elle paraît d'un coup et l'hôte la fond.
  */
 @Composable
 public fun ComposerHoldCapsule(hold: RecordingGestureTrack, accentColor: Color, modifier: Modifier = Modifier) {
     val tokens = MeeshyTheme.tokens
+    val reduceMotion = LocalReduceMotion.current
     val progress = hold.cancelProgress
+    val anchor = remember { ComposerHoldCapsuleLaw.anchor(hold) }
+    val stretch = remember { Animatable(if (reduceMotion) 1f else STRETCH_FROM) }
+    LaunchedEffect(Unit) {
+        val morph = MeeshyMotionRecipe.resolve(MeeshyMotionToken.Morph, reduce = false)
+        stretch.animateTo(1f, MeeshyMotion.springFor(requireNotNull(morph.response), requireNotNull(morph.damping)))
+    }
     Box(
         modifier = modifier
             .fillMaxSize()
+            .graphicsLayer {
+                scaleX = stretch.value
+                transformOrigin = TransformOrigin(anchor, 0.5f)
+            }
             .clip(CapsuleShape)
             .meeshyComposerGlass(CapsuleShape, tint = accentColor.copy(alpha = 0.18f))
             .testTag(COMPOSER_HOLD_CAPSULE_TAG),
@@ -165,5 +187,6 @@ private fun HoldGlow(centre: Float, progress: Float, accentColor: Color, errorCo
     }
 }
 
+private const val STRETCH_FROM: Float = 0.2f
 private const val TWINKLE_LOW: Float = 0.6f
 private const val TWINKLE_MILLIS: Int = 900

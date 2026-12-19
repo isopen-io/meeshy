@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -16,6 +17,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
@@ -50,8 +53,8 @@ internal fun ComposerInputCapsule(
     onFocusChange: (Boolean) -> Unit = {},
     placeholder: String? = null,
     fieldModifier: Modifier = Modifier,
+    holdState: ComposerHoldState? = null,
 ) {
-    val micLabel = stringResource(R.string.chat_record_voice)
     MessageComposerCapsule(
         value = value,
         onValueChange = onValueChange,
@@ -63,18 +66,7 @@ internal fun ComposerInputCapsule(
         leading = if (showMic || fieldWand != null) {
             {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (showMic) {
-                        Box(
-                            modifier = Modifier
-                                .size(ComposerOneLineGeometry.FIELD_DOOR_DP.dp)
-                                .clip(CircleShape)
-                                .clickable(role = Role.Button, onClick = onRequestVoice)
-                                .semantics { contentDescription = micLabel },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(MeeshyIcons.Mic, contentDescription = null, tint = iconTint, modifier = Modifier.size(19.dp))
-                        }
-                    }
+                    if (showMic) ComposerMicDoor(iconTint = iconTint, onRequestVoice = onRequestVoice, holdState = holdState)
                     fieldWand?.invoke()
                 }
             }
@@ -87,4 +79,35 @@ internal fun ComposerInputCapsule(
         onFocusChange = onFocusChange,
         fieldModifier = fieldModifier,
     )
+}
+
+/**
+ * Le micro du champ. Tenu par une zone de maintien ([holdState]), il ne porte aucun geste lui-même : il publie sa place,
+ * et la rangée qui le contient joue le maintien (iOS `ComposerMicHoldDoor`, #24433). Le lecteur d'écran l'active comme un
+ * bouton, qui lance une prise mains libres. Quitter le champ efface sa place : un appui là où il était ne démarre rien.
+ */
+@Composable
+private fun ComposerMicDoor(iconTint: Color, onRequestVoice: () -> Unit, holdState: ComposerHoldState?) {
+    val micLabel = stringResource(R.string.chat_record_voice)
+    if (holdState != null) {
+        DisposableEffect(holdState) { onDispose { holdState.micBounds = null } }
+    }
+    val gesture = if (holdState == null) {
+        Modifier.clickable(role = Role.Button, onClick = onRequestVoice)
+    } else {
+        Modifier.composerMicHoldDoor(holdState).semantics {
+            role = Role.Button
+            onClick { onRequestVoice(); true }
+        }
+    }
+    Box(
+        modifier = Modifier
+            .size(ComposerOneLineGeometry.FIELD_DOOR_DP.dp)
+            .clip(CircleShape)
+            .then(gesture)
+            .semantics { contentDescription = micLabel },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(MeeshyIcons.Mic, contentDescription = null, tint = iconTint, modifier = Modifier.size(19.dp))
+    }
 }

@@ -67,7 +67,11 @@ class ComposerRecordingBarTest {
         shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.RECORD_AUDIO)
     }
 
-    /** Une prise pilotée : elle démarre à [startsAt] secondes, et compte ce qu'on lui a demandé. */
+    /**
+     * Une prise pilotée : elle démarre à [startsAt] secondes et y RESTE — le métronome de l'hôte ne la fait pas avancer,
+     * pour que le seuil de 0,5 s se lise sur la valeur du témoin, jamais sur l'horloge virtuelle — et compte ce qu'on lui
+     * a demandé.
+     */
     private class ScriptedTake(private val startsAt: Double) : AudioRecordingProviding {
         override var session: VoiceRecordingSession = VoiceRecordingSession.idle()
         override var onInterrupted: ((AudioRecordingResult?) -> Unit)? = null
@@ -79,9 +83,7 @@ class ComposerRecordingBarTest {
             onStarted(true)
         }
 
-        override fun tick(deltaSeconds: Double) {
-            session = session.tick(deltaSeconds)
-        }
+        override fun tick(deltaSeconds: Double) = Unit
 
         override fun finish(onResult: (AudioRecordingResult?) -> Unit) {
             finished += 1
