@@ -21,6 +21,12 @@ public enum SocketMessageFields {
         return dict
     }
 
+    /// La carte d'un partage en direct, à côté de `location` : la même clé et la même forme que le corps REST
+    /// (`SendMessageRequest.liveLocation`). `nil` pour un lieu fixe.
+    public static func liveLocation(_ place: SharedPlace) -> [String: Any]? {
+        place.live.map { ["durationMinutes": $0.durationMinutes] }
+    }
+
     /// Un `MessageSticker` dans la forme que la passerelle range sous `metadata.sticker` (#4823). Une référence
     /// que la passerelle PROUVE (pack, bibliothèque, fournisseur) voyage sous `ref` (#23147) ; celle d'un emoji
     /// voyage par son glyphe, `emoji`, que la passerelle relit en référence.

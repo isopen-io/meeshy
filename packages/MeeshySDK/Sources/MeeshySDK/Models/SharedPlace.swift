@@ -25,16 +25,20 @@ public struct SharedPlace: Codable, Equatable, Hashable, Sendable {
     /// web/gateway — fixture gelée `v1-legacy-full.json`). `nil` pour un lieu
     /// choisi via MapKit, qui n'en a pas.
     public let id: String?
+    /// La fenêtre d'un partage EN DIRECT (#24831) : `nil` pour un lieu fixe. Lue depuis `metadata.liveLocation`,
+    /// gardée dans `locationJson` avec le reste du lieu, donc effacée avec lui par chaque loi de confidentialité.
+    public let live: SharedPlaceLive?
 
     public init(latitude: Double, longitude: Double,
                 name: String? = nil, address: String? = nil, category: String? = nil,
-                id: String? = nil) {
+                id: String? = nil, live: SharedPlaceLive? = nil) {
         self.latitude = latitude
         self.longitude = longitude
         self.name = name
         self.address = address
         self.category = category
         self.id = id
+        self.live = live
     }
 
     public var clLocationCoordinate: CLLocationCoordinate2D {

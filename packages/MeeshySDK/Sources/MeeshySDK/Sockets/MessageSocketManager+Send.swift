@@ -67,6 +67,7 @@ extension MessageSocketManager {
         if let storyReplyToId { payload["storyReplyToId"] = storyReplyToId }
         if let originalLanguage { payload["originalLanguage"] = originalLanguage }
         if let location { payload["location"] = MessageSocketManager.locationSocketPayload(location) }
+        if let live = location.flatMap(SocketMessageFields.liveLocation) { payload["liveLocation"] = live }
         if let sticker { payload["sticker"] = MessageSocketManager.stickerSocketPayload(sticker) }
         if let origin { payload["origin"] = origin }
         return payload
@@ -192,6 +193,7 @@ extension MessageSocketManager {
         // Lieu partagé — même clé `location` que le corps REST ; le handler
         // socket la valide via `parseSharedPlace` (MessageHandler.ts).
         if let location { payload["location"] = MessageSocketManager.locationSocketPayload(location) }
+        if let live = location.flatMap(SocketMessageFields.liveLocation) { payload["liveLocation"] = live }
         if let origin { payload["origin"] = origin }
         let ack = await socket.emitWithAck(
             .messageSend, payload,
