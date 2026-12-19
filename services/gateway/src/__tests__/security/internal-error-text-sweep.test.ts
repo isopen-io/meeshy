@@ -59,6 +59,21 @@ const TEXTES_NON_LITTERAUX: ReadonlyArray<{ readonly cle: string; readonly raiso
     raison: 'Même garde partagée que `game-seasons.ts`, mêmes appelants littéraux.',
   },
   {
+    cle: "routes/admin/user-bans.ts|message|message",
+    raison:
+      "Le raccourci ES6 `{ message }` de `rendreErreur(fastify, reply, error, message)` : " +
+      "`message` est un PARAMÈTRE, et les trois appels du fichier passent un littéral " +
+      "(« Failed to ban user », « Failed to lift ban », « Failed to list bans »). Ces deux " +
+      "sites-ci n'étaient pas dans l'inventaire de la première version : le balayage ne " +
+      "voyait pas le raccourci, donc il ne les publiait même pas.",
+  },
+  {
+    cle: "routes/admin/users-write.ts|message|message",
+    raison:
+      "Même forme, même garde partagée : quatre appels, quatre littéraux (« Failed to update " +
+      "user », « … security settings », « … verifications », « … consents »).",
+  },
+  {
     cle: "routes/attachments/translation.ts|error|result.errorCode",
     raison:
       "Le statut est un ternaire sur `result.errorCode` qui rend 404, 403, 501 ou 400 — " +

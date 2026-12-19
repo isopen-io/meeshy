@@ -5,7 +5,7 @@
 import { FastifyInstance, FastifyRequest, FastifyReply } from 'fastify';
 import { sendSuccess, sendUnauthorized, sendForbidden, sendBadRequest } from '../../utils/response';
 import { AudioTranslateService, AudioTranslateError } from '../../services/AudioTranslateService';
-import { logger } from '../../utils/logger';
+import { logError, logger } from '../../utils/logger';
 import {
   voiceAnalysisResultSchema,
   voiceComparisonResultSchema,
@@ -127,7 +127,7 @@ export function registerAnalysisRoutes(
 
       return sendSuccess(reply, result);
     } catch (error) {
-      logger.error('[VoiceRoutes] Analyze voice error:', error);
+      logError(logger, '[VoiceRoutes] Analyze voice error:', error);
       return errorResponse(reply, error);
     }
   });
@@ -203,7 +203,7 @@ export function registerAnalysisRoutes(
 
       return sendSuccess(reply, result);
     } catch (error) {
-      logger.error('[VoiceRoutes] Compare voices error:', error);
+      logError(logger, '[VoiceRoutes] Compare voices error:', error);
       return errorResponse(reply, error);
     }
   });
@@ -313,7 +313,7 @@ export function registerAnalysisRoutes(
 
       return sendSuccess(reply, result, { statusCode: 201 });
     } catch (error) {
-      logger.error('[VoiceRoutes] Submit feedback error:', error);
+      logError(logger, '[VoiceRoutes] Submit feedback error:', error);
       return errorResponse(reply, error);
     }
   });
@@ -410,7 +410,7 @@ export function registerAnalysisRoutes(
 
       return sendSuccess(reply, result);
     } catch (error) {
-      logger.error('[VoiceRoutes] Get history error:', error);
+      logError(logger, '[VoiceRoutes] Get history error:', error);
       return errorResponse(reply, error);
     }
   });
@@ -471,7 +471,7 @@ export function registerAnalysisRoutes(
       const result = await audioTranslateService.getSystemMetrics(userId);
       return sendSuccess(reply, result);
     } catch (error) {
-      logger.error('[VoiceRoutes] Get metrics error:', error);
+      logError(logger, '[VoiceRoutes] Get metrics error:', error);
       return errorResponse(reply, error);
     }
   });
@@ -522,7 +522,7 @@ export function registerAnalysisRoutes(
       const result = await audioTranslateService.getSupportedLanguages();
       return sendSuccess(reply, result);
     } catch (error) {
-      logger.error('[VoiceRoutes] Get languages error:', error);
+      logError(logger, '[VoiceRoutes] Get languages error:', error);
       return errorResponse(reply, error);
     }
   });

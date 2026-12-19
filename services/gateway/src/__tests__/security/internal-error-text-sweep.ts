@@ -53,6 +53,25 @@ import { stripComments } from '../../routes/__tests__/response-schema-sweep';
  * décidable au balayage : il est rapporté, comme tout ce qui n'est pas un
  * libellé fixe, et sa résolution s'écrit dans l'inventaire.
  *
+ * ## Ce que ce balayage a laissé passer, et ce qu'il faut en retenir
+ *
+ * Son premier jet n'appariait le canal `message` que par `message\s*:`. Le
+ * RACCOURCI ES6 `{ message }` n'a pas de deux-points : il ne rendait donc pas
+ * « non résolu » (publié) mais `undefined` (**ni jugé ni publié**) — l'inverse
+ * exact de la polarité revendiquée deux paragraphes plus haut. Derrière ce
+ * trou vivait `routes/voice/translation.ts`, la JUMELLE de l'`errorResponse`
+ * que le lot venait de corriger dans le répertoire voisin : cinq routes
+ * authentifiées servaient le texte de leurs exceptions pendant que ce cliquet
+ * était VERT.
+ *
+ * > **Une absence de correspondance n'est pas un verdict de sûreté.** Dans un
+ * > balayage à liste blanche, toute branche qui rend « rien à signaler » doit
+ * > être relue en se demandant *si mon corpus était vide ici, à quoi
+ * > ressemblerait ma sortie ?* — c'est la question du relevé de branches
+ * > (#24791) portée à une regex. Et l'autre moitié est la règle de la JUMELLE
+ * > du `CLAUDE.md` : avant de clore une famille, demander si l'entité corrigée
+ * > en a une.
+ *
  * ## La portée est le PAQUET, pas un répertoire
  *
  * Le balayage lit tout `services/gateway/src`, moins `utils/response.ts` (le
@@ -142,6 +161,14 @@ function messageOption(optionsArgument: string | undefined): string | undefined 
   const close = matchDelimiter(optionsArgument, 0);
   const body = optionsArgument.slice(1, close);
   for (const entry of splitArguments(body)) {
+    // Le raccourci ES6 `{ message }` n'a PAS de deux-points. L'apparier d'abord,
+    // sinon il rend `undefined` — et `undefined` ne veut pas dire « sûr », il
+    // veut dire « non jugé ET non publié », soit l'inverse exact de la polarité
+    // que ce balayage revendique. C'est ce trou qui a laissé
+    // `routes/voice/translation.ts` servir le texte de ses exceptions à cinq
+    // routes authentifiées pendant que ce cliquet était VERT (#24770, audit
+    // adversarial). Un raccourci se juge sur l'identifiant qu'il nomme.
+    if (/^message$/.test(entry.trim())) return 'message';
     const m = /^message\s*:\s*([\s\S]+)$/.exec(entry);
     if (m) return m[1].trim();
   }
