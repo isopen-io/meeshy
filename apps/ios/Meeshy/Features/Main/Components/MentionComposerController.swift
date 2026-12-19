@@ -157,10 +157,18 @@ public final class MentionComposerController: ObservableObject {
     /// `cachedMembers` lit, au montage et sans réseau, la page des participants
     /// EN CACHE : fraîche, elle vaut les membres servis ; périmée, elle ne sert
     /// que l'ORDRE (MEMBRES d'abord), jamais la portée.
+    ///
+    /// `servedOpenness` lit, à la première frappe du `@`, l'ouverture de la
+    /// communauté d'un salon dont la ligne ouverte ne la portait pas (#24604) :
+    /// seul le détail la sert. Tant qu'elle n'est pas lue, la portée reste celle
+    /// des membres.
     func scope(to target: ConversationMentionTarget, servedMembers: ServedMembersLoader? = nil,
-               cachedMembers: CachedMembersReader? = nil) {
+               cachedMembers: CachedMembersReader? = nil, servedOpenness: ServedOpennessLoader? = nil) {
         let moved = target.conversationId != self.target?.conversationId
         if moved {
+            servedOpenCommunity = nil
+            opennessTask?.cancel()
+            opennessLoading = nil
             servedMemberIds = []
             servedMembersConversationId = nil
             staleMemberIds = []
@@ -171,9 +179,39 @@ public final class MentionComposerController: ObservableObject {
         }
         self.target = target
         self.servedMembersLoader = servedMembers
+        self.servedOpennessLoader = servedOpenness
         recompute()
         if moved { readCachedMembers(cachedMembers) }
         if activeQuery != nil, !membersSettled { loadServedMembers() }
+        if activeQuery != nil { loadServedOpenness() }
+    }
+
+    /// L'ouverture lue par `servedOpennessLoader` pour la conversation courante.
+    private var servedOpenCommunity: Bool?
+    private var servedOpennessLoader: ServedOpennessLoader?
+    private var opennessTask: Task<Void, Never>?
+    private var opennessLoading: String?
+
+    /// L'ouverture que la ligne ouverte portait, sinon celle lue au détail.
+    private var openCommunity: Bool? {
+        target?.openCommunity ?? servedOpenCommunity
+    }
+
+    /// Seul un salon de communauté dont l'ouverture n'est pas encore connue la
+    /// demande : une directe, un groupe hors communauté ou un invité, jamais.
+    private func loadServedOpenness() {
+        guard let loader = servedOpennessLoader, let target, let conversationId = target.conversationId,
+              target.conversationType == "group", target.communityId != nil, openCommunity == nil,
+              !target.isGuest, opennessLoading != conversationId else { return }
+        opennessTask?.cancel()
+        opennessLoading = conversationId
+        opennessTask = Task { [weak self] in
+            let open = await loader(conversationId)
+            guard let self, !Task.isCancelled, self.target?.conversationId == conversationId else { return }
+            self.opennessLoading = nil
+            self.servedOpenCommunity = open
+            self.recompute()
+        }
     }
 
     /// Les membres d'une page de participants PÉRIMÉE : ils rangent la rangée
@@ -223,8 +261,8 @@ public final class MentionComposerController: ObservableObject {
         let guestAuthors = target.isGuest ? participants().map(\.id) : []
         let known = [target.interlocutorId, currentUserId].compactMap { $0 } + guestAuthors
         let member = target.isMember || currentUserId.map(servedMemberIds.contains) == true
-        return MentionReach(conversationType: target.conversationType, isMember: member,
-                            memberIds: Set(known).union(servedMemberIds))
+        return MentionReach(conversationType: target.conversationType, openCommunity: openCommunity,
+                            isMember: member, memberIds: Set(known).union(servedMemberIds))
     }
 
     /// Les membres que la rangée AFFICHÉE range d'abord (loi 14) : la portée
@@ -311,7 +349,7 @@ public final class MentionComposerController: ObservableObject {
         let stage = MentionLookupRule.stage(for: query, localMatchCount: localMatchCount(for: query))
         if stage != .remote { dropOthers() }
         recompute()
-        if opening { warmContacts(); loadServedMembers() }
+        if opening { warmContacts(); loadServedMembers(); loadServedOpenness() }
 
         guard stage == .remote, mayAskTheNetwork else {
             remotePending = false

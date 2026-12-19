@@ -22,6 +22,10 @@ struct CachedMembers: Equatable, Sendable {
 
 typealias CachedMembersReader = @Sendable @concurrent (String) async -> CachedMembers?
 
+/// L'ouverture de la communauté d'un salon (#24377, #24604), servie par le seul
+/// détail de la conversation. `nil` : inconnue, la portée reste les membres.
+typealias ServedOpennessLoader = @Sendable @concurrent (String) async -> Bool?
+
 struct ConversationMentionTarget: Equatable, Sendable {
     let conversationId: String?
     let conversationType: String?
@@ -31,6 +35,10 @@ struct ConversationMentionTarget: Equatable, Sendable {
     /// recherche (#10205) ; les auteurs du fil qu'elle lui a servis sont ses
     /// membres connus.
     let isGuest: Bool
+    /// La communauté du salon, et son ouverture quand la conversation la porte
+    /// (servie par le détail, #24603) ; `nil` sur une ligne de liste.
+    var communityId: String? = nil
+    var openCommunity: Bool? = nil
 
     static let unknown = ConversationMentionTarget(
         conversationId: nil, conversationType: nil, interlocutorId: nil, isMember: false, isGuest: false
@@ -53,7 +61,9 @@ enum ConversationMentionScope {
             conversationType: conversation.type.rawValue,
             interlocutorId: conversation.participantUserId,
             isMember: anonymousSession != nil || conversation.currentUserRole != nil,
-            isGuest: anonymousSession != nil
+            isGuest: anonymousSession != nil,
+            communityId: conversation.communityId,
+            openCommunity: conversation.openCommunity
         )
     }
 
@@ -65,7 +75,8 @@ enum ConversationMentionScope {
         viewModel.mentionController.scope(
             to: target(for: conversation, anonymousSession: anonymousSession),
             servedMembers: servedActiveMembers,
-            cachedMembers: cachedActiveMembers
+            cachedMembers: cachedActiveMembers,
+            servedOpenness: servedCommunityOpenness
         )
         return viewModel
     }
@@ -95,6 +106,12 @@ enum ConversationMentionScope {
         }
     }
 
+    /// L'ouverture lue au détail (`GET /conversations/:id`, #24603). Un échec
+    /// n'en rend aucune : la portée reste les membres, la passerelle tranche.
+    static let servedCommunityOpenness: ServedOpennessLoader = { conversationId in
+        (try? await ConversationService.shared.getById(conversationId))?.openCommunity
+    }
+
     private static func freshParticipants(_ conversationId: String) async -> [PaginatedParticipant]? {
         guard case .fresh(let items, _) = await CacheCoordinator.shared.participants.load(for: conversationId) else { return nil }
         return items
@@ -111,7 +128,8 @@ enum ConversationMentionScope {
         viewModel.mentionController.scope(
             to: target(for: conversation, anonymousSession: anonymousSession),
             servedMembers: servedActiveMembers,
-            cachedMembers: cachedActiveMembers
+            cachedMembers: cachedActiveMembers,
+            servedOpenness: servedCommunityOpenness
         )
     }
 
@@ -122,7 +140,8 @@ enum ConversationMentionScope {
         _ target: ConversationMentionTarget?,
         to controller: MentionComposerController,
         servedMembers: @escaping ServedMembersLoader = servedActiveMembers,
-        cachedMembers: CachedMembersReader? = cachedActiveMembers
+        cachedMembers: CachedMembersReader? = cachedActiveMembers,
+        servedOpenness: ServedOpennessLoader? = servedCommunityOpenness
     ) {
         let resolved = target ?? .unknown
         if let conversationId = resolved.conversationId {
@@ -130,7 +149,8 @@ enum ConversationMentionScope {
         }
         let known = resolved.conversationId != nil
         controller.scope(to: resolved, servedMembers: known ? servedMembers : nil,
-                         cachedMembers: known ? cachedMembers : nil)
+                         cachedMembers: known ? cachedMembers : nil,
+                         servedOpenness: known ? servedOpenness : nil)
     }
 }
 
