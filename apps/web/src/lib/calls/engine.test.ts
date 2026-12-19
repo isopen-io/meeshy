@@ -351,6 +351,17 @@ describe('en appel', () => {
     expect(h.names(h.emitted)).toContain(CLIENT_EVENTS.CALL_RECONNECTED);
   });
 
+  test('une coupure de 30 s ne remet pas la durée à zéro : l’appel garde son heure de connexion et reprend sans geste (#24232)', async () => {
+    const h = await connected();
+    const since = h.call()?.connectedAt;
+    h.linkState(h.links[0] as FakeLink, 'reconnecting');
+    h.advance(30_000);
+    expect(h.call()?.phase.kind).toBe('reconnecting');
+    h.linkState(h.links[0] as FakeLink, 'connected');
+    expect(h.call()?.phase.kind).toBe('connected');
+    expect(h.call()?.connectedAt).toBe(since ?? -1);
+  });
+
   test('la reconnexion du socket re-rejoint l’appel en cours', async () => {
     const h = await connected();
     h.binding.authenticated();
