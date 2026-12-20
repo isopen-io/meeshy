@@ -97,7 +97,7 @@ def test_audio_format_outside_the_allowlist_is_a_fixed_400_and_writes_nothing(
         assert audio_format.strip() not in caplog.text
 
 
-@pytest.mark.parametrize("audio_format", ["wav", "mp3", "ogg", "webm", "m4a", "WAV", "Mp3"])
+@pytest.mark.parametrize("audio_format", ["wav", "mp3", "ogg", "webm", "m4a", "WAV", "Mp3", "flac", "opus", "aac", "mp4", "caf", "3gp", "x-m4a"])
 def test_allowed_base64_formats_are_transcribed_from_a_temp_file_inside_upload_dir(
     tmp_path, monkeypatch, audio_format
 ):
