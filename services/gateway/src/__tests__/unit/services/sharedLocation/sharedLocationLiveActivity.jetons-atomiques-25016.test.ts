@@ -13,7 +13,7 @@
  * @jest-environment node
  */
 import { describe, it, expect } from '@jest/globals';
-import { startSharedLocation, updateSharedLocation } from '../../../../services/sharedLocation/sharedLocationRelay';
+import { startSharedLocation, stopSharedLocation, updateSharedLocation } from '../../../../services/sharedLocation/sharedLocationRelay';
 import {
   pushSharedLocationArrival,
   pushSharedLocationEnd,
@@ -23,7 +23,7 @@ import {
   type SharedLocationEndPush,
   type SharedLocationEndPushDeps,
 } from '../../../../services/sharedLocation/sharedLocationLiveActivity';
-import { liveActivityTokenIsDead } from '../../../../services/pushFailureClassification';
+import { apnsFailureOutcome, liveActivityTokenIsDead } from '../../../../services/pushFailureClassification';
 import { AMI, EMETTEUR, monde, PARIS, PROCHE } from '../../../helpers/shared-location-relay-world';
 
 const MINUTE = 60_000;
@@ -225,22 +225,78 @@ describe('un jeton mort s\'efface', () => {
 });
 
 describe('ce qui dit un jeton d\'Activité mort', () => {
+  const refus = (reason: string) => ({ success: false, tokenId: 'live-activity', ...apnsFailureOutcome({ response: { reason }, status: 400 }) });
+
   it.each([
     ['BadDeviceToken', true],
     ['Unregistered', true],
     ['ExpiredToken', true],
-    ['DeviceTokenNotForTopic', true],
+    ['DeviceTokenNotForTopic', false],
     ['InternalServerError', false],
     ['InvalidProviderToken', false],
     ['PayloadTooLarge', false],
-    ['APNS production client not initialized', false],
-    ['Push disabled', false],
-  ])('« %s » ⇒ mort : %s', (error, dead) => {
-    expect(liveActivityTokenIsDead({ success: false, tokenId: 'live-activity', error, transient: !dead })).toBe(dead);
+    ['UneRaisonInconnue', false],
+  ])('Apple répond « %s » ⇒ mort : %s', (reason, dead) => {
+    expect(liveActivityTokenIsDead(refus(reason))).toBe(dead);
   });
+
+  it('un refus de NOTRE topic (DeviceTokenNotForTopic) ne condamne pas : il frapperait tous les jetons d\'un coup', () => {
+    expect(refus('DeviceTokenNotForTopic').transient).toBe(false);
+    expect(liveActivityTokenIsDead(refus('DeviceTokenNotForTopic'))).toBe(false);
+  });
+
+  it.each([['Push disabled'], ['APNS production client not initialized'], ['APNS sandbox client not initialized']])(
+    '« %s », sans verdict passager déclaré, n\'accuse pas le jeton',
+    (error) => {
+      expect(liveActivityTokenIsDead({ success: false, tokenId: 'live-activity', error })).toBe(false);
+    },
+  );
 
   it('un envoi réussi, ou un échec déclaré passager, n\'accuse jamais le jeton', () => {
     expect(liveActivityTokenIsDead({ success: true, tokenId: 'live-activity' })).toBe(false);
     expect(liveActivityTokenIsDead({ success: false, tokenId: 'live-activity', error: 'BadDeviceToken', transient: true })).toBe(false);
+  });
+});
+
+describe('un enregistrement en vol pendant la fin du partage', () => {
+  it('le partage s\'arrête entre la vérification et l\'écriture : le jeton du partage est retiré et l\'appareil reçoit null', async () => {
+    const m = monde();
+    await startSharedLocation(m.deps, EMETTEUR, { recipients: [{ userId: AMI, precision: 'exact' }], durationMinutes: 60, position: PARIS });
+    const course = magasinEnCourse(m);
+    course.armer();
+    const enregistrement = registerSharedLocationLiveActivityToken({ ...m.deps, cache: course.cache }, {
+      readerId: AMI,
+      registration: { kind: 'shared-location', subjectUserId: EMETTEUR, token: JETON_PARTAGE },
+    });
+    await course.atteinte;
+    await stopSharedLocation(m.deps, EMETTEUR);
+    course.relacher();
+    expect(await enregistrement).toBeNull();
+    expect(await jetonsDAmi(m)).toEqual([]);
+  });
+});
+
+describe('la purge d\'un jeton mort vise l\'ENTRÉE refusée', () => {
+  it('le même jeton réenregistré dans l\'autre environnement APNs pendant l\'envoi n\'est pas effacé', async () => {
+    const m = await demarre();
+    const push: SharedLocationEndPush = {
+      silent: async () => undefined,
+      liveActivityEnd: async () => undefined,
+      liveActivityUpdate: async () => {
+        await registerSharedLocationLiveActivityToken(m.deps, {
+          readerId: AMI,
+          registration: { kind: 'shared-location-arrival', subjectUserId: EMETTEUR, token: JETON_ARRIVEE, apnsEnvironment: 'development' },
+        });
+        return { tokenDead: true };
+      },
+    };
+    const pushDeps: SharedLocationEndPushDeps = { cache: m.deps.cache, push, now: m.deps.now };
+    const enVol: Promise<void>[] = [];
+    const deps = { ...m.deps, arrivalServed: (signal: SharedLocationArrivalSignal) => { enVol.push(pushSharedLocationArrival(pushDeps, signal)); } };
+    m.avancer(MINUTE);
+    await updateSharedLocation(deps, EMETTEUR, { ...PARIS, latitude: 48.86, arrival: { etaSeconds: 5 * 60, remainingMeters: 900 } });
+    await Promise.all(enVol);
+    const tokens = await readSharedLocationLiveActivityTokens(m.deps.cache, AMI, m.deps.now());
+    expect(tokens.map((t) => [t.token, t.apnsEnvironment])).toEqual([[JETON_ARRIVEE, 'development']]);
   });
 });

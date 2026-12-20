@@ -149,10 +149,11 @@ export async function readSharedLocationLiveActivityTokens(cache: SharedLocation
 /**
  * Range le jeton d'un lecteur SERVI par le partage courant du sujet, jusqu'à son échéance ;
  * rend `null` (rien rangé) à qui ne l'est pas. Le même jeton réenregistré remplace l'ancien.
- * Un jeton d'ARRIVÉE n'est rangé qu'au lecteur EXACT : aucun autre ne reçoit d'arrivée. Sa
- * précision est RELUE après l'écriture : une baisse publiée entre la lecture et l'écriture a
- * signalé une arrivée disparue à un lecteur qui n'avait encore aucun jeton, donc rien ne
- * l'aurait clos — le jeton est retiré et l'appareil reçoit `null`, qui clôt son Activité.
+ * Un jeton d'ARRIVÉE n'est rangé qu'au lecteur EXACT : aucun autre ne reçoit d'arrivée. Le
+ * service est RELU après l'écriture, pour les deux sortes : une fin (#25016) ou une baisse de
+ * précision publiée entre la lecture et l'écriture est partie vers un lecteur qui n'avait encore
+ * aucun jeton, donc rien ne l'aurait clos — le jeton est retiré et l'appareil reçoit `null`, qui
+ * clôt son Activité.
  */
 export async function registerSharedLocationLiveActivityToken(
   deps: SharedLocationRelayDeps,
@@ -168,7 +169,8 @@ export async function registerSharedLocationLiveActivityToken(
   const entry: SharedLocationLiveActivityToken = { kind: registration.kind, subjectUserId, token, apnsEnvironment: registration.apnsEnvironment ?? 'production', expiresAt };
   const without = (tokens: readonly SharedLocationLiveActivityToken[]) => tokens.filter((kept) => kept.token !== token);
   await rewriteTokens(deps.cache, readerId, deps.now, (tokens) => [...without(tokens), entry].slice(-LIVE_ACTIVITY_TOKENS_PER_ACCOUNT_MAX));
-  if (registration.kind === ARRIVAL && (await servedSharedLocationReader(deps, subjectUserId, readerId))?.precision !== 'exact') {
+  const after = await servedSharedLocationReader(deps, subjectUserId, readerId);
+  if (after === null || (registration.kind === ARRIVAL && after.precision !== 'exact')) {
     await rewriteTokens(deps.cache, readerId, deps.now, without);
     return null;
   }
@@ -252,16 +254,18 @@ export async function pushSharedLocationArrival(deps: SharedLocationEndPushDeps,
   }
   const state: SharedLocationArrivalLiveActivityState = { arrivesAtUnix: unix(arrival.arrivesAt), remainingMeters: arrival.remainingMeters };
   const options: SharedLocationLiveActivityUpdateOptions = { staleAtUnix: unix(signal.expiresAt), timestampUnix: unix(signal.updatedAt), urgent };
-  const dead = new Set<string>();
+  const dead: SharedLocationLiveActivityToken[] = [];
   await Promise.all(
     targets.map((token) =>
       quietly(deps, async () => {
         const verdict = await deps.push.liveActivityUpdate({ token: token.token, apnsEnvironment: token.apnsEnvironment }, state, options);
-        if (verdict?.tokenDead === true) dead.add(token.token);
+        if (verdict?.tokenDead === true) dead.push(token);
       }),
     ),
   );
-  if (dead.size > 0) await quietly(deps, () => rewriteTokens(deps.cache, signal.readerId, deps.now, (tokens) => tokens.filter((token) => !dead.has(token.token))).then(() => undefined));
+  const refused = (token: SharedLocationLiveActivityToken): boolean =>
+    dead.some((entry) => entry.token === token.token && entry.apnsEnvironment === token.apnsEnvironment && entry.kind === token.kind);
+  if (dead.length > 0) await quietly(deps, () => rewriteTokens(deps.cache, signal.readerId, deps.now, (tokens) => tokens.filter((token) => !refused(token))).then(() => undefined));
 }
 
 /** Le signal `arrivalServed` du relais : synchrone pour lui, la poussée part sans être attendue. */
