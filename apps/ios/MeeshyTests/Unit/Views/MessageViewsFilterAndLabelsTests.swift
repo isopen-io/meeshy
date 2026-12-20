@@ -25,24 +25,17 @@ final class MessageViewsFilterAndLabelsTests: XCTestCase {
 
     func test_initial_withAReader_opensOnRead() {
         XCTAssertEqual(
-            MessageViewsFilter.initial(readCount: 1, deliveredCount: 10, showReadReceipts: true), .read)
+            MessageViewsFilter.initial(readCount: 1, deliveredCount: 10, withholding: .none), .read)
     }
 
     func test_initial_deliveredButUnread_opensOnDelivered() {
         XCTAssertEqual(
-            MessageViewsFilter.initial(readCount: 0, deliveredCount: 3, showReadReceipts: true), .delivered)
+            MessageViewsFilter.initial(readCount: 0, deliveredCount: 3, withholding: .none), .delivered)
     }
 
     func test_initial_nobodyServed_opensOnSent() {
         XCTAssertEqual(
-            MessageViewsFilter.initial(readCount: 0, deliveredCount: 0, showReadReceipts: true), .sent)
-    }
-
-    /// Qui cache ses accusés ne voit « Lu » nulle part — la fiche ne s'ouvre
-    /// pas dessus ; un lecteur a néanmoins reçu, donc « Distribué ».
-    func test_initial_readReceiptsHidden_neverOpensOnRead() {
-        XCTAssertEqual(
-            MessageViewsFilter.initial(readCount: 4, deliveredCount: 0, showReadReceipts: false), .delivered)
+            MessageViewsFilter.initial(readCount: 0, deliveredCount: 0, withholding: .none), .sent)
     }
 
     // MARK: - Libellés, sept langues

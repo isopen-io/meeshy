@@ -67,7 +67,7 @@ const readStatusService = {
   measureUnreadCount: jest.fn<any>().mockResolvedValue({ count: 0, complete: true }),
 };
 
-async function receipt(type: 'read' | 'received', privacyByUser: Record<string, Record<string, boolean>>) {
+async function receiptEmissions(type: 'read' | 'received', privacyByUser: Record<string, Record<string, boolean>>) {
   const { io, emissions } = makeIo();
   const prisma = makePrisma(privacyByUser);
   await broadcastReadStatus(
@@ -79,7 +79,11 @@ async function receipt(type: 'read' | 'received', privacyByUser: Record<string, 
     },
     { conversationId: CONVERSATION, participantId: ACTOR_PARTICIPANT, userId: ACTOR_USER, isAnonymous: false, type },
   );
-  return emissions.filter((e) => e.event === SERVER_EVENTS.READ_STATUS_UPDATED && e.to.includes(ROOMS.conversation(CONVERSATION)));
+  return emissions.filter((e) => e.event === SERVER_EVENTS.READ_STATUS_UPDATED);
+}
+
+async function receipt(type: 'read' | 'received', privacyByUser: Record<string, Record<string, boolean>>) {
+  return (await receiptEmissions(type, privacyByUser)).filter((e) => e.to.includes(ROOMS.conversation(CONVERSATION)));
 }
 
 describe('read-status:updated — qui se cache ne voit pas (#25120)', () => {
@@ -101,8 +105,11 @@ describe('read-status:updated — qui se cache ne voit pas (#25120)', () => {
   });
 
   it('la remise suit SA trace : un lecteur qui ne coupe que la lecture reçoit encore la remise', async () => {
-    const [peers] = await receipt('received', { [PEER_USER]: { showReadReceipts: false, showDeliveryReceipts: true } });
-    expect(peers.except).not.toContain(ROOMS.user(PEER_USER));
+    const emissions = await receiptEmissions('received', { [PEER_USER]: { showReadReceipts: false, showDeliveryReceipts: true } });
+    const [peers] = emissions.filter((e) => e.to.includes(ROOMS.conversation(CONVERSATION)));
+    // #25121 — il la reçoit dans SA room, sans la lecture des autres : retiré de l'éventail, servi à part.
+    expect(peers.except).toContain(ROOMS.user(PEER_USER));
+    expect(emissions.filter((e) => e.to.includes(ROOMS.user(PEER_USER)) && !e.except.includes(ROOMS.user(PEER_USER)))).toHaveLength(1);
   });
 
   it('un lecteur qui a coupé la remise ne reçoit pas la REMISE d’un autre', async () => {

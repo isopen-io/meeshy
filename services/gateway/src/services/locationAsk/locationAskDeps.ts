@@ -94,6 +94,6 @@ export function settleKnownPositionsAfter(
   return settle(params.report, () => settleKnownPositionsBetween(locationKnownReadDepsOf(params), pair));
 }
 
-export function forgetKnownPositionsAfterGhostOf(params: { readonly report: (error: unknown) => void }, emitterId: string): Promise<void> {
-  return settle(params.report, () => forgetKnownPositionsAfterGhost({ known: redisLocationKnownKv }, emitterId));
+export function forgetKnownPositionsAfterGhostOf(params: { readonly prisma: PrismaClient; readonly report: (error: unknown) => void }, emitterId: string): Promise<void> {
+  return settle(params.report, () => forgetKnownPositionsAfterGhost({ known: redisLocationKnownKv, prisma: params.prisma }, emitterId));
 }

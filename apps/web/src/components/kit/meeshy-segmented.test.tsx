@@ -425,6 +425,24 @@ describe('MeeshySegmentedPages', () => {
     });
     expect(shown(container)).toEqual([['liens', 'enter', 'backward', null]]);
   });
+
+  /* LA PAGE QUITTÉE SORT AVEC L'ARBRE QU'ELLE AVAIT (#25254) : la remonter pour l'animer reconstruisait toute la Vitrine
+     d'un profil — cartes, textes, images — dans le geste même du toucher (BUTTON.onclick de 122 ms, processeur ÷4). */
+  test('la page quittée n’est pas remontée pour sortir, ni la page rappelée pendant sa sortie', () => {
+    reducedMotion = true;
+    const container = mount(pages('vitrine'));
+    const vitrine = container.querySelector('[data-page="vitrine"]');
+    act(() => mounted?.root.render(pages('actions')));
+    expect(container.querySelector('[data-page="vitrine"]')).toBe(vitrine);
+    const actions = container.querySelector('[data-page="actions"]');
+    act(() => mounted?.root.render(pages('vitrine')));
+    expect(shown(container)).toEqual([
+      ['actions', 'exit', 'backward', 'true'],
+      ['vitrine', 'enter', 'backward', null],
+    ]);
+    expect(container.querySelector('[data-page="vitrine"]')).toBe(vitrine);
+    expect(container.querySelector('[data-page="actions"]')).toBe(actions);
+  });
 });
 
 describe('MeeshySegmented, une pastille se désigne par ses attributs', () => {

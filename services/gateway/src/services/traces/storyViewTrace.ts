@@ -15,12 +15,14 @@
  *   que les viewers qui ont interagi.
  * - FERMÉ : une préférence illisible tait ; une lecture d'interactions qui lève
  *   ne lève le silence de personne.
+ * - LE SANG N'EST PAS UN FANTÔME (#25217) : entre l'auteur et un viewer du même
+ *   Sang, le silence ne vaut dans aucun sens (`readerTraceGate`).
  *
  * Ce module ne décide que du NOM. Le nombre agrégé (`publicViewCount`,
  * `viewCount`) compte encore la vue d'un fantôme : décision ouverte #25128.
  */
 import type { PrismaClient } from '@meeshy/shared/prisma/client';
-import { usersWithholdingTrace, type TraceSharingDb } from './traceSharing';
+import { readerTraceGate, type ReaderTraceDb } from './traceSharing';
 import { enhancedLogger } from '../../utils/logger-enhanced.js';
 
 const logger = enhancedLogger.child({ module: 'storyViewTrace' });
@@ -28,7 +30,7 @@ const logger = enhancedLogger.child({ module: 'storyViewTrace' });
 /** Borne de chaque lecture d'interactions : au-delà, on nomme moins, jamais plus. */
 export const STORY_INTERACTION_SCAN_CAP = 5_000;
 
-export type StoryViewTraceDb = TraceSharingDb &
+export type StoryViewTraceDb = ReaderTraceDb &
   Pick<PrismaClient, 'postReaction' | 'postComment' | 'postInteractiveResponse' | 'message' | 'participant'>;
 
 /**
@@ -88,9 +90,8 @@ export async function storyViewersNamable(
   viewerIds: ReadonlyArray<string>,
 ): Promise<readonly string[]> {
   if (viewerIds.length === 0) return [];
-  const parties = [...viewerIds, story.authorId].map((userId) => ({ userId }));
-  const withholding = await usersWithholdingTrace(prisma, parties, 'storyView');
-  const silent = withholding.has(story.authorId) ? [...viewerIds] : viewerIds.filter((id) => withholding.has(id));
+  const gate = await readerTraceGate(prisma, story.authorId, viewerIds, ['storyView']);
+  const silent = viewerIds.filter((id) => !gate.visible('storyView', id));
   if (silent.length === 0) return [...viewerIds];
   const interactors = await storyInteractorsAmong(prisma, story.id, silent);
   const silentSet = new Set(silent);

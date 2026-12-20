@@ -175,12 +175,13 @@ final class GuestRouterProfileRefusalTests: XCTestCase {
 final class GuestViewerAccessTests: XCTestCase {
 
     func test_offersWhoSaw_neverToAGuest() {
-        XCTAssertFalse(GuestViewerAccess.offersWhoSaw(prefersReadReceipts: true, isGuest: true))
+        XCTAssertFalse(GuestViewerAccess.offersWhoSaw(isGuest: true))
     }
 
-    func test_offersWhoSaw_toAMemberWhoKeepsReadReceipts() {
-        XCTAssertTrue(GuestViewerAccess.offersWhoSaw(prefersReadReceipts: true, isGuest: false))
-        XCTAssertFalse(GuestViewerAccess.offersWhoSaw(prefersReadReceipts: false, isGuest: false))
+    /// #25170 — la porte ne dépend plus du réglage d'accusés : qui se tait la
+    /// garde, et la fiche lui dit la cause au lieu d'un compteur.
+    func test_offersWhoSaw_toEveryMember_whateverTheirReceiptsSetting() {
+        XCTAssertTrue(GuestViewerAccess.offersWhoSaw(isGuest: false))
     }
 }
 

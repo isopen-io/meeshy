@@ -557,8 +557,8 @@ export async function readReceipts(
 
   const statusMap = await ctx.readStatusService.getConversationReadStatuses(
     reader.conversationId,
-    [...messageIds],
-    floor
+    [...messageIds], floor,
+    { viewerUserId: reader.accountUserId }
   );
 
   const summary: Record<string, ReceiptSummaryRow> = {};

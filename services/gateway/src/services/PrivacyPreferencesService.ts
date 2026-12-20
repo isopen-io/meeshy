@@ -32,6 +32,7 @@ import {
 import type { StoredPrivacyPreferences } from './preferences/privacy-storage';
 import type { TraceKind } from '@meeshy/shared/utils/trace-visibility';
 import { partySharesTrace, usersWithholdingTrace, type TraceParty } from './traces/traceSharing';
+import { bloodBondedAmong } from './traces/bloodBond';
 import { enhancedLogger } from '../utils/logger-enhanced.js';
 
 const logger = enhancedLogger.child({ module: 'PrivacyPreferencesService' });
@@ -157,6 +158,16 @@ export class PrivacyPreferencesService {
    */
   async readersWithholdingTrace(readers: ReadonlyArray<TraceParty>, kind: TraceKind): Promise<ReadonlySet<string>> {
     return usersWithholdingTrace(this.prisma, readers, kind);
+  }
+
+  /**
+   * Les comptes, parmi ces lecteurs, du même Sang que ce sujet : sa trace leur
+   * parvient quel que soit son réglage ou le leur (#25217). Fermé : un lien
+   * illisible ne lève rien.
+   */
+  async readersBloodBondedTo(subjectUserId: string, readers: ReadonlyArray<TraceParty>): Promise<ReadonlySet<string>> {
+    const otherUserIds = readers.flatMap((reader) => (reader.userId ? [reader.userId] : []));
+    return bloodBondedAmong(this.prisma, { anchorUserId: subjectUserId, otherUserIds });
   }
 
   /**

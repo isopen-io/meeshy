@@ -83,6 +83,16 @@ final class MessageViewsReadStatusRulesDeliveryLevelTests: XCTestCase {
         )
     }
 
+    /// #25120 — qui retient ses accusés de REMISE ne voit ni la remise ni la
+    /// lecture : le badge de la fiche s'arrête à « envoyé », comme la coche.
+    func test_deliveryStatusLevel_deliveryReceiptsWithheld_stopsAtSent() {
+        let message = makeMessage(deliveryStatus: .read, readCount: 10, recipientCount: 10)
+
+        XCTAssertEqual(
+            MessageViewsReadStatusRules.deliveryStatusLevel(for: message, showDeliveryReceipts: false), 1
+        )
+    }
+
     /// Conversation directe (`recipientCount <= 1`) : le statut brut reste
     /// fiable tel quel — pas de dégradation.
     func test_deliveryStatusLevel_directConversation_trustsStoredStatus() {

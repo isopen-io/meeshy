@@ -29,9 +29,18 @@
  *
  * ## La réciprocité
  *
- * `visible ⇔ soi ∨ (lecteur partage ∧ (sujet partage ∨ divulgué))`. Qui se
- * cache ne voit pas ; se cacher n'est pas s'aveugler soi-même ; une interaction
- * divulgue la trace du SUJET et n'ouvre jamais les yeux du LECTEUR.
+ * `visible ⇔ soi ∨ Sang ∨ (lecteur partage ∧ (sujet partage ∨ divulgué))`. Qui
+ * se cache ne voit pas ; se cacher n'est pas s'aveugler soi-même ; une
+ * interaction divulgue la trace du SUJET et n'ouvre jamais les yeux du LECTEUR.
+ *
+ * ## Le Sang (directive porteur, #25217)
+ *
+ * « La configuration fantôme ne s'applique pas au Sang. » Entre deux personnes
+ * du même Sang, aucune trace n'est retenue, dans les deux sens : les réglages de
+ * chacun continuent de valoir pour tous les autres. Qui ne le veut pas quitte
+ * le Sang. `bloodBond` est une ENTRÉE : la passerelle le résout (lien RÉEL,
+ * sans blocage, comptes utilisables), la loi ne lit aucun cercle. L'âge n'y
+ * entre pas : un mineur du Sang suit les règles du Sang (#25223).
  *
  * La loi RESTREINT : les lois de cercle (`dm.readReceipts`, `dm.typing`,
  * `views.identity`) et de blocage s'appliquent par-dessus, ailleurs.
@@ -97,6 +106,8 @@ export const sharesTrace = (stored: StoredInput, kind: TraceKind): boolean => RE
 export type TraceVisibilityInput = {
   /** Le lecteur EST le sujet : il relit sa propre trace. */
   readonly isSelf: boolean;
+  /** Lecteur et sujet sont du même Sang : entre eux le mode fantôme ne retient rien (#25217). */
+  readonly bloodBond: boolean;
   /** `sharesTrace(préférences du sujet, trace)`. */
   readonly subjectShares: boolean;
   /** `sharesTrace(préférences du lecteur, trace)` — la réciprocité. */
@@ -107,7 +118,7 @@ export type TraceVisibilityInput = {
 
 /** La règle, pure. Voir l'en-tête. */
 export const resolveTraceVisibility = (input: TraceVisibilityInput): boolean =>
-  input.isSelf || (input.viewerShares && (input.subjectShares || input.disclosed));
+  input.isSelf || input.bloodBond || (input.viewerShares && (input.subjectShares || input.disclosed));
 
 // ── Le mode fantôme : un interrupteur, six traces ──────────────────────────
 
@@ -115,12 +126,33 @@ export const resolveTraceVisibility = (input: TraceVisibilityInput): boolean =>
  * Le patch `privacy` de l'interrupteur « Mode fantôme ». Le volet POSITION ne
  * vit pas ici : il reste `User.locationGhostAt` (`PUT /me/location/ghost`),
  * que le client pose dans le même geste. Chaque clé reste réglable ensuite.
+ *
+ * Éteindre rend chaque trace à ce qu'elle vaudrait SANS le mode (#25149) : la
+ * présence en conversation reprend la valeur du statut en ligne, que
+ * l'interrupteur ne touche pas. L'écrire à `true` en dur rouvrirait ce que la
+ * personne avait fermé avant d'allumer. `stored` est le document courant.
  */
-export const ghostModePrivacyPatch = (on: boolean): Record<TracePreferenceKey, boolean> =>
-  Object.fromEntries(TRACE_KINDS.map((kind) => [TRACE_PREFERENCE_KEY[kind], !on])) as Record<
+export const ghostModePrivacyPatch = (on: boolean, stored?: StoredInput): Record<TracePreferenceKey, boolean> => ({
+  ...(Object.fromEntries(TRACE_KINDS.map((kind) => [TRACE_PREFERENCE_KEY[kind], !on])) as Record<
     TracePreferenceKey,
     boolean
-  >;
+  >),
+  showConversationPresence: !on && (explicit(stored, 'showOnlineStatus') ?? true),
+});
+
+/**
+ * Le patch `privacy` d'UN réglage de trace. Rallumer la lecture rallume la
+ * remise quand elle était retenue : la loi exige la remise pour la lecture, et
+ * un réglage qu'on allume sans qu'il s'allume n'a pas d'effet.
+ */
+export const tracePreferencePatch = (
+  kind: TraceKind,
+  shares: boolean,
+  stored?: StoredInput
+): Partial<Record<TracePreferenceKey, boolean>> => ({
+  [TRACE_PREFERENCE_KEY[kind]]: shares,
+  ...(kind === 'read' && shares && !sharesDelivery(stored) ? { showDeliveryReceipts: true } : {}),
+});
 
 /** Toutes les traces sont retenues — lu sur l'EFFET (héritages compris), pas sur les clés. */
 export const isTraceGhost = (stored: StoredInput): boolean => TRACE_KINDS.every((kind) => !sharesTrace(stored, kind));

@@ -86,9 +86,10 @@ export async function noteSharedLocationReadersServed(cache: SharedLocationKv, e
   await rewrite(cache, emitterId, (previous) => [...previous.filter((entry) => !ends.some((end) => sameUser(entry.userId, end.userId))), ...ends], now);
 }
 
-/** Le partage s'arrête : toute fin encore à venir se termine maintenant. */
-export async function noteSharedLocationStopped(cache: SharedLocationKv, emitterId: string, now: number): Promise<void> {
-  await rewrite(cache, emitterId, (previous) => previous.map((end) => endedAt(end, now)), now);
+/** Le partage s'arrête : toute fin encore à venir se termine maintenant, sauf celle des lecteurs que le partage sert encore (`except`, #25222). */
+export async function noteSharedLocationStopped(cache: SharedLocationKv, emitterId: string, now: number, options: { readonly except?: ReadonlySet<string> } = {}): Promise<void> {
+  const kept = [...(options.except ?? [])];
+  await rewrite(cache, emitterId, (previous) => previous.map((end) => (kept.some((readerId) => sameUser(end.userId, readerId)) ? end : endedAt(end, now))), now);
 }
 
 /** La fin, déjà passée et de moins d'un jour, du dernier partage de chaque émetteur qui servait `readerId`, en UNE lecture groupée. */

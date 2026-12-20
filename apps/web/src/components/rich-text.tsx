@@ -322,10 +322,11 @@ export function RichText({
         : displaySegments(segmentText(content, options), servedTrackingLinks);
     return (content: string) => segmentNodes(display(content), { linkColor, plainTextHidden, linkAttributes });
   }, [hashtags, linkedMentions, trackingLinks, linkColor, plainTextHidden, claimsGesture, links]);
+  const inline = useMemo(() => (blocks === null ? render(text) : null), [blocks, render, text]);
   if (blocks === null) {
     return (
       <p data-rich-text="" className={className} lang={lang} style={style} {...rest}>
-        {render(text)}
+        {inline}
       </p>
     );
   }
