@@ -204,9 +204,7 @@ struct ProfileInCommonMedia: View {
         guard key.targetWidthPx > 0 else { return }
         let media = items
         let probe = isImageOnDevice
-        let made = await Task.detached(priority: .userInitiated) {
-            ProfileInCommonTilePlan.make(items: media, targetWidthPx: key.targetWidthPx, isOnDevice: probe)
-        }.value
+        let made = await ProfileInCommonTilePlan.made(items: media, targetWidthPx: key.targetWidthPx, isOnDevice: probe)
         guard !Task.isCancelled else { return }
         plan = made
     }

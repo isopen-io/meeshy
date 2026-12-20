@@ -6,6 +6,7 @@ import MeeshySDK
 /// l'observer ; seules les rangées de vocal observent le lecteur, et ses rendus pendant la lecture restent chez elles.
 @MainActor
 final class ProfileInCommonVoicePlayer: ObservableObject {
+    nonisolated let objectWillChange = ObservableObjectPublisher()
     let player = AudioPlaybackManager(registerWithCoordinator: true)
 
     nonisolated deinit {}

@@ -110,4 +110,11 @@ nonisolated enum ProfileInCommonTilePlan {
                                    byteSize: ProfileInCommonTileSource.byteSize(of: media, loading: url)))
         }, uniquingKeysWith: { first, _ in first })
     }
+
+    /// `make`, hors du fil principal : la grille l'attend sans que ses `stat` n'arrêtent le défilement.
+    @concurrent
+    static func made(items: [InCommonMedia], targetWidthPx: Int,
+                     isOnDevice: @escaping @Sendable (String) -> Bool) async -> [String: Tile] {
+        make(items: items, targetWidthPx: targetWidthPx, isOnDevice: isOnDevice)
+    }
 }
