@@ -66,6 +66,17 @@ que rien ne le dise.
 | les 10 suites qui touchent au coffre ou à la session | **162 verts** |
 | `npx tsc --noEmit` (`apps/web`) | **vert** |
 | `gates-transverses.mjs web` | **vert** — 72 cliquets, 1 064 témoins, 79 fichiers |
+| `ci.yml` (`workflow_dispatch`, périmètre `branche`, run 50609132092) | **VERT** — 18 jobs, dont « Tests · web », « Qualité TS », « Gardes du dépôt », la voie de parité, les trois tranches passerelle et les quatre tranches Playwright |
+
+**Et le premier essai de ce run a rendu un ROUGE qui n'appartenait pas au lot.**
+« Web · gardes navigateur (Playwright) · tranche 2 » est tombée dans
+`check-profile.mjs:464`, sur un `waitForSelector` de 20 s attendant l'avis
+d'envoi après la retouche de l'avatar — un chemin que ce lot ne touche pas (il
+ne change qu'une lecture de `localStorage`). Le **rejeu des seuls jobs rouges, sur
+l'ARBRE IDENTIQUE, a rendu vert** : c'est la preuve du caractère intermittent,
+pas une supposition. Le discriminant utile est celui-là — *le même arbre,
+rejoué, change-t-il de verdict ?* — et il se joue par
+`gh api -X POST …/rerun-failed-jobs`, sans toucher à la branche.
 
 ### Dimensions
 
