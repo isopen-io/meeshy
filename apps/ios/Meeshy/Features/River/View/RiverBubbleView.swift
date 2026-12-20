@@ -214,7 +214,7 @@ struct RiverBubbleView: View, Equatable {
     private var menuAccessibilityAction: some View {
         if let onLongPress {
             Button(String(localized: "a11y.message.actions.long_press", bundle: .main)) {
-                onLongPress(content.bubble.messageId)
+                MessagePressIntent.openMenu { onLongPress(content.bubble.messageId) }
             }
         }
     }

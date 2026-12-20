@@ -10,6 +10,9 @@ import MeeshySDK
 /// que la barre si elle offre la réaction ; sinon rien, le menu restant au
 /// double toucher.
 ///
+/// Une demande de MENU (`MessagePressIntent.menu` : double toucher, action
+/// VoiceOver) ouvre toujours le menu Meeshy, bêta allumée ou non (#25118).
+///
 /// Sur une PIÈCE d'un carrousel, la citation nomme la pièce et la barre réagit
 /// à la pièce. Une pièce protégée ne se cite pas et ne se vise pas : la réponse
 /// et la barre visent alors le message entier.
@@ -32,8 +35,8 @@ enum MessageLongPressRoute: Equatable {
         }
     }
 
-    static func resolve(betaEnabled: Bool, offer: Offer, piece: String?) -> MessageLongPressRoute {
-        guard betaEnabled else { return .overlayMenu }
+    static func resolve(betaEnabled: Bool, offer: Offer, piece: String?, intent: MessagePressIntent = .hold) -> MessageLongPressRoute {
+        guard betaEnabled, intent == .hold else { return .overlayMenu }
         if offer.canReply { return .reply(pieceId: piece, withReactionBar: offer.canReact) }
         if offer.canReact { return .reactionBar(pieceId: piece) }
         return .nothing

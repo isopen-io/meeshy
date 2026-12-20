@@ -321,7 +321,7 @@ extension MessageListViewController {
         focalActions.onOpenProfile = handlers.openProfile
         focalActions.onQuotedAuthorTap = handlers.quotedAuthorTap
         focalActions.onQuotedMediaTap = handlers.quotedMediaTap
-        focalActions.onMore = { _ in handlers.longPress(messageId) }
+        focalActions.onMore = { _ in MessagePressIntent.openMenu { handlers.longPress(messageId) } }
         focalActions.onViewStory = hasStory ? { _ in callbacks.viewSenderStory?(senderId) } : nil
         focalActions.onCallBack = { _ in
             guard let summary = message.callSummary else { return }
@@ -369,7 +369,7 @@ extension MessageListViewController {
                 uniformFlatDirection: self.readingMode.usesFlatRow,
                 onSwipeReply: offer.canReply ? { callbacks.swipeReply?(messageId) } : nil,
                 onSwipeForward: offer.canForward ? { callbacks.swipeForward?(messageId) } : nil,
-                onLongPress: { handlers.longPress(messageId) },
+                onLongPress: { handlers.longPress(messageId) }, onMenu: { MessagePressIntent.openMenu { handlers.longPress(messageId) } },
                 enableLongPress: true,
                 isSelectionModeActive: selectionModeActive,
                 isSelected: parts.selectedIds.contains(messageId),

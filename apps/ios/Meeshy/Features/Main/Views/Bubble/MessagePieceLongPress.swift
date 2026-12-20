@@ -53,7 +53,7 @@ struct MessagePieceLongPress: ViewModifier {
                     }
                 )
                 .accessibilityAction(named: Text(String(localized: "message.piece.a11y.options", defaultValue: "Options de cette pièce", bundle: .main))) {
-                    open(attachmentId)
+                    MessagePressIntent.openMenu { open(attachmentId) }
                 }
         } else {
             content

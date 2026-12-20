@@ -4,6 +4,7 @@ import XCTest
 /// #25117 — l'appui long répond (planche `AppuiLong.dc.html`, règles 2, 3, 4
 /// et 8) : la route que la loi du menu décide, et la barre d'emojis armée qui
 /// suit la bulle quand le clavier monte et laisse le composeur au doigt.
+@MainActor
 final class MessageLongPressRouteTests: XCTestCase {
 
     private func offer(reply: Bool, react: Bool) -> MessageLongPressRoute.Offer {

@@ -19,7 +19,7 @@ struct MessageLongPressDispatcher {
 
     func handle(_ message: Message, cellFrame: CGRect?, pieceId: String?, riverFace: RiverOverlayFace?) {
         let piece = MessagePieceTarget.piece(pieceId, in: message)
-        switch MessageLongPressRoute.resolve(betaEnabled: betaEnabled(), offer: offer(message), piece: piece?.id) {
+        switch MessageLongPressRoute.resolve(betaEnabled: betaEnabled(), offer: offer(message), piece: piece?.id, intent: MessagePressIntent.current) {
         case .overlayMenu:
             presentMenu(message, cellFrame, pieceId, riverFace)
         case .reply(_, let withReactionBar):

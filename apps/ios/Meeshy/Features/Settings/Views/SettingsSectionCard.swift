@@ -162,7 +162,7 @@ enum SettingsOrientation {
     }
 
     static var messageGestures: String {
-        String(localized: "settings.beta.message_gestures.hint", defaultValue: "Tenir un message pour y répondre, toucher deux fois pour ouvrir toutes ses actions. Fonction en test.", bundle: .main)
+        String(localized: "settings.beta.message_gestures.hint", defaultValue: "Tenir un message pour y répondre, toucher deux fois pour ouvrir ses actions.", bundle: .main)
     }
 
     static var all: [String] {

@@ -425292,43 +425292,43 @@
         "ar": {
           "stringUnit": {
             "state": "translated",
-            "value": "اضغط مطولًا على رسالة للرد عليها، وانقر مرتين لفتح جميع إجراءاتها. ميزة قيد الاختبار."
+            "value": "اضغط مطولًا على رسالة للرد، وانقر مرتين لفتح إجراءاتها."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Halte eine Nachricht gedrückt, um darauf zu antworten, tippe zweimal, um alle Aktionen zu öffnen. Funktion im Test."
+            "value": "Nachricht halten zum Antworten, zweimal tippen für alle Aktionen."
           }
         },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hold a message to reply to it, tap twice to open all its actions. Feature in testing."
+            "value": "Hold a message to reply, tap twice to open its actions."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mantén pulsado un mensaje para responderlo, tócalo dos veces para abrir todas sus acciones. Función en pruebas."
+            "value": "Mantén pulsado un mensaje para responder, toca dos veces para ver sus acciones."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tenir un message pour y répondre, toucher deux fois pour ouvrir toutes ses actions. Fonction en test."
+            "value": "Tenir un message pour y répondre, toucher deux fois pour ouvrir ses actions."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tieni premuto un messaggio per rispondere, tocca due volte per aprire tutte le sue azioni. Funzione in prova."
+            "value": "Tieni premuto un messaggio per rispondere, tocca due volte per le azioni."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "Segure uma mensagem para respondê-la, toque duas vezes para abrir todas as suas ações. Recurso em teste."
+            "value": "Segure uma mensagem para responder, toque duas vezes para ver as ações."
           }
         }
       }

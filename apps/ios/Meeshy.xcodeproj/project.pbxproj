@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		BF29D1BCF29997B1681E4878 /* MessagePressIntent.swift in Sources */ = {isa = PBXBuildFile; fileRef = E90B8F22141B3FB98F58AAA9 /* MessagePressIntent.swift */; };
+		EAB2D75ED15918E1C8CAB6FC /* MessageMenuDoubleTapTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02D85F68E6719A0EC8940D14 /* MessageMenuDoubleTapTests.swift */; };
 		C5FCB46B86048DF3CF8B7323 /* MessageGestureBetaFlag.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BE10C9EB6258FEF293935B9 /* MessageGestureBetaFlag.swift */; };
 		D15B2768C3115AC6DF86CED3 /* MessageLongPressRoute.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19AB708CF036C6166B872507 /* MessageLongPressRoute.swift */; };
 		9633B59707E7CDAB1DA28774 /* QuickReactionArming.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8C12BF2D62100E59A1C9681F /* QuickReactionArming.swift */; };
@@ -5838,6 +5840,8 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		E90B8F22141B3FB98F58AAA9 /* MessagePressIntent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessagePressIntent.swift; sourceTree = "<group>"; };
+		02D85F68E6719A0EC8940D14 /* MessageMenuDoubleTapTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessageMenuDoubleTapTests.swift; sourceTree = "<group>"; };
 		9BE10C9EB6258FEF293935B9 /* MessageGestureBetaFlag.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessageGestureBetaFlag.swift; sourceTree = "<group>"; };
 		19AB708CF036C6166B872507 /* MessageLongPressRoute.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MessageLongPressRoute.swift; sourceTree = "<group>"; };
 		8C12BF2D62100E59A1C9681F /* QuickReactionArming.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickReactionArming.swift; sourceTree = "<group>"; };
@@ -11581,6 +11585,7 @@
 		23BB1B88D90EEBF45A0B8960 /* MessageGestures */ = {
 			isa = PBXGroup;
 			children = (
+				E90B8F22141B3FB98F58AAA9 /* MessagePressIntent.swift */,
 				9BE10C9EB6258FEF293935B9 /* MessageGestureBetaFlag.swift */,
 				19AB708CF036C6166B872507 /* MessageLongPressRoute.swift */,
 				8C12BF2D62100E59A1C9681F /* QuickReactionArming.swift */,
@@ -11592,6 +11597,7 @@
 		D7B10CF8A0DC4C0DCBFE2971 /* MessageGestures */ = {
 			isa = PBXGroup;
 			children = (
+				02D85F68E6719A0EC8940D14 /* MessageMenuDoubleTapTests.swift */,
 				0F4B78C3D46E82126C0F5118 /* MessageGestureBetaFlagTests.swift */,
 				4D2432B9434B5B660A1AFB50 /* MessageLongPressRouteTests.swift */,
 			);
@@ -19619,6 +19625,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				BF29D1BCF29997B1681E4878 /* MessagePressIntent.swift in Sources */,
 				C5FCB46B86048DF3CF8B7323 /* MessageGestureBetaFlag.swift in Sources */,
 				D15B2768C3115AC6DF86CED3 /* MessageLongPressRoute.swift in Sources */,
 				9633B59707E7CDAB1DA28774 /* QuickReactionArming.swift in Sources */,
@@ -22781,6 +22788,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				EAB2D75ED15918E1C8CAB6FC /* MessageMenuDoubleTapTests.swift in Sources */,
 				21F6D08BEEB0E35CCD447119 /* MessageGestureBetaFlagTests.swift in Sources */,
 				C8800359A98C82733A64C86C /* MessageLongPressRouteTests.swift in Sources */,
 				0BE2D0F2157FFBFE635BD16B /* A11yLabelComposerTests.swift in Sources */,
