@@ -62,7 +62,15 @@ const accountSchema = z.object({
   origin: z.optional(z.string()),
 });
 
-const vaultSchema = z.object({ accounts: z.array(accountSchema) });
+/* #25110 — le coffre se valide ENTRÉE PAR ENTRÉE, jamais en un bloc. Une seule
+ * entrée illisible (un champ devenu requis par une version plus récente, un
+ * retour arrière, une écriture interrompue) rendait `[]`, et comme tout ce qui
+ * écrit le coffre commence par le relire (`noteActive`, `update`), la
+ * connexion suivante gravait un coffre qui ne contenait plus qu'elle : les
+ * autres comptes ET leurs sessions gardées étaient effacés du disque. Le motif
+ * est celui que le dépôt tient déjà ailleurs — `send-queue.ts` filtre par job,
+ * `conversation-categories` écarte la ligne seule. */
+const vaultSchema = z.object({ accounts: z.array(z.unknown()) });
 
 /** La MÊME projection que `session.ts#pickSessionUser` : un objet neuf, rien
  * de ce que la charge de connexion transporte à côté (e-mail, rôle…). */
@@ -86,9 +94,12 @@ function readAccounts(storage: SessionStorage, fallbackOrigin: string): readonly
     const raw = storage.getItem(STORAGE_KEY);
     if (raw === null) return [];
     const parsed = vaultSchema.safeParse(JSON.parse(raw));
-    return parsed.success
-      ? parsed.data.accounts.map((account) => ({ ...account, user: projectUser(account.user), origin: account.origin ?? fallbackOrigin }))
-      : [];
+    if (!parsed.success) return [];
+    return parsed.data.accounts.flatMap((entry) => {
+      const account = accountSchema.safeParse(entry);
+      if (!account.success) return [];
+      return [{ ...account.data, user: projectUser(account.data.user), origin: account.data.origin ?? fallbackOrigin }];
+    });
   } catch {
     return [];
   }
