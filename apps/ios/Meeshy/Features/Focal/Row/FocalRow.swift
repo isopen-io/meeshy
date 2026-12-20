@@ -233,6 +233,21 @@ struct FocalRow: View {
         FocalFocusChrome(input: input, actions: actions, focusLift: focusLift)
     }
 
+    /// #25179 — les drapeaux qu'un groupe cède à CE message y paraissent sur
+    /// place, à la fin du geste (`GroupFlagArrival`).
+    private var bottomLine: some View {
+        Group {
+            if mountsBottomLine {
+                flagAndReactionsRow
+                    // En focus, la bande du cadre remplace visuellement cette
+                    // ligne — qui garde sa place (hauteur stable).
+                    .opacity(input.isFocused ? 0 : 1)
+                    .transition(GroupFlagArrival.transition)
+            }
+        }
+        .modifier(GroupFlagArrival(messageId: content.messageId, carriesFlags: input.carriesGroupLanguageFlags))
+    }
+
     /// La PREMIÈRE colonne — la bulle elle-même. La méta vit dans l'autre
     /// colonne, et la ligne basse est conditionnelle.
     @ViewBuilder
@@ -311,12 +326,7 @@ struct FocalRow: View {
             // Pas de réserve sous le texte d'un élu sans ligne basse : la bande ne
             // chevauche pas la dernière ligne, elle se pose ENTIÈRE sous le contenu.
             // La rangée ne change donc pas du tout de hauteur à l'élection.
-            if mountsBottomLine {
-                flagAndReactionsRow
-                    // En focus, la bande du cadre remplace visuellement cette
-                    // ligne — qui garde sa place (hauteur stable).
-                    .opacity(input.isFocused ? 0 : 1)
-            }
+            bottomLine
         }
         // L'effet se pose ICI : AVANT l'étirement ci-dessous, donc sur la
         // largeur NATURELLE du contenu. Posé après, il épouserait la laisse et

@@ -80,4 +80,9 @@ nonisolated enum MessageSendLanding {
         let slack = rowSize.width / 2 * (1 - startScale)
         return Launch(dx: site.edge == .right ? slack : -slack, drop: min(travel, ceiling), scale: startScale)
     }
+
+    static func rise(rowSize: CGSize, site: Site, viewportHeight: CGFloat) -> Launch {
+        let sent = launch(rowSize: rowSize, site: site, viewportHeight: viewportHeight)
+        return sent == .rest ? .rest : Launch(dx: 0, drop: sent.drop, scale: sent.scale)
+    }
 }

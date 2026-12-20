@@ -19,6 +19,9 @@ struct MessageArrivalAnimator {
     /// La clé de l'escorte des rangées voisines (#24827).
     static let escortKey = "meeshy.messageArrival.escort"
 
+    /// #25179 — le passage des drapeaux du groupe accompagne l'arrivée : même durée, même courbe.
+    var flagHandoff = MessageGroupFlagHandoffAnimator()
+
     private var pending: (item: MessageListItem, armedAt: Date, motion: MessageSendLanding.Motion, site: MessageSendLanding.Site)?
 
     /// `previous` vide ⇒ premier rendu. Une pose sans arrivée ne désarme pas la
@@ -147,10 +150,13 @@ struct MessageArrivalAnimator {
         case .flight:
             return flight(MessageSendLanding.launch(rowSize: rowSize, site: site, viewportHeight: viewportHeight))
         case .entrance, .none:
-            return entrance()
+            return flight(MessageSendLanding.rise(rowSize: rowSize, site: site, viewportHeight: viewportHeight))
         }
     }
 
+    /// Le fil est renversé (`scaleY: -1`) : un décalage NÉGATIF dans son repère
+    /// place la cellule plus BAS à l'écran, d'où elle monte. Un envoi penche vers
+    /// son bord d'arrivée ; une réception monte droit (#25179).
     private static func flight(_ launch: MessageSendLanding.Launch) -> CAAnimation {
         let start = CATransform3DConcat(
             CATransform3DMakeScale(launch.scale, launch.scale, 1),
@@ -180,19 +186,6 @@ struct MessageArrivalAnimator {
         group.timingFunction = CAMediaTimingFunction(controlPoints: points[0], points[1], points[2], points[3])
         group.fillMode = .backwards
         return group
-    }
-
-    /// Le fil est renversé (`scaleY: -1`) : un décalage NÉGATIF dans son repère
-    /// place la cellule plus BAS à l'écran, d'où elle monte.
-    private static func entrance() -> CAAnimation {
-        let start = CATransform3DConcat(
-            CATransform3DMakeScale(MessageArrivalMotion.startScale, MessageArrivalMotion.startScale, 1),
-            CATransform3DMakeTranslation(0, -MessageArrivalMotion.rise, 0)
-        )
-        let lift = CABasicAnimation(keyPath: "transform")
-        lift.fromValue = NSValue(caTransform3D: start)
-        lift.toValue = NSValue(caTransform3D: CATransform3DIdentity)
-        return timed([fade(), lift])
     }
 }
 

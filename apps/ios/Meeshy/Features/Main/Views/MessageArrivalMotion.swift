@@ -35,14 +35,9 @@ nonisolated enum MessageArrivalMotion {
     /// Au-delà, un message neuf est un rattrapage, pas une arrivée. Même valeur que le web.
     static let freshnessWindow: TimeInterval = 30
 
-    /// Durée de l'entrée animée de la cellule.
-    static let duration: TimeInterval = 0.32
-
-    /// Distance (points) dont la cellule monte en entrant.
-    static let rise: CGFloat = 12
-
-    /// Échelle de départ de la cellule.
-    static let startScale: CGFloat = 0.97
+    /// Durée de l'entrée animée de la cellule : assez longue pour qu'un message
+    /// parti du bas de la page se POSE, sans hâte (#25179).
+    static let duration: TimeInterval = 0.42
 
     /// Courbe de l'entrée, jumelle du web (`ARRIVAL_MOTION_CURVE`) : aucun point
     /// au-delà de 1, la cellule se pose sans rebond, sur les deux plateformes.

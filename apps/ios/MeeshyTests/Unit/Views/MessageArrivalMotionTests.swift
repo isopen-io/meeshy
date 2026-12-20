@@ -535,6 +535,18 @@ final class MessageSendLandingTests: XCTestCase {
         XCTAssertEqual(launch.drop, 40, accuracy: 0.01)
     }
 
+    func test_rise_travelsLikeASend_withoutLeaning() {
+        let size = CGSize(width: 366, height: 80)
+        let sent = MessageSendLanding.launch(rowSize: size, site: site(composer: 60), viewportHeight: 800)
+        let received = MessageSendLanding.rise(rowSize: size, site: site(composer: 60), viewportHeight: 800)
+        XCTAssertEqual(received, MessageSendLanding.Launch(dx: 0, drop: sent.drop, scale: sent.scale))
+        XCTAssertEqual(MessageSendLanding.rise(rowSize: .zero, site: site(), viewportHeight: 800), .rest)
+    }
+
+    func test_duration_isLongEnoughToSettle_andStaysUnderHalfASecond() {
+        XCTAssertEqual(MessageArrivalMotion.duration, 0.42, accuracy: 0.0001)
+    }
+
     func test_launch_degenerateRow_restsInPlace() {
         for size in [CGSize.zero, CGSize(width: CGFloat.nan, height: 80), CGSize(width: 366, height: CGFloat.infinity)] {
             XCTAssertEqual(MessageSendLanding.launch(rowSize: size, site: site(), viewportHeight: 800), .rest)
@@ -670,11 +682,160 @@ final class MessageSendLandingAnimatorTests: XCTestCase {
         XCTAssertNil(target.layer.animation(forKey: MessageArrivalAnimator.animationKey))
     }
 
-    func test_play_peerMessage_keepsTheReceptionEntrance() throws {
+    func test_play_peerMessage_leavesTheBottomOfThePage_andRisesStraight() throws {
         var animator = armed(isLocalSend: false)
         let target = cell()
         animator.play(on: target, item: mine, viewportHeight: 800, now: now)
-        XCTAssertEqual(try flightStart(on: target).m42, -MessageArrivalMotion.rise, accuracy: 0.01,
-            "une réception garde sa montée de 12 pt : seul MON envoi part de la barre")
+        let start = try flightStart(on: target)
+        XCTAssertEqual(start.m42, -70, accuracy: 0.01, "une réception part du bas de la page, comme un envoi (#25179)")
+        XCTAssertEqual(start.m41, 0, accuracy: 0.01, "elle monte droit : seul MON envoi penche vers son bord")
+        XCTAssertEqual(start.m11, MessageSendLanding.startScale, accuracy: 0.0001)
+    }
+}
+
+/// #25179 — la LOI du passage des drapeaux d'un groupe : ils s'effacent chez
+/// l'ancien porteur, paraissent chez le nouveau, et seules les rangées décalées
+/// glissent.
+final class MessageGroupFlagHandoffTests: XCTestCase {
+
+    private typealias Row = MessageGroupFlagHandoff.Row
+
+    private func row(_ key: String, flags: Bool = false, height: CGFloat = 40) -> Row {
+        Row(key: key, carriesFlags: flags, height: height)
+    }
+
+    func test_plan_translationArrives_flagsLeaveThePreviousRow_andTheNewestSlidesUpByTheirHeight() throws {
+        let before = [row("new", height: 40), row("old", flags: true, height: 64), row("older", height: 40)]
+        let after = [row("new", flags: true, height: 62), row("old", height: 40), row("older", height: 40)]
+        let plan = try XCTUnwrap(MessageGroupFlagHandoff.plan(before: before, after: after, reduceMotion: false))
+        XCTAssertEqual(plan.departing, ["old"])
+        XCTAssertEqual(try XCTUnwrap(plan.slides["new"]), -22, accuracy: 0.01, "le nouveau porteur repart de sa place d'avant, plus bas à l'écran")
+        XCTAssertEqual(try XCTUnwrap(plan.slides["old"]), 2, accuracy: 0.01, "l'ancien ne bouge que de l'écart entre les deux lignes")
+        XCTAssertEqual(plan.slides["older"], plan.slides["old"], "une rangée plus ancienne suit celle qui la porte")
+    }
+
+    func test_plan_equalFlagLines_onlyTheRowsBetweenTheTwoCarriersMove() throws {
+        let before = [row("new"), row("sticker", height: 90), row("old", flags: true, height: 62), row("older")]
+        let after = [row("new", flags: true, height: 62), row("sticker", height: 90), row("old"), row("older")]
+        let plan = try XCTUnwrap(MessageGroupFlagHandoff.plan(before: before, after: after, reduceMotion: false))
+        XCTAssertEqual(Set(plan.slides.keys), ["new", "sticker"])
+        XCTAssertEqual(try XCTUnwrap(plan.slides["sticker"]), -22, accuracy: 0.01)
+    }
+
+    func test_plan_arrivalJoinsTheGroup_theInsertedRowIsLeftToItsFlight_theOthersCloseTheGap() throws {
+        let before = [row("old", flags: true, height: 64), row("older")]
+        let after = [row("arrival", flags: true, height: 62), row("old"), row("older")]
+        let plan = try XCTUnwrap(MessageGroupFlagHandoff.plan(before: before, after: after, reduceMotion: false))
+        XCTAssertEqual(plan.departing, ["old"])
+        XCTAssertNil(plan.slides["arrival"], "la rangée qui entre a son propre vol")
+        XCTAssertEqual(try XCTUnwrap(plan.slides["old"]), 24, accuracy: 0.01,
+            "l'escorte pousse de la hauteur de l'arrivée ; le passage en retire la ligne de drapeaux partie")
+        XCTAssertEqual(try XCTUnwrap(plan.slides["older"]), 24, accuracy: 0.01)
+    }
+
+    func test_plan_reduceMotion_fadesTheFlags_andMovesNothing() throws {
+        let before = [row("new"), row("old", flags: true, height: 64)]
+        let after = [row("new", flags: true, height: 62), row("old")]
+        let plan = try XCTUnwrap(MessageGroupFlagHandoff.plan(before: before, after: after, reduceMotion: true))
+        XCTAssertEqual(plan.departing, ["old"])
+        XCTAssertTrue(plan.slides.isEmpty)
+    }
+
+    func test_plan_noCarrierChange_isNoHandoff_evenWhenARowGrows() {
+        let before = [row("new", flags: true, height: 62), row("old")]
+        let after = [row("new", flags: true, height: 90), row("old")]
+        XCTAssertNil(MessageGroupFlagHandoff.plan(before: before, after: after, reduceMotion: false))
+    }
+
+    func test_plan_carrierLosesItsFlagsToNoOne_isNoHandoff() {
+        let before = [row("new"), row("old", flags: true, height: 64)]
+        let after = [row("new"), row("old")]
+        XCTAssertNil(MessageGroupFlagHandoff.plan(before: before, after: after, reduceMotion: false))
+    }
+
+    func test_plan_formerCarrierKeepingItsHeight_stillFadesItsFlags_andMovesNothing() throws {
+        let before = [row("new"), row("old", flags: true, height: 64)]
+        let after = [row("new", flags: true, height: 40), row("old", height: 64)]
+        let plan = try XCTUnwrap(MessageGroupFlagHandoff.plan(before: before, after: after, reduceMotion: false))
+        XCTAssertEqual(plan.departing, ["old"], "un ancien porteur qui garde ses réactions garde sa ligne : ses drapeaux s'effacent quand même")
+        XCTAssertTrue(plan.slides.isEmpty)
+    }
+
+    func test_departing_looksOnlyAtTheNewestRows_andOnlyAtCarriersThatStopCarrying() {
+        let rows = [row("a", flags: true), row("b"), row("c", flags: true), row("d", flags: true)]
+        XCTAssertEqual(MessageGroupFlagHandoff.departing(watching: rows) { $0 == "c" }, ["a"])
+        XCTAssertEqual(MessageGroupFlagHandoff.departing(watching: rows) { _ in true }, [])
+        XCTAssertEqual(MessageGroupFlagHandoff.departing(watching: rows) { _ in false }, ["a", "c"],
+            "au-delà des rangées de queue, un groupe ne change pas de porteur à l'arrivée d'un message")
+    }
+
+    func test_fades_shareTheGestureOfTheArrival_leavingFirst_arrivingLast() {
+        XCTAssertEqual(MessageGroupFlagHandoff.fadeShare, MessageSendLanding.fadeShare)
+        XCTAssertLessThanOrEqual(MessageGroupFlagHandoff.fadeShare, 0.5, "les drapeaux partis ont fini de s'effacer avant que les nouveaux ne paraissent")
+    }
+}
+
+/// #25179 — le CÂBLAGE du passage sur les cellules.
+@MainActor
+final class MessageGroupFlagHandoffAnimatorTests: XCTestCase {
+
+    private func cell(height: CGFloat) -> UICollectionViewCell {
+        UICollectionViewCell(frame: CGRect(x: 0, y: 0, width: 320, height: height))
+    }
+
+    private func slideStart(on cell: UICollectionViewCell) -> CGFloat? {
+        (cell.layer.animation(forKey: MessageGroupFlagHandoffAnimator.slideKey) as? CABasicAnimation)?.fromValue as? CGFloat
+    }
+
+    func test_handoff_keepsTheFormerCarrierImageOnItsCell_andSlidesTheNewCarrier() throws {
+        var animator = MessageGroupFlagHandoffAnimator()
+        let newest = cell(height: 40)
+        let former = cell(height: 64)
+        _ = animator.note(localId: "new", carriesFlags: false)
+        _ = animator.note(localId: "old", carriesFlags: true)
+        animator.prepare(rows: [(key: "new", cell: newest), (key: "old", cell: former)]) { $0 != "old" }
+        XCTAssertTrue(animator.isArmed)
+        XCTAssertEqual(former.subviews.filter { $0 !== former.contentView }.count, 1, "l'image d'avant reste sur la cellule de l'ancien porteur")
+        XCTAssertEqual(newest.subviews.filter { $0 !== newest.contentView }.count, 0)
+
+        newest.frame.size.height = 62
+        former.frame.size.height = 40
+        _ = animator.note(localId: "new", carriesFlags: true)
+        _ = animator.note(localId: "old", carriesFlags: false)
+        animator.finish(rows: [(key: "new", cell: newest), (key: "old", cell: former)], reduceMotion: false)
+
+        XCTAssertFalse(animator.isArmed)
+        XCTAssertEqual(try XCTUnwrap(slideStart(on: newest)), -22, accuracy: 0.01)
+        let slide = try XCTUnwrap(newest.layer.animation(forKey: MessageGroupFlagHandoffAnimator.slideKey) as? CABasicAnimation)
+        XCTAssertTrue(slide.isAdditive, "le glissement se compose avec l'escorte de l'arrivée")
+        XCTAssertEqual(slide.duration, MessageArrivalMotion.duration, accuracy: 0.0001)
+    }
+
+    func test_prepare_noCarrierAboutToLeave_armsNothing_andTouchesNoCell() {
+        var animator = MessageGroupFlagHandoffAnimator()
+        let carrier = cell(height: 64)
+        _ = animator.note(localId: "old", carriesFlags: true)
+        animator.prepare(rows: [(key: "old", cell: carrier)]) { _ in true }
+        XCTAssertFalse(animator.isArmed)
+        XCTAssertEqual(carrier.subviews.filter { $0 !== carrier.contentView }.count, 0)
+    }
+
+    func test_finish_handoffThatDidNotHappen_removesTheKeptImage_andSlidesNothing() {
+        var animator = MessageGroupFlagHandoffAnimator()
+        let newest = cell(height: 40)
+        let former = cell(height: 64)
+        _ = animator.note(localId: "old", carriesFlags: true)
+        animator.prepare(rows: [(key: "new", cell: newest), (key: "old", cell: former)]) { _ in false }
+        animator.finish(rows: [(key: "new", cell: newest), (key: "old", cell: former)], reduceMotion: false)
+        XCTAssertEqual(former.subviews.filter { $0 !== former.contentView }.count, 0)
+        XCTAssertNil(slideStart(on: newest))
+    }
+
+    func test_controller_wrapsEveryPoseOfTheThread() throws {
+        let source = try AppSourceGuard.unit("Meeshy/Features/Main/Views/MessageListViewController.swift")
+        XCTAssertTrue(source.contains("completion: MessageGroupFlagHandoffPose(list: self).around(completion)"),
+            "toute pose du fil passe par le passage des drapeaux")
+        XCTAssertTrue(source.contains("arrivalMotion.flagHandoff.note(localId: localId, carriesFlags: MessageGroupFlagCarrier.carries("),
+            "chaque rangée configurée dit si elle porte les drapeaux de son groupe")
     }
 }
