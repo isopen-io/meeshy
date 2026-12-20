@@ -72,6 +72,7 @@ const mockShouldShowReadReceipts = jest.fn<any>();
 jest.mock('../../../services/PrivacyPreferencesService', () => ({
   PrivacyPreferencesService: jest.fn().mockImplementation(() => ({
     shouldShowReadReceipts: mockShouldShowReadReceipts,
+    readersWithholdingTrace: async () => new Set<string>(),
   })),
 }));
 

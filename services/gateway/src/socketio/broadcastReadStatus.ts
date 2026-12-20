@@ -11,6 +11,7 @@ import type {
   ReadStatusSummary,
 } from "@meeshy/shared/types/socketio-events";
 import type { ConversationBridge } from "@meeshy/shared/types/conversation-bridge";
+import type { TraceKind } from "@meeshy/shared/utils/trace-visibility";
 import {
   emitToConversationParticipants,
   type ConversationRoomEmitter,
@@ -105,6 +106,42 @@ export interface ReadReceiptVisibility {
     userId: string,
     isAnonymous: boolean,
   ): Promise<boolean>;
+  /**
+   * La RÉCIPROCITÉ du mode fantôme (#25120) : les comptes, parmi ces lecteurs,
+   * qui ne partagent pas cette trace et ne reçoivent donc celle de personne.
+   * REQUISE : une porte qui ne sait pas la poser ne diffuse pas.
+   */
+  readersWithholdingTrace(
+    readers: ReadonlyArray<{ readonly userId?: string | null }>,
+    kind: TraceKind,
+  ): Promise<ReadonlySet<string>>;
+}
+
+/**
+ * Les rooms personnelles à RETIRER de l'éventail : celles des lecteurs qui ne
+ * partagent pas la trace de cet accusé (`received` ⇒ la remise, `read` ⇒ la
+ * lecture). `.except()` les retire de TOUTE la chaîne, room de conversation
+ * comprise — c'est ce qui rend la réciprocité vraie pour un fil ouvert.
+ *
+ * L'acteur n'y est jamais : il a passé la porte du sujet, et se cacher n'est
+ * pas s'aveugler soi-même. Une lecture qui lève les retire TOUS (repli fermé) :
+ * un accusé retenu se rattrape, un accusé servi à un fantôme non.
+ */
+async function withheldReaderRooms(
+  visibility: ReadReceiptVisibility,
+  readers: ReadonlyArray<{ readonly userId?: string | null }>,
+  kind: TraceKind,
+  actorUserId: string | null,
+): Promise<readonly string[]> {
+  const registered = readers.filter((reader) => reader.userId && reader.userId !== actorUserId);
+  if (registered.length === 0) return [];
+  const withheld = await Promise.resolve()
+    .then(() => visibility.readersWithholdingTrace(registered, kind))
+    .catch((error: unknown) => {
+    logger.warn("reader trace preferences unreadable — receipt withheld from every account", { kind, error });
+    return new Set(registered.map((reader) => reader.userId as string));
+  });
+  return [...withheld].filter((userId) => userId !== actorUserId).map((userId) => ROOMS.user(userId));
 }
 
 /**
@@ -680,6 +717,13 @@ export async function broadcastReadStatus(
       }),
   ]);
 
+  const readersWithheld = await withheldReaderRooms(
+    privacyPreferencesService,
+    activeParticipants,
+    args.type === "read" ? "read" : "delivery",
+    actorUserId,
+  );
+
   // Un `read-status:updated` PAR résumé — un seul tour de boucle sur le repli
   // legacy (`summaries.length === 1`), autant que de messages figés en mode
   // exact. Les DEUX audiences (éventail, room personnelle de l'acteur) sont
@@ -723,7 +767,10 @@ export async function broadcastReadStatus(
         participants: activeParticipants,
         event: SERVER_EVENTS.READ_STATUS_UPDATED,
         payload: peerPayload,
-        exceptRooms: actorReadSync ? [ROOMS.user(personalRoomKey)] : null,
+        exceptRooms: [
+          ...(actorReadSync ? [ROOMS.user(personalRoomKey)] : []),
+          ...readersWithheld,
+        ],
       });
 
       // La version de l'acteur, dans sa seule room personnelle — celle que

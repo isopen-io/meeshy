@@ -79,7 +79,7 @@ const mockGetUnreadCount = jest.fn().mockResolvedValue(3);
 const mockShouldShowReadReceipts = jest.fn().mockResolvedValue(true);
 jest.mock('../../../services/PrivacyPreferencesService', () => ({
   PrivacyPreferencesService: jest.fn().mockImplementation(() => ({
-    shouldShowReadReceipts: (...args: any[]) => mockShouldShowReadReceipts(...args),
+    readersWithholdingTrace: async () => new Set<string>(), shouldShowReadReceipts: (...args: any[]) => mockShouldShowReadReceipts(...args),
   })),
 }));
 

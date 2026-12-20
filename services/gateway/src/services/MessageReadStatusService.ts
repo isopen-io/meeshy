@@ -14,6 +14,8 @@
  */
 
 import { readDedupKey, receivedDedupKey } from './messaging/readStatusDedupKey';
+import { sharesTrace } from '@meeshy/shared/utils/trace-visibility';
+import { nominativeTraceOptOuts } from './traces/traceSharing';
 import { PrismaClient } from "@meeshy/shared/prisma/client";
 import { MessageMediaConsumptionService, type MediaConsumptionServed } from './MessageMediaConsumptionService';
 // `withRetry` a suivi ses cinq appelants dans le module de consommation média
@@ -1422,9 +1424,10 @@ export class MessageReadStatusService {
    * § 2026-08-13).
    */
   async filterReadReceiptVisible<T extends { id: string; userId?: string | null }>(
-    participants: ReadonlyArray<T>
+    participants: ReadonlyArray<T>,
+    options: { viewerUserId?: string | null } = {}
   ): Promise<T[]> {
-    const optedOut = await this._loadReadReceiptOptOuts(participants);
+    const optedOut = await nominativeTraceOptOuts(this.prisma, participants, options.viewerUserId, 'read');
     return participants.filter((p) => !optedOut.has(p.id));
   }
 
@@ -1456,7 +1459,7 @@ export class MessageReadStatusService {
       ]);
 
       for (const [userId, participantIds] of participantsByUserId) {
-        if (stored.get(userId)?.showReadReceipts !== false) continue;
+        if (sharesTrace(stored.get(userId), 'read')) continue;
         for (const participantId of participantIds) excluded.add(participantId);
       }
       return excluded;
@@ -2207,6 +2210,12 @@ export class MessageReadStatusService {
       limit?: number;
       filter?: "all" | "delivered" | "read" | "unread";
       historyFloor?: Date | null;
+      /**
+       * Mode fantôme (#25120) — le compte du LECTEUR, pour la réciprocité : s'il
+       * ne partage pas ses accusés, il ne voit que sa propre ligne. Nul pour un
+       * invité sans compte (qui partage).
+       */
+      viewerUserId?: string | null;
     } = {}
   ): Promise<{
     statuses: Array<{
@@ -2225,7 +2234,7 @@ export class MessageReadStatusService {
       hasMore: boolean;
     };
   }> {
-    const { offset = 0, limit = 20, filter = "all", historyFloor = null } = options;
+    const { offset = 0, limit = 20, filter = "all", historyFloor = null, viewerUserId = null } = options;
 
     try {
       const message = await this.prisma.message.findUnique({
@@ -2309,7 +2318,7 @@ export class MessageReadStatusService {
       // Absents de `participantById`, les opt-out sont ignorés par la boucle
       // (`continue` sur participant introuvable) et disparaissent donc aussi
       // bien de la liste que de son total.
-      const optedOut = await this._loadReadReceiptOptOuts(allParticipants);
+      const optedOut = await nominativeTraceOptOuts(this.prisma, allParticipants, viewerUserId, 'read');
       const participants = allParticipants.filter(p => !optedOut.has(p.id));
 
       const participantById = new Map(
@@ -2451,7 +2460,9 @@ export class MessageReadStatusService {
     const participants = attachment?.message?.conversation?.participants ?? [];
     if (participants.length === 0) return [];
 
-    const optedOut = await this._loadReadReceiptOptOuts(participants);
+    // Mode fantôme (#25120) : la trace d'un média est sa CONSOMMATION (hérite
+    // de l'accusé de lecture effectif), réciproque et fermée sur l'échec.
+    const optedOut = await nominativeTraceOptOuts(this.prisma, participants, viewerUserId, 'mediaConsumption');
     return participants
       .filter(p => optedOut.has(p.id))
       .filter(p => !(viewerUserId && p.userId === viewerUserId))

@@ -128,8 +128,10 @@ describe('getAttachmentStatusDetails — réciprocité showReadReceipts (#3907)'
     const service = new MessageReadStatusService(prisma);
     const res = await service.getAttachmentStatusDetails(PIECE, { viewerUserId: LECTEUR.userId });
 
-    // Aucune exclusion : le seul opt-out EST le demandeur.
-    expect(count.mock.calls[0][0].where.participantId).toBeUndefined();
+    // Sa propre ligne reste servie. Depuis le mode fantôme (#25120), la
+    // réciprocité retire en revanche celles des AUTRES : qui tait sa
+    // consommation ne lit plus celle de personne.
+    expect(count.mock.calls[0][0].where.participantId).toEqual({ notIn: [DISCRET.participantId, BAVARD.participantId] });
     expect(res.statuses.map(s => s.participantId)).toEqual([LECTEUR.participantId]);
   });
 

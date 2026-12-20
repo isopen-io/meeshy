@@ -689,7 +689,9 @@ export function registerMessagesReadRoutes(fastify: FastifyInstance, deps: Messa
         offset: pageOffset,
         limit: pageLimit,
         filter,
-        historyFloor
+        historyFloor,
+        // Mode fantôme (#25120) — réciprocité : le compte du lecteur (nul pour un invité).
+        viewerUserId: message.conversation.participants[0]?.userId ?? null
       });
 
       const viewerParticipantId = message.conversation.participants[0]?.id ?? null;

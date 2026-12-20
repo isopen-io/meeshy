@@ -203,7 +203,7 @@ function makeDeps({ optedOut = [], participantsFail = false }: Options) {
       getLatestMessageSummary: jest.fn<any>().mockResolvedValue(null),
     } as any,
     privacyPreferencesService: {
-      shouldShowReadReceipts: jest.fn<any>().mockResolvedValue(false),
+      readersWithholdingTrace: async () => new Set<string>(), shouldShowReadReceipts: jest.fn<any>().mockResolvedValue(false),
       getPreferencesForUsers: jest.fn<any>().mockResolvedValue(new Map()),
     } as any,
     // `connectedUsers` reste VIDE : tout le monde est hors ligne, donc tout le
