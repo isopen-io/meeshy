@@ -27,7 +27,7 @@ final class E2EELiveLocationPointReceiverTests: XCTestCase {
         let bobKeys = E2EELiveLocationSenderKeys(local: bobDev.address, store: bobDev.store, vault: bobDev.vault, lock: bobDev.lock)
         let window = LiveLocationTestShare.window()
         let epochKey = LiveLocationTestShare.epochKey(distributionId: LiveLocationTestShare.distributionId(), window: window)
-        let distribution = try aliceKeys.distribution(for: epochKey)
+        let distribution = try aliceKeys.distribution(for: epochKey, keeping: nil)
         let key = LiveLocationTestShare.key(alice, aliceDevice, distribution: distribution, epochKey: epochKey)
         let ledger = LiveLocationKeyLedger()
         let admission = ledger.admitKey(key)

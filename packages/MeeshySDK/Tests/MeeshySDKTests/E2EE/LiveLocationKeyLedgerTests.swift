@@ -14,6 +14,7 @@ private enum Fixture {
     static let first = "7d1f5a2c-3b4e-4c6d-9e8f-0a1b2c3d4e5f"
     static let second = "11111111-1111-4111-8111-111111111111"
     static let third = "22222222-2222-4222-8222-222222222222"
+    static let fourth = "33333333-3333-4333-8333-333333333333"
     static let distribution =
         "MwoQfR9aLDtOTG2ejwobLD1OXxDhs5rdARgAIiD6KUiK1HYEfVW0VM0dUDIGrWGnRs2utVRQe9qBclKmciohBfYDzWTuPGHC7rovO94bveR/Y/F33ZI4vtVGCM7MJ0VR"
     static let window = E2EELiveLocationWindow(startedAt: start, expiresAt: start + hour)
@@ -177,15 +178,15 @@ final class LiveLocationKeyLedgerTests: XCTestCase {
         XCTAssertEqual(bench.ledger.admitKey(key(shareId: "x")), .refused(.outsideContract))
     }
 
-    func test_admitKey_rotation_keepsTheLastEpochs_andForgetsTheOldest() throws {
+    /// #25000 : une époque déliée par un point admis sous une plus récente ne se rebinde pas en rejouant sa clé.
+    func test_admitKey_anEpochSupersededByAnAdmittedPoint_replayed_isRefusedAsStale() throws {
         let bench = makeBench()
         _ = try bound(bench.ledger.admitKey(key(distributionId: Fixture.first, epoch: 0)))
-        _ = try bound(bench.ledger.admitKey(key(distributionId: Fixture.second, epoch: 1)))
-        _ = try bound(bench.ledger.admitKey(key(distributionId: Fixture.third, epoch: 2)))
+        let one = try bound(bench.ledger.admitKey(key(distributionId: Fixture.second, epoch: 1)))
+        _ = bench.ledger.admit(point(seq: 1), decryptedUnder: one)
 
         XCTAssertNil(bench.ledger.binding(of: author(), distributionId: Fixture.first))
-        XCTAssertEqual(bench.ledger.binding(of: author(), distributionId: Fixture.second)?.epoch, 1)
-        XCTAssertEqual(bench.ledger.binding(of: author(), distributionId: Fixture.third)?.epoch, 2)
+        XCTAssertEqual(bench.ledger.binding(of: author(), distributionId: Fixture.second), one)
         XCTAssertEqual(bench.ledger.admitKey(key(distributionId: Fixture.first, epoch: 0)), .refused(.staleEpoch))
     }
 
@@ -273,6 +274,55 @@ final class LiveLocationKeyLedgerTests: XCTestCase {
 
         XCTAssertEqual(bench.ledger.admitPoint(point(seq: 1), decryptedUnder: old), .refused(.unboundDistribution))
         XCTAssertEqual(bench.ledger.admitPoint(point(seq: 1), decryptedUnder: current), .admitted(point(seq: 1)))
+    }
+
+    /// #25000 : une clé plus récente ne délie pas les époques plus anciennes ; le premier point admis sous elle les délie,
+    /// et le verdict les nomme pour que leurs clés s'effacent du coffre. Mutation qui le fait tomber : l'éviction des
+    /// plus anciennes à l'arrivée de la clé (le point sous 0, que l'auteur scelle encore pendant le préavis, serait refusé).
+    func test_anOlderEpoch_staysBound_untilAPointIsAdmittedUnderANewerOne() throws {
+        let bench = makeBench()
+        let zero = try bound(bench.ledger.admitKey(key(distributionId: Fixture.first, epoch: 0)))
+        _ = try bound(bench.ledger.admitKey(key(distributionId: Fixture.second, epoch: 1)))
+        let two = try bound(bench.ledger.admitKey(key(distributionId: Fixture.third, epoch: 2)))
+
+        let underZero = bench.ledger.admit(point(seq: 1), decryptedUnder: zero)
+        XCTAssertEqual(underZero, LiveLocationPointVerdict(admission: .admitted(point(seq: 1)), superseded: []))
+        let underTwo = bench.ledger.admit(point(seq: 2), decryptedUnder: two)
+        XCTAssertEqual(underTwo, LiveLocationPointVerdict(admission: .admitted(point(seq: 2)), superseded: [Fixture.first, Fixture.second]))
+
+        XCTAssertNil(bench.ledger.binding(of: author(), distributionId: Fixture.first))
+        XCTAssertNil(bench.ledger.binding(of: author(), distributionId: Fixture.second))
+        XCTAssertEqual(bench.ledger.binding(of: author(), distributionId: Fixture.third), two)
+        XCTAssertEqual(bench.ledger.admitPoint(point(seq: 3), decryptedUnder: zero), .refused(.unboundDistribution))
+    }
+
+    /// #25000 : un point refusé ne délie rien.
+    func test_aRefusedPointUnderANewerEpoch_unbindsNothing() throws {
+        let bench = makeBench()
+        let zero = try bound(bench.ledger.admitKey(key(distributionId: Fixture.first, epoch: 0)))
+        let one = try bound(bench.ledger.admitKey(key(distributionId: Fixture.second, epoch: 1)))
+        let tolerance = E2EELiveLocationContract.clockToleranceMs
+
+        let skewed = bench.ledger.admit(point(seq: 1, sentAt: bench.now + tolerance + 1), decryptedUnder: one)
+
+        XCTAssertEqual(skewed, LiveLocationPointVerdict(admission: .refused(.clockSkew), superseded: []))
+        XCTAssertEqual(bench.ledger.binding(of: author(), distributionId: Fixture.first), zero)
+    }
+
+    /// #25000 : la borne dure est de trois époques par partage. Au-delà, la plus ancienne (celle que l'auteur scelle
+    /// encore tant qu'aucun point n'est admis sous une plus récente) et la plus récente restent : celle du milieu part.
+    func test_beyondThreeEpochs_theOneBetweenTheOldestAndTheNewestIsForgotten() throws {
+        let bench = makeBench()
+        let zero = try bound(bench.ledger.admitKey(key(distributionId: Fixture.first, epoch: 0)))
+        _ = try bound(bench.ledger.admitKey(key(distributionId: Fixture.second, epoch: 1)))
+        let two = try bound(bench.ledger.admitKey(key(distributionId: Fixture.third, epoch: 2)))
+        let three = try bound(bench.ledger.admitKey(key(distributionId: Fixture.fourth, epoch: 3)))
+
+        XCTAssertEqual(bench.ledger.binding(of: author(), distributionId: Fixture.first), zero)
+        XCTAssertNil(bench.ledger.binding(of: author(), distributionId: Fixture.second))
+        XCTAssertEqual(bench.ledger.binding(of: author(), distributionId: Fixture.third), two)
+        XCTAssertEqual(bench.ledger.binding(of: author(), distributionId: Fixture.fourth), three)
+        XCTAssertEqual(LiveLocationKeyLedger.Limits().epochsPerShare, 3)
     }
 
     // MARK: - L'arrêt

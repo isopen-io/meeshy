@@ -63,13 +63,14 @@ struct E2EELiveLocationEpochMark: Codable, Equatable, Sendable {
 /// (`MeeshySignalProtocolStore`, lignes `senderKey`), sous le verrou inter-processus et dans une transaction.
 ///
 /// Chaque Sender Key, la sienne comme celle d'un autre, porte un BAIL (`liveLocationKeyLease`) : elle s'efface à l'arrêt
-/// de son partage, quand deux époques plus récentes du même partage existent, et à l'échéance du partage plus la durée
-/// de garde. Une clé saisie après son effacement ne lit plus rien de la trajectoire (une fois le journal de la base
-/// reporté et tronqué : `E2EERecordVaultProviding.compact`).
+/// de son partage et à l'échéance du partage plus la durée de garde. L'émetteur ne garde que l'époque sous laquelle il
+/// scelle et la neuve (#25001). Un destinataire garde une époque jusqu'au premier point admis sous une plus récente, et
+/// au plus `E2EELiveLocationEpochPolicy.receiverEpochsKept` (#25000). Une clé saisie après son effacement ne lit plus
+/// rien de la trajectoire (une fois le journal de la base reporté et tronqué : `E2EERecordVaultProviding.compact`).
 ///
 /// Les numéros d'époque d'un partage de CET appareil ne servent qu'une fois (#24992) : `nextEpoch` rend le numéro au-dessus
-/// de tout ce qui a été consommé, `distribution(for:)` refuse un numéro déjà consommé et le consomme, et la marque
-/// (`liveLocationEpochMark`) survit à l'effacement de la clé et à la relance de l'app.
+/// de tout ce qui a été consommé, `distribution(for:keeping:)` refuse un numéro déjà consommé et le consomme, et la
+/// marque (`liveLocationEpochMark`) survit à l'effacement de la clé et à la relance de l'app.
 ///
 /// Spécification : libsignal `group_cipher` (`group_encrypt`, `group_decrypt`,
 /// `process_sender_key_distribution_message`) ; conception révisée de #24660 (une clé par époque, effacée à l'arrêt).
@@ -81,7 +82,9 @@ public protocol E2EELiveLocationSenderKeysProviding: Sendable {
     func nextEpoch(of shareId: String, by author: LiveLocationAuthor) throws -> UInt32?
     /// Crée la Sender Key de cet appareil pour une époque, et rend sa distribution (`SenderKeyDistributionMessage`).
     /// Consomme le numéro de l'époque ; lève `epochAlreadyUsed` s'il ne dépasse pas tout numéro déjà consommé.
-    func distribution(for epoch: E2EELiveLocationEpochKey) throws -> Data
+    /// `sealing` est l'époque sous laquelle l'émetteur scelle encore (`nil` s'il n'en a pas) : elle n'est jamais évincée,
+    /// et toute autre clé de ce partage s'efface dans la même transaction, jamais servie ou jamais plus.
+    func distribution(for epoch: E2EELiveLocationEpochKey, keeping sealing: E2EELiveLocationEpochKey?) throws -> Data
     /// Scelle un point rempli sous la Sender Key de cet appareil : un `SenderKeyMessage` sérialisé.
     func seal(_ padded: Data, under distributionId: String) throws -> Data
     /// Range la distribution d'une clé ADMISE par le registre, sous son auteur, dans la transaction de l'ouverture.
@@ -93,6 +96,9 @@ public protocol E2EELiveLocationSenderKeysProviding: Sendable {
     /// Efface UNE Sender Key de `author` et son bail : une clé dont la remise a échoué, ou qui ne sert plus. Son numéro
     /// d'époque reste consommé.
     func forget(distributionId: String, of author: LiveLocationAuthor) throws
+    /// Efface les Sender Keys d'un partage de `author` d'époque inférieure à `epoch` : un point admis sous `epoch` dit que
+    /// l'auteur ne scelle plus sous elles (#25000).
+    func forget(shareId: String, of author: LiveLocationAuthor, before epoch: UInt32) throws
     /// Efface, dans une transaction déjà ouverte, les Sender Keys d'un partage de `author`.
     func forget(shareId: String, of author: LiveLocationAuthor, in transaction: any E2EERecordTransaction) throws
     /// Efface les Sender Keys dont le partage est fini depuis plus que la durée de garde.
@@ -100,8 +106,8 @@ public protocol E2EELiveLocationSenderKeysProviding: Sendable {
 }
 
 public final class E2EELiveLocationSenderKeys: E2EELiveLocationSenderKeysProviding {
-    /// Les époques gardées par partage, comme le registre (`LiveLocationKeyLedger.Limits.epochsPerShare`).
-    public static let epochsKept = 2
+    /// Les époques d'un partage reçu gardées au plus, comme le registre (`LiveLocationKeyLedger.Limits.epochsPerShare`).
+    public static let epochsKept = E2EELiveLocationEpochPolicy.receiverEpochsKept
 
     private let local: E2EEDeviceAddress
     private let store: MeeshySignalProtocolStore
@@ -138,7 +144,7 @@ public final class E2EELiveLocationSenderKeys: E2EELiveLocationSenderKeysProvidi
         }
     }
 
-    public func distribution(for epoch: E2EELiveLocationEpochKey) throws -> Data {
+    public func distribution(for epoch: E2EELiveLocationEpochKey, keeping sealing: E2EELiveLocationEpochKey?) throws -> Data {
         let uuid = try Self.uuid(epoch.distributionId)
         let ours = try local.protocolAddress()
         let lease = E2EELiveLocationKeyLease(
@@ -146,11 +152,15 @@ public final class E2EELiveLocationSenderKeys: E2EELiveLocationSenderKeysProvidi
             distributionId: epoch.distributionId, shareId: epoch.shareId, epoch: epoch.epoch,
             erasedAfter: epoch.window.expiresAt + E2EELiveLocationContract.keyRetentionMs
         )
+        let keptRow: String? = try sealing.map { kept in
+            let keptUUID = try Self.uuid(kept.distributionId)
+            return MeeshySignalProtocolStore.senderKeyRow(userId: local.userId, deviceId: local.deviceId, distributionId: keptUUID)
+        }
         let at = milliseconds()
         return try underLock { transaction in
             try Self.consume(lease, in: transaction)
             let message = try SenderKeyDistributionMessage(from: ours, distributionId: uuid, store: store, context: transaction)
-            try Self.keep(lease, uuid: uuid, at: at, in: transaction)
+            try Self.keepOwn(lease, uuid: uuid, sealing: keptRow, at: at, in: transaction)
             return message.serialize()
         }
     }
@@ -174,7 +184,7 @@ public final class E2EELiveLocationSenderKeys: E2EELiveLocationSenderKeysProvidi
             distributionId: key.distributionId, shareId: key.shareId, epoch: key.epoch,
             erasedAfter: key.window.expiresAt + E2EELiveLocationContract.keyRetentionMs
         )
-        try Self.keep(lease, uuid: uuid, at: milliseconds(), in: transaction)
+        try Self.keepReceived(lease, uuid: uuid, at: milliseconds(), in: transaction)
     }
 
     public func open(_ sealed: Data, from author: LiveLocationAuthor) throws -> Data {
@@ -203,6 +213,15 @@ public final class E2EELiveLocationSenderKeys: E2EELiveLocationSenderKeysProvidi
         try underLock { transaction in try Self.erase(row, in: transaction) }
     }
 
+    public func forget(shareId: String, of author: LiveLocationAuthor, before epoch: UInt32) throws {
+        try underLock { (transaction: any E2EERecordTransaction) throws -> Void in
+            for (row, lease) in try Self.leases(in: transaction)
+            where lease.author == author && lease.shareId == shareId && lease.epoch < epoch {
+                try Self.erase(row, in: transaction)
+            }
+        }
+    }
+
     public func purgeExpired() throws {
         let at = milliseconds()
         try underLock { transaction in try Self.purge(at: at, in: transaction) }
@@ -210,20 +229,40 @@ public final class E2EELiveLocationSenderKeys: E2EELiveLocationSenderKeysProvidi
 
     // MARK: - Les baux
 
-    /// Range le bail, garde avec lui les `epochsKept - 1` époques PLUS ANCIENNES les plus récentes du partage, et efface
-    /// ce qui a expiré. Le bail qu'il vient d'écrire, et toute époque de numéro supérieur ou égal, ne sont jamais évincés
-    /// ici (#24992) : seule l'échéance du partage les efface.
-    private static func keep(_ lease: E2EELiveLocationKeyLease, uuid: UUID, at now: Int64, in transaction: any E2EERecordTransaction) throws {
+    /// Range le bail d'une clé de CET appareil, et n'en garde avec lui que la clé sous laquelle il scelle encore (#25001) :
+    /// les autres de ce partage sont des clés jamais servies (remise ratée dont l'effacement a échoué, clé suivante jetée)
+    /// ou qui ne scelleront plus. L'effacement ne dépend donc plus du succès d'un `forget` antérieur.
+    private static func keepOwn(
+        _ lease: E2EELiveLocationKeyLease, uuid: UUID, sealing keptRow: String?, at now: Int64, in transaction: any E2EERecordTransaction
+    ) throws {
         let row = MeeshySignalProtocolStore.senderKeyRow(userId: lease.userId, deviceId: lease.deviceId, distributionId: uuid)
         try transaction.save(try JSONEncoder().encode(lease), as: .liveLocationKeyLease, row)
-        let older = try leases(in: transaction)
-            .filter { $0.row != row && $0.lease.author == lease.author && $0.lease.shareId == lease.shareId }
-            .filter { $0.lease.epoch < lease.epoch }
-            .sorted { $0.lease.epoch > $1.lease.epoch }
-        for (sibling, _) in older.dropFirst(max(epochsKept - 1, 0)) {
+        for (sibling, _) in try siblings(of: lease, row: row, in: transaction) where sibling != keptRow {
             try erase(sibling, in: transaction)
         }
         try purge(at: now, in: transaction)
+    }
+
+    /// Range le bail d'une clé REÇUE et efface ce qui a expiré. Une époque plus ancienne ne s'efface pas ici, sauf au-delà
+    /// de `epochsKept` (#25000) : la plus ancienne reste, celles du milieu partent. Le premier point admis sous une plus
+    /// récente efface les anciennes (`forget(shareId:of:before:)`). Le bail qu'il vient d'écrire, et toute époque de
+    /// numéro supérieur, ne sont jamais évincés ici (#24992).
+    private static func keepReceived(_ lease: E2EELiveLocationKeyLease, uuid: UUID, at now: Int64, in transaction: any E2EERecordTransaction) throws {
+        let row = MeeshySignalProtocolStore.senderKeyRow(userId: lease.userId, deviceId: lease.deviceId, distributionId: uuid)
+        try transaction.save(try JSONEncoder().encode(lease), as: .liveLocationKeyLease, row)
+        let older = try siblings(of: lease, row: row, in: transaction)
+            .filter { $0.lease.epoch < lease.epoch }
+            .sorted { $0.lease.epoch < $1.lease.epoch }
+        for (sibling, _) in E2EELiveLocationEpochPolicy.evictedOnOverflow(older, room: max(epochsKept - 1, 0)) {
+            try erase(sibling, in: transaction)
+        }
+        try purge(at: now, in: transaction)
+    }
+
+    private static func siblings(
+        of lease: E2EELiveLocationKeyLease, row: String, in transaction: any E2EERecordTransaction
+    ) throws -> [(row: String, lease: E2EELiveLocationKeyLease)] {
+        try leases(in: transaction).filter { $0.row != row && $0.lease.author == lease.author && $0.lease.shareId == lease.shareId }
     }
 
     private static func purge(at now: Int64, in transaction: any E2EERecordTransaction) throws {

@@ -1,6 +1,9 @@
 import Foundation
 import LibSignalClient
 import MeeshySDK
+import os
+
+private let liveLocationReceptionLog = MeeshyLog.logger(.e2ee, subsystem: .sdk)
 
 public enum E2EELiveLocationPointReceptionRefusal: Equatable, Sendable {
     /// Le corps servi n'a pas la forme d'un `SenderKeyMessage` du palier (taille, octet de version, base64).
@@ -25,6 +28,7 @@ public enum E2EELiveLocationPointReception: Equatable, Sendable {
 /// `SenderKeyMessage`, le LIEN de sa distribution pour l'émetteur déclaré (`LiveLocationKeyLedger.binding`), le
 /// déchiffrement libsignal sous la Sender Key de cet auteur (signature vérifiée), le lecteur du canal des points sous
 /// l'auteur LIÉ, puis le registre (séquence, fenêtre, horloge). Aucun point n'est rangé : il s'affiche ou se perd.
+/// Le premier point admis sous une époque efface les clés des époques plus anciennes de son partage (#25000).
 ///
 /// Modèle de menace : serveur compromis qui rejoue, réordonne, déclare un autre émetteur ou change la conversation —
 /// chacun de ces cas se refuse à une étape nommée, jamais par un point affiché.
@@ -65,10 +69,23 @@ public final class E2EELiveLocationPointReceiver: E2EELiveLocationPointReceiving
         case .refused(let refusal):
             return .refused(.opening(refusal))
         case .admitted(let point):
-            switch ledger.admitPoint(point, decryptedUnder: binding) {
+            let verdict = ledger.admit(point, decryptedUnder: binding)
+            if !verdict.superseded.isEmpty { forgetEpochs(before: binding) }
+            switch verdict.admission {
             case .admitted(let admitted): return .admitted(admitted)
             case .refused(let refusal): return .refused(.ledger(refusal))
             }
+        }
+    }
+
+    /// Le registre a délié ces époques : leurs clés s'effacent du coffre. Un échec du coffre ne perd pas le point admis ;
+    /// le premier point de l'époque suivante efface de nouveau tout ce qui la précède.
+    private func forgetEpochs(before binding: LiveLocationKeyBinding) {
+        do {
+            try senderKeys.forget(shareId: binding.shareId, of: binding.author, before: binding.epoch)
+        } catch {
+            let failure = String(reflecting: type(of: error))
+            liveLocationReceptionLog.error("live-location: superseded epoch keys not erased (\(failure, privacy: .public))")
         }
     }
 

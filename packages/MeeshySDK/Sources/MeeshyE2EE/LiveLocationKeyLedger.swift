@@ -75,6 +75,17 @@ public enum LiveLocationPointAdmission: Equatable, Sendable {
     case refused(LiveLocationPointRefusal)
 }
 
+/// Le verdict d'un point, et les distributions PLUS ANCIENNES de son partage que son admission vient de délier (#25000) :
+/// un point admis sous une époque dit que l'auteur ne scelle plus sous les précédentes, leurs clés s'effacent du coffre.
+public struct LiveLocationPointVerdict: Equatable, Sendable {
+    public let admission: LiveLocationPointAdmission
+    public let superseded: [String]
+
+    static func refused(_ refusal: LiveLocationPointRefusal) -> LiveLocationPointVerdict {
+        LiveLocationPointVerdict(admission: .refused(refusal), superseded: [])
+    }
+}
+
 public enum LiveLocationStopAdmission: Equatable, Sendable {
     /// Le partage connu de cet auteur est arrêté : ses clés sont oubliées, ses points refusés.
     case stopped
@@ -98,10 +109,17 @@ public protocol LiveLocationKeyLedgerProviding: Sendable {
     /// Le lien vivant d'une distribution de cet auteur : ce que le canal des points consulte avant `groupDecrypt`.
     func binding(of author: LiveLocationAuthor, distributionId: String) -> LiveLocationKeyBinding?
     /// Admet un point déchiffré sous `binding` : même conversation, même auteur, même partage, fenêtre figée,
-    /// `seq` croissant, `sentAt` à l'heure de cet appareil.
-    func admitPoint(_ point: E2EELiveLocationPoint, decryptedUnder binding: LiveLocationKeyBinding) -> LiveLocationPointAdmission
+    /// `seq` croissant, `sentAt` à l'heure de cet appareil. Admis, il délie les époques plus anciennes de son partage.
+    func admit(_ point: E2EELiveLocationPoint, decryptedUnder binding: LiveLocationKeyBinding) -> LiveLocationPointVerdict
     /// Arrête le partage de l'auteur de l'arrêt, et seulement le sien.
     func admitStop(_ stop: E2EELiveLocationStop) -> LiveLocationStopAdmission
+}
+
+extension LiveLocationKeyLedgerProviding {
+    /// Le seul verdict d'un point, sans les distributions qu'il délie.
+    public func admitPoint(_ point: E2EELiveLocationPoint, decryptedUnder binding: LiveLocationKeyBinding) -> LiveLocationPointAdmission {
+        admit(point, decryptedUnder: binding).admission
+    }
 }
 
 public final class LiveLocationKeyLedger: LiveLocationKeyLedgerProviding {
@@ -111,7 +129,9 @@ public final class LiveLocationKeyLedger: LiveLocationKeyLedgerProviding {
         public let epochsPerShare: Int
         public let stopsPerAuthor: Int
 
-        public init(sharesPerAuthor: Int = 8, epochsPerShare: Int = 2, stopsPerAuthor: Int = 32) {
+        public init(
+            sharesPerAuthor: Int = 8, epochsPerShare: Int = E2EELiveLocationEpochPolicy.receiverEpochsKept, stopsPerAuthor: Int = 32
+        ) {
             self.sharesPerAuthor = sharesPerAuthor
             self.epochsPerShare = epochsPerShare
             self.stopsPerAuthor = stopsPerAuthor
@@ -146,7 +166,7 @@ public final class LiveLocationKeyLedger: LiveLocationKeyLedgerProviding {
         return state.withLock { $0.binding(of: author, distributionId: distributionId, at: at) }
     }
 
-    public func admitPoint(_ point: E2EELiveLocationPoint, decryptedUnder binding: LiveLocationKeyBinding) -> LiveLocationPointAdmission {
+    public func admit(_ point: E2EELiveLocationPoint, decryptedUnder binding: LiveLocationKeyBinding) -> LiveLocationPointVerdict {
         guard point.holdsContract else { return .refused(.outsideContract) }
         guard LiveLocationAuthor(point.header) == binding.author, point.shareId == binding.shareId else {
             return .refused(.foreignBinding)
@@ -225,18 +245,22 @@ struct LiveLocationLedgerState: Sendable {
         return bound
     }
 
-    mutating func admit(_ point: E2EELiveLocationPoint, under binding: LiveLocationKeyBinding, at now: Int64) -> LiveLocationPointAdmission {
+    mutating func admit(_ point: E2EELiveLocationPoint, under binding: LiveLocationKeyBinding, at now: Int64) -> LiveLocationPointVerdict {
         prune(at: now)
         let shareKey = ShareKey(author: binding.author, shareId: binding.shareId)
         guard stops[shareKey] == nil else { return .refused(.stopped) }
         guard bindings[BindingKey(author: binding.author, distributionId: binding.distributionId)] == binding,
-              var share = shares[shareKey] else { return .refused(.unboundDistribution) }
+              var share = shares[shareKey],
+              let position = share.distributions.firstIndex(of: binding.distributionId) else { return .refused(.unboundDistribution) }
         guard point.window == share.window else { return .refused(.windowChanged) }
         guard abs(now - point.header.sentAt) <= Self.tolerance else { return .refused(.clockSkew) }
         guard share.lastSeq.map({ point.seq > $0 }) ?? true else { return .refused(.staleSequence) }
         share.lastSeq = point.seq
+        let superseded = Array(share.distributions[..<position])
+        unbind(superseded, of: binding.author)
+        share.distributions.removeFirst(superseded.count)
         shares[shareKey] = share
-        return .admitted(point)
+        return LiveLocationPointVerdict(admission: .admitted(point), superseded: superseded)
     }
 
     mutating func admit(_ stop: E2EELiveLocationStop, at now: Int64) -> LiveLocationStopAdmission {
@@ -261,25 +285,26 @@ struct LiveLocationLedgerState: Sendable {
         return .bound(binding)
     }
 
-    /// Une époque de plus ; au-delà de `epochsPerShare`, la plus ancienne est oubliée.
+    /// Une époque de plus. Les plus anciennes restent liées jusqu'au premier point admis sous une plus récente (#25000) ;
+    /// au-delà de `epochsPerShare`, celles du milieu s'oublient d'abord (`E2EELiveLocationEpochPolicy.evictedOnOverflow`).
     private mutating func rotate(_ shareKey: ShareKey, _ share: Share, to binding: LiveLocationKeyBinding) {
         var share = share
         share.lastEpoch = binding.epoch
-        share.distributions.append(binding.distributionId)
-        let evicted = Array(share.distributions.dropLast(max(limits.epochsPerShare, 1)))
-        for distributionId in evicted {
-            bindings[BindingKey(author: shareKey.author, distributionId: distributionId)] = nil
-        }
-        share.distributions.removeFirst(evicted.count)
+        let evicted = E2EELiveLocationEpochPolicy.evictedOnOverflow(share.distributions, room: max(limits.epochsPerShare, 1) - 1)
+        unbind(evicted, of: shareKey.author)
+        share.distributions = share.distributions.filter { !evicted.contains($0) } + [binding.distributionId]
         shares[shareKey] = share
         bindings[BindingKey(author: binding.author, distributionId: binding.distributionId)] = binding
     }
 
-    private mutating func forget(_ shareKey: ShareKey) {
-        let distributions = shares[shareKey]?.distributions ?? []
+    private mutating func unbind(_ distributions: [String], of author: LiveLocationAuthor) {
         for distributionId in distributions {
-            bindings[BindingKey(author: shareKey.author, distributionId: distributionId)] = nil
+            bindings[BindingKey(author: author, distributionId: distributionId)] = nil
         }
+    }
+
+    private mutating func forget(_ shareKey: ShareKey) {
+        unbind(shares[shareKey]?.distributions ?? [], of: shareKey.author)
         shares[shareKey] = nil
     }
 
