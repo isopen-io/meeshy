@@ -1,26 +1,36 @@
 import AVFoundation
-import UIKit
-import UniformTypeIdentifiers
+import Foundation
 
 /// **L'affiche d'une vidéo du Kernel** (#23119) : la première image lisible, en JPEG ≤ 256 px, comme la vignette
 /// d'une image — scellée ensuite dans le manifeste avec elle. Le clair ne quitte JAMAIS la mémoire : AVFoundation
-/// lit la vidéo par un chargeur de ressources qui sert les octets du tableau, aucun fichier n'est écrit.
+/// lit la vidéo par un chargeur qui sert les octets du tableau PAR TRANCHES (#25159) — l'affiche ne lit que
+/// l'en-tête et la première image, jamais la vidéo entière.
 nonisolated enum KernelVideoPoster {
     static let side: CGFloat = 256
 
     @concurrent static func make(from data: Data, mimeType: String) async -> Data? {
+        await poster(from: data, mimeType: mimeType)?.poster
+    }
+
+    /// L'affiche et les octets que le chargeur a dû servir pour la tirer.
+    @concurrent static func poster(from data: Data, mimeType: String) async -> (poster: Data, servedBytes: Int)? {
         guard mimeType.hasPrefix("video/"), !data.isEmpty else { return nil }
-        let loader = InMemoryAssetLoader(data: data, mimeType: mimeType)
-        guard let url = URL(string: InMemoryAssetLoader.scheme + "://poster/clip") else { return nil }
-        let asset = AVURLAsset(url: url)
-        asset.resourceLoader.setDelegate(loader, queue: loader.queue)
+        let interval = KernelSignpost.begin(.poster)
+        defer { KernelSignpost.end(interval) }
+        let loader = KernelMemoryResourceLoader(data: data, mimeType: mimeType, label: "me.meeshy.kernel.poster")
+        guard let asset = loader.asset(scheme: "meeshy-memory") else { return nil }
         let generator = AVAssetImageGenerator(asset: asset)
         generator.appliesPreferredTrackTransform = true
         generator.maximumSize = CGSize(width: side, height: side)
         generator.requestedTimeToleranceAfter = .positiveInfinity
-        let image = try? await generator.image(at: .zero).image
-        return withExtendedLifetime(loader) {
-            image.flatMap { UIImage(cgImage: $0).jpegData(compressionQuality: 0.7) }
+        do {
+            let image = try await generator.image(at: .zero).image
+            return withExtendedLifetime(loader) {
+                KernelThumbnail.jpeg(image).map { ($0, loader.servedBytes) }
+            }
+        } catch {
+            KernelSignpost.log.info("kernel poster unavailable: \(error.localizedDescription, privacy: .public)")
+            return nil
         }
     }
 }
@@ -32,35 +42,5 @@ extension KernelThumbnail {
         if let existing { return existing }
         if mimeType.hasPrefix("video/") { return await KernelVideoPoster.make(from: data, mimeType: mimeType) }
         return make(from: data, mimeType: mimeType)
-    }
-}
-
-/// Sert à AVFoundation les octets d'une vidéo gardée en mémoire, par plages.
-private nonisolated final class InMemoryAssetLoader: NSObject, AVAssetResourceLoaderDelegate {
-    static let scheme = "meeshy-memory"
-    let queue = DispatchQueue(label: "me.meeshy.kernel.poster")
-    private let data: Data
-    private let contentType: String
-
-    init(data: Data, mimeType: String) {
-        self.data = data
-        self.contentType = UTType(mimeType: mimeType)?.identifier ?? UTType.mpeg4Movie.identifier
-    }
-
-    func resourceLoader(_ resourceLoader: AVAssetResourceLoader,
-                        shouldWaitForLoadingOfRequestedResource loadingRequest: AVAssetResourceLoadingRequest) -> Bool {
-        if let info = loadingRequest.contentInformationRequest {
-            info.contentType = contentType
-            info.contentLength = Int64(data.count)
-            info.isByteRangeAccessSupported = true
-        }
-        if let wanted = loadingRequest.dataRequest {
-            let start = Int(wanted.currentOffset)
-            let length = wanted.requestsAllDataToEndOfResource ? data.count - start : wanted.requestedLength
-            let end = min(data.count, start + max(0, length))
-            if start < end { wanted.respond(with: data.subdata(in: start..<end)) }
-        }
-        loadingRequest.finishLoading()
-        return true
     }
 }

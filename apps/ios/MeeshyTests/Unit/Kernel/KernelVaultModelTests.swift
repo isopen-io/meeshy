@@ -246,7 +246,7 @@ final class KernelVaultModelTests: XCTestCase {
         let dek = KernelCrypto.randomKey()
         let clair = Data("clair".utf8)
         let (model, service, _) = try await openedModel(categoryKey: ck)
-        await service.serve(rows: [try Self.sealedRow(id: "photo", categoryKey: ck, dek: dek)],
+        await service.serve(rows: [try Self.sealedRow(id: "photo", categoryKey: ck, dek: dek, plainSize: clair.count)],
                             parts: try KernelCrypto.sealParts(clair, dek: dek))
         await model.loadEntries(.image)
         let entry = try XCTUnwrap(model.entries[.image]?.first)
@@ -581,9 +581,9 @@ final class KernelVaultModelTests: XCTestCase {
     /// `dek` est la clé de l'élément : la passer permet de sceller aussi ses parts (`KernelCrypto.sealParts`).
     static func sealedRow(id: String, categoryKey: SymmetricKey, category: KernelCategory = .image,
                           createdAt: String = "2026-12-07T10:00:00.000Z",
-                          dek: SymmetricKey = KernelCrypto.randomKey()) throws -> KernelItemRow {
+                          dek: SymmetricKey = KernelCrypto.randomKey(), plainSize: Int = 10) throws -> KernelItemRow {
         let thumbnail = UIGraphicsImageRenderer(size: CGSize(width: 2, height: 2)).pngData { _ in }
-        let manifest = KernelManifest(name: "secret-\(id).jpg", mimeType: "image/jpeg", plainSize: 10, thumbnail: thumbnail)
+        let manifest = KernelManifest(name: "secret-\(id).jpg", mimeType: "image/jpeg", plainSize: plainSize, thumbnail: thumbnail)
         let wrappedDek = try KernelCrypto.wrapItemKey(dek, categoryKey: categoryKey, clientItemId: "c-\(id)")
         let sealed = try KernelCrypto.sealManifest(manifest, dek: dek)
         let json = """
