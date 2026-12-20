@@ -149,6 +149,10 @@ describe('rejeu hors ligne — l’accusé de remise ne nomme que ce qui est par
       return [{ id: oid('p-reader'), userId: 'reader', conversationId: CONV }];
     }) as any;
     prisma.message.findMany = jest.fn(async () => []) as any;
+    // Les préférences de trace sont LUES par la diffusion (#25121, fermée sur l'échec) :
+    // sans table, le lecteur serait masqué comme sur une panne, ce que ce fichier ne teste pas.
+    prisma.userPreferences = { findMany: jest.fn<any>().mockResolvedValue([]) };
+    prisma.userPreference = { findMany: jest.fn<any>().mockResolvedValue([]) };
 
     manager = new MeeshySocketIOManager({} as any, prisma as any, makeTranslationService() as any);
     await manager.initialize();

@@ -53,7 +53,7 @@ import { ROOMS, SERVER_EVENTS } from '@meeshy/shared/types/socketio-events';
 import type { RelationLevel } from '@meeshy/shared/types/relation';
 import type { ServerEmitIO } from '../../socketio/serverEmit';
 import { comptesAuMoins } from '../friendship';
-import { pairAccessAmong, type PairAccessDb } from '../relations/pairAccess';
+import { pairAccessAmong } from '../relations/pairAccess';
 import { teamPeerCandidates } from '../relations/teamPeers';
 import {
   advanceSharedLocationGeneration,
@@ -76,13 +76,14 @@ import {
   type SharedLocationCell,
   type SharedLocationState,
 } from './sharedLocationStore';
+import { accountStates, emittingTo, ghostSparedPairs, type SharedLocationAccountsDb } from './sharedLocationAccounts';
 import { claimListOnly, claimPositionStart, type StartRefusal } from './sharedLocationStartClaim';
 import { deadlineOf, liveRecipients, recipientOf } from './sharedLocationRecipients';
 import { noteSharedLocationHeld, purgeSharedLocationForgetKeys } from './sharedLocationForget';
 import { signalSharedLocationArrival, type SharedLocationArrivalSignal } from './sharedLocationArrivalSignal';
 import { forgetSharedLocationEnds, noteSharedLocationReaderServed, noteSharedLocationReadersServed, noteSharedLocationServed, noteSharedLocationStopped, sharedLocationEndsFor } from './sharedLocationEnds';
 
-export type SharedLocationDb = PairAccessDb;
+export type SharedLocationDb = SharedLocationAccountsDb;
 
 export type SharedLocationIo = ServerEmitIO;
 
@@ -236,28 +237,11 @@ export function projectSharedLocation(
   };
 }
 
-type AccountStates = {
-  /** Le compte peut-il encore émettre ou recevoir ? Un compte désactivé ou supprimé, non. */
-  readonly usable: ReadonlySet<string>;
-  /** Le compte est-il en fantôme global (#19203) ? Il ne sert alors sa position à personne, et lit toujours. */
-  readonly ghost: ReadonlySet<string>;
-};
-
-async function accountStates(prisma: SharedLocationDb, ids: readonly string[]): Promise<AccountStates> {
-  const rows = await prisma.user.findMany({
-    where: { id: { in: [...new Set(ids)] } },
-    select: { id: true, isActive: true, deactivatedAt: true, deletedAt: true, locationGhostAt: true },
-  });
-  return {
-    usable: new Set(rows.filter((row) => row.isActive !== false && !row.deactivatedAt && !row.deletedAt).map((row) => row.id)),
-    ghost: new Set(rows.filter((row) => row.locationGhostAt != null).map((row) => row.id)),
-  };
-}
-
-/** L'émetteur sert-il sa position ? Utilisable et hors fantôme. */
-const emitting = (accounts: AccountStates, emitterId: string): boolean => accounts.usable.has(emitterId) && !accounts.ghost.has(emitterId);
-
-/** L'accès de chaque destinataire `readerIds` au partage de `emitterId`, relu maintenant. */
+/**
+ * L'accès de chaque destinataire `readerIds` au partage de `emitterId`, relu maintenant. Le juge du
+ * verrou (#25222) n'est lu que si l'émetteur est en fantôme : c'est l'émetteur qui déclenche ce relevé,
+ * et son propre état ne lui apprend rien ; hors fantôme, chaque position partagée ne paie aucune lecture de plus.
+ */
 async function accessOf(
   deps: SharedLocationRelayDeps,
   emitterId: string,
@@ -278,11 +262,12 @@ async function accessOf(
     }),
     accountStates(deps.prisma, [emitterId, ...candidates]),
   ]);
+  const spared = accounts.ghost.has(emitterId) ? await ghostSparedPairs(deps.prisma, { subjectId: emitterId, subjectIs: 'owner', otherIds: candidates }) : new Set<string>();
   return new Map(
     readerIds.map((id): [string, SharedLocationReaderAccess] => {
       const verdict = law.get(id);
       const precision = chosen.get(id.toLowerCase());
-      const opened = emitting(accounts, emitterId) && accounts.usable.has(id) && verdict?.allowed === true && precision !== undefined;
+      const opened = emittingTo(accounts, emitterId, spared.has(id.toLowerCase())) && accounts.usable.has(id) && verdict?.allowed === true && precision !== undefined;
       return [id, opened ? { precision, circle: circleOf(verdict.effectiveLevel) } : 'none'];
     }),
   );
@@ -760,8 +745,9 @@ export type LocationGhostChange = 'entered' | 'left' | 'unchanged';
 
 /**
  * Le partage en cours suit le fantôme global (#19203), comme un partage en pause. À l'ENTRÉE,
- * ceux que la session servait reçoivent la fin, eux seuls (l'accès relu est fermé pour tous),
- * et leur fin se range parmi les partages terminés comme à un arrêt : rien ne distingue le
+ * ceux que la session servait reçoivent la fin, eux seuls (l'accès relu est fermé pour tous, sauf
+ * pour le Sang qui tient le verrou, #25222, que le partage continue de servir), et leur fin se range
+ * parmi les partages terminés comme à un arrêt : rien ne distingue le
  * fantôme d'un arrêt (#13937). Le partage reste rangé et les positions suivantes s'y écrivent sans partir. À la SORTIE, rien
  * ne part : la session est marquée, et seule une position postérieure se sert de nouveau — au
  * direct comme au rattrapage. Un point CHOISI (#19557) n'a pas de position suivante : il se sert
@@ -773,8 +759,10 @@ export async function reflectSharedLocationGhost(deps: SharedLocationRelayDeps, 
   const state = await readSharedLocation(deps.cache, emitterId, now);
   if (!state) return;
   if (change === 'entered') {
-    await closeStaleReaders(deps, emitterId, state, await accessOf(deps, emitterId, state, recipientIdsOf(state)));
-    await noteSharedLocationStopped(deps.cache, emitterId, now).catch(() => undefined);
+    const access = await accessOf(deps, emitterId, state, recipientIdsOf(state));
+    await closeStaleReaders(deps, emitterId, state, access);
+    const stillServed = new Set([...access].filter(([, readerAccess]) => readerAccess !== 'none').map(([readerId]) => readerId));
+    await noteSharedLocationStopped(deps.cache, emitterId, now, { except: stillServed }).catch(() => undefined);
     return;
   }
   await resumeAfterGhost(deps, emitterId, state, now);
@@ -971,13 +959,15 @@ async function snapshotAllowed(
   now: number,
   options: { readonly ghostHides: boolean } = { ghostHides: true },
 ): Promise<ReadonlyMap<string, SharedLocationCircle | null>> {
-  const [law, accounts] = await Promise.all([
+  const [law, accounts, spared] = await Promise.all([
     pairAccessAmong(deps.prisma, { feature: 'location.temporary', subjectId: readerId, otherIds: emitterIds, subjectIs: 'viewer', now: new Date(now), consentOf: () => 'granted' }),
     accountStates(deps.prisma, [readerId, ...emitterIds]),
+    options.ghostHides ? ghostSparedPairs(deps.prisma, { subjectId: readerId, subjectIs: 'reader', otherIds: emitterIds }) : new Set<string>(),
   ]);
+  const served = (emitterId: string): boolean => (options.ghostHides ? emittingTo(accounts, emitterId, spared.has(emitterId.toLowerCase())) : accounts.usable.has(emitterId));
   return new Map(
     emitterIds
-      .filter((emitterId) => accounts.usable.has(readerId) && (options.ghostHides ? emitting(accounts, emitterId) : accounts.usable.has(emitterId)) && law.get(emitterId)?.allowed === true)
+      .filter((emitterId) => accounts.usable.has(readerId) && served(emitterId) && law.get(emitterId)?.allowed === true)
       .map((emitterId) => [emitterId, circleOf(law.get(emitterId)?.effectiveLevel)] as const),
   );
 }

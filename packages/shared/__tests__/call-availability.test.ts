@@ -85,7 +85,7 @@ describe('« Dispo pour un appel » dans la matrice des cercles (#18743, TEL-07)
     expect(resolveEmitterConsent({ feature: FEATURE, stored: false, effectiveLevel: 'BLOOD', realLevel: 'BLOOD', bloodBundleAccepted: true })).toBe('refused');
   });
 
-  it('le mode fantôme de l\'émetteur coupe tout, Sang compris', () => {
+  it('une coupure globale de l\'émetteur ferme à tout niveau ; la passerelle décide par paire qui elle épargne (#25222)', () => {
     expect(resolveEmitterConsent({ feature: FEATURE, stored: null, effectiveLevel: 'FRIEND', globallyDisabled: true })).toBe('refused');
     expect(resolveEmitterConsent({ feature: FEATURE, stored: null, effectiveLevel: 'BLOOD', realLevel: 'BLOOD', bloodBundleAccepted: true, globallyDisabled: true })).toBe('refused');
   });

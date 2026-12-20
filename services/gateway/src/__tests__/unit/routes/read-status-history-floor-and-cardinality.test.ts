@@ -255,6 +255,38 @@ describe('#4179 — GET /messages/:messageId/read-status respecte le plancher d\
     expect(mockGetMessageReadStatus).toHaveBeenCalledWith(MESSAGE_ID, CONVERSATION_ID, { viewerUserId: USER_ID });
   });
 
+  it('sérialise `withheldForViewer` et les compteurs à zéro sans rien retirer (#25170)', async () => {
+    mockPrisma.message.findUnique.mockResolvedValue({ id: MESSAGE_ID, conversationId: CONVERSATION_ID, createdAt: AFTER_FLOOR });
+    mockGetMessageReadStatus.mockResolvedValue({
+      messageId: MESSAGE_ID,
+      totalMembers: 0,
+      receivedCount: 0,
+      readCount: 0,
+      notSeenCount: 0,
+      receivedBy: [],
+      readBy: [],
+      notSeenBy: [],
+      attachmentConsumption: [],
+      languageBreakdown: [],
+      withheldForViewer: ['delivery', 'read', 'mediaConsumption'],
+    });
+
+    const response = await app.inject({
+      method: 'GET',
+      url: `/messages/${MESSAGE_ID}/read-status`,
+      headers: { authorization: AUTH_HEADER }
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json().data).toMatchObject({
+      totalMembers: 0,
+      receivedCount: 0,
+      readCount: 0,
+      notSeenCount: 0,
+      withheldForViewer: ['delivery', 'read', 'mediaConsumption'],
+    });
+  });
+
   it('sert normalement un membre SANS restriction (plancher null — pas de régression)', async () => {
     mockPrisma.participant.findFirst.mockResolvedValue({ id: PARTICIPANT_ID });
     mockPrisma.message.findUnique.mockResolvedValue({
@@ -311,7 +343,8 @@ describe('#4179 — GET /conversations/:conversationId/read-statuses', () => {
     expect(mockGetConversationReadStatuses).toHaveBeenCalledWith(
       CONVERSATION_ID,
       [MESSAGE_ID],
-      HISTORY_FLOOR
+      HISTORY_FLOOR,
+      { viewerUserId: USER_ID }
     );
   });
 

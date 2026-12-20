@@ -7,8 +7,9 @@
  * Quatre gestes l'effacent, tous ici :
  * - `everywhere` — X efface son historique : toute alerte qui NOMME X, chez tous ses Sangs, et toute
  *   alerte de SA cloche (« Y est tout près » dit aussi où X était) ;
- * - `named` — X entre en fantôme global (#20697) : toute alerte qui NOMME X, chez tous ses Sangs ; sa
- *   propre cloche reste (elle dit où sont les autres, pas où il est) ;
+ * - `named` — X entre en fantôme global (#20697) : toute alerte qui NOMME X, chez tous ses Sangs SAUF
+ *   ceux qui tiennent le verrou (`except`, #25222 : le fantôme ne leur cache rien) ; sa propre cloche
+ *   reste (elle dit où sont les autres, pas où il est) ;
  * - `at` — X retire `location.proximity` à Y, par le réglage ou parce que le lien tombe sous le Sang
  *   (`withdrawRitualSharesBetween`), se cache de Y (fantôme ciblé), perd un accord d'équipe hors rituel
  *   (`withdrawSharesTheLinkDoesNotOpen`), confirme le rituel du Sang en refusant la proximité
@@ -32,7 +33,12 @@ import { retractNotificationsMatching } from '../notifications/retractNotificati
 
 export type BloodProximityRetraction =
   | { readonly kind: 'everywhere'; readonly ownerId: string }
-  | { readonly kind: 'named'; readonly ownerId: string }
+  | {
+      readonly kind: 'named';
+      readonly ownerId: string;
+      /** Les lecteurs chez qui l'alerte reste : ceux que le fantôme global n'atteint pas (#25222). */
+      readonly except?: readonly string[];
+    }
   | {
       readonly kind: 'at';
       readonly ownerId: string;
@@ -51,10 +57,13 @@ export type BloodProximityRetractionAnnouncer = {
 const writtenOf = (scope: BloodProximityRetraction): { readonly id: string; readonly userId: string } | undefined =>
   scope.kind === 'at' && scope.writtenId ? { id: scope.writtenId, userId: scope.readerId } : undefined;
 
+const keptReaders = (except: readonly string[]): Prisma.InputJsonObject =>
+  except.length === 0 ? {} : { userId: { $nin: except.map((readerId) => ({ $oid: readerId })) } };
+
 export function bloodProximityRetractionFilter(scope: BloodProximityRetraction): Prisma.InputJsonObject {
   const type = BLOOD_PROXIMITY_NOTIFICATION_TYPE;
   if (scope.kind === 'at') return { type, userId: { $oid: scope.readerId }, 'actor.id': scope.ownerId };
-  if (scope.kind === 'named') return { type, 'actor.id': scope.ownerId };
+  if (scope.kind === 'named') return { type, 'actor.id': scope.ownerId, ...keptReaders(scope.except ?? []) };
   return { type, $or: [{ 'actor.id': scope.ownerId }, { userId: { $oid: scope.ownerId } }] };
 }
 

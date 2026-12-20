@@ -351,7 +351,7 @@ describe('la dernière position connue', () => {
     const m = monde();
     const askId = await demander(m);
     await answerLocationAsk(m.deps, { answererId: MINA, payload: { askId, answer: 'yes', position: PARIS } });
-    await forgetKnownPositionsAfterGhost({ known: m.known }, MINA);
+    await forgetKnownPositionsAfterGhost({ known: m.known, prisma: m.deps.prisma }, MINA);
 
     expect(await m.read(AMI)).toEqual([]);
     expect(await m.read(MINA)).toHaveLength(1);

@@ -106,7 +106,7 @@ describe('sharesTrace — une clé absente reproduit le comportement d avant le 
 });
 
 describe('resolveTraceVisibility — réciproque, et une interaction ne divulgue que la trace du sujet', () => {
-  const base = { isSelf: false, subjectShares: true, viewerShares: true, disclosed: false };
+  const base = { isSelf: false, bloodBond: false, subjectShares: true, viewerShares: true, disclosed: false };
 
   it('visible quand les deux partagent', () => {
     expect(resolveTraceVisibility(base)).toBe(true);
@@ -121,7 +121,7 @@ describe('resolveTraceVisibility — réciproque, et une interaction ne divulgue
   });
 
   it('se cacher n est pas s aveugler soi-même', () => {
-    expect(resolveTraceVisibility({ isSelf: true, subjectShares: false, viewerShares: false, disclosed: false })).toBe(true);
+    expect(resolveTraceVisibility({ ...base, isSelf: true, subjectShares: false, viewerShares: false })).toBe(true);
   });
 
   it('une interaction divulgue la trace d un sujet fantôme', () => {
@@ -130,6 +130,26 @@ describe('resolveTraceVisibility — réciproque, et une interaction ne divulgue
 
   it('une divulgation n ouvre pas les yeux d un lecteur fantôme', () => {
     expect(resolveTraceVisibility({ ...base, subjectShares: false, viewerShares: false, disclosed: true })).toBe(false);
+  });
+});
+
+describe('resolveTraceVisibility — entre Sangs, le mode fantôme ne retient rien (#25217)', () => {
+  const ghosts = { isSelf: false, bloodBond: true, subjectShares: false, viewerShares: false, disclosed: false };
+
+  it('un Sang lit la trace d un sujet fantôme', () => {
+    expect(resolveTraceVisibility({ ...ghosts, viewerShares: true })).toBe(true);
+  });
+
+  it('un lecteur fantôme reçoit la trace de son Sang', () => {
+    expect(resolveTraceVisibility({ ...ghosts, subjectShares: true })).toBe(true);
+  });
+
+  it('deux fantômes du même Sang se voient', () => {
+    expect(resolveTraceVisibility(ghosts)).toBe(true);
+  });
+
+  it('sans lien de Sang, les mêmes réglages retiennent', () => {
+    expect(resolveTraceVisibility({ ...ghosts, bloodBond: false })).toBe(false);
   });
 });
 
