@@ -284,7 +284,7 @@ struct AudioFullscreenActions {
     let sendReply: (AudioFullscreenSource, String, String) -> Void
     /// La citation peinte au-dessus de la barre de saisie ; `nil` ⇒ pas de barre.
     let replyCitation: (AudioFullscreenSource) -> ReplyReference?
-    /// « Créer avec ce média » : le composer, ce son posé comme son de la scène.
+    /// « Post it » : le composer, ce son posé comme son de la scène.
     let compose: (AudioFullscreenSource) -> Void
     /// Ce que la pièce offre, résolu par l'hôte (porteur connu, loi de sortie).
     let offer: (AudioFullscreenSource) -> AudioFullscreenOffer

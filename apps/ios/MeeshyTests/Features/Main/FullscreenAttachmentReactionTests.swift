@@ -208,10 +208,13 @@ final class FullscreenAttachmentReactionTests: XCTestCase {
     /// bougé : la membership, le geste, l'icône.
     func test_leBoutonReagir_rejointLaRangeeDActions() throws {
         let code = try gallerieSource()
-        guard let rangee = corps("func mediaActions(", dans: code) else {
-            return XCTFail("`mediaActions` introuvable")
+        guard let rangee = corps("func mediaActions(", dans: code),
+              let offres = corps("private func railOffers(", dans: code),
+              let geste = corps("private func performRailAction(", dans: code),
+              let rail = corps("struct GalleryRailActions", dans: code) else {
+            return XCTFail("`mediaActions`, ses offres, son geste ou le rail de la loi (#25188) introuvables")
         }
-        let plat = compact(rangee)
+        let plat = compact(rangee + offres + geste + rail)
 
         XCTAssertTrue(
             plat.contains("AttachmentReactionOffer.offersReaction(surface:.fullscreen"),
@@ -227,7 +230,8 @@ final class FullscreenAttachmentReactionTests: XCTestCase {
             "L'appui doit BASCULER l'ouverture : un second appui referme."
         )
         XCTAssertTrue(
-            plat.contains("FullscreenActionButton.react(") && plat.contains("isOpen:reactionBarOpen"),
+            plat.contains("FullscreenActionButton.react(") && plat.contains("isOpen:reactionIsOpen")
+                && plat.contains("reactionIsOpen:reactionBarOpen"),
             "L'action est `FullscreenActionButton.react` du SDK (#8878) : un émoji AVEC un « + » "
                 + "(motif `emoji +` demandé par le porteur), teinté tant que la rangée est ouverte."
         )
