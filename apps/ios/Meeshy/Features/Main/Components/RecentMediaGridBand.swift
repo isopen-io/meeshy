@@ -131,15 +131,20 @@ struct RecentMediaGridBand: View {
         .accessibilityLabel(label)
     }
 
+    private func menuEntry(_ option: RecentMediaSelectionOption) -> some View {
+        Button(role: option == .cancel ? .destructive : nil) { ask(option) } label: {
+            Label(title(option), systemImage: symbol(option))
+        }
+        .disabled(!options.isEnabled(option))
+    }
+
     private var selectionControls: some View {
         HStack(spacing: MeeshySpacing.xs) {
             Menu {
-                ForEach(options.options.filter { $0 != options.primary }, id: \.self) { option in
-                    Button(role: option == .cancel ? .destructive : nil) { ask(option) } label: {
-                        Label(title(option), systemImage: symbol(option))
-                    }
-                    .disabled(!options.isEnabled(option))
-                }
+                // Candidat de `ViewThatFits` : les entrées se construisent dans le `body` et le `ForEach` ne fait que
+                // les relire (`asyncRenderRowContent`), sans quoi iOS 26 l'appellerait sur le rendu asynchrone (#25173).
+                ForEach(options.options.filter { $0 != options.primary }.map { AsyncRenderRow(id: $0, content: menuEntry($0)) },
+                        content: asyncRenderRowContent)
             } label: {
                 HStack(spacing: MeeshySpacing.xxs) {
                     Text(session.selection.count, format: .number)
